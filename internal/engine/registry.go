@@ -45,20 +45,16 @@ func Registry() query.Registry {
 			"ConstraintObservation": {"operation": "Operation", "result": "Value", "expected": "Value", "check": "Check"},
 			"Operation":             {"observations": "[]ConstraintObservation", "returned": "Value", "results": "[]Value", "arguments": "[]Value", "effects": "[]Effect"},
 			"Effect":                {"subject": "Value"},
-			"Family":                {"cases": "[]Case", "pairs": "[]CasePair"},
-			"Case":                  {"checks": "[]Check", "operations": "[]Operation"},
-			"CasePair":              {"left": "Case", "right": "Case"},
+			"CasePair":              {},
 			"Change":                {"losses": "[]Loss", "pairs": "[]CasePair", "removed": "[]Check", "added": "[]Check", "values": "[]Value", "before": "Test", "after": "Test"},
 		},
 		Scopes: map[string]map[string]string{
 			"test":   {"test": "Test"},
-			"table":  {"tables": "[]Family"},
-			"family": {"family": "Family", "families": "[]Family"},
 			"change": {"before": "Test", "after": "Test", "change": "Change"},
 		},
 		Facts: map[string][]string{},
 		Witnesses: map[string][]string{
-			"source_span": {"Check", "Value", "Operation"}, "effect_trace": {"Operation", "Effect"}, "feasible_path": {"Path", "Check"}, "typed_value": {"Loop", "Value", "Check"}, "paired_slice": {"Value", "Operation", "Check"}, "case_matrix": {"Case", "CasePair", "Family"}, "observation_trace": {"ConstraintObservation"}, "revision_pair": {"Loss", "CasePair", "Change", "Check", "Value"},
+			"source_span": {"Check", "Value", "Operation"}, "effect_trace": {"Operation", "Effect"}, "feasible_path": {"Path", "Check"}, "typed_value": {"Loop", "Value", "Check"}, "paired_slice": {"Value", "Operation", "Check"}, "observation_trace": {"ConstraintObservation"}, "revision_pair": {"Loss", "CasePair", "Change", "Check", "Value"},
 		},
 	}
 	classes := map[string]string{}
@@ -125,10 +121,6 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "opposite_branches", "Path", "Path")
 	add(FactClassPrimitive, "branches_decided equality_branch", "Path")
 	add(FactClassPrimitive, "item_iteration", "Loop")
-
-	// Case comparison facts.
-	add(FactClassDerivable, "nonexact", "Case")
-	add(FactClassDerivable, "same_setup same_operation distinct_inputs", "Case", "Case")
 
 	// Replay facts (static witness replay and alternative-answer simulation).
 	add(FactClassReplay, "accepts", "Test", "Value", "ScalarSubstitute")
@@ -289,10 +281,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("same", qCompare, "Two graph nodes have identical canonical identity.", "one is what the other's place held before code that may have changed it")
 	doc("contains", qCompare, "Collection contains the given graph node.", "collection is incomplete and element is not present")
 	doc("calls_resolved", qCompare, "Every call the test makes, and every call inside those, is resolved, so none can hide a check.", "any call is unresolved or only partly resolved, or a construct or declaration that can hide a call is opaque")
-	doc("nonexact", qCompare, "Case checks admit more than a single exact expected value.", "case constraints cannot be lowered")
-	doc("same_setup", qCompare, "Two cases share identical setup steps.", "never")
-	doc("same_operation", qCompare, "Two cases invoke the same target operation.", "never")
-	doc("distinct_inputs", qCompare, "Two cases pass distinct literal inputs to their target operation.", "never")
 
 	// Never default an unlisted fact to primitive: leave Class empty if absent
 	// from classes so ValidateRegistryClasses fails closed.

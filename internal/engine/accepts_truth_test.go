@@ -680,7 +680,7 @@ func TestReplayWithholdsOpaqueReachAndHandlesNegatedTypes(t *testing.T) {
 	})
 }
 
-func TestFallibleAndFM05TruthAndFamilyFlows(t *testing.T) {
+func TestCallAndGuardEvidence(t *testing.T) {
 	t.Run("fallible_uses_graph_totality_not_purity_alone", func(t *testing.T) {
 		a := newArena()
 		pureNonTotal := &graph.Operation{Name: "ENV.fetch", Pure: true, Total: false}
@@ -761,154 +761,6 @@ func TestFallibleAndFM05TruthAndFamilyFlows(t *testing.T) {
 			if got := a.fact("guard_conflict", []any{a.wrap(check), a.wrap(path)}); got != want {
 				t.Errorf("guard %v, took then %v: got %v, want %v", path.Guard, path.TookThen, got, want)
 			}
-		}
-	})
-
-	t.Run("flows_to_custom_rules_in_family_and_table_scopes", func(t *testing.T) {
-		ruleYAML := func(scope, rootField string) string {
-			return `schema: thinmint.rules/v1
-rules:
-- id: F_POS
-  title: Positive flows_to in ` + scope + `
-  scope: ` + scope + `
-  severity: low
-  claim: cannot_fail
-  select:
-    from: ` + rootField + `
-    as: group
-    where:
-      exists:
-        from: group.cases
-        as: item
-        where:
-          exists:
-            from: item.operations
-            as: op
-            where:
-              exists:
-                from: op.arguments
-                as: arg
-                where:
-                  exists:
-                    from: op.results
-                    as: res
-                    where:
-                      fact: [flows_to, arg, res]
-  witness: case_matrix
-  risk: Positive flow probe.
-  advice: None.
-- id: F_REV
-  title: Reverse flows_to in ` + scope + `
-  scope: ` + scope + `
-  severity: low
-  claim: cannot_fail
-  select:
-    from: ` + rootField + `
-    as: group
-    where:
-      exists:
-        from: group.cases
-        as: item
-        where:
-          exists:
-            from: item.operations
-            as: op
-            where:
-              exists:
-                from: op.arguments
-                as: arg
-                where:
-                  exists:
-                    from: op.results
-                    as: res
-                    where:
-                      fact: [flows_to, res, arg]
-  witness: case_matrix
-  risk: Reverse flow probe.
-  advice: None.
-- id: F_CROSS
-  title: Cross-case flows_to in ` + scope + `
-  scope: ` + scope + `
-  severity: low
-  claim: cannot_fail
-  select:
-    from: ` + rootField + `
-    as: group
-    where:
-      exists:
-        from: group.pairs
-        as: pair
-        where:
-          exists:
-            from: pair.left.operations
-            as: lop
-            where:
-              exists:
-                from: pair.right.operations
-                as: rop
-                where:
-                  exists:
-                    from: lop.arguments
-                    as: arg
-                    where:
-                      exists:
-                        from: rop.results
-                        as: res
-                        where:
-                          fact: [flows_to, arg, res]
-  witness: case_matrix
-  risk: Cross-case flow probe.
-  advice: None.
-`
-		}
-
-		// 1. Family scope: two sibling tests in the same file.
-		famPlan, err := query.Compile([]query.Source{{Name: "fam.yaml", Data: []byte(ruleYAML("family", "families"))}}, Registry())
-		if err != nil {
-			t.Fatalf("compile family rules: %v", err)
-		}
-		famIdx := index.New(nil, nil)
-		if err := famIdx.Add("test_fam.py", []byte("def f(v):\n    return v + 1\n\ndef test_a():\n    x = 1\n    y = f(x)\n    assert y == 2\ndef test_b():\n    x = 3\n    y = f(x)\n    assert y == 4\n")); err != nil {
-			t.Fatal(err)
-		}
-		famTests := famIdx.Open().Tests("test_fam.py")
-		if len(famTests) != 2 {
-			t.Fatalf("expected 2 family tests, got %d", len(famTests))
-		}
-		fa := newArena()
-		famNode := fa.family(famTests)
-		famRes := famPlan.Eval("family", fields{"families": []*node{famNode}}, fa.fact)
-		gotFam := map[string]int{}
-		for _, m := range famRes.Matches {
-			gotFam[m.Rule.ID]++
-		}
-		if gotFam["F_POS"] != 1 || gotFam["F_REV"] != 0 || gotFam["F_CROSS"] != 0 {
-			t.Fatalf("family scope flows_to matches = %v, want F_POS=1 F_REV=0 F_CROSS=0", gotFam)
-		}
-
-		// 2. Table scope: parametrized test rows sharing one declaration span.
-		tblPlan, err := query.Compile([]query.Source{{Name: "tbl.yaml", Data: []byte(ruleYAML("table", "tables"))}}, Registry())
-		if err != nil {
-			t.Fatalf("compile table rules: %v", err)
-		}
-		tblIdx := index.New(nil, nil)
-		tblSrc := "import pytest\n\ndef f(v):\n    return v + 1\n\n@pytest.mark.parametrize('x,want', [(1, 2), (3, 4)])\ndef test_row(x, want):\n    y = f(x)\n    assert y == want\n"
-		if err := tblIdx.Add("test_tbl.py", []byte(tblSrc)); err != nil {
-			t.Fatal(err)
-		}
-		tblTests := tblIdx.Open().Tests("test_tbl.py")
-		if len(tblTests) < 2 {
-			t.Fatalf("expected >=2 table rows, got %d", len(tblTests))
-		}
-		ta := newArena()
-		tblNode := ta.family(tblTests)
-		tblRes := tblPlan.Eval("table", fields{"tables": []*node{tblNode}}, ta.fact)
-		gotTbl := map[string]int{}
-		for _, m := range tblRes.Matches {
-			gotTbl[m.Rule.ID]++
-		}
-		if gotTbl["F_POS"] != 1 || gotTbl["F_REV"] != 0 || gotTbl["F_CROSS"] != 0 {
-			t.Fatalf("table scope flows_to matches = %v, want F_POS=1 F_REV=0 F_CROSS=0", gotTbl)
 		}
 	})
 
@@ -1019,4 +871,77 @@ rules:
 			t.Fatalf("incomplete source CO_IN=%d CO_OUT=%d, want CO_IN=1 (known member True) and CO_OUT=0 (absent member Unknown)", incIn, incOut)
 		}
 	})
+}
+
+// A result depends on its input within the same revision only.
+func TestRevisionCaseFlow(t *testing.T) {
+	const rule = `schema: thinmint.rules/v1
+rules:
+- id: Flow
+  title: Compare call results
+  scope: change
+  severity: low
+  claim: admits
+  select:
+    from: change.pairs
+    as: pair
+    where:
+      all:
+      - fact: [same, before, change.before]
+      - fact: [same, after, change.after]
+      - exists:
+          from: before.operations
+          as: op
+          where:
+            exists:
+              from: op.arguments
+              as: arg
+              where:
+                exists:
+                  from: %s
+                  as: call
+                  where:
+                    exists:
+                      from: call.results
+                      as: res
+                      where:
+                        fact: [flows_to, %s]
+  witness: revision_pair
+  risk: The checked input changed.
+  advice: Review the earlier input.
+`
+	trial := func(input string) *graph.Test {
+		idx := index.New(nil, nil)
+		if err := idx.Add("lib.py", []byte("def allowed(n): return n!=0\n")); err != nil {
+			t.Fatal(err)
+		}
+		if err := idx.Add("test_f.py", []byte("from lib import allowed\ndef test_it(): assert allowed("+input+")==True\n")); err != nil {
+			t.Fatal(err)
+		}
+		tests := idx.Open().Tests("test_f.py")
+		if len(tests) != 1 || len(tests[0].Checks) != 1 {
+			t.Fatalf("expected one test with one check, got %v", tests)
+		}
+		return tests[0]
+	}
+	before := trial("1")
+	for _, tc := range []struct {
+		input, source, order string
+		want                 int
+	}{
+		{"2", "before.operations", "arg, res", 1},
+		{"1", "after.operations", "arg, res", 0},
+		{"2", "before.operations", "res, arg", 0},
+		{"2", "after.operations", "arg, res", 0},
+	} {
+		plan, err := query.Compile([]query.Source{{Name: "probe.yaml", Data: []byte(fmt.Sprintf(rule, tc.source, tc.order))}}, Registry())
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := newArena()
+		result := plan.Eval("change", a.revision(&change{before: before, after: trial(tc.input)}), a.fact)
+		if len(result.Matches) != tc.want || result.Unknown != 0 || len(result.Cuts) > 0 {
+			t.Errorf("%+v: got %+v", tc, result)
+		}
+	}
 }

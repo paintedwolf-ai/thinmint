@@ -10,22 +10,21 @@ func completenessRegistry() Registry {
 	return Registry{
 		Choices: map[string][]string{"UnknownExtent": {"call", "variable", "construct", "declaration"}},
 		Fields: map[string]map[string]string{
-			"Test":    {"checks": "[]Check", "operations": "[]Value", "paths": "[]Path", "regions": "[]Region", "loops": "[]Loop", "values": "[]Value", "unknowns": "[]Unknown"},
-			"Path":    {"checks": "[]Check", "operations": "[]Value", "visits": "[]Visit", "exits": "[]Exit"},
-			"Exit":    {"handler_checks": "[]Check"},
-			"Region":  {"checks": "[]Check"},
-			"Loop":    {"checks": "[]Check"},
-			"Visit":   {"loop": "Loop"},
-			"Family":  {"cases": "[]Case"},
-			"Case":    {"checks": "[]Check"},
-			"Change":  {"before": "Test", "after": "Test", "added": "[]Check", "removed": "[]Check"},
-			"Check":   {"operands": "[]Value", "regions": "[]Region"},
-			"Value":   {"inputs": "[]Value"},
-			"Unknown": {"reach": "[]Value"},
+			"Test":     {"checks": "[]Check", "operations": "[]Value", "paths": "[]Path", "regions": "[]Region", "loops": "[]Loop", "values": "[]Value", "unknowns": "[]Unknown"},
+			"Path":     {"checks": "[]Check", "operations": "[]Value", "visits": "[]Visit", "exits": "[]Exit"},
+			"Exit":     {"handler_checks": "[]Check"},
+			"Region":   {"checks": "[]Check"},
+			"Loop":     {"checks": "[]Check"},
+			"Visit":    {"loop": "Loop"},
+			"CasePair": {},
+			"Change":   {"pairs": "[]CasePair", "before": "Test", "after": "Test", "added": "[]Check", "removed": "[]Check"},
+			"Check":    {"operands": "[]Value", "regions": "[]Region"},
+			"Value":    {"inputs": "[]Value"},
+			"Unknown":  {"reach": "[]Value"},
 		},
 		Scopes: map[string]map[string]string{
-			"test":   {"test": "Test"},
-			"family": {"family": "Family"},
+			"test": {"test": "Test"},
+
 			"change": {"before": "Test", "after": "Test", "change": "Change"},
 		},
 		Facts: map[string][]string{
@@ -33,7 +32,7 @@ func completenessRegistry() Registry {
 			"unknown_extent": {"Unknown", "UnknownExtent"}, "testing_handle": {"Value"},
 			"looks_at": {"Check", "Value"}, "same": {"Value", "Value"},
 		},
-		Witnesses: map[string][]string{"source_span": {"Value", "Check", "Path", "Region", "Case"}},
+		Witnesses: map[string][]string{"source_span": {"Value", "Check", "Path", "Region", "CasePair"}},
 	}
 }
 
@@ -103,7 +102,8 @@ func TestUniversalConclusionsRequireTheirOwner(t *testing.T) {
 		{"path", "test", "", "test.paths", none("x.checks"), "none over Path.checks requires about: checks"},
 		{"region", "test", "", "test.regions", absent("x.checks"), "negated exists over Region.checks requires"},
 		{"loop through a visit", "test", "", "test.paths", "{exists: {from: x.visits, as: v, where: " + every("v.loop.checks") + "}}", "every over Loop.checks requires"},
-		{"case has no single owner", "family", "", "family.cases", every("x.checks"), "every over Case.checks has no Test to require complete"},
+		{"wrong side of the pair", "change", "", "change.pairs", both("after", every("change.before.checks")), "every over Test.checks requires complete: before"},
+		{"matching side of the pair", "change", "", "change.pairs", both("before", every("change.before.checks")), ""},
 		{"inside a counted item", "test", "check", "test.checks", "{compare: [lt, {count: {from: x.operands, as: o, where: {exists: {from: test.checks, as: c, where: {fact: [weak, c]}}}}}, 1]}", "negated exists over Test.checks cannot be guarded by about: check"},
 		{"called", "test", "", "test.checks", "{call: [p.none_weak, test]}", "none over Test.checks in p.none_weak requires about: checks"},
 		{"called twice removed", "test", "", "test.checks", "{call: [p.nested, test]}", "negated exists over Test.checks in p.some_weak requires"},
@@ -151,7 +151,7 @@ func TestCompletenessDeclarationsAreChecked(t *testing.T) {
 	weak := "{fact: [weak, x]}"
 	for _, tc := range []struct{ name, src, want string }{
 		{"override", strings.Replace(completenessRule("test", "", "test.checks", weak), "title: t", "title: t, assume: [checks]", 1), `unknown field "assume"`},
-		{"unknown scope", completenessRule("test", "family", "test.checks", weak), `invalid about scope "family"`},
+		{"unknown scope", completenessRule("test", "other", "test.checks", weak), `invalid about scope "other"`},
 		{"wrong subject", completenessRule("test", "result", "test.checks", weak), `about "result" requires Value or Observation subject, got Check`},
 		{"no test in scope", completenessRule("change", "check", "before.checks", weak), `about "check" requires a scope with test: Test`},
 		{"complete on another type", completenessRule("test", "", "test.checks", "{complete: x}"), "complete requires Test or Value, got Check"},
