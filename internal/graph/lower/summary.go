@@ -346,7 +346,7 @@ func (b *summarizer) row(e checks.Expression) {
 				}
 			}
 		}
-		if s.Row.Dispatches && !builtinSizeLiteral(s.Subject.Node) {
+		if mayDispatch(s) {
 			b.out.open, b.out.others = true, true
 			continue
 		}

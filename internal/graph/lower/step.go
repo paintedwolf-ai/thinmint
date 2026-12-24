@@ -271,10 +271,10 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 		} else if len(op.Arguments) == 1 {
 			v.SizeOf = op.Arguments[0]
 		}
-		if s.Row.Dispatches && !r.builtinSizeReceiver(v.SizeOf) {
-			op.Pure, op.Total = false, false
-			r.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}, call: op}, s.At, nil)
-		}
+	}
+	if mayDispatch(s) && !(s.Row.Effect == "size" && r.builtinSizeReceiver(v.SizeOf)) {
+		op.Pure, op.Total = false, false
+		r.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}, call: op}, s.At, nil)
 	}
 	if s.Row.ResultType != "" {
 		if module, member, ok := strings.Cut(s.Row.ResultType, "."); ok {
