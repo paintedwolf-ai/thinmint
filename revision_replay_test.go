@@ -211,11 +211,13 @@ func TestRemovedChecksOnRetainedResult(t *testing.T) {
 	for i, files := range []map[string]string{base, after} {
 		files["amount.go"] = `package p
 func amount(n int) int { return n+1 }
+var rates = map[string]int{"kg":2, "lb":3}
 type quote struct{ units int; unit string }
 func Quote(n int) quote { return quote{n, "kg"} }
 func (q quote) total() int { return q.units }
 `
 		files["amount.py"] = `def amount(n): return n+1
+rates = {"kg": 2, "lb": 3}
 class Quote:
     def __init__(self, n):
         self.units = n
@@ -223,11 +225,13 @@ class Quote:
     def total(self): return self.units
 `
 		goTest := "package p\nimport \"testing\"\n"
-		pyTest := "from amount import amount, Quote\n"
+		pyTest := "from amount import amount, Quote, rates\n"
 		for _, tc := range []struct{ name, result, removed, retained string }{
 			{"Duplicate", "amount(1)", "x == 2", "x == 2"},
 			{"Implied", "amount(1)", "x > 0", "x == 2"},
 			{"Alias", "amount(1)", "a == 2", "x == 2"},
+			{"Table", `rates["kg"]`, `rates["lb"] == 3`, "x == 2"},
+			{"TableRetained", `rates["kg"]`, "x != -3", "x == 2"},
 			{"Property", "Quote(2)", `x.unit == "kg"`, "x.units == 2"},
 			{"Unrelated", "Quote(2)", "amount(2) == 3", "x.units == 2"},
 			{"Receiver", "Quote(2)", "Quote(3).total() == 3", "x.total() == 2"},
@@ -256,11 +260,11 @@ class Quote:
 			[]string{"    assert x is not None\n", ""}[i] + "    assert x == 2\n"
 	}
 	r := scanRevisions(t, base, after, "T501", "T504")
-	if r.Run.Tests != 17 || r.Run.Checks != 17 || r.Run.Unresolved != 0 {
+	if r.Run.Tests != 21 || r.Run.Checks != 21 || r.Run.Unresolved != 0 {
 		t.Fatalf("tests=%d checks=%d unresolved=%d", r.Run.Tests, r.Run.Checks, r.Run.Unresolved)
 	}
 	want := map[string]string{"TestInterval": "T501", "test_interval": "T501"}
-	for _, name := range []string{"Property", "Unrelated", "Receiver", "Mixed"} {
+	for _, name := range []string{"Table", "Property", "Unrelated", "Receiver", "Mixed"} {
 		want["Test"+name] = "T504"
 		want["test_"+strings.ToLower(name)] = "T504"
 	}

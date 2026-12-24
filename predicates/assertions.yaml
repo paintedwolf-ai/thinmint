@@ -171,7 +171,9 @@ predicates:
                   - not:
                       fact: [contains, revision.removed, retained]
                   - fact: [contains, retained.operands, value]
-            - call: [check.result_operand, removed, value]
+            - any:
+              - fact: [production_value, value]
+              - call: [check.result_operand, removed, value]
 - name: revision.admitted
   params: [{revision: Change}, {v: Value}]
   where:
