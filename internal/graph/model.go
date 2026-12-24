@@ -529,6 +529,7 @@ type Operation struct {
 	Span
 	Name, Target, StableTarget                  string
 	Results, Arguments                          []*Value
+	VerdictChecks                               []*Check
 	Effects                                     []*Effect
 	FailureExits                                []Span
 	FailureTypes                                []string
