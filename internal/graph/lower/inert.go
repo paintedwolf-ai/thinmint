@@ -87,7 +87,7 @@ func (w chooser) writes(n syntax.Node) bool {
 	if !ok || len(e.Gaps) != 0 || len(e.Steps) != 1 || e.Steps[0].Row == nil || e.Steps[0].Row.Effect != "output" {
 		return false
 	}
-	return !w.prints || e.Steps[0].Row.Stream != "stdout"
+	return !slices.Contains(w.streams, e.Steps[0].Row.Stream)
 }
 
 // inert records a comparison that cannot fail the test. Where something looks
