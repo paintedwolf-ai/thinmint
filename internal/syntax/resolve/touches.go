@@ -467,3 +467,38 @@ func operator(n syntax.Node) syntax.Operator {
 	}
 	return ""
 }
+
+// TestWrites collects what the bodies and the test functions they name
+// can change. A reference may pass on a function without invoking it.
+// If the writes rely on an assumption, a complete list is unavailable.
+func (p *Program) TestWrites(bodies []syntax.Node) (map[Binding]bool, bool) {
+	q := p.query()
+	seen := map[syntax.Node]bool{}
+	out := map[Binding]bool{}
+	for len(bodies) > 0 {
+		fn := bodies[0]
+		bodies = bodies[1:]
+		if seen[fn] {
+			continue
+		}
+		seen[fn] = true
+		t := p.Touches(fn)
+		if !t.Complete || len(t.Assumed) > 0 {
+			return nil, false
+		}
+		for _, b := range t.Writes {
+			out[b] = true
+		}
+		for _, b := range t.Reads {
+			if b.Scope.Kind() != syntax.Module && b.Scope.Kind() != syntax.Class {
+				continue
+			}
+			for _, d := range q.declarations(b) {
+				if d.kind == function && q.fileOf(d.node).tests() {
+					bodies = append(bodies, d.node)
+				}
+			}
+		}
+	}
+	return out, q.relied.Len() == 0
+}
