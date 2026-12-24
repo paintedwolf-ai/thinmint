@@ -672,8 +672,8 @@ def test_dead_after_return_with_conftest():
 import pytest
 from app import fetch
 
-@pytest.mark.skip(reason="disabled")
 def test_skipped_unreferenced():
+    pytest.skip("disabled")
     def check_legacy():
         headers = fetch("/none")
         assert "Vary" not in headers
