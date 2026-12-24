@@ -69,9 +69,6 @@ func evidence(x any) string {
 				return clip(fmt.Sprintf("result %d of %s", i+1, evidence(v.Origin)))
 			}
 		}
-		if v.Tracked != "" {
-			return "Tracked input " + v.Tracked
-		}
 		return clip(v.Key())
 	case *graph.Operation:
 		return clip(v.Name + "(" + strings.Join(strings.Split(valuesKey(v.Arguments, false), "\x00"), ", ") + ")")
@@ -241,10 +238,6 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		case *graph.Check:
 			related(v.CallSite)
 			for _, op := range v.Operands {
-				for _, read := range op.Reads {
-					related(read.At)
-					f.Evidence = clip(f.Evidence + " in " + read.Source)
-				}
 				related(op.Span)
 			}
 		}

@@ -198,7 +198,7 @@ func TestTerminalBoundariesAndRemovedFlags(t *testing.T) {
 
 func TestDuplicateNamesKeepDistinctDependencyEdges(t *testing.T) {
 	base := map[string]string{
-		"test_cases.py": "from helper import load\n\ndef test_dup():\n    assert 'ready' in load()\n\ndef test_dup():\n    assert 2 == 2\n",
+		"test_cases.py": "from helper import load\n\nclass TestA:\n    def test_dup(self):\n        assert 'ready' in load()\n\nclass TestB:\n    def test_dup(self):\n        assert 2 == 2\n",
 		"helper.py":     "def load():\n    return 'ready'\n",
 	}
 	working := map[string]string{
@@ -211,7 +211,7 @@ func TestDuplicateNamesKeepDistinctDependencyEdges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Diagnostics) != 1 || r.Diagnostics[0].Declaration.Line != 3 {
+	if len(r.Diagnostics) != 1 || r.Diagnostics[0].Declaration.Line != 4 {
 		t.Fatalf("wrong impacted declarations: %+v", r.Diagnostics)
 	}
 }
