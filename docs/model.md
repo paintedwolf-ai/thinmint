@@ -10,7 +10,7 @@ Every adapter lowers inert source into a small set of primitive entities and rel
 | `Region`, `Path`, `Loop`, `LoopVisit` | Lexical and control-flow structure: test body, branch, loop, handler, expected-failure scope, helper, detached scope, uninvoked closure, cleanup, modeled paths, and loop iteration visits. |
 | `Exit` | A control-flow transfer leaving a region: `return`, `throw`, `fail`, `skip`, `break`, or `continue`. |
 | `Operation`, `Check` | Invocations of local helpers, production definitions, doubles, or framework checks (bound through [framework tables](frameworks.md)). |
-| `Value`, `FlowEdge` | Literals, parameters, bindings, projections, and call results with provenance and directed value-flow edges (`def_use`, `arg_param`, `receiver_member`, `result_consumer`). |
+| `Value` | Literals, parameters, bindings, projections, and call results with provenance and direct value dependencies (`Receiver`, `Args`, `Deps`). |
 | `Effect` | A state mutation, mock configuration, or interaction observable across calls. |
 | `Unknown` | A first-class limitation with `Reason`, `Site`, `Extent` (`call`, `variable`, `construct`, `declaration`), optional `Call`, and `Reach` values. |
 
