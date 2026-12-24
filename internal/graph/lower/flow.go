@@ -318,8 +318,15 @@ func (w *ways) record(what any) {
 }
 
 func (w *ways) recordOn(p *path, what any) {
-	if c, ok := what.(*graph.Check); ok && p.doubted {
-		p.last = p.last.then(doubted{c})
+	switch e := what.(type) {
+	case *graph.Check:
+		if p.doubted {
+			p.last = p.last.then(doubted{e})
+		}
+	case caught:
+		if e.exit.Certain {
+			e.exit.MayBeCaught = true
+		}
 	}
 	p.last = p.last.then(what)
 	switch what.(type) {

@@ -85,6 +85,7 @@ type Exit struct {
 	Order         int
 	Unconditional bool
 	Caught        bool
+	MayBeCaught   bool    // source exit intercepted on at least one path
 	Implicit      bool    // raised by a call or expression, with no throw statement
 	Certain       bool    // it happens whenever control gets here
 	GoesOn        *Region // of a caught exit on a path: where the code runs that comes next
