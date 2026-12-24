@@ -218,14 +218,14 @@ def test_store():
 		return map[string]string{"pytest.ini": "[pytest]\n" + settings + "\n", "test_app.py": source}
 	}
 	const strict, auto = "asyncio_mode = strict", "asyncio_mode = auto"
-	opts := engine.Options{Base: "HEAD", Paths: []string{"test_app.py"}, Rules: []string{"T405"}, Severity: "low", Workers: 2}
+	opts := engine.Options{Base: "HEAD", Paths: []string{"test_app.py"}, Rules: []string{"T405"}, Severity: "low", Workers: 2, Diagnostics: true}
 	for _, tc := range []struct {
 		name, before, after string
 		tests, unresolved   int
-		claim               string
+		affected            string
 	}{
 		{"async runner enabled", strict, auto, 1, 0, "test_fetch"},
-		{"async runner no longer established", auto, strict, 1, 1, ""},
+		{"async runner no longer established", auto, strict, 1, 1, "test_fetch"},
 		{"marker declared", "markers = net", "markers = slow", 1, 0, "test_store"},
 		{"different marker declared", "markers = net", "markers = slower", 0, 0, ""},
 	} {
@@ -234,14 +234,22 @@ def test_store():
 			if len(r.Run.Errors) != 0 || len(r.Run.UnanalyzedPaths) != 0 || r.Run.Tests != tc.tests || r.Run.Unresolved != tc.unresolved {
 				t.Fatalf("expected %d affected tests, %d unresolved, got %+v", tc.tests, tc.unresolved, r.Run)
 			}
-			if tc.claim == "" {
+			if len(r.Diagnostics) != tc.tests {
+				t.Fatalf("expected diagnostics for %d affected tests, got %+v", tc.tests, r.Diagnostics)
+			}
+			for _, d := range r.Diagnostics {
+				if d.Test != tc.affected || d.Change != "dependency" || d.Unresolved != (tc.unresolved == 1) {
+					t.Fatalf("expected dependency %s with %d unresolved, got %+v", tc.affected, tc.unresolved, d)
+				}
+			}
+			if tc.affected == "" || tc.unresolved != 0 {
 				if len(r.Groups) != 0 {
 					t.Fatalf("unexpected constant finding: %+v", r.Groups)
 				}
 				return
 			}
-			if len(r.Groups) != 1 || r.Groups[0].Test != tc.claim || r.Groups[0].Change != "dependency" || !hasRule(r, "T405") {
-				t.Fatalf("expected T405 on unchanged %s via its runner settings, got %+v", tc.claim, r.Groups)
+			if len(r.Groups) != 1 || r.Groups[0].Test != tc.affected || r.Groups[0].Change != "dependency" || !hasRule(r, "T405") {
+				t.Fatalf("expected T405 on unchanged %s via its runner settings, got %+v", tc.affected, r.Groups)
 			}
 		})
 	}
