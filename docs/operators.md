@@ -81,7 +81,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `item_iteration(Loop)` — Loop iterates over elements of a collection or iterable. (unknown when: never) [shown on: go, py]
 - `iterated_membership(Operation, Loop)` — Loop checks membership of each iterated element against the operation's result. (unknown when: never) [shown on: go, py]
 - `killed(Value)` — Binding is overwritten or reassigned before the check site. (unknown when: the value is marked unknown) [shown on: go, py]
-- `literal(Value)` — Value is a known text, integer or boolean literal. (unknown when: the value is marked unknown) [shown on: go, py]
+- `literal(Value)` — Value is a known text, numeric or boolean literal, even when its value cannot be replayed. (unknown when: the value is marked unknown) [shown on: go, py]
 - `lost_oracle(Check, Check)` — Revised check drops an equality or independent constraint present in the base check. (unknown when: check constraints cannot be lowered) [shown on: go, py]
 - `modeled_check(Check)` — Check is lowered to a modeled non-inert assertion rather than an unmodeled condition. (unknown when: check is an unmodeled condition or inert) [shown on: go, py]
 - `null_literal(Value)` — Value is a null/nil/None/undefined literal. (unknown when: the value is marked unknown) [shown on: go]

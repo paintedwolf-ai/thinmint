@@ -170,7 +170,7 @@ func goNumber(l literal) ([]piece, bool) {
 // without an exponent.
 func double(text string) (string, bool) {
 	f, err := strconv.ParseFloat(text, 64)
-	if err != nil || math.IsInf(f, 0) {
+	if err != nil || math.IsInf(f, 0) || math.IsNaN(f) {
 		return "", false
 	}
 	return written(f), true

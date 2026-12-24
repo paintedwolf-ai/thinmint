@@ -226,7 +226,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("input_to", qValue, "First value is read while computing the second, including as an argument of an unresolved call.", "backward slice hits an unknown value or the 4096-node bound")
 	doc("same_value", qValue, "Both values denote the same statically known constant or binding.", "the first value is unknown or distinct values cannot both be read as literals")
 	doc("error_result", qValue, "Value occupies a Go result slot declared as error.", "the value is marked unknown")
-	doc("literal", qValue, "Value is a known text, integer or boolean literal.", "the value is marked unknown")
+	doc("literal", qValue, "Value is a known text, numeric or boolean literal, even when its value cannot be replayed.", "the value is marked unknown")
 	doc("killed", qValue, "Binding is overwritten or reassigned before the check site.", "the value is marked unknown")
 	doc("text", qValue, "Value has statically established text/string type.", "the value's type is not established")
 	doc("empty_value", qValue, "Literal is an empty string, zero or false.", "the value is marked unknown")

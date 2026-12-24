@@ -2,6 +2,7 @@ package lower
 
 import (
 	"slices"
+	"strconv"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -196,6 +197,9 @@ func decides(v *graph.Value) bool {
 func (r *reading) asExpression(s checks.Step, subject *graph.Value, operands []*graph.Value) *graph.Value {
 	if subject == nil || len(operands) != 1 || s.Negated || s.Subject.View != "" {
 		return nil
+	}
+	if r.differentNumericTypes(s, subject, operands) {
+		return r.literal(s.At, syntax.LiteralValue{Form: "bool", Value: strconv.FormatBool(s.Kind == frameworks.NotEqual), Complete: true})
 	}
 	// Two values that differ are not equal either where the types count too.
 	strict := s.Kind == frameworks.Equal && !slices.ContainsFunc(s.Compares, func(c frameworks.Comparison) bool { return c != "deep" && c != "same_type" })
