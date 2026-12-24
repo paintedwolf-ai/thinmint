@@ -1,0 +1,62 @@
+obligation: "A call before the patch starts runs the original."
+pairs:
+- surface: py
+  positive:
+    expect: [match]
+    note: "the unknown hands the call to an unresolved function that may run it later"
+  control:
+    expect: [clear]
+    note: "the unknown hands the call to an unresolved function that may run it later"
+  unknown:
+    expect: [unknown]
+    note: "the unknown hands the call to an unresolved function that may run it later"
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/positive/test_shop.py --
+from unittest.mock import patch
+import shop
+
+
+def test_price():
+    with patch('shop.price', return_value=10):
+        got = shop.price(5)
+    assert got == 10
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/control/test_shop.py --
+from unittest.mock import patch
+import shop
+
+
+def test_price():
+    got = shop.price(5)
+    with patch('shop.price', return_value=10):
+        pass
+    assert got == 10
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/unknown/test_shop.py --
+from unittest.mock import patch
+import shop
+from tasks import submit
+
+
+def test_price():
+    with patch('shop.price', return_value=10):
+        got = submit(lambda: shop.price(5))
+    assert got.result() == 10
