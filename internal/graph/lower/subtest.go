@@ -35,8 +35,13 @@ func (r registrations) add(t *lifecycle.Test) {
 // Calls of the same helper within a parent differ by the sites that led
 // to the registration. Discovery records them from the outside in.
 func (c call) child(body syntax.Node) *lifecycle.Test {
+	// A local function declared by an outer test can run in a child.
+	var candidates []*lifecycle.Test
+	for owner := c.current; owner != nil && len(candidates) == 0; owner = owner.Parent {
+		candidates = c.family.started[owner][c.at]
+	}
 	var found *lifecycle.Test
-	for _, t := range c.family.started[c.current][c.at] {
+	for _, t := range candidates {
 		if t.Body != body || !c.via(t.Via) {
 			continue
 		}
