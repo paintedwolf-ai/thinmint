@@ -217,8 +217,8 @@ func (c call) frameOf(fn *closure) *frame {
 
 // through enters a function and keeps the call as a fact of the test. Its results
 // stand for what the function gave.
-func (c call) through(fn *closure, s *summary) *graph.Value {
-	op := c.operation().Origin
+func (c call) through(fn *closure, s *summary, op *graph.Operation) *graph.Value {
+	c.start(op)
 	c.describe(op, fn.node, s)
 	gave := c.enter(fn)
 	if gave == nil {
@@ -230,19 +230,14 @@ func (c call) through(fn *closure, s *summary) *graph.Value {
 	}
 	op.Returned = all[0]
 	for i, v := range (binder{c.walker}).results(c.at, op, len(all)) {
-		c.standsFor(v, all[i])
+		known := c.about[all[i]]
+		known.stands, known.written = all[i], false
+		c.about[v] = known
+		c.addDeps(v, all[i])
+		v.Unknown, v.AlwaysTruthy = all[i].Unknown, all[i].AlwaysTruthy
+		inheritResultType(v, all[i])
 	}
 	return op.Results[0]
-}
-
-// standsFor links an invocation's distinct result to the value its body gave.
-func (c call) standsFor(v, gave *graph.Value) {
-	known := c.about[gave]
-	known.stands, known.written = gave, false
-	c.about[v] = known
-	c.addDeps(v, gave)
-	v.Unknown, v.AlwaysTruthy = gave.Unknown, gave.AlwaysTruthy
-	inheritResultType(v, gave)
 }
 
 func (w *ways) refuses(f *frame) (reason string, limited bool) {
