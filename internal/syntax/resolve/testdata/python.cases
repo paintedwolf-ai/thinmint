@@ -415,6 +415,16 @@ from m import *
 exec(src, globals())
 helper()  #? helper
 
+=== star of a name when exec writes to a separate fresh dict
+is: m.py:1 function
+--- m.py
+def helper(): pass
+--- t.py
+from m import *
+about = {}
+exec("helper = 1", about)
+helper()  #? helper
+
 === star of a file followed by star of a file with two-argument exec
 none: m.py:1 or n.py:1
 --- m.py

@@ -255,7 +255,7 @@ func (w walker) table(n syntax.Node, at place) {
 	case slices.Contains(rule.File, name) && given == 0:
 		of = w.root
 	case slices.Contains(rule.Around, name) && given == 0:
-	case slices.Contains(rule.Runs, name) && given >= 1:
+	case slices.Contains(rule.Runs, name) && given == 1:
 	default:
 		return
 	}
