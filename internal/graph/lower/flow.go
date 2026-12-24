@@ -711,23 +711,128 @@ func (w *state) split(guard *graph.Value) (yes, no flow) {
 		if !held {
 			failed = &yes
 		}
-		for _, c := range of.checks {
-			w.failedOn(failed, c)
-		}
+		w.failedOn(failed, of)
 	}
 	return yes, no
 }
 
-// failedOn notes on every path of a flow that a check failed and the test went
-// on.
-func (w *ways) failedOn(f *flow, c *graph.Check) {
-	if !f.live() || c.Fatal {
+// failedOn notes on each path of a flow the check that ran and failed when the
+// test went on. For a compound conjunction, a conjunct is attributed only when
+// every earlier conjunct is known to have held on that path and this conjunct
+// either is known false or is the last conjunct. If a path lost conjunct-truth
+// knowledge (for instance under path collapse) and gets no attributed conjunct,
+// a failure exit without a fabricated conjunct identity is still recorded so
+// the failing branch is never modeled as passing. One exit instance is shared
+// across paths and across repeated checks of the same verdict so later history
+// joins preserve it and repeated uses do not duplicate failures.
+func (w *state) failedOn(f *flow, of *verdictOf) {
+	checks := of.checks
+	if !f.live() || len(checks) == 0 {
 		return
 	}
-	outer := w.now
-	w.now = *f
-	w.recordFailure(c.Span, c)
-	*f, w.now = w.now, outer
+	cloned := false
+	attributed := make([]bool, len(f.paths))
+	seenByCheck := make([]map[*event]verdict, len(checks))
+	for idx := range checks {
+		c := checks[idx]
+		if c.check.Fatal {
+			continue
+		}
+		seen := map[*event]verdict{}
+		seenByCheck[idx] = seen
+		var ex *graph.Exit
+		for i := range f.paths {
+			p := &f.paths[i]
+			if !w.precedingHeld(p, checks[:idx]) {
+				continue
+			}
+			if c.condition != nil {
+				is, known := w.truth(p, c.condition)
+				if known && is {
+					continue
+				}
+				if len(checks) > 1 && idx+1 < len(checks) && !(known && !is) {
+					continue
+				}
+			} else if len(checks) > 1 && idx+1 < len(checks) {
+				continue
+			}
+			if c.failed != nil && p.last.has(c.failed, seen) == yes {
+				attributed[i] = true
+				continue
+			}
+			if !cloned {
+				f.paths = slices.Clone(f.paths)
+				p = &f.paths[i]
+				cloned = true
+			}
+			if ex == nil {
+				if c.failed != nil {
+					ex = c.failed
+				} else {
+					ex = &graph.Exit{Kind: byFailure, Region: w.region, Span: c.check.Span, Check: c.check, Unconditional: !w.conditional}
+				}
+			}
+			w.cost.Work++
+			w.recordOn(p, ex)
+			p.failed = w.level
+			attributed[i] = true
+		}
+		if ex != nil && checks[idx].failed == nil {
+			checks[idx].failed = ex
+		}
+	}
+	fallbackSeen := map[*event]verdict{}
+	for i := range f.paths {
+		if attributed[i] {
+			continue
+		}
+		p := &f.paths[i]
+		if of.fallback != nil && p.last.has(of.fallback, fallbackSeen) == yes {
+			continue
+		}
+		already := false
+		for idx, c := range checks {
+			if c.check.Fatal {
+				already = true
+				break
+			}
+			if c.failed != nil && p.last.has(c.failed, seenByCheck[idx]) == yes {
+				already = true
+				break
+			}
+		}
+		if already {
+			continue
+		}
+		if !cloned {
+			f.paths = slices.Clone(f.paths)
+			p = &f.paths[i]
+			cloned = true
+		}
+		if of.fallback == nil {
+			span := of.at
+			if span == (graph.Span{}) {
+				span = checks[0].check.Span
+			}
+			of.fallback = &graph.Exit{Kind: byFailure, Region: w.region, Span: span, Check: nil, Unconditional: !w.conditional}
+		}
+		w.cost.Work++
+		w.recordOn(p, of.fallback)
+		p.failed = w.level
+	}
+}
+
+func (w *state) precedingHeld(p *path, prev []verdictCheck) bool {
+	for _, c := range prev {
+		if c.condition == nil {
+			return false
+		}
+		if is, known := w.truth(p, c.condition); !known || !is {
+			return false
+		}
+	}
+	return true
 }
 
 // fork starts a region whose end joins several flows, and returns the values
