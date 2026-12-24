@@ -100,3 +100,37 @@ func (l Label) Render() string { return string(l) }
 		}
 	}
 }
+
+func TestReplayedValueIdentity(t *testing.T) {
+	files := func(check string) map[string]string {
+		return map[string]string{
+			"prod.py":        "def bump(n): return n + 1\n",
+			"test_review.py": "from prod import bump\ndef test_change():\n    assert " + check + "\n",
+		}
+	}
+	for _, tc := range []struct{ id, before, after string }{
+		{"T653", "bump(1) > 1", ">= 1"},
+		{"T501", "bump(1) == 2", "> 0"},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			r := newIdentityRepo(t, files(tc.before))
+			r.plan = bundledPlanForTests(t)
+			var ids []string
+			for _, call := range []string{"bump(1)", "bump(\n        1,\n    )"} {
+				r.replace(files(call + " " + tc.after))
+				rep := r.scan(engine.Options{Base: "HEAD"})
+				got := findingIDs(rep, tc.id)
+				if len(got) != 1 {
+					t.Fatalf("%s: %v", call, got)
+				}
+				if ids != nil {
+					ack := r.scan(engine.Options{Base: "HEAD", Acknowledgements: acknowledge(ids)})
+					if got[0] != ids[0] || len(findingIDs(ack, tc.id)) != 0 || ack.Run.Acknowledged != 1 {
+						t.Errorf("formatted edit lost acknowledgement %v: %v", ids, got)
+					}
+				}
+				ids = got
+			}
+		})
+	}
+}
