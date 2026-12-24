@@ -98,7 +98,6 @@ func Registry() query.Registry {
 	add(FactClassReplay, "guard_conflict", "Check", "Path")
 	add(FactClassDerivable, "lost_oracle", "Check", "Check")
 	add(FactClassDerivable, "independently_constrains observes_effect", "Check", "Operation")
-	add(FactClassDerivable, "wide_tolerance", "Test", "Check")
 
 	// ConstraintObservation & Observation facts.
 	add(FactClassPrimitive, "establishes", "ConstraintObservation", "ObservationKind")
@@ -220,7 +219,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("inspects_caught", qCheck, "First check depends on the caught failure value bound by the second expected-failure check.", "never")
 	doc("guard_conflict", qCheck, "A direct scalar check conflicts with the selected side of a path guard.", "the condition or direct comparison cannot be evaluated")
 	doc("accepts_literal", qCheck, "Check passes when its subject is replaced by the given literal value.", "check or literal operand cannot be lowered or replayed")
-	doc("wide_tolerance", qCheck, "Approximate numeric check uses a tolerance wide enough to admit zero or an input argument.", "tolerance or subject value cannot be evaluated")
 	doc("lost_oracle", qCheck, "Revised check drops an equality or independent constraint present in the base check.", "check constraints cannot be lowered")
 	doc("independently_constrains", qCheck, "Check constrains an operation's result independently of the compared expression.", "check or operation dataflow is incomplete")
 	doc("consistent", qCheck, "Two values are simultaneously consistent with all modeled checks in the test.", "constraints on either value cannot be lowered or replayed")
