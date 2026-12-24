@@ -136,9 +136,10 @@ func (c call) answering() (*graph.Value, bool) {
 	if replaced == yes {
 		replaced = c.reached(v.Origin, start, gaps)
 	}
-	made := slices.IndexFunc(in, func(d *double) bool { return d.value == is })
+	made := slices.IndexFunc(in, func(d *double) bool { return d.value == is && !d.ended(c.now.env) })
 	for i, d := range in {
 		switch r := d.made.Replacement; {
+		case d.ended(c.now.env):
 		case c.byProduction(): // it helps what the test calls, and is not that itself
 		case replaced == perhaps || replaced == yes && made < 0:
 			r.Possible = append(r.Possible, v.Origin)
@@ -293,6 +294,9 @@ func (c call) mayBeAnswered(op *graph.Operation, reach []*graph.Value) {
 		return
 	}
 	for _, d := range c.standing.begun {
+		if d.ended(c.now.env) {
+			continue
+		}
 		if is, sure := c.settled(c.now.env.get(d.at)); !sure || is == d.value {
 			d.made.Replacement.Possible = append(d.made.Replacement.Possible, op)
 		}
@@ -309,7 +313,7 @@ func (c call) mayBeReplaced(made []*graph.Operation) {
 	}
 	name := c.Identity(callee).FullName()
 	for _, d := range c.standing.begun {
-		if name == "" || !strings.HasSuffix(d.away, "."+name) || c.now.env.get(d.at) != d.value {
+		if d.ended(c.now.env) || name == "" || !strings.HasSuffix(d.away, "."+name) || c.now.env.get(d.at) != d.value {
 			continue
 		}
 		for _, op := range made {
