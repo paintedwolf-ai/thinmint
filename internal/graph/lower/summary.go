@@ -14,6 +14,7 @@ import (
 // summary is what calling a function can do, whatever it is given. It is made
 // once for each function and used at every call.
 type summary struct {
+	recovery  recovery
 	acts      verdict // it checks, or ends or skips the test
 	callsBack bool    // it calls or hands on a parameter
 	total     bool    // it always completes
@@ -176,6 +177,9 @@ func (b *summarizer) include(s *summary) {
 	b.out.throws, b.out.open = b.out.throws || s.throws, b.out.open || s.open
 	b.out.deep = b.out.deep || s.deep
 	b.out.relies.Add(s.relies.Items()...)
+	if s.recovery != noRecovery && b.out.recovery == noRecovery {
+		b.out.recovery = nestedRecovery
+	}
 }
 
 func (b *summarizer) visit(n syntax.Node) {
@@ -265,6 +269,9 @@ func (b *summarizer) call(n syntax.Node) {
 		s := b.summarize(fn)
 		b.at = n
 		b.include(s)
+		if parent := n.Parent(); s.recovery == localRecovery && parent.Valid() && parent.Kind() == syntax.Defer {
+			b.out.recovery = localRecovery
+		}
 		for _, w := range s.writes {
 			if !within(w.Scope, b.fn) {
 				b.addWrite(w)
@@ -313,6 +320,10 @@ func (b *summarizer) row(e checks.Expression) {
 		}
 		if b.production(b.fn) {
 			switch s.Row.Effect {
+			case "recovers":
+				b.out.recovery = localRecovery
+				b.undecided()
+				continue
 			case "resource", "resource_factory":
 				b.out.others = true
 				continue

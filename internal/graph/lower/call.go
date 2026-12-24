@@ -195,7 +195,8 @@ func (c call) apply(fn *closure) *graph.Value {
 	}
 	written := functionAround(fn.node.Parent()).Valid() // it can see variables of the test
 	inTest, _ := c.TestCode(fn.node)
-	if s.acts == yes || s.deep && inTest || written || s.throws && inTest || (s.callsBack || len(s.changes) > 0) && c.runsWhatItGets(s, inTest) {
+	enter := written || s.acts == yes || s.recovery == localRecovery || inTest && (s.deep || s.throws)
+	if enter || (s.callsBack || len(s.changes) > 0) && c.runsWhatItGets(s, inTest) {
 		// What fails in a block that expects a failure is asked of each call.
 		if reason, _ := c.refuses(c.frameOf(fn)); inTest && (fn.node == c.at || !answersFor(c.region)) || reason != "" {
 			return c.enter(fn)
@@ -315,11 +316,14 @@ func (c call) effects(fn syntax.Node, s *summary) []*graph.Effect {
 }
 
 // runsWhatItGets says that a function which calls or hands on what it is given
-// has to be entered. Where production code leaves something open, what it does
-// with a function of the test is left open as well.
+// has to be entered. Follow test callbacks through recovery boundaries even
+// when the production summary leaves the outcome open.
 func (c call) runsWhatItGets(s *summary, inTest bool) bool {
+	if !inTest && s.acts == perhaps && s.recovery == noRecovery {
+		return c.givesHandle()
+	}
 	return slices.ContainsFunc(append(c.values(), c.receiver), func(v *graph.Value) bool {
-		return c.acts(v, inTest, map[*graph.Value]bool{nil: true}) && (inTest || s.acts != perhaps || v.TestingHandle)
+		return c.acts(v, inTest, map[*graph.Value]bool{nil: true})
 	})
 }
 
