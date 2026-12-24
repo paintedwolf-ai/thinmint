@@ -329,11 +329,18 @@ rules:
 		want     query.Truth
 	}{
 		{
+			name:     "literal_alone",
+			file:     "literal_test.go",
+			testName: "TestLiteralAlone",
+			src:      "package p\nimport \"testing\"\nfunc compute(n int) int { return n + 1 }\nfunc TestLiteralAlone(t *testing.T) {\n\tgot := compute(1)\n\tnote(\"ok\")\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
+			want:     query.True,
+		},
+		{
 			name:     "handle_alone",
 			file:     "handle_test.go",
 			testName: "TestHandleAlone",
 			src:      "package p\nimport \"testing\"\nfunc compute(n int) int { return n + 1 }\nfunc TestHandleAlone(t *testing.T) {\n\tgot := compute(1)\n\tnote(t, \"ok\")\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
-			want:     query.True,
+			want:     query.Unknown,
 		},
 		{
 			name:     "handle_plus_tested_value",

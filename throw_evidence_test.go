@@ -50,8 +50,12 @@ func TestCallCompletionNeedsProof(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			header := "import pytest\nfrom prod import compute, opaque, index, divide, attribute, add, constant, empty\ndef local():\n    return elsewhere(1)\n@decorate\ndef wrapped():\n    return 1\n"
+			setup := ""
+			if !tc.returns {
+				setup = "    d, a, o = get_d(), get_a(), get_o()\n"
+			}
 			tried := lossScan(t, nil, map[string]string{"prod.py": throwEvidenceProduction, "test_a.py": header +
-				"def test_a(d, a, o):\n    try:\n        " + tc.stmt + "\n        return\n    except Exception:\n        pass\n    assert compute(1) == 2\n"})
+				"def test_a():\n" + setup + "    try:\n        " + tc.stmt + "\n        return\n    except Exception:\n        pass\n    assert compute(1) == 2\n"})
 			if got := hasRule(tried, "T409") && hasRule(tried, "T702"); got != tc.returns {
 				t.Errorf("check after a returning try: reported unreachable=%v, want %v", got, tc.returns)
 			}
@@ -59,7 +63,7 @@ func TestCallCompletionNeedsProof(t *testing.T) {
 				t.Error("an unproven call supported a certain finding")
 			}
 			raises := lowerSingleForExits(t, "test_b.py", throwEvidenceProduction+strings.Replace(header, "from prod import compute, opaque, index, divide, attribute, add, constant, empty\n", "", 1)+
-				"def test_b(d, a, o):\n    with pytest.raises(ValueError):\n        y = 1\n        "+tc.stmt+"\n    assert compute(1) == 2\n")
+				"def test_b():\n"+setup+"    with pytest.raises(ValueError):\n        y = 1\n        "+tc.stmt+"\n    assert compute(1) == 2\n")
 			after := raises.Checks[len(raises.Checks)-1]
 			onPath, known := raises.OnModeledPath(after)
 			if missing := known && !onPath; missing != tc.returns {

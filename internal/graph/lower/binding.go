@@ -141,6 +141,10 @@ func (w binder) remove(t syntax.Node) {
 		w.element(o, keys)
 	}
 	spread{&w.state}.mutated(o)
+	if t.Kind() == syntax.Index && (slices.Contains(w.rules.FailureOperations, "key") || slices.Contains(w.rules.FailureOperations, "index")) ||
+		t.Kind() == syntax.Member && slices.Contains(w.rules.FailureOperations, "member") {
+		w.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, t, nil)
+	}
 }
 
 // bind stores a value in a place, or its parts in the places of a pattern.
