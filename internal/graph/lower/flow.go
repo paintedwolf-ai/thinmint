@@ -391,7 +391,7 @@ func (w merging) merge(f flow) flow {
 		out = w.settle(out)
 	}
 	out = w.mergeOpaque(out, true)
-	if len(out) > maxPaths {
+	if len(out) > maxOpaqueGuardPaths {
 		out = w.mergeOpaque(out, false)
 	}
 	if len(out) > maxPaths && w.history.took {
