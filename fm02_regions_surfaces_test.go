@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -181,8 +183,19 @@ func TestFM02RegionsExitsAcrossSurfaces(t *testing.T) {
 		},
 	}
 
-	if len(surfaces) != 2 {
-		t.Fatalf("expected 2 supported surfaces, got %d", len(surfaces))
+	var wantSurfaces, gotSurfaces []string
+	for _, s := range language.Surfaces() {
+		if s.Unresolved == "" {
+			wantSurfaces = append(wantSurfaces, s.Name)
+		}
+	}
+	for _, sc := range surfaces {
+		gotSurfaces = append(gotSurfaces, sc.surface)
+	}
+	slices.Sort(wantSurfaces)
+	slices.Sort(gotSurfaces)
+	if !slices.Equal(gotSurfaces, wantSurfaces) {
+		t.Fatalf("surface table mismatch against supported capability matrix: got %v, want %v", gotSurfaces, wantSurfaces)
 	}
 
 	for _, sc := range surfaces {
