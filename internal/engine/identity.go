@@ -2,20 +2,12 @@ package engine
 
 import (
 	"fmt"
-	"slices"
+
 	"strconv"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
-
-// identities holds the stable identity of every declaration in one file,
-// computed over the whole file before any path or revision selection.
-type identities struct {
-	tests  map[*graph.Test]string
-	tables map[graph.Span]string
-	path   string
-}
 
 // caseName splits a declared row from its declaration. A row is known by its
 // values because its index moves whenever another row is inserted.
@@ -47,71 +39,26 @@ func pairKey(t *graph.Test) string {
 	return digest(scopedKey(t, name), row)
 }
 
-// identify assigns IDs under path, which differs from the scanned path only
-// when a base file is compared with its renamed successor. A unique
-// declaration keeps its ID when its body changes. Declarations sharing a key
-// are told apart by their source. Only identical declarations fall back to
-// source order.
-func identify(tests []*graph.Test, path string) *identities {
-	ids := &identities{tests: make(map[*graph.Test]string, len(tests)), tables: map[graph.Span]string{}, path: path}
-	assign := func(items []*graph.Test, key func(*graph.Test) string, set func(*graph.Test, string)) {
-		total := map[string]int{}
-		for _, t := range items {
-			total[key(t)]++
-		}
-		seen := map[string]int{}
-		for _, t := range items {
-			k := key(t)
-			if total[k] == 1 {
-				set(t, digest(digest(path, k), "1"))
-				continue
-			}
-			anchor := fmt.Sprintf("%x", t.DeclarationHash)
-			seen[k+anchor]++
-			set(t, digest(digest(path, k), "duplicate", anchor, strconv.Itoa(seen[k+anchor])))
-		}
-	}
-	assign(tests, pairKey, func(t *graph.Test, id string) { ids.tests[t] = id })
-	var tables []*graph.Test
+// identify assigns stable IDs before selection. Duplicate names need the
+// declaration hash, and identical declarations also need their source order.
+func identify(tests []*graph.Test, path string) map[*graph.Test]string {
+	ids := make(map[*graph.Test]string, len(tests))
+	total := map[string]int{}
 	for _, t := range tests {
-		if _, seen := ids.tables[t.Span]; len(t.Parameters) > 0 && !seen {
-			ids.tables[t.Span] = ""
-			tables = append(tables, t)
+		total[pairKey(t)]++
+	}
+	seen := map[string]int{}
+	for _, t := range tests {
+		k := pairKey(t)
+		if total[k] == 1 {
+			ids[t] = digest(digest(path, k), "1")
+			continue
 		}
+		anchor := fmt.Sprintf("%x", t.DeclarationHash)
+		seen[k+anchor]++
+		ids[t] = digest(digest(path, k), "duplicate", anchor, strconv.Itoa(seen[k+anchor]))
 	}
-	assign(tables, func(t *graph.Test) string {
-		name, _ := caseName(t)
-		return scopedKey(t, name)
-	}, func(t *graph.Test, id string) { ids.tables[t.Span] = digest("table", id) })
 	return ids
-}
-
-// family identifies the shared producer rather than a member, so adding,
-// removing or reordering cases leaves the claim about the group in place.
-func (ids *identities) family(tests []*graph.Test) string {
-	t := tests[0]
-	v := producer(t)
-	if v == nil {
-		return digest("family", ids.path)
-	}
-	if v.Origin != nil && v.Origin.StableTarget != "" {
-		return digest("family", ids.path, "target", relocate(v.Origin.StableTarget, t.Path))
-	}
-	return digest("family", ids.path, "shape", v.Shape())
-}
-
-// claimOwner returns the identity owning a claim over several declarations
-// and the declarations it speaks about.
-func claimOwner(data any, whole string, cases []*graph.Test, id func(*graph.Test) string) (string, []*graph.Test) {
-	switch v := data.(type) {
-	case *casePair:
-		pair := []string{id(v.a), id(v.b)}
-		slices.Sort(pair)
-		return digest("pair", pair[0], pair[1]), []*graph.Test{v.a, v.b}
-	case *graph.Test:
-		return id(v), []*graph.Test{v}
-	}
-	return whole, cases
 }
 
 // relocate removes a declaration's own path from a resolved target. Renaming

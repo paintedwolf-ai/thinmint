@@ -341,38 +341,18 @@ func (a *arena) callBindings(t *graph.Test) (args, results []*node) {
 	return args, results
 }
 
-func (a *arena) cases(tests []*graph.Test) ([]*node, []*node) {
-	var cases, pairs []*node
-	for _, t := range tests {
-		c := a.make("Case", &struct{ t *graph.Test }{t})
-		c.Data = t
-		c.Fields["checks"] = many(a, t.Checks)
-		c.Fields["operations"] = many(a, t.Operations)
-		a.insights(t)
-		if !t.ChecksClosed() {
-			incomplete(c, "checks", "operations")
-		}
-		for _, other := range cases {
-			if len(pairs) >= 4096 {
-				a.limited = true
-				break
-			}
-			pair := a.make("CasePair", &casePair{other.Data.(*graph.Test), t})
-			pair.Fields["left"], pair.Fields["right"] = other, c
-			pairs = append(pairs, pair)
-		}
-		cases = append(cases, c)
+func (a *arena) revisionCase(t *graph.Test) *node {
+	c := a.make("Case", &struct{ t *graph.Test }{t})
+	c.Data = t
+	c.Fields["checks"] = many(a, t.Checks)
+	c.Fields["operations"] = many(a, t.Operations)
+	a.insights(t)
+	if !t.ChecksClosed() {
+		incomplete(c, "checks", "operations")
 	}
-	return cases, pairs
+	return c
 }
-func (a *arena) family(tests []*graph.Test) *node {
-	n := a.make("Family", &tests)
-	n.Fields["cases"], n.Fields["pairs"] = a.cases(tests)
-	if a.limited {
-		incomplete(n, "pairs")
-	}
-	return n
-}
+
 func (a *arena) revision(c *change) fields {
 	a.comparison = c
 	n := a.make("Change", c)
@@ -390,7 +370,10 @@ func (a *arena) revision(c *change) fields {
 	if partial {
 		incomplete(n, "losses")
 	}
-	_, n.Fields["pairs"] = a.cases([]*graph.Test{c.before, c.after})
+	left, right := a.revisionCase(c.before), a.revisionCase(c.after)
+	pair := a.make("CasePair", &casePair{c.before, c.after})
+	pair.Fields["left"], pair.Fields["right"] = left, right
+	n.Fields["pairs"] = []*node{pair}
 	return fields{"change": n, "before": n.Fields["before"], "after": n.Fields["after"]}
 }
 func deps(v *graph.Value) []*graph.Value {

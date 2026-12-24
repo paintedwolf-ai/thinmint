@@ -56,18 +56,6 @@ func compareCases(a, b *graph.Test, op string) query.Truth {
 	}
 	return query.Unknown
 }
-func bucket(t *graph.Test) string {
-	v := producer(t)
-	if v == nil || v.Kind != "call" || t.Skipped {
-		return ""
-	}
-	// Resolved scalar calls can appear under aliases. Keep argument
-	// literals out of this key so a family spans distinct inputs.
-	if v.Origin != nil && v.Origin.Production && v.Origin.Target != "" && equalInputs(v.Origin, v.Origin) == query.True {
-		return t.Path + "\x00target\x00" + v.Origin.Target
-	}
-	return t.Path + "\x00" + v.Shape()
-}
 func (edit *change) residual(left, right []*graph.Check) []*graph.Check {
 	counts := map[string]int{}
 	for _, c := range right {

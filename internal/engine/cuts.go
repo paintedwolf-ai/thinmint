@@ -17,10 +17,6 @@ const (
 	assertionSliceLimit query.Limit = "assertion slice limit"
 	revisionSliceLimit  query.Limit = "revision slice limit"
 	checkPairLimit      query.Limit = "check pair limit"
-	tablePairLimit      query.Limit = "table exceeds pair limit"
-	tableSliceLimit     query.Limit = "table slice limit"
-	familyPairLimit     query.Limit = "family exceeds pair limit"
-	familySliceLimit    query.Limit = "family slice limit"
 )
 
 // cut names the tests that one limit was reached on, and the first of them.

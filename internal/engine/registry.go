@@ -45,20 +45,19 @@ func Registry() query.Registry {
 			"ConstraintObservation": {"operation": "Operation", "result": "Value", "expected": "Value", "check": "Check"},
 			"Operation":             {"observations": "[]ConstraintObservation", "returned": "Value", "results": "[]Value", "arguments": "[]Value", "effects": "[]Effect"},
 			"Effect":                {"subject": "Value"},
-			"Family":                {"cases": "[]Case", "pairs": "[]CasePair"},
-			"Case":                  {"checks": "[]Check", "operations": "[]Operation"},
-			"CasePair":              {"left": "Case", "right": "Case"},
-			"Change":                {"losses": "[]Loss", "pairs": "[]CasePair", "removed": "[]Check", "added": "[]Check", "values": "[]Value", "before": "Test", "after": "Test"},
+
+			"Case":     {"checks": "[]Check", "operations": "[]Operation"},
+			"CasePair": {"left": "Case", "right": "Case"},
+			"Change":   {"losses": "[]Loss", "pairs": "[]CasePair", "removed": "[]Check", "added": "[]Check", "values": "[]Value", "before": "Test", "after": "Test"},
 		},
 		Scopes: map[string]map[string]string{
-			"test":   {"test": "Test"},
-			"table":  {"tables": "[]Family"},
-			"family": {"family": "Family", "families": "[]Family"},
+			"test": {"test": "Test"},
+
 			"change": {"before": "Test", "after": "Test", "change": "Change"},
 		},
 		Facts: map[string][]string{},
 		Witnesses: map[string][]string{
-			"source_span": {"Check", "Value", "Operation"}, "effect_trace": {"Operation", "Effect"}, "feasible_path": {"Path", "Check"}, "typed_value": {"Loop", "Value", "Check"}, "paired_slice": {"Value", "Operation", "Check"}, "case_matrix": {"Case", "CasePair", "Family"}, "observation_trace": {"ConstraintObservation"}, "revision_pair": {"Loss", "CasePair", "Change", "Check", "Value"},
+			"source_span": {"Check", "Value", "Operation"}, "effect_trace": {"Operation", "Effect"}, "feasible_path": {"Path", "Check"}, "typed_value": {"Loop", "Value", "Check"}, "paired_slice": {"Value", "Operation", "Check"}, "observation_trace": {"ConstraintObservation"}, "revision_pair": {"Loss", "CasePair", "Change", "Check", "Value"},
 		},
 	}
 	classes := map[string]string{}

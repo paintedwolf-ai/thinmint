@@ -614,25 +614,18 @@ func TestUnfollowedHandleCallRecordedOnce(t *testing.T) {
 	}
 }
 
-// A check on the values of a row that is not known has an unknown operand, and
-// cannot establish a family of cases with distinct inputs.
 func TestCheckOnRowsThatAreNotKnown(t *testing.T) {
-	plan := *pairPlan(t)
 	for name, c := range map[string]struct {
-		rows   string
-		known  bool
-		family string
+		rows  string
+		known bool
 	}{
-		"constant rows":     {"{in: 1, most: 9}, {in: 2, most: 8}", true, "match"},
-		"a row with a call": {"{in: 1, most: 9}, {in: 2, most: total(7)}", false, "no_evaluated_targets"}, // a family has only cases with known inputs
+		"constant rows":     {"{in: 1, most: 9}, {in: 2, most: 8}", true},
+		"a row with a call": {"{in: 1, most: 9}, {in: 2, most: total(7)}", false},
 	} {
-		files := golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\tcases := []struct{ in, most int }{" + c.rows + "}\n\tfor _, tc := range cases {\n\t\tt.Run(\"one\", func(t *testing.T) {\n\t\t\tif total(tc.in) >= tc.most {\n\t\t\t\tt.Fatal()\n\t\t\t}\n\t\t})\n\t}\n}\n\nfunc TestOther(t *testing.T) {\n\tif total(5) >= 9 {\n\t\tt.Fatal()\n\t}\n}\n")
+		files := golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\tcases := []struct{ in, most int }{" + c.rows + "}\n\tfor _, tc := range cases {\n\t\tt.Run(\"one\", func(t *testing.T) {\n\t\t\tif total(tc.in) >= tc.most {\n\t\t\t\tt.Fatal()\n\t\t\t}\n\t\t})\n\t}\n}\n")
 		files["shop.go"] = "package shop\n\nfunc total(n int) int { return n + 1 }\n"
 		checks := 0
-		for test, x := range members(t, files) {
-			if test == "TestOther" {
-				continue // it makes a family of two
-			}
+		for _, x := range members(t, files) {
 			for _, check := range x.Checks {
 				checks++
 				for _, o := range check.Operands[1:] {
@@ -645,9 +638,7 @@ func TestCheckOnRowsThatAreNotKnown(t *testing.T) {
 		if checks == 0 {
 			t.Errorf("%s: no check", name)
 		}
-		if got, detail, r := answer(plan, pair{Surface: "go", Rule: "varied_cases"}, &pairCase{Expect: []string{c.family}, files: files}); got != c.family {
-			t.Errorf("%s: varied_cases says %s, want %s: %s [%s]", name, got, c.family, detail, r.reasons())
-		}
+
 	}
 }
 
