@@ -72,7 +72,7 @@ func TestContinue(t *testing.T) {
 func TestBranch(t *testing.T) {
  if os.Args[0] == "a" {
   validate(t)
- } else if len(os.Args) == 0 { t.Fatal() }
+ } else if os.Args[0] != "b" { t.Fatal() }
 }
 func TestEarlyExit(t *testing.T) {
  validate(t)

@@ -11,6 +11,12 @@ rules:
     where:
       all:
       - call: [path.unchecked_success, test, route]
+      # A merged setup path can omit visits without hiding any checks.
+      - exists:
+          from: test.checks
+          as: check
+          where:
+            fact: [modeled_check, check]
       - exists:
           from: route.visits
           as: visit
@@ -28,7 +34,7 @@ rules:
     expect: match
     span: test_loop.py:4
     witness_type: "feasible_path"
-    witness_value: "loop at line 4 modeled with 0 iterations, no modeled checks"
+    witness_value: "0 modeled iterations at test_loop.py:4, no modeled checks"
     files:
       prod.py: |
         import sys
@@ -246,7 +252,7 @@ rules:
     expect: match
     span: rows_test.go:4
     witness_type: "feasible_path"
-    witness_value: "loop at line 4 modeled with 0 iterations, no modeled checks"
+    witness_value: "0 modeled iterations at rows_test.go:4, no modeled checks"
     files:
       prod.go: |
         package p
@@ -485,7 +491,7 @@ rules:
     expect: match
     span: rows_loop.test.ts:3
     witness_type: "feasible_path"
-    witness_value: "loop at line 3 modeled with 0 iterations, no modeled checks"
+    witness_value: "0 modeled iterations at rows_loop.test.ts:3, no modeled checks"
     files:
       rows_loop.test.ts: |
         test("rows", () => {
@@ -511,7 +517,7 @@ rules:
     expect: match
     span: lib.rs:4
     witness_type: "feasible_path"
-    witness_value: "loop at line 4 modeled with 0 iterations, no modeled checks"
+    witness_value: "0 modeled iterations at lib.rs:4, no modeled checks"
     files:
       lib.rs: |
         #[test]
@@ -539,7 +545,7 @@ rules:
     expect: match
     span: rows_loop.test.js:3
     witness_type: "feasible_path"
-    witness_value: "loop at line 3 modeled with 0 iterations, no modeled checks"
+    witness_value: "0 modeled iterations at rows_loop.test.js:3, no modeled checks"
     files:
       rows_loop.test.js: |
         test("rows", () => {
@@ -565,7 +571,7 @@ rules:
     expect: match
     span: rows_loop.test.tsx:3
     witness_type: "feasible_path"
-    witness_value: "loop at line 3 modeled with 0 iterations, no modeled checks"
+    witness_value: "0 modeled iterations at rows_loop.test.tsx:3, no modeled checks"
     files:
       rows_loop.test.tsx: |
         test("rows", () => {
@@ -591,7 +597,7 @@ rules:
     expect: match
     span: LoopTest.java:6
     witness_type: "feasible_path"
-    witness_value: "loop at line 6 modeled with 0 iterations, no modeled checks"
+    witness_value: "0 modeled iterations at LoopTest.java:6, no modeled checks"
     files:
       LoopTest.java: |
         import org.junit.jupiter.api.Test;
@@ -625,7 +631,7 @@ rules:
     expect: match
     span: LoopTest.kt:6
     witness_type: "feasible_path"
-    witness_value: "loop at line 6 modeled with 0 iterations, no modeled checks"
+    witness_value: "0 modeled iterations at LoopTest.kt:6, no modeled checks"
     files:
       LoopTest.kt: |
         import kotlin.test.Test
@@ -660,7 +666,7 @@ rules:
     expect: match
     span: LoopTests.cs:5
     witness_type: "feasible_path"
-    witness_value: "loop at line 5 modeled with 0 iterations, no modeled checks"
+    witness_value: "0 modeled iterations at LoopTests.cs:5, no modeled checks"
     files:
       LoopTests.cs: |
         using Xunit;
@@ -692,7 +698,7 @@ rules:
     expect: match
     span: loop_spec.rb:4
     witness_type: "feasible_path"
-    witness_value: "loop at line 4 modeled with 0 iterations, no modeled checks"
+    witness_value: "0 modeled iterations at loop_spec.rb:4, no modeled checks"
     files:
       loop_spec.rb: |
         RSpec.describe 'loop' do
@@ -722,7 +728,7 @@ rules:
     expect: match
     span: LoopTest.php:6
     witness_type: "feasible_path"
-    witness_value: "loop at line 6 modeled with 0 iterations, no modeled checks"
+    witness_value: "0 modeled iterations at LoopTest.php:6, no modeled checks"
     files:
       LoopTest.php: |
         <?php
@@ -756,7 +762,7 @@ rules:
     expect: match
     span: loop_test.cc:4
     witness_type: "feasible_path"
-    witness_value: "loop at line 4 modeled with 0 iterations, no modeled checks"
+    witness_value: "0 modeled iterations at loop_test.cc:4, no modeled checks"
     files:
       loop_test.cc: |
         #include <gtest/gtest.h>
