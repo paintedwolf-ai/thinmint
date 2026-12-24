@@ -1,0 +1,7 @@
+# https://docs.python.org/3/library/multiprocessing.html
+framework: python
+surfaces: [py]
+bind: [{import: multiprocessing}]
+names:
+  Lock: {effect: resource, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  RLock: Lock

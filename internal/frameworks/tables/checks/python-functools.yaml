@@ -1,0 +1,7 @@
+# https://docs.python.org/3/library/functools.html
+# These only mark a declaration, or add members that run nothing of a test.
+framework: python
+surfaces: [py]
+bind: [{import: functools}]
+names:
+  wraps: {effect: none, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
