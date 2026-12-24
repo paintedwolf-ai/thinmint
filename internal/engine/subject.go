@@ -64,6 +64,8 @@ func operandKey(values []*graph.Value, written map[*graph.Value]*graph.Operation
 
 func subjectInputs(data any) []*graph.Value {
 	switch v := data.(type) {
+	case *graph.Value:
+		return []*graph.Value{v}
 	case *graph.Operation:
 		for _, result := range v.Results {
 			if result != nil && result.Receiver != nil {
