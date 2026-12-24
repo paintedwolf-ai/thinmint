@@ -72,8 +72,8 @@ func TestWildcardsInACircle(t *testing.T) {
 		if got := said(q.identity(at(t, p, "t.py", w.mark, w.text))); got != w.is {
 			t.Errorf("%s: got %s, want %s", w.text, got, w.is)
 		}
-		if q.steps > 40*many {
-			t.Errorf("%s took %d questions", w.text, q.steps)
+		if q.most > 40*many {
+			t.Errorf("%s took %d questions", w.text, q.most)
 		}
 	}
 }

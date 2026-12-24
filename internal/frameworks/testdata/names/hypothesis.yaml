@@ -1,0 +1,23 @@
+# In hypothesis/src/hypothesis.
+framework: hypothesis
+version: "6.177.3"
+source: https://github.com/HypothesisWorks/hypothesis
+lists:
+- tables: [hypothesis]
+  command: |-
+    sed -n '/^__all__/,/^]/p' __init__.py | grep -oE '"[a-zA-Z]\w+"' | tr -d '"' | sort -u
+  names: >-
+    HealthCheck ObservabilityConfig Phase Verbosity assume currently_in_test_context database errors
+    event example find given infer is_hypothesis_test note provisional register_random reject
+    reproduce_failure seed settings stateful strategies target
+  without:
+    rows in the lifecycle table: >-
+      example given seed settings
+    a value, a type or a module: >-
+      HealthCheck ObservabilityConfig Phase Verbosity database errors infer provisional stateful strategies
+    it asks or sets something of the library: >-
+      currently_in_test_context is_hypothesis_test register_random
+    it runs a function on values and gives one of them: >-
+      find
+    it runs one test case and always fails: >-
+      reproduce_failure

@@ -78,8 +78,7 @@ func (t *trying) handle(out []leaving, handlers []syntax.Node) {
 }
 
 func (t *trying) handler(h syntax.Node, what failure) {
-	outer := t.handling
-	t.handling = &what
+	t.handling = append(t.handling, &what)
 	t.in("handler", h, true, func() {
 		v := t.keep(&graph.Value{Span: t.span(h), Kind: "exception"})
 		t.about[v] = about{failure: &what}
@@ -89,5 +88,5 @@ func (t *trying) handler(h syntax.Node, what failure) {
 		t.eval(h.One(syntax.PartTest))
 		t.give(h.One(syntax.PartBody))
 	})
-	t.handling = outer
+	t.handling = t.handling[:len(t.handling)-1]
 }
