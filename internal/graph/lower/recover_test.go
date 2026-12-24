@@ -129,3 +129,62 @@ func outer(i int) int { _ = divide(i); return 2 }`
 		t.Fatalf("conditional recovery left a possible division failure: %+v, summary=%+v", op, op.Summary)
 	}
 }
+
+// Enter the same production guard with and without a handler. Only the explicit
+// testing failure and the test's own panic guard state checks.
+func TestProductionPanicGuard(t *testing.T) {
+	for name, handler := range map[string]string{"escapes": "", "caught": "defer func(){ recover() }()"} {
+		t.Run(name, func(t *testing.T) {
+			production := `import "testing"
+var input int
+func validate(t *testing.T, n int) {
+	` + handler + `
+	if n < 0 { panic("negative") }
+	if n == 0 { t.Fatal() }
+}`
+			gt := recoveryCase(t, production, "validate(t, input)\nif input == 9 { panic(\"unexpected\") }")
+			if len(gt.Checks) != 2 || gt.Checks[0].Path != "guard.go" || gt.Checks[0].Line != 7 ||
+				gt.Checks[1].Path != "guard_test.go" || gt.Checks[1].Line != 5 {
+				t.Fatalf("expected the testing failure and the test panic guard, got %+v", gt.Checks)
+			}
+			handled := handler != ""
+			if !slices.ContainsFunc(gt.Paths, func(p *graph.Path) bool {
+				return slices.Contains(p.Checks, gt.Checks[1]) == handled && slices.ContainsFunc(p.Exits, func(e *graph.Exit) bool {
+					return e.Kind == "throw" && e.Path == "guard.go" && e.Line == 6 && e.Certain && !e.Implicit && e.Caught == handled
+				})
+			}) {
+				t.Fatalf("missing production throw path with caught=%v", handled)
+			}
+		})
+	}
+}
+
+func TestProductionExitAndTestFailure(t *testing.T) {
+	gt := lowerFiles(t, map[string]string{
+		"worker.py": `import sys
+import pytest
+def work(value):
+    if value < 0:
+        sys.exit(2)
+    if value == 0:
+        pytest.skip()
+`,
+		"test_worker.py": `import pytest
+from worker import work
+def test_work(value):
+    work(value)
+    if value > 8:
+        pytest.fail("unexpected")
+`,
+	}, "test_worker.py")
+	if len(gt.Checks) != 1 || gt.Checks[0].Path != "test_worker.py" || gt.Checks[0].Line != 5 {
+		t.Fatalf("expected only the test failure guard, got %+v", gt.Checks)
+	}
+	if !slices.ContainsFunc(gt.Paths, func(p *graph.Path) bool {
+		return len(p.Checks) == 0 && slices.ContainsFunc(p.Exits, func(e *graph.Exit) bool {
+			return e.Kind == "throw" && e.Path == "worker.py" && e.Line == 5 && e.Certain && !e.Caught
+		})
+	}) {
+		t.Error("no path leaves the worker through SystemExit before the test check")
+	}
+}
