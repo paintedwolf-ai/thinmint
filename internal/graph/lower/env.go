@@ -88,7 +88,7 @@ func (m *memory) slot(key slot) *slot {
 
 // put stores a value and notes where it is, so that a choice about a value that
 // is gone can be forgotten.
-func (m *memory) put(e *env, s *slot, v *graph.Value) {
+func (m *ways) put(e *env, s *slot, v *graph.Value) {
 	e.set(s, v, m.tick())
 	m.hold(holder{s, v}, v, 0)
 }
@@ -122,11 +122,15 @@ type holder struct {
 }
 
 // hold also notes the values that a condition on v looks at.
-func (m *memory) hold(h holder, v *graph.Value, depth int) {
+func (m *ways) hold(h holder, v *graph.Value, depth int) {
 	if v == nil || depth > 4 || slices.Contains(m.holders[v], h) {
 		return
 	}
 	m.holders[v] = append(m.holders[v], h)
+	// A projected collection remains an alias of its underlying storage.
+	if held := m.about[v].stands; held != nil && held.Kind == collectionKind {
+		m.hold(h, held, depth+1)
+	}
 	if v.Kind == graph.JoinKind || v.Kind == expressionKind {
 		for _, d := range v.Deps {
 			m.hold(h, d, depth+1)

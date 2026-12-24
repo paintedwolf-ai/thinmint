@@ -67,3 +67,41 @@ def test_stock():
 		}
 	}
 }
+
+// A member read from a production call is also a projection of its result.
+// Projecting a collection must preserve writes through either reference.
+func TestProjectedCollectionAfterCallerWrite(t *testing.T) {
+	const prod = `package stock
+type Shelf struct{ items []int }
+func New(rows []int) *Shelf { return &Shelf{items:rows} }
+func count(n int) int { return n+1 }
+`
+	const test = `package stock
+import "testing"
+func TestStock(t *testing.T) {
+    data := []int{0}
+    shelf := New(data)
+    WRITE
+    if READ[0] == 0 {return}
+    if count(1)!=2 {t.Fatal()}
+}
+`
+	for _, tc := range []struct {
+		name, write, read string
+		exits             bool
+	}{
+		{"member", "data[0] = 1", "shelf.items", false},
+		{"saved member", "view := shelf.items; data[0] = 1", "view", false},
+		{"write through saved member", "view := shelf.items; view[0] = 1", "data", false},
+		{"independent", "other := []int{0}; other[0] = 1", "shelf.items", true},
+		{"rebound", "view := shelf.items; data = []int{0}; data[0] = 1", "view", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := strings.NewReplacer("WRITE", tc.write, "READ", tc.read).Replace(test)
+			r := lossScan(t, nil, map[string]string{"stock.go": prod, "stock_test.go": body})
+			if r.Run.Checks != 1 || r.Run.Unresolved != 0 || hasRule(r, "T409") != tc.exits {
+				t.Errorf("checks %d, unresolved %d, reports unreachable %v", r.Run.Checks, r.Run.Unresolved, hasRule(r, "T409"))
+			}
+		})
+	}
+}
