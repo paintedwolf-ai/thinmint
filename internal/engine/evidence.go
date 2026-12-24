@@ -222,7 +222,9 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 			if alt.Kind == "collection" && v.result.Type == graph.ArrayType {
 				assumptions += " Only its number of elements is meant. The declared element type is not modeled."
 			}
-			f.Witness = &Witness{Type: "observation_trace", Value: trace + "; alternative " + alt.Raw, Validated: true, ValidatedValue: alt.Raw, Cause: v.kind, RejectingKind: rejKind, GroundSite: groundSite, CallName: callName, Assumptions: assumptions}
+			f.Witness = &Witness{Type: "observation_trace", traceText: alt.Kind == "text", Validated: true, ValidatedValue: alt.Raw, Cause: v.kind, RejectingKind: rejKind, GroundSite: groundSite, CallName: callName, Assumptions: assumptions}
+			shown, _ := f.Witness.Example()
+			f.Witness.Value = trace + "; alternative " + shown
 		case *casePair:
 			related(v.a.Span)
 		case *graph.Check:
@@ -268,17 +270,6 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 					}
 					for _, span := range proof.sites {
 						related(span)
-					}
-				}
-			}
-			if step.Op == "accepts_sequence" && len(step.Args) == 2 {
-				if x, ok := a.answers[step.Op+":"+strings.Join(step.Args, ":")]; ok {
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Assumptions: "Assume standard ordered sequence semantics. Replay concerns the modeled checks on this result."}
-					for _, arg := range a.byID[step.Args[1]].Data.(*graph.Value).Args {
-						related(arg.Span)
-					}
-					for _, c := range a.byID[step.Args[0]].Data.(*graph.Test).Checks {
-						related(c.Span)
 					}
 				}
 			}
@@ -405,7 +396,7 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 			f.Evidence = m.Rule.Risk
 		}
 		if f.Witness == nil {
-			f.Witness = &Witness{Type: m.Rule.Witness, Value: f.Evidence, Assumptions: "Scope limited to the matched graph relations."}
+			f.Witness = &Witness{Type: m.Rule.Witness, Value: f.Evidence}
 		}
 		if path, ok := data.(*graph.Path); ok && caught == nil {
 			if len(path.Visits) > 0 {
@@ -421,14 +412,18 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 		if slices.ContainsFunc(g.Findings, func(prev Finding) bool { return prev.dedupKey == f.dedupKey }) {
 			continue
 		}
+		// A revision is identified by the changed checks. Its replayed
+		// example illustrates the change but does not identify it.
+		var inputs []*graph.Value
 		if subjectKey == "" {
 			subjectKey = bindingKey(data, f, g.Declaration.Path)
+			inputs = subjectInputs(data)
 		}
 		f.ID = digest(m.Rule.ID, g.ID, subjectKey)
 		f.key = f.ID
 		// An unknown base candidate can lack the resolved inputs. Use
 		// them to distinguish findings only after saving the coarse key.
-		if inputs := subjectInputs(data); len(inputs) > 0 {
+		if len(inputs) > 0 {
 			if key, _ := operandKey(inputs, nil); key != "" {
 				f.ID = digest(f.ID, key)
 			} else {
@@ -474,6 +469,15 @@ func bindingKey(data any, f Finding, path string) string {
 		}
 		return digest("op", canonicalBinding(v.Name), relocate(target, path))
 	case *graph.Value:
+		// The operand key includes position and, for an unfixed slot,
+		// the binding. The whole assignment is not a result's name.
+		if v.Kind == "slot" && v.Origin != nil {
+			return digest("val", v.Kind, v.Origin.Name)
+		}
+		// Keep the origin independent of layout around its arguments.
+		if v.Origin != nil && v.Name != "" {
+			return digest("val", v.Kind, v.Name)
+		}
 		return digest("val", v.Kind, canonicalBinding(v.Raw))
 	case *graph.Loop:
 		elem := ""
@@ -521,6 +525,10 @@ func (f *Finding) addSite(s graph.Span) {
 	}
 }
 
+func unawaitedCall(v *graph.Value) bool {
+	return !v.Awaited && (v.Kind == "pending" || v.Kind == "call" && v.Origin != nil)
+}
+
 func positiveConstantCauseKey(c *graph.Check) string {
 	if c == nil {
 		return "constant_condition"
@@ -528,7 +536,7 @@ func positiveConstantCauseKey(c *graph.Check) string {
 	if c.Kind == "truthy" && len(c.Operands) >= 1 && c.Operands[0] != nil && c.Operands[0].AlwaysTruthy {
 		op := c.Operands[0]
 		switch {
-		case op.Kind == "call" && !op.Awaited && op.Origin != nil:
+		case unawaitedCall(op):
 			return "unawaited_call"
 		case op.Kind == "collection":
 			return "collection_literal"
@@ -567,6 +575,9 @@ func positiveConstantCallName(c *graph.Check) string {
 		return ""
 	}
 	op := c.Operands[0]
+	if op.Kind == "pending" {
+		return op.Name
+	}
 	if op.Origin != nil && op.Origin.Name != "" {
 		return op.Origin.Name
 	}
@@ -580,7 +591,7 @@ func positiveConstantCause(c *graph.Check) string {
 	if c.Kind == "truthy" && len(c.Operands) >= 1 && c.Operands[0] != nil && c.Operands[0].AlwaysTruthy {
 		op := c.Operands[0]
 		switch {
-		case op.Kind == "call" && !op.Awaited && op.Origin != nil:
+		case unawaitedCall(op):
 			return "un-awaited coroutine, async result or generator is always truthy"
 		case op.Kind == "collection":
 			return "non-empty collection literal is always truthy"

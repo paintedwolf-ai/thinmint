@@ -69,7 +69,7 @@ func TestReadingStopFormats(t *testing.T) {
 		t.Errorf("unqualified gate: %s", md.String())
 	}
 	var sarif strings.Builder
-	if err := writeSARIF(&sarif, report, nil); err != nil {
+	if err := writeSARIF(&sarif, report, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	var doc struct {

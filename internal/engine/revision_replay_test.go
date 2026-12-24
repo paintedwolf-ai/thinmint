@@ -258,3 +258,24 @@ rules:
 		}
 	}
 }
+
+func TestNumericLiteralReplay(t *testing.T) {
+	for candidate, want := range map[string]query.Truth{
+		"2": query.True, "3": query.False, "2j": query.Unknown, "2.5": query.Unknown,
+	} {
+		src := "def test_value():\n    x = load()\n    assert x == 2\n    assert x != " + candidate + "\n"
+		a, d := traceTest(t, "test_value.py", src)
+		if len(d.Checks) != 2 || len(d.Checks[1].Operands) != 2 {
+			t.Fatalf("missing comparison with %s", candidate)
+		}
+		v := a.wrap(d.Checks[1].Operands[1])
+		for _, fact := range []string{"literal", "number"} {
+			if got := a.fact(fact, []any{v}); got != query.True {
+				t.Errorf("%s(%s) = %v", fact, candidate, got)
+			}
+		}
+		if got := a.fact("accepts_literal", []any{a.wrap(d.Checks[0]), v}); got != want {
+			t.Errorf("replaying %s against x == 2 gave %v, want %v", candidate, got, want)
+		}
+	}
+}

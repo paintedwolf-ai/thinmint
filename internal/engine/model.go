@@ -20,6 +20,7 @@ type arena struct {
 	sliceLimit       bool
 	fileTests        []*graph.Test
 	flowClosure
+	reach      graph.ReachBatch
 	nodes      map[any]*node
 	byID       map[string]*node
 	checkOwner map[*graph.Check]*graph.Test
@@ -97,7 +98,7 @@ func (a *arena) wrap(x any) *node {
 			return nil
 		}
 		n = a.make("Value", v)
-		n.Fields["arguments"] = many(a, v.Args)
+		n.Fields["arguments"] = many(a, supplied(n, v.Origin, v.Args))
 		n.Fields["dependencies"] = many(a, v.Deps)
 		a.field(n, "origin", v.Origin)
 		if v.Kind == "quantifier" && len(v.Args) == 2 {
@@ -143,7 +144,7 @@ func (a *arena) wrap(x any) *node {
 		n = a.make("Operation", v)
 		incomplete(n, "observations")
 		a.field(n, "returned", v.Returned)
-		n.Fields["arguments"] = many(a, v.Arguments)
+		n.Fields["arguments"] = many(a, supplied(n, v, v.Arguments))
 		n.Fields["results"] = many(a, v.Results)
 		n.Fields["effects"] = many(a, v.Effects)
 		if v.Unknown || effectsOpen(v) {
@@ -165,6 +166,9 @@ func (a *arena) wrap(x any) *node {
 		n.Fields["visits"] = many(a, v.Visits)
 		n.Fields["operations"] = many(a, v.Operations)
 		n.Fields["assumptions"] = many(a, v.Assumptions)
+		if slices.ContainsFunc(v.Operations, func(op *graph.Operation) bool { return op.HiddenCalls }) {
+			incomplete(n, "operations")
+		}
 		if v.Unknown {
 			n.Fields["regions"] = []*node(nil)
 			n.Fields["exits"] = []*node(nil)
@@ -175,6 +179,9 @@ func (a *arena) wrap(x any) *node {
 		}
 		if v.Merged {
 			incomplete(n, "operations", "assumptions", "visits", "regions")
+		}
+		if v.Unknown || v.Merged {
+			n.MarkGrouped()
 		}
 		if v.MayCatch {
 			incomplete(n, "exits")
@@ -245,6 +252,9 @@ func (a *arena) wrap(x any) *node {
 		index := a.insights(v)
 		var links []*node
 		for _, op := range v.Operations {
+			if op.HiddenCalls {
+				incomplete(n, "operations", "arguments", "results")
+			}
 			for _, o := range index[op].observations {
 				if !slices.Contains(v.Elsewhere, o.check) {
 					links = append(links, a.wrap(o))
@@ -258,7 +268,7 @@ func (a *arena) wrap(x any) *node {
 		if !v.ChecksClosed() {
 			incomplete(n, "constraints")
 		}
-		n.Fields["arguments"], n.Fields["results"] = a.callBindings(v)
+		n.Fields["arguments"], n.Fields["results"] = a.callBindings(n, v)
 		n.Fields["loops"] = many(a, v.Loops)
 		n.Fields["regions"] = many(a, v.Regions)
 		n.Fields["exits"] = many(a, v.Exits)
@@ -266,12 +276,9 @@ func (a *arena) wrap(x any) *node {
 		// Hidden checks can exist only on values an unknown reaches.
 		switch {
 		case v.Widest() > graph.VariableExtent:
-			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "loops", "regions", "exits")
+			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "loops", "regions", "exits", "paths")
 		case !v.ChecksClosed():
 			incomplete(n, "subjects", "checks")
-		}
-		if v.Widest() == graph.DeclarationExtent {
-			incomplete(n, "paths")
 		}
 		// Regions and loops hide what their declaration hides.
 		for _, inner := range slices.Concat(n.Fields["regions"].([]*node), n.Fields["loops"].([]*node)) {
@@ -316,30 +323,6 @@ func populateCheckedOperations(a *arena, n *node, v *graph.Test) {
 	if checkedIncomplete {
 		incomplete(n, "checked_operations")
 	}
-}
-
-// Preserve evaluation order and one entry per binding even when several
-// operations share an argument.
-func (a *arena) callBindings(t *graph.Test) (args, results []*node) {
-	seen := map[*graph.Value]bool{}
-	for _, op := range t.Operations {
-		for _, v := range op.Arguments {
-			if v != nil && !seen[v] {
-				seen[v] = true
-				args = append(args, a.wrap(v))
-			}
-		}
-	}
-	clear(seen)
-	for _, op := range t.Operations {
-		for _, v := range op.Results {
-			if v != nil && !seen[v] {
-				seen[v] = true
-				results = append(results, a.wrap(v))
-			}
-		}
-	}
-	return args, results
 }
 
 func (a *arena) revision(c *change) fields {

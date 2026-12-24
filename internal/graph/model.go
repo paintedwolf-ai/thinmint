@@ -297,14 +297,7 @@ func (t *Test) CheckOrder(c *Check) int {
 	return -1
 }
 
-// ToleranceLimits records whether equality at each limit passes. A nil
-// entry leaves that boundary undecided.
-type ToleranceLimits struct {
-	Absolute, Relative *bool
-}
-
 type Check struct {
-	Limits     ToleranceLimits
 	Comparison *Value // condition split into operands during lowering
 	CallSite   Span
 	Fatal      bool
@@ -440,6 +433,7 @@ type Output struct {
 }
 
 type Operation struct {
+	Roles            *ArgumentRoles // nil for positional arguments
 	Discarded        bool
 	ResultTypes      []string // of each result: slice, pointer, a type outside the tree as its file can write it in full, or empty
 	Membership       *Membership
@@ -457,7 +451,15 @@ type Operation struct {
 	FailureTypes                     []string
 	Setup                            bool // a test double or scoped state
 	Production, Pure, Total, Unknown bool
+	HiddenCalls                      bool // the operation may run calls omitted from the graph
 	MayBeProduction                  bool // it is not known whether it is part of the tests
+}
+
+// ArgumentRoles describes how the call supplies its arguments, before any
+// parameter binding. A spread may supply more than one parameter.
+type ArgumentRoles struct {
+	Labels    []string // keyword, empty for positional, * for sequence spread, ** for mapping spread
+	Uncertain bool
 }
 
 // Effect records a write. A missing subject leaves its target open.
@@ -781,7 +783,7 @@ func (u *Unknown) reachesSubject() bool {
 
 func literal(v *Value) bool {
 	switch v.Kind {
-	case "number", "text", "bool", "null":
+	case "number", "imaginary", "text", "bool", "null":
 		return len(v.Args) == 0 && len(v.Deps) == 0
 	}
 	return false

@@ -14,6 +14,7 @@ import (
 // summary is what calling a function can do, whatever it is given. It is made
 // once for each function and used at every call.
 type summary struct {
+	calls     bool // contains a call, even when that call is pure and resolved
 	stores    bool // a parameter may be stored in the receiver or a returned record
 	recovery  recovery
 	acts      verdict // it checks, or ends or skips the test
@@ -212,6 +213,7 @@ func (b *summarizer) visit(n syntax.Node) {
 	case syntax.Import:
 		b.out.open, b.out.others = true, true
 	case syntax.Call:
+		b.out.calls = true
 		b.call(n)
 	case syntax.Opaque, syntax.Loss:
 		if u := contents(n); u.mayCheck || u.jumps {
