@@ -13,10 +13,10 @@ func revisionCheckKey(c *graph.Check) string {
 	return key
 }
 
-// The text of a function body includes comments and layout. It can
-// distinguish revisions but cannot serve as a stable finding identity.
+// A function has a stable syntactic name, but matching syntax cannot
+// establish that the inputs to a replay agree on captured values.
 func operandKey(values []*graph.Value, parts ...string) (string, bool) {
-	stable := true
+	comparable := true
 	remaining := 4096
 	var add func(*graph.Value) bool
 	add = func(v *graph.Value) bool {
@@ -24,11 +24,13 @@ func operandKey(values []*graph.Value, parts ...string) (string, bool) {
 		if remaining < 0 || v == nil {
 			return false
 		}
-		if v.Kind == "function" {
-			stable = false
-		}
 		raw := ""
-		if v.Name == "" && !v.IndexAccess || len(v.Args) == 0 && v.Receiver == nil {
+		if v.Kind == "function" {
+			if v.Name == "" {
+				return false
+			}
+			comparable = false
+		} else if v.Name == "" && !v.IndexAccess || len(v.Args) == 0 && v.Receiver == nil {
 			raw = v.Raw
 		}
 		parts = append(parts, v.Kind, v.Name, raw, strconv.Itoa(len(v.Args)), strconv.FormatBool(v.Receiver != nil))
@@ -47,7 +49,7 @@ func operandKey(values []*graph.Value, parts ...string) (string, bool) {
 			return "", false
 		}
 	}
-	return digest(parts...), stable
+	return digest(parts...), comparable
 }
 
 func subjectInputs(data any) []*graph.Value {
