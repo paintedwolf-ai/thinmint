@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -99,27 +100,40 @@ func (w *knowledge) entryOf(v *graph.Value, key string) *graph.Value {
 	return nil
 }
 
+// maxSizeWalk bounds recursive size and constant-integer resolution.
+const maxSizeWalk = 64
+
 // size bounds how many elements a value has.
 func (w *knowledge) size(v *graph.Value) (least, most int) {
-	return sizes{w, map[*graph.Value]extents{}}.of(v)
+	s := sizes{knowledge: w, known: map[*graph.Value]extents{}}
+	return s.of(v)
 }
 
 // sizes reads sizes that depend on each other, each of them once.
 type sizes struct {
 	*knowledge
 	known map[*graph.Value]extents
+	steps int
 }
 
-func (w sizes) of(v *graph.Value) (least, most int) {
-	s, ok := w.known[v]
-	if !ok {
-		s.least, s.most = w.read(v)
-		w.known[v] = s
+func (w *sizes) of(v *graph.Value) (least, most int) {
+	if v == nil {
+		return 0, -1
 	}
-	return s.least, s.most
+	if s, ok := w.known[v]; ok {
+		return s.least, s.most
+	}
+	if w.steps >= maxSizeWalk {
+		return 0, -1
+	}
+	w.steps++
+	w.known[v] = extents{0, -1} // mark before recursing so cycles return unknown
+	l, m := w.read(v)
+	w.known[v] = extents{l, m}
+	return l, m
 }
 
-func (w sizes) read(v *graph.Value) (least, most int) {
+func (w *sizes) read(v *graph.Value) (least, most int) {
 	if v == nil {
 		return 0, -1
 	}
@@ -231,12 +245,24 @@ func (w *knowledge) counts(v *graph.Value, n int) {
 
 // whole is the number that a literal writes out, if it has no fraction.
 func (w *knowledge) whole(v *graph.Value) (int, bool) {
-	for seen := 0; v != nil && w.about[v].literal == nil && seen < 8; seen++ {
+	seen := map[*graph.Value]bool{}
+	for v != nil && w.about[v].literal == nil {
+		if seen[v] || len(seen) >= maxSizeWalk {
+			return 0, false
+		}
+		seen[v] = true
+		if x := w.about[v].stands; x != nil {
+			v = x
+			continue
+		}
 		if v.Origin != nil && v.Origin.Returned != nil {
 			v = v.Origin.Returned
 			continue
 		}
 		break
+	}
+	if v == nil {
+		return 0, false
 	}
 	l := w.about[v].literal
 	if l == nil || !l.Complete || l.Form != "number" {
@@ -247,7 +273,8 @@ func (w *knowledge) whole(v *graph.Value) (int, bool) {
 }
 
 // between is how many whole numbers lie from a first one, or 0, up to an end that
-// is not among them, in steps of a third, or 1.
+// is not among them, in steps of a third, or 1. Overflows and non-positive steps
+// are withheld as unknown.
 func (w *knowledge) between(bounds []*graph.Value) (int, bool) {
 	from, step := 0, 1
 	var n []int
@@ -272,11 +299,20 @@ func (w *knowledge) between(bounds []*graph.Value) (int, bool) {
 	if step < 1 {
 		return 0, false
 	}
-	return max(0, (n[1]-from+step-1)/step), true
+	end := n[1]
+	if end <= from {
+		return 0, true
+	}
+	span := uint64(end) - uint64(from)
+	count := (span-1)/uint64(step) + 1
+	if count > uint64(math.MaxInt) {
+		return 0, false
+	}
+	return int(count), true
 }
 
 // shortest is the size of values that are gone through side by side.
-func (w sizes) shortest(values []*graph.Value) (least, most int) {
+func (w *sizes) shortest(values []*graph.Value) (least, most int) {
 	most = -1
 	for i, v := range values {
 		l, m := w.of(v)

@@ -201,10 +201,15 @@ def test_repeatable_sequence_nested():
             assert i + j >= 0
 
 def test_single_pass_iterator_nested():
+    items = enumerate(load_items())
+    for i, _ in items:
+        for j, _ in items:
+            assert i == j
+
+def test_unmodeled_iter_withholds():
     items = iter(load_items())
     for i in items:
-        for j in items:
-            assert i == j
+        assert i == "ok"
 
 def test_shadowed_iter_withholds_inner_exhaustion():
     def iter(x):
@@ -235,7 +240,10 @@ def test_opaque_fetch_withholds():
 			t.Errorf("repeatable sequence literal must NOT fire T621: %+v", report.Groups)
 		}
 		if !hasAdapterRule(report, "test_single_pass_iterator_nested", "T621") {
-			t.Errorf("single-pass iterator iter(load_items()) must fire T621: %+v", report.Groups)
+			t.Errorf("modeled iterator enumerate(load_items()) must fire T621: %+v", report.Groups)
+		}
+		if hasAdapterRule(report, "test_unmodeled_iter_withholds", "T621") {
+			t.Errorf("unmodeled iter(load_items()) must withhold T621: %+v", report.Groups)
 		}
 		if !hasAdapterRule(report, "test_uncertain_dynamic_nested_withholds_contradiction", "T621") {
 			t.Errorf("uncertain dynamic nested loop must still retain outer 0-iteration T621: %+v", report.Groups)

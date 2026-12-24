@@ -170,15 +170,6 @@ predicates:
       as: reg
       where:
         fact: [region_kind, reg, branch]
-- name: path.handler_path
-  params:
-  - route: Path
-  where:
-    exists:
-      from: route.regions
-      as: reg
-      where:
-        fact: [region_kind, reg, handler]
 - name: path.caught_assertion
   params:
   - route: Path
