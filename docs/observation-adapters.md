@@ -1,11 +1,8 @@
 # Assertion operands
 
-Adapters retain the subject of a check so a rule can ask what the assertion observes. For example, Python `assert isinstance(load(), Item)` and Go `assert.IsType(t, Item{}, load())` both produce a `type` check. Operand zero is the result of `load()`. Operand one is the type target. A negative type check carries the `negated` variant. Neither form establishes the contents of the result.
+Adapters retain the subject of a check so a rule can ask what the assertion observes. In Python, `assert isinstance(load(), Item)` produces a `type` check. Operand zero is the result of `load()`. Operand one is the type target. A negative type check carries the `negated` variant. Neither form establishes the contents of the result.
 
-| Surface | Type evidence | Boundaries |
-| --- | --- | --- |
-| Go | Testify `IsType` and `IsTypef`, or `if _, ok := x.(T); !ok { t.Fatal() }` | Testify requires an imported package and bound test handle. A guard must test the same boolean directly or with `!`, discard the asserted value and have one failure statement with no alternative. |
-| Python | `isinstance`, comparisons with `type(x)`, unittest `assertIsInstance` and `assertNotIsInstance` | Explicit local or module bindings of the builtin names disable those projections. Dynamic rebinding and wildcard imports can limit resolution. |
+Python’s `unittest` also provides `assertIsInstance` and `assertNotIsInstance`. A local binding that shadows `isinstance` can prevent recognition of the builtin. Go’s Testify `IsType` and `IsTypef` checks have unknown comparison semantics, so they cannot establish a [type-only finding](operation-observations.md#review-rules).
 
 Null exclusion produces `present`. These facts describe the assertion syntax and assume standard framework behavior.
 
