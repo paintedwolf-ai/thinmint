@@ -168,13 +168,9 @@ func (c call) perform() *graph.Value {
 	case known.runs != nil && c.replaced && !functionAround(known.runs.node.Parent()).Valid():
 		return c.unresolved("a double may answer this call")
 	case known.runs != nil:
-		// A method called by a stored name keeps its receiver from selection.
 		fn := known.runs
-		if callee.Valid() && callee.Kind() == syntax.Name && fn.node.One(syntax.PartReceiver).Valid() {
-			c.receiver = fn.self
-			if c.receiver == nil && slices.ContainsFunc(c.summary(fn.node).changes, func(x changing) bool { return x.of == itself }) {
-				c.unknown(unknown{reason: "the receiver of a method that can write", at: c.at, extent: graph.DeclarationExtent})
-			}
+		if callee.Valid() && fn.node.One(syntax.PartReceiver).Valid() && !c.methodReceiver(callee, fn) {
+			return c.unresolved("a method expression can write through an explicit argument")
 		}
 		from := len(c.test.Operations)
 		v := c.apply(fn)
@@ -193,6 +189,24 @@ func (c call) perform() *graph.Value {
 		return nil
 	}
 	return c.unresolved("unresolved call")
+}
+
+// methodReceiver reports whether the bound method's write summary applies.
+func (c *call) methodReceiver(callee syntax.Node, fn *closure) bool {
+	if callee.Kind() == syntax.Name {
+		c.receiver = fn.self
+		if c.receiver == nil && slices.ContainsFunc(c.summary(fn.node).changes, func(x changing) bool { return x.of == itself }) {
+			c.unknown(unknown{reason: "the receiver of a method that can write", at: c.at, extent: graph.DeclarationExtent})
+		}
+	}
+	// Selecting a method on a type makes the first argument its receiver.
+	// Applying the bound summary would shift writes to the wrong arguments.
+	if c.receiver != nil && c.receiver.Kind == "type" {
+		return !slices.ContainsFunc(c.summary(fn.node).changes, func(x changing) bool {
+			return x.of == itself || x.of == anArgument
+		})
+	}
+	return true
 }
 
 // apply uses the summary of a function where it says all that the test can

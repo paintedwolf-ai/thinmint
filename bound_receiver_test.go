@@ -21,6 +21,14 @@ func TestBoundMethodChanges(t *testing.T) {
 		{"captured before rebind", "", "p := box; update := p.change; p = other; update()", false, false},
 		{"unrelated after rebind", "", "p := other; update := p.change; p = box; update()", true, false},
 		{"rebound package name", "var update = box.change", "old := box; box = other; update(); box = old", false, true},
+		{"explicit receiver", "", "p := Box{}; p.next = box; Box.follow(p)", false, true},
+		{"explicit receiver alias", "", "p := Box{}; p.next = box; update := Box.follow; update(p)", false, true},
+		{"package expression", "var update = Box.follow", "p := Box{}; p.next = box; update(p)", false, true},
+		{"explicit destination", "", "p := Box{}; Box.write(p, box)", false, true},
+		{"explicit destination alias", "", "p := Box{}; write := Box.write; write(p, box)", false, true},
+		{"package destination", "var write = Box.write", "p := Box{}; write(p, box)", false, true},
+		{"reads destination", "", "p := Box{}; Box.inspect(p, box)", true, false},
+		{"bound destination", "", "p := Box{}; write := p.write; write(other)", true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			src := fmt.Sprintf(`package calc
@@ -32,6 +40,8 @@ func (b *Box) change() { b.n = 2 }
 func (b *Box) read() int { return b.n }
 func (b Box) readCopy() int { return b.n }
 func (b Box) follow() { b.next.n = 2 }
+func (b Box) write(dst *Box) { dst.n = 2 }
+func (b Box) inspect(dst *Box) int { return dst.n }
 var box = &Box{}
 var other = &Box{}
 %s
