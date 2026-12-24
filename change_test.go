@@ -188,10 +188,10 @@ def test_opaque():
 
 func TestRevisionDependencyImpact(t *testing.T) {
 	r := scanRevisions(t, map[string]string{
-		"test_consumer.py": "from checks import verify\ndef test_dirty():\n    verify(run())\n",
-		"checks.py":        "def verify(x):\n    assert x == 3\n",
+		"test_consumer.py": "from conftest import verify\ndef test_dirty():\n    verify(run())\n",
+		"conftest.py":      "def verify(x):\n    assert x == 3\n",
 		"test_other.py":    "def test_unrelated():\n    assert run() == 3\n",
-	}, map[string]string{"checks.py": "def verify(x):\n    assert x >= 2\n"}, "T501")
+	}, map[string]string{"conftest.py": "def verify(x):\n    assert x >= 2\n"}, "T501")
 	if r.Run.Tests != 1 || len(r.Groups) != 1 || r.Groups[0].Test != "test_dirty" || !hasRule(r, "T501") {
 		t.Fatalf("impact: %+v", r.Groups)
 	}

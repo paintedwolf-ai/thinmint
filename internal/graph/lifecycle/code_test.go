@@ -21,6 +21,7 @@ func TestTestCode(t *testing.T) {
 		"rust, under not(test)":          {"src/a.rs", "#[cfg(not(test))]\nmod other {\n    fn f() {}\n}\n", "production"},
 		"rust, under test or a feature":  {"src/a.rs", "#[cfg(any(test, unix))]\nmod other {\n    fn f() {}\n}\n", "production"},
 		"python, a name that pytest has": {"test_a.py", "def f():\n    pass\n", "test"},
+		"python, conftest.py":            {"conftest.py", "def f():\n    pass\n", "test"},
 		"python, a test":                 {"a.py", "import unittest\n\nclass A(unittest.TestCase):\n    def test_a(self):\n        pass\n\ndef f():\n    pass\n", "test"},
 		"python, a provider":             {"a.py", "import pytest\n\n@pytest.fixture\ndef db():\n    return 1\n\ndef f():\n    pass\n", "test"},
 		"python, neither":                {"a.py", "import pytest\n\ndef f():\n    pass\n", "production"},
