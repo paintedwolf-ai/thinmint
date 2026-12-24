@@ -118,6 +118,7 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) *env {
 	w.perhaps[w.test] = !start.live() || outer.conditional && !(s.row != nil && outer.region.Kind == "loop" && outer.region.Parent.Kind == "body")
 	w.region, w.controls = w.newRegion("body", s.Declaration, nil), nil
 	w.conditional, w.level, w.handling, w.hooked, w.out, w.callGaps = false, 0, nil, false, nil, nil
+	w.handed = nil
 	w.bounds = bounds{reached: map[string]bool{}, statement: outer.statement}
 	for _, reason := range slices.Sorted(maps.Keys(outer.reached)) {
 		w.limit(reason)
@@ -165,6 +166,7 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) *env {
 	reached, relied := w.reached, w.relies.Truncate(before)
 	w.test, w.region, w.controls, w.ends, w.bounds = test, outer.region, outer.controls, outer.ends, outer.bounds
 	w.conditional, w.level, w.handling, w.hooked, w.out, w.callGaps = outer.conditional, outer.level, outer.handling, hooked, outer.out, outer.callGaps
+	w.handed = outer.handed
 	if len(w.Touches(s.fn.node).Writes) > 0 {
 		w.relies.Add(relied...) // the parent reads what was written
 	}
