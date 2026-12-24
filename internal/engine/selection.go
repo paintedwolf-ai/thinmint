@@ -92,6 +92,16 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) {
 	run.Request = &Request{Paths: sortedSet(o.Paths), Severity: o.Severity, Rules: sortedSet(o.Rules), Explain: o.Explain, Direct: o.Direct}
 	run.UnanalyzedPaths = append([]Unanalyzed{}, s.named.unanalyzed...)
 	run.WithoutTests = s.named.empty
+	seen := make(map[string]bool, len(run.UnanalyzedPaths))
+	for _, u := range run.UnanalyzedPaths {
+		seen[u.Path] = true
+	}
+	addUnanalyzed := func(u Unanalyzed) {
+		if !seen[u.Path] {
+			seen[u.Path] = true
+			run.UnanalyzedPaths = append(run.UnanalyzedPaths, u)
+		}
+	}
 	for _, u := range language.Waiting() {
 		n := 0
 		for path, file := range s.waiting {
@@ -103,11 +113,16 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) {
 			run.Unsupported = append(run.Unsupported, UnsupportedFiles{Language: u.Name, Name: u.DisplayName, Files: n, Reason: u.Reason})
 		}
 	}
+	for _, path := range slices.Sorted(maps.Keys(s.unparsed)) {
+		if !s.unchanged(old, path) {
+			addUnanalyzed(Unanalyzed{Path: path, Reason: s.unparsed[path]})
+		}
+	}
 	for _, u := range s.mayHoldTests(old) {
 		switch {
-		case slices.ContainsFunc(run.UnanalyzedPaths, func(n Unanalyzed) bool { return n.Path == u.Path }):
-		case old != nil:
-			run.UnanalyzedPaths = append(run.UnanalyzedPaths, u)
+		case seen[u.Path]:
+		case old != nil || s.named.coverage[u.Path] != nil:
+			addUnanalyzed(u)
 		default:
 			run.PossibleTests = append(run.PossibleTests, u)
 		}
@@ -335,12 +350,16 @@ func (s *selection) otherFile(root checkout, name string) bool {
 // mayHoldTests reads one file on its own. A file that is gone from the work tree
 // is read from the index.
 func (s *selection) mayHoldTests(root checkout, name string) bool {
+	return mayHoldTestsInBlob(root, name, s.oids[name])
+}
+
+func mayHoldTestsInBlob(root checkout, name, oid string) bool {
 	if _, source := language.ForPath(name); !source {
 		return false
 	}
 	data, err := root.workingFile(name)
-	if errors.Is(err, errMissing) && s.oids[name] != "" {
-		data, err = blob(s.oids[name])
+	if errors.Is(err, errMissing) && oid != "" {
+		data, err = blob(oid)
 	}
 	if err != nil {
 		return true
