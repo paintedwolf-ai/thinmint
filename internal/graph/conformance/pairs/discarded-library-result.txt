@@ -34,8 +34,8 @@ package shop
 
 import (
 	"bytes"
-	"reflect"
 	"net/http"
+	"reflect"
 	"testing"
 )
 
@@ -72,8 +72,8 @@ package shop
 
 import (
 	"bytes"
-	"reflect"
 	"net/http"
+	"reflect"
 	"testing"
 )
 
@@ -103,8 +103,8 @@ package shop
 
 import (
 	"bytes"
-	"reflect"
 	"net/http"
+	"reflect"
 	"testing"
 
 	"example.org/wire"

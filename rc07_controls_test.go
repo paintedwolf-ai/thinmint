@@ -2,38 +2,24 @@ package main
 
 import "testing"
 
-func TestRC07ClearedControls(t *testing.T) {
-	cases := []struct {
-		name  string
-		rule  string
-		files map[string]string
-		want  bool
+func TestShortCircuitComparison(t *testing.T) {
+	for _, tc := range []struct {
+		name, tail string
+		match      bool
+		unresolved int
 	}{
-		{
-			name: "python short-circuit pytest.fail uses the comparison",
-			rule: "T408",
-			files: map[string]string{
-				"calc.py":      "def total(x):\n    return x * 2\n",
-				"test_calc.py": "import pytest\nfrom calc import total\n\ndef test_short():\n    total(60) == 120 or pytest.fail('wrong')\n",
-			},
-			want: false,
-		},
-		{
-			name: "python short-circuit logging uses the comparison",
-			rule: "T408",
-			files: map[string]string{
-				"calc.py":      "def total(x):\n    return x * 2\n\ndef log(text):\n    print(text)\n",
-				"test_calc.py": "from calc import log, total\n\ndef test_log():\n    total(60) == 120 or log('wrong')\n",
-			},
-			want: false,
-		},
-	}
-
-	for _, tc := range cases {
+		{"discarded", "", true, 0},
+		{"controls failure", " or pytest.fail('wrong')", false, 0},
+		{"controls logging", " or log('wrong')", false, 0},
+		{"controls unresolved call", " or other('wrong')", false, 1},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := lossScan(t, nil, tc.files)
-			if got := hasRule(r, tc.rule); got != tc.want {
-				t.Fatalf("hasRule(%s) = %v, want %v (groups=%d, warnings=%v)", tc.rule, got, tc.want, len(r.Groups), r.Run.Warnings)
+			r := lossScan(t, nil, map[string]string{
+				"calc.py":      "def total(x):\n    return x * 2\n\ndef log(text):\n    print(text)\n",
+				"test_calc.py": "import pytest\nfrom calc import log, total\n\ndef test_total():\n    total(60) == 120" + tc.tail + "\n",
+			})
+			if r.Run.Tests != 1 || r.Run.Unresolved != tc.unresolved || hasRule(r, "T408") != tc.match {
+				t.Fatalf("tests=%d, unresolved=%d, T408=%v", r.Run.Tests, r.Run.Unresolved, hasRule(r, "T408"))
 			}
 		})
 	}
