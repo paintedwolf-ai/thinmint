@@ -70,6 +70,7 @@ func TestSurfaceErrors(t *testing.T) {
 		return string(data)
 	}
 	const tree = "      builtins.BaseExceptionGroup: builtins.BaseException\n"
+	const aliases = "      builtins.IOError: builtins.OSError\n"
 	for name, c := range map[string]struct{ file, old, new string }{
 		"extension without a dot":     {"go.yaml", "extensions: [.go]", "extensions: [go]"},
 		"extension with upper case":   {"go.yaml", "extensions: [.go]", "extensions: [.Go]"},
@@ -88,6 +89,11 @@ func TestSurfaceErrors(t *testing.T) {
 		"below itself":                {"py.yaml", tree, "      builtins.BaseExceptionGroup: builtins.BaseExceptionGroup\n"},
 		"cycle":                       {"py.yaml", tree, "      builtins.BaseExceptionGroup: [builtins.BaseException, builtins.ExceptionGroup]\n"},
 		"root with a parent":          {"py.yaml", tree, tree + "      builtins.BaseException: builtins.Exception\n"},
+		"empty alias source":          {"py.yaml", aliases, aliases + "      \"\": builtins.OSError\n"},
+		"alias shadows root":          {"py.yaml", aliases, aliases + "      builtins.BaseException: builtins.OSError\n"},
+		"alias shadows real type":     {"py.yaml", aliases, aliases + "      builtins.ValueError: builtins.OSError\n"},
+		"alias targets outside tree":  {"py.yaml", aliases, aliases + "      builtins.BadAlias: builtins.NotInTree\n"},
+		"chained alias target":        {"py.yaml", aliases, aliases + "      builtins.BadAlias: builtins.IOError\n"},
 	} {
 		whole := read(c.file)
 		if strings.Count(whole, c.old) != 1 {

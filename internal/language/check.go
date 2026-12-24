@@ -97,7 +97,14 @@ func (f FailureTypes) check() error {
 		}
 	}
 	for alias, target := range f.Aliases {
-		if target != f.Root && f.Parents[target] == nil {
+		switch {
+		case alias == "":
+			return fmt.Errorf("alias source is empty")
+		case alias == f.Root:
+			return fmt.Errorf("alias %s shadows the root", alias)
+		case f.Parents[alias] != nil:
+			return fmt.Errorf("alias %s is already in parents", alias)
+		case target != f.Root && f.Parents[target] == nil:
 			return fmt.Errorf("alias %s targets %s, which is not in the tree", alias, target)
 		}
 	}
