@@ -61,33 +61,38 @@ predicates:
                 - not:
                     fact: [accepts_literal, check, route.constant]
 
-  - name: path.checked_sibling
-    params: [{t: Test}, {route: Path}]
+  # Bind the guard source before searching other paths. Missing guard
+  # information leaves the call open without comparing every pair.
+  - name: path.checked_sibling_on_production_result
+    params: [{t: Test}, {route: Path}, {source: Operation}]
     where:
-      exists:
-        from: t.paths
-        as: other
-        where:
-          all:
-          - fact: [opposite_branches, route, other]
-          - call: [path.successful, t, other]
-          - none:
-              from: other.checks
-              as: check
-              where:
-                fact: [guard_conflict, check, other]
-          - exists:
-              from: other.checks
-              as: c
-              where:
-                all:
-                - fact: [contains, t.checks, c]
-                - not:
-                    fact: [check_operator, c, constant]
-                - not:
-                    fact: [check_operator, c, inert]
-                - not:
-                    fact: [check_variant, c, expect_type]
+      all:
+      - fact: [same, source, route.guard_input.origin]
+      - fact: [production, source]
+      - exists:
+          from: t.paths
+          as: other
+          where:
+            all:
+            - fact: [opposite_branches, route, other]
+            - call: [path.successful, t, other]
+            - none:
+                from: other.checks
+                as: check
+                where:
+                  fact: [guard_conflict, check, other]
+            - exists:
+                from: other.checks
+                as: c
+                where:
+                  all:
+                  - fact: [contains, t.checks, c]
+                  - not:
+                      fact: [check_operator, c, constant]
+                  - not:
+                      fact: [check_operator, c, inert]
+                  - not:
+                      fact: [check_variant, c, expect_type]
 
   # Does this value depend on something the test obtained by calling code?
   - name: value.reads_result
