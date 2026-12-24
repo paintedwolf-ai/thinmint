@@ -100,15 +100,32 @@ func (e *event) or(o *event) *event {
 	if e == o {
 		return e
 	}
-	a, b := e, o
-	for a != b {
-		if b == nil || a != nil && a.depth >= b.depth {
-			a = a.before
-		} else {
-			b = b.before
+	var tail []any
+	for e != nil && o != nil && e != o && e.what == o.what {
+		if _, joins := e.what.(either); joins {
+			break
 		}
+		tail = append(tail, e.what)
+		e, o = e.before, o.before
 	}
-	return a.then(either{e, o})
+	var res *event
+	if e == o {
+		res = e
+	} else {
+		a, b := e, o
+		for a != b {
+			if b == nil || a != nil && a.depth >= b.depth {
+				a = a.before
+			} else {
+				b = b.before
+			}
+		}
+		res = a.then(either{e, o})
+	}
+	for _, what := range slices.Backward(tail) {
+		res = res.then(what)
+	}
+	return res
 }
 
 // caught marks an earlier exit of the path as stopped by a handler, or replaced
