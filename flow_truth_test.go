@@ -30,10 +30,7 @@ func scanProbes(t *testing.T, files map[string]string, rules ...string) map[stri
 		t.Fatal(err)
 	}
 	initFactTestRepo(t, files)
-	rep, err := engine.Scan(plan, engine.Options{Severity: "low"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	rep := mustScan(t, plan, engine.Options{Severity: "low"})
 	if rep.Run.Truncated != 0 {
 		t.Fatalf("truncated: %v", rep.Run.Warnings)
 	}
