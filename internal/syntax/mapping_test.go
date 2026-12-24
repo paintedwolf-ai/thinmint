@@ -9,9 +9,29 @@ import (
 )
 
 func TestMappingsLoad(t *testing.T) {
+	used := map[string]bool{}
+	var visit func(*rule)
+	visit = func(r *rule) {
+		used[r.Decode] = true
+		for _, attr := range r.Set {
+			used[attr.Decode] = true
+		}
+		for _, child := range r.inner() {
+			visit(child)
+		}
+	}
 	for name, load := range mappings {
-		if _, err := load(); err != nil {
-			t.Error(name, err)
+		m, err := load()
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		for _, r := range m.kinds {
+			visit(r)
+		}
+	}
+	for name := range codecs {
+		if !used[name] {
+			t.Errorf("no mapping uses codec %s", name)
 		}
 	}
 }
