@@ -480,7 +480,7 @@ func (w merging) mergeOpaque(paths []path) []path {
 			continue
 		}
 		seen := p.seen
-		if w.history.took {
+		if w.history.took && p.handled {
 			seen = w.history.plain(seen)
 		}
 		k := w.likeness(p, p.known.id())
