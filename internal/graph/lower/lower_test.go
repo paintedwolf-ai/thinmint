@@ -315,9 +315,12 @@ func TestLoweredUnknownsAreSettledAndRaceFree(t *testing.T) {
 
 import "testing"
 
+func known(x int) int { return x + 1 }
+
 func TestParent(t *testing.T) {
 	a := unknownA(1)
 	b := unknownB(a)
+	k := known(1)
 	t.Run("sub1", func(t *testing.T) {
 		c := unknownC(b)
 		if c != 1 {
@@ -330,7 +333,7 @@ func TestParent(t *testing.T) {
 			t.Fatal("bad")
 		}
 	})
-	if b != 3 {
+	if b != 3 || k != 2 {
 		t.Fatal("bad")
 	}
 }
@@ -363,8 +366,16 @@ func TestParent(t *testing.T) {
 		}
 	}
 
-	// Verify exact behavioral equivalence between settled lowered tests and an unsettled copy.
-	for _, gt := range tests {
+	// Precompute expected reach answers from unsettled copies only, keeping the
+	// lowered graphs cold until concurrent readers start.
+	type detail struct{ reached, uncertain, bounded bool }
+	type expected struct {
+		anyR, anyU bool
+		perUnknown []detail
+	}
+	want := make([][]expected, len(tests))
+	sawReached, sawUnrelated := false, false
+	for ti, gt := range tests {
 		unsettled := &graph.Test{Name: gt.Name}
 		for _, u := range gt.Unknowns {
 			unsettled.Unknowns = append(unsettled.Unknowns, &graph.Unknown{
@@ -380,39 +391,59 @@ func TestParent(t *testing.T) {
 				OfPath:     u.OfPath,
 			})
 		}
-		for _, v := range gt.Values {
-			gotTouch := gt.Touched(v)
-			wantTouch := unsettled.Touched(v)
-			gotR, gotU := gotTouch.Any()
-			wantR, wantU := wantTouch.Any()
-			if gotR != wantR || gotU != wantU {
-				t.Fatalf("%s value %q: settled=(%v,%v) want=(%v,%v)", gt.Name, v.Raw, gotR, gotU, wantR, wantU)
+		want[ti] = make([]expected, len(gt.Values))
+		for vi, v := range gt.Values {
+			anyR, anyU := unsettled.ReachedState(v)
+			if anyR {
+				sawReached = true
 			}
-			for i, u := range gt.Unknowns {
-				r1, u1, b1 := u.ReachesDetail(v)
-				r2, u2, b2 := unsettled.Unknowns[i].ReachesDetail(v)
-				if r1 != r2 || u1 != u2 || b1 != b2 {
-					t.Fatalf("%s unknown %d value %q: settled=(%v,%v,%v) want=(%v,%v,%v)", gt.Name, i, v.Raw, r1, u1, b1, r2, u2, b2)
-				}
+			if !anyR && !anyU && v.Origin != nil && v.Origin.Name == "known" {
+				sawUnrelated = true
 			}
+			per := make([]detail, len(unsettled.Unknowns))
+			for ui, u := range unsettled.Unknowns {
+				r, unc, b := u.ReachesDetail(v)
+				per[ui] = detail{r, unc, b}
+			}
+			want[ti][vi] = expected{anyR: anyR, anyU: anyU, perUnknown: per}
 		}
 	}
+	if !sawReached || !sawUnrelated {
+		t.Fatalf("expected both reached (%v) and unrelated (%v) pairs in fixture", sawReached, sawUnrelated)
+	}
 
-	// Verify concurrent reach queries across parent and subtests are race-free.
+	// Release concurrent readers simultaneously onto the cold lowered graphs.
+	start := make(chan struct{})
 	var wg sync.WaitGroup
-	for range 4 {
+	errs := make(chan string, 64)
+	for range 8 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for _, gt := range tests {
-				for _, v := range gt.Values {
-					_, _ = gt.ReachedState(v)
-					for _, u := range gt.Unknowns {
-						_, _, _ = u.ReachesDetail(v)
+			<-start
+			for ti, gt := range tests {
+				for vi, v := range gt.Values {
+					w := want[ti][vi]
+					gotR, gotU := gt.ReachedState(v)
+					if gotR != w.anyR || gotU != w.anyU {
+						errs <- gt.Name + " ReachedState mismatch"
+						return
+					}
+					for ui, u := range gt.Unknowns {
+						r, unc, b := u.ReachesDetail(v)
+						if (detail{r, unc, b}) != w.perUnknown[ui] {
+							errs <- gt.Name + " ReachesDetail mismatch"
+							return
+						}
 					}
 				}
 			}
 		}()
 	}
+	close(start)
 	wg.Wait()
+	close(errs)
+	for msg := range errs {
+		t.Error(msg)
+	}
 }
