@@ -106,20 +106,32 @@ rules:
 				}
 			}
 			// A small repeated expression expands past the operand comparison budget.
-			expanded := func(initial string) string {
-				seed, _, _ := strings.Cut(initial, "\n")
-				return render(seed+"\n", strings.Repeat("    x = x + x\n", 13), fmt.Sprintf(lang.stmt, 'y', 'x'))
+			expanded := func(n rune, copies int) string {
+				seed, _, _ := strings.Cut(fmt.Sprintf(lang.stmt, 'x', n), "\n")
+				return render(seed+"\n", strings.Repeat("    x = x + x\n", copies), fmt.Sprintf(lang.stmt, 'y', 'x'))
 			}
-			writeGateFiles(t, dir, map[string]string{lang.file: expanded(first)})
-			deep := ids()[18]
-			if deep == "" {
-				t.Fatal("missing overwritten call on expanded input")
-			}
-			acknowledge(deep)
-			writeGateFiles(t, dir, map[string]string{lang.file: expanded(fmt.Sprintf(lang.stmt, 'x', '7'))})
-			rep := scan("--acknowledged", "ack.yaml")
-			if got := ids()[18]; got == "" || got == deep || len(rep.Acknowledged) != 0 {
-				t.Errorf("distinct expanded inputs: %q and %q, acknowledgements %v", deep, got, rep.Acknowledged)
+			for _, tc := range []struct{ old, now int }{{13, 13}, {1, 13}, {13, 1}} {
+				writeGateFiles(t, dir, map[string]string{lang.file: expanded('1', tc.old)})
+				old := ids()[5+tc.old]
+				if old == "" {
+					t.Fatal("missing overwritten call on expanded input")
+				}
+				runGit(t, dir, "add", lang.file)
+				runGit(t, dir, "commit", "-qm", "expanded")
+				acknowledge(old)
+				writeGateFiles(t, dir, map[string]string{lang.file: expanded('7', tc.now)})
+				rep := scan("--acknowledged", "ack.yaml", "--changed", "HEAD", "--gate")
+				ambiguous := false
+				for _, g := range rep.Groups {
+					for _, f := range g.Findings {
+						if f.Span.Line == 5+tc.now && f.ID != old {
+							ambiguous = f.BaseUnknown
+						}
+					}
+				}
+				if !ambiguous || len(rep.Resolved) > 0 || len(rep.Acknowledged) > 0 {
+					t.Errorf("expansion %d → %d: ambiguous=%v, resolved=%v, acknowledged=%v", tc.old, tc.now, ambiguous, rep.Resolved, rep.Acknowledged)
+				}
 			}
 
 		})

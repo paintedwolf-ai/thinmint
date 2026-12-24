@@ -135,6 +135,21 @@ const (
 	capped
 )
 
+// An unpaired finding cannot establish a change if the opposite
+// revision has the same binding but either input comparison ran out.
+func uncertainInputs(f Finding, other *Group) bool {
+	if other == nil {
+		return false
+	}
+	for i := range other.Findings {
+		candidate := &other.Findings[i]
+		if f.key == candidate.key && (f.unkeyed || candidate.unkeyed) {
+			return true
+		}
+	}
+	return false
+}
+
 // before decides whether a finding missing from the base identities is new.
 func (c *comparison) before(t *graph.Test, g *Group, f Finding) baseState {
 	if f.Rule.Scope == "change" || g.AmbiguousBase {
@@ -148,7 +163,11 @@ func (c *comparison) before(t *graph.Test, g *Group, f Finding) baseState {
 		if c.unreadable(prev, t) {
 			return undecided
 		}
-		return c.was.absence(c.plan, f.Rule, prev, sameClaim(f, g.ID, prev.Path, c.later))
+		state := c.was.absence(c.plan, f.Rule, prev, sameClaim(f, g.ID, prev.Path, c.later))
+		if state == absent && uncertainInputs(f, c.was.groups[prev]) {
+			return undecided
+		}
+		return state
 	}
 	added := 0
 	for _, member := range f.cases {
@@ -194,7 +213,7 @@ func (c *comparison) unreadable(prev, t *graph.Test) bool {
 // gone reports whether a base finding was removed rather than hidden by an
 // unresolved, ambiguous or partially evaluated current declaration.
 func (c *comparison) gone(t *graph.Test, g *Group, f Finding, current []Finding) bool {
-	if t.Incomplete() {
+	if t.Incomplete() || uncertainInputs(f, g) {
 		return false
 	}
 	if len(f.cases) == 0 {
