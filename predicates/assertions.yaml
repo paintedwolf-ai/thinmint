@@ -192,13 +192,12 @@ predicates:
           - any:
             - fact: [independently_constrains, other, c.subject.origin]
             - fact: [independently_constrains, other, c.expected.origin]
-- name: value.reflexive
+# Scalar cases where self-equality is established. Other values may also equal themselves.
+- name: value.proven_reflexive_scalar
   params: [{v: Value}]
   where:
     any:
     - fact: [text, v]
     - fact: [boolean, v]
     - fact: [size, v]
-    - all:
-      - fact: [literal, v]
-      - fact: [number, v]
+    - fact: [literal, v]

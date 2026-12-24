@@ -594,7 +594,8 @@ func standsFor(w *state, v, held *graph.Value, s *slot) *graph.Value {
 	known := w.about[held]
 	known.stands = held
 	w.about[v] = known
-	v.Unknown, v.AlwaysTruthy, v.Type = held.Unknown, held.AlwaysTruthy, held.Type
+	v.Unknown, v.AlwaysTruthy = held.Unknown, held.AlwaysTruthy
+	v.Type, v.NumberMayBeBool = held.Type, held.NumberMayBeBool
 	w.discover(s, v)
 	return v
 }
