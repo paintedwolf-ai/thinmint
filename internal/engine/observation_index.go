@@ -234,13 +234,11 @@ func (b *observer) collect(t *graph.Test) {
 			info.leave(op, "what the call changes is not known")
 		}
 		for _, e := range op.Effects {
-			if e.Subject == nil || e.Escapes {
+			if e.Subject == nil {
 				info.leave(op, "the call may change something that the test does not hold")
 				continue
 			}
-			if e.Kind == "write" {
-				b.writes[e.Subject] = append(b.writes[e.Subject], op)
-			}
+			b.writes[e.Subject] = append(b.writes[e.Subject], op)
 		}
 	}
 	b.opaqueUses(t)
@@ -275,7 +273,7 @@ func (b *observer) collect(t *graph.Test) {
 			if !op.Discarded && (op.Production || op.MayBeProduction || op.Unknown) {
 				info.leave(op, "no check of what the call returns is known")
 			}
-			if op.Discarded && (info.complete() || len(t.Checks) == 0) && effectFree(op) == query.True && (op.Summary == nil || len(op.Summary.Checks) == 0) {
+			if op.Discarded && (info.complete() || len(t.Checks) == 0) && effectFree(op) == query.True {
 				info.observations = append(info.observations, &constraintObservation{operation: op, kind: "execution", uncertain: !info.complete(), independent: query.Unknown})
 			}
 		}
