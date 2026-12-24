@@ -866,8 +866,9 @@ wildcard imports, implicit imports.
 - A declaration in the tree also has a full name, if the source or a manifest
   states one. In Go it comes from `go.mod` and the directory, in Python from the
   packages around the file, and in Java, Kotlin, C# and PHP from what the file
-  declares. A table then describes a library whose own source is scanned. The
-  declaration also has each name through which it was reached, so
+  declares. Only an explicitly supplied table can give a declaration in the
+  tree a framework role. The declaration also has each name through which it was
+  reached, so
   `_pytest.raises.raises` is `pytest.raises` too. If only the layout suggests the
   module, as with `tests/mock.py`, `Placed` records that. `example.com/shop/testing`
   is never `testing`.

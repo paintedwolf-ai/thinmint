@@ -39,8 +39,8 @@ func TestInComparesFullPaths(t *testing.T) {
 	}
 }
 
-// A table describes a library by its full name, also where its source is in the
-// tree. A project's own package that only ends the same is another one.
+// Local declarations retain their full names and reexports. A project's own
+// package that only ends the same is another one.
 func TestDeclarationsHaveFullNames(t *testing.T) {
 	t.Parallel()
 	p := project(t, nil, map[string]string{
