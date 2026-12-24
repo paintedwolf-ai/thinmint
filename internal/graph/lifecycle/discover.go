@@ -30,6 +30,7 @@ type Scan struct {
 	set     *frameworks.Set
 	support map[string][]byte
 
+	code   sync.Map // syntax node to test-code membership in this scan
 	shared sync.Map // around hook to writes in the tests it runs
 	mu     sync.Mutex
 	files  map[*syntax.Tree]*file

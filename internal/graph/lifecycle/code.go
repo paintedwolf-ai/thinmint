@@ -19,6 +19,19 @@ import (
 //
 // A helper in a file of its own is not recognized, even if only tests import it.
 func (s *Scan) TestCode(n syntax.Node) (is, known bool) {
+	if v, ok := s.code.Load(n); ok {
+		return v == yes, v != unsettled
+	}
+	is, known = s.testCode(n)
+	a := unsettled
+	if known {
+		a = settled(is)
+	}
+	s.code.Store(n, a)
+	return is, known
+}
+
+func (s *Scan) testCode(n syntax.Node) (is, known bool) {
 	t := n.Tree()
 	rules := t.Surface().Rules
 	if rules.ImportPath.TestOnly(t.Path()) || onlyInTests(n) {
