@@ -887,10 +887,10 @@ rules:
     as: pair
     where:
       all:
-      - fact: [same, before, pair.left]
-      - fact: [same, after, pair.right]
+      - fact: [same, before, change.before]
+      - fact: [same, after, change.after]
       - exists:
-          from: pair.left.operations
+          from: before.operations
           as: op
           where:
             exists:
@@ -929,10 +929,10 @@ rules:
 		input, source, order string
 		want                 int
 	}{
-		{"2", "pair.left.operations", "arg, res", 1},
-		{"1", "pair.right.operations", "arg, res", 0},
-		{"2", "pair.left.operations", "res, arg", 0},
-		{"2", "pair.right.operations", "arg, res", 0},
+		{"2", "before.operations", "arg, res", 1},
+		{"1", "after.operations", "arg, res", 0},
+		{"2", "before.operations", "res, arg", 0},
+		{"2", "after.operations", "arg, res", 0},
 	} {
 		plan, err := query.Compile([]query.Source{{Name: "probe.yaml", Data: []byte(fmt.Sprintf(rule, tc.source, tc.order))}}, Registry())
 		if err != nil {

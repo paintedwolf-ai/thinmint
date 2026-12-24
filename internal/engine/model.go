@@ -359,7 +359,6 @@ func (a *arena) revision(c *change) fields {
 		incomplete(n, "losses")
 	}
 	pair := a.make("CasePair", &casePair{c.before, c.after})
-	pair.Fields["left"], pair.Fields["right"] = n.Fields["before"], n.Fields["after"]
 	n.Fields["pairs"] = []*node{pair}
 	return fields{"change": n, "before": n.Fields["before"], "after": n.Fields["after"]}
 }
