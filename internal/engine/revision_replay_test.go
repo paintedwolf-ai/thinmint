@@ -35,10 +35,13 @@ rules:
       from: change.pairs
       as: pair
       where:
-        none:
-          from: change.removed
-          as: prior
-          where: {fact: [same, prior, prior]}
+        all:
+          - complete: before
+          - complete: after
+          - none:
+              from: change.removed
+              as: prior
+              where: {fact: [same, prior, prior]}
     witness: revision_pair
     risk: An earlier check remains in force.
     advice: Verify that the edit preserves the original constraints.
