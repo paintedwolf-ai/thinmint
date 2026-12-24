@@ -22,15 +22,30 @@ func scanCurrent(t *testing.T, opts engine.Options) *engine.Report {
 }
 
 func TestLoopAnswers(t *testing.T) {
+	shared := map[string]string{
+		"prod.py": `COLORS = {"a": "red", "b": "blue"}
+def items():
+    return ["a", "b"]
+def pick(x):
+    return COLORS[x]
+`,
+		"prod.go": `package p
+func items() []string { return []string{"a", "b"} }
+func pick(x string) string {
+	if x == "a" { return "red" }
+	return "blue"
+}
+`,
+	}
 	cases := map[string][2]string{
-		"test_answer.py": {"def test_a():\n for x in items():\n  y=pick(x)\n  assert y in ['red','blue']\n  %s\n", "assert y == x"},
+		"test_answer.py": {"from prod import items, pick\ndef test_a():\n for x in items():\n  y=pick(x)\n  assert y in ['red','blue']\n  %s\n", "assert y == x"},
 		"answer_test.go": {`package p
 import (
 	s "slices"
 	"testing"
 )
 func TestA(t *testing.T){for _,x:=range items(){y:=pick(x);if !s.Contains([]string{"red","blue"},y){t.Fatal()}; %s}}`, "if y!=x{t.Fatal()}"},
-		"test_argv.py": {"import sys\ndef test_argv():\n for x in sys.argv[1:]:\n  y=pick(x)\n  assert y in ['red','blue']\n  %s\n", "assert y == x"},
+		"test_argv.py": {"import sys\nfrom prod import pick\ndef test_argv():\n for x in sys.argv[1:]:\n  y=pick(x)\n  assert y in ['red','blue']\n  %s\n", "assert y == x"},
 		"argv_test.go": {`package p
 import (
 	"os"
@@ -38,12 +53,17 @@ import (
 	"testing"
 )
 func TestArgv(t *testing.T){for _,x:=range os.Args[1:]{y:=pick(x);if !s.Contains([]string{"red","blue"},y){t.Fatal()}; %s}}`, "if y!=x{t.Fatal()}"},
-		"answer.rs": {`#[test] fn probe(){for x in items(){let y=pick(x);assert!(["red","blue"].contains(&y));%s}}`, "assert_eq!(y,x);"},
+		"test_unresolved.py": {"def test_unresolved():\n for x in unknown_items():\n  y=unknown_pick(x)\n  assert y in ['red','blue']\n  %s\n", "assert y == x"},
+		"answer.rs":          {`#[test] fn probe(){for x in items(){let y=pick(x);assert!(["red","blue"].contains(&y));%s}}`, "assert_eq!(y,x);"},
 	}
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		cases["answer.test."+ext] = [2]string{`test("a",()=>{for(const x of items()){const y=pick(x);expect(["red","blue"]).toContain(y);%s}})`, "expect(y).toBe(x)"}
 	}
 	weak, strong := map[string]string{}, map[string]string{}
+	for path, src := range shared {
+		weak[path] = src
+		strong[path] = src
+	}
 	for name, pair := range cases {
 		weak[name] = fmt.Sprintf(pair[0], "")
 		strong[name] = fmt.Sprintf(pair[0], pair[1])
@@ -51,6 +71,10 @@ func TestArgv(t *testing.T){for _,x:=range os.Args[1:]{y:=pick(x);if !s.Contains
 	r := scanRevisions(t, strong, weak, "T309", "T621")
 	seen := map[string]bool{}
 	for _, g := range r.Groups {
+		if g.Declaration.Path == "test_unresolved.py" {
+			t.Errorf("unresolved loop/callee must not be claimed: %+v", g.Reviews())
+			continue
+		}
 		reviews := g.Reviews()
 		wantArgv := g.Declaration.Path == "test_argv.py" || g.Declaration.Path == "argv_test.go"
 		if len(reviews) != 1 || reviews[0].Rule.ID != "T309" || reviews[0].Witness.Value != "red" || reviews[0].ReplayScope != "loop" {
@@ -63,7 +87,7 @@ func TestArgv(t *testing.T){for _,x:=range os.Args[1:]{y:=pick(x);if !s.Contains
 				continue
 			}
 		} else if len(g.Findings) != 1 || len(reviews[0].Additional) != 0 {
-			t.Errorf("%s: unresolved loop source must not claim T621, got %+v", g.Declaration.Path, reviews)
+			t.Errorf("%s: nonempty resolved loop must not claim T621, got %+v", g.Declaration.Path, reviews)
 			continue
 		}
 		seen[g.Declaration.Path] = true
@@ -80,7 +104,7 @@ func TestArgv(t *testing.T){for _,x:=range os.Args[1:]{y:=pick(x);if !s.Contains
 		}
 	}
 	controls := scanCurrent(t, engine.Options{Rules: []string{"T309"}})
-	if controls.Run.Tests != 4 || len(controls.Groups) != 0 {
+	if controls.Run.Tests != 5 || len(controls.Groups) != 0 {
 		t.Fatalf("stronger checks did not clear: tests=%d groups=%+v", controls.Run.Tests, controls.Groups)
 	}
 }
@@ -130,9 +154,11 @@ func TestCompanionScope(t *testing.T) {
 
 func TestIterationShapes(t *testing.T) {
 	files := map[string]string{
-		"test_single.py": "def test_one():\n for k in keys():\n  assert len(lookup(k))==1\n",
+		"prod.py":        "def keys():\n    return ['a', 'b']\ndef lookup(k):\n    return [k]\n",
+		"test_single.py": "from prod import keys, lookup\ndef test_one():\n for k in keys():\n  assert len(lookup(k))==1\n",
 		"one.test.js":    `it("one",()=>{for(const k of keys()){expect(lookup(k)).toHaveLength(1)}})`,
 		"list.rs":        `#[test] fn one(){for k in keys(){let xs: Vec<i32> = lookup(k); assert_eq!(xs.len(),1);}}`,
+		"prod.go":        "package p\nfunc keys() []string { return []string{\"a\", \"b\"} }\nfunc lookup(k string) []string { return []string{k} }\n",
 		"list_test.go": `package p
 import "testing"
 func TestOne(t *testing.T){for _,k:=range keys(){if len(lookup(k))!=1{t.Fatal()}}}`,
@@ -277,7 +303,7 @@ import (
 
 func TestResolvedNonempty(t *testing.T) {
 	for _, x := range Nonempty() {
-		if x <= 0 {
+		if x != 1 {
 			t.Fatal()
 		}
 	}
@@ -285,7 +311,7 @@ func TestResolvedNonempty(t *testing.T) {
 
 func TestResolvedEmpty(t *testing.T) {
 	for _, x := range Empty() {
-		if x <= 0 {
+		if x != 1 {
 			t.Fatal()
 		}
 	}
@@ -293,7 +319,7 @@ func TestResolvedEmpty(t *testing.T) {
 
 func TestUnresolvedCall(t *testing.T) {
 	for _, x := range fetch() {
-		if x <= 0 {
+		if x != 1 {
 			t.Fatal()
 		}
 	}
@@ -301,7 +327,7 @@ func TestUnresolvedCall(t *testing.T) {
 
 func TestResolvedUnknownSize(t *testing.T) {
 	for _, x := range FromSource(fetch()) {
-		if x <= 0 {
+		if x != 1 {
 			t.Fatal()
 		}
 	}
@@ -309,7 +335,7 @@ func TestResolvedUnknownSize(t *testing.T) {
 
 func TestArgv(t *testing.T) {
 	for _, x := range os.Args[1:] {
-		if x == "" {
+		if x != "a" {
 			t.Fatal()
 		}
 	}
