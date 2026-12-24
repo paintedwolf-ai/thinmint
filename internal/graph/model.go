@@ -343,8 +343,8 @@ type ValueSemantics struct {
 	SizeOf         *Value  // whose size this is
 	Text           *string // of a literal that is known in full
 	IndexAccess    bool
-	IntegerLiteral bool    // a normalized number can hide its numeric kind
-	NeedsKey       bool    // an entry that a lookup by key gives, or fails for want of it
+	IntegerLiteral bool // a normalized number can hide its numeric kind
+	NeedsKey       bool // an entry that a lookup by key gives, or fails for want of it
 	StdKind        StdKind
 }
 
