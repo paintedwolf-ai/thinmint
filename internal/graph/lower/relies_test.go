@@ -160,6 +160,32 @@ func TestThrowingCallExcludedFromPathReturnAssumptions(t *testing.T) {
 	if !sawThrowPath || !sawReturnPath {
 		t.Fatalf("expected both throwing and returning paths, got sawThrow=%v sawReturn=%v", sawThrowPath, sawReturnPath)
 	}
+
+	// A helper invoked twice at one call site: visit 1 returns and visit 2 throws.
+	// The path that catches visit 2's throw MUST retain visit 1's return assumption.
+	rep := testOf(t, "py", "call_once()\ntry:\n    call_once()\nexcept Exception:\n    pass\n", "def call_once():\n    cli_run()\n")
+	var sawSecondThrow bool
+	for _, p := range rep.Paths {
+		hasCaughtThrow := slices.ContainsFunc(p.Exits, func(ex *graph.Exit) bool {
+			return ex != nil && ex.Implicit && ex.Caught && ex.Kind == "throw"
+		})
+		if !hasCaughtThrow {
+			continue
+		}
+		sawSecondThrow = true
+		cliAssumptions := 0
+		for _, op := range p.Assumptions {
+			if op != nil && op.Name == "cli_run" {
+				cliAssumptions++
+			}
+		}
+		if cliAssumptions != 1 {
+			t.Errorf("second-visit throwing path should retain exactly 1 return assumption for visit 1, got %d (%+v)", cliAssumptions, p.Assumptions)
+		}
+	}
+	if !sawSecondThrow {
+		t.Fatalf("expected a caught throwing path for the second call_once() visit")
+	}
 }
 
 func BenchmarkRelianceAdd(b *testing.B) {
