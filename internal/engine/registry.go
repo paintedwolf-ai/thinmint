@@ -206,7 +206,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("exit_check", qEarly, "Throw exit originated from the given assertion check.", "never")
 	doc("exit_within_check", qEarly, "Exit span or an enclosing helper call-site span is lexically contained within the check's source span (source-span relation; does not prove same invocation).", "never")
 	doc("precedes_in_region", qEarly, "Control-flow exit precedes the check within its region or an enclosing active region.", "check owner is missing")
-	doc("on_modeled_path", qEarly, "Check executes on at least one modeled control-flow path before any construct unknown.", "body control flow is incomplete, no paths are modeled, or whether a path gets to the check is not known")
+	doc("on_modeled_path", qEarly, "At least one modeled path reaches the check without relying on a doubtful handler or a possible implicit throw.", "body control flow is incomplete, no paths are modeled, or whether a path gets to the check is not known")
 	doc("parameterized", qEarly, "Test is one parameterized row of a table or parametrized declaration.", "never")
 	doc("all_paths_exit_before", qEarly, "Every modeled control-flow path terminates via return, fail, skip, or uncaught throw before the check.", "body control flow is incomplete, no paths are modeled, any path is unknown, or a path gets to the check only if an unresolved call throws")
 	doc("checks_nothing_on", qEarly, "No check runs on the control-flow path.", "the path is unknown or merged, or an unknown call on it gets a value that a check could be about")
