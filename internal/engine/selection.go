@@ -137,10 +137,10 @@ type selection struct {
 }
 
 type coverage struct {
-	tracked, tests int
-	unsupported    int // files of languages that are not analyzed yet
-	read           []string
-	failure        string
+	tracked, supported, tests int
+	unsupported               int // files of languages that are not analyzed yet
+	read                      []string
+	failure                   string
 }
 
 func newSelection(names []string) *selection {
@@ -299,7 +299,7 @@ func (s *selection) reason(root checkout, name string) (string, error) {
 	case c.tests > 0:
 		return c.failure, nil
 	}
-	if c.unsupported > 0 {
+	if c.unsupported > 0 && c.supported == 0 {
 		return unsupportedReason(c.unsupported), nil
 	}
 	untracked, err := s.untrackedTests(root, name)
