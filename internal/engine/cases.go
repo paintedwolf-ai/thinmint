@@ -265,7 +265,7 @@ func (proof *arena) delta(before, after *graph.Test) (c *change, known bool) {
 // A field name alone cannot tell apart the results of fetch(1) and fetch(2)
 // after the same variable has held both. Never compare a truncated key.
 func revisionCheckKey(c *graph.Check) string {
-	parts := []string{c.Kind}
+	parts := []string{c.Kind, c.Variant}
 	remaining := 4096
 	var add func(*graph.Value, int) bool
 	add = func(v *graph.Value, depth int) bool {

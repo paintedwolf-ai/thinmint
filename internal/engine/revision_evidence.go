@@ -12,10 +12,10 @@ import (
 func (c *change) key() string {
 	var parts []string
 	for _, check := range c.removed {
-		parts = append(parts, digest("removed", c.keys[check], check.Variant))
+		parts = append(parts, digest("removed", c.keys[check]))
 	}
 	for _, check := range c.added {
-		parts = append(parts, digest("added", c.keys[check], check.Variant))
+		parts = append(parts, digest("added", c.keys[check]))
 	}
 	slices.Sort(parts)
 	return digest(parts...)
