@@ -130,8 +130,7 @@ type Finding struct {
 	dedupKey        string
 	occurrence      string // subject and ordinal across revisions
 	key             string // coarse binding for comparison with unknown candidates
-
-	unkeyed bool // input identity depends on declaration syntax
+	unkeyed         bool   // input identity depends on declaration syntax
 
 	Binding          string       `json:"binding,omitempty"`
 	ID               string       `json:"id"`
