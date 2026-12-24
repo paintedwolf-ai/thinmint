@@ -244,6 +244,12 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 		r.quantifies(s, v, subject, operands)
 	case "text":
 		v.Type = "text"
+		if args := s.At.All(syntax.PartArguments); len(args) == 1 && args[0].Label() == "" && args[0].Attr(syntax.AttrSpread) == "" &&
+			len(op.Arguments) == 1 && len(s.Gaps) == 0 && !open(s) {
+			ab := r.about[v]
+			ab.textOf = op.Arguments[0]
+			r.about[v] = ab
+		}
 	case "wildcard":
 		v.Wildcard = true
 	case "ambient":
