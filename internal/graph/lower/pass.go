@@ -28,6 +28,31 @@ func (p *passing) take(is func(argument) bool) (argument, bool) {
 	return a, true
 }
 
+// takeReceiver removes the object passed explicitly to a method selected
+// on a type. It may be named after the method's first parameter.
+func (c *call) takeReceiver(fn syntax.Node) *graph.Value {
+	if len(c.arguments) == 0 || c.arguments[0].spread {
+		return nil
+	}
+	first := c.arguments[0]
+	if first.label == "" {
+		c.arguments = c.arguments[1:]
+		return first.value
+	}
+	parameters := fn.All(syntax.PartParameters)
+	if len(parameters) == 0 {
+		return nil
+	}
+	name := parameterName(parameters[0])
+	left := passing{slices.Clone(c.arguments)}
+	receiver, ok := left.take(func(a argument) bool { return a.label == name && !a.spread })
+	if !ok {
+		return nil
+	}
+	c.arguments = left.rest
+	return receiver.value
+}
+
 // pass binds the parameters of the function that was entered.
 func (c call) pass(fn *closure) {
 	parameters := c.passSelf(fn)
