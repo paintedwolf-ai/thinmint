@@ -12,6 +12,7 @@ func (r *reading) extent(s checks.Step, run func()) *graph.Value {
 	operands := r.operands(s.At, s.Operands)
 	base := r.fork()
 	if s.Row.Effect == "protects" {
+		r.record(r.span(s.At))
 		out := r.watch(s.At, func() { r.in("body", s.At, false, run) })
 		return r.protected(s, base, out)
 	}
@@ -25,7 +26,6 @@ func (r *reading) extent(s checks.Step, run func()) *graph.Value {
 				run()
 			})
 		})
-		region.Variant = "block"
 		gather(region, r.test.Regions)
 		return r.expected(s, base, out, c, region)
 	case "must_not_fail":

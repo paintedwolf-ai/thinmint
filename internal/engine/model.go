@@ -256,7 +256,7 @@ func (a *arena) wrap(x any) *node {
 		}
 		n.Fields["arguments"], n.Fields["results"] = a.callBindings(v)
 		n.Fields["loops"] = many(a, v.Loops)
-		n.Fields["paths"] = many(a, modeledPaths(v))
+		a.populatePaths(n, v)
 		n.Fields["regions"] = many(a, v.Regions)
 		n.Fields["exits"] = many(a, v.Exits)
 		n.Fields["unknowns"] = many(a, v.Unknowns)
@@ -397,6 +397,32 @@ func deps(v *graph.Value) []*graph.Value {
 		return v.Deps
 	}
 	return slices.Concat(v.Deps, v.Args)
+}
+
+// A caught exit belongs to a particular path. Project its originating
+// check once even when later branches produce several such paths.
+func (a *arena) populatePaths(n *node, t *graph.Test) {
+	paths := modeledPaths(t)
+	n.Fields["paths"] = many(a, paths)
+	var checks []*node
+	seen := make(map[*graph.Check]bool)
+	partial := !t.ChecksClosed()
+	for _, path := range paths {
+		partial = partial || a.nodes[path].Incomplete["exits"]
+		if path.Unknown {
+			continue
+		}
+		for _, ex := range path.Exits {
+			if ex.Caught && ex.Check != nil && !seen[ex.Check] {
+				seen[ex.Check] = true
+				checks = append(checks, a.wrap(ex.Check))
+			}
+		}
+	}
+	n.Fields["caught_checks"] = checks
+	if partial {
+		incomplete(n, "caught_checks")
+	}
 }
 
 // modeledPaths are the paths a claim may use. A declaration unknown

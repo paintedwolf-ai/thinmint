@@ -554,16 +554,14 @@ def test_earlier_handler_then_swallow():
 			t.Fatalf("T624 must still match later swallowed failure even when an earlier handler asserted a fallback")
 		}
 		for _, f := range found {
-			if f.Span.Path != "test_two_handlers.py" || f.Span.Line != 9 {
-				t.Errorf("T624 blamed %s:%d instead of the swallowed try: at test_two_handlers.py:9", f.Span.Path, f.Span.Line)
+			if f.Span.Path != "test_two_handlers.py" || f.Span.Line != 10 {
+				t.Errorf("T624 blamed %s:%d instead of the swallowed check at test_two_handlers.py:10", f.Span.Path, f.Span.Line)
 			}
-			if f.Evidence != "caught assertion failure" {
-				t.Errorf("T624 evidence = %q, want %q", f.Evidence, "caught assertion failure")
-			}
+			requireCaughtWitness(t, f, f.Span.Line-1, f.Span.Line+1)
 		}
 	})
 
-	t.Run("swallowed_failure_with_fixture_and_intest_loops_blames_try_with_concise_evidence", func(t *testing.T) {
+	t.Run("swallowed_failure_with_fixture_and_intest_loops_blames_check", func(t *testing.T) {
 		rep := scanBundledForCaught(t, map[string]string{
 			"conftest.py": `import pytest
 
@@ -596,12 +594,10 @@ def test_swallowed_with_loops():
 			t.Fatalf("expected T624 on swallowed assertion with fixture and in-test loops, groups=%+v", rep.Groups)
 		}
 		for _, f := range found {
-			if f.Span.Path != "test_fixture_span.py" || f.Span.Line != 6 {
-				t.Errorf("T624 blamed %s:%d instead of try: at test_fixture_span.py:6", f.Span.Path, f.Span.Line)
+			if f.Span.Path != "test_fixture_span.py" || f.Span.Line != 7 {
+				t.Errorf("T624 blamed %s:%d instead of the swallowed check at test_fixture_span.py:7", f.Span.Path, f.Span.Line)
 			}
-			if f.Evidence != "caught assertion failure" {
-				t.Errorf("T624 evidence = %q, want %q", f.Evidence, "caught assertion failure")
-			}
+			requireCaughtWitness(t, f, f.Span.Line-1, f.Span.Line+1)
 		}
 	})
 
