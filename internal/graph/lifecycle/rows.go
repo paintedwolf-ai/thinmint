@@ -19,7 +19,7 @@ func (e *reader) addRows(t *Test, f *found) {
 	for _, loop := range f.loops {
 		rows, ok := e.loopRows(loop)
 		if !ok {
-			f.unreadRows(t, loop)
+			f.unreadRows(t, loop, true)
 			return
 		}
 		products = append(products, rows)
@@ -30,12 +30,12 @@ func (e *reader) addRows(t *Test, f *found) {
 		}
 		if r.row.Rows != nil && r.row.Rows.Source == "generated" {
 			if seenGenerated {
-				f.unreadRows(t, r.at)
+				f.unreadRows(t, r.at, false)
 				return
 			}
 			got, ok := generatedRows(e, r)
 			if !ok {
-				f.unreadRows(t, r.at)
+				f.unreadRows(t, r.at, false)
 				return
 			}
 			seenGenerated = true
@@ -44,7 +44,7 @@ func (e *reader) addRows(t *Test, f *found) {
 		}
 		rows, ok := e.sourceRows(r.role, r.params, f)
 		if !ok {
-			f.unreadRows(t, r.at)
+			f.unreadRows(t, r.at, false) // a row can have marks
 			return
 		}
 		if r.row.Rows.Source == "product" {
@@ -58,13 +58,13 @@ func (e *reader) addRows(t *Test, f *found) {
 	}
 	rows, ok := product(products)
 	if !ok {
-		f.unreadRows(t, f.decl)
+		f.unreadRows(t, f.decl, len(products) == len(f.loops))
 		return
 	}
 	if len(made) > 0 && len(rows) > 0 {
 		for _, p := range rowTargets(rows) {
 			if slices.Contains(made, p) {
-				f.unreadRows(t, f.decl)
+				f.unreadRows(t, f.decl, false)
 				return
 			}
 		}
@@ -102,9 +102,9 @@ func (f *found) sources() []sourced {
 	return out
 }
 
-func (f *found) unreadRows(t *Test, at syntax.Node) {
+func (f *found) unreadRows(t *Test, at syntax.Node, values bool) {
 	f.noRows = true
-	t.Gaps = append(t.Gaps, Gap{At: at, Reason: "the rows of the test are not known"})
+	t.Gaps = append(t.Gaps, Gap{At: at, Reason: "the rows of the test are not known", Values: values})
 }
 
 // product combines each row of one source with each row of the next.

@@ -61,7 +61,7 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 	if !body.Valid() {
 		body = t.Declaration
 	}
-	w.relies.Add(t.Assumed...)
+	w.finishCallGaps(t)
 	closing{w}.closes(body)
 	w.test.Cost.Work, w.test.Cost.Entered = w.cost.Work, w.cost.Entered
 	share(w.members, w.perhaps)
@@ -82,17 +82,88 @@ func (w *state) describes(t *lifecycle.Test, row *lifecycle.Row, index int) {
 	w.test.Span = w.span(t.Declaration)
 }
 
-func (t *trial) run() {
+// callGap tracks a handle-passing call that discovery could not follow, until
+// lowering either follows the call or records it as unfollowed at the call site.
+type callGap struct {
+	gap        lifecycle.Gap
+	followed   bool
+	unfollowed bool
+}
+
+// leftOpen notes in the facts of a test what finding it did not settle, and what
+// that relied on.
+func (w *walker) leftOpen(t *lifecycle.Test) {
 	for _, g := range t.Gaps {
 		reason := g.Reason
 		if reason == "" {
 			reason = "something around the test is outside the tree"
 		}
-		t.unknown(unknown{reason: reason, at: g.At, extent: graph.DeclarationExtent, mayCheck: true, mayExit: true})
+		if g.Call {
+			if w.callGaps == nil {
+				w.callGaps = map[syntax.Node]*callGap{}
+			}
+			w.callGaps[g.At] = &callGap{gap: lifecycle.Gap{At: g.At, Missing: g.Missing, Reason: reason, Call: true}}
+			continue
+		}
+		if g.Values {
+			w.unknown(unknown{reason: reason, at: g.At, extent: graph.VariableExtent})
+			continue
+		}
+		w.unknown(unknown{reason: reason, at: g.At, extent: graph.DeclarationExtent, mayCheck: true, mayExit: true})
 	}
 	if t.Lenient != nil && !t.Lenient.Never {
-		t.unknown(unknown{reason: "a failure may be tolerated", at: t.Declaration, extent: graph.DeclarationExtent})
+		w.unknown(unknown{reason: "a failure may be tolerated", at: t.Declaration, extent: graph.DeclarationExtent})
 	}
+	w.relies.Add(t.Assumed...)
+}
+
+// takeUnfollowedCallGap marks a discovery call gap as unfollowed at the call
+// site and returns its reason so the caller records the unknown once.
+func (w *walker) takeUnfollowedCallGap(at syntax.Node) (string, bool) {
+	cg := w.callGaps[at]
+	if cg == nil {
+		return "", false
+	}
+	cg.unfollowed = true
+	return cg.gap.Reason, true
+}
+
+// callGapFollowed records a discovery call gap at VariableExtent once lowering
+// has followed the call completely.
+func (w *walker) callGapFollowed(at syntax.Node, live bool) {
+	cg := w.callGaps[at]
+	if cg == nil || cg.unfollowed || cg.followed || !live {
+		return
+	}
+	cg.followed = true
+	if w.now.live() {
+		w.unknown(unknown{reason: cg.gap.Reason, at: cg.gap.At, extent: graph.VariableExtent})
+	} else {
+		w.test.Record(&graph.Unknown{Reason: cg.gap.Reason, Site: w.span(cg.gap.At), Extent: graph.VariableExtent})
+	}
+}
+
+// finishCallGaps keeps any discovery call gap conservative if lowering never
+// reached and followed the call.
+func (w *walker) finishCallGaps(t *lifecycle.Test) {
+	for _, g := range t.Gaps {
+		if !g.Call {
+			continue
+		}
+		cg := w.callGaps[g.At]
+		if cg == nil || cg.followed || cg.unfollowed {
+			continue
+		}
+		if w.now.live() {
+			w.unknown(unknown{reason: cg.gap.Reason, at: cg.gap.At, extent: graph.DeclarationExtent, mayCheck: true, mayExit: true})
+		} else {
+			w.test.Record(&graph.Unknown{Reason: cg.gap.Reason, Site: w.span(cg.gap.At), Extent: graph.DeclarationExtent, MayCheck: true, MayExit: true})
+		}
+	}
+}
+
+func (t *trial) run() {
+	t.leftOpen(t.Test)
 	t.fileCode()
 	t.annotations()
 	t.gate()
