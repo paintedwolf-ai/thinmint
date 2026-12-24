@@ -1885,7 +1885,7 @@ def test_impure_collection_size_only():
 	if err != nil {
 		t.Fatalf("ExplainRule(T703, pure_branch): %v", err)
 	}
-	if len(branchExplain.Bindings) == 0 || !slices.ContainsFunc(branchExplain.Bindings, func(b engine.ExplainBinding) bool { return b.Truth == query.Unknown }) {
+	if len(branchExplain.Bindings) == 0 || !slices.ContainsFunc(branchExplain.Bindings, func(b engine.WhyNotBinding) bool { return b.Truth == query.Unknown }) {
 		t.Fatalf("expected T703 uncertainty on branched pure_branch, got bindings=%+v", branchExplain.Bindings)
 	}
 
