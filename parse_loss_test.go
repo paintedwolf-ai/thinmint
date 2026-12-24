@@ -194,8 +194,8 @@ func TestIgnores(t *testing.T) { if compute(1) != 2 { t.Fatal("x") } }
 `,
 		}
 	}
-	lossy := lossScan(t, nil, files("1 +"))
-	control := lossScan(t, nil, files("1+1"))
+	lossy := lossScan(t, nil, files("ptr(1 +)"))
+	control := lossScan(t, nil, files("ptr(1+1)"))
 	got, want := diagnosticsByTest(lossy), diagnosticsByTest(control)
 	cause, ok := lossCause(got["TestReads"])
 	if !ok || cause.Site.Path != "shared.go" || want["TestReads"].Stage == "parse_loss" {
