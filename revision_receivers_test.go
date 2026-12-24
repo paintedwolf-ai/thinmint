@@ -7,71 +7,72 @@ import (
 )
 
 func TestRevisionReceiverAndInputs(t *testing.T) {
-	files := func(n, call, check string) map[string]string {
+	deep := func(n int) string { return strings.Repeat("add(", 18) + fmt.Sprint(n) + strings.Repeat(")", 18) }
+	files := func(edited bool) map[string]string {
+		g := "package p\nimport \"testing\"\n"
+		p := "from lib import Quote,Cell,add,apply\n"
+		trial := func(name, goBody, pyBody, check string) {
+			if !edited {
+				check = "x==2"
+			}
+			g += fmt.Sprintf("func Test%s(t *testing.T){\n%s\nif !(%s){t.Fatal()}\n}\n", name, goBody, check)
+			p += fmt.Sprintf("def test_%s():\n    %s\n    assert %s\n", name, strings.ReplaceAll(pyBody, "\n", "\n    "), check)
+		}
+		n := 2
+		write := ""
+		if edited {
+			n = 3
+			write = "\nq.units=4"
+		}
+		trial("SameReceiver", "q:=quote(2)\nx:=q.total()", "q=Cell(2)\nx=q.total()", "x>0")
+		trial("OtherReceiver", fmt.Sprintf("q:=quote(%d)\nx:=q.total()", n), fmt.Sprintf("q=Cell(%d)\nx=q.total()", n), "x>0")
+		trial("SameInput", "x:="+deep(2), "x="+deep(2), "x>0")
+		trial("OtherInput", "x:="+deep(n), "x="+deep(n), "x>0")
+		trial("Capture", fmt.Sprintf("n:=%d\nx:=apply(func(r int)int{return r+n})", n-1), fmt.Sprintf("n=%d\nx=apply(lambda r:r+n)", n-1), "x>0")
+		const goCall = "q:=quote(2)\nx:=q.two()"
+		const pyCall = "q=Quote(2)\nx=q.two()"
+		trial("Repeat", goCall, pyCall, "x==q.two()")
+		trial("AfterWrite", goCall+write, pyCall+write, "x==q.two()")
+		trial("Separate", goCall+"\nr:=quote(3)\n_ = r", pyCall+"\nr=Quote(3)", "x==r.two()")
 		return map[string]string{
 			"lib.go": `package p
 type Quote struct { units int }
 func quote(n int) Quote {return Quote{n}}
 func (q Quote) total() int {return q.units}
-func (q Quote) one() int { return 1 }
+func (q Quote) two() int { return 2 }
 func add(n int) int{return n}
+func apply(cb func(int)int) int{return cb(1)}
 `,
 			"lib.py": `class Quote:
     def __init__(self,n): self.units=n
-    def total(self): return self.units
-    def one(self): return 1
+    def two(self): return 2
+
+class Cell(int):
+    def total(self): return int(self)
 
 def add(n): return n
+def apply(cb): return cb(1)
 `,
-			"lib_test.go": fmt.Sprintf(`package p
-import "testing"
-func TestQuote(t *testing.T){
- q:=quote(%s)
- r:=quote(3)
- _ = r
- _ = q
- x:=%s
- if !(%s){t.Fatal()}
-}
-`, n, call, check),
-			"test_lib.py": fmt.Sprintf(`from lib import Quote as quote,add
-def test_quote():
-    q=quote(%s)
-    r=quote(3)
-    x=%s
-    assert %s
-`, n, call, check),
+			"lib_test.go": g,
+			"test_lib.py": p,
 		}
 	}
-	deep := func(n string) string { return strings.Repeat("add(", 18) + n + strings.Repeat(")", 18) }
-	for _, tc := range []struct {
-		name, num, from, to, before, after, rule string
-		want                                     []string
-	}{
-		{"same receiver", "2", "q.total()", "q.total()", "x==2", "x>0", "T501", []string{"TestQuote"}},
-		{"different receiver", "3", "q.total()", "q.total()", "x==2", "x>0", "T501", nil},
-		{"different nested argument", "2", deep("2"), deep("3"), "x==2", "x>0", "T501", nil},
-		{"same nested argument", "2", deep("2"), deep("2"), "x==2", "x>0", "T501", []string{"TestQuote", "test_quote"}},
-		{"same object", "2", "q.one()", "q.one()", "x==1", "x==q.one()", "T651", []string{"TestQuote", "test_quote"}},
-		{"distinct objects", "2", "q.one()", "q.one()", "x==1", "x==r.one()", "T651", nil},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			r := scanRevisions(t, files("2", tc.from, tc.before), files(tc.num, tc.to, tc.after), tc.rule)
-			expected := map[string]bool{}
-			for _, name := range tc.want {
-				expected[name] = true
+	r := scanRevisions(t, files(false), files(true), "T501", "T651")
+	expected := map[string]string{}
+	for _, prefix := range []string{"Test", "test_"} {
+		expected[prefix+"SameReceiver"] = "T501"
+		expected[prefix+"SameInput"] = "T501"
+		expected[prefix+"Repeat"] = "T651"
+	}
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			if expected[g.Test] != f.Rule.ID {
+				t.Errorf("unexpected %s in %s: %s", f.Rule.ID, g.Test, f.Evidence)
 			}
-			for _, g := range r.Groups {
-				for _, f := range g.Findings {
-					if !expected[g.Test] || f.Rule.ID != tc.rule {
-						t.Errorf("unexpected %s in %s: %s", f.Rule.ID, g.Test, f.Evidence)
-					}
-					delete(expected, g.Test)
-				}
-			}
-			if len(expected) > 0 {
-				t.Errorf("missing %s on %v", tc.rule, expected)
-			}
-		})
+			delete(expected, g.Test)
+		}
+	}
+	if len(expected) > 0 {
+		t.Errorf("missing claims %v", expected)
 	}
 }
