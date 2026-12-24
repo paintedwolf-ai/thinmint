@@ -4,6 +4,6 @@ surfaces: [go]
 bind:
 - import: fmt
 names:
-  Print: {effect: output, operands: [{message: {rest: 0}}]}
+  Print: {effect: output, stream: stdout, operands: [{message: {rest: 0}}]}
   Printf: Print
   Println: Print
