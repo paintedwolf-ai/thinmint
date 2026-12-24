@@ -3051,7 +3051,6 @@ rules:
 - id: T409
   title: Check runs on no successful path
   scope: test
-  about: checks
   severity: medium
   claim: cannot_fail
   select:
@@ -3064,6 +3063,7 @@ rules:
       - any:
         - call: [check.in_uninvoked_region, test, item]
         - all:
+          - complete: test
           - not:
               fact: [parameterized, test]
           - any:
