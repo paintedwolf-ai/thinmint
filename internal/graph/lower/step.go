@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"math"
 	"slices"
 	"strings"
 
@@ -353,6 +354,9 @@ func (r *reading) rangeOf(v, bound *graph.Value) {
 		if a.SizeKind == graph.SizeStandard && a.SizeOf != nil {
 			if k, ok := r.whole(b); ok && k > 0 {
 				l, m := r.walker.size(a.SizeOf)
+				if l > math.MaxInt-k || (m >= 0 && m > math.MaxInt-k) {
+					return
+				}
 				most := -1
 				if m >= 0 {
 					most = m + k
