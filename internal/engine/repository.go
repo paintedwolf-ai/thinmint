@@ -450,6 +450,9 @@ func (s *snapshot) finish() error {
 	}
 	s.unparsed = map[string]string{}
 	for _, path := range paths {
+		if !s.selected[path] {
+			continue
+		}
 		c := s.code[path]
 		switch {
 		case s.unread[path] != "" && (c.Tests || !c.Known):
