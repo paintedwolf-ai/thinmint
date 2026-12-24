@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
 
@@ -76,8 +77,10 @@ func TestPathClaimsSurviveUnrelatedUnknownCalls(t *testing.T) {
 			if (len(found) > 0) != c.hit {
 				t.Fatalf("%s %s: T621 %v, groups %+v", s.path, c.name, len(found) > 0, r.Groups)
 			}
-			if c.hit && !strings.Contains(found[0].Evidence, "assuming "+s.assumed+" at line ") {
-				t.Fatalf("%s: witness does not name the assumed call: %q", s.path, found[0].Evidence)
+			if c.hit && !slices.ContainsFunc(found[0].Assumed, func(a graph.Assumption) bool {
+				return a.Name == s.assumed && a.Span.Line > 0 && a.Reason != ""
+			}) {
+				t.Fatalf("%s: structured assumptions do not name %q: %+v", s.path, s.assumed, found[0].Assumed)
 			}
 		}
 	}
