@@ -1,12 +1,11 @@
 obligation: "A failure behind a condition that is always false cannot happen. It states a check that always holds."
 pairs:
 - surface: py
-  rule: check_reachable
+  rule: T405
   positive:
-    expect: [match]
-  control:
-    rule: T405
     expect: [clear]
+  control:
+    expect: [match]
   unknown:
     rule: calls_resolved
     expect: [unknown]

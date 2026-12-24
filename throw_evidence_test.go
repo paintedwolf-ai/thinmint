@@ -48,6 +48,8 @@ func TestCallCompletionNeedsProof(t *testing.T) {
 		{"inline import", "import missing", false},
 		{"constant helper", "constant()", true},
 		{"empty helper", "empty()", true},
+		{"unpacking a call result", "left, right = constant()", false},
+		{"unpacking a written pair", "left, right = constant(), 2", true},
 		{"literal binding", "x = 1", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -110,13 +112,13 @@ func TestExpectedFailureContracts(t *testing.T) {
 
 func TestEscapingFailures(t *testing.T) {
 	for _, tc := range []struct {
-		name, body, escape string
-		unresolved         bool
+		name, body, transfer string
+		unresolved           bool
 	}{
-		{"last arm raises", "def test_a():\n    v = compute(1)\n    if v == 2:\n        x = 1\n    elif v == 3:\n        x = 2\n    else:\n        raise AssertionError\n", "throw", false},
-		{"middle arm fails", "def test_a():\n    v = compute(1)\n    if v == 2:\n        pass\n    elif v == 3:\n        pytest.fail('bad')\n", "fail", false},
-		{"helper raises", "def verify(v):\n    if v != 2:\n        raise AssertionError\ndef test_a():\n    verify(compute(1))\n", "throw", false},
-		{"helper calls fail", "def verify(v):\n    if v != 2:\n        pytest.fail('bad')\ndef test_a():\n    verify(compute(1))\n", "fail", false},
+		{"last arm raises", "def test_a():\n    v = compute(1)\n    if v == 2:\n        x = 1\n    elif v == 3:\n        x = 2\n    else:\n        raise AssertionError\n", "check", false},
+		{"middle arm fails", "def test_a():\n    v = compute(1)\n    if v == 2:\n        pass\n    elif v == 3:\n        pytest.fail('bad')\n", "check", false},
+		{"helper raises", "def verify(v):\n    if v != 2:\n        raise AssertionError\ndef test_a():\n    verify(compute(1))\n", "check", false},
+		{"helper calls fail", "def verify(v):\n    if v != 2:\n        pytest.fail('bad')\ndef test_a():\n    verify(compute(1))\n", "check", false},
 		{"helper swallows its failure", "def verify(v):\n    try:\n        if v is None:\n            raise AssertionError\n    except Exception:\n        pass\ndef test_a():\n    verify(compute(1))\n", "", false},
 		{"helper swallows its failure, unresolved constructor", "def verify(v):\n    try:\n        if v is None:\n            raise UnknownError('bad')\n    except Exception:\n        pass\ndef test_a():\n    verify(compute(1))\n", "", true},
 		{"generator helper never runs", "def verify(v):\n    if v != 2:\n        raise AssertionError\n    yield v\ndef test_a():\n    verify(compute(1))\n", "", false},
@@ -137,6 +139,15 @@ func TestEscapingFailures(t *testing.T) {
 				}
 				return
 			}
+			if tc.transfer == "check" {
+				if len(g.Checks) != 1 {
+					t.Fatalf("wanted one guard check, got %d", len(g.Checks))
+				}
+				if reached, known := g.OnModeledPath(g.Checks[0]); !known || !reached {
+					t.Errorf("guard reached=%t known=%t", reached, known)
+				}
+				return
+			}
 			var got string
 			for _, p := range g.Paths {
 				for _, exit := range p.Exits {
@@ -145,8 +156,8 @@ func TestEscapingFailures(t *testing.T) {
 					}
 				}
 			}
-			if got != tc.escape || len(g.Paths) == 0 {
-				t.Errorf("escape %q across %d paths, want %q", got, len(g.Paths), tc.escape)
+			if got != tc.transfer || len(g.Paths) == 0 {
+				t.Errorf("escape %q across %d paths, want %q", got, len(g.Paths), tc.transfer)
 			}
 		})
 	}
