@@ -98,28 +98,25 @@ func TestProductionAssertionBoundary(t *testing.T) {
 		name           string
 		files          map[string]string
 		wantChecks     int
-		wantRule       string
 		forbidRule     string
 		wantCheckPaths []string
 	}{
 		{
-			name: "a1_explicit_false_guard_in_production_does_not_suppress_T702",
+			name: "a1_explicit_false_guard_in_production_leaves_checks_empty",
 			files: map[string]string{
 				"app.py":            "class Config:\n    def __init__(self, cert=None):\n        self.cert = cert\n    def load(self):\n        if False:\n            assert self.cert\n",
 				"tests/test_app.py": "from app import Config\n\ndef test_cfg():\n    Config().load()\n",
 			},
 			wantChecks: 0,
-			wantRule:   "T702",
 			forbidRule: "T622",
 		},
 		{
-			name: "a2_property_guard_in_production_reports_T702_not_T622",
+			name: "a2_property_guard_in_production_does_not_add_a_check",
 			files: map[string]string{
 				"app.py":            "class Config:\n    def __init__(self, cert=None):\n        self.cert = cert\n    @property\n    def is_ssl(self) -> bool:\n        return bool(self.cert)\n    def load(self):\n        if self.is_ssl:\n            assert self.cert\n",
 				"tests/test_app.py": "from app import Config\n\ndef test_cfg():\n    Config().load()\n",
 			},
 			wantChecks: 0,
-			wantRule:   "T702",
 			forbidRule: "T622",
 		},
 		{
@@ -129,26 +126,23 @@ func TestProductionAssertionBoundary(t *testing.T) {
 				"tests/test_app.py": "from app import Config\n\ndef test_cfg():\n    c = Config()\n    c.load()\n    assert c.cert is None\n",
 			},
 			wantChecks:     1,
-			forbidRule:     "T702",
 			wantCheckPaths: []string{"tests/test_app.py"},
 		},
 		{
-			name: "b1_unconditional_production_assert_does_not_suppress_T702",
+			name: "b1_unconditional_production_assert_leaves_checks_empty",
 			files: map[string]string{
 				"app.py":            "class Config:\n    def __init__(self):\n        self.loaded = False\n    def load(self):\n        assert not self.loaded\n        self.loaded = True\n",
 				"tests/test_app.py": "from app import Config\n\ndef test_load():\n    c = Config()\n    c.load()\n",
 			},
 			wantChecks: 0,
-			wantRule:   "T702",
 		},
 		{
-			name: "b2_no_production_assert_and_no_test_assert_reports_T702",
+			name: "b2_no_production_assert_and_no_test_assert_has_no_checks",
 			files: map[string]string{
 				"app.py":            "class Config:\n    def __init__(self):\n        self.loaded = False\n    def load(self):\n        self.loaded = True\n",
 				"tests/test_app.py": "from app import Config\n\ndef test_load():\n    c = Config()\n    c.load()\n",
 			},
 			wantChecks: 0,
-			wantRule:   "T702",
 		},
 		{
 			name: "b3_genuine_test_assertion_clears",
@@ -157,7 +151,6 @@ func TestProductionAssertionBoundary(t *testing.T) {
 				"tests/test_app.py": "from app import Config\n\ndef test_load():\n    c = Config()\n    c.load()\n    assert c.loaded\n",
 			},
 			wantChecks:     1,
-			forbidRule:     "T702",
 			wantCheckPaths: []string{"tests/test_app.py"},
 		},
 		{
@@ -167,7 +160,6 @@ func TestProductionAssertionBoundary(t *testing.T) {
 				"tests/test_app.py": "from app import Config\n\ndef check_loaded(c):\n    assert c.loaded\n\ndef test_load():\n    c = Config()\n    c.load()\n    check_loaded(c)\n",
 			},
 			wantChecks:     1,
-			forbidRule:     "T702",
 			wantCheckPaths: []string{"tests/test_app.py"},
 		},
 		{
@@ -177,7 +169,6 @@ func TestProductionAssertionBoundary(t *testing.T) {
 				"tests/test_app.py": "import pytest\nfrom app import must_be_positive\n\ndef test_negative():\n    with pytest.raises(AssertionError):\n        must_be_positive(-1)\n",
 			},
 			wantChecks:     1,
-			forbidRule:     "T702",
 			wantCheckPaths: []string{"tests/test_app.py"},
 		},
 		{
@@ -187,7 +178,6 @@ func TestProductionAssertionBoundary(t *testing.T) {
 				"tests/test_app.py": "from app import Runner\n\ndef verify(r):\n    assert r.ready\n\ndef test_callback():\n    Runner().run(verify)\n",
 			},
 			wantChecks:     1,
-			forbidRule:     "T702",
 			wantCheckPaths: []string{"tests/test_app.py"},
 		},
 	}
@@ -202,9 +192,6 @@ func TestProductionAssertionBoundary(t *testing.T) {
 				if tst.Checks[i].Span.Path != wantPath {
 					t.Errorf("check[%d].Span.Path = %q, want %q", i, tst.Checks[i].Span.Path, wantPath)
 				}
-			}
-			if tc.wantRule != "" && !slices.Contains(rules, tc.wantRule) {
-				t.Errorf("rules = %v, want %s", rules, tc.wantRule)
 			}
 			if tc.forbidRule != "" && slices.Contains(rules, tc.forbidRule) {
 				t.Errorf("rules = %v, must not contain %s", rules, tc.forbidRule)

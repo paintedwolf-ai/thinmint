@@ -1,31 +1,34 @@
 obligation: "An unresolved call given only the testing handle, or nothing, may still verify, so the test is not known to check nothing."
 pairs:
 - surface: go
-  rule: T702
+  rule: check_reachable
   target: "a_test.go::TestRuns"
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: js
-  rule: T702
+  rule: check_reachable
   target: "a.test.js::runs"
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: py
-  rule: T702
+  rule: check_reachable
   target: "test_a.py::test_runs"
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- go/positive/a_test.go --
 package p

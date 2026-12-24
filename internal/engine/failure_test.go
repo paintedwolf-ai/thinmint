@@ -14,7 +14,7 @@ import (
 const callsRule = `schema: thinmint.rules/v1
 rules:
   - id: XCall
-    title: Call in a test that does not fail by itself
+    title: A call in a resolved test
     scope: test
     severity: low
     claim: cannot_fail
@@ -23,8 +23,7 @@ rules:
       from: test.operations
       as: op
       where:
-        not:
-          fact: [explicit_failure, test]
+        fact: [calls_resolved, test]
     witness: source_span
     risk: Test risk.
     advice: Test advice.
@@ -34,7 +33,7 @@ rules:
 var defects = map[string]func(*graph.Test){
 	"":              func(*graph.Test) {},
 	"in the graph":  func(t *graph.Test) { t.Operations[0].Effects = []*graph.Effect{nil} },
-	"asked by rule": func(t *graph.Test) { t.Paths[0].Exits = []*graph.Exit{nil} },
+	"asked by rule": func(t *graph.Test) { t.Operations = append(t.Operations, nil) },
 }
 
 func revision(hash byte, broken string) []*graph.Test {

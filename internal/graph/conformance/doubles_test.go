@@ -50,21 +50,21 @@ var doubled = []struct {
 	{"echo beside a check of the call", "py", "T602", "clear", "c = MagicMock()\n    c.total.return_value = 5\n    assert c.total() == 5\n    c.total.assert_called_once()"},
 	{"echo set on one path", "py", "T602", "unknown", "c = MagicMock()\n    c.total.return_value = 5\n    if f():\n        c.total.return_value = 6\n    assert c.total() == 5"},
 
-	{"a plain method on a fresh embedded mock without verification", "go", "T702", "match", "Double(m.Load(1))"},
-	{"an expected call that is verified", "go", "T702", "clear", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertExpectations(t)"},
+	{"a plain method on a fresh embedded mock without verification", "go", "check_reachable", "clear", "Double(m.Load(1))"},
+	{"an expected call that is verified", "go", "check_reachable", "match", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertExpectations(t)"},
 	// The double itself panics for a call that it does not expect.
-	{"an expected call that nothing verifies", "go", "T702", "unknown", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)"},
+	{"an expected call that nothing verifies", "go", "calls_resolved", "unknown", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)"},
 
-	{"an expected call of a double that nothing uses", "go", "T702", "match", "m.On(\"Get\", 1).Return(5)\n\tDouble(3)"},
-	{"a double that other code gets", "go", "T702", "unknown", "m.On(\"Get\", 1).Return(5)\n\tDouble(3)\n\tverify(t, m)"},
+	{"an expected call of a double that nothing uses", "go", "check_reachable", "clear", "m.On(\"Get\", 1).Return(5)\n\tDouble(3)"},
+	{"a double that other code gets", "go", "calls_resolved", "unknown", "m.On(\"Get\", 1).Return(5)\n\tDouble(3)\n\tverify(t, m)"},
 
-	{"check of a call", "py", "T702", "clear", "c = MagicMock()\n    shop.price(c)\n    c.put.assert_called_once_with(1)"},
-	{"check of its record", "py", "T702", "clear", "c = MagicMock()\n    shop.price(c)\n    assert c.put.call_args_list == [1]"},
-	{"a double without a check", "py", "T702", "match", "c = MagicMock()\n    shop.price(c)"},
-	{"check without what it compares with", "py", "T702", "clear", "c = MagicMock()\n    unittest.TestCase().assertEqual(shop.price(c))"},
-	{"check of an awaited call", "py", "T702", "clear", "c = AsyncMock()\n    shop.price(c)\n    c.put.assert_awaited_once_with(1)"},
-	{"generated, verified by its maker", "go", "T702", "clear", "s := NewMockSource(t)\n\ts.EXPECT().Get(1).Return(5)\n\tPrice(s)"},
-	{"generated out of sight", "go", "T702", "unknown", "s := NewMockOther(t)\n\ts.EXPECT().Get(1).Return(5)\n\tPrice(s)"},
+	{"check of a call", "py", "check_reachable", "match", "c = MagicMock()\n    shop.price(c)\n    c.put.assert_called_once_with(1)"},
+	{"check of its record", "py", "check_reachable", "match", "c = MagicMock()\n    shop.price(c)\n    assert c.put.call_args_list == [1]"},
+	{"a double without a check", "py", "check_reachable", "clear", "c = MagicMock()\n    shop.price(c)"},
+	{"check without what it compares with", "py", "check_reachable", "match", "c = MagicMock()\n    unittest.TestCase().assertEqual(shop.price(c))"},
+	{"check of an awaited call", "py", "check_reachable", "match", "c = AsyncMock()\n    shop.price(c)\n    c.put.assert_awaited_once_with(1)"},
+	{"generated, verified by its maker", "go", "check_reachable", "match", "s := NewMockSource(t)\n\ts.EXPECT().Get(1).Return(5)\n\tPrice(s)"},
+	{"generated out of sight", "go", "calls_resolved", "unknown", "s := NewMockOther(t)\n\ts.EXPECT().Get(1).Return(5)\n\tPrice(s)"},
 }
 
 // generated is what mockery writes for the interface of the Go cases.

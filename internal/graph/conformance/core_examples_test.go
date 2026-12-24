@@ -84,12 +84,12 @@ func TestExamplesThroughCommonTree(t *testing.T) {
 // concrete unresolved behavior. It excuses no wrong answer, and it ends when
 // the answer holds.
 var waiting = map[string]string{
-	"go reaches no longer a member":               "prior value of a struct member after reassignment",
-	"go/T409/behind a call that panics":           "missing semantic: modeling recover() return value in deferred panic handlers",
-	"py/T608/set where a type fixes the members":  "fixed member set declared by a type",
-	"go/T702/generated, verified by its maker":    "expected calls of generated test doubles",
-	"py/T702/check without what it compares with": "check missing its compared argument",
-	"py/T702/check of an awaited call":            "awaited calls of a test double",
+	"go reaches no longer a member":                          "prior value of a struct member after reassignment",
+	"go/T409/behind a call that panics":                      "missing semantic: modeling recover() return value in deferred panic handlers",
+	"py/T608/set where a type fixes the members":             "fixed member set declared by a type",
+	"go/check_reachable/generated, verified by its maker":    "expected calls of generated test doubles",
+	"py/check_reachable/check without what it compares with": "check missing its compared argument",
+	"py/check_reachable/check of an awaited call":            "awaited calls of a test double",
 }
 
 // settle fails for a case that does not hold, except for one that waits and that

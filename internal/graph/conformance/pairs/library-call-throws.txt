@@ -1,12 +1,13 @@
 obligation: "A library call that always panics can fail the test. A local function with the same name does not."
 pairs:
 - surface: go
-  rule: cannot_fail
+  rule: check_reachable
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- go/positive/a_test.go --
 package p

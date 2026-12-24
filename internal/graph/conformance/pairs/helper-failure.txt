@@ -1,28 +1,31 @@
 obligation: "A failure written in a called helper can fail the test."
 pairs:
 - surface: py
-  rule: cannot_fail
+  rule: check_reachable
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: go
-  rule: cannot_fail
+  rule: check_reachable
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: php
-  rule: cannot_fail
+  rule: check_reachable
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- py/positive/prod.py --
 def compute(x):

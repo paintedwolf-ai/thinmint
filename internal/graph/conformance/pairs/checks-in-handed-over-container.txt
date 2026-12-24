@@ -1,88 +1,97 @@
 obligation: "A check inside a function that is handed over within an object, array or struct counts as a check that may run, so the test is not known to check nothing."
 pairs:
 - surface: js
-  rule: T702
+  rule: check_reachable
   target: "a.test.js::runs"
   positive:
-    expect: [clear, unknown]
+    expect: [match, unknown]
   control:
-    expect: [match]
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: ts
-  rule: T702
+  rule: check_reachable
   target: "a.test.ts::runs"
   positive:
-    expect: [clear, unknown]
+    expect: [match, unknown]
   control:
-    expect: [match]
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: py
-  rule: T702
+  rule: check_reachable
   target: "test_a.py::test_runs"
   positive:
-    expect: [clear]
+    expect: [match]
     waits: "the helper invokes the check through a container"
   control:
-    expect: [match]
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: go
-  rule: T702
+  rule: check_reachable
   target: "a_test.go::TestRuns"
   positive:
-    expect: [clear]
+    expect: [match]
     waits: "the helper invokes the check through a container"
   control:
-    expect: [match]
+    expect: [clear]
     waits: "a function in a container that other code gets"
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: java
-  rule: T702
+  rule: check_reachable
   target: "src/test/java/ATest.java::ATest.runs"
   positive:
-    expect: [clear, unknown]
+    expect: [match, unknown]
   control:
-    expect: [match]
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: kt
-  rule: T702
+  rule: check_reachable
   target: "src/test/kotlin/ATest.kt::ATest.runs"
   positive:
-    expect: [clear, unknown]
+    expect: [match, unknown]
   control:
-    expect: [match]
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: cs
-  rule: T702
+  rule: check_reachable
   target: "tests/ATest.cs::ATest.Runs"
   positive:
-    expect: [clear, unknown]
+    expect: [match, unknown]
   control:
-    expect: [match]
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: php
-  rule: T702
+  rule: check_reachable
   target: "tests/ATest.php::ATest::testRuns"
   positive:
-    expect: [clear, unknown]
+    expect: [match, unknown]
   control:
-    expect: [match]
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: rb
-  rule: T702
+  rule: check_reachable
   target: "test/a_test.rb::ATest::test_runs"
   positive:
-    expect: [clear, unknown]
+    expect: [match, unknown]
   control:
-    expect: [match]
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- js/positive/a.test.js --
 import { expect, test } from "vitest";

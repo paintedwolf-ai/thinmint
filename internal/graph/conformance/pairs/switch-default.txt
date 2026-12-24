@@ -1,12 +1,13 @@
 obligation: "The default arm of a switch can fail."
 pairs:
 - surface: go
-  rule: cannot_fail
+  rule: failure_exit
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- go/positive/a_test.go --
 package p

@@ -1,13 +1,14 @@
 obligation: "A failure behind a condition that is always false cannot happen. It states a check that always holds."
 pairs:
 - surface: py
-  rule: cannot_fail
+  rule: check_reachable
   positive:
-    expect: [clear]
+    expect: [match]
   control:
     rule: T405
-    expect: [match]
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- py/positive/prod.py --
 def compute(x):
