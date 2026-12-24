@@ -12,7 +12,13 @@ import (
 type argument struct {
 	label  string
 	spread bool
+	keyed  bool
 	value  *graph.Value
+}
+
+func supplied(n syntax.Node, value *graph.Value) argument {
+	kind := n.Attr(syntax.AttrSpread)
+	return argument{label: n.Label(), spread: kind != "", keyed: kind == "map", value: value}
 }
 
 // passing gives arguments to parameters, each once.
