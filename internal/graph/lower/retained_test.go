@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -107,5 +108,79 @@ func TestCollectionInsideTemporaryArgument(t *testing.T) {
 				t.Errorf("argument %s returns %s, want %s", tc.arg, got, tc.want)
 			}
 		}
+	}
+}
+
+func TestScalarStores(t *testing.T) {
+	for path, files := range map[string]map[string]string{
+		"slot_test.go": {
+			"slot.go": `package slot
+type Box struct { items []int }
+func New(items []int) *Box { return &Box{items:items} }
+func (b *Box) Set(n int) { b.items[0]=n }`,
+			"slot_test.go": `package slot
+import "testing"
+func TestSet(t *testing.T){
+ data:=[]int{0}
+ box:=New(data)
+ n:=5
+ box.Set(n)
+ if data[0]!=n { t.Error() }
+ previous:=data[0]
+ if data[0]!=previous { t.Error() }
+ box.Set(n)
+ if data[0]!=previous { t.Error() }
+ data[0]=n
+ if data[0]!=n { t.Error() }
+}`,
+		},
+		"test_box.py": {
+			"box.py": `class Box:
+    def __init__(self, label, items):
+        self.label = label
+        self.items = items
+`,
+			"test_box.py": `from box import Box
+
+def test_label():
+    label = 'blue'
+    items = [1]
+    box = Box(label, items)
+    assert box.label == label
+    previous = box.label
+    assert box.label == previous
+    other = Box(label, items)
+    assert other.label == previous
+    box.label = label
+    assert box.label == label
+`,
+		},
+	} {
+		t.Run(path, func(t *testing.T) {
+			test := lowerFiles(t, files, path)
+			if len(test.Checks) != 4 {
+				t.Fatalf("checks: %+v", test.Checks)
+			}
+			for i, c := range test.Checks {
+				if len(c.Operands) != 2 {
+					t.Fatalf("check %d: %+v", i, c)
+				}
+				got, want := c.Operands[0], c.Operands[1]
+				switch i {
+				case 0: // production wrote the input
+					if got == want || got.Unknown || got.Type != want.Type || !slices.Contains(got.Deps, want) {
+						t.Errorf("stored value %+v, input %p", got, want)
+					}
+				case 1, 3: // alias of a read, or a direct assignment in the test
+					if got != want {
+						t.Errorf("lost alias at check %d: %p != %p", i, got, want)
+					}
+				case 2: // two separate production writes of the same input
+					if got == want || got.Unknown || want.Unknown {
+						t.Errorf("separate stores: %+v, %+v", got, want)
+					}
+				}
+			}
+		})
 	}
 }

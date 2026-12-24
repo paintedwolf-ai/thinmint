@@ -591,14 +591,17 @@ func doubt(part, object *graph.Value) {
 	}
 }
 
-// standsFor says that a value, read from what a call gave, is what the function
-// had there. A check of it is a check of that call.
-func standsFor(w *state, v, held *graph.Value, s *slot) *graph.Value {
+// Keep the known value for control flow without making an output the input.
+func (w *state) represent(v, held *graph.Value) {
 	known := w.about[held]
 	known.stands, known.written = held, false
 	w.about[v] = known
 	v.Unknown, v.AlwaysTruthy = held.Unknown, held.AlwaysTruthy
 	v.Type, v.NumberMayBeBool = held.Type, held.NumberMayBeBool
+}
+
+func standsFor(w *state, v, held *graph.Value, s *slot) *graph.Value {
+	w.represent(v, held)
 	w.discover(s, v)
 	return v
 }
