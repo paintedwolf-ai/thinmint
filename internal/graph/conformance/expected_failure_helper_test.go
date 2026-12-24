@@ -609,6 +609,84 @@ def test_unreferenced_sibling_helper():
 			want: "match",
 		},
 		{
+			name: "truly unreferenced local helper still matches T409 despite unrelated autouse conftest unknown",
+			files: map[string]string{
+				"app.py": prod,
+				"conftest.py": `
+import pytest
+
+@pytest.fixture(autouse=True)
+def add_env(doctest_namespace):
+    doctest_namespace["ready"] = True
+`,
+				"test_vary.py": `
+from app import fetch
+
+def test_unreferenced_with_conftest():
+    def check_legacy():
+        headers = fetch("/none")
+        assert "Vary" not in headers
+
+    def check_current():
+        headers = fetch("/set")
+        assert len(headers["Vary"]) == 1
+
+    check_current()
+    check_current()
+`,
+			},
+			want: "match",
+		},
+		{
+			name: "dead check after return in repeated helper withholds T409 under autouse conftest unknown",
+			files: map[string]string{
+				"app.py": prod,
+				"conftest.py": `
+import pytest
+
+@pytest.fixture(autouse=True)
+def add_env(doctest_namespace):
+    doctest_namespace["ready"] = True
+`,
+				"test_vary.py": `
+from app import fetch
+
+def test_dead_after_return_with_conftest():
+    def expect(path):
+        headers = fetch(path)
+        assert "Vary" in headers
+        return
+        assert headers["Vary"] == ["Cookie"]
+
+    expect("/set")
+    expect("/get")
+`,
+			},
+			want: "unknown",
+		},
+		{
+			name: "skipped test with unreferenced local helper clears T409",
+			files: map[string]string{
+				"app.py": prod,
+				"test_vary.py": `
+import pytest
+from app import fetch
+
+def test_skipped_unreferenced():
+    pytest.skip("disabled")
+    def check_legacy():
+        headers = fetch("/none")
+        assert "Vary" not in headers
+
+    assert fetch("/set")["Vary"] == ["Cookie"]
+
+def test_other_live():
+    assert fetch("/set")["Vary"] == ["Cookie"]
+`,
+			},
+			want: "clear",
+		},
+		{
 			name: "dead check after return in repeated helper still matches T409",
 			files: map[string]string{
 				"app.py": prod,
