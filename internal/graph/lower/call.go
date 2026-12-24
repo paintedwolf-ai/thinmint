@@ -252,10 +252,6 @@ func (c call) apply(fn *closure) *graph.Value {
 		v.Origin.Total, v.Origin.Pure = false, false // it may call a double
 	}
 	c.returns(v, fn, s)
-	if s.open {
-		v.Origin.Pure, v.Origin.Total, v.Origin.Unknown = false, false, true
-		v.Origin.Summary.Complete = false
-	}
 	c.leaves(v, fn.node, s, false)
 	if !s.total {
 		c.gaveUp(s)
