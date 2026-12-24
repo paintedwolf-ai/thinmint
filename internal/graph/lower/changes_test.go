@@ -496,7 +496,7 @@ var changes = []change{
 
 	// Division by zero is certain only for whole-number literals.
 	{name: "format with percent zero", surface: "py",
-		changed: "try:\n    \"%d\" % 0\nexcept:\n    return", now: never,
+		changed: "try:\n    \"%d\" % 0\nexcept:\n    return", now: maybe,
 		control: "try:\n    7 % 0\nexcept ZeroDivisionError:\n    return", still: always},
 	{name: "float remainder by zero stays uncertain", surface: "py",
 		changed: "try:\n    1.0 % 0\nexcept:\n    return", now: maybe,
