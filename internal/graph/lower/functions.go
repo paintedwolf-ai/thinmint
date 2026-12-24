@@ -6,6 +6,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // functions makes the values of functions and classes that a test declares.
@@ -108,7 +109,7 @@ func (w functions) annotated(n syntax.Node, enter bool) func(*graph.Value) *grap
 				by = append(by, call{walker: w.walker, at: a, arguments: w.given(a)})
 				continue
 			}
-			if w.preservesIdentity(a) {
+			if w.preservesIdentity(a) || (n.Kind() == syntax.Function && n.Parent().Valid() && n.Parent().Kind() == syntax.Class && resolve.StaticAnnotation(w.rules, w.Identity, a)) {
 				if value.Kind() == syntax.Call {
 					for _, arg := range value.All(syntax.PartArguments) {
 						w.value(arg)

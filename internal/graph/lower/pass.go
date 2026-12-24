@@ -6,6 +6,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 type argument struct {
@@ -76,7 +77,7 @@ func (l *Lowerer) takesSelf(rules *language.Rules, fn syntax.Node) bool {
 	return rules.MemberSelf.FirstParameter && len(fn.All(syntax.PartParameters)) > 0 && !fn.One(syntax.PartReceiver).Valid() &&
 		fn.Parent().Valid() && fn.Parent().Kind() == syntax.Class && !fn.Has(syntax.IsStatic) &&
 		!slices.ContainsFunc(fn.All(syntax.PartAnnotations), func(a syntax.Node) bool {
-			return slices.Contains(rules.MemberSelf.Static, l.Identity(a).FullName())
+			return resolve.StaticAnnotation(rules, l.Identity, a)
 		})
 }
 
