@@ -202,6 +202,8 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 			fmt.Fprintf(w, "Gate: **incomplete** (thinmint failed in %d file(s))\n\n", n)
 		} else if n := len(r.Run.UnanalyzedPaths); n > 0 {
 			fmt.Fprintf(w, "Gate: **incomplete** (%d path(s) not analyzed)\n\n", n)
+		} else if r.Run.Tests == 0 {
+			fmt.Fprintf(w, "Gate: **no supported tests selected**\n\n")
 		} else {
 			passed := "Gate: **passed**"
 			if cut := r.Run.NotInFull(); cut != "" {
@@ -224,6 +226,11 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 	}
 	for _, u := range r.Run.UnanalyzedPaths {
 		fmt.Fprintf(w, "- Not analyzed: %s (%s)\n", mdCode(u.Path), mdEscape(u.Reason))
+	}
+	if r.Run.Tests == 0 {
+		for _, line := range r.Run.NotSupported() {
+			fmt.Fprintf(w, "- %s\n", mdEscape(line))
+		}
 	}
 	if n := len(r.Run.PossibleTests); n > 0 {
 		fmt.Fprintf(w, "- Incomplete: %d files may hold tests that were not recognized\n", n)
