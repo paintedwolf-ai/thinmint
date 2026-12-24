@@ -164,7 +164,7 @@ def test_zip_under_setattr_withholds(monkeypatch):
 		if err != nil {
 			t.Fatalf("ExplainRule(T638, setattr): %v", err)
 		}
-		if !slices.ContainsFunc(why.Unknowns, func(u engine.WhyNotUnknown) bool { return u.Reason == "a double may answer this call" }) {
+		if !slices.ContainsFunc(why.Unknowns, func(u engine.UnknownEntry) bool { return u.Reason == "a double may answer this call" }) {
 			t.Errorf("test_zip_under_setattr_withholds: expected replacement uncertainty on prod.render, got unknowns=%+v", why.Unknowns)
 		}
 	})
