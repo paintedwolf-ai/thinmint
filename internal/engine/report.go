@@ -128,8 +128,9 @@ type Finding struct {
 	iterationTarget  string
 	loopKeys         []string
 	dedupKey         string
-	key              string        // ID before duplicate findings are numbered
+	key              string        // coarse binding for comparison with unknown candidates
 	cases            []*graph.Test // declarations covered by a family or table claim
+	unkeyed          bool          // subject inputs exceeded the comparison budget
 	whole            bool          // the claim covers the cases together
 	Binding          string        `json:"binding,omitempty"`
 	ID               string        `json:"id"`

@@ -553,7 +553,7 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 func (r *Report) collectGroups(o Options, selected []selectedTest) {
 	for _, item := range selected {
 		r.guarded("reporting the test", func() {
-			r.include(item.group, o)
+			r.include(item.group, item.test)
 			if o.Diagnostics {
 				r.Diagnostics = append(r.Diagnostics, diagnostic(item.group, item.test))
 			}
@@ -576,7 +576,7 @@ func (r *Report) cut(g *Group, c query.Cut, covered ...string) {
 	g.because(reason, string(c.Limit))
 	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s", g.Declaration.Path, g.Declaration.Line, reason))
 }
-func assignFindingOrdinals(findings []Finding) {
+func assignFindingOrdinals(t *graph.Test, findings []Finding) {
 	slices.SortStableFunc(findings, func(a, b Finding) int {
 		if a.Rule.ID != b.Rule.ID {
 			return strings.Compare(a.Rule.ID, b.Rule.ID)
@@ -592,21 +592,27 @@ func assignFindingOrdinals(findings []Finding) {
 		}
 		return strings.Compare(a.Evidence, b.Evidence)
 	})
+	counts := map[string]int{}
+	for i := range findings {
+		counts[findings[i].ID]++
+	}
 	seenID := map[string]int{}
 	for i := range findings {
 		base := findings[i].ID
 		ord := seenID[base]
 		seenID[base] = ord + 1
-		if ord > 0 {
-			findings[i].ID = digest(base, fmt.Sprintf("#%d", ord))
+		// A position is safe only within the same declaration and set
+		// of indistinguishable subjects. Include the first occurrence.
+		if counts[base] > 1 || findings[i].unkeyed {
+			findings[i].ID = digest(base, string(t.DeclarationHash[:]), fmt.Sprintf("%d/%d", ord, counts[base]))
 		}
 	}
 }
 
-func (r *Report) include(g *Group, _ Options) {
+func (r *Report) include(g *Group, t *graph.Test) {
 	// Assign deterministic source-order ordinals when a declaration has multiple
 	// findings of the same rule with identical binding keys.
-	assignFindingOrdinals(g.Findings)
+	assignFindingOrdinals(t, g.Findings)
 	for i := range g.Findings {
 		f := &g.Findings[i]
 		f.BaseUnknown = r.BaseUnknown(g, f.ID)

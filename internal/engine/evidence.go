@@ -440,6 +440,15 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		}
 		f.ID = digest(m.Rule.ID, owner, subjectKey)
 		f.key, f.cases = f.ID, cases
+		// An unknown base candidate can lack the resolved inputs. Use
+		// them to distinguish findings only after saving the coarse key.
+		if inputs := subjectInputs(data); len(inputs) > 0 {
+			if key := operandKey(inputs); key != "" {
+				f.ID = digest(f.ID, key)
+			} else {
+				f.unkeyed = true
+			}
+		}
 		_, f.whole = data.(*[]*graph.Test)
 		f.Assumed = a.assumed(data, m.Proof, cases)
 		g.Findings = append(g.Findings, f)
