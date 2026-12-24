@@ -586,11 +586,12 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return query.Unknown
 	}
 	x, lit := literal(v)
+	numeric := v.Kind == "number" || v.Kind == "imaginary"
 	switch name {
 	case "error_result":
 		return truth(graph.GoResult(v) == "error")
 	case "literal":
-		return truth(lit)
+		return truth(lit || numeric)
 	case "text":
 		return scalarFact(v, lit, v.Type == graph.TextType || v.Kind == "text")
 	case "empty_value":
@@ -624,7 +625,7 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		}
 		return scalarFact(v, lit, v.Kind == "bool" || v.Type == graph.BoolType)
 	case "number":
-		return scalarFact(v, lit, v.Kind == "number" || v.Kind == "float" || v.Type == graph.NumberType)
+		return scalarFact(v, lit, numeric || v.Kind == "float" || v.Type == graph.NumberType)
 	case "null_literal":
 		return truth(v.Kind == "null")
 	case "collection":

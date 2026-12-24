@@ -164,7 +164,7 @@ func (w *knowledge) differentNumericTypes(s checks.Step, subject *graph.Value, o
 			v = v.Args[0]
 		}
 		a := w.about[v]
-		if a.written && a.literal.Form == "number" {
+		if a.written && a.literal.Number != "" {
 			return a.literal.Number
 		}
 		return ""
