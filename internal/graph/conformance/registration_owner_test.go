@@ -40,6 +40,14 @@ func TestCount(t *testing.T) {
 	check(3)
 	check(5)
 }`), []string{"TestCount", "TestCount/case", "TestCount/case"}, []string{"", "3", "5"}},
+		{"captured by children", golang(register + `
+func TestCount(t *testing.T) {
+	check := func(t *testing.T, want int) {
+		t.Run("case", func(t *testing.T) { if total(1) != want { t.Error() } })
+	}
+	t.Run("low", func(t *testing.T) { check(t, 3) })
+	t.Run("high", func(t *testing.T) { check(t, 5) })
+}`), []string{"TestCount", "TestCount/low/case", "TestCount/high/case", "TestCount/low", "TestCount/high"}, []string{"", "3", "5", "", ""}},
 		{"inline", golang(register + `
 func TestCount(t *testing.T) {
 	func(want int) {
