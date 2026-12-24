@@ -1,0 +1,57 @@
+obligation: "Unpacking an integer reaches the handler. A written pair returns first. An opaque length leaves reachability open."
+pairs:
+- surface: py
+  rule: check_reachable
+  positive:
+    expect: [match]
+    waits: "the result of the call is an integer and cannot be unpacked"
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+-- py/positive/test_a.py --
+from prod import compute
+
+
+def test_a():
+    value = compute(1)
+    try:
+        a, b = value
+        return
+    except (TypeError, ValueError):
+        pass
+    assert compute(1) == 2
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+-- py/control/test_a.py --
+from prod import compute
+
+
+def test_a():
+    value = compute(1)
+    try:
+        a, b = value, 2
+        return
+    except (TypeError, ValueError):
+        pass
+    assert compute(1) == 2
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+-- py/unknown/test_a.py --
+from prod import compute
+from vendorlib import pair
+
+
+def test_a():
+    value = pair()
+    try:
+        a, b = value
+        return
+    except (TypeError, ValueError):
+        pass
+    assert compute(1) == 2
