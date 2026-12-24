@@ -365,17 +365,33 @@ func (m *memory) likeness(p path, known int) likeness {
 	return likeness{p.seen, known, p.defers, p.pending, p.unknown, p.doubted, p.failed, p.swallowed, p.handled}
 }
 
-// merging makes one path of those that nothing later can tell apart.
-type merging struct{ *ways }
+// One cleanup can join the same waiting paths after each deferred call.
+// Its indexes and destination belong to that cleanup alone.
+type merging struct {
+	*ways
+	paths   []path
+	matches map[likeness]int
+	groups  map[exitGroup]int
+}
 
-// merge keeps one of several paths that nothing can tell apart. Without room
-// for the rest, the paths become unknown.
-func (w merging) merge(f flow) flow {
+type exitGroup struct {
+	defers *deferred
+	leads  leading
+}
+
+// merge compacts its owned path slice in encounter order. Paths nothing
+// can distinguish become one. Without room the rest become unknown.
+func (w *merging) merge(f flow) flow {
 	if len(f.paths) < 2 {
 		return f
 	}
-	at := map[likeness]int{}
-	out := f.paths[:0:0]
+	if w.matches == nil {
+		w.matches = make(map[likeness]int, len(f.paths))
+	} else {
+		clear(w.matches)
+	}
+	at := w.matches
+	out := f.paths[:0]
 	known := map[*choice]*choice{}
 	for _, p := range f.paths {
 		p.known = w.relevant(f.env, p.known, known)
@@ -405,13 +421,14 @@ func (w merging) merge(f flow) flow {
 	if w.full {
 		out = w.collapse(out)
 	}
+	clear(f.paths[len(out):])
 	return flow{out, f.env}
 }
 
 // withoutFailures lets a path on which no call failed also stand for those that
 // differ from it only in failures of calls that a handler took. It is only asked
 // where the paths are too many, since it forgets which calls these were.
-func (w merging) withoutFailures(paths []path) []path {
+func (w *merging) withoutFailures(paths []path) []path {
 	base := func(p path) likeness {
 		k := w.likeness(p, p.known.id())
 		k.seen, k.handled = w.history.plain(p.seen), false
@@ -459,7 +476,7 @@ func (w merging) withoutFailures(paths []path) []path {
 
 // mergeOpaque folds together uncertain paths that agree on recorded checks,
 // known guards, exits and failure state while leaving concrete paths untouched.
-func (w merging) mergeOpaque(paths []path) []path {
+func (w *merging) mergeOpaque(paths []path) []path {
 	opaque := 0
 	for _, p := range paths {
 		if (p.unknown || p.doubted) && p.defers == nil {
@@ -473,7 +490,7 @@ func (w merging) mergeOpaque(paths []path) []path {
 		w.history.index()
 	}
 	at := map[likeness]int{}
-	out := make([]path, 0, len(paths))
+	out := paths[:0]
 	for _, p := range paths {
 		if (!p.unknown && !p.doubted) || p.defers != nil {
 			out = append(out, p)
@@ -505,15 +522,16 @@ func (w merging) mergeOpaque(paths []path) []path {
 
 // collapse makes one path of all that can go on together. It holds what they
 // all did, and is unknown because each of them did more.
-func (w merging) collapse(paths []path) []path {
-	type group struct {
-		defers *deferred
-		leads  leading
+func (w *merging) collapse(paths []path) []path {
+	if w.groups == nil {
+		w.groups = make(map[exitGroup]int, len(paths))
+	} else {
+		clear(w.groups)
 	}
-	at := map[group]int{}
-	out := paths[:0:0]
+	at := w.groups
+	out := paths[:0]
 	for _, p := range paths {
-		k := group{p.defers, p.pending.leads()}
+		k := exitGroup{p.defers, p.pending.leads()}
 		i, ok := at[k]
 		if !ok {
 			at[k] = len(out)
@@ -558,7 +576,7 @@ func (m *memory) shared(a, b *choice) *choice {
 
 // settle makes one path of two that differ only in the truth of one condition.
 // Together they say nothing about it.
-func (w merging) settle(paths []path) []path {
+func (w *merging) settle(paths []path) []path {
 	// apart is a path with one condition left open: the choices before it and
 	// those after it.
 	type apart struct {
@@ -570,12 +588,17 @@ func (w merging) settle(paths []path) []path {
 		return paths
 	}
 	end := paths[0].known // no two paths differ from there on
+	same := true
 	for _, p := range paths[1:] {
+		same = same && p.known == end
 		end = end.common(p.known)
+	}
+	if same {
+		return paths
 	}
 	at := map[apart]int{}
 	after := numbers{}
-	out := paths[:0:0]
+	out := paths[:0]
 next:
 	for _, p := range paths {
 		var keys []apart
@@ -642,6 +665,11 @@ func (m *memory) relevant(e *env, c *choice, done map[*choice]*choice) *choice {
 // join brings flows back together. A binding that differs becomes a joined
 // value, and each path remembers which one it has.
 func (w *ways) join(base *env, flows ...flow) flow {
+	return (&merging{ways: w}).join(base, flows...)
+}
+
+// The joined paths belong to the caller until its next join on this merger.
+func (w *merging) join(base *env, flows ...flow) flow {
 	live := slices.DeleteFunc(slices.Clone(flows), func(f flow) bool { return !f.live() })
 	switch len(live) {
 	case 0:
@@ -650,12 +678,17 @@ func (w *ways) join(base *env, flows ...flow) flow {
 		}
 		return flow{env: flows[0].env}
 	case 1:
-		return merging{w}.merge(live[0])
+		f := live[0]
+		if len(f.paths) > 1 {
+			w.paths = append(w.paths[:0], f.paths...)
+			f.paths = w.paths
+		}
+		return w.merge(f)
 	}
 	if w.overBudget() {
 		return flow{env: base}
 	}
-	out := flow{env: base.push()}
+	out := flow{paths: w.paths[:0], env: base.push()}
 	first := make([]int, len(live)) // where the paths of each flow start
 	for i, f := range live {
 		first[i] = len(out.paths)
@@ -711,7 +744,8 @@ func (w *ways) join(base *env, flows ...flow) flow {
 			}
 		}
 	}
-	return merging{w}.merge(out)
+	w.paths = out.paths
+	return w.merge(out)
 }
 
 func (w *ways) joined(values []*graph.Value) *graph.Value {
