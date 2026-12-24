@@ -321,7 +321,6 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		var (
 			hasRootFailure bool
 			matchedRegions []*graph.Region
-			multiExitOps   []*graph.Operation
 			fallibleOps    []*graph.Operation
 		)
 		for _, step := range m.Proof {
@@ -404,14 +403,6 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 						}
 					}
 				}
-			case "multi_failure_exit":
-				if len(step.Args) == 1 {
-					if n := a.byID[step.Args[0]]; n != nil {
-						if op, ok := n.Data.(*graph.Operation); ok && !slices.Contains(multiExitOps, op) {
-							multiExitOps = append(multiExitOps, op)
-						}
-					}
-				}
 			case "fallible", "compatible_failure":
 				if len(step.Args) >= 1 {
 					if n := a.byID[step.Args[0]]; n != nil {
@@ -490,29 +481,13 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 				}
 				return false
 			}
-			var scopedMulti *graph.Operation
-			for _, op := range multiExitOps {
-				if inMatchedRegion(op) && len(op.FailureExits) >= 2 {
-					scopedMulti = op
-					break
-				}
-			}
 			var scopedFallible []*graph.Operation
 			for _, op := range fallibleOps {
 				if inMatchedRegion(op) {
 					scopedFallible = append(scopedFallible, op)
 				}
 			}
-			switch {
-			case scopedMulti != nil:
-				comp := scopedMulti.FailureExits[1]
-				related(comp)
-				label := scopedMulti.Name + " second failure exit"
-				if scopedMulti.Name == "" {
-					label = fmt.Sprintf("line %d", comp.Line)
-				}
-				f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: "A second failure site inside this expected-failure scope can satisfy the broad expectation."}
-			case len(scopedFallible) >= 2:
+			if len(scopedFallible) >= 2 {
 				// Report both distinct fallible operations inside the matched check's
 				// own expected-failure region without guessing which call was intended.
 				first, second := scopedFallible[0], scopedFallible[1]
