@@ -90,7 +90,7 @@ func (r *reading) subject(s checks.Subject) *graph.Value {
 	}
 	c := call{walker: r.walker, at: s.Node, callee: v}
 	for _, a := range s.Applied {
-		c.arguments = append(c.arguments, argument{a.Label(), a.Attr(syntax.AttrSpread) != "", r.valueOf(a)})
+		c.arguments = append(c.arguments, supplied(a, r.valueOf(a)))
 	}
 	if fn != nil {
 		return c.apply(fn)

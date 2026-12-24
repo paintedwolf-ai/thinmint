@@ -96,7 +96,8 @@ func sameSubject(a, b *graph.Value, written revisionWrites) bool {
 	if a.Origin == nil || b.Origin == nil {
 		return a.Origin == b.Origin && a.Kind == "id"
 	}
-	return a.Origin.Name == b.Origin.Name && targetPath(a.Origin) == targetPath(b.Origin)
+	// A lowered quantifier can have a different arity from the call.
+	return a.Origin.Name == b.Origin.Name && targetPath(a.Origin) == targetPath(b.Origin) && len(a.Origin.Arguments) == len(b.Origin.Arguments)
 }
 
 // targetPath is the module of a resolved target without its source offset.
@@ -124,13 +125,18 @@ func lostOracle(before, after *graph.Check, written revisionWrites) query.Truth 
 	if a == b {
 		return query.True
 	}
+	a, i, first := resultCall(a)
+	b, j, second := resultCall(b)
+	if !first || !second || i != j {
+		return query.Unknown
+	}
 	// Separate receiver instances can hold different state, even for
 	// the same implementation with identical explicit arguments.
 	if a.MemberCall != b.MemberCall || a.MemberCall && a.Receiver != b.Receiver {
 		return query.Unknown
 	}
 	x, y := a.Origin, b.Origin
-	if y == nil || !x.Pure || !x.Total || !y.Pure || !y.Total || !x.Production || x.Target != y.Target || len(x.Arguments) != len(y.Arguments) {
+	if y == nil || !x.Pure || !x.Total || !y.Pure || !y.Total || !x.Production || x.Target != y.Target || !alignedInputs(x, y) {
 		return query.Unknown
 	}
 	for i, arg := range x.Arguments {
