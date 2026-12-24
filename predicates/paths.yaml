@@ -42,6 +42,27 @@ predicates:
                   fact: [input_to, loop.element, operand]
             - call: [check.positive_element, check]
 
+  # With only one loop and no unresolved branch on the unchecked path,
+  # a call in the skipped body cannot hide a separate way past the checks.
+  - name: loop.required_for_checks
+    params: [{t: Test}, {loop: Loop}, {route: Path}]
+    where:
+      any:
+        - all:
+            - complete: t
+            - every:
+                from: t.checks
+                as: check
+                where:
+                  fact: [contains, loop.checks, check]
+        - all:
+            - fact: [branches_decided, route]
+            - every:
+                from: t.loops
+                as: other
+                where:
+                  fact: [same, other, loop]
+
   - name: path.checked_alternative
     params: [{t: Test}, {route: Path}, {other: Path}]
     where:

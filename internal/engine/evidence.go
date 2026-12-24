@@ -70,6 +70,11 @@ func locationFor(x any, decl graph.Span, caughtExit *graph.Exit) graph.Span {
 				return caughtExit.Span
 			}
 		}
+		// Several visits can contribute to the same path. Its first loop
+		// may be setup in a different file from the skipped check.
+		if len(p.Visits) > 1 && decl.Path != "" {
+			return decl
+		}
 		for _, s := range p.Steps {
 			if s.Path == decl.Path && s.Start >= decl.Start && s.End <= decl.End {
 				return s
@@ -168,7 +173,11 @@ func evidence(x any) string {
 			events = append(events, fmt.Sprintf("branch %s = %t", clip(v.Guard.Raw), v.TookThen))
 		}
 		for _, i := range v.Visits {
-			events = append(events, fmt.Sprintf("loop at line %d modeled with %d iterations", i.Loop.Line, i.Iterations))
+			unit := "iterations"
+			if i.Iterations == 1 {
+				unit = "iteration"
+			}
+			events = append(events, fmt.Sprintf("%d modeled %s at %s:%d", i.Iterations, unit, i.Loop.Path, i.Loop.Line))
 		}
 		if v.HasExit("return") {
 			events = append(events, "early return")
@@ -303,6 +312,9 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 			}
 			f.Witness = &Witness{Type: "observation_trace", Value: trace + "; alternative " + alt.Raw, Validated: true, ValidatedValue: alt.Raw, Cause: v.kind, RejectingKind: rejKind, GroundSite: groundSite, CallName: callName, Assumptions: assumptions}
 		case *graph.Path:
+			for _, visit := range v.Visits {
+				related(visit.Loop.Span)
+			}
 			for _, step := range v.Steps {
 				related(step)
 			}
