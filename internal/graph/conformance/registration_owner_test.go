@@ -1,6 +1,11 @@
 package conformance_test
 
-import "testing"
+import (
+	"slices"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+)
 
 func TestSubtestRegistrationOwnership(t *testing.T) {
 	const register = `import "testing"
@@ -100,6 +105,52 @@ def test_count(want):
 				} else if len(x.Checks) != 1 || len(x.Checks[0].Operands) != 2 || x.Checks[0].Operands[1].Raw != want {
 					t.Errorf("registration %d (%s) needs one check against %s, got %d checks (%v)", i, x.Name, want, len(x.Checks), x.Reasons)
 				}
+			}
+		})
+	}
+}
+
+func TestCallbackRegistration(t *testing.T) {
+	for _, tc := range []struct {
+		name, run       string
+		activated, open bool
+	}{
+		{"unused", "_ = check", false, false},
+		{"escaped", "submit(check)", false, true},
+		{"conditional", "if enabled { check() }", true, false},
+		{"both", "submit(check); check()", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := readCore(golang(`import "testing"
+var submit func(func())
+var enabled bool
+func TestAmount(t *testing.T) {
+	check := func() {
+		t.Run("rate", func(t *testing.T) { if rate() != 2 { t.Error() } })
+	}
+	` + tc.run + `
+}
+func rate() int { return 2 }
+`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			tests := r.all()
+			if len(tests) == 0 || tests[0].Name != "TestAmount" || len(tests[0].Checks) != 0 {
+				t.Fatalf("parent and children: %v", tests)
+			}
+			if tc.activated {
+				if len(tests) != 2 || tests[1].Name != "TestAmount/rate" || len(tests[1].Checks) != 1 {
+					t.Fatalf("active tests: %v", tests)
+				}
+			} else if len(tests) != 1 {
+				t.Fatalf("unexpected child: %v", tests)
+			}
+			open := slices.ContainsFunc(tests[0].Unknowns, func(u *graph.Unknown) bool {
+				return u.Site.Line == 8 && u.Extent == graph.CallExtent && u.MayCheck
+			})
+			if open != tc.open {
+				t.Errorf("uncertainty at the registration: %v, want %v", open, tc.open)
 			}
 		})
 	}
