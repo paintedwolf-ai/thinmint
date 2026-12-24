@@ -143,27 +143,35 @@ func lostOracle(before, after *graph.Check) query.Truth {
 
 // A counterexample proves a difference, but a change from one exact
 // expectation to another is incomparable. Establish inclusion separately.
-func preserves(old, next domain, candidates []answer) bool {
-	sat := false
+func preserves(old, next domain, candidates []answer) query.Truth {
+	sat, open := false, false
 	for _, x := range candidates {
-		if old.replay(x) == query.True {
-			sat = true
-			if next.replay(x) != query.True {
-				return false
+		if x.Kind != old.kind {
+			continue
+		}
+		prior := old.replay(x)
+		if prior == query.False {
+			continue
+		}
+		sat = sat || prior == query.True
+		if now := next.replay(x); now != query.True {
+			if prior == query.True && now == query.False {
+				return query.False
 			}
+			open = true
 		}
 	}
-	if !sat {
-		return false
+	if !sat || open {
+		return query.Unknown
 	}
 	if old.kind == "number" || old.kind == "bool" {
 		// candidates partitions the integer line at all comparison bounds
 		// (including zero for truthiness) and enumerates both booleans.
-		return true
+		return query.True
 	}
 	for _, p := range old.checks {
 		if p.op == "equal" {
-			return true
+			return query.True
 		}
 	}
 	for _, q := range next.checks {
@@ -175,10 +183,10 @@ func preserves(old, next domain, candidates []answer) bool {
 			}
 		}
 		if !covered {
-			return false
+			return query.Unknown
 		}
 	}
-	return true
+	return query.True
 }
 
 func (proof *arena) replayChange(c *change, x answer, before bool) query.Truth {
@@ -209,13 +217,15 @@ func (proof *arena) delta(before, after *graph.Test) (c *change, known bool) {
 	if after.Skipped || len(c.removed) == 0 {
 		return c, true
 	}
+	c.uncertainValues = true
 	a, ok := requirements(before)
 	b, ok2 := requirementsWithType(after, a.kind)
 	if !ok || !ok2 || !sameSubject(a.subject, b.subject) {
 		return c, true
 	}
 	values := candidates(a, b)
-	if !preserves(a, b, values) {
+	if included := preserves(a, b, values); included != query.True {
+		c.uncertainValues = included == query.Unknown
 		return c, true
 	}
 	seen := map[answer]bool{}
@@ -225,15 +235,17 @@ func (proof *arena) delta(before, after *graph.Test) (c *change, known bool) {
 		}
 		seen[x] = true
 		if _, blocked := replayGapFor(proof, after, b.subject, x); blocked {
-			c.uncertainValues = true
 			continue
 		}
 		v := x.value()
 		if y, valid := literal(v); valid && x == y {
 			c.uncertainValues = false
 			c.alternatives = []*graph.Value{v}
-			break
+			return c, true
 		}
 	}
+	// Failing to produce an example proves nothing. Reverse inclusion
+	// establishes that the two revisions accept the same values.
+	c.uncertainValues = preserves(b, a, values) != query.True
 	return c, true
 }

@@ -114,3 +114,40 @@ func TestChangedTextConsumers(t *testing.T) {
 		}
 	}
 }
+
+// Removing a check on a different result stands on its own. Dropping the
+// exact comparison on a retained result can instead admit a concrete value.
+func TestDeletedComparison(t *testing.T) {
+	base, after := map[string]string{}, map[string]string{}
+	for i, files := range []map[string]string{base, after} {
+		files["amount.go"] = "package p\nfunc amount(n int) int { return n+1 }\nfunc price(n int) int { return n+1 }\n"
+		files["amount.py"] = "def amount(n):\n    return n+1\ndef price(n):\n    return n+1\n"
+		files["amount_test.go"] = "package p\nimport \"testing\"\nfunc TestSeparate(t *testing.T){\nw:=2\n" +
+			[]string{"if amount(1)!=w{t.Fatal()}\n", ""}[i] + "if price(1)!=w{t.Fatal()}\n}\n" +
+			"func TestAlias(t *testing.T){\nx:=amount(1)\n" +
+			[]string{"a:=x\nif 2!=a{t.Fatal()}\n", ""}[i] + "if x<=0{t.Fatal()}\n}\n"
+		files["test_amount.py"] = "from amount import amount, price\ndef test_separate():\n    w = 2\n" +
+			[]string{"    assert amount(1) == w\n", ""}[i] + "    assert price(1) == w\n" +
+			"def test_alias():\n    x = amount(1)\n" +
+			[]string{"    a = x\n    assert 2 == a\n", ""}[i] + "    assert x > 0\n"
+	}
+	r := scanRevisions(t, base, after, "T501", "T504", "T653")
+	want := map[string]string{"TestSeparate": "T504", "test_separate": "T504", "TestAlias": "T501", "test_alias": "T501"}
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.ID != want[g.Test] || f.Witness == nil {
+				t.Fatalf("unexpected %s for %s with witness %+v", f.Rule.ID, g.Test, f.Witness)
+			}
+			if f.Rule.ID == "T501" {
+				n, err := strconv.Atoi(f.Witness.Value)
+				if !f.Witness.Validated || err != nil || n <= 0 || n == 2 {
+					t.Errorf("%s: invalid replacement %+v", g.Test, f.Witness)
+				}
+			}
+			delete(want, g.Test)
+		}
+	}
+	if len(want) > 0 {
+		t.Errorf("missing %v", want)
+	}
+}

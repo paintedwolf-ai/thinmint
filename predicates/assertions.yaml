@@ -150,6 +150,29 @@ predicates:
         call: [path.any_bypass, old]
     - complete: new
     - call: [path.any_bypass, new]
+# Use the base revision for both sides so aliases retain their identity.
+- name: revision.dropped_operand
+  params: [{revision: Change}]
+  where:
+    exists:
+      from: revision.removed
+      as: removed
+      where:
+        exists:
+          from: removed.operands
+          as: value
+          where:
+            all:
+            - not:
+                fact: [literal, value]
+            - none:
+                from: revision.before.checks
+                as: retained
+                where:
+                  all:
+                  - not:
+                      fact: [contains, revision.removed, retained]
+                  - fact: [contains, retained.operands, value]
 - name: revision.admitted
   params: [{revision: Change}, {v: Value}]
   where:
