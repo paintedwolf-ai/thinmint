@@ -190,14 +190,11 @@ func (l *Lowerer) File(t *syntax.Tree) (tests []*graph.Test, open []lifecycle.Un
 func (l *Lowerer) tests(found []*lifecycle.Test, path string) (tests []*graph.Test, err error) {
 	l = l.running(found)
 	index := map[*lifecycle.Test]int{}
-	started := map[*lifecycle.Test]map[syntax.Node]*lifecycle.Test{} // by the outermost test and the body
+	started := registrations{}
 	for i, t := range found {
 		index[t] = i
-		if r := outermost(t); r != t && t.Body.Valid() {
-			if started[r] == nil {
-				started[r] = map[syntax.Node]*lifecycle.Test{}
-			}
-			started[r][t.Body] = t
+		if t.Parent != nil && t.Body.Valid() {
+			started.add(t)
 		}
 	}
 	lowered := make([][]*graph.Test, len(found))
@@ -206,13 +203,13 @@ func (l *Lowerer) tests(found []*lifecycle.Test, path string) (tests []*graph.Te
 			if (t.Parent != nil) != inner || len(lowered[i]) > 0 {
 				continue
 			}
-			own, ran, failed := l.guarded(t, started[t])
+			own, ran, failed := l.guarded(t, started)
 			if failed != nil {
 				err = errors.Join(err, fmt.Errorf("%s: reading the test %s failed: %w", path, fullName(t), failed))
 			}
 			lowered[i] = own
-			for body, all := range ran {
-				lowered[index[started[t][body]]] = all
+			for child, all := range ran {
+				lowered[index[child]] = all
 			}
 		}
 	}
@@ -235,7 +232,7 @@ func (l *Lowerer) tests(found []*lifecycle.Test, path string) (tests []*graph.Te
 
 // guarded lowers a test. If a defect stops the reading, the test is lost, and a
 // test that it would have started is read by itself.
-func (l *Lowerer) guarded(t *lifecycle.Test, started map[syntax.Node]*lifecycle.Test) (own []*graph.Test, ran map[syntax.Node][]*graph.Test, err error) {
+func (l *Lowerer) guarded(t *lifecycle.Test, started registrations) (own []*graph.Test, ran map[*lifecycle.Test][]*graph.Test, err error) {
 	defer func() {
 		if at := recover(); at != nil {
 			own, ran, err = []*graph.Test{lost(t, at)}, nil, fmt.Errorf("%v%s", at, struck())
@@ -290,17 +287,10 @@ func fullName(t *lifecycle.Test) string {
 	return fullName(t.Parent) + "/" + t.Name
 }
 
-func outermost(t *lifecycle.Test) *lifecycle.Test {
-	for t.Parent != nil {
-		t = t.Parent
-	}
-	return t
-}
-
 // runs lowers one registered test, once for each row of inputs. It also returns
-// the tests that it started, by body.
-func (l *Lowerer) runs(t *lifecycle.Test, started map[syntax.Node]*lifecycle.Test) (own []*graph.Test, ran map[syntax.Node][]*graph.Test) {
-	ran = map[syntax.Node][]*graph.Test{}
+// the tests that it started, by registration.
+func (l *Lowerer) runs(t *lifecycle.Test, started registrations) (own []*graph.Test, ran map[*lifecycle.Test][]*graph.Test) {
+	ran = map[*lifecycle.Test][]*graph.Test{}
 	spent := 0
 	one := func(row *lifecycle.Row, index int) {
 		if spent >= l.declBudget {
@@ -310,8 +300,8 @@ func (l *Lowerer) runs(t *lifecycle.Test, started map[syntax.Node]*lifecycle.Tes
 		limit := min(l.budget, l.declBudget-spent)
 		w := l.walk(t, row, index, started, limit)
 		spent += w.test.Cost.Work
-		for body, all := range w.ran {
-			ran[body] = append(ran[body], all...)
+		for child, all := range w.ran {
+			ran[child] = append(ran[child], all...)
 		}
 		own = append(own, w.test)
 	}

@@ -14,20 +14,52 @@ import (
 // family is a test with the tests that it starts. One walk reads them all, since
 // they share variables and run in order, and each has facts of its own.
 type family struct {
-	started map[syntax.Node]*lifecycle.Test // by body
-	ran     map[syntax.Node][]*graph.Test
+	current *lifecycle.Test
+	started registrations
+	ran     map[*lifecycle.Test][]*graph.Test
 	members []*graph.Test        // in the order in which they ended
 	perhaps map[*graph.Test]bool // it does not start on every path of its parent
 }
 
-// starts says that a test starts others.
-func (f *family) starts(t *lifecycle.Test) bool {
-	for _, n := range f.started {
-		if n.Parent == t {
-			return true
-		}
+// Each helper call can register the same body for a different test.
+type registrations map[*lifecycle.Test]map[syntax.Node][]*lifecycle.Test
+
+func (r registrations) add(t *lifecycle.Test) {
+	if r[t.Parent] == nil {
+		r[t.Parent] = map[syntax.Node][]*lifecycle.Test{}
 	}
-	return false
+	byCall := r[t.Parent]
+	byCall[t.Declaration] = append(byCall[t.Declaration], t)
+}
+
+// Calls of the same helper within a parent differ by the sites that led
+// to the registration. Discovery records them from the outside in.
+func (c call) child(body syntax.Node) *lifecycle.Test {
+	var found *lifecycle.Test
+	for _, t := range c.family.started[c.current][c.at] {
+		if t.Body != body || !c.via(t.Via) {
+			continue
+		}
+		if found != nil {
+			c.test.Unresolvable("the subtest registration is ambiguous")
+			return nil
+		}
+		found = t
+	}
+	return found
+}
+
+func (c call) via(calls []syntax.Node) bool {
+	for r := c.region; r != nil; r = r.Parent {
+		if r.Kind != "helper" {
+			continue
+		}
+		if len(calls) == 0 || r.Span != c.span(calls[len(calls)-1]) {
+			return false
+		}
+		calls = calls[:len(calls)-1]
+	}
+	return len(calls) == 0
 }
 
 // subtest runs a test that this one starts and waits for. It can fail this one
@@ -43,13 +75,13 @@ func (c call) subtest() bool {
 	}
 	fn.called = true
 	c.operation().Origin.Total = true
-	t := c.family.started[fn.node.One(syntax.PartBody)]
+	t := c.child(fn.node.One(syntax.PartBody))
 	if t == nil {
 		c.part(row, fn)
 		return true
 	}
 	rows := []*lifecycle.Row{nil}
-	if len(t.Rows) > 0 && !c.starts(t) {
+	if len(t.Rows) > 0 && len(c.family.started[t]) == 0 {
 		rows = rows[:0]
 		for i := range t.Rows {
 			rows = append(rows, &t.Rows[i])
@@ -113,6 +145,8 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) *env {
 	w := s.walker
 	outer, test, hooked := w.state, w.test, w.hooked
 	block := s.fn.node.One(syntax.PartBody)
+	parent := w.current
+	w.current = s.Test
 	w.test = &graph.Test{Name: test.Name + "/" + s.Name, Framework: s.Framework, Lang: test.Lang, Skipped: s.Runs.Never}
 	w.describes(s.Test, s.row, s.index)
 	w.perhaps[w.test] = !start.live() || outer.conditional && !(s.row != nil && outer.region.Kind == "loop" && outer.region.Parent.Kind == "body")
@@ -162,7 +196,8 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) *env {
 	if !after.live() {
 		after = w.stopped(base)
 	}
-	w.ran[block] = append(w.ran[block], w.test)
+	w.ran[s.Test] = append(w.ran[s.Test], w.test)
+	w.current = parent
 	reached, relied := w.reached, w.relies.Truncate(before)
 	w.test, w.region, w.controls, w.ends, w.bounds = test, outer.region, outer.controls, outer.ends, outer.bounds
 	w.conditional, w.level, w.handling, w.hooked, w.out, w.callGaps = outer.conditional, outer.level, outer.handling, hooked, outer.out, outer.callGaps
