@@ -551,16 +551,18 @@ func TestHandlePassedToUnresolvedExternal(t *testing.T) {
 // earlier independent checks. Removing only that call in a paired control makes
 // the extra throw disappear.
 func TestUnfollowedHandleCallRecordedOnce(t *testing.T) {
-	countThrows := func(x *graph.Test) int {
+	countThrows := func(x *graph.Test) (int, map[graph.Span]int) {
 		seen := map[*graph.Exit]bool{}
+		bySpan := map[graph.Span]int{}
 		for _, p := range x.Paths {
 			for _, ex := range p.Exits {
-				if ex.Kind == "throw" {
+				if ex.Kind == "throw" && !seen[ex] {
 					seen[ex] = true
+					bySpan[ex.Span]++
 				}
 			}
 		}
-		return len(seen)
+		return len(seen), bySpan
 	}
 	const baseBody = "defer func() { recover() }()\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}"
 	const shopSrc = "package shop\n\nimport (\n\t\"testing\"\n\t\"example.com/ext\"\n)\n\nfunc total(n int) int { return n + 1 }\n\nfunc mustCheck(t testing.TB) bool { return ext.Check(t) }\n"
@@ -579,10 +581,7 @@ func TestUnfollowedHandleCallRecordedOnce(t *testing.T) {
 			if ctrl == nil {
 				t.Fatalf("%s, %s: missing control test", name, target)
 			}
-			ctrlThrows := countThrows(ctrl)
-			if ctrlThrows != 0 {
-				t.Errorf("%s, %s: control without call has %d throw exits, want 0", name, target, ctrlThrows)
-			}
+			ctrlThrows, ctrlSpans := countThrows(ctrl)
 
 			files := golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\t" + bodies[1] + "\n}\n")
 			files["shop.go"] = shopSrc
@@ -612,8 +611,18 @@ func TestUnfollowedHandleCallRecordedOnce(t *testing.T) {
 			if unknownsAtSite != 1 {
 				t.Errorf("%s, %s: expected 1 unknown at %v, got %d (%+v)", name, target, site, unknownsAtSite, x.Unknowns)
 			}
-			if got := countThrows(x); got != ctrlThrows+1 {
-				t.Errorf("%s, %s: expected %d throw exit (1 over control), got %d (paths=%d)", name, target, ctrlThrows+1, got, len(x.Paths))
+			gotThrows, gotSpans := countThrows(x)
+			if gotThrows != ctrlThrows+1 {
+				t.Errorf("%s, %s: expected %d throw exits (1 over control %d), got %d (ctrl=%v got=%v)", name, target, ctrlThrows+1, ctrlThrows, gotThrows, ctrlSpans, gotSpans)
+			}
+			newSpans := 0
+			for sp, n := range gotSpans {
+				if ctrlSpans[sp] == 0 {
+					newSpans += n
+				}
+			}
+			if newSpans != 1 {
+				t.Errorf("%s, %s: expected 1 new throw exit outside control spans %v, got %d (%v)", name, target, ctrlSpans, newSpans, gotSpans)
 			}
 		}
 	}
