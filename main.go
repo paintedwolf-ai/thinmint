@@ -519,7 +519,11 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 			case gated[f.ID]:
 				tag = " (gate)"
 			}
-			fmt.Fprintf(w, "  %s%s %s%s · %s\n", f.Rule.ID, loc, terminal(f.Rule.Title), tag, terminal(strings.Join(strings.Fields(f.Evidence), " ")))
+			suffix := ""
+			if !explain && len(f.Assumed) == 0 {
+				suffix = " · id " + f.ID
+			}
+			fmt.Fprintf(w, "  %s%s %s%s · %s%s\n", f.Rule.ID, loc, terminal(f.Rule.Title), tag, terminal(strings.Join(strings.Fields(f.Evidence), " ")), suffix)
 			if explain {
 				fmt.Fprintf(w, "    %s\n", f.ID)
 			}
@@ -531,11 +535,7 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 				}
 			}
 			for _, extra := range f.Additional {
-				if explain {
-					fmt.Fprintf(w, "    %s %s:%d · %s\n", terminal(extra.Rule.ID), terminal(extra.Span.Path), extra.Span.Line, extra.ID)
-				} else {
-					fmt.Fprintf(w, "    %s %s:%d\n", terminal(extra.Rule.ID), terminal(extra.Span.Path), extra.Span.Line)
-				}
+				fmt.Fprintf(w, "    %s %s:%d · id %s\n", terminal(extra.Rule.ID), terminal(extra.Span.Path), extra.Span.Line, extra.ID)
 			}
 			if explain {
 				type lineKey struct {
