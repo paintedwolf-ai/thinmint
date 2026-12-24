@@ -258,14 +258,33 @@ func TestRevisionIntegerDifferential(t *testing.T) {
 
 func TestRevisionPartialAndOverlappingEvidence(t *testing.T) {
 	r := scanRevisions(t, map[string]string{
-		"test_broken.py": "def test_old():\n    assert result() == 3\ninvalid (\n",
+		"test_broken.py": "def test_damaged():\n    assert result() == 3\n    invalid (\n\ndef test_intact():\n    assert result() == 3\n",
+		"test_cur.py":    "def test_cur_damaged():\n    assert result() == 3\n\ndef test_cur_intact():\n    assert result() == 3\n",
 		"test_range.py":  "def test_range():\n    x = result()\n    assert x >= 2\n    assert x <= 6\n",
 	}, map[string]string{
-		"test_broken.py": "def test_old():\n    assert result() >= 2\n",
+		"test_broken.py": "def test_damaged():\n    assert result() >= 2\n\ndef test_intact():\n    assert result() >= 2\n",
+		"test_cur.py":    "def test_cur_damaged():\n    assert result() >= 2\n    invalid (\n\ndef test_cur_intact():\n    assert result() >= 2\n",
 		"test_range.py":  "def test_range():\n    x = result()\n    assert x >= 2\n",
 	}, "T501", "T502", "T504", "T653")
-	if len(r.Run.Warnings) == 0 || len(r.Groups) != 1 || r.Groups[0].Test != "test_range" || len(r.Groups[0].Findings) != 1 || r.Groups[0].Findings[0].Rule.ID != "T653" {
-		t.Fatalf("expected a single supported change, run %+v, groups %+v", r.Run, r.Groups)
+	if len(r.Run.Warnings) < 2 {
+		t.Fatalf("expected parse-loss warnings for both damaged revisions, got %+v", r.Run.Warnings)
+	}
+	got := map[string][]string{}
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			got[g.Test] = append(got[g.Test], f.Rule.ID)
+		}
+	}
+	if len(got["test_damaged"]) != 0 || len(got["test_cur_damaged"]) != 0 {
+		t.Fatalf("damaged declarations must withhold revision findings, got %+v", got)
+	}
+	for _, want := range []string{"test_intact", "test_cur_intact", "test_range"} {
+		if len(got[want]) == 0 {
+			t.Errorf("intact sibling %s must still report proven weakening alongside damaged declaration, got %+v", want, got)
+		}
+	}
+	if len(got["test_range"]) != 1 || got["test_range"][0] != "T653" {
+		t.Errorf("test_range must report single T653 finding, got %+v", got["test_range"])
 	}
 }
 
