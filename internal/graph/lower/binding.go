@@ -294,7 +294,37 @@ func (b binder) assign(t syntax.Node, object, v *graph.Value) {
 		b.set(s, v)
 		return
 	}
+	if !b.plainAttribute(object, name) {
+		by := cmp.Or(v, object)
+		old := b.now.env.get(b.memberSlot(object, name))
+		deps := slices.DeleteFunc([]*graph.Value{v, old, object}, func(x *graph.Value) bool { return x == nil })
+		v = b.keep(&graph.Value{Span: b.span(t), Kind: "member", Name: name, Raw: by.Raw, Type: by.Type, Unknown: true, ValueMutation: graph.ValueMutation{Was: old, PossibleWriter: by.Origin}, Deps: deps})
+	}
 	b.write(object, name, v)
+}
+
+// plainAttribute reports whether assigning object.name in a language with
+// attribute accessors is proven to be a plain field store rather than a
+// property setter, descriptor, or externally owned attribute hook.
+func (w *state) plainAttribute(object *graph.Value, name string) bool {
+	if w.rules.MemberAccessor == language.None {
+		return true
+	}
+	inst := w.about[object].instance
+	if inst == nil || inst.Outcome != resolve.Definite || inst.Decl.Kind() != syntax.Class {
+		return false
+	}
+	class := inst.Decl
+	if len(class.All(syntax.PartBases)) > 0 {
+		return false
+	}
+	for _, m := range class.All(syntax.PartMembers) {
+		mn := m.Name()
+		if mn == name || mn == "__setattr__" || slices.Contains(w.rules.MemberDynamic, mn) {
+			return false
+		}
+	}
+	return true
 }
 
 // write stores a member. What is read from the object as a whole is no longer
