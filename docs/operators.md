@@ -5,8 +5,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 ## Scopes
 
 - `change`  after Test, before Test, change Change
-- `family`  families []Family, family Family
-- `table`  tables []Family
 - `test`  test Test
 
 ## Types
@@ -18,7 +16,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `ConstraintObservation`  check Check, expected Value, operation Operation, result Value
 - `Effect`  subject Value
 - `Exit`  handler_checks []Check, region Region
-- `Family`  cases []Case, pairs []CasePair
 - `Loop`  checks []Check, element Value
 - `LoopVisit`  iterations Count, loop Loop
 - `Loss`  after []ConstraintObservation, before ConstraintObservation
@@ -133,7 +130,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 
 ## Witnesses and allowed subjects
 
-- `case_matrix(Case, CasePair, Family)`
 - `effect_trace(Operation, Effect)`
 - `feasible_path(Path, Check)`
 - `observation_trace(ConstraintObservation)`

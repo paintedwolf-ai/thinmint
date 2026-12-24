@@ -14,7 +14,7 @@ Every adapter lowers inert source into a small set of primitive entities and rel
 | `Effect` | A state mutation, mock configuration, or interaction observable across calls. |
 | `Unknown` | A first-class limitation with `Reason`, `Site`, `Extent` (`call`, `variable`, `construct`, `declaration`), optional `Call`, and `Reach` values. |
 
-The engine constructs query-time views over these lowered facts: `Slice` (backward value-flow slice of a check), `ConstraintObservation` (link between an operation and a check on its result), `Family` and `CasePair` (comparable test cases), and `Change` and `Loss` (revision comparisons).
+The engine constructs query-time views over these lowered facts: `Slice` (backward value-flow slice of a check), `ConstraintObservation` (link between an operation and a check on its result), `CasePair` (one declaration before and after a change), and `Change` and `Loss` (revision comparisons).
 
 ## Three-Valued Semantics Under Unknown
 

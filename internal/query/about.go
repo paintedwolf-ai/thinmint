@@ -281,7 +281,7 @@ func hidden(u universal, holder string, from *expression) []universal {
 	case field != "checks":
 		return nil
 	case holder == "Case":
-		u.owner = owner{} // a family joins several declarations
+		u.owner = owner{} // a Case does not identify the owning revision
 		return []universal{u}
 	case slices.Contains([]string{"Test", "Path", "Region", "Loop"}, holder):
 		return []universal{u}

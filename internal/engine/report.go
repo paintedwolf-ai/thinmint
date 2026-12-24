@@ -124,28 +124,28 @@ func (g *Group) because(reason, cause string) {
 }
 
 type Finding struct {
-	ReplayScope      string `json:"replay_scope,omitempty"`
-	iterationTarget  string
-	loopKeys         []string
-	dedupKey         string
-	occurrence       string        // subject and ordinal across revisions
-	key              string        // coarse binding for comparison with unknown candidates
-	cases            []*graph.Test // declarations covered by a family or table claim
-	unkeyed          bool          // input identity depends on declaration syntax
-	whole            bool          // the claim covers the cases together
-	Binding          string        `json:"binding,omitempty"`
-	ID               string        `json:"id"`
-	Rule             query.Rule    `json:"rule"`
-	Evidence         string        `json:"evidence"`
-	Recommendation   string        `json:"recommendation,omitempty"`
-	RecommendedCheck string        `json:"recommended_check,omitempty"`
-	AdviceVariant    string        `json:"advice_variant,omitempty"`
-	Span             graph.Span    `json:"span"`
-	Related          []graph.Span  `json:"related,omitempty"`
-	Omitted          int           `json:"omitted,omitempty"`
-	BaseUnknown      bool          `json:"base_unknown,omitempty"` // the comparison cannot tell whether this is new
-	Witness          *Witness      `json:"witness,omitempty"`
-	Proof            []query.Step  `json:"proof,omitempty"`
+	ReplayScope     string `json:"replay_scope,omitempty"`
+	iterationTarget string
+	loopKeys        []string
+	dedupKey        string
+	occurrence      string // subject and ordinal across revisions
+	key             string // coarse binding for comparison with unknown candidates
+
+	unkeyed bool // input identity depends on declaration syntax
+
+	Binding          string       `json:"binding,omitempty"`
+	ID               string       `json:"id"`
+	Rule             query.Rule   `json:"rule"`
+	Evidence         string       `json:"evidence"`
+	Recommendation   string       `json:"recommendation,omitempty"`
+	RecommendedCheck string       `json:"recommended_check,omitempty"`
+	AdviceVariant    string       `json:"advice_variant,omitempty"`
+	Span             graph.Span   `json:"span"`
+	Related          []graph.Span `json:"related,omitempty"`
+	Omitted          int          `json:"omitted,omitempty"`
+	BaseUnknown      bool         `json:"base_unknown,omitempty"` // the comparison cannot tell whether this is new
+	Witness          *Witness     `json:"witness,omitempty"`
+	Proof            []query.Step `json:"proof,omitempty"`
 	// Assumed is what the finding relies on without evidence in the source. Such
 	// a finding never fails the gate.
 	Assumed []graph.Assumption `json:"assumed,omitempty"`
