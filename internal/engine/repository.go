@@ -438,7 +438,7 @@ func (s *snapshot) finish() error {
 			defer wg.Done()
 			for i := int(next.Add(1)) - 1; i < len(paths); i = int(next.Add(1)) - 1 {
 				if _, source := language.ForPath(paths[i]); source {
-					found[i] = open.Code(paths[i])
+					found[i] = open.Code(paths[i], s.selected[paths[i]])
 				} else {
 					found[i] = index.Code{Known: true}
 				}
