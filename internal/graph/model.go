@@ -538,6 +538,8 @@ type Assumption struct {
 }
 
 type Path struct {
+	// Conditional includes paths with multiple or merged decisions.
+	Conditional bool
 	// Guard identifies the sole dynamic branch when a path has just one.
 	Guard *Value
 	// Assumptions are the unknown calls the path passes. The path holds

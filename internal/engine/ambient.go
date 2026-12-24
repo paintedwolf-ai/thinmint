@@ -2,10 +2,21 @@ package engine
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
+
+// A direct lookup can yield an empty or nonempty string. A value computed
+// from that lookup need not vary, even if it also carries Ambient.
+func (a *arena) variableGuard(v *graph.Value) bool {
+	if v == nil || !v.Ambient || v.Kind != "call" || v.Unknown || v.Origin == nil || v.Origin.Unknown || len(v.Origin.Arguments) != 1 {
+		return false
+	}
+	key, ok := v.Origin.Arguments[0].StringValue()
+	return ok && key != "" && !strings.ContainsAny(key, "=\x00") && !a.mayBeSet(v.Origin)
+}
 
 // ambient tells whether a value is read from the environment or computed from
 // such a value in the test. What production code returns is its answer, whatever
