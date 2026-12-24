@@ -1,7 +1,6 @@
 package conformance_test
 
 import (
-	"fmt"
 	"os"
 	"reflect"
 	"slices"
@@ -170,7 +169,7 @@ func TestLoweringSaysEveryWord(t *testing.T) {
 	}
 }
 
-// asked lists the words that a rule can ask for. A shape is asked by the engine.
+// asked lists the words that a rule can ask for.
 func asked() []string {
 	var out []string
 	for list, words := range engine.Registry().Choices {
@@ -180,9 +179,7 @@ func asked() []string {
 			}
 		}
 	}
-	for _, s := range []graph.ShapeKind{graph.SequenceLiteral, graph.MappingLiteral, graph.IndexAccess} {
-		out = append(out, fmt.Sprint("ShapeKind ", s))
-	}
+	out = append(out, "IndexAccess")
 	slices.Sort(out)
 	return out
 }
@@ -229,6 +226,8 @@ func (w words) note(fact any) {
 		if f.Kind == "quantifier" {
 			w.said["QuantifierKind "+f.Name] = true
 		}
-		w.said[fmt.Sprint("ShapeKind ", f.ShapeKind)] = true
+		if f.IndexAccess {
+			w.said["IndexAccess"] = true
+		}
 	}
 }

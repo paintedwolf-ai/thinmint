@@ -2,7 +2,6 @@ package engine
 
 import (
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -10,13 +9,10 @@ import (
 )
 
 func TestDerivedSurfaceSupportAndExampleValidation(t *testing.T) {
-	t.Run("derived_unsupported_clears_require_surfaces_and_reports_reason", func(t *testing.T) {
-		src := query.Source{
-			Name: "trunc.yaml",
-			Data: []byte(`schema: thinmint.rules/v1
+	const rule = `schema: thinmint.rules/v1
 rules:
   - id: R901
-    title: Truncating loop
+    title: Automatic double members
     scope: test
     severity: medium
     claim: admits
@@ -24,201 +20,76 @@ rules:
       from: test.checks
       as: item
       where:
-        exists:
-          from: test.loops
-          as: loop
-          where:
-            all:
-              - fact: [truncating_loop, loop]
-              - fact: [contains, loop.checks, item]
+        fact: [double_derived, item.subject]
     witness: paired_slice
-    risk: Stops at the shorter sequence.
-    advice: Require equal lengths.
+    risk: The double creates the checked value.
+    advice: Set a concrete result.
     examples:
       - name: py_match
         surface: py
         expect: match
         files:
-          prod.py: |
-            import sys
-            def fetch():
-                return sys.argv[1:]
-          test_zip.py: |
-            from prod import fetch
-            def test_zip():
-                for a, b in zip(fetch(), [1, 2]):
-                    assert a == b
-      - name: py_control
+          test_total.py: |
+            from unittest.mock import MagicMock
+            def test_total():
+                assert MagicMock().total()
+`
+	const control = `      - name: py_control
         surface: py
         expect: clear
         files:
-          prod.py: |
-            import sys
-            def fetch():
-                return sys.argv[1:]
-          test_zip.py: |
-            from prod import fetch
-            def test_zip():
-                for a, b in zip(fetch(), [1, 2], strict=True):
-                    assert a == b
-`),
-		}
-		plan, err := query.Compile([]query.Source{src}, Registry())
-		if err != nil {
-			t.Fatal(err)
-		}
-		rep, err := TestRuleExamples(plan, Options{RequireExamples: true, RequireSurfaces: true})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(rep.Failures) != 0 {
-			t.Fatalf("expected derived go exclusion to clear RequireSurfaces, got failures: %+v", rep.Failures)
-		}
-		sup, err := MeasureSupport(plan, frameworks.Builtin())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(sup.Rules) != 1 || !strings.Contains(sup.Rules[0].Reasons["go"], "truncating iterator") {
-			t.Fatalf("expected MeasureSupport derived reason for go, got: %+v", sup.Rules)
-		}
-	})
-
-	t.Run("incomplete_pair_on_supported_surface_fails", func(t *testing.T) {
-		src := query.Source{
-			Name: "incomplete.yaml",
-			Data: []byte(`schema: thinmint.rules/v1
-rules:
-  - id: R902
-    title: Incomplete pair
-    scope: test
-    severity: medium
-    claim: admits
-    select:
-      from: test.checks
-      as: item
-      where:
-        exists:
-          from: test.loops
-          as: loop
-          where:
-            all:
-              - fact: [truncating_loop, loop]
-              - fact: [contains, loop.checks, item]
-    witness: paired_slice
-    risk: Stops at the shorter sequence.
-    advice: Require equal lengths.
-    examples:
-      - name: py_match_only
-        surface: py
-        expect: match
-        files:
-          prod.py: |
-            import sys
-            def fetch():
-                return sys.argv[1:]
-          test_zip.py: |
-            from prod import fetch
-            def test_zip():
-                for a, b in zip(fetch(), [1, 2]):
-                    assert a == b
-`),
-		}
-		plan, err := query.Compile([]query.Source{src}, Registry())
-		if err != nil {
-			t.Fatal(err)
-		}
-		rep, err := TestRuleExamples(plan, Options{RequireExamples: true, RequireSurfaces: true})
-		if err != nil {
-			t.Fatal(err)
-		}
-		hasMissing := slices.ContainsFunc(rep.Failures, func(f ExampleFailure) bool {
-			return f.Surface == "py" && f.Got == "missing_surface"
-		})
-		if !hasMissing {
-			t.Fatalf("expected missing_surface on py for incomplete pair, got: %+v", rep.Failures)
-		}
-	})
-
-	t.Run("failed_example_on_unsupported_surface_is_preserved", func(t *testing.T) {
-		src := query.Source{
-			Name: "failed_go.yaml",
-			Data: []byte(`schema: thinmint.rules/v1
-rules:
-  - id: R903
-    title: Failed example preserved
-    scope: test
-    severity: medium
-    claim: admits
-    select:
-      from: test.checks
-      as: item
-      where:
-        exists:
-          from: test.loops
-          as: loop
-          where:
-            all:
-              - fact: [truncating_loop, loop]
-              - fact: [contains, loop.checks, item]
-    witness: paired_slice
-    risk: Stops at the shorter sequence.
-    advice: Require equal lengths.
-    examples:
-      - name: py_match
-        surface: py
-        expect: match
-        files:
-          prod.py: |
-            import sys
-            def fetch():
-                return sys.argv[1:]
-          test_zip.py: |
-            from prod import fetch
-            def test_zip():
-                for a, b in zip(fetch(), [1, 2]):
-                    assert a == b
-      - name: py_control
-        surface: py
-        expect: clear
-        files:
-          prod.py: |
-            import sys
-            def fetch():
-                return sys.argv[1:]
-          test_zip.py: |
-            from prod import fetch
-            def test_zip():
-                for a, b in zip(fetch(), [1, 2], strict=True):
-                    assert a == b
-      - name: go_bad_match
+          test_total.py: |
+            from unittest.mock import MagicMock
+            def test_total():
+                cart = MagicMock()
+                cart.total.return_value = 3
+                assert cart.total()
+`
+	const unsupported = `      - name: go_bad_match
         surface: go
         expect: match
         files:
-          zip_test.go: |
+          total_test.go: |
             package p
             import "testing"
-            func TestZip(t *testing.T) {
-                for _, x := range []int{1, 2} {
-                    if x != 1 { t.Fatal() }
-                }
+            func TestTotal(t *testing.T) {
+                if 1 != 1 { t.Fatal() }
             }
-`),
-		}
-		plan, err := query.Compile([]query.Source{src}, Registry())
-		if err != nil {
-			t.Fatal(err)
-		}
-		rep, err := TestRuleExamples(plan, Options{RequireExamples: true, RequireSurfaces: true})
-		if err != nil {
-			t.Fatal(err)
-		}
-		hasGoFail := slices.ContainsFunc(rep.Failures, func(f ExampleFailure) bool {
-			return f.Example == "go_bad_match" && f.Surface == "go"
+`
+	for _, tc := range []struct{ name, examples, surface, failure string }{
+		{"pair", control, "", ""},
+		{"missing_control", "", "py", "missing_surface"},
+		{"unsupported_match", control + unsupported, "go", "unsupported_surface"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			plan, err := query.Compile([]query.Source{{Name: "doubles.yaml", Data: []byte(rule + tc.examples)}}, Registry())
+			if err != nil {
+				t.Fatal(err)
+			}
+			rep, err := TestRuleExamples(plan, Options{RequireExamples: true, RequireSurfaces: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.failure != "" {
+				if !slices.ContainsFunc(rep.Failures, func(f ExampleFailure) bool {
+					return f.Surface == tc.surface && f.Got == tc.failure && (tc.surface != "go" || f.Example == "go_bad_match")
+				}) {
+					t.Fatalf("expected %s for %s, got %+v", tc.failure, tc.surface, rep.Failures)
+				}
+				return
+			}
+			if len(rep.Failures) != 0 {
+				t.Fatalf("paired examples: %+v", rep.Failures)
+			}
+			sup, err := MeasureSupport(plan, frameworks.Builtin())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(sup.Rules) != 1 || sup.Rules[0].Reasons["go"] == "" || sup.Rules[0].Reasons["py"] != "" {
+				t.Fatalf("expected only Python support: %+v", sup.Rules)
+			}
 		})
-		if !hasGoFail {
-			t.Fatalf("expected failed example on derived-unsupported surface to be preserved, got: %+v", rep.Failures)
-		}
-	})
+	}
 
 	t.Run("standalone_mock_setup_and_exit_caught_not_excluded_on_go", func(t *testing.T) {
 		factSurfaces, factReasons := factEligibility([]string{"go", "py"}, frameworks.Builtin())

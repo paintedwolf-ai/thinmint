@@ -4,7 +4,7 @@ import (
 	"testing"
 )
 
-func TestTF14GuardsAndTruncation(t *testing.T) {
+func TestTF14Guards(t *testing.T) {
 	cases := []struct {
 		name  string
 		rule  string
@@ -35,33 +35,6 @@ func TestTF14GuardsAndTruncation(t *testing.T) {
 			files: map[string]string{
 				"app.py":    "def ready():\n    return True\n\ndef work(n):\n    return n + 1\n",
 				"test_g.py": "from app import ready, work\n\ndef test_prod_guard():\n    if not ready():\n        return\n    assert work(1) == 2\n",
-			},
-			want: false,
-		},
-		{
-			name: "T638 truncating zip without strict reports",
-			rule: "T638",
-			files: map[string]string{
-				"norm.py":   "def normalize(xs):\n    return [x for x in xs]\n",
-				"test_z.py": "from norm import normalize\n\ndef test_zip():\n    for got, want in zip(normalize(['A']), ['a', 'b', 'c']):\n        assert got == want\n",
-			},
-			want: true,
-		},
-		{
-			name: "T638 zip with strict=True clears",
-			rule: "T638",
-			files: map[string]string{
-				"norm.py":   "def normalize(xs):\n    return [x for x in xs]\n",
-				"test_z.py": "from norm import normalize\n\ndef test_zip_strict():\n    for got, want in zip(normalize(['A']), ['a', 'b', 'c'], strict=True):\n        assert got == want\n",
-			},
-			want: false,
-		},
-		{
-			name: "T638 zip with length check on dynamic side clears",
-			rule: "T638",
-			files: map[string]string{
-				"norm.py":   "def normalize(xs):\n    return [x for x in xs]\n",
-				"test_z.py": "from norm import normalize\n\ndef test_zip_len():\n    got_list = normalize(['A'])\n    assert len(got_list) == 3\n    for got, want in zip(got_list, ['a', 'b', 'c']):\n        assert got == want\n",
 			},
 			want: false,
 		},

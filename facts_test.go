@@ -864,18 +864,7 @@ def test_t307_ctrl():
     x = format_msg("ok")
     assert x == "status: ok"
 
-# Pair 4 (T638): truncating zip loop vs strict=True zip loop
-def test_t638_pos():
-    x = compute_list(1)
-    for a, b in zip(x, [1, 2]):
-        assert a == b
-
-def test_t638_ctrl():
-    x = compute_list(1)
-    for a, b in zip(x, [1, 2], strict=True):
-        assert a == b
-
-# Pair 5 (T405): true constant vs result check
+# Pair 4 (T405): true constant vs result check
 def test_t405_pos():
     x = compute_num()
     assert True
@@ -884,7 +873,7 @@ def test_t405_ctrl():
     x = compute_num()
     assert x == 42
 
-# Pair 6 (T306): exclusion-only check (accepts empty output) vs exact equality
+# Pair 5 (T306): exclusion-only check (accepts empty output) vs exact equality
 def test_t306_pos():
     x = format_msg("ok")
     assert "err" not in x
@@ -893,7 +882,7 @@ def test_t306_ctrl():
     x = format_msg("ok")
     assert x == "status: ok"
 
-# Pair 7 (T408): inert bare comparison vs asserted comparison
+# Pair 6 (T408): inert bare comparison vs asserted comparison
 def test_t408_pos():
     x = compute_num()
     x == 42
@@ -941,7 +930,6 @@ def test_t408_ctrl():
 		{"T703", "test_t703_pos", "test_t703_ctrl", "ConstraintObservation", "establishes", "cardinality", [2]query.Truth{query.True, query.False}},
 		{"T625", "test_t625_pos", "test_t625_ctrl", "Check", "check_operator", "truthy", [2]query.Truth{query.True, query.False}},
 		{"T307", "test_t307_pos", "test_t307_ctrl", "Check", "check_operator", "contains", [2]query.Truth{query.True, query.False}},
-		{"T638", "test_t638_pos", "test_t638_ctrl", "Loop", "truncating_loop", "", [2]query.Truth{query.True, query.False}},
 		{"T405", "test_t405_pos", "test_t405_ctrl", "Check", "check_operator", "constant", [2]query.Truth{query.True, query.False}},
 		{"T306", "test_t306_pos", "test_t306_ctrl", "Check", "check_operator", "excludes", [2]query.Truth{query.True, query.False}},
 		{"T408", "test_t408_pos", "test_t408_ctrl", "Check", "check_operator", "inert", [2]query.Truth{query.True, query.False}},
@@ -1575,19 +1563,19 @@ rules:
 			t.Fatalf("expected removing control to fail with missing_control, got rep=%+v err=%v", rep, err)
 		}
 
-		// 2. Capability-matrix surface rejection: truncating_loop is lowered on py only.
+		// 2. Capability-matrix surface rejection: automatic double members are modeled on Python only.
 		unsupportedSurfaceYAML := `schema: thinmint.rules/v1
 rules:
   - id: UnsupSurf
-    title: Truncating loop on unsupported surface
+    title: Automatic double members on unsupported surface
     scope: test
     severity: low
     claim: cannot_fail
     select:
-      from: test.loops
+      from: test.checks
       as: item
       where:
-        fact: [truncating_loop, item]
+        fact: [double_derived, item.subject]
     witness: typed_value
     risk: Risk.
     advice: Advice.
@@ -1604,15 +1592,15 @@ rules:
             }
 `
 		if rep, err := engine.TestRuleExamples(compileOne(t, unsupportedSurfaceYAML), engine.Options{}); err != nil || rep.Passed != 0 || len(rep.Failures) != 1 || rep.Failures[0].Got != "unsupported_surface" {
-			t.Fatalf("expected unsupported_surface failure for truncating_loop on go, got rep=%+v err=%v", rep, err)
+			t.Fatalf("expected unsupported_surface failure for double_derived on go, got rep=%+v err=%v", rep, err)
 		}
 
 		// 2b. Negated ordinary facts do NOT become positive surface prerequisites:
-		// a rule that excludes truncating loops is legitimately satisfiable on go!
+		// a Go check can exclude an automatically created double.
 		negatedFactYAML := `schema: thinmint.rules/v1
 rules:
   - id: NegOrdinary
-    title: Constant check without a truncating loop
+    title: Constant check without a double
     scope: test
     severity: low
     claim: cannot_fail
@@ -1626,10 +1614,10 @@ rules:
           - fact: [literal, item.expected]
           - not:
               exists:
-                from: test.loops
-                as: loop
+                from: test.values
+                as: value
                 where:
-                  fact: [truncating_loop, loop]
+                  fact: [double_derived, value]
     witness: source_span
     risk: Risk.
     advice: Advice.
@@ -1653,6 +1641,7 @@ rules:
           const_test.go: |
             package p
             import "testing"
+            func compute() int { return 1 }
             func TestComputed(t *testing.T) {
                 if compute() != 1 {
                     t.Fatal("wrong")

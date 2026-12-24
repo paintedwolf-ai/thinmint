@@ -150,7 +150,7 @@ func hasSequenceConstraint(t *graph.Test, result *graph.Value) bool {
 			constrained, isSeq = true, true
 		case graph.SizeOf(value) == result:
 			constrained, isSeq = true, true
-		case value.ShapeKind == graph.IndexAccess && len(value.Args) == 2 && value.Args[0] == result:
+		case value.IndexAccess && len(value.Args) == 2 && value.Args[0] == result:
 			constrained, isSeq = true, true
 		}
 	}
@@ -197,7 +197,7 @@ func sequencePasses(t *graph.Test, result *graph.Value, items []answer) query.Tr
 			}
 		case graph.SizeOf(value) == result:
 			step = p.eval(number(int64(len(items))))
-		case value.ShapeKind == graph.IndexAccess && len(value.Args) == 2 && value.Args[0] == result:
+		case value.IndexAccess && len(value.Args) == 2 && value.Args[0] == result:
 			pos, ok := scalarInput(value.Args[1])
 			if !ok || pos.Kind != "number" || pos.int() < 0 || pos.int() >= int64(len(items)) {
 				step = query.Unknown

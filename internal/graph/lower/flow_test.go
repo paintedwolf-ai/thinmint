@@ -400,23 +400,20 @@ func TestLoopThroughArguments(t *testing.T) {
 		body           drafts
 		kind           graph.IteratorKind
 		sources, paths int
-		truncating     bool
 	}{
-		{"a value beside written items", "shortest", drafts{through(zip(st.Name("xs"), two()))}, graph.IteratorShortest, 2, 2, true},
-		{"written items first", "shortest", drafts{through(zip(two(), st.Name("xs")))}, graph.IteratorShortest, 2, 2, true},
-		{"the value is checked too", "shortest", drafts{through(zip(st.Name("xs"), two())), on("equal", "xs", "a")}, graph.IteratorShortest, 2, 2, false},
-		{"another value is checked too", "shortest", drafts{through(zip(st.Name("xs"), two())), on("equal", "ys", "a")}, graph.IteratorShortest, 2, 2, true},
-		{"two written lists", "shortest", drafts{through(zip(two(), two()))}, graph.IteratorShortest, 2, 1, false},
-		{"values of one size", "equal", drafts{through(zip(st.Name("xs"), two()))}, graph.IteratorStrictZip, 2, 1, false},
-		{"the first value", "first", drafts{through(zip(two(), st.Name("start")))}, graph.IteratorPreserving, 1, 1, false},
-		{"a list of values", "shortest", drafts{through(spread())}, graph.IteratorUnknown, 0, 2, false},
-		{"no value", "shortest", drafts{through(zip())}, graph.IteratorUnknown, 0, 2, false},
+		{"a value beside written items", "shortest", drafts{through(zip(st.Name("xs"), two()))}, graph.IteratorShortest, 2, 2},
+		{"written items first", "shortest", drafts{through(zip(two(), st.Name("xs")))}, graph.IteratorShortest, 2, 2},
+		{"two written lists", "shortest", drafts{through(zip(two(), two()))}, graph.IteratorShortest, 2, 1},
+		{"values of one size", "equal", drafts{through(zip(st.Name("xs"), two()))}, graph.IteratorStrictZip, 2, 1},
+		{"the first value", "first", drafts{through(zip(two(), st.Name("start")))}, graph.IteratorPreserving, 1, 1},
+		{"a list of values", "shortest", drafts{through(spread())}, graph.IteratorUnknown, 0, 2},
+		{"no value", "shortest", drafts{through(zip())}, graph.IteratorUnknown, 0, 2},
 	} {
 		rows["zip"] = frameworks.CheckRow{Effect: "pure", Iterates: c.iterates}
 		w := lowered(t, "py", st.Func("test", c.body...))
 		l := w.test.Loops[0]
-		if l.Guard.IterKind != c.kind || len(l.Guard.IterSources) != c.sources || l.Truncating != c.truncating || len(w.test.Paths) != c.paths {
-			t.Errorf("%s: iterates as %v over %d values, truncating %v, on %d paths", c.name, l.Guard.IterKind, len(l.Guard.IterSources), l.Truncating, len(w.test.Paths))
+		if l.Guard.IterKind != c.kind || len(l.Guard.IterSources) != c.sources || len(w.test.Paths) != c.paths {
+			t.Errorf("%s: iterates as %v over %d values, on %d paths", c.name, l.Guard.IterKind, len(l.Guard.IterSources), len(w.test.Paths))
 		}
 	}
 }
