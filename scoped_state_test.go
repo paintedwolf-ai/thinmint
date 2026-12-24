@@ -36,7 +36,7 @@ def reset_color_envvars(monkeypatch):
 `,
 			"test_console.py": `import pytest
 from unittest.mock import MagicMock
-from prod import Console, Style
+from prod import Console, Style, lookup_style
 
 class LocalStyle:
     def __init__(self, bold=False):
@@ -75,7 +75,7 @@ def test_bare_mock_reset_clears():
 def test_true_setattr_replacement_withholds(monkeypatch):
     import prod
     monkeypatch.setattr(prod, dynamic_attr(), lambda name: "bold")
-    prod.lookup_style("repr.brace") == "bold"
+    lookup_style("repr.brace") == "bold"
 `,
 		}
 		scanRevisions(t, files, files)
