@@ -317,6 +317,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		a.Unresolved += b.Unresolved
 		a.Unknown += b.Unknown
 		a.Truncated += b.Truncated
+		a.GateWitnessLimit = a.GateWitnessLimit || b.GateWitnessLimit
 		for limit, c := range b.cuts {
 			a.addCut(limit, c.first, slices.Collect(maps.Keys(c.tests))...)
 		}
@@ -571,6 +572,9 @@ func (r *Report) cut(g *Group, c query.Cut, covered ...string) {
 	}
 	r.Run.Truncated++
 	r.Run.addCut(c.Limit, g.Declaration, covered...)
+	if c.Limit == query.WitnessLimit && g.gates(c.Rule) {
+		r.Run.GateWitnessLimit = true
+	}
 	reason := c.String()
 	g.because(reason, string(c.Limit))
 	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s", g.Declaration.Path, g.Declaration.Line, reason))

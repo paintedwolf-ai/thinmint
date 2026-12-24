@@ -57,41 +57,44 @@ func (f *revisionFile) roots(a *arena, scope string, t *graph.Test) []fields {
 	return []fields{{"family": family, "families": []*node{family}}}
 }
 
-// uncertain reports whether an absent claim about t could have been missed.
+// absence checks whether an unmatched claim about t could have been missed.
 // The same callback decides whether an unknown candidate is that claim.
-func (f *revisionFile) uncertain(p *query.Plan, rule query.Rule, t *graph.Test, same func(any) bool) bool {
+func (f *revisionFile) absence(p *query.Plan, rule query.Rule, t *graph.Test, same func(any) bool) baseState {
 	if f.report.failed[t] {
-		return true
+		return undecided
 	}
-	missed := true
-	f.report.guarded("comparing the revisions", func() { missed = f.mayMiss(p, rule, t, same) }, t)
-	return missed
+	state := undecided
+	f.report.guarded("comparing the revisions", func() { state = f.checkAbsence(p, rule, t, same) }, t)
+	return state
 }
 
-func (f *revisionFile) mayMiss(p *query.Plan, rule query.Rule, t *graph.Test, same func(any) bool) bool {
+func (f *revisionFile) checkAbsence(p *query.Plan, rule query.Rule, t *graph.Test, same func(any) bool) baseState {
 	if (rule.Scope == "family" || rule.Scope == "table") && len(f.related(rule.Scope, t)) > 91 {
-		return true
+		return undecided
 	}
 	a := f.arena()
 	for _, roots := range f.roots(a, rule.Scope, t) {
 		result, err := p.EvalRule(rule.ID, rule.Scope, roots, a.fact)
-		if err != nil || a.observationLimit || a.sliceLimit || a.limited || slices.ContainsFunc(result.Cuts, func(c query.Cut) bool { return c.Limit == query.WitnessLimit }) {
-			return true
+		if slices.ContainsFunc(result.Cuts, func(c query.Cut) bool { return c.Limit == query.WitnessLimit }) {
+			return capped
+		}
+		if err != nil || a.observationLimit || a.sliceLimit || a.limited {
+			return undecided
 		}
 		if result.Unknown == 0 {
 			continue
 		}
 		trace, err := p.TraceRule(rule.ID, rule.Scope, roots, a.fact)
 		if err != nil || trace.Incomplete || trace.BudgetExhausted || trace.BindingsTruncated {
-			return true
+			return undecided
 		}
 		for _, b := range trace.Bindings {
 			if b.Truth == query.Unknown && same(b.Subject.Data) {
-				return true
+				return undecided
 			}
 		}
 	}
-	return false
+	return absent
 }
 
 // comparison pairs one file's current declarations with the base revision.
@@ -129,6 +132,7 @@ const (
 	absent baseState = iota
 	existed
 	undecided
+	capped
 )
 
 // before decides whether a finding missing from the base identities is new.
@@ -141,10 +145,10 @@ func (c *comparison) before(t *graph.Test, g *Group, f Finding) baseState {
 		if prev == nil || prev.Skipped {
 			return absent
 		}
-		if c.unreadable(prev, t) || c.was.uncertain(c.plan, f.Rule, prev, sameClaim(f, g.ID, prev.Path, c.later)) {
+		if c.unreadable(prev, t) {
 			return undecided
 		}
-		return absent
+		return c.was.absence(c.plan, f.Rule, prev, sameClaim(f, g.ID, prev.Path, c.later))
 	}
 	added := 0
 	for _, member := range f.cases {
@@ -173,8 +177,11 @@ func (c *comparison) before(t *graph.Test, g *Group, f Finding) baseState {
 		if f.whole && slices.Contains(c.wholeClaims[f.Rule.ID], prev) {
 			return existed
 		}
-		if c.unreadable(prev, member) || c.was.uncertain(c.plan, f.Rule, prev, sameClaim(f, "", prev.Path, c.later)) {
+		if c.unreadable(prev, member) {
 			return undecided
+		}
+		if state := c.was.absence(c.plan, f.Rule, prev, sameClaim(f, "", prev.Path, c.later)); state != absent {
+			return state
 		}
 	}
 	return absent
@@ -191,7 +198,7 @@ func (c *comparison) gone(t *graph.Test, g *Group, f Finding, current []Finding)
 		return false
 	}
 	if len(f.cases) == 0 {
-		return t.Skipped || !c.now.uncertain(c.plan, f.Rule, t, sameClaim(f, g.ID, t.Path, c.prior))
+		return t.Skipped || c.now.absence(c.plan, f.Rule, t, sameClaim(f, g.ID, t.Path, c.prior)) == absent
 	}
 	compared := map[*graph.Test]bool{}
 	for _, member := range f.cases {
@@ -215,7 +222,7 @@ func (c *comparison) gone(t *graph.Test, g *Group, f Finding, current []Finding)
 		}) {
 			return false
 		}
-		if c.now.uncertain(c.plan, f.Rule, next, sameClaim(f, "", next.Path, c.prior)) {
+		if c.now.absence(c.plan, f.Rule, next, sameClaim(f, "", next.Path, c.prior)) != absent {
 			return false
 		}
 	}
@@ -285,11 +292,14 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 			if r.baseFindingIDs[f.ID] {
 				continue
 			}
-			switch c.before(item.test, item.group, f) {
+			switch state := c.before(item.test, item.group, f); state {
 			case existed:
 				r.baseFindingIDs[f.ID] = true
-			case undecided:
+			case undecided, capped:
 				r.unprovenNew[f.ID] = true
+				if _, ack := o.Acknowledgements[f.ID]; state == capped && !ack && item.group.gates(&f.Rule) && len(f.Assumed) == 0 {
+					r.Run.GateWitnessLimit = true
+				}
 				if f.Rule.Gate {
 					// The gate is about to pass something it could not judge.
 					r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s: base comparison incomplete", f.Span.Path, f.Span.Line, f.Rule.ID))
