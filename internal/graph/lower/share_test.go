@@ -284,3 +284,65 @@ func TestShareDenseFamilyRespectsWorkBudgetAndPreservesUncertainty(t *testing.T)
 		t.Fatalf("tight budget: got %d workLimit unknowns on parent, want 1", workUnknowns)
 	}
 }
+
+func TestShareSkipsLocalOnlyOpsInSharedSubtests(t *testing.T) {
+	// 64 subtests share one parent setup op, while each subtest also has 40
+	// local-only operations and local-only MayCheck unknowns. Local-only ops
+	// never reached by another test's unknown must not be walked or charged.
+	setupOp := &graph.Operation{Span: graph.Span{Start: 1, End: 2}}
+	setupVal := &graph.Value{Origin: setupOp}
+	setupOp.Results = []*graph.Value{setupVal}
+
+	parent := &graph.Test{
+		Name:       "parent",
+		Values:     []*graph.Value{setupVal},
+		Operations: []*graph.Operation{setupOp},
+		Paths:      []*graph.Path{{Operations: []*graph.Operation{setupOp}}},
+	}
+
+	const subN, localOpsN = 64, 40
+	family := make([]*graph.Test, 0, subN+1)
+	family = append(family, parent)
+	for i := range subN {
+		var vals []*graph.Value
+		var ops []*graph.Operation
+		var chks []*graph.Check
+		var unks []*graph.Unknown
+		// One check on the shared parent setup.
+		sharedChk := &graph.Check{Span: graph.Span{Start: 100 + i, End: 101 + i}, Operands: []*graph.Value{setupVal}}
+		chks = append(chks, sharedChk)
+		// Many local-only operations with local checks and local MayCheck unknowns.
+		var prev *graph.Value
+		for j := range localOpsN {
+			op := &graph.Operation{Span: graph.Span{Start: 1000 + i*100 + j, End: 1001 + i*100 + j}}
+			v := &graph.Value{Origin: op}
+			if prev != nil {
+				v.Deps = []*graph.Value{prev}
+			}
+			op.Results = []*graph.Value{v}
+			vals = append(vals, v)
+			ops = append(ops, op)
+			chks = append(chks, &graph.Check{Span: op.Span, Operands: []*graph.Value{v}})
+			unks = append(unks, &graph.Unknown{Reason: "local-unknown", Site: op.Span, MayCheck: true, Reach: []*graph.Value{v}})
+			prev = v
+		}
+		family = append(family, &graph.Test{
+			Name:       "subtest",
+			Values:     vals,
+			Operations: ops,
+			Checks:     chks,
+			Unknowns:   unks,
+			Paths:      []*graph.Path{{Operations: ops, Checks: chks}},
+		})
+	}
+
+	// With local-only ops skipped, only setupOp (64 checks) is walked (~130 steps),
+	// well under a 2,000-step budget; walking local-only ops would exceed 50,000 steps.
+	shareWithBudget(family, nil, 2000)
+	if len(parent.Elsewhere) != subN {
+		t.Fatalf("got %d parent.Elsewhere checks, want %d", len(parent.Elsewhere), subN)
+	}
+	if slices.Contains(parent.Cost.Limits, workLimit) {
+		t.Fatalf("unexpected work limit when only one setup op is shared: work=%d limits=%v", parent.Cost.Work, parent.Cost.Limits)
+	}
+}

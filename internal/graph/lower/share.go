@@ -154,6 +154,23 @@ func (s *sharing) observeShared(family []*graph.Test, sharedTest map[*graph.Test
 	var allUnks []*graph.Unknown
 	var checksAt [][]int
 	var unksAt [][]int
+	var unkOwner []int // 0=none, tIdx+1=single test, -1=multiple tests
+	var unkTodo []int
+	markUnkOwner := func(id, owner int) {
+		if len(unkOwner) <= id {
+			unkOwner = append(unkOwner, make([]int, id+1-len(unkOwner))...)
+		}
+		cur := unkOwner[id]
+		if cur == -1 || cur == owner {
+			return
+		}
+		if cur == 0 {
+			unkOwner[id] = owner
+		} else {
+			unkOwner[id] = -1
+		}
+		unkTodo = append(unkTodo, id)
+	}
 	attachCheck := func(v *graph.Value, cid int) {
 		id := intern(v)
 		if id < 0 {
@@ -164,7 +181,7 @@ func (s *sharing) observeShared(family []*graph.Test, sharedTest map[*graph.Test
 		}
 		checksAt[id] = append(checksAt[id], cid)
 	}
-	attachUnk := func(v *graph.Value, uid int) {
+	attachUnk := func(v *graph.Value, uid, owner int) {
 		id := intern(v)
 		if id < 0 {
 			return
@@ -173,9 +190,12 @@ func (s *sharing) observeShared(family []*graph.Test, sharedTest map[*graph.Test
 			unksAt = append(unksAt, make([][]int, id+1-len(unksAt))...)
 		}
 		unksAt[id] = append(unksAt[id], uid)
+		markUnkOwner(id, owner)
 	}
 
-	for _, t := range family {
+	testIdx := make(map[*graph.Test]int, len(family))
+	for i, t := range family {
+		testIdx[t] = i
 		if !sharedTest[t] {
 			continue
 		}
@@ -197,7 +217,7 @@ func (s *sharing) observeShared(family []*graph.Test, sharedTest map[*graph.Test
 			uid := len(allUnks)
 			allUnks = append(allUnks, u)
 			for _, v := range u.Reach {
-				attachUnk(v, uid)
+				attachUnk(v, uid, i+1)
 			}
 		}
 	}
@@ -229,8 +249,31 @@ func (s *sharing) observeShared(family []*graph.Test, sharedTest map[*graph.Test
 		}
 	}
 
-	// Group reachable value origins by operation, keeping only operations
-	// belonging to a shared test (others cannot be read in elsewhere).
+	// Propagate which test(s)' MayCheck unknowns reach each value so local-only
+	// operations never reached by a foreign test's unknown are skipped.
+	propDep := func(dep *graph.Value, owner int) {
+		if dep == nil {
+			return
+		}
+		if did, ok := valID[dep]; ok {
+			markUnkOwner(did, owner)
+		}
+	}
+	for i := 0; i < len(unkTodo); i++ {
+		id := unkTodo[i]
+		owner := unkOwner[id]
+		v := vals[id]
+		propDep(v.Receiver, owner)
+		for _, d := range v.Deps {
+			propDep(d, owner)
+		}
+		for _, d := range v.Args {
+			propDep(d, owner)
+		}
+	}
+
+	// Group reachable value origins by operation, keeping shared operations and
+	// local-only operations that a foreign test's MayCheck unknown actually reaches.
 	opRoots := map[*graph.Operation][]int{}
 	var ops []*graph.Operation
 	for id, v := range vals {
@@ -242,8 +285,11 @@ func (s *sharing) observeShared(family []*graph.Test, sharedTest map[*graph.Test
 		if len(users) == 0 {
 			continue
 		}
-		if len(users) == 1 && !sharedTest[users[0]] {
-			continue
+		if len(users) == 1 {
+			owner := testIdx[users[0]] + 1
+			if id >= len(unkOwner) || unkOwner[id] == 0 || unkOwner[id] == owner {
+				continue
+			}
 		}
 		if _, ok := opRoots[op]; !ok {
 			ops = append(ops, op)
