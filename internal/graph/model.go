@@ -782,26 +782,6 @@ func (t *Test) declarationUnknown(reason string, site Span) {
 	t.Record(&Unknown{Reason: reason, Site: site, Extent: DeclarationExtent})
 }
 
-func (t *Test) constructUnknown(reason string, site Span) {
-	t.Record(&Unknown{Reason: reason, Site: site, Extent: ConstructExtent})
-}
-
-func (t *Test) variableUnknown(reason string, site Span, value *Value) {
-	t.Record(&Unknown{Reason: reason, Site: site, Extent: VariableExtent, Reach: []*Value{value}})
-}
-
-// callUnknown records a call under the default call model. Immutable
-// literals cannot be changed, so they are never reached.
-func (t *Test) callUnknown(reason string, site Span, op *Operation, inputs []*Value) {
-	u := &Unknown{Reason: reason, Site: site, Extent: CallExtent, Call: op}
-	for _, v := range inputs {
-		if v != nil && !literal(v) && !slices.Contains(u.Reach, v) {
-			u.Reach = append(u.Reach, v)
-		}
-	}
-	t.Record(u)
-}
-
 // Reached reports whether a call or variable unknown definitely touched v.
 // Construct and declaration unknowns act on paths and the whole declaration.
 func (t *Test) Reached(v *Value) bool {

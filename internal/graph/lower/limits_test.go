@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
 
@@ -12,7 +13,7 @@ func TestUnknownReachKeepsDistinctValuesInEncounterOrder(t *testing.T) {
 	w, _ := newWalk()
 	at := st.File(t, st.Surface(t, "go"), "test", st.Call(st.Name("f"))).Root()
 	lit := w.keep(&graph.Value{})
-	w.about[lit] = about{literal: &graph.Constant{}}
+	w.about[lit] = about{literal: &syntax.LiteralValue{Form: "number", Value: "3", Complete: true}}
 	handed := w.keep(&graph.Value{})
 	w.about[handed] = about{handed: true}
 	a := w.keep(&graph.Value{Raw: "x"})
