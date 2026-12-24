@@ -26,6 +26,7 @@ type verdictOf struct {
 	difference bool           // the value is empty exactly if the comparison held
 	checks     []verdictCheck // the comparison was a check already, or several
 	at         graph.Span     // span of the check call itself
+	fallback   *graph.Exit    // shared unattributed failure exit when conjunct truth is lost
 }
 
 // verdict finds the comparison that decides a condition. held is what the

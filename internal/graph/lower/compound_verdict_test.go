@@ -175,16 +175,25 @@ if !assert.True(t, 1 == 1 && sideEffect() == 2) {
 		knowledge: knowledge{maker: m},
 		scope:     scope{ways: ways{maker: m, memory: mem, region: &graph.Region{}}},
 	}
+	prior := &graph.Check{Expr: "prior()"}
+	priorExit := &graph.Exit{Kind: byFailure, Check: prior}
 	c1 := &graph.Check{Expr: "a()"}
 	c2 := &graph.Check{Expr: "b()"}
 	v1 := &graph.Value{Kind: "call", Name: "a"}
 	v2 := &graph.Value{Kind: "call", Name: "b"}
-	p := path{last: (&event{depth: 1, what: c1}).then(c2)}
+	p := path{last: (&event{depth: 1, what: prior}).then(priorExit).then(c1).then(c2)}
 	f := flow{paths: []path{p}}
-	w.failedOn(&f, graph.Span{StartLine: 10}, []verdictCheck{
-		{check: c1, condition: v1},
-		{check: c2, condition: v2},
-	})
+	of := &verdictOf{
+		at: graph.Span{Line: 10},
+		checks: []verdictCheck{
+			{check: c1, condition: v1},
+			{check: c2, condition: v2},
+		},
+	}
+	// Calling failedOn twice with the same verdict must record one anonymous
+	// fallback exit (no duplicate) while preserving prior failure evidence.
+	w.failedOn(&f, of)
+	w.failedOn(&f, of)
 	h := histories{both: map[*event]told{}}
 	ev := h.of(f.paths[0].last, nil).events
 	var fails []*graph.Exit
@@ -193,11 +202,56 @@ if !assert.True(t, 1 == 1 && sideEffect() == 2) {
 			fails = append(fails, ex)
 		}
 	}
-	if len(fails) != 1 {
-		t.Fatalf("ambiguous join: got %d failure exits, want 1", len(fails))
+	if len(fails) != 2 {
+		t.Fatalf("ambiguous join repeated verdict: got %d failure exits, want 2 (1 prior + 1 anonymous fallback)", len(fails))
 	}
-	if fails[0].Check != nil {
-		t.Errorf("ambiguous join: fabricated Check=%q on collapsed path, want nil", fails[0].Check.Expr)
+	if fails[0] != priorExit {
+		t.Errorf("ambiguous join repeated verdict: prior failure evidence lost (%v)", fails[0])
+	}
+	if fails[1].Check != nil {
+		t.Errorf("ambiguous join repeated verdict: fabricated Check=%q on collapsed path, want nil", fails[1].Check.Expr)
+	}
+
+	// Repeated use of the same attributed verdict must not duplicate failures
+	// and must preserve prior evidence on the path.
+	repeated := testOf(t, "go", `assert.True(t, 1 == 2)
+ok := assert.True(t, left() && sideEffect())
+if !ok {
+	first()
+}
+if !ok {
+	second()
+}`, rest)
+	if len(repeated.Checks) != 3 {
+		t.Fatalf("repeated: got %d checks, want 3", len(repeated.Checks))
+	}
+	priorChk, leftChk, sideChk := repeated.Checks[0], repeated.Checks[1], repeated.Checks[2]
+	sawLeftOnce, sawSideOnce := false, false
+	for _, rp := range repeated.Paths {
+		if !slices.ContainsFunc(rp.Operations, func(op *graph.Operation) bool { return op.Name == "second" }) {
+			continue
+		}
+		counts := map[*graph.Check]int{}
+		for _, ex := range rp.Exits {
+			if ex.Kind == byFailure {
+				counts[ex.Check]++
+			}
+		}
+		if counts[priorChk] != 1 {
+			t.Errorf("repeated: prior check failure count=%d, want 1", counts[priorChk])
+		}
+		if counts[leftChk] > 1 || counts[sideChk] > 1 {
+			t.Errorf("repeated: duplicate failure exit recorded (left=%d, side=%d)", counts[leftChk], counts[sideChk])
+		}
+		if counts[leftChk] == 1 && counts[sideChk] == 0 {
+			sawLeftOnce = true
+		}
+		if counts[leftChk] == 0 && counts[sideChk] == 1 {
+			sawSideOnce = true
+		}
+	}
+	if !sawLeftOnce || !sawSideOnce {
+		t.Errorf("repeated: sawLeftOnce=%v, sawSideOnce=%v, want both true", sawLeftOnce, sawSideOnce)
 	}
 }
 

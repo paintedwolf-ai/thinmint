@@ -699,7 +699,7 @@ func (w *state) split(guard *graph.Value) (yes, no flow) {
 		if !held {
 			failed = &yes
 		}
-		w.failedOn(failed, of.at, of.checks)
+		w.failedOn(failed, of)
 	}
 	return yes, no
 }
@@ -711,8 +711,10 @@ func (w *state) split(guard *graph.Value) (yes, no flow) {
 // knowledge (for instance under path collapse) and gets no attributed conjunct,
 // a failure exit without a fabricated conjunct identity is still recorded so
 // the failing branch is never modeled as passing. One exit instance is shared
-// across paths recording the same failure so later history joins preserve it.
-func (w *state) failedOn(f *flow, at graph.Span, checks []verdictCheck) {
+// across paths and across repeated checks of the same verdict so later history
+// joins preserve it and repeated uses do not duplicate failures.
+func (w *state) failedOn(f *flow, of *verdictOf) {
+	checks := of.checks
 	if !f.live() || len(checks) == 0 {
 		return
 	}
@@ -753,7 +755,11 @@ func (w *state) failedOn(f *flow, at graph.Span, checks []verdictCheck) {
 				cloned = true
 			}
 			if ex == nil {
-				ex = &graph.Exit{Kind: byFailure, Region: w.region, Span: c.check.Span, Check: c.check, Unconditional: !w.conditional}
+				if c.failed != nil {
+					ex = c.failed
+				} else {
+					ex = &graph.Exit{Kind: byFailure, Region: w.region, Span: c.check.Span, Check: c.check, Unconditional: !w.conditional}
+				}
 			}
 			w.cost.Work++
 			w.recordOn(p, ex)
@@ -764,12 +770,15 @@ func (w *state) failedOn(f *flow, at graph.Span, checks []verdictCheck) {
 			checks[idx].failed = ex
 		}
 	}
-	var fallback *graph.Exit
+	fallbackSeen := map[*event]verdict{}
 	for i := range f.paths {
 		if attributed[i] {
 			continue
 		}
 		p := &f.paths[i]
+		if of.fallback != nil && p.last.has(of.fallback, fallbackSeen) == yes {
+			continue
+		}
 		already := false
 		for idx, c := range checks {
 			if c.check.Fatal {
@@ -789,15 +798,15 @@ func (w *state) failedOn(f *flow, at graph.Span, checks []verdictCheck) {
 			p = &f.paths[i]
 			cloned = true
 		}
-		if fallback == nil {
-			span := at
+		if of.fallback == nil {
+			span := of.at
 			if span == (graph.Span{}) {
 				span = checks[0].check.Span
 			}
-			fallback = &graph.Exit{Kind: byFailure, Region: w.region, Span: span, Check: nil, Unconditional: !w.conditional}
+			of.fallback = &graph.Exit{Kind: byFailure, Region: w.region, Span: span, Check: nil, Unconditional: !w.conditional}
 		}
 		w.cost.Work++
-		w.recordOn(p, fallback)
+		w.recordOn(p, of.fallback)
 		p.failed = w.level
 	}
 }
