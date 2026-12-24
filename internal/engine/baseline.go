@@ -249,9 +249,9 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 		}
 		group := &Group{ID: g.ID, Test: g.Test, Language: prev.Lang, Declaration: prev.Span}
 		scratch.guarded("evaluating the test", func() {
-			a := was.arena()
-			for _, roots := range was.roots(a, "test", prev) {
-				if g.Change != sibling {
+			if g.Change != sibling {
+				a := was.arena()
+				for _, roots := range was.roots(a, "test", prev) {
 					scratch.collect(group, a, p.Eval("test", roots, a.fact))
 				}
 			}
