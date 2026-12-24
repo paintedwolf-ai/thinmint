@@ -121,7 +121,7 @@ func ExampleWork_builtin() {
 			want: "match",
 		},
 		{
-			name: "example without Output comment called from Test matches T408",
+			name: "helper called from regular Test printing error matches T408",
 			src: `package sample
 
 import (
@@ -129,16 +129,18 @@ import (
 	"testing"
 )
 
-func ExampleWork_noOutput() {
+func checkWork(t *testing.T) {
 	v, err := work(true)
 	if err != nil {
 		fmt.Println(err)
 	}
-	fmt.Println(v)
+	if v != "ok" {
+		t.Fatal(v)
+	}
 }
 
-func TestCallsNoOutputExample(t *testing.T) {
-	ExampleWork_noOutput()
+func TestCallsHelper(t *testing.T) {
+	checkWork(t)
 }
 `,
 			want: "match",
