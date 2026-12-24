@@ -135,6 +135,18 @@ predicates:
         call: [path.any_bypass, old]
     - complete: new
     - call: [path.any_bypass, new]
+- name: check.result_operand
+  params: [{check: Check}, {operand: Value}]
+  where:
+    exists:
+      from: check.slice.operations
+      as: operation
+      where:
+        exists:
+          from: operation.results
+          as: result
+          where:
+            call: [value.depends_on, operand, result]
 # Use the base revision for both sides so aliases retain their identity.
 - name: revision.dropped_operand
   params: [{revision: Change}]
@@ -148,6 +160,7 @@ predicates:
           as: value
           where:
             all:
+            # A write can invalidate an operand without proving which member changed.
             - not:
                 fact: [literal, value]
             - none:
@@ -158,6 +171,7 @@ predicates:
                   - not:
                       fact: [contains, revision.removed, retained]
                   - fact: [contains, retained.operands, value]
+            - call: [check.result_operand, removed, value]
 - name: revision.admitted
   params: [{revision: Change}, {v: Value}]
   where:

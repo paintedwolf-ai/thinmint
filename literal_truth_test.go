@@ -367,6 +367,8 @@ func TestNumericOperandsInChanges(t *testing.T) {
 	for _, pair := range []struct{ kind, result, other string }{
 		{"complex128", "2i", "3i"},
 		{"float64", "2.5", "3.5"},
+		{"float64", "2.5", "-3.5"},
+		{"int", "4", "1+2"},
 	} {
 		for _, subject := range []string{"x", "value(2)"} {
 			files := func(before bool) map[string]string {
