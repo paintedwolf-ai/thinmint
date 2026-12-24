@@ -71,9 +71,6 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	if levels[o.Severity] == 0 {
 		return nil, fmt.Errorf("invalid severity %q (expected low, medium or high)", o.Severity)
 	}
-	if o.Workers < 0 || o.Workers > 6 {
-		return nil, fmt.Errorf("invalid worker count %d (expected 0 to 6)", o.Workers)
-	}
 	if o.Limit < 0 {
 		return nil, fmt.Errorf("invalid limit %d (expected 0 or greater)", o.Limit)
 	}

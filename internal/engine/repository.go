@@ -167,6 +167,9 @@ func (c checkout) workingFile(rel string) ([]byte, error) {
 // working tree, so local edits and unmerged entries cannot affect it. Paths
 // are repository-relative and select from the working tree only.
 func snapshotOf(rev string, paths []string, workers int, conventions *frameworks.Set, reuse *snapshot) (*snapshot, error) {
+	if workers < 0 || workers > 6 {
+		return nil, fmt.Errorf("invalid worker count %d (expected 0 to 6)", workers)
+	}
 	s := &snapshot{files: map[string]string{}, oids: map[string]string{}, selected: map[string]bool{}, bad: map[string]bool{}, unread: map[string]string{}, waiting: map[string]waitingFile{}}
 	root, err := openCheckout()
 	if err != nil {
