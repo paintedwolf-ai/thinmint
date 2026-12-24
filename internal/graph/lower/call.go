@@ -168,13 +168,9 @@ func (c call) perform() *graph.Value {
 	case known.runs != nil && c.replaced && !functionAround(known.runs.node.Parent()).Valid():
 		return c.unresolved("a double may answer this call")
 	case known.runs != nil:
-		// A method called by a stored name keeps its receiver from selection.
-		fn := known.runs
-		if callee.Valid() && callee.Kind() == syntax.Name && fn.node.One(syntax.PartReceiver).Valid() {
-			c.receiver = fn.self
-			if c.receiver == nil && slices.ContainsFunc(c.summary(fn.node).changes, func(x changing) bool { return x.of == itself }) {
-				c.unknown(unknown{reason: "the receiver of a method that can write", at: c.at, extent: graph.DeclarationExtent})
-			}
+		fn := c.bindReceiver(callee, known.runs)
+		if fn == nil {
+			return c.unresolved("the explicit receiver of a method expression is unknown")
 		}
 		from := len(c.test.Operations)
 		v := c.apply(fn)
@@ -195,6 +191,38 @@ func (c call) perform() *graph.Value {
 	return c.unresolved("unresolved call")
 }
 
+// bindReceiver puts a method value and a method expression in the same
+// calling convention before binding parameters or applying a summary.
+func (c *call) bindReceiver(callee syntax.Node, fn *closure) *closure {
+	if !callee.Valid() {
+		return fn
+	}
+	if !fn.node.One(syntax.PartReceiver).Valid() {
+		// Decorators can change how a method binds its first parameter.
+		if fn.self == nil || len(fn.node.All(syntax.PartAnnotations)) != 0 || !c.takesSelf(c.rules, fn.node) {
+			return fn
+		}
+	}
+	if callee.Kind() == syntax.Name {
+		c.receiver = fn.self
+		if c.receiver == nil && slices.ContainsFunc(c.summary(fn.node).changes, func(x changing) bool { return x.of == itself }) {
+			c.unknown(unknown{reason: "the receiver of a method that can write", at: c.at, extent: graph.DeclarationExtent})
+		}
+	}
+	if c.receiver == nil || c.receiver.Kind != "type" {
+		return fn
+	}
+	receiver := c.takeReceiver(fn.node)
+	if receiver == nil {
+		return nil
+	}
+	// A stored expression can be called again with a different receiver.
+	bound := *fn
+	c.receiver = c.pointee(receiver)
+	bound.self = c.receiver
+	return &bound
+}
+
 // apply uses the summary of a function where it says all that the test can
 // notice, and enters the function otherwise.
 func (c call) apply(fn *closure) *graph.Value {
@@ -205,7 +233,7 @@ func (c call) apply(fn *closure) *graph.Value {
 	written := functionAround(fn.node.Parent()).Valid() // it can see variables of the test
 	inTest, _ := c.TestCode(fn.node)
 	enter := written || s.acts == yes || s.recovery == localRecovery || inTest && (s.deep || s.throws)
-	if enter || (s.callsBack || len(s.changes) > 0) && c.runsWhatItGets(s, inTest) {
+	if enter || s.acts == no && c.needsMembers(s) || (s.callsBack || len(s.changes) > 0) && c.runsWhatItGets(s, inTest) {
 		// What fails in a block that expects a failure is asked of each call.
 		if reason, _ := c.refuses(c.frameOf(fn)); inTest && (fn.node == c.at || !answersFor(c.region)) || reason != "" {
 			return c.enter(fn)
@@ -266,6 +294,37 @@ func (c call) apply(fn *closure) *graph.Value {
 		c.gaveUp(s)
 	}
 	return v
+}
+
+// A summary tells which object may change, but not which field holds a
+// caller's collection. Follow the actual stores and writes in that case.
+func (c call) needsMembers(s *summary) bool {
+	if s.stores && slices.ContainsFunc(c.arguments, func(a argument) bool { return c.sharedInput(a.value, a.spread) }) {
+		return true
+	}
+	if c.receiver == nil || !slices.ContainsFunc(s.changes, func(m changing) bool { return m.of == itself }) {
+		return false
+	}
+	for _, v := range c.receiver.Args {
+		if v != nil && v.Kind == pairKind && len(v.Args) == 1 {
+			v = v.Args[0]
+		}
+		if c.sharedInput(v, false) {
+			return true
+		}
+	}
+	return false
+}
+
+// A temporary container can still hold a caller's mutable collection.
+func (c call) sharedInput(v *graph.Value, expanded bool) bool {
+	if v == nil || v.Kind != collectionKind || c.copied(v) {
+		return false
+	}
+	shared := func(x *graph.Value) bool {
+		return x != nil && x.Kind == collectionKind && x.Name != "tuple" && !c.copied(x) && c.held(c.now.env, x)
+	}
+	return !expanded && shared(v) || slices.ContainsFunc((spread{&c.state}).inside([]*graph.Value{v}), shared)
 }
 
 // leaves loses what a function that was not entered writes: variables around it,

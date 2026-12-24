@@ -16,6 +16,6 @@ names:
   reversed: {effect: pure, iterates: first, operands: [{arguments: 0}]}
   all: {effect: quantifier, holds: all, subject: {argument: 0}}
   any: {effect: quantifier, holds: any, subject: {argument: 0}}
-  len: {effect: size, subject: {argument: 0}}
+  len: {effect: size, dispatches: true, subject: {argument: 0}}
   open: {effect: resource, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
   print: {effect: output, operands: [{message: {rest: 0}}, {message: labeled}]}

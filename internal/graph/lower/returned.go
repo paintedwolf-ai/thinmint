@@ -15,12 +15,15 @@ func (c call) returns(v *graph.Value, fn *closure, s *summary) {
 	if s.acts != no || s.throws || s.defers || s.generates {
 		return
 	}
-	last, ok := straight(fn.node, !op.Pure)
+	// A possible method call can leave the result expression known even
+	// when its effects and completion are uncertain.
+	read := op.Pure || s.open && len(c.standing.begun) == 0 && len(s.writes) == 0 && len(s.changes) == 0
+	last, ok := straight(fn.node, !read)
 	if !ok {
 		return
 	}
 	var value *graph.Value
-	if op.Pure {
+	if read {
 		value = c.aside(fn, last)
 	} else if last.Kind() == syntax.Literal {
 		value = c.eval(last) // whatever the function wrote before
@@ -50,7 +53,7 @@ func (c call) returns(v *graph.Value, fn *closure, s *summary) {
 	if v.Type == "" && !value.Unknown {
 		v.Type = value.Type
 	}
-	op.Total = op.Total || c.computes(value)
+	op.Total = op.Total || !s.open && c.computes(value)
 }
 
 // output says which arguments a result depends on, and whether it is one of
