@@ -249,7 +249,7 @@ func (c *compiler) define(s *syntax, kind string) {
 	p := c.plan
 	var name string
 	if kind == "rules" {
-		s.keys("id title scope about severity claim gate risk advice advice_variants select witness unsupported examples")
+		s.keys("id title scope about severity claim gate risk advice advice_variants select witness examples")
 		name = s.get("id").str()
 		if !ruleID.MatchString(name) {
 			s.get("id").fail("invalid rule ID %s", name)
@@ -291,24 +291,7 @@ func (c *compiler) define(s *syntax, kind string) {
 				variants[k] = v
 			}
 		}
-		var unsupported map[string]string
-		if us := s.object["unsupported"]; us != nil {
-			if us.object == nil || len(us.object) == 0 {
-				us.fail("unsupported must be a nonempty mapping")
-			}
-			unsupported = make(map[string]string, len(us.object))
-			for _, k := range slices.Sorted(maps.Keys(us.object)) {
-				if strings.TrimSpace(k) == "" {
-					us.object[k].fail("unsupported surface key must be nonempty")
-				}
-				v := strings.TrimSpace(us.object[k].str())
-				if v == "" {
-					us.object[k].fail("unsupported reason for %s must be nonempty", k)
-				}
-				unsupported[k] = v
-			}
-		}
-		r := Rule{ID: name, Span: s.Span, Title: s.get("title").str(), Severity: s.get("severity").str(), Claim: claim, Gate: gate, Scope: s.get("scope").str(), Risk: s.get("risk").str(), Advice: advice, AdviceVariants: variants, Witness: witness, Unsupported: unsupported}
+		r := Rule{ID: name, Span: s.Span, Title: s.get("title").str(), Severity: s.get("severity").str(), Claim: claim, Gate: gate, Scope: s.get("scope").str(), Risk: s.get("risk").str(), Advice: advice, AdviceVariants: variants, Witness: witness}
 		if ab := s.object["about"]; ab != nil {
 			r.About = ab.str()
 			if !slices.Contains(aboutScopes, r.About) {
