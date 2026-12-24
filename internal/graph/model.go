@@ -103,7 +103,7 @@ func (t *Test) bodyControlIncomplete() bool {
 			continue
 		}
 		switch u.Reason {
-		case "dynamic rows", "ambiguous row binding", "parameter arity":
+		case "the rows of the test are not known", "nothing in the tree supplies this parameter", "a failure may be tolerated":
 			continue
 		default:
 			return true
@@ -124,7 +124,7 @@ func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
 	anyUnknown := false
 	for _, p := range t.Paths {
 		if slices.Contains(p.Checks, c) {
-			if !t.inDoubt(p, c) {
+			if !p.Unknown && !t.inDoubt(p, c) {
 				return true, true
 			}
 			anyUnknown = true

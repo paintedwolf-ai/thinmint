@@ -341,8 +341,12 @@ func (b *binder) completeness(at *syntax, scope string, target *expression) *exp
 		// The narrow extents add no condition. They let the cause name the unknown
 		// and not just the value it touches.
 		narrow := node("any", "", extent("call"), extent("variable"))
+		memberCheck := node("not", "", fact("testing_handle", ref(member)))
+		if b.c.reg.Facts["literal"] != nil {
+			memberCheck = node("all", "", memberCheck, node("not", "", fact("literal", ref(member))))
+		}
 		blocks = node("any", "", extent("construct"), extent("declaration"), node("all", "", narrow,
-			over("exists", member, ref(unknown, "reach"), node("not", "", fact("testing_handle", ref(member))))))
+			over("exists", member, ref(unknown, "reach"), memberCheck)))
 	case "check":
 		blocks = node("any", "", extent("construct"), extent("declaration"),
 			over("exists", member, ref(0, "operands"), fact("unknown_reaches", ref(unknown), ref(member))))

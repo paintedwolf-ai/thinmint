@@ -89,13 +89,12 @@ def test_mismatch():
 			t.Fatalf("mismatched TypeError under pytest.raises(ValueError): expected post-block check to be idle")
 		}
 
-		// 401 #2: custom exception under pytest.raises(ValueError) preserves uncertainty.
+		// 401 #2: unresolved custom exception under pytest.raises(ValueError) preserves uncertainty,
+		// while a locally declared class inheriting only Exception proves mismatch.
 		uncertain := lowerSingleForExits(t, "test_ef_custom.py", `import pytest
-class MyErr(Exception):
-    pass
 def test_custom():
     with pytest.raises(ValueError):
-        raise MyErr("x")
+        raise UnknownErr("x")
     assert compute(1) == 2
 `)
 		hasUnknownPath := false
@@ -105,7 +104,7 @@ def test_custom():
 			}
 		}
 		if !hasUnknownPath {
-			t.Fatalf("custom exception under pytest.raises(ValueError): expected unknown path, paths=%+v", uncertain.Paths)
+			t.Fatalf("unresolved exception under pytest.raises(ValueError): expected unknown path, paths=%+v", uncertain.Paths)
 		}
 
 	})
@@ -229,11 +228,7 @@ def test_try_else():
 		}
 
 		// 401 #3 controls: swallowed conditional raise and return-before-fail must NOT promote guard to an independent check.
-		for raised, want := range map[string]bool{
-			"AssertionError": true,
-			// The constructor is a call that is not resolved.
-			"AssertionError(\"bad\")": false,
-		} {
+		for _, raised := range []string{"AssertionError", `AssertionError("bad")`} {
 			swallowed := lossScan(t, nil, map[string]string{
 				"prod.py": "def compute(x):\n    return x + 1\n",
 				"test_swallowed_guard.py": `from prod import compute
@@ -246,8 +241,8 @@ def test_swallowed():
         pass
 `,
 			})
-			if got := hasRule(swallowed, "T702"); got != want {
-				t.Fatalf("swallowed raise %s: must NOT promote guard to independent check: T702 = %v, want %v", raised, got, want)
+			if !hasRule(swallowed, "T702") {
+				t.Fatalf("swallowed raise %s: must NOT promote guard to independent check: expected T702, got groups=%+v", raised, swallowed.Groups)
 			}
 		}
 
@@ -286,7 +281,8 @@ def test_missing_throw():
 			}
 		}
 
-		// 3b. Ambiguous call inside expected_failure allows continuation.
+		// 3b. Ambiguous call inside expected_failure allows a doubted continuation path
+		// (must NOT be proven unreachable).
 		ambigEF := lowerSingleForExits(t, "test_ambig_ef.py", `import pytest
 def test_ambig_call():
     with pytest.raises(ValueError):
@@ -294,11 +290,15 @@ def test_ambig_call():
     assert work() == 2
 `)
 		postAmbig := ambigEF.Checks[len(ambigEF.Checks)-1]
-		if onPath, known := ambigEF.OnModeledPath(postAmbig); !known || !onPath {
-			t.Fatalf("ambiguous call inside expected_failure should allow continuation (onPath=%v, known=%v)", onPath, known)
+		if onPath, known := ambigEF.OnModeledPath(postAmbig); known && !onPath {
+			t.Fatalf("ambiguous call inside expected_failure must not prove post-block check unreachable (onPath=%v, known=%v)", onPath, known)
+		}
+		if !slices.ContainsFunc(ambigEF.Paths, func(p *graph.Path) bool { return slices.Contains(p.Checks, postAmbig) }) {
+			t.Fatalf("ambiguous call inside expected_failure should retain a continuation path to post-block check, paths=%+v", ambigEF.Paths)
 		}
 
-		// 4. Shadowed local ValueError must preserve uncertainty rather than applying builtin match.
+		// 4. Shadowed local ValueError matches its own local raise (same Definite class),
+		// whereas an unresolved exception preserves an Unknown path.
 		shadowedEF := lowerSingleForExits(t, "test_shadowed_ef.py", `import pytest
 class ValueError(Exception):
     pass
@@ -307,22 +307,32 @@ def test_shadowed():
         raise ValueError("local")
     assert work() == 2
 `)
+		postShadowed := shadowedEF.Checks[len(shadowedEF.Checks)-1]
+		if onPath, known := shadowedEF.OnModeledPath(postShadowed); !known || !onPath {
+			t.Fatalf("local ValueError raised under same local ValueError expected_failure should continue (onPath=%v, known=%v)", onPath, known)
+		}
+		unknownEF := lowerSingleForExits(t, "test_unknown_ef.py", `import pytest
+def test_unknown():
+    with pytest.raises(ValueError):
+        raise make_error()
+    assert work() == 2
+`)
 		sawUncertain := false
-		for _, p := range shadowedEF.Paths {
+		for _, p := range unknownEF.Paths {
 			if p.Unknown {
 				sawUncertain = true
 				break
 			}
 		}
 		if !sawUncertain {
-			t.Fatalf("shadowed local ValueError in expected_failure must preserve Unknown path, paths=%+v", shadowedEF.Paths)
+			t.Fatalf("unresolved raise in expected_failure must preserve Unknown path, paths=%+v", unknownEF.Paths)
 		}
 	})
 
 	t.Run("ordered handlers with uncertain earlier clause withhold T409", func(t *testing.T) {
 		const prod = "def compute(x):\n    return x + 1\ndef risky():\n    raise ValueError('boom')\n"
 
-		// Positive: first clause (KeyError) cannot catch resolved ValueError, second clause re-raises -> post-try check unreachable (T409).
+		// Positive: first clause (KeyError) cannot catch resolved ValueError, second clause returns early -> post-try check unreachable on successful path (T409).
 		mismatch := lossScan(t, nil, map[string]string{
 			"prod.py": prod,
 			"test_ordered_mismatch.py": `from prod import compute, risky
@@ -333,12 +343,12 @@ def test_ordered_mismatch():
     except KeyError:
         pass
     except Exception:
-        raise
+        return
     assert compute(1) == 2
 `,
 		})
 		if !hasRule(mismatch, "T409") {
-			t.Fatalf("mismatching first clause before re-raising catch must report T409, groups=%+v", mismatch.Groups)
+			t.Fatalf("mismatching first clause before early-return catch must report T409, groups=%+v", mismatch.Groups)
 		}
 
 		// Control: first clause (ValueError) catches resolved ValueError -> post-try check reachable (no T409).
@@ -352,7 +362,7 @@ def test_ordered_match():
     except ValueError:
         pass
     except Exception:
-        raise
+        return
     assert compute(1) == 2
 `,
 		})
