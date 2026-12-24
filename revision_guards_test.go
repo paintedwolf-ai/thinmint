@@ -6,6 +6,12 @@ import (
 	"testing"
 )
 
+const guardProduction = `package p
+func area(n int) int {return n*2}
+func recoverHere(){defer func(){recover()}();panic(1)}
+func handled(){recoverHere()}
+`
+
 func TestReplacedGuards(t *testing.T) {
 	files := func(after bool) map[string]string {
 		g := "package p\nimport (\"testing\"; \"time\")\n"
@@ -60,11 +66,7 @@ func TestReplacedGuards(t *testing.T) {
 			p += fmt.Sprintf("def test_%s():\n    %s\n", name, strings.ReplaceAll(pySetup+b+"\n"+pyTail, "\n", "\n    "))
 		}
 		return map[string]string{
-			"lib.go": `package p
-func area(n int) int {return n*2}
-func recoverHere(){defer func(){recover()}();panic(1)}
-func handled(){recoverHere()}
-`,
+			"lib.go":      guardProduction,
 			"lib.py":      "def area(n): return n*2\n",
 			"lib_test.go": g,
 			"test_lib.py": p,
@@ -136,5 +138,43 @@ func TestRemovedGuardIdentity(t *testing.T) {
 				ids[g.Test] = f.ID
 			}
 		}
+	}
+}
+
+func TestAllChecksLostRequiresSuccess(t *testing.T) {
+	files := func(after bool) map[string]string {
+		g := "package p\nimport \"testing\"\n"
+		p := "from lib import area\n"
+		for _, tc := range []struct{ name, goBody, pyBody string }{
+			{"Drop", "_ = area(3)", "area(3)"},
+			{"Fail", "panic(1)", "raise ValueError()"},
+			{"Fatal", "t.Fatal()", "raise AssertionError()"},
+			{"Caught", "handled()", "try:\n        raise ValueError()\n    except ValueError:\n        pass"},
+		} {
+			if !after {
+				tc.goBody, tc.pyBody = "if area(3)!=6 {t.Fatal()}", "assert area(3)==6"
+			}
+			g += fmt.Sprintf("func Test%s(t *testing.T){%s}\n", tc.name, tc.goBody)
+			p += fmt.Sprintf("def test_%s():\n    %s\n", tc.name, tc.pyBody)
+		}
+		return map[string]string{
+			"lib.go":      guardProduction,
+			"lib.py":      "def area(n): return n*2\n",
+			"lib_test.go": g,
+			"test_lib.py": p,
+		}
+	}
+	r := scanRevisions(t, files(false), files(true), "T502", "T504")
+	want := map[string]bool{"TestDrop": true, "test_Drop": true, "TestCaught": true, "test_Caught": true}
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			if !want[g.Test] || f.Rule.ID != "T502" || !strings.Contains(f.Evidence, "area(3)") {
+				t.Errorf("%s unexpected %s: %s", g.Test, f.Rule.ID, f.Evidence)
+			}
+			delete(want, g.Test)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("missing %v", want)
 	}
 }
