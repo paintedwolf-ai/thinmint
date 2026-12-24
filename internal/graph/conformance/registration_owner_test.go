@@ -32,6 +32,29 @@ func TestCount(t *testing.T) {
 	verify(t, 8)
 }`), []string{"TestCount", "TestCount/case", "TestCount/case", "TestCount/case"}, []string{"", "3", "5", "8"}},
 		{"separate file", other, []string{"TestCount", "TestCount/case", "TestCount/case", "TestCount/case"}, []string{"", "3", "5", "11"}},
+		{"local", golang(register + `
+func TestCount(t *testing.T) {
+	check := func(want int) {
+		t.Run("case", func(t *testing.T) { if total(1) != want { t.Error() } })
+	}
+	check(3)
+	check(5)
+}`), []string{"TestCount", "TestCount/case", "TestCount/case"}, []string{"", "3", "5"}},
+		{"inline", golang(register + `
+func TestCount(t *testing.T) {
+	func(want int) {
+		t.Run("case", func(t *testing.T) { if total(1) != want { t.Error() } })
+	}(4)
+}`), []string{"TestCount", "TestCount/case"}, []string{"", "4"}},
+		{"wrapped", golang(register + `
+func wrap(t *testing.T, want int) {
+	check := func() {
+		t.Run("case", func(t *testing.T) { if total(1) != want { t.Error() } })
+	}
+	check()
+}
+func TestCount(t *testing.T) { wrap(t, 3); wrap(t, 5) }
+`), []string{"TestCount", "TestCount/case", "TestCount/case"}, []string{"", "3", "5"}},
 		{"callback", golang(register + `
 func TestCount(t *testing.T) { t.Run("low", trial); t.Run("high", trial) }
 `), []string{"TestCount", "TestCount/low", "TestCount/high"}, []string{"", "6", "6"}},
@@ -56,19 +79,18 @@ def test_count(want):
 			}
 			got := r.all()
 			if len(got) != len(tc.names) {
-				t.Errorf("got %d registered tests, want %d", len(got), len(tc.names))
+				t.Fatalf("got %d registered tests, want %d", len(got), len(tc.names))
 			}
 			for i, x := range got {
-				operand := ""
-				if len(x.Checks) != 0 {
-					if len(x.Checks) != 1 || len(x.Checks[0].Operands) != 2 {
-						t.Errorf("%s: unexpected checks %v", x.Name, x.Checks)
-						continue
-					}
-					operand = x.Checks[0].Operands[1].Raw
+				if x.Name != tc.names[i] {
+					t.Errorf("registration %d is %s, want %s", i, x.Name, tc.names[i])
 				}
-				if i >= len(tc.names) || x.Name != tc.names[i] || operand != tc.want[i] {
-					t.Errorf("row %d got %s comparing against %q (%v)", i, x.Name, operand, x.Reasons)
+				if want := tc.want[i]; want == "" {
+					if len(x.Checks) != 0 {
+						t.Errorf("%s inherited %d child checks", x.Name, len(x.Checks))
+					}
+				} else if len(x.Checks) != 1 || len(x.Checks[0].Operands) != 2 || x.Checks[0].Operands[1].Raw != want {
+					t.Errorf("registration %d (%s) needs one check against %s, got %d checks (%v)", i, x.Name, want, len(x.Checks), x.Reasons)
 				}
 			}
 		})
