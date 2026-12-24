@@ -67,10 +67,8 @@ def test_dep():
 		base := map[string]string{
 			"go.mod": "module example.com/other\n\ngo 1.23\n",
 			"helper/h.go": `package helper
-import "testing"
-func Check(t *testing.T, v int) {
-	t.Helper()
-	if v != v { t.Fatal() }
+func Tag(x string) string {
+	return x
 }
 `,
 			"use_test.go": `package use
@@ -79,7 +77,9 @@ import (
 	"example.com/m/helper"
 )
 func TestRows(t *testing.T) {
-	helper.Check(t, 1)
+	if helper.Tag("a") != "a" {
+		t.Fatal()
+	}
 }
 `,
 		}
