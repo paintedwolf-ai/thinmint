@@ -1563,3 +1563,14 @@ def test_unresolved():
 		}
 	})
 }
+
+func findRuleFinding(rep *engine.Report, ruleID string) *engine.Finding {
+	for _, g := range rep.Groups {
+		for i := range g.Findings {
+			if g.Findings[i].Rule.ID == ruleID {
+				return &g.Findings[i]
+			}
+		}
+	}
+	return nil
+}
