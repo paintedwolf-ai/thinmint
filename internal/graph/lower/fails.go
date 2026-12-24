@@ -22,10 +22,8 @@ func (b *summarizer) throwing(n syntax.Node) (out []thrown, leaves bool) {
 	case syntax.Lambda, syntax.Function, syntax.Class, syntax.Try:
 		return nil, false
 	case syntax.Arm:
-		if test := n.One(syntax.PartTest); test.Valid() && test.Kind() == syntax.Literal {
-			if l := test.Literal(); l.Complete && l.Form == "bool" && l.Value == "false" {
-				return nil, false
-			}
+		if b.immutableFalse(n.One(syntax.PartTest)) {
+			return nil, false
 		}
 	case syntax.Exit:
 		if n.Attr(syntax.AttrForm) != byThrow {
@@ -47,6 +45,40 @@ func (b *summarizer) throwing(n syntax.Node) (out []thrown, leaves bool) {
 		}
 	}
 	return out, false
+}
+
+// immutableFalse reports whether test is a boolean false literal or resolves to
+// a language-enforced immutable constant false (excluding mutable bindings).
+func (b *summarizer) immutableFalse(test syntax.Node) bool {
+	if !test.Valid() {
+		return false
+	}
+	if test.Kind() == syntax.Literal {
+		l := test.Literal()
+		return l.Complete && l.Form == "bool" && l.Value == "false"
+	}
+	if test.Kind() != syntax.Name && test.Kind() != syntax.Member {
+		return false
+	}
+	id := b.Identity(test)
+	if id.Outcome != resolve.Definite || len(id.Writes) > 0 || !isImmutableDecl(id.Decl) {
+		return false
+	}
+	c, ok := b.Constant(test)
+	return ok && len(c.Assumed) == 0 && c.Literal.Complete && c.Literal.Form == "bool" && c.Literal.Value == "false"
+}
+
+func isImmutableDecl(decl syntax.Node) bool {
+	if !decl.Valid() {
+		return false
+	}
+	if decl.Kind() == syntax.Binding && decl.Has(syntax.IsConstant) {
+		return true
+	}
+	if in := decl.Parent(); in.Valid() && in.Kind() == syntax.Binding && in.Has(syntax.IsConstant) {
+		return true
+	}
+	return decl.Has(syntax.IsConst) && decl.Has(syntax.IsStatic)
 }
 
 // named is the type that a statement throws. One that is given to the function
