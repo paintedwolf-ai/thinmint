@@ -141,7 +141,7 @@ def test_different_value(): assert price(net=10)==price(net=11)
 
 func TestRevisionRequiresMatchingArguments(t *testing.T) {
 	files := func(edited bool) map[string]string {
-		tests := "from lib import fare, amount, choose\n"
+		tests := "from lib import fare, amount, choose, double, total\n"
 		for _, tc := range []struct{ name, before, after string }{
 			{"same", "fare(net=10)==10", "fare(net=10)==fare(net=10)"},
 			{"changed", "fare(net=10)==10", "fare(net=10)==fare(gross=10)"},
@@ -150,6 +150,10 @@ func TestRevisionRequiresMatchingArguments(t *testing.T) {
 			{"replaced", "fare(net=10)==10", "fare(gross=10)==fare(gross=10)"},
 			{"weaker", "fare(net=10)==10", "fare(net=10)>0"},
 			{"other", "fare(net=10)==10", "fare(gross=10)>0"},
+			{"nested", "double(fare(net=10))==20", "double(fare(net=10))>0"},
+			{"nested_other", "double(fare(net=10))==20", "double(fare(gross=10))>0"},
+			{"positional", "double(total(1,2))==6", "double(total(1,2))>0"},
+			{"spread", "double(total(*[1,2]))==6", "double(total(*[1,2]))>0"},
 		} {
 			check := tc.before
 			if edited {
@@ -157,10 +161,18 @@ func TestRevisionRequiresMatchingArguments(t *testing.T) {
 			}
 			tests += "def test_" + tc.name + "():\n    v=amount(10)\n    assert " + check + "\n"
 		}
-		return map[string]string{"lib.py": "def fare(net=0,gross=0): return net+gross\ndef amount(n): return n\ndef choose(net=10,gross=10): return net\n", "test_lib.py": tests}
+		return map[string]string{
+			"lib.py": `def fare(net=0,gross=0): return net+gross
+def amount(n): return n
+def choose(net=10,gross=10): return net
+def double(n): return n*2
+def total(*items): return items[0]+items[1]
+`,
+			"test_lib.py": tests,
+		}
 	}
 	r := scanRevisions(t, files(false), files(true), "T651", "T501")
-	want := map[string]string{"test_same": "T651", "test_shared": "T651", "test_weaker": "T501"}
+	want := map[string]string{"test_same": "T651", "test_shared": "T651", "test_weaker": "T501", "test_nested": "T501", "test_positional": "T501"}
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {
 			if want[g.Test] != f.Rule.ID {
@@ -169,7 +181,7 @@ func TestRevisionRequiresMatchingArguments(t *testing.T) {
 			delete(want, g.Test)
 		}
 	}
-	if r.Run.Tests != 7 || len(want) > 0 {
+	if r.Run.Tests != 11 || len(want) > 0 {
 		t.Fatalf("read %d tests, missing claims %v", r.Run.Tests, want)
 	}
 }
