@@ -1,0 +1,185 @@
+obligation: "A one-time value covers one call."
+pairs:
+- surface: js
+  positive:
+    expect: [match]
+    note: "a one-time value covers one call"
+  control:
+    expect: [clear]
+    note: "a one-time value covers one call"
+  unknown:
+    expect: [unknown]
+    note: "a one-time value covers one call"
+- surface: ts
+  positive:
+    expect: [match]
+    note: "a one-time value covers one call"
+  control:
+    expect: [clear]
+    note: "a one-time value covers one call"
+  unknown:
+    expect: [unknown]
+    note: "a one-time value covers one call"
+- surface: tsx
+  positive:
+    expect: [match]
+    note: "a one-time value covers one call"
+  control:
+    expect: [clear]
+    note: "a one-time value covers one call"
+  unknown:
+    expect: [unknown]
+    note: "a one-time value covers one call"
+-- js/positive/shop.js --
+export function price(x) {
+  return x * 2;
+}
+
+export function tax(x) {
+  return x * 0.1;
+}
+-- js/positive/shop.test.js --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+
+test("price", () => {
+  vi.spyOn(shop, "price").mockReturnValueOnce(10);
+  expect(shop.price(5)).toBe(10);
+});
+-- js/control/shop.js --
+export function price(x) {
+  return x * 2;
+}
+
+export function tax(x) {
+  return x * 0.1;
+}
+-- js/control/shop.test.js --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+
+test("price", () => {
+  vi.spyOn(shop, "price").mockReturnValueOnce(10);
+  shop.price(1);
+  expect(shop.price(5)).toBe(10);
+});
+-- js/unknown/shop.js --
+export function price(x) {
+  return x * 2;
+}
+
+export function tax(x) {
+  return x * 0.1;
+}
+-- js/unknown/shop.test.js --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+import { warm } from "./fakes";
+
+test("price", () => {
+  vi.spyOn(shop, "price").mockReturnValueOnce(10);
+  warm(shop);
+  expect(shop.price(5)).toBe(10);
+});
+-- ts/positive/shop.test.ts --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+
+test("price", () => {
+  vi.spyOn(shop, "price").mockReturnValueOnce(10);
+  expect(shop.price(5)).toBe(10);
+});
+-- ts/positive/shop.ts --
+export function price(x: number) {
+  return x * 2;
+}
+
+export function tax(x: number) {
+  return x * 0.1;
+}
+-- ts/control/shop.test.ts --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+
+test("price", () => {
+  vi.spyOn(shop, "price").mockReturnValueOnce(10);
+  shop.price(1);
+  expect(shop.price(5)).toBe(10);
+});
+-- ts/control/shop.ts --
+export function price(x: number) {
+  return x * 2;
+}
+
+export function tax(x: number) {
+  return x * 0.1;
+}
+-- ts/unknown/shop.test.ts --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+import { warm } from "./fakes";
+
+test("price", () => {
+  vi.spyOn(shop, "price").mockReturnValueOnce(10);
+  warm(shop);
+  expect(shop.price(5)).toBe(10);
+});
+-- ts/unknown/shop.ts --
+export function price(x: number) {
+  return x * 2;
+}
+
+export function tax(x: number) {
+  return x * 0.1;
+}
+-- tsx/positive/shop.test.tsx --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+
+test("price", () => {
+  vi.spyOn(shop, "price").mockReturnValueOnce(10);
+  expect(shop.price(5)).toBe(10);
+});
+-- tsx/positive/shop.tsx --
+export function price(x: number) {
+  return x * 2;
+}
+
+export function tax(x: number) {
+  return x * 0.1;
+}
+-- tsx/control/shop.test.tsx --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+
+test("price", () => {
+  vi.spyOn(shop, "price").mockReturnValueOnce(10);
+  shop.price(1);
+  expect(shop.price(5)).toBe(10);
+});
+-- tsx/control/shop.tsx --
+export function price(x: number) {
+  return x * 2;
+}
+
+export function tax(x: number) {
+  return x * 0.1;
+}
+-- tsx/unknown/shop.test.tsx --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+import { warm } from "./fakes";
+
+test("price", () => {
+  vi.spyOn(shop, "price").mockReturnValueOnce(10);
+  warm(shop);
+  expect(shop.price(5)).toBe(10);
+});
+-- tsx/unknown/shop.tsx --
+export function price(x: number) {
+  return x * 2;
+}
+
+export function tax(x: number) {
+  return x * 0.1;
+}
