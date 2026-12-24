@@ -81,6 +81,7 @@ type Exit struct {
 	Implicit      bool    // raised by a call or expression, with no throw statement
 	Certain       bool    // it happens whenever control gets here
 	GoesOn        *Region // of a caught exit on a path: where the code runs that comes next
+	Handler       *Region // of a caught exit on a path: the handler region that caught it, if any
 }
 
 // bodyControlIncomplete reports whether t has a DeclarationExtent unknown that
