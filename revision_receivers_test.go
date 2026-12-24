@@ -40,6 +40,11 @@ func TestRevisionReceiverAndInputs(t *testing.T) {
 		goList := strings.ReplaceAll(list, "[q]", "[]*Quote{q}")
 		trial("ListWrite", "q:=&Quote{2}\n"+goList+"x:=total(q)", "q=Quote(2)\n"+list+"x=total(q)", "x>0")
 		trial("MixedWrite", "q:=&Quote{2}\n"+fill+"x:=count(q)", "q=Quote(2)\n"+fill+"x=count(q)", "x>0")
+		if edited {
+			g += "func TestBoth(t *testing.T){q:=&Quote{2};x:=both(q);if x<=0{t.Fatal()}}\n"
+		} else {
+			g += "func TestBoth(t *testing.T){q:=&Quote{2};x:=both(q);if x!=2{t.Fatal()}}\n"
+		}
 		g += "func TestCounter(t *testing.T){q:=&Quote{2};x:=count(q);"
 		if edited {
 			g += "if x<=0{t.Fatal()}}\n"
@@ -60,6 +65,7 @@ func (q Quote) total() int {return q.units}
 func (q *Quote) add(n int) {q.units+=n}
 func fill(q *Quote,n int){if q==nil{q=&Quote{}};q.units=n}
 var calls int
+func both(q *Quote) int {calls++; n:=q.units; q.units++; return n}
 func count(q *Quote) int {calls++; return q.units}
 func fill_all(q []*Quote,n int) {q[0].units=n}
 func total(q *Quote) int {return q.units}

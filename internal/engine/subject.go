@@ -17,7 +17,7 @@ const inputLimit = 4096
 
 // A function has a stable syntactic name, but matching syntax cannot
 // establish that the inputs to a replay agree on captured values.
-func operandKey(values []*graph.Value, written map[*graph.Value]bool, parts ...string) (string, bool) {
+func operandKey(values []*graph.Value, written map[*graph.Value]*graph.Operation, parts ...string) (string, bool) {
 	comparable := true
 	remaining := inputLimit
 	var add func(*graph.Value) bool
@@ -26,7 +26,12 @@ func operandKey(values []*graph.Value, written map[*graph.Value]bool, parts ...s
 		if remaining < 0 || v == nil {
 			return false
 		}
-		if written[v] || v.Mutated || v.MemberCall && (v.Receiver == nil || v.Receiver.Unknown || v.Receiver.Killed) {
+		// A single call's own possible effect does not precede its inputs.
+		by, changed := written[v]
+		if changed && (by == nil || len(values) != 1 || by != values[0].Origin) {
+			comparable = false
+		}
+		if v.Mutated || v.MemberCall && (v.Receiver == nil || v.Receiver.Unknown || v.Receiver.Killed) {
 			comparable = false
 		}
 		if op := v.Origin; op != nil && op.Roles != nil {
