@@ -527,7 +527,6 @@ type Operation struct {
 	Effects                                     []*Effect
 	FailureExits                                []Span
 	FailureTypes                                []string
-	AlwaysThrows                                bool
 	Production, Pure, Total, MockSetup, Unknown bool
 	MayBeProduction                             bool // it is not known whether it is part of the tests
 }
