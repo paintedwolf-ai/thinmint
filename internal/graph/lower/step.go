@@ -430,7 +430,8 @@ func (r *reading) failWith(what failure, at syntax.Node, row *frameworks.CheckRo
 		r.recordFailure(r.span(at), check)
 		return
 	case "throw":
-		if check != nil {
+		// A production throw can end a path without asserting its guard.
+		if fn := r.frame.function; check != nil || row.RuntimeFailure && fn.Valid() && r.production(fn) {
 			l.by = byThrow
 		}
 	case "end_function":

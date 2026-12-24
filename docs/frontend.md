@@ -1576,6 +1576,13 @@ with the effect `skip` it says how that leaves:
 | `end_process` | Nothing runs after it. | `exit` |
 | `unknown` | One of these. | |
 
+A row with `effect: failure` and `failure: throw` can mark a runtime exception
+with `runtime_failure: true`, as for Go's `panic` and Python's `sys.exit`.
+In production code its guard controls execution. In test code the same guard
+can state a check. An explicit framework failure such as `pytest.fail` still
+signals a test failure in a helper defined outside the test file.
+A runtime exception cannot also have `recorded: true`.
+
 `throws` is the full name of the type that is thrown. A table states it for all its
 rows, and a row can have its own. Whether a handler catches the failure follows from
 the bases of that type, and without `throws` it is unknown. `derives` in the header gives
