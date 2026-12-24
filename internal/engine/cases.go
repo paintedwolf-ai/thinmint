@@ -181,24 +181,24 @@ func preserves(old, next domain, candidates []answer) bool {
 	return true
 }
 
-func (c *change) replay(x answer, before bool) query.Truth {
+func (proof *arena) replayChange(c *change, x answer, before bool) query.Truth {
 	a, ok := requirements(c.before)
 	if !ok {
 		return query.Unknown
 	}
 	if before {
-		return a.replay(x)
+		return proof.checkedReplay(c.before, a.subject, x, a.replay(x))
 	}
 	b, ok := requirementsWithType(c.after, a.kind)
 	if !ok || !sameSubject(a.subject, b.subject) {
 		return query.Unknown
 	}
-	return b.replay(x)
+	return proof.checkedReplay(c.after, b.subject, x, b.replay(x))
 }
 
 // delta compares two revisions of a test. A check that looks removed may only
 // be out of sight, so known is false when either side can hide one.
-func delta(before, after *graph.Test) (c *change, known bool) {
+func (proof *arena) delta(before, after *graph.Test) (c *change, known bool) {
 	if before.Skipped || before.Lang != after.Lang {
 		return nil, true
 	}
@@ -218,12 +218,19 @@ func delta(before, after *graph.Test) (c *change, known bool) {
 	if !preserves(a, b, values) {
 		return c, true
 	}
+	seen := map[answer]bool{}
 	for _, x := range values {
-		if a.replay(x) != query.False || b.replay(x) != query.True || len(x.Raw) > 4096 {
+		if seen[x] || a.replay(x) != query.False || b.replay(x) != query.True || len(x.Raw) > 4096 {
+			continue
+		}
+		seen[x] = true
+		if _, blocked := replayGapFor(proof, after, b.subject, x); blocked {
+			c.uncertainValues = true
 			continue
 		}
 		v := x.value()
 		if y, valid := literal(v); valid && x == y {
+			c.uncertainValues = false
 			c.alternatives = []*graph.Value{v}
 			break
 		}

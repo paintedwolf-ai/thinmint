@@ -711,7 +711,7 @@ func replayConstraintObservation(a *arena, v *constraintObservation) (answer, re
 	if !ok {
 		return answer{}, replayGap{reason: "no other result is confirmed to pass every check"}, false
 	}
-	if gap, blocked := replayGapFor(a, owner, subject, ans.Kind); blocked {
+	if gap, blocked := replayGapFor(a, owner, subject, ans); blocked {
 		return answer{}, gap, false
 	}
 	return ans, replayGap{}, true

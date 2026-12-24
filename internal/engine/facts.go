@@ -254,11 +254,9 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			if !ok {
 				return query.Unknown
 			}
-			res := a.consistent(v, other.(*graph.Value), ans)
-			if res == query.True {
-				a.answers[name+":"+x[1].(*node).ID+":"+x[2].(*node).ID] = ans
-			}
-			return res
+			subject := other.(*graph.Value)
+			key := name + ":" + x[1].(*node).ID + ":" + x[2].(*node).ID
+			return a.recordScalar(key, v, subject, ans, a.consistent(v, subject, ans))
 		case "wide_tolerance":
 			return wideTolerance(v, other.(*graph.Check))
 		case "accepts_iteration":
@@ -285,11 +283,9 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return res
 		case "accepts":
 			mode := x[2].(string)
-			ans, tr := replacementTruth(v, other.(*graph.Value), mode)
-			if tr == query.True {
-				a.answers[name+":"+x[1].(*node).ID+mode] = ans
-			}
-			return tr
+			subject := other.(*graph.Value)
+			ans, tr := replacementTruth(v, subject, mode)
+			return a.recordScalar(name+":"+x[1].(*node).ID+mode, v, subject, ans, tr)
 		case "same_operation", "same_setup", "distinct_inputs":
 			return compareCases(v, other.(*graph.Test), name)
 		}
@@ -552,7 +548,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		if !ok {
 			return query.Unknown
 		}
-		return v.replay(val, name == "accepts_before")
+		return a.replayChange(v, val, name == "accepts_before")
 	}
 	return query.Unknown
 }
