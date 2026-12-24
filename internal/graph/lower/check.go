@@ -238,10 +238,25 @@ func (r *reading) decide(s checks.Step, c *graph.Check, condition *graph.Value) 
 		if c.Kind == "constant" && (c.Variant == "always_true" || !open.live()) {
 			return
 		}
+		if !open.live() && r.writtenComparison(c.Span, condition) {
+			return
+		}
 	}
 	if failing(s.Row) && r.now.live() {
 		r.mayFail(s, c)
 	}
+}
+
+func (r *reading) writtenComparison(at graph.Span, condition *graph.Value) bool {
+	if !decides(condition) || len(condition.Args) != 2 {
+		return false
+	}
+	for _, operand := range condition.Args {
+		if !r.about[operand].written || !encloses(at, operand.Span) {
+			return false
+		}
+	}
+	return true
 }
 
 // mayFail notes that a check can end the code around it.
