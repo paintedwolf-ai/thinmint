@@ -20,6 +20,7 @@ type path struct {
 	swallowed bool     // a handler took a failed check
 	handled   bool     // a handler took a failure
 	mayCatch  bool     // it also stands for paths on which a handler took the failure of a call
+	visited   bool     // the path passed through a loop
 	turned    *turn
 }
 
@@ -317,7 +318,9 @@ func (w *ways) recordOn(p *path, what any) {
 	}
 	p.last = p.last.then(what)
 	switch what.(type) {
-	case *graph.Check, *graph.Exit, caught, *graph.Visit:
+	case *graph.Visit:
+		p.visited = true
+	case *graph.Check, *graph.Exit, caught:
 		p.seen = w.history.after(p.seen, what)
 		w.changed(nil)
 	}
@@ -374,7 +377,7 @@ func (w merging) merge(f flow) flow {
 		p.known = w.relevant(f.env, p.known, known)
 		k := w.likeness(p, p.known.id())
 		if i, ok := at[k]; ok {
-			out[i].last, out[i].turned, out[i].mayCatch = out[i].last.or(p.last), out[i].turned.or(p.turned), out[i].mayCatch || p.mayCatch
+			out[i].last, out[i].turned, out[i].mayCatch, out[i].visited = out[i].last.or(p.last), out[i].turned.or(p.turned), out[i].mayCatch || p.mayCatch, out[i].visited || p.visited
 			continue
 		}
 		at[k] = len(out)
@@ -404,27 +407,36 @@ func (w merging) merge(f flow) flow {
 // differ from it only in failures of calls that a handler took. It is only asked
 // where the paths are too many, since it forgets which calls these were.
 func (w merging) withoutFailures(paths []path) []path {
-	like := func(p path) likeness {
+	base := func(p path) likeness {
 		k := w.likeness(p, p.known.id())
 		k.seen, k.handled = w.history.plain(p.seen), false
-		// A non-unknown path is doubted only by caught implicit failures; an
-		// undoubted path with the same plain history already reaches this point.
-		if !p.unknown && p.seen != k.seen {
-			k.doubted = false
-		}
 		return k
 	}
 	w.history.index()
 	at := map[likeness]int{}
 	for i, p := range paths {
 		if p.seen == w.history.plain(p.seen) {
-			at[like(p)] = i
+			at[base(p)] = i
 		}
+	}
+	find := func(p path) (int, bool) {
+		k := base(p)
+		if of, ok := at[k]; ok {
+			return of, true
+		}
+		// A non-unknown path whose doubt came from caught implicit failures can
+		// also merge into an undoubted plain path with the same plain history.
+		if !p.unknown && p.seen != k.seen && k.doubted {
+			k.doubted = false
+			of, ok := at[k]
+			return of, ok
+		}
+		return 0, false
 	}
 	stands := map[int]*path{}
 	out := make([]path, 0, len(paths)) // the ones that stand for others do not move
 	for i, p := range paths {
-		if of, ok := at[like(p)]; !ok || of == i {
+		if of, ok := find(p); !ok || of == i {
 			out = append(out, p)
 			if ok {
 				stands[of] = &out[len(out)-1]
@@ -432,9 +444,9 @@ func (w merging) withoutFailures(paths []path) []path {
 		}
 	}
 	for i, p := range paths {
-		if of, ok := at[like(p)]; ok && of != i {
+		if of, ok := find(p); ok && of != i {
 			o := stands[of]
-			o.last, o.turned, o.mayCatch = o.last.or(p.last), o.turned.or(p.turned), true
+			o.last, o.turned, o.mayCatch, o.visited = o.last.or(p.last), o.turned.or(p.turned), true, o.visited || p.visited
 		}
 	}
 	return out
@@ -462,7 +474,7 @@ func (w merging) collapse(paths []path) []path {
 			o.unknown = true
 			o.seen = w.history.after(min(o.seen, p.seen), max(o.seen, p.seen))
 		}
-		o.last, o.known, o.mayCatch = o.last.or(p.last), w.shared(o.known, p.known), o.mayCatch || p.mayCatch
+		o.last, o.known, o.mayCatch, o.visited = o.last.or(p.last), w.shared(o.known, p.known), o.mayCatch || p.mayCatch, o.visited || p.visited
 		o.unknown, o.doubted, o.failed = o.unknown || p.unknown, o.doubted || p.doubted, min(o.failed, p.failed)
 		o.turned = o.turned.or(p.turned)
 		o.swallowed, o.handled = o.swallowed && p.swallowed, o.handled || p.handled
@@ -528,7 +540,7 @@ next:
 			if i, ok := at[k]; ok {
 				if o := out[i].choiceOf(c.of); o != nil && o.truth != c.truth {
 					out[i].known = w.without(out[i].known, o)
-					out[i].last, out[i].turned, out[i].mayCatch = out[i].last.or(p.last), out[i].turned.or(p.turned), out[i].mayCatch || p.mayCatch
+					out[i].last, out[i].turned, out[i].mayCatch, out[i].visited = out[i].last.or(p.last), out[i].turned.or(p.turned), out[i].mayCatch || p.mayCatch, out[i].visited || p.visited
 					continue next
 				}
 			}
