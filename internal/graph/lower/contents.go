@@ -460,7 +460,7 @@ func (w spread) placed(v, by *graph.Value) (out []*slot) {
 		if w.now.env.kept(h.slot) != h.root || slices.Contains(out, h.slot) {
 			continue
 		}
-		if h.root == v {
+		if h.root == v || w.about[h.root].stands == v {
 			out = append(out, h.slot)
 		} else if h.root.Kind == graph.JoinKind {
 			w.lose(h.slot, by)

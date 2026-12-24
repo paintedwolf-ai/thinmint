@@ -83,28 +83,38 @@ class Roles(unittest.TestCase):
 }
 
 func TestDiagnosticTracingCountsChecksOnceAcrossOperations(t *testing.T) {
-	files := map[string]string{"test_readout.py": "def test_readout():\n    assert len(values()) == 2\n    assert 1 == 1\n"}
-	scanRevisions(t, files, files)
-	p := bundledPlanForTests(t)
-	r, err := engine.Scan(p, engine.Options{Diagnostics: true, Severity: "high"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	b := r.Breakdown()
-	totals := b.Languages["py"]["pytest"]
-	// len(values()) is closed (Complete=true), while unresolved values() stays
-	// open (Complete=false), yielding 1 ClosedOperation across 2 Operations.
-	if totals == nil || totals.Checks != 2 || totals.TracedChecks != 1 || totals.Independent != 2 || totals.Operations != 2 || totals.ClosedOperations != 1 || len(b.Observations) != 2 {
-		t.Fatalf("counts %+v observations %+v", totals, b.Observations)
-	}
-	completeByKind := map[string]bool{}
-	for _, o := range b.Observations {
-		if o.Check == nil || o.Check.Line != 2 || o.Check.Path != o.Operation.Path || o.Check.Path != o.Declaration.Path {
-			t.Fatalf("inconsistent trace %+v", o)
-		}
-		completeByKind[o.Kind] = o.Complete
-	}
-	if len(completeByKind) != 2 || !completeByKind["equality"] || completeByKind["cardinality"] {
-		t.Fatalf("expected closed equality on len(...) and open cardinality on unresolved values(), got %v", completeByKind)
+	for _, tc := range []struct {
+		operand, inner string
+		closed         int
+	}{
+		{"values()", "cardinality", 0},
+		{"[i for i in values()]", "relationship", 1},
+	} {
+		t.Run(tc.operand, func(t *testing.T) {
+			files := map[string]string{"test_readout.py": "def test_readout():\n    assert len(" + tc.operand + ") == 2\n    assert 1 == 1\n"}
+			scanRevisions(t, files, files)
+			p := bundledPlanForTests(t)
+			r, err := engine.Scan(p, engine.Options{Diagnostics: true, Severity: "high"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			b := r.Breakdown()
+			totals := b.Languages["py"]["pytest"]
+			// Only the comprehension guarantees a built-in list. Both calls to values remain open.
+			if totals == nil || totals.Checks != 2 || totals.TracedChecks != 1 || totals.Independent != 2 || totals.Operations != 2 || totals.ClosedOperations != tc.closed || len(b.Observations) != 2 {
+				t.Fatalf("counts %+v observations %+v", totals, b.Observations)
+			}
+			completeByKind := map[string]bool{}
+			for _, o := range b.Observations {
+				if o.Check == nil || o.Check.Line != 2 || o.Check.Path != o.Operation.Path || o.Check.Path != o.Declaration.Path {
+					t.Fatalf("inconsistent trace %+v", o)
+				}
+				completeByKind[o.Kind] = o.Complete
+			}
+			want := map[string]bool{"equality": tc.closed == 1, tc.inner: false}
+			if !reflect.DeepEqual(completeByKind, want) {
+				t.Fatalf("got %v, want %v", completeByKind, want)
+			}
+		})
 	}
 }

@@ -1,0 +1,52 @@
+obligation: "Only a pure, total call can be dismissed on the strength of its overwritten result. Measuring an object can itself change the state a test observes."
+pairs:
+- surface: py
+  rule: T612
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/prod.py --
+def measure(items):
+    return len([items])
+-- py/positive/test_measure.py --
+from prod import measure
+
+
+def test_measure():
+    n = measure([])
+    n = 2
+    assert n == 2
+-- py/control/prod.py --
+def measure(items):
+    return len([items])
+-- py/control/test_measure.py --
+from prod import measure
+
+
+def test_measure():
+    n = measure([])
+    assert n == 1
+    n = 2
+    assert n == 2
+-- py/unknown/prod.py --
+class Meter(list):
+    def __len__(self):
+        self.read = True
+        return 1
+
+
+def measure(items):
+    return len(items)
+-- py/unknown/test_measure.py --
+from prod import Meter, measure
+
+
+def test_measure():
+    items = Meter()
+    n = measure(items)
+    n = 2
+    assert n == 2
+    assert items.read
