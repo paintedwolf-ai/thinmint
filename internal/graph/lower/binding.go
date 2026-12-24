@@ -266,17 +266,27 @@ func (b binder) store(t syntax.Node, v *graph.Value) {
 	}
 	object = b.pointee(object)
 	b.element(object, keys)
-	if v != nil {
-		b.stored[v] = true
-	}
 	if name, ok := b.keyName(keys); ok {
+		if v != nil {
+			b.stored[v] = true
+		}
 		b.write(object, name, v)
 		return
 	}
-	if v != nil && !slices.Contains(b.storedBy[object], v) {
+	b.rememberStored(object, v)
+	spread{&b.state}.mutated(object)
+}
+
+// rememberStored records that v was stored into object without a static member
+// slot carrying v directly, so escape analysis and closing still see v.
+func (b binder) rememberStored(object, v *graph.Value) {
+	if v == nil {
+		return
+	}
+	b.stored[v] = true
+	if !slices.Contains(b.storedBy[object], v) {
 		b.storedBy[object] = append(b.storedBy[object], v)
 	}
-	spread{&b.state}.mutated(object)
 }
 
 // assign writes a member, or tells a double what to do.
@@ -301,12 +311,7 @@ func (b binder) assign(t syntax.Node, object, v *graph.Value) {
 		return
 	}
 	if !b.plainAttribute(object, name) {
-		if v != nil {
-			b.stored[v] = true
-			if !slices.Contains(b.storedBy[object], v) {
-				b.storedBy[object] = append(b.storedBy[object], v)
-			}
-		}
+		b.rememberStored(object, v)
 		by := cmp.Or(v, object)
 		old := b.now.env.get(b.memberSlot(object, name))
 		deps := slices.DeleteFunc([]*graph.Value{v, old, object}, func(x *graph.Value) bool { return x == nil })
@@ -330,23 +335,20 @@ func (w *state) plainAttribute(object *graph.Value, name string) bool {
 	if len(class.All(syntax.PartBases)) > 0 || len(class.All(syntax.PartAnnotations)) > 0 {
 		return false
 	}
+	intercepts := func(mn string) bool {
+		return mn == name || slices.Contains(w.rules.MemberDynamic, mn) || slices.Contains(w.rules.MemberWriteHooks, mn)
+	}
 	for _, m := range class.All(syntax.PartMembers) {
-		switch m.Kind() {
-		case syntax.Binding:
+		if m.Kind() == syntax.Binding {
 			for _, tgt := range m.All(syntax.PartTargets) {
-				if tgt.Kind() != syntax.Name || tgt.Name() == name {
+				if tgt.Kind() != syntax.Name || intercepts(tgt.Name()) {
 					return false
 				}
 			}
-		case syntax.Function:
-			mn := m.Name()
-			if mn == name || slices.Contains(w.rules.MemberDynamic, mn) || slices.Contains(w.rules.MemberWriteHooks, mn) {
-				return false
-			}
-		default:
-			if m.Name() == name {
-				return false
-			}
+			continue
+		}
+		if intercepts(m.Name()) {
+			return false
 		}
 	}
 	return true
