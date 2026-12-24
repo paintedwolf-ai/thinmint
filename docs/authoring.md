@@ -64,7 +64,7 @@ Pass the directory to `rules validate`, `rules test` or `--rules-file`. Only lis
 
 `test.reached(test, value)` holds when an unknown call or closure assignment may touch the value. It is unknown under any construct or declaration unknown, so `not call: [test.reached, test, item.subject]` supports a claim about every check on one result. A path's `assumptions` are the unknown calls it passes. For a local claim, use the narrowest relation that can refute it. For instance, `consistent(test, check.subject, check.expected)` tests whether the expected literal passes the other modeled checks of that result. An unresolved dependent check withholds the claim.
 
-For numeric comparisons, `alternatives(test, value)` requires two distinct admissible values. `file_constant(test, value)` requests a concrete common answer across supported direct checks on a resolved production definition. Use the latter with a typed value witness. For families, `accepts_family(family, constant)` replays one answer across the whole family. These facts are available in either module syntax.
+For numeric comparisons, `alternatives(test, value)` requires two distinct admissible values. `file_constant(test, value)` requests a concrete common answer across checks in this file that use a resolved production result as a direct operand. An optional or unsupported check on that definition leaves the answer unknown. Use the latter with a typed value witness. For families, `accepts_family(family, constant)` replays one answer across the whole family. These facts are available in either module syntax.
 
 See [replacement strategies](substitutions.md) for replay across cases.
 
