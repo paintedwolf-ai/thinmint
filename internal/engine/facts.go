@@ -536,6 +536,9 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		case "exit_check":
 			chk := other.(*graph.Check)
 			return truth(v.Check != nil && v.Check == chk)
+		case "exit_within_check":
+			chk := other.(*graph.Check)
+			return truth(graph.ExitWithinCheck(v, chk))
 		case "precedes_in_region":
 			chk := other.(*graph.Check)
 			if v.Region == nil || chk == nil {
