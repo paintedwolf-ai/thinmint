@@ -51,7 +51,6 @@ func rulePairs() []rulePair {
 		revision("T651", "x=bump(1)\nassert x == 2", "x=bump(1)\nassert x == x", "x=bump(1)\nassert x == 2"),
 		revision("T652", "assert bump(1) == 2", "if muted:\n    return\nassert bump(1) == 2", "if False:\n    return\nassert bump(1) == 2"),
 		revision("T653", "assert bump(1) > 1", "assert bump(1) >= 1", "assert bump(1) > 1"),
-		// T603 retired.
 		example("T605", "assert bump(1) == bump(1)", "assert bump(1) == 2"),
 		example("T612", "x=bump(1)\nx=2\nassert x == 2", "x=bump(1)\nassert x == 2\nx=2"),
 		{"T621", "test_T621.py", "", "from lib import fetch\n" + pythonCase("rows = fetch()\nfor item in rows:\n    assert item"), "from lib import fetch\n" + pythonCase("rows = fetch()\nassert rows\nfor item in rows:\n    assert item")},
