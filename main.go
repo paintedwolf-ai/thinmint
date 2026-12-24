@@ -489,6 +489,23 @@ func incomplete(r *engine.Run, gate bool) error {
 	return nil
 }
 
+// Observation witnesses describe the independent expectation as well as
+// the replayed value. Keep that detail in text and code-scanning messages.
+func witnessDetail(f *engine.Finding) string {
+	w := f.Witness
+	value, validated := w.Example()
+	if w != nil && w.Type == "observation_trace" && w.Value != "" {
+		value = w.Value
+		if validated && w.ValidatedValue == "" {
+			value += `""`
+		}
+	}
+	if value == f.Evidence {
+		return ""
+	}
+	return value
+}
+
 func witnessScope(f *engine.Finding) string {
 	if f.Witness != nil && f.Witness.Assumptions != "" {
 		return f.Witness.Assumptions
@@ -534,11 +551,11 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 			if explain {
 				fmt.Fprintf(w, "    %s\n", f.ID)
 			}
-			if f.Witness != nil && f.Witness.Value != "" && f.Witness.Value != f.Evidence {
+			if detail := witnessDetail(&f.Finding); detail != "" {
 				if explain {
-					fmt.Fprintf(w, "    %s %q\n", f.Witness.Type, f.Witness.Value)
+					fmt.Fprintf(w, "    %s %s\n", f.Witness.Type, terminal(detail))
 				} else if f.Witness.Type != "source_span" {
-					fmt.Fprintf(w, "    example: %s\n", terminal(f.Witness.Value))
+					fmt.Fprintf(w, "    example: %s\n", terminal(detail))
 				}
 			}
 			for _, extra := range f.Additional {
