@@ -285,6 +285,7 @@ func (c call) apply(fn *closure) *graph.Value {
 	}
 	v := c.operation()
 	c.describe(v.Origin, fn.node, s)
+	v.Origin.HiddenCalls = inTest && s.calls && c.live()
 	if len(c.standing.begun) > 0 {
 		v.Origin.Total, v.Origin.Pure = false, false // it may call a double
 	}
