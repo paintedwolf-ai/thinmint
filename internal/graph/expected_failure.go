@@ -149,3 +149,24 @@ func (t *Test) leavesBehind(ex *Exit, c *Check) bool {
 	}
 	return false
 }
+
+// ExitWithinCheck reports whether ex occurred while evaluating an expression
+// inside c itself (either ex's own span or an enclosing helper call-site span
+// lies within c's source span).
+func ExitWithinCheck(ex *Exit, c *Check) bool {
+	if ex == nil || c == nil || c.Span.Path == "" {
+		return false
+	}
+	within := func(s Span) bool {
+		return s.Path == c.Span.Path && c.Span.Start <= s.Start && s.End <= c.Span.End
+	}
+	if within(ex.Span) {
+		return true
+	}
+	for r := ex.Region; r != nil; r = r.Parent {
+		if r.Kind == "helper" && within(r.Span) {
+			return true
+		}
+	}
+	return false
+}

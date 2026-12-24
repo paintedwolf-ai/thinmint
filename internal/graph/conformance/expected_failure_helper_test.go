@@ -348,3 +348,178 @@ func TestDeadAfterReturn(t *testing.T) {
 		})
 	}
 }
+
+func TestEscapedCallableChecksT409(t *testing.T) {
+	t.Parallel()
+	plan := *pairPlan(t)
+
+	cases := []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		{
+			name: "decorated callback with context block before assert withholds T409",
+			files: map[string]string{
+				"test_cb.py": `
+def test_registered_handler(app, client, ctx):
+    @app.route("/")
+    def index():
+        with ctx:
+            pass
+        assert app.ready is not None
+        return ""
+
+    res = client.get("/")
+    assert res == ""
+`,
+			},
+			want: "unknown",
+		},
+		{
+			name: "callable assigned to mock side_effect withholds T409",
+			files: map[string]string{
+				"test_mock.py": `
+from unittest import mock
+
+def test_side_effect(target):
+    m = mock.MagicMock()
+
+    def impl(x):
+        if x is ValueError:
+            raise x
+        return x
+
+    m.side_effect = impl
+    res = target(m)
+    assert res == 1
+`,
+			},
+			want: "unknown",
+		},
+		{
+			name: "unescaped undecorated local function still matches T409",
+			files: map[string]string{
+				"test_unused.py": `
+def test_unused():
+    def never_called(x):
+        assert x == 1
+
+    assert 1 + 1 == 2
+`,
+			},
+			want: "match",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, detail, r := answer(plan, pair{Surface: "py", Rule: "T409"}, &pairCase{Expect: []string{tc.want}, files: tc.files})
+			if got != tc.want {
+				t.Errorf("got %s, want %s: %s [%s]", got, tc.want, detail, r.reasons())
+			}
+		})
+	}
+}
+
+func TestExitWithinCheckT409(t *testing.T) {
+	t.Parallel()
+	plan := *pairPlan(t)
+
+	cases := []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		{
+			name: "assert calling raising function directly inside pytest.raises clears T409",
+			files: map[string]string{
+				"markup.py": `
+def render(s):
+    if "[/]" in s:
+        raise ValueError("bad markup")
+    return s
+`,
+				"test_markup.py": `
+import pytest
+from markup import render
+
+def test_markup_error():
+    with pytest.raises(ValueError):
+        assert render("foo[/]")
+`,
+			},
+			want: "clear",
+		},
+		{
+			name: "assert calling unconditionally raising function inside pytest.raises clears T409",
+			files: map[string]string{
+				"markup.py": `
+def render_bad(s):
+    raise ValueError("bad markup")
+`,
+				"test_markup.py": `
+import pytest
+from markup import render_bad
+
+def test_markup_error():
+    with pytest.raises(ValueError):
+        assert render_bad("foo[/]")
+`,
+			},
+			want: "clear",
+		},
+		{
+			name: "separate assert after raising call inside pytest.raises still matches T409",
+			files: map[string]string{
+				"markup.py": `
+def render(s):
+    if "[/]" in s:
+        raise ValueError("bad markup")
+    return s
+`,
+				"test_markup.py": `
+import pytest
+from markup import render
+
+def test_markup_error():
+    with pytest.raises(ValueError):
+        res = render("foo[/]")
+        assert res
+`,
+			},
+			want: "match",
+		},
+		{
+			name: "follow-up assert on next line after assert render still matches T409",
+			files: map[string]string{
+				"markup.py": `
+def render(s):
+    if "[/]" in s:
+        raise ValueError("bad markup")
+    return s
+`,
+				"test_markup.py": `
+import pytest
+from markup import render
+
+def test_markup_error():
+    x = 1
+    with pytest.raises(ValueError):
+        assert render("foo[/]")
+        assert x == 1
+`,
+			},
+			want: "match",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, detail, r := answer(plan, pair{Surface: "py", Rule: "T409"}, &pairCase{Expect: []string{tc.want}, files: tc.files})
+			if got != tc.want {
+				t.Errorf("got %s, want %s: %s [%s]", got, tc.want, detail, r.reasons())
+			}
+		})
+	}
+}

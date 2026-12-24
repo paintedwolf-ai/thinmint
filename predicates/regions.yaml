@@ -23,7 +23,10 @@ predicates:
           from: r.exits
           as: ex
           where:
-            fact: [precedes_in_region, ex, c]
+            all:
+            - fact: [precedes_in_region, ex, c]
+            - not:
+                fact: [exit_within_check, ex, c]
 - name: check.in_handler_or_cleanup
   params:
   - t: Test
@@ -84,7 +87,10 @@ predicates:
                 from: p.exits
                 as: ex
                 where:
-                  fact: [precedes_in_region, ex, c]
+                  all:
+                  - fact: [precedes_in_region, ex, c]
+                  - not:
+                      fact: [exit_within_check, ex, c]
 - name: check.helper_under_expected_failure
   params:
   - t: Test
