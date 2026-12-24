@@ -209,7 +209,7 @@ TEST_CASE("narrow_other_wrapper") { CHECK(price(1.0) == Money(1.2)); }
 test("unknown_close", () => { expect(price(1.0)).toBeCloseTo(1.2, 0); });
 test("narrow_exact", () => { expect(price(1.0)).toBe(1.2); });
 `},
-		{"pytest", map[string]string{"calc.py": "def price(x): return x * 1.2\n"}, "test_prices.py", `from calc import price
+		{"pytest", map[string]string{"calc.py": "def price(x): return x * 1.2\ndef tiny(): return 5e-13\n"}, "test_prices.py", `from calc import price, tiny
 from pytest import approx
 
 def test_wide_boundary():
@@ -222,13 +222,13 @@ def test_narrow_reversed():
     assert approx(12, rel=0.1, abs=0) == price(10)
 
 def test_wide_abs_none():
-    assert price(1) == approx(5e-13, abs=None, rel=0)
+    assert tiny() == approx(5e-13, abs=None, rel=0)
 
 def test_narrow_abs_zero():
-    assert price(1) == approx(5e-13, abs=0, rel=0)
+    assert tiny() == approx(5e-13, abs=0, rel=0)
 
 def test_unknown_negated():
-    assert price(10) != approx(12, abs=3)
+    assert price(5) != approx(12, abs=3)
 `},
 		{"unittest", map[string]string{"calc.py": "def price(x): return x * 1.2\n"}, "test_prices.py", `import unittest
 from calc import price
@@ -254,6 +254,10 @@ func Test_wide_delta(t *testing.T) { assert.InDelta(t, 1.2, Price(1.0), 2.0) }
 func Test_wide_boundary(t *testing.T) { assert.InDelta(t, 12.0, Price(10.0), 2.0) }
 
 func Test_narrow_delta(t *testing.T) { assert.InDelta(t, 12.0, Price(10.0), 1.0) }
+
+func Test_wide_method(t *testing.T) { assert.New(t).InDelta(12.0, Price(10.0), 2.0) }
+
+func Test_narrow_method(t *testing.T) { assert.New(t).InDelta(12.0, Price(10.0), 1.0) }
 
 func Test_unknown_epsilon(t *testing.T) { assert.InEpsilon(t, 1.2, Price(1.0), 2.0) }
 

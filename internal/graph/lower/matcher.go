@@ -131,7 +131,16 @@ func tolerant(c *graph.Check, s checks.Step, subject *graph.Value, operands []*g
 			return false
 		}
 	}
-	if i != len(operands) || expected == 0 || absolute == 0 || relative != 0 && s.Row.Combines != "max" {
+	if i != len(operands) || expected == 0 || absolute == 0 {
+		return false
+	}
+	// An absent optional argument must not turn a combined row into an
+	// absolute check. The row supplies defaults where they are known.
+	combination := ""
+	if relative != 0 {
+		combination = "max"
+	}
+	if s.Row.Combines != combination {
 		return false
 	}
 	c.Kind, c.Limits = "allclose", limits
