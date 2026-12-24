@@ -23,7 +23,6 @@ var published = map[string]struct{ module, dir string }{
 	"python":     {"github.com/tree-sitter/tree-sitter-python", "src"},
 	"ruby":       {"github.com/tree-sitter/tree-sitter-ruby", "src"},
 	"rust":       {"github.com/tree-sitter/tree-sitter-rust", "src"},
-	"swift":      {"github.com/alex-pinkus/tree-sitter-swift", "src"},
 	"tsx":        {"github.com/tree-sitter/tree-sitter-typescript", "tsx/src"},
 	"typescript": {"github.com/tree-sitter/tree-sitter-typescript", "typescript/src"},
 }
@@ -164,6 +163,7 @@ func (m *mapping) reads(r *rule, seen map[string]bool) bool {
 }
 
 func TestMappingsReadWhatGrammarsAllow(t *testing.T) {
+	used := map[string]bool{}
 	for name, load := range mappings {
 		t.Run(name, func(t *testing.T) {
 			m, err := load()
@@ -174,6 +174,7 @@ func TestMappingsReadWhatGrammarsAllow(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			used[f.Grammar] = true
 			types := nodeTypes(t, f.Grammar)
 			for _, x := range neverRead(m, types) {
 				t.Errorf("%s is never read", x)
@@ -192,5 +193,10 @@ func TestMappingsReadWhatGrammarsAllow(t *testing.T) {
 				t.Errorf("got %q, want %q", got, want)
 			}
 		})
+	}
+	for name := range grammars {
+		if !used[name] {
+			t.Errorf("no mapping uses grammar %s", name)
+		}
 	}
 }

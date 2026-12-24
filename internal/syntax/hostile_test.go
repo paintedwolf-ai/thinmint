@@ -486,9 +486,11 @@ func TestCodecsKnowWhatGrammarsAllow(t *testing.T) {
 		"js_template of template_string: template_substitution":  "a case above reads a text with a hole",
 	}
 	used := map[string]bool{}
+	decoded := map[string]bool{}
 	for name := range mappings {
 		_, a := surveyed(t, name)
 		for codec, kinds := range a.decoded {
+			decoded[codec] = true
 			for kind := range kinds {
 				for k := range a.children(kind) {
 					if c := codecs[codec]; c.knows == holes || slices.Contains(strings.Fields(c.knows), k) {
@@ -500,6 +502,11 @@ func TestCodecsKnowWhatGrammarsAllow(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+	for name := range codecs {
+		if !decoded[name] {
+			t.Errorf("no mapping uses codec %s", name)
 		}
 	}
 	for x := range unknown {
