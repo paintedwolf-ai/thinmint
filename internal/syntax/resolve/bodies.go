@@ -13,15 +13,21 @@ import (
 // that is known. complete is false if there may be others.
 func (p *Program) Functions(n syntax.Node) (fns []syntax.Node, complete bool, assumed []Assumption) {
 	q := p.query()
-	fns, complete = q.functions(n, map[syntax.Node]bool{})
+	fns, complete = q.functions(callTarget{at: n}, map[callTarget]bool{})
 	return fns, complete, q.relied.Items()
 }
 
-func (q *query) functions(n syntax.Node, seen map[syntax.Node]bool) (fns []syntax.Node, complete bool) {
-	if !n.Valid() || seen[n] {
+type callTarget struct {
+	at      syntax.Node
+	through syntax.Node // exact class whose assigned method was read, if known
+}
+
+func (q *query) functions(target callTarget, seen map[callTarget]bool) (fns []syntax.Node, complete bool) {
+	n := target.at
+	if !n.Valid() || seen[target] {
 		return nil, false
 	}
-	seen[n] = true
+	seen[target] = true
 	switch n.Kind() {
 	case syntax.Function, syntax.Lambda:
 		return []syntax.Node{n}, true
@@ -39,12 +45,12 @@ func (q *query) functions(n syntax.Node, seen map[syntax.Node]bool) (fns []synta
 	}
 	id := q.identity(n)
 	if id.Outcome == Definite && id.Decl.Kind() == syntax.Function {
-		fns, complete = q.bodies(n, id)
+		fns, complete = q.bodies(n, id, target.through)
 		if id.assumes(AnnotationKeeps) {
 			complete = false
 		}
 		for _, w := range id.Writes {
-			add(q.functions(q.written(w), seen))
+			add(q.functions(q.assignedCall(n, w), seen))
 			complete = false // the assignment may not have run
 		}
 		if n.Kind() == syntax.Member && q.fileOf(id.Decl).swaps() {
@@ -52,7 +58,7 @@ func (q *query) functions(n syntax.Node, seen map[syntax.Node]bool) (fns []synta
 			complete = complete && known && !q.misses(q.fileOf(n))
 			for _, d := range others {
 				if d.kind != function {
-					add(q.functions(d.value, seen))
+					add(q.functions(callTarget{at: d.value}, seen))
 					complete = false
 				}
 			}
@@ -69,13 +75,51 @@ func (q *query) functions(n syntax.Node, seen map[syntax.Node]bool) (fns []synta
 		writes, complete = append(slices.Clone(writes), others...), complete && known
 	}
 	for _, w := range writes {
-		add(q.functions(w.gives(), seen))
+		add(q.functions(callTarget{at: w.gives()}, seen))
 	}
 	for _, w := range id.Writes {
-		add(q.functions(q.written(w), seen))
+		add(q.functions(q.assignedCall(n, w), seen))
 		complete = false
 	}
 	return fns, complete
+}
+
+// In a write like self.run = self.work, both members belong to the same
+// receiver. An exact class can see writes on its ancestors, not its siblings.
+func (q *query) assignedCall(read, write syntax.Node) callTarget {
+	t := callTarget{at: q.written(write)}
+	if read.Kind() != syntax.Member || !read.One(syntax.PartObject).Valid() || !t.at.Valid() || t.at.Kind() != syntax.Member {
+		return t
+	}
+	left, right := write.One(syntax.PartObject), t.at.One(syntax.PartObject)
+	if !left.Valid() || !right.Valid() || left.Kind() != syntax.Name || right.Kind() != syntax.Name {
+		return t
+	}
+	f := q.fileOf(write)
+	owner := q.selfClass(f, left)
+	if !owner.Valid() || owner != q.selfClass(f, right) {
+		return t
+	}
+	if b := q.identity(left).Binding; b.Name == "" || b != q.identity(right).Binding {
+		return t
+	}
+	of := q.holder(read.One(syntax.PartObject))
+	if of.Outcome != Definite || of.Decl.Kind() != syntax.Class || of.flags&flagItself == 0 || of.from == current || q.misses(f) {
+		return t
+	}
+	steps := q.lineage(of.Decl)
+	for _, s := range steps {
+		if len(s.parts) == 0 && s.base.Outcome == Unknown {
+			return t
+		}
+	}
+	if slices.ContainsFunc(steps, func(s step) bool { return s.has(owner) }) {
+		t.through = of.Decl
+		for _, s := range steps {
+			q.relied.Add(s.assumed...)
+		}
+	}
+	return t
 }
 
 // gives is the function or the expression that a declaration gives its name.
@@ -103,7 +147,7 @@ func (p *Program) written(member syntax.Node) syntax.Node {
 }
 
 // bodies lists what runs where a node names a function.
-func (q *query) bodies(n syntax.Node, id Identity) (fns []syntax.Node, complete bool) {
+func (q *query) bodies(n syntax.Node, id Identity, through syntax.Node) (fns []syntax.Node, complete bool) {
 	f := q.fileOf(id.Decl)
 	open := f.homeOf(id.Decl).Attr(syntax.AttrForm) == "interface"
 	one := []syntax.Node{id.Decl}
@@ -142,6 +186,9 @@ func (q *query) bodies(n syntax.Node, id Identity) (fns []syntax.Node, complete 
 	h := q.heirs()
 	complete = !h.loose[asks.tree.Surface()] && (of.from == current || f.rules.MemberOpen != language.Yes && !open)
 	for _, class := range append([]syntax.Node{of.Decl}, h.of[of.Decl]...) {
+		if through.Valid() && class != through && !slices.Contains(h.of[class], through) {
+			continue
+		}
 		steps := q.sided(class, of.flags&flagItself != 0)
 		for _, s := range steps {
 			q.relied.Add(s.assumed...)
