@@ -251,13 +251,12 @@ func (c call) apply(fn *closure) *graph.Value {
 	if len(c.standing.begun) > 0 {
 		v.Origin.Total, v.Origin.Pure = false, false // it may call a double
 	}
-	if s.hides {
-		v.Origin.Unknown = true
-		c.reachable(v, append(c.values(), c.receiver))
-	} else {
-		c.returns(v, fn, s)
+	c.returns(v, fn, s)
+	if s.open {
+		v.Origin.Pure, v.Origin.Total, v.Origin.Unknown = false, false, true
+		v.Origin.Summary.Complete = false
 	}
-	c.leaves(v, fn.node, s, s.hides)
+	c.leaves(v, fn.node, s, false)
 	if !s.total {
 		c.gaveUp(s)
 	}

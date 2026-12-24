@@ -67,6 +67,7 @@ func TestEveryWord(t *testing.T) {
 		"check":      {Effect: "check", Meaning: frameworks.Meaning{Kind: frameworks.Equal}, Failure: "throw"},
 		"comparison": {Effect: "comparison", Meaning: frameworks.Meaning{Kind: frameworks.Equal}, Chaining: frameworks.Chaining{Returns: "passed"}},
 		"none":       {Effect: "none"},
+		"size":       {Effect: "size"},
 		"failure":    {Effect: "failure", Failure: "throw"},
 	}
 	defer delete(rows, "word")
