@@ -679,6 +679,9 @@ def test_skipped_unreferenced():
         assert "Vary" not in headers
 
     assert fetch("/set")["Vary"] == ["Cookie"]
+
+def test_other_live():
+    assert fetch("/set")["Vary"] == ["Cookie"]
 `,
 			},
 			want: "clear",
