@@ -50,6 +50,7 @@ var said = map[string]string{
 	"skip_when":      "it differs only for a skip: TestSkip",
 	"never_accepts":  "it differs only for an expected failure: TestExpectationThatAFailedCheckDoesNotMeet",
 	"accepts":        "it differs only for an expected failure: TestHandlerOfOneTypeAroundCall",
+	"stream":         "it differs only when the test checks standard output: TestGoExampleOutputContract",
 }
 
 // read are the keys that the reader follows. The steps say what came of them.

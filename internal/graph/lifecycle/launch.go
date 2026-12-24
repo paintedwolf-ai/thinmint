@@ -39,7 +39,7 @@ func (e *engine) follow(n syntax.Node, p place) {
 		return
 	case id.Outcome != resolve.Definite || id.Decl.Kind() != syntax.Function || !id.Decl.One(syntax.PartBody).Valid() || len(p.calls) == maxFollowed:
 		if slices.ContainsFunc(n.All(syntax.PartArguments), func(a syntax.Node) bool { return e.givesHandle(argumentValue(a), p.parent) }) {
-			p.parent.gaps = append(p.parent.gaps, Gap{At: n, Missing: id, Reason: "what a call does with the handle of the test is not known"})
+			p.parent.gaps = append(p.parent.gaps, Gap{At: n, Missing: id, Reason: "what a call does with the handle of the test is not known", Call: true})
 		}
 		return
 	}

@@ -69,12 +69,14 @@ func (w *ways) leave(l leaving, at syntax.Node) {
 
 // recordFailure notes a failure after which the test goes on. It has no order,
 // because it ends nothing.
-func (w *ways) recordFailure(at graph.Span, check *graph.Check) {
+func (w *ways) recordFailure(at graph.Span, check *graph.Check) *graph.Exit {
 	w.now.paths = slices.Clone(w.now.paths)
-	w.record(&graph.Exit{Kind: byFailure, Region: w.region, Span: at, Check: check, Unconditional: !w.conditional})
+	ex := &graph.Exit{Kind: byFailure, Region: w.region, Span: at, Check: check, Unconditional: !w.conditional}
+	w.record(ex)
 	for i := range w.now.paths {
 		w.now.paths[i].failed = w.level
 	}
+	return ex
 }
 
 func (w *ways) depart(l leaving) {

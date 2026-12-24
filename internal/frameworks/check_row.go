@@ -28,8 +28,9 @@ type CheckRow struct {
 	Chaining
 
 	SkipWhen   string   `doc:"skip_when" oneof:"true false unknown"`
-	ResultType string   `doc:"result_type"` // the full name of the type of what a call gives, which another table provides
-	Accepts    []string `doc:"accepts"`     // the failure types that protects handles
+	Stream     string   `doc:"stream" oneof:"stdout stderr"` // for effect: output
+	ResultType string   `doc:"result_type"`                  // the full name of the type of what a call gives, which another table provides
+	Accepts    []string `doc:"accepts"`                      // the failure types that protects handles
 	CallsBack  string   `doc:"calls_back" oneof:"once each when"`
 	Receiver   Receiver `doc:"receiver"` // whose members have bare names in the block
 	Constrains string   `doc:"constrains" oneof:"count some none ended"`
@@ -223,6 +224,7 @@ func (r *CheckRow) effectFaults() []fault {
 		{r.Effect == "quantifier" && r.Holds == "", "a quantifier says by holds of how many elements"},
 		{r.Accepts != nil && r.isNot("protects"), "accepts belongs to effect: protects"},
 		{r.SkipWhen != "" && r.isNot("skip"), "skip_when belongs to effect: skip"},
+		{r.Stream != "" && r.Effect != "output", "stream belongs to effect: output"},
 		{(r.SkipWhen == "true" || r.SkipWhen == "false") && !r.has(AsCondition), "skip_when: true and false need a condition"},
 		{r.CallsBack == "when" && !r.has(AsCondition), "calls_back: when needs a condition"},
 		{r.has(AsResult) && r.Sets == "", "a result needs sets"},
