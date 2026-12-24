@@ -2,6 +2,7 @@ package index
 
 import (
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -320,8 +321,10 @@ else:
 			if len(tests) != 1 || len(tests[0].Checks) != 1 || tests[0].Checks[0].Path != "test_sale.py" {
 				t.Fatalf("expected just the test's check, got %+v", tests)
 			}
-			if len(tests[0].Operations) != 1 || !tests[0].Operations[0].Production {
-				t.Fatalf("expected a production call, got %+v", tests[0].Operations)
+			if !slices.ContainsFunc(tests[0].Operations, func(op *graph.Operation) bool {
+				return op.Production && op.Summary != nil && op.Summary.Path == "stock.py"
+			}) {
+				t.Error("the call to total was not classified as production")
 			}
 		})
 	}
