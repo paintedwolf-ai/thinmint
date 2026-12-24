@@ -2070,16 +2070,17 @@ rules:
               fact: [same, c, c]
         - not:
             exists:
-              from: change.values
-              as: candidate
-              where:
-                call: [revision.admitted, change, candidate]
-        - not:
-            exists:
               from: change.added
               as: c
               where:
                 fact: [same, c, c]
+        - any:
+          - call: [revision.dropped_operand, change]
+          - none:
+              from: change.values
+              as: candidate
+              where:
+                call: [revision.admitted, change, candidate]
   witness: revision_pair
   risk: Checks were removed without replacements.
   advice: Review the removed property.
