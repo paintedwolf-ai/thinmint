@@ -245,12 +245,12 @@ func (w *state) seenInside(b resolve.Binding) bool {
 	return !b.Scope.Valid() || slices.ContainsFunc(b.Scope.Children(), seen)
 }
 
-func (w *walker) element(object *graph.Value, keys []*graph.Value) {
+func (b binder) element(object *graph.Value, keys []*graph.Value) {
 	x := graph.Write{Object: object}
 	if len(keys) == 1 {
 		x.Key = keys[0]
 	}
-	w.test.Writes = append(w.test.Writes, x)
+	b.test.Writes = append(b.test.Writes, x)
 }
 
 // store writes an element. With a key that is not a literal it may be any.
