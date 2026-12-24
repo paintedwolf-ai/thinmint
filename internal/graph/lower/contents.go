@@ -330,55 +330,6 @@ func sequenceLiteral(v *graph.Value) bool {
 	return v != nil && v.Kind == collectionKind && (v.Name == "list" || v.Name == "tuple")
 }
 
-// A bound method or escaped closure can change a collection without a
-// visible write. Keep the literal only across simple local aliases.
-func (w *walker) freshBinding(n syntax.Node, v, previous *graph.Value) *graph.Value {
-	if !sequenceLiteral(v) || n.Kind() != syntax.Binding || w.frame.shared || w.stored[v] || n.Attr(syntax.AttrOp) != "" {
-		return nil
-	}
-	to, from := n.All(syntax.PartTargets), n.All(syntax.PartValues)
-	if len(to) != 1 || to[0].Kind() != syntax.Name || len(from) != 1 {
-		return nil
-	}
-	if from[0].Kind() == syntax.Collection && w.span(from[0]) == v.Span || from[0].Kind() == syntax.Name && v == previous {
-		return v
-	}
-	return nil
-}
-
-// freshSize requires that no expression can run between binding and read.
-// Only the first guard of a branch has no preceding conditions.
-func (t truths) freshSize(v *graph.Value) bool {
-	at := t.about[v].from
-	if !at.Valid() || at.Kind() != syntax.Call {
-		return false
-	}
-	args := at.All(syntax.PartArguments)
-	if len(args) != 1 || args[0].Attr(syntax.AttrSpread) != "" {
-		return false
-	}
-	arg := args[0].One(syntax.PartValue)
-	if !arg.Valid() {
-		return false
-	}
-	if arg.Kind() == syntax.Collection && t.span(arg) == v.SizeOf.Span {
-		return true
-	}
-	callee := at.One(syntax.PartCallee)
-	if t.fresh != v.SizeOf || arg.Kind() != syntax.Name || !callee.Valid() || callee.Kind() != syntax.Name {
-		return false
-	}
-	if !t.statement.Valid() || t.statement.Kind() != syntax.Branch || t.statement.One(syntax.PartSubject).Valid() {
-		return false
-	}
-	arm := t.statement.One(syntax.PartArms)
-	if !arm.Valid() || arm.One(syntax.PartTest) != at.Parent() {
-		return false
-	}
-	parts := at.Parent().All(syntax.PartOperands)
-	return len(parts) == 2 && (parts[0] == at && parts[1].Kind() == syntax.Literal || parts[1] == at && parts[0].Kind() == syntax.Literal)
-}
-
 // items are the elements of a value in order, if it is known what they are.
 func (w *knowledge) items(v *graph.Value) []*graph.Value {
 	for v != nil && w.about[v].stands != nil {

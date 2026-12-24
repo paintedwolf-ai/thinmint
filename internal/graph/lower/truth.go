@@ -113,8 +113,8 @@ func (t truths) literalOn(p *path, v *graph.Value) *syntax.LiteralValue {
 	if lit := t.about[v].literal; lit != nil {
 		return lit
 	}
-	if of := v.SizeOf; v.SizeKind == graph.SizeStandard && !v.Unknown && sequenceLiteral(of) && !of.Unknown && !of.Mutated && t.freshSize(v) {
-		if least, most := t.size(of); least == most {
+	if t.freshSize(v) {
+		if least, most := t.size(v.SizeOf); least == most {
 			return &syntax.LiteralValue{Form: "number", Value: strconv.Itoa(least), Complete: true}
 		}
 	}
