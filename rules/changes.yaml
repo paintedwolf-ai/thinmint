@@ -2056,8 +2056,11 @@ rules:
       - all:
         - complete: before
         - complete: after
-        - not:
-            fact: [skipped, after]
+        - exists:
+            from: after.paths
+            as: route
+            where:
+              call: [path.successful, after, route]
         - exists:
             from: after.checks
             as: c
