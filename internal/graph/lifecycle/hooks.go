@@ -400,7 +400,7 @@ func (e *engine) constructor(t *Test, f *found, s *scope, in *inputs, holds bool
 // SharedWrites includes the current test because it can run more than
 // once. Index the hook once rather than pairing its tests with one another.
 func (s *Scan) SharedWrites(h Hook) (map[resolve.Binding]bool, bool) {
-	writes, _ := s.shared.LoadOrStore(h.Around, sync.OnceValues(func() (map[resolve.Binding]bool, bool) {
+	writes, _ := s.shared.LoadOrStore(h.Body, sync.OnceValues(func() (map[resolve.Binding]bool, bool) {
 		t := h.Body.Tree()
 		files := []*syntax.Tree{t}
 		if t.Surface().Rules.ImportPath.By == "directory" {
@@ -421,7 +421,7 @@ func (s *Scan) SharedWrites(h Hook) (map[resolve.Binding]bool, bool) {
 				}
 			}
 			for _, test := range tests {
-				if slices.ContainsFunc(test.Before, func(b Hook) bool { return b.Around == h.Around }) {
+				if slices.ContainsFunc(test.Before, func(b Hook) bool { return b.Body == h.Body }) {
 					bodies = append(bodies, test.Body)
 				}
 			}
