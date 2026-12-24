@@ -431,28 +431,6 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 			if step.Op == "iterated_membership" {
 				a.membershipSites(step.Args, related)
 			}
-			if step.Op == "accepts_family" && len(step.Args) == 2 {
-				if x, ok := a.answers[step.Op+":"+step.Args[0]+step.Args[1]]; ok {
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Assumptions: "Replayed against all modeled cases in this family."}
-					if n := a.byID[step.Args[0]]; n != nil {
-						if members, ok := n.Data.(*[]*graph.Test); ok {
-							for _, member := range *members {
-								related(member.Span)
-							}
-						}
-					}
-				}
-			}
-			if step.Op == "file_constant" && len(step.Args) == 2 {
-				if x, ok := a.answers[step.Args[1]+"file_constant"]; ok {
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Assumptions: "Replayed against checks in this file that use the result of this definition as a direct operand. Indirect and external uses may constrain it further."}
-				}
-			}
-			if step.Op == "alternatives" && len(step.Args) == 2 && f.Witness == nil {
-				if x, ok := a.answers[step.Op+":"+step.Args[1]]; ok {
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Replayed on supported predicates. At least two distinct values satisfy every modeled check on this result, including this value."}
-				}
-			}
 			if step.Op == "consistent" && len(step.Args) == 3 && f.Witness == nil {
 				if x, ok := a.answers[step.Op+":"+step.Args[1]+":"+step.Args[2]]; ok {
 					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Cause: "argument", Assumptions: "Replayed against every modeled check that depends on this result (including aliases), holding unrelated checks fixed."}
