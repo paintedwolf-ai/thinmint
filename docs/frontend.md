@@ -1652,6 +1652,13 @@ is that of a variable or member whose value has the meaning, as with pytest's
 `pytestmark`. A convention is evidence that the runner calls the
 declaration. It says nothing about what the declaration means or tests.
 
+The [Go testing table](../internal/frameworks/tables/lifecycle/go-testing.yaml)
+excludes benchmarks and their sub-benchmarks. A Go example needs an expected
+output comment at the end of its body. Both `// Output:` and
+`// Unordered output:` qualify, even when the expected output is empty.
+An example without an output comment is omitted. If code follows an apparent
+output comment, thinmint can leave the example unresolved.
+
 `modifiers` lists what a declaration must also be, by annotation or convention:
 `[public]` where a runner passes over any other method. Without them it registers
 nothing.
@@ -1777,15 +1784,25 @@ simulated, so its content is unknown once any test or hook can change it.
 | `member` | a function, field or property found by the name or identity in an operand |
 | `loop` | a loop over literal elements whose body registers one test |
 | `attached` | a separate declaration that names the suite, as `INSTANTIATE_TEST_SUITE_P` |
-| `generated` | the framework makes the values. The rows are unknown and the test is one declaration. |
+| `generated` | values the framework creates for the test, as with Hypothesis |
+
+Each readable row counts as a separate test. Its name includes the row index,
+starting at zero. This applies to annotations and to loops that register
+subtests. When a subtest itself starts other tests, thinmint keeps its own
+rows together.
+
+The limit is 256 rows per declaration, including combinations of sources.
+If a table exceeds the limit or a source cannot be read, thinmint counts
+the declaration once and records that its rows are unknown. A table becoming
+readable can change the count without adding any declarations.
 
 Row values reach parameters by `position`, by a list of `names`, or as one
-value. For `generated` rows, `at` lists what the values are made from. By `position` they
-are as many arguments as the test has parameters, and by `names` the labeled ones, whose
-labels name the parameters. Nobody knows the values, and the test runs without a gap. If
-it is open which parameters they fill, or if the rows are for a whole class, the rows are
-not known. A source that is not a literal, or a `member` that does not resolve to
-one, gives a single test with unknown inputs.
+value. For `generated` rows, `at` lists what the values are made from. By
+`position` there must be one argument per parameter. By `names` the argument
+labels identify the parameters. Generated values stay unknown without adding
+extra cases. They can accompany readable rows for other parameters. If the
+parameter mapping is unclear or the generator applies to a whole class,
+thinmint records that the rows are unknown.
 
 ### Result
 
