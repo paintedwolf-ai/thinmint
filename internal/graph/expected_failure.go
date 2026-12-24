@@ -131,11 +131,20 @@ func (t *Test) ExitPrecedes(ex *Exit, c *Check) bool {
 }
 
 // leavesBehind says that a caught exit left a block that c is in, without
-// crossing cleanup or handler boundaries where execution still runs.
+// crossing cleanup or handler boundaries where execution still runs, or
+// unwinding a shared helper called inside an expected-failure block.
 func (t *Test) leavesBehind(ex *Exit, c *Check) bool {
 	at := slices.IndexFunc(t.Regions, func(r *Region) bool { return slices.Contains(r.Checks, c) })
 	if at < 0 {
 		return false
+	}
+	seenHelper := false
+	for block := t.Regions[at]; block != nil && block != ex.GoesOn; block = block.Parent {
+		if block.Kind == "helper" {
+			seenHelper = true
+		} else if block.Kind == "expected_failure" && seenHelper {
+			return false
+		}
 	}
 	for block := t.Regions[at]; block != nil && block != ex.GoesOn; block = block.Parent {
 		for from := ex.Region; from != nil && from != ex.GoesOn; from = from.Parent {

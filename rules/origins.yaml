@@ -4264,12 +4264,9 @@ rules:
     files:
       helpers.py: |
         def parse_cfg(x):
-            if not x:
-                raise ValueError("bad config")
-            return x
+            raise ValueError("bad config")
         def work(cfg):
-            if cfg == "x":
-                raise ValueError("bad work")
+            raise ValueError("bad work")
       test_ef.py: |
         import os
         import pytest
@@ -4277,29 +4274,27 @@ rules:
         def test_multi():
             raw = os.environ["CFG"]
             with pytest.raises(ValueError):
-                cfg = parse_cfg(raw)
-                work(cfg)
+                if raw:
+                    parse_cfg(raw)
+                else:
+                    work(raw)
   - name: py_control
     surface: py
     expect: clear
     files:
       helpers.py: |
         def parse_cfg(x):
-            if not x:
-                raise ValueError("bad config")
-            return x
+            raise ValueError("bad config")
         def work(cfg):
-            if cfg == "x":
-                raise ValueError("bad work")
+            raise ValueError("bad work")
       test_ef.py: |
         import os
         import pytest
         from helpers import parse_cfg, work
         def test_single():
             raw = os.environ["CFG"]
-            cfg = parse_cfg(raw)
             with pytest.raises(ValueError):
-                work(cfg)
+                work(raw)
   - name: py_unknown
     surface: py
     expect: unknown

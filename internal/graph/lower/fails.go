@@ -10,14 +10,15 @@ import (
 
 // thrown is a statement of a function that throws out of it.
 type thrown struct {
-	at     syntax.Node
-	is     resolve.Identity // what it throws, if the source names it
-	chosen bool             // it may be a type below that one
+	at          syntax.Node
+	is          resolve.Identity // what it throws, if the source names it
+	chosen      bool             // it may be a type below that one
+	conditional bool             // inside a branch or loop; feasibility depends on call inputs
 }
 
 // throwing lists the statements that throw out of a function. What stands in a
 // try, or after a statement that always leaves, is left out.
-func (b *summarizer) throwing(n syntax.Node) (out []thrown, leaves bool) {
+func (b *summarizer) throwing(n syntax.Node, cond bool) (out []thrown, leaves bool) {
 	switch n.Kind() {
 	case syntax.Lambda, syntax.Function, syntax.Class, syntax.Try:
 		return nil, false
@@ -27,20 +28,23 @@ func (b *summarizer) throwing(n syntax.Node) (out []thrown, leaves bool) {
 				return nil, false
 			}
 		}
+		cond = true
+	case syntax.Choice, syntax.Loop:
+		cond = true
 	case syntax.Exit:
 		if n.Attr(syntax.AttrForm) != byThrow {
 			return nil, true
 		}
 		is, chosen := b.named(n.One(syntax.PartValue))
-		return []thrown{{n, is, chosen}}, true
+		return []thrown{{n, is, chosen, cond}}, true
 	case syntax.Call:
 		if e, ok := b.Read(b.runners, nil, n); ok && len(e.Steps) == 1 && e.Steps[0].Row.Effect == "failure" && e.Steps[0].Row.Failure == "throw" {
-			return []thrown{{at: n}}, true
+			return []thrown{{at: n, conditional: cond}}, true
 		}
 	}
 	sequence := n.Kind() == syntax.Block
 	for _, c := range n.Children() {
-		inner, left := b.throwing(c)
+		inner, left := b.throwing(c, cond)
 		out = append(out, inner...)
 		if sequence && left {
 			return out, true
@@ -101,7 +105,7 @@ func (c call) gaveUp(s *summary) {
 func (c call) throwsAt(op *graph.Operation, s *summary) {
 	for _, t := range s.thrown {
 		op.FailureExits = append(op.FailureExits, c.span(t.at))
-		if t.is.Outcome != resolve.Unknown && !t.chosen {
+		if !t.conditional && t.is.Outcome != resolve.Unknown && !t.chosen {
 			op.FailureTypes = append(op.FailureTypes, typeNamed(t.is, t.at))
 		}
 	}
