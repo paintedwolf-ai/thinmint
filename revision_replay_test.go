@@ -11,7 +11,7 @@ import (
 // A case that passes the new comparison still has to reach the end of the test.
 func TestChangedResultConsumers(t *testing.T) {
 	base, current := map[string]string{}, map[string]string{}
-	type change struct{ rule, consumer string }
+	type change struct{ kind, consumer string }
 	want := map[string]change{}
 	for kind, old := range map[string]string{"Exact": "== 2", "Bound": "> 0"} {
 		for name, reader := range map[string]string{
@@ -19,11 +19,7 @@ func TestChangedResultConsumers(t *testing.T) {
 		} {
 			id := kind + name
 			dir := strings.ToLower(id) + "/"
-			rule := "T501"
-			if kind == "Bound" {
-				rule = "T653"
-			}
-			want["Test"+id], want["test_"+strings.ToLower(id)] = change{rule, name}, change{rule, name}
+			want["Test"+id], want["test_"+strings.ToLower(id)] = change{kind, name}, change{kind, name}
 			for cond, files := range map[string]map[string]string{old: base, ">= 0": current} {
 				pre, post := "    _ = "+reader+"\n", ""
 				if name == "Later" {
@@ -42,24 +38,24 @@ func TestChangedResultConsumers(t *testing.T) {
 	}
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {
-			if f.Rule.ID != "T501" && f.Rule.ID != "T653" {
+			if f.Rule.ID != "T501" {
 				continue
 			}
 			tc, ok := want[g.Test]
-			if !ok || tc.rule != f.Rule.ID || f.Witness == nil || !f.Witness.Validated {
+			if !ok || f.Witness == nil || !f.Witness.Validated {
 				t.Fatalf("%s: unexpected change %+v", g.Test, f)
 			}
 			n, err := strconv.Atoi(f.Witness.Value)
 			divisor := tc.consumer != "Numerator" && tc.consumer != "Separate"
-			if err != nil || n < 0 || divisor && n == 0 || tc.rule == "T501" && n == 2 || tc.rule == "T653" && n != 0 {
+			if err != nil || n < 0 || divisor && n == 0 || tc.kind == "Exact" && n == 2 || tc.kind == "Bound" && n != 0 {
 				t.Errorf("%s: invalid result %q", g.Test, f.Witness.Value)
 			}
 			delete(want, g.Test)
 		}
 	}
 	for name, tc := range want {
-		if tc.rule == "T501" || tc.consumer == "Numerator" || tc.consumer == "Separate" {
-			t.Errorf("%s: missing %s", name, tc.rule)
+		if tc.kind == "Exact" || tc.consumer == "Numerator" || tc.consumer == "Separate" {
+			t.Errorf("%s: missing %s", name, tc.kind)
 		}
 	}
 }
@@ -131,7 +127,7 @@ func TestDeletedComparison(t *testing.T) {
 			"def test_alias():\n    x = amount(1)\n" +
 			[]string{"    a = x\n    assert 2 == a\n", ""}[i] + "    assert x > 0\n"
 	}
-	r := scanRevisions(t, base, after, "T501", "T504", "T653")
+	r := scanRevisions(t, base, after, "T501", "T504")
 	want := map[string]string{"TestSeparate": "T504", "test_separate": "T504", "TestAlias": "T501", "test_alias": "T501"}
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {
@@ -258,11 +254,11 @@ class Quote:
 		files["test_amount.py"] = pyTest + "def test_presence():\n    x = amount(1)\n" +
 			[]string{"    assert x is not None\n", ""}[i] + "    assert x == 2\n"
 	}
-	r := scanRevisions(t, base, after, "T501", "T504", "T653")
+	r := scanRevisions(t, base, after, "T501", "T504")
 	if r.Run.Tests != 17 || r.Run.Checks != 17 || r.Run.Unresolved != 0 {
 		t.Fatalf("tests=%d checks=%d unresolved=%d", r.Run.Tests, r.Run.Checks, r.Run.Unresolved)
 	}
-	want := map[string]string{"TestInterval": "T653", "test_interval": "T653"}
+	want := map[string]string{"TestInterval": "T501", "test_interval": "T501"}
 	for _, name := range []string{"Property", "Unrelated", "Receiver", "Mixed"} {
 		want["Test"+name] = "T504"
 		want["test_"+strings.ToLower(name)] = "T504"
@@ -272,7 +268,7 @@ class Quote:
 			if want[g.Test] != f.Rule.ID || f.Witness == nil {
 				t.Fatalf("unexpected %s for %s with witness %+v", f.Rule.ID, g.Test, f.Witness)
 			}
-			if f.Rule.ID == "T653" {
+			if f.Rule.ID == "T501" {
 				n, err := strconv.Atoi(f.Witness.Value)
 				if !f.Witness.Validated || err != nil || n < 9 {
 					t.Errorf("%s: %q does not violate the removed upper bound", g.Test, f.Witness.Value)
@@ -283,6 +279,49 @@ class Quote:
 	}
 	if len(want) != 0 {
 		t.Errorf("missing revision evidence: %v", want)
+	}
+}
+
+// An opaque call can check a result it receives, but cannot learn that
+// result from an independent literal.
+func TestRevisionHiddenConsumer(t *testing.T) {
+	before, after := map[string]string{}, map[string]string{}
+	want := map[string]bool{}
+	for name, arg := range map[string]string{"empty": "None", "fraction": "1.5", "wide": "123456789012345678901234567890"} {
+		for _, edit := range []struct {
+			name, left, right string
+			weak              bool
+		}{
+			{"independent", arg, arg, true},
+			{"before", "result", arg, false},
+			{"after", arg, "alias", false},
+		} {
+			id := "test_" + name + "_" + edit.name
+			source := "from service import score\nfrom remote import audit\ndef " + id + "():\n    result = score(1)\n    alias = result\n    audit("
+			before[id+".py"] = source + edit.left + ")\n    assert result > 1\n"
+			after[id+".py"] = source + edit.right + ")\n    assert result >= 1\n"
+			if edit.weak {
+				want[id] = true
+			}
+		}
+	}
+	count := len(before)
+	before["service.py"] = "def score(n): return n+1\n"
+	after["service.py"] = before["service.py"]
+	r := scanRevisions(t, before, after, "T501")
+	if r.Run.Tests != count || r.Run.Checks != count || r.Run.Unresolved != count {
+		t.Fatalf("tests=%d checks=%d unresolved=%d", r.Run.Tests, r.Run.Checks, r.Run.Unresolved)
+	}
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			if !want[g.Test] || f.Witness == nil || !f.Witness.Validated || f.Witness.Value != "1" {
+				t.Fatalf("%s: unexpected replay %+v", g.Test, f.Witness)
+			}
+			delete(want, g.Test)
+		}
+	}
+	if len(want) > 0 {
+		t.Fatalf("missing replay for %v", want)
 	}
 }
 
