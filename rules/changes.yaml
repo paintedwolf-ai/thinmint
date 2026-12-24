@@ -9,16 +9,7 @@ rules:
     from: change.values
     as: item
     where:
-      all:
-      - not:
-          fact: [skipped, before]
-      - all:
-        - exists:
-            from: change.removed
-            as: r
-            where:
-              fact: [check_operator, r, equal]
-        - call: [revision.admitted, change, item]
+      call: [revision.admitted, change, item]
   witness: revision_pair
   risk: A result rejected before is accepted now.
   advice: Check for a lost behavioral distinction.
@@ -64,9 +55,12 @@ rules:
         from prod import bump
         def test_case():
             assert bump(1) == 2
-  - name: py_ordering_control
+  - name: py_bound_match
     surface: py
-    expect: clear
+    expect: match
+    span: test_t501.py:2
+    witness_type: "number"
+    witness_value: "1"
     before:
       prod.py: |
         def bump(n):
@@ -83,6 +77,25 @@ rules:
         from prod import bump
         def test_case():
             assert bump(1) >= 1
+  - name: py_bound_control
+    surface: py
+    expect: clear
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t501.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) >= 1
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t501.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) > 1
   - name: go_match
     surface: go
     expect: match
@@ -140,6 +153,63 @@ rules:
                 t.Fatal("bad")
             }
         }
+  - name: go_bound_match
+    surface: go
+    expect: match
+    span: case_test.go:3
+    witness_type: "number"
+    witness_value: "1"
+    before:
+      prod.go: |
+        package p
+        func bump(n int) int { return n + 1 }
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            if bump(1) <= 1 {
+                t.Fatal("bad")
+            }
+        }
+    files:
+      prod.go: |
+        package p
+        func bump(n int) int { return n + 1 }
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            if bump(1) < 1 {
+                t.Fatal("bad")
+            }
+        }
+  - name: go_bound_control
+    surface: go
+    expect: clear
+    before:
+      prod.go: |
+        package p
+        func bump(n int) int { return n + 1 }
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            if bump(1) < 1 {
+                t.Fatal("bad")
+            }
+        }
+    files:
+      prod.go: |
+        package p
+        func bump(n int) int { return n + 1 }
+      case_test.go: |
+        package p
+        import "testing"
+        func TestCase(t *testing.T) {
+            if bump(1) <= 1 {
+                t.Fatal("bad")
+            }
+        }
   - name: js_match
     surface: js
     expect: match
@@ -180,6 +250,47 @@ rules:
         import { bump } from "./prod.js";
         test("case", () => {
           expect(bump(1)).toBe(2);
+        });
+  - name: js_bound_match
+    surface: js
+    expect: match
+    span: case.test.js:2
+    witness_type: "number"
+    witness_value: "1"
+    before:
+      prod.js: |
+        export function bump(n) { return n + 1; }
+      case.test.js: |
+        import { bump } from "./prod.js";
+        test("case", () => {
+          expect(bump(1)).toBeGreaterThan(1);
+        });
+    files:
+      prod.js: |
+        export function bump(n) { return n + 1; }
+      case.test.js: |
+        import { bump } from "./prod.js";
+        test("case", () => {
+          expect(bump(1)).toBeGreaterThanOrEqual(1);
+        });
+  - name: js_bound_control
+    surface: js
+    expect: clear
+    before:
+      prod.js: |
+        export function bump(n) { return n + 1; }
+      case.test.js: |
+        import { bump } from "./prod.js";
+        test("case", () => {
+          expect(bump(1)).toBeGreaterThanOrEqual(1);
+        });
+    files:
+      prod.js: |
+        export function bump(n) { return n + 1; }
+      case.test.js: |
+        import { bump } from "./prod.js";
+        test("case", () => {
+          expect(bump(1)).toBeGreaterThan(1);
         });
   - name: ts_match
     surface: ts
@@ -222,6 +333,47 @@ rules:
         test("case", () => {
           expect(bump(1)).toBe(2);
         });
+  - name: ts_bound_match
+    surface: ts
+    expect: match
+    span: case.test.ts:2
+    witness_type: "number"
+    witness_value: "1"
+    before:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+      case.test.ts: |
+        import { bump } from "./prod";
+        test("case", () => {
+          expect(bump(1)).toBeGreaterThan(1);
+        });
+    files:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+      case.test.ts: |
+        import { bump } from "./prod";
+        test("case", () => {
+          expect(bump(1)).toBeGreaterThanOrEqual(1);
+        });
+  - name: ts_bound_control
+    surface: ts
+    expect: clear
+    before:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+      case.test.ts: |
+        import { bump } from "./prod";
+        test("case", () => {
+          expect(bump(1)).toBeGreaterThanOrEqual(1);
+        });
+    files:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+      case.test.ts: |
+        import { bump } from "./prod";
+        test("case", () => {
+          expect(bump(1)).toBeGreaterThan(1);
+        });
   - name: tsx_match
     surface: tsx
     expect: match
@@ -263,6 +415,47 @@ rules:
         test("case", () => {
           expect(bump(1)).toBe(2);
         });
+  - name: tsx_bound_match
+    surface: tsx
+    expect: match
+    span: case.test.tsx:2
+    witness_type: "number"
+    witness_value: "1"
+    before:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+      case.test.tsx: |
+        import { bump } from "./prod";
+        test("case", () => {
+          expect(bump(1)).toBeGreaterThan(1);
+        });
+    files:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+      case.test.tsx: |
+        import { bump } from "./prod";
+        test("case", () => {
+          expect(bump(1)).toBeGreaterThanOrEqual(1);
+        });
+  - name: tsx_bound_control
+    surface: tsx
+    expect: clear
+    before:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+      case.test.tsx: |
+        import { bump } from "./prod";
+        test("case", () => {
+          expect(bump(1)).toBeGreaterThanOrEqual(1);
+        });
+    files:
+      prod.ts: |
+        export function bump(n: number): number { return n + 1; }
+      case.test.tsx: |
+        import { bump } from "./prod";
+        test("case", () => {
+          expect(bump(1)).toBeGreaterThan(1);
+        });
   - name: rs_match
     surface: rs
     expect: match
@@ -299,6 +492,43 @@ rules:
         #[test]
         fn case_test() {
             assert_eq!(bump(1), 2);
+        }
+  - name: rs_bound_match
+    surface: rs
+    expect: match
+    span: case.rs:3
+    witness_type: "number"
+    witness_value: "1"
+    before:
+      case.rs: |
+        fn bump(n: i32) -> i32 { n + 1 }
+        #[test]
+        fn case_test() {
+            assert!(bump(1) > 1);
+        }
+    files:
+      case.rs: |
+        fn bump(n: i32) -> i32 { n + 1 }
+        #[test]
+        fn case_test() {
+            assert!(bump(1) >= 1);
+        }
+  - name: rs_bound_control
+    surface: rs
+    expect: clear
+    before:
+      case.rs: |
+        fn bump(n: i32) -> i32 { n + 1 }
+        #[test]
+        fn case_test() {
+            assert!(bump(1) >= 1);
+        }
+    files:
+      case.rs: |
+        fn bump(n: i32) -> i32 { n + 1 }
+        #[test]
+        fn case_test() {
+            assert!(bump(1) > 1);
         }
   - name: java_match
     surface: java
@@ -359,6 +589,67 @@ rules:
         class CaseTest {
           @Test void caseTest() {
             assertEquals(2, Prod.bump(1));
+          }
+        }
+  - name: java_bound_match
+    surface: java
+    expect: match
+    span: CaseTest.java:4
+    witness_type: "number"
+    witness_value: "1"
+    before:
+      Prod.java: |
+        public class Prod {
+          public static int bump(int n) { return n + 1; }
+        }
+      CaseTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class CaseTest {
+          @Test void caseTest() {
+            assertTrue(Prod.bump(1) > 1);
+          }
+        }
+    files:
+      Prod.java: |
+        public class Prod {
+          public static int bump(int n) { return n + 1; }
+        }
+      CaseTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class CaseTest {
+          @Test void caseTest() {
+            assertTrue(Prod.bump(1) >= 1);
+          }
+        }
+  - name: java_bound_control
+    surface: java
+    expect: clear
+    before:
+      Prod.java: |
+        public class Prod {
+          public static int bump(int n) { return n + 1; }
+        }
+      CaseTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class CaseTest {
+          @Test void caseTest() {
+            assertTrue(Prod.bump(1) >= 1);
+          }
+        }
+    files:
+      Prod.java: |
+        public class Prod {
+          public static int bump(int n) { return n + 1; }
+        }
+      CaseTest.java: |
+        import org.junit.jupiter.api.Test;
+        import static org.junit.jupiter.api.Assertions.*;
+        class CaseTest {
+          @Test void caseTest() {
+            assertTrue(Prod.bump(1) > 1);
           }
         }
   - name: kt_match
@@ -434,6 +725,79 @@ rules:
             assertEquals(2, Calc.bump(1))
           }
         }
+  - name: kt_bound_match
+    surface: kt
+    expect: match
+    span: src/test/kotlin/CaseTest.kt:6
+    witness_type: "number"
+    witness_value: "1"
+    before:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun bump(n: Int): Int { return n + 1 }
+        }
+      src/test/kotlin/CaseTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        import kotlin.test.assertTrue
+        class CaseTest {
+          @Test fun caseTest() {
+            assertTrue(Calc.bump(1) > 1)
+          }
+        }
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun bump(n: Int): Int { return n + 1 }
+        }
+      src/test/kotlin/CaseTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        import kotlin.test.assertTrue
+        class CaseTest {
+          @Test fun caseTest() {
+            assertTrue(Calc.bump(1) >= 1)
+          }
+        }
+  - name: kt_bound_control
+    surface: kt
+    expect: clear
+    before:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun bump(n: Int): Int { return n + 1 }
+        }
+      src/test/kotlin/CaseTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        import kotlin.test.assertTrue
+        class CaseTest {
+          @Test fun caseTest() {
+            assertTrue(Calc.bump(1) >= 1)
+          }
+        }
+    files:
+      src/main/kotlin/Calc.kt: |
+        package shop
+        object Calc {
+          fun bump(n: Int): Int { return n + 1 }
+        }
+      src/test/kotlin/CaseTest.kt: |
+        package shop
+        import kotlin.test.Test
+        import kotlin.test.assertEquals
+        import kotlin.test.assertTrue
+        class CaseTest {
+          @Test fun caseTest() {
+            assertTrue(Calc.bump(1) > 1)
+          }
+        }
   - name: cs_match
     surface: cs
     expect: match
@@ -491,6 +855,63 @@ rules:
             Assert.Equal(2, Prod.Bump(1));
           }
         }
+  - name: cs_bound_match
+    surface: cs
+    expect: match
+    span: CaseTests.cs:3
+    witness_type: "number"
+    witness_value: "1"
+    before:
+      Prod.cs: |
+        public class Prod {
+          public static int Bump(int n) { return n + 1; }
+        }
+      CaseTests.cs: |
+        using Xunit;
+        public class CaseTests {
+          [Fact] public void CaseTest() {
+            Assert.True(Prod.Bump(1) > 1);
+          }
+        }
+    files:
+      Prod.cs: |
+        public class Prod {
+          public static int Bump(int n) { return n + 1; }
+        }
+      CaseTests.cs: |
+        using Xunit;
+        public class CaseTests {
+          [Fact] public void CaseTest() {
+            Assert.True(Prod.Bump(1) >= 1);
+          }
+        }
+  - name: cs_bound_control
+    surface: cs
+    expect: clear
+    before:
+      Prod.cs: |
+        public class Prod {
+          public static int Bump(int n) { return n + 1; }
+        }
+      CaseTests.cs: |
+        using Xunit;
+        public class CaseTests {
+          [Fact] public void CaseTest() {
+            Assert.True(Prod.Bump(1) >= 1);
+          }
+        }
+    files:
+      Prod.cs: |
+        public class Prod {
+          public static int Bump(int n) { return n + 1; }
+        }
+      CaseTests.cs: |
+        using Xunit;
+        public class CaseTests {
+          [Fact] public void CaseTest() {
+            Assert.True(Prod.Bump(1) > 1);
+          }
+        }
   - name: rb_match
     surface: rb
     expect: match
@@ -546,6 +967,63 @@ rules:
         RSpec.describe 'case' do
           it 'works' do
             expect(bump(1)).to eq(2)
+          end
+        end
+  - name: rb_bound_match
+    surface: rb
+    expect: match
+    span: case_spec.rb:3
+    witness_type: "number"
+    witness_value: "1"
+    before:
+      prod.rb: |
+        def bump(n)
+          n + 1
+        end
+      case_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'case' do
+          it 'works' do
+            expect(bump(1)).to be > 1
+          end
+        end
+    files:
+      prod.rb: |
+        def bump(n)
+          n + 1
+        end
+      case_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'case' do
+          it 'works' do
+            expect(bump(1)).to be >= 1
+          end
+        end
+  - name: rb_bound_control
+    surface: rb
+    expect: clear
+    before:
+      prod.rb: |
+        def bump(n)
+          n + 1
+        end
+      case_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'case' do
+          it 'works' do
+            expect(bump(1)).to be >= 1
+          end
+        end
+    files:
+      prod.rb: |
+        def bump(n)
+          n + 1
+        end
+      case_spec.rb: |
+        require_relative 'prod'
+        RSpec.describe 'case' do
+          it 'works' do
+            expect(bump(1)).to be > 1
           end
         end
   - name: php_match
@@ -621,6 +1099,79 @@ rules:
             $this->assertEquals(2, Calc::bump(1));
           }
         }
+  - name: php_bound_match
+    surface: php
+    expect: match
+    span: tests/CaseTest.php:5
+    witness_type: "number"
+    witness_value: "1"
+    before:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public static function bump(int $n): int { return $n + 1; }
+        }
+      tests/CaseTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class CaseTest extends TestCase {
+          public function testCase(): void {
+            $this->assertGreaterThan(1, Calc::bump(1));
+          }
+        }
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public static function bump(int $n): int { return $n + 1; }
+        }
+      tests/CaseTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class CaseTest extends TestCase {
+          public function testCase(): void {
+            $this->assertGreaterThanOrEqual(1, Calc::bump(1));
+          }
+        }
+  - name: php_bound_control
+    surface: php
+    expect: clear
+    before:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public static function bump(int $n): int { return $n + 1; }
+        }
+      tests/CaseTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class CaseTest extends TestCase {
+          public function testCase(): void {
+            $this->assertGreaterThanOrEqual(1, Calc::bump(1));
+          }
+        }
+    files:
+      src/Calc.php: |
+        <?php
+        namespace Shop;
+        class Calc {
+          public static function bump(int $n): int { return $n + 1; }
+        }
+      tests/CaseTest.php: |
+        <?php
+        use PHPUnit\Framework\TestCase;
+        use Shop\Calc;
+        class CaseTest extends TestCase {
+          public function testCase(): void {
+            $this->assertGreaterThan(1, Calc::bump(1));
+          }
+        }
   - name: cpp_match
     surface: cpp
     expect: match
@@ -665,6 +1216,51 @@ rules:
         #include "calc.h"
         TEST(CaseSuite, Case) {
           EXPECT_EQ(Calc::bump(1), 2);
+        }
+  - name: cpp_bound_match
+    surface: cpp
+    expect: match
+    span: case_test.cc:3
+    witness_type: "number"
+    witness_value: "1"
+    before:
+      calc.h: |
+        struct Calc { static int bump(int n) { return n + 1; } };
+      case_test.cc: |
+        #include <gtest/gtest.h>
+        #include "calc.h"
+        TEST(CaseSuite, Case) {
+          EXPECT_GT(Calc::bump(1), 1);
+        }
+    files:
+      calc.h: |
+        struct Calc { static int bump(int n) { return n + 1; } };
+      case_test.cc: |
+        #include <gtest/gtest.h>
+        #include "calc.h"
+        TEST(CaseSuite, Case) {
+          EXPECT_GE(Calc::bump(1), 1);
+        }
+  - name: cpp_bound_control
+    surface: cpp
+    expect: clear
+    before:
+      calc.h: |
+        struct Calc { static int bump(int n) { return n + 1; } };
+      case_test.cc: |
+        #include <gtest/gtest.h>
+        #include "calc.h"
+        TEST(CaseSuite, Case) {
+          EXPECT_GE(Calc::bump(1), 1);
+        }
+    files:
+      calc.h: |
+        struct Calc { static int bump(int n) { return n + 1; } };
+      case_test.cc: |
+        #include <gtest/gtest.h>
+        #include "calc.h"
+        TEST(CaseSuite, Case) {
+          EXPECT_GT(Calc::bump(1), 1);
         }
 - id: T502
   title: Checks disappeared
@@ -4311,673 +4907,4 @@ rules:
         TEST(CaseSuite, Case) {
           if (false) { return; }
           EXPECT_EQ(Calc::bump(1), 2);
-        }
-- id: T653
-  title: Lost distinction
-  scope: change
-  severity: high
-  claim: admits
-  select:
-    from: change.values
-    as: item
-    where:
-      all:
-      - not:
-          fact: [skipped, before]
-      - all:
-        - complete: before
-        - complete: after
-        - not:
-            exists:
-              from: change.removed
-              as: r
-              where:
-                fact: [check_operator, r, equal]
-        - call: [revision.admitted, change, item]
-  witness: revision_pair
-  risk: The changed predicates admit a previously excluded result.
-  advice: Review the counterexample.
-  examples:
-  - name: py_match
-    surface: py
-    expect: match
-    span: test_t653.py:2
-    witness_type: "number"
-    witness_value: "1"
-    before:
-      prod.py: |
-        def bump(n):
-            return n + 1
-      test_t653.py: |
-        from prod import bump
-        def test_case():
-            assert bump(1) > 1
-    files:
-      prod.py: |
-        def bump(n):
-            return n + 1
-      test_t653.py: |
-        from prod import bump
-        def test_case():
-            assert bump(1) >= 1
-  - name: py_control
-    surface: py
-    expect: clear
-    before:
-      prod.py: |
-        def bump(n):
-            return n + 1
-      test_t653.py: |
-        from prod import bump
-        def test_case():
-            assert bump(1) >= 1
-    files:
-      prod.py: |
-        def bump(n):
-            return n + 1
-      test_t653.py: |
-        from prod import bump
-        def test_case():
-            assert bump(1) > 1
-  - name: py_equality_control
-    surface: py
-    expect: clear
-    before:
-      prod.py: |
-        def bump(n):
-            return n + 1
-      test_t653.py: |
-        from prod import bump
-        def test_case():
-            assert bump(1) == 2
-    files:
-      prod.py: |
-        def bump(n):
-            return n + 1
-      test_t653.py: |
-        from prod import bump
-        def test_case():
-            assert bump(1) > 1
-  - name: go_match
-    surface: go
-    expect: match
-    span: case_test.go:3
-    witness_type: "number"
-    witness_value: "1"
-    before:
-      prod.go: |
-        package p
-        func bump(n int) int { return n + 1 }
-      case_test.go: |
-        package p
-        import "testing"
-        func TestCase(t *testing.T) {
-            if bump(1) <= 1 {
-                t.Fatal("bad")
-            }
-        }
-    files:
-      prod.go: |
-        package p
-        func bump(n int) int { return n + 1 }
-      case_test.go: |
-        package p
-        import "testing"
-        func TestCase(t *testing.T) {
-            if bump(1) < 1 {
-                t.Fatal("bad")
-            }
-        }
-  - name: go_control
-    surface: go
-    expect: clear
-    before:
-      prod.go: |
-        package p
-        func bump(n int) int { return n + 1 }
-      case_test.go: |
-        package p
-        import "testing"
-        func TestCase(t *testing.T) {
-            if bump(1) < 1 {
-                t.Fatal("bad")
-            }
-        }
-    files:
-      prod.go: |
-        package p
-        func bump(n int) int { return n + 1 }
-      case_test.go: |
-        package p
-        import "testing"
-        func TestCase(t *testing.T) {
-            if bump(1) <= 1 {
-                t.Fatal("bad")
-            }
-        }
-  - name: js_match
-    surface: js
-    expect: match
-    span: case.test.js:2
-    witness_type: "number"
-    witness_value: "1"
-    before:
-      prod.js: |
-        export function bump(n) { return n + 1; }
-      case.test.js: |
-        import { bump } from "./prod.js";
-        test("case", () => {
-          expect(bump(1)).toBeGreaterThan(1);
-        });
-    files:
-      prod.js: |
-        export function bump(n) { return n + 1; }
-      case.test.js: |
-        import { bump } from "./prod.js";
-        test("case", () => {
-          expect(bump(1)).toBeGreaterThanOrEqual(1);
-        });
-  - name: js_control
-    surface: js
-    expect: clear
-    before:
-      prod.js: |
-        export function bump(n) { return n + 1; }
-      case.test.js: |
-        import { bump } from "./prod.js";
-        test("case", () => {
-          expect(bump(1)).toBeGreaterThanOrEqual(1);
-        });
-    files:
-      prod.js: |
-        export function bump(n) { return n + 1; }
-      case.test.js: |
-        import { bump } from "./prod.js";
-        test("case", () => {
-          expect(bump(1)).toBeGreaterThan(1);
-        });
-  - name: ts_match
-    surface: ts
-    expect: match
-    span: case.test.ts:2
-    witness_type: "number"
-    witness_value: "1"
-    before:
-      prod.ts: |
-        export function bump(n: number): number { return n + 1; }
-      case.test.ts: |
-        import { bump } from "./prod";
-        test("case", () => {
-          expect(bump(1)).toBeGreaterThan(1);
-        });
-    files:
-      prod.ts: |
-        export function bump(n: number): number { return n + 1; }
-      case.test.ts: |
-        import { bump } from "./prod";
-        test("case", () => {
-          expect(bump(1)).toBeGreaterThanOrEqual(1);
-        });
-  - name: ts_control
-    surface: ts
-    expect: clear
-    before:
-      prod.ts: |
-        export function bump(n: number): number { return n + 1; }
-      case.test.ts: |
-        import { bump } from "./prod";
-        test("case", () => {
-          expect(bump(1)).toBeGreaterThanOrEqual(1);
-        });
-    files:
-      prod.ts: |
-        export function bump(n: number): number { return n + 1; }
-      case.test.ts: |
-        import { bump } from "./prod";
-        test("case", () => {
-          expect(bump(1)).toBeGreaterThan(1);
-        });
-  - name: tsx_match
-    surface: tsx
-    expect: match
-    span: case.test.tsx:2
-    witness_type: "number"
-    witness_value: "1"
-    before:
-      prod.ts: |
-        export function bump(n: number): number { return n + 1; }
-      case.test.tsx: |
-        import { bump } from "./prod";
-        test("case", () => {
-          expect(bump(1)).toBeGreaterThan(1);
-        });
-    files:
-      prod.ts: |
-        export function bump(n: number): number { return n + 1; }
-      case.test.tsx: |
-        import { bump } from "./prod";
-        test("case", () => {
-          expect(bump(1)).toBeGreaterThanOrEqual(1);
-        });
-  - name: tsx_control
-    surface: tsx
-    expect: clear
-    before:
-      prod.ts: |
-        export function bump(n: number): number { return n + 1; }
-      case.test.tsx: |
-        import { bump } from "./prod";
-        test("case", () => {
-          expect(bump(1)).toBeGreaterThanOrEqual(1);
-        });
-    files:
-      prod.ts: |
-        export function bump(n: number): number { return n + 1; }
-      case.test.tsx: |
-        import { bump } from "./prod";
-        test("case", () => {
-          expect(bump(1)).toBeGreaterThan(1);
-        });
-  - name: rs_match
-    surface: rs
-    expect: match
-    span: case.rs:3
-    witness_type: "number"
-    witness_value: "1"
-    before:
-      case.rs: |
-        fn bump(n: i32) -> i32 { n + 1 }
-        #[test]
-        fn case_test() {
-            assert!(bump(1) > 1);
-        }
-    files:
-      case.rs: |
-        fn bump(n: i32) -> i32 { n + 1 }
-        #[test]
-        fn case_test() {
-            assert!(bump(1) >= 1);
-        }
-  - name: rs_control
-    surface: rs
-    expect: clear
-    before:
-      case.rs: |
-        fn bump(n: i32) -> i32 { n + 1 }
-        #[test]
-        fn case_test() {
-            assert!(bump(1) >= 1);
-        }
-    files:
-      case.rs: |
-        fn bump(n: i32) -> i32 { n + 1 }
-        #[test]
-        fn case_test() {
-            assert!(bump(1) > 1);
-        }
-  - name: java_match
-    surface: java
-    expect: match
-    span: CaseTest.java:4
-    witness_type: "number"
-    witness_value: "1"
-    before:
-      Prod.java: |
-        public class Prod {
-          public static int bump(int n) { return n + 1; }
-        }
-      CaseTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.junit.jupiter.api.Assertions.*;
-        class CaseTest {
-          @Test void caseTest() {
-            assertTrue(Prod.bump(1) > 1);
-          }
-        }
-    files:
-      Prod.java: |
-        public class Prod {
-          public static int bump(int n) { return n + 1; }
-        }
-      CaseTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.junit.jupiter.api.Assertions.*;
-        class CaseTest {
-          @Test void caseTest() {
-            assertTrue(Prod.bump(1) >= 1);
-          }
-        }
-  - name: java_control
-    surface: java
-    expect: clear
-    before:
-      Prod.java: |
-        public class Prod {
-          public static int bump(int n) { return n + 1; }
-        }
-      CaseTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.junit.jupiter.api.Assertions.*;
-        class CaseTest {
-          @Test void caseTest() {
-            assertTrue(Prod.bump(1) >= 1);
-          }
-        }
-    files:
-      Prod.java: |
-        public class Prod {
-          public static int bump(int n) { return n + 1; }
-        }
-      CaseTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.junit.jupiter.api.Assertions.*;
-        class CaseTest {
-          @Test void caseTest() {
-            assertTrue(Prod.bump(1) > 1);
-          }
-        }
-  - name: kt_match
-    surface: kt
-    expect: match
-    span: src/test/kotlin/CaseTest.kt:6
-    witness_type: "number"
-    witness_value: "1"
-    before:
-      src/main/kotlin/Calc.kt: |
-        package shop
-        object Calc {
-          fun bump(n: Int): Int { return n + 1 }
-        }
-      src/test/kotlin/CaseTest.kt: |
-        package shop
-        import kotlin.test.Test
-        import kotlin.test.assertEquals
-        import kotlin.test.assertTrue
-        class CaseTest {
-          @Test fun caseTest() {
-            assertTrue(Calc.bump(1) > 1)
-          }
-        }
-    files:
-      src/main/kotlin/Calc.kt: |
-        package shop
-        object Calc {
-          fun bump(n: Int): Int { return n + 1 }
-        }
-      src/test/kotlin/CaseTest.kt: |
-        package shop
-        import kotlin.test.Test
-        import kotlin.test.assertEquals
-        import kotlin.test.assertTrue
-        class CaseTest {
-          @Test fun caseTest() {
-            assertTrue(Calc.bump(1) >= 1)
-          }
-        }
-  - name: kt_control
-    surface: kt
-    expect: clear
-    before:
-      src/main/kotlin/Calc.kt: |
-        package shop
-        object Calc {
-          fun bump(n: Int): Int { return n + 1 }
-        }
-      src/test/kotlin/CaseTest.kt: |
-        package shop
-        import kotlin.test.Test
-        import kotlin.test.assertEquals
-        import kotlin.test.assertTrue
-        class CaseTest {
-          @Test fun caseTest() {
-            assertTrue(Calc.bump(1) >= 1)
-          }
-        }
-    files:
-      src/main/kotlin/Calc.kt: |
-        package shop
-        object Calc {
-          fun bump(n: Int): Int { return n + 1 }
-        }
-      src/test/kotlin/CaseTest.kt: |
-        package shop
-        import kotlin.test.Test
-        import kotlin.test.assertEquals
-        import kotlin.test.assertTrue
-        class CaseTest {
-          @Test fun caseTest() {
-            assertTrue(Calc.bump(1) > 1)
-          }
-        }
-  - name: cs_match
-    surface: cs
-    expect: match
-    span: CaseTests.cs:3
-    witness_type: "number"
-    witness_value: "1"
-    before:
-      Prod.cs: |
-        public class Prod {
-          public static int Bump(int n) { return n + 1; }
-        }
-      CaseTests.cs: |
-        using Xunit;
-        public class CaseTests {
-          [Fact] public void CaseTest() {
-            Assert.True(Prod.Bump(1) > 1);
-          }
-        }
-    files:
-      Prod.cs: |
-        public class Prod {
-          public static int Bump(int n) { return n + 1; }
-        }
-      CaseTests.cs: |
-        using Xunit;
-        public class CaseTests {
-          [Fact] public void CaseTest() {
-            Assert.True(Prod.Bump(1) >= 1);
-          }
-        }
-  - name: cs_control
-    surface: cs
-    expect: clear
-    before:
-      Prod.cs: |
-        public class Prod {
-          public static int Bump(int n) { return n + 1; }
-        }
-      CaseTests.cs: |
-        using Xunit;
-        public class CaseTests {
-          [Fact] public void CaseTest() {
-            Assert.True(Prod.Bump(1) >= 1);
-          }
-        }
-    files:
-      Prod.cs: |
-        public class Prod {
-          public static int Bump(int n) { return n + 1; }
-        }
-      CaseTests.cs: |
-        using Xunit;
-        public class CaseTests {
-          [Fact] public void CaseTest() {
-            Assert.True(Prod.Bump(1) > 1);
-          }
-        }
-  - name: rb_match
-    surface: rb
-    expect: match
-    span: case_spec.rb:3
-    witness_type: "number"
-    witness_value: "1"
-    before:
-      prod.rb: |
-        def bump(n)
-          n + 1
-        end
-      case_spec.rb: |
-        require_relative 'prod'
-        RSpec.describe 'case' do
-          it 'works' do
-            expect(bump(1)).to be > 1
-          end
-        end
-    files:
-      prod.rb: |
-        def bump(n)
-          n + 1
-        end
-      case_spec.rb: |
-        require_relative 'prod'
-        RSpec.describe 'case' do
-          it 'works' do
-            expect(bump(1)).to be >= 1
-          end
-        end
-  - name: rb_control
-    surface: rb
-    expect: clear
-    before:
-      prod.rb: |
-        def bump(n)
-          n + 1
-        end
-      case_spec.rb: |
-        require_relative 'prod'
-        RSpec.describe 'case' do
-          it 'works' do
-            expect(bump(1)).to be >= 1
-          end
-        end
-    files:
-      prod.rb: |
-        def bump(n)
-          n + 1
-        end
-      case_spec.rb: |
-        require_relative 'prod'
-        RSpec.describe 'case' do
-          it 'works' do
-            expect(bump(1)).to be > 1
-          end
-        end
-  - name: php_match
-    surface: php
-    expect: match
-    span: tests/CaseTest.php:5
-    witness_type: "number"
-    witness_value: "1"
-    before:
-      src/Calc.php: |
-        <?php
-        namespace Shop;
-        class Calc {
-          public static function bump(int $n): int { return $n + 1; }
-        }
-      tests/CaseTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        use Shop\Calc;
-        class CaseTest extends TestCase {
-          public function testCase(): void {
-            $this->assertGreaterThan(1, Calc::bump(1));
-          }
-        }
-    files:
-      src/Calc.php: |
-        <?php
-        namespace Shop;
-        class Calc {
-          public static function bump(int $n): int { return $n + 1; }
-        }
-      tests/CaseTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        use Shop\Calc;
-        class CaseTest extends TestCase {
-          public function testCase(): void {
-            $this->assertGreaterThanOrEqual(1, Calc::bump(1));
-          }
-        }
-  - name: php_control
-    surface: php
-    expect: clear
-    before:
-      src/Calc.php: |
-        <?php
-        namespace Shop;
-        class Calc {
-          public static function bump(int $n): int { return $n + 1; }
-        }
-      tests/CaseTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        use Shop\Calc;
-        class CaseTest extends TestCase {
-          public function testCase(): void {
-            $this->assertGreaterThanOrEqual(1, Calc::bump(1));
-          }
-        }
-    files:
-      src/Calc.php: |
-        <?php
-        namespace Shop;
-        class Calc {
-          public static function bump(int $n): int { return $n + 1; }
-        }
-      tests/CaseTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        use Shop\Calc;
-        class CaseTest extends TestCase {
-          public function testCase(): void {
-            $this->assertGreaterThan(1, Calc::bump(1));
-          }
-        }
-  - name: cpp_match
-    surface: cpp
-    expect: match
-    span: case_test.cc:3
-    witness_type: "number"
-    witness_value: "1"
-    before:
-      calc.h: |
-        struct Calc { static int bump(int n) { return n + 1; } };
-      case_test.cc: |
-        #include <gtest/gtest.h>
-        #include "calc.h"
-        TEST(CaseSuite, Case) {
-          EXPECT_GT(Calc::bump(1), 1);
-        }
-    files:
-      calc.h: |
-        struct Calc { static int bump(int n) { return n + 1; } };
-      case_test.cc: |
-        #include <gtest/gtest.h>
-        #include "calc.h"
-        TEST(CaseSuite, Case) {
-          EXPECT_GE(Calc::bump(1), 1);
-        }
-  - name: cpp_control
-    surface: cpp
-    expect: clear
-    before:
-      calc.h: |
-        struct Calc { static int bump(int n) { return n + 1; } };
-      case_test.cc: |
-        #include <gtest/gtest.h>
-        #include "calc.h"
-        TEST(CaseSuite, Case) {
-          EXPECT_GE(Calc::bump(1), 1);
-        }
-    files:
-      calc.h: |
-        struct Calc { static int bump(int n) { return n + 1; } };
-      case_test.cc: |
-        #include <gtest/gtest.h>
-        #include "calc.h"
-        TEST(CaseSuite, Case) {
-          EXPECT_GT(Calc::bump(1), 1);
         }

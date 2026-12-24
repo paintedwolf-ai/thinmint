@@ -114,18 +114,18 @@ func TestReplayedValueIdentity(t *testing.T) {
 		}
 	}
 	const call = "bump(4)"
-	for _, tc := range []struct{ id, before, reordered, after, different string }{
-		{"T653", "x > 3", "x > 3", "x >= 3", "x >= 2"},
+	for _, tc := range []struct{ name, before, reordered, after, different string }{
+		{"bound", "x > 3", "x > 3", "x >= 3", "x >= 2"},
 		// Reordering the same obligations may change which passing example is found first.
-		{"T501", "x != 7\n    assert x == 5", "x == 5\n    assert x != 7", "x > 3", "x > 2"},
+		{"equality", "x != 7\n    assert x == 5", "x == 5\n    assert x != 7", "x > 3", "x > 2"},
 	} {
-		t.Run(tc.id, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			r := newIdentityRepo(t, files(call, tc.before))
 			r.plan = bundledPlanForTests(t)
 			r.replace(files(call, tc.after))
-			ids := findingIDs(r.scan(engine.Options{Base: "HEAD"}), tc.id)
+			ids := findingIDs(r.scan(engine.Options{Base: "HEAD"}), "T501")
 			if len(ids) != 1 {
-				t.Fatalf("expected one %s finding, got %v", tc.id, ids)
+				t.Fatalf("expected one T501 finding, got %v", ids)
 			}
 			if tc.reordered != tc.before {
 				r.replace(files(call, tc.reordered))
@@ -134,12 +134,12 @@ func TestReplayedValueIdentity(t *testing.T) {
 			opts := engine.Options{Base: "HEAD", Acknowledgements: acknowledge(ids)}
 			r.replace(files("bump(\n        4,\n    )", tc.after))
 			ack := r.scan(opts)
-			if got := findingIDs(ack, tc.id); len(got) != 0 || ack.Run.Acknowledged != 1 {
+			if got := findingIDs(ack, "T501"); len(got) != 0 || ack.Run.Acknowledged != 1 {
 				t.Errorf("equivalent revision lost acknowledgement %v: %v", ids, got)
 			}
 			r.replace(files(call, tc.different))
 			newEdit := r.scan(opts)
-			if got := findingIDs(newEdit, tc.id); len(got) != 1 || got[0] == ids[0] || newEdit.Run.Acknowledged != 0 {
+			if got := findingIDs(newEdit, "T501"); len(got) != 1 || got[0] == ids[0] || newEdit.Run.Acknowledged != 0 {
 				t.Errorf("different revision kept acknowledgement %v: %v", ids, got)
 			}
 		})
