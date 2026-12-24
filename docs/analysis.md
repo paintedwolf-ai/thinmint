@@ -49,7 +49,6 @@
 | T624 Caught failure | no: no modeled check throws an exception | yes |
 | T625 Universal predicates accept an empty input | yes | yes |
 | T626 Any failure satisfies the expectation | yes | yes |
-| T635 Tolerance admits a different answer | yes | yes |
 | T651 Expected result loses independence | yes | yes |
 | T652 New successful bypass | yes | yes |
 | T653 Lost distinction | yes | yes |
@@ -143,7 +142,7 @@ Python recognizes explicit imports of NumPy testing's assert_equal, assert_array
 
 T624 reports each swallowed assertion once, even when several paths reach it. A `feasible_path` witness on a check needs a path in the proof that links the assertion to its caught throw and handler. T624 reports a caught failure only when the modeled success requires no unresolved branch choice. An expectation such as `pytest.raises(AssertionError)` verifies the exception it catches. A separate failure ignored by a nested `except` can still be reported. A conditional rethrow can leave two modeled paths even if one is impossible. This excludes some genuine swallows, including those controlled by an environment read whose possible values are unknown.
 
-**Tolerances.** A numeric check can admit zero or a distinct input argument. thinmint tests those candidates against the absolute limit or the larger of that limit and a relative limit scaled by the magnitude of the expected value. Framework rows supply defaults and state whether the boundary passes. An unspecified boundary leaves an exact tie uncertain unless another limit admits the candidate. Dynamic limits, relative-only checks, sums, decimal places, ULPs and negated tolerances stay unresolved. An approximate check cannot establish exact equality.
+**Approximate comparisons.** A numeric comparison with a tolerance can observe a relationship between values. It cannot establish exact equality.
 
 ## Local evidence after opaque setup
 
