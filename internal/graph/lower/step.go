@@ -271,6 +271,10 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 		} else if len(op.Arguments) == 1 {
 			v.SizeOf = op.Arguments[0]
 		}
+		if slices.Contains(r.rules.OperatorUser, "size") && !r.builtinSizeReceiver(v.SizeOf) {
+			op.Pure, op.Total = false, false
+			c.unclear(v, "measuring this value can call a user method")
+		}
 	}
 	if s.Row.ResultType != "" {
 		if module, member, ok := strings.Cut(s.Row.ResultType, "."); ok {
