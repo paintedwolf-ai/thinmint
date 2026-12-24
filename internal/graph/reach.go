@@ -1,9 +1,6 @@
 package graph
 
-import (
-	"slices"
-	"sync"
-)
+import "slices"
 
 // maxReach bounds the values that one walk follows.
 const maxReach = 4096
@@ -126,32 +123,23 @@ func (t Touch) Any() (reached, uncertain bool) {
 	return reached, !reached && t.uncertain.any()
 }
 
-// walked keeps what the unknowns of one test reach. Several goroutines may ask.
+// walked keeps what the unknowns of one test reach. It is immutable once built.
 type walked struct {
-	mu       sync.Mutex
 	unknowns []*Unknown
-	reached  *reach // made when the first asks
-	at       map[*Value]Touch
+	reached  *reach
 }
 
 func (w *walked) touch(v *Value) Touch {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.reached == nil {
-		w.reached, w.at = newReach(w.unknowns), map[*Value]Touch{}
-	}
-	t, ok := w.at[v]
-	if !ok {
-		t = w.reached.At(v)
-		w.at[v] = t
-	}
-	return t
+	return w.reached.At(v)
 }
 
 // Settle says that these unknowns and the values of their test change no more, so
 // what they reach is walked once for all who ask.
 func Settle(unknowns []*Unknown) {
-	w := &walked{unknowns: slices.Clone(unknowns)}
+	if len(unknowns) == 0 {
+		return
+	}
+	w := &walked{unknowns: slices.Clone(unknowns), reached: newReach(unknowns)}
 	for i, u := range unknowns {
 		if u != nil {
 			u.walked, u.place = w, i
