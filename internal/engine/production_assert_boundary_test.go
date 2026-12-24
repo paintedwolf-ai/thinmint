@@ -214,8 +214,8 @@ func TestProductionAssertionBoundary(t *testing.T) {
 
 	t.Run("production_assert_false_before_test_callback_stops_control_flow", func(t *testing.T) {
 		tst, _ := runCase(t, map[string]string{
-			"app.py":            "def run(cb):\n    assert False\n    cb()\n",
-			"tests/test_app.py": "import pytest\nfrom app import run\n\ndef verify():\n    assert 1 == 1\n\ndef test_blocked_callback():\n    with pytest.raises(AssertionError):\n        run(verify)\n",
+			"app.py":            "async def run(cb):\n    assert False\n    cb()\n",
+			"tests/test_app.py": "import unittest\nimport pytest\nfrom app import run\n\ndef verify():\n    assert 1 == 1\n\nclass TestBlocked(unittest.IsolatedAsyncioTestCase):\n    async def test_blocked_callback(self):\n        with pytest.raises(AssertionError):\n            await run(verify)\n",
 		})
 		// Production assert False must not be recorded as a check, and must kill
 		// control flow so verify()'s check is known unreachable on every path.
@@ -233,7 +233,90 @@ func TestProductionAssertionBoundary(t *testing.T) {
 			}
 		}
 		if !sawThrows || !sawUnreachableCallback {
-			t.Fatalf("expected reachable pytest.raises and unreachable callback check; checks=%+v", tst.Checks)
+			t.Fatalf("expected reachable pytest.raises and unreachable callback check; checks=%+v reasons=%v", tst.Checks, tst.Reasons)
 		}
 	})
+
+	// Pair true, false, and opaque production assertions across direct, wrapper,
+	// and entered-body (async) routes under pytest.raises(AssertionError).
+	// A proved-true production assertion must never manufacture a successful
+	// caught-AssertionError path.
+	expectedRoutes := []struct {
+		name            string
+		app             string
+		testSrc         string
+		wantSuccessPath bool
+	}{
+		{
+			name:            "direct_true_does_not_manufacture_raises_success",
+			app:             "def prod():\n    assert True\n",
+			testSrc:         "import pytest\nfrom app import prod\n\ndef test_case():\n    with pytest.raises(AssertionError):\n        prod()\n",
+			wantSuccessPath: false,
+		},
+		{
+			name:            "direct_false_satisfies_raises",
+			app:             "def prod():\n    assert False\n",
+			testSrc:         "import pytest\nfrom app import prod\n\ndef test_case():\n    with pytest.raises(AssertionError):\n        prod()\n",
+			wantSuccessPath: true,
+		},
+		{
+			name:            "direct_opaque_may_satisfy_raises",
+			app:             "def prod(x):\n    assert x > 0\n",
+			testSrc:         "import pytest\nfrom app import prod\n\ndef test_case():\n    with pytest.raises(AssertionError):\n        prod(-1)\n",
+			wantSuccessPath: true,
+		},
+		{
+			name:            "wrapper_true_does_not_manufacture_raises_success",
+			app:             "def inner():\n    assert True\ndef prod():\n    return inner()\n",
+			testSrc:         "import pytest\nfrom app import prod\n\ndef test_case():\n    with pytest.raises(AssertionError):\n        prod()\n",
+			wantSuccessPath: false,
+		},
+		{
+			name:            "wrapper_false_satisfies_raises",
+			app:             "def inner():\n    assert False\ndef prod():\n    return inner()\n",
+			testSrc:         "import pytest\nfrom app import prod\n\ndef test_case():\n    with pytest.raises(AssertionError):\n        prod()\n",
+			wantSuccessPath: true,
+		},
+		{
+			name:            "wrapper_opaque_may_satisfy_raises",
+			app:             "def inner(x):\n    assert x > 0\ndef prod(x):\n    return inner(x)\n",
+			testSrc:         "import pytest\nfrom app import prod\n\ndef test_case():\n    with pytest.raises(AssertionError):\n        prod(-1)\n",
+			wantSuccessPath: true,
+		},
+		{
+			name:            "entered_async_true_does_not_manufacture_raises_success",
+			app:             "async def prod():\n    assert True\n",
+			testSrc:         "import unittest\nimport pytest\nfrom app import prod\n\nclass TestCase(unittest.IsolatedAsyncioTestCase):\n    async def test_case(self):\n        with pytest.raises(AssertionError):\n            await prod()\n",
+			wantSuccessPath: false,
+		},
+		{
+			name:            "entered_async_false_satisfies_raises",
+			app:             "async def prod():\n    assert False\n",
+			testSrc:         "import unittest\nimport pytest\nfrom app import prod\n\nclass TestCase(unittest.IsolatedAsyncioTestCase):\n    async def test_case(self):\n        with pytest.raises(AssertionError):\n            await prod()\n",
+			wantSuccessPath: true,
+		},
+		{
+			name:            "entered_async_opaque_may_satisfy_raises",
+			app:             "async def prod(x):\n    assert x > 0\n",
+			testSrc:         "import unittest\nimport pytest\nfrom app import prod\n\nclass TestCase(unittest.IsolatedAsyncioTestCase):\n    async def test_case(self):\n        with pytest.raises(AssertionError):\n            await prod(-1)\n",
+			wantSuccessPath: true,
+		},
+	}
+	for _, tc := range expectedRoutes {
+		t.Run(tc.name, func(t *testing.T) {
+			tst, _ := runCase(t, map[string]string{
+				"app.py":            tc.app,
+				"tests/test_app.py": tc.testSrc,
+			})
+			for _, c := range tst.Checks {
+				if c.Span.Path == "app.py" {
+					t.Fatalf("unexpected production check recorded: %+v", c)
+				}
+			}
+			hasSuccess := slices.ContainsFunc(tst.Paths, tst.IsPathSuccessful)
+			if hasSuccess != tc.wantSuccessPath {
+				t.Fatalf("hasSuccess=%v, want %v (paths=%d, reasons=%v)", hasSuccess, tc.wantSuccessPath, len(tst.Paths), tst.Reasons)
+			}
+		})
+	}
 }
