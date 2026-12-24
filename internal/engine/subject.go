@@ -9,13 +9,13 @@ import (
 // A field name alone cannot tell apart the results of fetch(1) and fetch(2)
 // after the same variable has held both. Never compare a truncated key.
 func revisionCheckKey(c *graph.Check) string {
-	key, _ := operandKey(c.Operands, c.Kind, c.Variant)
+	key, _ := operandKey(c.Operands, nil, c.Kind, c.Variant)
 	return key
 }
 
 // A function has a stable syntactic name, but matching syntax cannot
 // establish that the inputs to a replay agree on captured values.
-func operandKey(values []*graph.Value, parts ...string) (string, bool) {
+func operandKey(values []*graph.Value, written map[*graph.Value]bool, parts ...string) (string, bool) {
 	comparable := true
 	remaining := 4096
 	var add func(*graph.Value) bool
@@ -23,6 +23,9 @@ func operandKey(values []*graph.Value, parts ...string) (string, bool) {
 		remaining--
 		if remaining < 0 || v == nil {
 			return false
+		}
+		if written[v] || v.Mutated || v.MemberCall && (v.Receiver == nil || v.Receiver.Unknown || v.Receiver.Killed) {
+			comparable = false
 		}
 		raw := ""
 		if v.Kind == "function" {

@@ -10,7 +10,7 @@ func TestRevisionReceiverAndInputs(t *testing.T) {
 	deep := func(n int) string { return strings.Repeat("add(", 18) + fmt.Sprint(n) + strings.Repeat(")", 18) }
 	files := func(edited bool) map[string]string {
 		g := "package p\nimport \"testing\"\n"
-		p := "from lib import Quote,Cell,add,apply\n"
+		p := "from lib import Quote,Cell,add,apply,total\n"
 		trial := func(name, goBody, pyBody, check string) {
 			if !edited {
 				check = "x==2"
@@ -29,6 +29,12 @@ func TestRevisionReceiverAndInputs(t *testing.T) {
 		trial("SameInput", "x:="+deep(2), "x="+deep(2), "x>0")
 		trial("OtherInput", "x:="+deep(n), "x="+deep(n), "x>0")
 		trial("Capture", fmt.Sprintf("n:=%d\nx:=apply(func(r int)int{return r+n})", n-1), fmt.Sprintf("n=%d\nx=apply(lambda r:r+n)", n-1), "x>0")
+		change := ""
+		if edited {
+			change = "q.add(5)\n"
+		}
+		trial("WriteInput", "q:=&Quote{2}\n"+change+"x:=total(q)", "q=Quote(2)\n"+change+"x=total(q)", "x>0")
+		trial("WriteOther", "q:=&Quote{2}\n"+change+"_ = q\nx:=add(2)", "q=Quote(2)\n"+change+"x=add(2)", "x>0")
 		const goCall = "q:=quote(2)\nx:=q.two()"
 		const pyCall = "q=Quote(2)\nx=q.two()"
 		trial("Repeat", goCall, pyCall, "x==q.two()")
@@ -39,17 +45,21 @@ func TestRevisionReceiverAndInputs(t *testing.T) {
 type Quote struct { units int }
 func quote(n int) Quote {return Quote{n}}
 func (q Quote) total() int {return q.units}
+func (q *Quote) add(n int) {q.units+=n}
+func total(q *Quote) int {return q.units}
 func (q Quote) two() int { return 2 }
 func add(n int) int{return n}
 func apply(cb func(int)int) int{return cb(1)}
 `,
 			"lib.py": `class Quote:
     def __init__(self,n): self.units=n
+    def add(self,n): self.units+=n
     def two(self): return 2
 
 class Cell(int):
     def total(self): return int(self)
 
+def total(q): return q.units
 def add(n): return n
 def apply(cb): return cb(1)
 `,
@@ -62,6 +72,7 @@ def apply(cb): return cb(1)
 	for _, prefix := range []string{"Test", "test_"} {
 		expected[prefix+"SameReceiver"] = "T501"
 		expected[prefix+"SameInput"] = "T501"
+		expected[prefix+"WriteOther"] = "T501"
 		expected[prefix+"Repeat"] = "T651"
 	}
 	for _, g := range r.Groups {
