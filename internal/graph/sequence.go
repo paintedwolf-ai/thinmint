@@ -1,13 +1,10 @@
 package graph
 
-// ShapeKind records distinctions that would otherwise be lost when
-// lowering literals to collections and indexed accesses to expressions.
+// ShapeKind distinguishes indexed accesses and references.
 type ShapeKind uint8
 
 const (
 	unknownShape ShapeKind = iota
-	SequenceLiteral
-	MappingLiteral
 	IndexAccess
 	sharedReference
 )

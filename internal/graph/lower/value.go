@@ -470,27 +470,6 @@ func (w *knowledge) itself(v *graph.Value) *graph.Value {
 	return v
 }
 
-// shapeOf says whether a collection is written as a sequence that can grow or as
-// a mapping. An array of a fixed length is neither, nor is a list whose elements
-// come from somewhere else or name their positions.
-func shapeOf(n syntax.Node) (shape graph.ShapeKind) {
-	switch n.Attr(syntax.AttrForm) {
-	case "map":
-		return graph.MappingLiteral
-	case "list":
-		if n.One(syntax.PartType).Valid() && n.One(syntax.PartType).Attr(syntax.AttrForm) == "array" {
-			return shape
-		}
-		if slices.ContainsFunc(n.All(syntax.PartEntries), func(e syntax.Node) bool {
-			return e.Kind() != syntax.Entry || e.Attr(syntax.AttrSpread) != "" || e.One(syntax.PartKey).Valid()
-		}) {
-			return shape
-		}
-		return graph.SequenceLiteral
-	}
-	return shape
-}
-
 func (w *walker) collection(n syntax.Node) *graph.Value {
 	form := n.Attr(syntax.AttrForm)
 	var parts []*graph.Value
@@ -509,7 +488,7 @@ func (w *walker) collection(n syntax.Node) *graph.Value {
 		parts = append(parts, value)
 	}
 	v := w.derived(n, collectionKind, parts...)
-	v.Type, v.Name, v.ShapeKind = collectionKind, form, shapeOf(n)
+	v.Type, v.Name = collectionKind, form
 	w.about[v] = about{record: w.isRecord(n), sized: w.lengthOf(n.One(syntax.PartType)), instance: w.madeOf(n), handed: writtenAsArgument(n) && !w.varies(parts, map[*graph.Value]bool{})}
 	v.Iterates(w.size(v))
 	all, _ := w.parts(v)

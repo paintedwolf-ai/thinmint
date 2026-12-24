@@ -1614,10 +1614,10 @@ rules:
           - fact: [literal, item.expected]
           - not:
               exists:
-                from: test.checks
-                as: other
+                from: test.values
+                as: value
                 where:
-                  fact: [double_derived, other.subject]
+                  fact: [double_derived, value]
     witness: source_span
     risk: Risk.
     advice: Advice.

@@ -180,9 +180,7 @@ func asked() []string {
 			}
 		}
 	}
-	for _, s := range []graph.ShapeKind{graph.SequenceLiteral, graph.MappingLiteral, graph.IndexAccess} {
-		out = append(out, fmt.Sprint("ShapeKind ", s))
-	}
+	out = append(out, fmt.Sprint("ShapeKind ", graph.IndexAccess))
 	slices.Sort(out)
 	return out
 }
