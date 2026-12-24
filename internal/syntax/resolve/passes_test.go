@@ -150,3 +150,71 @@ func TestPassesIsolatesAssumptionsByBinding(t *testing.T) {
 		}
 	}
 }
+
+// Touches deduplicates repeated reads, writes and captures of the same outer
+// binding in encounter order, preserves assumptions on cached lookups, and
+// returns an empty Touch for invalid nodes.
+func TestTouchesDeduplicatesAndCaches(t *testing.T) {
+	t.Parallel()
+	source := map[string]string{
+		"a.py": "x = 1\ny = 2\ndef work():\n    global x, y\n    a = x + y + x\n    x = a\n    x = x + 1\n    y = x\n    def inner():\n        return x + x\n    return inner\n",
+	}
+	p := project(t, nil, source)
+	if empty := p.Touches(syntax.Node{}); len(empty.Reads) != 0 || len(empty.Writes) != 0 || len(empty.Captures) != 0 || empty.Complete {
+		t.Fatalf("invalid node: got %+v", empty)
+	}
+	tree, _ := p.Tree("a.py")
+	items := tree.Root().All(syntax.PartItems)
+	fn := items[slices.IndexFunc(items, func(n syntax.Node) bool { return n.Name() == "work" })]
+	cold := p.Touches(fn)
+	warm := p.Touches(fn)
+
+	names := func(bs []Binding) []string {
+		out := make([]string, len(bs))
+		for i, b := range bs {
+			out[i] = b.Name
+		}
+		return out
+	}
+	if got := names(cold.Reads); !slices.Equal(got, []string{"x", "y"}) {
+		t.Errorf("reads = %v, want [x y]", got)
+	}
+	if got := names(cold.Writes); !slices.Equal(got, []string{"x", "y"}) {
+		t.Errorf("writes = %v, want [x y]", got)
+	}
+	if got := names(cold.Captures); !slices.Equal(got, []string{"x", "y"}) {
+		t.Errorf("captures = %v, want [x y]", got)
+	}
+	if !slices.Equal(warm.Reads, cold.Reads) || !slices.Equal(warm.Writes, cold.Writes) ||
+		!slices.Equal(warm.Captures, cold.Captures) || !slices.Equal(warm.Assumed, cold.Assumed) ||
+		warm.Complete != cold.Complete {
+		t.Errorf("warm cache mismatch: cold=%+v warm=%+v", cold, warm)
+	}
+}
+
+// Program.Identity returns the exact same answer on cold query and warm cache
+// fast path, including for invalid nodes, cyclic bindings, and assumptions.
+func TestIdentityFastPathMatchesColdQuery(t *testing.T) {
+	t.Parallel()
+	source := map[string]string{
+		"a.py": "from ext import helper\ndef loop():\n    a = b\n    b = a\n    return a  #1\ndef ok():\n    return helper  #2\n",
+	}
+	p := project(t, nil, source)
+	if inv := p.Identity(syntax.Node{}); inv.Outcome != Unknown || inv.Reason != "nothing is written here" {
+		t.Fatalf("invalid node: got %+v", inv)
+	}
+	for _, tc := range []struct {
+		mark, name string
+	}{
+		{"#1", "a"},
+		{"#2", "helper"},
+	} {
+		node := at(t, p, "a.py", tc.mark, tc.name)
+		cold := p.Identity(node)
+		warm := p.Identity(node)
+		direct := p.query().identity(node)
+		if !cold.equal(warm) || !cold.equal(direct) {
+			t.Errorf("%s %s: cold=%+v warm=%+v direct=%+v", tc.mark, tc.name, cold, warm, direct)
+		}
+	}
+}

@@ -63,18 +63,11 @@ type summarized struct {
 	runner string
 }
 
-const noCycle = maxDepth + 2
-
-type partialSummary struct {
-	out *summary
-	low int
-}
-
 func (w *state) summary(fn syntax.Node) *summary {
 	if !fn.Valid() {
 		return &summary{acts: perhaps, hides: true}
 	}
-	s := &summarizer{partial: map[syntax.Node]partialSummary{}, Lowerer: w.Lowerer, rules: w.rules, runners: w.runners, low: noCycle}
+	s := &summarizer{partial: map[syntax.Node]*summary{}, Lowerer: w.Lowerer, rules: w.rules, runners: w.runners}
 	out := s.summarize(fn)
 	w.relies.Add(out.relies.Items()...)
 	return out
@@ -91,10 +84,10 @@ type summarizer struct {
 	seenWrites map[resolve.Binding]bool
 	within     *summarizer // the function whose call led here
 	depth      int
-	low        int                            // shallowest open ancestor depended on (0 if maxDepth hit, noCycle if none)
-	partial    map[syntax.Node]partialSummary // functions read inside an open cycle, for one question
-	at         syntax.Node                    // what is being read
-	unsure     bool                           // whether what is marked changes
+	cyclic     bool
+	partial    map[syntax.Node]*summary // functions read inside a cycle, for one question
+	at         syntax.Node              // what is being read
+	unsure     bool                     // whether what is marked changes
 	out        *summary
 }
 
@@ -105,35 +98,27 @@ func (b *summarizer) summarize(fn syntax.Node) *summary {
 	}
 	for up := b; up != nil; up = up.within {
 		if up.fn == fn {
-			b.low = min(b.low, up.depth)
+			b.cyclic = true
 			return &summary{acts: perhaps, callsBack: true, hides: true} // the calls may not end
 		}
 	}
 	if b.depth > maxDepth {
-		b.low = 0
+		b.cyclic = true
 		return &summary{acts: perhaps, callsBack: true, hides: true, deep: true}
 	}
-	if p, ok := b.partial[fn]; ok {
-		b.low = min(b.low, p.low)
-		return p.out
+	if s, ok := b.partial[fn]; ok {
+		b.cyclic = true
+		return s
 	}
-	in := &summarizer{partial: b.partial, Lowerer: b.Lowerer, rules: b.rules, runners: b.runners, fn: fn, within: b, depth: b.depth + 1, low: noCycle, out: &summary{generates: fn.Has(syntax.IsGenerator)}}
+	in := &summarizer{partial: b.partial, Lowerer: b.Lowerer, rules: b.rules, runners: b.runners, fn: fn, within: b, depth: b.depth + 1, out: &summary{generates: fn.Has(syntax.IsGenerator)}}
 	in.Lowerer = b.noting(&in.out.relies)
 	in.read()
 	in.out.total = !in.out.others && !in.out.throws
-	// Inside a cycle or depth cutoff, the answer depends on an open ancestor.
-	// Once we return to the shallowest open ancestor (in.low >= in.depth), the
-	// summary is self-contained and safe to cache globally.
-	if in.low >= in.depth || b.fn == (syntax.Node{}) {
-		for k, p := range b.partial {
-			if p.low >= in.depth {
-				delete(b.partial, k)
-			}
-		}
+	// Inside a cycle the answer depends on where it was entered.
+	if !in.cyclic || b.fn == (syntax.Node{}) {
 		b.summaries.Store(key, in.out)
 	} else {
-		b.low = min(b.low, in.low)
-		b.partial[fn] = partialSummary{out: in.out, low: in.low}
+		b.cyclic, b.partial[fn] = true, in.out
 	}
 	return in.out
 }

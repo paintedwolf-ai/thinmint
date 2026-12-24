@@ -318,7 +318,7 @@ func (w *walker) codeOf(n syntax.Node) *summary {
 		return s.(*summary)
 	}
 	out := &summary{}
-	b := &summarizer{partial: map[syntax.Node]partialSummary{}, rules: w.rules, runners: w.runners, fn: n, depth: 1, low: noCycle, out: out}
+	b := &summarizer{partial: map[syntax.Node]*summary{}, rules: w.rules, runners: w.runners, fn: n, depth: 1, out: out}
 	b.Lowerer = w.noting(&out.relies)
 	for _, c := range n.Children() {
 		b.visit(c)
