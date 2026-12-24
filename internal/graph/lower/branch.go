@@ -58,9 +58,6 @@ func (b *branching) firstArm(arms []syntax.Node) {
 			continue
 		}
 		guards[i] = b.condition(arm)
-		if len(arms) == 1 && (chooser{b.walker}).onlyOutput(arm) {
-			b.inert(arm.One(syntax.PartTest), "output_only", guards[i])
-		}
 		entered[i], b.now = b.split(guards[i])
 		certain[i] = entered[i].live() && !b.now.live()
 		if i == len(arms)-1 && last < 0 && certain[i] && b.takesAll(arm, guards[i]) {

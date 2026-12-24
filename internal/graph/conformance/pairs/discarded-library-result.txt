@@ -1,4 +1,4 @@
-obligation: "A test that only logs whether a call failed drops a check if the call is of production code. The failure of a library call is no result under test."
+obligation: "A discarded comparison of a production result differs from one of a library result."
 pairs:
 - surface: go
   rule: T408
@@ -34,7 +34,7 @@ package shop
 
 import (
 	"bytes"
-	"log"
+	"reflect"
 	"net/http"
 	"testing"
 )
@@ -43,9 +43,7 @@ func request() *http.Request {
 	req, _ := http.NewRequest("GET", "/", nil)
 	var buf bytes.Buffer
 	err := Export(&buf)
-	if err != nil {
-		log.Printf("no request: %v", err)
-	}
+	reflect.DeepEqual(err, nil)
 	if req == nil {
 		panic("no request")
 	}
@@ -74,7 +72,7 @@ package shop
 
 import (
 	"bytes"
-	"log"
+	"reflect"
 	"net/http"
 	"testing"
 )
@@ -83,9 +81,7 @@ func request() *http.Request {
 	req, _ := http.NewRequest("GET", "/", nil)
 	var buf bytes.Buffer
 	err := req.Write(&buf)
-	if err != nil {
-		log.Printf("no request: %v", err)
-	}
+	reflect.DeepEqual(err, nil)
 	if req == nil {
 		panic("no request")
 	}
@@ -107,7 +103,7 @@ package shop
 
 import (
 	"bytes"
-	"log"
+	"reflect"
 	"net/http"
 	"testing"
 
@@ -118,9 +114,7 @@ func request() *http.Request {
 	req, _ := http.NewRequest("GET", "/", nil)
 	var buf bytes.Buffer
 	err := wire.Export(&buf)
-	if err != nil {
-		log.Printf("no request: %v", err)
-	}
+	reflect.DeepEqual(err, nil)
 	if req == nil {
 		panic("no request")
 	}
@@ -148,8 +142,7 @@ from shop import export, total
 
 def prepare():
     status = export("total")
-    if status != 0:
-        print("not ready", status)
+    status != 0
     if status is None:
         raise RuntimeError("no status")
 
@@ -172,8 +165,7 @@ from shop import export, total
 
 def prepare():
     status = os.system("total")
-    if status != 0:
-        print("not ready", status)
+    status != 0
     if status is None:
         raise RuntimeError("no status")
 
@@ -192,8 +184,7 @@ from shop import total
 
 def prepare():
     status = wire.export("total")
-    if status != 0:
-        print("not ready", status)
+    status != 0
     if status is None:
         raise RuntimeError("no status")
 
