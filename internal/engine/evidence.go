@@ -523,6 +523,10 @@ func (f *Finding) addSite(s graph.Span) {
 	}
 }
 
+func unawaitedCall(v *graph.Value) bool {
+	return !v.Awaited && (v.Kind == "pending" || v.Kind == "call" && v.Origin != nil)
+}
+
 func positiveConstantCauseKey(c *graph.Check) string {
 	if c == nil {
 		return "constant_condition"
@@ -530,7 +534,7 @@ func positiveConstantCauseKey(c *graph.Check) string {
 	if c.Kind == "truthy" && len(c.Operands) >= 1 && c.Operands[0] != nil && c.Operands[0].AlwaysTruthy {
 		op := c.Operands[0]
 		switch {
-		case op.Kind == "call" && !op.Awaited && op.Origin != nil:
+		case unawaitedCall(op):
 			return "unawaited_call"
 		case op.Kind == "collection":
 			return "collection_literal"
@@ -569,6 +573,9 @@ func positiveConstantCallName(c *graph.Check) string {
 		return ""
 	}
 	op := c.Operands[0]
+	if op.Kind == "pending" {
+		return op.Name
+	}
 	if op.Origin != nil && op.Origin.Name != "" {
 		return op.Origin.Name
 	}
@@ -582,7 +589,7 @@ func positiveConstantCause(c *graph.Check) string {
 	if c.Kind == "truthy" && len(c.Operands) >= 1 && c.Operands[0] != nil && c.Operands[0].AlwaysTruthy {
 		op := c.Operands[0]
 		switch {
-		case op.Kind == "call" && !op.Awaited && op.Origin != nil:
+		case unawaitedCall(op):
 			return "un-awaited coroutine, async result or generator is always truthy"
 		case op.Kind == "collection":
 			return "non-empty collection literal is always truthy"
