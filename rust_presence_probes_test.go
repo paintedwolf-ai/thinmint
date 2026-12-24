@@ -44,11 +44,13 @@ rules:
     from: test.checks
     as: item
     where:
-      any:
+      all:
+      - any:
         - fact: [check_operator, item, present]
         - fact: [check_operator, item, truthy]
         - fact: [check_operator, item, variant]
-  witness: source_span
+      - fact: [accepts, test, item.subject, argument]
+  witness: typed_value
   risk: Probe only.
   advice: Probe only.
 `
