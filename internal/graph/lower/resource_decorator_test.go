@@ -241,7 +241,10 @@ func TestResourceExitSuppressionControls(t *testing.T) {
 		"cond = False\nclass Other:\n    n = 2\nclass Q:\n    def __enter__(self):\n        if cond:\n            return Other()\n        return self\n    def __exit__(self, *a):\n        return False")
 	straightEnter := testOf(t, "py", "q = Q()\nq.n = 1\nwith q as got:\n    if got.n == 1:\n        return",
 		"class Q:\n    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        return False")
-	if returned(condEnter) != maybe || returned(straightEnter) != always {
-		t.Errorf("conditional __enter__: cond=%s (want %s), straight=%s (want %s)", returned(condEnter), maybe, returned(straightEnter), always)
+	rebindEnter := testOf(t, "py", "q = Q()\nq.n = 1\nwith q as got:\n    if got.n == 1:\n        return",
+		"class Other:\n    n = 2\nclass Q:\n    def __enter__(self):\n        self = Other()\n        return self\n    def __exit__(self, *a):\n        return False")
+	if returned(condEnter) != maybe || returned(rebindEnter) != maybe || returned(straightEnter) != always {
+		t.Errorf("conditional/rebound __enter__: cond=%s rebind=%s (want %s), straight=%s (want %s)",
+			returned(condEnter), returned(rebindEnter), maybe, returned(straightEnter), always)
 	}
 }
