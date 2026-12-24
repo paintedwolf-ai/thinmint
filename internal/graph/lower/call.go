@@ -250,7 +250,7 @@ func (c call) apply(fn *closure) *graph.Value {
 		c.describe(v.Origin, fn.node, s)
 		v.Origin.Unknown = true
 		given := append(c.values(), c.receiver)
-		c.mayRunIn(given) // before what it holds is lost
+		c.mayRunIn(given, v.Origin) // before what it holds is lost
 		if s.hides {
 			c.reachable(v, given)
 		} else {
@@ -406,7 +406,7 @@ func (c call) runsWhatItGets(s *summary, inTest bool) bool {
 // mayRunIn leaves the test open where production code that was not entered was
 // given code of the test that checks something, also inside another value. What
 // the framework runs by itself, such as the other tests of a class, is not that.
-func (w *walker) mayRunIn(given []*graph.Value) {
+func (w *walker) mayRunIn(given []*graph.Value, op *graph.Operation) {
 	seen := map[*graph.Value]bool{}
 	var look func(v *graph.Value)
 	look = func(v *graph.Value) {
@@ -416,12 +416,12 @@ func (w *walker) mayRunIn(given []*graph.Value) {
 		seen[v] = true
 		if fn := w.about[v].runs; fn != nil && !w.production(fn.node) {
 			fn.read = true
-			w.mayRun(fn)
+			w.mayRun(fn, op)
 		}
 		if id := w.about[v].instance; id != nil && id.Outcome == resolve.Definite {
 			for _, m := range id.Decl.All(syntax.PartMembers) {
 				if m.Kind() == syntax.Function && !w.production(m) && !w.framework[m] {
-					w.mayRun(&closure{node: m, up: w.globals, self: v})
+					w.mayRun(&closure{node: m, up: w.globals, self: v}, op)
 				}
 			}
 		}
