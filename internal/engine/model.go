@@ -109,7 +109,6 @@ func (a *arena) wrap(x any) *node {
 		}
 		n = a.make("Check", v)
 		n.Fields["operands"] = many(a, v.Operands)
-		n.Fields["controls"] = many(a, v.Controls)
 		if owner := a.checkOwner[v]; owner != nil {
 			n.Fields["regions"] = many(a, owner.EnclosingRegions(v))
 		}
@@ -430,10 +429,7 @@ func modeledPaths(t *graph.Test) []*graph.Path {
 // truth test or equality comparison identifies a call result as the
 // branch input. A nil error can decide a branch without a scalar replay.
 func branchValues(guard *graph.Value) (input, compared, constant *graph.Value) {
-	v := guard
-	for v != nil && !v.Unknown && v.Kind == "expression" && v.Name == "!" && len(v.Args) == 1 {
-		v = v.Args[0]
-	}
+	v, _ := branchSide(guard, true)
 	if v == nil || v.Unknown {
 		return
 	}

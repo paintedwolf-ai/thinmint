@@ -696,7 +696,7 @@ func TestFallibleAndFM05TruthAndFamilyFlows(t *testing.T) {
 		}
 	})
 
-	t.Run("fm05_production_replaces_complementary_preserve_unknown", func(t *testing.T) {
+	t.Run("fm05_production_replaces_preserve_unknown", func(t *testing.T) {
 		a := newArena()
 		prodOp := &graph.Operation{Name: "prod", Production: true, Target: "prod.py::prod"}
 		helperOp := &graph.Operation{Name: "helper", Production: false, Target: "test.py::helper"}
@@ -726,35 +726,26 @@ func TestFallibleAndFM05TruthAndFamilyFlows(t *testing.T) {
 			t.Fatalf("replaces(nonPatch, unresolved) = %s, want False", got)
 		}
 
-		x := &graph.Value{Kind: "id", Raw: "x"}
-		nullVal := &graph.Value{Kind: "null", Raw: "None"}
-		unkVal := &graph.Value{Kind: "", Unknown: true}
-		eqNull := &graph.Check{Kind: "equal", Operands: []*graph.Value{x, nullVal}}
-		neNullGuard := &graph.Value{Kind: "expression", Name: "!=", Args: []*graph.Value{x, nullVal}}
-		eqTwoGuard := &graph.Value{Kind: "expression", Name: "!=", Args: []*graph.Value{x, {Kind: "number", Raw: "2"}}}
-		unkGuard := &graph.Value{Kind: "expression", Name: "!=", Args: []*graph.Value{x, unkVal}}
-		condCheck := &graph.Check{Kind: "condition", Operands: []*graph.Value{x}}
-		if got := a.fact("complementary", []any{a.wrap(eqNull), a.wrap(neNullGuard)}); got != query.True {
-			t.Fatalf("complementary(eqNull, neNullGuard) = %s, want True", got)
-		}
-		if got := a.fact("complementary", []any{a.wrap(eqNull), a.wrap(eqTwoGuard)}); got != query.False {
-			t.Fatalf("complementary(eqNull, eqTwoGuard) = %s, want False", got)
-		}
-		for want, guard := range map[query.Truth]*graph.Value{
-			query.True:    {Kind: "expression", Name: "==", Args: []*graph.Value{x, nullVal}},
-			query.False:   neNullGuard,
-			query.Unknown: {Kind: "expression", Name: "==", Args: []*graph.Value{x, unkVal}},
+	})
+	t.Run("guard conflict depends on selected side and input", func(t *testing.T) {
+		a := newArena()
+		x := &graph.Value{Kind: "result"}
+		x.Origin = &graph.Operation{Results: []*graph.Value{x}}
+		two := &graph.Value{Kind: "number", Raw: "2"}
+		guard := &graph.Value{Kind: "expression", Name: "!=", Args: []*graph.Value{x, two}}
+		check := &graph.Check{Kind: "equal", Operands: []*graph.Value{two, x}}
+		not := &graph.Value{Kind: "expression", Name: "!", Args: []*graph.Value{guard}}
+		for path, want := range map[*graph.Path]query.Truth{
+			{Guard: guard, TookThen: true}:       query.True,
+			{Guard: guard}:                       query.False,
+			{Guard: not, TookThen: true}:         query.False,
+			{Guard: not}:                         query.True,
+			{Guard: &graph.Value{Unknown: true}}: query.Unknown,
+			{Guard: guard, Unknown: true}:        query.Unknown,
 		} {
-			not := &graph.Value{Kind: "expression", Name: "!", Args: []*graph.Value{guard}}
-			if got := a.fact("complementary", []any{a.wrap(eqNull), a.wrap(not)}); got != want {
-				t.Fatalf("complementary(eqNull, not %s) = %s, want %s", guard.Name, got, want)
+			if got := a.fact("guard_conflict", []any{a.wrap(check), a.wrap(path)}); got != want {
+				t.Errorf("guard %v, took then %v: got %v, want %v", path.Guard, path.TookThen, got, want)
 			}
-		}
-		if got := a.fact("complementary", []any{a.wrap(eqNull), a.wrap(unkGuard)}); got != query.Unknown {
-			t.Fatalf("complementary(eqNull, unkGuard) = %s, want Unknown", got)
-		}
-		if got := a.fact("complementary", []any{a.wrap(condCheck), a.wrap(neNullGuard)}); got != query.Unknown {
-			t.Fatalf("complementary(condCheck, neNullGuard) = %s, want Unknown", got)
 		}
 	})
 

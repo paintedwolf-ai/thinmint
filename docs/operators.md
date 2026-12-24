@@ -14,7 +14,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `Case`  checks []Check, operations []Operation
 - `CasePair`  left Case, right Case
 - `Change`  added []Check, after Test, before Test, losses []Loss, pairs []CasePair, removed []Check, values []Value
-- `Check`  controls []Value, expected Value, message Value, operands []Value, regions []Region, slice Slice, subject Value
+- `Check`  expected Value, message Value, operands []Value, regions []Region, slice Slice, subject Value
 - `ConstraintObservation`  check Check, expected Value, operation Operation, result Value
 - `Effect`  subject Value
 - `Exit`  handler_checks []Check, region Region
@@ -68,7 +68,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `checks_nothing_on(Test, Path)` — No check runs on the control-flow path. (unknown when: the path is unknown or merged, or an unknown call on it gets a value that a check could be about) [shown on: go, py]
 - `collection(Value)` — Value is a lowered collection, array, or map literal expression. (unknown when: never) [shown on: go, py]
 - `compatible_failure(Operation, Check)` — Operation can fail in a way compatible with the expected-failure check contract. (unknown when: typed failure contract or callee failure exits are unresolved) [shown on: go, py]
-- `complementary(Check, Value)` — Branch guard is written as the direct negation of the check's equality, on the same operands in the same order. False means only that it is not written that way; the branch may still settle the check. (unknown when: check is unmodeled or guard/operand is unresolved) [shown on: go, py]
 - `configured_value(Operation, Value)` — Value is the return value configured on a test double setup call. (unknown when: operation or configuration is unknown, arity is not 1, or either operand is non-literal) [shown on: py]
 - `consistent(Test, Value, Value)` — Two values are simultaneously consistent with all modeled checks in the test. (unknown when: constraints on either value cannot be lowered or replayed) [shown on: go, py]
 - `contains([]T, T)` — Collection contains the given graph node. (unknown when: collection is incomplete and element is not present) [shown on: go, py]
@@ -89,6 +88,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `fallible(Operation)` — Operation is not known total or mock setup, so it may raise or panic. (unknown when: never)
 - `file_constant(Test, Value)` — A single constant satisfies the value's checks across the test file. (unknown when: constraints cannot be lowered or candidate budget is exhausted) [shown on: go, py]
 - `flows_to(Value, Value)` — First value flows transitively to the second value within the bounded slice. (unknown when: flow passes only through an unresolved call, or the backward slice hits an unknown value or the 4096-node bound) [shown on: go, py]
+- `guard_conflict(Check, Path)` — A direct scalar check conflicts with the selected side of a path guard. (unknown when: the condition or direct comparison cannot be evaluated) [shown on: go, py]
 - `has_controls(Check)` — Check is guarded by one or more control conditions. (unknown when: never) [shown on: go, py]
 - `has_subject(Effect)` — Side effect targets a modeled subject value. (unknown when: never) [shown on: go, py]
 - `has_subtests(Test)` — Test declaration registers nested subtests. (unknown when: never)

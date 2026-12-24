@@ -71,6 +71,11 @@ predicates:
           all:
           - fact: [opposite_branches, route, other]
           - call: [path.successful, t, other]
+          - none:
+              from: other.checks
+              as: check
+              where:
+                fact: [guard_conflict, check, other]
           - exists:
               from: other.checks
               as: c

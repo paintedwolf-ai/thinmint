@@ -1650,15 +1650,6 @@ rules:
           call: [path.early_return, item]
       - fact: [production, item.guard_input.origin]
       - call: [path.checked_sibling, test, item]
-      - none:
-          from: test.checks
-          as: c
-          where:
-            exists:
-              from: c.controls
-              as: guard
-              where:
-                fact: [complementary, c, guard]
   witness: feasible_path
   risk: One outcome of this condition skips every check, and the test still passes.
   advice: Check the condition itself, or use the framework's skip helper if the test does not apply.
@@ -2113,7 +2104,7 @@ rules:
         }
   - name: py_external_guard_control
     surface: py
-    expect: clear
+    expect: unknown
     files:
       prod.py: |
         def tag(text):
@@ -2189,12 +2180,9 @@ rules:
             expect(last).toBe("green!");
           }
         });
-  - name: py_environment_match
+  - name: py_environment_early_return_control
     surface: py
-    expect: match
-    span: test_env.py:4
-    witness_type: "feasible_path"
-    witness_value: "branch os.environ.get(\"CI\") = true, early return, no modeled checks"
+    expect: clear
     files:
       prod.py: |
         def compute():
@@ -2238,7 +2226,7 @@ rules:
             assert compute() == 1
   - name: py_environment_unmodeled_early_return_control
     surface: py
-    expect: unknown
+    expect: clear
     files:
       prod.py: |
         def compute():
@@ -2251,10 +2239,9 @@ rules:
                 verify(compute())
                 return
             assert compute() == 1
-  - name: py_environment_unrelated_call_match
+  - name: py_environment_unrelated_call_early_return_control
     surface: py
-    expect: match
-    span: test_env.py:4
+    expect: clear
     files:
       prod.py: |
         def compute():
@@ -2323,12 +2310,9 @@ rules:
             result = tag("red")
             if result:
                 assert result
-  - name: go_environment_match
+  - name: go_environment_early_return_control
     surface: go
-    expect: match
-    span: env_test.go:7
-    witness_type: "feasible_path"
-    witness_value: "branch os.Getenv(\"CI\") != \"\" = true, early return, no modeled checks"
+    expect: clear
     files:
       prod.go: |
         package demo
