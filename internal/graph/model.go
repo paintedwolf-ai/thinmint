@@ -326,26 +326,13 @@ type Check struct {
 	Original            []string
 }
 
-// StdKind classifies positive standard-library receiver identity established
-// by language syntax or adapter-level binding evidence.
-type StdKind uint8
-
-const (
-	StdNone StdKind = iota
-	StdArray
-	StdCollection
-	StdText
-	StdMapping
-)
-
-// ValueSemantics groups adapter-emitted semantic classification enums for a Value.
+// ValueSemantics records projections, literal details and access semantics.
 type ValueSemantics struct {
 	SizeOf         *Value  // whose size this is
 	Text           *string // of a literal that is known in full
 	IndexAccess    bool
 	IntegerLiteral bool // a normalized number can hide its numeric kind
 	NeedsKey       bool // an entry that a lookup by key gives, or fails for want of it
-	StdKind        StdKind
 }
 
 // IteratorKind classifies how an iterable value behaves when one of its
@@ -379,17 +366,15 @@ type Value struct {
 	TestingHandle bool
 	ValueSemantics
 	MemberCall     bool
-	textView       bool
-	epoch          int
 	iterationBound cardinality
 	IterKind       IteratorKind
 	IterSources    []*Value
 	Span
-	Kind, Raw, Name, Type, Constructed                                                 string
-	Args, Deps                                                                         []*Value
-	Receiver                                                                           *Value
-	Origin                                                                             *Operation
-	Unknown, Used, Awaited, AlwaysTruthy, Double, DoubleAutoMembers, Wildcard, Ambient bool
+	Kind, Raw, Name, Type                                                        string
+	Args, Deps                                                                   []*Value
+	Receiver                                                                     *Value
+	Origin                                                                       *Operation
+	Unknown, Awaited, AlwaysTruthy, Double, DoubleAutoMembers, Wildcard, Ambient bool
 
 	// OfProduction: a module of the code under test holds it. Perhaps, where no
 	// source shows what the name stands for.
