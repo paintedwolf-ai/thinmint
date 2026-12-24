@@ -63,8 +63,13 @@ func (w *ways) tell(u unknown) bool {
 		panic(fmt.Sprintf("an unknown without a reason at %s, a %s", u.at.Tree().Path(), u.at.Kind())) // the test is then lost, with this message
 	}
 	out := &graph.Unknown{Reason: u.reason, Site: w.span(u.at), Extent: u.extent, Call: u.call, MayCheck: u.mayCheck, MayExit: u.mayExit, Jumps: u.jumps, MayReplace: u.replaces, OfPath: u.ofPath}
+	seen := make(map[*graph.Value]bool, len(u.reach))
 	for _, v := range u.reach {
-		if v != nil && w.about[v].literal == nil && !w.about[v].handed && !slices.Contains(out.Reach, v) {
+		if v == nil || seen[v] {
+			continue
+		}
+		seen[v] = true
+		if a := w.about[v]; a.literal == nil && !a.handed {
 			out.Reach = append(out.Reach, v)
 		}
 	}
