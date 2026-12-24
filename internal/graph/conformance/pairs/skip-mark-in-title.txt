@@ -6,10 +6,8 @@ pairs:
     expect: [clear]
   control:
     expect: [match]
-    fails: LC07
   unknown:
     expect: [unknown]
-    fails: LC07
 -- cpp/positive/a_test.cc --
 #include <doctest/doctest.h>
 #include "prod.h"

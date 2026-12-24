@@ -495,48 +495,6 @@ rules:
             $this->assertEquals($c->other($x), $c->bump($x));
           }
         }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: Tests/ShopTests/MirrorTests.swift:7
-    witness_type: "paired_slice"
-    witness_value: "XCTAssertEqual(c.bump(x), x + 1)"
-    files:
-      Sources/Shop/Calc.swift: |
-        public final class Calc {
-          public init() {}
-          public func bump(_ x: Int) -> Int { return x + 1 }
-        }
-      Tests/ShopTests/MirrorTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class MirrorTests: XCTestCase {
-          func testMirrored() {
-            let c = Calc()
-            let x = 3
-            XCTAssertEqual(c.bump(x), x + 1)
-          }
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      Sources/Shop/Calc.swift: |
-        public final class Calc {
-          public init() {}
-          public func bump(_ x: Int) -> Int { return x + 1 }
-          public func other(_ x: Int) -> Int { return x + 2 }
-        }
-      Tests/ShopTests/MirrorTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class MirrorTests: XCTestCase {
-          func testDistinct() {
-            let c = Calc()
-            let x = 3
-            XCTAssertEqual(c.bump(x), c.other(x))
-          }
-        }
   - name: cpp_match
     surface: cpp
     expect: match

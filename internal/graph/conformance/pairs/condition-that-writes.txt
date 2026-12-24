@@ -5,7 +5,6 @@ pairs:
   settled: "What a condition writes is always there to read."
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
 -- go/positive/a.go --

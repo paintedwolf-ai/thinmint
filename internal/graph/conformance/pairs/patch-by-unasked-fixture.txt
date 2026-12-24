@@ -4,12 +4,10 @@ pairs:
   rule: T609
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
   unknown:
     expect: [unknown]
-    fails: LC07
 -- py/positive/shop.py --
 def price(x):
     return x * 2

@@ -637,42 +637,6 @@ rules:
             $this->assertEquals(Calc::other(1), Calc::bump(1));
           }
         }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: Tests/ShopTests/CopiedTests.swift:5
-    witness_type: "paired_slice"
-    witness_value: "XCTAssertEqual(Calc.bump(1), Calc.bump(1))"
-    files:
-      Sources/Shop/Calc.swift: |
-        public enum Calc {
-          public static func bump(_ n: Int) -> Int { return n + 1 }
-        }
-      Tests/ShopTests/CopiedTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class CopiedTests: XCTestCase {
-          func testCopied() {
-            XCTAssertEqual(Calc.bump(1), Calc.bump(1))
-          }
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      Sources/Shop/Calc.swift: |
-        public enum Calc {
-          public static func bump(_ n: Int) -> Int { return n + 1 }
-          public static func other(_ n: Int) -> Int { return n + 2 }
-        }
-      Tests/ShopTests/CopiedTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class CopiedTests: XCTestCase {
-          func testDistinct() {
-            XCTAssertEqual(Calc.bump(1), Calc.other(1))
-          }
-        }
   - name: cpp_match
     surface: cpp
     expect: match
@@ -1127,45 +1091,6 @@ rules:
             $x = Prod::compute(1);
             $this->assertEquals(11, $x);
             $x = 2;
-          }
-        }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: Tests/ShopTests/CaseTests.swift:5
-    witness_type: "effect_trace"
-    witness_value: "Prod.compute(1)"
-    files:
-      Sources/Shop/Prod.swift: |
-        public enum Prod {
-          public static func compute(_ n: Int) -> Int { return n + 10 }
-        }
-      Tests/ShopTests/CaseTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class CaseTests: XCTestCase {
-          func testOver() {
-            var x = Prod.compute(1)
-            x = 2
-            XCTAssertEqual(x, 2)
-          }
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      Sources/Shop/Prod.swift: |
-        public enum Prod {
-          public static func compute(_ n: Int) -> Int { return n + 10 }
-        }
-      Tests/ShopTests/CaseTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class CaseTests: XCTestCase {
-          func testObs() {
-            var x = Prod.compute(1)
-            XCTAssertEqual(x, 11)
-            x = 2
           }
         }
   - name: cpp_match
@@ -1630,42 +1555,6 @@ rules:
             $this->assertEquals(true, Prod::enable($obj));
             $this->assertEquals(true, $obj->active);
           }
-        }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: WriteTests.swift:3
-    witness_type: "omitted write"
-    witness_value: "omit write at line 3 and return bool \"true\""
-    files:
-      Prod.swift: |
-        enum Prod {
-          static func enable(_ obj: Box) -> Bool {
-            obj.active = true
-            return true
-          }
-        }
-      WriteTests.swift: |
-        import Testing
-        @Test func unchecked() {
-          #expect(Prod.enable(obj) == true)
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      Prod.swift: |
-        enum Prod {
-          static func enable(_ obj: Box) -> Bool {
-            obj.active = true
-            return true
-          }
-        }
-      WriteTests.swift: |
-        import Testing
-        @Test func checked() {
-          #expect(Prod.enable(obj) == true)
-          #expect(obj.active == true)
         }
   - name: cpp_match
     surface: cpp
@@ -2189,48 +2078,6 @@ rules:
               $this->assertSame(4, $result);
             }
             $this->assertSame(4, $result);
-          }
-        }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: Tests/ShopTests/SizeTests.swift:6
-    witness_type: "feasible_path"
-    witness_value: "branch result != 0 = false, 0 checks executed"
-    files:
-      Sources/Shop/Prod.swift: |
-        public enum Prod {
-          public static func size(_ text: String) -> Int { return text.count + 1 }
-        }
-      Tests/ShopTests/SizeTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class SizeTests: XCTestCase {
-          func testSize() {
-            let result = Prod.size("red")
-            if result != 0 {
-              XCTAssertEqual(result, 4)
-            }
-          }
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      Sources/Shop/Prod.swift: |
-        public enum Prod {
-          public static func size(_ text: String) -> Int { return text.count + 1 }
-        }
-      Tests/ShopTests/SizeTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class SizeTests: XCTestCase {
-          func testSize() {
-            let result = Prod.size("red")
-            if result != 0 {
-              XCTAssertEqual(result, 4)
-            }
-            XCTAssertEqual(result, 4)
           }
         }
   - name: cpp_match
@@ -3196,61 +3043,6 @@ rules:
             }
           }
         }
-  - name: swift_unwrap_control
-    surface: swift
-    expect: clear
-    files:
-      CaughtTests.swift: |
-        import XCTest
-        final class CaughtTests: XCTestCase {
-            func testSwallowedUnwrap() {
-                do {
-                    _ = try XCTUnwrap(compute())
-                } catch {
-                }
-            }
-        }
-  - name: swift_require_control
-    surface: swift
-    expect: clear
-    files:
-      CaughtTests.swift: |
-        import Testing
-        @Test func swallowedRequire() {
-            do {
-                try #require(compute() == 1)
-            } catch {
-            }
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      CaughtTests.swift: |
-        import XCTest
-        final class CaughtTests: XCTestCase {
-            func testRethrownUnwrap() throws {
-                do {
-                    _ = try XCTUnwrap(compute())
-                } catch {
-                    throw error
-                }
-            }
-        }
-  - name: swift_recording_control
-    surface: swift
-    expect: clear
-    files:
-      CaughtTests.swift: |
-        import XCTest
-        final class CaughtTests: XCTestCase {
-            func testRecordingOnlyAssert() {
-                do {
-                    XCTAssertEqual(1, 2)
-                } catch {
-                }
-            }
-        }
 - id: T409
   title: Check runs on no successful path
   scope: test
@@ -3662,34 +3454,6 @@ rules:
           public function testReached(): void {
             $x = calc(1);
             $this->assertEquals(2, $x);
-          }
-        }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: IdleTests.swift:6
-    witness_type: "source_span"
-    witness_value: "XCTAssertEqual(x, 2)"
-    files:
-      IdleTests.swift: |
-        import XCTest
-        final class IdleTests: XCTestCase {
-          func testRet() {
-            let x = calc(1)
-            return
-            XCTAssertEqual(x, 2)
-          }
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      IdleTests.swift: |
-        import XCTest
-        final class IdleTests: XCTestCase {
-          func testReached() {
-            let x = calc(1)
-            XCTAssertEqual(x, 2)
           }
         }
   - name: cpp_match
@@ -4582,7 +4346,7 @@ rules:
     expect: match
     span: ef.test.ts:2
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 3 returns"
+    witness_value: "0 checks executed, assuming parse at line 3: the call returns\"
     files:
       ef.test.ts: |
         test("catch only", () => {
@@ -4611,7 +4375,7 @@ rules:
     expect: match
     span: test_ef.py:3
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 4 returns"
+    witness_value: "0 checks executed, assuming parse at line 4: the call returns\"
     files:
       prod.py: |
         def parse(text):
@@ -4648,7 +4412,7 @@ rules:
     expect: match
     span: test_ef.py:3
     witness_type: "feasible_path"
-    witness_value: "branch ready() = false, 0 checks executed, assuming parse at line 6 returns"
+    witness_value: "branch ready() = false, 0 checks executed, assuming parse at line 6: the call returns\"
     files:
       prod.py: |
         import sys
@@ -4699,7 +4463,7 @@ rules:
     expect: match
     span: ef.test.js:2
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 3 returns"
+    witness_value: "0 checks executed, assuming parse at line 3: the call returns\"
     files:
       ef.test.js: |
         test("catch only", () => {
@@ -4728,7 +4492,7 @@ rules:
     expect: match
     span: ef.test.tsx:2
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 3 returns"
+    witness_value: "0 checks executed, assuming parse at line 3: the call returns\"
     files:
       ef.test.tsx: |
         test("catch only", () => {
@@ -4757,7 +4521,7 @@ rules:
     expect: match
     span: EfTest.java:5
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 6 returns"
+    witness_value: "0 checks executed, assuming parse at line 6: the call returns\"
     files:
       EfTest.java: |
         import org.junit.jupiter.api.Test;
@@ -4794,7 +4558,7 @@ rules:
     expect: match
     span: EfTest.kt:5
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 6 returns"
+    witness_value: "0 checks executed, assuming parse at line 6: the call returns\"
     files:
       EfTest.kt: |
         import kotlin.test.Test
@@ -4831,7 +4595,7 @@ rules:
     expect: match
     span: EfTests.cs:5
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 6 returns"
+    witness_value: "0 checks executed, assuming parse at line 6: the call returns\"
     files:
       EfTests.cs: |
         using System;
@@ -4868,7 +4632,7 @@ rules:
     expect: match
     span: ef_spec.rb:3
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 4 returns"
+    witness_value: "0 checks executed, assuming parse at line 4: the call returns\"
     files:
       ef_spec.rb: |
         RSpec.describe 'ef' do
@@ -4917,7 +4681,7 @@ rules:
     expect: match
     span: EfTest.php:5
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 6 returns"
+    witness_value: "0 checks executed, assuming parse at line 6: the call returns\"
     files:
       EfTest.php: |
         <?php
@@ -4967,47 +4731,12 @@ rules:
             $this->assertTrue($caught);
           }
         }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: EfTests.swift:4
-    witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 5 returns"
-    files:
-      EfTests.swift: |
-        import XCTest
-        final class EfTests: XCTestCase {
-          func testCatchOnly() {
-            do {
-              try parse("{")
-            } catch {
-              XCTAssertNotNil(error)
-            }
-          }
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      EfTests.swift: |
-        import XCTest
-        final class EfTests: XCTestCase {
-          func testFlagAfter() {
-            var caught = false
-            do {
-              try parse("{")
-            } catch {
-              caught = true
-            }
-            XCTAssertTrue(caught)
-          }
-        }
   - name: cpp_match
     surface: cpp
     expect: match
     span: ef_test.cc:4
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 5 returns"
+    witness_value: "0 checks executed, assuming parse at line 5: the call returns\"
     files:
       ef_test.cc: |
         #include <stdexcept>

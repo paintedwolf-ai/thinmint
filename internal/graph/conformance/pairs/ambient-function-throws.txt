@@ -4,12 +4,10 @@ pairs:
   rule: cannot_fail
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 -- kt/positive/src/main/kotlin/Prod.kt --
 package p
 object Prod { fun compute(x: Int): Int { return x + 1 } }

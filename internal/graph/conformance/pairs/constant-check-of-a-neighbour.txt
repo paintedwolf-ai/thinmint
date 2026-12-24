@@ -5,7 +5,6 @@ pairs:
   target: "test_shop.py::test_keep"
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
     note: "pytest runs test_other, never code that got self"

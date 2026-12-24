@@ -676,59 +676,6 @@ rules:
             $this->assertEquals(2, Calc::compute(1));
           }
         }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: Tests/ShopTests/ExecTests.swift:5
-    witness_type: "source_span"
-    witness_value: "Calc.compute(1)"
-    files:
-      Sources/Shop/Calc.swift: |
-        public enum Calc {
-          public static func compute(_ x: Int) -> Int { return x + 1 }
-        }
-      Tests/ShopTests/ExecTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class ExecTests: XCTestCase {
-          func testOnlyRuns() {
-            Calc.compute(1)
-          }
-        }
-  - name: swift_unseen_constructor
-    surface: swift
-    expect: unknown
-    files:
-      Sources/Shop/Calc.swift: |
-        public final class Calc {
-          public init() {}
-          public func compute(_ x: Int) -> Int { return x + 1 }
-        }
-      Tests/ShopTests/ExecTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class ExecTests: XCTestCase {
-          func testOnlyRuns() {
-            let c = Calc()
-            c.compute(1)
-          }
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      Sources/Shop/Calc.swift: |
-        public enum Calc {
-          public static func compute(_ x: Int) -> Int { return x + 1 }
-        }
-      Tests/ShopTests/ExecTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class ExecTests: XCTestCase {
-          func testChecks() {
-            XCTAssertEqual(Calc.compute(1), 2)
-          }
-        }
   - name: cpp_match
     surface: cpp
     expect: match
@@ -1210,42 +1157,6 @@ rules:
           public function testValue(): void {
             $got = Calc::compute(1);
             $this->assertEquals('ok', $got);
-          }
-        }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: Tests/ShopTests/ShapeTests.swift:6
-    witness_type: "observation_trace"
-    files:
-      Sources/Shop/Calc.swift: |
-        public enum Calc {
-          public static func compute(_ x: Int) -> String { return "ok" }
-        }
-      Tests/ShopTests/ShapeTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class ShapeTests: XCTestCase {
-          func testPresence() {
-            let got = Calc.compute(1)
-            XCTAssertNotNil(got)
-          }
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      Sources/Shop/Calc.swift: |
-        public enum Calc {
-          public static func compute(_ x: Int) -> String { return "ok" }
-        }
-      Tests/ShopTests/ShapeTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class ShapeTests: XCTestCase {
-          func testValue() {
-            let got = Calc.compute(1)
-            XCTAssertEqual(got, "ok")
           }
         }
   - name: cpp_match

@@ -4,14 +4,12 @@ pairs:
   rule: cannot_fail
   positive:
     expect: [clear]
-    fails: LC07
     waits: "after the switch: a jump to a label"
   control:
     expect: [match]
     waits: "after the switch: a jump to a label"
   unknown:
     expect: [unknown]
-    fails: LC07
 -- go/positive/a_test.go --
 package p
 
