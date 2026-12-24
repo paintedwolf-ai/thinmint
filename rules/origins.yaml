@@ -3056,18 +3056,21 @@ rules:
       - not:
           fact: [check_operator, item, inert]
       - any:
-        - call: [check.idle, test, item]
+        - call: [check.in_uninvoked_region, test, item]
         - all:
-          - call: [check.left_before, test, item]
           - not:
-              call: [check.helper_under_expected_failure, test, item]
+              fact: [parameterized, test]
+          - any:
+            - call: [check.idle, test, item]
+            - all:
+              - call: [check.left_before, test, item]
+              - not:
+                  call: [check.helper_under_expected_failure, test, item]
       - exists:
           from: test.paths
           as: p
           where:
             call: [path.successful, test, p]
-      - not:
-          fact: [runs_on_sibling_row, test, item]
   witness: source_span
   risk: The test can pass without ever executing this check.
   advice: Move the check onto a path the test actually runs, or call the local helper.

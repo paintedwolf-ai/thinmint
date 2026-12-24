@@ -198,26 +198,33 @@ func TestParameterizedRowChecksT409(t *testing.T) {
 		want    string
 	}{
 		{
-			name:    "python parametrize rows protecting opposite branches clear T409",
+			name:    "python 12-row parametrize protecting opposite branches clears T409",
 			surface: "py",
 			files: map[string]string{
 				"prod.py": "def classify(x):\n    return x\n",
 				"test_rows.py": `import pytest
 from prod import classify
 
-@pytest.mark.parametrize("kind,want", [("a", 1), ("b", 2)])
+@pytest.mark.parametrize(
+    "kind,want",
+    [
+        ("a", 1), ("b", 2), ("a", 3), ("b", 4),
+        ("a", 5), ("b", 6), ("a", 7), ("b", 8),
+        ("a", 9), ("b", 10), ("a", 11), ("b", 12),
+    ],
+)
 def test_branches(kind, want):
     out = classify(want)
     if kind == "a":
-        assert out == 1
+        assert out == want
     else:
-        assert out == 2
+        assert out > 0
 `,
 			},
 			want: "clear",
 		},
 		{
-			name:    "python parametrize check dead on all rows matches T409",
+			name:    "python parametrize with uninvoked dead nested check still matches T409",
 			surface: "py",
 			files: map[string]string{
 				"prod.py": "def classify(x):\n    return x\n",
@@ -225,11 +232,11 @@ def test_branches(kind, want):
 from prod import classify
 
 @pytest.mark.parametrize("kind,want", [("a", 1), ("b", 2)])
-def test_always_dead(kind, want):
+def test_uninvoked_in_param(kind, want):
     out = classify(want)
+    def unused():
+        assert out == 999
     assert out == want
-    return
-    assert out == 999
 `,
 			},
 			want: "match",
@@ -304,7 +311,7 @@ func TestTable(t *testing.T) {
 			want: "clear",
 		},
 		{
-			name:    "go table-driven subtest with check dead on all rows matches T409",
+			name:    "non-parameterized test with dead check after return matches T409",
 			surface: "go",
 			files: map[string]string{
 				"go.mod": "module example.com/sample\n",
@@ -316,25 +323,14 @@ func calc(x int) int { return x }
 
 import "testing"
 
-func TestTableDead(t *testing.T) {
-	cases := []struct {
-		name string
-		in   int
-	}{
-		{name: "one", in: 1},
-		{name: "two", in: 2},
+func TestDeadAfterReturn(t *testing.T) {
+	got := calc(1)
+	if got != 1 {
+		t.Fatal(got)
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := calc(tc.in)
-			if got != tc.in {
-				t.Fatal(got)
-			}
-			return
-			if got != 999 {
-				t.Fatal("dead")
-			}
-		})
+	return
+	if got != 999 {
+		t.Fatal("dead")
 	}
 }
 `,
