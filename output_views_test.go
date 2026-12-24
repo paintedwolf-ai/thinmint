@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -125,9 +126,30 @@ func TestDefaultScanOutputBehavior(t *testing.T) {
 		if stderr != "" {
 			t.Fatalf("expected empty stderr on clean mixed repo with finding, got:\n%s", stderr)
 		}
-		// Both the test declaration (line 3) and the decisive check span (line 5) must appear.
-		if !strings.Contains(stdout, "test_mixed.py:3 test_weak") || !strings.Contains(stdout, "test_mixed.py:5") || !strings.Contains(stdout, "assert True") {
-			t.Fatalf("default output missing declaration or decisive check span:\n%s", stdout)
+		// Compare default text output against the JSON report for the same scan:
+		// both the test declaration (line 3) and decisive check span (line 5) must appear,
+		// along with the finding's rule ID, ID, and evidence.
+		jCode, jOut, _ := runBinary(t, bin, repo, "scan", "--workers", "1", "--format", "json", ".")
+		if jCode != 0 {
+			t.Fatalf("json scan exit %d", jCode)
+		}
+		rep := decodeGateReport(t, jOut)
+		if len(rep.Groups) != 1 || len(rep.Groups[0].Findings) != 1 {
+			t.Fatalf("expected 1 finding group with 1 finding, got %d groups", len(rep.Groups))
+		}
+		f := rep.Groups[0].Findings[0]
+		if f.Span.Line != 5 {
+			t.Fatalf("expected finding span on line 5, got %s:%d", f.Span.Path, f.Span.Line)
+		}
+		for _, want := range []string{
+			"test_mixed.py:3 test_weak",
+			fmt.Sprintf("%s %s:%d", f.Rule.ID, f.Span.Path, f.Span.Line),
+			f.ID,
+			strings.Join(strings.Fields(f.Evidence), " "),
+		} {
+			if !strings.Contains(stdout, want) {
+				t.Fatalf("default output missing %q:\n%s", want, stdout)
+			}
 		}
 		if strings.Contains(stdout, "test_clean_with_helper") {
 			t.Fatalf("quiet sibling test should not appear in default output:\n%s", stdout)
