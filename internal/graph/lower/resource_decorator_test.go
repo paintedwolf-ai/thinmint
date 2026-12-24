@@ -237,10 +237,10 @@ func TestResourceExitSuppressionControls(t *testing.T) {
 
 	// Conditional __enter__ returning a different value before `return self` must
 	// not be treated as unconditionally binding self.
-	condEnter := testOf(t, "py", "with Q() as got:\n    if got.n == 1:\n        return",
-		"cond = False\nclass Other:\n    n = 2\nclass Q:\n    def __init__(self):\n        self.n = 1\n    def __enter__(self):\n        if cond:\n            return Other()\n        return self\n    def __exit__(self, *a):\n        return False")
-	straightEnter := testOf(t, "py", "with Q() as got:\n    if got.n == 1:\n        return",
-		"class Q:\n    def __init__(self):\n        self.n = 1\n    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        return False")
+	condEnter := testOf(t, "py", "q = Q()\nq.n = 1\nwith q as got:\n    if got.n == 1:\n        return",
+		"cond = False\nclass Other:\n    n = 2\nclass Q:\n    def __enter__(self):\n        if cond:\n            return Other()\n        return self\n    def __exit__(self, *a):\n        return False")
+	straightEnter := testOf(t, "py", "q = Q()\nq.n = 1\nwith q as got:\n    if got.n == 1:\n        return",
+		"class Q:\n    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        return False")
 	if returned(condEnter) != maybe || returned(straightEnter) != always {
 		t.Errorf("conditional __enter__: cond=%s (want %s), straight=%s (want %s)", returned(condEnter), maybe, returned(straightEnter), always)
 	}
