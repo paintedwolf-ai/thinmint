@@ -173,8 +173,8 @@ func writeSARIF(w io.Writer, r *engine.Report, gated map[string]bool) error {
 func mdEscape(s string) string {
 	s = terminal(s)
 	r := strings.NewReplacer(
-		"\r", " ",
-		"\n", " ",
+		"\\", "\\\\", "&", "&amp;", "@", "&#64;",
+		"[", "\\[", "]", "\\]", "*", "\\*", "~", "\\~",
 		"|", "\\|",
 		"`", "\\`",
 		"<", "&lt;",
@@ -184,20 +184,73 @@ func mdEscape(s string) string {
 }
 
 func mdCode(s string) string {
+	original := s
 	s = strings.NewReplacer("\r", " ", "\n", " ").Replace(s)
 	s = terminal(s)
 	s = strings.NewReplacer("|", "\\|", "<", "&lt;", ">", "&gt;").Replace(s)
-	if !strings.Contains(s, "`") {
+	if !strings.ContainsAny(original, "`\\") {
 		return "`" + s + "`"
 	}
-	return "`` " + strings.ReplaceAll(s, "`", "'") + " ``"
+	return "<code>" + mdEscape(original) + "</code>"
+}
+
+func mdFinding(f engine.Finding, incomplete bool) (rule, evidence, advice string) {
+	clipped := false
+	short := func(s string, limit int) string {
+		for i := range s {
+			if limit == 0 {
+				clipped = true
+				return s[:i] + "…"
+			}
+			limit--
+		}
+		return s
+	}
+	rule = mdEscape(f.Rule.ID)
+	if f.Rule.Title != "" {
+		rule += "<br>" + mdEscape(short(f.Rule.Title, 80))
+	}
+	rec := f.Recommendation
+	if rec == "" {
+		rec = f.Rule.Advice
+	}
+	if incomplete {
+		rec = "—"
+	}
+	rec = short(rec, 220)
+	var parts []string
+	if f.Evidence != "" {
+		parts = append(parts, mdEscape(short(f.Evidence, 180)))
+	}
+	if value, validated := f.Witness.Example(); value != "" && !strings.Contains(rec, value) {
+		if validated {
+			parts = append(parts, "Example "+mdCode(short(value, 96)))
+		} else if value != f.Evidence && f.Witness.Type != "source_span" {
+			parts = append(parts, mdEscape(short(value, 120)))
+		}
+	}
+	if scope := witnessScope(f.Witness, ""); scope != "" && scope != f.Evidence {
+		parts = append(parts, mdEscape(short(scope, 140)))
+	}
+	if len(f.Assumed) > 0 {
+		a := f.Assumed[0]
+		note := a.Reason
+		if a.Name != "" {
+			note += " (" + a.Name + ")"
+		}
+		parts = append(parts, "Assumes "+mdEscape(short(note, 100)))
+	}
+	if (clipped || len(f.Assumed) > 0) && f.ID != "" {
+		parts = append(parts, mdCode("thinmint explain "+f.ID))
+	}
+	return rule, strings.Join(parts, "<br>"), mdEscape(rec)
 }
 
 func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedList []engine.Finding, gateEnabled bool) error {
 	fmt.Fprintf(w, "## thinmint summary\n\n")
 	if gateEnabled {
 		if len(gated) > 0 {
-			fmt.Fprintf(w, "Gate: **failed** (%d certain finding(s))\n\n", len(gated))
+			fmt.Fprintf(w, "Gate: **failed** (%d blocking finding(s))\n\n", len(gated))
 		} else if n := len(r.Run.Errors); n > 0 {
 			fmt.Fprintf(w, "Gate: **incomplete** (thinmint failed in %d file(s))\n\n", n)
 		} else if n := len(r.Run.UnanalyzedPaths); n > 0 {
@@ -207,7 +260,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 		} else if r.Run.Tests == 0 {
 			fmt.Fprintf(w, "Gate: **no supported tests selected**\n\n")
 		} else {
-			passed := "Gate: **passed**"
+			passed := "Gate: **passed** (only rules with `gate: true` can block)"
 			if cut := r.Run.NotInFull(); cut != "" {
 				passed += "; " + cut
 			}
@@ -301,22 +354,16 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 				return
 			}
 			fmt.Fprintf(w, "\n### %s\n\n", heading)
-			fmt.Fprintln(w, "| Claim | Rule | Location | Test | Recommendation |")
-			fmt.Fprintln(w, "|---|---|---|---|---|")
+			fmt.Fprintln(w, "| Claim | Rule | Location | Test | Evidence | Recommendation |")
+			fmt.Fprintln(w, "|---|---|---|---|---|---|")
 			for _, row := range rows {
 				claim := mdEscape(row.f.Rule.Claim)
 				if gated[row.f.ID] {
 					claim = "**" + claim + " (gate)**"
 				}
-				rec := "—"
-				if !row.g.Incomplete {
-					rec = row.f.Recommendation
-					if rec == "" {
-						rec = row.f.Rule.Advice
-					}
-				}
-				fmt.Fprintf(w, "| %s | %s | %s | %s | %s |\n",
-					claim, mdEscape(row.f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", row.f.Span.Path, row.f.Span.Line)), mdCode(row.g.Test), mdEscape(rec))
+				rule, evidence, advice := mdFinding(row.f, row.g.Incomplete)
+				fmt.Fprintf(w, "| %s | %s | %s | %s | %s | %s |\n",
+					claim, rule, mdCode(fmt.Sprintf("%s:%d", row.f.Span.Path, row.f.Span.Line)), mdCode(row.g.Test), evidence, advice)
 			}
 		}
 		if r.Run.Base != "" {
