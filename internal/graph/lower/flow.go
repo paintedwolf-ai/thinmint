@@ -702,37 +702,89 @@ func (w *state) split(guard *graph.Value) (yes, no flow) {
 		if !held {
 			failed = &yes
 		}
-		for _, c := range of.checks {
-			w.failedOn(failed, c)
-		}
+		w.failedOn(failed, of.checks)
 	}
 	return yes, no
 }
 
-// failedOn notes on each path of a flow where c ran and did not hold that c
-// failed and the test went on.
-func (w *state) failedOn(f *flow, c verdictCheck) {
-	if !f.live() || c.check.Fatal {
+// failedOn notes on each path of a flow the check that ran and failed when the
+// test went on. For a compound conjunction, a conjunct is recorded only when
+// every earlier conjunct is known to have held on that path and this conjunct
+// either is known false or is the last conjunct. One exit instance is shared
+// across paths recording the same failure so later history joins preserve it.
+func (w *state) failedOn(f *flow, checks []verdictCheck) {
+	if !f.live() || len(checks) == 0 {
 		return
 	}
-	f.paths = slices.Clone(f.paths)
-	for i := range f.paths {
-		p := &f.paths[i]
-		if p.last.has(c.check, map[*event]verdict{}) != yes {
+	cloned := false
+	for idx, c := range checks {
+		if c.check.Fatal {
 			continue
 		}
-		if c.condition != nil {
-			if is, known := w.truth(p, c.condition); known && is {
+		seen := map[*event]checkState{}
+		var ex *graph.Exit
+		for i := range f.paths {
+			p := &f.paths[i]
+			if !w.precedingHeld(p, checks[:idx]) {
 				continue
 			}
+			if c.condition != nil {
+				is, known := w.truth(p, c.condition)
+				if known && is {
+					continue
+				}
+				if len(checks) > 1 && idx+1 < len(checks) && !(known && !is) {
+					continue
+				}
+			} else if len(checks) > 1 && idx+1 < len(checks) {
+				continue
+			}
+			st := p.last.checkStatus(c.check, c.since, seen, &w.cost.Work)
+			if st.ran != yes || st.failed == yes {
+				continue
+			}
+			if !cloned {
+				f.paths = slices.Clone(f.paths)
+				p = &f.paths[i]
+				cloned = true
+			}
+			if ex == nil {
+				ex = &graph.Exit{Kind: byFailure, Region: w.region, Span: c.check.Span, Check: c.check, Unconditional: !w.conditional}
+			}
+			w.cost.Work++
+			w.recordOn(p, ex)
+			p.failed = w.level
 		}
-		if p.last.hasFailedCheck(c.check, map[*event]bool{}) {
-			continue
-		}
-		w.cost.Work++
-		w.recordOn(p, &graph.Exit{Kind: byFailure, Region: w.region, Span: c.check.Span, Check: c.check, Unconditional: !w.conditional})
-		p.failed = w.level
 	}
+}
+
+func (w *state) precedingHeld(p *path, prev []verdictCheck) bool {
+	for _, c := range prev {
+		if c.condition == nil {
+			return false
+		}
+		if is, known := w.truth(p, c.condition); !known || !is {
+			return false
+		}
+	}
+	return true
+}
+
+func minDepth(paths []path) int {
+	if len(paths) == 0 {
+		return 0
+	}
+	out := 0
+	for i, p := range paths {
+		d := 0
+		if p.last != nil {
+			d = p.last.depth
+		}
+		if i == 0 || d < out {
+			out = d
+		}
+	}
+	return out
 }
 
 // fork starts a region whose end joins several flows, and returns the values

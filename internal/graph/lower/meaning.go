@@ -10,11 +10,12 @@ import (
 )
 
 // verdictCheck pairs a check emitted from a compound condition with the condition
-// it tests so verdict splitting only records failures on paths where that check
-// ran and did not hold.
+// it tests and the history depth before it was recorded, so verdict splitting
+// only records failures on paths where that check ran and did not hold.
 type verdictCheck struct {
 	check     *graph.Check
 	condition *graph.Value
+	since     int
 }
 
 // verdictOf is a value that tells how a comparison ended. A branch on it that
@@ -92,7 +93,9 @@ func (r *reading) compares(s checks.Step, subject *graph.Value, operands []*grap
 func (r *reading) passed(n syntax.Node, s checks.Step) *graph.Value {
 	v := r.made(n, "call")
 	made := r.parts[s.At]
-	if all := r.test.Checks; len(made) == 0 && len(all) > 0 && all[len(all)-1].Span == r.span(s.At) {
+	if len(made) == 0 && r.lastCheck.check != nil && r.lastCheck.check.Span == r.span(s.At) {
+		made = []verdictCheck{r.lastCheck}
+	} else if all := r.test.Checks; len(made) == 0 && len(all) > 0 && all[len(all)-1].Span == r.span(s.At) {
 		made = []verdictCheck{{check: all[len(all)-1]}}
 	}
 	if len(made) > 0 {

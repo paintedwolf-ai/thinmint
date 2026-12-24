@@ -43,6 +43,7 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 	default:
 		r.compared(c, condition)
 	}
+	r.lastCheck = verdictCheck{check: c, condition: condition, since: minDepth(r.now.paths)}
 	r.decide(s, c, condition)
 	return c.Caught
 }
@@ -67,9 +68,10 @@ func (r *reading) each(s checks.Step, parts []conjunct) *graph.Value {
 			break
 		}
 		from := len(r.test.Checks)
+		since := minDepth(r.now.paths)
 		r.check(s, p.holds, nil)
 		p.places(r.test.Checks[from], s.At, r.state)
-		r.parts[s.At] = append(r.parts[s.At], verdictCheck{check: r.test.Checks[from], condition: p.holds})
+		r.parts[s.At] = append(r.parts[s.At], verdictCheck{check: r.test.Checks[from], condition: p.holds, since: since})
 		if !failing(s.Row) && i+1 < len(parts) && r.now.live() {
 			yes, no := r.split(p.holds)
 			if no.live() {

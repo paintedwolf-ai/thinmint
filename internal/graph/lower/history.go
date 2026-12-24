@@ -103,16 +103,62 @@ func (e *event) has(what any, seen map[*event]verdict) verdict {
 	return absent
 }
 
-// hasFailedCheck reports whether a history already records a failure exit for c.
-func (e *event) hasFailedCheck(c *graph.Check, seen map[*event]bool) bool {
-	for ; e != nil && !seen[e]; e = e.before {
-		seen[e] = true
-		if ex, ok := e.what.(*graph.Exit); ok && ex.Kind == byFailure && ex.Check == c {
-			return true
+// checkState records whether a check ran and whether a failure exit for it was
+// already recorded on a history.
+type checkState struct {
+	ran, failed verdict
+}
+
+// checkStatus reports whether e ran c and whether it already records a failure
+// exit for c, stopping once depth cannot hold events from c onward. seen
+// memoizes actual answers per event so shared prefixes under either are
+// resolved consistently and visited at most once.
+func (e *event) checkStatus(c *graph.Check, since int, seen map[*event]checkState, work *int) checkState {
+	var trail []*event
+	var res checkState
+	for cur := e; cur != nil; cur = cur.before {
+		if st, ok := seen[cur]; ok {
+			res = st
+			break
 		}
-		if two, joins := e.what.(either); joins {
-			return two[0].hasFailedCheck(c, seen) && two[1].hasFailedCheck(c, seen)
+		*work++
+		if ex, ok := cur.what.(*graph.Exit); ok && ex.Kind == byFailure && ex.Check == c {
+			res = checkState{yes, yes}
+			seen[cur] = res
+			break
 		}
+		if cur.what == c {
+			res = checkState{yes, no}
+			seen[cur] = res
+			break
+		}
+		if two, joins := cur.what.(either); joins {
+			a := two[0].checkStatus(c, since, seen, work)
+			b := two[1].checkStatus(c, since, seen, work)
+			res = checkState{ran: perhaps, failed: perhaps}
+			if a.ran == b.ran {
+				res.ran = a.ran
+			}
+			if a.failed == b.failed {
+				res.failed = a.failed
+			}
+			seen[cur] = res
+			break
+		}
+		if cur.depth <= since {
+			res = checkState{no, no}
+			seen[cur] = res
+			break
+		}
+		trail = append(trail, cur)
 	}
-	return false
+	for i := len(trail) - 1; i >= 0; i-- {
+		cur := trail[i]
+		if _, isMore := cur.what.(more); isMore {
+			res.ran = max(res.ran, perhaps)
+			res.failed = max(res.failed, perhaps)
+		}
+		seen[cur] = res
+	}
+	return res
 }

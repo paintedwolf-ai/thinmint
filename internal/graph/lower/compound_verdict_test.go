@@ -51,6 +51,9 @@ func TestCompoundVerdictFailureCheckIdentity(t *testing.T) {
 		}
 	}
 	if !sawFirstFail {
+		for i, p := range firstFails.Paths {
+			t.Logf("firstFails path[%d]: ops=%v checks=%d exits=%v", i, len(p.Operations), len(p.Checks), p.Exits)
+		}
 		t.Error("firstFails: expected failure exit for first check on failing branch")
 	}
 
@@ -116,6 +119,119 @@ func TestCompoundVerdictFailureCheckIdentity(t *testing.T) {
 		}
 	}
 	if !sawBypassFail || !sawRightOnlyFail {
+		for i, p := range both.Paths {
+			t.Logf("both path[%d]: note=%v sideOp=%v sideChk=%v fcs=%d exits=%v", i, hasOp(p, "note"), hasOp(p, "sideEffect"), slices.Contains(p.Checks, sideChk), len(failedChecks(p)), p.Exits)
+		}
 		t.Errorf("both: sawBypassFail=%v, sawRightOnlyFail=%v, want both true", sawBypassFail, sawRightOnlyFail)
+	}
+}
+
+func TestCheckStatusSharedPrefixAndOneSided(t *testing.T) {
+	c := &graph.Check{Expr: "a"}
+	ex := &graph.Exit{Kind: byFailure, Check: c}
+
+	// Shared-prefix failure before a fork merged with either.
+	prefix := (&event{depth: 1, what: "before"}).then(c).then(ex)
+	left := prefix.then("left")
+	right := prefix.then("right")
+	merged := left.or(right)
+	work := 0
+	st := merged.checkStatus(c, 1, map[*event]checkState{}, &work)
+	if st.ran != yes || st.failed != yes {
+		t.Errorf("shared-prefix either: got %+v, want {yes yes}", st)
+	}
+
+	// Genuinely one-sided exit after a shared check.
+	base := (&event{depth: 1, what: "before"}).then(c)
+	failedSide := base.then(ex).then("left")
+	cleanSide := base.then("right")
+	oneSided := failedSide.or(cleanSide)
+	work = 0
+	st = oneSided.checkStatus(c, 1, map[*event]checkState{}, &work)
+	if st.ran != yes || st.failed != perhaps {
+		t.Errorf("one-sided either: got %+v, want {yes perhaps}", st)
+	}
+
+	// Depth cutoff stops before older history and stays O(1) relative to prefix length.
+	deep := &event{depth: 1, what: "start"}
+	for i := 0; i < 200; i++ {
+		deep = deep.then("earlier")
+	}
+	cutoff := deep.depth
+	after := deep.then("bypass")
+	work = 0
+	st = after.checkStatus(c, cutoff, map[*event]checkState{}, &work)
+	if st.ran != no || st.failed != no {
+		t.Errorf("cutoff: got %+v, want {no no}", st)
+	}
+	if work > 3 {
+		t.Errorf("cutoff: visited %d events, want <= 3", work)
+	}
+}
+
+func TestCompoundVerdictSharedExitAndAmbiguousJoin(t *testing.T) {
+	const rest = "import \"github.com/stretchr/testify/assert\""
+
+	// Shared exit object identity: two paths entering !assert.True(...) both record
+	// the failure of the second conjunct; if they share one *graph.Exit instance,
+	// a subsequent history merge preserves that failure exit.
+	shared := testOf(t, "go", `if cond() {
+	assert.True(t, a())
+} else {
+	assert.True(t, b())
+}
+if !assert.True(t, 1 == 1 && sideEffect() == 2) {
+	note()
+}`, rest)
+	if len(shared.Checks) != 4 {
+		t.Fatalf("shared: got %d checks, want 4", len(shared.Checks))
+	}
+	secondChk := shared.Checks[3]
+	var noteExits []*graph.Exit
+	for _, p := range shared.Paths {
+		if !slices.ContainsFunc(p.Operations, func(op *graph.Operation) bool { return op.Name == "note" }) {
+			continue
+		}
+		for _, ex := range p.Exits {
+			if ex.Kind == byFailure && ex.Check == secondChk {
+				noteExits = append(noteExits, ex)
+			}
+		}
+	}
+	if len(noteExits) < 2 {
+		t.Fatalf("shared: expected >= 2 failing paths with note(), got %d", len(noteExits))
+	}
+	for i := 1; i < len(noteExits); i++ {
+		if noteExits[i] != noteExits[0] {
+			t.Errorf("shared: failing paths allocated distinct *graph.Exit instances (%p != %p)", noteExits[i], noteExits[0])
+		}
+	}
+
+	// Ambiguous/joined path: when neither conjunct's truth is known on a path,
+	// failedOn must not attach multiple definite failures to one short-circuit expression.
+	var w state
+	w.test = &graph.Test{}
+	w.region = &graph.Region{}
+	w.memory = newMemory()
+	c1 := &graph.Check{Expr: "a()"}
+	c2 := &graph.Check{Expr: "b()"}
+	v1 := &graph.Value{Kind: "call", Name: "a"}
+	v2 := &graph.Value{Kind: "call", Name: "b"}
+	p := path{last: (&event{depth: 1, what: c1}).then(c2)}
+	f := flow{paths: []path{p}}
+	w.failedOn(&f, []verdictCheck{
+		{check: c1, condition: v1, since: 0},
+		{check: c2, condition: v2, since: 0},
+	})
+	h := histories{both: map[*event]told{}}
+	ev := h.of(f.paths[0].last, nil).events
+	failCount := 0
+	for _, x := range ev {
+		if ex, ok := x.(*graph.Exit); ok && ex.Kind == byFailure {
+			failCount++
+		}
+	}
+	if failCount != 0 {
+		t.Errorf("ambiguous join: got %d definite failures, want 0", failCount)
 	}
 }
