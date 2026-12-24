@@ -4,6 +4,7 @@ pairs:
   rule: T622
   positive:
     expect: [match]
+    value: 'branch shop.tax(5) != 1 = false, no modeled checks'
   control:
     expect: [clear]
   unknown:
