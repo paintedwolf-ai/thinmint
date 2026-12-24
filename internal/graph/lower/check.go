@@ -43,7 +43,7 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 	default:
 		r.compared(c, condition)
 	}
-	r.lastCheck = verdictCheck{check: c, condition: condition, since: minDepth(r.now.paths)}
+	r.lastCheck = verdictCheck{check: c, condition: condition}
 	r.decide(s, c, condition)
 	return c.Caught
 }
@@ -68,10 +68,9 @@ func (r *reading) each(s checks.Step, parts []conjunct) *graph.Value {
 			break
 		}
 		from := len(r.test.Checks)
-		since := minDepth(r.now.paths)
 		r.check(s, p.holds, nil)
 		p.places(r.test.Checks[from], s.At, r.state)
-		r.parts[s.At] = append(r.parts[s.At], verdictCheck{check: r.test.Checks[from], condition: p.holds, since: since})
+		r.parts[s.At] = append(r.parts[s.At], verdictCheck{check: r.test.Checks[from], condition: p.holds, failed: r.lastCheck.failed})
 		if !failing(s.Row) && i+1 < len(parts) && r.now.live() {
 			yes, no := r.split(p.holds)
 			if no.live() {
@@ -156,7 +155,11 @@ func (r *reading) decide(s checks.Step, c *graph.Check, condition *graph.Value) 
 		if fails.live() {
 			base := r.now.env
 			r.now = fails
-			r.sometimesIf(holds.live(), func() { r.fail(s.At, s.Row, c) })
+			if s.Row.Failure == "record" {
+				r.sometimesIf(holds.live(), func() { r.lastCheck.failed = r.recordFailure(r.span(s.At), c) })
+			} else {
+				r.sometimesIf(holds.live(), func() { r.fail(s.At, s.Row, c) })
+			}
 			holds.env = holds.env.push()
 			r.now = r.join(base, holds, r.now)
 		}
