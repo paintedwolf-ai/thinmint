@@ -121,7 +121,8 @@ func (q *query) baseOf(f *file, object syntax.Node) syntax.Node {
 	}
 	// A callable base, unlike a keyword, can be shadowed.
 	builtin, ok := q.implicit(f, name.Name())
-	if !ok || object.Kind() != syntax.Call || !q.identity(name).same(builtin) {
+	id := q.identity(name)
+	if !ok || object.Kind() != syntax.Call || len(id.Writes) != 0 || !id.same(builtin) {
 		return syntax.Node{}
 	}
 	for up := object.Parent(); up.Valid(); up = up.Parent() {

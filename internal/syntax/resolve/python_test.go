@@ -472,6 +472,7 @@ func TestCallableBase(t *testing.T) {
 	}{
 		"implicit":       {"", "def check(item): ", "super()", true},
 		"explicit":       {"", "def check(item): ", "super(Child, item)", true},
+		"builtin write":  {"import builtins\nbuiltins.super = lambda: Other()", "def check(item): ", "super()", false},
 		"bound builtin":  {"from builtins import super", "def check(item): ", "super()", true},
 		"shadow":         {"def super(): return Other()", "def check(item): ", "super()", false},
 		"other class":    {"", "def check(item): ", "super(Base, item)", false},
