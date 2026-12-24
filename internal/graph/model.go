@@ -418,8 +418,7 @@ func (v *Value) walkOrigins(visit func(*Value) bool) bool {
 // the operation and checks to the test.
 type Summary struct {
 	Span
-	Complete    bool
-	HiddenCalls bool // a test helper was summarized without recording its inner calls
+	Complete bool
 }
 
 // Output separates result dependence from argument evaluation. Inputs include
@@ -452,6 +451,7 @@ type Operation struct {
 	FailureTypes                     []string
 	Setup                            bool // a test double or scoped state
 	Production, Pure, Total, Unknown bool
+	HiddenCalls                      bool // the operation may run calls omitted from the graph
 	MayBeProduction                  bool // it is not known whether it is part of the tests
 }
 

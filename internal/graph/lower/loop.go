@@ -114,6 +114,10 @@ func (l *looping) single(guard *graph.Value) *graph.Value {
 // repeat runs a body for each element of a value.
 func (l *looping) repeat(guard *graph.Value, body func()) flow {
 	l.facts.Guard, l.facts.Items = guard, true
+	if known := l.about[guard]; known.later != nil && l.now.live() {
+		known.iterated = true
+		l.about[guard] = known
+	}
 	least, most := l.size(guard)
 	mayEmpty := least == 0 && most != 0 && l.mayBeEmpty(guard, map[*graph.Value]bool{})
 	unsure := least == 0 && most != 0 && !mayEmpty
