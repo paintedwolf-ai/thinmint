@@ -78,6 +78,21 @@ predicates:
   where:
     all:
     - fact: [check_operator, c, throws]
+    - any:
+      - not:
+          fact: [binds_caught, c]
+      - all:
+        - complete: t
+        - not:
+            exists:
+              from: t.checks
+              as: other
+              where:
+                all:
+                - call: [check.reachable, t, other]
+                - not:
+                    fact: [check_operator, other, inert]
+                - fact: [inspects_caught, other, c]
     - exists:
         from: c.regions
         as: r

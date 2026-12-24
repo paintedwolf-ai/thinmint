@@ -85,6 +85,24 @@ predicates:
                 as: ex
                 where:
                   fact: [precedes_in_region, ex, c]
+- name: check.helper_under_expected_failure
+  params:
+  - t: Test
+  - c: Check
+  where:
+    exists:
+      from: c.regions
+      as: r
+      where:
+        all:
+        - fact: [region_kind, r, helper]
+        - exists:
+            from: c.regions
+            as: ef
+            where:
+              all:
+              - fact: [region_kind, ef, expected_failure]
+              - fact: [region_contains, ef, r]
 - name: check.reachable
   params:
   - t: Test
