@@ -10,6 +10,41 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
+func locationFor(x any, decl graph.Span) graph.Span {
+	if p, ok := x.(*graph.Path); ok {
+		for _, ex := range p.Exits {
+			if ex == nil || !ex.Caught || ex.Kind != "throw" {
+				continue
+			}
+			// Prefer the innermost control-flow step enclosing the caught failure
+			// (e.g. the try statement) rather than an unrelated fixture or setup loop.
+			var best graph.Span
+			for _, s := range p.Steps {
+				if s.Path == ex.Span.Path && s.Start <= ex.Span.Start && s.End >= ex.Span.End {
+					if best.Path == "" || (s.End-s.Start) < (best.End-best.Start) {
+						best = s
+					}
+				}
+			}
+			if best.Path != "" {
+				return best
+			}
+			if ex.Span.Path != "" {
+				return ex.Span
+			}
+		}
+		for _, s := range p.Steps {
+			if s.Path == decl.Path && s.Start >= decl.Start && s.End <= decl.End {
+				return s
+			}
+		}
+		if decl.Path != "" {
+			return decl
+		}
+	}
+	return location(x)
+}
+
 func location(x any) graph.Span {
 	switch v := x.(type) {
 	case *loss:
@@ -84,6 +119,9 @@ func evidence(x any) string {
 			return evidence(v.Element.Deps[0])
 		}
 	case *graph.Path:
+		if v.HasCaughtFailure() {
+			return fmt.Sprintf("caught failure, %d checks executed", len(v.Checks))
+		}
 		var events []string
 		if v.Guard != nil && v.Guard.Raw != "" {
 			events = append(events, fmt.Sprintf("branch %s = %t", clip(v.Guard.Raw), v.TookThen))
@@ -170,7 +208,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		}
 		rule := m.Rule
 		rule.Examples = nil
-		f := Finding{Binding: a.binding(data), Rule: rule, Span: location(data), Proof: m.Proof, Evidence: evidence(data)}
+		f := Finding{Binding: a.binding(data), Rule: rule, Span: locationFor(data, g.Declaration), Proof: m.Proof, Evidence: evidence(data)}
 		if f.Span.Path == "" {
 			f.Span = g.Declaration
 		}
@@ -488,7 +526,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		if f.Witness == nil {
 			f.Witness = &Witness{Type: m.Rule.Witness, Value: f.Evidence, Assumptions: "Scope limited to the matched graph relations."}
 		}
-		if path, ok := data.(*graph.Path); ok {
+		if path, ok := data.(*graph.Path); ok && !path.HasCaughtFailure() {
 			if len(path.Visits) > 0 {
 				for _, visit := range path.Visits {
 					if visit.Iterations == 0 && a.nodes[visit.Loop] != nil {

@@ -168,6 +168,25 @@ predicates:
             as: c
             where:
               fact: [exit_check, ex, c]
+        - not:
+            exists:
+              from: ex.handler.checks
+              as: hc
+              where:
+                all:
+                - fact: [contains, route.checks, hc]
+                - not:
+                    fact: [check_operator, hc, inert]
+                - not:
+                    call: [check.positive_constant, hc]
+                - not:
+                    call: [check.equal_constant, hc]
+                - not:
+                    exists:
+                      from: route.exits
+                      as: hex
+                      where:
+                        fact: [exit_check, hex, hc]
 - name: path.successful
   params:
   - t: Test
