@@ -2056,29 +2056,37 @@ rules:
       - all:
         - complete: before
         - complete: after
-        - exists:
-            from: after.paths
-            as: route
-            where:
-              call: [path.successful, after, route]
-        - exists:
-            from: after.checks
-            as: c
-            where:
-              fact: [same, c, c]
-        - any:
-          - none:
-              from: change.added
-              as: c
+        # Success is a precondition. The missing check identifies the change,
+        # independently of which route can succeed.
+        - not:
+            none:
+              from: after.paths
+              as: route
               where:
-                fact: [same, c, c]
-          # A passing literal beside a surviving check cannot replace the lost operand.
+                call: [path.successful, after, route]
+        - any:
           - all:
+            - none:
+                from: change.added
+                as: c
+                where:
+                  fact: [same, c, c]
+            - exists:
+                from: after.checks
+                as: c
+                where:
+                  fact: [same, c, c]
+          - all:
+            - exists:
+                from: change.added
+                as: replacement
+                where:
+                  call: [check.placeholder, replacement]
             - every:
                 from: change.added
                 as: c
                 where:
-                  call: [check.literal_boolean, c]
+                  call: [check.placeholder, c]
             - exists:
                 from: after.checks
                 as: c
