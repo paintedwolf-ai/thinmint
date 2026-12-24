@@ -108,10 +108,12 @@ func TestLanguagesCommand(t *testing.T) {
 
 func TestSurfaceStatesAbsentUnresolvedUsable(t *testing.T) {
 	plan := bundledPlanForTests(t)
+	const absent = "test_usable.unregistered"
+	const source = "def test_const():\n    assert True\n"
 	files := map[string]string{
-		"test_usable.py": "def test_const():\n    assert True\n",
+		"test_usable.py": source,
 		"sample.test.ts": "test('const', () => { expect(true).toBe(true); });\n",
-		"Sample.swift":   "import XCTest\nfinal class Sample: XCTestCase { func testConst() { XCTAssertTrue(true) } }\n",
+		absent:           source,
 	}
 	initFactTestRepo(t, files)
 
@@ -132,19 +134,21 @@ func TestSurfaceStatesAbsentUnresolvedUsable(t *testing.T) {
 	if len(waitRep.Groups) != 0 {
 		t.Fatalf("expected 0 groups on waiting surface sample.test.ts, got %d", len(waitRep.Groups))
 	}
-	if !slices.ContainsFunc(waitRep.Run.Warnings, func(w string) bool { return strings.Contains(w, "not supported yet") }) {
-		t.Fatalf("expected 'not supported yet' warning for waiting surface, got %v", waitRep.Run.Warnings)
+	if u := waitRep.Run.Unsupported; len(u) != 1 || u[0].Language != "ts" || u[0].Files != 1 || u[0].Reason == "" {
+		t.Fatalf("expected one unsupported TypeScript file with a reason, got %+v", u)
+	}
+	if len(waitRep.Run.Warnings) == 0 || len(waitRep.Run.UnanalyzedPaths) != 1 || waitRep.Run.UnanalyzedPaths[0].Path != "sample.test.ts" {
+		t.Fatalf("expected a warning for the named unsupported path, got %+v", waitRep.Run)
 	}
 
-	// Absent surface (swift): not in language.Surfaces(), nothing to analyze.
-	if _, ok := language.ForPath("Sample.swift"); ok {
-		t.Fatal("absent surface Sample.swift must not resolve in language.ForPath")
+	if _, ok := language.ForPath(absent); ok {
+		t.Fatalf("unexpected language for %s", absent)
 	}
-	absentRep, err := engine.Scan(plan, engine.Options{Paths: []string{"Sample.swift"}, Severity: "low"})
+	absentRep, err := engine.Scan(plan, engine.Options{Paths: []string{absent}, Severity: "low"})
 	if err != nil {
 		t.Fatalf("absent surface scan failed: %v", err)
 	}
-	if len(absentRep.Groups) != 0 {
-		t.Fatalf("expected 0 groups on absent surface Sample.swift, got %d", len(absentRep.Groups))
+	if len(absentRep.Groups) != 0 || len(absentRep.Run.Unsupported) != 0 || !slices.Equal(absentRep.Run.WithoutTests, []string{absent}) {
+		t.Fatalf("expected %s to have no tests, got %+v", absent, absentRep.Run)
 	}
 }

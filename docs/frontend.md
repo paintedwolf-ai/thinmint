@@ -210,8 +210,8 @@ Kotlin and a Java interface. Only surfaces that have the word set it.
   macro is a call with `form: macro`, which only changes the namespace its name
   is looked up in. A JSX element is a call with `form: element`: it builds a
   value from its arguments and does not enter the component.
-- **A trailing block** is the call's `block`, whether a Ruby block, a Kotlin or
-  Swift trailing lambda, or the body after a C++ registration macro. Passing the
+- **A trailing block** is the call's `block`, whether a Ruby block, a Kotlin
+  trailing lambda, or the body after a C++ registration macro. Passing the
   same function as an argument is an `argument`. The block is a `lambda` only if
   the source gives it a parameter list. Otherwise a row's `block` says what an
   exit in it leaves. Without a row, nothing is known about whether or how often it
@@ -278,9 +278,9 @@ Kotlin and a Java interface. Only surfaces that have the word set it.
   is written. With `order: any`, as in Go's `select`, any arm may be taken. A
   branch in an expression has the value of the arm taken. The subject or a test
   may be a `binding`, whose names the arm can use. With `binds_after` they also
-  reach the rest of the block, as in Swift's `guard let` and C#'s `out var`. In
-  a branch without a subject, a `value` pattern is a test. A group of `case`
-  labels in C style has `falls`, and its branch is `breakable`. With
+  reach the rest of the block, as in C#'s `out var`. In a branch without a
+  subject, a `value` pattern is a test. A group of `case` labels in C style has
+  `falls`, and its branch is `breakable`. With
   `must_match` a branch throws when no arm is taken.
 - **A `loop` declares the names in its `target`.** Looping over names that exist has
   a `binding` without `declares` there. Two loop names are one `entry` with key and
@@ -338,11 +338,10 @@ Kotlin and a Java interface. Only surfaces that have the word set it.
   `literal`. The same string has the same tree in every language. `form` says when the
   text is a pattern or a symbol, and without it it is text.
 - **`propagate`** is Rust's `?`: it leaves the function with the failure or has
-  the unwrapped value. **`attempt`** is Swift's `try?`: a failure becomes null.
-  `conversion` with `form: present` is a non-null assertion and may throw. A safe
-  cast is `attempt` over a `checked` conversion, and Swift's `try!` is `present` over
-  `attempt`.
-- **An argument passed by reference**, as with C#'s `ref` or Swift's `&x`, is the
+  the unwrapped value. **`attempt`** turns failure into null. Kotlin's safe cast
+  `as?` applies `attempt` to a `checked` conversion. A `conversion` with
+  `form: present` is a non-null assertion and may throw.
+- **An argument passed by reference**, as with C#'s `ref`, uses the
   operator `address`. A name whose `type` is a `reference` is another
   name for the same storage, so a write through either changes both.
 - **Where syntax cannot tell a call from a conversion, it is a `call`.** In
@@ -737,7 +736,7 @@ state. A rule never names a framework, a file or a detector.
 | `relative` | a file, from the importing file, if it starts with a dot | JavaScript |
 | `package` | a file, by the directories from a source root, with dots between them | Python |
 | `declared` | what files state in their own package or namespace declarations, wherever they are | Java, Kotlin, C#, PHP |
-| `directory` | a directory, whose files share one namespace, under a prefix from a manifest | Go, Swift |
+| `directory` | a directory, whose files share one namespace, under a prefix from a manifest | Go |
 | `root` | a file, from a directory that code is loaded from | Ruby |
 | `include` | a file, from the including file or a directory that is searched | C++ |
 | `module` | a module in the tree that `mod` declarations build | Rust |
@@ -855,8 +854,8 @@ wildcard imports, implicit imports.
 
   | Value | Meaning for a second supplier | Used by |
   |---|---|---|
-  | `error` | The source would be invalid, so nothing is assumed. | types and values in Java, C#, Kotlin, Swift and C++; C++ macros; every name in Rust and Go; JavaScript re-exports |
-  | `overloads` | Both would be candidates and the arguments would choose. The identity carries an assumption that names the other import. | functions in Java, C#, Kotlin, Swift and C++ |
+  | `error` | The source would be invalid, so nothing is assumed. | types and values in Java, C#, Kotlin and C++; C++ macros; every name in Rust and Go; JavaScript re-exports |
+  | `overloads` | Both would be candidates and the arguments would choose. The identity carries an assumption that names the other import. | functions in Java, C#, Kotlin and C++ |
   | `last` | The later import wins, also over an earlier declaration. If its names are not known, the name is unknown. One case has an answer with an assumption that names the import: the name surely had a meaning before, the file is in the tree, and neither it nor a file it takes all names from writes the name anywhere. | Python, Ruby |
 
   Two known suppliers are unknown, unless the arguments fit only one.
@@ -1889,7 +1888,9 @@ construct, the escape becomes a selector, a rule or a field.
 
 ## Worked examples
 
-Each line shows a construct and the tree or row that expresses it.
+These examples illustrate how trees and rows express constructs, including
+those in languages the scanner cannot analyze. See the [capability matrix](analysis.md#supported-surfaces)
+for current language and framework support.
 
 **Python**
 
@@ -1971,14 +1972,6 @@ Each line shows a construct and the tree or row that expresses it.
 - `EXPECT_EQ(a, b) << "m"` is a `shl` operator over a check with a `stream`
   message.
 - `EXPECT_THAT(v, Not(Contains(3)))` is a check with nested matchers.
-
-**Swift**
-
-- `#expect(throws: E.self) { try f() }` is a macro call with a `failure` operand
-  and a `block` subject.
-- `guard let x = f() else { return }` is a `branch` whose binding reaches the
-  rest of the block.
-- `let v = try #require(x)` binds the subject, known to be present.
 
 **JavaScript, TypeScript and TSX**
 
