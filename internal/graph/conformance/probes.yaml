@@ -168,17 +168,25 @@ rules:
   witness: source_span
   risk: Probe.
   advice: Probe.
-- id: cannot_fail
-  title: Nothing in the test can fail
+- id: failure_exit
+  title: A path ends in a failure or escaping exception
   scope: test
-  about: checks
   severity: low
   claim: cannot_fail
   select:
-    from: test.operations
-    as: op
+    from: test.paths
+    as: path
     where:
-      call: [observation.execution_only, test]
+      exists:
+        from: path.exits
+        as: transfer
+        where:
+          all:
+          - not:
+              fact: [exit_caught, transfer]
+          - any:
+            - fact: [exit_kind, transfer, fail]
+            - fact: [exit_kind, transfer, throw]
   witness: source_span
   risk: Probe.
   advice: Probe.

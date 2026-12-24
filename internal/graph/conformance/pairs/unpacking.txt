@@ -1,13 +1,14 @@
 obligation: "Unpacking a value of unknown length can fail. Unpacking a written tuple of the right length cannot."
 pairs:
 - surface: py
-  rule: cannot_fail
+  rule: failure_exit
   positive:
-    expect: [clear]
+    expect: [match]
     waits: "the result of the call is an integer and cannot be unpacked"
   control:
-    expect: [match]
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- py/positive/prod.py --
 def compute(x):

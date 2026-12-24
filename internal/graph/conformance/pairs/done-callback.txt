@@ -1,12 +1,13 @@
 obligation: "An error handed to the completion callback fails the test."
 pairs:
 - surface: js
-  rule: cannot_fail
+  rule: check_reachable
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- js/positive/a.test.js --
 import { compute } from './prod';

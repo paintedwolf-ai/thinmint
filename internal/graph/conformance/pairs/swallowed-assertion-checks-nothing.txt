@@ -1,9 +1,9 @@
 obligation: "A failure that the test raises and catches itself cannot fail the test."
 pairs:
 - surface: py
-  rule: T702
-  positive: {expect: [match]}
-  control: {expect: [clear]}
+  rule: failure_exit
+  positive: {expect: [clear]}
+  control: {expect: [match]}
   unknown: {expect: [unknown]}
 -- py/positive/prod.py --
 def compute(x):

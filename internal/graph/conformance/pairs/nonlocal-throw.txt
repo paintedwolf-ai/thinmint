@@ -1,12 +1,13 @@
 obligation: "A throw to a label fails the test unless an enclosing catch names that label."
 pairs:
 - surface: rb
-  rule: cannot_fail
+  rule: failure_exit
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- rb/positive/prod.rb --
 def compute(x)

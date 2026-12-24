@@ -1,20 +1,22 @@
 obligation: "A return in the cleanup of a protected block discards the failure that was leaving it."
 pairs:
 - surface: js
-  rule: cannot_fail
+  rule: failure_exit
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: rb
-  rule: cannot_fail
+  rule: failure_exit
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- js/positive/a.test.js --
 import { compute } from './prod';
