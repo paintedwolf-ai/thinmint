@@ -4,7 +4,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -352,30 +351,26 @@ func (w *state) importedLate(id resolve.Identity) bool {
 	})
 }
 
-// annotationRow returns the framework row for annotation a, if any.
-func (w *state) annotationRow(a syntax.Node) *frameworks.CheckRow {
+// preservesIdentity reports whether annotation a has explicit decorator
+// metadata matching its syntactic shape (direct identity or call factory
+// returning its target unchanged).
+func (w *state) preservesIdentity(a syntax.Node) bool {
 	value := a.One(syntax.PartValue)
 	if !value.Valid() {
-		return nil
+		return false
 	}
-	named := value
 	if value.Kind() == syntax.Call {
-		named = value.One(syntax.PartCallee)
+		r := w.Row(value.One(syntax.PartCallee))
+		return r != nil && r.Decorator == "factory_identity"
 	}
-	return w.Row(named)
-}
-
-// preservesIdentity reports whether annotation a is explicitly modeled as an
-// inert row that preserves the decorated declaration's identity and binding.
-func (w *state) preservesIdentity(a syntax.Node) bool {
-	r := w.annotationRow(a)
-	return r != nil && r.Effect == "none"
+	r := w.Row(value)
+	return r != nil && r.Decorator == "identity"
 }
 
 // replacedByAnnotation reports whether n carries an annotation that can replace
 // it where the language allows name replacement. A generator wrapped only by
-// resolved resource-factory rows (such as contextlib.contextmanager) keeps its
-// postponed generator semantics.
+// identity-preserving or direct resource_factory rows (such as
+// contextlib.contextmanager) keeps its postponed generator semantics.
 func (w *state) replacedByAnnotation(n syntax.Node) bool {
 	if w.rules.NameReplaces != language.Yes {
 		return false
@@ -389,8 +384,15 @@ func (w *state) replacedByAnnotation(n syntax.Node) bool {
 	}
 	if n.Kind() == syntax.Function && w.summary(n).generates {
 		return slices.ContainsFunc(anns, func(a syntax.Node) bool {
-			r := w.annotationRow(a)
-			return r == nil || (r.Effect != "none" && r.Effect != "resource_factory")
+			if w.preservesIdentity(a) {
+				return false
+			}
+			value := a.One(syntax.PartValue)
+			if !value.Valid() || value.Kind() == syntax.Call {
+				return true
+			}
+			r := w.Row(value)
+			return r == nil || r.Effect != "resource_factory"
 		})
 	}
 	return true

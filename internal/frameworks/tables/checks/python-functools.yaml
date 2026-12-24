@@ -4,4 +4,4 @@ framework: python
 surfaces: [py]
 bind: [{import: functools}]
 names:
-  wraps: {effect: none, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  wraps: {effect: none, decorator: factory_identity, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
