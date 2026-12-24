@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"math"
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -128,13 +129,17 @@ func (w operators) binary(n syntax.Node, op syntax.Operator, left, right *graph.
 		} else if op == syntax.OpMul {
 			if list, count, ok := w.repeatList(left, right); ok {
 				l, m := w.size(list)
-				most := -1
-				if m >= 0 {
-					most = m * count
+				if least, ok := mulNonNeg(l, count); ok {
+					most := -1
+					if m >= 0 {
+						most, ok = mulNonNeg(m, count)
+					}
+					if ok {
+						known := w.about[v]
+						known.sized = &extents{least, most}
+						w.about[v] = known
+					}
 				}
-				known := w.about[v]
-				known.sized = &extents{l * count, most}
-				w.about[v] = known
 			}
 		}
 	}
@@ -158,6 +163,19 @@ func (w *knowledge) repeatList(left, right *graph.Value) (list *graph.Value, cou
 		}
 	}
 	return nil, 0, false
+}
+
+func mulNonNeg(a, b int) (int, bool) {
+	if a < 0 || b < 0 {
+		return 0, false
+	}
+	if a == 0 || b == 0 {
+		return 0, true
+	}
+	if a > math.MaxInt/b {
+		return 0, false
+	}
+	return a * b, true
 }
 
 // isInteger says that a value is certainly a whole-number literal. A division
