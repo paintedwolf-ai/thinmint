@@ -59,8 +59,6 @@ func evidence(x any) string {
 			return clip(evidence(v.operation) + " → " + v.check.Expr)
 		}
 		return evidence(v.operation)
-	case *[]*graph.Test:
-		return fmt.Sprintf("%d cases", len(*v))
 	case *graph.Check:
 		return clip(v.Expr)
 	case *graph.Value:
@@ -134,19 +132,6 @@ func observationSites(o *constraintObservation, related func(graph.Span)) {
 	}
 }
 
-func (r *Report) collect(g *Group, a *arena, result query.Result) {
-	r.collectOwned(g, g.ID, nil, a, result)
-}
-
-// unanswered records what the rules left open and what a limit cut, on a test or
-// on all tests that were compared.
-func (r *Report) unanswered(g *Group, result query.Result, covered ...string) {
-	r.undecided(result.Unknown, result.Open...)
-	for _, c := range result.Cuts {
-		r.cut(g, c, covered...)
-	}
-}
-
 // checkOf is the check that a finding is about.
 func checkOf(data any) *graph.Check {
 	switch v := data.(type) {
@@ -158,10 +143,11 @@ func checkOf(data any) *graph.Check {
 	return nil
 }
 
-// collectOwned attaches findings to g under an identity that may span several
-// declarations. The cases are the declarations a family or table claim covers.
-func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *arena, result query.Result) {
-	r.unanswered(g, result)
+func (r *Report) collect(g *Group, a *arena, result query.Result) {
+	r.undecided(result.Unknown, result.Open...)
+	for _, c := range result.Cuts {
+		r.cut(g, c)
+	}
 	for _, m := range result.Matches {
 		data := m.Subject.Data
 		if c := checkOf(data); c != nil && a.checkOwner[c].OnlyPerhapsRuns(c) {
@@ -438,8 +424,8 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		if subjectKey == "" {
 			subjectKey = bindingKey(data, f, g.Declaration.Path)
 		}
-		f.ID = digest(m.Rule.ID, owner, subjectKey)
-		f.key, f.cases = f.ID, cases
+		f.ID = digest(m.Rule.ID, g.ID, subjectKey)
+		f.key = f.ID
 		// An unknown base candidate can lack the resolved inputs. Use
 		// them to distinguish findings only after saving the coarse key.
 		if inputs := subjectInputs(data); len(inputs) > 0 {
@@ -449,8 +435,8 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 				f.unkeyed = true
 			}
 		}
-		_, f.whole = data.(*[]*graph.Test)
-		f.Assumed = a.assumed(data, m.Proof, cases)
+
+		f.Assumed = a.assumed(data, m.Proof)
 		g.Findings = append(g.Findings, f)
 	}
 }
@@ -512,8 +498,6 @@ func bindingKey(data any, f Finding, path string) string {
 		return digest(parts...)
 	case *casePair:
 		return digest("casepair")
-	case *[]*graph.Test:
-		return digest("cases")
 	case *graph.Test:
 		return digest("case")
 	case *loss:
