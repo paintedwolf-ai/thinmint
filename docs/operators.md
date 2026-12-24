@@ -17,7 +17,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `Check`  controls []Value, expected Value, message Value, operands []Value, regions []Region, slice Slice, subject Value
 - `ConstraintObservation`  check Check, expected Value, operation Operation, result Value
 - `Effect`  subject Value
-- `Exit`  region Region
+- `Exit`  handler Region, region Region
 - `Family`  cases []Case, pairs []CasePair
 - `Loop`  checks []Check, element Value, sources []Value
 - `LoopVisit`  iterations Count, loop Loop
@@ -68,7 +68,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `check_variant(Check, CheckVariant)` — Check carries the named static variant (always_true, discarded, negated, output_only, pattern_message, snapshot). (unknown when: never) [shown on: go, py]
 - `checks_nothing_on(Test, Path)` — No check runs on the control-flow path. (unknown when: the path is unknown or merged, or an unknown call on it gets a value that a check could be about) [shown on: go, py]
 - `collection(Value)` — Value is a lowered collection, array, or map literal expression. (unknown when: never) [shown on: go, py]
-- `compatible_failure(Operation, Check)` — Operation can fail in a way compatible with the expected-failure check contract. (unknown when: typed failure contract or callee failure exits are unresolved) [shown on: py]
+- `compatible_failure(Operation, Check)` — Operation can fail in a way compatible with the expected-failure check contract. (unknown when: typed failure contract or callee failure exits are unresolved) [shown on: go, py]
 - `complementary(Check, Value)` — Branch guard is written as the direct negation of the check's equality, on the same operands in the same order. False means only that it is not written that way; the branch may still settle the check. (unknown when: check is unmodeled or guard/operand is unresolved) [shown on: go, py]
 - `configured_value(Operation, Value)` — Value is the return value configured on a test double setup call. (unknown when: operation or configuration is unknown, arity is not 1, or either operand is non-literal) [shown on: py]
 - `consistent(Test, Value, Value)` — Two values are simultaneously consistent with all modeled checks in the test. (unknown when: constraints on either value cannot be lowered or replayed) [shown on: go, py]
@@ -85,6 +85,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `exit_caught(Exit)` — Throw exit is intercepted by a matching exception handler region. (unknown when: never) [shown on: py]
 - `exit_check(Exit, Check)` — Throw exit originated from the given assertion check. (unknown when: never) [shown on: py]
 - `exit_kind(Exit, ExitKind)` — Control-flow exit transfers via the named kind (return, throw, fail, skip, break, continue). (unknown when: never) [shown on: go, py]
+- `exit_within_check(Exit, Check)` — Exit span or an enclosing helper call-site span is lexically contained within the check's source span (source-span relation; does not prove same invocation). (unknown when: never)
 - `explicit_failure(Test)` — A modeled path ends in the test's own explicit failure or uncaught throw statement, including one inside a resolved helper. (unknown when: body control flow is incomplete, no paths are modeled, or the test takes a value apart that may have another number of parts) [shown on: go, py]
 - `fallible(Operation)` — Operation is not known total or mock setup, so it may raise or panic. (unknown when: never)
 - `file_constant(Test, Value)` — A single constant satisfies the value's checks across the test file. (unknown when: constraints cannot be lowered or candidate budget is exhausted) [shown on: go, py]
@@ -120,10 +121,10 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `quantifier_kind(Value, QuantifierKind)` — Value is a universal or existential quantifier expression (all or any). (unknown when: value is unknown) [shown on: go, py]
 - `region_contains(Region, Region)` — First region is a strict ancestor of the second region. (unknown when: never)
 - `region_encloses(Region, Check)` — Region directly contains or encloses the check without crossing a handler or cleanup boundary. (unknown when: check owner is missing)
-- `region_kind(Region, RegionKind)` — Region has the named structural kind (body, branch, loop, handler, cleanup, expected_failure, detached, uninvoked). (unknown when: a branch on what a recovered failure gives may run without one, or nothing says whether a function runs) [shown on: py]
+- `region_kind(Region, RegionKind)` — Region has the named structural kind (body, branch, loop, handler, cleanup, expected_failure, detached, uninvoked). (unknown when: a branch on what a recovered failure gives may run without one, or nothing says whether a function runs) [shown on: go, py]
 - `replaces(Operation, Operation)` — First operation patches or replaces the target of the second operation. (unknown when: target resolution is incomplete) [shown on: py]
 - `returned_expression(Operation, Value)` — Value matches the expression returned by the operation's summarized body. (unknown when: operation summary is unavailable) [shown on: go, py]
-- `root_failure(Check)` — Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint. (unknown when: exception type argument binding is unresolved) [shown on: py]
+- `root_failure(Check)` — Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint. (unknown when: exception type argument binding is unresolved) [shown on: go, py]
 - `same(T, T)` — Two graph nodes have identical canonical identity. (unknown when: one is what the other's place held before code that may have changed it) [shown on: go, py]
 - `same_inputs(Operation, Operation)` — Two operations are invoked with statically equivalent arguments. (unknown when: arguments are unmodeled or non-comparable) [shown on: go, py]
 - `same_operation(Case, Case)` — Two cases invoke the same target operation. (unknown when: never) [shown on: go, py]
