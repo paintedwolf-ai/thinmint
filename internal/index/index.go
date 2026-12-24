@@ -256,18 +256,24 @@ func (r *Revision) Code(path string, selected bool) Code {
 			}
 		}
 	}
-	is, known := r.scan.TestCode(t.Root())
-	if known || len(tests) > 0 {
-		hasTests := is || len(tests) > 0
-		if openWhy != "" {
-			return Code{Tests: hasTests, Known: false, Why: openWhy, Discovered: len(tests), OpenSites: openSites}
+	discovered := 0
+	for _, test := range tests {
+		if !test.Provisional {
+			discovered++
 		}
-		return Code{Tests: hasTests, Known: true, Discovered: len(tests)}
+	}
+	is, known := r.scan.TestCode(t.Root())
+	if known || discovered > 0 {
+		hasTests := is || discovered > 0
+		if openWhy != "" {
+			return Code{Tests: hasTests, Known: false, Why: openWhy, Discovered: discovered, OpenSites: openSites}
+		}
+		return Code{Tests: hasTests, Known: true, Discovered: discovered}
 	}
 	if openWhy != "" {
-		return Code{Why: openWhy, Discovered: len(tests), OpenSites: openSites}
+		return Code{Why: openWhy, Discovered: discovered, OpenSites: openSites}
 	}
-	return Code{Why: "it could not be parsed in full", Discovered: len(tests)}
+	return Code{Why: "it could not be parsed in full", Discovered: discovered}
 }
 
 // Tests lowers the tests of a file. Code says when they could not be found, and

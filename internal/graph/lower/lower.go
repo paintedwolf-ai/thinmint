@@ -200,7 +200,7 @@ func (l *Lowerer) tests(found []*lifecycle.Test, path string) (tests []*graph.Te
 	lowered := make([][]*graph.Test, len(found))
 	for _, inner := range []bool{false, true} {
 		for i, t := range found {
-			if (t.Parent != nil) != inner || len(lowered[i]) > 0 {
+			if t.Provisional || (t.Parent != nil) != inner || len(lowered[i]) > 0 {
 				continue
 			}
 			own, ran, failed := l.guarded(t, started)
