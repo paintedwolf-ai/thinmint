@@ -13,11 +13,13 @@ func revisionCheckKey(c *graph.Check) string {
 	return key
 }
 
+const inputLimit = 4096
+
 // A function has a stable syntactic name, but matching syntax cannot
 // establish that the inputs to a replay agree on captured values.
 func operandKey(values []*graph.Value, written map[*graph.Value]bool, parts ...string) (string, bool) {
 	comparable := true
-	remaining := 4096
+	remaining := inputLimit
 	var add func(*graph.Value) bool
 	add = func(v *graph.Value) bool {
 		remaining--

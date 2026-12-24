@@ -465,7 +465,8 @@ type Operation struct {
 // Effect records a write. A missing subject leaves its target open.
 type Effect struct {
 	Span
-	Subject *Value
+	Subject  *Value
+	Possible []*Value // inputs that may have been written when Subject is unknown
 }
 
 // Replacement lists the calls of the test and its helpers that a double answered

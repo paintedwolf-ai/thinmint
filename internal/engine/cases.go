@@ -85,49 +85,62 @@ func (edit *change) residual(left, right []*graph.Check) []*graph.Check {
 	return out
 }
 
-// A summarized write may leave the original object reachable through
-// another argument even when its members were invalidated.
-func writtenInputs(tests ...*graph.Test) map[*graph.Value]bool {
-	var written map[*graph.Value]bool
+// A summarized write may leave an input reachable through another name.
+// Only follow explicit containment, not arbitrary value dependencies.
+type revisionWrites struct {
+	on   map[*graph.Value]bool
+	open bool
+}
+
+func writtenInputs(tests ...*graph.Test) revisionWrites {
+	var writes revisionWrites
+	remaining := inputLimit
+	var mark func(*graph.Value)
+	mark = func(v *graph.Value) {
+		if v == nil || writes.open || writes.on[v] {
+			return
+		}
+		if remaining == 0 {
+			writes.open = true
+			return
+		}
+		remaining--
+		if _, scalar := literal(v); scalar {
+			return
+		}
+		if writes.on == nil {
+			writes.on = make(map[*graph.Value]bool)
+		}
+		writes.on[v] = true
+		switch v.Kind {
+		case "collection", "pair", "spread":
+			for _, item := range v.Args {
+				mark(item)
+			}
+		}
+	}
 	for _, test := range tests {
 		for _, op := range test.Operations {
-			if len(op.Effects) == 0 {
-				continue
-			}
-			if written == nil {
-				written = make(map[*graph.Value]bool)
-			}
-			open := false
 			for _, e := range op.Effects {
-				if e.Subject == nil {
-					open = true
-				} else {
-					written[e.Subject] = true
-				}
-			}
-			if open {
-				// Without a specific target, an input may have changed.
-				// A scalar literal cannot hold a write.
-				for _, v := range subjectInputs(op) {
-					if _, scalar := literal(v); !scalar {
-						written[v] = true
-					}
+				mark(e.Subject)
+				for _, v := range e.Possible {
+					mark(v)
 				}
 			}
 		}
 	}
-	return written
+	return writes
 }
 
 // Match a result across revisions by the operation and inputs, allowing its
 // source offset to move. Unresolved dispatch must not become a resolved call
 // or switch implementation modules during the comparison.
-func sameSubject(a, b *graph.Value, written map[*graph.Value]bool) bool {
-	if a == nil || b == nil || a.Unknown || b.Unknown || a.Kind != b.Kind {
+func sameSubject(a, b *graph.Value, written revisionWrites) bool {
+	if written.open || a == nil || b == nil || a.Unknown || b.Unknown || a.Kind != b.Kind {
 		return false
 	}
-	left, ok := operandKey([]*graph.Value{a}, written)
-	right, valid := operandKey([]*graph.Value{b}, written)
+	left, ok := operandKey([]*graph.Value{a}, written.on)
+	right, valid := operandKey([]*graph.Value{b}, written.on)
 	if !ok || !valid || left != right {
 		return false
 	}
@@ -147,7 +160,7 @@ func targetPath(op *graph.Operation) string {
 
 // An independent literal was replaced with either the same binding or a
 // second, proven deterministic evaluation of the same production function.
-func lostOracle(before, after *graph.Check, written map[*graph.Value]bool) query.Truth {
+func lostOracle(before, after *graph.Check, written revisionWrites) query.Truth {
 	if before.Kind != "equal" || after.Kind != "equal" || len(after.Operands) != 2 || len(before.Controls)+len(after.Controls) > 0 {
 		return query.Unknown
 	}
