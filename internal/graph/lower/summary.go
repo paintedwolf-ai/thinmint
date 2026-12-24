@@ -271,6 +271,10 @@ func (b *summarizer) row(e checks.Expression) {
 			b.out.throws = true // what production code throws is no failure that a test states
 			continue
 		}
+		if s.Row.MayFail {
+			b.out.others = true
+			continue
+		}
 		if !harmless(s.Row) {
 			b.out.acts, b.out.others = yes, true
 		}
