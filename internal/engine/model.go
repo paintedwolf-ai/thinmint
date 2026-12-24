@@ -415,10 +415,24 @@ func (a *arena) populatePaths(n *node, t *graph.Test) {
 	var checks []*node
 	seen := make(map[*graph.Check]bool)
 	partial := !t.ChecksClosed()
+	// A missing call identity or a merged history can hide which path
+	// reached the subject. Otherwise only that call's paths are open.
+	hidden := map[*graph.Operation]bool{}
+	if partial && len(paths) > 0 {
+		for _, u := range t.Unknowns {
+			if u.ReachesSubject() {
+				hidden[u.Call] = true
+			}
+		}
+	}
 	for _, path := range paths {
-		partial = partial || a.nodes[path].Incomplete["exits"]
+		p := a.nodes[path]
+		partial = partial || p.Incomplete["exits"]
 		if path.Unknown {
 			continue
+		}
+		if len(hidden) > 0 && (hidden[nil] || path.Merged || slices.ContainsFunc(path.Operations, func(op *graph.Operation) bool { return hidden[op] })) {
+			incomplete(p, "checks")
 		}
 		for _, ex := range path.Exits {
 			if ex.Caught && ex.Check != nil && !seen[ex.Check] {
@@ -434,7 +448,7 @@ func (a *arena) populatePaths(n *node, t *graph.Test) {
 }
 
 // modeledPaths are the paths a claim may use. A declaration unknown
-// withholds them all. A path through a construct unknown is never successful.
+// withholds them all.
 func modeledPaths(t *graph.Test) []*graph.Path {
 	if t.Widest() == graph.DeclarationExtent {
 		return nil

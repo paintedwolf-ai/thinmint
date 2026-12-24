@@ -155,7 +155,7 @@ Each construct thinmint cannot type is recorded as an unknown with a reason, a s
 | --- | --- |
 | call | A call with no summary, including an assertion with unknown semantics. It may check or change its receiver, every argument that is not an immutable literal and anything reachable from them. It returns a fresh value that depends on them, and it may fail. |
 | variable | Later reads of a local that a closure assigns. |
-| construct | An unknown context manager, fixture hook, unsupported control statement or unsupported mock configuration. It covers its block and the rest of the path. |
+| construct | An unsupported control transfer or a construct that may redirect execution. Later steps on that path are uncertain. An earlier check can still be known to run. |
 | declaration | Parse loss, a budget, an unsupported declaration, ambiguous rows or a shadowed handle. It covers the whole declaration. |
 
 The model assumes an unknown call cannot rebind a local of its caller, touch a value it was not given or suppress the failure of a later check. A later call depends on it only through a shared receiver or argument. Reflection into the caller's frame is outside the model. A patch that outlives its test, such as one made through pytest-mock's `session_mocker`, is seen only inside the test that makes it. A path lists unknown calls as assumptions and holds only if each returns.

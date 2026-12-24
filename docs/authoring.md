@@ -66,4 +66,6 @@ Pass the directory to `rules validate`, `rules test` or `--rules-file`. Only lis
 
 See [replacement strategies](substitutions.md) for scalar and iteration replay.
 
+When an unresolved call receives a value under test, `path.checks` can still establish a known check. A search that finds none stays open on paths that may include the call. Separate branches remain independent when the call can be placed on one of them. A possible throw alone does not hide explicit exits in `path.exits`.
+
 A path with one dynamic comparison can expose its expression as `path.guard`, the literal as `path.constant` and the other operand as `path.compared`. Use `equality_branch(path)` to distinguish the equal and unequal sides. Compare the same guard binding across paths. A nested branch or an unsupported guard can leave this relationship unknown. Use `accepts_literal(check, value)` to replay a scalar literal against a single modeled check. Incompatible types can make replay unknown, including under negation.
