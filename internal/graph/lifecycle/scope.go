@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"path"
 	"slices"
+	"sync"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
@@ -74,6 +75,31 @@ func (s *scope) derives(from []string) bool {
 			return slices.ContainsFunc(from, func(name string) bool { return is(b.Identity, name) })
 		})
 	})
+}
+
+// SharedWrites includes the current test because it can run more than
+// once. Index the hook once rather than pairing its tests with one another.
+func (s *Scan) SharedWrites(h Hook) map[resolve.Binding]bool {
+	writes, _ := s.shared.LoadOrStore(h.Around, sync.OnceValue(func() map[resolve.Binding]bool {
+		t := h.Body.Tree()
+		files := []*syntax.Tree{t}
+		if t.Surface().Rules.ImportPath.By == "directory" {
+			files = s.sight(t).beside[path.Dir(t.Path())]
+		}
+		var bodies []syntax.Node
+		for _, f := range files {
+			if t.Surface().Rules.ImportPath.TestOnly(t.Path()) && !f.Surface().Rules.ImportPath.TestOnly(f.Path()) {
+				continue
+			}
+			for _, test := range s.file(f).tests {
+				if slices.ContainsFunc(test.Before, func(b Hook) bool { return b.Around == h.Around }) {
+					bodies = append(bodies, test.Body)
+				}
+			}
+		}
+		return s.program.TestWrites(bodies)
+	}))
+	return writes.(func() map[resolve.Binding]bool)()
 }
 
 // file returns the scope of a tree with its hooks and providers.
