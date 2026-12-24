@@ -350,7 +350,6 @@ func TestReplayAlternativeSoundness(t *testing.T) {
 	strA := &graph.Value{Kind: "text", Raw: `"a"`, Type: "text"}
 	testMixed := &graph.Test{
 		Values: []*graph.Value{subjMixed, elem0, strA},
-		Flows:  []*graph.FlowEdge{{From: subjMixed, To: elem0, Kind: "def_use"}},
 		Checks: []*graph.Check{
 			makeSizeCheck(subjMixed, "equal", "2"),
 			{Kind: "equal", Operands: []*graph.Value{elem0, strA}},
@@ -362,20 +361,22 @@ func TestReplayAlternativeSoundness(t *testing.T) {
 		t.Fatalf("len(x)==2 && x[0]==\"a\" must abstain, got %+v", got)
 	}
 
-	// Paired flow control: an ignored argument (present in Args, absent from
-	// Test.Flows) must NOT establish a return dependency in flowClosure.depends.
+	// Paired flow control: an argument passed to an unresolved call without a
+	// summarized return dependency must NOT establish a certain dependency in
+	// flowClosure.depends (returns Unknown, while an unrelated value returns False).
 	ignoredArg := &graph.Value{Kind: "call", Name: "secret", Type: "text"}
-	constRet := &graph.Value{Kind: "call", Name: "constant_fn", Type: "number", Args: []*graph.Value{ignoredArg}}
-	otherSrc := &graph.Value{Kind: "number", Raw: "1", Type: "number"}
-	otherDst := &graph.Value{Kind: "number", Raw: "2", Type: "number"}
+	unresolvedRet := &graph.Value{Kind: "call", Name: "constant_fn", Type: "number", Args: []*graph.Value{ignoredArg}, Origin: &graph.Operation{Unknown: true}}
+	unrelatedVal := &graph.Value{Kind: "number", Raw: "1", Type: "number"}
 	testIgnored := &graph.Test{
-		Values: []*graph.Value{ignoredArg, constRet, otherSrc, otherDst},
-		Flows:  []*graph.FlowEdge{{From: otherSrc, To: otherDst, Kind: "def_use"}},
+		Values: []*graph.Value{ignoredArg, unresolvedRet, unrelatedVal},
 	}
 	aIgnored := newArena()
 	aIgnored.wrap(testIgnored)
-	if got := aIgnored.depends(constRet, ignoredArg); got != query.False {
-		t.Fatalf("ignored argument in Args without FlowEdge must not establish dependency, got %v", got)
+	if got := aIgnored.depends(unresolvedRet, ignoredArg); got != query.Unknown {
+		t.Fatalf("unresolved call argument without summarized return must be Unknown, got %v", got)
+	}
+	if got := aIgnored.depends(unresolvedRet, unrelatedVal); got != query.False {
+		t.Fatalf("unrelated value must not establish dependency, got %v", got)
 	}
 
 	// 3. Text vs list: typed text subject with len(s) == 2 produces text "aa", never a list.
@@ -413,10 +414,8 @@ func TestReplayAlternativeSoundness(t *testing.T) {
 	// must produce a concrete candidate {"name":""} that passes BOTH checks, NEVER {}.
 	subjObj := &graph.Value{Kind: "call", Name: "read"}
 	memberName := &graph.Value{Kind: "member", Name: "name", Args: []*graph.Value{subjObj}, Deps: []*graph.Value{subjObj}}
-	objFlows := []*graph.FlowEdge{{From: subjObj, To: memberName, Kind: "receiver_member"}}
 	testObj := &graph.Test{
 		Values: []*graph.Value{subjObj, memberName},
-		Flows:  objFlows,
 		Checks: []*graph.Check{
 			{Kind: "type", Operands: []*graph.Value{subjObj, {Kind: "text", Raw: "object"}}},
 			{Kind: "type", Operands: []*graph.Value{memberName, {Kind: "text", Raw: "string"}}},
@@ -431,7 +430,6 @@ func TestReplayAlternativeSoundness(t *testing.T) {
 	// 8. Contradictory projected member types (string AND number) -> MUST withhold.
 	testContra := &graph.Test{
 		Values: []*graph.Value{subjObj, memberName},
-		Flows:  objFlows,
 		Checks: []*graph.Check{
 			{Kind: "type", Operands: []*graph.Value{subjObj, {Kind: "text", Raw: "object"}}},
 			{Kind: "type", Operands: []*graph.Value{memberName, {Kind: "text", Raw: "string"}}},

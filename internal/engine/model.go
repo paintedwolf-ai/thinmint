@@ -220,13 +220,6 @@ func (a *arena) wrap(x any) *node {
 		}
 		n = a.make("Exit", v)
 		a.field(n, "region", v.Region)
-	case *graph.FlowEdge:
-		if v == nil {
-			return nil
-		}
-		n = a.make("FlowEdge", v)
-		a.field(n, "from", v.From)
-		a.field(n, "to", v.To)
 	case *graph.Unknown:
 		if v == nil {
 			return nil
@@ -241,7 +234,6 @@ func (a *arena) wrap(x any) *node {
 		for _, c := range v.Checks {
 			a.checkOwner[c] = v
 		}
-		a.indexFlows(v)
 		n = a.make("Test", v)
 		n.Fields["checks"] = many(a, v.Checks)
 		var subjects []*node
@@ -279,12 +271,11 @@ func (a *arena) wrap(x any) *node {
 		n.Fields["paths"] = many(a, modeledPaths(v))
 		n.Fields["regions"] = many(a, v.Regions)
 		n.Fields["exits"] = many(a, v.Exits)
-		n.Fields["flows"] = many(a, v.Flows)
 		n.Fields["unknowns"] = many(a, v.Unknowns)
 		// Hidden checks can exist only on values an unknown reaches.
 		switch {
 		case v.Widest() > graph.VariableExtent:
-			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "loops", "flows", "regions", "exits")
+			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "loops", "regions", "exits")
 		case !v.ChecksClosed():
 			incomplete(n, "subjects", "checks")
 		}
@@ -372,7 +363,6 @@ func (a *arena) callBindings(t *graph.Test) (args, results []*node) {
 func (a *arena) cases(tests []*graph.Test) ([]*node, []*node) {
 	var cases, pairs []*node
 	for _, t := range tests {
-		a.indexFlows(t)
 		c := a.make("Case", &struct{ t *graph.Test }{t})
 		c.Data = t
 		c.Fields["checks"] = many(a, t.Checks)
