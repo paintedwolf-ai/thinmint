@@ -215,11 +215,13 @@ func TestProductionAssertionBoundary(t *testing.T) {
 	t.Run("production_assert_false_before_test_callback_stops_control_flow", func(t *testing.T) {
 		tst, _ := runCase(t, map[string]string{
 			"app.py":            "def run(cb):\n    assert False\n    cb()\n",
-			"tests/test_app.py": "import pytest\nfrom app import run\n\ndef verify():\n    assert 1 == 1\n\ndef test_blocked_callback():\n    with pytest.raises(AssertionError):\n        run(verify)\n",
+			"tests/test_app.py": "import pytest\nfrom app import run\n\ndef verify():\n    assert 1 == 1\n\ndef test_blocked_callback():\n    with pytest.raises(AssertionError):\n        run(verify)\n        assert 2 == 2\n",
 		})
 		// Production assert False must not be recorded as a check, and must kill
-		// control flow so verify()'s check is known unreachable on every path.
-		var sawThrows, sawUnreachableCallback bool
+		// control flow so verify() never runs on a modeled path (staying unknown
+		// because it was passed as an argument) while a direct check after run()
+		// is known unreachable on every path.
+		var sawThrows, sawBlockedCallback, sawUnreachableDirect bool
 		for _, c := range tst.Checks {
 			if c.Span.Path == "app.py" {
 				t.Fatalf("unexpected production check recorded: %+v", c)
@@ -228,12 +230,15 @@ func TestProductionAssertionBoundary(t *testing.T) {
 			if c.Kind == "throws" && reached && known {
 				sawThrows = true
 			}
+			if c.Span.Path == "tests/test_app.py" && c.Kind != "throws" && !reached && !known {
+				sawBlockedCallback = true
+			}
 			if c.Span.Path == "tests/test_app.py" && c.Kind != "throws" && !reached && known {
-				sawUnreachableCallback = true
+				sawUnreachableDirect = true
 			}
 		}
-		if !sawThrows || !sawUnreachableCallback {
-			t.Fatalf("expected reachable pytest.raises and unreachable callback check; checks=%+v", tst.Checks)
+		if !sawThrows || !sawBlockedCallback || !sawUnreachableDirect {
+			t.Fatalf("expected reachable pytest.raises (%v), unreached passed callback (%v), and known-unreachable direct check (%v); checks=%+v", sawThrows, sawBlockedCallback, sawUnreachableDirect, tst.Checks)
 		}
 	})
 }

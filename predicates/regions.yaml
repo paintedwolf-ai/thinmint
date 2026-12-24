@@ -87,10 +87,21 @@ predicates:
                 from: p.exits
                 as: ex
                 where:
-                  all:
-                  - fact: [precedes_in_region, ex, c]
-                  - not:
-                      fact: [exit_within_check, ex, c]
+                  fact: [precedes_in_region, ex, c]
+    - exists:
+        from: t.paths
+        as: p
+        where:
+          all:
+          - call: [path.successful, t, p]
+          - exists:
+              from: p.exits
+              as: ex
+              where:
+                all:
+                - fact: [precedes_in_region, ex, c]
+                - not:
+                    fact: [exit_within_check, ex, c]
 - name: check.helper_under_expected_failure
   params:
   - t: Test
