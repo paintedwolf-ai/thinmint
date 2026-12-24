@@ -139,7 +139,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 
 - `case_matrix(Case, CasePair, Family)`
 - `effect_trace(Operation, Effect)`
-- `feasible_path(Path)`
+- `feasible_path(Path, Check)`
 - `observation_trace(ConstraintObservation)`
 - `paired_slice(Value, Operation, Check)`
 - `revision_pair(Loss, CasePair, Change, Check, Value)`

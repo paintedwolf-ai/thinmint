@@ -175,6 +175,7 @@ predicates:
 - name: path.caught_assertion
   params:
   - route: Path
+  - c: Check
   where:
     exists:
       from: route.exits
@@ -183,11 +184,8 @@ predicates:
         all:
         - fact: [exit_kind, ex, throw]
         - fact: [exit_caught, ex]
-        - exists:
-            from: route.checks
-            as: c
-            where:
-              fact: [exit_check, ex, c]
+        - fact: [contains, route.checks, c]
+        - fact: [exit_check, ex, c]
         - not:
             exists:
               from: ex.handler_checks

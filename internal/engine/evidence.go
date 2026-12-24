@@ -10,90 +10,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-// provenCaughtAssertionExit returns the caught assertion exit established by a
-// rule's proof (an exit with both exit_caught and exit_check proven true), or
-// nil when the proof does not establish a caught assertion failure.
-func provenCaughtAssertionExit(a *arena, proof []query.Step) *graph.Exit {
-	if a == nil {
-		return nil
-	}
-	caught := map[*graph.Exit]bool{}
-	withCheck := map[*graph.Exit]bool{}
-	var order []*graph.Exit
-	for _, step := range proof {
-		if step.Truth != query.True || len(step.Args) == 0 {
-			continue
-		}
-		n := a.byID[step.Args[0]]
-		if n == nil {
-			continue
-		}
-		ex, ok := n.Data.(*graph.Exit)
-		if !ok || ex == nil || !ex.Caught || ex.Kind != "throw" {
-			continue
-		}
-		switch step.Op {
-		case "exit_caught":
-			if !caught[ex] {
-				order = append(order, ex)
-			}
-			caught[ex] = true
-		case "exit_check":
-			withCheck[ex] = true
-		}
-	}
-	for i := len(order) - 1; i >= 0; i-- {
-		if withCheck[order[i]] {
-			return order[i]
-		}
-	}
-	return nil
-}
-
-func locationFor(x any, decl graph.Span, caughtExit *graph.Exit) graph.Span {
-	if p, ok := x.(*graph.Path); ok {
-		if caughtExit != nil {
-			// Prefer the innermost control-flow step enclosing the proven caught
-			// assertion (e.g. the try statement) rather than a fixture or setup loop.
-			var best graph.Span
-			for _, s := range p.Steps {
-				if s.Path == caughtExit.Span.Path && s.Start <= caughtExit.Span.Start && s.End >= caughtExit.Span.End {
-					if best.Path == "" || (s.End-s.Start) < (best.End-best.Start) {
-						best = s
-					}
-				}
-			}
-			if best.Path != "" {
-				return best
-			}
-			if caughtExit.Span.Path != "" {
-				return caughtExit.Span
-			}
-		}
-		// Several visits can contribute to the same path. Its first loop
-		// may be setup in a different file from the skipped check.
-		if len(p.Visits) > 1 && decl.Path != "" {
-			return decl
-		}
-		for _, s := range p.Steps {
-			if s.Path == decl.Path && s.Start >= decl.Start && s.End <= decl.End {
-				return s
-			}
-		}
-		if decl.Path != "" {
-			return decl
-		}
-	}
-	return location(x)
-}
-
-func evidenceFor(x any, caughtExit *graph.Exit) string {
-	if _, ok := x.(*graph.Path); ok && caughtExit != nil {
-		return "caught assertion failure"
-	}
-	return evidence(x)
-}
-
 func location(x any) graph.Span {
 	switch v := x.(type) {
 	case *loss:
@@ -252,10 +168,20 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 			r.Run.Unknown++ // other code may run the function that it is in
 			continue
 		}
-		rule := m.Rule
-		rule.Examples = nil
-		caughtExit := provenCaughtAssertionExit(a, m.Proof)
-		f := Finding{Binding: a.binding(data), Rule: rule, Span: locationFor(data, g.Declaration, caughtExit), Proof: m.Proof, Evidence: evidenceFor(data, caughtExit)}
+		f := Finding{Binding: a.binding(data), Rule: m.Rule, Proof: m.Proof}
+		f.Rule.Examples = nil
+		var caught *graph.Exit
+		if m.Rule.Witness == "feasible_path" {
+			var path *graph.Path
+			path, caught = a.pathWitness(m)
+			if path == nil {
+				r.undecided(1, query.Gap{Rule: m.Rule.ID, Name: "no path witness for the selected subject"})
+				continue
+			}
+			f.addPath(data, g.Declaration, path, caught)
+		} else {
+			f.Span, f.Evidence = location(data), evidence(data)
+		}
 		if f.Span.Path == "" {
 			f.Span = g.Declaration
 		}
@@ -311,16 +237,6 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 				assumptions += " Only its number of elements is meant. The declared element type is not modeled."
 			}
 			f.Witness = &Witness{Type: "observation_trace", Value: trace + "; alternative " + alt.Raw, Validated: true, ValidatedValue: alt.Raw, Cause: v.kind, RejectingKind: rejKind, GroundSite: groundSite, CallName: callName, Assumptions: assumptions}
-		case *graph.Path:
-			for _, visit := range v.Visits {
-				related(visit.Loop.Span)
-			}
-			for _, step := range v.Steps {
-				related(step)
-			}
-			for _, op := range v.Assumptions {
-				related(op.Span)
-			}
 		case *casePair:
 			related(v.a.Span)
 		case *graph.Check:
@@ -521,7 +437,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		if f.Witness == nil {
 			f.Witness = &Witness{Type: m.Rule.Witness, Value: f.Evidence, Assumptions: "Scope limited to the matched graph relations."}
 		}
-		if path, ok := data.(*graph.Path); ok && caughtExit == nil {
+		if path, ok := data.(*graph.Path); ok && caught == nil {
 			if len(path.Visits) > 0 {
 				for _, visit := range path.Visits {
 					if visit.Iterations == 0 && a.nodes[visit.Loop] != nil {
