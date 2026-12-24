@@ -418,7 +418,8 @@ func (v *Value) walkOrigins(visit func(*Value) bool) bool {
 // the operation and checks to the test.
 type Summary struct {
 	Span
-	Complete bool
+	Complete    bool
+	HiddenCalls bool // a test helper was summarized without recording its inner calls
 }
 
 // Output separates result dependence from argument evaluation. Inputs include
