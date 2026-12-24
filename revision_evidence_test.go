@@ -64,8 +64,7 @@ func TestRevisionProofSelection(t *testing.T) {
 	}
 }
 
-func TestRevisionAcknowledgement(t *testing.T) {
-	const policy = `schema: thinmint.rules/v1
+const removedCheckPolicy = `schema: thinmint.rules/v1
 rules:
 - id: LOST
   title: Removed check
@@ -88,6 +87,8 @@ rules:
   risk: This check no longer runs.
   advice: Verify the omitted behavior.
 `
+
+func TestRevisionAcknowledgement(t *testing.T) {
 	const header = "from lib import tag, grade\n\ndef test_record():\n"
 	const keep = "    assert tag(2) == 4\n"
 	const a = "    assert tag(3) == 5\n"
@@ -97,7 +98,7 @@ rules:
 	dir := initGitFixture(t, map[string]string{
 		path:          header + keep + a + b,
 		"lib.py":      "def tag(k):\n    return k + 2\ndef grade(x):\n    return 2*x\n",
-		"policy.yaml": policy,
+		"policy.yaml": removedCheckPolicy,
 	})
 	scan := func(current string, useAck bool, wantExit int) string {
 		t.Helper()
@@ -143,5 +144,108 @@ rules:
 	runGit(t, dir, "commit", "-qam", "check grade twice")
 	if got := scan(keep, false, 1); got == removeB {
 		t.Fatal("one and two removals shared one ID")
+	}
+}
+
+// The spelling of the property is identical, but the receiver changes at
+// each assignment. An alias for a retained receiver leaves its check intact.
+func TestRevisionProjectionIdentity(t *testing.T) {
+	files := func(first int, alias bool) map[string]string {
+		g := "package lib\nimport \"testing\"\nfunc TestStatus(t *testing.T){\n"
+		p := "from lib import fetch\ndef test_status():\n"
+		for i := 1; i <= 3; i++ {
+			assign := "="
+			if i == 1 {
+				assign = ":="
+			}
+			g += fmt.Sprintf("r %s fetch(%d)\n", assign, i)
+			p += fmt.Sprintf("    r = fetch(%d)\n", i)
+			if i < first {
+				continue
+			}
+			receiver := "r"
+			if alias && i == 3 {
+				g += "a := r\n"
+				p += "    a = r\n"
+				receiver = "a"
+			}
+			g += "if " + receiver + ".Status != 200 { t.Fatal() }\n"
+			p += "    assert " + receiver + ".status == 200\n"
+		}
+		return map[string]string{
+			"lib.go":      "package lib\ntype Response struct{ Status int }\nfunc fetch(i int) Response {return Response{Status:200}}\n",
+			"lib.py":      "class Response:\n    status = 200\ndef fetch(i):\n    return Response()\n",
+			"lib_test.go": g + "}\n",
+			"test_lib.py": p,
+			"policy.yaml": removedCheckPolicy,
+		}
+	}
+	dir := initGitFixture(t, files(1, false))
+	scan := binaryScanner(t, buildThinmintBinary(t))
+	var ack strings.Builder
+	ack.WriteString("schema: thinmint.ack/v1\nacknowledged:\n")
+	for i := 2; i <= 3; i++ {
+		writeGateFiles(t, dir, files(i, true))
+		args := []string{"--rules-file", "policy.yaml", "--changed", "HEAD"}
+		if i == 3 {
+			args = append(args, "--acknowledged", "ack.yaml")
+		}
+		r := scan(dir, args...)
+		if len(r.Acknowledged) != 0 || len(findingIDs(&r, "LOST")) != 2 {
+			t.Fatalf("step %d: groups=%v acknowledged=%v", i, r.Groups, r.Acknowledged)
+		}
+		for _, group := range r.Groups {
+			for _, f := range group.Findings {
+				line := group.Declaration.Line + i
+				found := false
+				for _, site := range f.Related {
+					if site.Line == line && site.Path == group.Declaration.Path {
+						found = true
+					}
+				}
+				if !found {
+					t.Errorf("%s: expected removed assertion on base line %d, got %v", group.Test, line, f.Related)
+				}
+				fmt.Fprintf(&ack, "  - id: %s\n    reason: first result checked elsewhere\n", f.ID)
+			}
+		}
+		if i == 2 {
+			writeGateFiles(t, dir, map[string]string{"ack.yaml": ack.String()})
+			runGit(t, dir, "add", ".")
+			runGit(t, dir, "commit", "-qm", "check only later responses")
+		}
+	}
+}
+
+func TestRevisionBypassIdentity(t *testing.T) {
+	files := func(flag string) map[string]string {
+		g, p := "", ""
+		if flag != "" {
+			g = "if " + flag + " { return }\n"
+			p = "    if flags." + flag + ": return\n"
+		}
+		return map[string]string{
+			"lib.go":      "package lib\nvar quiet,optimize bool\nfunc score(n int) int {return n+1}\n",
+			"lib_test.go": "package lib\nimport \"testing\"\nfunc TestResult(t *testing.T){\n" + g + "if score(1)!=2 { t.Fatal() }\n}\n",
+			"lib.py":      "def score(n): return n+1\n",
+			"test_lib.py": "from lib import score\nfrom sys import flags\ndef test_result():\n" + p + "    assert score(1)==2\n",
+		}
+	}
+	dir := initGitFixture(t, files(""))
+	scan := binaryScanner(t, buildThinmintBinary(t))
+	seen := map[string]bool{}
+	for _, flag := range []string{"quiet", "optimize"} {
+		writeGateFiles(t, dir, files(flag))
+		r := scan(dir, "--changed", "HEAD", "--rule", "T652")
+		ids := findingIDs(&r, "T652")
+		if len(ids) != 2 {
+			t.Fatalf("%s: bypass ids %v", flag, ids)
+		}
+		for _, id := range ids {
+			if id == "" || seen[id] {
+				t.Errorf("%s: repeated bypass id %q", flag, id)
+			}
+			seen[id] = true
+		}
 	}
 }

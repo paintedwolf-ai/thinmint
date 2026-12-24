@@ -114,3 +114,39 @@ rules:
 		}
 	}
 }
+
+func TestRevisionReceiversAndPolarity(t *testing.T) {
+	read := func(assertions string) *graph.Test {
+		idx := index.New(nil, nil)
+		if err := idx.Add("nodes.py", []byte("class Node:\n    value = 1\n    def __init__(self, key):\n        self.key = key\n        self.parent = self\ndef node(key): return Node(key)\n")); err != nil {
+			t.Fatal(err)
+		}
+		src := "from nodes import node\nfrom random import uniform\ndef test_value():\n    " + assertions + "\n"
+		if err := idx.Add("test_nodes.py", []byte(src)); err != nil {
+			t.Fatal(err)
+		}
+		return idx.Open().Tests("test_nodes.py")[0]
+	}
+	for _, d := range []int{2, 32} {
+		chain := strings.Repeat(".parent", d) + ".value == 1"
+		before, after := read("assert node(1)"+chain), read("assert node(2)"+chain)
+		if len(before.Checks) != 1 || len(after.Checks) != 1 || !before.ChecksClosed() || !after.ChecksClosed() {
+			t.Fatalf("missing check at depth %d", d)
+		}
+		c, known := newArena().delta(before, after)
+		if d == 2 && (!known || c == nil || len(c.removed) != 1 || len(c.added) != 1) {
+			t.Fatal("failed to distinguish shallow receivers")
+		}
+		if d == 32 && known {
+			t.Fatal("compared truncated receiver chains")
+		}
+	}
+	positive := "assert uniform(-1,1) > 0.0"
+	negative := "assert not (uniform(-1,1) > 0.0)"
+	for _, before := range []string{positive + "\n    " + negative, negative + "\n    " + positive} {
+		c, known := newArena().delta(read(before), read(positive))
+		if !known || c == nil || len(c.removed) != 1 || len(c.added) != 0 || c.removed[0].Variant != "negated" {
+			t.Fatalf("wrong removal for %q: %+v", before, c)
+		}
+	}
+}
