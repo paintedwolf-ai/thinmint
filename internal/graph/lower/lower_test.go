@@ -131,6 +131,36 @@ func TestWorkBoundCoversLateEdgesOvershootAndSubtests(t *testing.T) {
 		return tests
 	}
 
+	t.Run("a partial join cannot prove a live check idle", func(t *testing.T) {
+		for path, source := range map[string]string{
+			"test_items.py": "def test_items():\n    if early():\n        return\n    assert seen() == 1\n    if branch():\n        x = 1\n" +
+				strings.Repeat("        x += 2\n", 60) + "    assert final() == 2\n",
+			"items_test.go": "package p\nimport \"testing\"\nfunc TestItems(t *testing.T){\nif early(){return}\nif seen()!=1{t.Fatal()}\nif branch(){\nx:=1\n" +
+				strings.Repeat("x++\n", 60) + "_ = x\n}\nif final()!=2{t.Fatal()}\n}\n",
+		} {
+			full := read(path, source, maxWork)[0]
+			if len(full.Checks) != 2 {
+				t.Fatalf("%s: got %d checks in the full walk", path, len(full.Checks))
+			}
+			first := full.Checks[0]
+			on, known := full.OnModeledPath(first)
+			exit, certain := full.AllPathsExitBefore(first)
+			if !known || !on || !certain || exit || full.IsIdle(first) {
+				t.Errorf("%s: full reach %v/%v, prior exit %v/%v, idle %v", path, on, known, exit, certain, full.IsIdle(first))
+			}
+			cut := read(path, source, full.Cost.Work/2)[0]
+			if len(cut.Checks) != 1 || !slices.Contains(cut.Cost.Limits, graph.WorkLimit) {
+				t.Fatalf("%s: got %d checks and limits %v", path, len(cut.Checks), cut.Cost.Limits)
+			}
+			first = cut.Checks[0]
+			on, known = cut.OnModeledPath(first)
+			exit, certain = cut.AllPathsExitBefore(first)
+			if known || certain || cut.IsIdle(first) {
+				t.Errorf("%s: partial reach %v/%v, prior exit %v/%v, idle %v", path, on, known, exit, certain, cut.IsIdle(first))
+			}
+		}
+	})
+
 	t.Run("dead arm consumes the declaration budget", func(t *testing.T) {
 		for _, tc := range []struct{ path, head, step, end, check, tail string }{
 			{"test_arm.py", "def test_count():\n    n = 1\n    if False:\n        assert n == 1\n", "        n += 1\n", "", "    assert n == 1\n", ""},
