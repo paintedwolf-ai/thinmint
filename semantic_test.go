@@ -2,6 +2,7 @@ package main
 
 import (
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
@@ -136,4 +137,52 @@ func TestIterationEvidenceDistinguishesCapturedAndLoadedData(t *testing.T) {
 		t.Fatalf("expected 0 tests and 0 findings for TypeScript, got tests=%d groups=%+v", report.Run.Tests, report.Groups)
 	}
 	requireUnsupportedSurfaces(t, report.Run.Unsupported, "ts")
+}
+
+func TestConstantAcrossDirectChecks(t *testing.T) {
+	files := map[string]string{
+		"prod.py": "def score(x):\n    return x\n\ndef other(x):\n    return x\n",
+		"prod.go": "package scores\nfunc Score(x int) int {return x}\nfunc Other(x int) int {return x}\n",
+	}
+	for name, peer := range map[string]string{
+		"branch":      "x = score(-3)\n    if x is not None:\n        assert x < 0",
+		"item":        "assert score(4) in [4, 5]",
+		"type":        "assert isinstance(score('day'), str)",
+		"independent": "x = other(-3)\n    if x is not None:\n        assert x < 0",
+		"reversed":    "assert 4 == score(4)",
+	} {
+		files["test_"+name+".py"] = "from prod import score, other\n\ndef test_boundary():\n    assert score(3) >= 0\n\ndef test_peer():\n    " + peer + "\n"
+	}
+	for name, peer := range map[string]string{
+		"Branch":      "x:=Score(-3); if x!=1 {if x>=0 {t.Fatal()}}",
+		"Item":        "if !slices.Contains([]int{4,5},Score(4)) {t.Fatal()}",
+		"Independent": "x:=Other(-3); if x!=1 {if x>=0 {t.Fatal()}}",
+		"Reversed":    "if 4!=Score(4) {t.Fatal()}",
+	} {
+		imports := "import \"testing\""
+		if name == "Item" {
+			imports = `import ("testing";"slices")`
+		}
+		files[name+"_test.go"] = "package scores\n" + imports + "\nfunc Test" + name + "(t *testing.T){if Score(3)<0 { t.Fatal() }}\nfunc TestPeer" + name + "(t *testing.T){" + peer + "}\n"
+	}
+	r := scanRevisionExact(t, files, files, engine.Options{Severity: "low", Rules: []string{"T633"}})
+	if len(r.Run.Errors) != 0 || r.Run.Tests != 18 || r.Run.Checks != 18 {
+		t.Fatalf("tests=%d checks=%d errors=%v", r.Run.Tests, r.Run.Checks, r.Run.Errors)
+	}
+	want := map[string]bool{"test_independent.py": false, "test_reversed.py": true, "Independent_test.go": false, "Reversed_test.go": true}
+	for _, g := range r.Groups {
+		w := g.Findings[0].Witness
+		requireFour, ok := want[g.Declaration.Path]
+		if !ok || w == nil || !w.Validated || w.Type != "number" {
+			t.Fatalf("unexpected witness for %s: %+v", g.Declaration.Path, w)
+		}
+		n, err := strconv.ParseInt(w.Value, 10, 64)
+		if err != nil || n < 0 || requireFour && n != 4 {
+			t.Errorf("unexpected answer for %s: %+v", g.Declaration.Path, w)
+		}
+		delete(want, g.Declaration.Path)
+	}
+	if len(want) != 0 {
+		t.Errorf("missing witnesses %v", want)
+	}
 }

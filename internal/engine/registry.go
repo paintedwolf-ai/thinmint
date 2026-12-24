@@ -303,7 +303,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("accepts_effect", qAlt, "Modeled checks still pass when the operation's side effect is omitted.", "effect observability or checks are incomplete")
 	doc("accepts_before", qAlt, "Value passes all modeled checks in the base revision of a changed test.", "base revision constraints cannot be lowered or replayed")
 	doc("accepts_after", qAlt, "Value passes all modeled checks in the revised test.", "revised constraints cannot be lowered or replayed")
-	doc("file_constant", qAlt, "A single constant satisfies the value's checks across the test file.", "constraints cannot be lowered or candidate budget is exhausted")
+	doc("file_constant", qAlt, "One constant satisfies every direct check of this production definition in the file.", "a direct check is optional or cannot be replayed, or the budget is exhausted")
 	doc("alternatives", qAlt, "At least two distinct modeled values satisfy all checks on the value.", "constraints cannot be lowered or candidate budget is exhausted")
 
 	// How cases or revisions compare

@@ -16,7 +16,7 @@ type arena struct {
 	observationLimit bool
 	edges            int
 	sliceLimit       bool
-	domains          map[string][]domain
+	domains          map[string]fileDomain
 	fileTests        []*graph.Test
 	flowClosure
 	nodes      map[any]*node

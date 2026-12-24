@@ -12,7 +12,7 @@ import (
 type revisionFile struct {
 	snapshot *snapshot
 	tests    []*graph.Test
-	domains  map[string][]domain
+	domains  map[string]fileDomain
 	families map[string][]*graph.Test
 	rows     map[graph.Span][]*graph.Test
 	groups   map[*graph.Test]*Group
