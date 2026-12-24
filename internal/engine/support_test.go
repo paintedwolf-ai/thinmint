@@ -219,4 +219,54 @@ rules:
 			t.Fatalf("expected failed example on derived-unsupported surface to be preserved, got: %+v", rep.Failures)
 		}
 	})
+
+	t.Run("standalone_mock_setup_and_exit_caught_not_excluded_on_go", func(t *testing.T) {
+		factSurfaces, factReasons := factEligibility([]string{"go", "py"}, frameworks.Builtin())
+		src := query.Source{
+			Name: "go_live_facts.yaml",
+			Data: []byte(`schema: thinmint.rules/v1
+rules:
+  - id: R904
+    title: Standalone mock_setup
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.operations
+      as: op
+      where:
+        fact: [mock_setup, op]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+  - id: R905
+    title: Standalone exit_caught
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.paths
+      as: p
+      where:
+        exists:
+          from: p.exits
+          as: ex
+          where:
+            fact: [exit_caught, ex]
+    witness: feasible_path
+    risk: Risk.
+    advice: Advice.
+`),
+		}
+		plan, err := query.Compile([]query.Source{src}, Registry())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range []string{"R904", "R905"} {
+			sup, excl := plan.RuleSurfaceSupport(id, []string{"go", "py"}, factSurfaces, factReasons)
+			if !slices.Contains(sup, "go") || excl["go"] != "" {
+				t.Fatalf("%s must not exclude go: supported=%v excluded=%v", id, sup, excl)
+			}
+		}
+	})
 }
