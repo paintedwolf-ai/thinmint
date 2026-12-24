@@ -385,12 +385,6 @@ type ValueSemantics struct {
 	ApproxKind ApproxKind
 }
 
-// Read connects a derived value to its static read site and tracked input.
-type Read struct {
-	At     Span
-	Source string
-}
-
 // IteratorKind classifies how an iterable value behaves when one of its
 // source iterables is empty. Emitted by adapters from parsed syntax and
 // binding certainty.
@@ -427,9 +421,8 @@ type Value struct {
 	iterationBound cardinality
 	IterKind       IteratorKind
 	IterSources    []*Value
-	Reads          []Read
 	Span
-	Kind, Raw, Name, Type, Tracked, Constructed                                                          string
+	Kind, Raw, Name, Type, Constructed                                                                   string
 	Args, Deps                                                                                           []*Value
 	Receiver                                                                                             *Value
 	Origin                                                                                               *Operation

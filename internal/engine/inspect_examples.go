@@ -190,7 +190,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				return idx.Open(), tracked, paths, true
 			}
 
-			open, tracked, paths, ok := parseFiles(ex.Files)
+			open, _, paths, ok := parseFiles(ex.Files)
 			if !ok {
 				continue
 			}
@@ -259,7 +259,6 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					a := newArena()
 					a.domains = fileDomains(testsByFile[t.Path])
 					a.fileTests = testsByFile[t.Path]
-					a.tracked = tracked
 					root := a.wrap(t)
 					g := &Group{Declaration: t.Span, Test: t.Name}
 					res, err := p.EvalRule(rule.ID, "test", fields{"test": root}, holds(a, ex.Surface))
@@ -293,7 +292,6 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					evaluated++
 					a := newArena()
 					a.fileTests = famTests
-					a.tracked = tracked
 					family := a.family(famTests)
 					g := &Group{Declaration: famTests[0].Span, Test: famTests[0].Name}
 					roots := fields{"family": family, "families": []*node{family}}
@@ -339,7 +337,6 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					evaluated++
 					a := newArena()
 					a.fileTests = testsByFile[t.Path]
-					a.tracked = tracked
 					g := &Group{Declaration: t.Span, Test: t.Name}
 					res, err := p.EvalRule(rule.ID, "change", a.revision(change), holds(a, ex.Surface))
 					if err != nil {

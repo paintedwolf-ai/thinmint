@@ -65,10 +65,8 @@ rules:
 	evalRule := func(t *testing.T, ruleID string, files map[string]string) query.Truth {
 		t.Helper()
 		idx := index.New(nil, nil)
-		tracked := map[string]bool{}
 		var testPath string
 		for p, body := range files {
-			tracked[p] = true
 			if err := idx.Add(p, []byte(body)); err != nil {
 				t.Fatalf("idx.Add(%s): %v", p, err)
 			}
@@ -85,7 +83,6 @@ rules:
 		}
 		a := newArena()
 		a.domains = fileDomains(tests)
-		a.tracked = tracked
 		root := a.wrap(tests[0])
 		tr, err := plan.TraceRule(ruleID, "test", fields{"test": root}, a.fact)
 		if err != nil {
@@ -206,10 +203,8 @@ rules:
 	runJava := func(t *testing.T, files map[string]string) (checkKind string, truth query.Truth, witness *Witness) {
 		t.Helper()
 		idx := index.New(nil, nil)
-		tracked := map[string]bool{}
 		var testPath string
 		for p, body := range files {
-			tracked[p] = true
 			if err := idx.Add(p, []byte(body)); err != nil {
 				t.Fatalf("idx.Add(%s): %v", p, err)
 			}
@@ -231,7 +226,6 @@ rules:
 		checkKind = tests[0].Checks[0].Kind
 		a := newArena()
 		a.domains = fileDomains(tests)
-		a.tracked = tracked
 		root := a.wrap(tests[0])
 		tr, err := plan.TraceRule("AdmitsEmpty", "test", fields{"test": root}, a.fact)
 		if err != nil {
@@ -377,10 +371,8 @@ rules:
 	evalCase := func(t *testing.T, files map[string]string, targetName string) (direct query.Truth, negated query.Truth, witness answer) {
 		t.Helper()
 		idx := index.New(nil, nil)
-		tracked := map[string]bool{}
 		var testPath string
 		for p, body := range files {
-			tracked[p] = true
 			if err := idx.Add(p, []byte(body)); err != nil {
 				t.Fatalf("idx.Add(%s): %v", p, err)
 			}
@@ -397,7 +389,6 @@ rules:
 		}
 		a := newArena()
 		a.domains = fileDomains(tests)
-		a.tracked = tracked
 		root := a.wrap(tests[0])
 		var targetNode *node
 		var targetVal *graph.Value
