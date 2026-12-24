@@ -73,6 +73,8 @@ func TestRepeatUndo(t *testing.T) {
 		{"independent stack", second + patch + "monkeypatch.undo()\n        assert shop.price(6) == 9", "other"},
 		{"new registration", second + setup + "\n    monkeypatch.undo()\n    assert shop.price(6) == 7", "original"},
 		{"nested", second + patch + setup + "\n        monkeypatch.undo()\n        assert shop.price(6) == 9", "other"},
+		{"reinstall", "saved = shop.price\n    " + second + "monkeypatch.setattr(shop, 'price', saved)\n    assert shop.price(6) == 3", "reinstalled"},
+		{"conditional undo", "if FLAG:\n        monkeypatch.undo()\n    " + second + "assert shop.price(6) == 7", "original"},
 		{"conditional", "if FLAG:\n        monkeypatch.undo()\n    " + patch + "monkeypatch.undo()\n        assert shop.price(6) > 5", "open"},
 	} {
 		for scope, src := range map[string]string{
@@ -87,7 +89,8 @@ func TestRepeatUndo(t *testing.T) {
 				if g.Failed() || len(g.Checks) != 1 || len(g.Checks[0].Operands) == 0 {
 					t.Fatal("missing check")
 				}
-				checked := g.Checks[0].Operands[0].Origin
+				result := g.Checks[0].Operands[0]
+				checked := result.Origin
 				if checked == nil {
 					t.Fatal("missing checked operation")
 				}
@@ -104,21 +107,73 @@ func TestRepeatUndo(t *testing.T) {
 						}
 					}
 				}
-				got := ""
-				switch {
-				case possible && answered == nil:
-					got = "open"
-				case answered != nil && !possible && checked.Configuration != nil && checked.Configuration.Span == answered.Span:
-					got = "other"
-				case answered == nil && checked.Production && checked.Target != "":
-					got = "original"
-				case answered == nil && checked.Line < g.Checks[0].Line:
-					got = "assigned"
+				if possible != (tc.want == "open") || (answered != nil) != (tc.want == "other" || tc.want == "reinstalled") {
+					t.Fatalf("replacement possible=%t answered=%t, want %s", possible, answered != nil, tc.want)
 				}
-				if got != tc.want {
-					t.Fatalf("checked %s at %d, want %s", got, checked.Line, tc.want)
+				switch tc.want {
+				case "original":
+					if !checked.Production || checked.Target == "" {
+						t.Fatal("original call was not restored")
+					}
+				case "assigned":
+					if checked.Production || checked.Line >= g.Checks[0].Line {
+						t.Fatal("lost the conversion in the assigned function")
+					}
+				case "reinstalled":
+					if answered.Line != checked.Line-1 {
+						t.Fatal("the first registration was already consumed")
+					}
+				case "other":
+					if !slices.ContainsFunc(result.Deps, func(v *graph.Value) bool {
+						return v != nil && v.Raw == "9" && v.Line == answered.Line
+					}) {
+						t.Fatal("answer did not come from the independent patch")
+					}
 				}
 			})
 		}
 	}
+}
+
+// A saved binding may already be conditional. Neither alternative comes
+// from the temporary patch, even when a later call cannot be resolved.
+func TestUndoRestoresAlternatives(t *testing.T) {
+	g := lowered(t, map[string]string{
+		"shop.py": "def price(n):\n    return n+1\ndef left(n):\n    return n+2\ndef right(n):\n    return n+3\n",
+		"test_shop.py": `import shop
+from settings import FLAG
+from unittest.mock import Mock
+
+def test_price(monkeypatch):
+    if FLAG:
+        shop.price = shop.left
+    else:
+        shop.price = shop.right
+    assert shop.price is not None
+    monkeypatch.setattr(shop, "price", Mock(return_value=3))
+    monkeypatch.undo()
+    assert shop.price is not None
+    assert shop.price(6) > 0
+`,
+	})
+	if g.Failed() || len(g.Checks) != 3 {
+		t.Fatal("missing checks")
+	}
+	prior, restored := g.Checks[0].Operands[0], g.Checks[1].Operands[0]
+	if prior != restored || len(prior.Deps) != 2 {
+		t.Fatal("expected both alternatives of the original binding")
+	}
+	call := g.Checks[2].Operands[0].Origin
+	if call == nil {
+		t.Fatal("missing call")
+	}
+	for _, op := range g.Operations {
+		if r := op.Replacement; r != nil {
+			if slices.Contains(r.Possible, call) || slices.Contains(r.Answered, call) {
+				t.Fatal("ended patch attributed to restored call")
+			}
+			return
+		}
+	}
+	t.Fatal("missing patch")
 }

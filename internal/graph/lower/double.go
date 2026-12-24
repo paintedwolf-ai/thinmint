@@ -280,14 +280,40 @@ func (w stage) end(d *double) {
 		return
 	}
 	if v := w.now.env.get(d.before); v != nil {
-		if v.Kind == graph.JoinKind {
-			// Some paths may already have consumed the restoration.
-			v = w.joined([]*graph.Value{v, w.now.env.get(d.at)})
-		}
-		w.set(d.at, v)
+		w.set(d.at, w.restored(v, d.at))
 		w.set(d.before, nil)
 	}
 }
+
+// A saved value can itself be a join. Only an absent entry on a path
+// means that path keeps the current binding instead.
+func (w stage) restored(saved *graph.Value, at *slot) *graph.Value {
+	if saved.Kind != graph.JoinKind {
+		return saved
+	}
+	values := make([]*graph.Value, len(w.now.paths))
+	missing := false
+	for i, p := range w.now.paths {
+		v := p.on(saved)
+		if v.Kind == graph.JoinKind {
+			if p.choiceOf(v) == nil {
+				return w.joined([]*graph.Value{saved, w.now.env.get(at)})
+			}
+			missing = true
+			v = p.on(w.now.env.get(at))
+		}
+		values[i] = v
+	}
+	if !missing {
+		return saved
+	}
+	if slices.ContainsFunc(values, func(v *graph.Value) bool { return v != values[0] }) {
+		return w.joined(values)
+	}
+	return values[0]
+}
+
+func (d *double) ended(e *env) bool { return d.before != nil && e.get(d.before) == nil }
 
 // ends does what a call that ends one double or all of them says.
 func (r doubles) ends(s checks.Step, on *graph.Value, operands []*graph.Value) *graph.Value {
