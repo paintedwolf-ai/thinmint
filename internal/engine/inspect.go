@@ -235,33 +235,25 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 			raw:   u,
 		})
 	}
-	seenEffects := map[*graph.Effect]bool{}
 	effectIdx := 0
-	addEffect := func(e *graph.Effect, owner *graph.Operation) {
-		if e == nil || seenEffects[e] {
-			return
-		}
-		seenEffects[e] = true
-		sp := e.Span
-		if sp.Line == 0 && owner != nil {
-			sp = owner.Span
-		}
-		register(inspectItem{
-			kind:  "Effect",
-			index: effectIdx,
-			label: effectLabel(e),
-			role:  e.Kind,
-			sig:   effectSignature(e, owner),
-			span:  sp,
-			node:  a.wrap(e),
-			raw:   e,
-			owner: owner,
-		})
-		effectIdx++
-	}
 	for _, op := range match.Operations {
 		for _, e := range op.Effects {
-			addEffect(e, op)
+			sp := e.Span
+			if sp.Line == 0 {
+				sp = op.Span
+			}
+			register(inspectItem{
+				kind:  "Effect",
+				index: effectIdx,
+				label: effectLabel(e),
+				role:  e.Kind,
+				sig:   effectSignature(e, op),
+				span:  sp,
+				node:  a.wrap(e),
+				raw:   e,
+				owner: op,
+			})
+			effectIdx++
 		}
 	}
 	if coNodes, ok := testNode.Fields["constraints"].([]*node); ok {
