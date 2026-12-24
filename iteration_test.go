@@ -28,13 +28,14 @@ def items():
     return ["a", "b"]
 def pick(x):
     return COLORS[x]
+def pick_argv(x):
+    return COLORS[x]
 `,
 		"prod.go": `package p
+var colors = map[string]string{"a": "red", "b": "blue"}
 func items() []string { return []string{"a", "b"} }
-func pick(x string) string {
-	if x == "a" { return "red" }
-	return "blue"
-}
+func pick(x string) string { return colors[x] }
+func pickArgv(x string) string { return colors[x] }
 `,
 	}
 	cases := map[string][2]string{
@@ -45,14 +46,14 @@ import (
 	"testing"
 )
 func TestA(t *testing.T){for _,x:=range items(){y:=pick(x);if !s.Contains([]string{"red","blue"},y){t.Fatal()}; %s}}`, "if y!=x{t.Fatal()}"},
-		"test_argv.py": {"import sys\nfrom prod import pick\ndef test_argv():\n for x in sys.argv[1:]:\n  y=pick(x)\n  assert y in ['red','blue']\n  %s\n", "assert y == x"},
+		"test_argv.py": {"import sys\nfrom prod import pick_argv\ndef test_argv():\n for x in sys.argv[1:]:\n  y=pick_argv(x)\n  assert y in ['red','blue']\n  %s\n", "assert y == x"},
 		"argv_test.go": {`package p
 import (
 	"os"
 	s "slices"
 	"testing"
 )
-func TestArgv(t *testing.T){for _,x:=range os.Args[1:]{y:=pick(x);if !s.Contains([]string{"red","blue"},y){t.Fatal()}; %s}}`, "if y!=x{t.Fatal()}"},
+func TestArgv(t *testing.T){for _,x:=range os.Args[1:]{y:=pickArgv(x);if !s.Contains([]string{"red","blue"},y){t.Fatal()}; %s}}`, "if y!=x{t.Fatal()}"},
 		"test_unresolved.py": {"def test_unresolved():\n for x in unknown_items():\n  y=unknown_pick(x)\n  assert y in ['red','blue']\n  %s\n", "assert y == x"},
 		"answer.rs":          {`#[test] fn probe(){for x in items(){let y=pick(x);assert!(["red","blue"].contains(&y));%s}}`, "assert_eq!(y,x);"},
 	}
