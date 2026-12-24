@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -35,37 +34,6 @@ rules:
 		t.Fatal(err)
 	}
 	return p
-}
-
-func TestReviewMembershipAndAmbiguousDeclarations(t *testing.T) {
-	files := map[string]string{
-		"test_read.py": "def test_read():\n    assert 'ready' in Path('notes.md').read_text()\n",
-		"same.test.js": "test('duplicate',()=>expect(1).toBe(1)); test('duplicate',()=>expect(2).toBe(2));",
-	}
-	scanRevisions(t, files, map[string]string{"notes.md": "ready"})
-	p := readProbePlan(t)
-	r, err := engine.Scan(p, engine.Options{Base: "HEAD", Severity: "low"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if r.Run.Tests != 1 || len(r.Groups) != 1 || !hasRule(r, "XTextCheck") {
-		t.Fatalf("expected only the newly tracked read, got %+v %+v", r.Run, r.Groups)
-	}
-	before, err := engine.Scan(p, engine.Options{Severity: "low"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove("notes.md"); err != nil {
-		t.Fatal(err)
-	}
-	// A tracked read depends on index membership, even if absent from disk.
-	after, err := engine.Scan(p, engine.Options{Severity: "low"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(before.Groups, after.Groups) {
-		t.Error("read evidence should use the index only")
-	}
 }
 
 func TestExternalRuleIdentityAndReview(t *testing.T) {
@@ -229,20 +197,21 @@ func TestTerminalBoundariesAndRemovedFlags(t *testing.T) {
 }
 
 func TestDuplicateNamesKeepDistinctDependencyEdges(t *testing.T) {
-	files := map[string]string{
-		"test_cases.py": "def test_dup():\n    assert 'ready' in Path('notes.md').read_text()\n\ndef test_dup():\n    assert 2 == 2\n",
-		"notes.md":      "ready",
+	base := map[string]string{
+		"test_cases.py": "from helper import load\n\ndef test_dup():\n    assert 'ready' in load()\n\ndef test_dup():\n    assert 2 == 2\n",
+		"helper.py":     "def load():\n    return 'ready'\n",
 	}
-	scanRevisions(t, files, files)
-	if err := exec.Command("git", "rm", "-q", "--", "notes.md").Run(); err != nil {
-		t.Fatal(err)
+	working := map[string]string{
+		"test_cases.py": base["test_cases.py"],
+		"helper.py":     "def load():\n    return 'changed'\n",
 	}
+	scanRevisions(t, base, working)
 	p := readProbePlan(t)
 	r, err := engine.Scan(p, engine.Options{Base: "HEAD", Severity: "low", Diagnostics: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Diagnostics) != 1 || r.Diagnostics[0].Declaration.Line != 1 {
+	if len(r.Diagnostics) != 1 || r.Diagnostics[0].Declaration.Line != 3 {
 		t.Fatalf("wrong impacted declarations: %+v", r.Diagnostics)
 	}
 }

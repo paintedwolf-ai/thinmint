@@ -515,7 +515,7 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 			continue
 		}
 		r.guarded("comparing the revisions", func() {
-			if prev != nil && !old.bad[prev.Path] && !current.bad[t.Path] {
+			if prev != nil && !old.bad[prev.Path] && !current.bad[t.Path] && old.index.Losses(prev.Path) == 0 && current.index.Losses(t.Path) == 0 {
 				if !prev.Incomplete() && t.Incomplete() {
 					r.NewlyUnresolved = append(r.NewlyUnresolved, UnresolvedChange{
 						Test:    g.Test,
