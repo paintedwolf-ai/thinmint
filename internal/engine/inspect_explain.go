@@ -217,7 +217,7 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 		return nil, err
 	}
 
-	assignFindingOrdinals(finalGroup.Findings)
+	assignFindingOrdinals(match, finalGroup.Findings)
 	emittedByDedup := make(map[string]string, len(finalGroup.Findings))
 	for _, f := range finalGroup.Findings {
 		emittedByDedup[f.dedupKey] = f.ID

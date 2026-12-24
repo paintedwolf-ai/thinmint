@@ -273,8 +273,8 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 	scratch.compareFamilies(p, wasIDs, families, was.groups)
 	scratch.compareRows(p, wasIDs, rows, was.groups)
 
-	for _, g := range was.groups {
-		assignFindingOrdinals(g.Findings)
+	for t, g := range was.groups {
+		assignFindingOrdinals(t, g.Findings)
 		for _, f := range g.Findings {
 			r.baseFindingIDs[f.ID] = true
 			if f.whole {
@@ -286,7 +286,7 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 	found := map[string]bool{}
 	for _, item := range selected {
 		numbered := slices.Clone(item.group.Findings)
-		assignFindingOrdinals(numbered)
+		assignFindingOrdinals(item.test, numbered)
 		for _, f := range numbered {
 			found[f.ID] = true
 			if r.baseFindingIDs[f.ID] {
