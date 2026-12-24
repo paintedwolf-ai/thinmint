@@ -445,7 +445,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 			}
 			if step.Op == "file_constant" && len(step.Args) == 2 {
 				if x, ok := a.answers[step.Args[1]+"file_constant"]; ok {
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Assumptions: "Replayed against supported direct checks of this production definition in this file. Indirect and external uses may constrain it further."}
+					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Assumptions: "Replayed against checks in this file that use the result of this definition as a direct operand. Indirect and external uses may constrain it further."}
 				}
 			}
 			if step.Op == "alternatives" && len(step.Args) == 2 && f.Witness == nil {
