@@ -1,8 +1,8 @@
-obligation: "A condition that writes what it asks for finds the first value in the first round, and not what a later round leaves."
+obligation: "A direct result can disable a check. A loop condition that mutates the result before testing it does not supply the same evidence."
 pairs:
 - surface: go
   rule: T622
-  settled: "What a condition writes is always there to read."
+  settled: "Only a direct branch on the result supports this claim."
   positive:
     expect: [match]
   control:
@@ -16,24 +16,11 @@ package a
 
 import "testing"
 
-func next(n *int) bool {
-	*n++
-	return *n < 3
-}
-
 func TestA(t *testing.T) {
-	n := compute(1)
-	for next(&n) {
-		if n == 1 {
-			if compute(n) != 2 {
-				t.Fatal()
-			}
-		} else {
-			if compute(n) != 3 {
-				t.Fatal()
-			}
-		}
-	}
+ n := compute(1)
+ if n != 0 {
+  if n != 2 { t.Fatal() }
+ }
 }
 -- go/control/a.go --
 package a
@@ -50,7 +37,7 @@ func next(n *int) bool {
 }
 
 func TestA(t *testing.T) {
-	n := 0
+	n := compute(1)
 	for next(&n) {
 		if n == 1 {
 			if compute(n) != 2 {

@@ -347,8 +347,8 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return predicate.eval(candidate)
-		case "complementary":
-			return complementary(v, other.(*graph.Value))
+		case "guard_conflict":
+			return guardConflict(v, other.(*graph.Path))
 		case "same_span":
 			chk := other.(*graph.Check)
 			return truth(v != nil && chk != nil && v.Span.Path != "" && v.Span == chk.Span)

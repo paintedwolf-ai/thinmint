@@ -37,7 +37,7 @@ func Registry() query.Registry {
 			"Region":                {"parent": "Region", "checks": "[]Check", "operations": "[]Operation", "exits": "[]Exit"},
 			"Exit":                  {"region": "Region", "handler_checks": "[]Check"},
 			"Unknown":               {"call": "Operation", "reach": "[]Value"},
-			"Check":                 {"slice": "Slice", "controls": "[]Value", "subject": "Value", "expected": "Value", "message": "Value", "operands": "[]Value", "regions": "[]Region"},
+			"Check":                 {"slice": "Slice", "subject": "Value", "expected": "Value", "message": "Value", "operands": "[]Value", "regions": "[]Region"},
 			"Path":                  {"checks": "[]Check", "guard": "Value", "guard_input": "Value", "compared": "Value", "constant": "Value", "visits": "[]LoopVisit", "operations": "[]Operation", "assumptions": "[]Operation", "regions": "[]Region", "exits": "[]Exit"},
 			"LoopVisit":             {"loop": "Loop", "iterations": "Count"},
 			"Loop":                  {"element": "Value", "checks": "[]Check", "sources": "[]Value"},
@@ -103,7 +103,7 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "direct_operands same_spelling root_failure binds_caught single_operand binary_operands has_controls", "Check")
 	add(FactClassPrimitive, "inspects_caught", "Check", "Check")
 	add(FactClassDerivable, "production_value", "Value")
-	add(FactClassDerivable, "complementary", "Check", "Value")
+	add(FactClassReplay, "guard_conflict", "Check", "Path")
 	add(FactClassDerivable, "lost_oracle", "Check", "Check")
 	add(FactClassDerivable, "independently_constrains observes_effect", "Check", "Operation")
 	add(FactClassDerivable, "wide_tolerance", "Test", "Check")
@@ -236,7 +236,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("root_failure", qCheck, "Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint.", "exception type argument binding is unresolved")
 	doc("binds_caught", qCheck, "Expected-failure check binds the caught failure value to a local variable for follow-up inspection.", "never")
 	doc("inspects_caught", qCheck, "First check depends on the caught failure value bound by the second expected-failure check.", "never")
-	doc("complementary", qCheck, "Branch guard is written as the direct negation of the check's equality, on the same operands in the same order. False means only that it is not written that way; the branch may still settle the check.", "check is unmodeled or guard/operand is unresolved")
+	doc("guard_conflict", qCheck, "A direct scalar check conflicts with the selected side of a path guard.", "the condition or direct comparison cannot be evaluated")
 	doc("accepts_literal", qCheck, "Check passes when its subject is replaced by the given literal value.", "check or literal operand cannot be lowered or replayed")
 	doc("wide_tolerance", qCheck, "Approximate numeric check uses a tolerance wide enough to admit zero or an input argument.", "tolerance or subject value cannot be evaluated")
 	doc("lost_oracle", qCheck, "Revised check drops an equality or independent constraint present in the base check.", "check constraints cannot be lowered")

@@ -61,7 +61,7 @@ def test_rows():
 def test_optional():
     actual = render()
     if actual:
-        assert actual == expected
+        assert actual == "ok"
 `,
 	}
 	r := scanRevisions(t, map[string]string{"README": "base"}, files, "T621", "T622")
