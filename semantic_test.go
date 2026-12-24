@@ -141,12 +141,12 @@ def test_different_value(): assert price(net=10)==price(net=11)
 
 func TestRevisionRequiresMatchingArguments(t *testing.T) {
 	files := func(edited bool) map[string]string {
-		tests := "from lib import fare, amount\n"
+		tests := "from lib import fare, amount, choose\n"
 		for _, tc := range []struct{ name, before, after string }{
 			{"same", "fare(net=10)==10", "fare(net=10)==fare(net=10)"},
 			{"changed", "fare(net=10)==10", "fare(net=10)==fare(gross=10)"},
-			{"shared", "fare(net=v)==10", "fare(net=v)==fare(net=v)"},
-			{"shared_changed", "fare(net=v)==10", "fare(net=v)==fare(gross=v)"},
+			{"shared", "choose(net=v)==10", "choose(net=v)==choose(net=v)"},
+			{"shared_changed", "choose(net=v)==10", "choose(net=v)==choose(gross=v)"},
 			{"replaced", "fare(net=10)==10", "fare(gross=10)==fare(gross=10)"},
 			{"weaker", "fare(net=10)==10", "fare(net=10)>0"},
 			{"other", "fare(net=10)==10", "fare(gross=10)>0"},
@@ -157,7 +157,7 @@ func TestRevisionRequiresMatchingArguments(t *testing.T) {
 			}
 			tests += "def test_" + tc.name + "():\n    v=amount(10)\n    assert " + check + "\n"
 		}
-		return map[string]string{"lib.py": "def fare(net=0,gross=0): return net+gross\ndef amount(n): return n\n", "test_lib.py": tests}
+		return map[string]string{"lib.py": "def fare(net=0,gross=0): return net+gross\ndef amount(n): return n\ndef choose(net=10,gross=10): return net\n", "test_lib.py": tests}
 	}
 	r := scanRevisions(t, files(false), files(true), "T651", "T501")
 	want := map[string]string{"test_same": "T651", "test_shared": "T651", "test_weaker": "T501"}
