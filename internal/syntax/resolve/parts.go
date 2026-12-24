@@ -41,15 +41,29 @@ type query struct {
 	*naming
 }
 
+type queryBundle struct {
+	q query
+	a asker
+	s solver
+	k kinship
+	i importing
+	r reopening
+	n naming
+}
+
 func (p *Program) query() *query {
-	ask := &asker{Program: p, solver: newSolver(&p.answers)}
-	q := &query{ask, &kinship{asker: ask}, &importing{asker: ask}, &reopening{asker: ask}, &naming{asker: ask}}
-	ask.to = q
-	q.kinship.naming, q.kinship.reopening = q.naming, q.reopening
-	q.importing.naming = q.naming
-	q.reopening.importing, q.reopening.kinship, q.reopening.naming = q.importing, q.kinship, q.naming
-	q.naming.importing, q.naming.kinship, q.naming.reopening = q.importing, q.kinship, q.reopening
-	return q
+	b := &queryBundle{}
+	b.s.store = &p.answers
+	b.s.low = nobody
+	b.a.Program = p
+	b.a.solver = &b.s
+	b.a.to = &b.q
+	b.k.asker, b.k.naming, b.k.reopening = &b.a, &b.n, &b.r
+	b.i.asker, b.i.naming = &b.a, &b.n
+	b.r.asker, b.r.importing, b.r.kinship, b.r.naming = &b.a, &b.i, &b.k, &b.n
+	b.n.asker, b.n.importing, b.n.kinship, b.n.reopening = &b.a, &b.i, &b.k, &b.r
+	b.q = query{&b.a, &b.k, &b.i, &b.r, &b.n}
+	return &b.q
 }
 
 func (q *query) established(n syntax.Node) Identity { return typing{q}.established(n) }

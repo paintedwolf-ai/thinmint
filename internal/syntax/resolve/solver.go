@@ -57,7 +57,7 @@ const (
 )
 
 func newSolver(store *sync.Map) *solver {
-	return &solver{store: store, asked: map[any]int{}, kept: map[any]answered{}, guess: map[any]Identity{}, low: nobody}
+	return &solver{store: store, low: nobody}
 }
 
 // rely notes that the current answer depends on the open question of a depth.
@@ -82,6 +82,9 @@ func (q *solver) answer(key any, first Identity, answer func() Identity) Identit
 		q.count()
 		q.rely(open)
 		if _, ok := q.guess[key]; !ok {
+			if q.guess == nil {
+				q.guess = map[any]Identity{}
+			}
 			q.guess[key] = first
 		}
 		return q.guess[key]
@@ -108,6 +111,9 @@ func (q *solver) answer(key any, first Identity, answer func() Identity) Identit
 	low, missed, depth := q.low, q.missed, q.depth
 	q.steps++
 	q.most, q.depth = q.steps, at
+	if q.asked == nil {
+		q.asked = map[any]int{}
+	}
 	q.asked[key] = at
 	q.runs = append(q.runs, 0)
 	id := q.attempt(key, at, answer)
@@ -167,12 +173,18 @@ func (q *solver) keep(key any, id Identity) {
 	if k.at >= 0 {
 		k.try = q.runs[k.at]
 	}
+	if q.kept == nil {
+		q.kept = map[any]answered{}
+	}
 	q.kept[key] = k
 }
 
 // untie closes a circle: nothing in it relies on an open question any more.
 func (q *solver) untie(key any, from int) (circle []any, wide bool) {
 	delete(q.guess, key)
+	if from == len(q.tied) {
+		return nil, false
+	}
 	seen := map[any]bool{key: true}
 	for _, k := range q.tied[from:] {
 		if !seen[k] {
