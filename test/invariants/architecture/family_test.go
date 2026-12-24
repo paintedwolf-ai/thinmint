@@ -21,7 +21,6 @@ type Check struct {
 	CallSite Span
 	Fatal    bool
 	Caught   *Value
-	State    int
 	Span
 	Kind, Expr, Variant string
 	Operands, Controls  []*Value
