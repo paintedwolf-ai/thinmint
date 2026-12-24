@@ -415,6 +415,7 @@ func (r *Report) selectTests(p *query.Plan, o Options, current, old *snapshot, t
 		}
 	}
 	var selected []selectedTest
+	warned := map[string]bool{}
 	groups := map[*graph.Test]*Group{}
 	counts := map[string]int{}
 	families := map[string][]*graph.Test{}
@@ -444,6 +445,7 @@ func (r *Report) selectTests(p *query.Plan, o Options, current, old *snapshot, t
 		}
 		if reason != sibling {
 			r.count(t)
+			r.Run.recordStops(t, ids.tests[t], warned)
 		}
 		label := t.Name
 		if label == "" {

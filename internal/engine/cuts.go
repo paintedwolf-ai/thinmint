@@ -46,6 +46,24 @@ func (r *Run) addCut(limit query.Limit, at graph.Span, tests ...string) {
 	}
 }
 
+const checkRemaining = "Review the remaining checks and subtests manually"
+
+// recordStops counts each selected row, but warns once at a shared source line.
+func (r *Run) recordStops(t *graph.Test, id string, warned map[string]bool) {
+	for _, limit := range t.Cost.Limits {
+		if !graph.StopsReading(limit) {
+			continue
+		}
+		r.Truncated++
+		r.addCut(query.Limit(limit), t.Span, id)
+		message := fmt.Sprintf("%s:%d: %s reached. %s", t.Path, t.Line, limit, checkRemaining)
+		if !warned[message] {
+			warned[message] = true
+			r.Warnings = append(r.Warnings, message)
+		}
+	}
+}
+
 // Cuts says for each limit how many tests reached it, and where the first is.
 func (r *Run) Cuts() []string {
 	var out []string
@@ -54,7 +72,11 @@ func (r *Run) Cuts() []string {
 		if limit == query.ProofDisplay {
 			what = "Evidence shown in part"
 		}
-		out = append(out, fmt.Sprintf("%s: %s (%s), first at %s:%d", what, countTests(len(c.tests)), limit, c.first.Path, c.first.Line))
+		line := fmt.Sprintf("%s: %s (%s), first at %s:%d", what, countTests(len(c.tests)), limit, c.first.Path, c.first.Line)
+		if graph.StopsReading(string(limit)) {
+			line += ". " + checkRemaining
+		}
+		out = append(out, line)
 	}
 	return out
 }
