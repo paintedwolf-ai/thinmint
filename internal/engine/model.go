@@ -27,9 +27,10 @@ type arena struct {
 }
 type casePair struct{ a, b *graph.Test }
 type change struct {
-	before, after  *graph.Test
-	removed, added []*graph.Check
-	alternatives   []*graph.Value
+	before, after   *graph.Test
+	removed, added  []*graph.Check
+	uncertainValues bool
+	alternatives    []*graph.Value
 }
 
 func newArena() *arena {
@@ -374,6 +375,9 @@ func (a *arena) revision(c *change) fields {
 	n.Fields["before"], n.Fields["after"] = a.wrap(c.before), a.wrap(c.after)
 	n.Fields["removed"], n.Fields["added"] = many(a, c.removed), many(a, c.added)
 	n.Fields["values"] = many(a, c.alternatives)
+	if c.uncertainValues {
+		incomplete(n, "values")
+	}
 	losses, partial := a.lostObservations(c)
 	n.Fields["losses"] = losses
 	if partial {
