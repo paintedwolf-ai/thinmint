@@ -265,7 +265,7 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 	case "recovers":
 		r.recover(s.At, v)
 	case "size":
-		v.Kind, v.SizeKind, v.Type = "call", graph.SizeStandard, "number"
+		v.Kind, v.Type = "call", "number"
 		if of := subject; of != nil {
 			v.SizeOf = of
 		} else if len(op.Arguments) == 1 {
@@ -348,7 +348,7 @@ func (r *reading) rangeOf(v, bound *graph.Value) {
 	if bound == nil {
 		return
 	}
-	if bound.SizeKind == graph.SizeStandard && bound.SizeOf != nil {
+	if bound.SizeOf != nil {
 		v.IterKind = graph.IteratorPreserving
 		v.IterSources = []*graph.Value{bound.SizeOf}
 		if least, most := r.walker.size(v); least > 0 || most == 0 || !r.mayBeEmpty(v, map[*graph.Value]bool{}) {
@@ -358,10 +358,10 @@ func (r *reading) rangeOf(v, bound *graph.Value) {
 	}
 	if bound.Kind == expressionKind && bound.Name == symbol(syntax.OpAdd) && len(bound.Args) == 2 {
 		a, b := bound.Args[0], bound.Args[1]
-		if b.SizeKind == graph.SizeStandard && b.SizeOf != nil {
+		if b.SizeOf != nil {
 			a, b = b, a
 		}
-		if a.SizeKind == graph.SizeStandard && a.SizeOf != nil {
+		if a.SizeOf != nil {
 			if k, ok := r.whole(b); ok && k > 0 {
 				l, m := r.walker.size(a.SizeOf)
 				if l > math.MaxInt-k || (m >= 0 && m > math.MaxInt-k) {
@@ -383,7 +383,7 @@ func (r *reading) rangeOf(v, bound *graph.Value) {
 // size is the number of elements of a value that a check asks for.
 func (r *reading) size(at syntax.Node, of *graph.Value) *graph.Value {
 	v := r.derived(at, "call", of)
-	v.SizeKind, v.SizeOf, v.Type = graph.SizeStandard, of, "number"
+	v.SizeOf, v.Type = of, "number"
 	return v
 }
 

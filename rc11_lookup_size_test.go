@@ -60,6 +60,19 @@ func TestRC11SizeOfContract(t *testing.T) {
 	policyPath := filepath.Join(policyDir, "size_truth.yaml")
 	if err := os.WriteFile(policyPath, []byte(`schema: thinmint.rules/v1
 rules:
+  - id: ESIZE_CHECK
+    title: Equality check is present
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [check_operator, item, equal]
+    witness: source_span
+    risk: Equality was lowered.
+    advice: Inspect its subject.
   - id: ESIZE_POS
     title: Standard size true
     scope: test
@@ -110,7 +123,7 @@ rules:
 		}
 	})
 
-	t.Run("python_builtin_len_vs_shadowed_len", func(t *testing.T) {
+	t.Run("size_projection", func(t *testing.T) {
 		rep := scanRC11Fixture(t, policyPath, map[string]string{
 			"test_len.py": `def test_builtin_len():
     xs = fetch()
@@ -140,6 +153,42 @@ def test_module_import_shadowed_len():
     xs = fetch()
     assert len(xs) == 2
 `,
+			"records.py": "def records(): return [2, 3]\n",
+			"test_records.py": `from records import records
+from vendor import count
+
+def first(xs):
+    return xs[0]
+
+def test_length():
+    assert len(records()) == 2
+
+def test_first():
+    assert first(records()) == 2
+
+def test_count():
+    assert count(records()) == 2
+`,
+			"go.mod": "module example.org/records\n",
+			"records.go": `package records
+func records() []int { return []int{2, 3} }
+func first(xs []int) int { return xs[0] }
+`,
+			"records_test.go": `package records
+import (
+    "testing"
+    "example.org/vendorapi"
+)
+func TestLength(t *testing.T) {
+    if len(records()) != 2 { t.Fatal() }
+}
+func TestFirst(t *testing.T) {
+    if first(records()) != 2 { t.Fatal() }
+}
+func TestCount(t *testing.T) {
+    if vendorapi.Count(records()) != 2 { t.Fatal() }
+}
+`,
 		})
 		fired := map[string]map[string]bool{}
 		for _, g := range rep.Groups {
@@ -150,21 +199,25 @@ def test_module_import_shadowed_len():
 				fired[g.Test][f.Rule.ID] = true
 			}
 		}
-		if !fired["test_builtin_len"]["ESIZE_POS"] || fired["test_builtin_len"]["ESIZE_NEG"] {
-			t.Fatalf("test_builtin_len expected POS=true NEG=false, got %v", fired["test_builtin_len"])
-		}
-		if fired["test_param_shadowed_len"]["ESIZE_POS"] || fired["test_param_shadowed_len"]["ESIZE_NEG"] {
-			t.Fatalf("test_param_shadowed_len expected both withheld (Unknown), got %v", fired["test_param_shadowed_len"])
-		}
-		if fired["test_module_def_shadowed_len"]["ESIZE_POS"] || !fired["test_module_def_shadowed_len"]["ESIZE_NEG"] {
-			t.Fatalf("test_module_def_shadowed_len (resolved constant return) expected POS=false NEG=true, got %v", fired["test_module_def_shadowed_len"])
-		}
-		if fired["test_module_opaque_shadowed_len"]["ESIZE_POS"] || fired["test_module_opaque_shadowed_len"]["ESIZE_NEG"] {
-			t.Fatalf("test_module_opaque_shadowed_len expected both withheld (Unknown), got %v", fired["test_module_opaque_shadowed_len"])
-		}
-		if fired["test_module_import_shadowed_len"]["ESIZE_POS"] || fired["test_module_import_shadowed_len"]["ESIZE_NEG"] {
-			t.Fatalf("test_module_import_shadowed_len expected both withheld (Unknown), got %v", fired["test_module_import_shadowed_len"])
+		// The independent equality rule distinguishes an unknown projection
+		// from a missing test or check.
+		for name, want := range map[string]string{
+			"test_builtin_len":                "ESIZE_POS",
+			"test_param_shadowed_len":         "",
+			"test_module_def_shadowed_len":    "ESIZE_NEG",
+			"test_module_opaque_shadowed_len": "",
+			"test_module_import_shadowed_len": "",
+			"test_length":                     "ESIZE_POS",
+			"test_first":                      "ESIZE_NEG",
+			"test_count":                      "",
+			"TestLength":                      "ESIZE_POS",
+			"TestFirst":                       "ESIZE_NEG",
+			"TestCount":                       "",
+		} {
+			got := fired[name]
+			if !got["ESIZE_CHECK"] || got["ESIZE_POS"] != (want == "ESIZE_POS") || got["ESIZE_NEG"] != (want == "ESIZE_NEG") {
+				t.Errorf("%s: got %v, want equality and size verdict %q", name, got, want)
+			}
 		}
 	})
-
 }
