@@ -22,7 +22,7 @@ var built = map[string][]string{
 	"syntax": {"regex"}, "nulls": {"null"}, "combines": {"max"}, "view": {"size", "message"},
 
 	"use": {"value", "must_fail", "must_not_fail", "holds_checks"}, "accepts": nil, "skip_when": nil,
-	"iterates": nil, "may_fail": nil, "holds": nil,
+	"iterates": nil, "may_fail": nil, "process_state": nil, "holds": nil,
 	"failure": nil, "throws": nil, "block": {"function"}, "evaluated": {"run", "verified"},
 	"returns": {"chain", "subject", "failure", "matched", "nothing", "passed", "difference", "result", "given", "holder", "record"},
 
@@ -188,7 +188,7 @@ func (r *reading) opened(s checks.Step, subject *graph.Value, operands []*graph.
 		call:     v.Origin,
 		reach:    c.reachable(v, append(slices.Clone(operands), subject)),
 		mayCheck: true, mayExit: true,
-		replaces: (s.Row.Effect != "scoped_state" || s.Row.Replaces != nil) && slices.ContainsFunc(s.Unknown, func(key string) bool { return slices.Contains([]string{"replaces", "during", "ends"}, key) }),
+		replaces: !s.Row.ProcessState && slices.ContainsFunc(s.Unknown, func(key string) bool { return slices.Contains([]string{"replaces", "during", "ends"}, key) }),
 	})
 	return v
 }

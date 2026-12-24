@@ -3,4 +3,4 @@ framework: python
 surfaces: [py]
 bind: [{import: warnings}]
 names:
-  catch_warnings: {effect: scoped_state, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  catch_warnings: {effect: scoped_state, process_state: true, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
