@@ -88,17 +88,23 @@ func (edit *change) residual(left, right []*graph.Check) []*graph.Check {
 // A summarized write may leave an input reachable through another name.
 // Only follow explicit containment, not arbitrary value dependencies.
 type revisionWrites struct {
-	on   map[*graph.Value]bool
+	on   map[*graph.Value]*graph.Operation
 	open bool
 }
 
 func writtenInputs(tests ...*graph.Test) revisionWrites {
 	var writes revisionWrites
 	remaining := inputLimit
-	var mark func(*graph.Value)
-	mark = func(v *graph.Value) {
-		if v == nil || writes.open || writes.on[v] {
+	var mark func(*graph.Value, *graph.Operation)
+	mark = func(v *graph.Value, by *graph.Operation) {
+		if v == nil || writes.open {
 			return
+		}
+		if prior, seen := writes.on[v]; seen {
+			if prior == nil || prior == by {
+				return
+			}
+			by = nil
 		}
 		if remaining == 0 {
 			writes.open = true
@@ -109,22 +115,26 @@ func writtenInputs(tests ...*graph.Test) revisionWrites {
 			return
 		}
 		if writes.on == nil {
-			writes.on = make(map[*graph.Value]bool)
+			writes.on = make(map[*graph.Value]*graph.Operation)
 		}
-		writes.on[v] = true
+		writes.on[v] = by
 		switch v.Kind {
 		case "collection", "pair", "spread":
 			for _, item := range v.Args {
-				mark(item)
+				mark(item, by)
 			}
 		}
 	}
 	for _, test := range tests {
 		for _, op := range test.Operations {
 			for _, e := range op.Effects {
-				mark(e.Subject)
+				mark(e.Subject, nil)
+				by := op
+				if len(test.Loops) != 0 {
+					by = nil
+				}
 				for _, v := range e.Possible {
-					mark(v)
+					mark(v, by)
 				}
 			}
 		}
