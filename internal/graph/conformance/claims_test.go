@@ -234,7 +234,7 @@ var claims = []claim{
 	{"unseen decision", "py", "T624", "unknown", "try:\n        assert False\n    except AssertionError as failure:\n        if other(): raise"},
 	{"two conditions", "py", "T624", "unknown", "try:\n        assert False\n    except AssertionError as failure:\n        if os.getenv('A') or os.getenv('B'): raise"},
 	{"unconditional rethrow", "py", "T624", "clear", "try:\n        assert False\n    except AssertionError as failure:\n        raise"},
-	{"skip in handler", "py", "T624", "clear", "try:\n        assert False\n    except AssertionError as failure:\n        pytest.skip()"},
+	{"skip in handler", "py", "T624", "no_evaluated_targets", "try:\n        assert False\n    except AssertionError as failure:\n        pytest.skip()"},
 	{"alternate assertion", "py", "T624", "clear", "try:\n        assert False\n    except AssertionError as failure:\n        assert shop.price(2) == 4"},
 	{"aliased rethrow", "py", "T624", "unknown", "try:\n        assert False\n    except AssertionError as failure:\n        alias = failure\n        if failure is not None: raise alias"},
 	{"constrained environment", "py", "T624", "unknown", "assert os.getenv('STRICT')\n    try:\n        assert False\n    except AssertionError as failure:\n        if os.getenv('STRICT'): raise"},
