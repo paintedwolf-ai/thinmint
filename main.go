@@ -141,7 +141,9 @@ func run(args []string) error {
 	allowed := spec.Options(rest)
 	var rejected error
 	fs.Visit(func(f *flag.Flag) {
-		if !slices.ContainsFunc(allowed, func(option cli.FlagSpec) bool { return option.Name == f.Name }) {
+		if (f.Name == "entity" || f.Name == "fact") && f.Value.String() == "" {
+			rejected = fmt.Errorf("--%s requires a nonempty filter", f.Name)
+		} else if !slices.ContainsFunc(allowed, func(option cli.FlagSpec) bool { return option.Name == f.Name }) {
 			rejected = fmt.Errorf("--%s does not apply to this %s request", f.Name, cmd)
 		}
 	})

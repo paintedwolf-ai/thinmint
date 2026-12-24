@@ -25,6 +25,8 @@ func TestCommandOptions(t *testing.T) {
 		{"predicates", "--limit", "1"},
 		{"facts", "--format", "markdown", target},
 		{"facts", "--workers", "-1", target},
+		{"facts", "--entity=", target},
+		{"facts", "--fact=", target},
 		{"facts", "--entity", "Checkers", target},
 		{"facts", "--entity", "Exit", target},
 		{"facts", "--fact", "check_kinds", target},
@@ -86,6 +88,38 @@ func TestUsageErrorSafety(t *testing.T) {
 		code, _, stderr := runBinary(t, bin, dir, args...)
 		if code != 2 || stderr == "" || strings.ContainsAny(strings.TrimSuffix(stderr, "\n"), "\n\x1b") {
 			t.Errorf("unsafe diagnostic for %q: exit %d, %q", args, code, stderr)
+		}
+	}
+}
+
+func TestCommandFindingSelection(t *testing.T) {
+	bin := buildThinmintBinary(t)
+	dir := initGitFixture(t, map[string]string{
+		"test_choice.py": "def test_choice():\n    assert True\n",
+		"test_other.py":  "def test_other():\n    assert True\n",
+	})
+	code, out, stderr := runBinary(t, bin, dir, "scan", "--format", "json", "test_choice.py")
+	if code != 0 {
+		t.Fatal(stderr)
+	}
+	r := decodeGateReport(t, out)
+	if len(r.Groups) != 1 || len(r.Groups[0].Findings) != 1 {
+		t.Fatal(out)
+	}
+	id := r.Groups[0].Findings[0].ID
+	for _, args := range [][]string{{id}, {id, "test_choice.py"}, {id, "test_other.py", "test_choice.py"}} {
+		code, out, stderr := runBinary(t, bin, dir, append([]string{"explain", "--format", "json"}, args...)...)
+		if code != 0 {
+			t.Fatalf("%v: %s", args, stderr)
+		}
+		result := decodeGateReport(t, out)
+		if len(result.Groups) != 1 || len(result.Groups[0].Findings) != 1 || result.Groups[0].Findings[0].ID != id {
+			t.Fatalf("%v: %s", args, out)
+		}
+	}
+	for _, args := range [][]string{{"explain", id, "test_other.py"}, {"explain", "--rule", r.Groups[0].Findings[0].Rule.ID, id}} {
+		if code, out, _ := runBinary(t, bin, dir, args...); code != 2 || out != "" {
+			t.Fatalf("%v: exit %d, %s", args, code, out)
 		}
 	}
 }

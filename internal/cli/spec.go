@@ -40,8 +40,9 @@ var (
 	severity       = FlagSpec{Name: "severity", Kind: "string", Default: "low", Usage: "minimum priority (low, medium, high)"}
 	rule           = FlagSpec{Name: "rule", Kind: "repeatable", Usage: "include a rule by ID (repeatable)"}
 
-	scanFlags = []FlagSpec{rulesFile, frameworksFile, acknowledged, gate, format, workers, limit, direct, changed, severity, rule}
-	textJSON  = FlagSpec{Name: "format", Kind: "string", Default: "text", Usage: "text or json"}
+	findingFlags = []FlagSpec{rulesFile, frameworksFile, acknowledged, gate, format, workers, limit, direct, changed, severity}
+	scanFlags    = append(findingFlags, rule)
+	textJSON     = FlagSpec{Name: "format", Kind: "string", Default: "text", Usage: "text or json"}
 )
 
 // ScanFormats are the output formats supported by scan and explain.
@@ -60,7 +61,7 @@ var Commands = []CommandSpec{
 	},
 	{
 		Name:     "explain",
-		Synopsis: "thinmint explain [options] (FINDING_ID | --rule ID PATH::TEST)",
+		Synopsis: "thinmint explain [options] (FINDING_ID [paths...] | --rule ID PATH::TEST)",
 		Formats:  ScanFormats,
 		Flags:    scanFlags,
 	},
@@ -132,7 +133,7 @@ func (c CommandSpec) Options(args []string) []FlagSpec {
 		if len(args) > 0 && strings.Contains(args[0], "::") {
 			return []FlagSpec{rulesFile, frameworksFile, textJSON, workers, rule}
 		}
-		return slices.DeleteFunc(slices.Clone(c.Flags), func(f FlagSpec) bool { return f.Name == "rule" })
+		return findingFlags
 	}
 	return c.Flags
 }
