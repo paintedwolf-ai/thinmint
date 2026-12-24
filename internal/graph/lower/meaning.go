@@ -15,8 +15,9 @@ type verdictOf struct {
 	step       checks.Step
 	subject    *graph.Value
 	operands   []*graph.Value
-	difference bool           // the value is empty exactly if the comparison held
-	checks     []*graph.Check // the comparison was a check already, or several
+	op         *graph.Operation // the comparison operation whose verdict this is
+	difference bool             // the value is empty exactly if the comparison held
+	checks     []*graph.Check   // the comparison was a check already, or several
 }
 
 // verdict finds the comparison that decides a condition. held is what the
@@ -73,10 +74,12 @@ func (w *knowledge) verdict(condition *graph.Value) (of *verdictOf, held bool) {
 // compares gives the value of a comparison that fails nothing by itself.
 func (r *reading) compares(s checks.Step, subject *graph.Value, operands []*graph.Value) *graph.Value {
 	v := subject // the record of a double is what it is compared with
+	var op *graph.Operation
 	if s.Kind != frameworks.Interaction {
 		v = r.effect(s, subject, operands)
+		op = v.Origin
 	}
-	r.about[v] = about{verdict: &verdictOf{step: s, subject: subject, operands: operands, difference: s.Row.Returns == "difference"}}
+	r.about[v] = about{verdict: &verdictOf{step: s, subject: subject, operands: operands, op: op, difference: s.Row.Returns == "difference"}}
 	return v
 }
 

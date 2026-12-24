@@ -40,6 +40,9 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 		condition = r.asExpression(s, subject, operands)
 	case of != nil && len(of.checks) == 0:
 		r.states(c, of.step, of.subject, of.operands, !held)
+		if of.op != nil {
+			of.op.VerdictChecks = append(of.op.VerdictChecks, c)
+		}
 	default:
 		r.compared(c, condition)
 	}
@@ -216,6 +219,9 @@ func (w *state) assertion(arm syntax.Node, guard *graph.Value, from int, recorde
 		c.Fatal = fatal
 		if of, held := w.verdict(p.holds); of != nil && len(of.checks) == 0 {
 			w.states(c, of.step, of.subject, of.operands, !held)
+			if of.op != nil {
+				of.op.VerdictChecks = append(of.op.VerdictChecks, c)
+			}
 		} else {
 			w.compared(c, p.holds)
 		}
