@@ -163,7 +163,7 @@ func (c *pairCase) judge(got, detail string) string {
 		return fmt.Sprintf("could not be evaluated: %s %s", got, detail)
 	case right && c.Waits != "":
 		return "holds now, so remove what it waits for: " + c.Waits
-	case c.Waits != "" && (got == "unknown" || got == "unsupported_surface"):
+	case c.Waits != "" && got == "unknown":
 		return ""
 	case !right:
 		return fmt.Sprintf("got %s %s, want one of %v", got, detail, c.Expect)
@@ -281,6 +281,9 @@ func TestConformancePairs(t *testing.T) {
 		got, detail := c.Expect[0], ""
 		if f, ok := wrong[id]; ok {
 			got, detail = f.Got, f.Detail
+			if got == "unsupported_surface" && f.Observed != "" {
+				got = f.Observed
+			}
 		}
 		if msg := c.judge(got, detail); msg != "" {
 			t.Errorf("%s: %s", id, msg)
@@ -307,6 +310,7 @@ func TestPairJudging(t *testing.T) {
 		{"match with the value", witness, "evidence_mismatch", `want x; got [a.py:1 witness=t:"type; alternative aa"]`, true},
 		{"match with another value", witness, "evidence_mismatch", `want x; got [a.py:1 witness=t:"type; alternative baa"]`, false},
 		{"left open", missing, "unknown", "", true},
+		{"waiting case on unsupported surface", missing, "unsupported_surface", "reason", false},
 		{"wrong while waiting", missing, "clear", "", false},
 		{"found now", missing, "match", "", false},
 		{"control left open", control, "unknown", "", true},
