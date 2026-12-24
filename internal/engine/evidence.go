@@ -10,17 +10,37 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-func locationFor(x any, decl graph.Span) graph.Span {
+func locationFor(x any, decl graph.Span, a *arena, proof []query.Step) graph.Span {
 	if p, ok := x.(*graph.Path); ok {
-		for _, ex := range p.Exits {
-			if ex == nil || !ex.Caught || ex.Kind != "throw" {
-				continue
+		var caughtExit *graph.Exit
+		if a != nil {
+			for _, step := range proof {
+				if step.Truth != query.True || step.Op != "exists" {
+					continue
+				}
+				for _, arg := range step.Args {
+					if n := a.byID[arg]; n != nil {
+						if ex, ok := n.Data.(*graph.Exit); ok && ex != nil && ex.Caught && ex.Kind == "throw" {
+							caughtExit = ex
+						}
+					}
+				}
 			}
-			// Prefer the innermost control-flow step enclosing the caught failure
-			// (e.g. the try statement) rather than an unrelated fixture or setup loop.
+		}
+		if caughtExit == nil {
+			for _, ex := range p.Exits {
+				if ex != nil && ex.Caught && ex.Kind == "throw" {
+					caughtExit = ex
+					break
+				}
+			}
+		}
+		if caughtExit != nil {
+			// Prefer the innermost control-flow step enclosing the decisive caught
+			// failure (e.g. the try statement) rather than a fixture or setup loop.
 			var best graph.Span
 			for _, s := range p.Steps {
-				if s.Path == ex.Span.Path && s.Start <= ex.Span.Start && s.End >= ex.Span.End {
+				if s.Path == caughtExit.Span.Path && s.Start <= caughtExit.Span.Start && s.End >= caughtExit.Span.End {
 					if best.Path == "" || (s.End-s.Start) < (best.End-best.Start) {
 						best = s
 					}
@@ -29,8 +49,8 @@ func locationFor(x any, decl graph.Span) graph.Span {
 			if best.Path != "" {
 				return best
 			}
-			if ex.Span.Path != "" {
-				return ex.Span
+			if caughtExit.Span.Path != "" {
+				return caughtExit.Span
 			}
 		}
 		for _, s := range p.Steps {
@@ -120,7 +140,7 @@ func evidence(x any) string {
 		}
 	case *graph.Path:
 		if v.HasCaughtFailure() {
-			return fmt.Sprintf("caught failure, %d checks executed", len(v.Checks))
+			return "caught assertion failure"
 		}
 		var events []string
 		if v.Guard != nil && v.Guard.Raw != "" {
@@ -132,12 +152,8 @@ func evidence(x any) string {
 		if v.HasExit("return") {
 			events = append(events, "early return")
 		}
-		if v.HasCaughtFailure() {
-			events = append(events, "caught failure")
-		}
-		events = append(events, fmt.Sprintf("%d checks executed", len(v.Checks)))
-		for _, as := range passed(v) {
-			events = append(events, fmt.Sprintf("assuming %s at line %d: %s", as.Name, as.Span.Line, as.Reason))
+		if len(v.Checks) == 0 {
+			events = append(events, "no modeled checks")
 		}
 		return strings.Join(events, ", ")
 	}
@@ -208,7 +224,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		}
 		rule := m.Rule
 		rule.Examples = nil
-		f := Finding{Binding: a.binding(data), Rule: rule, Span: locationFor(data, g.Declaration), Proof: m.Proof, Evidence: evidence(data)}
+		f := Finding{Binding: a.binding(data), Rule: rule, Span: locationFor(data, g.Declaration, a, m.Proof), Proof: m.Proof, Evidence: evidence(data)}
 		if f.Span.Path == "" {
 			f.Span = g.Declaration
 		}
