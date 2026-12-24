@@ -12,6 +12,10 @@ import (
 // does not run whenever the parent does is an unknown. perhaps holds the tests
 // that do not always start.
 func share(family []*graph.Test, perhaps map[*graph.Test]bool) {
+	shareWithBudget(family, perhaps, maxWork)
+}
+
+func shareWithBudget(family []*graph.Test, perhaps map[*graph.Test]bool, budget int) {
 	if len(family) < 2 {
 		return
 	}
@@ -24,6 +28,7 @@ func share(family []*graph.Test, perhaps map[*graph.Test]bool) {
 		opUsers:    map[*graph.Operation][]*graph.Test{},
 		runVerdict: map[*graph.Check]verdict{},
 		perhaps:    perhaps,
+		budget:     budget,
 	}
 	for _, t := range family {
 		for _, v := range t.Values {
@@ -61,6 +66,9 @@ func share(family []*graph.Test, perhaps map[*graph.Test]bool) {
 		return
 	}
 	s.observeShared(family, sharedTest)
+	if s.work > 0 {
+		family[0].Cost.Work += s.work
+	}
 	for _, t := range family {
 		if sharedTest[t] {
 			s.elsewhere(t, family, known)
@@ -77,6 +85,8 @@ type sharing struct {
 	opUsers    map[*graph.Operation][]*graph.Test
 	runVerdict map[*graph.Check]verdict
 	perhaps    map[*graph.Test]bool
+	budget     int
+	work       int
 }
 
 // runs says whether a check runs whenever its family does. In a skipped test it
@@ -248,7 +258,11 @@ func (s *sharing) observeShared(family []*graph.Test, sharedTest map[*graph.Test
 	var hitChecks []int
 	gen := 0
 
-	for _, op := range ops {
+	for idx, op := range ops {
+		if s.budget > 0 && s.work >= s.budget {
+			s.recordWorkLimit(ops[idx:])
+			return
+		}
 		gen++
 		wantChecks := len(s.opUsers[op]) > 1
 		stack = stack[:0]
@@ -260,10 +274,16 @@ func (s *sharing) observeShared(family []*graph.Test, sharedTest map[*graph.Test
 			}
 		}
 		for len(stack) > 0 {
+			s.work++
+			if s.budget > 0 && s.work > s.budget {
+				s.recordWorkLimit(ops[idx:])
+				return
+			}
 			id := stack[len(stack)-1]
 			stack = stack[:len(stack)-1]
 			if wantChecks && id < len(checksAt) {
 				for _, cid := range checksAt[id] {
+					s.work++
 					if checkStamp[cid] != gen {
 						checkStamp[cid] = gen
 						hitChecks = append(hitChecks, cid)
@@ -272,6 +292,7 @@ func (s *sharing) observeShared(family []*graph.Test, sharedTest map[*graph.Test
 			}
 			if id < len(unksAt) {
 				for _, uid := range unksAt[id] {
+					s.work++
 					if unkStamp[uid] != gen {
 						unkStamp[uid] = gen
 						if u := allUnks[uid]; u.Call != op {
@@ -282,6 +303,7 @@ func (s *sharing) observeShared(family []*graph.Test, sharedTest map[*graph.Test
 			}
 			if id < len(rev) {
 				for _, parent := range rev[id] {
+					s.work++
 					if valStamp[parent] != gen {
 						valStamp[parent] = gen
 						stack = append(stack, parent)
@@ -296,6 +318,28 @@ func (s *sharing) observeShared(family []*graph.Test, sharedTest map[*graph.Test
 				out[i] = allChecks[cid]
 			}
 			s.checks[op] = out
+		}
+	}
+}
+
+// recordWorkLimit preserves uncertainty for operations whose shared-observation
+// walk did not finish within the work budget.
+func (s *sharing) recordWorkLimit(remaining []*graph.Operation) {
+	for _, op := range remaining {
+		for _, t := range s.opUsers[op] {
+			if !slices.Contains(t.Cost.Limits, workLimit) {
+				t.Cost.Limits = append(t.Cost.Limits, workLimit)
+			}
+			if !slices.Contains(t.Reasons, workLimit) {
+				t.Reasons = append(t.Reasons, workLimit)
+			}
+			t.Record(&graph.Unknown{
+				Reason:   workLimit,
+				Site:     op.Span,
+				Extent:   graph.VariableExtent,
+				Reach:    slices.Clone(op.Results),
+				MayCheck: true,
+			})
 		}
 	}
 }

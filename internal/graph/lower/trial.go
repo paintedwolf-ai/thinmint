@@ -65,7 +65,8 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 	finishCallGaps(w, t)
 	closing{w}.closes(body)
 	w.test.Cost.Work, w.test.Cost.Entered = w.cost.Work, w.cost.Entered
-	share(w.members, w.perhaps)
+	rem := max(budget-w.cost.Work, 0)
+	shareWithBudget(w.members, w.perhaps, rem)
 	return w
 }
 
@@ -461,7 +462,7 @@ func (t *trial) usedBefore(v *graph.Value, at syntax.Node) *graph.Value {
 	by.Unknown = true
 	s := t.temporary()
 	t.set(s, v)
-	spread{&t.state}.newLoss().loseMembers(v, by)
+	spread{&t.state}.newMemberLoss().loseMembers(v, by)
 	return t.now.env.get(s)
 }
 

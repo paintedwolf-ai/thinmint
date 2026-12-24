@@ -13,7 +13,7 @@ type spread struct{ *state }
 func (w spread) mutated(object *graph.Value) {
 	object.Mutated = true
 	w.test.HasWrites = true
-	w.newLoss().loseMembers(object, object)
+	w.newMemberLoss().loseMembers(object, object)
 }
 
 // lose makes what a slot holds unknown. It depends on what it was and on what
@@ -47,21 +47,21 @@ func (s *slot) title() string {
 	return s.name.Name
 }
 
-// loss tracks visited objects across member and nested-member invalidation so
-// neither pass aliases the other's visited set.
-type loss struct {
+// memberLoss tracks visited objects across member and nested-member
+// invalidation so neither pass aliases the other's visited set.
+type memberLoss struct {
 	spread
 	members map[*graph.Value]bool
 	inside  map[*graph.Value]bool
 }
 
-func (w spread) newLoss() loss {
-	return loss{spread: w, members: map[*graph.Value]bool{}, inside: map[*graph.Value]bool{}}
+func (w spread) newMemberLoss() memberLoss {
+	return memberLoss{spread: w, members: map[*graph.Value]bool{}, inside: map[*graph.Value]bool{}}
 }
 
 // given says that a call may have changed what it was given. A structure that
 // is copied only leads to what its fields hold.
-func (l loss) given(v, by *graph.Value) {
+func (l memberLoss) given(v, by *graph.Value) {
 	if v != nil && l.copied(v) {
 		l.loseInside(v, by)
 		return
@@ -71,7 +71,7 @@ func (l loss) given(v, by *graph.Value) {
 
 // loseMembers makes the members of an object unknown, and those of the objects
 // it holds or leads to.
-func (l loss) loseMembers(object, by *graph.Value) {
+func (l memberLoss) loseMembers(object, by *graph.Value) {
 	if object == nil || l.members[object] {
 		return
 	}
@@ -87,7 +87,7 @@ func (l loss) loseMembers(object, by *graph.Value) {
 
 // loseInside does so for the objects that an object holds or leads to, but not
 // for the object itself.
-func (l loss) loseInside(object, by *graph.Value) {
+func (l memberLoss) loseInside(object, by *graph.Value) {
 	if object == nil || l.inside[object] {
 		return
 	}
@@ -218,7 +218,7 @@ func (w spread) runsLater(fn *closure, by *graph.Value) []*graph.Value {
 // done applies what a summary says that code changes. at finds the values that
 // a change is about.
 func (w spread) done(all []changing, by *graph.Value, at func(changing) []*graph.Value) {
-	l := w.newLoss()
+	l := w.newMemberLoss()
 	for _, c := range all {
 		for _, v := range at(c) {
 			switch {

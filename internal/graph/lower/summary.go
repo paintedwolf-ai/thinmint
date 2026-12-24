@@ -81,7 +81,6 @@ type summarizer struct {
 	fn      syntax.Node // the function, or other code that is read like one
 	sources map[resolve.Binding][]origin
 	visited map[visitedVar]bool
-	writes  map[resolve.Binding]bool
 	within  *summarizer // the function whose call led here
 	depth   int
 	cyclic  bool
@@ -153,11 +152,7 @@ func (b *summarizer) read() {
 // lowering resolves each binding against active frames so inactive locals of
 // unrelated functions are skipped while live caller aliases are preserved.
 func (b *summarizer) addWrite(w resolve.Binding) {
-	if b.writes == nil {
-		b.writes = map[resolve.Binding]bool{}
-	}
-	if !b.writes[w] {
-		b.writes[w] = true
+	if !slices.Contains(b.out.writes, w) {
 		b.out.writes = append(b.out.writes, w)
 	}
 }

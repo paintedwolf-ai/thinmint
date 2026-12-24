@@ -207,3 +207,73 @@ func TestShareSparseWideFamilyAndDifferentOpUnknown(t *testing.T) {
 		}
 	}
 }
+
+func TestShareDenseFamilyRespectsWorkBudgetAndPreservesUncertainty(t *testing.T) {
+	buildDense := func() (*graph.Test, *graph.Test, []*graph.Check) {
+		const (
+			opsN   = 60
+			layers = 40
+			chksN  = 30
+		)
+		ops := make([]*graph.Operation, opsN)
+		roots := make([]*graph.Value, opsN)
+		for i := range opsN {
+			op := &graph.Operation{Span: graph.Span{Start: i + 1, End: i + 2}}
+			v := &graph.Value{Origin: op}
+			op.Results = []*graph.Value{v}
+			ops[i], roots[i] = op, v
+		}
+		// All ops feed into a shared layered DAG read by every check in child.
+		cur := &graph.Value{Deps: roots}
+		childVals := []*graph.Value{cur}
+		for range layers {
+			next := &graph.Value{Deps: []*graph.Value{cur, cur}}
+			childVals = append(childVals, next)
+			cur = next
+		}
+		checks := make([]*graph.Check, chksN)
+		for i := range chksN {
+			checks[i] = &graph.Check{Span: graph.Span{Start: 1000 + i, End: 1001 + i}, Operands: []*graph.Value{cur}}
+		}
+		parent := &graph.Test{
+			Name:       "parent",
+			Values:     roots,
+			Operations: ops,
+			Paths:      []*graph.Path{{Operations: ops}},
+		}
+		child := &graph.Test{
+			Name:   "child",
+			Values: childVals,
+			Checks: checks,
+			Paths:  []*graph.Path{{Checks: checks}},
+		}
+		return parent, child, checks
+	}
+
+	// Control: sufficient budget completes cleanly with exact Elsewhere and no limit.
+	pFull, cFull, checksFull := buildDense()
+	shareWithBudget([]*graph.Test{pFull, cFull}, nil, maxWork)
+	if len(pFull.Elsewhere) != len(checksFull) {
+		t.Fatalf("full budget: got %d Elsewhere, want %d", len(pFull.Elsewhere), len(checksFull))
+	}
+	if slices.Contains(pFull.Cost.Limits, workLimit) {
+		t.Fatalf("full budget unexpectedly hit work limit: %v", pFull.Cost.Limits)
+	}
+
+	// Exhaustion: tight budget stops boundedly and preserves uncertainty via workLimit unknown.
+	pLim, cLim, _ := buildDense()
+	shareWithBudget([]*graph.Test{pLim, cLim}, nil, 50)
+	if !slices.Contains(pLim.Cost.Limits, workLimit) || !slices.Contains(pLim.Reasons, workLimit) {
+		t.Fatalf("tight budget: expected work limit on parent, got limits=%v reasons=%v", pLim.Cost.Limits, pLim.Reasons)
+	}
+	var sawMayCheck bool
+	for _, u := range pLim.Unknowns {
+		if u.Reason == workLimit && u.MayCheck && len(u.Reach) > 0 {
+			sawMayCheck = true
+			break
+		}
+	}
+	if !sawMayCheck {
+		t.Fatalf("tight budget: expected MayCheck work-limit unknown preserving uncertainty on parent")
+	}
+}

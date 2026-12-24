@@ -117,7 +117,7 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 		argSet[a] = true
 	}
 	looked := map[*graph.Value]bool{}
-	l := w.newLoss()
+	l := w.newMemberLoss()
 	for _, x := range reach {
 		if x == nil {
 			continue

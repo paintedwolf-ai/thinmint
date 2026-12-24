@@ -389,7 +389,7 @@ func (b binder) write(object *graph.Value, name string, v *graph.Value) {
 		}
 	}
 	by := cmp.Or(v, object)
-	spread{&b.state}.newLoss().loseInside(b.someOf[object], by)
+	spread{&b.state}.newMemberLoss().loseInside(b.someOf[object], by)
 	if b.sharedByValue(object) {
 		old := b.now.env.get(b.memberSlot(object, name))
 		deps := slices.DeleteFunc([]*graph.Value{v, old}, func(x *graph.Value) bool { return x == nil })
