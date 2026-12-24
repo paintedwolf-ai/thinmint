@@ -73,7 +73,7 @@ func TestAwaitedOperationOrder(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			test := lowerFiles(t, map[string]string{
 				"service.py":   "async def read(v): return v\ndef side(): return 3\n",
-				"test_case.py": "from service import read, side\nfrom settings import flag\nasync def test_case():\n    pending = read(1)\n    side()\n    " + tc.body + "\n",
+				"test_case.py": "from service import read, side\nfrom settings import flag\nimport pytest\n@pytest.mark.asyncio\nasync def test_case():\n    pending = read(1)\n    side()\n    " + tc.body + "\n",
 			}, "test_case.py")
 			ops := test.Operations
 			want := []string{"side"}
