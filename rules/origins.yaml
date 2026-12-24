@@ -3057,7 +3057,10 @@ rules:
           fact: [check_operator, item, inert]
       - any:
         - call: [check.idle, test, item]
-        - call: [check.left_before, test, item]
+        - all:
+          - call: [check.left_before, test, item]
+          - not:
+              call: [check.helper_under_expected_failure, test, item]
       - exists:
           from: test.paths
           as: p

@@ -511,6 +511,17 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return truth(owner.RegionEncloses(v, chk))
+		case "region_contains":
+			inner := other.(*graph.Region)
+			if v == nil || inner == nil {
+				return query.False
+			}
+			for p := inner.Parent; p != nil; p = p.Parent {
+				if p == v {
+					return query.True
+				}
+			}
+			return query.False
 		}
 	case *graph.Exit:
 		switch name {
