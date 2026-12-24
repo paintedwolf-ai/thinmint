@@ -214,7 +214,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("has_controls", qCheck, "Check is guarded by one or more control conditions.", "never")
 	doc("establishes", qCheck, "Constraint observation establishes the named observation kind on its target operation.", "never")
 	doc("direct_operands", qCheck, "Check compares its subject and expected operands directly without wrapper projections.", "never")
-	doc("same_spelling", qCheck, "Both operands of a binary check have identical source spelling.", "never")
+	doc("same_spelling", qCheck, "Both operands of a binary check have identical source spelling.", "either binary operand lacks its source spelling")
 	doc("root_failure", qCheck, "Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint.", "exception type argument binding is unresolved")
 	doc("binds_caught", qCheck, "Expected-failure check binds the caught failure value to a local variable for follow-up inspection.", "never")
 	doc("inspects_caught", qCheck, "First check depends on the caught failure value bound by the second expected-failure check.", "never")

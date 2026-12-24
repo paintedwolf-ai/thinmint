@@ -7,11 +7,11 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-// TestAttributeAssignmentT406Controls verifies that assigning into an
+// TestAttributeAssignmentAliasControls verifies that assigning into an
 // externally owned attribute or a property/descriptor attribute does not claim
-// provable alias identity (T406), while genuine local binding aliases still
-// fire T406.
-func TestAttributeAssignmentT406Controls(t *testing.T) {
+// provable alias identity (T404), while genuine local binding aliases still
+// fire T404.
+func TestAttributeAssignmentAliasControls(t *testing.T) {
 	t.Run("python_external_and_property_controls", func(t *testing.T) {
 		files := map[string]string{
 			"prod.py": `class DocBox:
@@ -104,13 +104,13 @@ def test_closure_stored_on_unknown_attribute_retains_escape():
     ext_pkg.run()
     assert calls == before
 
-def test_plain_local_object_field_fires_t406():
+def test_plain_local_object_field():
     box = PlainBox()
     new_doc = "new docs"
     box.doc = new_doc
     assert box.doc == new_doc
 
-def test_local_binding_alias_fires_t406():
+def test_local_binding_alias():
     new_doc = "new docs"
     alias = new_doc
     assert alias == new_doc
@@ -135,24 +135,24 @@ def test_local_binding_alias_fires_t406():
 			if d := requireDiagnostic(t, rep, name); d.Checks != 1 {
 				t.Errorf("%s: expected 1 modeled check, got %d", name, d.Checks)
 			}
-			if hasRuleForTest(*rep, "T406", name) {
-				t.Errorf("%s: unexpected T406 on attribute setter/getter check, got %+v", name, findingsForTest(rep, name))
+			if hasRuleForTest(*rep, "T404", name) {
+				t.Errorf("%s: unexpected T404 on attribute setter/getter check, got %+v", name, findingsForTest(rep, name))
 			}
-			why, err := engine.ExplainRule(plan, engine.Options{}, "T406", "test_attr_alias.py::"+name)
+			why, err := engine.ExplainRule(plan, engine.Options{}, "T404", "test_attr_alias.py::"+name)
 			if err != nil {
-				t.Fatalf("ExplainRule(T406, %s): %v", name, err)
+				t.Fatalf("ExplainRule(T404, %s): %v", name, err)
 			}
 			if len(why.Bindings) != 1 || why.Bindings[0].Truth == query.True || why.Bindings[0].Emitted {
-				t.Errorf("%s: expected T406 not true/emitted on attribute check, got bindings=%+v", name, why.Bindings)
+				t.Errorf("%s: expected T404 not true/emitted on attribute check, got bindings=%+v", name, why.Bindings)
 			}
 		}
 
 		for _, name := range []string{
-			"test_plain_local_object_field_fires_t406",
-			"test_local_binding_alias_fires_t406",
+			"test_plain_local_object_field",
+			"test_local_binding_alias",
 		} {
-			if !hasRuleForTest(*rep, "T406", name) {
-				t.Errorf("%s: expected T406 on provable alias, got %+v", name, findingsForTest(rep, name))
+			if !hasRuleForTest(*rep, "T404", name) {
+				t.Errorf("%s: expected T404 on provable alias, got %+v", name, findingsForTest(rep, name))
 			}
 		}
 	})
@@ -182,8 +182,8 @@ func TestPlainStructFieldAlias(t *testing.T) {
 		if err != nil {
 			t.Fatalf("engine.Scan: %v", err)
 		}
-		if !hasRuleForTest(*rep, "T406", "TestPlainStructFieldAlias") {
-			t.Errorf("TestPlainStructFieldAlias: expected T406 on Go struct field alias, got %+v", findingsForTest(rep, "TestPlainStructFieldAlias"))
+		if !hasRuleForTest(*rep, "T404", "TestPlainStructFieldAlias") {
+			t.Errorf("TestPlainStructFieldAlias: expected T404 on Go struct field alias, got %+v", findingsForTest(rep, "TestPlainStructFieldAlias"))
 		}
 	})
 
@@ -196,7 +196,7 @@ class BasePlain(unittest.TestCase):
         self.val = "plain"
 
 class ChildPlain(BasePlain):
-    def test_inherited_plain_alias_fires_t406(self):
+    def test_inherited_plain_alias(self):
         alias = self.val
         self.assertEqual(self.val, alias)
 
@@ -222,14 +222,14 @@ class ChildProperty(BaseProperty):
 		if err != nil {
 			t.Fatalf("engine.Scan: %v", err)
 		}
-		if !hasRuleForTest(*rep, "T406", "test_inherited_plain_alias_fires_t406") {
-			t.Errorf("test_inherited_plain_alias_fires_t406: expected T406 on plain inherited setUp field alias, got %+v", findingsForTest(rep, "test_inherited_plain_alias_fires_t406"))
+		if !hasRuleForTest(*rep, "T404", "test_inherited_plain_alias") {
+			t.Errorf("test_inherited_plain_alias: expected T404 on plain inherited setUp field alias, got %+v", findingsForTest(rep, "test_inherited_plain_alias"))
 		}
 		if d := requireDiagnostic(t, rep, "test_inherited_property_setter_withholds"); d.Checks != 1 {
 			t.Errorf("test_inherited_property_setter_withholds: expected 1 modeled check, got %d", d.Checks)
 		}
-		if hasRuleForTest(*rep, "T406", "test_inherited_property_setter_withholds") {
-			t.Errorf("test_inherited_property_setter_withholds: unexpected T406 on inherited @property setter, got %+v", findingsForTest(rep, "test_inherited_property_setter_withholds"))
+		if hasRuleForTest(*rep, "T404", "test_inherited_property_setter_withholds") {
+			t.Errorf("test_inherited_property_setter_withholds: unexpected T404 on inherited @property setter, got %+v", findingsForTest(rep, "test_inherited_property_setter_withholds"))
 		}
 	})
 }
