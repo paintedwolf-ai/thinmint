@@ -26,7 +26,6 @@ func TestCatalogClaimClassesAndWitnesses(t *testing.T) {
 		"T307": {"admits", "typed_value"},
 		"T624": {"admits", "feasible_path"},
 		"T625": {"admits", "paired_slice"},
-		"T628": {"admits", "feasible_path"},
 	}
 	for id, want := range wantClaims {
 		if byID[id] != want[0] || witnessByID[id] != want[1] {
@@ -326,24 +325,11 @@ def test_caught_failure_admits():
         assert False
     except AssertionError:
         pass
-
-def test_catch_only_checks_admits_normal_return():
-    try:
-        scale(1)
-    except ValueError as err:
-        assert str(err) == "bad"
-
-def test_catch_with_fail_after_call_clears_t628():
-    try:
-        scale(1)
-        assert False
-    except ValueError as err:
-        assert str(err) == "bad"
 `,
 	}
 	r := scanAllRules(t, files)
-	if r.Run.Tests != 8 {
-		t.Fatalf("got %d discovered tests, want 8", r.Run.Tests)
+	if r.Run.Tests != 6 {
+		t.Fatalf("got %d discovered tests, want 6", r.Run.Tests)
 	}
 
 	for _, tc := range []struct {
@@ -353,7 +339,6 @@ def test_catch_with_fail_after_call_clears_t628():
 		{"test_local_echo_with_unrelated_opaque_helper", "T307"},
 		{"test_universal_admits_empty", "T625"},
 		{"test_caught_failure_admits", "T624"},
-		{"test_catch_only_checks_admits_normal_return", "T628"},
 	} {
 		requireDiagnostic(t, r, tc.test)
 		fs := findingsForTest(r, tc.test)
@@ -392,15 +377,6 @@ def test_catch_with_fail_after_call_clears_t628():
 	for _, f := range findingsForTest(r, "test_local_echo_with_subject_opaque_helper") {
 		if f.Rule.ID == "T307" {
 			t.Errorf("test_local_echo_with_subject_opaque_helper: opaque helper reaching subject must withhold %s", f.Rule.ID)
-		}
-	}
-	dClear := requireDiagnostic(t, r, "test_catch_with_fail_after_call_clears_t628")
-	if dClear.Checks < 2 {
-		t.Errorf("test_catch_with_fail_after_call_clears_t628: expected >= 2 checks, got %d", dClear.Checks)
-	}
-	for _, f := range findingsForTest(r, "test_catch_with_fail_after_call_clears_t628") {
-		if f.Rule.ID == "T628" {
-			t.Errorf("test_catch_with_fail_after_call_clears_t628 should clear T628")
 		}
 	}
 }

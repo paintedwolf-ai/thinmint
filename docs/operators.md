@@ -129,6 +129,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `same_inputs(Operation, Operation)` — Two operations are invoked with statically equivalent arguments. (unknown when: arguments are unmodeled or non-comparable) [shown on: go, py]
 - `same_operation(Case, Case)` — Two cases invoke the same target operation. (unknown when: never) [shown on: go, py]
 - `same_setup(Case, Case)` — Two cases share identical setup steps. (unknown when: never) [shown on: go, py]
+- `same_span(Check, Check)` — Both checks originate from the same non-empty source span (e.g. separate inlined invocations of the same assertion). (unknown when: never) [shown on: py]
 - `same_spelling(Check)` — Both operands of a binary check have identical source spelling. (unknown when: never) [shown on: py]
 - `same_state(Operation, Operation)` — Two operations execute under the same modeled receiver/setup state. (unknown when: intervening mutations or unresolved calls obscure state) [shown on: go, py]
 - `same_target(Operation, Operation)` — Two operations resolve to the same callee symbol. (unknown when: either callee is unresolved) [shown on: go, py]

@@ -188,7 +188,7 @@ func (r *reading) opened(s checks.Step, subject *graph.Value, operands []*graph.
 		call:     v.Origin,
 		reach:    c.reachable(v, append(slices.Clone(operands), subject)),
 		mayCheck: true, mayExit: true,
-		replaces: slices.ContainsFunc(s.Unknown, func(key string) bool { return slices.Contains([]string{"replaces", "during", "ends"}, key) }),
+		replaces: (s.Row.Effect != "scoped_state" || s.Row.Replaces != nil) && slices.ContainsFunc(s.Unknown, func(key string) bool { return slices.Contains([]string{"replaces", "during", "ends"}, key) }),
 	})
 	return v
 }

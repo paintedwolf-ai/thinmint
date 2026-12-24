@@ -54,7 +54,6 @@
 | T624 Caught failure | no: Go testing and Testify checks record failure rather than throwing exceptions. | yes |
 | T625 Universal predicates accept an empty input | yes | yes |
 | T626 Any failure satisfies the expectation | yes | yes |
-| T628 A successful path skips every check | no: Go has no try/catch exception handler statement. | yes |
 | T633 Degenerate result | yes | yes |
 | T635 Tolerance admits a different answer | yes | yes |
 | T638 Iteration can stop before the expected items | no: Go has no built-in truncating zip iterator. | yes |
