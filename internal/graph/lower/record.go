@@ -125,6 +125,8 @@ func (w *knowledge) always(at graph.Span, v *graph.Value) bool {
 	case w.about[v].written:
 		is, known := truthOf(*w.about[v].literal, w.rules.ValueFalsy)
 		return known && is
+	case w.signedNumber(v):
+		return within(v.Args[0])
 	case v.Kind == collectionKind:
 		least, _ := w.size(v)
 		return least > 0
