@@ -38,7 +38,7 @@ func (c call) returns(v *graph.Value, fn *closure, s *summary) {
 		value = value.Args[0] // the call stands for the first of its results
 	}
 	op.Returned = value
-	// Only a module function needs neither a captured frame nor a bound receiver.
+	// A freestanding module function needs no frame or receiver from the factory.
 	target := c.about[value].runs
 	if target != nil && op.Pure && !op.Unknown && !value.Unknown && !value.Killed &&
 		target.self == nil && target.node.Kind() == syntax.Function &&
