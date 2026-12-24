@@ -10,6 +10,25 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
+func locationFor(x any, decl graph.Span) graph.Span {
+	if p, ok := x.(*graph.Path); ok {
+		for _, s := range p.Steps {
+			if s.Path == decl.Path && s.Start >= decl.Start && s.End <= decl.End {
+				return s
+			}
+		}
+		for _, ex := range p.Exits {
+			if ex != nil && ex.Caught && ex.Span.Path == decl.Path && ex.Span.Start >= decl.Start && ex.Span.End <= decl.End {
+				return ex.Span
+			}
+		}
+		if decl.Path != "" {
+			return decl
+		}
+	}
+	return location(x)
+}
+
 func location(x any) graph.Span {
 	switch v := x.(type) {
 	case *loss:
@@ -170,7 +189,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		}
 		rule := m.Rule
 		rule.Examples = nil
-		f := Finding{Binding: a.binding(data), Rule: rule, Span: location(data), Proof: m.Proof, Evidence: evidence(data)}
+		f := Finding{Binding: a.binding(data), Rule: rule, Span: locationFor(data, g.Declaration), Proof: m.Proof, Evidence: evidence(data)}
 		if f.Span.Path == "" {
 			f.Span = g.Declaration
 		}

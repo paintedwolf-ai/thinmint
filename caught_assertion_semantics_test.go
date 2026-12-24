@@ -509,3 +509,79 @@ def test_shadowed_assign():
 
 	// 5. C# System.SystemException and framework-specific handlers abstain; System.Exception catches.
 }
+
+func TestCaughtAssertionHandlerFallbackAndFixtureSpan(t *testing.T) {
+	t.Run("fallback_check_in_handler_clears_t624", func(t *testing.T) {
+		rep := scanBundledForCaught(t, map[string]string{
+			"prod.py": "def render(x):\n    return x\n",
+			"test_fallback.py": `from prod import render
+
+def test_alternate_order():
+    got = render(["a", "b"])
+    try:
+        assert got == ["a", "b"]
+    except AssertionError:
+        assert got == ["b", "a"]
+`,
+		})
+		if hasRule(rep, "T624") {
+			t.Fatalf("T624 must clear when except AssertionError asserts an alternate condition, groups=%+v", rep.Groups)
+		}
+	})
+
+	t.Run("vacuous_check_in_handler_still_matches_t624", func(t *testing.T) {
+		rep := scanBundledForCaught(t, map[string]string{
+			"prod.py": "def render(x):\n    return x\n",
+			"test_vacuous_handler.py": `from prod import render
+
+def test_vacuous_catch():
+    got = render(["a", "b"])
+    try:
+        assert got == ["a", "b"]
+    except AssertionError:
+        assert True
+`,
+		})
+		if !hasRule(rep, "T624") {
+			t.Fatalf("T624 must still match when except AssertionError only runs a vacuous constant check")
+		}
+	})
+
+	t.Run("swallowed_failure_with_autouse_fixture_loop_blames_test_not_fixture", func(t *testing.T) {
+		rep := scanBundledForCaught(t, map[string]string{
+			"conftest.py": `import pytest
+
+@pytest.fixture(autouse=True)
+def _clean_env():
+    for key in ["A", "B"]:
+        pass
+`,
+			"prod.py": "def compute(x):\n    return x + 1\n",
+			"test_fixture_span.py": `from prod import compute
+
+def test_swallowed_with_fixture():
+    got = compute(1)
+    try:
+        assert got == 2
+    except AssertionError:
+        pass
+`,
+		})
+		var found []engine.Finding
+		for _, g := range rep.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID == "T624" {
+					found = append(found, f)
+				}
+			}
+		}
+		if len(found) == 0 {
+			t.Fatalf("expected T624 on swallowed assertion with autouse fixture, groups=%+v", rep.Groups)
+		}
+		for _, f := range found {
+			if f.Span.Path != "test_fixture_span.py" || f.Span.Line < 3 {
+				t.Errorf("T624 blamed unrelated fixture span %s:%d instead of test_fixture_span.py", f.Span.Path, f.Span.Line)
+			}
+		}
+	})
+}
