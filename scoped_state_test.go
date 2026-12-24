@@ -70,9 +70,9 @@ def test_bare_mock_reset_clears():
     m.assert_called_once()
 
 def test_true_setattr_replacement_withholds(monkeypatch):
-    monkeypatch.setattr(Console, "get_style", lambda self, name: Style(bold=False))
+    monkeypatch.setattr(Console, "get_style", lambda self, name: "bold")
     console = Console()
-    console.get_style("repr.brace") == Style(bold=True)
+    console.get_style("repr.brace") == "bold"
 `,
 		}
 		scanRevisions(t, files, files)
@@ -164,8 +164,8 @@ def test_zip_under_setattr_withholds(monkeypatch):
 		if err != nil {
 			t.Fatalf("ExplainRule(T638, setattr): %v", err)
 		}
-		if len(why.Bindings) == 0 || !slices.ContainsFunc(why.Bindings, func(b engine.WhyNotBinding) bool { return b.Truth == query.Unknown }) {
-			t.Errorf("test_zip_under_setattr_withholds: expected T638 unknown binding, got %+v", why.Bindings)
+		if !slices.ContainsFunc(why.Unknowns, func(u engine.WhyNotUnknown) bool { return u.Reason == "a double may answer this call" }) {
+			t.Errorf("test_zip_under_setattr_withholds: expected replacement uncertainty on prod.render, got unknowns=%+v", why.Unknowns)
 		}
 	})
 
