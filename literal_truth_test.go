@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
@@ -250,5 +251,161 @@ func TestConstant(t *testing.T) {
 	}
 	if len(want) != 0 {
 		t.Errorf("missing findings for %v", want)
+	}
+}
+
+func TestNumericComparisonClaims(t *testing.T) {
+	for _, tc := range []struct {
+		expr             string
+		passes, constant bool
+	}{
+		{"Equal(t, 1, 1.0)", false, false},
+		{"Equal(t, 1e0, 1)", false, false},
+		{"Equal(t, -1, -1.0)", false, false},
+		{"Equal(t, 'a', 97)", false, false},
+		{"NotEqual(t, 1, 1.0)", true, true},
+		{"Equal(t, 1.0, 1.0)", true, true},
+		{"Equal(t, 1, 2)", false, false},
+		{"True(t, 1 == 1.0)", true, true},
+		{"False(t, 1 == 1.0)", false, false},
+	} {
+		t.Run(tc.expr, func(t *testing.T) {
+			const path = "numbers_test.go"
+			src := "package numbers\nimport (\"testing\"; \"github.com/stretchr/testify/require\")\nfunc TestMatch(t *testing.T){require." + tc.expr + "}\n"
+			d := lowerSingleTest(t, path, src)
+			if len(d.Checks) != 1 || len(d.Paths) == 0 {
+				t.Fatal("expected one modeled comparison")
+			}
+			for _, p := range d.Paths {
+				if p.Unknown || d.IsPathSuccessful(p) != tc.passes {
+					t.Fatalf("expected success %v, got %+v", tc.passes, p)
+				}
+			}
+			r := lossScan(t, nil, map[string]string{path: src})
+			if hasRule(r, "T405") != tc.constant {
+				t.Fatalf("expected constant success %v, got %+v", tc.constant, r.Groups)
+			}
+		})
+	}
+	for _, expr := range []string{"Equal(t, 1, 1i)", "True(t, 1 == 1i)", "Equal(t,int(1),float64(1))"} {
+		r := lossScan(t, nil, map[string]string{"num_test.go": "package n\nimport (\"testing\";\"github.com/stretchr/testify/require\")\nfunc TestNumbers(t *testing.T){require." + expr + "}\n"})
+		if r.Run.Tests != 1 || hasRule(r, "T405") {
+			t.Errorf("%s is not a constant success", expr)
+		}
+	}
+	for expr, want := range map[string]bool{"1 == 1.0": true, "1 != 1.0": false, "1 == 1j": false} {
+		r := lossScan(t, nil, map[string]string{"test_num.py": "def test_num(): assert " + expr + "\n"})
+		if r.Run.Tests != 1 || hasRule(r, "T405") != want {
+			t.Errorf("%s: expected constant success %v", expr, want)
+		}
+	}
+}
+
+func TestImaginaryValueBesidePresenceCheck(t *testing.T) {
+	for _, value := range []string{"2", "2j", "1+2j"} {
+		for check, want := range map[string]bool{"is not None": true, "== 'tag'": false} {
+			r := lossScan(t, nil, map[string]string{
+				"prod.py":        "def root(x): return " + value + "\ndef label(x): return 'tag'\n",
+				"test_values.py": "from prod import root, label\ndef test_values():\n    assert root(-4) == " + value + "\n    assert label(1) " + check + "\n",
+			})
+			found := false
+			for _, g := range r.Groups {
+				for _, f := range g.Findings {
+					if f.Rule.ID == "T703" {
+						if f.Witness.CallName != "label" {
+							t.Errorf("%s: wrong presence subject %s", value, f.Witness.CallName)
+						}
+						found = true
+					}
+				}
+			}
+			if found != want {
+				t.Errorf("%s beside %s: expected presence claim %v", value, check, want)
+			}
+		}
+	}
+}
+
+func TestStrictVerdict(t *testing.T) {
+	for _, comparison := range []struct{ pkg, expr string }{
+		{"reflect", "reflect.DeepEqual(1, 1.0)"},
+		{"github.com/google/go-cmp/cmp", "cmp.Equal(1, 1.0)"},
+		{"github.com/google/go-cmp/cmp", "cmp.Diff(1, 1.0) == \"\""},
+	} {
+		for _, tc := range []struct {
+			body   string
+			passes bool
+		}{
+			{"if !(" + comparison.expr + ") { t.Fatal() }", false},
+			{"if " + comparison.expr + " { t.Fatal() }", true},
+			{"require.True(t, " + comparison.expr + ")", false},
+			{"require.False(t, " + comparison.expr + ")", true},
+		} {
+			const path = "verdict_test.go"
+			imports := "\"testing\"; \"" + comparison.pkg + "\""
+			if strings.HasPrefix(tc.body, "require.") {
+				imports += "; \"github.com/stretchr/testify/require\""
+			}
+			src := "package v\nimport (" + imports + ")\nfunc TestMatch(t *testing.T){" + tc.body + "}\n"
+			d := lowerSingleTest(t, path, src)
+			if len(d.Paths) == 0 {
+				t.Fatal("missing path")
+			}
+			for _, p := range d.Paths {
+				if p.Unknown || d.IsPathSuccessful(p) != tc.passes {
+					t.Errorf("%s expected success %v, got %+v", tc.body, tc.passes, p)
+				}
+			}
+			if !tc.passes && hasRule(lossScan(t, nil, map[string]string{path: src}), "T405") {
+				t.Errorf("%s cannot pass", tc.body)
+			}
+		}
+	}
+}
+
+func TestNumericOperandsInChanges(t *testing.T) {
+	for _, pair := range []struct{ kind, result, other string }{
+		{"complex128", "2i", "3i"},
+		{"float64", "2.5", "3.5"},
+	} {
+		for _, subject := range []string{"x", "value(2)"} {
+			files := func(before bool) map[string]string {
+				result, other := strings.ReplaceAll(pair.result, "i", "j"), strings.ReplaceAll(pair.other, "i", "j")
+				goCheck := "func TestValue(t *testing.T) { x := value(1); if x != " + pair.result + " { t.Fatal() }; "
+				pyCheck := "def test_value():\n    x = value(1)\n    assert x == " + result + "\n"
+				if before {
+					goCheck += "if " + subject + " == " + pair.other + " { t.Fatal() }"
+					pyCheck += "    assert " + subject + " != " + other + "\n"
+				}
+				return map[string]string{
+					"value.go":      "package v\nfunc value(n int) " + pair.kind + " { if n == 1 { return " + pair.result + " }; return 9 }\n",
+					"value_test.go": "package v\nimport \"testing\"\n" + goCheck + "}\n",
+					"value.py":      "def value(n): return " + result + " if n == 1 else 9\n",
+					"test_value.py": "from value import value\n" + pyCheck,
+				}
+			}
+			r := scanRevisions(t, files(true), files(false), "T504")
+			got := map[string]bool{}
+			for _, g := range r.Groups {
+				got[g.Test] = true
+			}
+			for _, name := range []string{"TestValue", "test_value"} {
+				if r.Run.Tests != 2 || got[name] != (subject != "x") {
+					t.Errorf("%s checking %s against %s: %v", name, subject, pair.other, got)
+				}
+			}
+		}
+	}
+	for _, arg := range []string{"2j", "2.5", "x"} {
+		files := func(check string) map[string]string {
+			return map[string]string{
+				"prod.py":      "def bump(n): return n+1\n",
+				"test_bump.py": "from prod import bump\nfrom external import verify\ndef test_value():\n    x = bump(1)\n    verify(" + arg + ")\n    assert x " + check + "\n",
+			}
+		}
+		r := scanRevisions(t, files("== 2"), files("> 0"), "T501")
+		if hasRule(r, "T501") != (arg != "x") {
+			t.Errorf("verify(%s) should block replay only with the result", arg)
+		}
 	}
 }

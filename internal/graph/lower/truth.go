@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -72,6 +73,11 @@ func (t truths) read(p *path, v *graph.Value) (is, known bool) {
 	}
 	if lit := t.about[v].literal; lit != nil {
 		return truthOf(*lit, t.rules.ValueFalsy)
+	}
+	if t.about[v].verdict != nil || v.Kind == expressionKind && len(v.Args) == 2 {
+		if of, held := t.verdict(v); of != nil && t.differentNumericTypes(of.step, of.subject, of.operands) {
+			return held == (of.step.Kind == frameworks.NotEqual), true
+		}
 	}
 	if of := t.about[v].verdict; of != nil && len(of.checks) > 0 {
 		allTrue := true

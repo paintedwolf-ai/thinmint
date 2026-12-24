@@ -132,9 +132,9 @@ func TestNumberCodecs(t *testing.T) {
 	}
 	long := strings.Repeat("9", longestNumber+1)
 	for codec, sources := range map[string][]string{
-		"go_number":      {long, "1e1000000000", "1e1000000000i", "1e-1000000"},
-		"python_number":  {long},
-		"js_number":      {long, "1e999"},
+		"go_number":      {long, "NaN", "1e1000000000", "1e1000000000i", "1e-1000000"},
+		"python_number":  {long, "NaN", "nanj"},
+		"js_number":      {long, "1e999", "NaN"},
 		"java_number":    {long, "1e999", "1e39f", "1u", "0x1FFFFFFFF"},
 		"java_character": {"'ab'"},
 		"kotlin_number":  {long},
