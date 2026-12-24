@@ -4,10 +4,8 @@ pairs:
   rule: accepts_equal
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
-    fails: LC07
   unknown:
     expect: [unknown]
 -- cs/positive/XTests.cs --

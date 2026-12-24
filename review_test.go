@@ -113,8 +113,8 @@ func TestExternalRuleIdentityAndReview(t *testing.T) {
 	if err != nil || len(shown.Groups) != 2 || shown.Groups[0].Findings[0].Rule.Claim != "admits" {
 		t.Fatalf("claim policy: %v %+v", err, shown)
 	}
-	if shown.Groups[0].Findings[0].Span.Line != 3 {
-		t.Fatalf("expected finding at line 3, got %+v", shown.Groups[0].Findings[0].Span)
+	if shown.Groups[0].Findings[0].Span.Line != 4 {
+		t.Fatalf("expected finding at line 4, got %+v", shown.Groups[0].Findings[0].Span)
 	}
 	ctrlExplain, err := engine.ExplainRule(p, opts, "Study01", "test_ctrl.py::test_items")
 	if err != nil {

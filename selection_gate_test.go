@@ -480,3 +480,258 @@ func TestChangedGateDetectsHelperDrivenDiscoveryLoss(t *testing.T) {
 		})
 	}
 }
+
+func TestCLIGateSemanticsAndMixedChanges(t *testing.T) {
+	bin := buildThinmintBinary(t)
+
+	const (
+		cleanGoTest = `package demo
+
+import "testing"
+
+func add(a, b int) int { return a + b }
+
+func TestClean(t *testing.T) {
+	if add(1, 2) != 3 {
+		t.Fatal("wrong")
+	}
+}
+`
+		cleanGoTestEdited = `package demo
+
+import "testing"
+
+func add(a, b int) int { return a + b }
+
+func TestClean(t *testing.T) {
+	if add(2, 3) != 5 {
+		t.Fatal("wrong")
+	}
+}
+`
+		brokenGoTest = `package demo
+
+import "testing"
+
+func TestBroken(t *testing.T) {
+	if add(1, ) != 3 {
+		t.Fatal("wrong")
+	}
+}
+`
+		unresolvedGoTest = `package demo
+
+import "testing"
+
+func TestUnresolvedHelper(t *testing.T) {
+	got := unknownHelper(1)
+	if got != 2 {
+		t.Fatal("wrong")
+	}
+}
+`
+		tsTest       = "test('sum', () => { expect(1 + 2).toBe(3); });\n"
+		tsTestEdited = "test('sum', () => { expect(2 + 3).toBe(5); });\n"
+	)
+
+	hasUnanalyzed := func(r engine.Report, wantPath, wantReasonSub string) bool {
+		seenPaths := map[string]bool{}
+		for _, u := range r.Run.UnanalyzedPaths {
+			if seenPaths[u.Path] {
+				t.Errorf("duplicate unanalyzed_paths entry for %q: %+v", u.Path, r.Run.UnanalyzedPaths)
+			}
+			seenPaths[u.Path] = true
+		}
+		seenWarnings := map[string]bool{}
+		for _, w := range r.Run.Warnings {
+			if seenWarnings[w] {
+				t.Errorf("duplicate warning line %q: %+v", w, r.Run.Warnings)
+			}
+			seenWarnings[w] = true
+		}
+		for _, u := range r.Run.UnanalyzedPaths {
+			if u.Path == wantPath && (wantReasonSub == "" || strings.Contains(u.Reason, wantReasonSub)) {
+				return true
+			}
+		}
+		return false
+	}
+
+	t.Run("explicit_unsupported_file_blocks_gate", func(t *testing.T) {
+		repo, rules := gateRepository(t, map[string]string{
+			"ok_test.go":      cleanGoTest,
+			"web/app.test.ts": tsTest,
+		})
+		code, out, stderr := runBinary(t, bin, repo, "scan", "--gate", "--rules-file", rules, "--format", "json", "web/app.test.ts")
+		if code != 2 {
+			t.Fatalf("exit %d, want 2\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
+		}
+		r := decodeGateReport(t, out)
+		if !hasUnanalyzed(r, "web/app.test.ts", "not supported yet") {
+			t.Fatalf("expected web/app.test.ts in unanalyzed_paths, got %+v", r.Run.UnanalyzedPaths)
+		}
+	})
+
+	t.Run("explicit_supported_file_with_partial_discovery_failure_blocks_gate", func(t *testing.T) {
+		repo, rules := gateRepository(t, map[string]string{
+			"tests/test_partial.py": `from missing_base import SharedBase
+
+class TestMissing(SharedBase):
+    def test_one(self):
+        assert 1 == 1
+
+def test_clean():
+    assert 2 == 2
+`,
+		})
+		code, out, stderr := runBinary(t, bin, repo, "scan", "--gate", "--rules-file", rules, "--format", "json", "tests/test_partial.py")
+		if code != 2 {
+			t.Fatalf("exit %d, want 2\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
+		}
+		r := decodeGateReport(t, out)
+		if !hasUnanalyzed(r, "tests/test_partial.py", "may hold more tests") {
+			t.Fatalf("expected tests/test_partial.py in unanalyzed_paths, got %+v", r.Run.UnanalyzedPaths)
+		}
+	})
+
+	t.Run("mixed_repo_whole_scan_preserves_useful_default", func(t *testing.T) {
+		repo, rules := gateRepository(t, map[string]string{
+			"ok_test.go":        cleanGoTest,
+			"README.md":         "# demo\n",
+			"scripts/helper.sh": "#!/bin/sh\necho ok\n",
+			"web/app.test.ts":   tsTest,
+		})
+		code, out, stderr := runBinary(t, bin, repo, "scan", "--gate", "--rules-file", rules, "--format", "json", ".")
+		if code != 0 {
+			t.Fatalf("exit %d, want 0\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
+		}
+		r := decodeGateReport(t, out)
+		if r.Run.Tests != 1 || len(r.Run.UnanalyzedPaths) != 0 || len(r.Run.Unsupported) != 1 {
+			t.Fatalf("got tests=%d unanalyzed=%+v unsupported=%+v", r.Run.Tests, r.Run.UnanalyzedPaths, r.Run.Unsupported)
+		}
+	})
+
+	t.Run("sibling_concealment_explicit_unsupported_blocks_gate", func(t *testing.T) {
+		repo, rules := gateRepository(t, map[string]string{
+			"ok_test.go":      cleanGoTest,
+			"web/app.test.ts": tsTest,
+		})
+		code, out, stderr := runBinary(t, bin, repo, "scan", "--gate", "--rules-file", rules, "--format", "json", "ok_test.go", "web/app.test.ts")
+		if code != 2 {
+			t.Fatalf("exit %d, want 2\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
+		}
+		r := decodeGateReport(t, out)
+		if r.Run.Tests != 1 || !hasUnanalyzed(r, "web/app.test.ts", "not supported yet") {
+			t.Fatalf("expected tests=1 and web/app.test.ts unanalyzed, got tests=%d unanalyzed=%+v", r.Run.Tests, r.Run.UnanalyzedPaths)
+		}
+	})
+
+	t.Run("sibling_concealment_unparsable_supported_file_in_dir_blocks_gate", func(t *testing.T) {
+		repo, rules := gateRepository(t, map[string]string{
+			"pkg/ok_test.go":     cleanGoTest,
+			"pkg/broken_test.go": brokenGoTest,
+		})
+		code, out, stderr := runBinary(t, bin, repo, "scan", "--gate", "--rules-file", rules, "--format", "json", "pkg")
+		if code != 2 {
+			t.Fatalf("exit %d, want 2\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
+		}
+		r := decodeGateReport(t, out)
+		if !hasUnanalyzed(r, "pkg/broken_test.go", "syntax errors reach every test") {
+			t.Fatalf("expected pkg/broken_test.go in unanalyzed_paths, got %+v", r.Run.UnanalyzedPaths)
+		}
+	})
+
+	t.Run("changed_mixed_go_and_typescript_passes_with_unsupported_diagnostic", func(t *testing.T) {
+		repo, rules := gateRepository(t, map[string]string{
+			"ok_test.go":      cleanGoTest,
+			"web/app.test.ts": tsTest,
+		})
+		writeGateFiles(t, repo, map[string]string{
+			"ok_test.go":      cleanGoTestEdited,
+			"web/app.test.ts": tsTestEdited,
+		})
+		code, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--gate", "--rules-file", rules, "--format", "json", ".")
+		if code != 0 {
+			t.Fatalf("exit %d, want 0\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
+		}
+		r := decodeGateReport(t, out)
+		if r.Run.Tests != 1 || len(r.Run.UnanalyzedPaths) != 0 {
+			t.Fatalf("mixed change with supported Go test must pass gate while reporting ts in unsupported: tests=%d unanalyzed=%+v", r.Run.Tests, r.Run.UnanalyzedPaths)
+		}
+		if len(r.Run.Unsupported) != 1 || r.Run.Unsupported[0].Language != "ts" || r.Run.Unsupported[0].Files != 1 {
+			t.Fatalf("expected 1 changed ts file in run.unsupported, got %+v", r.Run.Unsupported)
+		}
+	})
+
+	t.Run("changed_typescript_alone_blocks_gate", func(t *testing.T) {
+		repo, rules := gateRepository(t, map[string]string{
+			"ok_test.go":      cleanGoTest,
+			"web/app.test.ts": tsTest,
+		})
+		writeGateFiles(t, repo, map[string]string{
+			"web/app.test.ts": tsTestEdited,
+		})
+		code, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--gate", "--rules-file", rules, "--format", "json", ".")
+		if code != 2 {
+			t.Fatalf("exit %d, want 2\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
+		}
+		r := decodeGateReport(t, out)
+		if !hasUnanalyzed(r, ".", "not supported yet") {
+			t.Fatalf("expected '.' in unanalyzed_paths when diff is entirely outside supported languages, got %+v", r.Run.UnanalyzedPaths)
+		}
+		if len(r.Run.Unsupported) != 1 || r.Run.Unsupported[0].Language != "ts" {
+			t.Fatalf("expected ts in run.unsupported, got %+v", r.Run.Unsupported)
+		}
+	})
+
+	t.Run("changed_go_with_unchanged_typescript_passes_gate", func(t *testing.T) {
+		repo, rules := gateRepository(t, map[string]string{
+			"ok_test.go":      cleanGoTest,
+			"web/app.test.ts": tsTest,
+		})
+		writeGateFiles(t, repo, map[string]string{
+			"ok_test.go": cleanGoTestEdited,
+		})
+		code, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--gate", "--rules-file", rules, "--format", "json", ".")
+		if code != 0 {
+			t.Fatalf("exit %d, want 0\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
+		}
+		r := decodeGateReport(t, out)
+		if len(r.Run.UnanalyzedPaths) != 0 || len(r.Run.Unsupported) != 0 {
+			t.Fatalf("unchanged ts file must not block gate, got unanalyzed=%+v unsupported=%+v", r.Run.UnanalyzedPaths, r.Run.Unsupported)
+		}
+	})
+
+	t.Run("changed_sibling_unparsable_go_test_blocks_gate", func(t *testing.T) {
+		repo, rules := gateRepository(t, map[string]string{
+			"ok_test.go":     cleanGoTest,
+			"broken_test.go": strings.Replace(cleanGoTest, "TestClean", "TestOther", 1),
+		})
+		writeGateFiles(t, repo, map[string]string{
+			"ok_test.go":     cleanGoTestEdited,
+			"broken_test.go": brokenGoTest,
+		})
+		code, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--gate", "--rules-file", rules, "--format", "json", ".")
+		if code != 2 {
+			t.Fatalf("exit %d, want 2\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
+		}
+		r := decodeGateReport(t, out)
+		if !hasUnanalyzed(r, "broken_test.go", "syntax errors reach every test") {
+			t.Fatalf("expected broken_test.go in unanalyzed_paths, got %+v", r.Run.UnanalyzedPaths)
+		}
+	})
+
+	t.Run("local_value_uncertainty_does_not_invalidate_gate", func(t *testing.T) {
+		repo, rules := gateRepository(t, map[string]string{
+			"unresolved_test.go": unresolvedGoTest,
+		})
+		code, out, stderr := runBinary(t, bin, repo, "scan", "--gate", "--rules-file", rules, "--format", "json", ".")
+		if code != 0 {
+			t.Fatalf("exit %d, want 0\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
+		}
+		r := decodeGateReport(t, out)
+		if r.Run.Tests != 1 || len(r.Run.UnanalyzedPaths) != 0 {
+			t.Fatalf("local value uncertainty must not invalidate run: tests=%d unanalyzed=%+v", r.Run.Tests, r.Run.UnanalyzedPaths)
+		}
+	})
+}

@@ -73,18 +73,20 @@ func TestObservationIdentity(t *testing.T) {
 func TestObservationScope(t *testing.T) {
 	for _, tc := range []struct {
 		src    string
+		target string
 		closed bool
 	}{
-		{" setup()\n x=load(1)\n assert x is not None", true},
-		{" x=load(1)\n assert x is not None\n consume(x)", false},
-		{" x=load(1)\n assert x is not None\n assert opaque(x)==3", false},
-		{" x=load(1)\n assert x is not None\n assert opaque(x.id)==3", false},
-		{" x=load(1)\n if enabled:\n  assert x is not None", false},
+		{" setup()\n x=load(1)\n assert x is not None", "load", true},
+		{" x=unseen(1)\n assert x is not None", "unseen", false},
+		{" x=load(1)\n assert x is not None\n consume(x)", "load", false},
+		{" x=load(1)\n assert x is not None\n assert opaque(x)==3", "load", false},
+		{" x=load(1)\n assert x is not None\n assert opaque(x.id)==3", "load", false},
+		{" x=load(1)\n if enabled:\n  assert x is not None", "load", false},
 	} {
-		a, g := traceTest(t, "test_output.py", "def test_read():\n"+tc.src+"\n")
+		a, g := traceTest(t, "test_output.py", "def load(n):\n return n\n\ndef test_read():\n"+tc.src+"\n")
 		found := false
 		for _, op := range g.Operations {
-			if op.Name == "load" {
+			if op.Name == tc.target {
 				found = true
 				info := a.insights(g)[op]
 				if len(info.observations) != 1 || info.complete() != tc.closed || a.wrap(op).Incomplete["observations"] == tc.closed {

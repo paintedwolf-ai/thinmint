@@ -6,10 +6,8 @@ pairs:
     expect: [match]
   control:
     expect: [clear]
-    fails: LC07
   unknown:
     expect: [unknown]
-    fails: LC07
 -- js/positive/x.test.js --
 import { expect } from "chai";
 test("x", () => {

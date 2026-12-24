@@ -4,12 +4,10 @@ pairs:
   rule: runs
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 -- js/positive/a.test.js --
 import { expect } from 'chai';
 import { compute } from './prod';

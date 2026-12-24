@@ -38,6 +38,7 @@ type snapshot struct {
 	selected map[string]bool
 	bad      map[string]bool
 	unread   map[string]string // the warning for each file that was not read
+	unparsed map[string]string // selected test files whose tests could not be read
 	tracked  map[string]bool
 	waiting  map[string]waitingFile // tracked files in languages that are not analyzed yet
 	digest   string
@@ -444,9 +445,23 @@ func (s *snapshot) finish() error {
 		s.named.read(path, c, s.unread[path] == "")
 	}
 	slices.Sort(s.warnings)
-	return s.named.settle(s.root, func(file string) bool {
+	parsed := func(file string) bool {
 		return s.index.Losses(file) == 0 || slices.ContainsFunc(s.lower(file), func(t *graph.Test) bool { return !t.Unread() })
-	})
+	}
+	s.unparsed = map[string]string{}
+	for _, path := range paths {
+		if !s.selected[path] {
+			continue
+		}
+		c := s.code[path]
+		switch {
+		case s.unread[path] != "" && (c.Tests || !c.Known):
+			s.unparsed[path] = strings.TrimPrefix(s.unread[path], path+": ")
+		case c.Tests && s.unread[path] == "" && !parsed(path):
+			s.unparsed[path] = "syntax errors reach every test"
+		}
+	}
+	return s.named.settle(s.root, parsed)
 }
 
 // waitingFile is a file that is counted and not read.

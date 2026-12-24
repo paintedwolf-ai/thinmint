@@ -5,43 +5,34 @@ pairs:
   positive:
     expect: [match]
     note: "a bare spy calls the original"
-    fails: LC07
   control:
     expect: [clear]
     note: "a bare spy calls the original"
-    fails: LC07
   unknown:
     expect: [unknown]
     note: "a bare spy calls the original"
-    fails: LC07
 - surface: ts
   rule: T609
   positive:
     expect: [match]
     note: "a bare spy calls the original"
-    fails: LC07
   control:
     expect: [clear]
     note: "a bare spy calls the original"
-    fails: LC07
   unknown:
     expect: [unknown]
     note: "a bare spy calls the original"
-    fails: LC07
 - surface: tsx
   rule: T609
   positive:
     expect: [match]
     note: "a bare spy calls the original"
-    fails: LC07
   control:
     expect: [clear]
     note: "a bare spy calls the original"
-    fails: LC07
   unknown:
     expect: [unknown]
     note: "a bare spy calls the original"
-    fails: LC07
 -- js/positive/shop.js --
 export function price(x) {
   return x * 2;

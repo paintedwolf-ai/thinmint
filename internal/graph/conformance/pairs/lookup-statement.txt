@@ -5,14 +5,12 @@ pairs:
   target: "test_shape.py::test_subject"
   positive:
     expect: [clear]
-    fails: LC07
     waits: "after the switch: a lookup that fails for want of its key"
   control:
     expect: [match]
     value: ""
   unknown:
     expect: [unknown]
-    fails: LC07
 -- py/positive/prod.py --
 def compute(x):
     return "ok"

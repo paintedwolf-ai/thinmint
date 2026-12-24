@@ -4,10 +4,8 @@ pairs:
   rule: T624
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
-    fails: LC07
   unknown:
     expect: [unknown]
 -- rb/positive/prod.rb --

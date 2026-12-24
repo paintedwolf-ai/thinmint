@@ -425,44 +425,6 @@ rules:
             $this->assertStringContainsString('a', $out);
           }
         }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: Tests/ShopTests/TextTests.swift:5
-    witness_type: "text"
-    witness_value: ""
-    files:
-      Sources/Shop/Prod.swift: |
-        public enum Prod {
-          public static func tag(_ x: String) -> String { return "red!" }
-        }
-      Tests/ShopTests/TextTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class TextTests: XCTestCase {
-          func testExcl() {
-            let out = Prod.tag("a")
-            XCTAssertFalse(out.contains("bad"))
-          }
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      Sources/Shop/Prod.swift: |
-        public enum Prod {
-          public static func tag(_ x: String) -> String { return "red!" }
-        }
-      Tests/ShopTests/TextTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class TextTests: XCTestCase {
-          func testContent() {
-            let out = Prod.tag("a")
-            XCTAssertFalse(out.contains("bad"))
-            XCTAssertTrue(out.contains("a"))
-          }
-        }
   - name: cpp_match
     surface: cpp
     expect: match

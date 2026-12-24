@@ -65,7 +65,7 @@ func (a *arena) mayBeSet(read *graph.Operation) bool {
 		}
 		at := slices.Index(t.Operations, read)
 		for i, op := range t.Operations {
-			if at >= 0 && i >= at || !op.MockSetup { // where the read stands may not be known
+			if at >= 0 && i >= at || !op.MockSetup && !touchesAmbient(op) { // where the read stands may not be known
 				continue
 			}
 			if len(op.Arguments) == 0 && !ofHandle(op) {
@@ -79,6 +79,22 @@ func (a *arena) mayBeSet(read *graph.Operation) bool {
 		}
 	}
 	return false
+}
+
+// touchesAmbient reports whether a non-pure operation invokes a method on or
+// passes an ambient mapping object (such as os.environ).
+func touchesAmbient(op *graph.Operation) bool {
+	if op.Pure {
+		return false
+	}
+	if slices.ContainsFunc(op.Results, func(v *graph.Value) bool {
+		return v != nil && v.Receiver != nil && v.Receiver.Ambient && v.Receiver.Origin == nil
+	}) {
+		return true
+	}
+	return slices.ContainsFunc(op.Arguments, func(v *graph.Value) bool {
+		return v != nil && v.Ambient && v.Origin == nil
+	})
 }
 
 // ofHandle reports a call of the test itself, such as one that makes a directory.

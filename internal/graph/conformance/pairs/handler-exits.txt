@@ -6,18 +6,14 @@ pairs:
     expect: [match]
   control:
     expect: [clear]
-    fails: LC07
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: php
   rule: T624
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
-    fails: LC07
   unknown:
     expect: [unknown]
 -- js/positive/a.test.js --

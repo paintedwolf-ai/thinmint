@@ -4,7 +4,6 @@ pairs:
   rule: runs
   positive:
     expect: [clear]
-    fails: LC07
     waits: "after the switch: marks on the rows of a table"
   control:
     expect: [match]

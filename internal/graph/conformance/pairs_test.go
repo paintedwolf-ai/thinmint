@@ -43,15 +43,11 @@ type pairCase struct {
 	Expect []string `json:"expect"` // any of these outcomes
 	Value  *string  `json:"value"`  // the wrong value that a match says the check accepts
 	Note   string   `json:"note"`
-	Fails  string   `json:"fails"` // the card that makes a wrong case right
-	Waits  string   `json:"waits"` // why the common tree does not give this answer yet
+	Waits  string   `json:"waits"` // why the analyzer leaves this case open
 	files  map[string]string
 }
 
-var (
-	pairCard     = regexp.MustCompile(`^LC07$`)
-	pairOutcomes = []string{"match", "clear", "unknown"}
-)
+var pairOutcomes = []string{"match", "clear", "unknown"}
 
 // section starts one fixture file: "-- surface/case/path --".
 var section = regexp.MustCompile(`(?m)^-- ([a-z]+)/(positive|control|unknown)/(\S+) --\n`)
@@ -122,8 +118,6 @@ func (o *obligation) check() error {
 				return fmt.Errorf("%s/%s: expect must list outcomes from %v", at, name, pairOutcomes)
 			case c.Value != nil && !slices.Equal(c.Expect, []string{"match"}):
 				return fmt.Errorf("%s/%s: only a match has a value", at, name)
-			case c.Fails != "" && !pairCard.MatchString(c.Fails):
-				return fmt.Errorf("%s/%s: %q is not a card that owns front-end work", at, name, c.Fails)
 			}
 		}
 		if slices.ContainsFunc(cases["positive"].Expect, func(e string) bool { return slices.Contains(cases["control"].Expect, e) }) {
@@ -153,8 +147,8 @@ func accepts(detail, value string) bool {
 }
 
 // judge says what is wrong with a case, given the outcome the engine reported.
-// An exemption covers a wrong outcome, or a surface that does not support the
-// fact yet. A case that could not be evaluated is always wrong.
+// A case that waits may be left open; no wrong answer is excused, and the wait
+// ends when the case holds. A case that could not be evaluated is always wrong.
 func (c *pairCase) judge(got, detail string) string {
 	if got == "evidence_mismatch" && c.Value != nil {
 		got = "match with another value"
@@ -167,29 +161,14 @@ func (c *pairCase) judge(got, detail string) string {
 	switch {
 	case !evaluated:
 		return fmt.Sprintf("could not be evaluated: %s %s", got, detail)
-	case right && c.Fails != "":
-		return fmt.Sprintf("holds now, so remove its exemption for %s", c.Fails)
-	case !right && c.Fails == "":
+	case right && c.Waits != "":
+		return "holds now, so remove what it waits for: " + c.Waits
+	case c.Waits != "" && got == "unknown":
+		return ""
+	case !right:
 		return fmt.Sprintf("got %s %s, want one of %v", got, detail, c.Expect)
 	}
 	return ""
-}
-
-// judgeWaiting is judge for the common tree. A case that waits may be left open. No
-// wrong answer is excused, and the mark ends when the case holds.
-func (c *pairCase) judgeWaiting(got, detail string) string {
-	plain := *c
-	plain.Fails = "" // an exemption is for the adapters
-	msg := plain.judge(got, detail)
-	switch {
-	case c.Waits == "":
-		return msg
-	case msg == "":
-		return "holds now, so remove what it waits for: " + c.Waits
-	case got == "unknown":
-		return ""
-	}
-	return msg
 }
 
 func loadPairs(t *testing.T) []*obligation {
@@ -238,8 +217,13 @@ func TestConformancePairs(t *testing.T) {
 	for _, s := range language.Surfaces() {
 		surfaces[s.Name] = true
 	}
+	waiting := map[string]bool{}
+	for _, w := range language.Waiting() {
+		waiting[w.Name] = true
+	}
 	examples := map[string][]query.Example{}
 	cases := map[string]*pairCase{}
+	wantWaiting := map[string]int{}
 	for _, o := range loadPairs(t) {
 		for _, p := range o.Pairs {
 			if !surfaces[p.Surface] {
@@ -247,7 +231,11 @@ func TestConformancePairs(t *testing.T) {
 			}
 			for name, c := range p.cases() {
 				id := o.file + "/" + p.Surface + "/" + name
-				cases[id] = c
+				if waiting[p.Surface] {
+					wantWaiting[p.Surface]++
+				} else {
+					cases[id] = c
+				}
 				ex := query.Example{Name: id, Surface: p.Surface, Expect: c.Expect[0], Files: c.files, Target: p.Target, WitnessValue: c.Value}
 				if c.Target != "" {
 					ex.Target = c.Target
@@ -275,10 +263,18 @@ func TestConformancePairs(t *testing.T) {
 		t.Fatal(err)
 	}
 	if rep.Total != len(cases) {
-		t.Fatalf("evaluated %d of %d cases", rep.Total, len(cases))
+		t.Fatalf("evaluated %d of %d live cases", rep.Total, len(cases))
+	}
+	for surface, want := range wantWaiting {
+		if got := rep.Waiting[surface]; got != want {
+			t.Errorf("waiting surface %q: reported %d waiting cases, want %d", surface, got, want)
+		}
 	}
 	wrong := map[string]engine.ExampleFailure{}
 	for _, f := range rep.Failures {
+		if f.Got == "not_waiting" {
+			t.Errorf("%s: %s", f.Example, f.Detail)
+		}
 		wrong[f.Example] = f
 	}
 	for id, c := range cases {
@@ -292,11 +288,12 @@ func TestConformancePairs(t *testing.T) {
 	}
 }
 
-func TestPairExemptions(t *testing.T) {
+func TestPairJudging(t *testing.T) {
 	clear := &pairCase{Expect: []string{"clear", "unknown"}}
 	value := "aa"
 	witness := &pairCase{Expect: []string{"match"}, Value: &value}
-	exempt := &pairCase{Expect: []string{"clear"}, Fails: "LC07"}
+	missing := &pairCase{Expect: []string{"match"}, Waits: "a reason"}
+	control := &pairCase{Expect: []string{"clear"}, Waits: "a reason"}
 	for _, tc := range []struct {
 		name        string
 		c           *pairCase
@@ -306,41 +303,21 @@ func TestPairExemptions(t *testing.T) {
 		{"expected outcome", clear, "clear", "", true},
 		{"other accepted outcome", clear, "unknown", "", true},
 		{"wrong outcome", clear, "match", "", false},
-		{"exempt wrong outcome", exempt, "match", "", true},
-		{"stale exemption", exempt, "clear", "", false},
 		{"surface without support", clear, "unsupported_surface", "", false},
-		{"exempt surface without support", exempt, "unsupported_surface", "", true},
-		{"exemption hides no broken fixture", exempt, "parse_error", "", false},
-		{"exemption hides no missing test", exempt, "missing_target", "", false},
 		{"match with the value", witness, "evidence_mismatch", `want x; got [a.py:1 witness=t:"type; alternative aa"]`, true},
 		{"match with another value", witness, "evidence_mismatch", `want x; got [a.py:1 witness=t:"type; alternative baa"]`, false},
+		{"left open", missing, "unknown", "", true},
+		{"wrong while waiting", missing, "clear", "", false},
+		{"found now", missing, "match", "", false},
+		{"control left open", control, "unknown", "", true},
+		{"control that is reported", control, "match", "", false},
+		{"control that holds now", control, "clear", "", false},
+		{"broken fixture", control, "parse_error", "", false},
+		{"missing target", control, "missing_target", "", false},
+		{"open without a reason", &pairCase{Expect: []string{"clear"}}, "unknown", "", false},
 	} {
 		if msg := tc.c.judge(tc.got, tc.detail); (msg == "") != tc.ok {
 			t.Errorf("%s: judge = %q", tc.name, msg)
-		}
-	}
-}
-
-func TestPairThatWaits(t *testing.T) {
-	missing := &pairCase{Expect: []string{"match"}, Fails: "LC07", Waits: "a reason"}
-	control := &pairCase{Expect: []string{"clear"}, Waits: "a reason"}
-	for _, tc := range []struct {
-		name string
-		c    *pairCase
-		got  string
-		ok   bool
-	}{
-		{"left open", missing, "unknown", true},
-		{"wrong", missing, "clear", false},
-		{"found now", missing, "match", false},
-		{"control left open", control, "unknown", true},
-		{"control that is reported", control, "match", false},
-		{"control that holds now", control, "clear", false},
-		{"broken fixture", control, "parse_error", false},
-		{"open without a reason", &pairCase{Expect: []string{"clear"}}, "unknown", false},
-	} {
-		if msg := tc.c.judgeWaiting(tc.got, ""); (msg == "") != tc.ok {
-			t.Errorf("%s: %q", tc.name, msg)
 		}
 	}
 }
@@ -368,7 +345,6 @@ x = "${1}"
 		"no control":            {"  control: {expect: [clear]}\n", "", false},
 		"no fixture":            {"-- py/control/a.py --\n", "", false},
 		"fixture of no case":    {"py/control", "go/control", false},
-		"unowned exemption":     {"[clear]", "[clear], fails: later", false},
 	} {
 		_, err := decodeObligation("x.txt", strings.Replace(good, tc.old, tc.new, 1))
 		if (err == nil) != tc.ok {

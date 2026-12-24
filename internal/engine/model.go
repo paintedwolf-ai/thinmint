@@ -50,15 +50,6 @@ func (a *arena) field(n *node, k string, v any) {
 		n.Fields[k] = child
 	}
 }
-
-// given is field for a fact that lowering may not produce. Without a value it is
-// then unknown whether there is one.
-func (a *arena) given(n *node, k, fact string, v any) {
-	a.field(n, k, v)
-	if n.Fields[k] == nil && !graph.Given(fact) {
-		incomplete(n, k)
-	}
-}
 func many[T any](a *arena, v []*T) []*node {
 	var out []*node
 	for _, x := range v {
@@ -134,7 +125,11 @@ func (a *arena) wrap(x any) *node {
 			}
 			a.field(n, "expected", expected)
 		}
-		a.given(n, "message", "Check.Message", v.Message)
+		a.field(n, "message", v.Message)
+		if n.Fields["message"] == nil {
+			// Check.Message is only populated where a framework row names it.
+			incomplete(n, "message")
+		}
 		if v.Kind == "condition" {
 			incomplete(n, "operands")
 		}
@@ -151,7 +146,7 @@ func (a *arena) wrap(x any) *node {
 		n = a.make("Operation", v)
 		incomplete(n, "observations")
 		a.field(n, "returned", v.Returned)
-		a.given(n, "configuration", "Operation.Configuration", v.Configuration)
+		a.field(n, "configuration", v.Configuration)
 		n.Fields["arguments"] = many(a, v.Arguments)
 		n.Fields["results"] = many(a, v.Results)
 		n.Fields["effects"] = many(a, v.Effects)

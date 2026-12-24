@@ -4,11 +4,9 @@ pairs:
   rule: T703
   positive:
     expect: [match]
-    fails: LC07
     waits: "after the switch: the type of a part in a replay"
   control:
     expect: [clear]
-    fails: LC07
     waits: "after the switch: the type of a part in a replay"
   unknown:
     expect: [unknown]
@@ -16,7 +14,6 @@ pairs:
   rule: T703
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
   unknown:
@@ -25,7 +22,6 @@ pairs:
   rule: T703
   positive:
     expect: [match]
-    fails: LC07
     waits: "after the switch: the type of a part in a replay"
   control:
     expect: [clear]

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -332,6 +333,13 @@ func TestSuiteLabelsStayDistinctAcrossAdapters(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			repo := newIdentityRepo(t, map[string]string{c.path: c.variants[0]})
+			if _, isWaiting := language.WaitingFor(c.path); isWaiting {
+				rep := repo.scan(engine.Options{})
+				if len(rep.Groups) != 0 || !warned(rep, "not supported yet") {
+					t.Fatalf("%s: waiting surface expected 0 groups and 'not supported yet' warning, got groups=%d warnings=%v", name, len(rep.Groups), rep.Run.Warnings)
+				}
+				return
+			}
 			seen := map[string]int{}
 			for i, body := range c.variants {
 				repo.replace(map[string]string{c.path: body})
@@ -349,7 +357,14 @@ func TestSuiteLabelsStayDistinctAcrossAdapters(t *testing.T) {
 	// Two computed labels are not evidence of two suites.
 	repo := newIdentityRepo(t, map[string]string{"w_spec.rb": ruby("\"x#{a}\"") + ruby("\"x#{b}\"")})
 	repo.replace(map[string]string{"w_spec.rb": strings.ReplaceAll(ruby("\"x#{a}\"")+ruby("\"x#{b}\""), "(true).to", "(true).to  ")})
-	if rep := repo.scan(engine.Options{Base: "HEAD"}); !warned(rep, "no unique comparable base") || len(gatedRules(rep)) != 0 {
+	rep := repo.scan(engine.Options{Base: "HEAD"})
+	if _, isWaiting := language.WaitingFor("w_spec.rb"); isWaiting {
+		if len(gatedRules(rep)) != 0 || !warned(rep, "not supported yet") {
+			t.Fatalf("waiting ruby surface expected 0 gated rules and 'not supported yet' warning, got %v", rep.Run.Warnings)
+		}
+		return
+	}
+	if !warned(rep, "no unique comparable base") || len(gatedRules(rep)) != 0 {
 		t.Fatalf("computed suite labels must leave the pairing ambiguous: %v", rep.Run.Warnings)
 	}
 }

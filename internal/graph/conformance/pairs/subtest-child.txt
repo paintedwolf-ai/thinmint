@@ -5,7 +5,6 @@ pairs:
   target: "shape_test.go::TestSubject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
     value: "aa"

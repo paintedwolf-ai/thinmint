@@ -8,7 +8,6 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 -- cpp/positive/a_test.cc --
 #include <gtest/gtest.h>
 #include "prod.h"

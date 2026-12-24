@@ -7,11 +7,9 @@ pairs:
     note: "a helper of the test calls what is replaced"
   control:
     expect: [clear]
-    fails: LC07
     note: "total runs for real, only what it calls is replaced"
   unknown:
     expect: [unknown]
-    fails: LC07
     note: "FAKE comes from outside the project and may call price"
 -- py/positive/shop.py --
 def price(x):

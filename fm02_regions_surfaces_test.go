@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -179,98 +181,21 @@ func TestFM02RegionsExitsAcrossSurfaces(t *testing.T) {
 			condExitCase:     "def test_cond():\n    x = f(1)\n    if ready():\n        return\n    assert x == 3\n",
 			opaqueCbCase:     "def test_cb():\n    def verify():\n        assert f(1) == 3\n    with_runner(verify)\n",
 		},
-		{
-			surface:          "js",
-			path:             "regions.test.js",
-			uncondReturnPos:  "test('ret', () => { const x = f(1); return; expect(x).toBe(3); });\n",
-			uncondReturnCtrl: "test('ret', () => { const x = f(1); expect(x).toBe(3); });\n",
-			condExitCase:     "test('cond', () => { const x = f(1); if (ready()) { return; } expect(x).toBe(3); });\n",
-			opaqueCbCase:     "test('cb', () => { withRunner(() => { expect(f(1)).toBe(3); }); });\n",
-		},
-		{
-			surface:          "ts",
-			path:             "regions.test.ts",
-			uncondReturnPos:  "test('ret', () => { const x: number = f(1); return; expect(x).toBe(3); });\n",
-			uncondReturnCtrl: "test('ret', () => { const x: number = f(1); expect(x).toBe(3); });\n",
-			condExitCase:     "test('cond', () => { const x: number = f(1); if (ready()) { return; } expect(x).toBe(3); });\n",
-			opaqueCbCase:     "test('cb', () => { withRunner(() => { expect(f(1)).toBe(3); }); });\n",
-		},
-		{
-			surface:          "tsx",
-			path:             "regions.test.tsx",
-			uncondReturnPos:  "test('ret', () => { const x: number = f(1); return; expect(x).toBe(3); });\n",
-			uncondReturnCtrl: "test('ret', () => { const x: number = f(1); expect(x).toBe(3); });\n",
-			condExitCase:     "test('cond', () => { const x: number = f(1); if (ready()) { return; } expect(x).toBe(3); });\n",
-			opaqueCbCase:     "test('cb', () => { withRunner(() => { expect(f(1)).toBe(3); }); });\n",
-		},
-		{
-			surface:          "rs",
-			path:             "regions_test.rs",
-			uncondReturnPos:  "#[test]\nfn ret() { let x = f(1); return; assert_eq!(x, 3); }\n",
-			uncondReturnCtrl: "#[test]\nfn ret() { let x = f(1); assert_eq!(x, 3); }\n",
-			condExitCase:     "#[test]\nfn cond() { let x = f(1); if ready() { return; } assert_eq!(x, 3); }\n",
-			opaqueCbCase:     "#[test]\nfn cb() { with_runner(|| { assert_eq!(f(1), 3); }); }\n",
-		},
-		{
-			surface:          "java",
-			path:             "RegionsTest.java",
-			uncondReturnPos:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass RegionsTest {\n  @Test void ret() { int x = f(1); return; assertEquals(3, x); }\n}\n",
-			uncondReturnCtrl: "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass RegionsTest {\n  @Test void ret() { int x = f(1); assertEquals(3, x); }\n}\n",
-			condExitCase:     "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass RegionsTest {\n  @Test void cond() { int x = f(1); if (ready()) { return; } assertEquals(3, x); }\n}\n",
-			opaqueCbCase:     "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass RegionsTest {\n  @Test void cb() { withRunner(() -> { assertEquals(3, f(1)); }); }\n}\n",
-		},
-		{
-			surface:          "kt",
-			path:             "RegionsTest.kt",
-			uncondReturnPos:  "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass RegionsTest {\n  @Test fun ret() { val x = f(1); return; assertEquals(3, x) }\n}\n",
-			uncondReturnCtrl: "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass RegionsTest {\n  @Test fun ret() { val x = f(1); assertEquals(3, x) }\n}\n",
-			condExitCase:     "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass RegionsTest {\n  @Test fun cond() { val x = f(1); if (ready()) { return }; assertEquals(3, x) }\n}\n",
-			opaqueCbCase:     "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass RegionsTest {\n  @Test fun cb() { withRunner { assertEquals(3, f(1)) } }\n}\n",
-		},
-		{
-			surface:          "cs",
-			path:             "RegionsTests.cs",
-			uncondReturnPos:  "using Xunit;\npublic class RegionsTests {\n  [Fact] public void Ret() { var x = f(1); return; Assert.Equal(3, x); }\n}\n",
-			uncondReturnCtrl: "using Xunit;\npublic class RegionsTests {\n  [Fact] public void Ret() { var x = f(1); Assert.Equal(3, x); }\n}\n",
-			condExitCase:     "using Xunit;\npublic class RegionsTests {\n  [Fact] public void Cond() { var x = f(1); if (ready()) { return; } Assert.Equal(3, x); }\n}\n",
-			opaqueCbCase:     "using Xunit;\npublic class RegionsTests {\n  [Fact] public void Cb() { withRunner(() => { Assert.Equal(3, f(1)); }); }\n}\n",
-		},
-		{
-			surface:          "cpp",
-			path:             "regions_test.cc",
-			uncondReturnPos:  "#include <gtest/gtest.h>\nTEST(Regions, Ret) { int x = f(1); return; EXPECT_EQ(x, 3); }\n",
-			uncondReturnCtrl: "#include <gtest/gtest.h>\nTEST(Regions, Ret) { int x = f(1); EXPECT_EQ(x, 3); }\n",
-			condExitCase:     "#include <gtest/gtest.h>\nTEST(Regions, Cond) { int x = f(1); if (ready()) { return; } EXPECT_EQ(x, 3); }\n",
-			opaqueCbCase:     "#include <gtest/gtest.h>\nTEST(Regions, Cb) { with_runner([&]() { EXPECT_EQ(f(1), 3); }); }\n",
-		},
-		{
-			surface:          "php",
-			path:             "RegionsTest.php",
-			uncondReturnPos:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass RegionsTest extends TestCase {\n  public function testRet(): void { $x = f(1); return; $this->assertEquals(3, $x); }\n}\n",
-			uncondReturnCtrl: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass RegionsTest extends TestCase {\n  public function testRet(): void { $x = f(1); $this->assertEquals(3, $x); }\n}\n",
-			condExitCase:     "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass RegionsTest extends TestCase {\n  public function testCond(): void { $x = f(1); if (ready()) { return; } $this->assertEquals(3, $x); }\n}\n",
-			opaqueCbCase:     "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass RegionsTest extends TestCase {\n  public function testCb(): void { with_runner(function () { $this->assertEquals(3, f(1)); }); }\n}\n",
-		},
-		{
-			surface:          "rb",
-			path:             "regions_spec.rb",
-			uncondReturnPos:  "RSpec.describe 'regions' do\n  it 'ret' do\n    x = f(1)\n    return\n    expect(x).to eq(3)\n  end\nend\n",
-			uncondReturnCtrl: "RSpec.describe 'regions' do\n  it 'ret' do\n    x = f(1)\n    expect(x).to eq(3)\n  end\nend\n",
-			condExitCase:     "RSpec.describe 'regions' do\n  it 'cond' do\n    x = f(1)\n    if ready()\n      return\n    end\n    expect(x).to eq(3)\n  end\nend\n",
-			opaqueCbCase:     "RSpec.describe 'regions' do\n  it 'cb' do\n    with_runner { expect(f(1)).to eq(3) }\n  end\nend\n",
-		},
-		{
-			surface:          "swift",
-			path:             "RegionsTests.swift",
-			uncondReturnPos:  "import XCTest\nfinal class RegionsTests: XCTestCase {\n  func testRet() { let x = f(1); return; XCTAssertEqual(x, 3) }\n}\n",
-			uncondReturnCtrl: "import XCTest\nfinal class RegionsTests: XCTestCase {\n  func testRet() { let x = f(1); XCTAssertEqual(x, 3) }\n}\n",
-			condExitCase:     "import XCTest\nfinal class RegionsTests: XCTestCase {\n  func testCond() { let x = f(1); if ready() { return }; XCTAssertEqual(x, 3) }\n}\n",
-			opaqueCbCase:     "import XCTest\nfinal class RegionsTests: XCTestCase {\n  func testCb() { withRunner { XCTAssertEqual(f(1), 3) } }\n}\n",
-		},
 	}
 
-	if len(surfaces) != 13 {
-		t.Fatalf("expected 13 surfaces, got %d", len(surfaces))
+	var wantSurfaces, gotSurfaces []string
+	for _, s := range language.Surfaces() {
+		if s.Unresolved == "" {
+			wantSurfaces = append(wantSurfaces, s.Name)
+		}
+	}
+	for _, sc := range surfaces {
+		gotSurfaces = append(gotSurfaces, sc.surface)
+	}
+	slices.Sort(wantSurfaces)
+	slices.Sort(gotSurfaces)
+	if !slices.Equal(gotSurfaces, wantSurfaces) {
+		t.Fatalf("surface table mismatch against supported capability matrix: got %v, want %v", gotSurfaces, wantSurfaces)
 	}
 
 	for _, sc := range surfaces {
@@ -399,82 +324,6 @@ func TestFM02CaughtExitReachability(t *testing.T) {
     except ValueError as err:
         handle(err)
     assert x == 1
-`,
-		},
-		{
-			name: "js",
-			path: "caught_exit.test.js",
-			liveAfterCatch: `test('live after catch', () => {
-  const x = 1;
-  try {
-    throw new Error('boom');
-  } catch (e) {
-  }
-  expect(x).toBe(1);
-});
-`,
-			deadInsideTry: `test('dead inside try', () => {
-  const x = 1;
-  try {
-    throw new Error('boom');
-    expect(x).toBe(1);
-  } catch (e) {
-  }
-});
-`,
-			uncondReturn: `test('uncond return', () => {
-  const x = 1;
-  return;
-  expect(x).toBe(1);
-});
-`,
-			opaqueHandlerCtrl: `test('opaque handler', () => {
-  const x = 1;
-  try {
-    throw new Error('boom');
-  } catch (e) {
-    handle(e);
-  }
-  expect(x).toBe(1);
-});
-`,
-		},
-		{
-			name: "ts",
-			path: "caught_exit.test.ts",
-			liveAfterCatch: `test('live after catch', () => {
-  const x: number = 1;
-  try {
-    throw new Error('boom');
-  } catch (e) {
-  }
-  expect(x).toBe(1);
-});
-`,
-			deadInsideTry: `test('dead inside try', () => {
-  const x: number = 1;
-  try {
-    throw new Error('boom');
-    expect(x).toBe(1);
-  } catch (e) {
-  }
-});
-`,
-			uncondReturn: `test('uncond return', () => {
-  const x: number = 1;
-  return;
-  expect(x).toBe(1);
-});
-`,
-			opaqueHandlerCtrl: `test('opaque handler', () => {
-  const x: number = 1;
-  try {
-    throw new Error('boom');
-  } catch (e) {
-    handle(e);
-  }
-  expect(x).toBe(1);
-});
 `,
 		},
 	}
@@ -617,32 +466,6 @@ func TestFM02CaughtExitReachability(t *testing.T) {
 		}
 		if hasRule(rep, "T409") || hasRule(probe, "P_UNREACHABLE") {
 			t.Errorf("go nonfatal: must not fire T409 or P_UNREACHABLE")
-		}
-	})
-
-	// PHP try { call(); self::fail(); } catch (\Error $e) { self::assertSame(...); }:
-	// fail() inside try must not mark the handler check unreachable or trigger T702.
-	t.Run("php/handler_check_after_try_fail_stays_reachable", func(t *testing.T) {
-		src := `<?php
-use PHPUnit\Framework\TestCase;
-class TryFailTest extends TestCase {
-    public function testPropagates(): void {
-        try {
-            runCall();
-            self::fail('Expected error');
-        } catch (\Throwable $e) {
-            self::assertSame('boom', $e->getMessage());
-        }
-    }
-}
-`
-		rep, probe := scanWithProbe(t, probePath, map[string]string{"TryFailTest.php": src})
-		requireSingleTest(t, "php/try_fail_handler", rep, true)
-		if !hasRule(probe, "P_REACHABLE") {
-			t.Errorf("php try/fail handler: expected P_REACHABLE")
-		}
-		if hasRule(rep, "T409") || hasRule(rep, "T702") || hasRule(probe, "P_UNREACHABLE") {
-			t.Errorf("php try/fail handler: must not fire T409/T702/P_UNREACHABLE (groups=%+v)", rep.Groups)
 		}
 	})
 
@@ -943,51 +766,6 @@ func TestFM02TryReturnFinallyReachability(t *testing.T) {
     finally:
         y = x
     assert y == 1
-`,
-		},
-		{
-			name: "js",
-			path: "try_ret.test.js",
-			uncondDeadOutside: `test('try ret dead', () => {
-  const x = 1;
-  try {
-    return;
-  } finally {
-    expect(x).toBe(1);
-  }
-  expect(x).toBe(2);
-});
-`,
-			condLiveOutside: `test('try cond live', () => {
-  const x = 1;
-  try {
-    if (ready()) {
-      return;
-    }
-  } finally {
-    expect(x).toBe(1);
-  }
-  expect(x).toBe(2);
-});
-`,
-			liveOnlyInFinally: `test('try ret finally live', () => {
-  const x = 1;
-  try {
-    return;
-  } finally {
-    expect(x).toBe(1);
-  }
-});
-`,
-			incompletePathCtrl: `test('try incomplete', () => {
-  const x = 1;
-  for (const item of items) {
-    if (item) {
-      return;
-    }
-  }
-  expect(x).toBe(1);
-});
 `,
 		},
 	}

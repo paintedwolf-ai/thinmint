@@ -4,11 +4,9 @@ pairs:
   rule: T405
   positive:
     expect: [match]
-    fails: LC07
     waits: "after the switch: what an unresolved call does to an object with two names"
   control:
     expect: [clear]
-    fails: LC07
     waits: "after the switch: what an unresolved call does to an object with two names"
   unknown:
     expect: [unknown]

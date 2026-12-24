@@ -69,45 +69,6 @@ func TestCallCompletionNeedsProof(t *testing.T) {
 	}
 }
 
-// Other languages reach the same decision through their own syntax.
-func TestImplicitThrowAcrossSurfaces(t *testing.T) {
-	js := func(ext, stmt string) map[string]string {
-		return map[string]string{
-			"prod." + ext:   "export function compute(x) { return x + 1; }\nexport function noop() {}\nexport function field(o) { return o.a.b; }\n",
-			"a.test." + ext: "import { compute, noop, field } from './prod';\ntest('a', () => {\n  const o = compute(1);\n  try { " + stmt + " return; } catch (e) {}\n  expect(compute(1)).toBe(2);\n});\n",
-		}
-	}
-	java := func(stmt string) map[string]string {
-		return map[string]string{
-			"Prod.java":  "public class Prod { public static int compute(int x) { return x + 1; } public static void noop() {} public static int first(int[] a) { return a[0]; } }\n",
-			"ATest.java": "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass ATest {\n  @Test void a() {\n    int[] arr = new int[0];\n    try { " + stmt + " return; } catch (Throwable e) {}\n    assertEquals(2, Prod.compute(1));\n  }\n}\n",
-		}
-	}
-	for _, tc := range []struct {
-		name    string
-		files   map[string]string
-		returns bool
-	}{
-		{"js member chain", js("js", "o.a.b;"), false},
-		{"js constructor", js("js", "new Missing();"), false},
-		{"js production member chain", js("js", "field(o);"), false},
-		{"js empty function", js("js", "noop();"), true},
-		{"ts await", js("ts", "const p = 1; p.q;"), false},
-		{"ts empty function", js("ts", "noop();"), true},
-		{"java indexing", java("int x = arr[0];"), false},
-		{"java production indexing", java("Prod.first(arr);"), false},
-		{"java empty method", java("Prod.noop();"), true},
-		{"java literal", java("int x = 1;"), true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			r := lossScan(t, nil, tc.files)
-			if got := hasRule(r, "T409"); got != tc.returns {
-				t.Errorf("later check reported unreachable=%v, want %v", got, tc.returns)
-			}
-		})
-	}
-}
-
 func TestExpectedFailureContracts(t *testing.T) {
 	for _, tc := range []struct {
 		name, manager, raised string

@@ -36,7 +36,7 @@ func TestUnregisteredSurfaceViolates(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "lifecycle"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	table := "framework: pytest\nsurfaces: [py]\nbind:\n  - {import: pytest}\nnames:\n  fail: {effect: fail}\n"
+	table := "framework: pytest\nsurfaces: [py]\nbind:\n  - {import: pytest}\nnames:\n  fail: {effect: failure}\n"
 	if err := os.WriteFile(filepath.Join(checksDir, "pytest.yaml"), []byte(table), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -48,5 +48,5 @@ func TestUnregisteredSurfaceViolates(t *testing.T) {
 	invariants.Part(c, "language surfaces", func() ([]string, error) { return []string{"go"}, nil })
 	result := invariants.Evaluate(c, rule)
 	snibtest.Expect(t, result, snibtest.Violates, 1)
-	snibtest.ExpectSite(t, result.Violations, "internal/frameworks/f.go", 3, "checks/pytest.yaml:py")
+	snibtest.ExpectSite(t, result.Violations, "internal/frameworks/f.go", 3, "pytest:py")
 }

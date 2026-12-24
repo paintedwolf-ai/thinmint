@@ -114,3 +114,133 @@ func settle(t *testing.T, id string, holds, open bool, message string) {
 		t.Error(message)
 	}
 }
+
+// TestUnmetSupportedExampleFailsVerification verifies that breaking a bundled
+// example on a live surface fails TestRuleExamples rather than silently
+// degrading reported support.
+func TestUnmetSupportedExampleFailsVerification(t *testing.T) {
+	plan := *pairPlan(t)
+	var broken query.Rule
+	found := false
+	for _, r := range plan.Rules {
+		for _, ex := range r.Examples {
+			if finished[ex.Surface] && ex.Expect == "match" {
+				broken = r
+				bad := ex
+				bad.Expect = "clear"
+				broken.Examples = []query.Example{bad}
+				found = true
+				break
+			}
+		}
+		if found {
+			break
+		}
+	}
+	if !found {
+		t.Fatal("no live-surface match example found in bundled rules")
+	}
+	plan.Rules = []query.Rule{broken}
+	rep, err := engine.TestRuleExamples(&plan, engine.Options{})
+	if err != nil {
+		t.Fatalf("TestRuleExamples failed: %v", err)
+	}
+	if len(rep.Failures) == 0 {
+		t.Fatalf("expected unmet supported example %s/%s to fail verification, got 0 failures", broken.ID, broken.Examples[0].Name)
+	}
+}
+
+// TestUnknownRemainsUnknownUnderNegation verifies end-to-end that an unknown
+// fact evaluates to unknown under both a positive rule and its negation.
+func TestUnknownRemainsUnknownUnderNegation(t *testing.T) {
+	const rulesYAML = `schema: thinmint.rules/v1
+rules:
+- id: P_POS_OP
+  title: Positive operator probe
+  scope: test
+  severity: low
+  select:
+    from: test.checks
+    as: c
+    where:
+      fact: [check_operator, c, equal]
+  examples:
+  - name: unmodeled_check
+    surface: py
+    expect: unknown
+    files:
+      test_u.py: |
+        def test_u(x):
+            assert check_custom(x)
+- id: P_NEG_OP
+  title: Negated operator probe
+  scope: test
+  severity: low
+  select:
+    from: test.checks
+    as: c
+    where:
+      not:
+        fact: [check_operator, c, equal]
+  examples:
+  - name: unmodeled_check
+    surface: py
+    expect: unknown
+    files:
+      test_u.py: |
+        def test_u(x):
+            assert check_custom(x)
+- id: P_POS_ROOT
+  title: Positive root failure probe
+  scope: test
+  severity: low
+  select:
+    from: test.checks
+    as: c
+    where:
+      fact: [root_failure, c]
+  examples:
+  - name: unresolved_exception
+    surface: py
+    expect: unknown
+    files:
+      test_u.py: |
+        import pytest
+        import pkg
+        def test_u():
+            with pytest.raises(pkg.CustomError):
+                work()
+- id: P_NEG_ROOT
+  title: Negated root failure probe
+  scope: test
+  severity: low
+  select:
+    from: test.checks
+    as: c
+    where:
+      not:
+        fact: [root_failure, c]
+  examples:
+  - name: unresolved_exception
+    surface: py
+    expect: unknown
+    files:
+      test_u.py: |
+        import pytest
+        import pkg
+        def test_u():
+            with pytest.raises(pkg.CustomError):
+                work()
+`
+	plan, err := query.Compile([]query.Source{{Name: "negation_probe.yaml", Data: []byte(rulesYAML)}}, engine.Registry())
+	if err != nil {
+		t.Fatalf("compile negation probes: %v", err)
+	}
+	rep, err := engine.TestRuleExamples(plan, engine.Options{})
+	if err != nil {
+		t.Fatalf("TestRuleExamples: %v", err)
+	}
+	if len(rep.Failures) > 0 {
+		t.Fatalf("unknown-under-negation probes failed: %+v", rep.Failures)
+	}
+}

@@ -167,17 +167,10 @@ test("closure", () => {
 }
 
 func TestAssumedCallReturnInText(t *testing.T) {
-	findingsByRule := func(r *engine.Report, ruleID string) []engine.Finding {
-		var out []engine.Finding
-		for _, g := range r.Groups {
-			for _, f := range g.Findings {
-				if f.Rule.ID == ruleID {
-					out = append(out, f)
-				}
-			}
-		}
-		return out
-	}
+	const resolvedFetch = `package p
+import "os"
+func fetch() []string { return os.Args[1:] }
+`
 
 	t.Run("unresolved_iterable_withholds", func(t *testing.T) {
 		files := map[string]string{
@@ -194,11 +187,15 @@ func TestRows(t *testing.T) {
 `,
 		}
 		r := lossScan(t, nil, files)
-		if r.Run.Tests != 1 {
-			t.Fatalf("expected TestRows to be discovered (Tests=1), got %d", r.Run.Tests)
+		if _, ok := diagnosticsByTest(r)["TestRows"]; !ok {
+			t.Fatalf("expected TestRows to be discovered, diagnostics=%+v", r.Diagnostics)
 		}
-		if r.Run.Unknown == 0 {
-			t.Fatalf("expected unresolved fetch() to record unknown, got Unknown=0")
+		facts, err := engine.InspectFacts(engine.Options{Workers: 1}, "rows_test.go::TestRows", "Loop", "")
+		if err != nil {
+			t.Fatalf("inspect TestRows: %v", err)
+		}
+		if len(facts.Entities) == 0 {
+			t.Fatalf("expected loop in TestRows to be discovered, got %+v", facts.Entities)
 		}
 		if found := t621Findings(r); len(found) != 0 {
 			t.Fatalf("expected unresolved fetch() to withhold T621, got %d findings", len(found))
@@ -207,21 +204,25 @@ func TestRows(t *testing.T) {
 
 	t.Run("unresolved_setup_assumed_to_return", func(t *testing.T) {
 		files := map[string]string{
-			"go.mod": "module example.com/p\n",
+			"go.mod":  "module example.com/p\n",
+			"prod.go": resolvedFetch,
 			"rows_test.go": `package p
 import "testing"
 func TestRows(t *testing.T) {
 	setup("start")
-	if 1 != 1 {
-		t.Fatal("never")
+	rows := fetch()
+	for _, row := range rows {
+		if row != "a" {
+			t.Fatal("mismatch")
+		}
 	}
 }
 `,
 		}
 		r := lossScan(t, nil, files)
-		found := findingsByRule(r, "T101")
+		found := t621Findings(r)
 		if len(found) != 1 {
-			t.Fatalf("expected 1 T101 finding after unresolved setup(), got %d (groups=%+v)", len(found), r.Groups)
+			t.Fatalf("expected 1 T621 finding after unresolved setup(), got %d", len(found))
 		}
 		hasSetup := false
 		for _, a := range found[0].Assumed {
@@ -242,22 +243,26 @@ func TestRows(t *testing.T) {
 
 	t.Run("resolved_setup_no_return_assumption", func(t *testing.T) {
 		files := map[string]string{
-			"go.mod": "module example.com/p\n",
+			"go.mod":  "module example.com/p\n",
+			"prod.go": resolvedFetch,
 			"rows_test.go": `package p
 import "testing"
 func setup(s string) {}
 func TestRows(t *testing.T) {
 	setup("start")
-	if 1 != 1 {
-		t.Fatal("never")
+	rows := fetch()
+	for _, row := range rows {
+		if row != "a" {
+			t.Fatal("mismatch")
+		}
 	}
 }
 `,
 		}
 		r := lossScan(t, nil, files)
-		found := findingsByRule(r, "T101")
+		found := t621Findings(r)
 		if len(found) != 1 {
-			t.Fatalf("expected 1 T101 finding after resolved setup(), got %d (groups=%+v)", len(found), r.Groups)
+			t.Fatalf("expected 1 T621 finding after resolved setup(), got %d", len(found))
 		}
 		for _, a := range found[0].Assumed {
 			if a.Name == "setup" {
@@ -265,4 +270,57 @@ func TestRows(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestAmbientMutationPreventsT622Bypass(t *testing.T) {
+	hasT622 := func(r *engine.Report) bool {
+		for _, g := range r.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID == "T622" {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	const prod = "def price(n):\n    return n + 1\n"
+	for name, tc := range map[string]struct {
+		body     string
+		wantT622 bool
+	}{
+		"pop_same_key_withholds": {
+			body:     "    os.environ.pop('CI', None)\n    if os.environ.get('CI'):\n        return\n    assert price(1) == 2\n",
+			wantT622: false,
+		},
+		"del_same_key_withholds": {
+			body:     "    del os.environ['CI']\n    if os.environ.get('CI'):\n        return\n    assert price(1) == 2\n",
+			wantT622: false,
+		},
+		"alias_pop_withholds": {
+			body:     "    env = os.environ\n    env.pop('CI', None)\n    if os.environ.get('CI'):\n        return\n    assert price(1) == 2\n",
+			wantT622: false,
+		},
+		"harmless_print_reports": {
+			body:     "    print('CI')\n    if os.environ.get('CI'):\n        return\n    assert price(1) == 2\n",
+			wantT622: true,
+		},
+		"unsetenv_reports": {
+			body:     "    os.unsetenv('CI')\n    if os.environ.get('CI'):\n        return\n    assert price(1) == 2\n",
+			wantT622: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := map[string]string{
+				"shop.py":       prod,
+				"test_price.py": "import os\nfrom shop import price\ndef test_price():\n" + tc.body,
+			}
+			r := lossScan(t, nil, files)
+			if _, ok := diagnosticsByTest(r)["test_price"]; !ok {
+				t.Fatalf("expected test_price to be discovered, diagnostics=%+v", r.Diagnostics)
+			}
+			if got := hasT622(r); got != tc.wantT622 {
+				t.Fatalf("%s: T622=%v, want %v (groups=%+v)", name, got, tc.wantT622, r.Groups)
+			}
+		})
+	}
 }

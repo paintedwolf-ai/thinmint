@@ -56,7 +56,7 @@ Inspect the catalog with `thinmint rules` and `thinmint predicates`. Inspect ext
 
 The [mixed-format example](examples/early-return) finds an early return that can skip checks on individual items. Explicit bundles replace the bundled rules and retain the predicate library. thinmint never discovers policy from a scanned checkout.
 
-Start with the [authoring guide](docs/authoring.md) and [analysis guide](docs/analysis.md). Use `thinmint languages` to check adapter support and `thinmint frameworks` to inspect [framework conventions](docs/frameworks.md).
+Start with the [authoring guide](docs/authoring.md) and [analysis guide](docs/analysis.md). Go and Python are currently supported; use `thinmint languages` to check surface status and `thinmint frameworks` to inspect [framework conventions](docs/frameworks.md).
 
 ## Develop
 

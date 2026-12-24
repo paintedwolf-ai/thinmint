@@ -4,13 +4,11 @@ pairs:
   rule: T408
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
     note: "test_own is a module of the tests"
   unknown:
     expect: [unknown]
-    fails: LC07
     note: "no source shows shop.limits"
 -- py/positive/shop/__init__.py --
 -- py/positive/shop/prices.py --
