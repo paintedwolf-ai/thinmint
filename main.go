@@ -19,7 +19,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-var usage = cli.Usage()
+var usage = errors.New(cli.Usage())
 
 // Keep control sequences from a checkout or policy out of terminals.
 func terminal(text string) string {
@@ -55,7 +55,11 @@ func (e unanalyzedError) Error() string {
 func main() {
 	err := run(os.Args[1:])
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "thinmint:", terminal(err.Error()))
+		if err == usage {
+			fmt.Fprintln(os.Stderr, usage)
+		} else {
+			fmt.Fprintln(os.Stderr, "thinmint:", terminal(err.Error()))
+		}
 		var ge gateError
 		if errors.As(err, &ge) {
 			os.Exit(1)
@@ -63,6 +67,31 @@ func main() {
 		os.Exit(2)
 	}
 }
+
+func commandFlags(name string, bindings *flag.FlagSet, options []cli.FlagSpec) *flag.FlagSet {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	for _, option := range options {
+		binding := bindings.Lookup(option.Name)
+		fs.Var(binding.Value, option.Name, option.Usage)
+		fs.Lookup(option.Name).DefValue = binding.DefValue
+	}
+	// Parse errors may contain raw command-line input. Only the explicit
+	// help path can print trusted defaults directly.
+	fs.SetOutput(io.Discard)
+	fs.Usage = func() {}
+	return fs
+}
+
+func parseFlags(fs *flag.FlagSet, args []string) error {
+	err := fs.Parse(args)
+	if err == flag.ErrHelp {
+		fs.SetOutput(os.Stderr)
+		fmt.Fprintln(os.Stderr, "Usage of", fs.Name()+":")
+		fs.PrintDefaults()
+	}
+	return err
+}
+
 func run(args []string) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "help" || args[0] == "-h" {
 		fmt.Println(usage)
@@ -71,7 +100,7 @@ func run(args []string) error {
 	cmd := args[0]
 	spec, ok := cli.Lookup(cmd)
 	if !ok {
-		return errors.New(usage)
+		return usage
 	}
 	if cmd == "version" {
 		if len(args) > 1 {
@@ -84,37 +113,69 @@ func run(args []string) error {
 		info, _ := debug.ReadBuildInfo()
 		return writeVersion(os.Stdout, info, plan.Digest)
 	}
-	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	bindings := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	var o engine.Options
-	path := fs.String("rules-file", "", cli.FlagUsage("rules-file"))
-	tables := fs.String("frameworks-file", "", cli.FlagUsage("frameworks-file"))
-	ackPath := fs.String("acknowledged", "", cli.FlagUsage("acknowledged"))
-	gate := fs.Bool("gate", false, cli.FlagUsage("gate"))
-	format := fs.String("format", "text", cli.FlagUsage("format"))
-	entityFilter := fs.String("entity", "", cli.FlagUsage("entity"))
-	factFilter := fs.String("fact", "", cli.FlagUsage("fact"))
-	diffMode := fs.Bool("diff", false, cli.FlagUsage("diff"))
-	byOrder := fs.String("by", "entity", cli.FlagUsage("by"))
-	fs.IntVar(&o.Workers, "workers", 0, cli.FlagUsage("workers"))
-	fs.IntVar(&o.Limit, "limit", 0, cli.FlagUsage("limit"))
-	fs.BoolVar(&o.Direct, "direct", false, cli.FlagUsage("direct"))
-	fs.StringVar(&o.Base, "changed", "", cli.FlagUsage("changed"))
-	fs.StringVar(&o.Severity, "severity", "low", cli.FlagUsage("severity"))
-	fs.Func("rule", cli.FlagUsage("rule"), func(id string) error { o.Rules = append(o.Rules, id); return nil })
-	if err := fs.Parse(args[1:]); err != nil {
+	path := bindings.String("rules-file", "", "")
+	tables := bindings.String("frameworks-file", "", "")
+	ackPath := bindings.String("acknowledged", "", "")
+	gate := bindings.Bool("gate", false, "")
+	format := bindings.String("format", "text", "")
+	entityFilter := bindings.String("entity", "", "")
+	factFilter := bindings.String("fact", "", "")
+	diffMode := bindings.Bool("diff", false, "")
+	byOrder := bindings.String("by", "entity", "")
+	bindings.IntVar(&o.Workers, "workers", 0, "")
+	bindings.IntVar(&o.Limit, "limit", 0, "")
+	bindings.BoolVar(&o.Direct, "direct", false, "")
+	bindings.StringVar(&o.Base, "changed", "", "")
+	bindings.StringVar(&o.Severity, "severity", "low", "")
+	bindings.Func("rule", "", func(id string) error { o.Rules = append(o.Rules, id); return nil })
+	fs := commandFlags(cmd, bindings, spec.Flags)
+	if err := parseFlags(fs, args[1:]); err != nil {
 		if err == flag.ErrHelp {
 			return nil
 		}
 		return err
 	}
 	rest := fs.Args()
+	allowed := spec.Options(rest)
+	var rejected error
+	fs.Visit(func(f *flag.Flag) {
+		if !slices.ContainsFunc(allowed, func(option cli.FlagSpec) bool { return option.Name == f.Name }) {
+			rejected = fmt.Errorf("--%s does not apply to this %s request", f.Name, cmd)
+		}
+	})
+	if rejected != nil {
+		return rejected
+	}
+	if cmd == "rules" && len(rest) > 0 && (rest[0] == "test" || rest[0] == "reference") {
+		sub := commandFlags("rules "+rest[0], bindings, allowed)
+		if err := parseFlags(sub, rest[1:]); err != nil {
+			if err == flag.ErrHelp {
+				return nil
+			}
+			return err
+		}
+		rest = append([]string{rest[0]}, sub.Args()...)
+	}
+	if len(spec.Formats) > 0 && !spec.SupportsFormat(*format) {
+		return fmt.Errorf("invalid format %q", *format)
+	}
+	if cmd == "explain" && len(rest) > 0 && strings.Contains(rest[0], "::") {
+		if len(o.Rules) != 1 || len(rest) != 1 {
+			return errors.New("explain requires one --rule and one PATH::TEST")
+		}
+		if *format != "text" && *format != "json" {
+			return fmt.Errorf("invalid format %q for explain --rule", *format)
+		}
+	}
 	conventions, err := frameworks.Extended(*tables)
 	if err != nil {
 		return err
 	}
 	if cmd == "frameworks" {
 		if len(rest) > 0 {
-			return errors.New(usage)
+			return usage
 		}
 		fmt.Print(describeFrameworks(conventions))
 		return nil
@@ -161,10 +222,7 @@ func run(args []string) error {
 	}
 	if cmd == "languages" {
 		if len(rest) > 0 {
-			return errors.New(usage)
-		}
-		if !spec.SupportsFormat(*format) {
-			return fmt.Errorf("invalid format")
+			return usage
 		}
 		plan, err := compile("", false)
 		if err != nil {
@@ -187,20 +245,10 @@ func run(args []string) error {
 		return nil
 	}
 	if cmd == "rules" && len(rest) >= 1 && rest[0] == "reference" {
-		order := *byOrder
 		if len(rest) > 1 {
-			sub := flag.NewFlagSet("rules reference", flag.ContinueOnError)
-			sub.StringVar(&order, "by", order, cli.FlagUsage("by"))
-			if err := sub.Parse(rest[1:]); err != nil {
-				if err == flag.ErrHelp {
-					return nil
-				}
-				return err
-			}
-			if len(sub.Args()) > 0 {
-				return errors.New(usage)
-			}
+			return usage
 		}
+		order := *byOrder
 		if order != "entity" && order != "question" {
 			return fmt.Errorf("invalid --by value %q (expected entity or question)", order)
 		}
@@ -220,20 +268,12 @@ func run(args []string) error {
 		return nil
 	}
 	if cmd == "rules" && len(rest) >= 1 && rest[0] == "test" {
-		sub := flag.NewFlagSet("rules test", flag.ContinueOnError)
-		subFormat := sub.String("format", *format, "text or json")
-		subRulesFile := sub.String("rules-file", *path, "YAML/JSON bundle path")
-		sub.Func("rule", cli.FlagUsage("rule"), func(id string) error { o.Rules = append(o.Rules, id); return nil })
-		if err := sub.Parse(rest[1:]); err != nil {
-			return err
-		}
-		*format = *subFormat
-		if !spec.SupportsFormat(*format) {
-			return fmt.Errorf("invalid format %q", *format)
-		}
-		testPath := *subRulesFile
-		subRest := sub.Args()
+		testPath := *path
+		subRest := rest[1:]
 		if len(subRest) == 1 {
+			if testPath != "" {
+				return errors.New("specify one rule bundle path")
+			}
 			testPath = subRest[0]
 		} else if len(subRest) > 1 {
 			return errors.New("rules test takes at most one path")
@@ -291,7 +331,7 @@ func run(args []string) error {
 		if len(rest) == 2 && rest[0] == "show" {
 			id = rest[1]
 		} else if len(rest) > 0 {
-			return errors.New(usage)
+			return usage
 		}
 		out, err := plan.Describe(cmd, id)
 		if err == nil {
@@ -320,9 +360,6 @@ func run(args []string) error {
 		}
 		o.Explain = rest[0]
 		rest = rest[1:]
-	}
-	if !spec.SupportsFormat(*format) {
-		return fmt.Errorf("invalid format")
 	}
 	var acks map[string]string
 	var baseAcks map[string]string

@@ -85,6 +85,28 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 	}
 	filePath = filepath.ToSlash(filepath.Clean(filePath))
 
+	// Empty collections are valid filters even if this test has no such item.
+	byKind := map[string][]inspectItem{
+		"Test": nil, "Check": nil, "Operation": nil, "Value": nil, "Path": nil, "Loop": nil, "Unknown": nil, "Effect": nil, "ConstraintObservation": nil,
+	}
+	kinds := slices.Sorted(mapsKeys(byKind))
+	if entityFilter != "" && !slices.ContainsFunc(kinds, func(k string) bool { return strings.EqualFold(k, entityFilter) }) {
+		return nil, fmt.Errorf("unknown entity %q (choose %s)", entityFilter, strings.Join(kinds, ", "))
+	}
+	reg := Registry()
+	if factFilter != "" {
+		sig := reg.Facts[factFilter]
+		if len(sig) == 0 {
+			return nil, fmt.Errorf("unknown fact %q", factFilter)
+		}
+		if _, ok := byKind[sig[0]]; !ok {
+			return nil, fmt.Errorf("fact %q cannot be inspected on a declaration", factFilter)
+		}
+		if entityFilter != "" && !strings.EqualFold(sig[0], entityFilter) {
+			return nil, fmt.Errorf("fact %q requires --entity %s", factFilter, sig[0])
+		}
+	}
+
 	conventions := o.Frameworks
 	if conventions == nil {
 		conventions = frameworks.Builtin()
@@ -106,7 +128,6 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 		return nil, fmt.Errorf("test %q not found in %s", testName, filePath)
 	}
 
-	reg := Registry()
 	a := newArena()
 	testNode := a.wrap(match)
 
@@ -123,7 +144,6 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 	// Collect all primary entities before evaluating facts so relational facts
 	// can evaluate against all target entities regardless of entityFilter.
 	var allItems []inspectItem
-	byKind := map[string][]inspectItem{}
 	register := func(item inspectItem) {
 		item.ref = fmt.Sprintf("%s#%d", item.kind, item.index)
 		allItems = append(allItems, item)
