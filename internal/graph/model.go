@@ -41,7 +41,6 @@ type Test struct {
 	Paths                 []*Path
 	Regions               []*Region
 	Exits                 []*Exit
-	Flows                 []*FlowEdge
 	Parameters            []*Value
 	Cost                  Cost
 	checkOrder            map[*Check]int
@@ -82,12 +81,6 @@ type Exit struct {
 	Implicit      bool    // raised by a call or expression, with no throw statement
 	Certain       bool    // it happens whenever control gets here
 	GoesOn        *Region // of a caught exit on a path: where the code runs that comes next
-}
-
-// FlowEdge is a direct value-flow edge between two tracked values.
-type FlowEdge struct {
-	From, To *Value
-	Kind     string // def_use, arg_param, receiver_member, result_consumer
 }
 
 // bodyControlIncomplete reports whether t has a DeclarationExtent unknown that

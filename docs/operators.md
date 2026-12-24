@@ -19,7 +19,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `Effect`  subject Value
 - `Exit`  region Region
 - `Family`  cases []Case, pairs []CasePair
-- `FlowEdge`  from Value, to Value
 - `Loop`  checks []Check, element Value, sources []Value
 - `LoopVisit`  iterations Count, loop Loop
 - `Loss`  after []ConstraintObservation, before ConstraintObservation
@@ -27,7 +26,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `Path`  assumptions []Operation, checks []Check, compared Value, constant Value, exits []Exit, guard Value, operations []Operation, regions []Region, visits []LoopVisit
 - `Region`  checks []Check, exits []Exit, operations []Operation, parent Region
 - `Slice`  leaves []Value, operations []Operation, values []Value
-- `Test`  arguments []Value, checked_operations []Operation, checks []Check, constraints []ConstraintObservation, exits []Exit, flows []FlowEdge, loops []Loop, operations []Operation, patches []Operation, paths []Path, regions []Region, results []Value, subjects []Value, unknowns []Unknown, values []Value
+- `Test`  arguments []Value, checked_operations []Operation, checks []Check, constraints []ConstraintObservation, exits []Exit, loops []Loop, operations []Operation, patches []Operation, paths []Path, regions []Region, results []Value, subjects []Value, unknowns []Unknown, values []Value
 - `Unknown`  call Operation, reach []Value
 - `Value`  arguments []Value, dependencies []Value, iterable Value, origin Operation
 
@@ -37,7 +36,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `EffectSubstitute(omit_write)`
 - `ExitKind(return, throw, fail, skip, break, continue)`
 - `FamilySubstitute(argument, constant, empty, success)`
-- `FlowKind(def_use, arg_param, receiver_member, result_consumer)`
 - `ObservationKind(execution, presence, type, cardinality, membership, projection, equality, relationship, effect)`
 - `OperatorKind(equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert)`
 - `QuantifierKind(all, any)`
@@ -90,7 +88,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `explicit_failure(Test)` — A modeled path ends in the test's own explicit failure or uncaught throw statement, including one inside a resolved helper. (unknown when: body control flow is incomplete, no paths are modeled, or the test takes a value apart that may have another number of parts) [shown on: go, py]
 - `fallible(Operation)` — Operation is not known total or mock setup, so it may raise or panic. (unknown when: never)
 - `file_constant(Test, Value)` — A single constant satisfies the value's checks across the test file. (unknown when: constraints cannot be lowered or candidate budget is exhausted) [shown on: go, py]
-- `flow_kind(FlowEdge, FlowKind)` — Direct value-flow edge has the named kind (def_use, arg_param: actual argument to call site, receiver_member, result_consumer). (unknown when: never)
 - `flows_to(Value, Value)` — First value flows transitively to the second value within the bounded slice. (unknown when: flow passes only through an unresolved call, or the backward slice hits an unknown value or the 4096-node bound) [shown on: go, py]
 - `has_controls(Check)` — Check is guarded by one or more control conditions. (unknown when: never) [shown on: go, py]
 - `has_subject(Effect)` — Side effect targets a modeled subject value. (unknown when: never) [shown on: go, py]
@@ -136,7 +133,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `single_operand(Check)` — Check has exactly one modeled operand. (unknown when: never) [shown on: go, py]
 - `size(Value)` — Value is the length or size projection of a collection or string. (unknown when: size projection receiver or standard binding cannot be established) [shown on: go, py]
 - `skipped(Test)` — Test declaration is unconditionally marked skipped. (unknown when: never) [shown on: go, py]
-- `testing_handle(Value)` — Value is a resolved framework testing handle parameter (such as *testing.T). (unknown when: never) [shown on: go]
+- `testing_handle(Value)` — Value is a resolved framework testing handle parameter (such as *testing.T). (unknown when: never)
 - `text(Value)` — Value has statically established text/string type. (unknown when: the value's type is not established) [shown on: go, py]
 - `total(Operation)` — Operation is summarized as returning normally without throwing. (unknown when: callee body or summary is unresolved) [shown on: go, py]
 - `true_literal(Value)` — Value is the boolean literal true. (unknown when: never) [shown on: py]
