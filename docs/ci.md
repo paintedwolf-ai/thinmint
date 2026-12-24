@@ -9,7 +9,7 @@ the repository.
 The bundled catalog is advisory, even with `--gate`. No bundled finding
 can cause exit `1`, regardless of priority. To block on findings, pass
 `--gate` and a trusted `--rules-file` policy containing rules with `gate: true`.
-This policy replaces the catalog. With either catalog, `--gate` also checks
+This policy replaces the bundled rules and keeps the bundled predicates. With either catalog, `--gate` also checks
 whether requested paths were analyzed.
 
 ### Exit Status
@@ -17,7 +17,7 @@ whether requested paths were analyzed.
 | Exit code | Meaning |
 |---|---|
 | `0` | Neither failure condition below occurred. A scan can still contain findings and incomplete tests. |
-| `1` | `--gate` was requested and a complete declaration has an unacknowledged `cannot_fail` finding without assumptions from a rule declaring `gate: true` is present (under `--changed BASE`, only findings [proven absent](analysis.md#finding-identity) at `BASE` fail the gate). |
+| `1` | `--gate` was requested and a complete declaration has an unacknowledged `cannot_fail` finding without assumptions from a rule declaring `gate: true` (under `--changed BASE`, only findings [proven absent](analysis.md#finding-identity) at `BASE` fail the gate). |
 | `2` | Invalid arguments, unknown revision, unreadable rules or acknowledgements, or fatal I/O error. Also `--gate` with a named path that [was not analyzed](analysis.md#paths) (including an explicitly named unsupported file or a wholly unsupported directory/checkout), a supported test file in scope whose tests could not be parsed or read, or a changed supported file with lost discovery under `--changed` (even if other paths were clean). |
 
 A proven gate failure takes precedence over an unanalyzed path, so a run with both
@@ -99,16 +99,13 @@ from the **base** revision so a pull request cannot silence its own findings.
 ```yaml
 - name: Verify thinmint binary digest
   run: echo "<sha256-digest>  ./thinmint" | sha256sum -c -
-- name: Extract base policy and acknowledgements
+- name: Gate changed tests with base policy
+  shell: bash
   run: |
+    ack_args=()
     git show "${{ github.event.pull_request.base.sha }}:.ci/thinmint-rules.yaml" > "$RUNNER_TEMP/thinmint-rules.yaml"
     if git cat-file -e "${{ github.event.pull_request.base.sha }}:.ci/thinmint-ack.yaml" 2>/dev/null; then
       git show "${{ github.event.pull_request.base.sha }}:.ci/thinmint-ack.yaml" > "$RUNNER_TEMP/base-ack.yaml"
-    fi
-- name: Gate changed tests
-  run: |
-    ack_args=()
-    if [ -f "$RUNNER_TEMP/base-ack.yaml" ]; then
       ack_args=(--acknowledged "$RUNNER_TEMP/base-ack.yaml")
     fi
     if ./thinmint scan \
