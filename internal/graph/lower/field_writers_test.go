@@ -108,3 +108,45 @@ func TestState(t *testing.T) {
 	}
 	return tests[0]
 }
+
+// A possible write to a local field does not give the parent a reference
+// to its child's result. Storing the result on a shared object does.
+func TestSubtestFieldResults(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		shared     bool
+	}{
+		{"local", `t.Run("row",func(t *testing.T){ x:=produce(1); if x!=1{ t.Error(x) } })`, false},
+		{"shared", `var box Item
+ t.Run("row",func(t *testing.T){ box.N=produce(1) })
+ if box.N!=1{ t.Error(box.N) }`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			family := lowerSource(t, map[string]string{
+				"item.go": `package example
+type Item struct{ N int }
+func produce(n int)int{ var x Item; x.N=n; return x.N }`,
+				"item_test.go": `package example
+import ("testing"; "opaque/source")
+func TestItem(t *testing.T){
+ if source.Flag(){
+ ` + tc.body + `
+ }
+}`,
+			})
+			if len(family) != 2 || family[0].Name != "TestItem" || family[1].Name != "TestItem/row" {
+				t.Fatal("missing parent or child")
+			}
+			parent, child := family[0], family[1]
+			if len(child.Operations) != 1 || child.Operations[0].Name != "produce" {
+				t.Fatal("missing child call")
+			}
+			if slices.Contains(parent.Operations, child.Operations[0]) != tc.shared {
+				t.Fatalf("unexpected parent access to child result, shared=%v", tc.shared)
+			}
+			if len(parent.Checks)+len(child.Checks) != 1 || (len(parent.Checks) == 1) != tc.shared || len(parent.Elsewhere) != 0 {
+				t.Fatalf("wrong check ownership, parent %d child %d borrowed %d", len(parent.Checks), len(child.Checks), len(parent.Elsewhere))
+			}
+		})
+	}
+}
