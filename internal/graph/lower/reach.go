@@ -15,14 +15,14 @@ type origin struct {
 	inside bool
 }
 
-// mark notes a change once. That a value itself changed says more than that
-// something in it did.
+// A whole-object change includes its contents for arguments and receivers.
+// A variable can lose its binding, so keep writes through its members distinct.
 func (b *summarizer) mark(c changing) {
 	c.at, c.maybe = b.at, c.maybe || b.unsure
 	whole := c
 	whole.inside = false
 	for i, o := range b.out.changes {
-		if o.same(whole) || o.same(c) {
+		if o.same(c) || c.of != aVariable && o.same(whole) {
 			if o.maybe && !c.maybe {
 				b.out.changes[i] = c
 			}
