@@ -17,7 +17,7 @@ type double struct {
 	at     *slot            // the binding, or nil for a double that replaces nothing
 	value  *graph.Value     // what stands there
 	first  *graph.Value     // what stood there when it was made
-	before *graph.Value     // what stood there when it began
+	before *slot            // pending restoration on each path
 	by     *graph.Value     // the object it was made through, which can end it
 	during string
 	away   string    // the full name of what it replaces, if that is outside the project
@@ -251,7 +251,10 @@ func (w stage) begin(d *double) {
 	if d.scope {
 		return
 	}
-	d.before = w.now.env.get(d.at)
+	if d.before == nil {
+		d.before = &slot{at: w.nextSlot()}
+	}
+	w.set(d.before, w.now.env.get(d.at))
 	if !slices.Contains(w.standing.in[d.at], d) {
 		w.stands(d)
 		w.standing.begun = append(w.standing.begun, d)
@@ -267,14 +270,22 @@ func (w stage) stands(d *double) {
 	}
 }
 
-// end puts back what stood there before. On a path where the double never
-// began, that is what stands there already.
+// An undo consumes the saved binding. Repeating it must leave later
+// assignments and replacements from another owner alone.
 func (w stage) end(d *double) {
 	for _, x := range slices.Backward(d.within) {
 		w.end(x)
 	}
-	if d.before != nil {
-		w.set(d.at, d.before)
+	if d.before == nil {
+		return
+	}
+	if v := w.now.env.get(d.before); v != nil {
+		if v.Kind == graph.JoinKind {
+			// Some paths may already have consumed the restoration.
+			v = w.joined([]*graph.Value{v, w.now.env.get(d.at)})
+		}
+		w.set(d.at, v)
+		w.set(d.before, nil)
 	}
 }
 

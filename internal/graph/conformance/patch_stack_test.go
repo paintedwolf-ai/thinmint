@@ -60,3 +60,65 @@ def monkeypatch(monkeypatch):
 		})
 	}
 }
+
+// Repeating undo consumes only registrations made since the preceding undo.
+func TestRepeatUndo(t *testing.T) {
+	const setup = "monkeypatch.setattr(shop, 'price', Mock(return_value=3))"
+	const assign = "shop.price = lambda n: str(n)\n    monkeypatch.undo()\n    assert shop.price(6) == "
+	const patch = "with patch('shop.price', return_value=9):\n        "
+	const second = "monkeypatch.undo()\n    "
+	for _, tc := range []struct{ name, body, want string }{
+		{"pending write", assign + "7", "original"},
+		{"later write", second + assign + "'6'", "assigned"},
+		{"independent stack", second + patch + "monkeypatch.undo()\n        assert shop.price(6) == 9", "other"},
+		{"new registration", second + setup + "\n    monkeypatch.undo()\n    assert shop.price(6) == 7", "original"},
+		{"nested", second + patch + setup + "\n        monkeypatch.undo()\n        assert shop.price(6) == 9", "other"},
+		{"conditional", "if FLAG:\n        monkeypatch.undo()\n    " + patch + "monkeypatch.undo()\n        assert shop.price(6) > 5", "open"},
+	} {
+		for scope, src := range map[string]string{
+			"fixture": "@pytest.fixture(autouse=True)\ndef install(monkeypatch):\n    " + setup + "\n    yield\n\ndef test_price(monkeypatch):\n    ",
+			"direct":  "def test_price(monkeypatch):\n    " + setup + "\n    ",
+		} {
+			t.Run(scope+"/"+tc.name, func(t *testing.T) {
+				g := lowered(t, map[string]string{
+					"shop.py":      "def price(n):\n    return n + 1\n",
+					"test_shop.py": "import pytest, shop\nfrom unittest.mock import Mock, patch\nfrom settings import FLAG\n" + src + tc.body + "\n",
+				})
+				if g.Failed() || len(g.Checks) != 1 || len(g.Checks[0].Operands) == 0 {
+					t.Fatal("missing check")
+				}
+				checked := g.Checks[0].Operands[0].Origin
+				if checked == nil {
+					t.Fatal("missing checked operation")
+				}
+				var answered *graph.Operation
+				var possible bool
+				for _, op := range g.Operations {
+					if r := op.Replacement; r != nil {
+						possible = possible || slices.Contains(r.Possible, checked)
+						if slices.Contains(r.Answered, checked) {
+							if answered != nil {
+								t.Fatal("two patches supplied the same call")
+							}
+							answered = op
+						}
+					}
+				}
+				got := ""
+				switch {
+				case possible && answered == nil:
+					got = "open"
+				case answered != nil && !possible && checked.Configuration != nil && checked.Configuration.Span == answered.Span:
+					got = "other"
+				case answered == nil && checked.Production && checked.Target != "":
+					got = "original"
+				case answered == nil && checked.Line < g.Checks[0].Line:
+					got = "assigned"
+				}
+				if got != tc.want {
+					t.Fatalf("checked %s at %d, want %s", got, checked.Line, tc.want)
+				}
+			})
+		}
+	}
+}
