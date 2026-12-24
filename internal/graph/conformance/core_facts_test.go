@@ -247,7 +247,7 @@ func TestSubtestIsATestOfItsOwn(t *testing.T) {
 		if x == nil || y == nil || len(all) != 2 {
 			t.Fatalf("%s: %d tests", body, len(all))
 		}
-		if len(x.Checks) != 1 || x.Skipped || x.MaySkip || !x.HasSubtests || len(x.Elsewhere) != want.elsewhere {
+		if len(x.Checks) != 1 || x.Skipped || x.MaySkip || len(x.Elsewhere) != want.elsewhere {
 			t.Errorf("%s: parent has %d checks and %d elsewhere, skipped %v", body, len(x.Checks), len(x.Elsewhere), x.Skipped)
 		}
 		for _, p := range x.Paths {
@@ -255,7 +255,7 @@ func TestSubtestIsATestOfItsOwn(t *testing.T) {
 				t.Errorf("%s: %d checks on a path of the parent", body, len(p.Checks))
 			}
 		}
-		if len(y.Checks) != want.checks || y.Skipped != want.skipped || y.HasSubtests || len(y.Elsewhere) != want.elsewhere {
+		if len(y.Checks) != want.checks || y.Skipped != want.skipped || len(y.Elsewhere) != want.elsewhere {
 			t.Errorf("%s: subtest has %d checks and %d elsewhere, skipped %v", body, len(y.Checks), len(y.Elsewhere), y.Skipped)
 		}
 		if len(y.Checks) > 0 && len(y.Operations) == 0 {

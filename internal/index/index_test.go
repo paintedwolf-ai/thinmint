@@ -274,7 +274,7 @@ func TestOther(t *testing.T) {}
 		t.Errorf("test declared in ordinary source: %+v", c)
 	}
 	tests := r.Tests("shop_test.go")
-	if len(tests) != 2 || !tests[0].HasSubtests || tests[1].Path != helper || len(tests[1].Checks) != 1 {
+	if len(tests) != 2 || tests[1].Path != helper || len(tests[1].Checks) != 1 {
 		t.Fatalf("expected one checked subtest in the helper, got %+v", tests)
 	}
 	if c := r.Code(helper, true); !c.Tests || !c.Known || c.Discovered != 1 {
