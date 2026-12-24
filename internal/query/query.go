@@ -65,6 +65,7 @@ type Rule struct {
 	Advice         string            `json:"advice"`
 	AdviceVariants map[string]string `json:"advice_variants,omitempty"`
 	Witness        string            `json:"witness"`
+	Unsupported    map[string]string `json:"unsupported,omitempty"`
 	Examples       []Example         `json:"examples,omitempty"`
 	Span           Span              `json:"span"`
 }

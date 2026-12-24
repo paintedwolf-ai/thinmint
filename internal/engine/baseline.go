@@ -42,7 +42,7 @@ func (f *revisionFile) related(scope string, t *graph.Test) []*graph.Test {
 
 func (f *revisionFile) arena() *arena {
 	a := newArena()
-	a.domains, a.fileTests, a.tracked = f.domains, f.tests, f.snapshot.tracked
+	a.domains, a.fileTests = f.domains, f.tests
 	return a
 }
 

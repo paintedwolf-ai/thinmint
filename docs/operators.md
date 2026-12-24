@@ -60,7 +60,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `ambient(Value)` — Value is an environment variable or platform flag, or is computed from one in the test. (unknown when: a call that the value comes from is not resolved, or the test may have set the variable) [shown on: go, py]
 - `binary_operands(Check)` — Check has exactly two modeled operands. (unknown when: never) [shown on: go, py]
 - `binds_caught(Check)` — Expected-failure check binds the caught failure value to a local variable for follow-up inspection. (unknown when: never)
-- `block_region(Region)` — Region wraps a multi-statement expected-failure block (e.g., with-statement scope). (unknown when: never) [shown on: py]
+- `block_region(Region)` — Region wraps a multi-statement expected-failure block (e.g., with-statement scope). (unknown when: never)
 - `boolean(Value)` — Value has statically established boolean type. (unknown when: never) [shown on: go, py]
 - `calls_resolved(Test)` — Every call the test makes, and every call inside those, is resolved, so none can hide a check. (unknown when: any call is unresolved or only partly resolved, or a construct or declaration that can hide a call is opaque) [shown on: go, py]
 - `check_kind(Check, ObservationKind)` — Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect). (unknown when: check is an unmodeled condition) [shown on: py]
@@ -111,12 +111,14 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `observations_complete(Operation)` — Every downstream use of the operation's result is modeled with no unresolved helper receiving it. (unknown when: an unresolved helper receives the operation's result or declaration has construct-wide unknowns) [shown on: go, py]
 - `observes_effect(Check, Operation)` — Check observes state modified by the operation's side effect. (unknown when: effect target or check subject is unresolved)
 - `on_modeled_path(Test, Check)` — Check executes on at least one modeled control-flow path before any construct unknown. (unknown when: body control flow is incomplete, no paths are modeled, or whether a path gets to the check is not known) [shown on: go, py]
+- `parameterized(Test)` — Test is one parameterized row of a table or parametrized declaration. (unknown when: never)
 - `possibly_empty_iterable(Value)` — Iterable value can be empty at runtime according to static iteration bounds. (unknown when: iterable cardinality is unmodeled) [shown on: go, py]
 - `precedes_in_region(Exit, Check)` — Control-flow exit precedes the check within its region or an enclosing active region. (unknown when: check owner is missing) [shown on: go, py]
 - `production(Operation)` — Operation calls production (non-test, non-helper) code. (unknown when: target identity is unresolved) [shown on: go, py]
 - `production_value(Value)` — Value comes from the code under test: a call gave it or a module holds it, also if the test computed with it. (unknown when: a call that the value comes from is not resolved, or no source shows what a name stands for) [shown on: go, py]
 - `pure(Operation)` — Operation has no modeled observable side effects. (unknown when: callee body or summary is unresolved) [shown on: go, py]
 - `quantifier_kind(Value, QuantifierKind)` — Value is a universal or existential quantifier expression (all or any). (unknown when: value is unknown) [shown on: go, py]
+- `region_contains(Region, Region)` — First region is a strict ancestor of the second region. (unknown when: never)
 - `region_encloses(Region, Check)` — Region directly contains or encloses the check without crossing a handler or cleanup boundary. (unknown when: check owner is missing)
 - `region_kind(Region, RegionKind)` — Region has the named structural kind (body, branch, loop, handler, cleanup, expected_failure, detached, uninvoked). (unknown when: a branch on what a recovered failure gives may run without one, or nothing says whether a function runs) [shown on: py]
 - `replaces(Operation, Operation)` — First operation patches or replaces the target of the second operation. (unknown when: target resolution is incomplete) [shown on: py]
@@ -143,7 +145,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `unknown_reaches(Unknown, Value)` — Unknown entity reaches the given value directly or through value flow. (unknown when: unknown has construct or declaration extent, or target value flow is incomplete)
 - `weak_part(ConstraintObservation)` — Constraint observation says only presence, type or size of a part of the operation's result. (unknown when: never)
 - `wide_tolerance(Test, Check)` — Approximate numeric check uses a tolerance wide enough to admit zero or an input argument. (unknown when: tolerance or subject value cannot be evaluated) [shown on: go, py]
-- `wildcard(Value)` — Value is a wildcard or any-argument matcher in an interaction assertion. (unknown when: never) [shown on: py]
 
 ## Witnesses and allowed subjects
 

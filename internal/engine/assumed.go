@@ -50,9 +50,7 @@ func (a *arena) assumed(data any, proof []query.Step, cases []*graph.Test) []gra
 		out = append(out, t.Assumed...)
 	}
 	slices.SortFunc(out, func(a, b graph.Assumption) int {
-		return cmp.Or(cmp.Compare(a.Span.Path, b.Span.Path), cmp.Compare(a.Span.Line, b.Span.Line), cmp.Compare(a.Reason, b.Reason), cmp.Compare(a.Name, b.Name), cmp.Compare(a.Span.Start, b.Span.Start))
+		return cmp.Or(cmp.Compare(a.Span.Path, b.Span.Path), cmp.Compare(a.Span.Start, b.Span.Start), cmp.Compare(a.Reason, b.Reason), cmp.Compare(a.Name, b.Name))
 	})
-	return slices.CompactFunc(out, func(a, b graph.Assumption) bool {
-		return a.Span.Path == b.Span.Path && a.Span.Line == b.Span.Line && a.Reason == b.Reason && a.Name == b.Name
-	})
+	return slices.Compact(out)
 }

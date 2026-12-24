@@ -21,7 +21,7 @@ type rulePair struct {
 }
 
 func pythonCase(body string) string {
-	return "from lib import bump, tag, enable, allowed, choose, scale\n\ndef test_case():\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n"
+	return "from lib import bump, tag, enable, allowed, choose, scale, fetch\n\ndef test_case():\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n"
 }
 func example(id, weak, control string) rulePair {
 	return rulePair{id, "test_" + id + ".py", "", pythonCase(weak), pythonCase(control)}
@@ -30,7 +30,7 @@ func rulePairs() []rulePair {
 	revision := func(id, base, weak, control string) rulePair {
 		c := example(id, weak, control)
 		// Keep semantically identical revision controls in the direct edit set.
-		c.base = strings.Replace(pythonCase(base), "def test_case", "def  test_case", 1)
+		c.base = pythonCase("_ = 0\n" + base)
 		return c
 	}
 	family := func(id, first, weak, control string) rulePair {
@@ -54,17 +54,17 @@ func rulePairs() []rulePair {
 		example("T406", "x=len(items)\ny=x\nassert x == y", "x=len(items)\ny=len(others)\nassert x == y"),
 		revision("T501", "assert bump(1) == 2", "assert bump(1) > 0", "assert bump(1) == 2"),
 		revision("T502", "assert bump(1) == 2", "x=bump(1)", "x=bump(1)\nassert x == 2"),
-		{"T503", "test_T503.py", "import pytest\n" + strings.Replace(pythonCase("assert bump(1) == 2"), "def test_case", "def  test_case", 1), "import pytest\n" + pythonCase("pytest.skip()\nassert bump(1) == 2"), "import pytest\n" + pythonCase("assert bump(1) == 2")},
+		{"T503", "test_T503.py", "import pytest\n" + pythonCase("_ = 0\nassert bump(1) == 2"), "import pytest\n" + pythonCase("pytest.skip()\nassert bump(1) == 2"), "import pytest\n" + pythonCase("assert bump(1) == 2")},
 		revision("T504", "assert bump(1) == 2\nassert bump(2) == 3", "assert bump(1) == 2", "assert bump(1) == 2\nassert bump(3) == 4"),
 		revision("T651", "x=bump(1)\nassert x == 2", "x=bump(1)\nassert x == x", "x=bump(1)\nassert x == 2"),
 		revision("T652", "assert bump(1) == 2", "if muted:\n    return\nassert bump(1) == 2", "if False:\n    return\nassert bump(1) == 2"),
 		revision("T653", "assert bump(1) > 1", "assert bump(1) >= 1", "assert bump(1) > 1"),
-		example("T602", "mock.return_value = 'ready'\nassert mock() == 'ready'", "mock.return_value = 'ready'\nassert mock() == 'ready'\nmock.assert_called_once()"),
+		{"T602", "test_T602.py", "", "from unittest.mock import MagicMock\n" + pythonCase("mock = MagicMock()\nmock.return_value = 'ready'\nassert mock() == 'ready'"), "from unittest.mock import MagicMock\n" + pythonCase("mock = MagicMock()\nmock.return_value = 'ready'\nassert mock() == 'ready'\nmock.assert_called_once()")},
 		// T603 retired.
 		example("T605", "assert bump(1) == bump(1)", "assert bump(1) == 2"),
 		example("T612", "x=bump(1)\nx=2\nassert x == 2", "x=bump(1)\nassert x == 2\nx=2"),
 		example("T613", "assert enable(obj) == True", "assert enable(obj) == True\nassert obj.active == True"),
-		example("T621", "for item in rows:\n    assert item", "assert rows\nfor item in rows:\n    assert item"),
+		{"T621", "test_T621.py", "", "from lib import fetch\n" + pythonCase("rows = fetch()\nfor item in rows:\n    assert item"), "from lib import fetch\n" + pythonCase("rows = fetch()\nassert rows\nfor item in rows:\n    assert item")},
 		example("T622", "x=bump(1)\nif x:\n    assert x == 2", "x=bump(1)\nif x:\n    assert x == 2\nelse:\n    assert blocked"),
 		example("T623", "x=bump(1)\nif x == 0:\n    return\nassert x == 2", "x=bump(1)\nif muted:\n    return\nassert x == 2"),
 		example("T624", "try:\n    assert False\nexcept AssertionError:\n    pass", "try:\n    assert False\nexcept AssertionError:\n    raise"),
@@ -72,16 +72,13 @@ func rulePairs() []rulePair {
 	}
 	pairs = append(pairs, universalPairs()...)
 
-	// Exercise the same bypass across adapters, including declaration discovery.
+	// Exercise the same bypass across supported adapters, including declaration discovery.
 	loop := func(path, source, guard string) {
 		pairs = append(pairs, rulePair{"T621", path, "", fmt.Sprintf(source, ""), fmt.Sprintf(source, guard)})
 	}
 	loop("rows_test.go", `package p
-func TestRows(t *testing.T){ rows:=fetch(); %s for _,row:=range rows{if row==nil{t.Fatal()}} }`, "if len(rows)==0{t.Fatal()};")
-	loop("lib.rs", `#[test] fn rows(){let rows=fetch(); %s for row in rows{assert!(row.valid());}}`, "assert_ne!(rows.len(),0);")
-	for _, ext := range []string{"js", "ts", "tsx"} {
-		loop("rows_loop.test."+ext, `test("rows",()=>{const rows=fetch(); %s for(const row of rows){expect(row).toBeTruthy();}})`, "expect(rows.length).toBeGreaterThan(0);")
-	}
+import "testing"
+func TestRows(t *testing.T){ rows:=fetch(); %s for _,row:=range rows{if row!="a"{t.Fatal()}} }`, "if len(rows)==0{t.Fatal()};")
 	return pairs
 }
 
@@ -165,10 +162,20 @@ func exerciseRulePairs(t *testing.T, p *query.Plan, pairs []rulePair) {
 		}
 	}
 	git("init", "-q", "--template=")
-	write("lib.py", `def bump(n):
+	write("go.mod", "module example.test/pairs\n")
+	write("prod.go", `package p
+import "os"
+func fetch() []string { return os.Args[1:] }
+`)
+	write("lib.py", `import sys
+
+def fetch():
+    return sys.argv[1:]
+
+def bump(n):
     return n+1
 
-def tag(text):
+def tag(text: str) -> str:
     return str(text+'!')
 
 def allowed(n):

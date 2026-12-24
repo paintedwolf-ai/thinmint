@@ -120,7 +120,7 @@ func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
 			anyUnknown = true
 		}
 	}
-	if anyUnknown {
+	if anyUnknown || slices.ContainsFunc(t.EnclosingRegions(c), func(r *Region) bool { return r.MayBe == "uninvoked" }) {
 		return false, false
 	}
 	return false, true
@@ -378,12 +378,6 @@ type ValueSemantics struct {
 	ApproxKind ApproxKind
 }
 
-// Read connects a derived value to its static read site and tracked input.
-type Read struct {
-	At     Span
-	Source string
-}
-
 // IteratorKind classifies how an iterable value behaves when one of its
 // source iterables is empty. Emitted by adapters from parsed syntax and
 // binding certainty.
@@ -420,9 +414,8 @@ type Value struct {
 	iterationBound cardinality
 	IterKind       IteratorKind
 	IterSources    []*Value
-	Reads          []Read
 	Span
-	Kind, Raw, Name, Type, Tracked, Constructed                                                          string
+	Kind, Raw, Name, Type, Constructed                                                                   string
 	Args, Deps                                                                                           []*Value
 	Receiver                                                                                             *Value
 	Origin                                                                                               *Operation
@@ -520,7 +513,6 @@ type Operation struct {
 	Effects                                     []*Effect
 	FailureExits                                []Span
 	FailureTypes                                []string
-	AlwaysThrows                                bool
 	Production, Pure, Total, MockSetup, Unknown bool
 	MayBeProduction                             bool // it is not known whether it is part of the tests
 }

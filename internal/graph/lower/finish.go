@@ -50,15 +50,13 @@ func (h *histories) facts(p path) *graph.Path {
 	events := history.events
 	out := &graph.Path{Unknown: p.unknown, Merged: history.open, MayCatch: p.mayCatch}
 	stopped := map[*graph.Exit]*caught{}
-	threw := map[graph.Span]bool{}
+	threw := map[*graph.Operation]bool{}
 	for _, what := range events {
 		switch e := what.(type) {
 		case caught:
 			stopped[e.exit] = &e
-		case *graph.Exit:
-			if e.Implicit && (e.Kind == "throw" || e.Kind == "fail") {
-				threw[e.Span] = true
-			}
+		case threwCall:
+			threw[e.op] = true
 		}
 	}
 	for _, what := range events {
@@ -69,7 +67,7 @@ func (h *histories) facts(p path) *graph.Path {
 			out.Doubted = append(out.Doubted, e.check)
 		case *graph.Operation:
 			out.Operations = append(out.Operations, e)
-			if e.Unknown && !threw[e.Span] {
+			if e.Unknown && (out.Merged || !threw[e]) {
 				out.Assumptions = append(out.Assumptions, e)
 			}
 		case *graph.Region:

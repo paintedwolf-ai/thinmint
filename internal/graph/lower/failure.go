@@ -153,16 +153,24 @@ func (k kinds) orBelow(f failure, t resolve.Identity, is func(resolve.Identity) 
 	return answer
 }
 
+// canonical resolves a language-level failure type alias (e.g. Python's IOError -> OSError).
+func (k kinds) canonical(name string) string {
+	if target, ok := k.rules.FailureTypes.Aliases[name]; ok {
+		return target
+	}
+	return name
+}
+
 // makes is what a constructor of a failure type gives for the arguments.
 func (k kinds) makes(id resolve.Identity, arguments []syntax.Node) failure {
 	several := len(arguments) > 1 || slices.ContainsFunc(arguments, func(a syntax.Node) bool { return a.Attr(syntax.AttrSpread) != "" })
-	return failure{types: []resolve.Identity{id}, chosen: several && id.Outcome == resolve.External && slices.Contains(k.rules.FailureTypes.Chosen, id.FullName())}
+	return failure{types: []resolve.Identity{id}, chosen: several && id.Outcome == resolve.External && slices.Contains(k.rules.FailureTypes.Chosen, k.canonical(id.FullName()))}
 }
 
 // broad says that a type takes what any code throws: it is the root, or one that
 // also takes a failed assertion with other failures.
 func (k kinds) broad(id resolve.Identity) bool {
-	name, tree := id.FullName(), k.rules.FailureTypes
+	name, tree := k.canonical(id.FullName()), k.rules.FailureTypes
 	if id.Outcome != resolve.External || name == "" {
 		return false
 	}
@@ -182,6 +190,7 @@ func (k kinds) described(id resolve.Identity) bool {
 // below says whether a failure type is the other one or something under it. A
 // type that the rules do not list may be either.
 func (k kinds) below(name, above string) verdict {
+	name, above = k.canonical(name), k.canonical(above)
 	if name == above {
 		return yes
 	}
@@ -199,6 +208,7 @@ func (k kinds) below(name, above string) verdict {
 // basesOf gives the direct bases of a failure type that the language or a table
 // describes.
 func (k kinds) basesOf(name string) ([]string, bool) {
+	name = k.canonical(name)
 	if parents, ok := k.rules.FailureTypes.Parents[name]; ok {
 		return parents, true
 	}
@@ -225,6 +235,7 @@ func (k kinds) passes(never []string, expected []syntax.Node, f failure) verdict
 }
 
 func (k kinds) lists(name string) bool {
+	name = k.canonical(name)
 	_, ok := k.rules.FailureTypes.Parents[name]
 	return ok || name == k.rules.FailureTypes.Root
 }

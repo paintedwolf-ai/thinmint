@@ -43,7 +43,7 @@ func (w *state) unknown(u unknown) {
 	}
 	if u.mayExit {
 		w.reports(u)
-		w.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, u.at, nil)
+		w.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}, call: u.call}, u.at, nil)
 	}
 	if u.jumps {
 		w.now.paths = slices.Clone(w.now.paths)
