@@ -35,7 +35,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `CheckVariant(always_true, discarded, expect_type, negated, output_only, pattern_message, snapshot)`
 - `EffectSubstitute(omit_write)`
 - `ExitKind(return, throw, fail, skip, break, continue)`
-- `FamilySubstitute(argument, constant, empty, success)`
 - `ObservationKind(execution, presence, type, cardinality, membership, projection, equality, relationship, effect)`
 - `OperatorKind(equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert)`
 - `QuantifierKind(all, any)`
@@ -50,12 +49,10 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `accepts_before(Change, Value)` — Value passes all modeled checks in the base revision of a changed test. (unknown when: base revision constraints cannot be lowered or replayed)
 - `accepts_effect(Test, Operation, EffectSubstitute)` — Modeled checks still pass when the operation's side effect is omitted. (unknown when: effect observability or checks are incomplete) [shown on: go, py]
 - `accepts_empty_collection(Test, Value)` — Modeled checks on a collection result still pass when the collection is empty ([]). (unknown when: collection checks cannot be lowered or replayed against [])
-- `accepts_family(Family, FamilySubstitute)` — All cases in a test family still pass under one shared substitute. (unknown when: family constraints cannot be lowered or replayed) [shown on: go, py]
 - `accepts_iteration(Test, Loop)` — Loop body checks still pass when the iterated collection is empty or constant. (unknown when: loop checks or iterable domain cannot be replayed) [shown on: go, py]
 - `accepts_literal(Check, Value)` — Check passes when its subject is replaced by the given literal value. (unknown when: check or literal operand cannot be lowered or replayed) [shown on: go, py]
 - `accepts_sequence(Test, Value)` — Modeled sequence checks still pass under a degenerate or reordered sequence. (unknown when: sequence constraints cannot be lowered or replayed) [shown on: go, py]
 - `all_paths_exit_before(Test, Check)` — Every modeled control-flow path terminates via return, fail, skip, or uncaught throw before the check. (unknown when: body control flow is incomplete, no paths are modeled, any path is unknown, or a path gets to the check only if an unresolved call throws) [shown on: go, py]
-- `alternatives(Test, Value)` — At least two distinct modeled values satisfy all checks on the value. (unknown when: constraints cannot be lowered or candidate budget is exhausted) [shown on: go, py]
 - `always_truthy(Value)` — Value is statically always truthy (e.g. non-empty literal, function, or un-awaited coroutine). (unknown when: value is unknown)
 - `binary_operands(Check)` — Check has exactly two modeled operands. (unknown when: never) [shown on: go, py]
 - `binds_caught(Check)` — Expected-failure check binds the caught failure value to a local variable for follow-up inspection. (unknown when: never)
@@ -73,7 +70,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `contains([]T, T)` — Collection contains the given graph node. (unknown when: collection is incomplete and element is not present) [shown on: go, py]
 - `direct_observation(ConstraintObservation)` — Constraint observation inspects the operation's result directly rather than a derived field. (unknown when: never) [shown on: go, py]
 - `direct_operands(Check)` — Check compares its subject and expected operands directly without wrapper projections. (unknown when: never) [shown on: go]
-- `distinct_inputs(Case, Case)` — Two cases pass distinct literal inputs to their target operation. (unknown when: never) [shown on: go, py]
+- `distinct_inputs(Case, Case)` — Two cases pass distinct literal inputs to their target operation. (unknown when: never)
 - `empty_value(Value)` — Literal value is empty ("", 0, false, or []). (unknown when: never) [shown on: go, py]
 - `equality_branch(Path)` — Path guard compares a value for equality against a constant. (unknown when: guard expression is unmodeled or non-equality branch is ambiguous) [shown on: go, py]
 - `error_result(Value)` — Value represents an error or exception return slot. (unknown when: never)
@@ -84,7 +81,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `exit_kind(Exit, ExitKind)` — Control-flow exit transfers via the named kind (return, throw, fail, skip, break, continue). (unknown when: never) [shown on: go, py]
 - `exit_within_check(Exit, Check)` — Exit span or an enclosing helper call-site span is lexically contained within the check's source span (source-span relation; does not prove same invocation). (unknown when: never)
 - `fallible(Operation)` — Operation may raise or panic. The model excludes total calls and test setup. (unknown when: never)
-- `file_constant(Test, Value)` — One constant satisfies every direct check of this production definition in the file. (unknown when: a direct check is optional or cannot be replayed, or the budget is exhausted) [shown on: go, py]
 - `flows_to(Value, Value)` — First value flows transitively to the second value within the bounded slice. (unknown when: flow passes only through an unresolved call, or the backward slice hits an unknown value or the 4096-node bound) [shown on: go, py]
 - `guard_conflict(Check, Path)` — A direct scalar check conflicts with the selected side of a path guard. (unknown when: the condition or direct comparison cannot be evaluated) [shown on: go, py]
 - `has_controls(Check)` — Check is guarded by one or more control conditions. (unknown when: never) [shown on: go, py]
@@ -100,7 +96,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `literal(Value)` — Value is a compile-time literal constant. (unknown when: never) [shown on: go, py]
 - `lost_oracle(Check, Check)` — Revised check drops an equality or independent constraint present in the base check. (unknown when: check constraints cannot be lowered) [shown on: go, py]
 - `modeled_check(Check)` — Check is lowered to a modeled non-inert assertion rather than an unmodeled condition. (unknown when: check is an unmodeled condition or inert) [shown on: go, py]
-- `nonexact(Case)` — Case checks admit more than a single exact expected value. (unknown when: case constraints cannot be lowered) [shown on: go, py]
+- `nonexact(Case)` — Case checks admit more than a single exact expected value. (unknown when: case constraints cannot be lowered)
 - `null_literal(Value)` — Value is a null/nil/None/undefined literal. (unknown when: never) [shown on: go]
 - `number(Value)` — Value has statically established numeric type. (unknown when: never)
 - `observations_complete(Operation)` — Every downstream use of the operation's result is modeled with no unresolved helper receiving it. (unknown when: an unresolved helper receives the operation's result or declaration has construct-wide unknowns) [shown on: go, py]
@@ -121,8 +117,8 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `root_failure(Check)` — Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint. (unknown when: exception type argument binding is unresolved) [shown on: go, py]
 - `same(T, T)` — Two graph nodes have identical canonical identity. (unknown when: one is what the other's place held before code that may have changed it) [shown on: go, py]
 - `same_inputs(Operation, Operation)` — Two operations are invoked with statically equivalent arguments. (unknown when: arguments are unmodeled or non-comparable) [shown on: go, py]
-- `same_operation(Case, Case)` — Two cases invoke the same target operation. (unknown when: never) [shown on: go, py]
-- `same_setup(Case, Case)` — Two cases share identical setup steps. (unknown when: never) [shown on: go, py]
+- `same_operation(Case, Case)` — Two cases invoke the same target operation. (unknown when: never)
+- `same_setup(Case, Case)` — Two cases share identical setup steps. (unknown when: never)
 - `same_span(Check, Check)` — Both checks originate from the same non-empty source span (e.g. separate inlined invocations of the same assertion). (unknown when: never) [shown on: py]
 - `same_spelling(Check)` — Both operands of a binary check have identical source spelling. (unknown when: never) [shown on: py]
 - `same_state(Operation, Operation)` — Two operations execute under the same modeled receiver/setup state. (unknown when: intervening mutations or unresolved calls obscure state) [shown on: go, py]
