@@ -214,10 +214,14 @@ func TestResourceExitSuppressionControls(t *testing.T) {
 		{"definite True", "return True", true, true},
 		{"definite False", "return False", false, true},
 		{"definite None", "return None", false, true},
+		{"implicit None (pass)", "pass", false, true},
+		{"bare return", "return", false, true},
 		{"unknown decision", "return decide()", false, false},
+		{"conditional return", "if cond:\n            return True\n        return False", false, false},
+		{"finally override", "try:\n            return False\n        finally:\n            return True", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			rest := "class Q:\n    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        " + tc.exitBody
+			rest := "cond = False\nclass Q:\n    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        " + tc.exitBody
 			gt := testOf(t, "py", "assert 1 == 1\nwith Q():\n    raise ValueError()\nassert 2 == 2", rest)
 			if len(gt.Checks) != 2 {
 				t.Fatalf("got %d checks, want 2", len(gt.Checks))
@@ -229,5 +233,15 @@ func TestResourceExitSuppressionControls(t *testing.T) {
 				t.Errorf("post-block check: on=%v known=%v, want %v, %v", on, known, tc.wantAfterOn, tc.wantAfterKnow)
 			}
 		})
+	}
+
+	// Conditional __enter__ returning a different value before `return self` must
+	// not be treated as unconditionally binding self.
+	condEnter := testOf(t, "py", "with Q() as got:\n    if got.n == 1:\n        return",
+		"cond = False\nclass Other:\n    n = 2\nclass Q:\n    def __init__(self):\n        self.n = 1\n    def __enter__(self):\n        if cond:\n            return Other()\n        return self\n    def __exit__(self, *a):\n        return False")
+	straightEnter := testOf(t, "py", "with Q() as got:\n    if got.n == 1:\n        return",
+		"class Q:\n    def __init__(self):\n        self.n = 1\n    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        return False")
+	if returned(condEnter) != maybe || returned(straightEnter) != always {
+		t.Errorf("conditional __enter__: cond=%s (want %s), straight=%s (want %s)", returned(condEnter), maybe, returned(straightEnter), always)
 	}
 }

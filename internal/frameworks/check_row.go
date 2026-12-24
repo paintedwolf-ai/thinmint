@@ -27,16 +27,17 @@ type CheckRow struct {
 
 	Chaining
 
-	SkipWhen   string   `doc:"skip_when" oneof:"true false unknown"`
-	Stream     string   `doc:"stream" oneof:"stdout stderr"` // for effect: output
-	ResultType string   `doc:"result_type"`                  // the full name of the type of what a call gives, which another table provides
-	Accepts    []string `doc:"accepts"`                      // the failure types that protects handles
-	CallsBack  string   `doc:"calls_back" oneof:"once each when"`
-	Receiver   Receiver `doc:"receiver"` // whose members have bare names in the block
-	Constrains string   `doc:"constrains" oneof:"count some none ended"`
-	Iterates   string   `doc:"iterates" oneof:"first shortest equal numbers"` // how the result goes through the arguments
-	MayFail    bool     `doc:"may_fail"`                                      // for pure: side-effect free, yet may throw or panic on invalid inputs
-	Holds      string   `doc:"holds" oneof:"all any"`                         // for quantifier: of how many elements the condition must hold
+	SkipWhen     string   `doc:"skip_when" oneof:"true false unknown"`
+	Stream       string   `doc:"stream" oneof:"stdout stderr"` // for effect: output
+	ResultType   string   `doc:"result_type"`                  // the full name of the type of what a call gives, which another table provides
+	Accepts      []string `doc:"accepts"`                      // the failure types that protects handles
+	CallsBack    string   `doc:"calls_back" oneof:"once each when"`
+	Receiver     Receiver `doc:"receiver"` // whose members have bare names in the block
+	Constrains   string   `doc:"constrains" oneof:"count some none ended"`
+	Iterates     string   `doc:"iterates" oneof:"first shortest equal numbers"` // how the result goes through the arguments
+	MayFail      bool     `doc:"may_fail"`                                      // for pure: side-effect free, yet may throw or panic on invalid inputs
+	ProcessState bool     `doc:"process_state"`                                 // for scoped_state: updates process/environment state only, never callable bindings
+	Holds        string   `doc:"holds" oneof:"all any"`                         // for quantifier: of how many elements the condition must hold
 
 	Doubling
 
@@ -222,6 +223,8 @@ func (r *CheckRow) effectFaults() []fault {
 		{r.Constrains != "" && r.isNot("check"), "only a check constrains"},
 		{r.Iterates != "" && r.isNot("pure"), "iterates belongs to effect: pure"},
 		{r.MayFail && r.isNot("pure"), "may_fail belongs to effect: pure"},
+		{r.ProcessState && r.isNot("scoped_state"), "process_state belongs to effect: scoped_state"},
+		{r.ProcessState && r.Replaces != nil, "process_state cannot replace a binding"},
 		{r.Holds != "" && r.isNot("quantifier"), "holds belongs to effect: quantifier"},
 		{r.Effect == "quantifier" && r.Holds == "", "a quantifier says by holds of how many elements"},
 		{r.Accepts != nil && r.isNot("protects"), "accepts belongs to effect: protects"},

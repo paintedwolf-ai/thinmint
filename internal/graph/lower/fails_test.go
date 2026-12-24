@@ -117,3 +117,114 @@ func TestGoStringsRepeatIsPureButNotTotal(t *testing.T) {
 		t.Errorf("unresolved other.Repeat callee: got Pure=true, want false")
 	}
 }
+
+// Text conversion of a failure value only yields its single text argument for
+// built-in failure types whose language rule establishes verbatim rendering.
+// KeyError (repr-quoted), unknown external failures, and 0-arg constructors
+// stay unknown under both direct and caught str(exc) conversions.
+func TestFailureTextConversionProof(t *testing.T) {
+	hasSuccess := func(gt *graph.Test) bool {
+		for _, p := range gt.Paths {
+			if gt.IsPathSuccessful(p) {
+				return true
+			}
+		}
+		return false
+	}
+
+	cases := []struct {
+		name        string
+		src         string
+		wantSuccess bool
+	}{
+		{
+			name:        "direct ValueError matches exact text",
+			src:         "def test_t():\n    e = ValueError(\"bad\")\n    assert str(e) == \"bad\"\n",
+			wantSuccess: true,
+		},
+		{
+			name:        "direct ValueError refutes inequality with exact text",
+			src:         "def test_t():\n    e = ValueError(\"bad\")\n    assert str(e) != \"bad\"\n",
+			wantSuccess: false,
+		},
+		{
+			name:        "direct ValueError refutes missing substring",
+			src:         "def test_t():\n    e = ValueError(\"bad\")\n    assert \"other\" in str(e)\n",
+			wantSuccess: false,
+		},
+		{
+			name:        "caught ValueError refutes inequality with exact text",
+			src:         "def test_t():\n    try:\n        raise ValueError(\"bad\")\n    except ValueError as e:\n        assert str(e) != \"bad\"\n",
+			wantSuccess: false,
+		},
+		{
+			name:        "direct AssertionError refutes inequality with exact text",
+			src:         "def test_t():\n    e = AssertionError(\"bad\")\n    assert str(e) != \"bad\"\n",
+			wantSuccess: false,
+		},
+		{
+			name:        "caught AssertionError refutes missing substring",
+			src:         "def test_t():\n    try:\n        raise AssertionError(\"bad\")\n    except AssertionError as e:\n        assert \"other\" in str(e)\n",
+			wantSuccess: false,
+		},
+		{
+			name:        "direct KeyError withholds equality proof",
+			src:         "def test_t():\n    e = KeyError(\"bad\")\n    assert str(e) != \"bad\"\n",
+			wantSuccess: true,
+		},
+		{
+			name:        "caught KeyError withholds equality proof",
+			src:         "def test_t():\n    try:\n        raise KeyError(\"bad\")\n    except KeyError as e:\n        assert str(e) != \"bad\"\n",
+			wantSuccess: true,
+		},
+		{
+			name:        "caught KeyError withholds refutation of quoted repr",
+			src:         "def test_t():\n    try:\n        raise KeyError(\"bad\")\n    except KeyError as e:\n        assert str(e) == \"'bad'\"\n",
+			wantSuccess: true,
+		},
+		{
+			name:        "direct unknown external exception withholds proof",
+			src:         "from ext import CustomError\ndef test_t():\n    e = CustomError(\"bad\")\n    assert str(e) != \"bad\"\n",
+			wantSuccess: true,
+		},
+		{
+			name:        "caught unknown external exception withholds proof",
+			src:         "from ext import CustomError\ndef test_t():\n    try:\n        raise CustomError(\"bad\")\n    except Exception as e:\n        assert str(e) != \"bad\"\n",
+			wantSuccess: true,
+		},
+		{
+			name:        "direct zero-arg ValueError withholds empty text proof",
+			src:         "def test_t():\n    e = ValueError()\n    assert str(e) != \"\"\n",
+			wantSuccess: true,
+		},
+		{
+			name:        "caught zero-arg ValueError withholds empty text proof",
+			src:         "def test_t():\n    try:\n        raise ValueError()\n    except ValueError as e:\n        assert str(e) != \"\"\n",
+			wantSuccess: true,
+		},
+		{
+			name:        "ordinary literal text membership holds",
+			src:         "def test_t():\n    assert \"b\" in \"abc\"\n",
+			wantSuccess: true,
+		},
+		{
+			name:        "ordinary literal text membership refutes absent substring",
+			src:         "def test_t():\n    assert \"z\" in \"abc\"\n",
+			wantSuccess: false,
+		},
+		{
+			name:        "ordinary literal text non-membership refutes present substring",
+			src:         "def test_t():\n    assert \"b\" not in \"abc\"\n",
+			wantSuccess: false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			gt := lowerFiles(t, map[string]string{"test_exc_text.py": tc.src}, "test_exc_text.py")
+			if got := hasSuccess(gt); got != tc.wantSuccess {
+				t.Errorf("%s: hasSuccess=%v, want %v", tc.name, got, tc.wantSuccess)
+			}
+		})
+	}
+}

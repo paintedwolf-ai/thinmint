@@ -1,8 +1,6 @@
 package lower
 
 import (
-	"slices"
-
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
@@ -61,14 +59,18 @@ func (w *walker) resource(n syntax.Node, items []syntax.Node) *graph.Value {
 	if m.exit.Valid() {
 		out = w.exits(func() { w.cleanup(base, out, func() { m.runs(m.exit) }) })
 	}
-	ended, open := []flow{w.now}, false
+	normal := w.now
+	if v != nil && v.Origin != nil && v.Origin.Unknown {
+		normal = normal.doubtful().doubted()
+	}
+	ended, open := []flow{normal}, false
 	for _, l := range out {
 		keeps := no
 		if thrown[l.exit] {
 			keeps = m.keeps(n)
 		}
 		if keeps != no {
-			f := w.swallow(l, yes)
+			f := w.swallow(l, yes, nil)
 			if keeps == perhaps {
 				f, open = f.doubtful().doubted(), true
 			}
@@ -112,8 +114,8 @@ func (m managed) runs(fn syntax.Node) *graph.Value {
 // entered is what the block gets, or nil if that is the item itself.
 func (m managed) entered() *graph.Value {
 	v := m.runs(m.enter)
-	last, _ := straight(m.enter, true)
-	if p := m.enter.All(syntax.PartParameters); last.Valid() && last.Kind() == syntax.Name && len(p) > 0 && m.Identity(last).Decl == p[0] {
+	last, ok := straight(m.enter, true)
+	if p := m.enter.All(syntax.PartParameters); ok && last.Kind() == syntax.Name && len(p) > 0 && m.Identity(last).Decl == p[0] {
 		return nil
 	}
 	return v
@@ -155,44 +157,42 @@ func (w resources) methodOf(v *graph.Value, name string) syntax.Node {
 	return m.Decl
 }
 
-// answersTrue says whether a function returns a true value, by what its returns
-// have written.
+// answersTrue reports whether fn returns a literal truthy value, a literal
+// falsy/implicit-none value, or an uncertain outcome. Only straight-line bodies
+// without branches, loops, try/finally, or opaque statements are proved.
 func (w resources) answersTrue(fn syntax.Node) verdict {
-	last, _ := straight(fn, true)
-	is, not := false, !last.Valid() || last.Parent().Kind() != syntax.Exit
-	var visit func(n syntax.Node) bool
-	visit = func(n syntax.Node) bool {
-		switch n.Kind() {
-		case syntax.Function, syntax.Lambda, syntax.Class:
-			return true
-		case syntax.Opaque, syntax.Loss:
-			return false
-		case syntax.Exit:
-			if n.Attr(syntax.AttrForm) != byReturn {
-				break
-			}
-			value := n.One(syntax.PartValue)
-			if !value.Valid() {
-				not = true
-				return true
-			}
-			if value.Kind() != syntax.Literal {
-				return false
-			}
-			truth, known := truthOf(value.Literal(), w.rules.ValueFalsy)
-			if !known {
-				return false
-			}
-			is, not = is || truth, not || !truth
-			return true
-		}
-		return !slices.ContainsFunc(n.Children(), func(c syntax.Node) bool { return !visit(c) })
+	body := fn.One(syntax.PartBody)
+	if !body.Valid() {
+		return perhaps
 	}
-	switch known := visit(fn.One(syntax.PartBody)); {
-	case known && !is:
+	if last, ok := straight(fn, true); ok {
+		if last.Parent().Kind() == syntax.Exit && last.Parent().Attr(syntax.AttrForm) == byReturn {
+			if last.Kind() != syntax.Literal {
+				return perhaps
+			}
+			if truth, known := truthOf(last.Literal(), w.rules.ValueFalsy); known {
+				if truth {
+					return yes
+				}
+				return no
+			}
+			return perhaps
+		}
 		return no
-	case known && !not:
-		return yes
+	}
+	if body.Kind() == syntax.Block && body.Label() == "" {
+		for _, item := range body.All(syntax.PartItems) {
+			if item.Kind() == syntax.Exit && item.Attr(syntax.AttrForm) == byReturn {
+				if !item.One(syntax.PartValue).Valid() {
+					continue
+				}
+				return perhaps
+			}
+			if !plain(item) {
+				return perhaps
+			}
+		}
+		return no
 	}
 	return perhaps
 }
