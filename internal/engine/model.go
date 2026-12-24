@@ -191,13 +191,6 @@ func (a *arena) wrap(x any) *node {
 		n = a.make("Loop", v)
 		a.field(n, "element", v.Element)
 		n.Fields["checks"] = many(a, v.Checks)
-		// Only a loop over several sequences at once has modeled sources.
-		if v.Guard != nil && len(v.Guard.IterSources) > 0 {
-			n.Fields["sources"] = many(a, v.Guard.IterSources)
-		} else {
-			n.Fields["sources"] = []*node{}
-			incomplete(n, "sources")
-		}
 	case *graph.Region:
 		if v == nil {
 			return nil

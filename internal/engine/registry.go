@@ -40,7 +40,7 @@ func Registry() query.Registry {
 			"Check":                 {"slice": "Slice", "subject": "Value", "expected": "Value", "message": "Value", "operands": "[]Value", "regions": "[]Region"},
 			"Path":                  {"checks": "[]Check", "guard": "Value", "guard_input": "Value", "compared": "Value", "constant": "Value", "visits": "[]LoopVisit", "operations": "[]Operation", "assumptions": "[]Operation", "regions": "[]Region", "exits": "[]Exit"},
 			"LoopVisit":             {"loop": "Loop", "iterations": "Count"},
-			"Loop":                  {"element": "Value", "checks": "[]Check", "sources": "[]Value"},
+			"Loop":                  {"element": "Value", "checks": "[]Check"},
 			"Value":                 {"arguments": "[]Value", "origin": "Operation", "dependencies": "[]Value", "iterable": "Value"},
 			"Slice":                 {"values": "[]Value", "leaves": "[]Value", "operations": "[]Operation"},
 			"Loss":                  {"before": "ConstraintObservation", "after": "[]ConstraintObservation"},
@@ -129,7 +129,7 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "escapes has_subject", "Effect")
 	add(FactClassPrimitive, "opposite_branches", "Path", "Path")
 	add(FactClassPrimitive, "branches_decided equality_branch", "Path")
-	add(FactClassPrimitive, "item_iteration truncating_loop", "Loop")
+	add(FactClassPrimitive, "item_iteration", "Loop")
 
 	// Case comparison facts.
 	add(FactClassDerivable, "nonexact", "Case")
@@ -286,7 +286,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("escapes", qEffect, "Side effect escapes the local test scope.", "never")
 	doc("has_subject", qEffect, "Side effect targets a modeled subject value.", "never")
 	doc("item_iteration", qEffect, "Loop iterates over elements of a collection or iterable.", "never")
-	doc("truncating_loop", qEffect, "Loop zips a dynamic iterable with another sequence without strict length enforcement.", "never")
 	doc("iterated_membership", qEffect, "Loop checks membership of each iterated element against the operation's result.", "never")
 	doc("observes_effect", qEffect, "Check observes state modified by the operation's side effect.", "effect target or check subject is unresolved")
 
