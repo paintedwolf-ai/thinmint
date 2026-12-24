@@ -23,7 +23,7 @@ func TestFirstRunShowsObservationsAndFilters(t *testing.T) {
 		}
 	}
 
-	// Plain scan shows findings labeled with their claim class.
+	// Plain scan shows findings concisely without raw internal claim enums; explain includes them.
 	plain, err := engine.Scan(plan, engine.Options{Severity: "low", Workers: 1})
 	if err != nil {
 		t.Fatal(err)
@@ -31,10 +31,14 @@ func TestFirstRunShowsObservationsAndFilters(t *testing.T) {
 	if len(plain.Groups) == 0 {
 		t.Fatalf("expected findings on plain scan: %+v", plain.Run)
 	}
-	var textBuf bytes.Buffer
+	var textBuf, explainBuf bytes.Buffer
 	writeText(&textBuf, plain, false, nil)
-	if !strings.Contains(textBuf.String(), "(cannot_fail)") && !strings.Contains(textBuf.String(), "(admits)") {
-		t.Fatalf("text output missing claim class label:\n%s", textBuf.String())
+	if strings.Contains(textBuf.String(), "(cannot_fail)") || strings.Contains(textBuf.String(), "(admits)") {
+		t.Fatalf("default text output should omit raw internal claim enum:\n%s", textBuf.String())
+	}
+	writeText(&explainBuf, plain, true, nil)
+	if !strings.Contains(explainBuf.String(), "(cannot_fail)") && !strings.Contains(explainBuf.String(), "(admits)") {
+		t.Fatalf("explain text output missing claim class label:\n%s", explainBuf.String())
 	}
 
 	// --severity medium filters out low-only groups while preserving medium/high.
