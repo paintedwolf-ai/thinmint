@@ -16,6 +16,9 @@ func total(xs []int) (int, error){return len(xs), nil}`,
 		"list_test.go": `package p
 import "testing"
 func TestSize(t *testing.T){x:=process([]int{1,2});if len(x)!=2{t.Fatal()}}
+func TestReversed(t *testing.T){x:=process([]int{1,2});if 2!=len(x){t.Fatal()}}
+func TestReversedCount(t *testing.T){x:=ids();if 2!=len(x){t.Fatal()}}
+func TestReversedSecond(t *testing.T){x:=ids();if 2!=len(x) || x[1]!=2{t.Fatal()}}
 func TestOpaque(t *testing.T){x:=opaque([]int{1,2});if len(x)!=2{t.Fatal()}}
 func TestCount(t *testing.T){x:=ids();if len(x)!=2{t.Fatal()}}
 func TestSecond(t *testing.T){x:=ids();if len(x)!=2 || x[1]!=2{t.Fatal()}}
@@ -35,6 +38,13 @@ func TestUnknownHelper(t *testing.T){x := process([]int{1,2}); verify(x); if len
 def test_size():
     xs=process([1,2])
     assert len(xs)==2
+def test_reversed():
+    xs=process([1,2])
+    assert 2==len(xs)
+def test_reversed_second():
+    xs=process([1,2])
+    assert 2==len(xs)
+    assert xs[1]==2
 def test_opaque():
     xs=opaque([1,2])
     assert len(xs)==2
@@ -72,22 +82,22 @@ it("hole",()=>{const x=process([1,,2]);expect(x).toHaveLength(3)})`
 				t.Fatal(g.Test)
 			}
 			switch g.Test {
-			case "TestCount":
-				seen["typed"]++
-			case "size", "TestSize", "test_size":
+			case "TestCount", "TestReversedCount":
+				seen[g.Test]++
+			case "TestSize", "test_size", "TestReversed", "test_reversed":
 				var nums []int
 				if json.Unmarshal([]byte(f.Witness.Value), &nums) != nil || !slices.Equal(nums, []int{1, 1}) {
 					t.Errorf("unexpected witness %+v", f.Witness)
 				}
-				seen[g.Language]++
+				seen[g.Test]++
 			default:
 				t.Errorf("unexpected %s in %s", g.Test, g.Language)
 			}
 		}
 	}
-	for _, lang := range []string{"go", "py", "typed"} {
-		if seen[lang] != 1 {
-			t.Errorf("missing %s in %v", lang, seen)
+	for _, name := range []string{"TestSize", "test_size", "TestReversed", "test_reversed", "TestCount", "TestReversedCount"} {
+		if seen[name] != 1 {
+			t.Errorf("missing %s in %v", name, seen)
 		}
 	}
 	requireUnsupportedSurfaces(t, r.Run.Unsupported, "rs", "js", "ts", "tsx")
