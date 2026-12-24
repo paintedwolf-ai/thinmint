@@ -329,3 +329,36 @@ else:
 		})
 	}
 }
+
+func TestDiscoveryCountsDeclarationsBeforeLocalCalls(t *testing.T) {
+	const name = "shop_test.go"
+	const body = `package shop
+import "testing"
+func TestShop(t *testing.T) {
+	check := func() {
+		t.Run("sale", func(t *testing.T) {
+			t.Run("rate", func(t *testing.T) { if Rate() != 2 { t.Error() } })
+		})
+	}
+	_ = check
+`
+	for _, tc := range []struct {
+		run  string
+		want []string
+	}{
+		{"", []string{"TestShop"}},
+		{"check()", []string{"TestShop", "TestShop/sale", "TestShop/sale/rate"}},
+	} {
+		r := revision(t, files{"go.mod": goMod, "rate.go": goRate, name: body + tc.run + "\n}"}, nil, nil).Open()
+		if c := r.Code(name, true); !c.Tests || !c.Known || c.Discovered != 1 {
+			t.Errorf("declared tests for %q: %+v", tc.run, c)
+		}
+		var got []string
+		for _, test := range r.Tests(name) {
+			got = append(got, test.Name)
+		}
+		if len(r.Failed()) > 0 || !slices.Equal(got, tc.want) {
+			t.Errorf("activated tests for %q: got %v, want %v, failures %v", tc.run, got, tc.want, r.Failed())
+		}
+	}
+}
