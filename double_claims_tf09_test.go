@@ -64,40 +64,6 @@ func TestTF09DoubleClaims(t *testing.T) {
 			want: false,
 		},
 		{
-			name: "T610 python ANY wildcards only",
-			rule: "T610",
-			files: map[string]string{
-				"test_w.py": "from unittest.mock import MagicMock, ANY\n\ndef test_any():\n    store = MagicMock()\n    store.put('a', 1)\n    store.put.assert_called_once_with(ANY, ANY)\n",
-			},
-			want: true,
-		},
-		{
-			name: "T610 python one concrete arg clears",
-			rule: "T610",
-			files: map[string]string{
-				"test_w.py": "from unittest.mock import MagicMock, ANY\n\ndef test_concrete():\n    store = MagicMock()\n    store.put('a', 1)\n    store.put.assert_called_once_with(ANY, 1)\n",
-			},
-			want: false,
-		},
-		{
-			name: "T610 ts expect.anything() only",
-			rule: "T610",
-			files: map[string]string{
-				"w.test.ts": "test('wild', () => {\n  const fn = jest.fn();\n  fn(1);\n  expect(fn).toHaveBeenCalledWith(expect.anything());\n});\n",
-			},
-			want:        true,
-			unsupported: []string{"ts"},
-		},
-		{
-			name: "T610 ts concrete arg clears",
-			rule: "T610",
-			files: map[string]string{
-				"w.test.ts": "test('concrete', () => {\n  const fn = jest.fn();\n  fn(1);\n  expect(fn).toHaveBeenCalledWith(1);\n});\n",
-			},
-			want:        false,
-			unsupported: []string{"ts"},
-		},
-		{
 			name: "T608 python Mock with side_effect and call_count clears",
 			rule: "T608",
 			files: map[string]string{
