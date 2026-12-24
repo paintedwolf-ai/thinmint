@@ -30,6 +30,10 @@ pre-commit). Do not pass unsupported file paths explicitly unless you want exit 
 | nothing to analyze | `README.md`, a production source file, a directory without tests | none |
 | not analyzed | an untracked or linked test file, an excluded or untracked directory, an unreadable or unparsable test file, a file that may hold tests that were not recognized | `2` |
 
+The Markdown summary lists changed files outside the supported languages by
+language and count. If the gate selects no supported tests, it reports that
+selection separately from a pass or an incomplete scan.
+
 Without `--gate` a path that was not analyzed is a warning and the scan exits `0`.
 A path that does not exist exits `2` in both modes, so leave deleted files out of
 the list.

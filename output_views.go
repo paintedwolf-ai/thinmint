@@ -227,7 +227,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 	for _, u := range r.Run.UnanalyzedPaths {
 		fmt.Fprintf(w, "- Not analyzed: %s (%s)\n", mdCode(u.Path), mdEscape(u.Reason))
 	}
-	if r.Run.Tests == 0 {
+	if r.Run.Base != "" || r.Run.Tests == 0 {
 		for _, line := range r.Run.NotSupported() {
 			fmt.Fprintf(w, "- %s\n", mdEscape(line))
 		}
@@ -271,10 +271,10 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 	}
 
 	// 2. Findings on changed/scanned declarations, ordered by claim class.
-	if r.Run.Base != "" && r.Run.Tests == 0 && len(r.Groups) == 0 {
-		fmt.Fprintln(w, "\nNo test declarations were touched by this change.")
-	} else if len(r.Groups) == 0 {
-		fmt.Fprintln(w, "\nNo findings.")
+	if len(r.Groups) == 0 {
+		if r.Run.Tests > 0 {
+			fmt.Fprintln(w, "\nNo findings.")
+		}
 	} else {
 		ordered := slices.Clone(r.Groups)
 		slices.SortStableFunc(ordered, func(a, b *engine.Group) int {
