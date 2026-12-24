@@ -25,13 +25,20 @@ func (g replayGap) describe(testPath string) string {
 
 // A candidate that passes the assertions may still fail at another use.
 func (a *arena) recordScalar(key string, t *graph.Test, subject *graph.Value, x answer, verdict query.Truth) query.Truth {
+	if result := a.checkedReplay(t, subject, x, verdict); result != query.True {
+		return result
+	}
+	a.answers[key] = x
+	return query.True
+}
+
+func (a *arena) checkedReplay(t *graph.Test, subject *graph.Value, x answer, verdict query.Truth) query.Truth {
 	if verdict != query.True {
 		return verdict
 	}
 	if _, blocked := replayGapFor(a, t, subject, x); blocked {
 		return query.Unknown
 	}
-	a.answers[key] = x
 	return query.True
 }
 
@@ -62,7 +69,7 @@ func replayGapFor(a *arena, t *graph.Test, subject *graph.Value, candidate answe
 		if v == subject || run.evaluated(v.Span) || checked[v] || acceptsAnyInput(v, candidate.Kind) || siblingResult(v, subject) || !mayReceive(a, v, subject) {
 			continue
 		}
-		if safeTextIndex(v, subject, candidate) {
+		if safeTextIndex(v, subject, candidate) || safeDivision(v, subject, candidate) {
 			continue
 		}
 		return replayGap{v.Span, "an operation that may receive the result and could fail"}, true
@@ -201,4 +208,24 @@ func acceptsAnyInput(v *graph.Value, kind string) bool {
 // of the test. They are examined on their own, so the call adds nothing.
 func inlinedHelper(op *graph.Operation) bool {
 	return op.Summary != nil && !op.Production && !op.MayBeProduction && !op.Unknown
+}
+
+func safeDivision(v, subject *graph.Value, candidate answer) bool {
+	if v.Unknown || candidate.Kind != "number" || v.Kind != "expression" || len(v.Args) != 2 || (v.Name != "/" && v.Name != "//" && v.Name != "%") {
+		return false
+	}
+	for i, arg := range v.Args {
+		n := candidate
+		if arg != subject {
+			var ok bool
+			n, ok = literal(arg)
+			if !ok || n.Kind != "number" {
+				return false
+			}
+		}
+		if i == 1 && n.empty() {
+			return false
+		}
+	}
+	return true
 }
