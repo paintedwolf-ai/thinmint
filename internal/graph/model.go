@@ -725,7 +725,8 @@ func (t *Test) Record(u *Unknown) {
 	}
 }
 
-func (t *Test) truncateUnknowns(n int) {
+// TruncateUnknowns removes speculative unknowns and their source locations.
+func (t *Test) TruncateUnknowns(n int) {
 	if n >= len(t.Unknowns) {
 		return
 	}
