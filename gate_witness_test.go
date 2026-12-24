@@ -117,6 +117,7 @@ func TestGateRequiresCompletedRuleSearch(t *testing.T) {
 	const policy = `schema: thinmint.rules/v1
 rules:
   - id: CHECKS
+    about: checks
     title: Constant assertion without paired equality and presence checks
     severity: high
     claim: cannot_fail
@@ -149,6 +150,9 @@ rules:
 	for _, tc := range []struct{ n, exit, groups, cuts int }{{1, 1, 1, 0}, {120, 2, 0, 1}} {
 		writeGateFiles(t, repo, map[string]string{"test_many.py": "def test_many():\n" + strings.Repeat("    assert True\n", tc.n)})
 		code, out, stderr := runBinary(t, bin, repo, "scan", "--rules-file", rules, "--gate", "--format", "json")
+		if out == "" {
+			t.Fatalf("missing report on exit %d: %s", code, stderr)
+		}
 		r := decodeGateReport(t, out)
 		if code != tc.exit || r.Run.Unresolved != 0 || r.Run.Truncated != tc.cuts || len(r.Groups) != tc.groups {
 			t.Fatalf("%d checks: exit %d, %d incomplete, %d cuts, %d groups: %s", tc.n, code, r.Run.Unresolved, r.Run.Truncated, len(r.Groups), stderr)
