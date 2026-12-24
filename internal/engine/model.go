@@ -98,7 +98,7 @@ func (a *arena) wrap(x any) *node {
 			return nil
 		}
 		n = a.make("Value", v)
-		n.Fields["arguments"] = many(a, v.Args)
+		n.Fields["arguments"] = many(a, supplied(n, v.Origin, v.Args))
 		n.Fields["dependencies"] = many(a, v.Deps)
 		a.field(n, "origin", v.Origin)
 		if v.Kind == "quantifier" && len(v.Args) == 2 {
@@ -144,7 +144,7 @@ func (a *arena) wrap(x any) *node {
 		n = a.make("Operation", v)
 		incomplete(n, "observations")
 		a.field(n, "returned", v.Returned)
-		n.Fields["arguments"] = many(a, v.Arguments)
+		n.Fields["arguments"] = many(a, supplied(n, v, v.Arguments))
 		n.Fields["results"] = many(a, v.Results)
 		n.Fields["effects"] = many(a, v.Effects)
 		if v.Unknown || effectsOpen(v) {
@@ -262,7 +262,7 @@ func (a *arena) wrap(x any) *node {
 		if !v.ChecksClosed() {
 			incomplete(n, "constraints")
 		}
-		n.Fields["arguments"], n.Fields["results"] = a.callBindings(v)
+		n.Fields["arguments"], n.Fields["results"] = a.callBindings(n, v)
 		n.Fields["loops"] = many(a, v.Loops)
 		n.Fields["regions"] = many(a, v.Regions)
 		n.Fields["exits"] = many(a, v.Exits)
@@ -317,30 +317,6 @@ func populateCheckedOperations(a *arena, n *node, v *graph.Test) {
 	if checkedIncomplete {
 		incomplete(n, "checked_operations")
 	}
-}
-
-// Preserve evaluation order and one entry per binding even when several
-// operations share an argument.
-func (a *arena) callBindings(t *graph.Test) (args, results []*node) {
-	seen := map[*graph.Value]bool{}
-	for _, op := range t.Operations {
-		for _, v := range op.Arguments {
-			if v != nil && !seen[v] {
-				seen[v] = true
-				args = append(args, a.wrap(v))
-			}
-		}
-	}
-	clear(seen)
-	for _, op := range t.Operations {
-		for _, v := range op.Results {
-			if v != nil && !seen[v] {
-				seen[v] = true
-				results = append(results, a.wrap(v))
-			}
-		}
-	}
-	return args, results
 }
 
 func (a *arena) revision(c *change) fields {
