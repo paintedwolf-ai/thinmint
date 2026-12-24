@@ -152,3 +152,54 @@ func scanRevisionExact(t *testing.T, base, working map[string]string, opts engin
 	}
 	return r
 }
+
+func TestSelectedRegistrationThroughUnselectedHelper(t *testing.T) {
+	const selected = "rows_test.go"
+	const relay = `package rows
+import "testing"
+func relay(t *testing.T) { register(t) }
+func TestUnrelated(t *testing.T) { t.Fatal() }
+`
+	source := func(want string) string {
+		return `package rows
+import "testing"
+func TestRows(t *testing.T) { relay(t) }
+func register(t *testing.T) {
+ t.Run("count", func(t *testing.T) { if count() != ` + want + ` { t.Fatal() } })
+}
+func count() int { return 3 }
+`
+	}
+	files := func(want string) map[string]string {
+		return map[string]string{"go.mod": "module example.com/rows\n", selected: source(want), "relay_test.go": relay}
+	}
+	opts := engine.Options{Paths: []string{selected}, Severity: "low", Workers: 2}
+	base := files("3")
+	changed := files("2")
+	all := scanRevisionExact(t, base, changed, opts)
+	if all.Run.Tests != 2 || all.Run.Checks != 1 || all.Run.Support != 1 || len(all.Run.Errors) != 0 {
+		t.Fatalf("selected test and its one subtest: %+v", all.Run)
+	}
+	opts.Base = "HEAD"
+	// The parent depends on the child's facts. Only the child was edited.
+	diff := scanRevisionExact(t, base, changed, opts)
+	if diff.Run.Tests != 2 || diff.Run.Checks != 1 || len(diff.Run.Errors) != 0 {
+		t.Fatalf("changed subtest and dependent parent: %+v", diff.Run)
+	}
+	full := opts
+	full.Paths = nil
+	whole := scanRevisionExact(t, base, changed, full)
+	if whole.Run.Tests != diff.Run.Tests || whole.Run.Checks != diff.Run.Checks || !reflect.DeepEqual(whole.Groups, diff.Groups) || len(whole.Run.Errors) != 0 {
+		t.Fatalf("different results after selecting the relay: %+v", whole.Run)
+	}
+	direct := opts
+	direct.Direct = true
+	edit := scanRevisionExact(t, base, changed, direct)
+	if edit.Run.Tests != 1 || edit.Run.Checks != 1 || len(edit.Run.Errors) != 0 {
+		t.Fatalf("directly changed subtest: %+v", edit.Run)
+	}
+	same := scanRevisionExact(t, base, base, opts)
+	if same.Run.Tests != 0 || len(same.Run.Errors) != 0 {
+		t.Fatalf("unchanged registration: %+v", same.Run)
+	}
+}

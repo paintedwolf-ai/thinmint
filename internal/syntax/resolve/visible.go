@@ -30,7 +30,7 @@ func (f *file) shows(d *decl, to *file) bool {
 
 // tests reports whether a file is only built with the tests of its directory.
 func (f *file) tests() bool {
-	return slices.ContainsFunc(f.rules.ImportPath.Tests, func(s string) bool { return strings.HasSuffix(f.path, s) })
+	return f.rules.ImportPath.TestOnly(f.path)
 }
 
 // ignored reports whether no build reads a file with this name.
