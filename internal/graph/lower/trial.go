@@ -334,10 +334,10 @@ func (t *trial) level(before, after []lifecycle.Hook) {
 
 // sharedGlobals forgets values that an earlier run can change.
 func (t *trial) sharedGlobals(h lifecycle.Hook) {
-	changed := t.scan.SharedWrites(h)
+	changed, complete := t.scan.SharedWrites(h)
 	var by *graph.Value
 	for _, s := range t.byFrame[t.globals] {
-		if !changed[s.name] {
+		if !changed[s.name] && (complete || !t.canChange(s)) {
 			continue
 		}
 		if v := t.now.env.get(s); v != nil {

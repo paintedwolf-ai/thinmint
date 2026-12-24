@@ -18,7 +18,7 @@ type program interface {
 	Declares(class syntax.Node) []syntax.Node
 	Type(n syntax.Node) resolve.Identity
 	Visible(surface string) []*syntax.Tree
-	TestWrites([]syntax.Node) map[resolve.Binding]bool
+	TestWrites([]syntax.Node) (map[resolve.Binding]bool, bool)
 	Named(of resolve.Identity, name string) resolve.Identity
 	Path(at syntax.Node, text string) resolve.Identity
 }
