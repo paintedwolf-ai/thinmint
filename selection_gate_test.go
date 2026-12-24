@@ -536,6 +536,20 @@ func TestUnresolvedHelper(t *testing.T) {
 	)
 
 	hasUnanalyzed := func(r engine.Report, wantPath, wantReasonSub string) bool {
+		seenPaths := map[string]bool{}
+		for _, u := range r.Run.UnanalyzedPaths {
+			if seenPaths[u.Path] {
+				t.Errorf("duplicate unanalyzed_paths entry for %q: %+v", u.Path, r.Run.UnanalyzedPaths)
+			}
+			seenPaths[u.Path] = true
+		}
+		seenWarnings := map[string]bool{}
+		for _, w := range r.Run.Warnings {
+			if seenWarnings[w] {
+				t.Errorf("duplicate warning line %q: %+v", w, r.Run.Warnings)
+			}
+			seenWarnings[w] = true
+		}
 		for _, u := range r.Run.UnanalyzedPaths {
 			if u.Path == wantPath && (wantReasonSub == "" || strings.Contains(u.Reason, wantReasonSub)) {
 				return true

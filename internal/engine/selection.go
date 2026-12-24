@@ -92,22 +92,31 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) {
 	run.Request = &Request{Paths: sortedSet(o.Paths), Severity: o.Severity, Rules: sortedSet(o.Rules), Explain: o.Explain, Direct: o.Direct}
 	run.UnanalyzedPaths = append([]Unanalyzed{}, s.named.unanalyzed...)
 	run.WithoutTests = s.named.empty
+	seen := make(map[string]bool, len(run.UnanalyzedPaths))
+	for _, u := range run.UnanalyzedPaths {
+		seen[u.Path] = true
+	}
 	addUnanalyzed := func(u Unanalyzed) {
-		if !slices.ContainsFunc(run.UnanalyzedPaths, func(n Unanalyzed) bool { return n.Path == u.Path }) {
+		if !seen[u.Path] {
+			seen[u.Path] = true
 			run.UnanalyzedPaths = append(run.UnanalyzedPaths, u)
 		}
 	}
 	for _, u := range language.Waiting() {
+		n := 0
 		var changed []string
 		for path, file := range s.waiting {
 			if w, _ := language.WaitingFor(path); w.Name == u.Name && file.selected && !s.unchanged(old, path) {
-				changed = append(changed, path)
+				n++
+				if old != nil {
+					changed = append(changed, path)
+				}
 			}
 		}
-		if len(changed) > 0 {
-			slices.Sort(changed)
-			run.Unsupported = append(run.Unsupported, UnsupportedFiles{Language: u.Name, Name: u.DisplayName, Files: len(changed), Reason: u.Reason})
-			if old != nil {
+		if n > 0 {
+			run.Unsupported = append(run.Unsupported, UnsupportedFiles{Language: u.Name, Name: u.DisplayName, Files: n, Reason: u.Reason})
+			if len(changed) > 0 {
+				slices.Sort(changed)
 				reason := u.DisplayName + " is not supported yet: " + u.Reason
 				for _, path := range changed {
 					addUnanalyzed(Unanalyzed{Path: path, Reason: reason})
@@ -116,15 +125,15 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) {
 		}
 	}
 	for _, path := range slices.Sorted(maps.Keys(s.unparsed)) {
-		if s.selected[path] && !s.unchanged(old, path) {
+		if !s.unchanged(old, path) {
 			addUnanalyzed(Unanalyzed{Path: path, Reason: s.unparsed[path]})
 		}
 	}
 	for _, u := range s.mayHoldTests(old) {
 		switch {
-		case slices.ContainsFunc(run.UnanalyzedPaths, func(n Unanalyzed) bool { return n.Path == u.Path }):
+		case seen[u.Path]:
 		case old != nil || s.named.coverage[u.Path] != nil:
-			run.UnanalyzedPaths = append(run.UnanalyzedPaths, u)
+			addUnanalyzed(u)
 		default:
 			run.PossibleTests = append(run.PossibleTests, u)
 		}
