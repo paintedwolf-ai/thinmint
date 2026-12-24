@@ -152,6 +152,63 @@ func TestDeletedComparison(t *testing.T) {
 	}
 }
 
+func TestRemovedOperandSource(t *testing.T) {
+	files := func(deletedGo, deletedPy string) map[string]string {
+		return map[string]string{
+			"packet.go": `package packet
+func fill(buf []int) int { buf[1] = 9; return len(buf) }
+func first(buf []int) int { return buf[0] }
+`,
+			"packet_test.go": `package packet
+import "testing"
+func TestPacket(t *testing.T) {
+    buf := []int{1, 2}
+    n := fill(buf)
+` + deletedGo + `    if n != 2 { t.Fatal() }
+}
+`,
+			"packet.py": `def fill(buf):
+    buf[1] = 9
+    return len(buf)
+def first(buf): return buf[0]
+def tag(): return b"ok"
+`,
+			"test_packet.py": `from packet import fill, first, tag
+def test_packet():
+    buf = [1, 2]
+    n = fill(buf)
+    value = tag()
+` + deletedPy + `    assert n == 2
+    assert value == b"ok"
+`,
+		}
+	}
+	const goCheck = "    if buf[0] != 1 { t.Fatal() }\n"
+	const pyChecks = "    assert value != b'bad'\n    assert buf[0] == 1\n"
+	after := files("", "")
+	// A possible write through buf does not establish that the first element changed.
+	r := scanRevisions(t, files(goCheck, pyChecks), after, "T504")
+	if r.Run.Tests != 2 || r.Run.Truncated != 0 || hasRule(r, "T504") {
+		t.Fatalf("unexpected loss on retained results: %+v", r.Groups)
+	}
+
+	before := files(goCheck+"    if first(buf) != 1 { t.Fatal() }\n", pyChecks+"    assert first(buf) == 1\n")
+	r = scanRevisions(t, before, after, "T504")
+	want := map[string]int{"packet_test.go": 7, "test_packet.py": 8}
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			file := g.Declaration.Path
+			if !hasRelatedSpan(&f, file, want[file]) || f.Witness == nil || f.Witness.Validated || !strings.Contains(f.Evidence, "first(buf)") {
+				t.Errorf("%s: expected the dropped call and its check, got %+v", file, f)
+			}
+			delete(want, file)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("missing removed calls in %v", want)
+	}
+}
+
 func TestRemovedChecksOnRetainedResult(t *testing.T) {
 	base, after := map[string]string{}, map[string]string{}
 	for i, files := range []map[string]string{base, after} {
