@@ -43,7 +43,7 @@ func TestCount(t *testing.T) {
 			}
 			before := files("total(0)")
 			for _, base := range []string{"", "HEAD"} {
-				r := scanRevisionExact(t, before, files("1"), engine.Options{Base: base, Workers: 1, Paths: []string{"count_test.go"}})
+				r := scanRevisionExact(t, before, files("1"), engine.Options{Base: base, Severity: "low", Workers: 1, Paths: []string{"count_test.go"}})
 				if len(r.Run.Errors) > 0 || r.Run.Tests != tc.tests || r.Run.Checks != len(tc.warnings) || (tc.open && r.Run.Unresolved == 0) {
 					t.Fatalf("base %q: %+v", base, r.Run)
 				}
