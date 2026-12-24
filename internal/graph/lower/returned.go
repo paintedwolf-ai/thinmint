@@ -59,10 +59,17 @@ func (c call) returns(v *graph.Value, fn *closure, s *summary) {
 	}
 	op.Outputs = []*graph.Output{c.output(v, value)}
 	c.addDeps(v, value)
-	if v.Type == "" && !value.Unknown {
-		v.Type = value.Type
+	if !value.Unknown {
+		inheritResultType(v, value)
 	}
 	op.Total = op.Total || !s.open && c.computes(value)
+}
+
+// A concrete numeric result can narrow a declaration that also permits booleans.
+func inheritResultType(v, result *graph.Value) {
+	if v.Type == "" || v.NumberMayBeBool && result.Type == graph.NumberType && !result.Unknown {
+		v.Type, v.NumberMayBeBool = result.Type, result.NumberMayBeBool
+	}
 }
 
 // output says which arguments a result depends on, and whether it is one of
