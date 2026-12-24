@@ -462,7 +462,7 @@ func (w merging) collapse(paths []path) []path {
 		}
 		o := &out[i]
 		if o.seen != p.seen {
-			o.unknown = true
+			o.unknown, o.doubted = true, true
 			o.seen = w.history.after(min(o.seen, p.seen), max(o.seen, p.seen))
 		}
 		o.last, o.known, o.mayCatch = o.last.or(p.last), w.shared(o.known, p.known), o.mayCatch || p.mayCatch
