@@ -190,6 +190,14 @@ func (c call) perform() *graph.Value {
 // notice, and enters the function otherwise.
 func (c call) apply(fn *closure) *graph.Value {
 	s := c.summary(fn.node)
+	// A method value keeps the receiver it had when it was selected.
+	if fn.node.One(syntax.PartReceiver).Valid() {
+		if fn.self != nil {
+			c.receiver = fn.self
+		} else if c.receiver == nil && slices.ContainsFunc(s.changes, func(x changing) bool { return x.of == itself }) {
+			c.unknown(unknown{reason: "the receiver of a method that can write", at: c.at, extent: graph.DeclarationExtent})
+		}
+	}
 	if s.generates || fn.node.Has(syntax.IsAsync) && c.rules.CallAsync == language.Deferred {
 		return c.postpone(fn)
 	}

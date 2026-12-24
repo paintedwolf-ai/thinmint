@@ -246,6 +246,11 @@ func (w *walker) read(n syntax.Node) *graph.Value {
 	}
 	v := w.first(n, id)
 	w.discover(s, v)
+	if fn := w.about[v].runs; fn != nil && fn.node.One(syntax.PartReceiver).Valid() {
+		if object, _ := w.BoundReceiver(id.Binding); object.Valid() {
+			fn.self = w.pointee(w.read(object))
+		}
+	}
 	return v
 }
 
