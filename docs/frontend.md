@@ -1433,12 +1433,16 @@ with this meaning: `if diff := cmp.Diff(want, got); diff != "" { t.Errorf(…) }
 `quantifier`, `reversible`, `nullable`, `pure`, `completes`, `waits` and `recovers` use the
 same bindings and operand sources.
 
-A `size` row with `dispatches: true` can call a method of its subject, as
-Python's `len` calls `__len__`. The method may write state or raise. The
-analyzer keeps the size projection but withholds purity and totality unless
-it can establish a built-in receiver. A type annotation alone cannot do that.
-Function summaries apply to all callers, so measuring a parameter keeps
-those effects open even when one caller supplies a literal.
+A row with `dispatches: true` may invoke user code. Python's `len` and
+`str` can call a method on the input, and `zip` obtains iterators from
+its inputs without advancing them. A quantifier such as `all` or `any`
+can also invoke a truth method on each element it visits. A list literal
+alone proves nothing about the truth methods of its elements.
+
+The analyzer retains the operation's projection and withholds purity and
+totality when a receiver may supply a method. A type annotation cannot
+rule out an override. Function summaries must hold for all callers,
+even when one caller supplies a literal.
 
 **`resource`** makes something that is used and then given back, such as a file or
 a directory. It may fail, and it is not pure. The end of its block closes it, makes

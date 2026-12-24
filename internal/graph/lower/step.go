@@ -271,10 +271,15 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 		} else if len(op.Arguments) == 1 {
 			v.SizeOf = op.Arguments[0]
 		}
-		if s.Row.Dispatches && !r.builtinSizeReceiver(v.SizeOf) {
-			op.Pure, op.Total = false, false
-			r.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}, call: op}, s.At, nil)
+	}
+	if mayDispatch(s) && !r.builtinReceiver(s, v) {
+		// User methods can write or throw without erasing the input
+		// relationship described by a conversion, quantifier or iterator.
+		if op.Pure && v.SizeOf == nil && len(s.Gaps) == 0 && !open(s) {
+			op.Outputs = []*graph.Output{{Span: v.Span, Result: v, Inputs: v.Deps}}
 		}
+		op.Pure, op.Total = false, false
+		r.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}, call: op}, s.At, nil)
 	}
 	if s.Row.ResultType != "" {
 		if module, member, ok := strings.Cut(s.Row.ResultType, "."); ok {

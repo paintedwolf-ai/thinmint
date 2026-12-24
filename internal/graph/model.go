@@ -468,7 +468,6 @@ func (v *Value) walkOrigins(visit func(*Value) bool) bool {
 // can survive an incomplete transfer, but absence is then inconclusive.
 type Summary struct {
 	Span
-	Outputs  []*Output
 	Guards   []*Value
 	Checks   []*Check
 	Effects  []*Effect
@@ -476,7 +475,8 @@ type Summary struct {
 }
 
 // Output separates result dependence from argument evaluation. Inputs include
-// guard dependencies. Identity is set only for an unchanged formal parameter.
+// guard dependencies and can be known without exhausting the dependencies.
+// Identity is set only for an unchanged formal parameter.
 type Output struct {
 	Span
 	Result   *Value
@@ -491,6 +491,7 @@ type Operation struct {
 	Discarded        bool
 	ResultTypes      []string // of each result: slice, pointer, a type outside the tree as its file can write it in full, or empty
 	Membership       *Membership
+	Outputs          []*Output // a modeled operation can describe its result without a local definition
 	Summary          *Summary
 	Returned         *Value
 	Configuration    *Operation

@@ -321,3 +321,64 @@ func TestUnpackedIterableIsNotSeparateResults(t *testing.T) {
 		})
 	}
 }
+
+func TestDispatchedResultInputs(t *testing.T) {
+	const src = `class Label(str):
+    def __str__(self):
+        self.read = True
+        return '1'
+    def __iter__(self):
+        self.read = True
+        return iter('1')
+    def __bool__(self):
+        self.read = True
+        return True
+
+def load(n: str):
+    return n
+
+def test_read():
+    x = load(Label('1'))
+    assert `
+	for _, tc := range []struct {
+		condition string
+		link      string
+		closed    bool
+	}{
+		{"str(x) == '1'", "relationship", false},
+		{"any([x])", "relationship", false},
+		{"all(item for item in x)", "relationship", false},
+		{"zip([1], x) is not None", "relationship", false},
+		{"opaque(x) == '1'", "", false},
+		{"x == '1'", "equality", true},
+	} {
+		t.Run(tc.condition, func(t *testing.T) {
+			a, g := traceTest(t, "test_output.py", src+tc.condition+"\n")
+			i := slices.IndexFunc(g.Operations, func(op *graph.Operation) bool { return op.Name == "load" })
+			if len(g.Checks) != 1 || i < 0 {
+				t.Fatalf("expected a checked load, got %+v", g)
+			}
+			source := g.Operations[i]
+			info := a.insights(g)[source]
+			if info.complete() != tc.closed {
+				t.Errorf("observations complete=%t, want %t", info.complete(), tc.closed)
+			}
+			links := info.observations
+			if tc.link == "" {
+				if len(links) != 0 {
+					t.Errorf("opaque call implied %d links", len(links))
+				}
+				return
+			}
+			if len(links) != 1 || links[0].check != g.Checks[0] || links[0].result != source.Results[0] || links[0].kind != tc.link || links[0].direct != tc.closed {
+				t.Fatalf("wanted %s link to load, got %+v", tc.link, links)
+			}
+			if !tc.closed {
+				call := g.Operations[len(g.Operations)-1]
+				if call.Pure || call.Total || inlinedHelper(call) {
+					t.Errorf("dispatch upgraded to a known effect or inlined helper: %+v", call)
+				}
+			}
+		})
+	}
+}
