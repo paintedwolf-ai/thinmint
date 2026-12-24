@@ -32,24 +32,25 @@ func input(path string, set *frameworks.Set) bool {
 }
 
 type snapshot struct {
-	root     checkout
-	files    map[string]string
-	oids     map[string]string
-	selected map[string]bool
-	bad      map[string]bool
-	unread   map[string]string // the warning for each file that was not read
-	unparsed map[string]string // selected test files whose tests could not be read
-	tracked  map[string]bool
-	waiting  map[string]waitingFile // tracked files in languages that are not analyzed yet
-	digest   string
-	warnings []string
-	index    *index.Index
-	code     map[string]index.Code
-	lower    func(string) []*graph.Test
-	failed   func() map[string]error
-	support  int
-	workers  int
-	named    *selection
+	root      checkout
+	files     map[string]string
+	oids      map[string]string
+	selected  map[string]bool
+	bad       map[string]bool
+	unread    map[string]string // the warning for each file that was not read
+	indexOIDs map[string]string // indexed blob OIDs for unread working-tree files
+	unparsed  map[string]string // selected test files whose tests could not be read
+	tracked   map[string]bool
+	waiting   map[string]waitingFile // tracked files in languages that are not analyzed yet
+	digest    string
+	warnings  []string
+	index     *index.Index
+	code      map[string]index.Code
+	lower     func(string) []*graph.Test
+	failed    func() map[string]error
+	support   int
+	workers   int
+	named     *selection
 }
 
 func (s *snapshot) allTestsSelected() bool {
@@ -243,7 +244,9 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 			s.selected[path] = true
 		}
 		it := file{path: path}
-		if rev != "" {
+		if rev == "" {
+			it.oid = cols[1]
+		} else {
 			it.oid = cols[2]
 			it.size, err = strconv.Atoi(cols[3])
 			if err != nil || it.size > fileLimit {
@@ -335,6 +338,12 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 			s.bad[f.path] = true
 			s.warnings = append(s.warnings, f.warning)
 			s.unread[f.path] = f.warning
+			if rev == "" && f.oid != "" {
+				if s.indexOIDs == nil {
+					s.indexOIDs = map[string]string{}
+				}
+				s.indexOIDs[f.path] = f.oid
+			}
 		}
 		s.files[f.path] = f.hash
 		if f.oid != "" && f.warning == "" {
@@ -488,6 +497,9 @@ func (s *snapshot) mayHoldTests(old *snapshot) []Unanalyzed {
 	for _, path := range slices.Sorted(maps.Keys(s.code)) {
 		c := s.code[path]
 		if !c.Known && s.selected[path] {
+			if s.unread[path] != "" && !mayHoldTestsInBlob(s.root, path, s.indexOIDs[path]) {
+				continue
+			}
 			why := ""
 			if !s.unchanged(old, path) {
 				why = c.Why

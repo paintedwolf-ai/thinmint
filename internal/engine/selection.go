@@ -350,12 +350,16 @@ func (s *selection) otherFile(root checkout, name string) bool {
 // mayHoldTests reads one file on its own. A file that is gone from the work tree
 // is read from the index.
 func (s *selection) mayHoldTests(root checkout, name string) bool {
+	return mayHoldTestsInBlob(root, name, s.oids[name])
+}
+
+func mayHoldTestsInBlob(root checkout, name, oid string) bool {
 	if _, source := language.ForPath(name); !source {
 		return false
 	}
 	data, err := root.workingFile(name)
-	if errors.Is(err, errMissing) && s.oids[name] != "" {
-		data, err = blob(s.oids[name])
+	if errors.Is(err, errMissing) && oid != "" {
+		data, err = blob(oid)
 	}
 	if err != nil {
 		return true
