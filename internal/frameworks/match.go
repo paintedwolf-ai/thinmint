@@ -131,7 +131,7 @@ func (s *Set) Equal(surface string, id resolve.Identity, runners ...string) (m M
 // that what it gives can be one that no table lists.
 func (s *Set) Near(surface, group string, id resolve.Identity) bool {
 	return slices.ContainsFunc(s.on(surface), func(t *Table) bool {
-		return t.group() == group && slices.ContainsFunc(t.Bind, func(b Binding) bool {
+		return t.accepts(id) && t.group() == group && slices.ContainsFunc(t.Bind, func(b Binding) bool {
 			_, inside := id.In(b.Import)
 			return b.Import != "" && (inside || id.Outcome == resolve.External && id.Module != "" && strings.HasPrefix(b.Import, id.Module+separator(surface)))
 		})
@@ -347,9 +347,17 @@ func (t *Table) group() string {
 	return ""
 }
 
+// Only a table supplied by the caller may define the meaning of project code.
+func (t *Table) accepts(id resolve.Identity) bool {
+	return id.Outcome == resolve.External || !t.bundled && id.Outcome == resolve.Definite
+}
+
 // reaches reports whether a binding of the table leads to its row name from id.
 // An import may state the first parts of that name as its module.
 func (t *Table) reaches(surface string, id resolve.Identity, name string, runners []string) bool {
+	if !t.accepts(id) {
+		return false
+	}
 	parts := strings.Split(name, ".")
 	return slices.ContainsFunc(t.Bind, func(b Binding) bool {
 		if b.Ambient {

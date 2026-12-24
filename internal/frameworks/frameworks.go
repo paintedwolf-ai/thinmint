@@ -36,6 +36,7 @@ func (s *Set) Digest() string {
 // Table binds rows to the names of one framework. It holds check rows or
 // lifecycle rows, by the directory it is in.
 type Table struct {
+	bundled   bool
 	Name      string // of its file
 	kind      string // checks or lifecycle
 	Framework string
@@ -80,6 +81,9 @@ var defaults = func() *Set {
 	s, err := load(builtin, "tables")
 	if err != nil {
 		panic(err)
+	}
+	for _, t := range s.tables {
+		t.bundled = true
 	}
 	return s
 }()
