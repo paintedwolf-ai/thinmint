@@ -20,6 +20,7 @@ type state struct {
 	handling []*failure               // active caught failures, innermost last
 	replaced bool                     // a double may answer in the place of any function
 	callGaps map[syntax.Node]*callGap // handle-passing calls discovery left open for this test
+	prints   bool                     // the runner checks standard output against the test's expected output
 }
 
 // walker reads the source of one test.
