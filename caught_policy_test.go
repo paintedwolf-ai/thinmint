@@ -91,6 +91,31 @@ rules:
 func TestCaughtWitnessUsesTheRouteProvingTheExit(t *testing.T) {
 	const policy = `schema: thinmint.rules/v1
 rules:
+- id: RETURN
+  title: Early return with a catch on another path
+  scope: test
+  about: checks
+  severity: high
+  claim: admits
+  select:
+    from: test.paths
+    as: chosen
+    where:
+      all:
+      - call: [path.early_return, chosen]
+      - exists:
+          from: test.paths
+          as: other
+          where:
+            all:
+            - not: {call: [path.early_return, other]}
+            - exists:
+                from: other.checks
+                as: c
+                where: {call: [path.caught_assertion, other, c]}
+  witness: feasible_path
+  risk: A return can bypass a check.
+  advice: Verify both paths.
 - id: TWO
   title: Caught on a passing route
   scope: test
@@ -145,6 +170,10 @@ rules:
 			}
 			// Only the route proving the caught failure continues through the loop.
 			requireCaughtWitness(t, *f, 8, tc.line+1)
+			early := findRuleFinding(r, "RETURN")
+			if early == nil || early.Span.Line != 2 {
+				t.Fatalf("selected return should point to its own first step, got %+v", early)
+			}
 		})
 	}
 }

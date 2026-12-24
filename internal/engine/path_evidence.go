@@ -13,22 +13,23 @@ import (
 func (a *arena) pathWitness(m query.Match) (*graph.Path, *graph.Exit) {
 	switch subject := m.Subject.Data.(type) {
 	case *graph.Path:
-		return subject, provenCaughtAssertionExit(a, m.Proof, nil)
+		return subject, provenCaughtAssertionExit(a, m)
 	case *graph.Check:
-		ex := provenCaughtAssertionExit(a, m.Proof, subject)
+		ex := provenCaughtAssertionExit(a, m)
 		if ex == nil {
 			return nil, nil
 		}
 		for _, step := range m.Proof {
-			if step.Truth != query.True || step.Op != "exists" {
+			if step.Truth != query.True || step.Op != "exists" || len(step.Args) != 1 {
 				continue
 			}
-			for _, id := range step.Args {
-				if n := a.byID[id]; n != nil {
-					if p, ok := n.Data.(*graph.Path); ok && !p.Unknown && slices.Contains(p.Exits, ex) && slices.Contains(p.Checks, subject) {
-						return p, ex
-					}
-				}
+			n := a.byID[step.Args[0]]
+			if n == nil {
+				continue
+			}
+			p, ok := n.Data.(*graph.Path)
+			if ok && !p.Unknown && slices.Contains(p.Exits, ex) && slices.Contains(p.Checks, subject) {
+				return p, ex
 			}
 		}
 	}
@@ -59,14 +60,14 @@ func (f *Finding) addPath(subject any, decl graph.Span, p *graph.Path, caught *g
 // provenCaughtAssertionExit returns the caught assertion exit established by a
 // rule's proof (an exit with both exit_caught and exit_check proven true), or
 // nil when the proof does not establish a caught assertion failure.
-func provenCaughtAssertionExit(a *arena, proof []query.Step, subject *graph.Check) *graph.Exit {
+func provenCaughtAssertionExit(a *arena, m query.Match) *graph.Exit {
 	if a == nil {
 		return nil
 	}
 	caught := map[*graph.Exit]bool{}
 	withCheck := map[*graph.Exit]bool{}
 	var order []*graph.Exit
-	for _, step := range proof {
+	for _, step := range m.Proof {
 		if step.Truth != query.True || len(step.Args) == 0 {
 			continue
 		}
@@ -75,8 +76,18 @@ func provenCaughtAssertionExit(a *arena, proof []query.Step, subject *graph.Chec
 			continue
 		}
 		ex, ok := n.Data.(*graph.Exit)
-		if !ok || ex == nil || !ex.Caught || ex.Kind != "throw" || subject != nil && ex.Check != subject {
+		if !ok || ex == nil || !ex.Caught || ex.Kind != "throw" {
 			continue
+		}
+		switch subject := m.Subject.Data.(type) {
+		case *graph.Path:
+			if !slices.Contains(subject.Exits, ex) {
+				continue
+			}
+		case *graph.Check:
+			if ex.Check != subject {
+				continue
+			}
 		}
 		switch step.Op {
 		case "exit_caught":

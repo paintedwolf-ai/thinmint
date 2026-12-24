@@ -402,15 +402,17 @@ func deps(v *graph.Value) []*graph.Value {
 // A caught exit belongs to a particular path. Project its originating
 // check once even when later branches produce several such paths.
 func (a *arena) populatePaths(n *node, t *graph.Test) {
-	paths := many(a, modeledPaths(t))
-	n.Fields["paths"] = paths
+	paths := modeledPaths(t)
+	n.Fields["paths"] = many(a, paths)
 	var checks []*node
 	seen := make(map[*graph.Check]bool)
 	partial := !t.ChecksClosed()
 	for _, path := range paths {
-		partial = partial || path.Incomplete["exits"]
-		for _, exit := range path.Fields["exits"].([]*node) {
-			ex := exit.Data.(*graph.Exit)
+		partial = partial || a.nodes[path].Incomplete["exits"]
+		if path.Unknown {
+			continue
+		}
+		for _, ex := range path.Exits {
 			if ex.Caught && ex.Check != nil && !seen[ex.Check] {
 				seen[ex.Check] = true
 				checks = append(checks, a.wrap(ex.Check))
