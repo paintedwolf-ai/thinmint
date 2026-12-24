@@ -457,6 +457,9 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		case "exit_kind":
 			return truth(v.Kind == x[1].(string))
 		case "exit_caught":
+			if v.MayBeCaught {
+				return query.Unknown
+			}
 			return truth(v.Caught)
 		case "exit_check":
 			chk := other.(*graph.Check)
