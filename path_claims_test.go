@@ -101,10 +101,8 @@ func TestT621ConstantRangeBound(t *testing.T) {
     for i in range(n):
         assert count(i) >= 0
 `})
-	zeroOrPositive := lossScan(t, nil, map[string]string{"test_range.py": `import sys
-
-def test_range():
-    n = 0 if len(sys.argv) == 1 else 2
+	zeroOrPositive := lossScan(t, nil, map[string]string{"test_range.py": `def test_range():
+    n = 0
     for i in range(n):
         assert count(i) >= 0
 `})
