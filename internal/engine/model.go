@@ -211,6 +211,9 @@ func (a *arena) wrap(x any) *node {
 			handlerChecks = []*graph.Check{v.ExpectedBy}
 		}
 		n.Fields["handler_checks"] = many(a, handlerChecks)
+		if v.MayBeCaught {
+			incomplete(n, "handler_checks")
+		}
 	case *graph.Unknown:
 		if v == nil {
 			return nil
@@ -259,7 +262,6 @@ func (a *arena) wrap(x any) *node {
 		}
 		n.Fields["arguments"], n.Fields["results"] = a.callBindings(v)
 		n.Fields["loops"] = many(a, v.Loops)
-		a.populatePaths(n, v)
 		n.Fields["regions"] = many(a, v.Regions)
 		n.Fields["exits"] = many(a, v.Exits)
 		n.Fields["unknowns"] = many(a, v.Unknowns)
@@ -282,6 +284,7 @@ func (a *arena) wrap(x any) *node {
 				incomplete(inner, "checks")
 			}
 		}
+		a.populatePaths(n, v)
 		populateCheckedOperations(a, n, v)
 	}
 	return n
@@ -434,6 +437,9 @@ func (a *arena) populatePaths(n *node, t *graph.Test) {
 			incomplete(p, "checks")
 		}
 		for _, ex := range path.Exits {
+			if ex.Handler != nil && a.wrap(ex.Handler).Incomplete["checks"] {
+				incomplete(a.nodes[ex], "handler_checks")
+			}
 			if ex.Caught && ex.Check != nil && !seen[ex.Check] {
 				seen[ex.Check] = true
 				checks = append(checks, a.wrap(ex.Check))
