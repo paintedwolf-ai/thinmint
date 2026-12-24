@@ -102,3 +102,78 @@ end
 		}
 	}
 }
+
+func TestCollectionAdvice(t *testing.T) {
+	files := map[string]string{
+		"product.py": "def status():\n    return 42\n",
+		"test_status.py": `import unittest
+from product import status
+
+def test_pair():
+    assert (status() == 42, "wrong status")
+
+def test_condition():
+    assert status() == 42, "wrong status"
+
+def test_set():
+    assert {status() == 42}
+
+def test_values():
+    assert (1, 2, 3)
+
+class TestStatus(unittest.TestCase):
+    def test_list(self):
+        self.assertTrue([1, True], [1.0, 1])
+
+    def test_keyword(self):
+        self.assertTrue(expr=(status() == 42, "wrong status"))
+
+    def test_separate(self):
+        self.assertTrue(status() == 42, "wrong status")
+`,
+		"status_test.go": `package sample
+
+import "testing"
+
+func TestConstant(t *testing.T) {
+	if 1 != 1 {
+		t.Fatal("unequal")
+	}
+}
+`,
+	}
+	report := scanRevisionExact(t, files, files, engine.Options{Severity: "low", Rules: []string{"T405"}, Workers: 1})
+	if len(report.Run.Errors) > 0 || report.Run.Truncated != 0 {
+		t.Fatalf("scan errors %v, truncations %d", report.Run.Errors, report.Run.Truncated)
+	}
+	if report.Run.Tests != 8 || report.Run.Checks != 8 {
+		t.Fatalf("got %d tests, %d checks", report.Run.Tests, report.Run.Checks)
+	}
+	const collection = "collection_literal"
+	want := map[string]string{
+		"test_pair":    collection,
+		"test_set":     collection,
+		"test_values":  collection,
+		"test_list":    collection,
+		"test_keyword": collection,
+		"TestConstant": "default",
+	}
+	for _, g := range report.Groups {
+		variant, ok := want[g.Test]
+		if !ok || g.Incomplete || len(g.Findings) != 1 {
+			t.Errorf("unexpected group for %s, incomplete=%t findings=%d", g.Test, g.Incomplete, len(g.Findings))
+			continue
+		}
+		delete(want, g.Test)
+		f := g.Findings[0]
+		if f.AdviceVariant != variant || f.Recommendation == "" {
+			t.Errorf("%s: got advice %q, want %q", g.Test, f.AdviceVariant, variant)
+		}
+		if variant == collection && (f.Witness == nil || f.Witness.Cause != collection) {
+			t.Errorf("%s: unexpected witness %+v", g.Test, f.Witness)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("missing findings for %v", want)
+	}
+}

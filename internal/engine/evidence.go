@@ -653,7 +653,7 @@ func positiveConstantCauseKey(c *graph.Check) string {
 		case op.Kind == "call" && !op.Awaited && op.Origin != nil:
 			return "unawaited_call"
 		case op.Kind == "collection":
-			return "tuple_literal"
+			return "collection_literal"
 		case op.Kind == "member" || op.Kind == "id":
 			return "method_reference"
 		default:
@@ -673,7 +673,7 @@ func positiveConstantCauseKey(c *graph.Check) string {
 			case "number":
 				return "number_literal"
 			case "collection":
-				return "tuple_literal"
+				return "collection_literal"
 			}
 		}
 		if strings.Contains(c.Expr, " or ") || strings.Contains(c.Expr, "||") {
@@ -705,7 +705,7 @@ func positiveConstantCause(c *graph.Check) string {
 		case op.Kind == "call" && !op.Awaited && op.Origin != nil:
 			return "un-awaited coroutine, async result or generator is always truthy"
 		case op.Kind == "collection":
-			return "non-empty tuple or collection literal is always truthy"
+			return "non-empty collection literal is always truthy"
 		case op.Kind == "member" || op.Kind == "id":
 			return "function or method reference is always truthy"
 		default:
@@ -725,7 +725,7 @@ func positiveConstantCause(c *graph.Check) string {
 			case "number":
 				return "non-zero number literal is always truthy"
 			case "collection":
-				return "non-empty tuple or collection literal is always truthy"
+				return "non-empty collection literal is always truthy"
 			}
 		}
 		if strings.Contains(c.Expr, " or ") || strings.Contains(c.Expr, "||") {
