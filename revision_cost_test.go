@@ -181,9 +181,22 @@ func count() int { return 3 }
 		t.Fatalf("selected test and its one subtest: %+v", all.Run)
 	}
 	opts.Base = "HEAD"
+	// The parent depends on the child's facts. Only the child was edited.
 	diff := scanRevisionExact(t, base, changed, opts)
-	if diff.Run.Tests != 1 || diff.Run.Checks != 1 || len(diff.Run.Errors) != 0 {
-		t.Fatalf("changed subtest: %+v", diff.Run)
+	if diff.Run.Tests != 2 || diff.Run.Checks != 1 || len(diff.Run.Errors) != 0 {
+		t.Fatalf("changed subtest and dependent parent: %+v", diff.Run)
+	}
+	full := opts
+	full.Paths = nil
+	whole := scanRevisionExact(t, base, changed, full)
+	if whole.Run.Tests != diff.Run.Tests || whole.Run.Checks != diff.Run.Checks || !reflect.DeepEqual(whole.Groups, diff.Groups) || len(whole.Run.Errors) != 0 {
+		t.Fatalf("different results after selecting the relay: %+v", whole.Run)
+	}
+	direct := opts
+	direct.Direct = true
+	edit := scanRevisionExact(t, base, changed, direct)
+	if edit.Run.Tests != 1 || edit.Run.Checks != 1 || len(edit.Run.Errors) != 0 {
+		t.Fatalf("directly changed subtest: %+v", edit.Run)
 	}
 	same := scanRevisionExact(t, base, base, opts)
 	if same.Run.Tests != 0 || len(same.Run.Errors) != 0 {
