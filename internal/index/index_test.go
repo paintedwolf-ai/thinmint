@@ -2,6 +2,7 @@ package index
 
 import (
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -282,5 +283,49 @@ func TestOther(t *testing.T) {}
 	}
 	if failed := r.Failed(); len(failed) > 0 {
 		t.Fatal(failed)
+	}
+}
+
+func TestDescriptorChoiceKeepsProductionGuardsOutOfTestChecks(t *testing.T) {
+	const product = `from choice import view
+class Item:
+    @view
+    def price(self): return 1
+
+def total(n):
+    if n < 0: raise ValueError()
+    return n + 1
+`
+	const choice = `from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    view = property
+else:
+    from functools import cached_property as view
+`
+	for _, tc := range []struct {
+		name, check string
+	}{
+		{"assertion", "assert total(2) == 3"},
+		{"guard", "if total(2) != 3: raise AssertionError()"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := revision(t, files{
+				"choice.py":    choice,
+				"stock.py":     product,
+				"test_sale.py": "from stock import total\ndef test_price():\n    " + tc.check + "\n",
+			}, nil, nil).Open()
+			if c := r.Code("stock.py", true); !c.Known || c.Tests {
+				t.Fatalf("production discovery: %+v", c)
+			}
+			tests := r.Tests("test_sale.py")
+			if len(tests) != 1 || len(tests[0].Checks) != 1 || tests[0].Checks[0].Path != "test_sale.py" {
+				t.Fatalf("expected just the test's check, got %+v", tests)
+			}
+			if !slices.ContainsFunc(tests[0].Operations, func(op *graph.Operation) bool {
+				return op.Production && op.Summary != nil && op.Summary.Path == "stock.py"
+			}) {
+				t.Error("the call to total was not classified as production")
+			}
+		})
 	}
 }

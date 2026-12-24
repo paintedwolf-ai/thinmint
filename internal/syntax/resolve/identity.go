@@ -42,7 +42,7 @@ type Identity struct {
 	Placed     []Assumption  // Definite: what the full name relies on, and nothing else does
 
 	from  origin
-	flags identityFlags // itself, certain, silent
+	flags identityFlags
 
 	also  []route // Definite: other names that lead to Decl
 	style style
@@ -56,7 +56,14 @@ const (
 	flagItself  identityFlags = 1 << iota // a class as it is, and not an object of it
 	flagCertain                           // the file has the name whatever part of its code ran
 	flagSilent                            // neither the file nor a file whose names it takes writes the name
+	flagGetters                           // alternatives are all known descriptors
 )
+
+// OnlyGetters reports whether a disputed name can only refer to descriptors
+// listed by the language.
+func (id Identity) OnlyGetters() bool {
+	return id.Outcome == Unknown && id.flags&flagGetters != 0 && len(id.Writes) == 0
+}
 
 func itselfFlag(on bool) identityFlags {
 	if on {
