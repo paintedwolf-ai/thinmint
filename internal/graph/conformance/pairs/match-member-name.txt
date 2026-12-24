@@ -5,7 +5,7 @@ pairs:
   target: "test_shape.py::test_subject"
   positive:
     expect: [clear]
-    waits: "after the switch: the kinds of value that a match leaves"
+    waits: "the kinds of value that a match leaves"
   control:
     expect: [match]
     value: ""

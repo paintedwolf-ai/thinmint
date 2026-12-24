@@ -5,7 +5,7 @@ pairs:
   target: "a_test.go::TestRuns"
   positive:
     expect: [clear]
-    waits: "after the switch: what a verification of a library checks"
+    waits: "what a verification of a library checks"
   control:
     expect: [match]
   unknown:

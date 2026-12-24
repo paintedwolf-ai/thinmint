@@ -4,7 +4,7 @@ pairs:
   rule: runs
   positive:
     expect: [clear]
-    waits: "after the switch: marks on the rows of a table"
+    waits: "marks on the rows of a table"
   control:
     expect: [match]
   unknown:

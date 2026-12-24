@@ -159,11 +159,15 @@ rules:
   title: Positive operator probe
   scope: test
   severity: low
+  claim: cannot_fail
   select:
     from: test.checks
     as: c
     where:
       fact: [check_operator, c, equal]
+  witness: source_span
+  risk: probe
+  advice: probe
   examples:
   - name: unmodeled_check
     surface: py
@@ -176,12 +180,16 @@ rules:
   title: Negated operator probe
   scope: test
   severity: low
+  claim: cannot_fail
   select:
     from: test.checks
     as: c
     where:
       not:
         fact: [check_operator, c, equal]
+  witness: source_span
+  risk: probe
+  advice: probe
   examples:
   - name: unmodeled_check
     surface: py
@@ -194,11 +202,15 @@ rules:
   title: Positive root failure probe
   scope: test
   severity: low
+  claim: cannot_fail
   select:
     from: test.checks
     as: c
     where:
       fact: [root_failure, c]
+  witness: source_span
+  risk: probe
+  advice: probe
   examples:
   - name: unresolved_exception
     surface: py
@@ -214,12 +226,16 @@ rules:
   title: Negated root failure probe
   scope: test
   severity: low
+  claim: cannot_fail
   select:
     from: test.checks
     as: c
     where:
       not:
         fact: [root_failure, c]
+  witness: source_span
+  risk: probe
+  advice: probe
   examples:
   - name: unresolved_exception
     surface: py
