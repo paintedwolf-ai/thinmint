@@ -19,6 +19,7 @@ func escapeNamed(name string) escape {
 		"rust_token_tree":   rustTokenTree,
 		"php_doc_tag":       phpDocTag,
 		"python_parameters": pythonParameters,
+		"python_spread":     pythonSpread,
 		"grouping":          group,
 	}[name]
 }

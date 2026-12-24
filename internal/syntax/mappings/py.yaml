@@ -8,6 +8,7 @@ groups:
   _compound: [class_definition, decorated_definition, for_statement, function_definition, if_statement, match_statement, try_statement, while_statement, with_statement]
   _statement: [_simple, _compound]
   _primary: [attribute, await, binary_operator, call, concatenated_string, dictionary, dictionary_comprehension, ellipsis, "false", float, generator_expression, identifier, integer, list, list_comprehension, list_splat, none, parenthesized_expression, set, set_comprehension, string, subscript, "true", tuple, unary_operator]
+  _spread_operand: [call, attribute, subscript, binary_operator]
   _expression: [as_pattern, boolean_operator, comparison_operator, conditional_expression, lambda, named_expression, not_operator, _primary]
   _parameter: [default_parameter, dictionary_splat_pattern, identifier, keyword_separator, list_splat_pattern, positional_separator, tuple_pattern, typed_default_parameter, typed_parameter]
   _type: [_expression, constrained_type, generic_type, member_type, splat_type, union_type]
@@ -30,6 +31,7 @@ kinds:
   expression_statement:
     cases:
     # `a, b` and `a,` without parentheses build a tuple.
+    - {when: [{has: {child: ["','"]}}, {has: {child: [_spread_operand]}}], escape: python_spread}
     - {when: [{has: {child: ["','"]}}], is: collection, set: {form: tuple}, parts: {entries: {child: [_expression], as: entry}}}
     - {child: [_expression, assignment, augmented_assignment, yield]}
   import_statement: {every: {field: name}, is: import, set: {form: whole}, parts: {path: {any: [{in: [{item: true}, {field: name}]}, {item: true}]}, names: {every: {in: [{item: true}, {field: alias}]}, is: entry, parts: {value: {item: true}}}}}
@@ -220,7 +222,10 @@ kinds:
   as_pattern_target: {child: [_expression]}
 
   # Expressions
-  expression_list: {is: collection, set: {form: tuple}, parts: {entries: {child: [_expression], as: entry}}}
+  expression_list:
+    cases:
+    - {when: [{has: {child: [_spread_operand]}}], escape: python_spread}
+    - {is: collection, set: {form: tuple}, parts: {entries: {child: [_expression], as: entry}}}
   parenthesized_expression: {transparent: true}
   parenthesized_list_splat: {transparent: true}
   identifier:
@@ -273,11 +278,16 @@ kinds:
   list:
     cases:
     - {when: [{nearest: {of: [as_pattern_target, call, subscript, attribute, with_statement, except_clause], is: [as_pattern_target]}}], is: pattern, set: {form: list}, parts: {parts: {child: [_expression, list_splat]}}}
+    - {when: [{has: {child: [_spread_operand]}}], escape: python_spread}
     - {is: collection, set: {form: list}, parts: {entries: {use: elements}}}
-  set: {is: collection, set: {form: set}, parts: {entries: {use: elements}}}
+  set:
+    cases:
+    - {when: [{has: {child: [_spread_operand]}}], escape: python_spread}
+    - {is: collection, set: {form: set}, parts: {entries: {use: elements}}}
   tuple:
     cases:
     - {when: [{nearest: {of: [as_pattern_target, call, subscript, attribute, with_statement, except_clause], is: [as_pattern_target]}}], is: pattern, set: {form: list}, parts: {parts: {child: [_expression, list_splat]}}}
+    - {when: [{has: {child: [_spread_operand]}}], escape: python_spread}
     - {is: collection, set: {form: tuple}, parts: {entries: {use: elements}}}
   dictionary: {is: collection, set: {form: map}, parts: {entries: {child: [pair, dictionary_splat]}}}
   pair: {is: entry, parts: {key: {field: key}, value: {field: value}}}

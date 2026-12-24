@@ -42,6 +42,9 @@ func TestRows(t *testing.T) {
 		{"py shadow", pyCase("rows = []; len = custom", empty), true, true},
 		{"py opaque", pyCase("rows = load()", empty), true, true},
 		{"py spread", pyCase("rows = [*load()]", empty), true, true},
+		{"py spread member", pyCase("rows = [*source().items]", empty), true, true},
+		{"py spread index", pyCase("rows = [*items[i]]", empty), true, true},
+		{"py spread argument", pyCase("rows = [load(*args)]", empty), true, false},
 		{"py alias write", pyCase("rows = []; alias = rows; alias.append(1)", empty), true, true},
 		{"py escape", pyCase("rows = []; fill(rows)", empty), true, true},
 	} {
