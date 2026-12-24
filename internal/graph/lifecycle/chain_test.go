@@ -62,8 +62,13 @@ names:
 
 func chainTables(t *testing.T, more ...string) *frameworks.Set {
 	t.Helper()
-	dir := t.TempDir()
 	files := append([]string{strings.Replace(chainRows, "%", "one", 1), linkRows, eachRows, suiteRows, suiteEachRows, madeRows}, more...)
+	return lifecycleTables(t, files...)
+}
+
+func lifecycleTables(t *testing.T, files ...string) *frameworks.Set {
+	t.Helper()
+	dir := t.TempDir()
 	for _, d := range []string{"checks", "lifecycle"} {
 		if err := os.Mkdir(filepath.Join(dir, d), 0o755); err != nil {
 			t.Fatal(err)
@@ -278,5 +283,51 @@ func TestTheTypeSaysWhichParameterIsProvided(t *testing.T) {
 				t.Errorf("%s in %s: got input %q, gaps %q", name, surface, got, gaps(tests[0]))
 			}
 		}
+	}
+}
+
+func TestHeldFactoryMember(t *testing.T) {
+	t.Parallel()
+	set := lifecycleTables(t, `framework: sample
+surfaces: [js]
+bind: [{import: plugin}]
+names:
+  choose:
+    modifies: [tag]
+    options:
+    - {at: {argument: 0}, is: [true], then: {yields: factory}}
+`)
+	for _, file := range []string{"spec.js", "spec.ts"} {
+		for flag, want := range map[string]int{"pending()": 1, "true": 0, "false": 0} {
+			tests, open, err := discoverIn(t, set, file, map[string]string{
+				"fixture.js": `import {choose} from 'plugin'; export const held = choose(` + flag + `);`,
+				file:         `import {held} from './fixture.js'; held.member;`,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(tests) != 0 || len(open) != want || want == 1 && (open[0].Declaration.Kind() != syntax.Member || !open[0].Missing.Decl.Valid() || open[0].Missing.Decl.Tree().Path() != "fixture.js") {
+				t.Errorf("%s with %s: tests %q, open %+v, want %d unresolved registrations", file, flag, under(tests), open, want)
+			}
+		}
+	}
+}
+
+func TestMemberAfterRegistration(t *testing.T) {
+	t.Parallel()
+	set := lifecycleTables(t, `framework: sample
+surfaces: [js]
+bind: [{import: plugin}]
+names:
+  spec: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}}
+`)
+	tests, open, err := discoverIn(t, set, "", map[string]string{"spec.js": `import * as api from 'plugin';
+api.spec.detail;
+api.spec('active', () => {}).detail;`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(open) != 0 || len(tests) != 1 || tests[0].Name != "active" || tests[0].Declaration.Kind() != syntax.Member || !tests[0].Body.Valid() || len(tests[0].Gaps) != 1 || tests[0].Gaps[0].At != tests[0].Declaration {
+		t.Errorf("tests %q, open %+v, want the call with its callback and unresolved final member", under(tests), open)
 	}
 }
