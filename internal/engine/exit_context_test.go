@@ -70,7 +70,7 @@ func TestHandlerCheckMembership(t *testing.T) {
 rules:
 - id: Handler
   scope: test
-  title: Empty handler
+  title: Handler checks a value
   claim: admits
   risk: Probe.
   advice: None.
@@ -87,7 +87,7 @@ rules:
           all:
           - fact: [exit_kind, ex, throw]
           - fact: [exit_caught, ex]
-          - none: {from: ex.handler_checks, as: c, where: {fact: [same, c, c]}}
+          - exists: {from: ex.handler_checks, as: c, where: {fact: [same, c, c]}}
 `
 	plan, err := query.Compile([]query.Source{{Name: "handler.yaml", Data: []byte(rule)}}, Registry())
 	if err != nil {
@@ -97,10 +97,10 @@ rules:
 		body                string
 		match, hiddenChecks bool
 	}{
-		{"pass", true, false},
+		{"pass", false, false},
 		{"verify(x)", false, true},
-		{"assert x == 3", false, false},
-		{"assert x == 3\n        verify(x)", false, false},
+		{"assert x == 3", true, false},
+		{"assert x == 3\n        verify(x)", true, false},
 	} {
 		a, g := traceTest(t, "test_err.py", "from vendor import verify, compute\ndef test_total():\n    x=compute()\n    try:\n        assert x == 2\n    except AssertionError:\n        "+tc.body+"\n")
 		r := plan.Eval("test", fields{"test": a.wrap(g)}, a.fact)
