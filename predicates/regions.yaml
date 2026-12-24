@@ -190,7 +190,7 @@ predicates:
               fact: [exit_check, ex, c]
         - not:
             exists:
-              from: ex.handler.checks
+              from: ex.handler_checks
               as: hc
               where:
                 all:
