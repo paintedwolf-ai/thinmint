@@ -271,10 +271,8 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 		} else if len(op.Arguments) == 1 {
 			v.SizeOf = op.Arguments[0]
 		}
-		if slices.Contains(r.rules.OperatorUser, "size") && !r.builtinSizeReceiver(v.SizeOf) {
-			op.Pure, op.Total = false, false
-			op.Unknown = true
-			c.reachable(v, c.values())
+		if s.Row.Dispatches && !r.builtinSizeReceiver(v.SizeOf) {
+			op.Pure, op.Total, op.Unknown = false, false, true
 		}
 	}
 	if s.Row.ResultType != "" {

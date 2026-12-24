@@ -18,6 +18,9 @@ def measure(value: list):
 def nested(value):
     return measure(value)
 
+def forward(x):
+    return x
+
 def fixed():
     return len([1])
 `
@@ -25,10 +28,12 @@ def fixed():
 		call, name string
 		builtin    bool
 	}{
-		{"len('abc')", "len", true},
+		{"len('x')", "len", true},
 		{"len(items)", "len", true},
 		{"len(Meter())", "len", false},
 		{"len(Refusal())", "len", false},
+		{"len(forward(items))", "len", true},
+		{"len(forward(Meter()))", "len", false},
 		{"fixed()", "fixed", true},
 		{"measure(Meter())", "measure", false},
 		{"nested(Meter())", "nested", false},
@@ -36,7 +41,7 @@ def fixed():
 		t.Run(tc.call, func(t *testing.T) {
 			test := lowerFiles(t, map[string]string{
 				"prod.py":      prod,
-				"test_size.py": "from prod import Meter, Refusal, measure, nested, fixed\n\ndef test_size():\n    items = [1]\n    n = " + tc.call + "\n    assert n == 1\n",
+				"test_size.py": "from prod import Meter, Refusal, measure, nested, fixed, forward\n\ndef test_size():\n    items = [1]\n    n = " + tc.call + "\n    assert n == 1\n",
 			}, "test_size.py")
 			op := operationNamed(t, test, tc.name)
 			if op.Pure != tc.builtin || op.Total != tc.builtin || op.Summary != nil && op.Summary.Complete != tc.builtin {
