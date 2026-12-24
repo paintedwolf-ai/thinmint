@@ -416,12 +416,12 @@ func (w *walker) mayRunIn(given []*graph.Value, op *graph.Operation) {
 		seen[v] = true
 		if fn := w.about[v].runs; fn != nil && !w.production(fn.node) {
 			fn.read = true
-			w.mayRun(fn, op)
+			w.mayRun(fn, op, v)
 		}
 		if id := w.about[v].instance; id != nil && id.Outcome == resolve.Definite {
 			for _, m := range id.Decl.All(syntax.PartMembers) {
 				if m.Kind() == syntax.Function && !w.production(m) && !w.framework[m] {
-					w.mayRun(&closure{node: m, up: w.globals, self: v}, nil)
+					w.mayRun(&closure{node: m, up: w.globals, self: v}, nil, nil)
 				}
 			}
 		}

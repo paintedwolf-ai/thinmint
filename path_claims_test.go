@@ -574,3 +574,33 @@ func TestItems(t *testing.T) {
 		})
 	}
 }
+
+func TestDeclaredCallbackReceivesInput(t *testing.T) {
+	const source = `from prod import fetch, each
+
+def check(item):
+    assert item != 0
+
+def test_items():
+    for x in fetch():
+        assert x == 3
+    alias = check
+    each(alias)
+`
+	for _, tc := range []struct {
+		body  string
+		empty bool
+	}{
+		{"cb(0)", false},
+		{"pass", true},
+	} {
+		r := lossScan(t, nil, map[string]string{
+			"prod.py":       "import sys\ndef fetch(): return sys.argv[1:]\ndef each(cb): " + tc.body + "\n",
+			"test_items.py": source,
+		})
+		requireSingleTest(t, tc.body, r, true)
+		if got := hasRule(r, "T621"); got != tc.empty {
+			t.Errorf("%s: T621=%v, want %v", tc.body, got, tc.empty)
+		}
+	}
+}
