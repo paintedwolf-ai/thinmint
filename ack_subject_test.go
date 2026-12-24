@@ -213,27 +213,38 @@ func TestAcknowledgedMultiplicity(t *testing.T) {
 
 func TestAcknowledgedCallbackInput(t *testing.T) {
 	bin := buildThinmintBinary(t)
-	src := func(body string) string {
-		return "from lib import keep\n\ndef test_callback():\n    x = keep(lambda r: (" + body + "))\n    x = 2\n    assert x == 2\n"
-	}
-	const path = "test_callback.py"
-	dir := initGitFixture(t, map[string]string{"policy.yaml": overwrittenGate, "lib.py": "def keep(cb): return cb\n", path: src("r")})
-	scan := binaryScanner(t, bin)
-	base := gateFindingPaths(scan(dir, "--rules-file", "policy.yaml"))
-	if len(base) != 1 {
-		t.Fatalf("expected one overwritten callback, got %v", base)
-	}
-	for id := range base {
-		writeGateFiles(t, dir, map[string]string{"ack.yaml": "schema: thinmint.ack/v1\nacknowledged:\n  - id: " + id + "\n    reason: deliberate\n"})
-	}
-	for _, tc := range []struct {
-		body         string
-		acknowledged int
-	}{{"\n        r # unchanged\n    ", 1}, {"r + 1", 0}} {
-		writeGateFiles(t, dir, map[string]string{path: src(tc.body)})
-		rep := scan(dir, "--rules-file", "policy.yaml", "--gate", "--changed", "HEAD", "--acknowledged", "ack.yaml")
-		if len(rep.Acknowledged) != tc.acknowledged || len(gateFindingPaths(rep)) != 1-tc.acknowledged || len(rep.Resolved) != 0 {
-			t.Errorf("callback %q: acknowledged=%v, visible=%v, resolved=%v", tc.body, rep.Acknowledged, gateFindingPaths(rep), rep.Resolved)
-		}
+	for _, lang := range []struct{ file, lib, body, header, stmt, end, formatted string }{
+		{"test_cb.py", "lib.py", "def keep(cb): return 1\n", "from lib import keep\n\ndef test_callback():\n", "    %[1]s = keep(lambda r: (%[2]s))\n    %[1]s = 2\n    assert %[1]s == 2\n", "", "\n        r # unchanged\n    "},
+		{"cb_test.go", "lib.go", "package p\nfunc keep(cb func(int)int) int {return 1}\n", "package p\nimport \"testing\"\nfunc TestCallback(t *testing.T) {\n", "    %[1]s := keep(func(r int)int{return %[2]s})\n    %[1]s = 2\n    if %[1]s != 2 {t.Fatal()}\n", "}\n", "  r /* unchanged */ "},
+	} {
+		t.Run(lang.file, func(t *testing.T) {
+			first := fmt.Sprintf(lang.stmt, "x", "r")
+			added := fmt.Sprintf(lang.stmt, "y", "r + 1")
+			src := func(calls string) string { return lang.header + calls + lang.end }
+			dir := initGitFixture(t, map[string]string{"policy.yaml": overwrittenGate, lang.lib: lang.body, lang.file: src(first)})
+			base := gateFindingPaths(binaryScanner(t, bin)(dir, "--rules-file", "policy.yaml"))
+			if len(base) != 1 {
+				t.Fatalf("expected one overwritten callback, got %v", base)
+			}
+			for id := range base {
+				writeGateFiles(t, dir, map[string]string{"ack.yaml": "schema: thinmint.ack/v1\nacknowledged:\n  - id: " + id + "\n    reason: deliberate\n"})
+			}
+			for _, tc := range []struct {
+				calls               string
+				exit, ack, resolved int
+			}{
+				{fmt.Sprintf(lang.stmt, "x", lang.formatted), 0, 1, 0},
+				{first + added, 1, 1, 0},
+				{added + first, 1, 1, 0},
+				{fmt.Sprintf(lang.stmt, "x", "r + 1"), 1, 0, 1},
+			} {
+				writeGateFiles(t, dir, map[string]string{lang.file: src(tc.calls)})
+				code, out, err := runBinary(t, bin, dir, "scan", "--format", "json", "--rules-file", "policy.yaml", "--gate", "--changed", "HEAD", "--acknowledged", "ack.yaml")
+				rep := decodeGateReport(t, out)
+				if code != tc.exit || len(rep.Acknowledged) != tc.ack || len(gateFindingPaths(rep)) != tc.exit || len(rep.Resolved) != tc.resolved {
+					t.Errorf("callbacks %q: exit=%d, acknowledged=%v, visible=%v, resolved=%v: %s", tc.calls, code, rep.Acknowledged, gateFindingPaths(rep), rep.Resolved, err)
+				}
+			}
+		})
 	}
 }

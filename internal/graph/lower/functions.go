@@ -15,6 +15,7 @@ type functions struct{ *walker }
 // lambda is a function that is written as a value.
 func (w functions) lambda(n syntax.Node) *graph.Value {
 	v := w.made(n, functionKind)
+	v.Name = w.summaries.functionName(n)
 	v.AlwaysTruthy = true
 	c := &closure{node: n, up: w.frame, value: v}
 	w.frame.share()
