@@ -301,6 +301,12 @@ func (b binder) assign(t syntax.Node, object, v *graph.Value) {
 		return
 	}
 	if !b.plainAttribute(object, name) {
+		if v != nil {
+			b.stored[v] = true
+			if !slices.Contains(b.storedBy[object], v) {
+				b.storedBy[object] = append(b.storedBy[object], v)
+			}
+		}
 		by := cmp.Or(v, object)
 		old := b.now.env.get(b.memberSlot(object, name))
 		deps := slices.DeleteFunc([]*graph.Value{v, old, object}, func(x *graph.Value) bool { return x == nil })
@@ -321,13 +327,26 @@ func (w *state) plainAttribute(object *graph.Value, name string) bool {
 		return false
 	}
 	class := inst.Decl
-	if len(class.All(syntax.PartBases)) > 0 {
+	if len(class.All(syntax.PartBases)) > 0 || len(class.All(syntax.PartAnnotations)) > 0 {
 		return false
 	}
 	for _, m := range class.All(syntax.PartMembers) {
-		mn := m.Name()
-		if mn == name || mn == "__setattr__" || slices.Contains(w.rules.MemberDynamic, mn) {
-			return false
+		switch m.Kind() {
+		case syntax.Binding:
+			for _, tgt := range m.All(syntax.PartTargets) {
+				if tgt.Kind() != syntax.Name || tgt.Name() == name {
+					return false
+				}
+			}
+		case syntax.Function:
+			mn := m.Name()
+			if mn == name || slices.Contains(w.rules.MemberDynamic, mn) || slices.Contains(w.rules.MemberWriteHooks, mn) {
+				return false
+			}
+		default:
+			if m.Name() == name {
+				return false
+			}
 		}
 	}
 	return true
