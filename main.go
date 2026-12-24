@@ -439,7 +439,7 @@ func run(args []string) error {
 		r.DiagnosticsSummary = &b
 		err = enc.Encode(r)
 	case "sarif":
-		err = sarif(r, gated)
+		err = writeSARIF(os.Stdout, r, gated, *gate)
 	case "markdown":
 		err = writeMarkdown(os.Stdout, r, gated, gatedList, *gate)
 	default:
@@ -474,8 +474,8 @@ func run(args []string) error {
 	return incomplete(&r.Run, *gate)
 }
 
-// incomplete is the error of a scan that did not find a reason to fail the gate
-// and left something out. A failure of thinmint counts without a gate too.
+// A blocking finding takes precedence on exit, but SARIF still reports
+// whether the requested analysis completed.
 func incomplete(r *engine.Run, gate bool) error {
 	if n := len(r.Errors); n > 0 {
 		return scannerError{count: n}
@@ -487,6 +487,27 @@ func incomplete(r *engine.Run, gate bool) error {
 		return errors.New("gate incomplete: a gating rule could not finish. Review its diagnostics before accepting the change")
 	}
 	return nil
+}
+
+// Observation witnesses describe the independent expectation as well as
+// the replayed value. Keep that detail in text and code-scanning messages.
+func witnessDetail(f *engine.Finding) string {
+	w := f.Witness
+	value, _ := w.Example()
+	if w != nil && w.Type == "observation_trace" && w.Value != "" {
+		value = w.Value
+	}
+	if value == f.Evidence {
+		return ""
+	}
+	return value
+}
+
+func witnessScope(f *engine.Finding) string {
+	if f.Witness != nil && f.Witness.Assumptions != "" {
+		return f.Witness.Assumptions
+	}
+	return f.Rule.Risk
 }
 
 func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]bool) {
@@ -527,11 +548,11 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 			if explain {
 				fmt.Fprintf(w, "    %s\n", f.ID)
 			}
-			if f.Witness != nil && f.Witness.Value != "" && f.Witness.Value != f.Evidence {
+			if detail := witnessDetail(&f.Finding); detail != "" {
 				if explain {
-					fmt.Fprintf(w, "    %s %q\n", f.Witness.Type, f.Witness.Value)
+					fmt.Fprintf(w, "    %s %s\n", f.Witness.Type, terminal(detail))
 				} else if f.Witness.Type != "source_span" {
-					fmt.Fprintf(w, "    example: %s\n", terminal(f.Witness.Value))
+					fmt.Fprintf(w, "    example: %s\n", terminal(detail))
 				}
 			}
 			for _, extra := range f.Additional {
@@ -556,21 +577,19 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 			} else if len(f.Assumed) > 0 {
 				fmt.Fprintf(w, "    relies on assumptions — run: thinmint explain %s\n", f.ID)
 			}
-			if f.Witness != nil && f.Witness.Assumptions != "" {
-				if f.Witness.Assumptions == "Scope limited to the matched graph relations." && f.Rule.Risk != "" {
-					fmt.Fprintln(w, "   ", terminal(f.Rule.Risk))
-				} else {
-					fmt.Fprintln(w, "   ", terminal(f.Witness.Assumptions))
-				}
+			scope := witnessScope(&f.Finding)
+			if scope != "" && scope != f.Evidence {
+				fmt.Fprintln(w, "   ", terminal(scope))
 			}
 			if !g.Incomplete && f.Recommendation != "" {
 				fmt.Fprintln(w, "    advice:", terminal(f.Recommendation))
 			}
 			if explain {
-				if g.Incomplete {
-					fmt.Fprintln(w, "   ", terminal(f.Rule.Risk))
-				} else {
-					fmt.Fprintln(w, "   ", terminal(f.Rule.Risk), terminal(f.Rule.Advice))
+				if risk := f.Rule.Risk; risk != "" && risk != scope && risk != f.Evidence {
+					fmt.Fprintln(w, "   ", terminal(risk))
+				}
+				if !g.Incomplete && f.Rule.Advice != "" && f.Rule.Advice != f.Recommendation {
+					fmt.Fprintln(w, "   ", terminal(f.Rule.Advice))
 				}
 				for _, s := range f.Proof {
 					fmt.Fprintf(w, "    %s:%d %s %v = %s\n", terminal(s.Span.File), s.Span.Line, terminal(s.Op), terminal(fmt.Sprint(s.Args)), s.Truth)

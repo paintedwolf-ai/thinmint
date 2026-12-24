@@ -222,7 +222,9 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 			if alt.Kind == "collection" && v.result.Type == graph.ArrayType {
 				assumptions += " Only its number of elements is meant. The declared element type is not modeled."
 			}
-			f.Witness = &Witness{Type: "observation_trace", Value: trace + "; alternative " + alt.Raw, Validated: true, ValidatedValue: alt.Raw, Cause: v.kind, RejectingKind: rejKind, GroundSite: groundSite, CallName: callName, Assumptions: assumptions}
+			f.Witness = &Witness{Type: "observation_trace", traceText: alt.Kind == "text", Validated: true, ValidatedValue: alt.Raw, Cause: v.kind, RejectingKind: rejKind, GroundSite: groundSite, CallName: callName, Assumptions: assumptions}
+			shown, _ := f.Witness.Example()
+			f.Witness.Value = trace + "; alternative " + shown
 		case *casePair:
 			related(v.a.Span)
 		case *graph.Check:
@@ -405,7 +407,7 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 			f.Evidence = m.Rule.Risk
 		}
 		if f.Witness == nil {
-			f.Witness = &Witness{Type: m.Rule.Witness, Value: f.Evidence, Assumptions: "Scope limited to the matched graph relations."}
+			f.Witness = &Witness{Type: m.Rule.Witness, Value: f.Evidence}
 		}
 		if path, ok := data.(*graph.Path); ok && caught == nil {
 			if len(path.Visits) > 0 {

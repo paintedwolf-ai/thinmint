@@ -143,14 +143,15 @@ type found struct {
 
 // place is where the walk is.
 type place struct {
-	scope  *scope
-	mark   mark          // what decides whether this place is reached
-	loops  []syntax.Node // the loops around it since the last suite or test
-	parent *found
-	calls  []syntax.Node // the functions of the tree that the test called to get here
-	via    []syntax.Node // the calls of them
-	direct bool          // an item of a suite's own body
-	inBody bool          // inside the body of a test, and not of a suite in it
+	scope       *scope
+	mark        mark          // what decides whether this place is reached
+	loops       []syntax.Node // the loops around it since the last suite or test
+	parent      *found
+	calls       []syntax.Node // the functions of the tree that the test called to get here
+	via         []syntax.Node // the calls of them
+	direct      bool          // an item of a suite's own body
+	provisional bool          // a registration inside a literal a test might never invoke
+	inBody      bool          // inside the body of a test, and not of a suite in it
 }
 
 func surface(n syntax.Node) string { return n.Tree().Surface().Name }

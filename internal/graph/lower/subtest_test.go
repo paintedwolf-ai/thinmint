@@ -36,11 +36,11 @@ func TestWhatFindingATestLeftOpen(t *testing.T) {
 			tree := st.File(t, st.Surface(t, surface), "test", st.Func("test", st.Call(st.Name("begin"), lambda(on("check", "a"))), st.Call(st.Name("begin"), lambda(on("check", "b"))), on("check", "c")))
 			fn := tree.Root().All(syntax.PartItems)[0]
 			outer := &lifecycle.Test{Name: "outer", Declaration: fn, Body: fn.One(syntax.PartBody), Runs: lifecycle.Verdict{Runs: true}}
-			started := map[syntax.Node]*lifecycle.Test{}
+			started := registrations{}
 			inner := func(name string, call syntax.Node) *lifecycle.Test {
 				body := call.All(syntax.PartArguments)[0].One(syntax.PartValue).One(syntax.PartBody)
 				x := &lifecycle.Test{Name: name, Parent: outer, Declaration: call, Body: body, Runs: lifecycle.Verdict{Runs: true}}
-				started[body] = x
+				started.add(x)
 				return x
 			}
 			var calls []syntax.Node
@@ -82,5 +82,29 @@ func TestWhatFindingATestLeftOpen(t *testing.T) {
 			alone.Parent = nil
 			see("alone", with(written{tree.Root()}).walk(&alone, nil, 0, nil, maxWork), "one")
 		}
+	}
+}
+
+// Multiple indistinguishable registrations leave the parent open.
+func TestSubtestRegistrationAmbiguity(t *testing.T) {
+	tree := st.File(t, st.Surface(t, "py"), "test", st.Func("test", st.Call(st.Name("begin"), lambda(on("check", "item")))))
+	fn := tree.Root().All(syntax.PartItems)[0]
+	outer := &lifecycle.Test{Name: "test", Declaration: fn, Body: fn.One(syntax.PartBody), Runs: lifecycle.Verdict{Runs: true}}
+	at := outer.Body.All(syntax.PartItems)[0]
+	body := at.All(syntax.PartArguments)[0].One(syntax.PartValue).One(syntax.PartBody)
+	started := registrations{}
+	first := &lifecycle.Test{Name: "first", Declaration: at, Body: body, Parent: outer, Runs: lifecycle.Verdict{Runs: true}}
+	started.add(first)
+	l := with(written{tree.Root()})
+	w := l.walk(outer, nil, 0, started, maxWork)
+	if len(w.ran[first]) != 1 || len(w.ran[first][0].Checks) != 1 {
+		t.Fatal("a unique registration lost its check")
+	}
+	second := *first
+	second.Name = "second"
+	started.add(&second)
+	w = l.walk(outer, nil, 0, started, maxWork)
+	if len(w.ran) != 0 || !w.test.Incomplete() {
+		t.Fatal("ambiguous owner selected or test marked complete")
 	}
 }
