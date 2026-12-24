@@ -6,7 +6,7 @@ pairs:
     expect: [match]
   control:
     expect: [clear]
-    waits: "after the switch: a class that a test declares in its body"
+    waits: "a class that a test declares in its body"
   unknown:
     expect: [unknown]
     note: "no source shows away.Cart"

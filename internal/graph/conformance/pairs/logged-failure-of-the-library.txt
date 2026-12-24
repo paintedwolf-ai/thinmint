@@ -6,7 +6,7 @@ pairs:
     expect: [match]
   control:
     expect: [clear]
-    waits: "after the switch: a fact that says that a call is of the library of the language"
+    waits: "a fact that says that a call is of the library of the language"
   unknown:
     expect: [unknown]
 - surface: py
@@ -15,7 +15,7 @@ pairs:
     expect: [match]
   control:
     expect: [clear]
-    waits: "after the switch: a fact that says that a call is of the library of the language"
+    waits: "a fact that says that a call is of the library of the language"
   unknown:
     expect: [unknown]
 -- go/positive/shop.go --

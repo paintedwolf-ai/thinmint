@@ -6,7 +6,7 @@ pairs:
     expect: [match]
   control:
     expect: [clear]
-    waits: "after the switch: a patch that decorates a class"
+    waits: "a patch that decorates a class"
   unknown:
     expect: [unknown]
 -- py/positive/shop.py --
