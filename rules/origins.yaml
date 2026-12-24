@@ -3051,6 +3051,7 @@ rules:
 - id: T409
   title: Check runs on no successful path
   scope: test
+  about: checks
   severity: medium
   claim: cannot_fail
   select:
@@ -3071,6 +3072,8 @@ rules:
               - call: [check.left_before, test, item]
               - not:
                   call: [check.helper_under_expected_failure, test, item]
+          - not:
+              call: [check.runs_at_span, test, item]
       - exists:
           from: test.paths
           as: p
