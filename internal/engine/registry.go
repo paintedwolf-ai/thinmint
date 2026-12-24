@@ -27,17 +27,15 @@ func Registry() query.Registry {
 			"EffectSubstitute": {"omit_write"},
 			"RegionKind":       {"body", "branch", "loop", "handler", "cleanup", "helper", "expected_failure", "detached", "uninvoked"},
 			"ExitKind":         {"return", "throw", "fail", "skip", "break", "continue"},
-			"FlowKind":         {"def_use", "arg_param", "receiver_member", "result_consumer"},
 			"UnknownExtent":    {"call", "variable", "construct", "declaration"},
 			"OperatorKind":     {"equal", "not_equal", "present", "variant", "prefix", "suffix", "gt", "ge", "lt", "le", "truthy", "falsy", "contains", "excludes", "pattern", "interaction", "throws", "constant", "inert"},
 			"CheckVariant":     {"always_true", "discarded", "expect_type", "negated", "output_only", "pattern_message", "snapshot"},
 			"QuantifierKind":   {"all", "any"},
 		},
 		Fields: map[string]map[string]string{
-			"Test":                  {"constraints": "[]ConstraintObservation", "arguments": "[]Value", "results": "[]Value", "subjects": "[]Value", "checks": "[]Check", "paths": "[]Path", "regions": "[]Region", "exits": "[]Exit", "flows": "[]FlowEdge", "unknowns": "[]Unknown", "loops": "[]Loop", "operations": "[]Operation", "patches": "[]Operation", "checked_operations": "[]Operation", "values": "[]Value"},
+			"Test":                  {"constraints": "[]ConstraintObservation", "arguments": "[]Value", "results": "[]Value", "subjects": "[]Value", "checks": "[]Check", "paths": "[]Path", "regions": "[]Region", "exits": "[]Exit", "unknowns": "[]Unknown", "loops": "[]Loop", "operations": "[]Operation", "patches": "[]Operation", "checked_operations": "[]Operation", "values": "[]Value"},
 			"Region":                {"parent": "Region", "checks": "[]Check", "operations": "[]Operation", "exits": "[]Exit"},
 			"Exit":                  {"region": "Region", "handler": "Region"},
-			"FlowEdge":              {"from": "Value", "to": "Value"},
 			"Unknown":               {"call": "Operation", "reach": "[]Value"},
 			"Check":                 {"slice": "Slice", "controls": "[]Value", "subject": "Value", "expected": "Value", "message": "Value", "operands": "[]Value", "regions": "[]Region"},
 			"Path":                  {"checks": "[]Check", "guard": "Value", "compared": "Value", "constant": "Value", "visits": "[]LoopVisit", "operations": "[]Operation", "assumptions": "[]Operation", "regions": "[]Region", "exits": "[]Exit"},
@@ -91,7 +89,6 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "same_span", "Check", "Check")
 
 	// Flow & Unknown primitives (FM04, FM05).
-	add(FactClassPrimitive, "flow_kind", "FlowEdge", "FlowKind")
 	add(FactClassPrimitive, "flows_to input_to", "Value", "Value")
 	add(FactClassPrimitive, "unknown_extent", "Unknown", "UnknownExtent")
 	add(FactClassPrimitive, "unknown_reaches", "Unknown", "Value")
@@ -245,7 +242,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("consistent", qCheck, "Two values are simultaneously consistent with all modeled checks in the test.", "constraints on either value cannot be lowered or replayed")
 
 	// Where a value came from
-	doc("flow_kind", qValue, "Direct value-flow edge has the named kind (def_use, arg_param: actual argument to call site, receiver_member, result_consumer).", "never")
 	doc("flows_to", qValue, "First value flows transitively to the second value within the bounded slice.", "flow passes only through an unresolved call, or the backward slice hits an unknown value or the 4096-node bound")
 	doc("input_to", qValue, "First value is read while computing the second, including as an argument of an unresolved call.", "backward slice hits an unknown value or the 4096-node bound")
 	doc("same_value", qValue, "Both values denote the same statically known constant or binding.", "never")

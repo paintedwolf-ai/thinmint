@@ -776,9 +776,9 @@ func operandTouchesSubject(a *arena, v, subject *graph.Value, opaqueUnresolvedCa
 				uncertain = true
 			}
 		}
-		if a != nil {
-			todo = append(todo, a.incoming[cur]...)
-		}
+		forEachValueInput(cur, func(source *graph.Value) {
+			todo = append(todo, source)
+		})
 	}
 	if uncertain {
 		return query.Unknown

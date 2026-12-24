@@ -23,33 +23,7 @@ type closure struct {
 }
 
 type flowClosure struct {
-	reach    map[*graph.Value]closure
-	incoming map[*graph.Value][]*graph.Value
-	indexed  map[*graph.Test]bool
-}
-
-func (fc *flowClosure) indexFlows(t *graph.Test) {
-	if t == nil {
-		return
-	}
-	if fc.indexed == nil {
-		fc.indexed = map[*graph.Test]bool{}
-	}
-	if fc.indexed[t] {
-		return
-	}
-	fc.indexed[t] = true
-	if len(t.Flows) == 0 && len(t.Values) > 0 {
-		t.BuildFlows()
-	}
-	if fc.incoming == nil {
-		fc.incoming = map[*graph.Value][]*graph.Value{}
-	}
-	for _, fe := range t.Flows {
-		if fe != nil && fe.From != nil && fe.To != nil {
-			fc.incoming[fe.To] = append(fc.incoming[fe.To], fe.From)
-		}
-	}
+	reach map[*graph.Value]closure
 }
 
 // An unresolved call receives its inputs, but its result need not depend on
@@ -112,6 +86,25 @@ func (fc *flowClosure) backward(from *graph.Value) closure {
 	return c
 }
 
+func forEachValueInput(v *graph.Value, fn func(*graph.Value)) {
+	if v == nil {
+		return
+	}
+	if v.Receiver != nil && v.Receiver != v {
+		fn(v.Receiver)
+	}
+	for _, arg := range v.Args {
+		if arg != nil && arg != v {
+			fn(arg)
+		}
+	}
+	for _, dep := range v.Deps {
+		if dep != nil && dep != v {
+			fn(dep)
+		}
+	}
+}
+
 func (fc *flowClosure) slice(from *graph.Value) closure {
 	c := closure{map[*graph.Value]bool{}, query.False}
 	todo, uncertain := []*graph.Value{from}, []*graph.Value(nil)
@@ -127,13 +120,16 @@ func (fc *flowClosure) slice(from *graph.Value) closure {
 			if v.Unknown {
 				c.otherwise = query.Unknown
 			}
-			for _, source := range fc.incoming[v] {
+			forEachValueInput(v, func(source *graph.Value) {
+				if _, visited := c.seen[source]; visited {
+					return
+				}
 				if certainFlow(source, v) {
 					todo = append(todo, source)
 				} else {
 					uncertain = append(uncertain, source)
 				}
-			}
+			})
 		}
 		if len(todo) == 0 {
 			// Certain steps come first, so a value both reach stays certain.
@@ -552,10 +548,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return truth(owner.ExitPrecedes(v, chk))
-		}
-	case *graph.FlowEdge:
-		if name == "flow_kind" {
-			return truth(v.Kind == x[1].(string))
 		}
 	case *graph.Unknown:
 		switch name {
