@@ -2071,7 +2071,7 @@ rules:
                 fact: [same, c, c]
         - call: [revision.dropped_operand, change]
   witness: revision_pair
-  risk: A removed check used a value that no retained check uses directly.
+  risk: Removing this check may leave a result unverified.
   advice: Check whether another expression or call still tests the same behavior.
   examples:
   - name: py_match
