@@ -138,6 +138,9 @@ func (c call) answering() (*graph.Value, bool) {
 	}
 	made := slices.IndexFunc(in, func(d *double) bool { return d.value == is })
 	for i, d := range in {
+		if d.made == nil || d.made.Replacement == nil {
+			continue
+		}
 		switch r := d.made.Replacement; {
 		case c.byProduction(): // it helps what the test calls, and is not that itself
 		case replaced == perhaps || replaced == yes && made < 0:
