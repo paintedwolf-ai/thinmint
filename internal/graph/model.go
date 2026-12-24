@@ -85,6 +85,7 @@ type Exit struct {
 	Order         int
 	Unconditional bool
 	Caught        bool
+	MayBeCaught   bool    // source exit intercepted on at least one path
 	Implicit      bool    // raised by a call or expression, with no throw statement
 	Certain       bool    // it happens whenever control gets here
 	GoesOn        *Region // of a caught exit on a path: where the code runs that comes next
@@ -133,7 +134,7 @@ func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
 }
 
 // ChecksNothingOn reports whether no check runs on p. It is unknown where the
-// path makes an unknown call that gets a value a check could be about.
+// path may invoke a test callback or pass a subject to unknown code.
 func (t *Test) ChecksNothingOn(p *Path) (nothing, known bool) {
 	if t == nil || p == nil || t.Widest() > VariableExtent || p.Unknown {
 		return false, false
@@ -142,10 +143,7 @@ func (t *Test) ChecksNothingOn(p *Path) (nothing, known bool) {
 		return false, true
 	}
 	for _, u := range t.Unknowns {
-		if u.Call != nil && !p.Merged && !slices.Contains(p.Operations, u.Call) {
-			continue
-		}
-		if u.ReachesSubject() {
+		if op, hidden := u.HiddenCheck(); hidden && (op == nil || p.Merged || slices.Contains(p.Operations, op)) {
 			return false, false
 		}
 	}
@@ -630,11 +628,12 @@ func (e Extent) String() string {
 // too. A call cannot rebind a caller's local, touch a value it was not
 // given or suppress the failure of a later check.
 type Unknown struct {
-	Reason string
-	Site   Span
-	Extent Extent
-	Call   *Operation
-	Reach  []*Value
+	Reason     string
+	Site       Span
+	Extent     Extent
+	Call       *Operation
+	CallbackAt *Operation // a call that may run test code on this path
+	Reach      []*Value
 
 	// What the source that is not known can do. docs/frontend.md says which
 	// answers each one makes unknown.
@@ -766,16 +765,25 @@ func (t *Test) ChecksClosed() bool {
 // HoldNoCheck says that none of some unknowns got a value under test.
 func HoldNoCheck(unknowns []*Unknown) bool {
 	for _, u := range unknowns {
-		if u.ReachesSubject() {
+		if u.reachesSubject() {
 			return false
 		}
 	}
 	return true
 }
 
-// ReachesSubject reports whether unknown code got a value under test,
+// HiddenCheck identifies the call whose paths may have an extra check.
+// A passed callback can check its arguments without reading captured data.
+func (u *Unknown) HiddenCheck() (*Operation, bool) {
+	if u.CallbackAt != nil {
+		return u.CallbackAt, true
+	}
+	return u.Call, u.reachesSubject()
+}
+
+// reachesSubject reports whether unknown code got a value under test,
 // excluding testing handles and literals.
-func (u *Unknown) ReachesSubject() bool {
+func (u *Unknown) reachesSubject() bool {
 	return slices.ContainsFunc(u.Reach, func(v *Value) bool { return !v.TestingHandle && !literal(v) })
 }
 

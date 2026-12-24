@@ -393,7 +393,10 @@ func (r Registry) Reference(shown map[string][]string) string {
 			for _, field := range slices.Sorted(maps.Keys(group.sets[name])) {
 				sig = append(sig, field+" "+group.sets[name][field])
 			}
-			fmt.Fprintf(&b, "\n- `%s`  %s", name, strings.Join(sig, ", "))
+			fmt.Fprintf(&b, "\n- `%s`", name)
+			if len(sig) > 0 {
+				fmt.Fprintf(&b, "  %s", strings.Join(sig, ", "))
+			}
 		}
 		b.WriteByte('\n')
 	}

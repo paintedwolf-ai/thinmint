@@ -81,6 +81,7 @@ func TestSequenceRevisionRequiresPreservation(t *testing.T) {
 	for name, body := range map[string]string{
 		"membership":   "assert 1 in x",
 		"presence":     "assert x is not None",
+		"reversed":     "assert 2 == len(x)\n    assert 1 in x",
 		"joint":        "assert 1 in x\n    assert len(x)==2",
 		"changed":      "assert 3 in x",
 		"incompatible": "assert len(x)==3",
@@ -95,7 +96,7 @@ func TestSequenceRevisionRequiresPreservation(t *testing.T) {
 		base[file] = head + "assert x == [1,2]\n"
 		now[file] = head + body + "\n"
 	}
-	want := map[string]bool{"test_membership": true, "test_presence": true, "test_joint": true}
+	want := map[string]bool{"test_membership": true, "test_presence": true, "test_joint": true, "test_reversed": true}
 	r := scanRevisions(t, base, now, "T501", "T504", "T653", "T654")
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {
@@ -104,7 +105,7 @@ func TestSequenceRevisionRequiresPreservation(t *testing.T) {
 			}
 			delete(want, g.Test)
 			var alt []int
-			if json.Unmarshal([]byte(f.Witness.Value), &alt) != nil || alt == nil || slices.Equal(alt, []int{1, 2}) || g.Test != "test_presence" && !slices.Contains(alt, 1) || g.Test == "test_joint" && len(alt) != 2 {
+			if json.Unmarshal([]byte(f.Witness.Value), &alt) != nil || alt == nil || slices.Equal(alt, []int{1, 2}) || g.Test != "test_presence" && !slices.Contains(alt, 1) || (g.Test == "test_joint" || g.Test == "test_reversed") && len(alt) != 2 {
 				t.Errorf("invalid admitted sequence for %s: %+v", g.Test, f.Witness)
 			}
 		}
@@ -166,5 +167,51 @@ func TestRevisionReplaysAllTextChecks(t *testing.T) {
 	}
 	if len(want) > 0 {
 		t.Errorf("missing %v, run %+v", want, r.Run)
+	}
+}
+
+func TestReversedLengthRevision(t *testing.T) {
+	files := func(edited bool) map[string]string {
+		g := "package p\nimport \"testing\"\n"
+		p := "from lib import render\n"
+		for name, condition := range map[string]string{
+			"Exact":    "2 == len(x)",
+			"Minimum":  "1 < len(x)",
+			"TooLong":  "3 == len(x)",
+			"TooShort": "2 > len(x)",
+			"Guarded":  "2 == len(x)",
+			"Inexact":  "9007199254740992 > len(x)",
+		} {
+			if !edited {
+				condition = `x == "ab"`
+			}
+			goCheck, pyCheck := "if !("+condition+") { t.Fatal() }", "assert "+condition
+			if edited && name == "Guarded" {
+				goCheck = "if enabled() {" + goCheck + "}"
+				pyCheck = "if enabled():\n        " + pyCheck
+			}
+			g += "func Test" + name + "(t *testing.T){x:=render(1); " + goCheck + "}\n"
+			p += "def test_" + name + "():\n    x=render(1)\n    " + pyCheck + "\n"
+		}
+		return map[string]string{
+			"lib.go":      "package p\nfunc render(n int) string {return \"ab\"}\n",
+			"lib.py":      "def render(n): return 'ab'\n",
+			"lib_test.go": g,
+			"test_lib.py": p,
+		}
+	}
+	r := scanRevisions(t, files(false), files(true), "T654")
+	want := map[string]bool{"TestExact": true, "test_Exact": true, "TestMinimum": true, "test_Minimum": true}
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			var alt string
+			if !want[g.Test] || f.Witness == nil || json.Unmarshal([]byte(f.Witness.Value), &alt) != nil || alt == "ab" || len(alt) < 2 || strings.HasSuffix(g.Test, "Exact") && len(alt) != 2 {
+				t.Errorf("unexpected result in %s with witness %+v", g.Test, f.Witness)
+			}
+			delete(want, g.Test)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("missing weaker checks %v", want)
 	}
 }
