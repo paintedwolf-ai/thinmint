@@ -584,7 +584,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		if !ok {
 			return query.Unknown
 		}
-		return v.replay(val, name == "accepts_before")
+		return a.replayChange(v, val, name == "accepts_before")
 	}
 	return query.Unknown
 }
