@@ -16,7 +16,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/cli"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
-	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -386,11 +385,6 @@ func run(args []string) error {
 	if len(r.Run.WithoutTests) > 0 {
 		fmt.Fprintln(os.Stderr, "thinmint: nothing to analyze:", terminal(strings.Join(r.Run.WithoutTests, ", ")))
 	}
-	if r.Run.Base != "" && len(r.Run.UnanalyzedPaths) == 0 {
-		for _, line := range r.Run.NotSupported() {
-			fmt.Fprintln(os.Stderr, "thinmint: incomplete:", line)
-		}
-	}
 	if n := len(r.Run.PossibleTests); n > 0 {
 		fmt.Fprintf(os.Stderr, "thinmint: incomplete: %d files may hold tests that were not recognized\n", n)
 	}
@@ -496,7 +490,13 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 					fmt.Fprintf(w, "    %s %s:%d\n", terminal(extra.Rule.ID), terminal(extra.Span.Path), extra.Span.Line)
 				}
 			}
-			writeAssumptions(w, f.Assumed, g.Declaration.Path, f.Span.Path, f.ID, explain)
+			if explain {
+				for _, a := range f.Assumed {
+					fmt.Fprintf(w, "    assumes: %s: %s (%s:%d)\n", terminal(a.Reason), terminal(a.Name), terminal(a.Span.Path), a.Span.Line)
+				}
+			} else if len(f.Assumed) > 0 {
+				fmt.Fprintf(w, "    relies on assumptions — run: thinmint explain %s\n", f.ID)
+			}
 			if f.Witness != nil && f.Witness.Assumptions != "" {
 				if f.Witness.Assumptions == "Scope limited to the matched graph relations." && f.Rule.Risk != "" {
 					fmt.Fprintln(w, "   ", terminal(f.Rule.Risk))
@@ -570,42 +570,6 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 	}
 	if r.Run.Base == "" && r.Run.UncommittedTestChanges {
 		fmt.Fprintln(w, "Tip: uncommitted test changes detected; run with --changed HEAD to scope the scan.")
-	}
-}
-
-func writeAssumptions(w io.Writer, all []graph.Assumption, declPath, spanPath, findingID string, explain bool) {
-	if len(all) == 0 {
-		return
-	}
-	type key struct {
-		reason, name, path string
-		line               int
-	}
-	seen := make(map[key]bool, len(all))
-	var local, other []graph.Assumption
-	for _, a := range all {
-		k := key{a.Reason, a.Name, a.Span.Path, a.Span.Line}
-		if seen[k] {
-			continue
-		}
-		seen[k] = true
-		if a.Span.Path == declPath || a.Span.Path == spanPath {
-			local = append(local, a)
-		} else {
-			other = append(other, a)
-		}
-	}
-	unique := append(local, other...)
-	const defaultLimit = 3
-	shown := unique
-	if !explain && len(shown) > defaultLimit {
-		shown = unique[:defaultLimit]
-	}
-	for _, a := range shown {
-		fmt.Fprintf(w, "    assumes: %s: %s (%s:%d)\n", terminal(a.Reason), terminal(a.Name), terminal(a.Span.Path), a.Span.Line)
-	}
-	if hidden := len(unique) - len(shown); hidden > 0 {
-		fmt.Fprintf(w, "    (+%d more assumptions; run thinmint explain %s)\n", hidden, findingID)
 	}
 }
 

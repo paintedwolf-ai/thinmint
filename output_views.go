@@ -210,11 +210,6 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 			fmt.Fprintf(w, "%s\n\n", passed)
 		}
 	}
-	if r.Run.Base != "" && len(r.Run.UnanalyzedPaths) == 0 {
-		for _, line := range r.Run.NotSupported() {
-			fmt.Fprintf(w, "**Incomplete:** %s\n\n", mdEscape(line))
-		}
-	}
 	fmt.Fprintf(w, "- Files: %d · Tests: %d · Checks: %d · Findings: %d groups",
 		r.Run.Files, r.Run.Tests, r.Run.Checks, len(r.Groups))
 	if r.Run.Acknowledged > 0 {
