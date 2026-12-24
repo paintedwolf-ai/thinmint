@@ -94,12 +94,15 @@ type summarizer struct {
 
 func (b *summarizer) summarize(fn syntax.Node) *summary {
 	key := summarized{fn, strings.Join(b.runners, " ")}
-	if s, ok := b.summaries.Load(key); ok {
+	// A self-call always gets the same unknown effects, even if another
+	// worker just finished this function. Only a cycle through another
+	// function makes the summary depend on where the cycle was entered.
+	if s, ok := b.summaries.Load(key); ok && b.fn != fn {
 		return s.(*summary)
 	}
 	for up := b; up != nil; up = up.within {
 		if up.fn == fn {
-			b.cyclic = true
+			b.cyclic = b.cyclic || up != b
 			return &summary{acts: perhaps, callsBack: true, hides: true} // the calls may not end
 		}
 	}
