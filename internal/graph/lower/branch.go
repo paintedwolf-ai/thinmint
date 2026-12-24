@@ -230,7 +230,14 @@ func (b *branching) arm(arm syntax.Node, guard, otherwise *graph.Value, certain 
 		b.now.paths = []path{{}}
 		unknowns, limits := len(b.test.Unknowns), slices.Clone(b.test.Cost.Limits)
 		defer func() {
+			reached := b.test.Cost.Limits
 			b.out, b.now, b.test.Unknowns, b.test.Cost.Limits = b.out[:from], flow{env: b.now.env.push()}, b.test.Unknowns[:unknowns], limits
+			// A declaration limit still applies after leaving the arm.
+			for _, limit := range reached {
+				if b.reached[limit] && !slices.Contains(limits, limit) {
+					b.test.Unresolvable(b.atLimit(limit))
+				}
+			}
 		}()
 	}
 	region := b.in("branch", arm, true, func() {
