@@ -192,6 +192,7 @@ func (l *Lowerer) tests(found []*lifecycle.Test, path string) (tests []*graph.Te
 				r.Lose()
 			}
 			r.HasSubtests = parents[t]
+			graph.Settle(r.Unknowns)
 		}
 		tests = append(tests, lowered[i]...)
 	}

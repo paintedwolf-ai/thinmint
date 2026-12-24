@@ -3,6 +3,7 @@ package lower
 import (
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -307,4 +308,111 @@ func TestDeclarationAggregateWorkAllowance(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestLoweredUnknownsAreSettledAndRaceFree(t *testing.T) {
+	src := `package demo
+
+import "testing"
+
+func TestParent(t *testing.T) {
+	a := unknownA(1)
+	b := unknownB(a)
+	t.Run("sub1", func(t *testing.T) {
+		c := unknownC(b)
+		if c != 1 {
+			t.Fatal("bad")
+		}
+	})
+	t.Run("sub2", func(t *testing.T) {
+		d := unknownD(a)
+		if d != 2 {
+			t.Fatal("bad")
+		}
+	})
+	if b != 3 {
+		t.Fatal("bad")
+	}
+}
+`
+	surface, _ := language.ForPath("demo_test.go")
+	tree, err := syntax.Parse("demo_test.go", surface, []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := frameworks.Builtin()
+	tests, _, err := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil).File(tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tests) != 3 {
+		t.Fatalf("expected parent + 2 subtests, got %d", len(tests))
+	}
+
+	// Verify no *graph.Unknown pointer is shared across lowered tests.
+	seen := map[*graph.Unknown]*graph.Test{}
+	for _, gt := range tests {
+		if len(gt.Unknowns) == 0 {
+			t.Fatalf("%s: expected unknowns from unresolved calls", gt.Name)
+		}
+		for _, u := range gt.Unknowns {
+			if prev := seen[u]; prev != nil {
+				t.Fatalf("unknown %p shared between %s and %s", u, prev.Name, gt.Name)
+			}
+			seen[u] = gt
+		}
+	}
+
+	// Verify exact behavioral equivalence between settled lowered tests and an unsettled copy.
+	for _, gt := range tests {
+		unsettled := &graph.Test{Name: gt.Name}
+		for _, u := range gt.Unknowns {
+			unsettled.Unknowns = append(unsettled.Unknowns, &graph.Unknown{
+				Reason:     u.Reason,
+				Site:       u.Site,
+				Extent:     u.Extent,
+				Call:       u.Call,
+				Reach:      u.Reach,
+				MayCheck:   u.MayCheck,
+				MayExit:    u.MayExit,
+				Jumps:      u.Jumps,
+				MayReplace: u.MayReplace,
+				OfPath:     u.OfPath,
+			})
+		}
+		for _, v := range gt.Values {
+			gotTouch := gt.Touched(v)
+			wantTouch := unsettled.Touched(v)
+			gotR, gotU := gotTouch.Any()
+			wantR, wantU := wantTouch.Any()
+			if gotR != wantR || gotU != wantU {
+				t.Fatalf("%s value %q: settled=(%v,%v) want=(%v,%v)", gt.Name, v.Raw, gotR, gotU, wantR, wantU)
+			}
+			for i, u := range gt.Unknowns {
+				r1, u1, b1 := u.ReachesDetail(v)
+				r2, u2, b2 := unsettled.Unknowns[i].ReachesDetail(v)
+				if r1 != r2 || u1 != u2 || b1 != b2 {
+					t.Fatalf("%s unknown %d value %q: settled=(%v,%v,%v) want=(%v,%v,%v)", gt.Name, i, v.Raw, r1, u1, b1, r2, u2, b2)
+				}
+			}
+		}
+	}
+
+	// Verify concurrent reach queries across parent and subtests are race-free.
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for _, gt := range tests {
+				for _, v := range gt.Values {
+					_, _ = gt.ReachedState(v)
+					for _, u := range gt.Unknowns {
+						_, _, _ = u.ReachesDetail(v)
+					}
+				}
+			}
+		}()
+	}
+	wg.Wait()
 }
