@@ -34,7 +34,7 @@ func (a *arena) revisionResult(t *graph.Test) (*graph.Value, []*constraintObserv
 	}
 	var result *graph.Value
 	for _, op := range t.Operations {
-		if len(op.Results) != 1 || op.ConfiguredReturn || effectFree(op) != query.True || op.MockSetup {
+		if len(op.Results) != 1 || op.ConfiguredReturn || effectFree(op) != query.True || op.Setup {
 			return nil, nil
 		}
 		v := op.Results[0]

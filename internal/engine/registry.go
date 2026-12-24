@@ -273,7 +273,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("production", qEffect, "Operation calls production (non-test, non-helper) code.", "target identity is unresolved")
 	doc("pure", qEffect, "Operation has no modeled observable side effects.", "callee body or summary is unresolved")
 	doc("total", qEffect, "Operation is summarized as returning normally without throwing.", "callee body or summary is unresolved")
-	doc("fallible", qEffect, "Operation is not known total or mock setup, so it may raise or panic.", "never")
+	doc("fallible", qEffect, "Operation may raise or panic. The model excludes total calls and test setup.", "never")
 	doc("compatible_failure", qEffect, "Operation can fail in a way compatible with the expected-failure check contract.", "typed failure contract or callee failure exits are unresolved")
 	doc("same_target", qEffect, "Two operations resolve to the same callee symbol.", "either callee is unresolved")
 	doc("same_inputs", qEffect, "Two operations are invoked with statically equivalent arguments.", "arguments are unmodeled or non-comparable")

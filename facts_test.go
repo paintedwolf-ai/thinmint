@@ -2278,3 +2278,34 @@ rules:
 		}
 	}
 }
+
+func TestScopedStateSetup(t *testing.T) {
+	initFactTestRepo(t, map[string]string{
+		"state_test.go": `package state
+import (
+    "testing"
+    "example.org/other"
+)
+func TestState(t *testing.T) {
+    t.Setenv("ROLE", "guest")
+    other.Setenv("ROLE", "guest")
+}
+`,
+	})
+	r, err := engine.InspectFacts(engine.Options{}, "state_test.go::TestState", "Operation", "fallible")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Entities) != 2 {
+		t.Fatalf("expected two operations, got %+v", r.Entities)
+	}
+	for i, want := range []struct {
+		role     string
+		fallible query.Truth
+	}{{"setup", query.False}, {"call", query.True}} {
+		op := r.Entities[i]
+		if op.Role != want.role || len(op.Facts) != 1 || op.Facts[0].Truth != want.fallible {
+			t.Errorf("operation %d: got %s, %+v, want %s, fallible=%s", i, op.Role, op.Facts, want.role, want.fallible)
+		}
+	}
+}

@@ -549,8 +549,8 @@ func valueRootKey(v *graph.Value, depth int) string {
 }
 
 func operationRole(op *graph.Operation) string {
-	if op.MockSetup {
-		return "mock_setup"
+	if op.Setup {
+		return "setup"
 	}
 	if op.Production {
 		return "production"

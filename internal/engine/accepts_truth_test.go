@@ -681,7 +681,7 @@ func TestFallibleAndFM05TruthAndFamilyFlows(t *testing.T) {
 		pureNonTotal := &graph.Operation{Name: "ENV.fetch", Pure: true, Total: false}
 		unknownOp := &graph.Operation{Name: "load_config", Unknown: true}
 		totalOp := &graph.Operation{Name: "pure_fn", Pure: true, Total: true, Target: "lib.py::pure_fn"}
-		mockOp := &graph.Operation{Name: "mock.setup", MockSetup: true}
+		mockOp := &graph.Operation{Name: "mock.setup", Setup: true}
 		if got := a.fact("fallible", []any{a.wrap(pureNonTotal)}); got != query.True {
 			t.Fatalf("fallible(pureNonTotal) = %s, want True (purity alone does not establish totality)", got)
 		}
