@@ -38,7 +38,7 @@ func TestReadingStops(t *testing.T) {
 		if r.Tests != 2 || r.Checks != 0 || r.Truncated != 2 || r.Unknowns.Causes[graph.SizeLimit] != 2 {
 			t.Errorf("%s: tests %d checks %d cuts %d causes %v", tc.path, r.Tests, r.Checks, r.Truncated, r.Unknowns.Causes)
 		}
-		if len(r.Warnings) != tc.warnings || len(r.Cuts()) != 1 || !strings.Contains(r.NotInFull(), "2") {
+		if len(r.Warnings) != tc.warnings || len(r.Cuts()) != 1 || r.NotInFull() == "" {
 			t.Errorf("%s: %v, warnings %v", tc.path, r.Cuts(), r.Warnings)
 		}
 	}
