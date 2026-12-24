@@ -1,13 +1,13 @@
-obligation: "A verification call of a known library is a check when its receiver resolves to that library's type, including by embedding or as an extension. The same spelling on an unresolved type is not known."
+obligation: "A library verification is a check when it can report a failure. A fresh mock with no expectations has nothing to verify. A method on an unresolved type remains unknown."
 pairs:
 - surface: go
   rule: T702
   target: "a_test.go::TestRuns"
   positive:
     expect: [clear]
-    waits: "what a verification of a library checks"
   control:
     expect: [match]
+    waits: "prove the fresh embedded mock has no expectations when verified"
   unknown:
     expect: [unknown]
 - surface: kt
@@ -30,10 +30,11 @@ import (
 
 type store struct{ mock.Mock }
 
-func (s *store) Load(id int) int { return id + 1 }
+func (s *store) Load(id int) int { return s.Called(id).Int(0) }
 
 func TestRuns(t *testing.T) {
 	s := &store{}
+	s.On("Load", 1).Return(2).Once()
 	compute(s.Load(1))
 	s.AssertExpectations(t)
 }
@@ -61,6 +62,7 @@ func (s *store) Load(id int) int { return id + 1 }
 func TestRuns(t *testing.T) {
 	s := &store{}
 	compute(s.Load(1))
+	s.AssertExpectations(t)
 }
 -- go/control/prod.go --
 package p
