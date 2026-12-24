@@ -484,14 +484,16 @@ func TestTF05IdleChecks(t *testing.T) {
 		{
 			name: "python check after raising call in pytest.raises(ValueError) T409",
 			files: map[string]string{
-				"test_idle.py": "import pytest\ndef test_raises():\n    with pytest.raises(ValueError):\n        add_item(-1)\n        assert items == []\n",
+				"prod.py":      "items = []\ndef add_item(n):\n    if n < 0:\n        raise ValueError('neg')\n    items.append(n)\n",
+				"test_idle.py": "import pytest\nfrom prod import add_item, items\ndef test_raises():\n    with pytest.raises(ValueError):\n        add_item(-1)\n        assert items == []\n",
 			},
 			want: true,
 		},
 		{
 			name: "python check in pytest.raises(AssertionError) control",
 			files: map[string]string{
-				"test_idle.py": "import pytest\ndef test_raises_assert():\n    with pytest.raises(AssertionError):\n        add_item(-1)\n        assert items == []\n",
+				"prod.py":      "items = []\ndef add_item(n):\n    if n < 0:\n        raise ValueError('neg')\n    items.append(n)\n",
+				"test_idle.py": "import pytest\nfrom prod import add_item, items\ndef test_raises_assert():\n    with pytest.raises(AssertionError):\n        add_item(-1)\n        assert items == []\n",
 			},
 			want: false,
 		},

@@ -20,50 +20,149 @@ type histories struct {
 	full bool
 }
 
-// of lists the events after an earlier point.
-func (h *histories) of(e, after *event) told {
-	var out told
-	for ; e != after && !h.full; e = e.before {
-		if _, more := e.what.(more); more {
-			out.open = true
+// of lists the events on root that occur on every merged branch, in order.
+// Paths without joins are read linearly; joined DAGs are intersected in one
+// topological bitset pass so repeated merges over shared prefixes stay linear.
+func (h *histories) of(root, after *event) told {
+	if root == after || h.full {
+		return told{}
+	}
+	// Fast path: no join nodes on this path.
+	var linear told
+	hasJoin := false
+	for e := root; e != after && !h.full; e = e.before {
+		if _, joins := e.what.(either); joins {
+			hasJoin = true
+			break
+		}
+		if _, isMore := e.what.(more); isMore {
+			linear.open = true
 			continue
 		}
-		if _, joins := e.what.(either); !joins {
-			out.events = append(out.events, e.what)
-			h.count(1)
+		linear.events = append(linear.events, e.what)
+		h.count(1)
+	}
+	if !hasJoin {
+		slices.Reverse(linear.events)
+		return linear
+	}
+
+	// Collect one reference branch (following two[0] at joins) to bound the
+	// universe of candidate events that can appear on every branch.
+	var ref []any
+	idOf := map[any]int{}
+	for e := root; e != after; {
+		if two, joins := e.what.(either); joins {
+			e = two[0]
 			continue
 		}
-		t := h.joined(e)
-		out.open = out.open || t.open
-		for _, x := range slices.Backward(t.events) {
+		if _, isMore := e.what.(more); !isMore {
+			ref = append(ref, e.what)
+		}
+		e = e.before
+	}
+	slices.Reverse(ref)
+	for _, x := range ref {
+		if _, ok := idOf[x]; !ok {
+			idOf[x] = len(idOf)
+		}
+	}
+
+	// Collect every reachable DAG node once in post-order (ancestors before descendants).
+	type frame struct {
+		e    *event
+		done bool
+	}
+	seen := map[*event]bool{after: true}
+	var order []*event
+	stack := []frame{{e: root}}
+	for len(stack) > 0 && !h.full {
+		f := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if f.e == after {
+			continue
+		}
+		if f.done {
+			order = append(order, f.e)
+			continue
+		}
+		if seen[f.e] {
+			continue
+		}
+		seen[f.e] = true
+		h.count(1)
+		stack = append(stack, frame{e: f.e, done: true})
+		if two, joins := f.e.what.(either); joins {
+			if !seen[two[1]] {
+				stack = append(stack, frame{e: two[1]})
+			}
+			if !seen[two[0]] {
+				stack = append(stack, frame{e: two[0]})
+			}
+		} else if !seen[f.e.before] {
+			stack = append(stack, frame{e: f.e.before})
+		}
+	}
+	if h.full {
+		return told{open: true}
+	}
+
+	words := (len(idOf) + 63) / 64
+	slab := make([]uint64, len(order)*words)
+	open := make([]bool, len(order))
+	extra := make([]bool, len(order))
+	index := make(map[*event]int, len(order))
+	for i, e := range order {
+		index[e] = i
+		dst := slab[i*words : (i+1)*words]
+		if two, joins := e.what.(either); joins {
+			ai, aok := index[two[0]]
+			bi, bok := index[two[1]]
+			if aok && bok {
+				as := slab[ai*words : (ai+1)*words]
+				bs := slab[bi*words : (bi+1)*words]
+				diff := false
+				for w := range words {
+					dst[w] = as[w] & bs[w]
+					if as[w] != bs[w] {
+						diff = true
+					}
+				}
+				open[i] = open[ai] || open[bi] || extra[ai] || extra[bi] || diff
+			} else if aok {
+				open[i] = true
+			} else if bok {
+				open[i] = true
+			}
+			continue
+		}
+		if pi, ok := index[e.before]; ok {
+			copy(dst, slab[pi*words:(pi+1)*words])
+			open[i] = open[pi]
+			extra[i] = extra[pi]
+		}
+		if _, isMore := e.what.(more); isMore {
+			open[i] = true
+			continue
+		}
+		if id, ok := idOf[e.what]; ok {
+			dst[id/64] |= 1 << (uint(id) % 64)
+		} else {
+			extra[i] = true
+		}
+	}
+
+	ri := index[root]
+	rootBits := slab[ri*words : (ri+1)*words]
+	out := told{open: open[ri] || extra[ri]}
+	for _, x := range ref {
+		id := idOf[x]
+		if rootBits[id/64]&(1<<(uint(id)%64)) != 0 {
 			out.events = append(out.events, x)
 		}
-		h.count(len(t.events))
 	}
-	slices.Reverse(out.events)
+	h.count(len(out.events))
 	return out
-}
-
-// joined is what both of two paths did after what they share.
-func (h *histories) joined(e *event) told {
-	if t, ok := h.both[e]; ok {
-		return t
-	}
-	two := e.what.(either)
-	a, b := h.of(two[0], e.before), h.of(two[1], e.before)
-	on := make(map[any]bool, len(b.events))
-	for _, x := range b.events {
-		on[x] = true
-	}
-	var t told
-	for _, x := range a.events {
-		if on[x] {
-			t.events = append(t.events, x)
-		}
-	}
-	t.open = a.open || b.open || len(t.events) < len(a.events) || len(t.events) < len(b.events)
-	h.both[e] = t
-	return t
 }
 
 func (h *histories) count(n int) {
