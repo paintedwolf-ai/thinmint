@@ -22,7 +22,6 @@ type state struct {
 	replaced bool                     // a double may answer in the place of any function
 	handed   []*closure               // functions this test gives to code that may run them
 	callGaps map[syntax.Node]*callGap // handle-passing calls discovery left open for this test
-	streams  []string                 // output that the runner or a fixture can observe
 }
 
 // walker reads the source of one test.

@@ -1705,12 +1705,9 @@ rules:
     where:
       all:
       - fact: [check_operator, item, inert]
-      - any:
-        - not:
-            call: [check.dropped_comparison, item]
-        - call: [check.observes_production, item]
+      - call: [check.observes_production, item]
   witness: source_span
-  risk: A wrong result can pass here because the test does not use the comparison outcome to signal failure. Evaluating the expression can still raise an error.
+  risk: The test discards this comparison result. A mismatch alone cannot fail it, although evaluating the expression can still raise an error.
   advice: If the outcome matters, assert it or fail the test on mismatch.
   examples:
   - name: py_match
@@ -1741,20 +1738,19 @@ rules:
   - name: go_match
     surface: go
     expect: match
-    span: inert_test.go:4
+    span: inert_test.go:5
     witness_type: "source_span"
-    witness_value: "compute() != 1"
+    witness_value: "reflect.DeepEqual(compute(), 1)"
     files:
       prod.go: |
         package p
         func compute() int { return 1 }
       inert_test.go: |
         package p
+        import "reflect"
         import "testing"
-        func TestOutputOnly(t *testing.T) {
-            if compute() != 1 {
-                t.Log("mismatch")
-            }
+        func TestComparison(t *testing.T) {
+            reflect.DeepEqual(compute(), 1)
         }
   - name: go_control
     surface: go
@@ -1765,9 +1761,10 @@ rules:
         func compute() int { return 1 }
       inert_test.go: |
         package p
+        import "reflect"
         import "testing"
-        func TestAsserted(t *testing.T) {
-            if compute() != 1 {
+        func TestComparison(t *testing.T) {
+            if !reflect.DeepEqual(compute(), 1) {
                 t.Fatal("mismatch")
             }
         }

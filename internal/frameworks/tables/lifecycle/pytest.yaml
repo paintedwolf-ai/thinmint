@@ -58,7 +58,7 @@ names:
     - {at: {argument: run}, is: [false], then: {modifies: [skip]}}
   mark.filterwarnings: {by: annotation, modifies: [tag]}
   cache: {registers: provider, through: parameter, matched: name, provides: pytest.Cache}
-  capfd: {registers: provider, through: parameter, matched: name, provides: pytest.CaptureFixture, captures: [stdout, stderr]}
+  capfd: {registers: provider, through: parameter, matched: name, provides: pytest.CaptureFixture}
   capfdbinary: capfd
   caplog: {registers: provider, through: parameter, matched: name, provides: pytest.LogCaptureFixture}
   capsys: capfd
