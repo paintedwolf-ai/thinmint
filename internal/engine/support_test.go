@@ -12,38 +12,43 @@ func TestDerivedSurfaceSupportAndExampleValidation(t *testing.T) {
 	const rule = `schema: thinmint.rules/v1
 rules:
   - id: R901
-    title: Automatic double members
+    title: Constant check in an exception handler
     scope: test
     severity: medium
-    claim: admits
+    claim: cannot_fail
     select:
       from: test.checks
       as: item
       where:
-        fact: [double_derived, item.subject]
-    witness: paired_slice
-    risk: The double creates the checked value.
-    advice: Set a concrete result.
+        all:
+        - fact: [check_operator, item, constant]
+        - exists:
+            from: item.regions
+            as: region
+            where:
+              fact: [region_kind, region, handler]
+    witness: source_span
+    risk: The handler does not verify the error.
+    advice: Check a property of the error.
     examples:
       - name: py_match
         surface: py
         expect: match
         files:
-          test_total.py: |
-            from unittest.mock import MagicMock
-            def test_total():
-                assert MagicMock().total()
+          test_error.py: |
+            def test_error():
+                try:
+                    raise ValueError()
+                except ValueError:
+                    assert True
 `
 	const control = `      - name: py_control
         surface: py
         expect: clear
         files:
-          test_total.py: |
-            from unittest.mock import MagicMock
-            def test_total():
-                cart = MagicMock()
-                cart.total.return_value = 3
-                assert cart.total()
+          test_error.py: |
+            def test_error():
+                assert True
 `
 	const unsupported = `      - name: go_bad_match
         surface: go
@@ -62,7 +67,7 @@ rules:
 		{"unsupported_match", control + unsupported, "go", "unsupported_surface"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			plan, err := query.Compile([]query.Source{{Name: "doubles.yaml", Data: []byte(rule + tc.examples)}}, Registry())
+			plan, err := query.Compile([]query.Source{{Name: "handlers.yaml", Data: []byte(rule + tc.examples)}}, Registry())
 			if err != nil {
 				t.Fatal(err)
 			}

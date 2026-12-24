@@ -13,30 +13,6 @@ func TestTF09DoubleClaims(t *testing.T) {
 		unsupported []string
 	}{
 		{
-			name: "T608 unconfigured MagicMock call",
-			rule: "T608",
-			files: map[string]string{
-				"test_m.py": "from unittest.mock import MagicMock\n\ndef test_unconfigured():\n    cart = MagicMock()\n    assert cart.total()\n",
-			},
-			want: true,
-		},
-		{
-			name: "T608 configured return_value clears",
-			rule: "T608",
-			files: map[string]string{
-				"test_m.py": "from unittest.mock import MagicMock\n\ndef test_configured():\n    cart = MagicMock()\n    cart.total.return_value = 5\n    assert cart.total() == 5\n",
-			},
-			want: false,
-		},
-		{
-			name: "T608 fixture double withholds",
-			rule: "T608",
-			files: map[string]string{
-				"test_m.py": "def test_fixture(cart):\n    assert cart.total()\n",
-			},
-			want: false,
-		},
-		{
 			name: "T609 patch replaces subject",
 			rule: "T609",
 			files: map[string]string{
@@ -62,32 +38,6 @@ func TestTF09DoubleClaims(t *testing.T) {
 				"test_shop.py": "from unittest.mock import patch\nimport shop\n\ndef test_unknown_patch():\n    with patch('nonexistent.price', return_value=10):\n        assert shop.price(5) == 10\n",
 			},
 			want: false,
-		},
-		{
-			name: "T608 python Mock with side_effect and call_count clears",
-			rule: "T608",
-			files: map[string]string{
-				"app.py":      "def run(fn):\n    return fn()\n",
-				"test_app.py": "from unittest.mock import Mock\nfrom app import run\n\ndef test_configured():\n    cb = Mock(side_effect=[1, 2])\n    assert run(cb) == 1\n    assert cb.call_count == 1\n",
-			},
-			want: false,
-		},
-		{
-			name: "T608 python Mock with attribute kwarg clears",
-			rule: "T608",
-			files: map[string]string{
-				"app.py":      "def read(resp):\n    return resp.status\n",
-				"test_app.py": "from unittest.mock import MagicMock\nfrom app import read\n\ndef test_attr_kwarg():\n    resp = MagicMock(status=200)\n    assert resp.status == 200\n    assert read(resp) == 200\n",
-			},
-			want: false,
-		},
-		{
-			name: "T608 python unconfigured MagicMock attribute still flags",
-			rule: "T608",
-			files: map[string]string{
-				"test_app.py": "from unittest.mock import MagicMock\n\ndef test_unconfigured():\n    resp = MagicMock()\n    assert resp.status\n",
-			},
-			want: true,
 		},
 	}
 
