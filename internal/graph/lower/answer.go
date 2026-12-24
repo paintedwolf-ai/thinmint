@@ -297,7 +297,7 @@ func (d *double) absent(f flow) bool {
 	}
 	v := f.env.get(d.at)
 	for i := range f.paths {
-		if f.paths[i].on(v) == d.value {
+		if is := f.paths[i].on(v); is == d.value || is != nil && is.Kind == graph.JoinKind {
 			return false
 		}
 	}
