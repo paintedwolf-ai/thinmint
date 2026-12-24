@@ -1,7 +1,6 @@
 package lower
 
 import (
-	"math/bits"
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -34,7 +33,6 @@ func share(family []*graph.Test, perhaps map[*graph.Test]bool) {
 			s.callIn[op] = t
 		}
 	}
-	s.observeFamily(family)
 	known := make([][]*graph.Unknown, len(family))
 	for i, t := range family {
 		known[i] = slices.Clone(t.Unknowns)
@@ -42,6 +40,7 @@ func share(family []*graph.Test, perhaps map[*graph.Test]bool) {
 	for _, t := range family {
 		s.borrow(t)
 	}
+	sharedTest := map[*graph.Test]bool{}
 	for _, t := range family {
 		seen := make(map[*graph.Operation]bool, len(t.Operations))
 		for _, op := range t.Operations {
@@ -51,8 +50,21 @@ func share(family []*graph.Test, perhaps map[*graph.Test]bool) {
 			}
 		}
 	}
+	for _, users := range s.opUsers {
+		if len(users) > 1 {
+			for _, t := range users {
+				sharedTest[t] = true
+			}
+		}
+	}
+	if len(sharedTest) == 0 {
+		return
+	}
+	s.observeShared(family, sharedTest)
 	for _, t := range family {
-		s.elsewhere(t, family, known)
+		if sharedTest[t] {
+			s.elsewhere(t, family, known)
+		}
 	}
 }
 
@@ -106,198 +118,184 @@ func sources(from ...*graph.Value) []*graph.Value {
 	return out
 }
 
-// valueSCCs partitions every value reachable from roots into strongly connected
-// components in reverse topological order (dependencies before dependents).
-func valueSCCs(roots []*graph.Value) (map[*graph.Value]int, [][]*graph.Value) {
-	type frame struct {
-		v     *graph.Value
-		phase int
-		idx   int
+// observeShared computes which shared-test operations each check and may-check
+// unknown depends on using a sparse flat value index and reusable stamps.
+// Only operations used by shared tests are walked, and only from values that
+// actually reach a check or may-check unknown.
+func (s *sharing) observeShared(family []*graph.Test, sharedTest map[*graph.Test]bool) {
+	valID := map[*graph.Value]int{}
+	var vals []*graph.Value
+	var todo []int
+	intern := func(v *graph.Value) int {
+		if v == nil {
+			return -1
+		}
+		if id, ok := valID[v]; ok {
+			return id
+		}
+		id := len(vals)
+		valID[v] = id
+		vals = append(vals, v)
+		todo = append(todo, id)
+		return id
 	}
-	index := map[*graph.Value]int{}
-	low := map[*graph.Value]int{}
-	onStack := map[*graph.Value]bool{}
-	comp := map[*graph.Value]int{}
-	var tarjan []*graph.Value
-	var sccs [][]*graph.Value
-	nextIndex := 0
 
-	for _, root := range roots {
-		if root == nil || index[root] != 0 {
-			continue
-		}
-		nextIndex++
-		index[root], low[root], onStack[root] = nextIndex, nextIndex, true
-		tarjan = append(tarjan, root)
-		call := []frame{{v: root}}
-		for len(call) > 0 {
-			top := &call[len(call)-1]
-			var child *graph.Value
-			for child == nil && top.phase < 3 {
-				switch top.phase {
-				case 0:
-					top.phase = 1
-					child = top.v.Receiver
-				case 1:
-					if top.idx < len(top.v.Deps) {
-						child = top.v.Deps[top.idx]
-						top.idx++
-					} else {
-						top.phase, top.idx = 2, 0
-					}
-				case 2:
-					if top.idx < len(top.v.Args) {
-						child = top.v.Args[top.idx]
-						top.idx++
-					} else {
-						top.phase = 3
-					}
-				}
-			}
-			if child != nil {
-				if index[child] == 0 {
-					nextIndex++
-					index[child], low[child], onStack[child] = nextIndex, nextIndex, true
-					tarjan = append(tarjan, child)
-					call = append(call, frame{v: child})
-				} else if onStack[child] && index[child] < low[top.v] {
-					low[top.v] = index[child]
-				}
-				continue
-			}
-			v := top.v
-			call = call[:len(call)-1]
-			if len(call) > 0 {
-				parent := call[len(call)-1].v
-				if low[v] < low[parent] {
-					low[parent] = low[v]
-				}
-			}
-			if low[v] == index[v] {
-				cid := len(sccs)
-				var scc []*graph.Value
-				for {
-					w := tarjan[len(tarjan)-1]
-					tarjan = tarjan[:len(tarjan)-1]
-					onStack[w] = false
-					comp[w] = cid
-					scc = append(scc, w)
-					if w == v {
-						break
-					}
-				}
-				sccs = append(sccs, scc)
-			}
-		}
-	}
-	return comp, sccs
-}
-
-// observeFamily computes which family operations each check and may-check
-// unknown depends on, traversing the shared value graph once via SCCs and
-// bitset propagation so repeated checks and unknowns do not rewalk the DAG.
-func (s *sharing) observeFamily(family []*graph.Test) {
-	var roots []*graph.Value
-	for _, t := range family {
-		for _, c := range t.Checks {
-			s.checkIn[c] = t
-			roots = append(append(roots, c.Operands...), c.Controls...)
-		}
-		for _, u := range t.Unknowns {
-			if u.MayCheck {
-				roots = append(roots, u.Reach...)
-			}
-		}
-	}
-	comp, sccs := valueSCCs(roots)
-	opID := map[*graph.Operation]int{}
-	var ops []*graph.Operation
-	for _, scc := range sccs {
-		for _, v := range scc {
-			if op := v.Origin; op != nil && s.callIn[op] != nil {
-				if _, ok := opID[op]; !ok {
-					opID[op] = len(ops)
-					ops = append(ops, op)
-				}
-			}
-		}
-	}
-	if len(ops) == 0 {
-		return
-	}
-	words := (len(ops) + 63) / 64
-	reach := make([]uint64, len(sccs)*words)
-	orDep := func(dst []uint64, cid int, d *graph.Value) {
-		if d == nil {
+	var allChecks []*graph.Check
+	var allUnks []*graph.Unknown
+	var checksAt [][]int
+	var unksAt [][]int
+	attachCheck := func(v *graph.Value, cid int) {
+		id := intern(v)
+		if id < 0 {
 			return
 		}
-		if dcid := comp[d]; dcid != cid {
-			src := reach[dcid*words : (dcid+1)*words]
-			for k := range words {
-				dst[k] |= src[k]
-			}
+		if len(checksAt) <= id {
+			checksAt = append(checksAt, make([][]int, id+1-len(checksAt))...)
 		}
+		checksAt[id] = append(checksAt[id], cid)
 	}
-	for cid, scc := range sccs {
-		dst := reach[cid*words : (cid+1)*words]
-		for _, v := range scc {
-			if op := v.Origin; op != nil {
-				if id, ok := opID[op]; ok {
-					dst[id/64] |= 1 << (uint(id) % 64)
-				}
-			}
-			orDep(dst, cid, v.Receiver)
-			for _, d := range v.Deps {
-				orDep(dst, cid, d)
-			}
-			for _, d := range v.Args {
-				orDep(dst, cid, d)
-			}
+	attachUnk := func(v *graph.Value, uid int) {
+		id := intern(v)
+		if id < 0 {
+			return
 		}
+		if len(unksAt) <= id {
+			unksAt = append(unksAt, make([][]int, id+1-len(unksAt))...)
+		}
+		unksAt[id] = append(unksAt[id], uid)
 	}
 
-	tmp := make([]uint64, words)
-	orValues := func(vs []*graph.Value) {
-		for _, v := range vs {
-			if v == nil {
-				continue
-			}
-			src := reach[comp[v]*words : (comp[v]+1)*words]
-			for k := range words {
-				tmp[k] |= src[k]
-			}
-		}
-	}
 	for _, t := range family {
+		if !sharedTest[t] {
+			continue
+		}
 		for _, c := range t.Checks {
-			clear(tmp)
-			orValues(c.Operands)
-			orValues(c.Controls)
-			for w, word := range tmp {
-				for word != 0 {
-					b := bits.TrailingZeros64(word)
-					word &= word - 1
-					op := ops[w*64+b]
-					s.checks[op] = append(s.checks[op], c)
-				}
+			s.checkIn[c] = t
+			cid := len(allChecks)
+			allChecks = append(allChecks, c)
+			for _, v := range c.Operands {
+				attachCheck(v, cid)
+			}
+			for _, v := range c.Controls {
+				attachCheck(v, cid)
 			}
 		}
 		for _, u := range t.Unknowns {
 			if !u.MayCheck {
 				continue
 			}
-			clear(tmp)
-			orValues(u.Reach)
-			for w, word := range tmp {
-				for word != 0 {
-					b := bits.TrailingZeros64(word)
-					word &= word - 1
-					op := ops[w*64+b]
-					if op != u.Call {
-						s.open[op] = append(s.open[op], u)
+			uid := len(allUnks)
+			allUnks = append(allUnks, u)
+			for _, v := range u.Reach {
+				attachUnk(v, uid)
+			}
+		}
+	}
+	if len(vals) == 0 {
+		return
+	}
+
+	// Build reverse edges (dependency -> dependent) over reachable values only.
+	var rev [][]int
+	addRev := func(dep *graph.Value, parent int) {
+		did := intern(dep)
+		if did < 0 {
+			return
+		}
+		if len(rev) <= did {
+			rev = append(rev, make([][]int, did+1-len(rev))...)
+		}
+		rev[did] = append(rev[did], parent)
+	}
+	for i := 0; i < len(todo); i++ {
+		id := todo[i]
+		v := vals[id]
+		addRev(v.Receiver, id)
+		for _, d := range v.Deps {
+			addRev(d, id)
+		}
+		for _, d := range v.Args {
+			addRev(d, id)
+		}
+	}
+
+	// Group reachable value origins by operation, keeping only operations
+	// belonging to a shared test (others cannot be read in elsewhere).
+	opRoots := map[*graph.Operation][]int{}
+	var ops []*graph.Operation
+	for id, v := range vals {
+		op := v.Origin
+		if op == nil {
+			continue
+		}
+		users := s.opUsers[op]
+		if len(users) == 0 {
+			continue
+		}
+		if len(users) == 1 && !sharedTest[users[0]] {
+			continue
+		}
+		if _, ok := opRoots[op]; !ok {
+			ops = append(ops, op)
+		}
+		opRoots[op] = append(opRoots[op], id)
+	}
+
+	valStamp := make([]int, len(vals))
+	checkStamp := make([]int, len(allChecks))
+	unkStamp := make([]int, len(allUnks))
+	var stack []int
+	var hitChecks []int
+	gen := 0
+
+	for _, op := range ops {
+		gen++
+		wantChecks := len(s.opUsers[op]) > 1
+		stack = stack[:0]
+		hitChecks = hitChecks[:0]
+		for _, id := range opRoots[op] {
+			if valStamp[id] != gen {
+				valStamp[id] = gen
+				stack = append(stack, id)
+			}
+		}
+		for len(stack) > 0 {
+			id := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			if wantChecks && id < len(checksAt) {
+				for _, cid := range checksAt[id] {
+					if checkStamp[cid] != gen {
+						checkStamp[cid] = gen
+						hitChecks = append(hitChecks, cid)
 					}
 				}
 			}
+			if id < len(unksAt) {
+				for _, uid := range unksAt[id] {
+					if unkStamp[uid] != gen {
+						unkStamp[uid] = gen
+						if u := allUnks[uid]; u.Call != op {
+							s.open[op] = append(s.open[op], u)
+						}
+					}
+				}
+			}
+			if id < len(rev) {
+				for _, parent := range rev[id] {
+					if valStamp[parent] != gen {
+						valStamp[parent] = gen
+						stack = append(stack, parent)
+					}
+				}
+			}
+		}
+		if len(hitChecks) > 0 {
+			slices.Sort(hitChecks)
+			out := make([]*graph.Check, len(hitChecks))
+			for i, cid := range hitChecks {
+				out[i] = allChecks[cid]
+			}
+			s.checks[op] = out
 		}
 	}
 }

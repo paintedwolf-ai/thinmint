@@ -112,7 +112,12 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 	}
 	reach = append(reach, w.elsewhereWith(by, seen, ran)...)
 	held := w.inside(reach)
+	argSet := make(map[*graph.Value]bool, len(arguments))
+	for _, a := range arguments {
+		argSet[a] = true
+	}
 	looked := map[*graph.Value]bool{}
+	seenMembers, seenInside := map[*graph.Value]bool{}, map[*graph.Value]bool{}
 	for _, x := range reach {
 		if x == nil {
 			continue
@@ -120,13 +125,27 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 		for _, d := range (stage{&c.state}).among(x, looked) {
 			stage{&c.state}.doubted(d, by)
 		}
-		if slices.Contains(arguments, x) {
-			w.given(x, by)
+		if argSet[x] {
+			w.givenWith(x, by, seenMembers, seenInside)
 		} else {
-			w.loseMembers(x, by, map[*graph.Value]bool{})
+			w.loseMembersWith(x, by, seenMembers, seenInside)
 		}
 	}
-	return append(reach, held...)
+	out := make([]*graph.Value, 0, len(reach)+len(held))
+	kept := make(map[*graph.Value]bool, len(reach)+len(held))
+	for _, x := range reach {
+		if x != nil && !kept[x] {
+			kept[x] = true
+			out = append(out, x)
+		}
+	}
+	for _, x := range held {
+		if x != nil && !kept[x] {
+			kept[x] = true
+			out = append(out, x)
+		}
+	}
+	return out
 }
 
 // elsewhere loses what other code can change without being given it: what the

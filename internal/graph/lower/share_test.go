@@ -134,3 +134,76 @@ func TestShareSharedDAGScalesWithManyChecksAndUnknowns(t *testing.T) {
 		t.Fatalf("expected shared-dag unknowns to propagate to parent")
 	}
 }
+
+func TestShareSparseWideFamilyAndDifferentOpUnknown(t *testing.T) {
+	// Sparse wide family: 300 disconnected subtests with local ops, plus one
+	// shared pair where child shares opA with parent and has an unknown
+	// reaching a different parent operation opB (not borrowed by child).
+	opA := &graph.Operation{Span: graph.Span{Start: 1, End: 2}}
+	resA := &graph.Value{Origin: opA}
+	opA.Results = []*graph.Value{resA}
+
+	opB := &graph.Operation{Span: graph.Span{Start: 3, End: 4}}
+	resB := &graph.Value{Origin: opB}
+	opB.Results = []*graph.Value{resB}
+
+	parent := &graph.Test{
+		Name:       "parent",
+		Values:     []*graph.Value{resA, resB},
+		Operations: []*graph.Operation{opA, opB},
+		Paths:      []*graph.Path{{Operations: []*graph.Operation{opA, opB}}},
+	}
+
+	childCheck := &graph.Check{Span: graph.Span{Start: 10, End: 11}, Operands: []*graph.Value{resA}}
+	childUnk := &graph.Unknown{Reason: "cross-op-unknown", Site: graph.Span{Start: 12, End: 13}, MayCheck: true, Reach: []*graph.Value{resB}}
+	child := &graph.Test{
+		Name:     "child",
+		Checks:   []*graph.Check{childCheck},
+		Unknowns: []*graph.Unknown{childUnk},
+		Paths:    []*graph.Path{{Checks: []*graph.Check{childCheck}}},
+	}
+
+	skippedCheck := &graph.Check{Span: graph.Span{Start: 14, End: 15}, Operands: []*graph.Value{resA}}
+	skippedChild := &graph.Test{
+		Name:    "skippedChild",
+		Skipped: true,
+		Checks:  []*graph.Check{skippedCheck},
+		Paths:   []*graph.Path{{Checks: []*graph.Check{skippedCheck}}},
+	}
+
+	family := make([]*graph.Test, 0, 303)
+	family = append(family, parent, child, skippedChild)
+	for i := range 300 {
+		localOp := &graph.Operation{Span: graph.Span{Start: 100 + i, End: 101 + i}}
+		localVal := &graph.Value{Origin: localOp}
+		localOp.Results = []*graph.Value{localVal}
+		localChk := &graph.Check{Span: graph.Span{Start: 1000 + i, End: 1001 + i}, Operands: []*graph.Value{localVal}}
+		family = append(family, &graph.Test{
+			Name:       "isolated",
+			Values:     []*graph.Value{localVal},
+			Operations: []*graph.Operation{localOp},
+			Checks:     []*graph.Check{localChk},
+			Paths:      []*graph.Path{{Operations: []*graph.Operation{localOp}, Checks: []*graph.Check{localChk}}},
+		})
+	}
+
+	share(family, nil)
+
+	if !slices.Equal(parent.Elsewhere, []*graph.Check{childCheck}) {
+		t.Fatalf("got parent.Elsewhere=%v, want [%v] (skippedChild must not be added)", parent.Elsewhere, childCheck)
+	}
+	var sawCrossOp bool
+	for _, u := range parent.Unknowns {
+		if u.Reason == "cross-op-unknown" {
+			sawCrossOp = true
+		}
+	}
+	if !sawCrossOp {
+		t.Fatalf("expected cross-op-unknown reaching opB to propagate to parent via shared opA")
+	}
+	for _, iso := range family[3:] {
+		if len(iso.Elsewhere) != 0 || len(iso.Unknowns) != 0 {
+			t.Fatalf("isolated test should remain untouched, got elsewhere=%d unknowns=%d", len(iso.Elsewhere), len(iso.Unknowns))
+		}
+	}
+}

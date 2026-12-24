@@ -50,37 +50,50 @@ func (s *slot) title() string {
 // given says that a call may have changed what it was given. A structure that
 // is copied only leads to what its fields hold.
 func (w spread) given(v, by *graph.Value) {
+	w.givenWith(v, by, map[*graph.Value]bool{}, map[*graph.Value]bool{})
+}
+
+func (w spread) givenWith(v, by *graph.Value, seenMembers, seenInside map[*graph.Value]bool) {
 	if v != nil && w.copied(v) {
-		w.loseInside(v, by, map[*graph.Value]bool{})
+		w.loseInsideWith(v, by, seenMembers, seenInside)
 		return
 	}
-	w.loseMembers(v, by, map[*graph.Value]bool{})
+	w.loseMembersWith(v, by, seenMembers, seenInside)
 }
 
 // loseMembers makes the members of an object unknown, and those of the objects
 // it holds or leads to.
 func (w spread) loseMembers(object, by *graph.Value, seen map[*graph.Value]bool) {
-	if object == nil || seen[object] {
+	w.loseMembersWith(object, by, seen, seen)
+}
+
+func (w spread) loseMembersWith(object, by *graph.Value, seenMembers, seenInside map[*graph.Value]bool) {
+	if object == nil || seenMembers[object] {
 		return
 	}
-	w.loseInside(object, by, seen)
+	seenMembers[object] = true
+	w.loseInsideWith(object, by, seenMembers, seenInside)
 	w.loseAll(object, by)
 	if s := w.about[object].address; s != nil && s.object != object {
 		w.lose(s, by)
 	}
 	w.renew(object, by, nothing)
-	w.loseInside(w.someOf[object], by, seen)
+	w.loseInsideWith(w.someOf[object], by, seenMembers, seenInside)
 }
 
 // loseInside does so for the objects that an object holds or leads to, but not
 // for the object itself.
 func (w spread) loseInside(object, by *graph.Value, seen map[*graph.Value]bool) {
-	if object == nil || seen[object] {
+	w.loseInsideWith(object, by, seen, seen)
+}
+
+func (w spread) loseInsideWith(object, by *graph.Value, seenMembers, seenInside map[*graph.Value]bool) {
+	if object == nil || seenInside[object] {
 		return
 	}
-	seen[object] = true
+	seenInside[object] = true
 	for _, x := range w.heldBy(object) {
-		w.loseMembers(x, by, seen)
+		w.loseMembersWith(x, by, seenMembers, seenInside)
 	}
 }
 
@@ -93,14 +106,16 @@ func (w *state) heldBy(v *graph.Value) []*graph.Value {
 	if v.Kind == graph.JoinKind {
 		out = append(out, v.Deps...) // it is one of them
 	}
-	if s := w.about[v].address; s != nil && s.object != v {
-		out = append(out, w.now.env.get(s))
-	}
-	if x := w.about[v].stands; x != nil {
-		out = append(out, x)
-	}
-	if g := w.about[v].given; g != nil && g.value != nil {
-		out = append(out, g.value)
+	if a, ok := w.about[v]; ok {
+		if s := a.address; s != nil && s.object != v {
+			out = append(out, w.now.env.get(s))
+		}
+		if a.stands != nil {
+			out = append(out, a.stands)
+		}
+		if a.given != nil && a.given.value != nil {
+			out = append(out, a.given.value)
+		}
 	}
 	for _, s := range w.byObject[v] {
 		if x := w.now.env.kept(s); x != nil {
