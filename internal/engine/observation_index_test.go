@@ -327,7 +327,7 @@ func TestDispatchedResultInputs(t *testing.T) {
     return n
 
 def test_read():
-    x = load(1)
+    x = load('1')
     assert `
 	for _, tc := range []struct {
 		condition string
@@ -339,7 +339,7 @@ def test_read():
 		{"all(item for item in x)", "relationship", false},
 		{"zip([1], x) is not None", "relationship", false},
 		{"opaque(x) == '1'", "", false},
-		{"x == 1", "equality", true},
+		{"x == '1'", "equality", true},
 	} {
 		t.Run(tc.condition, func(t *testing.T) {
 			a, g := traceTest(t, "test_output.py", src+tc.condition+"\n")
