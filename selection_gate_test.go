@@ -642,7 +642,7 @@ def test_clean():
 		}
 	})
 
-	t.Run("changed_mixed_go_and_typescript_blocks_gate", func(t *testing.T) {
+	t.Run("changed_mixed_go_and_typescript_passes_with_unsupported_diagnostic", func(t *testing.T) {
 		repo := initGitFixture(t, map[string]string{
 			"ok_test.go":      cleanGoTest,
 			"web/app.test.ts": tsTest,
@@ -652,15 +652,15 @@ def test_clean():
 			"web/app.test.ts": tsTestEdited,
 		})
 		code, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--gate", "--rules-file", rules, "--format", "json", ".")
-		if code != 2 {
-			t.Fatalf("exit %d, want 2\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
+		if code != 0 {
+			t.Fatalf("exit %d, want 0\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
 		}
 		r := decodeGateReport(t, out)
-		if !hasUnanalyzed(r, "web/app.test.ts", "not supported yet") {
-			t.Fatalf("expected changed web/app.test.ts in unanalyzed_paths, got %+v", r.Run.UnanalyzedPaths)
+		if r.Run.Tests != 1 || len(r.Run.UnanalyzedPaths) != 0 {
+			t.Fatalf("mixed change with supported Go test must pass gate while reporting ts in unsupported: tests=%d unanalyzed=%+v", r.Run.Tests, r.Run.UnanalyzedPaths)
 		}
-		if len(r.Run.Unsupported) != 1 || r.Run.Unsupported[0].Language != "ts" {
-			t.Fatalf("expected ts in run.unsupported, got %+v", r.Run.Unsupported)
+		if len(r.Run.Unsupported) != 1 || r.Run.Unsupported[0].Language != "ts" || r.Run.Unsupported[0].Files != 1 {
+			t.Fatalf("expected 1 changed ts file in run.unsupported, got %+v", r.Run.Unsupported)
 		}
 	})
 
@@ -677,8 +677,11 @@ def test_clean():
 			t.Fatalf("exit %d, want 2\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
 		}
 		r := decodeGateReport(t, out)
-		if !hasUnanalyzed(r, "web/app.test.ts", "not supported yet") {
-			t.Fatalf("expected changed web/app.test.ts in unanalyzed_paths, got %+v", r.Run.UnanalyzedPaths)
+		if !hasUnanalyzed(r, ".", "not supported yet") {
+			t.Fatalf("expected '.' in unanalyzed_paths when diff is entirely outside supported languages, got %+v", r.Run.UnanalyzedPaths)
+		}
+		if len(r.Run.Unsupported) != 1 || r.Run.Unsupported[0].Language != "ts" {
+			t.Fatalf("expected ts in run.unsupported, got %+v", r.Run.Unsupported)
 		}
 	})
 
