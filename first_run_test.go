@@ -296,8 +296,7 @@ from shop import price
 def test_env():
     ` + setup + `
     if os.environ.get('CI'):
-        return
-    assert price(1) == 2
+        assert price(1) == 2
 
 def test_result():
     result = price(1)
