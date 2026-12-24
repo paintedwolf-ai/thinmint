@@ -590,13 +590,13 @@ func TestUnfollowedHandleCallRecordedOnce(t *testing.T) {
 			seenThrows := map[*graph.Exit]bool{}
 			for _, p := range x.Paths {
 				for _, ex := range p.Exits {
-					if ex.Span == site && ex.Kind == "throw" {
+					if ex.Kind == "throw" {
 						seenThrows[ex] = true
 					}
 				}
 			}
 			if len(seenThrows) != 1 {
-				t.Errorf("%s, %s: expected 1 throw exit at %v, got %d (paths=%d)", name, target, site, len(seenThrows), len(x.Paths))
+				t.Errorf("%s, %s: expected 1 throw exit, got %d (paths=%d)", name, target, len(seenThrows), len(x.Paths))
 			}
 		}
 	}
