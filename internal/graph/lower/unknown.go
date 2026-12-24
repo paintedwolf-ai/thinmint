@@ -90,7 +90,7 @@ func (c call) unresolved(reason string) *graph.Value {
 	if c.givesHandle() {
 		extent = graph.DeclarationExtent
 	}
-	if gapReason, ok := c.takeUnfollowedCallGap(c.at); ok {
+	if gapReason, ok := takeUnfollowedCallGap(c.walker, c.at); ok {
 		reason, extent = gapReason, graph.DeclarationExtent
 	}
 	c.unknown(unknown{reason: reason, at: c.at, extent: extent, call: v.Origin, reach: reach, mayCheck: true, mayExit: true})

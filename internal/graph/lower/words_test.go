@@ -51,6 +51,7 @@ var said = map[string]string{
 	"never_accepts":  "it differs only for an expected failure: TestExpectationThatAFailedCheckDoesNotMeet",
 	"accepts":        "it differs only for an expected failure: TestHandlerOfOneTypeAroundCall",
 	"stream":         "it differs only when the test checks standard output: TestGoExampleOutputContract",
+	"result_type":    "consumed by resolve.Set.Result; lowering reads the resolved type",
 }
 
 // read are the keys that the reader follows. The steps say what came of them.
