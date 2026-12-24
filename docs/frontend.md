@@ -779,8 +779,9 @@ the files it `extends`. Such a path is unknown if none of these files exists, or
 only another configuration of the tree says something of it. The `main` of a
 `package.json` is the file that its directory stands for.
 
-A `replace` in a `go.mod` holds for the files below it. A directory of the tree takes
-the place of the module, and anything else is external.
+A `replace` in a `go.mod` holds for the files below it. A local replacement
+resolves to its directory in the tree. A replacement outside the tree makes the
+identity unknown unless only the version of the same module changes.
 
 A relative path that leads out of the outermost package is unknown. A package can give
 one name to a declaration and to a module inside it, and loading the module binds the
