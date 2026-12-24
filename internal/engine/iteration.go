@@ -16,7 +16,11 @@ type iterationProof struct {
 // A replacement describes the output alone. It does not assume that
 // changing the output eliminates side effects or alters loop entry.
 func iterationAnswer(c *graph.Check, loop *graph.Loop) (*graph.Value, answer) {
-	if set, result := graph.MembershipOperands(c); set != nil && !set.Unknown && !set.Killed {
+	if c.Kind == "contains" && len(c.Operands) == 2 {
+		set, result := c.Operands[0], c.Operands[1]
+		if set == nil || set.Unknown || set.Killed {
+			return nil, answer{}
+		}
 		if items, ok := sequenceItems(set); ok {
 			return result, items[0]
 		}
