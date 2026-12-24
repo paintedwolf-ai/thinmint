@@ -18,6 +18,7 @@ type arena struct {
 	sliceLimit       bool
 	domains          map[string][]domain
 	fileTests        []*graph.Test
+	siblingRows      map[graph.Span][]*graph.Test
 	tracked          map[string]bool
 	flowClosure
 	nodes      map[any]*node
