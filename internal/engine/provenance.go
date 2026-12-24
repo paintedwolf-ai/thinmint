@@ -55,16 +55,22 @@ func scalarTree(v, leaf *graph.Value, depth int) bool {
 	return true
 }
 
-func equalInputs(x, y *graph.Operation) query.Truth {
-	// Different argument lists may still bind the same parameters through
-	// defaults or reordering. Compare literals only in corresponding roles.
+// Defaults or reordering can bind different argument lists to the same
+// parameters. Only compare values in corresponding supplied positions.
+func alignedInputs(x, y *graph.Operation) bool {
 	if len(x.Arguments) != len(y.Arguments) {
-		return query.Unknown
+		return false
 	}
-	if a, b := x.Roles, y.Roles; a != nil || b != nil {
-		if a == nil || b == nil || a.Uncertain || b.Uncertain || !slices.Equal(a.Labels, b.Labels) {
-			return query.Unknown
-		}
+	a, b := x.Roles, y.Roles
+	if a == nil || b == nil {
+		return a == b
+	}
+	return !a.Uncertain && !b.Uncertain && slices.Equal(a.Labels, b.Labels)
+}
+
+func equalInputs(x, y *graph.Operation) query.Truth {
+	if !alignedInputs(x, y) {
+		return query.Unknown
 	}
 	for i, arg := range x.Arguments {
 		l, ok := literal(arg)

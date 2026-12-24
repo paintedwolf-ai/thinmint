@@ -95,7 +95,7 @@ func sameSubject(a, b *graph.Value) bool {
 	if a.Origin == nil || b.Origin == nil {
 		return a.Origin == b.Origin && a.Kind == "id"
 	}
-	return a.Origin.Name == b.Origin.Name && targetPath(a.Origin) == targetPath(b.Origin)
+	return a.Origin.Name == b.Origin.Name && targetPath(a.Origin) == targetPath(b.Origin) && alignedInputs(a.Origin, b.Origin)
 }
 
 // targetPath is the module of a resolved target without its source offset.
@@ -124,7 +124,7 @@ func lostOracle(before, after *graph.Check) query.Truth {
 		return query.True
 	}
 	x, y := a.Origin, b.Origin
-	if y == nil || !x.Pure || !x.Total || !y.Pure || !y.Total || !x.Production || x.Target != y.Target || len(x.Arguments) != len(y.Arguments) {
+	if y == nil || !x.Pure || !x.Total || !y.Pure || !y.Total || !x.Production || x.Target != y.Target || !alignedInputs(x, y) {
 		return query.Unknown
 	}
 	for i, arg := range x.Arguments {
