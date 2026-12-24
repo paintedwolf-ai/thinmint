@@ -498,6 +498,11 @@ func TestHandlePassedToUnresolvedExternal(t *testing.T) {
 		"external without handle does not widen": {
 			body:       "t.Log(1)\n\tif ext.Flag() {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}",
 			wantExtent: graph.CallExtent,
+			wantT622:   "unknown",
+		},
+		"ambient guard without handle matches": {
+			body:       "if os.Getenv(\"RUN\") != \"\" {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}",
+			wantExtent: 0,
 			wantT622:   "match",
 		},
 	} {
@@ -505,7 +510,7 @@ func TestHandlePassedToUnresolvedExternal(t *testing.T) {
 			"TestTotal":     tc.body,
 			"TestTotal/one": "t.Run(\"one\", func(t *testing.T) {\n\t" + tc.body + "\n\t})",
 		} {
-			files := golang("import (\n\t\"testing\"\n\t\"example.com/ext\"\n)\n\nfunc wrap(t *testing.T) bool { return ext.Check(t) }\n\nfunc TestTotal(t *testing.T) {\n\t" + body + "\n}\n")
+			files := golang("import (\n\t\"os\"\n\t\"testing\"\n\t\"example.com/ext\"\n)\n\nfunc wrap(t *testing.T) bool { return ext.Check(t) }\n\nfunc TestTotal(t *testing.T) {\n\t" + body + "\n}\n")
 			files["shop.go"] = "package shop\n\nfunc total(n int) int { return n + 1 }\n"
 			all := members(t, files)
 			x := all[target]
