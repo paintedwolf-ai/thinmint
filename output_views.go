@@ -207,7 +207,7 @@ func mdFinding(f engine.Finding, incomplete bool) (rule, evidence, advice string
 		}
 		return s
 	}
-	rule = mdEscape(f.Rule.ID)
+	rule = mdCode(f.Rule.ID)
 	if f.Rule.Title != "" {
 		rule += "<br>" + mdEscape(short(f.Rule.Title, 80))
 	}
@@ -318,7 +318,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 					rec = f.Rule.Advice
 				}
 				fmt.Fprintf(w, "- **%s** %s (%s): %s\n  To acknowledge, add %s with a `reason` to your `--acknowledged` file.\n",
-					mdEscape(f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", f.Span.Path, f.Span.Line)), mdEscape(f.Rule.Claim), mdEscape(rec), mdCode("id: "+f.ID))
+					mdCode(f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", f.Span.Path, f.Span.Line)), mdEscape(f.Rule.Claim), mdEscape(rec), mdCode("id: "+f.ID))
 			}
 		} else {
 			for _, g := range r.Groups {
@@ -331,7 +331,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 						rec = f.Rule.Advice
 					}
 					fmt.Fprintf(w, "- **%s** %s %s (%s): %s\n  To acknowledge, add %s with a `reason` to your `--acknowledged` file.\n",
-						mdEscape(f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", f.Span.Path, f.Span.Line)), mdCode(g.Test), mdEscape(f.Rule.Claim), mdEscape(rec), mdCode("id: "+f.ID))
+						mdCode(f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", f.Span.Path, f.Span.Line)), mdCode(g.Test), mdEscape(f.Rule.Claim), mdEscape(rec), mdCode("id: "+f.ID))
 				}
 			}
 		}
