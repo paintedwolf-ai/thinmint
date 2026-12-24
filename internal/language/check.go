@@ -96,6 +96,11 @@ func (f FailureTypes) check() error {
 			return fmt.Errorf("chosen names %s, which is not in the tree", name)
 		}
 	}
+	for _, name := range f.TextArgument {
+		if name != f.Root && f.Parents[name] == nil {
+			return fmt.Errorf("text_argument names %s, which is not in the tree", name)
+		}
+	}
 	for alias, target := range f.Aliases {
 		switch {
 		case alias == "":
