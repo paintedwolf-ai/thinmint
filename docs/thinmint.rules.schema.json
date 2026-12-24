@@ -205,27 +205,6 @@
               "minItems": 3,
               "prefixItems": [
                 {
-                  "const": "accepts_family"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "enum": [
-                    "argument",
-                    "constant",
-                    "empty",
-                    "success"
-                  ]
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 3,
-              "prefixItems": [
-                {
                   "const": "accepts_iteration"
                 },
                 {
@@ -275,22 +254,6 @@
               "prefixItems": [
                 {
                   "const": "all_paths_exit_before"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "const": "alternatives"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -752,22 +715,6 @@
               "prefixItems": [
                 {
                   "const": "fallible"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "const": "file_constant"
-                },
-                {
-                  "$ref": "#/$defs/path"
                 },
                 {
                   "$ref": "#/$defs/path"
