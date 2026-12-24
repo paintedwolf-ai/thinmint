@@ -19,7 +19,6 @@ type Span struct {
 type Test struct {
 	DeclarationHash [32]byte
 	HasWrites       bool
-	MayNotFit       bool // it takes a value apart that may have another number of parts, and then fails
 	lost, failed    bool
 	Framework       string
 	ReasonSites     map[string]Span
@@ -27,7 +26,7 @@ type Test struct {
 	Name, Lang            string
 	Container             []string
 	Syntax                string
-	Skipped, HasSubtests  bool
+	Skipped               bool
 	MaySkip               bool // some path skips it, or may
 	Unknowns              []*Unknown
 	Assumed               []Assumption
@@ -200,31 +199,6 @@ func (t *Test) AllPathsExitBefore(c *Check) (exited, known bool) {
 		}
 	}
 	return true, true
-}
-
-// ExplicitFailure reports whether any modeled path ends in an uncaught failure
-// or throw statement of t or an inlined helper. Every branch arm is walked, so
-// a path with unknown iterations still shows each failure it can reach. An
-// exception that a call may raise is not an explicit failure.
-func (t *Test) ExplicitFailure() (fails, known bool) {
-	if t == nil || t.bodyControlIncomplete() || len(t.Paths) == 0 {
-		return false, false
-	}
-	perhaps := false // a handler may take the failure
-	for _, p := range t.Paths {
-		for _, ex := range p.Exits {
-			if !ex.Caught && !ex.Implicit && (ex.Kind == "fail" || ex.Kind == "throw" || ex.Kind == "end") {
-				if !p.Unknown {
-					return true, true
-				}
-				perhaps = true
-			}
-		}
-	}
-	if perhaps || t.MayNotFit || slices.ContainsFunc(t.Unknowns, func(u *Unknown) bool { return u.MayExit }) {
-		return false, false
-	}
-	return false, true
 }
 
 // EnclosingRegions returns c's direct region followed by its active enclosing

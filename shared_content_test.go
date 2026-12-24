@@ -85,9 +85,7 @@ func checkSharedContents(t *testing.T, src string, idle bool) {
 	for _, f := range findingsForTest(rep, "test_target") {
 		ids = append(ids, f.Rule.ID)
 	}
-	for _, id := range []string{"T409", "T702"} {
-		if slices.Contains(ids, id) != idle {
-			t.Errorf("%s: want idle=%v, findings=%v", id, idle, ids)
-		}
+	if slices.Contains(ids, "T409") != idle {
+		t.Errorf("T409: want idle=%v, findings=%v", idle, ids)
 	}
 }

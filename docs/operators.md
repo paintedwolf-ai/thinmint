@@ -62,7 +62,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `block_region(Region)` — Region wraps a multi-statement expected-failure block (e.g., with-statement scope). (unknown when: never)
 - `boolean(Value)` — Value has statically established boolean type. (unknown when: never) [shown on: go, py]
 - `branches_decided(Path)` — The path requires no unresolved branch choice. (unknown when: the path is incomplete or the branch outcome is unproven) [shown on: py]
-- `calls_resolved(Test)` — Every call the test makes, and every call inside those, is resolved, so none can hide a check. (unknown when: any call is unresolved or only partly resolved, or a construct or declaration that can hide a call is opaque) [shown on: go, py]
+- `calls_resolved(Test)` — Every call the test makes, and every call inside those, is resolved, so none can hide a check. (unknown when: any call is unresolved or only partly resolved, or a construct or declaration that can hide a call is opaque)
 - `check_kind(Check, ObservationKind)` — Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect). (unknown when: check is an unmodeled condition) [shown on: py]
 - `check_operator(Check, OperatorKind)` — Check uses the named fine-grained operator (equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert). (unknown when: check is an unmodeled condition (except inert, which is false on real checks), or code that is not known may fail the test for the comparison) [shown on: go, py]
 - `check_variant(Check, CheckVariant)` — Check carries the named static variant (always_true, discarded, negated, output_only, pattern_message, snapshot). (unknown when: never) [shown on: go, py]
@@ -85,14 +85,12 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `exit_check(Exit, Check)` — Throw exit originated from the given assertion check. (unknown when: never) [shown on: py]
 - `exit_kind(Exit, ExitKind)` — Control-flow exit transfers via the named kind (return, throw, fail, skip, break, continue). (unknown when: never) [shown on: go, py]
 - `exit_within_check(Exit, Check)` — Exit span or an enclosing helper call-site span is lexically contained within the check's source span (source-span relation; does not prove same invocation). (unknown when: never)
-- `explicit_failure(Test)` — A modeled path ends in the test's own explicit failure or uncaught throw statement, including one inside a resolved helper. (unknown when: body control flow is incomplete, no paths are modeled, or the test takes a value apart that may have another number of parts) [shown on: go, py]
 - `fallible(Operation)` — Operation is not known total or mock setup, so it may raise or panic. (unknown when: never)
 - `file_constant(Test, Value)` — A single constant satisfies the value's checks across the test file. (unknown when: constraints cannot be lowered or candidate budget is exhausted) [shown on: go, py]
 - `flows_to(Value, Value)` — First value flows transitively to the second value within the bounded slice. (unknown when: flow passes only through an unresolved call, or the backward slice hits an unknown value or the 4096-node bound) [shown on: go, py]
 - `guard_conflict(Check, Path)` — A direct scalar check conflicts with the selected side of a path guard. (unknown when: the condition or direct comparison cannot be evaluated) [shown on: go, py]
 - `has_controls(Check)` — Check is guarded by one or more control conditions. (unknown when: never) [shown on: go, py]
 - `has_subject(Effect)` — Side effect targets a modeled subject value. (unknown when: never) [shown on: go, py]
-- `has_subtests(Test)` — Test declaration registers nested subtests. (unknown when: never)
 - `immutable(Value)` — Value is proven immutable (primitive, literal, or unmutated binding). (unknown when: aliasing or mutation cannot be ruled out) [shown on: go, py]
 - `independent_expectation(ConstraintObservation)` — Constraint observation compares against an expectation independent of the operation's own result. (unknown when: expectation provenance is incomplete) [shown on: py]
 - `independently_constrains(Check, Operation)` — Check constrains an operation's result independently of the compared expression. (unknown when: check or operation dataflow is incomplete) [shown on: go, py]

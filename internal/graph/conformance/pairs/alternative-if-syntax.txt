@@ -1,12 +1,13 @@
 obligation: "An if written with a colon and an end word is an if."
 pairs:
 - surface: php
-  rule: cannot_fail
+  rule: check_reachable
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- php/positive/src/Prod.php --
 <?php

@@ -1,13 +1,14 @@
 obligation: "A declared expected exception is a check of the whole test, wherever in the body it is declared. A declaration on only some paths is a check only on those paths."
 pairs:
 - surface: php
-  rule: T702
+  rule: check_reachable
   target: "tests/ATest.php::ATest::testRuns"
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- php/positive/src/Lib.php --
 <?php

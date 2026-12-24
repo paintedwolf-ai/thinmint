@@ -1,12 +1,13 @@
 obligation: "A function that the language provides and that always throws can fail the test. A local function with the same name does not."
 pairs:
 - surface: kt
-  rule: cannot_fail
+  rule: failure_exit
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- kt/positive/src/main/kotlin/Prod.kt --
 package p

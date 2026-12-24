@@ -1,12 +1,13 @@
 obligation: "A local name for a failure method is that method."
 pairs:
 - surface: go
-  rule: cannot_fail
+  rule: check_reachable
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- go/positive/a_test.go --
 package p

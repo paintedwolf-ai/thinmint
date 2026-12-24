@@ -94,7 +94,7 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "unknown_reaches", "Unknown", "Value")
 
 	// Test / declaration facts.
-	add(FactClassPrimitive, "skipped has_subtests explicit_failure calls_resolved", "Test")
+	add(FactClassPrimitive, "skipped calls_resolved", "Test")
 
 	// Check facts.
 	add(FactClassPrimitive, "check_kind", "Check", "ObservationKind")
@@ -309,9 +309,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	// How cases or revisions compare
 	doc("same", qCompare, "Two graph nodes have identical canonical identity.", "one is what the other's place held before code that may have changed it")
 	doc("contains", qCompare, "Collection contains the given graph node.", "collection is incomplete and element is not present")
-	doc("has_subtests", qCompare, "Test declaration registers nested subtests.", "never")
 	doc("calls_resolved", qCompare, "Every call the test makes, and every call inside those, is resolved, so none can hide a check.", "any call is unresolved or only partly resolved, or a construct or declaration that can hide a call is opaque")
-	doc("explicit_failure", qCompare, "A modeled path ends in the test's own explicit failure or uncaught throw statement, including one inside a resolved helper.", "body control flow is incomplete, no paths are modeled, or the test takes a value apart that may have another number of parts")
 	doc("nonexact", qCompare, "Case checks admit more than a single exact expected value.", "case constraints cannot be lowered")
 	doc("same_setup", qCompare, "Two cases share identical setup steps.", "never")
 	doc("same_operation", qCompare, "Two cases invoke the same target operation.", "never")
