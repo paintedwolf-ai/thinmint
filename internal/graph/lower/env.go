@@ -215,24 +215,25 @@ type about struct {
 	ordered  bool          // every two values of its type have an order
 	runs     *closure
 	class    syntax.Node
-	above    *graph.Value        // the object that this names as one of a class above its own
-	declared *resolve.Identity   // the type outside the project that a function states for it
-	instance *resolve.Identity   // the type it has in this activation
-	address  *slot               // where a pointer leads
-	failure  *failure            // of a value that was thrown or can be
-	textOf   *graph.Value        // value converted by a built-in text constructor (e.g. str(e))
-	later    func() *graph.Value // the call that runs when it is awaited
-	chain    checks.Chain        // what a check on it continues
-	subject  *graph.Value        // what that chain is about
-	verdict  *verdictOf          // how a comparison ended
-	matcher  *verdictOf          // what an equality asks of the other side
-	from     syntax.Node         // the call or member that gave it
-	double   *double             // it puts something in the place of something else
-	answers  bool                // it is a double, and answers when it is called
-	given    *response           // it says what a double gives
-	perTest  bool                // the framework makes it anew for each test
-	supplier lifecycle.Supplier  // shared owner of replacements in the same trial
-	resource bool                // a resource row made it; its block lets failures go on
+	above    *graph.Value       // the object that this names as one of a class above its own
+	declared *resolve.Identity  // the type outside the project that a function states for it
+	instance *resolve.Identity  // the type it has in this activation
+	address  *slot              // where a pointer leads
+	failure  *failure           // of a value that was thrown or can be
+	textOf   *graph.Value       // value converted by a built-in text constructor (e.g. str(e))
+	chain    checks.Chain       // what a check on it continues
+	subject  *graph.Value       // what that chain is about
+	verdict  *verdictOf         // how a comparison ended
+	matcher  *verdictOf         // what an equality asks of the other side
+	from     syntax.Node        // the call or member that gave it
+	double   *double            // it puts something in the place of something else
+	answers  bool               // it is a double, and answers when it is called
+	given    *response          // it says what a double gives
+	perTest  bool               // the framework makes it anew for each test
+	supplier lifecycle.Supplier // shared owner of replacements in the same trial
+	resource bool               // a resource row made it; its block lets failures go on
+
+	later func(syntax.Node) *graph.Value // the call that runs when it is awaited
 }
 
 func newMemory() *memory {
