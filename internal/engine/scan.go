@@ -495,9 +495,6 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 				if a.sliceLimit {
 					r.cut(g, query.Cut{Limit: assertionSliceLimit})
 				}
-				if a.limited {
-					r.cut(g, query.Cut{Limit: checkPairLimit})
-				}
 			}
 		}, t)
 		r.guarded("comparing the revisions", func() {

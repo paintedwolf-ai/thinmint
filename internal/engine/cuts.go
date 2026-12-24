@@ -16,7 +16,6 @@ const (
 	observationLimit    query.Limit = "observation limit"
 	assertionSliceLimit query.Limit = "assertion slice limit"
 	revisionSliceLimit  query.Limit = "revision slice limit"
-	checkPairLimit      query.Limit = "check pair limit"
 )
 
 // cut names the tests that one limit was reached on, and the first of them.

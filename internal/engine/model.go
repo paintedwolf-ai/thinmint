@@ -24,7 +24,6 @@ type arena struct {
 	checkOwner map[*graph.Check]*graph.Test
 	answers    map[string]answer
 	n          int
-	limited    bool
 }
 type casePair struct{ a, b *graph.Test }
 type change struct {
