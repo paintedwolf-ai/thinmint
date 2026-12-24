@@ -28,7 +28,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 
 ## Operand choices
 
-- `CheckVariant(always_true, expect_type, negated, pattern_message, snapshot)`
+- `CheckVariant(always_true, negated)`
 - `ExitKind(return, throw, fail, skip, break, continue)`
 - `ObservationKind(execution, presence, type, cardinality, membership, projection, equality, relationship, effect)`
 - `OperatorKind(equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert)`
@@ -45,7 +45,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `accepts_empty_collection(Test, Value)` — Modeled checks on a collection result still pass when the collection is empty ([]). (unknown when: collection checks cannot be lowered or replayed against [])
 - `accepts_iteration(Test, Loop)` — Loop body checks still pass when the iterated collection is empty or constant. (unknown when: loop checks or iterable domain cannot be replayed) [shown on: go, py]
 - `accepts_literal(Check, Value)` — Check passes when its subject is replaced by the given literal value. (unknown when: check or literal operand cannot be lowered or replayed) [shown on: go, py]
-- `accepts_sequence(Test, Value)` — Modeled sequence checks still pass under a degenerate or reordered sequence. (unknown when: sequence constraints cannot be lowered or replayed) [shown on: go, py]
 - `all_paths_exit_before(Test, Check)` — Every modeled control-flow path terminates via return, fail, skip, or uncaught throw before the check. (unknown when: body control flow is incomplete, no paths are modeled, any path is unknown, or a path gets to the check only if an unresolved call throws) [shown on: go, py]
 - `always_truthy(Value)` — Value is statically always truthy (e.g. non-empty literal, function, or un-awaited coroutine). (unknown when: value is unknown)
 - `binary_operands(Check)` — Check has exactly two modeled operands. (unknown when: the operand list is incomplete) [shown on: go, py]
@@ -55,7 +54,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `calls_resolved(Test)` — Every call the test makes, and every call inside those, is resolved, so none can hide a check. (unknown when: any call is unresolved or only partly resolved, or a construct or declaration that can hide a call is opaque)
 - `check_kind(Check, ObservationKind)` — Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect). (unknown when: check is an unmodeled condition) [shown on: py]
 - `check_operator(Check, OperatorKind)` — Check uses the named fine-grained operator (equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert). (unknown when: check is an unmodeled condition and the requested operator is not inert) [shown on: go, py]
-- `check_variant(Check, CheckVariant)` — Check carries the named static variant (always_true, expect_type, negated, pattern_message, snapshot). (unknown when: never) [shown on: go, py]
+- `check_variant(Check, CheckVariant)` — Check carries the named static variant (always_true, negated). (unknown when: never) [shown on: go, py]
 - `checks_nothing_on(Test, Path)` — No check runs on the control-flow path. (unknown when: the path is unknown or merged, or an unknown call on it gets a value that a check could be about) [shown on: go, py]
 - `collection(Value)` — Value is a lowered collection, array, or map literal expression. (unknown when: the value is marked unknown) [shown on: go, py]
 - `compatible_failure(Operation, Check)` — Operation can fail in a way compatible with the expected-failure check contract. (unknown when: typed failure contract or callee failure exits are unresolved) [shown on: go, py]
@@ -76,14 +75,13 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `guard_conflict(Check, Path)` — A direct scalar check conflicts with the selected side of a path guard. (unknown when: the condition or direct comparison cannot be evaluated) [shown on: go, py]
 - `has_controls(Check)` — Check is guarded by one or more control conditions. (unknown when: never) [shown on: go, py]
 - `has_subject(Effect)` — Side effect targets a modeled subject value. (unknown when: never)
-- `independent_expectation(ConstraintObservation)` — Constraint observation compares against an expectation independent of the operation's own result. (unknown when: expectation provenance is incomplete) [shown on: py]
 - `independently_constrains(Check, Operation)` — Check constrains an operation's result independently of the compared expression. (unknown when: check or operation dataflow is incomplete) [shown on: go, py]
 - `input_to(Value, Value)` — First value is read while computing the second, including as an argument of an unresolved call. (unknown when: backward slice hits an unknown value or the 4096-node bound) [shown on: go, py]
 - `inspects_caught(Check, Check)` — First check depends on the caught failure value bound by the second expected-failure check. (unknown when: never)
 - `item_iteration(Loop)` — Loop iterates over elements of a collection or iterable. (unknown when: never) [shown on: go, py]
 - `iterated_membership(Operation, Loop)` — Loop checks membership of each iterated element against the operation's result. (unknown when: never) [shown on: go, py]
 - `killed(Value)` — Binding is overwritten or reassigned before the check site. (unknown when: the value is marked unknown) [shown on: go, py]
-- `literal(Value)` — Value is a known text, integer or boolean literal. (unknown when: the value is marked unknown) [shown on: go, py]
+- `literal(Value)` — Value is a known text, numeric or boolean literal, even when its value cannot be replayed. (unknown when: the value is marked unknown) [shown on: go, py]
 - `lost_oracle(Check, Check)` — Revised check drops an equality or independent constraint present in the base check. (unknown when: check constraints cannot be lowered) [shown on: go, py]
 - `modeled_check(Check)` — Check is lowered to a modeled non-inert assertion rather than an unmodeled condition. (unknown when: check is an unmodeled condition or inert) [shown on: go, py]
 - `null_literal(Value)` — Value is a null/nil/None/undefined literal. (unknown when: the value is marked unknown) [shown on: go]
@@ -119,7 +117,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `unknown_extent(Unknown, UnknownExtent)` — Unknown entity affects the named scope extent (call, variable, construct, declaration). (unknown when: never) [shown on: go, py]
 - `unknown_reaches(Unknown, Value)` — Unknown entity reaches the given value directly or through value flow. (unknown when: unknown has construct or declaration extent, or target value flow is incomplete)
 - `weak_part(ConstraintObservation)` — Constraint observation says only presence, type or size of a part of the operation's result. (unknown when: never)
-- `wide_tolerance(Test, Check)` — Approximate numeric check uses a tolerance wide enough to admit zero or an input argument. (unknown when: tolerance or subject value cannot be evaluated) [shown on: go, py]
 
 ## Witnesses and allowed subjects
 

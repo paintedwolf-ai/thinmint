@@ -11,11 +11,11 @@ bind:
 - {base: org.assertj.core.api.WithAssertions}
 - {matcher: assertj-offsets}
 names:
-  within: {effect: step, operands: [{tolerance: 0, unit: absolute, included: true}]}
+  within: {effect: step, operands: [{tolerance: 0, unit: absolute}]}
   withPrecision: within
   offset: within
   withMarginOf: within
-  byLessThan: {effect: step, operands: [{tolerance: 0, unit: absolute, included: false}]}
+  byLessThan: {effect: step, operands: [{tolerance: 0, unit: absolute}]}
   strictOffset: byLessThan
   withinPercentage: {effect: step, operands: [{tolerance: 0}]}
   withPercentage: withinPercentage

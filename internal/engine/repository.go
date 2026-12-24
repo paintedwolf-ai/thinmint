@@ -230,13 +230,6 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 			return nil, fmt.Errorf("unmerged index entry %q", path)
 		}
 		tracked[path] = true
-		if strings.HasSuffix(path, ".snap") {
-			if rev != "" {
-				s.oids[path] = cols[2]
-			} else if data, rerr := s.root.workingFile(path); rerr == nil {
-				s.oids[path] = blobOID(data)
-			}
-		}
 		fmt.Fprintf(h, "%d:%s", len(path), path)
 		if _, waits := language.WaitingFor(path); waits {
 			w := waitingFile{oid: cols[1]}

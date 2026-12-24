@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -14,6 +15,23 @@ func revisionCheckKey(c *graph.Check) string {
 }
 
 const inputLimit = 4096
+
+// A slot is a binding to a later result. Only a matching result
+// declaration establishes its position independently of the assignment.
+func resultCall(v *graph.Value) (call *graph.Value, index int, fixed bool) {
+	if v.Kind != "slot" {
+		return v, 0, true
+	}
+	op := v.Origin
+	if op == nil || len(op.Results) > inputLimit {
+		return nil, -1, false
+	}
+	i := slices.Index(op.Results, v)
+	if i < 1 {
+		return nil, -1, false
+	}
+	return op.Results[0], i, len(op.Results) == len(op.ResultTypes)
+}
 
 // A function has a stable syntactic name, but matching syntax cannot
 // establish that the inputs to a replay agree on captured values.
@@ -33,6 +51,29 @@ func operandKey(values []*graph.Value, written map[*graph.Value]*graph.Operation
 		}
 		if v.Mutated || v.MemberCall && (v.Receiver == nil || v.Receiver.Unknown || v.Receiver.Killed) {
 			comparable = false
+		}
+		if v.Kind == "slot" {
+			call, index, fixed := resultCall(v)
+			if call == nil {
+				return false
+			}
+			remaining -= len(v.Origin.Results)
+			binding := ""
+			if !fixed {
+				comparable = false
+				binding = v.Raw
+			}
+			parts = append(parts, "slot", strconv.Itoa(index), binding)
+			return add(call)
+		}
+		if op := v.Origin; op != nil && op.Roles != nil {
+			remaining -= len(op.Roles.Labels)
+			if remaining < 0 {
+				return false
+			}
+			comparable = comparable && !op.Roles.Uncertain
+			parts = append(parts, "roles", strconv.Itoa(len(op.Roles.Labels)))
+			parts = append(parts, op.Roles.Labels...)
 		}
 		raw := ""
 		if v.Kind == "function" {
@@ -64,7 +105,13 @@ func operandKey(values []*graph.Value, written map[*graph.Value]*graph.Operation
 
 func subjectInputs(data any) []*graph.Value {
 	switch v := data.(type) {
+	case *graph.Value:
+		return []*graph.Value{v}
 	case *graph.Operation:
+		// The call carries the argument roles alongside the receiver and values.
+		if v.Roles != nil && len(v.Results) != 0 {
+			return v.Results[:1]
+		}
 		for _, result := range v.Results {
 			if result != nil && result.Receiver != nil {
 				return append([]*graph.Value{result.Receiver}, v.Arguments...)

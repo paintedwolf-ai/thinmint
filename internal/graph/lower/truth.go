@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -26,6 +27,17 @@ func symbol(op syntax.Operator) string {
 		return s
 	}
 	return string(op)
+}
+
+// A sign preserves the truth of a written numeric literal. On other
+// operands the operator may run user code.
+func (w *knowledge) signedNumber(v *graph.Value) bool {
+	if v.Kind != expressionKind || len(v.Args) != 1 || v.Name != symbol(syntax.OpNeg) && v.Name != symbol(syntax.OpPos) {
+		return false
+	}
+	arg := v.Args[0]
+	a := w.about[arg]
+	return a.written && a.literal.Form == "number" && encloses(v.Span, arg.Span)
 }
 
 // truth says whether a value is true in a condition on this path.
@@ -62,6 +74,11 @@ func (t truths) read(p *path, v *graph.Value) (is, known bool) {
 	if lit := t.about[v].literal; lit != nil {
 		return truthOf(*lit, t.rules.ValueFalsy)
 	}
+	if t.about[v].verdict != nil || v.Kind == expressionKind && len(v.Args) == 2 {
+		if of, held := t.verdict(v); of != nil && t.differentNumericTypes(of.step, of.subject, of.operands) {
+			return held == (of.step.Kind == frameworks.NotEqual), true
+		}
+	}
 	if of := t.about[v].verdict; of != nil && len(of.checks) > 0 {
 		allTrue := true
 		for _, c := range of.checks {
@@ -85,6 +102,8 @@ func (t truths) read(p *path, v *graph.Value) (is, known bool) {
 		return v.AlwaysTruthy, v.AlwaysTruthy
 	}
 	switch {
+	case t.signedNumber(v):
+		return t.of(v.Args[0])
 	case v.Name == "!" && len(v.Args) == 1:
 		is, known = t.of(v.Args[0])
 		return !is, known

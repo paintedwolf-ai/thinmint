@@ -41,7 +41,7 @@ all:
 
 The guard counts only for a conclusion about the same value. Each way for a check to refute the conclusion must tie that check to the value, by facts about both or through variables that such facts or the value's own fields introduce. Another element of the same collection is not tied to it. The compiler reports an error where it cannot show the tie, and `about: checks` is then the condition to use. A predicate has no `test` of its own, so the rule that calls it states this guard.
 
-The compiler rejects a conclusion about every check when nothing requires its owner to be complete. That covers `none`, `every`, a negated `exists` and any `count` over `checks` on a test, path, region or loop, and over `added` or `removed` on a change. The error gives the location, the predicate that draws the conclusion and the condition to add. `thinmint explain --rule ID PATH::TEST` names the unknown that withheld a rule.
+The compiler rejects a conclusion about every check when nothing requires its owner to be complete. That covers `none`, negated `exists`, and both polarities of `every` and `count` over `checks` on a test, path, region or loop, and over `added` or `removed` on a change. A negated `every` can succeed solely because the collection is empty. To ask for a specific counterexample, use `exists` with a negated condition. The error gives the location, the predicate that draws the conclusion and the condition to add. `thinmint explain --rule ID PATH::TEST` names the unknown that withheld a rule.
 
 ### Rule packs
 
@@ -65,6 +65,8 @@ Pass the directory to `rules validate`, `rules test` or `--rules-file`. Only lis
 `test.reached(test, value)` holds when an unknown call or closure assignment may touch the value. It is unknown under any construct or declaration unknown, so `not call: [test.reached, test, item.subject]` supports a claim about every check on one result. A path's `assumptions` are the unknown calls it passes. For a local claim, use the narrowest relation that can refute it. For instance, `consistent(test, check.subject, check.expected)` tests whether the expected literal passes the other modeled checks of that result. An unresolved dependent check withholds the claim.
 
 See [replacement strategies](substitutions.md) for scalar and iteration replay.
+
+A merged or uncertain path can establish that a check is reached without establishing how many paths reach it. A count over `test.paths` stays unknown when a matching path represents multiple histories or control flow can hide a path.
 
 When an unresolved call receives a value under test, `path.checks` can still establish a known check. A search that finds none stays open on paths that may include the call. Separate branches remain independent when the call can be placed on one of them. A possible throw alone does not hide explicit exits in `path.exits`.
 

@@ -118,7 +118,7 @@ func (w *walker) prepare(n syntax.Node) call {
 		operators{w}.skipsNull(n, c.callee)
 	}
 	for _, a := range n.All(syntax.PartArguments) {
-		c.arguments = append(c.arguments, argument{a.Label(), a.Attr(syntax.AttrSpread) != "", w.value(a)})
+		c.arguments = append(c.arguments, supplied(a, w.value(a)))
 	}
 	b := n.One(syntax.PartBlock)
 	switch {
@@ -228,7 +228,7 @@ func (c *call) bindReceiver(callee syntax.Node, fn *closure) *closure {
 func (c call) apply(fn *closure) *graph.Value {
 	s := c.summary(fn.node)
 	if s.generates || fn.node.Has(syntax.IsAsync) && c.rules.CallAsync == language.Deferred {
-		return c.postpone(fn)
+		return c.postpone(fn, s)
 	}
 	written := functionAround(fn.node.Parent()).Valid() // it can see variables of the test
 	inTest, _ := c.TestCode(fn.node)
@@ -238,10 +238,10 @@ func (c call) apply(fn *closure) *graph.Value {
 		if reason, _ := c.refuses(c.frameOf(fn)); inTest && (fn.node == c.at || !answersFor(c.region)) || reason != "" {
 			return c.enter(fn)
 		}
-		return c.through(fn, s)
+		return c.through(fn, s, c.operationSite())
 	}
 	if inTest && len(c.standing.begun) > 0 {
-		return c.through(fn, s) // a helper may call what a double stands for
+		return c.through(fn, s, c.operationSite()) // a helper may call what a double stands for
 	}
 	fn.called = true
 	if s.acts == perhaps && !inTest {
@@ -285,6 +285,7 @@ func (c call) apply(fn *closure) *graph.Value {
 	}
 	v := c.operation()
 	c.describe(v.Origin, fn.node, s)
+	v.Origin.HiddenCalls = inTest && s.calls && c.live()
 	if len(c.standing.begun) > 0 {
 		v.Origin.Total, v.Origin.Pure = false, false // it may call a double
 	}
@@ -464,15 +465,42 @@ func (c call) acts(v *graph.Value, inTest bool, seen map[*graph.Value]bool) bool
 }
 
 // postpone reads a call whose body runs only when its value is used.
-func (c call) postpone(fn *closure) *graph.Value {
-	v := c.operation()
-	v.AlwaysTruthy = true // an object that waits, whatever the body gives
+func (c call) postpone(fn *closure, s *summary) *graph.Value {
+	inTest, _ := c.TestCode(fn.node)
+	op := c.operationSite()
+	// Keep the handle distinct from the result. The production operation
+	// belongs to the first live await, after any intervening calls.
+	through := !s.generates && !inTest
+	var v *graph.Value
+	if through {
+		v = c.derived(c.at, "pending", op.Arguments...)
+		v.Name, v.Receiver = op.Name, c.receiver
+		if c.receiver != nil {
+			c.addDeps(v, c.receiver)
+		}
+	} else {
+		v = c.start(op)
+	}
+	v.AlwaysTruthy = true
 	fn.called = true
-	p := &postponed{fn: fn, op: v.Origin, at: c.at, test: c.test}
+	p := &postponed{fn: fn, op: op, at: c.at, test: c.test}
 	c.postponed = append(c.postponed, p)
 	c.about[v] = about{later: func() *graph.Value {
+		if through && (p.ran || !c.live()) {
+			out := c.derived(c.at, "await", v)
+			out.Unknown = true
+			if c.live() {
+				c.unknown(unknown{reason: "a pending value awaited in several places", at: c.at, extent: graph.CallExtent, call: op, reach: []*graph.Value{v, out}, mayCheck: true, mayExit: true})
+			}
+			return out
+		}
 		p.ran = true
-		return c.enter(fn)
+		if !through {
+			return c.enter(fn)
+		}
+		out := c.through(fn, s, op)
+		c.addDeps(out, v)
+		return out
 	}}
 	return v
 }
@@ -482,7 +510,9 @@ func (w *walker) await(n syntax.Node) *graph.Value {
 	if v == nil {
 		return nil
 	}
-	v.Awaited = true
+	if w.live() {
+		v.Awaited = true
+	}
 	if later := w.about[v].later; later != nil {
 		return later()
 	}
@@ -503,7 +533,33 @@ func (c call) construct(class syntax.Node) *graph.Value {
 
 // operation records a call and its result.
 func (c call) operation() *graph.Value {
+	return c.start(c.operationSite())
+}
+
+func (c call) operationSite() *graph.Operation {
 	op := &graph.Operation{Span: c.span(c.at), Name: nameOf(c.at), Arguments: c.values(), Discarded: c.at.Parent().Valid() && c.at.Parent().Kind() == syntax.Block}
+	for i, a := range c.arguments {
+		if !a.spread && a.label == "" && a.value != nil {
+			continue
+		}
+		if op.Roles == nil {
+			op.Roles = &graph.ArgumentRoles{Labels: make([]string, len(c.arguments))}
+		}
+		// A spread leaves binding uncertain without erasing the other roles.
+		op.Roles.Uncertain = op.Roles.Uncertain || a.spread || a.value == nil
+		switch {
+		case a.keyed:
+			op.Roles.Labels[i] = "**"
+		case a.spread:
+			op.Roles.Labels[i] = "*"
+		default:
+			op.Roles.Labels[i] = a.label
+		}
+	}
+	return op
+}
+
+func (c call) start(op *graph.Operation) *graph.Value {
 	c.test.Operations = append(c.test.Operations, op)
 	if c.now.live() {
 		c.region.Operations = append(c.region.Operations, op)

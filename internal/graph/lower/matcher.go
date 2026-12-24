@@ -109,7 +109,6 @@ func tolerant(c *graph.Check, s checks.Step, subject *graph.Value, operands []*g
 		return false
 	}
 	var expected, absolute, relative, i int
-	var limits graph.ToleranceLimits
 	for _, o := range s.Operands {
 		if o.Role == frameworks.AsMessage || o.Role == frameworks.AsHandle {
 			continue
@@ -124,9 +123,9 @@ func tolerant(c *graph.Check, s checks.Step, subject *graph.Value, operands []*g
 		case o.Role != frameworks.AsTolerance:
 			return false
 		case o.Row.Unit == "absolute" && absolute == 0:
-			absolute, limits.Absolute = i, o.Row.Included
+			absolute = i
 		case o.Row.Unit == "relative" && relative == 0:
-			relative, limits.Relative = i, o.Row.Included
+			relative = i
 		default:
 			return false
 		}
@@ -143,7 +142,7 @@ func tolerant(c *graph.Check, s checks.Step, subject *graph.Value, operands []*g
 	if s.Row.Combines != combination {
 		return false
 	}
-	c.Kind, c.Limits = "allclose", limits
+	c.Kind = "allclose"
 	order := []int{0, expected, absolute, relative}
 	values, spelling := slices.Clone(c.Operands), slices.Clone(c.Original)
 	for j, at := range order[:i+1] {

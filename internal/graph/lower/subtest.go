@@ -83,6 +83,10 @@ func (c call) subtest() bool {
 		c.part(row, fn)
 		return true
 	}
+	// Reading the checks of an uninvoked closure does not start a test.
+	if t.Provisional && !c.now.live() {
+		return true
+	}
 	rows := []*lifecycle.Row{nil}
 	if len(t.Rows) > 0 && len(c.family.started[t]) == 0 {
 		rows = rows[:0]
