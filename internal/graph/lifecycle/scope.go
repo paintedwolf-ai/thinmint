@@ -113,7 +113,7 @@ func (e *engine) class(n syntax.Node, outer *scope) *scope {
 	}
 	s.lineage, s.bases, s.assumed = append(s.lineage, s), outside, assumed
 	for _, b := range n.All(syntax.PartBases) {
-		// The source of a framework can be in the tree too, and keeps its rows.
+		// A caller-supplied table can describe a base in the tree.
 		id := e.Identity(b)
 		if _, listed := e.Row(surface(n), id); listed && id.Outcome == resolve.Definite {
 			s.bases = append(slices.Clip(s.bases), resolve.Base{At: b, Identity: id})

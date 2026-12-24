@@ -7,6 +7,11 @@ file or directory with `--frameworks-file`. thinmint never discovers tables
 automatically in a scanned checkout. The report identifies the loaded set
 with `run.frameworks_digest`.
 
+Built-in rows for imported names apply to external declarations. When
+thinmint resolves a call to project code, it follows the local definition,
+even in the framework’s own repository. An explicitly supplied table can
+describe a local declaration with a distinct binding.
+
 ## Example
 
 Compare [Testify](../internal/frameworks/tables/checks/testify.yaml) and
