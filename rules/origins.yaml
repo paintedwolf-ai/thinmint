@@ -3055,6 +3055,8 @@ rules:
       all:
       - not:
           fact: [check_operator, item, inert]
+      - not:
+          fact: [runs_in_other_case, test, item]
       - any:
         - call: [check.idle, test, item]
         - all:

@@ -187,3 +187,168 @@ def test_case():
 		t.Fatalf("expected both nested_guard and sibling_guard operations, got %v", seen)
 	}
 }
+
+func TestParameterizedRowChecksT409(t *testing.T) {
+	t.Parallel()
+	plan := *pairPlan(t)
+	cases := []struct {
+		name    string
+		surface string
+		files   map[string]string
+		want    string
+	}{
+		{
+			name:    "python parametrize rows protecting opposite branches clear T409",
+			surface: "py",
+			files: map[string]string{
+				"prod.py": "def classify(x):\n    return x\n",
+				"test_rows.py": `import pytest
+from prod import classify
+
+@pytest.mark.parametrize("kind,want", [("a", 1), ("b", 2)])
+def test_branches(kind, want):
+    out = classify(want)
+    if kind == "a":
+        assert out == 1
+    else:
+        assert out == 2
+`,
+			},
+			want: "clear",
+		},
+		{
+			name:    "python parametrize check dead on all rows matches T409",
+			surface: "py",
+			files: map[string]string{
+				"prod.py": "def classify(x):\n    return x\n",
+				"test_rows.py": `import pytest
+from prod import classify
+
+@pytest.mark.parametrize("kind,want", [("a", 1), ("b", 2)])
+def test_always_dead(kind, want):
+    out = classify(want)
+    assert out == want
+    return
+    assert out == 999
+`,
+			},
+			want: "match",
+		},
+		{
+			name:    "python parametrize with unknown dynamic rows clears branch checks",
+			surface: "py",
+			files: map[string]string{
+				"prod.py": "def classify(x):\n    return x\n",
+				"test_rows.py": `import pytest
+from prod import classify
+from external import dynamic_rows
+
+@pytest.mark.parametrize("kind,want", dynamic_rows())
+def test_unknown_rows(kind, want):
+    out = classify(want)
+    if kind == "a":
+        assert out == 1
+    else:
+        assert out == 2
+`,
+			},
+			want: "clear",
+		},
+		{
+			name:    "go table-driven subtests protecting opposite branches clear T409",
+			surface: "go",
+			files: map[string]string{
+				"go.mod": "module example.com/sample\n",
+				"sample.go": `package sample
+
+import "errors"
+
+func parse(bad bool) (int, error) {
+	if bad {
+		return 0, errors.New("bad")
+	}
+	return 7, nil
+}
+`,
+				"sample_test.go": `package sample
+
+import "testing"
+
+func TestTable(t *testing.T) {
+	cases := []struct {
+		name    string
+		bad     bool
+		want    int
+		wantErr bool
+	}{
+		{name: "err", bad: true, wantErr: true},
+		{name: "ok", bad: false, want: 7, wantErr: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := parse(tc.bad)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatal("expected error")
+				}
+				return
+			}
+			if got != tc.want {
+				t.Fatalf("got %d want %d", got, tc.want)
+			}
+		})
+	}
+}
+`,
+			},
+			want: "clear",
+		},
+		{
+			name:    "go table-driven subtest with check dead on all rows matches T409",
+			surface: "go",
+			files: map[string]string{
+				"go.mod": "module example.com/sample\n",
+				"sample.go": `package sample
+
+func calc(x int) int { return x }
+`,
+				"sample_test.go": `package sample
+
+import "testing"
+
+func TestTableDead(t *testing.T) {
+	cases := []struct {
+		name string
+		in   int
+	}{
+		{name: "one", in: 1},
+		{name: "two", in: 2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := calc(tc.in)
+			if got != tc.in {
+				t.Fatal(got)
+			}
+			return
+			if got != 999 {
+				t.Fatal("dead")
+			}
+		})
+	}
+}
+`,
+			},
+			want: "match",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, detail, r := answer(plan, pair{Surface: tc.surface, Rule: "T409"}, &pairCase{Expect: []string{tc.want}, files: tc.files})
+			if got != tc.want {
+				t.Errorf("got %s, want %s: %s [%s]", got, tc.want, detail, r.reasons())
+			}
+		})
+	}
+}
