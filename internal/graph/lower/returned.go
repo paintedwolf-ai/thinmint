@@ -17,9 +17,6 @@ func (c call) returns(v *graph.Value, fn *closure, s *summary) {
 	}
 	last, ok := straight(fn.node, !op.Pure)
 	if !ok {
-		if v.Type == "" {
-			v.Type = commonReturnType(fn.node)
-		}
 		return
 	}
 	var value *graph.Value
@@ -54,83 +51,6 @@ func (c call) returns(v *graph.Value, fn *closure, s *summary) {
 		v.Type = value.Type
 	}
 	op.Total = op.Total || c.computes(value)
-}
-
-// commonReturnType returns the shared concrete value type when every path
-// through fn ends in a return of the same concrete form (literal, collection,
-// or comprehension). Any open or mixed return leaves the type empty.
-func commonReturnType(fn syntax.Node) string {
-	body := fn.One(syntax.PartBody)
-	if !body.Valid() || !ends(body) {
-		return ""
-	}
-	var common string
-	mixed := false
-	var walk func(syntax.Node)
-	walk = func(n syntax.Node) {
-		if mixed || !n.Valid() {
-			return
-		}
-		switch n.Kind() {
-		case syntax.Function, syntax.Lambda, syntax.Class:
-			return
-		case syntax.Exit:
-			if n.Attr(syntax.AttrForm) != byReturn {
-				return
-			}
-			t := concreteExprType(n.One(syntax.PartValue))
-			if t == "" || (common != "" && common != t) {
-				mixed = true
-				return
-			}
-			common = t
-			return
-		}
-		for _, ch := range n.Children() {
-			walk(ch)
-		}
-	}
-	walk(body)
-	if mixed {
-		return ""
-	}
-	return common
-}
-
-func concreteExprType(n syntax.Node) string {
-	if !n.Valid() {
-		return ""
-	}
-	switch n.Kind() {
-	case syntax.Collection:
-		switch n.Attr(syntax.AttrForm) {
-		case "list", "set", "tuple":
-			return "collection"
-		case "map", "object":
-			return "object"
-		}
-	case syntax.Comprehension:
-		switch n.Attr(syntax.AttrForm) {
-		case "list", "set":
-			return "collection"
-		case "map":
-			return "object"
-		}
-	case syntax.Literal:
-		lit := n.Literal()
-		if !lit.Complete {
-			return ""
-		}
-		switch lit.Form {
-		case "text", "bool", "number", "float":
-			return lit.Form
-		}
-	case syntax.Template:
-		if !n.One(syntax.PartTag).Valid() {
-			return "text"
-		}
-	}
-	return ""
 }
 
 // output says which arguments a result depends on, and whether it is one of
