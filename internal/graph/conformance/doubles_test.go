@@ -79,11 +79,7 @@ func TestDoublesThroughCommonTree(t *testing.T) {
 				"test_shop.py": "import shop\nimport unittest\nfrom unittest.mock import AsyncMock, MagicMock\n\n\ndef test_it():\n    " + c.source + "\n",
 			}
 			if c.surface == "go" {
-				files = map[string]string{
-					"shop.go":      "package shop\n\ntype Source interface{ Get(n int) int }\n\nfunc Price(s Source) int { return s.Get(1) * 2 }\n\nfunc Double(n int) int { return n * 2 }\n",
-					"mock_test.go": generated,
-					"shop_test.go": "package shop\n\nimport (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/mock\"\n)\n\ntype rate struct{}\nfunc (r *rate) Get(n int) int { return n + 1 }\n\ntype store struct{ mock.Mock }\n\nfunc (s *store) Load(id int) int { return id + 1 }\n\nfunc (s *store) Get(n int) int { return s.Called(n).Int(0) }\n\nfunc TestIt(t *testing.T) {\n\tm := &store{}\n\t" + c.source + "\n}\n",
-				}
+				files = goDoubleFiles(c.source)
 			}
 			p := pair{Surface: c.surface, Rule: c.rule}
 			got, detail, r := answer(plan, p, &pairCase{Expect: strings.Fields(c.want), files: files})
@@ -196,6 +192,34 @@ func TestReplacedConstants(t *testing.T) {
 		}
 		if !slices.Contains(strings.Fields(c.want), got) {
 			t.Errorf("%s: got %s, want %s", name, got, c.want)
+		}
+	}
+}
+
+func goDoubleFiles(body string) map[string]string {
+	return map[string]string{
+		"shop.go":      "package shop\n\ntype Source interface{ Get(n int) int }\n\nfunc Price(s Source) int { return s.Get(1) * 2 }\n\nfunc Double(n int) int { return n * 2 }\n",
+		"mock_test.go": generated,
+		"shop_test.go": "package shop\n\nimport (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/mock\"\n)\n\ntype rate struct{}\nfunc (r *rate) Get(n int) int { return n + 1 }\n\ntype store struct{ mock.Mock }\n\nfunc (s *store) Load(id int) int { return id + 1 }\n\nfunc (s *store) Get(n int) int { return s.Called(n).Int(0) }\n\nfunc TestIt(t *testing.T) {\n\tm := &store{}\n\t" + body + "\n}\n",
+	}
+}
+
+func TestDirectTestifyReturn(t *testing.T) {
+	for _, method := range []string{"Get", "Load"} {
+		g := lowered(t, goDoubleFiles(`m.On("Get", 1).Return(5)
+	Double(m.`+method+`(1))`))
+		if g.Failed() || !slices.ContainsFunc(g.Operations, func(op *graph.Operation) bool {
+			return op.Name == "Double" && op.Production && !op.Unknown
+		}) {
+			t.Fatalf("missing known consumer for %s", method)
+		}
+		for _, name := range []string{"s.Called", "Int"} {
+			opaque := slices.ContainsFunc(g.Unknowns, func(u *graph.Unknown) bool {
+				return u.Extent == graph.CallExtent && u.Call != nil && u.Call.Name == name && u.Call.Unknown
+			})
+			if opaque != (method == "Get") {
+				t.Errorf("for %s, opaque %s = %v", method, name, opaque)
+			}
 		}
 	}
 }
