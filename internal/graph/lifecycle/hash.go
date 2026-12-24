@@ -35,6 +35,14 @@ func (t *Test) SourceHash() [32]byte {
 	return [32]byte(h.Sum(nil))
 }
 
+// FunctionName identifies the syntax of an anonymous function. It says
+// nothing about the values the function closes over.
+func FunctionName(n syntax.Node) string {
+	h := sha256.New()
+	digest(h, n)
+	return fmt.Sprintf("%x", h.Sum(nil))
+}
+
 func digest(h hash.Hash, n syntax.Node) {
 	fmt.Fprintf(h, "%s%s", n.Kind(), n.Attributes())
 	switch k := n.Kind(); {

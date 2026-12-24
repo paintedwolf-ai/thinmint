@@ -443,7 +443,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		// An unknown base candidate can lack the resolved inputs. Use
 		// them to distinguish findings only after saving the coarse key.
 		if inputs := subjectInputs(data); len(inputs) > 0 {
-			if key, stable := operandKey(inputs); stable {
+			if key, _ := operandKey(inputs); key != "" {
 				f.ID = digest(f.ID, key)
 			} else {
 				f.unkeyed = true

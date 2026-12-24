@@ -57,8 +57,18 @@ type meanings interface {
 }
 
 type summaryTable struct {
-	sync.Map          // summarized to *summary
-	bindings sync.Map // resolve.Binding to its unique address in these summaries
+	sync.Map           // summarized to *summary
+	bindings  sync.Map // resolve.Binding to its unique address in these summaries
+	functions sync.Map // syntax.Node to a shared syntax digest
+}
+
+// The same callback can be lowered in many paths or setup invocations.
+func (t *summaryTable) functionName(n syntax.Node) string {
+	name, ok := t.functions.Load(n)
+	if !ok {
+		name, _ = t.functions.LoadOrStore(n, sync.OnceValue(func() string { return lifecycle.FunctionName(n) }))
+	}
+	return name.(func() string)()
 }
 
 // binding preserves value equality when merging writes from child summaries.
