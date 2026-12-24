@@ -8,69 +8,6 @@ import (
 )
 
 func TestFM07Phase1MigratedPredicates(t *testing.T) {
-	t.Run("double_derived paired positive, configured control, and unbound lookalike with fixed expression", func(t *testing.T) {
-		files := map[string]string{
-			"test_double.py": `from unittest.mock import MagicMock
-
-def test_unconfigured_double():
-    m = MagicMock()
-    assert m() == 1
-
-def test_configured_double():
-    m = MagicMock(return_value=1)
-    assert m() == 1
-`,
-			"test_lookalike.py": `class MagicMock:
-    def __call__(self):
-        return 1
-
-def test_unbound_lookalike():
-    m = MagicMock()
-    assert m() == 1
-`,
-		}
-		initFactTestRepo(t, files)
-		plan := bundledPlanForTests(t)
-		rep, err := engine.Scan(plan, engine.Options{Rules: []string{"T608"}, Severity: "low", Workers: 1, Diagnostics: true})
-		if err != nil {
-			t.Fatalf("scan T608: %v", err)
-		}
-		fired := map[string]bool{}
-		for _, g := range rep.Groups {
-			for _, f := range g.Findings {
-				if f.Rule.ID == "T608" {
-					fired[g.Test] = true
-				}
-			}
-		}
-		if !fired["test_unconfigured_double"] {
-			t.Errorf("expected T608 on unconfigured MagicMock call, got %v", fired)
-		}
-		if fired["test_configured_double"] {
-			t.Errorf("expected configured MagicMock to clear T608, got %v", fired)
-		}
-		if fired["test_unbound_lookalike"] {
-			t.Errorf("expected unbound local MagicMock lookalike to clear T608, got %v", fired)
-		}
-		want := []struct {
-			target string
-			truth  query.Truth
-		}{
-			{"test_double.py::test_unconfigured_double", query.True},
-			{"test_double.py::test_configured_double", query.False},
-			{"test_lookalike.py::test_unbound_lookalike", query.False},
-		}
-		for _, tc := range want {
-			why, err := engine.ExplainRule(plan, engine.Options{Severity: "low", Workers: 1}, "T608", tc.target)
-			if err != nil {
-				t.Fatalf("ExplainRule(T608, %s): %v", tc.target, err)
-			}
-			if len(why.Bindings) != 1 || why.Bindings[0].Truth != tc.truth {
-				t.Errorf("ExplainRule(T608, %s): want 1 binding with truth %s, got %+v", tc.target, tc.truth, why.Bindings)
-			}
-		}
-	})
-
 	t.Run("check_operator preserves Unknown on unmodeled condition under both polarities", func(t *testing.T) {
 		const rulesYAML = `schema: thinmint.rules/v1
 rules:
@@ -328,6 +265,10 @@ rules:
 		files := map[string]string{
 			"test_cfg.py": `from unittest.mock import MagicMock
 
+def test_unconfigured():
+    m = MagicMock()
+    assert m() == 7
+
 def test_configured_match():
     m = MagicMock()
     m.return_value = 7
@@ -350,6 +291,7 @@ def test_configured_non_literal():
 			posWant query.Truth
 			negWant query.Truth
 		}{
+			{"test_cfg.py::test_unconfigured", query.Unknown, query.Unknown},
 			{"test_cfg.py::test_configured_match", query.True, query.False},
 			{"test_cfg.py::test_configured_mismatch", query.False, query.True},
 			{"test_cfg.py::test_configured_non_literal", query.Unknown, query.Unknown},

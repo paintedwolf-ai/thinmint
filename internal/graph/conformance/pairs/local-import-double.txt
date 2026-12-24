@@ -1,7 +1,7 @@
-obligation: "A double imported inside a function is the double it is at the top of the file."
+obligation: "A locally imported double can echo its configured return. A lookalike returning the same value does not."
 pairs:
 - surface: py
-  rule: T608
+  rule: T602
   positive: {expect: [match]}
   control: {expect: [clear]}
   unknown: {expect: [unknown]}
@@ -9,7 +9,8 @@ pairs:
 def test_a():
     from unittest.mock import MagicMock
     cart = MagicMock()
-    assert cart.total()
+    cart.total.return_value = 3
+    assert cart.total() == 3
 -- py/control/quiet.py --
 class MagicMock:
     def total(self):
@@ -18,9 +19,10 @@ class MagicMock:
 def test_a():
     from quiet import MagicMock
     cart = MagicMock()
-    assert cart.total()
+    assert cart.total() == 3
 -- py/unknown/test_a.py --
 def test_a():
     from vendorlib import MagicMock
     cart = MagicMock()
-    assert cart.total()
+    cart.total.return_value = 3
+    assert cart.total() == 3

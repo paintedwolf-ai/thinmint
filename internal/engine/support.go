@@ -87,15 +87,6 @@ func factEligibility(surfaces []string, set *frameworks.Set) (map[string][]strin
 			},
 		},
 		{
-			keys:   []string{"double_derived"},
-			reason: "no modeled double creates unconfigured members automatically",
-			holds: func(s string) bool {
-				return hasRow(s, func(r *frameworks.CheckRow, _ *frameworks.Table) bool {
-					return r.Members != ""
-				})
-			},
-		},
-		{
 			keys:   []string{"field:patches", "replaces"},
 			reason: "no modeled patch operation replaces a binding",
 			holds: func(s string) bool {
