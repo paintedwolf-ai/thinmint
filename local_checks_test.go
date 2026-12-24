@@ -13,8 +13,9 @@ func TestLocalObservationAfterSetup(t *testing.T) {
 		{"setup", "prepare()\nvalue=render('red')\nCHECK", true},
 		{"after", "value=render('red')\nprepare(value)\nCHECK", false},
 		{"alias", "value=render('red')\nother=value\nupdate(other)\nCHECK", false},
-		// An opaque call may mutate module state read by a later call.
-		{"capture", "prepare()\nvalue=render('red', config)\nCHECK", false},
+		// Only a shared input connects opaque setup to the later result.
+		{"independent input", "prepare()\nvalue=render('red', config)\nCHECK", true},
+		{"capture", "prepare(config)\nvalue=render('red', config)\nCHECK", false},
 		{"exact", "prepare()\nvalue=render('red')\nCHECK\nassert value=='red!'", false},
 		{"guard", "prepare()\nvalue=render('red')\nif ready():\n    CHECK", false},
 	} {
