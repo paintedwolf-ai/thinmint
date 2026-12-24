@@ -124,23 +124,6 @@ predicates:
       as: p
       where:
         call: [path.unchecked_success, t, p]
-- name: oracle.mock_return
-  params: [{c: Check}]
-  where:
-    all:
-    - fact: [check_operator, c, equal]
-    - any:
-      - call: [oracle.configured, c.subject, c.expected]
-      - call: [oracle.configured, c.expected, c.subject]
-- name: oracle.configured
-  params: [{result: Value}, {reference: Value}]
-  where:
-    all:
-    # A literal comes from no call.
-    - not:
-        fact: [literal, result]
-    - fact: [mock_setup, result.origin.configuration]
-    - fact: [configured_value, result.origin, reference]
 - name: effect.verified_write
   params: [{t: Test}, {op: Operation}]
   where:

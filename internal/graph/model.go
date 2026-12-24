@@ -460,16 +460,15 @@ type Output struct {
 }
 
 type Operation struct {
-	cannotThrow   bool
-	Discarded     bool
-	ResultTypes   []string // of each result: slice, pointer, a type outside the tree as its file can write it in full, or empty
-	Membership    *Membership
-	Outputs       []*Output // a modeled operation can describe its result without a local definition
-	Summary       *Summary
-	Returned      *Value
-	Configuration *Operation
-	Replacement   *Replacement // of a call that puts a double in the place of a function
-	AsyncResponse bool
+	cannotThrow      bool
+	Discarded        bool
+	ResultTypes      []string // of each result: slice, pointer, a type outside the tree as its file can write it in full, or empty
+	Membership       *Membership
+	Outputs          []*Output // a modeled operation can describe its result without a local definition
+	Summary          *Summary
+	Returned         *Value
+	ConfiguredReturn bool         // the returned value was supplied by a double
+	Replacement      *Replacement // of a call that puts a double in the place of a function
 	Span
 	Name, Target, StableTarget                  string
 	Results, Arguments                          []*Value

@@ -16,19 +16,6 @@ func TestRC12DoubleClaims(t *testing.T) {
 	src := `from unittest.mock import MagicMock, Mock
 from prod import compute
 
-def double_val(x):
-    return x * 2
-
-def test_python_mock_echo():
-    cart = MagicMock()
-    cart.total.return_value = 7
-    assert cart.total() == 7
-
-def test_python_mock_transformed_control():
-    cart = MagicMock()
-    cart.total.return_value = 7
-    assert double_val(cart.total()) == 14
-
 def test_misspelled_magicmock_assertion():
     store = MagicMock()
     store.put.asert_called_once_with("k")
@@ -85,12 +72,6 @@ def test_discarded_comparison():
 		}
 	}
 
-	if !byTest["test_python_mock_echo"]["T602"] {
-		t.Errorf("test_python_mock_echo: expected T602, got %v", byTest["test_python_mock_echo"])
-	}
-	if byTest["test_python_mock_transformed_control"]["T602"] {
-		t.Errorf("test_python_mock_transformed_control: unexpected T602 (%v)", byTest["test_python_mock_transformed_control"])
-	}
 	if byTest["test_misspelled_magicmock_assertion"]["T408"] {
 		t.Errorf("test_misspelled_magicmock_assertion: default Mock rejects asert_* with AttributeError, must not report T408 (%v)", byTest["test_misspelled_magicmock_assertion"])
 	}

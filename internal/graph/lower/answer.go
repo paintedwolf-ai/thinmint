@@ -17,7 +17,6 @@ type response struct {
 	how     string
 	value   *graph.Value
 	settles string
-	set     *graph.Operation // where the value was set
 }
 
 const (
@@ -37,9 +36,6 @@ func (r doubles) configure(on *graph.Value, s checks.Step, original *graph.Value
 		g.how, g.value = "original", original
 	case g.how == "" && s.Row.Original != "not_called":
 		g.how = "unknown"
-	}
-	if g.how == "value" {
-		g.set = &graph.Operation{Span: r.span(s.At), MockSetup: true, Arguments: []*graph.Value{g.value}}
 	}
 	at := r.memberSlot(on, givesMember)
 	if before := r.now.env.get(at); before != nil && !s.Row.Once {
@@ -211,7 +207,7 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 		}
 		return yes, nil
 	case promise == yes && g.settles == "":
-		g = &response{how: g.how, value: g.value, set: g.set, settles: "value"}
+		g = &response{how: g.how, value: g.value, settles: "value"}
 		if g.how == "failure" {
 			g.settles = "failure"
 		}
@@ -230,12 +226,12 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 		c.about[v] = about{later: func() *graph.Value { return result }}
 	case g.how == "" || g.settles == "failure":
 	case g.settles == "value":
-		v.Origin.Configuration, v.Origin.AsyncResponse = g.set, true
-		c.about[v] = about{later: func() *graph.Value { v.Origin.AsyncResponse = false; return v }}
+		v.Origin.ConfiguredReturn = g.how == "value"
+		c.about[v] = about{later: func() *graph.Value { return v }}
 	case g.how == "value" && c.about[g.value].answers:
 		return yes, g.value
 	default:
-		v.Origin.Configuration = g.set
+		v.Origin.ConfiguredReturn = g.how == "value"
 	}
 	if g.value != nil {
 		c.addDeps(v, g.value)

@@ -50,11 +50,6 @@ func returnedExpression(op *graph.Operation, expected *graph.Value) query.Truth 
 	return compare(op.Returned, expected, 0)
 }
 
-// unconfigured reports whether no test code states what the call returns.
-func unconfigured(op *graph.Operation) query.Truth {
-	return truth(op.Configuration == nil)
-}
-
 // effectFree reports whether the call changes nothing that a test can see.
 // Operation.Effects is only populated as far as the callee shows what it changes,
 // so an empty slice on a non-pure call stays unknown.
@@ -71,25 +66,4 @@ func effectFree(op *graph.Operation) query.Truth {
 // effectsOpen reports whether a call may change more than its effects say.
 func effectsOpen(op *graph.Operation) bool {
 	return !op.Pure && (len(op.Effects) == 0 && effectFree(op) != query.True || op.Summary != nil && !op.Summary.Complete)
-}
-
-// Match the bound response only. Invocation arguments are also dependencies
-// of the call and cannot establish what the stub returns.
-func configuredValue(op *graph.Operation, expected *graph.Value) query.Truth {
-	if op.AsyncResponse {
-		return query.False
-	}
-	if op.Unknown || op.Configuration == nil {
-		return query.Unknown
-	}
-	config := op.Configuration
-	if config.Unknown || len(config.Arguments) != 1 {
-		return query.Unknown
-	}
-	a, ok := literal(config.Arguments[0])
-	b, valid := literal(expected)
-	if !ok || !valid {
-		return query.Unknown
-	}
-	return truth(a == b)
 }
