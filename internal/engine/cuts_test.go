@@ -31,3 +31,25 @@ func TestWorkStopsCoverOnlyAffectedRows(t *testing.T) {
 		t.Fatalf("expected two stops at one location, got %d cuts and warnings %v", r.Run.Truncated, r.Run.Warnings)
 	}
 }
+
+func TestGateCutRequiresLostAnswers(t *testing.T) {
+	for _, tc := range []struct {
+		limit query.Limit
+		lost  bool
+	}{
+		{query.ProofDisplay, false},
+		{query.ProofReplay, true},
+		{query.ProofBudget, true},
+		{query.TupleBudget, true},
+		{query.WitnessLimit, true},
+	} {
+		for _, gate := range []bool{false, true} {
+			r := newReport("")
+			rule := &query.Rule{ID: "CONST", Gate: gate, Claim: "cannot_fail"}
+			r.cut(&Group{ID: "t"}, query.Cut{Rule: rule, Limit: tc.limit})
+			if r.Run.GateCut != (gate && tc.lost) || (r.Run.NotInFull() != "") != tc.lost {
+				t.Errorf("%s gate=%t: gate cut %t, incomplete %q", tc.limit, gate, r.Run.GateCut, r.Run.NotInFull())
+			}
+		}
+	}
+}

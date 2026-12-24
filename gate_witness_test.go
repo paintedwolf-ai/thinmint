@@ -1,0 +1,161 @@
+package main
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
+)
+
+func TestGateWitnessLimit(t *testing.T) {
+	t.Parallel()
+	bin := buildThinmintBinary(t)
+	const path = "test_many.py"
+	const many = "def test_many():\n"
+	checks := func(n int) string { return many + strings.Repeat("    assert True\n", n) }
+	repo, rules := gateRepository(t, map[string]string{path: checks(33)})
+	scan := func(want int, args ...string) engine.Report {
+		t.Helper()
+		code, out, stderr := runBinary(t, bin, repo, append([]string{"scan", "--format", "json"}, args...)...)
+		if code != want {
+			t.Errorf("scan %v exit %d, want %d: %s", args, code, want, stderr)
+		}
+		return decodeGateReport(t, out)
+	}
+	ack := func(r engine.Report) string {
+		t.Helper()
+		var b strings.Builder
+		b.WriteString("schema: thinmint.ack/v1\nacknowledged:\n")
+		for id := range gateFindingPaths(r) {
+			fmt.Fprintf(&b, "  - id: %s\n    reason: reviewed\n", id)
+		}
+		dir := t.TempDir()
+		writeGateFiles(t, dir, map[string]string{"ack.yaml": b.String()})
+		return filepath.Join(dir, "ack.yaml")
+	}
+	for _, n := range []int{32, 33} {
+		writeGateFiles(t, repo, map[string]string{path: checks(n)})
+		r := scan(1, "--gate", "--rules-file", rules)
+		if len(gateFindingPaths(r)) != 32 || r.Run.Truncated != n-32 {
+			t.Fatalf("%d checks yielded %d findings and %d cuts", n, len(gateFindingPaths(r)), r.Run.Truncated)
+		}
+		want := 0
+		if n > 32 {
+			want = 2
+		}
+		args := []string{"--rules-file", rules, "--acknowledged", ack(r)}
+		if got := scan(want, append(args, "--gate")...); len(got.Acknowledged) != 32 || len(got.Groups) != 0 {
+			t.Fatalf("%d checks yielded %d acknowledgements and %d groups", n, len(got.Acknowledged), len(got.Groups))
+		}
+		scan(0, args...)
+	}
+	const mixed = `schema: thinmint.rules/v1
+rules:
+  - id: ALWAYS
+    title: Constant assertion
+    severity: high
+    claim: cannot_fail
+    gate: false
+    scope: test
+    select:
+      from: test.checks
+      as: item
+      where: {call: [check.positive_constant, item]}
+    witness: source_span
+    risk: The check never fails.
+    advice: Check a computed result.
+  - id: UNCALLED
+    title: Check in an uncalled function
+    severity: high
+    claim: cannot_fail
+    gate: true
+    scope: test
+    select:
+      from: test.checks
+      as: item
+      where: {call: [check.in_uninvoked_region, test, item]}
+    witness: source_span
+    risk: The check never runs.
+    advice: Call the function.
+`
+	writeGateFiles(t, filepath.Dir(rules), map[string]string{"mixed.yaml": mixed})
+	if r := scan(0, "--gate", "--rules-file", filepath.Join(filepath.Dir(rules), "mixed.yaml")); r.Run.Truncated != 1 || len(gateFindingPaths(r)) != 32 {
+		t.Fatal("expected only the advisory rule to reach the witness limit")
+	}
+
+	writeGateFiles(t, repo, map[string]string{path: checks(33) + "    external()\n"})
+	if r := scan(0, "--gate", "--rules-file", rules); r.Run.Unresolved != 1 || r.Run.Truncated == 0 {
+		t.Fatal("expected an incomplete declaration with omitted matches")
+	}
+	writeGateFiles(t, repo, map[string]string{path: checks(33) + "    assert 1\n"})
+	scan(2, "--gate", "--rules-file", rules, "--changed", "HEAD")
+	writeGateFiles(t, repo, map[string]string{path: checks(1)})
+	scan(0, "--gate", "--rules-file", rules, "--changed", "HEAD")
+	writeGateFiles(t, repo, map[string]string{path: many + "    assert 1\n"})
+	base := scan(2, "--gate", "--rules-file", rules, "--changed", "HEAD")
+	if len(base.Groups) != 1 || len(base.Groups[0].Findings) != 1 || !base.Groups[0].Findings[0].BaseUnknown {
+		t.Fatalf("expected a match with uncertain base identity: %+v", base.Groups)
+	}
+	scan(0, "--gate", "--rules-file", rules, "--changed", "HEAD", "--acknowledged", ack(base))
+
+	writeGateFiles(t, repo, map[string]string{"test_a.py": weakTest, "test_b.py": weakTest})
+	runGit(t, repo, "add", "test_a.py", "test_b.py")
+	if r := scan(1, "--gate", "--rules-file", rules, "--changed", "HEAD", "--limit", "1"); r.Run.OmittedGroups != 2 || len(r.Groups) != 1 {
+		t.Fatalf("display limit omitted %d groups, showed %d", r.Run.OmittedGroups, len(r.Groups))
+	}
+	known := scan(0, "--rules-file", rules, "test_a.py", "test_b.py")
+	if r := scan(2, "--gate", "--rules-file", rules, "--changed", "HEAD", "--limit", "1", "--acknowledged", ack(known)); len(r.Acknowledged) != 2 {
+		t.Fatal("expected both new findings acknowledged and the unresolved base comparison retained")
+	}
+}
+
+func TestGateRequiresCompletedRuleSearch(t *testing.T) {
+	t.Parallel()
+	bin := buildThinmintBinary(t)
+	const policy = `schema: thinmint.rules/v1
+rules:
+  - id: CHECKS
+    about: checks
+    title: Constant assertion without paired equality and presence checks
+    severity: high
+    claim: cannot_fail
+    gate: true
+    scope: test
+    select:
+      from: test.checks
+      as: item
+      where:
+        all:
+          - not:
+              exists:
+                from: test.checks
+                as: a
+                where:
+                  exists:
+                    from: test.checks
+                    as: b
+                    where:
+                      all:
+                        - fact: [check_operator, b, equal]
+                        - fact: [check_operator, a, present]
+          - call: [check.positive_constant, item]
+    witness: source_span
+    risk: The check never fails.
+    advice: Check a computed result.
+`
+	repo, rules := gateRepository(t, map[string]string{"test_many.py": weakTest})
+	writeGateFiles(t, filepath.Dir(rules), map[string]string{"rules.yaml": policy})
+	for _, tc := range []struct{ n, exit, groups, cuts int }{{1, 1, 1, 0}, {120, 2, 0, 1}} {
+		writeGateFiles(t, repo, map[string]string{"test_many.py": "def test_many():\n" + strings.Repeat("    assert True\n", tc.n)})
+		code, out, stderr := runBinary(t, bin, repo, "scan", "--rules-file", rules, "--gate", "--format", "json")
+		if out == "" {
+			t.Fatalf("missing report on exit %d: %s", code, stderr)
+		}
+		r := decodeGateReport(t, out)
+		if code != tc.exit || r.Run.Unresolved != 0 || r.Run.Truncated != tc.cuts || len(r.Groups) != tc.groups {
+			t.Fatalf("%d checks: exit %d, %d incomplete, %d cuts, %d groups: %s", tc.n, code, r.Run.Unresolved, r.Run.Truncated, len(r.Groups), stderr)
+		}
+	}
+}

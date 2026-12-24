@@ -197,24 +197,24 @@ func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result) {
 				if trace.budget < 0 {
 					limit = ProofBudget
 				}
-				res.Cuts = append(res.Cuts, Cut{Rule: r.ID, Limit: limit})
+				res.Cuts = append(res.Cuts, Cut{Rule: r, Limit: limit})
 				continue
 			}
 			if trace.truncated {
-				res.Cuts = append(res.Cuts, Cut{Rule: r.ID, Limit: ProofDisplay})
+				res.Cuts = append(res.Cuts, Cut{Rule: r, Limit: ProofDisplay})
 			}
 			res.Matches = append(res.Matches, Match{*r, v, trace.proof})
 		}
 	}
 	if hits > 32 {
-		res.Cuts = append(res.Cuts, Cut{Rule: r.ID, Limit: WitnessLimit, Omitted: hits - 32})
+		res.Cuts = append(res.Cuts, Cut{Rule: r, Limit: WitnessLimit, Omitted: hits - 32})
 	}
 	if e.budget < 0 {
 		res.undecided(r, "tuple budget")
 		if r.About == "checks" && e.withheld(sel, &f) {
 			return
 		}
-		res.Cuts = append(res.Cuts, Cut{Rule: r.ID, Limit: TupleBudget})
+		res.Cuts = append(res.Cuts, Cut{Rule: r, Limit: TupleBudget})
 	}
 }
 

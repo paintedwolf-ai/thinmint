@@ -163,6 +163,10 @@ func (r *Report) ApplyAcknowledgements(acks map[string]string, baseAcks map[stri
 	r.Run.StaleAcknowledgements = len(r.StaleAcknowledgements)
 }
 
+func (g *Group) gates(rule *query.Rule) bool {
+	return rule != nil && rule.Gate && rule.Claim == "cannot_fail" && !g.Incomplete && !g.AmbiguousBase
+}
+
 // GateFindings returns findings that fail an opt-in --gate check:
 // rule declares gate: true, claim class is cannot_fail, finding is not
 // acknowledged, it assumes nothing about what names mean, the owning
@@ -181,11 +185,8 @@ func (r *Report) GateFindings(changedOnly bool) []Finding {
 	}
 	var out []Finding
 	for _, g := range r.Groups {
-		if g.Incomplete {
-			continue
-		}
 		for _, f := range g.Findings {
-			if f.Rule.Gate && f.Rule.Claim == "cannot_fail" && len(f.Assumed) == 0 {
+			if g.gates(&f.Rule) && len(f.Assumed) == 0 {
 				if changedOnly && !r.IsNewFinding(g, f.ID) {
 					continue
 				}
