@@ -143,6 +143,17 @@ func (w spread) escapeWith(v, by *graph.Value, seen map[*graph.Value]bool, ran m
 		out = append(out, x)
 		out = append(out, w.escapeWith(x, by, seen, ran)...)
 	}
+	if v.Origin != nil {
+		if v.Origin.Returned != nil {
+			out = append(out, w.escapeWith(v.Origin.Returned, by, seen, ran)...)
+		}
+		if v.Receiver != nil {
+			out = append(out, w.escapeWith(v.Receiver, by, seen, ran)...)
+		}
+		for _, a := range v.Args {
+			out = append(out, w.escapeWith(a, by, seen, ran)...)
+		}
+	}
 	for _, x := range w.heldBy(v) {
 		out = append(out, w.escapeWith(x, by, seen, ran)...)
 	}
