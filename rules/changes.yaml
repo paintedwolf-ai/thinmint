@@ -2063,11 +2063,6 @@ rules:
             as: c
             where:
               fact: [same, c, c]
-        - exists:
-            from: change.removed
-            as: c
-            where:
-              fact: [same, c, c]
         - not:
             exists:
               from: change.added
