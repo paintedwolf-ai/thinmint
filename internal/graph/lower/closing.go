@@ -111,7 +111,13 @@ func (w closing) unused() {
 		if p.ran || p.test != w.test || p.op.Discarded {
 			continue
 		}
-		if w.summary(p.fn.node).acts != no {
+		s := w.summary(p.fn.node)
+		if s.generates && w.about[p.op.Results[0]].iterated {
+			// The loop requested elements, but its paths omit the generator body.
+			inTest, known := w.TestCode(p.fn.node)
+			p.op.HiddenCalls = !known || !inTest || s.calls
+		}
+		if s.acts != no {
 			w.unknown(unknown{reason: "a body that runs when its value is used", at: p.at, extent: graph.CallExtent, call: p.op, reach: slices.Clone(p.op.Arguments), mayCheck: true, mayExit: true})
 		}
 	}

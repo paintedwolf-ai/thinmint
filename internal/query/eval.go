@@ -891,7 +891,10 @@ func (e *evaluation) quantify(x *expression, f *frame) (Truth, int) {
 			if cur != nil {
 				cur.children = cur.children[:childStart]
 			}
-			if t == True {
+			if t == True && item.Incomplete[multiplicity] {
+				partial = true
+				e.unknown(x.args[0])
+			} else if t == True {
 				matches[item] = true
 			}
 			continue
