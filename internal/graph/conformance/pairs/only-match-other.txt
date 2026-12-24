@@ -1,7 +1,7 @@
 obligation: "A match can fail without reading the result"
 pairs:
 - surface: py
-  rule: failure_exit
+  rule: check_reachable
   target: "test_shape.py::test_subject"
   positive:
     expect: [match]

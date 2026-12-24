@@ -1,7 +1,7 @@
 obligation: "The default arm of a switch can fail."
 pairs:
 - surface: go
-  rule: failure_exit
+  rule: check_reachable
   positive:
     expect: [match]
   control:
