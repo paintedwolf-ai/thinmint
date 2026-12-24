@@ -679,8 +679,7 @@ rules:
       - not:
           fact: [skipped, before]
       - all:
-        - not:
-            fact: [skipped, after]
+        - call: [path.can_succeed, after]
         - exists:
             from: before.checks
             as: c
@@ -2056,19 +2055,36 @@ rules:
       - all:
         - complete: before
         - complete: after
-        - not:
-            fact: [skipped, after]
-        - exists:
-            from: after.checks
-            as: c
-            where:
-              fact: [same, c, c]
-        - not:
-            exists:
-              from: change.added
-              as: c
-              where:
-                fact: [same, c, c]
+        - call: [path.can_succeed, after]
+        - any:
+          - all:
+            - none:
+                from: change.added
+                as: c
+                where:
+                  fact: [same, c, c]
+            - exists:
+                from: after.checks
+                as: c
+                where:
+                  fact: [same, c, c]
+          - all:
+            - exists:
+                from: change.added
+                as: replacement
+                where:
+                  call: [check.placeholder, replacement]
+            - every:
+                from: change.added
+                as: c
+                where:
+                  call: [check.placeholder, c]
+            - exists:
+                from: after.checks
+                as: c
+                where:
+                  not:
+                    call: [check.placeholder, c]
         - call: [revision.dropped_operand, change]
   witness: revision_pair
   risk: Removing this check may leave a result unverified.
