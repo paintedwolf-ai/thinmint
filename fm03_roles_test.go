@@ -1128,6 +1128,9 @@ def raise_custom(x):
     if not x:
         raise CustomErr("local")
     return x
+
+def always_fail_other(x):
+    raise ValueError("always other")
 `
 	const shadowedHelpers = `
 class ValueError(Exception):
@@ -1147,7 +1150,25 @@ def raise_shadowed(x):
 		wantLabel string
 	}{
 		{
-			name: "two reachable conditional ValueError exits fire T627 with both sites",
+			name: "two reachable unconditional ValueError exits in branches fire T627 with both sites",
+			src: `import os
+import pytest
+from helpers import always_fail, always_fail_other
+
+def test_case():
+    with pytest.raises(ValueError):
+        if os.environ.get("MODE"):
+            always_fail("a")
+        else:
+            always_fail_other("b")
+`,
+			wantT627:  true,
+			wantT626:  false,
+			wantTruth: query.True,
+			wantLabel: "always_fail; always_fail_other",
+		},
+		{
+			name: "two conditional ValueError exits withhold T627 as unknown",
 			src: `import pytest
 from helpers import parse_cfg, work
 
@@ -1157,10 +1178,9 @@ def test_case():
         cfg = parse_cfg(raw)
         work(cfg)
 `,
-			wantT627:  true,
+			wantT627:  false,
 			wantT626:  false,
-			wantTruth: query.True,
-			wantLabel: "parse_cfg; work",
+			wantTruth: query.Unknown,
 		},
 		{
 			name: "dead raise after return is not a reachable failure exit",
@@ -1418,24 +1438,27 @@ def test_two(a, b):
 		}
 	})
 
-	t.Run("literal parse_cfg(\"x\") reports modeled pair of operation spans under T627", func(t *testing.T) {
+	t.Run("unconditional branched calls report modeled pair of operation spans under T627", func(t *testing.T) {
 		rep := lossScan(t, nil, map[string]string{
 			"helpers.py": helpers,
-			"test_lit.py": `import pytest
-from helpers import parse_cfg, work
+			"test_lit.py": `import os
+import pytest
+from helpers import always_fail, always_fail_other
 
 def test_case():
     with pytest.raises(ValueError):
-        cfg = parse_cfg("x")
-        work(cfg)
+        if os.environ.get("MODE"):
+            always_fail("x")
+        else:
+            always_fail_other("y")
 `,
 		})
 		f := findRuleFinding(rep, "T627")
-		if f == nil || f.Witness == nil || f.Witness.Value != "parse_cfg; work" {
-			t.Fatalf("expected T627 modeled-site pair 'parse_cfg; work', got %+v", f)
+		if f == nil || f.Witness == nil || f.Witness.Value != "always_fail; always_fail_other" {
+			t.Fatalf("expected T627 modeled-site pair 'always_fail; always_fail_other', got %+v", f)
 		}
-		if !hasRelatedSpan(f, "test_lit.py", 6) || !hasRelatedSpan(f, "test_lit.py", 7) {
-			t.Fatalf("expected Related spans for both test_lit.py:6 and :7, got %+v", f.Related)
+		if !hasRelatedSpan(f, "test_lit.py", 8) || !hasRelatedSpan(f, "test_lit.py", 10) {
+			t.Fatalf("expected Related spans for both test_lit.py:8 and :10, got %+v", f.Related)
 		}
 	})
 

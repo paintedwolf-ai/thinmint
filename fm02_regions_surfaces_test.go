@@ -862,16 +862,16 @@ func TestFM02LateQualifyingCheckWithManyIrrelevantChecks(t *testing.T) {
 		prefix.WriteString("    if flag:\n        assert x == 1\n")
 	}
 
-	posSrc := prefix.String() + "    with pytest.raises(Exception):\n        step_a()\n        step_b()\n"
+	posSrc := prefix.String() + "    with pytest.raises(Exception):\n        if flag:\n            step_a()\n        else:\n            step_b()\n"
 	// Single-variable control A: change ONLY exception type (Exception -> ValueError), keeping both calls.
-	narrowExcSrc := prefix.String() + "    with pytest.raises(ValueError):\n        step_a()\n        step_b()\n"
+	narrowExcSrc := prefix.String() + "    with pytest.raises(ValueError):\n        if flag:\n            step_a()\n        else:\n            step_b()\n"
 	// Single-variable control B: change ONLY call count (2 calls -> 1 call), keeping broad Exception.
 	singleCallSrc := prefix.String() + "    with pytest.raises(Exception):\n        step_a()\n"
 
 	scanAndExplain := func(name, src, ruleID string) (*engine.Report, *engine.WhyNotReport) {
 		t.Helper()
 		scanRevisions(t, map[string]string{"README": "fixture\n"}, map[string]string{
-			"helpers.py":   "import os\ndef enabled():\n    return bool(os.environ.get('SLOW'))\ndef compute(x):\n    return x * 1\ndef step_a(x=0):\n    if x:\n        raise ValueError('a')\ndef step_b(x=0):\n    if x:\n        raise ValueError('b')\n",
+			"helpers.py":   "import os\ndef enabled():\n    return bool(os.environ.get('SLOW'))\ndef compute(x):\n    return x * 1\ndef step_a():\n    raise ValueError('a')\ndef step_b():\n    raise ValueError('b')\n",
 			"test_late.py": src,
 		})
 		plan := bundledPlanForTests(t)

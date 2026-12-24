@@ -66,13 +66,22 @@ func TestTF10ExpectedFailure(t *testing.T) {
 			want: false,
 		},
 		{
-			name: "T627 raises block with parse then subject reports",
+			name: "T627 raises block with two unconditional branch calls reports",
+			rule: "T627",
+			files: map[string]string{
+				"helpers.py": "def fail_a():\n    raise ValueError('a')\ndef fail_b():\n    raise ValueError('b')\n",
+				"test_ef.py": "import os\nimport pytest\nfrom helpers import fail_a, fail_b\n\ndef test_multi():\n    with pytest.raises(ValueError):\n        if os.environ.get('MODE'):\n            fail_a()\n        else:\n            fail_b()\n",
+			},
+			want: true,
+		},
+		{
+			name: "T627 raises block with conditional calls withholds",
 			rule: "T627",
 			files: map[string]string{
 				"helpers.py": "def parse_cfg(x):\n    if not x:\n        raise ValueError('bad')\n    return x\ndef work(cfg):\n    if cfg == 'x':\n        raise ValueError('bad')\n",
-				"test_ef.py": "import pytest\nfrom helpers import parse_cfg, work\n\ndef test_multi():\n    with pytest.raises(ValueError):\n        cfg = parse_cfg('x')\n        work(cfg)\n",
+				"test_ef.py": "import pytest\nfrom helpers import parse_cfg, work\n\ndef test_cond():\n    with pytest.raises(ValueError):\n        cfg = parse_cfg('x')\n        work(cfg)\n",
 			},
-			want: true,
+			want: false,
 		},
 		{
 			name: "T627 raises block with single call clears",

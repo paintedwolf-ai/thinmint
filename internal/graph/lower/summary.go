@@ -131,7 +131,7 @@ func (b *summarizer) read() {
 		b.visit(p)
 	}
 	b.visit(body)
-	thrown, leaves := b.throwing(body)
+	thrown, leaves := b.throwing(body, false)
 	b.out.thrown, b.out.never = thrown, leaves && ends(body)
 	// What is written in a member or an item is noted with the value that has it.
 	for _, w := range b.Touches(b.fn).Writes {
