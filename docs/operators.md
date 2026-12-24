@@ -17,7 +17,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `Check`  controls []Value, expected Value, message Value, operands []Value, regions []Region, slice Slice, subject Value
 - `ConstraintObservation`  check Check, expected Value, operation Operation, result Value
 - `Effect`  subject Value
-- `Exit`  handler Region, region Region
+- `Exit`  handler_checks []Check, region Region
 - `Family`  cases []Case, pairs []CasePair
 - `Loop`  checks []Check, element Value, sources []Value
 - `LoopVisit`  iterations Count, loop Loop
