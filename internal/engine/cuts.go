@@ -69,7 +69,7 @@ func (r *Run) Cuts() []string {
 	var out []string
 	for _, limit := range slices.Sorted(maps.Keys(r.cuts)) {
 		c, what := r.cuts[limit], "Not evaluated in full"
-		if limit == query.ProofDisplay {
+		if !limit.OmitsAnswers() {
 			what = "Evidence shown in part"
 		}
 		line := fmt.Sprintf("%s: %s (%s), first at %s:%d", what, countTests(len(c.tests)), limit, c.first.Path, c.first.Line)
@@ -86,7 +86,7 @@ func (r *Run) Cuts() []string {
 func (r *Run) NotInFull() string {
 	tests := map[string]bool{}
 	for limit, c := range r.cuts {
-		if limit != query.ProofDisplay {
+		if limit.OmitsAnswers() {
 			maps.Copy(tests, c.tests)
 		}
 	}

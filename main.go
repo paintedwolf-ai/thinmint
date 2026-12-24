@@ -444,6 +444,9 @@ func incomplete(r *engine.Run, gate bool) error {
 	if n := len(r.UnanalyzedPaths); gate && n > 0 {
 		return unanalyzedError{count: n}
 	}
+	if gate && r.GateCut {
+		return errors.New("gate incomplete: a gating rule could not finish. Review its diagnostics before accepting the change")
+	}
 	return nil
 }
 
@@ -543,6 +546,9 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 				fmt.Fprintln(w, "   ", terminal(reason))
 			}
 		}
+	}
+	if n := r.Run.OmittedGroups; n > 0 {
+		fmt.Fprintf(w, "%d more finding group(s) omitted by --limit.\n", n)
 	}
 	if len(gated) > 0 {
 		var hiddenBlockers []engine.Finding

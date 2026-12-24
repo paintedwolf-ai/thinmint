@@ -20,8 +20,14 @@ whether requested paths were analyzed.
 | `1` | `--gate` was requested and a complete declaration has an unacknowledged `cannot_fail` finding without assumptions from a rule declaring `gate: true` (under `--changed BASE`, only findings [proven absent](analysis.md#finding-identity) at `BASE` fail the gate). |
 | `2` | Invalid arguments, unknown revision, unreadable rules or acknowledgements, or fatal I/O error. Also `--gate` with a named path that [was not analyzed](analysis.md#paths) (including an explicitly named unsupported file or a wholly unsupported directory/checkout), a supported test file in scope whose tests could not be parsed or read, or a changed supported file with lost discovery under `--changed` (even if other paths were clean). |
 
-A proven gate failure takes precedence over an unanalyzed path, so a run with both
-exits `1` and lists both.
+A proven blocker takes precedence over an incomplete gate and exits `1`.
+Otherwise the gate exits `2` when an eligible rule cannot finish a required
+evaluation. This can happen if the rule exceeds its evaluation budget,
+fails to reproduce a proof or omits matches beyond the first 32. It also
+applies when such a cut at the base prevents a decision on a current
+unacknowledged finding. Acknowledging the displayed matches cannot account
+for omitted ones. Shortened evidence and cuts on advisory rules do not
+block the gate.
 
 With `--gate`, each named path counts as follows. For commit hooks and CI in
 mixed-language repositories, prefer `--changed BASE` on the repository or a
