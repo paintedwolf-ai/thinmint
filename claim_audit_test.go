@@ -450,7 +450,7 @@ func TestMathNaNReflexiveCanFail(t *testing.T) {
 		t.Errorf("test_non_float_text_alias_cannot_fail: want T406 cannot_fail, got %v", cf)
 	}
 
-	// Even a resolved finite float stays outside the equality proof.
+	// A written finite number is reflexive even when scalar replay cannot represent it.
 	floatFiles := map[string]string{
 		"test_float_alias.py": `def test_finite_float_alias():
     x = 1.5
@@ -463,8 +463,8 @@ func TestMathNaNReflexiveCanFail(t *testing.T) {
 	if dFloat.Checks < 1 || dFloat.Unresolved {
 		t.Fatalf("test_finite_float_alias: expected resolved check, got Checks=%d Unresolved=%v", dFloat.Checks, dFloat.Unresolved)
 	}
-	if cf := hasCannotFail(findingsForTest(fr, "test_finite_float_alias")); len(cf) > 0 {
-		t.Errorf("test_finite_float_alias: unexpected cannot_fail %v", cf)
+	if cf := hasCannotFail(findingsForTest(fr, "test_finite_float_alias")); !slices.Equal(cf, []string{"T406"}) {
+		t.Errorf("test_finite_float_alias: want T406, got %v", cf)
 	}
 }
 
@@ -564,7 +564,7 @@ func TestBoolean(t *testing.T) {
 		"test_text":       {"true", "false", "false", "true"},
 		"TestBoolean":     {"false", "false", "true", "true"},
 		"test_integer":    {"false", "true", "false", "true"},
-		"test_float":      {"false", "true", "false", "false"},
+		"test_float":      {"false", "true", "false", "true"},
 		"test_list":       {"false", "false", "false", "false"},
 		"test_function":   {"false", "false", "false", "false"},
 	}
