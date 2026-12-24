@@ -475,7 +475,8 @@ type Summary struct {
 }
 
 // Output separates result dependence from argument evaluation. Inputs include
-// guard dependencies. Identity is set only for an unchanged formal parameter.
+// guard dependencies and can be known without exhausting the dependencies.
+// Identity is set only for an unchanged formal parameter.
 type Output struct {
 	Span
 	Result   *Value

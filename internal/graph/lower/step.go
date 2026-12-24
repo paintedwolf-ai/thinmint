@@ -276,7 +276,7 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 		// User methods can write or throw without erasing the input
 		// relationship described by a conversion, quantifier or iterator.
 		if op.Pure && v.SizeOf == nil && len(s.Gaps) == 0 && !open(s) {
-			op.Outputs = []*graph.Output{{Span: v.Span, Result: v, Inputs: v.Deps, Complete: true}}
+			op.Outputs = []*graph.Output{{Span: v.Span, Result: v, Inputs: v.Deps}}
 		}
 		op.Pure, op.Total = false, false
 		r.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}, call: op}, s.At, nil)
