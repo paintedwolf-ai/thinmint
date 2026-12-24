@@ -11,6 +11,10 @@ import (
 
 // check records a check, and the way the code goes on when it fails.
 func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.Value) *graph.Value {
+	if fn := r.frame.function; fn.Valid() && r.production(fn) && s.Row.Failure == "throw" {
+		r.productionAssert(s, subject, operands)
+		return nil
+	}
 	if s.Row.Each {
 		return r.every(s, subject, operands)
 	}
@@ -49,6 +53,48 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 	r.lastCheck = verdictCheck{check: c, condition: condition}
 	r.decide(s, c, condition)
 	return c.Caught
+}
+
+// productionAssert preserves the throw and control effects of a throwing
+// assertion in production code without crediting it as a test-authored check.
+func (r *reading) productionAssert(s checks.Step, subject *graph.Value, operands []*graph.Value) {
+	condition := subject
+	if s.Kind == frameworks.Falsy && subject != nil {
+		condition = r.expression(s.At, "!", subject)
+	}
+	is, fixed := r.isTruth(s, operands)
+	switch {
+	case fixed && decides(subject):
+		if condition = subject; !is {
+			condition = r.expression(s.At, "!", subject)
+		}
+	case s.Kind != frameworks.Truthy && s.Kind != frameworks.Falsy:
+		condition = r.asExpression(s, subject, operands)
+	}
+	what := raised(s.Row.Throws)
+	if condition != nil {
+		holds, fails := r.now, flow{env: r.now.env.push()}
+		holds.paths = nil
+		for _, p := range r.now.paths {
+			if is, known := r.truth(&p, condition); known && !is {
+				fails.paths = append(fails.paths, p)
+			} else {
+				holds.paths = append(holds.paths, p)
+			}
+		}
+		if fails.live() {
+			base := r.now.env
+			r.now = fails
+			r.sometimesIf(holds.live(), func() {
+				r.leave(leaving{by: byThrow, failure: what}, s.At)
+			})
+			holds.env = holds.env.push()
+			r.now = r.join(base, holds, r.now)
+		}
+	}
+	if r.now.live() {
+		r.mayLeave(leaving{by: byThrow, failure: what}, s.At, nil)
+	}
 }
 
 // partsOf gives the conditions that a check of a truth asks for.
