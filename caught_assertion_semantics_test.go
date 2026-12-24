@@ -490,23 +490,47 @@ def test_shadowed_assign():
 }
 
 func TestCaughtAssertionHandlerFallbackAndFixtureSpan(t *testing.T) {
-	t.Run("fallback_check_in_handler_clears_t624", func(t *testing.T) {
-		rep := scanBundledForCaught(t, map[string]string{
-			"prod.py": "def render(x):\n    return x\n",
-			"test_fallback.py": `from prod import render
+	for _, tc := range []struct {
+		name, handler string
+		swallowed     bool
+	}{
+		{"direct", "assert got == ['b', 'a']", false},
+		{"helper", "check_reversed(got)", false},
+		{"branch", "if True: check_reversed(got)", false},
+		{"loop", "for want in (['b', 'a'],): assert got == want", false},
+		{"unreachable", "if False: check_reversed(got)", true},
+		{"unused result", "identity(got)", true},
+		{"caught again", "try:\n            check_reversed(got)\n        except AssertionError:\n            pass", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rep := scanBundledForCaught(t, map[string]string{
+				"prod.py": "def render(x):\n    return x\n",
+				"test_fallback.py": `from prod import render
+
+def identity(items): return items
+def check_reversed(items): assert items == ["b", "a"]
 
 def test_alternate_order():
     got = render(["a", "b"])
     try:
         assert got == ["a", "b"]
     except AssertionError:
-        assert got == ["b", "a"]
-`,
+        ` + tc.handler + "\n",
+			})
+			d := requireSingleTest(t, tc.name, rep, true)
+			found := false
+			for _, g := range rep.Groups {
+				for _, f := range g.Findings {
+					if f.Rule.ID == "T624" && f.Span.Line == 9 {
+						found = true
+					}
+				}
+			}
+			if found != tc.swallowed || !tc.swallowed && (hasRule(rep, "T624") || d.Checks < 2) {
+				t.Fatalf("outer failure swallowed = %v, checks = %d, findings = %+v", found, d.Checks, rep.Groups)
+			}
 		})
-		if hasRule(rep, "T624") {
-			t.Fatalf("T624 must clear when except AssertionError asserts an alternate condition, groups=%+v", rep.Groups)
-		}
-	})
+	}
 
 	t.Run("vacuous_and_constant_equality_in_handler_still_match_t624", func(t *testing.T) {
 		for name, handlerCheck := range map[string]string{
