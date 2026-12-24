@@ -12,6 +12,10 @@ func verify(t *testing.T, want int) {
 func both(t *testing.T) { verify(t, 3); verify(t, 5) }
 func trial(t *testing.T) { if total(2) != 6 { t.Error() } }
 `
+	other := golang(`import "testing"
+func TestCount(t *testing.T) { both(t); verify(t, 11) }
+`)
+	other["helper_test.go"] = "package shop\n" + register
 	for _, tc := range []struct {
 		name        string
 		files       map[string]string
@@ -27,6 +31,7 @@ func TestCount(t *testing.T) {
 	both(t)
 	verify(t, 8)
 }`), []string{"TestCount", "TestCount/case", "TestCount/case", "TestCount/case"}, []string{"", "3", "5", "8"}},
+		{"separate file", other, []string{"TestCount", "TestCount/case", "TestCount/case", "TestCount/case"}, []string{"", "3", "5", "11"}},
 		{"callback", golang(register + `
 func TestCount(t *testing.T) { t.Run("low", trial); t.Run("high", trial) }
 `), []string{"TestCount", "TestCount/low", "TestCount/high"}, []string{"", "6", "6"}},
@@ -54,16 +59,16 @@ def test_count(want):
 				t.Errorf("got %d registered tests, want %d", len(got), len(tc.names))
 			}
 			for i, x := range got {
-				gotWant := ""
+				operand := ""
 				if len(x.Checks) != 0 {
 					if len(x.Checks) != 1 || len(x.Checks[0].Operands) != 2 {
 						t.Errorf("%s: unexpected checks %v", x.Name, x.Checks)
 						continue
 					}
-					gotWant = x.Checks[0].Operands[1].Raw
+					operand = x.Checks[0].Operands[1].Raw
 				}
-				if i >= len(tc.names) || x.Name != tc.names[i] || gotWant != tc.want[i] {
-					t.Errorf("row %d got %s, expected operand %q (%v)", i, x.Name, gotWant, x.Reasons)
+				if i >= len(tc.names) || x.Name != tc.names[i] || operand != tc.want[i] {
+					t.Errorf("row %d got %s comparing against %q (%v)", i, x.Name, operand, x.Reasons)
 				}
 			}
 		})
