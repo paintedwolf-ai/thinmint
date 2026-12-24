@@ -151,3 +151,55 @@ func TestDeletedComparison(t *testing.T) {
 		t.Errorf("missing %v", want)
 	}
 }
+
+func TestRemovedChecksOnRetainedResult(t *testing.T) {
+	base, after := map[string]string{}, map[string]string{}
+	for i, files := range []map[string]string{base, after} {
+		files["amount.go"] = "package p\nfunc amount(n int) int { return n+1 }\n"
+		files["amount.py"] = "def amount(n): return n+1\n"
+		goTest := "package p\nimport \"testing\"\n"
+		pyTest := "from amount import amount\n"
+		for _, tc := range []struct{ name, removed, retained string }{
+			{"Duplicate", "x == 2", "x == 2"},
+			{"Implied", "x > 0", "x == 2"},
+			{"Alias", "a == 2", "x == 2"},
+			{"Interval", "x < 9", "x > 1"},
+		} {
+			goTest += "func Test" + tc.name + "(t *testing.T){\n x := amount(1)\n"
+			pyTest += "def test_" + strings.ToLower(tc.name) + "():\n    x = amount(1)\n"
+			if i == 0 {
+				if tc.name == "Alias" {
+					goTest += " a := x\n"
+					pyTest += "    a = x\n"
+				}
+				goTest += " if !(" + tc.removed + ") { t.Fatal() }\n"
+				pyTest += "    assert " + tc.removed + "\n"
+			}
+			goTest += " if !(" + tc.retained + ") { t.Fatal() }\n}\n"
+			pyTest += "    assert " + tc.retained + "\n"
+		}
+		files["amount_test.go"] = goTest
+		files["test_amount.py"] = pyTest + "def test_presence():\n    x = amount(1)\n" +
+			[]string{"    assert x is not None\n", ""}[i] + "    assert x == 2\n"
+	}
+	r := scanRevisions(t, base, after, "T501", "T504", "T653")
+	if r.Run.Tests != 9 || r.Run.Checks != 9 || r.Run.Unresolved != 0 {
+		t.Fatalf("tests=%d checks=%d unresolved=%d", r.Run.Tests, r.Run.Checks, r.Run.Unresolved)
+	}
+	want := map[string]bool{"TestInterval": true, "test_interval": true}
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			if !want[g.Test] || f.Rule.ID != "T653" || f.Witness == nil || !f.Witness.Validated {
+				t.Fatalf("unexpected %s for %s with witness %+v", f.Rule.ID, g.Test, f.Witness)
+			}
+			n, err := strconv.Atoi(f.Witness.Value)
+			if err != nil || n < 9 {
+				t.Errorf("%s: %q does not violate the removed upper bound", g.Test, f.Witness.Value)
+			}
+			delete(want, g.Test)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("missing interval evidence: %v", want)
+	}
+}
