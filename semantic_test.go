@@ -132,7 +132,8 @@ func TestIterationEvidenceDistinguishesCapturedAndLoadedData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if report.Run.Tests != 0 || len(report.Groups) != 0 || len(report.Run.Unsupported) == 0 {
-		t.Fatalf("expected truthful unsupported notice for TypeScript, got tests=%d groups=%+v unsupported=%+v", report.Run.Tests, report.Groups, report.Run.Unsupported)
+	if report.Run.Tests != 0 || len(report.Groups) != 0 {
+		t.Fatalf("expected 0 tests and 0 findings for TypeScript, got tests=%d groups=%+v", report.Run.Tests, report.Groups)
 	}
+	requireUnsupportedSurfaces(t, report.Run.Unsupported, "ts")
 }
