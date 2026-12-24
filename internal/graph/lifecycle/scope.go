@@ -76,8 +76,25 @@ func (s *scope) derives(from []string) bool {
 	})
 }
 
-// file returns the scope of a tree with its hooks and providers.
+// file lists the hooks and providers beside the file before its own.
 func (e *engine) file(t *syntax.Tree) *scope {
+	s := e.fileScope(t)
+	if s.lineage == nil && t.Surface().Rules.ImportPath.By == "directory" {
+		beside := e.scan.sight(t).beside[path.Dir(t.Path())]
+		family := make([]*scope, 0, len(beside))
+		for _, other := range beside {
+			if other != t {
+				family = append(family, e.fileScope(other))
+			}
+		}
+		s.lineage = append(family, s)
+	}
+	return s
+}
+
+// fileScope reads only what the file declares. A sibling contributes its
+// declarations to the family without needing a family of its own.
+func (e *engine) fileScope(t *syntax.Tree) *scope {
 	root := t.Root()
 	if s := e.scopes[root]; s != nil {
 		return s
@@ -86,14 +103,6 @@ func (e *engine) file(t *syntax.Tree) *scope {
 	e.scopes[root] = s
 	e.declareAll(root.All(syntax.PartItems), s, mark{})
 	e.settle(s)
-	if t.Surface().Rules.ImportPath.By == "directory" { // the files of a directory run together
-		for _, other := range e.scan.sight(t).beside[path.Dir(t.Path())] {
-			if other != t {
-				s.lineage = append(s.lineage, e.file(other))
-			}
-		}
-		s.lineage = append(s.lineage, s)
-	}
 	return s
 }
 
@@ -225,7 +234,7 @@ func (e *engine) adopt(n syntax.Node, s *scope, m mark) {
 	}
 	here := resolve.Identity{Outcome: resolve.Definite, Decl: s.node}
 	take := func(of syntax.Node, as string, relied []resolve.Assumption) {
-		for _, d := range e.file(of.Tree()).providers {
+		for _, d := range e.fileScope(of.Tree()).providers {
 			if d.decl != of && of.Kind() != syntax.Module || !slices.Contains(d.row.Searched, inFile) {
 				continue
 			}

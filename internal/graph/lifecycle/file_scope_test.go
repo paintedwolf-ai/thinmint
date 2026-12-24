@@ -1,0 +1,73 @@
+package lifecycle
+
+import (
+	"fmt"
+	"slices"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+// A discovery walk needs one ordered family. Each sibling contributes
+// declarations without retaining a second directory of its own.
+func TestDirectoryFamily(t *testing.T) {
+	const head = "package shop\nimport \"testing\"\n"
+	files := map[string]string{
+		"shop/main_test.go": head + "func TestMain(m *testing.M){ m.Run() }\n",
+	}
+	for i := range 24 {
+		files[fmt.Sprintf("shop/a%02d_test.go", i)] = head + fmt.Sprintf("func TestRow%d(t *testing.T){}\n", i)
+	}
+	scan, trees := scanOf(t, frameworks.Builtin(), files)
+	e := &engine{reader: scan.newReader(), scan: scan, scopes: map[syntax.Node]*scope{}}
+	e.project = newProject(scan, e.constantText)
+	for i, tree := range trees[:2] {
+		var got []*syntax.Tree
+		for _, member := range e.file(tree).family() {
+			got = append(got, member.node.Tree())
+		}
+		want := slices.Concat(trees[:i], trees[i+1:], trees[i:i+1])
+		if !slices.Equal(got, want) {
+			t.Fatalf("%s: siblings must precede the file in directory order", tree.Path())
+		}
+		links := 0
+		for _, s := range e.scopes {
+			links += len(s.lineage)
+		}
+		if links > (i+1)*len(trees) {
+			t.Errorf("%d directory entries retained after %d requests for %d files", links, i+1, len(trees))
+		}
+		tests, open, err := scan.Discover(tree)
+		if err != nil || len(open) != 0 || len(tests) != 1 {
+			t.Fatalf("%s: %v, %d open, %v", tree.Path(), summary(tests), len(open), err)
+		}
+		test := tests[0]
+		if len(test.Before) != 1 || len(test.After) != 1 || !test.Before[0].Around.Valid() || test.Before[0].Around != test.After[0].Around || test.Before[0].Body.Tree().Path() != "shop/main_test.go" {
+			t.Fatalf("%s: missing or duplicated TestMain", tree.Path())
+		}
+	}
+}
+
+func TestProviderOrderAcrossCyclicImports(t *testing.T) {
+	const fixture = "import pytest\n@pytest.fixture\n"
+	for _, tc := range []struct{ imports, want string }{
+		{"from left import total\n", "conftest.py"},
+		{"from left import total\nfrom right import cost\n", "right.py"},
+	} {
+		files := map[string]string{
+			"left.py":      fixture + "def total(cost): return cost+1\nfrom right import cost\n",
+			"right.py":     fixture + "def cost(): return 5\nfrom left import total\n",
+			"conftest.py":  fixture + "def cost(): return 2\n",
+			"test_item.py": tc.imports + "def test_amount(total): assert total>0\n",
+		}
+		tests, open, err := discoverIn(t, frameworks.Builtin(), "test_item.py", files)
+		if err != nil || len(open) != 0 || len(tests) != 1 || len(tests[0].Inputs) != 1 {
+			t.Fatalf("%s: %q, %d open, %v", tc.imports, summary(tests), len(open), err)
+		}
+		in := tests[0].Inputs[0]
+		if !in.Provider.Valid() || in.Provider.Tree().Path() != "left.py" || len(in.Inputs) != 1 || !in.Inputs[0].Provider.Valid() || in.Inputs[0].Provider.Tree().Path() != tc.want {
+			t.Errorf("%s: expected total to use cost from %s, got %+v, gaps %q", tc.imports, tc.want, in, gaps(tests[0]))
+		}
+	}
+}
