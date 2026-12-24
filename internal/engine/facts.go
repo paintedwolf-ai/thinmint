@@ -222,6 +222,45 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return truth(onPath)
+		case "runs_in_other_case":
+			chk, _ := other.(*graph.Check)
+			if chk == nil || chk.Span.Path == "" {
+				return query.False
+			}
+			unreadSibling := false
+			for _, sib := range a.fileTests {
+				if sib == nil || sib == v || sib.Skipped {
+					continue
+				}
+				if sib.Span == v.Span && sib.Cost.Unread {
+					unreadSibling = true
+					continue
+				}
+				for _, sc := range sib.Checks {
+					if sc.Span != chk.Span {
+						continue
+					}
+					for _, p := range sib.Paths {
+						if !slices.Contains(p.Checks, sc) {
+							continue
+						}
+						failed := false
+						for _, ex := range p.Exits {
+							if (ex.Kind == "fail" && !ex.Caught) || ex.Kind == "skip" {
+								failed = true
+								break
+							}
+						}
+						if !failed {
+							return query.True
+						}
+					}
+				}
+			}
+			if unreadSibling {
+				return query.Unknown
+			}
+			return query.False
 		case "checks_nothing_on":
 			route, _ := other.(*graph.Path)
 			nothing, known := v.ChecksNothingOn(route)
