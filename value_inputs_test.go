@@ -192,3 +192,58 @@ func TestWord(t *testing.T) {
 		})
 	}
 }
+
+func TestSlotBaseComparison(t *testing.T) {
+	const policy = `schema: thinmint.rules/v1
+rules:
+- id: KNOWN
+  title: Known argument
+  scope: test
+  claim: cannot_fail
+  gate: true
+  severity: high
+  select: {from: test.subjects, as: item, where: {exists: {from: item.arguments, as: arg, where: {fact: [text, arg]}}}}
+  witness: source_span
+  risk: review
+  advice: inspect
+`
+	plan, err := query.Compile([]query.Source{{Name: "value.yaml", Data: []byte(policy)}}, engine.Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := func(extra string) map[string]string {
+		return map[string]string{
+			"store.go": `package store
+func load(s string)(int,string){return 1,s+"x"}
+func tag(s string)(int,string){return 1,s+"z"}
+`, "store_test.go": `package store
+import "testing"
+import "strings"
+func TestLabel(t *testing.T){
+    _, note := load(external())
+    if !strings.Contains(note, "x") {t.Fatal()}
+    ` + extra + `
+}
+`}
+	}
+
+	for _, name := range []string{"load", "tag"} {
+		t.Run(name, func(t *testing.T) {
+			r := newIdentityRepo(t, files(""))
+			r.plan = plan
+			r.replace(files(`_, label := ` + name + `("ab")
+    if !strings.Contains(label, "a") {t.Fatal()}`))
+			found := r.scan(engine.Options{Base: "HEAD"})
+
+			if len(found.Groups) != 1 || len(found.Groups[0].Findings) != 1 {
+				t.Fatalf("want one known text argument, got %v", found.Groups)
+			}
+			g := found.Groups[0]
+			id := g.Findings[0].ID
+			unknown := name == "load"
+			if found.BaseUnknown(g, id) != unknown || found.IsNewFinding(g, id) == unknown {
+				t.Fatalf("new %t, base unknown %t", found.IsNewFinding(g, id), found.BaseUnknown(g, id))
+			}
+		})
+	}
+}
