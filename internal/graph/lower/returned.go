@@ -35,7 +35,7 @@ func (c call) returns(v *graph.Value, fn *closure, s *summary) {
 		value = value.Args[0] // the call stands for the first of its results
 	}
 	op.Returned = value
-	if value.Kind == collectionKind {
+	if value.Kind == collectionKind || c.about[value].sized != nil {
 		least, most := c.size(value)
 		known := c.about[v]
 		known.sized = &extents{least, most}
