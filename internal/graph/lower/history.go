@@ -50,7 +50,13 @@ func (h *histories) joined(e *event) told {
 		return t
 	}
 	two := e.what.(either)
-	a, b := h.of(two[0], e.before), h.of(two[1], e.before)
+	a := h.of(two[0], e.before)
+	if len(a.events) == 0 && a.open {
+		t := told{open: true}
+		h.both[e] = t
+		return t
+	}
+	b := h.of(two[1], e.before)
 	on := make(map[any]bool, len(b.events))
 	for _, x := range b.events {
 		on[x] = true
