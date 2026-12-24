@@ -226,9 +226,7 @@ it('expected failure with not()', function (): void {
 	}
 
 	// Direct graph assertions for Python callable reference; Ruby/PHP are unsupported.
-	if len(rep.Run.Unsupported) < 2 {
-		t.Fatalf("expected unsupported notices for Ruby and PHP, got %+v", rep.Run.Unsupported)
-	}
+	requireUnsupportedSurfaces(t, rep.Run.Unsupported, "rb", "php")
 	for _, name := range []string{"test_py_called_ref"} {
 		gt := byName[name]
 		if gt == nil {

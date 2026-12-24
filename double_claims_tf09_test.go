@@ -6,10 +6,11 @@ import (
 
 func TestTF09DoubleClaims(t *testing.T) {
 	cases := []struct {
-		name  string
-		rule  string
-		files map[string]string
-		want  bool
+		name        string
+		rule        string
+		files       map[string]string
+		want        bool
+		unsupported []string
 	}{
 		{
 			name: "T608 unconfigured MagicMock call",
@@ -84,7 +85,8 @@ func TestTF09DoubleClaims(t *testing.T) {
 			files: map[string]string{
 				"w.test.ts": "test('wild', () => {\n  const fn = jest.fn();\n  fn(1);\n  expect(fn).toHaveBeenCalledWith(expect.anything());\n});\n",
 			},
-			want: true,
+			want:        true,
+			unsupported: []string{"ts"},
 		},
 		{
 			name: "T610 ts concrete arg clears",
@@ -92,7 +94,8 @@ func TestTF09DoubleClaims(t *testing.T) {
 			files: map[string]string{
 				"w.test.ts": "test('concrete', () => {\n  const fn = jest.fn();\n  fn(1);\n  expect(fn).toHaveBeenCalledWith(1);\n});\n",
 			},
-			want: false,
+			want:        false,
+			unsupported: []string{"ts"},
 		},
 		{
 			name: "T608 python Mock with side_effect and call_count clears",
@@ -125,11 +128,15 @@ func TestTF09DoubleClaims(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			r := lossScan(t, nil, tc.files)
-			if len(r.Run.Unsupported) > 0 {
-				if hasRule(r, tc.rule) {
-					t.Fatalf("unsupported surface unexpectedly reported %s (groups=%d)", tc.rule, len(r.Groups))
+			requireUnsupportedSurfaces(t, r.Run.Unsupported, tc.unsupported...)
+			if len(tc.unsupported) > 0 {
+				if r.Run.Tests != 0 || hasRule(r, tc.rule) {
+					t.Fatalf("unsupported surface unexpectedly analyzed tests=%d rule=%s", r.Run.Tests, tc.rule)
 				}
 				return
+			}
+			if r.Run.Tests == 0 {
+				t.Fatalf("supported surface discovered 0 tests (warnings=%v)", r.Run.Warnings)
 			}
 			if got := hasRule(r, tc.rule); got != tc.want {
 				t.Fatalf("hasRule(%s) = %v, want %v (groups=%d, warnings=%v)", tc.rule, got, tc.want, len(r.Groups), r.Run.Warnings)

@@ -13,7 +13,7 @@ type rc15ScanResult struct {
 	discovered  map[string]bool
 	unresolved  map[string]bool
 	witnesses   map[string]*engine.Witness
-	unsupported int
+	unsupported []engine.UnsupportedFiles
 }
 
 const rc15RuleYAML = `schema: thinmint.rules/v1
@@ -89,7 +89,7 @@ func scanRC15Files(t *testing.T, files map[string]string) rc15ScanResult {
 		discovered:  map[string]bool{},
 		unresolved:  map[string]bool{},
 		witnesses:   map[string]*engine.Witness{},
-		unsupported: len(rep.Run.Unsupported),
+		unsupported: rep.Run.Unsupported,
 	}
 	for _, d := range rep.Diagnostics {
 		res.discovered[d.Test] = true
@@ -433,9 +433,10 @@ fn control_integration_test_helper() {
 }
 `,
 	})
-	if res.unsupported == 0 || len(res.discovered) != 0 {
-		t.Fatalf("expected truthful unsupported notice for Rust, got unsupported=%d discovered=%v", res.unsupported, res.discovered)
+	if len(res.discovered) != 0 {
+		t.Fatalf("expected 0 tests for Rust, got %v", res.discovered)
 	}
+	requireUnsupportedSurfaces(t, res.unsupported, "rs")
 }
 
 func TestRC15CallbacksAndQuantifiersJSAndRuby(t *testing.T) {
@@ -514,9 +515,10 @@ test("control_shadowed_array_foreach", () => {
 });
 `,
 	})
-	if jsRes.unsupported == 0 || len(jsRes.discovered) != 0 {
-		t.Fatalf("expected truthful unsupported notice for TypeScript, got unsupported=%d discovered=%v", jsRes.unsupported, jsRes.discovered)
+	if len(jsRes.discovered) != 0 {
+		t.Fatalf("expected 0 tests for TypeScript, got %v", jsRes.discovered)
 	}
+	requireUnsupportedSurfaces(t, jsRes.unsupported, "ts")
 
 	rbRes := scanRC15Files(t, map[string]string{
 		"lib/app.rb": `def normalize(xs)
@@ -585,9 +587,10 @@ RSpec.describe 'uncalled' do
 end
 `,
 	})
-	if rbRes.unsupported == 0 || len(rbRes.discovered) != 0 {
-		t.Fatalf("expected truthful unsupported notice for Ruby, got unsupported=%d discovered=%v", rbRes.unsupported, rbRes.discovered)
+	if len(rbRes.discovered) != 0 {
+		t.Fatalf("expected 0 tests for Ruby, got %v", rbRes.discovered)
 	}
+	requireUnsupportedSurfaces(t, rbRes.unsupported, "rb")
 
 	javaRes := scanRC15Files(t, map[string]string{
 		"src/main/java/App.java": `public class App {
@@ -620,9 +623,10 @@ public class AppTest {
 }
 `,
 	})
-	if javaRes.unsupported == 0 || len(javaRes.discovered) != 0 {
-		t.Fatalf("expected truthful unsupported notice for Java, got unsupported=%d discovered=%v", javaRes.unsupported, javaRes.discovered)
+	if len(javaRes.discovered) != 0 {
+		t.Fatalf("expected 0 tests for Java, got %v", javaRes.discovered)
 	}
+	requireUnsupportedSurfaces(t, javaRes.unsupported, "java")
 }
 
 func TestNonEmptyVsPresentTextAdmitsWitness(t *testing.T) {
@@ -689,9 +693,10 @@ public class LabelsTest {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Run.Tests != 0 || len(rep.Run.Unsupported) == 0 || len(rep.Groups) != 0 {
-		t.Fatalf("expected truthful unsupported notice for Java, got tests=%d unsupported=%+v groups=%d", rep.Run.Tests, rep.Run.Unsupported, len(rep.Groups))
+	if rep.Run.Tests != 0 || len(rep.Groups) != 0 {
+		t.Fatalf("expected 0 tests and 0 findings for Java, got tests=%d groups=%d", rep.Run.Tests, len(rep.Groups))
 	}
+	requireUnsupportedSurfaces(t, rep.Run.Unsupported, "java")
 }
 
 func TestStrongerThanNonEmptyMatchersAbstain(t *testing.T) {
@@ -771,9 +776,10 @@ public class AppTests {
 }
 `,
 	})
-	if csRep.Run.Tests != 0 || len(csRep.Run.Unsupported) == 0 || len(csRep.Groups) != 0 {
-		t.Fatalf("expected truthful unsupported notice for C#, got tests=%d unsupported=%+v groups=%d", csRep.Run.Tests, csRep.Run.Unsupported, len(csRep.Groups))
+	if csRep.Run.Tests != 0 || len(csRep.Groups) != 0 {
+		t.Fatalf("expected 0 tests and 0 findings for C#, got tests=%d groups=%d", csRep.Run.Tests, len(csRep.Groups))
 	}
+	requireUnsupportedSurfaces(t, csRep.Run.Unsupported, "cs")
 
 	// PHP: assertNotEmpty("0") fails in PHP because empty("0") is true;
 	// assertNotEmpty must abstain and never claim "0", "", or [] passes.
@@ -794,7 +800,8 @@ final class AppTest extends TestCase {
 }
 `,
 	})
-	if phpRep.Run.Tests != 0 || len(phpRep.Run.Unsupported) == 0 || len(phpRep.Groups) != 0 {
-		t.Fatalf("expected truthful unsupported notice for PHP, got tests=%d unsupported=%+v groups=%d", phpRep.Run.Tests, phpRep.Run.Unsupported, len(phpRep.Groups))
+	if phpRep.Run.Tests != 0 || len(phpRep.Groups) != 0 {
+		t.Fatalf("expected 0 tests and 0 findings for PHP, got tests=%d groups=%d", phpRep.Run.Tests, len(phpRep.Groups))
 	}
+	requireUnsupportedSurfaces(t, phpRep.Run.Unsupported, "php")
 }

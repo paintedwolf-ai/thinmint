@@ -238,12 +238,22 @@ func Test_narrow_exact(t *testing.T) { assert.Equal(t, 1.2, Price(1.0)) }
 				files[path] = src
 			}
 			rep := scanToleranceFixture(t, policy, files)
-			if len(rep.Run.Unsupported) > 0 {
-				if len(rep.Groups) != 0 {
-					t.Fatalf("unsupported surface unexpectedly reported findings: %+v", rep.Groups)
+			unsupportedByFramework := map[string]string{
+				"xunit": "cs", "nunit": "cs", "mstest": "cs", "shouldly": "cs", "fluentassertions": "cs",
+				"junit5": "java", "junit4": "java", "testng": "java", "hamcrest": "java", "assertj": "java",
+				"kotlin_test": "kt", "kotest": "kt",
+				"xctest": "swift", "rspec": "rb",
+				"gtest": "cpp", "catch2": "cpp", "doctest": "cpp",
+				"jest": "js",
+			}
+			if wantUnsupported, ok := unsupportedByFramework[tc.name]; ok {
+				if rep.Run.Tests != 0 || len(rep.Groups) != 0 {
+					t.Fatalf("unsupported framework %s unexpectedly analyzed tests=%d groups=%+v", tc.name, rep.Run.Tests, rep.Groups)
 				}
+				requireUnsupportedSurfaces(t, rep.Run.Unsupported, wantUnsupported)
 				return
 			}
+			requireUnsupportedSurfaces(t, rep.Run.Unsupported)
 			got := map[string]string{}
 			for _, d := range rep.Diagnostics {
 				if d.Checks == 0 {
@@ -315,35 +325,11 @@ end
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rep := scanToleranceFixture(t, "", tc.files)
-			if len(rep.Run.Unsupported) > 0 {
-				if len(rep.Groups) != 0 {
-					t.Fatalf("unsupported surface unexpectedly reported findings: %+v", rep.Groups)
-				}
-				return
+			wantUnsupported := map[string]string{"pest": "php", "rspec": "rb"}[tc.name]
+			if rep.Run.Tests != 0 || len(rep.Groups) != 0 {
+				t.Fatalf("unsupported framework %s unexpectedly analyzed tests=%d groups=%+v", tc.name, rep.Run.Tests, rep.Groups)
 			}
-			got := map[string]bool{}
-			for _, d := range rep.Diagnostics {
-				got[d.Test] = false
-			}
-			for _, g := range rep.Groups {
-				for _, f := range g.Findings {
-					got[g.Test] = got[g.Test] || f.Rule.ID == "T307"
-				}
-			}
-			for name, want := range tc.want {
-				found := false
-				for test, fired := range got {
-					if strings.Contains(test, name) {
-						found = true
-						if fired != want {
-							t.Errorf("%s: T307=%v, want %v", test, fired, want)
-						}
-					}
-				}
-				if !found {
-					t.Errorf("test %s not discovered in %v", name, got)
-				}
-			}
+			requireUnsupportedSurfaces(t, rep.Run.Unsupported, wantUnsupported)
 		})
 	}
 }
