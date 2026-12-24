@@ -51,7 +51,7 @@ func (a around) identity() Identity {
 	case !a.class.Valid():
 		return unknown(mainObject)
 	}
-	return Identity{Outcome: Definite, Decl: a.class, from: current, itself: a.static, Assumed: a.assume}
+	return Identity{Outcome: Definite, Decl: a.class, from: current, flags: itselfFlag(a.static), Assumed: a.assume}
 }
 
 func (q *reopening) around(f *file, n syntax.Node) around {
@@ -433,7 +433,7 @@ func (q *reopening) message(f *file, n, object syntax.Node, name string) Identit
 	}
 	of := q.naming.holder(object)
 	id := q.memberOf(of, name, memberRole(n), n)
-	if by := f.rules.Construct; name == by.Member && of.itself && of.Outcome == Definite && id.Outcome == Unknown && (id.Reason == absent || id.Reason == fromBase && len(id.Candidates) == 0) {
+	if by := f.rules.Construct; name == by.Member && of.flags&flagItself != 0 && of.Outcome == Definite && id.Outcome == Unknown && (id.Reason == absent || id.Reason == fromBase && len(id.Candidates) == 0) {
 		made := Identity{Outcome: External, Members: append(slices.Clone(f.splitName(by.Classes[0])), name), style: f.style()}
 		if id.Reason == fromBase {
 			made.Assumed = []Assumption{{Reason: BaseLacks, Name: name, At: object}}
@@ -447,13 +447,13 @@ func (q *reopening) message(f *file, n, object syntax.Node, name string) Identit
 func (q typing) created(f *file, n syntax.Node) Identity {
 	of := q.holder(n.One(syntax.PartObject))
 	switch {
-	case of.Outcome == Unknown, !of.itself, slices.Contains(f.rules.Construct.Classes, of.FullName()) && of.Outcome == External:
+	case of.Outcome == Unknown, of.flags&flagItself == 0, slices.Contains(f.rules.Construct.Classes, of.FullName()) && of.Outcome == External:
 		return unknown(untyped)
 	case of.Outcome == Definite && q.identity(n).Outcome != External:
 		return unknown(untyped) // the class makes its objects in a way of its own
 	}
 	id := q.instance(f, of)
-	id.itself = false
+	id.flags &^= flagItself
 	return id
 }
 
