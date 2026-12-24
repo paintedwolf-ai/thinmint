@@ -443,6 +443,7 @@ type Output struct {
 }
 
 type Operation struct {
+	Roles            *ArgumentRoles // nil for positional arguments
 	Discarded        bool
 	ResultTypes      []string // of each result: slice, pointer, a type outside the tree as its file can write it in full, or empty
 	Membership       *Membership
@@ -461,6 +462,13 @@ type Operation struct {
 	Setup                            bool // a test double or scoped state
 	Production, Pure, Total, Unknown bool
 	MayBeProduction                  bool // it is not known whether it is part of the tests
+}
+
+// ArgumentRoles describes how the call supplies its arguments, before any
+// parameter binding. A spread may supply more than one parameter.
+type ArgumentRoles struct {
+	Labels    []string
+	Uncertain bool
 }
 
 type Effect struct {
