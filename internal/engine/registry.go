@@ -45,7 +45,7 @@ func Registry() query.Registry {
 			"ConstraintObservation": {"operation": "Operation", "result": "Value", "expected": "Value", "check": "Check"},
 			"Operation":             {"observations": "[]ConstraintObservation", "returned": "Value", "results": "[]Value", "arguments": "[]Value", "effects": "[]Effect"},
 			"Effect":                {"subject": "Value"},
-			"CasePair":              {"left": "Test", "right": "Test"},
+			"CasePair":              {},
 			"Change":                {"losses": "[]Loss", "pairs": "[]CasePair", "removed": "[]Check", "added": "[]Check", "values": "[]Value", "before": "Test", "after": "Test"},
 		},
 		Scopes: map[string]map[string]string{

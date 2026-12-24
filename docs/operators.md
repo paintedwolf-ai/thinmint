@@ -9,7 +9,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 
 ## Types
 
-- `CasePair`  left Test, right Test
+- `CasePair`
 - `Change`  added []Check, after Test, before Test, losses []Loss, pairs []CasePair, removed []Check, values []Value
 - `Check`  expected Value, message Value, operands []Value, regions []Region, slice Slice, subject Value
 - `ConstraintObservation`  check Check, expected Value, operation Operation, result Value
