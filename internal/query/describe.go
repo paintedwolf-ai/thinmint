@@ -192,8 +192,8 @@ func (p *Plan) RuleSurfaceSupport(id string, allSurfaces []string, factSurfaces 
 			pairs = append(pairs, [3]string{k, left, right})
 		}
 	}
-	var collectFactSubjects func(*expression, map[string]map[string]bool)
-	collectFactSubjects = func(e *expression, seen map[string]map[string]bool) {
+	var collectFactSubjects func(*expression, map[string]bool, map[string]map[string]bool)
+	collectFactSubjects = func(e *expression, shadowed map[string]bool, seen map[string]map[string]bool) {
 		if e == nil {
 			return
 		}
@@ -205,6 +205,9 @@ func (p *Plan) RuleSurfaceSupport(id string, allSurfaces []string, factSurfaces 
 				return
 			}
 			subj := e.args[0].name
+			if shadowed[subj] {
+				return
+			}
 			add := func(k string) {
 				if seen[k] == nil {
 					seen[k] = map[string]bool{}
@@ -217,11 +220,18 @@ func (p *Plan) RuleSurfaceSupport(id string, allSurfaces []string, factSurfaces 
 			}
 		case "all":
 			for _, a := range e.args {
-				collectFactSubjects(a, seen)
+				collectFactSubjects(a, shadowed, seen)
 			}
 		case "exists":
 			if len(e.args) > 1 {
-				collectFactSubjects(e.args[1], seen)
+				next := maps.Clone(shadowed)
+				if next == nil {
+					next = map[string]bool{}
+				}
+				if e.name != "" {
+					next[e.name] = true
+				}
+				collectFactSubjects(e.args[1], next, seen)
 			}
 		}
 	}
@@ -299,7 +309,7 @@ func (p *Plan) RuleSurfaceSupport(id string, allSurfaces []string, factSurfaces 
 			}
 			if len(pairs) > 0 {
 				seen := map[string]map[string]bool{}
-				collectFactSubjects(e, seen)
+				collectFactSubjects(e, nil, seen)
 				for _, pair := range pairs {
 					ls, rs := seen[pair[1]], seen[pair[2]]
 					for subj := range ls {
