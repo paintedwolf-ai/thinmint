@@ -7,6 +7,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
 
 func hasRule(r *engine.Report, id string) bool {
@@ -26,14 +27,14 @@ func TestT621AbsenceOnlyLoopsClearedAcrossSurfaces(t *testing.T) {
 	surfaces := []surface{
 		{
 			"absence_test.go",
-			"package p\nimport (\"strings\"; \"testing\")\nfunc TestLines(t *testing.T) {\n\tlines := fetch()\n\tfor _, line := range lines {\n\t\t%s\n\t}\n}\n",
+			"package p\nimport (\"os\"; \"strings\"; \"testing\")\nfunc TestLines(t *testing.T) {\n\tlines := os.Args[1:]\n\tfor _, line := range lines {\n\t\t%s\n\t}\n}\n",
 			`if !strings.Contains(line, "ok") { t.Fatal() }`,
 			`if strings.Contains(line, "bad") { t.Fatal() }`,
 			"if strings.Contains(line, \"bad\") { t.Fatal() }\n\t\tif !strings.Contains(line, \"ok\") { t.Fatal() }",
 		},
 		{
 			"test_absence.py",
-			"def test_lines():\n    lines = fetch()\n    for line in lines:\n        %s\n",
+			"import sys\ndef test_lines():\n    lines = sys.argv[1:]\n    for line in lines:\n        %s\n",
 			`assert "ok" in line`,
 			`assert "bad" not in line`,
 			"assert \"bad\" not in line\n        assert \"ok\" in line",
@@ -56,6 +57,14 @@ func TestT621AbsenceOnlyLoopsClearedAcrossSurfaces(t *testing.T) {
 		})
 	}
 	for _, s := range surfaces {
+		if wait, isWaiting := language.WaitingFor(s.path); isWaiting {
+			r := lossScan(t, nil, map[string]string{s.path: fmt.Sprintf(s.tmpl, s.positive)})
+			if r.Run.Tests != 0 || hasRule(r, "T621") {
+				t.Fatalf("%s: waiting surface unexpectedly analyzed tests=%d", s.path, r.Run.Tests)
+			}
+			requireUnsupportedSurfaces(t, r.Run.Unsupported, wait.Name)
+			continue
+		}
 		for _, tc := range []struct {
 			name, body string
 			want       bool
@@ -65,6 +74,9 @@ func TestT621AbsenceOnlyLoopsClearedAcrossSurfaces(t *testing.T) {
 			{"positive and absence", s.mixed, true},
 		} {
 			r := lossScan(t, nil, map[string]string{s.path: fmt.Sprintf(s.tmpl, tc.body)})
+			if r.Run.Tests == 0 {
+				t.Fatalf("%s (%s): discovered 0 tests", s.path, tc.name)
+			}
 			if got := hasRule(r, "T621"); got != tc.want {
 				t.Fatalf("%s (%s): T621=%v, want %v", s.path, tc.name, got, tc.want)
 			}
@@ -73,8 +85,9 @@ func TestT621AbsenceOnlyLoopsClearedAcrossSurfaces(t *testing.T) {
 }
 
 // A constant arithmetic range such as range(2 ** power) with power bound to a
-// literal is nonempty, opaque arithmetic (2 ** get_power()) withholds instead
-// of inventing a zero-iteration path, and a direct dynamic count reports T621.
+// literal is nonempty, opaque arithmetic (2 ** get_power()) and unresolved
+// counts withhold instead of inventing a zero-iteration path, and a dynamic
+// count that can be zero reports T621.
 func TestT621ConstantRangeBound(t *testing.T) {
 	const tmpl = `def test_range():
     power = %s
@@ -83,8 +96,13 @@ func TestT621ConstantRangeBound(t *testing.T) {
 `
 	fixed := lossScan(t, nil, map[string]string{"test_range.py": fmt.Sprintf(tmpl, "4")})
 	opaqueArith := lossScan(t, nil, map[string]string{"test_range.py": fmt.Sprintf(tmpl, "get_power()")})
-	directDynamic := lossScan(t, nil, map[string]string{"test_range.py": `def test_range():
+	unresolvedCount := lossScan(t, nil, map[string]string{"test_range.py": `def test_range():
     n = get_count()
+    for i in range(n):
+        assert count(i) >= 0
+`})
+	zeroOrPositive := lossScan(t, nil, map[string]string{"test_range.py": `def test_range():
+    n = 0
     for i in range(n):
         assert count(i) >= 0
 `})
@@ -94,8 +112,11 @@ func TestT621ConstantRangeBound(t *testing.T) {
 	if hasRule(opaqueArith, "T621") {
 		t.Fatal("opaque arithmetic range(2 ** get_power()) should withhold T621")
 	}
-	if !hasRule(directDynamic, "T621") {
-		t.Fatal("direct dynamic range(get_count()) should still report T621")
+	if hasRule(unresolvedCount, "T621") {
+		t.Fatal("unresolved range(get_count()) should withhold T621")
+	}
+	if !hasRule(zeroOrPositive, "T621") {
+		t.Fatal("possibly-zero range(0 or 2) should report T621")
 	}
 }
 
