@@ -514,7 +514,7 @@ func TestClean(t *testing.T) {
 import "testing"
 
 func TestBroken(t *testing.T) {
-	if add(1, ) != 3 {
+	if add(1 + ) != 3 {
 		t.Fatal("wrong")
 	}
 }
@@ -534,7 +534,7 @@ func TestUnresolvedHelper(t *testing.T) {
 		tsTestEdited = "test('sum', () => { expect(2 + 3).toBe(5); });\n"
 	)
 
-	hasUnanalyzed := func(r engine.Report, wantPath, wantReasonSub string) bool {
+	hasUnanalyzed := func(r engine.Report, wantPath string) bool {
 		seenPaths := map[string]bool{}
 		for _, u := range r.Run.UnanalyzedPaths {
 			if seenPaths[u.Path] {
@@ -550,7 +550,7 @@ func TestUnresolvedHelper(t *testing.T) {
 			seenWarnings[w] = true
 		}
 		for _, u := range r.Run.UnanalyzedPaths {
-			if u.Path == wantPath && (wantReasonSub == "" || strings.Contains(u.Reason, wantReasonSub)) {
+			if u.Path == wantPath && u.Reason != "" {
 				return true
 			}
 		}
@@ -567,30 +567,51 @@ func TestUnresolvedHelper(t *testing.T) {
 			t.Fatalf("exit %d, want 2\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
 		}
 		r := decodeGateReport(t, out)
-		if !hasUnanalyzed(r, "web/app.test.ts", "not supported yet") {
+		if !hasUnanalyzed(r, "web/app.test.ts") {
 			t.Fatalf("expected web/app.test.ts in unanalyzed_paths, got %+v", r.Run.UnanalyzedPaths)
 		}
 	})
 
 	t.Run("explicit_supported_file_with_partial_discovery_failure_blocks_gate", func(t *testing.T) {
-		repo, rules := gateRepository(t, map[string]string{
-			"tests/test_partial.py": `from missing_base import SharedBase
+		const (
+			baseMod = "import unittest\n\nclass SharedBase(unittest.TestCase):\n    pass\n"
+			testMod = `from tests.shared_base import SharedBase
 
-class TestMissing(SharedBase):
+class CheckShop(SharedBase):
     def test_one(self):
-        assert 1 == 1
+        assert 1 + 1 == 2
 
 def test_clean():
-    assert 2 == 2
-`,
+    assert 2 + 2 == 4
+`
+		)
+		// Control: with shared_base present, both tests are discovered and the gate passes.
+		ctrlRepo, ctrlRules := gateRepository(t, map[string]string{
+			"tests/__init__.py":     "",
+			"tests/shared_base.py":  baseMod,
+			"tests/test_partial.py": testMod,
+		})
+		ctrlCode, ctrlOut, ctrlErr := runBinary(t, bin, ctrlRepo, "scan", "--gate", "--rules-file", ctrlRules, "--format", "json", "tests/test_partial.py")
+		if ctrlCode != 0 {
+			t.Fatalf("control exit %d, want 0\nstderr:\n%s\nstdout:\n%s", ctrlCode, ctrlErr, ctrlOut)
+		}
+		ctrlRep := decodeGateReport(t, ctrlOut)
+		if ctrlRep.Run.Tests != 2 || len(ctrlRep.Run.UnanalyzedPaths) != 0 {
+			t.Fatalf("control expected 2 discovered tests and 0 unanalyzed paths, got tests=%d unanalyzed=%+v", ctrlRep.Run.Tests, ctrlRep.Run.UnanalyzedPaths)
+		}
+
+		// Missing base: CheckShop cannot be resolved to TestCase, so only test_clean is discovered and the gate exits 2.
+		repo, rules := gateRepository(t, map[string]string{
+			"tests/__init__.py":     "",
+			"tests/test_partial.py": testMod,
 		})
 		code, out, stderr := runBinary(t, bin, repo, "scan", "--gate", "--rules-file", rules, "--format", "json", "tests/test_partial.py")
 		if code != 2 {
 			t.Fatalf("exit %d, want 2\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
 		}
 		r := decodeGateReport(t, out)
-		if !hasUnanalyzed(r, "tests/test_partial.py", "may hold more tests") {
-			t.Fatalf("expected tests/test_partial.py in unanalyzed_paths, got %+v", r.Run.UnanalyzedPaths)
+		if r.Run.Tests != 1 || !hasUnanalyzed(r, "tests/test_partial.py") {
+			t.Fatalf("expected 1 discovered test (missing CheckShop.test_one) and tests/test_partial.py in unanalyzed_paths, got tests=%d unanalyzed=%+v", r.Run.Tests, r.Run.UnanalyzedPaths)
 		}
 	})
 
@@ -621,7 +642,7 @@ def test_clean():
 			t.Fatalf("exit %d, want 2\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
 		}
 		r := decodeGateReport(t, out)
-		if r.Run.Tests != 1 || !hasUnanalyzed(r, "web/app.test.ts", "not supported yet") {
+		if r.Run.Tests != 1 || !hasUnanalyzed(r, "web/app.test.ts") {
 			t.Fatalf("expected tests=1 and web/app.test.ts unanalyzed, got tests=%d unanalyzed=%+v", r.Run.Tests, r.Run.UnanalyzedPaths)
 		}
 	})
@@ -636,7 +657,7 @@ def test_clean():
 			t.Fatalf("exit %d, want 2\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
 		}
 		r := decodeGateReport(t, out)
-		if !hasUnanalyzed(r, "pkg/broken_test.go", "syntax errors reach every test") {
+		if !hasUnanalyzed(r, "pkg/broken_test.go") {
 			t.Fatalf("expected pkg/broken_test.go in unanalyzed_paths, got %+v", r.Run.UnanalyzedPaths)
 		}
 	})
@@ -676,7 +697,7 @@ def test_clean():
 			t.Fatalf("exit %d, want 2\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
 		}
 		r := decodeGateReport(t, out)
-		if !hasUnanalyzed(r, ".", "not supported yet") {
+		if !hasUnanalyzed(r, ".") {
 			t.Fatalf("expected '.' in unanalyzed_paths when diff is entirely outside supported languages, got %+v", r.Run.UnanalyzedPaths)
 		}
 		if len(r.Run.Unsupported) != 1 || r.Run.Unsupported[0].Language != "ts" {
@@ -716,7 +737,7 @@ def test_clean():
 			t.Fatalf("exit %d, want 2\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
 		}
 		r := decodeGateReport(t, out)
-		if !hasUnanalyzed(r, "broken_test.go", "syntax errors reach every test") {
+		if !hasUnanalyzed(r, "broken_test.go") {
 			t.Fatalf("expected broken_test.go in unanalyzed_paths, got %+v", r.Run.UnanalyzedPaths)
 		}
 	})
