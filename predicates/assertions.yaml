@@ -172,6 +172,8 @@ predicates:
           as: value
           where:
             all:
+            - not:
+                fact: [literal, value]
             - fact: [production, value.origin]
             - none:
                 from: revision.before.checks
