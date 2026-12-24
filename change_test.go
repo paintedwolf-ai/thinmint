@@ -150,8 +150,8 @@ def test_opaque():
 `,
 		"test_text.py": "def test_substring():\n    assert 'oo' in render()\n",
 	}
-	r := scanRevisions(t, base, working, "T501", "T502", "T503", "T504", "T651", "T652", "T653")
-	want := map[string]string{"test_strict": "T501", "test_all": "T502", "test_skip": "T503", "test_partial": "T504", "test_oracle": "T651", "test_return": "T652", "test_interval": "T653", "test_substring": "T501"}
+	r := scanRevisions(t, base, working, "T501", "T502", "T503", "T504", "T651", "T652")
+	want := map[string]string{"test_strict": "T501", "test_all": "T502", "test_skip": "T503", "test_partial": "T504", "test_oracle": "T651", "test_return": "T652", "test_interval": "T501", "test_substring": "T501"}
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {
 			if want[g.Test] != f.Rule.ID || f.Witness == nil || len(f.Related) == 0 {
@@ -252,17 +252,14 @@ func TestRevisionIntegerDifferential(t *testing.T) {
 						gained = gained || !old && next
 					}
 					if gained && !lost {
-						want[name] = "T653"
-						if l.op == "==" {
-							want[name] = "T501"
-						}
+						want[name] = "T501"
 					}
 					replay[name] = func(v int) bool { return !l.run(v, a) && r.run(v, b) }
 				}
 			}
 		}
 	}
-	report := scanRevisions(t, map[string]string{"test_integer.py": before.String()}, map[string]string{"test_integer.py": after.String()}, "T501", "T653")
+	report := scanRevisions(t, map[string]string{"test_integer.py": before.String()}, map[string]string{"test_integer.py": after.String()}, "T501")
 	for _, g := range report.Groups {
 		for _, f := range g.Findings {
 			v, err := strconv.Atoi(f.Witness.Value)
@@ -286,7 +283,7 @@ func TestRevisionPartialAndOverlappingEvidence(t *testing.T) {
 		"test_broken.py": "def test_damaged():\n    assert result() >= 2\n\ndef test_intact():\n    assert result() >= 2\n",
 		"test_cur.py":    "def test_cur_damaged():\n    assert result() >= 2\n    invalid (\n\ndef test_cur_intact():\n    assert result() >= 2\n",
 		"test_range.py":  "def test_range():\n    x = result()\n    assert x >= 2\n",
-	}, "T501", "T502", "T504", "T653")
+	}, "T501", "T502", "T504")
 	if len(r.Run.Warnings) < 2 {
 		t.Fatalf("expected parse-loss warnings for both damaged revisions, got %+v", r.Run.Warnings)
 	}
@@ -304,8 +301,8 @@ func TestRevisionPartialAndOverlappingEvidence(t *testing.T) {
 			t.Errorf("intact sibling %s must still report proven weakening alongside damaged declaration, got %+v", want, got)
 		}
 	}
-	if len(got["test_range"]) != 1 || got["test_range"][0] != "T653" {
-		t.Errorf("test_range must report single T653 finding, got %+v", got["test_range"])
+	if len(got["test_range"]) != 1 || got["test_range"][0] != "T501" {
+		t.Errorf("test_range must report single T501 finding, got %+v", got["test_range"])
 	}
 }
 
@@ -321,7 +318,7 @@ func TestChangeRulesIgnoreTestsAlreadySkipped(t *testing.T) {
 		{"T504", body("    assert bump(1) == 2\n    assert bump(2) == 3\n"), body("    assert bump(1) == 2\n")},
 		{"T651", body("    x = bump(1)\n    assert x == 2\n"), body("    x = bump(1)\n    assert x == x\n")},
 		{"T652", body("    assert bump(1) == 2\n"), body("    if muted:\n        return\n    assert bump(1) == 2\n")},
-		{"T653", body("    assert bump(1) > 1\n"), body("    assert bump(1) >= 1\n")},
+		{"T501", body("    assert bump(1) > 1\n"), body("    assert bump(1) >= 1\n")},
 	} {
 		t.Run(c.rule, func(t *testing.T) {
 			for _, was := range []struct {
