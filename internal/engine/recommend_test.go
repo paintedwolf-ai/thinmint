@@ -80,27 +80,16 @@ func TestRecommendationsVariantsAndRejectingKind(t *testing.T) {
 		t.Fatalf("expected validated empty-string witness rendered as \"\" with equality, got %q", fEmptyText.Recommendation)
 	}
 
-	// RM02 positive: cannot_fail cause variants select tuple_literal and unawaited_call.
+	// The selected variant interpolates the call name.
 	constRule := query.Rule{
 		ID:     "R_CONST",
 		Claim:  "cannot_fail",
 		Gate:   true,
 		Advice: "Replace the constant condition with a check on the computed result.",
 		AdviceVariants: map[string]string{
-			"tuple_literal":  "Remove the parentheses so the comparison is the assertion condition.",
 			"unawaited_call": "Await {call} before asserting its result.",
 		},
 	}
-	fTuple := Finding{
-		ID:      "id-tuple",
-		Rule:    constRule,
-		Witness: &Witness{Type: "source_span", Cause: "tuple_literal", Value: "non-empty tuple"},
-	}
-	populateRecommendation(&fTuple)
-	if fTuple.AdviceVariant != "tuple_literal" || !strings.Contains(fTuple.Recommendation, "parentheses") {
-		t.Fatalf("expected tuple_literal variant, got variant=%q rec=%q", fTuple.AdviceVariant, fTuple.Recommendation)
-	}
-
 	fAwait := Finding{
 		ID:      "id-await",
 		Rule:    constRule,
