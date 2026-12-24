@@ -191,14 +191,25 @@ if !assert.True(t, 1 == 1 && sideEffect() == 2) {
 		},
 	}
 	// Calling failedOn twice with the same verdict must record one anonymous
-	// fallback exit (no duplicate) while preserving prior failure evidence.
+	// fallback exit (no duplicate) while preserving prior failure evidence, and
+	// turn the non-unknown failing path unsuccessful while a passing sibling stays successful.
 	w.failedOn(&f, of)
 	w.failedOn(&f, of)
 	h := histories{both: map[*event]told{}}
-	ev := h.of(f.paths[0].last, nil).events
+	failedPath := h.facts(f.paths[0])
+	if failedPath.Unknown {
+		t.Fatal("ambiguous join: expected non-unknown path so failure exit itself decides IsSuccessful")
+	}
+	if failedPath.IsSuccessful() {
+		t.Error("ambiguous join: path with anonymous fallback failure was modeled as successful")
+	}
+	passPath := h.facts(path{last: (&event{depth: 1, what: c1}).then(c2)})
+	if !passPath.IsSuccessful() {
+		t.Error("ambiguous join: passing control path was not modeled as successful")
+	}
 	var fails []*graph.Exit
-	for _, x := range ev {
-		if ex, ok := x.(*graph.Exit); ok && ex.Kind == byFailure {
+	for _, ex := range failedPath.Exits {
+		if ex.Kind == byFailure {
 			fails = append(fails, ex)
 		}
 	}
@@ -268,8 +279,9 @@ func TestCompoundVerdictOverMaxPaths(t *testing.T) {
 	}
 
 	// Over maxPaths: prior independent branches exceed maxPaths before the
-	// compound verdict split. No collapsed or returning path may be modeled as
-	// successful.
+	// compound verdict split. Assert the path limit is recorded and that any
+	// retained returning path carries a byFailure exit (while collapsed paths
+	// are explicitly marked Unknown rather than falsely claiming success).
 	over := testOf(t, "go", build(9), rest)
 	if !slices.Contains(over.Cost.Limits, "path limit") {
 		t.Fatalf("over maxPaths: expected path limit to be hit, got limits=%v", over.Cost.Limits)
@@ -280,26 +292,43 @@ func TestCompoundVerdictOverMaxPaths(t *testing.T) {
 	if !slices.ContainsFunc(over.Exits, func(ex *graph.Exit) bool { return ex.Kind == byReturn }) {
 		t.Fatal("over maxPaths: expected return exit in test exits")
 	}
+	sawUnknown := false
 	for _, p := range over.Paths {
-		if p.IsSuccessful() {
-			t.Errorf("over maxPaths: path after !assert.True(a() && b()) was modeled as successful")
+		if p.Unknown {
+			sawUnknown = true
+			continue
+		}
+		if p.HasExit(byReturn) {
+			if p.IsSuccessful() {
+				t.Errorf("over maxPaths: non-unknown returning path after !assert.True(a() && b()) was modeled as successful")
+			}
+			if !slices.ContainsFunc(p.Exits, func(ex *graph.Exit) bool { return ex.Kind == byFailure }) {
+				t.Errorf("over maxPaths: non-unknown returning path missing byFailure exit")
+			}
 		}
 	}
+	if !sawUnknown {
+		t.Error("over maxPaths: expected collapsed path to record Unknown uncertainty")
+	}
 
-	// Below maxPaths control: preserves exact per-conjunct identities.
+	// Below maxPaths control: preserves exact per-conjunct identities on
+	// returning failure paths AND retains a genuine successful control path.
 	under := testOf(t, "go", build(1), rest)
 	n := len(under.Checks)
 	if n < 3 {
 		t.Fatalf("under maxPaths: got %d checks, want >= 3", n)
 	}
 	aChk, bChk := under.Checks[n-3], under.Checks[n-2]
-	sawA, sawB := false, false
+	sawA, sawB, sawPass := false, false, false
 	for _, p := range under.Paths {
 		if !p.HasExit(byReturn) {
+			if p.IsSuccessful() {
+				sawPass = true
+			}
 			continue
 		}
-		if p.IsSuccessful() {
-			t.Errorf("under maxPaths: returning path was modeled as successful")
+		if p.Unknown || p.IsSuccessful() {
+			t.Errorf("under maxPaths: returning path unknown=%v successful=%v, want false/false", p.Unknown, p.IsSuccessful())
 		}
 		for _, ex := range p.Exits {
 			if ex.Kind != byFailure {
@@ -313,7 +342,7 @@ func TestCompoundVerdictOverMaxPaths(t *testing.T) {
 			}
 		}
 	}
-	if !sawA || !sawB {
-		t.Errorf("under maxPaths: sawA=%v, sawB=%v, want both true", sawA, sawB)
+	if !sawA || !sawB || !sawPass {
+		t.Errorf("under maxPaths: sawA=%v, sawB=%v, sawPass=%v, want all true", sawA, sawB, sawPass)
 	}
 }
