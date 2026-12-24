@@ -17,6 +17,7 @@ type Span struct{}
 type Value struct{}
 
 type Check struct {
+	Comparison *Value
 	CallSite Span
 	Fatal    bool
 	Caught   *Value
