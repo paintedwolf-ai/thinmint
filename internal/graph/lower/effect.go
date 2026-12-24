@@ -107,6 +107,7 @@ func (w *state) heldBy(v *graph.Value) []*graph.Value {
 			out = append(out, x)
 		}
 	}
+	out = append(out, w.storedBy[v]...)
 	return out
 }
 
