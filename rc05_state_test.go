@@ -1,9 +1,10 @@
 package main
 
 import (
+	"testing"
+
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
-	"testing"
 )
 
 func TestRC05ReceiverStateConfinement(t *testing.T) {
@@ -86,11 +87,7 @@ func (c *Cart) Add(qty int) { c.items = append(c.items, qty) }
 func (c *Cart) Total() int { s := 0; for _, q := range c.items { s += q }; return s }
 `,
 			"cart_test.go": `package shop
-import (
-"testing"
-"github.com/paintedwolf-ai/thinmint/internal/engine"
-"github.com/paintedwolf-ai/thinmint/internal/query"
-)
+import "testing"
 func TestCart(t *testing.T) {
 	var c Cart
 	c.Add(2)

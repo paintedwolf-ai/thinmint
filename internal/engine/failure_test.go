@@ -11,10 +11,10 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-const callsRule = `schema: thinmint.rules/v1
+const callsTemplate = `schema: thinmint.rules/v1
 rules:
   - id: XCall
-    title: A call in a resolved test
+    title: A pure call
     scope: test
     severity: low
     claim: cannot_fail
@@ -23,17 +23,17 @@ rules:
       from: test.operations
       as: op
       where:
-        fact: [calls_resolved, test]
+        %s
     witness: source_span
     risk: Test risk.
     advice: Test advice.
 `
 
-// A graph that the engine cannot walk stands for any defect in it.
+// Break either the graph walk or a fact reached by the rule.
 var defects = map[string]func(*graph.Test){
 	"":              func(*graph.Test) {},
 	"in the graph":  func(t *graph.Test) { t.Operations[0].Effects = []*graph.Effect{nil} },
-	"asked by rule": func(t *graph.Test) { t.Operations = append(t.Operations, nil) },
+	"asked by rule": func(t *graph.Test) { t.Operations[0].Pure = false },
 }
 
 func revision(hash byte, broken string) []*graph.Test {
@@ -49,7 +49,13 @@ func revision(hash byte, broken string) []*graph.Test {
 
 func analyzed(t *testing.T, tests, previous []*graph.Test) *Report {
 	t.Helper()
-	return analyzedWith(t, Registry(), callsRule, tests, previous)
+	// Simulate a bad fact signature. Only a non-pure call needs this alternative.
+	registry := Registry()
+	registry.Facts["same_target"] = []string{"Operation"}
+	rules := fmt.Sprintf(callsTemplate, `any:
+          - fact: [pure, op]
+          - fact: [same_target, op]`)
+	return analyzedWith(t, registry, rules, tests, previous)
 }
 
 func analyzedWith(t *testing.T, registry query.Registry, rules string, tests, previous []*graph.Test) *Report {
@@ -218,6 +224,7 @@ func TestDefectInAComparisonOfTestsCannotGate(t *testing.T) {
     risk: Test risk.
     advice: Test advice.
 `
+	callsRule := fmt.Sprintf(callsTemplate, "fact: [pure, op]")
 	sound, broken := Registry(), Registry()
 	broken.Facts["accepts_family"] = []string{"Family"}
 	for scope, c := range map[string]struct {
