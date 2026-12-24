@@ -332,14 +332,11 @@ func (b *observer) leaveOpen(from []*graph.Value, cause *graph.Unknown, why stri
 
 // outputOf is what is known of how a result of a call depends on its arguments.
 func outputOf(op *graph.Operation, v *graph.Value) *graph.Output {
-	if op.Summary == nil {
-		return nil
-	}
-	i := slices.IndexFunc(op.Summary.Outputs, func(o *graph.Output) bool { return o.Result == v && o.Complete })
+	i := slices.IndexFunc(op.Outputs, func(o *graph.Output) bool { return o.Result == v })
 	if i < 0 {
 		return nil
 	}
-	return op.Summary.Outputs[i]
+	return op.Outputs[i]
 }
 
 func (b *observer) check(c *graph.Check) {
@@ -434,12 +431,14 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 			case out != nil && out.Identity != nil:
 				next = nil
 				work = append(work, observationStep{out.Identity, s.kind, s.direct, s.part})
-			case out != nil:
+			case out != nil && out.Complete:
 				next = out.Inputs
-			case op.Summary != nil || !op.Pure:
-				// Nothing says what the result takes from the arguments.
+			case out != nil || op.Summary != nil || !op.Pure:
 				b.leaveOpen(next, nil, "a check reads what another call made of this result, and what that call takes from it is not known", op.Span)
 				next = nil
+				if out != nil {
+					next = out.Inputs
+				}
 			}
 		}
 		if len(next) > b.budget-len(work) {

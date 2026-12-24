@@ -204,12 +204,12 @@ func TestResultThatIsAnArgument(t *testing.T) {
 			t.Errorf("%s: the call is missing", name)
 			continue
 		}
-		if s := call.Summary; s == nil || !s.Complete || len(s.Outputs) != 1 {
+		if s := call.Summary; s == nil || !s.Complete || len(call.Outputs) != 1 {
 			if c.complete {
 				t.Errorf("%s: the result is not described: %+v", name, s)
 			}
 			continue
-		} else if o := s.Outputs[0]; o.Complete != c.complete || c.complete && len(o.Inputs) != c.inputs || (o.Identity != nil) != c.argument {
+		} else if o := call.Outputs[0]; o.Complete != c.complete || c.complete && len(o.Inputs) != c.inputs || (o.Identity != nil) != c.argument {
 			t.Errorf("%s: complete %v, %d inputs, an argument %v", name, o.Complete, len(o.Inputs), o.Identity != nil)
 		}
 	}

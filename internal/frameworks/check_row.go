@@ -37,7 +37,7 @@ type CheckRow struct {
 	Receiver     Receiver `doc:"receiver"` // whose members have bare names in the block
 	Constrains   string   `doc:"constrains" oneof:"count some none ended"`
 	Iterates     string   `doc:"iterates" oneof:"first shortest equal numbers"` // how the result goes through the arguments
-	Dispatches   bool     `doc:"dispatches"`                                    // size may invoke a method of its subject
+	Dispatches   bool     `doc:"dispatches"`                                    // an operand may supply user code
 	MayFail      bool     `doc:"may_fail"`                                      // for pure: side-effect free, yet may throw or panic on invalid inputs
 	ProcessState bool     `doc:"process_state"`                                 // for scoped_state: updates process/environment state only, never callable bindings
 	Decorator    string   `doc:"decorator" oneof:"identity factory_identity"`   // for effect: none: direct decorator or call factory returning its target unchanged
@@ -227,7 +227,7 @@ func (r *CheckRow) effectFaults() []fault {
 		{r.Throws != "" && r.Failure != "throw", "throws belongs to failure: throw"},
 		{r.Constrains != "" && r.isNot("check"), "only a check constrains"},
 		{r.Iterates != "" && r.isNot("pure"), "iterates belongs to effect: pure"},
-		{r.Dispatches && r.isNot("size"), "dispatches belongs to effect: size"},
+		{r.Dispatches && r.isNot("size", "text", "quantifier") && r.Iterates == "", "dispatches belongs to size, text, quantifier or an iterator"},
 		{r.MayFail && r.isNot("pure"), "may_fail belongs to effect: pure"},
 		{r.ProcessState && r.isNot("scoped_state"), "process_state belongs to effect: scoped_state"},
 		{r.ProcessState && r.Replaces != nil, "process_state cannot replace a binding"},
