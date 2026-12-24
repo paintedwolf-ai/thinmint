@@ -777,6 +777,22 @@
             },
             {
               "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "exit_within_check"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
               "minItems": 2,
               "prefixItems": [
                 {
@@ -1855,6 +1871,13 @@
         },
         "title": {
           "$ref": "#/$defs/text"
+        },
+        "unsupported": {
+          "additionalProperties": {
+            "$ref": "#/$defs/text"
+          },
+          "minProperties": 1,
+          "type": "object"
         },
         "witness": {
           "enum": [
