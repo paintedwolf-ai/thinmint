@@ -76,18 +76,19 @@ func (w *walker) summary(fn syntax.Node) *summary {
 // summarizer makes the summary of one function.
 type summarizer struct {
 	*Lowerer
-	rules   *language.Rules
-	runners []string
-	fn      syntax.Node // the function, or other code that is read like one
-	sources map[resolve.Binding][]origin
-	visited map[visitedVar]bool
-	within  *summarizer // the function whose call led here
-	depth   int
-	cyclic  bool
-	partial map[syntax.Node]*summary // functions read inside a cycle, for one question
-	at      syntax.Node              // what is being read
-	unsure  bool                     // whether what is marked changes
-	out     *summary
+	rules      *language.Rules
+	runners    []string
+	fn         syntax.Node // the function, or other code that is read like one
+	sources    map[resolve.Binding][]origin
+	visited    map[visitedVar]bool
+	seenWrites map[resolve.Binding]bool
+	within     *summarizer // the function whose call led here
+	depth      int
+	cyclic     bool
+	partial    map[syntax.Node]*summary // functions read inside a cycle, for one question
+	at         syntax.Node              // what is being read
+	unsure     bool                     // whether what is marked changes
+	out        *summary
 }
 
 func (b *summarizer) summarize(fn syntax.Node) *summary {
@@ -152,9 +153,14 @@ func (b *summarizer) read() {
 // lowering resolves each binding against active frames so inactive locals of
 // unrelated functions are skipped while live caller aliases are preserved.
 func (b *summarizer) addWrite(w resolve.Binding) {
-	if !slices.Contains(b.out.writes, w) {
-		b.out.writes = append(b.out.writes, w)
+	if b.seenWrites[w] {
+		return
 	}
+	if b.seenWrites == nil {
+		b.seenWrites = map[resolve.Binding]bool{}
+	}
+	b.seenWrites[w] = true
+	b.out.writes = append(b.out.writes, w)
 }
 
 // unclear leaves open what the code does and what it changes.
