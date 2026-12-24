@@ -117,11 +117,7 @@ func (a *arena) wrap(x any) *node {
 			a.field(n, "subject", v.Operands[0])
 		}
 		if len(v.Operands) > 1 {
-			expected := v.Operands[1]
-			if _, item := graph.MembershipOperands(v); item != nil {
-				expected = item
-			}
-			a.field(n, "expected", expected)
+			a.field(n, "expected", v.Operands[1])
 		}
 		a.field(n, "message", v.Message)
 		if n.Fields["message"] == nil {

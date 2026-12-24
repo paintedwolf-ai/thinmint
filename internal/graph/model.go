@@ -360,12 +360,12 @@ const (
 
 // ValueSemantics groups adapter-emitted semantic classification enums for a Value.
 type ValueSemantics struct {
-	ShapeKind  ShapeKind
-	SizeOf     *Value  // whose size this is
-	NeedsKey   bool    // an entry that a lookup by key gives, or fails for want of it
-	Text       *string // of a literal that is known in full
-	StdKind    StdKind
-	ApproxKind ApproxKind
+	IndexAccess bool
+	SizeOf      *Value  // whose size this is
+	NeedsKey    bool    // an entry that a lookup by key gives, or fails for want of it
+	Text        *string // of a literal that is known in full
+	StdKind     StdKind
+	ApproxKind  ApproxKind
 }
 
 // IteratorKind classifies how an iterable value behaves when one of its
@@ -486,17 +486,16 @@ type Output struct {
 }
 
 type Operation struct {
-	standardContains bool
-	cannotThrow      bool
-	Discarded        bool
-	ResultTypes      []string // of each result: slice, pointer, a type outside the tree as its file can write it in full, or empty
-	Membership       *Membership
-	Outputs          []*Output // a modeled operation can describe its result without a local definition
-	Summary          *Summary
-	Returned         *Value
-	Configuration    *Operation
-	Replacement      *Replacement // of a call that puts a double in the place of a function
-	AsyncResponse    bool
+	cannotThrow   bool
+	Discarded     bool
+	ResultTypes   []string // of each result: slice, pointer, a type outside the tree as its file can write it in full, or empty
+	Membership    *Membership
+	Outputs       []*Output // a modeled operation can describe its result without a local definition
+	Summary       *Summary
+	Returned      *Value
+	Configuration *Operation
+	Replacement   *Replacement // of a call that puts a double in the place of a function
+	AsyncResponse bool
 	Span
 	Name, Target, StableTarget                  string
 	Results, Arguments                          []*Value

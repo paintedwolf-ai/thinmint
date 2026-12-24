@@ -691,7 +691,7 @@ func (w *walker) index(n syntax.Node) *graph.Value {
 		given = object
 	}
 	v := w.derived(n, "member", append([]*graph.Value{given}, keys...)...)
-	v.ShapeKind = graph.IndexAccess
+	v.IndexAccess = true
 	v.NeedsKey = slices.Contains(w.rules.FailureOperations, "key")
 	doubt(v, object)
 	if k := n.One(syntax.PartKeys); object.Ambient && len(keys) > 0 && k.Kind() == syntax.Range && k.One(syntax.PartFrom).Valid() && len(keys[0].Args) > 0 {
