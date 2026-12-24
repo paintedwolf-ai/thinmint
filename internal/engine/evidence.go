@@ -480,8 +480,12 @@ func bindingKey(data any, f Finding, path string) string {
 		}
 		return digest("op", canonicalBinding(v.Name), relocate(target, path))
 	case *graph.Value:
-		// Input identity comes from the modeled arguments, independently of
-		// formatting around the call. Keep this first key coarse for unknowns.
+		// The operand key includes position and, for an unfixed slot,
+		// the binding. The whole assignment is not a result's name.
+		if v.Kind == "slot" {
+			return digest("val", v.Kind)
+		}
+		// Keep the origin independent of layout around its arguments.
 		if v.Origin != nil && v.Name != "" {
 			return digest("val", v.Kind, v.Name)
 		}

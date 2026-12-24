@@ -8,7 +8,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-func TestValueFindingInputs(t *testing.T) {
+func productionValuePlan(t *testing.T) *query.Plan {
 	const subject = `schema: thinmint.rules/v1
 rules:
 - id: RESULT
@@ -26,6 +26,11 @@ rules:
 	if err != nil {
 		t.Fatal(err)
 	}
+	return custom
+}
+
+func TestValueFindingInputs(t *testing.T) {
+	custom := productionValuePlan(t)
 	for _, lang := range []struct{ file, lib, production, body, method, assign string }{
 		{"test_render.py", "label.py", `def render(text): return str(text + "!")
 class Label:
@@ -136,6 +141,53 @@ func TestReplayedValueIdentity(t *testing.T) {
 			newEdit := r.scan(opts)
 			if got := findingIDs(newEdit, tc.id); len(got) != 1 || got[0] == ids[0] || newEdit.Run.Acknowledged != 0 {
 				t.Errorf("different revision kept acknowledgement %v: %v", ids, got)
+			}
+		})
+	}
+}
+
+func TestDeclaredResultAcknowledgements(t *testing.T) {
+	files := func(names, argument, checked string) map[string]string {
+		return map[string]string{
+			"word.go": "package p\nfunc size(n int)(int,int){return n,n+1}\n",
+			"word_test.go": fmt.Sprintf(`package p
+import "testing"
+func TestWord(t *testing.T) {
+    %s := size(%s)
+    _, _ = %s
+    if %s != 4 { t.Fatal() }
+}
+`, names, argument, names, checked),
+		}
+	}
+	plan := productionValuePlan(t)
+	for _, tc := range []struct{ slot, renamed string }{{"a", "x"}, {"b", "b"}} {
+		t.Run(tc.slot, func(t *testing.T) {
+			r := newIdentityRepo(t, files("a,b", "4", tc.slot))
+			r.plan = plan
+			ids := findingIDs(r.scan(engine.Options{}), "RESULT")
+			if len(ids) != 1 {
+				t.Fatalf("base result: %v", ids)
+			}
+			for _, edit := range []struct {
+				name, names, argument, checked string
+				same                           bool
+			}{
+				{"rename", "x,b", "4", tc.renamed, true},
+				{"wrap", "a,b", "\n        4,\n    ", tc.slot, true},
+				{"input", "a,b", "5", tc.slot, false},
+				{"slot", "b,a", "4", tc.slot, false},
+			} {
+				r.replace(files(edit.names, edit.argument, edit.checked))
+				seen := r.scan(engine.Options{Acknowledgements: acknowledge(ids)})
+				got := findingIDs(seen, "RESULT")
+				if edit.same {
+					if seen.Run.Acknowledged != 1 || len(got) != 0 {
+						t.Errorf("%s lost acknowledgement %v: %v", edit.name, ids, got)
+					}
+				} else if seen.Run.Acknowledged != 0 || len(got) != 1 || got[0] == ids[0] {
+					t.Errorf("%s kept acknowledgement %v: %v", edit.name, ids, got)
+				}
 			}
 		})
 	}
