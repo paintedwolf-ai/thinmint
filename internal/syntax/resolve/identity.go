@@ -41,13 +41,28 @@ type Identity struct {
 	Writes     []syntax.Node // members, as in m.now = f, that give the same name another value
 	Placed     []Assumption  // Definite: what the full name relies on, and nothing else does
 
-	from   origin
-	itself bool // a class as it is, and not an object of it
+	from  origin
+	flags identityFlags // itself, certain, silent
 
 	also  []route // Definite: other names that lead to Decl
 	style style
 	space *space // the package or namespace that Decl is a part of
 	dir   string // a directory that is a package without a file of its own
+}
+
+type identityFlags uint8
+
+const (
+	flagItself  identityFlags = 1 << iota // a class as it is, and not an object of it
+	flagCertain                           // the file has the name whatever part of its code ran
+	flagSilent                            // neither the file nor a file whose names it takes writes the name
+)
+
+func itselfFlag(on bool) identityFlags {
+	if on {
+		return flagItself
+	}
+	return 0
 }
 
 // Binding is one variable. It is comparable, and the same for every read and

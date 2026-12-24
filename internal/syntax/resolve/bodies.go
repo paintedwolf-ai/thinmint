@@ -128,17 +128,21 @@ func (q *query) bodies(n syntax.Node, id Identity) (fns []syntax.Node, complete 
 			of = q.holder(object)
 		}
 	case home.Kind() == syntax.Class && home.Attr(syntax.AttrForm) != "namespace" && !slices.Contains(asks.rules.MemberSelf.Base, n.Name()):
-		of = Identity{Outcome: Definite, Decl: home, from: current, itself: f.static(&decl{node: id.Decl, from: id.Decl})}
+		var flags identityFlags
+		if f.static(&decl{node: id.Decl, from: id.Decl}) {
+			flags = flagItself
+		}
+		of = Identity{Outcome: Definite, Decl: home, from: current, flags: flags}
 	default:
 		return one, true
 	}
-	if of.Outcome != Definite || of.Decl.Kind() != syntax.Class || of.itself && of.from != current || of.from == made {
+	if of.Outcome != Definite || of.Decl.Kind() != syntax.Class || of.flags&flagItself != 0 && of.from != current || of.from == made {
 		return one, !open
 	}
 	h := q.heirs()
 	complete = !h.loose[asks.tree.Surface()] && (of.from == current || f.rules.MemberOpen != language.Yes && !open)
 	for _, class := range append([]syntax.Node{of.Decl}, h.of[of.Decl]...) {
-		steps := q.sided(class, of.itself)
+		steps := q.sided(class, of.flags&flagItself != 0)
 		for _, s := range steps {
 			q.relied.Add(s.assumed...)
 		}

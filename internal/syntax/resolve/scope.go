@@ -261,7 +261,9 @@ func (w walker) table(n syntax.Node, at place) {
 	}
 	switch up := n.Parent(); up.Kind() {
 	case syntax.OperatorNode:
-		return
+		if ops := up.Ops(); len(ops) == 1 && (ops[0] == syntax.OpIn || ops[0] == syntax.OpNotIn || ops[0] == syntax.OpEq || ops[0] == syntax.OpNe) {
+			return
+		}
 	case syntax.Index:
 		if by, _ := target(up); !by.Valid() {
 			return
