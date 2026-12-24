@@ -30,7 +30,7 @@ func (q typing) established(n syntax.Node) Identity {
 			return q.around(f, n).identity()
 		}
 		if class := q.selfClass(f, n); class.Valid() {
-			return Identity{Outcome: Definite, Decl: class, from: current, itself: f.isSelf(n) && f.staticAt(n)}
+			return Identity{Outcome: Definite, Decl: class, from: current, flags: itselfFlag(f.isSelf(n) && f.staticAt(n))}
 		}
 		if f.reopens() && n.Kind() == syntax.Member && n.One(syntax.PartName).Name() == f.rules.Construct.Member {
 			return q.created(f, n)
