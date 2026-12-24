@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"path"
 	"slices"
+	"sync"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
@@ -226,13 +227,30 @@ func (e *engine) declareAll(items []syntax.Node, s *scope, m mark) {
 	}
 }
 
+// wildcard resolves a provider name in the importing module. Overlapping
+// discovery walks ask the same top-level question. Keep only the declaration
+// and certainty, leaving each import's own assumptions and ordering to adopt.
+func (s *Scan) wildcard(module syntax.Node, name string) (syntax.Node, bool) {
+	key := struct {
+		module syntax.Node
+		name   string
+	}{module, name}
+	lookup, ok := s.wildcards.Load(key)
+	if !ok {
+		lookup, _ = s.wildcards.LoadOrStore(key, sync.OnceValues(func() (syntax.Node, bool) {
+			id := s.program.Named(resolve.Identity{Outcome: resolve.Definite, Decl: module}, name)
+			return id.Decl, id.Outcome != resolve.Unknown
+		}))
+	}
+	return lookup.(func() (syntax.Node, bool))()
+}
+
 // adopt adds the providers that an import binds in a file, where the framework
 // looks for them among the names of the file.
 func (e *engine) adopt(n syntax.Node, s *scope, m mark) {
 	if s.kind != inFile {
 		return
 	}
-	here := resolve.Identity{Outcome: resolve.Definite, Decl: s.node}
 	take := func(of syntax.Node, as string, relied []resolve.Assumption) {
 		for _, d := range e.fileScope(of.Tree()).providers {
 			if d.decl != of && of.Kind() != syntax.Module || !slices.Contains(d.row.Searched, inFile) {
@@ -243,10 +261,10 @@ func (e *engine) adopt(n syntax.Node, s *scope, m mark) {
 			}
 			d.role, d.mark, d.scope = d.assuming(relied...), m.and(d.mark), s
 			if as == "" { // a wildcard does not bring every name
-				switch id := e.Named(here, declaredName(d.decl)); {
-				case id.Outcome == resolve.Unknown:
+				switch decl, known := e.scan.wildcard(s.node, declaredName(d.decl)); {
+				case !known:
 					d.mark.unsure = true
-				case id.Decl != d.decl:
+				case decl != d.decl:
 					continue
 				}
 			}
