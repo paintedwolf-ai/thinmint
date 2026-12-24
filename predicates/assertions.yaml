@@ -199,6 +199,4 @@ predicates:
     - fact: [text, v]
     - fact: [boolean, v]
     - fact: [size, v]
-    - all:
-      - fact: [literal, v]
-      - fact: [number, v]
+    - fact: [literal, v]
