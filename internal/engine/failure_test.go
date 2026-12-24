@@ -219,14 +219,18 @@ func TestDefectInAComparisonOfTestsCannotGate(t *testing.T) {
       from: %s
       as: group
       where:
-        fact: [%s]
+        exists:
+          from: group.pairs
+          as: pair
+          where:
+            fact: [%s]
     witness: case_matrix
     risk: Test risk.
     advice: Test advice.
 `
 	callsRule := fmt.Sprintf(callsTemplate, "fact: [pure, op]")
 	sound, broken := Registry(), Registry()
-	broken.Facts["accepts_family"] = []string{"Family"}
+	broken.Facts["same_operation"] = []string{"Case"}
 	for scope, c := range map[string]struct {
 		from  string
 		join  func(b, c *graph.Test)
@@ -249,11 +253,11 @@ func TestDefectInAComparisonOfTestsCannotGate(t *testing.T) {
 				c.join(out[1], out[2])
 				return out
 			}
-			whole := analyzedWith(t, sound, callsRule+fmt.Sprintf(together, scope, c.from, "accepts_family, group, argument"), tests(), nil)
+			whole := analyzedWith(t, sound, callsRule+fmt.Sprintf(together, scope, c.from, "same_operation, pair.left, pair.right"), tests(), nil)
 			if len(whole.Run.Errors) != 0 || len(whole.GateFindings(false)) != 3 {
 				t.Fatalf("without a defect: errors %v, gate %v", whole.Run.Errors, whole.GateFindings(false))
 			}
-			r := analyzedWith(t, broken, callsRule+fmt.Sprintf(together, scope, c.from, "accepts_family, group"), tests(), nil)
+			r := analyzedWith(t, broken, callsRule+fmt.Sprintf(together, scope, c.from, "same_operation, pair.left"), tests(), nil)
 			if len(r.Run.Errors) != 1 || !strings.Contains(r.Run.Errors[0].Reason, "comparing the ") || found(r) != found(whole) {
 				t.Fatalf("errors %v, found %q, want one error of the comparison and %q", r.Run.Errors, found(r), found(whole))
 			}
