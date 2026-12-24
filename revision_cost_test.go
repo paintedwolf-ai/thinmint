@@ -77,7 +77,8 @@ import (
 	"example.com/m/helper"
 )
 func TestRows(t *testing.T) {
-	if helper.Bump(1) != helper.Bump(1) {
+	x := helper.Bump(1)
+	if x != x {
 		t.Fatal()
 	}
 }
