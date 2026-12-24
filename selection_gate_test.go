@@ -662,66 +662,64 @@ def test_clean():
 		}
 	})
 
-	t.Run("changed_mixed_go_and_typescript_passes_with_unsupported_diagnostic", func(t *testing.T) {
-		repo, rules := gateRepository(t, map[string]string{
-			"ok_test.go":      cleanGoTest,
-			"web/app.test.ts": tsTest,
-		})
-		writeGateFiles(t, repo, map[string]string{
-			"ok_test.go":      cleanGoTestEdited,
-			"web/app.test.ts": tsTestEdited,
-		})
-		code, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--gate", "--rules-file", rules, "--format", "json", ".")
-		if code != 0 {
-			t.Fatalf("exit %d, want 0\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
-		}
-		r := decodeGateReport(t, out)
-		if r.Run.Tests != 1 || len(r.Run.UnanalyzedPaths) != 0 {
-			t.Fatalf("mixed change with supported Go test must pass gate while reporting ts in unsupported: tests=%d unanalyzed=%+v", r.Run.Tests, r.Run.UnanalyzedPaths)
-		}
-		if len(r.Run.Unsupported) != 1 || r.Run.Unsupported[0].Language != "ts" || r.Run.Unsupported[0].Files != 1 {
-			t.Fatalf("expected 1 changed ts file in run.unsupported, got %+v", r.Run.Unsupported)
-		}
-	})
-
-	t.Run("changed_typescript_alone_in_mixed_repo_scopes_without_failing_gate", func(t *testing.T) {
-		repo, rules := gateRepository(t, map[string]string{
-			"ok_test.go":      cleanGoTest,
-			"web/app.test.ts": tsTest,
-		})
-		writeGateFiles(t, repo, map[string]string{
-			"web/app.test.ts": tsTestEdited,
-		})
-		for _, target := range []struct {
-			label string
-			args  []string
+	t.Run("changed_scope_in_mixed_repository", func(t *testing.T) {
+		statuses := map[string]string{}
+		for _, tc := range []struct {
+			name, goFile string
+			tests, exit  int
 		}{
-			{"explicit_dot", []string{"."}},
-			{"implicit_root", nil},
+			{"supported_and_unsupported", cleanGoTestEdited, 1, 0},
+			{"unsupported_only", cleanGoTest, 0, 0},
+			{"parse_failure_and_unsupported", brokenGoTest, 1, 2},
 		} {
-			t.Run(target.label, func(t *testing.T) {
-				args := append([]string{"scan", "--changed", "HEAD", "--gate", "--rules-file", rules, "--format", "json"}, target.args...)
-				code, out, stderr := runBinary(t, bin, repo, args...)
-				if code != 0 {
-					t.Fatalf("exit %d, want 0\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
-				}
-				r := decodeGateReport(t, out)
-				if r.Run.Tests != 0 || len(r.Run.UnanalyzedPaths) != 0 {
-					t.Fatalf("expected tests=0 and 0 unanalyzed paths, got tests=%d unanalyzed=%+v", r.Run.Tests, r.Run.UnanalyzedPaths)
-				}
-				if len(r.Run.Unsupported) != 1 || r.Run.Unsupported[0].Language != "ts" || r.Run.Unsupported[0].Files != 1 {
-					t.Fatalf("expected 1 changed ts file in run.unsupported, got %+v", r.Run.Unsupported)
-				}
-				if strings.TrimSpace(stderr) == "" {
-					t.Fatalf("expected stderr notice when zero supported tests are selected")
-				}
-				mdArgs := append([]string{"scan", "--changed", "HEAD", "--gate", "--rules-file", rules, "--format", "markdown"}, target.args...)
-				mdCode, mdOut, mdErr := runBinary(t, bin, repo, mdArgs...)
-				if mdCode != 0 {
-					t.Fatalf("markdown exit %d, want 0\nstderr:\n%s", mdCode, mdErr)
-				}
-				if strings.Contains(mdOut, "**passed**") {
-					t.Fatalf("markdown must not present zero selected tests as a passed gate:\n%s", mdOut)
+			t.Run(tc.name, func(t *testing.T) {
+				repo, rules := gateRepository(t, map[string]string{
+					"ok_test.go":      cleanGoTest,
+					"web/app.test.ts": tsTest,
+				})
+				writeGateFiles(t, repo, map[string]string{
+					"ok_test.go":      tc.goFile,
+					"web/app.test.ts": tsTestEdited,
+				})
+				for _, paths := range [][]string{{"."}, nil} {
+					scan := func(format string) (string, string) {
+						t.Helper()
+						args := append([]string{"scan", "--changed", "HEAD", "--gate", "--rules-file", rules, "--format", format}, paths...)
+						code, out, stderr := runBinary(t, bin, repo, args...)
+						if code != tc.exit {
+							t.Fatalf("%v exit %d, want %d\n%s\n%s", args, code, tc.exit, stderr, out)
+						}
+						return out, stderr
+					}
+					out, stderr := scan("json")
+					r := decodeGateReport(t, out)
+					if r.Run.Tests != tc.tests || hasUnanalyzed(r, "ok_test.go") != (tc.exit == 2) || (tc.exit == 0 && len(r.Run.UnanalyzedPaths) != 0) {
+						t.Fatalf("paths=%v tests=%d unanalyzed=%+v", paths, r.Run.Tests, r.Run.UnanalyzedPaths)
+					}
+					if len(r.Run.Unsupported) != 1 || r.Run.Unsupported[0].Language != "ts" || r.Run.Unsupported[0].Files != 1 {
+						t.Fatalf("expected one changed ts file, got %+v", r.Run.Unsupported)
+					}
+					notice := r.Run.NotSupported()[0]
+					if tc.tests == 0 && tc.exit == 0 && strings.Count(stderr, notice) != 1 {
+						t.Fatalf("expected one selection notice on stderr: %q", stderr)
+					}
+					md, mdErr := scan("markdown")
+					if strings.Count(md, "- "+mdEscape(notice)+"\n") != 1 || strings.Contains(mdErr, notice) {
+						t.Fatalf("expected one scope entry in the report: stdout=%q stderr=%q", md, mdErr)
+					}
+					_, after, _ := strings.Cut(md, "**")
+					status, body, ok := strings.Cut(after, "**")
+					if !ok || status == "" || statuses[status] != "" && statuses[status] != tc.name {
+						t.Fatalf("missing or indistinguishable gate result for %s and %s: %s", tc.name, statuses[status], md)
+					}
+					statuses[status] = tc.name
+					if tc.tests == 0 {
+						for line := range strings.Lines(body) {
+							if strings.TrimSpace(line) != "" && !strings.HasPrefix(line, "- ") {
+								t.Fatalf("unexpected verdict after an empty selection: %s", md)
+							}
+						}
+					}
 				}
 			})
 		}
