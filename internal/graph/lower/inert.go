@@ -81,13 +81,14 @@ func (w chooser) harmless(fn syntax.Node) verdict {
 	return yes
 }
 
-// writes says that a table describes a call as output that cannot fail the test.
+// A redirected or captured write can affect a later assertion.
 func (w chooser) writes(n syntax.Node) bool {
 	e, ok := w.Read(w.runners, w.holds, n)
 	if !ok || len(e.Gaps) != 0 || len(e.Steps) != 1 || e.Steps[0].Row == nil || e.Steps[0].Row.Effect != "output" {
 		return false
 	}
-	return !slices.Contains(w.streams, e.Steps[0].Row.Stream)
+	step := e.Steps[0]
+	return step.Row.Stream != "redirected" && !slices.Contains(step.Unknown, "stream") && !slices.Contains(w.streams, step.Row.Stream)
 }
 
 // inert records a comparison that cannot fail the test. Where something looks

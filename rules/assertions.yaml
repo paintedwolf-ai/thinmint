@@ -1695,7 +1695,7 @@ rules:
           EXPECT_EQ(a, b);
         }
 - id: T408
-  title: Comparison cannot fail the test
+  title: Comparison result does not trigger test failure
   scope: test
   severity: medium
   claim: cannot_fail
@@ -1710,8 +1710,8 @@ rules:
             call: [check.dropped_comparison, item]
         - call: [check.observes_production, item]
   witness: source_span
-  risk: This expression does not fail the test, whatever the code under test gives.
-  advice: Assert the comparison with the test framework or fail the test on mismatch.
+  risk: A wrong result can pass here because the test does not use the comparison outcome to signal failure. Evaluating the expression can still raise an error.
+  advice: If the outcome matters, assert it or fail the test on mismatch.
   examples:
   - name: py_match
     surface: py

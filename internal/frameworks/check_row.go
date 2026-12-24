@@ -30,9 +30,9 @@ type CheckRow struct {
 	RuntimeFailure bool `doc:"runtime_failure"` // the program throws independently of a test framework
 
 	SkipWhen     string   `doc:"skip_when" oneof:"true false unknown"`
-	Stream       string   `doc:"stream" oneof:"stdout stderr"` // for effect: output
-	ResultType   string   `doc:"result_type"`                  // the full name of the type of what a call gives, which another table provides
-	Accepts      []string `doc:"accepts"`                      // the failure types that protects handles
+	Stream       string   `doc:"stream" oneof:"stdout stderr redirected"` // for effect: output
+	ResultType   string   `doc:"result_type"`                             // the full name of the type of what a call gives, which another table provides
+	Accepts      []string `doc:"accepts"`                                 // the failure types that protects handles
 	CallsBack    string   `doc:"calls_back" oneof:"once each when"`
 	Receiver     Receiver `doc:"receiver"` // whose members have bare names in the block
 	Constrains   string   `doc:"constrains" oneof:"count some none ended"`
