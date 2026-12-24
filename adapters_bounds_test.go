@@ -47,10 +47,14 @@ func hasAdapterRule(rep engine.Report, testSubstr, ruleID string) bool {
 func TestParsedInterpolationAndAmbientTotality(t *testing.T) {
 	t.Run("python_nonempty_repeat_and_opaque_range_controls", func(t *testing.T) {
 		prod := `import sys
+
 def get_items():
+    return [1, 2, 3]
+
+def get_dynamic():
     return sys.argv[1:]
 `
-		testSrc := `from prod import get_items
+		testSrc := `from prod import get_dynamic, get_items
 
 def test_repeat_nonempty_range_len():
     chunk = 1
@@ -62,13 +66,18 @@ def test_opaque_range_bound_withheld():
     for proto in range(cfg.HIGHEST + 1):
         assert proto >= 0
 
-def test_prod_range_len_still_vacuous():
+def test_prod_nonempty_range_len_cleared():
     xs = get_items()
     for i in range(len(xs)):
         assert xs[i] == 1
 
+def test_prod_range_len_still_vacuous():
+    xs = get_dynamic()
+    for i in range(len(xs)):
+        assert xs[i] == "ok"
+
 def test_range_len_plus_one_not_vacuous():
-    xs = get_items()
+    xs = get_dynamic()
     for i in range(len(xs) + 1):
         assert i >= 0
 `
@@ -94,11 +103,14 @@ def test_shadowed_len_not_proven_nonempty():
 		if hasAdapterRule(findings, "test_opaque_range_bound_withheld", "T621") {
 			t.Errorf("opaque range(cfg.HIGHEST + 1) must withhold instead of firing T621: %+v", findings)
 		}
+		if hasAdapterRule(findings, "test_prod_nonempty_range_len_cleared", "T621") {
+			t.Errorf("nonempty range(len(get_items())) must NOT fire T621: %+v", findings)
+		}
 		if !hasAdapterRule(findings, "test_prod_range_len_still_vacuous", "T621") {
-			t.Errorf("production range(len(get_items())) must still fire T621: %+v", findings)
+			t.Errorf("production range(len(get_dynamic())) must still fire T621: %+v", findings)
 		}
 		if hasAdapterRule(findings, "test_range_len_plus_one_not_vacuous", "T621") {
-			t.Errorf("range(len(get_items()) + 1) must NOT fire T621: %+v", findings)
+			t.Errorf("range(len(get_dynamic()) + 1) must NOT fire T621: %+v", findings)
 		}
 		if !hasAdapterRule(findings, "test_shadowed_len_not_proven_nonempty", "T621") {
 			t.Errorf("shadowed len returning 0 must NOT prove range(len([1]*4)) nonempty: %+v", findings)
@@ -106,52 +118,59 @@ def test_shadowed_len_not_proven_nonempty():
 	})
 
 	t.Run("python_elif_exhaustive_branch_controls", func(t *testing.T) {
-		prod := `import sys
-def work():
-    return len(sys.argv)
-`
-		src := `from prod import work
+		src := `import sys
+
+def work(x):
+    return x
 
 def test_one_elif_exhaustive():
-    y = work()
+    x = len(sys.argv)
+    y = work(x)
     if y == 0:
-        assert y == 0
+        assert x == 0
     elif y < 0:
-        assert y <= 0
+        assert x <= 0
     else:
-        assert y >= 0
+        assert x >= 0
 
 def test_multi_elif_exhaustive():
-    y = work()
+    x = len(sys.argv)
+    y = work(x)
     if y == 0:
-        assert y == 0
+        assert x == 0
     elif y == 1:
-        assert y == 1
+        assert x == 1
     elif y == 2:
-        assert y == 2
+        assert x == 2
     else:
-        assert y > 2
+        assert x > 2
 
 def test_missing_final_else_fires():
-    y = work()
+    x = len(sys.argv)
+    y = work(x)
     if y == 0:
-        assert y == 0
+        assert x == 0
     elif y == 1:
-        assert y == 1
+        assert x == 1
 
 def test_unchecked_middle_elif_with_else_fires():
-    y = work()
+    x = len(sys.argv)
+    y = work(x)
     if y == 0:
-        assert y == 0
+        assert x == 0
     elif y == 1:
         pass
     else:
-        assert y > 1
+        assert x > 1
+
+def test_unresolved_branch_input_withholds(x):
+    y = opaque(x)
+    if y == 0:
+        assert x == 0
+    elif y == 1:
+        assert x == 1
 `
-		findings := scanBundledAdapters(t, map[string]string{
-			"prod.py":               prod,
-			"test_elif_branches.py": src,
-		})
+		findings := scanSnippet(t, "test_elif_branches.py", src)
 		if hasAdapterRule(findings, "test_one_elif_exhaustive", "T622") {
 			t.Errorf("exhaustive if/elif/else must NOT fire T622: %+v", findings)
 		}
@@ -164,14 +183,16 @@ def test_unchecked_middle_elif_with_else_fires():
 		if !hasAdapterRule(findings, "test_unchecked_middle_elif_with_else_fires", "T622") {
 			t.Errorf("unchecked middle elif branch with else check must fire T622: %+v", findings)
 		}
+		if hasAdapterRule(findings, "test_unresolved_branch_input_withholds", "T622") {
+			t.Errorf("unresolved branch input must withhold T622: %+v", findings)
+		}
 	})
 
 	t.Run("loop_repeatability_and_dynamic_controls", func(t *testing.T) {
-		prod := `import sys
-def fetch():
+		src := `import sys
+
+def load_items():
     return sys.argv[1:]
-`
-		src := `from prod import fetch
 
 def test_repeatable_sequence_nested():
     items = [1, 2, 3]
@@ -180,10 +201,10 @@ def test_repeatable_sequence_nested():
             assert i + j >= 0
 
 def test_single_pass_iterator_nested():
-    items = iter(fetch())
+    items = iter(load_items())
     for i in items:
         for j in items:
-            assert i + j >= 0
+            assert i == j
 
 def test_shadowed_iter_withholds_inner_exhaustion():
     def iter(x):
@@ -194,31 +215,36 @@ def test_shadowed_iter_withholds_inner_exhaustion():
             assert i + j >= 0
 
 def test_uncertain_dynamic_nested_withholds_contradiction():
-    items = fetch()
+    items = load_items()
     for i in items:
         for j in items:
-            assert i + j >= 0
+            assert i == j
 
 def test_dynamic_single_loop_still_fires():
+    items = load_items()
+    for i in items:
+        assert i == "ok"
+
+def test_opaque_fetch_withholds():
     items = fetch()
     for i in items:
         assert i >= 0
 `
-		report := scanBundledAdapters(t, map[string]string{
-			"prod.py":                    prod,
-			"test_loop_repeatability.py": src,
-		})
+		report := scanSnippet(t, "test_loop_repeatability.py", src)
 		if hasAdapterRule(report, "test_repeatable_sequence_nested", "T621") {
 			t.Errorf("repeatable sequence literal must NOT fire T621: %+v", report.Groups)
 		}
 		if !hasAdapterRule(report, "test_single_pass_iterator_nested", "T621") {
-			t.Errorf("single-pass iterator iter(fetch()) must fire T621: %+v", report.Groups)
+			t.Errorf("single-pass iterator iter(load_items()) must fire T621: %+v", report.Groups)
 		}
 		if !hasAdapterRule(report, "test_uncertain_dynamic_nested_withholds_contradiction", "T621") {
 			t.Errorf("uncertain dynamic nested loop must still retain outer 0-iteration T621: %+v", report.Groups)
 		}
 		if !hasAdapterRule(report, "test_dynamic_single_loop_still_fires", "T621") {
 			t.Errorf("genuine dynamic input must still fire T621: %+v", report.Groups)
+		}
+		if hasAdapterRule(report, "test_opaque_fetch_withholds", "T621") {
+			t.Errorf("opaque fetch() must withhold T621: %+v", report.Groups)
 		}
 	})
 

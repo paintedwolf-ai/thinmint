@@ -13,10 +13,18 @@ func TestTF07StrongestWeakT703(t *testing.T) {
 		{
 			name: "python cardinality-only check reports T703",
 			files: map[string]string{
-				"norm.py":      "def normalize(xs):\n    return [x.lower() for x in xs]\n",
+				"norm.py":      "def normalize(xs):\n    return [x for x in xs]\n",
 				"test_norm.py": "from norm import normalize\n\ndef test_len():\n    assert len(normalize(['B', 'a'])) == 2\n",
 			},
 			want: true,
+		},
+		{
+			name: "python unresolved element method in producer withholds T703",
+			files: map[string]string{
+				"norm.py":      "def normalize(xs):\n    return [x.lower() for x in xs]\n",
+				"test_norm.py": "from norm import normalize\n\ndef test_len():\n    assert len(normalize(['B', 'a'])) == 2\n",
+			},
+			want: false,
 		},
 		{
 			name: "python type-only check reports T703",
