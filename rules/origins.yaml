@@ -3061,7 +3061,10 @@ rules:
       - not:
           fact: [check_operator, item, inert]
       - any:
-        - call: [check.in_uninvoked_region, test, item]
+        - all:
+          - not:
+              fact: [skipped, test]
+          - call: [check.in_uninvoked_region, test, item]
         - all:
           - complete: test
           - not:
@@ -3074,13 +3077,13 @@ rules:
                   call: [check.helper_under_expected_failure, test, item]
           - not:
               call: [check.runs_at_span, test, item]
-      - exists:
-          from: test.paths
-          as: p
-          where:
-            call: [path.successful, test, p]
+          - exists:
+              from: test.paths
+              as: p
+              where:
+                call: [path.successful, test, p]
   witness: source_span
-  risk: The test can pass without ever executing this check.
+  risk: This check does not execute on any successful path of the test.
   advice: Move the check onto a path the test actually runs, or call the local helper.
   examples:
   - name: py_match
