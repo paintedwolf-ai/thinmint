@@ -40,11 +40,15 @@ func (w closing) uncalled(body syntax.Node) {
 		}
 		w.aside(c, end, "")
 	}
+	// Possible calls run on no modeled path. Closures made while reading
+	// them, including deferred calls, cannot be declared idle by a parent.
+	before := w.closures
 	for i := 0; i < len(w.handed); i++ {
 		if h := w.handed[i]; !h.called { // else its checks have run already
 			w.aside(h, end, "uninvoked")
 		}
 	}
+	w.closures = before
 	w.now = end
 }
 
