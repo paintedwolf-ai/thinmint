@@ -307,7 +307,7 @@ func (w *walker) aside(c *closure, end flow, mayBe string) {
 }
 
 // mayRun says that other code has a function and may call it.
-func (w *walker) mayRun(c *closure, op *graph.Operation) {
+func (w *walker) mayRun(c *closure, op *graph.Operation, supplied *graph.Value) {
 	if w.summary(c.node).acts == no {
 		return
 	}
@@ -316,7 +316,7 @@ func (w *walker) mayRun(c *closure, op *graph.Operation) {
 	if op != nil {
 		// A callback can check what the caller supplies without reading a capture.
 		u.call = op
-		u.reach = append(u.reach, c.value)
+		u.reach = append(u.reach, supplied)
 	}
 	w.unknown(u)
 	if !slices.ContainsFunc(w.handed, func(h *closure) bool { return h.node == c.node }) {

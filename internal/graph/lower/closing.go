@@ -35,7 +35,7 @@ func (w closing) uncalled(body syntax.Node) {
 		}
 		c.read = true
 		if c.escaped || passed[c.value] {
-			w.mayRun(c, nil)
+			w.mayRun(c, nil, nil)
 			continue
 		}
 		w.aside(c, end, "")
