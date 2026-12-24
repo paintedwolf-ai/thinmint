@@ -35,6 +35,7 @@ type leaving struct {
 	flow    flow
 	value   *graph.Value // what is returned or thrown
 	failure failure
+	rethrow bool // re-raises the failure caught by the enclosing handler
 	settled bool // no handler can stop it
 }
 
