@@ -483,7 +483,6 @@ func TestChangedGateDetectsHelperDrivenDiscoveryLoss(t *testing.T) {
 
 func TestCLIGateSemanticsAndMixedChanges(t *testing.T) {
 	bin := buildThinmintBinary(t)
-	rules := writeGateRules(t, t.TempDir())
 
 	const (
 		cleanGoTest = `package demo
@@ -559,7 +558,7 @@ func TestUnresolvedHelper(t *testing.T) {
 	}
 
 	t.Run("explicit_unsupported_file_blocks_gate", func(t *testing.T) {
-		repo := initGitFixture(t, map[string]string{
+		repo, rules := gateRepository(t, map[string]string{
 			"ok_test.go":      cleanGoTest,
 			"web/app.test.ts": tsTest,
 		})
@@ -574,7 +573,7 @@ func TestUnresolvedHelper(t *testing.T) {
 	})
 
 	t.Run("explicit_supported_file_with_partial_discovery_failure_blocks_gate", func(t *testing.T) {
-		repo := initGitFixture(t, map[string]string{
+		repo, rules := gateRepository(t, map[string]string{
 			"tests/test_partial.py": `from missing_base import SharedBase
 
 class TestMissing(SharedBase):
@@ -596,7 +595,7 @@ def test_clean():
 	})
 
 	t.Run("mixed_repo_whole_scan_preserves_useful_default", func(t *testing.T) {
-		repo := initGitFixture(t, map[string]string{
+		repo, rules := gateRepository(t, map[string]string{
 			"ok_test.go":        cleanGoTest,
 			"README.md":         "# demo\n",
 			"scripts/helper.sh": "#!/bin/sh\necho ok\n",
@@ -613,7 +612,7 @@ def test_clean():
 	})
 
 	t.Run("sibling_concealment_explicit_unsupported_blocks_gate", func(t *testing.T) {
-		repo := initGitFixture(t, map[string]string{
+		repo, rules := gateRepository(t, map[string]string{
 			"ok_test.go":      cleanGoTest,
 			"web/app.test.ts": tsTest,
 		})
@@ -628,7 +627,7 @@ def test_clean():
 	})
 
 	t.Run("sibling_concealment_unparsable_supported_file_in_dir_blocks_gate", func(t *testing.T) {
-		repo := initGitFixture(t, map[string]string{
+		repo, rules := gateRepository(t, map[string]string{
 			"pkg/ok_test.go":     cleanGoTest,
 			"pkg/broken_test.go": brokenGoTest,
 		})
@@ -643,7 +642,7 @@ def test_clean():
 	})
 
 	t.Run("changed_mixed_go_and_typescript_passes_with_unsupported_diagnostic", func(t *testing.T) {
-		repo := initGitFixture(t, map[string]string{
+		repo, rules := gateRepository(t, map[string]string{
 			"ok_test.go":      cleanGoTest,
 			"web/app.test.ts": tsTest,
 		})
@@ -665,7 +664,7 @@ def test_clean():
 	})
 
 	t.Run("changed_typescript_alone_blocks_gate", func(t *testing.T) {
-		repo := initGitFixture(t, map[string]string{
+		repo, rules := gateRepository(t, map[string]string{
 			"ok_test.go":      cleanGoTest,
 			"web/app.test.ts": tsTest,
 		})
@@ -686,7 +685,7 @@ def test_clean():
 	})
 
 	t.Run("changed_go_with_unchanged_typescript_passes_gate", func(t *testing.T) {
-		repo := initGitFixture(t, map[string]string{
+		repo, rules := gateRepository(t, map[string]string{
 			"ok_test.go":      cleanGoTest,
 			"web/app.test.ts": tsTest,
 		})
@@ -704,7 +703,7 @@ def test_clean():
 	})
 
 	t.Run("changed_sibling_unparsable_go_test_blocks_gate", func(t *testing.T) {
-		repo := initGitFixture(t, map[string]string{
+		repo, rules := gateRepository(t, map[string]string{
 			"ok_test.go":     cleanGoTest,
 			"broken_test.go": strings.Replace(cleanGoTest, "TestClean", "TestOther", 1),
 		})
@@ -723,7 +722,7 @@ def test_clean():
 	})
 
 	t.Run("local_value_uncertainty_does_not_invalidate_gate", func(t *testing.T) {
-		repo := initGitFixture(t, map[string]string{
+		repo, rules := gateRepository(t, map[string]string{
 			"unresolved_test.go": unresolvedGoTest,
 		})
 		code, out, stderr := runBinary(t, bin, repo, "scan", "--gate", "--rules-file", rules, "--format", "json", ".")
