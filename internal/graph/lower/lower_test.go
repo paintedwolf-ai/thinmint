@@ -642,7 +642,7 @@ def test_a():
 				// is created for the single unknown_run escape event.
 				lostCalls := 0
 				for _, v := range got.Values {
-					if v.Raw == "calls" && v.PossibleWriter != nil {
+					if v.Raw == "calls" && v.PossibleWriter == lhs.PossibleWriter {
 						lostCalls++
 					}
 				}
