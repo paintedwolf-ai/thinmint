@@ -550,15 +550,11 @@ func TestHandlePassedToUnresolvedExternal(t *testing.T) {
 // effect once (no duplicate Test.Record or mayLeave entries), while preserving
 // earlier independent checks.
 func TestUnfollowedHandleCallRecordedOnce(t *testing.T) {
-	const handle = "what a call does with the handle of the test is not known"
-	for name, tc := range map[string]struct {
-		call   string
-		reason string
-	}{
-		"direct unresolved handle call": {"unknownHelper(t)", handle},
-		"production helper with handle": {"mustCheck(t)", "unresolved call"},
+	for name, call := range map[string]string{
+		"direct unresolved handle call": "unknownHelper(t)",
+		"production helper with handle": "mustCheck(t)",
 	} {
-		body := "defer func() { recover() }()\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}\n\t" + tc.call
+		body := "defer func() { recover() }()\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}\n\t" + call
 		for target, src := range map[string]string{
 			"TestTotal":     body,
 			"TestTotal/one": "t.Run(\"one\", func(t *testing.T) {\n\t" + body + "\n\t})",
@@ -572,16 +568,17 @@ func TestUnfollowedHandleCallRecordedOnce(t *testing.T) {
 			if len(x.Checks) != 1 {
 				t.Errorf("%s, %s: expected 1 preserved earlier check, got %d", name, target, len(x.Checks))
 			}
-			var site graph.Span
-			unknownsAtSite := 0
+			var declUnknowns []*graph.Unknown
 			for _, u := range x.Unknowns {
-				if u.Reason == tc.reason {
-					site = u.Site
+				if u.Extent == graph.DeclarationExtent && u.MayCheck && u.MayExit && u.Call != nil {
+					declUnknowns = append(declUnknowns, u)
 				}
 			}
-			if site == (graph.Span{}) {
-				t.Fatalf("%s, %s: missing unknown %q in %+v", name, target, tc.reason, x.Unknowns)
+			if len(declUnknowns) != 1 {
+				t.Fatalf("%s, %s: expected 1 DeclarationExtent call unknown, got %d (%+v)", name, target, len(declUnknowns), x.Unknowns)
 			}
+			site := declUnknowns[0].Site
+			unknownsAtSite := 0
 			for _, u := range x.Unknowns {
 				if u.Site == site {
 					unknownsAtSite++
