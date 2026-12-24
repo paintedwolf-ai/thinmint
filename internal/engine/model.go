@@ -11,6 +11,7 @@ import (
 // separately evaluated expressions that happen to have the same spelling.
 type arena struct {
 	comparison       *change
+	written          map[*graph.Value]bool
 	iterations       map[*graph.Loop]iterationProof
 	indexed          map[*graph.Test]map[*graph.Operation]*operationInsight
 	open             map[*graph.Test][]*graph.Unknown

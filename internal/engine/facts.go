@@ -373,7 +373,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			return query.False
 		case "lost_oracle":
-			return lostOracle(v, other.(*graph.Check))
+			return a.lostOracle(v, other.(*graph.Check))
 		case "independently_constrains", "observes_effect":
 			return a.relation(v, other.(*graph.Operation), name)
 		}
