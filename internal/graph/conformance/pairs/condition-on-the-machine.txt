@@ -1,9 +1,10 @@
-obligation: "A condition that depends on the machine that runs the test can skip every check there. A condition on a value of the test cannot."
+obligation: "A wrong production result can disable its own check. A machine setting does not demonstrate that counterexample."
 pairs:
 - surface: py
   rule: T622
   positive:
     expect: [match]
+    value: 'branch value != "fast" = false, no modeled checks'
   control:
     expect: [clear]
   unknown:
@@ -12,77 +13,90 @@ pairs:
   rule: T622
   positive:
     expect: [match]
+    value: 'branch value != "fast" = false, no modeled checks'
   control:
     expect: [clear]
   unknown:
     expect: [unknown]
+-- py/positive/mode.py --
+def mode():
+    return "safe"
 -- py/positive/test_a.py --
-import os
-import sys
+from mode import mode
 
 
 def test_a():
-    if sys.platform == "win32" or os.environ["MODE"] == "fast":
-        return
-    assert compute() == 1
+    value = mode()
+    if value != "fast":
+        assert value == "safe"
+-- py/control/mode.py --
+def mode():
+    return "safe"
 -- py/control/test_a.py --
+import os
+from mode import mode
+
+
 def test_a():
-    mode = "slow"
-    if mode == "fast":
+    value = mode()
+    if os.environ.get("MODE") == "fast":
         return
-    assert compute() == 1
+    assert value == "safe"
 -- py/unknown/test_a.py --
-from settings import *
+from settings import mode
 
 
 def test_a():
-    if mode() == "fast":
-        return
-    assert compute() == 1
--- go/positive/a_test.go --
+    value = mode()
+    if value != "fast":
+        assert value == "safe"
+-- go/positive/mode.go --
 package a
 
-import (
-	"os"
-	"testing"
-)
-
-func TestA(t *testing.T) {
-	if os.Getenv("MODE") == "fast" {
-		return
-	}
-	if compute() != 1 {
-		t.Fatal()
-	}
-}
--- go/control/a_test.go --
+func mode() string { return "safe" }
+-- go/positive/a_test.go --
 package a
 
 import "testing"
 
 func TestA(t *testing.T) {
-	mode := "slow"
-	if mode == "fast" {
-		return
-	}
-	if compute() != 1 {
-		t.Fatal()
-	}
+    value := mode()
+    if value != "fast" {
+        if value != "safe" { t.Fatal() }
+    }
+}
+-- go/control/mode.go --
+package a
+
+func mode() string { return "safe" }
+-- go/control/a_test.go --
+package a
+
+import (
+    "os"
+    "testing"
+)
+
+func TestA(t *testing.T) {
+    value := mode()
+    if os.Getenv("MODE") == "fast" {
+        return
+    }
+    if value != "safe" {
+        t.Fatal()
+    }
 }
 -- go/unknown/a_test.go --
 package a
 
 import (
-	"testing"
-
-	. "example.com/settings"
+    "testing"
+    "example.com/settings"
 )
 
 func TestA(t *testing.T) {
-	if mode() == "fast" {
-		return
-	}
-	if compute() != 1 {
-		t.Fatal()
-	}
+    value := settings.Mode()
+    if value != "fast" {
+        if value != "safe" { t.Fatal() }
+    }
 }

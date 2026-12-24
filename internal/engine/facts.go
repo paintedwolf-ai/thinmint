@@ -347,8 +347,8 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return predicate.eval(candidate)
-		case "complementary":
-			return complementary(v, other.(*graph.Value))
+		case "guard_conflict":
+			return guardConflict(v, other.(*graph.Path))
 		case "same_span":
 			chk := other.(*graph.Check)
 			return truth(v != nil && chk != nil && v.Span.Path != "" && v.Span == chk.Span)
@@ -570,8 +570,16 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return query.Unknown
 		}
 		switch name {
+		case "opposite_branches":
+			w := other.(*graph.Path)
+			for _, p := range []*graph.Path{v, w} {
+				if p.Guard == nil || p.Guard.Unknown || !completeTurns(p) {
+					return query.Unknown
+				}
+			}
+			return truth(v.Guard == w.Guard && v.TookThen != w.TookThen)
 		case "branches_decided":
-			if v.Guard != nil || v.GuardIncomplete || v.Construct || v.Merged || v.MayCatch || len(v.Doubted) != 0 {
+			if v.Guard != nil || !completeTurns(v) {
 				return query.Unknown
 			}
 			return query.True
@@ -634,9 +642,6 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 			return a.depends(from, v)
 		}
 		return query.True
-	}
-	if name == "ambient" {
-		return a.ambient(v, map[*graph.Value]bool{})
 	}
 	if name == "production_value" {
 		return ofProduction(v, map[*graph.Value]bool{})

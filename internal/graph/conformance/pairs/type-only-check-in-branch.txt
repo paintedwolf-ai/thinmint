@@ -14,74 +14,42 @@ import { expect, test } from "vitest";
 import { expectTypeOf } from "vitest";
 import { parse } from "./prod";
 
-test("runs", async () => {
+test("runs", () => {
   const r = parse("a");
-  if (r.ok) {
-    expectTypeOf(r.value).toEqualTypeOf<string>();
+  if (r === "") {
+    expectTypeOf(r).toEqualTypeOf<string>();
   } else {
-    expect(r.error).toBe(1);
+    expect(r).toBe("a");
   }
 });
 -- ts/positive/prod.ts --
-export function compute(x: number): number { return x + 1; }
-export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
-export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
--- ts/positive/queue.ts --
-export class Queue {
-  constructor(private items: any[]) {}
-  take(v: number): any {
-    const next = this.items.shift();
-    return typeof next === "function" ? next(v) : next;
-  }
-}
+export function parse(s: string): string { return s.trim(); }
 -- ts/control/a.test.ts --
 import { expect, test } from "vitest";
-import { expectTypeOf } from "vitest";
 import { parse } from "./prod";
 
-test("runs", async () => {
+test("runs", () => {
   const r = parse("a");
-  if (r.ok) {
-    void r.value;
+  if (r === "") {
+    void r;
   } else {
-    expect(r.error).toBe(1);
+    expect(r).toBe("a");
   }
 });
 -- ts/control/prod.ts --
-export function compute(x: number): number { return x + 1; }
-export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
-export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
--- ts/control/queue.ts --
-export class Queue {
-  constructor(private items: any[]) {}
-  take(v: number): any {
-    const next = this.items.shift();
-    return typeof next === "function" ? next(v) : next;
-  }
-}
+export function parse(s: string): string { return s.trim(); }
 -- ts/unknown/a.test.ts --
 import { expect, test } from "vitest";
-import { expectTypeOf } from "vitest";
 import { verify } from "lib";
 import { parse } from "./prod";
 
-test("runs", async () => {
+test("runs", () => {
   const r = parse("a");
-  if (r.ok) {
-    verify(r.value);
+  if (r === "") {
+    verify(r);
   } else {
-    expect(r.error).toBe(1);
+    expect(r).toBe("a");
   }
 });
 -- ts/unknown/prod.ts --
-export function compute(x: number): number { return x + 1; }
-export function parse(s: string): any { return s ? { ok: true, value: s } : { ok: false, error: 1 }; }
-export function start(hooks: { onDone(v: number): void }): void { hooks.onDone(compute(1)); }
--- ts/unknown/queue.ts --
-export class Queue {
-  constructor(private items: any[]) {}
-  take(v: number): any {
-    const next = this.items.shift();
-    return typeof next === "function" ? next(v) : next;
-  }
-}
+export function parse(s: string): string { return s.trim(); }

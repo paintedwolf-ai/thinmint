@@ -1,16 +1,14 @@
-obligation: "A name used as a guard settles nothing until it resolves to a value that does not come from the checked result."
+obligation: "A named guard can let a wrong result pass. When skipping the check already guarantees its expectation, the same claim fails."
 pairs:
 - surface: py
   rule: T622
   positive:
     expect: [match]
-    note: "a name settles nothing until it resolves to a value that does not derive from the checked result"
+    value: 'branch shop.tax(5) != 1 = false, no modeled checks'
   control:
     expect: [clear]
-    note: "a name settles nothing until it resolves to a value that does not derive from the checked result"
   unknown:
     expect: [unknown]
-    note: "a name settles nothing until it resolves to a value that does not derive from the checked result"
 -- py/positive/shop.py --
 def price(x):
     return x * 2
@@ -28,7 +26,7 @@ import shop
 
 def test_price():
     r = shop.price(5)
-    flag = shop.tax(5) > 1
+    flag = shop.tax(5) != 1
     if flag:
         assert r == 10
 -- py/control/shop.py --
