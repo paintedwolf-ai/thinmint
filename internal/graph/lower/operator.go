@@ -149,15 +149,12 @@ func (w operators) binary(n syntax.Node, op syntax.Operator, left, right *graph.
 // repeatList matches a list or tuple literal multiplied by a non-negative
 // integer literal, as in [chunk] * 4.
 func (w *knowledge) repeatList(left, right *graph.Value) (list *graph.Value, count int, ok bool) {
-	isSeq := func(v *graph.Value) bool {
-		return v != nil && v.Kind == collectionKind && (v.Name == "list" || v.Name == "tuple")
-	}
-	if isSeq(left) && w.isInteger(right) {
+	if sequenceLiteral(left) && w.isInteger(right) {
 		if n, good := w.whole(right); good && n >= 0 {
 			return left, n, true
 		}
 	}
-	if isSeq(right) && w.isInteger(left) {
+	if sequenceLiteral(right) && w.isInteger(left) {
 		if n, good := w.whole(left); good && n >= 0 {
 			return right, n, true
 		}
