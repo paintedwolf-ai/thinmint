@@ -571,7 +571,7 @@ func lowerCheckOnSubject(c *graph.Check, subject *graph.Value) (constraint, bool
 			return constraint{}, false
 		}
 		boolNum := surfaceBoolIsNumber(surface)
-		if graph.SameView(c.Operands[0], subject) {
+		if c.Operands[0] == subject {
 			op := "type"
 			if c.Variant == "negated" {
 				op = "not_type"
@@ -579,7 +579,7 @@ func lowerCheckOnSubject(c *graph.Check, subject *graph.Value) (constraint, bool
 			return constraint{op: op, want: answer{Kind: k}, boolIsNumber: boolNum}, true
 		}
 		if c.Operands[0] != nil && c.Operands[0].Kind == "member" && c.Operands[0].Name != "" &&
-			len(c.Operands[0].Args) > 0 && graph.SameView(c.Operands[0].Args[0], subject) {
+			len(c.Operands[0].Args) > 0 && c.Operands[0].Args[0] == subject {
 			op := "field_type"
 			if c.Variant == "negated" {
 				op = "not_field_type"
@@ -589,7 +589,7 @@ func lowerCheckOnSubject(c *graph.Check, subject *graph.Value) (constraint, bool
 		return constraint{}, false
 	}
 	if len(c.Operands) == 2 && c.Variant != "negated" {
-		if s0 := graph.SizeOf(c.Operands[0]); s0 != nil && graph.SameView(s0, subject) {
+		if s0 := graph.SizeOf(c.Operands[0]); s0 != nil && s0 == subject {
 			if op, ok := sizeConstraintOp(c.Kind); ok {
 				if n, ok := literal(c.Operands[1]); ok && n.Kind == "number" {
 					return constraint{op: op, want: n}, true
@@ -597,7 +597,7 @@ func lowerCheckOnSubject(c *graph.Check, subject *graph.Value) (constraint, bool
 			}
 			return constraint{}, false
 		}
-		if s1 := graph.SizeOf(c.Operands[1]); s1 != nil && graph.SameView(s1, subject) {
+		if s1 := graph.SizeOf(c.Operands[1]); s1 != nil && s1 == subject {
 			if op, ok := sizeConstraintOp(flipComparison(c.Kind)); ok {
 				if n, ok := literal(c.Operands[0]); ok && n.Kind == "number" {
 					return constraint{op: op, want: n}, true
@@ -607,7 +607,7 @@ func lowerCheckOnSubject(c *graph.Check, subject *graph.Value) (constraint, bool
 		}
 	}
 	v, p, ok := lower(c)
-	if !ok || !graph.SameView(v, subject) {
+	if !ok || v != subject {
 		return constraint{}, false
 	}
 	return p, true
@@ -719,7 +719,7 @@ func replayConstraintObservation(a *arena, v *constraintObservation) (answer, re
 
 // operandTouchesSubject reports whether v touches subject along the indexed
 // value-flow graph (a.incoming):
-//   - query.True if v reaches subject directly, via SameView/SizeOf, or via a.incoming;
+//   - query.True if v reaches subject directly, through its size, or via a.incoming;
 //   - query.Unknown if v's backward flow slice hits a function value, an unknown node that
 //     is not a proven shared input ancestor of subject, or (when opaqueUnresolvedCalls
 //     is true) an unresolved call that is not a proven dataflow ancestor of subject;
@@ -728,10 +728,10 @@ func operandTouchesSubject(a *arena, v, subject *graph.Value, opaqueUnresolvedCa
 	if v == nil || subject == nil {
 		return query.False
 	}
-	if graph.SameView(v, subject) {
+	if v == subject {
 		return query.True
 	}
-	if sz := graph.SizeOf(v); sz != nil && graph.SameView(sz, subject) {
+	if sz := graph.SizeOf(v); sz != nil && sz == subject {
 		return query.True
 	}
 	seen := map[*graph.Value]bool{}

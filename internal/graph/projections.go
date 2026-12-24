@@ -14,11 +14,6 @@ func ProjectionBase(v *Value) *Value {
 	return nil
 }
 
-// SameView requires the same conversion, binding and effect epoch.
-func SameView(x, y *Value) bool {
-	return x == y || x.textView && y.textView && x.epoch == y.epoch && x.Args[0] == y.Args[0] && !x.Args[0].Unknown
-}
-
 // SizeOf returns the underlying value of a lowered size projection.
 func SizeOf(v *Value) *Value {
 	if v == nil || v.Unknown || v.Origin != nil && v.Origin.Target != "" {
