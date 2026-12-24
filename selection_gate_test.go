@@ -483,7 +483,6 @@ func TestChangedGateDetectsHelperDrivenDiscoveryLoss(t *testing.T) {
 
 func TestCLIGateSemanticsAndMixedChanges(t *testing.T) {
 	bin := buildThinmintBinary(t)
-	rules := writeGateRules(t, t.TempDir())
 
 	const (
 		cleanGoTest = `package demo
@@ -536,6 +535,20 @@ func TestUnresolvedHelper(t *testing.T) {
 	)
 
 	hasUnanalyzed := func(r engine.Report, wantPath, wantReasonSub string) bool {
+		seenPaths := map[string]bool{}
+		for _, u := range r.Run.UnanalyzedPaths {
+			if seenPaths[u.Path] {
+				t.Errorf("duplicate unanalyzed_paths entry for %q: %+v", u.Path, r.Run.UnanalyzedPaths)
+			}
+			seenPaths[u.Path] = true
+		}
+		seenWarnings := map[string]bool{}
+		for _, w := range r.Run.Warnings {
+			if seenWarnings[w] {
+				t.Errorf("duplicate warning line %q: %+v", w, r.Run.Warnings)
+			}
+			seenWarnings[w] = true
+		}
 		for _, u := range r.Run.UnanalyzedPaths {
 			if u.Path == wantPath && (wantReasonSub == "" || strings.Contains(u.Reason, wantReasonSub)) {
 				return true
@@ -545,7 +558,7 @@ func TestUnresolvedHelper(t *testing.T) {
 	}
 
 	t.Run("explicit_unsupported_file_blocks_gate", func(t *testing.T) {
-		repo := initGitFixture(t, map[string]string{
+		repo, rules := gateRepository(t, map[string]string{
 			"ok_test.go":      cleanGoTest,
 			"web/app.test.ts": tsTest,
 		})
@@ -560,7 +573,7 @@ func TestUnresolvedHelper(t *testing.T) {
 	})
 
 	t.Run("explicit_supported_file_with_partial_discovery_failure_blocks_gate", func(t *testing.T) {
-		repo := initGitFixture(t, map[string]string{
+		repo, rules := gateRepository(t, map[string]string{
 			"tests/test_partial.py": `from missing_base import SharedBase
 
 class TestMissing(SharedBase):
@@ -582,7 +595,7 @@ def test_clean():
 	})
 
 	t.Run("mixed_repo_whole_scan_preserves_useful_default", func(t *testing.T) {
-		repo := initGitFixture(t, map[string]string{
+		repo, rules := gateRepository(t, map[string]string{
 			"ok_test.go":        cleanGoTest,
 			"README.md":         "# demo\n",
 			"scripts/helper.sh": "#!/bin/sh\necho ok\n",
@@ -599,7 +612,7 @@ def test_clean():
 	})
 
 	t.Run("sibling_concealment_explicit_unsupported_blocks_gate", func(t *testing.T) {
-		repo := initGitFixture(t, map[string]string{
+		repo, rules := gateRepository(t, map[string]string{
 			"ok_test.go":      cleanGoTest,
 			"web/app.test.ts": tsTest,
 		})
@@ -614,7 +627,7 @@ def test_clean():
 	})
 
 	t.Run("sibling_concealment_unparsable_supported_file_in_dir_blocks_gate", func(t *testing.T) {
-		repo := initGitFixture(t, map[string]string{
+		repo, rules := gateRepository(t, map[string]string{
 			"pkg/ok_test.go":     cleanGoTest,
 			"pkg/broken_test.go": brokenGoTest,
 		})
@@ -628,8 +641,8 @@ def test_clean():
 		}
 	})
 
-	t.Run("changed_mixed_go_and_typescript_blocks_gate", func(t *testing.T) {
-		repo := initGitFixture(t, map[string]string{
+	t.Run("changed_mixed_go_and_typescript_passes_with_unsupported_diagnostic", func(t *testing.T) {
+		repo, rules := gateRepository(t, map[string]string{
 			"ok_test.go":      cleanGoTest,
 			"web/app.test.ts": tsTest,
 		})
@@ -638,20 +651,20 @@ def test_clean():
 			"web/app.test.ts": tsTestEdited,
 		})
 		code, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--gate", "--rules-file", rules, "--format", "json", ".")
-		if code != 2 {
-			t.Fatalf("exit %d, want 2\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
+		if code != 0 {
+			t.Fatalf("exit %d, want 0\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
 		}
 		r := decodeGateReport(t, out)
-		if !hasUnanalyzed(r, "web/app.test.ts", "not supported yet") {
-			t.Fatalf("expected changed web/app.test.ts in unanalyzed_paths, got %+v", r.Run.UnanalyzedPaths)
+		if r.Run.Tests != 1 || len(r.Run.UnanalyzedPaths) != 0 {
+			t.Fatalf("mixed change with supported Go test must pass gate while reporting ts in unsupported: tests=%d unanalyzed=%+v", r.Run.Tests, r.Run.UnanalyzedPaths)
 		}
-		if len(r.Run.Unsupported) != 1 || r.Run.Unsupported[0].Language != "ts" {
-			t.Fatalf("expected ts in run.unsupported, got %+v", r.Run.Unsupported)
+		if len(r.Run.Unsupported) != 1 || r.Run.Unsupported[0].Language != "ts" || r.Run.Unsupported[0].Files != 1 {
+			t.Fatalf("expected 1 changed ts file in run.unsupported, got %+v", r.Run.Unsupported)
 		}
 	})
 
 	t.Run("changed_typescript_alone_blocks_gate", func(t *testing.T) {
-		repo := initGitFixture(t, map[string]string{
+		repo, rules := gateRepository(t, map[string]string{
 			"ok_test.go":      cleanGoTest,
 			"web/app.test.ts": tsTest,
 		})
@@ -663,13 +676,16 @@ def test_clean():
 			t.Fatalf("exit %d, want 2\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
 		}
 		r := decodeGateReport(t, out)
-		if !hasUnanalyzed(r, "web/app.test.ts", "not supported yet") {
-			t.Fatalf("expected changed web/app.test.ts in unanalyzed_paths, got %+v", r.Run.UnanalyzedPaths)
+		if !hasUnanalyzed(r, ".", "not supported yet") {
+			t.Fatalf("expected '.' in unanalyzed_paths when diff is entirely outside supported languages, got %+v", r.Run.UnanalyzedPaths)
+		}
+		if len(r.Run.Unsupported) != 1 || r.Run.Unsupported[0].Language != "ts" {
+			t.Fatalf("expected ts in run.unsupported, got %+v", r.Run.Unsupported)
 		}
 	})
 
 	t.Run("changed_go_with_unchanged_typescript_passes_gate", func(t *testing.T) {
-		repo := initGitFixture(t, map[string]string{
+		repo, rules := gateRepository(t, map[string]string{
 			"ok_test.go":      cleanGoTest,
 			"web/app.test.ts": tsTest,
 		})
@@ -687,7 +703,7 @@ def test_clean():
 	})
 
 	t.Run("changed_sibling_unparsable_go_test_blocks_gate", func(t *testing.T) {
-		repo := initGitFixture(t, map[string]string{
+		repo, rules := gateRepository(t, map[string]string{
 			"ok_test.go":     cleanGoTest,
 			"broken_test.go": strings.Replace(cleanGoTest, "TestClean", "TestOther", 1),
 		})
@@ -706,7 +722,7 @@ def test_clean():
 	})
 
 	t.Run("local_value_uncertainty_does_not_invalidate_gate", func(t *testing.T) {
-		repo := initGitFixture(t, map[string]string{
+		repo, rules := gateRepository(t, map[string]string{
 			"unresolved_test.go": unresolvedGoTest,
 		})
 		code, out, stderr := runBinary(t, bin, repo, "scan", "--gate", "--rules-file", rules, "--format", "json", ".")
