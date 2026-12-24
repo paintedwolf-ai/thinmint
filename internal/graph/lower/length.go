@@ -5,11 +5,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
-// A function summary cannot assume the type of a future argument.
-func builtinSizeLiteral(n syntax.Node) bool {
-	return n.Valid() && (n.Kind() == syntax.Collection || n.Kind() == syntax.Literal && n.Literal().Form == "text")
-}
-
 // A mutation can change a collection's length without changing its type.
 func (w *knowledge) builtinSizeReceiver(v *graph.Value) bool {
 	if v == nil || v.Unknown {
