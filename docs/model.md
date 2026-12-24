@@ -11,7 +11,7 @@ Every adapter lowers inert source into a small set of primitive entities and rel
 | `Exit` | A control-flow transfer leaving a region: `return`, `throw`, `fail`, `skip`, `break`, or `continue`. |
 | `Operation`, `Check` | Invocations of local helpers, production definitions, doubles, or framework checks (bound through [framework tables](frameworks.md)). |
 | `Value` | Literals, parameters, bindings, projections, and call results with provenance and direct value dependencies (`Receiver`, `Args`, `Deps`). |
-| `Effect` | A state mutation, mock configuration, or interaction observable across calls. |
+| `Effect` | A write by an operation. Its subject is present when the analysis can identify a single target value. |
 | `Unknown` | A first-class limitation with `Reason`, `Site`, `Extent` (`call`, `variable`, `construct`, `declaration`), optional `Call`, and `Reach` values. |
 
 The engine constructs query-time views over these lowered facts: `Slice` (backward value-flow slice of a check), `ConstraintObservation` (link between an operation and a check on its result), `Family` and `CasePair` (comparable test cases), and `Change` and `Loss` (revision comparisons).

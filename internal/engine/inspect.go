@@ -246,7 +246,7 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 				kind:  "Effect",
 				index: effectIdx,
 				label: effectLabel(e),
-				role:  e.Kind,
+				role:  "write",
 				sig:   effectSignature(e, op),
 				span:  sp,
 				node:  a.wrap(e),
@@ -684,16 +684,13 @@ func loopSignature(l *graph.Loop) string {
 
 func effectLabel(e *graph.Effect) string {
 	if e.Subject != nil && valueLabel(e.Subject) != "" {
-		return fmt.Sprintf("%s(%s)", e.Kind, valueLabel(e.Subject))
+		return fmt.Sprintf("write(%s)", valueLabel(e.Subject))
 	}
-	return e.Kind
+	return "write"
 }
 
 func effectSignature(e *graph.Effect, owner *graph.Operation) string {
 	var parts []string
-	if e.Kind != "" {
-		parts = append(parts, "kind="+e.Kind)
-	}
 	if e.Subject != nil {
 		if k := valueRootKey(e.Subject, 0); k != "" {
 			parts = append(parts, "subject="+k)

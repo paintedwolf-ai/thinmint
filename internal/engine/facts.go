@@ -378,9 +378,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return a.relation(v, other.(*graph.Operation), name)
 		}
 	case *graph.Effect:
-		if name == "escapes" {
-			return truth(v.Escapes)
-		}
 		if name == "has_subject" {
 			return truth(v.Subject != nil)
 		}
@@ -635,7 +632,7 @@ func (a *arena) relation(c *graph.Check, op *graph.Operation, name string) query
 	switch name {
 	case "observes_effect":
 		for _, e := range op.Effects {
-			if e.Subject == nil || e.Escapes {
+			if e.Subject == nil {
 				return query.Unknown
 			}
 			sources = append(sources, e.Subject)

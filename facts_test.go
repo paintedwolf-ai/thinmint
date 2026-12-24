@@ -174,7 +174,7 @@ def test_unresolved():
 		if e.Kind == "Effect" {
 			sawEffect = true
 			for _, f := range e.Facts {
-				if f.Name == "has_subject" || f.Name == "escapes" {
+				if f.Name == "has_subject" && f.Truth == query.True {
 					sawObservable = true
 				}
 			}
