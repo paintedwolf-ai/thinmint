@@ -4,10 +4,10 @@ pairs:
   rule: T703
   positive:
     expect: [match]
-    waits: "after the switch: the type of a part in a replay"
+    waits: "the type of a part in a replay"
   control:
     expect: [clear]
-    waits: "after the switch: the type of a part in a replay"
+    waits: "the type of a part in a replay"
   unknown:
     expect: [unknown]
 - surface: ts
@@ -22,7 +22,7 @@ pairs:
   rule: T703
   positive:
     expect: [match]
-    waits: "after the switch: the type of a part in a replay"
+    waits: "the type of a part in a replay"
   control:
     expect: [clear]
   unknown:

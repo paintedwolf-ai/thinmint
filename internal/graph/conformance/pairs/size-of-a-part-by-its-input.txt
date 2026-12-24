@@ -4,10 +4,10 @@ pairs:
   rule: T703
   positive:
     expect: [match]
-    waits: "after the switch: the type of a part in a replay"
+    waits: "the type of a part in a replay"
   control:
     expect: [clear]
-    waits: "after the switch: what an unresolved call gives"
+    waits: "what an unresolved call gives"
   unknown:
     expect: [unknown]
 -- go/positive/prod.go --

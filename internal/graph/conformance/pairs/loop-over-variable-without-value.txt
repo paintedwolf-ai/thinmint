@@ -4,7 +4,7 @@ pairs:
   rule: T621
   positive:
     expect: [match]
-    waits: "after the switch: the zero value of a variable"
+    waits: "the zero value of a variable"
   control:
     expect: [clear]
   unknown:
