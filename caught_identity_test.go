@@ -1,0 +1,68 @@
+package main
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+)
+
+func requireCaughtWitness(t *testing.T, f engine.Finding, route, handler int) {
+	t.Helper()
+	if f.Witness == nil || f.Witness.Type != "feasible_path" {
+		t.Fatalf("missing path evidence for %s", f.ID)
+	}
+	for _, line := range []int{route, handler} {
+		if !slices.ContainsFunc(f.Related, func(s graph.Span) bool { return s.Path == f.Span.Path && s.Line == line }) {
+			t.Fatalf("check at %d lacks related line %d: %+v", f.Span.Line, line, f.Related)
+		}
+	}
+}
+
+func TestCaughtCheckIdentity(t *testing.T) {
+	const start = "def test_result(tmp_path, request):\n"
+	const first = "    try:\n        assert tmp_path.name != 'old'\n    except AssertionError:\n        pass\n"
+	const second = "    try:\n        assert request.node.name != 'ignored'\n    except AssertionError:\n        pass\n"
+	const certain = "    try:\n        assert False\n    except AssertionError:\n        pass\n"
+	for _, tc := range []struct {
+		name, body string
+		lines      []int
+	}{
+		{"independent catches", first + second, []int{3, 7}},
+		{"identical checks", first + first, []int{3, 7}},
+		{"both fail unconditionally", certain + certain, []int{3, 7}},
+		{"second uncaught", first + "    assert request.node.name != 'ignored'\n", []int{3}},
+		{"no successful route", first + "    assert False\n", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := scanBundledForCaught(t, map[string]string{"test_data.py": start + tc.body})
+			var got []int
+			for _, g := range r.Groups {
+				for _, f := range g.Findings {
+					if f.Rule.ID == "T624" {
+						requireCaughtWitness(t, f, f.Span.Line-1, f.Span.Line+1)
+						got = append(got, f.Span.Line)
+					}
+				}
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, tc.lines) {
+				t.Fatalf("caught checks at %v, want %v", got, tc.lines)
+			}
+		})
+	}
+	t.Run("append unrelated check", func(t *testing.T) {
+		base := map[string]string{"test_data.py": start + first}
+		head := map[string]string{"test_data.py": start + first + "    assert request is not None\n"}
+		r := scanRevisions(t, base, head, "T624")
+		ids := findingIDs(r, "T624")
+		if len(ids) != 1 || r.BaseUnknown(r.Groups[0], ids[0]) || r.IsNewFinding(r.Groups[0], ids[0]) {
+			t.Fatalf("changed identity: %v", ids)
+		}
+		ack := mustScan(t, bundledPlanForTests(t), engine.Options{Severity: "low", Rules: []string{"T624"}, Acknowledgements: acknowledge(ids)})
+		if len(ack.Acknowledged) != 1 || len(ack.Groups) != 0 || len(ack.StaleAcknowledgements) != 0 {
+			t.Fatalf("acknowledgement lost: %+v", ack.Acknowledged)
+		}
+	})
+}
