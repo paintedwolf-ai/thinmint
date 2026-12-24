@@ -14,7 +14,7 @@ rules:
   - id: LOST
     title: Lost result
     severity: high
-    claim: admits
+    claim: cannot_fail
     gate: true
     scope: test
     select:
