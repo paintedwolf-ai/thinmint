@@ -267,3 +267,31 @@ func TestRevisionHiddenConsumer(t *testing.T) {
 		t.Fatalf("missing replay for %v", want)
 	}
 }
+
+func TestAwaitedForwarding(t *testing.T) {
+	files := func(check string) map[string]string {
+		return map[string]string{
+			"service.py":      "def step(n): return n+1\nasync def read(n): return step(n)\n",
+			"test_service.py": "import pytest\nfrom service import read\n@pytest.mark.asyncio\nasync def test_value():\n    result = await read(1)\n    assert result " + check + "\n",
+		}
+	}
+	for _, tc := range []struct {
+		check  string
+		weaker bool
+	}{{"> 0", true}, {"== 2", false}} {
+		t.Run(tc.check, func(t *testing.T) {
+			r := scanRevisions(t, files("== 2"), files(tc.check), "T501")
+			if tc.weaker {
+				if len(r.Groups) != 1 || len(r.Groups[0].Findings) != 1 {
+					t.Fatalf("want one replay, got %+v", r.Groups)
+				}
+				f := r.Groups[0].Findings[0]
+				if f.Rule.ID != "T501" || f.Witness == nil || !f.Witness.Validated {
+					t.Fatalf("unverified replay: %+v", f)
+				}
+			} else if len(r.Groups) != 0 {
+				t.Fatalf("unchanged: %+v", r.Groups)
+			}
+		})
+	}
+}

@@ -7,24 +7,45 @@ import (
 )
 
 func TestRC08WitnessCausesAndTextOutput(t *testing.T) {
-	t.Run("T405 un-awaited coroutine names its cause", func(t *testing.T) {
+	t.Run("truth of a pending call and its consumption", func(t *testing.T) {
 		r := lossScan(t, nil, map[string]string{
-			"app.py":      "async def fetch_total(x):\n    return x + 1\n",
-			"test_app.py": "from app import fetch_total\n\ndef test_coro():\n    assert fetch_total(1)\n",
+			"app.py": "async def fetch_total(x):\n    return x + 1\n",
+			"test_app.py": `from app import fetch_total
+import pytest
+
+def test_coro():
+    assert fetch_total(1)
+
+@pytest.mark.asyncio
+async def test_later():
+    pending = fetch_total(1)
+    assert pending
+    assert await pending == 2
+
+@pytest.mark.asyncio
+async def test_result():
+    assert await fetch_total(1)
+`,
 		})
-		if !hasRule(r, "T405") {
-			t.Fatalf("expected T405, got groups=%d", len(r.Groups))
-		}
-		var found bool
+		want := map[string]string{"test_coro": "unawaited_call", "test_later": "always_truthy"}
 		for _, g := range r.Groups {
 			for _, f := range g.Findings {
-				if f.Rule.ID == "T405" && f.Witness != nil && strings.Contains(f.Witness.Value, "coroutine") {
-					found = true
+				if f.Rule.ID != "T405" {
+					continue
 				}
+				cause, ok := want[g.Test]
+				if !ok || f.Witness == nil || f.Witness.Cause != cause {
+					t.Fatalf("%s: unexpected constant %+v", g.Test, f.Witness)
+				}
+				unused := g.Test == "test_coro"
+				if (f.AdviceVariant == "unawaited_call") != unused || unused && f.Witness.CallName != "fetch_total" {
+					t.Fatalf("%s: advice %q, evidence %+v", g.Test, f.AdviceVariant, f.Witness)
+				}
+				delete(want, g.Test)
 			}
 		}
-		if !found {
-			t.Fatalf("expected T405 witness to name un-awaited coroutine, got %+v", r.Groups)
+		if len(want) != 0 || r.Run.Tests != 3 {
+			t.Fatalf("tests=%d, missing %v", r.Run.Tests, want)
 		}
 	})
 
