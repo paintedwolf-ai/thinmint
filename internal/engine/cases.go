@@ -89,7 +89,7 @@ func (edit *change) residual(left, right []*graph.Check) []*graph.Check {
 // source offset to move. Unresolved dispatch must not become a resolved call
 // or switch implementation modules during the comparison.
 func sameSubject(a, b *graph.Value) bool {
-	if a == nil || b == nil || a.Unknown || b.Unknown || a.Kind != b.Kind {
+	if a == nil || b == nil || a.Unknown || b.Unknown || a.Kind != b.Kind || uncertainReceiver(a) || uncertainReceiver(b) {
 		return false
 	}
 	left, ok := operandKey([]*graph.Value{a})
@@ -101,6 +101,11 @@ func sameSubject(a, b *graph.Value) bool {
 		return a.Origin == b.Origin && a.Kind == "id"
 	}
 	return a.Origin.Name == b.Origin.Name && targetPath(a.Origin) == targetPath(b.Origin)
+}
+
+func uncertainReceiver(v *graph.Value) bool {
+	r := v.Receiver
+	return v.MemberCall && (r == nil || r.Unknown || r.Mutated || r.Killed)
 }
 
 // targetPath is the module of a resolved target without its source offset.
@@ -130,7 +135,7 @@ func lostOracle(before, after *graph.Check) query.Truth {
 	}
 	// Separate receiver instances can hold different state, even for
 	// the same implementation with identical explicit arguments.
-	if (a.MemberCall || b.MemberCall) && (a.Receiver == nil || a.Receiver != b.Receiver || a.Receiver.Unknown || a.Receiver.Killed) {
+	if a.MemberCall != b.MemberCall || a.MemberCall && a.Receiver != b.Receiver {
 		return query.Unknown
 	}
 	x, y := a.Origin, b.Origin
