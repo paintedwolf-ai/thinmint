@@ -135,7 +135,42 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 	if (!plain || hasTolerance) && !tolerant(c, s, subject, operands) {
 		c.Kind = "condition"
 	}
+	if (c.Kind == "equal" || c.Kind == "not_equal") && w.differentNumericTypes(s, subject, operands) {
+		if c.Kind == "not_equal" {
+			c.Variant = "always_true"
+		}
+		c.Kind = "constant"
+	}
 	excludesNull(c)
+}
+
+// A type-sensitive assertion receives the literals separately. An ordinary
+// numeric comparison can first bring both operands to the same type.
+func (w *knowledge) differentNumericTypes(s checks.Step, subject *graph.Value, operands []*graph.Value) bool {
+	if s.Kind != frameworks.Equal && s.Kind != frameworks.NotEqual || s.Negated || s.Subject.View != "" {
+		return false
+	}
+	if len(s.Unknown) != 0 || len(s.Gaps) != 0 || !slices.Contains(s.Compares, "same_type") {
+		return false
+	}
+	if subject == nil || len(operands) != 1 || operands[0] == nil {
+		return false
+	}
+	form := func(v *graph.Value) string {
+		if !encloses(w.span(s.At), v.Span) {
+			return ""
+		}
+		if w.signedNumber(v) {
+			v = v.Args[0]
+		}
+		a := w.about[v]
+		if a.written && a.literal.Form == "number" {
+			return a.literal.Number
+		}
+		return ""
+	}
+	x, y := form(subject), form(operands[0])
+	return x != "" && y != "" && x != y
 }
 
 // writtenAs gives the operands of a step as they are written, or nothing where
