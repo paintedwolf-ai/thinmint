@@ -144,15 +144,61 @@ func TestDefaultScanOutputBehavior(t *testing.T) {
 		for _, want := range []string{
 			"test_mixed.py:3 test_weak",
 			fmt.Sprintf("%s %s:%d", f.Rule.ID, f.Span.Path, f.Span.Line),
-			f.ID,
 			strings.Join(strings.Fields(f.Evidence), " "),
 		} {
 			if !strings.Contains(stdout, want) {
 				t.Fatalf("default output missing %q:\n%s", want, stdout)
 			}
 		}
+		if strings.Contains(stdout, f.ID) {
+			t.Fatalf("default text output should not print unexplained bare finding ID %q:\n%s", f.ID, stdout)
+		}
 		if strings.Contains(stdout, "test_clean_with_helper") {
 			t.Fatalf("quiet sibling test should not appear in default output:\n%s", stdout)
+		}
+	})
+
+	t.Run("assumptions_deduplicated_and_capped_in_default_text", func(t *testing.T) {
+		t.Parallel()
+		rep := &engine.Report{
+			Groups: []*engine.Group{{
+				ID:          "g1",
+				Test:        "test_cli",
+				Severity:    "medium",
+				Declaration: graph.Span{Path: "test_cli.py", Line: 10},
+				Findings: []engine.Finding{{
+					ID:       "561be963aa52f3c3a4b08b7e",
+					Rule:     query.Rule{ID: "T409", Title: "Check runs on no successful path", Claim: "cannot_fail", Severity: "medium"},
+					Evidence: "self.assertEqual(a, b)",
+					Span:     graph.Span{Path: "test_cli.py", Line: 20},
+					Assumed: []graph.Assumption{
+						{Reason: "the annotation gives back what it marks", Name: "_Outputter", Span: graph.Span{Path: "cli.py", Line: 35, Start: 100}},
+						{Reason: "the call returns", Name: "StringIO", Span: graph.Span{Path: "test_cli.py", Line: 81, Start: 200}},
+						{Reason: "the call returns", Name: "StringIO", Span: graph.Span{Path: "test_cli.py", Line: 81, Start: 220}},
+						{Reason: "the call returns", Name: "dedent", Span: graph.Span{Path: "test_cli.py", Line: 109, Start: 300}},
+						{Reason: "the call returns", Name: "dedent", Span: graph.Span{Path: "test_cli.py", Line: 109, Start: 320}},
+						{Reason: "the call returns", Name: "Path.cwd", Span: graph.Span{Path: "test_cli.py", Line: 120, Start: 400}},
+						{Reason: "the call returns", Name: "as_uri", Span: graph.Span{Path: "test_cli.py", Line: 120, Start: 420}},
+					},
+				}},
+			}},
+		}
+		var defBuf, expBuf bytes.Buffer
+		writeText(&defBuf, rep, false, nil)
+		defOut := defBuf.String()
+		if strings.Count(defOut, "StringIO (test_cli.py:81)") != 1 {
+			t.Fatalf("expected duplicate StringIO on same line to collapse to 1:\n%s", defOut)
+		}
+		if strings.Count(defOut, "assumes:") != 3 {
+			t.Fatalf("expected default text to cap assumptions at 3, got:\n%s", defOut)
+		}
+		if !strings.Contains(defOut, "(+2 more assumptions; run thinmint explain 561be963aa52f3c3a4b08b7e)") {
+			t.Fatalf("expected overflow summary with explain command:\n%s", defOut)
+		}
+		writeText(&expBuf, rep, true, nil)
+		expOut := expBuf.String()
+		if strings.Count(expOut, "assumes:") != 5 {
+			t.Fatalf("expected explain text to show all 5 unique assumptions (deduplicated from 7), got:\n%s", expOut)
 		}
 	})
 
