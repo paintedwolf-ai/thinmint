@@ -104,3 +104,52 @@ def test_count(want):
 		})
 	}
 }
+
+func TestCallbackRegistration(t *testing.T) {
+	for _, tc := range []struct {
+		name, run       string
+		activated, open bool
+	}{
+		{"unused", "_ = check", false, false},
+		{"escaped", "submit(check)", false, true},
+		{"conditional", "if testing.Short() { check() }", true, false},
+		{"both", "submit(check); check()", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := readCore(golang(`import "testing"
+var submit func(func())
+func TestAmount(t *testing.T) {
+	check := func() {
+		t.Run("rate", func(t *testing.T) { if rate() != 2 { t.Error() } })
+	}
+	` + tc.run + `
+}
+func rate() int { return 2 }
+`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			tests := r.all()
+			if len(tests) == 0 || tests[0].Name != "TestAmount" || len(tests[0].Checks) != 0 {
+				t.Fatalf("parent and children: %v", tests)
+			}
+			if tc.activated {
+				if len(tests) != 2 || tests[1].Name != "TestAmount/rate" || len(tests[1].Checks) != 1 {
+					t.Fatalf("active tests: %v", tests)
+				}
+			} else if len(tests) != 1 {
+				t.Fatalf("unexpected child: %v", tests)
+			}
+			parent := tests[0]
+			if len(parent.Paths) == 0 {
+				t.Fatal("missing parent path")
+			}
+			for _, path := range parent.Paths {
+				empty, known := parent.ChecksNothingOn(path)
+				if known == tc.open || known && !empty {
+					t.Errorf("checks nothing on parent path: empty=%v, known=%v, want open=%v", empty, known, tc.open)
+				}
+			}
+		})
+	}
+}
