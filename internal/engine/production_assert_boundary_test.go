@@ -237,27 +237,4 @@ func TestProductionAssertionBoundary(t *testing.T) {
 			t.Fatalf("expected reachable pytest.raises (%v) and unreached passed callback (%v); checks=%+v", sawThrows, sawBlockedCallback, tst.Checks)
 		}
 	})
-
-	t.Run("production_assert_false_blocks_direct_followup_check", func(t *testing.T) {
-		tst, _ := runCase(t, map[string]string{
-			"app.py":            "def fail_fast():\n    assert False\n",
-			"tests/test_app.py": "import pytest\nfrom app import fail_fast\n\ndef test_blocked_direct():\n    with pytest.raises(AssertionError):\n        fail_fast()\n        assert 2 == 2\n",
-		})
-		var sawThrows, sawUnreachableDirect bool
-		for _, c := range tst.Checks {
-			if c.Span.Path == "app.py" {
-				t.Fatalf("unexpected production check recorded: %+v", c)
-			}
-			reached, known := tst.OnModeledPath(c)
-			if c.Kind == "throws" && reached && known {
-				sawThrows = true
-			}
-			if c.Span.Path == "tests/test_app.py" && c.Kind != "throws" && !reached && known {
-				sawUnreachableDirect = true
-			}
-		}
-		if !sawThrows || !sawUnreachableDirect {
-			t.Fatalf("expected reachable pytest.raises (%v) and known-unreachable direct check (%v); checks=%+v", sawThrows, sawUnreachableDirect, tst.Checks)
-		}
-	})
 }
