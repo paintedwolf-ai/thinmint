@@ -479,7 +479,10 @@ func (w *walker) collection(n syntax.Node) *graph.Value {
 			continue
 		}
 		value := w.value(e.One(syntax.PartValue))
-		if e.Attr(syntax.AttrSpread) != "" && value != nil {
+		if spread := e.Attr(syntax.AttrSpread); spread != "" && value != nil {
+			if spread == "list" {
+				w.requestElements(value)
+			}
 			value = w.derived(e, spreadKind, value)
 		}
 		if key := e.One(syntax.PartKey); key.Valid() && value != nil {
