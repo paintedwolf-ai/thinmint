@@ -95,6 +95,11 @@ type traceNode struct {
 const maxVisits = 10000
 const maxSteps = 256
 
+// UsesScope reports whether evaluating this scope can run any rules.
+func (p *Plan) UsesScope(scope string) bool {
+	return slices.ContainsFunc(p.Rules, func(r Rule) bool { return r.Scope == scope })
+}
+
 // Eval runs an immutable plan on a single root. The host must supply stable,
 // snapshot-local nodes and side-effect-free relations for the duration of Eval.
 // The fact callback consumes a borrowed argument slice valid for one call only.

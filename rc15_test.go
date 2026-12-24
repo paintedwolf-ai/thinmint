@@ -18,7 +18,7 @@ type rc15ScanResult struct {
 
 const rc15RuleYAML = `schema: thinmint.rules/v1
 rules:
-- id: T639
+- id: EmptyIteration
   title: Checks hold for an empty result
   scope: test
   about: checks
@@ -81,7 +81,7 @@ func scanRC15Files(t *testing.T, files map[string]string) rc15ScanResult {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rep := mustScan(t, plan, engine.Options{Severity: "low", Rules: []string{"T639"}, Diagnostics: true})
+	rep := mustScan(t, plan, engine.Options{Severity: "low", Rules: []string{"EmptyIteration"}, Diagnostics: true})
 	res := rc15ScanResult{
 		discovered:  map[string]bool{},
 		unresolved:  map[string]bool{},
@@ -97,7 +97,7 @@ func scanRC15Files(t *testing.T, files map[string]string) rc15ScanResult {
 	for _, g := range rep.Groups {
 		res.discovered[g.Test] = true
 		for _, f := range g.Findings {
-			if f.Rule.ID == "T639" {
+			if f.Rule.ID == "EmptyIteration" {
 				res.witnesses[g.Test] = f.Witness
 			}
 		}
@@ -114,7 +114,7 @@ func assertRC15Results(t *testing.T, res rc15ScanResult, positives, rejectedCont
 		}
 		w, ok := res.witnesses[pos]
 		if !ok {
-			t.Errorf("%s: expected T639, got witnesses=%v unresolved=%v", pos, res.witnesses, res.unresolved[pos])
+			t.Errorf("%s: expected EmptyIteration, got witnesses=%v unresolved=%v", pos, res.witnesses, res.unresolved[pos])
 			continue
 		}
 		if w == nil || w.Type != "collection" || w.Value != "[]" {
@@ -127,7 +127,7 @@ func assertRC15Results(t *testing.T, res rc15ScanResult, positives, rejectedCont
 			continue
 		}
 		if w, ok := res.witnesses[ctrl]; ok {
-			t.Errorf("control %s unexpectedly reported T639 with witness %+v", ctrl, w)
+			t.Errorf("control %s unexpectedly reported EmptyIteration with witness %+v", ctrl, w)
 		}
 		if res.unresolved[ctrl] {
 			t.Errorf("control %s cleared via unresolved/unknown rather than genuine rejection", ctrl)
@@ -139,7 +139,7 @@ func assertRC15Results(t *testing.T, res rc15ScanResult, positives, rejectedCont
 			continue
 		}
 		if w, ok := res.witnesses[ctrl]; ok {
-			t.Errorf("abstention control %s unexpectedly reported T639 with witness %+v", ctrl, w)
+			t.Errorf("abstention control %s unexpectedly reported EmptyIteration with witness %+v", ctrl, w)
 		}
 	}
 }

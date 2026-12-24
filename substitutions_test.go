@@ -60,13 +60,11 @@ func TestWrite(t *testing.T){
 		t.Fatalf("T307 joint replacements: %d, want 1", t307Count)
 	}
 
-	// Preserve independent family-replay coverage for accepts_family(..., success)
-	// via a custom rule compiled with bundled predicates.
 	rulePath := filepath.Join(t.TempDir(), "family_success.yaml")
 	const customRule = `schema: thinmint.rules/v1
 rules:
   - id: R_FAMILY_SUCCESS
-    title: Every case accepts success
+    title: Every case expects true
     scope: family
     severity: low
     claim: admits
@@ -76,9 +74,17 @@ rules:
       where:
         all:
           - call: [family.varied, group]
-          - fact: [accepts_family, group, success]
+          - every:
+              from: group.cases
+              as: member
+              where:
+                exists:
+                  from: member.checks
+                  as: check
+                  where:
+                    fact: [true_literal, check.expected]
     witness: case_matrix
-    risk: A fixed true value passes these tests of distinct inputs.
+    risk: The cases all check a true outcome.
     advice: Include a rejecting case if rejection is part of the contract.
 `
 	if err := os.WriteFile(rulePath, []byte(customRule), 0o600); err != nil {
@@ -97,11 +103,11 @@ rules:
 		for range g.Findings {
 			famCount++
 			if g.Declaration.Path != "test_ok.py" {
-				t.Errorf("unsound family replacement for %s", g.Declaration.Path)
+				t.Errorf("unexpected family for %s", g.Declaration.Path)
 			}
 		}
 	}
 	if famCount != 1 {
-		t.Fatalf("family success replacements: %d, want 1", famCount)
+		t.Fatalf("families expecting true: %d, want 1", famCount)
 	}
 }

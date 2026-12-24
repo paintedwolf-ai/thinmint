@@ -475,21 +475,6 @@ func replacementTruth(t *graph.Test, v *graph.Value, mode string) (answer, query
 	}
 	return answer{}, query.Unknown
 }
-func commonAnswer(ds []domain) (answer, bool) {
-outer:
-	for _, x := range candidates(ds...) {
-		if len(x.Raw) > 4096 {
-			continue
-		}
-		for _, d := range ds {
-			if d.replay(x) != query.True {
-				continue outer
-			}
-		}
-		return x, true
-	}
-	return answer{}, false
-}
 
 // Keep numeric replay exact across runtimes with binary64 numbers.
 func scalarInput(v *graph.Value) (answer, bool) {
