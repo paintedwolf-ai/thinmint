@@ -136,10 +136,15 @@ func (c call) answering() (*graph.Value, bool) {
 	if replaced == yes {
 		replaced = c.reached(v.Origin, start, gaps)
 	}
+	// Prefer a fresh registration of the same object. Another owner can
+	// also restore an object whose registration was consumed.
 	made := slices.IndexFunc(in, func(d *double) bool { return d.value == is && !d.ended(c.now.env) })
+	if sure && made < 0 {
+		made = slices.IndexFunc(in, func(d *double) bool { return d.value == is })
+	}
 	for i, d := range in {
 		switch r := d.made.Replacement; {
-		case d.ended(c.now.env):
+		case i != made && d.absent(c.now):
 		case c.byProduction(): // it helps what the test calls, and is not that itself
 		case replaced == perhaps || replaced == yes && made < 0:
 			r.Possible = append(r.Possible, v.Origin)
@@ -285,6 +290,20 @@ func (c call) unclear(v *graph.Value, reason string) {
 	c.unknown(unknown{reason: reason, at: c.at, extent: graph.CallExtent, call: v.Origin, reach: reach, mayCheck: true, mayExit: true})
 }
 
+// A restored object can outlive its undo registration.
+func (d *double) absent(f flow) bool {
+	if !d.ended(f.env) {
+		return false
+	}
+	v := f.env.get(d.at)
+	for i := range f.paths {
+		if f.paths[i].on(v) == d.value {
+			return false
+		}
+	}
+	return true
+}
+
 // mayBeAnswered notes a call that is not resolved while a double stands. It may
 // call what was replaced, by a name of its own or in a function it is given.
 func (c call) mayBeAnswered(op *graph.Operation, reach []*graph.Value) {
@@ -294,7 +313,7 @@ func (c call) mayBeAnswered(op *graph.Operation, reach []*graph.Value) {
 		return
 	}
 	for _, d := range c.standing.begun {
-		if d.ended(c.now.env) {
+		if d.absent(c.now) {
 			continue
 		}
 		if is, sure := c.settled(c.now.env.get(d.at)); !sure || is == d.value {
@@ -313,7 +332,7 @@ func (c call) mayBeReplaced(made []*graph.Operation) {
 	}
 	name := c.Identity(callee).FullName()
 	for _, d := range c.standing.begun {
-		if d.ended(c.now.env) || name == "" || !strings.HasSuffix(d.away, "."+name) || c.now.env.get(d.at) != d.value {
+		if name == "" || !strings.HasSuffix(d.away, "."+name) || c.now.env.get(d.at) != d.value {
 			continue
 		}
 		for _, op := range made {

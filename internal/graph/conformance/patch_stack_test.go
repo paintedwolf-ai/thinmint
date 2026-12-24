@@ -177,3 +177,47 @@ def test_price(monkeypatch):
 	}
 	t.Fatal("missing patch")
 }
+
+func TestRestoredPatchAnswers(t *testing.T) {
+	const install = "monkeypatch.setattr(shop, 'price', Mock(return_value=3))"
+	const undo = "monkeypatch.undo()"
+	const context = "with patch('shop.price', return_value=9):\n        "
+	for _, tc := range []struct{ name, body, want string }{
+		{"context restores first", install + "\n    " + context + undo, "3"},
+		{"repeat after restoration", install + "\n    " + context + undo + "\n    " + undo, "3"},
+		{"undo restores first", context + install + "\n    " + undo, "9"},
+		{"last installed undone first", context + install + "\n        " + undo, "7"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := lowered(t, map[string]string{
+				"shop.py":      "def price(n):\n    return n + 1\n",
+				"test_shop.py": "import shop\nfrom unittest.mock import Mock, patch\ndef test_price(monkeypatch):\n    " + tc.body + "\n    assert shop.price(6) == " + tc.want + "\n",
+			})
+			if g.Failed() || len(g.Checks) != 1 || len(g.Unknowns) != 0 || len(g.Checks[0].Operands) == 0 {
+				t.Fatal("expected a resolved check")
+			}
+			result := g.Checks[0].Operands[0]
+			if result.Origin == nil || !result.Origin.Production {
+				t.Fatal("missing call to the patched target")
+			}
+			patches := 0
+			for _, op := range g.Operations {
+				if r := op.Replacement; r != nil {
+					patches++
+					want := tc.want != "7" && op.Line == 4
+					if slices.Contains(r.Possible, result.Origin) || slices.Contains(r.Answered, result.Origin) != want {
+						t.Fatalf("wrong attribution for patch at line %d", op.Line)
+					}
+					if want && !slices.ContainsFunc(result.Deps, func(v *graph.Value) bool {
+						return v != nil && v.Line == op.Line && v.Raw == tc.want
+					}) {
+						t.Fatal("missing first patch's configured value")
+					}
+				}
+			}
+			if patches != 2 {
+				t.Fatalf("got %d registrations, want both", patches)
+			}
+		})
+	}
+}
