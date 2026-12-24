@@ -89,7 +89,12 @@ func (edit *change) residual(left, right []*graph.Check) []*graph.Check {
 // source offset to move. Unresolved dispatch must not become a resolved call
 // or switch implementation modules during the comparison.
 func sameSubject(a, b *graph.Value) bool {
-	if a == nil || b == nil || a.Unknown || b.Unknown || a.Kind != b.Kind || a.Key() != b.Key() || len(a.Key()) > 4096 {
+	if a == nil || b == nil || a.Unknown || b.Unknown || a.Kind != b.Kind {
+		return false
+	}
+	left, ok := operandKey([]*graph.Value{a})
+	right, valid := operandKey([]*graph.Value{b})
+	if !ok || !valid || left != right {
 		return false
 	}
 	if a.Origin == nil || b.Origin == nil {
@@ -122,6 +127,11 @@ func lostOracle(before, after *graph.Check) query.Truth {
 	}
 	if a == b {
 		return query.True
+	}
+	// Separate receiver instances can hold different state, even for
+	// the same implementation with identical explicit arguments.
+	if (a.MemberCall || b.MemberCall) && (a.Receiver == nil || a.Receiver != b.Receiver || a.Receiver.Unknown || a.Receiver.Killed) {
+		return query.Unknown
 	}
 	x, y := a.Origin, b.Origin
 	if y == nil || !x.Pure || !x.Total || !y.Pure || !y.Total || !x.Production || x.Target != y.Target || len(x.Arguments) != len(y.Arguments) {
