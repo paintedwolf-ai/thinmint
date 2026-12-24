@@ -26,262 +26,89 @@ for a node part, a rule or a row, and never for the surface.
 
 ## Packages
 
-Each package may import the ones in its row and no other package of this module.
-Tests may import more.
+The [architecture checks](../test/invariants/architecture/family.go) enforce
+the following production imports within this module. Paths are relative to
+`internal/`.
 
-| Package | Owns | May import |
-|---|---|---|
-| `internal/language` | the rule record and one `<surface>.yaml` per surface | `docload` |
-| `internal/syntax` | the tree, the mapping loader and converter, `mappings/`, the syntax escapes. The only package that sees the parser. | `docload`, `language` |
-| `internal/syntax/resolve` | scopes, imports, members, types, constants, function identity | `syntax`, `language` |
-| `internal/frameworks` | the row record, its loader, `tables/checks/` and `tables/lifecycle/` | `docload`, `language`, `syntax`, `resolve` |
-| `internal/graph` | the fact model and pure functions over it | nothing |
-| `internal/graph/checks` | reading a call as a check, with its links, matchers and operands | `syntax`, `resolve`, `frameworks` |
-| `internal/graph/lifecycle` | discovering tests, with their hooks, inputs and rows, and the lifecycle escape | `syntax`, `resolve`, `frameworks`, `checks` |
-| `internal/graph/lower` | frames, regions, values, unknowns. The only package that builds facts from source. | all of the above |
-| `internal/index` | the files of one scan, dependencies between them, reuse between revisions | all of the above |
-| `internal/graph/conformance` | the capabilities, the small sources that prove each one on each surface, and the pairs. The engine asks it what a surface supports. | all of the above |
+| Package | May import |
+|---|---|
+| `language` | `docload` |
+| `syntax` | `docload`, `language` |
+| `syntax/resolve` | `syntax`, `language` |
+| `frameworks` | `docload`, `language`, `syntax`, `syntax/resolve` |
+| `graph` | none |
+| `graph/checks` | `syntax`, `syntax/resolve`, `frameworks` |
+| `graph/lifecycle` | `syntax`, `syntax/resolve`, `frameworks`, `graph/checks` |
 
-`checks` and `lifecycle` do not import `graph`. They return descriptions that
-point into the tree, and `lower` turns them into facts. `syntax` and `resolve`
-do not know about frameworks. `resolve` needs one answer from the tables and
-declares the interface for it.
+The graph and index packages cannot depend on the query language or engine.
+Checks and lifecycle describe the source. Lowering builds the facts.
 
-A package returns "not known" as a value and never as an error. Only a file that
-is too large, or an embedded mapping, rule file or table that does not load, is
-an error. Every exported function below is safe for concurrent use.
+### Reading a revision
 
-```go
-package language
+The [index](../internal/index/index.go) collects files for one revision.
+Provide the tracked paths and framework tables when creating it. A nil set
+selects the built-in tables. Add source and support files, including manifests
+and runner settings. A file can serve both roles. Use `Reuse` only for paths
+whose contents are unchanged. It shares file-local trees and support data
+across revisions. Answers that depend on other files must be computed again.
 
-type Surface struct {
-	Name, DisplayName string
-	Extensions        []string
-	Unresolved        string // why the resolver gives no answer for the surface, or empty
-	Rules             Rules  // one typed field for each language rule
-}
+`Open` takes a snapshot of the files collected so far. Later additions do not
+change that revision. The stages below work from the same snapshot.
 
-func Surfaces() []*Surface // in a fixed order
-func ForPath(path string) (*Surface, bool)
-```
+### Parsing and resolution
 
-```go
-package syntax
+- [Language rules](../internal/language/language.go) associate extensions with
+  surfaces. A surface with an `Unresolved` reason has a mapping but cannot
+  support analysis. The [engine](../internal/engine/support.go) reports the
+  [capability matrix](analysis.md#supported-surfaces).
+- [Syntax](../internal/syntax/parse.go) owns the parser. It applies a
+  [mapping](../internal/syntax/mappings/) to build the
+  [common tree](#common-tree). A file can produce a tree even if some source
+  did not parse. Check `Losses` on the [tree](../internal/syntax/tree.go)
+  separately from errors that prevent the whole file from being read.
+- [Resolution](../internal/syntax/resolve/program.go) links the trees using
+  support files and the names supplied by the
+  [framework tables](../internal/syntax/resolve/resolve.go). Keep unread
+  paths in the inventory. A declaration that could belong to an unread or
+  unlinked file has an [unknown identity](../internal/syntax/resolve/identity.go).
+  Treating it as external could bind it to the wrong framework. Carry
+  assumptions and completeness along with [possible callees](../internal/syntax/resolve/bodies.go).
 
-func Parse(path string, s *language.Surface, src []byte) (*Tree, error)
+### Framework tables
 
-func (t *Tree) Path() string
-func (t *Tree) Surface() *language.Surface
-func (t *Tree) Root() Node
-func (t *Tree) Losses() []Node
-func (t *Tree) Source(s Span) string     // to show to a reader
-func (t *Tree) Comments(n Node) []string // attached to a declaration; escapes only
-
-type Span struct{ Line, Column, Start, End int }
-
-// Node is a tree and an index. It is comparable and can be a map key.
-func (n Node) Valid() bool
-func (n Node) Tree() *Tree
-func (n Node) Kind() Kind
-func (n Node) Span() Span
-func (n Node) Parent() Node
-func (n Node) One(p Part) Node   // not Valid when absent
-func (n Node) All(p Part) []Node // in order, empty when absent
-func (n Node) Name() string      // the name or text attribute
-func (n Node) Label() string
-func (n Node) Literal() LiteralValue // form, decoded value, complete
-func (n Node) Has(f Flag) bool   // true-or-false attributes and modifiers
-func (n Node) Attr(a Attr) string // "" when the source does not state it
-func (n Node) Ops() []Operator
-```
-
-`Kind`, `Part`, `Flag`, `Attr` and `Operator` are closed sets of constants with
-the names in this document.
-
-```go
-package resolve
-
-// Names is what the resolver asks the tables. frameworks.Set implements it.
-type Names interface {
-	Supplies(surface, module, member string) (found, macro bool)
-	Ambient(surface, name string) bool
-	Result(surface string, callee Identity) (name string, ok bool) // the type that a call of it gives
-}
-
-// New links the trees of one scan. support holds files that are not source, by
-// path, such as go.mod and Cargo.toml.
-func New(trees []*syntax.Tree, support map[string][]byte, names Names) *Program
-
-func (p *Program) Identity(n syntax.Node) Identity // a name, member, type or callee
-func (p *Program) Path(at syntax.Node, dotted string) Identity
-func (p *Program) Type(n syntax.Node) Identity // established type of an expression
-func (p *Program) Functions(n syntax.Node) (fns []syntax.Node, complete bool)
-func (p *Program) Constant(n syntax.Node) (Constant, bool)
-func (p *Program) Touches(n syntax.Node) Touch // reads, writes and captures inside n
-func (p *Program) Visible(surface string) []*syntax.Tree
-
-type Identity struct {
-	Outcome    Outcome       // Definite, External, Unknown
-	Decl       syntax.Node   // Definite
-	Module     string        // External
-	Members    []string      // External
-	Binding    Binding       // the binding that was read
-	Reason     string        // Unknown
-	Candidates []syntax.Node // Unknown
-	Assumed    []Assumption
-}
-
-type Binding struct{ Scope syntax.Node; Module, Name string } // comparable
-type Touch struct{ Reads, Writes, Captures []Binding; Complete bool }
-type Constant struct { // a literal, or a list or record of constants
-	At          syntax.Node
-	Literal     syntax.LiteralValue
-	Keys, Items []Constant
-}
-type Assumption struct {
-	Reason, Name string
-	At           syntax.Node
-}
-```
-
-```go
-package frameworks
-
-func Builtin() *Set
-func Load(path string) (*Set, error)
-
-func (s *Set) Row(surface string, id resolve.Identity) (Match, bool)
-func (s *Set) Link(surface, chain, name string) (Match, bool)
-func (s *Set) Matcher(surface, group string, id resolve.Identity) (Match, bool)
-func (s *Set) Equal(surface string, id resolve.Identity) (m Match, group string, ok bool)
-func (s *Set) Registrations(surface string) []Match // by annotation, base or convention, and supplied by name
-func (s *Set) Supplies(surface, module, member string) (found, macro bool)
-func (s *Set) Extends(surface, module, member string) bool // a member that an import adds to other types
-func (s *Set) Ambient(surface, name string) bool
-func (s *Set) Result(surface string, callee resolve.Identity) (name string, ok bool)
-
-type Match struct{ From []Origin }
-type Origin struct {
-	Framework, Name string
-	Bind            []Binding
-}
-
-// The row for one call, with its options applied, and the fields that are not
-// known. The row is nil if none fits.
-func (m Match) Check(c Call) (*CheckRow, []string)
-func (m Match) Lifecycle(c Call) (*LifecycleRow, []string)
-
-// Call is what the source says of the arguments. The zero value is a name
-// without a call.
-type Call struct {
-	Count int                             // or -1 if it is not known
-	Type  func(position int) ArgumentType // empty if it is not established
-	Value func(at Source) Value
-}
-type Value struct {
-	Present, Known bool
-	Text           string
-}
-```
-
-`Kind` and `Comparison` are the closed sets in [Kind](#kind). `CheckRow` and
-`LifecycleRow` have one typed field for each key in
+The [framework matcher](../internal/frameworks/match.go) looks up a resolved
+identity in the tables. One binding can have both a
+[check row](../internal/frameworks/tables/checks/) and a
+[lifecycle row](../internal/frameworks/tables/lifecycle/). Check rows
+also describe effects other than checks. See
 [Library and framework rows](#library-and-framework-rows),
-[Check shapes](#check-shapes) and [Lifecycle](#lifecycle). A row is a check row,
-in `tables/checks/`, or a lifecycle row, in `tables/lifecycle/`. Both kinds use
-the same bindings, and one identity may have one of each. Effects that are not
-checks are check rows.
+[Check shapes](#check-shapes), [Kind](#kind) and [Lifecycle](#lifecycle).
 
-`Extended(path)` adds the tables of a user: one file, or the files directly in a
-directory. A table whose rows have an `effect` is about checks, any other about the
-lifecycle. It can be `like` a built-in table of its kind. It cannot have the file name
-of one, name a `framework` that comes with thinmint, or have a row that a built-in
-table has for the same binding. Each of these is an error, since two tables that say
-something else of one name would only make it unknown. A new name of a module that a
-built-in table describes is fine.
+[Extended](../internal/frameworks/extended.go) adds tables from a trusted file
+or directory. An added table may describe a new name in a known module.
+It cannot take a built-in table's file name, framework or binding. Conflicts
+are errors because competing meanings would leave a call unresolved.
 
-```go
-package checks
+### Discovery and lowering
 
-// Read gives the meaning of a whole chain or call. It is false if no part of it
-// has a row.
-func Read(p *resolve.Program, set *frameworks.Set, call syntax.Node) (Expression, bool)
+- [Lifecycle](../internal/graph/lifecycle/discover.go) returns tests in source
+  order and declarations that might be tests. It records the
+  [hooks, inputs and rows](../internal/graph/lifecycle/lifecycle.go) that run
+  with each test. A discovery error leaves the file unread. An empty list
+  alone does not establish that the file has no tests.
+- [Checks](../internal/graph/checks/checks.go) reads a call or chain in the
+  context of its possible runners and any values known at the call site.
+  Preserve evaluation order and gaps in the chain or its operands. A gap
+  leaves the affected check unknown.
+- [Lowering](../internal/graph/lower/lower.go) combines those descriptions
+  into [graph facts](model.md). A failure while reading one test can leave
+  usable facts for others. When consuming `Revision.Tests`, inspect
+  `Revision.Code` for discovery gaps and `Revision.Failed` for scanner
+  failures. `Revision.UnreadSettings` lists runner settings the scan could
+  not interpret.
 
-type Expression struct {
-	Steps []Step      // in the order they are evaluated
-	Value Returned    // what the expression is, and of which step
-	Gaps  []Gap       // links and operands without a meaning: node, reason
-}
-type Step struct {
-	At       syntax.Node
-	Row      *frameworks.CheckRow
-	Kind     frameworks.Kind // for a check, after negation
-	Compares []frameworks.Comparison
-	Negated  bool
-	Subject  Subject   // source, node, applied arguments, view, use
-	Operands []Operand // role, node, label, nested matcher
-	Joined   Join
-	Assumed  []resolve.Assumption
-}
-```
-
-```go
-package lifecycle
-
-// New prepares a scan, which reads each file once.
-func New(p *resolve.Program, set *frameworks.Set, support map[string][]byte) *Scan
-
-// Discover also returns the declarations that may be tests. With an error the
-// file was not read, and a report has to name it.
-func (s *Scan) Discover(t *syntax.Tree) ([]*Test, []Unclassified, error)
-
-// TestCode reports whether a place belongs to the tests and not to what they test.
-func (s *Scan) TestCode(n syntax.Node) (is, known bool)
-
-// Settings lists the options in configuration files that change which
-// declarations are tests. The scan does not follow them, so tests can be missing.
-func (s *Scan) Settings() []Setting
-
-type Test struct {
-	Name, Framework string
-	Declaration     syntax.Node
-	Body            syntax.Node // not Valid when it is outside the tree
-	Parent          *Test       // for a subtest
-	Via             []syntax.Node // the calls from the parent to the function that registers it
-	Runs            Verdict     // runs, never, or a condition node
-	Before, After   []Hook      // body, scope and certainty of order, as they run
-	Inputs          []Input     // target, through, provider, shared, and the annotation that passes it
-	Rows            []Row       // values for each input; one frame each
-	Expects         []checks.Step // a failure expected of the whole body
-	Prints          *Printed      // the output that the test must have
-	Result          Result
-	Gaps            []Gap // what is not known: node, missing identity, whether it opens only values or stands at a call
-}
-```
-
-```go
-package lower
-
-// New returns a Lowerer, which is safe for concurrent use and keeps one summary
-// for each function.
-func New(p *resolve.Program, set *frameworks.Set) *Lowerer
-func (l *Lowerer) Test(t *lifecycle.Test) *graph.Test
-```
-
-```go
-package index
-
-type Index struct{ Frameworks *frameworks.Set } // nil means the built-in tables
-
-func (x *Index) Add(path string, data []byte) error
-func (x *Index) Reuse(from *Index, path string) bool
-func (x *Index) HasParseError(path string) bool
-func (x *Index) DirectDeps(path string, tracked map[string]bool) []string
-func (x *Index) Lowerer(tracked map[string]bool) func(path string) []*graph.Test
-```
-
-The engine calls `index` and reads `graph`. The first call of `Lowerer` builds
-the `Program`, and no file can be added after it.
+[Conformance pairs](#conformance-pairs) exercise these boundaries on small
+projects. The scanner does not load the fixtures.
 
 ## Common tree
 
