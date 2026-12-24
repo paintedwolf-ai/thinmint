@@ -595,6 +595,63 @@ def test_a():
 			t.Fatalf("escaped factory closure did not invalidate captured count: lhs=%+v", lhs)
 		}
 	})
+
+	t.Run("control: transitive and mutually capturing escaped closures invalidate once per call", func(t *testing.T) {
+		for name, src := range map[string]string{
+			"transitive wrapper": `def test_a():
+    calls = 0
+    def key():
+        nonlocal calls
+        calls += 1
+    async def async_key():
+        return key()
+    before = calls
+    unknown_run(async_key)
+    assert calls == before
+`,
+			"mutually capturing closures": `def test_a():
+    calls = 0
+    def first():
+        return second()
+    def second():
+        nonlocal calls
+        calls += 1
+        return first()
+    before = calls
+    unknown_run(first)
+    assert calls == before
+`,
+		} {
+			t.Run(name, func(t *testing.T) {
+				got := lowerFiles(map[string]string{"test_a.py": src})
+				if len(got.Checks) != 1 {
+					t.Fatalf("got %d checks, want 1", len(got.Checks))
+				}
+				chk := got.Checks[0]
+				if len(chk.Operands) != 2 {
+					t.Fatalf("got %d operands, want 2: %+v", len(chk.Operands), chk.Operands)
+				}
+				lhs, rhs := chk.Operands[0], chk.Operands[1]
+				if !lhs.Unknown || lhs.PossibleWriter == nil {
+					t.Fatalf("calls was not invalidated by escaped writer: lhs=%+v", lhs)
+				}
+				if lhs == rhs {
+					t.Fatalf("snapshot comparison still shares identical value after escaped writer")
+				}
+				// Verify single-pass deduplication: only one lost value for calls
+				// is created for the single unknown_run escape event.
+				lostCalls := 0
+				for _, v := range got.Values {
+					if v.Raw == "calls" && v.PossibleWriter != nil {
+						lostCalls++
+					}
+				}
+				if lostCalls != 1 {
+					t.Fatalf("expected 1 invalidated value for calls per escape event, got %d", lostCalls)
+				}
+			})
+		}
+	})
 }
 
 func TestWorkBudgetStopsGenerationPromptly(t *testing.T) {

@@ -118,6 +118,10 @@ func holds(v *graph.Value) bool {
 // escape notes that other code received a value and may run the functions in
 // it. It returns what those functions see, and loses what they write.
 func (w spread) escape(v, by *graph.Value, seen map[*graph.Value]bool) []*graph.Value {
+	return w.escapeWith(v, by, seen, map[*closure]bool{})
+}
+
+func (w spread) escapeWith(v, by *graph.Value, seen map[*graph.Value]bool, ran map[*closure]bool) []*graph.Value {
 	if v == nil || seen[v] {
 		return nil
 	}
@@ -125,19 +129,22 @@ func (w spread) escape(v, by *graph.Value, seen map[*graph.Value]bool) []*graph.
 	var out []*graph.Value
 	if fn := w.about[v].runs; fn != nil {
 		fn.escaped = true
-		captured := w.runsLater(fn, by)
-		out = append(out, captured...)
-		for _, x := range captured {
-			out = append(out, w.escape(x, by, seen)...)
+		if !ran[fn] {
+			ran[fn] = true
+			captured := w.runsLater(fn, by)
+			out = append(out, captured...)
+			for _, x := range captured {
+				out = append(out, w.escapeWith(x, by, seen, ran)...)
+			}
 		}
 	}
 	if s := w.about[v].address; s != nil {
 		x := w.now.env.get(s)
 		out = append(out, x)
-		out = append(out, w.escape(x, by, seen)...)
+		out = append(out, w.escapeWith(x, by, seen, ran)...)
 	}
 	for _, x := range w.heldBy(v) {
-		out = append(out, w.escape(x, by, seen)...)
+		out = append(out, w.escapeWith(x, by, seen, ran)...)
 	}
 	return out
 }
