@@ -48,14 +48,14 @@ func TestLengthOfAnAnswer(t *testing.T) {
 		for i := range c.many {
 			g.asks["top"] = append(g.asks["top"], fmt.Sprint(i))
 		}
-		if got := g.shown(newSolver(&sync.Map{}), "top"); got != c.want {
+		if got := g.shown(new(solverFor(&sync.Map{})), "top"); got != c.want {
 			t.Errorf("%d others: got %q, want %q", c.many, got, c.want)
 		}
 		store := &sync.Map{}
 		for i := range c.many {
-			g.ask(newSolver(store), fmt.Sprint(i))
+			g.ask(new(solverFor(store)), fmt.Sprint(i))
 		}
-		if got := g.shown(newSolver(store), "top"); got != c.want {
+		if got := g.shown(new(solverFor(store)), "top"); got != c.want {
 			t.Errorf("%d others that were answered before: got %q, want %q", c.many, got, c.want)
 		}
 	}
@@ -72,15 +72,15 @@ func TestSizeOfACircle(t *testing.T) {
 			name := fmt.Sprint(i)
 			g.asks["a"], g.asks[name] = append(g.asks["a"], name), []string{"a"}
 		}
-		want := g.shown(newSolver(&sync.Map{}), "b")
+		want := g.shown(new(solverFor(&sync.Map{})), "b")
 		if want != "a" {
 			t.Errorf("%d others: asked first, b gives %q", others, want)
 		}
 		store := &sync.Map{}
-		if first := g.shown(newSolver(store), "a"); first == want {
+		if first := g.shown(new(solverFor(store)), "a"); first == want {
 			t.Errorf("%d others: a gives %q as well, so the order would not show", others, first)
 		}
-		if got := g.shown(newSolver(store), "b"); got != want {
+		if got := g.shown(new(solverFor(store)), "b"); got != want {
 			t.Errorf("%d others: after a, b gives %q, and asked first %q", others, got, want)
 		}
 	}
@@ -122,7 +122,7 @@ func TestNearLimitCycleOrderIndependence(t *testing.T) {
 		return run(name)
 	}
 	shown := func(store *sync.Map, name string) string {
-		id := ask(newSolver(store), name)
+		id := ask(new(solverFor(store)), name)
 		if id.Outcome == Unknown {
 			return id.Reason
 		}
@@ -193,7 +193,7 @@ func TestNoQuestionIsAnsweredTwice(t *testing.T) {
 		graph
 		want string
 	}{"one open circle": {open, "end"}, "a circle in each layer": {closed, last}} {
-		q := newSolver(&sync.Map{})
+		q := new(solverFor(&sync.Map{}))
 		if got := c.shown(q, "0"); got != c.want || q.tries > 10*layers {
 			t.Errorf("%s: got %q after %d tries, want %q", name, got, q.tries, c.want)
 		}
