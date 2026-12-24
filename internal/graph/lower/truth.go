@@ -113,9 +113,7 @@ func (t truths) literalOn(p *path, v *graph.Value) *syntax.LiteralValue {
 	if lit := t.about[v].literal; lit != nil {
 		return lit
 	}
-	// Use only a direct sequence literal. Size bounds for call results
-	// and iterators need not describe a concrete sequence here.
-	if of := v.SizeOf; v.SizeKind == graph.SizeStandard && !v.Unknown && sequenceLiteral(of) && !of.Unknown && !of.Mutated {
+	if of := v.SizeOf; v.SizeKind == graph.SizeStandard && !v.Unknown && sequenceLiteral(of) && !of.Unknown && !of.Mutated && t.freshSize(v) {
 		if least, most := t.size(of); least == most {
 			return &syntax.LiteralValue{Form: "number", Value: strconv.Itoa(least), Complete: true}
 		}

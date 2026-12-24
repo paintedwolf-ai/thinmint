@@ -37,6 +37,7 @@ func TestRows(t *testing.T) {
 		{"go shadow", goCase("rows := []int{}; len := custom", empty), true, true},
 		{"go opaque", goCase("rows := load()", empty), true, true},
 		{"go write through address", goCase("rows := []int{}; alias := &rows; fill(alias)", empty), true, true},
+		{"py inline", pyCase("pass", "len([]) == 0"), false, true},
 		{"py alias", pyCase("items = []; rows = items", empty), false, true},
 		{"py tuple", pyCase("rows = (1, 2)", "2 > len(rows)"), true, false},
 		{"py shadow", pyCase("rows = []; len = custom", empty), true, true},
@@ -51,7 +52,8 @@ func TestRows(t *testing.T) {
 		{"py observer alias", pyCase("rows = []; push = rows.append; collect(push)", empty), true, true},
 		{"py nested alias", pyCase("rows = []; box = [rows]; collect(box[0].append)", empty), true, true},
 		{"py closure", pyCase("rows = []; collect(lambda x: rows.append(x))", empty), true, true},
-		{"py closure in guard", pyCase("rows = []", "collect(rows.append) and "+empty), true, true},
+		{"py closure in guard", pyCase("rows = []", "collect(rows.append) and len(rows) != 0"), true, true},
+		{"py alias observer", pyCase("items = []; rows = items; collect(items.append)", empty), true, true},
 		{"go captured rebinding", goCase("rows := []int{}; collect(func() { rows = append(rows, 1) })", empty), true, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
