@@ -376,13 +376,13 @@ func (c call) changedBy(of changing, fn syntax.Node) (values []*graph.Value, sur
 func (c call) effects(fn syntax.Node, s *summary) []*graph.Effect {
 	var out []*graph.Effect
 	if slices.ContainsFunc(s.writes, func(b *resolve.Binding) bool { return !b.Scope.Valid() || b.Scope.Kind() != syntax.Class }) {
-		out = append(out, &graph.Effect{Span: c.span(fn), Kind: "write", Escapes: true})
+		out = append(out, &graph.Effect{Span: c.span(fn)})
 	}
 	for _, of := range s.changes {
 		values, sure := c.changedBy(of, fn)
-		e := &graph.Effect{Span: c.span(of.at), Kind: "write", Escapes: true}
+		e := &graph.Effect{Span: c.span(of.at)}
 		if sure && len(values) == 1 && values[0] != nil {
-			e.Subject, e.Escapes = values[0], false
+			e.Subject = values[0]
 		}
 		if sure || len(values) > 0 {
 			out = append(out, e)
