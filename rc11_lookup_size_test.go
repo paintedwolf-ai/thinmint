@@ -102,9 +102,10 @@ rules:
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				rep := scanRC11Fixture(t, policyPath, tc.files)
-				if rep.Run.Tests != 0 || len(rep.Run.Unsupported) == 0 || len(rep.Groups) != 0 {
-					t.Fatalf("%s: expected truthful unsupported notice, got tests=%d unsupported=%+v groups=%d", tc.name, rep.Run.Tests, rep.Run.Unsupported, len(rep.Groups))
+				if rep.Run.Tests != 0 || len(rep.Groups) != 0 {
+					t.Fatalf("%s: expected 0 tests and 0 findings, got tests=%d groups=%d", tc.name, rep.Run.Tests, len(rep.Groups))
 				}
+				requireUnsupportedSurfaces(t, rep.Run.Unsupported, tc.name)
 			})
 		}
 	})

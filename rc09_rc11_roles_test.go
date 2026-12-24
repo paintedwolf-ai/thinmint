@@ -92,9 +92,10 @@ fn unmodeled_escape_expected() {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Run.Tests != 0 || len(rep.Run.Unsupported) == 0 {
-		t.Fatalf("expected truthful unsupported notice for Rust, got tests=%d unsupported=%+v", rep.Run.Tests, rep.Run.Unsupported)
+	if rep.Run.Tests != 0 {
+		t.Fatalf("expected 0 tests for Rust, got %d", rep.Run.Tests)
 	}
+	requireUnsupportedSurfaces(t, rep.Run.Unsupported, "rs")
 }
 
 func TestTestifyPanicsDiagnosticArgsPreserveOtherFrameworkConstraints(t *testing.T) {
@@ -171,9 +172,7 @@ def test_pytest_raises_specific():
 	if rep.Run.Tests != len(wantSelectors) {
 		t.Fatalf("expected %d declarations discovered, got %d", len(wantSelectors), rep.Run.Tests)
 	}
-	if len(rep.Run.Unsupported) == 0 {
-		t.Fatalf("expected truthful unsupported notice for TypeScript throws.test.ts")
-	}
+	requireUnsupportedSurfaces(t, rep.Run.Unsupported, "ts")
 	for _, sel := range wantSelectors {
 		if _, err := engine.InspectFacts(engine.Options{}, sel, "", ""); err != nil {
 			t.Fatalf("expected declaration %q to be discovered: %v", sel, err)

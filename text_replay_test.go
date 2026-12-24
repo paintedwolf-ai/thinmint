@@ -64,9 +64,7 @@ def test_not_edge():
 			t.Errorf("missing %s: %v", lang, counts)
 		}
 	}
-	if len(r.Run.Unsupported) < 4 {
-		t.Errorf("expected unsupported notices for rs/js/ts/tsx, got %+v", r.Run.Unsupported)
-	}
+	requireUnsupportedSurfaces(t, r.Run.Unsupported, "rs", "js", "ts", "tsx")
 	probe, err := query.Compile([]query.Source{{Name: "pattern-message.yaml", Data: []byte(`schema: thinmint.rules/v1
 rules:
 - id: XPatternMessage

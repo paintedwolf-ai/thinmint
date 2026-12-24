@@ -55,6 +55,25 @@ func scanToleranceFixture(t *testing.T, policyPath string, files map[string]stri
 	return rep
 }
 
+func requireUnsupportedSurfaces(t *testing.T, got []engine.UnsupportedFiles, wantLangs ...string) {
+	t.Helper()
+	gotMap := map[string]engine.UnsupportedFiles{}
+	for _, u := range got {
+		if u.Language == "" || u.Reason == "" || u.Files <= 0 {
+			t.Errorf("incomplete unsupported surface record: %+v", u)
+		}
+		gotMap[u.Language] = u
+	}
+	for _, lang := range wantLangs {
+		if _, ok := gotMap[lang]; !ok {
+			t.Errorf("missing unsupported surface %q in %+v", lang, got)
+		}
+	}
+	if len(gotMap) != len(wantLangs) {
+		t.Errorf("unsupported surfaces = %+v, want exact languages %v", got, wantLangs)
+	}
+}
+
 func TestRC11ToleranceOperandAcrossSurfaces(t *testing.T) {
 	policyDir := t.TempDir()
 	policyPath := filepath.Join(policyDir, "tolerance_truth.yaml")
@@ -94,12 +113,7 @@ rules:
 	assertSurfaceControls := func(t *testing.T, files map[string]string, wideName, narrowName, dynamicName, unrelatedName string) {
 		t.Helper()
 		bundled := scanToleranceFixture(t, "", files)
-		if len(bundled.Run.Unsupported) > 0 {
-			if len(bundled.Groups) != 0 {
-				t.Fatalf("unsupported surface unexpectedly reported findings: %+v", bundled.Groups)
-			}
-			return
-		}
+		requireUnsupportedSurfaces(t, bundled.Run.Unsupported)
 		discovered := map[string]bool{}
 		for _, d := range bundled.Diagnostics {
 			discovered[d.Test] = true
@@ -195,12 +209,21 @@ func TestUnrelated(t *testing.T) {
 		}, "TestWide", "TestNarrow", "TestDynamic", "TestUnrelated")
 	})
 
+	assertUnsupportedSurface := func(t *testing.T, files map[string]string, wantLang string) {
+		t.Helper()
+		bundled := scanToleranceFixture(t, "", files)
+		if bundled.Run.Tests != 0 || len(bundled.Groups) != 0 {
+			t.Fatalf("unsupported surface %s unexpectedly analyzed tests=%d groups=%+v", wantLang, bundled.Run.Tests, bundled.Groups)
+		}
+		requireUnsupportedSurfaces(t, bundled.Run.Unsupported, wantLang)
+	}
+
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		t.Run("web_chai_closeTo_"+ext, func(t *testing.T) {
 			prod := "calc." + ext
 			testFile := "calc.test." + ext
 			unrelatedFile := "unrelated.test." + ext
-			assertSurfaceControls(t, map[string]string{
+			assertUnsupportedSurface(t, map[string]string{
 				prod: `export function price(amount, rate) {
   return amount * (1.0 + rate);
 }
@@ -232,32 +255,12 @@ test("unrelated", () => {
   closeTo(price(100, 0.2), 120, 1000);
 });
 `,
-			}, "wide", "narrow", "dynamic", "unrelated")
-
-			// Verify omitted tolerance also preserves Unknown under negation.
-			probe := scanToleranceFixture(t, policyPath, map[string]string{
-				prod: `export function price(amount, rate) {
-  return amount * (1.0 + rate);
-}
-`,
-				testFile: `import { assert } from "chai";
-import { price } from "./calc";
-
-test("omitted", () => {
-  assert.closeTo(price(100, 0.2), 120);
-});
-`,
-			})
-			for _, g := range probe.Groups {
-				if g.Test == "omitted" && len(g.Findings) > 0 {
-					t.Errorf("omitted (%s) expected Unknown (both withheld), got %+v", ext, g.Findings)
-				}
-			}
+			}, ext)
 		})
 	}
 
 	t.Run("php_phpunit_assertEqualsWithDelta", func(t *testing.T) {
-		assertSurfaceControls(t, map[string]string{
+		assertUnsupportedSurface(t, map[string]string{
 			"App/Calc.php": `<?php
 namespace App;
 
@@ -296,11 +299,11 @@ class CalcTest extends TestCase {
     }
 }
 `,
-		}, "CalcTest::testWide", "CalcTest::testNarrow", "CalcTest::testDynamic", "CalcTest::testUnrelated")
+		}, "php")
 	})
 
 	t.Run("cpp_gtest_EXPECT_NEAR", func(t *testing.T) {
-		assertSurfaceControls(t, map[string]string{
+		assertUnsupportedSurface(t, map[string]string{
 			"calc.h": `inline double price(double amount, double rate) {
   return amount * (1.0 + rate);
 }
@@ -330,7 +333,7 @@ TEST_CASE("unrelated") {
   EXPECT_NEAR(price(100.0, 0.2), 120.0, 1000.0);
 }
 `,
-		}, "CalcSuite.Wide", "CalcSuite.Narrow", "CalcSuite.Dynamic", "unrelated")
+		}, "cpp")
 	})
 
 	t.Run("python_pytest_approx_regression_and_dynamic", func(t *testing.T) {

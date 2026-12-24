@@ -92,9 +92,7 @@ func TestOther(t *testing.T){ if calc(2)!=7{t.Fatal()} }`,
 	if r.Run.Tests != 13 {
 		t.Errorf("declarations %d, want 13 (11 py + 2 go)", r.Run.Tests)
 	}
-	if len(r.Run.Unsupported) < 4 {
-		t.Errorf("expected unsupported notices for rs/js/ts/tsx, got %+v", r.Run.Unsupported)
-	}
+	requireUnsupportedSurfaces(t, r.Run.Unsupported, "rs", "js", "ts", "tsx")
 	counts := map[string]int{}
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {

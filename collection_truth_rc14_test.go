@@ -71,9 +71,7 @@ end
 	if rep.Run.Tests != 7 {
 		t.Fatalf("discovered %d tests, want 7", rep.Run.Tests)
 	}
-	if len(rep.Run.Unsupported) != 2 {
-		t.Fatalf("expected 2 unsupported surface summaries (ts, rb), got %+v", rep.Run.Unsupported)
-	}
+	requireUnsupportedSurfaces(t, rep.Run.Unsupported, "ts", "rb")
 
 	got := map[string]bool{}
 	for _, g := range rep.Groups {

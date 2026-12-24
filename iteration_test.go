@@ -54,9 +54,7 @@ func TestA(t *testing.T){for _,x:=range os.Args[1:]{y:=pick(x);if !s.Contains([]
 	if len(seen) != 2 || !seen["test_answer.py"] || !seen["answer_test.go"] {
 		t.Fatalf("missing answers: %v", seen)
 	}
-	if len(r.Run.Unsupported) < 4 {
-		t.Fatalf("expected unsupported notices for rs/js/ts/tsx, got %+v", r.Run.Unsupported)
-	}
+	requireUnsupportedSurfaces(t, r.Run.Unsupported, "rs", "js", "ts", "tsx")
 	for path, src := range strong {
 		if err := os.WriteFile(path, []byte(src), 0600); err != nil {
 			t.Fatal(err)
@@ -128,9 +126,7 @@ func TestOne(t *testing.T){for _,k:=range os.Args[1:]{if len(lookup(k))!=1{t.Fat
 	if len(r.Groups) != 2 {
 		t.Fatal(r.Groups)
 	}
-	if len(r.Run.Unsupported) < 2 {
-		t.Fatalf("expected unsupported notices for js/rs, got %+v", r.Run.Unsupported)
-	}
+	requireUnsupportedSurfaces(t, r.Run.Unsupported, "js", "rs")
 	for _, g := range r.Groups {
 		if w := g.Findings[0].Witness; w.Type != "shape" || w.Value == "" {
 			t.Fatal(w)
@@ -229,9 +225,7 @@ def test_dynamic():
 	want := []string{"test_dynamic"}
 	for _, workers := range []int{1, 6} {
 		r := scanCurrent(t, engine.Options{Rules: []string{"T621"}, Workers: workers})
-		if len(r.Run.Unsupported) < 2 {
-			t.Fatalf("expected unsupported notices for ts/rs, got %+v", r.Run.Unsupported)
-		}
+		requireUnsupportedSurfaces(t, r.Run.Unsupported, "ts", "rs")
 		var got []string
 		for _, g := range r.Groups {
 			got = append(got, g.Test)
