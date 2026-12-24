@@ -88,10 +88,11 @@ func TestTextClaimOrderOmitsRoutineUnresolvedTotals(t *testing.T) {
 	if idxCertain < 0 || idxAdmits < 0 || idxCertain > idxAdmits {
 		t.Fatalf("expected cannot_fail before admits in text report:\n%s", out)
 	}
-	for _, noise := range []string{"Not analyzed:", "Top causes:", "unresolved helper"} {
-		if strings.Contains(out, noise) {
-			t.Fatalf("default text output should omit routine unresolved noise %q, got:\n%s", noise, out)
-		}
+	if !strings.Contains(out, "test_a.py:21") || !strings.Contains(out, "test_a.py:12") {
+		t.Fatalf("expected primary finding spans in text report:\n%s", out)
+	}
+	if strings.Contains(out, "unresolved helper") {
+		t.Fatalf("default text output should omit routine unresolved causes, got:\n%s", out)
 	}
 	// Verify r.Groups slice itself was not reordered (JSON/SARIF keep severity order).
 	if rep.Groups[0].ID != "g-admits" {

@@ -466,7 +466,11 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 			if gated[f.ID] {
 				claimLabel += ", gate"
 			}
-			fmt.Fprintf(w, "  %s %s (%s) · %s\n    %s\n", f.Rule.ID, terminal(f.Rule.Title), claimLabel, terminal(strings.Join(strings.Fields(f.Evidence), " ")), f.ID)
+			loc := ""
+			if f.Span.Path != "" && f.Span.Line > 0 {
+				loc = fmt.Sprintf(" %s:%d", terminal(f.Span.Path), f.Span.Line)
+			}
+			fmt.Fprintf(w, "  %s%s %s (%s) · %s\n    %s\n", f.Rule.ID, loc, terminal(f.Rule.Title), claimLabel, terminal(strings.Join(strings.Fields(f.Evidence), " ")), f.ID)
 			if f.Witness != nil && f.Witness.Value != f.Evidence {
 				fmt.Fprintf(w, "    %s %q\n", f.Witness.Type, f.Witness.Value)
 			}

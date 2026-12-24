@@ -244,11 +244,3 @@ func (r *Report) groupChangeTier(g *Group) int {
 	}
 	return 2
 }
-
-// FormatAckSummary formats a short summary line when acknowledgements are active.
-func FormatAckSummary(n int) string {
-	if n == 0 {
-		return ""
-	}
-	return fmt.Sprintf(", %d acknowledged", n)
-}
