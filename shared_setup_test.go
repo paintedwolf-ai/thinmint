@@ -155,3 +155,45 @@ func checkSharedContents(t *testing.T, src string, idle bool) {
 		t.Errorf("T409: want idle=%v, findings=%v", idle, ids)
 	}
 }
+
+// Independent modules in one scan use the same global name and different setups.
+func TestModuleSetupWrites(t *testing.T) {
+	files := map[string]string{"calc.py": "def double(n): return n*2\n"}
+	cases := []struct {
+		name, hook, action string
+		unreachable        bool
+	}{
+		{"reader", "setup_module", "_ = ready", true},
+		{"writer", "setup_module", "global ready\n    ready = False", false},
+		{"shadow", "setup_module", "ready = False", true},
+		{"reset", "setup_function", "global ready\n    ready = False", true},
+	}
+	for _, tc := range cases {
+		files["test_"+tc.name+".py"] = fmt.Sprintf(`from calc import double
+ready = False
+
+def %s():
+    global ready
+    ready = True
+
+def test_change_%s():
+    %s
+    assert double(1) == 2
+
+def test_target_%s():
+    if ready:
+        return
+    assert double(2) == 4
+`, tc.hook, tc.name, tc.action, tc.name)
+	}
+	r := scanAllRules(t, files)
+	for _, tc := range cases {
+		target := "test_target_" + tc.name
+		if d := requireDiagnostic(t, r, target); d.Checks != 1 {
+			t.Fatalf("%s: %+v", target, d)
+		}
+		if rules := rulesFor(r, target); slices.Contains(rules, "T409") != tc.unreachable {
+			t.Errorf("%s: unreachable=%v, findings %v", target, tc.unreachable, rules)
+		}
+	}
+}
