@@ -14,24 +14,25 @@ def test_calls(mocker):
 `
 	const file = "test_verify.py"
 	for _, tc := range []struct {
-		name, path, src     string
-		expected, swallowed bool
+		name, path, src string
+		verifiedExit    string
+		swallowed       bool
 	}{
 		{"verify interaction failure", file, mock + `    with pytest.raises(AssertionError):
         send.assert_has_calls([mocker.call("other")])
-`, true, false},
+`, "throw", false},
 		{"ignore interaction failure", file, mock + `    try:
         send.assert_has_calls([mocker.call("other")])
     except AssertionError:
         pass
-`, false, true},
+`, "", true},
 		{"verify and inspect", file, `import pytest
 
 def test_message():
     with pytest.raises(AssertionError) as failure:
         assert False, "out of order"
     assert "order" in str(failure.value)
-`, true, false},
+`, "throw", false},
 		{"ignore one and verify another", file, `import pytest
 
 def test_sequence():
@@ -41,7 +42,7 @@ def test_sequence():
         except AssertionError:
             pass
         assert False
-`, true, true},
+`, "throw", true},
 		{"verify panic", "verify_test.go", `package queue
 import (
     "testing"
@@ -50,7 +51,7 @@ import (
 func TestEmpty(t *testing.T) {
     assert.Panics(t, func() { panic("empty") })
 }
-`, true, false},
+`, "fail", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rep := scanBundledForCaught(t, map[string]string{tc.path: tc.src})
@@ -63,25 +64,26 @@ func TestEmpty(t *testing.T) {
 				if !test.IsPathSuccessful(path) {
 					continue
 				}
-				var expected, swallowed bool
+				var verified string
+				var swallowed bool
 				for _, ex := range path.Exits {
-					if !ex.Caught || ex.Kind != "throw" {
+					if !ex.Caught {
 						continue
 					}
 					if c := ex.ExpectedBy; c != nil {
 						if ex.Handler != nil || c == ex.Check || c.Kind != "throws" || !slices.Contains(path.Checks, c) {
 							t.Errorf("wrong verification for exit %+v by %+v", ex, c)
 						}
-						expected = true
-					} else if ex.Handler != nil && ex.Check != nil {
+						verified = ex.Kind
+					} else if ex.Kind == "throw" && ex.Handler != nil && ex.Check != nil {
 						swallowed = true
 					}
 				}
-				if expected == tc.expected && swallowed == tc.swallowed {
+				if verified == tc.verifiedExit && swallowed == tc.swallowed {
 					return
 				}
 			}
-			t.Fatalf("no successful path with expected=%t, swallowed=%t", tc.expected, tc.swallowed)
+			t.Fatalf("no successful path with verified exit=%q, swallowed=%t", tc.verifiedExit, tc.swallowed)
 		})
 	}
 }
