@@ -12,7 +12,6 @@ names:
     operands: [{arguments: {rest: 0}}, {arguments: labeled}]
     options: [{at: {argument: strict}, is: [true], then: {iterates: equal}}]
   enumerate: {effect: pure, iterates: first, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
-  iter: {takes: {count: [1]}, effect: pure, iterates: first, operands: [{arguments: 0}]}
   range: {effect: pure, iterates: numbers, operands: [{arguments: {rest: 0}}]}
   reversed: {effect: pure, iterates: first, operands: [{arguments: 0}]}
   all: {effect: quantifier, holds: all, subject: {argument: 0}}
