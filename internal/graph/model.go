@@ -163,8 +163,7 @@ func (t *Test) mayRun(c *Check) bool {
 	})
 }
 
-// inDoubt says that p gets to c only through a doubtful handler or a possible
-// implicit throw.
+// inDoubt says that p gets to c only through an uncertain transfer.
 func (t *Test) inDoubt(p *Path, c *Check) bool {
 	return slices.Contains(p.Doubted, c) || t.unresolvedThrowBefore(p, c)
 }
@@ -515,8 +514,7 @@ type Path struct {
 	// GuardIncomplete distinguishes a missing guard from a path with no
 	// open decision. A merged history can lose the single controlling value.
 	GuardIncomplete bool
-	// Doubted are the checks on this path reached only through a doubtful
-	// handler or a possible implicit throw.
+	// Doubted lists checks reached only through an uncertain transfer on this path.
 	Doubted []*Check
 	Steps   []Span // of the statements that can lead another way
 }
