@@ -254,16 +254,10 @@ func (b *observer) collect(t *graph.Test) {
 		a.observationLimit = true
 	}
 	wide := t.Widest() > graph.VariableExtent
-	touched := map[*graph.Value]graph.Touch{}
 	for _, op := range t.Operations {
 		info := b.index[op]
 		for _, v := range op.Results {
-			got, ok := touched[v]
-			if !ok {
-				got = t.Touched(v)
-				touched[v] = got
-			}
-			info.touch = info.touch.Join(got)
+			info.touch = info.touch.Join(t.Touched(v))
 		}
 		reached, uncertain := info.touch.Any()
 		supported := len(op.Results) == 0 || !wide && !reached && !uncertain
