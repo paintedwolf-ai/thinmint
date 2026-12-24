@@ -57,10 +57,25 @@ type meanings interface {
 	TestCode(syntax.Node) (is, known bool)
 }
 
+type summaryTable struct {
+	sync.Map          // summarized to *summary
+	bindings sync.Map // resolve.Binding to its unique address in these summaries
+}
+
+// binding preserves value equality when merging writes from child summaries.
+func (t *summaryTable) binding(w resolve.Binding) *resolve.Binding {
+	if p, ok := t.bindings.Load(w); ok {
+		return p.(*resolve.Binding)
+	}
+	value := w
+	p, _ := t.bindings.LoadOrStore(w, &value)
+	return p.(*resolve.Binding)
+}
+
 // Lowerer lowers the tests of one scan. It is safe for concurrent use.
 type Lowerer struct {
 	meanings
-	summaries  *sync.Map // summarized to *summary
+	summaries  *summaryTable
 	scan       *lifecycle.Scan
 	framework  map[syntax.Node]bool // the functions of the file that it runs by itself
 	budget     int                  // the work for one row of a test
@@ -115,7 +130,7 @@ func New(p *resolve.Program, set *frameworks.Set, scan *lifecycle.Scan) *Lowerer
 }
 
 func with(m meanings) *Lowerer {
-	return &Lowerer{meanings: m, summaries: &sync.Map{}, budget: maxWork, declBudget: maxDeclWork}
+	return &Lowerer{meanings: m, summaries: &summaryTable{}, budget: maxWork, declBudget: maxDeclWork}
 }
 
 // running is the same with the functions that the framework runs for these tests:
