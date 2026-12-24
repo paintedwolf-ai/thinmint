@@ -139,7 +139,7 @@ func (e *reader) namedForTests(t *syntax.Tree) bool {
 	}) {
 		return true
 	}
-	for _, tbl := range e.set.Tables() {
+	for _, tbl := range e.Set.Tables() {
 		if slices.Contains(tbl.Surfaces, t.Surface().Name) && tbl.Marks != nil && len(tbl.Marks.Files) > 0 && inFiles(t.Path(), tbl.Marks.Files) {
 			return true
 		}
