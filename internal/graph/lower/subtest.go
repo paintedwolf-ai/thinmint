@@ -147,7 +147,7 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) *env {
 			return w.bodyOf(s.fn.node)
 		})
 	})
-	w.finishCallGaps(s.Test)
+	finishCallGaps(w, s.Test)
 	closing{w}.closes(block)
 	after := w.now
 	if !after.live() {
