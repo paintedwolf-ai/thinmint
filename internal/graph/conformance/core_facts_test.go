@@ -1580,8 +1580,8 @@ func TestResourceMayFail(t *testing.T) {
 		if len(test.Operations) == 0 {
 			t.Fatalf("%s: no operation", call)
 		}
-		if op := test.Operations[0]; op.MockSetup != setup || op.Total || op.Pure || !op.Unknown {
-			t.Errorf("%s: setup %t, total %t, pure %t, unknown %t", call, op.MockSetup, op.Total, op.Pure, op.Unknown)
+		if op := test.Operations[0]; op.Setup != setup || op.Total || op.Pure || !op.Unknown {
+			t.Errorf("%s: setup %t, total %t, pure %t, unknown %t", call, op.Setup, op.Total, op.Pure, op.Unknown)
 		}
 	}
 }

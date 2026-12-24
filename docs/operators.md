@@ -83,7 +83,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `exit_check(Exit, Check)` — Throw exit originated from the given assertion check. (unknown when: never) [shown on: py]
 - `exit_kind(Exit, ExitKind)` — Control-flow exit transfers via the named kind (return, throw, fail, skip, break, continue). (unknown when: never) [shown on: go, py]
 - `exit_within_check(Exit, Check)` — Exit span or an enclosing helper call-site span is lexically contained within the check's source span (source-span relation; does not prove same invocation). (unknown when: never)
-- `fallible(Operation)` — Operation is not known total or mock setup, so it may raise or panic. (unknown when: never)
+- `fallible(Operation)` — Operation may raise or panic. The model excludes total calls and test setup. (unknown when: never)
 - `file_constant(Test, Value)` — One constant satisfies every direct check of this production definition in the file. (unknown when: a direct check is optional or cannot be replayed, or the budget is exhausted) [shown on: go, py]
 - `flows_to(Value, Value)` — First value flows transitively to the second value within the bounded slice. (unknown when: flow passes only through an unresolved call, or the backward slice hits an unknown value or the 4096-node bound) [shown on: go, py]
 - `guard_conflict(Check, Path)` — A direct scalar check conflicts with the selected side of a path guard. (unknown when: the condition or direct comparison cannot be evaluated) [shown on: go, py]

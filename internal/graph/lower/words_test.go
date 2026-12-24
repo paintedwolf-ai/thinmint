@@ -238,7 +238,7 @@ func digest(w *walker) (string, bool) {
 		}
 	}
 	for _, op := range w.test.Operations {
-		out = append(out, fmt.Sprint(op.Name, op.Total, op.Pure, op.MockSetup, op.Unknown))
+		out = append(out, fmt.Sprint(op.Name, op.Total, op.Pure, op.Setup, op.Unknown))
 		for _, v := range op.Results {
 			out = append(out, fmt.Sprint(v.Kind, v.Wildcard, v.Ambient, v.Double, v.SizeOf != nil, v.Type))
 		}

@@ -467,17 +467,18 @@ type Operation struct {
 	Outputs          []*Output // a modeled operation can describe its result without a local definition
 	Summary          *Summary
 	Returned         *Value
-	ConfiguredReturn bool         // the returned value was supplied by a double
+	ConfiguredReturn bool         // a double was given a direct return value
 	Replacement      *Replacement // of a call that puts a double in the place of a function
 	Span
-	Name, Target, StableTarget                  string
-	Results, Arguments                          []*Value
-	VerdictChecks                               []*Check
-	Effects                                     []*Effect
-	FailureExits                                []Span
-	FailureTypes                                []string
-	Production, Pure, Total, MockSetup, Unknown bool
-	MayBeProduction                             bool // it is not known whether it is part of the tests
+	Name, Target, StableTarget       string
+	Results, Arguments               []*Value
+	VerdictChecks                    []*Check
+	Effects                          []*Effect
+	FailureExits                     []Span
+	FailureTypes                     []string
+	Setup                            bool // a test double or scoped state
+	Production, Pure, Total, Unknown bool
+	MayBeProduction                  bool // it is not known whether it is part of the tests
 }
 
 type Effect struct {
