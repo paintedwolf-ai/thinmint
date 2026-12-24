@@ -444,6 +444,9 @@ func incomplete(r *engine.Run, gate bool) error {
 	if n := len(r.UnanalyzedPaths); gate && n > 0 {
 		return unanalyzedError{count: n}
 	}
+	if gate && r.GateWitnessLimit {
+		return errors.New("gate incomplete: a gating rule reached the witness limit. Narrow the rule or split the checks")
+	}
 	return nil
 }
 
@@ -543,6 +546,9 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 				fmt.Fprintln(w, "   ", terminal(reason))
 			}
 		}
+	}
+	if n := r.Run.OmittedGroups; n > 0 {
+		fmt.Fprintf(w, "%d more finding group(s) omitted by --limit.\n", n)
 	}
 	if len(gated) > 0 {
 		var hiddenBlockers []engine.Finding

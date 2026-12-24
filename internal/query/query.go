@@ -118,7 +118,7 @@ const (
 
 // Cut says that a limit ended work, and on which rule if it was one rule.
 type Cut struct {
-	Rule    string
+	Rule    *Rule
 	Limit   Limit
 	Omitted int // witnesses that a finding does not show
 }
@@ -128,8 +128,8 @@ func (c Cut) String() string {
 	if c.Limit == WitnessLimit {
 		s = fmt.Sprintf("%d additional witnesses omitted", c.Omitted)
 	}
-	if c.Rule != "" {
-		s = c.Rule + ": " + s
+	if c.Rule != nil {
+		s = c.Rule.ID + ": " + s
 	}
 	return s
 }
