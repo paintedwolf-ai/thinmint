@@ -45,6 +45,7 @@ rules:
     reads: [__contains__, __iter__, __len__, keys]
     values: [__getitem__, copy, get, items, values]
   member.enter: "__enter__"
+  member.exit: "__exit__"
   member.private: "__"
   member.accessor: declared
   member.promotes: none
