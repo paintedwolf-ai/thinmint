@@ -197,6 +197,37 @@ rules:
             a = compute()
             b = "ok"
             assert a == b
+  - name: py_awaited_alias
+    surface: py
+    expect: match
+    files:
+      store.py: |
+        async def read(key):
+            return key
+      test_store.py: |
+        import pytest
+        from store import read
+        @pytest.mark.asyncio
+        async def test_read():
+            key = "green"
+            value = await read(key)
+            alias = value
+            assert value == alias
+  - name: py_awaited_input
+    surface: py
+    expect: clear
+    files:
+      store.py: |
+        async def read(key):
+            return key
+      test_store.py: |
+        import pytest
+        from store import read
+        @pytest.mark.asyncio
+        async def test_read():
+            key = "green"
+            value = await read(key)
+            assert value == key
   - name: py_alias_non_equal_control
     surface: py
     expect: clear
