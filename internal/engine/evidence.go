@@ -419,7 +419,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 			f.Evidence = m.Rule.Risk
 		}
 		if f.Witness == nil {
-			f.Witness = &Witness{Type: m.Rule.Witness, Value: f.Evidence, Assumptions: "Scope limited to the matched graph relations."}
+			f.Witness = &Witness{Type: m.Rule.Witness, Value: f.Evidence}
 		}
 		if path, ok := data.(*graph.Path); ok && caught == nil {
 			if len(path.Visits) > 0 {

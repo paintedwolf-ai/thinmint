@@ -75,7 +75,10 @@ func sarifResult(g *engine.Group, f engine.Finding, gated map[string]bool, suppr
 	detail := f.Evidence
 	if f.Witness != nil {
 		props["witness"] = f.Witness
-		detail += fmt.Sprintf(" %s %q. %s", f.Witness.Type, f.Witness.Value, f.Witness.Assumptions)
+		detail += fmt.Sprintf(" %s %q.", f.Witness.Type, f.Witness.Value)
+		if scope := witnessScope(f.Witness, f.Rule.Risk); scope != "" && scope != f.Evidence {
+			detail += " " + scope
+		}
 	}
 	msgText := detail
 	if !g.Incomplete {

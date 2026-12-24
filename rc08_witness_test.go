@@ -58,8 +58,8 @@ func TestRC08WitnessCausesAndTextOutput(t *testing.T) {
 			t.Fatalf("expected a single finding: %+v", r.Groups)
 		}
 		f := r.Groups[0].Findings[0]
-		if f.Witness == nil || f.Witness.Assumptions == "" || f.Rule.Risk == "" {
-			t.Fatalf("expected risk and assumptions: %+v", f)
+		if f.Witness == nil || f.Witness.Assumptions != "" || f.Rule.Risk == "" {
+			t.Fatalf("expected a risk without additional assumptions: %+v", f)
 		}
 		check := func(want, omit string) {
 			t.Helper()
@@ -69,8 +69,9 @@ func TestRC08WitnessCausesAndTextOutput(t *testing.T) {
 				t.Fatalf("expected %q without %q in %s", want, omit, out)
 			}
 		}
-		check(f.Rule.Risk, f.Witness.Assumptions)
-		f.Witness.Assumptions = "The input is a positive integer."
+		const assumption = "The input is a positive integer."
+		check(f.Rule.Risk, assumption)
+		f.Witness.Assumptions = assumption
 		check(f.Witness.Assumptions, f.Rule.Risk)
 	})
 }

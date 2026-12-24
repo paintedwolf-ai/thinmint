@@ -493,7 +493,7 @@ func witnessScope(w *engine.Witness, fallback string) string {
 	if w == nil {
 		return ""
 	}
-	if w.Assumptions == "Scope limited to the matched graph relations." {
+	if w.Assumptions == "" {
 		return fallback
 	}
 	return w.Assumptions
