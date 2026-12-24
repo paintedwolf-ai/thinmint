@@ -28,7 +28,8 @@ func (e *engine) walk(n syntax.Node, p place) {
 			e.walkAll(n.Children(), p)
 		}
 	case syntax.Lambda:
-		// Nothing says yet that this code runs.
+		// A literal can be called here, registered elsewhere or never used.
+		p.provisional = p.parent != nil
 		p.mark.unsure, p.direct = true, false
 		e.walkAll(n.Children(), p)
 	default:
@@ -59,7 +60,7 @@ func (e *engine) walkClass(n syntax.Node, p place) {
 	if !inFunctionBody(n) {
 		e.mayRegister(n, e.roles(n, s))
 	}
-	inside := place{scope: s, mark: p.mark, parent: p.parent, direct: true}
+	inside := place{scope: s, mark: p.mark, parent: p.parent, provisional: p.provisional, direct: true}
 	for _, c := range s.family() {
 		inside.mark = inside.mark.and(c.mark)
 	}
@@ -303,5 +304,5 @@ func (e *engine) register(f *found) {
 	if !f.body.valid() || f.body.node.Tree() != f.decl.Tree() {
 		return
 	}
-	e.walk(f.body.body(), place{scope: f.scope, mark: f.mark, parent: f, inBody: true})
+	e.walk(f.body.body(), place{scope: f.scope, mark: f.mark, parent: f, provisional: f.provisional, inBody: true})
 }
