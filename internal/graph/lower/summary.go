@@ -339,6 +339,10 @@ func (b *summarizer) row(e checks.Expression) {
 				}
 			}
 		}
+		if s.Row.Effect == "size" && slices.Contains(b.rules.OperatorUser, "size") && !builtinSizeLiteral(s.Subject.Node) {
+			b.unclear()
+			continue
+		}
 		if s.Row.MayFail {
 			b.out.others = true
 			continue
