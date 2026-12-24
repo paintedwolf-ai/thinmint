@@ -118,10 +118,10 @@ rules:
 func TestRevisionReceiversAndPolarity(t *testing.T) {
 	read := func(assertions string) *graph.Test {
 		idx := index.New(nil, nil)
-		if err := idx.Add("nodes.py", []byte("class Node:\n    value = 1\n    def __init__(self, key):\n        self.key = key\n        self.parent = self\ndef node(key): return Node(key)\n")); err != nil {
+		if err := idx.Add("nodes.py", []byte("class Node:\n    value = 1\n    def __init__(self, key):\n        self.key = key\n        self.parent = self\ndef node(key): return Node(key)\nlevel = -1.0\ndef sample():\n    global level\n    level = -level\n    return level\n")); err != nil {
 			t.Fatal(err)
 		}
-		src := "from nodes import node\nfrom random import uniform\ndef test_value():\n    " + assertions + "\n"
+		src := "from nodes import node, sample\ndef test_value():\n    " + assertions + "\n"
 		if err := idx.Add("test_nodes.py", []byte(src)); err != nil {
 			t.Fatal(err)
 		}
@@ -148,9 +148,9 @@ func TestRevisionReceiversAndPolarity(t *testing.T) {
 			t.Errorf("failed to distinguish operator and literal in %s", expr)
 		}
 	}
-	positive := "assert uniform(-1,1) > 0.0"
-	negative := "assert not (uniform(-1,1) > 0.0)"
-	for _, before := range []string{positive + "\n    " + negative, negative + "\n    " + positive} {
+	positive := "assert sample() > 0.0"
+	negative := "assert not (sample() > 0.0)"
+	for _, before := range []string{positive + "\n    " + negative, "sample()\n    " + negative + "\n    " + positive} {
 		c, known := newArena().delta(read(before), read(positive))
 		if !known || c == nil || len(c.removed) != 1 || len(c.added) != 0 || c.removed[0].Variant != "negated" {
 			t.Fatalf("wrong removal for %q: %+v", before, c)
