@@ -133,7 +133,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `same_state(Operation, Operation)` — Two operations execute under the same modeled receiver/setup state. (unknown when: intervening mutations or unresolved calls obscure state) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `same_target(Operation, Operation)` — Two operations resolve to the same callee symbol. (unknown when: either callee is unresolved) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `same_value(Value, Value)` — Both values denote the same statically known constant or binding. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
-- `settled(Region)` — Detached region is explicitly awaited, joined, or settled before the test exits. (unknown when: channel aliasing, unmodeled synchronization, or audit budget prevents proving whether the region settles) [surfaces: go, js, ts, tsx]
 - `single_operand(Check)` — Check has exactly one modeled operand. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `size(Value)` — Value is the length or size projection of a collection or string. (unknown when: size projection receiver or standard binding cannot be established) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
 - `skipped(Test)` — Test declaration is unconditionally marked skipped. (unknown when: never) [surfaces: go, py, js, ts, tsx, rs, java, kt, cs, rb, php, swift, cpp]
