@@ -27,6 +27,8 @@ type CheckRow struct {
 
 	Chaining
 
+	RuntimeFailure bool `doc:"runtime_failure"` // the program throws independently of a test framework
+
 	SkipWhen     string   `doc:"skip_when" oneof:"true false unknown"`
 	Stream       string   `doc:"stream" oneof:"stdout stderr"` // for effect: output
 	ResultType   string   `doc:"result_type"`                  // the full name of the type of what a call gives, which another table provides
@@ -219,6 +221,7 @@ func (r *CheckRow) effectFaults() []fault {
 	return []fault{
 		{r.Failure != "" && r.isNot("check", "failure", "skip", "verify"), "only a check, a failure or a verify fails, and a skip leaves in the same ways"},
 		{r.Effect == "skip" && (r.Failure == "" || r.Failure == "record"), "a skip says by its failure how it leaves"},
+		{r.RuntimeFailure && (r.Effect != "failure" || r.Failure != "throw" || r.Recorded), "runtime_failure requires a throw without a recorded test failure"},
 		{r.Recorded && (r.Failure != "throw" || r.Effect == "skip"), "recorded belongs to what fails by a throw"},
 		{r.Throws != "" && r.Failure != "throw", "throws belongs to failure: throw"},
 		{r.Constrains != "" && r.isNot("check"), "only a check constrains"},
