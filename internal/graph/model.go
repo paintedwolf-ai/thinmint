@@ -99,13 +99,7 @@ func (t *Test) bodyControlIncomplete() bool {
 		return false
 	}
 	for _, u := range t.Unknowns {
-		if u.Extent != DeclarationExtent {
-			continue
-		}
-		switch u.Reason {
-		case "the rows of the test are not known", "nothing in the tree supplies this parameter", "a failure may be tolerated":
-			continue
-		default:
+		if u.Extent == DeclarationExtent && (u.MayExit || u.Jumps) {
 			return true
 		}
 	}
@@ -124,7 +118,7 @@ func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
 	anyUnknown := false
 	for _, p := range t.Paths {
 		if slices.Contains(p.Checks, c) {
-			if !p.Unknown && !t.inDoubt(p, c) {
+			if !t.inDoubt(p, c) {
 				return true, true
 			}
 			anyUnknown = true

@@ -41,7 +41,7 @@ func (in *inputs) making(d declared) *inputs {
 }
 
 func (in *inputs) gap(at syntax.Node, reason string) {
-	*in.gaps = append(*in.gaps, Gap{At: at, Reason: reason})
+	*in.gaps = append(*in.gaps, Gap{At: at, Reason: reason, Rows: in.noRows})
 }
 
 const unsupplied = "nothing in the tree supplies this parameter"
