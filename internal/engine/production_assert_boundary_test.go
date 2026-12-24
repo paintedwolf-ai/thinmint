@@ -215,13 +215,12 @@ func TestProductionAssertionBoundary(t *testing.T) {
 	t.Run("production_assert_false_before_test_callback_stops_control_flow", func(t *testing.T) {
 		tst, _ := runCase(t, map[string]string{
 			"app.py":            "def run(cb):\n    assert False\n    cb()\n",
-			"tests/test_app.py": "import pytest\nfrom app import run\n\ndef verify():\n    assert 1 == 1\n\ndef test_blocked_callback():\n    with pytest.raises(AssertionError):\n        run(verify)\n        assert 2 == 2\n",
+			"tests/test_app.py": "import pytest\nfrom app import run\n\ndef verify():\n    assert 1 == 1\n\ndef test_blocked_callback():\n    with pytest.raises(AssertionError):\n        run(verify)\n",
 		})
 		// Production assert False must not be recorded as a check, and must kill
 		// control flow so verify() never runs on a modeled path (staying unknown
-		// because it was passed as an argument) while a direct check after run()
-		// is known unreachable on every path.
-		var sawThrows, sawBlockedCallback, sawUnreachableDirect bool
+		// because it was passed as an argument).
+		var sawThrows, sawBlockedCallback bool
 		for _, c := range tst.Checks {
 			if c.Span.Path == "app.py" {
 				t.Fatalf("unexpected production check recorded: %+v", c)
@@ -233,12 +232,32 @@ func TestProductionAssertionBoundary(t *testing.T) {
 			if c.Span.Path == "tests/test_app.py" && c.Kind != "throws" && !reached && !known {
 				sawBlockedCallback = true
 			}
+		}
+		if !sawThrows || !sawBlockedCallback {
+			t.Fatalf("expected reachable pytest.raises (%v) and unreached passed callback (%v); checks=%+v", sawThrows, sawBlockedCallback, tst.Checks)
+		}
+	})
+
+	t.Run("production_assert_false_blocks_direct_followup_check", func(t *testing.T) {
+		tst, _ := runCase(t, map[string]string{
+			"app.py":            "def fail_fast():\n    assert False\n",
+			"tests/test_app.py": "import pytest\nfrom app import fail_fast\n\ndef test_blocked_direct():\n    with pytest.raises(AssertionError):\n        fail_fast()\n        assert 2 == 2\n",
+		})
+		var sawThrows, sawUnreachableDirect bool
+		for _, c := range tst.Checks {
+			if c.Span.Path == "app.py" {
+				t.Fatalf("unexpected production check recorded: %+v", c)
+			}
+			reached, known := tst.OnModeledPath(c)
+			if c.Kind == "throws" && reached && known {
+				sawThrows = true
+			}
 			if c.Span.Path == "tests/test_app.py" && c.Kind != "throws" && !reached && known {
 				sawUnreachableDirect = true
 			}
 		}
-		if !sawThrows || !sawBlockedCallback || !sawUnreachableDirect {
-			t.Fatalf("expected reachable pytest.raises (%v), unreached passed callback (%v), and known-unreachable direct check (%v); checks=%+v", sawThrows, sawBlockedCallback, sawUnreachableDirect, tst.Checks)
+		if !sawThrows || !sawUnreachableDirect {
+			t.Fatalf("expected reachable pytest.raises (%v) and known-unreachable direct check (%v); checks=%+v", sawThrows, sawUnreachableDirect, tst.Checks)
 		}
 	})
 }
