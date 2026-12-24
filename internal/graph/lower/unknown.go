@@ -117,7 +117,7 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 		argSet[a] = true
 	}
 	looked := map[*graph.Value]bool{}
-	seenMembers, seenInside := map[*graph.Value]bool{}, map[*graph.Value]bool{}
+	l := w.newLoss()
 	for _, x := range reach {
 		if x == nil {
 			continue
@@ -126,9 +126,9 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 			stage{&c.state}.doubted(d, by)
 		}
 		if argSet[x] {
-			w.givenWith(x, by, seenMembers, seenInside)
+			l.given(x, by)
 		} else {
-			w.loseMembersWith(x, by, seenMembers, seenInside)
+			l.loseMembers(x, by)
 		}
 	}
 	out := make([]*graph.Value, 0, len(reach)+len(held))

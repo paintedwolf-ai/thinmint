@@ -13,7 +13,7 @@ type spread struct{ *state }
 func (w spread) mutated(object *graph.Value) {
 	object.Mutated = true
 	w.test.HasWrites = true
-	w.loseMembers(object, object, map[*graph.Value]bool{})
+	w.newLoss().loseMembers(object, object)
 }
 
 // lose makes what a slot holds unknown. It depends on what it was and on what
@@ -47,53 +47,53 @@ func (s *slot) title() string {
 	return s.name.Name
 }
 
-// given says that a call may have changed what it was given. A structure that
-// is copied only leads to what its fields hold.
-func (w spread) given(v, by *graph.Value) {
-	w.givenWith(v, by, map[*graph.Value]bool{}, map[*graph.Value]bool{})
+// loss tracks visited objects across member and nested-member invalidation so
+// neither pass aliases the other's visited set.
+type loss struct {
+	spread
+	members map[*graph.Value]bool
+	inside  map[*graph.Value]bool
 }
 
-func (w spread) givenWith(v, by *graph.Value, seenMembers, seenInside map[*graph.Value]bool) {
-	if v != nil && w.copied(v) {
-		w.loseInsideWith(v, by, seenMembers, seenInside)
+func (w spread) newLoss() loss {
+	return loss{spread: w, members: map[*graph.Value]bool{}, inside: map[*graph.Value]bool{}}
+}
+
+// given says that a call may have changed what it was given. A structure that
+// is copied only leads to what its fields hold.
+func (l loss) given(v, by *graph.Value) {
+	if v != nil && l.copied(v) {
+		l.loseInside(v, by)
 		return
 	}
-	w.loseMembersWith(v, by, seenMembers, seenInside)
+	l.loseMembers(v, by)
 }
 
 // loseMembers makes the members of an object unknown, and those of the objects
 // it holds or leads to.
-func (w spread) loseMembers(object, by *graph.Value, seen map[*graph.Value]bool) {
-	w.loseMembersWith(object, by, seen, seen)
-}
-
-func (w spread) loseMembersWith(object, by *graph.Value, seenMembers, seenInside map[*graph.Value]bool) {
-	if object == nil || seenMembers[object] {
+func (l loss) loseMembers(object, by *graph.Value) {
+	if object == nil || l.members[object] {
 		return
 	}
-	seenMembers[object] = true
-	w.loseInsideWith(object, by, seenMembers, seenInside)
-	w.loseAll(object, by)
-	if s := w.about[object].address; s != nil && s.object != object {
-		w.lose(s, by)
+	l.members[object] = true
+	l.loseInside(object, by)
+	l.loseAll(object, by)
+	if s := l.about[object].address; s != nil && s.object != object {
+		l.lose(s, by)
 	}
-	w.renew(object, by, nothing)
-	w.loseInsideWith(w.someOf[object], by, seenMembers, seenInside)
+	l.renew(object, by, nothing)
+	l.loseInside(l.someOf[object], by)
 }
 
 // loseInside does so for the objects that an object holds or leads to, but not
 // for the object itself.
-func (w spread) loseInside(object, by *graph.Value, seen map[*graph.Value]bool) {
-	w.loseInsideWith(object, by, seen, seen)
-}
-
-func (w spread) loseInsideWith(object, by *graph.Value, seenMembers, seenInside map[*graph.Value]bool) {
-	if object == nil || seenInside[object] {
+func (l loss) loseInside(object, by *graph.Value) {
+	if object == nil || l.inside[object] {
 		return
 	}
-	seenInside[object] = true
-	for _, x := range w.heldBy(object) {
-		w.loseMembersWith(x, by, seenMembers, seenInside)
+	l.inside[object] = true
+	for _, x := range l.heldBy(object) {
+		l.loseMembers(x, by)
 	}
 }
 
@@ -218,16 +218,17 @@ func (w spread) runsLater(fn *closure, by *graph.Value) []*graph.Value {
 // done applies what a summary says that code changes. at finds the values that
 // a change is about.
 func (w spread) done(all []changing, by *graph.Value, at func(changing) []*graph.Value) {
+	l := w.newLoss()
 	for _, c := range all {
 		for _, v := range at(c) {
 			switch {
 			case v == nil:
 			case c.inside:
-				w.loseInside(v, by, map[*graph.Value]bool{})
+				l.loseInside(v, by)
 			case c.of == anArgument:
-				w.given(v, by)
+				l.given(v, by)
 			default:
-				w.loseMembers(v, by, map[*graph.Value]bool{})
+				l.loseMembers(v, by)
 			}
 		}
 	}

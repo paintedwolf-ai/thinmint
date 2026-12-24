@@ -461,7 +461,7 @@ func (t *trial) usedBefore(v *graph.Value, at syntax.Node) *graph.Value {
 	by.Unknown = true
 	s := t.temporary()
 	t.set(s, v)
-	spread{&t.state}.loseMembers(v, by, map[*graph.Value]bool{})
+	spread{&t.state}.newLoss().loseMembers(v, by)
 	return t.now.env.get(s)
 }
 

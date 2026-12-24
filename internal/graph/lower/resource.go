@@ -108,7 +108,7 @@ func (m managed) runs(fn syntax.Node) *graph.Value {
 	}
 	v := c.apply(&closure{node: fn, up: m.globals, self: m.value})
 	if s := m.summary(fn); v != nil && (len(s.changes) > 0 || s.hides) {
-		spread{&m.state}.loseMembers(m.value, v, map[*graph.Value]bool{})
+		spread{&m.state}.newLoss().loseMembers(m.value, v)
 	}
 	return v
 }
