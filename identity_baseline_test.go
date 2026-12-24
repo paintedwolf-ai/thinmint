@@ -17,9 +17,6 @@ import (
 const identityPolicy = `schema: thinmint.rules/v1
 rules:
 - {id: GCONST, title: Constant, scope: test, severity: high, claim: cannot_fail, gate: true, select: {from: test.checks, as: item, where: {any: [{call: [check.equal_constant, item]}, {call: [check.positive_constant, item]}]}}, witness: source_span, risk: r, advice: a}
-- {id: GGROUP, title: Group, scope: family, severity: high, claim: cannot_fail, gate: true, select: {from: families, as: group, where: {exists: {from: group.pairs, as: item, where: {fact: [nonexact, item.left]}}}}, witness: case_matrix, risk: r, advice: a}
-- {id: GPAIR, title: Pair, scope: family, severity: high, claim: cannot_fail, gate: true, select: {from: family.pairs, as: item, where: {all: [{fact: [nonexact, item.left]}, {fact: [nonexact, item.right]}]}}, witness: case_matrix, risk: r, advice: a}
-- {id: GTABLE, title: Table, scope: table, severity: high, claim: cannot_fail, gate: true, select: {from: tables, as: group, where: {call: [family.varied, group]}}, witness: case_matrix, risk: r, advice: a}
 `
 
 type identityRepo struct {
@@ -153,78 +150,18 @@ func TestInsertedRowKeepsAcknowledgementsWithTheirValues(t *testing.T) {
 	}
 	repo := newIdentityRepo(t, table("(1, 2), (3, 4)"))
 	full := repo.scan(engine.Options{})
-	constants, tables := findingIDs(full, "GCONST"), findingIDs(full, "GTABLE")
-	if len(constants) != 2 || len(tables) != 1 {
-		t.Fatalf("expected two row findings and one table finding, got %v and %v", constants, tables)
+	constants := findingIDs(full, "GCONST")
+	if len(constants) != 2 {
+		t.Fatalf("expected two row findings, got %v", constants)
 	}
 	repo.replace(table("(9, 9), (1, 2), (3, 4)"))
 	rep := repo.scan(engine.Options{Acknowledgements: acknowledge(constants)})
 	if left := findingIDs(rep, "GCONST"); len(left) != 1 || rep.Groups[0].Test != "test_r[0]" {
 		t.Fatalf("only the inserted row may lose cover, got %v on %+v", left, rep.Groups)
 	}
-	if got := findingIDs(rep, "GTABLE"); !slices.Equal(got, tables) {
-		t.Fatalf("a table claim must not depend on its rows: %v then %v", tables, got)
-	}
 	changed := repo.scan(engine.Options{Base: "HEAD"})
 	if got := gatedRules(changed); !slices.Equal(got, []string{"GCONST"}) {
 		t.Fatalf("only the inserted row's constant is new, got %v", got)
-	}
-}
-
-func familyCases(cases ...string) map[string]string {
-	var b strings.Builder
-	b.WriteString("from lib import bump, other\n")
-	for _, c := range cases {
-		name, extra, _ := strings.Cut(c, ":")
-		fmt.Fprintf(&b, "\ndef test_%s():\n%s    assert bump(%d) > 0\n", name, extra, int(name[0]))
-	}
-	return map[string]string{"lib.py": "def bump(n):\n    return n + 1\n\ndef other(n):\n    return n + 1\n", "test_f.py": b.String()}
-}
-
-func TestFamilyIdentityIgnoresMembershipAndOrder(t *testing.T) {
-	repo := newIdentityRepo(t, familyCases("a", "b"))
-	base := repo.scan(engine.Options{})
-	group, pair := findingIDs(base, "GGROUP"), findingIDs(base, "GPAIR")
-	if len(group) != 1 || len(pair) != 1 {
-		t.Fatalf("expected one group and one pair finding, got %v and %v", group, pair)
-	}
-
-	repo.replace(familyCases("b", "a"))
-	reordered := repo.scan(engine.Options{})
-	if !slices.Equal(findingIDs(reordered, "GGROUP"), group) || !slices.Equal(findingIDs(reordered, "GPAIR"), pair) {
-		t.Fatalf("reordering cases changed an ID: %+v", reordered.Groups)
-	}
-
-	repo.replace(familyCases("0", "a", "b"))
-	for _, direct := range []bool{false, true} {
-		rep := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
-		if !slices.Equal(findingIDs(rep, "GGROUP"), group) {
-			t.Fatalf("a new first case changed the group ID (direct=%v)", direct)
-		}
-		// Both pairs with the added case are new. The family weakness is not.
-		if got := gatedRules(rep); !slices.Equal(got, []string{"GPAIR", "GPAIR"}) {
-			t.Fatalf("direct=%v gated %v", direct, got)
-		}
-	}
-	full := findingIDs(repo.scan(engine.Options{}), "GPAIR")
-	for _, o := range []engine.Options{{Paths: []string{"test_f.py"}}, {Workers: 1}, {Workers: 6}} {
-		if got := findingIDs(repo.scan(o), "GPAIR"); !slices.Equal(got, full) {
-			t.Fatalf("%+v reported %v, a full scan reports %v", o, got, full)
-		}
-	}
-}
-
-func TestUndecidedFamilyMemberNeverGates(t *testing.T) {
-	repo := newIdentityRepo(t, familyCases("a", "b"))
-	files := familyCases("a:    n = 2\n", "b:    n = 1\n")
-	files["test_f.py"] += "\ndef test_a():\n    assert other(3) == 4\n"
-	repo.replace(files)
-	rep := repo.scan(engine.Options{Base: "HEAD", Direct: true})
-	if len(findingIDs(rep, "GPAIR")) != 1 || !warned(rep, "GPAIR: base comparison incomplete") {
-		t.Fatalf("the finding and its unknown base must both be visible: %+v %v", rep.Groups, rep.Run.Warnings)
-	}
-	if got := gatedRules(rep); len(got) != 0 || len(rep.Resolved) != 0 {
-		t.Fatalf("an ambiguous member proves neither a new nor a resolved finding: gated %v resolved %+v", got, rep.Resolved)
 	}
 }
 
@@ -381,7 +318,7 @@ func TestContainerWalkLimitIsReported(t *testing.T) {
 	}
 }
 
-func TestComparisonLimitsFollowActiveScopes(t *testing.T) {
+func TestExpandedRowsKeepTheirChecks(t *testing.T) {
 	const size = 92
 	var rows []string
 	for i := range size {
@@ -391,30 +328,18 @@ func TestComparisonLimitsFollowActiveScopes(t *testing.T) {
 		"lib.py":       "def bump(n): return n+1\n",
 		"test_rows.py": "import pytest\nfrom lib import bump\n@pytest.mark.parametrize('n,m', [" + strings.Join(rows, ",") + "])\ndef test_row(n,m):\n    assert bump(n)==m\n",
 	})
-	plan := *repo.plan
-	for _, tc := range []struct {
-		scope string
-		cuts  int
-	}{{"test", 0}, {"family", 1}, {"table", 1}, {"", 2}} {
-		repo.plan.Rules = slices.DeleteFunc(slices.Clone(plan.Rules), func(r query.Rule) bool { return tc.scope != "" && r.Scope != tc.scope })
-		report := repo.scan(engine.Options{})
-		if report.Run.Tests != size || report.Run.Checks != size || report.Run.Truncated != tc.cuts {
-			t.Errorf("scope %q: got %d tests, %d checks, %d truncations, want %d truncations", tc.scope, report.Run.Tests, report.Run.Checks, report.Run.Truncated, tc.cuts)
-		}
+	report := repo.scan(engine.Options{})
+	if report.Run.Tests != size || report.Run.Checks != size || report.Run.Truncated != 0 || len(report.Run.Errors) > 0 {
+		t.Fatalf("got %d tests, %d checks, %d truncations and errors %v", report.Run.Tests, report.Run.Checks, report.Run.Truncated, report.Run.Errors)
 	}
 }
-
-func TestSiblingSelectionFollowsCaseComparisons(t *testing.T) {
-	repo := newIdentityRepo(t, familyCases("a", "b"))
-	repo.replace(familyCases("a", "b", "c"))
-	opts := engine.Options{Base: "HEAD", Diagnostics: true}
-	full := repo.scan(opts)
-	if len(full.Diagnostics) != 3 || len(findingIDs(full, "GPAIR")) == 0 {
-		t.Fatalf("expected comparisons with two unchanged cases, got %d diagnostics and %d pairs", len(full.Diagnostics), len(findingIDs(full, "GPAIR")))
-	}
-	repo.plan.Rules = slices.DeleteFunc(repo.plan.Rules, func(r query.Rule) bool { return r.Scope == "family" })
-	selected := repo.scan(opts)
-	if len(selected.Diagnostics) != 1 || selected.Diagnostics[0].Test != "test_c" {
-		t.Fatalf("expected only the added test, got %v", selected.Diagnostics)
+func TestChangedSelectionKeepsOnlyTheAddedTest(t *testing.T) {
+	files := map[string]string{"lib.py": "def bump(n): return n+1\n", "test_x.py": "from lib import bump\ndef test_a(): assert bump(3)>0\ndef test_b(): assert bump(4)>0\n"}
+	repo := newIdentityRepo(t, files)
+	files["test_x.py"] += "def test_c(): assert bump(5)>0\n"
+	repo.replace(files)
+	selected := repo.scan(engine.Options{Base: "HEAD", Diagnostics: true})
+	if len(selected.Run.Errors) > 0 || len(selected.Diagnostics) != 1 || selected.Diagnostics[0].Test != "test_c" {
+		t.Fatalf("expected only the added test, got %v, errors %v", selected.Diagnostics, selected.Run.Errors)
 	}
 }

@@ -65,7 +65,7 @@ func readsSource(files map[string]string, conventions *frameworks.Set) (string, 
 // TestRuleExamples runs every inline example on every rule in p in memory,
 // without touching disk or executing scanned code. Outcomes (match, clear,
 // unknown) are derived independently for ONLY the selected rule and target
-// declaration under production scope (test, assertion, family, change) and
+// declaration under production scope (test or change) and
 // structured witness semantics.
 func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 	for _, id := range o.Rules {
@@ -264,40 +264,6 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					root := a.wrap(t)
 					g := &Group{Declaration: t.Span, Test: t.Name}
 					res, err := p.EvalRule(rule.ID, "test", fields{"test": root}, holds(a, ex.Surface))
-					if err != nil {
-						fail("error", err.Error())
-						evalErr = true
-						break
-					}
-					recordEval(g, a, res)
-					findings = append(findings, g.Findings...)
-				}
-			case "family":
-				targetSet := map[*graph.Test]bool{}
-				for _, t := range targets {
-					targetSet[t] = true
-				}
-				families := map[string][]*graph.Test{}
-				for _, t := range allTests {
-					if key := bucket(t); key != "" {
-						families[key] = append(families[key], t)
-					}
-				}
-				for _, key := range slices.Sorted(mapsKeys(families)) {
-					famTests := families[key]
-					if len(famTests) < 2 {
-						continue
-					}
-					if ex.Target != "" && !slices.ContainsFunc(famTests, func(t *graph.Test) bool { return targetSet[t] }) {
-						continue
-					}
-					evaluated++
-					a := newArena()
-					a.fileTests = famTests
-					family := a.family(famTests)
-					g := &Group{Declaration: famTests[0].Span, Test: famTests[0].Name}
-					roots := fields{"family": family, "families": []*node{family}}
-					res, err := p.EvalRule(rule.ID, "family", roots, holds(a, ex.Surface))
 					if err != nil {
 						fail("error", err.Error())
 						evalErr = true

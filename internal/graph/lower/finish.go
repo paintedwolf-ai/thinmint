@@ -76,10 +76,13 @@ func (h *histories) facts(p path) *graph.Path {
 		case graph.Span:
 			out.Steps = append(out.Steps, e)
 		case *graph.Exit:
-			if by := stopped[e]; by != nil {
+			if by := stopped[e]; by != nil || e.MayBeCaught {
 				copied := *e
-				copied.Caught, copied.GoesOn, copied.Handler = true, by.goesOn, by.handler
-				copied.ExpectedBy = by.expectedBy
+				copied.MayBeCaught = false
+				if by != nil {
+					copied.Caught, copied.GoesOn, copied.Handler = true, by.goesOn, by.handler
+					copied.ExpectedBy = by.expectedBy
+				}
 				e = &copied
 			}
 			out.Exits = append(out.Exits, e)
