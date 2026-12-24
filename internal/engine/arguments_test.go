@@ -2,9 +2,10 @@ package engine
 
 import (
 	"fmt"
+	"testing"
+
 	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
-	"testing"
 )
 
 func TestSpreadQueries(t *testing.T) {
