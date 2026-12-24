@@ -426,7 +426,7 @@ func (a *arena) populatePaths(n *node, t *graph.Test) {
 }
 
 // modeledPaths are the paths a claim may use. A declaration unknown
-// withholds them all. A path through a construct unknown is never successful.
+// withholds them all.
 func modeledPaths(t *graph.Test) []*graph.Path {
 	if t.Widest() == graph.DeclarationExtent {
 		return nil

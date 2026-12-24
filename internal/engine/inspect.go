@@ -263,11 +263,6 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 		for _, e := range op.Effects {
 			addEffect(e, op)
 		}
-		if op.Summary != nil {
-			for _, e := range op.Summary.Effects {
-				addEffect(e, op)
-			}
-		}
 	}
 	if coNodes, ok := testNode.Fields["constraints"].([]*node); ok {
 		for i, coNode := range coNodes {

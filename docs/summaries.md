@@ -6,14 +6,14 @@ Consider a function that returns its first argument unchanged and increments the
 
 ## Query vocabulary
 
-Rules read a summary through the operation. `op.returned` is the returned expression of a complete summary. `returned_expression(op, value)` compares it with a value. `op.effects` lists writes with the source site and affected binding. Checks inside a helper appear in `test.checks`. Use `observes_effect(check, op)` to ask whether a check reads state changed by the call. A check of the return value alone cannot establish that the write happened.
+Rules read call facts through the operation. When thinmint can model the returned expression, `op.returned` gives its value. This can be known even when the call’s effects are uncertain. `returned_expression(op, value)` compares it with a value. `op.effects` lists writes with the source site and affected binding. Checks inside a helper appear in `test.checks`. Use `observes_effect(check, op)` to ask whether a check reads state changed by the call. A check of the return value alone cannot establish that the write happened.
 
 Use the [operator reference](operators.md) for the typed YAML and JSON syntax. Check completeness before interpreting an empty set. A complete structural summary can still receive an unknown argument. It does not establish the runtime value of that argument or imply that an operation is pure.
 
 ## How it works
 
-The [summary builder](../internal/graph/lower/summary.go) compiles a small expression graph once per eligible definition in each source snapshot. It reuses the graph across file workers and binds fresh values and checks for every invocation. Formal dependencies include control inputs when a guard selects distinct alternatives. Two identical return bindings can establish identity even when a guard precedes them. A direct store through a parameter is represented as an effect. A subsequent independent literal response can be replayed separately.
+The [summary builder](../internal/graph/lower/summary.go) records what a function can do, including writes, callbacks, exceptions and test actions. Go and Python use the same builder. The analyzer can reuse this information across calls to the same definition in the same test framework context. It binds effects to the arguments at each call.
 
-Go and Python use the same summary builder for lowered scalar expressions, local aliases and direct helper assertions. Support depends on language syntax; for example, Go exposes multiple return slots. Production conditionals are limited to an explicit two-way choice between direct scalar returns in supported statement forms. Input dependencies are structural. Algebraic cancellation, overloaded operators and implicit effects may require manual review.
+When a helper runs an assertion, thinmint [follows its body](../internal/graph/lower/call.go) to record the check in the calling test. It can also [read a return expression](../internal/graph/lower/returned.go) without following the entire body. For example, a function may write to an argument and then return an independent literal. A check of that literal still says nothing about the write.
 
-Limits are 64 formals, 64 top-level events, 256 registers and 32 explicit results. Captured values, nested calls, mutation through aliases, recursive helpers and complex branches can prevent a complete transfer. thinmint can retain partial effects and checks from bounded call analysis. Missing information cannot prove that an argument is ignored or that a write is absent.
+Recursion, unresolved calls and analysis limits can leave the result incomplete. A known return value alone cannot prove that an argument is ignored or a write is absent.
