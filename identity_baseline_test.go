@@ -379,7 +379,7 @@ func TestContainerWalkLimitIsReported(t *testing.T) {
 	}
 	for depth, limited := range map[int]bool{3: false, 60: true} {
 		rep := newIdentityRepo(t, nested(depth)).scan(engine.Options{})
-		if got := rep.Run.Unknowns.Causes["container walk budget exceeded"] > 0; got != limited {
+		if got := rep.Run.Unknowns.Causes["subtest depth limit"] > 0; got != limited {
 			t.Fatalf("depth %d: reported limit %v, want %v: %+v", depth, got, limited, rep.Run.Unknowns)
 		}
 	}

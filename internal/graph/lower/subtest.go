@@ -138,15 +138,23 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) *env {
 		}
 	}
 	base := w.now.env
-	w.afterwards(func() {
-		f := &frame{function: s.fn.node, up: s.fn.up, self: s.fn.self}
-		f.target = &target{node: f.function, frame: f}
-		w.ends = f.target
-		w.activate(f, func() *graph.Value {
-			call{walker: w, at: s.at, arguments: []argument{{value: s.handle(row)}}}.pass(s.fn)
-			return w.bodyOf(s.fn.node)
+	depth := 1
+	if outer.frame != nil {
+		depth = outer.frame.depth + 1
+	}
+	if depth > maxDepth {
+		w.limit("subtest depth limit")
+	} else {
+		w.afterwards(func() {
+			f := &frame{function: s.fn.node, up: s.fn.up, self: s.fn.self, depth: depth}
+			f.target = &target{node: f.function, frame: f}
+			w.ends = f.target
+			w.activate(f, func() *graph.Value {
+				call{walker: w, at: s.at, arguments: []argument{{value: s.handle(row)}}}.pass(s.fn)
+				return w.bodyOf(s.fn.node)
+			})
 		})
-	})
+	}
 	finishCallGaps(w, s.Test)
 	closing{w}.closes(block)
 	after := w.now
