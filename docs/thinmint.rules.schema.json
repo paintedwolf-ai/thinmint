@@ -1064,19 +1064,6 @@
               "minItems": 2,
               "prefixItems": [
                 {
-                  "const": "multi_failure_exit"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
                   "const": "nonexact"
                 },
                 {

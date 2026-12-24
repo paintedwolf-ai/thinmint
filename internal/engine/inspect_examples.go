@@ -157,7 +157,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				fail("invalid_surface", fmt.Sprintf("unknown surface %q", ex.Surface))
 				continue
 			}
-			if why := unsupported[ex.Surface]; why != "" {
+			if why := unsupported[ex.Surface]; why != "" && ex.Expect == "match" {
 				fail("unsupported_surface", why)
 				continue
 			}

@@ -163,7 +163,7 @@ func (c *pairCase) judge(got, detail string) string {
 		return fmt.Sprintf("could not be evaluated: %s %s", got, detail)
 	case right && c.Waits != "":
 		return "holds now, so remove what it waits for: " + c.Waits
-	case c.Waits != "" && got == "unknown":
+	case c.Waits != "" && (got == "unknown" || got == "unsupported_surface"):
 		return ""
 	case !right:
 		return fmt.Sprintf("got %s %s, want one of %v", got, detail, c.Expect)

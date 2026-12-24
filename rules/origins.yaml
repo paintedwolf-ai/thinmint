@@ -3736,9 +3736,9 @@ rules:
     files:
       prod.go: |
         package p
-        var broken bool
+        import "os"
         func makeItem() int {
-            if broken {
+            if os.Getenv("BROKEN") != "" {
                 panic("item")
             }
             return 1
@@ -3766,9 +3766,9 @@ rules:
     files:
       prod.go: |
         package p
-        var broken bool
+        import "os"
         func makeItem() int {
-            if broken {
+            if os.Getenv("BROKEN") != "" {
                 panic("item")
             }
             return 1

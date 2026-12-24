@@ -121,7 +121,7 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "same_value", "Value", "Value")
 
 	// Operation, Summary, Output, Effect, Path, Loop facts.
-	add(FactClassPrimitive, "observations_complete production pure total mock_setup fallible multi_failure_exit", "Operation")
+	add(FactClassPrimitive, "observations_complete production pure total mock_setup fallible", "Operation")
 	add(FactClassPrimitive, "compatible_failure", "Operation", "Check")
 	add(FactClassPrimitive, "same_target same_inputs same_state replaces", "Operation", "Operation")
 	add(FactClassPrimitive, "returned_expression configured_value", "Operation", "Value")
@@ -277,7 +277,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("mock_setup", qEffect, "Operation configures a test double, stub, or mock.", "never")
 	doc("fallible", qEffect, "Operation is not known total or mock setup, so it may raise or panic.", "never")
 	doc("compatible_failure", qEffect, "Operation can fail in a way compatible with the expected-failure check contract.", "typed failure contract or callee failure exits are unresolved")
-	doc("multi_failure_exit", qEffect, "Resolved callee of the operation contains at least two distinct failure exit sites.", "never")
 	doc("same_target", qEffect, "Two operations resolve to the same callee symbol.", "either callee is unresolved")
 	doc("same_inputs", qEffect, "Two operations are invoked with statically equivalent arguments.", "arguments are unmodeled or non-comparable")
 	doc("same_state", qEffect, "Two operations execute under the same modeled receiver/setup state.", "intervening mutations or unresolved calls obscure state")

@@ -78,7 +78,7 @@ func factEligibility(surfaces []string, set *frameworks.Set) (map[string][]strin
 	}
 	caps := []capability{
 		{
-			keys:   []string{"mock_setup"},
+			keys:   []string{"configured_value"},
 			reason: "no modeled double configures a direct return value",
 			holds: func(s string) bool {
 				return hasRow(s, func(r *frameworks.CheckRow, _ *frameworks.Table) bool {
@@ -121,11 +121,11 @@ func factEligibility(surfaces []string, set *frameworks.Set) (map[string][]strin
 			},
 		},
 		{
-			keys:   []string{"exit_caught"},
-			reason: "no modeled throwing check or exception handler",
+			keys:   []string{"exit_kind:throw+exit_check"},
+			reason: "no modeled check throws an exception",
 			holds: func(s string) bool {
-				return syntax.HasKind(s, syntax.Handler) && hasRow(s, func(r *frameworks.CheckRow, t *frameworks.Table) bool {
-					return r.Throws != "" || t.Throws != "" || r.Failure == "throw"
+				return hasRow(s, func(r *frameworks.CheckRow, t *frameworks.Table) bool {
+					return (r.Effect == "check" || r.Effect == "verify") && (r.Throws != "" || t.Throws != "" || r.Failure == "throw")
 				})
 			},
 		},
