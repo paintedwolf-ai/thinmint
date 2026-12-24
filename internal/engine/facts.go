@@ -674,18 +674,6 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return truth(v.Kind == "bool" || v.Type == graph.BoolType)
 	case "number":
 		return truth(v.Kind == "number" || v.Kind == "float" || v.Type == graph.NumberType)
-	case "double_derived":
-		if !v.Double || v.DoubleConfigured {
-			return query.False
-		}
-		// Value.DoubleAutoMembers is only populated where a table names it.
-		if !v.DoubleAutoMembers || v.Origin != nil && v.Origin.Unknown {
-			return query.Unknown
-		}
-		if v.Origin != nil {
-			return unconfigured(v.Origin)
-		}
-		return query.True
 	case "null_literal":
 		return truth(v.Kind == "null")
 	case "collection":
