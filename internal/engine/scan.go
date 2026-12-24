@@ -391,8 +391,8 @@ type selectedTest struct {
 
 func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, moved map[string]bool, ambiguousMove bool) {
 	ids := identify(tests, tests[0].Path)
-	selected, groups, families := r.selectTests(p, o, current, old, tests, previous, paired, moved, ambiguousMove, ids)
-	r.evaluateTests(p, o, current, old, tests, previous, paired, selected, groups, families, ids)
+	selected, groups := r.selectTests(o, current, old, tests, previous, paired, moved, ambiguousMove, ids)
+	r.evaluateTests(p, o, current, old, tests, previous, paired, selected, groups)
 	// What was found before a defect stands, but no longer fails a gate.
 	for t := range r.failed {
 		if g := groups[t]; g != nil {
@@ -402,7 +402,7 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 	r.collectGroups(o, selected)
 }
 
-func (r *Report) selectTests(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, moved map[string]bool, ambiguousMove bool, ids *identities) ([]selectedTest, map[*graph.Test]*Group, map[string][]*graph.Test) {
+func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, moved map[string]bool, ambiguousMove bool, ids map[*graph.Test]string) ([]selectedTest, map[*graph.Test]*Group) {
 	priorKeys := map[string]bool{}
 	keys := map[string]int{}
 	if old != nil {
@@ -417,23 +417,17 @@ func (r *Report) selectTests(p *query.Plan, o Options, current, old *snapshot, t
 	warned := map[string]bool{}
 	groups := map[*graph.Test]*Group{}
 	counts := map[string]int{}
-	families := map[string][]*graph.Test{}
-	reasons := map[*graph.Test]string{}
-	if old != nil {
-		reasons = changeReasons(p, tests, previous, paired, func(t *graph.Test) string {
-			if snapshotExpectationRewritten(old, current, t) {
-				return "expectation rewritten"
-			}
-			pk := pairKey(t)
-			return changeReason(old, current, paired[t], t, ambiguousMove || moved[t.Lang+"\x00"+pk] || priorKeys[pk] || keys[pk] > 1)
-		})
-	}
 	for _, t := range tests {
-		if key := bucket(t); key != "" {
-			families[key] = append(families[key], t)
-		}
 		prev := paired[t]
-		reason := reasons[t]
+		reason := ""
+		if old != nil {
+			if snapshotExpectationRewritten(old, current, t) {
+				reason = "expectation rewritten"
+			} else {
+				pk := pairKey(t)
+				reason = changeReason(old, current, prev, t, ambiguousMove || moved[t.Lang+"\x00"+pk] || priorKeys[pk] || keys[pk] > 1)
+			}
+		}
 		key := scopedKey(t, t.Name)
 		counts[key]++
 		if !current.selected[t.Path] || old != nil && (reason == "" || o.Direct && reason != "added" && reason != "modified") {
@@ -442,10 +436,9 @@ func (r *Report) selectTests(p *query.Plan, o Options, current, old *snapshot, t
 			}
 			continue
 		}
-		if reason != sibling {
-			r.count(t)
-			r.Run.recordStops(t, ids.tests[t], warned)
-		}
+
+		r.count(t)
+		r.Run.recordStops(t, ids[t], warned)
 		label := t.Name
 		if label == "" {
 			label = "anonymous"
@@ -453,11 +446,11 @@ func (r *Report) selectTests(p *query.Plan, o Options, current, old *snapshot, t
 		if counts[key] > 1 {
 			label += fmt.Sprintf(" #%d", counts[key])
 		}
-		g := &Group{Change: reason, Incomplete: t.Incomplete(), AmbiguousBase: old != nil && reason == "ambiguous", ID: ids.tests[t], Test: label, Language: t.Lang, Declaration: t.Span, Checks: len(t.Checks), Reasons: t.Reasons}
+		g := &Group{Change: reason, Incomplete: t.Incomplete(), AmbiguousBase: old != nil && reason == "ambiguous", ID: ids[t], Test: label, Language: t.Lang, Declaration: t.Span, Checks: len(t.Checks), Reasons: t.Reasons}
 		groups[t] = g
 		selected = append(selected, selectedTest{test: t, prev: prev, group: g})
 	}
-	return selected, groups, families
+	return selected, groups
 }
 
 // count adds a test to the numbers of the run.
@@ -484,17 +477,15 @@ func (r *Report) unpaired(t *graph.Test) {
 	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: no unique comparable base", t.Path, t.Line))
 }
 
-func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, selected []selectedTest, groups map[*graph.Test]*Group, families map[string][]*graph.Test, ids *identities) {
+func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, selected []selectedTest, groups map[*graph.Test]*Group) {
 	for _, item := range selected {
 		t, prev, g := item.test, item.prev, item.group
 		r.guarded("evaluating the test", func() {
-			if !t.Skipped && (g.Change != sibling || o.Diagnostics) {
+			if !t.Skipped {
 				a := newArena()
 				a.fileTests = tests
 				root := a.wrap(t)
-				if g.Change != sibling {
-					r.collect(g, a, p.Eval("test", fields{"test": root}, a.fact))
-				}
+				r.collect(g, a, p.Eval("test", fields{"test": root}, a.fact))
 				if o.Diagnostics {
 					g.trace = a.operationTrace(t, g)
 				}
@@ -504,14 +495,8 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 				if a.sliceLimit {
 					r.cut(g, query.Cut{Limit: assertionSliceLimit})
 				}
-				if a.limited {
-					r.cut(g, query.Cut{Limit: checkPairLimit})
-				}
 			}
 		}, t)
-		if g.Change == sibling {
-			continue
-		}
 		r.guarded("comparing the revisions", func() {
 			if prev != nil && !old.bad[prev.Path] && !current.bad[t.Path] {
 				if !prev.Incomplete() && t.Incomplete() {
@@ -544,10 +529,8 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 			}
 		}, t)
 	}
-	r.compareFamilies(p, ids, families, groups)
-	r.compareRows(p, ids, tests, groups)
 	if old != nil && len(previous) > 0 {
-		r.compareBase(p, o, fileAt(r, current, tests, groups), old, previous, paired, selected, ids)
+		r.compareBase(p, o, fileAt(r, current, tests, groups), old, previous, paired, selected)
 	}
 }
 
@@ -562,14 +545,9 @@ func (r *Report) collectGroups(o Options, selected []selectedTest) {
 	}
 }
 
-// cut records that a limit ended work on a test, or on all tests that a claim
-// about several of them covers.
-func (r *Report) cut(g *Group, c query.Cut, covered ...string) {
-	if len(covered) == 0 {
-		covered = []string{g.ID}
-	}
+func (r *Report) cut(g *Group, c query.Cut) {
 	r.Run.Truncated++
-	r.Run.addCut(c.Limit, g.Declaration, covered...)
+	r.Run.addCut(c.Limit, g.Declaration, g.ID)
 	if c.Limit.OmitsAnswers() && g.gates(c.Rule) {
 		r.Run.GateCut = true
 	}
@@ -624,7 +602,7 @@ func (r *Report) include(g *Group, t *graph.Test) {
 	for i := range g.Findings {
 		f := &g.Findings[i]
 		f.BaseUnknown = r.BaseUnknown(g, f.ID)
-		f.cases = nil // a finished report does not retain the graph
+
 	}
 
 	var before string
@@ -732,62 +710,4 @@ func changeReason(a, b *snapshot, old, t *graph.Test, ambiguous bool) string {
 		return "file-only"
 	}
 	return ""
-}
-
-// sibling is the reason of a test that is the same, while one that it is compared
-// with is not. Only the rules that look at other tests are asked about it.
-const sibling = "sibling"
-
-// changeReasons gives the reason for each test of a file. Some rules compare
-// tests with each other, so when one of them changed, appeared or went away,
-// those it is compared with can get another answer too.
-func changeReasons(p *query.Plan, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, reason func(*graph.Test) string) map[*graph.Test]string {
-	out := map[*graph.Test]string{}
-	stay := map[*graph.Test]bool{}
-	touched := map[string]bool{}
-	families, tables := p.UsesScope("family"), p.UsesScope("table")
-	touch := func(t *graph.Test) {
-		for _, key := range comparedAs(t, families, tables) {
-			touched[key] = true
-		}
-	}
-	for _, t := range tests {
-		prev := paired[t]
-		out[t], stay[prev] = reason(t), true
-		if out[t] != "" {
-			touch(t)
-			touch(prev)
-		}
-	}
-	for _, t := range previous {
-		if !stay[t] {
-			touch(t)
-		}
-	}
-	for t, why := range out {
-		if why == "" && slices.ContainsFunc(comparedAs(t, families, tables), func(key string) bool { return touched[key] }) {
-			out[t] = sibling
-		}
-	}
-	return out
-}
-
-// comparedAs identifies the family and table of a test across revisions.
-func comparedAs(t *graph.Test, families, tables bool) []string {
-	if t == nil {
-		return nil
-	}
-	var out []string
-	if families {
-		if key := bucket(t); key != "" {
-			if op := producer(t).Origin; op != nil && op.StableTarget != "" {
-				key = op.StableTarget // the target holds an offset, which moves
-			}
-			out = append(out, "family\x00"+key)
-		}
-	}
-	if tables && len(t.Parameters) > 0 {
-		out = append(out, digest("table", scopedKey(t, ""), string(t.DeclarationHash[:])))
-	}
-	return out
 }

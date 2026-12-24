@@ -199,12 +199,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		}
 	case *graph.Test:
 		switch name {
-		case "nonexact":
-			d, ok := requirements(v)
-			if !ok {
-				return query.Unknown
-			}
-			return truth(!slices.ContainsFunc(d.checks, func(c constraint) bool { return c.op == "equal" }))
 		case "on_modeled_path":
 			chk, _ := other.(*graph.Check)
 			onPath, known := v.OnModeledPath(chk)
@@ -286,8 +280,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			subject := other.(*graph.Value)
 			ans, tr := replacementTruth(v, subject, mode)
 			return a.recordScalar(name+":"+x[1].(*node).ID+mode, v, subject, ans, tr)
-		case "same_operation", "same_setup", "distinct_inputs":
-			return compareCases(v, other.(*graph.Test), name)
 		}
 	case *graph.Value:
 		if other == nil && len(x) > 1 {

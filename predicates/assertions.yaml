@@ -126,13 +126,6 @@ predicates:
         all:
         - fact: [killed, r]
         - call: [value.unobserved, t, r]
-- name: family.compatible
-  params: [{p: CasePair}]
-  where:
-    all:
-    - fact: [same_operation, p.left, p.right]
-    - fact: [same_setup, p.left, p.right]
-    - fact: [distinct_inputs, p.left, p.right]
 - name: revision.lost
   params: [{old: Test}, {new: Test}]
   where:

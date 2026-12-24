@@ -13,7 +13,7 @@ A text check that expects a fragment of the input may accept returning the input
 
 Success means Boolean true. Empty includes zero, false, empty text or a supported empty collection.
 
-Use `family.pairs` for pairwise comparisons. Select from `families` to emit once per file-local operation group. Use `tables` for rows expanded from one declaration. The analyzer skips a table or family with more than 91 cases and reports the limit. A claim about one table excludes other declarations and runtime-generated cases.
+A change rule can compare the earlier and later versions of a declaration through `change.pairs`. Select the pair for evidence and use `before` and `after` to inspect the two tests.
 
 ## Text
 
