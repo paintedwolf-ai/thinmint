@@ -116,11 +116,11 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `same_span(Check, Check)` — Both checks originate from the same non-empty source span (e.g. separate inlined invocations of the same assertion). (unknown when: never) [shown on: py]
 - `same_spelling(Check)` — Both operands of a binary check have identical source spelling. (unknown when: never) [shown on: py]
 - `same_state(Operation, Operation)` — Two operations execute under the same modeled receiver/setup state. (unknown when: intervening mutations or unresolved calls obscure state) [shown on: go, py]
-- `same_target(Operation, Operation)` — Two operations resolve to the same callee symbol. (unknown when: either callee is unresolved) [shown on: go, py]
+- `same_target(Operation, Operation)` — Two operations resolve to the same callee symbol. (unknown when: either callee is unresolved or the calls are not known to belong to the same snapshot) [shown on: go, py]
 - `same_value(Value, Value)` — Both values denote the same statically known constant or binding. (unknown when: the first value is unknown or distinct values cannot both be read as literals) [shown on: go, py]
 - `single_operand(Check)` — Check has exactly one modeled operand. (unknown when: never) [shown on: go, py]
 - `size(Value)` — Value is the length or size projection of a collection or string. (unknown when: size projection receiver or standard binding cannot be established) [shown on: go, py]
-- `skipped(Test)` — Test declaration is unconditionally marked skipped. (unknown when: never) [shown on: go, py]
+- `skipped(Test)` — The runner skips the test or every modeled path skips it. (unknown when: a skip is conditional or path analysis cannot settle it) [shown on: go, py]
 - `testing_handle(Value)` — Value is a resolved framework testing handle parameter (such as *testing.T). (unknown when: never)
 - `text(Value)` — Value has statically established text/string type. (unknown when: the value's type is not established) [shown on: go, py]
 - `total(Operation)` — Operation is summarized as returning normally without throwing. (unknown when: callee body or summary is unresolved) [shown on: go, py]
