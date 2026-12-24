@@ -23,6 +23,9 @@ func TestScopedStateDoesNotPoisonCallableProvenance(t *testing.T) {
 class Console:
     def get_style(self, name, default=None):
         return Style(bold=True, color=default)
+
+def lookup_style(name):
+    return name
 `,
 			"conftest.py": `import pytest
 
@@ -70,9 +73,9 @@ def test_bare_mock_reset_clears():
     m.assert_called_once()
 
 def test_true_setattr_replacement_withholds(monkeypatch):
-    monkeypatch.setattr(Console, "get_style", lambda self, name: "bold")
-    console = Console()
-    console.get_style("repr.brace") == "bold"
+    import prod
+    monkeypatch.setattr(prod, dynamic_attr(), lambda name: "bold")
+    prod.lookup_style("repr.brace") == "bold"
 `,
 		}
 		scanRevisions(t, files, files)
@@ -136,9 +139,16 @@ def test_zip_strict_under_delenv_clears():
     for got, want in zip(items, [1, 2], strict=True):
         assert got == want
 
-def test_zip_under_setattr_withholds(monkeypatch):
+def test_zip_under_resolved_setattr_clears(monkeypatch):
     import prod
     monkeypatch.setattr(prod, "render", lambda x: [x, x + 1])
+    items = prod.render(1)
+    for got, want in zip(items, [1, 2]):
+        assert got == want
+
+def test_zip_under_unresolved_setattr_withholds(monkeypatch):
+    import prod
+    monkeypatch.setattr(prod, dynamic_attr(), lambda x: [x, x + 1])
     items = prod.render(1)
     for got, want in zip(items, [1, 2]):
         assert got == want
@@ -157,15 +167,18 @@ def test_zip_under_setattr_withholds(monkeypatch):
 		if hasRuleForTest(*rep, "T638", "test_zip_strict_under_delenv_clears") {
 			t.Errorf("test_zip_strict_under_delenv_clears: unexpected T638, got %+v", findingsForTest(rep, "test_zip_strict_under_delenv_clears"))
 		}
-		if hasRuleForTest(*rep, "T638", "test_zip_under_setattr_withholds") {
-			t.Errorf("test_zip_under_setattr_withholds: unexpected T638 under monkeypatch.setattr, got %+v", findingsForTest(rep, "test_zip_under_setattr_withholds"))
+		if hasRuleForTest(*rep, "T638", "test_zip_under_resolved_setattr_clears") {
+			t.Errorf("test_zip_under_resolved_setattr_clears: unexpected T638 under resolved monkeypatch.setattr, got %+v", findingsForTest(rep, "test_zip_under_resolved_setattr_clears"))
 		}
-		why, err := engine.ExplainRule(plan, engine.Options{}, "T638", "test_zip_env.py::test_zip_under_setattr_withholds")
+		if hasRuleForTest(*rep, "T638", "test_zip_under_unresolved_setattr_withholds") {
+			t.Errorf("test_zip_under_unresolved_setattr_withholds: unexpected T638 under unresolved monkeypatch.setattr, got %+v", findingsForTest(rep, "test_zip_under_unresolved_setattr_withholds"))
+		}
+		why, err := engine.ExplainRule(plan, engine.Options{}, "T638", "test_zip_env.py::test_zip_under_unresolved_setattr_withholds")
 		if err != nil {
-			t.Fatalf("ExplainRule(T638, setattr): %v", err)
+			t.Fatalf("ExplainRule(T638, unresolved setattr): %v", err)
 		}
 		if !slices.ContainsFunc(why.Unknowns, func(u engine.UnknownEntry) bool { return u.Reason == "a double may answer this call" }) {
-			t.Errorf("test_zip_under_setattr_withholds: expected replacement uncertainty on prod.render, got unknowns=%+v", why.Unknowns)
+			t.Errorf("test_zip_under_unresolved_setattr_withholds: expected replacement uncertainty on prod.render, got unknowns=%+v", why.Unknowns)
 		}
 	})
 
