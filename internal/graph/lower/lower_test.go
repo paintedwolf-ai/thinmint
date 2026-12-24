@@ -297,6 +297,52 @@ func TestWorkBoundCoversLateEdgesOvershootAndSubtests(t *testing.T) {
 		}
 	})
 
+	t.Run("a child read after its parent stops still sees loop writes", func(t *testing.T) {
+		for _, tc := range []struct {
+			name, seed, update string
+			reachable          bool
+		}{
+			{"enclosing", "first=true", "first=false", true},
+			{"local", "first:=true", "first=false", true},
+			{"shadow", "first=true", "first:=false; _=first", false},
+		} {
+			for _, stop := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/stop=%v", tc.name, stop), func(t *testing.T) {
+					prelude := ""
+					if stop {
+						prelude = strings.Repeat("_ = 1\n", 600)
+					}
+					text := `package rows
+import "testing"
+func TestRows(t *testing.T) {
+ var first bool
+ _ = first
+ ` + prelude + `
+ t.Run("body", func(t *testing.T) {
+    ` + tc.seed + `
+    for _, row := range []int{0,1,2} {
+        if first { ` + tc.update + `; continue }
+        if row == 2 { t.Error("last") }
+    }
+ })
+}
+`
+					tests := read("rows_test.go", text, 300)
+					if len(tests) != 2 || slices.Contains(tests[0].Cost.Limits, graph.WorkLimit) != stop {
+						t.Fatalf("parent limit %v, tests %+v", stop, tests)
+					}
+					child := tests[1]
+					if child.Incomplete() || len(child.Checks) != 1 {
+						t.Fatalf("child: %+v", child)
+					}
+					if hit, known := child.OnModeledPath(child.Checks[0]); !known || hit != tc.reachable {
+						t.Errorf("reach (%t,%t), want (%t,true)", hit, known, tc.reachable)
+					}
+				})
+			}
+		}
+	})
+
 	t.Run("subtest work limit propagates to parent and subtest", func(t *testing.T) {
 		text := "package shop\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n" +
 			"\tt.Run(\"one\", func(t *testing.T) {\n" +
