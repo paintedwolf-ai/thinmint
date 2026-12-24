@@ -1,12 +1,13 @@
 obligation: "A helper declared as a type assertion fails only if its body does."
 pairs:
 - surface: ts
-  rule: cannot_fail
+  rule: check_reachable
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- ts/positive/a.test.ts --
 import { compute } from './prod';

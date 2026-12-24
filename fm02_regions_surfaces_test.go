@@ -691,8 +691,8 @@ def test_nested_handler():
 		if hGT.IsIdle(hGT.Checks[0]) {
 			t.Errorf("nested_handler: expected graph.Test.IsIdle=false")
 		}
-		if !hasRule(hProbe, "P_REACHABLE") || hasRule(hProbe, "P_UNREACHABLE") || hasRule(hRep, "T409") || hasRule(hRep, "T702") {
-			t.Errorf("nested_handler: expected P_REACHABLE and no T409/T702/P_UNREACHABLE (groups=%+v)", hRep.Groups)
+		if !hasRule(hProbe, "P_REACHABLE") || hasRule(hProbe, "P_UNREACHABLE") || hasRule(hRep, "T409") {
+			t.Errorf("nested_handler: expected P_REACHABLE and no T409/P_UNREACHABLE (groups=%+v)", hRep.Groups)
 		}
 
 		// Cleanup nested branch after unconditional return in try stays reachable, while check outside is idle.

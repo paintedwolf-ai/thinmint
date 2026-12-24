@@ -1,13 +1,14 @@
 obligation: "The only check is a match"
 pairs:
 - surface: py
-  rule: T702
+  rule: check_reachable
   target: "test_shape.py::test_subject"
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- py/positive/prod.py --
 def compute(x):

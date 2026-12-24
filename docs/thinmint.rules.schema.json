@@ -780,19 +780,6 @@
               "minItems": 2,
               "prefixItems": [
                 {
-                  "const": "explicit_failure"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
                   "const": "fallible"
                 },
                 {
@@ -868,19 +855,6 @@
               "prefixItems": [
                 {
                   "const": "has_subject"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "const": "has_subtests"
                 },
                 {
                   "$ref": "#/$defs/path"

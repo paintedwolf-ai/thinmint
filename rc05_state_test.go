@@ -1,12 +1,17 @@
 package main
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
+)
 
 func TestRC05ReceiverStateConfinement(t *testing.T) {
-	t.Run("go stateful cart without assertion reports T702", func(t *testing.T) {
-		for add, want := range map[string]bool{
-			"c.count = c.count + qty": true,
-			"external(c, qty)":        false,
+	t.Run("go receiver writes and opaque calls", func(t *testing.T) {
+		for add, want := range map[string]query.Truth{
+			"c.count = c.count + qty": query.True,
+			"external(c, qty)":        query.Unknown,
 		} {
 			r := lossScan(t, nil, map[string]string{
 				"cart.go":      "package shop\ntype Cart struct { count int }\nfunc (c *Cart) Add(qty int) { " + add + " }\nfunc (c *Cart) Total() int { return c.count }\n",
@@ -15,8 +20,12 @@ func TestRC05ReceiverStateConfinement(t *testing.T) {
 			if r.Run.Unresolved != 0 {
 				t.Fatalf("%s: expected 0 unresolved tests, got %d (causes=%v)", add, r.Run.Unresolved, r.Run.Unknowns.Causes)
 			}
-			if got := hasRule(r, "T702"); got != want {
-				t.Fatalf("%s: T702 = %v, want %v", add, got, want)
+			facts, err := engine.InspectFacts(engine.Options{}, "cart_test.go::TestNoCheck", "Test", "calls_resolved")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, ok := findEntityFact(facts, "Test", "calls_resolved", ""); !ok || got != want {
+				t.Fatalf("%s: got calls_resolved=%v, present=%v, want %v", add, got, ok, want)
 			}
 		}
 	})

@@ -49,19 +49,16 @@ def test_stock():
 				if r.Run.Tests != 1 || r.Run.Checks != 1 || r.Run.Unresolved != 0 {
 					t.Fatalf("unexpected scan: %+v", r.Run)
 				}
-				// A separate operation on the shelf can also attract T702.
-				flagged := map[string]bool{}
+				flagged := false
 				for _, group := range r.Groups {
 					for _, finding := range group.Findings {
-						if finding.Span.Path == tc.testPath && finding.Span.Line == 8 {
-							flagged[finding.Rule.ID] = true
+						if finding.Rule.ID == "T409" && finding.Span.Path == tc.testPath && finding.Span.Line == 8 {
+							flagged = true
 						}
 					}
 				}
-				for _, rule := range []string{"T409", "T702"} {
-					if got := flagged[rule]; got != (given == tc.independent) {
-						t.Errorf("got %s=%v, findings %+v", rule, got, r.Groups)
-					}
+				if flagged != (given == tc.independent) {
+					t.Errorf("got T409=%v, findings %+v", flagged, r.Groups)
 				}
 			})
 		}
@@ -148,10 +145,8 @@ def test_rows():
 			if r.Run.Tests != 1 || r.Run.Checks != 1 || r.Run.Unresolved != 0 {
 				t.Fatalf("unexpected scan: %+v", r.Run)
 			}
-			for _, rule := range []string{"T409", "T702"} {
-				if hasRule(r, rule) != tc.exits {
-					t.Errorf("%s, early return %v, findings %+v", rule, tc.exits, r.Groups)
-				}
+			if hasRule(r, "T409") != tc.exits {
+				t.Errorf("T409, early return %v, findings %+v", tc.exits, r.Groups)
 			}
 		})
 	}
@@ -215,10 +210,8 @@ def test_stock():
 				if r.Run.Tests != 1 || r.Run.Checks != 1 || r.Run.Unresolved != 0 {
 					t.Fatalf("unexpected scan: %+v", r.Run)
 				}
-				for _, rule := range []string{"T409", "T702"} {
-					if got := hasRule(r, rule); got != tc.exits {
-						t.Errorf("%s = %v, findings %+v", rule, got, r.Groups)
-					}
+				if got := hasRule(r, "T409"); got != tc.exits {
+					t.Errorf("T409 = %v, findings %+v", got, r.Groups)
 				}
 			})
 		}

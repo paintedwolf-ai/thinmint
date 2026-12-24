@@ -247,7 +247,7 @@ func TestSubtestIsATestOfItsOwn(t *testing.T) {
 		if x == nil || y == nil || len(all) != 2 {
 			t.Fatalf("%s: %d tests", body, len(all))
 		}
-		if len(x.Checks) != 1 || x.Skipped || x.MaySkip || !x.HasSubtests || len(x.Elsewhere) != want.elsewhere {
+		if len(x.Checks) != 1 || x.Skipped || x.MaySkip || len(x.Elsewhere) != want.elsewhere {
 			t.Errorf("%s: parent has %d checks and %d elsewhere, skipped %v", body, len(x.Checks), len(x.Elsewhere), x.Skipped)
 		}
 		for _, p := range x.Paths {
@@ -255,7 +255,7 @@ func TestSubtestIsATestOfItsOwn(t *testing.T) {
 				t.Errorf("%s: %d checks on a path of the parent", body, len(p.Checks))
 			}
 		}
-		if len(y.Checks) != want.checks || y.Skipped != want.skipped || y.HasSubtests || len(y.Elsewhere) != want.elsewhere {
+		if len(y.Checks) != want.checks || y.Skipped != want.skipped || len(y.Elsewhere) != want.elsewhere {
 			t.Errorf("%s: subtest has %d checks and %d elsewhere, skipped %v", body, len(y.Checks), len(y.Elsewhere), y.Skipped)
 		}
 		if len(y.Checks) > 0 && len(y.Operations) == 0 {
@@ -325,10 +325,10 @@ func TestAnswersWhereTheHandleGoesOn(t *testing.T) {
 		"two values instead":             {"T405", fmt.Sprintf(row, "quiet") + "\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}", "clear"},
 		"a function that nothing calls":  {"T409", "f := func() {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}\n\t_ = f\n\t" + fmt.Sprintf(row, "quiet"), "match"},
 		"a row runs it":                  {"T409", "f := func(t *testing.T) {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}\n\t" + fmt.Sprintf(row, "f"), "clear"},
-		"the row has a function of none": {"T702", "total(1)\n\t" + fmt.Sprintf(row, "quiet"), "match"},
-		"the row has one that checks":    {"T702", "total(1)\n\t" + fmt.Sprintf(row, "known"), "clear"},
+		"the row has a function of none": {"check_reachable", "total(1)\n\t" + fmt.Sprintf(row, "quiet"), "clear"},
+		"the row has one that checks":    {"check_reachable", "total(1)\n\t" + fmt.Sprintf(row, "known"), "match"},
 		"what decides is not known":      {"T622", "if missing(t) {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}", "unknown"},
-		"what it has is not known":       {"T702", "total(1)\n\tr := load()\n\tr.run(t)", "unknown"},
+		"what it has is not known":       {"calls_resolved", "total(1)\n\tr := load()\n\tr.run(t)", "unknown"},
 	} {
 		for target, body := range map[string]string{"TestTotal": c.body, "TestTotal/one": "t.Run(\"one\", func(t *testing.T) {\n\t" + c.body + "\n\t})"} {
 			files := golang("import \"testing\"\n\ntype row struct{ run func(*testing.T) }\n\nfunc known(t *testing.T) {\n\tif total(2) != 3 {\n\t\tt.Fatal()\n\t}\n}\n\nfunc quiet(t *testing.T) { t.Log(1) }\n\nfunc load() row { return row{run: known} }\n\nfunc TestTotal(t *testing.T) {\n\t" + body + "\n}\n")
@@ -343,9 +343,9 @@ func TestAnswersWhereTheHandleGoesOn(t *testing.T) {
 
 // An unfollowed handle-passing call records DeclarationExtent with MayCheck,
 // MayExit, and typed Call/Reach at the call site so post-call checks and
-// checkless tests stay unknown (preserving T622/T702 soundness), whereas a
+// checkless tests stay unknown, whereas a
 // fully followed quiet helper keeps VariableExtent with no MayCheck/MayExit so
-// OnModeledPath, calls_resolved, cannot_fail, check_reachable, and T702 all
+// OnModeledPath, calls_resolved and check_reachable all
 // settle cleanly, both standalone and inside a subtest.
 func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
 	plan := *pairPlan(t)
@@ -356,9 +356,7 @@ func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
 		wantFlags     bool
 		checkOnPath   bool
 		wantOnPath    bool
-		wantT702      string
 		wantResolved  string
-		wantExecOnly  string
 		wantReachable string
 	}{
 		"followed quiet helper": {
@@ -367,18 +365,14 @@ func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
 			wantFlags:     false,
 			checkOnPath:   true,
 			wantOnPath:    true,
-			wantT702:      "clear",
 			wantResolved:  "match",
-			wantExecOnly:  "clear",
 			wantReachable: "match",
 		},
 		"followed quiet helper without post-call check": {
 			body:          "total(1)\n\tfor _, c := range []row{{run: quiet}} {\n\t\tc.run(t)\n\t}",
 			wantExtent:    graph.VariableExtent,
 			wantFlags:     false,
-			wantT702:      "match",
 			wantResolved:  "match",
-			wantExecOnly:  "match",
 			wantReachable: "clear",
 		},
 		"check before followed quiet helper": {
@@ -387,18 +381,14 @@ func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
 			wantFlags:     false,
 			checkOnPath:   true,
 			wantOnPath:    true,
-			wantT702:      "clear",
 			wantResolved:  "match",
-			wantExecOnly:  "clear",
 			wantReachable: "match",
 		},
 		"unresolved handle callback": {
 			body:          "total(1)\n\tunknownHelper(t)",
 			wantExtent:    graph.DeclarationExtent,
 			wantFlags:     true,
-			wantT702:      "unknown",
 			wantResolved:  "unknown",
-			wantExecOnly:  "unknown",
 			wantReachable: "unknown",
 		},
 		"unresolved handle callback before check": {
@@ -407,9 +397,7 @@ func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
 			wantFlags:     true,
 			checkOnPath:   true,
 			wantOnPath:    false,
-			wantT702:      "unknown",
 			wantResolved:  "unknown",
-			wantExecOnly:  "unknown",
 			wantReachable: "unknown",
 		},
 	} {
@@ -466,9 +454,7 @@ func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
 					t.Errorf("%s, %s: %s got %q, want %q: %s [%s]", name, target, rule, got, want, detail, r.reasons())
 				}
 			}
-			checkRule("T702", tc.wantT702)
 			checkRule("calls_resolved", tc.wantResolved)
-			checkRule("cannot_fail", tc.wantExecOnly)
 			checkRule("check_reachable", tc.wantReachable)
 		}
 	}

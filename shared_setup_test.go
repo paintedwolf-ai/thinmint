@@ -18,10 +18,8 @@ func TestSharedSetup(t *testing.T) {
 			t.Fatalf("expected only the selected test and its check: %+v", r.Run)
 		}
 		rules := rulesFor(r, "TestTarget")
-		for _, rule := range []string{"T409", "T702"} {
-			if slices.Contains(rules, rule) != unreachable {
-				t.Errorf("unreachable=%v, target findings %v", unreachable, rules)
-			}
+		if slices.Contains(rules, "T409") != unreachable {
+			t.Errorf("unreachable=%v, target findings %v", unreachable, rules)
 		}
 	}
 	for _, tc := range []struct{ name, decl, seed, guard, read, write string }{

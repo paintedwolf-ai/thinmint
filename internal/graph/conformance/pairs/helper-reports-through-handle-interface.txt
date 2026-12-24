@@ -1,13 +1,14 @@
 obligation: "A project helper that receives the testing handle as an interface is a check when it reports failure through that interface."
 pairs:
 - surface: go
-  rule: T702
+  rule: check_reachable
   target: "a_test.go::TestRuns"
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- go/positive/a_test.go --
 package p

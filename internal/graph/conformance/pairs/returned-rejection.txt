@@ -1,12 +1,13 @@
 obligation: "A returned promise that rejects fails the test."
 pairs:
 - surface: js
-  rule: cannot_fail
+  rule: failure_exit
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- js/positive/a.test.js --
 import { compute } from './prod';
