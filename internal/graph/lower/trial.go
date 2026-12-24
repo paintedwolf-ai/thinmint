@@ -53,6 +53,7 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 	if t.Framework != "" {
 		w.runners = []string{t.Framework}
 	}
+	w.prints = t.Prints != nil
 	w.describes(t, row, index)
 	w.region = w.newRegion("body", t.Declaration, nil)
 	w.frame = w.globals

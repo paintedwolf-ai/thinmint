@@ -31,7 +31,7 @@ var built = map[string][]string{
 
 	// The reader has followed these, and its steps say what came of them.
 	"subject": nil, "operands": nil, "options": nil, "takes": nil, "negates": nil, "negated": nil,
-	"yields": nil, "members": nil, "words": nil, "joins": {"and"},
+	"yields": nil, "members": nil, "words": nil, "joins": {"and"}, "stream": nil,
 }
 
 // builtRoles are the operands whose role the lowering gives a meaning.
