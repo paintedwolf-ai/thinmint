@@ -224,7 +224,7 @@ def test_branches(kind, want):
 			want: "clear",
 		},
 		{
-			name:    "python parametrize with uninvoked dead nested check still matches T409",
+			name:    "python parametrize with uninvoked nested check declines T409 on parameterized rows",
 			surface: "py",
 			files: map[string]string{
 				"prod.py": "def classify(x):\n    return x\n",
@@ -239,7 +239,7 @@ def test_uninvoked_in_param(kind, want):
     assert out == want
 `,
 			},
-			want: "match",
+			want: "clear",
 		},
 		{
 			name:    "python parametrize with unknown dynamic rows withholds T409 as unknown",
@@ -354,12 +354,14 @@ func TestEscapedCallableChecksT409(t *testing.T) {
 	plan := *pairPlan(t)
 
 	cases := []struct {
-		name  string
-		files map[string]string
-		want  string
+		name    string
+		surface string
+		files   map[string]string
+		want    string
 	}{
 		{
-			name: "decorated callback with context block before assert withholds T409",
+			name:    "decorated callback with context block before assert withholds T409",
+			surface: "py",
 			files: map[string]string{
 				"test_cb.py": `
 def test_registered_handler(app, client, ctx):
@@ -377,7 +379,8 @@ def test_registered_handler(app, client, ctx):
 			want: "unknown",
 		},
 		{
-			name: "callable assigned to mock side_effect withholds T409",
+			name:    "callable assigned to mock side_effect withholds T409",
+			surface: "py",
 			files: map[string]string{
 				"test_mock.py": `
 from unittest import mock
@@ -398,7 +401,27 @@ def test_side_effect(target):
 			want: "unknown",
 		},
 		{
-			name: "unescaped undecorated local function still matches T409",
+			name:    "callable passed via SimpleNamespace keyword withholds T409",
+			surface: "py",
+			files: map[string]string{
+				"test_ns.py": `
+from types import SimpleNamespace
+
+def test_namespace_callback(run):
+    def hover(x):
+        assert x > 0
+        return x
+
+    page = SimpleNamespace(hover=hover)
+    res = run(page)
+    assert res == 1
+`,
+			},
+			want: "unknown",
+		},
+		{
+			name:    "unescaped undecorated local function still matches T409",
+			surface: "py",
 			files: map[string]string{
 				"test_unused.py": `
 def test_unused():
@@ -410,11 +433,103 @@ def test_unused():
 			},
 			want: "match",
 		},
+		{
+			name:    "go callback stored in map at dynamic key via helper withholds T409",
+			surface: "go",
+			files: map[string]string{
+				"go.mod": "module example.com/sample\n",
+				"sample_test.go": `package sample
+
+import "testing"
+
+type router struct {
+	handlers map[string]func(int)
+}
+
+func newRouter() *router {
+	return &router{handlers: map[string]func(int){}}
+}
+
+func (r *router) on(method, path string, fn func(int)) *router {
+	key := method + " " + path
+	r.handlers[key] = fn
+	return r
+}
+
+func runClient(r *router) int
+
+func TestDynamicMapHandler(t *testing.T) {
+	r := newRouter().on("POST", "/graphql", func(n int) {
+		if n != 1 {
+			t.Fatalf("got %d", n)
+		}
+	})
+	if got := runClient(r); got != 1 {
+		t.Fatalf("got %d", got)
+	}
+}
+`,
+			},
+			want: "unknown",
+		},
+		{
+			name:    "go callback stored in global map and restored before test end withholds T409",
+			surface: "go",
+			files: map[string]string{
+				"go.mod": "module example.com/sample\n",
+				"sample_test.go": `package sample
+
+import "testing"
+
+var resolvers = map[string]func(int){}
+
+func invokeResolver(name string, n int) int
+
+func TestGlobalMapResolverRestored(t *testing.T) {
+	orig := resolvers["repo"]
+	resolvers["repo"] = func(n int) {
+		if n != 1 {
+			t.Fatalf("got %d", n)
+		}
+	}
+	if got := invokeResolver("repo", 1); got != 1 {
+		t.Fatalf("got %d", got)
+	}
+	resolvers["repo"] = orig
+}
+`,
+			},
+			want: "unknown",
+		},
+		{
+			name:    "go unescaped local closure still matches T409",
+			surface: "go",
+			files: map[string]string{
+				"go.mod": "module example.com/sample\n",
+				"sample_test.go": `package sample
+
+import "testing"
+
+func TestUnescapedClosure(t *testing.T) {
+	unused := func(n int) {
+		if n != 1 {
+			t.Fatalf("got %d", n)
+		}
+	}
+	_ = unused
+	if 1+1 != 2 {
+		t.Fatal("math")
+	}
+}
+`,
+			},
+			want: "match",
+		},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, detail, r := answer(plan, pair{Surface: "py", Rule: "T409"}, &pairCase{Expect: []string{tc.want}, files: tc.files})
+			got, detail, r := answer(plan, pair{Surface: tc.surface, Rule: "T409"}, &pairCase{Expect: []string{tc.want}, files: tc.files})
 			if got != tc.want {
 				t.Errorf("got %s, want %s: %s [%s]", got, tc.want, detail, r.reasons())
 			}
@@ -609,7 +724,7 @@ def test_unreferenced_sibling_helper():
 			want: "match",
 		},
 		{
-			name: "truly unreferenced local helper still matches T409 despite unrelated autouse conftest unknown",
+			name: "truly unreferenced local helper withholds T409 under unrelated autouse conftest unknown",
 			files: map[string]string{
 				"app.py": prod,
 				"conftest.py": `
@@ -635,7 +750,7 @@ def test_unreferenced_with_conftest():
     check_current()
 `,
 			},
-			want: "match",
+			want: "unknown",
 		},
 		{
 			name: "dead check after return in repeated helper withholds T409 under autouse conftest unknown",
