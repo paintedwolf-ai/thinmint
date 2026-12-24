@@ -331,6 +331,14 @@ const (
 )
 
 var changes = []change{
+	{name: "instance assignment shadows a class attribute", surface: "py",
+		rest:    "class Counter:\n    n = 0\ndef update():\n    Counter.n = 1",
+		changed: "Counter.n = 0\nupdate()\nif Counter.n == 0:\n    return", now: maybe,
+		control: "Counter.n = 0\nc = Counter()\nc.n = 1\nif Counter.n == 0:\n    return", still: always},
+	{name: "assignment after receiver mutation", surface: "go", rest: goCounter,
+		changed: "c := C{}\nc.n = 3\nc.Inc()\nif c.n == 3 { return }", now: maybe,
+		control: "c := C{}\nc.Inc()\nc.n = 3\nif c.n == 3 { return }", still: always},
+
 	// An address leads to the variable.
 	{name: "address given away", surface: "go",
 		changed: "n := 0\nscan(&n)\nif n == 0 { return }", now: maybe,

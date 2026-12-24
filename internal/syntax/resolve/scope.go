@@ -455,3 +455,21 @@ func (w walker) optional(n syntax.Node, at place) {
 		w.visit(n, at)
 	}
 }
+
+// InstanceField reports whether every declaration of the binding is an
+// instance field that requires a receiver.
+func (p *Program) InstanceField(b Binding) bool {
+	if !b.Scope.Valid() || b.Scope.Kind() != syntax.Class {
+		return false
+	}
+	f := p.fileOf(b.Scope)
+	if f.rules.ScopeMembers != language.Qualified {
+		return false
+	}
+	scope := f.scopes[b.Scope]
+	if scope == nil {
+		return false
+	}
+	ds := scope.names[b.Name]
+	return len(ds) > 0 && all(ds, func(d *decl) bool { return d.kind == field && d.node.Kind() == syntax.Field && !f.static(d) })
+}
