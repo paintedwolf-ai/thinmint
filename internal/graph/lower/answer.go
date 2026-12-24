@@ -126,7 +126,7 @@ func (c call) answering() (*graph.Value, bool) {
 	}
 	v.Origin.Total, v.Origin.Pure = false, false
 	replaced, inner := perhaps, (*graph.Value)(nil)
-	start := len(c.test.Operations)
+	start, gaps := len(c.test.Operations), len(c.test.Unknowns)
 	if sure {
 		v.Origin.Effects = nil // the function itself does not run
 		replaced, inner = c.answer(is, v)
@@ -134,7 +134,7 @@ func (c call) answering() (*graph.Value, bool) {
 		c.unclear(v, "a double may answer this call")
 	}
 	if replaced == yes {
-		replaced = c.reached(v.Origin, start)
+		replaced = c.reached(v.Origin, start, gaps)
 	}
 	made := slices.IndexFunc(in, func(d *double) bool { return d.value == is })
 	for i, d := range in {
@@ -328,11 +328,17 @@ func (c call) byProduction() bool {
 
 // reached says whether a double took the place of the original: not where the
 // original ran inside it.
-func (c call) reached(op *graph.Operation, from int) verdict {
+func (c call) reached(op *graph.Operation, from, gaps int) verdict {
 	ran := no
+	if len(c.test.Unknowns) > gaps {
+		ran = perhaps
+	}
 	for _, x := range c.test.Operations[from:] {
-		if x != op && x.Target != "" && x.Target == op.Target {
+		if x.Target != "" && x.Target == op.Target {
 			ran = max(ran, c.everywhere(x))
+		} else if x.Production || x.MayBeProduction || x.Unknown {
+			// A summarized call can delegate without recording its callees.
+			ran = max(ran, perhaps)
 		}
 	}
 	return yes - ran
