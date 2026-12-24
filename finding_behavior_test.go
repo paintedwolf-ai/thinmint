@@ -142,9 +142,7 @@ def test_edited():
 `
 
 const sampleProdPy = `def compute_list(n):
-    if n > 0:
-        return [1, 2]
-    return [3, 4]
+    return [n, n + 1]
 `
 
 // sampleTautologyControlPy is a minimal single-test fixture whose finding rule
