@@ -67,8 +67,8 @@ def test_dep():
 		base := map[string]string{
 			"go.mod": "module example.com/other\n\ngo 1.23\n",
 			"helper/h.go": `package helper
-func Tag(x string) string {
-	return x
+func Bump(n int) int {
+	return n + 1
 }
 `,
 			"use_test.go": `package use
@@ -77,7 +77,7 @@ import (
 	"example.com/m/helper"
 )
 func TestRows(t *testing.T) {
-	if helper.Tag("a") != "a" {
+	if helper.Bump(1) != helper.Bump(1) {
 		t.Fatal()
 	}
 }
