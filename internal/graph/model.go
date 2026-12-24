@@ -80,6 +80,7 @@ type Exit struct {
 	Certain       bool    // it happens whenever control gets here
 	GoesOn        *Region // of a caught exit on a path: where the code runs that comes next
 	Handler       *Region // of a caught exit on a path: the handler region that caught it, if any
+	ExpectedBy    *Check  // the expected-failure check that accepted this exit on this path
 }
 
 // bodyControlIncomplete reports whether t has a DeclarationExtent unknown that
