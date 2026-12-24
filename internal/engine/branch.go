@@ -50,18 +50,20 @@ func guardConflict(c *graph.Check, p *graph.Path) query.Truth {
 		return query.Unknown
 	}
 	forced, _ := scalarInput(constant)
+	accepts := check.eval(forced)
+	if accepts == query.Unknown {
+		return query.Unknown
+	}
+	// Equality fixes the checked value. On the opposite branch the
+	// literal bypasses the check, so replay that exact counterexample.
 	if (guard.Name == "==") == taken {
-		result := check.eval(forced)
-		if result == query.Unknown {
-			return result
-		}
-		return truth(result == query.False)
+		return truth(accepts == query.False)
+	}
+	if accepts == query.False {
+		return query.False
 	}
 	if check.op == "equal" {
-		return check.eval(forced)
-	}
-	if check.op == "contains" && check.want.Kind == "text" && forced.Kind == "text" {
-		return query.False
+		return query.True
 	}
 	return query.Unknown
 }

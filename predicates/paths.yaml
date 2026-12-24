@@ -83,6 +83,8 @@ predicates:
                 all:
                 - fact: [contains, t.checks, c]
                 - not:
+                    fact: [check_operator, c, constant]
+                - not:
                     fact: [check_operator, c, inert]
                 - not:
                     fact: [check_variant, c, expect_type]
