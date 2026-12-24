@@ -233,7 +233,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		if c := current.code[path]; c.Known && !c.Tests {
 			continue
 		}
-		if old != nil && o.Direct && old.files[path] == current.files[path] && old.bad[path] == current.bad[path] && !snapshotFileChanged(old, current, path) {
+		if old != nil && o.Direct && old.files[path] == current.files[path] && old.bad[path] == current.bad[path] {
 			deferredCompanions = append(deferredCompanions, i)
 			continue
 		}
@@ -421,12 +421,8 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 		prev := paired[t]
 		reason := ""
 		if old != nil {
-			if snapshotExpectationRewritten(old, current, t) {
-				reason = "expectation rewritten"
-			} else {
-				pk := pairKey(t)
-				reason = changeReason(old, current, prev, t, ambiguousMove || moved[t.Lang+"\x00"+pk] || priorKeys[pk] || keys[pk] > 1)
-			}
+			pk := pairKey(t)
+			reason = changeReason(old, current, prev, t, ambiguousMove || moved[t.Lang+"\x00"+pk] || priorKeys[pk] || keys[pk] > 1)
 		}
 		key := scopedKey(t, t.Name)
 		counts[key]++
@@ -505,9 +501,6 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 						Span:    g.Declaration,
 						Reasons: slices.Clone(t.Reasons),
 					})
-				}
-				if snapshotExpectationRewritten(old, current, t) {
-					g.Change = "expectation rewritten"
 				}
 				a := newArena()
 				if change, known := a.delta(prev, t); !known {

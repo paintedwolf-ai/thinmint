@@ -6,12 +6,11 @@ Checking that a search returns two hits fixes the count but leaves their identit
 
 A test selector can iterate `test.constraints`. The same links are available on each `operation.observations`. A `ConstraintObservation` has an operation, an optional result binding, an optional check and an optional comparison operand named `expected`. These fields refer to existing graph nodes.
 
-To ask whether size is the only constraint, first establish that all uses of the operation are known. Then require every observation to check cardinality directly. The [shared predicates](../predicates/constraints.yaml) and [shape rules](../rules/shape.yaml) illustrate this distinction.
+To ask whether size is the only constraint, first establish that all uses of the operation are known. Then require every observation to check cardinality directly. The [shared predicates](../predicates/constraints.yaml) and [shape rule](../rules/shape.yaml) illustrate this distinction.
 
 - `establishes` classifies the link as execution, presence, type, cardinality, membership, projection, equality, relationship or effect. `check_kind` describes the comparison itself. A type check on a field has check kind type and link kind projection.
 - `direct_observation` distinguishes direct checks and size operations from derived uses such as projections. A resolved identity transfer preserves directness. A comparison on the expected side alone cannot establish independent checking of that result.
 - `weak_part` says that a check asks only presence, type or size of a part of the result, as in `len(cart.items) == 2`. A comparison with a value that comes from the result, or a check of what the part holds, is no weak part.
-- `independent_expectation` recognizes literals, supported literal collections, explicit type tokens and intrinsic unary checks. A dependency on the result gives false. Other calls and opaque operands generally give unknown. Independence concerns the expected operand only.
 - `observations_complete` requires a closed set of modeled uses. A fresh binding can have a closed local scope after opaque setup. This cannot establish that setup succeeds. Conditional paths, ambiguous writes, possible opaque consumers and exhausted traversal budgets limit conclusions. The traversal budget is 65,536 steps per test. A possible write through a Go address has uncertain links, which cannot prove `establishes`. Discarded calls can also appear as uncertain execution evidence.
 - `error_result` identifies a declared Go error slot. It does not infer an error contract from names.
 
@@ -19,11 +18,9 @@ See [adapter boundaries](observation-adapters.md) for type, presence and project
 
 ## Review rules
 
-In Python, [T701](../rules/shape.yaml) looks for a result and its fields checked only by type. It is a low-priority lead. Positive and negative cases can legitimately verify availability. A value check on the same output defeats the type-only claim.
+[T703](../rules/shape.yaml) considers production results checked only for presence, type or size. For example, checking that a result is a dictionary and that its name entry is a string leaves the name open. Checking the actual name rules out this finding. These checks may be enough when the contract covers only availability or shape.
 
-[T703](../rules/shape.yaml) considers a result checked only for presence, type or size. These checks may be enough when the contract covers only availability or shape.
-
-T701 and T703 need a replacement value that every check accepts. For example, in Python a Boolean satisfies an `isinstance` check for `int`, but an integer fails one for `float`. An operation outside a check that receives the result, or may receive it, can also reject a value. An index is one example. The finding is then withheld, and the run warns with the rule and the line of that operation, as in `T703 withheld:`.
+T703 needs a replacement value that every check accepts. For example, in Python a Boolean satisfies an `isinstance` check for `int`, but an integer fails one for `float`. An operation outside a check that receives the result, or may receive it, can also reject a value. An index is one example. The finding is then withheld, and the run warns with the rule and the line of that operation, as in `T703 withheld:`.
 
 With `--changed REV`, [T654](../rules/lost.yaml) queries `change.losses`. Each loss connects a prior equality to the list of revised observations. For example, replacing equality to `"ab"` with a requirement of two characters admits `"xb"`. thinmint verifies the original and a distinct candidate against **every** revised check. The old equality must reject the candidate. The JSON witness carries the candidate.
 

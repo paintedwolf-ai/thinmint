@@ -201,14 +201,13 @@ func unpairedChange(g *Group) bool {
 	return g != nil && g.AmbiguousBase
 }
 
-// IsEditedDeclaration reports whether g was directly added, modified, moved,
-// or had its snapshot expectation rewritten relative to the base revision.
+// IsEditedDeclaration reports whether g was added, modified or moved since the base revision.
 func IsEditedDeclaration(g *Group) bool {
 	if g == nil {
 		return false
 	}
 	switch g.Change {
-	case "added", "modified", "moved", "expectation rewritten":
+	case "added", "modified", "moved":
 		return true
 	}
 	return false

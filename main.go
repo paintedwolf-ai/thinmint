@@ -439,7 +439,7 @@ func run(args []string) error {
 		r.DiagnosticsSummary = &b
 		err = enc.Encode(r)
 	case "sarif":
-		err = sarif(r, gated)
+		err = writeSARIF(os.Stdout, r, gated, *gate)
 	case "markdown":
 		err = writeMarkdown(os.Stdout, r, gated, gatedList, *gate)
 	default:
@@ -474,8 +474,8 @@ func run(args []string) error {
 	return incomplete(&r.Run, *gate)
 }
 
-// incomplete is the error of a scan that did not find a reason to fail the gate
-// and left something out. A failure of thinmint counts without a gate too.
+// A blocking finding takes precedence on exit, but SARIF still reports
+// whether the requested analysis completed.
 func incomplete(r *engine.Run, gate bool) error {
 	if n := len(r.Errors); n > 0 {
 		return scannerError{count: n}
