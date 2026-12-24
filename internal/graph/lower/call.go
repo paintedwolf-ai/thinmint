@@ -262,19 +262,32 @@ func (c call) apply(fn *closure) *graph.Value {
 // A summary tells which object may change, but not which field holds a
 // caller's collection. Follow the actual stores and writes in that case.
 func (c call) needsMembers(s *summary) bool {
-	mutable := func(v *graph.Value) bool { return v != nil && v.Kind == collectionKind && !c.copied(v) }
-	if s.stores && slices.ContainsFunc(c.arguments, func(a argument) bool { return mutable(a.value) }) {
+	if s.stores && slices.ContainsFunc(c.arguments, func(a argument) bool { return c.sharedInput(a.value, a.spread) }) {
 		return true
 	}
 	if c.receiver == nil || !slices.ContainsFunc(s.changes, func(m changing) bool { return m.of == itself }) {
 		return false
 	}
-	for _, held := range c.receiver.Args {
-		if mutable(held) || held != nil && held.Kind == pairKind && slices.ContainsFunc(held.Args, mutable) {
+	for _, v := range c.receiver.Args {
+		if v != nil && v.Kind == pairKind && len(v.Args) == 1 {
+			v = v.Args[0]
+		}
+		if c.sharedInput(v, false) {
 			return true
 		}
 	}
 	return false
+}
+
+// A temporary container can still hold a caller's mutable collection.
+func (c call) sharedInput(v *graph.Value, expanded bool) bool {
+	if v == nil || v.Kind != collectionKind || c.copied(v) {
+		return false
+	}
+	shared := func(x *graph.Value) bool {
+		return x != nil && x.Kind == collectionKind && x.Name != "tuple" && !c.copied(x) && c.held(c.now.env, x)
+	}
+	return !expanded && shared(v) || slices.ContainsFunc((spread{&c.state}).inside([]*graph.Value{v}), shared)
 }
 
 // leaves loses what a function that was not entered writes: variables around it,

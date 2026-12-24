@@ -70,3 +70,42 @@ func (b *Box) set() { b.rows[0] = 2 }`,
 		}
 	}
 }
+
+func TestProjectedCollectionStaysAliased(t *testing.T) {
+	const storage = `type Rack struct{ items []int }
+func newRack(items []int) *Rack {return &Rack{items:items}}`
+	const py = `class Rack:
+    def __init__(self, items):
+        self.items = items`
+	for _, tc := range []struct{ surface, storage, setup, read string }{
+		{"go", storage, "data := []int{0}\nrack := newRack(data)\nview := rack.items\n", "if READ[0] == 0 {return}"},
+		{"py", py, "data = [0]\nrack = Rack(data)\nview = rack.items\n", "if READ[0] == 0:\n    return"},
+	} {
+		for _, write := range []string{"data", "view"} {
+			read := "view"
+			if write == "view" {
+				read = "data"
+			}
+			body := tc.setup + write + "[0] = 1\n" + strings.Replace(tc.read, "READ", read, 1)
+			if got := returned(testOf(t, tc.surface, body, tc.storage)); got != never {
+				t.Errorf("%s write through %s returns %s", tc.surface, write, got)
+			}
+		}
+	}
+}
+
+func TestCollectionInsideTemporaryArgument(t *testing.T) {
+	const py = `class Shelf:
+    def __init__(self, nested):
+        self.nested = nested
+    def alter(self):
+        self.nested[0][0] = 1`
+	for _, arg := range []string{"(items,)", "[items]"} {
+		for _, tc := range []struct{ arg, want string }{{arg, never}, {strings.Replace(arg, "items", "[0]", 1), always}} {
+			body := "items = [0]\nshelf = Shelf(" + tc.arg + ")\nshelf.alter()\nif items[0] == 0:\n    return"
+			if got := returned(testOf(t, "py", body, py)); got != tc.want {
+				t.Errorf("argument %s returns %s, want %s", tc.arg, got, tc.want)
+			}
+		}
+	}
+}
