@@ -391,11 +391,11 @@ func (w merging) merge(f flow) flow {
 		out = w.settle(out)
 	}
 	out = w.mergeOpaque(out, true)
-	if len(out) > maxPaths {
-		out = w.mergeOpaque(out, false)
-	}
 	if len(out) > maxPaths && w.history.took {
 		out = w.withoutFailures(out)
+	}
+	if len(out) > maxPaths {
+		out = w.mergeOpaque(out, false)
 	}
 	w.most = max(w.most, len(out))
 	if len(out) > maxPaths {
@@ -422,7 +422,7 @@ func (w merging) withoutFailures(paths []path) []path {
 	w.history.index()
 	at := map[likeness]int{}
 	for i, p := range paths {
-		if p.seen == w.history.plain(p.seen) {
+		if p.seen == w.history.plain(p.seen) && !p.mayCatch {
 			at[base(p)] = i
 		}
 	}
@@ -433,7 +433,7 @@ func (w merging) withoutFailures(paths []path) []path {
 		}
 		// A non-unknown path whose doubt came from caught implicit failures can
 		// also merge into an undoubted plain path with the same plain history.
-		if !p.unknown && p.seen != k.seen && k.doubted {
+		if !p.unknown && (p.seen != k.seen || p.mayCatch) && k.doubted {
 			k.doubted = false
 			of, ok := at[k]
 			return of, ok
