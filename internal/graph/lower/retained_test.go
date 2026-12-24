@@ -184,3 +184,46 @@ def test_label():
 		})
 	}
 }
+
+func TestWritesAfterCollectionAssignment(t *testing.T) {
+	for _, tc := range []struct{ kind, want string }{
+		{"[]int", always},
+		{"map[int]int", always},
+		{"[1]int", maybe},
+	} {
+		body := "a:=" + tc.kind + "{0:0}\nb:=a\nb[0]=1\nb[0]=2\nif a[0]==2 {return}"
+		if got := returned(testOf(t, "go", body, "")); got != tc.want {
+			t.Errorf("%s: returns %s, want %s", tc.kind, got, tc.want)
+		}
+	}
+}
+
+func TestBoundStoreRetainsReceiver(t *testing.T) {
+	for _, tc := range []struct{ name, condition, want string }{
+		{"original", "items[0]==2", always},
+		{"other", "other[0]==2", never},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := lowerFiles(t, map[string]string{
+				"box.go": `package box
+type Box struct{ items []int }
+func New(items []int) *Box { return &Box{items:items} }
+func (b *Box) Set(n int) { b.items[0]=n }`,
+				"box_test.go": `package box
+import "testing"
+func TestBound(t *testing.T){
+ items, other := []int{0}, []int{0}
+ box := New(items)
+ set := box.Set
+ box.Set(1)
+ box = New(other)
+ set(2)
+ if ` + tc.condition + ` { return }
+}`,
+			}, "box_test.go")
+			if got := returned(g); got != tc.want {
+				t.Errorf("returns %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
