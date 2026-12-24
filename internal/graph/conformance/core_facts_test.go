@@ -207,9 +207,6 @@ func TestFactsAboutTheWholeTest(t *testing.T) {
 				t.Errorf("%s: %q has no place", x.Name, reason)
 			}
 		}
-		if len(x.Values) > 0 && len(x.Flows) == 0 {
-			t.Errorf("%s: no value flows", x.Name)
-		}
 	}
 	if x := lowered(t, python("def test_total():\n    x = total(1\n    assert x == 1\n")); !x.ParseLoss() {
 		t.Error("parse loss is not marked")

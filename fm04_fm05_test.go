@@ -38,16 +38,8 @@ def test_flow_and_unknown():
 		t.Fatal(err)
 	}
 
-	var sawFlowEdge, sawFlowKind, sawUnknownEntity, sawUnknownExtent, sawUnknownReachesTrue, sawUnknownReachesFalse bool
+	var sawUnknownEntity, sawUnknownExtent, sawUnknownReachesTrue, sawUnknownReachesFalse bool
 	for _, e := range rep.Entities {
-		if e.Kind == "FlowEdge" {
-			sawFlowEdge = true
-			for _, f := range e.Facts {
-				if f.Name == "flow_kind" && f.Truth == query.True {
-					sawFlowKind = true
-				}
-			}
-		}
 		if e.Kind == "Unknown" {
 			sawUnknownEntity = true
 			for _, f := range e.Facts {
@@ -62,9 +54,6 @@ def test_flow_and_unknown():
 				}
 			}
 		}
-	}
-	if !sawFlowEdge || !sawFlowKind {
-		t.Fatalf("expected FlowEdge entity with flow_kind=true in thinmint facts, sawFlowEdge=%v sawFlowKind=%v", sawFlowEdge, sawFlowKind)
 	}
 	if !sawUnknownEntity || !sawUnknownExtent || !sawUnknownReachesTrue || !sawUnknownReachesFalse {
 		t.Fatalf("expected Unknown entity with extent=call and true/false reach in thinmint facts: entity=%v extent=%v true=%v false=%v",

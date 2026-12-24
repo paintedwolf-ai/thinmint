@@ -30,7 +30,7 @@ func TestRC08WitnessCausesAndTextOutput(t *testing.T) {
 
 	t.Run("T703 length-only check shows concrete alternative", func(t *testing.T) {
 		r := lossScan(t, nil, map[string]string{
-			"app.py":      "def normalize(xs):\n    return list(xs)\n",
+			"app.py":      "def normalize(xs):\n    return [x for x in xs]\n",
 			"test_app.py": "from app import normalize\n\ndef test_len():\n    assert len(normalize(['B', 'a'])) == 2\n",
 		})
 		if !hasRule(r, "T703") {
