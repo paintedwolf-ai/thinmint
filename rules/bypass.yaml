@@ -15,17 +15,18 @@ rules:
           from: test.loops
           as: loop
           where:
-            call: [loop.checks_element, loop]
-      - exists:
-          from: route.visits
-          as: visit
-          where:
             all:
-            - compare:
-              - eq
-              - visit.iterations
-              - 0
-            - call: [loop.checks_element, visit.loop]
+            - call: [loop.checks_element, loop]
+            - exists:
+                from: route.visits
+                as: visit
+                where:
+                  all:
+                  - fact: [same, visit.loop, loop]
+                  - compare:
+                    - eq
+                    - visit.iterations
+                    - 0
   witness: feasible_path
   risk: If this iterable is empty, the modeled path skips every check.
   advice: Check whether this operation must return any results.
