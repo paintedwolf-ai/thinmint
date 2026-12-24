@@ -744,3 +744,29 @@ rules:
 		t.Fatalf("R_DIAMOND = (%v, %v), want ([go py], {js:no alpha on js})", got, excl)
 	}
 }
+
+func TestGroupedCount(t *testing.T) {
+	const active = "{from: block.visited, as: item, where: {fact: [active, item]}}"
+	const count = "{compare: [eq, 1, {count: " + active + "}]}"
+	for _, tc := range []struct {
+		where         string
+		grouped, want Truth
+	}{
+		{count, True, Unknown},
+		{"{not: " + count + "}", True, Unknown},
+		{count, False, True},
+		{"{every: " + active + "}", True, True},
+		{"{every: " + active + "}", False, False},
+		{"{none: " + active + "}", True, False},
+	} {
+		p := build(t, rule(tc.where))
+		roots := graph(false, True, tc.grouped)
+		items := roots["program"].(*Node).Fields["entry"].(*Node).Fields["visited"].([]*Node)
+		items[1].MarkGrouped()
+		r := p.Eval("unit", roots, facts)
+		tr, err := p.TraceRule("Sample", "unit", roots, facts)
+		if err != nil || outcome(r) != tc.want || len(tr.Bindings) != 1 || tr.Bindings[0].Truth != tc.want {
+			t.Errorf("%s grouped %s: want %s, got %s trace %+v (%v)", tc.where, tc.grouped, tc.want, outcome(r), tr, err)
+		}
+	}
+}
