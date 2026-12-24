@@ -304,6 +304,385 @@ func TestRowsOfASubtest(t *testing.T) {
 	}
 }
 
+// What is not known of a subtest is said there, and not of the test beside it.
+func TestWhatIsNotKnownOfASubtest(t *testing.T) {
+	const rows, handle = "the rows of the test are not known", "what a call does with the handle of the test is not known"
+	const each = "cases := []struct{ in int }{%s}\n\tfor _, tc := range cases {\n\t\tt.Run(\"one\", func(t *testing.T) {\n\t\t\tif total(tc.in) != 2 {\n\t\t\t\tt.Fatal()\n\t\t\t}\n\t\t})\n\t}"
+	const given = "t.Run(\"one\", func(t *testing.T) {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t\t%s\n\t})"
+	for name, c := range map[string]struct{ source, reason string }{
+		"a table with a call":            {fmt.Sprintf(each, "{in: total(3)}"), rows},
+		"a constant table":               {fmt.Sprintf(each, "{in: 3}"), ""},
+		"the handle to what a row holds": {fmt.Sprintf(given, "for _, c := range []struct{ run func(*testing.T) }{{known}} {\n\t\t\tc.run(t)\n\t\t}"), handle},
+		"the handle to a function":       {fmt.Sprintf(given, "known(t)"), ""},
+	} {
+		files := golang("import \"testing\"\n\nfunc known(t *testing.T) {\n\tif total(2) != 3 {\n\t\tt.Fatal()\n\t}\n}\n\nfunc TestTotal(t *testing.T) {\n\t" + c.source + "\n\tt.Run(\"two\", func(t *testing.T) {\n\t\tif total(5) != 6 {\n\t\t\tt.Fatal()\n\t\t}\n\t})\n}\n")
+		files["shop.go"] = "package shop\n\nfunc total(n int) int { return n + 1 }\n"
+		all := members(t, files)
+		if len(all) != 3 {
+			t.Errorf("%s: %d tests", name, len(all))
+		}
+		for test, x := range all {
+			if strings.HasPrefix(test, "TestTotal/one") && c.reason != "" {
+				if !slices.Contains(x.Reasons, c.reason) {
+					t.Errorf("%s: %s does not say that %s", name, test, c.reason)
+				}
+			} else if slices.Contains(x.Reasons, rows) || slices.Contains(x.Reasons, handle) {
+				t.Errorf("%s: %s leaves open %q", name, test, x.Reasons)
+			}
+			if test == "TestTotal/two" && len(x.Unknowns) != 0 {
+				t.Errorf("%s: the other subtest leaves open %q", name, x.Reasons)
+			}
+		}
+	}
+}
+
+// A call that gets the handle leaves every answer open if nothing says what it
+// does, and none if the walk follows it, in a subtest or outside one.
+func TestAnswersWhereTheHandleGoesOn(t *testing.T) {
+	plan := *pairPlan(t)
+	const row = "for _, c := range []row{{run: %s}} {\n\t\tc.run(t)\n\t}"
+	for name, c := range map[string]struct{ rule, body, want string }{
+		"a check of two constants":       {"T405", fmt.Sprintf(row, "quiet") + "\n\tif 1 != 1 {\n\t\tt.Fatal()\n\t}", "match"},
+		"two values instead":             {"T405", fmt.Sprintf(row, "quiet") + "\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}", "clear"},
+		"a function that nothing calls":  {"T409", "f := func() {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}\n\t_ = f\n\t" + fmt.Sprintf(row, "quiet"), "match"},
+		"a row runs it":                  {"T409", "f := func(t *testing.T) {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}\n\t" + fmt.Sprintf(row, "f"), "clear"},
+		"the row has a function of none": {"T702", "total(1)\n\t" + fmt.Sprintf(row, "quiet"), "match"},
+		"the row has one that checks":    {"T702", "total(1)\n\t" + fmt.Sprintf(row, "known"), "clear"},
+		"what decides is not known":      {"T622", "if missing(t) {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}", "unknown"},
+		"what it has is not known":       {"T702", "total(1)\n\tr := load()\n\tr.run(t)", "unknown"},
+	} {
+		for target, body := range map[string]string{"TestTotal": c.body, "TestTotal/one": "t.Run(\"one\", func(t *testing.T) {\n\t" + c.body + "\n\t})"} {
+			files := golang("import \"testing\"\n\ntype row struct{ run func(*testing.T) }\n\nfunc known(t *testing.T) {\n\tif total(2) != 3 {\n\t\tt.Fatal()\n\t}\n}\n\nfunc quiet(t *testing.T) { t.Log(1) }\n\nfunc load() row { return row{run: known} }\n\nfunc TestTotal(t *testing.T) {\n\t" + body + "\n}\n")
+			files["shop.go"] = "package shop\n\nfunc total(n int) int { return n + 1 }\n"
+			got, detail, r := answer(plan, pair{Surface: "go", Rule: c.rule, Target: "shop_test.go::" + target}, &pairCase{Expect: []string{c.want}, files: files})
+			if got != c.want || !strings.Contains(r.reasons(), "the handle of the test") {
+				t.Errorf("%s, %s: %s says %s, want %s: %s [%s]", name, target, c.rule, got, c.want, detail, r.reasons())
+			}
+		}
+	}
+}
+
+// An unfollowed handle-passing call records DeclarationExtent with MayCheck,
+// MayExit, and typed Call/Reach at the call site so post-call checks and
+// checkless tests stay unknown (preserving T622/T702 soundness), whereas a
+// fully followed quiet helper keeps VariableExtent with no MayCheck/MayExit so
+// OnModeledPath, calls_resolved, cannot_fail, check_reachable, and T702 all
+// settle cleanly, both standalone and inside a subtest.
+func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
+	plan := *pairPlan(t)
+	const handle = "what a call does with the handle of the test is not known"
+	for name, tc := range map[string]struct {
+		body          string
+		wantExtent    graph.Extent
+		wantFlags     bool
+		checkOnPath   bool
+		wantOnPath    bool
+		wantT702      string
+		wantResolved  string
+		wantExecOnly  string
+		wantReachable string
+	}{
+		"followed quiet helper": {
+			body:          "total(1)\n\tfor _, c := range []row{{run: quiet}} {\n\t\tc.run(t)\n\t}\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}",
+			wantExtent:    graph.VariableExtent,
+			wantFlags:     false,
+			checkOnPath:   true,
+			wantOnPath:    true,
+			wantT702:      "clear",
+			wantResolved:  "match",
+			wantExecOnly:  "clear",
+			wantReachable: "match",
+		},
+		"followed quiet helper without post-call check": {
+			body:          "total(1)\n\tfor _, c := range []row{{run: quiet}} {\n\t\tc.run(t)\n\t}",
+			wantExtent:    graph.VariableExtent,
+			wantFlags:     false,
+			wantT702:      "match",
+			wantResolved:  "match",
+			wantExecOnly:  "match",
+			wantReachable: "clear",
+		},
+		"check before followed quiet helper": {
+			body:          "if total(1) != 2 {\n\t\tt.Fatal()\n\t}\n\tfor _, c := range []row{{run: quiet}} {\n\t\tc.run(t)\n\t}",
+			wantExtent:    graph.VariableExtent,
+			wantFlags:     false,
+			checkOnPath:   true,
+			wantOnPath:    true,
+			wantT702:      "clear",
+			wantResolved:  "match",
+			wantExecOnly:  "clear",
+			wantReachable: "match",
+		},
+		"unresolved handle callback": {
+			body:          "total(1)\n\tunknownHelper(t)",
+			wantExtent:    graph.DeclarationExtent,
+			wantFlags:     true,
+			wantT702:      "unknown",
+			wantResolved:  "unknown",
+			wantExecOnly:  "unknown",
+			wantReachable: "unknown",
+		},
+		"unresolved handle callback before check": {
+			body:          "total(1)\n\tunknownHelper(t)\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}",
+			wantExtent:    graph.DeclarationExtent,
+			wantFlags:     true,
+			checkOnPath:   true,
+			wantOnPath:    false,
+			wantT702:      "unknown",
+			wantResolved:  "unknown",
+			wantExecOnly:  "unknown",
+			wantReachable: "unknown",
+		},
+	} {
+		for target, body := range map[string]string{
+			"TestTotal":     tc.body,
+			"TestTotal/one": "t.Run(\"one\", func(t *testing.T) {\n\t" + tc.body + "\n\t})",
+		} {
+			files := golang("import \"testing\"\n\ntype row struct{ run func(*testing.T) }\n\nfunc quiet(t *testing.T) { t.Log(1) }\n\nfunc TestTotal(t *testing.T) {\n\t" + body + "\n}\n")
+			files["shop.go"] = "package shop\n\nfunc total(n int) int { return n + 1 }\n"
+			all := members(t, files)
+			x := all[target]
+			if x == nil {
+				t.Fatalf("%s, %s: missing test in %v", name, target, all)
+			}
+			var found *graph.Unknown
+			atSite := 0
+			for _, u := range x.Unknowns {
+				if u.Reason == handle {
+					found = u
+				}
+			}
+			if found == nil {
+				t.Fatalf("%s, %s: missing handle gap in %+v", name, target, x.Unknowns)
+			}
+			for _, u := range x.Unknowns {
+				if u.Site == found.Site {
+					atSite++
+				}
+			}
+			if atSite != 1 {
+				t.Errorf("%s, %s: expected 1 unknown at call site %v, got %d (%+v)", name, target, found.Site, atSite, x.Unknowns)
+			}
+			if found.Extent != tc.wantExtent || found.MayCheck != tc.wantFlags || found.MayExit != tc.wantFlags {
+				t.Errorf("%s, %s: handle gap got extent=%v mayCheck=%v mayExit=%v, want extent=%v flags=%v",
+					name, target, found.Extent, found.MayCheck, found.MayExit, tc.wantExtent, tc.wantFlags)
+			}
+			if (found.Call != nil) != tc.wantFlags || (len(found.Reach) > 0) != tc.wantFlags {
+				t.Errorf("%s, %s: handle gap got call=%v reach=%d, want typed call/reach=%v",
+					name, target, found.Call != nil, len(found.Reach), tc.wantFlags)
+			}
+			if tc.checkOnPath {
+				if len(x.Checks) == 0 {
+					t.Fatalf("%s, %s: expected modeled check", name, target)
+				}
+				onPath, known := x.OnModeledPath(x.Checks[0])
+				if onPath != tc.wantOnPath || known != tc.wantOnPath {
+					t.Errorf("%s, %s: OnModeledPath = (%v, %v), want (%v, %v)", name, target, onPath, known, tc.wantOnPath, tc.wantOnPath)
+				}
+			}
+			checkRule := func(rule, want string) {
+				t.Helper()
+				got, detail, r := answer(plan, pair{Surface: "go", Rule: rule, Target: "shop_test.go::" + target}, &pairCase{Expect: []string{want}, files: files})
+				if got != want {
+					t.Errorf("%s, %s: %s got %q, want %q: %s [%s]", name, target, rule, got, want, detail, r.reasons())
+				}
+			}
+			checkRule("T702", tc.wantT702)
+			checkRule("calls_resolved", tc.wantResolved)
+			checkRule("cannot_fail", tc.wantExecOnly)
+			checkRule("check_reachable", tc.wantReachable)
+		}
+	}
+}
+
+// An unresolved external call that receives the test handle directly, through
+// an alias, or through a wrapper keeps a conditional bypass unknown, while an
+// unrelated external call that does not receive the handle does not widen to
+// DeclarationExtent.
+func TestHandlePassedToUnresolvedExternal(t *testing.T) {
+	plan := *pairPlan(t)
+	for name, tc := range map[string]struct {
+		body       string
+		wantExtent graph.Extent
+		wantT622   string
+	}{
+		"direct external with handle": {
+			body:       "if ext.Check(t) {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}",
+			wantExtent: graph.DeclarationExtent,
+			wantT622:   "unknown",
+		},
+		"aliased handle to external": {
+			body:       "h := t\n\tif ext.Check(h) {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}",
+			wantExtent: graph.DeclarationExtent,
+			wantT622:   "unknown",
+		},
+		"wrapper passing handle to external": {
+			body:       "if wrap(t) {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}",
+			wantExtent: graph.DeclarationExtent,
+			wantT622:   "unknown",
+		},
+		"production helper passing handle to external": {
+			body:       "if mustCheck(t) {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}",
+			wantExtent: graph.DeclarationExtent,
+			wantT622:   "unknown",
+		},
+		"production helper without handle does not widen": {
+			body:       "if plainCheck() {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}",
+			wantExtent: 0,
+			wantT622:   "match",
+		},
+		"external without handle does not widen": {
+			body:       "t.Log(1)\n\tif ext.Flag() {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}",
+			wantExtent: graph.CallExtent,
+			wantT622:   "unknown",
+		},
+		"ambient guard without handle matches": {
+			body:       "if os.Getenv(\"RUN\") != \"\" {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}",
+			wantExtent: 0,
+			wantT622:   "match",
+		},
+	} {
+		for target, body := range map[string]string{
+			"TestTotal":     tc.body,
+			"TestTotal/one": "t.Run(\"one\", func(t *testing.T) {\n\t" + tc.body + "\n\t})",
+		} {
+			files := golang("import (\n\t\"os\"\n\t\"testing\"\n\t\"example.com/ext\"\n)\n\nfunc wrap(t *testing.T) bool { return ext.Check(t) }\n\nfunc TestTotal(t *testing.T) {\n\t" + body + "\n}\n")
+			files["shop.go"] = "package shop\n\nimport (\n\t\"testing\"\n\t\"example.com/ext\"\n)\n\nfunc total(n int) int { return n + 1 }\n\nfunc mustCheck(t testing.TB) bool { return ext.Check(t) }\n\nfunc plainCheck() bool { return ext.Flag() }\n"
+			all := members(t, files)
+			x := all[target]
+			if x == nil {
+				t.Fatalf("%s, %s: missing test in %v", name, target, all)
+			}
+			if got := x.Widest(); got != tc.wantExtent {
+				t.Errorf("%s, %s: widest extent = %v, want %v (unknowns=%+v)", name, target, got, tc.wantExtent, x.Unknowns)
+			}
+			got, detail, r := answer(plan, pair{Surface: "go", Rule: "T622", Target: "shop_test.go::" + target}, &pairCase{Expect: []string{tc.wantT622}, files: files})
+			if got != tc.wantT622 {
+				t.Errorf("%s, %s: T622 got %q, want %q: %s [%s]", name, target, got, tc.wantT622, detail, r.reasons())
+			}
+		}
+	}
+}
+
+// An unfollowed handle-passing call records its unknown and possible throw
+// effect once (no duplicate Test.Record or mayLeave entries), while preserving
+// earlier independent checks. Removing only that call in a paired control makes
+// the extra throw disappear.
+func TestUnfollowedHandleCallRecordedOnce(t *testing.T) {
+	countThrows := func(x *graph.Test) (int, map[graph.Span]int) {
+		seen := map[*graph.Exit]bool{}
+		bySpan := map[graph.Span]int{}
+		for _, p := range x.Paths {
+			for _, ex := range p.Exits {
+				if ex.Kind == "throw" && !seen[ex] {
+					seen[ex] = true
+					bySpan[ex.Span]++
+				}
+			}
+		}
+		return len(seen), bySpan
+	}
+	const baseBody = "defer func() { recover() }()\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}"
+	const shopSrc = "package shop\n\nimport (\n\t\"testing\"\n\t\"example.com/ext\"\n)\n\nfunc total(n int) int { return n + 1 }\n\nfunc mustCheck(t testing.TB) bool { return ext.Check(t) }\n"
+	for name, call := range map[string]string{
+		"direct unresolved handle call": "unknownHelper(t)",
+		"production helper with handle": "mustCheck(t)",
+	} {
+		withCall := baseBody + "\n\t" + call
+		for target, bodies := range map[string][2]string{
+			"TestTotal":     {baseBody, withCall},
+			"TestTotal/one": {"t.Run(\"one\", func(t *testing.T) {\n\t" + baseBody + "\n\t})", "t.Run(\"one\", func(t *testing.T) {\n\t" + withCall + "\n\t})"},
+		} {
+			ctrlFiles := golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\t" + bodies[0] + "\n}\n")
+			ctrlFiles["shop.go"] = shopSrc
+			ctrl := members(t, ctrlFiles)[target]
+			if ctrl == nil {
+				t.Fatalf("%s, %s: missing control test", name, target)
+			}
+			ctrlThrows, ctrlSpans := countThrows(ctrl)
+
+			files := golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\t" + bodies[1] + "\n}\n")
+			files["shop.go"] = shopSrc
+			x := members(t, files)[target]
+			if x == nil {
+				t.Fatalf("%s, %s: missing test", name, target)
+			}
+			if len(x.Checks) != 1 {
+				t.Errorf("%s, %s: expected 1 preserved earlier check, got %d", name, target, len(x.Checks))
+			}
+			var declUnknowns []*graph.Unknown
+			for _, u := range x.Unknowns {
+				if u.Extent == graph.DeclarationExtent && u.MayCheck && u.MayExit && u.Call != nil {
+					declUnknowns = append(declUnknowns, u)
+				}
+			}
+			if len(declUnknowns) != 1 {
+				t.Fatalf("%s, %s: expected 1 DeclarationExtent call unknown, got %d (%+v)", name, target, len(declUnknowns), x.Unknowns)
+			}
+			site := declUnknowns[0].Site
+			unknownsAtSite := 0
+			for _, u := range x.Unknowns {
+				if u.Site == site {
+					unknownsAtSite++
+				}
+			}
+			if unknownsAtSite != 1 {
+				t.Errorf("%s, %s: expected 1 unknown at %v, got %d (%+v)", name, target, site, unknownsAtSite, x.Unknowns)
+			}
+			gotThrows, gotSpans := countThrows(x)
+			if gotThrows != ctrlThrows+1 {
+				t.Errorf("%s, %s: expected %d throw exits (1 over control %d), got %d (ctrl=%v got=%v)", name, target, ctrlThrows+1, ctrlThrows, gotThrows, ctrlSpans, gotSpans)
+			}
+			newSpans := 0
+			for sp, n := range gotSpans {
+				if ctrlSpans[sp] == 0 {
+					newSpans += n
+				}
+			}
+			if newSpans != 1 {
+				t.Errorf("%s, %s: expected 1 new throw exit outside control spans %v, got %d (%v)", name, target, ctrlSpans, newSpans, gotSpans)
+			}
+		}
+	}
+}
+
+// A check on the values of a row that is not known has an unknown operand, and
+// what holds for every row is not known either.
+func TestCheckOnRowsThatAreNotKnown(t *testing.T) {
+	plan := *pairPlan(t)
+	for name, c := range map[string]struct {
+		rows  string
+		known bool
+		every string // whether one response passes every row (T308)
+	}{
+		"constant rows":     {"{in: 1, most: 9}, {in: 2, most: 8}", true, "match"},
+		"a row with a call": {"{in: 1, most: 9}, {in: 2, most: total(7)}", false, "no_evaluated_targets"}, // a family has only cases with known inputs
+	} {
+		files := golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\tcases := []struct{ in, most int }{" + c.rows + "}\n\tfor _, tc := range cases {\n\t\tt.Run(\"one\", func(t *testing.T) {\n\t\t\tif total(tc.in) >= tc.most {\n\t\t\t\tt.Fatal()\n\t\t\t}\n\t\t})\n\t}\n}\n\nfunc TestOther(t *testing.T) {\n\tif total(5) >= 9 {\n\t\tt.Fatal()\n\t}\n}\n")
+		files["shop.go"] = "package shop\n\nfunc total(n int) int { return n + 1 }\n"
+		checks := 0
+		for test, x := range members(t, files) {
+			if test == "TestOther" {
+				continue // it makes a family of two
+			}
+			for _, check := range x.Checks {
+				checks++
+				for _, o := range check.Operands[1:] {
+					if (o.Kind == "number") != c.known {
+						t.Errorf("%s: %s compares with %s %q", name, x.Name, o.Kind, o.Raw)
+					}
+				}
+			}
+		}
+		if checks == 0 {
+			t.Errorf("%s: no check", name)
+		}
+		if got, detail, r := answer(plan, pair{Surface: "go", Rule: "T308"}, &pairCase{Expect: []string{c.every}, files: files}); got != c.every {
+			t.Errorf("%s: T308 says %s, want %s: %s [%s]", name, got, c.every, detail, r.reasons())
+		}
+	}
+}
+
 func TestFunctionThatNothingCalls(t *testing.T) {
 	uninvoked := func(files map[string]string) (dead, open bool) {
 		x := lowered(t, files)

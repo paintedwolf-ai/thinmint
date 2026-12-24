@@ -21,6 +21,13 @@ type call struct {
 	from      *slot // the callee was read from there, if it is a member
 }
 
+// givesHandle reports whether the call passes the test handle directly as its
+// receiver or an argument.
+func (c call) givesHandle() bool {
+	return (c.receiver != nil && c.receiver.TestingHandle) ||
+		slices.ContainsFunc(c.values(), func(x *graph.Value) bool { return x != nil && x.TestingHandle })
+}
+
 func (c call) values() []*graph.Value {
 	var out []*graph.Value
 	for _, a := range c.arguments {
@@ -34,6 +41,8 @@ func (c call) values() []*graph.Value {
 // call reads a call by its row, then by the function of the project it runs.
 // Without either it is an operation that thinmint does not know.
 func (w *walker) call(n syntax.Node) *graph.Value {
+	live := w.now.live()
+	defer func() { w.callGapFollowed(n, live) }()
 	if self := w.frame.self; self != nil && namesBase(w.rules, n) {
 		v := w.derived(n, "id", self)
 		v.Unknown, v.AlwaysTruthy = true, true
@@ -132,13 +141,19 @@ func (w *walker) prepared(n syntax.Node) func() {
 				r.valueOf(o.Node)
 			}
 		}
-		return func() { r.steps(n, e) }
+		return func() {
+			live := w.now.live()
+			defer func() { w.callGapFollowed(n, live) }()
+			r.steps(n, e)
+		}
 	}
 	c := w.prepare(n)
 	return func() { c.perform() }
 }
 
 func (c call) perform() *graph.Value {
+	live := c.now.live()
+	defer func() { c.callGapFollowed(c.at, live) }()
 	if v, ok := c.answering(); ok {
 		return v
 	}
@@ -208,7 +223,20 @@ func (c call) apply(fn *closure) *graph.Value {
 			}
 		}
 		c.leaves(v, fn.node, s, s.hides)
-		c.gaveUp(s)
+		gapReason, hasGap := c.takeUnfollowedCallGap(c.at)
+		if hasGap || c.givesHandle() {
+			reason := gapReason
+			if reason == "" {
+				reason = "a call that is not fully resolved"
+			}
+			certainExit := s.never && !c.replaced
+			c.unknown(unknown{reason: reason, at: c.at, extent: graph.DeclarationExtent, call: v.Origin, reach: given, mayCheck: true, mayExit: !certainExit})
+			if certainExit {
+				c.gaveUp(s)
+			}
+		} else {
+			c.gaveUp(s)
+		}
 		return v
 	}
 	if s.acts == perhaps {

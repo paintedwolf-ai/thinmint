@@ -255,7 +255,7 @@ type Test struct {
 	Expects         []checks.Step // a failure expected of the whole body
 	Prints          *Printed      // the output that the test must have
 	Result          Result
-	Gaps            []Gap // what is outside the tree: node, missing identity
+	Gaps            []Gap // what is not known: node, missing identity, whether it opens only values or stands at a call
 }
 ```
 
@@ -756,7 +756,11 @@ function, the parts are translated at the call: a parameter becomes the
 argument, module storage stays the same binding, and the function's own locals
 disappear.
 
-`Unknown.Extent` names the widest of these for a reader. An opaque value is
+`Unknown.Extent` names the widest of these for a reader. A gap of discovery
+is `declaration`, and goes to its own test and not to the one around it or beside
+it. The rows of a loop only open the values of its variable, so that gap is
+`variable`. So is the one about a call that gets the handle, if the lowering can follow
+the call. An opaque value is
 `call` if it has a call inside or is not `complete`, and `variable` otherwise.
 An opaque statement or arm is `construct`. An opaque parameter, annotation,
 modifier or class member is `declaration`. An opaque import or module item is
@@ -862,7 +866,7 @@ give the true answer or unknown.
 | `return.last` | none, lambda, single, body | When is the last expression the result? |
 | `member.promotes` | none, embedded | Do the members of an embedded field belong to the type that embeds it? |
 | `member.keys` | yes, no | Are the text keys of a map its members, so that `o["a"]` and `o.a` are one place? |
-| `failure.types` | tree of type names, with the root and the assertion failure. A type can have several parents. `chosen` lists types whose constructor gives one of the types below them if it gets two arguments or more, as `OSError(2, "x")` does | Which failures does a handler accept? |
+| `failure.types` | tree of type names, with the root and the assertion failure. A type can have several parents. `chosen` lists types whose constructor gives one of the types below them if it gets two arguments or more, as `OSError(2, "x")` does. `division` is what a division of whole numbers by zero throws | Which failures does a handler accept? |
 | `failure.operations` | set of null_member, member, index, key, divide, convert, present, overflow, iterate, unpack, unbound, match, membership, type_test, operand_type, not_callable | Which operations can fail, apart from calls? |
 | `build.names` | names with their values | Which build conditions are known when tests run, such as Rust's `test`? Go's `ignore` is false by convention, and a file that needs it is a program of its own. |
 | `failure.effect` | throw, abort | Does such a failure unwind through handlers and `finally`, or end the process? |

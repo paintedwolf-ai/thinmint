@@ -20,6 +20,7 @@ type path struct {
 	swallowed bool     // a handler took a failed check
 	handled   bool     // a handler took a failure
 	mayCatch  bool     // it also stands for paths on which a handler took the failure of a call
+	visited   bool     // the path passed through a loop
 	turned    *turn
 }
 
@@ -317,7 +318,9 @@ func (w *ways) recordOn(p *path, what any) {
 	}
 	p.last = p.last.then(what)
 	switch what.(type) {
-	case *graph.Check, *graph.Exit, caught, *graph.Visit:
+	case *graph.Visit:
+		p.visited = true
+	case *graph.Check, *graph.Exit, caught:
 		p.seen = w.history.after(p.seen, what)
 		w.changed(nil)
 	}
@@ -374,7 +377,7 @@ func (w merging) merge(f flow) flow {
 		p.known = w.relevant(f.env, p.known, known)
 		k := w.likeness(p, p.known.id())
 		if i, ok := at[k]; ok {
-			out[i].last, out[i].turned, out[i].mayCatch = out[i].last.or(p.last), out[i].turned.or(p.turned), out[i].mayCatch || p.mayCatch
+			out[i].last, out[i].turned, out[i].mayCatch, out[i].visited = out[i].last.or(p.last), out[i].turned.or(p.turned), out[i].mayCatch || p.mayCatch, out[i].visited || p.visited
 			continue
 		}
 		at[k] = len(out)
@@ -404,27 +407,36 @@ func (w merging) merge(f flow) flow {
 // differ from it only in failures of calls that a handler took. It is only asked
 // where the paths are too many, since it forgets which calls these were.
 func (w merging) withoutFailures(paths []path) []path {
-	like := func(p path) likeness {
+	base := func(p path) likeness {
 		k := w.likeness(p, p.known.id())
 		k.seen, k.handled = w.history.plain(p.seen), false
-		// A non-unknown path is doubted only by caught implicit failures; an
-		// undoubted path with the same plain history already reaches this point.
-		if !p.unknown && p.seen != k.seen {
-			k.doubted = false
-		}
 		return k
 	}
 	w.history.index()
 	at := map[likeness]int{}
 	for i, p := range paths {
 		if p.seen == w.history.plain(p.seen) {
-			at[like(p)] = i
+			at[base(p)] = i
 		}
+	}
+	find := func(p path) (int, bool) {
+		k := base(p)
+		if of, ok := at[k]; ok {
+			return of, true
+		}
+		// A non-unknown path whose doubt came from caught implicit failures can
+		// also merge into an undoubted plain path with the same plain history.
+		if !p.unknown && p.seen != k.seen && k.doubted {
+			k.doubted = false
+			of, ok := at[k]
+			return of, ok
+		}
+		return 0, false
 	}
 	stands := map[int]*path{}
 	out := make([]path, 0, len(paths)) // the ones that stand for others do not move
 	for i, p := range paths {
-		if of, ok := at[like(p)]; !ok || of == i {
+		if of, ok := find(p); !ok || of == i {
 			out = append(out, p)
 			if ok {
 				stands[of] = &out[len(out)-1]
@@ -432,9 +444,9 @@ func (w merging) withoutFailures(paths []path) []path {
 		}
 	}
 	for i, p := range paths {
-		if of, ok := at[like(p)]; ok && of != i {
+		if of, ok := find(p); ok && of != i {
 			o := stands[of]
-			o.last, o.turned, o.mayCatch = o.last.or(p.last), o.turned.or(p.turned), true
+			o.last, o.turned, o.mayCatch, o.visited = o.last.or(p.last), o.turned.or(p.turned), true, o.visited || p.visited
 		}
 	}
 	return out
@@ -462,7 +474,7 @@ func (w merging) collapse(paths []path) []path {
 			o.unknown = true
 			o.seen = w.history.after(min(o.seen, p.seen), max(o.seen, p.seen))
 		}
-		o.last, o.known, o.mayCatch = o.last.or(p.last), w.shared(o.known, p.known), o.mayCatch || p.mayCatch
+		o.last, o.known, o.mayCatch, o.visited = o.last.or(p.last), w.shared(o.known, p.known), o.mayCatch || p.mayCatch, o.visited || p.visited
 		o.unknown, o.doubted, o.failed = o.unknown || p.unknown, o.doubted || p.doubted, min(o.failed, p.failed)
 		o.turned = o.turned.or(p.turned)
 		o.swallowed, o.handled = o.swallowed && p.swallowed, o.handled || p.handled
@@ -528,7 +540,7 @@ next:
 			if i, ok := at[k]; ok {
 				if o := out[i].choiceOf(c.of); o != nil && o.truth != c.truth {
 					out[i].known = w.without(out[i].known, o)
-					out[i].last, out[i].turned, out[i].mayCatch = out[i].last.or(p.last), out[i].turned.or(p.turned), out[i].mayCatch || p.mayCatch
+					out[i].last, out[i].turned, out[i].mayCatch, out[i].visited = out[i].last.or(p.last), out[i].turned.or(p.turned), out[i].mayCatch || p.mayCatch, out[i].visited || p.visited
 					continue next
 				}
 			}
@@ -699,23 +711,128 @@ func (w *state) split(guard *graph.Value) (yes, no flow) {
 		if !held {
 			failed = &yes
 		}
-		for _, c := range of.checks {
-			w.failedOn(failed, c)
-		}
+		w.failedOn(failed, of)
 	}
 	return yes, no
 }
 
-// failedOn notes on every path of a flow that a check failed and the test went
-// on.
-func (w *ways) failedOn(f *flow, c *graph.Check) {
-	if !f.live() || c.Fatal {
+// failedOn notes on each path of a flow the check that ran and failed when the
+// test went on. For a compound conjunction, a conjunct is attributed only when
+// every earlier conjunct is known to have held on that path and this conjunct
+// either is known false or is the last conjunct. If a path lost conjunct-truth
+// knowledge (for instance under path collapse) and gets no attributed conjunct,
+// a failure exit without a fabricated conjunct identity is still recorded so
+// the failing branch is never modeled as passing. One exit instance is shared
+// across paths and across repeated checks of the same verdict so later history
+// joins preserve it and repeated uses do not duplicate failures.
+func (w *state) failedOn(f *flow, of *verdictOf) {
+	checks := of.checks
+	if !f.live() || len(checks) == 0 {
 		return
 	}
-	outer := w.now
-	w.now = *f
-	w.recordFailure(c.Span, c)
-	*f, w.now = w.now, outer
+	cloned := false
+	attributed := make([]bool, len(f.paths))
+	seenByCheck := make([]map[*event]verdict, len(checks))
+	for idx := range checks {
+		c := checks[idx]
+		if c.check.Fatal {
+			continue
+		}
+		seen := map[*event]verdict{}
+		seenByCheck[idx] = seen
+		var ex *graph.Exit
+		for i := range f.paths {
+			p := &f.paths[i]
+			if !w.precedingHeld(p, checks[:idx]) {
+				continue
+			}
+			if c.condition != nil {
+				is, known := w.truth(p, c.condition)
+				if known && is {
+					continue
+				}
+				if len(checks) > 1 && idx+1 < len(checks) && !(known && !is) {
+					continue
+				}
+			} else if len(checks) > 1 && idx+1 < len(checks) {
+				continue
+			}
+			if c.failed != nil && p.last.has(c.failed, seen) == yes {
+				attributed[i] = true
+				continue
+			}
+			if !cloned {
+				f.paths = slices.Clone(f.paths)
+				p = &f.paths[i]
+				cloned = true
+			}
+			if ex == nil {
+				if c.failed != nil {
+					ex = c.failed
+				} else {
+					ex = &graph.Exit{Kind: byFailure, Region: w.region, Span: c.check.Span, Check: c.check, Unconditional: !w.conditional}
+				}
+			}
+			w.cost.Work++
+			w.recordOn(p, ex)
+			p.failed = w.level
+			attributed[i] = true
+		}
+		if ex != nil && checks[idx].failed == nil {
+			checks[idx].failed = ex
+		}
+	}
+	fallbackSeen := map[*event]verdict{}
+	for i := range f.paths {
+		if attributed[i] {
+			continue
+		}
+		p := &f.paths[i]
+		if of.fallback != nil && p.last.has(of.fallback, fallbackSeen) == yes {
+			continue
+		}
+		already := false
+		for idx, c := range checks {
+			if c.check.Fatal {
+				already = true
+				break
+			}
+			if c.failed != nil && p.last.has(c.failed, seenByCheck[idx]) == yes {
+				already = true
+				break
+			}
+		}
+		if already {
+			continue
+		}
+		if !cloned {
+			f.paths = slices.Clone(f.paths)
+			p = &f.paths[i]
+			cloned = true
+		}
+		if of.fallback == nil {
+			span := of.at
+			if span == (graph.Span{}) {
+				span = checks[0].check.Span
+			}
+			of.fallback = &graph.Exit{Kind: byFailure, Region: w.region, Span: span, Check: nil, Unconditional: !w.conditional}
+		}
+		w.cost.Work++
+		w.recordOn(p, of.fallback)
+		p.failed = w.level
+	}
+}
+
+func (w *state) precedingHeld(p *path, prev []verdictCheck) bool {
+	for _, c := range prev {
+		if c.condition == nil {
+			return false
+		}
+		if is, known := w.truth(p, c.condition); !known || !is {
+			return false
+		}
+	}
+	return true
 }
 
 // fork starts a region whose end joins several flows, and returns the values

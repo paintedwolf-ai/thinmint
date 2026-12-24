@@ -252,3 +252,31 @@ rules:
   witness: source_span
   risk: Probe.
   advice: Probe.
+- id: calls_resolved
+  title: Every call in the test is resolved
+  scope: test
+  about: checks
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.operations
+    as: op
+    where:
+      fact: [calls_resolved, test]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.
+- id: check_reachable
+  title: A check is reachable
+  scope: test
+  about: checks
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      call: [check.reachable, test, c]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.
