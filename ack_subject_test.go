@@ -18,6 +18,7 @@ rules:
     claim: cannot_fail
     gate: true
     scope: test
+    about: checks
     select:
       from: test.operations
       as: item
