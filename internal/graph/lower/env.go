@@ -52,6 +52,18 @@ func (w *scope) slotOf(b resolve.Binding) *slot {
 	return w.slot(slot{frame: w.owner(b), name: b})
 }
 
+func (w *scope) liveSlotOf(b resolve.Binding) *slot {
+	return w.slotFrom(w.frame, b)
+}
+
+func (w *scope) slotFrom(start *frame, b resolve.Binding) *slot {
+	owner := w.ownerFrom(start, b)
+	if owner == nil {
+		return nil
+	}
+	return w.slot(slot{frame: owner, name: b})
+}
+
 func (m *memory) memberSlot(object *graph.Value, member string) *slot {
 	return m.slot(slot{object: object, member: member})
 }

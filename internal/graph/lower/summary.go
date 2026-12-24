@@ -142,8 +142,17 @@ func (b *summarizer) read() {
 	// What is written in a member or an item is noted with the value that has it.
 	for _, w := range b.Touches(b.fn).Writes {
 		if !within(w.Scope, b.fn) {
-			b.out.writes = append(b.out.writes, w)
+			b.addWrite(w)
 		}
+	}
+}
+
+// addWrite records a binding written by b.fn without duplicates. Call-time
+// lowering resolves each binding against active frames so inactive locals of
+// unrelated functions are skipped while live caller aliases are preserved.
+func (b *summarizer) addWrite(w resolve.Binding) {
+	if !slices.Contains(b.out.writes, w) {
+		b.out.writes = append(b.out.writes, w)
 	}
 }
 
@@ -249,7 +258,11 @@ func (b *summarizer) call(n syntax.Node) {
 		s := b.summarize(fn)
 		b.at = n
 		b.include(s)
-		b.out.writes = append(b.out.writes, s.writes...)
+		for _, w := range s.writes {
+			if !within(w.Scope, b.fn) {
+				b.addWrite(w)
+			}
+		}
 		if len(fns) > 1 || !complete {
 			b.possibly(func() { b.handed(s, fn, callee, n.All(syntax.PartArguments)) })
 		} else {

@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -445,5 +446,199 @@ func TestParent(t *testing.T) {
 	close(errs)
 	for msg := range errs {
 		t.Error(msg)
+	}
+}
+
+func TestSummaryWritesExcludeUnrelatedLocals(t *testing.T) {
+	lowerFiles := func(files map[string]string) *graph.Test {
+		t.Helper()
+		var trees []*syntax.Tree
+		var target *syntax.Tree
+		for name, src := range files {
+			surface, _ := language.ForPath(name)
+			tree, err := syntax.Parse(name, surface, []byte(src))
+			if err != nil {
+				t.Fatalf("parse %s: %v", name, err)
+			}
+			trees = append(trees, tree)
+			if name == "test_a.py" {
+				target = tree
+			}
+		}
+		set := frameworks.Builtin()
+		p := resolve.New(trees, nil, set, nil)
+		l := New(p, set, nil)
+		got, _, err := l.File(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 1 {
+			t.Fatalf("got %d tests, want 1", len(got))
+		}
+		return got[0]
+	}
+
+	t.Run("unrelated function local alias does not pollute lowered values", func(t *testing.T) {
+		got := lowerFiles(map[string]string{
+			"store.py": `class Store:
+    def __init__(self):
+        self.items = {}
+    def put(self, k, v):
+        self.items[k] = v
+
+def unrelated_worker(s):
+    unrelated_local = s.items
+    return unrelated_local
+`,
+			"test_a.py": `from store import Store
+
+def test_a():
+    s = Store()
+    s.put("a", 1)
+    s.put("b", 2)
+    assert s.items
+`,
+		})
+		for _, v := range got.Values {
+			if v.Raw == "unrelated_local" {
+				t.Fatalf("unrelated function local leaked into lowered test values: %+v", v)
+			}
+		}
+	})
+
+	t.Run("control: module global written by callee still becomes unknown with PossibleWriter", func(t *testing.T) {
+		got := lowerFiles(map[string]string{
+			"store.py": `shared_counter = 0
+
+def bump():
+    global shared_counter
+    shared_counter = 1
+`,
+			"test_a.py": `import store
+
+def test_a():
+    before = store.shared_counter
+    store.bump()
+    after = store.shared_counter
+    assert after == before
+`,
+		})
+		sawLost := false
+		for _, v := range got.Values {
+			if v.PossibleWriter != nil && v.Unknown {
+				sawLost = true
+				break
+			}
+		}
+		if !sawLost {
+			t.Fatalf("expected callee write to module global to record a PossibleWriter value")
+		}
+	})
+
+	t.Run("control: active caller alias to mutated object loses prior certainty", func(t *testing.T) {
+		got := lowerFiles(map[string]string{
+			"store.py": `class Store:
+    def __init__(self):
+        self.items = {}
+    def put(self, k, v):
+        self.items[k] = v
+`,
+			"test_a.py": `from store import Store
+
+def test_a():
+    s = Store()
+    s.items = {"a": 0}
+    local = s.items
+    s.put("a", 1)
+    assert local["a"] == 0
+`,
+		})
+		if len(got.Checks) != 1 {
+			t.Fatalf("got %d checks, want 1", len(got.Checks))
+		}
+		chk := got.Checks[0]
+		if len(chk.Operands) == 0 {
+			t.Fatalf("check has no operands: %+v", chk)
+		}
+		lhs := chk.Operands[0]
+		if !lhs.Unknown && lhs.PossibleWriter == nil {
+			t.Fatalf("active caller alias retained stale certainty after s.put: lhs=%+v", lhs)
+		}
+	})
+
+	t.Run("control: escaped closure from returned factory loses captured binding", func(t *testing.T) {
+		got := lowerFiles(map[string]string{
+			"test_a.py": `def make_counter():
+    count = 0
+    def inc():
+        nonlocal count
+        count = 1
+    def check():
+        assert count == 0
+    return inc, check
+
+def test_a():
+    inc, check = make_counter()
+    unknown_run(inc)
+    check()
+`,
+		})
+		if len(got.Checks) != 1 {
+			t.Fatalf("got %d checks, want 1", len(got.Checks))
+		}
+		chk := got.Checks[0]
+		if len(chk.Operands) == 0 {
+			t.Fatalf("check has no operands: %+v", chk)
+		}
+		lhs := chk.Operands[0]
+		if !lhs.Unknown || lhs.PossibleWriter == nil {
+			t.Fatalf("escaped factory closure did not invalidate captured count: lhs=%+v", lhs)
+		}
+	})
+}
+
+func TestWorkBudgetStopsGenerationPromptly(t *testing.T) {
+	var body strings.Builder
+	body.WriteString("def test_branchy(flag):\n    a = make(0)\n    b = make(1)\n    c = make(2)\n")
+	for i := range 40 {
+		fmt.Fprintf(&body, "    if flag(%d):\n        a = make(%d)\n        b = make(%d)\n        c = make(%d)\n", i, i+10, i+20, i+30)
+	}
+	body.WriteString("    assert a == b\n")
+
+	lowerWithBudget := func(budget int) *graph.Test {
+		t.Helper()
+		surface, _ := language.ForPath("test_a.py")
+		tree, err := syntax.Parse("test_a.py", surface, []byte(body.String()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		set := frameworks.Builtin()
+		p := resolve.New([]*syntax.Tree{tree}, nil, set, nil)
+		l := New(p, set, nil)
+		l.budget = budget
+		got, _, err := l.File(tree)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 1 {
+			t.Fatalf("got %d tests, want 1", len(got))
+		}
+		return got[0]
+	}
+
+	full := lowerWithBudget(maxWork)
+	if slices.Contains(full.Cost.Limits, workLimit) {
+		t.Fatalf("control hit workLimit unexpectedly: %+v", full.Cost)
+	}
+	budget := full.Cost.Work / 4
+	if budget < 100 {
+		t.Fatalf("unexpectedly small control work %d", full.Cost.Work)
+	}
+	limited := lowerWithBudget(budget)
+	if !slices.Contains(limited.Cost.Limits, workLimit) || !limited.Incomplete() {
+		t.Fatalf("expected workLimit and Incomplete, got cost=%+v incomplete=%v", limited.Cost, limited.Incomplete())
+	}
+	if limited.Cost.Work > budget+budget/4+128 {
+		t.Fatalf("work overshot budget %d too far: got %d (full=%d)", budget, limited.Cost.Work, full.Cost.Work)
 	}
 }
