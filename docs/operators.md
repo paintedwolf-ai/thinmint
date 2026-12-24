@@ -54,7 +54,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `always_truthy(Value)` — Value is statically always truthy (e.g. non-empty literal, function, or un-awaited coroutine). (unknown when: value is unknown)
 - `binary_operands(Check)` — Check has exactly two modeled operands. (unknown when: never) [shown on: go, py]
 - `binds_caught(Check)` — Expected-failure check binds the caught failure value to a local variable for follow-up inspection. (unknown when: never)
-- `boolean(Value)` — Value has statically established boolean type. (unknown when: the value's type is not established) [shown on: go, py]
+- `boolean(Value)` — Value has statically established boolean type. (unknown when: the type is unknown or a numeric declaration also permits booleans) [shown on: go, py]
 - `branches_decided(Path)` — The path requires no unresolved branch choice. (unknown when: the path is incomplete or the branch outcome is unproven) [shown on: py]
 - `calls_resolved(Test)` — Every call the test makes, and every call inside those, is resolved, so none can hide a check. (unknown when: any call is unresolved or only partly resolved, or a construct or declaration that can hide a call is opaque)
 - `check_kind(Check, ObservationKind)` — Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect). (unknown when: check is an unmodeled condition) [shown on: py]

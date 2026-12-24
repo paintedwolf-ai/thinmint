@@ -613,6 +613,9 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		}
 		return query.False
 	case "boolean":
+		if v.NumberMayBeBool {
+			return query.Unknown
+		}
 		return scalarFact(v, lit, v.Kind == "bool" || v.Type == graph.BoolType)
 	case "number":
 		return scalarFact(v, lit, v.Kind == "number" || v.Kind == "float" || v.Type == graph.NumberType)
