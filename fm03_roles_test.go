@@ -1574,3 +1574,15 @@ func findRuleFinding(rep *engine.Report, ruleID string) *engine.Finding {
 	}
 	return nil
 }
+
+func hasRelatedSpan(f *engine.Finding, path string, line int) bool {
+	if f == nil {
+		return false
+	}
+	for _, sp := range f.Related {
+		if sp.Path == path && sp.Line == line {
+			return true
+		}
+	}
+	return false
+}
