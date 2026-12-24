@@ -489,6 +489,16 @@ func incomplete(r *engine.Run, gate bool) error {
 	return nil
 }
 
+func witnessScope(w *engine.Witness, fallback string) string {
+	if w == nil {
+		return ""
+	}
+	if w.Assumptions == "Scope limited to the matched graph relations." {
+		return fallback
+	}
+	return w.Assumptions
+}
+
 func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]bool) {
 	ordered := slices.Clone(r.Groups)
 	slices.SortStableFunc(ordered, func(a, b *engine.Group) int {
@@ -556,12 +566,8 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 			} else if len(f.Assumed) > 0 {
 				fmt.Fprintf(w, "    relies on assumptions — run: thinmint explain %s\n", f.ID)
 			}
-			if f.Witness != nil && f.Witness.Assumptions != "" {
-				if f.Witness.Assumptions == "Scope limited to the matched graph relations." && f.Rule.Risk != "" {
-					fmt.Fprintln(w, "   ", terminal(f.Rule.Risk))
-				} else {
-					fmt.Fprintln(w, "   ", terminal(f.Witness.Assumptions))
-				}
+			if scope := witnessScope(f.Witness, f.Rule.Risk); scope != "" {
+				fmt.Fprintln(w, "   ", terminal(scope))
 			}
 			if !g.Incomplete && f.Recommendation != "" {
 				fmt.Fprintln(w, "    advice:", terminal(f.Recommendation))
