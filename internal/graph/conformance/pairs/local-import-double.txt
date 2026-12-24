@@ -1,7 +1,7 @@
-obligation: "A double imported inside a function is the double it is at the top of the file."
+obligation: "A locally imported double can echo its configured return. Verifying the call adds an independent check."
 pairs:
 - surface: py
-  rule: T608
+  rule: T602
   positive: {expect: [match]}
   control: {expect: [clear]}
   unknown: {expect: [unknown]}
@@ -9,18 +9,18 @@ pairs:
 def test_a():
     from unittest.mock import MagicMock
     cart = MagicMock()
-    assert cart.total()
--- py/control/quiet.py --
-class MagicMock:
-    def total(self):
-        return 3
+    cart.total.return_value = 3
+    assert cart.total() == 3
 -- py/control/test_a.py --
 def test_a():
-    from quiet import MagicMock
+    from unittest.mock import MagicMock
     cart = MagicMock()
-    assert cart.total()
+    cart.total.return_value = 3
+    assert cart.total() == 3
+    cart.total.assert_called_once()
 -- py/unknown/test_a.py --
 def test_a():
     from vendorlib import MagicMock
     cart = MagicMock()
-    assert cart.total()
+    cart.total.return_value = 3
+    assert cart.total() == 3

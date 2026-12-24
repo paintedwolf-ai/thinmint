@@ -43,7 +43,6 @@
 | T602 Mock echo | no: no modeled double configures a direct return value | yes |
 | T605 Copied oracle | yes | yes |
 | T606 Mirrored computation | yes | yes |
-| T608 Checked value comes from an unconfigured double | no: no modeled double creates unconfigured members automatically | yes |
 | T612 Overwritten result | yes | yes |
 | T613 Unchecked write | yes | yes |
 | T614 Only the input is asserted | yes | yes |

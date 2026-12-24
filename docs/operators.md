@@ -75,7 +75,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `direct_observation(ConstraintObservation)` — Constraint observation inspects the operation's result directly rather than a derived field. (unknown when: never) [shown on: go, py]
 - `direct_operands(Check)` — Check compares its subject and expected operands directly without wrapper projections. (unknown when: never) [shown on: go]
 - `distinct_inputs(Case, Case)` — Two cases pass distinct literal inputs to their target operation. (unknown when: never) [shown on: go, py]
-- `double_derived(Value)` — Value originates from an unconfigured auto-member test double. (unknown when: value or its producing operation is unknown) [shown on: py]
 - `empty_value(Value)` — Literal value is empty ("", 0, false, or []). (unknown when: never) [shown on: go, py]
 - `equality_branch(Path)` — Path guard compares a value for equality against a constant. (unknown when: guard expression is unmodeled or non-equality branch is ambiguous) [shown on: go, py]
 - `error_result(Value)` — Value represents an error or exception return slot. (unknown when: never)
