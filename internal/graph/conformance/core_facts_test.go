@@ -503,6 +503,16 @@ func TestHandlePassedToUnresolvedExternal(t *testing.T) {
 			wantExtent: graph.DeclarationExtent,
 			wantT622:   "unknown",
 		},
+		"production helper passing handle to external": {
+			body:       "if mustCheck(t) {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}",
+			wantExtent: graph.DeclarationExtent,
+			wantT622:   "unknown",
+		},
+		"production helper without handle does not widen": {
+			body:       "if plainCheck() {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}",
+			wantExtent: 0,
+			wantT622:   "unknown",
+		},
 		"external without handle does not widen": {
 			body:       "t.Log(1)\n\tif ext.Flag() {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}",
 			wantExtent: graph.CallExtent,
@@ -519,7 +529,7 @@ func TestHandlePassedToUnresolvedExternal(t *testing.T) {
 			"TestTotal/one": "t.Run(\"one\", func(t *testing.T) {\n\t" + tc.body + "\n\t})",
 		} {
 			files := golang("import (\n\t\"os\"\n\t\"testing\"\n\t\"example.com/ext\"\n)\n\nfunc wrap(t *testing.T) bool { return ext.Check(t) }\n\nfunc TestTotal(t *testing.T) {\n\t" + body + "\n}\n")
-			files["shop.go"] = "package shop\n\nfunc total(n int) int { return n + 1 }\n"
+			files["shop.go"] = "package shop\n\nimport (\n\t\"testing\"\n\t\"example.com/ext\"\n)\n\nfunc total(n int) int { return n + 1 }\n\nfunc mustCheck(t testing.TB) bool { return ext.Check(t) }\n\nfunc plainCheck() bool { return ext.Flag() }\n"
 			all := members(t, files)
 			x := all[target]
 			if x == nil {
@@ -541,46 +551,54 @@ func TestHandlePassedToUnresolvedExternal(t *testing.T) {
 // earlier independent checks.
 func TestUnfollowedHandleCallRecordedOnce(t *testing.T) {
 	const handle = "what a call does with the handle of the test is not known"
-	const body = "defer func() { recover() }()\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}\n\tunknownHelper(t)"
-	for target, src := range map[string]string{
-		"TestTotal":     body,
-		"TestTotal/one": "t.Run(\"one\", func(t *testing.T) {\n\t" + body + "\n\t})",
+	for name, tc := range map[string]struct {
+		call   string
+		reason string
+	}{
+		"direct unresolved handle call": {"unknownHelper(t)", handle},
+		"production helper with handle": {"mustCheck(t)", "a call that is not fully resolved"},
 	} {
-		files := golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\t" + src + "\n}\n")
-		files["shop.go"] = "package shop\n\nfunc total(n int) int { return n + 1 }\n"
-		x := members(t, files)[target]
-		if x == nil {
-			t.Fatalf("%s: missing test", target)
-		}
-		if len(x.Checks) != 1 {
-			t.Errorf("%s: expected 1 preserved earlier check, got %d", target, len(x.Checks))
-		}
-		var site graph.Span
-		unknownsAtSite := 0
-		for _, u := range x.Unknowns {
-			if u.Reason == handle {
-				site = u.Site
+		body := "defer func() { recover() }()\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}\n\t" + tc.call
+		for target, src := range map[string]string{
+			"TestTotal":     body,
+			"TestTotal/one": "t.Run(\"one\", func(t *testing.T) {\n\t" + body + "\n\t})",
+		} {
+			files := golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\t" + src + "\n}\n")
+			files["shop.go"] = "package shop\n\nimport (\n\t\"testing\"\n\t\"example.com/ext\"\n)\n\nfunc total(n int) int { return n + 1 }\n\nfunc mustCheck(t testing.TB) bool { return ext.Check(t) }\n"
+			x := members(t, files)[target]
+			if x == nil {
+				t.Fatalf("%s, %s: missing test", name, target)
 			}
-		}
-		if site == (graph.Span{}) {
-			t.Fatalf("%s: missing handle unknown in %+v", target, x.Unknowns)
-		}
-		for _, u := range x.Unknowns {
-			if u.Site == site {
-				unknownsAtSite++
+			if len(x.Checks) != 1 {
+				t.Errorf("%s, %s: expected 1 preserved earlier check, got %d", name, target, len(x.Checks))
 			}
-		}
-		if unknownsAtSite != 1 {
-			t.Errorf("%s: expected 1 unknown at %v, got %d (%+v)", target, site, unknownsAtSite, x.Unknowns)
-		}
-		throwsAtSite := 0
-		for _, ex := range x.Exits {
-			if ex.Span == site && ex.Kind == "throw" {
-				throwsAtSite++
+			var site graph.Span
+			unknownsAtSite := 0
+			for _, u := range x.Unknowns {
+				if u.Reason == tc.reason {
+					site = u.Site
+				}
 			}
-		}
-		if throwsAtSite != 1 {
-			t.Errorf("%s: expected 1 throw exit at %v, got %d (%+v)", target, site, throwsAtSite, x.Exits)
+			if site == (graph.Span{}) {
+				t.Fatalf("%s, %s: missing unknown %q in %+v", name, target, tc.reason, x.Unknowns)
+			}
+			for _, u := range x.Unknowns {
+				if u.Site == site {
+					unknownsAtSite++
+				}
+			}
+			if unknownsAtSite != 1 {
+				t.Errorf("%s, %s: expected 1 unknown at %v, got %d (%+v)", name, target, site, unknownsAtSite, x.Unknowns)
+			}
+			throwsAtSite := 0
+			for _, ex := range x.Exits {
+				if ex.Span == site && ex.Kind == "throw" {
+					throwsAtSite++
+				}
+			}
+			if throwsAtSite != 1 {
+				t.Errorf("%s, %s: expected 1 throw exit at %v, got %d (%+v)", name, target, site, throwsAtSite, x.Exits)
+			}
 		}
 	}
 }

@@ -87,7 +87,7 @@ func (c call) unresolved(reason string) *graph.Value {
 	reach = c.reachable(v, reach)
 	c.mayBeAnswered(v.Origin, reach)
 	extent := graph.CallExtent
-	if (c.receiver != nil && c.receiver.TestingHandle) || slices.ContainsFunc(c.values(), func(x *graph.Value) bool { return x != nil && x.TestingHandle }) {
+	if c.givesHandle() {
 		extent = graph.DeclarationExtent
 	}
 	if gapReason, ok := c.takeUnfollowedCallGap(c.at); ok {
