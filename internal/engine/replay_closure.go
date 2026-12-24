@@ -3,6 +3,7 @@ package engine
 import (
 	"fmt"
 	"slices"
+	"unicode/utf8"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
@@ -22,19 +23,46 @@ func (g replayGap) describe(testPath string) string {
 	return fmt.Sprintf("%s at line %d", g.reason, g.at.Line)
 }
 
-// replayGapFor looks for an operation that may receive subject and could reject
-// a candidate of the given kind. Checks are left out because replay evaluates
-// them. A witness is validated only without a gap.
-func replayGapFor(a *arena, t *graph.Test, subject *graph.Value, kind string) (replayGap, bool) {
+// A candidate that passes the assertions may still fail at another use.
+func (a *arena) recordScalar(key string, t *graph.Test, subject *graph.Value, x answer, verdict query.Truth) query.Truth {
+	if verdict != query.True {
+		return verdict
+	}
+	if _, blocked := replayGapFor(a, t, subject, x); blocked {
+		return query.Unknown
+	}
+	a.answers[key] = x
+	return query.True
+}
+
+// replayGapFor checks uses of subject outside the replayed assertions.
+func replayGapFor(a *arena, t *graph.Test, subject *graph.Value, candidate answer) (replayGap, bool) {
 	checked := map[*graph.Value]bool{}
 	for _, c := range t.Checks {
+		if c.Comparison != nil {
+			checked[c.Comparison] = true
+		}
 		for _, v := range c.Operands {
 			checked[v] = true
 		}
 	}
 	run := activationOf(t, subject)
 	for _, v := range t.Values {
-		if v == subject || run.evaluated(v.Span) || checked[v] || acceptsAnyInput(v, kind) || siblingResult(v, subject) || !mayReceive(a, v, subject) {
+		// Joins carry values. Writes by the producer precede its return.
+		// A later possible writer can also read the prior binding.
+		if v.Kind == graph.JoinKind || v.Kind == "id" && v.PossibleWriter != nil && v.PossibleWriter == subject.Origin {
+			continue
+		}
+		// The graph records operands before the Boolean expression. A split
+		// assertion already accounts for both sides, including nested pairs.
+		if v.Kind == "expression" && (v.Name == "and" || v.Name == "or") && len(v.Args) == 2 && checked[v.Args[0]] && checked[v.Args[1]] {
+			checked[v] = true
+			continue
+		}
+		if v == subject || run.evaluated(v.Span) || checked[v] || acceptsAnyInput(v, candidate.Kind) || siblingResult(v, subject) || !mayReceive(a, v, subject) {
+			continue
+		}
+		if safeTextIndex(v, subject, candidate) {
 			continue
 		}
 		return replayGap{v.Span, "an operation that may receive the result and could fail"}, true
@@ -50,6 +78,21 @@ func replayGapFor(a *arena, t *graph.Test, subject *graph.Value, kind string) (r
 		}
 	}
 	return replayGap{}, false
+}
+
+// An index below the code point count also fits byte indexing. This proves
+// only the immediate read. Its consumers still have to accept the result.
+func safeTextIndex(v, subject *graph.Value, candidate answer) bool {
+	if candidate.Kind != "text" || !v.IndexAccess || v.Unknown || len(v.Args) != 2 || v.Args[0] != subject {
+		return false
+	}
+	key := v.Args[1]
+	i, ok := literal(key)
+	if !ok || !key.IntegerLiteral || i.Kind != "number" {
+		return false
+	}
+	n := i.int()
+	return n >= 0 && n < int64(utf8.RuneCountInString(candidate.Raw))
 }
 
 // activation identifies what ran during the call that computed a result. Such
