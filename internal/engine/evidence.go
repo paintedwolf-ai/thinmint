@@ -12,14 +12,30 @@ import (
 
 func locationFor(x any, decl graph.Span) graph.Span {
 	if p, ok := x.(*graph.Path); ok {
+		for _, ex := range p.Exits {
+			if ex == nil || !ex.Caught || ex.Kind != "throw" {
+				continue
+			}
+			// Prefer the innermost control-flow step enclosing the caught failure
+			// (e.g. the try statement) rather than an unrelated fixture or setup loop.
+			var best graph.Span
+			for _, s := range p.Steps {
+				if s.Path == ex.Span.Path && s.Start <= ex.Span.Start && s.End >= ex.Span.End {
+					if best.Path == "" || (s.End-s.Start) < (best.End-best.Start) {
+						best = s
+					}
+				}
+			}
+			if best.Path != "" {
+				return best
+			}
+			if ex.Span.Path != "" {
+				return ex.Span
+			}
+		}
 		for _, s := range p.Steps {
 			if s.Path == decl.Path && s.Start >= decl.Start && s.End <= decl.End {
 				return s
-			}
-		}
-		for _, ex := range p.Exits {
-			if ex != nil && ex.Caught && ex.Span.Path == decl.Path && ex.Span.Start >= decl.Start && ex.Span.End <= decl.End {
-				return ex.Span
 			}
 		}
 		if decl.Path != "" {
@@ -103,6 +119,9 @@ func evidence(x any) string {
 			return evidence(v.Element.Deps[0])
 		}
 	case *graph.Path:
+		if v.HasCaughtFailure() {
+			return fmt.Sprintf("caught failure, %d checks executed", len(v.Checks))
+		}
 		var events []string
 		if v.Guard != nil && v.Guard.Raw != "" {
 			events = append(events, fmt.Sprintf("branch %s = %t", clip(v.Guard.Raw), v.TookThen))
@@ -507,7 +526,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		if f.Witness == nil {
 			f.Witness = &Witness{Type: m.Rule.Witness, Value: f.Evidence, Assumptions: "Scope limited to the matched graph relations."}
 		}
-		if path, ok := data.(*graph.Path); ok {
+		if path, ok := data.(*graph.Path); ok && !path.HasCaughtFailure() {
 			if len(path.Visits) > 0 {
 				for _, visit := range path.Visits {
 					if visit.Iterations == 0 && a.nodes[visit.Loop] != nil {

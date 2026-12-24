@@ -529,25 +529,46 @@ def test_alternate_order():
 		}
 	})
 
-	t.Run("vacuous_check_in_handler_still_matches_t624", func(t *testing.T) {
+	t.Run("vacuous_and_constant_equality_in_handler_still_match_t624", func(t *testing.T) {
+		for name, handlerCheck := range map[string]string{
+			"positive_constant": "assert True",
+			"equal_constant":    "assert 1 == 1",
+		} {
+			t.Run(name, func(t *testing.T) {
+				rep := scanBundledForCaught(t, map[string]string{
+					"prod.py":                 "def render(x):\n    return x\n",
+					"test_vacuous_handler.py": "from prod import render\n\ndef test_vacuous_catch():\n    got = render([\"a\", \"b\"])\n    try:\n        assert got == [\"a\", \"b\"]\n    except AssertionError:\n        " + handlerCheck + "\n",
+				})
+				if !hasRule(rep, "T624") {
+					t.Fatalf("T624 must still match when except AssertionError only runs %q", handlerCheck)
+				}
+			})
+		}
+	})
+
+	t.Run("earlier_handler_check_does_not_mask_later_swallowed_failure", func(t *testing.T) {
 		rep := scanBundledForCaught(t, map[string]string{
 			"prod.py": "def render(x):\n    return x\n",
-			"test_vacuous_handler.py": `from prod import render
+			"test_two_handlers.py": `from prod import render
 
-def test_vacuous_catch():
+def test_earlier_handler_then_swallow():
     got = render(["a", "b"])
     try:
         assert got == ["a", "b"]
     except AssertionError:
-        assert True
+        assert got == ["b", "a"]
+    try:
+        assert got == ["c"]
+    except AssertionError:
+        pass
 `,
 		})
 		if !hasRule(rep, "T624") {
-			t.Fatalf("T624 must still match when except AssertionError only runs a vacuous constant check")
+			t.Fatalf("T624 must still match later swallowed failure even when an earlier handler asserted a fallback")
 		}
 	})
 
-	t.Run("swallowed_failure_with_autouse_fixture_loop_blames_test_not_fixture", func(t *testing.T) {
+	t.Run("swallowed_failure_with_fixture_and_intest_loops_blames_try_with_concise_evidence", func(t *testing.T) {
 		rep := scanBundledForCaught(t, map[string]string{
 			"conftest.py": `import pytest
 
@@ -559,10 +580,11 @@ def _clean_env():
 			"prod.py": "def compute(x):\n    return x + 1\n",
 			"test_fixture_span.py": `from prod import compute
 
-def test_swallowed_with_fixture():
-    got = compute(1)
+def test_swallowed_with_loops():
+    for step in [1, 2]:
+        got = compute(step)
     try:
-        assert got == 2
+        assert got == 3
     except AssertionError:
         pass
 `,
@@ -576,11 +598,14 @@ def test_swallowed_with_fixture():
 			}
 		}
 		if len(found) == 0 {
-			t.Fatalf("expected T624 on swallowed assertion with autouse fixture, groups=%+v", rep.Groups)
+			t.Fatalf("expected T624 on swallowed assertion with fixture and in-test loops, groups=%+v", rep.Groups)
 		}
 		for _, f := range found {
-			if f.Span.Path != "test_fixture_span.py" || f.Span.Line < 3 {
-				t.Errorf("T624 blamed unrelated fixture span %s:%d instead of test_fixture_span.py", f.Span.Path, f.Span.Line)
+			if f.Span.Path != "test_fixture_span.py" || f.Span.Line != 6 {
+				t.Errorf("T624 blamed %s:%d instead of try: at test_fixture_span.py:6", f.Span.Path, f.Span.Line)
+			}
+			if f.Evidence != "caught failure, 1 checks executed" {
+				t.Errorf("T624 evidence = %q, want concise caught-failure evidence", f.Evidence)
 			}
 		}
 	})
