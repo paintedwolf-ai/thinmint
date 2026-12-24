@@ -207,8 +207,11 @@ def test_render(monkeypatch):
 						render = op
 					}
 				}
-				if render == nil || render.Line != 4 || len(render.Results) == 0 || !graph.ValueDependsOn(guard.IterSources[0], render.Results[0]) {
+				if render == nil || render.Line != 4 || len(render.Results) == 0 {
 					t.Fatalf("render call: %+v", render)
+				}
+				if used := graph.ValueDependsOn(guard.IterSources[0], render.Results[0]); used == tc.replaced {
+					t.Fatalf("uses original result=%v, want replaced=%v", used, tc.replaced)
 				}
 				replaced := slices.ContainsFunc(gt.Operations, func(op *graph.Operation) bool {
 					return op.Replacement != nil && slices.Contains(op.Replacement.Answered, render)
