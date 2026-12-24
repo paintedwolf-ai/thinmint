@@ -347,39 +347,55 @@ func (w *knowledge) items(v *graph.Value) []*graph.Value {
 	return v.Args
 }
 
-// copied says that code which is given a value gets one of its own.
-func (w *knowledge) copied(v *graph.Value) bool {
+type storageKind uint8
+
+const (
+	collectionStorage storageKind = iota + 1
+	recordStorage
+)
+
+func (w *knowledge) copiesStorage(storage storageKind) bool {
 	kind := language.Collection
-	if w.about[v].record {
+	if storage == recordStorage {
 		kind = language.Record
 	}
-	return v.Kind == collectionKind && slices.Contains(w.rules.ValueCopies, kind)
+	return slices.Contains(w.rules.ValueCopies, kind)
+}
+
+// copied says that code which is given a literal gets one of its own.
+func (w *knowledge) copied(v *graph.Value) bool {
+	return v.Kind == collectionKind && w.copiesStorage(w.about[v].storage)
 }
 
 // A write renews the contents of a collection without changing how
-// another holder sees later writes. A record copied by value is different.
+// another holder sees later writes.
 func (w *knowledge) referenceCollection(v *graph.Value) bool {
-	return v != nil && (v.Kind == collectionKind && !w.copied(v) || w.about[v].retained)
+	if v == nil {
+		return false
+	}
+	storage := w.about[v].storage
+	return (v.Kind == collectionKind || v.Kind == "id" && storage != 0) && !w.copiesStorage(storage)
 }
 
-// isRecord says that a literal makes a structure, or an array of a fixed length,
-// whose parts are a part of it.
-func (w *state) isRecord(n syntax.Node) bool {
+// A structure or fixed-length array owns its parts.
+func (w *state) storageOf(n syntax.Node) storageKind {
 	if n.Attr(syntax.AttrForm) == "record" {
-		return true
+		return recordStorage
 	}
 	t := w.unnamed(n.One(syntax.PartType))
 	if !t.Valid() {
-		return false
+		return collectionStorage
 	}
 	if t.Attr(syntax.AttrForm) == "array" {
-		return true
+		return recordStorage
 	}
-	if n.Attr(syntax.AttrForm) != "" || !t.One(syntax.PartName).Valid() {
-		return false
+	if n.Attr(syntax.AttrForm) == "" && t.One(syntax.PartName).Valid() {
+		id := w.Identity(t.One(syntax.PartName))
+		if id.Decl.Valid() && id.Decl.Kind() == syntax.Class && id.Decl.Attr(syntax.AttrForm) == "class" {
+			return recordStorage
+		}
 	}
-	id := w.Identity(t.One(syntax.PartName))
-	return id.Decl.Valid() && id.Decl.Kind() == syntax.Class && id.Decl.Attr(syntax.AttrForm) == "class"
+	return collectionStorage
 }
 
 // madeOf is the class that a literal states, if it is in the tree.
@@ -491,8 +507,11 @@ func (w spread) stale(v, by *graph.Value, kept keptBy, inside, became *graph.Val
 	}
 	places, known := w.placed(v, by), w.about[v]
 	out := w.keep(&graph.Value{Span: v.Span, Kind: "id", Raw: v.Raw, Type: v.Type, Unknown: true, ValueMutation: graph.ValueMutation{PossibleWriter: by.Origin}, Deps: []*graph.Value{by, v}})
-	next := about{instance: known.instance, failure: known.failure, from: known.from, record: known.record, retained: w.referenceCollection(v)}
-	if kept == elements || known.record && known.sized != nil { // an array keeps its length
+	next := about{instance: known.instance, failure: known.failure, from: known.from, storage: known.storage}
+	if v.Kind == collectionKind && next.storage == 0 {
+		next.storage = collectionStorage // collected variadic arguments
+	}
+	if kept == elements || known.storage == recordStorage && known.sized != nil { // an array keeps its length
 		least, most := w.size(v)
 		next.sized = &extents{least, most}
 		out.Iterates(least, most)
@@ -517,7 +536,7 @@ func (w spread) carries(from, to, inside, became *graph.Value) {
 	put := func(member string, held *graph.Value) {
 		if held == inside {
 			// A bound method may still hold the earlier receiver.
-			if became != nil && w.about[became].retained {
+			if w.referenceCollection(became) {
 				s := w.memberSlot(from, member)
 				if old := w.now.env.kept(s); old == inside || old == nil && s.written == 0 {
 					w.set(s, became)
