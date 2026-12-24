@@ -30,11 +30,27 @@ class CustomSetattr:
     def __setattr__(self, name, value):
         object.__setattr__(self, name, str(value))
 
+class Descriptor:
+    def __get__(self, obj, objtype=None):
+        return obj._val
+    def __set__(self, obj, value):
+        obj._val = value.strip()
+
+class DescriptorBox:
+    doc = Descriptor()
+
+def decorate(cls):
+    return cls
+
+@decorate
+class DecoratedBox:
+    pass
+
 class PlainBox:
     pass
 `,
 			"test_attr_alias.py": `import ext_pkg
-from prod import DocBox, CustomSetattr, PlainBox
+from prod import DocBox, CustomSetattr, DescriptorBox, DecoratedBox, PlainBox
 
 def test_external_attribute_setter_withholds():
     new_doc = "new docs"
@@ -52,6 +68,29 @@ def test_custom_setattr_withholds():
     new_doc = "new docs"
     box.doc = new_doc
     assert box.doc == new_doc
+
+def test_descriptor_field_withholds():
+    box = DescriptorBox()
+    new_doc = "new docs"
+    box.doc = new_doc
+    assert box.doc == new_doc
+
+def test_decorated_class_withholds():
+    box = DecoratedBox()
+    new_doc = "new docs"
+    box.doc = new_doc
+    assert box.doc == new_doc
+
+def test_closure_stored_on_unknown_attribute_retains_escape():
+    calls = 0
+    def bump():
+        nonlocal calls
+        calls += 1
+    ext_pkg.hook = bump
+    ext_pkg.run()
+    before = calls
+    ext_pkg.run()
+    assert calls == before
 
 def test_plain_local_object_field_fires_t406():
     box = PlainBox()
@@ -76,6 +115,9 @@ def test_local_binding_alias_fires_t406():
 			"test_external_attribute_setter_withholds",
 			"test_property_setter_withholds",
 			"test_custom_setattr_withholds",
+			"test_descriptor_field_withholds",
+			"test_decorated_class_withholds",
+			"test_closure_stored_on_unknown_attribute_retains_escape",
 		} {
 			if d := requireDiagnostic(t, rep, name); d.Checks != 1 {
 				t.Errorf("%s: expected 1 modeled check, got %d", name, d.Checks)
