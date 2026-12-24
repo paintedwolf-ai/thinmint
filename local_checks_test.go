@@ -13,8 +13,8 @@ func TestLocalObservationAfterSetup(t *testing.T) {
 		{"setup", "prepare()\nvalue=render('red')\nCHECK", true},
 		{"after", "value=render('red')\nprepare(value)\nCHECK", false},
 		{"alias", "value=render('red')\nother=value\nupdate(other)\nCHECK", false},
-		// An opaque call cannot change a module value it was not given (D5).
-		{"capture", "prepare()\nvalue=render('red', config)\nCHECK", true},
+		// An opaque call may mutate module state read by a later call.
+		{"capture", "prepare()\nvalue=render('red', config)\nCHECK", false},
 		{"exact", "prepare()\nvalue=render('red')\nCHECK\nassert value=='red!'", false},
 		{"guard", "prepare()\nvalue=render('red')\nif ready():\n    CHECK", false},
 	} {
