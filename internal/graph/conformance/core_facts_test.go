@@ -428,14 +428,22 @@ func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
 				t.Fatalf("%s, %s: missing test in %v", name, target, all)
 			}
 			var found *graph.Unknown
+			atSite := 0
 			for _, u := range x.Unknowns {
 				if u.Reason == handle {
 					found = u
-					break
 				}
 			}
 			if found == nil {
 				t.Fatalf("%s, %s: missing handle gap in %+v", name, target, x.Unknowns)
+			}
+			for _, u := range x.Unknowns {
+				if u.Site == found.Site {
+					atSite++
+				}
+			}
+			if atSite != 1 {
+				t.Errorf("%s, %s: expected 1 unknown at call site %v, got %d (%+v)", name, target, found.Site, atSite, x.Unknowns)
 			}
 			if found.Extent != tc.wantExtent || found.MayCheck != tc.wantFlags || found.MayExit != tc.wantFlags {
 				t.Errorf("%s, %s: handle gap got extent=%v mayCheck=%v mayExit=%v, want extent=%v flags=%v",
@@ -524,6 +532,55 @@ func TestHandlePassedToUnresolvedExternal(t *testing.T) {
 			if got != tc.wantT622 {
 				t.Errorf("%s, %s: T622 got %q, want %q: %s [%s]", name, target, got, tc.wantT622, detail, r.reasons())
 			}
+		}
+	}
+}
+
+// An unfollowed handle-passing call records its unknown and possible throw
+// effect once (no duplicate Test.Record or mayLeave entries), while preserving
+// earlier independent checks.
+func TestUnfollowedHandleCallRecordedOnce(t *testing.T) {
+	const handle = "what a call does with the handle of the test is not known"
+	const body = "defer func() { recover() }()\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}\n\tunknownHelper(t)"
+	for target, src := range map[string]string{
+		"TestTotal":     body,
+		"TestTotal/one": "t.Run(\"one\", func(t *testing.T) {\n\t" + body + "\n\t})",
+	} {
+		files := golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\t" + src + "\n}\n")
+		files["shop.go"] = "package shop\n\nfunc total(n int) int { return n + 1 }\n"
+		x := members(t, files)[target]
+		if x == nil {
+			t.Fatalf("%s: missing test", target)
+		}
+		if len(x.Checks) != 1 {
+			t.Errorf("%s: expected 1 preserved earlier check, got %d", target, len(x.Checks))
+		}
+		var site graph.Span
+		unknownsAtSite := 0
+		for _, u := range x.Unknowns {
+			if u.Reason == handle {
+				site = u.Site
+			}
+		}
+		if site == (graph.Span{}) {
+			t.Fatalf("%s: missing handle unknown in %+v", target, x.Unknowns)
+		}
+		for _, u := range x.Unknowns {
+			if u.Site == site {
+				unknownsAtSite++
+			}
+		}
+		if unknownsAtSite != 1 {
+			t.Errorf("%s: expected 1 unknown at %v, got %d (%+v)", target, site, unknownsAtSite, x.Unknowns)
+		}
+		throwsAtSite := 0
+		for _, ex := range x.Exits {
+			if ex.Span == site && ex.Kind == "throw" {
+				throwsAtSite++
+			}
+		}
+		if throwsAtSite != 1 {
+			t.Errorf("%s: expected 1 throw exit at %v, got %d (%+v)", target, site, throwsAtSite, x.Exits)
 		}
 	}
 }

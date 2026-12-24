@@ -90,8 +90,10 @@ func (c call) unresolved(reason string) *graph.Value {
 	if (c.receiver != nil && c.receiver.TestingHandle) || slices.ContainsFunc(c.values(), func(x *graph.Value) bool { return x != nil && x.TestingHandle }) {
 		extent = graph.DeclarationExtent
 	}
+	if gapReason, ok := c.takeUnfollowedCallGap(c.at); ok {
+		reason, extent = gapReason, graph.DeclarationExtent
+	}
 	c.unknown(unknown{reason: reason, at: c.at, extent: extent, call: v.Origin, reach: reach, mayCheck: true, mayExit: true})
-	c.callGapUnfollowed(c.at, v.Origin, reach)
 	return v
 }
 

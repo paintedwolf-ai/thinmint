@@ -216,8 +216,11 @@ func (c call) apply(fn *closure) *graph.Value {
 			}
 		}
 		c.leaves(v, fn.node, s, s.hides)
-		c.gaveUp(s)
-		c.callGapUnfollowed(c.at, v.Origin, given)
+		if gapReason, ok := c.takeUnfollowedCallGap(c.at); ok {
+			c.unknown(unknown{reason: gapReason, at: c.at, extent: graph.DeclarationExtent, call: v.Origin, reach: given, mayCheck: true, mayExit: true})
+		} else {
+			c.gaveUp(s)
+		}
 		return v
 	}
 	if s.acts == perhaps {
