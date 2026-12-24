@@ -50,7 +50,9 @@ func (w functions) class(n syntax.Node) *graph.Value {
 		case m.Kind() == syntax.Function:
 			may = w.summary(m).acts != no
 			if len(m.All(syntax.PartAnnotations)) > 0 {
-				w.annotated(m, false)(w.lambda(m))
+				mv := w.lambda(m)
+				w.about[mv].runs.read = true // a class member belongs to the class, not an unreferenced local helper
+				w.annotated(m, false)(mv)
 			}
 		case m.Kind() == syntax.Field && m.Has(syntax.IsStatic):
 			w.eval(m.One(syntax.PartValue))
