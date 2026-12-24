@@ -464,7 +464,7 @@ type Operation struct {
 // ArgumentRoles describes how the call supplies its arguments, before any
 // parameter binding. A spread may supply more than one parameter.
 type ArgumentRoles struct {
-	Labels    []string
+	Labels    []string // keyword, empty for positional, * for sequence spread, ** for mapping spread
 	Uncertain bool
 }
 
