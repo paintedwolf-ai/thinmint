@@ -171,6 +171,7 @@ func (w *walker) blockItems(n syntax.Node) *graph.Value {
 	var last *graph.Value
 	items := n.All(syntax.PartItems)
 	run := func() {
+		var fresh *graph.Value
 		for at, i := range items {
 			if w.overBudget() {
 				return
@@ -179,7 +180,10 @@ func (w *walker) blockItems(n syntax.Node) *graph.Value {
 			case syntax.Branch, syntax.Loop, syntax.Try, syntax.Exit:
 				w.record(w.span(i))
 			}
+			w.fresh = fresh
 			last = w.run(i)
+			w.fresh = nil
+			fresh = w.freshBinding(i, last, fresh)
 			if at < len(items)-1 || !w.valued(n) {
 				w.dropped(i, last)
 			}

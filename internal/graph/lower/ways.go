@@ -19,6 +19,7 @@ type ways struct {
 	conditional bool // the region is not entered on every path
 	level       int  // how many arms the code is in
 	order       int
+	fresh       *graph.Value // local sequence from the immediately preceding binding
 
 	watcher
 	bounds
