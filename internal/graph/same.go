@@ -104,7 +104,7 @@ func (c *comparison) same(a, b reflect.Value) bool {
 			switch {
 			case a.Type() == testType && notFacts[name]:
 			case kept(a.Type(), name):
-			case a.Type() == operationType && (name == "Target" || name == "PatchTarget"):
+			case a.Type() == operationType && name == "Target":
 				if !c.target(a.Field(i).String(), b.Field(i).String()) {
 					return false
 				}

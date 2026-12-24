@@ -72,3 +72,40 @@ func TestAmbientFollowsWhatAValueIsComputedFrom(t *testing.T) {
 		}
 	}
 }
+
+func TestAmbientFromLoweredEnvironWrites(t *testing.T) {
+	for name, tc := range map[string]struct {
+		before string
+		want   query.Truth
+	}{
+		"same key":          {"os.environ['CI'] = '1'\n", query.Unknown},
+		"different key":     {"os.environ['HOME'] = '1'\n", query.True},
+		"unresolved key":    {"os.environ[key] = '1'\n", query.Unknown},
+		"local dict":        {"d = {}\n    d['CI'] = '1'\n", query.True},
+		"del same key":      {"del os.environ['CI']\n", query.Unknown},
+		"del different key": {"del os.environ['HOME']\n", query.True},
+		"pop same key":      {"os.environ.pop('CI', None)\n", query.Unknown},
+		"alias pop":         {"env = os.environ\n    env.pop('CI', None)\n", query.Unknown},
+		"clear":             {"os.environ.clear()\n", query.Unknown},
+		"harmless print":    {"print('CI')\n", query.True},
+		"os.unsetenv":       {"os.unsetenv('CI')\n", query.True},
+	} {
+		t.Run(name, func(t *testing.T) {
+			src := "import os\ndef test_env():\n    " + tc.before + "    x = os.getenv('CI')\n    assert x == '1'\n"
+			a, g := traceTest(t, "test_env.py", src)
+			var readVal *graph.Value
+			for _, op := range g.Operations {
+				if len(op.Results) == 1 && op.Results[0].Ambient && op.Name == "os.getenv" {
+					readVal = op.Results[0]
+					break
+				}
+			}
+			if readVal == nil {
+				t.Fatalf("missing os.getenv result in %+v", g.Operations)
+			}
+			if got := a.fact("ambient", []any{a.wrap(readVal)}); got != tc.want {
+				t.Errorf("%s: ambient = %s, want %s (writes=%+v)", name, got, tc.want, g.Writes)
+			}
+		})
+	}
+}

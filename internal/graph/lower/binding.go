@@ -136,7 +136,14 @@ func (w binder) remove(t syntax.Node) {
 		return
 	}
 	o = w.pointee(o)
-	w.all(t.All(syntax.PartKeys))
+	keys := w.all(t.All(syntax.PartKeys))
+	if t.Kind() == syntax.Index {
+		var key *graph.Value
+		if len(keys) == 1 {
+			key = keys[0]
+		}
+		w.test.Writes = append(w.test.Writes, graph.Write{Object: o, Key: key})
+	}
 	spread{&w.state}.mutated(o)
 }
 
@@ -250,6 +257,11 @@ func (b binder) store(t syntax.Node, v *graph.Value) {
 		return
 	}
 	object = b.pointee(object)
+	var key *graph.Value
+	if len(keys) == 1 {
+		key = keys[0]
+	}
+	b.test.Writes = append(b.test.Writes, graph.Write{Object: object, Key: key})
 	if name, ok := b.keyName(keys); ok {
 		b.write(object, name, v)
 		return

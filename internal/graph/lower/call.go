@@ -435,8 +435,7 @@ func (w *walker) spawn(n syntax.Node) *graph.Value {
 	outer := w.watcher
 	w.watched = 0
 	w.exits(func() {
-		r := w.in("detached", n, true, run)
-		r.SettledUnknown = true
+		w.in("detached", n, true, run)
 	})
 	version := w.version
 	w.watcher = outer
