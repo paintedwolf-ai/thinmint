@@ -451,6 +451,7 @@ type Operation struct {
 	FailureTypes                     []string
 	Setup                            bool // a test double or scoped state
 	Production, Pure, Total, Unknown bool
+	HiddenCalls                      bool // the operation may run calls omitted from the graph
 	MayBeProduction                  bool // it is not known whether it is part of the tests
 }
 

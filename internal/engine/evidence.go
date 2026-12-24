@@ -273,17 +273,6 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 					}
 				}
 			}
-			if step.Op == "accepts_sequence" && len(step.Args) == 2 {
-				if x, ok := a.answers[step.Op+":"+strings.Join(step.Args, ":")]; ok {
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Assumptions: "Assume standard ordered sequence semantics. Replay concerns the modeled checks on this result."}
-					for _, arg := range a.byID[step.Args[1]].Data.(*graph.Value).Args {
-						related(arg.Span)
-					}
-					for _, c := range a.byID[step.Args[0]].Data.(*graph.Test).Checks {
-						related(c.Span)
-					}
-				}
-			}
 			if step.Op == "accepts_empty_collection" && len(step.Args) == 2 {
 				if x, ok := a.answers[step.Op+":"+strings.Join(step.Args, ":")]; ok {
 					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Replayed empty collection [] against every modeled check on this result. Iterations and universal quantifiers over it hold vacuously."}
@@ -423,14 +412,18 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 		if slices.ContainsFunc(g.Findings, func(prev Finding) bool { return prev.dedupKey == f.dedupKey }) {
 			continue
 		}
+		// A revision is identified by the changed checks. Its replayed
+		// example illustrates the change but does not identify it.
+		var inputs []*graph.Value
 		if subjectKey == "" {
 			subjectKey = bindingKey(data, f, g.Declaration.Path)
+			inputs = subjectInputs(data)
 		}
 		f.ID = digest(m.Rule.ID, g.ID, subjectKey)
 		f.key = f.ID
 		// An unknown base candidate can lack the resolved inputs. Use
 		// them to distinguish findings only after saving the coarse key.
-		if inputs := subjectInputs(data); len(inputs) > 0 {
+		if len(inputs) > 0 {
 			if key, _ := operandKey(inputs, nil); key != "" {
 				f.ID = digest(f.ID, key)
 			} else {
@@ -476,6 +469,15 @@ func bindingKey(data any, f Finding, path string) string {
 		}
 		return digest("op", canonicalBinding(v.Name), relocate(target, path))
 	case *graph.Value:
+		// The operand key includes position and, for an unfixed slot,
+		// the binding. The whole assignment is not a result's name.
+		if v.Kind == "slot" && v.Origin != nil {
+			return digest("val", v.Kind, v.Origin.Name)
+		}
+		// Keep the origin independent of layout around its arguments.
+		if v.Origin != nil && v.Name != "" {
+			return digest("val", v.Kind, v.Name)
+		}
 		return digest("val", v.Kind, canonicalBinding(v.Raw))
 	case *graph.Loop:
 		elem := ""

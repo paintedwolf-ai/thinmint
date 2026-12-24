@@ -65,7 +65,7 @@ func TestCompletenessAgreesAcrossCommands(t *testing.T) {
 		{"checks", "test.checks", count("lt"), "ttuuu", "--uuu"},
 		{"checks", "test.checks", "{not: " + count("ge") + "}", "ttuuu", "--uuu"},
 		{"checks", "test.checks", "{exists: {from: x.regions, as: r, where: {none: {from: r.checks, as: o, where: " + constant + "}}}}", "ttuuu", "--uuu"},
-		{"checks", "test.paths", "{none: {from: x.checks, as: o, where: " + constant + "}}", "ttuuu", "-----"},
+		{"checks", "test.paths", "{none: {from: x.checks, as: o, where: " + constant + "}}", "ttuuu", "----u"},
 		{"check", "test.checks", "{not: {fact: [check_operator, x, constant]}}", "ttutu", "--uuu"},
 		{"check", "test.checks", "{fact: [check_operator, x, constant]}", "fffff", "--uuu"},
 	}
