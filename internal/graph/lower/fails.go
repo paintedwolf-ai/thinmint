@@ -12,6 +12,7 @@ import (
 type thrown struct {
 	at     syntax.Node
 	is     resolve.Identity // what it throws, if the source names it
+	name   string           // what a table row throws, if named
 	chosen bool             // it may be a type below that one
 }
 
@@ -30,10 +31,18 @@ func (b *summarizer) throwing(n syntax.Node) (out []thrown, leaves bool) {
 			return nil, true
 		}
 		is, chosen := b.named(n.One(syntax.PartValue))
-		return []thrown{{n, is, chosen}}, true
+		return []thrown{{at: n, is: is, chosen: chosen}}, true
 	case syntax.Call:
-		if e, ok := b.Read(b.runners, nil, n); ok && len(e.Steps) == 1 && e.Steps[0].Row.Effect == "failure" && e.Steps[0].Row.Failure == "throw" {
-			return []thrown{{at: n}}, true
+		if e, ok := b.Read(b.runners, nil, n); ok && len(e.Steps) == 1 && e.Steps[0].Row.Failure == "throw" {
+			step := e.Steps[0]
+			if step.Row.Effect == "failure" {
+				return []thrown{{at: n, name: step.Row.Throws}}, true
+			}
+			if step.Row.Effect == "check" {
+				if holds, known := b.constantCheck(step); known && !holds {
+					return []thrown{{at: n, name: step.Row.Throws}}, true
+				}
+			}
 		}
 	}
 	sequence := n.Kind() == syntax.Block
@@ -120,9 +129,12 @@ func (c call) gaveUp(s *summary) {
 	}
 	var what failure
 	for _, t := range s.thrown {
-		if t.is.Outcome == resolve.Unknown {
+		switch {
+		case t.name != "":
+			what.names = append(what.names, t.name)
+		case t.is.Outcome == resolve.Unknown:
 			what.unknown = true
-		} else {
+		default:
 			what.types, what.chosen = append(what.types, t.is), what.chosen || t.chosen
 		}
 	}
@@ -133,7 +145,9 @@ func (c call) gaveUp(s *summary) {
 func (c call) throwsAt(op *graph.Operation, s *summary) {
 	for _, t := range s.thrown {
 		op.FailureExits = append(op.FailureExits, c.span(t.at))
-		if t.is.Outcome != resolve.Unknown && !t.chosen {
+		if t.name != "" {
+			op.FailureTypes = append(op.FailureTypes, t.name)
+		} else if t.is.Outcome != resolve.Unknown && !t.chosen {
 			op.FailureTypes = append(op.FailureTypes, typeNamed(t.is, t.at))
 		}
 	}

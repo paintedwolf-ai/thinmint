@@ -286,9 +286,18 @@ func (b *summarizer) row(e checks.Expression) {
 		b.unclear()
 	}
 	for _, s := range e.Steps {
-		if (s.Row.Effect == "failure" || s.Row.Effect == "check") && s.Row.Failure == "throw" && b.production(b.fn) {
-			b.out.throws = true // what production code throws is no failure or check that a test states
-			continue
+		if s.Row.Failure == "throw" && b.production(b.fn) {
+			switch s.Row.Effect {
+			case "failure":
+				b.out.throws = true // what production code throws is no failure that a test states
+				continue
+			case "check":
+				if holds, known := b.constantCheck(s); known && holds {
+					continue // a proved-true production assertion cannot throw
+				}
+				b.out.throws = true
+				continue
+			}
 		}
 		if s.Row.MayFail {
 			b.out.others = true
@@ -298,6 +307,19 @@ func (b *summarizer) row(e checks.Expression) {
 			b.out.acts, b.out.others = yes, true
 		}
 	}
+}
+
+// constantCheck reports whether a truthy/falsy check step has a statically
+// constant boolean subject.
+func (b *summarizer) constantCheck(s checks.Step) (holds, known bool) {
+	if (s.Kind != frameworks.Truthy && s.Kind != frameworks.Falsy) || s.Negated || s.Subject.View != "" || !s.Subject.Node.Valid() {
+		return false, false
+	}
+	c, ok := b.Constant(s.Subject.Node)
+	if !ok || !c.Literal.Complete || c.Literal.Form != "bool" {
+		return false, false
+	}
+	return (c.Literal.Value == "true") == (s.Kind == frameworks.Truthy), true
 }
 
 // harmless says that a row describes an effect that no test fails or ends by.
