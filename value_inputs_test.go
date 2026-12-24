@@ -1,0 +1,94 @@
+package main
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
+)
+
+func TestValueFindingInputs(t *testing.T) {
+	const subject = `schema: thinmint.rules/v1
+rules:
+- id: RESULT
+  title: Selected value
+  scope: test
+  severity: high
+  claim: cannot_fail
+  gate: true
+  select: {from: test.subjects, as: item, where: {fact: [production_value, item]}}
+  witness: source_span
+  risk: Review the value.
+  advice: Check the result.
+`
+	custom, err := query.Compile([]query.Source{{Name: "subject.yaml", Data: []byte(subject)}}, engine.Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range []struct{ file, lib, production, body, method, assign string }{
+		{"test_render.py", "label.py", `def render(text): return str(text + "!")
+class Label:
+    def __init__(self, name): self.name = name
+    def render(self): return self.name
+`, "from label import render\ndef test_label():\n    %sassert 'a' in render(%s)\n", "from label import Label\ndef test_label():\n    label = Label(%s)\n    assert label.render() == 'ok'\n", "name = %s\n    "},
+		{"label_test.go", "label.go", `package label
+func render(text string) string {return text + "!"}
+type Label string
+func (l Label) Render() string { return string(l) }
+`, "package label\nimport \"testing\"\nimport \"strings\"\nfunc TestLabel(t *testing.T){\n %sif !strings.Contains(render(%s), \"a\"){ t.Fatal() }\n}\n", "package label\nimport \"testing\"\nfunc TestLabel(t *testing.T){\n label := Label(%s)\n if label.Render()!=\"ok\" { t.Fatal() }\n}\n", "name := %s\n "},
+	} {
+		for _, kind := range []string{"direct", "alias", "receiver"} {
+			t.Run(lang.file+"/"+kind, func(t *testing.T) {
+				files := func(raw string) map[string]string {
+					var src string
+					switch kind {
+					case "receiver":
+						src = fmt.Sprintf(lang.method, raw)
+					case "alias":
+						src = fmt.Sprintf(lang.body, fmt.Sprintf(lang.assign, raw), "name")
+					default:
+						src = fmt.Sprintf(lang.body, "", raw)
+					}
+					return map[string]string{lang.lib: lang.production, lang.file: src}
+				}
+				r := newIdentityRepo(t, files(`"a b"`))
+				rule := "T307"
+				r.plan = bundledPlanForTests(t)
+				if kind == "receiver" {
+					rule = "RESULT"
+					r.plan = custom
+				}
+				ids := findingIDs(r.scan(engine.Options{}), rule)
+				if len(ids) != 1 {
+					t.Fatalf("expected one %s finding, got %v", rule, ids)
+				}
+				for _, tc := range []struct {
+					name, raw string
+					changed   bool
+				}{
+					{"formatting", `   "a b"  `, false},
+					{"literal", `"a  b"`, true},
+				} {
+					r.replace(files(tc.raw))
+					seen := r.scan(engine.Options{Acknowledgements: acknowledge(ids)})
+					after := findingIDs(seen, rule)
+					if !tc.changed {
+						if len(after) != 0 || seen.Run.Acknowledged != 1 {
+							t.Errorf("%s lost acknowledgement: %v", tc.name, after)
+						}
+						continue
+					}
+					if len(after) != 1 || after[0] == ids[0] || seen.Run.Acknowledged != 0 {
+						t.Errorf("%s kept old acknowledgement: %v", tc.name, after)
+					}
+					changed := r.scan(engine.Options{Base: "HEAD"})
+					now := findingIDs(changed, rule)
+					if len(now) != 1 || len(after) != 1 || now[0] != after[0] || !changed.IsNewFinding(changed.Groups[0], now[0]) {
+						t.Errorf("%s changed scan: %v", tc.name, now)
+					}
+				}
+			})
+		}
+	}
+}
