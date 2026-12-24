@@ -10,10 +10,12 @@ import (
 // overrides the source method. Assignments on other branches do not reach it.
 func TestAssignedMethodsKeepTheReceiver(t *testing.T) {
 	t.Parallel()
-	const source = `from __future__ import annotations
-class Base:
+	const source = `class Root:
+    @staticmethod
+    def work(): pass
+class Base(Root):
     @classmethod
-    def choose(cls, other: Base, enabled):
+    def choose(cls, other: Root, unknown, enabled):
         if enabled:
             cls.read = SOURCE
     @staticmethod
@@ -43,7 +45,7 @@ def use(obj: Left, flag):
     task() #5
 `
 	for _, order := range [][]string{{"Left", "Right"}, {"Right", "Left"}} {
-		for _, rhs := range []string{"cls.work", "Right.work", "other.work"} {
+		for _, rhs := range []string{"cls.work", "Right.work", "other.work", "unknown.work"} {
 			code := strings.NewReplacer("SOURCE", rhs, "FIRST", order[0], "LAST", order[1]).Replace(source)
 			p := project(t, nil, map[string]string{"t.py": code})
 			for _, c := range []struct{ mark, text, owners string }{
@@ -58,7 +60,9 @@ def use(obj: Left, flag):
 				case "Right.work":
 					want = "Right"
 				case "other.work":
-					want = "Base Leaf Left Right"
+					want = "Base Leaf Left Right Root"
+				case "unknown.work":
+					want = ""
 				}
 				fns, complete, _ := p.Functions(at(t, p, "t.py", c.mark, c.text))
 				var owners []string
@@ -80,5 +84,32 @@ def use(obj: Left, flag):
 				}
 			}
 		}
+	}
+}
+
+// An open base or a receiver assigned elsewhere prevents narrowing the write.
+func TestAssignedMethodWithOpenReceiver(t *testing.T) {
+	t.Parallel()
+	const source = `class Base:
+    def read(self): pass
+    def work(self): pass
+    def install(self, replacement):
+        self.read = self.work
+        LATER
+class Left(Base):
+    def work(self): pass
+class Right(Base):
+    def work(self): pass
+class Leaf(BASES): pass
+Leaf.read(Leaf()) #1
+`
+	for _, c := range []struct{ later, bases, want string }{
+		{"pass", "Left", "t.py:2 function, t.py:3 function, t.py:8 function"},
+		{"self = replacement", "Left", "t.py:2 function, t.py:3 function, t.py:8 function, t.py:10 function"},
+		{"pass", "Left, missing", "t.py:2 function, t.py:3 function, t.py:8 function, t.py:10 function"},
+	} {
+		code := strings.NewReplacer("LATER", c.later, "BASES", c.bases).Replace(source)
+		p := project(t, nil, map[string]string{"t.py": code})
+		expectRuns(t, p, "t.py", []runs{{"#1", "Leaf.read", c.want, false}})
 	}
 }

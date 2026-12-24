@@ -97,10 +97,14 @@ func (q *query) assignedCall(read, write syntax.Node) callTarget {
 	}
 	f := q.fileOf(write)
 	owner := q.selfClass(f, left)
-	if !owner.Valid() || owner != q.selfClass(f, right) {
+	if !owner.Valid() {
 		return t
 	}
-	if b := q.identity(left).Binding; b.Name == "" || b != q.identity(right).Binding {
+	b := q.identity(left).Binding
+	if b.Name == "" || b != q.identity(right).Binding {
+		return t
+	}
+	if ds := q.declarations(b); len(ds) != 1 || ds[0].kind != parameter {
 		return t
 	}
 	of := q.holder(read.One(syntax.PartObject))
