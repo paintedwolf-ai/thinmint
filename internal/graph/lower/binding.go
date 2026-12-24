@@ -411,7 +411,7 @@ func (w *state) sharedByValue(object *graph.Value) bool {
 	if len(w.rules.ValueCopies) == 0 {
 		return false
 	}
-	if object.Kind == collectionKind && !w.copied(object) {
+	if w.referenceCollection(object) {
 		return false
 	}
 	var first *slot

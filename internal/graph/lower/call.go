@@ -308,7 +308,13 @@ func (c call) needsMembers(s *summary) bool {
 	}
 	for _, v := range c.receiver.Args {
 		if v != nil && v.Kind == pairKind && len(v.Args) == 1 {
+			field := v.Name
 			v = v.Args[0]
+			if v.Mutated {
+				if current := c.now.env.kept(c.memberSlot(c.receiver, field)); current != nil {
+					v = current
+				}
+			}
 		}
 		if c.sharedInput(v, false) {
 			return true
@@ -319,11 +325,11 @@ func (c call) needsMembers(s *summary) bool {
 
 // A temporary container can still hold a caller's mutable collection.
 func (c call) sharedInput(v *graph.Value, expanded bool) bool {
-	if v == nil || v.Kind != collectionKind || c.copied(v) {
+	if !c.referenceCollection(v) {
 		return false
 	}
 	shared := func(x *graph.Value) bool {
-		return x != nil && x.Kind == collectionKind && x.Name != "tuple" && !c.copied(x) && c.held(c.now.env, x)
+		return c.referenceCollection(x) && x.Name != "tuple" && c.held(c.now.env, x)
 	}
 	return !expanded && shared(v) || slices.ContainsFunc((spread{&c.state}).inside([]*graph.Value{v}), shared)
 }

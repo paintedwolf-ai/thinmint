@@ -356,6 +356,12 @@ func (w *knowledge) copied(v *graph.Value) bool {
 	return v.Kind == collectionKind && slices.Contains(w.rules.ValueCopies, kind)
 }
 
+// A write renews the contents of a collection without changing how
+// another holder sees later writes. A record copied by value is different.
+func (w *knowledge) referenceCollection(v *graph.Value) bool {
+	return v != nil && (v.Kind == collectionKind && !w.copied(v) || w.about[v].retained)
+}
+
 // isRecord says that a literal makes a structure, or an array of a fixed length,
 // whose parts are a part of it.
 func (w *state) isRecord(n syntax.Node) bool {
@@ -485,7 +491,7 @@ func (w spread) stale(v, by *graph.Value, kept keptBy, inside, became *graph.Val
 	}
 	places, known := w.placed(v, by), w.about[v]
 	out := w.keep(&graph.Value{Span: v.Span, Kind: "id", Raw: v.Raw, Type: v.Type, Unknown: true, ValueMutation: graph.ValueMutation{PossibleWriter: by.Origin}, Deps: []*graph.Value{by, v}})
-	next := about{instance: known.instance, failure: known.failure, from: known.from, record: known.record}
+	next := about{instance: known.instance, failure: known.failure, from: known.from, record: known.record, retained: w.referenceCollection(v)}
 	if kept == elements || known.record && known.sized != nil { // an array keeps its length
 		least, most := w.size(v)
 		next.sized = &extents{least, most}
@@ -510,6 +516,13 @@ func (w spread) stale(v, by *graph.Value, kept keptBy, inside, became *graph.Val
 func (w spread) carries(from, to, inside, became *graph.Value) {
 	put := func(member string, held *graph.Value) {
 		if held == inside {
+			// A bound method may still hold the earlier receiver.
+			if became != nil && w.about[became].retained {
+				s := w.memberSlot(from, member)
+				if old := w.now.env.kept(s); old == inside || old == nil && s.written == 0 {
+					w.set(s, became)
+				}
+			}
 			held = became
 		}
 		if held != nil {
