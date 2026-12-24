@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -157,5 +158,44 @@ rules:
 		if code != tc.exit || r.Run.Unresolved != 0 || r.Run.Truncated != tc.cuts || len(r.Groups) != tc.groups {
 			t.Fatalf("%d checks: exit %d, %d incomplete, %d cuts, %d groups: %s", tc.n, code, r.Run.Unresolved, r.Run.Truncated, len(r.Groups), stderr)
 		}
+		checkSARIF(t, bin, repo, tc.exit, tc.cuts == 0, "--rules-file", rules, "--gate")
+	}
+}
+
+func TestSARIFInvocation(t *testing.T) {
+	t.Parallel()
+	bin := buildThinmintBinary(t)
+	repo, rules := gateRepository(t, map[string]string{
+		"test_weak.py":   weakTest,
+		"test_broken.py": "def test_bad():\n    assert ((True\n",
+		"test_open.py":   "def test_open():\n    assert opaque()\n",
+	})
+	checkSARIF(t, bin, repo, 0, true, "test_broken.py")
+	checkSARIF(t, bin, repo, 0, true, "--gate", "test_open.py")
+	checkSARIF(t, bin, repo, 2, false, "--gate", "test_broken.py")
+	checkSARIF(t, bin, repo, 1, false, "--gate", "--rules-file", rules, "test_weak.py", "test_broken.py")
+}
+
+func checkSARIF(t *testing.T, bin, repo string, exit int, success bool, args ...string) {
+	t.Helper()
+	code, out, stderr := runBinary(t, bin, repo, append([]string{"scan", "--format", "sarif"}, args...)...)
+	var report struct {
+		Runs []struct {
+			Invocations []struct {
+				ExecutionSuccessful        *bool
+				ToolExecutionNotifications []struct{ Level string }
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(out), &report); err != nil || len(report.Runs) != 1 || len(report.Runs[0].Invocations) != 1 {
+		t.Fatalf("%v: missing SARIF invocation on exit %d: %v %s", args, code, err, stderr)
+	}
+	inv := report.Runs[0].Invocations[0]
+	failure := false
+	for _, n := range inv.ToolExecutionNotifications {
+		failure = failure || n.Level == "error"
+	}
+	if code != exit || inv.ExecutionSuccessful == nil || *inv.ExecutionSuccessful != success || failure == success {
+		t.Errorf("%v: exit %d, successful %v, error notice %t, want exit %d and success %t: %s", args, code, inv.ExecutionSuccessful != nil && *inv.ExecutionSuccessful, failure, exit, success, stderr)
 	}
 }

@@ -144,7 +144,7 @@ func reportLines(t *testing.T, r *engine.Report) map[string][]string {
 	if err := writeMarkdown(&markdown, r, nil, nil, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeSARIF(&sarif, r, nil); err != nil {
+	if err := writeSARIF(&sarif, r, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := json.Marshal(r)
