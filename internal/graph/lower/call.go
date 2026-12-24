@@ -144,7 +144,7 @@ func (c call) perform() *graph.Value {
 	}
 	known := c.about[c.callee]
 	if callee := c.at.One(syntax.PartCallee); known.runs == nil && !known.class.Valid() && callee.Valid() {
-		if fns, complete, _ := c.Functions(callee); complete && len(fns) == 1 {
+		if fns, complete, _ := c.Functions(callee); complete && len(fns) == 1 && !c.replacedByAnnotation(fns[0]) {
 			known.runs = &closure{node: fns[0], up: c.frameAround(fns[0]), self: c.receiver}
 		}
 	}
