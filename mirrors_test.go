@@ -11,9 +11,13 @@ import (
 
 func TestOracleOrigin(t *testing.T) {
 	files := map[string]string{
-		"lib.py": `def calc(n):
+		"lib.py": `from telemetry import log
+
+def calc(n):
     step=n*3
     return step+1
+def load():
+    return 5
 def fixed(n):
     return 2*3+1
 def effect(n):
@@ -21,7 +25,7 @@ def effect(n):
     return n*3+1
 `,
 		"test_math.py": `from unittest.mock import Mock
-from lib import calc, fixed, effect
+from lib import calc, fixed, effect, load
 def test_mirror():
     x=2
     reference=x*3+1
@@ -37,14 +41,14 @@ def test_configured():
     observed=stub("B")
     assert "A"==observed
 def test_argument():
-    stub.return_value="A"
+    stub=Mock(return_value="A")
     assert stub("B")=="B"
 def test_rebind():
-    stub.return_value=4
-    stub=other
+    stub=Mock(return_value=4)
+    stub=Mock(return_value=5)
     assert stub()==4
 def test_replace():
-    stub.return_value=4
+    stub=Mock(return_value=4)
     stub.return_value=5
     assert stub()==4
 def test_alias_refresh():
@@ -58,7 +62,7 @@ def test_alias_configured():
     alias.return_value=5
     assert stub()==5
 def test_side_effect():
-    stub.return_value=4
+    stub=Mock(return_value=4)
     stub.side_effect=load
     assert stub()==4
 `,
@@ -85,7 +89,7 @@ func TestOther(t *testing.T){ if calc(2)!=7{t.Fatal()} }`,
 	}
 	scanRevisions(t, files, files)
 	p := bundledPlanForTests(t)
-	r, err := engine.Scan(p, engine.Options{Severity: "low", Rules: []string{"T602", "T606"}})
+	r, err := engine.Scan(p, engine.Options{Severity: "low", Diagnostics: true, Rules: []string{"T602", "T606"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,6 +97,12 @@ func TestOther(t *testing.T){ if calc(2)!=7{t.Fatal()} }`,
 		t.Errorf("declarations %d, want 13 (11 py + 2 go)", r.Run.Tests)
 	}
 	requireUnsupportedSurfaces(t, r.Run.Unsupported, "rs", "js", "ts", "tsx")
+	observed := diagnosticsByTest(r)
+	for _, name := range []string{"test_argument", "test_rebind", "test_replace", "test_alias_refresh", "test_side_effect"} {
+		if d, ok := observed[name]; !ok || d.Skipped || d.Checks == 0 {
+			t.Errorf("%s: expected a check on the mock output, got %+v", name, d)
+		}
+	}
 	counts := map[string]int{}
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {

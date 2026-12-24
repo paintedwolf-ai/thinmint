@@ -20,13 +20,21 @@ func TestLocalObservationAfterSetup(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := strings.ReplaceAll(tc.body, "CHECK", "assert 'red' in value")
-			files := map[string]string{"test_output.py": "def test_output():\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n"}
-			r := scanRevisions(t, map[string]string{"test_output.py": "def test_output():\n    pass\n"}, files, "T307")
-			if (len(r.Groups) > 0) != tc.hit || r.Run.Unresolved == 0 {
-				t.Fatalf("%+v %v", r.Run, r.Groups)
+			files := map[string]string{
+				"shop.py":        "def render(text, suffix='!'):\n    return text + suffix\n",
+				"test_output.py": "from shop import render\nfrom external import config, prepare, ready, update\n\ndef test_output():\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n",
 			}
-			if tc.hit && (r.Groups[0].Findings[0].Witness == nil || len(r.Groups[0].Reasons) == 0) {
-				t.Fatal("missing candidate or opaque context")
+			r := lossScan(t, nil, files)
+			d := requireSingleTest(t, tc.name, r, true)
+			if !d.Unresolved || hasRule(r, "T307") != tc.hit {
+				t.Fatalf("%+v %v", d, r.Groups)
+			}
+			for _, g := range r.Groups {
+				for _, f := range g.Findings {
+					if f.Rule.ID == "T307" && (f.Witness == nil || len(g.Reasons) == 0) {
+						t.Fatal("missing candidate or opaque context")
+					}
+				}
 			}
 		})
 	}
