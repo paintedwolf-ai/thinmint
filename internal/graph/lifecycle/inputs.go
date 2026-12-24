@@ -143,7 +143,7 @@ func (in *inputs) named(p syntax.Node, r role) Input {
 		return input
 	}
 	in.test.assume(d.role)
-	input.Provided, input.Shared = d.row.Provides, d.row.Shared
+	input.Provided, input.Shared, input.Captures = d.row.Provides, d.row.Shared, d.row.Captures
 	if !d.decl.Valid() {
 		return input // the framework itself supplies it
 	}

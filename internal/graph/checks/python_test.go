@@ -367,6 +367,29 @@ func TestPythonEqualityRows(t *testing.T) {
 	})
 }
 
+func TestPrintStream(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		source, stream string
+		unknown        []string
+		gaps           int
+	}{
+		{"print(x)", "stdout", nil, 0},
+		{"print(x, file=None)", "stdout", nil, 0},
+		// A non-null constant selects the supplied destination even if
+		// the attempted write would fail.
+		{"print(x, file=False)", "redirected", nil, 0},
+		{"print(x, file=y)", "", []string{"stream"}, 0},
+		// A spread can contain other arguments with no declared meaning.
+		{"print(x, **y)", "", []string{"stream"}, 1},
+	} {
+		step := heldStep(t, tc.source, Held{})
+		if step.Row.Effect != "output" || step.Row.Stream != tc.stream || !slices.Equal(step.Unknown, tc.unknown) || len(step.Gaps) != tc.gaps {
+			t.Errorf("%s: effect=%q stream=%q unknown=%v gaps=%v", tc.source, step.Row.Effect, step.Row.Stream, step.Unknown, step.Gaps)
+		}
+	}
+}
+
 // TestPythonLibrary reads the builtins and the standard library.
 func TestPythonLibrary(t *testing.T) {
 	t.Parallel()
@@ -374,7 +397,7 @@ func TestPythonLibrary(t *testing.T) {
 	readsAs(t, doubled, "py", file, nil, nil, map[string]reading{
 		"type":                  {`isinstance(x, int)`, "comparison type; passed"},
 		"size":                  {`len(x)`, "size"},
-		"output":                {`print(x, file=y)`, "output"},
+		"output":                {`print(x)`, "output"},
 		"ends":                  {`sys.exit(1)`, "failure"},
 		"a call":                {`mock.call(1, key=x)`, "pure"},
 		"environment":           {`os.environ.get("A", x)`, "ambient"},
