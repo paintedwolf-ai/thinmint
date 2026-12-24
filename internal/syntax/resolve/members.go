@@ -68,8 +68,8 @@ func (q *query) memberNode(f *file, n syntax.Node) Identity {
 			return other
 		}
 	}
-	if id.names() && !q.stays(id) {
-		id = id.rewritten(slices.DeleteFunc(q.rewrites(n, object, of, name), func(at syntax.Node) bool { return at == id.Decl || q.gave(at, id) }))
+	if of.Outcome != External && id.names() && !q.stays(id) {
+		id = id.rewritten(slices.DeleteFunc(q.rewrites(n, of, name), func(at syntax.Node) bool { return at == id.Decl || q.gave(at, id) }))
 	}
 	return id
 }
@@ -129,7 +129,7 @@ func (q *query) memberIn(of Identity, name string, r role, at syntax.Node) Ident
 	case of.Outcome == External:
 		id := of.member(name)
 		id.Assumed = nil
-		return id
+		return id.rewritten(q.rewrites(at, of, name))
 	case of.Outcome == Unknown:
 		return unknown("what it belongs to is not known")
 	case of.space != nil:
@@ -330,7 +330,8 @@ func (q *kinship) among(steps []step, name string, r role, at syntax.Node, objec
 	}
 	f = q.fileOf(steps[0].at)
 	if id, ok := q.listed(f, open[0].Identity, name); ok {
-		return id
+		// An inherited member can change on the external base itself.
+		return id.rewritten(q.naming.rewrites(at, open[0].Identity, name))
 	}
 	if f.rules.MemberPromotes == language.Embedded && len(open) == 1 && len(ds) == 0 && open[0].Outcome == External {
 		return open[0].member(name)
