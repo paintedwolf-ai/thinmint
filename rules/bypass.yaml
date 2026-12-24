@@ -188,11 +188,13 @@ rules:
         def fetch():
             return sys.argv[1:]
       test_loop.py: |
+        from unittest.mock import Mock
         from prod import fetch
         def test_items():
+            mock = Mock()
             rows = fetch()
             for item in rows:
-                item.assert_called_once()
+                mock.assert_called_with(item)
   - name: py_none_control
     surface: py
     expect: clear
@@ -1077,6 +1079,8 @@ rules:
   witness: paired_slice
   risk: Zipping a dynamic sequence with a fixed list of expected items stops at the shorter sequence, so a truncated result still passes.
   advice: Pass strict=True to zip or assert the length of the dynamic sequence.
+  unsupported:
+    go: Go has no built-in truncating zip iterator.
   examples:
   - name: py_match
     surface: py

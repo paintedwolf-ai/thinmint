@@ -28,11 +28,11 @@
 | Rule | Go | Python |
 | --- | --- | --- |
 | T306 Empty output passes | yes | yes |
-| T307 Unchanged argument | yes | no: its examples do not show it |
+| T307 Unchanged argument | yes | yes |
 | T308 One response across cases | yes | yes |
 | T309 One answer across iterations | yes | yes |
 | T404 Reflexive equality | yes | yes |
-| T405 True constant | yes | no: its examples do not show it |
+| T405 True constant | yes | yes |
 | T406 Identical alias comparison | yes | yes |
 | T408 Comparison cannot fail the test | yes | yes |
 | T409 Check runs on no successful path | yes | yes |
@@ -40,34 +40,34 @@
 | T502 Checks disappeared | yes | yes |
 | T503 New skip | yes | yes |
 | T504 Some checks disappeared | yes | yes |
-| T602 Mock echo | no: its examples do not show it | no: its examples do not show it |
+| T602 Mock echo | no: Go Testify mock Return arguments are interpreted by each mock method implementation rather than directly bound to call results. | yes |
 | T605 Copied oracle | yes | yes |
 | T606 Mirrored computation | yes | yes |
-| T608 Checked value comes from an unconfigured double | no: its examples do not show it | yes |
-| T609 Subject is replaced by a double | no: its examples do not show it | yes |
+| T608 Checked value comes from an unconfigured double | no: Go mocks do not synthesize unconfigured auto-returning members. | yes |
+| T609 Subject is replaced by a double | no: Go does not support runtime function patching. | yes |
 | T610 Interaction accepts any arguments | no: its examples do not show it | yes |
 | T612 Overwritten result | yes | yes |
 | T613 Unchecked write | yes | yes |
 | T614 Only the input is asserted | yes | yes |
-| T621 Checks depend on a nonempty iteration | yes | no: its examples do not show it |
+| T621 Checks depend on a nonempty iteration | yes | yes |
 | T622 Conditional bypass | yes | yes |
 | T623 A result can bypass its own equality check | yes | yes |
-| T624 Caught failure | no: its examples do not show it | yes |
+| T624 Caught failure | no: Go testing and Testify checks record failure rather than throwing exceptions. | yes |
 | T625 Universal predicates accept an empty input | yes | yes |
-| T626 Any failure satisfies the expectation | no: its examples do not show it | yes |
-| T628 A successful path skips every check | no: its examples do not show it | yes |
+| T626 Any failure satisfies the expectation | yes | yes |
+| T628 A successful path skips every check | no: Go has no try/catch exception handler statement. | yes |
 | T633 Degenerate result | yes | yes |
 | T635 Tolerance admits a different answer | yes | yes |
-| T638 Iteration can stop before the expected items | no: its examples do not show it | yes |
+| T638 Iteration can stop before the expected items | no: Go has no built-in truncating zip iterator. | yes |
 | T648 Same argument passes every case | yes | yes |
 | T651 Expected result loses independence | yes | yes |
 | T652 New successful bypass | yes | yes |
 | T653 Lost distinction | yes | yes |
-| T654 Lost exact result | no: its examples do not show it | yes |
+| T654 Lost exact result | yes | yes |
 | T660 Lookup supplies its own positive cases | yes | yes |
 | T661 Membership in the iterated collection | yes | yes |
 | T681 Repeating one element satisfies the checks | yes | yes |
-| T701 Result and fields checked only by type | no: its examples do not show it | no: its examples do not show it |
+| T701 Result and fields checked only by type | no: Go is statically typed and has no dynamic type-only field check. | no: Python builtin type names in isinstance checks do not carry type provenance for independent_expectation. |
 | T702 Only execution is checked | yes | yes |
 | T703 Strongest check is presence, type or size | yes | yes |
 <!-- END GENERATED: thinmint languages --format markdown -->
