@@ -56,7 +56,9 @@ func (e *engine) walkBranch(n syntax.Node, p place) {
 
 func (e *engine) walkClass(n syntax.Node, p place) {
 	s := e.class(n, p.scope)
-	e.mayRegister(n, e.roles(n, s))
+	if !inFunctionBody(n) {
+		e.mayRegister(n, e.roles(n, s))
+	}
 	inside := place{scope: s, mark: p.mark, parent: p.parent, direct: true}
 	for _, c := range s.family() {
 		inside.mark = inside.mark.and(c.mark)
@@ -100,7 +102,7 @@ func (e *engine) walkFunction(n syntax.Node, p place) {
 	roles := e.roles(n, p.scope)
 	i := slices.IndexFunc(roles, func(r role) bool { return r.registers("test") || r.registers("factory") })
 	if i < 0 {
-		if !e.mayRegister(n, roles) && !e.supposed(n, p.scope) {
+		if !inFunctionBody(n) && !e.mayRegister(n, roles) && !e.supposed(n, p.scope) {
 			e.unexplained(n, roles)
 		}
 		p.mark.unsure, p.direct = true, false
