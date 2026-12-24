@@ -115,3 +115,132 @@ rules:
 		})
 	}
 }
+
+// The output is "100red". Both "" and "red" can satisfy an assertion
+// while making a different read in the test fail.
+func TestScalarReplayChecksOtherReads(t *testing.T) {
+	report := scanAllRules(t, map[string]string{
+		"text.go": `package sample
+func tag(s string) string { return "100" + s }
+`,
+		"text_test.go": `package sample
+import ("strings"; "testing")
+func TestRead(t *testing.T) {
+	s := tag("red")
+	_ = s[3]
+	if !strings.Contains(s, "red") { t.Fatal() }
+}
+func TestSafe(t *testing.T) {
+	s := tag("red")
+	_ = s[2]
+	if !strings.Contains(s, "red") { t.Fatal() }
+}
+func TestDivision(t *testing.T) {
+	s := tag("red")
+	if !strings.Contains(s, "red") { t.Fatal() }
+	_ = 1 / (s[2] - 100)
+}
+func TestAlias(t *testing.T) {
+	s := tag("red")
+	copy := s
+	_ = copy[0]
+	if strings.Contains(s, "bad") { t.Fatal() }
+}
+func TestSeparate(t *testing.T) {
+	s := tag("red")
+	_ = tag("blue")[0]
+	if strings.Contains(s, "bad") { t.Fatal() }
+}
+`,
+		"prod.py": `def tag(s: str) -> str:
+    return str("100" + s)
+`,
+		"test_text.py": `from prod import tag
+
+def test_alias():
+    s = tag("red")
+    copy = s
+    assert "red" in s
+    copy[0x3]
+
+def test_safe():
+    s = tag("red")
+    s[2]
+    assert "red" in s and "r" in s and "e" in s
+
+def test_whole_float():
+    s = tag("red")
+    s[1.0]
+    assert "red" in s
+
+def test_multibyte():
+    s = tag("é")
+    s[1]
+    assert "é" in s
+
+def test_unpacked():
+    s = tag("red")
+    a, b, c, d, e, f = s
+    assert "red" in s
+
+def test_shared_condition():
+    s = tag("red")
+    both = "red" in s and "r" in s
+    assert both
+    s[3 if both else 0]
+
+def test_separate():
+    s = tag("red")
+    assert tag("blue") == "100blue"
+    assert "red" in s
+
+def test_empty():
+    s = tag("red")
+    s[0]
+    assert "bad" not in s
+
+def test_other():
+    s = tag("red")
+    tag("blue")[0]
+    assert "bad" not in s
+`,
+	})
+	if report.Run.Truncated != 0 {
+		t.Fatalf("truncated scan: %d", report.Run.Truncated)
+	}
+	for _, tc := range []struct {
+		test, rule, value string
+		valid             bool
+	}{
+		{"TestRead", "T307", "", false},
+		{"TestSafe", "T307", "red", true},
+		{"TestDivision", "T307", "", false},
+		{"TestAlias", "T306", "", false},
+		{"TestSeparate", "T306", "", true},
+		{"test_alias", "T307", "", false},
+		{"test_safe", "T307", "red", true},
+		{"test_whole_float", "T307", "", false},
+		{"test_multibyte", "T307", "", false},
+		{"test_unpacked", "T307", "", false},
+		{"test_shared_condition", "T307", "", false},
+		{"test_separate", "T307", "red", true},
+		{"test_empty", "T306", "", false},
+		{"test_other", "T306", "", true},
+	} {
+		if d := requireDiagnostic(t, report, tc.test); d.Skipped || d.Checks == 0 {
+			t.Errorf("%s: missing active assertion", tc.test)
+		}
+		found := false
+		for _, f := range findingsForTest(report, tc.test) {
+			if f.Rule.ID == tc.rule {
+				found = true
+				if w := f.Witness; w == nil || !w.Validated || w.Type != "text" || w.Value != tc.value {
+					t.Errorf("%s: unexpected witness %+v", tc.test, w)
+				}
+			}
+		}
+		if found != tc.valid {
+			t.Errorf("%s: %s found=%v", tc.test, tc.rule, found)
+		}
+	}
+}

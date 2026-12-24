@@ -119,6 +119,14 @@ rules:
 		t.Fatalf("NegEmpty unavailable/unmodeled: want unknown, got %s", got)
 	}
 
+	// A failing use outside the checks is a replay gap, not a rejecting assertion.
+	if got := evalRule(t, "NegEmpty", map[string]string{
+		"prod.py":      prodTag,
+		"test_case.py": "from prod import tag\ndef test_a():\n    out = tag('a')\n    out[0]\n    assert 'bad' not in out\n",
+	}); got != query.Unknown {
+		t.Fatalf("empty candidate with indexed use: want unknown, got %s", got)
+	}
+
 	// Argument mode under negation:
 	// 1) Accepted ("re" in tag("red") -> accepts arg == True -> not(True) == False)
 	if got := evalRule(t, "NegArg", map[string]string{
