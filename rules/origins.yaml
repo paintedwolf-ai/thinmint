@@ -20,8 +20,6 @@ rules:
   witness: paired_slice
   risk: The stub dictates the checked value.
   advice: Verify the routing decision or arguments.
-  unsupported:
-    go: Go Testify mock Return arguments are interpreted by each mock method implementation rather than directly bound to call results.
   examples:
   - name: py_match
     surface: py
@@ -2734,8 +2732,6 @@ rules:
   witness: feasible_path
   risk: A caught failure can end in success.
   advice: Verify expected failures or rethrow the exception.
-  unsupported:
-    go: Go testing and Testify checks record failure rather than throwing exceptions.
   examples:
   - name: py_match
     surface: py
@@ -3510,8 +3506,6 @@ rules:
   witness: paired_slice
   risk: The checked value is produced by an unconfigured auto-creating double, so it is another truthy double regardless of production behavior.
   advice: Configure the collaborator double or assert on a value computed by production code.
-  unsupported:
-    go: Go mocks do not synthesize unconfigured auto-returning members.
   examples:
   - name: py_match
     surface: py
@@ -3588,8 +3582,6 @@ rules:
   witness: paired_slice
   risk: The test patches the same production definition that it calls, so the real implementation never runs.
   advice: Patch only collaborators of the subject under test.
-  unsupported:
-    go: Go does not support runtime function patching.
   examples:
   - name: py_match
     surface: py
@@ -3734,20 +3726,22 @@ rules:
     expect: match
     span: panic_test.go:7
     witness_type: "source_span"
-    witness_value: "setup; work"
+    witness_value: "makeItem; work"
     files:
       prod.go: |
         package p
-        func setup(s string) string {
-            if s == "" {
-                panic("empty")
+        var broken bool
+        func makeItem() int {
+            if broken {
+                panic("item")
             }
-            return s
+            return 1
         }
-        func work(s string) {
-            if s == "bad" {
-                panic("bad")
+        func work(item, count int) int {
+            if count < 0 {
+                panic("count")
             }
+            return item
         }
       panic_test.go: |
         package p
@@ -3757,8 +3751,7 @@ rules:
         )
         func TestPanics(t *testing.T) {
             assert.Panics(t, func() {
-                cfg := setup("bad")
-                work(cfg)
+                work(makeItem(), -1)
             })
         }
   - name: go_control
@@ -3767,16 +3760,18 @@ rules:
     files:
       prod.go: |
         package p
-        func setup(s string) string {
-            if s == "" {
-                panic("empty")
+        var broken bool
+        func makeItem() int {
+            if broken {
+                panic("item")
             }
-            return s
+            return 1
         }
-        func work(s string) {
-            if s == "bad" {
-                panic("bad")
+        func work(item, count int) int {
+            if count < 0 {
+                panic("count")
             }
+            return item
         }
       panic_test.go: |
         package p
@@ -3785,9 +3780,8 @@ rules:
             "github.com/stretchr/testify/assert"
         )
         func TestPanics(t *testing.T) {
-            assert.PanicsWithValue(t, "bad", func() {
-                cfg := setup("bad")
-                work(cfg)
+            assert.PanicsWithValue(t, "count", func() {
+                work(makeItem(), -1)
             })
         }
   - name: py_match
@@ -4108,8 +4102,6 @@ rules:
   witness: feasible_path
   risk: The identified non-handler path can complete without running a check, while another path includes a failure handler and a check.
   advice: Ensure every normal completion path runs an intended check, or use the framework's expected-failure assertion.
-  unsupported:
-    go: Go has no try/catch exception handler statement.
   examples:
   - name: ts_match
     surface: ts
