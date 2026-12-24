@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"sync"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -60,4 +61,43 @@ func functionNamed(n syntax.Node, name string) syntax.Node {
 		}
 	}
 	return syntax.Node{}
+}
+
+// Two scans may reuse a parsed tree but recognize different runners.
+func TestTestCodeAcrossScans(t *testing.T) {
+	for _, tc := range []struct {
+		file, source string
+		known        bool
+	}{
+		{"test_module.py", "def f(): pass\n", true},
+		{"test_partial.py", "def f(): pass\n\nclass ) A:\n", false},
+	} {
+		surface, _ := language.ForPath(tc.file)
+		tree, err := syntax.Parse(tc.file, surface, []byte(tc.source))
+		if err != nil {
+			t.Fatal(err)
+		}
+		fn := functionNamed(tree.Root(), "f")
+		if !fn.Valid() {
+			t.Fatal("missing function")
+		}
+		scan := func(set *frameworks.Set) *Scan {
+			return New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
+		}
+		with, without := scan(frameworks.Builtin()), scan(&frameworks.Set{})
+		var group sync.WaitGroup
+		for range 4 {
+			group.Go(func() {
+				for range 2 {
+					if is, known := with.TestCode(fn); !is || !known {
+						t.Errorf("%s with pytest: got (%t, %t), want test", tc.file, is, known)
+					}
+					if is, known := without.TestCode(fn); is || known != tc.known {
+						t.Errorf("%s without runners: got (%t, %t), want (false, %t)", tc.file, is, known, tc.known)
+					}
+				}
+			})
+		}
+		group.Wait()
+	}
 }
