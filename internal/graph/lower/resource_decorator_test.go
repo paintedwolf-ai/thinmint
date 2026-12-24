@@ -321,3 +321,134 @@ func TestResourceExitSuppressionControls(t *testing.T) {
 			returned(condEnter), returned(rebindEnter), maybe, returned(straightEnter), always)
 	}
 }
+
+func TestStaticMethodHelperControls(t *testing.T) {
+	lowerClassTest := func(src string) *graph.Test {
+		t.Helper()
+		lang, ok := language.ForPath("test_a.py")
+		if !ok {
+			t.Fatal("no python surface")
+		}
+		tr, err := syntax.Parse("tests/test_a.py", lang, []byte(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		set := frameworks.Builtin()
+		l := New(resolve.New([]*syntax.Tree{tr}, nil, set, nil), set, nil)
+		tests, _, err := l.File(tr)
+		if err != nil || len(tests) != 1 {
+			t.Fatalf("%d tests and %v", len(tests), err)
+		}
+		return tests[0]
+	}
+
+	// Instance and class calls to a resolved @staticmethod helper recover its
+	// check and bind arguments without shifting an implicit self receiver.
+	for _, tc := range []struct {
+		name string
+		call string
+	}{
+		{"instance call", "self"},
+		{"class call", "TestSuite"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkSrc := `class TestSuite:
+    @staticmethod
+    def check(a, b):
+        assert a == b
+
+    def test_case(self):
+        ` + tc.call + `.check(1, 2)
+`
+			gt := lowerClassTest(checkSrc)
+			if len(gt.Checks) != 1 {
+				t.Fatalf("%s: got %d checks, want 1", tc.name, len(gt.Checks))
+			}
+
+			argSrc := `class TestSuite:
+    @staticmethod
+    def verify_args(a, b):
+        if a == 1 and b == 2:
+            raise ValueError()
+
+    def test_case(self):
+        try:
+            ` + tc.call + `.verify_args(1, 2)
+        except ValueError:
+            return
+`
+			if got := returned(lowerClassTest(argSrc)); got != always {
+				t.Errorf("%s: argument binding returned %s, want %s (no implicit self shift)", tc.name, got, always)
+			}
+		})
+	}
+
+	// Shadowed staticmethod, stacked replacing decorators (both orders), and
+	// non-class @staticmethod must remain replaced/unknown.
+	for _, tc := range []struct {
+		name string
+		src  string
+	}{
+		{
+			"shadowed staticmethod",
+			`def staticmethod(fn):
+    return lambda *a: None
+
+class TestSuite:
+    @staticmethod
+    def check(a, b):
+        assert a == b
+
+    def test_case(self):
+        self.check(1, 2)
+`,
+		},
+		{
+			"stacked replace over staticmethod",
+			`def replace(fn):
+    return lambda *a: None
+
+class TestSuite:
+    @replace
+    @staticmethod
+    def check(a, b):
+        assert a == b
+
+    def test_case(self):
+        self.check(1, 2)
+`,
+		},
+		{
+			"stacked staticmethod over replace",
+			`def replace(fn):
+    return lambda *a: None
+
+class TestSuite:
+    @staticmethod
+    @replace
+    def check(a, b):
+        assert a == b
+
+    def test_case(self):
+        self.check(1, 2)
+`,
+		},
+		{
+			"non-class staticmethod",
+			`@staticmethod
+def check(a, b):
+    assert a == b
+
+def test_case():
+    check(1, 2)
+`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gt := lowerClassTest(tc.src)
+			if len(gt.Checks) != 0 {
+				t.Errorf("%s: got %d checks, want 0 (replaced/opaque)", tc.name, len(gt.Checks))
+			}
+		})
+	}
+}
