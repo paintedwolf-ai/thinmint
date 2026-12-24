@@ -185,7 +185,7 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 				beforeBase = factsOf(t, baseByFile)
 			}
 			before := factsOf(t, byFile)
-			rep := &Report{Run: Run{Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}}}
+			rep := newReport(plan.Digest)
 			opts := Options{Rules: []string{rule.ID}, Diagnostics: true}
 			for _, fpath := range slices.Sorted(mapsKeys(byFile)) {
 				tests := byFile[fpath]
@@ -233,7 +233,7 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 			t.Fatalf("iteration %d: factsOf was non-deterministic on unchanged multi-file shared graph", i)
 		}
 	}
-	multiRep := &Report{Run: Run{Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}}}
+	multiRep := newReport(plan.Digest)
 	for _, fpath := range slices.Sorted(mapsKeys(multiFiles)) {
 		multiRep.analyze(plan, Options{Diagnostics: true}, multiSnap, nil, multiFiles[fpath], nil, nil, nil, false)
 	}
