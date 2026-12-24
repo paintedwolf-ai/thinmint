@@ -166,8 +166,8 @@ func TestAnnotatedDecoratorSoundness(t *testing.T) {
 		t.Errorf("threading.Lock with raise: returns %s, want %s", got, never)
 	}
 	for _, op := range lockTest.Operations {
-		if op.MockSetup {
-			t.Errorf("threading.Lock operation %q set MockSetup=true, want false", op.Name)
+		if op.Setup {
+			t.Errorf("threading.Lock operation %q set Setup=true, want false", op.Name)
 		}
 	}
 

@@ -95,7 +95,7 @@ func (r *reading) calls(at syntax.Node, of *graph.Value) *graph.Value {
 		x = x.Args[0]
 	}
 	for _, op := range r.test.Operations {
-		if op.MockSetup {
+		if op.Setup {
 			continue
 		}
 		if placed && !op.Pure || slices.ContainsFunc(within, func(x *graph.Value) bool { return reaches(op, x) }) {
@@ -324,7 +324,7 @@ func (e *expectation) kept(in *state) bool {
 	own := functionAround(e.step.At)
 	return !slices.ContainsFunc(in.holders[e.double], func(h holder) bool {
 		return h.slot.object != nil || !h.slot.name.Scope.Valid() || functionAround(h.slot.name.Scope) != own
-	}) && !slices.ContainsFunc(in.test.Operations, func(op *graph.Operation) bool { return !op.MockSetup && reaches(op, e.double) })
+	}) && !slices.ContainsFunc(in.test.Operations, func(op *graph.Operation) bool { return !op.Setup && reaches(op, e.double) })
 }
 
 // settlesAtOnce says that a value is certainly not an async function.

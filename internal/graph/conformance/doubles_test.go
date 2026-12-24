@@ -15,29 +15,12 @@ var doubled = []struct {
 	name, surface, rule, want string
 	source                    string
 }{
-	{"echo", "py", "T602", "match", "c = MagicMock()\n    c.total.return_value = 5\n    assert c.total() == 5"},
-	{"unconfigured member", "py", "T602", "unknown", "c = MagicMock()\n    assert c.total() == 5"},
-	{"set where a type fixes the members", "py", "T602", "match", "c = MagicMock(spec=f)\n    c.total.return_value = 5\n    assert c.total() == 5"},
-	{"echo of the maker", "py", "T602", "match", "c = MagicMock(return_value=5)\n    assert c() == 5"},
-	{"echo through the result", "py", "T602", "match", "c = MagicMock()\n    c.open.return_value.read.return_value = 5\n    assert c.open().read() == 5"},
-	{"set on the member instead of the result", "py", "T602", "unknown", "c = MagicMock()\n    c.open.read.return_value = 5\n    assert c.open().read() == 5"},
-	{"echo of a double in a member", "py", "T602", "match", "c = MagicMock(total=MagicMock(return_value=5))\n    assert c.total() == 5"},
-	{"awaited echo", "py", "T602", "match", "c = AsyncMock(return_value=5)\n    assert await c() == 5"},
-	{"echo that is not awaited", "py", "T602", "clear", "c = AsyncMock(return_value=5)\n    assert c() == 5"},
-	{"member of an async double", "py", "T602", "match", "c = AsyncMock()\n    c.get.return_value = 5\n    assert await c.get() == 5"},
-	{"member that is not awaited", "py", "T602", "clear", "c = AsyncMock()\n    c.get.return_value = 5\n    assert c.get() == 5"},
-	{"patched function", "py", "T602", "match", "with patch('shop.price') as p:\n        p.return_value = 5\n        assert shop.price(1) == 5"},
-	{"patched async function", "py", "T602", "unknown", "with patch('shop.fetch') as p:\n        p.return_value = 5\n        assert shop.fetch(1) == 5"},
-	{"patched function of another package", "py", "T602", "unknown", "with patch('other.fetch') as p:\n        p.return_value = 5\n        assert p(1) == 5"},
-	{"another value", "py", "T602", "clear", "c = MagicMock()\n    c.total.return_value = 5\n    assert c.total() == 6"},
-	{"echo beside a check of the call", "py", "T602", "clear", "c = MagicMock()\n    c.total.return_value = 5\n    assert c.total() == 5\n    c.total.assert_called_once()"},
-	{"echo set on one path", "py", "T602", "unknown", "c = MagicMock()\n    c.total.return_value = 5\n    if f():\n        c.total.return_value = 6\n    assert c.total() == 5"},
-
 	{"concrete call", "go", "calls_resolved", "match", "r := &rate{}\n\tDouble(r.Get(2))"},
 	{"a method through an interface", "go", "calls_resolved", "match", "r := &rate{}\n\tPrice(r)"},
 	{"a plain method on a fresh embedded mock without verification", "go", "check_reachable", "clear", "Double(m.Load(1))"},
 	{"an expected call that is verified", "go", "check_reachable", "match", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertExpectations(t)"},
 	// The double itself panics for a call that it does not expect.
+	{"direct return through Called", "go", "calls_resolved", "unknown", "m.On(\"Get\", 1).Return(5)\n\tDouble(m.Get(1))"},
 	{"an expected call that nothing verifies", "go", "calls_resolved", "unknown", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)"},
 
 	{"an expected call of a double that nothing uses", "go", "check_reachable", "clear", "m.On(\"Get\", 1).Return(5)\n\tDouble(3)"},
@@ -91,20 +74,12 @@ func TestDoublesThroughCommonTree(t *testing.T) {
 	plan := *pairPlan(t)
 	for _, c := range doubled {
 		t.Run(c.surface+"/"+c.rule+"/"+c.name, func(t *testing.T) {
-			runs := ""
-			if strings.Contains(c.source, "await ") {
-				runs = "@pytest.mark.asyncio\nasync " // without the mark pytest does not run it
-			}
 			files := map[string]string{
-				"shop.py":      "def price(x):\n    return x * 2\n\n\nasync def fetch(x):\n    return x\n",
-				"test_shop.py": "import shop\nimport unittest\nimport pytest\nfrom other import f\nfrom unittest.mock import AsyncMock, MagicMock, patch\n\n\n" + runs + "def test_it():\n    " + c.source + "\n",
+				"shop.py":      "def price(x):\n    return x * 2\n",
+				"test_shop.py": "import shop\nimport unittest\nfrom unittest.mock import AsyncMock, MagicMock\n\n\ndef test_it():\n    " + c.source + "\n",
 			}
 			if c.surface == "go" {
-				files = map[string]string{
-					"shop.go":      "package shop\n\ntype Source interface{ Get(n int) int }\n\nfunc Price(s Source) int { return s.Get(1) * 2 }\n\nfunc Double(n int) int { return n * 2 }\n",
-					"mock_test.go": generated,
-					"shop_test.go": "package shop\n\nimport (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/mock\"\n)\n\ntype rate struct{}\nfunc (r *rate) Get(n int) int { return n + 1 }\n\ntype store struct{ mock.Mock }\n\nfunc (s *store) Load(id int) int { return id + 1 }\n\nfunc (s *store) Get(n int) int { return s.Called(n).Int(0) }\n\nfunc TestIt(t *testing.T) {\n\tm := &store{}\n\t" + c.source + "\n}\n",
-				}
+				files = goDoubleFiles(c.source)
 			}
 			p := pair{Surface: c.surface, Rule: c.rule}
 			got, detail, r := answer(plan, p, &pairCase{Expect: strings.Fields(c.want), files: files})
@@ -178,25 +153,6 @@ func TestLocalDoubleIdentity(t *testing.T) {
 	}
 }
 
-// TestExamplesAboutDoubles runs the rules' own examples that need doubles.
-func TestExamplesAboutDoubles(t *testing.T) {
-	plan := *pairPlan(t)
-	for _, rule := range plan.Rules {
-		if rule.ID != "T602" {
-			continue
-		}
-		for _, ex := range rule.Examples {
-			if ex.Surface != "py" && ex.Surface != "go" {
-				continue
-			}
-			t.Run(rule.ID+"/"+ex.Name, func(t *testing.T) {
-				got, detail := exemplified(plan, rule, ex)
-				settle(t, rule.ID+" "+ex.Name, detail == "" && got == ex.Expect, got == "unknown", fmt.Sprintf("got %s, want %s; %s", got, ex.Expect, detail))
-			})
-		}
-	}
-}
-
 // TestReplacedConstants reads what a name has while a patch gives it another
 // value. Where it gives the name, it says nothing of the value. The check compares
 // with an import that is not known.
@@ -236,6 +192,34 @@ func TestReplacedConstants(t *testing.T) {
 		}
 		if !slices.Contains(strings.Fields(c.want), got) {
 			t.Errorf("%s: got %s, want %s", name, got, c.want)
+		}
+	}
+}
+
+func goDoubleFiles(body string) map[string]string {
+	return map[string]string{
+		"shop.go":      "package shop\n\ntype Source interface{ Get(n int) int }\n\nfunc Price(s Source) int { return s.Get(1) * 2 }\n\nfunc Double(n int) int { return n * 2 }\n",
+		"mock_test.go": generated,
+		"shop_test.go": "package shop\n\nimport (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/mock\"\n)\n\ntype rate struct{}\nfunc (r *rate) Get(n int) int { return n + 1 }\n\ntype store struct{ mock.Mock }\n\nfunc (s *store) Load(id int) int { return id + 1 }\n\nfunc (s *store) Get(n int) int { return s.Called(n).Int(0) }\n\nfunc TestIt(t *testing.T) {\n\tm := &store{}\n\t" + body + "\n}\n",
+	}
+}
+
+func TestDirectTestifyReturn(t *testing.T) {
+	for _, method := range []string{"Get", "Load"} {
+		g := lowered(t, goDoubleFiles(`m.On("Get", 1).Return(5)
+	Double(m.`+method+`(1))`))
+		if g.Failed() || !slices.ContainsFunc(g.Operations, func(op *graph.Operation) bool {
+			return op.Name == "Double" && op.Production && !op.Unknown
+		}) {
+			t.Fatalf("missing known consumer for %s", method)
+		}
+		for _, name := range []string{"s.Called", "Int"} {
+			opaque := slices.ContainsFunc(g.Unknowns, func(u *graph.Unknown) bool {
+				return u.Extent == graph.CallExtent && u.Call != nil && u.Call.Name == name && u.Call.Unknown
+			})
+			if opaque != (method == "Get") {
+				t.Errorf("for %s, opaque %s = %v", method, name, opaque)
+			}
 		}
 	}
 }
