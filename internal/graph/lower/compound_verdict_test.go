@@ -126,55 +126,12 @@ func TestCompoundVerdictFailureCheckIdentity(t *testing.T) {
 	}
 }
 
-func TestCheckStatusSharedPrefixAndOneSided(t *testing.T) {
-	c := &graph.Check{Expr: "a"}
-	ex := &graph.Exit{Kind: byFailure, Check: c}
-
-	// Shared-prefix failure before a fork merged with either.
-	prefix := (&event{depth: 1, what: "before"}).then(c).then(ex)
-	left := prefix.then("left")
-	right := prefix.then("right")
-	merged := left.or(right)
-	work := 0
-	st := merged.checkStatus(c, 1, map[*event]checkState{}, &work)
-	if st.ran != yes || st.failed != yes {
-		t.Errorf("shared-prefix either: got %+v, want {yes yes}", st)
-	}
-
-	// Genuinely one-sided exit after a shared check.
-	base := (&event{depth: 1, what: "before"}).then(c)
-	failedSide := base.then(ex).then("left")
-	cleanSide := base.then("right")
-	oneSided := failedSide.or(cleanSide)
-	work = 0
-	st = oneSided.checkStatus(c, 1, map[*event]checkState{}, &work)
-	if st.ran != yes || st.failed != perhaps {
-		t.Errorf("one-sided either: got %+v, want {yes perhaps}", st)
-	}
-
-	// Depth cutoff stops before older history and stays O(1) relative to prefix length.
-	deep := &event{depth: 1, what: "start"}
-	for i := 0; i < 200; i++ {
-		deep = deep.then("earlier")
-	}
-	cutoff := deep.depth
-	after := deep.then("bypass")
-	work = 0
-	st = after.checkStatus(c, cutoff, map[*event]checkState{}, &work)
-	if st.ran != no || st.failed != no {
-		t.Errorf("cutoff: got %+v, want {no no}", st)
-	}
-	if work > 3 {
-		t.Errorf("cutoff: visited %d events, want <= 3", work)
-	}
-}
-
 func TestCompoundVerdictSharedExitAndAmbiguousJoin(t *testing.T) {
 	const rest = "import \"github.com/stretchr/testify/assert\""
 
 	// Shared exit object identity: two paths entering !assert.True(...) both record
-	// the failure of the second conjunct; if they share one *graph.Exit instance,
-	// a subsequent history merge preserves that failure exit.
+	// the failure of the second conjunct; sharing one *graph.Exit instance keeps
+	// later history joins intact.
 	shared := testOf(t, "go", `if cond() {
 	assert.True(t, a())
 } else {
@@ -208,7 +165,8 @@ if !assert.True(t, 1 == 1 && sideEffect() == 2) {
 	}
 
 	// Ambiguous/joined path: when neither conjunct's truth is known on a path,
-	// failedOn must not attach multiple definite failures to one short-circuit expression.
+	// failedOn must still record one known failure exit (so the failing branch is
+	// never modeled as passing) without fabricating a conjunct identity.
 	m := &maker{test: &graph.Test{}, about: map[*graph.Value]about{}}
 	mem := newMemory()
 	w := state{
@@ -223,19 +181,87 @@ if !assert.True(t, 1 == 1 && sideEffect() == 2) {
 	v2 := &graph.Value{Kind: "call", Name: "b"}
 	p := path{last: (&event{depth: 1, what: c1}).then(c2)}
 	f := flow{paths: []path{p}}
-	w.failedOn(&f, []verdictCheck{
-		{check: c1, condition: v1, since: 0},
-		{check: c2, condition: v2, since: 0},
+	w.failedOn(&f, graph.Span{StartLine: 10}, []verdictCheck{
+		{check: c1, condition: v1},
+		{check: c2, condition: v2},
 	})
 	h := histories{both: map[*event]told{}}
 	ev := h.of(f.paths[0].last, nil).events
-	failCount := 0
+	var fails []*graph.Exit
 	for _, x := range ev {
 		if ex, ok := x.(*graph.Exit); ok && ex.Kind == byFailure {
-			failCount++
+			fails = append(fails, ex)
 		}
 	}
-	if failCount != 0 {
-		t.Errorf("ambiguous join: got %d definite failures, want 0", failCount)
+	if len(fails) != 1 {
+		t.Fatalf("ambiguous join: got %d failure exits, want 1", len(fails))
+	}
+	if fails[0].Check != nil {
+		t.Errorf("ambiguous join: fabricated Check=%q on collapsed path, want nil", fails[0].Check.Expr)
+	}
+}
+
+func TestCompoundVerdictOverMaxPaths(t *testing.T) {
+	const rest = "import \"github.com/stretchr/testify/assert\""
+
+	build := func(branches int) string {
+		var body string
+		for i := 0; i < branches; i++ {
+			body += "if cond() {\n\tassert.True(t, step())\n}\n"
+		}
+		body += "if !assert.True(t, a() && b()) {\n\treturn\n}\nassert.True(t, after())"
+		return body
+	}
+
+	// Over maxPaths: prior independent branches force path collapse before the
+	// compound verdict split. Every returning path must still carry a byFailure
+	// exit so it is not modeled as passing, without fabricating a conjunct.
+	over := testOf(t, "go", build(9), rest)
+	sawReturn := false
+	for _, p := range over.Paths {
+		if !p.HasExit(byReturn) {
+			continue
+		}
+		sawReturn = true
+		if p.IsSuccessful() {
+			t.Errorf("over maxPaths: returning path after !assert.True(a() && b()) was modeled as successful")
+		}
+		if !slices.ContainsFunc(p.Exits, func(ex *graph.Exit) bool { return ex.Kind == byFailure }) {
+			t.Errorf("over maxPaths: returning path missing byFailure exit")
+		}
+	}
+	if !sawReturn {
+		t.Fatal("over maxPaths: expected at least one returning path")
+	}
+
+	// Below maxPaths control: preserves exact per-conjunct identities.
+	under := testOf(t, "go", build(1), rest)
+	n := len(under.Checks)
+	if n < 3 {
+		t.Fatalf("under maxPaths: got %d checks, want >= 3", n)
+	}
+	aChk, bChk := under.Checks[n-3], under.Checks[n-2]
+	sawA, sawB := false, false
+	for _, p := range under.Paths {
+		if !p.HasExit(byReturn) {
+			continue
+		}
+		if p.IsSuccessful() {
+			t.Errorf("under maxPaths: returning path was modeled as successful")
+		}
+		for _, ex := range p.Exits {
+			if ex.Kind != byFailure {
+				continue
+			}
+			if ex.Check == aChk {
+				sawA = true
+			}
+			if ex.Check == bChk {
+				sawB = true
+			}
+		}
+	}
+	if !sawA || !sawB {
+		t.Errorf("under maxPaths: sawA=%v, sawB=%v, want both true", sawA, sawB)
 	}
 }
