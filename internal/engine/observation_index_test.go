@@ -119,23 +119,24 @@ func TestPossibleWriteCannotProveAConstraint(t *testing.T) {
 	t.Fatal("missing writer")
 }
 
-// A change that leaves the test keeps the observations of the call open, and
-// the reader is told so.
-func TestEscapingEffectIsTheReason(t *testing.T) {
-	const why = "the call may change something that the test does not hold"
+func TestWriteWithUncertainTarget(t *testing.T) {
 	for name, effect := range map[string]*graph.Effect{
-		"escapes":    {Kind: "write", Escapes: true},
-		"no subject": {Kind: "write"},
-		"held":       {Kind: "write", Subject: &graph.Value{Kind: "object"}},
+		"open":       {},
+		"identified": {Subject: &graph.Value{Kind: "object"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			op := &graph.Operation{Name: "lookup", Production: true, Effects: []*graph.Effect{effect}}
-			test := &graph.Test{Name: "test_lookup", Lang: "py", Operations: []*graph.Operation{op}}
+			op := &graph.Operation{Span: graph.Span{Line: 4}, Name: "update", Production: true, Discarded: true, Effects: []*graph.Effect{effect}}
+			path := &graph.Path{Operations: []*graph.Operation{op}}
+			test := &graph.Test{Name: "test_update", Lang: "py", Operations: path.Operations, Paths: []*graph.Path{path}}
 			a := newArena()
 			a.wrap(test)
-			told := slices.ContainsFunc(attributeEntityUnknowns(a, test, inspectItem{kind: "Operation", raw: op}), func(e UnknownEntry) bool { return e.Reason == why })
-			if open := effect.Subject == nil; told != open {
-				t.Errorf("told %v, want %v: %+v", told, open, a.insights(test)[op])
+			gaps := attributeEntityUnknowns(a, test, inspectItem{kind: "Operation", raw: op})
+			open := effect.Subject == nil
+			told := slices.ContainsFunc(gaps, func(e UnknownEntry) bool {
+				return e.Span == op.Span && e.Reason != ""
+			})
+			if a.insights(test)[op].complete() == open || told != open {
+				t.Errorf("target open %t, gaps %v", open, gaps)
 			}
 		})
 	}

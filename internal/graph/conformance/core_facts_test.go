@@ -1208,7 +1208,7 @@ func TestWhatACallWrites(t *testing.T) {
 			var writes []string
 			for _, op := range lowered(t, files).Operations {
 				for _, e := range op.Effects {
-					if e.Escapes {
+					if e.Subject == nil {
 						writes = append(writes, "perhaps")
 					} else {
 						writes = append(writes, e.Subject.Raw)
