@@ -362,3 +362,50 @@ func TestStrictVerdict(t *testing.T) {
 		}
 	}
 }
+
+func TestNumericOperandsInChanges(t *testing.T) {
+	for _, pair := range []struct{ kind, result, other string }{
+		{"complex128", "2i", "3i"},
+		{"float64", "2.5", "3.5"},
+	} {
+		for _, subject := range []string{"x", "value(2)"} {
+			files := func(before bool) map[string]string {
+				result, other := strings.ReplaceAll(pair.result, "i", "j"), strings.ReplaceAll(pair.other, "i", "j")
+				goCheck := "func TestValue(t *testing.T) { x := value(1); if x != " + pair.result + " { t.Fatal() }; "
+				pyCheck := "def test_value():\n    x = value(1)\n    assert x == " + result + "\n"
+				if before {
+					goCheck += "if " + subject + " == " + pair.other + " { t.Fatal() }"
+					pyCheck += "    assert " + subject + " != " + other + "\n"
+				}
+				return map[string]string{
+					"value.go":      "package v\nfunc value(n int) " + pair.kind + " { if n == 1 { return " + pair.result + " }; return 9 }\n",
+					"value_test.go": "package v\nimport \"testing\"\n" + goCheck + "}\n",
+					"value.py":      "def value(n): return " + result + " if n == 1 else 9\n",
+					"test_value.py": "from value import value\n" + pyCheck,
+				}
+			}
+			r := scanRevisions(t, files(true), files(false), "T504")
+			got := map[string]bool{}
+			for _, g := range r.Groups {
+				got[g.Test] = true
+			}
+			for _, name := range []string{"TestValue", "test_value"} {
+				if r.Run.Tests != 2 || got[name] != (subject != "x") {
+					t.Errorf("%s checking %s against %s: %v", name, subject, pair.other, got)
+				}
+			}
+		}
+	}
+	for _, arg := range []string{"2j", "2.5", "x"} {
+		files := func(check string) map[string]string {
+			return map[string]string{
+				"prod.py":      "def bump(n): return n+1\n",
+				"test_bump.py": "from prod import bump\nfrom external import verify\ndef test_value():\n    x = bump(1)\n    verify(" + arg + ")\n    assert x " + check + "\n",
+			}
+		}
+		r := scanRevisions(t, files("== 2"), files("> 0"), "T501")
+		if hasRule(r, "T501") != (arg != "x") {
+			t.Errorf("verify(%s) should block replay only with the result", arg)
+		}
+	}
+}
