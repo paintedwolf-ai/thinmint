@@ -221,15 +221,14 @@ func TestMultiReturnNotSameOrigin(t *testing.T) {
 
 func TestNestedExpectNotInertAndPreservesInnerCheck(t *testing.T) {
 	files := map[string]string{
-		"go.mod": "module example.test/nested\n",
+		"go.mod":  "module example.test/nested\n",
+		"prod.go": "package nested\n\nfunc exists(s string) string { return s }\n",
 		"nested_test.go": `package nested
 
 import (
 	"strings"
 	"testing"
 )
-
-func exists(s string) string { return s }
 
 func checkInner(t *testing.T, s string) string {
 	if s == "" {
