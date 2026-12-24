@@ -105,15 +105,6 @@ func factEligibility(surfaces []string, set *frameworks.Set) (map[string][]strin
 			},
 		},
 		{
-			keys:   []string{"truncating_loop"},
-			reason: "no modeled truncating iterator",
-			holds: func(s string) bool {
-				return hasRow(s, func(r *frameworks.CheckRow, _ *frameworks.Table) bool {
-					return r.Iterates == "shortest"
-				})
-			},
-		},
-		{
 			keys:   []string{"region_kind:handler"},
 			reason: "no modeled exception handler syntax",
 			holds: func(s string) bool {

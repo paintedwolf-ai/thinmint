@@ -143,28 +143,6 @@ func TestExecutionOnlyRespectsExplicitFailure(t *testing.T) {
 	}
 }
 
-func TestT638IgnoresUnreachableEquality(t *testing.T) {
-	loop := "    for got, want in zip(items, [1, 2]):\n        assert got == want\n"
-	for _, tc := range []struct {
-		name, body string
-		reported   bool
-	}{
-		{"live", loop + "    assert items == [1, 2]\n", false},
-		{"dead", loop + "    return\n    assert items == [1, 2]\n", true},
-		{"uninvoked", "    def unused():\n        assert items == [1, 2]\n" + loop, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			r := lossScan(t, nil, map[string]string{
-				"prod.py":     "def collect(x):\n    return [x, x + 1]\n",
-				"test_zip.py": "from prod import collect\ndef test_zip():\n    items = collect(1)\n" + tc.body,
-			})
-			if got := hasRule(r, "T638"); got != tc.reported {
-				t.Errorf("T638 reported=%v, want %v", got, tc.reported)
-			}
-		})
-	}
-}
-
 // Repeated helpers with an unresolved handler merge indistinguishable
 // uncertain routes while keeping a concrete normal path, shared guards, and
 // distinct handler behavior intact without hitting the path limit.

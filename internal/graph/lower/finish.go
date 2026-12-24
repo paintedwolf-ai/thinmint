@@ -38,7 +38,6 @@ func (w *state) finish() {
 		}
 	}
 	w.overBudget()
-	w.test.MarkTruncatingLoops()
 	is := w.skipped()
 	w.test.Skipped = w.test.Skipped || is == yes
 	w.test.MaySkip = !w.test.Skipped && is == perhaps

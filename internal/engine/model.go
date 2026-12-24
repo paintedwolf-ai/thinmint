@@ -117,11 +117,7 @@ func (a *arena) wrap(x any) *node {
 			a.field(n, "subject", v.Operands[0])
 		}
 		if len(v.Operands) > 1 {
-			expected := v.Operands[1]
-			if _, item := graph.MembershipOperands(v); item != nil {
-				expected = item
-			}
-			a.field(n, "expected", expected)
+			a.field(n, "expected", v.Operands[1])
 		}
 		a.field(n, "message", v.Message)
 		if n.Fields["message"] == nil {
@@ -191,13 +187,6 @@ func (a *arena) wrap(x any) *node {
 		n = a.make("Loop", v)
 		a.field(n, "element", v.Element)
 		n.Fields["checks"] = many(a, v.Checks)
-		// Only a loop over several sequences at once has modeled sources.
-		if v.Guard != nil && len(v.Guard.IterSources) > 0 {
-			n.Fields["sources"] = many(a, v.Guard.IterSources)
-		} else {
-			n.Fields["sources"] = []*node{}
-			incomplete(n, "sources")
-		}
 	case *graph.Region:
 		if v == nil {
 			return nil

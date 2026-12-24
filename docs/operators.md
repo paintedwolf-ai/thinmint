@@ -19,7 +19,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `Effect`  subject Value
 - `Exit`  handler_checks []Check, region Region
 - `Family`  cases []Case, pairs []CasePair
-- `Loop`  checks []Check, element Value, sources []Value
+- `Loop`  checks []Check, element Value
 - `LoopVisit`  iterations Count, loop Loop
 - `Loss`  after []ConstraintObservation, before ConstraintObservation
 - `Operation`  arguments []Value, configuration Operation, effects []Effect, observations []ConstraintObservation, results []Value, returned Value
@@ -141,7 +141,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `text(Value)` — Value has statically established text/string type. (unknown when: the value's type is not established) [shown on: go, py]
 - `total(Operation)` — Operation is summarized as returning normally without throwing. (unknown when: callee body or summary is unresolved) [shown on: go, py]
 - `true_literal(Value)` — Value is the boolean literal true. (unknown when: never) [shown on: py]
-- `truncating_loop(Loop)` — Loop zips a dynamic iterable with another sequence without strict length enforcement. (unknown when: never) [shown on: py]
 - `unconditional_exit(Exit)` — Control-flow exit executes unconditionally within its enclosing region. (unknown when: never)
 - `unknown_extent(Unknown, UnknownExtent)` — Unknown entity affects the named scope extent (call, variable, construct, declaration). (unknown when: never) [shown on: go, py]
 - `unknown_reaches(Unknown, Value)` — Unknown entity reaches the given value directly or through value flow. (unknown when: unknown has construct or declaration extent, or target value flow is incomplete)

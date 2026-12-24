@@ -126,52 +126,6 @@ def test_swallow_mock():
 
 	})
 
-	t.Run("T638 ignores dead and uninvoked length checks after routes are built", func(t *testing.T) {
-		deadLen := lossScan(t, nil, map[string]string{
-			"prod.py": "def collect(x):\n    return [x, x + 1]\n",
-			"test_zip.py": `from prod import collect
-def test_dead_len():
-    items = collect(1)
-    for got, want in zip(items, [1, 2]):
-        assert got == want
-    return
-    assert len(items) == 2
-`,
-		})
-		if !hasRule(deadLen, "T638") {
-			t.Fatalf("T638 dead length check: expected T638, got groups=%+v", deadLen.Groups)
-		}
-
-		uninvokedLen := lossScan(t, nil, map[string]string{
-			"prod.py": "def collect(x):\n    return [x, x + 1]\n",
-			"test_zip.py": `from prod import collect
-def test_uninvoked_len():
-    items = collect(1)
-    def unused():
-        assert len(items) == 2
-    for got, want in zip(items, [1, 2]):
-        assert got == want
-`,
-		})
-		if !hasRule(uninvokedLen, "T638") {
-			t.Fatalf("T638 uninvoked length check: expected T638, got groups=%+v", uninvokedLen.Groups)
-		}
-
-		liveLen := lossScan(t, nil, map[string]string{
-			"prod.py": "def collect(x):\n    return [x, x + 1]\n",
-			"test_zip.py": `from prod import collect
-def test_live_len():
-    items = collect(1)
-    assert len(items) == 2
-    for got, want in zip(items, [1, 2]):
-        assert got == want
-`,
-		})
-		if hasRule(liveLen, "T638") {
-			t.Fatalf("T638 live length guard control: expected no T638, got groups=%+v", liveLen.Groups)
-		}
-	})
-
 	t.Run("explicit conditional failure guards, swallowed/return controls, and previously dropped blocks", func(t *testing.T) {
 		clears := []struct {
 			name  string

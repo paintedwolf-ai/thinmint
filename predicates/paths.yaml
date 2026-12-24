@@ -93,17 +93,3 @@ predicates:
                       fact: [check_operator, c, inert]
                   - not:
                       fact: [check_variant, c, expect_type]
-
-  # Does this value depend on something the test obtained by calling code?
-  - name: value.reads_result
-    params: [{t: Test}, {value: Value}]
-    where:
-      exists:
-        from: t.operations
-        as: op
-        where:
-          exists:
-            from: op.results
-            as: result
-            where:
-              fact: [flows_to, result, value]
