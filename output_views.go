@@ -5,15 +5,12 @@ import (
 	"fmt"
 	"io"
 	"net/url"
-	"os"
 	"slices"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
-
-func sarif(r *engine.Report, gated map[string]bool) error { return writeSARIF(os.Stdout, r, gated) }
 
 type properties map[string]any
 
@@ -122,7 +119,7 @@ func sarifResult(g *engine.Group, f engine.Finding, gated map[string]bool, suppr
 	return result
 }
 
-func writeSARIF(w io.Writer, r *engine.Report, gated map[string]bool) error {
+func writeSARIF(w io.Writer, r *engine.Report, gated map[string]bool, gateEnabled bool) error {
 	rules, results := []properties{}, []properties{}
 	seen := map[string]bool{}
 	addRule := func(f engine.Finding) {
@@ -170,7 +167,11 @@ func writeSARIF(w io.Writer, r *engine.Report, gated map[string]bool) error {
 			warn(warning)
 		}
 	}
-	invocation := properties{"executionSuccessful": len(r.Run.Errors) == 0, "toolExecutionNotifications": notices}
+	failure := incomplete(&r.Run, gateEnabled)
+	if failure != nil {
+		notices = append(notices, properties{"level": "error", "message": message(failure.Error())})
+	}
+	invocation := properties{"executionSuccessful": failure == nil, "toolExecutionNotifications": notices}
 	run := properties{"tool": properties{"driver": driver}, "invocations": []properties{invocation}, "results": results, "properties": properties{"analysis": r.Run}}
 	return json.NewEncoder(w).Encode(properties{"version": "2.1.0", "runs": []properties{run}})
 }
