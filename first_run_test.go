@@ -234,10 +234,14 @@ func TestRows(t *testing.T) {
 		if !hasSetup {
 			t.Fatalf("expected assumption for setup at rows_test.go:4 with non-empty reason, got %+v", found[0].Assumed)
 		}
-		var textBuf bytes.Buffer
+		var textBuf, explainBuf bytes.Buffer
 		writeText(&textBuf, r, false, nil)
-		if !strings.Contains(textBuf.String(), "setup") || !strings.Contains(textBuf.String(), "rows_test.go:4") {
-			t.Fatalf("text output missing assumed call:\n%s", textBuf.String())
+		if !strings.Contains(textBuf.String(), "thinmint explain "+found[0].ID) {
+			t.Fatalf("default text output missing explain hint for assumption-backed finding:\n%s", textBuf.String())
+		}
+		writeText(&explainBuf, r, true, nil)
+		if !strings.Contains(explainBuf.String(), "setup") || !strings.Contains(explainBuf.String(), "rows_test.go:4") {
+			t.Fatalf("explain text output missing assumed call:\n%s", explainBuf.String())
 		}
 	})
 

@@ -134,6 +134,34 @@ func TestParent(t *testing.T) {
 	}
 }
 
+func TestThrowingCallExcludedFromPathReturnAssumptions(t *testing.T) {
+	t.Parallel()
+	gt := testOf(t, "py", "try:\n    cli_run()\nexcept Exception:\n    pass\n", "")
+	var sawReturnPath, sawThrowPath bool
+	for _, p := range gt.Paths {
+		hasCaughtThrow := slices.ContainsFunc(p.Exits, func(ex *graph.Exit) bool {
+			return ex != nil && ex.Implicit && ex.Caught && ex.Kind == "throw"
+		})
+		assumesCLIRun := slices.ContainsFunc(p.Assumptions, func(op *graph.Operation) bool {
+			return op != nil && op.Name == "cli_run"
+		})
+		if hasCaughtThrow {
+			sawThrowPath = true
+			if assumesCLIRun {
+				t.Errorf("throwing path must not assume cli_run returned: %+v", p.Assumptions)
+			}
+		} else {
+			sawReturnPath = true
+			if !assumesCLIRun {
+				t.Errorf("normal-return path should assume unknown cli_run returned: %+v", p.Assumptions)
+			}
+		}
+	}
+	if !sawThrowPath || !sawReturnPath {
+		t.Fatalf("expected both throwing and returning paths, got sawThrow=%v sawReturn=%v", sawThrowPath, sawReturnPath)
+	}
+}
+
 func BenchmarkRelianceAdd(b *testing.B) {
 	for _, n := range []int{16, 256, 2048} {
 		b.Run(fmt.Sprintf("n=%d", n), func(b *testing.B) {
