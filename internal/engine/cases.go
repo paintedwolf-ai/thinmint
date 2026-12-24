@@ -7,67 +7,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-func producer(t *graph.Test) *graph.Value {
-	if len(t.Checks) == 0 || len(t.Checks[0].Operands) == 0 {
-		return nil
-	}
-	if v, _, ok := lower(t.Checks[0]); ok && v != nil && v.Origin != nil {
-		return v
-	}
-	return t.Checks[0].Operands[0]
-}
-
-func isolated(t *graph.Test) bool {
-	v := producer(t)
-	if v == nil || len(t.Operations) != 1 || t.Operations[0] != v.Origin || !closedCall(v.Origin) {
-		return false
-	}
-	d, ok := requirements(t)
-	return ok && d.subject == v && len(t.Paths) == 1
-}
-func compareCases(a, b *graph.Test, op string) query.Truth {
-	if !a.Supports(producer(a)) || !b.Supports(producer(b)) {
-		return query.Unknown
-	}
-	x, y := producer(a), producer(b)
-	switch op {
-	case "same_setup":
-		if isolated(a) && isolated(b) {
-			return query.True
-		}
-		return query.Unknown
-	}
-	if x == nil || y == nil || x.Origin == nil || y.Origin == nil {
-		return query.Unknown
-	}
-	switch op {
-	case "same_operation":
-		if x.Origin.Target == "" || y.Origin.Target == "" {
-			return query.Unknown
-		}
-		return truth(x.Origin.Target == y.Origin.Target)
-	case "distinct_inputs":
-		switch equalInputs(x.Origin, y.Origin) {
-		case query.True:
-			return query.False
-		case query.False:
-			return query.True
-		}
-	}
-	return query.Unknown
-}
-func bucket(t *graph.Test) string {
-	v := producer(t)
-	if v == nil || v.Kind != "call" || t.Skipped {
-		return ""
-	}
-	// Resolved scalar calls can appear under aliases. Keep argument
-	// literals out of this key so a family spans distinct inputs.
-	if v.Origin != nil && v.Origin.Production && v.Origin.Target != "" && equalInputs(v.Origin, v.Origin) == query.True {
-		return t.Path + "\x00target\x00" + v.Origin.Target
-	}
-	return t.Path + "\x00" + v.Shape()
-}
 func (edit *change) residual(left, right []*graph.Check) []*graph.Check {
 	counts := map[string]int{}
 	for _, c := range right {

@@ -116,11 +116,8 @@ func repeatedSlice(t *graph.Test, v *graph.Value) (answer, bool) {
 		if successfulSibling(c, v) {
 			continue
 		}
-		x, p, ok := lower(c)
+		x, p, ok := lowerExact(c)
 		if !ok || graph.SizeOf(x) != v || p.op != "equal" || p.want.Kind != "number" || p.want.int() < 2 || p.want.int() > 64 {
-			return answer{}, false
-		}
-		if n, valid := scalarInput(c.Operands[1]); !valid || n != p.want {
 			return answer{}, false
 		}
 		if count > 0 && count != p.want.int() {
@@ -163,16 +160,10 @@ func sequencePasses(t *graph.Test, result *graph.Value, items []answer) query.Tr
 		if successfulSibling(check, result) {
 			continue
 		}
-		value, p, ok := lower(check)
+		value, p, ok := lowerExact(check)
 		if !ok || value.Unknown || value.Killed || len(check.Operands) != 2 {
 			out = query.Unknown
 			continue
-		}
-		if p.want.Kind == "number" {
-			if n, ok := scalarInput(check.Operands[1]); !ok || n != p.want {
-				out = query.Unknown
-				continue
-			}
 		}
 		var step query.Truth
 		switch {

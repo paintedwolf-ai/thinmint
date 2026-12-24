@@ -189,3 +189,72 @@ func TestRevisionReceiversAndPolarity(t *testing.T) {
 		}
 	}
 }
+
+func TestTargetIdentityAcrossRevisions(t *testing.T) {
+	const source = `schema: thinmint.rules/v1
+rules:
+- id: Changed
+  title: Changed target
+  scope: change
+  severity: low
+  claim: admits
+  select:
+    from: change.pairs
+    as: pair
+    where:
+      exists:
+        from: before.operations
+        as: old
+        where:
+          exists:
+            from: after.operations
+            as: new
+            where: {not: {fact: [same_target, old, new]}}
+  witness: revision_pair
+  risk: The test may exercise a different function.
+  advice: Check which call the test makes.
+`
+	plan, err := query.Compile([]query.Source{{Name: "calls.yaml", Data: []byte(source)}}, Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range []string{"go", "py"} {
+		read := func(prefix, name string) *graph.Test {
+			path := "test_read.py"
+			decl := "def " + name + "(x): return x+1\n"
+			files := map[string]string{"lib.py": prefix + decl, path: "from lib import " + name + "\ndef test_read(): assert " + name + "(1)==2\n"}
+			if lang == "go" {
+				path = "read_test.go"
+				files = map[string]string{"read.go": "package p\n" + prefix + "func " + name + "(x int)int{return x+1}\n", path: "package p\nimport \"testing\"\nfunc TestRead(t *testing.T){ if " + name + "(1)!=2{t.Fatal()} }\n"}
+			}
+			idx := index.New(nil, nil)
+			for file, body := range files {
+				if err := idx.Add(file, []byte(body)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			tests := idx.Open().Tests(path)
+			if len(tests) != 1 || len(tests[0].Operations) != 1 || len(tests[0].Checks) != 1 || tests[0].Operations[0].Target == "" {
+				t.Fatalf("%s: expected one resolved call and one check", path)
+			}
+			return tests[0]
+		}
+		before := read("", "bump")
+		for _, after := range []*graph.Test{read("\n", "bump"), read("", "next")} {
+			a := newArena()
+			c, ok := a.delta(before, after)
+			if !ok || c == nil {
+				t.Fatal("missing revision")
+			}
+			roots := a.revision(c)
+			x, y := a.wrap(before.Operations[0]), a.wrap(after.Operations[0])
+			if a.fact("same_target", []any{x, x}) != query.True || a.fact("same_target", []any{y, y}) != query.True || a.fact("same_target", []any{x, y}) != query.Unknown {
+				t.Errorf("%s: target identity should be known only within each revision", lang)
+			}
+			tr, err := plan.TraceRule("Changed", "change", roots, a.fact)
+			if err != nil || len(tr.Bindings) != 1 || tr.Bindings[0].Truth != query.Unknown {
+				t.Fatalf("%s: negated target comparison = %+v (%v)", lang, tr, err)
+			}
+		}
+	}
+}

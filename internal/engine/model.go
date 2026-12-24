@@ -25,7 +25,6 @@ type arena struct {
 	checkOwner map[*graph.Check]*graph.Test
 	answers    map[string]answer
 	n          int
-	limited    bool
 }
 type casePair struct{ a, b *graph.Test }
 type change struct {
@@ -206,12 +205,13 @@ func (a *arena) wrap(x any) *node {
 		n = a.make("Exit", v)
 		a.field(n, "region", v.Region)
 		var handlerChecks []*graph.Check
-		if v.Handler != nil {
-			handlerChecks = v.Handler.Checks
-		} else if v.ExpectedBy != nil {
+		if v.ExpectedBy != nil {
 			handlerChecks = []*graph.Check{v.ExpectedBy}
 		}
 		n.Fields["handler_checks"] = many(a, handlerChecks)
+		if v.MayBeCaught {
+			incomplete(n, "handler_checks")
+		}
 	case *graph.Unknown:
 		if v == nil {
 			return nil
@@ -260,7 +260,6 @@ func (a *arena) wrap(x any) *node {
 		}
 		n.Fields["arguments"], n.Fields["results"] = a.callBindings(v)
 		n.Fields["loops"] = many(a, v.Loops)
-		a.populatePaths(n, v)
 		n.Fields["regions"] = many(a, v.Regions)
 		n.Fields["exits"] = many(a, v.Exits)
 		n.Fields["unknowns"] = many(a, v.Unknowns)
@@ -283,6 +282,7 @@ func (a *arena) wrap(x any) *node {
 				incomplete(inner, "checks")
 			}
 		}
+		a.populatePaths(n, v)
 		populateCheckedOperations(a, n, v)
 	}
 	return n
@@ -342,38 +342,6 @@ func (a *arena) callBindings(t *graph.Test) (args, results []*node) {
 	return args, results
 }
 
-func (a *arena) cases(tests []*graph.Test) ([]*node, []*node) {
-	var cases, pairs []*node
-	for _, t := range tests {
-		c := a.make("Case", &struct{ t *graph.Test }{t})
-		c.Data = t
-		c.Fields["checks"] = many(a, t.Checks)
-		c.Fields["operations"] = many(a, t.Operations)
-		a.insights(t)
-		if !t.ChecksClosed() {
-			incomplete(c, "checks", "operations")
-		}
-		for _, other := range cases {
-			if len(pairs) >= 4096 {
-				a.limited = true
-				break
-			}
-			pair := a.make("CasePair", &casePair{other.Data.(*graph.Test), t})
-			pair.Fields["left"], pair.Fields["right"] = other, c
-			pairs = append(pairs, pair)
-		}
-		cases = append(cases, c)
-	}
-	return cases, pairs
-}
-func (a *arena) family(tests []*graph.Test) *node {
-	n := a.make("Family", &tests)
-	n.Fields["cases"], n.Fields["pairs"] = a.cases(tests)
-	if a.limited {
-		incomplete(n, "pairs")
-	}
-	return n
-}
 func (a *arena) revision(c *change) fields {
 	a.comparison = c
 	n := a.make("Change", c)
@@ -391,7 +359,8 @@ func (a *arena) revision(c *change) fields {
 	if partial {
 		incomplete(n, "losses")
 	}
-	_, n.Fields["pairs"] = a.cases([]*graph.Test{c.before, c.after})
+	pair := a.make("CasePair", &casePair{c.before, c.after})
+	n.Fields["pairs"] = []*node{pair}
 	return fields{"change": n, "before": n.Fields["before"], "after": n.Fields["after"]}
 }
 func deps(v *graph.Value) []*graph.Value {
@@ -418,10 +387,10 @@ func (a *arena) populatePaths(n *node, t *graph.Test) {
 	// A missing call identity or a merged history can hide which path
 	// reached the subject. Otherwise only that call's paths are open.
 	hidden := map[*graph.Operation]bool{}
-	if partial && len(paths) > 0 {
+	if len(paths) > 0 {
 		for _, u := range t.Unknowns {
-			if u.ReachesSubject() {
-				hidden[u.Call] = true
+			if op, ok := u.HiddenCheck(); ok {
+				hidden[op] = true
 			}
 		}
 	}
@@ -434,7 +403,18 @@ func (a *arena) populatePaths(n *node, t *graph.Test) {
 		if len(hidden) > 0 && (hidden[nil] || path.Merged || slices.ContainsFunc(path.Operations, func(op *graph.Operation) bool { return hidden[op] })) {
 			incomplete(p, "checks")
 		}
+		var handlers map[*node][]*node
 		for _, ex := range path.Exits {
+			if ex.Handler != nil {
+				if handlers == nil {
+					handlers = checksByHandler(p)
+				}
+				handler := a.wrap(ex.Handler)
+				a.nodes[ex].Fields["handler_checks"] = handlers[handler]
+				if handler.Incomplete["checks"] {
+					incomplete(a.nodes[ex], "handler_checks")
+				}
+			}
 			if ex.Caught && ex.Check != nil && !seen[ex.Check] {
 				seen[ex.Check] = true
 				checks = append(checks, a.wrap(ex.Check))
@@ -445,6 +425,22 @@ func (a *arena) populatePaths(n *node, t *graph.Test) {
 	if partial {
 		incomplete(n, "caught_checks")
 	}
+}
+
+// EnclosingRegions ends at the nearest handler or cleanup. Reuse that
+// boundary so a nested handler never supplies a check to an outer one.
+func checksByHandler(path *node) map[*node][]*node {
+	by := make(map[*node][]*node)
+	for _, c := range path.Fields["checks"].([]*node) {
+		chain, _ := c.Fields["regions"].([]*node)
+		if len(chain) > 0 {
+			last := chain[len(chain)-1]
+			if last.Data.(*graph.Region).Kind == "handler" {
+				by[last] = append(by[last], c)
+			}
+		}
+	}
+	return by
 }
 
 // modeledPaths are the paths a claim may use. A declaration unknown

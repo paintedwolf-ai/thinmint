@@ -580,34 +580,3 @@ func TestMovedFileKeepsFindingIdentity(t *testing.T) {
 		t.Fatalf("pre-existing finding in moved file must NOT be marked new")
 	}
 }
-
-func TestFamilyIdentitySurvivesDirectSelection(t *testing.T) {
-	files := func(arg string) map[string]string {
-		return map[string]string{
-			"lib.py": "def bump(n):\n    return n + 1\n",
-			"test_fam.py": `from lib import bump
-
-def test_a():
-    assert bump(1) > 0
-
-def test_b():
-    assert bump(` + arg + `) > 0
-`,
-		}
-	}
-	repo := newIdentityRepo(t, files("2"))
-	opts := engine.Options{Rules: []string{"GGROUP"}}
-	before := findingIDs(repo.scan(opts), "GGROUP")
-	if len(before) != 1 {
-		t.Fatalf("expected one full family finding, got %v", before)
-	}
-	repo.replace(files("3"))
-	opts.Base, opts.Direct = "HEAD", true
-	changed := repo.scan(opts)
-	if ids := findingIDs(changed, "GGROUP"); !slices.Equal(ids, before) || changed.Run.Tests != 1 || len(changed.Groups) != 1 || changed.Groups[0].Test != "test_b" {
-		t.Fatalf("expected family %v on test_b only, got %v across %d tests: %+v", before, ids, changed.Run.Tests, changed.Groups)
-	}
-	if changed.IsNewFinding(changed.Groups[0], before[0]) {
-		t.Errorf("editing one argument made family finding %s new", before[0])
-	}
-}

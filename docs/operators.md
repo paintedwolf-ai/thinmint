@@ -5,20 +5,16 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 ## Scopes
 
 - `change`  after Test, before Test, change Change
-- `family`  families []Family, family Family
-- `table`  tables []Family
 - `test`  test Test
 
 ## Types
 
-- `Case`  checks []Check, operations []Operation
-- `CasePair`  left Case, right Case
+- `CasePair`
 - `Change`  added []Check, after Test, before Test, losses []Loss, pairs []CasePair, removed []Check, values []Value
 - `Check`  expected Value, message Value, operands []Value, regions []Region, slice Slice, subject Value
 - `ConstraintObservation`  check Check, expected Value, operation Operation, result Value
 - `Effect`  subject Value
 - `Exit`  handler_checks []Check, region Region
-- `Family`  cases []Case, pairs []CasePair
 - `Loop`  checks []Check, element Value
 - `LoopVisit`  iterations Count, loop Loop
 - `Loss`  after []ConstraintObservation, before ConstraintObservation
@@ -67,12 +63,11 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `contains([]T, T)` — Collection contains the given graph node. (unknown when: collection is incomplete and element is not present) [shown on: go, py]
 - `direct_observation(ConstraintObservation)` — Constraint observation inspects the operation's result directly rather than a derived field. (unknown when: never) [shown on: go, py]
 - `direct_operands(Check)` — Check compares its subject and expected operands directly without wrapper projections. (unknown when: never) [shown on: go]
-- `distinct_inputs(Case, Case)` — Two cases pass distinct literal inputs to their target operation. (unknown when: never)
 - `empty_value(Value)` — Literal is an empty string, zero or false. (unknown when: the value is marked unknown) [shown on: go, py]
 - `equality_branch(Path)` — Path guard compares a value for equality against a constant. (unknown when: guard expression is unmodeled or non-equality branch is ambiguous) [shown on: go, py]
 - `error_result(Value)` — Value occupies a Go result slot declared as error. (unknown when: the value is marked unknown)
 - `establishes(ConstraintObservation, ObservationKind)` — Constraint observation establishes the named observation kind on its target operation. (unknown when: never) [shown on: go, py]
-- `exit_caught(Exit)` — Throw exit is intercepted by a matching exception handler region. (unknown when: never) [shown on: py]
+- `exit_caught(Exit)` — An exit is intercepted before it escapes. (unknown when: a test or region exit can be intercepted on a path) [shown on: py]
 - `exit_check(Exit, Check)` — Throw exit originated from the given assertion check. (unknown when: never) [shown on: py]
 - `exit_kind(Exit, ExitKind)` — Control-flow exit transfers via the named kind (return, throw, fail, skip, break, continue). (unknown when: never) [shown on: go, py]
 - `exit_within_check(Exit, Check)` — Exit span or an enclosing helper call-site span is lexically contained within the check's source span (source-span relation; does not prove same invocation). (unknown when: never)
@@ -91,7 +86,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `literal(Value)` — Value is a known text, integer or boolean literal. (unknown when: the value is marked unknown) [shown on: go, py]
 - `lost_oracle(Check, Check)` — Revised check drops an equality or independent constraint present in the base check. (unknown when: check constraints cannot be lowered) [shown on: go, py]
 - `modeled_check(Check)` — Check is lowered to a modeled non-inert assertion rather than an unmodeled condition. (unknown when: check is an unmodeled condition or inert) [shown on: go, py]
-- `nonexact(Case)` — Case checks admit more than a single exact expected value. (unknown when: case constraints cannot be lowered)
 - `null_literal(Value)` — Value is a null/nil/None/undefined literal. (unknown when: the value is marked unknown) [shown on: go]
 - `number(Value)` — Value has statically established numeric type. (unknown when: the value's type is not established)
 - `observations_complete(Operation)` — Every downstream use of the operation's result is modeled with no unresolved helper receiving it. (unknown when: an unresolved helper receives the operation's result or declaration has construct-wide unknowns) [shown on: go, py]
@@ -111,16 +105,14 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `root_failure(Check)` — Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint. (unknown when: exception type argument binding is unresolved) [shown on: go, py]
 - `same(T, T)` — Two graph nodes have identical canonical identity. (unknown when: one is what the other's place held before code that may have changed it) [shown on: go, py]
 - `same_inputs(Operation, Operation)` — Two operations are invoked with statically equivalent arguments. (unknown when: arguments are unmodeled or non-comparable) [shown on: go, py]
-- `same_operation(Case, Case)` — Two cases invoke the same target operation. (unknown when: never)
-- `same_setup(Case, Case)` — Two cases share identical setup steps. (unknown when: never)
 - `same_span(Check, Check)` — Both checks originate from the same non-empty source span (e.g. separate inlined invocations of the same assertion). (unknown when: never) [shown on: py]
 - `same_spelling(Check)` — Both operands of a binary check have identical source spelling. (unknown when: never) [shown on: py]
 - `same_state(Operation, Operation)` — Two operations execute under the same modeled receiver/setup state. (unknown when: intervening mutations or unresolved calls obscure state) [shown on: go, py]
-- `same_target(Operation, Operation)` — Two operations resolve to the same callee symbol. (unknown when: either callee is unresolved) [shown on: go, py]
+- `same_target(Operation, Operation)` — Two operations resolve to the same callee symbol. (unknown when: either callee is unresolved or the calls are not known to belong to the same snapshot) [shown on: go, py]
 - `same_value(Value, Value)` — Both values denote the same statically known constant or binding. (unknown when: the first value is unknown or distinct values cannot both be read as literals) [shown on: go, py]
 - `single_operand(Check)` — Check has exactly one modeled operand. (unknown when: never) [shown on: go, py]
 - `size(Value)` — Value is the length or size projection of a collection or string. (unknown when: size projection receiver or standard binding cannot be established) [shown on: go, py]
-- `skipped(Test)` — Test declaration is unconditionally marked skipped. (unknown when: never) [shown on: go, py]
+- `skipped(Test)` — The runner skips the test or every modeled path skips it. (unknown when: a skip is conditional or path analysis cannot settle it) [shown on: go, py]
 - `testing_handle(Value)` — Value is a resolved framework testing handle parameter (such as *testing.T). (unknown when: never)
 - `text(Value)` — Value has statically established text/string type. (unknown when: the value's type is not established) [shown on: go, py]
 - `total(Operation)` — Operation is summarized as returning normally without throwing. (unknown when: callee body or summary is unresolved) [shown on: go, py]
@@ -132,7 +124,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 
 ## Witnesses and allowed subjects
 
-- `case_matrix(Case, CasePair, Family)`
 - `effect_trace(Operation, Effect)`
 - `feasible_path(Path, Check)`
 - `observation_trace(ConstraintObservation)`
