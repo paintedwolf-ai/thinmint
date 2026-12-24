@@ -132,9 +132,15 @@ func (c call) answering() (*graph.Value, bool) {
 	if replaced == yes {
 		replaced = c.reached(v.Origin, start, gaps)
 	}
-	made := slices.IndexFunc(in, func(d *double) bool { return d.value == is })
+	// Prefer a fresh registration of the same object. Another owner can
+	// also restore an object whose registration was consumed.
+	made := slices.IndexFunc(in, func(d *double) bool { return d.value == is && !d.ended(c.now.env) })
+	if sure && made < 0 {
+		made = slices.IndexFunc(in, func(d *double) bool { return d.value == is })
+	}
 	for i, d := range in {
 		switch r := d.made.Replacement; {
+		case i != made && d.absent(c.now):
 		case c.byProduction(): // it helps what the test calls, and is not that itself
 		case replaced == perhaps || replaced == yes && made < 0:
 			r.Possible = append(r.Possible, v.Origin)
@@ -280,6 +286,20 @@ func (c call) unclear(v *graph.Value, reason string) {
 	c.unknown(unknown{reason: reason, at: c.at, extent: graph.CallExtent, call: v.Origin, reach: reach, mayCheck: true, mayExit: true})
 }
 
+// A restored object can outlive its undo registration.
+func (d *double) absent(f flow) bool {
+	if !d.ended(f.env) {
+		return false
+	}
+	v := f.env.get(d.at)
+	for i := range f.paths {
+		if is := f.paths[i].on(v); is == d.value || is != nil && is.Kind == graph.JoinKind {
+			return false
+		}
+	}
+	return true
+}
+
 // mayBeAnswered notes a call that is not resolved while a double stands. It may
 // call what was replaced, by a name of its own or in a function it is given.
 func (c call) mayBeAnswered(op *graph.Operation, reach []*graph.Value) {
@@ -289,6 +309,9 @@ func (c call) mayBeAnswered(op *graph.Operation, reach []*graph.Value) {
 		return
 	}
 	for _, d := range c.standing.begun {
+		if d.absent(c.now) {
+			continue
+		}
 		if is, sure := c.settled(c.now.env.get(d.at)); !sure || is == d.value {
 			d.made.Replacement.Possible = append(d.made.Replacement.Possible, op)
 		}
