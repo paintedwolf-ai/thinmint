@@ -782,7 +782,7 @@ func (u *Unknown) reachesSubject() bool {
 
 func literal(v *Value) bool {
 	switch v.Kind {
-	case "number", "text", "bool", "null":
+	case "number", "imaginary", "text", "bool", "null":
 		return len(v.Args) == 0 && len(v.Deps) == 0
 	}
 	return false
