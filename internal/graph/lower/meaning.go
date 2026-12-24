@@ -119,7 +119,7 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 			negated = !negated
 		}
 	}
-	c.Kind, c.Variant, c.Original = string(kind), "", nil
+	c.Kind, c.Variant = string(kind), ""
 	if negated {
 		c.Variant = "negated"
 	}
@@ -130,10 +130,11 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 	plain := !slices.ContainsFunc(s.Compares, func(by frameworks.Comparison) bool {
 		return !w.plainly(by, subject) || slices.ContainsFunc(operands, func(v *graph.Value) bool { return !w.plainly(by, v) })
 	})
-	if !plain && !tolerant(c, s, subject, operands) {
+	c.Original = w.writtenAs(s, subject, operands)
+	hasTolerance := slices.ContainsFunc(s.Operands, func(o checks.Operand) bool { return o.Role == frameworks.AsTolerance })
+	if (!plain || hasTolerance) && !tolerant(c, s, subject, operands) {
 		c.Kind = "condition"
 	}
-	c.Original = w.writtenAs(s, subject, operands)
 	excludesNull(c)
 }
 

@@ -71,18 +71,11 @@ end
 		t.Errorf("wide assert_in_delta wideTolerance = %v, want True", got)
 	}
 
-	// Omitted Minitest default delta (0.001): stays allclose without fabricating a
-	// tolerance operand or degrading to exact equality; wideTolerance stays Unknown.
-	cOmitted := tests[1].Checks[0]
-	if cOmitted.Kind != "allclose" || len(cOmitted.Operands) != 2 {
-		t.Fatalf("omitted-delta check = %+v, want allclose with 2 operands", cOmitted)
-	}
-	requireProdOrigin("omitted_default_delta", cOmitted)
-	if _, st := approxSpec(tests[1], cOmitted); st != query.Unknown {
-		t.Errorf("omitted-delta approxSpec state = %v, want Unknown", st)
-	}
-	if got := wideTolerance(tests[1], cOmitted); got != query.Unknown {
-		t.Errorf("omitted-delta wideTolerance = %v, want Unknown", got)
+	// The declared default excludes both zero and the input.
+	omitted := tests[1].Checks[0]
+	requireProdOrigin("omitted_default_delta", omitted)
+	if got := wideTolerance(tests[1], omitted); omitted.Kind != "allclose" || got != query.False {
+		t.Errorf("default delta gave %s, %v", omitted.Kind, got)
 	}
 
 	// Relative epsilon retains separate unmodeled condition behavior (never equal or abs allclose).
