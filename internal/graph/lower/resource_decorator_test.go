@@ -173,8 +173,11 @@ func TestAnnotatedDecoratorSoundness(t *testing.T) {
 
 	cmTest := testOf(t, "py", "with open_it() as got:\n    assert got",
 		"from contextlib import contextmanager\n@contextmanager\ndef open_it():\n    yield 0")
-	if len(cmTest.Checks) != 1 || cmTest.Checks[0].Operands[0].Kind != "opened" || !cmTest.Checks[0].Operands[0].Unknown {
-		t.Errorf("resolved @contextmanager: got %d checks, operand=%+v, want opened+unknown", len(cmTest.Checks), cmTest.Checks[0].Operands[0])
+	if len(cmTest.Checks) != 1 || len(cmTest.Checks[0].Operands) == 0 {
+		t.Fatalf("resolved @contextmanager: got %d checks, want 1 with operand", len(cmTest.Checks))
+	}
+	if op := cmTest.Checks[0].Operands[0]; op.Kind != "opened" || !op.Unknown {
+		t.Errorf("resolved @contextmanager: operand=%+v, want opened+unknown", op)
 	}
 
 	for name, rest := range map[string]string{
@@ -185,8 +188,11 @@ func TestAnnotatedDecoratorSoundness(t *testing.T) {
 		"ordinary resource row @nullcontext": "from contextlib import nullcontext\n@nullcontext\ndef open_it():\n    yield 0",
 	} {
 		gt := testOf(t, "py", "got = open_it()\nassert got", rest)
-		if len(gt.Checks) != 1 || gt.Checks[0].Operands[0].AlwaysTruthy {
-			t.Errorf("%s on generator: AlwaysTruthy=%v, want false (opaque)", name, gt.Checks[0].Operands[0].AlwaysTruthy)
+		if len(gt.Checks) != 1 || len(gt.Checks[0].Operands) == 0 {
+			t.Fatalf("%s on generator: got %d checks, want 1 with operand", name, len(gt.Checks))
+		}
+		if gt.Checks[0].Operands[0].AlwaysTruthy {
+			t.Errorf("%s on generator: AlwaysTruthy=true, want false (opaque)", name)
 		}
 	}
 
@@ -198,8 +204,11 @@ func TestAnnotatedDecoratorSoundness(t *testing.T) {
 
 	plainGen := testOf(t, "py", "got = open_it()\nassert got",
 		"def open_it():\n    yield 0")
-	if len(plainGen.Checks) != 1 || !plainGen.Checks[0].Operands[0].AlwaysTruthy {
-		t.Errorf("undecorated generator: AlwaysTruthy=%v, want true (postponed generator)", plainGen.Checks[0].Operands[0].AlwaysTruthy)
+	if len(plainGen.Checks) != 1 || len(plainGen.Checks[0].Operands) == 0 {
+		t.Fatalf("undecorated generator: got %d checks, want 1 with operand", len(plainGen.Checks))
+	}
+	if !plainGen.Checks[0].Operands[0].AlwaysTruthy {
+		t.Errorf("undecorated generator: AlwaysTruthy=false, want true (postponed generator)")
 	}
 
 	// Bare @functools.wraps returns a partial rather than the target function,
@@ -245,6 +254,48 @@ func TestResourceExitSuppressionControls(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			rest := "cond = False\nclass Q:\n    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        " + tc.exitBody
 			gt := testOf(t, "py", "assert 1 == 1\nwith Q():\n    raise ValueError()\nassert 2 == 2", rest)
+			if len(gt.Checks) != 2 {
+				t.Fatalf("got %d checks, want 2", len(gt.Checks))
+			}
+			if on, known := gt.OnModeledPath(gt.Checks[0]); !on || !known {
+				t.Errorf("pre-block check: on=%v known=%v, want true, true", on, known)
+			}
+			if on, known := gt.OnModeledPath(gt.Checks[1]); on != tc.wantAfterOn || known != tc.wantAfterKnow {
+				t.Errorf("post-block check: on=%v known=%v, want %v, %v", on, known, tc.wantAfterOn, tc.wantAfterKnow)
+			}
+		})
+	}
+
+	// An __exit__ that independently raises after a normal body makes a
+	// following check unreachable while keeping the preceding check modeled,
+	// paired with a normal cleanup control; builtin open(...) propagates body
+	// exceptions rather than suppressing them.
+	for _, tc := range []struct {
+		name, body, rest string
+		wantAfterOn      bool
+		wantAfterKnow    bool
+	}{
+		{
+			"cleanup raises independently",
+			"assert 1 == 1\nwith Q():\n    pass\nassert 2 == 2",
+			"class Q:\n    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        raise RuntimeError()",
+			false, true,
+		},
+		{
+			"normal cleanup control",
+			"assert 1 == 1\nwith Q():\n    pass\nassert 2 == 2",
+			"class Q:\n    def __enter__(self):\n        return self\n    def __exit__(self, *a):\n        pass",
+			true, true,
+		},
+		{
+			"builtin open propagates body failure",
+			"assert 1 == 1\nwith open('a'):\n    raise ValueError()\nassert 2 == 2",
+			"",
+			false, true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gt := testOf(t, "py", tc.body, tc.rest)
 			if len(gt.Checks) != 2 {
 				t.Fatalf("got %d checks, want 2", len(gt.Checks))
 			}
