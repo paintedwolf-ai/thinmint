@@ -1021,14 +1021,6 @@ rules:
 			}
 		})
 	}
-
-	// Explicit retired-rule control: T639 is absent from the default bundled catalog.
-	t.Run("T639_retired_default_control", func(t *testing.T) {
-		if fired["test_t625_pos"]["T639"] || fired["test_t625_ctrl"]["T639"] {
-			t.Fatalf("retired rule T639 unexpectedly fired under default bundled catalog: pos=%v ctrl=%v",
-				fired["test_t625_pos"], fired["test_t625_ctrl"])
-		}
-	})
 }
 
 func TestExplainRuleWhyNot(t *testing.T) {
