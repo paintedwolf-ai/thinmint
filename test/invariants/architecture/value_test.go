@@ -20,9 +20,9 @@ func TestValueFactWriters(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c := snibtest.Fixture(t, invariants.Layout, "", map[string]string{
 				"internal/graph/model.go": `package graph
-type ValueSemantics struct{ Known bool }
-type ValueMutation struct{ Live, Saved bool }
-type Value struct{ ValueSemantics; ValueMutation; Label string }
+type Metadata struct{ Known bool; State }
+type State struct{ Live, Saved bool }
+type Value struct{ Metadata; Label string }
 `,
 				"internal/graph/model_test.go": `package graph
 func setForTest(v *Value) { v.Saved = true }
@@ -31,7 +31,7 @@ func setForTest(v *Value) { v.Saved = true }
 import "example.com/fixture/internal/graph"
 type local struct{ Saved bool }
 func put(other *local) bool {
-	v := graph.Value{Label: "id", ValueSemantics: graph.ValueSemantics{Known: true}}
+	v := graph.Value{Label: "id", Metadata: graph.Metadata{Known: true}}
 	v.Live, ` + tc.target + `.Saved = true, false
 	return v.Saved
 }
@@ -41,7 +41,7 @@ func put(other *local) bool {
 			result := invariants.Evaluate(c, rule)
 			snibtest.Expect(t, result, tc.want, 1)
 			if tc.want == snibtest.Violates {
-				snibtest.ExpectSite(t, result.Violations, "internal/graph/model.go", 3, "ValueMutation.Saved")
+				snibtest.ExpectSite(t, result.Violations, "internal/graph/model.go", 3, "State.Saved")
 			}
 		})
 	}

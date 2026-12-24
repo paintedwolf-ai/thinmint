@@ -411,8 +411,6 @@ var Family = invariants.Family{
 			Claim: "Each fact stored on every graph value has a direct production assignment or keyed initializer.",
 			Anchors: []invariants.Anchor{
 				invariants.Decl("internal/graph", "Value"),
-				invariants.Decl("internal/graph", "ValueSemantics"),
-				invariants.Decl("internal/graph", "ValueMutation"),
 			},
 			Check: checkValueWriters,
 		},
