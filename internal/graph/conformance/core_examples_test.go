@@ -164,18 +164,18 @@ rules:
     from: test.checks
     as: c
     where:
-      fact: [check_operator, c, equal]
+      fact: [check_operator, c, ge]
   witness: source_span
   risk: probe
   advice: probe
   examples:
-  - name: unmodeled_check
+  - name: negated_float_order
     surface: py
     expect: unknown
     files:
       test_u.py: |
         def test_u(x):
-            assert check_custom(x)
+            assert not (x < 1.0)
 - id: P_NEG_OP
   title: Negated operator probe
   scope: test
@@ -186,18 +186,18 @@ rules:
     as: c
     where:
       not:
-        fact: [check_operator, c, equal]
+        fact: [check_operator, c, ge]
   witness: source_span
   risk: probe
   advice: probe
   examples:
-  - name: unmodeled_check
+  - name: negated_float_order
     surface: py
     expect: unknown
     files:
       test_u.py: |
         def test_u(x):
-            assert check_custom(x)
+            assert not (x < 1.0)
 - id: P_POS_ROOT
   title: Positive root failure probe
   scope: test
