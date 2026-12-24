@@ -35,28 +35,28 @@ func TestReviewRespectsEvaluatedIdentity(t *testing.T) {
 	}
 }
 
-func TestSettledFactThreeValued(t *testing.T) {
+func TestRegionKindThreeValuedNegation(t *testing.T) {
 	a := newArena()
-	joined := &graph.Region{Kind: "detached", Settled: true}
-	unsettled := &graph.Region{Kind: "detached", Settled: false}
-	uncertain := &graph.Region{Kind: "detached", Settled: false, SettledUnknown: true}
+	branch := &graph.Region{Kind: "branch"}
+	body := &graph.Region{Kind: "body"}
+	uncertain := &graph.Region{Kind: "body", MayBe: "branch"}
 
-	if got := a.fact("settled", []any{a.wrap(joined)}); got != query.True {
-		t.Fatalf("settled(joined) = %v, want True", got)
+	if got := a.fact("region_kind", []any{a.wrap(branch), "branch"}); got != query.True {
+		t.Fatalf("region_kind(branch, branch) = %v, want True", got)
 	}
-	if got := a.fact("settled", []any{a.wrap(unsettled)}); got != query.False {
-		t.Fatalf("settled(unsettled) = %v, want False", got)
+	if got := a.fact("region_kind", []any{a.wrap(body), "branch"}); got != query.False {
+		t.Fatalf("region_kind(body, branch) = %v, want False", got)
 	}
-	if got := a.fact("settled", []any{a.wrap(uncertain)}); got != query.Unknown {
-		t.Fatalf("settled(uncertain) = %v, want Unknown", got)
+	if got := a.fact("region_kind", []any{a.wrap(uncertain), "branch"}); got != query.Unknown {
+		t.Fatalf("region_kind(uncertain, branch) = %v, want Unknown", got)
 	}
 
 	plan, err := query.Compile([]query.Source{{
-		Name: "settled_probe.yaml",
+		Name: "region_kind_probe.yaml",
 		Data: []byte(`schema: thinmint.rules/v1
 rules:
 - id: P_POS
-  title: settled positive
+  title: region_kind positive
   scope: test
   severity: low
   claim: cannot_fail
@@ -68,12 +68,12 @@ rules:
         from: test.regions
         as: r
         where:
-          fact: [settled, r]
+          fact: [region_kind, r, branch]
   witness: source_span
   risk: probe
   advice: probe
 - id: P_NEG
-  title: settled negated
+  title: region_kind negated
   scope: test
   severity: low
   claim: cannot_fail
@@ -86,7 +86,7 @@ rules:
         as: r
         where:
           not:
-            fact: [settled, r]
+            fact: [region_kind, r, branch]
   witness: source_span
   risk: probe
   advice: probe
@@ -110,11 +110,11 @@ rules:
 		}
 		return pos, neg
 	}
-	if pos, neg := evalOne(joined); !pos || neg {
-		t.Fatalf("joined: pos=%v neg=%v, want true/false", pos, neg)
+	if pos, neg := evalOne(branch); !pos || neg {
+		t.Fatalf("branch: pos=%v neg=%v, want true/false", pos, neg)
 	}
-	if pos, neg := evalOne(unsettled); pos || !neg {
-		t.Fatalf("unsettled: pos=%v neg=%v, want false/true", pos, neg)
+	if pos, neg := evalOne(body); pos || !neg {
+		t.Fatalf("body: pos=%v neg=%v, want false/true", pos, neg)
 	}
 	if pos, neg := evalOne(uncertain); pos || neg {
 		t.Fatalf("uncertain: pos=%v neg=%v, want false/false (abstain under both polarities)", pos, neg)
