@@ -5,6 +5,7 @@ pairs:
   settled: "Only a direct branch on the result supports this claim."
   positive:
     expect: [match]
+    value: 'branch n != 0 = false, no modeled checks'
   control:
     expect: [clear]
 -- go/positive/a.go --
@@ -17,10 +18,10 @@ package a
 import "testing"
 
 func TestA(t *testing.T) {
- n := compute(1)
- if n != 0 {
-  if n != 2 { t.Fatal() }
- }
+	n := compute(1)
+	if n != 0 {
+		if n != 2 { t.Fatal() }
+	}
 }
 -- go/control/a.go --
 package a

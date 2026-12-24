@@ -6,7 +6,7 @@ A formatter returns text and an error. Its test checks the error, then searches 
 
 Each check has a slice covering its operands and controls. Assignments preserve binding identity. Repeated calls can yield distinct values.
 
-The query language exposes `values` (including the roots), `leaves` (values with no further modeled dependencies), and `operations` (contributing calls) on each slice. Edges follow arguments and dependencies, including supported receivers and returned values. A leaf can be an external input. Use `literal` to require a known scalar. Check `c.controls` directly to distinguish the guard from its branch. A result that decides whether an assertion runs can matter even when neither operand reads it.
+The query language exposes `values` (including the roots), `leaves` (values with no further modeled dependencies), and `operations` (contributing calls) on each slice. Edges follow arguments and dependencies, including supported receivers and returned values. A leaf can be an external input. Use `literal` to require a known scalar. Use `has_controls` to ask whether a condition guards the check. A result that decides whether an assertion runs can matter even when neither operand reads it.
 
 Use the [slice predicates](../predicates/slices.yaml) to ask whether an operation contributes to the subject independently of the expectation. The [operator reference](operators.md) lists the available relationships. Use `test.subjects` to iterate unique checked bindings when selecting a result. This avoids revisiting every intermediate value for every check.
 

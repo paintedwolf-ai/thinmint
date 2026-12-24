@@ -4,6 +4,7 @@ pairs:
   rule: T622
   positive:
     expect: [match]
+    value: 'branch value != "fast" = false, no modeled checks'
   control:
     expect: [clear]
   unknown:
@@ -12,6 +13,7 @@ pairs:
   rule: T622
   positive:
     expect: [match]
+    value: 'branch value != "fast" = false, no modeled checks'
   control:
     expect: [clear]
   unknown:
@@ -27,15 +29,19 @@ def test_a():
     value = mode()
     if value != "fast":
         assert value == "safe"
+-- py/control/mode.py --
+def mode():
+    return "safe"
 -- py/control/test_a.py --
 import os
-import sys
+from mode import mode
 
 
 def test_a():
-    if sys.platform == "win32" or os.environ["MODE"] == "fast":
+    value = mode()
+    if os.environ.get("MODE") == "fast":
         return
-    assert compute() == 1
+    assert value == "safe"
 -- py/unknown/test_a.py --
 from settings import mode
 
@@ -59,6 +65,10 @@ func TestA(t *testing.T) {
         if value != "safe" { t.Fatal() }
     }
 }
+-- go/control/mode.go --
+package a
+
+func mode() string { return "safe" }
 -- go/control/a_test.go --
 package a
 
@@ -68,10 +78,11 @@ import (
 )
 
 func TestA(t *testing.T) {
+    value := mode()
     if os.Getenv("MODE") == "fast" {
         return
     }
-    if compute() != 1 {
+    if value != "safe" {
         t.Fatal()
     }
 }
