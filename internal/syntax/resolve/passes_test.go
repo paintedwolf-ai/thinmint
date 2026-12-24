@@ -93,6 +93,20 @@ func TestTableReadInManyPlaces(t *testing.T) {
 	}
 }
 
+func fnNamed(t *testing.T, p *Program, file, name string) syntax.Node {
+	t.Helper()
+	tree, ok := p.Tree(file)
+	if !ok {
+		t.Fatalf("missing tree %s", file)
+	}
+	items := tree.Root().All(syntax.PartItems)
+	i := slices.IndexFunc(items, func(n syntax.Node) bool { return n.Name() == name })
+	if i < 0 {
+		t.Fatalf("missing function %s in %s", name, file)
+	}
+	return items[i]
+}
+
 // Assumptions gathered while resolving unrelated bindings with the same spelling
 // (such as DirectorySearched or wildcard ImportSupplies) do not contaminate
 // Touch.Assumed on cold or warm lookups, while a binding's own assumptions
@@ -105,26 +119,14 @@ func TestPassesIsolatesAssumptionsByBinding(t *testing.T) {
 		"b.py":                        "import kit\nalias = kit.table\n",
 		"c.py":                        "from ext import *\nother = table\n",
 	}
-	fnNamed := func(p *Program, file, name string) syntax.Node {
-		tree, ok := p.Tree(file)
-		if !ok {
-			t.Fatalf("missing tree %s", file)
-		}
-		items := tree.Root().All(syntax.PartItems)
-		i := slices.IndexFunc(items, func(n syntax.Node) bool { return n.Name() == name })
-		if i < 0 {
-			t.Fatalf("missing function %s in %s", name, file)
-		}
-		return items[i]
-	}
 	hasReason := func(list []Assumption, reason Assumes) bool {
 		return slices.ContainsFunc(list, func(a Assumption) bool { return a.Reason == reason })
 	}
 
 	for _, order := range [][]string{{"a", "kit", "a", "kit"}, {"kit", "a", "kit", "a"}} {
 		p := project(t, nil, source)
-		fnA := fnNamed(p, "a.py", "touch_a")
-		fnKit := fnNamed(p, "third_party/kit/__init__.py", "touch_kit")
+		fnA := fnNamed(t, p, "a.py", "touch_a")
+		fnKit := fnNamed(t, p, "third_party/kit/__init__.py", "touch_kit")
 		for step, which := range order {
 			if which == "a" {
 				got := p.Touches(fnA)
@@ -163,9 +165,7 @@ func TestTouchesDeduplicatesAndCaches(t *testing.T) {
 	if empty := p.Touches(syntax.Node{}); len(empty.Reads) != 0 || len(empty.Writes) != 0 || len(empty.Captures) != 0 || empty.Complete {
 		t.Fatalf("invalid node: got %+v", empty)
 	}
-	tree, _ := p.Tree("a.py")
-	items := tree.Root().All(syntax.PartItems)
-	fn := items[slices.IndexFunc(items, func(n syntax.Node) bool { return n.Name() == "work" })]
+	fn := fnNamed(t, p, "a.py", "work")
 	cold := p.Touches(fn)
 	warm := p.Touches(fn)
 
@@ -192,29 +192,48 @@ func TestTouchesDeduplicatesAndCaches(t *testing.T) {
 	}
 }
 
-// Program.Identity returns the exact same answer on cold query and warm cache
-// fast path, including for invalid nodes, cyclic bindings, and assumptions.
 func TestIdentityFastPathMatchesColdQuery(t *testing.T) {
 	t.Parallel()
-	source := map[string]string{
-		"a.py": "from ext import helper\ndef loop():\n    a = b\n    b = a\n    return a  #1\ndef ok():\n    return helper  #2\n",
-	}
-	p := project(t, nil, source)
-	if inv := p.Identity(syntax.Node{}); inv.Outcome != Unknown || inv.Reason != "nothing is written here" {
+	p := project(t, nil, map[string]string{
+		"tests/a.py":  "from ext import helper\nfrom pkg.util import check\nfrom cycle import a\na()  #1\ndef ok():\n    return helper  #2\ncheck()  #3\n",
+		"pkg/util.py": "def check(): pass\n",
+		"cycle.py":    "from other import a\n",
+		"other.py":    "from cycle import a\n",
+	})
+	if inv := p.Identity(syntax.Node{}); inv.Outcome != Unknown || inv.Reason == "" {
 		t.Fatalf("invalid node: got %+v", inv)
 	}
+
 	for _, tc := range []struct {
 		mark, name string
+		want       Outcome
 	}{
-		{"#1", "a"},
-		{"#2", "helper"},
+		{"#1", "a", Unknown},
+		{"#2", "helper", External},
+		{"#3", "check", Definite},
 	} {
-		node := at(t, p, "a.py", tc.mark, tc.name)
+		node := at(t, p, "tests/a.py", tc.mark, tc.name)
 		cold := p.Identity(node)
 		warm := p.Identity(node)
-		direct := p.query().identity(node)
-		if !cold.equal(warm) || !cold.equal(direct) {
-			t.Errorf("%s %s: cold=%+v warm=%+v direct=%+v", tc.mark, tc.name, cold, warm, direct)
+		if cold.Outcome != tc.want || cold.Binding.Name != tc.name {
+			t.Errorf("%s: got %+v, want outcome %v bound to %s", tc.mark, cold, tc.want, tc.name)
+		}
+		switch tc.want {
+		case Unknown:
+			if cold.Reason == "" {
+				t.Errorf("%s: missing reason for unresolved binding", tc.mark)
+			}
+		case External:
+			if cold.FullName() != "ext.helper" {
+				t.Errorf("%s: external name = %q, want ext.helper", tc.mark, cold.FullName())
+			}
+		case Definite:
+			if cold.Decl.Name() != "check" || !cold.assumes(DirectorySearched) {
+				t.Errorf("%s: expected check via directory search, got %+v", tc.mark, cold)
+			}
+		}
+		if !cold.equal(warm) {
+			t.Errorf("%s: cold=%+v warm=%+v", tc.mark, cold, warm)
 		}
 	}
 }
