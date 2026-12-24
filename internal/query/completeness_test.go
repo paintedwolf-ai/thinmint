@@ -192,6 +192,7 @@ func TestFailedObligationsStayUnknown(t *testing.T) {
 		{"proven conjunct", "", "{all: [{complete: test}, {fact: [weak, x]}]}", []*Node{gap}, weak, Unknown},
 		{"about refuted", "checks", "{fact: [weak, x]}", []*Node{gap}, strong, False},
 		{"about withheld", "checks", "{fact: [weak, x]}", []*Node{gap}, weak, Unknown},
+		{"later gap", "checks", "{fact: [weak, x]}", []*Node{handle, gap}, weak, Unknown},
 		{"about satisfied", "checks", "{fact: [weak, x]}", []*Node{handle}, weak, True},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -220,7 +221,7 @@ func TestFailedObligationsStayUnknown(t *testing.T) {
 			if all := plan.Eval("test", roots, fact); answer(all) != tc.want || answer(one) != tc.want || trace.Bindings[0].Truth != tc.want {
 				t.Fatalf("scan %s, rule %s, trace %s, want %s", answer(all), answer(one), trace.Bindings[0].Truth, tc.want)
 			}
-			if cause := trace.Bindings[0].Decisive; tc.want == Unknown && (cause == nil || cause.Op != "unknown_extent" || cause.Args[0] != tc.unknowns[0].ID) {
+			if cause := trace.Bindings[0].Decisive; tc.want == Unknown && (cause == nil || cause.Op != "unknown_extent" || cause.Args[0] != gap.ID || cause.Truth != True) {
 				t.Fatalf("cause %+v, want the unknown that blocks the obligation", cause)
 			}
 		})
