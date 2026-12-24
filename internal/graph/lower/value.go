@@ -4,7 +4,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
@@ -350,9 +352,53 @@ func (w *state) importedLate(id resolve.Identity) bool {
 	})
 }
 
+// annotationRow returns the framework row for annotation a, if any.
+func (w *state) annotationRow(a syntax.Node) *frameworks.CheckRow {
+	value := a.One(syntax.PartValue)
+	if !value.Valid() {
+		return nil
+	}
+	named := value
+	if value.Kind() == syntax.Call {
+		named = value.One(syntax.PartCallee)
+	}
+	return w.Row(named)
+}
+
+// preservesIdentity reports whether annotation a is explicitly modeled as an
+// inert row that preserves the decorated declaration's identity and binding.
+func (w *state) preservesIdentity(a syntax.Node) bool {
+	r := w.annotationRow(a)
+	return r != nil && r.Effect == "none"
+}
+
+// replacedByAnnotation reports whether n carries an annotation that can replace
+// it where the language allows name replacement. A generator wrapped only by
+// resolved resource-factory rows (such as contextlib.contextmanager) keeps its
+// postponed generator semantics.
+func (w *state) replacedByAnnotation(n syntax.Node) bool {
+	if w.rules.NameReplaces != language.Yes {
+		return false
+	}
+	anns := n.All(syntax.PartAnnotations)
+	if len(anns) == 0 {
+		return false
+	}
+	if !slices.ContainsFunc(anns, func(a syntax.Node) bool { return !w.preservesIdentity(a) }) {
+		return false
+	}
+	if n.Kind() == syntax.Function && w.summary(n).generates {
+		return slices.ContainsFunc(anns, func(a syntax.Node) bool {
+			r := w.annotationRow(a)
+			return r == nil || (r.Effect != "none" && r.Effect != "resource_factory")
+		})
+	}
+	return true
+}
+
 // declared notes that a value is a function or class of the project.
 func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value) {
-	if id.Outcome != resolve.Definite {
+	if id.Outcome != resolve.Definite || w.replacedByAnnotation(id.Decl) {
 		return
 	}
 	switch id.Decl.Kind() {

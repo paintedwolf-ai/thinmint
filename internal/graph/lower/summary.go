@@ -63,7 +63,7 @@ type summarized struct {
 	runner string
 }
 
-func (w *walker) summary(fn syntax.Node) *summary {
+func (w *state) summary(fn syntax.Node) *summary {
 	if !fn.Valid() {
 		return &summary{acts: perhaps, hides: true}
 	}
@@ -298,6 +298,11 @@ func (b *summarizer) row(e checks.Expression) {
 				b.out.throws = true
 				continue
 			}
+		}
+		if s.Row.Effect == "protects" {
+			b.out.others = true
+			b.out.callsBack = b.out.callsBack || b.usesParameter(s.At)
+			continue
 		}
 		if s.Row.MayFail {
 			b.out.others = true
