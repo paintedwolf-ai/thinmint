@@ -84,11 +84,11 @@ func (c *compiler) ways(f *ownerFrame, e *expression, negated bool, calls ...str
 		}
 		return []way{{facts: [][]place{about}}}
 	case "exists", "none", "every":
-		if (e.op == "exists") == negated {
+		if !existential(e.op, negated) {
 			return nothing
 		}
 		inner := f.bind(e)
-		out := c.ways(&inner, e.args[1], e.op == "every", calls...)
+		out := c.ways(&inner, e.args[1], false, calls...)
 		for i := range out {
 			out[i].bound = append(slices.Clone(out[i].bound), boundPlace{inner.places[e.slot].variable, f.place(e.args[0])})
 		}

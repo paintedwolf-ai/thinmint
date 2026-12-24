@@ -20,6 +20,7 @@ func (e *engine) assemble(f *found) *Test {
 		Declaration: f.decl,
 		Body:        f.body.body(),
 		Via:         f.via,
+		Provisional: f.provisional,
 		Runs:        e.narrowed(f.mark).verdict(),
 		Expects:     e.expects(f.mark.expects),
 		Prints:      f.prints,

@@ -222,7 +222,9 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 			if alt.Kind == "collection" && v.result.Type == graph.ArrayType {
 				assumptions += " Only its number of elements is meant. The declared element type is not modeled."
 			}
-			f.Witness = &Witness{Type: "observation_trace", Value: trace + "; alternative " + alt.Raw, Validated: true, ValidatedValue: alt.Raw, Cause: v.kind, RejectingKind: rejKind, GroundSite: groundSite, CallName: callName, Assumptions: assumptions}
+			f.Witness = &Witness{Type: "observation_trace", traceText: alt.Kind == "text", Validated: true, ValidatedValue: alt.Raw, Cause: v.kind, RejectingKind: rejKind, GroundSite: groundSite, CallName: callName, Assumptions: assumptions}
+			shown, _ := f.Witness.Example()
+			f.Witness.Value = trace + "; alternative " + shown
 		case *casePair:
 			related(v.a.Span)
 		case *graph.Check:
@@ -268,17 +270,6 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 					}
 					for _, span := range proof.sites {
 						related(span)
-					}
-				}
-			}
-			if step.Op == "accepts_sequence" && len(step.Args) == 2 {
-				if x, ok := a.answers[step.Op+":"+strings.Join(step.Args, ":")]; ok {
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Assumptions: "Assume standard ordered sequence semantics. Replay concerns the modeled checks on this result."}
-					for _, arg := range a.byID[step.Args[1]].Data.(*graph.Value).Args {
-						related(arg.Span)
-					}
-					for _, c := range a.byID[step.Args[0]].Data.(*graph.Test).Checks {
-						related(c.Span)
 					}
 				}
 			}
@@ -405,7 +396,7 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 			f.Evidence = m.Rule.Risk
 		}
 		if f.Witness == nil {
-			f.Witness = &Witness{Type: m.Rule.Witness, Value: f.Evidence, Assumptions: "Scope limited to the matched graph relations."}
+			f.Witness = &Witness{Type: m.Rule.Witness, Value: f.Evidence}
 		}
 		if path, ok := data.(*graph.Path); ok && caught == nil {
 			if len(path.Visits) > 0 {

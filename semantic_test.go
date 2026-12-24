@@ -103,3 +103,85 @@ func TestIterationEvidenceDistinguishesCapturedAndLoadedData(t *testing.T) {
 	}
 	requireUnsupportedSurfaces(t, report.Run.Unsupported, "ts")
 }
+
+func TestRepeatedCallRequiresMatchingArguments(t *testing.T) {
+	files := map[string]string{
+		"lib.go": `package p
+func price(net, gross int) int {return net*2+gross}`,
+		"lib_test.go": `package p
+import "testing"
+func TestSame(t *testing.T){if price(10,0)!=price(10,0){t.Fatal()}}
+func TestOther(t *testing.T){if price(10,0)!=price(0,10){t.Fatal()}}`,
+		"lib.py": `def price(net=0, gross=0): return net*2+gross
+def fare(net=0, gross=0): return net+gross`,
+		"test_lib.py": `from lib import price, fare
+def test_same(): assert price(net=10)==price(net=10)
+def test_other(): assert price(net=10)==price(gross=10)
+def test_equal_result(): assert fare(net=10)==fare(gross=10)
+def test_swapped(): assert price(net=1,gross=2)==price(gross=1,net=2)
+def test_positional(): assert price(10)==price(10)
+def test_mixed(): assert price(10)==price(gross=10)
+def test_different_value(): assert price(net=10)==price(net=11)
+`,
+	}
+	r := scanRevisions(t, map[string]string{"README": "base"}, files, "T605")
+	want := map[string]bool{"TestSame": true, "test_same": true, "test_positional": true}
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			if !want[g.Test] {
+				t.Errorf("unexpected repeated call in %s: %s", g.Test, f.Evidence)
+			}
+			delete(want, g.Test)
+		}
+	}
+	if r.Run.Tests != 9 || len(want) != 0 {
+		t.Errorf("read %d tests, missing repeated calls %v", r.Run.Tests, want)
+	}
+}
+
+func TestRevisionRequiresMatchingArguments(t *testing.T) {
+	files := func(edited bool) map[string]string {
+		tests := "from lib import fare, amount, choose, double, total\n"
+		for _, tc := range []struct{ name, before, after string }{
+			{"same", "fare(net=10)==10", "fare(net=10)==fare(net=10)"},
+			{"changed", "fare(net=10)==10", "fare(net=10)==fare(gross=10)"},
+			{"shared", "choose(net=v)==10", "choose(net=v)==choose(net=v)"},
+			{"shared_changed", "choose(net=v)==10", "choose(net=v)==choose(gross=v)"},
+			{"replaced", "fare(net=10)==10", "fare(gross=10)==fare(gross=10)"},
+			{"weaker", "fare(net=10)==10", "fare(net=10)>0"},
+			{"other", "fare(net=10)==10", "fare(gross=10)>0"},
+			{"nested", "double(fare(net=10))==20", "double(fare(net=10))>0"},
+			{"nested_other", "double(fare(net=10))==20", "double(fare(gross=10))>0"},
+			{"positional", "double(total(1,2))==6", "double(total(1,2))>0"},
+			{"spread", "double(total(*[1,2]))==6", "double(total(*[1,2]))>0"},
+		} {
+			check := tc.before
+			if edited {
+				check = tc.after
+			}
+			tests += "def test_" + tc.name + "():\n    v=amount(10)\n    assert " + check + "\n"
+		}
+		return map[string]string{
+			"lib.py": `def fare(net=0,gross=0): return net+gross
+def amount(n): return n
+def choose(net=10,gross=10): return net
+def double(n): return n*2
+def total(*items): return items[0]+items[1]
+`,
+			"test_lib.py": tests,
+		}
+	}
+	r := scanRevisions(t, files(false), files(true), "T651", "T501")
+	want := map[string]string{"test_same": "T651", "test_shared": "T651", "test_weaker": "T501", "test_nested": "T501", "test_positional": "T501"}
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			if want[g.Test] != f.Rule.ID {
+				t.Errorf("%s: unexpected %s %s", g.Test, f.Rule.ID, f.Evidence)
+			}
+			delete(want, g.Test)
+		}
+	}
+	if r.Run.Tests != 11 || len(want) > 0 {
+		t.Fatalf("read %d tests, missing claims %v", r.Run.Tests, want)
+	}
+}

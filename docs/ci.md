@@ -58,6 +58,7 @@ exempt complete declarations in the same file. Display filters such as
 
 - **Standard output** carries the report only (`text`, `json`, `sarif`, or `markdown`).
 - **Standard error** carries actionable notices (scanner errors, unanalyzed paths, unsupported targets) and error messages. A clean scan with no notices writes nothing to standard error.
+- **SARIF** sets `executionSuccessful` to false and includes an error notification for a scanner failure or an incomplete requested gate, even when a blocker takes precedence on exit. A blocking finding alone or an unresolved test can still have successful execution.
 - **JSON** records the effective request in `run.request` (repository-relative `paths`, `severity`, `rules`, `explain` and `direct`) and unanalyzed paths in `run.unanalyzed_paths`. A scan of the whole repository lists files that may hold unrecognized tests in `run.possible_tests`. A file in which thinmint itself failed is in `run.errors`, and the scan exits 2 with or without `--gate`, unless the gate fails for a finding. A defect in one test leaves the others analyzed, and no finding of that test fails the gate. This does not hold for a stack overflow or for a lack of memory: either ends the whole scan without a report, and only the limits on the work for one test prevent it.
 - `--changed BASE` reads Git objects directly (`rev-parse`, `ls-tree`, `cat-file`). A pipeline needs Git history containing `BASE` (e.g. `fetch-depth: 0` or fetching the base commit) and needs **no build** of the scanned project.
 
@@ -86,7 +87,12 @@ Reports findings as code-scanning annotations (`warning` for `cannot_fail`,
 
 Writes a deterministic Markdown change summary listing new findings by claim
 class, resolved findings, newly unresolved tests, and acknowledgement counts.
-Never fails the job on findings.
+Each finding includes supporting evidence and any validated alternative.
+For clipped details or assumptions, the row includes a finding ID.
+To retrieve the full evidence, run `thinmint explain --changed BASE --direct ID`
+on the same checkout with the same base and policy options (such as
+`--rules-file`) used in the scan below. The advisory job omits `--gate`, so
+findings do not fail it.
 
 ```yaml
 - name: Verify thinmint binary digest

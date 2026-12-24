@@ -16,6 +16,8 @@ Every adapter lowers inert source into a small set of primitive entities and rel
 
 The engine constructs query-time views over these lowered facts: `Slice` (backward value-flow slice of a check), `ConstraintObservation` (link between an operation and a check on its result), `CasePair` (one declaration before and after a change), and `Change` and `Loss` (revision comparisons).
 
+For calls, `Operation.arguments` and the result’s `Value.arguments` describe supplied values. A spread supplies an unknown number of values. Its source remains a dependency of the call, but the argument list is incomplete. For example, `f("a", *xs)` has a known text input and may have others. `Test.arguments` gathers the distinct argument bindings across calls. A count measures distinct bindings even if a call uses one twice.
+
 ## Three-Valued Semantics Under Unknown
 
 - Every relation returns `true`, `false`, or `unknown`.

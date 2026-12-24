@@ -66,8 +66,7 @@ framework: margins
 surfaces: [py, js]
 bind: [{import: margins}, {matcher: margins}]
 names:
-  inside: {effect: step, operands: [{tolerance: 0, unit: absolute, included: true}]}
-  below: {effect: step, operands: [{tolerance: 0, unit: absolute, included: false}]}
+  offset: {effect: step, operands: [{tolerance: 0, unit: absolute}]}
 `,
 	"counts": `
 framework: counts
@@ -387,9 +386,6 @@ func check(s Step) string {
 		if o.Row.Counts != "" {
 			role += " " + o.Row.Counts
 		}
-		if o.Role == frameworks.AsTolerance && o.Row.Included != nil {
-			role += map[bool]string{true: " inside", false: " below"}[*o.Row.Included]
-		}
 		fmt.Fprintf(&b, " %s:%s", role, v)
 	}
 	if others := s.Others(); others != "" {
@@ -491,8 +487,7 @@ func TestRead(t *testing.T) {
 		"a part of the subject asks":      {on("call.equal", x(), collection(on("asked.near", num("3")))), "equal(collection expected:x)?"},
 		"a part of the value asks":        {on("call.equal", collection(on("asked.near", num("3"))), x()), "equal(x expected:collection)?"},
 		"matcher that is missing":         {on("call.must", x()), "(x)?"},
-		"tolerance by a call":             {on("call.nearly", x(), num("3"), on("margins.inside", num("1"))), "equal close(x expected:3 tolerance inside:1)"},
-		"tolerance by another call":       {on("call.nearly", x(), num("3"), on("margins.below", num("1"))), "equal close(x expected:3 tolerance below:1)"},
+		"tolerance by a call":             {on("call.nearly", x(), num("3"), on("margins.offset", num("1"))), "equal close(x expected:3 tolerance:1)"},
 		"tolerance that is a number":      {on("call.nearly", x(), num("3"), num("1")), "equal close(x expected:3 tolerance:1)"},
 		"tolerance of the project":        {on("call.nearly", x(), num("3"), on("margins.other", num("1"))), "equal close(x expected:3)?"},
 		"may negate the next or all":      {then(st.Dot(expect(), "isnt"), "equal", num("3")), "equal(x expected:3)?"},

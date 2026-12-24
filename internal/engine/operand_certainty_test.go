@@ -1,0 +1,95 @@
+package engine
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/index"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
+)
+
+func TestCheckOperandCertainty(t *testing.T) {
+	const policy = `schema: thinmint.rules/v1
+rules:
+- id: Shape
+  title: Check operand shape
+  scope: test
+  about: check
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where: %s
+  witness: source_span
+  risk: The check may lack an independent expected value.
+  advice: Verify the comparison.
+`
+	tests := index.New(nil, nil)
+	for path, src := range map[string]string{
+		"shape_test.go": `package shape
+import ("testing";"fmt"; "github.com/stretchr/testify/assert")
+func TestUnary(t *testing.T){assert.True(t,true)}
+func TestBinary(t *testing.T){assert.Equal(t,1,1)}
+func TestAlias(t *testing.T){x:=1;assert.Equal(t,x,1)}
+func TestOrder(t *testing.T){assert.ElementsMatch(t,[]int{1},[]int{1})}
+func Example(){
+fmt.Println(1)
+// Output: 1
+}
+`,
+		"test_shape.py": `from unittest import TestCase
+class TestShape(TestCase):
+    def test_unary(self): self.assertTrue(True)
+    def test_binary(self): self.assertEqual(1,1)
+    def test_alias(self):
+        x=1
+        self.assertEqual(x,1)
+    def test_order(self): self.assertCountEqual([1],[1])
+    def test_spread(self): self.assertTrue(*[True])
+`,
+	} {
+		if err := tests.Add(path, []byte(src)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Unary literal, equal literals, equal via a variable, opaque comparison,
+	// and a check without explicit operands, respectively.
+	expected := [][4]query.Truth{
+		{query.True, query.False, query.True, query.False},
+		{query.False, query.True, query.True, query.True},
+		{query.False, query.True, query.False, query.False},
+		{query.Unknown, query.Unknown, query.Unknown, query.Unknown},
+		{query.Unknown, query.Unknown, query.Unknown, query.Unknown},
+	}
+	opposite := map[query.Truth]query.Truth{query.True: query.False, query.False: query.True, query.Unknown: query.Unknown}
+	for _, path := range []string{"shape_test.go", "test_shape.py"} {
+		declarations := tests.Open().Tests(path)
+		if len(declarations) != len(expected) {
+			t.Fatalf("%s: expected five tests, got %d", path, len(declarations))
+		}
+		for i, d := range declarations {
+			a := newArena()
+			root := fields{"test": a.wrap(d)}
+			check := func(expr string, want query.Truth) {
+				t.Helper()
+				plan, err := query.Compile([]query.Source{{Name: "arity.yaml", Data: []byte(fmt.Sprintf(policy, expr))}}, Registry())
+				if err != nil {
+					t.Fatal(err)
+				}
+				trace, err := plan.TraceRule("Shape", "test", root, a.fact)
+				if err != nil || len(trace.Bindings) != 1 || trace.Bindings[0].Truth != want {
+					t.Fatalf("%s %s: want %s, got %+v (%v)", d.Name, expr, want, trace, err)
+				}
+			}
+			for j, fact := range []string{"single_operand", "binary_operands", "direct_operands", "same_spelling"} {
+				yes := expected[i][j]
+				if j < 2 {
+					check(fmt.Sprintf("{compare: [eq, {count: {from: c.operands, as: o, where: {fact: [same, o, o]}}}, %d]}", j+1), yes)
+				}
+				check("{fact: ["+fact+", c]}", yes)
+				check("{not: {fact: ["+fact+", c]}}", opposite[yes])
+			}
+		}
+	}
+}
