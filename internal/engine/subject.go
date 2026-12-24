@@ -29,6 +29,15 @@ func operandKey(values []*graph.Value, written map[*graph.Value]bool, parts ...s
 		if written[v] || v.Mutated || v.MemberCall && (v.Receiver == nil || v.Receiver.Unknown || v.Receiver.Killed) {
 			comparable = false
 		}
+		if op := v.Origin; op != nil && op.Roles != nil {
+			remaining -= len(op.Roles.Labels)
+			if remaining < 0 {
+				return false
+			}
+			comparable = comparable && !op.Roles.Uncertain
+			parts = append(parts, "roles", strconv.Itoa(len(op.Roles.Labels)))
+			parts = append(parts, op.Roles.Labels...)
+		}
 		raw := ""
 		if v.Kind == "function" {
 			if v.Name == "" {
