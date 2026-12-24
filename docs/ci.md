@@ -12,19 +12,27 @@ the repository.
 |---|---|
 | `0` | Scan completed cleanly, or findings exist without `--gate`, or `--gate` found no gating findings (including `admits` findings, acknowledged findings, and unresolved tests). |
 | `1` | `--gate` was requested and at least one unacknowledged `cannot_fail` finding from a rule declaring `gate: true` is present (under `--changed BASE`, only findings [proven absent](analysis.md#finding-identity) at `BASE` fail the gate). |
-| `2` | Invalid arguments, unknown revision, unreadable rules or acknowledgements, or fatal I/O error. Also `--gate` with a named path that [was not analyzed](analysis.md#paths), a supported test file in scope whose tests could not be parsed or read, a changed supported file with lost discovery under `--changed`, or a `--changed` scan whose changed files are entirely outside supported languages (even if other paths were clean). |
+| `2` | Invalid arguments, unknown revision, unreadable rules or acknowledgements, or fatal I/O error. Also `--gate` with a named path that [was not analyzed](analysis.md#paths) (including an explicitly named unsupported file or a wholly unsupported directory/checkout), a supported test file in scope whose tests could not be parsed or read, or a changed supported file with lost discovery under `--changed` (even if other paths were clean). |
 
 A proven gate failure takes precedence over an unanalyzed path, so a run with both
 exits `1` and lists both.
 
-With `--gate`, each named path counts as follows. A hook can therefore pass every
-changed file.
+With `--gate`, each named path counts as follows. For commit hooks and CI in
+mixed-language repositories, prefer `--changed BASE` on the repository or a
+supported directory (which automatically scopes the diff to supported languages
+and reports out-of-scope changes without failing the gate), or filter explicit
+file arguments to supported languages (for example `types_or: [go, python]` in
+pre-commit). Do not pass unsupported file paths explicitly unless you want exit `2`.
 
 | Path | Example | Effect |
 |---|---|---|
 | analyzed | a tracked test file or a directory containing one | findings decide between `0` and `1` |
 | nothing to analyze | `README.md`, a production source file, a directory without tests | none |
 | not analyzed | an untracked or linked test file, an excluded or untracked directory, an unreadable or unparsable test file, a file that may hold tests that were not recognized | `2` |
+
+The Markdown summary lists changed files outside the supported languages by
+language and count. If the gate selects no supported tests, it reports that
+selection separately from a pass or an incomplete scan.
 
 Without `--gate` a path that was not analyzed is a warning and the scan exits `0`.
 A path that does not exist exits `2` in both modes, so leave deleted files out of
