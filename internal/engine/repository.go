@@ -242,6 +242,8 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 			}
 			w.selected = named.covering(path, func(c *coverage) { c.unsupported++ }) || len(paths) == 0
 			s.waiting[path] = w
+		} else if _, ok := language.ForPath(path); ok {
+			named.covering(path, func(c *coverage) { c.supported++ })
 		}
 		if !input(path, conventions) {
 			continue
