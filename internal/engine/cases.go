@@ -91,14 +91,28 @@ func writtenInputs(tests ...*graph.Test) map[*graph.Value]bool {
 	var written map[*graph.Value]bool
 	for _, test := range tests {
 		for _, op := range test.Operations {
+			if len(op.Effects) == 0 {
+				continue
+			}
+			if written == nil {
+				written = make(map[*graph.Value]bool)
+			}
+			open := false
 			for _, e := range op.Effects {
 				if e.Subject == nil {
-					continue
+					open = true
+				} else {
+					written[e.Subject] = true
 				}
-				if written == nil {
-					written = make(map[*graph.Value]bool)
+			}
+			if open {
+				// Without a specific target, an input may have changed.
+				// A scalar literal cannot hold a write.
+				for _, v := range subjectInputs(op) {
+					if _, scalar := literal(v); !scalar {
+						written[v] = true
+					}
 				}
-				written[e.Subject] = true
 			}
 		}
 	}
