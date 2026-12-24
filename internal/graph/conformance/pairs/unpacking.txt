@@ -3,7 +3,8 @@ pairs:
 - surface: py
   rule: cannot_fail
   positive:
-    expect: [clear, unknown]
+    expect: [clear]
+    waits: "the result of the call is an integer and cannot be unpacked"
   control:
     expect: [match]
   unknown:
