@@ -828,7 +828,7 @@ func TestT307DeferredCaptureAndUnrelatedClosureScan(t *testing.T) {
 			wantTruth: query.True,
 		},
 		{
-			name: "deferred lambda capture defined before subject withholds T307",
+			name: "deferred lambda capture defined before subject clears T307",
 			src: `def test_case():
     fn = lambda: out
     assert parse(2) == 4
@@ -837,11 +837,11 @@ func TestT307DeferredCaptureAndUnrelatedClosureScan(t *testing.T) {
     assert fn() == "alpha!"
 `,
 			wantMatch:    false,
-			wantTruth:    query.Unknown,
+			wantTruth:    query.False,
 			wantDecisive: "consistent",
 		},
 		{
-			name: "deferred nested def defined before subject withholds T307",
+			name: "deferred nested def defined before subject clears T307",
 			src: `def test_case():
     def read_out():
         return out
@@ -849,6 +849,19 @@ func TestT307DeferredCaptureAndUnrelatedClosureScan(t *testing.T) {
     out = emit("alpha")
     assert "alpha" in out
     assert read_out() == "alpha!"
+`,
+			wantMatch:    false,
+			wantTruth:    query.False,
+			wantDecisive: "consistent",
+		},
+		{
+			name: "deferred opaque closure capture withholds T307",
+			src: `def test_case():
+    fn = lambda: transform(out)
+    assert parse(2) == 4
+    out = emit("alpha")
+    assert "alpha" in out
+    assert fn() == "alpha!"
 `,
 			wantMatch:    false,
 			wantTruth:    query.Unknown,
@@ -943,12 +956,23 @@ func TestT621NonEmptyContainerCardinalityControls(t *testing.T) {
 		},
 		{
 			name: "dynamic iterable fires T621",
+			src: `import sys
+
+def test_case():
+    xs = sys.argv[1:]
+    for x in xs:
+        assert x == "ok"
+`,
+			wantT621: true,
+		},
+		{
+			name: "unresolved call iterable withholds T621",
 			src: `def test_case():
     xs = load_funcs()
     for fn in xs:
         assert fn(0) == 0
 `,
-			wantT621: true,
+			wantT621: false,
 		},
 		{
 			name: "one-element tuple destructuring binds empty list and fires T621",
