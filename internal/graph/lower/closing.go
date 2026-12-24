@@ -62,6 +62,9 @@ func (w closing) passedOn() map[*graph.Value]bool {
 			add(v.Args...)
 			add(v.Deps...)
 			add(v.Receiver)
+			if g := w.about[v].given; g != nil && g.value != nil {
+				add(g.value)
+			}
 		}
 		for _, op := range t.Operations {
 			add(op.Arguments...)

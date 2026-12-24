@@ -127,6 +127,12 @@ func (b *summarizer) read() {
 		b.unclear()
 		return
 	}
+	for _, a := range b.fn.All(syntax.PartAnnotations) {
+		if id := b.Identity(a.One(syntax.PartValue)); id.Outcome != resolve.Definite || id.Decl.Kind() != syntax.Class {
+			b.unclear()
+			break
+		}
+	}
 	for _, p := range b.fn.All(syntax.PartParameters) {
 		b.visit(p)
 	}
@@ -280,14 +286,40 @@ func (b *summarizer) row(e checks.Expression) {
 		b.unclear()
 	}
 	for _, s := range e.Steps {
-		if s.Row.Effect == "failure" && s.Row.Failure == "throw" && b.production(b.fn) {
-			b.out.throws = true // what production code throws is no failure that a test states
+		if s.Row.Failure == "throw" && b.production(b.fn) {
+			switch s.Row.Effect {
+			case "failure":
+				b.out.throws = true // what production code throws is no failure that a test states
+				continue
+			case "check":
+				if holds, known := b.constantCheck(s); known && holds {
+					continue // a proved-true production assertion cannot throw
+				}
+				b.out.throws = true
+				continue
+			}
+		}
+		if s.Row.MayFail {
+			b.out.others = true
 			continue
 		}
 		if !harmless(s.Row) {
 			b.out.acts, b.out.others = yes, true
 		}
 	}
+}
+
+// constantCheck reports whether a truthy/falsy check step has a statically
+// immutable boolean subject.
+func (b *summarizer) constantCheck(s checks.Step) (holds, known bool) {
+	if (s.Kind != frameworks.Truthy && s.Kind != frameworks.Falsy) || s.Negated || s.Subject.View != "" {
+		return false, false
+	}
+	val, ok := b.immutableBool(s.Subject.Node)
+	if !ok {
+		return false, false
+	}
+	return val == (s.Kind == frameworks.Truthy), true
 }
 
 // harmless says that a row describes an effect that no test fails or ends by.

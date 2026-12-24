@@ -172,8 +172,9 @@ func TestDefaultScanOutputBehavior(t *testing.T) {
 					Evidence: "self.assertEqual(a, b)",
 					Span:     graph.Span{Path: "test_cli.py", Line: 20},
 					Assumed: []graph.Assumption{
-						{Reason: "the call returns", Name: "StringIO", Span: graph.Span{Path: "test_cli.py", Line: 81}},
-						{Reason: "the call returns", Name: "dedent", Span: graph.Span{Path: "test_cli.py", Line: 109}},
+						{Reason: "the call returns", Name: "StringIO", Span: graph.Span{Path: "test_cli.py", Line: 81, Column: 15, Start: 200}},
+						{Reason: "the call returns", Name: "StringIO", Span: graph.Span{Path: "test_cli.py", Line: 81, Column: 27, Start: 212}},
+						{Reason: "the call returns", Name: "dedent", Span: graph.Span{Path: "test_cli.py", Line: 109, Column: 10, Start: 300}},
 					},
 				}},
 			}},
@@ -189,8 +190,13 @@ func TestDefaultScanOutputBehavior(t *testing.T) {
 		}
 		writeText(&expBuf, rep, true, nil)
 		expOut := expBuf.String()
-		if strings.Count(expOut, "assumes:") != 2 {
-			t.Fatalf("explain text should list all assumptions:\n%s", expOut)
+		if strings.Count(expOut, "assumes:") != 3 {
+			t.Fatalf("explain text should list all 3 assumptions:\n%s", expOut)
+		}
+		for _, want := range []string{"test_cli.py:81:15", "test_cli.py:81:27", "test_cli.py:109)"} {
+			if !strings.Contains(expOut, want) {
+				t.Fatalf("explain text missing disambiguated location %q:\n%s", want, expOut)
+			}
 		}
 	})
 

@@ -96,6 +96,18 @@ func (f FailureTypes) check() error {
 			return fmt.Errorf("chosen names %s, which is not in the tree", name)
 		}
 	}
+	for alias, target := range f.Aliases {
+		switch {
+		case alias == "":
+			return fmt.Errorf("alias source is empty")
+		case alias == f.Root:
+			return fmt.Errorf("alias %s shadows the root", alias)
+		case f.Parents[alias] != nil:
+			return fmt.Errorf("alias %s is already in parents", alias)
+		case target != f.Root && f.Parents[target] == nil:
+			return fmt.Errorf("alias %s targets %s, which is not in the tree", alias, target)
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(f.Parents)) {
 		if err := f.up(name, nil); err != nil {
 			return err

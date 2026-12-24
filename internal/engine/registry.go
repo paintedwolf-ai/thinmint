@@ -35,7 +35,7 @@ func Registry() query.Registry {
 		Fields: map[string]map[string]string{
 			"Test":                  {"constraints": "[]ConstraintObservation", "arguments": "[]Value", "results": "[]Value", "subjects": "[]Value", "checks": "[]Check", "paths": "[]Path", "regions": "[]Region", "exits": "[]Exit", "unknowns": "[]Unknown", "loops": "[]Loop", "operations": "[]Operation", "patches": "[]Operation", "checked_operations": "[]Operation", "values": "[]Value"},
 			"Region":                {"parent": "Region", "checks": "[]Check", "operations": "[]Operation", "exits": "[]Exit"},
-			"Exit":                  {"region": "Region"},
+			"Exit":                  {"region": "Region", "handler": "Region"},
 			"Unknown":               {"call": "Operation", "reach": "[]Value"},
 			"Check":                 {"slice": "Slice", "controls": "[]Value", "subject": "Value", "expected": "Value", "message": "Value", "operands": "[]Value", "regions": "[]Region"},
 			"Path":                  {"checks": "[]Check", "guard": "Value", "compared": "Value", "constant": "Value", "visits": "[]LoopVisit", "operations": "[]Operation", "assumptions": "[]Operation", "regions": "[]Region", "exits": "[]Exit"},
@@ -78,10 +78,12 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "region_kind", "Region", "RegionKind")
 	add(FactClassPrimitive, "block_region", "Region")
 	add(FactClassPrimitive, "region_encloses", "Region", "Check")
+	add(FactClassPrimitive, "region_contains", "Region", "Region")
 	add(FactClassPrimitive, "exit_kind", "Exit", "ExitKind")
 	add(FactClassPrimitive, "unconditional_exit exit_caught", "Exit")
-	add(FactClassPrimitive, "precedes_in_region exit_check", "Exit", "Check")
+	add(FactClassPrimitive, "precedes_in_region exit_check exit_within_check", "Exit", "Check")
 	add(FactClassPrimitive, "on_modeled_path all_paths_exit_before", "Test", "Check")
+	add(FactClassPrimitive, "parameterized", "Test")
 	add(FactClassPrimitive, "checks_nothing_on", "Test", "Path")
 	add(FactClassPrimitive, "modeled_check", "Check")
 
@@ -112,7 +114,7 @@ func Registry() query.Registry {
 
 	// Value & Slice facts.
 	add(FactClassPrimitive, "true_literal size collection null_literal", "Value")
-	add(FactClassPrimitive, "error_result literal immutable killed text empty_value always_truthy possibly_empty_iterable boolean number wildcard ambient testing_handle", "Value")
+	add(FactClassPrimitive, "error_result literal immutable killed text empty_value always_truthy possibly_empty_iterable boolean number ambient testing_handle", "Value")
 	add(FactClassPrimitive, "double_derived", "Value")
 	add(FactClassPrimitive, "quantifier_kind", "Value", "QuantifierKind")
 	add(FactClassPrimitive, "same_value", "Value", "Value")
@@ -204,12 +206,15 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("region_kind", qEarly, "Region has the named structural kind (body, branch, loop, handler, cleanup, expected_failure, detached, uninvoked).", "a branch on what a recovered failure gives may run without one, or nothing says whether a function runs")
 	doc("block_region", qEarly, "Region wraps a multi-statement expected-failure block (e.g., with-statement scope).", "never")
 	doc("region_encloses", qEarly, "Region directly contains or encloses the check without crossing a handler or cleanup boundary.", "check owner is missing")
+	doc("region_contains", qEarly, "First region is a strict ancestor of the second region.", "never")
 	doc("exit_kind", qEarly, "Control-flow exit transfers via the named kind (return, throw, fail, skip, break, continue).", "never")
 	doc("unconditional_exit", qEarly, "Control-flow exit executes unconditionally within its enclosing region.", "never")
 	doc("exit_caught", qEarly, "Throw exit is intercepted by a matching exception handler region.", "never")
 	doc("exit_check", qEarly, "Throw exit originated from the given assertion check.", "never")
+	doc("exit_within_check", qEarly, "Exit span or an enclosing helper call-site span is lexically contained within the check's source span (source-span relation; does not prove same invocation).", "never")
 	doc("precedes_in_region", qEarly, "Control-flow exit precedes the check within its region or an enclosing active region.", "check owner is missing")
 	doc("on_modeled_path", qEarly, "Check executes on at least one modeled control-flow path before any construct unknown.", "body control flow is incomplete, no paths are modeled, or whether a path gets to the check is not known")
+	doc("parameterized", qEarly, "Test is one parameterized row of a table or parametrized declaration.", "never")
 	doc("all_paths_exit_before", qEarly, "Every modeled control-flow path terminates via return, fail, skip, or uncaught throw before the check.", "body control flow is incomplete, no paths are modeled, any path is unknown, or a path gets to the check only if an unresolved call throws")
 	doc("checks_nothing_on", qEarly, "No check runs on the control-flow path.", "the path is unknown or merged, or an unknown call on it gets a value that a check could be about")
 	doc("modeled_check", qEarly, "Check is lowered to a modeled non-inert assertion rather than an unmodeled condition.", "check is an unmodeled condition or inert")
@@ -249,7 +254,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("quantifier_kind", qValue, "Value is a universal or existential quantifier expression (all or any).", "value is unknown")
 	doc("boolean", qValue, "Value has statically established boolean type.", "never")
 	doc("number", qValue, "Value has statically established numeric type.", "never")
-	doc("wildcard", qValue, "Value is a wildcard or any-argument matcher in an interaction assertion.", "never")
 	doc("double_derived", qValue, "Value originates from an unconfigured auto-member test double.", "value or its producing operation is unknown")
 	doc("ambient", qValue, "Value is an environment variable or platform flag, or is computed from one in the test.", "a call that the value comes from is not resolved, or the test may have set the variable")
 	doc("production_value", qValue, "Value comes from the code under test: a call gave it or a module holds it, also if the test computed with it.", "a call that the value comes from is not resolved, or no source shows what a name stands for")

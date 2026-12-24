@@ -460,7 +460,7 @@ rules:
     witness_value: "old a"
     files:
       prod.py: |
-        def normalize(text):
+        def normalize(text: str) -> str:
             return text.strip()
       test_edge.py: |
         from prod import normalize
@@ -471,7 +471,7 @@ rules:
     expect: clear
     files:
       prod.py: |
-        def normalize(text):
+        def normalize(text: str) -> str:
             return text.strip()
       test_edge.py: |
         from prod import normalize
@@ -672,7 +672,7 @@ rules:
     expect: match
     files:
       prod.py: |
-        def tag(text):
+        def tag(text: str) -> str:
             return str(text + "!")
       test_t307.py: |
         from prod import tag

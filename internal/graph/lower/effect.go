@@ -99,6 +99,9 @@ func (w *state) heldBy(v *graph.Value) []*graph.Value {
 	if x := w.about[v].stands; x != nil {
 		out = append(out, x)
 	}
+	if g := w.about[v].given; g != nil && g.value != nil {
+		out = append(out, g.value)
+	}
 	for _, s := range w.byObject[v] {
 		if x := w.now.env.kept(s); x != nil {
 			out = append(out, x)

@@ -20,6 +20,8 @@ rules:
   witness: paired_slice
   risk: The stub dictates the checked value.
   advice: Verify the routing decision or arguments.
+  unsupported:
+    go: Go Testify mock Return arguments are interpreted by each mock method implementation rather than directly bound to call results.
   examples:
   - name: py_match
     surface: py
@@ -51,8 +53,8 @@ rules:
     files:
       test_t602.py: |
         from unittest.mock import Mock
-        mock = Mock()
         def test_mock_echo():
+            mock = Mock()
             mock.return_value = "ready"
             assert mock() == "done"
   - name: py_swapped_match
@@ -61,8 +63,8 @@ rules:
     files:
       test_t602.py: |
         from unittest.mock import Mock
-        mock = Mock()
         def test_mock_echo():
+            mock = Mock()
             mock.return_value = "ready"
             assert "ready" == mock()
   - name: js_match
@@ -1671,7 +1673,7 @@ rules:
     expect: match
     span: test_tag.py:4
     witness_type: "feasible_path"
-    witness_value: "branch result != \"\" = false, 0 checks executed"
+    witness_value: "branch result != \"\" = false, no modeled checks"
     files:
       prod.py: |
         def tag(text):
@@ -1701,7 +1703,7 @@ rules:
     expect: match
     span: tag_test.go:5
     witness_type: "feasible_path"
-    witness_value: "branch result != \"\" = false, 0 checks executed"
+    witness_value: "branch result != \"\" = false, no modeled checks"
     files:
       prod.go: |
         package p
@@ -1743,7 +1745,7 @@ rules:
     expect: match
     span: tag.test.js:4
     witness_type: "feasible_path"
-    witness_value: "branch result !== \"\" = false, 0 checks executed"
+    witness_value: "branch result !== \"\" = false, no modeled checks"
     files:
       prod.js: |
         export function tag(text) { return text + "!"; }
@@ -1775,7 +1777,7 @@ rules:
     expect: match
     span: tag.test.ts:4
     witness_type: "feasible_path"
-    witness_value: "branch result !== \"\" = false, 0 checks executed"
+    witness_value: "branch result !== \"\" = false, no modeled checks"
     files:
       prod.ts: |
         export function tag(text: string): string { return text + "!"; }
@@ -1807,7 +1809,7 @@ rules:
     expect: match
     span: tag.test.tsx:4
     witness_type: "feasible_path"
-    witness_value: "branch result !== \"\" = false, 0 checks executed"
+    witness_value: "branch result !== \"\" = false, no modeled checks"
     files:
       prod.ts: |
         export function tag(text: string): string { return text + "!"; }
@@ -1839,7 +1841,7 @@ rules:
     expect: match
     span: tag.rs:5
     witness_type: "feasible_path"
-    witness_value: "branch result != \"\" = false, 0 checks executed"
+    witness_value: "branch result != \"\" = false, no modeled checks"
     files:
       tag.rs: |
         fn tag(text: &str) -> String { format!("{}!", text) }
@@ -1869,7 +1871,7 @@ rules:
     expect: match
     span: SizeTest.java:6
     witness_type: "feasible_path"
-    witness_value: "branch result != 0 = false, 0 checks executed"
+    witness_value: "branch result != 0 = false, no modeled checks"
     files:
       Prod.java: |
         public class Prod {
@@ -1911,7 +1913,7 @@ rules:
     expect: match
     span: src/test/kotlin/SizeTest.kt:7
     witness_type: "feasible_path"
-    witness_value: "branch result != 0 = false, 0 checks executed"
+    witness_value: "branch result != 0 = false, no modeled checks"
     files:
       src/main/kotlin/Prod.kt: |
         package shop
@@ -1957,7 +1959,7 @@ rules:
     expect: match
     span: SizeTests.cs:5
     witness_type: "feasible_path"
-    witness_value: "branch result != 0 = false, 0 checks executed"
+    witness_value: "branch result != 0 = false, no modeled checks"
     files:
       Prod.cs: |
         public class Prod {
@@ -1997,7 +1999,7 @@ rules:
     expect: match
     span: tag_spec.rb:5
     witness_type: "feasible_path"
-    witness_value: "branch result != '' = false, 0 checks executed"
+    witness_value: "branch result != '' = false, no modeled checks"
     files:
       prod.rb: |
         def tag(text)
@@ -2037,7 +2039,7 @@ rules:
     expect: match
     span: tests/SizeTest.php:7
     witness_type: "feasible_path"
-    witness_value: "branch $result !== 0 = false, 0 checks executed"
+    witness_value: "branch $result !== 0 = false, no modeled checks"
     files:
       src/Prod.php: |
         <?php
@@ -2085,7 +2087,7 @@ rules:
     expect: match
     span: size_test.cc:5
     witness_type: "feasible_path"
-    witness_value: "branch result != 0 = false, 0 checks executed"
+    witness_value: "branch result != 0 = false, no modeled checks"
     files:
       prod.h: |
         struct Prod { static int size(int n) { return n + 1; } };
@@ -2197,7 +2199,7 @@ rules:
     expect: match
     span: test_env.py:4
     witness_type: "feasible_path"
-    witness_value: "branch os.environ.get(\"CI\") = true, early return, 0 checks executed"
+    witness_value: "branch os.environ.get(\"CI\") = true, early return, no modeled checks"
     files:
       prod.py: |
         def compute():
@@ -2331,7 +2333,7 @@ rules:
     expect: match
     span: env_test.go:7
     witness_type: "feasible_path"
-    witness_value: "branch os.Getenv(\"CI\") != \"\" = true, early return, 0 checks executed"
+    witness_value: "branch os.Getenv(\"CI\") != \"\" = true, early return, no modeled checks"
     files:
       prod.go: |
         package demo
@@ -2419,7 +2421,7 @@ rules:
     expect: match
     span: env.test.js:2
     witness_type: "feasible_path"
-    witness_value: "branch process.env.CI = true, early return, 0 checks executed"
+    witness_value: "branch process.env.CI = true, early return, no modeled checks"
     files:
       env.test.js: |
         test("env", () => {
@@ -2445,7 +2447,7 @@ rules:
     expect: match
     span: env.test.ts:2
     witness_type: "feasible_path"
-    witness_value: "branch process.env.CI = true, early return, 0 checks executed"
+    witness_value: "branch process.env.CI = true, early return, no modeled checks"
     files:
       env.test.ts: |
         test("env", () => {
@@ -2471,7 +2473,7 @@ rules:
     expect: match
     span: env.test.tsx:2
     witness_type: "feasible_path"
-    witness_value: "branch process.env.CI = true, early return, 0 checks executed"
+    witness_value: "branch process.env.CI = true, early return, no modeled checks"
     files:
       env.test.tsx: |
         test("env", () => {
@@ -2497,7 +2499,7 @@ rules:
     expect: match
     span: env.rs:3
     witness_type: "feasible_path"
-    witness_value: "branch std::env::var(\"CI\").is_ok() = true, early return, 0 checks executed"
+    witness_value: "branch std::env::var(\"CI\").is_ok() = true, early return, no modeled checks"
     files:
       env.rs: |
         #[test]
@@ -2525,7 +2527,7 @@ rules:
     expect: match
     span: EnvTest.java:5
     witness_type: "feasible_path"
-    witness_value: "branch System.getenv(\"CI\") != null = true, early return, 0 checks executed"
+    witness_value: "branch System.getenv(\"CI\") != null = true, early return, no modeled checks"
     files:
       EnvTest.java: |
         import org.junit.jupiter.api.Test;
@@ -2559,7 +2561,7 @@ rules:
     expect: match
     span: EnvTest.kt:5
     witness_type: "feasible_path"
-    witness_value: "branch System.getenv(\"CI\") != null = true, early return, 0 checks executed"
+    witness_value: "branch System.getenv(\"CI\") != null = true, early return, no modeled checks"
     files:
       EnvTest.kt: |
         import kotlin.test.Test
@@ -2593,7 +2595,7 @@ rules:
     expect: match
     span: EnvTests.cs:5
     witness_type: "feasible_path"
-    witness_value: "branch Environment.GetEnvironmentVariable(\"CI\") != null = true, early return, 0 checks executed"
+    witness_value: "branch Environment.GetEnvironmentVariable(\"CI\") != null = true, early return, no modeled checks"
     files:
       EnvTests.cs: |
         using System;
@@ -2627,7 +2629,7 @@ rules:
     expect: match
     span: env_spec.rb:3
     witness_type: "feasible_path"
-    witness_value: "branch ENV[\"CI\"] = true, early return, 0 checks executed"
+    witness_value: "branch ENV[\"CI\"] = true, early return, no modeled checks"
     files:
       env_spec.rb: |
         RSpec.describe "env" do
@@ -2657,7 +2659,7 @@ rules:
     expect: match
     span: EnvTest.php:5
     witness_type: "feasible_path"
-    witness_value: "branch getenv(\"CI\") = true, early return, 0 checks executed"
+    witness_value: "branch getenv(\"CI\") = true, early return, no modeled checks"
     files:
       EnvTest.php: |
         <?php
@@ -2691,7 +2693,7 @@ rules:
     expect: match
     span: env_test.cc:4
     witness_type: "feasible_path"
-    witness_value: "branch getenv(\"CI\") = true, early return, 0 checks executed"
+    witness_value: "branch getenv(\"CI\") = true, early return, no modeled checks"
     files:
       env_test.cc: |
         #include <cstdlib>
@@ -2719,6 +2721,7 @@ rules:
 - id: T624
   title: Caught failure
   scope: test
+  about: checks
   severity: high
   claim: admits
   select:
@@ -2731,13 +2734,15 @@ rules:
   witness: feasible_path
   risk: A caught failure can end in success.
   advice: Verify expected failures or rethrow the exception.
+  unsupported:
+    go: Go testing and Testify checks record failure rather than throwing exceptions.
   examples:
   - name: py_match
     surface: py
     expect: match
     span: test_t624.py:2
     witness_type: "feasible_path"
-    witness_value: "caught failure, 1 checks executed"
+    witness_value: "caught assertion failure"
     files:
       test_t624.py: |
         def test_swallowed():
@@ -2760,7 +2765,7 @@ rules:
     expect: match
     span: catch.test.js:2
     witness_type: "feasible_path"
-    witness_value: "caught failure, 1 checks executed"
+    witness_value: "caught assertion failure"
     files:
       catch.test.js: |
         test("swallow", () => {
@@ -2785,7 +2790,7 @@ rules:
     expect: match
     span: catch.test.ts:2
     witness_type: "feasible_path"
-    witness_value: "caught failure, 1 checks executed"
+    witness_value: "caught assertion failure"
     files:
       catch.test.ts: |
         test("swallow", () => {
@@ -2810,7 +2815,7 @@ rules:
     expect: match
     span: catch.test.tsx:2
     witness_type: "feasible_path"
-    witness_value: "caught failure, 1 checks executed"
+    witness_value: "caught assertion failure"
     files:
       catch.test.tsx: |
         test("swallow", () => {
@@ -2835,7 +2840,7 @@ rules:
     expect: match
     span: CatchTest.java:5
     witness_type: "feasible_path"
-    witness_value: "caught failure, 1 checks executed"
+    witness_value: "caught assertion failure"
     files:
       CatchTest.java: |
         import org.junit.jupiter.api.Test;
@@ -2868,7 +2873,7 @@ rules:
     expect: match
     span: CatchTest.kt:5
     witness_type: "feasible_path"
-    witness_value: "caught failure, 1 checks executed"
+    witness_value: "caught assertion failure"
     files:
       CatchTest.kt: |
         import kotlin.test.Test
@@ -2901,7 +2906,7 @@ rules:
     expect: match
     span: CatchTests.cs:4
     witness_type: "feasible_path"
-    witness_value: "caught failure, 1 checks executed"
+    witness_value: "caught assertion failure"
     files:
       CatchTests.cs: |
         using Xunit;
@@ -2985,7 +2990,7 @@ rules:
     expect: match
     span: catch_spec.rb:3
     witness_type: "feasible_path"
-    witness_value: "caught failure, 1 checks executed"
+    witness_value: "caught assertion failure"
     files:
       catch_spec.rb: |
         RSpec.describe 'catch' do
@@ -3015,7 +3020,7 @@ rules:
     expect: match
     span: CatchTest.php:5
     witness_type: "feasible_path"
-    witness_value: "caught failure, 1 checks executed"
+    witness_value: "caught assertion failure"
     files:
       CatchTest.php: |
         <?php
@@ -3056,8 +3061,16 @@ rules:
       - not:
           fact: [check_operator, item, inert]
       - any:
-        - call: [check.idle, test, item]
-        - call: [check.left_before, test, item]
+        - call: [check.in_uninvoked_region, test, item]
+        - all:
+          - not:
+              fact: [parameterized, test]
+          - any:
+            - call: [check.idle, test, item]
+            - all:
+              - call: [check.left_before, test, item]
+              - not:
+                  call: [check.helper_under_expected_failure, test, item]
       - exists:
           from: test.paths
           as: p
@@ -3497,6 +3510,8 @@ rules:
   witness: paired_slice
   risk: The checked value is produced by an unconfigured auto-creating double, so it is another truthy double regardless of production behavior.
   advice: Configure the collaborator double or assert on a value computed by production code.
+  unsupported:
+    go: Go mocks do not synthesize unconfigured auto-returning members.
   examples:
   - name: py_match
     surface: py
@@ -3573,6 +3588,8 @@ rules:
   witness: paired_slice
   risk: The test patches the same production definition that it calls, so the real implementation never runs.
   advice: Patch only collaborators of the subject under test.
+  unsupported:
+    go: Go does not support runtime function patching.
   examples:
   - name: py_match
     surface: py
@@ -3694,243 +3711,6 @@ rules:
           vi.spyOn(shop, "tax");
           expect(shop.price(5)).toBe(10);
         });
-- id: T610
-  title: Interaction accepts any arguments
-  scope: test
-  severity: low
-  claim: admits
-  select:
-    from: test.checks
-    as: item
-    where:
-      all:
-      - fact: [check_operator, item, interaction]
-      - not:
-          fact: [check_variant, item, negated]
-      - exists:
-          from: item.operands
-          as: arg
-          where:
-            fact: [wildcard, arg]
-      - every:
-          from: item.operands
-          as: arg
-          where:
-            any:
-            - fact: [same, arg, item.subject]
-            - fact: [wildcard, arg]
-  witness: paired_slice
-  risk: Every argument matcher in this interaction check accepts any value, so wrong arguments still pass.
-  advice: Match at least one concrete argument passed to the collaborator.
-  examples:
-  - name: py_match
-    surface: py
-    expect: match
-    span: test_w.py:5
-    witness_type: "paired_slice"
-    witness_value: "store.put.assert_called_once_with(ANY, ANY)"
-    files:
-      test_w.py: |
-        from unittest.mock import MagicMock, ANY
-        def test_any():
-            store = MagicMock()
-            store.put("a", 1)
-            store.put.assert_called_once_with(ANY, ANY)
-  - name: py_control
-    surface: py
-    expect: clear
-    files:
-      test_w.py: |
-        from unittest.mock import MagicMock, ANY
-        def test_concrete():
-            store = MagicMock()
-            store.put("a", 1)
-            store.put.assert_called_once_with(ANY, 1)
-  - name: ts_match
-    surface: ts
-    expect: match
-    span: w.test.ts:4
-    witness_type: "paired_slice"
-    witness_value: "expect(fn).toHaveBeenCalledWith(expect.anything())"
-    files:
-      w.test.ts: |
-        test("wild", () => {
-          const fn = jest.fn();
-          fn(1);
-          expect(fn).toHaveBeenCalledWith(expect.anything());
-        });
-  - name: ts_control
-    surface: ts
-    expect: clear
-    files:
-      w.test.ts: |
-        test("concrete", () => {
-          const fn = jest.fn();
-          fn(1);
-          expect(fn).toHaveBeenCalledWith(1);
-        });
-  - name: js_match
-    surface: js
-    expect: match
-    span: w.test.js:4
-    witness_type: "paired_slice"
-    witness_value: "expect(fn).toHaveBeenCalledWith(expect.anything())"
-    files:
-      w.test.js: |
-        test("wild", () => {
-          const fn = jest.fn();
-          fn(1);
-          expect(fn).toHaveBeenCalledWith(expect.anything());
-        });
-  - name: js_control
-    surface: js
-    expect: clear
-    files:
-      w.test.js: |
-        test("concrete", () => {
-          const fn = jest.fn();
-          fn(1);
-          expect(fn).toHaveBeenCalledWith(1);
-        });
-  - name: tsx_match
-    surface: tsx
-    expect: match
-    span: w.test.tsx:4
-    witness_type: "paired_slice"
-    witness_value: "expect(fn).toHaveBeenCalledWith(expect.anything())"
-    files:
-      w.test.tsx: |
-        test("wild", () => {
-          const fn = jest.fn();
-          fn(1);
-          expect(fn).toHaveBeenCalledWith(expect.anything());
-        });
-  - name: tsx_control
-    surface: tsx
-    expect: clear
-    files:
-      w.test.tsx: |
-        test("concrete", () => {
-          const fn = jest.fn();
-          fn(1);
-          expect(fn).toHaveBeenCalledWith(1);
-        });
-  - name: java_match
-    surface: java
-    expect: match
-    span: WildTest.java:7
-    witness_type: "paired_slice"
-    witness_value: "verify(store).put(anyString())"
-    files:
-      WildTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.mockito.Mockito.*;
-        class WildTest {
-          @Test void wild() {
-            var store = mock(Store.class);
-            store.put("a");
-            verify(store).put(anyString());
-          }
-        }
-  - name: java_control
-    surface: java
-    expect: clear
-    files:
-      WildTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.mockito.Mockito.*;
-        class WildTest {
-          @Test void concrete() {
-            var store = mock(Store.class);
-            verify(store).put("a");
-          }
-        }
-  - name: kt_match
-    surface: kt
-    expect: match
-    span: WildTest.kt:7
-    witness_type: "paired_slice"
-    witness_value: "verify(store).put(anyString())"
-    files:
-      WildTest.kt: |
-        import kotlin.test.Test
-        import org.mockito.Mockito.*
-        class WildTest {
-          @Test fun wild() {
-            val store = mock(Store::class.java)
-            store.put("a")
-            verify(store).put(anyString())
-          }
-        }
-  - name: kt_control
-    surface: kt
-    expect: clear
-    files:
-      WildTest.kt: |
-        import kotlin.test.Test
-        import org.mockito.Mockito.*
-        class WildTest {
-          @Test fun concrete() {
-            val store = mock(Store::class.java)
-            verify(store).put("a")
-          }
-        }
-  - name: rb_match
-    surface: rb
-    expect: match
-    span: wild_spec.rb:5
-    witness_type: "paired_slice"
-    witness_value: "expect(store).to have_received(:put).with(anything, anything)"
-    files:
-      wild_spec.rb: |
-        RSpec.describe 'wild' do
-          it 'any' do
-            store = spy('store')
-            store.put('a', 1)
-            expect(store).to have_received(:put).with(anything, anything)
-          end
-        end
-  - name: rb_control
-    surface: rb
-    expect: clear
-    files:
-      wild_spec.rb: |
-        RSpec.describe 'wild' do
-          it 'concrete' do
-            store = spy('store')
-            store.put('a', 1)
-            expect(store).to have_received(:put).with('a', anything)
-          end
-        end
-  - name: php_match
-    surface: php
-    expect: match
-    span: WildTest.php:6
-    witness_type: "paired_slice"
-    witness_value: "$store->expects($this->once())->method('put')->with($this->anything(), $this->anything())"
-    files:
-      WildTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        class WildTest extends TestCase {
-          public function testAny(): void {
-            $store = $this->createMock(Store::class);
-            $store->expects($this->once())->method('put')->with($this->anything(), $this->anything());
-          }
-        }
-  - name: php_control
-    surface: php
-    expect: clear
-    files:
-      WildTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        class WildTest extends TestCase {
-          public function testConcrete(): void {
-            $store = $this->createMock(Store::class);
-            $store->expects($this->once())->method('put')->with('a', $this->anything());
-          }
-        }
 - id: T626
   title: Any failure satisfies the expectation
   scope: test
@@ -3949,6 +3729,67 @@ rules:
   risk: This expected-failure check accepts a root exception or panic with no message or detail check, so an unrelated failure still passes.
   advice: Assert a specific error type, message pattern, or property of the caught failure.
   examples:
+  - name: go_match
+    surface: go
+    expect: match
+    span: panic_test.go:7
+    witness_type: "source_span"
+    witness_value: "setup; work"
+    files:
+      prod.go: |
+        package p
+        func setup(s string) string {
+            if s == "" {
+                panic("empty")
+            }
+            return s
+        }
+        func work(s string) {
+            if s == "bad" {
+                panic("bad")
+            }
+        }
+      panic_test.go: |
+        package p
+        import (
+            "testing"
+            "github.com/stretchr/testify/assert"
+        )
+        func TestPanics(t *testing.T) {
+            assert.Panics(t, func() {
+                cfg := setup("bad")
+                work(cfg)
+            })
+        }
+  - name: go_control
+    surface: go
+    expect: clear
+    files:
+      prod.go: |
+        package p
+        func setup(s string) string {
+            if s == "" {
+                panic("empty")
+            }
+            return s
+        }
+        func work(s string) {
+            if s == "bad" {
+                panic("bad")
+            }
+        }
+      panic_test.go: |
+        package p
+        import (
+            "testing"
+            "github.com/stretchr/testify/assert"
+        )
+        func TestPanics(t *testing.T) {
+            assert.PanicsWithValue(t, "bad", func() {
+                cfg := setup("bad")
+                work(cfg)
+            })
+        }
   - name: py_match
     surface: py
     expect: match
@@ -4239,79 +4080,6 @@ rules:
         fn panics_const() {
             work(make_item(), -1);
         }
-- id: T627
-  title: Expected failure does not say which call fails
-  scope: test
-  severity: low
-  claim: admits
-  select:
-    from: test.checks
-    as: item
-    where:
-      all:
-      - call: [check.ambiguous_failure, test, item]
-      - call: [check.reachable, test, item]
-  witness: paired_slice
-  risk: More than one operation with a compatible modeled failure exit shares this expected-failure block, so the block does not isolate which operation failed.
-  advice: Keep only the single call expected to fail inside the expected-failure block.
-  examples:
-  - name: py_match
-    surface: py
-    expect: match
-    span: test_ef.py:6
-    witness_type: "source_span"
-    witness_value: "parse_cfg; work"
-    files:
-      helpers.py: |
-        def parse_cfg(x):
-            if not x:
-                raise ValueError("bad config")
-            return x
-        def work(cfg):
-            if cfg == "x":
-                raise ValueError("bad work")
-      test_ef.py: |
-        import os
-        import pytest
-        from helpers import parse_cfg, work
-        def test_multi():
-            raw = os.environ["CFG"]
-            with pytest.raises(ValueError):
-                cfg = parse_cfg(raw)
-                work(cfg)
-  - name: py_control
-    surface: py
-    expect: clear
-    files:
-      helpers.py: |
-        def parse_cfg(x):
-            if not x:
-                raise ValueError("bad config")
-            return x
-        def work(cfg):
-            if cfg == "x":
-                raise ValueError("bad work")
-      test_ef.py: |
-        import os
-        import pytest
-        from helpers import parse_cfg, work
-        def test_single():
-            raw = os.environ["CFG"]
-            cfg = parse_cfg(raw)
-            with pytest.raises(ValueError):
-                work(cfg)
-  - name: py_unknown
-    surface: py
-    expect: unknown
-    files:
-      test_ef.py: |
-        import os
-        import pytest
-        def test_multi_opaque():
-            raw = os.environ["CFG"]
-            with pytest.raises(ValueError):
-                cfg = parse_cfg(raw)
-                work(cfg)
 - id: T628
   title: A successful path skips every check
   scope: test
@@ -4340,13 +4108,15 @@ rules:
   witness: feasible_path
   risk: The identified non-handler path can complete without running a check, while another path includes a failure handler and a check.
   advice: Ensure every normal completion path runs an intended check, or use the framework's expected-failure assertion.
+  unsupported:
+    go: Go has no try/catch exception handler statement.
   examples:
   - name: ts_match
     surface: ts
     expect: match
     span: ef.test.ts:2
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 3: the call returns"
+    witness_value: "no modeled checks"
     files:
       ef.test.ts: |
         test("catch only", () => {
@@ -4375,7 +4145,7 @@ rules:
     expect: match
     span: test_ef.py:3
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 4: the call returns"
+    witness_value: "no modeled checks"
     files:
       prod.py: |
         def parse(text):
@@ -4412,7 +4182,7 @@ rules:
     expect: match
     span: test_ef.py:3
     witness_type: "feasible_path"
-    witness_value: "branch ready() = false, 0 checks executed, assuming parse at line 6: the call returns"
+    witness_value: "branch ready() = false, no modeled checks"
     files:
       prod.py: |
         import sys
@@ -4463,7 +4233,7 @@ rules:
     expect: match
     span: ef.test.js:2
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 3: the call returns"
+    witness_value: "no modeled checks"
     files:
       ef.test.js: |
         test("catch only", () => {
@@ -4492,7 +4262,7 @@ rules:
     expect: match
     span: ef.test.tsx:2
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 3: the call returns"
+    witness_value: "no modeled checks"
     files:
       ef.test.tsx: |
         test("catch only", () => {
@@ -4521,7 +4291,7 @@ rules:
     expect: match
     span: EfTest.java:5
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 6: the call returns"
+    witness_value: "no modeled checks"
     files:
       EfTest.java: |
         import org.junit.jupiter.api.Test;
@@ -4558,7 +4328,7 @@ rules:
     expect: match
     span: EfTest.kt:5
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 6: the call returns"
+    witness_value: "no modeled checks"
     files:
       EfTest.kt: |
         import kotlin.test.Test
@@ -4595,7 +4365,7 @@ rules:
     expect: match
     span: EfTests.cs:5
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 6: the call returns"
+    witness_value: "no modeled checks"
     files:
       EfTests.cs: |
         using System;
@@ -4632,7 +4402,7 @@ rules:
     expect: match
     span: ef_spec.rb:3
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 4: the call returns"
+    witness_value: "no modeled checks"
     files:
       ef_spec.rb: |
         RSpec.describe 'ef' do
@@ -4681,7 +4451,7 @@ rules:
     expect: match
     span: EfTest.php:5
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 6: the call returns"
+    witness_value: "no modeled checks"
     files:
       EfTest.php: |
         <?php
@@ -4736,7 +4506,7 @@ rules:
     expect: match
     span: ef_test.cc:4
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 5: the call returns"
+    witness_value: "no modeled checks"
     files:
       ef_test.cc: |
         #include <stdexcept>

@@ -46,8 +46,9 @@ func hasAdapterRule(rep engine.Report, testSubstr, ruleID string) bool {
 
 func TestParsedInterpolationAndAmbientTotality(t *testing.T) {
 	t.Run("python_nonempty_repeat_and_opaque_range_controls", func(t *testing.T) {
-		prod := `def get_items():
-    return [1, 2, 3]
+		prod := `import sys
+def get_items():
+    return sys.argv[1:]
 `
 		testSrc := `from prod import get_items
 
@@ -105,43 +106,52 @@ def test_shadowed_len_not_proven_nonempty():
 	})
 
 	t.Run("python_elif_exhaustive_branch_controls", func(t *testing.T) {
-		src := `def test_one_elif_exhaustive(x):
-    y = work(x)
+		prod := `import sys
+def work():
+    return len(sys.argv)
+`
+		src := `from prod import work
+
+def test_one_elif_exhaustive():
+    y = work()
     if y == 0:
-        assert x == 0
+        assert y == 0
     elif y < 0:
-        assert x <= 0
+        assert y <= 0
     else:
-        assert x >= 0
+        assert y >= 0
 
-def test_multi_elif_exhaustive(x):
-    y = work(x)
+def test_multi_elif_exhaustive():
+    y = work()
     if y == 0:
-        assert x == 0
+        assert y == 0
     elif y == 1:
-        assert x == 1
+        assert y == 1
     elif y == 2:
-        assert x == 2
+        assert y == 2
     else:
-        assert x > 2
+        assert y > 2
 
-def test_missing_final_else_fires(x):
-    y = work(x)
+def test_missing_final_else_fires():
+    y = work()
     if y == 0:
-        assert x == 0
+        assert y == 0
     elif y == 1:
-        assert x == 1
+        assert y == 1
 
-def test_unchecked_middle_elif_with_else_fires(x):
-    y = work(x)
+def test_unchecked_middle_elif_with_else_fires():
+    y = work()
     if y == 0:
-        assert x == 0
+        assert y == 0
     elif y == 1:
         pass
     else:
-        assert x > 1
+        assert y > 1
 `
-		findings := scanSnippet(t, "test_elif_branches.py", src)
+		findings := scanBundledAdapters(t, map[string]string{
+			"prod.py":               prod,
+			"test_elif_branches.py": src,
+		})
 		if hasAdapterRule(findings, "test_one_elif_exhaustive", "T622") {
 			t.Errorf("exhaustive if/elif/else must NOT fire T622: %+v", findings)
 		}
@@ -157,7 +167,13 @@ def test_unchecked_middle_elif_with_else_fires(x):
 	})
 
 	t.Run("loop_repeatability_and_dynamic_controls", func(t *testing.T) {
-		src := `def test_repeatable_sequence_nested():
+		prod := `import sys
+def fetch():
+    return sys.argv[1:]
+`
+		src := `from prod import fetch
+
+def test_repeatable_sequence_nested():
     items = [1, 2, 3]
     for i in items:
         for j in items:
@@ -188,7 +204,10 @@ def test_dynamic_single_loop_still_fires():
     for i in items:
         assert i >= 0
 `
-		report := scanSnippet(t, "test_loop_repeatability.py", src)
+		report := scanBundledAdapters(t, map[string]string{
+			"prod.py":                    prod,
+			"test_loop_repeatability.py": src,
+		})
 		if hasAdapterRule(report, "test_repeatable_sequence_nested", "T621") {
 			t.Errorf("repeatable sequence literal must NOT fire T621: %+v", report.Groups)
 		}

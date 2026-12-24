@@ -491,8 +491,20 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 				}
 			}
 			if explain {
+				type lineKey struct {
+					path string
+					line int
+				}
+				counts := make(map[lineKey]int, len(f.Assumed))
 				for _, a := range f.Assumed {
-					fmt.Fprintf(w, "    assumes: %s: %s (%s:%d)\n", terminal(a.Reason), terminal(a.Name), terminal(a.Span.Path), a.Span.Line)
+					counts[lineKey{a.Span.Path, a.Span.Line}]++
+				}
+				for _, a := range f.Assumed {
+					loc := fmt.Sprintf("%s:%d", terminal(a.Span.Path), a.Span.Line)
+					if counts[lineKey{a.Span.Path, a.Span.Line}] > 1 && a.Span.Column > 0 {
+						loc = fmt.Sprintf("%s:%d:%d", terminal(a.Span.Path), a.Span.Line, a.Span.Column)
+					}
+					fmt.Fprintf(w, "    assumes: %s: %s (%s)\n", terminal(a.Reason), terminal(a.Name), loc)
 				}
 			} else if len(f.Assumed) > 0 {
 				fmt.Fprintf(w, "    relies on assumptions — run: thinmint explain %s\n", f.ID)

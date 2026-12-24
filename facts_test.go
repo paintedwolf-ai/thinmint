@@ -507,7 +507,7 @@ TEST(SampleSuite, Basic) {
 				if _, err := engine.InspectFacts(engine.Options{}, s.path+"::"+s.test, "", ""); err == nil {
 					t.Fatalf("%s: waiting surface (%s) must not be analyzed by InspectFacts", s.lang, reason)
 				}
-				scanRep, err := engine.Scan(plan, engine.Options{Paths: []string{s.path}})
+				scanRep, err := engine.Scan(plan, engine.Options{Paths: []string{s.path}, Severity: "low"})
 				if err != nil {
 					t.Fatalf("%s: Scan failed: %v", s.lang, err)
 				}
@@ -824,9 +824,7 @@ def test_unique_right():
 
 func TestFactsMarkedPairs(t *testing.T) {
 	prodSrc := `def compute_list(n):
-    if n > 0:
-        return [1, 2]
-    return [3, 4]
+    return [n, n + 1]
 
 def compute_text():
     return "ok"
@@ -834,15 +832,8 @@ def compute_text():
 def compute_num():
     return 42
 
-def parse_text(s):
-    if s == "ok":
-        return "ok"
-    return "other"
-
 def format_msg(s):
-    if s == "ok":
-        return "status: ok"
-    return "status: err"
+    return str("status: " + s)
 `
 	src := `from prod import compute_list, compute_num, format_msg
 

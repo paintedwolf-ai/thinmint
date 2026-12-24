@@ -12,15 +12,6 @@ rules:
       all:
       - call: [path.unchecked_success, test, route]
       - exists:
-          from: test.loops
-          as: loop
-          where:
-            exists:
-              from: loop.checks
-              as: c
-              where:
-                fact: [same, c, c]
-      - exists:
           from: route.visits
           as: visit
           where:
@@ -39,7 +30,7 @@ rules:
     expect: match
     span: test_loop.py:4
     witness_type: "feasible_path"
-    witness_value: "loop at line 4 modeled with 0 iterations, 0 checks executed"
+    witness_value: "loop at line 4 modeled with 0 iterations, no modeled checks"
     files:
       prod.py: |
         import sys
@@ -188,11 +179,13 @@ rules:
         def fetch():
             return sys.argv[1:]
       test_loop.py: |
+        from unittest.mock import Mock
         from prod import fetch
         def test_items():
+            mock = Mock()
             rows = fetch()
             for item in rows:
-                item.assert_called_once()
+                mock.assert_called_with(item)
   - name: py_none_control
     surface: py
     expect: clear
@@ -255,7 +248,7 @@ rules:
     expect: match
     span: rows_test.go:4
     witness_type: "feasible_path"
-    witness_value: "loop at line 4 modeled with 0 iterations, 0 checks executed"
+    witness_value: "loop at line 4 modeled with 0 iterations, no modeled checks"
     files:
       prod.go: |
         package p
@@ -494,7 +487,7 @@ rules:
     expect: match
     span: rows_loop.test.ts:3
     witness_type: "feasible_path"
-    witness_value: "loop at line 3 modeled with 0 iterations, 0 checks executed"
+    witness_value: "loop at line 3 modeled with 0 iterations, no modeled checks"
     files:
       rows_loop.test.ts: |
         test("rows", () => {
@@ -520,7 +513,7 @@ rules:
     expect: match
     span: lib.rs:4
     witness_type: "feasible_path"
-    witness_value: "loop at line 4 modeled with 0 iterations, 0 checks executed"
+    witness_value: "loop at line 4 modeled with 0 iterations, no modeled checks"
     files:
       lib.rs: |
         #[test]
@@ -548,7 +541,7 @@ rules:
     expect: match
     span: rows_loop.test.js:3
     witness_type: "feasible_path"
-    witness_value: "loop at line 3 modeled with 0 iterations, 0 checks executed"
+    witness_value: "loop at line 3 modeled with 0 iterations, no modeled checks"
     files:
       rows_loop.test.js: |
         test("rows", () => {
@@ -574,7 +567,7 @@ rules:
     expect: match
     span: rows_loop.test.tsx:3
     witness_type: "feasible_path"
-    witness_value: "loop at line 3 modeled with 0 iterations, 0 checks executed"
+    witness_value: "loop at line 3 modeled with 0 iterations, no modeled checks"
     files:
       rows_loop.test.tsx: |
         test("rows", () => {
@@ -600,7 +593,7 @@ rules:
     expect: match
     span: LoopTest.java:6
     witness_type: "feasible_path"
-    witness_value: "loop at line 6 modeled with 0 iterations, 0 checks executed"
+    witness_value: "loop at line 6 modeled with 0 iterations, no modeled checks"
     files:
       LoopTest.java: |
         import org.junit.jupiter.api.Test;
@@ -634,7 +627,7 @@ rules:
     expect: match
     span: LoopTest.kt:6
     witness_type: "feasible_path"
-    witness_value: "loop at line 6 modeled with 0 iterations, 0 checks executed"
+    witness_value: "loop at line 6 modeled with 0 iterations, no modeled checks"
     files:
       LoopTest.kt: |
         import kotlin.test.Test
@@ -669,7 +662,7 @@ rules:
     expect: match
     span: LoopTests.cs:5
     witness_type: "feasible_path"
-    witness_value: "loop at line 5 modeled with 0 iterations, 0 checks executed"
+    witness_value: "loop at line 5 modeled with 0 iterations, no modeled checks"
     files:
       LoopTests.cs: |
         using Xunit;
@@ -701,7 +694,7 @@ rules:
     expect: match
     span: loop_spec.rb:4
     witness_type: "feasible_path"
-    witness_value: "loop at line 4 modeled with 0 iterations, 0 checks executed"
+    witness_value: "loop at line 4 modeled with 0 iterations, no modeled checks"
     files:
       loop_spec.rb: |
         RSpec.describe 'loop' do
@@ -731,7 +724,7 @@ rules:
     expect: match
     span: LoopTest.php:6
     witness_type: "feasible_path"
-    witness_value: "loop at line 6 modeled with 0 iterations, 0 checks executed"
+    witness_value: "loop at line 6 modeled with 0 iterations, no modeled checks"
     files:
       LoopTest.php: |
         <?php
@@ -765,7 +758,7 @@ rules:
     expect: match
     span: loop_test.cc:4
     witness_type: "feasible_path"
-    witness_value: "loop at line 4 modeled with 0 iterations, 0 checks executed"
+    witness_value: "loop at line 4 modeled with 0 iterations, no modeled checks"
     files:
       loop_test.cc: |
         #include <gtest/gtest.h>
@@ -1077,6 +1070,8 @@ rules:
   witness: paired_slice
   risk: Zipping a dynamic sequence with a fixed list of expected items stops at the shorter sequence, so a truncated result still passes.
   advice: Pass strict=True to zip or assert the length of the dynamic sequence.
+  unsupported:
+    go: Go has no built-in truncating zip iterator.
   examples:
   - name: py_match
     surface: py
