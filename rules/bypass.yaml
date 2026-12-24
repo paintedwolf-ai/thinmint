@@ -12,15 +12,6 @@ rules:
       all:
       - call: [path.unchecked_success, test, route]
       - exists:
-          from: test.loops
-          as: loop
-          where:
-            exists:
-              from: loop.checks
-              as: c
-              where:
-                fact: [same, c, c]
-      - exists:
           from: route.visits
           as: visit
           where:

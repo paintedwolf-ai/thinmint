@@ -930,11 +930,14 @@ func TestT621NonEmptyContainerCardinalityControls(t *testing.T) {
 			wantT621: true,
 		},
 		{
-			name: "dynamic iterable fires T621",
+			name: "dynamic iterable through resolved helper fires T621",
 			src: `import sys
 
+def load_items():
+    return sys.argv[1:]
+
 def test_case():
-    xs = sys.argv[1:]
+    xs = load_items()
     for x in xs:
         assert x == "ok"
 `,
