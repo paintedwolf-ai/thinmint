@@ -418,10 +418,10 @@ func (a *arena) populatePaths(n *node, t *graph.Test) {
 	// A missing call identity or a merged history can hide which path
 	// reached the subject. Otherwise only that call's paths are open.
 	hidden := map[*graph.Operation]bool{}
-	if partial && len(paths) > 0 {
+	if len(paths) > 0 {
 		for _, u := range t.Unknowns {
-			if u.ReachesSubject() {
-				hidden[u.Call] = true
+			if op, ok := u.HiddenCheck(); ok {
+				hidden[op] = true
 			}
 		}
 	}

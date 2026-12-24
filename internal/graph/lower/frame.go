@@ -307,12 +307,13 @@ func (w *walker) aside(c *closure, end flow, mayBe string) {
 }
 
 // mayRun says that other code has a function and may call it.
-func (w *walker) mayRun(c *closure) {
+func (w *walker) mayRun(c *closure, op *graph.Operation) {
 	if w.summary(c.node).acts == no {
 		return
 	}
 	u := unknown{reason: "a function that other code may run", at: c.node, extent: graph.CallExtent, mayCheck: true}
 	u.reach = w.seenBy(c)
+	u.callbackAt = op
 	w.unknown(u)
 	if !slices.ContainsFunc(w.handed, func(h *closure) bool { return h.node == c.node }) {
 		w.handed = append(w.handed, c)
