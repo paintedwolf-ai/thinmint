@@ -295,9 +295,10 @@ func (t *Test) CheckOrder(c *Check) int {
 }
 
 type Check struct {
-	CallSite Span
-	Fatal    bool
-	Caught   *Value
+	Comparison *Value // condition split into operands during lowering
+	CallSite   Span
+	Fatal      bool
+	Caught     *Value
 	// State changes at a possible write or effectful call.
 	State int
 	Span
@@ -335,12 +336,13 @@ const (
 
 // ValueSemantics groups adapter-emitted semantic classification enums for a Value.
 type ValueSemantics struct {
-	IndexAccess bool
-	SizeOf      *Value  // whose size this is
-	NeedsKey    bool    // an entry that a lookup by key gives, or fails for want of it
-	Text        *string // of a literal that is known in full
-	StdKind     StdKind
-	ApproxKind  ApproxKind
+	IndexAccess    bool
+	IntegerLiteral bool    // a normalized number can hide its numeric kind
+	SizeOf         *Value  // whose size this is
+	NeedsKey       bool    // an entry that a lookup by key gives, or fails for want of it
+	Text           *string // of a literal that is known in full
+	StdKind        StdKind
+	ApproxKind     ApproxKind
 }
 
 // IteratorKind classifies how an iterable value behaves when one of its
