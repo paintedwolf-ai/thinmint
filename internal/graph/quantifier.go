@@ -71,6 +71,17 @@ func iterations(v *Value) cardinality {
 	return dynamic
 }
 
+// ElementSource returns the single source of the loop element and whether
+// it is not bounded to zero or one item. A condition need not bind an element.
+func (l *Loop) ElementSource() (source *Value, mayRepeat bool) {
+	if l.Element == nil || len(l.Element.Deps) != 1 || l.Element.Deps[0] == nil {
+		return nil, false
+	}
+	source = l.Element.Deps[0]
+	n := iterations(source)
+	return source, n != once && n != empty
+}
+
 // EmptyIteration exposes the same cardinality abstraction as loop paths.
 // A symbolic input admits the empty case conditionally.
 func EmptyIteration(v *Value) (possible, known bool) {
