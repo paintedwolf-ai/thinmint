@@ -42,10 +42,10 @@ predicates:
                   fact: [input_to, loop.element, operand]
             - call: [check.positive_element, check]
 
-  # A known empty loop may have no checked path to compare. Its body
-  # must then account for every check, including those inside helpers.
+  # With only one loop and no unresolved branch on the unchecked path,
+  # a call in the skipped body cannot hide a separate way past the checks.
   - name: loop.required_for_checks
-    params: [{t: Test}, {loop: Loop}]
+    params: [{t: Test}, {loop: Loop}, {route: Path}]
     where:
       any:
         - all:
@@ -56,25 +56,12 @@ predicates:
                 where:
                   fact: [contains, loop.checks, check]
         - all:
-            - exists:
-                from: t.paths
-                as: checked
-                where:
-                  not:
-                    fact: [checks_nothing_on, t, checked]
+            - fact: [branches_decided, route]
             - every:
-                from: t.paths
-                as: route
+                from: t.loops
+                as: other
                 where:
-                  any:
-                    - fact: [checks_nothing_on, t, route]
-                    - exists:
-                        from: route.visits
-                        as: visit
-                        where:
-                          all:
-                            - fact: [same, visit.loop, loop]
-                            - compare: [gt, visit.iterations, 0]
+                  fact: [same, other, loop]
 
   - name: path.checked_alternative
     params: [{t: Test}, {route: Path}, {other: Path}]
