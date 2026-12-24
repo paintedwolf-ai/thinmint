@@ -422,10 +422,8 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return query.True
 		case "iterated_membership":
 			return iteratedMembership(v, other.(*graph.Loop))
-		case "mock_setup":
-			return truth(v.MockSetup)
 		case "fallible":
-			return truth(!v.Total && !v.MockSetup)
+			return truth(!v.Total && !v.Setup)
 		case "compatible_failure":
 			ok, known := graph.OperationCompatibleFailure(v, other.(*graph.Check))
 			// A broad expectation fits any failure, but the call must have one.
@@ -433,8 +431,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return truth(ok)
-		case "configured_value":
-			return configuredValue(v, other.(*graph.Value))
 		case "returned_expression":
 			return returnedExpression(v, other.(*graph.Value))
 		case "production":

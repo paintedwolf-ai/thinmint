@@ -59,7 +59,7 @@ func OperationCompatibleFailure(op *Operation, c *Check) (compatible, known bool
 	if op == nil || c == nil || c.Kind != "throws" {
 		return false, true
 	}
-	if op.Total || op.MockSetup {
+	if op.Total || op.Setup {
 		return false, true
 	}
 	switch c.Variant {
