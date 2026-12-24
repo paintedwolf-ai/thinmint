@@ -20,7 +20,6 @@ var allowedCheckFields = map[string]bool{
 	"CallSite":         true,
 	"Fatal":            true,
 	"Caught":           true,
-	"State":            true,
 	"Span":             true,
 	"Kind":             true,
 	"Expr":             true,
@@ -43,7 +42,6 @@ var allowedTestFields = map[string]bool{
 	"Name":            true,
 	"Lang":            true,
 	"Container":       true,
-	"Syntax":          true,
 	"Skipped":         true,
 	"MaySkip":         true,
 	"Elsewhere":       true,
@@ -67,7 +65,6 @@ var allowedTestFields = map[string]bool{
 var allowedPathFields = map[string]bool{
 	"Guard":           true,
 	"Assumptions":     true,
-	"Construct":       true,
 	"Merged":          true,
 	"MayCatch":        true,
 	"GuardIncomplete": true,
