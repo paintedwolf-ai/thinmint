@@ -720,7 +720,7 @@ func replayConstraintObservation(a *arena, v *constraintObservation) (answer, re
 // operandTouchesSubject reports whether v touches subject along the indexed
 // value-flow graph (a.incoming):
 //   - query.True if v reaches subject directly, through its size, or via a.incoming;
-//   - query.Unknown if v's backward flow slice hits a closure, an unknown node that
+//   - query.Unknown if v's backward flow slice hits a function value, an unknown node that
 //     is not a proven shared input ancestor of subject, or (when opaqueUnresolvedCalls
 //     is true) an unresolved call that is not a proven dataflow ancestor of subject;
 //   - query.False when proven independent of subject.
@@ -750,7 +750,7 @@ func operandTouchesSubject(a *arena, v, subject *graph.Value, opaqueUnresolvedCa
 		if cur == subject {
 			return query.True
 		}
-		if cur.Kind == "closure" || cur.Kind == "function" {
+		if cur.Kind == "function" {
 			uncertain = true
 		} else if cur.Unknown {
 			if a == nil || !a.mayUse(subject, cur) {
