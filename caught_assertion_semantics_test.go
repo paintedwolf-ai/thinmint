@@ -563,8 +563,24 @@ def test_earlier_handler_then_swallow():
         pass
 `,
 		})
-		if !hasRule(rep, "T624") {
+		var found []engine.Finding
+		for _, g := range rep.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID == "T624" {
+					found = append(found, f)
+				}
+			}
+		}
+		if len(found) == 0 {
 			t.Fatalf("T624 must still match later swallowed failure even when an earlier handler asserted a fallback")
+		}
+		for _, f := range found {
+			if f.Span.Path != "test_two_handlers.py" || f.Span.Line != 9 {
+				t.Errorf("T624 blamed %s:%d instead of the swallowed try: at test_two_handlers.py:9", f.Span.Path, f.Span.Line)
+			}
+			if f.Evidence != "caught assertion failure" {
+				t.Errorf("T624 evidence = %q, want %q", f.Evidence, "caught assertion failure")
+			}
 		}
 	})
 
@@ -604,8 +620,8 @@ def test_swallowed_with_loops():
 			if f.Span.Path != "test_fixture_span.py" || f.Span.Line != 6 {
 				t.Errorf("T624 blamed %s:%d instead of try: at test_fixture_span.py:6", f.Span.Path, f.Span.Line)
 			}
-			if f.Evidence != "caught failure, 1 checks executed" {
-				t.Errorf("T624 evidence = %q, want concise caught-failure evidence", f.Evidence)
+			if f.Evidence != "caught assertion failure" {
+				t.Errorf("T624 evidence = %q, want %q", f.Evidence, "caught assertion failure")
 			}
 		}
 	})

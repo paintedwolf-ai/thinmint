@@ -1671,7 +1671,7 @@ rules:
     expect: match
     span: test_tag.py:4
     witness_type: "feasible_path"
-    witness_value: "branch result != \"\" = false, 0 checks executed"
+    witness_value: "branch result != \"\" = false, no modeled checks"
     files:
       prod.py: |
         def tag(text):
@@ -1701,7 +1701,7 @@ rules:
     expect: match
     span: tag_test.go:5
     witness_type: "feasible_path"
-    witness_value: "branch result != \"\" = false, 0 checks executed"
+    witness_value: "branch result != \"\" = false, no modeled checks"
     files:
       prod.go: |
         package p
@@ -1743,7 +1743,7 @@ rules:
     expect: match
     span: tag.test.js:4
     witness_type: "feasible_path"
-    witness_value: "branch result !== \"\" = false, 0 checks executed"
+    witness_value: "branch result !== \"\" = false, no modeled checks"
     files:
       prod.js: |
         export function tag(text) { return text + "!"; }
@@ -1775,7 +1775,7 @@ rules:
     expect: match
     span: tag.test.ts:4
     witness_type: "feasible_path"
-    witness_value: "branch result !== \"\" = false, 0 checks executed"
+    witness_value: "branch result !== \"\" = false, no modeled checks"
     files:
       prod.ts: |
         export function tag(text: string): string { return text + "!"; }
@@ -1807,7 +1807,7 @@ rules:
     expect: match
     span: tag.test.tsx:4
     witness_type: "feasible_path"
-    witness_value: "branch result !== \"\" = false, 0 checks executed"
+    witness_value: "branch result !== \"\" = false, no modeled checks"
     files:
       prod.ts: |
         export function tag(text: string): string { return text + "!"; }
@@ -1839,7 +1839,7 @@ rules:
     expect: match
     span: tag.rs:5
     witness_type: "feasible_path"
-    witness_value: "branch result != \"\" = false, 0 checks executed"
+    witness_value: "branch result != \"\" = false, no modeled checks"
     files:
       tag.rs: |
         fn tag(text: &str) -> String { format!("{}!", text) }
@@ -1869,7 +1869,7 @@ rules:
     expect: match
     span: SizeTest.java:6
     witness_type: "feasible_path"
-    witness_value: "branch result != 0 = false, 0 checks executed"
+    witness_value: "branch result != 0 = false, no modeled checks"
     files:
       Prod.java: |
         public class Prod {
@@ -1911,7 +1911,7 @@ rules:
     expect: match
     span: src/test/kotlin/SizeTest.kt:7
     witness_type: "feasible_path"
-    witness_value: "branch result != 0 = false, 0 checks executed"
+    witness_value: "branch result != 0 = false, no modeled checks"
     files:
       src/main/kotlin/Prod.kt: |
         package shop
@@ -1957,7 +1957,7 @@ rules:
     expect: match
     span: SizeTests.cs:5
     witness_type: "feasible_path"
-    witness_value: "branch result != 0 = false, 0 checks executed"
+    witness_value: "branch result != 0 = false, no modeled checks"
     files:
       Prod.cs: |
         public class Prod {
@@ -1997,7 +1997,7 @@ rules:
     expect: match
     span: tag_spec.rb:5
     witness_type: "feasible_path"
-    witness_value: "branch result != '' = false, 0 checks executed"
+    witness_value: "branch result != '' = false, no modeled checks"
     files:
       prod.rb: |
         def tag(text)
@@ -2037,7 +2037,7 @@ rules:
     expect: match
     span: tests/SizeTest.php:7
     witness_type: "feasible_path"
-    witness_value: "branch $result !== 0 = false, 0 checks executed"
+    witness_value: "branch $result !== 0 = false, no modeled checks"
     files:
       src/Prod.php: |
         <?php
@@ -2085,7 +2085,7 @@ rules:
     expect: match
     span: size_test.cc:5
     witness_type: "feasible_path"
-    witness_value: "branch result != 0 = false, 0 checks executed"
+    witness_value: "branch result != 0 = false, no modeled checks"
     files:
       prod.h: |
         struct Prod { static int size(int n) { return n + 1; } };
@@ -2197,7 +2197,7 @@ rules:
     expect: match
     span: test_env.py:4
     witness_type: "feasible_path"
-    witness_value: "branch os.environ.get(\"CI\") = true, early return, 0 checks executed"
+    witness_value: "branch os.environ.get(\"CI\") = true, early return, no modeled checks"
     files:
       prod.py: |
         def compute():
@@ -2331,7 +2331,7 @@ rules:
     expect: match
     span: env_test.go:7
     witness_type: "feasible_path"
-    witness_value: "branch os.Getenv(\"CI\") != \"\" = true, early return, 0 checks executed"
+    witness_value: "branch os.Getenv(\"CI\") != \"\" = true, early return, no modeled checks"
     files:
       prod.go: |
         package demo
@@ -2419,7 +2419,7 @@ rules:
     expect: match
     span: env.test.js:2
     witness_type: "feasible_path"
-    witness_value: "branch process.env.CI = true, early return, 0 checks executed"
+    witness_value: "branch process.env.CI = true, early return, no modeled checks"
     files:
       env.test.js: |
         test("env", () => {
@@ -2445,7 +2445,7 @@ rules:
     expect: match
     span: env.test.ts:2
     witness_type: "feasible_path"
-    witness_value: "branch process.env.CI = true, early return, 0 checks executed"
+    witness_value: "branch process.env.CI = true, early return, no modeled checks"
     files:
       env.test.ts: |
         test("env", () => {
@@ -2471,7 +2471,7 @@ rules:
     expect: match
     span: env.test.tsx:2
     witness_type: "feasible_path"
-    witness_value: "branch process.env.CI = true, early return, 0 checks executed"
+    witness_value: "branch process.env.CI = true, early return, no modeled checks"
     files:
       env.test.tsx: |
         test("env", () => {
@@ -2497,7 +2497,7 @@ rules:
     expect: match
     span: env.rs:3
     witness_type: "feasible_path"
-    witness_value: "branch std::env::var(\"CI\").is_ok() = true, early return, 0 checks executed"
+    witness_value: "branch std::env::var(\"CI\").is_ok() = true, early return, no modeled checks"
     files:
       env.rs: |
         #[test]
@@ -2525,7 +2525,7 @@ rules:
     expect: match
     span: EnvTest.java:5
     witness_type: "feasible_path"
-    witness_value: "branch System.getenv(\"CI\") != null = true, early return, 0 checks executed"
+    witness_value: "branch System.getenv(\"CI\") != null = true, early return, no modeled checks"
     files:
       EnvTest.java: |
         import org.junit.jupiter.api.Test;
@@ -2559,7 +2559,7 @@ rules:
     expect: match
     span: EnvTest.kt:5
     witness_type: "feasible_path"
-    witness_value: "branch System.getenv(\"CI\") != null = true, early return, 0 checks executed"
+    witness_value: "branch System.getenv(\"CI\") != null = true, early return, no modeled checks"
     files:
       EnvTest.kt: |
         import kotlin.test.Test
@@ -2593,7 +2593,7 @@ rules:
     expect: match
     span: EnvTests.cs:5
     witness_type: "feasible_path"
-    witness_value: "branch Environment.GetEnvironmentVariable(\"CI\") != null = true, early return, 0 checks executed"
+    witness_value: "branch Environment.GetEnvironmentVariable(\"CI\") != null = true, early return, no modeled checks"
     files:
       EnvTests.cs: |
         using System;
@@ -2627,7 +2627,7 @@ rules:
     expect: match
     span: env_spec.rb:3
     witness_type: "feasible_path"
-    witness_value: "branch ENV[\"CI\"] = true, early return, 0 checks executed"
+    witness_value: "branch ENV[\"CI\"] = true, early return, no modeled checks"
     files:
       env_spec.rb: |
         RSpec.describe "env" do
@@ -2657,7 +2657,7 @@ rules:
     expect: match
     span: EnvTest.php:5
     witness_type: "feasible_path"
-    witness_value: "branch getenv(\"CI\") = true, early return, 0 checks executed"
+    witness_value: "branch getenv(\"CI\") = true, early return, no modeled checks"
     files:
       EnvTest.php: |
         <?php
@@ -2691,7 +2691,7 @@ rules:
     expect: match
     span: env_test.cc:4
     witness_type: "feasible_path"
-    witness_value: "branch getenv(\"CI\") = true, early return, 0 checks executed"
+    witness_value: "branch getenv(\"CI\") = true, early return, no modeled checks"
     files:
       env_test.cc: |
         #include <cstdlib>
@@ -2719,6 +2719,7 @@ rules:
 - id: T624
   title: Caught failure
   scope: test
+  about: checks
   severity: high
   claim: admits
   select:
@@ -2737,7 +2738,7 @@ rules:
     expect: match
     span: test_t624.py:2
     witness_type: "feasible_path"
-    witness_value: "caught failure, 1 checks executed"
+    witness_value: "caught assertion failure"
     files:
       test_t624.py: |
         def test_swallowed():
@@ -2760,7 +2761,7 @@ rules:
     expect: match
     span: catch.test.js:2
     witness_type: "feasible_path"
-    witness_value: "caught failure, 1 checks executed"
+    witness_value: "caught assertion failure"
     files:
       catch.test.js: |
         test("swallow", () => {
@@ -2785,7 +2786,7 @@ rules:
     expect: match
     span: catch.test.ts:2
     witness_type: "feasible_path"
-    witness_value: "caught failure, 1 checks executed"
+    witness_value: "caught assertion failure"
     files:
       catch.test.ts: |
         test("swallow", () => {
@@ -2810,7 +2811,7 @@ rules:
     expect: match
     span: catch.test.tsx:2
     witness_type: "feasible_path"
-    witness_value: "caught failure, 1 checks executed"
+    witness_value: "caught assertion failure"
     files:
       catch.test.tsx: |
         test("swallow", () => {
@@ -2835,7 +2836,7 @@ rules:
     expect: match
     span: CatchTest.java:5
     witness_type: "feasible_path"
-    witness_value: "caught failure, 1 checks executed"
+    witness_value: "caught assertion failure"
     files:
       CatchTest.java: |
         import org.junit.jupiter.api.Test;
@@ -2868,7 +2869,7 @@ rules:
     expect: match
     span: CatchTest.kt:5
     witness_type: "feasible_path"
-    witness_value: "caught failure, 1 checks executed"
+    witness_value: "caught assertion failure"
     files:
       CatchTest.kt: |
         import kotlin.test.Test
@@ -2901,7 +2902,7 @@ rules:
     expect: match
     span: CatchTests.cs:4
     witness_type: "feasible_path"
-    witness_value: "caught failure, 1 checks executed"
+    witness_value: "caught assertion failure"
     files:
       CatchTests.cs: |
         using Xunit;
@@ -2985,7 +2986,7 @@ rules:
     expect: match
     span: catch_spec.rb:3
     witness_type: "feasible_path"
-    witness_value: "caught failure, 1 checks executed"
+    witness_value: "caught assertion failure"
     files:
       catch_spec.rb: |
         RSpec.describe 'catch' do
@@ -3015,7 +3016,7 @@ rules:
     expect: match
     span: CatchTest.php:5
     witness_type: "feasible_path"
-    witness_value: "caught failure, 1 checks executed"
+    witness_value: "caught assertion failure"
     files:
       CatchTest.php: |
         <?php
@@ -4281,7 +4282,7 @@ rules:
     expect: match
     span: ef.test.ts:2
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 3: the call returns"
+    witness_value: "no modeled checks"
     files:
       ef.test.ts: |
         test("catch only", () => {
@@ -4310,7 +4311,7 @@ rules:
     expect: match
     span: test_ef.py:3
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 4: the call returns"
+    witness_value: "no modeled checks"
     files:
       prod.py: |
         def parse(text):
@@ -4347,7 +4348,7 @@ rules:
     expect: match
     span: test_ef.py:3
     witness_type: "feasible_path"
-    witness_value: "branch ready() = false, 0 checks executed, assuming parse at line 6: the call returns"
+    witness_value: "branch ready() = false, no modeled checks"
     files:
       prod.py: |
         import sys
@@ -4398,7 +4399,7 @@ rules:
     expect: match
     span: ef.test.js:2
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 3: the call returns"
+    witness_value: "no modeled checks"
     files:
       ef.test.js: |
         test("catch only", () => {
@@ -4427,7 +4428,7 @@ rules:
     expect: match
     span: ef.test.tsx:2
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 3: the call returns"
+    witness_value: "no modeled checks"
     files:
       ef.test.tsx: |
         test("catch only", () => {
@@ -4456,7 +4457,7 @@ rules:
     expect: match
     span: EfTest.java:5
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 6: the call returns"
+    witness_value: "no modeled checks"
     files:
       EfTest.java: |
         import org.junit.jupiter.api.Test;
@@ -4493,7 +4494,7 @@ rules:
     expect: match
     span: EfTest.kt:5
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 6: the call returns"
+    witness_value: "no modeled checks"
     files:
       EfTest.kt: |
         import kotlin.test.Test
@@ -4530,7 +4531,7 @@ rules:
     expect: match
     span: EfTests.cs:5
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 6: the call returns"
+    witness_value: "no modeled checks"
     files:
       EfTests.cs: |
         using System;
@@ -4567,7 +4568,7 @@ rules:
     expect: match
     span: ef_spec.rb:3
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 4: the call returns"
+    witness_value: "no modeled checks"
     files:
       ef_spec.rb: |
         RSpec.describe 'ef' do
@@ -4616,7 +4617,7 @@ rules:
     expect: match
     span: EfTest.php:5
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 6: the call returns"
+    witness_value: "no modeled checks"
     files:
       EfTest.php: |
         <?php
@@ -4671,7 +4672,7 @@ rules:
     expect: match
     span: ef_test.cc:4
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 5: the call returns"
+    witness_value: "no modeled checks"
     files:
       ef_test.cc: |
         #include <stdexcept>
