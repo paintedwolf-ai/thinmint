@@ -553,8 +553,8 @@ def test_vary_forward():
         if header_value:
             assert len(headers["Vary"]) == 1
             assert headers["Vary"][0] == header_value
-        else:
-            assert "Vary" not in headers
+            return
+        assert "Vary" not in headers
 
     expect("/set")
     expect("/get")
@@ -576,8 +576,8 @@ def test_vary_reverse():
         if header_value:
             assert len(headers["Vary"]) == 1
             assert headers["Vary"][0] == header_value
-        else:
-            assert "Vary" not in headers
+            return
+        assert "Vary" not in headers
 
     expect("/none", None)
     expect("/set")
@@ -599,8 +599,8 @@ def test_vary_unused_else():
         if header_value:
             assert len(headers["Vary"]) == 1
             assert headers["Vary"][0] == header_value
-        else:
-            assert "Vary" not in headers
+            return
+        assert "Vary" not in headers
 
     expect("/set")
     expect("/get")
