@@ -1940,7 +1940,11 @@ simulated, so its content is unknown once any test or hook can change it.
 | `generated` | the framework makes the values. The rows are unknown and the test is one declaration. |
 
 Row values reach parameters by `position`, by a list of `names`, or as one
-value. A source that is not a literal, or a `member` that does not resolve to
+value. For `generated` rows, `at` lists what the values are made from. By `position` they
+are as many arguments as the test has parameters, and by `names` the labeled ones, whose
+labels name the parameters. Nobody knows the values, and the test runs without a gap. If
+it is open which parameters they fill, or if the rows are for a whole class, the rows are
+not known. A source that is not a literal, or a `member` that does not resolve to
 one, gives a single test with unknown inputs.
 
 ### Result
@@ -2045,6 +2049,7 @@ framework name or be called from outside its stage.
 | `rust_token_tree` | syntax | A macro's arguments and a `macro_rules!` body are unparsed tokens. | Other grammars parse macro arguments as expressions. The tokens are parsed again as an argument list with the same grammar. Tokens that do not parse are `opaque` and not `complete`. A `macro_rules!` with one arm becomes a function in the macro namespace whose parameters are passed by name. |
 | `cpp_macro_body` | syntax | `TEST_CASE("x") {}` and `TEST_F(A, B) {}` are not C++ until the preprocessor runs, so the grammar reads a statement with no `;` and a stray block, or a function with no result type. | Only C++ has a macro whose expansion supplies a declaration's head. The call takes the block that follows as its `block`. |
 | `php_doc_tag` | syntax | `@test` and `@dataProvider rows` in a documentation comment are annotations. | Elsewhere an annotation is syntax. Tags become `annotation` nodes with an ambient name. |
+| `python_parameters` | syntax | Python's `/` and `*` parameter separators mark surrounding parameters as positional-only or keyword-only. | Other grammars attach passing modes directly to each parameter. Parameters before `/` receive `by: position` and parameters after `*` or `*args` receive `by: name`. |
 | `go_build_line` | syntax | A `//go:build` line, or without one the `// +build` lines, and a file name such as `a_linux_arm64_test.go` decide whether the file is built. | No other language states this in comments and in the name of the file. All conditions together become a `decided: build` branch around the items of the file. |
 | `go_new_value` | syntax | Since Go 1.26 `new` takes a value, as in `new("x")` and `new(f())`. The grammar accepts only a type there and loses the code around it. | Only Go has a built-in function whose argument is a type or a value. In a file with a parse error, `new` is spelled as a common name of the same length before each argument that cannot be a type, and the file is parsed again. `new(x)` with a name can be either. It keeps its `type` argument, and the resolver decides from what `x` is. |
 | `grouping` | syntax | The grammar gives an operator the wrong operands, so `!a.isEmpty()` reads as `(!a).isEmpty()`, C#'s `x is A && b` as `x is (A && b)` and Kotlin's `a < b < c` as `a < (b < c)`. | The C#, Kotlin, Rust and TypeScript grammars have such errors and others do not. The first node of an expression groups all of it again, in the order of the source and by the ranks that the mapping gives. What stands in parentheses stays together. |
