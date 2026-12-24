@@ -43,10 +43,11 @@ func iterationAnswer(c *graph.Check, loop *graph.Loop) (*graph.Value, answer) {
 
 func (a *arena) constantIteration(t *graph.Test, l *graph.Loop) (iterationProof, bool) {
 	var proof iterationProof
-	if !t.Supports(l.Element) || !l.MayRepeat() || len(l.Checks) == 0 || len(t.Checks) > 64 || len(t.Operations) > 128 {
+	source, mayRepeat := l.ElementSource()
+	if !mayRepeat || !t.Supports(l.Element) || len(l.Checks) == 0 || len(t.Checks) > 64 || len(t.Operations) > 128 {
 		return proof, false
 	}
-	if values, ok := sequenceItems(l.Element.Deps[0]); ok && !slices.ContainsFunc(values, func(v answer) bool { return v != values[0] }) {
+	if values, ok := sequenceItems(source); ok && !slices.ContainsFunc(values, func(v answer) bool { return v != values[0] }) {
 		return proof, false
 	}
 	for _, c := range l.Checks {

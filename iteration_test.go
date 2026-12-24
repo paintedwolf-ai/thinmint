@@ -415,3 +415,52 @@ def test_all_checkfree_loops():
 		t.Fatalf("T621 groups=%v, want %v", got, want)
 	}
 }
+
+func TestLoopAnswerNeedsElement(t *testing.T) {
+	files := map[string]string{
+		"prod.py": "def wrap(word):\n    return [word]\n",
+		"test_words.py": `from prod import wrap
+
+def test_consume():
+    words = ["map", "lake"]
+    while words:
+        assert len(wrap(words[0])) == 1
+        words = words[1:]
+
+def test_each():
+    for word in ["map", "lake"]:
+        assert len(wrap(word)) == 1
+`,
+		"prod.go": "package p\nfunc wrap(n int) []int { return []int{n} }\n",
+		"words_test.go": `package p
+import "testing"
+func TestConsume(t *testing.T) {
+ queue := []int{5,7}
+ for len(queue) > 0 {
+  if len(wrap(queue[0])) != 1 { t.Fatal() }
+  queue = queue[1:]
+ }
+}
+func TestEach(t *testing.T) {
+ for _, n := range []int{5,7} {
+  if len(wrap(n)) != 1 { t.Fatal() }
+ }
+}`,
+	}
+	scanRevisions(t, files, files)
+	r := scanCurrent(t, engine.Options{Rules: []string{"T309"}})
+	if len(r.Run.Errors) != 0 || r.Run.Tests != 4 || r.Run.Checks != 4 {
+		t.Fatalf("tests=%d checks=%d errors=%+v", r.Run.Tests, r.Run.Checks, r.Run.Errors)
+	}
+	var got []string
+	for _, g := range r.Groups {
+		if g.Findings[0].Witness.Type != "shape" {
+			t.Fatal(g)
+		}
+		got = append(got, g.Test)
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"TestEach", "test_each"}) {
+		t.Fatalf("T309 on %v", got)
+	}
+}
