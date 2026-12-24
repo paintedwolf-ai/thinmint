@@ -324,13 +324,6 @@ var claims = []claim{
 	{"a function that is called accepts the input", "py", "T307", "match", "fn = lambda: out\n    out = other('alpha')\n    assert 'alpha' in out\n    assert fn() == 'alpha'"},
 	{"a function that other code gets", "py", "T307", "unknown", "out = other('alpha')\n    assert 'alpha' in out\n    other(lambda: out)"},
 
-	// A double for a name outside the project, which another root can give to the
-	// module of the test.
-	{"a double for the module", "py", "T609", "match", "with patch('shop.price', return_value=2):\n        assert shop.price(1) == 2"},
-	{"a double for the module from another root", "py", "T609", "unknown", "with patch('src.shop.price', return_value=2):\n        assert shop.price(1) == 2"},
-	{"a double for something else from another root", "py", "T609", "clear", "with patch('src.shop.load', return_value=2):\n        assert shop.price(1) == 2"},
-	{"a double from another root that ended", "py", "T609", "clear", "with patch('src.shop.price', return_value=2):\n        pass\n    assert shop.price(1) == 2"},
-
 	// Only what the source shows to be possible is certain.
 	{"loop over the arguments", "py", "T621", "match", "import sys\n    for x in sys.argv[1:]:\n        assert x == 'a'"},
 	{"loop over the name of the program", "py", "T621", "unknown", "import sys\n    for x in sys.argv[:1]:\n        assert x == 'a'"},

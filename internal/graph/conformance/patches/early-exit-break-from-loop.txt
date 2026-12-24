@@ -1,0 +1,62 @@
+obligation: "A break out of a with block ends the patch."
+pairs:
+- surface: py
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/positive/test_shop.py --
+from unittest.mock import patch
+import shop
+
+
+def test_price():
+    for _ in [1]:
+        with patch('shop.price', return_value=10):
+            assert shop.price(5) == 10
+            break
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/control/test_shop.py --
+from unittest.mock import patch
+import shop
+
+
+def test_price():
+    for _ in [1]:
+        with patch('shop.price', return_value=10):
+            break
+    assert shop.price(5) == 10
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/unknown/test_shop.py --
+from unittest.mock import patch
+import shop
+from settings import rows
+
+
+def test_price():
+    p = patch('shop.price', return_value=10)
+    for _ in rows():
+        p.start()
+        break
+    assert shop.price(5) == 10
