@@ -194,8 +194,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.direct)
 		case "weak_part":
 			return truth(v.part.v != nil)
-		case "independent_expectation":
-			return v.independent
 		}
 	case *graph.Test:
 		switch name {

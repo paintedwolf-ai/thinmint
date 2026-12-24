@@ -1,25 +1,5 @@
 schema: thinmint.rules/v1
 predicates:
-- name: observation.type_only
-  params: [{op: Operation}]
-  where:
-    all:
-    - fact: [observations_complete, op]
-    - exists:
-        from: op.observations
-        as: field
-        where:
-          fact: [establishes, field, projection]
-    - every:
-        from: op.observations
-        as: link
-        where:
-          all:
-          - fact: [check_kind, link.check, type]
-          - fact: [independent_expectation, link]
-          - any:
-            - fact: [establishes, link, projection]
-            - fact: [establishes, link, type]
 - name: observation.strongest_weak
   params: [{op: Operation}]
   where:
