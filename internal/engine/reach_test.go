@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 // A result guard asks about one target for each unknown. Growing that set
