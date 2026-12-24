@@ -62,12 +62,10 @@ func blockingUnknownsForBinding(a *arena, match *graph.Test, raw any, truth quer
 	if truth != query.Unknown {
 		return nil
 	}
-	unknowns := a.unknowns(match)
-	// Missing references and budget exhaustion are self-contained causes;
-	// never blame an unrelated call in the declaration.
 	if decisive != nil && (decisive.Op == "ref" || decisive.Op == "budget") {
 		return nil
 	}
+	unknowns := a.unknowns(match)
 	var out []UnknownEntry
 	seen := map[UnknownEntry]bool{}
 	add := func(u *graph.Unknown) {
@@ -81,6 +79,14 @@ func blockingUnknownsForBinding(a *arena, match *graph.Test, raw any, truth quer
 	for _, u := range unknowns {
 		if a.blocks(u, decisive) {
 			add(u)
+		}
+	}
+	// These facts describe a particular unknown or check. Other unknowns
+	// touching the binding cannot be inferred to cause that fact.
+	if decisive != nil {
+		switch decisive.Op {
+		case "unknown_extent", "unknown_reaches", "check_operator":
+			return out
 		}
 	}
 	for i, u := range unknowns {
