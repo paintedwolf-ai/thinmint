@@ -4,12 +4,10 @@ pairs:
   rule: runs
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
   unknown:
     expect: [unknown]
-    fails: LC07
 -- java/positive/src/main/java/p/Prod.java --
 package p;
 public class Prod { public static int compute(int x) { return x + 1; } }

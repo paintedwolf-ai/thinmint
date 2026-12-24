@@ -4,7 +4,6 @@ pairs:
   rule: equal_to_production
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
   unknown:

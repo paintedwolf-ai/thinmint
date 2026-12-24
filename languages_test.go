@@ -5,11 +5,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
 
 func TestAnalysisDocCapabilityMatrixCurrent(t *testing.T) {
@@ -101,5 +103,48 @@ func TestLanguagesCommand(t *testing.T) {
 
 	if err := run([]string{"languages", "--format", "json"}); err == nil {
 		t.Errorf("languages --format json succeeded, want error")
+	}
+}
+
+func TestSurfaceStatesAbsentUnresolvedUsable(t *testing.T) {
+	plan := bundledPlanForTests(t)
+	files := map[string]string{
+		"test_usable.py": "def test_const():\n    assert True\n",
+		"sample.test.ts": "test('const', () => { expect(true).toBe(true); });\n",
+		"Sample.swift":   "import XCTest\nfinal class Sample: XCTestCase { func testConst() { XCTAssertTrue(true) } }\n",
+	}
+	initFactTestRepo(t, files)
+
+	// Usable surface (py): analyzed and emits T405.
+	usableRep, err := engine.Scan(plan, engine.Options{Paths: []string{"test_usable.py"}, Severity: "low"})
+	if err != nil {
+		t.Fatalf("usable scan failed: %v", err)
+	}
+	if len(usableRep.Groups) == 0 {
+		t.Fatalf("expected finding on usable surface test_usable.py, got 0 groups")
+	}
+
+	// Unresolved/waiting surface (ts): reported as not supported yet, 0 findings.
+	waitRep, err := engine.Scan(plan, engine.Options{Paths: []string{"sample.test.ts"}, Severity: "low"})
+	if err != nil {
+		t.Fatalf("waiting scan failed: %v", err)
+	}
+	if len(waitRep.Groups) != 0 {
+		t.Fatalf("expected 0 groups on waiting surface sample.test.ts, got %d", len(waitRep.Groups))
+	}
+	if !slices.ContainsFunc(waitRep.Run.Warnings, func(w string) bool { return strings.Contains(w, "not supported yet") }) {
+		t.Fatalf("expected 'not supported yet' warning for waiting surface, got %v", waitRep.Run.Warnings)
+	}
+
+	// Absent surface (swift): not in language.Surfaces(), nothing to analyze.
+	if _, ok := language.ForPath("Sample.swift"); ok {
+		t.Fatal("absent surface Sample.swift must not resolve in language.ForPath")
+	}
+	absentRep, err := engine.Scan(plan, engine.Options{Paths: []string{"Sample.swift"}, Severity: "low"})
+	if err != nil {
+		t.Fatalf("absent surface scan failed: %v", err)
+	}
+	if len(absentRep.Groups) != 0 {
+		t.Fatalf("expected 0 groups on absent surface Sample.swift, got %d", len(absentRep.Groups))
 	}
 }

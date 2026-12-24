@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
@@ -95,6 +96,14 @@ func (w *walker) typed(v *graph.Value, t syntax.Node) {
 		v.Type, known.ordered = "number", true
 	case among("integer", "float", "number", "bool"):
 		v.Type = "number"
+	}
+	if t.Valid() && t.Kind() == syntax.Type && !t.Has(syntax.IsNullable) && w.rules.ScopeTypes == language.Decl {
+		switch t.Attr(syntax.AttrForm) {
+		case "list", "array":
+			if args := t.All(syntax.PartArguments); len(args) > 0 {
+				known.element = args[0]
+			}
+		}
 	}
 	w.about[v] = known
 	w.typeTells(v, t)

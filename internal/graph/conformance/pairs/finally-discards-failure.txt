@@ -8,17 +8,14 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: rb
   rule: cannot_fail
   positive:
     expect: [clear]
   control:
     expect: [match]
-    fails: LC07
   unknown:
     expect: [unknown]
-    fails: LC07
 -- js/positive/a.test.js --
 import { compute } from './prod';
 test('a', async () => {

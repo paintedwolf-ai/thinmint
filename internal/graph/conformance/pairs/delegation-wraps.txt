@@ -10,11 +10,9 @@ pairs:
     expect: [clear]
     waits: "after the switch: what a double answers that wraps an object"
     note: "a configured return value wins over wraps"
-    fails: LC07
   unknown:
     expect: [unknown]
     note: "a configured return value wins over wraps"
-    fails: LC07
 -- py/positive/shop.py --
 def price(x):
     return x * 2

@@ -4,16 +4,6 @@ pairs:
   rule: production
   positive:
     expect: [match]
-    fails: LC07
-  control:
-    expect: [clear]
-  unknown:
-    expect: [clear, unknown]
-- surface: swift
-  rule: production
-  positive:
-    expect: [match]
-    fails: LC07
   control:
     expect: [clear]
   unknown:
@@ -53,49 +43,5 @@ import vendorlib.compute
 class ATest {
   @Test fun a() {
     compute(1)
-  }
-}
--- swift/positive/Package.swift --
-// swift-tools-version:5.9
-import PackageDescription
-let package = Package(name: "Shop", targets: [.target(name: "Shop"), .testTarget(name: "ShopTests", dependencies: ["Shop"])])
--- swift/positive/Sources/Shop/Prod.swift --
-func compute(_ x: Int) -> Int { return x + 1 }
--- swift/positive/Tests/ShopTests/ATests.swift --
-import XCTest
-@testable import Shop
-final class ATests: XCTestCase {
-  func testA() throws {
-    _ = compute(1)
-  }
-}
--- swift/control/Package.swift --
-// swift-tools-version:5.9
-import PackageDescription
-let package = Package(name: "Shop", targets: [.target(name: "Shop"), .testTarget(name: "ShopTests", dependencies: ["Shop"])])
--- swift/control/Sources/Shop/Prod.swift --
-func compute(_ x: Int) -> Int { return x + 1 }
--- swift/control/Tests/ShopTests/ATests.swift --
-import XCTest
-@testable import Shop
-final class ATests: XCTestCase {
-  func compute(_ x: Int) -> Int { return x }
-  func testA() throws {
-    _ = compute(1)
-  }
-}
--- swift/unknown/Package.swift --
-// swift-tools-version:5.9
-import PackageDescription
-let package = Package(name: "Shop", targets: [.target(name: "Shop"), .testTarget(name: "ShopTests", dependencies: ["Shop"])])
--- swift/unknown/Sources/Shop/Prod.swift --
-func other(_ x: Int) -> Int { return x + 1 }
--- swift/unknown/Tests/ShopTests/ATests.swift --
-import XCTest
-@testable import Shop
-import Vendorlib
-final class ATests: XCTestCase {
-  func testA() throws {
-    _ = compute(1)
   }
 }

@@ -16,7 +16,6 @@ pairs:
     expect: [clear]
   unknown:
     expect: [clear, unknown]
-    fails: LC07
 -- go/positive/a_test.go --
 package p
 
