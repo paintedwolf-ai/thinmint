@@ -171,7 +171,7 @@ func TestSARIFLevelsSuppressionsAndMarkdownParts(t *testing.T) {
 	}
 
 	var sarifBuf bytes.Buffer
-	if err := writeSARIF(&sarifBuf, rep, map[string]bool{"fid-1": true}); err != nil {
+	if err := writeSARIF(&sarifBuf, rep, map[string]bool{"fid-1": true}, true); err != nil {
 		t.Fatal(err)
 	}
 	var parsed struct {

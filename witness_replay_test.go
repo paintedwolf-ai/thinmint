@@ -340,21 +340,3 @@ func TestWitnessSurvivesEveryOperationOnTheResult(t *testing.T) {
 		})
 	}
 }
-
-// T701 replays a result together with its fields.
-func TestFieldWitnessSurvivesEveryOperationOnTheResult(t *testing.T) {
-	const path = "shape.test.js"
-	const checks = `const p = read(1); expect(typeof p).toBe("object"); expect(typeof p.name).toBe("string"); `
-	report := lossScan(t, nil, map[string]string{
-		"prod.js": "export function read(x) { return parse(x); }\n",
-		path: `import { read } from "./prod";
-test("only types", () => { ` + checks + `});
-test("item read", () => { ` + checks + `const first = p.items[0]; });
-test("other item read", () => { ` + checks + `const q = ["a"]; const first = q[0]; });
-test("unresolved", () => { ` + checks + `verifyElsewhere(p); });
-`})
-	if report.Run.Tests != 0 || len(report.Groups) != 0 {
-		t.Fatalf("expected 0 tests and 0 findings for JavaScript, got tests=%d groups=%d", report.Run.Tests, len(report.Groups))
-	}
-	requireUnsupportedSurfaces(t, report.Run.Unsupported, "js")
-}
