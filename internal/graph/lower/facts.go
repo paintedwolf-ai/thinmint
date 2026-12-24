@@ -245,6 +245,9 @@ func stableName(fn syntax.Node) string {
 // skipped says whether the test is skipped: if every path is, or perhaps if
 // some path is.
 func (w *state) skipped() verdict {
+	if slices.ContainsFunc(w.test.Cost.Limits, graph.StopsReading) {
+		return perhaps
+	}
 	some, every := false, len(w.test.Paths) > 0
 	for _, p := range w.test.Paths {
 		skips := slices.ContainsFunc(p.Exits, func(e *graph.Exit) bool { return e.Kind == bySkip && !e.Caught })

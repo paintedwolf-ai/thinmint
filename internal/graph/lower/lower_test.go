@@ -131,6 +131,73 @@ func TestWorkBoundCoversLateEdgesOvershootAndSubtests(t *testing.T) {
 		return tests
 	}
 
+	t.Run("a partial join cannot prove a live check idle", func(t *testing.T) {
+		for path, source := range map[string]string{
+			"test_items.py": "def test_items():\n    if early():\n        return\n    assert seen() == 1\n    if branch():\n        x = 1\n" +
+				strings.Repeat("        x += 2\n", 60) + "    assert final() == 2\n",
+			"items_test.go": "package p\nimport \"testing\"\nfunc TestItems(t *testing.T){\nif early(){return}\nif seen()!=1{t.Fatal()}\nif branch(){\nx:=1\n" +
+				strings.Repeat("x++\n", 60) + "_ = x\n}\nif final()!=2{t.Fatal()}\n}\n",
+		} {
+			full := read(path, source, maxWork)[0]
+			if len(full.Checks) != 2 {
+				t.Fatalf("%s: got %d checks in the full walk", path, len(full.Checks))
+			}
+			first := full.Checks[0]
+			on, known := full.OnModeledPath(first)
+			exit, certain := full.AllPathsExitBefore(first)
+			if !known || !on || !certain || exit || full.IsIdle(first) {
+				t.Errorf("%s: full reach %v/%v, prior exit %v/%v, idle %v", path, on, known, exit, certain, full.IsIdle(first))
+			}
+			cut := read(path, source, full.Cost.Work/2)[0]
+			if len(cut.Checks) != 1 || !slices.Contains(cut.Cost.Limits, graph.WorkLimit) {
+				t.Fatalf("%s: got %d checks and limits %v", path, len(cut.Checks), cut.Cost.Limits)
+			}
+			first = cut.Checks[0]
+			on, known = cut.OnModeledPath(first)
+			exit, certain = cut.AllPathsExitBefore(first)
+			if known || certain || cut.IsIdle(first) {
+				t.Errorf("%s: partial reach %v/%v, prior exit %v/%v, idle %v", path, on, known, exit, certain, cut.IsIdle(first))
+			}
+		}
+	})
+
+	t.Run("a skip on the only remaining path is conditional", func(t *testing.T) {
+		for _, tc := range []struct{ path, start, condition, skip, end, tail string }{
+			{"test_mode.py", "import pytest\ndef test_mode():\n", "    if early():\n    ", "    pytest.skip()\n", "    if active():\n" + strings.Repeat("        work()\n", 40), ""},
+			{"mode_test.go", "package p\nimport \"testing\"\nfunc TestMode(t *testing.T){\n", "if early(){", "t.Skip()\n", "}\nif active(){\n" + strings.Repeat("work()\n", 40) + "}\n", "}\n"},
+		} {
+			always := read(tc.path, tc.start+tc.skip+tc.tail, maxWork)[0]
+			if !always.Skipped || always.MaySkip {
+				t.Errorf("%s: lost definite skip", tc.path)
+			}
+			body := tc.start + tc.condition + tc.skip + tc.end + tc.tail
+			full := read(tc.path, body, maxWork)[0]
+			cut := read(tc.path, body, full.Cost.Work/2)[0]
+			if !slices.Contains(cut.Cost.Limits, graph.WorkLimit) || full.Skipped || !full.MaySkip || cut.Skipped || !cut.MaySkip {
+				t.Errorf("%s: skip %v/%v full, %v/%v with limits %v", tc.path, full.Skipped, full.MaySkip, cut.Skipped, cut.MaySkip, cut.Cost.Limits)
+			}
+		}
+	})
+
+	t.Run("a stop while computing a returned value still hides later checks", func(t *testing.T) {
+		for path, source := range map[string]string{
+			"test_scale.py": "def scale(n):\n" + strings.Repeat("    n = n + 1\n", 60) + "    return n\ndef test_scale():\n    assert 1 == 1\n    x = scale(2)\n    assert x == 62\n",
+			"scale_test.go": "package p\nimport \"testing\"\nfunc scale(n int) int {\n" + strings.Repeat("n=n+1\n", 60) + "return n\n}\nfunc TestScale(t *testing.T){\nif 1!=1{t.Fatal()}\nx:=scale(2)\nif x!=62{t.Fatal()}\n}\n",
+		} {
+			full := read(path, source, maxWork)[0]
+			if len(full.Checks) != 2 || !full.ChecksClosed() || full.Incomplete() {
+				t.Fatalf("%s: full walk has %d checks, gaps %v", path, len(full.Checks), full.Reasons)
+			}
+			cut := read(path, source, full.Cost.Work/2)[0]
+			if len(cut.Checks) != 1 || cut.ChecksClosed() || cut.Widest() != graph.DeclarationExtent || !slices.Equal(cut.Reasons, []string{graph.WorkLimit}) {
+				t.Fatalf("%s: got %d checks, extent %v and gaps %v", path, len(cut.Checks), cut.Widest(), cut.Reasons)
+			}
+			if _, known := cut.OnModeledPath(cut.Checks[0]); known {
+				t.Errorf("%s: definite path after a partial return", path)
+			}
+		}
+	})
+
 	t.Run("dead arm consumes the declaration budget", func(t *testing.T) {
 		for _, tc := range []struct{ path, head, step, end, check, tail string }{
 			{"test_arm.py", "def test_count():\n    n = 1\n    if False:\n        assert n == 1\n", "        n += 1\n", "", "    assert n == 1\n", ""},

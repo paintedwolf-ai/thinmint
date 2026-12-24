@@ -149,7 +149,15 @@ func (c call) aside(fn *closure, last syntax.Node) *graph.Value {
 	if !c.now.live() || len(c.test.Unknowns) > unknowns {
 		v = nil
 	}
-	c.test.Operations, c.test.Unknowns = c.test.Operations[:operations], c.test.Unknowns[:unknowns]
+	c.test.Operations = c.test.Operations[:operations]
+	// Only the walk's own stop survives the speculative evaluation.
+	extra := c.test.Unknowns[unknowns:]
+	c.test.TruncateUnknowns(unknowns)
+	for _, u := range extra {
+		if u.Extent == graph.DeclarationExtent && graph.StopsReading(u.Reason) {
+			c.test.Record(u)
+		}
+	}
 	c.now, c.out, c.region, c.place, c.watched, c.replaced = now, out, region, where, watched, replaced
 	return v
 }
