@@ -1885,8 +1885,10 @@ def test_impure_collection_size_only():
 	if err != nil {
 		t.Fatalf("ExplainRule(T703, pure_branch): %v", err)
 	}
-	if len(branchExplain.Bindings) == 0 || !slices.ContainsFunc(branchExplain.Bindings, func(b engine.WhyNotBinding) bool { return b.Truth == query.Unknown }) {
-		t.Fatalf("expected T703 uncertainty on branched pure_branch, got bindings=%+v", branchExplain.Bindings)
+	if len(branchExplain.Bindings) == 0 || !slices.ContainsFunc(branchExplain.Bindings, func(b engine.WhyNotBinding) bool {
+		return !b.Emitted && (b.Truth == query.Unknown || b.WithheldReason != "")
+	}) {
+		t.Fatalf("expected T703 withheld/uncertain explanation on branched pure_branch, got bindings=%+v", branchExplain.Bindings)
 	}
 
 	// 3. Control: mixed_branch (list vs str) MUST NOT establish a T703 collection witness.
