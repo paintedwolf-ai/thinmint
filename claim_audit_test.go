@@ -586,3 +586,47 @@ func TestBoolean(t *testing.T) {
 		})
 	}
 }
+
+// Two literal expressions have equal values. Reading one binding twice,
+// including through an alias, instead supplies the very same value.
+func TestReflexiveAndLiteralEquality(t *testing.T) {
+	r := scanAllRules(t, map[string]string{
+		"test_labels.py": `def test_direct():
+    assert "blue" == "blue"
+
+def test_named():
+    given = "blue"
+    assert given == given
+
+def test_alias():
+    given = "blue"
+    want = given
+    assert given == want
+`,
+		"labels_test.go": `package labels
+import "testing"
+func TestDirect(t *testing.T) {
+    if "blue" != "blue" { t.Fatal() }
+}
+func TestNamed(t *testing.T) {
+    given := "blue"
+    if given != given { t.Fatal() }
+}
+func TestAlias(t *testing.T) {
+    given := "blue"
+    want := given
+    if given != want { t.Fatal() }
+}
+`,
+	})
+	for _, tc := range []struct{ name, rule string }{
+		{"test_direct", "T405"}, {"TestDirect", "T405"},
+		{"test_named", "T404"}, {"TestNamed", "T404"},
+		{"test_alias", "T404"}, {"TestAlias", "T404"},
+	} {
+		got := hasCannotFail(findingsForTest(r, tc.name))
+		if !slices.Equal(got, []string{tc.rule}) {
+			t.Errorf("%s: got %v, want only %s", tc.name, got, tc.rule)
+		}
+	}
+}

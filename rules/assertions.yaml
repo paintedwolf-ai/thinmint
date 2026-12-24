@@ -13,11 +13,6 @@ rules:
       - fact: [check_operator, item, equal]
       - fact: [same, item.subject, item.expected]
       - call: [value.proven_reflexive_scalar, item.subject]
-      - any:
-        - not:
-            fact: [literal, item.subject]
-        - not:
-            fact: [same_spelling, item]
   witness: source_span
   risk: The same value supplies both operands.
   advice: Compare with an independent result.
@@ -61,9 +56,9 @@ rules:
         def test_non_equal_same_var():
             val = compute_text()
             assert val != val
-  - name: py_literal_control
+  - name: py_named_literal
     surface: py
-    expect: clear
+    expect: match
     files:
       test_reflexive.py: |
         def test_literal_same_var():
@@ -325,9 +320,9 @@ rules:
             expected := given
             if given != expected { t.Fatal() }
         }
-  - name: go_single_literal
+  - name: go_named_literal
     surface: go
-    expect: clear
+    expect: match
     files:
       label_test.go: |
         package label
