@@ -60,8 +60,8 @@ func builtinSequenceLiteral(n syntax.Node) bool {
 // invoke methods on the elements. A built-in string is safe for both.
 func (w *knowledge) builtinReceiver(s checks.Step, result *graph.Value) bool {
 	v := result.SizeOf
-	if s.Row.Effect == "text" && len(result.Origin.Arguments) == 1 && len(s.Gaps) == 0 && !open(s) {
-		v = result.Origin.Arguments[0]
+	if s.Row.Effect == "text" {
+		v = w.about[result].textOf
 	}
 	if v == nil || v.Unknown {
 		return false
