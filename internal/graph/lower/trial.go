@@ -89,7 +89,7 @@ func (t *trial) run() {
 		if reason == "" {
 			reason = "something around the test is outside the tree"
 		}
-		t.unknown(unknown{reason: reason, at: g.At, extent: graph.DeclarationExtent, mayCheck: true, mayExit: true})
+		t.unknown(unknown{reason: reason, at: g.At, extent: graph.DeclarationExtent, mayCheck: true, mayExit: !g.Rows})
 	}
 	if t.Lenient != nil && !t.Lenient.Never {
 		t.unknown(unknown{reason: "a failure may be tolerated", at: t.Declaration, extent: graph.DeclarationExtent})
