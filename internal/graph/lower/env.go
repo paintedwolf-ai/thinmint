@@ -108,6 +108,9 @@ func (w *ways) set(s *slot, v *graph.Value) {
 	if s.written == 0 {
 		s.written = w.tick()
 	}
+	if v != nil && (s.object != nil || s.frame == w.globals) {
+		w.stored[v] = true
+	}
 	w.put(w.now.env, s, v)
 	w.changed(s)
 }
@@ -159,6 +162,8 @@ type memory struct {
 	slots      map[slot]*slot
 	byFrame    map[*frame][]*slot
 	byObject   map[*graph.Value][]*slot
+	storedBy   map[*graph.Value][]*graph.Value // values written into an object at a dynamic key
+	stored     map[*graph.Value]bool           // values written into a member, element, or global slot
 	containers map[*graph.Value][]*graph.Value // the literals that a value is an element of
 	someOf     map[*graph.Value]*graph.Value   // the object that a value is an unknown element of
 	losses     map[*graph.Value]*slot          // where the last loss of an object is
@@ -217,7 +222,7 @@ type about struct {
 func newMemory() *memory {
 	return &memory{
 		history: newHistory(), choices: numbers{},
-		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, losses: map[*graph.Value]*slot{}, containers: map[*graph.Value][]*graph.Value{}, someOf: map[*graph.Value]*graph.Value{}, holders: map[*graph.Value][]holder{},
+		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, storedBy: map[*graph.Value][]*graph.Value{}, stored: map[*graph.Value]bool{}, losses: map[*graph.Value]*slot{}, containers: map[*graph.Value][]*graph.Value{}, someOf: map[*graph.Value]*graph.Value{}, holders: map[*graph.Value][]holder{},
 		lazy:     map[string]*lifecycle.Input{},
 		standing: standing{in: map[*slot][]*double{}, promises: map[*graph.Value]verdict{}, loose: map[*graph.Value]bool{}},
 		globals:  &frame{},
