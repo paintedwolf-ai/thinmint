@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
@@ -372,9 +373,59 @@ func (w *state) importedLate(id resolve.Identity) bool {
 	})
 }
 
+// preservesIdentity reports whether annotation a has explicit decorator
+// metadata matching its syntactic shape (direct identity or call factory
+// returning its target unchanged).
+func (w *state) preservesIdentity(a syntax.Node) bool {
+	value := a.One(syntax.PartValue)
+	if !value.Valid() {
+		return false
+	}
+	if value.Kind() == syntax.Call {
+		r := w.Row(value.One(syntax.PartCallee))
+		return r != nil && r.Decorator == "factory_identity"
+	}
+	r := w.Row(value)
+	return r != nil && r.Decorator == "identity"
+}
+
+// replacedByAnnotation reports whether n carries an annotation that can replace
+// it where the language allows name replacement. Class methods decorated with
+// a resolved MemberSelf.Static annotation (such as builtins.staticmethod) keep
+// their call target without an implicit receiver, and generators wrapped only
+// by identity-preserving or direct resource_factory rows keep their postponed
+// generator semantics.
+func (w *state) replacedByAnnotation(n syntax.Node) bool {
+	if w.rules.NameReplaces != language.Yes {
+		return false
+	}
+	anns := n.All(syntax.PartAnnotations)
+	if len(anns) == 0 {
+		return false
+	}
+	inClass := n.Kind() == syntax.Function && n.Parent().Valid() && n.Parent().Kind() == syntax.Class
+	return slices.ContainsFunc(anns, func(a syntax.Node) bool {
+		if w.preservesIdentity(a) {
+			return false
+		}
+		if inClass && resolve.StaticAnnotation(w.rules, w.Identity, a) {
+			return false
+		}
+		if n.Kind() == syntax.Function {
+			value := a.One(syntax.PartValue)
+			if value.Valid() && value.Kind() != syntax.Call {
+				if r := w.Row(value); r != nil && r.Effect == "resource_factory" && w.summary(n).generates {
+					return false
+				}
+			}
+		}
+		return true
+	})
+}
+
 // declared notes that a value is a function or class of the project.
 func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value) {
-	if id.Outcome != resolve.Definite {
+	if id.Outcome != resolve.Definite || w.replacedByAnnotation(id.Decl) {
 		return
 	}
 	switch id.Decl.Kind() {

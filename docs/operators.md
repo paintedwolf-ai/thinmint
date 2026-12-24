@@ -94,7 +94,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `has_subject(Effect)` — Side effect targets a modeled subject value. (unknown when: never) [shown on: go, py]
 - `has_subtests(Test)` — Test declaration registers nested subtests. (unknown when: never)
 - `immutable(Value)` — Value is proven immutable (primitive, literal, or unmutated binding). (unknown when: aliasing or mutation cannot be ruled out) [shown on: go, py]
-- `independent_expectation(ConstraintObservation)` — Constraint observation compares against an expectation independent of the operation's own result. (unknown when: expectation provenance is incomplete)
+- `independent_expectation(ConstraintObservation)` — Constraint observation compares against an expectation independent of the operation's own result. (unknown when: expectation provenance is incomplete) [shown on: py]
 - `independently_constrains(Check, Operation)` — Check constrains an operation's result independently of the compared expression. (unknown when: check or operation dataflow is incomplete) [shown on: go, py]
 - `input_to(Value, Value)` — First value is read while computing the second, including as an argument of an unresolved call. (unknown when: backward slice hits an unknown value or the 4096-node bound) [shown on: go, py]
 - `inspects_caught(Check, Check)` — First check depends on the caught failure value bound by the second expected-failure check. (unknown when: never)
@@ -105,7 +105,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `lost_oracle(Check, Check)` — Revised check drops an equality or independent constraint present in the base check. (unknown when: check constraints cannot be lowered) [shown on: go, py]
 - `mock_setup(Operation)` — Operation configures a test double, stub, or mock. (unknown when: never) [shown on: py]
 - `modeled_check(Check)` — Check is lowered to a modeled non-inert assertion rather than an unmodeled condition. (unknown when: check is an unmodeled condition or inert) [shown on: go, py]
-- `multi_failure_exit(Operation)` — Resolved callee of the operation contains at least two distinct failure exit sites. (unknown when: never)
 - `nonexact(Case)` — Case checks admit more than a single exact expected value. (unknown when: case constraints cannot be lowered) [shown on: go, py]
 - `null_literal(Value)` — Value is a null/nil/None/undefined literal. (unknown when: never) [shown on: go]
 - `number(Value)` — Value has statically established numeric type. (unknown when: never)

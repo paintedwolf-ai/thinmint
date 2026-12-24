@@ -70,7 +70,7 @@ type partialSummary struct {
 	low int
 }
 
-func (w *walker) summary(fn syntax.Node) *summary {
+func (w *state) summary(fn syntax.Node) *summary {
 	if !fn.Valid() {
 		return &summary{acts: perhaps, hides: true}
 	}
@@ -321,9 +321,14 @@ func (b *summarizer) row(e checks.Expression) {
 				continue
 			}
 		}
+		if s.Row.Effect == "protects" {
+			b.out.others = true
+			b.out.callsBack = b.out.callsBack || b.usesParameter(s.At)
+			continue
+		}
 		if b.production(b.fn) {
 			switch s.Row.Effect {
-			case "resource", "protects":
+			case "resource", "resource_factory":
 				b.out.others = true
 				continue
 			case "scoped_state":

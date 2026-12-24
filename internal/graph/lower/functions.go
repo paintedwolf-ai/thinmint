@@ -40,12 +40,21 @@ func (w functions) lambda(n syntax.Node) *graph.Value {
 // its value there. Who calls the other members is not followed, so a check in one
 // leaves the test open.
 func (w functions) class(n syntax.Node) *graph.Value {
+	put := w.annotated(n, false)
+	for _, p := range []syntax.Part{syntax.PartBases, syntax.PartExtends} {
+		w.all(n.All(p))
+	}
 	u := unknown{reason: "a class in the test", at: n, extent: graph.CallExtent}
 	for _, m := range n.All(syntax.PartMembers) {
 		may := false
 		switch {
 		case m.Kind() == syntax.Function:
 			may = w.summary(m).acts != no
+			if len(m.All(syntax.PartAnnotations)) > 0 {
+				mv := w.lambda(m)
+				w.about[mv].runs.read = true // a class member belongs to the class, not an unreferenced local helper
+				w.annotated(m, false)(mv)
+			}
 		case m.Kind() == syntax.Field && m.Has(syntax.IsStatic):
 			w.eval(m.One(syntax.PartValue))
 		default:
@@ -74,26 +83,64 @@ func (w functions) class(n syntax.Node) *graph.Value {
 			}
 		}
 	}
-	return v
+	return put(v)
 }
 
 // nested is a function declared inside another one.
 func (w functions) nested(n syntax.Node) *graph.Value {
+	put := w.annotated(n, true)
 	v := w.lambda(n)
 	w.about[v].runs.self = nil
-	for _, a := range slices.Backward(n.All(syntax.PartAnnotations)) {
-		v = w.annotated(a, v)
-	}
+	v = put(v)
 	binder{w.walker}.bindName(n, v)
 	return v
 }
 
-// annotated passes a function to its annotation, which may run or replace it. An
-// annotation that is a type of the project only marks it.
-func (w functions) annotated(a syntax.Node, v *graph.Value) *graph.Value {
-	value := a.One(syntax.PartValue)
-	if id := w.Identity(value); id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Class {
+// annotated evaluates what stands on a function or class. When enter is false,
+// unmodeled decorators leave the decorated value opaque without symbolically
+// entering them. Rows explicitly marked inert are skipped after evaluating any
+// factory arguments.
+func (w functions) annotated(n syntax.Node, enter bool) func(*graph.Value) *graph.Value {
+	var by []call
+	if w.rules.NameReplaces == language.Yes {
+		for _, a := range n.All(syntax.PartAnnotations) {
+			value := a.One(syntax.PartValue)
+			if !value.Valid() {
+				by = append(by, call{walker: w.walker, at: a, arguments: w.given(a)})
+				continue
+			}
+			if w.preservesIdentity(a) || (n.Kind() == syntax.Function && n.Parent().Valid() && n.Parent().Kind() == syntax.Class && resolve.StaticAnnotation(w.rules, w.Identity, a)) {
+				if value.Kind() == syntax.Call {
+					for _, arg := range value.All(syntax.PartArguments) {
+						w.value(arg)
+					}
+				}
+				continue
+			}
+			by = append(by, call{walker: w.walker, at: a, callee: w.eval(value)})
+		}
+	}
+	return func(v *graph.Value) *graph.Value {
+		for _, c := range slices.Backward(by) {
+			c.arguments = append([]argument{{value: v}}, c.arguments...)
+			if c.at.Kind() == syntax.Opaque {
+				v = c.unresolved(c.at.Attr(syntax.AttrReason))
+				continue
+			}
+			if !enter {
+				v = c.unresolved("an unmodeled decorator")
+				continue
+			}
+			v = c.perform()
+		}
 		return v
 	}
-	return call{walker: w.walker, at: a, callee: w.eval(value), arguments: []argument{{value: v}}}.perform()
+}
+
+// given evaluates what a class hands to the code that makes it.
+func (w functions) given(a syntax.Node) (out []argument) {
+	for _, x := range a.All(syntax.PartInside) {
+		out = append(out, argument{x.Label(), x.Attr(syntax.AttrSpread) != "", w.value(x)})
+	}
+	return out
 }

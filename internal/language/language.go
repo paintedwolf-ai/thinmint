@@ -169,17 +169,19 @@ type ImportRules struct {
 
 // NameRules say what a name or a member refers to.
 type NameRules struct {
-	MemberSelf     Self     `doc:"member.self,required"`
-	MemberOpen     Choice   `doc:"member.open,required" oneof:"yes no"`
-	MemberDynamic  []string `doc:"member.dynamic,required"`
-	MemberSetters  []string `doc:"member.setters,required"`
-	MemberNames    Names    `doc:"member.names,required"`
-	MemberEnter    string   `doc:"member.enter,required"`   // the member whose result a resource binds, if it is not the resource itself
-	MemberPrivate  string   `doc:"member.private,required"` // what a name starts with that only its own class can use
-	MemberAccessor Choice   `doc:"member.accessor,required" oneof:"none declared any"`
-	MemberPromotes Choice   `doc:"member.promotes,required" oneof:"none embedded"`
-	MemberKeys     Choice   `doc:"member.keys,required" oneof:"yes no"` // whether the text keys of a map name its members
-	MemberStatic   Choice   `doc:"member.static,required" oneof:"shared apart"`
+	MemberSelf       Self     `doc:"member.self,required"`
+	MemberOpen       Choice   `doc:"member.open,required" oneof:"yes no"`
+	MemberDynamic    []string `doc:"member.dynamic,required"`
+	MemberWriteHooks []string `doc:"member.write_hooks"`
+	MemberSetters    []string `doc:"member.setters,required"`
+	MemberNames      Names    `doc:"member.names,required"`
+	MemberEnter      string   `doc:"member.enter,required"`   // the member whose result a resource binds, if it is not the resource itself
+	MemberExit       string   `doc:"member.exit,required"`    // the member that closes a resource and may keep a failure from leaving its block
+	MemberPrivate    string   `doc:"member.private,required"` // what a name starts with that only its own class can use
+	MemberAccessor   Choice   `doc:"member.accessor,required" oneof:"none declared any"`
+	MemberPromotes   Choice   `doc:"member.promotes,required" oneof:"none embedded"`
+	MemberKeys       Choice   `doc:"member.keys,required" oneof:"yes no"` // whether the text keys of a map name its members
+	MemberStatic     Choice   `doc:"member.static,required" oneof:"shared apart"`
 	// MemberCalls has the functions that change the members of the class around the call.
 	MemberCalls   map[string]Choice `doc:"member.calls,required" oneof:"after before class reader writer accessor alias removes hides both refines uses keeps"`
 	MemberRebinds []string          `doc:"member.rebinds,required"` // functions that run a block on another object

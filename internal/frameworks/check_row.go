@@ -9,7 +9,7 @@ import (
 // CheckRow is what a name does to a value or a test: a check, a step of a
 // chain, or another effect.
 type CheckRow struct {
-	Effect string `doc:"effect,required" oneof:"check comparison step verify failure skip output double wildcard ambient resource scoped_state snapshot protects none size text message quantifier reversible nullable pure completes waits recovers"`
+	Effect string `doc:"effect,required" oneof:"check comparison step verify failure skip output double wildcard ambient resource resource_factory scoped_state snapshot protects none size text message quantifier reversible nullable pure completes waits recovers"`
 	Meaning
 
 	Subject  []Source  `doc:"subject"` // the first one present is used
@@ -37,6 +37,7 @@ type CheckRow struct {
 	Iterates     string   `doc:"iterates" oneof:"first shortest equal numbers"` // how the result goes through the arguments
 	MayFail      bool     `doc:"may_fail"`                                      // for pure: side-effect free, yet may throw or panic on invalid inputs
 	ProcessState bool     `doc:"process_state"`                                 // for scoped_state: updates process/environment state only, never callable bindings
+	Decorator    string   `doc:"decorator" oneof:"identity factory_identity"`   // for effect: none: direct decorator or call factory returning its target unchanged
 	Holds        string   `doc:"holds" oneof:"all any"`                         // for quantifier: of how many elements the condition must hold
 
 	Doubling
@@ -225,6 +226,7 @@ func (r *CheckRow) effectFaults() []fault {
 		{r.MayFail && r.isNot("pure"), "may_fail belongs to effect: pure"},
 		{r.ProcessState && r.isNot("scoped_state"), "process_state belongs to effect: scoped_state"},
 		{r.ProcessState && r.Replaces != nil, "process_state cannot replace a binding"},
+		{r.Decorator != "" && r.isNot("none"), "decorator belongs to effect: none"},
 		{r.Holds != "" && r.isNot("quantifier"), "holds belongs to effect: quantifier"},
 		{r.Effect == "quantifier" && r.Holds == "", "a quantifier says by holds of how many elements"},
 		{r.Accepts != nil && r.isNot("protects"), "accepts belongs to effect: protects"},

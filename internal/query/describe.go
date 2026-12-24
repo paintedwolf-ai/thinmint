@@ -186,7 +186,57 @@ func (p *Plan) RuleSurfaceSupport(id string, allSurfaces []string, factSurfaces 
 			}
 		}
 	}
+	var pairs [][3]string
+	for k := range factSurfaces {
+		if left, right, ok := strings.Cut(k, "+"); ok && left != "" && right != "" {
+			pairs = append(pairs, [3]string{k, left, right})
+		}
+	}
+	var collectFactSubjects func(*expression, map[string]bool, map[string]map[string]bool)
+	collectFactSubjects = func(e *expression, shadowed map[string]bool, seen map[string]map[string]bool) {
+		if e == nil {
+			return
+		}
+		switch e.op {
+		case "not", "none", "every", "any":
+			return
+		case "fact":
+			if len(e.args) == 0 || e.args[0] == nil || e.args[0].op != "ref" || len(e.args[0].fields) != 0 {
+				return
+			}
+			subj := e.args[0].name
+			if shadowed[subj] {
+				return
+			}
+			add := func(k string) {
+				if seen[k] == nil {
+					seen[k] = map[string]bool{}
+				}
+				seen[k][subj] = true
+			}
+			add(e.name)
+			if len(e.args) >= 2 && e.args[1] != nil && e.args[1].op == "substitute" {
+				add(e.name + ":" + e.args[1].name)
+			}
+		case "all":
+			for _, a := range e.args {
+				collectFactSubjects(a, shadowed, seen)
+			}
+		case "exists":
+			if len(e.args) > 1 {
+				next := maps.Clone(shadowed)
+				if next == nil {
+					next = map[string]bool{}
+				}
+				if e.name != "" {
+					next[e.name] = true
+				}
+				collectFactSubjects(e.args[1], next, seen)
+			}
+		}
+	}
 	visiting := map[string]bool{}
+	memo := map[string]map[string]string{}
 	var eval func(*expression) map[string]string
 	eval = func(e *expression) map[string]string {
 		if e == nil {
@@ -203,12 +253,16 @@ func (p *Plan) RuleSurfaceSupport(id string, allSurfaces []string, factSurfaces 
 			}
 			return exclFor(e.name)
 		case "call":
+			if cached, ok := memo[e.name]; ok {
+				return cached
+			}
 			if visiting[e.name] {
 				return nil
 			}
 			visiting[e.name] = true
 			out := eval(p.predicates[e.name])
 			delete(visiting, e.name)
+			memo[e.name] = out
 			return out
 		case "select", "exists":
 			out := map[string]string{}
@@ -245,6 +299,25 @@ func (p *Plan) RuleSurfaceSupport(id string, allSurfaces []string, factSurfaces 
 				}
 				if allExcluded {
 					out[s] = strings.Join(reasons, "; ")
+				}
+			}
+			return out
+		case "all":
+			out := map[string]string{}
+			for _, a := range e.args {
+				mergeExcl(out, eval(a))
+			}
+			if len(pairs) > 0 {
+				seen := map[string]map[string]bool{}
+				collectFactSubjects(e, nil, seen)
+				for _, pair := range pairs {
+					ls, rs := seen[pair[1]], seen[pair[2]]
+					for subj := range ls {
+						if rs[subj] {
+							mergeExcl(out, exclFor(pair[0]))
+							break
+						}
+					}
 				}
 			}
 			return out

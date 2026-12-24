@@ -1603,13 +1603,16 @@ A step with its own `subject` replaces the chain's subject. Pest's `and($y)` has
 with this meaning: `if diff := cmp.Diff(want, got); diff != "" { t.Errorf(…) }`.
 
 `verify`, `failure`, `skip`, `output`, `double`, `wildcard`, `ambient`, `resource`,
-`scoped_state`, `snapshot`, `protects`, `none` and the standard-library effects `size`, `text`, `message`,
+`resource_factory`, `scoped_state`, `snapshot`, `protects`, `none` and the standard-library effects `size`, `text`, `message`,
 `quantifier`, `reversible`, `nullable`, `pure`, `completes`, `waits` and `recovers` use the
 same bindings and operand sources.
 
 **`resource`** makes something that is used and then given back, such as a file or
 a directory. It may fail, and it is not pure. The end of its block closes it, makes
-no check and lets every failure through. **`scoped_state`** changes something that
+no check and lets every failure through. **`resource_factory`** wraps a generator
+into a factory that makes a resource when called, as Python's
+`contextlib.contextmanager` does; calling it directly gives a factory rather than
+an open resource. **`scoped_state`** changes something that
 other code sees until a block or the test ends: an environment variable, an entry of
 a dictionary, how warnings are treated. The lowering follows neither yet, so a call
 with such a row is unknown.
