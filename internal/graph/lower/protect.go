@@ -44,8 +44,11 @@ func (t *trying) give(body syntax.Node) { t.set(t.result, t.eval(body)) }
 func (t *trying) handle(out []leaving, handlers []syntax.Node) {
 	ended := []flow{t.now}
 	for _, h := range handlers {
+		region := t.newRegion("handler", h, t.region)
+		caught := t.temporary()
 		var entering []flow
 		var what failure
+		var caughtFailures []*failure
 		var rest []leaving
 		open, certain := false, false
 		for _, l := range out {
@@ -61,7 +64,13 @@ func (t *trying) handle(out []leaving, handlers []syntax.Node) {
 				rest = append(rest, l.unless(accepts))
 			}
 			if accepts != no {
-				entering = append(entering, t.swallow(l, accepts))
+				f := t.swallow(l, accepts, region)
+				fl := l.failure
+				caughtFailures = append(caughtFailures, &fl)
+				v := t.keep(&graph.Value{Span: t.span(h), Kind: "exception"})
+				t.about[v] = about{failure: &fl}
+				t.put(f.env, caught, v)
+				entering = append(entering, f)
 				what = what.or(l.failure)
 			}
 		}
@@ -70,25 +79,34 @@ func (t *trying) handle(out []leaving, handlers []syntax.Node) {
 		if open {
 			t.mayNotTake(h, !certain)
 		}
-		t.handler(h, what)
+		t.handler(region, h, what, t.now.env.get(caught), caughtFailures)
 		ended = append(ended, t.now)
 	}
 	t.out = append(t.out, out...)
 	t.now = t.join(t.base, ended...)
 }
 
-func (t *trying) handler(h syntax.Node, what failure) {
+func (t *trying) handler(region *graph.Region, h syntax.Node, what failure, bound *graph.Value, caughtFailures []*failure) {
+	prev := len(t.handling)
 	t.handling = append(t.handling, &what)
-	t.in("handler", h, true, func() {
-		v := t.keep(&graph.Value{Span: t.span(h), Kind: "exception"})
-		t.about[v] = about{failure: &what}
+	t.handling = append(t.handling, caughtFailures...)
+	t.enterRegion(region, true, func() {
+		v := bound
+		if v == nil {
+			v = t.keep(&graph.Value{Span: t.span(h), Kind: "exception"})
+			t.about[v] = about{failure: &what}
+		} else if t.about[v].failure == nil {
+			ab := t.about[v]
+			ab.failure = &what
+			t.about[v] = ab
+		}
 		if name := h.One(syntax.PartTarget); name.Valid() {
 			t.bind(name, v)
 		}
 		t.eval(h.One(syntax.PartTest))
 		t.give(h.One(syntax.PartBody))
 	})
-	t.handling = t.handling[:len(t.handling)-1]
+	t.handling = t.handling[:prev]
 }
 
 // resource opens its items in order, runs the body, and closes them on every

@@ -628,16 +628,17 @@ def test_swallowed_with_loops():
 
 	t.Run("zero_iteration_path_with_unrelated_caught_exception_keeps_loop_span_and_evidence", func(t *testing.T) {
 		rep := scanBundledForCaught(t, map[string]string{
-			"prod.py": "import os\ndef items():\n    return os.environ.get('ITEMS', '').split()\n",
-			"test_unrelated_catch.py": `from prod import items
+			"prod.py": "import sys\ndef fetch():\n    return sys.argv[1:]\n",
+			"test_unrelated_catch.py": `from prod import fetch
 
 def test_loop_after_ordinary_catch():
     try:
         raise ValueError("ignored")
     except ValueError:
         pass
-    for row in items():
-        assert row == "ok"
+    rows = fetch()
+    for row in rows:
+        assert row
 `,
 		})
 		var t621 []engine.Finding
