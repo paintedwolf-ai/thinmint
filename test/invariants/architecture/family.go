@@ -407,6 +407,16 @@ var Family = invariants.Family{
 			},
 		},
 		{
+			Name:  "value-fact-writers",
+			Claim: "Each fact stored on every graph value has a direct production assignment or keyed initializer.",
+			Anchors: []invariants.Anchor{
+				invariants.Decl("internal/graph", "Value"),
+				invariants.Decl("internal/graph", "ValueSemantics"),
+				invariants.Decl("internal/graph", "ValueMutation"),
+			},
+			Check: checkValueWriters,
+		},
+		{
 			Name:  "single-owner-registry-construction",
 			Claim: "Only the engine registry constructor builds the query registry, so every adapter shares one definition of facts.",
 			Exempt: []invariants.Exemption{
