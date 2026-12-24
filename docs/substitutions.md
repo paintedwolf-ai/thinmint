@@ -17,17 +17,17 @@ The [shared rules](../rules/substitutions.yaml) select a strategy for each fact.
 
 Success means Boolean true. Empty includes zero, false, empty text or a supported empty collection. Argument uses one fixed argument position across a family.
 
-Use `family.pairs` for pairwise comparisons. Select from `families` to emit once per file-local operation group. Use `tables` for rows expanded from one declaration. Groups above 91 cases are truncated with a diagnostic. A claim about one table excludes other declarations and runtime-generated cases.
+Use `family.pairs` for pairwise comparisons. Select from `families` to emit once per file-local operation group. Use `tables` for rows expanded from one declaration. The analyzer skips a table or family with more than 91 cases and reports the limit. A claim about one table excludes other declarations and runtime-generated cases.
 
 T648 tries argument substitution across a family. Two cases of `scale(n, k)` with `k` equal to one accept a function that returns `n`.
 
 ## Text
 
-T307 tries each literal argument against every check on the result, including membership, prefix and suffix checks. Supported boundary forms are Go strings.HasPrefix and HasSuffix, Python startswith and endswith, JavaScript startsWith and endsWith, and Rust starts_with and ends_with. An exact comparison or a fragment missing from the argument rules out the replacement. Text candidates are limited to 4096 bytes.
+[T307](../rules/constraints.yaml) tries each literal argument against every check on the result, including membership, prefix and suffix checks. The boundary checks include Go’s `strings.HasPrefix` and `strings.HasSuffix` and Python’s `str.startswith` and `str.endswith` with one argument. An exact comparison or a fragment missing from the argument rules out the replacement. Text candidates are limited to 4096 bytes.
 
 ## One answer across iterations
 
-T309 selects `test.loops` using `accepts_iteration(test, loop)`. The call must take an argument derived from the loop element. The rule asks whether the modeled checks accept one answer even if the arguments differ. It cannot establish that the loop actually runs or receives distinct inputs.
+[T309](../rules/families.yaml) selects `test.loops` using `accepts_iteration(test, loop)`. The call must take an argument derived from the loop element. The rule asks whether the modeled checks accept one answer even if the arguments differ. It cannot establish that the loop actually runs or receives distinct inputs.
 
 If every category must be either red or blue, always returning red passes. Checking the expected category for each item can rule that out. A fixed collection obtained before the loop yields a symbolic member under a stable, nonempty collection assumption. Exact size-one checks yield a common shape without assuming an element type. An unrelated projection or unsupported use can prevent a proof.
 

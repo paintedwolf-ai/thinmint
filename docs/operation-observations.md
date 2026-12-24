@@ -19,11 +19,11 @@ See [adapter boundaries](observation-adapters.md) for type, presence and project
 
 ## Review rules
 
-[T701](../rules/shape.yaml) looks for a result and its fields checked only by type. It is a low-priority lead. Positive and negative cases can legitimately verify availability. A value check on the same output defeats the type-only claim.
+In Python, [T701](../rules/shape.yaml) looks for a result and its fields checked only by type. It is a low-priority lead. Positive and negative cases can legitimately verify availability. A value check on the same output defeats the type-only claim.
 
 The same rules distinguish a test that checks only execution (T702) from a result checked only for presence, type or size (T703). Either can be deliberate when the contract is limited to availability or shape.
 
-T701 and T703 need a replacement value that every check accepts. Numeric types follow the language. An integer does not satisfy a float check in Python or PHP, a Python boolean satisfies an integer check and JavaScript has one number type. An operation outside a check that receives the result, or may receive it, can also reject a value. An index is one example. The finding is then withheld, and the run warns with the rule and the line of that operation, as in `T703 withheld:`.
+T701 and T703 need a replacement value that every check accepts. For example, in Python a Boolean satisfies an `isinstance` check for `int`, but an integer fails one for `float`. An operation outside a check that receives the result, or may receive it, can also reject a value. An index is one example. The finding is then withheld, and the run warns with the rule and the line of that operation, as in `T703 withheld:`.
 
 With `--changed REV`, [T654](../rules/lost.yaml) queries `change.losses`. Each loss connects a prior equality to the list of revised observations. For example, replacing equality to `"ab"` with a requirement of two characters admits `"xb"`. thinmint verifies the original and a distinct candidate against **every** revised check. The old equality must reject the candidate. The JSON witness carries the candidate.
 
