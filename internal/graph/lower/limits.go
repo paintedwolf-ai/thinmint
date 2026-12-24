@@ -15,7 +15,7 @@ type unknown struct {
 	reason                   string
 	at                       syntax.Node
 	extent                   graph.Extent
-	call                     *graph.Operation
+	call, callbackAt         *graph.Operation
 	reach                    []*graph.Value
 	mayCheck, mayExit, jumps bool
 	replaces                 bool // it may put something in the place of a function
@@ -59,7 +59,7 @@ func (w *ways) tell(u unknown) bool {
 	if u.reason == "" {
 		panic(fmt.Sprintf("an unknown without a reason at %s, a %s", u.at.Tree().Path(), u.at.Kind())) // the test is then lost, with this message
 	}
-	out := &graph.Unknown{Reason: u.reason, Site: w.span(u.at), Extent: u.extent, Call: u.call, MayCheck: u.mayCheck, MayExit: u.mayExit, Jumps: u.jumps, MayReplace: u.replaces, OfPath: u.ofPath}
+	out := &graph.Unknown{Reason: u.reason, Site: w.span(u.at), Extent: u.extent, Call: u.call, CallbackAt: u.callbackAt, MayCheck: u.mayCheck, MayExit: u.mayExit, Jumps: u.jumps, MayReplace: u.replaces, OfPath: u.ofPath}
 	seen := make(map[*graph.Value]bool, len(u.reach))
 	for _, v := range u.reach {
 		if v == nil || seen[v] {
