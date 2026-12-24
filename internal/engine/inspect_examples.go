@@ -16,13 +16,16 @@ import (
 
 // ExampleFailure records one inline rule example whose outcome differed from its expectation.
 type ExampleFailure struct {
-	RuleID   string `json:"rule_id"`
-	Example  string `json:"example"`
-	Surface  string `json:"surface"`
-	Expect   string `json:"expect"`
-	Got      string `json:"got"`
-	Observed string `json:"observed,omitempty"`
-	Detail   string `json:"detail,omitempty"`
+	// Alternatives contains raw values only when every reported match
+	// established an alternative by replay.
+	Alternatives []string `json:"-"`
+	RuleID       string   `json:"rule_id"`
+	Example      string   `json:"example"`
+	Surface      string   `json:"surface"`
+	Expect       string   `json:"expect"`
+	Got          string   `json:"got"`
+	Observed     string   `json:"observed,omitempty"`
+	Detail       string   `json:"detail,omitempty"`
 }
 
 // RuleExampleCoverage says on which surfaces the examples of one rule show it
@@ -432,8 +435,11 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					}
 				}
 				if !matchedEvidence {
-					var gotDesc []string
+					var gotDesc, alternatives []string
 					for _, f := range findings {
+						if f.Witness != nil && f.Witness.Validated {
+							alternatives = append(alternatives, f.Witness.ValidatedValue)
+						}
 						w := " witness=<nil>"
 						if f.Witness != nil {
 							w = fmt.Sprintf(" witness=%s:%q", f.Witness.Type, f.Witness.Value)
@@ -445,6 +451,9 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 						wantVal = fmt.Sprintf("%q", *ex.WitnessValue)
 					}
 					fail("evidence_mismatch", fmt.Sprintf("want span=%q witness_type=%q witness_value=%s; got [%s]", ex.Span, ex.WitnessType, wantVal, strings.Join(gotDesc, "; ")))
+					if len(alternatives) == len(findings) {
+						rep.Failures[len(rep.Failures)-1].Alternatives = alternatives
+					}
 					continue
 				}
 			}
