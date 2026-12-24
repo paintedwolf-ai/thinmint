@@ -169,37 +169,56 @@ func TestT638IgnoresUnreachableEquality(t *testing.T) {
 // uncertain routes while keeping a concrete normal path, shared guards, and
 // distinct handler behavior intact without hitting the path limit.
 func TestOpaqueRoutesMergeWithoutLosingUncertainty(t *testing.T) {
-	t.Run("concrete path and merged uncertain alternatives survive without path limit", func(t *testing.T) {
-		calls := ""
-		for range 12 {
-			calls += "    load(source())\n"
-		}
-		g := lowerSingleForExits(t, "test_a.py", "def load(v):\n    try:\n        found = v.entry\n    except Missing:\n        found = fallback()\n    assert found == 1\ndef test_a():\n"+calls+"    assert done() == 1\n")
-		if len(g.Cost.Limits) > 0 || slices.Contains(g.Reasons, "path limit") {
-			t.Fatalf("equivalent uncertain routes hit a limit: limits=%v reasons=%v", g.Cost.Limits, g.Reasons)
-		}
-		last := g.Checks[len(g.Checks)-1]
-		certain, uncertain, concreteReachesLast := 0, 0, false
-		for _, p := range g.Paths {
-			if p.Unknown || p.MayCatch {
-				uncertain++
-			} else {
-				certain++
-				if slices.Contains(p.Checks, last) {
-					concreteReachesLast = true
+	for _, tc := range []struct {
+		name     string
+		fallback string
+	}{
+		{"fallback_call", "fallback()"},
+		{"fallback_none", "None"},
+	} {
+		t.Run(tc.name+"_concrete_and_uncertain_survive_without_path_limit", func(t *testing.T) {
+			calls := ""
+			for range 12 {
+				calls += "    load(source())\n"
+			}
+			g := lowerSingleForExits(t, "test_a.py", "def load(v):\n    try:\n        found = v.entry\n    except Missing:\n        found = "+tc.fallback+"\n    assert found == 1\ndef test_a():\n"+calls+"    assert done() == 1\n")
+			if len(g.Cost.Limits) > 0 || slices.Contains(g.Reasons, "path limit") {
+				t.Fatalf("equivalent uncertain routes hit a limit: limits=%v reasons=%v", g.Cost.Limits, g.Reasons)
+			}
+			var finalCheck *graph.Check
+			for _, c := range g.Checks {
+				if strings.Contains(c.Expr, "done()") {
+					if finalCheck != nil {
+						t.Fatalf("expected single done() check, found multiple")
+					}
+					finalCheck = c
 				}
 			}
-		}
-		if certain == 0 || uncertain == 0 {
-			t.Fatalf("want both concrete and uncertain paths, got total=%d certain=%d uncertain=%d", len(g.Paths), certain, uncertain)
-		}
-		if !concreteReachesLast {
-			t.Fatalf("concrete normal path must reach final check %v", last.Span)
-		}
-		if _, known := g.AllPathsExitBefore(last); known {
-			t.Error("uncertain handler routes must keep path-universal answers unknown")
-		}
-	})
+			if finalCheck == nil {
+				t.Fatalf("missing final done() check in %+v", g.Checks)
+			}
+			certain, uncertain, concreteReachesFinal := 0, 0, false
+			for _, p := range g.Paths {
+				if p.Unknown || p.MayCatch {
+					uncertain++
+				} else {
+					certain++
+					if slices.Contains(p.Checks, finalCheck) {
+						concreteReachesFinal = true
+					}
+				}
+			}
+			if certain == 0 || uncertain == 0 {
+				t.Fatalf("want both concrete and uncertain paths, got total=%d certain=%d uncertain=%d", len(g.Paths), certain, uncertain)
+			}
+			if !concreteReachesFinal {
+				t.Fatalf("concrete normal path must reach final done() check %v", finalCheck.Span)
+			}
+			if _, known := g.AllPathsExitBefore(finalCheck); known {
+				t.Error("uncertain handler routes must keep path-universal answers unknown")
+			}
+		})
+	}
 
 	t.Run("distinct handler checks are not over-merged", func(t *testing.T) {
 		src := `def load_a(v):
