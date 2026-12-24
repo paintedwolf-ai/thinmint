@@ -63,7 +63,7 @@ rules:
     except AssertionError:
         pass
     try:
-        assert tmp_path.name != "old"
+        assert tmp_path
     except AssertionError:
         pass
 `
@@ -86,4 +86,65 @@ rules:
 		t.Fatalf("blamed check at %d", f.Span.Line)
 	}
 	requireCaughtWitness(t, *f, 2, 4)
+}
+
+func TestCaughtWitnessUsesTheRouteProvingTheExit(t *testing.T) {
+	const policy = `schema: thinmint.rules/v1
+rules:
+- id: TWO
+  title: Caught on a passing route
+  scope: test
+  about: checks
+  severity: high
+  claim: admits
+  select:
+    from: test.caught_checks
+    as: item
+    where:
+      all:
+      - exists:
+          from: test.paths
+          as: other
+          where:
+            call: [path.early_return, other]
+      - exists:
+          from: test.paths
+          as: proof
+          where:
+            all:
+            - not: {call: [path.early_return, proof]}
+            - call: [path.successful, test, proof]
+            - call: [path.caught_assertion, proof, item]
+  witness: feasible_path
+  risk: A failure can be caught.
+  advice: Rethrow the exception.
+`
+	const first = "    try:\n        assert False\n    except AssertionError:\n        pass\n"
+	const branch = "    if tmp_path:\n        return\n"
+	dir := t.TempDir()
+	writeGateFiles(t, dir, map[string]string{"policy.yaml": policy})
+	plan, err := compile(filepath.Join(dir, "policy.yaml"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, body string
+		line       int
+	}{
+		{"both routes contain the check", first + branch, 3},
+		{"unrelated return", branch + first, 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "def test_choice(tmp_path):\n" + tc.body + "    for item in [1]:\n        assert item\n"
+			repo := newIdentityRepo(t, map[string]string{"test_choice.py": src})
+			repo.plan = plan
+			r := repo.scan(engine.Options{})
+			f := findRuleFinding(r, "TWO")
+			if f == nil || f.Span.Line != tc.line {
+				t.Fatalf("expected caught check at %d, got %+v", tc.line, r.Groups)
+			}
+			// Only the route proving the caught failure continues through the loop.
+			requireCaughtWitness(t, *f, 8, tc.line+1)
+		})
+	}
 }

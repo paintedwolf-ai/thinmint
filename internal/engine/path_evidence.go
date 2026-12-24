@@ -8,18 +8,19 @@ import (
 )
 
 // A check identifies one assertion. Its path witness must show the same
-// assertion failing and the handler taking that failure on one route.
+// assertion failing and being caught on one route. Lowering gives each
+// route its own copy of a caught exit, even when a later branch forks.
 func (a *arena) pathWitness(m query.Match) (*graph.Path, *graph.Exit) {
 	switch subject := m.Subject.Data.(type) {
 	case *graph.Path:
 		return subject, provenCaughtAssertionExit(a, m.Proof, nil)
 	case *graph.Check:
 		ex := provenCaughtAssertionExit(a, m.Proof, subject)
-		if ex == nil || ex.Handler == nil {
+		if ex == nil {
 			return nil, nil
 		}
 		for _, step := range m.Proof {
-			if step.Truth != query.True {
+			if step.Truth != query.True || step.Op != "exists" {
 				continue
 			}
 			for _, id := range step.Args {
