@@ -322,12 +322,13 @@ type Construct struct {
 
 // FailureTypes is the tree of failure types a handler can name.
 type FailureTypes struct {
-	Root      string              `doc:"root,required"`
-	Assertion string              `doc:"assertion"` // empty when a failed assertion has no type
-	Parents   map[string][]string `doc:"parents"`
-	Aliases   map[string]string   `doc:"aliases"`  // alternative names for the same failure type
-	Chosen    []string            `doc:"chosen"`   // types whose constructor gives one of the types below them if it gets two arguments or more
-	Division  string              `doc:"division"` // what a division of whole numbers by zero throws, if it has a type
+	Root         string              `doc:"root,required"`
+	Assertion    string              `doc:"assertion"` // empty when a failed assertion has no type
+	Parents      map[string][]string `doc:"parents"`
+	Aliases      map[string]string   `doc:"aliases"`       // alternative names for the same failure type
+	Chosen       []string            `doc:"chosen"`        // types whose constructor gives one of the types below them if it gets two arguments or more
+	TextArgument []string            `doc:"text_argument"` // types whose constructor renders a single text argument verbatim under text conversion
+	Division     string              `doc:"division"`      // what a division of whole numbers by zero throws, if it has a type
 }
 
 //go:embed *.yaml

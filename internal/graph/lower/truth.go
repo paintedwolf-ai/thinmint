@@ -107,7 +107,8 @@ func (t truths) read(p *path, v *graph.Value) (is, known bool) {
 }
 
 // literalOn returns a value's known literal on path p, including the message
-// text of a built-in failure passed through a built-in text conversion.
+// text of a failure type whose language rule establishes that a single text
+// argument renders verbatim under text conversion.
 func (t truths) literalOn(p *path, v *graph.Value) *syntax.LiteralValue {
 	if lit := t.about[v].literal; lit != nil {
 		return lit
@@ -118,16 +119,21 @@ func (t truths) literalOn(p *path, v *graph.Value) *syntax.LiteralValue {
 	}
 	src := t.on(p, of)
 	f := t.about[src].failure
-	if f == nil || f.value == nil || f.value.Origin == nil || f.unknown || len(f.types) != 1 || f.types[0].Outcome != resolve.External || len(f.names) != 0 {
+	if f == nil || f.unknown || len(f.types) != 1 || f.types[0].Outcome != resolve.External || len(f.names) != 0 {
 		return nil
 	}
-	switch len(f.value.Origin.Arguments) {
-	case 0:
-		return &syntax.LiteralValue{Form: "text", Value: "", Complete: true}
-	case 1:
-		if lit := t.about[f.value.Origin.Arguments[0]].literal; lit != nil && lit.Complete && lit.Form == "text" {
-			return lit
-		}
+	if !slices.Contains(t.rules.FailureTypes.TextArgument, f.types[0].FullName()) {
+		return nil
+	}
+	val := f.value
+	if val == nil {
+		val = src
+	}
+	if val.Origin == nil || len(val.Origin.Arguments) != 1 {
+		return nil
+	}
+	if lit := t.about[val.Origin.Arguments[0]].literal; lit != nil && lit.Complete && lit.Form == "text" {
+		return lit
 	}
 	return nil
 }

@@ -304,6 +304,18 @@ func (b *summarizer) row(e checks.Expression) {
 			b.out.callsBack = b.out.callsBack || b.usesParameter(s.At)
 			continue
 		}
+		if b.production(b.fn) {
+			switch s.Row.Effect {
+			case "resource", "resource_factory":
+				b.out.others = true
+				continue
+			case "scoped_state":
+				if s.Row.ProcessState {
+					b.out.others = true
+					continue
+				}
+			}
+		}
 		if s.Row.MayFail {
 			b.out.others = true
 			continue

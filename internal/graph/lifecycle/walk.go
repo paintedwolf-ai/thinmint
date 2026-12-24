@@ -130,11 +130,37 @@ func (e *engine) unexplained(n syntax.Node, roles []role) {
 		return
 	}
 	for _, r := range open(roles) {
-		if r.id.Outcome == resolve.Definite {
+		if r.id.Outcome == resolve.Definite || e.isPropertyAccessor(r.at) {
 			continue // a function of the project's own registers nothing by itself
 		}
 		e.unclassified = append(e.unclassified, Unclassified{Declaration: n, At: r.at, Missing: r.id})
 	}
+}
+
+// isPropertyAccessor reports whether at is a Python property descriptor
+// decorator (@prop.setter / @prop.deleter / @prop.getter) on a resolved
+// @property declaration in the project.
+func (e *engine) isPropertyAccessor(at syntax.Node) bool {
+	if at.Kind() != syntax.Member {
+		return false
+	}
+	name := at.One(syntax.PartName).Name()
+	if name != "setter" && name != "deleter" && name != "getter" {
+		return false
+	}
+	id := e.Identity(at.One(syntax.PartObject))
+	if id.Outcome != resolve.Definite || !id.Decl.Valid() {
+		return false
+	}
+	for _, a := range id.Decl.All(syntax.PartAnnotations) {
+		if a.Kind() != syntax.Annotation {
+			continue
+		}
+		if e.Identity(a.One(syntax.PartValue)).FullName() == "builtins.property" {
+			return true
+		}
+	}
+	return false
 }
 
 // supposed keeps a declaration that would be a test by a convention if a name
