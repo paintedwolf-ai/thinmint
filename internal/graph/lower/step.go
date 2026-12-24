@@ -272,7 +272,8 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 			v.SizeOf = op.Arguments[0]
 		}
 		if s.Row.Dispatches && !r.builtinSizeReceiver(v.SizeOf) {
-			op.Pure, op.Total, op.Unknown = false, false, true
+			op.Pure, op.Total = false, false
+			r.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}, call: op}, s.At, nil)
 		}
 	}
 	if s.Row.ResultType != "" {
