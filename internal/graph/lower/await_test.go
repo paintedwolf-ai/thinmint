@@ -73,11 +73,25 @@ func TestAwaitedOperationOrder(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			test := lowerFiles(t, map[string]string{
 				"service.py":   "async def read(v): return v\ndef side(): return 3\n",
-				"test_case.py": "from service import read, side\nasync def test_case(flag):\n    pending = read(1)\n    side()\n    " + tc.body + "\n",
+				"test_case.py": "from service import read, side\nfrom settings import flag\nasync def test_case():\n    pending = read(1)\n    side()\n    " + tc.body + "\n",
 			}, "test_case.py")
 			ops := test.Operations
-			if test.Incomplete() != tc.incomplete || len(ops) == 0 || ops[0].Name != "side" || tc.runs && (len(ops) != 2 || ops[1].Name != "read") || !tc.runs && len(ops) != 1 {
-				t.Fatalf("operations %+v, incomplete %t", ops, test.Incomplete())
+			want := []string{"side"}
+			if tc.runs {
+				want = append(want, "read")
+			}
+			var names []string
+			for _, op := range ops {
+				names = append(names, op.Name)
+			}
+			if !slices.Equal(names, want) {
+				t.Fatalf("operations %v, want %v", names, want)
+			}
+			if test.Incomplete() != tc.incomplete {
+				t.Fatalf("incomplete %t, want %t", test.Incomplete(), tc.incomplete)
+			}
+			if tc.incomplete && !slices.ContainsFunc(test.Unknowns, func(u *graph.Unknown) bool { return u.Call == ops[1] && u.MayCheck && u.MayExit }) {
+				t.Fatal("second consumption must leave the possible body effects open")
 			}
 			if tc.runs && !slices.ContainsFunc(test.Paths, func(p *graph.Path) bool { return slices.Equal(p.Operations, ops) }) {
 				t.Fatal("missing execution after side call")
