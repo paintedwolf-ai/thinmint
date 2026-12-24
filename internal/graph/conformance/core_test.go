@@ -99,6 +99,7 @@ func answer(plan query.Plan, p pair, c *pairCase) (got, detail string, r *readin
 			plan.Rules[i].Examples = []query.Example{ex}
 		}
 	}
+	r, _ = readCore(c.files)
 	rep, err := engine.TestRuleExamples(&plan, engine.Options{Rules: []string{rule}})
 	if err != nil {
 		return "error", err.Error(), r

@@ -42,7 +42,7 @@ func (c call) values() []*graph.Value {
 // Without either it is an operation that thinmint does not know.
 func (w *walker) call(n syntax.Node) *graph.Value {
 	live := w.now.live()
-	defer func() { w.callGapFollowed(n, live) }()
+	defer func() { callGapFollowed(w, n, live) }()
 	if self := w.frame.self; self != nil && namesBase(w.rules, n) {
 		v := w.derived(n, "id", self)
 		v.Unknown, v.AlwaysTruthy = true, true
@@ -143,7 +143,7 @@ func (w *walker) prepared(n syntax.Node) func() {
 		}
 		return func() {
 			live := w.now.live()
-			defer func() { w.callGapFollowed(n, live) }()
+			defer func() { callGapFollowed(w, n, live) }()
 			r.steps(n, e)
 		}
 	}
@@ -153,7 +153,7 @@ func (w *walker) prepared(n syntax.Node) func() {
 
 func (c call) perform() *graph.Value {
 	live := c.now.live()
-	defer func() { c.callGapFollowed(c.at, live) }()
+	defer func() { callGapFollowed(c.walker, c.at, live) }()
 	if v, ok := c.answering(); ok {
 		return v
 	}
@@ -223,7 +223,7 @@ func (c call) apply(fn *closure) *graph.Value {
 			}
 		}
 		c.leaves(v, fn.node, s, s.hides)
-		gapReason, hasGap := c.takeUnfollowedCallGap(c.at)
+		gapReason, hasGap := takeUnfollowedCallGap(c.walker, c.at)
 		if hasGap || c.givesHandle() {
 			reason := gapReason
 			if reason == "" {
