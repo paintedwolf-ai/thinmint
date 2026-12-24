@@ -41,3 +41,28 @@ func TestWrittenNumberTruth(t *testing.T) {
 		}
 	})
 }
+
+func TestReturnedNumbersAreNotWrittenLiterals(t *testing.T) {
+	for _, expr := range []string{"amount(unavailable)", "-amount(unavailable)", "+amount(unavailable)"} {
+		t.Run(expr, func(t *testing.T) {
+			r := lossScan(t, nil, map[string]string{
+				"price.py": `def amount(read):
+    try:
+        return read()
+    except ValueError:
+        return 3
+`,
+				"test_price.py": `from price import amount
+
+def unavailable():
+    raise ValueError
+
+def test_price():
+    assert ` + expr + "\n",
+			})
+			if hasRule(r, "T405") {
+				t.Fatal("the condition depends on the return value")
+			}
+		})
+	}
+}
