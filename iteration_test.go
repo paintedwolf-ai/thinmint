@@ -369,3 +369,49 @@ func TestArgv(t *testing.T) {
 		}
 	}
 }
+
+func TestT621MultiLoopLinkedVisitControls(t *testing.T) {
+	files := map[string]string{
+		"prod.py": `import sys
+
+def fetch():
+    return sys.argv[1:]
+`,
+		"test_multi_loop.py": `from prod import fetch
+
+def noop(row):
+    return None
+
+def test_nonempty_checked_then_dynamic_checkfree():
+    for x in [1, 2]:
+        assert x > 0
+    for y in fetch():
+        noop(y)
+
+def test_dynamic_checkfree_then_dynamic_checked():
+    for y in fetch():
+        noop(y)
+    for x in fetch():
+        assert x == "ok"
+
+def test_all_checkfree_loops():
+    for x in [1, 2]:
+        noop(x)
+    for y in fetch():
+        noop(y)
+`,
+	}
+	scanRevisions(t, files, files)
+	r := scanCurrent(t, engine.Options{Rules: []string{"T621"}})
+	if r.Run.Tests != 3 {
+		t.Fatalf("discovered %d tests, want 3", r.Run.Tests)
+	}
+	var got []string
+	for _, g := range r.Groups {
+		got = append(got, g.Test)
+	}
+	want := []string{"test_dynamic_checkfree_then_dynamic_checked"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("T621 groups=%v, want %v", got, want)
+	}
+}
