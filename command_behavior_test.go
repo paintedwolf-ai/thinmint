@@ -195,7 +195,7 @@ func TestCommandBehavior(t *testing.T) {
 		for _, rule := range plan.Rules {
 			bundled[rule.ID] = true
 		}
-		cmd := exec.Command(bin, "scan", "--format", "json")
+		cmd := exec.Command(bin, "scan", "--format", "json", "--severity", "low")
 		cmd.Dir = dir
 		raw, err := cmd.Output()
 		if err != nil {

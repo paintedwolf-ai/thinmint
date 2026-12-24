@@ -33,7 +33,7 @@ func TestPathClaimsSurviveUnrelatedUnknownCalls(t *testing.T) {
 		assumed                          string
 	}
 	surfaces := []surface{
-		{"rows_test.go", "package p\nimport (\n\t\"os\"\n\t\"testing\"\n)\nfunc fetch() []string { return os.Args[1:] }\nfunc TestRows(t *testing.T) {\n\t%s\n\trows := fetch()\n\t%s\n\tfor _, row := range rows {\n\t\t%s\n\t\tif row == \"\" { t.Fatal() }\n\t}\n}\n",
+		{"rows_test.go", "package p\nimport (\n\t\"os\"\n\t\"testing\"\n)\nfunc fetch() []string { return os.Args[1:] }\nfunc TestRows(t *testing.T) {\n\t%s\n\trows := fetch()\n\t%s\n\tfor _, row := range rows {\n\t\t%s\n\t\tif row != \"ok\" { t.Fatal() }\n\t}\n}\n",
 			`prepare(t, "start")`, `inspect(rows)`, `inspect(row)`, "alias := rows; inspect(alias)", "if len(rows) == 0 { t.Fatal() }", "prepare"},
 		{"test_rows.py", "import sys\ndef fetch():\n    return sys.argv[1:]\ndef test_rows():\n    %s\n    rows = fetch()\n    %s\n    for row in rows:\n        %s\n        assert row\n",
 			`setup("start")`, `inspect(rows)`, `inspect(row)`, "alias = rows; inspect(alias)", "assert len(rows) > 0", "setup"},
