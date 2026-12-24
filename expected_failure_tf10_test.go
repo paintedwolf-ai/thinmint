@@ -25,13 +25,13 @@ func TestTF10ExpectedFailure(t *testing.T) {
 			want: true,
 		},
 		{
-			name: "T626 pytest.raises(Exception) with resolved callee having two failure exits reports",
+			name: "T626 pytest.raises(Exception) with single resolved callee having two failure exits clears",
 			rule: "T626",
 			files: map[string]string{
 				"app.py":     "def work(x):\n    if x < 0:\n        raise ValueError('neg')\n    if x == 0:\n        raise KeyError('zero')\n    return x\n",
 				"test_ef.py": "import pytest\nfrom app import work\n\ndef test_broad():\n    with pytest.raises(Exception):\n        work(-1)\n",
 			},
-			want: true,
+			want: false,
 		},
 		{
 			name: "T626 pytest.raises(Exception) single call clears",

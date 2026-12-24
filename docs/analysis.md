@@ -51,7 +51,7 @@
 | T621 Checks depend on a nonempty iteration | yes | yes |
 | T622 Conditional bypass | yes | yes |
 | T623 A result can bypass its own equality check | yes | yes |
-| T624 Caught failure | no: no modeled throwing check or exception handler | yes |
+| T624 Caught failure | no: no modeled check throws an exception | yes |
 | T625 Universal predicates accept an empty input | yes | yes |
 | T626 Any failure satisfies the expectation | yes | yes |
 | T633 Degenerate result | yes | yes |
