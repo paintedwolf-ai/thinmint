@@ -345,3 +345,34 @@ func TestChangeRulesIgnoreTestsAlreadySkipped(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckPathsAcrossBranches(t *testing.T) {
+	for _, tc := range []struct {
+		name, prefix string
+		want         bool
+	}{
+		{"straight", "", true},
+		{"rejoined", "    if verbose: x = 2\n", true},
+		{"already bypassed", "    if verbose: return\n", false},
+	} {
+		source := func(body string) map[string]string {
+			return map[string]string{
+				"prod.py":       "def bump(x): return x+1\n",
+				"test_marks.py": "from prod import bump\nfrom vendor import verbose, muted\ndef test_marks():\n" + tc.prefix + body + "    assert bump(1) == 2\n",
+			}
+		}
+		t.Run(tc.name+"/new bypass", func(t *testing.T) {
+			r := scanRevisions(t, source(""), source("    if muted: return\n"), "T652")
+			if hasRule(r, "T652") != tc.want || r.Run.Checks != 1 {
+				t.Fatalf("want new bypass=%v, got %+v with %d checks", tc.want, r.Groups, r.Run.Checks)
+			}
+		})
+		t.Run(tc.name+"/unused helper", func(t *testing.T) {
+			initFactTestRepo(t, source("    def check():\n        assert bump(1) == 3\n"))
+			r := mustScan(t, bundledPlanForTests(t), engine.Options{Severity: "low", Workers: 1, Rules: []string{"T409"}})
+			if hasRule(r, "T409") != tc.want || r.Run.Checks != 2 {
+				t.Fatalf("want idle check=%v, got %+v with %d checks", tc.want, r.Groups, r.Run.Checks)
+			}
+		})
+	}
+}
