@@ -70,7 +70,7 @@ func TestTF10ExpectedFailure(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			for name, body := range tc.files {
-				if tc.rule != "T628" && len(tc.files) == 1 {
+				if len(tc.files) == 1 {
 					tc.files[name] = body + map[string]string{".py": failingPy}[path.Ext(name)]
 				}
 			}

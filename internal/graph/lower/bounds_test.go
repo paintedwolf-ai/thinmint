@@ -1,0 +1,138 @@
+package lower
+
+import (
+	"fmt"
+	"math"
+	"strconv"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+func TestBoundedSizeAndWholeCycles(t *testing.T) {
+	k := &knowledge{maker: &maker{about: map[*graph.Value]about{}}}
+
+	// Self-cycle via stands returns unknown instead of recursing forever.
+	self := &graph.Value{Kind: "id"}
+	k.about[self] = about{stands: self}
+	if l, m := k.size(self); l != 0 || m != -1 {
+		t.Fatalf("self stands cycle size = (%d, %d), want (0, -1)", l, m)
+	}
+	if n, ok := k.whole(self); ok {
+		t.Fatalf("self stands cycle whole = (%d, true), want unknown", n)
+	}
+
+	// Two-node cycle via Origin.Returned returns unknown.
+	a, b := &graph.Value{Kind: "call"}, &graph.Value{Kind: "call"}
+	a.Origin = &graph.Operation{Returned: b}
+	b.Origin = &graph.Operation{Returned: a}
+	if l, m := k.size(a); l != 0 || m != -1 {
+		t.Fatalf("returned cycle size = (%d, %d), want (0, -1)", l, m)
+	}
+	if n, ok := k.whole(a); ok {
+		t.Fatalf("returned cycle whole = (%d, true), want unknown", n)
+	}
+
+	// Cycle via IterSources returns unknown.
+	it := &graph.Value{Kind: "call", IterKind: graph.IteratorPreserving}
+	it.IterSources = []*graph.Value{it}
+	if l, m := k.size(it); l != 0 || m != -1 {
+		t.Fatalf("iter cycle size = (%d, %d), want (0, -1)", l, m)
+	}
+
+	// Chain exceeding maxSizeWalk withholds as unknown.
+	leaf := &graph.Value{Kind: "number"}
+	k.about[leaf] = about{literal: &syntax.LiteralValue{Form: "number", Value: "3", Complete: true}}
+	cur := leaf
+	for range maxSizeWalk + 5 {
+		next := &graph.Value{Kind: "call", Origin: &graph.Operation{Returned: cur}}
+		cur = next
+	}
+	if n, ok := k.whole(cur); ok {
+		t.Fatalf("deep whole chain = (%d, true), want unknown", n)
+	}
+	colLeaf := &graph.Value{Kind: collectionKind, Name: "list", Args: []*graph.Value{leaf}}
+	cur = colLeaf
+	for range maxSizeWalk + 5 {
+		next := &graph.Value{Kind: "call", Origin: &graph.Operation{Returned: cur}}
+		cur = next
+	}
+	if l, m := k.size(cur); l != 0 || m != -1 {
+		t.Fatalf("deep size chain = (%d, %d), want (0, -1)", l, m)
+	}
+}
+
+func TestBetweenOverflowAndStepControls(t *testing.T) {
+	k := &knowledge{maker: &maker{about: map[*graph.Value]about{}}}
+	num := func(n int) *graph.Value {
+		v := &graph.Value{Kind: "number"}
+		k.about[v] = about{literal: &syntax.LiteralValue{Form: "number", Value: strconv.Itoa(n), Complete: true}}
+		return v
+	}
+	neg10 := -10
+	largeStepWant := int((uint64(math.MaxInt)-uint64(neg10)-1)/2 + 1)
+
+	cases := []struct {
+		name   string
+		bounds []*graph.Value
+		want   int
+		wantOK bool
+	}{
+		{"modest_single", []*graph.Value{num(4)}, 4, true},
+		{"modest_step", []*graph.Value{num(0), num(10), num(3)}, 4, true},
+		{"empty_range", []*graph.Value{num(5), num(5), num(1)}, 0, true},
+		{"reversed_range", []*graph.Value{num(10), num(2), num(1)}, 0, true},
+		{"step_zero_withheld", []*graph.Value{num(0), num(10), num(0)}, 0, false},
+		{"negative_step_withheld", []*graph.Value{num(0), num(10), num(-1)}, 0, false},
+		{"step_near_maxint", []*graph.Value{num(0), num(math.MaxInt), num(math.MaxInt)}, 1, true},
+		{"span_overflow_withheld", []*graph.Value{num(neg10), num(math.MaxInt), num(1)}, 0, false},
+		{"large_span_large_step_fits", []*graph.Value{num(neg10), num(math.MaxInt), num(2)}, largeStepWant, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := k.between(tc.bounds)
+			if ok != tc.wantOK || (ok && got != tc.want) {
+				t.Fatalf("between(%s) = (%d, %v), want (%d, %v)", tc.name, got, ok, tc.want, tc.wantOK)
+			}
+		})
+	}
+}
+
+func TestRepeatListAndRangeOverflowThroughPythonLowering(t *testing.T) {
+	maxStr := strconv.Itoa(math.MaxInt)
+	cases := []struct {
+		name         string
+		body         string
+		wantPossible bool
+		wantKnown    bool
+	}{
+		{"modest_repeat_left", "xs = [1, 2] * 3\nfor i in range(len(xs)):\n    assert i >= 0\n", false, true},
+		{"modest_repeat_right", "xs = 3 * [1, 2]\nfor i in range(len(xs)):\n    assert i >= 0\n", false, true},
+		{"zero_repeat", "xs = [1, 2] * 0\nfor i in range(len(xs)):\n    assert i >= 0\n", true, true},
+		{"overflow_repeat", fmt.Sprintf("xs = [1, 2] * %s\nfor i in range(len(xs)):\n    assert i >= 0\n", maxStr), false, false},
+		{"spread_repeat", "xs = [1, *other] * 2\nfor i in range(len(xs)):\n    assert i >= 0\n", false, true},
+		{"unsupported_repeat_operand", "xs = [1, 2] * \"a\"\nfor i in range(len(xs)):\n    assert i >= 0\n", false, false},
+		{"range_step_zero", "for i in range(0, 10, 0):\n    assert i >= 0\n", false, false},
+		{"range_spread", "for i in range(*args):\n    assert i >= 0\n", false, false},
+		{"range_len_plus_overflow", fmt.Sprintf("xs = [1, 2]\nfor i in range(len(xs) + %s):\n    assert i >= 0\n", maxStr), false, false},
+		{"range_len_plus_modest", "xs = [1, 2]\nfor i in range(len(xs) + 1):\n    assert i >= 0\n", false, true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			test := testOf(t, "py", tc.body, "")
+			if len(test.Loops) != 1 {
+				t.Fatalf("%s: expected 1 loop, got %d", tc.name, len(test.Loops))
+			}
+			g := test.Loops[0].Guard
+			if g == nil {
+				t.Fatalf("%s: loop has nil guard", tc.name)
+			}
+			possible, known := graph.EmptyIteration(g)
+			if possible != tc.wantPossible || known != tc.wantKnown {
+				t.Fatalf("%s: EmptyIteration = (possible=%v, known=%v), want (%v, %v)", tc.name, possible, known, tc.wantPossible, tc.wantKnown)
+			}
+		})
+	}
+}
