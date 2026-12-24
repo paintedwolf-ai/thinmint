@@ -7,7 +7,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/lower"
+	graphlower "github.com/paintedwolf-ai/thinmint/internal/graph/lower"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -25,7 +25,7 @@ func lowerGoTest(t *testing.T, source string) (*arena, *graph.Test) {
 		t.Fatal(err)
 	}
 	set := frameworks.Builtin()
-	l := lower.New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
+	l := graphlower.New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
 	tests, _, err := l.File(tree)
 	if err != nil || len(tests) != 1 {
 		t.Fatalf("got %d tests, err=%v", len(tests), err)
@@ -68,8 +68,13 @@ func TestCompoundVerdictFallbackExitEngineSafety(t *testing.T) {
 		}
 	}
 
-	// Verify Exit.Check == nil directly on arena facts does not panic and returns false.
+	// Verify Exit.Check == nil on a returning path retains the fact of failure
+	// without inventing a specific conjunct or panicking in arena facts.
 	nilCheckExit := &graph.Exit{Kind: "fail", Region: over.Regions[0]}
+	returnPath := &graph.Path{Exits: []*graph.Exit{nilCheckExit, {Kind: "return", Region: over.Regions[0]}}}
+	if over.IsPathSuccessful(returnPath) {
+		t.Error("returning path with Check==nil fail exit was modeled as successful")
+	}
 	en := a.wrap(nilCheckExit)
 	if got := a.fact("exit_check", []any{en, anyCheck}); got != query.False {
 		t.Errorf("nil-check exit_check = %v, want false", got)
