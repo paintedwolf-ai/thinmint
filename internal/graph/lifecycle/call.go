@@ -284,7 +284,7 @@ func (e *engine) callSuite(n syntax.Node, r role, others []role, open syntax.Nod
 		s.mark.unsure = true
 		s.gaps = append(s.gaps, Gap{At: open, Reason: unknownLink})
 	}
-	inside := place{scope: s, mark: p.mark.and(s.mark), loops: p.loops, parent: p.parent, direct: true}
+	inside := place{scope: s, mark: p.mark.and(s.mark), loops: p.loops, parent: p.parent, provisional: p.provisional, direct: true}
 	e.walkAll(body.body().All(syntax.PartItems), inside)
 }
 
