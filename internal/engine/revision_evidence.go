@@ -12,10 +12,10 @@ import (
 func (c *change) key() string {
 	var parts []string
 	for _, check := range c.removed {
-		parts = append(parts, digest("removed", checkKey(check, false), check.Variant))
+		parts = append(parts, digest("removed", c.keys[check], check.Variant))
 	}
 	for _, check := range c.added {
-		parts = append(parts, digest("added", checkKey(check, false), check.Variant))
+		parts = append(parts, digest("added", c.keys[check], check.Variant))
 	}
 	slices.Sort(parts)
 	return digest(parts...)
@@ -25,10 +25,12 @@ func (a *arena) revisionEvidence(f *Finding, m query.Match) string {
 	c := a.comparison
 	f.addSite(c.before.Span)
 	var removed, added *graph.Check
+	var route *graph.Path
 	switch subject := m.Subject.Data.(type) {
 	case *casePair:
-		removed = a.matchedCheck(m.Proof, c.removed)
-		added = a.matchedCheck(m.Proof, c.added)
+		route = matchedItem(a, m.Proof, c.after.Paths)
+		removed = matchedItem(a, m.Proof, c.removed)
+		added = matchedItem(a, m.Proof, c.added)
 	case *graph.Value:
 		x, ok := literal(subject)
 		if !ok || !slices.Contains(c.alternatives, subject) {
@@ -55,17 +57,23 @@ func (a *arena) revisionEvidence(f *Finding, m query.Match) string {
 		f.Evidence += ". Added " + clip(added.Expr)
 		f.addSite(added.Span)
 	}
+	if route != nil {
+		if route.GuardIncomplete {
+			return digest(c.key(), string(c.after.DeclarationHash[:]))
+		}
+		return digest(c.key(), bindingKey(route, *f, c.after.Path))
+	}
 	return c.key()
 }
 
-func (a *arena) matchedCheck(proof []query.Step, checks []*graph.Check) *graph.Check {
+func matchedItem[T any](a *arena, proof []query.Step, choices []*T) *T {
 	for _, step := range proof {
 		if step.Op != "exists" || step.Truth != query.True || len(step.Args) != 1 {
 			continue
 		}
 		if n := a.byID[step.Args[0]]; n != nil {
-			if check, ok := n.Data.(*graph.Check); ok && slices.Contains(checks, check) {
-				return check
+			if item, ok := n.Data.(*T); ok && slices.Contains(choices, item) {
+				return item
 			}
 		}
 	}
