@@ -88,10 +88,7 @@ func (a *arena) lostObservations(c *change) ([]*node, bool) {
 	if check.Kind != "equal" || len(check.Operands) != 2 || !slices.Contains(check.Operands, old) {
 		return nil, false
 	}
-	want := check.Operands[1]
-	if want == old {
-		want = check.Operands[0]
-	}
+	want := otherOperand(check, old)
 	ref, alt, ok := a.replacementPair(c.after, now, want, check.Variant)
 	if !ok {
 		return nil, true
@@ -194,14 +191,9 @@ func (a *arena) revisedTextAlternative(t *graph.Test, v *graph.Value, original s
 	}
 	content, size := domain{kind: "text"}, domain{kind: "number"}
 	for _, c := range t.Checks {
-		subject, p, ok := lower(c)
+		subject, p, ok := lowerExact(c)
 		if !ok || subject.Unknown || subject.Killed {
 			return "", false
-		}
-		if p.want.Kind == "number" {
-			if n, ok := scalarInput(c.Operands[1]); !ok || n != p.want {
-				return "", false
-			}
 		}
 		switch {
 		case graph.SizeOf(subject) == v:

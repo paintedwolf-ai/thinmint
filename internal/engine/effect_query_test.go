@@ -25,10 +25,7 @@ rules:
           from: op.effects
           as: e
           where:
-            all:
-            - fact: [has_subject, e]
-            - not:
-                fact: [escapes, e]
+            fact: [has_subject, e]
   witness: effect_trace
   risk: The operation changes local state.
   advice: Inspect the effect.

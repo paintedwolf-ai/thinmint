@@ -11,7 +11,8 @@ func completenessRegistry() Registry {
 		Choices: map[string][]string{"UnknownExtent": {"call", "variable", "construct", "declaration"}},
 		Fields: map[string]map[string]string{
 			"Test":     {"checks": "[]Check", "operations": "[]Value", "paths": "[]Path", "regions": "[]Region", "loops": "[]Loop", "values": "[]Value", "unknowns": "[]Unknown"},
-			"Path":     {"checks": "[]Check", "operations": "[]Value", "visits": "[]Visit"},
+			"Path":     {"checks": "[]Check", "operations": "[]Value", "visits": "[]Visit", "exits": "[]Exit"},
+			"Exit":     {"handler_checks": "[]Check"},
 			"Region":   {"checks": "[]Check"},
 			"Loop":     {"checks": "[]Check"},
 			"Visit":    {"loop": "Loop"},
@@ -79,6 +80,7 @@ func TestUniversalConclusionsRequireTheirOwner(t *testing.T) {
 	count := func(cmp, from string) string {
 		return "{compare: [" + cmp + ", {count: {from: " + from + ", as: c, where: {fact: [weak, c]}}}, 1]}"
 	}
+	handler := "{exists: {from: x.exits, as: e, where: " + none("e.handler_checks") + "}}"
 	both := func(guard, where string) string { return "{all: [{complete: " + guard + "}, " + where + "]}" }
 
 	for _, tc := range []struct {
@@ -92,6 +94,11 @@ func TestUniversalConclusionsRequireTheirOwner(t *testing.T) {
 		{"count above", "test", "", "test.checks", count("gt", "test.checks"), "count over Test.checks requires about: checks"},
 		{"negated count", "test", "", "test.checks", "{not: " + count("eq", "test.checks") + "}", "count over Test.checks requires"},
 		{"narrow about", "test", "check", "test.checks", none("test.checks"), "none over Test.checks cannot be guarded by about: check, use about: checks"},
+		{"handler", "test", "", "test.paths", handler, "none over Exit.handler_checks requires about: checks"},
+		{"guarded handler", "test", "checks", "test.paths", handler, ""},
+		{"base handler", "change", "", "before.paths", both("after", handler), "none over Exit.handler_checks requires complete: before"},
+		{"revision handler", "change", "", "after.paths", both("before", handler), "none over Exit.handler_checks requires complete: after"},
+		{"guarded revision handler", "change", "", "after.paths", both("after", handler), ""},
 		{"path", "test", "", "test.paths", none("x.checks"), "none over Path.checks requires about: checks"},
 		{"region", "test", "", "test.regions", absent("x.checks"), "negated exists over Region.checks requires"},
 		{"loop through a visit", "test", "", "test.paths", "{exists: {from: x.visits, as: v, where: " + every("v.loop.checks") + "}}", "every over Loop.checks requires"},

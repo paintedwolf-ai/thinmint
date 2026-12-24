@@ -486,7 +486,7 @@ func bindingKey(data any, f Finding, path string) string {
 		if v.Subject != nil {
 			subj = canonicalBinding(v.Subject.Raw)
 		}
-		return digest("effect", v.Kind, subj)
+		return digest("effect", subj)
 	case *constraintObservation:
 		parts := []string{"cobs", v.kind}
 		if v.operation != nil {
