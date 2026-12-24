@@ -118,7 +118,7 @@ func (w *walker) prepare(n syntax.Node) call {
 		operators{w}.skipsNull(n, c.callee)
 	}
 	for _, a := range n.All(syntax.PartArguments) {
-		c.arguments = append(c.arguments, argument{a.Label(), a.Attr(syntax.AttrSpread) != "", w.value(a)})
+		c.arguments = append(c.arguments, supplied(a, w.value(a)))
 	}
 	b := n.One(syntax.PartBlock)
 	switch {
@@ -505,14 +505,20 @@ func (c call) construct(class syntax.Node) *graph.Value {
 func (c call) operation() *graph.Value {
 	op := &graph.Operation{Span: c.span(c.at), Name: nameOf(c.at), Arguments: c.values(), Discarded: c.at.Parent().Valid() && c.at.Parent().Kind() == syntax.Block}
 	for i, a := range c.arguments {
-		if a.spread || a.value == nil {
-			op.Roles = &graph.ArgumentRoles{Uncertain: true}
-			break
+		if !a.spread && a.label == "" && a.value != nil {
+			continue
 		}
-		if a.label != "" {
-			if op.Roles == nil {
-				op.Roles = &graph.ArgumentRoles{Labels: make([]string, len(c.arguments))}
-			}
+		if op.Roles == nil {
+			op.Roles = &graph.ArgumentRoles{Labels: make([]string, len(c.arguments))}
+		}
+		// A spread leaves binding uncertain without erasing the other roles.
+		op.Roles.Uncertain = op.Roles.Uncertain || a.spread || a.value == nil
+		switch {
+		case a.keyed:
+			op.Roles.Labels[i] = "**"
+		case a.spread:
+			op.Roles.Labels[i] = "*"
+		default:
 			op.Roles.Labels[i] = a.label
 		}
 	}
