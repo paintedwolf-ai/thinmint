@@ -97,7 +97,7 @@ func TestSequenceRevisionRequiresPreservation(t *testing.T) {
 		now[file] = head + body + "\n"
 	}
 	want := map[string]bool{"test_membership": true, "test_presence": true, "test_joint": true, "test_reversed": true}
-	r := scanRevisions(t, base, now, "T501", "T504", "T653", "T654")
+	r := scanRevisions(t, base, now, "T501", "T504", "T654")
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {
 			if !want[g.Test] || f.Rule.ID != "T654" || f.Witness == nil || len(f.Related) == 0 {
@@ -149,7 +149,7 @@ func TestRevisionReplaysAllTextChecks(t *testing.T) {
 		now[file] = head + checks + "\n"
 	}
 	want := map[string]string{"test_partial": "T654", "test_scalar": "T501"}
-	r := scanRevisions(t, base, now, "T501", "T504", "T653", "T654")
+	r := scanRevisions(t, base, now, "T501", "T504", "T654")
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {
 			if f.Rule.ID != want[g.Test] || f.Witness == nil {

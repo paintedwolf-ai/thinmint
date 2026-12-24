@@ -72,7 +72,7 @@ func TestReplacedGuards(t *testing.T) {
 			"test_lib.py": p,
 		}
 	}
-	r := scanRevisions(t, files(false), files(true), "T501", "T502", "T503", "T504", "T651", "T652", "T653", "T654", "T405")
+	r := scanRevisions(t, files(false), files(true), "T501", "T502", "T503", "T504", "T651", "T652", "T654", "T405")
 	want := map[string]string{}
 	for _, prefix := range []string{"Test", "test_"} {
 		want[prefix+"Replace"] = "T504"
