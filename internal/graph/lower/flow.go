@@ -15,7 +15,7 @@ type path struct {
 	seen      int      // stands for the checks and exits so far, in order
 	pending   *waiting // the exits that wait while cleanup runs
 	unknown   bool     // the path may not be possible from some point on
-	doubted   bool     // reaching later checks depends on a doubtful handler or implicit throw
+	doubted   bool     // later checks depend on an uncertain transfer
 	failed    int      // the innermost arm in which a failure was recorded that lets the test go on
 	swallowed bool     // a handler took a failed check
 	handled   bool     // a handler took a failure
@@ -120,8 +120,7 @@ type caught struct {
 	expectedBy *graph.Check  // the expectation that accepted it, if any
 }
 
-// doubted marks a check reached on a path only through a doubtful handler or
-// possible implicit throw.
+// doubted marks a check reached only through an uncertain transfer on this path.
 type doubted struct{ check *graph.Check }
 
 // choice is what holds on one path only: the truth of a condition, or which
