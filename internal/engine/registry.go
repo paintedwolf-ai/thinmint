@@ -102,7 +102,6 @@ func Registry() query.Registry {
 	// ConstraintObservation & Observation facts.
 	add(FactClassPrimitive, "establishes", "ConstraintObservation", "ObservationKind")
 	add(FactClassPrimitive, "direct_observation weak_part", "ConstraintObservation")
-	add(FactClassDerivable, "independent_expectation", "ConstraintObservation")
 
 	// Value & Slice facts.
 	add(FactClassPrimitive, "true_literal size collection null_literal", "Value")
@@ -246,7 +245,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("returned_expression", qValue, "Value matches the expression returned by the operation's summarized body.", "operation summary is unavailable")
 	doc("direct_observation", qValue, "Constraint observation inspects the operation's result directly rather than a derived field.", "never")
 	doc("weak_part", qValue, "Constraint observation says only presence, type or size of a part of the operation's result.", "never")
-	doc("independent_expectation", qValue, "Constraint observation compares against an expectation independent of the operation's own result.", "expectation provenance is incomplete")
 
 	// What effects or mocks do
 	doc("production", qEffect, "Operation calls production (non-test, non-helper) code.", "target identity is unresolved")
