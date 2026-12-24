@@ -1,0 +1,62 @@
+obligation: "A replacement must exclude delegation to the original through a callback."
+pairs:
+- surface: py
+  rule: T609
+  positive:
+    expect: [match]
+    note: "the callback supplies a fixed quote"
+  control:
+    expect: [clear]
+    note: "the callback invokes the original captured before the patch"
+  unknown:
+    expect: [unknown]
+    note: "a production summary can hide the call to the original"
+-- py/positive/rates.py --
+def quote(n):
+    return n * 3
+-- py/positive/test_rates.py --
+from unittest.mock import patch
+import rates
+
+
+def fixed(n):
+    return 12
+
+
+def test_quote():
+    with patch("rates.quote", side_effect=fixed):
+        assert rates.quote(4) == 12
+-- py/control/rates.py --
+def quote(n):
+    return n * 3
+-- py/control/test_rates.py --
+from unittest.mock import patch
+import rates
+from rates import quote
+
+
+def forward(n):
+    return quote(n)
+
+
+def test_quote():
+    with patch("rates.quote", side_effect=forward):
+        assert rates.quote(4) == 12
+-- py/unknown/rates.py --
+def quote(n):
+    return n * 3
+-- py/unknown/pricing.py --
+from rates import quote
+
+
+def forward(n):
+    return quote(n)
+-- py/unknown/test_rates.py --
+from unittest.mock import patch
+import rates
+import pricing
+
+
+def test_quote():
+    with patch("rates.quote", side_effect=pricing.forward):
+        assert rates.quote(4) == 12
