@@ -239,7 +239,7 @@ func (l *looping) counter(test syntax.Node) *slot {
 		return nil
 	}
 	asks, does := l.Touches(test).Reads, l.codeOf(l.n)
-	writes := slices.Concat(l.writes(), does.writes)
+	writes := l.writes(does)
 	for _, c := range does.changes {
 		if c.of == aVariable {
 			writes = append(writes, c.name)
@@ -340,12 +340,16 @@ func (l *looping) iteration(base *env, body func()) flow {
 
 // writes lists the variables that one round can leave changed for the next, also
 // those that the loop itself declares, as i in for i := 0; i < 3; i++.
-func (l *looping) writes() []resolve.Binding {
+func (l *looping) writes(does *summary) []resolve.Binding {
 	out := slices.Clone(l.Touches(l.n).Writes)
 	for _, part := range []syntax.Part{syntax.PartTest, syntax.PartBody, syntax.PartStep} {
 		for _, n := range l.n.All(part) {
 			out = append(out, l.Touches(n).Writes...)
 		}
+	}
+	out = slices.Grow(out, len(does.writes))
+	for _, b := range does.writes {
+		out = append(out, *b)
 	}
 	return out
 }
@@ -355,7 +359,7 @@ func (l *looping) writes() []resolve.Binding {
 func (l *looping) carried() {
 	does := l.codeOf(l.n)
 	seen := map[*slot]bool{}
-	for _, b := range slices.Concat(l.writes(), does.writes) {
+	for _, b := range l.writes(does) {
 		s := l.liveSlotOf(b)
 		if s == nil {
 			continue
