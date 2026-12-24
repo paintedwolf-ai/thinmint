@@ -151,3 +151,80 @@ func TestDeletedComparison(t *testing.T) {
 		t.Errorf("missing %v", want)
 	}
 }
+
+func TestRemovedChecksOnRetainedResult(t *testing.T) {
+	base, after := map[string]string{}, map[string]string{}
+	for i, files := range []map[string]string{base, after} {
+		files["amount.go"] = `package p
+func amount(n int) int { return n+1 }
+type quote struct{ units int; unit string }
+func Quote(n int) quote { return quote{n, "kg"} }
+func (q quote) total() int { return q.units }
+`
+		files["amount.py"] = `def amount(n): return n+1
+class Quote:
+    def __init__(self, n):
+        self.units = n
+        self.unit = "kg"
+    def total(self): return self.units
+`
+		goTest := "package p\nimport \"testing\"\n"
+		pyTest := "from amount import amount, Quote\n"
+		for _, tc := range []struct{ name, result, removed, retained string }{
+			{"Duplicate", "amount(1)", "x == 2", "x == 2"},
+			{"Implied", "amount(1)", "x > 0", "x == 2"},
+			{"Alias", "amount(1)", "a == 2", "x == 2"},
+			{"Property", "Quote(2)", `x.unit == "kg"`, "x.units == 2"},
+			{"Unrelated", "Quote(2)", "amount(2) == 3", "x.units == 2"},
+			{"Receiver", "Quote(2)", "Quote(3).total() == 3", "x.total() == 2"},
+			{"Mixed", "amount(1)", "amount(2) == 3", "x == 2"},
+			{"Interval", "amount(1)", "x < 9", "x > 1"},
+		} {
+			goTest += "func Test" + tc.name + "(t *testing.T){\n x := " + tc.result + "\n"
+			pyTest += "def test_" + strings.ToLower(tc.name) + "():\n    x = " + tc.result + "\n"
+			if i == 0 {
+				if tc.name == "Mixed" {
+					goTest += " if x <= 0 { t.Fatal() }\n"
+					pyTest += "    assert x > 0\n"
+				}
+				if tc.name == "Alias" {
+					goTest += " a := x\n"
+					pyTest += "    a = x\n"
+				}
+				goTest += " if !(" + tc.removed + ") { t.Fatal() }\n"
+				pyTest += "    assert " + tc.removed + "\n"
+			}
+			goTest += " if !(" + tc.retained + ") { t.Fatal() }\n}\n"
+			pyTest += "    assert " + tc.retained + "\n"
+		}
+		files["amount_test.go"] = goTest
+		files["test_amount.py"] = pyTest + "def test_presence():\n    x = amount(1)\n" +
+			[]string{"    assert x is not None\n", ""}[i] + "    assert x == 2\n"
+	}
+	r := scanRevisions(t, base, after, "T501", "T504", "T653")
+	if r.Run.Tests != 17 || r.Run.Checks != 17 || r.Run.Unresolved != 0 {
+		t.Fatalf("tests=%d checks=%d unresolved=%d", r.Run.Tests, r.Run.Checks, r.Run.Unresolved)
+	}
+	want := map[string]string{"TestInterval": "T653", "test_interval": "T653"}
+	for _, name := range []string{"Property", "Unrelated", "Receiver", "Mixed"} {
+		want["Test"+name] = "T504"
+		want["test_"+strings.ToLower(name)] = "T504"
+	}
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			if want[g.Test] != f.Rule.ID || f.Witness == nil {
+				t.Fatalf("unexpected %s for %s with witness %+v", f.Rule.ID, g.Test, f.Witness)
+			}
+			if f.Rule.ID == "T653" {
+				n, err := strconv.Atoi(f.Witness.Value)
+				if !f.Witness.Validated || err != nil || n < 9 {
+					t.Errorf("%s: %q does not violate the removed upper bound", g.Test, f.Witness.Value)
+				}
+			}
+			delete(want, g.Test)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("missing revision evidence: %v", want)
+	}
+}
