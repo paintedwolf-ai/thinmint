@@ -824,7 +824,7 @@ func (fc frameControlFlow) join(left, right *frame) {
 			f.vars[key] = a
 			continue
 		}
-		f.vars[key] = f.add(&Value{Span: old.Span, Kind: "join", Raw: key, Unknown: true, Deps: []*Value{a, b}})
+		f.vars[key] = f.add(&Value{Span: old.Span, Kind: JoinKind, Raw: key, Unknown: true, Deps: []*Value{a, b}})
 	}
 	for receiver, original := range f.mocks {
 		if left.mocks[receiver] != original || right.mocks[receiver] != original {
