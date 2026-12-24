@@ -1,7 +1,7 @@
 obligation: "The only check is a match"
 pairs:
 - surface: py
-  rule: failure_exit
+  rule: check_reachable
   target: "test_shape.py::test_subject"
   positive:
     expect: [match]
