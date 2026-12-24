@@ -679,8 +679,7 @@ rules:
       - not:
           fact: [skipped, before]
       - all:
-        - not:
-            fact: [skipped, after]
+        - call: [path.can_succeed, after]
         - exists:
             from: before.checks
             as: c
@@ -2056,14 +2055,7 @@ rules:
       - all:
         - complete: before
         - complete: after
-        # Success is a precondition. The missing check identifies the change,
-        # independently of which route can succeed.
-        - not:
-            none:
-              from: after.paths
-              as: route
-              where:
-                call: [path.successful, after, route]
+        - call: [path.can_succeed, after]
         - any:
           - all:
             - none:

@@ -205,6 +205,17 @@ predicates:
                       as: hex
                       where:
                         fact: [exit_check, hex, hc]
+# Success is a precondition for a lost check. Do not bind one particular
+# successful route as evidence for that change.
+- name: path.can_succeed
+  params: [{t: Test}]
+  where:
+    not:
+      none:
+        from: t.paths
+        as: route
+        where:
+          call: [path.successful, t, route]
 - name: path.successful
   params:
   - t: Test
