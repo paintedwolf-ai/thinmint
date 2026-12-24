@@ -26,12 +26,7 @@ func (w *scope) ownerFrom(start *frame, b resolve.Binding) *frame {
 	if !fn.Valid() {
 		return w.globals
 	}
-	for f := start; f != nil; f = f.up {
-		if f.function == fn {
-			return f
-		}
-	}
-	return nil
+	return activationFrom(start, fn)
 }
 
 func (w *scope) frameAround(declaration syntax.Node) *frame {
@@ -40,10 +35,17 @@ func (w *scope) frameAround(declaration syntax.Node) *frame {
 
 // activation finds the frame of a function among those the current code sees.
 func (w *scope) activation(function syntax.Node) *frame {
-	for f := w.frame; f != nil && function.Valid(); f = f.up {
+	if f := activationFrom(w.frame, function); f != nil {
+		return f
+	}
+	return w.globals
+}
+
+func activationFrom(start *frame, function syntax.Node) *frame {
+	for f := start; f != nil && function.Valid(); f = f.up {
 		if f.function == function {
 			return f
 		}
 	}
-	return w.globals
+	return nil
 }

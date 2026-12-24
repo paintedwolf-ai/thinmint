@@ -141,12 +141,10 @@ func (b *summarizer) read() {
 	}
 }
 
-// addWrite records a non-local or enclosing-function binding written by b.fn,
-// ignoring locals of unrelated functions that alias analysis may return.
+// addWrite records a binding written by b.fn without duplicates. Call-time
+// lowering resolves each binding against active frames so inactive locals of
+// unrelated functions are skipped while live caller aliases are preserved.
 func (b *summarizer) addWrite(w resolve.Binding) {
-	if fn := functionAround(w.Scope); fn.Valid() && !within(b.fn, fn) {
-		return
-	}
 	if !slices.Contains(b.out.writes, w) {
 		b.out.writes = append(b.out.writes, w)
 	}

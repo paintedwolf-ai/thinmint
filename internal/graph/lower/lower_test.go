@@ -534,6 +534,67 @@ def test_a():
 			t.Fatalf("expected callee write to module global to record a PossibleWriter value")
 		}
 	})
+
+	t.Run("control: active caller alias to mutated object loses prior certainty", func(t *testing.T) {
+		got := lowerFiles(map[string]string{
+			"store.py": `class Store:
+    def __init__(self):
+        self.items = {}
+    def put(self, k, v):
+        self.items[k] = v
+`,
+			"test_a.py": `from store import Store
+
+def test_a():
+    s = Store()
+    s.items = {"a": 0}
+    local = s.items
+    s.put("a", 1)
+    assert local["a"] == 0
+`,
+		})
+		if len(got.Checks) != 1 {
+			t.Fatalf("got %d checks, want 1", len(got.Checks))
+		}
+		chk := got.Checks[0]
+		if len(chk.Operands) == 0 {
+			t.Fatalf("check has no operands: %+v", chk)
+		}
+		lhs := chk.Operands[0]
+		if !lhs.Unknown && lhs.PossibleWriter == nil {
+			t.Fatalf("active caller alias retained stale certainty after s.put: lhs=%+v", lhs)
+		}
+	})
+
+	t.Run("control: escaped closure from returned factory loses captured binding", func(t *testing.T) {
+		got := lowerFiles(map[string]string{
+			"test_a.py": `def make_counter():
+    count = 0
+    def inc():
+        nonlocal count
+        count = 1
+    def check():
+        assert count == 0
+    return inc, check
+
+def test_a():
+    inc, check = make_counter()
+    unknown_run(inc)
+    check()
+`,
+		})
+		if len(got.Checks) != 1 {
+			t.Fatalf("got %d checks, want 1", len(got.Checks))
+		}
+		chk := got.Checks[0]
+		if len(chk.Operands) == 0 {
+			t.Fatalf("check has no operands: %+v", chk)
+		}
+		lhs := chk.Operands[0]
+		if !lhs.Unknown || lhs.PossibleWriter == nil {
+			t.Fatalf("escaped factory closure did not invalidate captured count: lhs=%+v", lhs)
+		}
+	})
 }
 
 func TestWorkBudgetStopsGenerationPromptly(t *testing.T) {
