@@ -42,7 +42,7 @@ Run `thinmint scan` from the root of a Git project. From a subdirectory it repor
 
 Bundled rules are advisory, even with `--gate`. To block on findings, supply a trusted policy with `--rules-file` and mark the relevant rules with `gate: true`. Priority suggests what to read first. Check the evidence against the intended behavior. A quiet result offers no assurance of correctness.
 
-Text [groups repeated evidence](docs/analysis.md#repeated-evidence). For an individual proof, pass a finding ID (from `--format json` or from an assumption notice in text output) to `thinmint explain FINDING_ID` with the same checkout, policy and revision options, or run `thinmint explain --rule RULE PATH::TEST` to see why a test-scoped rule matched or withheld. Put flags before positional arguments.
+Text [groups repeated evidence](docs/analysis.md#repeated-evidence). For an individual proof, pass a finding ID (from `--format json` or from an assumption notice in text output) to `thinmint explain FINDING_ID` with the same checkout, policy and revision options, or run `thinmint explain --rule RULE PATH::TEST` to see why a test-scoped rule matched or withheld. Put flags before positional arguments. An ID lookup searches the whole repository unless you add paths after the ID. The `--rule` form takes exactly one declaration and supports text or JSON.
 
 ### Practical scope
 
@@ -57,7 +57,7 @@ Text [groups repeated evidence](docs/analysis.md#repeated-evidence). For an indi
 
 A rule selects a graph object and states the claim, risk and suggested improvement. Named predicates compose typed relationships and can call other predicates. Adapters only translate language and framework semantics. All rules and predicates use the same language in YAML or JSON.
 
-Inspect the catalog with `thinmint rules` and `thinmint predicates`. Inspect extracted entities and facts for a declaration with `thinmint facts PATH::TEST` (filter with `--entity` or `--fact`) or compare two declarations with `thinmint facts --diff PATH::TEST_A PATH::TEST_B`. Use `thinmint rules validate examples/early-return` from this checkout, then pass the bundle's absolute path to `--rules-file` when scanning.
+Inspect the catalog with `thinmint rules` and `thinmint predicates`. Inspect extracted entities and facts for a declaration with `thinmint facts PATH::TEST` (filter with `--entity Check`, `--fact check_kind` or both) or compare two declarations with `thinmint facts --diff PATH::TEST_A PATH::TEST_B`. Use `thinmint rules validate examples/early-return` from this checkout, then pass the bundle's absolute path to `--rules-file` when scanning.
 
 The [mixed-format example](examples/early-return) finds an early return that can skip checks on individual items. Explicit bundles replace the bundled rules and retain the predicate library. thinmint never discovers policy from a scanned checkout.
 

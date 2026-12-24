@@ -352,8 +352,8 @@ func CheckCommandFlagParity(
 }
 
 // CheckFlagBidirectionalParity detects undocumented flags in BOTH directions:
-// flags implemented in main.go but absent from cli.CommonFlags, and flags
-// declared in cli.CommonFlags but absent from main.go, as well as removed flags.
+// flags implemented in main.go but absent from cli.Commands, and flags
+// declared in cli.Commands but absent from main.go, as well as removed flags.
 func CheckFlagBidirectionalParity(specFlags, implFlags []string) []string {
 	var errs []string
 	specSet := map[string]bool{}

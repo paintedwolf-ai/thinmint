@@ -17,31 +17,33 @@ type FlagSpec struct {
 
 // CommandSpec describes one top-level thinmint subcommand.
 type CommandSpec struct {
-	Name        string
-	Synopsis    string
-	Subcommands []string
-	Formats     []string
-	Flags       []FlagSpec
+	Name     string
+	Synopsis string
+	Formats  []string
+	Flags    []FlagSpec
 }
 
-// CommonFlags are the flags accepted by analysis and inspection commands.
-var CommonFlags = []FlagSpec{
-	{Name: "rules-file", Kind: "string", Usage: "YAML/JSON bundle path"},
-	{Name: "frameworks-file", Kind: "string", Usage: "trusted YAML/JSON framework table path"},
-	{Name: "acknowledged", Kind: "string", Usage: "explicit YAML/JSON acknowledgement file path"},
-	{Name: "gate", Kind: "bool", Default: "false", Usage: "exit 1 for eligible cannot_fail findings from rules with gate: true (bundled rules are advisory)"},
-	{Name: "format", Kind: "string", Default: "text", Usage: "text, json, sarif or markdown"},
-	{Name: "entity", Kind: "string", Usage: "filter facts by entity kind"},
-	{Name: "fact", Kind: "string", Usage: "filter facts by fact name"},
-	{Name: "diff", Kind: "bool", Default: "false", Usage: "diff facts between two PATH::TEST declarations"},
-	{Name: "by", Kind: "string", Default: "entity", Usage: "reference ordering (entity or question)"},
-	{Name: "workers", Kind: "int", Default: "0", Usage: "parser workers (1–6, zero for automatic)"},
-	{Name: "limit", Kind: "int", Default: "0", Usage: "maximum groups (zero for unlimited)"},
-	{Name: "direct", Kind: "bool", Default: "false", Usage: "only added or edited declarations with --changed"},
-	{Name: "changed", Kind: "string", Usage: "compare with a Git revision"},
-	{Name: "severity", Kind: "string", Default: "low", Usage: "minimum priority (low, medium, high)"},
-	{Name: "rule", Kind: "repeatable", Usage: "include a rule by ID (repeatable)"},
-}
+var (
+	rulesFile      = FlagSpec{Name: "rules-file", Kind: "string", Usage: "YAML/JSON bundle path"}
+	frameworksFile = FlagSpec{Name: "frameworks-file", Kind: "string", Usage: "trusted YAML/JSON framework table path"}
+	acknowledged   = FlagSpec{Name: "acknowledged", Kind: "string", Usage: "explicit YAML/JSON acknowledgement file path"}
+	gate           = FlagSpec{Name: "gate", Kind: "bool", Default: "false", Usage: "exit 1 for eligible cannot_fail findings from rules with gate: true (bundled rules are advisory)"}
+	format         = FlagSpec{Name: "format", Kind: "string", Default: "text", Usage: "text, json, sarif or markdown"}
+	entity         = FlagSpec{Name: "entity", Kind: "string", Usage: "filter facts by entity kind"}
+	fact           = FlagSpec{Name: "fact", Kind: "string", Usage: "filter facts by fact name"}
+	diff           = FlagSpec{Name: "diff", Kind: "bool", Default: "false", Usage: "diff facts between two PATH::TEST declarations"}
+	by             = FlagSpec{Name: "by", Kind: "string", Default: "entity", Usage: "reference ordering (entity or question)"}
+	workers        = FlagSpec{Name: "workers", Kind: "int", Default: "0", Usage: "parser workers (1–6, zero for automatic)"}
+	limit          = FlagSpec{Name: "limit", Kind: "int", Default: "0", Usage: "maximum groups (zero for unlimited)"}
+	direct         = FlagSpec{Name: "direct", Kind: "bool", Default: "false", Usage: "only added or edited declarations with --changed"}
+	changed        = FlagSpec{Name: "changed", Kind: "string", Usage: "compare with a Git revision"}
+	severity       = FlagSpec{Name: "severity", Kind: "string", Default: "low", Usage: "minimum priority (low, medium, high)"}
+	rule           = FlagSpec{Name: "rule", Kind: "repeatable", Usage: "include a rule by ID (repeatable)"}
+
+	findingFlags = []FlagSpec{rulesFile, frameworksFile, acknowledged, gate, format, workers, limit, direct, changed, severity}
+	scanFlags    = append(findingFlags, rule)
+	textJSON     = FlagSpec{Name: "format", Kind: "string", Default: "text", Usage: "text or json"}
+)
 
 // ScanFormats are the output formats supported by scan and explain.
 var ScanFormats = []string{"text", "json", "sarif", "markdown"}
@@ -55,43 +57,41 @@ var Commands = []CommandSpec{
 		Name:     "scan",
 		Synopsis: "thinmint scan [options] [paths...]",
 		Formats:  ScanFormats,
-		Flags:    CommonFlags,
+		Flags:    scanFlags,
 	},
 	{
 		Name:     "explain",
-		Synopsis: "thinmint explain [options] (FINDING_ID | --rule ID PATH::TEST)",
+		Synopsis: "thinmint explain [options] (FINDING_ID [paths...] | --rule ID PATH::TEST)",
 		Formats:  ScanFormats,
-		Flags:    CommonFlags,
+		Flags:    scanFlags,
 	},
 	{
 		Name:     "facts",
 		Synopsis: "thinmint facts [options] PATH::TEST",
 		Formats:  []string{"text", "json"},
-		Flags:    CommonFlags,
+		Flags:    []FlagSpec{frameworksFile, textJSON, entity, fact, diff, workers},
 	},
 	{
-		Name:        "rules",
-		Synopsis:    "thinmint rules [show ID | validate PATH | test [PATH] | schema | reference [--by question]]",
-		Subcommands: []string{"show", "validate", "test", "schema", "reference"},
-		Formats:     []string{"text", "json"},
-		Flags:       CommonFlags,
+		Name:     "rules",
+		Synopsis: "thinmint rules [show ID | validate PATH | test [PATH] | schema | reference [--by question]]",
+		Formats:  []string{"text", "json"},
+		Flags:    []FlagSpec{rulesFile, frameworksFile, textJSON, rule, by},
 	},
 	{
-		Name:        "predicates",
-		Synopsis:    "thinmint predicates [show NAME]",
-		Subcommands: []string{"show"},
-		Flags:       CommonFlags,
+		Name:     "predicates",
+		Synopsis: "thinmint predicates [show NAME]",
+		Flags:    []FlagSpec{rulesFile},
 	},
 	{
 		Name:     "frameworks",
 		Synopsis: "thinmint frameworks",
-		Flags:    CommonFlags,
+		Flags:    []FlagSpec{frameworksFile},
 	},
 	{
 		Name:     "languages",
 		Synopsis: "thinmint languages [--format text|markdown]",
 		Formats:  LanguageFormats,
-		Flags:    CommonFlags,
+		Flags:    []FlagSpec{frameworksFile, {Name: "format", Kind: "string", Default: "text", Usage: "text or markdown"}},
 	},
 	{
 		Name:     "version",
@@ -114,14 +114,28 @@ func (c CommandSpec) SupportsFormat(format string) bool {
 	return slices.Contains(c.Formats, format)
 }
 
-// FlagUsage returns the documented usage string for a flag in CommonFlags.
-func FlagUsage(name string) string {
-	for _, f := range CommonFlags {
-		if f.Name == name {
-			return f.Usage
+// Options narrows the command's flags once its target is known.
+func (c CommandSpec) Options(args []string) []FlagSpec {
+	switch c.Name {
+	case "rules":
+		if len(args) > 0 {
+			switch args[0] {
+			case "test":
+				return []FlagSpec{rulesFile, frameworksFile, textJSON, rule}
+			case "reference":
+				return []FlagSpec{frameworksFile, rule, by}
+			case "schema", "validate":
+				return nil
+			}
 		}
+		return []FlagSpec{rulesFile}
+	case "explain":
+		if len(args) > 0 && strings.Contains(args[0], "::") {
+			return []FlagSpec{rulesFile, frameworksFile, textJSON, workers, rule}
+		}
+		return findingFlags
 	}
-	return ""
+	return c.Flags
 }
 
 // Usage renders the top-level CLI help text from Commands.
