@@ -127,6 +127,9 @@ func (w *walker) node(n syntax.Node) *graph.Value {
 		return w.await(n)
 	case syntax.Opaque, syntax.Loss:
 		return w.opaque(n)
+	case syntax.Import:
+		w.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, n, nil)
+		return nil
 	}
 	return w.simple(n)
 }
