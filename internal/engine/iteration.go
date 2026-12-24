@@ -83,6 +83,11 @@ func (a *arena) constantIteration(t *graph.Test, l *graph.Loop) (iterationProof,
 			if call == op || len(call.Results) == 1 && slices.Contains(c.Operands, call.Results[0]) {
 				continue
 			}
+			// A pure, total comparison call inside c itself (such as slices.Contains in
+			// `if !slices.Contains(allowed, y)`) is the check, not another consumer.
+			if call.Pure && call.Total && call.Span.Path == c.Span.Path && call.Span.Start >= c.Span.Start && call.Span.End <= c.Span.End && slices.Contains(c.Operands, result) {
+				continue
+			}
 			for _, v := range call.Arguments {
 				if a.mayUse(v, result) {
 					return proof, false

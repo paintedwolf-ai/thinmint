@@ -603,9 +603,10 @@ func (w *walker) keyName(keys []*graph.Value) (string, bool) {
 func (w *walker) comprehension(n syntax.Node) *graph.Value {
 	base, result := w.fork(), w.temporary()
 	var over *graph.Value
+	clauses := n.All(syntax.PartClauses)
 	none := flow{slices.Clone(w.now.paths), base.push()}
 	w.sometimes(func() {
-		for _, c := range n.All(syntax.PartClauses) {
+		for _, c := range clauses {
 			if c.Kind() != syntax.Loop {
 				w.eval(c)
 				continue
@@ -619,7 +620,17 @@ func (w *walker) comprehension(n syntax.Node) *graph.Value {
 	})
 	each := w.now.env.get(result)
 	w.now = w.join(base, none, w.now)
-	return w.derived(n, "comprehension", over, each)
+	v := w.derived(n, "comprehension", over, each)
+	if len(clauses) == 1 && clauses[0].Kind() == syntax.Loop && over != nil {
+		least, most := w.size(over)
+		if form := n.Attr(syntax.AttrForm); form == "set" || form == "map" {
+			least = min(1, least)
+		}
+		known := w.about[v]
+		known.sized = &extents{least, most}
+		w.about[v] = known
+	}
+	return v
 }
 
 func (w *walker) conversion(n syntax.Node) *graph.Value {

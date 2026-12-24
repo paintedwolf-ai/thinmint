@@ -5,7 +5,7 @@ bind: [{import: builtins}]
 names:
   # The second argument can be a tuple of types, of which one is enough.
   isinstance: {effect: comparison, kind: type, accepts_type: subtype, subject: {argument: 0}, operands: [{expected: 1}], returns: passed}
-  str: {effect: text, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  str: {effect: text, result_type: builtins.str, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
   zip:
     effect: pure
     iterates: shortest
