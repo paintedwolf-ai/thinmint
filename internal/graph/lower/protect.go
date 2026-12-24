@@ -125,7 +125,11 @@ func (w *walker) resource(n syntax.Node, items []syntax.Node) *graph.Value {
 		return w.now.env.get(result)
 	}
 	out := w.watch(n, rest)
-	absorbed := []flow{w.now}
+	normal := w.now
+	if v != nil && v.Origin != nil && v.Origin.Unknown {
+		normal = normal.doubtful().doubted()
+	}
+	absorbed := []flow{normal}
 	if v != nil && v.Origin != nil && v.Origin.Unknown {
 		for _, l := range out {
 			if l.thrown() {
