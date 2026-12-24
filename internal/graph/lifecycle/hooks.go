@@ -411,9 +411,14 @@ func (s *Scan) SharedWrites(h Hook) (map[resolve.Binding]bool, bool) {
 			if t.Surface().Rules.ImportPath.TestOnly(t.Path()) && !f.Surface().Rules.ImportPath.TestOnly(f.Path()) {
 				continue
 			}
-			tests, _, err := s.Discover(f)
+			tests, open, err := s.Discover(f)
 			if err != nil || len(f.Losses()) > 0 {
 				return nil, false
+			}
+			for _, u := range open {
+				if !u.Settled() {
+					bodies = append(bodies, u.Declaration)
+				}
 			}
 			for _, test := range tests {
 				if slices.ContainsFunc(test.Before, func(b Hook) bool { return b.Around == h.Around }) {
