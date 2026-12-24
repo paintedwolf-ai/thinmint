@@ -225,7 +225,7 @@ rules:
 		root := &Node{ID: "t1", Type: "test", Fields: map[string]any{"checks": checks}}
 
 		evalRes := plan.Eval("test", map[string]any{"test": root}, factFn)
-		if !slices.Equal(evalRes.Cuts, []Cut{{Rule: "RBoundedAny", Limit: TupleBudget}}) || evalRes.Unknown == 0 || len(evalRes.Matches) != 0 {
+		if !slices.Equal(evalRes.Cuts, []Cut{{Rule: &plan.Rules[0], Limit: TupleBudget}}) || evalRes.Unknown == 0 || len(evalRes.Matches) != 0 {
 			t.Fatalf("Eval: expected a cut by the tuple budget, Unknown>0, 0 matches; got %+v", evalRes)
 		}
 		ruleRes, err := plan.EvalRule("RBoundedAny", "test", map[string]any{"test": root}, factFn)
