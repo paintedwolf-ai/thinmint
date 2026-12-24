@@ -85,6 +85,15 @@ func (c call) subtest() bool {
 	}
 	// Reading the checks of an uninvoked closure does not start a test.
 	if t.Provisional && !c.now.live() {
+		for r := c.region; r != nil; r = r.Parent {
+			if r.MayBe == "uninvoked" {
+				c.test.Record(&graph.Unknown{
+					Reason: "a callback may start a subtest that was not read",
+					Site:   c.span(c.at), Extent: graph.CallExtent, MayCheck: true,
+				})
+				break
+			}
+		}
 		return true
 	}
 	rows := []*lifecycle.Row{nil}
