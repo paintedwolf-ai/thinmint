@@ -116,6 +116,9 @@ const (
 	WitnessLimit Limit = "witness limit"
 )
 
+// OmitsAnswers distinguishes missing results from shortened evidence.
+func (l Limit) OmitsAnswers() bool { return l != ProofDisplay }
+
 // Cut says that a limit ended work, and on which rule if it was one rule.
 type Cut struct {
 	Rule    *Rule

@@ -444,8 +444,8 @@ func incomplete(r *engine.Run, gate bool) error {
 	if n := len(r.UnanalyzedPaths); gate && n > 0 {
 		return unanalyzedError{count: n}
 	}
-	if gate && r.GateWitnessLimit {
-		return errors.New("gate incomplete: a gating rule reached the witness limit. Narrow the rule or split the checks")
+	if gate && r.GateCut {
+		return errors.New("gate incomplete: a gating rule could not finish. Review its diagnostics before accepting the change")
 	}
 	return nil
 }

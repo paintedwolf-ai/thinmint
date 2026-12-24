@@ -75,7 +75,7 @@ func (f *revisionFile) checkAbsence(p *query.Plan, rule query.Rule, t *graph.Tes
 	a := f.arena()
 	for _, roots := range f.roots(a, rule.Scope, t) {
 		result, err := p.EvalRule(rule.ID, rule.Scope, roots, a.fact)
-		if slices.ContainsFunc(result.Cuts, func(c query.Cut) bool { return c.Limit == query.WitnessLimit }) {
+		if slices.ContainsFunc(result.Cuts, func(c query.Cut) bool { return c.Limit.OmitsAnswers() }) {
 			return capped
 		}
 		if err != nil || a.observationLimit || a.sliceLimit || a.limited {
@@ -298,7 +298,7 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 			case undecided, capped:
 				r.unprovenNew[f.ID] = true
 				if _, ack := o.Acknowledgements[f.ID]; state == capped && !ack && item.group.gates(&f.Rule) && len(f.Assumed) == 0 {
-					r.Run.GateWitnessLimit = true
+					r.Run.GateCut = true
 				}
 				if f.Rule.Gate {
 					// The gate is about to pass something it could not judge.
