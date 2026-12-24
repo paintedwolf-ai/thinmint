@@ -777,6 +777,22 @@
             },
             {
               "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "exit_within_check"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
               "minItems": 2,
               "prefixItems": [
                 {
@@ -1145,6 +1161,19 @@
               "minItems": 2,
               "prefixItems": [
                 {
+                  "const": "parameterized"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
                   "const": "possibly_empty_iterable"
                 },
                 {
@@ -1223,6 +1252,22 @@
                     "all",
                     "any"
                   ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "region_contains"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
                 }
               ],
               "type": "array"
@@ -1621,19 +1666,6 @@
                 }
               ],
               "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "const": "wildcard"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
             }
           ]
         },
@@ -1817,6 +1849,13 @@
         },
         "title": {
           "$ref": "#/$defs/text"
+        },
+        "unsupported": {
+          "additionalProperties": {
+            "$ref": "#/$defs/text"
+          },
+          "minProperties": 1,
+          "type": "object"
         },
         "witness": {
           "enum": [

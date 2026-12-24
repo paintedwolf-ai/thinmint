@@ -23,7 +23,7 @@ rules:
         expect: match
         span: test_items.py:4
         witness_type: "feasible_path"
-        witness_value: "branch len(rows) == 0 = true, early return, 0 checks executed"
+        witness_value: "branch len(rows) == 0 = true, early return, no modeled checks"
         files:
           test_items.py: |
             import sys

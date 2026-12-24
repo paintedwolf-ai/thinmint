@@ -10,6 +10,61 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
+func locationFor(x any, decl graph.Span, a *arena, proof []query.Step) graph.Span {
+	if p, ok := x.(*graph.Path); ok {
+		var caughtExit *graph.Exit
+		if a != nil {
+			for _, step := range proof {
+				if step.Truth != query.True || step.Op != "exists" {
+					continue
+				}
+				for _, arg := range step.Args {
+					if n := a.byID[arg]; n != nil {
+						if ex, ok := n.Data.(*graph.Exit); ok && ex != nil && ex.Caught && ex.Kind == "throw" {
+							caughtExit = ex
+						}
+					}
+				}
+			}
+		}
+		if caughtExit == nil {
+			for _, ex := range p.Exits {
+				if ex != nil && ex.Caught && ex.Kind == "throw" {
+					caughtExit = ex
+					break
+				}
+			}
+		}
+		if caughtExit != nil {
+			// Prefer the innermost control-flow step enclosing the decisive caught
+			// failure (e.g. the try statement) rather than a fixture or setup loop.
+			var best graph.Span
+			for _, s := range p.Steps {
+				if s.Path == caughtExit.Span.Path && s.Start <= caughtExit.Span.Start && s.End >= caughtExit.Span.End {
+					if best.Path == "" || (s.End-s.Start) < (best.End-best.Start) {
+						best = s
+					}
+				}
+			}
+			if best.Path != "" {
+				return best
+			}
+			if caughtExit.Span.Path != "" {
+				return caughtExit.Span
+			}
+		}
+		for _, s := range p.Steps {
+			if s.Path == decl.Path && s.Start >= decl.Start && s.End <= decl.End {
+				return s
+			}
+		}
+		if decl.Path != "" {
+			return decl
+		}
+	}
+	return location(x)
+}
+
 func location(x any) graph.Span {
 	switch v := x.(type) {
 	case *loss:
@@ -69,9 +124,6 @@ func evidence(x any) string {
 				return clip(fmt.Sprintf("result %d of %s", i+1, evidence(v.Origin)))
 			}
 		}
-		if v.Tracked != "" {
-			return "Tracked input " + v.Tracked
-		}
 		return clip(v.Key())
 	case *graph.Operation:
 		return clip(v.Name + "(" + strings.Join(strings.Split(valuesKey(v.Arguments, false), "\x00"), ", ") + ")")
@@ -87,6 +139,9 @@ func evidence(x any) string {
 			return evidence(v.Element.Deps[0])
 		}
 	case *graph.Path:
+		if v.HasCaughtFailure() {
+			return "caught assertion failure"
+		}
 		var events []string
 		if v.Guard != nil && v.Guard.Raw != "" {
 			events = append(events, fmt.Sprintf("branch %s = %t", clip(v.Guard.Raw), v.TookThen))
@@ -97,12 +152,8 @@ func evidence(x any) string {
 		if v.HasExit("return") {
 			events = append(events, "early return")
 		}
-		if v.HasCaughtFailure() {
-			events = append(events, "caught failure")
-		}
-		events = append(events, fmt.Sprintf("%d checks executed", len(v.Checks)))
-		for _, as := range passed(v) {
-			events = append(events, fmt.Sprintf("assuming %s at line %d: %s", as.Name, as.Span.Line, as.Reason))
+		if len(v.Checks) == 0 {
+			events = append(events, "no modeled checks")
 		}
 		return strings.Join(events, ", ")
 	}
@@ -173,7 +224,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		}
 		rule := m.Rule
 		rule.Examples = nil
-		f := Finding{Binding: a.binding(data), Rule: rule, Span: location(data), Proof: m.Proof, Evidence: evidence(data)}
+		f := Finding{Binding: a.binding(data), Rule: rule, Span: locationFor(data, g.Declaration, a, m.Proof), Proof: m.Proof, Evidence: evidence(data)}
 		if f.Span.Path == "" {
 			f.Span = g.Declaration
 		}
@@ -241,10 +292,6 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		case *graph.Check:
 			related(v.CallSite)
 			for _, op := range v.Operands {
-				for _, read := range op.Reads {
-					related(read.At)
-					f.Evidence = clip(f.Evidence + " in " + read.Source)
-				}
 				related(op.Span)
 			}
 		}
@@ -495,7 +542,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		if f.Witness == nil {
 			f.Witness = &Witness{Type: m.Rule.Witness, Value: f.Evidence, Assumptions: "Scope limited to the matched graph relations."}
 		}
-		if path, ok := data.(*graph.Path); ok {
+		if path, ok := data.(*graph.Path); ok && !path.HasCaughtFailure() {
 			if len(path.Visits) > 0 {
 				for _, visit := range path.Visits {
 					if visit.Iterations == 0 && a.nodes[visit.Loop] != nil {

@@ -23,7 +23,10 @@ predicates:
           from: r.exits
           as: ex
           where:
-            fact: [precedes_in_region, ex, c]
+            all:
+            - fact: [precedes_in_region, ex, c]
+            - not:
+                fact: [exit_within_check, ex, c]
 - name: check.in_handler_or_cleanup
   params:
   - t: Test
@@ -84,7 +87,28 @@ predicates:
                 from: p.exits
                 as: ex
                 where:
-                  fact: [precedes_in_region, ex, c]
+                  all:
+                  - fact: [precedes_in_region, ex, c]
+                  - not:
+                      fact: [exit_within_check, ex, c]
+- name: check.helper_under_expected_failure
+  params:
+  - t: Test
+  - c: Check
+  where:
+    exists:
+      from: c.regions
+      as: r
+      where:
+        all:
+        - fact: [region_kind, r, helper]
+        - exists:
+            from: c.regions
+            as: ef
+            where:
+              all:
+              - fact: [region_kind, ef, expected_failure]
+              - fact: [region_contains, ef, r]
 - name: check.reachable
   params:
   - t: Test
@@ -144,6 +168,25 @@ predicates:
             as: c
             where:
               fact: [exit_check, ex, c]
+        - not:
+            exists:
+              from: ex.handler.checks
+              as: hc
+              where:
+                all:
+                - fact: [contains, route.checks, hc]
+                - not:
+                    fact: [check_operator, hc, inert]
+                - not:
+                    call: [check.positive_constant, hc]
+                - not:
+                    call: [check.equal_constant, hc]
+                - not:
+                    exists:
+                      from: route.exits
+                      as: hex
+                      where:
+                        fact: [exit_check, hex, hc]
 - name: path.successful
   params:
   - t: Test

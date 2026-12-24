@@ -18,7 +18,6 @@ type arena struct {
 	sliceLimit       bool
 	domains          map[string][]domain
 	fileTests        []*graph.Test
-	tracked          map[string]bool
 	flowClosure
 	nodes      map[any]*node
 	byID       map[string]*node
@@ -220,6 +219,7 @@ func (a *arena) wrap(x any) *node {
 		}
 		n = a.make("Exit", v)
 		a.field(n, "region", v.Region)
+		a.field(n, "handler", v.GoesOn)
 	case *graph.Unknown:
 		if v == nil {
 			return nil

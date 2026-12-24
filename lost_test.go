@@ -11,20 +11,29 @@ import (
 
 func TestResultRevisionAcrossAdapters(t *testing.T) {
 	base := map[string]string{
+		"go.mod": "module demo\n\ngo 1.23\n",
+		"render.go": `package demo
+func render(n int) string { return "ab" }`,
 		"render_test.go": `package demo
 import "testing"
 func TestRender(t *testing.T){ old := render(1); if old != "ab" { t.Fatal() } }
-func TestChanged(t *testing.T){ old := render(1); if old != "ab" { t.Fatal() } }`,
-		"test_render.py": "def test_render():\n    old = render(1)\n    assert old == 'ab'\ndef test_changed():\n    old = render(1)\n    assert old == 'ab'\n",
+func TestChanged(t *testing.T){ old := render(1); if old != "ab" { t.Fatal() } }
+func TestUnresolved(t *testing.T){ old := unknownRender(1); if old != "ab" { t.Fatal() } }`,
+		"prod.py":        "def render(n):\n    return 'ab'\n",
+		"test_render.py": "from prod import render\ndef test_render():\n    old = render(1)\n    assert old == 'ab'\ndef test_changed():\n    old = render(1)\n    assert old == 'ab'\ndef test_unresolved():\n    old = unknown_render(1)\n    assert old == 'ab'\n",
 		"render.rs": `#[test] fn render_test(){let old = render(1); assert_eq!(old,"ab");}
 #[test] fn changed(){let old = render(1); assert_eq!(old,"ab");}`,
 	}
 	now := map[string]string{
+		"go.mod":    base["go.mod"],
+		"render.go": base["render.go"],
 		"render_test.go": `package demo
 import "testing"
 func TestRender(t *testing.T){ value := render(1); if len(value) != 2 { t.Fatal() } }
-func TestChanged(t *testing.T){ value := render(2); if len(value) != 2 { t.Fatal() } }`,
-		"test_render.py": "def test_render():\n    value = render(1)\n    assert len(value) == 2\ndef test_changed():\n    value = render(2)\n    assert len(value) == 2\n",
+func TestChanged(t *testing.T){ value := render(2); if len(value) != 2 { t.Fatal() } }
+func TestUnresolved(t *testing.T){ value := unknownRender(1); if len(value) != 2 { t.Fatal() } }`,
+		"prod.py":        base["prod.py"],
+		"test_render.py": "from prod import render\ndef test_render():\n    value = render(1)\n    assert len(value) == 2\ndef test_changed():\n    value = render(2)\n    assert len(value) == 2\ndef test_unresolved():\n    value = unknown_render(1)\n    assert len(value) == 2\n",
 		"render.rs": `#[test] fn render_test(){let value: String = render(1); assert_eq!(value.len(),2);}
 #[test] fn changed(){let value: String = render(2); assert_eq!(value.len(),2);}`,
 	}
@@ -67,7 +76,8 @@ it("changed",()=>{const value: string = render(2); expect(value.length).toBe(2)}
 }
 
 func TestSequenceRevisionRequiresPreservation(t *testing.T) {
-	base, now := map[string]string{}, map[string]string{}
+	base := map[string]string{"prod.py": "def render(n):\n    return [n, n + 1]\n\ndef other(n):\n    return [n, n + 1]\n"}
+	now := map[string]string{"prod.py": base["prod.py"]}
 	for name, body := range map[string]string{
 		"membership":   "assert 1 in x",
 		"presence":     "assert x is not None",
@@ -81,7 +91,7 @@ func TestSequenceRevisionRequiresPreservation(t *testing.T) {
 		"guarded":      "if enabled():\n        assert len(x)==2",
 	} {
 		file := "test_" + name + ".py"
-		head := "def test_" + name + "():\n    x = render(1)\n    "
+		head := "from prod import render, other\ndef test_" + name + "():\n    x = render(1)\n    "
 		base[file] = head + "assert x == [1,2]\n"
 		now[file] = head + body + "\n"
 	}
@@ -123,7 +133,8 @@ func TestRevisionUnsupportedWebSurfaces(t *testing.T) {
 }
 
 func TestRevisionReplaysAllTextChecks(t *testing.T) {
-	base, now := map[string]string{}, map[string]string{}
+	base := map[string]string{"prod.py": "def render(n):\n    return 'good'\n"}
+	now := map[string]string{"prod.py": base["prod.py"]}
 	for name, checks := range map[string]string{
 		"partial":   "assert len(s) == 4\n    assert 'oo' in s",
 		"fixed":     "assert len(s) == 4\n    assert 'good' in s",
@@ -132,7 +143,7 @@ func TestRevisionReplaysAllTextChecks(t *testing.T) {
 		"retained":  "assert len(s) == 4\n    assert s == 'good'",
 	} {
 		file := "test_" + name + ".py"
-		head := "def test_" + name + "():\n    s = render(1)\n    "
+		head := "from prod import render\ndef test_" + name + "():\n    s = render(1)\n    "
 		base[file] = head + "assert s == 'good'\n"
 		now[file] = head + checks + "\n"
 	}

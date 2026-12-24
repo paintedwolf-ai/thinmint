@@ -76,6 +76,9 @@ rules:
     division: builtins.ZeroDivisionError
     # https://docs.python.org/3/library/exceptions.html#OSError and #BaseExceptionGroup
     chosen: [builtins.OSError, builtins.BaseExceptionGroup]
+    aliases:
+      builtins.IOError: builtins.OSError
+      builtins.EnvironmentError: builtins.OSError
     parents:
       builtins.BaseExceptionGroup: builtins.BaseException
       builtins.GeneratorExit: builtins.BaseException
