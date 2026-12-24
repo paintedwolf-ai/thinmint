@@ -209,10 +209,14 @@ if !assert.True(t, 1 == 1 && sideEffect() == 2) {
 
 	// Ambiguous/joined path: when neither conjunct's truth is known on a path,
 	// failedOn must not attach multiple definite failures to one short-circuit expression.
-	var w state
-	w.test = &graph.Test{}
-	w.region = &graph.Region{}
-	w.memory = newMemory()
+	m := &maker{test: &graph.Test{}, about: map[*graph.Value]about{}}
+	mem := newMemory()
+	w := state{
+		maker:     m,
+		memory:    mem,
+		knowledge: knowledge{maker: m},
+		scope:     scope{ways: ways{maker: m, memory: mem, region: &graph.Region{}}},
+	}
 	c1 := &graph.Check{Expr: "a()"}
 	c2 := &graph.Check{Expr: "b()"}
 	v1 := &graph.Value{Kind: "call", Name: "a"}
