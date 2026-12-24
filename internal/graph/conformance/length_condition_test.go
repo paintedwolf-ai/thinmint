@@ -32,6 +32,8 @@ func TestRows(t *testing.T) {
 		{"go alias", goCase("items := []int{}; rows := items", empty), false, true},
 		{"go unrelated call", goCase("notify(); rows := []int{}", empty), false, true},
 		{"go fixed array", goCase("rows := [3]int{}", "3 != len(rows)"), true, false},
+		{"go sparse fixed array", goCase("rows := [5]int{4: 8}", "len(rows) == 5"), false, true},
+		{"go unknown bound", goCase("rows := [N]int{}", empty), true, true},
 		{"go shadow", goCase("rows := []int{}; len := custom", empty), true, true},
 		{"go opaque", goCase("rows := load()", empty), true, true},
 		{"go write through address", goCase("rows := []int{}; alias := &rows; fill(alias)", empty), true, true},
