@@ -56,8 +56,8 @@ const (
 	unstable = "what it depends on refers back to it"
 )
 
-func newSolver(store *sync.Map) *solver {
-	return &solver{store: store, low: nobody}
+func solverFor(store *sync.Map) solver {
+	return solver{store: store, low: nobody}
 }
 
 // rely notes that the current answer depends on the open question of a depth.

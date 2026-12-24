@@ -41,29 +41,26 @@ type query struct {
 	*naming
 }
 
+// The parts of one query share a lifetime and a single allocation.
 type queryBundle struct {
-	q query
-	a asker
-	s solver
-	k kinship
-	i importing
-	r reopening
-	n naming
+	query     query
+	asker     asker
+	solver    solver
+	kinship   kinship
+	importing importing
+	reopening reopening
+	naming    naming
 }
 
 func (p *Program) query() *query {
-	b := &queryBundle{}
-	b.s.store = &p.answers
-	b.s.low = nobody
-	b.a.Program = p
-	b.a.solver = &b.s
-	b.a.to = &b.q
-	b.k.asker, b.k.naming, b.k.reopening = &b.a, &b.n, &b.r
-	b.i.asker, b.i.naming = &b.a, &b.n
-	b.r.asker, b.r.importing, b.r.kinship, b.r.naming = &b.a, &b.i, &b.k, &b.n
-	b.n.asker, b.n.importing, b.n.kinship, b.n.reopening = &b.a, &b.i, &b.k, &b.r
-	b.q = query{&b.a, &b.k, &b.i, &b.r, &b.n}
-	return &b.q
+	b := &queryBundle{solver: solverFor(&p.answers)}
+	b.asker = asker{Program: p, solver: &b.solver, to: &b.query}
+	b.kinship = kinship{asker: &b.asker, naming: &b.naming, reopening: &b.reopening}
+	b.importing = importing{asker: &b.asker, naming: &b.naming}
+	b.reopening = reopening{asker: &b.asker, importing: &b.importing, kinship: &b.kinship, naming: &b.naming}
+	b.naming = naming{asker: &b.asker, importing: &b.importing, kinship: &b.kinship, reopening: &b.reopening}
+	b.query = query{&b.asker, &b.kinship, &b.importing, &b.reopening, &b.naming}
+	return &b.query
 }
 
 func (q *query) established(n syntax.Node) Identity { return typing{q}.established(n) }
