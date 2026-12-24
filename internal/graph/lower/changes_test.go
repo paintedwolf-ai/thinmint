@@ -513,6 +513,35 @@ func TestAnnotatedDecoratorSoundness(t *testing.T) {
 			t.Errorf("threading.Lock operation %q set MockSetup=true, want false", op.Name)
 		}
 	}
+
+	// 6. Generator decorators: resolved contextlib.contextmanager preserves
+	// postponed generator binding, whereas a replacing decorator (@tolerant) or
+	// shadowed local contextmanager makes the function opaque rather than
+	// inheriting the raw generator; an undecorated generator keeps postponed
+	// generator semantics.
+	cmTest := testOf(t, "py", "with open_it() as got:\n    assert got",
+		"from contextlib import contextmanager\n@contextmanager\ndef open_it():\n    yield 0")
+	if len(cmTest.Checks) != 1 || cmTest.Checks[0].Operands[0].Kind != "opened" || !cmTest.Checks[0].Operands[0].Unknown {
+		t.Errorf("resolved @contextmanager: got %d checks, operand=%+v, want opened+unknown", len(cmTest.Checks), cmTest.Checks[0].Operands[0])
+	}
+
+	tolerantTest := testOf(t, "py", "got = open_it()\nassert got",
+		"def tolerant(f):\n    return lambda: 0\n@tolerant\ndef open_it():\n    yield 0")
+	if len(tolerantTest.Checks) != 1 || tolerantTest.Checks[0].Operands[0].AlwaysTruthy {
+		t.Errorf("replacing @tolerant on generator: AlwaysTruthy=%v, want false (opaque)", tolerantTest.Checks[0].Operands[0].AlwaysTruthy)
+	}
+
+	shadowedTest := testOf(t, "py", "got = open_it()\nassert got",
+		"def contextmanager(f):\n    return lambda: 0\n@contextmanager\ndef open_it():\n    yield 0")
+	if len(shadowedTest.Checks) != 1 || shadowedTest.Checks[0].Operands[0].AlwaysTruthy {
+		t.Errorf("shadowed @contextmanager on generator: AlwaysTruthy=%v, want false (opaque)", shadowedTest.Checks[0].Operands[0].AlwaysTruthy)
+	}
+
+	plainGen := testOf(t, "py", "got = open_it()\nassert got",
+		"def open_it():\n    yield 0")
+	if len(plainGen.Checks) != 1 || !plainGen.Checks[0].Operands[0].AlwaysTruthy {
+		t.Errorf("undecorated generator: AlwaysTruthy=%v, want true (postponed generator)", plainGen.Checks[0].Operands[0].AlwaysTruthy)
+	}
 }
 
 const (

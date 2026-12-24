@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -327,73 +328,60 @@ func (w *state) importedLate(id resolve.Identity) bool {
 	})
 }
 
-// preservesIdentity reports whether annotation a is explicitly modeled as an
-// inert row that preserves the decorated declaration's identity and binding.
-func (w *state) preservesIdentity(a syntax.Node) bool {
+// annotationRow returns the framework row for annotation a, if any.
+func (w *state) annotationRow(a syntax.Node) *frameworks.CheckRow {
 	value := a.One(syntax.PartValue)
 	if !value.Valid() {
-		return false
+		return nil
 	}
 	named := value
 	if value.Kind() == syntax.Call {
 		named = value.One(syntax.PartCallee)
 	}
-	r := w.Row(named)
+	return w.Row(named)
+}
+
+// preservesIdentity reports whether annotation a is explicitly modeled as an
+// inert row that preserves the decorated declaration's identity and binding.
+func (w *state) preservesIdentity(a syntax.Node) bool {
+	r := w.annotationRow(a)
 	return r != nil && r.Effect == "none"
 }
 
 // replacedByAnnotation reports whether n carries an annotation that can replace
-// it where the language allows name replacement.
+// it where the language allows name replacement. A generator wrapped only by
+// resolved resource-factory rows (such as contextlib.contextmanager) keeps its
+// postponed generator semantics.
 func (w *state) replacedByAnnotation(n syntax.Node) bool {
 	if w.rules.NameReplaces != language.Yes {
 		return false
 	}
-	return slices.ContainsFunc(n.All(syntax.PartAnnotations), func(a syntax.Node) bool {
-		return !w.preservesIdentity(a)
-	})
-}
-
-// isGenerator reports whether fn is marked as a generator or yields directly in
-// its own body.
-func isGenerator(fn syntax.Node) bool {
-	if fn.Has(syntax.IsGenerator) {
-		return true
-	}
-	var walk func(syntax.Node) bool
-	walk = func(cur syntax.Node) bool {
-		for _, c := range cur.Children() {
-			switch c.Kind() {
-			case syntax.Yield:
-				return true
-			case syntax.Function, syntax.Lambda, syntax.Class:
-				continue
-			default:
-				if walk(c) {
-					return true
-				}
-			}
-		}
+	anns := n.All(syntax.PartAnnotations)
+	if len(anns) == 0 {
 		return false
 	}
-	return walk(fn.One(syntax.PartBody))
+	if !slices.ContainsFunc(anns, func(a syntax.Node) bool { return !w.preservesIdentity(a) }) {
+		return false
+	}
+	if n.Kind() == syntax.Function && w.summary(n).generates {
+		return slices.ContainsFunc(anns, func(a syntax.Node) bool {
+			r := w.annotationRow(a)
+			return r == nil || (r.Effect != "none" && r.Effect != "resource")
+		})
+	}
+	return true
 }
 
 // declared notes that a value is a function or class of the project.
 func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value) {
-	if id.Outcome != resolve.Definite {
+	if id.Outcome != resolve.Definite || w.replacedByAnnotation(id.Decl) {
 		return
 	}
 	switch id.Decl.Kind() {
 	case syntax.Function:
-		if !isGenerator(id.Decl) && w.replacedByAnnotation(id.Decl) {
-			return
-		}
 		v.AlwaysTruthy = len(id.Decl.All(syntax.PartAnnotations)) == 0 // one can make a property of it
 		w.about[v] = about{runs: &closure{node: id.Decl, up: w.frameAround(id.Decl), self: self}}
 	case syntax.Class:
-		if w.replacedByAnnotation(id.Decl) {
-			return
-		}
 		v.AlwaysTruthy = true
 		w.about[v] = about{class: id.Decl}
 	}

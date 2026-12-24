@@ -63,7 +63,7 @@ type summarized struct {
 	runner string
 }
 
-func (w *walker) summary(fn syntax.Node) *summary {
+func (w *state) summary(fn syntax.Node) *summary {
 	if !fn.Valid() {
 		return &summary{acts: perhaps, hides: true}
 	}
