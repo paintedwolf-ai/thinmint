@@ -9,6 +9,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
 
@@ -62,8 +63,13 @@ names:
 
 func chainTables(t *testing.T, more ...string) *frameworks.Set {
 	t.Helper()
-	dir := t.TempDir()
 	files := append([]string{strings.Replace(chainRows, "%", "one", 1), linkRows, eachRows, suiteRows, suiteEachRows, madeRows}, more...)
+	return lifecycleTables(t, files...)
+}
+
+func lifecycleTables(t *testing.T, files ...string) *frameworks.Set {
+	t.Helper()
+	dir := t.TempDir()
 	for _, d := range []string{"checks", "lifecycle"} {
 		if err := os.Mkdir(filepath.Join(dir, d), 0o755); err != nil {
 			t.Fatal(err)
@@ -278,5 +284,84 @@ func TestTheTypeSaysWhichParameterIsProvided(t *testing.T) {
 				t.Errorf("%s in %s: got input %q, gaps %q", name, surface, got, gaps(tests[0]))
 			}
 		}
+	}
+}
+
+func TestHeldFactoryMember(t *testing.T) {
+	t.Parallel()
+	const factory = `framework: sample
+surfaces: [go, py]
+bind: [{import: %}]
+names:
+  Choose:
+    modifies: [tag]
+    options:
+    - {at: {argument: 0}, is: [true], then: {yields: factory}}
+`
+	for _, c := range []struct{ file, module, source, on, off string }{
+		{"spec.py", "toolkit", "import toolkit\nheld = toolkit.Choose(%)\nheld.member\n", "True", "False"},
+		{"spec.go", "example.org/toolkit", `package spec
+import toolkit "example.org/toolkit"
+func check() {
+    held := toolkit.Choose(%)
+    _ = held.Member
+}
+`, "true", "false"},
+	} {
+		set := lifecycleTables(t, strings.Replace(factory, "%", c.module, 1))
+		for flag, want := range map[string]int{"pending()": 1, c.on: 0, c.off: 0} {
+			source := strings.Replace(c.source, "%", flag, 1)
+			tests, open, err := discoverIn(t, set, "", map[string]string{c.file: source})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(tests) != 0 || len(open) != want {
+				t.Errorf("%s with %s: tests %q, open %+v, want %d unresolved registrations", c.file, flag, under(tests), open, want)
+			} else if want == 1 && (open[0].Declaration.Kind() != syntax.Member || open[0].Missing.Binding.Name != "held") {
+				t.Errorf("%s: want the member of the held factory, got %+v", c.file, open[0])
+			}
+		}
+	}
+}
+
+type countingNames struct {
+	*double
+	queries int
+}
+
+func (d *countingNames) Identity(n syntax.Node) resolve.Identity {
+	d.queries++
+	return d.double.Identity(n)
+}
+
+func TestMemberAfterRegistration(t *testing.T) {
+	t.Parallel()
+	set := lifecycleTables(t, `framework: sample
+surfaces: [py]
+bind: [{import: plugin}]
+names:
+  spec: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}}
+`)
+	assumed := []resolve.Assumption{{Reason: "plugin import", Name: "api"}}
+	queries := func(refs int) int {
+		var items []*syntax.Draft
+		for range refs {
+			items = append(items, dotted("api.spec.detail"))
+		}
+		call := st.Call(dotted("api.spec"), text("active"), arrow(nil))
+		tree := st.File(t, st.Surface(t, "py"), "spec.py", append(items, st.Dot(call, "detail"))...)
+		p := &countingNames{double: &double{trees: map[string]*syntax.Tree{"spec.py": tree}, imports: map[string]string{"api": "plugin"}, assumed: assumed}}
+		tests, open := discover(p, set, nil, tree)
+		if len(open) != 0 || len(tests) != 1 || tests[0].Name != "active" {
+			t.Fatalf("with %d references: tests %q, open %+v", refs, under(tests), open)
+		}
+		got := tests[0]
+		if got.Declaration.Kind() != syntax.Member || !got.Body.Valid() || !slices.Equal(got.Assumed, assumed) || len(got.Gaps) != 1 || got.Gaps[0].At != got.Declaration {
+			t.Errorf("with %d references: want the call's callback, import assumption and unresolved final member, got %+v", refs, got)
+		}
+		return p.queries
+	}
+	if plain, extra := queries(0), queries(100); extra != plain {
+		t.Errorf("additional bare references changed identity requests from %d to %d", plain, extra)
 	}
 }
