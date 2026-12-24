@@ -132,6 +132,12 @@ func (c *compiler) requireCompleteness(roots map[string]string, r Rule, sel *exp
 	}
 }
 
+// An existential claim has a matching member as its witness. Negated
+// every does not require a witness because it holds on an empty collection.
+func existential(op string, negated bool) bool {
+	return op == "exists" && !negated || op == "none" && negated
+}
+
 // universals lists the conclusions in e that rely on having seen every check
 // and that no enclosing conjunction already guards.
 func (c *compiler) universals(f *ownerFrame, e *expression, negated bool) []universal {
@@ -189,9 +195,7 @@ func (c *compiler) universals(f *ownerFrame, e *expression, negated bool) []univ
 	case "exists", "none", "every", "count":
 		_, holder, own := f.walk(e.args[0])
 		inner := f.bind(e)
-		// Every is false on an empty collection. A hidden match could
-		// refute its negation, just as a nonmatch can refute every.
-		if e.op == "every" || e.op == "count" || e.op == "exists" && negated || e.op == "none" && !negated {
+		if !existential(e.op, negated) {
 			op := e.op
 			if negated {
 				op = "negated " + op

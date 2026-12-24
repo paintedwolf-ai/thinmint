@@ -371,6 +371,8 @@ func TestCompleteValueGuardsOnlyWhatAsksAboutIt(t *testing.T) {
 		{"not every that does", guarded("{not: {every: {from: test.checks, as: c, where: {fact: [looks_at, c, x]}}}}"), ""},
 		{"not every that does not", guarded("{not: {every: {from: test.checks, as: c, where: {not: {fact: [looks_at, c, x]}}}}}"), "negated every over Test.checks " + apart},
 		{"every that does not", guarded("{every: {from: test.checks, as: c, where: {not: {fact: [looks_at, c, x]}}}}"), ""},
+		{"empty operands do not tie a check", guarded(none("{not: {every: {from: c.operands, as: o, where: {not: {fact: [same, o, x]}}}}}")), "none over Test.checks " + apart},
+		{"negated none requires an operand", guarded(none("{not: {none: {from: c.operands, as: o, where: {fact: [same, o, x]}}}}")), ""},
 		{"an operand of the check", guarded(none("{exists: {from: c.operands, as: o, where: {fact: [same, o, x]}}}")), ""},
 		{"a part of the value", guarded(none("{exists: {from: x.inputs, as: i, where: {fact: [looks_at, c, i]}}}")), ""},
 		{"another condition besides", guarded(none("{all: [{fact: [weak, c]}, {fact: [looks_at, c, x]}]}")), ""},
