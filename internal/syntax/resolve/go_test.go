@@ -1,6 +1,7 @@
 package resolve
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -16,6 +17,7 @@ func TestGoNames(t *testing.T) {
 		"cart_test.go": `package shop
 
 import (
+	"slices"
 	"testing"
 
 	"example.com/shop/none"
@@ -332,5 +334,51 @@ var table = map[string]func(int){}
 		if got := said(p.Identity(n)); got != w.is {
 			t.Errorf("%s: %s %s, want %s", w.mark, n.Kind(), got, w.is)
 		}
+	}
+}
+
+func TestGoReceiverSelection(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{
+		"go.mod":        "module sample.org/store\n",
+		"other/cart.go": "package other\ntype Cart struct{}\nfunc (Cart) Save() {}\n",
+		"methods.go": `package store
+
+func (Cart) Save() {}
+func (*Cart) Undo() {}
+func (Backup) Save() {}
+`,
+		"use.go": `package store
+
+type Cart struct{}
+type Backup struct{}
+type Wrapped struct{ Cart }
+type Mixed struct{ Cart; Backup }
+
+func use(c Cart, w Wrapped, m Mixed) {
+	c.Save() //1
+	w.Save() //2
+	m.Save() //3
+	c.Undo() //4
+	m.Backup.Save() //5
+}
+`,
+	})
+	expect(t, p, "use.go", []want{
+		{"//1", "c.Save", "methods.go:3 function"},
+		{"//2", "w.Save", "methods.go:3 function"},
+		{"//3", "m.Save", "unknown"},
+		{"//4", "c.Undo", "methods.go:4 function"},
+		{"//5", "m.Backup.Save", "methods.go:5 function"},
+	})
+	cart := p.Type(at(t, p, "use.go", "//1", "c")).Decl
+	save := p.Identity(at(t, p, "use.go", "//1", "c.Save")).Decl
+	undo := p.Identity(at(t, p, "use.go", "//4", "c.Undo")).Decl
+	if methods := p.query().added(p.partsOf(cart), "Save"); len(methods) != 1 || methods[0].node != save {
+		t.Errorf("got %d candidates, want only Cart.Save", len(methods))
+	}
+	methods := p.Declares(cart)
+	if !slices.Contains(methods, save) || !slices.Contains(methods, undo) {
+		t.Error("full declaration listing lost a method after a named lookup")
 	}
 }
