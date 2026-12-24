@@ -197,6 +197,30 @@ func TestRevisionDependencyImpact(t *testing.T) {
 	}
 }
 
+func TestRevisionPlainHelperDependencySelection(t *testing.T) {
+	// An imported plain non-test helper edited in isolation still selects only
+	// the dependent test when its returned behavior changes the test's facts.
+	r := scanRevisions(t, map[string]string{
+		"test_consumer.py": "from helper import value\ndef test_dirty():\n    assert value() == 3\n",
+		"helper.py":        "def value():\n    return compute()\n",
+		"test_other.py":    "def test_unrelated():\n    assert run() == 3\n",
+	}, map[string]string{"helper.py": "def value():\n    return 3\n"}, "T405")
+	if r.Run.Tests != 1 || len(r.Groups) != 1 || r.Groups[0].Test != "test_dirty" || r.Groups[0].Change != "dependency" || !hasRule(r, "T405") {
+		t.Fatalf("plain helper impact: tests=%d groups=%+v", r.Run.Tests, r.Groups)
+	}
+
+	// Control: a plain non-test module's own assert is not assumed to be a
+	// test-authored check merely from filename or caller count.
+	ctrl := scanRevisions(t, map[string]string{
+		"test_consumer.py": "from checks import verify\ndef test_dirty():\n    verify(run())\n",
+		"checks.py":        "def verify(x):\n    assert x == 3\n",
+		"test_other.py":    "def test_unrelated():\n    assert run() == 3\n",
+	}, map[string]string{"checks.py": "def verify(x):\n    assert x >= 2\n"}, "T501")
+	if hasRule(ctrl, "T501") {
+		t.Fatalf("plain non-test checks.py assert must not be credited as T501: %+v", ctrl.Groups)
+	}
+}
+
 // Integer predicates with thresholds 1 and 2 are constant on the two
 // exterior intervals, so [0,3] covers every possible truth assignment.
 func TestRevisionIntegerDifferential(t *testing.T) {
