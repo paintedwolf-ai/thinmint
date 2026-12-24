@@ -1,6 +1,7 @@
 package resolve
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -460,5 +461,43 @@ def test():
 	}
 	if id := p.Identity(at(t, p, "tests/test_shop.py", "#10", "till.gone")); id.Reason != absent {
 		t.Errorf("a package that has all its names: got %q", id.Reason)
+	}
+}
+
+func TestCallableBase(t *testing.T) {
+	const base = "class Base:\n    def save(self): pass\nclass Other:\n    def save(self): pass\n"
+	for name, c := range map[string]struct {
+		prefix, body, object string
+		bound                bool
+	}{
+		"implicit":       {"", "def check(item): ", "super()", true},
+		"explicit":       {"", "def check(item): ", "super(Child, item)", true},
+		"bound builtin":  {"from builtins import super", "def check(item): ", "super()", true},
+		"shadow":         {"def super(): return Other()", "def check(item): ", "super()", false},
+		"other class":    {"", "def check(item): ", "super(Base, item)", false},
+		"other receiver": {"", "def check(item, other): ", "super(Child, other)", false},
+		"rebound":        {"", "def check(item): item = Other(); ", "super()", false},
+		"no receiver":    {"", "def check(): ", "super()", false},
+		"static":         {"", "@staticmethod\n    def check(item): ", "super()", false},
+		"nested":         {"", "def check(item):\n        def nested(): ", "super()", false},
+		"lambda":         {"", "def check(item): return lambda: ", "super()", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			name := c.object + ".save"
+			src := base + c.prefix + "\nclass Child(Base):\n    " + c.body + name + "() #call\n"
+			p := project(t, nil, map[string]string{"order.py": src})
+			n := at(t, p, "order.py", "#call", name)
+			id := p.Identity(n)
+			tree, _ := p.Tree("order.py")
+			method := tree.Root().All(syntax.PartItems)[0].One(syntax.PartMembers)
+			if !method.Valid() || (id.Decl == method) != c.bound {
+				t.Errorf("member resolves to %s (%s)", located(id), id.Reason)
+			}
+			fns, _, _ := p.Functions(n)
+			found := slices.Contains(fns, method)
+			if found != c.bound {
+				t.Errorf("base implementation among %d candidates: %v", len(fns), found)
+			}
+		})
 	}
 }
