@@ -19,7 +19,7 @@ pairs:
     rule: calls_resolved
     expect: [unknown]
 - surface: go
-  rule: check_reachable
+  rule: T409
   positive:
     expect: [match]
   control:
@@ -170,8 +170,9 @@ import (
 )
 
 func TestA(t *testing.T) {
+	os.Exit(1)
 	if compute(1) != 2 {
-		os.Exit(1)
+		t.Fatal("value")
 	}
 }
 -- go/positive/prod.go --
@@ -191,8 +192,9 @@ func (quiet) Exit(code int) {}
 var os quiet
 
 func TestA(t *testing.T) {
+	os.Exit(1)
 	if compute(1) != 2 {
-		os.Exit(1)
+		t.Fatal("value")
 	}
 }
 -- go/control/prod.go --
@@ -208,8 +210,9 @@ import (
 )
 
 func TestA(t *testing.T) {
+	os.Exit(1)
 	if compute(1) != 2 {
-		os.Exit(1)
+		t.Fatal("value")
 	}
 }
 -- go/unknown/prod.go --

@@ -1,7 +1,7 @@
 obligation: "A library verification is a check when it can report a failure. A fresh mock with no expectations has nothing to verify. A method on an unresolved type remains unknown."
 pairs:
 - surface: go
-  rule: check_reachable
+  rule: checked
   target: "a_test.go::TestRuns"
   positive:
     expect: [match]

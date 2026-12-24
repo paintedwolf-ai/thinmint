@@ -7,7 +7,6 @@ pairs:
     expect: [match]
   control:
     expect: [clear]
-    waits: "a method that is called through an interface"
   unknown:
     rule: calls_resolved
     expect: [unknown]
