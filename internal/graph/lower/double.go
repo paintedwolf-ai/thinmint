@@ -17,7 +17,7 @@ type double struct {
 	at     *slot            // the binding, or nil for a double that replaces nothing
 	value  *graph.Value     // what stands there
 	first  *graph.Value     // what stood there when it was made
-	before *graph.Value     // what stood there when it began
+	before *slot            // pending restoration on each path
 	by     *graph.Value     // the object it was made through, which can end it
 	during string
 	away   string    // the full name of what it replaces, if that is outside the project
@@ -251,7 +251,10 @@ func (w stage) begin(d *double) {
 	if d.scope {
 		return
 	}
-	d.before = w.now.env.get(d.at)
+	if d.before == nil {
+		d.before = &slot{at: w.nextSlot()}
+	}
+	w.set(d.before, w.now.env.get(d.at))
 	if !slices.Contains(w.standing.in[d.at], d) {
 		w.stands(d)
 		w.standing.begun = append(w.standing.begun, d)
@@ -267,16 +270,50 @@ func (w stage) stands(d *double) {
 	}
 }
 
-// end puts back what stood there before. On a path where the double never
-// began, that is what stands there already.
+// An undo consumes the saved binding. Repeating it must leave later
+// assignments and replacements from another owner alone.
 func (w stage) end(d *double) {
 	for _, x := range slices.Backward(d.within) {
 		w.end(x)
 	}
-	if d.before != nil {
-		w.set(d.at, d.before)
+	if d.before == nil {
+		return
+	}
+	if v := w.now.env.get(d.before); v != nil {
+		w.set(d.at, w.restored(v, d.at))
+		w.set(d.before, nil)
 	}
 }
+
+// A saved value can itself be a join. Only an absent entry on a path
+// means that path keeps the current binding instead.
+func (w stage) restored(saved *graph.Value, at *slot) *graph.Value {
+	if saved.Kind != graph.JoinKind {
+		return saved
+	}
+	values := make([]*graph.Value, len(w.now.paths))
+	missing := false
+	for i, p := range w.now.paths {
+		v := p.on(saved)
+		if v.Kind == graph.JoinKind {
+			if p.choiceOf(v) == nil {
+				return w.joined([]*graph.Value{saved, w.now.env.get(at)})
+			}
+			missing = true
+			v = p.on(w.now.env.get(at))
+		}
+		values[i] = v
+	}
+	if !missing {
+		return saved
+	}
+	if slices.ContainsFunc(values, func(v *graph.Value) bool { return v != values[0] }) {
+		return w.joined(values)
+	}
+	return values[0]
+}
+
+func (d *double) ended(e *env) bool { return d.before != nil && e.get(d.before) == nil }
 
 // ends does what a call that ends one double or all of them says.
 func (r doubles) ends(s checks.Step, on *graph.Value, operands []*graph.Value) *graph.Value {
