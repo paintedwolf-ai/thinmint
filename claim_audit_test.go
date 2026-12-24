@@ -205,8 +205,8 @@ func TestMultiReturnNotSameOrigin(t *testing.T) {
 	if cf := hasCannotFail(findingsForTest(r, "test_reflexive_negated_can_fail")); len(cf) > 0 {
 		t.Errorf("test_reflexive_negated_can_fail: unexpected cannot_fail %v", cf)
 	}
-	if cf := hasCannotFail(findingsForTest(r, "test_shared_alias_cannot_fail")); !slices.Contains(cf, "T406") {
-		t.Errorf("test_shared_alias_cannot_fail: want T406, got %v", cf)
+	if cf := hasCannotFail(findingsForTest(r, "test_shared_alias_cannot_fail")); !slices.Equal(cf, []string{"T404"}) {
+		t.Errorf("test_shared_alias_cannot_fail: want T404, got %v", cf)
 	}
 	if cf := hasCannotFail(findingsForTest(r, "TestMultiReturnNotSameOrigin")); len(cf) > 0 {
 		t.Errorf("TestMultiReturnNotSameOrigin: unexpected cannot_fail %v", cf)
@@ -446,8 +446,8 @@ func TestMathNaNReflexiveCanFail(t *testing.T) {
 	if dText.Checks < 1 {
 		t.Errorf("test_non_float_text_alias_cannot_fail: expected >= 1 modeled check, got %d", dText.Checks)
 	}
-	if cf := hasCannotFail(findingsForTest(r, "test_non_float_text_alias_cannot_fail")); !slices.Contains(cf, "T406") {
-		t.Errorf("test_non_float_text_alias_cannot_fail: want T406 cannot_fail, got %v", cf)
+	if cf := hasCannotFail(findingsForTest(r, "test_non_float_text_alias_cannot_fail")); !slices.Equal(cf, []string{"T404"}) {
+		t.Errorf("test_non_float_text_alias_cannot_fail: want T404 cannot_fail, got %v", cf)
 	}
 
 	// Even a resolved finite float stays outside the equality proof.

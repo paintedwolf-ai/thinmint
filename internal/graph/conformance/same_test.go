@@ -176,7 +176,7 @@ rules:
 	}
 }
 
-func TestSameRealRulesT404AndT406(t *testing.T) {
+func TestReflexiveEqualityThroughWrites(t *testing.T) {
 	plan := pairPlan(t)
 	findRule := func(id string) query.Rule {
 		i := slices.IndexFunc(plan.Rules, func(r query.Rule) bool { return r.ID == id })
@@ -185,16 +185,15 @@ func TestSameRealRulesT404AndT406(t *testing.T) {
 		}
 		return plan.Rules[i]
 	}
-	t404, t406 := findRule("T404"), findRule("T406")
+	rule := findRule("T404")
 
-	// Typed text values satisfy value.proven_reflexive_scalar, so T404/T406 exercise same directly:
+	// Typed text values satisfy value.proven_reflexive_scalar, so reflexive equality exercises same directly:
 	// unchanged aliases match, definite replacement clears, and sibling-Was / diamond-join
 	// uncertain writes abstain (unknown) instead of firing or clearing as distinct.
 	cases := []struct {
 		name, surface string
 		files         map[string]string
-		want404       string
-		want406       string
+		want          string
 	}{
 		{
 			name: "go_unchanged_alias", surface: "go",
@@ -203,7 +202,7 @@ func TestSameRealRulesT404AndT406(t *testing.T) {
 				"prod.go":      "package shop\nfunc compute() string { return \"ok\" }\n",
 				"shop_test.go": "package shop\nimport \"testing\"\nfunc TestA(t *testing.T) {\n\ta := compute()\n\tb := a\n\tif a != b {\n\t\tt.Fatal()\n\t}\n}\n",
 			},
-			want404: "match", want406: "match",
+			want: "match",
 		},
 		{
 			name: "go_definite_replace", surface: "go",
@@ -212,7 +211,7 @@ func TestSameRealRulesT404AndT406(t *testing.T) {
 				"prod.go":      "package shop\ntype Prod struct{ State string }\nfunc newProd() *Prod { return &Prod{State: \"init\"} }\n",
 				"shop_test.go": "package shop\nimport \"testing\"\nfunc TestA(t *testing.T) {\n\tprod := newProd()\n\tbefore := prod.State\n\tprod.State = \"other\"\n\tif prod.State != before {\n\t\tt.Fatal()\n\t}\n}\n",
 			},
-			want404: "clear", want406: "clear",
+			want: "clear",
 		},
 		{
 			name: "go_sibling_was", surface: "go",
@@ -221,7 +220,7 @@ func TestSameRealRulesT404AndT406(t *testing.T) {
 				"prod.go":      "package shop\ntype Prod struct{ State string }\nfunc newProd() *Prod { return &Prod{State: \"init\"} }\n",
 				"shop_test.go": "package shop\nimport \"testing\"\nfunc TestA(t *testing.T) {\n\tprod := newProd()\n\tflag := given()\n\ta := prod.State\n\tb := prod.State\n\tif flag {\n\t\trepair1(prod)\n\t\ta = prod.State\n\t} else {\n\t\trepair2(prod)\n\t\tb = prod.State\n\t}\n\tif a != b {\n\t\tt.Fatal()\n\t}\n}\n",
 			},
-			want404: "unknown", want406: "unknown",
+			want: "unknown",
 		},
 		{
 			name: "go_diamond_join", surface: "go",
@@ -230,14 +229,13 @@ func TestSameRealRulesT404AndT406(t *testing.T) {
 				"prod.go":      "package shop\ntype Prod struct{ State string }\nfunc newProd() *Prod { return &Prod{State: \"init\"} }\n",
 				"shop_test.go": "package shop\nimport \"testing\"\nfunc TestA(t *testing.T) {\n\tprod := newProd()\n\tflag := given()\n\tbefore := prod.State\n\tif flag {\n\t\trepair1(prod)\n\t\t_ = prod.State\n\t} else {\n\t\trepair2(prod)\n\t\t_ = prod.State\n\t}\n\tif prod.State != before {\n\t\tt.Fatal()\n\t}\n}\n",
 			},
-			want404: "unknown", want406: "unknown",
+			want: "unknown",
 		},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			runSingleExample(t, plan, t404, tc.surface, tc.name+"_T404", tc.want404, tc.files)
-			runSingleExample(t, plan, t406, tc.surface, tc.name+"_T406", tc.want406, tc.files)
+			runSingleExample(t, plan, rule, tc.surface, tc.name, tc.want, tc.files)
 		})
 	}
 }

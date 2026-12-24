@@ -43,7 +43,7 @@ func rulePairs() []rulePair {
 		{"T307", "test_edge.py", "", pythonCase("assert tag('red').startswith('red')"), pythonCase("assert tag('red').endswith('red!')")},
 		example("T404", "x=len(items)\nassert x == x", "x=len(items)\nassert x == 2"),
 		example("T405", "assert 3 == 3", "assert bump(2) == 3"),
-		example("T406", "x=len(items)\ny=x\nassert x == y", "x=len(items)\ny=len(others)\nassert x == y"),
+		{"T404", "test_alias.py", "", pythonCase("x=tag('a')\ny=x\nassert x == y"), pythonCase("x=tag('a')\ny=tag('b')\nassert x == y")},
 		revision("T501", "assert bump(1) == 2", "assert bump(1) > 0", "assert bump(1) == 2"),
 		revision("T502", "assert bump(1) == 2", "x=bump(1)", "x=bump(1)\nassert x == 2"),
 		{"T503", "test_T503.py", "import pytest\n" + pythonCase("_ = 0\nassert bump(1) == 2"), "import pytest\n" + pythonCase("pytest.skip()\nassert bump(1) == 2"), "import pytest\n" + pythonCase("assert bump(1) == 2")},
