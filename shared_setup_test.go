@@ -200,31 +200,59 @@ import state
 def prepare():
     state.ready = True
 `
+	const (
+		read  = "_ = state.ready"
+		write = "state.ready = False"
+	)
 	for _, tc := range []struct {
-		name, where, change string
-		unreachable         bool
+		name, where, teardown, provider, class string
+		unreachable                            bool
 	}{
-		{"read", "test_rows.py", "_ = state.ready", true},
-		{"teardown", "test_rows.py", "state.ready = False", false},
-		{"outside", "conftest.py", "state.ready = False", false},
+		{"read", "test_rows.py", read, read, read, true},
+		{"teardown", "test_rows.py", write, read, read, false},
+		{"provider", "test_rows.py", read, write, read, false},
+		{"class", "test_rows.py", read, read, write, false},
+		{"outside", "conftest.py", write, read, read, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			files := map[string]string{"calc.py": "def double(n): return n*2\n", "state.py": "ready = False\n", tc.where: setup}
 			files["test_rows.py"] += fmt.Sprintf(`from calc import double
 import state
+import pytest
 
 def teardown_function():
     %s
 
-def test_first():
-    assert double(1) == 2
+@pytest.fixture
+def closing():
+    yield 1
+    %s
+
+@pytest.fixture
+def amount(closing):
+    return closing
+
+def test_first(amount):
+    assert double(amount) == 2
+
+class TestGroup:
+    @classmethod
+    def teardown_class(cls):
+        %s
+
+    def test_in_class(self):
+        assert double(1) == 2
 
 def test_target():
     if state.ready:
         return
     assert double(2) == 4
-`, tc.change)
-			checkSetupReach(t, scanAllRules(t, files), "test_target", tc.unreachable)
+`, tc.teardown, tc.provider, tc.class)
+			r := scanAllRules(t, files)
+			if r.Run.Tests != 3 {
+				t.Fatalf("tests: %+v", r.Run)
+			}
+			checkSetupReach(t, r, "test_target", tc.unreachable)
 		})
 	}
 }
