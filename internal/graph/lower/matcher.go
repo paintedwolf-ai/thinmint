@@ -99,44 +99,48 @@ func (w *knowledge) plainly(by frameworks.Comparison, v *graph.Value) bool {
 	return !holds(v) || by == "deep" || by == "same_type"
 }
 
-// tolerant writes a check that also accepts values near the expected one. It is
-// false if the facts have no form for the way the values are compared.
+// An allclose check compares actual with expected using an inclusive absolute
+// tolerance, optionally widened to the larger of it and a relative tolerance.
 func tolerant(c *graph.Check, s checks.Step, subject *graph.Value, operands []*graph.Value) bool {
 	if !slices.Equal(s.Compares, []frameworks.Comparison{"close"}) || c.Kind != string(frameworks.Equal) || c.Variant != "" || subject == nil {
 		return false
 	}
-	var expected *graph.Value
-	units := map[string]*graph.Value{}
-	i := 0
+	if len(c.Operands) != 1+len(operands) {
+		return false
+	}
+	var expected, absolute, relative, i int
 	for _, o := range s.Operands {
 		if o.Role == frameworks.AsMessage || o.Role == frameworks.AsHandle {
 			continue
 		}
-		if i == len(operands) || o.Matcher != nil {
+		i++
+		if o.Matcher != nil {
 			return false
 		}
-		switch o.Role {
-		case frameworks.AsExpected:
-			expected = operands[i]
-		case frameworks.AsTolerance:
-			units[o.Row.Unit] = operands[i]
+		switch {
+		case o.Role == frameworks.AsExpected && expected == 0:
+			expected = i
+		case o.Role != frameworks.AsTolerance || o.Row.Included != nil && !*o.Row.Included:
+			return false
+		case o.Row.Unit == "absolute" && absolute == 0:
+			absolute = i
+		case o.Row.Unit == "relative" && relative == 0:
+			relative = i
 		default:
 			return false
 		}
-		i++
 	}
-	relative, absolute := units["relative"], units["absolute"]
-	switch {
-	case expected == nil || i != len(operands):
+	if i != len(operands) || expected == 0 || absolute == 0 || relative != 0 && s.Row.Combines != "max" {
 		return false
-	case len(units) == 2 && s.Row.Combines == "max" && relative != nil && absolute != nil:
-		near := &graph.Value{Span: expected.Span, Kind: "call", Raw: expected.Raw, Args: []*graph.Value{expected, relative, absolute}}
-		near.ApproxKind = graph.ApproxPytest
-		c.Operands = []*graph.Value{subject, near}
-	case len(units) == 1 && absolute != nil:
-		c.Kind, c.Operands = "allclose", []*graph.Value{subject, expected, absolute}
-	default:
-		return false
+	}
+	c.Kind = "allclose"
+	order := []int{0, expected, absolute, relative}
+	values, spelling := slices.Clone(c.Operands), slices.Clone(c.Original)
+	for j, at := range order[:i+1] {
+		c.Operands[j] = values[at]
+		if len(spelling) == len(values) {
+			c.Original[j] = spelling[at]
+		}
 	}
 	return true
 }

@@ -332,15 +332,6 @@ const (
 	StdMapping
 )
 
-// ApproxKind classifies a bound approximate-equality wrapper call.
-type ApproxKind uint8
-
-const (
-	ApproxNone ApproxKind = iota
-	ApproxPytest
-	ApproxUnknown
-)
-
 // ValueSemantics groups adapter-emitted semantic classification enums for a Value.
 type ValueSemantics struct {
 	IndexAccess    bool
@@ -349,7 +340,6 @@ type ValueSemantics struct {
 	NeedsKey       bool    // an entry that a lookup by key gives, or fails for want of it
 	Text           *string // of a literal that is known in full
 	StdKind        StdKind
-	ApproxKind     ApproxKind
 }
 
 // IteratorKind classifies how an iterable value behaves when one of its
