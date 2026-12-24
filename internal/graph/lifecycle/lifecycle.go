@@ -63,6 +63,12 @@ type Hook struct {
 	Inputs  []Input
 }
 
+// Supplier identifies a named framework provider within one test. Providers
+// with different names can use the same row and return the same type.
+type Supplier struct {
+	Framework, Name string
+}
+
 // Input is a value that reaches a test or hook from outside its body.
 type Input struct {
 	Target   syntax.Node // the parameter, field or name that holds it
@@ -71,6 +77,7 @@ type Input struct {
 	Provider syntax.Node // a callable or a value, not Valid when it is outside the tree
 	Captures []string    // output streams the provider can read
 	Provided string      // the provided value whose members have rows
+	Supplier Supplier    // the framework provider requested by name
 	Filled   syntax.Node // the annotation that passes the value, if one does
 	Shared   bool
 	Eager    bool    // made before the test even if nothing reads it
