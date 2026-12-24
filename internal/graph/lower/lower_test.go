@@ -131,6 +131,38 @@ func TestWorkBoundCoversLateEdgesOvershootAndSubtests(t *testing.T) {
 		return tests
 	}
 
+	t.Run("dead arm consumes the declaration budget", func(t *testing.T) {
+		for _, tc := range []struct{ path, head, step, end, check, tail string }{
+			{"test_arm.py", "def test_count():\n    n = 1\n    if False:\n        assert n == 1\n", "        n += 1\n", "", "    assert n == 1\n", ""},
+			{"arm_test.go", "package p\nimport \"testing\"\nfunc TestCount(t *testing.T){\nn:=1\nif false {\nif n!=1 { t.Fatal() }\n", "n++\n", "}\n", "if n!=1 { t.Fatal() }\n", "}\n"},
+		} {
+			for _, tail := range []string{"", tc.check} {
+				text := tc.head + strings.Repeat(tc.step, 40) + tc.end + tail + tc.tail
+				full := read(tc.path, text, maxWork)[0]
+				want := 1
+				if tail != "" {
+					want++
+				}
+				if full.Incomplete() || len(full.Checks) != want {
+					t.Fatalf("%s: got %d checks, want %d, unknowns %v", tc.path, len(full.Checks), want, full.Reasons)
+				}
+				if on, _ := full.OnModeledPath(full.Checks[0]); on {
+					t.Fatalf("%s: unreachable check became live", tc.path)
+				}
+				if tail != "" {
+					if live, known := full.OnModeledPath(full.Checks[1]); !live || !known {
+						t.Fatalf("%s: trailing check lost its path", tc.path)
+					}
+				}
+				budget := full.Cost.Work / 2
+				cut := read(tc.path, text, budget)[0]
+				if cut.Cost.Work <= budget || len(cut.Checks) != 1 || !cut.Incomplete() || len(cut.Cost.Limits) != 1 || !slices.Contains(cut.Reasons, cut.Cost.Limits[0]) {
+					t.Errorf("%s: stopped after %d checks at cost %+v with reasons %v", tc.path, len(cut.Checks), cut.Cost, cut.Reasons)
+				}
+			}
+		}
+	})
+
 	t.Run("last-step overshoot records work limit", func(t *testing.T) {
 		const text = "def test_a():\n    x = 1\n    assert x == 1\n"
 		full := read("test_a.py", text, maxWork)
