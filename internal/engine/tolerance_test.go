@@ -127,3 +127,54 @@ def test_exact():
 		}
 	}
 }
+
+func TestToleranceObservation(t *testing.T) {
+	idx := index.New(nil, nil)
+	if err := idx.Add("scale.py", []byte("def compute(x): return x * 2\n")); err != nil {
+		t.Fatal(err)
+	}
+	const file = "test_scale.py"
+	if err := idx.Add(file, []byte(`from scale import compute
+import pytest
+
+def test_dynamic(n):
+    value = compute(4)
+    assert value == pytest.approx(n, 0.5 * 0.125)
+
+def test_conditional(ok):
+    value = compute(4)
+    assert value == pytest.approx(8 if ok else 7)
+
+def test_exact():
+    value = compute(4)
+    assert value == 8
+`)); err != nil {
+		t.Fatal(err)
+	}
+	tests := idx.Open().Tests(file)
+	if len(tests) != 3 {
+		t.Fatalf("found %d tests", len(tests))
+	}
+	for _, test := range tests {
+		a := newArena()
+		a.wrap(test)
+		trace := a.operationTrace(test, &Group{})
+		want := "relationship"
+		if test.Name == "test_exact" {
+			want = "equality"
+		}
+		matched := false
+		for _, row := range trace.Observations {
+			if !row.Production || !row.Direct || row.Check == nil {
+				continue
+			}
+			if row.Kind != want || row.Operation.Line+1 != row.Check.Line {
+				t.Errorf("%s: %+v", test.Name, row)
+			}
+			matched = true
+		}
+		if !matched {
+			t.Errorf("%s: missing direct %s observation: %+v", test.Name, want, trace.Observations)
+		}
+	}
+}

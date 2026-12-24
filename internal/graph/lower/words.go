@@ -94,6 +94,9 @@ func lacks(s checks.Step) []string {
 
 // says reports whether a row says more of an operand than the lowering follows.
 func says(o frameworks.Operand) bool {
+	if o.Role == frameworks.AsTolerance {
+		o.Included = nil // tolerant records the boundary on the check
+	}
 	v := reflect.ValueOf(o)
 	for i := range v.NumField() {
 		if !v.Field(i).IsZero() && !slices.Contains(builtOperand, v.Type().Field(i).Name) {
