@@ -68,7 +68,6 @@ type Cost struct {
 // Region is a lexical or dynamic scope inside a test declaration.
 type Region struct {
 	Kind       string // body, branch, loop, handler, cleanup, helper, expected_failure, detached, uninvoked
-	Variant    string
 	MayBe      string // another kind that it perhaps is: a branch a handler, a function uninvoked
 	Parent     *Region
 	Span       Span

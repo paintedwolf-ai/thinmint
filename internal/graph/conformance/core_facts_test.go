@@ -151,7 +151,10 @@ func TestFormsOfExpectedFailure(t *testing.T) {
 			out = append(out, c.Kind+"/"+c.Variant)
 		}
 		for _, r := range x.Regions {
-			out = append(out, r.Kind+"/"+r.Variant)
+			out = append(out, r.Kind)
+		}
+		if !slices.Contains(out, "expected_failure") || !slices.ContainsFunc(x.Checks, func(c *graph.Check) bool { return c.Kind == "throws" }) {
+			t.Fatalf("missing expected failure region or throws check: %v", out)
 		}
 		return fmt.Sprint(out, len(x.Unknowns))
 	}
