@@ -150,36 +150,47 @@ func alternativesWitness(t *graph.Test, v *graph.Value) (answer, answer, query.T
 	return answer{}, answer{}, query.Unknown
 }
 
-// Index supported constraints by resolved production definition, independently
-// of argument shape. An opposite boundary in a sibling test refutes a constant.
-func fileDomains(tests []*graph.Test) map[string][]domain {
-	out := map[string][]domain{}
+type fileDomain struct {
+	checks []domain
+	open   bool
+}
+
+// A constant must also work when the result is the other operand.
+// Only a mandatory check on the result itself supplies a replayable domain.
+func fileDomains(tests []*graph.Test) map[string]fileDomain {
+	out := map[string]fileDomain{}
 	for _, t := range tests {
 		if t.Skipped {
 			continue
 		}
 		for _, c := range t.Checks {
 			d, ok := requirements(&graph.Test{Checks: []*graph.Check{c}})
-			if !ok {
-				continue
-			}
-			op := d.subject.Origin
-			if op == nil || !op.Production || op.Target == "" || len(out[op.Target]) > 128 {
-				continue
-			}
-			mandatory := true
-			for _, path := range modeledPaths(t) {
-				if path.Unknown || path.HasCaughtFailure() || !slices.Contains(path.Checks, c) {
-					mandatory = false
-					break
+			for _, v := range c.Operands {
+				if v == nil || v.Origin == nil || !v.Origin.Production || v.Origin.Target == "" {
+					continue
 				}
-			}
-			if mandatory {
-				out[op.Target] = append(out[op.Target], d)
+				id := v.Origin.Target
+				peers := out[id]
+				if peers.open {
+					continue
+				}
+				if !ok || d.subject != v || len(peers.checks) >= 128 || !mandatoryCheck(t, c) {
+					peers.open = true
+				} else {
+					peers.checks = append(peers.checks, d)
+				}
+				out[id] = peers
 			}
 		}
 	}
 	return out
+}
+
+func mandatoryCheck(t *graph.Test, c *graph.Check) bool {
+	paths := modeledPaths(t)
+	return len(paths) > 0 && !slices.ContainsFunc(paths, func(p *graph.Path) bool {
+		return p.Unknown || p.HasCaughtFailure() || !slices.Contains(p.Checks, c)
+	})
 }
 
 func (a *arena) fileConstant(t *graph.Test, v *graph.Value) (answer, bool) {
@@ -191,10 +202,10 @@ func (a *arena) fileConstant(t *graph.Test, v *graph.Value) (answer, bool) {
 		return answer{}, false
 	}
 	peers := a.domains[v.Origin.Target]
-	if len(peers) == 0 || len(peers) > 128 {
+	if peers.open || len(peers.checks) == 0 {
 		return answer{}, false
 	}
-	return commonAnswer(append(slices.Clone(peers), d))
+	return commonAnswer(append(slices.Clone(peers.checks), d))
 }
 
 // A scalar substitution leaves earlier, independent results intact. Extra
