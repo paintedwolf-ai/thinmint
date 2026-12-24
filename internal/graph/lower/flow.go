@@ -390,6 +390,7 @@ func (w merging) merge(f flow) flow {
 		n = len(out)
 		out = w.settle(out)
 	}
+	out = w.mergeOpaque(out)
 	if len(out) > maxPaths && w.history.took {
 		out = w.withoutFailures(out)
 	}
@@ -451,6 +452,60 @@ func (w merging) withoutFailures(paths []path) []path {
 			o := stands[of]
 			o.last, o.turned, o.mayCatch, o.visited = o.last.or(p.last), o.turned.or(p.turned), true, o.visited || p.visited
 		}
+	}
+	return out
+}
+
+// mergeOpaque folds together uncertain paths that agree on every observable
+// check, exit, visit, region and failure state, keeping only the guards they
+// share while leaving concrete paths untouched.
+func (w merging) mergeOpaque(paths []path) []path {
+	opaque := 0
+	for _, p := range paths {
+		if p.unknown && p.defers == nil {
+			opaque++
+		}
+	}
+	if opaque < 2 {
+		return paths
+	}
+	if w.history.took {
+		w.history.index()
+	}
+	type opaqueKey struct {
+		seen               int
+		pending            *waiting
+		doubted            bool
+		failed             int
+		swallowed, handled bool
+	}
+	at := map[opaqueKey]int{}
+	out := make([]path, 0, len(paths))
+	for _, p := range paths {
+		if !p.unknown || p.defers != nil {
+			out = append(out, p)
+			continue
+		}
+		seen := p.seen
+		if w.history.took {
+			seen = w.history.plain(seen)
+		}
+		k := opaqueKey{seen, p.pending, p.doubted, p.failed, p.swallowed, p.handled}
+		if i, ok := at[k]; ok {
+			o := &out[i]
+			if o.seen != p.seen {
+				o.seen = seen
+				o.mayCatch = true
+			}
+			o.last = o.last.or(p.last)
+			o.known = w.shared(o.known, p.known)
+			o.turned = o.turned.or(p.turned)
+			o.mayCatch = o.mayCatch || p.mayCatch
+			o.visited = o.visited || p.visited
+			continue
+		}
+		at[k] = len(out)
+		out = append(out, p)
 	}
 	return out
 }
