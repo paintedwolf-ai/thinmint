@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
@@ -53,4 +54,36 @@ func mayDispatch(s checks.Step) bool {
 
 func builtinSequenceLiteral(n syntax.Node) bool {
 	return n.Valid() && (n.Kind() == syntax.Collection || n.Kind() == syntax.Literal && n.Literal().Form == "text")
+}
+
+// A collection supplies its own length but rendering it may still
+// invoke methods on the elements. A built-in string is safe for both.
+func (w *knowledge) builtinReceiver(s checks.Step, result *graph.Value) bool {
+	v := result.SizeOf
+	if s.Row.Effect == "text" && len(result.Origin.Arguments) == 1 && len(s.Gaps) == 0 && !open(s) {
+		v = result.Origin.Arguments[0]
+	}
+	if v == nil || v.Unknown {
+		return false
+	}
+	if op := v.Origin; op != nil && !op.Unknown && op.Summary != nil && op.Summary.Complete && op.Returned != nil && !op.Returned.Unknown {
+		v = op.Returned
+	}
+	if v.Kind == expressionKind && v.Name == "*" && len(v.Args) == 2 {
+		sequence, _, ok := w.repetition(v.Args[0], v.Args[1])
+		if !ok {
+			return false
+		}
+		v = sequence
+	}
+	if l := w.about[v].literal; l != nil && l.Form == "text" {
+		return true
+	}
+	if s.Row.Effect != "size" {
+		return false
+	}
+	if v.Kind == "comprehension" {
+		return v.Type == collectionKind || v.Type == "object"
+	}
+	return v.Kind == collectionKind
 }
