@@ -47,6 +47,12 @@ func TestRows(t *testing.T) {
 		{"py spread argument", pyCase("rows = [load(*args)]", empty), true, false},
 		{"py alias write", pyCase("rows = []; alias = rows; alias.append(1)", empty), true, true},
 		{"py escape", pyCase("rows = []; fill(rows)", empty), true, true},
+		{"py observer", pyCase("rows = []; collect(on_item=rows.append)", empty), true, true},
+		{"py observer alias", pyCase("rows = []; push = rows.append; collect(push)", empty), true, true},
+		{"py nested alias", pyCase("rows = []; box = [rows]; collect(box[0].append)", empty), true, true},
+		{"py closure", pyCase("rows = []; collect(lambda x: rows.append(x))", empty), true, true},
+		{"py closure in guard", pyCase("rows = []", "collect(rows.append) and "+empty), true, true},
+		{"go captured rebinding", goCase("rows := []int{}; collect(func() { rows = append(rows, 1) })", empty), true, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			x := lowered(t, c.files)
