@@ -66,9 +66,6 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 	closing{w}.closes(body)
 	w.test.Cost.Work, w.test.Cost.Entered = w.cost.Work, w.cost.Entered
 	share(w.members, w.perhaps)
-	for _, one := range w.members {
-		one.BuildFlows()
-	}
 	return w
 }
 
