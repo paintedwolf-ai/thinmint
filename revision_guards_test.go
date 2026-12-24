@@ -10,7 +10,7 @@ func TestReplacedGuards(t *testing.T) {
 	files := func(after bool) map[string]string {
 		g := "package p\nimport (\"testing\"; \"time\")\n"
 		p := "from lib import area\nimport math\n"
-		for _, name := range []string{"Replace", "Mixed", "Insert", "Retain", "Alias", "Same", "Other", "Fail", "Both", "Sole", "Open"} {
+		for _, name := range []string{"Replace", "Mixed", "Insert", "Retain", "Alias", "Same", "Other", "Fail", "Both", "Sole", "Open", "Caught", "Dead"} {
 			a, b := "if area(3)!=6 {t.Fatal()}", "assert area(3)==6"
 			goSetup, pySetup := "x:=area(4)\n", "x=area(4)\n"
 			goTail, pyTail := "if x!=8 {t.Fatal()}", "assert x==8"
@@ -28,6 +28,12 @@ func TestReplacedGuards(t *testing.T) {
 				a, b = "", ""
 			case "Sole":
 				goSetup, pySetup, goTail, pyTail = "", "", "", ""
+			case "Caught":
+				goTail += "\ndefer func(){ recover() }()\npanic(1)"
+				pyTail += "\ntry:\n    raise ValueError()\nexcept ValueError:\n    pass"
+			case "Dead":
+				goTail += "\nif false {panic(1)}"
+				pyTail += "\nif False:\n    raise ValueError()"
 			case "Open":
 				goSetup += "time.Unix(1,0).Hour()\n"
 				pySetup += "math.sqrt(1)\n"
@@ -61,6 +67,8 @@ func TestReplacedGuards(t *testing.T) {
 	for _, prefix := range []string{"Test", "test_"} {
 		want[prefix+"Replace"] = "T504"
 		want[prefix+"Mixed"] = "T504"
+		want[prefix+"Dead"] = "T504"
+		want[prefix+"Caught"] = "T504"
 		want[prefix+"Sole"] = "T405"
 	}
 	for _, g := range r.Groups {
