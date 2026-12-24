@@ -356,7 +356,10 @@ func (l *looping) carried() {
 	does := l.codeOf(l.n)
 	seen := map[*slot]bool{}
 	for _, b := range slices.Concat(l.writes(), does.writes) {
-		s := l.slotOf(b)
+		s := l.liveSlotOf(b)
+		if s == nil {
+			continue
+		}
 		before := l.now.env.get(s)
 		if before == nil || seen[s] {
 			continue

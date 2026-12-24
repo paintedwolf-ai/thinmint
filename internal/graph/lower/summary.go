@@ -136,8 +136,19 @@ func (b *summarizer) read() {
 	// What is written in a member or an item is noted with the value that has it.
 	for _, w := range b.Touches(b.fn).Writes {
 		if !within(w.Scope, b.fn) {
-			b.out.writes = append(b.out.writes, w)
+			b.addWrite(w)
 		}
+	}
+}
+
+// addWrite records a non-local or enclosing-function binding written by b.fn,
+// ignoring locals of unrelated functions that alias analysis may return.
+func (b *summarizer) addWrite(w resolve.Binding) {
+	if fn := functionAround(w.Scope); fn.Valid() && !within(b.fn, fn) {
+		return
+	}
+	if !slices.Contains(b.out.writes, w) {
+		b.out.writes = append(b.out.writes, w)
 	}
 }
 
@@ -243,7 +254,11 @@ func (b *summarizer) call(n syntax.Node) {
 		s := b.summarize(fn)
 		b.at = n
 		b.include(s)
-		b.out.writes = append(b.out.writes, s.writes...)
+		for _, w := range s.writes {
+			if !within(w.Scope, b.fn) {
+				b.addWrite(w)
+			}
+		}
 		if len(fns) > 1 || !complete {
 			b.possibly(func() { b.handed(s, fn, callee, n.All(syntax.PartArguments)) })
 		} else {

@@ -152,14 +152,21 @@ func (w spread) inside(values []*graph.Value) (out []*graph.Value) {
 // runsLater loses what a function writes that other code may run at any time,
 // and returns what it sees.
 func (w spread) runsLater(fn *closure, by *graph.Value) []*graph.Value {
+	if w.overBudget() {
+		return nil
+	}
 	var out []*graph.Value
 	touch := w.Touches(fn.node)
 	for _, b := range slices.Concat(touch.Captures, touch.Reads) {
-		out = append(out, w.now.env.get(w.slotOf(b)))
+		if s := w.slotFrom(fn.up, b); s != nil {
+			out = append(out, w.now.env.get(s))
+		}
 	}
 	for _, b := range touch.Writes {
 		if functionAround(b.Scope) != fn.node {
-			w.lose(w.slotOf(b), by)
+			if s := w.slotFrom(fn.up, b); s != nil {
+				w.lose(s, by)
+			}
 		}
 	}
 	return out
