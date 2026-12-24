@@ -28,7 +28,7 @@ const (
 //
 // Module and Members are the full name. An External identity always has one. A
 // Definite one has it if the source or a manifest states where the declaration
-// belongs, so that a table can also describe a library whose source is scanned.
+// belongs, so an explicit table can describe a library in the tree.
 type Identity struct {
 	Outcome    Outcome
 	Decl       syntax.Node // Definite
