@@ -341,18 +341,6 @@ func (a *arena) callBindings(t *graph.Test) (args, results []*node) {
 	return args, results
 }
 
-func (a *arena) revisionCase(t *graph.Test) *node {
-	c := a.make("Case", &struct{ t *graph.Test }{t})
-	c.Data = t
-	c.Fields["checks"] = many(a, t.Checks)
-	c.Fields["operations"] = many(a, t.Operations)
-	a.insights(t)
-	if !t.ChecksClosed() {
-		incomplete(c, "checks", "operations")
-	}
-	return c
-}
-
 func (a *arena) revision(c *change) fields {
 	a.comparison = c
 	n := a.make("Change", c)
@@ -370,9 +358,8 @@ func (a *arena) revision(c *change) fields {
 	if partial {
 		incomplete(n, "losses")
 	}
-	left, right := a.revisionCase(c.before), a.revisionCase(c.after)
 	pair := a.make("CasePair", &casePair{c.before, c.after})
-	pair.Fields["left"], pair.Fields["right"] = left, right
+	pair.Fields["left"], pair.Fields["right"] = n.Fields["before"], n.Fields["after"]
 	n.Fields["pairs"] = []*node{pair}
 	return fields{"change": n, "before": n.Fields["before"], "after": n.Fields["after"]}
 }

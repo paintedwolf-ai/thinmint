@@ -873,8 +873,7 @@ rules:
 	})
 }
 
-// A repeated call over different inputs can be compared across revisions.
-// A value from the earlier graph cannot flow into the later call.
+// A result depends on its input within the same revision only.
 func TestRevisionCaseFlow(t *testing.T) {
 	const rule = `schema: thinmint.rules/v1
 rules:
@@ -888,9 +887,8 @@ rules:
     as: pair
     where:
       all:
-      - fact: [same_operation, pair.left, pair.right]
-      - fact: [same_setup, pair.left, pair.right]
-      - fact: [distinct_inputs, pair.left, pair.right]
+      - fact: [same, before, pair.left]
+      - fact: [same, after, pair.right]
       - exists:
           from: pair.left.operations
           as: op
@@ -932,7 +930,7 @@ rules:
 		want                 int
 	}{
 		{"2", "pair.left.operations", "arg, res", 1},
-		{"1", "pair.left.operations", "arg, res", 0},
+		{"1", "pair.right.operations", "arg, res", 0},
 		{"2", "pair.left.operations", "res, arg", 0},
 		{"2", "pair.right.operations", "arg, res", 0},
 	} {

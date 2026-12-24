@@ -9,8 +9,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 
 ## Types
 
-- `Case`  checks []Check, operations []Operation
-- `CasePair`  left Case, right Case
+- `CasePair`  left Test, right Test
 - `Change`  added []Check, after Test, before Test, losses []Loss, pairs []CasePair, removed []Check, values []Value
 - `Check`  expected Value, message Value, operands []Value, regions []Region, slice Slice, subject Value
 - `ConstraintObservation`  check Check, expected Value, operation Operation, result Value
@@ -64,7 +63,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `contains([]T, T)` — Collection contains the given graph node. (unknown when: collection is incomplete and element is not present) [shown on: go, py]
 - `direct_observation(ConstraintObservation)` — Constraint observation inspects the operation's result directly rather than a derived field. (unknown when: never) [shown on: go, py]
 - `direct_operands(Check)` — Check compares its subject and expected operands directly without wrapper projections. (unknown when: never) [shown on: go]
-- `distinct_inputs(Case, Case)` — Two cases pass distinct literal inputs to their target operation. (unknown when: never)
 - `empty_value(Value)` — Literal is an empty string, zero or false. (unknown when: the value is marked unknown) [shown on: go, py]
 - `equality_branch(Path)` — Path guard compares a value for equality against a constant. (unknown when: guard expression is unmodeled or non-equality branch is ambiguous) [shown on: go, py]
 - `error_result(Value)` — Value occupies a Go result slot declared as error. (unknown when: the value is marked unknown)
@@ -89,7 +87,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `literal(Value)` — Value is a known text, integer or boolean literal. (unknown when: the value is marked unknown) [shown on: go, py]
 - `lost_oracle(Check, Check)` — Revised check drops an equality or independent constraint present in the base check. (unknown when: check constraints cannot be lowered) [shown on: go, py]
 - `modeled_check(Check)` — Check is lowered to a modeled non-inert assertion rather than an unmodeled condition. (unknown when: check is an unmodeled condition or inert) [shown on: go, py]
-- `nonexact(Case)` — Case checks admit more than a single exact expected value. (unknown when: case constraints cannot be lowered)
 - `null_literal(Value)` — Value is a null/nil/None/undefined literal. (unknown when: the value is marked unknown) [shown on: go]
 - `number(Value)` — Value has statically established numeric type. (unknown when: the value's type is not established)
 - `observations_complete(Operation)` — Every downstream use of the operation's result is modeled with no unresolved helper receiving it. (unknown when: an unresolved helper receives the operation's result or declaration has construct-wide unknowns) [shown on: go, py]
@@ -109,8 +106,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `root_failure(Check)` — Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint. (unknown when: exception type argument binding is unresolved) [shown on: go, py]
 - `same(T, T)` — Two graph nodes have identical canonical identity. (unknown when: one is what the other's place held before code that may have changed it) [shown on: go, py]
 - `same_inputs(Operation, Operation)` — Two operations are invoked with statically equivalent arguments. (unknown when: arguments are unmodeled or non-comparable) [shown on: go, py]
-- `same_operation(Case, Case)` — Two cases invoke the same target operation. (unknown when: never)
-- `same_setup(Case, Case)` — Two cases share identical setup steps. (unknown when: never)
 - `same_span(Check, Check)` — Both checks originate from the same non-empty source span (e.g. separate inlined invocations of the same assertion). (unknown when: never) [shown on: py]
 - `same_spelling(Check)` — Both operands of a binary check have identical source spelling. (unknown when: never) [shown on: py]
 - `same_state(Operation, Operation)` — Two operations execute under the same modeled receiver/setup state. (unknown when: intervening mutations or unresolved calls obscure state) [shown on: go, py]

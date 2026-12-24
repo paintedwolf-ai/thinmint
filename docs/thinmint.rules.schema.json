@@ -513,22 +513,6 @@
             },
             {
               "items": false,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "const": "distinct_inputs"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
               "minItems": 2,
               "prefixItems": [
                 {
@@ -894,19 +878,6 @@
               "minItems": 2,
               "prefixItems": [
                 {
-                  "const": "nonexact"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
                   "const": "null_literal"
                 },
                 {
@@ -1197,38 +1168,6 @@
               "minItems": 3,
               "prefixItems": [
                 {
-                  "const": "same_operation"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "const": "same_setup"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 3,
-              "prefixItems": [
-                {
                   "const": "same_span"
                 },
                 {
@@ -1483,7 +1422,6 @@
           "items": {
             "additionalProperties": {
               "enum": [
-                "Case",
                 "CasePair",
                 "Change",
                 "Check",

@@ -13,7 +13,7 @@ A text check that expects a fragment of the input may accept returning the input
 
 Success means Boolean true. Empty includes zero, false, empty text or a supported empty collection.
 
-A change rule can compare the earlier and later versions of a declaration through `change.pairs`. Each pair exposes the checks and operations of each version.
+A change rule can compare the earlier and later versions of a declaration through `change.pairs`. The pair’s `left` and `right` fields refer to the same tests as `before` and `after`, respectively.
 
 ## Text
 

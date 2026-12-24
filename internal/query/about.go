@@ -50,7 +50,15 @@ func (f *ownerFrame) walk(ref *expression) (typ, holder string, own owner) {
 		}
 	}
 	for i := 0; ; i++ {
-		if typ == "Test" {
+		if typ == "Test" && holder == "CasePair" && f.roots["change"] == "Change" {
+			// The pair references the same two tests as the change roots.
+			switch ref.fields[i-1] {
+			case "left":
+				own = owner{known: true, root: "before", slot: -1}
+			case "right":
+				own = owner{known: true, root: "after", slot: -1}
+			}
+		} else if typ == "Test" {
 			own = canonical(owner{known: true, root: ref.name, slot: ref.slot, path: strings.Join(ref.fields[:i], ".")})
 		}
 		if i == len(ref.fields) {
@@ -280,9 +288,6 @@ func hidden(u universal, holder string, from *expression) []universal {
 		return []universal{before, after}
 	case field != "checks":
 		return nil
-	case holder == "Case":
-		u.owner = owner{} // a Case does not identify the owning revision
-		return []universal{u}
 	case slices.Contains([]string{"Test", "Path", "Region", "Loop"}, holder):
 		return []universal{u}
 	}
