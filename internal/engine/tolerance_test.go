@@ -21,6 +21,7 @@ names:
   delta: {effect: check, kind: equal, compares: [close], subject: {argument: 0}, operands: [{expected: 1}, {tolerance: 2, unit: absolute, default: 5}]}
   strict: {effect: check, kind: equal, compares: [close], subject: {argument: 0}, operands: [{expected: 1}, {tolerance: 2, unit: absolute, included: false}]}
   twice: {effect: check, kind: equal, compares: [close], combines: max, subject: {argument: 0}, operands: [{expected: 1}, {tolerance: 2, unit: absolute}, {tolerance: 3, unit: absolute}]}
+  combined: {effect: check, kind: equal, compares: [close], combines: sum, subject: {argument: 0}, operands: [{expected: 1}, {tolerance: 2, unit: absolute}, {tolerance: 3, unit: relative}]}
   untyped: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {tolerance: 2, unit: absolute}]}
 `
 	path := filepath.Join(t.TempDir(), "metrics.yaml")
@@ -63,6 +64,12 @@ def test_tie():
 def test_duplicate():
     metrics.twice(scale(4), 8, 1, 4)
 
+def test_incomplete_sum():
+    metrics.combined(scale(4), 8, 5)
+
+def test_absolute():
+    metrics.delta(scale(4), 8, 5)
+
 def test_missing_mode():
     metrics.untyped(scale(4), 8, 4)
 
@@ -72,7 +79,7 @@ def test_exact():
 		t.Fatal(err)
 	}
 	tests := idx.Open().Tests(file)
-	if len(tests) != 10 {
+	if len(tests) != 12 {
 		t.Fatalf("discovered %d tests", len(tests))
 	}
 	for _, test := range tests {
@@ -94,7 +101,7 @@ def test_exact():
 					t.Errorf("operand %d = %g, known %v", i+1, v, ok)
 				}
 			}
-		case "test_default", "test_abs_only", "test_tie":
+		case "test_absolute", "test_default", "test_abs_only", "test_tie":
 			wide, equal = query.True, query.False
 		case "test_strict", "test_outside":
 			wide, equal = query.False, query.False
@@ -102,6 +109,9 @@ def test_exact():
 			equal = query.False
 		case "test_exact":
 			wide, equal = query.False, query.True
+		case "test_missing_mode", "test_duplicate", "test_incomplete_sum":
+		default:
+			t.Fatalf("unexpected test %q", test.Name)
 		}
 		if got := wideTolerance(test, c); got != wide {
 			t.Errorf("%s: wide %v, want %v", test.Name, got, wide)
