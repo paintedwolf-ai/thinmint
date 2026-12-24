@@ -285,7 +285,8 @@ func (r doubles) ends(s checks.Step, on *graph.Value, operands []*graph.Value) *
 	case s.Row.Ends == "all":
 		for _, x := range slices.Backward(r.standing.begun) {
 			switch w := (stage{&r.state}); {
-			case x.by == on || !w.own(on) && !w.own(x.by):
+			case x.by == on || !w.own(on) && !w.own(x.by),
+				w.about[on].supplier.Name != "" && w.about[on].supplier == w.about[x.by].supplier:
 				w.end(x)
 			case !w.own(on):
 				w.doubted(x, x.value) // it may be among those that the framework itself began

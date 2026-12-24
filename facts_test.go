@@ -1563,11 +1563,11 @@ rules:
 			t.Fatalf("expected removing control to fail with missing_control, got rep=%+v err=%v", rep, err)
 		}
 
-		// 2. Capability-matrix surface rejection: automatic double members are modeled on Python only.
+		// 2. Capability-matrix surface rejection: only Python has exception handlers.
 		unsupportedSurfaceYAML := `schema: thinmint.rules/v1
 rules:
   - id: UnsupSurf
-    title: Automatic double members on unsupported surface
+    title: Check in an exception handler
     scope: test
     severity: low
     claim: cannot_fail
@@ -1575,7 +1575,11 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [double_derived, item.subject]
+        exists:
+          from: item.regions
+          as: region
+          where:
+            fact: [region_kind, region, handler]
     witness: typed_value
     risk: Risk.
     advice: Advice.
@@ -1592,15 +1596,15 @@ rules:
             }
 `
 		if rep, err := engine.TestRuleExamples(compileOne(t, unsupportedSurfaceYAML), engine.Options{}); err != nil || rep.Passed != 0 || len(rep.Failures) != 1 || rep.Failures[0].Got != "unsupported_surface" {
-			t.Fatalf("expected unsupported_surface failure for double_derived on go, got rep=%+v err=%v", rep, err)
+			t.Fatalf("expected unsupported_surface failure for a handler on go, got rep=%+v err=%v", rep, err)
 		}
 
 		// 2b. Negated ordinary facts do NOT become positive surface prerequisites:
-		// a Go check can exclude an automatically created double.
+		// a Go check can exclude handlers.
 		negatedFactYAML := `schema: thinmint.rules/v1
 rules:
   - id: NegOrdinary
-    title: Constant check without a double
+    title: Constant check outside a handler
     scope: test
     severity: low
     claim: cannot_fail
@@ -1614,10 +1618,10 @@ rules:
           - fact: [literal, item.expected]
           - not:
               exists:
-                from: test.values
-                as: value
+                from: item.regions
+                as: region
                 where:
-                  fact: [double_derived, value]
+                  fact: [region_kind, region, handler]
     witness: source_span
     risk: Risk.
     advice: Advice.

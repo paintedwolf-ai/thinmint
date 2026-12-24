@@ -1885,21 +1885,16 @@ bundled rule or a [probe](../internal/graph/conformance/probes.yaml), the
 surface and the expected outcomes. The source files follow the header.
 Use `target` to select a particular test.
 
-The [module patch pair](../internal/graph/conformance/pairs/identity-module-attribute.txt)
-shows how Python name binding affects T609. All three tests call a price
-function under a patch and check that the result is 10.
+The [patch pairs](../internal/graph/conformance/patches/) use the same
+fixture format without a rule. They check which replacement answered a call
+in the graph. In the [module example](../internal/graph/conformance/patches/identity-module-attribute.txt),
+calling through the module uses the active replacement. A local import
+captured before patching still calls the original. A patch target supplied
+by unavailable settings leaves the binding unknown.
 
-- **Positive** (`match`). The call reads `shop.price` through the module while
-  the patch is active. The patch supplies the expected result.
-- **Control** (`clear`). The test imported `price` before patching `shop.price`.
-  Calling that local name still exercises the original function.
-- **Unknown** (`unknown`). The patch target comes from an unavailable settings
-  module. The analyzer cannot tell whether the patch replaces `shop.price`.
-
-T609 concerns the individual call. Another call outside the patch can exercise
-the real implementation. The [delegation pair](../internal/graph/conformance/pairs/patch-delegation.txt)
-shows how a callback can invoke the original. A production summary can hide
-that delegation, so it cannot establish that a double supplied the result.
+A [callback](../internal/graph/conformance/patches/patch-delegation.txt) can
+invoke the original. A production summary can hide that delegation, so it
+cannot establish that the replacement supplied the result.
 
 The [pair checker](../internal/graph/conformance/pairs_test.go) requires
 disjoint outcomes for the positive and control. An unknown case cannot accept

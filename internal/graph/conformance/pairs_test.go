@@ -171,15 +171,19 @@ func (c *pairCase) judge(got, detail string) string {
 	return ""
 }
 
-func loadPairs(t *testing.T) []*obligation {
+func loadPairs(t *testing.T, dir string) []*obligation {
 	t.Helper()
-	entries, err := os.ReadDir("pairs")
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
+	surfaces := map[string]bool{}
+	for _, s := range language.Surfaces() {
+		surfaces[s.Name] = true
+	}
 	var out []*obligation
 	for _, e := range entries {
-		data, err := os.ReadFile(filepath.Join("pairs", e.Name()))
+		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -187,6 +191,11 @@ func loadPairs(t *testing.T) []*obligation {
 		if err != nil {
 			t.Error(err) // the others can still say something
 			continue
+		}
+		for _, p := range o.Pairs {
+			if !surfaces[p.Surface] {
+				t.Errorf("%s: unknown surface %q", o.file, p.Surface)
+			}
 		}
 		out = append(out, o)
 	}
@@ -213,10 +222,6 @@ func pairPlan(t *testing.T) *query.Plan {
 
 func TestConformancePairs(t *testing.T) {
 	plan := pairPlan(t)
-	surfaces := map[string]bool{}
-	for _, s := range language.Surfaces() {
-		surfaces[s.Name] = true
-	}
 	waiting := map[string]bool{}
 	for _, w := range language.Waiting() {
 		waiting[w.Name] = true
@@ -224,11 +229,8 @@ func TestConformancePairs(t *testing.T) {
 	examples := map[string][]query.Example{}
 	cases := map[string]*pairCase{}
 	wantWaiting := map[string]int{}
-	for _, o := range loadPairs(t) {
+	for _, o := range loadPairs(t, "pairs") {
 		for _, p := range o.Pairs {
-			if !surfaces[p.Surface] {
-				t.Errorf("%s: unknown surface %q", o.file, p.Surface)
-			}
 			for name, c := range p.cases() {
 				id := o.file + "/" + p.Surface + "/" + name
 				if waiting[p.Surface] {
