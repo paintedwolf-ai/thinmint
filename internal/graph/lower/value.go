@@ -390,9 +390,11 @@ func (w *state) preservesIdentity(a syntax.Node) bool {
 }
 
 // replacedByAnnotation reports whether n carries an annotation that can replace
-// it where the language allows name replacement. A generator wrapped only by
-// identity-preserving or direct resource_factory rows (such as
-// contextlib.contextmanager) keeps its postponed generator semantics.
+// it where the language allows name replacement. Class methods decorated with
+// a resolved MemberSelf.Static annotation (such as builtins.staticmethod) keep
+// their call target without an implicit receiver, and generators wrapped only
+// by identity-preserving or direct resource_factory rows keep their postponed
+// generator semantics.
 func (w *state) replacedByAnnotation(n syntax.Node) bool {
 	if w.rules.NameReplaces != language.Yes {
 		return false
@@ -401,23 +403,24 @@ func (w *state) replacedByAnnotation(n syntax.Node) bool {
 	if len(anns) == 0 {
 		return false
 	}
-	if !slices.ContainsFunc(anns, func(a syntax.Node) bool { return !w.preservesIdentity(a) }) {
-		return false
-	}
-	if n.Kind() == syntax.Function && w.summary(n).generates {
-		return slices.ContainsFunc(anns, func(a syntax.Node) bool {
-			if w.preservesIdentity(a) {
-				return false
-			}
+	inClass := n.Kind() == syntax.Function && n.Parent().Valid() && n.Parent().Kind() == syntax.Class
+	return slices.ContainsFunc(anns, func(a syntax.Node) bool {
+		if w.preservesIdentity(a) {
+			return false
+		}
+		if inClass && resolve.StaticAnnotation(w.rules, w.Identity, a) {
+			return false
+		}
+		if n.Kind() == syntax.Function {
 			value := a.One(syntax.PartValue)
-			if !value.Valid() || value.Kind() == syntax.Call {
-				return true
+			if value.Valid() && value.Kind() != syntax.Call {
+				if r := w.Row(value); r != nil && r.Effect == "resource_factory" && w.summary(n).generates {
+					return false
+				}
 			}
-			r := w.Row(value)
-			return r == nil || r.Effect != "resource_factory"
-		})
-	}
-	return true
+		}
+		return true
+	})
 }
 
 // declared notes that a value is a function or class of the project.
