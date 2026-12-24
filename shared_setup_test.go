@@ -28,13 +28,16 @@ func TestSharedSetup(t *testing.T) {
 		{"flag", "var ready bool", "ready=true", "if ready {return}", "_ = ready", "ready=false"},
 		{"length", "var jobs []int", "jobs=[]int{1}", "for range jobs {return}", "_ = jobs", "jobs=nil"},
 		{"field", "type Config struct{ port int }; var cfg *Config", "cfg=&Config{}; cfg.port=1", "if cfg.port == 1 {return}", "_ = cfg.port", "cfg.port=2"},
+		{"method", `var ready bool
+func (Meter) inspect(){ _ = ready }
+func (Meter) clear(){ ready = false }`, "ready=true", "if ready {return}", "m:=Meter{};m.inspect()", "m:=Meter{};m.clear()"},
 		{"alias", "var ids []int", "ids=[]int{1}", "if ids[0] == 1 {return}", "other:=ids;_ = other[0]", "other:=ids;other[0]=2"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			files := func(body string) map[string]string {
 				out := map[string]string{
 					"go.mod":        "module example.com/setup\n",
-					"prod.go":       "package setup\nfunc Price(n int) int{return n*2}\n",
+					"prod.go":       "package setup\ntype Meter struct{}\nfunc Price(n int) int{return n*2}\n",
 					"start_test.go": "package setup\nimport \"testing\"\n" + tc.decl + "\nfunc TestMain(m *testing.M){" + tc.seed + "; m.Run()}\n",
 					selected:        "package setup\nimport \"testing\"\nfunc TestTarget(t *testing.T){" + tc.guard + "; if Price(3)!=6 { t.Fatal() }}\n",
 				}
