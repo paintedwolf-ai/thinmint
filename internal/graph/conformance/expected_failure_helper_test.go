@@ -523,3 +523,119 @@ def test_markup_error():
 		})
 	}
 }
+
+func TestRepeatedHelperMixedCallsT409(t *testing.T) {
+	t.Parallel()
+	plan := *pairPlan(t)
+
+	const prod = `
+def fetch(path):
+    if path == "/none":
+        return {}
+    return {"Vary": ["Cookie"]}
+`
+
+	cases := []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		{
+			name: "mixed calls in forward order (truthy then None) clear T409",
+			files: map[string]string{
+				"app.py": prod,
+				"test_vary.py": `
+from app import fetch
+
+def test_vary_forward():
+    def expect(path, header_value="Cookie"):
+        headers = fetch(path)
+        if header_value:
+            assert len(headers["Vary"]) == 1
+            assert headers["Vary"][0] == header_value
+        else:
+            assert "Vary" not in headers
+
+    expect("/set")
+    expect("/get")
+    expect("/none", None)
+`,
+			},
+			want: "clear",
+		},
+		{
+			name: "mixed calls in reverse order (None then truthy) clear T409",
+			files: map[string]string{
+				"app.py": prod,
+				"test_vary.py": `
+from app import fetch
+
+def test_vary_reverse():
+    def expect(path, header_value="Cookie"):
+        headers = fetch(path)
+        if header_value:
+            assert len(headers["Vary"]) == 1
+            assert headers["Vary"][0] == header_value
+        else:
+            assert "Vary" not in headers
+
+    expect("/none", None)
+    expect("/set")
+    expect("/get")
+`,
+			},
+			want: "clear",
+		},
+		{
+			name: "genuinely unused arm across all calls still matches T409",
+			files: map[string]string{
+				"app.py": prod,
+				"test_vary.py": `
+from app import fetch
+
+def test_vary_unused_else():
+    def expect(path, header_value="Cookie"):
+        headers = fetch(path)
+        if header_value:
+            assert len(headers["Vary"]) == 1
+            assert headers["Vary"][0] == header_value
+        else:
+            assert "Vary" not in headers
+
+    expect("/set")
+    expect("/get")
+`,
+			},
+			want: "match",
+		},
+		{
+			name: "dead check after return in repeated helper still matches T409",
+			files: map[string]string{
+				"app.py": prod,
+				"test_vary.py": `
+from app import fetch
+
+def test_vary_dead_after_return():
+    def expect(path):
+        headers = fetch(path)
+        assert "Vary" in headers
+        return
+        assert headers["Vary"] == ["Cookie"]
+
+    expect("/set")
+    expect("/get")
+`,
+			},
+			want: "match",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, detail, r := answer(plan, pair{Surface: "py", Rule: "T409"}, &pairCase{Expect: []string{tc.want}, files: tc.files})
+			if got != tc.want {
+				t.Errorf("got %s, want %s: %s [%s]", got, tc.want, detail, r.reasons())
+			}
+		})
+	}
+}

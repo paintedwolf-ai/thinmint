@@ -109,6 +109,18 @@ predicates:
               all:
               - fact: [region_kind, ef, expected_failure]
               - fact: [region_contains, ef, r]
+- name: check.runs_at_span
+  params:
+  - t: Test
+  - c: Check
+  where:
+    exists:
+      from: t.checks
+      as: other
+      where:
+        all:
+        - fact: [same_span, other, c]
+        - fact: [on_modeled_path, t, other]
 - name: check.reachable
   params:
   - t: Test
