@@ -4,16 +4,18 @@ import "testing"
 
 func TestChainedComparisonOperands(t *testing.T) {
 	for _, tc := range []struct {
-		condition         string
-		reflexive, direct bool
+		condition           string
+		reflexive, constant bool
 	}{
 		{"a == b == 'ok'", true, false},
 		{"a == a == 'ok'", true, false},
 		{"'ok' == a == b", true, false},
 		{"'ok' == a == a", true, false},
 		{"a == read() == b", false, false},
-		{"'ok' == 'ok' == a", false, true},
-		{"a == 'ok' == 'ok'", false, true},
+		// A constant comparison alongside a meaningful one can mark reach.
+		{"'ok' == 'ok' == a", false, false},
+		{"a == 'ok' == 'ok'", false, false},
+		{"'ok' == 'ok' == 'ok'", false, true},
 	} {
 		t.Run(tc.condition, func(t *testing.T) {
 			r := lossScan(t, nil, map[string]string{
@@ -23,8 +25,8 @@ func TestChainedComparisonOperands(t *testing.T) {
 			if got := hasRule(r, "T404"); got != tc.reflexive {
 				t.Errorf("reflexive = %v, want %v", got, tc.reflexive)
 			}
-			if got := hasRule(r, "T405"); got != tc.direct {
-				t.Errorf("constant = %v, want %v", got, tc.direct)
+			if got := hasRule(r, "T405"); got != tc.constant {
+				t.Errorf("constant = %v, want %v", got, tc.constant)
 			}
 		})
 	}

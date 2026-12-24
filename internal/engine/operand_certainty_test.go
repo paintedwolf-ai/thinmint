@@ -93,3 +93,25 @@ class TestShape(TestCase):
 		}
 	}
 }
+
+func TestChainedDirectOperands(t *testing.T) {
+	idx := index.New(nil, nil)
+	const file = "test_chain.py"
+	if err := idx.Add(file, []byte(`def test_pairs():
+    label = "blue"
+    assert label == "blue" == "blue" == label
+`)); err != nil {
+		t.Fatal(err)
+	}
+	tests := idx.Open().Tests(file)
+	if len(tests) != 1 || len(tests[0].Checks) != 3 {
+		t.Fatalf("expected three comparison pairs: %+v", tests)
+	}
+	a := newArena()
+	for i, want := range []query.Truth{query.False, query.True, query.False} {
+		check := tests[0].Checks[i]
+		if got := a.fact("direct_operands", []any{a.wrap(check)}); got != want {
+			t.Errorf("comparison %d (%q): got %s, want %s", i, check.Original, got, want)
+		}
+	}
+}
