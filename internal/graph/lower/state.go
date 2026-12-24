@@ -16,6 +16,7 @@ type state struct {
 	knowledge
 	scope
 
+	fresh    lengthGuard
 	runners  []string                 // the framework that runs the test, if it is known
 	handling []*failure               // active caught failures, innermost last
 	replaced bool                     // a double may answer in the place of any function

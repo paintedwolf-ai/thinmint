@@ -180,9 +180,9 @@ func (w *walker) blockItems(n syntax.Node) *graph.Value {
 			case syntax.Branch, syntax.Loop, syntax.Try, syntax.Exit:
 				w.record(w.span(i))
 			}
-			w.fresh = fresh
+			w.fresh = firstGuard(i, fresh)
 			last = w.run(i)
-			w.fresh = nil
+			w.fresh = lengthGuard{}
 			fresh = w.freshBinding(i, last, fresh)
 			if at < len(items)-1 || !w.valued(n) {
 				w.dropped(i, last)

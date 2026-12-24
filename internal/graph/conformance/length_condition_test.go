@@ -53,7 +53,12 @@ func TestRows(t *testing.T) {
 		{"py nested alias", pyCase("rows = []; box = [rows]; collect(box[0].append)", empty), true, true},
 		{"py closure", pyCase("rows = []; collect(lambda x: rows.append(x))", empty), true, true},
 		{"py closure in guard", pyCase("rows = []", "collect(rows.append) and len(rows) != 0"), true, true},
+		{"py nested after escape", python("def test_rows():\n    rows = []\n    if collect(rows.append):\n        if len(rows) == 0: return\n        assert total() == 3\n"), true, true},
 		{"py alias observer", pyCase("items = []; rows = items; collect(items.append)", empty), true, true},
+		{"go fresh initializer", goCase("notify()", "rows := []int{}; "+empty), false, true},
+		{"go callback initializer", goCase("rows := []int{}", "collect(func(){ rows = append(rows, 1) }); "+empty), true, true},
+		{"go parallel assignment", goCase("rows, _ := []int{}, 2", empty), true, true},
+		{"py parallel assignment", pyCase("rows, other = [], 2", empty), true, true},
 		{"go captured rebinding", goCase("rows := []int{}; collect(func() { rows = append(rows, 1) })", empty), true, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -74,4 +79,22 @@ func TestRows(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLengthObserverKeepsConjunct(t *testing.T) {
+	x := lowered(t, python(`def test_rows():
+    rows = []
+    collect(on_item=rows.append)
+    assert len(rows) == 1 and rows[0] == 3
+    assert complete()
+`))
+	if len(x.Checks) != 3 || x.Checks[1].Line != 4 || x.Checks[2].Line != 5 {
+		t.Fatalf("expected length, element and subsequent checks: %+v", x.Checks)
+	}
+	for _, p := range x.Paths {
+		if slices.Equal(p.Checks, x.Checks) {
+			return
+		}
+	}
+	t.Fatal("no path reached both the element comparison and the check after it")
 }
