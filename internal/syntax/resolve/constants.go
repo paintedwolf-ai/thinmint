@@ -42,7 +42,7 @@ func (q evaluation) constant(n syntax.Node, busy map[syntax.Node]bool) (Constant
 		if n.One(syntax.PartTag).Valid() {
 			break
 		}
-		return q.joined(n, n.All(syntax.PartParts), busy)
+		return q.joined(n, "", n.All(syntax.PartParts), busy)
 	}
 	return Constant{}, false
 }
@@ -125,20 +125,19 @@ func (q evaluation) constantOperator(n syntax.Node, busy map[syntax.Node]bool) (
 		}
 		c.At = n
 		return c, true
-	case op == syntax.OpSub || op == syntax.OpMul:
+	case op == syntax.OpConcat || op == syntax.OpAdd && len(operands) != 2:
+		return q.joined(n, "", operands, busy)
+	case op == syntax.OpAdd || op == syntax.OpSub || op == syntax.OpMul:
 		return q.calculated(n, op, operands, busy)
-	case op == syntax.OpConcat || op == syntax.OpAdd:
-		if c, ok := q.calculated(n, op, operands, busy); ok {
-			return c, true
-		}
-		return q.joined(n, operands, busy)
 	}
 	return Constant{}, false
 }
 
-// calculated adds, subtracts or multiplies whole numbers. A result that does not
-// fit into 32 bits has no value here, and neither has one of a variable with a
-// stated type: it may be a small or unsigned one, in which the result wraps around.
+// calculated selects text addition from the first operand. Retrying the left
+// subtree as text after failed arithmetic doubles the work at every level.
+//
+// Whole numbers must fit in 32 bits. A variable with a stated type may
+// wrap earlier or be unsigned.
 func (q evaluation) calculated(n syntax.Node, op syntax.Operator, operands []syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
 	if len(operands) != 2 {
 		return Constant{}, false
@@ -147,7 +146,13 @@ func (q evaluation) calculated(n syntax.Node, op syntax.Operator, operands []syn
 	var of [2]int64
 	for i, operand := range operands {
 		c, ok := q.constant(operand, busy)
-		if !ok || c.sized || c.Literal.Type != "" || c.Literal.Form != "number" || c.Literal.Number != "integer" {
+		if !ok {
+			return Constant{}, false
+		}
+		if i == 0 && op == syntax.OpAdd && c.Literal.Form == "text" {
+			return q.joined(n, c.Literal.Value, operands[1:], busy)
+		}
+		if c.sized || c.Literal.Type != "" || c.Literal.Form != "number" || c.Literal.Number != "integer" {
 			return Constant{}, false
 		}
 		whole, err := strconv.ParseInt(c.Literal.Value, 10, 32)
@@ -170,8 +175,8 @@ func (q evaluation) calculated(n syntax.Node, op syntax.Operator, operands []syn
 	return out, true
 }
 
-func (q evaluation) joined(n syntax.Node, parts []syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
-	out := Constant{At: n, Literal: syntax.LiteralValue{Form: "text", Complete: true}}
+func (q evaluation) joined(n syntax.Node, prefix string, parts []syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
+	out := Constant{At: n, Literal: syntax.LiteralValue{Form: "text", Value: prefix, Complete: true}}
 	for _, p := range parts {
 		c, ok := q.constant(p, busy)
 		if !ok || c.Literal.Form != "text" {
