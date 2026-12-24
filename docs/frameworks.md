@@ -8,9 +8,14 @@ automatically in a scanned checkout. The report identifies the loaded set
 with `run.frameworks_digest`.
 
 Built-in rows for imported names apply to external declarations. When
-thinmint resolves a call to project code, it follows the local definition,
-even in the framework’s own repository. An explicitly supplied table can
-describe a local declaration with a distinct binding.
+thinmint resolves a call to project code, it uses the local definition.
+This also applies when scanning a framework's own repository. A framework
+may therefore have checks or dynamically registered tests that thinmint
+recognizes only in projects that import it as a dependency.
+
+A trusted table can describe local declarations under a new binding, such
+as a new member of a known module. It cannot reuse a built-in framework
+name, table filename or row binding to override the bundled interpretation.
 
 ## Example
 
