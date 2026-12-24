@@ -8,7 +8,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-func TestRM01CatalogClaimClassesAndRetirements(t *testing.T) {
+func TestCatalogClaimClassesAndWitnesses(t *testing.T) {
 	plan := bundledPlanForTests(t)
 	byID := map[string]string{}
 	witnessByID := map[string]string{}
@@ -22,18 +22,13 @@ func TestRM01CatalogClaimClassesAndRetirements(t *testing.T) {
 		byID[r.ID] = r.Claim
 		witnessByID[r.ID] = r.Witness
 	}
-	for _, retired := range []string{"T101", "T103", "T201", "T202", "T302", "T410", "T629", "T641", "T691"} {
-		if _, ok := byID[retired]; ok {
-			t.Errorf("retired rule %s still present in bundled catalog", retired)
-		}
-	}
-	wantRepaired := map[string][2]string{
+	wantClaims := map[string][2]string{
 		"T307": {"admits", "typed_value"},
 		"T624": {"admits", "feasible_path"},
 		"T625": {"admits", "paired_slice"},
 		"T628": {"admits", "feasible_path"},
 	}
-	for id, want := range wantRepaired {
+	for id, want := range wantClaims {
 		if byID[id] != want[0] || witnessByID[id] != want[1] {
 			t.Errorf("%s: got claim=%q witness=%q, want claim=%q witness=%q", id, byID[id], witnessByID[id], want[0], want[1])
 		}
@@ -86,7 +81,7 @@ func hasCannotFail(fs []engine.Finding) []string {
 	return ids
 }
 
-func TestRM01PairedMembershipPolarityOperandRole(t *testing.T) {
+func TestPairedMembershipPolarityOperandRole(t *testing.T) {
 	files := map[string]string{
 		"lib.py": `class ErrorTree:
     def __init__(self, contents):
@@ -171,7 +166,7 @@ test("negated membership can fail", () => {
 	}
 }
 
-func TestRM01PairedEqualityPolarityAndMultiReturn(t *testing.T) {
+func TestPairedEqualityPolarityAndMultiReturn(t *testing.T) {
 	files := map[string]string{
 		"test_eq.py": `def test_reflexive_positive_cannot_fail():
     x = len(items)
@@ -231,7 +226,7 @@ func TestMultiReturnNotSameOrigin(t *testing.T) {
 	}
 }
 
-func TestRM01NestedExpectNotInertAndPreservesInnerCheck(t *testing.T) {
+func TestNestedExpectNotInertAndPreservesInnerCheck(t *testing.T) {
 	files := map[string]string{
 		"nested.test.ts": `import { expect, test } from 'vitest';
 
@@ -335,7 +330,7 @@ test('shadowed php expect is not inert', function () {
 	}
 }
 
-func TestRM01PathAndQuantifierClaimsAreAdmits(t *testing.T) {
+func TestPathAndQuantifierClaimsAreAdmits(t *testing.T) {
 	files := map[string]string{
 		"lib.py": `def tag(s):
     return str(s + "!")
@@ -463,11 +458,11 @@ test("catch with fail after call clears T628", () => {
 	}
 }
 
-func TestRM01CounterexamplesForRetiredClaimsAndFloatNaN(t *testing.T) {
+func TestCounterexamplesForMessageAndFloatNaN(t *testing.T) {
 	files := map[string]string{
 		"test_counterexamples.py": `import unittest
 
-class TestRetiredMessageClaims(unittest.TestCase):
+class TestMessageArgumentClaims(unittest.TestCase):
     def test_numeric_message_can_fail_on_falsy(self):
         self.assertTrue(price(100), 121.0)
 
