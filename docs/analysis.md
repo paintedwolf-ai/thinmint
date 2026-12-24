@@ -131,7 +131,7 @@ First express the relationship in the [predicate library](../predicates) using e
 
 ## What qualifies as evidence
 
-**A replaceable result.** For a numeric boundary check, thinmint looks for the result of a resolved production operation. It requires more than one accepted value and replays a proposed constant against compatible, directly modeled checks of that definition in the same file. Replacing an assertion predicate with true, or replacing a length operator with a convenient number, would test the assertion machinery itself. Neither is evidence for T633. The analysis cannot establish what other files or unsupported checks require.
+**A replaceable result.** For a numeric boundary check, thinmint looks for the result of a resolved production operation. It requires more than one accepted value and replays a proposed constant against checks in the same file that use a result of that definition as a direct operand. A conditional check or an operand that cannot be replayed prevents this claim, even when the result appears on the expected side. Replacing an assertion predicate with true, or replacing a length operator with a convenient number, would test the assertion machinery itself. Neither is evidence for T633. The analysis cannot establish what other files or unsupported checks require.
 
 **An independent check.** An echo observation replays the input against other modeled checks on that result, including aliases. An unrelated assertion need not disprove the echo. An independent equality on the same value can. Implication requires a complete test and a shared state between checks. Writes and potentially effectful calls invalidate that comparison.
 
