@@ -7,11 +7,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -1134,6 +1136,12 @@ public class CartTest {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, isWaiting := language.WaitingFor("CartTest.java"); isWaiting {
+		if len(rep.Groups) != 0 || !slices.ContainsFunc(rep.Run.Warnings, func(w string) bool { return strings.Contains(w, "not supported yet") }) {
+			t.Fatalf("waiting Java surface expected 0 groups and 'not supported yet' warning, got groups=%d warnings=%v", len(rep.Groups), rep.Run.Warnings)
+		}
+		return
+	}
 	seen := map[string]*engine.Witness{}
 	for _, g := range rep.Groups {
 		for _, f := range g.Findings {
@@ -1286,6 +1294,12 @@ public class BoxTest {
 	baseRep, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, isWaiting := language.WaitingFor("BoxTest.java"); isWaiting {
+		if len(baseRep.Groups) != 0 || !slices.ContainsFunc(baseRep.Run.Warnings, func(w string) bool { return strings.Contains(w, "not supported yet") }) {
+			t.Fatalf("waiting Java surface expected 0 groups and 'not supported yet' warning, got groups=%d warnings=%v", len(baseRep.Groups), baseRep.Run.Warnings)
+		}
+		return
 	}
 	var baseID string
 	for _, g := range baseRep.Groups {
@@ -1946,6 +1960,12 @@ test("local shadow after declaration", () => {
 		}
 	}
 	if !positiveGrounded {
+		if _, isWaiting := language.WaitingFor("totals.test.js"); isWaiting {
+			if len(rep.Groups) != 0 || !slices.ContainsFunc(rep.Run.Warnings, func(w string) bool { return strings.Contains(w, "not supported yet") }) {
+				t.Fatalf("waiting JS surface expected 0 groups and 'not supported yet' warning, got groups=%d warnings=%v", len(rep.Groups), rep.Run.Warnings)
+			}
+			return
+		}
 		t.Fatalf("expected positive imported totals test to ground a sibling recommendation (non-vacuous control); groups=%+v", rep.Groups)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
 
 func t621Findings(r *engine.Report) []engine.Finding {
@@ -32,9 +33,9 @@ func TestPathClaimsSurviveUnrelatedUnknownCalls(t *testing.T) {
 		assumed                          string
 	}
 	surfaces := []surface{
-		{"rows_test.go", "package p\nimport \"testing\"\nfunc TestRows(t *testing.T) {\n\t%s\n\trows := fetch()\n\t%s\n\tfor _, row := range rows {\n\t\t%s\n\t\tif row == nil { t.Fatal() }\n\t}\n}\n",
+		{"rows_test.go", "package p\nimport (\n\t\"os\"\n\t\"testing\"\n)\nfunc fetch() []string { return os.Args[1:] }\nfunc TestRows(t *testing.T) {\n\t%s\n\trows := fetch()\n\t%s\n\tfor _, row := range rows {\n\t\t%s\n\t\tif row == \"\" { t.Fatal() }\n\t}\n}\n",
 			`prepare(t, "start")`, `inspect(rows)`, `inspect(row)`, "alias := rows; inspect(alias)", "if len(rows) == 0 { t.Fatal() }", "prepare"},
-		{"test_rows.py", "def test_rows():\n    %s\n    rows = fetch()\n    %s\n    for row in rows:\n        %s\n        assert row.valid()\n",
+		{"test_rows.py", "import sys\ndef fetch():\n    return sys.argv[1:]\ndef test_rows():\n    %s\n    rows = fetch()\n    %s\n    for row in rows:\n        %s\n        assert row\n",
 			`setup("start")`, `inspect(rows)`, `inspect(row)`, "alias = rows; inspect(alias)", "assert len(rows) > 0", "setup"},
 		{"rows.rs", "#[test]\nfn rows() {\n    %s;\n    let rows = fetch();\n    %s;\n    for row in rows {\n        %s;\n        assert!(row.valid());\n    }\n}\n",
 			`setup(1)`, `inspect(&rows)`, `inspect(&row)`, "let alias = &rows; inspect(alias)", "assert_ne!(rows.len(), 0)", "setup"},
@@ -48,6 +49,16 @@ func TestPathClaimsSurviveUnrelatedUnknownCalls(t *testing.T) {
 			return map[string]string{s.path: fmt.Sprintf(s.file, before, after, inside)}
 		}
 		noop := map[string]string{"go": "_ = 0", "py": "pass", "rs": "let _ = 0", "js": "void 0", "ts": "void 0", "tsx": "void 0"}[strings.TrimPrefix(s.path[strings.LastIndex(s.path, "."):], ".")]
+		if _, isWaiting := language.WaitingFor(s.path); isWaiting {
+			r := lossScan(t, nil, build(s.opaque, noop, noop))
+			if len(r.Groups) != 0 {
+				t.Fatalf("%s: waiting surface must emit 0 groups, got %+v", s.path, r.Groups)
+			}
+			if !slices.ContainsFunc(r.Run.Warnings, func(w string) bool { return strings.Contains(w, "not supported yet") }) {
+				t.Fatalf("%s: expected 'not supported yet' warning, got %v", s.path, r.Run.Warnings)
+			}
+			continue
+		}
 		cases := []struct {
 			name  string
 			files map[string]string
@@ -75,9 +86,10 @@ func TestPathClaimsSurviveUnrelatedUnknownCalls(t *testing.T) {
 // A loop inside an unknown context manager gets no path claim, and a
 // declaration unknown withholds everything.
 func TestWiderUnknownsWithholdPathClaims(t *testing.T) {
-	weak := "def test_rows():\n    rows = fetch()\n    for row in rows:\n        assert row.valid()\n"
-	managed := "def test_rows():\n    with opened():\n        rows = fetch()\n        for row in rows:\n            assert row.valid()\n"
-	rows := "import pytest\n@pytest.mark.parametrize('n', SOURCE)\ndef test_rows(n):\n    rows = fetch(n)\n    for row in rows:\n        assert row.valid()\n"
+	head := "import sys\ndef fetch(*args):\n    return sys.argv[1:]\n"
+	weak := head + "def test_rows():\n    rows = fetch()\n    for row in rows:\n        assert row\n"
+	managed := head + "def test_rows():\n    with opened():\n        rows = fetch()\n        for row in rows:\n            assert row\n"
+	rows := "import pytest\n" + head + "@pytest.mark.parametrize('n', SOURCE)\ndef test_rows(n):\n    rows = fetch(n)\n    for row in rows:\n        assert row\n"
 	if len(t621Findings(lossScan(t, nil, map[string]string{"test_rows.py": weak}))) == 0 {
 		t.Fatal("control lost T621")
 	}
