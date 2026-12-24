@@ -490,11 +490,11 @@ func (p *Program) TestWrites(bodies []syntax.Node) (map[Binding]bool, bool) {
 			out[b] = true
 		}
 		for _, b := range t.Reads {
-			if b.Scope.Kind() != syntax.Module || !q.fileOf(b.Scope).tests() {
+			if b.Scope.Kind() != syntax.Module && b.Scope.Kind() != syntax.Class {
 				continue
 			}
 			for _, d := range q.declarations(b) {
-				if d.kind == function {
+				if d.kind == function && q.fileOf(d.node).tests() {
 					bodies = append(bodies, d.node)
 				}
 			}
