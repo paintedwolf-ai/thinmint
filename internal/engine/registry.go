@@ -84,7 +84,7 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "exit_kind", "Exit", "ExitKind")
 	add(FactClassPrimitive, "unconditional_exit exit_caught", "Exit")
 	add(FactClassPrimitive, "precedes_in_region exit_check", "Exit", "Check")
-	add(FactClassPrimitive, "on_modeled_path all_paths_exit_before runs_in_other_case", "Test", "Check")
+	add(FactClassPrimitive, "on_modeled_path all_paths_exit_before runs_on_sibling_row", "Test", "Check")
 	add(FactClassPrimitive, "checks_nothing_on", "Test", "Path")
 	add(FactClassPrimitive, "modeled_check", "Check")
 
@@ -215,7 +215,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("exit_check", qEarly, "Throw exit originated from the given assertion check.", "never")
 	doc("precedes_in_region", qEarly, "Control-flow exit precedes the check within its region or an enclosing active region.", "check owner is missing")
 	doc("on_modeled_path", qEarly, "Check executes on at least one modeled control-flow path before any construct unknown.", "body control flow is incomplete, no paths are modeled, or whether a path gets to the check is not known")
-	doc("runs_in_other_case", qEarly, "Another test case or sibling row in the file executes a check at the same source span on a successful modeled path.", "a sibling row of the same declaration was not read")
+	doc("runs_on_sibling_row", qEarly, "Another row of the same test declaration executes a check at the same source span on a successful modeled path.", "a sibling row of the same declaration was unread or has an unknown or merged path")
 	doc("all_paths_exit_before", qEarly, "Every modeled control-flow path terminates via return, fail, skip, or uncaught throw before the check.", "body control flow is incomplete, no paths are modeled, any path is unknown, or a path gets to the check only if an unresolved call throws")
 	doc("checks_nothing_on", qEarly, "No check runs on the control-flow path.", "the path is unknown or merged, or an unknown call on it gets a value that a check could be about")
 	doc("modeled_check", qEarly, "Check is lowered to a modeled non-inert assertion rather than an unmodeled condition.", "check is an unmodeled condition or inert")

@@ -222,18 +222,30 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return truth(onPath)
-		case "runs_in_other_case":
+		case "runs_on_sibling_row":
 			chk, _ := other.(*graph.Check)
 			if chk == nil || chk.Span.Path == "" {
 				return query.False
 			}
-			unreadSibling := false
-			for _, sib := range a.fileTests {
-				if sib == nil || sib == v || sib.Skipped {
+			if a.siblingRows == nil {
+				a.siblingRows = map[graph.Span][]*graph.Test{}
+				for _, ft := range a.fileTests {
+					if ft != nil {
+						a.siblingRows[ft.Span] = append(a.siblingRows[ft.Span], ft)
+					}
+				}
+			}
+			rows := a.siblingRows[v.Span]
+			if len(rows) <= 1 {
+				return query.False
+			}
+			uncertain := false
+			for _, sib := range rows {
+				if sib == v || sib.Skipped {
 					continue
 				}
-				if sib.Span == v.Span && sib.Cost.Unread {
-					unreadSibling = true
+				if sib.Cost.Unread {
+					uncertain = true
 					continue
 				}
 				for _, sc := range sib.Checks {
@@ -244,20 +256,22 @@ func (a *arena) fact(name string, x []any) query.Truth {
 						if !slices.Contains(p.Checks, sc) {
 							continue
 						}
-						failed := false
-						for _, ex := range p.Exits {
-							if (ex.Kind == "fail" && !ex.Caught) || ex.Kind == "skip" {
-								failed = true
-								break
-							}
+						if p.Unknown || p.Merged {
+							uncertain = true
+							continue
 						}
-						if !failed {
+						if sib.IsPathSuccessful(p) {
 							return query.True
 						}
 					}
 				}
+				for _, p := range sib.Paths {
+					if p.Unknown || p.Merged {
+						uncertain = true
+					}
+				}
 			}
-			if unreadSibling {
+			if uncertain {
 				return query.Unknown
 			}
 			return query.False
