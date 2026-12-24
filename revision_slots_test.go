@@ -76,3 +76,46 @@ def size(): return 1,3,3
 		t.Errorf("missing %v", want)
 	}
 }
+
+func TestRemovedCheckAfterResultRename(t *testing.T) {
+	files := func(first, second string, keep bool) map[string]string {
+		check := ""
+		if keep {
+			check = "if scale(3) != 6 { t.Fatal() }"
+		}
+		return map[string]string{
+			"dims.go": `package dims
+func bounds(n int) (int,int) { return n,n+1 }
+func scale(n int) int { return n*2 }
+`,
+			"dims_test.go": fmt.Sprintf(`package dims
+import "testing"
+func TestBounds(t *testing.T) {
+    %s, %s := bounds(4)
+    if %s != 4 { t.Fatal() }
+    if %s != 5 { t.Fatal() }
+    %s
+}
+`, first, second, first, second, check),
+		}
+	}
+	for _, tc := range []struct {
+		first, second string
+		keep          bool
+	}{
+		{"low", "high", false},
+		{"high", "low", false},
+		{"high", "low", true},
+	} {
+		r := scanRevisions(t, files("low", "high", true), files(tc.first, tc.second, tc.keep), "T504")
+		if tc.keep {
+			if hasRule(r, "T504") {
+				t.Fatal("renaming both results did not remove a check")
+			}
+			continue
+		}
+		if len(r.Groups) != 1 || len(r.Groups[0].Findings) != 1 || !hasRelatedSpan(&r.Groups[0].Findings[0], "dims_test.go", 7) {
+			t.Errorf("%s, %s: expected only the removed scale check, got %v", tc.first, tc.second, r.Groups)
+		}
+	}
+}
