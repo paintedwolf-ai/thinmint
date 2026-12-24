@@ -87,7 +87,8 @@ func (m *maker) expression(at syntax.Node, name string, args ...*graph.Value) *g
 func (m *maker) literal(n syntax.Node, l syntax.LiteralValue) *graph.Value {
 	v := m.made(n, l.Form)
 	v.Type = l.Form
-	if !l.Complete {
+	// The coefficient of an imaginary literal is not its real value.
+	if !l.Complete || l.Number == "imaginary" {
 		v.Unknown = true
 		return v
 	}
