@@ -4,12 +4,10 @@ pairs:
   rule: T409
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
   unknown:
     expect: [unknown]
-    fails: LC07
 -- py/positive/prod.py --
 def compute(x):
     return x + 1
