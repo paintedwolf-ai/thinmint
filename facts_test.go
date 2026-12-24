@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -462,22 +463,6 @@ final class SampleTest extends TestCase {
 `,
 		},
 		{
-			lang: "swift",
-			path: "SampleTests.swift",
-			test: "SampleTests.testSample",
-			src: `import XCTest
-
-final class SampleTests: XCTestCase {
-    func compute() -> Int { return 3 }
-
-    func testSample() {
-        let got = compute()
-        XCTAssertEqual(got, 3)
-    }
-}
-`,
-		},
-		{
 			lang: "cpp",
 			path: "sample_test.cpp",
 			test: "SampleSuite.Basic",
@@ -510,9 +495,30 @@ TEST(SampleSuite, Basic) {
 	}
 
 	initFactTestRepo(t, files)
+	plan := bundledPlanForTests(t)
+	waiting := map[string]string{}
+	for _, w := range language.Waiting() {
+		waiting[w.Name] = w.Reason
+	}
 
 	for _, s := range surfaces {
 		t.Run(s.lang, func(t *testing.T) {
+			if reason, isWaiting := waiting[s.lang]; isWaiting {
+				if _, err := engine.InspectFacts(engine.Options{}, s.path+"::"+s.test, "", ""); err == nil {
+					t.Fatalf("%s: waiting surface (%s) must not be analyzed by InspectFacts", s.lang, reason)
+				}
+				scanRep, err := engine.Scan(plan, engine.Options{Paths: []string{s.path}})
+				if err != nil {
+					t.Fatalf("%s: Scan failed: %v", s.lang, err)
+				}
+				if len(scanRep.Groups) != 0 {
+					t.Fatalf("%s: waiting surface must emit 0 finding groups, got %d", s.lang, len(scanRep.Groups))
+				}
+				if !slices.ContainsFunc(scanRep.Run.Warnings, func(w string) bool { return strings.Contains(w, "not supported yet") }) {
+					t.Fatalf("%s: expected 'not supported yet' warning for waiting surface, got %v", s.lang, scanRep.Run.Warnings)
+				}
+				return
+			}
 			rep, err := engine.InspectFacts(engine.Options{}, s.path+"::"+s.test, "", "")
 			if err != nil {
 				t.Fatalf("%s (%s::%s): %v", s.lang, s.path, s.test, err)

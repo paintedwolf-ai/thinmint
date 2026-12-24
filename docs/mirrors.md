@@ -14,7 +14,7 @@ and a dependence of the returned expression on a bound argument. The
 tree with the reference after binding arguments and local assignments.
 `Operation.returned` points to the expression in the implementation.
 
-Go, Python, JavaScript, TypeScript, TSX and Rust share this relation.
+Go and Python share this relation.
 The comparison requires a pure, total, straight-line summary and a single
 result. It supports literal scalar leaves and the modeled operators
 `+`, `-`, `*`, `==` and `!=`, up to 16 levels and 256 visits. It preserves
@@ -32,15 +32,12 @@ response to the expected operand. Calling `stub("blue")` and expecting
 `"blue"` offers no such evidence if the configured response is `"red"`.
 
 Supported forms include Python `stub.return_value = value` and
-`Mock(return_value=value)` or `MagicMock(return_value=value)`, and direct
-JavaScript, TypeScript and TSX `mockReturnValue` and `mockResolvedValue`
-setups including `vi.fn()` and `jest.fn()` chains. Promise responses require
-an explicit awaited observation. Direct local aliases share configuration.
-Rebinding, divergent branch setups, writes and opaque calls can invalidate
-the link.
+`Mock(return_value=value)` or `MagicMock(return_value=value)`. Direct local
+aliases share configuration. Rebinding, divergent branch setups, writes and
+opaque calls can invalidate the link.
 
-These adapters model the named APIs under their ordinary framework
+These tables model the named APIs under their ordinary framework
 semantics. They cannot verify runtime monkey-patching, side effects hidden
 in an external fixture or custom classes with the same APIs. Nested receiver
-paths, queued responses, Go mock generators and Rust mocking macros have
-no configured-response adapter.
+paths, queued responses and Go mock generators have no configured-response
+model.

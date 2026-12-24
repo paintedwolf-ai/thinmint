@@ -179,6 +179,7 @@ type about struct {
 	record   bool          // a literal of a structure
 	sized    *extents      // how many elements it has, though they may have changed
 	results  []syntax.Node // the types that the function declares for each result
+	element  syntax.Node   // the declared element type of a list or array
 	ordered  bool          // every two values of its type have an order
 	runs     *closure
 	class    syntax.Node

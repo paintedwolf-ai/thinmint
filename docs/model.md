@@ -4,7 +4,7 @@ Every adapter lowers inert source into a small set of primitive entities and rel
 
 > **Status boundary (target model vs. current implementation)**
 >
-> - **Implemented today**: `internal/graph` lowers tests into `Test`, `Check`, `Region`, `Exit`, `FlowEdge`, `Unknown`, `Path`, `Loop`, `LoopVisit`, `Value`, `Operation`, and `Effect` (plus engine-constructed `Slice`, `ConstraintObservation`, `Family`, `Case`, `CasePair`, `Loss`, and `Change`). Every live fact in [internal/engine/registry.go](../internal/engine/registry.go) is explicitly classified as `primitive`, `derivable`, or `replay` with no default fallback, enforced by `ValidateRegistryClasses`. Direct value-flow (`FlowEdge`, `flow_kind`, `flows_to`), testing-handle role (`testing_handle`), first-class `Unknown` entities (`unknown_extent`, `unknown_reaches`), region/exit primitives (`Region`, `Exit`, `region_kind`, `settled`, `block_region`, `region_encloses`, `exit_kind`, `unconditional_exit`, `exit_caught`, `precedes_in_region`), check operators/variants (`check_operator`, `check_variant`), and atomic value/quantifier primitives back the YAML predicates `value.depends_on`, `check.presence`, `check.boundary`, `check.ordering`, `check.membership`, `check.positive_constant`, `check.universal`, `check.empty_input`, `check.reachable`, `check.idle`, `check.broad_failure`, `check.competing_failure`, `check.ambiguous_failure`, and `test.reached`.
+> - **Implemented today**: `internal/graph` lowers tests into `Test`, `Check`, `Region`, `Exit`, `FlowEdge`, `Unknown`, `Path`, `Loop`, `LoopVisit`, `Value`, `Operation`, and `Effect` (plus engine-constructed `Slice`, `ConstraintObservation`, `Family`, `Case`, `CasePair`, `Loss`, and `Change`). Every live fact in [internal/engine/registry.go](../internal/engine/registry.go) is explicitly classified as `primitive`, `derivable`, or `replay` with no default fallback, enforced by `ValidateRegistryClasses`. Direct value-flow (`FlowEdge`, `flow_kind`, `flows_to`), testing-handle role (`testing_handle`), first-class `Unknown` entities (`unknown_extent`, `unknown_reaches`), region/exit primitives (`Region`, `Exit`, `region_kind`, `block_region`, `region_encloses`, `exit_kind`, `unconditional_exit`, `exit_caught`, `precedes_in_region`), check operators/variants (`check_operator`, `check_variant`), and atomic value/quantifier primitives back the YAML predicates `value.depends_on`, `check.presence`, `check.boundary`, `check.ordering`, `check.membership`, `check.positive_constant`, `check.universal`, `check.empty_input`, `check.reachable`, `check.idle`, `check.broad_failure`, `check.competing_failure`, `check.ambiguous_failure`, and `test.reached`.
 > - **Retained Go derivations**: 10 `derivable` facts remain in Go where case comparison, dependency proofs over several checks, or tolerance arithmetic cannot be expressed cleanly without speculative query-language extensions.
 
 ## Core Entities
@@ -39,15 +39,14 @@ Total live registered facts: **98** (`75` primitive + `11` derivable + `12` repl
 
 ### Complete Live Registry Inventory
 
-#### 1. Primitive Facts (75)
+#### 1. Primitive Facts (74)
 
 | Fact | Signature | Unknown Semantics |
 | --- | --- | --- |
 | `same` | `(T, T)` | Never `unknown` (pointer/node identity) |
 | `contains` | `([]T, T)` | `true` if present; `false` if absent (collection incompleteness handled by quantifiers) |
-| `region_kind` | `(Region, RegionKind)` | Never `unknown` (`body`/`branch`/`loop`/`handler`/`cleanup`/`expected_failure`/`detached`/`uninvoked`) |
-| `settled` | `(Region)` | Never `unknown` (`Region.Settled`) |
-| `block_region` | `(Region)` | Never `unknown` (`Region.Block`) |
+| `region_kind` | `(Region, RegionKind)` | `unknown` when `Region.MayBe == kind`; otherwise `Region.Kind == kind` (`body`/`branch`/`loop`/`handler`/`cleanup`/`expected_failure`/`detached`/`uninvoked`) |
+| `block_region` | `(Region)` | Never `unknown` (`Region.Variant == "block"`) |
 | `region_encloses` | `(Region, Check)` | `true` if `Check` lies in `Region` or a descendant region without crossing `handler`/`cleanup`; `unknown` if check owner is missing |
 | `exit_kind` | `(Exit, ExitKind)` | Never `unknown` (`return`/`fail`/`skip`/`throw`/`break`/`continue`) |
 | `unconditional_exit` | `(Exit)` | Never `unknown` (`Exit.Unconditional`) |

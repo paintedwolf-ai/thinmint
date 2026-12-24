@@ -4,10 +4,8 @@ pairs:
   rule: production
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
-    fails: LC07
   unknown:
     expect: [clear, unknown]
 -- rs/positive/Cargo.toml --

@@ -4,10 +4,8 @@ pairs:
   rule: T409
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
-    fails: LC07
     waits: "after the switch: the full meaning of recover"
   unknown:
     expect: [unknown]

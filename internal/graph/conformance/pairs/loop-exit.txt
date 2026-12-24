@@ -14,7 +14,6 @@ pairs:
     expect: [match]
   control:
     expect: [clear]
-    fails: LC07
   unknown:
     expect: [clear, unknown]
 -- py/positive/prod.py --

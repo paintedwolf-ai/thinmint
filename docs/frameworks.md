@@ -42,6 +42,5 @@ for examples of expected failures and lenient marks.
 
 ## Structure that stays in code
 
-Adapters resolve imports, receivers, handles, callbacks and macro operands.
-They also interpret control flow such as [Tape completion](web.md#tape).
+Adapters resolve imports, receivers, handles, callbacks and control flow.
 Changing a table alone cannot teach an adapter to parse a new construct.

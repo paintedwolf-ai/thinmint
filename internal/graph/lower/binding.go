@@ -136,7 +136,10 @@ func (w binder) remove(t syntax.Node) {
 		return
 	}
 	o = w.pointee(o)
-	w.element(o, w.all(t.All(syntax.PartKeys)))
+	keys := w.all(t.All(syntax.PartKeys))
+	if t.Kind() == syntax.Index {
+		w.element(o, keys)
+	}
 	spread{&w.state}.mutated(o)
 }
 

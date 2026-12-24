@@ -5,7 +5,6 @@ pairs:
   target: "a.test.tsx::runs"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
   unknown:
@@ -16,7 +15,6 @@ pairs:
   target: "a.test.ts::runs"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
   unknown:
@@ -27,7 +25,6 @@ pairs:
   target: "tests/a_test.cpp::runs"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
   unknown:
