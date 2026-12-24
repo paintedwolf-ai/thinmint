@@ -1,11 +1,6 @@
 package conformance_test
 
-import (
-	"slices"
-	"testing"
-
-	"github.com/paintedwolf-ai/thinmint/internal/graph"
-)
+import "testing"
 
 func TestSubtestRegistrationOwnership(t *testing.T) {
 	const register = `import "testing"
@@ -118,7 +113,7 @@ func TestCallbackRegistration(t *testing.T) {
 		{"unused", "_ = check", false, false},
 		{"escaped", "submit(check)", false, true},
 		{"conditional", "if testing.Short() { check() }", true, false},
-		{"both", "submit(check); check()", true, false},
+		{"both", "submit(check); check()", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, err := readCore(golang(`import "testing"
@@ -145,11 +140,15 @@ func rate() int { return 2 }
 			} else if len(tests) != 1 {
 				t.Fatalf("unexpected child: %v", tests)
 			}
-			open := slices.ContainsFunc(tests[0].Unknowns, func(u *graph.Unknown) bool {
-				return u.Site.Line == 7 && u.Extent == graph.CallExtent && u.MayCheck
-			})
-			if open != tc.open {
-				t.Errorf("uncertainty at the registration: %v, want %v", open, tc.open)
+			parent := tests[0]
+			if len(parent.Paths) == 0 {
+				t.Fatal("missing parent path")
+			}
+			for _, path := range parent.Paths {
+				empty, known := parent.ChecksNothingOn(path)
+				if known == tc.open || known && !empty {
+					t.Errorf("checks nothing on parent path: empty=%v, known=%v, want open=%v", empty, known, tc.open)
+				}
 			}
 		})
 	}
