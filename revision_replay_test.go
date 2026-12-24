@@ -155,16 +155,28 @@ func TestDeletedComparison(t *testing.T) {
 func TestRemovedChecksOnRetainedResult(t *testing.T) {
 	base, after := map[string]string{}, map[string]string{}
 	for i, files := range []map[string]string{base, after} {
-		files["amount.go"] = "package p\nfunc amount(n int) int { return n+1 }\nfunc render() string { return \"good\" }\n"
-		files["amount.py"] = "def amount(n): return n+1\ndef render(): return \"good\"\n"
+		files["amount.go"] = `package p
+func amount(n int) int { return n+1 }
+type quote struct{ units int; unit string }
+func Quote(n int) quote { return quote{n, "kg"} }
+func (q quote) total() int { return q.units }
+`
+		files["amount.py"] = `def amount(n): return n+1
+class Quote:
+    def __init__(self, n):
+        self.units = n
+        self.unit = "kg"
+    def total(self): return self.units
+`
 		goTest := "package p\nimport \"testing\"\n"
-		pyTest := "from amount import amount, render\n"
+		pyTest := "from amount import amount, Quote\n"
 		for _, tc := range []struct{ name, result, removed, retained string }{
 			{"Duplicate", "amount(1)", "x == 2", "x == 2"},
 			{"Implied", "amount(1)", "x > 0", "x == 2"},
 			{"Alias", "amount(1)", "a == 2", "x == 2"},
-			{"Repeat", "amount(1)", "amount(1) == 2", "x == 2"},
-			{"Length", "render()", "len(x) == 4", `x == "good"`},
+			{"Property", "Quote(2)", `x.unit == "kg"`, "x.units == 2"},
+			{"Unrelated", "Quote(2)", "amount(2) == 3", "x.units == 2"},
+			{"Receiver", "Quote(2)", "Quote(3).total() == 3", "x.total() == 2"},
 			{"Mixed", "amount(1)", "amount(2) == 3", "x == 2"},
 			{"Interval", "amount(1)", "x < 9", "x > 1"},
 		} {
@@ -190,10 +202,14 @@ func TestRemovedChecksOnRetainedResult(t *testing.T) {
 			[]string{"    assert x is not None\n", ""}[i] + "    assert x == 2\n"
 	}
 	r := scanRevisions(t, base, after, "T501", "T504", "T653")
-	if r.Run.Tests != 15 || r.Run.Checks != 15 || r.Run.Unresolved != 0 {
+	if r.Run.Tests != 17 || r.Run.Checks != 17 || r.Run.Unresolved != 0 {
 		t.Fatalf("tests=%d checks=%d unresolved=%d", r.Run.Tests, r.Run.Checks, r.Run.Unresolved)
 	}
-	want := map[string]string{"TestInterval": "T653", "test_interval": "T653", "TestMixed": "T504", "test_mixed": "T504"}
+	want := map[string]string{"TestInterval": "T653", "test_interval": "T653"}
+	for _, name := range []string{"Property", "Unrelated", "Receiver", "Mixed"} {
+		want["Test"+name] = "T504"
+		want["test_"+strings.ToLower(name)] = "T504"
+	}
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {
 			if want[g.Test] != f.Rule.ID || f.Witness == nil {
