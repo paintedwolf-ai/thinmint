@@ -168,13 +168,9 @@ func (c call) perform() *graph.Value {
 	case known.runs != nil && c.replaced && !functionAround(known.runs.node.Parent()).Valid():
 		return c.unresolved("a double may answer this call")
 	case known.runs != nil:
-		// A method called by a stored name keeps its receiver from selection.
-		fn := known.runs
-		if callee.Valid() && callee.Kind() == syntax.Name && fn.node.One(syntax.PartReceiver).Valid() {
-			c.receiver = fn.self
-			if c.receiver == nil && slices.ContainsFunc(c.summary(fn.node).changes, func(x changing) bool { return x.of == itself }) {
-				c.unknown(unknown{reason: "the receiver of a method that can write", at: c.at, extent: graph.DeclarationExtent})
-			}
+		fn := c.bindReceiver(callee, known.runs)
+		if fn == nil {
+			return c.unresolved("the explicit receiver of a method expression is unknown")
 		}
 		from := len(c.test.Operations)
 		v := c.apply(fn)
@@ -193,6 +189,32 @@ func (c call) perform() *graph.Value {
 		return nil
 	}
 	return c.unresolved("unresolved call")
+}
+
+// bindReceiver puts a method value and a method expression in the same
+// calling convention before binding parameters or applying a summary.
+func (c *call) bindReceiver(callee syntax.Node, fn *closure) *closure {
+	if !callee.Valid() || !fn.node.One(syntax.PartReceiver).Valid() {
+		return fn
+	}
+	if callee.Kind() == syntax.Name {
+		c.receiver = fn.self
+		if c.receiver == nil && slices.ContainsFunc(c.summary(fn.node).changes, func(x changing) bool { return x.of == itself }) {
+			c.unknown(unknown{reason: "the receiver of a method that can write", at: c.at, extent: graph.DeclarationExtent})
+		}
+	}
+	if c.receiver == nil || c.receiver.Kind != "type" {
+		return fn
+	}
+	if len(c.arguments) == 0 || c.arguments[0].spread || c.arguments[0].value == nil {
+		return nil
+	}
+	// A stored expression can be called again with a different receiver.
+	bound := *fn
+	c.receiver = c.pointee(c.arguments[0].value)
+	bound.self = c.receiver
+	c.arguments = c.arguments[1:]
+	return &bound
 }
 
 // apply uses the summary of a function where it says all that the test can
