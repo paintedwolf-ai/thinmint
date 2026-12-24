@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"html"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -198,7 +199,7 @@ rules:
 	if code != 1 {
 		t.Fatalf("--rule G_HIGH_NONGATED must NOT suppress G_MED gate blocker, got exit %d", code)
 	}
-	if !strings.Contains(mdOut, "### Gate failures") || !strings.Contains(mdOut, "G_MED") {
+	if !strings.Contains(mdOut, "### Gate failures") || !strings.Contains(html.UnescapeString(mdOut), "G_MED") {
 		t.Fatalf("expected markdown output to explain hidden G_MED gate blocker, got:\n%s", mdOut)
 	}
 
@@ -290,6 +291,9 @@ rules:
 		code, out, stderr := runBinary(t, bin, repo, "scan", "--rules-file", rulesPath, "--gate", "--format", fmtName)
 		if code != 0 {
 			t.Fatalf("format=%s: incomplete declaration must NOT fail --gate, got exit %d stderr=%s", fmtName, code, stderr)
+		}
+		if fmtName == "markdown" {
+			out = html.UnescapeString(out)
 		}
 		if !strings.Contains(out, "G_INC") {
 			t.Fatalf("format=%s: expected local G_INC finding to stay visible, got:\n%s", fmtName, out)
