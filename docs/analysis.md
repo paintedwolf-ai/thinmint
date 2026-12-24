@@ -65,7 +65,6 @@
 | T661 Membership in the iterated collection | yes | yes |
 | T681 Repeating one element satisfies the checks | yes | yes |
 | T701 Result and fields checked only by type | no: no modeled dynamic type check | yes |
-| T702 Only execution is checked | yes | yes |
 | T703 Strongest check is presence, type or size | yes | yes |
 <!-- END GENERATED: thinmint languages --format markdown -->
 
