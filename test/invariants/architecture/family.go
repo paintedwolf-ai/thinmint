@@ -15,6 +15,7 @@ import (
 )
 
 var allowedCheckFields = map[string]bool{
+	"Comparison":       true,
 	"CallSite":         true,
 	"Fatal":            true,
 	"Caught":           true,

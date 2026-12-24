@@ -1,0 +1,116 @@
+package main
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
+)
+
+// A case that passes the new comparison still has to reach the end of the test.
+func TestChangedResultConsumers(t *testing.T) {
+	base, current := map[string]string{}, map[string]string{}
+	type change struct{ rule, consumer string }
+	want := map[string]change{}
+	for kind, old := range map[string]string{"Exact": "== 2", "Bound": "> 0"} {
+		for name, reader := range map[string]string{
+			"Divisor": "4 / x", "Remainder": "4 % x", "Later": "4 / x", "Numerator": "x / 2", "Separate": "4 / score(3)",
+		} {
+			id := kind + name
+			dir := strings.ToLower(id) + "/"
+			rule := "T501"
+			if kind == "Bound" {
+				rule = "T653"
+			}
+			want["Test"+id], want["test_"+strings.ToLower(id)] = change{rule, name}, change{rule, name}
+			for cond, files := range map[string]map[string]string{old: base, ">= 0": current} {
+				pre, post := "    _ = "+reader+"\n", ""
+				if name == "Later" {
+					pre, post = post, pre
+				}
+				files[dir+"prod.go"] = "package score\nfunc score(n int) int { return n+1 }\n"
+				files[dir+"prod_test.go"] = "package score\nimport \"testing\"\nfunc Test" + id + "(t *testing.T) {\n    x := score(1)\n" + pre + "    if !(x " + cond + ") { t.Fatal() }\n" + post + "}\n"
+				files[dir+"prod.py"] = "def score(n):\n    return n+1\n"
+				files[dir+"test_score.py"] = "from prod import score\ndef test_" + strings.ToLower(id) + "():\n    x = score(1)\n" + pre + "    assert x " + cond + "\n" + post
+			}
+		}
+	}
+	r := scanRevisionExact(t, base, current, engine.Options{Base: "HEAD", Severity: "low"})
+	if r.Run.Tests != len(want) || r.Run.Checks != len(want) || r.Run.Unresolved != 0 {
+		t.Fatalf("tests=%d checks=%d unresolved=%d", r.Run.Tests, r.Run.Checks, r.Run.Unresolved)
+	}
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.ID != "T501" && f.Rule.ID != "T653" {
+				continue
+			}
+			tc, ok := want[g.Test]
+			if !ok || tc.rule != f.Rule.ID || f.Witness == nil || !f.Witness.Validated {
+				t.Fatalf("%s: unexpected change %+v", g.Test, f)
+			}
+			n, err := strconv.Atoi(f.Witness.Value)
+			divisor := tc.consumer != "Numerator" && tc.consumer != "Separate"
+			if err != nil || n < 0 || divisor && n == 0 || tc.rule == "T501" && n == 2 || tc.rule == "T653" && n != 0 {
+				t.Errorf("%s: invalid result %q", g.Test, f.Witness.Value)
+			}
+			delete(want, g.Test)
+		}
+	}
+	for name, tc := range want {
+		if tc.rule == "T501" || tc.consumer == "Numerator" || tc.consumer == "Separate" {
+			t.Errorf("%s: missing %s", name, tc.rule)
+		}
+	}
+}
+
+// The old answer is "a". Keeping its length permits other strings, but a
+// later calculation can still depend on the first character.
+func TestChangedTextConsumers(t *testing.T) {
+	base, current := map[string]string{}, map[string]string{}
+	guarded := map[string]bool{}
+	for _, tc := range []struct{ name, goUse, pyUse string }{
+		{"Index", "value[0]", "value[0]"},
+		{"Guard", "1 / (value[0] - 120)", "1 / (value[0] == 'a')"},
+		{"Separate", "1 / (5 - 3)", "1 / (5 - 3)"},
+	} {
+		dir := strings.ToLower(tc.name) + "/"
+		goName, pyName := "Test"+tc.name, "test_"+strings.ToLower(tc.name)
+		guarded[goName], guarded[pyName] = tc.name == "Guard", tc.name == "Guard"
+		for changed, files := range map[bool]map[string]string{false: base, true: current} {
+			goCheck, pyCheck := "value != \"a\"", "value == 'a'"
+			if changed {
+				goCheck, pyCheck = "len(value) != 1", "len(value) == 1"
+			}
+			files[dir+"prod.go"] = "package demo\nfunc label(n int) string { return \"a\" }\n"
+			files[dir+"label_test.go"] = "package demo\nimport \"testing\"\nfunc " + goName + "(t *testing.T){\n    value := label(1)\n    _ = " + tc.goUse + "\n    if " + goCheck + " {t.Fatal()}\n}\n"
+			files[dir+"prod.py"] = "def label(n):\n    return 'a'\n"
+			files[dir+"test_label.py"] = "from prod import label\ndef " + pyName + "():\n    value = label(1)\n    _ = " + tc.pyUse + "\n    assert " + pyCheck + "\n"
+		}
+	}
+	r := scanRevisionExact(t, base, current, engine.Options{Base: "HEAD", Severity: "low"})
+	if r.Run.Tests != len(guarded) || r.Run.Checks != len(guarded) || r.Run.Unresolved != 0 {
+		t.Fatalf("tests=%d checks=%d unresolved=%d", r.Run.Tests, r.Run.Checks, r.Run.Unresolved)
+	}
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.ID != "T654" {
+				continue
+			}
+			guard, ok := guarded[g.Test]
+			if !ok || f.Witness == nil || !f.Witness.Validated {
+				t.Fatalf("%s: missing result evidence", g.Test)
+			}
+			s, err := strconv.Unquote(f.Witness.Value)
+			if err != nil || len(s) != 1 || s == "a" || guard && (s == "x" || g.Test == "test_guard") {
+				t.Errorf("%s: unsafe alternative %q", g.Test, f.Witness.Value)
+			}
+			delete(guarded, g.Test)
+		}
+	}
+	for name, guard := range guarded {
+		if !guard {
+			t.Errorf("%s: missed safe text change", name)
+		}
+	}
+}
