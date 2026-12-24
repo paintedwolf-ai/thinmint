@@ -63,17 +63,27 @@ func (l Label) Render() string { return string(l) }
 				if len(ids) != 1 {
 					t.Fatalf("expected one %s finding, got %v", rule, ids)
 				}
-				for _, tc := range []struct {
+				cases := []struct {
 					name, raw string
 					changed   bool
 				}{
 					{"formatting", `   "a b"  `, false},
 					{"literal", `"a  b"`, true},
-				} {
+					{"wrapping", "\n    \"a b\",\n", false},
+				}
+				for _, tc := range cases {
+					if kind == "alias" && tc.name == "wrapping" {
+						continue // The initializer isn't a call argument.
+					}
 					r.replace(files(tc.raw))
 					seen := r.scan(engine.Options{Acknowledgements: acknowledge(ids)})
 					after := findingIDs(seen, rule)
+					changed := r.scan(engine.Options{Base: "HEAD"})
+					now := findingIDs(changed, rule)
 					if !tc.changed {
+						if len(now) > 0 && (len(now) != 1 || now[0] != ids[0] || changed.IsNewFinding(changed.Groups[0], now[0])) {
+							t.Errorf("%s changed scan: %v", tc.name, now)
+						}
 						if len(after) != 0 || seen.Run.Acknowledged != 1 {
 							t.Errorf("%s lost acknowledgement: %v", tc.name, after)
 						}
@@ -82,8 +92,6 @@ func (l Label) Render() string { return string(l) }
 					if len(after) != 1 || after[0] == ids[0] || seen.Run.Acknowledged != 0 {
 						t.Errorf("%s kept old acknowledgement: %v", tc.name, after)
 					}
-					changed := r.scan(engine.Options{Base: "HEAD"})
-					now := findingIDs(changed, rule)
 					if len(now) != 1 || len(after) != 1 || now[0] != after[0] || !changed.IsNewFinding(changed.Groups[0], now[0]) {
 						t.Errorf("%s changed scan: %v", tc.name, now)
 					}
