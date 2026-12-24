@@ -87,6 +87,41 @@ func Equal(t *testing.T, expected, actual int) {
 	}
 }
 
+// A replacement belongs to its owner, not to every object with that method.
+func TestExternalMemberWrites(t *testing.T) {
+	unit := func(setup, receiver string) string {
+		return "import unittest\n" + setup + "\nclass TestBalance(unittest.TestCase):\n    def test_total(self): " + receiver + ".assertIn(3, [4])\n"
+	}
+	array := func(setup, callee string) string {
+		return "import numpy.testing as n\n" + setup + "def test_total(): " + callee + "(3, 4)\n"
+	}
+	const change = "unittest.TestCase.assertIn = lambda *args: None"
+	const imported = "from numpy.testing import assert_equal as compare\n"
+	const write = "n.assert_equal = lambda *args: None\n"
+	for name, c := range map[string]struct{ source, kind string }{
+		"base":             {unit(change, "self"), ""},
+		"via base call":    {unit(change, "super()"), ""},
+		"alias":            {unit("from unittest import TestCase as Case\nCase.assertIn = lambda *args: None", "self"), ""},
+		"helper":           {unit("def swap():\n    "+change+"\nswap()", "self"), ""},
+		"different member": {unit("unittest.TestCase.assertEqual = lambda *args: None", "self"), "contains"},
+		"different owner":  {unit("import other\nother.TestCase.assertIn = lambda *args: None", "super()"), "contains"},
+		"module":           {array(write, "n.assert_equal"), ""},
+		"import after":     {array(write+imported, "compare"), ""},
+		"import before":    {array(imported+write, "compare"), "condition"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			x := lowered(t, python(c.source))
+			ok := len(x.Checks) == 0
+			if c.kind != "" {
+				ok = len(x.Checks) == 1 && x.Checks[0].Kind == c.kind
+			}
+			if x.Failed() || !ok {
+				t.Fatalf("checks %s, failed %t", stated(x), x.Failed())
+			}
+		})
+	}
+}
+
 // What a check compares is found through helpers, hooks, rows, assignments and
 // imports. Each group has a case that differs in one place and says something else.
 func TestWhatAChecksOperandsAre(t *testing.T) {
