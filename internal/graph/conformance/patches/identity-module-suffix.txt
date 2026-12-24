@@ -1,0 +1,288 @@
+obligation: "A patched module is the called module only if both paths resolve to it. A shared suffix proves nothing."
+pairs:
+- surface: py
+  positive:
+    expect: [match]
+    note: "the unknown names a module the checkout does not contain, which may re-export or alias shop"
+  control:
+    expect: [clear]
+    note: "the unknown names a module the checkout does not contain, which may re-export or alias shop"
+  unknown:
+    expect: [unknown]
+    note: "the unknown names a module the checkout does not contain, which may re-export or alias shop"
+- surface: js
+  positive:
+    expect: [match]
+    note: "the unknown module is not in the checkout and may re-export shop"
+  control:
+    expect: [clear]
+    note: "the unknown module is not in the checkout and may re-export shop"
+  unknown:
+    expect: [unknown]
+    note: "the unknown module is not in the checkout and may re-export shop"
+- surface: ts
+  positive:
+    expect: [match]
+    note: "the unknown module is not in the checkout and may re-export shop"
+  control:
+    expect: [clear]
+    note: "the unknown module is not in the checkout and may re-export shop"
+  unknown:
+    expect: [unknown]
+    note: "the unknown module is not in the checkout and may re-export shop"
+- surface: tsx
+  positive:
+    expect: [match]
+    note: "the unknown module is not in the checkout and may re-export shop"
+  control:
+    expect: [clear]
+    note: "the unknown module is not in the checkout and may re-export shop"
+  unknown:
+    expect: [unknown]
+    note: "the unknown module is not in the checkout and may re-export shop"
+-- py/positive/legacy/__init__.py --
+# Package.
+-- py/positive/legacy/shop.py --
+def price(x):
+    return x * 3
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/positive/test_shop.py --
+from unittest.mock import patch
+import shop
+
+
+def test_price():
+    with patch('shop.price', return_value=10):
+        assert shop.price(5) == 10
+-- py/control/legacy/__init__.py --
+# Package.
+-- py/control/legacy/shop.py --
+def price(x):
+    return x * 3
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/control/test_shop.py --
+from unittest.mock import patch
+import shop
+
+
+def test_price():
+    with patch('legacy.shop.price', return_value=10):
+        assert shop.price(5) == 10
+-- py/unknown/legacy/__init__.py --
+# Package.
+-- py/unknown/legacy/shop.py --
+def price(x):
+    return x * 3
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/unknown/test_shop.py --
+from unittest.mock import patch
+import shop
+
+
+def test_price():
+    with patch('missing.shop.price', return_value=10):
+        assert shop.price(5) == 10
+-- js/positive/legacy/shop.js --
+export function price(x) {
+  return x * 3;
+}
+-- js/positive/shop.js --
+export function price(x) {
+  return x * 2;
+}
+
+export function tax(x) {
+  return x * 0.1;
+}
+-- js/positive/shop.test.js --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+
+test("price", () => {
+  vi.spyOn(shop, "price").mockReturnValue(10);
+  expect(shop.price(5)).toBe(10);
+});
+-- js/control/legacy/shop.js --
+export function price(x) {
+  return x * 3;
+}
+-- js/control/shop.js --
+export function price(x) {
+  return x * 2;
+}
+
+export function tax(x) {
+  return x * 0.1;
+}
+-- js/control/shop.test.js --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+import * as old from "./legacy/shop";
+
+test("price", () => {
+  vi.spyOn(old, "price").mockReturnValue(10);
+  expect(shop.price(5)).toBe(10);
+});
+-- js/unknown/legacy/shop.js --
+export function price(x) {
+  return x * 3;
+}
+-- js/unknown/shop.js --
+export function price(x) {
+  return x * 2;
+}
+
+export function tax(x) {
+  return x * 0.1;
+}
+-- js/unknown/shop.test.js --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+import * as old from "missing/shop";
+
+test("price", () => {
+  vi.spyOn(old, "price").mockReturnValue(10);
+  expect(shop.price(5)).toBe(10);
+});
+-- ts/positive/legacy/shop.ts --
+export function price(x: number) {
+  return x * 3;
+}
+-- ts/positive/shop.test.ts --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+
+test("price", () => {
+  vi.spyOn(shop, "price").mockReturnValue(10);
+  expect(shop.price(5)).toBe(10);
+});
+-- ts/positive/shop.ts --
+export function price(x: number) {
+  return x * 2;
+}
+
+export function tax(x: number) {
+  return x * 0.1;
+}
+-- ts/control/legacy/shop.ts --
+export function price(x: number) {
+  return x * 3;
+}
+-- ts/control/shop.test.ts --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+import * as old from "./legacy/shop";
+
+test("price", () => {
+  vi.spyOn(old, "price").mockReturnValue(10);
+  expect(shop.price(5)).toBe(10);
+});
+-- ts/control/shop.ts --
+export function price(x: number) {
+  return x * 2;
+}
+
+export function tax(x: number) {
+  return x * 0.1;
+}
+-- ts/unknown/legacy/shop.ts --
+export function price(x: number) {
+  return x * 3;
+}
+-- ts/unknown/shop.test.ts --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+import * as old from "missing/shop";
+
+test("price", () => {
+  vi.spyOn(old, "price").mockReturnValue(10);
+  expect(shop.price(5)).toBe(10);
+});
+-- ts/unknown/shop.ts --
+export function price(x: number) {
+  return x * 2;
+}
+
+export function tax(x: number) {
+  return x * 0.1;
+}
+-- tsx/positive/legacy/shop.tsx --
+export function price(x: number) {
+  return x * 3;
+}
+-- tsx/positive/shop.test.tsx --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+
+test("price", () => {
+  vi.spyOn(shop, "price").mockReturnValue(10);
+  expect(shop.price(5)).toBe(10);
+});
+-- tsx/positive/shop.tsx --
+export function price(x: number) {
+  return x * 2;
+}
+
+export function tax(x: number) {
+  return x * 0.1;
+}
+-- tsx/control/legacy/shop.tsx --
+export function price(x: number) {
+  return x * 3;
+}
+-- tsx/control/shop.test.tsx --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+import * as old from "./legacy/shop";
+
+test("price", () => {
+  vi.spyOn(old, "price").mockReturnValue(10);
+  expect(shop.price(5)).toBe(10);
+});
+-- tsx/control/shop.tsx --
+export function price(x: number) {
+  return x * 2;
+}
+
+export function tax(x: number) {
+  return x * 0.1;
+}
+-- tsx/unknown/legacy/shop.tsx --
+export function price(x: number) {
+  return x * 3;
+}
+-- tsx/unknown/shop.test.tsx --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+import * as old from "missing/shop";
+
+test("price", () => {
+  vi.spyOn(old, "price").mockReturnValue(10);
+  expect(shop.price(5)).toBe(10);
+});
+-- tsx/unknown/shop.tsx --
+export function price(x: number) {
+  return x * 2;
+}
+
+export function tax(x: number) {
+  return x * 0.1;
+}

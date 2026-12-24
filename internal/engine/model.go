@@ -278,22 +278,12 @@ func (a *arena) wrap(x any) *node {
 				incomplete(inner, "checks")
 			}
 		}
-		populateTestOperationSets(a, n, v)
+		populateCheckedOperations(a, n, v)
 	}
 	return n
 }
 
-func populateTestOperationSets(a *arena, n *node, v *graph.Test) {
-	var patches []*node
-	for _, op := range v.Operations {
-		if op.Replacement != nil {
-			patches = append(patches, a.wrap(op))
-		}
-	}
-	n.Fields["patches"] = patches
-	if v.Widest() > graph.VariableExtent || slices.ContainsFunc(v.Unknowns, func(u *graph.Unknown) bool { return u.MayReplace }) {
-		incomplete(n, "patches")
-	}
+func populateCheckedOperations(a *arena, n *node, v *graph.Test) {
 	var checkedOps []*node
 	seenOp := map[*node]bool{}
 	checkedIncomplete := !v.ChecksClosed() || v.Widest() > graph.VariableExtent

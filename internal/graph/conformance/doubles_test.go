@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
 // doubled are small files about doubles, with the rule that reads them and its
@@ -13,31 +15,12 @@ var doubled = []struct {
 	name, surface, rule, want string
 	source                    string
 }{
-	{"unset member", "py", "T608", "match", "c = MagicMock()\n    assert c.total()"},
-	{"unset member of a member", "py", "T608", "match", "c = MagicMock()\n    assert c.items.total()"},
-	{"set member", "py", "T608", "clear", "c = MagicMock()\n    c.total.return_value = 5\n    assert c.total() == 5"},
-	{"member given to the maker", "py", "T608", "clear", "c = MagicMock(total=f)\n    assert c.total()"},
-	{"another member than the one given", "py", "T608", "match", "c = MagicMock(total=f)\n    assert c.size()"},
-	{"members given out of sight", "py", "T608", "unknown", "c = MagicMock(**f)\n    assert c.total()"},
-	{"members that a type may fix", "py", "T608", "unknown", "c = MagicMock(spec=f)\n    assert c.total()"},
-	{"members that no type fixes", "py", "T608", "match", "c = MagicMock(spec=None)\n    assert c.total()"},
-	{"member read where a type fixes the members", "py", "T608", "unknown", "c = create_autospec(f)\n    assert c.size"},
-	{"members that a type fixes, at once", "py", "T608", "unknown", "assert create_autospec(f).total()"},
-	{"members that a type fixes", "py", "T608", "unknown", "c = create_autospec(f)\n    assert c.total()"},
-	{"set where a type fixes the members", "py", "T608", "clear", "c = MagicMock(spec=f)\n    c.total.return_value = 5\n    assert c.total() == 5"},
-	{"set through the result", "py", "T608", "clear", "c = MagicMock()\n    c.open.return_value.read.return_value = 5\n    assert c.open().read()"},
-	{"another member of the result", "py", "T608", "match", "c = MagicMock()\n    c.open.return_value.read.return_value = 5\n    assert c.open().close()"},
-	{"result set later", "py", "T608", "clear", "c = MagicMock()\n    c.open.return_value.size = 5\n    assert c.open().size"},
-	{"set on one path", "py", "T608", "unknown", "c = MagicMock()\n    if f():\n        c.total.return_value = 5\n    assert c.total()"},
-	{"count of calls", "py", "T608", "clear", "c = MagicMock()\n    c.total()\n    assert c.total.call_count == 1"},
-	{"whether called", "py", "T608", "clear", "c = MagicMock()\n    c.total()\n    assert c.total.called"},
-	{"patched", "py", "T608", "match", "with patch('shop.price') as p:\n        assert p.total()"},
-	{"patched async function", "py", "T608", "unknown", "with patch('shop.fetch') as p:\n        assert p()"},
-	{"member of the double and not of its result", "py", "T608", "match", "c = MagicMock()\n    c.open.read.return_value = 5\n    assert c.open().read()"},
-
 	{"echo", "py", "T602", "match", "c = MagicMock()\n    c.total.return_value = 5\n    assert c.total() == 5"},
+	{"unconfigured member", "py", "T602", "unknown", "c = MagicMock()\n    assert c.total() == 5"},
+	{"set where a type fixes the members", "py", "T602", "match", "c = MagicMock(spec=f)\n    c.total.return_value = 5\n    assert c.total() == 5"},
 	{"echo of the maker", "py", "T602", "match", "c = MagicMock(return_value=5)\n    assert c() == 5"},
 	{"echo through the result", "py", "T602", "match", "c = MagicMock()\n    c.open.return_value.read.return_value = 5\n    assert c.open().read() == 5"},
+	{"set on the member instead of the result", "py", "T602", "unknown", "c = MagicMock()\n    c.open.read.return_value = 5\n    assert c.open().read() == 5"},
 	{"echo of a double in a member", "py", "T602", "match", "c = MagicMock(total=MagicMock(return_value=5))\n    assert c.total() == 5"},
 	{"awaited echo", "py", "T602", "match", "c = AsyncMock(return_value=5)\n    assert await c() == 5"},
 	{"echo that is not awaited", "py", "T602", "clear", "c = AsyncMock(return_value=5)\n    assert c() == 5"},
@@ -114,7 +97,7 @@ func TestDoublesThroughCommonTree(t *testing.T) {
 			}
 			files := map[string]string{
 				"shop.py":      "def price(x):\n    return x * 2\n\n\nasync def fetch(x):\n    return x\n",
-				"test_shop.py": "import shop\nimport unittest\nimport pytest\nfrom other import OTHER, f\nfrom unittest.mock import ANY, AsyncMock, MagicMock, create_autospec, patch\n\n\n" + runs + "def test_it():\n    " + c.source + "\n",
+				"test_shop.py": "import shop\nimport unittest\nimport pytest\nfrom other import f\nfrom unittest.mock import AsyncMock, MagicMock, patch\n\n\n" + runs + "def test_it():\n    " + c.source + "\n",
 			}
 			if c.surface == "go" {
 				files = map[string]string{
@@ -131,11 +114,75 @@ func TestDoublesThroughCommonTree(t *testing.T) {
 	}
 }
 
+// Check the value that later calls and writes see, including when the
+// allowed members of a double depend on a type from outside the project.
+func TestDoubleMembers(t *testing.T) {
+	const setup = "from unittest.mock import MagicMock, create_autospec\nfrom other import f\n\ndef test_it():\n    "
+	subject := func(source string) *graph.Value {
+		t.Helper()
+		x := lowered(t, python(setup+source+"\n"))
+		if len(x.Checks) != 1 || len(x.Checks[0].Operands) == 0 {
+			t.Fatalf("missing checked value in %s", source)
+		}
+		return x.Checks[0].Operands[0]
+	}
+	for _, c := range []struct {
+		source string
+		open   bool
+	}{
+		{"c = MagicMock()\n    assert c.total()", false},
+		{"c = MagicMock(spec=None)\n    assert c.total()", false},
+		{"c = MagicMock(total=f)\n    assert c.size()", false},
+		{"c = MagicMock()\n    assert c.items.total()", false},
+		{"c = MagicMock(**f)\n    assert c.total()", true},
+		{"c = MagicMock(spec=f)\n    assert c.total()", true},
+		{"c = MagicMock(spec_set=f)\n    assert c.total()", true},
+		{"c = create_autospec(f)\n    assert c.size", true},
+		{"assert create_autospec(f).total()", true},
+		{"c = create_autospec(f)\n    assert c.total()", true},
+		{"c = MagicMock()\n    if f():\n        c.total.return_value = 5\n    assert c.total()", true},
+	} {
+		v := subject(c.source)
+		open := v.Unknown || v.Origin != nil && v.Origin.Unknown
+		if open != c.open || !open && !v.DoubleAutoMembers {
+			t.Errorf("%s: automatic members %v, unknown %v, want unknown %v", c.source, v.DoubleAutoMembers, open, c.open)
+		}
+	}
+	for _, source := range []string{
+		"c = MagicMock(size=5)\n    assert c.size",
+		"c = MagicMock()\n    c.size = 5\n    assert c.size",
+		"c = MagicMock()\n    c.open.return_value.size = 5\n    assert c.open().size",
+	} {
+		v := subject(source)
+		if v.Unknown || v.Double || v.Kind != "number" || v.Raw != "5" {
+			t.Errorf("%s: got %s %q, unknown %v, double %v", source, v.Kind, v.Raw, v.Unknown, v.Double)
+		}
+	}
+	for _, record := range []string{"call_count == 1", "called"} {
+		v := subject("c = MagicMock()\n    c.total()\n    assert c.total." + record)
+		if v.Double || v.Unknown || v.Receiver == nil {
+			t.Errorf("%s should read the record of its receiver, got %+v", record, v)
+		}
+	}
+}
+
+func TestLocalDoubleIdentity(t *testing.T) {
+	for module, want := range map[string]bool{"unittest.mock": true, "quiet": false} {
+		x := lowered(t, map[string]string{
+			"quiet.py":  "class MagicMock:\n    def total(self):\n        return 3\n",
+			"test_a.py": "def test_a():\n    from " + module + " import MagicMock\n    cart = MagicMock()\n    assert cart.total() == 3\n",
+		})
+		if len(x.Checks) != 1 || len(x.Checks[0].Operands) != 2 || x.Checks[0].Operands[0].Double != want {
+			t.Errorf("checked result from %s.MagicMock should have double=%v", module, want)
+		}
+	}
+}
+
 // TestExamplesAboutDoubles runs the rules' own examples that need doubles.
 func TestExamplesAboutDoubles(t *testing.T) {
 	plan := *pairPlan(t)
 	for _, rule := range plan.Rules {
-		if !slices.Contains([]string{"T602", "T608", "T609"}, rule.ID) {
+		if rule.ID != "T602" {
 			continue
 		}
 		for _, ex := range rule.Examples {

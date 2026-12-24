@@ -1,0 +1,206 @@
+obligation: "A throw can skip the statement that restores a spy."
+pairs:
+- surface: js
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+- surface: ts
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+- surface: tsx
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- js/positive/shop.js --
+export function price(x) {
+  return x * 2;
+}
+
+export function tax(x) {
+  return x * 0.1;
+}
+-- js/positive/shop.test.js --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+
+test("price", () => {
+  const s = vi.spyOn(shop, "price").mockReturnValue(10);
+  expect(() => {
+    throw new Error();
+    s.mockRestore();
+  }).toThrow();
+  expect(shop.price(5)).toBe(10);
+});
+-- js/control/shop.js --
+export function price(x) {
+  return x * 2;
+}
+
+export function tax(x) {
+  return x * 0.1;
+}
+-- js/control/shop.test.js --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+
+test("price", () => {
+  const s = vi.spyOn(shop, "price").mockReturnValue(10);
+  expect(() => {
+    s.mockRestore();
+    throw new Error();
+  }).toThrow();
+  expect(shop.price(5)).toBe(10);
+});
+-- js/unknown/shop.js --
+export function price(x) {
+  return x * 2;
+}
+
+export function tax(x) {
+  return x * 0.1;
+}
+-- js/unknown/shop.test.js --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+import { boom } from "./fakes";
+
+test("price", () => {
+  const s = vi.spyOn(shop, "price").mockReturnValue(10);
+  expect(() => {
+    boom();
+    s.mockRestore();
+  }).toThrow();
+  expect(shop.price(5)).toBe(10);
+});
+-- ts/positive/shop.test.ts --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+
+test("price", () => {
+  const s = vi.spyOn(shop, "price").mockReturnValue(10);
+  expect(() => {
+    throw new Error();
+    s.mockRestore();
+  }).toThrow();
+  expect(shop.price(5)).toBe(10);
+});
+-- ts/positive/shop.ts --
+export function price(x: number) {
+  return x * 2;
+}
+
+export function tax(x: number) {
+  return x * 0.1;
+}
+-- ts/control/shop.test.ts --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+
+test("price", () => {
+  const s = vi.spyOn(shop, "price").mockReturnValue(10);
+  expect(() => {
+    s.mockRestore();
+    throw new Error();
+  }).toThrow();
+  expect(shop.price(5)).toBe(10);
+});
+-- ts/control/shop.ts --
+export function price(x: number) {
+  return x * 2;
+}
+
+export function tax(x: number) {
+  return x * 0.1;
+}
+-- ts/unknown/shop.test.ts --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+import { boom } from "./fakes";
+
+test("price", () => {
+  const s = vi.spyOn(shop, "price").mockReturnValue(10);
+  expect(() => {
+    boom();
+    s.mockRestore();
+  }).toThrow();
+  expect(shop.price(5)).toBe(10);
+});
+-- ts/unknown/shop.ts --
+export function price(x: number) {
+  return x * 2;
+}
+
+export function tax(x: number) {
+  return x * 0.1;
+}
+-- tsx/positive/shop.test.tsx --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+
+test("price", () => {
+  const s = vi.spyOn(shop, "price").mockReturnValue(10);
+  expect(() => {
+    throw new Error();
+    s.mockRestore();
+  }).toThrow();
+  expect(shop.price(5)).toBe(10);
+});
+-- tsx/positive/shop.tsx --
+export function price(x: number) {
+  return x * 2;
+}
+
+export function tax(x: number) {
+  return x * 0.1;
+}
+-- tsx/control/shop.test.tsx --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+
+test("price", () => {
+  const s = vi.spyOn(shop, "price").mockReturnValue(10);
+  expect(() => {
+    s.mockRestore();
+    throw new Error();
+  }).toThrow();
+  expect(shop.price(5)).toBe(10);
+});
+-- tsx/control/shop.tsx --
+export function price(x: number) {
+  return x * 2;
+}
+
+export function tax(x: number) {
+  return x * 0.1;
+}
+-- tsx/unknown/shop.test.tsx --
+import { expect, test, vi } from "vitest";
+import * as shop from "./shop";
+import { boom } from "./fakes";
+
+test("price", () => {
+  const s = vi.spyOn(shop, "price").mockReturnValue(10);
+  expect(() => {
+    boom();
+    s.mockRestore();
+  }).toThrow();
+  expect(shop.price(5)).toBe(10);
+});
+-- tsx/unknown/shop.tsx --
+export function price(x: number) {
+  return x * 2;
+}
+
+export function tax(x: number) {
+  return x * 0.1;
+}

@@ -520,7 +520,7 @@ func (t *trial) supplied(in lifecycle.Input) *graph.Value {
 	}
 	v.AlwaysTruthy = !slices.Contains(t.rules.OperatorUser, "truth")
 	v.TestingHandle = t.Handle(t.test.Lang, in.Provided)
-	t.about[v] = about{instance: &resolve.Identity{Outcome: resolve.External, Module: in.Provided}, perTest: !in.Shared}
+	t.about[v] = about{instance: &resolve.Identity{Outcome: resolve.External, Module: in.Provided}, perTest: !in.Shared, supplier: in.Supplier}
 	return v
 }
 

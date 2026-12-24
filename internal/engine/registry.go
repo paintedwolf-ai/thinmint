@@ -33,7 +33,7 @@ func Registry() query.Registry {
 			"QuantifierKind":   {"all", "any"},
 		},
 		Fields: map[string]map[string]string{
-			"Test":                  {"constraints": "[]ConstraintObservation", "arguments": "[]Value", "results": "[]Value", "subjects": "[]Value", "checks": "[]Check", "paths": "[]Path", "regions": "[]Region", "exits": "[]Exit", "unknowns": "[]Unknown", "loops": "[]Loop", "operations": "[]Operation", "patches": "[]Operation", "checked_operations": "[]Operation", "values": "[]Value"},
+			"Test":                  {"constraints": "[]ConstraintObservation", "arguments": "[]Value", "results": "[]Value", "subjects": "[]Value", "checks": "[]Check", "paths": "[]Path", "regions": "[]Region", "exits": "[]Exit", "unknowns": "[]Unknown", "loops": "[]Loop", "operations": "[]Operation", "checked_operations": "[]Operation", "values": "[]Value"},
 			"Region":                {"parent": "Region", "checks": "[]Check", "operations": "[]Operation", "exits": "[]Exit"},
 			"Exit":                  {"region": "Region", "handler_checks": "[]Check"},
 			"Unknown":               {"call": "Operation", "reach": "[]Value"},
@@ -116,14 +116,13 @@ func Registry() query.Registry {
 	// Value & Slice facts.
 	add(FactClassPrimitive, "true_literal size collection null_literal", "Value")
 	add(FactClassPrimitive, "error_result literal immutable killed text empty_value always_truthy possibly_empty_iterable boolean number testing_handle", "Value")
-	add(FactClassPrimitive, "double_derived", "Value")
 	add(FactClassPrimitive, "quantifier_kind", "Value", "QuantifierKind")
 	add(FactClassPrimitive, "same_value", "Value", "Value")
 
 	// Operation, Summary, Output, Effect, Path, Loop facts.
 	add(FactClassPrimitive, "observations_complete production pure total mock_setup fallible", "Operation")
 	add(FactClassPrimitive, "compatible_failure", "Operation", "Check")
-	add(FactClassPrimitive, "same_target same_inputs same_state replaces", "Operation", "Operation")
+	add(FactClassPrimitive, "same_target same_inputs same_state", "Operation", "Operation")
 	add(FactClassPrimitive, "returned_expression configured_value", "Operation", "Value")
 	add(FactClassPrimitive, "iterated_membership", "Operation", "Loop")
 	add(FactClassPrimitive, "escapes has_subject", "Effect")
@@ -259,7 +258,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("quantifier_kind", qValue, "Value is a universal or existential quantifier expression (all or any).", "value is unknown")
 	doc("boolean", qValue, "Value has statically established boolean type.", "never")
 	doc("number", qValue, "Value has statically established numeric type.", "never")
-	doc("double_derived", qValue, "Value originates from an unconfigured auto-member test double.", "value or its producing operation is unknown")
 	doc("production_value", qValue, "Value comes from the code under test: a call gave it or a module holds it, also if the test computed with it.", "a call that the value comes from is not resolved, or no source shows what a name stands for")
 	doc("testing_handle", qValue, "Value is a resolved framework testing handle parameter (such as *testing.T).", "never")
 	doc("collection", qValue, "Value is a lowered collection, array, or map literal expression.", "never")
@@ -282,7 +280,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("same_target", qEffect, "Two operations resolve to the same callee symbol.", "either callee is unresolved")
 	doc("same_inputs", qEffect, "Two operations are invoked with statically equivalent arguments.", "arguments are unmodeled or non-comparable")
 	doc("same_state", qEffect, "Two operations execute under the same modeled receiver/setup state.", "intervening mutations or unresolved calls obscure state")
-	doc("replaces", qEffect, "First operation patches or replaces the target of the second operation.", "target resolution is incomplete")
 	doc("escapes", qEffect, "Side effect escapes the local test scope.", "never")
 	doc("has_subject", qEffect, "Side effect targets a modeled subject value.", "never")
 	doc("item_iteration", qEffect, "Loop iterates over elements of a collection or iterable.", "never")
