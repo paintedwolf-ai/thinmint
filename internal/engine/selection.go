@@ -104,24 +104,13 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) {
 	}
 	for _, u := range language.Waiting() {
 		n := 0
-		var changed []string
 		for path, file := range s.waiting {
 			if w, _ := language.WaitingFor(path); w.Name == u.Name && file.selected && !s.unchanged(old, path) {
 				n++
-				if old != nil {
-					changed = append(changed, path)
-				}
 			}
 		}
 		if n > 0 {
 			run.Unsupported = append(run.Unsupported, UnsupportedFiles{Language: u.Name, Name: u.DisplayName, Files: n, Reason: u.Reason})
-			if len(changed) > 0 {
-				slices.Sort(changed)
-				reason := u.DisplayName + " is not supported yet: " + u.Reason
-				for _, path := range changed {
-					addUnanalyzed(Unanalyzed{Path: path, Reason: reason})
-				}
-			}
 		}
 	}
 	for _, path := range slices.Sorted(maps.Keys(s.unparsed)) {
