@@ -75,7 +75,8 @@ func TestExpectedFailureContracts(t *testing.T) {
 		reached, known        bool
 	}{
 		{"subclass", "pytest.raises(OSError)", "BrokenPipeError()", true, true},
-		{"alias", "pytest.raises(IOError)", "OSError()", true, true},
+		{"alias catches canonical", "pytest.raises(IOError)", "OSError()", true, true},
+		{"canonical catches alias", "pytest.raises(OSError)", "IOError()", true, true},
 		{"errno selects a subclass", "pytest.raises(FileNotFoundError)", "OSError(2, 'x')", false, false},
 		{"unrelated", "pytest.raises(ValueError)", "KeyError('x')", false, true},
 		{"tuple member", "pytest.raises((KeyError, ValueError))", "ValueError('x')", true, true},
@@ -95,6 +96,13 @@ func TestExpectedFailureContracts(t *testing.T) {
 			}
 		})
 	}
+	t.Run("shadowed local alias does not match canonical", func(t *testing.T) {
+		g := lowerSingleForExits(t, "test_a.py", "import pytest\nclass IOError(Exception):\n    pass\ndef test_a():\n    with pytest.raises(IOError):\n        raise OSError()\n    assert work() == 2\n")
+		onPath, known := g.OnModeledPath(g.Checks[len(g.Checks)-1])
+		if onPath || !known {
+			t.Errorf("shadowed IOError must not match canonical OSError: reached=%v known=%v, want false true", onPath, known)
+		}
+	})
 }
 
 // T702 says a test can fail only when a call throws. A failure statement that
