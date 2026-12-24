@@ -56,8 +56,15 @@ func scalarTree(v, leaf *graph.Value, depth int) bool {
 }
 
 func equalInputs(x, y *graph.Operation) query.Truth {
+	// Different argument lists may still bind the same parameters through
+	// defaults or reordering. Compare literals only in corresponding roles.
 	if len(x.Arguments) != len(y.Arguments) {
-		return query.False
+		return query.Unknown
+	}
+	if a, b := x.Roles, y.Roles; a != nil || b != nil {
+		if a == nil || b == nil || a.Uncertain || b.Uncertain || !slices.Equal(a.Labels, b.Labels) {
+			return query.Unknown
+		}
 	}
 	for i, arg := range x.Arguments {
 		l, ok := literal(arg)

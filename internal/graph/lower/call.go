@@ -502,6 +502,18 @@ func (c call) construct(class syntax.Node) *graph.Value {
 // operation records a call and its result.
 func (c call) operation() *graph.Value {
 	op := &graph.Operation{Span: c.span(c.at), Name: nameOf(c.at), Arguments: c.values(), Discarded: c.at.Parent().Valid() && c.at.Parent().Kind() == syntax.Block}
+	for i, a := range c.arguments {
+		if a.spread || a.value == nil {
+			op.Roles = &graph.ArgumentRoles{Uncertain: true}
+			break
+		}
+		if a.label != "" {
+			if op.Roles == nil {
+				op.Roles = &graph.ArgumentRoles{Labels: make([]string, len(c.arguments))}
+			}
+			op.Roles.Labels[i] = a.label
+		}
+	}
 	c.test.Operations = append(c.test.Operations, op)
 	if c.now.live() {
 		c.region.Operations = append(c.region.Operations, op)
