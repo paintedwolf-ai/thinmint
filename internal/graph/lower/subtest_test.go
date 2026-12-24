@@ -36,11 +36,11 @@ func TestWhatFindingATestLeftOpen(t *testing.T) {
 			tree := st.File(t, st.Surface(t, surface), "test", st.Func("test", st.Call(st.Name("begin"), lambda(on("check", "a"))), st.Call(st.Name("begin"), lambda(on("check", "b"))), on("check", "c")))
 			fn := tree.Root().All(syntax.PartItems)[0]
 			outer := &lifecycle.Test{Name: "outer", Declaration: fn, Body: fn.One(syntax.PartBody), Runs: lifecycle.Verdict{Runs: true}}
-			started := map[syntax.Node]*lifecycle.Test{}
+			started := registrations{}
 			inner := func(name string, call syntax.Node) *lifecycle.Test {
 				body := call.All(syntax.PartArguments)[0].One(syntax.PartValue).One(syntax.PartBody)
 				x := &lifecycle.Test{Name: name, Parent: outer, Declaration: call, Body: body, Runs: lifecycle.Verdict{Runs: true}}
-				started[body] = x
+				started.add(x)
 				return x
 			}
 			var calls []syntax.Node
