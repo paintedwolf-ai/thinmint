@@ -54,7 +54,7 @@ func (l *looping) each(over syntax.Node) flow {
 	}
 	l.facts.Collection = l.collectionAt(over)
 	l.fails("iterate", over)
-	l.overloaded(over, "iterate", guard)
+	operators{l.walker}.overloaded(over, "iterate", guard)
 	left := spread{&l.state}.wentThrough(guard)
 	ended := l.repeat(guard, func() {
 		if t := l.n.One(syntax.PartTarget); t.Valid() {

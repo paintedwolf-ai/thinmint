@@ -240,7 +240,7 @@ func (w *walker) mayRunUserCode(n syntax.Node, op syntax.Operator, operands ...*
 	if !w.rules.OperatorUser.Has(string(op)) {
 		return
 	}
-	w.overloaded(n, string(op), operands...)
+	operators{w}.overloaded(n, string(op), operands...)
 	if slices.ContainsFunc(operands, func(v *graph.Value) bool { return w.about[v].literal == nil }) {
 		w.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, n, nil)
 	}

@@ -144,7 +144,7 @@ func (w *walker) simple(n syntax.Node) *graph.Value {
 		return w.literal(n, n.Literal())
 	case syntax.Template:
 		parts := w.all(n.All(syntax.PartParts))
-		w.overloaded(n, "text", parts...)
+		operators{w}.overloaded(n, "text", parts...)
 		return w.expression(n, "interpolate", parts...)
 	case syntax.Collection:
 		return w.collection(n)
@@ -618,7 +618,7 @@ func (w *walker) index(n syntax.Node) *graph.Value {
 	given := object
 	object = w.pointee(object)
 	keys := w.all(n.All(syntax.PartKeys))
-	w.overloaded(n, "index", object)
+	operators{w}.overloaded(n, "index", object)
 	var held *graph.Value
 	name, ok := w.keyName(keys)
 	if ok {

@@ -12,7 +12,7 @@ import (
 // overloaded reads an operator that a class of the project defines for one of
 // its operands. A method that only gives a value changes nothing that a test can
 // notice. Any other makes the operator a call that is not resolved.
-func (w *walker) overloaded(n syntax.Node, op string, operands ...*graph.Value) {
+func (w operators) overloaded(n syntax.Node, op string, operands ...*graph.Value) {
 	names, can := w.rules.OperatorUser[op]
 	if !can {
 		return
@@ -23,7 +23,7 @@ func (w *walker) overloaded(n syntax.Node, op string, operands ...*graph.Value) 
 			continue
 		}
 		if len(names) == 0 || w.noticed(*of, op, names) {
-			c := call{walker: w, at: n}
+			c := call{walker: w.walker, at: n}
 			for _, x := range operands {
 				c.arguments = append(c.arguments, argument{value: x})
 			}
@@ -47,10 +47,10 @@ func (w *state) classOf(v *graph.Value) *resolve.Identity {
 
 // noticed says that one of the methods that an operator can run does more than
 // give a value. What a base from outside defines is assumed to do no more.
-func (w *walker) noticed(of resolve.Identity, op string, names []string) bool {
+func (w operators) noticed(of resolve.Identity, op string, names []string) bool {
 	for _, name := range names {
 		if id := w.Named(of, name); id.Outcome == resolve.Definite {
-			if id.Decl.Kind() != syntax.Function || len(id.Decl.All(syntax.PartAnnotations)) > 0 || w.leavesTraces(id.Decl) {
+			if id.Decl.Kind() != syntax.Function || len(id.Decl.All(syntax.PartAnnotations)) > 0 || leavesTraces(&w.state, id.Decl) {
 				return true
 			}
 		} else if len(id.Candidates) > 0 {
@@ -67,7 +67,7 @@ func (w *walker) noticed(of resolve.Identity, op string, names []string) bool {
 }
 
 // leavesTraces says that a call of a function can do more than give a value.
-func (w *walker) leavesTraces(fn syntax.Node) bool {
+func leavesTraces(w *state, fn syntax.Node) bool {
 	s := w.summary(fn)
 	return s.acts == yes || s.acts == perhaps && !w.production(fn) || s.throws || s.hides || len(s.changes) > 0 || len(s.writes) > 0
 }
@@ -98,7 +98,7 @@ func (w accessors) accessor(n syntax.Node, object *graph.Value, part syntax.Part
 // reads gives the value of a member that is read by code of the project which
 // does more than give it.
 func (w accessors) reads(n syntax.Node, object *graph.Value) *graph.Value {
-	if !slices.ContainsFunc(w.accessor(n, object, syntax.PartGetter), w.leavesTraces) {
+	if !slices.ContainsFunc(w.accessor(n, object, syntax.PartGetter), func(fn syntax.Node) bool { return leavesTraces(&w.state, fn) }) {
 		return nil
 	}
 	return call{walker: w.walker, at: n, arguments: []argument{{value: object}}}.unresolved("a member that code of its class gives")
