@@ -17,7 +17,7 @@ type state struct {
 	scope
 
 	runners  []string                 // the framework that runs the test, if it is known
-	handling *failure                 // what the innermost handler caught
+	handling []*failure               // active caught failures, innermost last
 	replaced bool                     // a double may answer in the place of any function
 	callGaps map[syntax.Node]*callGap // handle-passing calls discovery left open for this test
 }
