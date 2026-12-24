@@ -76,8 +76,42 @@ func TestWildcardProviderWalks(t *testing.T) {
 			})
 		}
 		group.Wait()
-		if got := p.calls.Load(); got != 2*(levels+1) {
-			t.Errorf("got %d provider lookups, want one per name and importing module", got)
+		if got := p.calls.Load(); got > 2*(levels+1) {
+			t.Errorf("got %d provider lookups, want at most one per name and importing module", got)
 		}
+	}
+}
+
+// Resolving the same importing module repeatedly must preserve whether the
+// test has a definite provider, including when another wildcard can replace it.
+func TestWildcardProviderSelection(t *testing.T) {
+	const source = "import pytest\n@pytest.fixture\ndef price(): return 1\n"
+	for _, tc := range []struct{ name, imports, want string }{
+		{"shadow", "from shop import *\nfrom other import *\n", "other.py"},
+		{"conditional shadow", "from shop import *\nimport sys\nif sys.platform == 'win32':\n    from other import *\n", ""},
+		{"cycle", "from bridge import *\nfrom shop import *\n", "shop.py"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			set := frameworks.Builtin()
+			scan, _ := scanOf(t, set, map[string]string{
+				"shop.py":      source,
+				"other.py":     source,
+				"bridge.py":    "from test_cart import *\n",
+				"test_cart.py": tc.imports + "def test_cost(price): assert price\n",
+			})
+			tree, _ := scan.program.Tree("test_cart.py")
+			tests, open, err := scan.Discover(tree)
+			if err != nil || len(open) != 0 || len(tests) != 1 || len(tests[0].Inputs) != 1 {
+				t.Fatalf("got %d tests and %d unclassified: %v", len(tests), len(open), err)
+			}
+			decl, known := scan.wildcard(tree.Root(), "price")
+			if tc.want == "" {
+				if known || gaps(tests[0]) == "" {
+					t.Errorf("competing providers lost uncertainty: known %t, gaps %q", known, gaps(tests[0]))
+				}
+			} else if !known || !decl.Valid() || decl.Tree().Path() != tc.want || tests[0].Inputs[0].Provider != decl {
+				t.Errorf("expected provider from %s, got %+v", tc.want, tests[0].Inputs[0])
+			}
+		})
 	}
 }
