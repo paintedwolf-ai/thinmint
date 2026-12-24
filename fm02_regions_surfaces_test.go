@@ -486,69 +486,52 @@ def test_dynamic_xfail(n):
 		}
 	})
 
-	// Path/route budget exhaustion (>255 paths via 9 sequential branches) compromises
-	// body control-flow proof: reachability MUST stay Unknown (neither P_REACHABLE nor
-	// P_UNREACHABLE fires, and T409 stays withheld).
+	// Path/route budget exhaustion (>256 paths via 9 sequential checked branches) compromises
+	// body control-flow proof after collapse: checks BEFORE collapse stay reachable
+	// (OnModeledPath == (true, true)), while checks AFTER collapse stay Unknown.
 	t.Run("python/path_budget_exhaustion_preserves_unknown", func(t *testing.T) {
-		src := `import pytest
-@pytest.mark.xfail
-def test_path_budget():
-    x = 0
-    if cond1(): c1()
-    if cond2(): c2()
-    if cond3(): c3()
-    if cond4(): c4()
-    if cond5(): c5()
-    if cond6(): c6()
-    if cond7(): c7()
-    if cond8(): c8()
-    if cond9(): c9()
-    assert x == 1
-`
-		rep, probe := scanWithProbe(t, probePath, map[string]string{"test_budget.py": src})
-		d := requireSingleTest(t, "python/path_budget", rep, true)
-		if !d.Unresolved {
-			t.Errorf("path budget: expected Unresolved=true, got stage=%s causes=%+v", d.Stage, d.Causes)
-		}
-		if hasRule(probe, "P_REACHABLE") || hasRule(probe, "P_UNREACHABLE") {
-			t.Errorf("path budget: reachability must stay unknown (neither P_REACHABLE nor P_UNREACHABLE)")
-		}
-		if hasRule(rep, "T409") {
-			t.Errorf("path budget: must not fire T409 when path budget is exhausted (groups=%+v)", rep.Groups)
-		}
-
-		// Paired earlier-vs-later check control (#305/#326): a check BEFORE path-budget
-		// exhaustion stays OnModeledPath == (true, true), while a check AFTER stays Unknown.
 		pairedSrc := `import pytest
 @pytest.mark.xfail
 def test_path_budget_paired():
     x = 0
     assert x == 0
-    if cond1(): c1()
-    if cond2(): c2()
-    if cond3(): c3()
-    if cond4(): c4()
-    if cond5(): c5()
-    if cond6(): c6()
-    if cond7(): c7()
-    if cond8(): c8()
-    if cond9(): c9()
+    if cond1(): assert c1()
+    if cond2(): assert c2()
+    if cond3(): assert c3()
+    if cond4(): assert c4()
+    if cond5(): assert c5()
+    if cond6(): assert c6()
+    if cond7(): assert c7()
+    if cond8(): assert c8()
+    if cond9(): assert c9()
     assert x == 1
 `
+		rep, _ := scanWithProbe(t, probePath, map[string]string{"test_budget.py": pairedSrc})
+		d := requireSingleTest(t, "python/path_budget", rep, true)
+		if !d.Unresolved {
+			t.Errorf("path budget: expected Unresolved=true, got stage=%s causes=%+v", d.Stage, d.Causes)
+		}
+		if hasRule(rep, "T409") {
+			t.Errorf("path budget: must not fire T409 when path budget is exhausted (groups=%+v)", rep.Groups)
+		}
 		idx := index.New(nil, frameworks.Builtin())
 		if err := idx.Add("test_budget_paired.py", []byte(pairedSrc)); err != nil {
 			t.Fatal(err)
 		}
 		tests := idx.Open().Tests("test_budget_paired.py")
-		if len(tests) != 1 || len(tests[0].Checks) != 2 {
-			t.Fatalf("expected 1 test with 2 checks, got %d tests", len(tests))
+		if len(tests) != 1 || len(tests[0].Checks) < 2 {
+			t.Fatalf("expected 1 test with >= 2 checks, got %d tests", len(tests))
 		}
 		gt := tests[0]
 		if onPath, known := gt.OnModeledPath(gt.Checks[0]); !known || !onPath {
 			t.Errorf("earlier check before path collapse must stay OnModeledPath=(true,true), got (%v,%v)", onPath, known)
 		}
-		if onPath, known := gt.OnModeledPath(gt.Checks[1]); known {
+		last := gt.Checks[len(gt.Checks)-1]
+		if onPath, known := gt.OnModeledPath(last); known {
 			t.Errorf("later check after path collapse must stay Unknown, got (%v,%v)", onPath, known)
+		}
+		if exited, known := gt.AllPathsExitBefore(last); known {
+			t.Errorf("later check after path collapse must keep AllPathsExitBefore Unknown, got (%v,%v)", exited, known)
 		}
 	})
 
@@ -614,7 +597,8 @@ func TestFM02NestedRegionAncestryAgreement(t *testing.T) {
 	// 1. Check nested in a branch within an uninvoked callback vs invoked & opaque controls.
 	t.Run("nested_branch_in_uninvoked_callback", func(t *testing.T) {
 		posFiles := map[string]string{
-			"test_uninv_nested.py": `def test_uninv_nested(flag):
+			"test_uninv_nested.py": `def test_uninv_nested():
+    flag = cond()
     x = f(1)
     def never_called():
         if flag:
@@ -648,7 +632,8 @@ func TestFM02NestedRegionAncestryAgreement(t *testing.T) {
     if flag:
         assert x == 3
 
-def test_inv_nested(flag):
+def test_inv_nested():
+    flag = cond()
     x = f(1)
     verify(flag, x)
 `,
@@ -684,24 +669,20 @@ def test_inv_nested(flag):
 		}
 	})
 
-	// 2. Check nested in a branch inside a handler after a try fail() exit (no modeled path
-	// visits the handler check) vs dead check outside try/finally return.
+	// 2. Check nested in a branch inside a handler after a try fail() exit
+	// vs dead check outside try/finally return.
 	t.Run("nested_branch_in_handler_and_cleanup_after_try_exit", func(t *testing.T) {
 		handlerFiles := map[string]string{
-			"NestedHandlerTest.php": `<?php
-use PHPUnit\Framework\TestCase;
-class NestedHandlerTest extends TestCase {
-    public function testNestedHandler(bool $flag): void {
-        try {
-            runCall();
-            self::fail('Expected error');
-        } catch (\Throwable $e) {
-            if ($flag) {
-                self::assertSame('boom', $e->getMessage());
-            }
-        }
-    }
-}
+			"test_nested_handler.py": `import pytest
+
+def test_nested_handler():
+    flag = cond()
+    try:
+        run_call()
+        pytest.fail("Expected error")
+    except BaseException as e:
+        if flag:
+            assert "boom" in str(e)
 `,
 		}
 		hRep, hProbe := scanWithProbe(t, probePath, handlerFiles)
@@ -716,7 +697,8 @@ class NestedHandlerTest extends TestCase {
 
 		// Cleanup nested branch after unconditional return in try stays reachable, while check outside is idle.
 		cleanupFiles := map[string]string{
-			"test_nested_cleanup.py": `def test_nested_cleanup(flag):
+			"test_nested_cleanup.py": `def test_nested_cleanup():
+    flag = cond()
     x = 1
     try:
         return
@@ -776,7 +758,8 @@ func TestFM02TryReturnFinallyReachability(t *testing.T) {
         assert x == 1
     assert x == 2
 `,
-			condLiveOutside: `def test_try_cond_live(flag):
+			condLiveOutside: `def test_try_cond_live():
+    flag = cond()
     x = 1
     try:
         if flag:
@@ -845,6 +828,22 @@ func TestFM02TryReturnFinallyReachability(t *testing.T) {
 			requireSingleTest(t, tc.name+"/incomplete_path", incRep, true)
 			if hasRule(incRep, "T409") || hasRule(incProbe, "P_UNREACHABLE") {
 				t.Errorf("%s incomplete_path: must preserve unknown and not fire T409 or P_UNREACHABLE", tc.name)
+			}
+
+			// 5. Undeclared fixture parameter control -> keeps reachability unknown.
+			unsuppliedSrc := `def test_try_cond_unsupplied(flag):
+    x = 1
+    try:
+        if flag:
+            return
+    finally:
+        assert x == 1
+    assert x == 2
+`
+			uRep, uProbe := scanWithProbe(t, probePath, map[string]string{tc.path: unsuppliedSrc})
+			requireSingleTest(t, tc.name+"/undeclared_fixture", uRep, true)
+			if hasRule(uRep, "T409") || hasRule(uProbe, "P_REACHABLE") || hasRule(uProbe, "P_UNREACHABLE") {
+				t.Errorf("%s undeclared_fixture: undeclared fixture parameter must preserve unknown (no T409/P_REACHABLE/P_UNREACHABLE)", tc.name)
 			}
 		})
 	}
