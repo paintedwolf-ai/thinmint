@@ -93,5 +93,7 @@ func (h *histories) facts(p path) *graph.Path {
 func guard(p path, out *graph.Path) {
 	if t := p.turned; t != nil && t.of != nil && t.before == nil && !p.visited && len(out.Visits) == 0 && !out.HasCaughtFailure() {
 		out.Guard, out.TookThen = t.of, t.truth
+	} else if t != nil {
+		out.GuardIncomplete = true
 	}
 }
