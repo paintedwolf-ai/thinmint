@@ -2,6 +2,7 @@ package lower
 
 import (
 	"slices"
+	"strconv"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -32,13 +33,6 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 	switch {
 	case !known:
 		condition = nil
-	case r.differentNumericTypes(c, s):
-		c.Kind = "constant"
-		result := "false"
-		if s.Kind == frameworks.NotEqual {
-			c.Variant, result = "always_true", "true"
-		}
-		condition = r.literal(s.At, syntax.LiteralValue{Form: "bool", Value: result, Complete: true})
 	case fixed && decides(subject):
 		r.compared(c, condition)
 	case s.Kind != frameworks.Truthy && s.Kind != frameworks.Falsy:
@@ -54,32 +48,6 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 	r.lastCheck = verdictCheck{check: c, condition: condition}
 	r.decide(s, c, condition)
 	return c.Caught
-}
-
-// A type-sensitive assertion receives the literals separately. An ordinary
-// numeric comparison can first bring both operands to the same type.
-func (r *reading) differentNumericTypes(c *graph.Check, s checks.Step) bool {
-	if s.Kind != frameworks.Equal && s.Kind != frameworks.NotEqual || s.Negated || s.Subject.View != "" {
-		return false
-	}
-	if len(c.Operands) != 2 || !slices.Contains(s.Compares, "same_type") {
-		return false
-	}
-	form := func(v *graph.Value) string {
-		if !encloses(c.Span, v.Span) {
-			return ""
-		}
-		if r.signedNumber(v) {
-			v = v.Args[0]
-		}
-		a := r.about[v]
-		if a.written && a.literal.Form == "number" {
-			return a.literal.Number
-		}
-		return ""
-	}
-	x, y := form(c.Operands[0]), form(c.Operands[1])
-	return x != "" && y != "" && x != y
 }
 
 // conditionFor derives the boolean condition tested by a check step.
@@ -229,6 +197,9 @@ func decides(v *graph.Value) bool {
 func (r *reading) asExpression(s checks.Step, subject *graph.Value, operands []*graph.Value) *graph.Value {
 	if subject == nil || len(operands) != 1 || s.Negated || s.Subject.View != "" {
 		return nil
+	}
+	if r.differentNumericTypes(s, subject, operands) {
+		return r.literal(s.At, syntax.LiteralValue{Form: "bool", Value: strconv.FormatBool(s.Kind == frameworks.NotEqual), Complete: true})
 	}
 	// Two values that differ are not equal either where the types count too.
 	strict := s.Kind == frameworks.Equal && !slices.ContainsFunc(s.Compares, func(c frameworks.Comparison) bool { return c != "deep" && c != "same_type" })
