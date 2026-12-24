@@ -88,6 +88,7 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "parameterized", "Test")
 	add(FactClassPrimitive, "checks_nothing_on", "Test", "Path")
 	add(FactClassPrimitive, "modeled_check", "Check")
+	add(FactClassPrimitive, "same_span", "Check", "Check")
 
 	// Flow & Unknown primitives (FM04, FM05).
 	add(FactClassPrimitive, "flow_kind", "FlowEdge", "FlowKind")
@@ -221,6 +222,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("all_paths_exit_before", qEarly, "Every modeled control-flow path terminates via return, fail, skip, or uncaught throw before the check.", "body control flow is incomplete, no paths are modeled, any path is unknown, or a path gets to the check only if an unresolved call throws")
 	doc("checks_nothing_on", qEarly, "No check runs on the control-flow path.", "the path is unknown or merged, or an unknown call on it gets a value that a check could be about")
 	doc("modeled_check", qEarly, "Check is lowered to a modeled non-inert assertion rather than an unmodeled condition.", "check is an unmodeled condition or inert")
+	doc("same_span", qEarly, "Both checks originate from the same non-empty source span (e.g. separate inlined invocations of the same assertion).", "never")
 
 	// What a check compares
 	doc("check_kind", qCheck, "Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect).", "check is an unmodeled condition")
