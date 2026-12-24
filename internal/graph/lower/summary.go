@@ -351,7 +351,7 @@ func (b *summarizer) row(e checks.Expression) {
 				}
 			}
 		}
-		if mayDispatch(s) {
+		if mayDispatch(s, nil) {
 			b.out.open, b.out.others = true, true
 			continue
 		}
