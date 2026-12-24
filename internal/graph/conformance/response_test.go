@@ -34,13 +34,18 @@ async def test_it():
 		{"awaited member", "m = AsyncMock()\n    m.get.return_value = 5\n    assert await m.get() == 5", true, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			v := checkedCall(t, setup+c.body)
-			configured := v.Origin.ConfiguredReturn
-			if configured != c.configured || v.Awaited != c.awaited || v.Unknown || v.Origin.Unknown {
-				t.Fatalf("configured=%v awaited=%v, value=%+v", configured, v.Awaited, v)
+			v := comparisonCall(t, lowered(t, python(setup+c.body+"\n")), 1)
+			if v.Awaited != c.awaited || v.Unknown {
+				t.Fatalf("expected known response with awaited=%v, got %+v", c.awaited, v)
 			}
-			if configured && !dependsOnFive(v) {
-				t.Error("missing dependency on the assigned response")
+			if !c.configured {
+				if !v.Double || !v.DoubleAutoMembers || v.Origin != nil {
+					t.Fatalf("expected automatically created double, got %+v", v)
+				}
+				return
+			}
+			if v.Origin == nil || !v.Origin.ConfiguredReturn || v.Origin.Unknown || !dependsOnFive(v) {
+				t.Fatalf("missing configured response dependency, got %+v", v)
 			}
 		})
 	}
@@ -50,14 +55,14 @@ async def test_it():
 		"m = MagicMock(side_effect=lambda: 6)\n    m.return_value = 5",
 		"m = MagicMock(return_value=5)\n    if f():\n        m.return_value = 6",
 	} {
-		v := checkedCall(t, setup+body+"\n    assert m() == 5")
+		v := comparedResult(t, lowered(t, python(setup+body+"\n    assert m() == 5\n")), 1)
 		if !v.Origin.Unknown || v.Origin.ConfiguredReturn {
 			t.Errorf("%s: expected an unresolved response, got %+v", body, v.Origin)
 		}
 	}
 
 	g := lowered(t, python(setup+"m = MagicMock(spec=f)\n    m.total.return_value = 5\n    assert m.total() == 5\n"))
-	v := comparisonCall(t, g, 1)
+	v := comparedResult(t, g, 1)
 	op := v.Origin
 	configured := op.ConfiguredReturn && !op.Unknown && !v.Unknown && dependsOnFive(v)
 	open := !op.ConfiguredReturn && op.Unknown && v.Unknown && v.DoubleAutoMembers &&
@@ -71,9 +76,13 @@ func dependsOnFive(v *graph.Value) bool {
 	return slices.ContainsFunc(v.Deps, func(d *graph.Value) bool { return d.Kind == "number" && d.Raw == "5" })
 }
 
-func checkedCall(t *testing.T, src string) *graph.Value {
+func comparedResult(t *testing.T, g *graph.Test, checks int) *graph.Value {
 	t.Helper()
-	return comparisonCall(t, lowered(t, python(src+"\n")), 1)
+	v := comparisonCall(t, g, checks)
+	if v.Origin == nil {
+		t.Fatalf("missing compared operation for %+v", v)
+	}
+	return v
 }
 
 func comparisonCall(t *testing.T, g *graph.Test, checks int) *graph.Value {
@@ -81,11 +90,7 @@ func comparisonCall(t *testing.T, g *graph.Test, checks int) *graph.Value {
 	if g.Failed() || len(g.Checks) != checks || g.Checks[0].Kind != "equal" || len(g.Checks[0].Operands) != 2 {
 		t.Fatalf("expected a comparison among %d checks, got %+v", checks, g.Checks)
 	}
-	v := g.Checks[0].Operands[0]
-	if v.Origin == nil {
-		t.Fatalf("missing compared operation for %+v", v)
-	}
-	return v
+	return g.Checks[0].Operands[0]
 }
 
 func TestPatchedReturns(t *testing.T) {
@@ -109,7 +114,7 @@ def test_it():
         assert %s(1) == 5
 `, c.target, c.call),
 			})
-			v := comparisonCall(t, g, 1)
+			v := comparedResult(t, g, 1)
 			op := v.Origin
 			if op.Production != c.production || op.ConfiguredReturn != c.configured || op.Unknown == c.configured || v.Unknown == c.configured || c.configured && !dependsOnFive(v) {
 				t.Fatalf("unexpected patched result %+v from %+v", v, op)
@@ -136,7 +141,7 @@ func TestLocalImportedReturns(t *testing.T) {
     c.total.return_value = 5
     assert c.total() == 5
 %s`, c.module, c.extra)))
-		v := comparisonCall(t, g, c.checks)
+		v := comparedResult(t, g, c.checks)
 		if c.checks == 2 && g.Checks[1].Kind != "interaction" {
 			t.Errorf("expected independent interaction, got %+v", g.Checks[1])
 		}
