@@ -120,7 +120,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `same_value(Value, Value)` — Both values denote the same statically known constant or binding. (unknown when: the first value is unknown or distinct values cannot both be read as literals) [shown on: go, py]
 - `single_operand(Check)` — Check has exactly one modeled operand. (unknown when: never) [shown on: go, py]
 - `size(Value)` — Value is the length or size projection of a collection or string. (unknown when: size projection receiver or standard binding cannot be established) [shown on: go, py]
-- `skipped(Test)` — Test declaration is unconditionally marked skipped. (unknown when: never) [shown on: go, py]
+- `skipped(Test)` — The runner skips the test or every modeled path skips it. (unknown when: a skip is conditional or path analysis cannot settle it) [shown on: go, py]
 - `testing_handle(Value)` — Value is a resolved framework testing handle parameter (such as *testing.T). (unknown when: never)
 - `text(Value)` — Value has statically established text/string type. (unknown when: the value's type is not established) [shown on: go, py]
 - `total(Operation)` — Operation is summarized as returning normally without throwing. (unknown when: callee body or summary is unresolved) [shown on: go, py]
