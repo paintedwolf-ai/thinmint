@@ -157,7 +157,8 @@ func sameSubject(a, b *graph.Value, written revisionWrites) bool {
 	if a.Origin == nil || b.Origin == nil {
 		return a.Origin == b.Origin && a.Kind == "id"
 	}
-	return a.Origin.Name == b.Origin.Name && targetPath(a.Origin) == targetPath(b.Origin) && alignedInputs(a.Origin, b.Origin)
+	// A lowered quantifier can have a different arity from the call.
+	return a.Origin.Name == b.Origin.Name && targetPath(a.Origin) == targetPath(b.Origin) && len(a.Origin.Arguments) == len(b.Origin.Arguments)
 }
 
 // targetPath is the module of a resolved target without its source offset.
