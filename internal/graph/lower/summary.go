@@ -303,8 +303,10 @@ func (b *summarizer) row(e checks.Expression) {
 		if s.Row.Failure == "throw" && b.production(b.fn) {
 			switch s.Row.Effect {
 			case "failure":
-				b.out.throws = true // what production code throws is no failure that a test states
-				continue
+				b.out.throws = true
+				if s.Row.RuntimeFailure {
+					continue
+				}
 			case "check":
 				if holds, known := b.constantCheck(s); known && holds {
 					continue // a proved-true production assertion cannot throw

@@ -129,3 +129,112 @@ func outer(i int) int { _ = divide(i); return 2 }`
 		t.Fatalf("conditional recovery left a possible division failure: %+v, summary=%+v", op, op.Summary)
 	}
 }
+
+// Enter the same production guard with and without a handler. Only the explicit
+// testing failure and the test's own panic guard state checks.
+func TestProductionPanicGuard(t *testing.T) {
+	for name, handler := range map[string]string{"escapes": "", "caught": "defer func(){ recover() }()"} {
+		t.Run(name, func(t *testing.T) {
+			production := `import "testing"
+var input int
+func validate(t *testing.T, n int) {
+	` + handler + `
+	if n < 0 { panic("negative") }
+	if n == 0 { t.Fatal() }
+}`
+			gt := recoveryCase(t, production, "validate(t, input)\nif input == 9 { panic(\"unexpected\") }")
+			if len(gt.Checks) != 2 || gt.Checks[0].Path != "guard.go" || gt.Checks[0].Line != 7 ||
+				gt.Checks[1].Path != "guard_test.go" || gt.Checks[1].Line != 5 {
+				t.Fatalf("expected guards at guard.go:7 and guard_test.go:5, got %d checks", len(gt.Checks))
+			}
+			handled := handler != ""
+			if !slices.ContainsFunc(gt.Paths, func(p *graph.Path) bool {
+				return slices.Contains(p.Checks, gt.Checks[1]) == handled && slices.ContainsFunc(p.Exits, func(e *graph.Exit) bool {
+					return e.Kind == "throw" && e.Span.Path == "guard.go" && e.Span.Line == 6 && e.Certain && !e.Implicit && e.Caught == handled
+				})
+			}) {
+				t.Fatalf("missing production throw path with caught=%v", handled)
+			}
+		})
+	}
+}
+
+func TestProductionExitAndTestFailure(t *testing.T) {
+	gt := lowerFiles(t, map[string]string{
+		"worker.py": `import sys
+import pytest
+def work(value):
+    if value < 0:
+        sys.exit(2)
+    if value == 0:
+        pytest.fail("empty")
+`,
+		"test_worker.py": `import pytest
+from worker import work
+def test_work(value):
+    work(value)
+    if value > 8:
+        pytest.fail("unexpected")
+`,
+	}, "test_worker.py")
+	if len(gt.Checks) != 2 || gt.Checks[0].Path != "worker.py" || gt.Checks[0].Line != 6 ||
+		gt.Checks[1].Path != "test_worker.py" || gt.Checks[1].Line != 5 {
+		t.Fatalf("expected guards at worker.py:6 and test_worker.py:5, got %d checks", len(gt.Checks))
+	}
+	if !slices.ContainsFunc(gt.Paths, func(p *graph.Path) bool {
+		return len(p.Checks) == 0 && slices.ContainsFunc(p.Exits, func(e *graph.Exit) bool {
+			return e.Kind == "throw" && e.Span.Path == "worker.py" && e.Span.Line == 5 && e.Certain && !e.Caught
+		})
+	}) {
+		t.Error("no path leaves the worker through SystemExit before the test check")
+	}
+}
+
+func TestLogPanicGuards(t *testing.T) {
+	for _, call := range []string{`log.Panic("failed")`, `log.Panicf("failed: %d", n)`, `log.Panicln("failed")`} {
+		t.Run(call, func(t *testing.T) {
+			gt := recoveryCase(t, `import "log"
+var n int
+func validate() {
+	defer func(){ recover() }()
+	if n < 0 { `+call+` }
+}`, "validate()")
+			if len(gt.Checks) != 0 || !slices.ContainsFunc(gt.Paths, caughtPanic) {
+				t.Errorf("expected a caught panic and no check, got %d checks", len(gt.Checks))
+			}
+		})
+	}
+}
+
+func TestExpectedRuntimeExit(t *testing.T) {
+	for _, code := range []string{"", "    assert caught.value.code == 7\n"} {
+		gt := lowerFiles(t, map[string]string{
+			"worker.py":      "import sys\nasync def start(value):\n    if value < 0:\n        sys.exit(7)\n",
+			"test_worker.py": "import pytest\nfrom worker import start\nasync def test_start(value):\n    with pytest.raises(SystemExit) as caught:\n        await start(value)\n" + code,
+		}, "test_worker.py")
+		want := 1
+		if code != "" {
+			want++
+		}
+		if len(gt.Checks) != want || gt.Checks[0].Kind != "throws" || !slices.Equal(gt.Checks[0].ExpectedFailures, []string{"builtins.SystemExit"}) {
+			t.Fatalf("expected SystemExit and %d checks, got %d checks", want, len(gt.Checks))
+		}
+		if code != "" {
+			c := gt.Checks[1]
+			if c.Kind != "equal" || len(c.Operands) != 2 || c.Operands[0].Unknown || c.Operands[0].Name != "code" || c.Operands[1].Raw != "7" {
+				t.Fatalf("exit-code check: %+v", c)
+			}
+			value := graph.ProjectionBase(c.Operands[0])
+			if ex := graph.ProjectionBase(value); ex == nil || value.Name != "value" || ex.Kind != "exception" {
+				t.Fatalf("not a projection of the caught exception: %+v", c)
+			}
+		}
+		if !slices.ContainsFunc(gt.Paths, func(p *graph.Path) bool {
+			return slices.Equal(p.Checks, gt.Checks) && slices.ContainsFunc(p.Exits, func(e *graph.Exit) bool {
+				return e.Kind == "throw" && e.Caught && !e.Implicit && e.Span.Path == "worker.py" && e.Span.Line == 4
+			})
+		}) {
+			t.Errorf("no path caught the worker exit and visited all %d checks", want)
+		}
+	}
+}

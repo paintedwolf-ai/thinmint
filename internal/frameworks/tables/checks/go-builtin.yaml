@@ -6,7 +6,7 @@ bind:
 - import: builtin
 names:
   len: {effect: size, subject: {argument: 0}}
-  panic: {effect: failure, operands: [{arguments: 0}], failure: throw}
+  panic: {effect: failure, operands: [{arguments: 0}], failure: throw, runtime_failure: true}
   recover: {effect: recovers}
   print: {effect: output, operands: [{message: {rest: 0}}]}
   println: print
