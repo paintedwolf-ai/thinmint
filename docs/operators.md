@@ -66,9 +66,8 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `empty_value(Value)` — Literal is an empty string, zero or false. (unknown when: the value is marked unknown) [shown on: go, py]
 - `equality_branch(Path)` — Path guard compares a value for equality against a constant. (unknown when: guard expression is unmodeled or non-equality branch is ambiguous) [shown on: go, py]
 - `error_result(Value)` — Value occupies a Go result slot declared as error. (unknown when: the value is marked unknown)
-- `escapes(Effect)` — Side effect escapes the local test scope. (unknown when: never)
 - `establishes(ConstraintObservation, ObservationKind)` — Constraint observation establishes the named observation kind on its target operation. (unknown when: never) [shown on: go, py]
-- `exit_caught(Exit)` — Throw exit is intercepted by a matching exception handler region. (unknown when: never) [shown on: py]
+- `exit_caught(Exit)` — An exit is intercepted before it escapes. (unknown when: a test or region exit can be intercepted on a path) [shown on: py]
 - `exit_check(Exit, Check)` — Throw exit originated from the given assertion check. (unknown when: never) [shown on: py]
 - `exit_kind(Exit, ExitKind)` — Control-flow exit transfers via the named kind (return, throw, fail, skip, break, continue). (unknown when: never) [shown on: go, py]
 - `exit_within_check(Exit, Check)` — Exit span or an enclosing helper call-site span is lexically contained within the check's source span (source-span relation; does not prove same invocation). (unknown when: never)
@@ -91,7 +90,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `number(Value)` — Value has statically established numeric type. (unknown when: the value's type is not established)
 - `observations_complete(Operation)` — Every downstream use of the operation's result is modeled with no unresolved helper receiving it. (unknown when: an unresolved helper receives the operation's result or declaration has construct-wide unknowns) [shown on: go, py]
 - `observes_effect(Check, Operation)` — Check observes state modified by the operation's side effect. (unknown when: effect target or check subject is unresolved)
-- `on_modeled_path(Test, Check)` — At least one modeled path reaches the check without relying on a doubtful handler or a possible implicit throw. (unknown when: body control flow is incomplete, no paths are modeled, or whether a path gets to the check is not known) [shown on: go, py]
+- `on_modeled_path(Test, Check)` — At least one modeled path reaches the check without relying on an uncertain control transfer. (unknown when: body control flow is incomplete, no paths are modeled, or whether a path gets to the check is not known) [shown on: go, py]
 - `opposite_branches(Path, Path)` — Two paths take opposite sides of the same single condition. (unknown when: either path has no single guard or is incomplete) [shown on: go, py]
 - `parameterized(Test)` — Test is one parameterized row of a table or parametrized declaration. (unknown when: never)
 - `possibly_empty_iterable(Value)` — Iterable value can be empty at runtime according to static iteration bounds. (unknown when: iterable cardinality is unmodeled) [shown on: go, py]

@@ -85,6 +85,7 @@ type Exit struct {
 	Order         int
 	Unconditional bool
 	Caught        bool
+	MayBeCaught   bool    // source exit intercepted on at least one path
 	Implicit      bool    // raised by a call or expression, with no throw statement
 	Certain       bool    // it happens whenever control gets here
 	GoesOn        *Region // of a caught exit on a path: where the code runs that comes next
@@ -159,8 +160,7 @@ func (t *Test) mayRun(c *Check) bool {
 	})
 }
 
-// inDoubt says that p gets to c only through a doubtful handler or a possible
-// implicit throw.
+// inDoubt says that p gets to c only through an uncertain transfer.
 func (t *Test) inDoubt(p *Path, c *Check) bool {
 	return slices.Contains(p.Doubted, c) || t.unresolvedThrowBefore(p, c)
 }
@@ -463,11 +463,10 @@ type Operation struct {
 	MayBeProduction                  bool // it is not known whether it is part of the tests
 }
 
+// Effect records a write. A missing subject leaves its target open.
 type Effect struct {
 	Span
-	Kind    string
 	Subject *Value
-	Escapes bool
 }
 
 // Replacement lists the calls of the test and its helpers that a double answered
@@ -504,8 +503,7 @@ type Path struct {
 	// GuardIncomplete distinguishes a missing guard from a path with no
 	// open decision. A merged history can lose the single controlling value.
 	GuardIncomplete bool
-	// Doubted are the checks on this path reached only through a doubtful
-	// handler or a possible implicit throw.
+	// Doubted lists checks reached only through an uncertain transfer on this path.
 	Doubted []*Check
 	Steps   []Span // of the statements that can lead another way
 }

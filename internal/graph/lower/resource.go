@@ -63,7 +63,7 @@ func (w *walker) resource(n syntax.Node, items []syntax.Node) *graph.Value {
 	}
 	normal := w.now
 	if v != nil && v.Origin != nil && v.Origin.Unknown {
-		normal = normal.doubtful().doubted()
+		normal = normal.uncertainContinuation()
 	}
 	ended, open := []flow{normal}, false
 	for _, l := range out {
@@ -74,7 +74,7 @@ func (w *walker) resource(n syntax.Node, items []syntax.Node) *graph.Value {
 		if keeps != no {
 			f := w.swallow(l, yes, nil)
 			if keeps == perhaps {
-				f, open = f.doubtful().doubted(), true
+				f, open = f.uncertainContinuation(), true
 			}
 			ended = append(ended, f)
 		}
