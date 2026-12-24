@@ -453,11 +453,7 @@ func (s *snapshot) finish() error {
 		if !s.selected[path] {
 			continue
 		}
-		c := s.code[path]
-		switch {
-		case s.unread[path] != "" && (c.Tests || !c.Known):
-			s.unparsed[path] = strings.TrimPrefix(s.unread[path], path+": ")
-		case c.Tests && s.unread[path] == "" && !parsed(path):
+		if c := s.code[path]; c.Tests && s.unread[path] == "" && !parsed(path) {
 			s.unparsed[path] = "syntax errors reach every test"
 		}
 	}
