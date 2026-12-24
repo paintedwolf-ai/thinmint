@@ -347,31 +347,40 @@ func TestChangeRulesIgnoreTestsAlreadySkipped(t *testing.T) {
 }
 
 func TestCheckPathsAcrossBranches(t *testing.T) {
+	source := func(body string) map[string]string {
+		return map[string]string{
+			"prod.py":       "def bump(x): return x+1\n",
+			"test_marks.py": "from prod import bump\nfrom vendor import verbose, muted\ndef test_marks():\n" + body + "    assert bump(1) == 2\n",
+		}
+	}
 	for _, tc := range []struct {
 		name, prefix string
-		want         bool
+		bypass       bool
 	}{
 		{"straight", "", true},
 		{"rejoined", "    if verbose: x = 2\n", true},
 		{"already bypassed", "    if verbose: return\n", false},
 	} {
-		source := func(body string) map[string]string {
-			return map[string]string{
-				"prod.py":       "def bump(x): return x+1\n",
-				"test_marks.py": "from prod import bump\nfrom vendor import verbose, muted\ndef test_marks():\n" + tc.prefix + body + "    assert bump(1) == 2\n",
-			}
-		}
 		t.Run(tc.name+"/new bypass", func(t *testing.T) {
-			r := scanRevisions(t, source(""), source("    if muted: return\n"), "T652")
-			if hasRule(r, "T652") != tc.want || r.Run.Checks != 1 {
-				t.Fatalf("want new bypass=%v, got %+v with %d checks", tc.want, r.Groups, r.Run.Checks)
+			r := scanRevisions(t, source(tc.prefix), source(tc.prefix+"    if muted: return\n"), "T652")
+			if hasRule(r, "T652") != tc.bypass || r.Run.Checks != 1 {
+				t.Fatalf("want new bypass=%v, got %+v with %d checks", tc.bypass, r.Groups, r.Run.Checks)
 			}
 		})
-		t.Run(tc.name+"/unused helper", func(t *testing.T) {
-			initFactTestRepo(t, source("    def check():\n        assert bump(1) == 3\n"))
+	}
+	for _, tc := range []struct {
+		name, prefix, call string
+		idle               bool
+	}{
+		{"straight", "", "", true},
+		{"rejoined", "    if verbose: x = 2\n", "", true},
+		{"invoked", "    if verbose: x = 2\n", "    check()\n", false},
+	} {
+		t.Run(tc.name+"/helper", func(t *testing.T) {
+			initFactTestRepo(t, source(tc.prefix+"    def check():\n        assert bump(2) == 3\n"+tc.call))
 			r := mustScan(t, bundledPlanForTests(t), engine.Options{Severity: "low", Workers: 1, Rules: []string{"T409"}})
-			if hasRule(r, "T409") != tc.want || r.Run.Checks != 2 {
-				t.Fatalf("want idle check=%v, got %+v with %d checks", tc.want, r.Groups, r.Run.Checks)
+			if hasRule(r, "T409") != tc.idle || r.Run.Checks != 2 {
+				t.Fatalf("want idle check=%v, got %+v with %d checks", tc.idle, r.Groups, r.Run.Checks)
 			}
 		})
 	}
