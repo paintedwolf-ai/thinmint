@@ -99,23 +99,20 @@ func TestRecordedFailureInHelper(t *testing.T) {
 }
 
 func TestRecordedFailureAdapters(t *testing.T) {
-	const web = `import test from "tape";
-test("read", t => { if (read() !== 3) { REPORT; return; } });`
-	const cpp = `#include <gtest/gtest.h>
-TEST(Reader, Sample) { if (read() != 3) { REPORT; return; } }`
-	for _, tc := range []struct{ path, source, failure, control string }{
-		{"reader_test.cpp", cpp, "ADD_FAILURE()", "SUCCEED()"},
-		{"reader.test.js", web, `t.fail("bad")`, `t.comment("bad")`},
-		{"reader.test.ts", web, `t.fail("bad")`, `t.comment("bad")`},
-		{"reader.test.tsx", web, `t.fail("bad")`, `t.comment("bad")`},
+	for _, tc := range []struct {
+		surface, imports, body, failure, control string
+		fatal                                    bool
+	}{
+		{"go", `import "github.com/stretchr/testify/assert"`, `if read() != 3 { REPORT; return }`, `assert.Fail(t, "bad")`, `t.Log("bad")`, false},
+		{"py", "import pytest", "if read() != 3:\n    REPORT\n    return", `pytest.fail("bad")`, `print("bad")`, true},
 	} {
-		t.Run(tc.path, func(t *testing.T) {
+		t.Run(tc.surface, func(t *testing.T) {
 			read := func(report string) *graph.Test {
-				return lowerFiles(t, map[string]string{tc.path: strings.Replace(tc.source, "REPORT", report, 1)}, tc.path)
+				return testOf(t, tc.surface, strings.Replace(tc.body, "REPORT", report, 1), tc.imports)
 			}
 			gt := read(tc.failure)
-			if len(gt.Checks) != 1 || gt.Checks[0].Fatal || !slices.Contains(gt.Checks[0].Operands, operationNamed(t, gt, "read").Results[0]) {
-				t.Fatalf("expected a nonfatal comparison: %+v", gt.Checks)
+			if len(gt.Checks) != 1 || gt.Checks[0].Fatal != tc.fatal || !slices.Contains(gt.Checks[0].Operands, operationNamed(t, gt, "read").Results[0]) {
+				t.Fatalf("expected comparison of read() with fatal=%t: %+v", tc.fatal, gt.Checks)
 			}
 			if other := read(tc.control); len(other.Checks) != 0 {
 				t.Errorf("return without failure generated checks: %+v", other.Checks)
