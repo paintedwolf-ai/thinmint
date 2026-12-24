@@ -383,6 +383,8 @@ func (c call) effects(fn syntax.Node, s *summary) []*graph.Effect {
 		e := &graph.Effect{Span: c.span(of.at)}
 		if sure && len(values) == 1 && values[0] != nil {
 			e.Subject = values[0]
+		} else {
+			e.Possible = values
 		}
 		if sure || len(values) > 0 {
 			out = append(out, e)
