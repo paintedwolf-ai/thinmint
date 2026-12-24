@@ -27,14 +27,14 @@ func TestT621AbsenceOnlyLoopsClearedAcrossSurfaces(t *testing.T) {
 	surfaces := []surface{
 		{
 			"absence_test.go",
-			"package p\nimport (\"os\"; \"strings\"; \"testing\")\nfunc TestLines(t *testing.T) {\n\tlines := os.Args[1:]\n\tfor _, line := range lines {\n\t\t%s\n\t}\n}\n",
+			"package p\nimport (\"os\"; \"strings\"; \"testing\")\nfunc fetch() []string { return os.Args[1:] }\nfunc TestLines(t *testing.T) {\n\tlines := fetch()\n\tfor _, line := range lines {\n\t\t%s\n\t}\n}\n",
 			`if !strings.Contains(line, "ok") { t.Fatal() }`,
 			`if strings.Contains(line, "bad") { t.Fatal() }`,
 			"if strings.Contains(line, \"bad\") { t.Fatal() }\n\t\tif !strings.Contains(line, \"ok\") { t.Fatal() }",
 		},
 		{
 			"test_absence.py",
-			"import sys\ndef test_lines():\n    lines = sys.argv[1:]\n    for line in lines:\n        %s\n",
+			"import sys\ndef fetch():\n    return sys.argv[1:]\ndef test_lines():\n    lines = fetch()\n    for line in lines:\n        %s\n",
 			`assert "ok" in line`,
 			`assert "bad" not in line`,
 			"assert \"bad\" not in line\n        assert \"ok\" in line",
@@ -311,13 +311,49 @@ func TestTF03ConstantChecksAndT410(t *testing.T) {
 			want: true,
 		},
 		{
-			name: "python fresh class without __bool__ T405",
+			name: "python fresh class instance withholds T405",
 			files: map[string]string{
 				"cart.py":   "class Cart:\n    def total(self):\n        return 1\n",
 				"test_c.py": "from cart import Cart\ndef test_inst():\n    assert Cart()\n",
 			},
 			rule: "T405",
-			want: true,
+			want: false,
+		},
+		{
+			name: "python class with assigned __len__ lambda withholds T405",
+			files: map[string]string{
+				"cart.py":   "class Cart:\n    __len__ = lambda self: 0\n",
+				"test_c.py": "from cart import Cart\ndef test_inst():\n    assert Cart()\n",
+			},
+			rule: "T405",
+			want: false,
+		},
+		{
+			name: "python class acquiring __bool__ after declaration withholds T405",
+			files: map[string]string{
+				"cart.py":   "class Cart:\n    pass\nCart.__bool__ = lambda self: False\n",
+				"test_c.py": "from cart import Cart\ndef test_inst():\n    assert Cart()\n",
+			},
+			rule: "T405",
+			want: false,
+		},
+		{
+			name: "python subclass withholds T405",
+			files: map[string]string{
+				"cart.py":   "class Base:\n    def __bool__(self):\n        return False\nclass Cart(Base):\n    pass\n",
+				"test_c.py": "from cart import Cart\ndef test_inst():\n    assert Cart()\n",
+			},
+			rule: "T405",
+			want: false,
+		},
+		{
+			name: "python decorated class withholds T405",
+			files: map[string]string{
+				"cart.py":   "@decorate\nclass Cart:\n    pass\n",
+				"test_c.py": "from cart import Cart\ndef test_inst():\n    assert Cart()\n",
+			},
+			rule: "T405",
+			want: false,
 		},
 		{
 			name: "python fresh class with __bool__ control",
