@@ -253,7 +253,7 @@ test("plain", () => { expect(f(1)).toBe(2); });
 	if r.Run.Tests != 0 {
 		t.Fatalf("expected 0 tests for unsupported ts surface, got %d", r.Run.Tests)
 	}
-	if !slices.ContainsFunc(r.Run.Unsupported, func(u engine.UnsupportedLanguage) bool { return u.Language == "ts" && u.Reason != "" }) {
+	if !slices.ContainsFunc(r.Run.Unsupported, func(u engine.UnsupportedFiles) bool { return u.Language == "ts" && u.Reason != "" }) {
 		t.Fatalf("expected ts reported in Run.Unsupported, got %+v", r.Run.Unsupported)
 	}
 }

@@ -60,7 +60,7 @@ it("changed",()=>{const value: string = render(2); expect(value.length).toBe(2)}
 		t.Errorf("missing length replacement in %s, run %+v", file, r.Run)
 	}
 	for _, lang := range []string{"rs", "js", "ts", "tsx"} {
-		if !slices.ContainsFunc(r.Run.Unsupported, func(u engine.UnsupportedLanguage) bool { return u.Language == lang && u.Reason != "" }) {
+		if !slices.ContainsFunc(r.Run.Unsupported, func(u engine.UnsupportedFiles) bool { return u.Language == lang && u.Reason != "" }) {
 			t.Errorf("expected unsupported language %q reported, got %+v", lang, r.Run.Unsupported)
 		}
 	}
@@ -116,7 +116,7 @@ func TestRevisionUnsupportedWebSurfaces(t *testing.T) {
 		t.Fatalf("expected 0 tests and 0 findings for unsupported web surfaces, got tests=%d groups=%d", r.Run.Tests, len(r.Groups))
 	}
 	for _, lang := range []string{"js", "ts", "tsx"} {
-		if !slices.ContainsFunc(r.Run.Unsupported, func(u engine.UnsupportedLanguage) bool { return u.Language == lang && u.Reason != "" }) {
+		if !slices.ContainsFunc(r.Run.Unsupported, func(u engine.UnsupportedFiles) bool { return u.Language == lang && u.Reason != "" }) {
 			t.Errorf("expected unsupported language %q reported, got %+v", lang, r.Run.Unsupported)
 		}
 	}

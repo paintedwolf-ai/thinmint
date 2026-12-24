@@ -71,7 +71,7 @@ rules:
 		if err != nil {
 			t.Fatalf("engine.Scan: %v", err)
 		}
-		if !slices.ContainsFunc(rep.Run.Unsupported, func(u engine.UnsupportedLanguage) bool { return u.Language == "rs" && u.Files == 1 && u.Reason != "" }) {
+		if !slices.ContainsFunc(rep.Run.Unsupported, func(u engine.UnsupportedFiles) bool { return u.Language == "rs" && u.Files == 1 && u.Reason != "" }) {
 			t.Fatalf("expected rs reported in Run.Unsupported, got %+v", rep.Run.Unsupported)
 		}
 		if rep.Run.Tests != 2 {
