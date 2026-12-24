@@ -24,7 +24,6 @@ func TestRegistryFactClassification(t *testing.T) {
 		"accepts_after":   FactClassReplay,
 		"consistent":      FactClassReplay,
 		"flows_to":        FactClassPrimitive,
-		"flow_kind":       FactClassPrimitive,
 		"unknown_extent":  FactClassPrimitive,
 		"unknown_reaches": FactClassPrimitive,
 		"testing_handle":  FactClassPrimitive,

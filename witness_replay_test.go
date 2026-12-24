@@ -54,8 +54,8 @@ test("size bound and unresolved", () => { const r = list(1); expect(r.length).to
 
 func replayFixtures() (map[string]string, []replayCase) {
 	files := map[string]string{
-		"py/prod.py": "def compute(x):\n    return \"ok\"\n\ndef ratio(x):\n    return x / 2\n\ndef flag(x):\n    return unknown(x)\n\ndef take(x, f):\n    f(x)\n    return \"ok\"\n",
-		"py/test_shape.py": `from prod import compute, ratio, flag, take
+		"py/prod.py": "def compute(x):\n    return \"ok\"\n\ndef ratio(x):\n    return x / 2\n\ndef flag(x):\n    return x == 1\n\ndef opaque(x):\n    return unknown(x)\n\ndef take(x, f):\n    f(x)\n    return \"ok\"\n",
+		"py/test_shape.py": `from prod import compute, ratio, flag, opaque, take
 
 def test_float():
     r = ratio(1)
@@ -174,9 +174,13 @@ def test_unresolved_input():
     assert isinstance(r, str)
 
 def test_unresolved_receiver():
-    r = compute(derive_elsewhere(1))
+    r = compute(1)
     assert isinstance(r, str)
     seed = derive_elsewhere(lambda: r)
+
+def test_producer_unknown():
+    r = opaque(1)
+    assert isinstance(r, int)
 `,
 		"php/src/Calc.php": `<?php
 class Calc {
@@ -249,16 +253,17 @@ func TestIndexUnresolved(t *testing.T) {
 		{path: py, test: "test_helper_subscript", withheld: true},
 		{path: py, test: "test_unresolved"},
 		{path: py, test: "test_unresolved_other", shown: []string{"0.5"}},
-		{path: py, test: "test_unpack"},
+		{path: py, test: "test_unpack", withheld: true},
 		{path: py, test: "test_bitwise_float", withheld: true},
 		{path: py, test: "test_bitwise_text", withheld: true},
 		{path: py, test: "test_bitwise_other", shown: []string{"0.5"}},
 		{path: py, test: "test_closure_argument", shown: []string{""}},
 		{path: py, test: "test_callback", withheld: true},
-		{path: py, test: "test_callback_once", shown: []string{""}},
-		{path: py, test: "test_callback_reused", withheld: true},
-		{path: py, test: "test_unresolved_input", shown: []string{""}},
-		{path: py, test: "test_unresolved_receiver", withheld: true},
+		{path: py, test: "test_callback_once"},
+		{path: py, test: "test_callback_reused"},
+		{path: py, test: "test_unresolved_input"},
+		{path: py, test: "test_unresolved_receiver"},
+		{path: py, test: "test_producer_unknown"},
 		{path: php, test: "ShapeTest::testFloat", shown: []string{"0.5"}},
 		{path: php, test: "ShapeTest::testProducerUnknown", shown: []string{"0.5"}},
 		{path: php, test: "ShapeTest::testOwnUnknown", withheld: true},

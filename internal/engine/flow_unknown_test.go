@@ -41,41 +41,26 @@ def test_flow_endpoints():
 		t.Fatalf("missing parsed values: svc=%v arg=%v res=%v out=%v unrelated=%v", svc, arg, res, out, unrelated)
 	}
 
-	// Verify exact non-invented FlowEdge kinds between parsed endpoints.
-	kinds := func(from, to *graph.Value) []string {
-		var got []string
-		for _, fe := range test.Flows {
-			if fe.From == from && fe.To == to {
-				got = append(got, fe.Kind)
-			}
-		}
-		return got
-	}
-	assertSingleKind := func(label string, from, to *graph.Value, want string) {
-		t.Helper()
-		got := kinds(from, to)
-		if len(got) != 1 || got[0] != want {
-			t.Fatalf("%s: FlowEdges = %v, want [%s]", label, got, want)
-		}
-	}
-	assertSingleKind("svc -> res", svc, res, "receiver_member")
-	assertSingleKind("arg -> res", arg, res, "arg_param")
-	assertSingleKind("res -> out", res, out, "result_consumer")
-	if got := kinds(unrelated, res); len(got) != 0 {
-		t.Fatalf("unrelated -> res: unexpected edges %v", got)
-	}
-	if got := kinds(unrelated, out); len(got) != 0 {
-		t.Fatalf("unrelated -> out: unexpected edges %v", got)
-	}
-
-	// Verify flows_to agrees with BFS transitive closure over emitted FlowEdges.
+	// Verify flows_to agrees with direct Value dependency closure (Receiver, Args, Deps).
 	bfs := func(start, goal *graph.Value) bool {
 		if start == goal {
 			return true
 		}
 		adj := map[*graph.Value][]*graph.Value{}
-		for _, fe := range test.Flows {
-			adj[fe.From] = append(adj[fe.From], fe.To)
+		for _, v := range test.Values {
+			if v.Receiver != nil && v.Receiver != v {
+				adj[v.Receiver] = append(adj[v.Receiver], v)
+			}
+			for _, arg := range v.Args {
+				if arg != nil && arg != v {
+					adj[arg] = append(adj[arg], v)
+				}
+			}
+			for _, dep := range v.Deps {
+				if dep != nil && dep != v {
+					adj[dep] = append(adj[dep], v)
+				}
+			}
 		}
 		seen := map[*graph.Value]bool{start: true}
 		q := []*graph.Value{start}
@@ -93,6 +78,12 @@ def test_flow_endpoints():
 			}
 		}
 		return false
+	}
+	if !bfs(svc, res) || !bfs(arg, res) || !bfs(res, out) {
+		t.Fatalf("expected direct value dependency paths svc->res, arg->res, res->out")
+	}
+	if bfs(unrelated, res) || bfs(unrelated, out) {
+		t.Fatalf("unexpected direct value dependency from unrelated value")
 	}
 	vals := []*graph.Value{svc, arg, res, out, unrelated}
 	for _, u := range vals {
@@ -202,9 +193,6 @@ func TestFlowEdgesAndUnknownEntities(t *testing.T) {
 
 	a := newArena()
 	tn := a.wrap(test)
-	if len(tn.Fields["flows"].([]*node)) != 3 {
-		t.Fatalf("expected 3 flow nodes on Test, got %d", len(tn.Fields["flows"].([]*node)))
-	}
 	if len(tn.Fields["unknowns"].([]*node)) != 3 {
 		t.Fatalf("expected 3 unknown nodes on Test, got %d", len(tn.Fields["unknowns"].([]*node)))
 	}
@@ -223,7 +211,7 @@ func TestFlowEdgesAndUnknownEntities(t *testing.T) {
 		t.Fatalf("expected flows_to(v1, afterUnknown) == Unknown, got %s", got)
 	}
 
-	// flows_to bound exhaustion (>4096 FlowEdges) must return Unknown, not False.
+	// flows_to bound exhaustion (>4096 nodes) must return Unknown, not False.
 	head := &graph.Value{Kind: "ident", Name: "n0"}
 	cur := head
 	for i := 0; i < 4100; i++ {
@@ -232,20 +220,8 @@ func TestFlowEdgesAndUnknownEntities(t *testing.T) {
 	longTest := &graph.Test{Name: "test_long_flow", Lang: "py", Values: []*graph.Value{cur}}
 	la := newArena()
 	la.wrap(longTest)
-	if len(longTest.Flows) != 4100 {
-		t.Fatalf("expected 4100 FlowEdges in longTest, got %d", len(longTest.Flows))
-	}
 	if got := la.fact("flows_to", []any{la.wrap(head), la.wrap(cur)}); got != query.Unknown {
-		t.Fatalf("expected flows_to over 4100-node FlowEdge chain == Unknown, got %s", got)
-	}
-
-	// flow_kind on FlowEdge.
-	fe := tn.Fields["flows"].([]*node)[0]
-	if got := a.fact("flow_kind", []any{fe, "def_use"}); got != query.True {
-		t.Fatalf("expected flow_kind(fe, def_use) == True, got %s", got)
-	}
-	if got := a.fact("flow_kind", []any{fe, "arg_param"}); got != query.False {
-		t.Fatalf("expected flow_kind(fe, arg_param) == False, got %s", got)
+		t.Fatalf("expected flows_to over 4100-node chain == Unknown, got %s", got)
 	}
 
 	// Unknown extent and reach: direct, transitive, unrelated, unknown intermediate, and wide extents.
@@ -501,7 +477,7 @@ func TestFlowAndUnknownFactsClassifiedAndDocumented(t *testing.T) {
 	if err := ValidateRegistryClasses(r); err != nil {
 		t.Fatalf("ValidateRegistryClasses failed: %v", err)
 	}
-	for _, name := range []string{"flow_kind", "flows_to", "unknown_extent", "unknown_reaches"} {
+	for _, name := range []string{"flows_to", "unknown_extent", "unknown_reaches"} {
 		meta, ok := r.FactDocs[name]
 		if !ok {
 			t.Fatalf("missing FactDocs for %q", name)
@@ -790,4 +766,118 @@ final class T extends TestCase {
 			}
 		})
 	}
+}
+
+func TestFlowsToDirectValueEdges(t *testing.T) {
+	t.Run("direct receiver, argument, dependency, and origin consumer paths with unrelated control", func(t *testing.T) {
+		recv := &graph.Value{Kind: "id", Raw: "svc"}
+		arg := &graph.Value{Kind: "number", Raw: "7"}
+		dep := &graph.Value{Kind: "id", Raw: "cfg"}
+		unrelated := &graph.Value{Kind: "number", Raw: "99"}
+		callOp := &graph.Operation{Name: "svc.run"}
+		callVal := &graph.Value{
+			Kind:     "call",
+			Name:     "svc.run",
+			Receiver: recv,
+			Args:     []*graph.Value{arg},
+			Deps:     []*graph.Value{dep},
+			Origin:   callOp,
+		}
+		consumer := &graph.Value{Kind: "expression", Name: "+", Args: []*graph.Value{callVal}}
+		a := newArena()
+		for _, pair := range [][2]*graph.Value{
+			{recv, callVal},
+			{arg, callVal},
+			{dep, callVal},
+			{callVal, consumer},
+			{recv, consumer},
+			{arg, consumer},
+			{dep, consumer},
+		} {
+			if got := a.fact("flows_to", []any{a.wrap(pair[0]), a.wrap(pair[1])}); got != query.True {
+				t.Fatalf("flows_to(%s, %s) = %s, want True", pair[0].Raw, pair[1].Raw, got)
+			}
+		}
+		if got := a.fact("flows_to", []any{a.wrap(unrelated), a.wrap(consumer)}); got != query.False {
+			t.Fatalf("flows_to(unrelated, consumer) = %s, want False", got)
+		}
+	})
+
+	t.Run("cycles and duplicate edges terminate cleanly", func(t *testing.T) {
+		n1 := &graph.Value{Kind: "id", Raw: "n1"}
+		n2 := &graph.Value{Kind: "id", Raw: "n2"}
+		other := &graph.Value{Kind: "id", Raw: "other"}
+		n1.Deps = []*graph.Value{n2, n2, n1}
+		n1.Args = []*graph.Value{n2}
+		n2.Deps = []*graph.Value{n1, n1}
+		a := newArena()
+		if got := a.fact("flows_to", []any{a.wrap(n1), a.wrap(n2)}); got != query.True {
+			t.Fatalf("flows_to(n1, n2) in cycle = %s, want True", got)
+		}
+		if got := a.fact("flows_to", []any{a.wrap(n2), a.wrap(n1)}); got != query.True {
+			t.Fatalf("flows_to(n2, n1) in cycle = %s, want True", got)
+		}
+		if got := a.fact("flows_to", []any{a.wrap(other), a.wrap(n1)}); got != query.False {
+			t.Fatalf("flows_to(other, n1) = %s, want False", got)
+		}
+	})
+
+	t.Run("certainFlow distinguishes unresolved input, summarized return, and awaited call", func(t *testing.T) {
+		in := &graph.Value{Kind: "id", Raw: "in"}
+		unrelated := &graph.Value{Kind: "id", Raw: "unrelated"}
+
+		// Unresolved call receiving input without a summarized return: flows_to is Unknown, input_to is True.
+		unresOp := &graph.Operation{Name: "opaque", Unknown: true}
+		unresRes := &graph.Value{Kind: "call", Name: "opaque", Args: []*graph.Value{in}, Deps: []*graph.Value{in}, Origin: unresOp}
+
+		// Summarized return explicitly naming input in Deps beyond its input occurrence: flows_to is True.
+		sumOp := &graph.Operation{Name: "transform", Unknown: true, Summary: &graph.Summary{}}
+		sumRes := &graph.Value{Kind: "call", Name: "transform", Args: []*graph.Value{in}, Deps: []*graph.Value{in, in}, Origin: sumOp}
+
+		// Awaited call: certainFlow is True when Args[0].Awaited is true, Unknown when not awaited.
+		awaitedIn := &graph.Value{Kind: "call", Name: "fetch", Awaited: true}
+		awaitedRes := &graph.Value{Kind: "call", Name: "await", Args: []*graph.Value{awaitedIn}, Origin: &graph.Operation{Name: "await", Unknown: true}}
+		notAwaitedIn := &graph.Value{Kind: "call", Name: "fetch", Awaited: false}
+		notAwaitedRes := &graph.Value{Kind: "call", Name: "await", Args: []*graph.Value{notAwaitedIn}, Origin: &graph.Operation{Name: "await", Unknown: true}}
+
+		a := newArena()
+		if got := a.fact("flows_to", []any{a.wrap(in), a.wrap(unresRes)}); got != query.Unknown {
+			t.Fatalf("unresolved call without summary return: flows_to = %s, want Unknown", got)
+		}
+		if got := a.fact("input_to", []any{a.wrap(in), a.wrap(unresRes)}); got != query.True {
+			t.Fatalf("unresolved call without summary return: input_to = %s, want True", got)
+		}
+		if got := a.fact("flows_to", []any{a.wrap(in), a.wrap(sumRes)}); got != query.True {
+			t.Fatalf("summarized return naming input: flows_to = %s, want True", got)
+		}
+		if got := a.fact("flows_to", []any{a.wrap(unrelated), a.wrap(sumRes)}); got != query.False {
+			t.Fatalf("summarized return unrelated control: flows_to = %s, want False", got)
+		}
+		if got := a.fact("flows_to", []any{a.wrap(awaitedIn), a.wrap(awaitedRes)}); got != query.True {
+			t.Fatalf("awaited call: flows_to = %s, want True", got)
+		}
+		if got := a.fact("flows_to", []any{a.wrap(notAwaitedIn), a.wrap(notAwaitedRes)}); got != query.Unknown {
+			t.Fatalf("non-awaited await control: flows_to = %s, want Unknown", got)
+		}
+	})
+
+	t.Run("4096 bound withholds beyond limit and resolves inside limit", func(t *testing.T) {
+		headShort := &graph.Value{Kind: "id", Raw: "s0"}
+		curShort := headShort
+		for range 100 {
+			curShort = &graph.Value{Kind: "expression", Name: "+", Deps: []*graph.Value{curShort}}
+		}
+		headLong := &graph.Value{Kind: "id", Raw: "l0"}
+		curLong := headLong
+		for range 4100 {
+			curLong = &graph.Value{Kind: "expression", Name: "+", Deps: []*graph.Value{curLong}}
+		}
+		a := newArena()
+		if got := a.fact("flows_to", []any{a.wrap(headShort), a.wrap(curShort)}); got != query.True {
+			t.Fatalf("within 4096 bound: flows_to = %s, want True", got)
+		}
+		if got := a.fact("flows_to", []any{a.wrap(headLong), a.wrap(curLong)}); got != query.Unknown {
+			t.Fatalf("beyond 4096 bound: flows_to = %s, want Unknown", got)
+		}
+	})
 }
