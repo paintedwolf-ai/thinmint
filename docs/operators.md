@@ -54,23 +54,23 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `always_truthy(Value)` — Value is statically always truthy (e.g. non-empty literal, function, or un-awaited coroutine). (unknown when: value is unknown)
 - `binary_operands(Check)` — Check has exactly two modeled operands. (unknown when: never) [shown on: go, py]
 - `binds_caught(Check)` — Expected-failure check binds the caught failure value to a local variable for follow-up inspection. (unknown when: never)
-- `boolean(Value)` — Value has statically established boolean type. (unknown when: never) [shown on: go, py]
+- `boolean(Value)` — Value has statically established boolean type. (unknown when: the value is marked unknown) [shown on: go, py]
 - `branches_decided(Path)` — The path requires no unresolved branch choice. (unknown when: the path is incomplete or the branch outcome is unproven) [shown on: py]
 - `calls_resolved(Test)` — Every call the test makes, and every call inside those, is resolved, so none can hide a check. (unknown when: any call is unresolved or only partly resolved, or a construct or declaration that can hide a call is opaque)
 - `check_kind(Check, ObservationKind)` — Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect). (unknown when: check is an unmodeled condition) [shown on: py]
 - `check_operator(Check, OperatorKind)` — Check uses the named fine-grained operator (equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert). (unknown when: check is an unmodeled condition and the requested operator is not inert) [shown on: go, py]
 - `check_variant(Check, CheckVariant)` — Check carries the named static variant (always_true, expect_type, negated, pattern_message, snapshot). (unknown when: never) [shown on: go, py]
 - `checks_nothing_on(Test, Path)` — No check runs on the control-flow path. (unknown when: the path is unknown or merged, or an unknown call on it gets a value that a check could be about) [shown on: go, py]
-- `collection(Value)` — Value is a lowered collection, array, or map literal expression. (unknown when: never) [shown on: go, py]
+- `collection(Value)` — Value is a lowered collection, array, or map literal expression. (unknown when: the value is marked unknown) [shown on: go, py]
 - `compatible_failure(Operation, Check)` — Operation can fail in a way compatible with the expected-failure check contract. (unknown when: typed failure contract or callee failure exits are unresolved) [shown on: go, py]
 - `consistent(Test, Value, Value)` — Two values are simultaneously consistent with all modeled checks in the test. (unknown when: constraints on either value cannot be lowered or replayed) [shown on: go, py]
 - `contains([]T, T)` — Collection contains the given graph node. (unknown when: collection is incomplete and element is not present) [shown on: go, py]
 - `direct_observation(ConstraintObservation)` — Constraint observation inspects the operation's result directly rather than a derived field. (unknown when: never) [shown on: go, py]
 - `direct_operands(Check)` — Check compares its subject and expected operands directly without wrapper projections. (unknown when: never) [shown on: go]
 - `distinct_inputs(Case, Case)` — Two cases pass distinct literal inputs to their target operation. (unknown when: never)
-- `empty_value(Value)` — Literal value is empty ("", 0, false, or []). (unknown when: never) [shown on: go, py]
+- `empty_value(Value)` — Literal is an empty string, zero or false. (unknown when: the value is marked unknown) [shown on: go, py]
 - `equality_branch(Path)` — Path guard compares a value for equality against a constant. (unknown when: guard expression is unmodeled or non-equality branch is ambiguous) [shown on: go, py]
-- `error_result(Value)` — Value represents an error or exception return slot. (unknown when: never)
+- `error_result(Value)` — Value occupies a Go result slot declared as error. (unknown when: the value is marked unknown)
 - `escapes(Effect)` — Side effect escapes the local test scope. (unknown when: never)
 - `establishes(ConstraintObservation, ObservationKind)` — Constraint observation establishes the named observation kind on its target operation. (unknown when: never) [shown on: go, py]
 - `exit_caught(Exit)` — Throw exit is intercepted by a matching exception handler region. (unknown when: never) [shown on: py]
@@ -82,20 +82,19 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `guard_conflict(Check, Path)` — A direct scalar check conflicts with the selected side of a path guard. (unknown when: the condition or direct comparison cannot be evaluated) [shown on: go, py]
 - `has_controls(Check)` — Check is guarded by one or more control conditions. (unknown when: never) [shown on: go, py]
 - `has_subject(Effect)` — Side effect targets a modeled subject value. (unknown when: never)
-- `immutable(Value)` — Value is proven immutable (primitive, literal, or unmutated binding). (unknown when: aliasing or mutation cannot be ruled out) [shown on: go, py]
 - `independent_expectation(ConstraintObservation)` — Constraint observation compares against an expectation independent of the operation's own result. (unknown when: expectation provenance is incomplete) [shown on: py]
 - `independently_constrains(Check, Operation)` — Check constrains an operation's result independently of the compared expression. (unknown when: check or operation dataflow is incomplete) [shown on: go, py]
 - `input_to(Value, Value)` — First value is read while computing the second, including as an argument of an unresolved call. (unknown when: backward slice hits an unknown value or the 4096-node bound) [shown on: go, py]
 - `inspects_caught(Check, Check)` — First check depends on the caught failure value bound by the second expected-failure check. (unknown when: never)
 - `item_iteration(Loop)` — Loop iterates over elements of a collection or iterable. (unknown when: never) [shown on: go, py]
 - `iterated_membership(Operation, Loop)` — Loop checks membership of each iterated element against the operation's result. (unknown when: never) [shown on: go, py]
-- `killed(Value)` — Binding is overwritten or reassigned before the check site. (unknown when: never) [shown on: go, py]
-- `literal(Value)` — Value is a compile-time literal constant. (unknown when: never) [shown on: go, py]
+- `killed(Value)` — Binding is overwritten or reassigned before the check site. (unknown when: the value is marked unknown) [shown on: go, py]
+- `literal(Value)` — Value is a known text, integer or boolean literal. (unknown when: the value is marked unknown) [shown on: go, py]
 - `lost_oracle(Check, Check)` — Revised check drops an equality or independent constraint present in the base check. (unknown when: check constraints cannot be lowered) [shown on: go, py]
 - `modeled_check(Check)` — Check is lowered to a modeled non-inert assertion rather than an unmodeled condition. (unknown when: check is an unmodeled condition or inert) [shown on: go, py]
 - `nonexact(Case)` — Case checks admit more than a single exact expected value. (unknown when: case constraints cannot be lowered)
-- `null_literal(Value)` — Value is a null/nil/None/undefined literal. (unknown when: never) [shown on: go]
-- `number(Value)` — Value has statically established numeric type. (unknown when: never)
+- `null_literal(Value)` — Value is a null/nil/None/undefined literal. (unknown when: the value is marked unknown) [shown on: go]
+- `number(Value)` — Value has statically established numeric type. (unknown when: the value is marked unknown)
 - `observations_complete(Operation)` — Every downstream use of the operation's result is modeled with no unresolved helper receiving it. (unknown when: an unresolved helper receives the operation's result or declaration has construct-wide unknowns) [shown on: go, py]
 - `observes_effect(Check, Operation)` — Check observes state modified by the operation's side effect. (unknown when: effect target or check subject is unresolved)
 - `on_modeled_path(Test, Check)` — Check executes on at least one modeled control-flow path before any construct unknown. (unknown when: body control flow is incomplete, no paths are modeled, or whether a path gets to the check is not known) [shown on: go, py]
@@ -119,14 +118,14 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `same_spelling(Check)` — Both operands of a binary check have identical source spelling. (unknown when: never) [shown on: py]
 - `same_state(Operation, Operation)` — Two operations execute under the same modeled receiver/setup state. (unknown when: intervening mutations or unresolved calls obscure state) [shown on: go, py]
 - `same_target(Operation, Operation)` — Two operations resolve to the same callee symbol. (unknown when: either callee is unresolved) [shown on: go, py]
-- `same_value(Value, Value)` — Both values denote the same statically known constant or binding. (unknown when: never) [shown on: go, py]
+- `same_value(Value, Value)` — Both values denote the same statically known constant or binding. (unknown when: the first value is unknown or distinct values cannot both be read as literals) [shown on: go, py]
 - `single_operand(Check)` — Check has exactly one modeled operand. (unknown when: never) [shown on: go, py]
 - `size(Value)` — Value is the length or size projection of a collection or string. (unknown when: size projection receiver or standard binding cannot be established) [shown on: go, py]
 - `skipped(Test)` — Test declaration is unconditionally marked skipped. (unknown when: never) [shown on: go, py]
 - `testing_handle(Value)` — Value is a resolved framework testing handle parameter (such as *testing.T). (unknown when: never)
 - `text(Value)` — Value has statically established text/string type. (unknown when: the value's type is not established) [shown on: go, py]
 - `total(Operation)` — Operation is summarized as returning normally without throwing. (unknown when: callee body or summary is unresolved) [shown on: go, py]
-- `true_literal(Value)` — Value is the boolean literal true. (unknown when: never) [shown on: py]
+- `true_literal(Value)` — Value is the boolean literal true. (unknown when: the value is marked unknown) [shown on: py]
 - `unknown_extent(Unknown, UnknownExtent)` — Unknown entity affects the named scope extent (call, variable, construct, declaration). (unknown when: never) [shown on: go, py]
 - `unknown_reaches(Unknown, Value)` — Unknown entity reaches the given value directly or through value flow. (unknown when: unknown has construct or declaration extent, or target value flow is incomplete)
 - `weak_part(ConstraintObservation)` — Constraint observation says only presence, type or size of a part of the operation's result. (unknown when: never)

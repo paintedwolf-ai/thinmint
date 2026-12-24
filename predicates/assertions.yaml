@@ -195,12 +195,10 @@ predicates:
 - name: value.reflexive
   params: [{v: Value}]
   where:
-    all:
-    - fact: [immutable, v]
-    - any:
-      - fact: [text, v]
-      - fact: [boolean, v]
-      - fact: [size, v]
-      - all:
-        - fact: [literal, v]
-        - fact: [number, v]
+    any:
+    - fact: [text, v]
+    - fact: [boolean, v]
+    - fact: [size, v]
+    - all:
+      - fact: [literal, v]
+      - fact: [number, v]

@@ -574,8 +574,6 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return truth(graph.GoResult(v) == "error")
 	case "literal":
 		return truth(lit)
-	case "immutable":
-		return truth(lit || v.Kind == "float" || v.Type == graph.TextType || v.Type == graph.NumberType || v.Type == graph.BoolType)
 	case "text":
 		switch {
 		case v.Type == graph.TextType || v.Kind == "text":
