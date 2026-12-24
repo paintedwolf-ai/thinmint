@@ -186,6 +186,11 @@ func lostOracle(before, after *graph.Check, written revisionWrites) query.Truth 
 	if a == b {
 		return query.True
 	}
+	a, i, first := resultCall(a)
+	b, j, second := resultCall(b)
+	if !first || !second || i != j {
+		return query.Unknown
+	}
 	// Separate receiver instances can hold different state, even for
 	// the same implementation with identical explicit arguments.
 	if a.MemberCall != b.MemberCall || a.MemberCall && a.Receiver != b.Receiver {
