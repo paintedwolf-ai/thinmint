@@ -28,4 +28,4 @@ names:
   assert_no_gc_cycles: assert_no_warnings
   assert_array_compare: assert_no_warnings
   assert_warns: {effect: check, use: must_have, has: warning, subject: [block, {argument: 1, applied: true}], operands: [{expected: [{argument: 0}, {argument: warning_class}]}]}
-  suppress_warnings: {takes: {names: [forwarding_rule]}, effect: scoped_state, operands: [{arguments: 0}]}
+  suppress_warnings: {takes: {names: [forwarding_rule]}, effect: scoped_state, process_state: true, operands: [{arguments: 0}]}
