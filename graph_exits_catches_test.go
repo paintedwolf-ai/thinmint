@@ -319,4 +319,65 @@ def test_shadowed():
 		}
 	})
 
+	t.Run("ordered handlers with uncertain earlier clause withhold T409", func(t *testing.T) {
+		const prod = "def compute(x):\n    return x + 1\ndef risky():\n    raise ValueError('boom')\n"
+
+		// Positive: first clause (KeyError) cannot catch resolved ValueError, second clause re-raises -> post-try check unreachable (T409).
+		mismatch := lossScan(t, nil, map[string]string{
+			"prod.py": prod,
+			"test_ordered_mismatch.py": `from prod import compute, risky
+
+def test_ordered_mismatch():
+    try:
+        risky()
+    except KeyError:
+        pass
+    except Exception:
+        raise
+    assert compute(1) == 2
+`,
+		})
+		if !hasRule(mismatch, "T409") {
+			t.Fatalf("mismatching first clause before re-raising catch must report T409, groups=%+v", mismatch.Groups)
+		}
+
+		// Control: first clause (ValueError) catches resolved ValueError -> post-try check reachable (no T409).
+		matched := lossScan(t, nil, map[string]string{
+			"prod.py": prod,
+			"test_ordered_match.py": `from prod import compute, risky
+
+def test_ordered_match():
+    try:
+        risky()
+    except ValueError:
+        pass
+    except Exception:
+        raise
+    assert compute(1) == 2
+`,
+		})
+		if hasRule(matched, "T409") || hasRule(matched, "T702") {
+			t.Fatalf("matching first clause must keep post-try check reachable (no T409/T702), groups=%+v", matched.Groups)
+		}
+
+		// Uncertain control: unresolved risky() may raise OSError caught by first clause -> T409/T702 must not fire.
+		uncertain := lossScan(t, nil, map[string]string{
+			"prod.py": "def compute(x):\n    return x + 1\n",
+			"test_ordered_uncertain.py": `from prod import compute
+
+def test_ordered_uncertain():
+    try:
+        risky()
+    except OSError:
+        pass
+    except Exception:
+        raise
+    assert compute(1) == 2
+`,
+		})
+		if hasRule(uncertain, "T409") || hasRule(uncertain, "T702") {
+			t.Fatalf("uncertain first clause on unresolved call must withhold T409/T702, groups=%+v", uncertain.Groups)
+		}
+	})
+
 }
