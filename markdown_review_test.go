@@ -151,7 +151,7 @@ func TestMarkdownScope(t *testing.T) {
 			want = f.Rule.Risk
 		}
 		for _, s := range []string{text.String(), html.UnescapeString(md.String()), msg} {
-			if strings.Count(s, want) != 1 || !strings.Contains(s, f.Evidence) {
+			if strings.Contains(s, `""`) || strings.Count(s, want) != 1 || !strings.Contains(s, f.Evidence) {
 				t.Errorf("want %q with %q in %s", want, f.Evidence, s)
 			}
 		}
@@ -161,4 +161,37 @@ func TestMarkdownScope(t *testing.T) {
 			t.Errorf("risk in explain: %s", text.String())
 		}
 	}
+}
+
+func TestMarkdownEmptyAlternative(t *testing.T) {
+	r := lossScan(t, nil, map[string]string{
+		"prod.py":        "def decorate(s): return str(s + '!')\n",
+		"test_output.py": "from prod import decorate\ndef test_output():\n    text = decorate('x')\n    assert 'forbidden' not in text\n",
+	})
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.ID != "T306" {
+				continue
+			}
+			if w := f.Witness; w == nil || !w.Validated || w.ValidatedValue != "" || w.Value != "" {
+				t.Fatalf("expected accepted empty string, got %+v", w)
+			}
+			f.Recommendation = ""
+			g = &engine.Group{Incomplete: true, Findings: []engine.Finding{f}}
+			rep := &engine.Report{Groups: []*engine.Group{g}}
+			var text, md bytes.Buffer
+			writeText(&text, rep, false, nil)
+			if err := writeMarkdown(&md, rep, nil, nil, false); err != nil {
+				t.Fatal(err)
+			}
+			msg := sarifResult(g, f, nil, "")["message"].(properties)["text"].(string)
+			for _, s := range []string{text.String(), md.String(), msg} {
+				if !strings.Contains(s, `""`) || strings.Contains(s, `\"\"`) {
+					t.Errorf("expected empty alternative in %s", s)
+				}
+			}
+			return
+		}
+	}
+	t.Fatal("no accepted empty alternative")
 }
