@@ -1646,13 +1646,10 @@ rules:
           where:
             fact: [same, visit, visit]
       - call: [path.unchecked_success, test, item]
-      - call: [path.checked_success, test]
-      - any:
-        - fact: [ambient, item.guard]
-        - all:
-          - not:
-              call: [path.early_return, item]
-          - call: [test.skips_on_result, test]
+      - not:
+          call: [path.early_return, item]
+      - fact: [production, item.guard_input.origin]
+      - call: [path.checked_sibling, test, item]
       - none:
           from: test.checks
           as: c

@@ -61,17 +61,18 @@ predicates:
                 - not:
                     fact: [accepts_literal, check, route.constant]
 
-  - name: path.checked_success
-    params: [{t: Test}]
+  - name: path.checked_sibling
+    params: [{t: Test}, {route: Path}]
     where:
       exists:
         from: t.paths
-        as: path
+        as: other
         where:
           all:
-          - call: [path.successful, t, path]
+          - fact: [opposite_branches, route, other]
+          - call: [path.successful, t, other]
           - exists:
-              from: path.checks
+              from: other.checks
               as: c
               where:
                 all:
@@ -80,23 +81,6 @@ predicates:
                     fact: [check_operator, c, inert]
                 - not:
                     fact: [check_variant, c, expect_type]
-
-  # Can a result that the test obtained decide whether a check runs?
-  - name: test.skips_on_result
-    params: [{t: Test}]
-    where:
-      exists:
-        from: t.checks
-        as: c
-        where:
-          exists:
-            from: c.controls
-            as: guard
-            where:
-              all:
-              - call: [value.reads_result, t, guard]
-              - not:
-                  call: [check.compared_by, c, guard]
 
   # Does this value depend on something the test obtained by calling code?
   - name: value.reads_result
@@ -111,18 +95,3 @@ predicates:
             as: result
             where:
               fact: [flows_to, result, value]
-
-  # Does the guard already read both sides of this comparison?
-  - name: check.compared_by
-    params: [{c: Check}, {guard: Value}]
-    where:
-      all:
-      - fact: [binary_operands, c]
-      - every:
-          from: c.operands
-          as: operand
-          where:
-            all:
-            - not:
-                fact: [literal, operand]
-            - fact: [flows_to, operand, guard]

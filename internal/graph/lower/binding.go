@@ -138,10 +138,7 @@ func (w binder) remove(t syntax.Node) {
 		return
 	}
 	o = w.pointee(o)
-	keys := w.all(t.All(syntax.PartKeys))
-	if t.Kind() == syntax.Index {
-		w.element(o, keys)
-	}
+	w.all(t.All(syntax.PartKeys))
 	spread{&w.state}.mutated(o)
 	if t.Kind() == syntax.Index && (slices.Contains(w.rules.FailureOperations, "key") || slices.Contains(w.rules.FailureOperations, "index")) ||
 		t.Kind() == syntax.Member && slices.Contains(w.rules.FailureOperations, "member") {
@@ -251,14 +248,6 @@ func (w *state) seenInside(b resolve.Binding) bool {
 	return !b.Scope.Valid() || slices.ContainsFunc(b.Scope.Children(), seen)
 }
 
-func (b binder) element(object *graph.Value, keys []*graph.Value) {
-	x := graph.Write{Object: object}
-	if len(keys) == 1 {
-		x.Key = keys[0]
-	}
-	b.test.Writes = append(b.test.Writes, x)
-}
-
 // store writes an element. With a key that is not a literal it may be any.
 func (b binder) store(t syntax.Node, v *graph.Value) {
 	object := b.value(t.One(syntax.PartObject))
@@ -267,7 +256,6 @@ func (b binder) store(t syntax.Node, v *graph.Value) {
 		return
 	}
 	object = b.pointee(object)
-	b.element(object, keys)
 	if name, ok := b.keyName(keys); ok {
 		if v != nil {
 			b.stored[v] = true
