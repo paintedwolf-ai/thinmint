@@ -326,6 +326,10 @@ func (w *sizes) shortest(values []*graph.Value) (least, most int) {
 	return least, most
 }
 
+func sequenceLiteral(v *graph.Value) bool {
+	return v != nil && v.Kind == collectionKind && (v.Name == "list" || v.Name == "tuple")
+}
+
 // items are the elements of a value in order, if it is known what they are.
 func (w *knowledge) items(v *graph.Value) []*graph.Value {
 	for v != nil && w.about[v].stands != nil {

@@ -166,6 +166,12 @@ type claim struct{ name, surface, rule, want, source string }
 // claims are small tests with the rule that reads them and its answer. Each group
 // has a control that differs in one place, and one that stays unknown.
 var claims = []claim{
+	// The length guard can keep the only check from running.
+	{"empty sequence", "go", "T409", "match", "rows := []int{}; if len(rows) == 0 { return }; if Price(1) != 2 { t.Fatal() }"},
+	{"populated sequence", "go", "T409", "clear", "rows := []int{1}; if len(rows) == 0 { return }; if Price(1) != 2 { t.Fatal() }"},
+	{"empty sequence", "py", "T409", "match", "rows = []\n    if len(rows) == 0: return\n    assert shop.price(1) == 2"},
+	{"populated sequence", "py", "T409", "clear", "rows = [1]\n    if len(rows) == 0: return\n    assert shop.price(1) == 2"},
+
 	// Two calls that can fail, of which the test names neither.
 	{"nested call of a helper", "py", "T626", "match", "with pytest.raises(Exception):\n        work(prep())"},
 	{"nested call that cannot fail", "py", "T626", "clear", "with pytest.raises(Exception):\n        work(plain(1))"},
