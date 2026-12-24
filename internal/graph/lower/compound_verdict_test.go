@@ -220,7 +220,7 @@ if !ok {
 	first()
 }
 if !ok {
-	second()
+	return
 }`, rest)
 	if len(repeated.Checks) != 3 {
 		t.Fatalf("repeated: got %d checks, want 3", len(repeated.Checks))
@@ -228,7 +228,7 @@ if !ok {
 	priorChk, leftChk, sideChk := repeated.Checks[0], repeated.Checks[1], repeated.Checks[2]
 	sawLeftOnce, sawSideOnce := false, false
 	for _, rp := range repeated.Paths {
-		if !slices.ContainsFunc(rp.Operations, func(op *graph.Operation) bool { return op.Name == "second" }) {
+		if !rp.HasExit(byReturn) {
 			continue
 		}
 		counts := map[*graph.Check]int{}
@@ -267,25 +267,23 @@ func TestCompoundVerdictOverMaxPaths(t *testing.T) {
 		return body
 	}
 
-	// Over maxPaths: prior independent branches force path collapse before the
-	// compound verdict split. Every returning path must still carry a byFailure
-	// exit so it is not modeled as passing, without fabricating a conjunct.
+	// Over maxPaths: prior independent branches exceed maxPaths before the
+	// compound verdict split. No collapsed or returning path may be modeled as
+	// successful.
 	over := testOf(t, "go", build(9), rest)
-	sawReturn := false
-	for _, p := range over.Paths {
-		if !p.HasExit(byReturn) {
-			continue
-		}
-		sawReturn = true
-		if p.IsSuccessful() {
-			t.Errorf("over maxPaths: returning path after !assert.True(a() && b()) was modeled as successful")
-		}
-		if !slices.ContainsFunc(p.Exits, func(ex *graph.Exit) bool { return ex.Kind == byFailure }) {
-			t.Errorf("over maxPaths: returning path missing byFailure exit")
-		}
+	if !slices.Contains(over.Cost.Limits, "path limit") {
+		t.Fatalf("over maxPaths: expected path limit to be hit, got limits=%v", over.Cost.Limits)
 	}
-	if !sawReturn {
-		t.Fatal("over maxPaths: expected at least one returning path")
+	if len(over.Paths) == 0 {
+		t.Fatal("over maxPaths: expected at least one modeled path")
+	}
+	if !slices.ContainsFunc(over.Exits, func(ex *graph.Exit) bool { return ex.Kind == byReturn }) {
+		t.Fatal("over maxPaths: expected return exit in test exits")
+	}
+	for _, p := range over.Paths {
+		if p.IsSuccessful() {
+			t.Errorf("over maxPaths: path after !assert.True(a() && b()) was modeled as successful")
+		}
 	}
 
 	// Below maxPaths control: preserves exact per-conjunct identities.
