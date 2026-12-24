@@ -45,7 +45,7 @@ func Registry() query.Registry {
 			"Slice":                 {"values": "[]Value", "leaves": "[]Value", "operations": "[]Operation"},
 			"Loss":                  {"before": "ConstraintObservation", "after": "[]ConstraintObservation"},
 			"ConstraintObservation": {"operation": "Operation", "result": "Value", "expected": "Value", "check": "Check"},
-			"Operation":             {"observations": "[]ConstraintObservation", "returned": "Value", "configuration": "Operation", "results": "[]Value", "arguments": "[]Value", "effects": "[]Effect"},
+			"Operation":             {"observations": "[]ConstraintObservation", "returned": "Value", "results": "[]Value", "arguments": "[]Value", "effects": "[]Effect"},
 			"Effect":                {"subject": "Value"},
 			"Family":                {"cases": "[]Case", "pairs": "[]CasePair"},
 			"Case":                  {"checks": "[]Check", "operations": "[]Operation"},
@@ -120,10 +120,10 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "same_value", "Value", "Value")
 
 	// Operation, Summary, Output, Effect, Path, Loop facts.
-	add(FactClassPrimitive, "observations_complete production pure total mock_setup fallible", "Operation")
+	add(FactClassPrimitive, "observations_complete production pure total fallible", "Operation")
 	add(FactClassPrimitive, "compatible_failure", "Operation", "Check")
 	add(FactClassPrimitive, "same_target same_inputs same_state", "Operation", "Operation")
-	add(FactClassPrimitive, "returned_expression configured_value", "Operation", "Value")
+	add(FactClassPrimitive, "returned_expression", "Operation", "Value")
 	add(FactClassPrimitive, "iterated_membership", "Operation", "Loop")
 	add(FactClassPrimitive, "escapes has_subject", "Effect")
 	add(FactClassPrimitive, "opposite_branches", "Path", "Path")
@@ -265,7 +265,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("size", qValue, "Value is the length or size projection of a collection or string.", "size projection receiver or standard binding cannot be established")
 	doc("true_literal", qValue, "Value is the boolean literal true.", "never")
 	doc("returned_expression", qValue, "Value matches the expression returned by the operation's summarized body.", "operation summary is unavailable")
-	doc("configured_value", qValue, "Value is the return value configured on a test double setup call.", "operation or configuration is unknown, arity is not 1, or either operand is non-literal")
 	doc("direct_observation", qValue, "Constraint observation inspects the operation's result directly rather than a derived field.", "never")
 	doc("weak_part", qValue, "Constraint observation says only presence, type or size of a part of the operation's result.", "never")
 	doc("independent_expectation", qValue, "Constraint observation compares against an expectation independent of the operation's own result.", "expectation provenance is incomplete")
@@ -274,7 +273,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("production", qEffect, "Operation calls production (non-test, non-helper) code.", "target identity is unresolved")
 	doc("pure", qEffect, "Operation has no modeled observable side effects.", "callee body or summary is unresolved")
 	doc("total", qEffect, "Operation is summarized as returning normally without throwing.", "callee body or summary is unresolved")
-	doc("mock_setup", qEffect, "Operation configures a test double, stub, or mock.", "never")
 	doc("fallible", qEffect, "Operation is not known total or mock setup, so it may raise or panic.", "never")
 	doc("compatible_failure", qEffect, "Operation can fail in a way compatible with the expected-failure check contract.", "typed failure contract or callee failure exits are unresolved")
 	doc("same_target", qEffect, "Two operations resolve to the same callee symbol.", "either callee is unresolved")

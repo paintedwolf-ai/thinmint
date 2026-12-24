@@ -40,7 +40,6 @@
 | T502 Checks disappeared | yes | yes |
 | T503 New skip | yes | yes |
 | T504 Some checks disappeared | yes | yes |
-| T602 Mock echo | no: no modeled double configures a direct return value | yes |
 | T605 Copied oracle | yes | yes |
 | T606 Mirrored computation | yes | yes |
 | T612 Overwritten result | yes | yes |
