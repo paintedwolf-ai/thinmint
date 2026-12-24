@@ -49,16 +49,16 @@ def test_stock():
 				if r.Run.Tests != 1 || r.Run.Checks != 1 || r.Run.Unresolved != 0 {
 					t.Fatalf("unexpected scan: %+v", r.Run)
 				}
-				flagged := map[string]bool{}
+				flagged := false
 				for _, group := range r.Groups {
 					for _, finding := range group.Findings {
-						if finding.Span.Path == tc.testPath && finding.Span.Line == 8 {
-							flagged[finding.Rule.ID] = true
+						if finding.Rule.ID == "T409" && finding.Span.Path == tc.testPath && finding.Span.Line == 8 {
+							flagged = true
 						}
 					}
 				}
-				if got := flagged["T409"]; got != (given == tc.independent) {
-					t.Errorf("got %s=%v, findings %+v", "T409", got, r.Groups)
+				if flagged != (given == tc.independent) {
+					t.Errorf("got T409=%v, findings %+v", flagged, r.Groups)
 				}
 			})
 		}

@@ -50,8 +50,8 @@ def test_read():
 				if rep.Run.Tests != 1 || rep.Run.Checks != 1 || rep.Run.Unresolved != 0 {
 					t.Fatalf("unexpected scan: %+v", rep.Run)
 				}
-				if hasRule(rep, "T409") == linked {
-					t.Errorf("got %s=%v for linked=%v: %+v", "T409", hasRule(rep, "T409"), linked, rep.Groups)
+				if got := hasRule(rep, "T409"); got == linked {
+					t.Errorf("got T409=%v for linked=%v: %+v", got, linked, rep.Groups)
 				}
 			})
 		}
