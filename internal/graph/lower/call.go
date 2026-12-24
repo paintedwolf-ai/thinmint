@@ -401,7 +401,7 @@ func (w *walker) await(n syntax.Node) *graph.Value {
 
 func (c call) construct(class syntax.Node) *graph.Value {
 	v := c.operation()
-	v.AlwaysTruthy = !slices.Contains(c.rules.OperatorUser, "truth") || alwaysTruthyClass(class)
+	v.AlwaysTruthy = !slices.Contains(c.rules.OperatorUser, "truth") // or its class may say something else
 	id := resolve.Identity{Outcome: resolve.Definite, Decl: class}
 	c.about[v] = about{instance: &id, failure: &failure{types: []resolve.Identity{id}}}
 	made := c.Named(id, c.rules.Construct.Constructor)
@@ -409,21 +409,6 @@ func (c call) construct(class syntax.Node) *graph.Value {
 		c.apply(&closure{node: made.Decl, up: c.globals, self: v})
 	}
 	return v
-}
-
-// alwaysTruthyClass reports whether a class without bases or decorators
-// defines no custom truthiness, length, allocator, or dynamic attribute hook.
-func alwaysTruthyClass(class syntax.Node) bool {
-	if !class.Valid() || len(class.All(syntax.PartBases)) > 0 || len(class.All(syntax.PartAnnotations)) > 0 {
-		return false
-	}
-	for _, m := range class.All(syntax.PartMembers) {
-		switch m.Name() {
-		case "__bool__", "__len__", "__new__", "__getattr__", "__getattribute__":
-			return false
-		}
-	}
-	return true
 }
 
 // operation records a call and its result.
