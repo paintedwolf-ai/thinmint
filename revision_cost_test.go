@@ -203,3 +203,46 @@ func count() int { return 3 }
 		t.Fatalf("unchanged registration: %+v", same.Run)
 	}
 }
+
+func TestChangedRunnerSettingsSelectOnlyAffectedTests(t *testing.T) {
+	const source = `import pytest
+
+async def test_fetch():
+    assert True
+
+@pytest.mark.slow
+def test_store():
+    assert True
+`
+	files := func(settings string) map[string]string {
+		return map[string]string{"pytest.ini": "[pytest]\n" + settings + "\n", "test_app.py": source}
+	}
+	const strict, auto = "asyncio_mode = strict", "asyncio_mode = auto"
+	opts := engine.Options{Base: "HEAD", Paths: []string{"test_app.py"}, Rules: []string{"T405"}, Severity: "low", Workers: 2}
+	for _, tc := range []struct {
+		name, before, after string
+		tests, unresolved   int
+		claim               string
+	}{
+		{"async runner enabled", strict, auto, 1, 0, "test_fetch"},
+		{"async runner no longer established", auto, strict, 1, 1, ""},
+		{"marker declared", "markers = net", "markers = slow", 1, 0, "test_store"},
+		{"different marker declared", "markers = net", "markers = slower", 0, 0, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := scanRevisionExact(t, files(tc.before), files(tc.after), opts)
+			if len(r.Run.Errors) != 0 || len(r.Run.UnanalyzedPaths) != 0 || r.Run.Tests != tc.tests || r.Run.Unresolved != tc.unresolved {
+				t.Fatalf("expected %d affected tests, %d unresolved, got %+v", tc.tests, tc.unresolved, r.Run)
+			}
+			if tc.claim == "" {
+				if len(r.Groups) != 0 {
+					t.Fatalf("unexpected constant finding: %+v", r.Groups)
+				}
+				return
+			}
+			if len(r.Groups) != 1 || r.Groups[0].Test != tc.claim || r.Groups[0].Change != "dependency" || !hasRule(r, "T405") {
+				t.Fatalf("expected T405 on unchanged %s via its runner settings, got %+v", tc.claim, r.Groups)
+			}
+		})
+	}
+}
