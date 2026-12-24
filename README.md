@@ -32,10 +32,9 @@ Build from a thinmint checkout with [Go 1.26.12 or newer](go.mod) and a C compil
 
 ```sh
 CGO_ENABLED=1 go build -o thinmint .
-./thinmint version
 ```
 
-Put the binary on your PATH before switching to the project you want to review.
+Put the binary on your PATH. Run `thinmint version` to check the build, bundled catalog and grammars before switching to the project you want to review.
 
 ## Run locally
 
