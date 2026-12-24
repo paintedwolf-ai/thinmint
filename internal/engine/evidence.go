@@ -407,25 +407,9 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 				f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: assumption}
 			}
 		}
-		if m.Rule.Scope == "change" {
-			for key := range a.nodes {
-				if c, ok := key.(*change); ok {
-					related(c.before.Span)
-					if len(c.removed) > 0 {
-						f.Evidence += ". Removed " + clip(c.removed[0].Expr)
-						related(c.removed[0].Span)
-					}
-					if len(c.added) > 0 {
-						f.Evidence += ". Added " + clip(c.added[0].Expr)
-						related(c.added[0].Span)
-					}
-					if val, ok := data.(*graph.Value); ok {
-						if x, ok := literal(val); ok {
-							f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Assumptions: "Accepted by current checks and rejected by the base."}
-						}
-					}
-				}
-			}
+		var subjectKey string
+		if a.comparison != nil {
+			subjectKey = a.revisionEvidence(&f, m)
 		}
 		if m.Rule.Witness == "typed_value" && f.Witness == nil {
 			r.undecided(1, query.Gap{Rule: m.Rule.ID, Name: "no value is confirmed to pass every check"})
@@ -451,7 +435,10 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		if slices.ContainsFunc(g.Findings, func(prev Finding) bool { return prev.dedupKey == f.dedupKey }) {
 			continue
 		}
-		f.ID = digest(m.Rule.ID, owner, bindingKey(data, f, g.Declaration.Path))
+		if subjectKey == "" {
+			subjectKey = bindingKey(data, f, g.Declaration.Path)
+		}
+		f.ID = digest(m.Rule.ID, owner, subjectKey)
 		f.key, f.cases = f.ID, cases
 		_, f.whole = data.(*[]*graph.Test)
 		f.Assumed = a.assumed(data, m.Proof, cases)

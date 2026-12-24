@@ -10,6 +10,7 @@ import (
 // One arena per root. Pointer equality preserves aliases without equating
 // separately evaluated expressions that happen to have the same spelling.
 type arena struct {
+	comparison       *change
 	iterations       map[*graph.Loop]iterationProof
 	indexed          map[*graph.Test]map[*graph.Operation]*operationInsight
 	open             map[*graph.Test][]*graph.Unknown
@@ -371,6 +372,7 @@ func (a *arena) family(tests []*graph.Test) *node {
 	return n
 }
 func (a *arena) revision(c *change) fields {
+	a.comparison = c
 	n := a.make("Change", c)
 	n.Fields["before"], n.Fields["after"] = a.wrap(c.before), a.wrap(c.after)
 	n.Fields["removed"], n.Fields["added"] = many(a, c.removed), many(a, c.added)
