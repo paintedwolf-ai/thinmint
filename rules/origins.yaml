@@ -1648,8 +1648,7 @@ rules:
       - call: [path.unchecked_success, test, item]
       - not:
           call: [path.early_return, item]
-      - fact: [production, item.guard_input.origin]
-      - call: [path.checked_sibling, test, item]
+      - call: [path.checked_sibling_on_production_result, test, item, item.guard_input.origin]
   witness: feasible_path
   risk: One outcome of this condition skips every check, and the test still passes.
   advice: Check the condition itself, or use the framework's skip helper if the test does not apply.
