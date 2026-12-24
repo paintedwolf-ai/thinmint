@@ -34,11 +34,11 @@ For a tagged version, replace `VERSION` in `go install github.com/paintedwolf-ai
 
 ## Run locally
 
-Run `thinmint scan` from the root of a Git project. From a subdirectory it reports that directory. Finding IDs and paths are relative to the repository root in both cases. Start with `thinmint scan --limit 20` for a short review or `thinmint scan --changed HEAD` for local changes. Use `thinmint scan --help` for all options. Choose a report with `--format`: `text`, `json` or `sarif`.
+Run `thinmint scan` from the root of a Git project. From a subdirectory it reports that directory. Finding IDs and paths are relative to the repository root in both cases. Start with `thinmint scan --limit 20` for a short review or `thinmint scan --changed HEAD` for local changes. Use `thinmint scan --help` for all options. Choose a report with `--format`: `text`, `json`, `sarif` or `markdown`.
 
 Bundled rules report observations for review. Priority suggests what to read first. Check the evidence against the intended behavior. A quiet result offers no assurance of correctness.
 
-Text [groups repeated evidence](docs/analysis.md#repeated-evidence). For an individual proof, use `thinmint explain FINDING_ID` with the same checkout, policy and revision options. Put flags before positional arguments.
+Text [groups repeated evidence](docs/analysis.md#repeated-evidence). For an individual proof, pass a finding ID (from `--format json` or from an assumption notice in text output) to `thinmint explain FINDING_ID` with the same checkout, policy and revision options, or run `thinmint explain --rule RULE PATH::TEST` to see why a rule matched or withheld. Put flags before positional arguments.
 
 ### Practical scope
 

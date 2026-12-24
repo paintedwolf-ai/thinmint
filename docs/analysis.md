@@ -99,7 +99,7 @@ A path that neither exists nor is tracked, or that lies outside the repository, 
 | Reason | Selection |
 | --- | --- |
 | moved | A unique, byte-identical whole file moved and its original path disappeared, or two files exchanged contents. An unchanged declaration that moved to another class or suite in its file also counts. |
-| modified | A paired declaration changed bytes or skip state. Python decorators and Rust test attributes participate. Formatting edits inside a declaration count. |
+| modified | A paired declaration changed bytes or skip state. Python decorators participate. Formatting edits inside a declaration count. |
 | ambiguous | Duplicate names, ambiguous file moves, a same-named test in a deleted file or parse loss prevent reliable pairing of an unmatched declaration. |
 | added | No corresponding base declaration was identified. A rename can appear as an addition. |
 | dependency | A recognized dependency changed on either side. Resolution is file-level, so this is a review lead. |
@@ -152,7 +152,7 @@ Go follows direct Testify assert and require package imports, including aliases.
 
 Python recognizes explicit imports of NumPy testing's assert_equal, assert_array_equal and assert_allclose with two positional operands. These checks retain their own comparison kinds. They cannot discharge a scalar equality obligation. A successful chained comparison uses the same middle value on both sides. An unknown context manager can suppress failure or supply an iterator, so the checks remain visible while whole-path conclusions stay unresolved.
 
-**Caught assertions and handler compatibility.** Path construction synthesizes a throw exit from a check only when the check's default failure behavior is explicitly grounded as throwing (`failure_mode: throw` in the framework table, or native Python `assert`). Recording-only checks under default framework behavior—such as Go `testing` and Testify—never synthesize a caught throw; explicit `throw`/`raise` statements do. A handler intercepts a throw only when the handler is conservatively proven compatible (broad or assertion-matching); narrow handlers such as Python `except ValueError:` record a `narrow exception handler` construct unknown and never claim a caught assertion.
+**Caught assertions and handler compatibility.** Path construction synthesizes a throw exit from a check only when the check's default failure behavior is explicitly grounded as throwing (`failure_mode: throw` in the framework table, or native Python `assert`). Recording-only checks under default framework behavior—such as Go `testing` and Testify—never synthesize a caught throw; explicit `throw`/`raise` statements do. A handler intercepts a throw only when the handler type is proven compatible with the thrown type (for example, Python's built-in exception hierarchy proves `except ValueError:` does not catch `AssertionError`); unresolved or dynamic exception types record a handler unknown and never claim a caught assertion.
 
 **Tolerances.** An approximate equality keeps its actual value, expected value and tolerance, and the unit of the tolerance. Framework tables name the unit with `labels` for named arguments and `trailing` for overloads that differ by argument type. thinmint reads that type from literals and from declarations in the same file. When neither establishes the overload, the check is unmodeled rather than exact. A tolerance that is not a numeric literal leaves the width unknown. ULP and time-unit tolerances, custom comparers, rounding modes and negated tolerances are also unknown.
 
@@ -179,11 +179,11 @@ For ordinary Python iteration, thinmint carries bounds through a directly observ
 
 ## Repeated evidence
 
-[Text and offline HTML](../internal/engine/review.go) show one explanation for findings on the same evaluated binding with the same scope, risk, severity and observation status. A concrete replacement takes precedence over a location alone. The other finding IDs remain visible. Use explain with any individual ID for the corresponding proof. A separately evaluated call with identical spelling has its own binding.
+[Text output](../internal/engine/review.go) shows one explanation for findings on the same evaluated binding with the same scope, risk, severity and observation status. A concrete replacement takes precedence over a location alone. When a finding relies on assumptions, text output prints the `thinmint explain FINDING_ID` command; for any finding's ID, inspect `--format json`, then pass that ID to `thinmint explain` for the corresponding proof. A separately evaluated call with identical spelling has its own binding.
 
-When an iteration counterexample and a zero-iteration bypass concern the same single loop at the same priority, text and HTML lead with the counterexample. The bypass remains available under it. Selecting just the bypass rule still shows the bypass on its own.
+When an iteration counterexample and a zero-iteration bypass concern the same single loop at the same priority, text output leads with the counterexample. The bypass remains available under it. Selecting just the bypass rule still shows the bypass on its own.
 
-JSON, JSONL and SARIF keep every finding. The optional binding token is meaningful within its declaration group and scan only. Missing or ambiguous bindings stay separate. Filtering happens before display grouping.
+JSON, SARIF and Markdown keep every finding. The optional binding token is meaningful within its declaration group and scan only. Missing or ambiguous bindings stay separate. Filtering happens before display grouping.
 
 ## When a branch can skip a check
 
@@ -191,4 +191,4 @@ T622 requires two successful paths. One executes a check and the other passes wi
 
 The condition must read a result that the test obtained, or an environment value such as `os.environ.get("CI")`. A wrong result can then turn the checks off, or a run can skip them and still report a pass. A condition on anything else, such as a module constant, usually says where the test applies. T622 also stays quiet when the condition reads both sides of the comparison it guards, because skipping the check may mean that they matched.
 
-T621 covers zero iterations separately. For Python and Go it needs a source that can be empty for certain, such as the arguments that a program is started with. A loop over what nothing in the project describes is unknown. For Rust, thinmint tracks named local arrays and strings through supported iterator views such as `.iter().copied()` and `.chars()`. Module constants and statics with unavailable contents and opaque methods with unmodeled range selections cannot establish an empty iteration.
+T621 covers zero iterations separately. For Python and Go it needs a source that can be empty for certain, such as the arguments that a program is started with. A loop over what nothing in the project describes is unknown.
