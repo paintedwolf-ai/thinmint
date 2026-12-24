@@ -38,6 +38,7 @@ type Program struct {
 	lines   sync.Map // line to []step
 	loads   sync.Map // *file to map[*file]arrival
 	uses    sync.Map // spelled, passesOf or heldIn to remembered
+	touches sync.Map // syntax.Node to Touch
 	words   func() words
 	heirs   func() heirs
 }
