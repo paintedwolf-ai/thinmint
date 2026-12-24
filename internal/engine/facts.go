@@ -109,13 +109,13 @@ func (fc *flowClosure) slice(from *graph.Value) closure {
 	c := closure{map[*graph.Value]bool{}, query.False}
 	todo, uncertain := []*graph.Value{from}, []*graph.Value(nil)
 	for certain := true; len(todo) > 0; {
-		if len(c.seen) >= 4096 {
-			c.otherwise = query.Unknown
-			break
-		}
 		v := todo[len(todo)-1]
 		todo = todo[:len(todo)-1]
 		if _, seen := c.seen[v]; v != nil && !seen {
+			if len(c.seen) >= 4096 {
+				c.otherwise = query.Unknown
+				break
+			}
 			c.seen[v] = certain
 			if v.Unknown {
 				c.otherwise = query.Unknown
