@@ -507,7 +507,7 @@ TEST(SampleSuite, Basic) {
 				if _, err := engine.InspectFacts(engine.Options{}, s.path+"::"+s.test, "", ""); err == nil {
 					t.Fatalf("%s: waiting surface (%s) must not be analyzed by InspectFacts", s.lang, reason)
 				}
-				scanRep, err := engine.Scan(plan, engine.Options{Paths: []string{s.path}})
+				scanRep, err := engine.Scan(plan, engine.Options{Paths: []string{s.path}, Severity: "low"})
 				if err != nil {
 					t.Fatalf("%s: Scan failed: %v", s.lang, err)
 				}
