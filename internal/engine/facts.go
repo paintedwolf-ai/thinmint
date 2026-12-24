@@ -447,8 +447,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return truth(ok)
-		case "multi_failure_exit":
-			return truth(len(v.FailureExits) >= 2)
 		case "configured_value":
 			return configuredValue(v, other.(*graph.Value))
 		case "returned_expression":
