@@ -50,6 +50,21 @@ func higher(x, y string) string {
 	return y
 }
 
+func newReport(catalog string) *Report {
+	return &Report{
+		baseFindingIDs: map[string]bool{},
+		unprovenNew:    map[string]bool{},
+		Run: Run{
+			Catalog:   catalog,
+			Unknowns:  UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}},
+			Before:    map[string]int{},
+			After:     map[string]int{},
+			Languages: map[string]int{},
+		},
+		Groups: []*Group{},
+	}
+}
+
 func Scan(p *query.Plan, o Options) (*Report, error) {
 	if o.Direct && o.Base == "" {
 		return nil, fmt.Errorf("--direct requires --changed")
@@ -72,7 +87,12 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	if e != nil {
 		return nil, e
 	}
-	r := &Report{baseFindingIDs: map[string]bool{}, unprovenNew: map[string]bool{}, Run: Run{Schema: "thinmint.report/v1", Version: Version, OperatorVersion: "1", Catalog: p.Digest, Frameworks: o.Frameworks.Digest(), Base: base, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, After: map[string]int{}, Languages: map[string]int{}}, Groups: []*Group{}}
+	r := newReport(p.Digest)
+	r.Run.Schema = "thinmint.report/v1"
+	r.Run.Version = Version
+	r.Run.OperatorVersion = "1"
+	r.Run.Frameworks = o.Frameworks.Digest()
+	r.Run.Base = base
 	var current, old *snapshot
 	current, e = snapshotOf("", o.Paths, o.Workers, o.Frameworks, nil)
 	if e != nil {
@@ -236,7 +256,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 				if len(tests) == 0 {
 					continue
 				}
-				part := &Report{baseFindingIDs: map[string]bool{}, unprovenNew: map[string]bool{}, Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
+				part := newReport(p.Digest)
 				if part.guarded("comparing the tests of the file", func() {
 					for _, t := range tests {
 						companions[i] = append(companions[i], companionCalls(t)...)
