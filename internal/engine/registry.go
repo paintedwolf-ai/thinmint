@@ -202,7 +202,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("region_kind", qEarly, "Region has the named structural kind (body, branch, loop, handler, cleanup, expected_failure, detached, uninvoked).", "a branch on what a recovered failure gives may run without one, or nothing says whether a function runs")
 	doc("region_contains", qEarly, "First region is a strict ancestor of the second region.", "never")
 	doc("exit_kind", qEarly, "Control-flow exit transfers via the named kind (return, throw, fail, skip, break, continue).", "never")
-	doc("exit_caught", qEarly, "Throw exit is intercepted by a matching exception handler region.", "never")
+	doc("exit_caught", qEarly, "An exit is intercepted before it escapes.", "a test or region exit can be intercepted on a path")
 	doc("exit_check", qEarly, "Throw exit originated from the given assertion check.", "never")
 	doc("exit_within_check", qEarly, "Exit span or an enclosing helper call-site span is lexically contained within the check's source span (source-span relation; does not prove same invocation).", "never")
 	doc("precedes_in_region", qEarly, "Control-flow exit precedes the check within its region or an enclosing active region.", "check owner is missing")
