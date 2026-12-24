@@ -390,12 +390,9 @@ func (w merging) merge(f flow) flow {
 		n = len(out)
 		out = w.settle(out)
 	}
-	out = w.mergeOpaque(out, true)
+	out = w.mergeOpaque(out)
 	if len(out) > maxPaths && w.history.took {
 		out = w.withoutFailures(out)
-	}
-	if len(out) > maxPaths {
-		out = w.mergeOpaque(out, false)
 	}
 	w.most = max(w.most, len(out))
 	if len(out) > maxPaths {
@@ -460,10 +457,8 @@ func (w merging) withoutFailures(paths []path) []path {
 }
 
 // mergeOpaque folds together uncertain paths that agree on recorded checks,
-// exits and failure state while leaving concrete paths untouched. When
-// keepGuards is true, paths must also agree on their known guards; otherwise
-// only shared guards are retained.
-func (w merging) mergeOpaque(paths []path, keepGuards bool) []path {
+// known guards, exits and failure state while leaving concrete paths untouched.
+func (w merging) mergeOpaque(paths []path) []path {
 	opaque := 0
 	for _, p := range paths {
 		if (p.unknown || p.doubted) && p.defers == nil {
@@ -487,11 +482,7 @@ func (w merging) mergeOpaque(paths []path, keepGuards bool) []path {
 		if w.history.took {
 			seen = w.history.plain(seen)
 		}
-		known := 0
-		if keepGuards {
-			known = p.known.id()
-		}
-		k := w.likeness(p, known)
+		k := w.likeness(p, p.known.id())
 		k.seen = seen
 		if i, ok := at[k]; ok {
 			o := &out[i]
@@ -500,9 +491,6 @@ func (w merging) mergeOpaque(paths []path, keepGuards bool) []path {
 				o.mayCatch = true
 			}
 			o.last = o.last.or(p.last)
-			if !keepGuards {
-				o.known = w.shared(o.known, p.known)
-			}
 			o.turned = o.turned.or(p.turned)
 			o.mayCatch = o.mayCatch || p.mayCatch
 			o.visited = o.visited || p.visited
