@@ -113,8 +113,17 @@ def test_stable_alias_still_fires_t406():
 		if err != nil {
 			t.Fatalf("ExplainRule(T406, %s): %v", name, err)
 		}
-		if len(why.Bindings) != 1 || why.Bindings[0].Truth != query.False {
-			t.Errorf("%s: expected T406 evaluated to false on present check, got bindings=%+v", name, why.Bindings)
+		if len(why.Bindings) != 1 || why.Bindings[0].Truth != query.Unknown || why.Bindings[0].Emitted {
+			t.Errorf("%s: expected T406 withheld as unknown on present check, got bindings=%+v", name, why.Bindings)
+		}
+		sameUnknown := false
+		for _, st := range why.Bindings[0].Steps {
+			if st.Op == "same" && len(st.Args) == 2 && st.Args[0] != st.Args[1] && st.Truth == query.Unknown {
+				sameUnknown = true
+			}
+		}
+		if !sameUnknown {
+			t.Errorf("%s: expected same(calls, before) = unknown on distinct values, got steps=%+v", name, why.Bindings[0].Steps)
 		}
 	}
 
