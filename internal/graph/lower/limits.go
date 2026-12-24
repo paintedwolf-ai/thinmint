@@ -110,7 +110,7 @@ func (w *ways) limit(reason string) {
 // the named work limit once.
 func (w *ways) overBudget() bool {
 	if w.budget > 0 && w.cost.Work > w.budget {
-		w.limit(workLimit)
+		w.limit(graph.WorkLimit)
 		return true
 	}
 	return false
@@ -122,7 +122,7 @@ func (w *ways) exhausted() bool {
 	switch {
 	case w.overBudget():
 	case w.nodes > maxNodes:
-		w.limit("size limit")
+		w.limit(graph.SizeLimit)
 	default:
 		return false
 	}

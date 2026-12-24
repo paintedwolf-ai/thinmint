@@ -26,3 +26,11 @@ Evaluation enforces three explicit, distinct bounds per rule and declaration, re
 1. **Visit budget (`maxVisits = 10000`)**: Every selector and quantifier step decrements the budget. When exhausted during matching, `Result.Bounded` is set to `true`, `Result.Unknown` is incremented, and `<rule>: tuple budget exhausted` is recorded. When exhausted during proof replay, `Result.Bounded` is set to `true`, `Result.Unknown` is incremented, `<rule>: proof replay budget exhausted` is recorded, and `TraceRule` sets `BudgetExhausted = true` and `Truth = unknown`.
 2. **Match cap (`32` witnesses per rule per declaration)**: Additional matches set `Result.Bounded` to `true` and emit `<rule>: N additional witnesses omitted`.
 3. **Proof display cap (`maxSteps = 256` steps per witness)**: Truncated proof replays set `Result.Bounded` to `true` and emit `<rule>: proof display limit reached` (`TraceBinding.ProofTruncated = true`), kept distinct from visit-budget exhaustion.
+
+A work or size limit can stop thinmint before it reaches the remaining checks
+or subtests in a declaration. Review those checks and subtests manually.
+Text and Markdown show the affected test count and the first location for
+each limit. JSON counts each affected test in `run.truncated`. JSON and SARIF
+warn once at a location shared by several rows of the same test. A gate can
+still pass when analysis stops early. An unresolved call or a merge of
+possible paths alone does not mean thinmint stopped reading the test.

@@ -44,6 +44,17 @@ type Test struct {
 	checkOrder            map[*Check]int
 }
 
+const (
+	WorkLimit = "work limit"
+	SizeLimit = "size limit"
+)
+
+// StopsReading distinguishes limits that end a test walk from bounds that
+// leave individual paths or helper calls uncertain.
+func StopsReading(limit string) bool {
+	return limit == WorkLimit || limit == SizeLimit
+}
+
 // Cost is what it took to read a test. Work counts values and their inputs,
 // events on paths, and compared choices. A test that another one starts has
 // none of its own, since the two are read together.
