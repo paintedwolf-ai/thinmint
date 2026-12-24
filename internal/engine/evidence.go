@@ -50,6 +50,29 @@ func provenCaughtAssertionExit(a *arena, proof []query.Step) *graph.Exit {
 	return nil
 }
 
+// A setup loop can precede the one that the proof selected.
+func (a *arena) skippedLoop(path *graph.Path, proof []query.Step) *graph.Loop {
+	var found *graph.Loop
+	for _, step := range proof {
+		if step.Op != "exists" || step.Truth != query.True || len(step.Args) != 1 {
+			continue
+		}
+		node := a.byID[step.Args[0]]
+		if node == nil {
+			continue
+		}
+		visit, ok := node.Data.(*graph.Visit)
+		if !ok || visit.Iterations != 0 || !slices.Contains(path.Visits, visit) {
+			continue
+		}
+		if found != nil && found != visit.Loop {
+			return nil
+		}
+		found = visit.Loop
+	}
+	return found
+}
+
 func locationFor(x any, decl graph.Span, caughtExit *graph.Exit) graph.Span {
 	if p, ok := x.(*graph.Path); ok {
 		if caughtExit != nil {
@@ -303,6 +326,12 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 			}
 			f.Witness = &Witness{Type: "observation_trace", Value: trace + "; alternative " + alt.Raw, Validated: true, ValidatedValue: alt.Raw, Cause: v.kind, RejectingKind: rejKind, GroundSite: groundSite, CallName: callName, Assumptions: assumptions}
 		case *graph.Path:
+			if caughtExit == nil {
+				if loop := a.skippedLoop(v, m.Proof); loop != nil {
+					f.Span = loop.Span
+					f.loopKeys = []string{a.nodes[loop].ID}
+				}
+			}
 			for _, step := range v.Steps {
 				related(step)
 			}
@@ -539,15 +568,8 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		if f.Witness == nil {
 			f.Witness = &Witness{Type: m.Rule.Witness, Value: f.Evidence, Assumptions: "Scope limited to the matched graph relations."}
 		}
-		if path, ok := data.(*graph.Path); ok && caughtExit == nil {
-			if len(path.Visits) > 0 {
-				for _, visit := range path.Visits {
-					if visit.Iterations == 0 && a.nodes[visit.Loop] != nil {
-						f.loopKeys = append(f.loopKeys, a.nodes[visit.Loop].ID)
-					}
-				}
-				f.Witness.Assumptions = "Modeled path. A dynamic iterable may be empty unless an independent invariant rules that out."
-			}
+		if _, ok := data.(*graph.Path); ok && len(f.loopKeys) > 0 {
+			f.Witness.Assumptions = "Modeled path. A dynamic iterable may be empty unless an independent invariant rules that out."
 		}
 		f.dedupKey = digest(m.Rule.ID, m.Rule.Scope, m.Subject.ID, f.Span.Path, strconv.Itoa(f.Span.Start), strconv.Itoa(f.Span.End), f.Witness.Value, f.Evidence)
 		if slices.ContainsFunc(g.Findings, func(prev Finding) bool { return prev.dedupKey == f.dedupKey }) {

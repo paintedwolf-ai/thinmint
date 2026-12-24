@@ -27,6 +27,7 @@ rules:
                     - eq
                     - visit.iterations
                     - 0
+            - call: [loop.required_for_checks, test, loop]
   witness: feasible_path
   risk: If this iterable is empty, the modeled path skips every check.
   advice: Check whether this operation must return any results.
