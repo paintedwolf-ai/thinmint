@@ -38,6 +38,15 @@ func (c call) returns(v *graph.Value, fn *closure, s *summary) {
 		value = value.Args[0] // the call stands for the first of its results
 	}
 	op.Returned = value
+	// A freestanding module function needs no frame or receiver from the factory.
+	target := c.about[value].runs
+	if target != nil && op.Pure && !op.Unknown && !value.Unknown && !value.Killed &&
+		target.self == nil && target.node.Kind() == syntax.Function &&
+		target.node.Parent() == target.node.Tree().Root() && !target.node.One(syntax.PartReceiver).Valid() {
+		known := c.about[v]
+		known.runs = target
+		c.about[v] = known
+	}
 	if value.Kind == collectionKind || c.about[value].sized != nil {
 		least, most := c.size(value)
 		known := c.about[v]
