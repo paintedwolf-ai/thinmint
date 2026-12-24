@@ -6,6 +6,7 @@ package lower
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -61,8 +62,10 @@ type Lowerer struct {
 	summaries  *sync.Map // summarized to *summary
 	scan       *lifecycle.Scan
 	framework  map[syntax.Node]bool // the functions of the file that it runs by itself
-	budget     int                  // the work for one row of a test
-	declBudget int                  // the cumulative work across all rows of one test
+	outlasts   map[resolve.Binding]syntax.Node
+	inherited  map[resolve.Binding]syntax.Node
+	budget     int // the work for one row of a test
+	declBudget int // the cumulative work across all rows of one test
 }
 
 type program struct {
@@ -136,7 +139,7 @@ func (l *Lowerer) noting(on *resolve.Assumptions) *Lowerer {
 	if r, ok := from.(relying); ok {
 		from = r.meanings
 	}
-	return &Lowerer{relying{from, on}, l.summaries, l.scan, l.framework, l.budget, l.declBudget}
+	return &Lowerer{relying{from, on}, l.summaries, l.scan, l.framework, l.outlasts, l.inherited, l.budget, l.declBudget}
 }
 
 // File lowers the tests of one file. An error names the file and what in it was
@@ -154,6 +157,8 @@ func (l *Lowerer) File(t *syntax.Tree) (tests []*graph.Test, open []lifecycle.Un
 // one leaves the others as they are.
 func (l *Lowerer) tests(found []*lifecycle.Test, path string) (tests []*graph.Test, err error) {
 	l = l.running(found)
+	l.outlasts = map[resolve.Binding]syntax.Node{}
+	l.inherited = nil
 	index, parents := map[*lifecycle.Test]int{}, map[*lifecycle.Test]bool{}
 	started := map[*lifecycle.Test]map[syntax.Node]*lifecycle.Test{} // by the outermost test and the body
 	for i, t := range found {
@@ -165,21 +170,31 @@ func (l *Lowerer) tests(found []*lifecycle.Test, path string) (tests []*graph.Te
 			started[r][t.Body] = t
 		}
 	}
-	lowered := make([][]*graph.Test, len(found))
-	for _, inner := range []bool{false, true} {
-		for i, t := range found {
-			if (t.Parent != nil) != inner || len(lowered[i]) > 0 {
-				continue
-			}
-			own, ran, failed := l.guarded(t, started[t])
-			if failed != nil {
-				err = errors.Join(err, fmt.Errorf("%s: reading the test %s failed: %w", path, fullName(t), failed))
-			}
-			lowered[i] = own
-			for body, all := range ran {
-				lowered[index[started[t][body]]] = all
+	lowerAll := func() [][]*graph.Test {
+		lowered := make([][]*graph.Test, len(found))
+		for _, inner := range []bool{false, true} {
+			for i, t := range found {
+				if (t.Parent != nil) != inner || len(lowered[i]) > 0 {
+					continue
+				}
+				own, ran, failed := l.guarded(t, started[t])
+				if failed != nil {
+					err = errors.Join(err, fmt.Errorf("%s: reading the test %s failed: %w", path, fullName(t), failed))
+				}
+				lowered[i] = own
+				for body, all := range ran {
+					lowered[index[started[t][body]]] = all
+				}
 			}
 		}
+		return lowered
+	}
+	lowered := lowerAll()
+	if len(l.outlasts) > 0 {
+		l.inherited = maps.Clone(l.outlasts)
+		l.outlasts = nil
+		err = nil
+		lowered = lowerAll()
 	}
 	var losses []syntax.Node
 	if len(found) > 0 {

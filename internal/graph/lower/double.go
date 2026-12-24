@@ -55,6 +55,13 @@ func (r doubles) step(s checks.Step, operands []*graph.Value) *graph.Value {
 	known := r.about[on]
 	switch {
 	case leftOpen(s, "replaces", "during", "ends"):
+		if slices.Contains(s.Unknown, "during") && s.Row.Replaces != nil && r.outlasts != nil {
+			if _, _, id := r.place(s.Replaces); id.Binding != (resolve.Binding{}) {
+				if _, exists := r.outlasts[id.Binding]; !exists {
+					r.outlasts[id.Binding] = s.At
+				}
+			}
+		}
 		return r.opened(s, on, operands)
 	case s.Row.Clears && s.Row.Sets == "" && s.Row.Ends == "":
 		r.effect(s, nil, operands)

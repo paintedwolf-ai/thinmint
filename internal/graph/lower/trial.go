@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 
@@ -93,6 +94,22 @@ func (t *trial) run() {
 	}
 	if t.Lenient != nil && !t.Lenient.Never {
 		t.unknown(unknown{reason: "a failure may be tolerated", at: t.Declaration, extent: graph.DeclarationExtent})
+	}
+	if len(t.inherited) > 0 {
+		type patch struct {
+			binding resolve.Binding
+			at      syntax.Node
+		}
+		var list []patch
+		for b, at := range t.inherited {
+			list = append(list, patch{b, at})
+		}
+		slices.SortFunc(list, func(a, b patch) int { return cmp.Compare(a.at.Span().Start, b.at.Span().Start) })
+		for _, item := range list {
+			s := t.slotOf(item.binding)
+			u := stage{&t.state}.uncertain(item.at)
+			stage{&t.state}.doubted(&double{at: s, value: u}, u)
+		}
 	}
 	t.fileCode()
 	t.annotations()
