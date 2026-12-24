@@ -38,11 +38,7 @@ func scanAllRules(t *testing.T, files map[string]string) *engine.Report {
 	t.Helper()
 	scanRevisions(t, files, files)
 	plan := bundledPlanForTests(t)
-	r, err := engine.Scan(plan, engine.Options{Severity: "low", Diagnostics: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return r
+	return mustScan(t, plan, engine.Options{Severity: "low", Diagnostics: true})
 }
 
 func requireDiagnostic(t *testing.T, r *engine.Report, testName string) engine.Diagnostic {

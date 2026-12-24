@@ -81,10 +81,7 @@ func scanRC15Files(t *testing.T, files map[string]string) rc15ScanResult {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rep, err := engine.Scan(plan, engine.Options{Severity: "low", Rules: []string{"T639"}, Diagnostics: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	rep := mustScan(t, plan, engine.Options{Severity: "low", Rules: []string{"T639"}, Diagnostics: true})
 	res := rc15ScanResult{
 		discovered:  map[string]bool{},
 		unresolved:  map[string]bool{},

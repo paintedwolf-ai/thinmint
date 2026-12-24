@@ -14,11 +14,7 @@ func scanTempFiles(t *testing.T, files map[string]string, rules ...string) *engi
 	t.Helper()
 	initFactTestRepo(t, files)
 	plan := bundledPlanForTests(t)
-	rep, err := engine.Scan(plan, engine.Options{Rules: rules, Severity: "low", Diagnostics: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return rep
+	return mustScan(t, plan, engine.Options{Rules: rules, Severity: "low", Diagnostics: true})
 }
 
 func TestFM04FM05FactsInspection(t *testing.T) {
