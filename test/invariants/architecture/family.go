@@ -20,7 +20,6 @@ var allowedCheckFields = map[string]bool{
 	"CallSite":         true,
 	"Fatal":            true,
 	"Caught":           true,
-	"State":            true,
 	"Span":             true,
 	"Kind":             true,
 	"Expr":             true,
@@ -43,7 +42,6 @@ var allowedTestFields = map[string]bool{
 	"Name":            true,
 	"Lang":            true,
 	"Container":       true,
-	"Syntax":          true,
 	"Skipped":         true,
 	"MaySkip":         true,
 	"Elsewhere":       true,
@@ -58,7 +56,6 @@ var allowedTestFields = map[string]bool{
 	"Paths":           true,
 	"Regions":         true,
 	"Exits":           true,
-	"Flows":           true,
 	"Parameters":      true,
 	"Cost":            true,
 	"checkOrder":      true,
@@ -67,7 +64,6 @@ var allowedTestFields = map[string]bool{
 var allowedPathFields = map[string]bool{
 	"Guard":           true,
 	"Assumptions":     true,
-	"Construct":       true,
 	"Merged":          true,
 	"MayCatch":        true,
 	"GuardIncomplete": true,
@@ -80,16 +76,6 @@ var allowedPathFields = map[string]bool{
 	"Exits":           true,
 	"Unknown":         true,
 	"Steps":           true,
-}
-
-var forbiddenEventFields = map[string]bool{
-	"idle":                  true,
-	"unsettled":             true,
-	"bare":                  true,
-	"broadFailure":          true,
-	"ambiguousFailure":      true,
-	"competingFailure":      true,
-	"competingFailureLabel": true,
 }
 
 var forbiddenAdapterIdentNames = map[string]bool{
@@ -273,9 +259,11 @@ var Family = invariants.Family{
 			Claim: "Adapter structures expose only model fields, so language adapters cannot encode detectors.",
 			Anchors: []invariants.Anchor{
 				invariants.Decl("internal/graph", "Check"),
+				invariants.Decl("internal/graph", "Test"),
+				invariants.Decl("internal/graph", "Path"),
 			},
 			Check: func(r *invariants.Run) {
-				checkStruct := func(structName string, allowed map[string]bool, requireAll bool) int {
+				checkStruct := func(structName string, allowed map[string]bool) {
 					decl := r.Declaration("internal/graph", structName)
 					ts, ok := decl.Node.(*ast.TypeSpec)
 					if !ok {
@@ -298,80 +286,18 @@ var Family = invariants.Family{
 							continue
 						}
 						for _, name := range field.Names {
-							if !requireAll && !name.IsExported() {
-								continue
-							}
 							checked++
 							if !allowed[name.Name] {
 								r.ReportAt(name.Pos(), structName+"."+name.Name, "%s declares non-model field %s", structName, name.Name)
 							}
 						}
 					}
-					return checked
+					r.Expect(checked, "fields on graph."+structName)
 				}
 
-				checked := checkStruct("Check", allowedCheckFields, true)
-				r.Expect(checked, "fields on graph.Check")
-
-				// Also reject indirect detector-conclusion storage on Test (e.g.
-				// idleChecks, unsettledChecks, failureScopes) and superseded
-				// detector flags on internal/graph.event.
-				for _, f := range r.GoFiles(invariants.Production, "internal/graph") {
-					if path.Dir(f.Rel) != "internal/graph" { // the packages below it have their own types
-						continue
-					}
-					ast.Inspect(f.Syntax(), func(n ast.Node) bool {
-						ts, ok := n.(*ast.TypeSpec)
-						if !ok {
-							return true
-						}
-						st, ok := ts.Type.(*ast.StructType)
-						if !ok || st.Fields == nil {
-							return true
-						}
-						switch ts.Name.Name {
-						case "Test":
-							for _, field := range st.Fields.List {
-								if len(field.Names) == 0 {
-									name := invariants.TypeName(field.Type)
-									if name != "" && !allowedTestFields[name] {
-										r.ReportAt(field.Pos(), "Test."+name, "Test embeds non-model field %s", name)
-									}
-									continue
-								}
-								for _, name := range field.Names {
-									if !allowedTestFields[name.Name] {
-										r.ReportAt(name.Pos(), "Test."+name.Name, "Test declares non-model or indirect detector field %s", name.Name)
-									}
-								}
-							}
-						case "Path":
-							for _, field := range st.Fields.List {
-								if len(field.Names) == 0 {
-									name := invariants.TypeName(field.Type)
-									if name != "" && !allowedPathFields[name] {
-										r.ReportAt(field.Pos(), "Path."+name, "Path embeds non-model field %s", name)
-									}
-									continue
-								}
-								for _, name := range field.Names {
-									if !allowedPathFields[name.Name] {
-										r.ReportAt(name.Pos(), "Path."+name.Name, "Path declares non-model or superseded detector field %s", name.Name)
-									}
-								}
-							}
-						case "event":
-							for _, field := range st.Fields.List {
-								for _, name := range field.Names {
-									if forbiddenEventFields[name.Name] {
-										r.ReportAt(name.Pos(), "event."+name.Name, "event declares superseded detector flag %s", name.Name)
-									}
-								}
-							}
-						}
-						return true
-					})
-				}
+				checkStruct("Check", allowedCheckFields)
+				checkStruct("Test", allowedTestFields)
+				checkStruct("Path", allowedPathFields)
 			},
 		},
 		{

@@ -8,7 +8,7 @@ import (
 )
 
 func completeTurns(p *graph.Path) bool {
-	return !p.Unknown && !p.GuardIncomplete && !p.Construct && !p.Merged && !p.MayCatch && len(p.Doubted) == 0
+	return !p.Unknown && !p.GuardIncomplete && !p.Merged && !p.MayCatch && len(p.Doubted) == 0
 }
 
 func branchSide(v *graph.Value, taken bool) (*graph.Value, bool) {

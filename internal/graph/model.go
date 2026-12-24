@@ -25,7 +25,6 @@ type Test struct {
 	Span
 	Name, Lang            string
 	Container             []string
-	Syntax                string
 	Skipped               bool
 	MaySkip               bool // some path skips it, or may
 	Unknowns              []*Unknown
@@ -109,11 +108,8 @@ func (t *Test) bodyControlIncomplete() bool {
 	return false
 }
 
-// OnModeledPath reports whether c executes on any modeled path of t before a
-// construct unknown. Returns (false, false) when body/control-flow analysis is
-// incomplete, no paths were modeled, or no path is known to reach c and one is
-// unknown or reaches c only through a doubtful handler or a possible implicit
-// throw.
+// OnModeledPath reports whether a modeled path reaches c. A check can
+// be known to run even if a later step makes the path uncertain.
 func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
 	if t == nil || c == nil || t.bodyControlIncomplete() || len(t.Paths) == 0 {
 		return false, false
@@ -126,7 +122,7 @@ func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
 			}
 			anyUnknown = true
 		}
-		if p.Unknown || p.Construct {
+		if p.Unknown {
 			anyUnknown = true
 		}
 	}
@@ -189,7 +185,7 @@ func (t *Test) AllPathsExitBefore(c *Check) (exited, known bool) {
 		return false, false
 	}
 	for _, p := range t.Paths {
-		if p.Unknown || p.Construct || p.MayCatch || t.inDoubt(p, c) {
+		if p.Unknown || p.MayCatch || t.inDoubt(p, c) {
 			return false, false
 		}
 	}
@@ -315,8 +311,6 @@ type Check struct {
 	CallSite   Span
 	Fatal      bool
 	Caught     *Value
-	// State changes at a possible write or effectful call.
-	State int
 	Span
 	Kind, Expr, Variant string
 	ExpectedFailures    []string
@@ -427,13 +421,11 @@ func (v *Value) walkOrigins(visit func(*Value) bool) bool {
 	return false
 }
 
-// Summary binds a definition's transfer to one invocation. Positive facts
-// can survive an incomplete transfer, but absence is then inconclusive.
+// Summary identifies the invoked definition. Complete means its calls
+// are resolved and the function has no test actions. Effects belong to
+// the operation and checks to the test.
 type Summary struct {
 	Span
-	Guards   []*Value
-	Checks   []*Check
-	Effects  []*Effect
 	Complete bool
 }
 
@@ -449,7 +441,6 @@ type Output struct {
 }
 
 type Operation struct {
-	cannotThrow      bool
 	Discarded        bool
 	ResultTypes      []string // of each result: slice, pointer, a type outside the tree as its file can write it in full, or empty
 	Membership       *Membership
@@ -495,16 +486,13 @@ type Path struct {
 	// Assumptions are the unknown calls the path passes. The path holds
 	// only if each of them returns.
 	Assumptions []*Operation
-	// Construct marks a path that passes a construct unknown. It is unknown
-	// from that construct onward.
-	Construct  bool
-	TookThen   bool
-	Checks     []*Check
-	Visits     []*Visit
-	Operations []*Operation
-	Regions    []*Region
-	Exits      []*Exit
-	Unknown    bool
+	TookThen    bool
+	Checks      []*Check
+	Visits      []*Visit
+	Operations  []*Operation
+	Regions     []*Region
+	Exits       []*Exit
+	Unknown     bool
 	// Merged marks paths that differ only in operations, regions and visits.
 	// Those that are listed happen on all of them, and others may on some.
 	Merged bool

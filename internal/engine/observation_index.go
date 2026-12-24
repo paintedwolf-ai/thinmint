@@ -275,7 +275,7 @@ func (b *observer) collect(t *graph.Test) {
 			if !op.Discarded && (op.Production || op.MayBeProduction || op.Unknown) {
 				info.leave(op, "no check of what the call returns is known")
 			}
-			if op.Discarded && (info.complete() || len(t.Checks) == 0) && effectFree(op) == query.True && (op.Summary == nil || len(op.Summary.Checks) == 0) {
+			if op.Discarded && (info.complete() || len(t.Checks) == 0) && effectFree(op) == query.True {
 				info.observations = append(info.observations, &constraintObservation{operation: op, kind: "execution", uncertain: !info.complete(), independent: query.Unknown})
 			}
 		}
