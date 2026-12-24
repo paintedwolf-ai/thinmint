@@ -1,0 +1,55 @@
+obligation: "An import alias of a module leads to the same binding."
+pairs:
+- surface: py
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/positive/test_shop.py --
+from unittest.mock import patch
+import shop as store
+
+
+def test_price():
+    with patch('shop.price', return_value=10):
+        assert store.price(5) == 10
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/control/test_shop.py --
+from unittest.mock import patch
+from shop import price as cost
+
+
+def test_price():
+    with patch('shop.price', return_value=10):
+        assert cost(5) == 10
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/unknown/test_shop.py --
+from unittest.mock import patch
+import shop as store
+from settings import TARGET
+
+
+def test_price():
+    with patch.object(store, TARGET, return_value=10):
+        assert store.price(5) == 10

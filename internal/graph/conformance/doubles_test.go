@@ -133,7 +133,7 @@ func TestDoublesThroughCommonTree(t *testing.T) {
 func TestExamplesAboutDoubles(t *testing.T) {
 	plan := *pairPlan(t)
 	for _, rule := range plan.Rules {
-		if !slices.Contains([]string{"T602", "T608", "T609"}, rule.ID) {
+		if !slices.Contains([]string{"T602", "T608"}, rule.ID) {
 			continue
 		}
 		for _, ex := range rule.Examples {

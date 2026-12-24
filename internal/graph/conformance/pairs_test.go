@@ -171,15 +171,15 @@ func (c *pairCase) judge(got, detail string) string {
 	return ""
 }
 
-func loadPairs(t *testing.T) []*obligation {
+func loadPairs(t *testing.T, dir string) []*obligation {
 	t.Helper()
-	entries, err := os.ReadDir("pairs")
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var out []*obligation
 	for _, e := range entries {
-		data, err := os.ReadFile(filepath.Join("pairs", e.Name()))
+		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -224,7 +224,7 @@ func TestConformancePairs(t *testing.T) {
 	examples := map[string][]query.Example{}
 	cases := map[string]*pairCase{}
 	wantWaiting := map[string]int{}
-	for _, o := range loadPairs(t) {
+	for _, o := range loadPairs(t, "pairs") {
 		for _, p := range o.Pairs {
 			if !surfaces[p.Surface] {
 				t.Errorf("%s: unknown surface %q", o.file, p.Surface)

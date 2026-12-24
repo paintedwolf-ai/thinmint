@@ -136,7 +136,7 @@ func TestLoweringSaysEveryWord(t *testing.T) {
 			sources[ex.Surface] = append(sources[ex.Surface], ex.Files)
 		}
 	}
-	for _, o := range loadPairs(t) {
+	for _, o := range slices.Concat(loadPairs(t, "pairs"), loadPairs(t, "patches")) {
 		for _, p := range o.Pairs {
 			for _, c := range p.cases() {
 				sources[p.Surface] = append(sources[p.Surface], c.files)

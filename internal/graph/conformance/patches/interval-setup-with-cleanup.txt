@@ -1,0 +1,77 @@
+obligation: "A patch started in setup and stopped by a cleanup covers the test."
+pairs:
+- surface: py
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- py/positive/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/positive/test_shop.py --
+from unittest.mock import patch
+import unittest
+
+import shop
+
+
+class PriceTest(unittest.TestCase):
+    def setUp(self):
+        p = patch('shop.price', return_value=10)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_price(self):
+        self.assertEqual(shop.price(5), 10)
+-- py/control/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/control/test_shop.py --
+from unittest.mock import patch
+import unittest
+
+import shop
+
+
+class PriceTest(unittest.TestCase):
+    def setUp(self):
+        p = patch('shop.price', return_value=10)
+        p.start()
+        p.stop()
+
+    def test_price(self):
+        self.assertEqual(shop.price(5), 10)
+-- py/unknown/shop.py --
+def price(x):
+    return x * 2
+
+
+def tax(x):
+    return x * 0.1
+-- py/unknown/test_shop.py --
+from unittest.mock import patch
+import unittest
+
+import shop
+from settings import FLAG
+
+
+class PriceTest(unittest.TestCase):
+    def setUp(self):
+        p = patch('shop.price', return_value=10)
+        if FLAG:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_price(self):
+        self.assertEqual(shop.price(5), 10)
