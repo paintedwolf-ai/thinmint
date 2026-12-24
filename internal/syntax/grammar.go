@@ -4,7 +4,6 @@ import (
 	"sync"
 	"unsafe"
 
-	swift "github.com/alex-pinkus/tree-sitter-swift/bindings/go"
 	kotlin "github.com/tree-sitter-grammars/tree-sitter-kotlin/bindings/go"
 	ts "github.com/tree-sitter/go-tree-sitter"
 	csharp "github.com/tree-sitter/tree-sitter-c-sharp/bindings/go"
@@ -43,7 +42,6 @@ var grammars = map[string]func() *grammar{
 	"python":     grammarOf(python.Language),
 	"ruby":       grammarOf(ruby.Language),
 	"rust":       grammarOf(rust.Language),
-	"swift":      grammarOf(swift.Language),
 	"tsx":        grammarOf(typescript.LanguageTSX),
 	"typescript": grammarOf(typescript.LanguageTypescript),
 }
