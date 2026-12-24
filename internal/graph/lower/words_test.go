@@ -233,13 +233,13 @@ func digest(w *walker) (string, bool) {
 		unknown = unknown || c.Kind == "condition"
 		out = append(out, fmt.Sprint(c.Kind, c.Variant, c.Fatal, len(c.Operands), c.ExpectedFailures))
 		for _, o := range c.Operands {
-			out = append(out, fmt.Sprint(o.Kind, o.SizeKind))
+			out = append(out, fmt.Sprint(o.Kind, o.SizeOf != nil))
 		}
 	}
 	for _, op := range w.test.Operations {
 		out = append(out, fmt.Sprint(op.Name, op.Total, op.Pure, op.MockSetup, op.Unknown))
 		for _, v := range op.Results {
-			out = append(out, fmt.Sprint(v.Kind, v.Wildcard, v.Ambient, v.Double, v.SizeKind, v.Type))
+			out = append(out, fmt.Sprint(v.Kind, v.Wildcard, v.Ambient, v.Double, v.SizeOf != nil, v.Type))
 		}
 	}
 	for _, e := range w.test.Exits {
