@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func TestWorkStopsCoverOnlyAffectedRows(t *testing.T) {
@@ -20,7 +21,7 @@ func TestWorkStopsCoverOnlyAffectedRows(t *testing.T) {
 	rows := []*graph.Test{complete, partial, unread}
 	selection := &snapshot{selected: map[string]bool{at.Path: true}}
 	r := newReport("")
-	_, groups, _ := r.selectTests(Options{}, selection, nil, rows, nil, nil, nil, false, identify(rows, at.Path))
+	_, groups, _ := r.selectTests(&query.Plan{}, Options{}, selection, nil, rows, nil, nil, nil, false, identify(rows, at.Path))
 	want := map[string]bool{groups[partial].ID: true, groups[unread].ID: true}
 	cut := r.Run.cuts[graph.WorkLimit]
 	if cut == nil || len(want) != 2 || !maps.Equal(cut.tests, want) || cut.tests[groups[complete].ID] {

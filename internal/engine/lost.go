@@ -92,7 +92,7 @@ func (a *arena) lostObservations(c *change) ([]*node, bool) {
 	if want == old {
 		want = check.Operands[0]
 	}
-	ref, alt, ok := replacementPair(c.after, now, want, check.Variant)
+	ref, alt, ok := a.replacementPair(c.after, now, want, check.Variant)
 	if !ok {
 		return nil, true
 	}
@@ -129,9 +129,9 @@ func identicalArguments(old, now *graph.Value) bool {
 
 // The old equality admits only the reference. Both the reference and a
 // distinct replacement must pass every revised check, including retained ones.
-func replacementPair(t *graph.Test, v, want *graph.Value, variant string) (string, string, bool) {
+func (a *arena) replacementPair(t *graph.Test, v, want *graph.Value, variant string) (string, string, bool) {
 	if x, ok := literal(want); ok && x.Kind == "text" && len(x.Raw) <= 4096 && (v.Type == "" || v.Type == graph.TextType) {
-		if alt, ok := revisedTextAlternative(t, v, x.Raw); ok {
+		if alt, ok := a.revisedTextAlternative(t, v, x.Raw); ok {
 			expected, _ := json.Marshal(x.Raw)
 			candidate, _ := json.Marshal(alt)
 			return string(expected), string(candidate), len(expected) <= 4096 && len(candidate) <= 4096
@@ -149,7 +149,7 @@ func replacementPair(t *graph.Test, v, want *graph.Value, variant string) (strin
 		}
 	}
 	ref, valid := sequenceWitness(items)
-	if !valid || sequencePasses(checks, v, items) != query.True {
+	if !valid || a.checkedReplay(t, v, ref, sequencePasses(checks, v, items)) != query.True {
 		return "", "", false
 	}
 	reversed := slices.Clone(items)
@@ -174,15 +174,18 @@ func replacementPair(t *graph.Test, v, want *graph.Value, variant string) (strin
 		candidates = append(candidates, modified)
 	}
 	for _, candidate := range candidates {
-		if !slices.Equal(items, candidate) && sequencePasses(checks, v, candidate) == query.True {
-			alt, valid := sequenceWitness(candidate)
-			return ref.Raw, alt.Raw, valid
+		if slices.Equal(items, candidate) {
+			continue
+		}
+		alt, valid := sequenceWitness(candidate)
+		if valid && a.checkedReplay(t, v, alt, sequencePasses(checks, v, candidate)) == query.True {
+			return ref.Raw, alt.Raw, true
 		}
 	}
 	return "", "", false
 }
 
-func revisedTextAlternative(t *graph.Test, v *graph.Value, original string) (string, bool) {
+func (a *arena) revisedTextAlternative(t *graph.Test, v *graph.Value, original string) (string, bool) {
 	// Keep byte, code point and UTF-16 lengths identical.
 	for _, ch := range original {
 		if ch > 127 {
@@ -210,7 +213,8 @@ func revisedTextAlternative(t *graph.Test, v *graph.Value, original string) (str
 		}
 	}
 	passes := func(s string) bool {
-		return size.replay(number(int64(len(s)))) == query.True && content.replay(answer{"text", s}) == query.True
+		x := answer{"text", s}
+		return size.replay(number(int64(len(s)))) == query.True && a.checkedReplay(t, v, x, content.replay(x)) == query.True
 	}
 	if !passes(original) {
 		return "", false

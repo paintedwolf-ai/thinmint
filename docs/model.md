@@ -29,7 +29,7 @@ Every fact registered in [internal/engine/registry.go](../internal/engine/regist
 
 - **`primitive`**: structural facts emitted directly by lowering, framework tables, or completeness/unknown tracking.
 - **`derivable`**: composite, recursive, arithmetic, or constraint-domain derivations kept in Go where case comparison, multi-check dependency proofs, or tolerance arithmetic are evaluated directly.
-- **`replay`**: static witness-replay and alternative-answer simulation predicates (including scalar, sequence, iteration, family, effect, literal, and revision replay).
+- **`replay`**: static witness-replay and alternative-answer simulation predicates (including scalar, sequence, iteration, effect, literal, and revision replay).
 
 ## Vocabulary Reference
 

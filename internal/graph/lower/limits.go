@@ -119,6 +119,10 @@ func (w *ways) overBudget() bool {
 // exhausted counts the nodes that were read. After a bound nothing is read.
 func (w *ways) exhausted() bool {
 	w.nodes++
+	return w.stoppedReading()
+}
+
+func (w *ways) stoppedReading() bool {
 	switch {
 	case w.overBudget():
 	case w.nodes > maxNodes:

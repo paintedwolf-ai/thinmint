@@ -179,7 +179,6 @@ type memory struct {
 	holders    map[*graph.Value][]holder
 	globals    *frame
 	closures   []*closure
-	handed     []*closure // those that other code may run
 	postponed  []*postponed
 	lazy       map[string]*lifecycle.Input // values that are made when they are first read
 	standing   standing

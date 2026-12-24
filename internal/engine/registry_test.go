@@ -19,7 +19,6 @@ func TestRegistryFactClassification(t *testing.T) {
 	checks := map[string]string{
 		"check_operator":  FactClassPrimitive,
 		"guard_conflict":  FactClassReplay,
-		"accepts_family":  FactClassReplay,
 		"accepts_before":  FactClassReplay,
 		"accepts_after":   FactClassReplay,
 		"consistent":      FactClassReplay,
