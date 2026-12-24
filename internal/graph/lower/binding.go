@@ -266,17 +266,27 @@ func (b binder) store(t syntax.Node, v *graph.Value) {
 	}
 	object = b.pointee(object)
 	b.element(object, keys)
-	if v != nil {
-		b.stored[v] = true
-	}
 	if name, ok := b.keyName(keys); ok {
+		if v != nil {
+			b.stored[v] = true
+		}
 		b.write(object, name, v)
 		return
 	}
-	if v != nil && !slices.Contains(b.storedBy[object], v) {
+	b.rememberStored(object, v)
+	spread{&b.state}.mutated(object)
+}
+
+// rememberStored records that v was stored into object without a static member
+// slot carrying v directly, so escape analysis and closing still see v.
+func (b binder) rememberStored(object, v *graph.Value) {
+	if v == nil {
+		return
+	}
+	b.stored[v] = true
+	if !slices.Contains(b.storedBy[object], v) {
 		b.storedBy[object] = append(b.storedBy[object], v)
 	}
-	spread{&b.state}.mutated(object)
 }
 
 // assign writes a member, or tells a double what to do.
@@ -295,12 +305,63 @@ func (b binder) assign(t syntax.Node, object, v *graph.Value) {
 		}
 	}
 	name := t.One(syntax.PartName).Name()
-	if s, _ := (stage{&b.state}).placeOf(t.One(syntax.PartObject), object, name); s.object == nil {
+	if s, id := (stage{&b.state}).placeOf(t.One(syntax.PartObject), object, name); s.object == nil {
 		b.test.HasWrites = true
+		if id.Outcome == resolve.External || (b.rules.MemberAccessor != language.None && b.Identity(t.One(syntax.PartObject)).Decl.Kind() == syntax.Class) {
+			b.rememberStored(object, v)
+			if id.Outcome == resolve.External && v != nil {
+				spread{&b.state}.escape(v, cmp.Or(v, object), map[*graph.Value]bool{})
+			}
+			v = b.opaqueAttribute(t, object, name, b.now.env.get(s), v)
+		}
 		b.set(s, v)
 		return
 	}
+	if !b.plainAttribute(object, name) {
+		b.rememberStored(object, v)
+		v = b.opaqueAttribute(t, object, name, b.now.env.get(b.memberSlot(object, name)), v)
+	}
 	b.write(object, name, v)
+}
+
+func (b binder) opaqueAttribute(t syntax.Node, object *graph.Value, name string, old, v *graph.Value) *graph.Value {
+	by := cmp.Or(v, object)
+	deps := slices.DeleteFunc([]*graph.Value{v, old, object}, func(x *graph.Value) bool { return x == nil })
+	return b.keep(&graph.Value{Span: b.span(t), Kind: "member", Name: name, Raw: by.Raw, Type: by.Type, Unknown: true, ValueMutation: graph.ValueMutation{Was: old, PossibleWriter: by.Origin}, Deps: deps})
+}
+
+// plainAttribute reports whether assigning object.name in a language with
+// attribute accessors is proven to be a plain field store rather than a
+// property setter, descriptor, or externally owned attribute hook.
+func (w *state) plainAttribute(object *graph.Value, name string) bool {
+	if w.rules.MemberAccessor == language.None {
+		return true
+	}
+	inst := w.about[object].instance
+	if inst == nil || inst.Outcome != resolve.Definite || inst.Decl.Kind() != syntax.Class {
+		return false
+	}
+	class := inst.Decl
+	if len(class.All(syntax.PartBases)) > 0 || len(class.All(syntax.PartAnnotations)) > 0 {
+		return false
+	}
+	intercepts := func(mn string) bool {
+		return mn == name || slices.Contains(w.rules.MemberDynamic, mn) || slices.Contains(w.rules.MemberWriteHooks, mn)
+	}
+	for _, m := range class.All(syntax.PartMembers) {
+		if m.Kind() == syntax.Binding {
+			for _, tgt := range m.All(syntax.PartTargets) {
+				if tgt.Kind() != syntax.Name || intercepts(tgt.Name()) {
+					return false
+				}
+			}
+			continue
+		}
+		if intercepts(m.Name()) {
+			return false
+		}
+	}
+	return true
 }
 
 // write stores a member. What is read from the object as a whole is no longer
