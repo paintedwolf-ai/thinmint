@@ -4346,7 +4346,7 @@ rules:
     expect: match
     span: ef.test.ts:2
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 3: the call returns\"
+    witness_value: "0 checks executed, assuming parse at line 3: the call returns"
     files:
       ef.test.ts: |
         test("catch only", () => {
@@ -4375,7 +4375,7 @@ rules:
     expect: match
     span: test_ef.py:3
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 4: the call returns\"
+    witness_value: "0 checks executed, assuming parse at line 4: the call returns"
     files:
       prod.py: |
         def parse(text):
@@ -4412,7 +4412,7 @@ rules:
     expect: match
     span: test_ef.py:3
     witness_type: "feasible_path"
-    witness_value: "branch ready() = false, 0 checks executed, assuming parse at line 6: the call returns\"
+    witness_value: "branch ready() = false, 0 checks executed, assuming parse at line 6: the call returns"
     files:
       prod.py: |
         import sys
@@ -4463,7 +4463,7 @@ rules:
     expect: match
     span: ef.test.js:2
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 3: the call returns\"
+    witness_value: "0 checks executed, assuming parse at line 3: the call returns"
     files:
       ef.test.js: |
         test("catch only", () => {
@@ -4492,7 +4492,7 @@ rules:
     expect: match
     span: ef.test.tsx:2
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 3: the call returns\"
+    witness_value: "0 checks executed, assuming parse at line 3: the call returns"
     files:
       ef.test.tsx: |
         test("catch only", () => {
@@ -4521,7 +4521,7 @@ rules:
     expect: match
     span: EfTest.java:5
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 6: the call returns\"
+    witness_value: "0 checks executed, assuming parse at line 6: the call returns"
     files:
       EfTest.java: |
         import org.junit.jupiter.api.Test;
@@ -4558,7 +4558,7 @@ rules:
     expect: match
     span: EfTest.kt:5
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 6: the call returns\"
+    witness_value: "0 checks executed, assuming parse at line 6: the call returns"
     files:
       EfTest.kt: |
         import kotlin.test.Test
@@ -4595,7 +4595,7 @@ rules:
     expect: match
     span: EfTests.cs:5
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 6: the call returns\"
+    witness_value: "0 checks executed, assuming parse at line 6: the call returns"
     files:
       EfTests.cs: |
         using System;
@@ -4632,7 +4632,7 @@ rules:
     expect: match
     span: ef_spec.rb:3
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 4: the call returns\"
+    witness_value: "0 checks executed, assuming parse at line 4: the call returns"
     files:
       ef_spec.rb: |
         RSpec.describe 'ef' do
@@ -4681,7 +4681,7 @@ rules:
     expect: match
     span: EfTest.php:5
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 6: the call returns\"
+    witness_value: "0 checks executed, assuming parse at line 6: the call returns"
     files:
       EfTest.php: |
         <?php
@@ -4736,7 +4736,7 @@ rules:
     expect: match
     span: ef_test.cc:4
     witness_type: "feasible_path"
-    witness_value: "0 checks executed, assuming parse at line 5: the call returns\"
+    witness_value: "0 checks executed, assuming parse at line 5: the call returns"
     files:
       ef_test.cc: |
         #include <stdexcept>
