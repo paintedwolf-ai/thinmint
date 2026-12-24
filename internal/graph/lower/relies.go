@@ -26,6 +26,12 @@ func (r relying) kept(id resolve.Identity) resolve.Identity {
 
 func (r relying) Identity(n syntax.Node) resolve.Identity { return r.kept(r.meanings.Identity(n)) }
 
+func (r relying) BoundReceiver(b resolve.Binding) (syntax.Node, []resolve.Assumption) {
+	n, assumed := r.meanings.BoundReceiver(b)
+	r.Add(assumed...)
+	return n, assumed
+}
+
 func (r relying) Functions(n syntax.Node) ([]syntax.Node, bool, []resolve.Assumption) {
 	fns, complete, assumed := r.meanings.Functions(n)
 	r.Add(assumed...)

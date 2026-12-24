@@ -172,6 +172,9 @@ func (written) Row(n syntax.Node) *frameworks.CheckRow {
 	}
 	return nil
 }
+func (written) BoundReceiver(resolve.Binding) (syntax.Node, []resolve.Assumption) {
+	return syntax.Node{}, nil
+}
 func (written) Rewritten(resolve.Binding) bool { return false }
 func (written) Lineage(c syntax.Node) ([]syntax.Node, []resolve.Base, []resolve.Assumption) {
 	return []syntax.Node{c}, nil, nil

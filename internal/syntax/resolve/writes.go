@@ -187,3 +187,29 @@ func pointed(n syntax.Node) bool {
 	}
 	return up.Valid() && up.Kind() == syntax.OperatorNode && slices.Contains(up.Ops(), syntax.OpAddress)
 }
+
+// BoundReceiver recovers the object of a method value created outside the
+// walk. Reading its name now is safe only if neither name can be rebound.
+func (p *Program) BoundReceiver(b Binding) (syntax.Node, []Assumption) {
+	q := p.query()
+	stable := func(name Binding) *decl {
+		if !name.Scope.Valid() || name.Scope.Kind() != syntax.Module {
+			return nil
+		}
+		ds := q.declarations(name)
+		if len(ds) != 1 || q.addressed(ds[0]) {
+			return nil
+		}
+		return ds[0]
+	}
+	if d := stable(b); d != nil && d.value.Valid() && d.value.Kind() == syntax.Member {
+		n := d.value.One(syntax.PartObject)
+		if n.Valid() && n.Kind() == syntax.Name {
+			id := q.identity(n)
+			if id.Outcome == Definite && id.Decl.Kind() != syntax.Class && stable(id.Binding) != nil {
+				return n, q.relied.Items()
+			}
+		}
+	}
+	return syntax.Node{}, q.relied.Items()
+}
