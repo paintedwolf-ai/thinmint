@@ -41,7 +41,7 @@ all:
 
 The guard counts only for a conclusion about the same value. Each way for a check to refute the conclusion must tie that check to the value, by facts about both or through variables that such facts or the value's own fields introduce. Another element of the same collection is not tied to it. The compiler reports an error where it cannot show the tie, and `about: checks` is then the condition to use. A predicate has no `test` of its own, so the rule that calls it states this guard.
 
-The compiler rejects a conclusion about every check when nothing requires its owner to be complete. That covers `none`, `every`, a negated `exists` and any `count` over `checks` on a test, path, region or loop, and over `added` or `removed` on a change. The error gives the location, the predicate that draws the conclusion and the condition to add. `thinmint explain --rule ID PATH::TEST` names the unknown that withheld a rule.
+The compiler rejects a conclusion about every check when nothing requires its owner to be complete. That covers `none`, negated `exists`, and both polarities of `every` and `count` over `checks` on a test, path, region or loop, and over `added` or `removed` on a change. A negated `every` can succeed solely because the collection is empty. To ask for a specific counterexample, use `exists` with a negated condition. The error gives the location, the predicate that draws the conclusion and the condition to add. `thinmint explain --rule ID PATH::TEST` names the unknown that withheld a rule.
 
 ### Rule packs
 

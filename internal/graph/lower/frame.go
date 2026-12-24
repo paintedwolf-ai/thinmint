@@ -231,7 +231,7 @@ func (c call) through(fn *closure, s *summary) *graph.Value {
 	op.Returned = all[0]
 	for i, v := range (binder{c.walker}).results(c.at, op, len(all)) {
 		known := c.about[all[i]]
-		known.stands = all[i]
+		known.stands, known.written = all[i], false
 		c.about[v] = known
 		c.addDeps(v, all[i])
 		v.Unknown, v.AlwaysTruthy = all[i].Unknown, all[i].AlwaysTruthy

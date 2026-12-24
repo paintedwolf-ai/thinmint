@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/big"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -384,21 +385,19 @@ func rejectingKindForConstraintObservation(fileTests []*graph.Test, v *constrain
 	return rej, groundSpan
 }
 
-func hasValidatedWitness(w *Witness) bool {
-	return w != nil && (w.Validated || w.ValidatedValue != "")
-}
-
-func displayValidatedWitness(w *Witness) string {
+// Example returns the display value and whether replay validated it.
+// A validated empty string is a concrete alternative.
+func (w *Witness) Example() (string, bool) {
 	if w == nil {
-		return ""
+		return "", false
 	}
-	if w.ValidatedValue != "" {
-		return w.ValidatedValue
+	if w.Validated || w.ValidatedValue != "" {
+		if w.Type == "text" || w.traceText || w.ValidatedValue == "" {
+			return strconv.Quote(w.ValidatedValue), true
+		}
+		return w.ValidatedValue, true
 	}
-	if w.Validated {
-		return `""`
-	}
-	return w.Value
+	return w.Value, false
 }
 
 // populateRecommendation renders finding-specific advice from the rule's
@@ -418,9 +417,9 @@ func populateRecommendation(f *Finding) {
 	// When an admits rule uses a plain static sentence (no template placeholders)
 	// and has a validated witness + proven rejecting check kind, enrich it with a
 	// conditional contract-first recommendation.
-	if f.Rule.Claim == "admits" && !strings.Contains(tmpl, "{") && hasValidatedWitness(f.Witness) && f.RecommendedCheck != "" {
+	val, validated := f.Witness.Example()
+	if f.Rule.Claim == "admits" && !strings.Contains(tmpl, "{") && validated && f.RecommendedCheck != "" {
 		base := strings.TrimSpace(rendered)
-		val := displayValidatedWitness(f.Witness)
 		if strings.HasPrefix(strings.ToLower(base), "if ") {
 			f.Recommendation = fmt.Sprintf("%s A %s check would reject %s.", base, f.RecommendedCheck, val)
 			return
@@ -438,7 +437,7 @@ func selectAdviceTemplate(f *Finding) (string, string) {
 				return tmpl, f.Witness.Cause
 			}
 		}
-		if f.Rule.Claim == "admits" && !hasValidatedWitness(f.Witness) {
+		if _, validated := f.Witness.Example(); f.Rule.Claim == "admits" && !validated {
 			if tmpl, ok := f.Rule.AdviceVariants["no_witness"]; ok {
 				return tmpl, "no_witness"
 			}
@@ -454,7 +453,7 @@ func renderAdviceTemplate(tmpl string, f *Finding) string {
 	var cause, witnessVal, callName, secondSite, checkKind string
 	if f.Witness != nil {
 		cause = f.Witness.Value
-		witnessVal = displayValidatedWitness(f.Witness)
+		witnessVal, _ = f.Witness.Example()
 		callName = f.Witness.CallName
 		secondSite = f.Witness.SecondSite
 	}
