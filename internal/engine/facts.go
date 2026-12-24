@@ -670,7 +670,13 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		if v.SizeKind == graph.SizeUnknown {
 			return query.Unknown
 		}
-		return truth(graph.SizeOf(v) != nil)
+		if graph.SizeOf(v) != nil {
+			return query.True
+		}
+		if v.Origin != nil && v.Origin.Unknown {
+			return query.Unknown
+		}
+		return query.False
 	case "boolean":
 		return truth(v.Kind == "bool" || v.Type == graph.BoolType)
 	case "number":

@@ -127,6 +127,13 @@ def test_module_def_shadowed_len():
     xs = fetch()
     assert len(xs) == 2
 `,
+			"test_module_opaque_shadow_len.py": `def len(x):
+    return custom(x)
+
+def test_module_opaque_shadowed_len():
+    xs = fetch()
+    assert len(xs) == 2
+`,
 			"test_module_import_len.py": `from custom_len import len
 
 def test_module_import_shadowed_len():
@@ -149,8 +156,11 @@ def test_module_import_shadowed_len():
 		if fired["test_param_shadowed_len"]["ESIZE_POS"] || fired["test_param_shadowed_len"]["ESIZE_NEG"] {
 			t.Fatalf("test_param_shadowed_len expected both withheld (Unknown), got %v", fired["test_param_shadowed_len"])
 		}
-		if fired["test_module_def_shadowed_len"]["ESIZE_POS"] || fired["test_module_def_shadowed_len"]["ESIZE_NEG"] {
-			t.Fatalf("test_module_def_shadowed_len expected both withheld (Unknown), got %v", fired["test_module_def_shadowed_len"])
+		if fired["test_module_def_shadowed_len"]["ESIZE_POS"] || !fired["test_module_def_shadowed_len"]["ESIZE_NEG"] {
+			t.Fatalf("test_module_def_shadowed_len (resolved constant return) expected POS=false NEG=true, got %v", fired["test_module_def_shadowed_len"])
+		}
+		if fired["test_module_opaque_shadowed_len"]["ESIZE_POS"] || fired["test_module_opaque_shadowed_len"]["ESIZE_NEG"] {
+			t.Fatalf("test_module_opaque_shadowed_len expected both withheld (Unknown), got %v", fired["test_module_opaque_shadowed_len"])
 		}
 		if fired["test_module_import_shadowed_len"]["ESIZE_POS"] || fired["test_module_import_shadowed_len"]["ESIZE_NEG"] {
 			t.Fatalf("test_module_import_shadowed_len expected both withheld (Unknown), got %v", fired["test_module_import_shadowed_len"])

@@ -209,7 +209,7 @@ func TestRange(t *testing.T){
 	}
 	f := r.Groups[0].Findings[0]
 	linked := slices.ContainsFunc(f.Related, func(s graph.Span) bool { return s.Path == "palette/specific_test.go" })
-	if linked || f.ReplayScope != "loop" || f.Witness.Type != "member" {
+	if !linked || f.ReplayScope != "loop" || f.Witness.Type != "member" {
 		t.Fatal(f)
 	}
 }
