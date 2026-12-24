@@ -142,7 +142,10 @@ func TestConstant(t *testing.T) {
 }
 `,
 	}
-	report := scanRevisionExact(t, files, files, engine.Options{Rules: []string{"T405"}, Workers: 1})
+	report := scanRevisionExact(t, files, files, engine.Options{Severity: "low", Rules: []string{"T405"}, Workers: 1})
+	if len(report.Run.Errors) > 0 || report.Run.Truncated != 0 {
+		t.Fatalf("scan errors %v, truncations %d", report.Run.Errors, report.Run.Truncated)
+	}
 	if report.Run.Tests != 8 || report.Run.Checks != 8 {
 		t.Fatalf("got %d tests, %d checks", report.Run.Tests, report.Run.Checks)
 	}
