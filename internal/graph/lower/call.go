@@ -421,7 +421,7 @@ func (w *walker) mayRunIn(given []*graph.Value, op *graph.Operation) {
 		if id := w.about[v].instance; id != nil && id.Outcome == resolve.Definite {
 			for _, m := range id.Decl.All(syntax.PartMembers) {
 				if m.Kind() == syntax.Function && !w.production(m) && !w.framework[m] {
-					w.mayRun(&closure{node: m, up: w.globals, self: v}, op)
+					w.mayRun(&closure{node: m, up: w.globals, self: v}, nil)
 				}
 			}
 		}
