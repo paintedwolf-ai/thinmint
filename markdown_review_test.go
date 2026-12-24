@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"html"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -92,13 +93,13 @@ func TestMarkdownEvidenceLimits(t *testing.T) {
 	f.Assumed = nil
 	f.Evidence = strings.Repeat("α", 1500)
 	f.Recommendation = "Consider a tighter check"
-	f.Witness = &engine.Witness{Validated: true, ValidatedValue: "a"}
+	f.Witness = &engine.Witness{Type: "text", Validated: true, ValidatedValue: "a"}
 	_, detail, advice := mdFinding(f, false)
-	if !strings.Contains(detail, f.ID) || strings.Contains(detail, "�") || strings.Contains(detail, f.Evidence) || !strings.Contains(detail, "`a`") || advice != f.Recommendation {
+	if !strings.Contains(detail, f.ID) || strings.Contains(detail, "�") || strings.Contains(detail, f.Evidence) || !strings.Contains(detail, "`\"a\"`") || advice != f.Recommendation {
 		t.Errorf("clipped evidence: %s %s", detail, advice)
 	}
 	_, detail, advice = mdFinding(f, true)
-	if !strings.Contains(detail, "`a`") || advice == f.Recommendation {
+	if !strings.Contains(detail, "`\"a\"`") || advice == f.Recommendation {
 		t.Errorf("incomplete: %s %s", detail, advice)
 	}
 }
@@ -163,35 +164,51 @@ func TestMarkdownScope(t *testing.T) {
 	}
 }
 
-func TestMarkdownEmptyAlternative(t *testing.T) {
-	r := lossScan(t, nil, map[string]string{
-		"prod.py":        "def decorate(s): return str(s + '!')\n",
-		"test_output.py": "from prod import decorate\ndef test_output():\n    text = decorate('x')\n    assert 'forbidden' not in text\n",
-	})
-	for _, g := range r.Groups {
-		for _, f := range g.Findings {
-			if f.Rule.ID != "T306" {
-				continue
-			}
-			if w := f.Witness; w == nil || !w.Validated || w.ValidatedValue != "" || w.Value != "" {
-				t.Fatalf("expected accepted empty string, got %+v", w)
-			}
-			f.Recommendation = ""
-			g = &engine.Group{Incomplete: true, Findings: []engine.Finding{f}}
-			rep := &engine.Report{Groups: []*engine.Group{g}}
-			var text, md bytes.Buffer
-			writeText(&text, rep, false, nil)
-			if err := writeMarkdown(&md, rep, nil, nil, false); err != nil {
-				t.Fatal(err)
-			}
-			msg := sarifResult(g, f, nil, "")["message"].(properties)["text"].(string)
-			for _, s := range []string{text.String(), md.String(), msg} {
-				if !strings.Contains(s, `""`) || strings.Contains(s, `\"\"`) {
-					t.Errorf("expected empty alternative in %s", s)
+func TestMarkdownTextAlternatives(t *testing.T) {
+	for _, tc := range []struct{ id, expr, raw string }{
+		{"T306", "'forbidden' not in decorate('x')", ""},
+		{"T307", "' ' in decorate(' ')", " "},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			r := lossScan(t, nil, map[string]string{
+				"prod.py":        "def decorate(s): return str(s + '!')\n",
+				"test_output.py": "from prod import decorate\ndef test_output():\n    assert " + tc.expr + "\n",
+			})
+			for _, g := range r.Groups {
+				for _, f := range g.Findings {
+					if f.Rule.ID != tc.id {
+						continue
+					}
+					if w := f.Witness; w == nil || !w.Validated || w.ValidatedValue != tc.raw || w.Value != tc.raw {
+						t.Fatalf("expected accepted text %q, got %+v", tc.raw, w)
+					}
+					checkTextExample(t, f, tc.raw)
+					return
 				}
 			}
-			return
+			t.Fatal("no accepted alternative")
+		})
+	}
+	for _, raw := range []string{"  name ", "\n", `""`, "1", "\u202e"} {
+		checkTextExample(t, engine.Finding{ID: "v", Witness: &engine.Witness{Type: "text", Validated: true, ValidatedValue: raw, Value: raw}}, raw)
+	}
+}
+
+func checkTextExample(t *testing.T, f engine.Finding, raw string) {
+	t.Helper()
+	f.Recommendation = ""
+	g := &engine.Group{Incomplete: true, Findings: []engine.Finding{f}}
+	rep := &engine.Report{Groups: []*engine.Group{g}}
+	var text, md bytes.Buffer
+	writeText(&text, rep, false, nil)
+	if err := writeMarkdown(&md, rep, nil, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	msg := sarifResult(g, f, nil, "")["message"].(properties)["text"].(string)
+	display := strings.ReplaceAll(html.UnescapeString(md.String()), `\\`, `\`)
+	for _, s := range []string{text.String(), display, msg} {
+		if !strings.Contains(s, strconv.Quote(raw)) {
+			t.Errorf("expected quoted alternative %q in %s", raw, s)
 		}
 	}
-	t.Fatal("no accepted empty alternative")
 }

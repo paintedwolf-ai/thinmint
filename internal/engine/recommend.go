@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/big"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -390,11 +391,11 @@ func (w *Witness) Example() (string, bool) {
 	if w == nil {
 		return "", false
 	}
-	if w.ValidatedValue != "" {
+	if w.Validated || w.ValidatedValue != "" {
+		if w.Type == "text" || w.traceText || w.ValidatedValue == "" {
+			return strconv.Quote(w.ValidatedValue), true
+		}
 		return w.ValidatedValue, true
-	}
-	if w.Validated {
-		return `""`, true
 	}
 	return w.Value, false
 }
