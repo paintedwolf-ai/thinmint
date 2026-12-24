@@ -122,9 +122,6 @@ func (w *walker) requestElements(v *graph.Value) {
 	}
 	known.iterated = true
 	w.about[v] = known
-	if v.Kind == "comprehension" && len(v.Args) > 0 {
-		w.requestElements(v.Args[0])
-	}
 	for _, source := range v.IterSources {
 		w.requestElements(source)
 	}

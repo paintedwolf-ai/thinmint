@@ -727,6 +727,8 @@ func (w *walker) keyName(keys []*graph.Value) (string, bool) {
 func (w *walker) comprehension(n syntax.Node) *graph.Value {
 	base, result := w.fork(), w.temporary()
 	var over *graph.Value
+	var sources []*graph.Value
+	lazy := n.Attr(syntax.AttrForm) == "lazy"
 	clauses := n.All(syntax.PartClauses)
 	none := flow{slices.Clone(w.now.paths), base.push()}
 	w.sometimes(func() {
@@ -736,7 +738,9 @@ func (w *walker) comprehension(n syntax.Node) *graph.Value {
 				continue
 			}
 			over = w.value(c.One(syntax.PartOver))
-			if n.Attr(syntax.AttrForm) != "lazy" {
+			if lazy {
+				sources = append(sources, over)
+			} else {
 				w.requestElements(over)
 			}
 			if t := c.One(syntax.PartTarget); t.Valid() {
@@ -750,8 +754,10 @@ func (w *walker) comprehension(n syntax.Node) *graph.Value {
 	v := w.derived(n, "comprehension", over, each)
 	switch n.Attr(syntax.AttrForm) {
 	case "lazy":
+		// Clauses identify input iterators without proving result cardinality.
+		v.IterSources = sources
 		known := w.about[v]
-		known.forwards = true
+		known.forwards = len(sources) > 0
 		w.about[v] = known
 	case "list", "set":
 		v.Type = "collection"
