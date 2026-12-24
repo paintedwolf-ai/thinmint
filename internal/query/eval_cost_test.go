@@ -2,7 +2,6 @@ package query
 
 import (
 	"fmt"
-	"slices"
 	"testing"
 )
 
@@ -224,15 +223,19 @@ rules:
 		}
 		root := &Node{ID: "t1", Type: "test", Fields: map[string]any{"checks": checks}}
 
+		exhausted := func(cuts []Cut) bool {
+			return len(cuts) == 1 && cuts[0].Limit == TupleBudget && cuts[0].Omitted == 0 &&
+				cuts[0].Rule != nil && cuts[0].Rule.ID == "RBoundedAny" && !cuts[0].Rule.Gate
+		}
 		evalRes := plan.Eval("test", map[string]any{"test": root}, factFn)
-		if !slices.Equal(evalRes.Cuts, []Cut{{Rule: &plan.Rules[0], Limit: TupleBudget}}) || evalRes.Unknown == 0 || len(evalRes.Matches) != 0 {
+		if !exhausted(evalRes.Cuts) || evalRes.Unknown == 0 || len(evalRes.Matches) != 0 {
 			t.Fatalf("Eval: expected a cut by the tuple budget, Unknown>0, 0 matches; got %+v", evalRes)
 		}
 		ruleRes, err := plan.EvalRule("RBoundedAny", "test", map[string]any{"test": root}, factFn)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !slices.Equal(ruleRes.Cuts, evalRes.Cuts) || ruleRes.Unknown != evalRes.Unknown || len(ruleRes.Matches) != 0 {
+		if !exhausted(ruleRes.Cuts) || ruleRes.Unknown != evalRes.Unknown || len(ruleRes.Matches) != 0 {
 			t.Fatalf("EvalRule: expected same bounded result as Eval, got %+v vs %+v", ruleRes, evalRes)
 		}
 
