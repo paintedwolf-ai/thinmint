@@ -56,3 +56,33 @@ names:
 		}
 	}
 }
+
+func TestExplicitMatcherReplacement(t *testing.T) {
+	const table = `framework: local
+surfaces: [py]
+bind: [{import: signals}, {matcher: signals, equality: true}]
+names:
+  ANY: {effect: check, kind: present}
+`
+	path := filepath.Join(t.TempDir(), "matcher.yaml")
+	if err := os.WriteFile(path, []byte(table), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	set, err := frameworks.Extended(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []string{"signals.ANY = 4", "signals.OTHER = 4"} {
+		tree, err := syntax.Parse("test_x.py", st.Surface(t, "py"), []byte("import signals\n"+change+"\nx = signals.ANY\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := resolve.New([]*syntax.Tree{tree}, nil, set, nil)
+		id := p.Identity(tree.Root().All(syntax.PartItems)[2].One(syntax.PartValues))
+		_, _, match := set.Equal("py", id)
+		near := set.Near("py", "signals", id)
+		if match != near || match != (change == "signals.OTHER = 4") {
+			t.Errorf("%s: matched %t, near %t", change, match, near)
+		}
+	}
+}

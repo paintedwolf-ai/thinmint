@@ -349,7 +349,7 @@ func (t *Table) group() string {
 
 // Only a table supplied by the caller may define the meaning of project code.
 func (t *Table) accepts(id resolve.Identity) bool {
-	return id.Outcome == resolve.External || !t.bundled && id.Outcome == resolve.Definite
+	return len(id.Writes) == 0 && (id.Outcome == resolve.External || !t.bundled && id.Outcome == resolve.Definite)
 }
 
 // reaches reports whether a binding of the table leads to its row name from id.

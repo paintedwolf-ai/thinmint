@@ -50,7 +50,7 @@ func (p *Program) Rewritten(b Binding) bool {
 
 // rewrites lists the places that give a member another value: on the module or
 // class it belongs to, or on the variable that a node reads it from.
-func (q *naming) rewrites(n, object syntax.Node, of Identity, name string) []syntax.Node {
+func (q *naming) rewrites(n syntax.Node, of Identity, name string) []syntax.Node {
 	var out []syntax.Node
 	for _, w := range q.members[name] {
 		on := w.said.One(syntax.PartObject)
@@ -67,9 +67,12 @@ func (q *naming) rewrites(n, object syntax.Node, of Identity, name string) []syn
 		case apart && id.names() && of.flags&flagItself == 0 && of.Outcome == Definite && of.Decl.Kind() == syntax.Class:
 			// a member of the class itself, which its objects do not have
 		case !id.names():
-			hit = id.Binding.Name != "" && (id.Binding == q.identity(object).Binding || q.source(on) == q.source(object))
+			if n.Valid() && n.Kind() == syntax.Member && id.Binding.Name != "" {
+				object := n.One(syntax.PartObject)
+				hit = id.Binding == q.identity(object).Binding || q.source(on) == q.source(object)
+			}
 		case id.Outcome == External || of.Outcome == External:
-			hit = id.same(of)
+			hit = id.same(of) && !q.fileOf(on).capturedBefore(n, w)
 		case of.Outcome == Definite && of.Decl.Kind() == syntax.Class:
 			hit = slices.ContainsFunc(q.kinship.lineage(of.Decl), func(s step) bool {
 				return slices.ContainsFunc(s.parts, func(p part) bool { return p.node == id.Decl })
@@ -82,6 +85,13 @@ func (q *naming) rewrites(n, object syntax.Node, of Identity, name string) []syn
 		}
 	}
 	return out
+}
+
+// A module can capture a member before a later assignment replaces it.
+// Reads inside functions may run repeatedly, even after a later write.
+func (f *file) capturedBefore(read syntax.Node, w *decl) bool {
+	return f.ordered() && read.Tree() == f.tree && functionAround(read) == f.root &&
+		functionAround(w.from) == f.root && !w.ranBefore(read, f.root) && !shareLoop(w.from, read, f.root)
 }
 
 // stays reports whether nothing can give a name another value, because it is the
