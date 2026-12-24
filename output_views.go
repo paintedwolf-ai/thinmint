@@ -218,7 +218,7 @@ func mdFinding(f engine.Finding, incomplete bool) (rule, evidence, advice string
 	if f.Evidence != "" {
 		parts = append(parts, mdEscape(short(f.Evidence, 180)))
 	}
-	if value, validated := f.Witness.Example(); value != "" && !strings.Contains(rec, value) {
+	if value, validated := f.Witness.Example(); value != "" {
 		if validated {
 			label, shown := "Example ", short(value, 96)
 			if shown != value {
@@ -245,7 +245,7 @@ func mdFinding(f engine.Finding, incomplete bool) (rule, evidence, advice string
 		parts = append(parts, "Assumes "+mdEscape(note))
 	}
 	if (clipped || len(f.Assumed) > 0) && f.ID != "" {
-		parts = append(parts, mdCode("thinmint explain "+f.ID))
+		parts = append(parts, "ID "+mdCode(f.ID))
 	}
 	return rule, strings.Join(parts, "<br>"), mdEscape(rec)
 }
