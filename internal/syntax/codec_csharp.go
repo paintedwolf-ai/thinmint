@@ -29,16 +29,3 @@ func csharpNumber(l literal) ([]piece, bool) {
 }
 
 func csharpCharacter(l literal) ([]piece, bool) { return character(l, csharpEscapes) }
-
-func swiftNumber(l literal) ([]piece, bool) { return cNumber(l.text, false, nil) }
-
-func swiftName(l literal) ([]piece, bool) { return one(strings.Trim(l.text, "`"), true) }
-
-func swiftLabel(l literal) ([]piece, bool) { return one(strings.TrimSuffix(l.text, ":"), true) }
-
-// swiftRegex takes the slashes off, and the # around them.
-func swiftRegex(l literal) ([]piece, bool) {
-	h := hashesOf(l.text)
-	t := strings.TrimSuffix(l.text[len(h):], h)
-	return one(t[1:max(1, len(t)-1)], len(t) > 1)
-}

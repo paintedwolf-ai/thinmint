@@ -25,14 +25,22 @@ func TestCodecs(t *testing.T) {
 		{"java_text", `"a\tb\101\uD83D\uDE00"`, "a\tbA\U0001F600", true},
 		{"java_text", "\"\"\"\n    a\n      b\n    \"\"\"", "a\n  b\n", true},
 		{"kotlin_name", "`a b`", "a b", true},
-		{"swift_text", `#"a\n\#n"#`, "a\\n\n", true},
 		{"csharp_text", `@"a\""b"`, `a\"b`, true},
 		{"csharp_text", `"a\x41"`, "aA", true},
+		{"csharp_text", `"\uD83D\uDE00"`, "\U0001F600", true},
+		{"csharp_text", `@"\uD83D\uDE00"`, `\uD83D\uDE00`, true},
+		{"csharp_text", "\"\"\"\n  a\\nb\n  \"\"\"", `a\nb`, true},
+		{"kotlin_text", `"\u0041"`, "A", true},
 		{"go_raw", "`\\n`", `\n`, true},
 	} {
 		pieces, ok := codecs[c.codec].read(literal{text: c.source})
 		if ok != c.ok || len(pieces) != 1 || pieces[0].text != c.want {
 			t.Errorf("%s of %s: got %+v, %v", c.codec, c.source, pieces, ok)
+		}
+	}
+	for _, codec := range []string{"java_text", "kotlin_text", "csharp_text"} {
+		if pieces, ok := codecs[codec].read(literal{text: `"\u{41}"`}); ok {
+			t.Errorf("%s accepted a braced Unicode escape: %+v", codec, pieces)
 		}
 	}
 	for codec, source := range map[string]string{"js_string": `"\uD83D"`, "java_text": `"\uD83D00DE00"`} {
