@@ -54,6 +54,7 @@ predicates:
 - {name: p.some_weak, params: [{t: Test}], where: {exists: {from: t.checks, as: c, where: {fact: [weak, c]}}}}
 - {name: p.nested, params: [{t: Test}], where: {not: {call: [p.some_weak, t]}}}
 - {name: p.path_clean, params: [{route: Path}], where: {every: {from: route.checks, as: c, where: {fact: [weak, c]}}}}
+- {name: p.path_dirty, params: [{route: Path}], where: {not: {call: [p.path_clean, route]}}}
 - {name: p.enclosed, params: [{c: Check}], where: {exists: {from: c.regions, as: r, where: {none: {from: r.checks, as: o, where: {fact: [weak, o]}}}}}}
 - {name: p.after_clean, params: [{d: Change}], where: {none: {from: d.after.checks, as: c, where: {fact: [weak, c]}}}}
 - {name: p.guarded, params: [{t: Test}], where: {all: [{complete: t}, {call: [p.none_weak, t]}]}}
@@ -91,6 +92,10 @@ func TestUniversalConclusionsRequireTheirOwner(t *testing.T) {
 		{"every", "test", "", "test.checks", every("test.checks"), "every over Test.checks requires about: checks"},
 		{"absent", "test", "", "test.checks", absent("test.checks"), "negated exists over Test.checks requires about: checks"},
 		{"count below", "test", "", "test.checks", count("lt", "test.checks"), "count over Test.checks requires about: checks"},
+		{"negated every", "test", "", "test.operations", "{not: " + every("test.checks") + "}", "negated every over Test.checks requires about: checks"},
+		{"negated predicate", "test", "", "test.paths", "{call: [p.path_dirty, x]}", "negated every over Path.checks in p.path_clean requires"},
+		{"negated with owner", "test", "checks", "test.paths", "{call: [p.path_dirty, x]}", ""},
+		{"negated with other revision", "change", "", "before.paths", both("after", "{call: [p.path_dirty, x]}"), "negated every over Path.checks in p.path_clean requires complete: before"},
 		{"count above", "test", "", "test.checks", count("gt", "test.checks"), "count over Test.checks requires about: checks"},
 		{"negated count", "test", "", "test.checks", "{not: " + count("eq", "test.checks") + "}", "count over Test.checks requires"},
 		{"narrow about", "test", "check", "test.checks", none("test.checks"), "none over Test.checks cannot be guarded by about: check, use about: checks"},
@@ -363,6 +368,8 @@ func TestCompleteValueGuardsOnlyWhatAsksAboutIt(t *testing.T) {
 	for _, tc := range []struct{ name, where, reject string }{
 		{"the value", guarded(none("{fact: [looks_at, c, x]}")), ""},
 		{"negated exists", guarded("{not: {exists: {from: test.checks, as: c, where: {fact: [looks_at, c, x]}}}}"), ""},
+		{"not every that does", guarded("{not: {every: {from: test.checks, as: c, where: {fact: [looks_at, c, x]}}}}"), ""},
+		{"not every that does not", guarded("{not: {every: {from: test.checks, as: c, where: {not: {fact: [looks_at, c, x]}}}}}"), "negated every over Test.checks " + apart},
 		{"every that does not", guarded("{every: {from: test.checks, as: c, where: {not: {fact: [looks_at, c, x]}}}}"), ""},
 		{"an operand of the check", guarded(none("{exists: {from: c.operands, as: o, where: {fact: [same, o, x]}}}")), ""},
 		{"a part of the value", guarded(none("{exists: {from: x.inputs, as: i, where: {fact: [looks_at, c, i]}}}")), ""},
