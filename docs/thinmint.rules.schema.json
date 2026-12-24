@@ -287,19 +287,6 @@
               "minItems": 2,
               "prefixItems": [
                 {
-                  "const": "block_region"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
                   "const": "boolean"
                 },
                 {
@@ -1136,22 +1123,6 @@
               "minItems": 3,
               "prefixItems": [
                 {
-                  "const": "region_encloses"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 3,
-              "prefixItems": [
-                {
                   "const": "region_kind"
                 },
                 {
@@ -1427,19 +1398,6 @@
               "prefixItems": [
                 {
                   "const": "true_literal"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "const": "unconditional_exit"
                 },
                 {
                   "$ref": "#/$defs/path"
