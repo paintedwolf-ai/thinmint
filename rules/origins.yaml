@@ -3137,9 +3137,9 @@ rules:
           end
         end
 - id: T609
-  title: Subject is replaced by a double
+  title: A double answers this production call
   scope: test
-  severity: high
+  severity: medium
   claim: admits
   select:
     from: test.operations
@@ -3153,8 +3153,8 @@ rules:
             fact: [replaces, patch, op]
       - fact: [production, op]
   witness: paired_slice
-  risk: The test patches the same production definition that it calls, so the real implementation never runs.
-  advice: Patch only collaborators of the subject under test.
+  risk: This call uses a substitute. Checks of its result can pass even if the original implementation would return a wrong value.
+  advice: To check the implementation, call it outside the patch and replace only its dependencies.
   examples:
   - name: py_match
     surface: py
