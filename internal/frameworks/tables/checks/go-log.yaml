@@ -8,7 +8,7 @@ names:
   Fatal: {effect: failure, operands: [{message: {rest: 0}}], failure: end_process}
   Fatalf: Fatal
   Fatalln: Fatal
-  Panic: {effect: failure, operands: [{message: {rest: 0}}], failure: throw}
+  Panic: {effect: failure, operands: [{message: {rest: 0}}], failure: throw, runtime_failure: true}
   Panicf: Panic
   Panicln: Panic
   Print: {effect: output, operands: [{message: {rest: 0}}]}

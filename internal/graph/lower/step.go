@@ -431,7 +431,7 @@ func (r *reading) failWith(what failure, at syntax.Node, row *frameworks.CheckRo
 		return
 	case "throw":
 		// A production throw can end a path without asserting its guard.
-		if fn := r.frame.function; check != nil || fn.Valid() && r.production(fn) {
+		if fn := r.frame.function; check != nil || row.RuntimeFailure && fn.Valid() && r.production(fn) {
 			l.by = byThrow
 		}
 	case "end_function":
