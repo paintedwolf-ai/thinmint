@@ -5,6 +5,8 @@ import "testing"
 func TestCapturedOutput(t *testing.T) {
 	t.Parallel()
 	plan := *pairPlan(t)
+	// A read from the fixture is an unmodeled call. Keep that uncertainty
+	// and check that only a real assertion contributes a check.
 	const printed = "if work() != 2:\n        print('wrong')"
 	const redirected = "buf = StringIO()\n    if work() != 2:\n        print('wrong', file=buf)\n    assert buf.getvalue() == ''"
 	const throughOptions = "buf = StringIO()\n    options = {'file': buf}\n    if work() != 2:\n        print('wrong', **options)\n    assert buf.getvalue() == ''"
@@ -16,10 +18,10 @@ func TestCapturedOutput(t *testing.T) {
 		{"default destination", "", "", "if work() != 2:\n        print('wrong', file=None)", "match", "inert"},
 		{"unrelated provider", "caplog", "", printed, "match", "inert"},
 		{"overridden provider", "capsys", local, printed, "match", "inert"},
-		{"captured", "capsys", "", printed + "\n    assert capsys.readouterr().out == ''", "clear", "equal"},
-		{"bound separately", "capfd", "", printed + "\n    result = capfd.readouterr()\n    assert result.out == ''", "clear", "equal"},
-		{"stderr only", "capsys", "", printed + "\n    assert capsys.readouterr().err == ''", "clear", "equal"},
-		{"drained", "capfdbinary", "", printed + "\n    capfdbinary.readouterr()", "clear", ""},
+		{"captured", "capsys", "", printed + "\n    assert capsys.readouterr().out == ''", "unknown", "equal"},
+		{"bound separately", "capfd", "", printed + "\n    result = capfd.readouterr()\n    assert result.out == ''", "unknown", "equal"},
+		{"stderr only", "capsys", "", printed + "\n    assert capsys.readouterr().err == ''", "unknown", "equal"},
+		{"drained", "capfdbinary", "", printed + "\n    capfdbinary.readouterr()", "unknown", ""},
 		{"available", "capsysbinary", "", printed, "clear", ""},
 		{"redirected", "", "from io import StringIO\n", redirected, "unknown", "equal"},
 		{"destination in options", "", "from io import StringIO\n", throughOptions, "unknown", "equal"},
