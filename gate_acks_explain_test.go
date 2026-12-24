@@ -88,7 +88,7 @@ rules:
     risk: Constant assertion never fails.
     advice: Replace constant assertion with a behavioral check.
   - id: G_HIGH_NONGATED
-    title: High non-gated execution-only call
+    title: High non-gated production call
     severity: high
     claim: cannot_fail
     gate: false
@@ -98,11 +98,9 @@ rules:
       from: test.operations
       as: op
       where:
-        all:
-          - fact: [production, op]
-          - call: [observation.execution_only, test]
+        fact: [production, op]
     witness: source_span
-    risk: Execution only.
+    risk: Production call in scope.
     advice: Check real output.
 `
 	rulesDir := t.TempDir()

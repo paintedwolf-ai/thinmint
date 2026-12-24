@@ -11,9 +11,15 @@ import (
 
 func lowerSingleForExits(t *testing.T, path, src string) *graph.Test {
 	t.Helper()
+	return lowerForExits(t, path, map[string]string{path: src})
+}
+func lowerForExits(t *testing.T, path string, files map[string]string) *graph.Test {
+	t.Helper()
 	idx := index.New(map[string]bool{path: true}, frameworks.Builtin())
-	if err := idx.Add(path, []byte(src)); err != nil {
-		t.Fatalf("add %s: %v", path, err)
+	for path, src := range files {
+		if err := idx.Add(path, []byte(src)); err != nil {
+			t.Fatalf("add %s: %v", path, err)
+		}
 	}
 	tests := idx.Open().Tests(path)
 	if len(tests) != 1 {
@@ -23,7 +29,7 @@ func lowerSingleForExits(t *testing.T, path, src string) *graph.Test {
 }
 
 func TestGraphExitsAndCatchesRepairs(t *testing.T) {
-	t.Run("custom exception under except Exception preserves unknown instead of false T702", func(t *testing.T) {
+	t.Run("custom exception under except Exception preserves uncertainty", func(t *testing.T) {
 		r := lossScan(t, nil, map[string]string{
 			"prod.py": "def compute(x):\n    return x + 1\n",
 			"test_exc.py": `from prod import compute
@@ -37,8 +43,8 @@ def test_custom_exc():
     assert compute(1) == 2
 `,
 		})
-		if hasRule(r, "T702") || hasRule(r, "T409") || hasRule(r, "T624") {
-			t.Fatalf("custom exception under except Exception: expected no T702/T409/T624, got groups=%+v", r.Groups)
+		if hasRule(r, "T409") || hasRule(r, "T624") {
+			t.Fatalf("custom exception under except Exception: expected no T409/T624, got groups=%+v", r.Groups)
 		}
 	})
 
@@ -54,8 +60,8 @@ def test_after_raises():
     assert compute(1) == 2
 `,
 		})
-		if hasRule(ef, "T409") || hasRule(ef, "T702") {
-			t.Fatalf("post-expected_failure matching raise: expected no T409/T702, got groups=%+v", ef.Groups)
+		if hasRule(ef, "T409") {
+			t.Fatalf("post-expected_failure matching raise: expected no T409, got groups=%+v", ef.Groups)
 		}
 
 		// Post-block weak check is NOT suppressed when raise matches.
@@ -175,8 +181,8 @@ def test_try_else():
 		for _, tc := range clears {
 			t.Run(tc.name, func(t *testing.T) {
 				r := lossScan(t, nil, tc.files)
-				if hasRule(r, "T702") {
-					t.Fatalf("%s: expected no T702, got groups=%+v", tc.name, r.Groups)
+				if r.Run.Tests != 1 || r.Run.Checks != 1 || hasRule(r, "T409") {
+					t.Fatalf("expected one reachable check: %+v", r.Run)
 				}
 			})
 		}
@@ -195,8 +201,8 @@ def test_swallowed():
         pass
 `,
 			})
-			if !hasRule(swallowed, "T702") {
-				t.Fatalf("swallowed raise %s: must NOT promote guard to independent check: expected T702, got groups=%+v", raised, swallowed.Groups)
+			if swallowed.Run.Tests != 1 || swallowed.Run.Checks != 0 {
+				t.Fatalf("caught %s promoted a check: %+v", raised, swallowed.Run)
 			}
 		}
 
@@ -211,8 +217,8 @@ def test_ret_before_fail():
         pytest.fail("unreachable")
 `,
 		})
-		if !hasRule(retBeforeFail, "T702") {
-			t.Fatalf("return before fail: must NOT promote guard to independent check (expected T702), got groups=%+v", retBeforeFail.Groups)
+		if retBeforeFail.Run.Tests != 1 || retBeforeFail.Run.Checks != 0 {
+			t.Fatalf("unreachable fail promoted a check: %+v", retBeforeFail.Run)
 		}
 
 	})
@@ -320,11 +326,11 @@ def test_ordered_match():
     assert compute(1) == 2
 `,
 		})
-		if hasRule(matched, "T409") || hasRule(matched, "T702") {
-			t.Fatalf("matching first clause must keep post-try check reachable (no T409/T702), groups=%+v", matched.Groups)
+		if hasRule(matched, "T409") {
+			t.Fatalf("matching first clause must keep post-try check reachable (no T409), groups=%+v", matched.Groups)
 		}
 
-		// Uncertain control: unresolved risky() may raise OSError caught by first clause -> T409/T702 must not fire.
+		// Uncertain control: unresolved risky() may raise OSError caught by first clause -> T409 must not fire.
 		uncertain := lossScan(t, nil, map[string]string{
 			"prod.py": "def compute(x):\n    return x + 1\n",
 			"test_ordered_uncertain.py": `from prod import compute
@@ -339,8 +345,8 @@ def test_ordered_uncertain():
     assert compute(1) == 2
 `,
 		})
-		if hasRule(uncertain, "T409") || hasRule(uncertain, "T702") {
-			t.Fatalf("uncertain first clause on unresolved call must withhold T409/T702, groups=%+v", uncertain.Groups)
+		if hasRule(uncertain, "T409") {
+			t.Fatalf("uncertain first clause on unresolved call must withhold T409, groups=%+v", uncertain.Groups)
 		}
 	})
 
