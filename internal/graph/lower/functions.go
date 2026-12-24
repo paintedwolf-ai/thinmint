@@ -57,9 +57,11 @@ func (w functions) class(n syntax.Node) *graph.Value {
 	w.frame.share()
 	touch := w.Touches(n)
 	for _, b := range slices.Concat(touch.Reads, touch.Captures) {
-		if x := w.now.env.get(w.slotOf(b)); x != nil {
-			u.reach = append(u.reach, x)
-			spread{&w.state}.escape(x, v, map[*graph.Value]bool{}) // the class can keep a function, or hand it on
+		if s := w.liveSlotOf(b); s != nil {
+			if x := w.now.env.get(s); x != nil {
+				u.reach = append(u.reach, x)
+				spread{&w.state}.escape(x, v, map[*graph.Value]bool{}) // the class can keep a function, or hand it on
+			}
 		}
 	}
 	if u.mayCheck {
@@ -67,7 +69,9 @@ func (w functions) class(n syntax.Node) *graph.Value {
 	}
 	for _, b := range touch.Writes {
 		if !within(b.Scope, n) {
-			spread{&w.state}.lose(w.slotOf(b), v)
+			if s := w.liveSlotOf(b); s != nil {
+				spread{&w.state}.lose(s, v)
+			}
 		}
 	}
 	return v

@@ -76,16 +76,18 @@ func (w *state) loseWritten(s *summary, by *graph.Value) {
 		of = &writings{slot: &slot{at: w.nextSlot(), ofLoss: true}}
 		of.slot.wrote = of
 		for _, b := range s.writes {
-			if p := w.slotOf(b); w.owner(b) == w.globals && !slices.Contains(of.places, p) {
-				of.places = append(of.places, p)
-				p.also = &others{of.slot, p.also}
+			if w.liveOwner(b) == w.globals {
+				if p := w.slot(slot{frame: w.globals, name: b}); !slices.Contains(of.places, p) {
+					of.places = append(of.places, p)
+					p.also = &others{of.slot, p.also}
+				}
 			}
 		}
 		w.wrote[s] = of
 	}
 	for _, b := range s.writes {
-		if w.owner(b) != w.globals {
-			spread{w}.lose(w.slotOf(b), by)
+		if owner := w.liveOwner(b); owner != nil && owner != w.globals {
+			spread{w}.lose(w.slot(slot{frame: owner, name: b}), by)
 		}
 	}
 	w.loseSame(of, by)
@@ -93,7 +95,7 @@ func (w *state) loseWritten(s *summary, by *graph.Value) {
 
 // loseSame loses the same places again.
 func (w *state) loseSame(of *writings, by *graph.Value) {
-	if len(of.places) == 0 {
+	if len(of.places) == 0 || w.overBudget() {
 		return
 	}
 	w.loseAt(of.slot, by)
@@ -119,6 +121,9 @@ func (m *memory) tick() int {
 // double can stand. A value that was known until now is lost at once, because the
 // other code can read it. One that is unknown already waits until it is read.
 func (w *state) loseOutside(by *graph.Value) {
+	if w.overBudget() {
+		return
+	}
 	var known []*slot
 	places, changes := false, false
 	for _, s := range w.byFrame[w.globals] {

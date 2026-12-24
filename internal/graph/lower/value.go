@@ -171,6 +171,9 @@ func (w *walker) blockItems(n syntax.Node) *graph.Value {
 	items := n.All(syntax.PartItems)
 	run := func() {
 		for at, i := range items {
+			if w.overBudget() {
+				return
+			}
 			switch i.Kind() {
 			case syntax.Branch, syntax.Loop, syntax.Try, syntax.Exit:
 				w.record(w.span(i))

@@ -15,16 +15,37 @@ type scope struct {
 
 func (w *scope) owner(b resolve.Binding) *frame { return w.activation(functionAround(b.Scope)) }
 
+// liveOwner returns the active frame owning b, w.globals for non-local
+// bindings, or nil when b is local to a function not on the call stack.
+func (w *scope) liveOwner(b resolve.Binding) *frame {
+	return w.ownerFrom(w.frame, b)
+}
+
+func (w *scope) ownerFrom(start *frame, b resolve.Binding) *frame {
+	fn := functionAround(b.Scope)
+	if !fn.Valid() {
+		return w.globals
+	}
+	return activationFrom(start, fn)
+}
+
 func (w *scope) frameAround(declaration syntax.Node) *frame {
 	return w.activation(functionAround(declaration.Parent()))
 }
 
 // activation finds the frame of a function among those the current code sees.
 func (w *scope) activation(function syntax.Node) *frame {
-	for f := w.frame; f != nil && function.Valid(); f = f.up {
+	if f := activationFrom(w.frame, function); f != nil {
+		return f
+	}
+	return w.globals
+}
+
+func activationFrom(start *frame, function syntax.Node) *frame {
+	for f := start; f != nil && function.Valid(); f = f.up {
 		if f.function == function {
 			return f
 		}
 	}
-	return w.globals
+	return nil
 }

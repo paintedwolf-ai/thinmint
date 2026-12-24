@@ -14,9 +14,11 @@ type closing struct{ *walker }
 // closes ends the facts of a test whose code has run.
 func (w closing) closes(body syntax.Node) {
 	w.members = append(w.members, w.test)
-	w.uncalled(body)
-	w.unverified()
-	w.unused()
+	if !w.overBudget() {
+		w.uncalled(body)
+		w.unverified()
+		w.unused()
+	}
 	w.finish()
 	w.assumed()
 }
