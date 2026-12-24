@@ -79,14 +79,16 @@ func TestExpectedFailureContracts(t *testing.T) {
 		reached, known        bool
 	}{
 		{"subclass", "pytest.raises(OSError)", "BrokenPipeError()", true, true},
-		{"alias", "pytest.raises(IOError)", "OSError()", true, true},
+		{"alias catches canonical", "pytest.raises(IOError)", "OSError()", true, true},
+		{"canonical catches alias", "pytest.raises(OSError)", "IOError()", true, true},
 		{"errno selects a subclass", "pytest.raises(FileNotFoundError)", "OSError(2, 'x')", false, false},
 		{"unrelated", "pytest.raises(ValueError)", "KeyError('x')", false, true},
 		{"tuple member", "pytest.raises((KeyError, ValueError))", "ValueError('x')", true, true},
 		{"tuple without member", "pytest.raises((KeyError, TypeError))", "ValueError('x')", false, true},
-		{"tuple with local type", "pytest.raises((KeyError, Local))", "ValueError('x')", false, false},
+		{"tuple with resolved local type", "pytest.raises((KeyError, Local))", "ValueError('x')", false, true},
+		{"tuple with unresolved type", "pytest.raises((KeyError, ExternalErr))", "ValueError('x')", false, false},
 		{"message filter", "pytest.raises(ValueError, match='y')", "ValueError('x')", false, false},
-		{"system exit under Exception", "pytest.raises(Exception)", "SystemExit()", false, false},
+		{"system exit under Exception", "pytest.raises(Exception)", "SystemExit()", false, true},
 		{"system exit by name", "pytest.raises(SystemExit)", "SystemExit()", true, true},
 		{"warning manager", "pytest.warns(UserWarning)", "ValueError('x')", false, true},
 	} {
@@ -98,6 +100,13 @@ func TestExpectedFailureContracts(t *testing.T) {
 			}
 		})
 	}
+	t.Run("shadowed local alias does not match canonical", func(t *testing.T) {
+		g := lowerSingleForExits(t, "test_a.py", "import pytest\nclass IOError(Exception):\n    pass\ndef test_a():\n    with pytest.raises(IOError):\n        raise OSError()\n    assert work() == 2\n")
+		onPath, known := g.OnModeledPath(g.Checks[len(g.Checks)-1])
+		if onPath || !known {
+			t.Errorf("shadowed IOError must not match canonical OSError: reached=%v known=%v, want false true", onPath, known)
+		}
+	})
 }
 
 // T702 says a test can fail only when a call throws. A failure statement that
@@ -112,11 +121,11 @@ func TestExecutionOnlyRespectsExplicitFailure(t *testing.T) {
 		{"helper raises", "def verify(v):\n    if v != 2:\n        raise AssertionError\ndef test_a():\n    verify(compute(1))\n", false},
 		{"helper calls fail", "def verify(v):\n    if v != 2:\n        pytest.fail('bad')\ndef test_a():\n    verify(compute(1))\n", false},
 		{"helper swallows its failure", "def verify(v):\n    try:\n        if v is None:\n            raise AssertionError\n    except Exception:\n        pass\ndef test_a():\n    verify(compute(1))\n", true},
-		{"helper swallows its failure, unresolved constructor", "def verify(v):\n    try:\n        if v is None:\n            raise AssertionError('bad')\n    except Exception:\n        pass\ndef test_a():\n    verify(compute(1))\n", false},
+		{"helper swallows its failure, unresolved constructor", "def verify(v):\n    try:\n        if v is None:\n            raise UnknownError('bad')\n    except Exception:\n        pass\ndef test_a():\n    verify(compute(1))\n", false},
 		{"generator helper never runs", "def verify(v):\n    if v != 2:\n        raise AssertionError\n    yield v\ndef test_a():\n    verify(compute(1))\n", true},
-		{"generator helper never runs, unresolved constructor", "def verify(v):\n    if v != 2:\n        raise AssertionError('bad')\n    yield v\ndef test_a():\n    verify(compute(1))\n", false},
+		{"generator helper never runs, unresolved constructor", "def verify(v):\n    if v != 2:\n        raise UnknownError('bad')\n    yield v\ndef test_a():\n    verify(compute(1))\n", true},
 		{"finally discards the failure", "def test_a():\n    v = compute(1)\n    try:\n        if v != 2:\n            raise AssertionError\n    finally:\n        return\n", true},
-		{"finally discards the failure, unresolved constructor", "def test_a():\n    v = compute(1)\n    try:\n        if v != 2:\n            raise AssertionError('bad')\n    finally:\n        return\n", false},
+		{"finally discards the failure, unresolved constructor", "def test_a():\n    v = compute(1)\n    try:\n        if v != 2:\n            raise UnknownError('bad')\n    finally:\n        return\n", false},
 		{"finally keeps the failure", "def test_a():\n    v = compute(1)\n    try:\n        if v != 2:\n            raise AssertionError\n    finally:\n        x = 1\n", false},
 		{"no failure statement", "def test_a():\n    v = compute(1)\n    if v == 2:\n        x = 1\n", true},
 	} {
@@ -161,13 +170,13 @@ func TestOpaqueRoutesMergeWithoutLosingUncertainty(t *testing.T) {
 	for range 12 {
 		calls += "    load(source())\n"
 	}
-	g := lowerSingleForExits(t, "test_a.py", "class Missing(Exception):\n    pass\ndef load(v):\n    try:\n        found = v.entry\n    except Missing:\n        found = None\n    assert found == 1\ndef test_a():\n"+calls+"    assert done() == 1\n")
+	g := lowerSingleForExits(t, "test_a.py", "def load(v):\n    try:\n        found = v.entry\n    except Missing:\n        found = None\n    assert found == 1\ndef test_a():\n"+calls+"    assert done() == 1\n")
 	if slices.Contains(g.Reasons, "path budget") {
 		t.Fatalf("equivalent uncertain routes exhausted the path budget")
 	}
 	certain, uncertain := 0, 0
 	for _, p := range g.Paths {
-		if p.Unknown {
+		if p.Unknown || p.MayCatch {
 			uncertain++
 		} else {
 			certain++
