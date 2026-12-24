@@ -235,3 +235,80 @@ func TestConstraintsCompletenessIgnoresUnrelatedKnownNonProductionCalls(t *testi
 		})
 	}
 }
+
+func TestDeclaredResultObservations(t *testing.T) {
+	const body = `package catalog
+import "testing"
+func TestLookup(t *testing.T) {
+	n, entry, err := lookup()
+	if n != 2 { t.Fatal() }
+	if entry == nil { t.Fatal() }
+	if entry.ID != 7 { t.Fatal() }
+	if err != nil { t.Fatal() }
+}`
+	for name, decl := range map[string]string{
+		"declared":   "func lookup() (int, *item, error) { return fetch() }",
+		"named":      "func lookup() (count int, row *item, err error) { return fetch() }",
+		"unresolved": "",
+		"mismatch":   "func lookup() (int, *item) { return fetch() }",
+	} {
+		t.Run(name, func(t *testing.T) {
+			i := index.New(nil, nil)
+			if err := i.Add("catalog.go", []byte("package catalog\ntype item struct { ID int }\n"+decl)); err != nil {
+				t.Fatal(err)
+			}
+			if err := i.Add("catalog_test.go", []byte(body)); err != nil {
+				t.Fatal(err)
+			}
+			tests := i.Open().Tests("catalog_test.go")
+			if len(tests) != 1 || len(tests[0].Checks) != 4 || len(tests[0].Operations) != 1 {
+				t.Fatalf("unexpected declarations: %+v", tests)
+			}
+			g := tests[0]
+			a := newArena()
+			a.wrap(g)
+			op := g.Operations[0]
+			links := a.insights(g)[op].observations
+			if !op.Unknown || len(op.Results) != 3 || a.fact("observations_complete", []any{a.wrap(op)}) != query.Unknown {
+				t.Fatalf("expected open call with three targets: %+v", op)
+			}
+			if name == "unresolved" || name == "mismatch" {
+				if !op.Results[1].Unknown || !op.Results[2].Unknown || len(links) != 1 || links[0].result != op.Results[0] {
+					t.Errorf("unproven outputs received links: %+v", links)
+				}
+				return
+			}
+			if len(links) != len(g.Checks) {
+				t.Fatalf("got %d links for %d checks", len(links), len(g.Checks))
+			}
+			kinds := []string{"equality", "presence", "projection", "equality"}
+			for j, slot := range []int{0, 1, 1, 2} {
+				o := links[j]
+				if o.result != op.Results[slot] || o.check != g.Checks[j] || o.kind != kinds[j] || o.direct != (j != 2) {
+					t.Errorf("check %d should observe result %d: %+v", j, slot, o)
+				}
+			}
+		})
+	}
+}
+
+func TestUnpackedIterableIsNotSeparateResults(t *testing.T) {
+	for _, annotation := range []string{"tuple[int, int]", "list[int]"} {
+		t.Run(annotation, func(t *testing.T) {
+			a, g := traceTest(t, "test_pair.py", "def pair() -> "+annotation+":\n    return fetch()\n\ndef test_pair():\n    a, b = pair()\n    assert b == 7\n")
+			if len(g.Operations) != 1 || len(g.Checks) != 1 {
+				t.Fatalf("got %d operations, %d checks", len(g.Operations), len(g.Checks))
+			}
+			op := g.Operations[0]
+			info := a.insights(g)[op]
+			if !op.Unknown || info.complete() {
+				t.Fatalf("unpacking closed an unresolved call: %+v", op)
+			}
+			for _, o := range info.observations {
+				if o.direct && o.result != op.Results[0] {
+					t.Errorf("unpacking created a direct link to another output: %+v", o)
+				}
+			}
+		})
+	}
+}
