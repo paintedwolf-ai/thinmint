@@ -79,6 +79,10 @@ func asksForOne(c *graph.Check) bool {
 	return false
 }
 
+func hidesOperations(op *graph.Operation) bool {
+	return op.Summary != nil && op.Summary.HiddenCalls
+}
+
 func incomplete(n *node, names ...string) {
 	if n.Incomplete == nil {
 		n.Incomplete = map[string]bool{}
@@ -166,6 +170,9 @@ func (a *arena) wrap(x any) *node {
 		n.Fields["visits"] = many(a, v.Visits)
 		n.Fields["operations"] = many(a, v.Operations)
 		n.Fields["assumptions"] = many(a, v.Assumptions)
+		if slices.ContainsFunc(v.Operations, hidesOperations) {
+			incomplete(n, "operations")
+		}
 		if v.Unknown {
 			n.Fields["regions"] = []*node(nil)
 			n.Fields["exits"] = []*node(nil)
@@ -246,6 +253,9 @@ func (a *arena) wrap(x any) *node {
 		index := a.insights(v)
 		var links []*node
 		for _, op := range v.Operations {
+			if hidesOperations(op) {
+				incomplete(n, "operations", "arguments", "results")
+			}
 			for _, o := range index[op].observations {
 				if !slices.Contains(v.Elsewhere, o.check) {
 					links = append(links, a.wrap(o))
