@@ -76,6 +76,17 @@ def test_true_setattr_replacement_withholds(monkeypatch):
     import prod
     monkeypatch.setattr(prod, dynamic_attr(), lambda name: "bold")
     lookup_style("repr.brace") == "bold"
+
+def test_mapping_setitem_replacement_withholds(monkeypatch):
+    import prod
+    monkeypatch.setitem(prod.__dict__, "lookup_style", lambda name: "bold")
+    prod.lookup_style("repr.brace") == "bold"
+
+def test_patch_dict_replacement_withholds():
+    from unittest import mock
+    import prod
+    with mock.patch.dict(prod.__dict__, {"lookup_style": lambda name: "bold"}):
+        prod.lookup_style("repr.brace") == "bold"
 `,
 		}
 		scanRevisions(t, files, files)
@@ -100,19 +111,37 @@ def test_true_setattr_replacement_withholds(monkeypatch):
 			"test_non_production_comparison_clears",
 			"test_bare_mock_reset_clears",
 			"test_true_setattr_replacement_withholds",
+			"test_mapping_setitem_replacement_withholds",
+			"test_patch_dict_replacement_withholds",
 		} {
 			if hasRuleForTest(*rep, "T408", name) {
 				t.Errorf("%s: unexpected T408, got findings=%+v", name, findingsForTest(rep, name))
 			}
 		}
 
-		// Verify true callable replacement withholds due to uncertainty (not a silent clear).
-		why, err := engine.ExplainRule(plan, engine.Options{}, "T408", "test_console.py::test_true_setattr_replacement_withholds")
-		if err != nil {
-			t.Fatalf("ExplainRule(T408, setattr): %v", err)
-		}
-		if len(why.Bindings) == 0 || !slices.ContainsFunc(why.Bindings, func(b engine.WhyNotBinding) bool { return b.Truth == query.Unknown }) {
-			t.Errorf("test_true_setattr_replacement_withholds: expected T408 unknown binding, got %+v", why.Bindings)
+		// Verify true callable replacement and mapping mutations withhold due to
+		// uncertainty tied to the affected call (not a silent clear).
+		for _, tc := range []struct {
+			test string
+			call string
+			line int
+		}{
+			{"test_true_setattr_replacement_withholds", "lookup_style", 42},
+			{"test_mapping_setitem_replacement_withholds", "prod.lookup_style", 47},
+			{"test_patch_dict_replacement_withholds", "prod.lookup_style", 53},
+		} {
+			why, err := engine.ExplainRule(plan, engine.Options{}, "T408", "test_console.py::"+tc.test)
+			if err != nil {
+				t.Fatalf("ExplainRule(T408, %s): %v", tc.test, err)
+			}
+			if len(why.Bindings) > 0 && !slices.ContainsFunc(why.Bindings, func(b engine.WhyNotBinding) bool { return b.Truth == query.Unknown }) {
+				t.Errorf("%s: expected T408 unknown binding, got %+v", tc.test, why.Bindings)
+			}
+			if !slices.ContainsFunc(why.Unknowns, func(u engine.UnknownEntry) bool {
+				return u.Reason == "a double may answer this call" && u.Call == tc.call && u.Span.Line == tc.line
+			}) {
+				t.Errorf("%s: expected double-replacement unknown on %s:%d, got unknowns=%+v", tc.test, tc.call, tc.line, why.Unknowns)
+			}
 		}
 	})
 
@@ -152,6 +181,13 @@ def test_zip_under_unresolved_setattr_withholds(monkeypatch):
     items = prod.render(1)
     for got, want in zip(items, [1, 2]):
         assert got == want
+
+def test_zip_under_setitem_withholds(monkeypatch):
+    import prod
+    monkeypatch.setitem(prod.__dict__, "render", lambda x: [x, x + 1])
+    items = prod.render(1)
+    for got, want in zip(items, [1, 2]):
+        assert got == want
 `,
 		}
 		scanRevisions(t, files, files)
@@ -170,15 +206,25 @@ def test_zip_under_unresolved_setattr_withholds(monkeypatch):
 		if hasRuleForTest(*rep, "T638", "test_zip_under_resolved_setattr_clears") {
 			t.Errorf("test_zip_under_resolved_setattr_clears: unexpected T638 under resolved monkeypatch.setattr, got %+v", findingsForTest(rep, "test_zip_under_resolved_setattr_clears"))
 		}
-		if hasRuleForTest(*rep, "T638", "test_zip_under_unresolved_setattr_withholds") {
-			t.Errorf("test_zip_under_unresolved_setattr_withholds: unexpected T638 under unresolved monkeypatch.setattr, got %+v", findingsForTest(rep, "test_zip_under_unresolved_setattr_withholds"))
-		}
-		why, err := engine.ExplainRule(plan, engine.Options{}, "T638", "test_zip_env.py::test_zip_under_unresolved_setattr_withholds")
-		if err != nil {
-			t.Fatalf("ExplainRule(T638, unresolved setattr): %v", err)
-		}
-		if !slices.ContainsFunc(why.Unknowns, func(u engine.UnknownEntry) bool { return u.Reason == "a double may answer this call" }) {
-			t.Errorf("test_zip_under_unresolved_setattr_withholds: expected replacement uncertainty on prod.render, got unknowns=%+v", why.Unknowns)
+		for _, tc := range []struct {
+			test string
+			line int
+		}{
+			{"test_zip_under_unresolved_setattr_withholds", 23},
+			{"test_zip_under_setitem_withholds", 30},
+		} {
+			if hasRuleForTest(*rep, "T638", tc.test) {
+				t.Errorf("%s: unexpected T638, got %+v", tc.test, findingsForTest(rep, tc.test))
+			}
+			why, err := engine.ExplainRule(plan, engine.Options{}, "T638", "test_zip_env.py::"+tc.test)
+			if err != nil {
+				t.Fatalf("ExplainRule(T638, %s): %v", tc.test, err)
+			}
+			if !slices.ContainsFunc(why.Unknowns, func(u engine.UnknownEntry) bool {
+				return u.Reason == "a double may answer this call" && u.Call == "prod.render" && u.Span.Line == tc.line
+			}) {
+				t.Errorf("%s: expected replacement uncertainty on prod.render:%d, got unknowns=%+v", tc.test, tc.line, why.Unknowns)
+			}
 		}
 	})
 
