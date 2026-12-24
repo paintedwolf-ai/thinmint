@@ -1,16 +1,13 @@
-obligation: "A test of the type of a value guards a check of a member that only that type has."
+obligation: "A direct guard on a result can hide missing output. A check of the result type constrains it independently."
 pairs:
 - surface: py
   rule: T622
   positive:
     expect: [match]
-    note: "the builtin type test, not negated, on a value whose member the check reads; a value of another type need not have the member"
   control:
     expect: [clear]
-    note: "the builtin type test, not negated, on a value whose member the check reads; a value of another type need not have the member"
   unknown:
     expect: [unknown]
-    note: "the builtin type test, not negated, on a value whose member the check reads; a value of another type need not have the member"
 -- py/positive/shop.py --
 def price(x):
     return x * 2
@@ -32,7 +29,7 @@ import shop
 
 def test_load():
     r = shop.load(5)
-    if isinstance(r, shop.Box):
+    if r:
         assert r.size == 1
 -- py/control/shop.py --
 def price(x):
@@ -55,8 +52,9 @@ import shop
 
 def test_load():
     r = shop.load(5)
-    if not isinstance(r, shop.Box):
-        assert isinstance(r, shop.Box)
+    assert isinstance(r, shop.Box)
+    if r:
+        assert r.size == 1
 -- py/unknown/shop.py --
 def price(x):
     return x * 2

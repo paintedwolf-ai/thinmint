@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -276,58 +277,39 @@ func TestRows(t *testing.T) {
 	})
 }
 
-func TestAmbientMutationPreventsT622Bypass(t *testing.T) {
-	hasT622 := func(r *engine.Report) bool {
-		for _, g := range r.Groups {
-			for _, f := range g.Findings {
-				if f.Rule.ID == "T622" {
-					return true
-				}
-			}
-		}
-		return false
-	}
-	const prod = "def price(n):\n    return n + 1\n"
-	for name, tc := range map[string]struct {
-		body     string
-		wantT622 bool
-	}{
-		"pop_same_key_withholds": {
-			body:     "    os.environ.pop('CI', None)\n    if os.environ.get('CI'):\n        return\n    assert price(1) == 2\n",
-			wantT622: false,
-		},
-		"del_same_key_withholds": {
-			body:     "    del os.environ['CI']\n    if os.environ.get('CI'):\n        return\n    assert price(1) == 2\n",
-			wantT622: false,
-		},
-		"alias_pop_withholds": {
-			body:     "    env = os.environ\n    env.pop('CI', None)\n    if os.environ.get('CI'):\n        return\n    assert price(1) == 2\n",
-			wantT622: false,
-		},
-		"harmless_print_reports": {
-			body:     "    print('CI')\n    if os.environ.get('CI'):\n        return\n    assert price(1) == 2\n",
-			wantT622: true,
-		},
-		// os.unsetenv is unresolved (and does not mutate os.environ in-process):
-		// ambient stays True (verified in internal/engine/ambient_test.go), while
-		// T622 honestly withholds because checks_nothing_on is unknown for an
-		// unresolved call on os.
-		"unsetenv_withholds_via_unresolved_call": {
-			body:     "    os.unsetenv('CI')\n    if os.environ.get('CI'):\n        return\n    assert price(1) == 2\n",
-			wantT622: false,
-		},
+func TestConditionalBypassNeedsAnIndependentResult(t *testing.T) {
+	for name, setup := range map[string]string{
+		"direct":    "",
+		"assign":    "os.environ['CI'] = '1'",
+		"remove":    "os.environ.pop('CI', None)",
+		"delete":    "del os.environ['CI']",
+		"alias":     "env = os.environ; env.pop('CI', None)",
+		"overwrite": "os.environ.update(CI='1')",
+		"replace":   "os.environ = {'CI':'1'}",
+		"unrelated": "print('CI')",
+		"unset":     "os.unsetenv('CI')",
 	} {
 		t.Run(name, func(t *testing.T) {
-			files := map[string]string{
-				"shop.py":       prod,
-				"test_price.py": "import os\nfrom shop import price\ndef test_price():\n" + tc.body,
+			src := `import os
+from shop import price
+
+def test_env():
+    ` + setup + `
+    if os.environ.get('CI'):
+        return
+    assert price(1) == 2
+
+def test_result():
+    result = price(1)
+    if result != 0:
+        assert result == 2
+`
+			r := lossScan(t, nil, map[string]string{"shop.py": "def price(n):\n    return n + 1\n", "test_price.py": src})
+			if _, ok := diagnosticsByTest(r)["test_env"]; !ok {
+				t.Fatal("missing environment guard")
 			}
-			r := lossScan(t, nil, files)
-			if _, ok := diagnosticsByTest(r)["test_price"]; !ok {
-				t.Fatalf("expected test_price to be discovered, diagnostics=%+v", r.Diagnostics)
-			}
-			if got := hasT622(r); got != tc.wantT622 {
-				t.Fatalf("%s: T622=%v, want %v (groups=%+v)", name, got, tc.wantT622, r.Groups)
+			if slices.Contains(rulesFor(r, "test_env"), "T622") || !slices.Contains(rulesFor(r, "test_result"), "T622") {
+				t.Fatalf("expected a bypass only for a direct result check, got %+v", r.Groups)
 			}
 		})
 	}

@@ -28,7 +28,7 @@ import shop
 
 def test_price():
     r = shop.price(5)
-    flag = shop.tax(5) > 1
+    flag = shop.tax(5) != 1
     if flag:
         assert r == 10
 -- py/control/shop.py --

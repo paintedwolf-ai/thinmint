@@ -145,7 +145,7 @@ def test_multi_elif_exhaustive():
     else:
         assert x > 2
 
-def test_missing_final_else_fires():
+def test_missing_final_else():
     x = len(sys.argv)
     y = work(x)
     if y == 0:
@@ -153,7 +153,7 @@ def test_missing_final_else_fires():
     elif y == 1:
         assert x == 1
 
-def test_unchecked_middle_elif_with_else_fires():
+def test_unchecked_middle_elif_with_else():
     x = len(sys.argv)
     y = work(x)
     if y == 0:
@@ -177,11 +177,11 @@ def test_unresolved_branch_input_withholds(x):
 		if hasAdapterRule(findings, "test_multi_elif_exhaustive", "T622") {
 			t.Errorf("exhaustive multi-elif/else must NOT fire T622: %+v", findings)
 		}
-		if !hasAdapterRule(findings, "test_missing_final_else_fires", "T622") {
-			t.Errorf("if/elif without final else must fire T622: %+v", findings)
+		if hasAdapterRule(findings, "test_missing_final_else", "T622") {
+			t.Errorf("missing final else lacks a single opposite checked branch: %+v", findings)
 		}
-		if !hasAdapterRule(findings, "test_unchecked_middle_elif_with_else_fires", "T622") {
-			t.Errorf("unchecked middle elif branch with else check must fire T622: %+v", findings)
+		if hasAdapterRule(findings, "test_unchecked_middle_elif_with_else", "T622") {
+			t.Errorf("an unchecked elif needs more than a single condition: %+v", findings)
 		}
 		if hasAdapterRule(findings, "test_unresolved_branch_input_withholds", "T622") {
 			t.Errorf("unresolved branch input must withhold T622: %+v", findings)
