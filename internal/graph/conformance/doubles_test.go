@@ -50,6 +50,7 @@ var doubled = []struct {
 	{"echo beside a check of the call", "py", "T602", "clear", "c = MagicMock()\n    c.total.return_value = 5\n    assert c.total() == 5\n    c.total.assert_called_once()"},
 	{"echo set on one path", "py", "T602", "unknown", "c = MagicMock()\n    c.total.return_value = 5\n    if f():\n        c.total.return_value = 6\n    assert c.total() == 5"},
 
+	{"a plain method on a fresh embedded mock without verification", "go", "T702", "match", "Double(m.Load(1))"},
 	{"an expected call that is verified", "go", "T702", "clear", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertExpectations(t)"},
 	// The double itself panics for a call that it does not expect.
 	{"an expected call that nothing verifies", "go", "T702", "unknown", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)"},
@@ -117,7 +118,7 @@ func TestDoublesThroughCommonTree(t *testing.T) {
 				files = map[string]string{
 					"shop.go":      "package shop\n\ntype Source interface{ Get(n int) int }\n\nfunc Price(s Source) int { return s.Get(1) * 2 }\n\nfunc Double(n int) int { return n * 2 }\n",
 					"mock_test.go": generated,
-					"shop_test.go": "package shop\n\nimport (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/mock\"\n)\n\ntype store struct{ mock.Mock }\n\nfunc (s *store) Get(n int) int { return s.Called(n).Int(0) }\n\nfunc TestIt(t *testing.T) {\n\tm := &store{}\n\t" + c.source + "\n}\n",
+					"shop_test.go": "package shop\n\nimport (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/mock\"\n)\n\ntype store struct{ mock.Mock }\n\nfunc (s *store) Load(id int) int { return id + 1 }\n\nfunc (s *store) Get(n int) int { return s.Called(n).Int(0) }\n\nfunc TestIt(t *testing.T) {\n\tm := &store{}\n\t" + c.source + "\n}\n",
 				}
 			}
 			p := pair{Surface: c.surface, Rule: c.rule}
