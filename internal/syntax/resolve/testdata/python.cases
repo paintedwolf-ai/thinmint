@@ -349,6 +349,162 @@ from m import *
 def h(): pass
 h()  #? h
 
+=== star of a name that the file sets through globals
+none: m.py:1 or t.py:1
+--- m.py
+def h(): pass
+--- t.py
+def fake(): pass
+from m import *
+globals()["h"] = fake
+h()  #? h
+
+=== star of a name when globals is only read via membership check
+is: m.py:1 function
+--- m.py
+def helper(): pass
+--- t.py
+from m import *
+if "helper" in globals(): pass
+helper()  #? helper
+
+=== star of a name when globals escapes via logical operator
+none: m.py:1 or t.py:1
+--- m.py
+def helper(): pass
+--- t.py
+from m import *
+(globals() or {}).update(unknown_mapping)
+helper()  #? helper
+
+=== star of a name when globals sets a computed key
+none: m.py:1 or t.py:1
+--- m.py
+def helper(): pass
+--- t.py
+def fake(): pass
+from m import *
+globals()[key()] = fake
+helper()  #? helper
+
+=== star of a name when globals sets a concatenated key
+none: m.py:1 or t.py:1
+--- m.py
+def helper(): pass
+--- t.py
+def fake(): pass
+from m import *
+globals()["hel" + "per"] = fake
+helper()  #? helper
+
+=== star of a name when globals updates from unknown mapping
+none: m.py:1 or t.py:1
+--- m.py
+def helper(): pass
+--- t.py
+from m import *
+globals().update(unknown_mapping)
+helper()  #? helper
+
+=== star of a name when exec writes module globals with two arguments
+none: m.py:1 or t.py:1
+--- m.py
+def helper(): pass
+--- t.py
+from m import *
+exec(src, globals())
+helper()  #? helper
+
+=== star of a name when exec writes to a separate fresh dict
+is: m.py:1 function
+--- m.py
+def helper(): pass
+--- t.py
+from m import *
+about = {}
+exec("helper = 1", about)
+helper()  #? helper
+
+=== star of a file followed by star of a file with two-argument exec
+none: m.py:1 or n.py:1
+--- m.py
+def helper(): pass
+--- n.py
+exec(src, globals())
+--- t.py
+from m import *
+from n import *
+helper()  #? helper
+
+=== star of a file that sets the name through globals
+none: m.py:1 or n.py:1
+--- m.py
+def h(): pass
+--- n.py
+def fake(): pass
+from m import *
+globals()["h"] = fake
+--- t.py
+from n import *
+h()  #? h
+
+=== star of a file that sets a computed key through globals
+none: m.py:1 or n.py:1
+--- m.py
+def helper(): pass
+--- n.py
+def fake(): pass
+from m import *
+globals()[key()] = fake
+--- t.py
+from n import *
+helper()  #? helper
+
+=== star of a file followed by star of a file with unresolved globals key
+none: m.py:1 or n.py:1
+--- m.py
+def helper(): pass
+--- n.py
+def fake(): pass
+globals()[key()] = fake
+--- t.py
+from m import *
+from n import *
+helper()  #? helper
+
+=== star of a file followed by star of a file with globals update
+none: m.py:1 or n.py:1
+--- m.py
+def helper(): pass
+--- n.py
+globals().update(unknown_mapping)
+--- t.py
+from m import *
+from n import *
+helper()  #? helper
+
+=== star of a file followed by star of a file with read-only globals
+is: m.py:1 function
+--- m.py
+def helper(): pass
+--- n.py
+if "helper" in globals(): pass
+--- t.py
+from m import *
+from n import *
+helper()  #? helper
+
+=== star of a file followed by star of a file with __getattr__
+is: m.py:1 function
+--- m.py
+def helper(): pass
+--- n.py
+def __getattr__(name): return name
+--- t.py
+from m import *
+from n import *
+helper()  #? helper
+
 === star with a submodule that nobody imported
 is: external builtins.input
 --- p/__init__.py

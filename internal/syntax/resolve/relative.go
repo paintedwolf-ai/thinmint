@@ -235,7 +235,7 @@ func (q *importing) entryOf(v syntax.Node, name string, r role, at syntax.Node) 
 		if !ok || !id.names() {
 			return unknown(noMembers)
 		}
-		id.itself = true
+		id.flags |= flagItself
 		return q.memberOf(id, name, r, at)
 	}
 	for _, e := range slices.Backward(v.All(syntax.PartEntries)) {
