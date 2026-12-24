@@ -538,7 +538,7 @@ func valueRootKey(v *graph.Value, depth int) string {
 	if v == nil || depth > 8 {
 		return ""
 	}
-	if v.Name != "" {
+	if v.Kind != "function" && v.Name != "" {
 		return "var:" + v.Name
 	}
 	if v.Origin != nil {
@@ -575,7 +575,7 @@ func valueLabel(v *graph.Value) string {
 	if v.Raw != "" {
 		return clip(v.Raw)
 	}
-	if v.Name != "" {
+	if v.Kind != "function" && v.Name != "" {
 		return clip(v.Name)
 	}
 	return v.Kind
@@ -609,7 +609,7 @@ func valueRole(t *graph.Test, v *graph.Value) string {
 
 func valueSignature(v *graph.Value) string {
 	var parts []string
-	if v.Name != "" {
+	if v.Kind != "function" && v.Name != "" {
 		parts = append(parts, "name="+v.Name)
 	}
 	if v.Origin != nil {
