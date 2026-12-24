@@ -25,30 +25,11 @@ func TestCaughtAssertionTruth(t *testing.T) {
 }
 
 func TestCaughtProductionResult(t *testing.T) {
-	for _, expr := range []string{"status(bad)==0", "ordinary()==0"} {
+	for _, expr := range []string{"obj.amount(items)==3", "obj.quote(items)['ready']==3", "ordinary()==3"} {
 		t.Run(expr, func(t *testing.T) {
 			r := scanBundledForCaught(t, map[string]string{
-				"service.py": `def status(callback):
-    try:
-        callback()
-    except ValueError:
-        return 0
-    return 1
-
-def ordinary():
-    return 0
-`,
-				"test_service.py": `from service import status, ordinary
-
-def bad():
-    raise ValueError
-
-def test_status():
-    try:
-        assert ` + expr + `
-    except AssertionError:
-        pass
-`,
+				"price.py":      priceReader,
+				"test_price.py": readPrice + "    try:\n        assert " + expr + "\n    except AssertionError:\n        pass\n",
 			})
 			if !hasRule(r, "T624") || hasRule(r, "T405") {
 				t.Fatal("failure of the production check is swallowed")
