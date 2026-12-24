@@ -49,15 +49,13 @@ func (c call) child(body syntax.Node) *lifecycle.Test {
 	return found
 }
 
+// Discovery records the calls it follows into declared helpers. Lowering
+// also enters literals on that path, so only the recorded sites must match.
 func (c call) via(calls []syntax.Node) bool {
-	for r := c.region; r != nil; r = r.Parent {
-		if r.Kind != "helper" {
-			continue
+	for r := c.region; r != nil && len(calls) > 0; r = r.Parent {
+		if r.Kind == "helper" && r.Span == c.span(calls[len(calls)-1]) {
+			calls = calls[:len(calls)-1]
 		}
-		if len(calls) == 0 || r.Span != c.span(calls[len(calls)-1]) {
-			return false
-		}
-		calls = calls[:len(calls)-1]
 	}
 	return len(calls) == 0
 }
