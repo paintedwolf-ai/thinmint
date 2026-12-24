@@ -143,6 +143,8 @@ func TestLoad(t *testing.T) {
 		{"function or value", head + "  eq: {effect: check, kind: truthy, subject: {argument: 0, applied: known}}", "", ""},
 		{"applied in some other way", head + "  eq: {effect: check, kind: truthy, subject: {argument: 0, applied: maybe}}", "", "expected"},
 		{"exact failure", head + "  eq: {effect: check, use: must_fail, accepts_type: exact, subject: {argument: 0}}", "", ""},
+		{"stdout output", head + "  out: {effect: output, stream: stdout}", "", ""},
+		{"stream on non-output", head + "  eq: {effect: check, kind: truthy, stream: stdout}", "", "stream belongs to effect: output"},
 		{"exact value", head + "  eq: {effect: check, kind: equal, accepts_type: exact}", "", "accepts_type belongs to"},
 		{"wider failure", head + "  eq: {effect: check, use: must_fail, accepts_type: supertype}", "", "of the class itself"},
 		{"result of a run", head + "  eq: {effect: check, use: must_not_fail, returns: result}", "", ""},
