@@ -194,7 +194,7 @@ func (c call) apply(fn *closure) *graph.Value {
 		return c.postpone(fn)
 	}
 	written := functionAround(fn.node.Parent()).Valid() // it can see variables of the test
-	inTest := !c.production(fn.node)
+	inTest, _ := c.TestCode(fn.node)
 	if s.acts == yes || s.deep && inTest || written || s.throws && inTest || (s.callsBack || len(s.changes) > 0) && c.runsWhatItGets(s, inTest) {
 		// What fails in a block that expects a failure is asked of each call.
 		if reason, _ := c.refuses(c.frameOf(fn)); inTest && (fn.node == c.at || !answersFor(c.region)) || reason != "" {
@@ -356,21 +356,29 @@ func (w *walker) mayRunIn(given []*graph.Value) {
 
 // acts says that a value can act for the test when code receives it: a function
 // or an object of a class of the test, a handle, a double, or what holds one of
-// these. Code of the test is followed with any function and any object.
-func (w *state) acts(v *graph.Value, inTest bool, seen map[*graph.Value]bool) bool {
+// these. Code of the test is followed with any function and any object;
+// production code is not entered for a no-op test callback.
+func (c call) acts(v *graph.Value, inTest bool, seen map[*graph.Value]bool) bool {
 	if seen[v] {
 		return false
 	}
 	seen[v] = true
-	ofTest := func(n syntax.Node) bool { return inTest || !w.production(n) }
-	known := w.about[v]
-	if v.TestingHandle || known.runs != nil && ofTest(known.runs.node) {
+	ofTest := func(n syntax.Node) bool { return inTest || !c.production(n) }
+	known := c.about[v]
+	if v.TestingHandle {
 		return true
 	}
-	if of := known.instance; of != nil && (of.Decl.Valid() && !w.production(of.Decl) || !of.Decl.Valid() && (inTest || v.Double)) {
+	if known.runs != nil && ofTest(known.runs.node) {
+		if inTest {
+			return true
+		}
+		s := c.summary(known.runs.node)
+		return s.acts != no || s.throws || s.callsBack || s.defers
+	}
+	if of := known.instance; of != nil && (of.Decl.Valid() && !c.production(of.Decl) || !of.Decl.Valid() && (inTest || v.Double)) {
 		return true
 	}
-	return slices.ContainsFunc(w.heldBy(v), func(x *graph.Value) bool { return w.acts(x, inTest, seen) })
+	return slices.ContainsFunc(c.heldBy(v), func(x *graph.Value) bool { return c.acts(x, inTest, seen) })
 }
 
 // postpone reads a call whose body runs only when its value is used.
@@ -421,8 +429,10 @@ func (c call) operation() *graph.Value {
 	v := c.derived(c.at, "call", c.values()...)
 	v.Name, v.Origin, v.Receiver = op.Name, op, c.receiver
 	if c.receiver != nil {
-		c.addDeps(v, c.receiver)
 		v.MemberCall = !c.names(c.at.One(syntax.PartCallee).One(syntax.PartObject))
+		if v.MemberCall || !c.replaced {
+			c.addDeps(v, c.receiver)
+		}
 	}
 	op.Results = []*graph.Value{v}
 	c.record(op)

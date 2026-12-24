@@ -77,6 +77,9 @@ rules:
     division: builtins.ZeroDivisionError
     # https://docs.python.org/3/library/exceptions.html#OSError and #BaseExceptionGroup
     chosen: [builtins.OSError, builtins.BaseExceptionGroup]
+    # Built-in exceptions whose __str__ returns a single text argument verbatim
+    # (excludes KeyError, which formats via repr).
+    text_argument: [builtins.BaseException, builtins.Exception, builtins.AssertionError, builtins.RuntimeError, builtins.TypeError, builtins.ValueError]
     aliases:
       builtins.IOError: builtins.OSError
       builtins.EnvironmentError: builtins.OSError

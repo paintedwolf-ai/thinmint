@@ -9,4 +9,4 @@ names:
   override_settings: {effect: scoped_state, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
   modify_settings: {effect: scoped_state, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
   override_system_checks: {effect: scoped_state, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
-  ignore_warnings: {effect: scoped_state, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  ignore_warnings: {effect: scoped_state, process_state: true, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
