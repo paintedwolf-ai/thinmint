@@ -51,7 +51,9 @@ func TestOptionalMessage(t *testing.T){
  }
 }
 `,
+		"render.py": "def render():\n    return 'ok'\n",
 		"test_rows.py": `import sys
+from render import render
 def test_rows():
     for row in sys.argv[1:]:
         if row:

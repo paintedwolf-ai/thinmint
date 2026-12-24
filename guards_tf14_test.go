@@ -12,12 +12,12 @@ func TestTF14GuardsAndTruncation(t *testing.T) {
 		want  bool
 	}{
 		{
-			name: "T622 ambient os.environ early return reports",
+			name: "T622 unverified environment guard withholds",
 			rule: "T622",
 			files: map[string]string{
 				"test_g.py": "import os\n\ndef test_slow():\n    if not os.environ.get('RUN_SLOW'):\n        return\n    assert work(1) == 2\n",
 			},
-			want: true,
+			want: false,
 		},
 		{
 			name: "T622 ambient guard calling pytest.skip clears",

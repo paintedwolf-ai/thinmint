@@ -515,10 +515,10 @@ func TestHandlePassedToUnresolvedExternal(t *testing.T) {
 			wantExtent: graph.CallExtent,
 			wantT622:   "unknown",
 		},
-		"ambient guard without handle matches": {
+		"ambient guard without handle has no production result": {
 			body:       "if os.Getenv(\"RUN\") != \"\" {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}",
 			wantExtent: 0,
-			wantT622:   "match",
+			wantT622:   "clear",
 		},
 	} {
 		for target, body := range map[string]string{
