@@ -469,7 +469,7 @@ rules:
   risk: The check succeeds on literals alone.
   advice: Replace the constant condition with a check on the computed result.
   advice_variants:
-    tuple_literal: Remove the parentheses so the comparison is the assertion condition instead of a non-empty tuple.
+    collection_literal: Assert the intended condition directly. Pass any failure message separately.
     unawaited_call: Await {call} before asserting its result.
     method_reference: Call the referenced function or method before asserting its result.
     empty_affix: Assert a non-empty expected prefix, suffix, or substring.
@@ -1080,7 +1080,7 @@ rules:
     expect: match
     span: test_const.py:3
     witness_type: "source_span"
-    witness_value: "non-empty tuple or collection literal is always truthy"
+    witness_value: "non-empty collection literal is always truthy"
     files:
       test_const.py: |
         def test_tuple_beside_check():

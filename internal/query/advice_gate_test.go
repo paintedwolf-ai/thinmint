@@ -152,7 +152,7 @@ rules:
   risk: Never fails.
   advice: Fix it.
   advice_variants:
-    tuple_literal: Remove {unknown_field}.
+    collection_literal: Remove {unknown_field}.
 `
 	if _, err := Compile([]Source{{Name: "bad_variant.yaml", Data: []byte(badVariant)}}, reg); err == nil {
 		t.Fatalf("expected unknown placeholder in advice_variants to be rejected")
