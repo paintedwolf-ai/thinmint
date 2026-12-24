@@ -230,7 +230,7 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 	}
 	v := c.operation()
 	op := v.Origin
-	op.Total = harmless(s.Row)
+	op.Total = harmless(s.Row) && !s.Row.MayFail
 	op.Pure = slices.Contains([]string{"ambient", "size", "text", "message", "pure", "quantifier", "none", "nullable", "comparison"}, s.Row.Effect)
 	switch s.Row.Effect {
 	case "double", "scoped_state":
