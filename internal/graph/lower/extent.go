@@ -26,7 +26,6 @@ func (r *reading) extent(s checks.Step, run func()) *graph.Value {
 				run()
 			})
 		})
-		region.Variant = "block"
 		gather(region, r.test.Regions)
 		return r.expected(s, base, out, c, region)
 	case "must_not_fail":
