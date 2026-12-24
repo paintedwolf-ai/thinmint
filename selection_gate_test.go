@@ -888,3 +888,31 @@ def test_clean():
 		}
 	})
 }
+
+func TestGatePolicyAndTrackedAdditions(t *testing.T) {
+	t.Parallel()
+	bin := buildThinmintBinary(t)
+	repo, rules := gateRepository(t, map[string]string{"calc.py": "def add(a, b):\n    return a + b\n", "test_good.py": strongTest})
+	writeGateFiles(t, repo, map[string]string{"test_new.py": weakTest})
+	scan := func(want int, policy ...string) engine.Report {
+		t.Helper()
+		args := []string{"scan", "--gate", "--changed", "HEAD", "--direct", "--format", "json"}
+		code, out, stderr := runBinary(t, bin, repo, append(args, policy...)...)
+		if code != want {
+			t.Fatalf("gate exit %d, want %d: %s\n%s", code, want, stderr, out)
+		}
+		return decodeGateReport(t, out)
+	}
+	if r := scan(0, "--rules-file", rules); r.Run.Tests != 0 || len(r.Groups) != 0 {
+		t.Fatalf("untracked addition selected: %+v", r)
+	}
+	runGit(t, repo, "add", "test_new.py")
+	for _, r := range []engine.Report{scan(0), scan(1, "--rules-file", rules)} {
+		if r.Run.Tests != 1 || len(r.Groups) != 1 || len(r.Groups[0].Findings) != 1 {
+			t.Fatalf("missing staged check: %+v", r)
+		}
+		if f := r.Groups[0].Findings[0]; f.Rule.Claim != "cannot_fail" || f.Span.Path != "test_new.py" {
+			t.Fatalf("wrong finding on addition: %+v", f)
+		}
+	}
+}
