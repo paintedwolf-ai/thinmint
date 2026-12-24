@@ -327,7 +327,8 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 						evalErr = true
 						break
 					}
-					change, known := delta(prev, t)
+					a := newArena()
+					change, known := a.delta(prev, t)
 					if !known {
 						evaluated++
 						dummyReport.undecided(1, query.Gap{Rule: rule.ID, Name: "what the revision changed"})
@@ -337,7 +338,6 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 						continue
 					}
 					evaluated++
-					a := newArena()
 					a.fileTests = testsByFile[t.Path]
 					g := &Group{Declaration: t.Span, Test: t.Name}
 					res, err := p.EvalRule(rule.ID, "change", a.revision(change), holds(a, ex.Surface))

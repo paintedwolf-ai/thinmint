@@ -36,6 +36,7 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 		r.compared(c, condition)
 	case s.Kind != frameworks.Truthy && s.Kind != frameworks.Falsy:
 	case of != nil && len(of.checks) == 0:
+		c.Comparison = condition
 		r.states(c, of.step, of.subject, of.operands, !held)
 		if of.op != nil {
 			of.op.VerdictChecks = append(of.op.VerdictChecks, c)
@@ -300,6 +301,7 @@ func (w *state) assertion(arm syntax.Node, guard *graph.Value, from int, recorde
 		c.Controls = slices.DeleteFunc(c.Controls, func(v *graph.Value) bool { return v == guard })
 		c.Fatal = fatal
 		if of, held := w.verdict(p.holds); of != nil && len(of.checks) == 0 {
+			c.Comparison = p.written
 			w.states(c, of.step, of.subject, of.operands, !held)
 			if of.op != nil {
 				of.op.VerdictChecks = append(of.op.VerdictChecks, c)
