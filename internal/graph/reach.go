@@ -6,9 +6,8 @@ import "slices"
 const maxReach = 4096
 
 // reach answers for a number of unknowns which of them may have touched a value.
-// What each unknown reaches is walked once, and so is what a value comes from,
-// however many unknowns there are. It holds for the values as they were when it was
-// made, so it is for tests that are complete.
+// It walks each unknown once. A single walk from a target then answers for
+// every unknown. The answers hold while the values stay unchanged.
 type reach struct {
 	touched   map[*Value]bitset // the unknowns that reach a value for sure
 	active    bitset            // the unknowns that reach anything
@@ -167,6 +166,25 @@ func (w *walk) from(v *Value) {
 	for _, d := range v.Deps {
 		w.from(d)
 	}
+}
+
+// ReachBatch reuses the walk for consecutive questions about one target
+// and one settled set of unknowns. Each evaluator owns its own batch.
+type ReachBatch struct {
+	set    *walked
+	target *Value
+	touch  Touch
+}
+
+func (b *ReachBatch) Reaches(u *Unknown, v *Value) (reached, uncertain bool) {
+	if u == nil || u.walked == nil {
+		return u.Reaches(v)
+	}
+	if b.set != u.walked || b.target != v {
+		b.set, b.target, b.touch = u.walked, v, u.walked.touch(v)
+	}
+	reached, uncertain, _ = b.touch.Of(u.place)
+	return reached, uncertain
 }
 
 // ReachesDetail reports whether a call or variable unknown u may have touched v,

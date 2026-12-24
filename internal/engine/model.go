@@ -19,6 +19,7 @@ type arena struct {
 	sliceLimit       bool
 	fileTests        []*graph.Test
 	flowClosure
+	reach      graph.ReachBatch
 	nodes      map[any]*node
 	byID       map[string]*node
 	checkOwner map[*graph.Check]*graph.Test

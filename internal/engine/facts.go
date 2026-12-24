@@ -139,17 +139,15 @@ func (fc *flowClosure) slice(from *graph.Value) closure {
 	return c
 }
 
-// unknownReaches is the single source of truth shared by unknown_reaches,
-// YAML test.reached, and thinmint facts entity attribution, delegating to
-// graph.Unknown.Reaches so Go (Test.Reached / Supports), YAML, and facts agree.
-func unknownReaches(u *graph.Unknown, target *graph.Value) query.Truth {
+// Both rule evaluation and inspection classify each unknown separately.
+func (a *arena) unknownReaches(u *graph.Unknown, target *graph.Value) query.Truth {
 	if u == nil || target == nil {
 		return query.False
 	}
 	if u.Extent > graph.VariableExtent {
 		return query.Unknown
 	}
-	reached, uncertain := u.Reaches(target)
+	reached, uncertain := a.reach.Reaches(u, target)
 	if reached {
 		return query.True
 	}
@@ -491,7 +489,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			return truth(v.Extent == want)
 		case "unknown_reaches":
-			return unknownReaches(v, other.(*graph.Value))
+			return a.unknownReaches(v, other.(*graph.Value))
 		}
 	case *graph.Path:
 		if v.Unknown {

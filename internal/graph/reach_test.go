@@ -98,3 +98,28 @@ func TestSettledUnknownsAnswerAsBefore(t *testing.T) {
 		t.Error("an unknown that the test no longer has still counts")
 	}
 }
+
+// Different tests can ask about the same shared input. Only a settled set
+// can reuse an answer, and then only for the exact target of that walk.
+func TestReachBatchSeparatesOwnersAndTargets(t *testing.T) {
+	first, second := &Value{Kind: "call"}, &Value{Kind: "call", Unknown: true}
+	left := &Unknown{Extent: CallExtent, Reach: []*Value{first}}
+	right := &Unknown{Extent: VariableExtent, Reach: []*Value{second}}
+	Settle([]*Unknown{left})
+	Settle([]*Unknown{right})
+	var batch ReachBatch
+	check := func(u *Unknown, target *Value, reached, uncertain bool) {
+		t.Helper()
+		if got, open := batch.Reaches(u, target); got != reached || open != uncertain {
+			t.Fatalf("got reached=%v open=%v, want %v %v", got, open, reached, uncertain)
+		}
+	}
+	check(left, first, true, false)
+	check(right, first, false, true)
+	check(right, second, true, false)
+	check(left, second, false, true)
+	active := &Unknown{Extent: CallExtent, Reach: []*Value{first}}
+	check(active, first, true, false)
+	active.Reach = nil
+	check(active, first, false, false)
+}
