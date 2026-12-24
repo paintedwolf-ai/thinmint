@@ -97,9 +97,9 @@ func TestRowsAfterTheBound(t *testing.T) {
 			if x.Cost.Unread {
 				unread++
 			}
-			if slices.Contains(x.Cost.Limits, workLimit) {
+			if slices.Contains(x.Cost.Limits, graph.WorkLimit) {
 				limited++
-				if !x.Incomplete() || !slices.Contains(x.Reasons, workLimit) {
+				if !x.Incomplete() || !slices.Contains(x.Reasons, graph.WorkLimit) {
 					t.Errorf("%s: %s does not say that it reached the bound", name, x.Name)
 				}
 			}
@@ -196,7 +196,7 @@ func TestWorkBoundCoversLateEdgesOvershootAndSubtests(t *testing.T) {
 			t.Fatalf("got %d tests, want 1", len(limited))
 		}
 		got := limited[0]
-		if !slices.Contains(got.Cost.Limits, workLimit) || !got.Incomplete() || !slices.Contains(got.Reasons, workLimit) {
+		if !slices.Contains(got.Cost.Limits, graph.WorkLimit) || !got.Incomplete() || !slices.Contains(got.Reasons, graph.WorkLimit) {
 			t.Errorf("last-step overshoot not recorded: cost=%+v incomplete=%v reasons=%v", got.Cost, got.Incomplete(), got.Reasons)
 		}
 	})
@@ -219,13 +219,13 @@ func TestWorkBoundCoversLateEdgesOvershootAndSubtests(t *testing.T) {
 			t.Errorf("late dep charge diff = %d, want >= %d (control=%d, fanout=%d)", diff, calls*reads, control.Cost.Work, fanout.Cost.Work)
 		}
 		// At budget == control.Cost.Work, the control completes without hitting
-		// workLimit while the identical-shape fan-out hits workLimit.
+		// graph.WorkLimit while the identical-shape fan-out hits graph.WorkLimit.
 		controlAtBudget := read("test_a.py", shape("other"), control.Cost.Work)[0]
-		if slices.Contains(controlAtBudget.Cost.Limits, workLimit) {
+		if slices.Contains(controlAtBudget.Cost.Limits, graph.WorkLimit) {
 			t.Errorf("control unexpectedly hit work limit at its own cost: %+v", controlAtBudget.Cost)
 		}
 		fanoutAtBudget := read("test_a.py", shape("m"), control.Cost.Work)[0]
-		if !slices.Contains(fanoutAtBudget.Cost.Limits, workLimit) || !fanoutAtBudget.Incomplete() {
+		if !slices.Contains(fanoutAtBudget.Cost.Limits, graph.WorkLimit) || !fanoutAtBudget.Incomplete() {
 			t.Errorf("fan-out bypassed work limit at control budget: cost=%+v incomplete=%v", fanoutAtBudget.Cost, fanoutAtBudget.Incomplete())
 		}
 	})
@@ -244,7 +244,7 @@ func TestWorkBoundCoversLateEdgesOvershootAndSubtests(t *testing.T) {
 			t.Fatalf("bounded run got %d tests, want 2 (parent and subtest)", len(bounded))
 		}
 		for _, x := range bounded {
-			if !slices.Contains(x.Cost.Limits, workLimit) || !x.Incomplete() {
+			if !slices.Contains(x.Cost.Limits, graph.WorkLimit) || !x.Incomplete() {
 				t.Errorf("test %s missing work limit: cost=%+v incomplete=%v", x.Name, x.Cost, x.Incomplete())
 			}
 		}
@@ -308,19 +308,19 @@ func TestDeclarationAggregateWorkAllowance(t *testing.T) {
 		}
 		for i := range 3 {
 			x := got[i]
-			if x.Incomplete() || x.Cost.Unread || slices.Contains(x.Cost.Limits, workLimit) || x.Cost.Work != rowWork {
+			if x.Incomplete() || x.Cost.Unread || slices.Contains(x.Cost.Limits, graph.WorkLimit) || x.Cost.Work != rowWork {
 				t.Errorf("test_first row %d should complete: cost=%+v incomplete=%v", i, x.Cost, x.Incomplete())
 			}
 		}
 		for i := 3; i < 6; i++ {
 			x := got[i]
-			if !x.Cost.Unread || x.Cost.Work != 0 || !x.Incomplete() || !slices.Contains(x.Cost.Limits, workLimit) || !slices.Contains(x.Reasons, workLimit) {
+			if !x.Cost.Unread || x.Cost.Work != 0 || !x.Incomplete() || !slices.Contains(x.Cost.Limits, graph.WorkLimit) || !slices.Contains(x.Reasons, graph.WorkLimit) {
 				t.Errorf("test_first row %d should be unread at work limit: cost=%+v incomplete=%v reasons=%v", i, x.Cost, x.Incomplete(), x.Reasons)
 			}
 		}
 		for i := 6; i < 9; i++ {
 			x := got[i]
-			if x.Incomplete() || x.Cost.Unread || slices.Contains(x.Cost.Limits, workLimit) || x.Cost.Work != rowWork {
+			if x.Incomplete() || x.Cost.Unread || slices.Contains(x.Cost.Limits, graph.WorkLimit) || x.Cost.Work != rowWork {
 				t.Errorf("test_second row %d should get fresh allowance: cost=%+v incomplete=%v", i-6, x.Cost, x.Incomplete())
 			}
 		}
@@ -337,11 +337,11 @@ func TestDeclarationAggregateWorkAllowance(t *testing.T) {
 			}
 		}
 		boundary := got[2]
-		if boundary.Cost.Unread || boundary.Cost.Work <= 0 || !boundary.Incomplete() || !slices.Contains(boundary.Cost.Limits, workLimit) || !slices.Contains(boundary.Reasons, workLimit) {
+		if boundary.Cost.Unread || boundary.Cost.Work <= 0 || !boundary.Incomplete() || !slices.Contains(boundary.Cost.Limits, graph.WorkLimit) || !slices.Contains(boundary.Reasons, graph.WorkLimit) {
 			t.Errorf("boundary row should hit work limit mid-row: cost=%+v incomplete=%v reasons=%v", boundary.Cost, boundary.Incomplete(), boundary.Reasons)
 		}
 		for i := 3; i < 6; i++ {
-			if !got[i].Cost.Unread || got[i].Cost.Work != 0 || !slices.Contains(got[i].Cost.Limits, workLimit) {
+			if !got[i].Cost.Unread || got[i].Cost.Work != 0 || !slices.Contains(got[i].Cost.Limits, graph.WorkLimit) {
 				t.Errorf("row %d after boundary should be unread: cost=%+v", i, got[i].Cost)
 			}
 		}
@@ -356,7 +356,7 @@ func TestDeclarationAggregateWorkAllowance(t *testing.T) {
 			if x.Name != baseline[i].Name {
 				t.Errorf("control[%d]: got %s, want %s", i, x.Name, baseline[i].Name)
 			}
-			if x.Incomplete() || x.Cost.Unread || slices.Contains(x.Cost.Limits, workLimit) {
+			if x.Incomplete() || x.Cost.Unread || slices.Contains(x.Cost.Limits, graph.WorkLimit) {
 				t.Errorf("control[%d] (%s) unexpectedly limited: cost=%+v incomplete=%v", i, x.Name, x.Cost, x.Incomplete())
 			}
 		}
@@ -736,16 +736,16 @@ func TestWorkBudgetStopsGenerationPromptly(t *testing.T) {
 	}
 
 	full := lowerWithBudget(maxWork)
-	if slices.Contains(full.Cost.Limits, workLimit) {
-		t.Fatalf("control hit workLimit unexpectedly: %+v", full.Cost)
+	if slices.Contains(full.Cost.Limits, graph.WorkLimit) {
+		t.Fatalf("control hit graph.WorkLimit unexpectedly: %+v", full.Cost)
 	}
 	budget := full.Cost.Work / 4
 	if budget < 100 {
 		t.Fatalf("unexpectedly small control work %d", full.Cost.Work)
 	}
 	limited := lowerWithBudget(budget)
-	if !slices.Contains(limited.Cost.Limits, workLimit) || !limited.Incomplete() {
-		t.Fatalf("expected workLimit and Incomplete, got cost=%+v incomplete=%v", limited.Cost, limited.Incomplete())
+	if !slices.Contains(limited.Cost.Limits, graph.WorkLimit) || !limited.Incomplete() {
+		t.Fatalf("expected graph.WorkLimit and Incomplete, got cost=%+v incomplete=%v", limited.Cost, limited.Incomplete())
 	}
 	if limited.Cost.Work > budget+budget/4+128 {
 		t.Fatalf("work overshot budget %d too far: got %d (full=%d)", budget, limited.Cost.Work, full.Cost.Work)
