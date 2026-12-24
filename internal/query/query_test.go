@@ -618,4 +618,68 @@ rules:
 	if _, err := Compile([]Source{rejected}, reg); err == nil {
 		t.Fatal("expected unknown rule key 'unsupported' to be rejected by Compile")
 	}
+
+	// Paired fact co-occurrence excludes only when both facts bind the same variable.
+	pairSrc := Source{
+		Name: "pair.yaml",
+		Data: []byte(`schema: thinmint.rules/v1
+rules:
+  - id: R_PAIR_SAME
+    title: Both facts on same variable
+    scope: unit
+    severity: low
+    claim: admits
+    select:
+      from: program.blocks
+      as: b
+      where:
+        all:
+          - fact: [alpha, b]
+          - fact: [beta, b]
+    witness: trace
+    risk: Risk.
+    advice: Advice.
+  - id: R_PAIR_ALONE
+    title: Only one fact
+    scope: unit
+    severity: low
+    claim: admits
+    select:
+      from: program.blocks
+      as: b
+      where:
+        fact: [alpha, b]
+    witness: trace
+    risk: Risk.
+    advice: Advice.
+`),
+	}
+	pairPlan, err := Compile([]Source{pairSrc}, reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pairSurfs := map[string][]string{"alpha+beta": {"py"}}
+	pairReasons := map[string]map[string]string{"alpha+beta": {"go": "no alpha+beta", "js": "no alpha+beta"}}
+	if got, excl := pairPlan.RuleSurfaceSupport("R_PAIR_SAME", all, pairSurfs, pairReasons); !slices.Equal(got, []string{"py"}) || excl["go"] != "no alpha+beta" {
+		t.Fatalf("R_PAIR_SAME = (%v, %v), want ([py], {go:no alpha+beta})", got, excl)
+	}
+	if got, excl := pairPlan.RuleSurfaceSupport("R_PAIR_ALONE", all, pairSurfs, pairReasons); !slices.Equal(got, []string{"go", "js", "py"}) || len(excl) != 0 {
+		t.Fatalf("R_PAIR_ALONE = (%v, %v), want ([go js py], empty)", got, excl)
+	}
+
+	// Memoization: a diamond predicate chain computes each shared predicate once.
+	var diamond strings.Builder
+	diamond.WriteString("schema: thinmint.rules/v1\npredicates:\n")
+	diamond.WriteString("  - name: p.l0\n    params: [{b: Block}]\n    where: {fact: [alpha, b]}\n")
+	for i := 1; i <= 8; i++ {
+		fmt.Fprintf(&diamond, "  - name: p.l%d\n    params: [{b: Block}]\n    where:\n      all:\n        - call: [p.l%d, b]\n        - call: [p.l%d, b]\n", i, i-1, i-1)
+	}
+	diamond.WriteString("rules:\n  - id: R_DIAMOND\n    title: Diamond\n    scope: unit\n    severity: low\n    claim: admits\n    select:\n      from: program.blocks\n      as: b\n      where: {call: [p.l8, b]}\n    witness: trace\n    risk: Risk.\n    advice: Advice.\n")
+	dPlan, err := Compile([]Source{{Name: "diamond.yaml", Data: []byte(diamond.String())}}, reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, excl := dPlan.RuleSurfaceSupport("R_DIAMOND", all, factSurfs, factReasons); !slices.Equal(got, []string{"go", "py"}) || excl["js"] != "no alpha on js" {
+		t.Fatalf("R_DIAMOND = (%v, %v), want ([go py], {js:no alpha on js})", got, excl)
+	}
 }
