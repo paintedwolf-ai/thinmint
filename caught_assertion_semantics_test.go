@@ -708,6 +708,9 @@ func TestCaughtAssertionTruth(t *testing.T) {
 		always, caught bool
 	}{
 		{"True", true, false},
+		{"1 == 1", true, false}, {"1 == 2", false, true},
+		{"'a' == 'a'", true, false}, {"'a' == 'b'", false, true},
+		{"True == True", true, false}, {"True == False", false, true},
 		{"0.5", true, false}, {"+0.5", true, false}, {"-0.5", true, false},
 		{"-0.0", false, true}, {"+0", false, true}, {"0", false, true},
 		{"-Price()", false, true},
@@ -735,5 +738,66 @@ func TestCaughtProductionResult(t *testing.T) {
 				t.Fatal("failure of the production check is swallowed")
 			}
 		})
+	}
+}
+
+func TestCaughtProductionTruth(t *testing.T) {
+	for _, annotation := range []string{"", " -> bool"} {
+		for _, expr := range []string{"ready('example')", "ready('example') == True"} {
+			t.Run(expr+annotation, func(t *testing.T) {
+				r := scanBundledForCaught(t, map[string]string{
+					"service.py":      "import requests\ndef ready(url)" + annotation + ":\n    return requests.get(url).ok\n",
+					"test_service.py": "from service import ready\ndef test_ready():\n    try:\n        assert " + expr + "\n    except AssertionError:\n        pass\n",
+				})
+				if !hasRule(r, "T624") || hasRule(r, "T405") {
+					t.Fatal("a failed production check can end in success")
+				}
+			})
+		}
+	}
+}
+
+func TestCaughtCallbackCheck(t *testing.T) {
+	for _, expr := range []string{"calls == 1", "1 == calls", "calls >= 1"} {
+		t.Run(expr, func(t *testing.T) {
+			r := scanBundledForCaught(t, map[string]string{
+				"service.py": "import requests\ndef notify(done):\n    requests.get('https://example.invalid')\n    done()\n",
+				"test_service.py": `from service import notify
+
+def test_notify():
+    calls = 0
+    def count():
+        nonlocal calls
+        calls += 1
+    notify(count)
+    try:
+        assert ` + expr + `
+    except AssertionError:
+        pass
+`,
+			})
+			if !hasRule(r, "T624") || hasRule(r, "T405") {
+				t.Fatal("the test swallows a failure to notify")
+			}
+		})
+	}
+}
+
+func TestWrittenComparisonPaths(t *testing.T) {
+	for _, rhs := range []string{"1", "2"} {
+		for path, src := range map[string]string{
+			"match_test.go": "package match\nimport (\"testing\"; \"github.com/stretchr/testify/require\")\nfunc TestMatch(t *testing.T){ require.Equal(t,1," + rhs + ") }\n",
+			"test_match.py": "def test_match():\n    assert 1 == " + rhs + "\n",
+		} {
+			d := lowerSingleTest(t, path, src)
+			if len(d.Checks) != 1 || len(d.Paths) == 0 {
+				t.Fatalf("%s: expected paths for one comparison", path)
+			}
+			for _, p := range d.Paths {
+				if p.Unknown || d.IsPathSuccessful(p) != (rhs == "1") {
+					t.Errorf("%s: 1 == %s unexpected path %+v", path, rhs, p)
+				}
+			}
+		}
 	}
 }
