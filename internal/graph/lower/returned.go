@@ -48,7 +48,7 @@ func (c call) returns(v *graph.Value, fn *closure, s *summary) {
 		known.sized = &extents{0, 0}
 		c.about[v] = known
 	}
-	op.Summary.Outputs = []*graph.Output{c.output(v, value)}
+	op.Outputs = []*graph.Output{c.output(v, value)}
 	c.addDeps(v, value)
 	if v.Type == "" && !value.Unknown {
 		v.Type = value.Type

@@ -332,14 +332,11 @@ func (b *observer) leaveOpen(from []*graph.Value, cause *graph.Unknown, why stri
 
 // outputOf is what is known of how a result of a call depends on its arguments.
 func outputOf(op *graph.Operation, v *graph.Value) *graph.Output {
-	if op.Summary == nil {
-		return nil
-	}
-	i := slices.IndexFunc(op.Summary.Outputs, func(o *graph.Output) bool { return o.Result == v && o.Complete })
+	i := slices.IndexFunc(op.Outputs, func(o *graph.Output) bool { return o.Result == v && o.Complete })
 	if i < 0 {
 		return nil
 	}
-	return op.Summary.Outputs[i]
+	return op.Outputs[i]
 }
 
 func (b *observer) check(c *graph.Check) {
