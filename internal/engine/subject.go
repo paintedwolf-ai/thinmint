@@ -9,16 +9,23 @@ import (
 // A field name alone cannot tell apart the results of fetch(1) and fetch(2)
 // after the same variable has held both. Never compare a truncated key.
 func revisionCheckKey(c *graph.Check) string {
-	return operandKey(c.Operands, c.Kind, c.Variant)
+	key, _ := operandKey(c.Operands, c.Kind, c.Variant)
+	return key
 }
 
-func operandKey(values []*graph.Value, parts ...string) string {
+// The text of a function body includes comments and layout. It can
+// distinguish revisions but cannot serve as a stable finding identity.
+func operandKey(values []*graph.Value, parts ...string) (string, bool) {
+	stable := true
 	remaining := 4096
 	var add func(*graph.Value) bool
 	add = func(v *graph.Value) bool {
 		remaining--
 		if remaining < 0 || v == nil {
 			return false
+		}
+		if v.Kind == "function" {
+			stable = false
 		}
 		raw := ""
 		if v.Name == "" && !v.IndexAccess || len(v.Args) == 0 && v.Receiver == nil {
@@ -37,10 +44,10 @@ func operandKey(values []*graph.Value, parts ...string) string {
 	}
 	for _, operand := range values {
 		if !add(operand) {
-			return ""
+			return "", false
 		}
 	}
-	return digest(parts...)
+	return digest(parts...), stable
 }
 
 func subjectInputs(data any) []*graph.Value {

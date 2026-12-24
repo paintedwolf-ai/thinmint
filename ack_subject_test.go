@@ -8,9 +8,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
 
-func TestAcknowledgedOperationInputs(t *testing.T) {
-	bin := buildThinmintBinary(t)
-	const policy = `schema: thinmint.rules/v1
+const overwrittenGate = `schema: thinmint.rules/v1
 rules:
   - id: LOST
     title: Lost result
@@ -30,6 +28,9 @@ rules:
     risk: The operation result was overwritten.
     advice: Check the original result.
 `
+
+func TestAcknowledgedOperationInputs(t *testing.T) {
+	bin := buildThinmintBinary(t)
 	for _, lang := range []struct{ file, lib, body, header, stmt, end string }{
 		{"test_setup.py", "lib.py", "def bump(n): return n+1\n", "from lib import bump\n\ndef test_setup():\n", "    %[1]c = bump(%[2]c)\n    %[1]c = 2\n    assert %[1]c == 2\n", ""},
 		{"setup_test.go", "lib.go", "package p\nfunc bump(n int) int {return n+1}\n", "package p\nimport \"testing\"\nfunc TestSetup(t *testing.T) {\n", "    %[1]c := bump(%[2]c)\n    %[1]c = 2\n    if %[1]c != 2 {t.Fatal()}\n", "}\n"},
@@ -40,7 +41,7 @@ rules:
 			second := fmt.Sprintf(lang.stmt, 'y', '9')
 			added := fmt.Sprintf(lang.stmt, 'z', '7')
 			same := fmt.Sprintf(lang.stmt, 'y', '1')
-			dir := initGitFixture(t, map[string]string{lang.file: render(first, second), lang.lib: lang.body, "policy.yaml": policy})
+			dir := initGitFixture(t, map[string]string{lang.file: render(first, second), lang.lib: lang.body, "policy.yaml": overwrittenGate})
 			scan := func(args ...string) engine.Report {
 				t.Helper()
 				code, out, stderr := runBinary(t, bin, dir, append([]string{"scan", "--format", "json", "--rules-file", "policy.yaml"}, args...)...)
@@ -207,5 +208,32 @@ func TestAcknowledgedMultiplicity(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAcknowledgedCallbackInput(t *testing.T) {
+	bin := buildThinmintBinary(t)
+	src := func(body string) string {
+		return "from lib import keep\n\ndef test_callback():\n    x = keep(lambda r: (" + body + "))\n    x = 2\n    assert x == 2\n"
+	}
+	const path = "test_callback.py"
+	dir := initGitFixture(t, map[string]string{"policy.yaml": overwrittenGate, "lib.py": "def keep(cb): return cb\n", path: src("r")})
+	scan := binaryScanner(t, bin)
+	base := gateFindingPaths(scan(dir, "--rules-file", "policy.yaml"))
+	if len(base) != 1 {
+		t.Fatalf("expected one overwritten callback, got %v", base)
+	}
+	for id := range base {
+		writeGateFiles(t, dir, map[string]string{"ack.yaml": "schema: thinmint.ack/v1\nacknowledged:\n  - id: " + id + "\n    reason: deliberate\n"})
+	}
+	for _, tc := range []struct {
+		body         string
+		acknowledged int
+	}{{"\n        r # unchanged\n    ", 1}, {"r + 1", 0}} {
+		writeGateFiles(t, dir, map[string]string{path: src(tc.body)})
+		rep := scan(dir, "--rules-file", "policy.yaml", "--gate", "--changed", "HEAD", "--acknowledged", "ack.yaml")
+		if len(rep.Acknowledged) != tc.acknowledged || len(gateFindingPaths(rep)) != 1-tc.acknowledged || len(rep.Resolved) != 0 {
+			t.Errorf("callback %q: acknowledged=%v, visible=%v, resolved=%v", tc.body, rep.Acknowledged, gateFindingPaths(rep), rep.Resolved)
+		}
 	}
 }
