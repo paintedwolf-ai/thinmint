@@ -51,6 +51,42 @@ func stated(x *graph.Test) string {
 	return strings.Join(out, "; ")
 }
 
+func TestReplacedAssertionModule(t *testing.T) {
+	const dep = "github.com/stretchr/testify"
+	for _, c := range []struct{ target, want string }{
+		{dep + " v1.2.0", "equal load(), 7"},
+		{"example.org/fork v1.2.0", "?"},
+		{"../fork", "?"},
+		{"./missing", "?"},
+		{"./fork", "equal load(), 13"},
+	} {
+		t.Run(c.target, func(t *testing.T) {
+			files := golang(`import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+
+func load() int { return 5 }
+func TestQuota(t *testing.T) { assert.Equal(t, 7, load()) }
+`)
+			files["go.mod"] += "require " + dep + " v1.1.0\nreplace " + dep + " => " + c.target + "\n"
+			if c.target == "./fork" {
+				files["fork/go.mod"] = "module example.org/fork\n"
+				files["fork/assert/check.go"] = `package assert
+import "testing"
+func Equal(t *testing.T, expected, actual int) {
+	if actual != 13 { t.Fatal() }
+}
+`
+			}
+			x := lowered(t, files)
+			if x.Failed() || stated(x) != c.want {
+				t.Fatalf("got %q, want %q, unknowns %v", stated(x), c.want, x.Unknowns)
+			}
+		})
+	}
+}
+
 // What a check compares is found through helpers, hooks, rows, assignments and
 // imports. Each group has a case that differs in one place and says something else.
 func TestWhatAChecksOperandsAre(t *testing.T) {
