@@ -194,8 +194,14 @@ func (c call) perform() *graph.Value {
 // bindReceiver puts a method value and a method expression in the same
 // calling convention before binding parameters or applying a summary.
 func (c *call) bindReceiver(callee syntax.Node, fn *closure) *closure {
-	if !callee.Valid() || !fn.node.One(syntax.PartReceiver).Valid() {
+	if !callee.Valid() {
 		return fn
+	}
+	if !fn.node.One(syntax.PartReceiver).Valid() {
+		// Decorators can change how a method binds its first parameter.
+		if fn.self == nil || len(fn.node.All(syntax.PartAnnotations)) != 0 || !c.takesSelf(c.rules, fn.node) {
+			return fn
+		}
 	}
 	if callee.Kind() == syntax.Name {
 		c.receiver = fn.self
@@ -206,14 +212,14 @@ func (c *call) bindReceiver(callee syntax.Node, fn *closure) *closure {
 	if c.receiver == nil || c.receiver.Kind != "type" {
 		return fn
 	}
-	if len(c.arguments) == 0 || c.arguments[0].spread || c.arguments[0].value == nil {
+	receiver := c.takeReceiver(fn.node)
+	if receiver == nil {
 		return nil
 	}
 	// A stored expression can be called again with a different receiver.
 	bound := *fn
-	c.receiver = c.pointee(c.arguments[0].value)
+	c.receiver = c.pointee(receiver)
 	bound.self = c.receiver
-	c.arguments = c.arguments[1:]
 	return &bound
 }
 
