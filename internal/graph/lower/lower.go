@@ -32,8 +32,6 @@ const (
 	valueCost = 8 // of a value, beside a step on one path
 )
 
-const workLimit = "work limit"
-
 // meanings is what the walk asks about the source.
 type meanings interface {
 	Identity(syntax.Node) resolve.Identity
@@ -270,7 +268,7 @@ func unread(t *lifecycle.Test, row *lifecycle.Row, index int) *graph.Test {
 	w := &state{maker: test, scope: scope{ways: ways{maker: test}}}
 	w.describes(t, row, index)
 	w.test.Cost.Unread = true
-	w.test.Unresolvable(w.atLimit(workLimit))
+	w.test.Unresolvable(w.atLimit(graph.WorkLimit))
 	return w.test
 }
 
