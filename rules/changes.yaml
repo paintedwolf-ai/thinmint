@@ -2069,10 +2069,10 @@ rules:
               as: c
               where:
                 fact: [same, c, c]
-        - call: [revision.dropped_operand, change]
+        - call: [revision.dropped_result, change]
   witness: revision_pair
-  risk: A value used directly in a removed check no longer appears as an operand in any retained check.
-  advice: Verify that another check still constrains that value.
+  risk: A removed check directly tested a production call result. No retained check directly tests that result.
+  advice: Verify that another check still constrains that call result, directly or through a derived value.
   examples:
   - name: py_match
     surface: py
