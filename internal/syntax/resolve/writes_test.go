@@ -59,3 +59,20 @@ func TestWritesThatStillCount(t *testing.T) {
 		})
 	}
 }
+
+func TestInheritedExternalWrites(t *testing.T) {
+	const src = `from remote import Base
+class Local(Base):
+    def check(self):
+        self.send() #call
+Base.send.send = 0
+Base.send = lambda: None #write
+`
+	p := project(t, rows{"remote.Base": {"send"}}, map[string]string{"lib.py": src})
+	call := at(t, p, "lib.py", "#call", "self.send")
+	site := at(t, p, "lib.py", "#write", "Base.send")
+	id := p.Identity(call)
+	if id.Outcome != External || id.FullName() != "remote.Base.send" || len(id.Writes) != 1 || id.Writes[0] != site {
+		t.Fatalf("inherited method %s, writes %v", located(id), id.Writes)
+	}
+}
