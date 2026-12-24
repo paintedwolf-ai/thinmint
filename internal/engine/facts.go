@@ -678,9 +678,6 @@ func valuesKey(vs []*graph.Value, shape bool) string {
 	}
 	return strings.Join(keys, "\x00")
 }
-func checkKey(c *graph.Check, shape bool) string {
-	return c.Kind + "\x00" + valuesKey(c.Operands, shape)
-}
 
 // ofProduction tells whether a value comes from the code under test: from a call
 // of it or from what one of its modules holds, also if the test computed with it.

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -68,14 +69,14 @@ func bucket(t *graph.Test) string {
 	}
 	return t.Path + "\x00" + v.Shape()
 }
-func residual(left, right []*graph.Check) []*graph.Check {
+func (edit *change) residual(left, right []*graph.Check) []*graph.Check {
 	counts := map[string]int{}
 	for _, c := range right {
-		counts[checkKey(c, false)]++
+		counts[edit.keys[c]]++
 	}
 	var out []*graph.Check
 	for _, c := range left {
-		key := checkKey(c, false)
+		key := edit.keys[c]
 		if counts[key] == 0 {
 			out = append(out, c)
 		} else {
@@ -213,7 +214,26 @@ func (proof *arena) delta(before, after *graph.Test) (c *change, known bool) {
 	if !before.ChecksClosed() || !after.ChecksClosed() {
 		return nil, false
 	}
-	c = &change{before: before, after: after, removed: residual(before.Checks, after.Checks), added: residual(after.Checks, before.Checks)}
+	c = &change{before: before, after: after, keys: map[*graph.Check]string{}}
+	for _, test := range []*graph.Test{before, after} {
+		for _, check := range test.Checks {
+			key := revisionCheckKey(check)
+			if key == "" {
+				// Empty sides need no matching. Otherwise the comparison
+				// remains open, but facts about either revision still hold.
+				c.keys = nil
+				c.uncertainChecks = len(before.Checks) != 0 && len(after.Checks) != 0
+				if !c.uncertainChecks {
+					c.removed, c.added = before.Checks, after.Checks
+				}
+				c.uncertainValues = !after.Skipped && len(before.Checks) > 0
+				return c, true
+			}
+			c.keys[check] = key
+		}
+	}
+	c.removed = c.residual(before.Checks, after.Checks)
+	c.added = c.residual(after.Checks, before.Checks)
 	if after.Skipped || len(c.removed) == 0 {
 		return c, true
 	}
@@ -248,4 +268,38 @@ func (proof *arena) delta(before, after *graph.Test) (c *change, known bool) {
 	// establishes that the two revisions accept the same values.
 	c.uncertainValues = preserves(b, a, values) != query.True
 	return c, true
+}
+
+// A field name alone cannot tell apart the results of fetch(1) and fetch(2)
+// after the same variable has held both. Never compare a truncated key.
+func revisionCheckKey(c *graph.Check) string {
+	parts := []string{c.Kind, c.Variant}
+	remaining := 4096
+	var add func(*graph.Value) bool
+	add = func(v *graph.Value) bool {
+		remaining--
+		if remaining < 0 || v == nil {
+			return false
+		}
+		raw := ""
+		if v.Name == "" && !v.IndexAccess || len(v.Args) == 0 && v.Receiver == nil {
+			raw = v.Raw
+		}
+		parts = append(parts, v.Kind, v.Name, raw, strconv.Itoa(len(v.Args)), strconv.FormatBool(v.Receiver != nil))
+		if v.Receiver != nil && !add(v.Receiver) {
+			return false
+		}
+		for _, arg := range v.Args {
+			if !add(arg) {
+				return false
+			}
+		}
+		return true
+	}
+	for _, operand := range c.Operands {
+		if !add(operand) {
+			return ""
+		}
+	}
+	return digest(parts...)
 }
