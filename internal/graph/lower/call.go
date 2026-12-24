@@ -228,7 +228,7 @@ func (c *call) bindReceiver(callee syntax.Node, fn *closure) *closure {
 func (c call) apply(fn *closure) *graph.Value {
 	s := c.summary(fn.node)
 	if s.generates || fn.node.Has(syntax.IsAsync) && c.rules.CallAsync == language.Deferred {
-		return c.postpone(fn)
+		return c.postpone(fn, s)
 	}
 	written := functionAround(fn.node.Parent()).Valid() // it can see variables of the test
 	inTest, _ := c.TestCode(fn.node)
@@ -464,15 +464,27 @@ func (c call) acts(v *graph.Value, inTest bool, seen map[*graph.Value]bool) bool
 }
 
 // postpone reads a call whose body runs only when its value is used.
-func (c call) postpone(fn *closure) *graph.Value {
+func (c call) postpone(fn *closure, s *summary) *graph.Value {
 	v := c.operation()
 	v.AlwaysTruthy = true // an object that waits, whatever the body gives
 	fn.called = true
 	p := &postponed{fn: fn, op: v.Origin, at: c.at, test: c.test}
 	c.postponed = append(c.postponed, p)
-	c.about[v] = about{later: func() *graph.Value {
+	c.about[v] = about{later: func(at syntax.Node) *graph.Value {
 		p.ran = true
-		return c.enter(fn)
+		gave := c.enter(fn)
+		if gave == nil || s.generates {
+			return gave
+		}
+		inTest, known := c.TestCode(fn.node)
+		if inTest {
+			return gave
+		}
+		// The pending object stays truthy even when the body gives a false value.
+		out := c.derived(at, "await", v)
+		out.OfProduction, out.MayBeOfProduction = known, !known
+		c.standsFor(out, gave)
+		return out
 	}}
 	return v
 }
@@ -484,7 +496,7 @@ func (w *walker) await(n syntax.Node) *graph.Value {
 	}
 	v.Awaited = true
 	if later := w.about[v].later; later != nil {
-		return later()
+		return later(n)
 	}
 	return v
 }
