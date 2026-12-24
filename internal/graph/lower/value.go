@@ -366,7 +366,7 @@ func (w *state) replacedByAnnotation(n syntax.Node) bool {
 	if n.Kind() == syntax.Function && w.summary(n).generates {
 		return slices.ContainsFunc(anns, func(a syntax.Node) bool {
 			r := w.annotationRow(a)
-			return r == nil || (r.Effect != "none" && r.Effect != "resource")
+			return r == nil || (r.Effect != "none" && r.Effect != "resource_factory")
 		})
 	}
 	return true

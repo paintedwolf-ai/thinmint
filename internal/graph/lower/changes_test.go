@@ -514,27 +514,35 @@ func TestAnnotatedDecoratorSoundness(t *testing.T) {
 		}
 	}
 
-	// 6. Generator decorators: resolved contextlib.contextmanager preserves
-	// postponed generator binding, whereas a replacing decorator (@tolerant) or
-	// shadowed local contextmanager makes the function opaque rather than
-	// inheriting the raw generator; an undecorated generator keeps postponed
-	// generator semantics.
+	// 6. Generator decorators: resolved contextlib.contextmanager (effect:
+	// resource_factory) preserves postponed generator binding, whereas a replacing
+	// decorator (@tolerant), stacked replacement, shadowed local contextmanager, or
+	// ordinary resource row (@nullcontext) makes the function opaque; a direct
+	// contextlib.contextmanager(gen) call is not treated as an open resource; an
+	// undecorated generator keeps postponed generator semantics.
 	cmTest := testOf(t, "py", "with open_it() as got:\n    assert got",
 		"from contextlib import contextmanager\n@contextmanager\ndef open_it():\n    yield 0")
 	if len(cmTest.Checks) != 1 || cmTest.Checks[0].Operands[0].Kind != "opened" || !cmTest.Checks[0].Operands[0].Unknown {
 		t.Errorf("resolved @contextmanager: got %d checks, operand=%+v, want opened+unknown", len(cmTest.Checks), cmTest.Checks[0].Operands[0])
 	}
 
-	tolerantTest := testOf(t, "py", "got = open_it()\nassert got",
-		"def tolerant(f):\n    return lambda: 0\n@tolerant\ndef open_it():\n    yield 0")
-	if len(tolerantTest.Checks) != 1 || tolerantTest.Checks[0].Operands[0].AlwaysTruthy {
-		t.Errorf("replacing @tolerant on generator: AlwaysTruthy=%v, want false (opaque)", tolerantTest.Checks[0].Operands[0].AlwaysTruthy)
+	for name, rest := range map[string]string{
+		"replacing @tolerant":                "def tolerant(f):\n    return lambda: 0\n@tolerant\ndef open_it():\n    yield 0",
+		"shadowed @contextmanager":           "def contextmanager(f):\n    return lambda: 0\n@contextmanager\ndef open_it():\n    yield 0",
+		"stacked @tolerant over @cm":         "from contextlib import contextmanager\ndef tolerant(f):\n    return lambda: 0\n@tolerant\n@contextmanager\ndef open_it():\n    yield 0",
+		"stacked @cm over @tolerant":         "from contextlib import contextmanager\ndef tolerant(f):\n    return lambda: 0\n@contextmanager\n@tolerant\ndef open_it():\n    yield 0",
+		"ordinary resource row @nullcontext": "from contextlib import nullcontext\n@nullcontext\ndef open_it():\n    yield 0",
+	} {
+		gt := testOf(t, "py", "got = open_it()\nassert got", rest)
+		if len(gt.Checks) != 1 || gt.Checks[0].Operands[0].AlwaysTruthy {
+			t.Errorf("%s on generator: AlwaysTruthy=%v, want false (opaque)", name, gt.Checks[0].Operands[0].AlwaysTruthy)
+		}
 	}
 
-	shadowedTest := testOf(t, "py", "got = open_it()\nassert got",
-		"def contextmanager(f):\n    return lambda: 0\n@contextmanager\ndef open_it():\n    yield 0")
-	if len(shadowedTest.Checks) != 1 || shadowedTest.Checks[0].Operands[0].AlwaysTruthy {
-		t.Errorf("shadowed @contextmanager on generator: AlwaysTruthy=%v, want false (opaque)", shadowedTest.Checks[0].Operands[0].AlwaysTruthy)
+	directFactory := testOf(t, "py", "with contextmanager(open_it):\n    raise ValueError()\nreturn",
+		"from contextlib import contextmanager\ndef open_it():\n    yield 0")
+	if got := returned(directFactory); got != maybe {
+		t.Errorf("direct contextmanager(open_it) in with: returns %s, want %s (factory, not open resource)", got, maybe)
 	}
 
 	plainGen := testOf(t, "py", "got = open_it()\nassert got",

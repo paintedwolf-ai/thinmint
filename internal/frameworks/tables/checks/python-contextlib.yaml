@@ -5,5 +5,4 @@ bind: [{import: contextlib}]
 names:
   suppress: {effect: protects, subject: block, operands: [{failure: {rest: 0}}]}
   nullcontext: {takes: {names: [enter_result]}, effect: resource, operands: [{arguments: 0}]}
-  contextmanager: {effect: resource, operands: [{arguments: 0}]}
-  asynccontextmanager: {effect: resource, operands: [{arguments: 0}]}
+  contextmanager: {effect: resource_factory, operands: [{arguments: 0}]}
