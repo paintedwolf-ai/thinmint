@@ -7,6 +7,10 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
+func completeTurns(p *graph.Path) bool {
+	return !p.Unknown && !p.GuardIncomplete && !p.Construct && !p.Merged && !p.MayCatch && len(p.Doubted) == 0
+}
+
 func branchSide(v *graph.Value, taken bool) (*graph.Value, bool) {
 	for v != nil && !v.Unknown && v.Kind == "expression" && v.Name == "!" && len(v.Args) == 1 {
 		v, taken = v.Args[0], !taken
@@ -19,7 +23,7 @@ func branchSide(v *graph.Value, taken bool) (*graph.Value, bool) {
 func guardConflict(c *graph.Check, p *graph.Path) query.Truth {
 	guard, taken := branchSide(p.Guard, p.TookThen)
 	input, _, constant := branchValues(guard)
-	if input == nil || c.Kind == "condition" || p.Unknown || p.Merged {
+	if input == nil || c.Kind == "condition" || !completeTurns(p) {
 		return query.Unknown
 	}
 	if !slices.Contains(c.Operands, input) {

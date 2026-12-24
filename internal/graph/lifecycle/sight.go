@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"path"
+	"slices"
 	"sync"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -16,6 +17,7 @@ type sight struct {
 	surface  string
 	trees    []*syntax.Tree
 	beside   map[string][]*syntax.Tree // by directory
+	mayYield bool
 	launches func() map[syntax.Node][]resolve.Assumption
 
 	mu    sync.Mutex
@@ -46,10 +48,11 @@ func (s *Scan) sight(t *syntax.Tree) *sight {
 			beside[dir] = append(beside[dir], one)
 		}
 		out = &sight{
-			scan:    s,
-			surface: name,
-			trees:   trees,
-			beside:  beside,
+			scan:     s,
+			surface:  name,
+			trees:    trees,
+			beside:   beside,
+			mayYield: mayYieldChain(s.set, name, trees),
 			launches: sync.OnceValue(func() map[syntax.Node][]resolve.Assumption {
 				return s.newReader().launchesIn(trees)
 			}),
@@ -58,6 +61,28 @@ func (s *Scan) sight(t *syntax.Tree) *sight {
 		s.sights[name] = out
 	}
 	return out
+}
+
+// A factory may be imported from another surface. Only rule it out
+// if all visible files share a surface and no lifecycle row yields a chain.
+func mayYieldChain(set *frameworks.Set, surface string, trees []*syntax.Tree) bool {
+	if slices.ContainsFunc(trees, func(t *syntax.Tree) bool { return t.Surface().Name != surface }) {
+		return true
+	}
+	yields := func(o frameworks.Option[frameworks.LifecycleRow]) bool { return o.Row().Yields != "" }
+	for _, table := range set.Tables() {
+		if !slices.Contains(table.Surfaces, surface) {
+			continue
+		}
+		for _, rows := range table.Lifecycle {
+			for _, r := range rows {
+				if r.Yields != "" || slices.ContainsFunc(r.Options, yields) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // marksReadBy lists the marks that the code looks at.

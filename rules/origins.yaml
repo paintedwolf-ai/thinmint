@@ -2386,6 +2386,7 @@ rules:
     where:
       all:
       - call: [path.caught_assertion, item]
+      - fact: [branches_decided, item]
       - call: [path.successful, test, item]
   witness: feasible_path
   risk: A caught failure can end in success.

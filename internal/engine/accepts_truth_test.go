@@ -727,6 +727,32 @@ func TestFallibleAndFM05TruthAndFamilyFlows(t *testing.T) {
 		}
 
 	})
+	t.Run("opposite branches require a shared guard", func(t *testing.T) {
+		a := newArena()
+		guard := &graph.Value{Kind: "id", Raw: "ready"}
+		other := *guard
+		then := a.wrap(&graph.Path{Guard: guard, TookThen: true})
+		for path, want := range map[*graph.Path]query.Truth{
+			{Guard: guard}:                 query.True,
+			{Guard: guard, TookThen: true}: query.False,
+			{Guard: &other}:                query.False,
+			{}:                             query.Unknown,
+			{GuardIncomplete: true}:        query.Unknown,
+			{Guard: guard, Merged: true}:   query.Unknown,
+		} {
+			item := a.wrap(path)
+			if got := a.fact("opposite_branches", []any{then, item}); got != want {
+				t.Errorf("guard %v took then %v: got %v, want %v", path.Guard, path.TookThen, got, want)
+			}
+			decided := query.Unknown
+			if path.Guard == nil && !path.GuardIncomplete {
+				decided = query.True
+			}
+			if got := a.fact("branches_decided", []any{item}); got != decided {
+				t.Errorf("guard %v incomplete %v: got %v, want %v", path.Guard, path.GuardIncomplete, got, decided)
+			}
+		}
+	})
 	t.Run("guard conflict depends on selected side and input", func(t *testing.T) {
 		a := newArena()
 		x := &graph.Value{Kind: "result"}

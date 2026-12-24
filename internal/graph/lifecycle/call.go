@@ -87,6 +87,11 @@ func (e *reader) made(surface string, id resolve.Identity, depth int) (m framewo
 
 func (e *reader) chainRoles(n syntax.Node, depth int) (roles []role, open syntax.Node) {
 	chain := steps(n)
+	takesArguments := func(s step) bool { return s.node.Kind() != syntax.Member && s.node.Kind() != syntax.Name }
+	// A bare chain can leave a registration open only through a held factory.
+	if n.Kind() == syntax.Member && !slices.ContainsFunc(chain, takesArguments) && !e.project.scan.sight(n.Tree()).mayYield {
+		return nil, open
+	}
 	for i := len(chain) - 1; i >= 0; i-- {
 		if chain[i].name == called {
 			continue
@@ -106,7 +111,7 @@ func (e *reader) chainRoles(n syntax.Node, depth int) (roles []role, open syntax
 			continue
 		}
 		// The arguments belong to the call that ends the names.
-		at := slices.IndexFunc(chain[i:], func(s step) bool { return s.node.Kind() != syntax.Member && s.node.Kind() != syntax.Name })
+		at := slices.IndexFunc(chain[i:], takesArguments)
 		if at < 0 {
 			return nil, open
 		}
