@@ -570,6 +570,11 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return query.Unknown
 		}
 		switch name {
+		case "branches_decided":
+			if v.Guard != nil || v.GuardIncomplete || v.Construct || v.Merged || v.MayCatch || len(v.Doubted) != 0 {
+				return query.Unknown
+			}
+			return query.True
 		case "equality_branch":
 			if v.Guard == nil || v.Guard.Unknown {
 				return query.Unknown
