@@ -261,14 +261,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return res
 		case "wide_tolerance":
 			return wideTolerance(v, other.(*graph.Check))
-		case "accepts_effect":
-			mode := x[2].(string)
-			ans, ok := omitWrite(v, other.(*graph.Operation))
-			if ok {
-				a.answers[name+":"+x[1].(*node).ID+mode] = ans
-				return query.True
-			}
-			return query.Unknown
 		case "accepts_iteration":
 			l := other.(*graph.Loop)
 			if proof, ok := a.constantIteration(v, l); ok {

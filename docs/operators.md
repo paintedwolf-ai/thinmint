@@ -33,7 +33,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 ## Operand choices
 
 - `CheckVariant(always_true, discarded, expect_type, negated, output_only, pattern_message, snapshot)`
-- `EffectSubstitute(omit_write)`
 - `ExitKind(return, throw, fail, skip, break, continue)`
 - `ObservationKind(execution, presence, type, cardinality, membership, projection, equality, relationship, effect)`
 - `OperatorKind(equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert)`
@@ -47,7 +46,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `accepts(Test, Value, ScalarSubstitute)` — Modeled checks on the value still pass under the named scalar substitute (argument, constant, empty, success). (unknown when: candidate domain is unmodeled, non-literal, budget-bounded, or replay is inconclusive) [shown on: go, py]
 - `accepts_after(Change, Value)` — Value passes all modeled checks in the revised test. (unknown when: revised constraints cannot be lowered or replayed) [shown on: go, py]
 - `accepts_before(Change, Value)` — Value passes all modeled checks in the base revision of a changed test. (unknown when: base revision constraints cannot be lowered or replayed)
-- `accepts_effect(Test, Operation, EffectSubstitute)` — Modeled checks still pass when the operation's side effect is omitted. (unknown when: effect observability or checks are incomplete) [shown on: go, py]
 - `accepts_empty_collection(Test, Value)` — Modeled checks on a collection result still pass when the collection is empty ([]). (unknown when: collection checks cannot be lowered or replayed against [])
 - `accepts_iteration(Test, Loop)` — Loop body checks still pass when the iterated collection is empty or constant. (unknown when: loop checks or iterable domain cannot be replayed) [shown on: go, py]
 - `accepts_literal(Check, Value)` — Check passes when its subject is replaced by the given literal value. (unknown when: check or literal operand cannot be lowered or replayed) [shown on: go, py]

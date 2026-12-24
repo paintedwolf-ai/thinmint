@@ -42,7 +42,6 @@
 | T605 Copied oracle | yes | yes |
 | T606 Mirrored computation | yes | yes |
 | T612 Overwritten result | yes | yes |
-| T613 Unchecked write | yes | yes |
 | T614 Only the input is asserted | yes | yes |
 | T621 Checks depend on a nonempty iteration | yes | yes |
 | T622 Conditional bypass | yes | yes |
