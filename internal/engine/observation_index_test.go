@@ -246,15 +246,20 @@ func TestLookup(t *testing.T) {
 	if entry.ID != 7 { t.Fatal() }
 	if err != nil { t.Fatal() }
 }`
-	for name, decl := range map[string]string{
-		"declared":   "func lookup() (int, *item, error) { return fetch() }",
-		"named":      "func lookup() (count int, row *item, err error) { return fetch() }",
-		"unresolved": "",
-		"mismatch":   "func lookup() (int, *item) { return fetch() }",
+	for name, tc := range map[string]struct {
+		decl    string
+		matches bool
+	}{
+		"declared":         {"func lookup() (int, *item, error) { return fetch() }", true},
+		"named":            {"func lookup() (count int, row *item, err error) { return fetch() }", true},
+		"grouped":          {"func lookup() (count int, row, other *item) { return fetch() }", true},
+		"unresolved":       {},
+		"mismatch":         {"func lookup() (int, *item) { return fetch() }", false},
+		"grouped mismatch": {"func lookup() (count int, row, other *item, err error) { return fetch() }", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			i := index.New(nil, nil)
-			if err := i.Add("catalog.go", []byte("package catalog\ntype item struct { ID int }\n"+decl)); err != nil {
+			if err := i.Add("catalog.go", []byte("package catalog\ntype item struct { ID int }\n"+tc.decl)); err != nil {
 				t.Fatal(err)
 			}
 			if err := i.Add("catalog_test.go", []byte(body)); err != nil {
@@ -269,10 +274,15 @@ func TestLookup(t *testing.T) {
 			a.wrap(g)
 			op := g.Operations[0]
 			links := a.insights(g)[op].observations
-			if !op.Unknown || len(op.Results) != 3 || a.fact("observations_complete", []any{a.wrap(op)}) != query.Unknown {
+			if !op.Unknown || len(op.Results) != 3 {
 				t.Fatalf("expected open call with three targets: %+v", op)
 			}
-			if name == "unresolved" || name == "mismatch" {
+			for _, fact := range []string{"observations_complete", "pure", "total"} {
+				if a.fact(fact, []any{a.wrap(op)}) != query.Unknown {
+					t.Errorf("opaque call gained certainty about %s", fact)
+				}
+			}
+			if !tc.matches {
 				if !op.Results[1].Unknown || !op.Results[2].Unknown || len(links) != 1 || links[0].result != op.Results[0] {
 					t.Errorf("unproven outputs received links: %+v", links)
 				}
@@ -301,13 +311,12 @@ func TestUnpackedIterableIsNotSeparateResults(t *testing.T) {
 			}
 			op := g.Operations[0]
 			info := a.insights(g)[op]
-			if !op.Unknown || info.complete() {
-				t.Fatalf("unpacking closed an unresolved call: %+v", op)
+			if !op.Unknown || info.complete() || len(op.Results) != 1 || len(info.observations) != 1 {
+				t.Fatalf("expected a single open result with one check: %+v, %+v", op, info)
 			}
-			for _, o := range info.observations {
-				if o.direct && o.result != op.Results[0] {
-					t.Errorf("unpacking created a direct link to another output: %+v", o)
-				}
+			o := info.observations[0]
+			if o.direct || o.result != op.Results[0] || o.kind != "projection" || o.check != g.Checks[0] {
+				t.Errorf("expected a projection of the iterable: %+v", o)
 			}
 		})
 	}
