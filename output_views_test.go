@@ -158,7 +158,7 @@ func TestDefaultScanOutputBehavior(t *testing.T) {
 		}
 	})
 
-	t.Run("assumptions_deduplicated_and_capped_in_default_text", func(t *testing.T) {
+	t.Run("assumptions_summarized_in_default_text_and_expanded_in_explain", func(t *testing.T) {
 		t.Parallel()
 		rep := &engine.Report{
 			Groups: []*engine.Group{{
@@ -172,13 +172,8 @@ func TestDefaultScanOutputBehavior(t *testing.T) {
 					Evidence: "self.assertEqual(a, b)",
 					Span:     graph.Span{Path: "test_cli.py", Line: 20},
 					Assumed: []graph.Assumption{
-						{Reason: "the annotation gives back what it marks", Name: "_Outputter", Span: graph.Span{Path: "cli.py", Line: 35, Start: 100}},
-						{Reason: "the call returns", Name: "StringIO", Span: graph.Span{Path: "test_cli.py", Line: 81, Start: 200}},
-						{Reason: "the call returns", Name: "StringIO", Span: graph.Span{Path: "test_cli.py", Line: 81, Start: 220}},
-						{Reason: "the call returns", Name: "dedent", Span: graph.Span{Path: "test_cli.py", Line: 109, Start: 300}},
-						{Reason: "the call returns", Name: "dedent", Span: graph.Span{Path: "test_cli.py", Line: 109, Start: 320}},
-						{Reason: "the call returns", Name: "Path.cwd", Span: graph.Span{Path: "test_cli.py", Line: 120, Start: 400}},
-						{Reason: "the call returns", Name: "as_uri", Span: graph.Span{Path: "test_cli.py", Line: 120, Start: 420}},
+						{Reason: "the call returns", Name: "StringIO", Span: graph.Span{Path: "test_cli.py", Line: 81}},
+						{Reason: "the call returns", Name: "dedent", Span: graph.Span{Path: "test_cli.py", Line: 109}},
 					},
 				}},
 			}},
@@ -186,19 +181,16 @@ func TestDefaultScanOutputBehavior(t *testing.T) {
 		var defBuf, expBuf bytes.Buffer
 		writeText(&defBuf, rep, false, nil)
 		defOut := defBuf.String()
-		if strings.Count(defOut, "StringIO (test_cli.py:81)") != 1 {
-			t.Fatalf("expected duplicate StringIO on same line to collapse to 1:\n%s", defOut)
+		if strings.Contains(defOut, "assumes:") {
+			t.Fatalf("default text should not dump raw assumption list:\n%s", defOut)
 		}
-		if strings.Count(defOut, "assumes:") != 3 {
-			t.Fatalf("expected default text to cap assumptions at 3, got:\n%s", defOut)
-		}
-		if !strings.Contains(defOut, "(+2 more assumptions; run thinmint explain 561be963aa52f3c3a4b08b7e)") {
-			t.Fatalf("expected overflow summary with explain command:\n%s", defOut)
+		if !strings.Contains(defOut, "thinmint explain 561be963aa52f3c3a4b08b7e") {
+			t.Fatalf("default text missing usable explain hint:\n%s", defOut)
 		}
 		writeText(&expBuf, rep, true, nil)
 		expOut := expBuf.String()
-		if strings.Count(expOut, "assumes:") != 5 {
-			t.Fatalf("expected explain text to show all 5 unique assumptions (deduplicated from 7), got:\n%s", expOut)
+		if strings.Count(expOut, "assumes:") != 2 {
+			t.Fatalf("explain text should list all assumptions:\n%s", expOut)
 		}
 	})
 
@@ -256,6 +248,21 @@ func TestDefaultScanOutputBehavior(t *testing.T) {
 		}
 		if stdout != "" || stderr != "" {
 			t.Fatalf("automatic scan . of clean mixed repo should not emit incomplete notice;\nstdout=%q\nstderr=%q", stdout, stderr)
+		}
+		// 1b. Automatic mixed --changed BASE: changing an unrelated unsupported file
+		// alongside a clean supported test has the same clean scope as scan .
+		writeGateFiles(t, repo, map[string]string{
+			"test_ok.py":    strongTest + "\ndef test_ok2():\n    assert add(2, 3) == 5\n",
+			unsupportedFile: "// updated unsupported surface file\n",
+		})
+		runGit(t, repo, "add", ".")
+		runGit(t, repo, "commit", "-q", "-m", "mixed change")
+		cCode, cOut, cErr := runBinary(t, bin, repo, "scan", "--workers", "1", "--changed", "HEAD~1", ".")
+		if cCode != 0 {
+			t.Fatalf("mixed --changed scan exit %d (want 0)\nstdout:\n%s\nstderr:\n%s", cCode, cOut, cErr)
+		}
+		if cOut != "" || cErr != "" {
+			t.Fatalf("automatic mixed --changed scan should not emit incomplete notice;\nstdout=%q\nstderr=%q", cOut, cErr)
 		}
 		// 2. Explicitly requesting the unsupported file emits one notice on stderr,
 		// nothing duplicated on stdout, and exits 2 under --gate.
