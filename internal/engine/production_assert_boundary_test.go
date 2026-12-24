@@ -301,6 +301,32 @@ func TestProductionAssertionBoundary(t *testing.T) {
 			testSrc:         "import unittest\nimport pytest\nfrom app import prod\n\nclass TestCase(unittest.IsolatedAsyncioTestCase):\n    async def test_case(self):\n        with pytest.raises(AssertionError):\n            await prod(-1)\n",
 			wantSuccessPath: true,
 		},
+		// Mutable module flags (ENABLED = True / False) must NOT be treated as
+		// immutable constants: neither proved non-throwing nor proved always-throwing.
+		{
+			name:            "direct_mutable_true_flag_may_throw",
+			app:             "ENABLED = True\ndef prod():\n    assert ENABLED\n",
+			testSrc:         "import pytest\nfrom app import prod\n\ndef test_case():\n    with pytest.raises(AssertionError):\n        prod()\n",
+			wantSuccessPath: true,
+		},
+		{
+			name:            "direct_mutable_true_flag_mutated_to_false_by_test_may_throw",
+			app:             "ENABLED = True\ndef prod():\n    assert ENABLED\n",
+			testSrc:         "import pytest\nimport app\n\ndef test_case():\n    app.ENABLED = False\n    with pytest.raises(AssertionError):\n        app.prod()\n",
+			wantSuccessPath: true,
+		},
+		{
+			name:            "wrapper_mutable_true_flag_may_throw",
+			app:             "ENABLED = True\ndef inner():\n    assert ENABLED\ndef prod():\n    return inner()\n",
+			testSrc:         "import pytest\nfrom app import prod\n\ndef test_case():\n    with pytest.raises(AssertionError):\n        prod()\n",
+			wantSuccessPath: true,
+		},
+		{
+			name:            "wrapper_mutable_true_flag_mutated_to_false_by_test_may_throw",
+			app:             "ENABLED = True\ndef inner():\n    assert ENABLED\ndef prod():\n    return inner()\n",
+			testSrc:         "import pytest\nimport app\n\ndef test_case():\n    app.ENABLED = False\n    with pytest.raises(AssertionError):\n        app.prod()\n",
+			wantSuccessPath: true,
+		},
 	}
 	for _, tc := range expectedRoutes {
 		t.Run(tc.name, func(t *testing.T) {
@@ -316,6 +342,57 @@ func TestProductionAssertionBoundary(t *testing.T) {
 			hasSuccess := slices.ContainsFunc(tst.Paths, tst.IsPathSuccessful)
 			if hasSuccess != tc.wantSuccessPath {
 				t.Fatalf("hasSuccess=%v, want %v (paths=%d, reasons=%v)", hasSuccess, tc.wantSuccessPath, len(tst.Paths), tst.Reasons)
+			}
+		})
+	}
+
+	// Paired controls for mutable false module flags vs literal false:
+	// literal assert False kills post-call checks, whereas a mutable ENABLED = False
+	// flag (including when the test flips app.ENABLED = True) must NOT be proved
+	// always-throwing.
+	postCallCases := []struct {
+		name        string
+		app         string
+		testSrc     string
+		wantReached bool
+	}{
+		{
+			name:        "direct_literal_false_kills_post_call_check",
+			app:         "def prod():\n    assert False\n",
+			testSrc:     "from app import prod\n\ndef test_case():\n    prod()\n    assert 1 == 1\n",
+			wantReached: false,
+		},
+		{
+			name:        "direct_mutable_false_flag_preserves_post_call_check",
+			app:         "ENABLED = False\ndef prod():\n    assert ENABLED\n",
+			testSrc:     "from app import prod\n\ndef test_case():\n    prod()\n    assert 1 == 1\n",
+			wantReached: true,
+		},
+		{
+			name:        "direct_mutable_false_flag_mutated_to_true_preserves_post_call_check",
+			app:         "ENABLED = False\ndef prod():\n    assert ENABLED\n",
+			testSrc:     "import app\n\ndef test_case():\n    app.ENABLED = True\n    app.prod()\n    assert 1 == 1\n",
+			wantReached: true,
+		},
+		{
+			name:        "wrapper_mutable_false_flag_mutated_to_true_preserves_post_call_check",
+			app:         "ENABLED = False\ndef inner():\n    assert ENABLED\ndef prod():\n    return inner()\n",
+			testSrc:     "import app\n\ndef test_case():\n    app.ENABLED = True\n    app.prod()\n    assert 1 == 1\n",
+			wantReached: true,
+		},
+	}
+	for _, tc := range postCallCases {
+		t.Run(tc.name, func(t *testing.T) {
+			tst, _ := runCase(t, map[string]string{
+				"app.py":            tc.app,
+				"tests/test_app.py": tc.testSrc,
+			})
+			if len(tst.Checks) != 1 || tst.Checks[0].Span.Path != "tests/test_app.py" {
+				t.Fatalf("got checks %+v, want 1 test check", tst.Checks)
+			}
+			reached, known := tst.OnModeledPath(tst.Checks[0])
+			if !known || reached != tc.wantReached {
+				t.Fatalf("OnModeledPath(post-call check) = (reached=%v, known=%v), want (reached=%v, known=true)", reached, known, tc.wantReached)
 			}
 		})
 	}
