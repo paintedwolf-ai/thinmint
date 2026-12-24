@@ -107,6 +107,8 @@ type Gap struct {
 	Missing resolve.Identity
 	Reason  string
 	Rows    bool // only test-case row/parameter binding is unknown, not body control flow
+	Values  bool // only values are open: nothing hides a check or ends the test
+	Call    bool // At is a call of the test. Only who cannot follow it does not know what it does
 }
 
 // Unclassified is a declaration that may be a test, because a name on it
