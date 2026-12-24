@@ -607,4 +607,40 @@ def test_swallowed_with_loops():
 			}
 		}
 	})
+
+	t.Run("zero_iteration_path_with_unrelated_caught_exception_keeps_loop_span_and_evidence", func(t *testing.T) {
+		rep := scanBundledForCaught(t, map[string]string{
+			"prod.py": "import sys\ndef fetch():\n    return sys.argv[1:]\n",
+			"test_unrelated_catch.py": `from prod import fetch
+
+def test_loop_after_ordinary_catch():
+    try:
+        raise ValueError("ignored")
+    except ValueError:
+        pass
+    rows = fetch()
+    for row in rows:
+        assert row
+`,
+		})
+		var t621 []engine.Finding
+		for _, g := range rep.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID == "T624" {
+					t.Errorf("ordinary ValueError catch must not fire T624: %+v", f)
+				}
+				if f.Rule.ID == "T621" {
+					t621 = append(t621, f)
+				}
+			}
+		}
+		if len(t621) == 0 {
+			t.Fatalf("expected T621 on dynamic loop after unrelated ValueError catch, groups=%+v", rep.Groups)
+		}
+		for _, f := range t621 {
+			if f.Evidence == "caught assertion failure" {
+				t.Errorf("T621 on path with unrelated caught ValueError must not claim caught assertion failure: %+v", f)
+			}
+		}
+	})
 }

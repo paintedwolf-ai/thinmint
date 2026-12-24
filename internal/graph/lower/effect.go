@@ -125,10 +125,16 @@ func (w spread) escape(v, by *graph.Value, seen map[*graph.Value]bool) []*graph.
 	var out []*graph.Value
 	if fn := w.about[v].runs; fn != nil {
 		fn.escaped = true
-		out = w.runsLater(fn, by)
+		captured := w.runsLater(fn, by)
+		out = append(out, captured...)
+		for _, x := range captured {
+			out = append(out, w.escape(x, by, seen)...)
+		}
 	}
 	if s := w.about[v].address; s != nil {
-		out = append(out, w.now.env.get(s))
+		x := w.now.env.get(s)
+		out = append(out, x)
+		out = append(out, w.escape(x, by, seen)...)
 	}
 	for _, x := range w.heldBy(v) {
 		out = append(out, w.escape(x, by, seen)...)

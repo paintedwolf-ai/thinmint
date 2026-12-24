@@ -10,34 +10,51 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-func locationFor(x any, decl graph.Span, a *arena, proof []query.Step) graph.Span {
+// provenCaughtAssertionExit returns the caught assertion exit established by a
+// rule's proof (an exit with both exit_caught and exit_check proven true), or
+// nil when the proof does not establish a caught assertion failure.
+func provenCaughtAssertionExit(a *arena, proof []query.Step) *graph.Exit {
+	if a == nil {
+		return nil
+	}
+	caught := map[*graph.Exit]bool{}
+	withCheck := map[*graph.Exit]bool{}
+	var order []*graph.Exit
+	for _, step := range proof {
+		if step.Truth != query.True || len(step.Args) == 0 {
+			continue
+		}
+		n := a.byID[step.Args[0]]
+		if n == nil {
+			continue
+		}
+		ex, ok := n.Data.(*graph.Exit)
+		if !ok || ex == nil || !ex.Caught || ex.Kind != "throw" {
+			continue
+		}
+		switch step.Op {
+		case "exit_caught":
+			if !caught[ex] {
+				order = append(order, ex)
+			}
+			caught[ex] = true
+		case "exit_check":
+			withCheck[ex] = true
+		}
+	}
+	for i := len(order) - 1; i >= 0; i-- {
+		if withCheck[order[i]] {
+			return order[i]
+		}
+	}
+	return nil
+}
+
+func locationFor(x any, decl graph.Span, caughtExit *graph.Exit) graph.Span {
 	if p, ok := x.(*graph.Path); ok {
-		var caughtExit *graph.Exit
-		if a != nil {
-			for _, step := range proof {
-				if step.Truth != query.True || step.Op != "exists" {
-					continue
-				}
-				for _, arg := range step.Args {
-					if n := a.byID[arg]; n != nil {
-						if ex, ok := n.Data.(*graph.Exit); ok && ex != nil && ex.Caught && ex.Kind == "throw" {
-							caughtExit = ex
-						}
-					}
-				}
-			}
-		}
-		if caughtExit == nil {
-			for _, ex := range p.Exits {
-				if ex != nil && ex.Caught && ex.Kind == "throw" {
-					caughtExit = ex
-					break
-				}
-			}
-		}
 		if caughtExit != nil {
-			// Prefer the innermost control-flow step enclosing the decisive caught
-			// failure (e.g. the try statement) rather than a fixture or setup loop.
+			// Prefer the innermost control-flow step enclosing the proven caught
+			// assertion (e.g. the try statement) rather than a fixture or setup loop.
 			var best graph.Span
 			for _, s := range p.Steps {
 				if s.Path == caughtExit.Span.Path && s.Start <= caughtExit.Span.Start && s.End >= caughtExit.Span.End {
@@ -63,6 +80,13 @@ func locationFor(x any, decl graph.Span, a *arena, proof []query.Step) graph.Spa
 		}
 	}
 	return location(x)
+}
+
+func evidenceFor(x any, caughtExit *graph.Exit) string {
+	if _, ok := x.(*graph.Path); ok && caughtExit != nil {
+		return "caught assertion failure"
+	}
+	return evidence(x)
 }
 
 func location(x any) graph.Span {
@@ -139,9 +163,6 @@ func evidence(x any) string {
 			return evidence(v.Element.Deps[0])
 		}
 	case *graph.Path:
-		if v.HasCaughtFailure() {
-			return "caught assertion failure"
-		}
 		var events []string
 		if v.Guard != nil && v.Guard.Raw != "" {
 			events = append(events, fmt.Sprintf("branch %s = %t", clip(v.Guard.Raw), v.TookThen))
@@ -224,7 +245,8 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		}
 		rule := m.Rule
 		rule.Examples = nil
-		f := Finding{Binding: a.binding(data), Rule: rule, Span: locationFor(data, g.Declaration, a, m.Proof), Proof: m.Proof, Evidence: evidence(data)}
+		caughtExit := provenCaughtAssertionExit(a, m.Proof)
+		f := Finding{Binding: a.binding(data), Rule: rule, Span: locationFor(data, g.Declaration, caughtExit), Proof: m.Proof, Evidence: evidenceFor(data, caughtExit)}
 		if f.Span.Path == "" {
 			f.Span = g.Declaration
 		}
@@ -542,7 +564,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		if f.Witness == nil {
 			f.Witness = &Witness{Type: m.Rule.Witness, Value: f.Evidence, Assumptions: "Scope limited to the matched graph relations."}
 		}
-		if path, ok := data.(*graph.Path); ok && !path.HasCaughtFailure() {
+		if path, ok := data.(*graph.Path); ok && caughtExit == nil {
 			if len(path.Visits) > 0 {
 				for _, visit := range path.Visits {
 					if visit.Iterations == 0 && a.nodes[visit.Loop] != nil {

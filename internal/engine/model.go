@@ -219,7 +219,11 @@ func (a *arena) wrap(x any) *node {
 		}
 		n = a.make("Exit", v)
 		a.field(n, "region", v.Region)
-		a.field(n, "handler", v.GoesOn)
+		var handlerChecks []*graph.Check
+		if v.Handler != nil {
+			handlerChecks = v.Handler.Checks
+		}
+		n.Fields["handler_checks"] = many(a, handlerChecks)
 	case *graph.Unknown:
 		if v == nil {
 			return nil
