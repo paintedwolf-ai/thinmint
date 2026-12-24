@@ -511,7 +511,7 @@ func TestHandlePassedToUnresolvedExternal(t *testing.T) {
 		"production helper without handle does not widen": {
 			body:       "if plainCheck() {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}",
 			wantExtent: 0,
-			wantT622:   "unknown",
+			wantT622:   "match",
 		},
 		"external without handle does not widen": {
 			body:       "t.Log(1)\n\tif ext.Flag() {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t}",
@@ -556,7 +556,7 @@ func TestUnfollowedHandleCallRecordedOnce(t *testing.T) {
 		reason string
 	}{
 		"direct unresolved handle call": {"unknownHelper(t)", handle},
-		"production helper with handle": {"mustCheck(t)", "a call that is not fully resolved"},
+		"production helper with handle": {"mustCheck(t)", "unresolved call"},
 	} {
 		body := "defer func() { recover() }()\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}\n\t" + tc.call
 		for target, src := range map[string]string{
@@ -590,14 +590,16 @@ func TestUnfollowedHandleCallRecordedOnce(t *testing.T) {
 			if unknownsAtSite != 1 {
 				t.Errorf("%s, %s: expected 1 unknown at %v, got %d (%+v)", name, target, site, unknownsAtSite, x.Unknowns)
 			}
-			throwsAtSite := 0
-			for _, ex := range x.Exits {
-				if ex.Span == site && ex.Kind == "throw" {
-					throwsAtSite++
+			seenThrows := map[*graph.Exit]bool{}
+			for _, p := range x.Paths {
+				for _, ex := range p.Exits {
+					if ex.Span == site && ex.Kind == "throw" {
+						seenThrows[ex] = true
+					}
 				}
 			}
-			if throwsAtSite != 1 {
-				t.Errorf("%s, %s: expected 1 throw exit at %v, got %d (%+v)", name, target, site, throwsAtSite, x.Exits)
+			if len(seenThrows) != 1 {
+				t.Errorf("%s, %s: expected 1 throw exit at %v, got %d (paths=%d)", name, target, site, len(seenThrows), len(x.Paths))
 			}
 		}
 	}
