@@ -24,7 +24,7 @@ func finish() error { return nil }
 		want string
 	}{
 		{
-			name: "regular test printing error matches T408",
+			name: "regular test printing error",
 			src: `package sample
 
 import (
@@ -42,7 +42,7 @@ func TestWork(t *testing.T) {
 	}
 }
 `,
-			want: "match",
+			want: "clear",
 		},
 		{
 			name: "example with Output comment clears T408 including deferred close",
@@ -84,7 +84,7 @@ func ExampleWork_unordered() {
 			want: "clear",
 		},
 		{
-			name: "example with Output comment still matches T408 on stderr log.Println",
+			name: "example with Output comment and stderr log.Println",
 			src: `package sample
 
 import (
@@ -101,10 +101,10 @@ func ExampleWork_log() {
 	// Output: ok
 }
 `,
-			want: "match",
+			want: "clear",
 		},
 		{
-			name: "example with Output comment still matches T408 on builtin println",
+			name: "example with Output comment and builtin println",
 			src: `package sample
 
 import "fmt"
@@ -118,10 +118,10 @@ func ExampleWork_builtin() {
 	// Output: ok
 }
 `,
-			want: "match",
+			want: "clear",
 		},
 		{
-			name: "example without Output comment entered from Test matches T408",
+			name: "example without Output comment called by a test",
 			src: `package sample
 
 import (
@@ -143,10 +143,10 @@ func TestCallsNoOutputExample(t *testing.T) {
 	ExampleWork_noOutput()
 }
 `,
-			want: "match",
+			want: "clear",
 		},
 		{
-			name: "example without Output printing only error stays unentered on unresolved callee",
+			name: "example without Output printing only error",
 			src: `package sample
 
 import (
@@ -177,8 +177,8 @@ func TestCallsNoOutputExample(t *testing.T) {
 				"sample_test.go": tc.src,
 			}
 			got, detail, r := answer(plan, pair{Surface: "go", Rule: "T408"}, &pairCase{Expect: []string{tc.want}, files: files})
-			if got != tc.want {
-				t.Errorf("got %s, want %s: %s [%s]", got, tc.want, detail, r.reasons())
+			if got != tc.want || r == nil || len(r.tests["sample_test.go"]) != 1 {
+				t.Fatalf("got %s, want %s with one test: %s [%s]", got, tc.want, detail, r.reasons())
 			}
 		})
 	}

@@ -19,13 +19,13 @@ func TestRC07ClearedControls(t *testing.T) {
 			want: false,
 		},
 		{
-			name: "python short-circuit non-failure log reports T408",
+			name: "python short-circuit logging uses the comparison",
 			rule: "T408",
 			files: map[string]string{
 				"calc.py":      "def total(x):\n    return x * 2\n\ndef log(text):\n    print(text)\n",
-				"test_calc.py": "from calc import log, total\n\ndef test_inert():\n    total(60) == 120 or log('wrong')\n",
+				"test_calc.py": "from calc import log, total\n\ndef test_log():\n    total(60) == 120 or log('wrong')\n",
 			},
-			want: true,
+			want: false,
 		},
 	}
 

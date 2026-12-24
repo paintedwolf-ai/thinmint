@@ -143,7 +143,7 @@ func (in *inputs) named(p syntax.Node, r role) Input {
 		return input
 	}
 	in.test.assume(d.role)
-	input.Provided, input.Shared, input.Captures = d.row.Provides, d.row.Shared, d.row.Captures
+	input.Provided, input.Shared = d.row.Provides, d.row.Shared
 	if !d.decl.Valid() {
 		input.Supplier = Supplier{Framework: d.origin.Framework, Name: d.origin.Name}
 		return input

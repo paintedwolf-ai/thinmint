@@ -75,7 +75,6 @@ type Input struct {
 	Name     string
 	Through  string      // the values of the field through of a row
 	Provider syntax.Node // a callable or a value, not Valid when it is outside the tree
-	Captures []string    // output streams the provider can read
 	Provided string      // the provided value whose members have rows
 	Supplier Supplier    // the framework provider requested by name
 	Filled   syntax.Node // the annotation that passes the value, if one does

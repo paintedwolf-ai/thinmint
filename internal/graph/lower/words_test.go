@@ -17,7 +17,7 @@ import (
 // reason. A word that needs another test to show has its name there.
 var said = map[string]string{
 	"effect none":     "it is the row without an effect, one of those that the others are compared with",
-	"effect output":   "conditional writes can feed a later assertion: TestCapturedOutput",
+	"effect output":   "writing output does not assert its condition: TestCapturedOutput",
 	"effect text":     "it is a call without an effect on the test, and the text is of use only to its reader",
 	"effect message":  "it is a call without an effect on the test, and the message is of use only to its reader",
 	"effect nullable": "it is a call without an effect on the test, and its result can be null as any other",

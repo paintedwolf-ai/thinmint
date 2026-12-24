@@ -447,8 +447,8 @@ func TestComparisonThatNothingAsks(t *testing.T) {
 	rows["print"] = frameworks.CheckRow{Effect: "output"}
 	defer delete(rows, "print")
 	same := func() draft { return op(syntax.OpEq, st.Name("x"), st.Name("y")) }
-	expect(t, test(func() drafts { return drafts{same(), on("check", "b")} }), "inert x,y discarded; truthy b")
-	expect(t, test(func() drafts { return drafts{on("same", "x", "y"), on("check", "b")} }), "inert x,y discarded; truthy b")
+	expect(t, test(func() drafts { return drafts{same(), on("check", "b")} }), "inert x,y; truthy b")
+	expect(t, test(func() drafts { return drafts{on("same", "x", "y"), on("check", "b")} }), "inert x,y; truthy b")
 	expect(t, test(func() drafts { return drafts{st.Let("z", same()), on("check", "b")} }), "truthy b")
 	expect(t, test(func() drafts {
 		return drafts{op(syntax.OpEq, st.Lit("number", "1"), st.Lit("number", "2")), on("check", "b")}
@@ -461,6 +461,6 @@ func TestComparisonThatNothingAsks(t *testing.T) {
 			return drafts{when(st.N(syntax.Arm, st.P(syntax.PartTest, same()), st.P(syntax.PartBody, st.Block(then...)))), on("check", "b")}
 		})
 	}
-	expect(t, compared(on("print", "a")), "inert x,y output_only; truthy b")
+	expect(t, compared(on("print", "a")), "truthy b")
 	expect(t, compared(on("print", "a"), on("fail")), "not_equal x,y; truthy b")
 }

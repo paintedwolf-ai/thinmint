@@ -410,16 +410,17 @@ func TestTF04InertComparisons(t *testing.T) {
 			want: true,
 		},
 		{
-			name: "go output-only comparison branch T408",
+			name: "go comparison decides whether to log",
 			files: map[string]string{
 				"i.go":      "package p\nfunc calc(n int) int { return n * 2 }\n",
 				"i_test.go": "package p\nimport \"testing\"\nfunc TestLog(t *testing.T) {\n\tgot := calc(2)\n\tif got != 4 {\n\t\tt.Logf(\"got %d\", got)\n\t}\n}\n",
 			},
-			want: true,
+			want: false,
 		},
 		{
 			name: "go logging branch with fatal control",
 			files: map[string]string{
+				"i.go":      "package p\nfunc calc(n int) int { return n * 2 }\n",
 				"i_test.go": "package p\nimport \"testing\"\nfunc TestLogFail(t *testing.T) {\n\tgot := calc(2)\n\tif got != 4 {\n\t\tt.Logf(\"got %d\", got)\n\t\tt.Fatal(\"mismatch\")\n\t}\n}\n",
 			},
 			want: false,

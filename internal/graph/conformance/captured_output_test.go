@@ -17,10 +17,10 @@ func TestCapturedOutput(t *testing.T) {
 	for _, tc := range []struct {
 		name, fixture, definition, body, want, check string
 	}{
-		{"ordinary", "", "", printed, "match", "inert"},
-		{"default destination", "", "", "if work() != 2:\n        print('wrong', file=None)", "match", "inert"},
-		{"unrelated provider", "caplog", "", printed, "match", "inert"},
-		{"overridden provider", "capsys", local, printed, "match", "inert"},
+		{"ordinary", "", "", printed, "clear", ""},
+		{"default destination", "", "", "if work() != 2:\n        print('wrong', file=None)", "clear", ""},
+		{"unrelated provider", "caplog", "", printed, "clear", ""},
+		{"overridden provider", "capsys", local, printed, "clear", ""},
 		{"captured", "capsys", "", printed + "\n    assert capsys.readouterr().out == ''", "unknown", "equal"},
 		{"bound separately", "capfd", "", printed + "\n    result = capfd.readouterr()\n    assert result.out == ''", "unknown", "equal"},
 		{"stderr only", "capsys", "", printed + "\n    assert capsys.readouterr().err == ''", "unknown", "equal"},
@@ -28,10 +28,10 @@ func TestCapturedOutput(t *testing.T) {
 		{"available", "capsysbinary", "", printed, "clear", ""},
 		{"redirected", "", "from io import StringIO\n", redirected, "unknown", "equal"},
 		{"destination in options", "", "from io import StringIO\n", throughOptions, "unknown", "equal"},
-		{"ordinary helper", "", emit, whenWrong, "match", "inert"},
+		{"ordinary helper", "", emit, whenWrong, "clear", ""},
 		{"captured helper", "capsys", emit, whenWrong + "\n    assert capsys.readouterr().out == ''", "unknown", "equal"},
 		{"redirected helper", "", throughHelper, "buf = StringIO()\n    work() != 2 and emit(buf)\n    assert buf.getvalue() == ''", "unknown", "equal"},
-		{"local assignment", "capsys", "def mark():\n    flag = True\n", "work() != 2 and mark()", "match", "inert"},
+		{"local assignment", "capsys", "def mark():\n    flag = True\n", "work() != 2 and mark()", "clear", ""},
 		{"global assignment", "", "flag = False\ndef mark():\n    global flag\n    flag = True\n", "work() != 2 and mark()\n    assert not flag", "clear", "falsy"},
 		{"argument write", "", "def mark(a):\n    a[0] = True\n", "a = [False]\n    work() != 2 and mark(a)\n    assert not a[0]", "clear", "falsy"},
 		{"unrelated comparison", "capsys", "", "work() == 2", "match", "inert"},

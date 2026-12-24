@@ -8,14 +8,6 @@ predicates:
     any:
     - fact: [check_operator, c, present]
     - fact: [check_operator, c, variant]
-# check.dropped_comparison(c): Test compares values and does nothing with the
-# answer, or only writes something.
-- name: check.dropped_comparison
-  params: [{c: Check}]
-  where:
-    any:
-    - fact: [check_variant, c, discarded]
-    - fact: [check_variant, c, output_only]
 # check.observes_production(c): An operand comes from a call of production
 # code or from what one of its modules holds. Returns Unknown when nothing says
 # where an operand comes from.
