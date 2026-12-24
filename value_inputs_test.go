@@ -102,37 +102,38 @@ func (l Label) Render() string { return string(l) }
 }
 
 func TestReplayedValueIdentity(t *testing.T) {
-	files := func(check string) map[string]string {
+	files := func(call, checks string) map[string]string {
 		return map[string]string{
 			"prod.py":        "def bump(n): return n + 1\n",
-			"test_review.py": "from prod import bump\ndef test_change():\n    assert " + check + "\n",
+			"test_review.py": "from prod import bump\ndef test_change():\n    x = " + call + "\n    assert " + checks + "\n",
 		}
 	}
-	for _, tc := range []struct{ id, before, after, different string }{
-		{"T653", "bump(1) > 1", ">= 1", ">= 0"},
-		{"T501", "bump(1) == 2", "> 0", ">= 1"},
+	const call = "bump(4)"
+	for _, tc := range []struct{ id, before, reordered, after, different string }{
+		{"T653", "x > 3", "x > 3", "x >= 3", "x >= 2"},
+		// Reordering the same obligations may change which passing example is found first.
+		{"T501", "x != 7\n    assert x == 5", "x == 5\n    assert x != 7", "x > 3", "x > 2"},
 	} {
 		t.Run(tc.id, func(t *testing.T) {
-			r := newIdentityRepo(t, files(tc.before))
+			r := newIdentityRepo(t, files(call, tc.before))
 			r.plan = bundledPlanForTests(t)
-			var ids []string
-			for _, call := range []string{"bump(1)", "bump(\n        1,\n    )"} {
-				r.replace(files(call + " " + tc.after))
-				rep := r.scan(engine.Options{Base: "HEAD"})
-				got := findingIDs(rep, tc.id)
-				if len(got) != 1 {
-					t.Fatalf("%s: %v", call, got)
-				}
-				if ids != nil {
-					ack := r.scan(engine.Options{Base: "HEAD", Acknowledgements: acknowledge(ids)})
-					if got[0] != ids[0] || len(findingIDs(ack, tc.id)) != 0 || ack.Run.Acknowledged != 1 {
-						t.Errorf("formatted edit lost acknowledgement %v: %v", ids, got)
-					}
-				}
-				ids = got
+			r.replace(files(call, tc.after))
+			ids := findingIDs(r.scan(engine.Options{Base: "HEAD"}), tc.id)
+			if len(ids) != 1 {
+				t.Fatalf("expected one %s finding, got %v", tc.id, ids)
 			}
-			r.replace(files("bump(1) " + tc.different))
-			newEdit := r.scan(engine.Options{Base: "HEAD", Acknowledgements: acknowledge(ids)})
+			if tc.reordered != tc.before {
+				r.replace(files(call, tc.reordered))
+				runGit(t, r.dir, "commit", "-qm", "reorder equivalent checks")
+			}
+			opts := engine.Options{Base: "HEAD", Acknowledgements: acknowledge(ids)}
+			r.replace(files("bump(\n        4,\n    )", tc.after))
+			ack := r.scan(opts)
+			if got := findingIDs(ack, tc.id); len(got) != 0 || ack.Run.Acknowledged != 1 {
+				t.Errorf("equivalent revision lost acknowledgement %v: %v", ids, got)
+			}
+			r.replace(files(call, tc.different))
+			newEdit := r.scan(opts)
 			if got := findingIDs(newEdit, tc.id); len(got) != 1 || got[0] == ids[0] || newEdit.Run.Acknowledged != 0 {
 				t.Errorf("different revision kept acknowledgement %v: %v", ids, got)
 			}
