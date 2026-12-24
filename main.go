@@ -489,14 +489,11 @@ func incomplete(r *engine.Run, gate bool) error {
 	return nil
 }
 
-func witnessScope(w *engine.Witness, fallback string) string {
-	if w == nil {
-		return ""
+func witnessScope(f *engine.Finding) string {
+	if f.Witness != nil && f.Witness.Assumptions != "" {
+		return f.Witness.Assumptions
 	}
-	if w.Assumptions == "" {
-		return fallback
-	}
-	return w.Assumptions
+	return f.Rule.Risk
 }
 
 func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]bool) {
@@ -566,17 +563,19 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 			} else if len(f.Assumed) > 0 {
 				fmt.Fprintf(w, "    relies on assumptions — run: thinmint explain %s\n", f.ID)
 			}
-			if scope := witnessScope(f.Witness, f.Rule.Risk); scope != "" {
+			scope := witnessScope(&f.Finding)
+			if scope != "" && scope != f.Evidence {
 				fmt.Fprintln(w, "   ", terminal(scope))
 			}
 			if !g.Incomplete && f.Recommendation != "" {
 				fmt.Fprintln(w, "    advice:", terminal(f.Recommendation))
 			}
 			if explain {
-				if g.Incomplete {
-					fmt.Fprintln(w, "   ", terminal(f.Rule.Risk))
-				} else {
-					fmt.Fprintln(w, "   ", terminal(f.Rule.Risk), terminal(f.Rule.Advice))
+				if risk := f.Rule.Risk; risk != "" && risk != scope && risk != f.Evidence {
+					fmt.Fprintln(w, "   ", terminal(risk))
+				}
+				if !g.Incomplete && f.Rule.Advice != "" && f.Rule.Advice != f.Recommendation {
+					fmt.Fprintln(w, "   ", terminal(f.Rule.Advice))
 				}
 				for _, s := range f.Proof {
 					fmt.Fprintf(w, "    %s:%d %s %v = %s\n", terminal(s.Span.File), s.Span.Line, terminal(s.Op), terminal(fmt.Sprint(s.Args)), s.Truth)

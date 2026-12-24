@@ -121,7 +121,7 @@ func TestMarkdownClippedChangeLookup(t *testing.T) {
 		t.Fatal(err)
 	}
 	row := html.UnescapeString(md.String())
-	if !strings.Contains(row, "`"+f.ID+"`") || strings.Contains(row, f.Evidence) {
+	if !strings.Contains(row, rep.Run.Base) || !strings.Contains(row, "`"+f.ID+"`") || strings.Contains(row, f.Evidence) {
 		t.Fatalf("expected clipped evidence and a finding ID: %s", row)
 	}
 	full, err := captureStdout(t, func() error {
@@ -129,5 +129,36 @@ func TestMarkdownClippedChangeLookup(t *testing.T) {
 	})
 	if err != nil || !strings.Contains(full, f.Evidence) {
 		t.Fatalf("lookup of %s: %v\n%s", f.ID, err, full)
+	}
+}
+
+func TestMarkdownScope(t *testing.T) {
+	for _, specific := range []string{"", "When the response is empty"} {
+		f := engine.Finding{Rule: query.Rule{ID: "R", Risk: "Unexpected length"}, Evidence: "box.__len__()", Witness: &engine.Witness{Assumptions: specific}}
+		g := &engine.Group{Incomplete: true, Findings: []engine.Finding{f}}
+		rep := &engine.Report{Groups: []*engine.Group{g}}
+		var text, md bytes.Buffer
+		writeText(&text, rep, false, nil)
+		if err := writeMarkdown(&md, rep, nil, nil, false); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(md.String(), "__len__") {
+			t.Fatalf("unescaped emphasis: %s", md.String())
+		}
+		msg := sarifResult(g, f, nil, "")["message"].(properties)["text"].(string)
+		want := specific
+		if want == "" {
+			want = f.Rule.Risk
+		}
+		for _, s := range []string{text.String(), html.UnescapeString(md.String()), msg} {
+			if strings.Count(s, want) != 1 || !strings.Contains(s, f.Evidence) {
+				t.Errorf("want %q with %q in %s", want, f.Evidence, s)
+			}
+		}
+		text.Reset()
+		writeText(&text, rep, true, nil)
+		if strings.Count(text.String(), f.Rule.Risk) != 1 {
+			t.Errorf("risk in explain: %s", text.String())
+		}
 	}
 }
