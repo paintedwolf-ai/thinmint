@@ -587,23 +587,23 @@ def test_vary_reverse():
 			want: "clear",
 		},
 		{
-			name: "genuinely unused arm across all calls still matches T409",
+			name: "truly unreferenced local helper alongside repeated sibling helper still matches T409",
 			files: map[string]string{
 				"app.py": prod,
 				"test_vary.py": `
 from app import fetch
 
-def test_vary_unused_else():
-    def expect(path, header_value="Cookie"):
-        headers = fetch(path)
-        if header_value:
-            assert len(headers["Vary"]) == 1
-            assert headers["Vary"][0] == header_value
-            return
+def test_unreferenced_sibling_helper():
+    def check_legacy():
+        headers = fetch("/none")
         assert "Vary" not in headers
 
-    expect("/set")
-    expect("/get")
+    def check_current():
+        headers = fetch("/set")
+        assert len(headers["Vary"]) == 1
+
+    check_current()
+    check_current()
 `,
 			},
 			want: "match",
