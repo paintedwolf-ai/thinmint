@@ -18,35 +18,35 @@ def member(key):
 
 def test_own():
     for x in keys:
-        assert member(x) is True
+        assert member(x)
 
 def test_other():
     for x in others:
-        assert member(x) is True
+        assert member(x)
 
 def test_constant():
     for x in keys:
-        assert member("x") is True
+        assert member("x")
 
 def test_independent():
     for x in keys:
-        assert member(x) is True
-    assert member("z") is False
+        assert member(x)
+    assert not member("z")
 
 def test_shadow():
-    keys = ["x"]
+    keys = ["x", "y"]
     for x in keys:
-        assert member(x) is True
+        assert member(x)
 
 def test_direct():
-    keys = ["x"]
-    for x in keys:
-        assert x in keys
+    source = ["x", "y"]
+    for x in source:
+        assert x in source
 
 def test_index():
-    keys = ["x"]
-    for x in range(len(keys)):
-        assert x in keys
+    source = ["x", "y"]
+    for x in range(len(source)):
+        assert x in source
 `,
 	}
 	scanRevisions(t, files, files)
@@ -71,7 +71,7 @@ def test_index():
 					lines[s.Line] = true
 				}
 			}
-			if !lines[1] || !lines[3] || lines[2] {
+			if !lines[1] || !lines[4] || lines[2] {
 				t.Fatalf("wrong declaration or lookup: %v", lines)
 			}
 		}
