@@ -736,6 +736,9 @@ func (w *walker) comprehension(n syntax.Node) *graph.Value {
 				continue
 			}
 			over = w.value(c.One(syntax.PartOver))
+			if n.Attr(syntax.AttrForm) != "lazy" {
+				w.requestElements(over)
+			}
 			if t := c.One(syntax.PartTarget); t.Valid() {
 				w.bind(t, w.derived(c, "member", over))
 			}
@@ -746,6 +749,10 @@ func (w *walker) comprehension(n syntax.Node) *graph.Value {
 	w.now = w.join(base, none, w.now)
 	v := w.derived(n, "comprehension", over, each)
 	switch n.Attr(syntax.AttrForm) {
+	case "lazy":
+		known := w.about[v]
+		known.forwards = true
+		w.about[v] = known
 	case "list", "set":
 		v.Type = "collection"
 	case "map":

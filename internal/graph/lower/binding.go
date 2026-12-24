@@ -460,6 +460,7 @@ func (b binder) unpack(at syntax.Node, targets []syntax.Node, v *graph.Value) {
 		v = b.made(at, "id")
 		v.Unknown = true
 	}
+	b.requestElements(v)
 	items := b.items(v)
 	if len(items) != len(targets) {
 		b.fails("unpack", at)

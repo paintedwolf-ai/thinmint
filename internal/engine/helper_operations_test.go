@@ -52,7 +52,11 @@ rules:
 			t.Fatalf("want %s, got %+v (%v)", want, trace, err)
 		}
 		partial := want == query.Unknown
-		if root.Incomplete["arguments"] != partial || root.Incomplete["results"] != partial || len(g.Paths) == 0 || a.wrap(g.Paths[0]).Incomplete["operations"] != partial {
+		allPartial := true
+		for _, p := range g.Paths {
+			allPartial = allPartial && a.wrap(p).Incomplete["operations"]
+		}
+		if root.Incomplete["arguments"] != partial || root.Incomplete["results"] != partial || len(g.Paths) == 0 || allPartial != partial {
 			t.Fatalf("test %v paths %v", root.Incomplete, g.Paths)
 		}
 		if len(g.Regions) == 0 || g.Regions[0].Kind != "body" || a.wrap(g.Regions[0]).Incomplete["operations"] {
@@ -91,6 +95,16 @@ rules:
 		{"production generator", "from maths import items", "for x in items(4): assert x==5", query.Unknown},
 		{"delegating generator", "def items(n): yield bump(n)", "for x in items(4): assert x==5", query.Unknown},
 		{"aliased generator", "def items(n): yield bump(n)", "src=items(4)\n    for x in src: assert x==5", query.Unknown},
+		{"enumerated", "def items(n): yield bump(n)", "for i,x in enumerate(items(4)): assert x==5", query.Unknown},
+		{"zipped", "def items(n): yield bump(n)", "for i,x in zip([1],items(4)): assert x==5", query.Unknown},
+		{"comprehension", "def items(n): yield bump(n)", "assert [x for x in items(4)] == [5]", query.Unknown},
+		{"quantified", "def items(n): yield bump(n)", "assert all(x == 5 for x in items(4))", query.Unknown},
+		{"unpacked", "def items(n): yield bump(n)", "x,=items(4)\n    assert x==5", query.Unknown},
+		{"lazy", "def items(n): yield bump(n)", "xs=(x for x in items(4))\n    assert True", query.True},
+		{"unused iterator", "def items(n): yield bump(n)", "xs=enumerate(items(4))\n    assert True", query.True},
+		{"nested dead arms", "def items(n): yield bump(n)", "if False:\n        if False: pass\n        for x in items(4): pass\n    assert True", query.True},
+		{"live after dead arm", "def items(n): yield bump(n)", "if False: pass\n    for x in items(4): assert x==5", query.Unknown},
+		{"dead comprehension", "def items(n): yield bump(n)", "if False: xs=[x for x in items(4)]\n    assert True", query.True},
 		{"arithmetic generator", "def items(n): yield n+1", "for x in items(4): assert x==5", query.True},
 		{"unconsumed", "def items(n): yield bump(n)", "src=items(4)\n    assert True", query.True},
 		{"discarded generator", "def items(n): yield bump(n)", "items(4)\n    assert True", query.True},

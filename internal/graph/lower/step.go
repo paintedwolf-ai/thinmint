@@ -295,6 +295,7 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 // both, if it goes through every element of one value.
 func (r *reading) quantifies(s checks.Step, v, subject *graph.Value, operands []*graph.Value) {
 	v.Type = "bool"
+	r.requestElements(subject)
 	over, condition := subject, (*graph.Value)(nil)
 	switch n := s.Subject.Node; {
 	case len(operands) == 1:
@@ -346,6 +347,9 @@ func (r *reading) iterates(s checks.Step, v *graph.Value) {
 	case v.IterKind == graph.IteratorPreserving:
 		v.IterSources = v.IterSources[:1]
 	}
+	known := r.about[v]
+	known.forwards = len(v.IterSources) > 0
+	r.about[v] = known
 	if least, most := r.walker.size(v); least > 0 || most == 0 || !r.mayBeEmpty(v, map[*graph.Value]bool{}) {
 		v.Iterates(least, most)
 	}

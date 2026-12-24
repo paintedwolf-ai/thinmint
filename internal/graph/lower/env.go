@@ -204,6 +204,7 @@ type about struct {
 	literal  *syntax.LiteralValue
 	written  bool          // the literal stands where the value is used, and no name leads to it
 	handed   bool          // a collection of literals, written as an argument: only the call has it
+	forwards bool          // requests elements of a source, not just its size
 	iterated bool          // a loop requested elements of this deferred value
 	sides    []syntax.Node // the two operands of a comparison
 	anySize  bool          // whoever starts the test decides how many elements it has
