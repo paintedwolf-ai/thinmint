@@ -606,6 +606,13 @@ func TestAdd(t *testing.T) {
 	if err := json.Unmarshal(raw, &obj); err != nil {
 		t.Fatal(err)
 	}
+	diagnostics, ok := obj["diagnostics"].(map[string]any)
+	if !ok || diagnostics["observations"] == nil || diagnostics["affected"] == nil || diagnostics["languages"] == nil {
+		t.Fatal("missing declaration diagnostics")
+	}
+	if _, duplicate := diagnostics["run"]; duplicate {
+		t.Fatal("diagnostics repeated the report's run metadata")
+	}
 	delete(obj, "diagnostics")
 	noDiagRaw, err := json.Marshal(obj)
 	if err != nil {

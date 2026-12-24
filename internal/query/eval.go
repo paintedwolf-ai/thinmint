@@ -438,7 +438,6 @@ func decisiveCause(n *traceNode) *Step {
 	case "complete":
 		if n.truth == Unknown && len(n.children) > 0 {
 			if s := completenessCause(n.children[0]); s != nil {
-				s.Truth = Unknown
 				return s
 			}
 		}
@@ -455,8 +454,8 @@ func decisiveCause(n *traceNode) *Step {
 	return &Step{Op: n.op, Span: n.span, Args: n.args, Truth: n.truth}
 }
 
-// completenessCause finds the offending unknown_reaches / unknown_extent leaf
-// inside a failed or uncertain complete guard.
+// A true fact can refute completeness. Keep its own truth distinct from the
+// unknown conclusion of the guard.
 func completenessCause(n *traceNode) *Step {
 	if n == nil {
 		return nil
@@ -469,7 +468,7 @@ func completenessCause(n *traceNode) *Step {
 		}
 	}
 	if n.op != "none" && n.op != "any" && n.op != "exists" && n.op != "all" {
-		return &Step{Op: n.op, Span: n.span, Args: n.args, Truth: Unknown}
+		return &Step{Op: n.op, Span: n.span, Args: n.args, Truth: n.truth}
 	}
 	return nil
 }

@@ -443,18 +443,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return truth(v.Kind == x[1].(string))
-		case "block_region":
-			return truth(v.Variant == "block")
-		case "region_encloses":
-			chk := other.(*graph.Check)
-			if chk == nil {
-				return query.False
-			}
-			owner := a.checkOwner[chk]
-			if owner == nil {
-				return query.Unknown
-			}
-			return truth(owner.RegionEncloses(v, chk))
 		case "region_contains":
 			inner := other.(*graph.Region)
 			if v == nil || inner == nil {
@@ -471,8 +459,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		switch name {
 		case "exit_kind":
 			return truth(v.Kind == x[1].(string))
-		case "unconditional_exit":
-			return truth(v.Unconditional)
 		case "exit_caught":
 			return truth(v.Caught)
 		case "exit_check":

@@ -141,14 +141,13 @@ type Totals struct {
 
 type Breakdown struct {
 	Observations []OperationObservation        `json:"observations"`
-	Run          Run                           `json:"run"`
 	Languages    map[string]map[string]*Totals `json:"languages"`
 	Affected     []Diagnostic                  `json:"affected"`
 }
 
 // Stages partition declarations. Causes can overlap or occur at several sites.
 func (r *Report) Breakdown() Breakdown {
-	b := Breakdown{Observations: []OperationObservation{}, Run: r.Run, Languages: map[string]map[string]*Totals{}, Affected: []Diagnostic{}}
+	b := Breakdown{Observations: []OperationObservation{}, Languages: map[string]map[string]*Totals{}, Affected: []Diagnostic{}}
 	for _, d := range r.Diagnostics {
 		byFramework := b.Languages[d.Language]
 		if byFramework == nil {

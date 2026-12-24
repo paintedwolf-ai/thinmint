@@ -30,11 +30,12 @@ type Scan struct {
 	set     *frameworks.Set
 	support map[string][]byte
 
-	code   sync.Map // syntax node to test-code membership in this scan
-	shared sync.Map // around hook to writes in the tests it runs
-	mu     sync.Mutex
-	files  map[*syntax.Tree]*file
-	sights map[string]*sight // by surface
+	code      sync.Map // syntax node to test-code membership in this scan
+	shared    sync.Map // around hook to writes in the tests it runs
+	wildcards sync.Map // module and provider name to its declaration lookup
+	mu        sync.Mutex
+	files     map[*syntax.Tree]*file
+	sights    map[string]*sight // by surface
 }
 
 // New prepares a scan. support has the files that are not source, as for the
