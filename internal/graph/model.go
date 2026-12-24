@@ -59,17 +59,15 @@ type Cost struct {
 
 // Region is a lexical or dynamic scope inside a test declaration.
 type Region struct {
-	Kind           string // body, branch, loop, handler, cleanup, helper, expected_failure, detached, uninvoked
-	Variant        string
-	Settled        bool
-	SettledUnknown bool
-	MayBe          string // another kind that it perhaps is: a branch a handler, a function uninvoked
-	Parent         *Region
-	Span           Span
-	Order          int
-	Checks         []*Check
-	Operations     []*Operation
-	Exits          []*Exit
+	Kind       string // body, branch, loop, handler, cleanup, helper, expected_failure, detached, uninvoked
+	Variant    string
+	MayBe      string // another kind that it perhaps is: a branch a handler, a function uninvoked
+	Parent     *Region
+	Span       Span
+	Order      int
+	Checks     []*Check
+	Operations []*Operation
+	Exits      []*Exit
 }
 
 // Exit is a control transfer leaving a region.
@@ -323,19 +321,6 @@ func (t *Test) IsIdle(c *Check) bool {
 	return false
 }
 
-// IsUnsettled reports whether c lies inside an unsettled detached region.
-func (t *Test) IsUnsettled(c *Check) bool {
-	if t == nil || c == nil {
-		return false
-	}
-	for _, r := range t.Regions {
-		if r.Kind == "detached" && !r.Settled && !r.SettledUnknown && t.RegionEncloses(r, c) {
-			return true
-		}
-	}
-	return false
-}
-
 // CheckOrder returns the pre-order sequence position of c inside its region, or -1.
 func (t *Test) CheckOrder(c *Check) int {
 	if t == nil || t.checkOrder == nil {
@@ -542,7 +527,7 @@ type Operation struct {
 	Replacement      *Replacement // of a call that puts a double in the place of a function
 	AsyncResponse    bool
 	Span
-	Name, Target, StableTarget, PatchTarget     string
+	Name, Target, StableTarget                  string
 	Results, Arguments                          []*Value
 	Effects                                     []*Effect
 	FailureExits                                []Span

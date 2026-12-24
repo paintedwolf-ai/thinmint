@@ -499,11 +499,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return truth(v.Kind == x[1].(string))
-		case "settled":
-			if v.SettledUnknown {
-				return query.Unknown
-			}
-			return given("Region.Settled", v.Settled)
 		case "block_region":
 			return truth(v.Variant == "block")
 		case "region_encloses":
@@ -683,16 +678,14 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	case "wildcard":
 		return truth(v.Wildcard)
 	case "double_derived":
-		if !v.Double {
+		if !v.Double || v.DoubleConfigured {
 			return query.False
 		}
-		automatic, configured := given("Value.DoubleAutoMembers", v.DoubleAutoMembers), given("Value.DoubleConfigured", v.DoubleConfigured)
-		switch {
-		case automatic == query.False || configured == query.True:
-			return query.False
-		case automatic == query.Unknown || configured == query.Unknown || v.Origin != nil && v.Origin.Unknown:
+		// Value.DoubleAutoMembers is only populated where a table names it.
+		if !v.DoubleAutoMembers || v.Origin != nil && v.Origin.Unknown {
 			return query.Unknown
-		case v.Origin != nil:
+		}
+		if v.Origin != nil {
 			return unconfigured(v.Origin)
 		}
 		return query.True
