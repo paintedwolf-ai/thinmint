@@ -38,7 +38,7 @@ func Registry() query.Registry {
 			"Exit":                  {"region": "Region", "handler_checks": "[]Check"},
 			"Unknown":               {"call": "Operation", "reach": "[]Value"},
 			"Check":                 {"slice": "Slice", "controls": "[]Value", "subject": "Value", "expected": "Value", "message": "Value", "operands": "[]Value", "regions": "[]Region"},
-			"Path":                  {"checks": "[]Check", "guard": "Value", "compared": "Value", "constant": "Value", "visits": "[]LoopVisit", "operations": "[]Operation", "assumptions": "[]Operation", "regions": "[]Region", "exits": "[]Exit"},
+			"Path":                  {"checks": "[]Check", "guard": "Value", "guard_input": "Value", "compared": "Value", "constant": "Value", "visits": "[]LoopVisit", "operations": "[]Operation", "assumptions": "[]Operation", "regions": "[]Region", "exits": "[]Exit"},
 			"LoopVisit":             {"loop": "Loop", "iterations": "Count"},
 			"Loop":                  {"element": "Value", "checks": "[]Check", "sources": "[]Value"},
 			"Value":                 {"arguments": "[]Value", "origin": "Operation", "dependencies": "[]Value", "iterable": "Value"},
@@ -115,7 +115,7 @@ func Registry() query.Registry {
 
 	// Value & Slice facts.
 	add(FactClassPrimitive, "true_literal size collection null_literal", "Value")
-	add(FactClassPrimitive, "error_result literal immutable killed text empty_value always_truthy possibly_empty_iterable boolean number ambient testing_handle", "Value")
+	add(FactClassPrimitive, "error_result literal immutable killed text empty_value always_truthy possibly_empty_iterable boolean number testing_handle", "Value")
 	add(FactClassPrimitive, "double_derived", "Value")
 	add(FactClassPrimitive, "quantifier_kind", "Value", "QuantifierKind")
 	add(FactClassPrimitive, "same_value", "Value", "Value")
@@ -128,6 +128,7 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "iterated_membership", "Operation", "Loop")
 	add(FactClassPrimitive, "escapes has_subject", "Effect")
 	add(FactClassPrimitive, "equality_branch", "Path")
+	add(FactClassPrimitive, "opposite_branches", "Path", "Path")
 	add(FactClassPrimitive, "item_iteration truncating_loop", "Loop")
 
 	// Case comparison facts.
@@ -202,6 +203,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	)
 
 	// What can stop a test early
+	doc("opposite_branches", qEarly, "Two paths take opposite sides of the same single condition.", "either path has no single guard or is incomplete")
 	doc("equality_branch", qEarly, "Path guard compares a value for equality against a constant.", "guard expression is unmodeled or non-equality branch is ambiguous")
 	doc("skipped", qEarly, "Test declaration is unconditionally marked skipped.", "never")
 	doc("region_kind", qEarly, "Region has the named structural kind (body, branch, loop, handler, cleanup, expected_failure, detached, uninvoked).", "a branch on what a recovered failure gives may run without one, or nothing says whether a function runs")
@@ -257,7 +259,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("boolean", qValue, "Value has statically established boolean type.", "never")
 	doc("number", qValue, "Value has statically established numeric type.", "never")
 	doc("double_derived", qValue, "Value originates from an unconfigured auto-member test double.", "value or its producing operation is unknown")
-	doc("ambient", qValue, "Value is an environment variable or platform flag, or is computed from one in the test.", "a call that the value comes from is not resolved, or the test may have set the variable")
 	doc("production_value", qValue, "Value comes from the code under test: a call gave it or a module holds it, also if the test computed with it.", "a call that the value comes from is not resolved, or no source shows what a name stands for")
 	doc("testing_handle", qValue, "Value is a resolved framework testing handle parameter (such as *testing.T).", "never")
 	doc("collection", qValue, "Value is a lowered collection, array, or map literal expression.", "never")

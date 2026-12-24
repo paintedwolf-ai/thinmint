@@ -570,6 +570,14 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return query.Unknown
 		}
 		switch name {
+		case "opposite_branches":
+			w := other.(*graph.Path)
+			for _, p := range []*graph.Path{v, w} {
+				if p.Guard == nil || p.Guard.Unknown || p.Unknown || p.Construct || p.Merged || p.MayCatch || len(p.Doubted) != 0 {
+					return query.Unknown
+				}
+			}
+			return truth(v.Guard == w.Guard && v.TookThen != w.TookThen)
 		case "equality_branch":
 			if v.Guard == nil || v.Guard.Unknown {
 				return query.Unknown
@@ -629,9 +637,6 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 			return a.depends(from, v)
 		}
 		return query.True
-	}
-	if name == "ambient" {
-		return a.ambient(v, map[*graph.Value]bool{})
 	}
 	if name == "production_value" {
 		return ofProduction(v, map[*graph.Value]bool{})

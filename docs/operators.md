@@ -23,7 +23,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `LoopVisit`  iterations Count, loop Loop
 - `Loss`  after []ConstraintObservation, before ConstraintObservation
 - `Operation`  arguments []Value, configuration Operation, effects []Effect, observations []ConstraintObservation, results []Value, returned Value
-- `Path`  assumptions []Operation, checks []Check, compared Value, constant Value, exits []Exit, guard Value, operations []Operation, regions []Region, visits []LoopVisit
+- `Path`  assumptions []Operation, checks []Check, compared Value, constant Value, exits []Exit, guard Value, guard_input Value, operations []Operation, regions []Region, visits []LoopVisit
 - `Region`  checks []Check, exits []Exit, operations []Operation, parent Region
 - `Slice`  leaves []Value, operations []Operation, values []Value
 - `Test`  arguments []Value, checked_operations []Operation, checks []Check, constraints []ConstraintObservation, exits []Exit, loops []Loop, operations []Operation, patches []Operation, paths []Path, regions []Region, results []Value, subjects []Value, unknowns []Unknown, values []Value
@@ -57,7 +57,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `all_paths_exit_before(Test, Check)` — Every modeled control-flow path terminates via return, fail, skip, or uncaught throw before the check. (unknown when: body control flow is incomplete, no paths are modeled, any path is unknown, or a path gets to the check only if an unresolved call throws) [shown on: go, py]
 - `alternatives(Test, Value)` — At least two distinct modeled values satisfy all checks on the value. (unknown when: constraints cannot be lowered or candidate budget is exhausted) [shown on: go, py]
 - `always_truthy(Value)` — Value is statically always truthy (e.g. non-empty literal, function, or un-awaited coroutine). (unknown when: value is unknown)
-- `ambient(Value)` — Value is an environment variable or platform flag, or is computed from one in the test. (unknown when: a call that the value comes from is not resolved, or the test may have set the variable) [shown on: go, py]
 - `binary_operands(Check)` — Check has exactly two modeled operands. (unknown when: never) [shown on: go, py]
 - `binds_caught(Check)` — Expected-failure check binds the caught failure value to a local variable for follow-up inspection. (unknown when: never)
 - `block_region(Region)` — Region wraps a multi-statement expected-failure block (e.g., with-statement scope). (unknown when: never)
@@ -111,6 +110,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `observations_complete(Operation)` — Every downstream use of the operation's result is modeled with no unresolved helper receiving it. (unknown when: an unresolved helper receives the operation's result or declaration has construct-wide unknowns) [shown on: go, py]
 - `observes_effect(Check, Operation)` — Check observes state modified by the operation's side effect. (unknown when: effect target or check subject is unresolved)
 - `on_modeled_path(Test, Check)` — Check executes on at least one modeled control-flow path before any construct unknown. (unknown when: body control flow is incomplete, no paths are modeled, or whether a path gets to the check is not known) [shown on: go, py]
+- `opposite_branches(Path, Path)` — Two paths take opposite sides of the same single condition. (unknown when: either path has no single guard or is incomplete) [shown on: go, py]
 - `parameterized(Test)` — Test is one parameterized row of a table or parametrized declaration. (unknown when: never)
 - `possibly_empty_iterable(Value)` — Iterable value can be empty at runtime according to static iteration bounds. (unknown when: iterable cardinality is unmodeled) [shown on: go, py]
 - `precedes_in_region(Exit, Check)` — Control-flow exit precedes the check within its region or an enclosing active region. (unknown when: check owner is missing) [shown on: go, py]

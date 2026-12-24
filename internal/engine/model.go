@@ -159,6 +159,7 @@ func (a *arena) wrap(x any) *node {
 		n = a.make("Path", v)
 		if guard := v.Guard; guard != nil {
 			a.field(n, "guard", guard)
+			a.field(n, "guard_input", guardInput(guard))
 			if guard.Kind == "expression" && !guard.Unknown && len(guard.Args) == 2 {
 				for i, arg := range guard.Args {
 					if _, ok := scalarInput(arg); ok {
@@ -429,4 +430,35 @@ func modeledPaths(t *graph.Test) []*graph.Path {
 		return nil
 	}
 	return t.Paths
+}
+
+// guardInput is the exact call result tested directly or for equality
+// against a literal. A change further upstream need not change the branch.
+func guardInput(v *graph.Value) *graph.Value {
+	for v != nil && !v.Unknown && v.Kind == "expression" && v.Name == "!" && len(v.Args) == 1 {
+		v = v.Args[0]
+	}
+	if v == nil || v.Unknown {
+		return nil
+	}
+	if v.Kind != "expression" {
+		return directResult(v)
+	}
+	if len(v.Args) != 2 || v.Name != "==" && v.Name != "!=" {
+		return nil
+	}
+	for i, arg := range v.Args {
+		other := v.Args[1-i]
+		if _, ok := scalarInput(arg); ok || arg != nil && arg.Kind == "null" && graph.GoResult(other) == "error" {
+			return directResult(other)
+		}
+	}
+	return nil
+}
+
+func directResult(v *graph.Value) *graph.Value {
+	if v == nil || v.Unknown || v.Mutated || v.Origin == nil || !slices.Contains(v.Origin.Results, v) {
+		return nil
+	}
+	return v
 }
