@@ -120,7 +120,13 @@ func (w binder) compound(n, target syntax.Node) *graph.Value {
 		return nil
 	}
 	if slices.Contains(w.rules.OperatorUser, string(op)) {
-		spread{&w.state}.renew(before, after, nothing) // it may change the object itself
+		effects := spread{&w.state}
+		if w.about[before].instance != nil {
+			// A user operator can change objects retained by its receiver.
+			effects.given(before, after)
+		} else {
+			effects.renew(before, after, nothing)
+		}
 	}
 	w.bind(target, after)
 	if n.Attr(syntax.AttrGives) == "before" {
