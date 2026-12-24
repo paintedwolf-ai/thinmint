@@ -150,9 +150,10 @@ func (t *Test) leavesBehind(ex *Exit, c *Check) bool {
 	return false
 }
 
-// ExitWithinCheck reports whether ex occurred while evaluating an expression
-// inside c itself (either ex's own span or an enclosing helper call-site span
-// lies within c's source span).
+// ExitWithinCheck reports whether ex's span or an enclosing helper region's
+// call-site span is lexically contained within c's source span. This is a
+// source-span relation and does not by itself prove that ex and c belong to the
+// same dynamic invocation.
 func ExitWithinCheck(ex *Exit, c *Check) bool {
 	if ex == nil || c == nil || c.Span.Path == "" {
 		return false

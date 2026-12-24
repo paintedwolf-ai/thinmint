@@ -214,7 +214,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("unconditional_exit", qEarly, "Control-flow exit executes unconditionally within its enclosing region.", "never")
 	doc("exit_caught", qEarly, "Throw exit is intercepted by a matching exception handler region.", "never")
 	doc("exit_check", qEarly, "Throw exit originated from the given assertion check.", "never")
-	doc("exit_within_check", qEarly, "Control-flow exit occurred while evaluating an expression inside the check's own source span.", "never")
+	doc("exit_within_check", qEarly, "Exit span or an enclosing helper call-site span is lexically contained within the check's source span (source-span relation; does not prove same invocation).", "never")
 	doc("precedes_in_region", qEarly, "Control-flow exit precedes the check within its region or an enclosing active region.", "check owner is missing")
 	doc("on_modeled_path", qEarly, "Check executes on at least one modeled control-flow path before any construct unknown.", "body control flow is incomplete, no paths are modeled, or whether a path gets to the check is not known")
 	doc("parameterized", qEarly, "Test is one parameterized row of a table or parametrized declaration.", "never")
