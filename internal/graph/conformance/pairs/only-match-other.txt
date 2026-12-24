@@ -8,8 +8,7 @@ pairs:
   control:
     expect: [match]
   unknown:
-    expect: [clear]
-    waits: "whether an unresolved call that gets no tested value can check"
+    expect: [unknown]
 -- py/positive/prod.py --
 def compute(x):
     return "ok"
