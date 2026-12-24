@@ -490,6 +490,10 @@ def test_integer():
     y = x
     assert x == y
 
+def test_function():
+    x = lambda: 1
+    assert x == x
+
 def test_list():
     x = [1]
     assert x == x
@@ -527,6 +531,7 @@ func TestBoolean(t *testing.T) {
 		{"test_integer", "number", "true"},
 		{"test_float", "number", "false"},
 		{"test_list", "collection", "false"},
+		{"test_function", "function", "false"},
 	}
 	for _, op := range []string{"text", "number", "boolean", "value.reflexive"} {
 		t.Run(op, func(t *testing.T) {
