@@ -52,8 +52,10 @@ func (a *arena) blocks(u *graph.Unknown, decisive *query.Step) bool {
 			return decisive.Op == "calls_resolved" && hidesCall(u)
 		case *graph.Operation:
 			return u.Call == v
+		case *graph.Check:
+			return decisive.Op == "check_operator" && v.Kind == "condition" && u.Call != nil && u.Site == v.Span
 		case *graph.Value:
-			return v.Origin != nil && v.Origin == u.Call
+			return decisive.Op != "unknown_reaches" && v.Origin != nil && v.Origin == u.Call
 		}
 		return false
 	})
