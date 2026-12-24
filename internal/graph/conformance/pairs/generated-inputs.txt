@@ -1,0 +1,33 @@
+obligation: "A framework that makes the inputs of a test runs its body with values that nobody knows."
+pairs:
+- surface: py
+  rule: T405
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+    fails: LC07
+-- py/positive/test_a.py --
+from hypothesis import given, strategies as st
+
+
+@given(st.integers())
+def test_a(x):
+    assert True
+-- py/control/test_a.py --
+from hypothesis import given, strategies as st
+
+
+@given(st.integers())
+def test_a(x):
+    assert x > 0
+-- py/unknown/test_a.py --
+from hypothesis import Phase, given, settings, strategies as st
+
+
+@settings(phases=[Phase.explicit])
+@given(st.integers())
+def test_a(x):
+    assert True
