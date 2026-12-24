@@ -45,6 +45,7 @@ type meanings interface {
 	Member(of resolve.Identity, member syntax.Node) resolve.Identity
 	Named(of resolve.Identity, name string) resolve.Identity
 	Rewritten(resolve.Binding) bool
+	InstanceField(resolve.Binding) bool
 	BoundReceiver(resolve.Binding) (syntax.Node, []resolve.Assumption)
 	Lineage(class syntax.Node) ([]syntax.Node, []resolve.Base, []resolve.Assumption)
 	Read(runners []string, known checks.Known, call syntax.Node) (checks.Expression, bool)

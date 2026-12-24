@@ -30,6 +30,13 @@ func (w spread) lose(s *slot, by *graph.Value) {
 		}
 		return
 	}
+	if w.now.env.fieldOnly(s) {
+		if s.fieldWrites.slot == nil {
+			w.includeWrite(s.fieldWrites, s)
+		}
+		w.loseSame(s.fieldWrites, by)
+		return
+	}
 	before := w.now.env.get(s)
 	v := w.keep(&graph.Value{Span: by.Span, Kind: "id", Raw: s.title(), Unknown: true, ValueMutation: graph.ValueMutation{PossibleWriter: by.Origin}, Deps: []*graph.Value{by}})
 	if before != nil {

@@ -361,7 +361,7 @@ func (l *looping) carried() {
 	seen := map[*slot]bool{}
 	for _, b := range l.writes(does) {
 		s := l.liveSlotOf(b)
-		if s == nil {
+		if s == nil || l.now.env.fieldOnly(s) {
 			continue
 		}
 		before := l.now.env.get(s)
