@@ -105,6 +105,8 @@ func operandKey(values []*graph.Value, written map[*graph.Value]*graph.Operation
 
 func subjectInputs(data any) []*graph.Value {
 	switch v := data.(type) {
+	case *graph.Value:
+		return []*graph.Value{v}
 	case *graph.Operation:
 		// The call carries the argument roles alongside the receiver and values.
 		if v.Roles != nil && len(v.Results) != 0 {
