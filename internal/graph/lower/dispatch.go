@@ -6,9 +6,9 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
-// A function summary must hold for every caller. Prove the receivers
-// built-in at the call itself, without relying on parameter annotations.
-func mayDispatch(s checks.Step) bool {
+// Summaries have no reading and must hold for every caller. A direct
+// call can also use the values already read from its arguments.
+func mayDispatch(s checks.Step, r *reading) bool {
 	if !s.Row.Dispatches {
 		return false
 	}
@@ -35,21 +35,38 @@ func mayDispatch(s checks.Step) bool {
 			}
 		}
 	default:
-		for _, arg := range s.At.All(syntax.PartArguments) {
+		for i, arg := range s.At.All(syntax.PartArguments) {
 			n := arg.One(syntax.PartValue)
 			if arg.Attr(syntax.AttrSpread) != "" || !n.Valid() {
 				return true
 			}
-			if s.Row.Effect == "text" || arg.Label() != "" {
+			switch {
+			case s.Row.Iterates == "numbers" || s.Row.Iterates == "first" && (i > 0 || arg.Label() != ""):
+				if !builtinIndex(n, r) {
+					return true
+				}
+			case s.Row.Effect == "text" || arg.Label() != "":
 				if n.Kind() != syntax.Literal {
 					return true
 				}
-			} else if !builtinSequenceLiteral(n) {
+			case !builtinSequenceLiteral(n) && (r == nil || !r.builtinSequence(r.values[n], false)):
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// A size result is an integer even when obtaining it involved a user method.
+func builtinIndex(n syntax.Node, r *reading) bool {
+	if n.Kind() == syntax.Literal && n.Literal().Number == "integer" {
+		return true
+	}
+	if r == nil {
+		return false
+	}
+	v := r.values[n]
+	return v != nil && !v.Unknown && (v.SizeOf != nil || r.isInteger(v))
 }
 
 func builtinSequenceLiteral(n syntax.Node) bool {
@@ -58,11 +75,7 @@ func builtinSequenceLiteral(n syntax.Node) bool {
 
 // A collection supplies its own length but rendering it may still
 // invoke methods on the elements. A built-in string is safe for both.
-func (w *knowledge) builtinReceiver(s checks.Step, result *graph.Value) bool {
-	v := result.SizeOf
-	if s.Row.Effect == "text" {
-		v = w.about[result].textOf
-	}
+func (w *knowledge) builtinSequence(v *graph.Value, textOnly bool) bool {
 	if v == nil || v.Unknown {
 		return false
 	}
@@ -79,7 +92,7 @@ func (w *knowledge) builtinReceiver(s checks.Step, result *graph.Value) bool {
 	if l := w.about[v].literal; l != nil && l.Form == "text" {
 		return true
 	}
-	if s.Row.Effect != "size" {
+	if textOnly {
 		return false
 	}
 	if v.Kind == "comprehension" {
