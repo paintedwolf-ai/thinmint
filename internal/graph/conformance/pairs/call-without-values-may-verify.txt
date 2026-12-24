@@ -18,6 +18,15 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
+- surface: py
+  rule: T702
+  target: "test_a.py::test_runs"
+  positive:
+    expect: [clear]
+  control:
+    expect: [match]
+  unknown:
+    expect: [unknown]
 -- go/positive/a_test.go --
 package p
 
@@ -164,3 +173,44 @@ export class Queue {
     return typeof next === "function" ? next(v) : next;
   }
 }
+-- py/positive/prod.py --
+def compute(x):
+    return x + 1
+-- py/positive/test_a.py --
+from prod import compute
+
+def verify():
+    assert last == 2
+
+
+def test_runs():
+    global last
+    last = compute(1)
+    verify()
+-- py/control/prod.py --
+def compute(x):
+    return x + 1
+-- py/control/test_a.py --
+from prod import compute
+
+def verify():
+    pass
+
+
+def test_runs():
+    global last
+    last = compute(1)
+    verify()
+-- py/unknown/prod.py --
+def compute(x):
+    return x + 1
+-- py/unknown/test_a.py --
+from prod import compute
+
+from remote import verify
+
+
+def test_runs():
+    global last
+    last = compute(1)
+    verify()

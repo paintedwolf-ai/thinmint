@@ -22,7 +22,8 @@ pairs:
   rule: T702
   target: "test_a.py::test_runs"
   positive:
-    expect: [clear, unknown]
+    expect: [clear]
+    waits: "the helper invokes the check through a container"
   control:
     expect: [match]
   unknown:
@@ -31,7 +32,8 @@ pairs:
   rule: T702
   target: "a_test.go::TestRuns"
   positive:
-    expect: [clear, unknown]
+    expect: [clear]
+    waits: "the helper invokes the check through a container"
   control:
     expect: [match]
     waits: "a function in a container that other code gets"
