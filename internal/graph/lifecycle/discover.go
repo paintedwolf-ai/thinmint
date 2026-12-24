@@ -131,9 +131,10 @@ type found struct {
 	others []role // the other roles on the same declaration or chain
 	gaps   []Gap
 
-	noRows  bool // it has rows that cannot be read
-	helpers int  // the calls that it and its subtests were followed into
-	cut     bool // some more were not
+	noRows  bool          // it has rows that cannot be read
+	made    []syntax.Node // the parameters that hold values the framework makes
+	helpers int           // the calls that it and its subtests were followed into
+	cut     bool          // some more were not
 }
 
 // place is where the walk is.

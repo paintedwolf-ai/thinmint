@@ -1,0 +1,11 @@
+# Hypothesis 6.177.3, control.py. A run whose assumption does not hold is left and does not count.
+framework: hypothesis
+surfaces: [py]
+bind: [{import: hypothesis}]
+names:
+  assume: {effect: skip, failure: throw, throws: hypothesis.errors.UnsatisfiedAssumption, skip_when: "false", operands: [{condition: [{argument: 0}, {argument: condition}]}]}
+  reject: {effect: skip, failure: throw, throws: hypothesis.errors.UnsatisfiedAssumption}
+  note: {effect: output, operands: [{message: [{argument: 0}, {argument: value}]}]}
+  event: {effect: output, operands: [{message: [{argument: 0}, {argument: value}]}, {message: [{argument: 1}, {argument: payload}]}]}
+  # It gives back the first argument.
+  target: {effect: none, operands: [{arguments: [{argument: 0}, {argument: observation}]}, {message: label}]}

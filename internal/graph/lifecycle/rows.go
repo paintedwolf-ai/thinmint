@@ -14,6 +14,8 @@ const maxRows = 256
 func (e *reader) addRows(t *Test, f *found) {
 	var listed []Row
 	var products [][]Row
+	var made []syntax.Node
+	seenGenerated := false
 	for _, loop := range f.loops {
 		rows, ok := e.loopRows(loop)
 		if !ok {
@@ -24,6 +26,20 @@ func (e *reader) addRows(t *Test, f *found) {
 	}
 	for _, r := range f.sources() {
 		if r.row == nil || r.row.Rows == nil && !r.unknownField("rows") {
+			continue
+		}
+		if r.row.Rows != nil && r.row.Rows.Source == "generated" {
+			if seenGenerated {
+				f.unreadRows(t, r.at)
+				return
+			}
+			got, ok := generatedRows(e, r)
+			if !ok {
+				f.unreadRows(t, r.at)
+				return
+			}
+			seenGenerated = true
+			made = append(made, got...)
 			continue
 		}
 		rows, ok := e.sourceRows(r.role, r.params, f)
@@ -45,6 +61,15 @@ func (e *reader) addRows(t *Test, f *found) {
 		f.unreadRows(t, f.decl)
 		return
 	}
+	if len(made) > 0 && len(rows) > 0 {
+		for _, p := range rowTargets(rows) {
+			if slices.Contains(made, p) {
+				f.unreadRows(t, f.decl)
+				return
+			}
+		}
+	}
+	f.made = made
 	t.Rows = rows
 }
 
@@ -52,6 +77,7 @@ func (e *reader) addRows(t *Test, f *found) {
 type sourced struct {
 	role
 	params []syntax.Node
+	around bool // it stands on a class or suite around the test
 }
 
 // sources lists the roles that can supply rows, those of the scopes first. The
@@ -66,12 +92,12 @@ func (f *found) sources() []sourced {
 		}
 		for _, c := range s.family() {
 			for _, r := range c.rows {
-				out = append(out, sourced{r, params})
+				out = append(out, sourced{r, params, true})
 			}
 		}
 	}
 	for _, r := range append([]role{f.role}, f.others...) {
-		out = append(out, sourced{r, own})
+		out = append(out, sourced{r, own, false})
 	}
 	return out
 }
@@ -169,6 +195,42 @@ func (e *reader) sourceRows(r role, params []syntax.Node, f *found) ([]Row, bool
 		return e.textRows(r, params)
 	case "member":
 		return e.memberRows(r, params, f)
+	}
+	return nil, false
+}
+
+// generatedRows lists the parameters that the framework fills with values it makes.
+// Unmodeled binding shapes (such as right-aligned positional strategies, mixed
+// positional/keyword calls, defaulted/variadic parameters, or incompatible
+// positional-only/keyword-only separators) conservatively return false so rows
+// remain unknown.
+func generatedRows(e *reader, r sourced) ([]syntax.Node, bool) {
+	if r.around || r.unknownField("rows") || r.row.Rows.Source != "generated" || len(r.row.Rows.At) != 1 {
+		return nil, false
+	}
+	values, ok := e.rest(r.at, r.row.Takes, r.row.Rows.At[0])
+	if !ok || len(values) == 0 || slices.ContainsFunc(r.params, func(p syntax.Node) bool { return p.One(syntax.PartDefault).Valid() }) {
+		return nil, false
+	}
+	varies := func(p syntax.Node) bool { return p.Attr(syntax.AttrVariadic) != "" }
+	switch r.row.Rows.Reach {
+	case "position":
+		labeled := func(v syntax.Node) bool { return v.Parent().Kind() == syntax.Argument && v.Parent().Label() != "" }
+		restricted := func(p syntax.Node) bool {
+			by := p.Attr(syntax.AttrBy)
+			return varies(p) || by == "name" || by == "position"
+		}
+		return r.params, len(values) == len(r.params) && !slices.ContainsFunc(r.params, restricted) && !slices.ContainsFunc(values, labeled)
+	case "names":
+		var out []syntax.Node
+		for _, v := range values {
+			p := parameterNamed(r.params, v.Parent().Label())
+			if !p.Valid() || varies(p) || p.Attr(syntax.AttrBy) == "position" || slices.Contains(out, p) {
+				return nil, false
+			}
+			out = append(out, p)
+		}
+		return out, true
 	}
 	return nil, false
 }

@@ -167,7 +167,7 @@ kinds:
     parts:
       annotations: {leading: [decorator]}
       type_parameters: {use: type_parameters}
-      parameters: {in: [{field: parameters}, {child: [_parameter]}]}
+      parameters: {field: parameters}
       result: {field: return_type}
       body: {field: body}
   class_definition:
@@ -188,7 +188,11 @@ kinds:
         - {when: [{of: {item: true}, kind: [subscript]}], is: type, parts: {name: {in: [{item: true}, {field: value}]}, arguments: {every: {in: [{item: true}, {field: subscript}]}, is: type, parts: {name: {item: true}}}}}
         - {is: type, parts: {name: {item: true}}}
       members: {in: [{field: body}, {child: [_statement]}]}
-  parameters: {opaque: a function reads its parameters}
+  parameters:
+    cases:
+    - {when: [{has: {child: [keyword_separator, positional_separator, list_splat_pattern]}}], escape: python_parameters}
+    - {when: [{has: {in: [{child: [typed_parameter]}, {child: [list_splat_pattern]}]}}], escape: python_parameters}
+    - {child: [_parameter]}
   lambda_parameters: {opaque: a lambda reads its parameters}
   typed_parameter:
     cases:

@@ -48,7 +48,7 @@ func (e *engine) assemble(f *found) *Test {
 	t.rely(f.mark.assumed)
 	t.rely(e.gather(func() { e.addRows(t, f) }))
 	in := &inputs{engine: e, scopes: scopes, test: t, taken: map[syntax.Node][]Input{}, gaps: &t.Gaps}
-	supplied := rowTargets(t.Rows)
+	supplied := append(rowTargets(t.Rows), f.made...)
 	for _, p := range supplied {
 		in.rows = append(in.rows, parameterName(p))
 	}
@@ -64,6 +64,9 @@ func (e *engine) assemble(f *found) *Test {
 		supplied = append(supplied, i.Target)
 	}
 	t.Inputs = append(t.Inputs, filled...)
+	for _, p := range f.made {
+		t.Inputs = append(t.Inputs, Input{Target: p, Name: parameterName(p), Through: "parameter"})
+	}
 	in.noRows = f.noRows
 	t.Inputs = append(t.Inputs, in.of(f.body, f.role, supplied)...)
 	in.noRows = false

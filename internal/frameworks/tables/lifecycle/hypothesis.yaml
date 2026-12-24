@@ -1,0 +1,24 @@
+# Hypothesis 6.177.3, core.py and _settings.py. It runs the test with values that it makes.
+# Strategies by position fill the last parameters. No word says so, and with fewer of them
+# than parameters the rows are unknown. On a class @given is an error.
+framework: hypothesis
+surfaces: [py]
+bind:
+- import: hypothesis
+names:
+  given:
+    by: annotation
+    modifies: [rows]
+    rows: {source: generated, at: labeled, reach: names}
+    options:
+    - {at: {argument: 0}, not: [], then: {rows: {source: generated, at: rest, reach: position}}}
+  # One more run, with values that the generated ones could have too.
+  example: {by: annotation, modifies: [tag]}
+  seed: {by: annotation, modifies: [tag]}
+  # Without the phase generate the test runs only for its examples. Settings to start from
+  # can leave it out too.
+  settings:
+    by: annotation
+    modifies: [tag]
+    options:
+    - {at: [{argument: phases}, {argument: 0}, {argument: parent}], not: [], then: {modifies: [skip], skip_when: unknown}}
