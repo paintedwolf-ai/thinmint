@@ -86,6 +86,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			measured = append(measured, s.Name)
 		}
 	}
+	factSurfaces, factReasons := factEligibility(measured, conventions)
 	rep := &ExampleTestReport{Facts: map[string][]string{}, Waiting: map[string]int{}}
 	holds := func(a *arena, surface string) func(string, []any) query.Truth {
 		return func(name string, args []any) query.Truth {
@@ -122,6 +123,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 		surfControl := map[string]bool{}
 		shown := map[string]bool{} // the surface has an example
 		wrong := map[string]bool{} // an example there failed
+		_, unsupported := p.RuleSurfaceSupport(rule.ID, measured, factSurfaces, factReasons)
 		for _, ex := range rule.Examples {
 			switch ex.Expect {
 			case "match":
@@ -153,6 +155,10 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			shown[ex.Surface] = true
 			if !slices.Contains(measured, ex.Surface) {
 				fail("invalid_surface", fmt.Sprintf("unknown surface %q", ex.Surface))
+				continue
+			}
+			if why := unsupported[ex.Surface]; why != "" {
+				fail("unsupported_surface", why)
 				continue
 			}
 
@@ -467,7 +473,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 		// A bundled rule answers for every surface, a rule of a user for those
 		// that its examples name.
 		for _, surface := range cov.Missing {
-			if rule.Unsupported[surface] != "" && !wrong[surface] {
+			if unsupported[surface] != "" && !wrong[surface] {
 				continue
 			}
 			if o.RequireSurfaces || o.RequireExamples && cov.HasMatch && cov.HasControl && shown[surface] {

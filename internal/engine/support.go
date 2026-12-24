@@ -8,6 +8,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
 // Support says which languages thinmint reads and which rules work in each. A
@@ -27,6 +28,135 @@ type LanguageSupport struct {
 type RuleSupport struct {
 	ID, Title string
 	Reasons   map[string]string // by language, why the rule does not work there; no entry if it does
+}
+
+// factEligibility derives per-fact surface availability and exclusion reasons
+// from the registered framework tables and syntax mappings.
+func factEligibility(surfaces []string, set *frameworks.Set) (map[string][]string, map[string]map[string]string) {
+	if set == nil {
+		set = frameworks.Builtin()
+	}
+	var checkRow func(r *frameworks.CheckRow, t *frameworks.Table, pred func(*frameworks.CheckRow, *frameworks.Table) bool) bool
+	checkRow = func(r *frameworks.CheckRow, t *frameworks.Table, pred func(*frameworks.CheckRow, *frameworks.Table) bool) bool {
+		if r == nil {
+			return false
+		}
+		if pred(r, t) {
+			return true
+		}
+		for _, opt := range r.Options {
+			if checkRow(opt.Row(), t, pred) {
+				return true
+			}
+		}
+		return false
+	}
+	hasRow := func(surface string, pred func(*frameworks.CheckRow, *frameworks.Table) bool) bool {
+		for _, t := range set.Tables() {
+			if !slices.Contains(t.Surfaces, surface) {
+				continue
+			}
+			for _, rows := range t.Checks {
+				for _, r := range rows {
+					if checkRow(r, t, pred) {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	}
+	hasResultOperand := func(r *frameworks.CheckRow) bool {
+		return slices.ContainsFunc(r.Operands, func(op frameworks.Operand) bool {
+			return op.Role == frameworks.AsResult
+		})
+	}
+	type capability struct {
+		keys   []string
+		reason string
+		holds  func(surface string) bool
+	}
+	caps := []capability{
+		{
+			keys:   []string{"mock_setup"},
+			reason: "no modeled double configures a direct return value",
+			holds: func(s string) bool {
+				return hasRow(s, func(r *frameworks.CheckRow, _ *frameworks.Table) bool {
+					return r.Sets == "value" && hasResultOperand(r)
+				})
+			},
+		},
+		{
+			keys:   []string{"double_derived"},
+			reason: "no modeled double creates unconfigured members automatically",
+			holds: func(s string) bool {
+				return hasRow(s, func(r *frameworks.CheckRow, _ *frameworks.Table) bool {
+					return r.Members != ""
+				})
+			},
+		},
+		{
+			keys:   []string{"field:patches", "replaces"},
+			reason: "no modeled patch operation replaces a binding",
+			holds: func(s string) bool {
+				return hasRow(s, func(r *frameworks.CheckRow, _ *frameworks.Table) bool {
+					return r.Replaces != nil
+				})
+			},
+		},
+		{
+			keys:   []string{"truncating_loop"},
+			reason: "no modeled truncating iterator",
+			holds: func(s string) bool {
+				return hasRow(s, func(r *frameworks.CheckRow, _ *frameworks.Table) bool {
+					return r.Iterates == "shortest"
+				})
+			},
+		},
+		{
+			keys:   []string{"region_kind:handler"},
+			reason: "no modeled exception handler syntax",
+			holds: func(s string) bool {
+				return syntax.HasKind(s, syntax.Handler)
+			},
+		},
+		{
+			keys:   []string{"exit_caught"},
+			reason: "no modeled throwing check or exception handler",
+			holds: func(s string) bool {
+				return syntax.HasKind(s, syntax.Handler) && hasRow(s, func(r *frameworks.CheckRow, t *frameworks.Table) bool {
+					return r.Throws != "" || t.Throws != "" || r.Failure == "throw"
+				})
+			},
+		},
+		{
+			keys:   []string{"establishes:type"},
+			reason: "no modeled dynamic type check",
+			holds: func(s string) bool {
+				return hasRow(s, func(r *frameworks.CheckRow, _ *frameworks.Table) bool {
+					return r.Kind == "type"
+				}) || syntax.HasAttrValue(s, "operator", "typeof") || syntax.HasAttrValue(s, "operator", "instanceof")
+			},
+		},
+	}
+	factSurfaces := make(map[string][]string, len(caps)+1)
+	factReasons := make(map[string]map[string]string, len(caps)+1)
+	for _, cap := range caps {
+		var ok []string
+		reasons := map[string]string{}
+		for _, s := range surfaces {
+			if cap.holds(s) {
+				ok = append(ok, s)
+			} else {
+				reasons[s] = cap.reason
+			}
+		}
+		for _, k := range cap.keys {
+			factSurfaces[k] = ok
+			factReasons[k] = reasons
+		}
+	}
+	return factSurfaces, factReasons
 }
 
 // MeasureSupport runs the examples of every rule in p.
@@ -68,17 +198,21 @@ func MeasureSupport(p *query.Plan, set *frameworks.Set) (*Support, error) {
 		return strings.Compare(a.DisplayName, b.DisplayName)
 	})
 	titles := map[string]string{}
-	unsupported := map[string]map[string]string{}
 	for _, r := range p.Rules {
 		titles[r.ID] = r.Title
-		if len(r.Unsupported) > 0 {
-			unsupported[r.ID] = r.Unsupported
+	}
+	var measured []string
+	for _, l := range out.Languages {
+		if l.Unsupported == "" {
+			measured = append(measured, l.Name)
 		}
 	}
+	factSurfaces, factReasons := factEligibility(measured, set)
 	for _, c := range rep.Coverage {
 		r := RuleSupport{ID: c.RuleID, Title: titles[c.RuleID], Reasons: map[string]string{}}
+		_, unsupported := p.RuleSurfaceSupport(c.RuleID, measured, factSurfaces, factReasons)
 		for _, surface := range c.Missing {
-			if why := unsupported[c.RuleID][surface]; why != "" {
+			if why := unsupported[surface]; why != "" {
 				r.Reasons[surface] = why
 			} else {
 				r.Reasons[surface] = "its examples do not show it"

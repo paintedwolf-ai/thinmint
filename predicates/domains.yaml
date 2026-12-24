@@ -90,13 +90,11 @@ predicates:
               where:
                 all:
                 - fact: [compatible_failure, op1, c]
-                - any:
-                  - fact: [multi_failure_exit, op1]
-                  - exists:
-                      from: r.operations
-                      as: op2
-                      where:
-                        all:
-                        - fact: [compatible_failure, op2, c]
-                        - not:
-                            fact: [same, op1, op2]
+                - exists:
+                    from: r.operations
+                    as: op2
+                    where:
+                      all:
+                      - fact: [compatible_failure, op2, c]
+                      - not:
+                          fact: [same, op1, op2]
