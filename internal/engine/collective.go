@@ -10,6 +10,9 @@ import (
 
 // Include every static row before applying path or revision selection.
 func (r *Report) compareRows(p *query.Plan, ids *identities, tests []*graph.Test, groups map[*graph.Test]*Group) {
+	if !p.UsesScope("table") {
+		return
+	}
 	rows := map[graph.Span][]*graph.Test{}
 	for _, t := range tests {
 		if len(t.Parameters) > 0 {
@@ -50,6 +53,9 @@ func (r *Report) compareRows(p *query.Plan, ids *identities, tests []*graph.Test
 // compareFamilies evaluates family rules over cases of one operation in one
 // file.
 func (r *Report) compareFamilies(p *query.Plan, ids *identities, families map[string][]*graph.Test, groups map[*graph.Test]*Group) {
+	if !p.UsesScope("family") {
+		return
+	}
 	for _, key := range slices.Sorted(maps.Keys(families)) {
 		tests := families[key]
 		if len(tests) < 2 {

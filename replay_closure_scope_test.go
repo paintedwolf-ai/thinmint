@@ -244,3 +244,57 @@ def test_other():
 		}
 	}
 }
+
+// The owner hands a guard to unknown code. A later call using the guard may
+// reject an empty replacement, but only if the result reaches that call.
+func TestReplayThroughRegisteredCallback(t *testing.T) {
+	report := scanAllRules(t, map[string]string{
+		"filter.go": `package sample
+import "example.org/registry"
+type filter struct { check func(string) }
+func register(check func(string)) filter {
+	registry.Save(check)
+	return filter{check}
+}
+func apply(f filter, s string) { f.check(s) }
+func render(s string) string { return s + "!" }
+`,
+		"filter_test.go": `package sample
+import ("strings"; "testing")
+func TestRender(t *testing.T) {
+	f := register(func(s string) { if s == "" { panic("empty") } })
+	t.Run("checked", func(t *testing.T) {
+		out := render("a")
+		apply(f, out)
+		if strings.Contains(out, "bad") { t.Fatal() }
+	})
+	t.Run("unrelated", func(t *testing.T) {
+		out := render("a")
+		apply(f, "ok")
+		if strings.Contains(out, "bad") { t.Fatal() }
+	})
+}
+`,
+	})
+	if report.Run.Truncated != 0 {
+		t.Fatalf("truncated scan: %d", report.Run.Truncated)
+	}
+	for _, name := range []string{"TestRender/checked", "TestRender/unrelated"} {
+		if d := requireDiagnostic(t, report, name); d.Skipped || d.Checks == 0 {
+			t.Fatalf("missing exclusion in %s", name)
+		}
+		found := false
+		for _, f := range findingsForTest(report, name) {
+			if f.Rule.ID != "T306" {
+				continue
+			}
+			found = true
+			if w := f.Witness; w == nil || !w.Validated || w.Type != "text" || w.Value != "" {
+				t.Errorf("%s: unexpected witness %+v", name, w)
+			}
+		}
+		if found != (name == "TestRender/unrelated") {
+			t.Errorf("%s: empty output admitted=%v", name, found)
+		}
+	}
+}

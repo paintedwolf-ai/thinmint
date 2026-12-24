@@ -6,7 +6,7 @@ Consider a function that returns its first argument unchanged and increments the
 
 ## Query vocabulary
 
-Rules read a summary through the operation. `op.returned` is the returned expression of a complete summary. `returned_expression(op, value)` compares it with a value. `op.effects` lists writes with the source site and affected binding. Checks inside a helper appear in `test.checks`. A write recorded by a complete summary supports `accepts_effect(test, op, omit_write)`.
+Rules read a summary through the operation. `op.returned` is the returned expression of a complete summary. `returned_expression(op, value)` compares it with a value. `op.effects` lists writes with the source site and affected binding. Checks inside a helper appear in `test.checks`. Use `observes_effect(check, op)` to ask whether a check reads state changed by the call. A check of the return value alone cannot establish that the write happened.
 
 Use the [operator reference](operators.md) for the typed YAML and JSON syntax. Check completeness before interpreting an empty set. A complete structural summary can still receive an unknown argument. It does not establish the runtime value of that argument or imply that an operation is pure.
 

@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -229,8 +230,13 @@ func (b *branching) arm(arm syntax.Node, guard, otherwise *graph.Value, certain 
 		// What a check states does not depend on a path that leads to it.
 		b.now.paths = []path{{}}
 		unknowns, limits := len(b.test.Unknowns), slices.Clone(b.test.Cost.Limits)
+		prior := maps.Clone(b.reached)
 		defer func() {
-			b.out, b.now, b.test.Unknowns, b.test.Cost.Limits = b.out[:from], flow{env: b.now.env.push()}, b.test.Unknowns[:unknowns], limits
+			b.out, b.now = b.out[:from], flow{env: b.now.env.push()}
+			b.test.TruncateUnknowns(unknowns)
+			b.test.Cost.Limits, b.reached = limits, prior
+			// The speculative arm still spent work and read nodes.
+			b.stoppedReading()
 		}()
 	}
 	region := b.in("branch", arm, true, func() {

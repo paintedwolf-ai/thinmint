@@ -612,13 +612,13 @@ func TestUnfollowedHandleCallRecordedOnce(t *testing.T) {
 }
 
 // A check on the values of a row that is not known has an unknown operand, and
-// what holds for every row is not known either.
+// cannot establish a family of cases with distinct inputs.
 func TestCheckOnRowsThatAreNotKnown(t *testing.T) {
 	plan := *pairPlan(t)
 	for name, c := range map[string]struct {
-		rows  string
-		known bool
-		every string // whether one response passes every row (T308)
+		rows   string
+		known  bool
+		family string
 	}{
 		"constant rows":     {"{in: 1, most: 9}, {in: 2, most: 8}", true, "match"},
 		"a row with a call": {"{in: 1, most: 9}, {in: 2, most: total(7)}", false, "no_evaluated_targets"}, // a family has only cases with known inputs
@@ -642,8 +642,8 @@ func TestCheckOnRowsThatAreNotKnown(t *testing.T) {
 		if checks == 0 {
 			t.Errorf("%s: no check", name)
 		}
-		if got, detail, r := answer(plan, pair{Surface: "go", Rule: "T308"}, &pairCase{Expect: []string{c.every}, files: files}); got != c.every {
-			t.Errorf("%s: T308 says %s, want %s: %s [%s]", name, got, c.every, detail, r.reasons())
+		if got, detail, r := answer(plan, pair{Surface: "go", Rule: "varied_cases"}, &pairCase{Expect: []string{c.family}, files: files}); got != c.family {
+			t.Errorf("%s: varied_cases says %s, want %s: %s [%s]", name, got, c.family, detail, r.reasons())
 		}
 	}
 }
