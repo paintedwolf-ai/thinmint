@@ -206,7 +206,7 @@ func (p *Program) BoundReceiver(b Binding) (syntax.Node, []Assumption) {
 		n := d.value.One(syntax.PartObject)
 		if n.Valid() && n.Kind() == syntax.Name {
 			id := q.identity(n)
-			if id.Outcome == Definite && stable(id.Binding) != nil {
+			if id.Outcome == Definite && id.Decl.Kind() != syntax.Class && stable(id.Binding) != nil {
 				return n, q.relied.Items()
 			}
 		}
