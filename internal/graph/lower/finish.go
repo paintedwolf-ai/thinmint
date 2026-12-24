@@ -28,7 +28,7 @@ func (w *state) finish() {
 		paths[i].known = nil
 	}
 	h := &histories{both: map[*event]told{}}
-	for _, p := range (merging{&w.ways}).merge(flow{paths, nil}).paths {
+	for _, p := range (&merging{ways: &w.ways}).merge(flow{paths, nil}).paths {
 		w.test.Paths = append(w.test.Paths, h.facts(p))
 	}
 	if h.full {
