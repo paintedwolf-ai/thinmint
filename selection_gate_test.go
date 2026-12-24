@@ -684,7 +684,7 @@ def test_clean():
 		}
 	})
 
-	t.Run("changed_typescript_alone_blocks_gate", func(t *testing.T) {
+	t.Run("changed_typescript_alone_in_mixed_repo_scopes_without_failing_gate", func(t *testing.T) {
 		repo, rules := gateRepository(t, map[string]string{
 			"ok_test.go":      cleanGoTest,
 			"web/app.test.ts": tsTest,
@@ -692,16 +692,117 @@ def test_clean():
 		writeGateFiles(t, repo, map[string]string{
 			"web/app.test.ts": tsTestEdited,
 		})
-		code, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--gate", "--rules-file", rules, "--format", "json", ".")
-		if code != 2 {
-			t.Fatalf("exit %d, want 2\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
+		for _, target := range []struct {
+			label string
+			args  []string
+		}{
+			{"explicit_dot", []string{"."}},
+			{"implicit_root", nil},
+		} {
+			t.Run(target.label, func(t *testing.T) {
+				args := append([]string{"scan", "--changed", "HEAD", "--gate", "--rules-file", rules, "--format", "json"}, target.args...)
+				code, out, stderr := runBinary(t, bin, repo, args...)
+				if code != 0 {
+					t.Fatalf("exit %d, want 0\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
+				}
+				r := decodeGateReport(t, out)
+				if r.Run.Tests != 0 || len(r.Run.UnanalyzedPaths) != 0 {
+					t.Fatalf("expected tests=0 and 0 unanalyzed paths, got tests=%d unanalyzed=%+v", r.Run.Tests, r.Run.UnanalyzedPaths)
+				}
+				if len(r.Run.Unsupported) != 1 || r.Run.Unsupported[0].Language != "ts" || r.Run.Unsupported[0].Files != 1 {
+					t.Fatalf("expected 1 changed ts file in run.unsupported, got %+v", r.Run.Unsupported)
+				}
+				if !strings.Contains(stderr, "no supported tests selected") {
+					t.Fatalf("expected stderr to disclose zero selected tests, got:\n%s", stderr)
+				}
+				mdArgs := append([]string{"scan", "--changed", "HEAD", "--gate", "--rules-file", rules, "--format", "markdown"}, target.args...)
+				mdCode, mdOut, mdErr := runBinary(t, bin, repo, mdArgs...)
+				if mdCode != 0 {
+					t.Fatalf("markdown exit %d, want 0\nstderr:\n%s", mdCode, mdErr)
+				}
+				if !strings.Contains(mdOut, "Gate: **no supported tests selected**") || strings.Contains(mdOut, "**passed**") {
+					t.Fatalf("markdown must not present zero selected tests as a passed gate:\n%s", mdOut)
+				}
+			})
 		}
-		r := decodeGateReport(t, out)
-		if !hasUnanalyzed(r, ".") {
-			t.Fatalf("expected '.' in unanalyzed_paths when diff is entirely outside supported languages, got %+v", r.Run.UnanalyzedPaths)
+	})
+
+	t.Run("changed_production_only_plus_typescript_in_mixed_repo_passes_gate", func(t *testing.T) {
+		repo, rules := gateRepository(t, map[string]string{
+			"ok_test.go":      cleanGoTest,
+			"unused.go":       "package demo\n\nfunc unused() int { return 1 }\n",
+			"web/app.test.ts": tsTest,
+		})
+		writeGateFiles(t, repo, map[string]string{
+			"unused.go":       "package demo\n\nfunc unused() int { return 2 }\n",
+			"web/app.test.ts": tsTestEdited,
+		})
+		for _, target := range [][]string{{"."}, nil} {
+			args := append([]string{"scan", "--changed", "HEAD", "--gate", "--rules-file", rules, "--format", "json"}, target...)
+			code, out, stderr := runBinary(t, bin, repo, args...)
+			if code != 0 {
+				t.Fatalf("target=%v exit %d, want 0\nstderr:\n%s\nstdout:\n%s", target, code, stderr, out)
+			}
+			r := decodeGateReport(t, out)
+			if r.Run.Tests != 0 || len(r.Run.UnanalyzedPaths) != 0 {
+				t.Fatalf("target=%v got tests=%d unanalyzed=%+v", target, r.Run.Tests, r.Run.UnanalyzedPaths)
+			}
+			if len(r.Run.Unsupported) != 1 || r.Run.Unsupported[0].Language != "ts" || r.Run.Unsupported[0].Files != 1 {
+				t.Fatalf("target=%v expected 1 changed ts file in run.unsupported, got %+v", target, r.Run.Unsupported)
+			}
 		}
-		if len(r.Run.Unsupported) != 1 || r.Run.Unsupported[0].Language != "ts" {
-			t.Fatalf("expected ts in run.unsupported, got %+v", r.Run.Unsupported)
+	})
+
+	t.Run("changed_readme_only_in_mixed_repo_passes_gate", func(t *testing.T) {
+		repo, rules := gateRepository(t, map[string]string{
+			"ok_test.go":      cleanGoTest,
+			"README.md":       "# demo\n",
+			"web/app.test.ts": tsTest,
+		})
+		writeGateFiles(t, repo, map[string]string{
+			"README.md": "# demo updated\n",
+		})
+		for _, target := range [][]string{{"."}, nil} {
+			args := append([]string{"scan", "--changed", "HEAD", "--gate", "--rules-file", rules, "--format", "json"}, target...)
+			code, out, stderr := runBinary(t, bin, repo, args...)
+			if code != 0 {
+				t.Fatalf("target=%v exit %d, want 0\nstderr:\n%s\nstdout:\n%s", target, code, stderr, out)
+			}
+			r := decodeGateReport(t, out)
+			if r.Run.Tests != 0 || len(r.Run.UnanalyzedPaths) != 0 || len(r.Run.Unsupported) != 0 {
+				t.Fatalf("target=%v got tests=%d unanalyzed=%+v unsupported=%+v", target, r.Run.Tests, r.Run.UnanalyzedPaths, r.Run.Unsupported)
+			}
+		}
+	})
+
+	t.Run("wholly_unsupported_checkout_and_directory_block_gate", func(t *testing.T) {
+		repo, rules := gateRepository(t, map[string]string{
+			"web/app.test.ts": tsTest,
+		})
+		writeGateFiles(t, repo, map[string]string{
+			"web/app.test.ts": tsTestEdited,
+		})
+		for _, tc := range []struct {
+			name     string
+			args     []string
+			wantPath string
+		}{
+			{"whole_explicit_dot", []string{"scan", "--gate", "--rules-file", rules, "--format", "json", "."}, "."},
+			{"whole_implicit_root", []string{"scan", "--gate", "--rules-file", rules, "--format", "json"}, "."},
+			{"changed_explicit_dot", []string{"scan", "--changed", "HEAD", "--gate", "--rules-file", rules, "--format", "json", "."}, "."},
+			{"changed_implicit_root", []string{"scan", "--changed", "HEAD", "--gate", "--rules-file", rules, "--format", "json"}, "."},
+			{"named_unsupported_dir", []string{"scan", "--gate", "--rules-file", rules, "--format", "json", "web"}, "web"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				code, out, stderr := runBinary(t, bin, repo, tc.args...)
+				if code != 2 {
+					t.Fatalf("exit %d, want 2\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
+				}
+				r := decodeGateReport(t, out)
+				if !hasUnanalyzed(r, tc.wantPath) {
+					t.Fatalf("expected %q in unanalyzed_paths, got %+v", tc.wantPath, r.Run.UnanalyzedPaths)
+				}
+			})
 		}
 	})
 

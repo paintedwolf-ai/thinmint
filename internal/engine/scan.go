@@ -131,7 +131,6 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 		}
 	}
 	r.analyzeFiles(p, o, current, old)
-	current.nothingAnalyzed(&r.Run, old)
 	r.Run.recordErrors(current, old)
 	r.sortGroups(o)
 	slices.SortFunc(r.Resolved, func(a, b ResolvedFinding) int {

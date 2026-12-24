@@ -58,26 +58,6 @@ func (r *Run) NotSupported() []string {
 	return out
 }
 
-// nothingAnalyzed adds the whole request to the paths that were not analyzed, if
-// only files of languages that are not supported yet could hold a test in it.
-func (s *snapshot) nothingAnalyzed(run *Run, old *snapshot) {
-	files := 0
-	for _, u := range run.Unsupported {
-		files += u.Files
-	}
-	if files == 0 || run.Tests > 0 || len(run.Errors) > 0 || len(run.UnanalyzedPaths) > 0 {
-		return
-	}
-	for path, c := range s.code {
-		if (c.Tests || !c.Known) && s.selected[path] && !s.unchanged(old, path) {
-			return
-		}
-	}
-	u := Unanalyzed{Path: ".", Reason: unsupportedReason(files)}
-	run.UnanalyzedPaths = append(run.UnanalyzedPaths, u)
-	run.Warnings = append(run.Warnings, u.String())
-}
-
 func (u Unanalyzed) String() string { return u.Path + ": not analyzed: " + u.Reason }
 
 func sortedSet(items []string) []string {
@@ -144,6 +124,7 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) {
 // name contributed, so one productive path cannot hide an empty one.
 type selection struct {
 	set      *frameworks.Set
+	implicit bool // repo root "." added implicitly when no paths were named
 	names    []string
 	coverage map[string]*coverage
 	// modes holds the index mode of named files and of nonregular entries.
@@ -271,7 +252,9 @@ func (s *selection) settle(root checkout, parsed func(string) bool) error {
 			return err
 		}
 		if reason == "" {
-			s.empty = append(s.empty, name)
+			if !s.implicit {
+				s.empty = append(s.empty, name)
+			}
 		} else {
 			s.unanalyzed = append(s.unanalyzed, Unanalyzed{Path: name, Reason: reason})
 		}

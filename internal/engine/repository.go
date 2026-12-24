@@ -185,7 +185,13 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 	if conventions == nil {
 		conventions = frameworks.Builtin()
 	}
-	named := newSelection(paths)
+	var named *selection
+	if rev == "" && len(paths) == 0 {
+		named = newSelection([]string{"."})
+		named.implicit = true
+	} else {
+		named = newSelection(paths)
+	}
 	named.set = conventions
 	s.named = named
 	type file struct {
