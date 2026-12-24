@@ -158,7 +158,8 @@ func (c call) perform() *graph.Value {
 		return v
 	}
 	known := c.about[c.callee]
-	if callee := c.at.One(syntax.PartCallee); known.runs == nil && !known.class.Valid() && callee.Valid() {
+	callee := c.at.One(syntax.PartCallee)
+	if known.runs == nil && !known.class.Valid() && callee.Valid() {
 		if fns, complete, _ := c.Functions(callee); complete && len(fns) == 1 && !c.replacedByAnnotation(fns[0]) {
 			known.runs = &closure{node: fns[0], up: c.frameAround(fns[0]), self: c.receiver}
 		}
@@ -167,8 +168,16 @@ func (c call) perform() *graph.Value {
 	case known.runs != nil && c.replaced && !functionAround(known.runs.node.Parent()).Valid():
 		return c.unresolved("a double may answer this call")
 	case known.runs != nil:
+		// A method called by a stored name keeps its receiver from selection.
+		fn := known.runs
+		if callee.Valid() && callee.Kind() == syntax.Name && fn.node.One(syntax.PartReceiver).Valid() {
+			c.receiver = fn.self
+			if c.receiver == nil && slices.ContainsFunc(c.summary(fn.node).changes, func(x changing) bool { return x.of == itself }) {
+				c.unknown(unknown{reason: "the receiver of a method that can write", at: c.at, extent: graph.DeclarationExtent})
+			}
+		}
 		from := len(c.test.Operations)
-		v := c.apply(known.runs)
+		v := c.apply(fn)
 		c.mayBeReplaced(c.test.Operations[from:])
 		return v
 	case known.class.Valid():
