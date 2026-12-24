@@ -27,7 +27,8 @@ type summary struct {
 	changes   []changing        // what is in other values
 	open      bool              // it makes a call that is not resolved
 	hides     bool              // it may change more than what is listed
-	deep      bool              // summarization reached maxDepth
+	output    outputKind
+	deep      bool // summarization reached maxDepth
 	thrown    []thrown
 	relies    resolve.Assumptions
 }
@@ -179,6 +180,7 @@ func (b *summarizer) include(s *summary) {
 	b.out.callsBack, b.out.hides = b.out.callsBack || s.callsBack, b.out.hides || s.hides
 	b.out.throws, b.out.open = b.out.throws || s.throws, b.out.open || s.open
 	b.out.deep = b.out.deep || s.deep
+	b.out.output = max(b.out.output, s.output)
 	b.out.relies.Add(s.relies.Items()...)
 	if s.recovery != noRecovery && b.out.recovery == noRecovery {
 		b.out.recovery = nestedRecovery
@@ -303,6 +305,9 @@ func (b *summarizer) row(e checks.Expression) {
 		b.unclear()
 	}
 	for _, s := range e.Steps {
+		if s.Row.Effect == "output" {
+			b.out.output = max(b.out.output, outputOf(s))
+		}
 		if s.Row.Failure == "throw" && b.production(b.fn) {
 			switch s.Row.Effect {
 			case "failure":

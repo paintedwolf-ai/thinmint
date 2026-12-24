@@ -10,6 +10,9 @@ func TestCapturedOutput(t *testing.T) {
 	const printed = "if work() != 2:\n        print('wrong')"
 	const redirected = "buf = StringIO()\n    if work() != 2:\n        print('wrong', file=buf)\n    assert buf.getvalue() == ''"
 	const throughOptions = "buf = StringIO()\n    options = {'file': buf}\n    if work() != 2:\n        print('wrong', **options)\n    assert buf.getvalue() == ''"
+	const emit = "def emit():\n    print('wrong')\n\ndef report():\n    emit()\n\n"
+	const whenWrong = "work() == 2 or report()"
+	const throughHelper = "from io import StringIO\n\ndef emit(buf):\n    print('wrong', file=buf)\n\n"
 	const local = "@pytest.fixture\ndef capsys():\n    return 1\n\n"
 	for _, tc := range []struct {
 		name, fixture, definition, body, want, check string
@@ -25,6 +28,12 @@ func TestCapturedOutput(t *testing.T) {
 		{"available", "capsysbinary", "", printed, "clear", ""},
 		{"redirected", "", "from io import StringIO\n", redirected, "unknown", "equal"},
 		{"destination in options", "", "from io import StringIO\n", throughOptions, "unknown", "equal"},
+		{"ordinary helper", "", emit, whenWrong, "match", "inert"},
+		{"captured helper", "capsys", emit, whenWrong + "\n    assert capsys.readouterr().out == ''", "unknown", "equal"},
+		{"redirected helper", "", throughHelper, "buf = StringIO()\n    work() != 2 and emit(buf)\n    assert buf.getvalue() == ''", "unknown", "equal"},
+		{"local assignment", "capsys", "def mark():\n    flag = True\n", "work() != 2 and mark()", "match", "inert"},
+		{"global assignment", "", "flag = False\ndef mark():\n    global flag\n    flag = True\n", "work() != 2 and mark()\n    assert not flag", "clear", "falsy"},
+		{"argument write", "", "def mark(a):\n    a[0] = True\n", "a = [False]\n    work() != 2 and mark(a)\n    assert not a[0]", "clear", "falsy"},
 		{"unrelated comparison", "capsys", "", "work() == 2", "match", "inert"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

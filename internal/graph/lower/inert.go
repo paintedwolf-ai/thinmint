@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
@@ -49,7 +50,7 @@ func (w chooser) onlyChooses(n syntax.Node) (first syntax.Node, only verdict) {
 }
 
 // harmlessCall says that a call only writes something, or runs a function that
-// neither checks nor throws.
+// has no modeled effect that can decide the test.
 func (w chooser) harmlessCall(n syntax.Node) verdict {
 	if _, ok := w.asRow(n); ok {
 		if w.writes(n) {
@@ -75,10 +76,34 @@ func (w chooser) harmless(fn syntax.Node) verdict {
 	switch {
 	case s.acts == yes || s.throws || s.generates || fn.Has(syntax.IsAsync):
 		return no
-	case s.acts == perhaps:
+	case len(s.writes) != 0 || len(s.changes) != 0 || s.output == redirectedOutput:
+		return no
+	case s.output == standardOutput && len(w.streams) != 0:
+		return no
+	case s.acts == perhaps || s.open || s.hides:
 		return perhaps
 	}
 	return yes
+}
+
+// A helper may write to several streams. Any redirection dominates
+// standard output, which matters only when a stream is captured.
+type outputKind uint8
+
+const (
+	noStream outputKind = iota
+	standardOutput
+	redirectedOutput
+)
+
+func outputOf(s checks.Step) outputKind {
+	if s.Row.Stream == "redirected" || slices.Contains(s.Unknown, "stream") {
+		return redirectedOutput
+	}
+	if s.Row.Stream != "" {
+		return standardOutput
+	}
+	return noStream
 }
 
 // A redirected or captured write can affect a later assertion.
@@ -88,7 +113,7 @@ func (w chooser) writes(n syntax.Node) bool {
 		return false
 	}
 	step := e.Steps[0]
-	return step.Row.Stream != "redirected" && !slices.Contains(step.Unknown, "stream") && !slices.Contains(w.streams, step.Row.Stream)
+	return outputOf(step) != redirectedOutput && !slices.Contains(w.streams, step.Row.Stream)
 }
 
 // inert records a comparison that cannot fail the test. Where something looks
