@@ -4,10 +4,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
 
 func initIdentityRepo(t *testing.T, files map[string]string) string {
@@ -230,7 +232,14 @@ describe("Beta", () => {
 	if alphaIDBefore == "" {
 		t.Fatalf("expected T405 on TestAlpha.test_x")
 	}
-	if len(jsIDsBefore) != 2 {
+	if _, jsWaiting := language.WaitingFor("suites.test.js"); jsWaiting {
+		if len(jsIDsBefore) != 0 {
+			t.Fatalf("waiting JS surface must emit 0 T405 IDs, got %d", len(jsIDsBefore))
+		}
+		if !slices.ContainsFunc(repBefore.Run.Warnings, func(w string) bool { return strings.Contains(w, "not supported yet") }) {
+			t.Fatalf("expected waiting-surface warning for suites.test.js, got %v", repBefore.Run.Warnings)
+		}
+	} else if len(jsIDsBefore) != 2 {
 		t.Fatalf("expected 2 distinct T405 IDs across Alpha/Beta describe suites, got %d (%v)", len(jsIDsBefore), jsIDsBefore)
 	}
 

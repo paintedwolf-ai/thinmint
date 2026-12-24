@@ -91,7 +91,7 @@ func TestDiagnosticTracingCountsChecksOnceAcrossOperations(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := r.Breakdown()
-	totals := b.Languages["py"]["python-test"]
+	totals := b.Languages["py"]["pytest"]
 	if totals == nil || totals.Checks != 2 || totals.TracedChecks != 1 || totals.Independent != 2 || totals.ClosedOperations != 2 || len(b.Observations) != 2 {
 		t.Fatalf("counts %+v observations %+v", totals, b.Observations)
 	}
