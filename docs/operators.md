@@ -22,7 +22,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `Loop`  checks []Check, element Value
 - `LoopVisit`  iterations Count, loop Loop
 - `Loss`  after []ConstraintObservation, before ConstraintObservation
-- `Operation`  arguments []Value, configuration Operation, effects []Effect, observations []ConstraintObservation, results []Value, returned Value
+- `Operation`  arguments []Value, effects []Effect, observations []ConstraintObservation, results []Value, returned Value
 - `Path`  assumptions []Operation, checks []Check, compared Value, constant Value, exits []Exit, guard Value, guard_input Value, operations []Operation, regions []Region, visits []LoopVisit
 - `Region`  checks []Check, exits []Exit, operations []Operation, parent Region
 - `Slice`  leaves []Value, operations []Operation, values []Value
@@ -69,7 +69,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `checks_nothing_on(Test, Path)` — No check runs on the control-flow path. (unknown when: the path is unknown or merged, or an unknown call on it gets a value that a check could be about) [shown on: go, py]
 - `collection(Value)` — Value is a lowered collection, array, or map literal expression. (unknown when: never) [shown on: go, py]
 - `compatible_failure(Operation, Check)` — Operation can fail in a way compatible with the expected-failure check contract. (unknown when: typed failure contract or callee failure exits are unresolved) [shown on: go, py]
-- `configured_value(Operation, Value)` — Value is the return value configured on a test double setup call. (unknown when: operation or configuration is unknown, arity is not 1, or either operand is non-literal) [shown on: py]
 - `consistent(Test, Value, Value)` — Two values are simultaneously consistent with all modeled checks in the test. (unknown when: constraints on either value cannot be lowered or replayed) [shown on: go, py]
 - `contains([]T, T)` — Collection contains the given graph node. (unknown when: collection is incomplete and element is not present) [shown on: go, py]
 - `direct_observation(ConstraintObservation)` — Constraint observation inspects the operation's result directly rather than a derived field. (unknown when: never) [shown on: go, py]
@@ -84,7 +83,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `exit_check(Exit, Check)` — Throw exit originated from the given assertion check. (unknown when: never) [shown on: py]
 - `exit_kind(Exit, ExitKind)` — Control-flow exit transfers via the named kind (return, throw, fail, skip, break, continue). (unknown when: never) [shown on: go, py]
 - `exit_within_check(Exit, Check)` — Exit span or an enclosing helper call-site span is lexically contained within the check's source span (source-span relation; does not prove same invocation). (unknown when: never)
-- `fallible(Operation)` — Operation is not known total or mock setup, so it may raise or panic. (unknown when: never)
+- `fallible(Operation)` — Operation may raise or panic. The model excludes total calls and test setup. (unknown when: never)
 - `file_constant(Test, Value)` — One constant satisfies every direct check of this production definition in the file. (unknown when: a direct check is optional or cannot be replayed, or the budget is exhausted) [shown on: go, py]
 - `flows_to(Value, Value)` — First value flows transitively to the second value within the bounded slice. (unknown when: flow passes only through an unresolved call, or the backward slice hits an unknown value or the 4096-node bound) [shown on: go, py]
 - `guard_conflict(Check, Path)` — A direct scalar check conflicts with the selected side of a path guard. (unknown when: the condition or direct comparison cannot be evaluated) [shown on: go, py]
@@ -100,7 +99,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `killed(Value)` — Binding is overwritten or reassigned before the check site. (unknown when: never) [shown on: go, py]
 - `literal(Value)` — Value is a compile-time literal constant. (unknown when: never) [shown on: go, py]
 - `lost_oracle(Check, Check)` — Revised check drops an equality or independent constraint present in the base check. (unknown when: check constraints cannot be lowered) [shown on: go, py]
-- `mock_setup(Operation)` — Operation configures a test double, stub, or mock. (unknown when: never) [shown on: py]
 - `modeled_check(Check)` — Check is lowered to a modeled non-inert assertion rather than an unmodeled condition. (unknown when: check is an unmodeled condition or inert) [shown on: go, py]
 - `nonexact(Case)` — Case checks admit more than a single exact expected value. (unknown when: case constraints cannot be lowered) [shown on: go, py]
 - `null_literal(Value)` — Value is a null/nil/None/undefined literal. (unknown when: never) [shown on: go]

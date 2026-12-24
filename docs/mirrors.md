@@ -21,23 +21,3 @@ result. It supports literal scalar leaves and the modeled operators
 operand order. It cannot determine whether two authors independently
 chose the formula or whether a different assertion protects the behavior.
 The finding concerns one comparison.
-
-## Configured responses
-
-T602 requires every modeled check to compare a stub call with its own
-configured scalar response. A separate interaction check defeats this
-claim. `Operation.configuration` connects the invocation to the setup.
-`mock_setup` identifies that setup and `configured_value` compares its
-response to the expected operand. Calling `stub("blue")` and expecting
-`"blue"` offers no such evidence if the configured response is `"red"`.
-
-Supported forms include Python `stub.return_value = value` and
-`Mock(return_value=value)` or `MagicMock(return_value=value)`. Direct local
-aliases share configuration. Rebinding, divergent branch setups, writes and
-opaque calls can invalidate the link.
-
-These tables model the named APIs under their ordinary framework
-semantics. They cannot verify runtime monkey-patching, side effects hidden
-in an external fixture or custom classes with the same APIs. Nested receiver
-paths, queued responses and Go mock generators have no configured-response
-model.

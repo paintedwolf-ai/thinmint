@@ -66,26 +66,12 @@ func factEligibility(surfaces []string, set *frameworks.Set) (map[string][]strin
 		}
 		return false
 	}
-	hasResultOperand := func(r *frameworks.CheckRow) bool {
-		return slices.ContainsFunc(r.Operands, func(op frameworks.Operand) bool {
-			return op.Role == frameworks.AsResult
-		})
-	}
 	type capability struct {
 		keys   []string
 		reason string
 		holds  func(surface string) bool
 	}
 	caps := []capability{
-		{
-			keys:   []string{"configured_value"},
-			reason: "no modeled double configures a direct return value",
-			holds: func(s string) bool {
-				return hasRow(s, func(r *frameworks.CheckRow, _ *frameworks.Table) bool {
-					return r.Sets == "value" && hasResultOperand(r)
-				})
-			},
-		},
 		{
 			keys:   []string{"region_kind:handler"},
 			reason: "no modeled exception handler syntax",

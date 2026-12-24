@@ -34,7 +34,7 @@ func sequenceReplacement(t *graph.Test, v *graph.Value) (answer, query.Truth) {
 		return answer{}, query.Unknown
 	}
 	typ := graph.GoResult(v)
-	if typ != "" && typ != "slice" || unconfigured(v.Origin) != query.True || effectFree(v.Origin) != query.True {
+	if typ != "" && typ != "slice" || v.Origin.ConfiguredReturn || effectFree(v.Origin) != query.True {
 		return answer{}, query.Unknown
 	}
 	if t.Skipped || t.HasWrites || len(t.Checks) > 64 || len(t.Operations) > 65 || !jointPath(t) {
