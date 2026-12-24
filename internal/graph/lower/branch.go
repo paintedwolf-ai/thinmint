@@ -225,10 +225,13 @@ func (b *branching) arm(arm syntax.Node, guard, otherwise *graph.Value, certain 
 	}
 	if !reached && guard != nil {
 		// What a check states does not depend on a path that leads to it.
+		priorMode := b.speculative
+		b.speculative = true
 		b.now.paths = []path{{}}
 		unknowns, limits := len(b.test.Unknowns), slices.Clone(b.test.Cost.Limits)
 		prior := maps.Clone(b.reached)
 		defer func() {
+			b.speculative = priorMode
 			b.out, b.now = b.out[:from], flow{env: b.now.env.push()}
 			b.test.TruncateUnknowns(unknowns)
 			b.test.Cost.Limits, b.reached = limits, prior

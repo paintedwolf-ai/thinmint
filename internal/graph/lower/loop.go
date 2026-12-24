@@ -111,9 +111,26 @@ func (l *looping) single(guard *graph.Value) *graph.Value {
 	return l.facts.Element
 }
 
+// requestElements follows lazy sources once, without evaluating their bodies.
+func (w *walker) requestElements(v *graph.Value) {
+	if v == nil || !w.live() {
+		return
+	}
+	known := w.about[v]
+	if known.iterated || (known.later == nil && !known.forwards) {
+		return
+	}
+	known.iterated = true
+	w.about[v] = known
+	for _, source := range v.IterSources {
+		w.requestElements(source)
+	}
+}
+
 // repeat runs a body for each element of a value.
 func (l *looping) repeat(guard *graph.Value, body func()) flow {
 	l.facts.Guard, l.facts.Items = guard, true
+	l.requestElements(guard)
 	least, most := l.size(guard)
 	mayEmpty := least == 0 && most != 0 && l.mayBeEmpty(guard, map[*graph.Value]bool{})
 	unsure := least == 0 && most != 0 && !mayEmpty

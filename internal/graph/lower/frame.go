@@ -217,8 +217,8 @@ func (c call) frameOf(fn *closure) *frame {
 
 // through enters a function and keeps the call as a fact of the test. Its results
 // stand for what the function gave.
-func (c call) through(fn *closure, s *summary) *graph.Value {
-	op := c.operation().Origin
+func (c call) through(fn *closure, s *summary, op *graph.Operation) *graph.Value {
+	c.start(op)
 	c.describe(op, fn.node, s)
 	gave := c.enter(fn)
 	if gave == nil {

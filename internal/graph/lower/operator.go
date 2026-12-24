@@ -46,6 +46,9 @@ func (w operators) operator(n syntax.Node) *graph.Value {
 }
 
 func (w operators) writtenPair(n syntax.Node, op syntax.Operator, sides []syntax.Node, left, right *graph.Value) *graph.Value {
+	if op == syntax.OpIn || op == syntax.OpNotIn {
+		w.requestElements(right)
+	}
 	v := w.binary(n, op, left, right)
 	if v != nil {
 		known := w.about[v]
