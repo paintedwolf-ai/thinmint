@@ -23,11 +23,19 @@ func TestAwaitedProductionResult(t *testing.T) {
 				t.Fatalf("comparisons: %+v", test.Checks)
 			}
 			got, key := test.Checks[0].Operands[0], test.Checks[0].Operands[1]
-			pending := operationNamed(t, test, "read").Results[0]
-			if got == key || got == pending || !got.OfProduction || got.Unknown || got.Type != graph.TextType || !slices.Contains(got.Deps, key) || !slices.Contains(got.Deps, pending) {
+			op := operationNamed(t, test, "read")
+			if !op.Production || got.Origin != op || len(op.Results) != 1 || op.Results[0] != got || len(got.Deps) == 0 {
+				t.Fatalf("execution and result: %+v, %+v", op, got)
+			}
+			i := slices.IndexFunc(got.Deps, func(dep *graph.Value) bool { return dep.Awaited })
+			if i < 0 {
+				t.Fatalf("missing awaited dependency on %+v", got)
+			}
+			pending := got.Deps[i]
+			if got == key || got == pending || got.Unknown || got.Type != graph.TextType || !slices.Contains(got.Deps, key) {
 				t.Errorf("awaited output: %+v, key %p, pending %p", got, key, pending)
 			}
-			if got.AlwaysTruthy || !pending.AlwaysTruthy || !pending.Awaited {
+			if got.AlwaysTruthy || !pending.AlwaysTruthy {
 				t.Errorf("truth of pending object and result: %+v, %+v", pending, got)
 			}
 			if alias := test.Checks[1].Operands; alias[0] != got || alias[1] != got {
@@ -48,5 +56,32 @@ async def test_ready():
 	}, "test_service.py")
 	if len(test.Checks) != 2 || test.Checks[0].Kind != string(frameworks.Truthy) || test.Checks[1].Kind != "constant" {
 		t.Fatalf("expected a check of the result and a written constant, got %+v", test.Checks)
+	}
+}
+
+func TestAwaitedOperationOrder(t *testing.T) {
+	for _, tc := range []struct {
+		name, body       string
+		runs, incomplete bool
+	}{
+		{"pending", "assert pending", false, false},
+		{"disabled", "if False:\n        assert await pending", false, false},
+		{"live after disabled", "if False:\n        assert await pending\n    assert await pending", true, false},
+		{"repeated", "assert await pending\n    assert await pending", true, true},
+		{"alternate consumers", "if flag:\n        assert await pending\n    else:\n        assert await pending", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			test := lowerFiles(t, map[string]string{
+				"service.py":   "async def read(v): return v\ndef side(): return 3\n",
+				"test_case.py": "from service import read, side\nasync def test_case(flag):\n    pending = read(1)\n    side()\n    " + tc.body + "\n",
+			}, "test_case.py")
+			ops := test.Operations
+			if test.Incomplete() != tc.incomplete || len(ops) == 0 || ops[0].Name != "side" || tc.runs && (len(ops) != 2 || ops[1].Name != "read") || !tc.runs && len(ops) != 1 {
+				t.Fatalf("operations %+v, incomplete %t", ops, test.Incomplete())
+			}
+			if tc.runs && !slices.ContainsFunc(test.Paths, func(p *graph.Path) bool { return slices.Equal(p.Operations, ops) }) {
+				t.Fatal("missing execution after side call")
+			}
+		})
 	}
 }
