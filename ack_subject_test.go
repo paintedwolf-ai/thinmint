@@ -4,11 +4,12 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
 
 func TestAcknowledgedOperationInputs(t *testing.T) {
 	bin := buildThinmintBinary(t)
-	scan := binaryScanner(t, bin)
 	const policy = `schema: thinmint.rules/v1
 rules:
   - id: LOST
@@ -39,10 +40,17 @@ rules:
 			added := fmt.Sprintf(lang.stmt, 'z', '7')
 			same := fmt.Sprintf(lang.stmt, 'y', '1')
 			dir := initGitFixture(t, map[string]string{lang.file: render(first, second), lang.lib: lang.body, "policy.yaml": policy})
-			args := []string{"--rules-file", "policy.yaml"}
+			scan := func(args ...string) engine.Report {
+				t.Helper()
+				code, out, stderr := runBinary(t, bin, dir, append([]string{"scan", "--format", "json", "--rules-file", "policy.yaml"}, args...)...)
+				if code != 0 {
+					t.Fatalf("scan failed (%d): %s", code, stderr)
+				}
+				return decodeGateReport(t, out)
+			}
 			ids := func() map[int]string {
 				out := map[int]string{}
-				for _, g := range scan(dir, args...).Groups {
+				for _, g := range scan().Groups {
 					for _, f := range g.Findings {
 						out[f.Span.Line] = f.ID
 					}
@@ -71,7 +79,7 @@ rules:
 				if got[tc.other] != base[7] {
 					t.Errorf("%s: surviving operation changed identity: %v, base %v", tc.source, got, base)
 				}
-				rep := scan(dir, "--rules-file", "policy.yaml", "--acknowledged", "ack.yaml")
+				rep := scan("--acknowledged", "ack.yaml")
 				if tc.ack == 0 && len(rep.Acknowledged) != 0 || tc.ack > 0 && (len(rep.Acknowledged) != 1 || rep.Acknowledged[0].Span.Line != tc.ack) {
 					t.Errorf("%s: acknowledgement moved: %v", tc.source, rep.Acknowledged)
 				}
@@ -92,7 +100,7 @@ rules:
 				want   int
 			}{{"\n" + render(first, same), 1}, {render(same, first), 0}, {render(same), 0}} {
 				writeGateFiles(t, dir, map[string]string{lang.file: tc.source})
-				if got := scan(dir, "--rules-file", "policy.yaml", "--acknowledged", "ack.yaml").Acknowledged; len(got) != tc.want {
+				if got := scan("--acknowledged", "ack.yaml").Acknowledged; len(got) != tc.want {
 					t.Errorf("acknowledgements %v, want %d for %s", got, tc.want, tc.source)
 				}
 			}
@@ -108,7 +116,7 @@ rules:
 			}
 			acknowledge(deep)
 			writeGateFiles(t, dir, map[string]string{lang.file: expanded(fmt.Sprintf(lang.stmt, 'x', '7'))})
-			rep := scan(dir, "--rules-file", "policy.yaml", "--acknowledged", "ack.yaml")
+			rep := scan("--acknowledged", "ack.yaml")
 			if got := ids()[18]; got == "" || got == deep || len(rep.Acknowledged) != 0 {
 				t.Errorf("distinct expanded inputs: %q and %q, acknowledgements %v", deep, got, rep.Acknowledged)
 			}
