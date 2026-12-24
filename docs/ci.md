@@ -86,7 +86,12 @@ Reports findings as code-scanning annotations (`warning` for `cannot_fail`,
 
 Writes a deterministic Markdown change summary listing new findings by claim
 class, resolved findings, newly unresolved tests, and acknowledgement counts.
-Never fails the job on findings.
+Each finding includes supporting evidence and any validated alternative.
+For clipped details or assumptions, the row includes a finding ID.
+To retrieve the full evidence, run `thinmint explain --changed BASE --direct ID`
+on the same checkout with the same base and policy options (such as
+`--rules-file`) used in the scan below. The advisory job omits `--gate`, so
+findings do not fail it.
 
 ```yaml
 - name: Verify thinmint binary digest

@@ -49,7 +49,6 @@
 | T624 Caught failure | no: no modeled check throws an exception | yes |
 | T625 Universal predicates accept an empty input | yes | yes |
 | T626 Any failure satisfies the expectation | yes | yes |
-| T635 Tolerance admits a different answer | yes | yes |
 | T651 Expected result loses independence | yes | yes |
 | T652 New successful bypass | yes | yes |
 | T653 Lost distinction | yes | yes |
@@ -103,7 +102,7 @@ A finding ID combines the rule, the owning declaration and the claim's subject. 
 - A declaration is its path, enclosing classes, namespaces and suites, name and row values. Editing the body of a unique declaration keeps its ID. Renaming its file or moving it to another container changes the ID in full and changed scans alike.
 - Declarations that share all of these are told apart by their syntax without comments and formatting. Editing one leaves the others in place. Identical copies are numbered in source order. Adding a second declaration changes the ID of the first, so its acknowledgement goes stale instead of covering the newcomer.
 - Operations include their modeled inputs. Checks include modeled operands, so the same assertion text can get a new ID when the value it checks changes. Loop and path claims include the modeled loop guards. Distinct inputs survive reordering. An anonymous function is identified by its syntax, ignoring comments and layout. This does not compare the values it captures. When subjects repeat or the comparison exceeds its budget, IDs also depend on the declaration syntax and the occurrence among matching findings. Editing that syntax can require acknowledging them again. Changed scans compare counts per subject. When inputs lack a stable identity and the declaration changed, a possible match stays undecided.
-- For a revision pair or a replayed result, the ID includes removed and added checks, including their projected receivers. Reordering checks preserves the ID. Removing another check, even a duplicate, changes it. A pair established by a current path also includes that path’s modeled guard and outcome. Calls are compared by their modeled receiver and ordered argument values. Keyword labels and spread syntax alone may be indistinguishable.
+- For a revision pair or a replayed result, the ID includes removed and added checks, including their projected receivers. Reordering checks preserves the ID. Removing another check, even a duplicate, changes it. A pair established by a current path also includes that path’s modeled guard and outcome. Call keys include the modeled receiver, ordered argument values and supplied keyword names, including in nested calls. Switching from a positional argument to a keyword can change the ID even if both bind the same parameter. With a spread, syntax and nearby labels can still be indistinguishable. Replay cannot assume those arguments bind identically.
 - A suite with a computed label, an unmodeled wrapper and an unnamed namespace are recorded as such and never as the top level.
 
 With `--changed`, a finding absent from the base is new only when the base comparison is complete. A bounded evaluation, an unknown base answer for the same claim or an ambiguous declaration leaves it undecided. The finding stays in the report, marked `base_unknown` in JSON and listed as ambiguous in Markdown, and does not fail `--gate`. For a rule that opts into gating the run also warns. The same limits withhold a claim that a finding was resolved. When either revision of a test has a call that may hide a check, the change rules are not evaluated for it and the pair counts as unknown.
@@ -143,7 +142,7 @@ Python recognizes explicit imports of NumPy testing's assert_equal, assert_array
 
 T624 reports each swallowed assertion once, even when several paths reach it. A `feasible_path` witness on a check needs a path in the proof that links the assertion to its caught throw and handler. T624 reports a caught failure only when the modeled success requires no unresolved branch choice. An expectation such as `pytest.raises(AssertionError)` verifies the exception it catches. A separate failure ignored by a nested `except` can still be reported. A conditional rethrow can leave two modeled paths even if one is impossible. This excludes some genuine swallows, including those controlled by an environment read whose possible values are unknown.
 
-**Tolerances.** A numeric check can admit zero or a distinct input argument. thinmint tests those candidates against the absolute limit or the larger of that limit and a relative limit scaled by the magnitude of the expected value. Framework rows supply defaults and state whether the boundary passes. An unspecified boundary leaves an exact tie uncertain unless another limit admits the candidate. Dynamic limits, relative-only checks, sums, decimal places, ULPs and negated tolerances stay unresolved. An approximate check cannot establish exact equality.
+**Approximate comparisons.** A numeric comparison with a tolerance can observe a relationship between values. It cannot establish exact equality.
 
 ## Local evidence after opaque setup
 
