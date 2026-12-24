@@ -66,6 +66,8 @@ Pass the directory to `rules validate`, `rules test` or `--rules-file`. Only lis
 
 See [replacement strategies](substitutions.md) for scalar and iteration replay.
 
+A merged or uncertain path can establish that a check is reached without establishing how many paths reach it. A count over `test.paths` stays unknown when histories merge or control flow is incomplete.
+
 When an unresolved call receives a value under test, `path.checks` can still establish a known check. A search that finds none stays open on paths that may include the call. Separate branches remain independent when the call can be placed on one of them. A possible throw alone does not hide explicit exits in `path.exits`.
 
 Use `path.exits` to ask whether an exit was caught and which checks handled it. A handler includes checks reached through helpers and branches on that path, up to a nested handler or cleanup boundary. If a path intercepts an exit, `test.exits` and `region.exits` leave those answers open. When a test may hide checks, the absence of `handler_checks` can remain open even if the unresolved call is outside the handler. A universal claim about `handler_checks` requires the same completeness guard as a claim about `region.checks`.
