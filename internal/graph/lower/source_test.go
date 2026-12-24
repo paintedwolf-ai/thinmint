@@ -148,6 +148,7 @@ func (written) Member(resolve.Identity, syntax.Node) resolve.Identity { return r
 func (written) Named(resolve.Identity, string) resolve.Identity       { return resolve.Identity{} }
 func (written) TestCode(syntax.Node) (is, known bool)                 { return true, true }
 func (written) Handle(string, string) bool                            { return true }
+func (written) SuiteBase(string, resolve.Identity) bool               { return false }
 
 // Registers says that begin(function) starts a test inside the running one.
 func (written) Registers(_ string, id resolve.Identity) (*frameworks.LifecycleRow, int) {

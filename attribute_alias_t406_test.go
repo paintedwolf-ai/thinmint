@@ -186,4 +186,50 @@ func TestPlainStructFieldAlias(t *testing.T) {
 			t.Errorf("TestPlainStructFieldAlias: expected T406 on Go struct field alias, got %+v", findingsForTest(rep, "TestPlainStructFieldAlias"))
 		}
 	})
+
+	t.Run("python_inherited_setup_vs_inherited_property_on_suite", func(t *testing.T) {
+		files := map[string]string{
+			"test_suite_attr.py": `import unittest
+
+class BasePlain(unittest.TestCase):
+    def setUp(self):
+        self.val = "plain"
+
+class ChildPlain(BasePlain):
+    def test_inherited_plain_alias_fires_t406(self):
+        alias = self.val
+        self.assertEqual(self.val, alias)
+
+class BaseProperty(unittest.TestCase):
+    @property
+    def doc(self):
+        return self._doc
+
+    @doc.setter
+    def doc(self, value):
+        self._doc = value.strip()
+
+class ChildProperty(BaseProperty):
+    def test_inherited_property_setter_withholds(self):
+        new_doc = "new docs"
+        self.doc = new_doc
+        self.assertEqual(self.doc, new_doc)
+`,
+		}
+		scanRevisions(t, files, files)
+		plan := bundledPlanForTests(t)
+		rep, err := engine.Scan(plan, engine.Options{Severity: "low", Diagnostics: true})
+		if err != nil {
+			t.Fatalf("engine.Scan: %v", err)
+		}
+		if !hasRuleForTest(*rep, "T406", "test_inherited_plain_alias_fires_t406") {
+			t.Errorf("test_inherited_plain_alias_fires_t406: expected T406 on plain inherited setUp field alias, got %+v", findingsForTest(rep, "test_inherited_plain_alias_fires_t406"))
+		}
+		if d := requireDiagnostic(t, rep, "test_inherited_property_setter_withholds"); d.Checks != 1 {
+			t.Errorf("test_inherited_property_setter_withholds: expected 1 modeled check, got %d", d.Checks)
+		}
+		if hasRuleForTest(*rep, "T406", "test_inherited_property_setter_withholds") {
+			t.Errorf("test_inherited_property_setter_withholds: unexpected T406 on inherited @property setter, got %+v", findingsForTest(rep, "test_inherited_property_setter_withholds"))
+		}
+	})
 }
