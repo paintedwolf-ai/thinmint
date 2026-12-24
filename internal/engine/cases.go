@@ -85,15 +85,35 @@ func (edit *change) residual(left, right []*graph.Check) []*graph.Check {
 	return out
 }
 
+// A summarized write may leave the original object reachable through
+// another argument even when its members were invalidated.
+func writtenInputs(tests ...*graph.Test) map[*graph.Value]bool {
+	var written map[*graph.Value]bool
+	for _, test := range tests {
+		for _, op := range test.Operations {
+			for _, e := range op.Effects {
+				if e.Kind != "write" || e.Subject == nil {
+					continue
+				}
+				if written == nil {
+					written = make(map[*graph.Value]bool)
+				}
+				written[e.Subject] = true
+			}
+		}
+	}
+	return written
+}
+
 // Match a result across revisions by the operation and inputs, allowing its
 // source offset to move. Unresolved dispatch must not become a resolved call
 // or switch implementation modules during the comparison.
-func (proof *arena) sameSubject(a, b *graph.Value) bool {
+func sameSubject(a, b *graph.Value, written map[*graph.Value]bool) bool {
 	if a == nil || b == nil || a.Unknown || b.Unknown || a.Kind != b.Kind {
 		return false
 	}
-	left, ok := operandKey([]*graph.Value{a}, proof.written)
-	right, valid := operandKey([]*graph.Value{b}, proof.written)
+	left, ok := operandKey([]*graph.Value{a}, written)
+	right, valid := operandKey([]*graph.Value{b}, written)
 	if !ok || !valid || left != right {
 		return false
 	}
@@ -113,7 +133,7 @@ func targetPath(op *graph.Operation) string {
 
 // An independent literal was replaced with either the same binding or a
 // second, proven deterministic evaluation of the same production function.
-func (proof *arena) lostOracle(before, after *graph.Check) query.Truth {
+func lostOracle(before, after *graph.Check, written map[*graph.Value]bool) query.Truth {
 	if before.Kind != "equal" || after.Kind != "equal" || len(after.Operands) != 2 || len(before.Controls)+len(after.Controls) > 0 {
 		return query.Unknown
 	}
@@ -122,7 +142,7 @@ func (proof *arena) lostOracle(before, after *graph.Check) query.Truth {
 		return query.Unknown
 	}
 	a, b := after.Operands[0], after.Operands[1]
-	if !proof.sameSubject(old, a) || b.Unknown {
+	if !sameSubject(old, a, written) || b.Unknown {
 		return query.Unknown
 	}
 	if a == b {
@@ -208,7 +228,7 @@ func (proof *arena) replayChange(c *change, x answer, before bool) query.Truth {
 		return proof.checkedReplay(c.before, a.subject, x, a.replay(x))
 	}
 	b, ok := requirementsWithType(c.after, a.kind)
-	if !ok || !proof.sameSubject(a.subject, b.subject) {
+	if !ok || !sameSubject(a.subject, b.subject, proof.written) {
 		return query.Unknown
 	}
 	return proof.checkedReplay(c.after, b.subject, x, b.replay(x))
@@ -223,20 +243,9 @@ func (proof *arena) delta(before, after *graph.Test) (c *change, known bool) {
 	if !before.ChecksClosed() || !after.ChecksClosed() {
 		return nil, false
 	}
+	proof.written = writtenInputs(before, after)
 	c = &change{before: before, after: after, keys: map[*graph.Check]string{}}
 	for _, test := range []*graph.Test{before, after} {
-		// A summarized write may leave the original object reachable
-		// through another argument even when its members were invalidated.
-		for _, op := range test.Operations {
-			for _, e := range op.Effects {
-				if e.Kind == "write" && e.Subject != nil {
-					if proof.written == nil {
-						proof.written = make(map[*graph.Value]bool)
-					}
-					proof.written[e.Subject] = true
-				}
-			}
-		}
 		for _, check := range test.Checks {
 			key := revisionCheckKey(check)
 			if key == "" {
@@ -261,7 +270,7 @@ func (proof *arena) delta(before, after *graph.Test) (c *change, known bool) {
 	c.uncertainValues = true
 	a, ok := requirements(before)
 	b, ok2 := requirementsWithType(after, a.kind)
-	if !ok || !ok2 || !proof.sameSubject(a.subject, b.subject) {
+	if !ok || !ok2 || !sameSubject(a.subject, b.subject, proof.written) {
 		return c, true
 	}
 	values := candidates(a, b)
