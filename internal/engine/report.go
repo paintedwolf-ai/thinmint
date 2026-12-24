@@ -151,6 +151,7 @@ type Finding struct {
 	Assumed []graph.Assumption `json:"assumed,omitempty"`
 }
 type Witness struct {
+	traceText      bool   // observation_trace carries an alternative whose type differs from the witness
 	Type           string `json:"type"`
 	Value          string `json:"value"`
 	Validated      bool   `json:"validated,omitempty"`

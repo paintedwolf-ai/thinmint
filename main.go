@@ -493,12 +493,9 @@ func incomplete(r *engine.Run, gate bool) error {
 // the replayed value. Keep that detail in text and code-scanning messages.
 func witnessDetail(f *engine.Finding) string {
 	w := f.Witness
-	value, validated := w.Example()
+	value, _ := w.Example()
 	if w != nil && w.Type == "observation_trace" && w.Value != "" {
 		value = w.Value
-		if validated && w.ValidatedValue == "" {
-			value += `""`
-		}
 	}
 	if value == f.Evidence {
 		return ""
