@@ -549,6 +549,17 @@ func mayBeSame(x, y any) bool {
 	return ok && also && v != nil && w != nil && v.MayStillBe(w)
 }
 
+// Negation needs evidence of a different type, even for a known call site.
+func scalarFact(v *graph.Value, literal, matches bool) query.Truth {
+	if matches {
+		return query.True
+	}
+	if v.Type != "" || literal || v.Kind == "collection" || v.Kind == "closure" || v.Kind == "float" {
+		return query.False
+	}
+	return query.Unknown
+}
+
 func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	if name == "flows_to" {
 		return a.depends(other.(*graph.Value), v)
@@ -575,13 +586,7 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	case "literal":
 		return truth(lit)
 	case "text":
-		switch {
-		case v.Type == graph.TextType || v.Kind == "text":
-			return query.True
-		case v.Type != "" || lit || v.Kind == "collection" || v.Kind == "closure" || v.Kind == "float":
-			return query.False
-		}
-		return query.Unknown
+		return scalarFact(v, lit, v.Type == graph.TextType || v.Kind == "text")
 	case "empty_value":
 		return truth(lit && x.empty())
 	case "always_truthy":
@@ -608,9 +613,9 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		}
 		return query.False
 	case "boolean":
-		return truth(v.Kind == "bool" || v.Type == graph.BoolType)
+		return scalarFact(v, lit, v.Kind == "bool" || v.Type == graph.BoolType)
 	case "number":
-		return truth(v.Kind == "number" || v.Kind == "float" || v.Type == graph.NumberType)
+		return scalarFact(v, lit, v.Kind == "number" || v.Kind == "float" || v.Type == graph.NumberType)
 	case "null_literal":
 		return truth(v.Kind == "null")
 	case "collection":

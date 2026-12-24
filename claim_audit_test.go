@@ -2,6 +2,7 @@ package main
 
 import (
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
@@ -468,7 +469,7 @@ func TestMathNaNReflexiveCanFail(t *testing.T) {
 	}
 }
 
-func TestReflexiveSubject(t *testing.T) {
+func TestScalarEvidence(t *testing.T) {
 	files := map[string]string{
 		"test_compare.py": `from remote import read
 
@@ -482,6 +483,15 @@ def test_length():
 
 def test_text():
     x = "online"
+    assert x == x
+
+def test_integer():
+    x = 7
+    y = x
+    assert x == y
+
+def test_list():
+    x = [1]
     assert x == x
 
 def test_float():
@@ -507,18 +517,36 @@ func TestBoolean(t *testing.T) {
 `,
 		"compare.go": "package sample\nfunc ready() bool { return true }\n",
 	}
-	const reflexive = "{call: [value.reflexive, x.subject]}"
-	got := scanProbes(t, files,
-		probeRule("PRESENT", "test.checks", "{fact: [check_operator, x, equal]}"),
-		probeRule("HOLDS", "test.checks", reflexive),
-		probeRule("DENIED", "test.checks", "{not: "+reflexive+"}"))
-	for name, want := range map[string]string{
-		"test_result": "unknown", "TestResult": "unknown",
-		"test_length": "true", "TestLength": "true",
-		"test_text": "true", "TestBoolean": "true", "test_float": "false",
-	} {
-		if truth := truthOf(got[name]); truth != want {
-			t.Errorf("%s: got %s, want %s", name, truth, want)
-		}
+	cases := []struct{ name, kind, reflexive string }{
+		{"test_result", "unknown", "unknown"},
+		{"TestResult", "unknown", "unknown"},
+		{"test_length", "number", "true"},
+		{"TestLength", "number", "true"},
+		{"test_text", "text", "true"},
+		{"TestBoolean", "boolean", "true"},
+		{"test_integer", "number", "true"},
+		{"test_float", "number", "false"},
+		{"test_list", "collection", "false"},
+	}
+	for _, op := range []string{"text", "number", "boolean", "value.reflexive"} {
+		t.Run(op, func(t *testing.T) {
+			condition := "{fact: [" + op + ", x.subject]}"
+			if op == "value.reflexive" {
+				condition = "{call: [value.reflexive, x.subject]}"
+			}
+			got := scanProbes(t, files,
+				probeRule("PRESENT", "test.checks", "{fact: [check_operator, x, equal]}"),
+				probeRule("HOLDS", "test.checks", condition),
+				probeRule("DENIED", "test.checks", "{not: "+condition+"}"))
+			for _, c := range cases {
+				want := c.reflexive
+				if op != "value.reflexive" && c.kind != "unknown" {
+					want = strconv.FormatBool(c.kind == op)
+				}
+				if truth := truthOf(got[c.name]); truth != want {
+					t.Errorf("%s: got %s, want %s", c.name, truth, want)
+				}
+			}
+		})
 	}
 }
