@@ -348,8 +348,13 @@ func (b *observer) check(c *graph.Check) {
 	var want *graph.Value
 	if len(c.Operands) > 1 {
 		want = c.Operands[1]
-		if _, ok := literal(actual); (ok || actual.Kind == "null") && (c.Kind == "equal" || c.Kind == "not_equal" || c.Kind == "identity") {
-			actual, want = want, actual
+		// Orient the observation toward the value being checked.
+		// The check retains its original comparison direction for replay.
+		switch c.Kind {
+		case "equal", "not_equal", "identity", "gt", "ge", "lt", "le":
+			if _, ok := literal(actual); ok || actual.Kind == "null" {
+				actual, want = want, actual
+			}
 		}
 	}
 	seen := map[*graph.Value]bool{}
