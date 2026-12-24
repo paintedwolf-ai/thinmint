@@ -138,21 +138,13 @@ func (p pair) cases() map[string]*pairCase {
 	return cases
 }
 
-// accepts says whether every finding in the detail of an evidence mismatch
-// reports value as the alternative that the check lets through.
-func accepts(detail, value string) bool {
-	_, got, _ := strings.Cut(detail, "; got [")
-	reported := strings.Count(got, " witness=")
-	return reported > 0 && strings.Count(got, "; alternative "+value+`"`) == reported
-}
-
 // judge says what is wrong with a case, given the outcome the engine reported.
 // A case that waits may be left open; no wrong answer is excused, and the wait
 // ends when the case holds. A case that could not be evaluated is always wrong.
-func (c *pairCase) judge(got, detail string) string {
+func (c *pairCase) judge(got, detail string, alternatives ...string) string {
 	if got == "evidence_mismatch" && c.Value != nil {
 		got = "match with another value"
-		if accepts(detail, *c.Value) {
+		if len(alternatives) > 0 && !slices.ContainsFunc(alternatives, func(v string) bool { return v != *c.Value }) {
 			got, detail = "match", ""
 		}
 	}
@@ -287,7 +279,7 @@ func TestConformancePairs(t *testing.T) {
 				got = f.Observed
 			}
 		}
-		if msg := c.judge(got, detail); msg != "" {
+		if msg := c.judge(got, detail, wrong[id].Alternatives...); msg != "" {
 			t.Errorf("%s: %s", id, msg)
 		}
 	}
@@ -309,8 +301,6 @@ func TestPairJudging(t *testing.T) {
 		{"other accepted outcome", clear, "unknown", "", true},
 		{"wrong outcome", clear, "match", "", false},
 		{"surface without support", clear, "unsupported_surface", "", false},
-		{"match with the value", witness, "evidence_mismatch", `want x; got [a.py:1 witness=t:"type; alternative aa"]`, true},
-		{"match with another value", witness, "evidence_mismatch", `want x; got [a.py:1 witness=t:"type; alternative baa"]`, false},
 		{"left open", missing, "unknown", "", true},
 		{"waiting case on unsupported surface", missing, "unsupported_surface", "reason", false},
 		{"wrong while waiting", missing, "clear", "", false},
@@ -324,6 +314,12 @@ func TestPairJudging(t *testing.T) {
 	} {
 		if msg := tc.c.judge(tc.got, tc.detail); (msg == "") != tc.ok {
 			t.Errorf("%s: judge = %q", tc.name, msg)
+		}
+	}
+	for _, values := range [][]string{nil, {"aa"}, {"aa", "aa"}, {"baa"}, {"aa", "baa"}} {
+		want := len(values) != 0 && !slices.Contains(values, "baa")
+		if msg := witness.judge("evidence_mismatch", "", values...); (msg == "") != want {
+			t.Errorf("alternatives %v: %s", values, msg)
 		}
 	}
 }
