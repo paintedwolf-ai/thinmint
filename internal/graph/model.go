@@ -340,11 +340,11 @@ const (
 
 // ValueSemantics groups adapter-emitted semantic classification enums for a Value.
 type ValueSemantics struct {
+	SizeOf         *Value  // whose size this is
+	Text           *string // of a literal that is known in full
 	IndexAccess    bool
 	IntegerLiteral bool    // a normalized number can hide its numeric kind
-	SizeOf         *Value  // whose size this is
 	NeedsKey       bool    // an entry that a lookup by key gives, or fails for want of it
-	Text           *string // of a literal that is known in full
 	StdKind        StdKind
 }
 
