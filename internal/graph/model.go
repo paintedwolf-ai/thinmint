@@ -305,7 +305,14 @@ func (t *Test) CheckOrder(c *Check) int {
 	return -1
 }
 
+// ToleranceLimits records whether equality at each limit passes. A nil
+// entry leaves that boundary undecided.
+type ToleranceLimits struct {
+	Absolute, Relative *bool
+}
+
 type Check struct {
+	Limits     ToleranceLimits
 	Comparison *Value // condition split into operands during lowering
 	CallSite   Span
 	Fatal      bool

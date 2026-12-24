@@ -41,7 +41,7 @@ names:
   IsNonIncreasing: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{handle: 0}, {message: {rest: 2}}], returns: passed}
   IsDecreasing: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{handle: 0}, {message: {rest: 2}}], returns: passed}
   IsNonDecreasing: {effect: check, kind: unknown, subject: {argument: 1}, operands: [{handle: 0}, {message: {rest: 2}}], returns: passed}
-  InDelta: {effect: check, kind: equal, subject: {argument: 2}, operands: [{handle: 0}, {expected: 1}, {tolerance: 3, unit: absolute}, {message: {rest: 4}}], compares: [close], returns: passed}
+  InDelta: {effect: check, kind: equal, subject: {argument: 2}, operands: [{handle: 0}, {expected: 1}, {tolerance: 3, unit: absolute, included: true}, {message: {rest: 4}}], compares: [close], returns: passed}
   WithinDuration: InDelta
   # It compares only as many items as the actual slice has, so a shorter one passes.
   InDeltaSlice: {effect: check, kind: unknown, subject: {argument: 2}, operands: [{handle: 0}, {arguments: 1}, {arguments: 3}, {message: {rest: 4}}], returns: passed}

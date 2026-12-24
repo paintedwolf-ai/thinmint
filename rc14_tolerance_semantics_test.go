@@ -212,6 +212,9 @@ test("narrow_exact", () => { expect(price(1.0)).toBe(1.2); });
 		{"pytest", map[string]string{"calc.py": "def price(x): return x * 1.2\n"}, "test_prices.py", `from calc import price
 from pytest import approx
 
+def test_wide_boundary():
+    assert price(10) == approx(12, abs=2)
+
 def test_wide_reversed():
     assert approx(12, rel=0.25, abs=0) == price(10)
 
@@ -227,6 +230,17 @@ def test_narrow_abs_zero():
 def test_unknown_negated():
     assert price(10) != approx(12, abs=3)
 `},
+		{"unittest", map[string]string{"calc.py": "def price(x): return x * 1.2\n"}, "test_prices.py", `import unittest
+from calc import price
+
+class TestPrice(unittest.TestCase):
+    def test_wide_delta(self):
+        self.assertAlmostEqual(price(10), 12, delta=2)
+    def test_narrow_delta(self):
+        self.assertAlmostEqual(price(10), 12, delta=1)
+    def test_unknown_places(self):
+        self.assertAlmostEqual(price(10), 12, places=2)
+`},
 		{"testify", map[string]string{"go.mod": "module example.com/calc\n\ngo 1.22\n", "calc.go": "package calc\n\nfunc Price(x float64) float64 { return x * 1.2 }\n"}, "calc_test.go", `package calc
 
 import (
@@ -236,6 +250,10 @@ import (
 )
 
 func Test_wide_delta(t *testing.T) { assert.InDelta(t, 1.2, Price(1.0), 2.0) }
+
+func Test_wide_boundary(t *testing.T) { assert.InDelta(t, 12.0, Price(10.0), 2.0) }
+
+func Test_narrow_delta(t *testing.T) { assert.InDelta(t, 12.0, Price(10.0), 1.0) }
 
 func Test_unknown_epsilon(t *testing.T) { assert.InEpsilon(t, 1.2, Price(1.0), 2.0) }
 

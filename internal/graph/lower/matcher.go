@@ -99,7 +99,7 @@ func (w *knowledge) plainly(by frameworks.Comparison, v *graph.Value) bool {
 	return !holds(v) || by == "deep" || by == "same_type"
 }
 
-// An allclose check compares actual with expected using an inclusive absolute
+// An allclose check compares actual with expected using an absolute
 // tolerance, optionally widened to the larger of it and a relative tolerance.
 func tolerant(c *graph.Check, s checks.Step, subject *graph.Value, operands []*graph.Value) bool {
 	if !slices.Equal(s.Compares, []frameworks.Comparison{"close"}) || c.Kind != string(frameworks.Equal) || c.Variant != "" || subject == nil {
@@ -109,6 +109,7 @@ func tolerant(c *graph.Check, s checks.Step, subject *graph.Value, operands []*g
 		return false
 	}
 	var expected, absolute, relative, i int
+	var limits graph.ToleranceLimits
 	for _, o := range s.Operands {
 		if o.Role == frameworks.AsMessage || o.Role == frameworks.AsHandle {
 			continue
@@ -120,12 +121,12 @@ func tolerant(c *graph.Check, s checks.Step, subject *graph.Value, operands []*g
 		switch {
 		case o.Role == frameworks.AsExpected && expected == 0:
 			expected = i
-		case o.Role != frameworks.AsTolerance || o.Row.Included != nil && !*o.Row.Included:
+		case o.Role != frameworks.AsTolerance:
 			return false
 		case o.Row.Unit == "absolute" && absolute == 0:
-			absolute = i
+			absolute, limits.Absolute = i, o.Row.Included
 		case o.Row.Unit == "relative" && relative == 0:
-			relative = i
+			relative, limits.Relative = i, o.Row.Included
 		default:
 			return false
 		}
@@ -133,7 +134,7 @@ func tolerant(c *graph.Check, s checks.Step, subject *graph.Value, operands []*g
 	if i != len(operands) || expected == 0 || absolute == 0 || relative != 0 && s.Row.Combines != "max" {
 		return false
 	}
-	c.Kind = "allclose"
+	c.Kind, c.Limits = "allclose", limits
 	order := []int{0, expected, absolute, relative}
 	values, spelling := slices.Clone(c.Operands), slices.Clone(c.Original)
 	for j, at := range order[:i+1] {
