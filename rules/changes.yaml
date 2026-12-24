@@ -2063,12 +2063,25 @@ rules:
             as: c
             where:
               fact: [same, c, c]
-        - not:
-            exists:
+        - any:
+          - none:
               from: change.added
               as: c
               where:
                 fact: [same, c, c]
+          # A passing literal beside a surviving check cannot replace the lost operand.
+          - all:
+            - every:
+                from: change.added
+                as: c
+                where:
+                  call: [check.literal_boolean, c]
+            - exists:
+                from: after.checks
+                as: c
+                where:
+                  not:
+                    call: [check.placeholder, c]
         - call: [revision.dropped_operand, change]
   witness: revision_pair
   risk: Removing this check may leave a result unverified.
