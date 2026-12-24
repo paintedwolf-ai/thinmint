@@ -646,6 +646,9 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	w.fails("member", n)
 	v := w.derived(n, "member", object)
 	v.Name = name
+	if object.Kind == graph.JoinKind {
+		w.possibleMembers(v, object, name)
+	}
 	doubt(v, object)
 	if n.Kind() == syntax.Member {
 		w.method(v, n, object)
@@ -653,6 +656,29 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	}
 	w.discover(s, v)
 	return v
+}
+
+// A write through an unresolved member of a joined receiver can reach
+// that field in any alternative, even when the member read stays unknown.
+func (w *walker) possibleMembers(v, object *graph.Value, name string) {
+	var fields []*graph.Value
+	for _, alternative := range object.Deps {
+		record := w.pointee(alternative)
+		// A record created on just one branch joins with absence elsewhere.
+		if record.Kind == graph.JoinKind && len(record.Deps) == 1 {
+			record = record.Deps[0]
+		}
+		field := w.now.env.get(w.memberSlot(record, name))
+		if field == nil {
+			field = w.entryOf(record, name)
+		}
+		if field != nil {
+			fields = append(fields, field)
+		}
+	}
+	if len(fields) > 0 {
+		w.someOf[v] = w.joined(fields)
+	}
 }
 
 func (w *walker) index(n syntax.Node) *graph.Value {

@@ -38,11 +38,12 @@ func (s *Shelf) apply() { ACTION }`
 
 func TestPossibleStorageKeepsBothPaths(t *testing.T) {
 	for _, c := range []change{
-		{surface: "go", rest: `type Box struct{ rows []int }
+		{surface: "go", rest: `type Box struct{ rows, other []int }
+func enabled() bool
 var use = enabled()
 func newBox(rows []int) *Box {
-    if use { return &Box{rows:rows} }
-    return &Box{rows:[]int{1}}
+    if use { return &Box{rows:rows, other:[]int{1}} }
+    return &Box{rows:[]int{1}, other:[]int{1}}
 }
 func (b *Box) set() { b.rows[0] = 2 }`,
 			changed: "xs := []int{1}\nb := newBox(xs)\nb.set()\nif xs[0]==1 { return }"},
@@ -52,12 +53,20 @@ func (b *Box) set() { b.rows[0] = 2 }`,
             self.rows = rows
         else:
             self.rows = [1]
+        self.other = [1]
     def set(self):
         self.rows[0] = 2`,
 			changed: "xs = [1]\nb = Box(xs)\nb.set()\nif xs[0]==1:\n    return"},
 	} {
-		if got := c.returns(t, c.changed, c.rest); got != maybe {
-			t.Errorf("%s returns %s, want %s", c.surface, got, maybe)
+		read := map[string]string{"go": "_ = b.rows[0]", "py": "return self.rows[0]"}[c.surface]
+		receiver := map[string]string{"go": "b.", "py": "self."}[c.surface]
+		for _, tc := range []struct{ action, want string }{
+			{receiver + "rows[0] = 2", maybe}, {receiver + "other[0] = 2", always}, {read, always},
+		} {
+			rest := strings.Replace(c.rest, receiver+"rows[0] = 2", tc.action, 1)
+			if got := c.returns(t, c.changed, rest); got != tc.want {
+				t.Errorf("%s %s returns %s, want %s", c.surface, tc.action, got, tc.want)
+			}
 		}
 	}
 }
