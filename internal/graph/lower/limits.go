@@ -89,7 +89,7 @@ func (w *state) reports(u unknown) {
 		own := func(v *graph.Value) bool {
 			return v != nil && !slices.ContainsFunc(others, func(o path) bool { return o.on(v) == p.on(v) })
 		}
-		p.unknown = p.unknown || len(others) == 0 || w.handling != nil || slices.ContainsFunc(u.reach, own)
+		p.unknown = p.unknown || len(others) == 0 || len(w.handling) > 0 || slices.ContainsFunc(u.reach, own)
 	}
 }
 
