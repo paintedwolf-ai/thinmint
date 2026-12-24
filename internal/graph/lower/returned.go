@@ -38,6 +38,14 @@ func (c call) returns(v *graph.Value, fn *closure, s *summary) {
 		value = value.Args[0] // the call stands for the first of its results
 	}
 	op.Returned = value
+	// The temporary frame used to read the return cannot supply captures or a bound receiver.
+	target := c.about[value].runs
+	if target != nil && op.Pure && !op.Unknown && !value.Unknown && !value.Killed &&
+		target.self == nil && !target.node.One(syntax.PartReceiver).Valid() && !functionAround(target.node.Parent()).Valid() {
+		known := c.about[v]
+		known.runs = target
+		c.about[v] = known
+	}
 	if value.Kind == collectionKind || c.about[value].sized != nil {
 		least, most := c.size(value)
 		known := c.about[v]
