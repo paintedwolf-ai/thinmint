@@ -106,10 +106,11 @@ func (c call) unresolved(reason string) *graph.Value {
 func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 	w, arguments := spread{&c.state}, c.values()
 	reach := slices.DeleteFunc(slices.Clone(given), func(v *graph.Value) bool { return v == nil })
+	seen, ran := map[*graph.Value]bool{}, map[*closure]bool{}
 	for _, x := range slices.Clone(reach) {
-		reach = append(reach, w.escape(x, by, map[*graph.Value]bool{})...)
+		reach = append(reach, w.escapeWith(x, by, seen, ran)...)
 	}
-	reach = append(reach, w.elsewhere(by)...)
+	reach = append(reach, w.elsewhereWith(by, seen, ran)...)
 	held := w.inside(reach)
 	looked := map[*graph.Value]bool{}
 	for _, x := range reach {
@@ -132,13 +133,17 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 // functions that it was given before write, and what is global. It returns what
 // those functions see.
 func (w spread) elsewhere(by *graph.Value) (sees []*graph.Value) {
-	seen := map[*graph.Value]bool{}
+	return w.elsewhereWith(by, map[*graph.Value]bool{}, map[*closure]bool{})
+}
+
+func (w spread) elsewhereWith(by *graph.Value, seen map[*graph.Value]bool, ran map[*closure]bool) (sees []*graph.Value) {
 	for _, fn := range w.closures {
-		if fn.escaped {
+		if fn.escaped && !ran[fn] {
+			ran[fn] = true
 			captured := w.runsLater(fn, by)
 			sees = append(sees, captured...)
 			for _, x := range captured {
-				sees = append(sees, w.escape(x, by, seen)...)
+				sees = append(sees, w.escapeWith(x, by, seen, ran)...)
 			}
 		}
 	}
