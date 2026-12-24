@@ -21,7 +21,9 @@ func (w *walker) unread(n syntax.Node, reason string) *graph.Value {
 	u := contents(n)
 	u.reason, u.at, u.extent = reason, n, graph.VariableExtent
 	for _, b := range slices.Concat(touch.Reads, touch.Captures) {
-		u.reach = append(u.reach, w.now.env.get(w.slotOf(b)))
+		if s := w.liveSlotOf(b); s != nil {
+			u.reach = append(u.reach, w.now.env.get(s))
+		}
 	}
 	if !touch.Complete {
 		for _, s := range w.variables() {
@@ -38,7 +40,9 @@ func (w *walker) unread(n syntax.Node, reason string) *graph.Value {
 	v.Unknown = true
 	w.unknown(u)
 	for _, b := range touch.Writes {
-		spread{&w.state}.lose(w.slotOf(b), v)
+		if s := w.liveSlotOf(b); s != nil {
+			spread{&w.state}.lose(s, v)
+		}
 	}
 	if !touch.Complete {
 		for _, s := range w.variables() {

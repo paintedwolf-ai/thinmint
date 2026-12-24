@@ -104,7 +104,7 @@ func (w *ways) limit(reason string) {
 // overBudget reports whether the test has exceeded its work budget and records
 // the named work limit once.
 func (w *ways) overBudget() bool {
-	if w.cost.Work > w.budget {
+	if w.budget > 0 && w.cost.Work > w.budget {
 		w.limit(workLimit)
 		return true
 	}

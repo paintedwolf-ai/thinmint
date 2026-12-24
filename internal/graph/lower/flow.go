@@ -604,6 +604,9 @@ func (w *ways) join(base *env, flows ...flow) flow {
 	case 1:
 		return merging{w}.merge(live[0])
 	}
+	if w.overBudget() {
+		return flow{env: base}
+	}
 	out := flow{env: base.push()}
 	first := make([]int, len(live)) // where the paths of each flow start
 	for i, f := range live {
@@ -617,6 +620,9 @@ func (w *ways) join(base *env, flows ...flow) flow {
 		envs[i] = f.env
 	}
 	for _, s := range changedSlots(base, live) {
+		if w.overBudget() {
+			return flow{env: base}
+		}
 		if s.ofLoss {
 			w.joinLoss(out.env, s, envs...)
 			continue
