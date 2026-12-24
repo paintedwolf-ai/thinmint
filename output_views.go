@@ -75,10 +75,12 @@ func sarifResult(g *engine.Group, f engine.Finding, gated map[string]bool, suppr
 	detail := f.Evidence
 	if f.Witness != nil {
 		props["witness"] = f.Witness
-		detail += fmt.Sprintf(" %s %q.", f.Witness.Type, f.Witness.Value)
-		if scope := witnessScope(f.Witness, f.Rule.Risk); scope != "" && scope != f.Evidence {
-			detail += " " + scope
+		if f.Witness.Value != "" && f.Witness.Value != f.Evidence {
+			detail += fmt.Sprintf(" %s %q.", f.Witness.Type, f.Witness.Value)
 		}
+	}
+	if scope := witnessScope(&f); scope != "" && scope != f.Evidence {
+		detail += " " + scope
 	}
 	msgText := detail
 	if !g.Incomplete {
@@ -177,7 +179,7 @@ func mdEscape(s string) string {
 	s = terminal(s)
 	r := strings.NewReplacer(
 		"\\", "\\\\", "&", "&amp;", "@", "&#64;",
-		"[", "\\[", "]", "\\]", "*", "\\*", "~", "\\~",
+		"[", "\\[", "]", "\\]", "*", "\\*", "~", "\\~", "_", "&#95;",
 		"|", "\\|",
 		"`", "\\`",
 		"<", "&lt;",
@@ -232,7 +234,7 @@ func mdFinding(f engine.Finding, incomplete bool) (rule, evidence, advice string
 			parts = append(parts, mdEscape(short(value, 120)))
 		}
 	}
-	if scope := witnessScope(f.Witness, ""); scope != "" && scope != f.Evidence {
+	if scope := witnessScope(&f); scope != "" && scope != f.Evidence {
 		parts = append(parts, mdEscape(short(scope, 140)))
 	}
 	if len(f.Assumed) > 0 {
@@ -283,6 +285,9 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 		}
 	}
 	fmt.Fprintln(w)
+	if r.Run.Base != "" {
+		fmt.Fprintf(w, "- Base: %s\n", mdCode(r.Run.Base))
+	}
 	for _, u := range r.Run.Errors {
 		fmt.Fprintf(w, "- Scanner error: %s (%s)\n", mdCode(u.Path), mdEscape(u.Reason))
 	}
