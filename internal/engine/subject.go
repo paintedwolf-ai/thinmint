@@ -34,6 +34,15 @@ func operandKey(values []*graph.Value, written map[*graph.Value]*graph.Operation
 		if v.Mutated || v.MemberCall && (v.Receiver == nil || v.Receiver.Unknown || v.Receiver.Killed) {
 			comparable = false
 		}
+		if op := v.Origin; op != nil && op.Roles != nil {
+			remaining -= len(op.Roles.Labels)
+			if remaining < 0 {
+				return false
+			}
+			comparable = comparable && !op.Roles.Uncertain
+			parts = append(parts, "roles", strconv.Itoa(len(op.Roles.Labels)))
+			parts = append(parts, op.Roles.Labels...)
+		}
 		raw := ""
 		if v.Kind == "function" {
 			if v.Name == "" {
@@ -65,6 +74,10 @@ func operandKey(values []*graph.Value, written map[*graph.Value]*graph.Operation
 func subjectInputs(data any) []*graph.Value {
 	switch v := data.(type) {
 	case *graph.Operation:
+		// The call carries the argument roles alongside the receiver and values.
+		if v.Roles != nil && len(v.Results) != 0 {
+			return v.Results[:1]
+		}
 		for _, result := range v.Results {
 			if result != nil && result.Receiver != nil {
 				return append([]*graph.Value{result.Receiver}, v.Arguments...)
