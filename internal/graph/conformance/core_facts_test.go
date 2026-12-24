@@ -1179,6 +1179,9 @@ func TestConditionThatSendsAPathItsWay(t *testing.T) {
 			}
 			var guards []string
 			for _, p := range lowered(t, files).Paths {
+				if p.GuardIncomplete {
+					t.Errorf("%s, %s: unexpected missing guard", surface, name)
+				}
 				if p.Guard != nil {
 					guards = append(guards, fmt.Sprintf("%s=%t", p.Guard.Raw, p.TookThen))
 				}
@@ -1712,6 +1715,25 @@ func TestCheckOfAFailureRuns(t *testing.T) {
 	}
 }
 
+func TestCaughtFailureFollowedBySkip(t *testing.T) {
+	x := lowered(t, python(`import pytest
+
+def test_skip():
+    try:
+        assert False
+    except AssertionError:
+        pytest.skip()
+`))
+	if !x.Skipped || x.MaySkip || len(x.Paths) == 0 {
+		t.Fatal("the caught failure must lead to a definite skip")
+	}
+	for _, p := range x.Paths {
+		if !p.HasCaughtFailure() || !p.HasExit("skip") || p.IsSuccessful() {
+			t.Fatalf("expected a skip after the caught failure, got %+v", p)
+		}
+	}
+}
+
 func TestHandlerRethrowAndExitPreservation(t *testing.T) {
 	// Handler throw soundness: bare, named, aliased, and nested-handler rethrows
 	// of any active caught failure stay failing exit paths without fabricating
@@ -1768,6 +1790,9 @@ func TestHandlerRethrowAndExitPreservation(t *testing.T) {
 					continue
 				}
 				if p.IsSuccessful() {
+					if !tc.wantGuardCheck && (p.Guard != nil || !p.GuardIncomplete) {
+						t.Error("a conditional rethrow must preserve the missing guard on the passing path")
+					}
 					hasCaughtPass = true
 				} else if slices.ContainsFunc(p.Exits, func(ex *graph.Exit) bool {
 					return ex != nil && ex.Kind == "throw" && !ex.Caught
@@ -1781,15 +1806,14 @@ func TestHandlerRethrowAndExitPreservation(t *testing.T) {
 		})
 	}
 
-	// Verify actual bundled T624 rule output on the nested-handler outer rethrow:
-	// the test still matches T624 (swallowing path exists) with exactly 1 check
-	// executed (no spurious guard check fabricated on the rethrow condition).
+	// The two modeled routes above do not prove that the rethrow can be
+	// bypassed. A guard on an environment read can still be constrained.
 	t.Run("bundled T624 output on nested handler outer rethrow", func(t *testing.T) {
 		plan := *pairPlan(t)
 		src := "import os\n\ndef test_h():\n    try:\n        assert False\n    except AssertionError as failure:\n        try:\n            raise ValueError('inner')\n        except ValueError:\n            if os.environ.get('STRICT'):\n                raise failure\n"
-		got, detail, _ := answer(plan, pair{Surface: "py", Rule: "T624"}, &pairCase{Expect: []string{"match"}, files: python(src)})
-		if got != "match" {
-			t.Fatalf("bundled T624 got %s (%s), want match", got, detail)
+		got, detail, _ := answer(plan, pair{Surface: "py", Rule: "T624"}, &pairCase{Expect: []string{"unknown"}, files: python(src)})
+		if got != "unknown" {
+			t.Fatalf("bundled T624 got %s (%s), want unknown", got, detail)
 		}
 	})
 }

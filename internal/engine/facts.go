@@ -573,11 +573,16 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		case "opposite_branches":
 			w := other.(*graph.Path)
 			for _, p := range []*graph.Path{v, w} {
-				if p.Guard == nil || p.Guard.Unknown || p.Unknown || p.Construct || p.Merged || p.MayCatch || len(p.Doubted) != 0 {
+				if p.Guard == nil || p.Guard.Unknown || !completeTurns(p) {
 					return query.Unknown
 				}
 			}
 			return truth(v.Guard == w.Guard && v.TookThen != w.TookThen)
+		case "branches_decided":
+			if v.Guard != nil || !completeTurns(v) {
+				return query.Unknown
+			}
+			return query.True
 		case "equality_branch":
 			if v.Guard == nil || v.Guard.Unknown {
 				return query.Unknown

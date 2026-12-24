@@ -127,8 +127,8 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "returned_expression configured_value", "Operation", "Value")
 	add(FactClassPrimitive, "iterated_membership", "Operation", "Loop")
 	add(FactClassPrimitive, "escapes has_subject", "Effect")
-	add(FactClassPrimitive, "equality_branch", "Path")
 	add(FactClassPrimitive, "opposite_branches", "Path", "Path")
+	add(FactClassPrimitive, "branches_decided equality_branch", "Path")
 	add(FactClassPrimitive, "item_iteration truncating_loop", "Loop")
 
 	// Case comparison facts.
@@ -204,6 +204,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 
 	// What can stop a test early
 	doc("opposite_branches", qEarly, "Two paths take opposite sides of the same single condition.", "either path has no single guard or is incomplete")
+	doc("branches_decided", qEarly, "The path requires no unresolved branch choice.", "the path is incomplete or the branch outcome is unproven")
 	doc("equality_branch", qEarly, "Path guard compares a value for equality against a constant.", "guard expression is unmodeled or non-equality branch is ambiguous")
 	doc("skipped", qEarly, "Test declaration is unconditionally marked skipped.", "never")
 	doc("region_kind", qEarly, "Region has the named structural kind (body, branch, loop, handler, cleanup, expected_failure, detached, uninvoked).", "a branch on what a recovered failure gives may run without one, or nothing says whether a function runs")
