@@ -50,8 +50,9 @@ type meanings interface {
 	Matcher(runners []string, known checks.Known, value syntax.Node) (checks.Expression, bool)
 	Bases(surface, failure string) ([]string, bool)
 	Registers(surface string, call resolve.Identity) (row *frameworks.LifecycleRow, argument int)
-	Handle(surface, provided string) bool // whether a provided value can fail the test
-	Row(syntax.Node) *frameworks.CheckRow // of a type or a name that is not called
+	Handle(surface, provided string) bool               // whether a provided value can fail the test
+	SuiteBase(surface string, id resolve.Identity) bool // whether a base class is a registered lifecycle suite base
+	Row(syntax.Node) *frameworks.CheckRow               // of a type or a name that is not called
 	TestCode(syntax.Node) (is, known bool)
 }
 
@@ -86,6 +87,15 @@ func (p program) Bases(surface, failure string) ([]string, bool) {
 }
 
 func (p program) Handle(surface, provided string) bool { return p.set.Handle(surface, provided) }
+
+func (p program) SuiteBase(surface string, id resolve.Identity) bool {
+	m, ok := p.set.Row(surface, id)
+	if !ok {
+		return false
+	}
+	r, _ := m.Lifecycle(frameworks.Call{})
+	return r != nil && r.By == "base" && r.Registers == "suite"
+}
 
 func (p program) Row(n syntax.Node) *frameworks.CheckRow {
 	m, _ := p.set.Row(n.Tree().Surface().Name, p.Identity(n))

@@ -307,9 +307,9 @@ func (b binder) assign(t syntax.Node, object, v *graph.Value) {
 	name := t.One(syntax.PartName).Name()
 	if s, id := (stage{&b.state}).placeOf(t.One(syntax.PartObject), object, name); s.object == nil {
 		b.test.HasWrites = true
-		if id.Outcome == resolve.External || (b.rules.MemberAccessor != language.None && b.Identity(t.One(syntax.PartObject)).Decl.Kind() == syntax.Class) {
+		if id.Outcome == resolve.External {
 			b.rememberStored(object, v)
-			if id.Outcome == resolve.External && v != nil {
+			if v != nil {
 				spread{&b.state}.escape(v, cmp.Or(v, object), map[*graph.Value]bool{})
 			}
 			v = b.opaqueAttribute(t, object, name, b.now.env.get(s), v)
@@ -327,7 +327,7 @@ func (b binder) assign(t syntax.Node, object, v *graph.Value) {
 func (b binder) opaqueAttribute(t syntax.Node, object *graph.Value, name string, old, v *graph.Value) *graph.Value {
 	by := cmp.Or(v, object)
 	deps := slices.DeleteFunc([]*graph.Value{v, old, object}, func(x *graph.Value) bool { return x == nil })
-	return b.keep(&graph.Value{Span: b.span(t), Kind: "member", Name: name, Raw: by.Raw, Type: by.Type, Unknown: true, ValueMutation: graph.ValueMutation{Was: old, PossibleWriter: by.Origin}, Deps: deps})
+	return b.keep(&graph.Value{Span: b.span(t), Kind: "member", Name: name, Raw: name, ValueMutation: graph.ValueMutation{Was: old, PossibleWriter: by.Origin}, Deps: deps})
 }
 
 // plainAttribute reports whether assigning object.name in a language with
@@ -337,28 +337,42 @@ func (w *state) plainAttribute(object *graph.Value, name string) bool {
 	if w.rules.MemberAccessor == language.None {
 		return true
 	}
+	if object.Double || object.DoubleAutoMembers || w.about[object].answers {
+		return true
+	}
 	inst := w.about[object].instance
 	if inst == nil || inst.Outcome != resolve.Definite || inst.Decl.Kind() != syntax.Class {
 		return false
 	}
-	class := inst.Decl
-	if len(class.All(syntax.PartBases)) > 0 || len(class.All(syntax.PartAnnotations)) > 0 {
+	surface := inst.Decl.Tree().Surface().Name
+	classes, outside, assumed := w.Lineage(inst.Decl)
+	if len(assumed) > 0 {
 		return false
+	}
+	for _, b := range outside {
+		if b.Outcome != resolve.External || !w.SuiteBase(surface, b.Identity) {
+			return false
+		}
 	}
 	intercepts := func(mn string) bool {
 		return mn == name || slices.Contains(w.rules.MemberDynamic, mn) || slices.Contains(w.rules.MemberWriteHooks, mn)
 	}
-	for _, m := range class.All(syntax.PartMembers) {
-		if m.Kind() == syntax.Binding {
-			for _, tgt := range m.All(syntax.PartTargets) {
-				if tgt.Kind() != syntax.Name || intercepts(tgt.Name()) {
-					return false
-				}
-			}
-			continue
-		}
-		if intercepts(m.Name()) {
+	for _, class := range classes {
+		if len(class.All(syntax.PartAnnotations)) > 0 {
 			return false
+		}
+		for _, m := range class.All(syntax.PartMembers) {
+			if m.Kind() == syntax.Binding {
+				for _, tgt := range m.All(syntax.PartTargets) {
+					if tgt.Kind() != syntax.Name || intercepts(tgt.Name()) {
+						return false
+					}
+				}
+				continue
+			}
+			if intercepts(m.Name()) {
+				return false
+			}
 		}
 	}
 	return true
