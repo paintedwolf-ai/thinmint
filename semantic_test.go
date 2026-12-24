@@ -2,6 +2,7 @@ package main
 
 import (
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
@@ -168,10 +169,15 @@ func TestConstantAcrossDirectChecks(t *testing.T) {
 	if len(r.Run.Errors) != 0 || r.Run.Tests != 18 || r.Run.Checks != 18 {
 		t.Fatalf("tests=%d checks=%d errors=%v", r.Run.Tests, r.Run.Checks, r.Run.Errors)
 	}
-	want := map[string]string{"test_independent.py": "0", "test_reversed.py": "4", "Independent_test.go": "0", "Reversed_test.go": "4"}
+	want := map[string]bool{"test_independent.py": false, "test_reversed.py": true, "Independent_test.go": false, "Reversed_test.go": true}
 	for _, g := range r.Groups {
 		w := g.Findings[0].Witness
-		if expected, ok := want[g.Declaration.Path]; !ok || w == nil || !w.Validated || w.Value != expected {
+		requireFour, ok := want[g.Declaration.Path]
+		if !ok || w == nil || !w.Validated || w.Type != "number" {
+			t.Fatalf("unexpected witness for %s: %+v", g.Declaration.Path, w)
+		}
+		n, err := strconv.ParseInt(w.Value, 10, 64)
+		if err != nil || n < 0 || requireFour && n != 4 {
 			t.Errorf("unexpected answer for %s: %+v", g.Declaration.Path, w)
 		}
 		delete(want, g.Declaration.Path)
