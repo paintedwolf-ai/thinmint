@@ -156,3 +156,71 @@ def test_rows():
 		})
 	}
 }
+
+func TestCheckAfterWriteThroughGlobalMember(t *testing.T) {
+	for _, lang := range []struct {
+		name, prodPath, testPath, prod, test string
+	}{
+		{"go", "stock.go", "stock_test.go", "package stock\nfunc count(n int) int {return n+1}\n", `package stock
+import "testing"
+type Box struct { n int; part *Box }
+var shared = &Box{}
+var other = &Box{}
+func mark() { WRITE }
+func relay() { mark() }
+func TestStock(t *testing.T) {
+    part := &Box{}
+    part.n = 1
+    shared.part = part
+    other.part = &Box{}
+    CALL()
+    if part.n == 1 {return}
+    if count(1) != 2 {t.Fatal()}
+}
+`},
+		{"python", "stock.py", "test_stock.py", "def count(n): return n + 1\n", `from stock import count
+class Box: pass
+shared = Box()
+other = Box()
+def mark():
+    WRITE
+def relay():
+    mark()
+def test_stock():
+    part = Box()
+    part.n = 1
+    shared.part = part
+    other.part = Box()
+    CALL()
+    if part.n == 1: return
+    assert count(1) == 2
+`},
+	} {
+		for _, tc := range []struct {
+			name, call, write string
+			exits             bool
+		}{
+			{"nested", "mark", "shared.part.n = 2", false},
+			{"write before replacement", "mark", "shared.part.n = 2; shared.part = other", false},
+			{"both depths", "mark", "shared.n = 2; shared.part.n = 2", false},
+			{"delegated", "relay", "shared.n = 2; shared.part.n = 2", false},
+			{"replace member", "mark", "shared.part = other", true},
+			{"other field", "mark", "shared.n = 2", true},
+			{"other object", "mark", "other.part.n = 2", true},
+			{"delegated other", "relay", "other.n = 2; other.part.n = 2", true},
+		} {
+			t.Run(lang.name+"/"+tc.name, func(t *testing.T) {
+				body := strings.NewReplacer("WRITE", tc.write, "CALL", tc.call).Replace(lang.test)
+				r := lossScan(t, nil, map[string]string{lang.prodPath: lang.prod, lang.testPath: body})
+				if r.Run.Tests != 1 || r.Run.Checks != 1 || r.Run.Unresolved != 0 {
+					t.Fatalf("unexpected scan: %+v", r.Run)
+				}
+				for _, rule := range []string{"T409", "T702"} {
+					if got := hasRule(r, rule); got != tc.exits {
+						t.Errorf("%s = %v, findings %+v", rule, got, r.Groups)
+					}
+				}
+			})
+		}
+	}
+}

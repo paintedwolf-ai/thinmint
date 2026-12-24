@@ -331,9 +331,17 @@ func (c call) sharedInput(v *graph.Value, expanded bool) bool {
 // and what is in the values that it can reach. lost says that what the call was
 // given is lost already.
 func (c call) leaves(by *graph.Value, fn syntax.Node, s *summary, lost bool) {
+	// A nested write can also mark the root binding as written. Follow
+	// its members before losing the link to the caller's object.
+	w := spread{&c.state}
+	for _, of := range s.changes {
+		if of.of == aVariable && of.inside {
+			w.loseInside(c.now.env.get(c.slotOf(of.name)), by, map[*graph.Value]bool{})
+		}
+	}
 	c.loseWritten(s, by)
-	spread{&c.state}.done(s.changes, by, func(of changing) []*graph.Value {
-		if of.of != aVariable && lost {
+	w.done(s.changes, by, func(of changing) []*graph.Value {
+		if of.of == aVariable && of.inside || of.of != aVariable && lost {
 			return nil
 		}
 		values, _ := c.changedBy(of, fn)
