@@ -260,20 +260,27 @@ func TestShareDenseFamilyRespectsWorkBudgetAndPreservesUncertainty(t *testing.T)
 		t.Fatalf("full budget unexpectedly hit work limit: %v", pFull.Cost.Limits)
 	}
 
-	// Exhaustion: tight budget stops boundedly and preserves uncertainty via workLimit unknown.
+	// Exhaustion: tight budget stops boundedly, records at most one workLimit
+	// unknown per affected test, and sets ReasonSites[workLimit] to an operation span.
 	pLim, cLim, _ := buildDense()
 	shareWithBudget([]*graph.Test{pLim, cLim}, nil, 50)
 	if !slices.Contains(pLim.Cost.Limits, workLimit) || !slices.Contains(pLim.Reasons, workLimit) {
 		t.Fatalf("tight budget: expected work limit on parent, got limits=%v reasons=%v", pLim.Cost.Limits, pLim.Reasons)
 	}
-	var sawMayCheck bool
+	site, hasSite := pLim.ReasonSites[workLimit]
+	if !hasSite || site.Start == 0 {
+		t.Fatalf("tight budget: expected ReasonSites[%q] to point to an operation span, got %+v", workLimit, pLim.ReasonSites)
+	}
+	workUnknowns := 0
 	for _, u := range pLim.Unknowns {
-		if u.Reason == workLimit && u.MayCheck && len(u.Reach) > 0 {
-			sawMayCheck = true
-			break
+		if u.Reason == workLimit {
+			workUnknowns++
+			if !u.MayCheck || len(u.Reach) == 0 || u.Site != site {
+				t.Fatalf("tight budget: unexpected workLimit unknown %+v (site=%+v)", u, site)
+			}
 		}
 	}
-	if !sawMayCheck {
-		t.Fatalf("tight budget: expected MayCheck work-limit unknown preserving uncertainty on parent")
+	if workUnknowns != 1 {
+		t.Fatalf("tight budget: got %d workLimit unknowns on parent, want 1", workUnknowns)
 	}
 }

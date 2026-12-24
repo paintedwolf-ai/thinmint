@@ -1,34 +1,43 @@
-package lower_test
+package lower
 
 import (
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/lower"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
-func lowerPythonSingle(t *testing.T, src string) *graph.Test {
+func lowerSingleFile(t *testing.T, path, src string) *graph.Test {
 	t.Helper()
-	f, err := syntax.Parse("test_effect.py", []byte(src))
+	surface, ok := language.ForPath(path)
+	if !ok {
+		t.Fatalf("no surface for %s", path)
+	}
+	tree, err := syntax.Parse(path, surface, []byte(src))
 	if err != nil {
-		t.Fatalf("parse: %v", err)
+		t.Fatalf("parse %s: %v", path, err)
 	}
-	res := resolve.New([]*syntax.File{f})
-	tf := lower.New(res).File(f)
-	if len(tf.Tests) != 1 {
-		t.Fatalf("got %d tests, want 1", len(tf.Tests))
+	set := frameworks.Builtin()
+	l := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
+	tests, _, err := l.File(tree)
+	if err != nil {
+		t.Fatalf("lower %s: %v", path, err)
 	}
-	return tf.Tests[0]
+	if len(tests) != 1 {
+		t.Fatalf("got %d tests, want 1", len(tests))
+	}
+	return tests[0]
 }
 
 // TestNestedMemberInvalidationAndCycles verifies that mutating or passing an
 // outer object invalidates nested members (including through cycles), while an
-// untouched sibling object retains its known value.
+// untouched sibling object or non-mutating helper retains its known value.
 func TestNestedMemberInvalidationAndCycles(t *testing.T) {
 	t.Run("nested_member_invalidated_by_unresolved_call", func(t *testing.T) {
-		gt := lowerPythonSingle(t, `
+		gt := lowerSingleFile(t, "test_effect.py", `
 class Inner:
     pass
 
@@ -49,18 +58,16 @@ def test_nested():
 		if len(gt.Checks) != 2 {
 			t.Fatalf("got %d checks, want 2", len(gt.Checks))
 		}
-		// First check reads inner.x after mutate(outer): must be unknown.
 		if !gt.Checks[0].Operands[0].Unknown {
 			t.Fatalf("expected inner.x to become unknown after mutate(outer), got %+v", gt.Checks[0].Operands[0])
 		}
-		// Control: untouched.x must remain known (literal 2).
 		if gt.Checks[1].Operands[0].Unknown {
 			t.Fatalf("expected untouched.x to remain known, got unknown %+v", gt.Checks[1].Operands[0])
 		}
 	})
 
 	t.Run("cyclic_nested_members_terminate_and_invalidate", func(t *testing.T) {
-		gt := lowerPythonSingle(t, `
+		gt := lowerSingleFile(t, "test_effect.py", `
 class Node:
     pass
 
@@ -86,8 +93,8 @@ def test_cycle():
 		}
 	})
 
-	t.Run("direct_mutated_helper_invalidates_nested_member", func(t *testing.T) {
-		gt := lowerPythonSingle(t, `
+	t.Run("direct_mutated_helper_preserves_nested_member", func(t *testing.T) {
+		gt := lowerSingleFile(t, "test_effect.py", `
 class Inner:
     pass
 
@@ -108,14 +115,13 @@ def test_direct_member_write():
 		if len(gt.Checks) != 1 {
 			t.Fatalf("got %d checks, want 1", len(gt.Checks))
 		}
-		// Control: known helper touch(o) only writes o.flag, not o.inner.x.
 		if gt.Checks[0].Operands[0].Unknown {
 			t.Fatalf("expected inner.x to stay known when touch(o) only writes o.flag")
 		}
 	})
 
 	t.Run("go_copied_struct_invalidates_inner_pointer_without_invalidating_copy_field", func(t *testing.T) {
-		f, err := syntax.Parse("effect_test.go", []byte(`package p
+		gt := lowerSingleFile(t, "effect_test.go", `package p
 import "testing"
 type Inner struct{ X int }
 type Outer struct{ Y int; In *Inner }
@@ -126,24 +132,13 @@ func TestCopiedStruct(t *testing.T) {
 	if in.X != 1 { t.Fatal("x") }
 	if out.Y != 2 { t.Fatal("y") }
 }
-`))
-		if err != nil {
-			t.Fatalf("parse: %v", err)
-		}
-		res := resolve.New([]*syntax.File{f})
-		tf := lower.New(res).File(f)
-		if len(tf.Tests) != 1 {
-			t.Fatalf("got %d tests, want 1", len(tf.Tests))
-		}
-		gt := tf.Tests[0]
+`)
 		if len(gt.Checks) < 2 {
 			t.Fatalf("got %d checks, want >= 2", len(gt.Checks))
 		}
-		// in.X is reached through copied struct out -> must become unknown.
 		if !gt.Checks[0].Operands[0].Unknown {
 			t.Fatalf("expected in.X to become unknown via copied struct pointer field, got %+v", gt.Checks[0].Operands[0])
 		}
-		// out.Y is a value field on the copied struct -> must remain known.
 		if gt.Checks[1].Operands[0].Unknown {
 			t.Fatalf("expected out.Y on copied struct to remain known, got unknown %+v", gt.Checks[1].Operands[0])
 		}

@@ -258,6 +258,11 @@ func (s *sharing) observeShared(family []*graph.Test, sharedTest map[*graph.Test
 	var hitChecks []int
 	gen := 0
 
+	step := func() bool {
+		s.work++
+		return s.budget > 0 && s.work > s.budget
+	}
+
 	for idx, op := range ops {
 		if s.budget > 0 && s.work >= s.budget {
 			s.recordWorkLimit(ops[idx:])
@@ -274,8 +279,7 @@ func (s *sharing) observeShared(family []*graph.Test, sharedTest map[*graph.Test
 			}
 		}
 		for len(stack) > 0 {
-			s.work++
-			if s.budget > 0 && s.work > s.budget {
+			if step() {
 				s.recordWorkLimit(ops[idx:])
 				return
 			}
@@ -283,7 +287,10 @@ func (s *sharing) observeShared(family []*graph.Test, sharedTest map[*graph.Test
 			stack = stack[:len(stack)-1]
 			if wantChecks && id < len(checksAt) {
 				for _, cid := range checksAt[id] {
-					s.work++
+					if step() {
+						s.recordWorkLimit(ops[idx:])
+						return
+					}
 					if checkStamp[cid] != gen {
 						checkStamp[cid] = gen
 						hitChecks = append(hitChecks, cid)
@@ -292,7 +299,10 @@ func (s *sharing) observeShared(family []*graph.Test, sharedTest map[*graph.Test
 			}
 			if id < len(unksAt) {
 				for _, uid := range unksAt[id] {
-					s.work++
+					if step() {
+						s.recordWorkLimit(ops[idx:])
+						return
+					}
 					if unkStamp[uid] != gen {
 						unkStamp[uid] = gen
 						if u := allUnks[uid]; u.Call != op {
@@ -303,7 +313,10 @@ func (s *sharing) observeShared(family []*graph.Test, sharedTest map[*graph.Test
 			}
 			if id < len(rev) {
 				for _, parent := range rev[id] {
-					s.work++
+					if step() {
+						s.recordWorkLimit(ops[idx:])
+						return
+					}
 					if valStamp[parent] != gen {
 						valStamp[parent] = gen
 						stack = append(stack, parent)
@@ -323,24 +336,38 @@ func (s *sharing) observeShared(family []*graph.Test, sharedTest map[*graph.Test
 }
 
 // recordWorkLimit preserves uncertainty for operations whose shared-observation
-// walk did not finish within the work budget.
+// walk did not finish within the work budget, recording at most one unknown per
+// affected test so limit reporting stays bounded under high fan-out.
 func (s *sharing) recordWorkLimit(remaining []*graph.Operation) {
+	type pending struct {
+		site  graph.Span
+		reach []*graph.Value
+	}
+	byTest := map[*graph.Test]*pending{}
+	var order []*graph.Test
 	for _, op := range remaining {
 		for _, t := range s.opUsers[op] {
-			if !slices.Contains(t.Cost.Limits, workLimit) {
-				t.Cost.Limits = append(t.Cost.Limits, workLimit)
+			p := byTest[t]
+			if p == nil {
+				p = &pending{site: op.Span}
+				byTest[t] = p
+				order = append(order, t)
 			}
-			if !slices.Contains(t.Reasons, workLimit) {
-				t.Reasons = append(t.Reasons, workLimit)
-			}
-			t.Record(&graph.Unknown{
-				Reason:   workLimit,
-				Site:     op.Span,
-				Extent:   graph.VariableExtent,
-				Reach:    slices.Clone(op.Results),
-				MayCheck: true,
-			})
+			p.reach = append(p.reach, op.Results...)
 		}
+	}
+	for _, t := range order {
+		p := byTest[t]
+		if !slices.Contains(t.Cost.Limits, workLimit) {
+			t.Cost.Limits = append(t.Cost.Limits, workLimit)
+		}
+		t.Record(&graph.Unknown{
+			Reason:   workLimit,
+			Site:     p.site,
+			Extent:   graph.VariableExtent,
+			Reach:    p.reach,
+			MayCheck: true,
+		})
 	}
 }
 
