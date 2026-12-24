@@ -108,9 +108,9 @@ func TestReplayedValueIdentity(t *testing.T) {
 			"test_review.py": "from prod import bump\ndef test_change():\n    assert " + check + "\n",
 		}
 	}
-	for _, tc := range []struct{ id, before, after string }{
-		{"T653", "bump(1) > 1", ">= 1"},
-		{"T501", "bump(1) == 2", "> 0"},
+	for _, tc := range []struct{ id, before, after, different string }{
+		{"T653", "bump(1) > 1", ">= 1", ">= 0"},
+		{"T501", "bump(1) == 2", "> 0", ">= 1"},
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			r := newIdentityRepo(t, files(tc.before))
@@ -130,6 +130,11 @@ func TestReplayedValueIdentity(t *testing.T) {
 					}
 				}
 				ids = got
+			}
+			r.replace(files("bump(1) " + tc.different))
+			newEdit := r.scan(engine.Options{Base: "HEAD", Acknowledgements: acknowledge(ids)})
+			if got := findingIDs(newEdit, tc.id); len(got) != 1 || got[0] == ids[0] || newEdit.Run.Acknowledged != 0 {
+				t.Errorf("different revision kept acknowledgement %v: %v", ids, got)
 			}
 		})
 	}

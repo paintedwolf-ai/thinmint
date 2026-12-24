@@ -421,14 +421,18 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 		if slices.ContainsFunc(g.Findings, func(prev Finding) bool { return prev.dedupKey == f.dedupKey }) {
 			continue
 		}
+		// A revision is identified by the changed checks. Its replayed
+		// example illustrates the change but does not identify it.
+		var inputs []*graph.Value
 		if subjectKey == "" {
 			subjectKey = bindingKey(data, f, g.Declaration.Path)
+			inputs = subjectInputs(data)
 		}
 		f.ID = digest(m.Rule.ID, g.ID, subjectKey)
 		f.key = f.ID
 		// An unknown base candidate can lack the resolved inputs. Use
 		// them to distinguish findings only after saving the coarse key.
-		if inputs := subjectInputs(data); len(inputs) > 0 {
+		if len(inputs) > 0 {
 			if key, _ := operandKey(inputs, nil); key != "" {
 				f.ID = digest(f.ID, key)
 			} else {
