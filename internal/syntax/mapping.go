@@ -542,3 +542,80 @@ func (f *mappingFile) inherit(base *mappingFile, g *grammar) {
 }
 
 func sortedKeys[K ~string, V any](m map[K]V) []K { return slices.Sorted(maps.Keys(m)) }
+
+// HasKind reports whether the syntax mapping for surface can emit nodes of kind k.
+func HasKind(surface string, k Kind) bool {
+	return matchMappingRule(surface, func(r *rule) bool {
+		return r.Is == k || r.As == k
+	})
+}
+
+// HasAttrValue reports whether the syntax mapping for surface can set attr to val.
+func HasAttrValue(surface, attr, val string) bool {
+	return matchMappingRule(surface, func(r *rule) bool {
+		w := r.Set[attr]
+		if w == nil {
+			return false
+		}
+		if w.constant == val {
+			return true
+		}
+		for _, v := range w.Values {
+			if v == val {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+func matchMappingRule(surface string, pred func(*rule) bool) bool {
+	load, ok := mappings[surface+".yaml"]
+	if !ok {
+		return false
+	}
+	m, err := load()
+	if err != nil || m == nil {
+		return false
+	}
+	seen := map[*rule]bool{}
+	var walk func(*rule) bool
+	walk = func(r *rule) bool {
+		if r == nil || seen[r] {
+			return false
+		}
+		seen[r] = true
+		if pred(r) {
+			return true
+		}
+		for _, c := range r.Cases {
+			if walk(c) {
+				return true
+			}
+		}
+		for _, p := range r.Parts {
+			if walk(p) {
+				return true
+			}
+		}
+		for _, sub := range []*rule{r.Every, r.Fold, r.Start, r.Nested} {
+			if walk(sub) {
+				return true
+			}
+		}
+		for _, list := range [][]*rule{r.In, r.Any, r.All} {
+			for _, sub := range list {
+				if walk(sub) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	for _, r := range m.kinds {
+		if walk(r) {
+			return true
+		}
+	}
+	return false
+}

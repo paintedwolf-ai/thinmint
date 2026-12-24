@@ -15,10 +15,36 @@ rules:
   witness: observation_trace
   risk: Replacing a field with a different value of the same type can preserve every modeled check of this result.
   advice: If the operation should preserve or transform data, check the resulting values against the input.
-  unsupported:
-    go: Go is statically typed and has no dynamic type-only field check.
-    py: Python builtin type names in isinstance checks do not carry type provenance for independent_expectation.
   examples:
+  - name: py_match
+    surface: py
+    expect: match
+    span: test_types.py:4
+    witness_type: "observation_trace"
+    files:
+      prod.py: |
+        def read():
+            return {"name": "Lee"}
+      test_types.py: |
+        from prod import read
+        def test_types():
+            p = read()
+            assert isinstance(p, dict)
+            assert isinstance(p.name, str)
+  - name: py_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def read():
+            return {"name": "Lee"}
+      test_types.py: |
+        from prod import read
+        def test_content():
+            p = read()
+            assert isinstance(p, dict)
+            assert isinstance(p.name, str)
+            assert p.name == "Lee"
   - name: js_match
     surface: js
     expect: match

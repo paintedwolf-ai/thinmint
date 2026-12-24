@@ -504,3 +504,118 @@ rules:
 		t.Fatalf("expected normalized files key test_x.py, got %v", ex.Files)
 	}
 }
+
+func TestRuleSurfaceSupport(t *testing.T) {
+	reg := Registry{
+		Fields: map[string]map[string]string{
+			"Program": {"blocks": "[]Block", "patches": "[]Patch"},
+			"Block":   {},
+			"Patch":   {},
+		},
+		Scopes:    map[string]map[string]string{"unit": {"program": "Program"}},
+		Facts:     map[string][]string{"alpha": {"Block"}, "beta": {"Block"}, "common": {"Block"}, "kind": {"Block", "Kind"}, "replaces": {"Patch", "Block"}},
+		Choices:   map[string][]string{"Kind": {"handler", "body"}},
+		Witnesses: map[string][]string{"trace": {"Block"}},
+	}
+	yamlPreds := Source{
+		Name: "preds.yaml",
+		Data: []byte(`schema: thinmint.rules/v1
+predicates:
+  - name: p.handler
+    params: [{b: Block}]
+    where:
+      fact: [kind, b, handler]
+`),
+	}
+	jsonRules := Source{
+		Name: "rules.json",
+		Data: []byte(`{
+  "schema": "thinmint.rules/v1",
+  "rules": [
+    {
+      "id": "R_ANY", "title": "Union", "scope": "unit", "severity": "low", "claim": "admits",
+      "select": {"from": "program.blocks", "as": "b", "where": {"any": [{"fact": ["alpha", "b"]}, {"fact": ["beta", "b"]}]}},
+      "witness": "trace", "risk": "Risk.", "advice": "Advice."
+    },
+    {
+      "id": "R_ALL", "title": "Intersection", "scope": "unit", "severity": "low", "claim": "admits",
+      "select": {"from": "program.blocks", "as": "b", "where": {"all": [{"fact": ["alpha", "b"]}, {"fact": ["beta", "b"]}]}},
+      "witness": "trace", "risk": "Risk.", "advice": "Advice."
+    },
+    {
+      "id": "R_NOT", "title": "Negated", "scope": "unit", "severity": "low", "claim": "admits",
+      "select": {"from": "program.blocks", "as": "b", "where": {"all": [{"fact": ["common", "b"]}, {"not": {"fact": ["alpha", "b"]}}]}},
+      "witness": "trace", "risk": "Risk.", "advice": "Advice."
+    },
+    {
+      "id": "R_PRED", "title": "Predicate choice", "scope": "unit", "severity": "low", "claim": "admits",
+      "select": {"from": "program.blocks", "as": "b", "where": {"call": ["p.handler", "b"]}},
+      "witness": "trace", "risk": "Risk.", "advice": "Advice."
+    },
+    {
+      "id": "R_FIELD", "title": "Field traversal", "scope": "unit", "severity": "low", "claim": "admits",
+      "select": {"from": "program.blocks", "as": "b", "where": {"exists": {"from": "program.patches", "as": "p", "where": {"fact": ["replaces", "p", "b"]}}}},
+      "witness": "trace", "risk": "Risk.", "advice": "Advice."
+    }
+  ]
+}`),
+	}
+	plan, err := Compile([]Source{yamlPreds, jsonRules}, reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := []string{"go", "js", "py"}
+	factSurfs := map[string][]string{
+		"alpha":         {"go", "py"},
+		"beta":          {"js", "py"},
+		"common":        {"go", "js", "py"},
+		"kind:handler":  {"js", "py"},
+		"field:patches": {"py"},
+	}
+	factReasons := map[string]map[string]string{
+		"alpha":         {"js": "no alpha on js"},
+		"beta":          {"go": "no beta on go"},
+		"kind:handler":  {"go": "no handler syntax"},
+		"field:patches": {"go": "no patch operation", "js": "no patch operation"},
+	}
+	if got, excl := plan.RuleSurfaceSupport("R_ANY", all, factSurfs, factReasons); !slices.Equal(got, []string{"go", "js", "py"}) || len(excl) != 0 {
+		t.Fatalf("R_ANY = (%v, %v), want ([go js py], empty)", got, excl)
+	}
+	if got, excl := plan.RuleSurfaceSupport("R_ALL", all, factSurfs, factReasons); !slices.Equal(got, []string{"py"}) || excl["go"] != "no beta on go" || excl["js"] != "no alpha on js" {
+		t.Fatalf("R_ALL = (%v, %v), want ([py], {go:no beta on go, js:no alpha on js})", got, excl)
+	}
+	if got, excl := plan.RuleSurfaceSupport("R_NOT", all, factSurfs, factReasons); !slices.Equal(got, []string{"go", "js", "py"}) || len(excl) != 0 {
+		t.Fatalf("R_NOT = (%v, %v), want ([go js py], empty)", got, excl)
+	}
+	if got, excl := plan.RuleSurfaceSupport("R_PRED", all, factSurfs, factReasons); !slices.Equal(got, []string{"js", "py"}) || excl["go"] != "no handler syntax" {
+		t.Fatalf("R_PRED = (%v, %v), want ([js py], {go:no handler syntax})", got, excl)
+	}
+	if got, excl := plan.RuleSurfaceSupport("R_FIELD", all, factSurfs, factReasons); !slices.Equal(got, []string{"py"}) || excl["go"] != "no patch operation" || excl["js"] != "no patch operation" {
+		t.Fatalf("R_FIELD = (%v, %v), want ([py], {go:no patch operation, js:no patch operation})", got, excl)
+	}
+
+	// Reject any unsupported rule keyword (no public escape hatch).
+	rejected := Source{
+		Name: "escape.yaml",
+		Data: []byte(`schema: thinmint.rules/v1
+rules:
+  - id: R_ESC
+    title: Rejected
+    scope: unit
+    severity: low
+    claim: admits
+    select:
+      from: program.blocks
+      as: b
+      where: {fact: [common, b]}
+    witness: trace
+    risk: Risk.
+    advice: Advice.
+    unsupported:
+      go: not allowed
+`),
+	}
+	if _, err := Compile([]Source{rejected}, reg); err == nil {
+		t.Fatal("expected unknown rule key 'unsupported' to be rejected by Compile")
+	}
+}
