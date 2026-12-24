@@ -7,7 +7,7 @@ pairs:
   control:
     expect: [match]
   unknown:
-    expect: [clear, unknown]
+    expect: [unknown]
 - surface: java
   rule: T409
   positive:
