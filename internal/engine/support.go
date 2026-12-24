@@ -68,13 +68,21 @@ func MeasureSupport(p *query.Plan, set *frameworks.Set) (*Support, error) {
 		return strings.Compare(a.DisplayName, b.DisplayName)
 	})
 	titles := map[string]string{}
+	unsupported := map[string]map[string]string{}
 	for _, r := range p.Rules {
 		titles[r.ID] = r.Title
+		if len(r.Unsupported) > 0 {
+			unsupported[r.ID] = r.Unsupported
+		}
 	}
 	for _, c := range rep.Coverage {
 		r := RuleSupport{ID: c.RuleID, Title: titles[c.RuleID], Reasons: map[string]string{}}
 		for _, surface := range c.Missing {
-			r.Reasons[surface] = "its examples do not show it"
+			if why := unsupported[c.RuleID][surface]; why != "" {
+				r.Reasons[surface] = why
+			} else {
+				r.Reasons[surface] = "its examples do not show it"
+			}
 		}
 		out.Rules = append(out.Rules, r)
 	}

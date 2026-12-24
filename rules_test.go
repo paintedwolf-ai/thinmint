@@ -21,7 +21,7 @@ type rulePair struct {
 }
 
 func pythonCase(body string) string {
-	return "from lib import bump, tag, enable, allowed, choose, scale\n\ndef test_case():\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n"
+	return "from lib import bump, tag, enable, allowed, choose, scale, fetch\n\ndef test_case():\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n"
 }
 func example(id, weak, control string) rulePair {
 	return rulePair{id, "test_" + id + ".py", "", pythonCase(weak), pythonCase(control)}
@@ -30,7 +30,7 @@ func rulePairs() []rulePair {
 	revision := func(id, base, weak, control string) rulePair {
 		c := example(id, weak, control)
 		// Keep semantically identical revision controls in the direct edit set.
-		c.base = strings.Replace(pythonCase(base), "def test_case", "def  test_case", 1)
+		c.base = pythonCase("_ = 0\n" + base)
 		return c
 	}
 	family := func(id, first, weak, control string) rulePair {
@@ -54,17 +54,17 @@ func rulePairs() []rulePair {
 		example("T406", "x=len(items)\ny=x\nassert x == y", "x=len(items)\ny=len(others)\nassert x == y"),
 		revision("T501", "assert bump(1) == 2", "assert bump(1) > 0", "assert bump(1) == 2"),
 		revision("T502", "assert bump(1) == 2", "x=bump(1)", "x=bump(1)\nassert x == 2"),
-		{"T503", "test_T503.py", "import pytest\n" + strings.Replace(pythonCase("assert bump(1) == 2"), "def test_case", "def  test_case", 1), "import pytest\n" + pythonCase("pytest.skip()\nassert bump(1) == 2"), "import pytest\n" + pythonCase("assert bump(1) == 2")},
+		{"T503", "test_T503.py", "import pytest\n" + pythonCase("_ = 0\nassert bump(1) == 2"), "import pytest\n" + pythonCase("pytest.skip()\nassert bump(1) == 2"), "import pytest\n" + pythonCase("assert bump(1) == 2")},
 		revision("T504", "assert bump(1) == 2\nassert bump(2) == 3", "assert bump(1) == 2", "assert bump(1) == 2\nassert bump(3) == 4"),
 		revision("T651", "x=bump(1)\nassert x == 2", "x=bump(1)\nassert x == x", "x=bump(1)\nassert x == 2"),
 		revision("T652", "assert bump(1) == 2", "if muted:\n    return\nassert bump(1) == 2", "if False:\n    return\nassert bump(1) == 2"),
 		revision("T653", "assert bump(1) > 1", "assert bump(1) >= 1", "assert bump(1) > 1"),
-		example("T602", "mock.return_value = 'ready'\nassert mock() == 'ready'", "mock.return_value = 'ready'\nassert mock() == 'ready'\nmock.assert_called_once()"),
+		{"T602", "test_T602.py", "", "from unittest.mock import Mock\n\ndef test_case():\n    mock = Mock()\n    mock.return_value = 'ready'\n    assert mock() == 'ready'\n", "from unittest.mock import Mock\n\ndef test_case():\n    mock = Mock()\n    mock.return_value = 'ready'\n    assert mock() == 'ready'\n    mock.assert_called_once()\n"},
 		// T603 retired.
 		example("T605", "assert bump(1) == bump(1)", "assert bump(1) == 2"),
 		example("T612", "x=bump(1)\nx=2\nassert x == 2", "x=bump(1)\nassert x == 2\nx=2"),
 		example("T613", "assert enable(obj) == True", "assert enable(obj) == True\nassert obj.active == True"),
-		example("T621", "for item in rows:\n    assert item", "assert rows\nfor item in rows:\n    assert item"),
+		example("T621", "rows = fetch()\nfor item in rows:\n    assert item", "rows = fetch()\nassert rows\nfor item in rows:\n    assert item"),
 		example("T622", "x=bump(1)\nif x:\n    assert x == 2", "x=bump(1)\nif x:\n    assert x == 2\nelse:\n    assert blocked"),
 		example("T623", "x=bump(1)\nif x == 0:\n    return\nassert x == 2", "x=bump(1)\nif muted:\n    return\nassert x == 2"),
 		example("T624", "try:\n    assert False\nexcept AssertionError:\n    pass", "try:\n    assert False\nexcept AssertionError:\n    raise"),
@@ -78,7 +78,7 @@ func rulePairs() []rulePair {
 	}
 	loop("rows_test.go", `package p
 import "testing"
-func TestRows(t *testing.T){ rows:=fetch(); %s for _,row:=range rows{if row==0{t.Fatal()}} }`, "if len(rows)==0{t.Fatal()};")
+func TestRows(t *testing.T){ rows:=fetch(); %s for _,row:=range rows{if row!="a"{t.Fatal()}} }`, "if len(rows)==0{t.Fatal()};")
 	return pairs
 }
 
@@ -165,7 +165,7 @@ func exerciseRulePairs(t *testing.T, p *query.Plan, pairs []rulePair) {
 	write("go.mod", "module example.test/pairs\n")
 	write("prod.go", `package p
 import "os"
-func fetch() []int { return make([]int, len(os.Args)) }
+func fetch() []string { return os.Args[1:] }
 `)
 	write("lib.py", `import sys
 
@@ -175,7 +175,7 @@ def fetch():
 def bump(n):
     return n+1
 
-def tag(text):
+def tag(text: str) -> str:
     return str(text+'!')
 
 def allowed(n):
