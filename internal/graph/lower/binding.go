@@ -305,19 +305,29 @@ func (b binder) assign(t syntax.Node, object, v *graph.Value) {
 		}
 	}
 	name := t.One(syntax.PartName).Name()
-	if s, _ := (stage{&b.state}).placeOf(t.One(syntax.PartObject), object, name); s.object == nil {
+	if s, id := (stage{&b.state}).placeOf(t.One(syntax.PartObject), object, name); s.object == nil {
 		b.test.HasWrites = true
+		if id.Outcome == resolve.External || (b.rules.MemberAccessor != language.None && b.Identity(t.One(syntax.PartObject)).Decl.Kind() == syntax.Class) {
+			b.rememberStored(object, v)
+			if id.Outcome == resolve.External && v != nil {
+				spread{&b.state}.escape(v, cmp.Or(v, object), map[*graph.Value]bool{})
+			}
+			v = b.opaqueAttribute(t, object, name, b.now.env.get(s), v)
+		}
 		b.set(s, v)
 		return
 	}
 	if !b.plainAttribute(object, name) {
 		b.rememberStored(object, v)
-		by := cmp.Or(v, object)
-		old := b.now.env.get(b.memberSlot(object, name))
-		deps := slices.DeleteFunc([]*graph.Value{v, old, object}, func(x *graph.Value) bool { return x == nil })
-		v = b.keep(&graph.Value{Span: b.span(t), Kind: "member", Name: name, Raw: by.Raw, Type: by.Type, Unknown: true, ValueMutation: graph.ValueMutation{Was: old, PossibleWriter: by.Origin}, Deps: deps})
+		v = b.opaqueAttribute(t, object, name, b.now.env.get(b.memberSlot(object, name)), v)
 	}
 	b.write(object, name, v)
+}
+
+func (b binder) opaqueAttribute(t syntax.Node, object *graph.Value, name string, old, v *graph.Value) *graph.Value {
+	by := cmp.Or(v, object)
+	deps := slices.DeleteFunc([]*graph.Value{v, old, object}, func(x *graph.Value) bool { return x == nil })
+	return b.keep(&graph.Value{Span: b.span(t), Kind: "member", Name: name, Raw: by.Raw, Type: by.Type, Unknown: true, ValueMutation: graph.ValueMutation{Was: old, PossibleWriter: by.Origin}, Deps: deps})
 }
 
 // plainAttribute reports whether assigning object.name in a language with

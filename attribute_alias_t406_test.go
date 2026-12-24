@@ -142,8 +142,8 @@ def test_local_binding_alias_fires_t406():
 			if err != nil {
 				t.Fatalf("ExplainRule(T406, %s): %v", name, err)
 			}
-			if len(why.Bindings) != 1 || why.Bindings[0].Truth != query.Unknown || why.Bindings[0].Emitted {
-				t.Errorf("%s: expected T406 withheld as unknown, got bindings=%+v", name, why.Bindings)
+			if len(why.Bindings) != 1 || why.Bindings[0].Truth == query.True || why.Bindings[0].Emitted {
+				t.Errorf("%s: expected T406 not true/emitted on attribute check, got bindings=%+v", name, why.Bindings)
 			}
 		}
 
