@@ -6,7 +6,7 @@ Every adapter lowers inert source into a small set of primitive entities and rel
 
 | Entity | Meaning |
 | --- | --- |
-| `Test`, `Case` | One test function, method, callback, or statically expanded table row (with per-test lowering `Cost` metadata: work, helper work, reached limits, and unread-row status; no detector conclusions). |
+| `Test` | One test function, method, callback, or statically expanded table row (with per-test lowering `Cost` metadata: work, helper work, reached limits, and unread-row status; no detector conclusions). |
 | `Region`, `Path`, `Loop`, `LoopVisit` | Lexical and control-flow structure: test body, branch, loop, handler, expected-failure scope, helper, detached scope, uninvoked closure, cleanup, modeled paths, and loop iteration visits. |
 | `Exit` | A control-flow transfer leaving a region: `return`, `throw`, `fail`, `skip`, `break`, or `continue`. |
 | `Operation`, `Check` | Invocations of local helpers, production definitions, doubles, or framework checks (bound through [framework tables](frameworks.md)). |
@@ -28,7 +28,7 @@ The engine constructs query-time views over these lowered facts: `Slice` (backwa
 Every fact registered in [internal/engine/registry.go](../internal/engine/registry.go) declares an explicit class (no default fallback; unclassified registrations fail `ValidateRegistryClasses`):
 
 - **`primitive`**: structural facts emitted directly by lowering, framework tables, or completeness/unknown tracking.
-- **`derivable`**: composite, recursive, arithmetic, or constraint-domain derivations kept in Go where case comparison, multi-check dependency proofs, or tolerance arithmetic are evaluated directly.
+- **`derivable`**: composite, recursive, arithmetic, or constraint-domain derivations kept in Go where revision comparison, multi-check dependency proofs, or tolerance arithmetic are evaluated directly.
 - **`replay`**: static witness-replay and alternative-answer simulation predicates (including scalar, sequence, iteration, effect, literal, and revision replay).
 
 ## Vocabulary Reference

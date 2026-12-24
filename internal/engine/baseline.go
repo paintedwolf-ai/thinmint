@@ -44,7 +44,7 @@ func (f *revisionFile) checkAbsence(p *query.Plan, rule query.Rule, t *graph.Tes
 	if slices.ContainsFunc(result.Cuts, func(c query.Cut) bool { return c.Limit.OmitsAnswers() }) {
 		return capped
 	}
-	if err != nil || a.observationLimit || a.sliceLimit || a.limited {
+	if err != nil || a.observationLimit || a.sliceLimit {
 		return undecided
 	}
 	if result.Unknown == 0 {
