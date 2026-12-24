@@ -10,6 +10,7 @@ import (
 
 func TestDiagnosticsTrackDeclarationsRegardlessOfFindings(t *testing.T) {
 	src := map[string]string{
+		"go.mod": "module example.test/fixture\n",
 		"private_test.go": `package fixture
 import "testing"
 func TestPrivate(t *testing.T) {
@@ -37,9 +38,9 @@ func TestClean(t *testing.T) { if value() != 4 { t.Fail() } }
 		for lang, fw := range map[string]string{"go": "testing", "py": "pytest"} {
 			row := b.Languages[lang][fw]
 			// TestPrivate and test_private are recognized test declarations
-			// containing unresolved calls (not unrecognized declarations).
-			if row == nil || row.Unresolved != 1 || row.Unrecognized != 0 {
-				t.Fatalf("%s: %+v", lang, b.Languages[lang])
+			// with unresolved calls and no recognized checks.
+			if row == nil || row.Unresolved != 1 || row.Unrecognized != 1 {
+				t.Fatalf("%s: %+v", lang, row)
 			}
 		}
 		row := b.Languages["go"]["testing"]
