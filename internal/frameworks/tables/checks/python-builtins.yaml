@@ -12,9 +12,9 @@ names:
     iterates: shortest
     operands: [{arguments: {rest: 0}}, {arguments: labeled}]
     options: [{at: {argument: strict}, is: [true], then: {iterates: equal}}]
-  enumerate: {effect: pure, iterates: first, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
-  range: {effect: pure, iterates: numbers, operands: [{arguments: {rest: 0}}]}
-  reversed: {effect: pure, iterates: first, operands: [{arguments: 0}]}
+  enumerate: {effect: pure, dispatches: true, iterates: first, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  range: {effect: pure, dispatches: true, iterates: numbers, operands: [{arguments: {rest: 0}}]}
+  reversed: {effect: pure, dispatches: true, iterates: first, operands: [{arguments: 0}]}
   all: {effect: quantifier, dispatches: true, holds: all, subject: {argument: 0}}
   any: {effect: quantifier, dispatches: true, holds: any, subject: {argument: 0}}
   len: {effect: size, dispatches: true, subject: {argument: 0}}

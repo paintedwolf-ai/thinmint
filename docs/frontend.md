@@ -1435,7 +1435,9 @@ same bindings and operand sources.
 
 A row with `dispatches: true` may invoke user code. Python's `len` and
 `str` can call a method on the input, and `zip` obtains iterators from
-its inputs without advancing them. A quantifier such as `all` or `any`
+its inputs without advancing them. `enumerate` and `reversed` can also
+invoke a method while obtaining an iterator. The start of `enumerate` and
+the bounds of `range` can invoke an integer conversion. A quantifier such as `all` or `any`
 can also invoke a truth method on each element it visits. A list literal
 alone proves nothing about the truth methods of its elements.
 
