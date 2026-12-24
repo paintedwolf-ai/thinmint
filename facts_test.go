@@ -824,9 +824,7 @@ def test_unique_right():
 
 func TestFactsMarkedPairs(t *testing.T) {
 	prodSrc := `def compute_list(n):
-    if n > 0:
-        return [1, 2]
-    return [3, 4]
+    return [n, n + 1]
 
 def compute_text():
     return "ok"
@@ -834,15 +832,8 @@ def compute_text():
 def compute_num():
     return 42
 
-def parse_text(s):
-    if s == "ok":
-        return "ok"
-    return "other"
-
 def format_msg(s):
-    if s == "ok":
-        return "status: ok"
-    return "status: err"
+    return str("status: " + s)
 `
 	src := `from prod import compute_list, compute_num, format_msg
 
