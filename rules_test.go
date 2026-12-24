@@ -65,7 +65,7 @@ func rulePairs() []rulePair {
 		example("T612", "x=bump(1)\nx=2\nassert x == 2", "x=bump(1)\nassert x == 2\nx=2"),
 		example("T613", "assert enable(obj) == True", "assert enable(obj) == True\nassert obj.active == True"),
 		{"T621", "test_T621.py", "", "from lib import fetch\n" + pythonCase("rows = fetch()\nfor item in rows:\n    assert item"), "from lib import fetch\n" + pythonCase("rows = fetch()\nassert rows\nfor item in rows:\n    assert item")},
-		example("T622", "x=bump(1)\nif x:\n    assert x == 2", "x=bump(1)\nif x:\n    assert x == 2\nelse:\n    assert blocked"),
+		example("T622", "x=bump(1)\nif x:\n    assert x == 2", "x=bump(1)\nif x:\n    assert x == 2\nelse:\n    assert x == 0"),
 		example("T623", "x=bump(1)\nif x == 0:\n    return\nassert x == 2", "x=bump(1)\nif muted:\n    return\nassert x == 2"),
 		example("T624", "try:\n    assert False\nexcept AssertionError:\n    pass", "try:\n    assert False\nexcept AssertionError:\n    raise"),
 		example("T633", "x=bump(1)\nassert x > 1", "x=bump(1)\nassert x > 1\nassert x == 2"),

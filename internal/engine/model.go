@@ -109,7 +109,6 @@ func (a *arena) wrap(x any) *node {
 		}
 		n = a.make("Check", v)
 		n.Fields["operands"] = many(a, v.Operands)
-		n.Fields["controls"] = many(a, v.Controls)
 		if owner := a.checkOwner[v]; owner != nil {
 			n.Fields["regions"] = many(a, owner.EnclosingRegions(v))
 		}
@@ -159,15 +158,10 @@ func (a *arena) wrap(x any) *node {
 		n = a.make("Path", v)
 		if guard := v.Guard; guard != nil {
 			a.field(n, "guard", guard)
-			if guard.Kind == "expression" && !guard.Unknown && len(guard.Args) == 2 {
-				for i, arg := range guard.Args {
-					if _, ok := scalarInput(arg); ok {
-						a.field(n, "constant", arg)
-						a.field(n, "compared", guard.Args[1-i])
-						break
-					}
-				}
-			}
+			input, compared, constant := branchValues(guard)
+			a.field(n, "guard_input", input)
+			a.field(n, "compared", compared)
+			a.field(n, "constant", constant)
 		}
 		n.Fields["checks"] = many(a, v.Checks)
 		n.Fields["visits"] = many(a, v.Visits)
@@ -429,4 +423,44 @@ func modeledPaths(t *graph.Test) []*graph.Path {
 		return nil
 	}
 	return t.Paths
+}
+
+// A literal can be replayed against the other operand. Only a direct
+// truth test or equality comparison identifies a call result as the
+// branch input. A nil error can decide a branch without a scalar replay.
+func branchValues(guard *graph.Value) (input, compared, constant *graph.Value) {
+	v, _ := branchSide(guard, true)
+	if v == nil || v.Unknown {
+		return
+	}
+	if v.Kind != "expression" {
+		return directResult(v), nil, nil
+	}
+	if len(v.Args) != 2 {
+		return
+	}
+	equality := v.Name == "==" || v.Name == "!="
+	for i, arg := range v.Args {
+		other := v.Args[1-i]
+		if _, ok := scalarInput(arg); ok {
+			if v == guard {
+				compared, constant = other, arg
+			}
+			if equality {
+				input = directResult(other)
+			}
+			return
+		}
+		if equality && arg != nil && arg.Kind == "null" && graph.GoResult(other) == "error" {
+			return directResult(other), nil, nil
+		}
+	}
+	return
+}
+
+func directResult(v *graph.Value) *graph.Value {
+	if v == nil || v.Unknown || v.Mutated || v.Origin == nil || !slices.Contains(v.Origin.Results, v) {
+		return nil
+	}
+	return v
 }

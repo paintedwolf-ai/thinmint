@@ -319,19 +319,6 @@
               "minItems": 2,
               "prefixItems": [
                 {
-                  "const": "ambient"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
                   "const": "binary_operands"
                 },
                 {
@@ -526,22 +513,6 @@
               "prefixItems": [
                 {
                   "const": "compatible_failure"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "const": "complementary"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -864,6 +835,22 @@
             },
             {
               "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "guard_conflict"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
               "minItems": 2,
               "prefixItems": [
                 {
@@ -1146,6 +1133,22 @@
               "prefixItems": [
                 {
                   "const": "on_modeled_path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "opposite_branches"
                 },
                 {
                   "$ref": "#/$defs/path"

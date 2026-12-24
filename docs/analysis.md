@@ -187,8 +187,8 @@ JSON, SARIF and Markdown keep every finding. The optional binding token is meani
 
 ## When a branch can skip a check
 
-T622 requires two successful paths. One executes a check and the other passes without one. A branch that prints diagnostics and then always fails can implement the assertion itself. It cannot serve as the checked success. The unchecked branch must also be free of loop visits. thinmint models only the first iteration, so skipping a check on that iteration cannot prove that later iterations skip it.
+T622 asks whether a production result can bypass every check and let the test pass. For example, `if result != "": assert result == "red!"` accepts an empty result without checking it. The opposite branch must contain a check and have no known failure or skip. The finding concerns the unchecked path. It does not establish that all the checks on the opposite path can pass together.
 
-The condition must read a result that the test obtained, or an environment value such as `os.environ.get("CI")`. A wrong result can then turn the checks off, or a run can skip them and still report a pass. A condition on anything else, such as a module constant, usually says where the test applies. T622 also stays quiet when the condition reads both sides of the comparison it guards, because skipping the check may mean that they matched.
+The guard must test the result directly or compare it for equality or inequality against a scalar literal or a nil error. A missing error can bypass a check of its message. When the condition or assertion fixes the value, thinmint compares it with the other constraint. For example, `if result != "": assert result == ""` can pass only for the expected empty result, so it stays quiet. Environment settings, ordered comparisons and multiple open conditions do not establish this bypass. T623 covers early returns separately.
 
 T621 covers zero iterations separately. For Python and Go it needs a source that can be empty for certain, such as the arguments that a program is started with. A loop over what nothing in the project describes is unknown.

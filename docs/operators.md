@@ -14,7 +14,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `Case`  checks []Check, operations []Operation
 - `CasePair`  left Case, right Case
 - `Change`  added []Check, after Test, before Test, losses []Loss, pairs []CasePair, removed []Check, values []Value
-- `Check`  controls []Value, expected Value, message Value, operands []Value, regions []Region, slice Slice, subject Value
+- `Check`  expected Value, message Value, operands []Value, regions []Region, slice Slice, subject Value
 - `ConstraintObservation`  check Check, expected Value, operation Operation, result Value
 - `Effect`  subject Value
 - `Exit`  handler_checks []Check, region Region
@@ -23,7 +23,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `LoopVisit`  iterations Count, loop Loop
 - `Loss`  after []ConstraintObservation, before ConstraintObservation
 - `Operation`  arguments []Value, configuration Operation, effects []Effect, observations []ConstraintObservation, results []Value, returned Value
-- `Path`  assumptions []Operation, checks []Check, compared Value, constant Value, exits []Exit, guard Value, operations []Operation, regions []Region, visits []LoopVisit
+- `Path`  assumptions []Operation, checks []Check, compared Value, constant Value, exits []Exit, guard Value, guard_input Value, operations []Operation, regions []Region, visits []LoopVisit
 - `Region`  checks []Check, exits []Exit, operations []Operation, parent Region
 - `Slice`  leaves []Value, operations []Operation, values []Value
 - `Test`  arguments []Value, checked_operations []Operation, checks []Check, constraints []ConstraintObservation, exits []Exit, loops []Loop, operations []Operation, patches []Operation, paths []Path, regions []Region, results []Value, subjects []Value, unknowns []Unknown, values []Value
@@ -57,7 +57,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `all_paths_exit_before(Test, Check)` — Every modeled control-flow path terminates via return, fail, skip, or uncaught throw before the check. (unknown when: body control flow is incomplete, no paths are modeled, any path is unknown, or a path gets to the check only if an unresolved call throws) [shown on: go, py]
 - `alternatives(Test, Value)` — At least two distinct modeled values satisfy all checks on the value. (unknown when: constraints cannot be lowered or candidate budget is exhausted) [shown on: go, py]
 - `always_truthy(Value)` — Value is statically always truthy (e.g. non-empty literal, function, or un-awaited coroutine). (unknown when: value is unknown)
-- `ambient(Value)` — Value is an environment variable or platform flag, or is computed from one in the test. (unknown when: a call that the value comes from is not resolved, or the test may have set the variable) [shown on: go, py]
 - `binary_operands(Check)` — Check has exactly two modeled operands. (unknown when: never) [shown on: go, py]
 - `binds_caught(Check)` — Expected-failure check binds the caught failure value to a local variable for follow-up inspection. (unknown when: never)
 - `block_region(Region)` — Region wraps a multi-statement expected-failure block (e.g., with-statement scope). (unknown when: never)
@@ -70,7 +69,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `checks_nothing_on(Test, Path)` — No check runs on the control-flow path. (unknown when: the path is unknown or merged, or an unknown call on it gets a value that a check could be about) [shown on: go, py]
 - `collection(Value)` — Value is a lowered collection, array, or map literal expression. (unknown when: never) [shown on: go, py]
 - `compatible_failure(Operation, Check)` — Operation can fail in a way compatible with the expected-failure check contract. (unknown when: typed failure contract or callee failure exits are unresolved) [shown on: go, py]
-- `complementary(Check, Value)` — Branch guard is written as the direct negation of the check's equality, on the same operands in the same order. False means only that it is not written that way; the branch may still settle the check. (unknown when: check is unmodeled or guard/operand is unresolved) [shown on: go, py]
 - `configured_value(Operation, Value)` — Value is the return value configured on a test double setup call. (unknown when: operation or configuration is unknown, arity is not 1, or either operand is non-literal) [shown on: py]
 - `consistent(Test, Value, Value)` — Two values are simultaneously consistent with all modeled checks in the test. (unknown when: constraints on either value cannot be lowered or replayed) [shown on: go, py]
 - `contains([]T, T)` — Collection contains the given graph node. (unknown when: collection is incomplete and element is not present) [shown on: go, py]
@@ -91,6 +89,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `fallible(Operation)` — Operation is not known total or mock setup, so it may raise or panic. (unknown when: never)
 - `file_constant(Test, Value)` — A single constant satisfies the value's checks across the test file. (unknown when: constraints cannot be lowered or candidate budget is exhausted) [shown on: go, py]
 - `flows_to(Value, Value)` — First value flows transitively to the second value within the bounded slice. (unknown when: flow passes only through an unresolved call, or the backward slice hits an unknown value or the 4096-node bound) [shown on: go, py]
+- `guard_conflict(Check, Path)` — A direct scalar check conflicts with the selected side of a path guard. (unknown when: the condition or direct comparison cannot be evaluated) [shown on: go, py]
 - `has_controls(Check)` — Check is guarded by one or more control conditions. (unknown when: never) [shown on: go, py]
 - `has_subject(Effect)` — Side effect targets a modeled subject value. (unknown when: never) [shown on: go, py]
 - `has_subtests(Test)` — Test declaration registers nested subtests. (unknown when: never)
@@ -112,6 +111,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `observations_complete(Operation)` — Every downstream use of the operation's result is modeled with no unresolved helper receiving it. (unknown when: an unresolved helper receives the operation's result or declaration has construct-wide unknowns) [shown on: go, py]
 - `observes_effect(Check, Operation)` — Check observes state modified by the operation's side effect. (unknown when: effect target or check subject is unresolved)
 - `on_modeled_path(Test, Check)` — Check executes on at least one modeled control-flow path before any construct unknown. (unknown when: body control flow is incomplete, no paths are modeled, or whether a path gets to the check is not known) [shown on: go, py]
+- `opposite_branches(Path, Path)` — Two paths take opposite sides of the same single condition. (unknown when: either path has no single guard or is incomplete) [shown on: go, py]
 - `parameterized(Test)` — Test is one parameterized row of a table or parametrized declaration. (unknown when: never)
 - `possibly_empty_iterable(Value)` — Iterable value can be empty at runtime according to static iteration bounds. (unknown when: iterable cardinality is unmodeled) [shown on: go, py]
 - `precedes_in_region(Exit, Check)` — Control-flow exit precedes the check within its region or an enclosing active region. (unknown when: check owner is missing) [shown on: go, py]

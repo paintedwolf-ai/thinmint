@@ -18,7 +18,7 @@ func TestRegistryFactClassification(t *testing.T) {
 	// Positive cases required by FM01/FM07.
 	checks := map[string]string{
 		"check_operator":  FactClassPrimitive,
-		"complementary":   FactClassDerivable,
+		"guard_conflict":  FactClassReplay,
 		"accepts_family":  FactClassReplay,
 		"accepts_before":  FactClassReplay,
 		"accepts_after":   FactClassReplay,
