@@ -26,6 +26,20 @@ func TestBranchOnComparison(t *testing.T) {
 	expect(t, test(func() drafts {
 		return drafts{st.Let("d", on("diff", "a", "b")), given(op(syntax.OpGt, on("size", "d"), st.Lit("number", "0")), on("stop"))}
 	}), "equal a,b")
+	// Other calls and unsupported argument counts cannot identify the
+	// compared values. The branch still checks the call's result.
+	for _, project := range []func() draft{
+		func() draft { return on("other", "d") },
+		func() draft { return on("size") },
+		func() draft { return on("size", "d", "extra") },
+	} {
+		w := lowered(t, "py", test(func() drafts {
+			return drafts{st.Let("d", on("diff", "a", "b")), given(op(syntax.OpGt, project(), st.Lit("number", "0")), on("stop"))}
+		})()...)
+		if checks := w.test.Checks; len(checks) != 1 || checks[0].Kind == "equal" {
+			t.Errorf("expected a check on the call result, got %v", shown(w))
+		}
+	}
 	// What the comparison is with says nothing about whether it held.
 	expect(t, test(func() drafts {
 		return drafts{st.Let("d", on("diff", "a", "b")), given(op(syntax.OpNe, st.Name("d"), st.Lit("text", "x")), on("stop"))}
