@@ -42,23 +42,33 @@ func TestWrittenNumberTruth(t *testing.T) {
 	})
 }
 
-func TestReturnedNumbersAreNotWrittenLiterals(t *testing.T) {
-	for _, expr := range []string{"amount(unavailable)", "-amount(unavailable)", "+amount(unavailable)"} {
-		t.Run(expr, func(t *testing.T) {
-			r := lossScan(t, nil, map[string]string{
-				"price.py": `def amount(read):
-    try:
-        return read()
-    except ValueError:
+// Storing a caller-owned list makes the engine enter the method.
+const priceReader = `class Reader:
+    def amount(self, items):
+        self.items = items
         return 3
-`,
-				"test_price.py": `from price import amount
 
-def unavailable():
-    raise ValueError
+    def quote(self, items):
+        self.items = items
+        return {"ready": 3}
+
+def ordinary():
+    return 3
+`
+
+const readPrice = `from price import Reader, ordinary
 
 def test_price():
-    assert ` + expr + "\n",
+    items = []
+    obj = Reader()
+`
+
+func TestReturnedNumbersAreNotWrittenLiterals(t *testing.T) {
+	for _, expr := range []string{"obj.amount(items)", "-obj.amount(items)", "+obj.amount(items)", "obj.quote(items)['ready']"} {
+		t.Run(expr, func(t *testing.T) {
+			r := lossScan(t, nil, map[string]string{
+				"price.py":      priceReader,
+				"test_price.py": readPrice + "    assert " + expr + "\n",
 			})
 			if hasRule(r, "T405") {
 				t.Fatal("the condition depends on the return value")
