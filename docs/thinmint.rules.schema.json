@@ -384,7 +384,7 @@
               "minItems": 2,
               "prefixItems": [
                 {
-                  "const": "branch_supported"
+                  "const": "branches_decided"
                 },
                 {
                   "$ref": "#/$defs/path"
