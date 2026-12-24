@@ -150,18 +150,42 @@ predicates:
   params:
   - route: Path
   where:
-    exists:
-      from: route.exits
-      as: ex
-      where:
-        all:
-        - fact: [exit_kind, ex, throw]
-        - fact: [exit_caught, ex]
-        - exists:
-            from: route.checks
-            as: c
-            where:
-              fact: [exit_check, ex, c]
+    all:
+    - exists:
+        from: route.exits
+        as: ex
+        where:
+          all:
+          - fact: [exit_kind, ex, throw]
+          - fact: [exit_caught, ex]
+          - exists:
+              from: route.checks
+              as: c
+              where:
+                fact: [exit_check, ex, c]
+    - not:
+        exists:
+          from: route.regions
+          as: h
+          where:
+            all:
+            - fact: [region_kind, h, handler]
+            - exists:
+                from: h.checks
+                as: hc
+                where:
+                  all:
+                  - fact: [contains, route.checks, hc]
+                  - not:
+                      fact: [check_operator, hc, inert]
+                  - not:
+                      call: [check.positive_constant, hc]
+                  - not:
+                      exists:
+                        from: route.exits
+                        as: hex
+                        where:
+                          fact: [exit_check, hex, hc]
 - name: path.successful
   params:
   - t: Test
