@@ -125,11 +125,8 @@ func (w *knowledge) always(at graph.Span, v *graph.Value) bool {
 	case w.about[v].written:
 		is, known := truthOf(*w.about[v].literal, w.rules.ValueFalsy)
 		return known && is
-	case v.Kind == expressionKind && len(v.Args) == 1 && (v.Name == symbol(syntax.OpNeg) || v.Name == symbol(syntax.OpPos)):
-		// A written number keeps its truth under either sign. Other operands
-		// can dispatch a user-defined operator.
-		arg := v.Args[0]
-		return w.about[arg].written && w.about[arg].literal.Form == "number" && w.always(v.Span, arg)
+	case w.signedNumber(v):
+		return within(v.Args[0])
 	case v.Kind == collectionKind:
 		least, _ := w.size(v)
 		return least > 0

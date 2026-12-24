@@ -10,6 +10,7 @@ func TestWrittenNumberTruth(t *testing.T) {
 		{"0.5", true}, {"-0.5", true}, {"+3", true},
 		{"-0", false}, {"+0.0", false}, {"-0.0", false},
 		{"-amount", false}, {"+amount", false}, {"-Price()", false},
+		{"read() or -1", true},
 		{"read() == 2 if flag else -2", true},
 		{"read() == (2 if flag else -2)", false},
 	} {
