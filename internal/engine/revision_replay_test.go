@@ -141,6 +141,13 @@ func TestRevisionReceiversAndPolarity(t *testing.T) {
 			t.Fatal("compared truncated receiver chains")
 		}
 	}
+	for _, expr := range []string{"n.value - 1", "n.value + 2"} {
+		check := func(term string) *graph.Test { return read("n = node(1)\n    assert " + term + " > 0") }
+		c, known := newArena().delta(check("n.value + 1"), check(expr))
+		if !known || c == nil || len(c.removed) != 1 || len(c.added) != 1 {
+			t.Errorf("failed to distinguish operator and literal in %s", expr)
+		}
+	}
 	positive := "assert uniform(-1,1) > 0.0"
 	negative := "assert not (uniform(-1,1) > 0.0)"
 	for _, before := range []string{positive + "\n    " + negative, negative + "\n    " + positive} {

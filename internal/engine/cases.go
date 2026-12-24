@@ -273,20 +273,13 @@ func revisionCheckKey(c *graph.Check) string {
 		if remaining < 0 || depth > 16 || v == nil {
 			return false
 		}
-		if v.Kind != "call" && v.Kind != "member" {
-			parts = append(parts, v.Kind, v.Raw)
-			return true
+		raw := ""
+		if v.Name == "" || len(v.Args) == 0 && v.Receiver == nil {
+			raw = v.Raw
 		}
-		name := v.Name
-		if name == "" {
-			name = v.Raw
-		}
-		parts = append(parts, v.Kind, name, strconv.Itoa(len(v.Args)))
-		if v.Receiver != nil {
-			parts = append(parts, "receiver")
-			if !add(v.Receiver, depth+1) {
-				return false
-			}
+		parts = append(parts, v.Kind, v.Name, raw, strconv.Itoa(len(v.Args)), strconv.FormatBool(v.Receiver != nil))
+		if v.Receiver != nil && !add(v.Receiver, depth+1) {
+			return false
 		}
 		for _, arg := range v.Args {
 			if !add(arg, depth+1) {
