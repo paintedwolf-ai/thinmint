@@ -488,6 +488,11 @@ func bindingKey(data any, f Finding, path string) string {
 		}
 		return digest("op", canonicalBinding(v.Name), relocate(target, path))
 	case *graph.Value:
+		// Input identity comes from the modeled arguments, independently of
+		// formatting around the call. Keep this first key coarse for unknowns.
+		if v.Origin != nil && v.Name != "" {
+			return digest("val", v.Kind, v.Name)
+		}
 		return digest("val", v.Kind, canonicalBinding(v.Raw))
 	case *graph.Loop:
 		elem := ""
