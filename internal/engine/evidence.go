@@ -159,8 +159,8 @@ func evidence(x any) string {
 		}
 		return clip(v.a.Name + " → " + v.b.Name)
 	case *graph.Loop:
-		if len(v.Element.Deps) > 0 {
-			return evidence(v.Element.Deps[0])
+		if source, _ := v.ElementSource(); source != nil {
+			return evidence(source)
 		}
 	case *graph.Path:
 		var events []string
