@@ -48,7 +48,14 @@ func (q *naming) pick(ds []*decl, a asking) Identity {
 	for _, d := range live(ds, f) {
 		ids = append(ids, q.declared(q.fileOf(d.node), d))
 	}
-	return agree(ids, several)
+	out := agree(ids, several)
+	if len(ids) > 1 && out.Outcome == Unknown && len(f.tables) == 0 && len(f.tree.Losses()) == 0 && all(ids, func(id Identity) bool {
+		return id.Outcome == External && len(id.Members) == 1 && len(id.Writes) == 0 &&
+			slices.Contains(f.rules.MemberSelf.Getters, id.FullName()) && len(q.members[id.Members[0]]) == 0
+	}) {
+		out.flags |= flagGetters
+	}
+	return out
 }
 
 // withValue drops a variable that is only named beside a function: it keeps the
@@ -168,6 +175,9 @@ func (q *naming) declared(f *file, d *decl) Identity {
 	switch d.kind {
 	case imported:
 		id := q.importing.imported(f, d)
+		if len(f.tables) != 0 {
+			id.flags &^= flagGetters
+		}
 		id.Binding = own.Binding
 		return id
 	case removal:
