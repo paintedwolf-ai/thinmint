@@ -353,6 +353,31 @@ func (w *state) replacedByAnnotation(n syntax.Node) bool {
 	})
 }
 
+// isGenerator reports whether fn is marked as a generator or yields directly in
+// its own body.
+func isGenerator(fn syntax.Node) bool {
+	if fn.Has(syntax.IsGenerator) {
+		return true
+	}
+	var walk func(syntax.Node) bool
+	walk = func(cur syntax.Node) bool {
+		for _, c := range cur.Children() {
+			switch c.Kind() {
+			case syntax.Yield:
+				return true
+			case syntax.Function, syntax.Lambda, syntax.Class:
+				continue
+			default:
+				if walk(c) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return walk(fn.One(syntax.PartBody))
+}
+
 // declared notes that a value is a function or class of the project.
 func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value) {
 	if id.Outcome != resolve.Definite {
@@ -360,7 +385,7 @@ func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value)
 	}
 	switch id.Decl.Kind() {
 	case syntax.Function:
-		if !id.Decl.Has(syntax.IsGenerator) && w.replacedByAnnotation(id.Decl) {
+		if !isGenerator(id.Decl) && w.replacedByAnnotation(id.Decl) {
 			return
 		}
 		v.AlwaysTruthy = len(id.Decl.All(syntax.PartAnnotations)) == 0 // one can make a property of it
