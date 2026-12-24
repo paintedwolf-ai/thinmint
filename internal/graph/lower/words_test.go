@@ -53,6 +53,8 @@ var said = map[string]string{
 	"stream":         "it differs only when the test checks standard output: TestGoExampleOutputContract",
 	"result_type":    "consumed by resolve.Set.Result; lowering reads the resolved type",
 	"process_state":  "it differs only for scoped_state calls with unfollowed duration: TestScopedStateDoesNotPoisonCallableProvenance",
+
+	"runtime_failure": "permanent: this probe runs in test code, while TestProductionExitAndTestFailure compares both roles inside a production helper",
 }
 
 // read are the keys that the reader follows. The steps say what came of them.
