@@ -490,8 +490,7 @@ func scalarInput(v *graph.Value) (answer, bool) {
 func lowerExact(c *graph.Check) (*graph.Value, constraint, bool) {
 	subject, p, ok := lower(c)
 	if ok && p.want.Kind == "number" {
-		n, exact := scalarInput(otherOperand(c, subject))
-		ok = exact && n == p.want
+		_, ok = scalarInput(otherOperand(c, subject))
 	}
 	return subject, p, ok
 }
