@@ -470,7 +470,8 @@ func operator(n syntax.Node) syntax.Operator {
 
 // TestWrites collects what the bodies and the test functions they name
 // can change. A reference may pass on a function without invoking it.
-func (p *Program) TestWrites(bodies []syntax.Node) map[Binding]bool {
+// If the writes rely on an assumption, a complete list is unavailable.
+func (p *Program) TestWrites(bodies []syntax.Node) (map[Binding]bool, bool) {
 	q := p.query()
 	seen := map[syntax.Node]bool{}
 	out := map[Binding]bool{}
@@ -482,6 +483,9 @@ func (p *Program) TestWrites(bodies []syntax.Node) map[Binding]bool {
 		}
 		seen[fn] = true
 		t := p.Touches(fn)
+		if !t.Complete || len(t.Assumed) > 0 {
+			return nil, false
+		}
 		for _, b := range t.Writes {
 			out[b] = true
 		}
@@ -496,5 +500,5 @@ func (p *Program) TestWrites(bodies []syntax.Node) map[Binding]bool {
 			}
 		}
 	}
-	return out
+	return out, q.relied.Len() == 0
 }

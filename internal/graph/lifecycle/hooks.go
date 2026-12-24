@@ -1,10 +1,13 @@
 package lifecycle
 
 import (
+	"path"
 	"slices"
+	"sync"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // The order in which hooks run before a test.
@@ -392,4 +395,33 @@ func (e *engine) constructor(t *Test, f *found, s *scope, in *inputs, holds bool
 		}
 	}
 	return Hook{}, false
+}
+
+// SharedWrites includes the current test because it can run more than
+// once. Index the hook once rather than pairing its tests with one another.
+func (s *Scan) SharedWrites(h Hook) (map[resolve.Binding]bool, bool) {
+	writes, _ := s.shared.LoadOrStore(h.Around, sync.OnceValues(func() (map[resolve.Binding]bool, bool) {
+		t := h.Body.Tree()
+		files := []*syntax.Tree{t}
+		if t.Surface().Rules.ImportPath.By == "directory" {
+			files = s.sight(t).beside[path.Dir(t.Path())]
+		}
+		var bodies []syntax.Node
+		for _, f := range files {
+			if t.Surface().Rules.ImportPath.TestOnly(t.Path()) && !f.Surface().Rules.ImportPath.TestOnly(f.Path()) {
+				continue
+			}
+			tests, _, err := s.Discover(f)
+			if err != nil || len(f.Losses()) > 0 {
+				return nil, false
+			}
+			for _, test := range tests {
+				if slices.ContainsFunc(test.Before, func(b Hook) bool { return b.Around == h.Around }) {
+					bodies = append(bodies, test.Body)
+				}
+			}
+		}
+		return s.program.TestWrites(bodies)
+	}))
+	return writes.(func() (map[resolve.Binding]bool, bool))()
 }
