@@ -42,7 +42,7 @@ Run `thinmint scan` from the root of a Git project. From a subdirectory it repor
 
 Bundled rules are advisory, even with `--gate`. To block on findings, supply a trusted policy with `--rules-file` and mark the relevant rules with `gate: true`. Priority suggests what to read first. Check the evidence against the intended behavior. A quiet result offers no assurance of correctness.
 
-Text [groups repeated evidence](docs/analysis.md#repeated-evidence). For an individual proof, pass a finding ID (from `--format json` or from an assumption notice in text output) to `thinmint explain FINDING_ID` with the same checkout, policy and revision options, or run `thinmint explain --rule RULE PATH::TEST` to see why a test-scoped rule matched or withheld. Put flags before positional arguments. An ID lookup searches the whole repository unless you add paths after the ID. The `--rule` form takes exactly one declaration and supports text or JSON.
+Text [groups repeated evidence](docs/analysis.md#repeated-evidence). For an individual proof, pass the ID next to a finding (or `groups[].findings[].id` in JSON) to `thinmint explain FINDING_ID` with the same checkout, policy and revision options, or run `thinmint explain --rule RULE PATH::TEST` to see why a test-scoped rule matched or withheld. Put flags before positional arguments. An ID lookup searches the whole repository unless you add paths after the ID. The `--rule` form takes exactly one declaration and supports text or JSON.
 
 ### Practical scope
 

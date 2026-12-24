@@ -169,7 +169,7 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 		r.Run.After[g.Severity]++
 	}
 	if o.Explain != "" && len(r.Groups) == 0 {
-		return nil, fmt.Errorf("unknown or stale finding ID")
+		return nil, fmt.Errorf("unknown or stale finding ID, use the ID beside a finding or groups[].findings[].id in JSON")
 	}
 	return r, nil
 }

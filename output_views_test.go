@@ -150,8 +150,8 @@ func TestDefaultScanOutputBehavior(t *testing.T) {
 				t.Fatalf("default output missing %q:\n%s", want, stdout)
 			}
 		}
-		if strings.Contains(stdout, f.ID) {
-			t.Fatalf("default text output should not print unexplained bare finding ID %q:\n%s", f.ID, stdout)
+		if strings.Count(stdout, f.ID) != 1 || !strings.Contains(stdout, "id "+f.ID) {
+			t.Fatalf("expected one labeled ID for %s:\n%s", f.ID, stdout)
 		}
 		if strings.Contains(stdout, "test_clean_with_helper") {
 			t.Fatalf("quiet sibling test should not appear in default output:\n%s", stdout)
@@ -167,7 +167,7 @@ func TestDefaultScanOutputBehavior(t *testing.T) {
 				Severity:    "medium",
 				Declaration: graph.Span{Path: "test_cli.py", Line: 10},
 				Findings: []engine.Finding{{
-					ID:       "561be963aa52f3c3a4b08b7e",
+					ID:       "assumed-result",
 					Rule:     query.Rule{ID: "T409", Title: "Check runs on no successful path", Claim: "cannot_fail", Severity: "medium"},
 					Evidence: "self.assertEqual(a, b)",
 					Span:     graph.Span{Path: "test_cli.py", Line: 20},
@@ -185,7 +185,8 @@ func TestDefaultScanOutputBehavior(t *testing.T) {
 		if strings.Contains(defOut, "assumes:") {
 			t.Fatalf("default text should not dump raw assumption list:\n%s", defOut)
 		}
-		if !strings.Contains(defOut, "thinmint explain 561be963aa52f3c3a4b08b7e") {
+		id := rep.Groups[0].Findings[0].ID
+		if strings.Count(defOut, id) != 1 || !strings.Contains(defOut, "thinmint explain "+id) {
 			t.Fatalf("default text missing usable explain hint:\n%s", defOut)
 		}
 		writeText(&expBuf, rep, true, nil)
@@ -298,4 +299,46 @@ func TestDefaultScanOutputBehavior(t *testing.T) {
 			t.Fatalf("expected actionable notice on stderr for unsupported-only repo, got:\n%s", uErr)
 		}
 	})
+}
+
+func TestGroupedFindingIDsExplainIndividualProofs(t *testing.T) {
+	t.Parallel()
+	bin := buildThinmintBinary(t)
+	dir := initGitFixture(t, map[string]string{
+		"prod.py":      "COLORS = {'a': 'red', 'b': 'blue'}\ndef pick(x):\n    return COLORS[x]\n",
+		"test_args.py": "import sys\nfrom prod import pick\n\ndef test_palette():\n    for x in sys.argv[1:]:\n        color = pick(x)\n        assert color in ['red','blue']\n",
+	})
+	code, text, err := runBinary(t, bin, dir, "scan")
+	if code != 0 {
+		t.Fatal(err)
+	}
+	code, out, err := runBinary(t, bin, dir, "scan", "--format", "json")
+	if code != 0 {
+		t.Fatal(err)
+	}
+	r := decodeGateReport(t, out)
+	if len(r.Groups) != 1 || len(r.Groups[0].Findings) != 2 {
+		t.Fatalf("expected two findings in a single group: %s", out)
+	}
+	group := r.Groups[0]
+	for _, f := range group.Findings {
+		if strings.Count(text, f.ID) != 1 {
+			t.Fatalf("expected one ID for %s in %s", f.Rule.ID, text)
+		}
+		code, out, err := runBinary(t, bin, dir, "explain", "--format", "json", f.ID)
+		if code != 0 {
+			t.Fatal(err)
+		}
+		result := decodeGateReport(t, out)
+		if len(result.Groups) != 1 || len(result.Groups[0].Findings) != 1 {
+			t.Fatalf("ID %s did not select a single finding", f.ID)
+		}
+		proof := result.Groups[0].Findings[0]
+		if proof.ID != f.ID || proof.Rule.ID != f.Rule.ID || proof.Span != f.Span || len(proof.Proof) == 0 {
+			t.Fatalf("wrong proof for %s: %+v", f.ID, proof)
+		}
+	}
+	if code, out, _ := runBinary(t, bin, dir, "explain", group.ID); code != 2 || out != "" {
+		t.Fatalf("a declaration ID should not select an individual proof: exit %d, %s", code, out)
+	}
 }
