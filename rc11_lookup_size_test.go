@@ -48,11 +48,7 @@ func scanRC11Fixture(t *testing.T, policyPath string, files map[string]string) *
 	if err != nil {
 		t.Fatal(err)
 	}
-	rep, err := engine.Scan(plan, engine.Options{Severity: "low", Diagnostics: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return rep
+	return mustScan(t, plan, engine.Options{Severity: "low", Diagnostics: true})
 }
 
 func TestRC11SizeOfContract(t *testing.T) {

@@ -54,11 +54,7 @@ func scanIdentityDir(t *testing.T, dir string) *engine.Report {
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
 	plan := bundledPlanForTests(t)
-	rep, err := engine.Scan(plan, engine.Options{Severity: "low"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return rep
+	return mustScan(t, plan, engine.Options{Severity: "low"})
 }
 
 func TestFindingIdentityStability(t *testing.T) {
