@@ -254,33 +254,40 @@ func TestAcknowledgedKeywordArguments(t *testing.T) {
 	files := func(args string) map[string]string {
 		return map[string]string{
 			"policy.yaml": overwrittenGate,
-			"lib.py":      "def fare(net=0, gross=0): return net + gross\n",
-			"test_lib.py": "from lib import fare\n\ndef test_price():\n    value = fare(" + args + ")\n    value = 3\n    assert value == 3\n",
+			"lib.py":      "def fare(*items, net=0, gross=0, **options): return net + gross\n",
+			"test_lib.py": "from lib import fare\n\ndef test_price():\n    items = [1, 2]\n    opts = {\"discount\": 1}\n    value = fare(" + args + ")\n    value = 3\n    assert value == 3\n",
 		}
 	}
-	dir := initGitFixture(t, files("net=10"))
-	code, out, stderr := runBinary(t, bin, dir, "scan", "--rules-file", "policy.yaml", "--format", "json")
-	r := decodeGateReport(t, out)
-	if code != 0 || len(r.Groups) != 1 || len(r.Groups[0].Findings) != 1 {
-		t.Fatalf("expected one overwritten result, exit=%d, groups=%v: %s", code, r.Groups, stderr)
-	}
-	id := r.Groups[0].Findings[0].ID
-	writeGateFiles(t, dir, map[string]string{"ack.yaml": "schema: thinmint.ack/v1\nacknowledged:\n  - id: " + id + "\n    reason: reviewed\n"})
-	for _, tc := range []struct {
-		args string
-		exit int
-	}{
-		{"net = 10", 0},
-		{"gross=10", 1},
-		{"net=11", 1},
+	for _, tc := range []struct{ base, layout, edit string }{
+		{"net=10", "net = 10", "gross=10"},
+		{"net=10", "net = 10", "net=11"},
+		{"*items, net=10", "*items,net=10", "*items, gross=10"},
+		{"net=10, **opts", "net=10,**opts", "gross=10, **opts"},
+		{"*items, opts", "*items,opts", "items, *opts"},
+		{"*opts", "*opts ", "**opts"},
 	} {
-		writeGateFiles(t, dir, files(tc.args))
-		for _, extra := range [][]string{nil, {"--changed", "HEAD"}} {
-			flags := []string{"scan", "--rules-file", "policy.yaml", "--gate", "--acknowledged", "ack.yaml"}
-			code, out, stderr := runBinary(t, bin, dir, append(flags, extra...)...)
-			if code != tc.exit {
-				t.Errorf("%s %v: gate exit %d, want %d: %s %s", tc.args, extra, code, tc.exit, out, stderr)
+		t.Run(tc.edit, func(t *testing.T) {
+			dir := initGitFixture(t, files(tc.base))
+			code, out, stderr := runBinary(t, bin, dir, "scan", "--rules-file", "policy.yaml", "--format", "json")
+			r := decodeGateReport(t, out)
+			if code != 0 || len(r.Groups) != 1 || len(r.Groups[0].Findings) != 1 {
+				t.Fatalf("expected one overwritten result, exit=%d, groups=%v: %s", code, r.Groups, stderr)
 			}
-		}
+			id := r.Groups[0].Findings[0].ID
+			writeGateFiles(t, dir, map[string]string{"ack.yaml": "schema: thinmint.ack/v1\nacknowledged:\n  - id: " + id + "\n    reason: reviewed\n"})
+			for _, run := range []struct {
+				args string
+				exit int
+			}{{tc.layout, 0}, {tc.edit, 1}} {
+				writeGateFiles(t, dir, files(run.args))
+				for _, extra := range [][]string{nil, {"--changed", "HEAD"}} {
+					flags := []string{"scan", "--rules-file", "policy.yaml", "--gate", "--acknowledged", "ack.yaml"}
+					code, out, stderr := runBinary(t, bin, dir, append(flags, extra...)...)
+					if code != run.exit {
+						t.Errorf("%s %v: gate exit %d, want %d: %s %s", run.args, extra, code, run.exit, out, stderr)
+					}
+				}
+			}
+		})
 	}
 }

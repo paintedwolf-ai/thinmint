@@ -141,7 +141,7 @@ func (w functions) annotated(n syntax.Node, enter bool) func(*graph.Value) *grap
 // given evaluates what a class hands to the code that makes it.
 func (w functions) given(a syntax.Node) (out []argument) {
 	for _, x := range a.All(syntax.PartInside) {
-		out = append(out, argument{x.Label(), x.Attr(syntax.AttrSpread) != "", w.value(x)})
+		out = append(out, supplied(x, w.value(x)))
 	}
 	return out
 }
