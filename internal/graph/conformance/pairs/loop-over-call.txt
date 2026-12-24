@@ -6,7 +6,7 @@ pairs:
     expect: [match]
   control:
     expect: [clear]
-    waits: "after the switch: whether the result of a function can be empty"
+    waits: "whether the result of a function can be empty"
   unknown:
     expect: [unknown]
 - surface: ts
@@ -21,7 +21,7 @@ pairs:
   rule: T621
   positive:
     expect: [match]
-    waits: "after the switch: whether the result of a function can be empty"
+    waits: "whether the result of a function can be empty"
   control:
     expect: [clear]
   unknown:

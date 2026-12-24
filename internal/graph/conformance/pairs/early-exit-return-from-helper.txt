@@ -4,10 +4,10 @@ pairs:
   rule: T609
   positive:
     expect: [match]
-    waits: "after the switch: a patcher that a helper starts"
+    waits: "a patcher that a helper starts"
   control:
     expect: [clear]
-    waits: "after the switch: a patcher that a helper starts"
+    waits: "a patcher that a helper starts"
   unknown:
     expect: [unknown]
 -- py/positive/shop.py --

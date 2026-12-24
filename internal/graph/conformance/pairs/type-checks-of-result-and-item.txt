@@ -2,7 +2,7 @@ obligation: "A type check of a result and of its item leaves the value of the it
 pairs:
 - surface: py
   rule: T701
-  positive: {expect: [match], fails: LC07, waits: "after the switch: the type of a part in a replay"}
+  positive: {expect: [match], waits: "the type of a part in a replay"}
   control: {expect: [clear]}
   unknown: {expect: [unknown]}
 -- py/positive/shop.py --

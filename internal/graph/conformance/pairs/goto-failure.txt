@@ -4,10 +4,10 @@ pairs:
   rule: cannot_fail
   positive:
     expect: [clear]
-    waits: "after the switch: a jump to a label"
+    waits: "a jump to a label"
   control:
     expect: [match]
-    waits: "after the switch: a jump to a label"
+    waits: "a jump to a label"
   unknown:
     expect: [unknown]
 -- go/positive/a_test.go --

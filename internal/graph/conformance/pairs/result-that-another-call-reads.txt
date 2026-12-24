@@ -4,7 +4,7 @@ pairs:
   rule: T703
   positive:
     expect: [match]
-    waits: "after the switch: what a check of the size of a result says in Python"
+    waits: "what a check of the size of a result says in Python"
   control:
     expect: [clear]
   unknown:
