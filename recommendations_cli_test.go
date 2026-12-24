@@ -1790,13 +1790,17 @@ def test_edited():
 }
 
 // TestTransferCollectionPurityAndMixedTypeControls verifies that:
-// 1. A pure collection-returning branched function produces a validated T703 collection witness.
-// 2. A mixed-type branch (collection in one arm, text in the other) does NOT establish a collection witness.
-// 3. A collection containing an unknown/effectful call element CANNOT grant a pure summary or ground sibling advice.
+// 1. A straight-line pure collection-returning function produces a validated T703 collection witness.
+// 2. A conditional branched collection-returning function is conservatively withheld with explicit uncertainty.
+// 3. A mixed-type branch (collection in one arm, text in the other) does NOT establish a collection witness.
+// 4. A collection containing an unknown/effectful call element CANNOT grant a pure summary or ground sibling advice.
 func TestTransferCollectionPurityAndMixedTypeControls(t *testing.T) {
 	bundledPlan := bundledPlanForTests(t)
 	repo := t.TempDir()
-	prodPy := `def pure_branch(n):
+	prodPy := `def pure_straight(n):
+    return [n, n + 1]
+
+def pure_branch(n):
     if n > 0:
         return [1, 2]
     return [3, 4]
@@ -1811,7 +1815,11 @@ def impure_collection(n):
         return [1, external_effect(n)]
     return [3, 4]
 `
-	testPy := `from prod import pure_branch, mixed_branch, impure_collection
+	testPy := `from prod import pure_straight, pure_branch, mixed_branch, impure_collection
+
+def test_pure_straight_size_only():
+    x = pure_straight(1)
+    assert len(x) == 2
 
 def test_pure_branch_size_only():
     x = pure_branch(1)
@@ -1856,25 +1864,39 @@ def test_impure_collection_size_only():
 		byTest[g.Test] = append(byTest[g.Test], g.Findings...)
 	}
 
-	// 1. Positive: pure_branch produces a validated T703 collection witness.
+	// 1. Positive: straight-line pure_straight produces a validated T703 collection witness.
 	foundPure := false
-	for _, f := range byTest["test_pure_branch_size_only"] {
+	for _, f := range byTest["test_pure_straight_size_only"] {
 		if f.Rule.ID == "T703" && f.Witness != nil && f.Witness.Validated && f.Witness.ValidatedValue == `["", ""]` {
 			foundPure = true
 		}
 	}
 	if !foundPure {
-		t.Fatalf("expected validated T703 collection witness on pure_branch, got %+v", byTest["test_pure_branch_size_only"])
+		t.Fatalf("expected validated T703 collection witness on pure_straight, got %+v", byTest["test_pure_straight_size_only"])
 	}
 
-	// 2. Control: mixed_branch (list vs str) MUST NOT establish a T703 collection witness.
+	// 2. Conditional pure branch: conservatively withheld with explicit uncertainty (not a silent clear).
+	for _, f := range byTest["test_pure_branch_size_only"] {
+		if f.Rule.ID == "T703" {
+			t.Fatalf("branched return must be withheld rather than claiming a T703 witness, got %+v", f)
+		}
+	}
+	branchExplain, err := engine.ExplainRule(bundledPlan, engine.Options{}, "T703", "test_summary_ctrl.py::test_pure_branch_size_only")
+	if err != nil {
+		t.Fatalf("ExplainRule(T703, pure_branch): %v", err)
+	}
+	if len(branchExplain.Bindings) == 0 || !slices.ContainsFunc(branchExplain.Bindings, func(b engine.ExplainBinding) bool { return b.Truth == query.Unknown }) {
+		t.Fatalf("expected T703 uncertainty on branched pure_branch, got bindings=%+v", branchExplain.Bindings)
+	}
+
+	// 3. Control: mixed_branch (list vs str) MUST NOT establish a T703 collection witness.
 	for _, f := range byTest["test_mixed_branch_size_only"] {
 		if f.Rule.ID == "T703" {
 			t.Fatalf("mixed-type branch must NOT establish a T703 collection witness, got %+v", f)
 		}
 	}
 
-	// 3. Control: impure_collection ([1, external_effect(n)]) MUST NOT grant a pure summary
+	// 4. Control: impure_collection ([1, external_effect(n)]) MUST NOT grant a pure summary
 	// or sibling-grounded recommended_check.
 	for _, f := range byTest["test_impure_collection_size_only"] {
 		if f.RecommendedCheck != "" || (f.Witness != nil && f.Witness.GroundSite != "") {
