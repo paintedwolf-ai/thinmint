@@ -611,6 +611,9 @@ func assignFindingOrdinals(t *graph.Test, findings []Finding) {
 		if counts[base] > 1 || findings[i].unkeyed {
 			findings[i].ID = digest(base, string(t.DeclarationHash[:]), fmt.Sprintf("%d/%d", ord, counts[base]))
 		}
+		if findings[i].unkeyed {
+			findings[i].occurrence = findings[i].ID
+		}
 	}
 }
 
