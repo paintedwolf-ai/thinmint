@@ -80,6 +80,7 @@ type summarizer struct {
 	runners []string
 	fn      syntax.Node // the function, or other code that is read like one
 	sources map[resolve.Binding][]origin
+	visited map[visitedVar]bool
 	within  *summarizer // the function whose call led here
 	depth   int
 	cyclic  bool

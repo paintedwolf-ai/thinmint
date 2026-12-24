@@ -1076,8 +1076,6 @@ rules:
   witness: paired_slice
   risk: Zipping a dynamic sequence with a fixed list of expected items stops at the shorter sequence, so a truncated result still passes.
   advice: Pass strict=True to zip or assert the length of the dynamic sequence.
-  unsupported:
-    go: Go has no built-in truncating zip iterator.
   examples:
   - name: py_match
     surface: py

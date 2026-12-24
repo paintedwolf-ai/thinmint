@@ -147,6 +147,126 @@ func (p *Plan) RuleFacts(id string) []string {
 	return slices.Sorted(maps.Keys(required))
 }
 
+// RuleSurfaceSupport computes the sorted supported surfaces and the
+// prerequisite-path exclusion reasons for every unsupported surface of rule id.
+// Negations and universal quantifiers impose no restriction and never supply
+// exclusion reasons; disjunctions exclude a surface only when every branch
+// excludes it.
+func (p *Plan) RuleSurfaceSupport(id string, allSurfaces []string, factSurfaces map[string][]string, factReasons map[string]map[string]string) ([]string, map[string]string) {
+	root := p.rules[id]
+	if root == nil {
+		return nil, nil
+	}
+	exclFor := func(key string) map[string]string {
+		surfs, ok := factSurfaces[key]
+		if !ok {
+			return nil
+		}
+		allowed := make(map[string]bool, len(surfs))
+		for _, s := range surfs {
+			allowed[s] = true
+		}
+		out := map[string]string{}
+		for _, s := range allSurfaces {
+			if allowed[s] {
+				continue
+			}
+			r := factReasons[key][s]
+			if r == "" {
+				r = "unsupported " + key + " on " + s
+			}
+			out[s] = r
+		}
+		return out
+	}
+	mergeExcl := func(dst, src map[string]string) {
+		for s, r := range src {
+			if _, exists := dst[s]; !exists {
+				dst[s] = r
+			}
+		}
+	}
+	visiting := map[string]bool{}
+	var eval func(*expression) map[string]string
+	eval = func(e *expression) map[string]string {
+		if e == nil {
+			return nil
+		}
+		switch e.op {
+		case "not", "none", "every":
+			return nil
+		case "fact":
+			if len(e.args) >= 2 && e.args[1] != nil && e.args[1].op == "substitute" {
+				if excl := exclFor(e.name + ":" + e.args[1].name); excl != nil {
+					return excl
+				}
+			}
+			return exclFor(e.name)
+		case "call":
+			if visiting[e.name] {
+				return nil
+			}
+			visiting[e.name] = true
+			out := eval(p.predicates[e.name])
+			delete(visiting, e.name)
+			return out
+		case "select", "exists":
+			out := map[string]string{}
+			if len(e.args) > 0 && e.args[0] != nil {
+				for _, field := range e.args[0].fields {
+					mergeExcl(out, exclFor("field:"+field))
+				}
+			}
+			if len(e.args) > 1 {
+				mergeExcl(out, eval(e.args[1]))
+			}
+			return out
+		case "any":
+			if len(e.args) == 0 {
+				return nil
+			}
+			branches := make([]map[string]string, len(e.args))
+			for i, a := range e.args {
+				branches[i] = eval(a)
+			}
+			out := map[string]string{}
+			for _, s := range allSurfaces {
+				var reasons []string
+				allExcluded := true
+				for _, b := range branches {
+					r, ok := b[s]
+					if !ok {
+						allExcluded = false
+						break
+					}
+					if !slices.Contains(reasons, r) {
+						reasons = append(reasons, r)
+					}
+				}
+				if allExcluded {
+					out[s] = strings.Join(reasons, "; ")
+				}
+			}
+			return out
+		default:
+			out := map[string]string{}
+			for _, a := range e.args {
+				mergeExcl(out, eval(a))
+			}
+			return out
+		}
+	}
+	excluded := eval(root)
+	var supported []string
+	for _, s := range allSurfaces {
+		if _, isExcl := excluded[s]; !isExcl {
+			supported = append(supported, s)
+		}
+	}
+	slices.Sort(supported)
+	return supported, excluded
+}
+
 // Words returns the words from closed lists that the rules and predicates ask
 // facts about, each after the name of its fact.
 func (p *Plan) Words() []string {
@@ -311,7 +431,6 @@ func (r Registry) Schema() []byte {
 		"advice_variants": obj{"type": "object", "minProperties": 1, "additionalProperties": ref("text")},
 		"select":          ref("selector"),
 		"witness":         enum(slices.Sorted(maps.Keys(r.Witnesses))...),
-		"unsupported":     obj{"type": "object", "minProperties": 1, "additionalProperties": ref("text")},
 		"examples":        seq(example),
 	}, "id", "title", "scope", "severity", "claim", "risk", "advice", "select", "witness")
 	types := append(slices.Sorted(maps.Keys(r.Fields)), "Count")

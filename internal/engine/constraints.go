@@ -830,8 +830,9 @@ func replayAlternativeForSubject(a *arena, owner *graph.Test, subject *graph.Val
 			return answer{}, false
 		}
 		if p.op == "type" {
-			// A returned number literal does not say which numeric type it has.
-			refines := !checkedType && d.kind == "number" && p.want.Kind == "float"
+			// A returned number literal does not say which numeric type it has,
+			// and map literals share the generic collection kind.
+			refines := !checkedType && (d.kind == "number" && p.want.Kind == "float" || d.kind == "collection" && p.want.Kind == "object")
 			if d.kind != "" && d.kind != p.want.Kind && !refines {
 				return answer{}, false
 			}

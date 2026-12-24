@@ -20,8 +20,6 @@ rules:
   witness: paired_slice
   risk: The stub dictates the checked value.
   advice: Verify the routing decision or arguments.
-  unsupported:
-    go: Go Testify mock Return arguments are interpreted by each mock method implementation rather than directly bound to call results.
   examples:
   - name: py_match
     surface: py
@@ -2734,8 +2732,6 @@ rules:
   witness: feasible_path
   risk: A caught failure can end in success.
   advice: Verify expected failures or rethrow the exception.
-  unsupported:
-    go: Go testing and Testify checks record failure rather than throwing exceptions.
   examples:
   - name: py_match
     surface: py
@@ -3058,30 +3054,25 @@ rules:
     as: item
     where:
       all:
+      - complete: test
+      - not:
+          fact: [parameterized, test]
       - not:
           fact: [check_operator, item, inert]
       - any:
+        - call: [check.in_uninvoked_region, test, item]
+        - call: [check.idle, test, item]
         - all:
+          - call: [check.left_before, test, item]
           - not:
-              fact: [skipped, test]
-          - call: [check.in_uninvoked_region, test, item]
-        - all:
-          - complete: test
-          - not:
-              fact: [parameterized, test]
-          - any:
-            - call: [check.idle, test, item]
-            - all:
-              - call: [check.left_before, test, item]
-              - not:
-                  call: [check.helper_under_expected_failure, test, item]
-          - not:
-              call: [check.runs_at_span, test, item]
-          - exists:
-              from: test.paths
-              as: p
-              where:
-                call: [path.successful, test, p]
+              call: [check.helper_under_expected_failure, test, item]
+      - not:
+          call: [check.runs_at_span, test, item]
+      - exists:
+          from: test.paths
+          as: p
+          where:
+            call: [path.successful, test, p]
   witness: source_span
   risk: This check does not execute on any successful path of the test.
   advice: Move the check onto a path the test actually runs, or call the local helper.
@@ -3516,8 +3507,6 @@ rules:
   witness: paired_slice
   risk: The checked value is produced by an unconfigured auto-creating double, so it is another truthy double regardless of production behavior.
   advice: Configure the collaborator double or assert on a value computed by production code.
-  unsupported:
-    go: Go mocks do not synthesize unconfigured auto-returning members.
   examples:
   - name: py_match
     surface: py
@@ -3594,8 +3583,6 @@ rules:
   witness: paired_slice
   risk: The test patches the same production definition that it calls, so the real implementation never runs.
   advice: Patch only collaborators of the subject under test.
-  unsupported:
-    go: Go does not support runtime function patching.
   examples:
   - name: py_match
     surface: py
@@ -3740,20 +3727,22 @@ rules:
     expect: match
     span: panic_test.go:7
     witness_type: "source_span"
-    witness_value: "setup; work"
+    witness_value: "makeItem; work"
     files:
       prod.go: |
         package p
-        func setup(s string) string {
-            if s == "" {
-                panic("empty")
+        var broken bool
+        func makeItem() int {
+            if broken {
+                panic("item")
             }
-            return s
+            return 1
         }
-        func work(s string) {
-            if s == "bad" {
-                panic("bad")
+        func work(item, count int) int {
+            if count < 0 {
+                panic("count")
             }
+            return item
         }
       panic_test.go: |
         package p
@@ -3763,8 +3752,7 @@ rules:
         )
         func TestPanics(t *testing.T) {
             assert.Panics(t, func() {
-                cfg := setup("bad")
-                work(cfg)
+                work(makeItem(), -1)
             })
         }
   - name: go_control
@@ -3773,16 +3761,18 @@ rules:
     files:
       prod.go: |
         package p
-        func setup(s string) string {
-            if s == "" {
-                panic("empty")
+        var broken bool
+        func makeItem() int {
+            if broken {
+                panic("item")
             }
-            return s
+            return 1
         }
-        func work(s string) {
-            if s == "bad" {
-                panic("bad")
+        func work(item, count int) int {
+            if count < 0 {
+                panic("count")
             }
+            return item
         }
       panic_test.go: |
         package p
@@ -3791,9 +3781,8 @@ rules:
             "github.com/stretchr/testify/assert"
         )
         func TestPanics(t *testing.T) {
-            assert.PanicsWithValue(t, "bad", func() {
-                cfg := setup("bad")
-                work(cfg)
+            assert.PanicsWithValue(t, "count", func() {
+                work(makeItem(), -1)
             })
         }
   - name: py_match
