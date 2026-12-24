@@ -462,9 +462,7 @@ rules:
     as: item
     where:
       all:
-      - any:
-        - call: [check.equal_constant, item]
-        - call: [check.positive_constant, item]
+      - call: [check.positive_constant, item]
       # A literal beside a real check marks a point the test must reach.
       - any:
         - not:
