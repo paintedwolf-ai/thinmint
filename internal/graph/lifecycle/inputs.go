@@ -145,7 +145,8 @@ func (in *inputs) named(p syntax.Node, r role) Input {
 	in.test.assume(d.role)
 	input.Provided, input.Shared, input.Captures = d.row.Provides, d.row.Shared, d.row.Captures
 	if !d.decl.Valid() {
-		return input // the framework itself supplies it
+		input.Supplier = Supplier{Framework: d.origin.Framework, Name: d.origin.Name}
+		return input
 	}
 	if d.unknownField("shared") {
 		in.gap(p, "how long a provided value lives is not known")
