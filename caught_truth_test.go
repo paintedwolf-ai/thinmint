@@ -24,35 +24,35 @@ func TestCaughtAssertionTruth(t *testing.T) {
 	}
 }
 
-func TestCaughtFailureOnlyOnUndecidedArm(t *testing.T) {
-	test := lowerSingleTest(t, "test_account.py", `def test_account(tmp_path, request):
-    if tmp_path.name:
-        assert tmp_path.parent
-        valid = -0.5
-    else:
-        valid = request.node
+func TestCaughtProductionResult(t *testing.T) {
+	for _, expr := range []string{"status(bad)==0", "ordinary()==0"} {
+		t.Run(expr, func(t *testing.T) {
+			r := scanBundledForCaught(t, map[string]string{
+				"service.py": `def status(callback):
     try:
-        assert valid
+        callback()
+    except ValueError:
+        return 0
+    return 1
+
+def ordinary():
+    return 0
+`,
+				"test_service.py": `from service import status, ordinary
+
+def bad():
+    raise ValueError
+
+def test_status():
+    try:
+        assert ` + expr + `
     except AssertionError:
         pass
-`)
-	var success, possible, caught bool
-	for _, p := range test.Paths {
-		if len(p.Checks) == 0 {
-			continue
-		}
-		if p.Checks[0].Line == 3 {
-			if p.HasCaughtFailure() {
-				t.Fatal("a known true assertion reached its handler")
+`,
+			})
+			if !hasRule(r, "T624") || hasRule(r, "T405") {
+				t.Fatal("failure of the production check is swallowed")
 			}
-			success = true
-		} else if p.HasCaughtFailure() {
-			caught = true
-		} else {
-			possible = true
-		}
-	}
-	if !success || !possible || !caught {
-		t.Fatalf("known pass=%v, undecided pass=%v, caught failure=%v", success, possible, caught)
+		})
 	}
 }

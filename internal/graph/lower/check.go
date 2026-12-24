@@ -215,26 +215,29 @@ func (r *reading) asExpression(s checks.Step, subject *graph.Value, operands []*
 // cannot, or where something looks at its failure, the code leaves.
 func (r *reading) decide(s checks.Step, c *graph.Check, condition *graph.Value) {
 	r.record(c)
-	base := r.now.env
-	passed, fails, open := r.partition(condition)
-	if open.live() && failing(s.Row) {
-		// Only undecided paths can both continue and enter a handler.
-		paths := r.now.paths
-		r.now.paths = open.paths
+	if condition != nil {
+		passed, fails, open := r.partition(condition)
+		holds := flow{env: r.now.env, paths: slices.Concat(passed.paths, open.paths)}
+		if fails.live() {
+			base := r.now.env
+			r.now = fails
+			if s.Row.Failure == "record" {
+				r.sometimesIf(holds.live(), func() { r.lastCheck.failed = r.recordFailure(r.span(s.At), c) })
+			} else {
+				r.sometimesIf(holds.live(), func() { r.fail(s.At, s.Row, c) })
+			}
+			holds.env = holds.env.push()
+			r.now = r.join(base, holds, r.now)
+		}
+		// A written constant cannot have another outcome. Other checks may
+		// pass only because of the current implementation under test.
+		if c.Kind == "constant" && (c.Variant == "always_true" || !open.live()) {
+			return
+		}
+	}
+	if failing(s.Row) && r.now.live() {
 		r.mayFail(s, c)
-		r.now.paths = paths
 	}
-	if !fails.live() {
-		return
-	}
-	holds := flow{env: r.now.env.push(), paths: slices.Concat(passed.paths, open.paths)}
-	r.now = fails
-	if s.Row.Failure == "record" {
-		r.sometimesIf(holds.live(), func() { r.lastCheck.failed = r.recordFailure(r.span(s.At), c) })
-	} else {
-		r.sometimesIf(holds.live(), func() { r.fail(s.At, s.Row, c) })
-	}
-	r.now = r.join(base, holds, r.now)
 }
 
 // mayFail notes that a check can end the code around it.
