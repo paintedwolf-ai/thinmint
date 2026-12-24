@@ -201,6 +201,26 @@ func TestAnnotatedDecoratorSoundness(t *testing.T) {
 	if len(plainGen.Checks) != 1 || !plainGen.Checks[0].Operands[0].AlwaysTruthy {
 		t.Errorf("undecorated generator: AlwaysTruthy=%v, want true (postponed generator)", plainGen.Checks[0].Operands[0].AlwaysTruthy)
 	}
+
+	// Bare @functools.wraps returns a partial rather than the target function,
+	// so it must NOT preserve identity, unlike @functools.wraps(base).
+	bareWraps := testOf(t, "py", "if f() == 1:\n    return",
+		"import functools\n@functools.wraps\ndef f():\n    return 1")
+	calledWraps := testOf(t, "py", "if f() == 1:\n    return",
+		"import functools\ndef base():\n    pass\n@functools.wraps(base)\ndef f():\n    return 1")
+	if returned(bareWraps) != maybe || returned(calledWraps) != always {
+		t.Errorf("bare vs called @functools.wraps: bare=%s (want %s), called=%s (want %s)",
+			returned(bareWraps), maybe, returned(calledWraps), always)
+	}
+
+	// A decorated method inside a local class must NOT be marked as an uninvoked
+	// local helper check merely because functions.class creates a lambda for it.
+	decMethod := testOf(t, "py", "class C:\n    @typing.final\n    def check(self):\n        assert 1 == 2\nassert 1 == 1", "import typing")
+	for _, ck := range decMethod.Checks {
+		if decMethod.IsIdle(ck) {
+			t.Errorf("decorated class method check at line %d falsely marked idle/uninvoked", ck.Span.Line)
+		}
+	}
 }
 
 func TestResourceExitSuppressionControls(t *testing.T) {

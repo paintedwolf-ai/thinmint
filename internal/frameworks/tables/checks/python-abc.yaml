@@ -4,4 +4,4 @@ framework: python
 surfaces: [py]
 bind: [{import: abc}]
 names:
-  abstractmethod: {effect: none, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  abstractmethod: {effect: none, decorator: identity, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}

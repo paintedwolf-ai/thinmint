@@ -4,7 +4,7 @@ framework: python
 surfaces: [py]
 bind: [{import: typing}]
 names:
-  final: {effect: none, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  final: {effect: none, decorator: identity, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
   override: final
   no_type_check: final
   runtime_checkable: final
