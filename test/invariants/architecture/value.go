@@ -8,24 +8,38 @@ import (
 )
 
 func checkValueWriters(r *invariants.Run) {
-	scope := r.TypedPackage("internal/graph").Types.Scope()
+	graph := r.TypedPackage("internal/graph").Types
+	value, ok := graph.Scope().Lookup("Value").(*types.TypeName)
+	if !ok {
+		r.Fatalf("expected graph.Value to be a type")
+	}
 	missing := make(map[types.Object]string)
-	for _, name := range []string{"Value", "ValueSemantics", "ValueMutation"} {
-		obj, ok := scope.Lookup(name).(*types.TypeName)
-		if !ok {
-			r.Fatalf("expected graph.%s to be a type", name)
+	seen := make(map[*types.Named]bool)
+	var collect func(types.Type)
+	collect = func(t types.Type) {
+		t = types.Unalias(t)
+		if ptr, ok := t.(*types.Pointer); ok {
+			t = types.Unalias(ptr.Elem())
 		}
-		st, ok := obj.Type().Underlying().(*types.Struct)
+		named, ok := t.(*types.Named)
+		if !ok || named.Obj().Pkg() != graph || seen[named] {
+			return
+		}
+		seen[named] = true
+		st, ok := named.Underlying().(*types.Struct)
 		if !ok {
-			r.Fatalf("expected graph.%s to be a struct", name)
+			return
 		}
 		for i := range st.NumFields() {
 			field := st.Field(i)
-			if !field.Embedded() && field.Name() != "_" {
-				missing[field] = name + "." + field.Name()
+			if field.Embedded() {
+				collect(field.Type())
+			} else if field.Name() != "_" {
+				missing[field] = named.Obj().Name() + "." + field.Name()
 			}
 		}
 	}
+	collect(value.Type())
 	r.Expect(len(missing), "graph value facts")
 	for _, pkg := range r.TypedPackages(".") {
 		// Promoted fields and keyed literals resolve to the declaration.
