@@ -1,22 +1,24 @@
 obligation: "A test factory's checks are those of the tests it returns. When the returned tests cannot be read, whether anything is checked is unknown."
 pairs:
 - surface: java
-  rule: T702
+  rule: check_reachable
   target: "src/test/java/ATest.java::ATest.runs"
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: kt
-  rule: T702
+  rule: check_reachable
   target: "src/test/kotlin/ATest.kt::ATest.runs"
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- java/positive/src/main/java/Prod.java --
 import java.util.List;

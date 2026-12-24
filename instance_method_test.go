@@ -63,10 +63,6 @@ def test_stock():
 			if hasRule(rep, "T409") != tc.idle {
 				t.Errorf("T409: want idle=%v, diagnostic=%+v", tc.idle, d)
 			}
-			// A dead check alone cannot establish T702 if a call may hide another.
-			if (!tc.idle || !tc.mayBeOpen) && hasRule(rep, "T702") != tc.idle {
-				t.Errorf("T702: want execution only=%v, diagnostic=%+v", tc.idle, d)
-			}
 		})
 	}
 }

@@ -1,12 +1,13 @@
 obligation: "The else block of a guard can fail the test."
 pairs:
 - surface: rs
-  rule: cannot_fail
+  rule: failure_exit
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- rs/positive/src/lib.rs --
 pub fn compute(x: i32) -> i32 { x + 1 }

@@ -1,103 +1,114 @@
 obligation: "The only check is in an invoked closure"
 pairs:
 - surface: js
-  rule: T702
+  rule: check_reachable
   target: "shape.test.js::subject"
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: ts
-  rule: T702
+  rule: check_reachable
   target: "shape.test.ts::subject"
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: tsx
-  rule: T702
+  rule: check_reachable
   target: "shape.test.tsx::subject"
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: go
-  rule: T702
+  rule: check_reachable
   target: "shape_test.go::TestSubject"
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: kt
-  rule: T702
+  rule: check_reachable
   target: "src/test/kotlin/ShapeTest.kt::ShapeTest.subject"
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: rb
-  rule: T702
+  rule: check_reachable
   target: "spec/shape_spec.rb::subject"
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: php
-  rule: T702
+  rule: check_reachable
   target: "tests/ShapeTest.php::ShapeTest::testSubject"
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: java
-  rule: T702
+  rule: check_reachable
   target: "src/test/java/ShapeTest.java::ShapeTest.subject"
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: cs
-  rule: T702
+  rule: check_reachable
   target: "ShapeTests.cs::ShapeTests.Subject"
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: cpp
-  rule: T702
+  rule: check_reachable
   target: "shape_test.cc::Shape.Subject"
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: rs
-  rule: T702
+  rule: check_reachable
   target: "tests/shape.rs::subject"
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- js/positive/prod.js --
 export function compute(x) { return "ok"; }

@@ -233,8 +233,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return truth(v.Skipped)
-		case "has_subtests":
-			return truth(v.HasSubtests)
 		case "calls_resolved":
 			// An unseen call may or may not check something, so it is never false.
 			// An opaque construct or declaration can hide a call.
@@ -251,12 +249,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				}
 			}
 			return query.True
-		case "explicit_failure":
-			fails, known := v.ExplicitFailure()
-			if !known {
-				return query.Unknown
-			}
-			return truth(fails)
 		case "file_constant":
 			ans, ok := a.fileConstant(v, other.(*graph.Value))
 			if !ok {

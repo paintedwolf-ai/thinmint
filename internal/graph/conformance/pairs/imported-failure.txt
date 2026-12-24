@@ -1,36 +1,40 @@
 obligation: "A failure function reached through an import is that function under any name."
 pairs:
 - surface: py
-  rule: cannot_fail
+  rule: check_reachable
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: js
-  rule: cannot_fail
+  rule: check_reachable
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: java
-  rule: cannot_fail
+  rule: check_reachable
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: php
-  rule: cannot_fail
+  rule: check_reachable
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- py/positive/prod.py --
 def compute(x):

@@ -50,16 +50,8 @@ def test_read():
 				if rep.Run.Tests != 1 || rep.Run.Checks != 1 || rep.Run.Unresolved != 0 {
 					t.Fatalf("unexpected scan: %+v", rep.Run)
 				}
-				found := map[string]bool{}
-				for _, g := range rep.Groups {
-					for _, f := range g.Findings {
-						found[f.Rule.ID] = true
-					}
-				}
-				for _, rule := range []string{"T409", "T702"} {
-					if found[rule] == linked {
-						t.Errorf("got %s=%v for linked=%v: %+v", rule, found[rule], linked, rep.Groups)
-					}
+				if got := hasRule(rep, "T409"); got == linked {
+					t.Errorf("got T409=%v for linked=%v: %+v", got, linked, rep.Groups)
 				}
 			})
 		}

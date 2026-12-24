@@ -8,7 +8,7 @@ pairs:
   control:
     expect: [match]
   unknown:
-    rule: T702
+    rule: calls_resolved
     expect: [unknown]
 - surface: ts
   rule: T409
@@ -18,7 +18,7 @@ pairs:
   control:
     expect: [match]
   unknown:
-    rule: T702
+    rule: calls_resolved
     expect: [unknown]
 - surface: cpp
   rule: T409
@@ -28,7 +28,7 @@ pairs:
   control:
     expect: [match]
   unknown:
-    rule: T702
+    rule: calls_resolved
     expect: [unknown]
 -- tsx/positive/a.test.tsx --
 import { expect, test } from "vitest";

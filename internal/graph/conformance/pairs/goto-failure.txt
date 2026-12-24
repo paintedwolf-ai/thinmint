@@ -1,14 +1,15 @@
 obligation: "A jump reaches the failure behind its label."
 pairs:
 - surface: go
-  rule: cannot_fail
+  rule: failure_exit
   positive:
-    expect: [clear]
-    waits: "a jump to a label"
-  control:
     expect: [match]
     waits: "a jump to a label"
+  control:
+    expect: [clear]
+    waits: "a jump to a label"
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- go/positive/a_test.go --
 package p

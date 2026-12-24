@@ -1,13 +1,14 @@
 obligation: "An expected failure chained onto a test registration is a check of that test, although it is written after the body."
 pairs:
 - surface: php
-  rule: T702
+  rule: check_reachable
   target: "tests/ATest.php::fails"
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- php/positive/src/Lib.php --
 <?php

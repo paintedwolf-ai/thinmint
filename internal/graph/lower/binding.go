@@ -463,9 +463,6 @@ func (b binder) unpack(at syntax.Node, targets []syntax.Node, v *graph.Value) {
 	items := b.items(v)
 	if len(items) != len(targets) {
 		b.fails("unpack", at)
-		if b.now.live() && slices.Contains(b.rules.FailureOperations, "unpack") && !b.production(at) {
-			b.test.MayNotFit = true
-		}
 	}
 	exact := true // false after a rest element
 	for i, t := range targets {

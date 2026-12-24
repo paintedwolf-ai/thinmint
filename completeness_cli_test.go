@@ -228,7 +228,7 @@ func TestUnguardedUniversalsAreRejectedWithLocation(t *testing.T) {
 		{"count", "test", "test.checks", "{compare: [gt, {count: {from: test.checks" + c + "}, 1]}", "count over Test.checks requires about: checks"},
 		{"change", "change", "after.checks", "{none: {from: before.checks" + c + "}", "none over Test.checks requires complete: before"},
 		{"added", "change", "after.checks", "{none: {from: change.added" + c + "}", "none over Change.added requires complete: before"},
-		{"bundled predicate", "test", "test.paths", "{call: [observation.execution_only, test]}", "none over Test.checks in observation.execution_only requires about: checks"},
+		{"bundled predicate", "test", "test.checks", "{call: [oracle.repeated_call, test, x]}", "none over Test.checks in oracle.repeated_call requires about: checks"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			witness, claim := "source_span", "cannot_fail"

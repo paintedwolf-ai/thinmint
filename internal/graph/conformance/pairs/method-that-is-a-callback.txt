@@ -1,13 +1,14 @@
 obligation: "A method that checks and is given to other code may check for the test."
 pairs:
 - surface: py
-  rule: T702
+  rule: check_reachable
   target: "test_shop.py::test_keep"
   positive:
-    expect: [match]
-  control:
     expect: [clear]
+  control:
+    expect: [match]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
     note: "track may call it"
 -- py/positive/shop.py --

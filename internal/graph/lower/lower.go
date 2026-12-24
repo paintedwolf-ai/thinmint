@@ -165,10 +165,10 @@ func (l *Lowerer) File(t *syntax.Tree) (tests []*graph.Test, open []lifecycle.Un
 // one leaves the others as they are.
 func (l *Lowerer) tests(found []*lifecycle.Test, path string) (tests []*graph.Test, err error) {
 	l = l.running(found)
-	index, parents := map[*lifecycle.Test]int{}, map[*lifecycle.Test]bool{}
+	index := map[*lifecycle.Test]int{}
 	started := map[*lifecycle.Test]map[syntax.Node]*lifecycle.Test{} // by the outermost test and the body
 	for i, t := range found {
-		index[t], parents[t.Parent] = i, true
+		index[t] = i
 		if r := outermost(t); r != t && t.Body.Valid() {
 			if started[r] == nil {
 				started[r] = map[syntax.Node]*lifecycle.Test{}
@@ -202,7 +202,6 @@ func (l *Lowerer) tests(found []*lifecycle.Test, path string) (tests []*graph.Te
 			if loss {
 				r.Lose()
 			}
-			r.HasSubtests = parents[t]
 			graph.Settle(r.Unknowns)
 		}
 		tests = append(tests, lowered[i]...)

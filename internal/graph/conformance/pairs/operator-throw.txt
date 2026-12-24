@@ -1,12 +1,13 @@
 obligation: "The right side of a short-circuit operator can throw."
 pairs:
 - surface: php
-  rule: cannot_fail
+  rule: failure_exit
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- php/positive/src/Prod.php --
 <?php

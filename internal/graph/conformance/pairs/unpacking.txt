@@ -1,12 +1,12 @@
-obligation: "Unpacking a value of unknown length can fail. Unpacking a written tuple of the right length cannot."
+obligation: "Unpacking an integer reaches the handler. A written pair returns first. An opaque length leaves reachability open."
 pairs:
 - surface: py
-  rule: cannot_fail
+  rule: check_reachable
   positive:
-    expect: [clear]
+    expect: [match]
     waits: "the result of the call is an integer and cannot be unpacked"
   control:
-    expect: [match]
+    expect: [clear]
   unknown:
     expect: [unknown]
 -- py/positive/prod.py --
@@ -17,7 +17,13 @@ from prod import compute
 
 
 def test_a():
-    a, b = compute(1)
+    value = compute(1)
+    try:
+        a, b = value
+        return
+    except (TypeError, ValueError):
+        pass
+    assert compute(1) == 2
 -- py/control/prod.py --
 def compute(x):
     return x + 1
@@ -26,7 +32,13 @@ from prod import compute
 
 
 def test_a():
-    a, b = compute(1), 2
+    value = compute(1)
+    try:
+        a, b = value, 2
+        return
+    except (TypeError, ValueError):
+        pass
+    assert compute(1) == 2
 -- py/unknown/prod.py --
 def compute(x):
     return x + 1
@@ -36,5 +48,10 @@ from vendorlib import pair
 
 
 def test_a():
-    a, b = pair()
-    compute(1)
+    value = pair()
+    try:
+        a, b = value
+        return
+    except (TypeError, ValueError):
+        pass
+    assert compute(1) == 2

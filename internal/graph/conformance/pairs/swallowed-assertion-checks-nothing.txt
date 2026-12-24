@@ -1,9 +1,9 @@
 obligation: "A failure that the test raises and catches itself cannot fail the test."
 pairs:
 - surface: py
-  rule: T702
-  positive: {expect: [match]}
-  control: {expect: [clear]}
+  rule: failure_exit
+  positive: {expect: [clear]}
+  control: {expect: [match]}
   unknown: {expect: [unknown]}
 -- py/positive/prod.py --
 def compute(x):
@@ -15,8 +15,7 @@ from prod import compute
 def test_compute():
     found = compute(1)
     try:
-        if found != 2:
-            raise AssertionError("bad")
+        raise AssertionError(found)
     except Exception:
         pass
 -- py/control/prod.py --
@@ -28,8 +27,7 @@ from prod import compute
 
 def test_compute():
     found = compute(1)
-    if found != 2:
-        raise AssertionError("bad")
+    raise AssertionError(found)
 -- py/unknown/prod.py --
 def compute(x):
     return x + 1
@@ -41,7 +39,6 @@ from prod import compute
 def test_compute():
     found = compute(1)
     try:
-        if found != 2:
-            raise AssertionError("bad")
+        raise AssertionError(found)
     except Mismatch:
         pass

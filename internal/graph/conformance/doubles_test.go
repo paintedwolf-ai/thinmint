@@ -50,21 +50,23 @@ var doubled = []struct {
 	{"echo beside a check of the call", "py", "T602", "clear", "c = MagicMock()\n    c.total.return_value = 5\n    assert c.total() == 5\n    c.total.assert_called_once()"},
 	{"echo set on one path", "py", "T602", "unknown", "c = MagicMock()\n    c.total.return_value = 5\n    if f():\n        c.total.return_value = 6\n    assert c.total() == 5"},
 
-	{"a plain method on a fresh embedded mock without verification", "go", "T702", "match", "Double(m.Load(1))"},
-	{"an expected call that is verified", "go", "T702", "clear", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertExpectations(t)"},
+	{"concrete call", "go", "calls_resolved", "match", "r := &rate{}\n\tDouble(r.Get(2))"},
+	{"a method through an interface", "go", "calls_resolved", "match", "r := &rate{}\n\tPrice(r)"},
+	{"a plain method on a fresh embedded mock without verification", "go", "check_reachable", "clear", "Double(m.Load(1))"},
+	{"an expected call that is verified", "go", "check_reachable", "match", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertExpectations(t)"},
 	// The double itself panics for a call that it does not expect.
-	{"an expected call that nothing verifies", "go", "T702", "unknown", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)"},
+	{"an expected call that nothing verifies", "go", "calls_resolved", "unknown", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)"},
 
-	{"an expected call of a double that nothing uses", "go", "T702", "match", "m.On(\"Get\", 1).Return(5)\n\tDouble(3)"},
-	{"a double that other code gets", "go", "T702", "unknown", "m.On(\"Get\", 1).Return(5)\n\tDouble(3)\n\tverify(t, m)"},
+	{"an expected call of a double that nothing uses", "go", "check_reachable", "clear", "m.On(\"Get\", 1).Return(5)\n\tDouble(3)"},
+	{"a double that other code gets", "go", "calls_resolved", "unknown", "m.On(\"Get\", 1).Return(5)\n\tDouble(3)\n\tverify(t, m)"},
 
-	{"check of a call", "py", "T702", "clear", "c = MagicMock()\n    shop.price(c)\n    c.put.assert_called_once_with(1)"},
-	{"check of its record", "py", "T702", "clear", "c = MagicMock()\n    shop.price(c)\n    assert c.put.call_args_list == [1]"},
-	{"a double without a check", "py", "T702", "match", "c = MagicMock()\n    shop.price(c)"},
-	{"check without what it compares with", "py", "T702", "clear", "c = MagicMock()\n    unittest.TestCase().assertEqual(shop.price(c))"},
-	{"check of an awaited call", "py", "T702", "clear", "c = AsyncMock()\n    shop.price(c)\n    c.put.assert_awaited_once_with(1)"},
-	{"generated, verified by its maker", "go", "T702", "clear", "s := NewMockSource(t)\n\ts.EXPECT().Get(1).Return(5)\n\tPrice(s)"},
-	{"generated out of sight", "go", "T702", "unknown", "s := NewMockOther(t)\n\ts.EXPECT().Get(1).Return(5)\n\tPrice(s)"},
+	{"check of a call", "py", "check_reachable", "match", "c = MagicMock()\n    shop.price(c)\n    c.put.assert_called_once_with(1)"},
+	{"check of its record", "py", "check_reachable", "match", "c = MagicMock()\n    shop.price(c)\n    assert c.put.call_args_list == [1]"},
+	{"a double without a check", "py", "check_reachable", "clear", "c = MagicMock()\n    shop.price(c)"},
+	{"check without what it compares with", "py", "check_reachable", "match", "c = MagicMock()\n    unittest.TestCase().assertEqual(shop.price(c))"},
+	{"check of an awaited call", "py", "check_reachable", "match", "c = AsyncMock()\n    shop.price(c)\n    c.put.assert_awaited_once_with(1)"},
+	{"generated, verified by its maker", "go", "check_reachable", "match", "s := NewMockSource(t)\n\ts.EXPECT().Get(1).Return(5)\n\tPrice(s)"},
+	{"generated out of sight", "go", "calls_resolved", "unknown", "s := NewMockOther(t)\n\ts.EXPECT().Get(1).Return(5)\n\tPrice(s)"},
 }
 
 // generated is what mockery writes for the interface of the Go cases.
@@ -118,7 +120,7 @@ func TestDoublesThroughCommonTree(t *testing.T) {
 				files = map[string]string{
 					"shop.go":      "package shop\n\ntype Source interface{ Get(n int) int }\n\nfunc Price(s Source) int { return s.Get(1) * 2 }\n\nfunc Double(n int) int { return n * 2 }\n",
 					"mock_test.go": generated,
-					"shop_test.go": "package shop\n\nimport (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/mock\"\n)\n\ntype store struct{ mock.Mock }\n\nfunc (s *store) Load(id int) int { return id + 1 }\n\nfunc (s *store) Get(n int) int { return s.Called(n).Int(0) }\n\nfunc TestIt(t *testing.T) {\n\tm := &store{}\n\t" + c.source + "\n}\n",
+					"shop_test.go": "package shop\n\nimport (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/mock\"\n)\n\ntype rate struct{}\nfunc (r *rate) Get(n int) int { return n + 1 }\n\ntype store struct{ mock.Mock }\n\nfunc (s *store) Load(id int) int { return id + 1 }\n\nfunc (s *store) Get(n int) int { return s.Called(n).Int(0) }\n\nfunc TestIt(t *testing.T) {\n\tm := &store{}\n\t" + c.source + "\n}\n",
 				}
 			}
 			p := pair{Surface: c.surface, Rule: c.rule}

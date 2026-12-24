@@ -97,9 +97,7 @@ func checkMethodTarget(t *testing.T, src string, idle, unresolved bool) {
 	if d.Checks != 1 || d.Skipped || d.Unresolved != unresolved {
 		t.Fatalf("want one active check, unresolved=%v, got %+v", unresolved, d)
 	}
-	for _, id := range []string{"T409", "T702"} {
-		if hasRule(rep, id) != idle {
-			t.Errorf("%s: want idle=%v, diagnostic=%+v", id, idle, d)
-		}
+	if hasRule(rep, "T409") != idle {
+		t.Errorf("T409: want idle=%v, diagnostic=%+v", idle, d)
 	}
 }

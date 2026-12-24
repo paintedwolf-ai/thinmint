@@ -1,12 +1,13 @@
 obligation: "A failure macro with a streamed message can fail the test."
 pairs:
 - surface: cpp
-  rule: cannot_fail
+  rule: failure_exit
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- cpp/positive/a_test.cc --
 #include <gtest/gtest.h>

@@ -1,31 +1,34 @@
 obligation: "A check inside a function that an object's constructor stores may run when a later method of that object runs."
 pairs:
 - surface: php
-  rule: T702
+  rule: check_reachable
   target: "tests/ATest.php::ATest::testRuns"
   positive:
-    expect: [clear, unknown]
+    expect: [match, unknown]
   control:
-    expect: [match]
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: js
-  rule: T702
+  rule: check_reachable
   target: "a.test.js::runs"
   positive:
-    expect: [clear, unknown]
+    expect: [match, unknown]
   control:
-    expect: [match]
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 - surface: ts
-  rule: T702
+  rule: check_reachable
   target: "a.test.ts::runs"
   positive:
-    expect: [clear, unknown]
+    expect: [match, unknown]
   control:
-    expect: [match]
+    expect: [clear]
   unknown:
+    rule: calls_resolved
     expect: [unknown]
 -- php/positive/src/Lib.php --
 <?php

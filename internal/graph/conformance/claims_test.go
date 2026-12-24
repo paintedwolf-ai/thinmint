@@ -348,12 +348,9 @@ var claims = []claim{
 	{"fails without both parts", "go", "T307", "unknown", "text := Name(\"red\")\n\tif !strings.Contains(text, \"red\") && !strings.Contains(text, \"re\") {\n\t\tt.Fatal()\n\t}"},
 	{"a function that nothing declares", "go", "T307", "unknown", "if !strings.Contains(render(\"red\"), \"re\") {\n\t\tt.Fatal()\n\t}"},
 
-	{"runs only", "py", "T702", "match", "shop.price(1)"},
-	{"a pair that a call gives", "py", "T702", "unknown", "a, b = shop.price(1)"},
-	{"a pair that is written", "py", "T702", "match", "a, b = shop.price(1), 2"},
-	{"a part of what a call gives", "py", "T702", "unknown", "for a, b in [shop.price(1)]:\n        pass"},
+	{"runs only", "py", "check_reachable", "clear", "shop.price(1)"},
 
-	{"state of an object", "py", "T702", "clear", "c = shop.Cart()\n    c.add(2)\n    assert c.total() == 1"},
+	{"state of an object", "py", "check_reachable", "match", "c = shop.Cart()\n    c.add(2)\n    assert c.total() == 1"},
 }
 
 func (c claim) files() map[string]string {
