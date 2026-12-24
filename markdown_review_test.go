@@ -21,7 +21,7 @@ func TestMarkdownReviewEvidence(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct{ id, before, after string }{
-		{"T653", "bump(1) > 1", "bump(1) >= 1"},
+		{"T501", "bump(1) > 1", "bump(1) >= 1"},
 		{"T501", "bump(1) == 2", "bump(1) > 0"},
 		{"T405", "bump(1) == 2", "True"},
 	} {

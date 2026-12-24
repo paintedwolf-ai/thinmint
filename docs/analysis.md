@@ -51,7 +51,6 @@
 | T626 Any failure satisfies the expectation | yes | yes |
 | T651 Expected result loses independence | yes | yes |
 | T652 New successful bypass | yes | yes |
-| T653 Lost distinction | yes | yes |
 | T654 Lost exact result | yes | yes |
 | T660 Lookup supplies its own positive cases | yes | yes |
 | T661 Membership in the iterated collection | yes | yes |
