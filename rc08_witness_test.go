@@ -49,19 +49,28 @@ func TestRC08WitnessCausesAndTextOutput(t *testing.T) {
 		}
 	})
 
-	t.Run("default text output shows risk instead of default scope boilerplate", func(t *testing.T) {
+	t.Run("default text gives the risk unless the witness has specific assumptions", func(t *testing.T) {
 		r := lossScan(t, nil, map[string]string{
 			"app.py":      "def compute(x):\n    return x + 1\n",
-			"test_app.py": "from app import compute\n\ndef test_exec():\n    compute(1)\n",
+			"test_app.py": "from app import compute\n\ndef test_total():\n    total = compute(1)\n    return\n    assert total == 2\n",
 		})
-		var buf bytes.Buffer
-		writeText(&buf, r, false, nil)
-		out := buf.String()
-		if strings.Contains(out, "Scope limited to the matched graph relations.") {
-			t.Fatalf("default text output should not print scope boilerplate:\n%s", out)
+		if len(r.Groups) != 1 || len(r.Groups[0].Findings) != 1 {
+			t.Fatalf("expected a single finding: %+v", r.Groups)
 		}
-		if !strings.Contains(out, "returns without throwing") && !strings.Contains(out, "return without throwing") {
-			t.Fatalf("default text output should include the rule risk sentence:\n%s", out)
+		f := r.Groups[0].Findings[0]
+		if f.Witness == nil || f.Witness.Assumptions == "" || f.Rule.Risk == "" {
+			t.Fatalf("expected risk and assumptions: %+v", f)
 		}
+		check := func(want, omit string) {
+			t.Helper()
+			var buf bytes.Buffer
+			writeText(&buf, r, false, nil)
+			if out := buf.String(); !strings.Contains(out, want) || strings.Contains(out, omit) {
+				t.Fatalf("expected %q without %q in %s", want, omit, out)
+			}
+		}
+		check(f.Rule.Risk, f.Witness.Assumptions)
+		f.Witness.Assumptions = "The input is a positive integer."
+		check(f.Witness.Assumptions, f.Rule.Risk)
 	})
 }
