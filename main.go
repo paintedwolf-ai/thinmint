@@ -385,8 +385,10 @@ func run(args []string) error {
 	if len(r.Run.WithoutTests) > 0 {
 		fmt.Fprintln(os.Stderr, "thinmint: nothing to analyze:", terminal(strings.Join(r.Run.WithoutTests, ", ")))
 	}
-	for _, line := range r.Run.NotSupported() {
-		fmt.Fprintln(os.Stderr, "thinmint: incomplete:", line)
+	if r.Run.Base != "" && len(r.Run.UnanalyzedPaths) == 0 {
+		for _, line := range r.Run.NotSupported() {
+			fmt.Fprintln(os.Stderr, "thinmint: incomplete:", line)
+		}
 	}
 	if n := len(r.Run.PossibleTests); n > 0 {
 		fmt.Fprintf(os.Stderr, "thinmint: incomplete: %d files may hold tests that were not recognized\n", n)

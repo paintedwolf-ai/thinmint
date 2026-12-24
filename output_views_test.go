@@ -175,7 +175,7 @@ func TestDefaultScanOutputBehavior(t *testing.T) {
 		}
 	})
 
-	t.Run("unsupported_not_duplicated_across_stdout_and_stderr", func(t *testing.T) {
+	t.Run("mixed_repo_with_unrelated_unsupported_file_stays_quiet_unless_requested", func(t *testing.T) {
 		t.Parallel()
 		waiting := language.Waiting()
 		if len(waiting) == 0 {
@@ -188,31 +188,55 @@ func TestDefaultScanOutputBehavior(t *testing.T) {
 			return
 		}
 		ext := waiting[0].Extensions[0]
+		unsupportedFile := "sample_test" + ext
 		repo, _ := gateRepository(t, map[string]string{
-			"calc.py":           "def add(a, b):\n    return a + b\n",
-			"test_ok.py":        strongTest,
-			"sample_test" + ext: "// unsupported surface file\n",
+			"calc.py":       "def add(a, b):\n    return a + b\n",
+			"test_ok.py":    strongTest,
+			unsupportedFile: "// unsupported surface file\n",
 		})
+		// 1. Automatic directory scan (scan .): supported Python tests ran cleanly,
+		// so default output is quiet while JSON diagnostics retain run.unsupported.
 		jCode, jOut, _ := runBinary(t, bin, repo, "scan", "--workers", "1", "--format", "json", ".")
 		if jCode != 0 {
 			t.Fatalf("json scan exit %d", jCode)
 		}
 		rep := decodeGateReport(t, jOut)
-		notices := rep.Run.NotSupported()
-		if len(notices) == 0 {
-			t.Fatalf("expected Run.NotSupported() to be populated for %s", waiting[0].DisplayName)
+		if len(rep.Run.Unsupported) == 0 {
+			t.Fatalf("expected JSON diagnostics to record run.unsupported for %s", waiting[0].DisplayName)
 		}
 		code, stdout, stderr := runBinary(t, bin, repo, "scan", "--workers", "1", ".")
 		if code != 0 {
-			t.Fatalf("exit %d (want 0)\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+			t.Fatalf("mixed scan exit %d (want 0)\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 		}
-		for _, line := range notices {
-			if strings.Count(stderr, line) != 1 {
-				t.Fatalf("expected NotSupported line %q once on stderr, got:\n%s", line, stderr)
-			}
-			if strings.Contains(stdout, line) {
-				t.Fatalf("NotSupported line %q duplicated to stdout:\n%s", line, stdout)
-			}
+		if stdout != "" || stderr != "" {
+			t.Fatalf("automatic scan . of clean mixed repo should not emit incomplete notice;\nstdout=%q\nstderr=%q", stdout, stderr)
+		}
+		// 2. Explicitly requesting the unsupported file emits one notice on stderr,
+		// nothing duplicated on stdout, and exits 2 under --gate.
+		eCode, eOut, eErr := runBinary(t, bin, repo, "scan", "--workers", "1", "--gate", unsupportedFile)
+		if eCode != 2 {
+			t.Fatalf("explicit unsupported target exit %d (want 2)\nstdout:\n%s\nstderr:\n%s", eCode, eOut, eErr)
+		}
+		if eOut != "" {
+			t.Fatalf("explicit unsupported target should not duplicate notice to stdout:\nstdout=%q\nstderr=%q", eOut, eErr)
+		}
+		if strings.Count(eErr, unsupportedFile) != 1 {
+			t.Fatalf("expected one actionable notice naming %s on stderr, got:\n%s", unsupportedFile, eErr)
+		}
+		// 3. Scanning a repo with ZERO supported tests and only unsupported files
+		// emits one notice on stderr and exits 2 under --gate.
+		onlyUnsupported, _ := gateRepository(t, map[string]string{
+			unsupportedFile: "// unsupported surface file\n",
+		})
+		uCode, uOut, uErr := runBinary(t, bin, onlyUnsupported, "scan", "--workers", "1", "--gate", ".")
+		if uCode != 2 {
+			t.Fatalf("unsupported-only repo exit %d (want 2)\nstdout:\n%s\nstderr:\n%s", uCode, uOut, uErr)
+		}
+		if uOut != "" {
+			t.Fatalf("unsupported-only repo should not duplicate notice to stdout:\nstdout=%q\nstderr=%q", uOut, uErr)
+		}
+		if !strings.Contains(uErr, "not analyzed") {
+			t.Fatalf("expected actionable notice on stderr for unsupported-only repo, got:\n%s", uErr)
 		}
 	})
 }
