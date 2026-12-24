@@ -38,7 +38,6 @@ var allowedTestFields = map[string]bool{
 	"failed":          true,
 	"Framework":       true,
 	"ReasonSites":     true,
-	"ReasonShapes":    true,
 	"Span":            true,
 	"Name":            true,
 	"Lang":            true,
