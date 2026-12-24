@@ -168,9 +168,9 @@ func (c call) perform() *graph.Value {
 	case known.runs != nil && c.replaced && !functionAround(known.runs.node.Parent()).Valid():
 		return c.unresolved("a double may answer this call")
 	case known.runs != nil:
-		fn := known.runs
-		if callee.Valid() && fn.node.One(syntax.PartReceiver).Valid() && !c.methodReceiver(callee, fn) {
-			return c.unresolved("a method expression can write through an explicit argument")
+		fn := c.bindReceiver(callee, known.runs)
+		if fn == nil {
+			return c.unresolved("the explicit receiver of a method expression is unknown")
 		}
 		from := len(c.test.Operations)
 		v := c.apply(fn)
@@ -191,22 +191,30 @@ func (c call) perform() *graph.Value {
 	return c.unresolved("unresolved call")
 }
 
-// methodReceiver reports whether the bound method's write summary applies.
-func (c *call) methodReceiver(callee syntax.Node, fn *closure) bool {
+// bindReceiver puts a method value and a method expression in the same
+// calling convention before binding parameters or applying a summary.
+func (c *call) bindReceiver(callee syntax.Node, fn *closure) *closure {
+	if !callee.Valid() || !fn.node.One(syntax.PartReceiver).Valid() {
+		return fn
+	}
 	if callee.Kind() == syntax.Name {
 		c.receiver = fn.self
 		if c.receiver == nil && slices.ContainsFunc(c.summary(fn.node).changes, func(x changing) bool { return x.of == itself }) {
 			c.unknown(unknown{reason: "the receiver of a method that can write", at: c.at, extent: graph.DeclarationExtent})
 		}
 	}
-	// Selecting a method on a type makes the first argument its receiver.
-	// Applying the bound summary would shift writes to the wrong arguments.
-	if c.receiver != nil && c.receiver.Kind == "type" {
-		return !slices.ContainsFunc(c.summary(fn.node).changes, func(x changing) bool {
-			return x.of == itself || x.of == anArgument
-		})
+	if c.receiver == nil || c.receiver.Kind != "type" {
+		return fn
 	}
-	return true
+	if len(c.arguments) == 0 || c.arguments[0].spread || c.arguments[0].value == nil {
+		return nil
+	}
+	// A stored expression can be called again with a different receiver.
+	bound := *fn
+	c.receiver = c.pointee(c.arguments[0].value)
+	bound.self = c.receiver
+	c.arguments = c.arguments[1:]
+	return &bound
 }
 
 // apply uses the summary of a function where it says all that the test can
