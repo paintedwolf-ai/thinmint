@@ -1781,6 +1781,10 @@ assertion. The analyzer withholds the inert-output finding even if a test
 only drains the fixture or checks the other stream. Capture alone contributes
 no assertion. A local provider with the same name has its own behavior.
 
+When a short-circuit expression calls a helper, a write to a caller-visible
+binding or object can also affect a later check. For helper output, capture
+of either stream is enough to withhold the finding.
+
 State that outlives one test is marked `shared`. This covers scope-level hooks,
 static fields, module variables that are written, and providers with a wider
 scope. A shared value keeps its origin. Changes made by other tests are never
