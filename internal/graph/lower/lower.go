@@ -268,7 +268,7 @@ func unread(t *lifecycle.Test, row *lifecycle.Row, index int) *graph.Test {
 	w := &state{maker: test, scope: scope{ways: ways{maker: test}}}
 	w.describes(t, row, index)
 	w.test.Cost.Unread = true
-	w.test.Unresolvable(w.atLimit(graph.WorkLimit))
+	w.declarationLimit(graph.WorkLimit)
 	return w.test
 }
 

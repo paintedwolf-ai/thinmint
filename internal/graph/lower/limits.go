@@ -102,8 +102,17 @@ func (w *state) reports(u unknown) {
 func (w *ways) limit(reason string) {
 	if !w.reached[reason] {
 		w.reached[reason] = true
-		w.test.Unresolvable(w.atLimit(reason))
+		w.declarationLimit(reason)
 	}
+}
+
+// A stopped walk may lose entire branches, including the ones that reach
+// checks we already saw. The remaining paths cannot prove reachability.
+func (m *maker) declarationLimit(reason string) {
+	m.test.Record(&graph.Unknown{
+		Reason: m.atLimit(reason), Site: m.test.Span,
+		Extent: graph.DeclarationExtent, MayExit: graph.StopsReading(reason),
+	})
 }
 
 // overBudget reports whether the test has exceeded its work budget and records
