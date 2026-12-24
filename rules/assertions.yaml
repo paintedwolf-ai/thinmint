@@ -66,9 +66,9 @@ rules:
         def test_literal_same_var():
             val = "ok"
             assert val == val
-  - name: py_not_reflexive_control
+  - name: py_custom_equality
     surface: py
-    expect: clear
+    expect: unknown
     files:
       prod.py: |
         def compute():
@@ -76,6 +76,18 @@ rules:
         class Weird:
             def __eq__(self, other):
                 return False
+      test_reflexive.py: |
+        from prod import compute
+        def test_same_var():
+            val = compute()
+            assert val == val
+  - name: py_float_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def compute():
+            return 0.5
       test_reflexive.py: |
         from prod import compute
         def test_same_var():
@@ -1322,9 +1334,9 @@ rules:
         def test_same_spelling():
             a = compute()
             assert a == a
-  - name: py_not_reflexive_control
+  - name: py_custom_equality
     surface: py
-    expect: clear
+    expect: unknown
     files:
       prod.py: |
         def compute():
@@ -1332,6 +1344,19 @@ rules:
         class Weird:
             def __eq__(self, other):
                 return False
+      test_alias.py: |
+        from prod import compute
+        def test_shared():
+            a = compute()
+            b = a
+            assert a == b
+  - name: py_float_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def compute():
+            return 0.5
       test_alias.py: |
         from prod import compute
         def test_shared():
