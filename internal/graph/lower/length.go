@@ -44,7 +44,7 @@ func (w *walker) freshBinding(n syntax.Node, v, previous *graph.Value) *graph.Va
 // after its binding. A short-circuit prefix can mutate it before the read.
 func (t truths) freshSize(v *graph.Value) bool {
 	of := v.SizeOf
-	if v.SizeKind != graph.SizeStandard || v.Unknown || !sequenceLiteral(of) || of.Unknown || of.Mutated {
+	if v.Unknown || !sequenceLiteral(of) || of.Unknown || of.Mutated {
 		return false
 	}
 	at := t.about[v].from
