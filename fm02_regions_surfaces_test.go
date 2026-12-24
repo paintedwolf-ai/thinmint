@@ -862,16 +862,16 @@ func TestFM02LateQualifyingCheckWithManyIrrelevantChecks(t *testing.T) {
 		prefix.WriteString("    if flag:\n        assert x == 1\n")
 	}
 
-	posSrc := prefix.String() + "    with pytest.raises(Exception):\n        step_a()\n        step_b()\n"
+	posSrc := prefix.String() + "    with pytest.raises(Exception):\n        if flag:\n            step_a()\n        else:\n            step_b()\n"
 	// Single-variable control A: change ONLY exception type (Exception -> ValueError), keeping both calls.
-	narrowExcSrc := prefix.String() + "    with pytest.raises(ValueError):\n        step_a()\n        step_b()\n"
+	narrowExcSrc := prefix.String() + "    with pytest.raises(ValueError):\n        if flag:\n            step_a()\n        else:\n            step_b()\n"
 	// Single-variable control B: change ONLY call count (2 calls -> 1 call), keeping broad Exception.
 	singleCallSrc := prefix.String() + "    with pytest.raises(Exception):\n        step_a()\n"
 
 	scanAndExplain := func(name, src, ruleID string) (*engine.Report, *engine.WhyNotReport) {
 		t.Helper()
 		scanRevisions(t, map[string]string{"README": "fixture\n"}, map[string]string{
-			"helpers.py":   "import os\ndef enabled():\n    return bool(os.environ.get('SLOW'))\ndef compute(x):\n    return x * 1\ndef step_a(x=0):\n    if x:\n        raise ValueError('a')\ndef step_b(x=0):\n    if x:\n        raise ValueError('b')\n",
+			"helpers.py":   "import os\ndef enabled():\n    return bool(os.environ.get('SLOW'))\ndef compute(x):\n    return x * 1\ndef step_a():\n    raise ValueError('a')\ndef step_b():\n    raise ValueError('b')\n",
 			"test_late.py": src,
 		})
 		plan := bundledPlanForTests(t)
@@ -909,8 +909,7 @@ func TestFM02LateQualifyingCheckWithManyIrrelevantChecks(t *testing.T) {
 		t.Errorf("late_pos: expected late qualifying T626 finding")
 	}
 
-	// Control A: narrow exception type only -> T626 clears on decisive broad_failure,
-	// while T627 still fires on the same late check (proving it was reached).
+	// Control A: narrow exception type only -> T626 clears on decisive root_failure.
 	narrowRep, narrowWhy := scanAndExplain("late_narrow_exc", narrowExcSrc, "T626")
 	requireSingleTest(t, "late_narrow_exc", narrowRep, true)
 	if narrowWhy.BudgetExhausted {
@@ -923,8 +922,8 @@ func TestFM02LateQualifyingCheckWithManyIrrelevantChecks(t *testing.T) {
 	if lastNarrow.BudgetExhausted || lastNarrow.Truth != query.False || lastNarrow.Decisive == nil || lastNarrow.Decisive.Op != "root_failure" {
 		t.Errorf("late_narrow_exc: expected late binding Truth=False with decisive root_failure, got %+v", lastNarrow)
 	}
-	if hasRule(narrowRep, "T626") || !hasRule(narrowRep, "T627") {
-		t.Errorf("late_narrow_exc: expected T626 clear and T627 match on late check")
+	if hasRule(narrowRep, "T626") {
+		t.Errorf("late_narrow_exc: expected T626 clear on late check")
 	}
 
 	// Control B: single call only -> T626 clears on decisive competing_failure.
@@ -940,7 +939,7 @@ func TestFM02LateQualifyingCheckWithManyIrrelevantChecks(t *testing.T) {
 	if lastSingle.BudgetExhausted || lastSingle.Truth != query.False || lastSingle.Decisive == nil || lastSingle.Decisive.Op != "exists" {
 		t.Errorf("late_single_call: expected late binding Truth=False with decisive exists, got %+v", lastSingle)
 	}
-	if hasRule(singleRep, "T626") || hasRule(singleRep, "T627") {
-		t.Errorf("late_single_call: expected both T626 and T627 to clear")
+	if hasRule(singleRep, "T626") {
+		t.Errorf("late_single_call: expected T626 to clear")
 	}
 }

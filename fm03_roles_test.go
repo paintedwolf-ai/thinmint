@@ -61,7 +61,6 @@ def setup(x):
 		cases := []struct {
 			name      string
 			body      string
-			wantT627  bool
 			wantT626  bool
 			wantLabel string
 			wantPath  string
@@ -78,11 +77,10 @@ def test_case():
         y = div_one(0)
         work(y)
 `,
-				wantT627: false,
 				wantT626: false,
 			},
 			{
-				name: "known-total helper plus single opaque subject clears T626/T627",
+				name: "known-total helper plus single opaque subject clears T626",
 				body: `import pytest
 from helpers import add_one
 
@@ -91,11 +89,10 @@ def test_case():
         y = add_one(1)
         work(y)
 `,
-				wantT627: false,
 				wantT626: false,
 			},
 			{
-				name: "helper with a failure exit plus subject fires T626/T627",
+				name: "helper with a failure exit plus subject fires T626",
 				body: `import pytest
 from helpers import setup
 def test_case():
@@ -103,7 +100,6 @@ def test_case():
         y = setup(1)
         work(y)
 `,
-				wantT627:  true,
 				wantT626:  true,
 				wantLabel: "setup; work",
 				wantPath:  "test_case.py",
@@ -118,11 +114,7 @@ def test_case():
 					"helpers.py":   helpers,
 					"test_case.py": tc.body + failingPy,
 				})
-				got627 := hasRule(rep, "T627")
 				got626 := hasRule(rep, "T626")
-				if got627 != tc.wantT627 {
-					t.Errorf("T627 = %v, want %v", got627, tc.wantT627)
-				}
 				if got626 != tc.wantT626 {
 					t.Errorf("T626 = %v, want %v", got626, tc.wantT626)
 				}
@@ -141,7 +133,7 @@ def test_case():
 	})
 
 	t.Run("region boundary controls: before-region vs inside-region vs unrelated-region vs nested-call", func(t *testing.T) {
-		// 1. prep() BEFORE entering with pytest.raises(Exception) -> must CLEAR T626 & T627!
+		// 1. prep() BEFORE entering with pytest.raises(Exception) -> must CLEAR T626!
 		beforeRep := lossScan(t, nil, map[string]string{
 			"test_before.py": `import pytest
 
@@ -151,7 +143,7 @@ def test_before():
         work(y)
 ` + failingPy,
 		})
-		if hasRule(beforeRep, "T626") || hasRule(beforeRep, "T627") {
+		if hasRule(beforeRep, "T626") {
 			t.Fatalf("prep() before expected_failure region must not be treated as competing; got groups=%+v", beforeRep.Groups)
 		}
 
@@ -210,8 +202,8 @@ def test_bound():
         work(-1)
 ` + failingPy,
 		})
-		if !hasRule(bound, "T626") || !hasRule(bound, "T627") {
-			t.Fatalf("expected bound pytest.raises(Exception) to fire T626 and T627, got groups=%d", len(bound.Groups))
+		if !hasRule(bound, "T626") {
+			t.Fatalf("expected bound pytest.raises(Exception) to fire T626, got groups=%d", len(bound.Groups))
 		}
 
 		unbound := lossScan(t, nil, map[string]string{
@@ -224,35 +216,8 @@ def test_unbound():
         work(-1)
 ` + failingPy,
 		})
-		if hasRule(unbound, "T626") || hasRule(unbound, "T627") {
+		if hasRule(unbound, "T626") {
 			t.Fatalf("unbound local raises(Exception) without framework import must not bind expected_failure role; got groups=%+v", unbound.Groups)
-		}
-	})
-
-	t.Run("non-throws check inside expected_failure block does not fire T627", func(t *testing.T) {
-		rep := lossScan(t, nil, map[string]string{
-			"test_inner_assert.py": `import pytest
-
-def test_inner_check():
-    with pytest.raises(Exception):
-        x = prep()
-        assert x == 1
-        work(x)
-` + failingPy,
-		})
-		var t627Count int
-		for _, g := range rep.Groups {
-			for _, f := range g.Findings {
-				if f.Rule.ID == "T627" {
-					t627Count++
-					if f.Span.Line != 4 {
-						t.Fatalf("T627 must fire only on the throws check at line 4, got line %d (%s)", f.Span.Line, f.Evidence)
-					}
-				}
-			}
-		}
-		if t627Count != 1 {
-			t.Fatalf("expected exactly 1 T627 finding on pytest.raises, got %d", t627Count)
 		}
 	})
 
@@ -1129,83 +1094,15 @@ def raise_custom(x):
         raise CustomErr("local")
     return x
 `
-	const shadowedHelpers = `
-class ValueError(Exception):
-    pass
-
-def raise_shadowed(x):
-    if not x:
-        raise ValueError("shadowed")
-    return x
-`
 	cases := []struct {
 		name      string
 		src       string
-		wantT627  bool
 		wantT626  bool
 		wantTruth query.Truth
 		wantLabel string
 	}{
 		{
-			name: "two reachable conditional ValueError exits fire T627 with both sites",
-			src: `import pytest
-from helpers import parse_cfg, work
-
-def test_case():
-    raw = "a"
-    with pytest.raises(ValueError):
-        cfg = parse_cfg(raw)
-        work(cfg)
-`,
-			wantT627:  true,
-			wantT626:  false,
-			wantTruth: query.True,
-			wantLabel: "parse_cfg; work",
-		},
-		{
-			name: "dead raise after return is not a reachable failure exit",
-			src: `import pytest
-from helpers import dead_after_return, work
-
-def test_case(raw):
-    with pytest.raises(ValueError):
-        cfg = dead_after_return(raw)
-        work(cfg)
-`,
-			wantT627:  false,
-			wantT626:  false,
-			wantTruth: query.Unknown,
-		},
-		{
-			name: "dead raise under if False is not a reachable failure exit",
-			src: `import pytest
-from helpers import dead_under_false, work
-
-def test_case(raw):
-    with pytest.raises(ValueError):
-        cfg = dead_under_false(raw)
-        work(cfg)
-`,
-			wantT627:  false,
-			wantT626:  false,
-			wantTruth: query.Unknown,
-		},
-		{
-			name: "unconditional first throw makes second call unreachable and withholds T627",
-			src: `import pytest
-from helpers import always_fail, work
-
-def test_case():
-    with pytest.raises(ValueError):
-        cfg = always_fail("x")
-        work(cfg)
-`,
-			wantT627:  false,
-			wantT626:  false,
-			wantTruth: query.False,
-		},
-		{
-			name: "unconditional first throw also withholds broad T626 and T627",
+			name: "unconditional first throw withholds broad T626",
 			src: `import pytest
 from helpers import always_fail, work
 
@@ -1214,114 +1111,11 @@ def test_case():
         cfg = always_fail("x")
         work(cfg)
 `,
-			wantT627:  false,
 			wantT626:  false,
 			wantTruth: query.False,
 		},
 		{
-			name: "locally caught raise ValueError is not an escaping exit and abstains",
-			src: `import pytest
-from helpers import caught_locally, work
-
-def test_case():
-    with pytest.raises(ValueError):
-        cfg = caught_locally("x")
-        work(cfg)
-`,
-			wantT627:  false,
-			wantT626:  false,
-			wantTruth: query.Unknown,
-		},
-		{
-			name: "shadowed ValueError class in callee does not match builtin ValueError",
-			src: `import pytest
-from shadowed import raise_shadowed
-from helpers import work
-
-def test_case():
-    with pytest.raises(ValueError):
-        cfg = raise_shadowed("x")
-        work(cfg)
-`,
-			wantT627:  false,
-			wantT626:  false,
-			wantTruth: query.Unknown,
-		},
-		{
-			name: "unrelated same-named local classes do not match by raw spelling",
-			src: `import pytest
-from helpers import raise_custom
-
-class CustomErr(Exception):
-    pass
-
-def test_case():
-    with pytest.raises(CustomErr):
-        cfg = raise_custom("x")
-        raise_custom(cfg)
-`,
-			wantT627:  false,
-			wantT626:  false,
-			wantTruth: query.Unknown,
-		},
-		{
-			name: "different builtin KeyError exit abstains conservatively under typed ValueError",
-			src: `import pytest
-from helpers import lookup_key, work
-
-def test_case():
-    with pytest.raises(ValueError):
-        cfg = lookup_key("x")
-        work(cfg)
-`,
-			wantT627:  false,
-			wantT626:  false,
-			wantTruth: query.Unknown,
-		},
-		{
-			name: "opaque parse_cfg and work abstain under typed ValueError",
-			src: `import pytest
-
-def test_case():
-    with pytest.raises(ValueError):
-        cfg = parse_cfg("x")
-        work(cfg)
-`,
-			wantT627:  false,
-			wantT626:  false,
-			wantTruth: query.Unknown,
-		},
-		{
-			name: "opaque warning setup plus subject abstains under typed ValueError",
-			src: `import warnings
-import pytest
-
-def test_case():
-    with pytest.raises(ValueError):
-        with warnings.catch_warnings():
-            warnings.simplefilter("error")
-            astype(1)
-`,
-			wantT627:  false,
-			wantT626:  false,
-			wantTruth: query.Unknown,
-		},
-		{
-			name: "pytest.warns abstains even when callees raise UserWarning exception",
-			src: `import pytest
-from helpers import raise_user_warning
-
-def test_case():
-    with pytest.warns(UserWarning):
-        a = raise_user_warning("a")
-        raise_user_warning(a)
-`,
-			wantT627:  false,
-			wantT626:  false,
-			wantTruth: query.False,
-		},
-		{
-			name: "broad Exception contract fires T626 and T627 for two failing calls",
+			name: "broad Exception contract fires T626 for two failing calls",
 			src: `import pytest
 from helpers import parse_cfg, work
 
@@ -1330,7 +1124,6 @@ def test_case():
         cfg = parse_cfg("x")
         work(cfg)
 `,
-			wantT627:  true,
 			wantT626:  true,
 			wantTruth: query.True,
 			wantLabel: "parse_cfg; work",
@@ -1341,24 +1134,20 @@ def test_case():
 		t.Run(tc.name, func(t *testing.T) {
 			rep := lossScan(t, nil, map[string]string{
 				"helpers.py":   helpers,
-				"shadowed.py":  shadowedHelpers,
 				"test_case.py": tc.src,
 			})
-			if got := hasRule(rep, "T627"); got != tc.wantT627 {
-				t.Fatalf("Scan T627 = %v, want %v (groups=%+v)", got, tc.wantT627, rep.Groups)
-			}
 			if got := hasRule(rep, "T626"); got != tc.wantT626 {
 				t.Fatalf("Scan T626 = %v, want %v (groups=%+v)", got, tc.wantT626, rep.Groups)
 			}
 			if tc.wantLabel != "" {
-				found := findRuleFinding(rep, "T627")
+				found := findRuleFinding(rep, "T626")
 				if found == nil || found.Witness == nil || found.Witness.Value != tc.wantLabel {
-					t.Fatalf("T627 witness = %+v, want %q", found, tc.wantLabel)
+					t.Fatalf("T626 witness = %+v, want %q", found, tc.wantLabel)
 				}
 			}
-			exp, err := engine.ExplainRule(bundledPlanForTests(t), engine.Options{Severity: "low", Workers: 1}, "T627", "test_case.py::test_case")
+			exp, err := engine.ExplainRule(bundledPlanForTests(t), engine.Options{Severity: "low", Workers: 1}, "T626", "test_case.py::test_case")
 			if err != nil {
-				t.Fatalf("ExplainRule T627: %v", err)
+				t.Fatalf("ExplainRule T626: %v", err)
 			}
 			matchedTruth := false
 			for _, b := range exp.Bindings {
@@ -1368,7 +1157,7 @@ def test_case():
 				}
 			}
 			if !matchedTruth {
-				t.Fatalf("ExplainRule T627 missing binding with truth=%s; bindings=%+v", tc.wantTruth, exp.Bindings)
+				t.Fatalf("ExplainRule T626 missing binding with truth=%s; bindings=%+v", tc.wantTruth, exp.Bindings)
 			}
 		})
 	}
@@ -1415,27 +1204,6 @@ def test_two(a, b):
 		}
 		if opTwo.FailureExits[0] == opTwo.FailureExits[1] {
 			t.Fatalf("nested_twice failure exits must be distinct spans, got %+v", opTwo.FailureExits)
-		}
-	})
-
-	t.Run("literal parse_cfg(\"x\") reports modeled pair of operation spans under T627", func(t *testing.T) {
-		rep := lossScan(t, nil, map[string]string{
-			"helpers.py": helpers,
-			"test_lit.py": `import pytest
-from helpers import parse_cfg, work
-
-def test_case():
-    with pytest.raises(ValueError):
-        cfg = parse_cfg("x")
-        work(cfg)
-`,
-		})
-		f := findRuleFinding(rep, "T627")
-		if f == nil || f.Witness == nil || f.Witness.Value != "parse_cfg; work" {
-			t.Fatalf("expected T627 modeled-site pair 'parse_cfg; work', got %+v", f)
-		}
-		if !hasRelatedSpan(f, "test_lit.py", 6) || !hasRelatedSpan(f, "test_lit.py", 7) {
-			t.Fatalf("expected Related spans for both test_lit.py:6 and :7, got %+v", f.Related)
 		}
 	})
 

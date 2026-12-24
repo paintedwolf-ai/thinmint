@@ -3056,8 +3056,16 @@ rules:
       - not:
           fact: [check_operator, item, inert]
       - any:
-        - call: [check.idle, test, item]
-        - call: [check.left_before, test, item]
+        - call: [check.in_uninvoked_region, test, item]
+        - all:
+          - not:
+              fact: [parameterized, test]
+          - any:
+            - call: [check.idle, test, item]
+            - all:
+              - call: [check.left_before, test, item]
+              - not:
+                  call: [check.helper_under_expected_failure, test, item]
       - exists:
           from: test.paths
           as: p
@@ -4239,79 +4247,6 @@ rules:
         fn panics_const() {
             work(make_item(), -1);
         }
-- id: T627
-  title: Expected failure does not say which call fails
-  scope: test
-  severity: low
-  claim: admits
-  select:
-    from: test.checks
-    as: item
-    where:
-      all:
-      - call: [check.ambiguous_failure, test, item]
-      - call: [check.reachable, test, item]
-  witness: paired_slice
-  risk: More than one operation with a compatible modeled failure exit shares this expected-failure block, so the block does not isolate which operation failed.
-  advice: Keep only the single call expected to fail inside the expected-failure block.
-  examples:
-  - name: py_match
-    surface: py
-    expect: match
-    span: test_ef.py:6
-    witness_type: "source_span"
-    witness_value: "parse_cfg; work"
-    files:
-      helpers.py: |
-        def parse_cfg(x):
-            if not x:
-                raise ValueError("bad config")
-            return x
-        def work(cfg):
-            if cfg == "x":
-                raise ValueError("bad work")
-      test_ef.py: |
-        import os
-        import pytest
-        from helpers import parse_cfg, work
-        def test_multi():
-            raw = os.environ["CFG"]
-            with pytest.raises(ValueError):
-                cfg = parse_cfg(raw)
-                work(cfg)
-  - name: py_control
-    surface: py
-    expect: clear
-    files:
-      helpers.py: |
-        def parse_cfg(x):
-            if not x:
-                raise ValueError("bad config")
-            return x
-        def work(cfg):
-            if cfg == "x":
-                raise ValueError("bad work")
-      test_ef.py: |
-        import os
-        import pytest
-        from helpers import parse_cfg, work
-        def test_single():
-            raw = os.environ["CFG"]
-            cfg = parse_cfg(raw)
-            with pytest.raises(ValueError):
-                work(cfg)
-  - name: py_unknown
-    surface: py
-    expect: unknown
-    files:
-      test_ef.py: |
-        import os
-        import pytest
-        def test_multi_opaque():
-            raw = os.environ["CFG"]
-            with pytest.raises(ValueError):
-                cfg = parse_cfg(raw)
-                work(cfg)
 - id: T628
   title: A successful path skips every check
   scope: test
