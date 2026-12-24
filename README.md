@@ -16,7 +16,7 @@ assert response.status_code == 403, "Expected forbidden"
 
 thinmint uses Tree-sitter to parse your code, follows values into assertions and traces paths that can skip them. For other checks, it can try a concrete [counterexample](docs/substitutions.md) against every modeled constraint on the result. It reports the example only when all those checks accept it.
 
-Run `thinmint scan` locally or `thinmint scan --changed HEAD` to review your changes. Analysis is read-only. It never runs your project, installs dependencies or asks an AI to judge your tests.
+Run `thinmint scan` locally or `thinmint scan --changed HEAD` to review your changes. In Git, thinmint reads working copies of tracked files, including staged additions. Use `git add` to include a new file. Analysis is read-only. It never runs your project, installs dependencies or asks an AI to judge your tests.
 
 ## How it works
 
@@ -28,17 +28,22 @@ Run `thinmint scan` locally or `thinmint scan --changed HEAD` to review your cha
 
 ## Install
 
-The [release workflow](.github/workflows/release.yml) builds Linux and macOS binaries for amd64 and arm64. Verify the download against `SHA256SUMS` before making it executable.
+Build from a thinmint checkout with [Go 1.26.12 or newer](go.mod) and a C compiler for the Tree-sitter grammars.
 
-For a tagged version, replace `VERSION` in `go install github.com/paintedwolf-ai/thinmint@VERSION`. Source builds require [Go 1.26.12 or newer](go.mod), CGO enabled and a C compiler for the Tree-sitter grammars. Run `go build -o thinmint .` from this checkout and put the binary on your PATH. Use `thinmint version` to identify the build, bundled catalog and grammars.
+```sh
+CGO_ENABLED=1 go build -o thinmint .
+./thinmint version
+```
+
+Put the binary on your PATH before switching to the project you want to review.
 
 ## Run locally
 
 Run `thinmint scan` from the root of a Git project. From a subdirectory it reports that directory. Finding IDs and paths are relative to the repository root in both cases. Start with `thinmint scan --limit 20` for a short review or `thinmint scan --changed HEAD` for local changes. Use `thinmint scan --help` for all options. Choose a report with `--format`: `text`, `json`, `sarif` or `markdown`.
 
-Bundled rules report observations for review. Priority suggests what to read first. Check the evidence against the intended behavior. A quiet result offers no assurance of correctness.
+Bundled rules are advisory, even with `--gate`. To block on findings, supply a trusted policy with `--rules-file` and mark the relevant rules with `gate: true`. Priority suggests what to read first. Check the evidence against the intended behavior. A quiet result offers no assurance of correctness.
 
-Text [groups repeated evidence](docs/analysis.md#repeated-evidence). For an individual proof, pass a finding ID (from `--format json` or from an assumption notice in text output) to `thinmint explain FINDING_ID` with the same checkout, policy and revision options, or run `thinmint explain --rule RULE PATH::TEST` to see why a rule matched or withheld. Put flags before positional arguments.
+Text [groups repeated evidence](docs/analysis.md#repeated-evidence). For an individual proof, pass a finding ID (from `--format json` or from an assumption notice in text output) to `thinmint explain FINDING_ID` with the same checkout, policy and revision options, or run `thinmint explain --rule RULE PATH::TEST` to see why a test-scoped rule matched or withheld. Put flags before positional arguments.
 
 ### Practical scope
 
@@ -46,7 +51,8 @@ Text [groups repeated evidence](docs/analysis.md#repeated-evidence). For an indi
 - Add `--direct` to a comparison for added and modified declarations only.
 - Filter by minimum group priority with `--severity medium` or select individual rules with repeated `--rule` flags.
 - Set parser concurrency with `--workers` (1–6, zero for automatic).
-- Without `--gate`, exit status is 0 even when findings or partial scans occur. With `--gate`, exit status is 1 when a new, unacknowledged `cannot_fail` finding from a rule with `gate: true` is present, 2 when a named path was not analyzed, and 0 otherwise. Fatal requests exit 2. Check stderr and the [JSON run summary](internal/engine/report.go) for warnings, unresolved tests and truncation, and see [docs/ci.md](docs/ci.md) for the pipeline contract, `--acknowledged` suppression, and reference workflows. Use [diagnostics](docs/diagnostics.md) to locate gaps even in quiet tests.
+- Findings affect exit status only with `--gate`. Exit 1 requires an unacknowledged, assumption-free `cannot_fail` finding on a complete declaration from an opted-in rule. With `--changed`, it must also be proven new. An unanalyzed named target can still cause exit 2 with `--gate`, even with bundled rules. Request and scanner errors can cause exit 2 in either mode. See the [CI contract](docs/ci.md) for precedence and examples.
+- Check stderr and the [JSON run summary](internal/engine/report.go) for warnings, unresolved tests and truncation. Use [diagnostics](docs/diagnostics.md) to locate gaps even in quiet tests.
 
 ## Write a detector
 

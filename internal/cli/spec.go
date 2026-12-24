@@ -29,7 +29,7 @@ var CommonFlags = []FlagSpec{
 	{Name: "rules-file", Kind: "string", Usage: "YAML/JSON bundle path"},
 	{Name: "frameworks-file", Kind: "string", Usage: "trusted YAML/JSON framework table path"},
 	{Name: "acknowledged", Kind: "string", Usage: "explicit YAML/JSON acknowledgement file path"},
-	{Name: "gate", Kind: "bool", Default: "false", Usage: "exit 1 when an unacknowledged cannot_fail finding is present"},
+	{Name: "gate", Kind: "bool", Default: "false", Usage: "exit 1 for eligible cannot_fail findings from rules with gate: true (bundled rules are advisory)"},
 	{Name: "format", Kind: "string", Default: "text", Usage: "text, json, sarif or markdown"},
 	{Name: "entity", Kind: "string", Usage: "filter facts by entity kind"},
 	{Name: "fact", Kind: "string", Usage: "filter facts by fact name"},
@@ -128,7 +128,7 @@ func FlagUsage(name string) string {
 func Usage() string {
 	var b strings.Builder
 	b.WriteString("thinmint · No relation to the cookie\n\n")
-	b.WriteString("Review test behavior without running project code.\n\n")
+	b.WriteString("Review test behavior without running project code. In Git, scan tracked working files including staged additions.\n\n")
 	for _, c := range Commands {
 		b.WriteString(c.Synopsis)
 		b.WriteByte('\n')
