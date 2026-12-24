@@ -1,4 +1,4 @@
-obligation: "A locally imported double can echo its configured return. A lookalike returning the same value does not."
+obligation: "A locally imported double can echo its configured return. Verifying the call adds an independent check."
 pairs:
 - surface: py
   rule: T602
@@ -11,15 +11,13 @@ def test_a():
     cart = MagicMock()
     cart.total.return_value = 3
     assert cart.total() == 3
--- py/control/quiet.py --
-class MagicMock:
-    def total(self):
-        return 3
 -- py/control/test_a.py --
 def test_a():
-    from quiet import MagicMock
+    from unittest.mock import MagicMock
     cart = MagicMock()
+    cart.total.return_value = 3
     assert cart.total() == 3
+    cart.total.assert_called_once()
 -- py/unknown/test_a.py --
 def test_a():
     from vendorlib import MagicMock
