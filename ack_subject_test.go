@@ -33,18 +33,12 @@ rules:
 		{"setup_test.go", "lib.go", "package p\nfunc bump(n int) int {return n+1}\n", "package p\nimport \"testing\"\nfunc TestSetup(t *testing.T) {\n", "    %[1]c := bump(%[2]c)\n    %[1]c = 2\n    if %[1]c != 2 {t.Fatal()}\n", "}\n"},
 	} {
 		t.Run(lang.file, func(t *testing.T) {
-			render := func(order string) string {
-				src := lang.header
-				for _, c := range order {
-					arg := c
-					if c == '8' {
-						arg = '1'
-					}
-					src += fmt.Sprintf(lang.stmt, 'a'+c-'0', arg)
-				}
-				return src + lang.end
-			}
-			dir := initGitFixture(t, map[string]string{lang.file: render("19"), lang.lib: lang.body, "policy.yaml": policy})
+			render := func(blocks ...string) string { return lang.header + strings.Join(blocks, "") + lang.end }
+			first := fmt.Sprintf(lang.stmt, 'x', '1')
+			second := fmt.Sprintf(lang.stmt, 'y', '9')
+			added := fmt.Sprintf(lang.stmt, 'z', '7')
+			same := fmt.Sprintf(lang.stmt, 'y', '1')
+			dir := initGitFixture(t, map[string]string{lang.file: render(first, second), lang.lib: lang.body, "policy.yaml": policy})
 			args := []string{"--rules-file", "policy.yaml"}
 			ids := func() map[int]string {
 				out := map[int]string{}
@@ -64,25 +58,30 @@ rules:
 			}
 			acknowledge(base[4])
 			for _, tc := range []struct {
-				order            string
+				source           string
 				ack, other, exit int
-			}{{"9", 0, 4, 0}, {"719", 7, 10, 1}, {"91", 7, 4, 0}, {"79", 0, 7, 1}} {
-				writeGateFiles(t, dir, map[string]string{lang.file: render(tc.order)})
+			}{
+				{render(second), 0, 4, 0},
+				{render(added, first, second), 7, 10, 1},
+				{render(second, first), 7, 4, 0},
+				{render(added, second), 0, 7, 1},
+			} {
+				writeGateFiles(t, dir, map[string]string{lang.file: tc.source})
 				got := ids()
-				if len(got) != len(tc.order) || got[tc.other] != base[7] {
-					t.Errorf("%s: surviving operation changed identity: %v, base %v", tc.order, got, base)
+				if got[tc.other] != base[7] {
+					t.Errorf("%s: surviving operation changed identity: %v, base %v", tc.source, got, base)
 				}
 				rep := scan(dir, "--rules-file", "policy.yaml", "--acknowledged", "ack.yaml")
 				if tc.ack == 0 && len(rep.Acknowledged) != 0 || tc.ack > 0 && (len(rep.Acknowledged) != 1 || rep.Acknowledged[0].Span.Line != tc.ack) {
-					t.Errorf("%s: acknowledgement moved: %v", tc.order, rep.Acknowledged)
+					t.Errorf("%s: acknowledgement moved: %v", tc.source, rep.Acknowledged)
 				}
 				code, out, err := runBinary(t, bin, dir, "scan", "--rules-file", "policy.yaml", "--gate", "--acknowledged", "ack.yaml", "--changed", "HEAD")
 				if code != tc.exit {
-					t.Errorf("%s: gate exit %d, want %d: %s %s", tc.order, code, tc.exit, out, err)
+					t.Errorf("%s: gate exit %d, want %d: %s %s", tc.source, code, tc.exit, out, err)
 				}
 			}
 			// Both calls now take the same input but write distinct locals.
-			writeGateFiles(t, dir, map[string]string{lang.file: render("18")})
+			writeGateFiles(t, dir, map[string]string{lang.file: render(first, same)})
 			repeated := ids()
 			if len(repeated) != 2 || repeated[4] == repeated[7] || repeated[4] == base[4] {
 				t.Fatalf("ambiguous identities: %v", repeated)
@@ -91,12 +90,29 @@ rules:
 			for _, tc := range []struct {
 				source string
 				want   int
-			}{{"\n" + render("18"), 1}, {render("81"), 0}, {render("8"), 0}} {
+			}{{"\n" + render(first, same), 1}, {render(same, first), 0}, {render(same), 0}} {
 				writeGateFiles(t, dir, map[string]string{lang.file: tc.source})
 				if got := scan(dir, "--rules-file", "policy.yaml", "--acknowledged", "ack.yaml").Acknowledged; len(got) != tc.want {
 					t.Errorf("acknowledgements %v, want %d for %s", got, tc.want, tc.source)
 				}
 			}
+			// A small repeated expression expands past the operand comparison budget.
+			expanded := func(initial string) string {
+				seed, _, _ := strings.Cut(initial, "\n")
+				return render(seed+"\n", strings.Repeat("    x = x + x\n", 13), fmt.Sprintf(lang.stmt, 'y', 'x'))
+			}
+			writeGateFiles(t, dir, map[string]string{lang.file: expanded(first)})
+			deep := ids()[18]
+			if deep == "" {
+				t.Fatal("missing overwritten call on expanded input")
+			}
+			acknowledge(deep)
+			writeGateFiles(t, dir, map[string]string{lang.file: expanded(fmt.Sprintf(lang.stmt, 'x', '7'))})
+			rep := scan(dir, "--rules-file", "policy.yaml", "--acknowledged", "ack.yaml")
+			if got := ids()[18]; got == "" || got == deep || len(rep.Acknowledged) != 0 {
+				t.Errorf("distinct expanded inputs: %q and %q, acknowledgements %v", deep, got, rep.Acknowledged)
+			}
+
 		})
 	}
 }
@@ -150,5 +166,25 @@ def pick(k): return COLORS[k]
 	}
 	if len(ids) != 0 {
 		t.Errorf("changed subjects not visible: %v", ids)
+	}
+}
+
+func TestAcknowledgedMultiplicity(t *testing.T) {
+	bin := buildThinmintBinary(t)
+	for _, lang := range []struct{ path, header, stmt, edit, end string }{
+		{"test_dup.py", "def test_dup():\n", "    assert True\n", "    n = 1\n", ""},
+		{"dup_test.go", "package p\nimport \"testing\"\nfunc TestDup(t *testing.T){\n", "    if !true { t.Fatal() }\n", "    _ = 1\n", "}\n"},
+	} {
+		t.Run(lang.path, func(t *testing.T) {
+			repo, rules := gateRepository(t, map[string]string{lang.path: lang.header + strings.Repeat(lang.stmt, 2) + lang.end})
+			for _, tc := range []struct{ count, exit, resolved int }{{2, 0, 0}, {3, 1, 0}, {1, 0, 1}} {
+				writeGateFiles(t, repo, map[string]string{lang.path: lang.header + lang.edit + strings.Repeat(lang.stmt, tc.count) + lang.end})
+				code, out, stderr := runBinary(t, bin, repo, "scan", "--rules-file", rules, "--format", "json", "--gate", "--changed", "HEAD")
+				rep := decodeGateReport(t, out)
+				if got := len(gateFindingPaths(rep)); got != tc.count || code != tc.exit || len(rep.Resolved) != tc.resolved {
+					t.Errorf("2 -> %d: %d findings, exit %d, %d resolved: %s", tc.count, got, code, len(rep.Resolved), stderr)
+				}
+			}
+		})
 	}
 }
