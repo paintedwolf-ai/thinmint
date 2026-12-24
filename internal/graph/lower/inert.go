@@ -81,10 +81,13 @@ func (w chooser) harmless(fn syntax.Node) verdict {
 	return yes
 }
 
-// writes says that a table describes a call as output.
+// writes says that a table describes a call as output that cannot fail the test.
 func (w chooser) writes(n syntax.Node) bool {
 	e, ok := w.Read(w.runners, w.holds, n)
-	return ok && len(e.Gaps) == 0 && len(e.Steps) == 1 && e.Steps[0].Row != nil && e.Steps[0].Row.Effect == "output"
+	if !ok || len(e.Gaps) != 0 || len(e.Steps) != 1 || e.Steps[0].Row == nil || e.Steps[0].Row.Effect != "output" {
+		return false
+	}
+	return !w.prints || e.Steps[0].Row.Stream != "stdout"
 }
 
 // inert records a comparison that cannot fail the test. Where something looks
