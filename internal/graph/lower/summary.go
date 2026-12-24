@@ -14,6 +14,7 @@ import (
 // summary is what calling a function can do, whatever it is given. It is made
 // once for each function and used at every call.
 type summary struct {
+	stores    bool // a parameter may be stored in the receiver or a returned record
 	recovery  recovery
 	acts      verdict // it checks, or ends or skips the test
 	callsBack bool    // it calls or hands on a parameter
@@ -197,6 +198,9 @@ func (b *summarizer) visit(n syntax.Node) {
 		b.at = n
 		for _, t := range n.All(syntax.PartTargets) {
 			b.target(t, n)
+			if t.Kind() == syntax.Member && !b.out.stores && b.isSelf(b.Identity(t.One(syntax.PartObject)).Binding) {
+				b.out.stores = slices.ContainsFunc(n.All(syntax.PartValues), b.fromParameter)
+			}
 		}
 	case syntax.Class:
 		for _, m := range n.All(syntax.PartMembers) {
@@ -217,6 +221,9 @@ func (b *summarizer) visit(n syntax.Node) {
 	case syntax.Yield:
 		b.out.generates = true
 	case syntax.Exit:
+		if n.Attr(syntax.AttrForm) == byReturn && !b.out.stores {
+			b.out.stores = b.returnsMember(n.One(syntax.PartValue))
+		}
 		if n.Attr(syntax.AttrForm) == byThrow {
 			b.out.throws = true
 		}
@@ -377,4 +384,27 @@ func (b *summarizer) usesParameter(n syntax.Node) bool {
 		return b.Identity(n).Binding.Scope == b.fn
 	}
 	return slices.ContainsFunc(n.Children(), b.usesParameter)
+}
+
+func (b *summarizer) fromParameter(n syntax.Node) bool {
+	return n.Valid() && n.Kind() == syntax.Name && b.parameter(b.Identity(n).Binding) > 0
+}
+
+func (b *summarizer) returnsMember(v syntax.Node) bool {
+	if v.Valid() && v.Kind() == syntax.OperatorNode && slices.Equal(v.Ops(), []syntax.Operator{syntax.OpAddress}) {
+		v = v.One(syntax.PartOperands)
+	}
+	if !v.Valid() || v.Kind() != syntax.Collection {
+		return false
+	}
+	for _, entry := range v.All(syntax.PartEntries) {
+		if entry.Kind() != syntax.Entry {
+			continue
+		}
+		key := entry.One(syntax.PartKey)
+		if key.Valid() && key.Kind() == syntax.Name && b.fromParameter(entry.One(syntax.PartValue)) {
+			return true
+		}
+	}
+	return false
 }
