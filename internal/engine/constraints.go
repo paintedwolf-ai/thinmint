@@ -485,6 +485,23 @@ func scalarInput(v *graph.Value) (answer, bool) {
 	return x, ok
 }
 
+// lower may reverse a comparison. Validate the spelling and range of
+// the numeric operand it actually selected.
+func lowerExact(c *graph.Check) (*graph.Value, constraint, bool) {
+	subject, p, ok := lower(c)
+	if ok && p.want.Kind == "number" {
+		_, ok = scalarInput(otherOperand(c, subject))
+	}
+	return subject, p, ok
+}
+
+func otherOperand(c *graph.Check, subject *graph.Value) *graph.Value {
+	if c.Operands[1] == subject {
+		return c.Operands[0]
+	}
+	return c.Operands[1]
+}
+
 const maxReplayCandidateLen = 16
 
 func concreteValueType(v *graph.Value) string {

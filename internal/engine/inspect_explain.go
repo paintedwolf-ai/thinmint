@@ -199,7 +199,7 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 
 	ids := identify(tests, match.Path)
 	finalGroup := &Group{
-		ID:          ids.tests[match],
+		ID:          ids[match],
 		Test:        match.Name,
 		Language:    match.Lang,
 		Declaration: match.Span,
