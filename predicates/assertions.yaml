@@ -142,25 +142,8 @@ predicates:
         call: [path.any_bypass, old]
     - complete: new
     - call: [path.any_bypass, new]
-# Withhold findings for repeat calls. Their results can differ
-# because arguments exclude the receiver and its state.
-- name: check.overlaps_call
-  params: [{c: Check}, {result: Value}]
-  where:
-    exists:
-      from: c.operands
-      as: operand
-      where:
-        all:
-        - not:
-            fact: [literal, operand]
-        - any:
-          - fact: [same, result, operand]
-          - all:
-            - fact: [same_target, result.origin, operand.origin]
-            - fact: [same_inputs, result.origin, operand.origin]
 # Use the base revision for both sides so aliases retain their identity.
-- name: revision.dropped_result
+- name: revision.dropped_operand
   params: [{revision: Change}]
   where:
     exists:
@@ -174,7 +157,6 @@ predicates:
             all:
             - not:
                 fact: [literal, value]
-            - fact: [production, value.origin]
             - none:
                 from: revision.before.checks
                 as: retained
@@ -182,7 +164,7 @@ predicates:
                   all:
                   - not:
                       fact: [contains, revision.removed, retained]
-                  - call: [check.overlaps_call, retained, value]
+                  - fact: [contains, retained.operands, value]
 - name: revision.admitted
   params: [{revision: Change}, {v: Value}]
   where:
