@@ -338,15 +338,6 @@ type Check struct {
 // still fail the test for it.
 const PerhapsInert = "perhaps"
 
-// SizeKind classifies whether an expression has proven standard size semantics.
-type SizeKind uint8
-
-const (
-	SizeNone SizeKind = iota
-	SizeStandard
-	SizeUnknown
-)
-
 // StdKind classifies positive standard-library receiver identity established
 // by language syntax or adapter-level binding evidence.
 type StdKind uint8
@@ -371,7 +362,6 @@ const (
 // ValueSemantics groups adapter-emitted semantic classification enums for a Value.
 type ValueSemantics struct {
 	ShapeKind  ShapeKind
-	SizeKind   SizeKind
 	SizeOf     *Value  // whose size this is
 	NeedsKey   bool    // an entry that a lookup by key gives, or fails for want of it
 	Text       *string // of a literal that is known in full
