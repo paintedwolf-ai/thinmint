@@ -62,25 +62,30 @@ func (w *state) loseAt(s *slot, by *graph.Value) {
 	w.now.env.lose(s, w.newLoss(by))
 }
 
-// writings is what one function writes outside the functions.
+// writings groups the places that share a history of potential writers.
 type writings struct {
 	slot   *slot
 	places []*slot
 }
 
-// loseWritten makes unknown what a function writes that was not entered. A call
-// costs the same however much that is.
+func (m *memory) includeWrite(of *writings, p *slot) {
+	if of.slot == nil {
+		of.slot = &slot{at: m.nextSlot(), ofLoss: true, wrote: of}
+	}
+	of.places = append(of.places, p)
+	p.also = &others{of.slot, p.also}
+}
+
+// loseWritten makes unknown what a function writes that was not entered.
 func (w *state) loseWritten(s *summary, by *graph.Value) {
 	of := w.wrote[s]
 	if of == nil {
-		of = &writings{slot: &slot{at: w.nextSlot(), ofLoss: true}}
-		of.slot.wrote = of
+		of = &writings{}
 		for _, binding := range s.writes {
 			b := *binding
 			if w.liveOwner(b) == w.globals {
-				if p := w.slot(slot{frame: w.globals, name: b}); !slices.Contains(of.places, p) {
-					of.places = append(of.places, p)
-					p.also = &others{of.slot, p.also}
+				if p := w.frameSlot(w.globals, b); !slices.Contains(of.places, p) {
+					w.includeWrite(of, p)
 				}
 			}
 		}
@@ -102,7 +107,7 @@ func (w *state) loseSame(of *writings, by *graph.Value) {
 	}
 	w.loseAt(of.slot, by)
 	for _, p := range of.places {
-		if p.first == nil && w.now.env.cell(p).slot == nil {
+		if p.fieldWrites == nil && p.first == nil && w.now.env.cell(p).slot == nil {
 			spread{w}.lose(p, by) // nothing says yet what it was
 		} else if p.written == 0 {
 			p.written = w.tick()
@@ -130,7 +135,7 @@ func (w *state) loseOutside(by *graph.Value) {
 	places, changes := false, false
 	for _, s := range w.byFrame[w.globals] {
 		v, _, lost := w.now.env.last(s)
-		if v == nil || s.stood > 0 || !w.canChange(s) {
+		if v == nil && (s.fieldWrites == nil || len(lost) == 0) || s.stood > 0 || !w.canChange(s) {
 			continue
 		}
 		places, changes = true, changes || !w.unwatched(s)
@@ -228,11 +233,14 @@ func value(lost []pending, s *slot, was *graph.Value, from int) *graph.Value {
 		by = []writer{{x.by, x.by, x.at}}
 	}
 	last := by[0].last
-	v := &graph.Value{Span: last.Span, Kind: "id", Raw: s.title(), Type: was.Type, Unknown: true, ValueMutation: graph.ValueMutation{PossibleWriter: last.Origin}}
+	v := &graph.Value{Span: last.Span, Kind: "id", Raw: s.title(), Unknown: true, ValueMutation: graph.ValueMutation{PossibleWriter: last.Origin}}
 	for _, x := range by {
 		v.Deps = append(v.Deps, x.all)
 	}
-	v.Deps = append(v.Deps, was)
+	if was != nil {
+		v.Type = was.Type
+		v.Deps = append(v.Deps, was)
+	}
 	if l.values == nil {
 		l.values = map[lostValue]*graph.Value{}
 	}

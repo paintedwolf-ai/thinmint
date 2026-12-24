@@ -30,6 +30,10 @@ type slot struct {
 	also   *others   // what functions lost that write it
 	ofLoss bool      // it is a slot of losses
 	wrote  *writings // of what one function writes
+
+	// A field declaration can connect a writer to an escaped closure
+	// through an alias. Each instance keeps its own value separately.
+	fieldWrites *writings
 }
 
 // others is a list of slots of losses.
@@ -49,7 +53,7 @@ const (
 
 // slotOf returns the slot of a variable in the activation that owns it.
 func (w *scope) slotOf(b resolve.Binding) *slot {
-	return w.slot(slot{frame: w.owner(b), name: b})
+	return w.frameSlot(w.owner(b), b)
 }
 
 func (w *scope) liveSlotOf(b resolve.Binding) *slot {
@@ -61,7 +65,15 @@ func (w *scope) slotFrom(start *frame, b resolve.Binding) *slot {
 	if owner == nil {
 		return nil
 	}
-	return w.slot(slot{frame: owner, name: b})
+	return w.frameSlot(owner, b)
+}
+
+func (w *scope) frameSlot(owner *frame, b resolve.Binding) *slot {
+	s := w.slot(slot{frame: owner, name: b})
+	if owner == w.globals && s.fieldWrites == nil && b.Scope.Valid() && b.Scope.Kind() == syntax.Class && w.names.InstanceField(b) {
+		s.fieldWrites = &writings{}
+	}
+	return s
 }
 
 func (m *memory) memberSlot(object *graph.Value, member string) *slot {
@@ -94,9 +106,9 @@ func (m *ways) put(e *env, s *slot, v *graph.Value) {
 }
 
 // discover gives a slot the value of its first read. It had that value before
-// every branch, unless code may have changed the object.
+// every branch unless code may already have changed the object or field.
 func (w *ways) discover(s *slot, v *graph.Value) {
-	if s.object != nil && s.object.Mutated {
+	if s.object != nil && s.object.Mutated || s.fieldWrites != nil && s.written != 0 {
 		w.put(w.now.env, s, v)
 		return
 	}
