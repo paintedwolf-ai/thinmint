@@ -98,6 +98,41 @@ func TestT621ConstantRangeBound(t *testing.T) {
 	}
 }
 
+// A sentinel throw inside try whose handler refutes the sentinel message does
+// not end in success on the graph path. An empty handler or a check that
+// accepts the sentinel still leaves a successful caught-throw path (while T624
+// itself requires a swallowed assertion failure).
+func TestT624SentinelThrowRefutedInCatch(t *testing.T) {
+	const tmpl = `def test_throws():
+    try:
+        out = parse(None)
+        raise Exception("")
+    except Exception as e:
+        %s
+`
+	for _, tc := range []struct {
+		name, catchBody string
+		wantCaughtPath  bool
+	}{
+		{"message includes", `assert "expected" in str(e)`, false},
+		{"message equality", `assert str(e) == "expected"`, false},
+		{"empty catch", `pass`, true},
+		{"is not None accepts sentinel", `assert e is not None`, true},
+	} {
+		src := fmt.Sprintf(tmpl, tc.catchBody)
+		gt := lowerSingleTest(t, "test_sentinel.py", src)
+		saw := false
+		for _, p := range gt.Paths {
+			if gt.IsPathSuccessful(p) && p.HasCaughtFailure() {
+				saw = true
+			}
+		}
+		if saw != tc.wantCaughtPath {
+			t.Fatalf("%s: caught successful path=%v, want %v", tc.name, saw, tc.wantCaughtPath)
+		}
+	}
+}
+
 // Narrow exception handlers do not swallow test framework assertion failures,
 // so T624 withholds them while still reporting broad handlers.
 func TestT624NarrowCatchAcrossSurfaces(t *testing.T) {
