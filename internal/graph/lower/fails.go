@@ -29,7 +29,7 @@ func (b *summarizer) throwing(n syntax.Node, cond bool) (out []thrown, leaves bo
 			}
 		}
 		cond = true
-	case syntax.Choice, syntax.Loop:
+	case syntax.Branch, syntax.Loop:
 		cond = true
 	case syntax.Exit:
 		if n.Attr(syntax.AttrForm) != byThrow {
