@@ -62,6 +62,7 @@ func (w *knowledge) compared(c *graph.Check, condition *graph.Value) {
 		c.Original = w.spelled(sides, condition.Args)
 	}
 	if kinds, ok := comparisons[condition.Name]; ok {
+		c.Comparison = condition
 		c.Operands = []*graph.Value{left, right}
 		if !positive && kinds[0].Ordered() && !w.comparable(left, right) {
 			c.Kind, c.Variant = string(kinds[0]), "negated" // NaN is on neither side
@@ -70,9 +71,11 @@ func (w *knowledge) compared(c *graph.Check, condition *graph.Value) {
 		c.Kind = string(kinds[at])
 		excludesNull(c)
 	} else if condition.Name == symbol(syntax.OpIn) {
+		c.Comparison = condition
 		c.Kind, c.Operands = string([2]frameworks.Kind{frameworks.Contains, frameworks.Excludes}[at]), []*graph.Value{right, left}
 		slices.Reverse(c.Original)
 	} else if condition.Name == symbol(syntax.OpNotIn) {
+		c.Comparison = condition
 		c.Kind, c.Operands = string([2]frameworks.Kind{frameworks.Excludes, frameworks.Contains}[at]), []*graph.Value{right, left}
 		slices.Reverse(c.Original)
 	}

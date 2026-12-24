@@ -92,6 +92,7 @@ func (m *maker) literal(n syntax.Node, l syntax.LiteralValue) *graph.Value {
 		return v
 	}
 	v.Raw = l.Value
+	v.IntegerLiteral = n.Kind() == syntax.Literal && l.Number == "integer"
 	switch l.Form {
 	case "text":
 		v.Raw = `"` + l.Value + `"`
