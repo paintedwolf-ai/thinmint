@@ -9,6 +9,14 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
+// verdictCheck pairs a check emitted from a compound condition with the condition
+// it tests and any failure exit already recorded for it.
+type verdictCheck struct {
+	check     *graph.Check
+	condition *graph.Value
+	failed    *graph.Exit
+}
+
 // verdictOf is a value that tells how a comparison ended. A branch on it that
 // fails the test is a check with the meaning of the comparison.
 type verdictOf struct {
@@ -16,7 +24,9 @@ type verdictOf struct {
 	subject    *graph.Value
 	operands   []*graph.Value
 	difference bool           // the value is empty exactly if the comparison held
-	checks     []*graph.Check // the comparison was a check already, or several
+	checks     []verdictCheck // the comparison was a check already, or several
+	at         graph.Span     // span of the check call itself
+	fallback   *graph.Exit    // shared unattributed failure exit when conjunct truth is lost
 }
 
 // verdict finds the comparison that decides a condition. held is what the
@@ -84,11 +94,13 @@ func (r *reading) compares(s checks.Step, subject *graph.Value, operands []*grap
 func (r *reading) passed(n syntax.Node, s checks.Step) *graph.Value {
 	v := r.made(n, "call")
 	made := r.parts[s.At]
-	if all := r.test.Checks; len(made) == 0 && len(all) > 0 && all[len(all)-1].Span == r.span(s.At) {
-		made = all[len(all)-1:]
+	if len(made) == 0 && r.lastCheck.check != nil && r.lastCheck.check.Span == r.span(s.At) {
+		made = []verdictCheck{r.lastCheck}
+	} else if all := r.test.Checks; len(made) == 0 && len(all) > 0 && all[len(all)-1].Span == r.span(s.At) {
+		made = []verdictCheck{{check: all[len(all)-1]}}
 	}
 	if len(made) > 0 {
-		r.about[v] = about{verdict: &verdictOf{checks: made}}
+		r.about[v] = about{verdict: &verdictOf{checks: made, at: r.span(s.At)}}
 	}
 	return v
 }

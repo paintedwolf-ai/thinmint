@@ -117,7 +117,7 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) *env {
 	w.describes(s.Test, s.row, s.index)
 	w.perhaps[w.test] = !start.live() || outer.conditional && !(s.row != nil && outer.region.Kind == "loop" && outer.region.Parent.Kind == "body")
 	w.region, w.controls = w.newRegion("body", s.Declaration, nil), nil
-	w.conditional, w.level, w.handling, w.hooked, w.out = false, 0, nil, false, nil
+	w.conditional, w.level, w.handling, w.hooked, w.out, w.callGaps = false, 0, nil, false, nil, nil
 	w.bounds = bounds{reached: map[string]bool{}, statement: outer.statement}
 	for _, reason := range slices.Sorted(maps.Keys(outer.reached)) {
 		w.limit(reason)
@@ -127,6 +127,7 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) *env {
 	if start.live() {
 		w.now.paths = []path{w.sharedBy(start.paths)}
 	}
+	w.leftOpen(s.Test)
 	if s.row != nil {
 		for _, c := range s.row.Cells {
 			v := s.cell(c, s.row)
@@ -146,6 +147,7 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) *env {
 			return w.bodyOf(s.fn.node)
 		})
 	})
+	w.finishCallGaps(s.Test)
 	closing{w}.closes(block)
 	after := w.now
 	if !after.live() {
@@ -154,7 +156,7 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) *env {
 	w.ran[block] = append(w.ran[block], w.test)
 	reached, relied := w.reached, w.relies.Truncate(before)
 	w.test, w.region, w.controls, w.ends, w.bounds = test, outer.region, outer.controls, outer.ends, outer.bounds
-	w.conditional, w.level, w.handling, w.hooked, w.out = outer.conditional, outer.level, outer.handling, hooked, outer.out
+	w.conditional, w.level, w.handling, w.hooked, w.out, w.callGaps = outer.conditional, outer.level, outer.handling, hooked, outer.out, outer.callGaps
 	if len(w.Touches(s.fn.node).Writes) > 0 {
 		w.relies.Add(relied...) // the parent reads what was written
 	}
