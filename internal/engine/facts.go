@@ -415,6 +415,14 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			if v.Target == "" || w.Target == "" {
 				return query.Unknown
 			}
+			// Targets include a byte offset. Compare them only when both
+			// operations belong to the same snapshot.
+			if c := a.comparison; c != nil {
+				before, after := a.indexed[c.before], a.indexed[c.after]
+				if (before[v] == nil || before[w] == nil) && (after[v] == nil || after[w] == nil) {
+					return query.Unknown
+				}
+			}
 			return truth(v.Target == w.Target)
 		case "same_inputs":
 			return equalInputs(v, other.(*graph.Operation))
