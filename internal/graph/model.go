@@ -304,7 +304,14 @@ func (t *Test) CheckOrder(c *Check) int {
 	return -1
 }
 
+// ToleranceLimits records whether equality at each limit passes. A nil
+// entry leaves that boundary undecided.
+type ToleranceLimits struct {
+	Absolute, Relative *bool
+}
+
 type Check struct {
+	Limits     ToleranceLimits
 	Comparison *Value // condition split into operands during lowering
 	CallSite   Span
 	Fatal      bool
@@ -331,15 +338,6 @@ const (
 	StdMapping
 )
 
-// ApproxKind classifies a bound approximate-equality wrapper call.
-type ApproxKind uint8
-
-const (
-	ApproxNone ApproxKind = iota
-	ApproxPytest
-	ApproxUnknown
-)
-
 // ValueSemantics groups adapter-emitted semantic classification enums for a Value.
 type ValueSemantics struct {
 	IndexAccess    bool
@@ -348,7 +346,6 @@ type ValueSemantics struct {
 	NeedsKey       bool    // an entry that a lookup by key gives, or fails for want of it
 	Text           *string // of a literal that is known in full
 	StdKind        StdKind
-	ApproxKind     ApproxKind
 }
 
 // IteratorKind classifies how an iterable value behaves when one of its
