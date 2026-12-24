@@ -27,15 +27,12 @@ func scanBundledForCaught(t *testing.T, files map[string]string) *engine.Report 
 	t.Helper()
 	scanRevisions(t, map[string]string{"README": "fixture\n"}, files)
 	plan := bundledPlanForTests(t)
-	rep, err := engine.Scan(plan, engine.Options{
+	rep := mustScan(t, plan, engine.Options{
 		Severity:    "low",
 		Workers:     1,
 		Diagnostics: true,
 		Frameworks:  frameworks.Builtin(),
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	return rep
 }
 

@@ -43,10 +43,7 @@ func lossScan(t *testing.T, base, working map[string]string) *engine.Report {
 		if base["README"] == "" {
 			o.Base = "HEAD"
 		}
-		r, err := engine.Scan(p, o)
-		if err != nil {
-			t.Fatal(err)
-		}
+		r := mustScan(t, p, o)
 		reports = append(reports, r)
 	}
 	if !reflect.DeepEqual(reports[0].Groups, reports[1].Groups) || !reflect.DeepEqual(reports[0].Diagnostics, reports[1].Diagnostics) || !reflect.DeepEqual(reports[0].Run, reports[1].Run) {

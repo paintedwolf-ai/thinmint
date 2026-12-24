@@ -69,11 +69,7 @@ func (r *identityRepo) replace(files map[string]string) {
 func (r *identityRepo) scan(o engine.Options) *engine.Report {
 	r.t.Helper()
 	o.Severity = "low"
-	rep, err := engine.Scan(r.plan, o)
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	return rep
+	return mustScan(r.t, r.plan, o)
 }
 
 func findingIDs(rep *engine.Report, rule string) []string {

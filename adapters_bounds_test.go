@@ -11,13 +11,10 @@ func scanBundledAdapters(t *testing.T, files map[string]string) engine.Report {
 	t.Helper()
 	scanRevisions(t, map[string]string{"README": "fixture\n"}, files)
 	plan := bundledPlanForTests(t)
-	rep, err := engine.Scan(plan, engine.Options{
+	rep := mustScan(t, plan, engine.Options{
 		Severity:    "low",
 		Diagnostics: true,
 	})
-	if err != nil {
-		t.Fatalf("engine.Scan failed: %v", err)
-	}
 	return *rep
 }
 

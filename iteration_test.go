@@ -14,11 +14,7 @@ func scanCurrent(t *testing.T, opts engine.Options) *engine.Report {
 	t.Helper()
 	p := bundledPlanForTests(t)
 	opts.Severity = "low"
-	r, err := engine.Scan(p, opts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return r
+	return mustScan(t, p, opts)
 }
 
 func TestLoopAnswers(t *testing.T) {

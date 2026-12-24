@@ -115,14 +115,8 @@ func scanWithProbe(t *testing.T, probePath string, files map[string]string) (*en
 		t.Fatal(err)
 	}
 	opts := engine.Options{Diagnostics: true, Severity: "low", Workers: 1}
-	bundledRep, err := engine.Scan(bundledPlan, opts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	probeRep, err := engine.Scan(probePlan, opts)
-	if err != nil {
-		t.Fatal(err)
-	}
+	bundledRep := mustScan(t, bundledPlan, opts)
+	probeRep := mustScan(t, probePlan, opts)
 	return bundledRep, probeRep
 }
 

@@ -48,11 +48,7 @@ func scanToleranceFixture(t *testing.T, policyPath string, files map[string]stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	rep, err := engine.Scan(plan, engine.Options{Severity: "low", Diagnostics: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return rep
+	return mustScan(t, plan, engine.Options{Severity: "low", Diagnostics: true})
 }
 
 func requireUnsupportedSurfaces(t *testing.T, got []engine.UnsupportedFiles, wantLangs ...string) {
