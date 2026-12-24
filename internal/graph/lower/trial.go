@@ -292,6 +292,10 @@ func (t *trial) level(before, after []lifecycle.Hook) {
 	for i, h := range before {
 		if !h.Around.Valid() {
 			t.hook(h, nil)
+			if h.Shared && t.self != nil {
+				// A prior test could mutate values stored by class setup.
+				spread{&t.state}.loseInside(t.self, t.priorUse(h.Body), map[*graph.Value]bool{})
+			}
 			continue
 		}
 		at := slices.IndexFunc(after, func(a lifecycle.Hook) bool { return a.Around == h.Around })
@@ -424,6 +428,9 @@ func (t *trial) inputs(inputs []lifecycle.Input, rest func()) {
 			return
 		}
 		t.provider(in, func(v *graph.Value) *graph.Value {
+			if in.Shared {
+				v = t.usedBefore(v, in.Provider)
+			}
 			t.given[in.Provider] = v
 			return next(v)
 		})
@@ -457,12 +464,16 @@ func (t *trial) usedBefore(v *graph.Value, at syntax.Node) *graph.Value {
 	if v == nil {
 		return nil
 	}
-	by := t.made(at, "id")
-	by.Unknown = true
 	s := t.temporary()
 	t.set(s, v)
-	spread{&t.state}.loseMembers(v, by, map[*graph.Value]bool{})
+	spread{&t.state}.loseMembers(v, t.priorUse(at), map[*graph.Value]bool{})
 	return t.now.env.get(s)
+}
+
+func (t *trial) priorUse(at syntax.Node) *graph.Value {
+	by := t.made(at, "id")
+	by.Unknown = true
+	return by
 }
 
 // supplied is the value of an input that no function of the project makes.
