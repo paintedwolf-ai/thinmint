@@ -92,7 +92,7 @@ func writtenInputs(tests ...*graph.Test) map[*graph.Value]bool {
 	for _, test := range tests {
 		for _, op := range test.Operations {
 			for _, e := range op.Effects {
-				if e.Kind != "write" || e.Subject == nil {
+				if e.Subject == nil {
 					continue
 				}
 				if written == nil {
