@@ -149,3 +149,25 @@ func (t *Test) leavesBehind(ex *Exit, c *Check) bool {
 	}
 	return false
 }
+
+// ExitWithinCheck reports whether ex's span or an enclosing helper region's
+// call-site span is lexically contained within c's source span. This is a
+// source-span relation and does not by itself prove that ex and c belong to the
+// same dynamic invocation.
+func ExitWithinCheck(ex *Exit, c *Check) bool {
+	if ex == nil || c == nil || c.Span.Path == "" {
+		return false
+	}
+	within := func(s Span) bool {
+		return s.Path == c.Span.Path && c.Span.Start <= s.Start && s.End <= c.Span.End
+	}
+	if within(ex.Span) {
+		return true
+	}
+	for r := ex.Region; r != nil; r = r.Parent {
+		if r.Kind == "helper" && within(r.Span) {
+			return true
+		}
+	}
+	return false
+}

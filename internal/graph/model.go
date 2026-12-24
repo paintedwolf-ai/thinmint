@@ -127,7 +127,7 @@ func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
 			anyUnknown = true
 		}
 	}
-	if anyUnknown {
+	if anyUnknown || slices.ContainsFunc(t.EnclosingRegions(c), func(r *Region) bool { return r.MayBe == "uninvoked" }) {
 		return false, false
 	}
 	return false, true
