@@ -339,6 +339,10 @@ func (b *summarizer) row(e checks.Expression) {
 				}
 			}
 		}
+		if s.Row.Dispatches && !builtinSizeLiteral(s.Subject.Node) {
+			b.out.open, b.out.others = true, true
+			continue
+		}
 		if s.Row.MayFail {
 			b.out.others = true
 			continue

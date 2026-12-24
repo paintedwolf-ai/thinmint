@@ -66,6 +66,8 @@ func TestLoad(t *testing.T) {
 		{"settings without sections", "", strings.Replace(set, ", sections: [a]", "", 1) + "  T: {registers: test, by: call}", "sections"},
 		{"settings in two tables", set + "  eq: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}]}", set + "  T: {registers: test, by: call}", "another table states the settings of a"},
 		{"provider that runs after", "", head + "  T: {registers: provider, by: call, when: after}", "only a provider that runs unasked"},
+		{"size method", head + "  count: {effect: size, subject: {argument: 0}, dispatches: true}", "", ""},
+		{"output method", head + "  write: {effect: output, dispatches: true}", "", "dispatches belongs"},
 		{"runtime throw", head + "  boom: {effect: failure, failure: throw, runtime_failure: true}", "", ""},
 		{"recorded runtime throw", head + "  boom: {effect: failure, failure: throw, runtime_failure: true, recorded: true}", "", "runtime_failure requires"},
 		{"runtime check", head + "  eq: {effect: check, kind: equal, failure: throw, runtime_failure: true}", "", "runtime_failure requires"},

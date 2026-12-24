@@ -127,7 +127,7 @@ func (w operators) binary(n syntax.Node, op syntax.Operator, left, right *graph.
 		if left.Type == right.Type && (left.Type == "number" || op == syntax.OpAdd && left.Type == "text") {
 			v.Type = left.Type
 		} else if op == syntax.OpMul {
-			if list, count, ok := w.repeatList(left, right); ok {
+			if list, count, ok := w.repetition(left, right); ok && sequenceLiteral(list) {
 				l, m := w.size(list)
 				if least, ok := mulNonNeg(l, count); ok {
 					most := -1
@@ -146,17 +146,16 @@ func (w operators) binary(n syntax.Node, op syntax.Operator, left, right *graph.
 	return v
 }
 
-// repeatList matches a list or tuple literal multiplied by a non-negative
-// integer literal, as in [chunk] * 4.
-func (w *knowledge) repeatList(left, right *graph.Value) (list *graph.Value, count int, ok bool) {
-	if sequenceLiteral(left) && w.isInteger(right) {
+// repetition requires built-in operands on both sides. A user-defined
+// multiplier can implement the reflected operation and return another type.
+func (w *knowledge) repetition(left, right *graph.Value) (sequence *graph.Value, count int, ok bool) {
+	if w.isInteger(left) {
+		left, right = right, left
+	}
+	text := w.about[left].literal
+	if (sequenceLiteral(left) || text != nil && text.Form == "text") && w.isInteger(right) {
 		if n, good := w.whole(right); good && n >= 0 {
 			return left, n, true
-		}
-	}
-	if sequenceLiteral(right) && w.isInteger(left) {
-		if n, good := w.whole(left); good && n >= 0 {
-			return right, n, true
 		}
 	}
 	return nil, 0, false
