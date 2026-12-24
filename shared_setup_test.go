@@ -49,6 +49,16 @@ func TestSharedSetup(t *testing.T) {
 			if tc.name == "flag" {
 				shadow := files("ready:=false;_ = ready")
 				check(t, scanRevisionExact(t, shadow, shadow, opts), true)
+				// An unresolved parameter type leaves registration open.
+				for _, changed := range []bool{false, true} {
+					sibling := files("")
+					body := tc.read
+					if changed {
+						body = tc.write
+					}
+					sibling["first_test.go"] = "package setup\nfunc TestFirst(t *Missing){" + body + "}\n"
+					check(t, scanRevisionExact(t, sibling, sibling, opts), !changed)
+				}
 				diff := opts
 				diff.Base = "HEAD"
 				absent, helper := files(""), files("reset()")
