@@ -469,7 +469,7 @@ func (q *kinship) own(parts []part, name string, r role, to *file) []*decl {
 		}
 		out = append(out, q.assignedTo(p, name)...)
 	}
-	more := q.added(parts)
+	more := q.added(parts, name)
 	// What a type adds on its own account wins over what it adds to conform to a base.
 	slices.SortStableFunc(more, func(a, b *added) int { return len(a.node.All(syntax.PartBases)) - len(b.node.All(syntax.PartBases)) })
 	for _, a := range more {
@@ -485,8 +485,9 @@ func (q *kinship) own(parts []part, name string, r role, to *file) []*decl {
 	return slices.DeleteFunc(out, func(d *decl) bool { return !q.fileOf(d.node).shows(d, to) })
 }
 
-// added lists the declarations elsewhere that add members to a class.
-func (q *kinship) added(parts []part) []*added {
+// added lists declarations elsewhere that extend a class. A named lookup
+// needs only that member and declarations that can add a whole set of members.
+func (q *kinship) added(parts []part, member string) []*added {
 	if len(parts) == 0 {
 		return nil
 	}
@@ -496,6 +497,9 @@ func (q *kinship) added(parts []part) []*added {
 	}
 	var out []*added
 	for _, a := range q.extends[name[len(name)-1]] {
+		if member != "" && a.kind != class && a.name != member {
+			continue
+		}
 		if id := q.identity(a.typ); slices.ContainsFunc(parts, func(p part) bool { return p.node == id.Decl }) {
 			out = append(out, a)
 		}

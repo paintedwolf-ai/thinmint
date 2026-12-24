@@ -1,6 +1,7 @@
 package resolve
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -332,5 +333,63 @@ var table = map[string]func(int){}
 		if got := said(p.Identity(n)); got != w.is {
 			t.Errorf("%s: %s %s, want %s", w.mark, n.Kind(), got, w.is)
 		}
+	}
+}
+
+func TestGoReceiverSelection(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{
+		"go.mod":        "module sample.org/store\n",
+		"other/cart.go": "package other\ntype Cart struct{}\nfunc (Cart) Save() {}\n",
+		"methods.go": `package store
+
+func (Cart) Save() {}
+func (*Cart) Undo() {}
+func (Backup) Save() {}
+`,
+		"use.go": `package store
+
+type Cart struct{}
+type Backup struct{}
+type Wrapped struct{ Cart }
+type Mixed struct{ Cart; Backup }
+
+func use(c Cart, w Wrapped, m Mixed) {
+	c.Save() //1
+	w.Save() //2
+	m.Save() //3
+	c.Undo() //4
+	m.Backup.Save() //5
+}
+`,
+	})
+	lookup := func(mark, text string) Identity {
+		return p.Identity(at(t, p, "use.go", mark, text))
+	}
+	method := func(mark, text, name string) syntax.Node {
+		t.Helper()
+		id := lookup(mark, text)
+		if id.Outcome != Definite || len(id.Assumed) != 0 || id.Decl.Kind() != syntax.Function || id.Decl.Tree().Path() != "methods.go" || id.Decl.Name() != name {
+			t.Fatalf("%s resolved to %s, want method %s in methods.go", text, said(id), name)
+		}
+		return id.Decl
+	}
+	save := method("//1", "c.Save", "Save")
+	undo := method("//4", "c.Undo", "Undo")
+	backup := method("//5", "m.Backup.Save", "Save")
+	if save == backup || method("//2", "w.Save", "Save") != save {
+		t.Error("promotion or receiver identity was lost")
+	}
+	mixed := lookup("//3", "m.Save")
+	if mixed.Outcome != Unknown || len(mixed.Candidates) != 2 || !slices.Contains(mixed.Candidates, save) || !slices.Contains(mixed.Candidates, backup) {
+		t.Errorf("got %s with %d candidates, want both promoted methods", said(mixed), len(mixed.Candidates))
+	}
+	cart := p.Type(at(t, p, "use.go", "//1", "c")).Decl
+	if methods := p.query().added(p.partsOf(cart), "Save"); len(methods) != 1 || methods[0].node != save {
+		t.Errorf("got %d candidates, want only Cart.Save", len(methods))
+	}
+	methods := p.Declares(cart)
+	if !slices.Contains(methods, save) || !slices.Contains(methods, undo) {
+		t.Error("full declaration listing lost a method after a named lookup")
 	}
 }

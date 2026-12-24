@@ -49,7 +49,7 @@ func (p *Program) Declares(class syntax.Node) []syntax.Node {
 	q := p.query()
 	parts := q.partsOf(class)
 	var out []syntax.Node
-	for _, a := range q.added(parts) {
+	for _, a := range q.added(parts, "") {
 		if a.kind == function {
 			out = append(out, a.node)
 		} else {
@@ -253,7 +253,7 @@ func (q *kinship) bases(parts []part) []syntax.Node {
 	for _, p := range parts {
 		take(p.node)
 	}
-	for _, a := range q.added(parts) {
+	for _, a := range q.added(parts, "") {
 		if a.kind == class {
 			take(a.node)
 		}

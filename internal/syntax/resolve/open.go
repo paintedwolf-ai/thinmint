@@ -286,7 +286,7 @@ func (q *reopening) declares(s step, name string, holds func(*decl) bool) []*dec
 	if !s.static {
 		return out
 	}
-	for _, a := range q.kinship.added(s.parts) {
+	for _, a := range q.kinship.added(s.parts, "") {
 		if own := a.file.scopes[a.node]; own != nil {
 			for _, d := range own.names[name] {
 				if holds(d) {
