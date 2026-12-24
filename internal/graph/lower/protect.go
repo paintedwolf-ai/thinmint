@@ -55,7 +55,8 @@ func (t *trying) handle(out []leaving, handlers []syntax.Node) {
 			accepts := no
 			if l.thrown() {
 				accepts = t.accepts(h.All(syntax.PartTypes), l.failure)
-				if accepts == yes && (h.One(syntax.PartTest).Valid() || !leftOut(h)) {
+				// Only a modeled handler can be known to catch everything.
+				if accepts == yes && (h.Kind() != syntax.Handler || h.One(syntax.PartTest).Valid() || !leftOut(h)) {
 					accepts = perhaps
 				}
 			}
@@ -91,6 +92,10 @@ func (t *trying) handler(region *graph.Region, h syntax.Node, what failure, boun
 	t.handling = append(t.handling, &what)
 	t.handling = append(t.handling, caughtFailures...)
 	t.enterRegion(region, true, func() {
+		if h.Kind() != syntax.Handler {
+			t.give(h)
+			return
+		}
 		v := bound
 		if v == nil {
 			v = t.keep(&graph.Value{Span: t.span(h), Kind: "exception"})
