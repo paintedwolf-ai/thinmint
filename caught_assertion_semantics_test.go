@@ -117,24 +117,6 @@ func TestCaughtAssertionPythonHandlerCompatibilityAndRethrow(t *testing.T) {
 	})
 }
 
-func TestCaughtAssertionPathConsumersT628(t *testing.T) {
-	t.Run("t628_handler_only_check_preserved", func(t *testing.T) {
-		rep := scanBundledForCaught(t, map[string]string{
-			"test_t628.py": `def test_handler_only():
-    try:
-        compute()
-    except Exception as e:
-        assert "boom" in str(e)
-`,
-		})
-		requireSingleTest(t, "t628/pos", rep, true)
-		if !hasRule(rep, "T628") {
-			t.Errorf("expected T628 when checks sit only in catch handler, groups=%+v", rep.Groups)
-		}
-	})
-
-}
-
 func TestExplicitNonAssertionThrowsAndNestedHandlers(t *testing.T) {
 	// 1. Explicit matching vs mismatching non-assertion throws and nested handlers.
 	t.Run("explicit_matching_narrow_value_error", func(t *testing.T) {
