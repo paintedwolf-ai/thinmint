@@ -135,6 +135,21 @@ const (
 	capped
 )
 
+// An unpaired finding cannot establish a change if the opposite
+// revision has the same binding but either input lacks a stable identity.
+func uncertainInputs(f Finding, other *Group) bool {
+	if other == nil {
+		return false
+	}
+	for i := range other.Findings {
+		candidate := &other.Findings[i]
+		if f.key == candidate.key && (f.unkeyed || candidate.unkeyed) {
+			return true
+		}
+	}
+	return false
+}
+
 // before decides whether a finding missing from the base identities is new.
 func (c *comparison) before(t *graph.Test, g *Group, f Finding) baseState {
 	if f.Rule.Scope == "change" || g.AmbiguousBase {
@@ -148,7 +163,11 @@ func (c *comparison) before(t *graph.Test, g *Group, f Finding) baseState {
 		if c.unreadable(prev, t) {
 			return undecided
 		}
-		return c.was.absence(c.plan, f.Rule, prev, sameClaim(f, g.ID, prev.Path, c.later))
+		state := c.was.absence(c.plan, f.Rule, prev, sameClaim(f, g.ID, prev.Path, c.later))
+		if state == absent && uncertainInputs(f, c.was.groups[prev]) {
+			return undecided
+		}
+		return state
 	}
 	added := 0
 	for _, member := range f.cases {
@@ -194,7 +213,7 @@ func (c *comparison) unreadable(prev, t *graph.Test) bool {
 // gone reports whether a base finding was removed rather than hidden by an
 // unresolved, ambiguous or partially evaluated current declaration.
 func (c *comparison) gone(t *graph.Test, g *Group, f Finding, current []Finding) bool {
-	if t.Incomplete() {
+	if t.Incomplete() || uncertainInputs(f, g) {
 		return false
 	}
 	if len(f.cases) == 0 {
@@ -273,23 +292,24 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 	scratch.compareFamilies(p, wasIDs, families, was.groups)
 	scratch.compareRows(p, wasIDs, rows, was.groups)
 
-	for _, g := range was.groups {
-		assignFindingOrdinals(g.Findings)
+	unmatched := map[string]bool{}
+	for t, g := range was.groups {
+		assignFindingOrdinals(t, g.Findings)
 		for _, f := range g.Findings {
-			r.baseFindingIDs[f.ID] = true
+			unmatched[f.occurrence] = true
 			if f.whole {
 				c.wholeClaims[f.Rule.ID] = append(c.wholeClaims[f.Rule.ID], f.cases...)
 			}
 		}
 	}
 	var current []Finding
-	found := map[string]bool{}
 	for _, item := range selected {
 		numbered := slices.Clone(item.group.Findings)
-		assignFindingOrdinals(numbered)
+		assignFindingOrdinals(item.test, numbered)
 		for _, f := range numbered {
-			found[f.ID] = true
-			if r.baseFindingIDs[f.ID] {
+			if unmatched[f.occurrence] {
+				delete(unmatched, f.occurrence)
+				r.baseFindingIDs[f.ID] = true
 				continue
 			}
 			switch state := c.before(item.test, item.group, f); state {
@@ -310,7 +330,7 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 	}
 	for _, item := range evaluated {
 		for _, f := range was.groups[item.prev].Findings {
-			if found[f.ID] || len(o.Rules) != 0 && !slices.Contains(o.Rules, f.Rule.ID) || levels[f.Rule.Severity] < levels[o.Severity] {
+			if !unmatched[f.occurrence] || len(o.Rules) != 0 && !slices.Contains(o.Rules, f.Rule.ID) || levels[f.Rule.Severity] < levels[o.Severity] {
 				continue
 			}
 			if c.gone(item.test, item.group, f, current) {

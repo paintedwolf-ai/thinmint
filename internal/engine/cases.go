@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"strconv"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -268,38 +267,4 @@ func (proof *arena) delta(before, after *graph.Test) (c *change, known bool) {
 	// establishes that the two revisions accept the same values.
 	c.uncertainValues = preserves(b, a, values) != query.True
 	return c, true
-}
-
-// A field name alone cannot tell apart the results of fetch(1) and fetch(2)
-// after the same variable has held both. Never compare a truncated key.
-func revisionCheckKey(c *graph.Check) string {
-	parts := []string{c.Kind, c.Variant}
-	remaining := 4096
-	var add func(*graph.Value) bool
-	add = func(v *graph.Value) bool {
-		remaining--
-		if remaining < 0 || v == nil {
-			return false
-		}
-		raw := ""
-		if v.Name == "" && !v.IndexAccess || len(v.Args) == 0 && v.Receiver == nil {
-			raw = v.Raw
-		}
-		parts = append(parts, v.Kind, v.Name, raw, strconv.Itoa(len(v.Args)), strconv.FormatBool(v.Receiver != nil))
-		if v.Receiver != nil && !add(v.Receiver) {
-			return false
-		}
-		for _, arg := range v.Args {
-			if !add(arg) {
-				return false
-			}
-		}
-		return true
-	}
-	for _, operand := range c.Operands {
-		if !add(operand) {
-			return ""
-		}
-	}
-	return digest(parts...)
 }
