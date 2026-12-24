@@ -166,3 +166,70 @@ func TestReasonsKeepTheirOrder(t *testing.T) {
 		}
 	}
 }
+
+// TestConstraintsCompletenessIgnoresUnrelatedKnownNonProductionCalls verifies
+// that a known non-production operation with no observations of its own (such
+// as AssertionError or t.Run) does not mark test.constraints incomplete when
+// every production operation's insight is complete, while unresolved calls,
+// state-mutating writes, or incomplete production operations still do.
+func TestConstraintsCompletenessIgnoresUnrelatedKnownNonProductionCalls(t *testing.T) {
+	prodOp := &graph.Operation{
+		Name:       "compute",
+		Production: true,
+		Pure:       true,
+		Total:      true,
+		Summary:    &graph.Summary{Complete: true},
+	}
+	res := &graph.Value{Kind: "call", Name: "compute", Origin: prodOp}
+	prodOp.Results = []*graph.Value{res}
+	exact := &graph.Check{Kind: "equal", Operands: []*graph.Value{res, {Kind: "text", Raw: `"ok"`}}}
+
+	for _, tc := range []struct {
+		name           string
+		extraOp        *graph.Operation
+		hasWrites      bool
+		unknowns       []*graph.Unknown
+		wantIncomplete bool
+	}{
+		{
+			name:           "unrelated known non-production call keeps constraints complete",
+			extraOp:        &graph.Operation{Name: "AssertionError", Production: false, MayBeProduction: false, Unknown: false},
+			wantIncomplete: false,
+		},
+		{
+			name:           "unresolved call receiving checked result keeps constraints incomplete",
+			extraOp:        &graph.Operation{Name: "verify_elsewhere", Unknown: true, MayBeProduction: true, Arguments: []*graph.Value{res}},
+			unknowns:       []*graph.Unknown{{Reason: "unresolved call", Extent: graph.CallExtent, Reach: []*graph.Value{res}}},
+			wantIncomplete: true,
+		},
+		{
+			name:           "unrelated unresolved call keeps constraints incomplete",
+			extraOp:        &graph.Operation{Name: "unknown_setup", Unknown: true, MayBeProduction: true},
+			wantIncomplete: true,
+		},
+		{
+			name:           "test writes make production insight and constraints incomplete",
+			extraOp:        &graph.Operation{Name: "AssertionError", Production: false, MayBeProduction: false, Unknown: false},
+			hasWrites:      true,
+			wantIncomplete: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			test := &graph.Test{
+				Name:       "test_case",
+				Lang:       "py",
+				HasWrites:  tc.hasWrites,
+				Operations: []*graph.Operation{prodOp, tc.extraOp},
+				Values:     []*graph.Value{res},
+				Checks:     []*graph.Check{exact},
+				Paths:      []*graph.Path{{Checks: []*graph.Check{exact}}},
+				Unknowns:   tc.unknowns,
+			}
+			a := newArena()
+			n := a.wrap(test)
+			if got := n.Incomplete["constraints"]; got != tc.wantIncomplete {
+				t.Errorf("test.constraints incomplete = %v, want %v", got, tc.wantIncomplete)
+			}
+		})
+	}
+}
