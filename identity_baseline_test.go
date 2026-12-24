@@ -380,3 +380,41 @@ func TestContainerWalkLimitIsReported(t *testing.T) {
 		}
 	}
 }
+
+func TestComparisonLimitsFollowActiveScopes(t *testing.T) {
+	const size = 92
+	var rows []string
+	for i := range size {
+		rows = append(rows, fmt.Sprintf("(%d,%d)", i, i+1))
+	}
+	repo := newIdentityRepo(t, map[string]string{
+		"lib.py":       "def bump(n): return n+1\n",
+		"test_rows.py": "import pytest\nfrom lib import bump\n@pytest.mark.parametrize('n,m', [" + strings.Join(rows, ",") + "])\ndef test_row(n,m):\n    assert bump(n)==m\n",
+	})
+	plan := *repo.plan
+	for _, tc := range []struct {
+		scope string
+		cuts  int
+	}{{"test", 0}, {"family", 1}, {"table", 1}, {"", 2}} {
+		repo.plan.Rules = slices.DeleteFunc(slices.Clone(plan.Rules), func(r query.Rule) bool { return tc.scope != "" && r.Scope != tc.scope })
+		report := repo.scan(engine.Options{})
+		if report.Run.Tests != size || report.Run.Checks != size || report.Run.Truncated != tc.cuts {
+			t.Errorf("scope %q: got %d tests, %d checks, %d truncations, want %d truncations", tc.scope, report.Run.Tests, report.Run.Checks, report.Run.Truncated, tc.cuts)
+		}
+	}
+}
+
+func TestSiblingSelectionFollowsCaseComparisons(t *testing.T) {
+	repo := newIdentityRepo(t, familyCases("a", "b"))
+	repo.replace(familyCases("a", "b", "c"))
+	opts := engine.Options{Base: "HEAD", Diagnostics: true}
+	full := repo.scan(opts)
+	if len(full.Diagnostics) != 3 || len(findingIDs(full, "GPAIR")) == 0 {
+		t.Fatalf("expected comparisons with two unchanged cases, got %d diagnostics and %d pairs", len(full.Diagnostics), len(findingIDs(full, "GPAIR")))
+	}
+	repo.plan.Rules = slices.DeleteFunc(repo.plan.Rules, func(r query.Rule) bool { return r.Scope == "family" })
+	selected := repo.scan(opts)
+	if len(selected.Diagnostics) != 1 || selected.Diagnostics[0].Test != "test_c" {
+		t.Fatalf("expected only the added test, got %v", selected.Diagnostics)
+	}
+}

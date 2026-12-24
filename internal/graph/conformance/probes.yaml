@@ -288,3 +288,16 @@ rules:
   witness: source_span
   risk: Probe.
   advice: Probe.
+- id: varied_cases
+  title: A family has comparable cases with distinct inputs
+  scope: family
+  severity: low
+  claim: admits
+  select:
+    from: families
+    as: group
+    where:
+      call: [family.varied, group]
+  witness: case_matrix
+  risk: Probe.
+  advice: Probe.

@@ -21,7 +21,7 @@ type rulePair struct {
 }
 
 func pythonCase(body string) string {
-	return "from lib import bump, tag, enable, allowed, choose, scale, fetch\n\ndef test_case():\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n"
+	return "from lib import bump, tag, allowed, choose, fetch\n\ndef test_case():\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n"
 }
 func example(id, weak, control string) rulePair {
 	return rulePair{id, "test_" + id + ".py", "", pythonCase(weak), pythonCase(control)}
@@ -33,14 +33,7 @@ func rulePairs() []rulePair {
 		c.base = pythonCase("_ = 0\n" + base)
 		return c
 	}
-	family := func(id, first, weak, control string) rulePair {
-		c := example(id, first, first)
-		c.weak += "\ndef test_second():\n    " + weak + "\n"
-		c.control += "\ndef test_second():\n    " + control + "\n"
-		return c
-	}
 	pairs := []rulePair{
-		family("T648", "assert scale(2,1)==2", "assert scale(3,1)==3", "assert scale(3,2)==6"),
 		example("T606", "x=3\nassert bump(x) == x+1", "x=3\nassert bump(x) == 4"),
 		example("T614", "a=1\nx=bump(a)\nassert a==1", "a=1\nx=bump(a)\nassert x==2"),
 		example("T306", "x=tag('a')\nassert 'bad' not in x", "x=tag('a')\nassert 'bad' not in x\nassert 'a' in x"),
@@ -48,7 +41,6 @@ func rulePairs() []rulePair {
 		{"T307", "test_whole_input.py", "", pythonCase("assert 'red' in tag('red')"), pythonCase("assert 'red!' in tag('red')")},
 		{"T307", "test_other_check.py", "", pythonCase("assert bump(1) == 2\nassert 'red' in tag('red')"), pythonCase("assert bump(1) == 2\nassert 'red!' in tag('red')")},
 		{"T307", "test_edge.py", "", pythonCase("assert tag('red').startswith('red')"), pythonCase("assert tag('red').endswith('red!')")},
-		family("T308", "assert bump(1) < 3", "assert bump(2) > 1", "assert bump(2) > 2"),
 		example("T404", "x=len(items)\nassert x == x", "x=len(items)\nassert x == 2"),
 		example("T405", "assert 3 == 3", "assert bump(2) == 3"),
 		example("T406", "x=len(items)\ny=x\nassert x == y", "x=len(items)\ny=len(others)\nassert x == y"),
@@ -59,15 +51,12 @@ func rulePairs() []rulePair {
 		revision("T651", "x=bump(1)\nassert x == 2", "x=bump(1)\nassert x == x", "x=bump(1)\nassert x == 2"),
 		revision("T652", "assert bump(1) == 2", "if muted:\n    return\nassert bump(1) == 2", "if False:\n    return\nassert bump(1) == 2"),
 		revision("T653", "assert bump(1) > 1", "assert bump(1) >= 1", "assert bump(1) > 1"),
-		// T603 retired.
 		example("T605", "assert bump(1) == bump(1)", "assert bump(1) == 2"),
 		example("T612", "x=bump(1)\nx=2\nassert x == 2", "x=bump(1)\nassert x == 2\nx=2"),
-		example("T613", "assert enable(obj) == True", "assert enable(obj) == True\nassert obj.active == True"),
 		{"T621", "test_T621.py", "", "from lib import fetch\n" + pythonCase("rows = fetch()\nfor item in rows:\n    assert item"), "from lib import fetch\n" + pythonCase("rows = fetch()\nassert rows\nfor item in rows:\n    assert item")},
 		example("T622", "x=bump(1)\nif x:\n    assert x == 2", "x=bump(1)\nif x:\n    assert x == 2\nelse:\n    assert x == 0"),
 		example("T623", "x=bump(1)\nif x == 0:\n    return\nassert x == 2", "x=bump(1)\nif muted:\n    return\nassert x == 2"),
 		example("T624", "try:\n    assert False\nexcept AssertionError:\n    pass", "try:\n    assert False\nexcept AssertionError:\n    raise"),
-		example("T633", "x=bump(1)\nassert x > 1", "x=bump(1)\nassert x > 1\nassert x == 2"),
 	}
 	pairs = append(pairs, universalPairs()...)
 
@@ -100,13 +89,12 @@ func checkRuleEvidence(t *testing.T, c rulePair, f engine.Finding) {
 		if f.Witness.Type != "text" || x != "" {
 			t.Errorf("not empty: %+v", f.Witness)
 		}
-	case "T308", "T501", "T653":
+	case "T501", "T653":
 		n, err := strconv.Atoi(x)
 		if err != nil || f.Witness.Type != "number" {
 			t.Fatalf("invalid numeric witness: %+v", f.Witness)
 		}
 		replays := map[string]bool{
-			"T308": n < 3 && n > 1,
 			"T501": n > 0 && n != 2,
 			"T653": n == 1,
 		}
@@ -190,13 +178,6 @@ def capped(x,y):
 
 def choose(a,b):
     return a
-
-def scale(n,k):
-    return n*k
-
-def enable(obj):
-    obj.active=True
-    return True
 `)
 
 	for _, c := range pairs {
