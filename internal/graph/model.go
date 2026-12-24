@@ -379,11 +379,11 @@ type Value struct {
 	IterKind       IteratorKind
 	IterSources    []*Value
 	Span
-	Kind, Raw, Name, Type, Constructed                                                                   string
-	Args, Deps                                                                                           []*Value
-	Receiver                                                                                             *Value
-	Origin                                                                                               *Operation
-	Unknown, Used, Awaited, AlwaysTruthy, Double, DoubleAutoMembers, DoubleConfigured, Wildcard, Ambient bool
+	Kind, Raw, Name, Type, Constructed                                                 string
+	Args, Deps                                                                         []*Value
+	Receiver                                                                           *Value
+	Origin                                                                             *Operation
+	Unknown, Used, Awaited, AlwaysTruthy, Double, DoubleAutoMembers, Wildcard, Ambient bool
 
 	// OfProduction: a module of the code under test holds it. Perhaps, where no
 	// source shows what the name stands for.

@@ -193,7 +193,6 @@ func (w *state) automatic(v *graph.Value, s checks.Step) {
 	open := slices.Contains(s.Unknown, "members")
 	v.Double, v.Unknown = true, v.Unknown || open
 	v.DoubleAutoMembers = open || s.Row.Members != ""
-	v.DoubleConfigured = s.Row.Sets != ""
 	w.standing.loose[v] = s.Row.Members == "fixed" || len(s.Gaps) > 0 || len(s.Unknown) > 0
 }
 
