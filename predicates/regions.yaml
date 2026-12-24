@@ -186,7 +186,7 @@ predicates:
         - fact: [exit_caught, ex]
         - fact: [exit_check, ex, c]
         - not:
-            call: [check.positive_constant, c]
+            call: [check.literal_success, c]
         - fact: [contains, route.checks, c]
         - not:
             exists:

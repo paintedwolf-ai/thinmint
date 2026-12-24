@@ -741,3 +741,19 @@ func TestCaughtProductionResult(t *testing.T) {
 		})
 	}
 }
+
+func TestCaughtProductionTruth(t *testing.T) {
+	for _, annotation := range []string{"", " -> bool"} {
+		for _, expr := range []string{"ready('example')", "ready('example') == True"} {
+			t.Run(expr+annotation, func(t *testing.T) {
+				r := scanBundledForCaught(t, map[string]string{
+					"service.py":      "import requests\ndef ready(url)" + annotation + ":\n    return requests.get(url).ok\n",
+					"test_service.py": "from service import ready\ndef test_ready():\n    try:\n        assert " + expr + "\n    except AssertionError:\n        pass\n",
+				})
+				if !hasRule(r, "T624") || hasRule(r, "T405") {
+					t.Fatal("a failed production check can end in success")
+				}
+			})
+		}
+	}
+}
