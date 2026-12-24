@@ -167,12 +167,13 @@ type Box struct { n int; part *Box }
 var shared = &Box{}
 var other = &Box{}
 func mark() { WRITE }
+func relay() { mark() }
 func TestStock(t *testing.T) {
     part := &Box{}
     part.n = 1
     shared.part = part
     other.part = &Box{}
-    mark()
+    CALL()
     if part.n == 1 {return}
     if count(1) != 2 {t.Fatal()}
 }
@@ -183,28 +184,33 @@ shared = Box()
 other = Box()
 def mark():
     WRITE
+def relay():
+    mark()
 def test_stock():
     part = Box()
     part.n = 1
     shared.part = part
     other.part = Box()
-    mark()
+    CALL()
     if part.n == 1: return
     assert count(1) == 2
 `},
 	} {
 		for _, tc := range []struct {
-			name, write string
-			exits       bool
+			name, call, write string
+			exits             bool
 		}{
-			{"nested", "shared.part.n = 2", false},
-			{"write before replacement", "shared.part.n = 2; shared.part = other", false},
-			{"replace member", "shared.part = other", true},
-			{"other field", "shared.n = 2", true},
-			{"other object", "other.part.n = 2", true},
+			{"nested", "mark", "shared.part.n = 2", false},
+			{"write before replacement", "mark", "shared.part.n = 2; shared.part = other", false},
+			{"both depths", "mark", "shared.n = 2; shared.part.n = 2", false},
+			{"delegated", "relay", "shared.n = 2; shared.part.n = 2", false},
+			{"replace member", "mark", "shared.part = other", true},
+			{"other field", "mark", "shared.n = 2", true},
+			{"other object", "mark", "other.part.n = 2", true},
+			{"delegated other", "relay", "other.n = 2; other.part.n = 2", true},
 		} {
 			t.Run(lang.name+"/"+tc.name, func(t *testing.T) {
-				body := strings.ReplaceAll(lang.test, "WRITE", tc.write)
+				body := strings.NewReplacer("WRITE", tc.write, "CALL", tc.call).Replace(lang.test)
 				r := lossScan(t, nil, map[string]string{lang.prodPath: lang.prod, lang.testPath: body})
 				if r.Run.Tests != 1 || r.Run.Checks != 1 || r.Run.Unresolved != 0 {
 					t.Fatalf("unexpected scan: %+v", r.Run)
