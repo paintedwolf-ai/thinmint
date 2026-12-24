@@ -4,11 +4,11 @@ pairs:
   rule: T609
   positive:
     expect: [match]
-    waits: "after the switch: what a double answers that wraps an object"
+    waits: "what a double answers that wraps an object"
     note: "a configured return value wins over wraps"
   control:
     expect: [clear]
-    waits: "after the switch: what a double answers that wraps an object"
+    waits: "what a double answers that wraps an object"
     note: "a configured return value wins over wraps"
   unknown:
     expect: [unknown]

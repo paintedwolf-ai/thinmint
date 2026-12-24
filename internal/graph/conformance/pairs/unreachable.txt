@@ -7,7 +7,7 @@ pairs:
     expect: [clear]
   control:
     expect: [match]
-    waits: "after the switch: code that no path reaches"
+    waits: "code that no path reaches"
     value: ""
   unknown:
     expect: [unknown]

@@ -7,7 +7,7 @@ pairs:
     expect: [clear]
   control:
     expect: [match]
-    waits: "after the switch: a method that is called through an interface"
+    waits: "a method that is called through an interface"
   unknown:
     expect: [unknown]
 -- go/positive/a_test.go --

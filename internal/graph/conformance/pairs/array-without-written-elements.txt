@@ -1,0 +1,63 @@
+obligation: "An array has as many elements as its type says, also if the source writes none of them. A list has those that are written."
+pairs:
+- surface: go
+  rule: T409
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [clear, unknown]
+-- go/positive/a.go --
+package a
+
+func compute(x int) int { return x + 1 }
+-- go/positive/a_test.go --
+package a
+
+import "testing"
+
+func TestA(t *testing.T) {
+	for range [3]int{} {
+		return
+	}
+	if compute(1) != 2 {
+		t.Fatal()
+	}
+}
+-- go/control/a.go --
+package a
+
+func compute(x int) int { return x + 1 }
+-- go/control/a_test.go --
+package a
+
+import "testing"
+
+func TestA(t *testing.T) {
+	for range []int{} {
+		return
+	}
+	if compute(1) != 2 {
+		t.Fatal()
+	}
+}
+-- go/unknown/a.go --
+package a
+
+func compute(x int) int { return x + 1 }
+-- go/unknown/a_test.go --
+package a
+
+import "testing"
+
+func TestA(t *testing.T) {
+	xs := []int{}
+	fill(&xs)
+	for range xs {
+		return
+	}
+	if compute(1) != 2 {
+		t.Fatal()
+	}
+}

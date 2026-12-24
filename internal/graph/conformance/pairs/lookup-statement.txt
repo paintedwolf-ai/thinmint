@@ -5,7 +5,7 @@ pairs:
   target: "test_shape.py::test_subject"
   positive:
     expect: [clear]
-    waits: "after the switch: a lookup that fails for want of its key"
+    waits: "a lookup that fails for want of its key"
   control:
     expect: [match]
     value: ""

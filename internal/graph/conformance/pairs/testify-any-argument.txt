@@ -2,8 +2,8 @@ obligation: "The check of a recorded call demands nothing of an argument given a
 pairs:
 - surface: go
   rule: T610
-  positive: {expect: [match], fails: LC07, waits: "after the switch: the expected calls of testify"}
-  control: {expect: [clear], fails: LC07, waits: "after the switch: the expected calls of testify"}
+  positive: {expect: [match], waits: "the expected calls of testify"}
+  control: {expect: [clear], waits: "the expected calls of testify"}
   unknown: {expect: [unknown]}
 -- go/positive/shop.go --
 package shop
