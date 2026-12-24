@@ -19,7 +19,10 @@ func (a *arena) unknowns(t *graph.Test) []*graph.Unknown {
 	all := slices.Clone(t.Unknowns)
 	named := map[*graph.Operation]bool{}
 	for _, u := range all {
-		named[u.Call] = true
+		// A callback can run at this call without explaining its result.
+		if u.Call != nil && u.Site == u.Call.Span {
+			named[u.Call] = true
+		}
 	}
 	for _, op := range t.Operations {
 		if op.Unknown && !named[op] {
