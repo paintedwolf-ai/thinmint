@@ -29,7 +29,7 @@ func TestReplacedGuards(t *testing.T) {
 			case "Sole":
 				goSetup, pySetup, goTail, pyTail = "", "", "", ""
 			case "Caught":
-				goTail += "\ndefer func(){ recover() }()\npanic(1)"
+				goTail += "\nhandled()"
 				pyTail += "\ntry:\n    raise ValueError()\nexcept ValueError:\n    pass"
 			case "Dead":
 				goTail += "\nif false {panic(1)}"
@@ -56,7 +56,11 @@ func TestReplacedGuards(t *testing.T) {
 			p += fmt.Sprintf("def test_%s():\n    %s\n", name, strings.ReplaceAll(pySetup+b+"\n"+pyTail, "\n", "\n    "))
 		}
 		return map[string]string{
-			"lib.go":      "package p\nfunc area(n int) int {return n*2}\n",
+			"lib.go":      `package p
+func area(n int) int {return n*2}
+func recoverHere(){defer func(){recover()}();panic(1)}
+func handled(){recoverHere()}
+`,
 			"lib.py":      "def area(n): return n*2\n",
 			"lib_test.go": g,
 			"test_lib.py": p,
