@@ -34,7 +34,7 @@ func runGit(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-func TestTextClaimOrderAndClosingUnresolvedLine(t *testing.T) {
+func TestTextClaimOrderOmitsRoutineUnresolvedTotals(t *testing.T) {
 	rep := &engine.Report{
 		Run: engine.Run{
 			Version:    "test",
@@ -88,8 +88,10 @@ func TestTextClaimOrderAndClosingUnresolvedLine(t *testing.T) {
 	if idxCertain < 0 || idxAdmits < 0 || idxCertain > idxAdmits {
 		t.Fatalf("expected cannot_fail before admits in text report:\n%s", out)
 	}
-	if !strings.Contains(out, "Not analyzed: 2 of 4 tests. Top causes: unresolved helper (2).") {
-		t.Fatalf("expected closing unresolved summary line, got:\n%s", out)
+	for _, noise := range []string{"Not analyzed:", "Top causes:", "unresolved helper"} {
+		if strings.Contains(out, noise) {
+			t.Fatalf("default text output should omit routine unresolved noise %q, got:\n%s", noise, out)
+		}
 	}
 	// Verify r.Groups slice itself was not reordered (JSON/SARIF keep severity order).
 	if rep.Groups[0].ID != "g-admits" {
@@ -244,6 +246,9 @@ func TestSARIFLevelsSuppressionsAndMarkdownParts(t *testing.T) {
 		if !strings.Contains(md, want) {
 			t.Fatalf("expected markdown summary to contain %q, got:\n%s", want, md)
 		}
+	}
+	if strings.Contains(md, "· Unresolved:") {
+		t.Fatalf("markdown summary should omit routine unresolved totals, got:\n%s", md)
 	}
 }
 
