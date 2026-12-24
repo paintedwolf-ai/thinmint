@@ -115,12 +115,16 @@ predicates:
   - c: Check
   where:
     exists:
-      from: t.checks
-      as: other
+      from: t.paths
+      as: p
       where:
         all:
-        - fact: [same_span, other, c]
-        - fact: [on_modeled_path, t, other]
+        - call: [path.successful, t, p]
+        - exists:
+            from: p.checks
+            as: other
+            where:
+              fact: [same_span, other, c]
 - name: check.reachable
   params:
   - t: Test

@@ -3047,7 +3047,6 @@ rules:
 - id: T409
   title: Check runs on no successful path
   scope: test
-  about: checks
   severity: medium
   claim: cannot_fail
   select:
