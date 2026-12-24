@@ -462,7 +462,7 @@ func (w merging) withoutFailures(paths []path) []path {
 func (w merging) mergeOpaque(paths []path) []path {
 	opaque := 0
 	for _, p := range paths {
-		if p.unknown && p.defers == nil {
+		if (p.unknown || p.doubted) && p.defers == nil {
 			opaque++
 		}
 	}
@@ -475,14 +475,14 @@ func (w merging) mergeOpaque(paths []path) []path {
 	type opaqueKey struct {
 		seen               int
 		pending            *waiting
-		doubted            bool
+		unknown, doubted   bool
 		failed             int
 		swallowed, handled bool
 	}
 	at := map[opaqueKey]int{}
 	out := make([]path, 0, len(paths))
 	for _, p := range paths {
-		if !p.unknown || p.defers != nil {
+		if (!p.unknown && !p.doubted) || p.defers != nil {
 			out = append(out, p)
 			continue
 		}
@@ -490,7 +490,7 @@ func (w merging) mergeOpaque(paths []path) []path {
 		if w.history.took {
 			seen = w.history.plain(seen)
 		}
-		k := opaqueKey{seen, p.pending, p.doubted, p.failed, p.swallowed, p.handled}
+		k := opaqueKey{seen, p.pending, p.unknown, p.doubted, p.failed, p.swallowed, p.handled}
 		if i, ok := at[k]; ok {
 			o := &out[i]
 			if o.seen != p.seen {
