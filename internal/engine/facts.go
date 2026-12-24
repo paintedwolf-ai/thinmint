@@ -182,12 +182,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 	}
 	switch v := n.Data.(type) {
 	case *graph.Loop:
-		if name == "truncating_loop" {
-			if v.Guard != nil && v.Guard.IterKind == graph.IteratorUnknown {
-				return query.Unknown
-			}
-			return truth(v.Truncating)
-		}
 		return truth(v.Items)
 	case *constraintObservation:
 		if v.uncertain {

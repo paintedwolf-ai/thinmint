@@ -629,7 +629,6 @@ type Visit struct {
 }
 type Loop struct {
 	Items      bool
-	Truncating bool
 	Collection *Span
 	Span
 	Guard   *Value
