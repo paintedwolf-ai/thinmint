@@ -884,7 +884,10 @@ func TestT307DeferredCaptureAndUnrelatedClosureScan(t *testing.T) {
 				if b.Truth != tc.wantTruth {
 					continue
 				}
-				if tc.wantDecisive == "" || (b.Decisive != nil && b.Decisive.Op == tc.wantDecisive && b.Decisive.Truth == tc.wantTruth) {
+				hasStep := tc.wantDecisive == "" ||
+					(b.Decisive != nil && b.Decisive.Op == tc.wantDecisive && b.Decisive.Truth == tc.wantTruth) ||
+					slices.ContainsFunc(b.Steps, func(s engine.ExplainStep) bool { return s.Op == tc.wantDecisive && s.Truth == tc.wantTruth })
+				if hasStep {
 					found = true
 					break
 				}

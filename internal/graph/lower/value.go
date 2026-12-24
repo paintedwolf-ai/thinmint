@@ -621,6 +621,12 @@ func (w *walker) comprehension(n syntax.Node) *graph.Value {
 	each := w.now.env.get(result)
 	w.now = w.join(base, none, w.now)
 	v := w.derived(n, "comprehension", over, each)
+	switch n.Attr(syntax.AttrForm) {
+	case "list", "set":
+		v.Type = "collection"
+	case "map":
+		v.Type = "object"
+	}
 	if len(clauses) == 1 && clauses[0].Kind() == syntax.Loop && over != nil {
 		least, most := w.size(over)
 		if form := n.Attr(syntax.AttrForm); form == "set" || form == "map" {
