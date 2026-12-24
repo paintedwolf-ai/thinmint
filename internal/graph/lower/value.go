@@ -592,7 +592,7 @@ func doubt(part, object *graph.Value) {
 // had there. A check of it is a check of that call.
 func standsFor(w *state, v, held *graph.Value, s *slot) *graph.Value {
 	known := w.about[held]
-	known.stands = held
+	known.stands, known.written = held, false
 	w.about[v] = known
 	v.Unknown, v.AlwaysTruthy = held.Unknown, held.AlwaysTruthy
 	v.Type, v.NumberMayBeBool = held.Type, held.NumberMayBeBool
