@@ -99,7 +99,6 @@ func (c call) gaveUp(s *summary) {
 }
 
 func (c call) throwsAt(op *graph.Operation, s *summary) {
-	op.AlwaysThrows = s.never && !s.others && len(s.thrown) == 1
 	for _, t := range s.thrown {
 		op.FailureExits = append(op.FailureExits, c.span(t.at))
 		if t.is.Outcome != resolve.Unknown && !t.chosen {

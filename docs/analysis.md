@@ -55,7 +55,6 @@
 | T624 Caught failure | no: its examples do not show it | yes |
 | T625 Universal predicates accept an empty input | yes | yes |
 | T626 Any failure satisfies the expectation | no: its examples do not show it | yes |
-| T627 Expected failure does not say which call fails | no: its examples do not show it | yes |
 | T628 A successful path skips every check | no: its examples do not show it | yes |
 | T633 Degenerate result | yes | yes |
 | T635 Tolerance admits a different answer | yes | yes |

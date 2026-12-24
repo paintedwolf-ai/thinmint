@@ -109,14 +109,6 @@ def plain(x):
     return x
 
 
-def fail_a():
-    raise ValueError("a")
-
-
-def fail_b():
-    raise ValueError("b")
-
-
 def wraps(x):
     return shop.load(x)
 
@@ -179,10 +171,6 @@ var claims = []claim{
 	{"nested call that cannot fail", "py", "T626", "clear", "with pytest.raises(Exception):\n        work(plain(1))"},
 	{"nested call that is not known", "py", "T626", "unknown", "with pytest.raises(Exception):\n        work(other())"},
 	{"one of the calls stands before", "py", "T626", "clear", "y = prep()\n    with pytest.raises(Exception):\n        work(y)"},
-	{"two unconditional helpers in branches", "py", "T627", "match", "with pytest.raises(ValueError):\n        if other:\n            fail_a()\n        else:\n            fail_b()"},
-	{"two conditional helpers withhold", "py", "T627", "unknown", "with pytest.raises(ValueError):\n        prep()\n        work(1)"},
-	{"one helper", "py", "T627", "clear", "with pytest.raises(ValueError):\n        fail_a()"},
-	{"a helper that leads to one that fails", "py", "T627", "unknown", "with pytest.raises(KeyError):\n        shop.load(1)\n        wraps(1)"},
 	{"calls in a branch", "py", "T626", "match", "with pytest.raises(Exception):\n        if other:\n            prep()\n        work(1)"},
 	{"calls in a function that is given", "py", "T626", "match", "pytest.raises(Exception, lambda: work(prep()))"},
 	{"one call in a function that is given", "py", "T626", "clear", "pytest.raises(Exception, lambda: work(1))"},

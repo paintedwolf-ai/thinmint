@@ -68,7 +68,7 @@ func OperationCompatibleFailure(op *Operation, c *Check) (compatible, known bool
 	case "warning":
 		return false, false
 	}
-	if len(c.ExpectedFailures) == 0 || !op.AlwaysThrows {
+	if len(c.ExpectedFailures) == 0 {
 		return false, false
 	}
 	for _, ft := range op.FailureTypes {

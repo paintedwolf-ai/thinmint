@@ -146,16 +146,9 @@ class TestCLI(unittest.TestCase):
 	}
 }
 
-func TestExpectedFailureAmbiguity(t *testing.T) {
+func TestFailureTypesPreserved(t *testing.T) {
 	t.Parallel()
-	plan := *pairPlan(t)
-	prod := `def fail_a():
-    raise ValueError("a")
-
-def fail_b():
-    raise ValueError("b")
-
-def nested_guard(bad):
+	prod := `def nested_guard(bad):
     if bad:
         raise ValueError("nested")
     return 1
@@ -165,136 +158,32 @@ def sibling_guard(bad):
         return 1
     raise ValueError("sibling")
 `
-	t.Run("failure type facts are preserved on conditional and sibling-guarded callees", func(t *testing.T) {
-		files := map[string]string{
-			"prod.py": prod,
-			"test_types.py": `import pytest
-from prod import nested_guard, sibling_guard, fail_b
+	files := map[string]string{
+		"prod.py": prod,
+		"test_types.py": `import pytest
+from prod import nested_guard, sibling_guard
 
 def test_case():
     with pytest.raises(ValueError):
         nested_guard(False)
         sibling_guard(False)
-        fail_b()
 `,
-		}
-		r, err := readCore(files)
-		if err != nil {
-			t.Fatal(err)
-		}
-		gt := r.tests["test_types.py"][0]
-		seen := map[string]bool{}
-		for _, op := range gt.Operations {
-			if op.Name == "nested_guard" || op.Name == "sibling_guard" {
-				seen[op.Name] = true
-				if !slices.Contains(op.FailureTypes, "builtins.ValueError") {
-					t.Errorf("%s: FailureTypes=%v, want builtins.ValueError preserved", op.Name, op.FailureTypes)
-				}
-				if op.AlwaysThrows {
-					t.Errorf("%s: AlwaysThrows=true, want false", op.Name)
-				}
-			}
-		}
-		if !seen["nested_guard"] || !seen["sibling_guard"] {
-			t.Fatalf("expected both nested_guard and sibling_guard operations, got %v", seen)
-		}
-	})
-
-	cases := []struct {
-		name string
-		src  string
-		want string
-	}{
-		{
-			name: "two unconditional raising operations in branches match T627",
-			src: `import os
-import pytest
-from prod import fail_a, fail_b
-
-def test_two_unconditional():
-    with pytest.raises(ValueError):
-        if os.environ.get("MODE"):
-            fail_a()
-        else:
-            fail_b()
-`,
-			want: "match",
-		},
-		{
-			name: "nested guard on fixed good input before failure site withholds T627",
-			src: `import pytest
-from prod import nested_guard, fail_b
-
-def test_nested_guard():
-    with pytest.raises(ValueError):
-        nested_guard(False)
-        fail_b()
-`,
-			want: "unknown",
-		},
-		{
-			name: "sibling guard on fixed good input before failure site withholds T627",
-			src: `import pytest
-from prod import sibling_guard, fail_b
-
-def test_sibling_guard():
-    with pytest.raises(ValueError):
-        sibling_guard(False)
-        fail_b()
-`,
-			want: "unknown",
-		},
-		{
-			name: "independently constrained caught exception value clears T627",
-			src: `import os
-import pytest
-from prod import fail_a, fail_b
-
-def test_constrained_exc():
-    with pytest.raises(ValueError) as exc:
-        if os.environ.get("MODE"):
-            fail_a()
-        else:
-            fail_b()
-    assert str(exc.value) == "a"
-`,
-			want: "clear",
-		},
-		{
-			name: "single unconditional raising operation clears T627",
-			src: `import pytest
-from prod import fail_a
-
-def test_single():
-    with pytest.raises(ValueError):
-        fail_a()
-`,
-			want: "clear",
-		},
-		{
-			name: "sequential unconditional first throw makes second call unreachable and clears T627",
-			src: `import pytest
-from prod import fail_a, fail_b
-
-def test_sequential():
-    with pytest.raises(ValueError):
-        fail_a()
-        fail_b()
-`,
-			want: "clear",
-		},
 	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			files := map[string]string{
-				"prod.py":      prod,
-				"test_t627.py": tc.src,
+	r, err := readCore(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gt := r.tests["test_types.py"][0]
+	seen := map[string]bool{}
+	for _, op := range gt.Operations {
+		if op.Name == "nested_guard" || op.Name == "sibling_guard" {
+			seen[op.Name] = true
+			if !slices.Contains(op.FailureTypes, "builtins.ValueError") {
+				t.Errorf("%s: FailureTypes=%v, want builtins.ValueError preserved", op.Name, op.FailureTypes)
 			}
-			got, detail, r := answer(plan, pair{Surface: "py", Rule: "T627"}, &pairCase{Expect: []string{tc.want}, files: files})
-			if got != tc.want {
-				t.Errorf("got %s, want %s: %s [%s]", got, tc.want, detail, r.reasons())
-			}
-		})
+		}
+	}
+	if !seen["nested_guard"] || !seen["sibling_guard"] {
+		t.Fatalf("expected both nested_guard and sibling_guard operations, got %v", seen)
 	}
 }
