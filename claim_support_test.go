@@ -104,25 +104,14 @@ func TestWiderUnknownsWithholdPathClaims(t *testing.T) {
 	}
 }
 
-// Every rule that required a complete declaration now states the support it
-// needs. A literal-only opaque call keeps the claim; passing the subject to
-// it withholds the claim.
-func TestCompleteDeclarationRulesUseNarrowSupport(t *testing.T) {
-	for _, c := range []struct {
-		rule, weak, opaque, reaching string
-	}{
-		{"T633", "x = bump(3)\nassert x > 1\nassert x >= 2", "prepare(1)", "prepare(x)"},
-		{"T625", "rows = fetch()\nassert not any(row < 1 for row in rows)", "prepare(1)", "prepare(rows)"},
-	} {
-		for opaque, want := range map[string]bool{c.opaque: true, c.reaching: false} {
-			body := strings.Replace(c.weak, "\n", "\n"+opaque+"\n", 1)
-			src := "from lib import bump\n\ndef test_case():\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n"
-			r := lossScan(t, nil, map[string]string{"lib.py": "def bump(n):\n    return n + 1\n", "test_case.py": src})
-			if got := slices.ContainsFunc(r.Groups, func(g *engine.Group) bool {
-				return slices.ContainsFunc(g.Findings, func(f engine.Finding) bool { return f.Rule.ID == c.rule })
-			}); got != want {
-				t.Fatalf("%s with %s: reported %v", c.rule, opaque, got)
-			}
+func TestQuantifierRequiresIndependentSetup(t *testing.T) {
+	for opaque, want := range map[string]bool{"prepare(1)": true, "prepare(rows)": false} {
+		src := "def test_case():\n    rows = fetch()\n    " + opaque + "\n    assert not any(row < 1 for row in rows)\n"
+		r := lossScan(t, nil, map[string]string{"test_case.py": src})
+		if got := slices.ContainsFunc(r.Groups, func(g *engine.Group) bool {
+			return slices.ContainsFunc(g.Findings, func(f engine.Finding) bool { return f.Rule.ID == "T625" })
+		}); got != want {
+			t.Fatalf("with %s: reported %v", opaque, got)
 		}
 	}
 }

@@ -29,7 +29,6 @@
 | --- | --- | --- |
 | T306 Empty output passes | yes | yes |
 | T307 Unchanged argument | yes | yes |
-| T308 One response across cases | yes | yes |
 | T309 One answer across iterations | yes | yes |
 | T404 Reflexive equality | yes | yes |
 | T405 True constant | yes | yes |
@@ -51,9 +50,7 @@
 | T624 Caught failure | no: no modeled check throws an exception | yes |
 | T625 Universal predicates accept an empty input | yes | yes |
 | T626 Any failure satisfies the expectation | yes | yes |
-| T633 Degenerate result | yes | yes |
 | T635 Tolerance admits a different answer | yes | yes |
-| T648 Same argument passes every case | yes | yes |
 | T651 Expected result loses independence | yes | yes |
 | T652 New successful bypass | yes | yes |
 | T653 Lost distinction | yes | yes |
@@ -116,7 +113,7 @@ With `--changed`, a finding absent from the base is new only when the base compa
 - **Value flow.** Aliases can share a binding. Separate calls have distinct results. [Assertion slices](slices.md) trace dependencies, [function summaries](summaries.md) follow helpers and [operation observations](operation-observations.md) show what each call contributes.
 - **Paths.** A production invariant unknown to thinmint may exclude a modeled path at runtime.
 - **Alternative results.** [Replay](substitutions.md) tests a candidate against the modeled constraints. Failure to construct a candidate leaves the question open.
-- **Families.** [Family replay](substitutions.md) can show one answer that passes every case. Review the member spans, differences in setup and omitted cases before generalizing.
+- **Families.** [Case comparisons](substitutions.md) can relate tests of one operation. Review the member spans, differences in setup and omitted cases.
 - **Changes.** A source edit can affect callers and tracked reads. Unresolved imports and ambiguous renames can hide impacts. Only comparable base evidence supports a claim of lost protection.
 
 **Result-dependent returns.** T623 requires an unchecked successful return on the equality side of a single comparison with a literal. On the opposite side the test must actually check the same resolved pure result against a different value. For example, returning when the result is zero and otherwise requiring four lets a broken implementation returning zero pass. Independent environment switches, skipped tests and unknown cleanup do not establish this path. See [the predicate](../predicates/paths.yaml).
@@ -126,8 +123,6 @@ With `--changed`, a finding absent from the base is new only when the base compa
 First express the relationship in the [predicate library](../predicates) using existing facts. Add a primitive only when the graph exposes a relation the query language cannot express. Keep its type signature and implementation together in the engine. Extend adapters for missing facts and verify both polarities across the affected languages. Severity, advice and the decision to emit belong in [rules](../rules). Never dispatch by rule ID in an adapter or the evaluator.
 
 ## What qualifies as evidence
-
-**A replaceable result.** For a numeric boundary check, thinmint looks for the result of a resolved production operation. It requires more than one accepted value and replays a proposed constant against checks in the same file that use a result of that definition as a direct operand. A conditional check or an operand that cannot be replayed prevents this claim, even when the result appears on the expected side. Replacing an assertion predicate with true, or replacing a length operator with a convenient number, would test the assertion machinery itself. Neither is evidence for T633. The analysis cannot establish what other files or unsupported checks require.
 
 **An independent check.** An echo observation replays the input against other modeled checks on that result, including aliases. An unrelated assertion need not disprove the echo. An independent equality on the same value can. Implication requires a complete test and a shared state between checks. Writes and potentially effectful calls invalidate that comparison.
 

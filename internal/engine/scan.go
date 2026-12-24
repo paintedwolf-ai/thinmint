@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"cmp"
 	"crypto/sha256"
 	"fmt"
 	"maps"
@@ -485,16 +484,16 @@ func (r *Report) unpaired(t *graph.Test) {
 }
 
 func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, selected []selectedTest, groups map[*graph.Test]*Group, families map[string][]*graph.Test, ids *identities) {
-	domains := fileDomains(tests)
 	for _, item := range selected {
 		t, prev, g := item.test, item.prev, item.group
 		r.guarded("evaluating the test", func() {
 			if !t.Skipped {
 				a := newArena()
-				a.domains = domains
 				a.fileTests = tests
 				root := a.wrap(t)
-				r.collect(g, a, ownRules(p, g, fields{"test": root}, a))
+				if g.Change != sibling {
+					r.collect(g, a, p.Eval("test", fields{"test": root}, a.fact))
+				}
 				if o.Diagnostics {
 					g.trace = a.operationTrace(t, g)
 				}
@@ -755,30 +754,7 @@ func changeReasons(tests, previous []*graph.Test, paired map[*graph.Test]*graph.
 	return out
 }
 
-// neighbourFacts are the facts about one test whose answer also depends on the
-// other tests of its file.
-var neighbourFacts = []string{"file_constant"}
-
-// ownRules evaluates the rules about one test. Of a test that is the same as
-// before, only those can answer differently that ask about its neighbours.
-func ownRules(p *query.Plan, g *Group, roots fields, a *arena) query.Result {
-	if g.Change != sibling {
-		return p.Eval("test", roots, a.fact)
-	}
-	var out query.Result
-	for _, id := range p.Asking("test", neighbourFacts...) {
-		if one, err := p.EvalRule(id, "test", roots, a.fact); err == nil {
-			out.Matches = append(out.Matches, one.Matches...)
-			out.Cuts = append(out.Cuts, one.Cuts...)
-			out.Unknown += one.Unknown
-			out.Open = append(out.Open, one.Open...)
-		}
-	}
-	return out
-}
-
-// comparedAs names the family and the table of a test and the functions whose
-// results it checks, alike in both revisions.
+// comparedAs identifies the family and table of a test across revisions.
 func comparedAs(t *graph.Test) []string {
 	if t == nil {
 		return nil
@@ -789,13 +765,6 @@ func comparedAs(t *graph.Test) []string {
 			key = op.StableTarget // the target holds an offset, which moves
 		}
 		out = append(out, "family\x00"+key)
-	}
-	for _, c := range t.Checks {
-		if v, _, ok := lower(c); ok && v != nil && v.Origin != nil && v.Origin.Production {
-			if key := cmp.Or(v.Origin.StableTarget, v.Origin.Target); key != "" {
-				out = append(out, "result\x00"+key)
-			}
-		}
 	}
 	if len(t.Parameters) > 0 {
 		out = append(out, digest("table", scopedKey(t, ""), string(t.DeclarationHash[:])))

@@ -20,7 +20,7 @@ fn some_variant() {
 }
 `
 		pyProd := "def tag(text):\n    return str(text + \"!\")\n"
-		pyTest := "from prod import tag\ndef test_presence_alternatives():\n    assert tag(\"a\")\ndef test_exact_equality():\n    assert tag(\"a\") == \"a!\"\n"
+		pyTest := "from prod import tag\ndef test_presence():\n    assert tag(\"a\")\ndef test_exact_equality():\n    assert tag(\"a\") == \"a!\"\n"
 		if err := os.WriteFile(filepath.Join(dir, "pres.rs"), []byte(src), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -35,8 +35,8 @@ fn some_variant() {
 
 		const probeYAML = `schema: thinmint.rules/v1
 rules:
-- id: P_PRESENCE_ALT
-  title: Presence alternatives probe
+- id: P_PRESENCE
+  title: Presence probe
   scope: test
   severity: low
   claim: admits
@@ -44,13 +44,11 @@ rules:
     from: test.checks
     as: item
     where:
-      all:
-      - any:
+      any:
         - fact: [check_operator, item, present]
         - fact: [check_operator, item, truthy]
         - fact: [check_operator, item, variant]
-      - fact: [alternatives, test, item.subject]
-  witness: typed_value
+  witness: source_span
   risk: Probe only.
   advice: Probe only.
 `
@@ -78,12 +76,12 @@ rules:
 			t.Fatalf("expected 2 Python tests analyzed (rs unsupported), got %d", rep.Run.Tests)
 		}
 
-		if why, err := engine.ExplainRule(plan, engine.Options{Severity: "low", Workers: 1}, "P_PRESENCE_ALT", "test_pres.py::test_presence_alternatives"); err != nil {
-			t.Fatalf("ExplainRule(test_presence_alternatives): %v", err)
+		if why, err := engine.ExplainRule(plan, engine.Options{Severity: "low", Workers: 1}, "P_PRESENCE", "test_pres.py::test_presence"); err != nil {
+			t.Fatalf("ExplainRule(test_presence): %v", err)
 		} else if len(why.Bindings) != 1 || why.Bindings[0].Truth != query.True {
-			t.Fatalf("ExplainRule(test_presence_alternatives): want 1 True binding, got %+v", why.Bindings)
+			t.Fatalf("ExplainRule(test_presence): want 1 True binding, got %+v", why.Bindings)
 		}
-		if why, err := engine.ExplainRule(plan, engine.Options{Severity: "low", Workers: 1}, "P_PRESENCE_ALT", "test_pres.py::test_exact_equality"); err != nil {
+		if why, err := engine.ExplainRule(plan, engine.Options{Severity: "low", Workers: 1}, "P_PRESENCE", "test_pres.py::test_exact_equality"); err != nil {
 			t.Fatalf("ExplainRule(test_exact_equality): %v", err)
 		} else if len(why.Bindings) != 1 || why.Bindings[0].Truth != query.False {
 			t.Fatalf("ExplainRule(test_exact_equality): want 1 False binding, got %+v", why.Bindings)

@@ -249,19 +249,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				}
 			}
 			return query.True
-		case "file_constant":
-			ans, ok := a.fileConstant(v, other.(*graph.Value))
-			if !ok {
-				return query.Unknown
-			}
-			a.answers[x[1].(*node).ID+"file_constant"] = ans
-			return query.True
-		case "alternatives":
-			_, second, ok := alternativesWitness(v, other.(*graph.Value))
-			if ok == query.True {
-				a.answers[name+":"+x[1].(*node).ID] = second
-			}
-			return ok
 		case "consistent":
 			ans, ok := literal(x[2].(*node).Data.(*graph.Value))
 			if !ok {
@@ -567,21 +554,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return truth(!v.TookThen)
 			}
 			return query.Unknown
-		}
-	case *[]*graph.Test:
-		if name == "accepts_family" {
-			mode := x[1].(string)
-			if prior, seen := a.answers[name+":"+n.ID+mode]; seen {
-				if prior.Kind == "" {
-					return query.Unknown
-				}
-				return query.True
-			}
-			a.answers[name+":"+n.ID+mode] = answer{}
-			if ans, ok := familyReplacement(*v, mode); ok {
-				a.answers[name+":"+n.ID+mode] = ans
-				return query.True
-			}
 		}
 	case *change:
 		val, ok := literal(other.(*graph.Value))

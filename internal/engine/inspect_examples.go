@@ -260,7 +260,6 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					}
 					evaluated++
 					a := newArena()
-					a.domains = fileDomains(testsByFile[t.Path])
 					a.fileTests = testsByFile[t.Path]
 					root := a.wrap(t)
 					g := &Group{Declaration: t.Span, Test: t.Name}
