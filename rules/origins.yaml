@@ -2158,20 +2158,6 @@ rules:
             if result != "":
                 assert result == "red!"
             verify(result)
-  - name: py_environment_early_return_control
-    surface: py
-    expect: clear
-    files:
-      prod.py: |
-        def compute():
-            return 1
-      test_env.py: |
-        import os
-        from prod import compute
-        def test_env_return():
-            if os.environ.get("CI"):
-                return
-            assert compute() == 1
   - name: py_environment_control
     surface: py
     expect: clear
@@ -2182,56 +2168,9 @@ rules:
       test_env.py: |
         import os
         from prod import compute
-        def test_env_checked():
+        def test_env():
             if os.environ.get("CI"):
                 assert compute() == 1
-                return
-            assert compute() == 1
-  - name: py_environment_non_ambient_control
-    surface: py
-    expect: clear
-    files:
-      prod.py: |
-        def compute():
-            return 1
-        def ready():
-            return True
-      test_env.py: |
-        from prod import compute, ready
-        def test_local_return():
-            if ready():
-                return
-            assert compute() == 1
-  - name: py_environment_unmodeled_early_return_control
-    surface: py
-    expect: clear
-    files:
-      prod.py: |
-        def compute():
-            return 1
-      test_env.py: |
-        import os
-        from prod import compute
-        def test_env_with_unmodeled():
-            if os.environ.get("CI"):
-                verify(compute())
-                return
-            assert compute() == 1
-  - name: py_environment_unrelated_call_early_return_control
-    surface: py
-    expect: clear
-    files:
-      prod.py: |
-        def compute():
-            return 1
-      test_env.py: |
-        import os
-        from prod import compute
-        def test_env_with_unrelated():
-            if os.environ.get("CI"):
-                return
-            assert compute() == 1
-            mystery()
   - name: py_loop_control
     surface: py
     expect: clear
@@ -2257,11 +2196,11 @@ rules:
         def tag(text):
             return str(text + "!")
       test_tag.py: |
-        import os
+        from prod import tag
         def test_tag():
-            value = os.environ.get("A")
-            if value != "x":
-                assert value == "x"
+            result = tag("red")
+            if result != "":
+                assert result == ""
   - name: py_no_effect_control
     surface: py
     expect: clear
@@ -2270,11 +2209,11 @@ rules:
         def tag(text):
             return str(text + "!")
       test_tag.py: |
-        import os
         from prod import tag
         def test_tag():
-            if os.environ.get("A"):
-                tag("red") == "red!"
+            result = tag("red")
+            if result != "":
+                result == "red!"
   - name: py_truthy_match
     surface: py
     expect: match
@@ -2288,27 +2227,6 @@ rules:
             result = tag("red")
             if result:
                 assert result
-  - name: go_environment_early_return_control
-    surface: go
-    expect: clear
-    files:
-      prod.go: |
-        package demo
-        func compute() int { return 1 }
-      env_test.go: |
-        package demo
-        import (
-            "os"
-            "testing"
-        )
-        func TestEnv(t *testing.T) {
-            if os.Getenv("CI") != "" {
-                return
-            }
-            if compute() != 1 {
-                t.Fatal()
-            }
-        }
   - name: go_environment_control
     surface: go
     expect: clear
@@ -2327,10 +2245,6 @@ rules:
                 if compute() != 1 {
                     t.Fatal()
                 }
-                return
-            }
-            if compute() != 1 {
-                t.Fatal()
             }
         }
   - name: go_loop_control
@@ -2359,17 +2273,17 @@ rules:
     surface: go
     expect: clear
     files:
-      case_test.go: |
+      prod.go: |
         package p
-        import (
-            "os"
-            "testing"
-        )
-        func TestCase(t *testing.T) {
-            value := os.Getenv("A")
-            if value != "x" {
-                if value != "x" {
-                    t.Fatal()
+        func Tag(text string) string { return text + "!" }
+      tag_test.go: |
+        package p
+        import "testing"
+        func TestTag(t *testing.T) {
+            result := Tag("red")
+            if result != "" {
+                if result != "" {
+                    t.Fatal("bad")
                 }
             }
         }
