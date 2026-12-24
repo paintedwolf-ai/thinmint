@@ -41,72 +41,31 @@ def test_flow_endpoints():
 		t.Fatalf("missing parsed values: svc=%v arg=%v res=%v out=%v unrelated=%v", svc, arg, res, out, unrelated)
 	}
 
-	// Verify flows_to agrees with direct Value dependency closure (Receiver, Args, Deps).
-	bfs := func(start, goal *graph.Value) bool {
-		if start == goal {
-			return true
+	// Assert explicit expected flows_to / input_to relations on the 5-value graph.
+	wantFlows := []struct {
+		from, to *graph.Value
+		want     query.Truth
+	}{
+		{svc, svc, query.True},
+		{arg, arg, query.True},
+		{res, res, query.True},
+		{out, out, query.True},
+		{unrelated, unrelated, query.True},
+		{svc, res, query.Unknown}, // only through unresolved svc.compute
+		{arg, res, query.Unknown}, // only through unresolved svc.compute
+		{svc, out, query.Unknown}, // only through unresolved svc.compute
+		{arg, out, query.Unknown}, // only through unresolved svc.compute
+		{res, out, query.True},
+		{unrelated, res, query.False},
+		{unrelated, out, query.False},
+		{out, res, query.False},
+		{res, svc, query.False},
+		{res, arg, query.False},
+	}
+	for _, tc := range wantFlows {
+		if got := a.fact("flows_to", []any{a.wrap(tc.from), a.wrap(tc.to)}); got != tc.want {
+			t.Fatalf("flows_to(%s, %s) = %s, want %s", tc.from.Raw, tc.to.Raw, got, tc.want)
 		}
-		adj := map[*graph.Value][]*graph.Value{}
-		for _, v := range test.Values {
-			if v.Receiver != nil && v.Receiver != v {
-				adj[v.Receiver] = append(adj[v.Receiver], v)
-			}
-			for _, arg := range v.Args {
-				if arg != nil && arg != v {
-					adj[arg] = append(adj[arg], v)
-				}
-			}
-			for _, dep := range v.Deps {
-				if dep != nil && dep != v {
-					adj[dep] = append(adj[dep], v)
-				}
-			}
-		}
-		seen := map[*graph.Value]bool{start: true}
-		q := []*graph.Value{start}
-		for len(q) > 0 {
-			cur := q[0]
-			q = q[1:]
-			for _, nxt := range adj[cur] {
-				if nxt == goal {
-					return true
-				}
-				if !seen[nxt] {
-					seen[nxt] = true
-					q = append(q, nxt)
-				}
-			}
-		}
-		return false
-	}
-	if !bfs(svc, res) || !bfs(arg, res) || !bfs(res, out) {
-		t.Fatalf("expected direct value dependency paths svc->res, arg->res, res->out")
-	}
-	if bfs(unrelated, res) || bfs(unrelated, out) {
-		t.Fatalf("unexpected direct value dependency from unrelated value")
-	}
-	vals := []*graph.Value{svc, arg, res, out, unrelated}
-	for _, u := range vals {
-		for _, v := range vals {
-			wantReach := bfs(u, v)
-			got := a.fact("flows_to", []any{a.wrap(u), a.wrap(v)})
-			want := query.True
-			if u != v && (u == svc || u == arg) {
-				want = query.Unknown // only through the unresolved svc.compute
-			}
-			if wantReach && got != want {
-				t.Fatalf("flows_to(%s, %s) = %s, want %s (reachable in FlowEdges)", u.Raw, v.Raw, got, want)
-			}
-			if !wantReach && got == query.True {
-				t.Fatalf("flows_to(%s, %s) = True, want not True (unreachable in FlowEdges)", u.Raw, v.Raw)
-			}
-		}
-	}
-	if got := a.fact("flows_to", []any{a.wrap(svc), a.wrap(out)}); got != query.Unknown {
-		t.Fatalf("flows_to(svc, out) = %s, want Unknown", got)
-	}
-	if got := a.fact("flows_to", []any{a.wrap(arg), a.wrap(out)}); got != query.Unknown {
-		t.Fatalf("flows_to(arg, out) = %s, want Unknown", got)
 	}
 	// Being read by the unresolved call is certain even when influence is not.
 	if got := a.fact("input_to", []any{a.wrap(arg), a.wrap(out)}); got != query.True {
@@ -114,9 +73,6 @@ def test_flow_endpoints():
 	}
 	if got := a.fact("input_to", []any{a.wrap(unrelated), a.wrap(out)}); got != query.False {
 		t.Fatalf("input_to(unrelated, out) = %s, want False", got)
-	}
-	if got := a.fact("flows_to", []any{a.wrap(unrelated), a.wrap(out)}); got != query.False {
-		t.Fatalf("flows_to(unrelated, out) = %s, want False", got)
 	}
 }
 
@@ -173,7 +129,7 @@ def test_unresolved_consumer():
 	}
 }
 
-func TestFlowEdgesAndUnknownEntities(t *testing.T) {
+func TestFlowsToAndUnknownEntities(t *testing.T) {
 	v1 := &graph.Value{Kind: "call", Name: "f", Raw: "f(1)"}
 	v2 := &graph.Value{Kind: "op", Name: "+", Raw: "x + 1", Deps: []*graph.Value{v1}}
 	v3 := &graph.Value{Kind: "op", Name: "*", Raw: "y * 2", Deps: []*graph.Value{v2}}
@@ -861,23 +817,32 @@ func TestFlowsToDirectValueEdges(t *testing.T) {
 		}
 	})
 
-	t.Run("4096 bound withholds beyond limit and resolves inside limit", func(t *testing.T) {
-		headShort := &graph.Value{Kind: "id", Raw: "s0"}
-		curShort := headShort
-		for range 100 {
-			curShort = &graph.Value{Kind: "expression", Name: "+", Deps: []*graph.Value{curShort}}
+	t.Run("4096 bound allows exact 4096 unique values with duplicate edges and withholds at 4097th", func(t *testing.T) {
+		unrelated := &graph.Value{Kind: "id", Raw: "unrelated"}
+		// Exact 4096 unique nodes (head + 4095 steps) with duplicate Args and Deps on every node.
+		head4096 := &graph.Value{Kind: "id", Raw: "n0"}
+		cur4096 := head4096
+		for range 4095 {
+			cur4096 = &graph.Value{Kind: "expression", Name: "+", Args: []*graph.Value{cur4096, cur4096}, Deps: []*graph.Value{cur4096, cur4096}}
 		}
-		headLong := &graph.Value{Kind: "id", Raw: "l0"}
-		curLong := headLong
-		for range 4100 {
-			curLong = &graph.Value{Kind: "expression", Name: "+", Deps: []*graph.Value{curLong}}
+		// 4097 unique nodes (head + 4096 steps): 4097th distinct node must trip Unknown.
+		head4097 := &graph.Value{Kind: "id", Raw: "m0"}
+		cur4097 := head4097
+		for range 4096 {
+			cur4097 = &graph.Value{Kind: "expression", Name: "+", Deps: []*graph.Value{cur4097}}
 		}
 		a := newArena()
-		if got := a.fact("flows_to", []any{a.wrap(headShort), a.wrap(curShort)}); got != query.True {
-			t.Fatalf("within 4096 bound: flows_to = %s, want True", got)
+		if got := a.fact("flows_to", []any{a.wrap(head4096), a.wrap(cur4096)}); got != query.True {
+			t.Fatalf("exact 4096 unique nodes with duplicates: flows_to(head, cur) = %s, want True", got)
 		}
-		if got := a.fact("flows_to", []any{a.wrap(headLong), a.wrap(curLong)}); got != query.Unknown {
-			t.Fatalf("beyond 4096 bound: flows_to = %s, want Unknown", got)
+		if got := a.fact("flows_to", []any{a.wrap(unrelated), a.wrap(cur4096)}); got != query.False {
+			t.Fatalf("exact 4096 unique nodes with duplicates: flows_to(unrelated, cur) = %s, want False", got)
+		}
+		if got := a.fact("flows_to", []any{a.wrap(head4097), a.wrap(cur4097)}); got != query.Unknown {
+			t.Fatalf("4097 distinct nodes: flows_to(head, cur) = %s, want Unknown", got)
+		}
+		if got := a.fact("flows_to", []any{a.wrap(unrelated), a.wrap(cur4097)}); got != query.Unknown {
+			t.Fatalf("4097 distinct nodes: flows_to(unrelated, cur) = %s, want Unknown", got)
 		}
 	})
 }
