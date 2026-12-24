@@ -55,7 +55,7 @@ func TestChecksAroundIteration(t *testing.T) {
 			{"uninvoked", "def unused():\n    " + check + "\n" + loop, false},
 		} {
 			t.Run(tc.name+"/"+check, func(t *testing.T) {
-				gt := testOf(t, "py", "items=[1,2]\n"+tc.body)
+				gt := testOf(t, "py", "items=[1,2]\n"+tc.body, "")
 				checkIterator(t, gt, graph.IteratorShortest)
 				inside := gt.Loops[0].Checks[0]
 				if len(gt.Checks) != 2 {
