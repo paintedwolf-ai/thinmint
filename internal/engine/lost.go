@@ -81,7 +81,7 @@ func (a *arena) lostObservations(c *change) ([]*node, bool) {
 	}
 	old, prior := a.revisionResult(c.before)
 	now, current := a.revisionResult(c.after)
-	if len(prior) != 1 || len(current) == 0 || !sameSubject(old, now) || old.Type != now.Type || !identicalArguments(old, now) {
+	if len(prior) != 1 || len(current) == 0 || !sameSubject(old, now, a.written) || old.Type != now.Type || !identicalArguments(old, now) {
 		return nil, true
 	}
 	check := prior[0].check
