@@ -470,7 +470,7 @@ func (c call) postpone(fn *closure, s *summary) *graph.Value {
 	fn.called = true
 	p := &postponed{fn: fn, op: v.Origin, at: c.at, test: c.test}
 	c.postponed = append(c.postponed, p)
-	c.about[v] = about{later: func(at syntax.Node) *graph.Value {
+	c.about[v] = about{later: func() *graph.Value {
 		p.ran = true
 		gave := c.enter(fn)
 		if gave == nil || s.generates {
@@ -481,7 +481,7 @@ func (c call) postpone(fn *closure, s *summary) *graph.Value {
 			return gave
 		}
 		// The pending object stays truthy even when the body gives a false value.
-		out := c.derived(at, "await", v)
+		out := c.derived(c.at, "await", v)
 		out.OfProduction, out.MayBeOfProduction = known, !known
 		c.standsFor(out, gave)
 		return out
@@ -496,7 +496,7 @@ func (w *walker) await(n syntax.Node) *graph.Value {
 	}
 	v.Awaited = true
 	if later := w.about[v].later; later != nil {
-		return later(n)
+		return later()
 	}
 	return v
 }
