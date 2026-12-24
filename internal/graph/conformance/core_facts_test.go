@@ -1715,6 +1715,25 @@ func TestCheckOfAFailureRuns(t *testing.T) {
 	}
 }
 
+func TestCaughtFailureFollowedBySkip(t *testing.T) {
+	x := lowered(t, python(`import pytest
+
+def test_skip():
+    try:
+        assert False
+    except AssertionError:
+        pytest.skip()
+`))
+	if !x.Skipped || x.MaySkip || len(x.Paths) == 0 {
+		t.Fatal("the caught failure must lead to a definite skip")
+	}
+	for _, p := range x.Paths {
+		if !p.HasCaughtFailure() || !p.HasExit("skip") || p.IsSuccessful() {
+			t.Fatalf("expected a skip after the caught failure, got %+v", p)
+		}
+	}
+}
+
 func TestHandlerRethrowAndExitPreservation(t *testing.T) {
 	// Handler throw soundness: bare, named, aliased, and nested-handler rethrows
 	// of any active caught failure stay failing exit paths without fabricating
