@@ -37,7 +37,11 @@ type leaving struct {
 	failure failure
 	rethrow bool // re-raises the failure caught by the enclosing handler
 	settled bool // no handler can stop it
+	call    *graph.Operation
 }
+
+// threwCall marks the specific call visit whose implicit throw created this path.
+type threwCall struct{ op *graph.Operation }
 
 func (l *leaving) thrown() bool {
 	return (l.by == byThrow || l.by == byFailure || l.by == bySkip) && !l.settled
@@ -107,6 +111,9 @@ func (w *ways) mayLeave(l leaving, at syntax.Node, check *graph.Check) {
 	for i := range l.flow.paths {
 		p := &l.flow.paths[i]
 		p.last = p.last.then(l.exit)
+		if l.call != nil {
+			p.last = p.last.then(threwCall{l.call})
+		}
 		p.seen = w.history.after(p.seen, l.exit)
 	}
 	w.out = append(w.out, l)
