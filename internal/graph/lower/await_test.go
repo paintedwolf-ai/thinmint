@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
@@ -33,5 +34,19 @@ func TestAwaitedProductionResult(t *testing.T) {
 				t.Errorf("aliases of the result: %p, %p, want %p", alias[0], alias[1], got)
 			}
 		})
+	}
+}
+
+func TestAwaitedTruth(t *testing.T) {
+	test := lowerFiles(t, map[string]string{
+		"service.py": "async def ready(): return True\n",
+		"test_service.py": `from service import ready
+async def test_ready():
+    assert await ready()
+    assert True
+`,
+	}, "test_service.py")
+	if len(test.Checks) != 2 || test.Checks[0].Kind != string(frameworks.Truthy) || test.Checks[1].Kind != "constant" {
+		t.Fatalf("expected a check of the result and a written constant, got %+v", test.Checks)
 	}
 }
