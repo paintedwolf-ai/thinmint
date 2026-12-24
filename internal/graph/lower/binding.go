@@ -266,9 +266,15 @@ func (b binder) store(t syntax.Node, v *graph.Value) {
 	}
 	object = b.pointee(object)
 	b.element(object, keys)
+	if v != nil {
+		b.stored[v] = true
+	}
 	if name, ok := b.keyName(keys); ok {
 		b.write(object, name, v)
 		return
+	}
+	if v != nil && !slices.Contains(b.storedBy[object], v) {
+		b.storedBy[object] = append(b.storedBy[object], v)
 	}
 	spread{&b.state}.mutated(object)
 }
