@@ -54,24 +54,20 @@ predicates:
     - fact: [literal, c.expected]
     - fact: [direct_operands, c]
     - fact: [same_value, c.subject, c.expected]
-# The truth of an open call can be unknown even when its failure would
-# be caught. Keep that question separate from literal comparisons.
+# check.positive_constant(c): Check passes unconditionally from its operand
+# structure (always_true constant, always-truthy subject, empty text affix,
+# or boolean constant matching polarity). Returns Unknown when an operand is
+# unknown or check is an unmodeled condition.
 - name: check.positive_constant
   params: [{c: Check}]
   where:
     any:
-    - call: [check.literal_success, c]
-    - all:
-      - fact: [check_operator, c, truthy]
-      - fact: [always_truthy, c.subject]
-- name: check.literal_success
-  params: [{c: Check}]
-  where:
-    any:
-    - call: [check.equal_constant, c]
     - all:
       - fact: [check_operator, c, constant]
       - fact: [check_variant, c, always_true]
+    - all:
+      - fact: [check_operator, c, truthy]
+      - fact: [always_truthy, c.subject]
     - all:
       - any:
         - fact: [check_operator, c, prefix]
