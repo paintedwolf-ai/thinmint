@@ -85,20 +85,49 @@ func TestMarkdownEvidenceLimits(t *testing.T) {
 			t.Errorf("unsafe %q in %s", raw, out.String())
 		}
 	}
-	if strings.Count(strings.ReplaceAll(row, "\\|", ""), "|") != 7 {
+	if strings.Count(strings.NewReplacer("\\\\", "", "\\|", "").Replace(row), "|") != 7 {
 		t.Fatalf("broken table: %s", row)
 	}
 
 	f.Assumed = nil
 	f.Evidence = strings.Repeat("α", 1500)
-	f.Recommendation = "Reject blue"
-	f.Witness = &engine.Witness{Validated: true, ValidatedValue: "blue"}
+	f.Recommendation = "Consider a tighter check"
+	f.Witness = &engine.Witness{Validated: true, ValidatedValue: "a"}
 	_, detail, advice := mdFinding(f, false)
-	if !strings.Contains(detail, f.ID) || strings.Contains(detail, "�") || strings.Contains(detail, f.Evidence) || strings.Count(detail+advice, "blue") != 1 {
-		t.Errorf("clipped or repeated: %s %s", detail, advice)
+	if !strings.Contains(detail, f.ID) || strings.Contains(detail, "�") || strings.Contains(detail, f.Evidence) || !strings.Contains(detail, "`a`") || advice != f.Recommendation {
+		t.Errorf("clipped evidence: %s %s", detail, advice)
 	}
 	_, detail, advice = mdFinding(f, true)
-	if !strings.Contains(detail, "blue") || strings.Contains(advice, "blue") {
+	if !strings.Contains(detail, "`a`") || advice == f.Recommendation {
 		t.Errorf("incomplete: %s %s", detail, advice)
+	}
+}
+
+func TestMarkdownClippedChangeLookup(t *testing.T) {
+	fn := strings.Repeat("calculate", 14)
+	files := func(check string) map[string]string {
+		return map[string]string{
+			"prod.py":       "def " + fn + "(n): return n + 1\n",
+			"test_value.py": "from prod import " + fn + "\ndef test_value():\n    assert " + fn + "(1) " + check + "\n",
+		}
+	}
+	rep := scanRevisions(t, files("== 2"), files("> 0"), "T501")
+	if len(rep.Groups) != 1 || len(rep.Groups[0].Findings) != 1 {
+		t.Fatalf("expected one change: %v", rep.Groups)
+	}
+	f := rep.Groups[0].Findings[0]
+	var md bytes.Buffer
+	if err := writeMarkdown(&md, rep, nil, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	row := html.UnescapeString(md.String())
+	if !strings.Contains(row, "`"+f.ID+"`") || strings.Contains(row, f.Evidence) {
+		t.Fatalf("expected clipped evidence and a finding ID: %s", row)
+	}
+	full, err := captureStdout(t, func() error {
+		return run([]string{"explain", "--changed", rep.Run.Base, "--direct", f.ID})
+	})
+	if err != nil || !strings.Contains(full, f.Evidence) {
+		t.Fatalf("lookup of %s: %v\n%s", f.ID, err, full)
 	}
 }
