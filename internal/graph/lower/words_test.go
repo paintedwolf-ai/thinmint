@@ -51,6 +51,8 @@ var said = map[string]string{
 	"never_accepts":  "it differs only for an expected failure: TestExpectationThatAFailedCheckDoesNotMeet",
 	"accepts":        "it differs only for an expected failure: TestHandlerOfOneTypeAroundCall",
 	"stream":         "it differs only when the test checks standard output: TestGoExampleOutputContract",
+	"result_type":    "consumed by resolve.Set.Result; lowering reads the resolved type",
+	"process_state":  "it differs only for scoped_state calls with unfollowed duration: TestScopedStateDoesNotPoisonCallableProvenance",
 }
 
 // read are the keys that the reader follows. The steps say what came of them.
@@ -70,10 +72,18 @@ func TestEveryWord(t *testing.T) {
 		rows["word"] = row
 		return digest(lowered(t, "py", st.Func("test", st.Let("r", on("word", "x", "a")), on("check", "r"), on("check", "b"))))
 	}
+	decorated := func(row frameworks.CheckRow, ann *syntax.Draft) (string, bool) {
+		rows["word"] = row
+		fn := st.Func("helper", on("check", "a"))
+		fn.Parts[syntax.PartAnnotations] = []*syntax.Draft{st.N(syntax.Annotation, st.P(syntax.PartValue, ann))}
+		return digest(lowered(t, "py", st.Func("test", st.Call(st.Name("helper"))), fn))
+	}
 	plain := map[string]string{}
 	for name, base := range bases {
 		plain[name], _ = facts(base)
 	}
+	plainDirect, _ := decorated(bases["none"], st.Name("word"))
+	plainFactory, _ := decorated(bases["none"], on("word", "x"))
 	eachWord(reflect.TypeFor[frameworks.CheckRow](), nil, func(key, word string, at []int, v reflect.Value) {
 		if _, ok := said[key]; ok || slices.Contains(read, key) {
 			return
@@ -89,6 +99,14 @@ func TestEveryWord(t *testing.T) {
 			reflect.ValueOf(&row).Elem().FieldByIndex(at).Set(v)
 			if got, unknown := facts(row); got != plain[name] || unknown || reflect.DeepEqual(row, base) {
 				return
+			}
+			if name == "none" {
+				if got, _ := decorated(row, st.Name("word")); got != plainDirect {
+					return
+				}
+				if got, _ := decorated(row, on("word", "x")); got != plainFactory {
+					return
+				}
 			}
 		}
 		t.Errorf("%s: %s changes nothing, and nothing is unknown", key, word)

@@ -23,5 +23,5 @@ names:
   - {takes: {types: [text], count: [1]}, effect: double, replaces: {argument: 0}, during: test}
   - {takes: {types: [text, callable]}, effect: double, replaces: {argument: 0}, during: test, operands: [{arguments: 1}]}
   - {takes: {types: [text, object]}, effect: double, replaces: {argument: 0}, during: test, options: [{at: {argument: 1, member: spy}, is: [true], then: {original: called}}]}
-  vi.stubEnv: {effect: scoped_state, operands: [{arguments: {rest: 0}}], during: open}
-  vi.unstubAllEnvs: {effect: scoped_state, ends: all}
+  vi.stubEnv: {effect: scoped_state, process_state: true, operands: [{arguments: {rest: 0}}], during: open}
+  vi.unstubAllEnvs: {effect: scoped_state, process_state: true, ends: all}

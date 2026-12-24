@@ -527,45 +527,6 @@ rules:
             $this->assertEquals(2, $x);
           }
         }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: Tests/ShopTests/InputTests.swift:6
-    witness_type: "effect_trace"
-    witness_value: "Calc.bump(1)"
-    files:
-      Sources/Shop/Calc.swift: |
-        public enum Calc {
-          public static func bump(_ n: Int) -> Int { return n + 1 }
-        }
-      Tests/ShopTests/InputTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class InputTests: XCTestCase {
-          func testInputOnly() {
-            let a = 1
-            let x = Calc.bump(a)
-            XCTAssertEqual(a, 1)
-          }
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      Sources/Shop/Calc.swift: |
-        public enum Calc {
-          public static func bump(_ n: Int) -> Int { return n + 1 }
-        }
-      Tests/ShopTests/InputTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class InputTests: XCTestCase {
-          func testOutput() {
-            let a = 1
-            let x = Calc.bump(a)
-            XCTAssertEqual(x, 2)
-          }
-        }
   - name: cpp_match
     surface: cpp
     expect: match

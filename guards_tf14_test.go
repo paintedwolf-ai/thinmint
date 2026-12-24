@@ -40,7 +40,8 @@ func TestTF14GuardsAndTruncation(t *testing.T) {
 			name: "T638 truncating zip without strict reports",
 			rule: "T638",
 			files: map[string]string{
-				"test_z.py": "def test_zip():\n    for got, want in zip(normalize(['A']), ['a', 'b', 'c']):\n        assert got == want\n",
+				"norm.py":   "def normalize(xs):\n    return [x for x in xs]\n",
+				"test_z.py": "from norm import normalize\n\ndef test_zip():\n    for got, want in zip(normalize(['A']), ['a', 'b', 'c']):\n        assert got == want\n",
 			},
 			want: true,
 		},
@@ -48,7 +49,8 @@ func TestTF14GuardsAndTruncation(t *testing.T) {
 			name: "T638 zip with strict=True clears",
 			rule: "T638",
 			files: map[string]string{
-				"test_z.py": "def test_zip_strict():\n    for got, want in zip(normalize(['A']), ['a', 'b', 'c'], strict=True):\n        assert got == want\n",
+				"norm.py":   "def normalize(xs):\n    return [x for x in xs]\n",
+				"test_z.py": "from norm import normalize\n\ndef test_zip_strict():\n    for got, want in zip(normalize(['A']), ['a', 'b', 'c'], strict=True):\n        assert got == want\n",
 			},
 			want: false,
 		},
@@ -56,7 +58,8 @@ func TestTF14GuardsAndTruncation(t *testing.T) {
 			name: "T638 zip with length check on dynamic side clears",
 			rule: "T638",
 			files: map[string]string{
-				"test_z.py": "def test_zip_len():\n    got_list = normalize(['A'])\n    assert len(got_list) == 3\n    for got, want in zip(got_list, ['a', 'b', 'c']):\n        assert got == want\n",
+				"norm.py":   "def normalize(xs):\n    return [x for x in xs]\n",
+				"test_z.py": "from norm import normalize\n\ndef test_zip_len():\n    got_list = normalize(['A'])\n    assert len(got_list) == 3\n    for got, want in zip(got_list, ['a', 'b', 'c']):\n        assert got == want\n",
 			},
 			want: false,
 		},

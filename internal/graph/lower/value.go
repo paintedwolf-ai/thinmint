@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
@@ -127,6 +128,9 @@ func (w *walker) node(n syntax.Node) *graph.Value {
 		return w.await(n)
 	case syntax.Opaque, syntax.Loss:
 		return w.opaque(n)
+	case syntax.Import:
+		w.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, n, nil)
+		return nil
 	}
 	return w.simple(n)
 }
@@ -168,6 +172,9 @@ func (w *walker) blockItems(n syntax.Node) *graph.Value {
 	items := n.All(syntax.PartItems)
 	run := func() {
 		for at, i := range items {
+			if w.overBudget() {
+				return
+			}
 			switch i.Kind() {
 			case syntax.Branch, syntax.Loop, syntax.Try, syntax.Exit:
 				w.record(w.span(i))
@@ -218,7 +225,11 @@ func (w *walker) read(n syntax.Node) *graph.Value {
 		return w.supply(n.Name())
 	}
 	if id.Binding == (resolve.Binding{}) {
-		v := w.made(n, "id")
+		kind := "id"
+		if w.isTypeIdentity(id) {
+			kind = "type"
+		}
+		v := w.made(n, kind)
 		w.declared(v, id, nil)
 		return v
 	}
@@ -296,10 +307,58 @@ func (w *state) first(n syntax.Node, id resolve.Identity) *graph.Value {
 		v.Unknown = v.Unknown || w.replaced && id.Decl.Valid() && !id.Decl.Has(syntax.IsConstant)
 		return v
 	}
-	v := w.made(n, "id")
+	kind := "id"
+	if w.isTypeIdentity(id) {
+		kind = "type"
+	}
+	v := w.made(n, kind)
+	if loss := lossInBinding(id); loss.Valid() {
+		v.Unknown = true
+		w.test.Lose()
+		w.unknown(unknown{reason: "source that could not be read", at: loss, extent: graph.DeclarationExtent})
+	}
 	w.declared(v, id, nil)
 	w.dependsOnMachine(v, n)
 	return v
+}
+
+func (w *state) isTypeIdentity(id resolve.Identity) bool {
+	if id.Outcome == resolve.Definite && id.Decl.Valid() && id.Decl.Kind() == syntax.Class {
+		return true
+	}
+	if id.Outcome == resolve.External && id.Module != "" {
+		full := id.Module
+		if len(id.Members) > 0 {
+			full += w.rules.NamePath.Separator + strings.Join(id.Members, w.rules.NamePath.Separator)
+		}
+		return len(w.rules.ValueTypes[full]) > 0
+	}
+	return false
+}
+
+// lossInBinding returns the first syntax.Loss inside the binding that declares
+// id, if any.
+func lossInBinding(id resolve.Identity) syntax.Node {
+	if id.Outcome != resolve.Definite || !id.Decl.Valid() {
+		return syntax.Node{}
+	}
+	root := id.Decl
+	if p := root.Parent(); p.Valid() && p.Kind() == syntax.Binding {
+		root = p
+	}
+	var find func(syntax.Node) syntax.Node
+	find = func(n syntax.Node) syntax.Node {
+		if n.Kind() == syntax.Loss {
+			return n
+		}
+		for _, c := range n.Children() {
+			if l := find(c); l.Valid() {
+				return l
+			}
+		}
+		return syntax.Node{}
+	}
+	return find(root)
 }
 
 // importedLate says that code imports a name while it runs, after a double has
@@ -314,9 +373,59 @@ func (w *state) importedLate(id resolve.Identity) bool {
 	})
 }
 
+// preservesIdentity reports whether annotation a has explicit decorator
+// metadata matching its syntactic shape (direct identity or call factory
+// returning its target unchanged).
+func (w *state) preservesIdentity(a syntax.Node) bool {
+	value := a.One(syntax.PartValue)
+	if !value.Valid() {
+		return false
+	}
+	if value.Kind() == syntax.Call {
+		r := w.Row(value.One(syntax.PartCallee))
+		return r != nil && r.Decorator == "factory_identity"
+	}
+	r := w.Row(value)
+	return r != nil && r.Decorator == "identity"
+}
+
+// replacedByAnnotation reports whether n carries an annotation that can replace
+// it where the language allows name replacement. Class methods decorated with
+// a resolved MemberSelf.Static annotation (such as builtins.staticmethod) keep
+// their call target without an implicit receiver, and generators wrapped only
+// by identity-preserving or direct resource_factory rows keep their postponed
+// generator semantics.
+func (w *state) replacedByAnnotation(n syntax.Node) bool {
+	if w.rules.NameReplaces != language.Yes {
+		return false
+	}
+	anns := n.All(syntax.PartAnnotations)
+	if len(anns) == 0 {
+		return false
+	}
+	inClass := n.Kind() == syntax.Function && n.Parent().Valid() && n.Parent().Kind() == syntax.Class
+	return slices.ContainsFunc(anns, func(a syntax.Node) bool {
+		if w.preservesIdentity(a) {
+			return false
+		}
+		if inClass && resolve.StaticAnnotation(w.rules, w.Identity, a) {
+			return false
+		}
+		if n.Kind() == syntax.Function {
+			value := a.One(syntax.PartValue)
+			if value.Valid() && value.Kind() != syntax.Call {
+				if r := w.Row(value); r != nil && r.Effect == "resource_factory" && w.summary(n).generates {
+					return false
+				}
+			}
+		}
+		return true
+	})
+}
+
 // declared notes that a value is a function or class of the project.
 func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value) {
-	if id.Outcome != resolve.Definite {
+	if id.Outcome != resolve.Definite || w.replacedByAnnotation(id.Decl) {
 		return
 	}
 	switch id.Decl.Kind() {
@@ -603,9 +712,10 @@ func (w *walker) keyName(keys []*graph.Value) (string, bool) {
 func (w *walker) comprehension(n syntax.Node) *graph.Value {
 	base, result := w.fork(), w.temporary()
 	var over *graph.Value
+	clauses := n.All(syntax.PartClauses)
 	none := flow{slices.Clone(w.now.paths), base.push()}
 	w.sometimes(func() {
-		for _, c := range n.All(syntax.PartClauses) {
+		for _, c := range clauses {
 			if c.Kind() != syntax.Loop {
 				w.eval(c)
 				continue
@@ -619,7 +729,23 @@ func (w *walker) comprehension(n syntax.Node) *graph.Value {
 	})
 	each := w.now.env.get(result)
 	w.now = w.join(base, none, w.now)
-	return w.derived(n, "comprehension", over, each)
+	v := w.derived(n, "comprehension", over, each)
+	switch n.Attr(syntax.AttrForm) {
+	case "list", "set":
+		v.Type = "collection"
+	case "map":
+		v.Type = "object"
+	}
+	if len(clauses) == 1 && clauses[0].Kind() == syntax.Loop && over != nil {
+		least, most := w.size(over)
+		if form := n.Attr(syntax.AttrForm); form == "set" || form == "map" {
+			least = min(1, least)
+		}
+		known := w.about[v]
+		known.sized = &extents{least, most}
+		w.about[v] = known
+	}
+	return v
 }
 
 func (w *walker) conversion(n syntax.Node) *graph.Value {

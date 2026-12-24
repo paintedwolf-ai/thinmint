@@ -37,6 +37,7 @@ rules:
   member.self: {first_parameter: true, base: [super], static: [builtins.staticmethod], getter: __get__, getters: [builtins.classmethod, builtins.property, builtins.staticmethod, functools.cached_property, functools.partialmethod, functools.singledispatchmethod, types.DynamicClassAttribute]}
   member.open: "yes"
   member.dynamic: [__getattr__, __getattribute__]
+  member.write_hooks: [__setattr__]
   member.setters: [builtins.setattr]
   member.names:
     module: [builtins.globals]
@@ -45,6 +46,7 @@ rules:
     reads: [__contains__, __iter__, __len__, keys]
     values: [__getitem__, copy, get, items, values]
   member.enter: "__enter__"
+  member.exit: "__exit__"
   member.private: "__"
   member.accessor: declared
   member.promotes: none
@@ -76,6 +78,12 @@ rules:
     division: builtins.ZeroDivisionError
     # https://docs.python.org/3/library/exceptions.html#OSError and #BaseExceptionGroup
     chosen: [builtins.OSError, builtins.BaseExceptionGroup]
+    # Built-in exceptions whose __str__ returns a single text argument verbatim
+    # (excludes KeyError, which formats via repr).
+    text_argument: [builtins.BaseException, builtins.Exception, builtins.AssertionError, builtins.RuntimeError, builtins.TypeError, builtins.ValueError]
+    aliases:
+      builtins.IOError: builtins.OSError
+      builtins.EnvironmentError: builtins.OSError
     parents:
       builtins.BaseExceptionGroup: builtins.BaseException
       builtins.GeneratorExit: builtins.BaseException

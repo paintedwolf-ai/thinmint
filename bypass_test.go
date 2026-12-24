@@ -51,10 +51,11 @@ func TestOptionalMessage(t *testing.T){
  }
 }
 `,
-		"test_rows.py": `def test_rows():
-    for row in rows():
-        if row.present:
-            assert row.valid
+		"test_rows.py": `import sys
+def test_rows():
+    for row in sys.argv[1:]:
+        if row:
+            assert row == "ok"
 def test_optional():
     actual = render()
     if actual:

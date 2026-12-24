@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -39,16 +38,8 @@ def test_flow_and_unknown():
 		t.Fatal(err)
 	}
 
-	var sawFlowEdge, sawFlowKind, sawUnknownEntity, sawUnknownExtent, sawUnknownReachesTrue, sawUnknownReachesFalse bool
+	var sawUnknownEntity, sawUnknownExtent, sawUnknownReachesTrue, sawUnknownReachesFalse bool
 	for _, e := range rep.Entities {
-		if e.Kind == "FlowEdge" {
-			sawFlowEdge = true
-			for _, f := range e.Facts {
-				if f.Name == "flow_kind" && f.Truth == query.True {
-					sawFlowKind = true
-				}
-			}
-		}
 		if e.Kind == "Unknown" {
 			sawUnknownEntity = true
 			for _, f := range e.Facts {
@@ -63,9 +54,6 @@ def test_flow_and_unknown():
 				}
 			}
 		}
-	}
-	if !sawFlowEdge || !sawFlowKind {
-		t.Fatalf("expected FlowEdge entity with flow_kind=true in thinmint facts, sawFlowEdge=%v sawFlowKind=%v", sawFlowEdge, sawFlowKind)
 	}
 	if !sawUnknownEntity || !sawUnknownExtent || !sawUnknownReachesTrue || !sawUnknownReachesFalse {
 		t.Fatalf("expected Unknown entity with extent=call and true/false reach in thinmint facts: entity=%v extent=%v true=%v false=%v",
@@ -122,72 +110,6 @@ def test_active_check_control():
 	}
 	if flagged["test_active_check_control"] {
 		t.Fatalf("T408 must not flag test_active_check_control (active assertion)")
-	}
-}
-
-func TestFM05ScopedUnknownVsUnseenChecks(t *testing.T) {
-	// An unknown confined to an unrelated receiver (free.mutate()) must not reach
-	// box, while an unknown on box (box.mutate()) reaches box and withholds findings on it.
-	src := `class Box {
-  size: number = 1;
-  mutate() {}
-}
-function make(): Box { return new Box(); }
-
-test("confined_to_unrelated_receiver", () => {
-  const box = make();
-  const free = make();
-  free.mutate();
-  expect(box.size).toBe(1);
-});
-
-test("reaches_checked_receiver", () => {
-  const box = make();
-  const free = make();
-  box.mutate();
-  expect(box.size).toBe(1);
-});
-`
-	initFactTestRepo(t, map[string]string{"scope.test.ts": src})
-
-	unrelatedRep, err := engine.InspectFacts(engine.Options{}, "scope.test.ts::confined_to_unrelated_receiver", "", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	reachedRep, err := engine.InspectFacts(engine.Options{}, "scope.test.ts::reaches_checked_receiver", "", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	unknownReachesLabel := func(rep *engine.FactReport, substr string) query.Truth {
-		var valRef string
-		for _, e := range rep.Entities {
-			if e.Kind == "Value" && strings.Contains(e.Label, substr) {
-				valRef = fmt.Sprintf("%s#%d", e.Kind, e.Index)
-				break
-			}
-		}
-		if valRef == "" {
-			t.Fatalf("could not find Value matching %q in %s", substr, rep.Test)
-		}
-		for _, e := range rep.Entities {
-			if e.Kind == "Unknown" {
-				for _, f := range e.Facts {
-					if f.Name == "unknown_reaches" && f.Arg == valRef {
-						return f.Truth
-					}
-				}
-			}
-		}
-		t.Fatalf("missing unknown_reaches for %s (%s) in %s", substr, valRef, rep.Test)
-		return query.Unknown
-	}
-
-	if got := unknownReachesLabel(unrelatedRep, "box.size"); got != query.False {
-		t.Fatalf("free.mutate() must not reach box.size: got %s, want False", got)
-	}
-	if got := unknownReachesLabel(reachedRep, "box.size"); got != query.True {
-		t.Fatalf("box.mutate() must reach box.size: got %s, want True", got)
 	}
 }
 
@@ -290,15 +212,6 @@ rules:
 			subjectSubstr: "box.b",
 		},
 		{
-			name:          "independent_receiver",
-			file:          "scope.test.ts",
-			testName:      "indep",
-			src:           "test('indep', () => {\n  const box = make();\n  const free = make();\n  free.mutate();\n  expect(box.size).toBe(1);\n});\n",
-			wantYAML:      query.False,
-			wantFactsAttr: false,
-			subjectSubstr: "box.size",
-		},
-		{
 			name:          "shared_literal",
 			file:          "test_lit.py",
 			testName:      "test_lit",
@@ -311,7 +224,7 @@ rules:
 			name:          "unrelated_call_arguments",
 			file:          "test_args.py",
 			testName:      "test_args",
-			src:           "def test_args():\n    a = make_a()\n    b = make_b()\n    unknown_call(a)\n    assert b == 1\n",
+			src:           "def make_a():\n    return 1\ndef make_b():\n    return 2\ndef test_args():\n    a = make_a()\n    b = make_b()\n    unknown_call(a)\n    assert b == 1\n",
 			wantYAML:      query.False,
 			wantFactsAttr: false,
 			subjectSubstr: "make_b()",
@@ -320,7 +233,7 @@ rules:
 			name:          "construct_plus_narrow_unreached",
 			file:          "construct_test.go",
 			testName:      "TestConstructPlusNarrow",
-			src:           "package p\nimport \"testing\"\nfunc TestConstructPlusNarrow(t *testing.T) {\n\ta := makeA()\n\tb := makeB()\n\tunknownCall(a)\n\tgo func() { _ = a }()\n\tif b != 1 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
+			src:           "package p\nimport \"testing\"\nfunc makeA() int { return 1 }\nfunc makeB() int { return 2 }\nfunc TestConstructPlusNarrow(t *testing.T) {\n\ta := makeA()\n\tb := makeB()\n\tunknownCall(a)\n\tif a == 0 { goto done }\ndone:\n\tif b != 1 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
 			wantYAML:      query.Unknown,
 			wantFactsAttr: false,
 			subjectSubstr: "makeB()",
@@ -405,31 +318,31 @@ rules:
 		want     query.Truth
 	}{
 		{
+			name:     "literal_alone",
+			file:     "literal_test.go",
+			testName: "TestLiteralAlone",
+			src:      "package p\nimport \"testing\"\nfunc compute(n int) int { return n + 1 }\nfunc TestLiteralAlone(t *testing.T) {\n\tgot := compute(1)\n\tnote(\"ok\")\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
+			want:     query.True,
+		},
+		{
 			name:     "handle_alone",
 			file:     "handle_test.go",
 			testName: "TestHandleAlone",
-			src:      "package p\nimport \"testing\"\nfunc TestHandleAlone(t *testing.T) {\n\tgot := compute(1)\n\tnote(t, \"ok\")\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
-			want:     query.True,
+			src:      "package p\nimport \"testing\"\nfunc compute(n int) int { return n + 1 }\nfunc TestHandleAlone(t *testing.T) {\n\tgot := compute(1)\n\tnote(t, \"ok\")\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
+			want:     query.Unknown,
 		},
 		{
 			name:     "handle_plus_tested_value",
 			file:     "handle_val_test.go",
 			testName: "TestHandlePlusValue",
-			src:      "package p\nimport \"testing\"\nfunc TestHandlePlusValue(t *testing.T) {\n\tgot := compute(1)\n\thelper(t, got)\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
-			want:     query.Unknown,
-		},
-		{
-			name:     "unrelated_receiver",
-			file:     "unrelated_recv.test.ts",
-			testName: "unrelated_recv",
-			src:      "test('unrelated_recv', () => {\n  const box = make();\n  const free = make();\n  free.mutate();\n  expect(box.size).toBe(1);\n});\n",
+			src:      "package p\nimport \"testing\"\nfunc compute(n int) int { return n + 1 }\nfunc TestHandlePlusValue(t *testing.T) {\n\tgot := compute(1)\n\thelper(t, got)\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
 			want:     query.Unknown,
 		},
 		{
 			name:     "construct_unknown",
 			file:     "construct_closed_test.go",
 			testName: "TestConstructClosed",
-			src:      "package p\nimport \"testing\"\nfunc TestConstructClosed(t *testing.T) {\n\tgot := compute(1)\n\tgo func() { _ = got }()\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
+			src:      "package p\nimport \"testing\"\nfunc compute(n int) int { return n + 1 }\nfunc TestConstructClosed(t *testing.T) {\n\tgot := compute(1)\n\tif got == 0 { goto done }\ndone:\n\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
 			want:     query.Unknown,
 		},
 	}
@@ -445,7 +358,7 @@ rules:
 				t.Fatalf("expected 1 check binding, got %d", len(why.Bindings))
 			}
 			if got := why.Bindings[0].Truth; got != tc.want {
-				t.Errorf("%s: complete = %s, want %s", tc.name, got, tc.want)
+				t.Errorf("%s: complete = %s, want %s (decisive=%+v blocking=%+v)", tc.name, got, tc.want, why.Bindings[0].Decisive, why.Bindings[0].Blocking)
 			}
 		})
 	}
@@ -588,290 +501,5 @@ def test_clean_consumer():
 	}
 	if !attributed {
 		t.Fatalf("expected thinmint facts to attribute opaque_check (line 5) unknown to Operation compute, entities=%+v", frep.Entities)
-	}
-}
-
-func TestFM05CapturedWriteVsStableRepeatedCheck(t *testing.T) {
-	csSrc := `using System;
-using Shouldly;
-using Xunit;
-
-public class CapturedStateTests {
-    [Fact]
-    public void StableRepeatedLiteral() {
-        int count = 0;
-        count.ShouldBe(0);
-        count.ShouldBe(0);
-    }
-
-    [Fact]
-    public void WriteToOtherBindingLeavesSubjectStable() {
-        int count = 0;
-        int other = 0;
-        Action bump = () => other++;
-        Trigger(bump);
-        count.ShouldBe(0);
-        count.ShouldBe(0);
-    }
-
-    [Fact]
-    public void EscapingCallbackMutatesCapturedSubject() {
-        int count = 0;
-        Action bump = () => count++;
-        Trigger(bump);
-        count.ShouldBe(0);
-        Trigger(bump);
-        count.ShouldBe(0);
-    }
-
-    [Fact]
-    public void DirectCallCallbackMutatesCapturedSubject() {
-        int count = 0;
-        Register(() => count++);
-        Trigger();
-        count.ShouldBe(0);
-        count.ShouldBe(0);
-    }
-}
-`
-	tsAmbiguous := `test('genuine_alias_ambiguity', () => {
-  const client = makeClient();
-  touch(client);
-  const markup = render(<Provider value={client} />);
-  expect(markup).toContain('a');
-  expect(markup).toContain('b');
-});
-
-test('independent_object_literal_options', () => {
-  build({ configFile: false, logLevel: 'silent' });
-  const output = readOutput('dist/entry.js');
-  expect(output).toContain('alpha');
-  expect(output).toContain('beta');
-});
-
-test('shadowed_callback_param_keeps_outer_stable', () => {
-  let count = 0;
-  register(count => count++);
-  expect(count).toBe(0);
-  expect(count).toBe(0);
-});
-
-test('shadowed_callback_local_keeps_outer_stable', () => {
-  let count = 0;
-  register(() => {
-    let count = 0;
-    count++;
-  });
-  expect(count).toBe(0);
-  expect(count).toBe(0);
-});
-
-test('captured_callback_write_withholds_outer_pair', () => {
-  let count = 0;
-  register(() => count++);
-  expect(count).toBe(0);
-  expect(count).toBe(0);
-});
-
-test('default_param_write_withholds_outer_pair', () => {
-  let count = 0;
-  register((x = count++) => x);
-  expect(count).toBe(0);
-  expect(count).toBe(0);
-});
-
-test('default_param_read_keeps_outer_stable', () => {
-  let count = 0;
-  register((x = count) => x);
-  expect(count).toBe(0);
-  expect(count).toBe(0);
-});
-
-test('loop_local_shadow_does_not_hide_trailing_outer_write', () => {
-  let count = 0;
-  register(() => {
-    for (let count = 0; count < 2; count++) {}
-    count++;
-  });
-  expect(count).toBe(0);
-  expect(count).toBe(0);
-});
-
-test('loop_local_shadow_without_trailing_write_keeps_outer_stable', () => {
-  let count = 0;
-  register(() => {
-    for (let count = 0; count < 2; count++) {}
-  });
-  expect(count).toBe(0);
-  expect(count).toBe(0);
-});
-`
-	phpSrc := `<?php
-use PHPUnit\Framework\TestCase;
-
-final class PhpClosureCaptureTest extends TestCase {
-    public function testLocalClosureVarKeepsOuterStable(): void {
-        $x = 0;
-        register(function () {
-            $x++;
-        });
-        $this->assertEquals(0, $x);
-        $this->assertEquals(0, $x);
-    }
-
-    public function testByValueUseKeepsOuterStable(): void {
-        $x = 0;
-        register(function () use ($x) {
-            $x++;
-        });
-        $this->assertEquals(0, $x);
-        $this->assertEquals(0, $x);
-    }
-
-    public function testByRefUseWithholdsOuterPair(): void {
-        $x = 0;
-        register(function () use (&$x) {
-            $x++;
-        });
-        $this->assertEquals(0, $x);
-        $this->assertEquals(0, $x);
-    }
-}
-`
-	initFactTestRepo(t, map[string]string{
-		"CapturedStateTests.cs":     csSrc,
-		"ambiguity.test.tsx":        tsAmbiguous,
-		"PhpClosureCaptureTest.php": phpSrc,
-	})
-
-	// Two checks see one unchanged binding.
-	plan, err := query.Compile([]query.Source{{Name: "stable.yaml", Data: []byte(`schema: thinmint.rules/v1
-rules:
-- id: P_STABLE
-  title: Two checks of one binding
-  scope: test
-  severity: low
-  claim: admits
-  select:
-    from: test.checks
-    as: item
-    where:
-      all:
-      - not:
-          exists:
-            from: test.unknowns
-            as: unknown
-            where:
-              fact: [unknown_reaches, unknown, item.subject]
-      - exists:
-          from: test.checks
-          as: other
-          where:
-            all:
-            - not:
-                fact: [same, item, other]
-            - fact: [same, item.subject, other.subject]
-  witness: paired_slice
-  risk: Probe only.
-  advice: Probe only.
-`)}}, engine.Registry())
-	if err != nil {
-		t.Fatal(err)
-	}
-	rep, err := engine.Scan(plan, engine.Options{Severity: "low"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	wantTests := []string{
-		"CapturedStateTests.cs::CapturedStateTests.StableRepeatedLiteral",
-		"CapturedStateTests.cs::CapturedStateTests.WriteToOtherBindingLeavesSubjectStable",
-		"CapturedStateTests.cs::CapturedStateTests.EscapingCallbackMutatesCapturedSubject",
-		"CapturedStateTests.cs::CapturedStateTests.DirectCallCallbackMutatesCapturedSubject",
-		"ambiguity.test.tsx::genuine_alias_ambiguity",
-		"ambiguity.test.tsx::independent_object_literal_options",
-		"ambiguity.test.tsx::shadowed_callback_param_keeps_outer_stable",
-		"ambiguity.test.tsx::shadowed_callback_local_keeps_outer_stable",
-		"ambiguity.test.tsx::captured_callback_write_withholds_outer_pair",
-		"ambiguity.test.tsx::default_param_write_withholds_outer_pair",
-		"ambiguity.test.tsx::default_param_read_keeps_outer_stable",
-		"ambiguity.test.tsx::loop_local_shadow_does_not_hide_trailing_outer_write",
-		"ambiguity.test.tsx::loop_local_shadow_without_trailing_write_keeps_outer_stable",
-		"PhpClosureCaptureTest.php::PhpClosureCaptureTest::testLocalClosureVarKeepsOuterStable",
-		"PhpClosureCaptureTest.php::PhpClosureCaptureTest::testByValueUseKeepsOuterStable",
-		"PhpClosureCaptureTest.php::PhpClosureCaptureTest::testByRefUseWithholdsOuterPair",
-	}
-	if rep.Run.Tests != len(wantTests) {
-		t.Fatalf("expected exactly %d test declarations discovered, got %d", len(wantTests), rep.Run.Tests)
-	}
-	for _, selector := range wantTests {
-		frep, err := engine.InspectFacts(engine.Options{}, selector, "", "")
-		if err != nil {
-			t.Fatalf("expected declaration %q to be discovered by InspectFacts: %v", selector, err)
-		}
-		if len(frep.Entities) == 0 {
-			t.Fatalf("expected non-empty entities for discovered declaration %q", selector)
-		}
-	}
-	hasRule := func(testSubstr, ruleID string) bool {
-		for _, g := range rep.Groups {
-			if !strings.Contains(g.Test, testSubstr) {
-				continue
-			}
-			for _, f := range g.Findings {
-				if f.Rule.ID == ruleID {
-					return true
-				}
-			}
-		}
-		return false
-	}
-
-	if !hasRule("StableRepeatedLiteral", "P_STABLE") {
-		t.Fatalf("expected P_STABLE on unmutated repeated literal check; groups=%+v", rep.Groups)
-	}
-	if !hasRule("WriteToOtherBindingLeavesSubjectStable", "P_STABLE") {
-		t.Fatalf("expected P_STABLE when escaping callback mutates a different binding; groups=%+v", rep.Groups)
-	}
-	if hasRule("EscapingCallbackMutatesCapturedSubject", "P_STABLE") {
-		t.Fatalf("P_STABLE must be withheld when an escaping callback mutates the captured subject")
-	}
-	if hasRule("DirectCallCallbackMutatesCapturedSubject", "P_STABLE") {
-		t.Fatalf("P_STABLE must be withheld when a callback argument mutates the captured subject")
-	}
-	if hasRule("genuine_alias_ambiguity", "P_STABLE") {
-		t.Fatalf("P_STABLE must be withheld when the checked result depends on an unmodeled JSX expression alongside a non-empty unknown call")
-	}
-	if !hasRule("independent_object_literal_options", "P_STABLE") {
-		t.Fatalf("expected P_STABLE when an earlier unresolved call only passes static object-literal keys unrelated to output; groups=%+v", rep.Groups)
-	}
-	if !hasRule("shadowed_callback_param_keeps_outer_stable", "P_STABLE") {
-		t.Fatalf("expected P_STABLE when callback parameter shadows outer count; groups=%+v", rep.Groups)
-	}
-	if !hasRule("shadowed_callback_local_keeps_outer_stable", "P_STABLE") {
-		t.Fatalf("expected P_STABLE when callback local shadows outer count; groups=%+v", rep.Groups)
-	}
-	if hasRule("captured_callback_write_withholds_outer_pair", "P_STABLE") {
-		t.Fatalf("P_STABLE must be withheld when callback mutates captured outer count")
-	}
-	if hasRule("default_param_write_withholds_outer_pair", "P_STABLE") {
-		t.Fatalf("P_STABLE must be withheld when callback default initializer mutates captured outer count")
-	}
-	if !hasRule("default_param_read_keeps_outer_stable", "P_STABLE") {
-		t.Fatalf("expected P_STABLE when callback default initializer only reads outer count; groups=%+v", rep.Groups)
-	}
-	if hasRule("loop_local_shadow_does_not_hide_trailing_outer_write", "P_STABLE") {
-		t.Fatalf("P_STABLE must be withheld when a trailing outer write follows a loop-local shadow")
-	}
-	if !hasRule("loop_local_shadow_without_trailing_write_keeps_outer_stable", "P_STABLE") {
-		t.Fatalf("expected P_STABLE when only a loop-local binding is mutated inside the callback; groups=%+v", rep.Groups)
-	}
-	if !hasRule("testLocalClosureVarKeepsOuterStable", "P_STABLE") {
-		t.Fatalf("expected P_STABLE when PHP anonymous_function writes an uncaptured local $x; groups=%+v", rep.Groups)
-	}
-	if !hasRule("testByValueUseKeepsOuterStable", "P_STABLE") {
-		t.Fatalf("expected P_STABLE when PHP anonymous_function captures $x by value; groups=%+v", rep.Groups)
-	}
-	if hasRule("testByRefUseWithholdsOuterPair", "P_STABLE") {
-		t.Fatalf("P_STABLE must be withheld when PHP anonymous_function captures &$x by reference and mutates it")
 	}
 }

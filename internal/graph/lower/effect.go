@@ -99,11 +99,15 @@ func (w *state) heldBy(v *graph.Value) []*graph.Value {
 	if x := w.about[v].stands; x != nil {
 		out = append(out, x)
 	}
+	if g := w.about[v].given; g != nil && g.value != nil {
+		out = append(out, g.value)
+	}
 	for _, s := range w.byObject[v] {
 		if x := w.now.env.kept(s); x != nil {
 			out = append(out, x)
 		}
 	}
+	out = append(out, w.storedBy[v]...)
 	return out
 }
 
@@ -115,6 +119,10 @@ func holds(v *graph.Value) bool {
 // escape notes that other code received a value and may run the functions in
 // it. It returns what those functions see, and loses what they write.
 func (w spread) escape(v, by *graph.Value, seen map[*graph.Value]bool) []*graph.Value {
+	return w.escapeWith(v, by, seen, map[*closure]bool{})
+}
+
+func (w spread) escapeWith(v, by *graph.Value, seen map[*graph.Value]bool, ran map[*closure]bool) []*graph.Value {
 	if v == nil || seen[v] {
 		return nil
 	}
@@ -122,13 +130,33 @@ func (w spread) escape(v, by *graph.Value, seen map[*graph.Value]bool) []*graph.
 	var out []*graph.Value
 	if fn := w.about[v].runs; fn != nil {
 		fn.escaped = true
-		out = w.runsLater(fn, by)
+		if !ran[fn] {
+			ran[fn] = true
+			captured := w.runsLater(fn, by)
+			out = append(out, captured...)
+			for _, x := range captured {
+				out = append(out, w.escapeWith(x, by, seen, ran)...)
+			}
+		}
 	}
 	if s := w.about[v].address; s != nil {
-		out = append(out, w.now.env.get(s))
+		x := w.now.env.get(s)
+		out = append(out, x)
+		out = append(out, w.escapeWith(x, by, seen, ran)...)
+	}
+	if v.Origin != nil {
+		if v.Origin.Returned != nil {
+			out = append(out, w.escapeWith(v.Origin.Returned, by, seen, ran)...)
+		}
+		if v.Receiver != nil {
+			out = append(out, w.escapeWith(v.Receiver, by, seen, ran)...)
+		}
+		for _, a := range v.Args {
+			out = append(out, w.escapeWith(a, by, seen, ran)...)
+		}
 	}
 	for _, x := range w.heldBy(v) {
-		out = append(out, w.escape(x, by, seen)...)
+		out = append(out, w.escapeWith(x, by, seen, ran)...)
 	}
 	return out
 }
@@ -152,14 +180,21 @@ func (w spread) inside(values []*graph.Value) (out []*graph.Value) {
 // runsLater loses what a function writes that other code may run at any time,
 // and returns what it sees.
 func (w spread) runsLater(fn *closure, by *graph.Value) []*graph.Value {
+	if w.overBudget() {
+		return nil
+	}
 	var out []*graph.Value
 	touch := w.Touches(fn.node)
 	for _, b := range slices.Concat(touch.Captures, touch.Reads) {
-		out = append(out, w.now.env.get(w.slotOf(b)))
+		if s := w.slotFrom(fn.up, b); s != nil {
+			out = append(out, w.now.env.get(s))
+		}
 	}
 	for _, b := range touch.Writes {
 		if functionAround(b.Scope) != fn.node {
-			w.lose(w.slotOf(b), by)
+			if s := w.slotFrom(fn.up, b); s != nil {
+				w.lose(s, by)
+			}
 		}
 	}
 	return out

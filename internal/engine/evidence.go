@@ -10,6 +10,85 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
+// provenCaughtAssertionExit returns the caught assertion exit established by a
+// rule's proof (an exit with both exit_caught and exit_check proven true), or
+// nil when the proof does not establish a caught assertion failure.
+func provenCaughtAssertionExit(a *arena, proof []query.Step) *graph.Exit {
+	if a == nil {
+		return nil
+	}
+	caught := map[*graph.Exit]bool{}
+	withCheck := map[*graph.Exit]bool{}
+	var order []*graph.Exit
+	for _, step := range proof {
+		if step.Truth != query.True || len(step.Args) == 0 {
+			continue
+		}
+		n := a.byID[step.Args[0]]
+		if n == nil {
+			continue
+		}
+		ex, ok := n.Data.(*graph.Exit)
+		if !ok || ex == nil || !ex.Caught || ex.Kind != "throw" {
+			continue
+		}
+		switch step.Op {
+		case "exit_caught":
+			if !caught[ex] {
+				order = append(order, ex)
+			}
+			caught[ex] = true
+		case "exit_check":
+			withCheck[ex] = true
+		}
+	}
+	for i := len(order) - 1; i >= 0; i-- {
+		if withCheck[order[i]] {
+			return order[i]
+		}
+	}
+	return nil
+}
+
+func locationFor(x any, decl graph.Span, caughtExit *graph.Exit) graph.Span {
+	if p, ok := x.(*graph.Path); ok {
+		if caughtExit != nil {
+			// Prefer the innermost control-flow step enclosing the proven caught
+			// assertion (e.g. the try statement) rather than a fixture or setup loop.
+			var best graph.Span
+			for _, s := range p.Steps {
+				if s.Path == caughtExit.Span.Path && s.Start <= caughtExit.Span.Start && s.End >= caughtExit.Span.End {
+					if best.Path == "" || (s.End-s.Start) < (best.End-best.Start) {
+						best = s
+					}
+				}
+			}
+			if best.Path != "" {
+				return best
+			}
+			if caughtExit.Span.Path != "" {
+				return caughtExit.Span
+			}
+		}
+		for _, s := range p.Steps {
+			if s.Path == decl.Path && s.Start >= decl.Start && s.End <= decl.End {
+				return s
+			}
+		}
+		if decl.Path != "" {
+			return decl
+		}
+	}
+	return location(x)
+}
+
+func evidenceFor(x any, caughtExit *graph.Exit) string {
+	if _, ok := x.(*graph.Path); ok && caughtExit != nil {
+		return "caught assertion failure"
+	}
+	return evidence(x)
+}
+
 func location(x any) graph.Span {
 	switch v := x.(type) {
 	case *loss:
@@ -69,9 +148,6 @@ func evidence(x any) string {
 				return clip(fmt.Sprintf("result %d of %s", i+1, evidence(v.Origin)))
 			}
 		}
-		if v.Tracked != "" {
-			return "Tracked input " + v.Tracked
-		}
 		return clip(v.Key())
 	case *graph.Operation:
 		return clip(v.Name + "(" + strings.Join(strings.Split(valuesKey(v.Arguments, false), "\x00"), ", ") + ")")
@@ -97,12 +173,8 @@ func evidence(x any) string {
 		if v.HasExit("return") {
 			events = append(events, "early return")
 		}
-		if v.HasCaughtFailure() {
-			events = append(events, "caught failure")
-		}
-		events = append(events, fmt.Sprintf("%d checks executed", len(v.Checks)))
-		for _, op := range v.Assumptions {
-			events = append(events, fmt.Sprintf("assuming %s at line %d returns", clip(op.Name), op.Line))
+		if len(v.Checks) == 0 {
+			events = append(events, "no modeled checks")
 		}
 		return strings.Join(events, ", ")
 	}
@@ -116,7 +188,7 @@ func (r *Report) withhold(g *Group, rule string, gap replayGap) {
 	if slices.Contains(g.Reasons, reason) {
 		return
 	}
-	g.Reasons = append(slices.Clone(g.Reasons), reason)
+	g.because(reason, causeUnevaluatedUse)
 	r.Run.Unknowns.Causes[causeUnevaluatedUse]++
 	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s", g.Declaration.Path, g.Declaration.Line, reason))
 }
@@ -141,6 +213,15 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 	r.collectOwned(g, g.ID, nil, a, result)
 }
 
+// unanswered records what the rules left open and what a limit cut, on a test or
+// on all tests that were compared.
+func (r *Report) unanswered(g *Group, result query.Result, covered ...string) {
+	r.undecided(result.Unknown, result.Open...)
+	for _, c := range result.Cuts {
+		r.cut(g, c, covered...)
+	}
+}
+
 // checkOf is the check that a finding is about.
 func checkOf(data any) *graph.Check {
 	switch v := data.(type) {
@@ -155,10 +236,7 @@ func checkOf(data any) *graph.Check {
 // collectOwned attaches findings to g under an identity that may span several
 // declarations. The cases are the declarations a family or table claim covers.
 func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *arena, result query.Result) {
-	r.Run.Unknown += result.Unknown
-	for _, d := range result.Diagnostics {
-		r.cut(g, d)
-	}
+	r.unanswered(g, result)
 	for _, m := range result.Matches {
 		data := m.Subject.Data
 		if c := checkOf(data); c != nil && a.checkOwner[c].OnlyPerhapsRuns(c) {
@@ -167,7 +245,8 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		}
 		rule := m.Rule
 		rule.Examples = nil
-		f := Finding{Binding: a.binding(data), Rule: rule, Span: location(data), Proof: m.Proof, Evidence: evidence(data)}
+		caughtExit := provenCaughtAssertionExit(a, m.Proof)
+		f := Finding{Binding: a.binding(data), Rule: rule, Span: locationFor(data, g.Declaration, caughtExit), Proof: m.Proof, Evidence: evidenceFor(data, caughtExit)}
 		if f.Span.Path == "" {
 			f.Span = g.Declaration
 		}
@@ -190,8 +269,8 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 			alt, gap, ok := replayConstraintObservation(a, v)
 			if !ok {
 				if m.Rule.Claim == "admits" {
-					r.Run.Unknown++
-					if gap.reason != "" {
+					r.undecided(1, query.Gap{Rule: m.Rule.ID, Name: gap.reason})
+					if gap.at.Path != "" {
 						r.withhold(g, m.Rule.ID, gap)
 					}
 					continue
@@ -219,7 +298,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 				groundSite = fmt.Sprintf("%s:%d", groundSpan.Path, groundSpan.Line)
 				assumptions += " Grounded by sibling expectation at " + groundSite + "."
 			}
-			if alt.Kind == "collection" && v.result.Type == "array" {
+			if alt.Kind == "collection" && v.result.Type == graph.ArrayType {
 				assumptions += " Only its number of elements is meant. The declared element type is not modeled."
 			}
 			f.Witness = &Witness{Type: "observation_trace", Value: trace + "; alternative " + alt.Raw, Validated: true, ValidatedValue: alt.Raw, Cause: v.kind, RejectingKind: rejKind, GroundSite: groundSite, CallName: callName, Assumptions: assumptions}
@@ -235,10 +314,6 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		case *graph.Check:
 			related(v.CallSite)
 			for _, op := range v.Operands {
-				for _, read := range op.Reads {
-					related(read.At)
-					f.Evidence = clip(f.Evidence + " in " + read.Source)
-				}
 				related(op.Span)
 			}
 		}
@@ -246,7 +321,6 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		var (
 			hasRootFailure bool
 			matchedRegions []*graph.Region
-			multiExitOps   []*graph.Operation
 			fallibleOps    []*graph.Operation
 		)
 		for _, step := range m.Proof {
@@ -329,14 +403,6 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 						}
 					}
 				}
-			case "multi_failure_exit":
-				if len(step.Args) == 1 {
-					if n := a.byID[step.Args[0]]; n != nil {
-						if op, ok := n.Data.(*graph.Operation); ok && !slices.Contains(multiExitOps, op) {
-							multiExitOps = append(multiExitOps, op)
-						}
-					}
-				}
 			case "fallible", "compatible_failure":
 				if len(step.Args) >= 1 {
 					if n := a.byID[step.Args[0]]; n != nil {
@@ -415,29 +481,13 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 				}
 				return false
 			}
-			var scopedMulti *graph.Operation
-			for _, op := range multiExitOps {
-				if inMatchedRegion(op) && len(op.FailureExits) >= 2 {
-					scopedMulti = op
-					break
-				}
-			}
 			var scopedFallible []*graph.Operation
 			for _, op := range fallibleOps {
 				if inMatchedRegion(op) {
 					scopedFallible = append(scopedFallible, op)
 				}
 			}
-			switch {
-			case scopedMulti != nil:
-				comp := scopedMulti.FailureExits[1]
-				related(comp)
-				label := scopedMulti.Name + " second failure exit"
-				if scopedMulti.Name == "" {
-					label = fmt.Sprintf("line %d", comp.Line)
-				}
-				f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: "A second failure site inside this expected-failure scope can satisfy the broad expectation."}
-			case len(scopedFallible) >= 2:
+			if len(scopedFallible) >= 2 {
 				// Report both distinct fallible operations inside the matched check's
 				// own expected-failure region without guessing which call was intended.
 				first, second := scopedFallible[0], scopedFallible[1]
@@ -480,7 +530,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 			}
 		}
 		if m.Rule.Witness == "typed_value" && f.Witness == nil {
-			r.Run.Unknown++
+			r.undecided(1, query.Gap{Rule: m.Rule.ID, Name: "no value is confirmed to pass every check"})
 			continue
 		}
 		if f.Evidence == "" {
@@ -489,10 +539,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		if f.Witness == nil {
 			f.Witness = &Witness{Type: m.Rule.Witness, Value: f.Evidence, Assumptions: "Scope limited to the matched graph relations."}
 		}
-		if path, ok := data.(*graph.Path); ok {
-			for _, op := range path.Assumptions {
-				f.Witness.AssumedCalls = append(f.Witness.AssumedCalls, AssumedCall{Name: clip(op.Name), Span: op.Span})
-			}
+		if path, ok := data.(*graph.Path); ok && caughtExit == nil {
 			if len(path.Visits) > 0 {
 				for _, visit := range path.Visits {
 					if visit.Iterations == 0 && a.nodes[visit.Loop] != nil {
@@ -509,13 +556,7 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 		f.ID = digest(m.Rule.ID, owner, bindingKey(data, f, g.Declaration.Path))
 		f.key, f.cases = f.ID, cases
 		_, f.whole = data.(*[]*graph.Test)
-		for _, t := range cases {
-			for _, as := range t.Assumed {
-				if !slices.Contains(f.Assumed, as) {
-					f.Assumed = append(f.Assumed, as)
-				}
-			}
-		}
+		f.Assumed = a.assumed(data, m.Proof, cases)
 		g.Findings = append(g.Findings, f)
 	}
 }

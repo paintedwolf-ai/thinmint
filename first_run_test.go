@@ -12,7 +12,8 @@ import (
 
 func TestFirstRunShowsObservationsAndFilters(t *testing.T) {
 	files := map[string]string{
-		"test_first.py": "def test_loop():\n    rows = fetch()\n    for row in rows:\n        assert row.valid()\n\ndef test_vacuous():\n    rows = fetch()\n    assert all(row > 0 for row in rows)\n",
+		"prod.py":       "import sys\ndef fetch():\n    return sys.argv[1:]\n",
+		"test_first.py": "from prod import fetch\ndef test_loop():\n    rows = fetch()\n    for row in rows:\n        assert row.valid()\n\ndef test_vacuous():\n    rows = fetch()\n    assert all(row > 0 for row in rows)\n",
 	}
 	scanRevisions(t, files, files)
 	plan := bundledPlanForTests(t)
@@ -22,7 +23,7 @@ func TestFirstRunShowsObservationsAndFilters(t *testing.T) {
 		}
 	}
 
-	// Plain scan shows findings labeled with their claim class.
+	// Plain scan shows findings concisely without raw internal claim enums; explain includes them.
 	plain, err := engine.Scan(plan, engine.Options{Severity: "low", Workers: 1})
 	if err != nil {
 		t.Fatal(err)
@@ -30,10 +31,14 @@ func TestFirstRunShowsObservationsAndFilters(t *testing.T) {
 	if len(plain.Groups) == 0 {
 		t.Fatalf("expected findings on plain scan: %+v", plain.Run)
 	}
-	var textBuf bytes.Buffer
+	var textBuf, explainBuf bytes.Buffer
 	writeText(&textBuf, plain, false, nil)
-	if !strings.Contains(textBuf.String(), "(cannot_fail)") && !strings.Contains(textBuf.String(), "(admits)") {
-		t.Fatalf("text output missing claim class label:\n%s", textBuf.String())
+	if strings.Contains(textBuf.String(), "(cannot_fail)") || strings.Contains(textBuf.String(), "(admits)") {
+		t.Fatalf("default text output should omit raw internal claim enum:\n%s", textBuf.String())
+	}
+	writeText(&explainBuf, plain, true, nil)
+	if !strings.Contains(explainBuf.String(), "(cannot_fail)") && !strings.Contains(explainBuf.String(), "(admits)") {
+		t.Fatalf("explain text output missing claim class label:\n%s", explainBuf.String())
 	}
 
 	// --severity medium filters out low-only groups while preserving medium/high.
@@ -100,26 +105,21 @@ func TestCallOnly(t *testing.T) {
 	setup("start")
 	if f(1) != 2 { t.Fatal("bad") }
 }
-func TestLoss(t *testing.T) {
-	p := new(int64(3))
-	if *p != 3 { t.Fatal("bad") }
+func TestConstructGoto(t *testing.T) {
+	if flag() { goto done }
+done:
+	if f(1) != 2 { t.Fatal("bad") }
 }
 `,
-		"test_construct.py": `def test_ctx():
-    with opened():
-        assert f(1) == 2
+		"test_extents.py": `import pytest
 
-def test_call_and_ctx():
-    print("before")
-    with opened():
-        assert f(1) == 2
-`,
-		"var.test.ts": `import { test, expect } from "vitest";
-test("closure", () => {
-  let seen = 0;
-  const done = each(() => { seen = 1; });
-  expect(seen).toBe(1);
-});
+def test_variable_loop():
+    for x in rows():
+        assert x == 1
+
+@pytest.mark.parametrize("n", make_sizes())
+def test_declaration_rows(n):
+    assert n == 1
 `,
 	}
 	scanRevisions(t, files, files)
@@ -138,16 +138,16 @@ test("closure", () => {
 	wantExtents := map[string]int{
 		"call":        1,
 		"variable":    1,
-		"construct":   2,
+		"construct":   1,
 		"declaration": 1,
 	}
 	if !reflect.DeepEqual(r1.Run.Unknowns.Extents, wantExtents) {
 		t.Fatalf("unknown extents = %+v, want %+v (causes=%+v)", r1.Run.Unknowns.Extents, wantExtents, r1.Run.Unknowns.Causes)
 	}
-	if r1.Run.Unresolved != 5 {
-		t.Fatalf("unresolved = %d, want 5", r1.Run.Unresolved)
+	if r1.Run.Unresolved != 4 {
+		t.Fatalf("unresolved = %d, want 4", r1.Run.Unresolved)
 	}
-	if r1.Run.Unknowns.Causes["parse loss"] != 1 || r1.Run.Unknowns.Causes["captured assignment"] != 1 {
+	if r1.Run.Unknowns.Causes["a jump to a label"] != 1 || r1.Run.Unknowns.Causes["the rows of the test are not known"] != 1 {
 		t.Fatalf("unexpected causes: %+v", r1.Run.Unknowns.Causes)
 	}
 
@@ -161,17 +161,21 @@ test("closure", () => {
 	if err := json.Unmarshal(raw, &decoded); err != nil {
 		t.Fatal(err)
 	}
-	if _, hasComplete := decoded.Run["complete"]; hasComplete {
-		t.Fatal("JSON run still contains removed field 'complete'")
-	}
 	if _, hasUnknowns := decoded.Run["unknowns"]; !hasUnknowns {
 		t.Fatal("JSON run missing 'unknowns'")
 	}
 }
 
-func TestPathWitnessAssumedCallsInTextAndHTML(t *testing.T) {
-	files := map[string]string{
-		"rows_test.go": `package p
+func TestAssumedCallReturnInText(t *testing.T) {
+	const resolvedFetch = `package p
+import "os"
+func fetch() []string { return os.Args[1:] }
+`
+
+	t.Run("unresolved_iterable_withholds", func(t *testing.T) {
+		files := map[string]string{
+			"go.mod": "module example.com/p\n",
+			"rows_test.go": `package p
 import "testing"
 func TestRows(t *testing.T) {
 	setup("start")
@@ -181,20 +185,150 @@ func TestRows(t *testing.T) {
 	}
 }
 `,
-	}
-	r := lossScan(t, nil, files)
-	found := t621Findings(r)
-	if len(found) != 1 {
-		t.Fatalf("expected 1 T621 finding, got %d", len(found))
-	}
-	w := found[0].Witness
-	if w == nil || len(w.AssumedCalls) == 0 || w.AssumedCalls[0].Name != "setup" || w.AssumedCalls[0].Span.Line != 4 {
-		t.Fatalf("unexpected witness assumed calls: %+v", w)
-	}
+		}
+		r := lossScan(t, nil, files)
+		if _, ok := diagnosticsByTest(r)["TestRows"]; !ok {
+			t.Fatalf("expected TestRows to be discovered, diagnostics=%+v", r.Diagnostics)
+		}
+		facts, err := engine.InspectFacts(engine.Options{Workers: 1}, "rows_test.go::TestRows", "Loop", "")
+		if err != nil {
+			t.Fatalf("inspect TestRows: %v", err)
+		}
+		if len(facts.Entities) == 0 {
+			t.Fatalf("expected loop in TestRows to be discovered, got %+v", facts.Entities)
+		}
+		if found := t621Findings(r); len(found) != 0 {
+			t.Fatalf("expected unresolved fetch() to withhold T621, got %d findings", len(found))
+		}
+	})
 
-	var textBuf bytes.Buffer
-	writeText(&textBuf, r, false, nil)
-	if !strings.Contains(textBuf.String(), "assumes returns: setup (rows_test.go:4)") {
-		t.Fatalf("text output missing assumed calls:\n%s", textBuf.String())
+	t.Run("unresolved_setup_assumed_to_return", func(t *testing.T) {
+		files := map[string]string{
+			"go.mod":  "module example.com/p\n",
+			"prod.go": resolvedFetch,
+			"rows_test.go": `package p
+import "testing"
+func TestRows(t *testing.T) {
+	setup("start")
+	rows := fetch()
+	for _, row := range rows {
+		if row != "a" {
+			t.Fatal("mismatch")
+		}
+	}
+}
+`,
+		}
+		r := lossScan(t, nil, files)
+		found := t621Findings(r)
+		if len(found) != 1 {
+			t.Fatalf("expected 1 T621 finding after unresolved setup(), got %d", len(found))
+		}
+		hasSetup := false
+		for _, a := range found[0].Assumed {
+			if a.Name == "setup" && a.Span.Path == "rows_test.go" && a.Span.Line == 4 && a.Reason != "" {
+				hasSetup = true
+				break
+			}
+		}
+		if !hasSetup {
+			t.Fatalf("expected assumption for setup at rows_test.go:4 with non-empty reason, got %+v", found[0].Assumed)
+		}
+		var textBuf, explainBuf bytes.Buffer
+		writeText(&textBuf, r, false, nil)
+		if !strings.Contains(textBuf.String(), "thinmint explain "+found[0].ID) {
+			t.Fatalf("default text output missing explain hint for assumption-backed finding:\n%s", textBuf.String())
+		}
+		writeText(&explainBuf, r, true, nil)
+		if !strings.Contains(explainBuf.String(), "setup") || !strings.Contains(explainBuf.String(), "rows_test.go:4") {
+			t.Fatalf("explain text output missing assumed call:\n%s", explainBuf.String())
+		}
+	})
+
+	t.Run("resolved_setup_no_return_assumption", func(t *testing.T) {
+		files := map[string]string{
+			"go.mod":  "module example.com/p\n",
+			"prod.go": resolvedFetch,
+			"rows_test.go": `package p
+import "testing"
+func setup(s string) {}
+func TestRows(t *testing.T) {
+	setup("start")
+	rows := fetch()
+	for _, row := range rows {
+		if row != "a" {
+			t.Fatal("mismatch")
+		}
+	}
+}
+`,
+		}
+		r := lossScan(t, nil, files)
+		found := t621Findings(r)
+		if len(found) != 1 {
+			t.Fatalf("expected 1 T621 finding after resolved setup(), got %d", len(found))
+		}
+		for _, a := range found[0].Assumed {
+			if a.Name == "setup" {
+				t.Fatalf("resolved setup() should not appear in Assumed, got %+v", found[0].Assumed)
+			}
+		}
+	})
+}
+
+func TestAmbientMutationPreventsT622Bypass(t *testing.T) {
+	hasT622 := func(r *engine.Report) bool {
+		for _, g := range r.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID == "T622" {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	const prod = "def price(n):\n    return n + 1\n"
+	for name, tc := range map[string]struct {
+		body     string
+		wantT622 bool
+	}{
+		"pop_same_key_withholds": {
+			body:     "    os.environ.pop('CI', None)\n    if os.environ.get('CI'):\n        return\n    assert price(1) == 2\n",
+			wantT622: false,
+		},
+		"del_same_key_withholds": {
+			body:     "    del os.environ['CI']\n    if os.environ.get('CI'):\n        return\n    assert price(1) == 2\n",
+			wantT622: false,
+		},
+		"alias_pop_withholds": {
+			body:     "    env = os.environ\n    env.pop('CI', None)\n    if os.environ.get('CI'):\n        return\n    assert price(1) == 2\n",
+			wantT622: false,
+		},
+		"harmless_print_reports": {
+			body:     "    print('CI')\n    if os.environ.get('CI'):\n        return\n    assert price(1) == 2\n",
+			wantT622: true,
+		},
+		// os.unsetenv is unresolved (and does not mutate os.environ in-process):
+		// ambient stays True (verified in internal/engine/ambient_test.go), while
+		// T622 honestly withholds because checks_nothing_on is unknown for an
+		// unresolved call on os.
+		"unsetenv_withholds_via_unresolved_call": {
+			body:     "    os.unsetenv('CI')\n    if os.environ.get('CI'):\n        return\n    assert price(1) == 2\n",
+			wantT622: false,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := map[string]string{
+				"shop.py":       prod,
+				"test_price.py": "import os\nfrom shop import price\ndef test_price():\n" + tc.body,
+			}
+			r := lossScan(t, nil, files)
+			if _, ok := diagnosticsByTest(r)["test_price"]; !ok {
+				t.Fatalf("expected test_price to be discovered, diagnostics=%+v", r.Diagnostics)
+			}
+			if got := hasT622(r); got != tc.wantT622 {
+				t.Fatalf("%s: T622=%v, want %v (groups=%+v)", name, got, tc.wantT622, r.Groups)
+			}
+		})
 	}
 }

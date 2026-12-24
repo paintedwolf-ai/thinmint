@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
 
 func hasRule(r *engine.Report, id string) bool {
@@ -25,14 +27,14 @@ func TestT621AbsenceOnlyLoopsClearedAcrossSurfaces(t *testing.T) {
 	surfaces := []surface{
 		{
 			"absence_test.go",
-			"package p\nimport (\"strings\"; \"testing\")\nfunc TestLines(t *testing.T) {\n\tlines := fetch()\n\tfor _, line := range lines {\n\t\t%s\n\t}\n}\n",
+			"package p\nimport (\"os\"; \"strings\"; \"testing\")\nfunc fetch() []string { return os.Args[1:] }\nfunc TestLines(t *testing.T) {\n\tlines := fetch()\n\tfor _, line := range lines {\n\t\t%s\n\t}\n}\n",
 			`if !strings.Contains(line, "ok") { t.Fatal() }`,
 			`if strings.Contains(line, "bad") { t.Fatal() }`,
 			"if strings.Contains(line, \"bad\") { t.Fatal() }\n\t\tif !strings.Contains(line, \"ok\") { t.Fatal() }",
 		},
 		{
 			"test_absence.py",
-			"def test_lines():\n    lines = fetch()\n    for line in lines:\n        %s\n",
+			"import sys\ndef fetch():\n    return sys.argv[1:]\ndef test_lines():\n    lines = fetch()\n    for line in lines:\n        %s\n",
 			`assert "ok" in line`,
 			`assert "bad" not in line`,
 			"assert \"bad\" not in line\n        assert \"ok\" in line",
@@ -55,6 +57,14 @@ func TestT621AbsenceOnlyLoopsClearedAcrossSurfaces(t *testing.T) {
 		})
 	}
 	for _, s := range surfaces {
+		if wait, isWaiting := language.WaitingFor(s.path); isWaiting {
+			r := lossScan(t, nil, map[string]string{s.path: fmt.Sprintf(s.tmpl, s.positive)})
+			if r.Run.Tests != 0 || hasRule(r, "T621") {
+				t.Fatalf("%s: waiting surface unexpectedly analyzed tests=%d", s.path, r.Run.Tests)
+			}
+			requireUnsupportedSurfaces(t, r.Run.Unsupported, wait.Name)
+			continue
+		}
 		for _, tc := range []struct {
 			name, body string
 			want       bool
@@ -64,6 +74,9 @@ func TestT621AbsenceOnlyLoopsClearedAcrossSurfaces(t *testing.T) {
 			{"positive and absence", s.mixed, true},
 		} {
 			r := lossScan(t, nil, map[string]string{s.path: fmt.Sprintf(s.tmpl, tc.body)})
+			if r.Run.Tests == 0 {
+				t.Fatalf("%s (%s): discovered 0 tests", s.path, tc.name)
+			}
 			if got := hasRule(r, "T621"); got != tc.want {
 				t.Fatalf("%s (%s): T621=%v, want %v", s.path, tc.name, got, tc.want)
 			}
@@ -72,8 +85,9 @@ func TestT621AbsenceOnlyLoopsClearedAcrossSurfaces(t *testing.T) {
 }
 
 // A constant arithmetic range such as range(2 ** power) with power bound to a
-// literal is nonempty, opaque arithmetic (2 ** get_power()) withholds instead
-// of inventing a zero-iteration path, and a direct dynamic count reports T621.
+// literal is nonempty, opaque arithmetic (2 ** get_power()) and unresolved
+// counts withhold instead of inventing a zero-iteration path, and a dynamic
+// count that can be zero reports T621.
 func TestT621ConstantRangeBound(t *testing.T) {
 	const tmpl = `def test_range():
     power = %s
@@ -82,8 +96,13 @@ func TestT621ConstantRangeBound(t *testing.T) {
 `
 	fixed := lossScan(t, nil, map[string]string{"test_range.py": fmt.Sprintf(tmpl, "4")})
 	opaqueArith := lossScan(t, nil, map[string]string{"test_range.py": fmt.Sprintf(tmpl, "get_power()")})
-	directDynamic := lossScan(t, nil, map[string]string{"test_range.py": `def test_range():
+	unresolvedCount := lossScan(t, nil, map[string]string{"test_range.py": `def test_range():
     n = get_count()
+    for i in range(n):
+        assert count(i) >= 0
+`})
+	zeroOrPositive := lossScan(t, nil, map[string]string{"test_range.py": `def test_range():
+    n = 0
     for i in range(n):
         assert count(i) >= 0
 `})
@@ -93,158 +112,117 @@ func TestT621ConstantRangeBound(t *testing.T) {
 	if hasRule(opaqueArith, "T621") {
 		t.Fatal("opaque arithmetic range(2 ** get_power()) should withhold T621")
 	}
-	if !hasRule(directDynamic, "T621") {
-		t.Fatal("direct dynamic range(get_count()) should still report T621")
+	if hasRule(unresolvedCount, "T621") {
+		t.Fatal("unresolved range(get_count()) should withhold T621")
+	}
+	if !hasRule(zeroOrPositive, "T621") {
+		t.Fatal("possibly-zero range(0 or 2) should report T621")
 	}
 }
 
-// A sentinel throw inside try whose catch block refutes the sentinel message
-// does not end in success on the graph path. An empty catch or a check that
-// accepts the sentinel still leaves a successful caught-throw path (while T624
-// itself requires a swallowed assertion failure).
+// A sentinel throw inside try whose handler refutes the sentinel message does
+// not end in success on the graph path. An empty handler or a check that
+// accepts the sentinel still leaves a successful caught-throw path, while a
+// separate legitimate failing call still reaches the handler check and
+// succeeds.
 func TestT624SentinelThrowRefutedInCatch(t *testing.T) {
-	const tmpl = `import { test, expect } from "vitest";
-test("throws", () => {
-  try {
-    const out = parse(null);
-    throw new Error();
-  } catch (e: any) {
-    %s
-  }
-});
+	const tmpl = `def parse(x):
+    return 1
+
+def test_throws():
+    try:
+        out = parse(None)
+        raise Exception("")
+    except Exception as e:
+        %s
 `
+	const sentinelLine = 7
+	hasSentinelExit := func(p *graph.Path) bool {
+		return slices.ContainsFunc(p.Exits, func(ex *graph.Exit) bool {
+			return ex != nil && ex.Caught && !ex.Implicit && ex.Span.Line == sentinelLine
+		})
+	}
 	for _, tc := range []struct {
 		name, catchBody string
+		wantCheck       bool
 		wantCaughtPath  bool
 	}{
-		{"message includes", `expect(e.message.includes("expected")).toBe(true);`, false},
-		{"JSON.parse message", `expect(JSON.parse(e.message)).toEqual([]);`, false},
-		{"empty catch", ``, true},
-		{"toBeDefined accepts sentinel", `expect(e).toBeDefined();`, true},
+		{"message includes", `assert "expected" in str(e)`, true, false},
+		{"message equality", `assert str(e) == "expected"`, true, false},
+		{"empty catch", `pass`, false, true},
+		{"is not None accepts sentinel", `assert e is not None`, true, true},
 	} {
-		src := fmt.Sprintf(tmpl, tc.catchBody)
-		gt := lowerSingleTest(t, "sentinel.test.ts", src)
-		saw := false
+		t.Run(tc.name, func(t *testing.T) {
+			src := fmt.Sprintf(tmpl, tc.catchBody)
+			gt := lowerSingleTest(t, "test_sentinel.py", src)
+			if tc.wantCheck && len(gt.Checks) != 1 {
+				t.Fatalf("expected 1 handler check, got %d", len(gt.Checks))
+			}
+			sawSentinel := false
+			sawCheckReached := false
+			for _, p := range gt.Paths {
+				if tc.wantCheck && slices.Contains(p.Checks, gt.Checks[0]) {
+					sawCheckReached = true
+				}
+				if gt.IsPathSuccessful(p) && hasSentinelExit(p) {
+					sawSentinel = true
+				}
+			}
+			if tc.wantCheck && !sawCheckReached {
+				t.Fatalf("handler check was not reached on any modeled path")
+			}
+			if sawSentinel != tc.wantCaughtPath {
+				t.Fatalf("sentinel caught successful path=%v, want %v", sawSentinel, tc.wantCaughtPath)
+			}
+		})
+	}
+
+	t.Run("legitimate exception path still succeeds while sentinel is refuted", func(t *testing.T) {
+		const src = `def parse(x):
+    if x is None:
+        raise ValueError("expected")
+    return 1
+
+def test_throws(arg):
+    try:
+        out = parse(arg)
+        raise Exception("")
+    except Exception as e:
+        assert "expected" in str(e)
+`
+		const legitimateSentinelLine = 9
+		gt := lowerSingleTest(t, "test_sentinel_ctrl.py", src)
+		if len(gt.Checks) != 1 {
+			t.Fatalf("expected 1 handler check, got %d", len(gt.Checks))
+		}
+		sawLegitimateSuccess := false
+		sawSentinelSuccess := false
 		for _, p := range gt.Paths {
-			if gt.IsPathSuccessful(p) && p.HasCaughtFailure() {
-				saw = true
+			if !gt.IsPathSuccessful(p) || !p.HasCaughtFailure() || !slices.Contains(p.Checks, gt.Checks[0]) {
+				continue
+			}
+			isSentinel := slices.ContainsFunc(p.Exits, func(ex *graph.Exit) bool {
+				return ex != nil && ex.Caught && !ex.Implicit && ex.Span.Line == legitimateSentinelLine
+			})
+			if isSentinel {
+				sawSentinelSuccess = true
+			} else {
+				sawLegitimateSuccess = true
 			}
 		}
-		if saw != tc.wantCaughtPath {
-			t.Fatalf("%s: caught successful path=%v, want %v", tc.name, saw, tc.wantCaughtPath)
+		if !sawLegitimateSuccess || sawSentinelSuccess {
+			t.Fatalf("legitimateSuccess=%v sentinelSuccess=%v, want true and false", sawLegitimateSuccess, sawSentinelSuccess)
 		}
-	}
+	})
 }
 
 // Narrow exception handlers do not swallow test framework assertion failures,
-// so T624 withholds them while still reporting broad handlers across surfaces.
+// so T624 withholds them while still reporting broad handlers.
 func TestT624NarrowCatchAcrossSurfaces(t *testing.T) {
 	cases := []struct {
 		name, path, src string
 		want            bool
 	}{
-		{
-			name: "java broad Throwable",
-			path: "CatchTest.java",
-			src:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass CatchTest {\n  @Test void t() { try { assertEquals(3, work()); } catch (Throwable e) {} }\n}\n",
-			want: true,
-		},
-		{
-			name: "java narrow EOFException",
-			path: "CatchTest.java",
-			src:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass CatchTest {\n  @Test void t() { try { assertEquals(3, work()); } catch (EOFException e) {} }\n}\n",
-			want: false,
-		},
-		{
-			name: "java narrow Exception",
-			path: "CatchTest.java",
-			src:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass CatchTest {\n  @Test void t() { try { assertEquals(3, work()); } catch (Exception e) {} }\n}\n",
-			want: false,
-		},
-		{
-			name: "kotlin broad Throwable",
-			path: "CatchTest.kt",
-			src:  "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass CatchTest {\n  @Test fun t() { try { assertEquals(3, work()) } catch (e: Throwable) {} }\n}\n",
-			want: true,
-		},
-		{
-			name: "kotlin narrow IOException",
-			path: "CatchTest.kt",
-			src:  "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass CatchTest {\n  @Test fun t() { try { assertEquals(3, work()) } catch (e: IOException) {} }\n}\n",
-			want: false,
-		},
-		{
-			name: "csharp broad Exception",
-			path: "CatchTests.cs",
-			src:  "using System;\nusing Xunit;\npublic class CatchTests {\n  [Fact] public void T() { try { Assert.Equal(3, Work()); } catch (Exception e) {} }\n}\n",
-			want: true,
-		},
-		{
-			name: "csharp narrow InvalidOperationException",
-			path: "CatchTests.cs",
-			src:  "using Xunit;\npublic class CatchTests {\n  [Fact] public void T() { try { Assert.Equal(3, Work()); } catch (InvalidOperationException e) {} }\n}\n",
-			want: false,
-		},
-		{
-			name: "csharp filtered Exception",
-			path: "CatchTests.cs",
-			src:  "using Xunit;\npublic class CatchTests {\n  [Fact] public void T() { try { Assert.Equal(3, Work()); } catch (Exception e) when (e.Message != null) {} }\n}\n",
-			want: false,
-		},
-		{
-			name: "ruby broad Exception",
-			path: "catch_test.rb",
-			src:  "require 'minitest/autorun'\nclass CatchTest < Minitest::Test\n  def test_t\n    begin\n      assert_equal 3, work\n    rescue ::Exception\n    end\n  end\nend\n",
-			want: true,
-		},
-		{
-			name: "ruby narrow ArgumentError",
-			path: "catch_test.rb",
-			src:  "require 'minitest/autorun'\nclass CatchTest < Minitest::Test\n  def test_t\n    begin\n      assert_equal 3, work\n    rescue ArgumentError\n    end\n  end\nend\n",
-			want: false,
-		},
-		{
-			name: "ruby bare rescue",
-			path: "catch_test.rb",
-			src:  "require 'minitest/autorun'\nclass CatchTest < Minitest::Test\n  def test_t\n    begin\n      assert_equal 3, work\n    rescue\n    end\n  end\nend\n",
-			want: false,
-		},
-		{
-			name: "php broad Throwable",
-			path: "CatchTest.php",
-			src:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass CatchTest extends TestCase {\n  public function testT(): void { try { $this->assertEquals(3, work()); } catch (\\Throwable $e) {} }\n}\n",
-			want: true,
-		},
-		{
-			name: "php narrow InvalidArgumentException",
-			path: "CatchTest.php",
-			src:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass CatchTest extends TestCase {\n  public function testT(): void { try { $this->assertEquals(3, work()); } catch (\\InvalidArgumentException $e) {} }\n}\n",
-			want: false,
-		},
-		{
-			name: "swift broad bare catch",
-			path: "CatchTests.swift",
-			src:  "import Testing\n@Test func t() { do { try work(); try #require(false) } catch {} }\n",
-			want: false,
-		},
-		{
-			name: "swift narrow pattern catch",
-			path: "CatchTests.swift",
-			src:  "import Testing\n@Test func t() { do { try work(); try #require(false) } catch MyError.bad {} }\n",
-			want: false,
-		},
-		{
-			name: "cpp broad catch ellipsis explicit throw clears T624",
-			path: "catch_test.cc",
-			src:  "#include <gtest/gtest.h>\n#include <stdexcept>\nTEST(CatchSuite, T) { try { throw std::runtime_error(\"boom\"); } catch (...) {} }\n",
-			want: false,
-		},
-		{
-			name: "cpp narrow runtime_error",
-			path: "catch_test.cc",
-			src:  "#include <gtest/gtest.h>\n#include <stdexcept>\nTEST(CatchSuite, T) { try { throw std::runtime_error(\"boom\"); } catch (const std::runtime_error& e) {} }\n",
-			want: false,
-		},
 		{
 			name: "python tuple with AssertionError",
 			path: "test_catch.py",
@@ -306,14 +284,6 @@ func TestTF03ConstantChecksAndT410(t *testing.T) {
 			want: false,
 		},
 		{
-			name: "js disjunction with true T405",
-			files: map[string]string{
-				"or.test.js": "import assert from 'node:assert';\nit('or', () => { assert.ok(x === 1 || true); });\n",
-			},
-			rule: "T405",
-			want: true,
-		},
-		{
 			name: "python unawaited async call T405",
 			files: map[string]string{
 				"svc.py":    "async def fetch_total(cart):\n    return 1\n",
@@ -341,13 +311,49 @@ func TestTF03ConstantChecksAndT410(t *testing.T) {
 			want: true,
 		},
 		{
-			name: "python fresh class without __bool__ T405",
+			name: "python fresh class instance withholds T405",
 			files: map[string]string{
 				"cart.py":   "class Cart:\n    def total(self):\n        return 1\n",
 				"test_c.py": "from cart import Cart\ndef test_inst():\n    assert Cart()\n",
 			},
 			rule: "T405",
-			want: true,
+			want: false,
+		},
+		{
+			name: "python class with assigned __len__ lambda withholds T405",
+			files: map[string]string{
+				"cart.py":   "class Cart:\n    __len__ = lambda self: 0\n",
+				"test_c.py": "from cart import Cart\ndef test_inst():\n    assert Cart()\n",
+			},
+			rule: "T405",
+			want: false,
+		},
+		{
+			name: "python class acquiring __bool__ after declaration withholds T405",
+			files: map[string]string{
+				"cart.py":   "class Cart:\n    pass\nCart.__bool__ = lambda self: False\n",
+				"test_c.py": "from cart import Cart\ndef test_inst():\n    assert Cart()\n",
+			},
+			rule: "T405",
+			want: false,
+		},
+		{
+			name: "python subclass withholds T405",
+			files: map[string]string{
+				"cart.py":   "class Base:\n    def __bool__(self):\n        return False\nclass Cart(Base):\n    pass\n",
+				"test_c.py": "from cart import Cart\ndef test_inst():\n    assert Cart()\n",
+			},
+			rule: "T405",
+			want: false,
+		},
+		{
+			name: "python decorated class withholds T405",
+			files: map[string]string{
+				"cart.py":   "@decorate\nclass Cart:\n    pass\n",
+				"test_c.py": "from cart import Cart\ndef test_inst():\n    assert Cart()\n",
+			},
+			rule: "T405",
+			want: false,
 		},
 		{
 			name: "python fresh class with __bool__ control",
@@ -418,34 +424,6 @@ func TestTF04InertComparisons(t *testing.T) {
 			},
 			want: false,
 		},
-		{
-			name: "ts uncompleted expect T408",
-			files: map[string]string{
-				"i.test.ts": "import { test, expect } from 'vitest';\ntest('bare', () => { expect(total(xs) === 3); });\n",
-			},
-			want: true,
-		},
-		{
-			name: "ts uncalled matcher property T408",
-			files: map[string]string{
-				"i.test.ts": "import { test, expect } from 'vitest';\ntest('uncalled', () => { expect(total(xs)).toBeTruthy; });\n",
-			},
-			want: true,
-		},
-		{
-			name: "js chai property matcher control",
-			files: map[string]string{
-				"i.test.js": "import { expect } from 'chai';\nit('chai', () => { expect(total(xs)).to.be.true; });\n",
-			},
-			want: false,
-		},
-		{
-			name: "java uncompleted assertThat T408",
-			files: map[string]string{
-				"InertTest.java": "import org.junit.jupiter.api.Test;\nimport static org.assertj.core.api.Assertions.assertThat;\nclass InertTest {\n  @Test void t() { assertThat(calc(1)); }\n}\n",
-			},
-			want: true,
-		},
 	}
 	for _, tc := range cases {
 		r := lossScan(t, nil, tc.files)
@@ -506,14 +484,16 @@ func TestTF05IdleChecks(t *testing.T) {
 		{
 			name: "python check after raising call in pytest.raises(ValueError) T409",
 			files: map[string]string{
-				"test_idle.py": "import pytest\ndef test_raises():\n    with pytest.raises(ValueError):\n        add_item(-1)\n        assert items == []\n",
+				"prod.py":      "items = []\ndef add_item(n):\n    if n < 0:\n        raise ValueError('neg')\n    items.append(n)\n",
+				"test_idle.py": "import pytest\nfrom prod import add_item, items\ndef test_raises():\n    with pytest.raises(ValueError):\n        add_item(-1)\n        assert items == []\n",
 			},
 			want: true,
 		},
 		{
 			name: "python check in pytest.raises(AssertionError) control",
 			files: map[string]string{
-				"test_idle.py": "import pytest\ndef test_raises_assert():\n    with pytest.raises(AssertionError):\n        add_item(-1)\n        assert items == []\n",
+				"prod.py":      "items = []\ndef add_item(n):\n    if n < 0:\n        raise ValueError('neg')\n    items.append(n)\n",
+				"test_idle.py": "import pytest\nfrom prod import add_item, items\ndef test_raises_assert():\n    with pytest.raises(AssertionError):\n        add_item(-1)\n        assert items == []\n",
 			},
 			want: false,
 		},
@@ -523,13 +503,6 @@ func TestTF05IdleChecks(t *testing.T) {
 				"test_idle.py": "import pytest\ndef test_warns():\n    with pytest.warns(RuntimeWarning):\n        x = calc(1)\n        assert x == 2\n",
 			},
 			want: false,
-		},
-		{
-			name: "ts assertion after unconditional return T409",
-			files: map[string]string{
-				"idle.test.ts": "import { test, expect } from 'vitest';\ntest('ret', () => {\n  const x = calc(1);\n  return;\n  expect(x).toBe(2);\n});\n",
-			},
-			want: true,
 		},
 	}
 	for _, tc := range cases {

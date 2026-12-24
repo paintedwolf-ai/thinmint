@@ -32,6 +32,7 @@ rules:
   member.setters: []
   member.names: {}
   member.enter: ""
+  member.exit: ""
   member.private: ""
   member.accessor: none
   member.promotes: embedded

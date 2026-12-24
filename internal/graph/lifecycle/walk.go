@@ -56,7 +56,9 @@ func (e *engine) walkBranch(n syntax.Node, p place) {
 
 func (e *engine) walkClass(n syntax.Node, p place) {
 	s := e.class(n, p.scope)
-	e.mayRegister(n, e.roles(n, s))
+	if !inFunctionBody(n) {
+		e.mayRegister(n, e.roles(n, s))
+	}
 	inside := place{scope: s, mark: p.mark, parent: p.parent, direct: true}
 	for _, c := range s.family() {
 		inside.mark = inside.mark.and(c.mark)
@@ -100,7 +102,7 @@ func (e *engine) walkFunction(n syntax.Node, p place) {
 	roles := e.roles(n, p.scope)
 	i := slices.IndexFunc(roles, func(r role) bool { return r.registers("test") || r.registers("factory") })
 	if i < 0 {
-		if !e.mayRegister(n, roles) && !e.supposed(n, p.scope) {
+		if !inFunctionBody(n) && !e.mayRegister(n, roles) && !e.supposed(n, p.scope) {
 			e.unexplained(n, roles)
 		}
 		p.mark.unsure, p.direct = true, false
@@ -128,11 +130,37 @@ func (e *engine) unexplained(n syntax.Node, roles []role) {
 		return
 	}
 	for _, r := range open(roles) {
-		if r.id.Outcome == resolve.Definite {
+		if r.id.Outcome == resolve.Definite || e.isPropertyAccessor(r.at) {
 			continue // a function of the project's own registers nothing by itself
 		}
 		e.unclassified = append(e.unclassified, Unclassified{Declaration: n, At: r.at, Missing: r.id})
 	}
+}
+
+// isPropertyAccessor reports whether at is a Python property descriptor
+// decorator (@prop.setter / @prop.deleter / @prop.getter) on a resolved
+// @property declaration in the project.
+func (e *engine) isPropertyAccessor(at syntax.Node) bool {
+	if at.Kind() != syntax.Member {
+		return false
+	}
+	name := at.One(syntax.PartName).Name()
+	if name != "setter" && name != "deleter" && name != "getter" {
+		return false
+	}
+	id := e.Identity(at.One(syntax.PartObject))
+	if id.Outcome != resolve.Definite || !id.Decl.Valid() {
+		return false
+	}
+	for _, a := range id.Decl.All(syntax.PartAnnotations) {
+		if a.Kind() != syntax.Annotation {
+			continue
+		}
+		if e.Identity(a.One(syntax.PartValue)).FullName() == "builtins.property" {
+			return true
+		}
+	}
+	return false
 }
 
 // supposed keeps a declaration that would be a test by a convention if a name
@@ -157,7 +185,7 @@ func (e *engine) supposed(n syntax.Node, s *scope) bool {
 			}
 		}
 		if at.Valid() {
-			e.unclassified = append(e.unclassified, Unclassified{Declaration: n, At: at, Missing: missing})
+			e.unclassified = append(e.unclassified, Unclassified{Declaration: n, At: at, Missing: missing, Named: true})
 			return true
 		}
 	}

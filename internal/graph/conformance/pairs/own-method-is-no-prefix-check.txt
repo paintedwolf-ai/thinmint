@@ -2,8 +2,8 @@ obligation: "A method of a class in the project is that method, also when a text
 pairs:
 - surface: py
   rule: T405
-  positive: {expect: [match], waits: "after the switch: the type of what a function without a declared type gives"}
-  control: {expect: [clear], fails: LC07}
+  positive: {expect: [match], waits: "the type of what a function without a declared type gives"}
+  control: {expect: [clear]}
   unknown: {expect: [unknown]}
 -- py/positive/prod.py --
 def name():

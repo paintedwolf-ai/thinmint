@@ -8,67 +8,46 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: py
   rule: runs
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: js
   rule: runs
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: rb
   rule: runs
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: php
   rule: runs
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: cpp
   rule: runs
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
-- surface: swift
-  rule: runs
-  positive:
-    expect: [clear]
-    fails: LC07
-  control:
-    expect: [match]
-  unknown:
-    expect: [unknown]
-    fails: LC07
 -- java/positive/src/main/java/p/Prod.java --
 package p;
 public class Prod { public static int compute(int x) { return x + 1; } }
@@ -357,49 +336,3 @@ TEST(Other, Other) {}
 -- cpp/unknown/prod.h --
 #pragma once
 inline int compute(int x) { return x + 1; }
--- swift/positive/Sources/Shop/Prod.swift --
-public enum Prod { public static func compute(_ x: Int) -> Int { return x + 1 } }
--- swift/positive/Tests/ShopTests/ATests.swift --
-import Testing
-@testable import Shop
-@Suite(.enabled(if: false)) struct ATests {
-  @Test func a() {
-    #expect(Prod.compute(1) == 2)
-  }
-}
--- swift/positive/Tests/ShopTests/OtherTests.swift --
-import XCTest
-final class OtherTests: XCTestCase {
-  func testOther() {}
-}
--- swift/control/Sources/Shop/Prod.swift --
-public enum Prod { public static func compute(_ x: Int) -> Int { return x + 1 } }
--- swift/control/Tests/ShopTests/ATests.swift --
-import Testing
-@testable import Shop
-@Suite(.enabled(if: true)) struct ATests {
-  @Test func a() {
-    #expect(Prod.compute(1) == 2)
-  }
-}
--- swift/control/Tests/ShopTests/OtherTests.swift --
-import XCTest
-final class OtherTests: XCTestCase {
-  func testOther() {}
-}
--- swift/unknown/Sources/Shop/Prod.swift --
-public enum Prod { public static func compute(_ x: Int) -> Int { return x + 1 } }
--- swift/unknown/Tests/ShopTests/ATests.swift --
-import Testing
-@testable import Shop
-import VendorKit
-@Suite(.enabled(if: Slow.on)) struct ATests {
-  @Test func a() {
-    #expect(Prod.compute(1) == 2)
-  }
-}
--- swift/unknown/Tests/ShopTests/OtherTests.swift --
-import XCTest
-final class OtherTests: XCTestCase {
-  func testOther() {}
-}

@@ -2,7 +2,6 @@ package query
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 )
 
@@ -204,14 +203,8 @@ func TestTraceRuleSharedBudgetMatchesEval(t *testing.T) {
 	factFn := func(string, []any) Truth { return False }
 
 	evalRes := p.Eval("unit", roots, factFn)
-	evalExhausted := false
-	for _, d := range evalRes.Diagnostics {
-		if strings.Contains(d, "tuple budget exhausted") {
-			evalExhausted = true
-		}
-	}
-	if !evalExhausted {
-		t.Fatalf("expected Eval to exhaust shared rule budget, diagnostics=%v", evalRes.Diagnostics)
+	if len(evalRes.Cuts) != 1 || evalRes.Cuts[0].Limit != TupleBudget {
+		t.Fatalf("expected Eval to exhaust shared rule budget, cuts=%v", evalRes.Cuts)
 	}
 
 	traceRes, err := p.TraceRule("R1", "unit", roots, factFn)

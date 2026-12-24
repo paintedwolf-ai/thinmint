@@ -174,7 +174,7 @@ func TestLoweringSaysEveryWord(t *testing.T) {
 func asked() []string {
 	var out []string
 	for list, words := range engine.Registry().Choices {
-		if slices.Contains([]string{"OperatorKind", "CheckVariant", "QuantifierKind", "RegionKind", "ExitKind", "FlowKind", "UnknownExtent"}, list) {
+		if slices.Contains([]string{"OperatorKind", "CheckVariant", "QuantifierKind", "RegionKind", "ExitKind", "UnknownExtent"}, list) {
 			for _, w := range words {
 				out = append(out, list+" "+w)
 			}
@@ -223,8 +223,6 @@ func (w words) note(fact any) {
 		w.said["RegionKind "+f.Kind] = true
 	case *graph.Exit:
 		w.said["ExitKind "+f.Kind] = true
-	case *graph.FlowEdge:
-		w.said["FlowKind "+f.Kind] = true
 	case *graph.Unknown:
 		w.said["UnknownExtent "+map[graph.Extent]string{graph.CallExtent: "call", graph.VariableExtent: "variable", graph.ConstructExtent: "construct", graph.DeclarationExtent: "declaration"}[f.Extent]] = true
 	case *graph.Value:

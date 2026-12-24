@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
-	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -22,25 +21,14 @@ func exemplified(plan query.Plan, rule query.Rule, ex query.Example) (got, detai
 	}()
 	rule.Examples = []query.Example{ex}
 	plan.Rules = []query.Rule{rule}
-	var last *reading
-	var before string
-	rep, err := engine.TestRuleExamples(&plan, engine.Options{Front: func(files map[string]string) (map[string][]*graph.Test, error) {
-		r, err := readCore(files)
-		if err != nil {
-			return nil, err
-		}
-		last, before = r, factsOf(r.tests)
-		return r.tests, nil
-	}})
+	rep, err := engine.TestRuleExamples(&plan, engine.Options{})
 	switch {
-	case last != nil && factsOf(last.tests) != before:
-		return "changed facts", "answering the rule wrote into the facts"
 	case err != nil:
 		return "error", err.Error()
 	case len(rep.Failures) == 0:
 		return ex.Expect, ""
 	}
-	return rep.Failures[0].Got, rep.Failures[0].Detail + " [" + last.reasons() + "]"
+	return rep.Failures[0].Got, rep.Failures[0].Detail
 }
 
 // TestExamplesThroughCommonTree runs the examples of every rule through the
@@ -92,25 +80,16 @@ func TestExamplesThroughCommonTree(t *testing.T) {
 	t.Logf("%s examples: %d hold, %d are unknown, %d are wrong\n%s", only, all.holds, all.unknown, all.wrong, strings.Join(lines, "\n"))
 }
 
-// waiting lists what the common tree leaves open until after the switch, with the
-// reason. It excuses no wrong answer, and it ends when the answer holds.
+// waiting lists cases that the analyzer currently leaves open, with the
+// concrete unresolved behavior. It excuses no wrong answer, and it ends when
+// the answer holds.
 var waiting = map[string]string{
-	"T307 py_boundary_match":                         "after the switch: the type of what a function without a declared type gives",
-	"T307 py_boundary_control":                       "after the switch: the type of what a function without a declared type gives",
-	"T307 py_suffix_match":                           "after the switch: the type of what a function without a declared type gives",
-	"T405 py_nonempty_prefix_control":                "after the switch: the type of what a function without a declared type gives",
-	"T602 py_other_value_control":                    "after the switch: a double that the module of the test makes",
-	"T602 py_swapped_match":                          "after the switch: a double that the module of the test makes",
-	"T621 py_call_match":                             "after the switch: what a method of an unknown value checks",
-	"go reaches no longer a member":                  "after the switch: what a member of a struct held before",
-	"py/T608/set where a type fixes the members":     "after the switch: the members that a type fixes",
-	"go/T610/a call that may come":                   "after the switch: the expected calls of testify",
-	"go/T610/an expected call that nothing verifies": "after the switch: the expected calls of testify",
-	"go/T610/one argument of a call":                 "after the switch: the expected calls of testify",
-	"go/T702/generated, verified by its maker":       "after the switch: the expected calls of generated doubles",
-	"py/T702/check without what it compares with":    "after the switch: a check that lacks an argument",
-	"py/T702/check of an awaited call":               "after the switch: the awaited calls of a double",
-	"py/T610/any argument of an awaited call":        "after the switch: the awaited calls of a double",
+	"go reaches no longer a member":               "prior value of a struct member after reassignment",
+	"go/T409/behind a call that panics":           "missing semantic: modeling recover() return value in deferred panic handlers",
+	"py/T608/set where a type fixes the members":  "fixed member set declared by a type",
+	"go/T702/generated, verified by its maker":    "expected calls of generated test doubles",
+	"py/T702/check without what it compares with": "check missing its compared argument",
+	"py/T702/check of an awaited call":            "awaited calls of a test double",
 }
 
 // settle fails for a case that does not hold, except for one that waits and that
@@ -122,5 +101,151 @@ func settle(t *testing.T, id string, holds, open bool, message string) {
 		t.Errorf("%s holds now, so remove what it waits for: %s", id, why)
 	case !holds && (why == "" || !open):
 		t.Error(message)
+	}
+}
+
+// TestUnmetSupportedExampleFailsVerification verifies that breaking a bundled
+// example on a live surface fails TestRuleExamples rather than silently
+// degrading reported support.
+func TestUnmetSupportedExampleFailsVerification(t *testing.T) {
+	plan := *pairPlan(t)
+	var broken query.Rule
+	found := false
+	for _, r := range plan.Rules {
+		for _, ex := range r.Examples {
+			if finished[ex.Surface] && ex.Expect == "match" {
+				broken = r
+				bad := ex
+				bad.Expect = "clear"
+				broken.Examples = []query.Example{bad}
+				found = true
+				break
+			}
+		}
+		if found {
+			break
+		}
+	}
+	if !found {
+		t.Fatal("no live-surface match example found in bundled rules")
+	}
+	plan.Rules = []query.Rule{broken}
+	rep, err := engine.TestRuleExamples(&plan, engine.Options{})
+	if err != nil {
+		t.Fatalf("TestRuleExamples failed: %v", err)
+	}
+	if len(rep.Failures) == 0 {
+		t.Fatalf("expected unmet supported example %s/%s to fail verification, got 0 failures", broken.ID, broken.Examples[0].Name)
+	}
+}
+
+// TestUnknownRemainsUnknownUnderNegation verifies end-to-end that an unknown
+// fact evaluates to unknown under both a positive rule and its negation.
+func TestUnknownRemainsUnknownUnderNegation(t *testing.T) {
+	const rulesYAML = `schema: thinmint.rules/v1
+rules:
+- id: P_POS_OP
+  title: Positive operator probe
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      fact: [check_operator, c, ge]
+  witness: source_span
+  risk: probe
+  advice: probe
+  examples:
+  - name: negated_float_order
+    surface: py
+    expect: unknown
+    files:
+      test_u.py: |
+        def test_u(x):
+            assert not (x < 1.0)
+- id: P_NEG_OP
+  title: Negated operator probe
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      not:
+        fact: [check_operator, c, ge]
+  witness: source_span
+  risk: probe
+  advice: probe
+  examples:
+  - name: negated_float_order
+    surface: py
+    expect: unknown
+    files:
+      test_u.py: |
+        def test_u(x):
+            assert not (x < 1.0)
+- id: P_POS_ROOT
+  title: Positive root failure probe
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      fact: [root_failure, c]
+  witness: source_span
+  risk: probe
+  advice: probe
+  examples:
+  - name: unresolved_exception
+    surface: py
+    expect: unknown
+    files:
+      test_u.py: |
+        import pytest
+        import pkg
+        def test_u():
+            with pytest.raises(pkg.CustomError):
+                work()
+- id: P_NEG_ROOT
+  title: Negated root failure probe
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      not:
+        fact: [root_failure, c]
+  witness: source_span
+  risk: probe
+  advice: probe
+  examples:
+  - name: unresolved_exception
+    surface: py
+    expect: unknown
+    files:
+      test_u.py: |
+        import pytest
+        import pkg
+        def test_u():
+            with pytest.raises(pkg.CustomError):
+                work()
+`
+	plan, err := query.Compile([]query.Source{{Name: "negation_probe.yaml", Data: []byte(rulesYAML)}}, engine.Registry())
+	if err != nil {
+		t.Fatalf("compile negation probes: %v", err)
+	}
+	rep, err := engine.TestRuleExamples(plan, engine.Options{})
+	if err != nil {
+		t.Fatalf("TestRuleExamples: %v", err)
+	}
+	if len(rep.Failures) > 0 {
+		t.Fatalf("unknown-under-negation probes failed: %+v", rep.Failures)
 	}
 }

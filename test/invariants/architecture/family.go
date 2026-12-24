@@ -32,12 +32,12 @@ var allowedCheckFields = map[string]bool{
 
 var allowedTestFields = map[string]bool{
 	"DeclarationHash": true,
-	"ContextHash":     true,
 	"HasWrites":       true,
+	"Writes":          true,
 	"lost":            true,
+	"failed":          true,
 	"Framework":       true,
 	"ReasonSites":     true,
-	"ReasonShapes":    true,
 	"Span":            true,
 	"Name":            true,
 	"Lang":            true,
@@ -171,10 +171,6 @@ var Family = invariants.Family{
 		{
 			Name:  "package-boundaries",
 			Claim: "Each front-end package imports only the stages before it, and graph and query packages import neither each other nor the engine, so each can be read and tested without what uses it.",
-			Exempt: []invariants.Exemption{
-				{Key: "internal/graph:internal/graph/frameworks", Reason: "LC07: The fact model and its adapters share a package."},
-				{Key: "internal/graph:internal/graph/settlement", Reason: "LC07: The fact model and its adapters share a package."},
-			},
 			Anchors: []invariants.Anchor{
 				invariants.Package("internal/graph"),
 				invariants.Package("internal/query"),
@@ -384,22 +380,6 @@ var Family = invariants.Family{
 			Exempt: []invariants.Exemption{
 				{Key: "internal/docload/load.go:yaml:go.yaml.in/yaml/v4", Reason: "permanent: The shared document loader decodes YAML."},
 				{Key: "internal/docload/load.go:yaml:go.yaml.in/yaml/v4/plugin/loaderlimits", Reason: "permanent: The shared document loader limits the cost of decoding YAML."},
-				{Key: "internal/graph/adapter_cpp.go:treesitter:github.com/tree-sitter/tree-sitter-cpp/bindings/go", Reason: "LC07: The C++ adapter registers its language grammar until internal/syntax is the only parser."},
-				{Key: "internal/graph/adapter_csharp.go:treesitter:github.com/tree-sitter/tree-sitter-c-sharp/bindings/go", Reason: "LC07: The C# adapter registers its language grammar until internal/syntax is the only parser."},
-				{Key: "internal/graph/adapter_go.go:treesitter:github.com/tree-sitter/tree-sitter-go/bindings/go", Reason: "LC07: The Go adapter registers its language grammar until internal/syntax is the only parser."},
-				{Key: "internal/graph/adapter_java.go:treesitter:github.com/tree-sitter/tree-sitter-java/bindings/go", Reason: "LC07: The Java adapter registers its language grammar until internal/syntax is the only parser."},
-				{Key: "internal/graph/adapter_kotlin.go:treesitter:github.com/tree-sitter-grammars/tree-sitter-kotlin/bindings/go", Reason: "LC07: The Kotlin adapter registers its language grammar until internal/syntax is the only parser."},
-				{Key: "internal/graph/adapter_php.go:treesitter:github.com/tree-sitter/tree-sitter-php/bindings/go", Reason: "LC07: The PHP adapter registers its language grammar until internal/syntax is the only parser."},
-				{Key: "internal/graph/adapter_python.go:treesitter:github.com/tree-sitter/tree-sitter-python/bindings/go", Reason: "LC07: The Python adapter registers its language grammar until internal/syntax is the only parser."},
-				{Key: "internal/graph/adapter_ruby.go:treesitter:github.com/tree-sitter/tree-sitter-ruby/bindings/go", Reason: "LC07: The Ruby adapter registers its language grammar until internal/syntax is the only parser."},
-				{Key: "internal/graph/adapter_rust.go:treesitter:github.com/tree-sitter/tree-sitter-rust/bindings/go", Reason: "LC07: The Rust adapter registers its language grammar until internal/syntax is the only parser."},
-				{Key: "internal/graph/adapter_swift.go:treesitter:github.com/alex-pinkus/tree-sitter-swift/bindings/go", Reason: "LC07: The Swift adapter registers its language grammar until internal/syntax is the only parser."},
-				{Key: "internal/graph/adapter_web.go:treesitter:github.com/tree-sitter/tree-sitter-javascript/bindings/go", Reason: "LC07: The JavaScript adapter registers its language grammar until internal/syntax is the only parser."},
-				{Key: "internal/graph/adapter_web.go:treesitter:github.com/tree-sitter/tree-sitter-typescript/bindings/go", Reason: "LC07: The TypeScript adapter registers its language grammar until internal/syntax is the only parser."},
-				{Key: "internal/graph/parser.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "LC07: The shared parser wraps Tree-sitter nodes and trees until internal/syntax is the only parser."},
-				{Key: "internal/graph/settlement/go_settlement.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "LC07: Go settlement resolves syntax nodes for goroutines and channels until internal/syntax is the only parser."},
-				{Key: "internal/graph/settlement/go_sync_audit.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "LC07: The Go synchronization check inspects node boundaries until internal/syntax is the only parser."},
-				{Key: "internal/graph/settlement/web_promises.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "LC07: Promise settlement follows syntax nodes across web callbacks until internal/syntax is the only parser."},
 			},
 			Anchors: []invariants.Anchor{
 				invariants.Package("internal/graph"),

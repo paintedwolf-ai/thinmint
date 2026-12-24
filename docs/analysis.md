@@ -10,24 +10,67 @@
 ## Supported surfaces
 
 <!-- BEGIN GENERATED: thinmint languages --format markdown -->
-| Surface | Extensions | Frameworks | Declarations | Checks | Fatality | Setup scope | Declared rows | Branches and loops | Regions and exits | Value flow | Unknowns | Interactions | Receiver methods | Expected failures | Settlement | Snapshots | Tolerances | Ambient reads | Size projections | Auto-member doubles | Target patching | Universal quantifiers | Membership probes | Text boundaries |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Go (`go`) | `.go` | `go-testing`, `testify`, `testify-suite` | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported: no built-in Go mock framework table | supported | unsupported: root failure types not lowered on go | supported | unsupported: no snapshot conventions in go-testing, testify, testify-suite | supported | supported | supported | unsupported: no auto-member double conventions in go-testing, testify, testify-suite | unsupported: no target patching conventions on go | supported | supported | supported |
-| Python (`py`) | `.py` | `numpy`, `numpy-testing`, `pytest`, `pytest-fixtures`, `python-builtins`, `python-mock-patch`, `python-tempfile`, `python-warnings`, `unittest`, `unittest-mock` | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported: no detached execution conventions in numpy, numpy-testing, pytest, pytest-fixtures, python-builtins, python-mock-patch, python-tempfile, python-warnings, unittest, unittest-mock | unsupported: no snapshot conventions in numpy, numpy-testing, pytest, pytest-fixtures, python-builtins, python-mock-patch, python-tempfile, python-warnings, unittest, unittest-mock | supported | supported | supported | supported | supported | supported | supported | supported |
-| JavaScript (`js`) | `.js`, `.jsx`, `.mjs`, `.cjs` | `chai-assert`, `chai-expect`, `console`, `expect`, `expect-type`, `node-assert`, `tape`, `testing-library`, `unittest-mock`, `web-runners` | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported: no auto-member double conventions in chai-assert, chai-expect, console, expect, expect-type, node-assert, tape, testing-library, unittest-mock, web-runners | supported | supported | supported | supported |
-| TypeScript (`ts`) | `.ts`, `.mts`, `.cts` | `chai-assert`, `chai-expect`, `console`, `expect`, `expect-type`, `node-assert`, `tape`, `testing-library`, `unittest-mock`, `web-runners` | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported: no auto-member double conventions in chai-assert, chai-expect, console, expect, expect-type, node-assert, tape, testing-library, unittest-mock, web-runners | supported | supported | supported | supported |
-| TSX (`tsx`) | `.tsx` | `chai-assert`, `chai-expect`, `console`, `expect`, `expect-type`, `node-assert`, `tape`, `testing-library`, `unittest-mock`, `web-runners` | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported: no auto-member double conventions in chai-assert, chai-expect, console, expect, expect-type, node-assert, tape, testing-library, unittest-mock, web-runners | supported | supported | supported | supported |
-| Rust (`rs`) | `.rs` | `assert-matches`, `pretty-assertions`, `quickcheck`, `rust-assert`, `similar-asserts`, `unittest-mock` | supported | supported | supported | unsupported: standard #[test] functions have no built-in setup hook | unsupported: standard #[test] functions have no built-in parametrized row attribute | supported | supported | supported | supported | unsupported: no built-in Rust mock double setup | supported | supported | unsupported: no detached execution conventions in assert-matches, pretty-assertions, quickcheck, rust-assert, similar-asserts, unittest-mock | unsupported: no snapshot conventions in assert-matches, pretty-assertions, quickcheck, rust-assert, similar-asserts, unittest-mock | unsupported: no tolerance conventions in assert-matches, pretty-assertions, quickcheck, rust-assert, similar-asserts, unittest-mock | supported | supported | unsupported: no auto-member double conventions in assert-matches, pretty-assertions, quickcheck, rust-assert, similar-asserts, unittest-mock | unsupported: no target patching conventions on rs | supported | supported | supported |
-| Java (`java`) | `.java` | `assertj`, `hamcrest`, `junit4`, `junit5`, `mockito`, `testng`, `truth` | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported: root failure types not lowered on java | unsupported: no detached execution conventions in assertj, hamcrest, junit4, junit5, mockito, testng, truth | unsupported: no snapshot conventions in assertj, hamcrest, junit4, junit5, mockito, testng, truth | supported | supported | supported | unsupported: no auto-member double conventions in assertj, hamcrest, junit4, junit5, mockito, testng, truth | unsupported: no target patching conventions on java | unsupported: no universal quantifier hook registered on java | unsupported: no membership probe hook registered on java | unsupported: no text boundary hook registered on java |
-| Kotlin (`kt`) | `.kt` | `assertj`, `hamcrest`, `junit4`, `junit5`, `kotest`, `kotlin-test`, `mockito`, `truth` | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported: root failure types not lowered on kt | unsupported: no detached execution conventions in assertj, hamcrest, junit4, junit5, kotest, kotlin-test, mockito, truth | unsupported: no snapshot conventions in assertj, hamcrest, junit4, junit5, kotest, kotlin-test, mockito, truth | supported | supported | supported | unsupported: no auto-member double conventions in assertj, hamcrest, junit4, junit5, kotest, kotlin-test, mockito, truth | unsupported: no target patching conventions on kt | unsupported: no universal quantifier hook registered on kt | unsupported: no membership probe hook registered on kt | unsupported: no text boundary hook registered on kt |
-| C# (`cs`) | `.cs` | `fluentassertions`, `moq`, `mstest`, `nunit`, `shouldly`, `xunit` | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported: root failure types not lowered on cs | unsupported: no detached execution conventions in fluentassertions, moq, mstest, nunit, shouldly, xunit | unsupported: no snapshot conventions in fluentassertions, moq, mstest, nunit, shouldly, xunit | supported | supported | supported | unsupported: no auto-member double conventions in fluentassertions, moq, mstest, nunit, shouldly, xunit | unsupported: no target patching conventions on cs | unsupported: no universal quantifier hook registered on cs | unsupported: no membership probe hook registered on cs | unsupported: no text boundary hook registered on cs |
-| Ruby (`rb`) | `.rb` | `minitest`, `minitest-spec`, `rspec` | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported: root failure types not lowered on rb | unsupported: no detached execution conventions in minitest, minitest-spec, rspec | unsupported: no snapshot conventions in minitest, minitest-spec, rspec | supported | supported | supported | supported | unsupported: no target patching conventions on rb | unsupported: no universal quantifier hook registered on rb | unsupported: no membership probe hook registered on rb | unsupported: no text boundary hook registered on rb |
-| PHP (`php`) | `.php` | `pest`, `phpunit` | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported: root failure types not lowered on php | unsupported: no detached execution conventions in pest, phpunit | unsupported: pest snapshot layout (.pest/snapshots/) not modeled | supported | supported | supported | unsupported: no auto-member double conventions in pest, phpunit | unsupported: no target patching conventions on php | unsupported: no universal quantifier hook registered on php | unsupported: no membership probe hook registered on php | unsupported: no text boundary hook registered on php |
-| Swift (`swift`) | `.swift` | `swift-testing`, `xctest` | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported: no built-in Swift mock framework table | supported | unsupported: root failure types not lowered on swift | unsupported: no detached execution conventions in swift-testing, xctest | unsupported: no snapshot conventions in swift-testing, xctest | supported | unsupported: no ambient read convention registered on swift | supported | unsupported: no auto-member double conventions in swift-testing, xctest | unsupported: no target patching conventions on swift | unsupported: no universal quantifier hook registered on swift | unsupported: no membership probe hook registered on swift | unsupported: no text boundary hook registered on swift |
-| C++ (`cpp`) | `.cc`, `.cpp`, `.cxx`, `.h`, `.hpp`, `.hxx`, `.hh` | `catch2`, `doctest`, `gmock`, `gtest` | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | supported | unsupported: root failure types not lowered on cpp | unsupported: no detached execution conventions in catch2, doctest, gmock, gtest | unsupported: no snapshot conventions in catch2, doctest, gmock, gtest | supported | supported | supported | unsupported: no auto-member double conventions in catch2, doctest, gmock, gtest | unsupported: no target patching conventions on cpp | unsupported: no universal quantifier hook registered on cpp | unsupported: no membership probe hook registered on cpp | unsupported: no text boundary hook registered on cpp |
+| Language | Extensions | Frameworks | Status |
+| --- | --- | --- | --- |
+| Go (`go`) | `.go` | `go-builtin`, `go-bytes`, `go-cmp`, `go-error`, `go-errors`, `go-fmt`, `go-log`, `go-os`, `go-reflect`, `go-slices`, `go-strings`, `testify`, `testify-methods`, `testify-methods-require`, `testify-mock`, `testify-mock-values`, `testify-require`, `testify-suite`, `testing` | supported |
+| Python (`py`) | `.py` | `django`, `hypothesis`, `numpy`, `numpy-testing`, `pytest`, `pytest-mock`, `python`, `unittest`, `unittest-mock` | supported |
+| C# (`cs`) | `.cs` |  | not supported yet: answers for C# are not reviewed |
+| C++ (`cpp`) | `.cc`, `.cpp`, `.cxx`, `.c++`, `.h`, `.hh`, `.hpp`, `.hxx` |  | not supported yet: answers for C++ are not reviewed |
+| Java (`java`) | `.java` |  | not supported yet: answers for Java are not reviewed |
+| JavaScript (`js`) | `.js`, `.jsx`, `.mjs`, `.cjs` |  | not supported yet: answers for JavaScript are not reviewed |
+| Kotlin (`kt`) | `.kt`, `.kts` |  | not supported yet: answers for Kotlin are not reviewed |
+| PHP (`php`) | `.php` |  | not supported yet: names of the root and of namespaces are not joined yet |
+| Ruby (`rb`) | `.rb` |  | not supported yet: answers for Ruby are not reviewed |
+| Rust (`rs`) | `.rs` |  | not supported yet: answers for Rust are not reviewed |
+| TSX (`tsx`) | `.tsx` |  | not supported yet: answers for TSX are not reviewed |
+| TypeScript (`ts`) | `.ts`, `.mts`, `.cts` |  | not supported yet: answers for TypeScript are not reviewed |
+
+| Rule | Go | Python |
+| --- | --- | --- |
+| T306 Empty output passes | yes | yes |
+| T307 Unchanged argument | yes | yes |
+| T308 One response across cases | yes | yes |
+| T309 One answer across iterations | yes | yes |
+| T404 Reflexive equality | yes | yes |
+| T405 True constant | yes | yes |
+| T406 Identical alias comparison | yes | yes |
+| T408 Comparison cannot fail the test | yes | yes |
+| T409 Check runs on no successful path | yes | yes |
+| T501 A weaker assertion | yes | yes |
+| T502 Checks disappeared | yes | yes |
+| T503 New skip | yes | yes |
+| T504 Some checks disappeared | yes | yes |
+| T602 Mock echo | no: no modeled double configures a direct return value | yes |
+| T605 Copied oracle | yes | yes |
+| T606 Mirrored computation | yes | yes |
+| T608 Checked value comes from an unconfigured double | no: no modeled double creates unconfigured members automatically | yes |
+| T609 Subject is replaced by a double | no: no modeled patch operation replaces a binding | yes |
+| T612 Overwritten result | yes | yes |
+| T613 Unchecked write | yes | yes |
+| T614 Only the input is asserted | yes | yes |
+| T621 Checks depend on a nonempty iteration | yes | yes |
+| T622 Conditional bypass | yes | yes |
+| T623 A result can bypass its own equality check | yes | yes |
+| T624 Caught failure | no: no modeled check throws an exception | yes |
+| T625 Universal predicates accept an empty input | yes | yes |
+| T626 Any failure satisfies the expectation | yes | yes |
+| T633 Degenerate result | yes | yes |
+| T635 Tolerance admits a different answer | yes | yes |
+| T638 Iteration can stop before the expected items | no: no modeled truncating iterator | yes |
+| T648 Same argument passes every case | yes | yes |
+| T651 Expected result loses independence | yes | yes |
+| T652 New successful bypass | yes | yes |
+| T653 Lost distinction | yes | yes |
+| T654 Lost exact result | yes | yes |
+| T660 Lookup supplies its own positive cases | yes | yes |
+| T661 Membership in the iterated collection | yes | yes |
+| T681 Repeating one element satisfies the checks | yes | yes |
+| T701 Result and fields checked only by type | no: no modeled dynamic type check | yes |
+| T702 Only execution is checked | yes | yes |
+| T703 Strongest check is presence, type or size | yes | yes |
 <!-- END GENERATED: thinmint languages --format markdown -->
 
-Generated from registered adapters and framework tables with `thinmint languages --format markdown`. See [adapter registrations](../internal/graph/adapter.go), [file discovery](../internal/graph/parser.go), [declarations](../internal/graph/discover.go), [framework operands](../internal/graph/assert.go) and the [paired capability fixtures](../internal/graph/capability_matrix_test.go). Framework recognition is structural. A user-defined API with a familiar call shape can be ambiguous. All registered surfaces share the rule catalog. The facts available for individual constructs vary.
+Generated from registered language surfaces, framework tables, and bundled rule examples with `thinmint languages --format markdown`. See [language surfaces](../internal/language/language.go), [file index](../internal/index/index.go), [framework operands](../internal/frameworks/check_row.go), and [graph conformance](../internal/graph/conformance). Framework recognition is structural. A user-defined API with a familiar call shape can be ambiguous. All registered surfaces share the rule catalog. The facts available for individual constructs vary.
 
 ## Revision selection
 
@@ -42,7 +85,7 @@ Only files tracked by Git are read, including staged additions. Anything inside 
 Each named path has one of three outcomes:
 
 - **Analyzed.** At least one test file was read and parsed. Remaining gaps appear as warnings and unresolved tests.
-- **Nothing to analyze.** It is a file that is not a test file, for example `README.md` or production source, or a tracked directory without test files. It is mentioned on stderr. Test files are recognized by [language and name](../internal/graph/parser.go), so tests in a file with another name are not found.
+- **Nothing to analyze.** It is a file that holds no test declarations (for example `README.md` or production source), or a tracked directory without test files. It is mentioned on stderr. Test declarations are discovered from [language rules](../internal/language/language.go), [framework lifecycle tables](../internal/frameworks/tables/lifecycle), and runner configuration files rather than by filename alone.
 - **Not analyzed.** The path might hold tests that thinmint did not read. It is a test file or directory that is untracked, excluded, a symbolic link, in a submodule, missing from the work tree or too large. This also covers test files where syntax errors reach every test and directories whose only test files are untracked. The path and reason appear as a warning, on stderr and in `run.unanalyzed_paths`.
 
 A path that neither exists nor is tracked, or that lies outside the repository, is an invalid request.
@@ -54,7 +97,7 @@ A path that neither exists nor is tracked, or that lies outside the repository, 
 | Reason | Selection |
 | --- | --- |
 | moved | A unique, byte-identical whole file moved and its original path disappeared, or two files exchanged contents. An unchanged declaration that moved to another class or suite in its file also counts. |
-| modified | A paired declaration changed bytes or skip state. Python decorators and Rust test attributes participate. Formatting edits inside a declaration count. |
+| modified | A paired declaration changed bytes or skip state. Python decorators participate. Formatting edits inside a declaration count. |
 | ambiguous | Duplicate names, ambiguous file moves, a same-named test in a deleted file or parse loss prevent reliable pairing of an unmatched declaration. |
 | added | No corresponding base declaration was identified. A rename can appear as an addition. |
 | dependency | A recognized dependency changed on either side. Resolution is file-level, so this is a review lead. |
@@ -107,13 +150,9 @@ Go follows direct Testify assert and require package imports, including aliases.
 
 Python recognizes explicit imports of NumPy testing's assert_equal, assert_array_equal and assert_allclose with two positional operands. These checks retain their own comparison kinds. They cannot discharge a scalar equality obligation. A successful chained comparison uses the same middle value on both sides. An unknown context manager can suppress failure or supply an iterator, so the checks remain visible while whole-path conclusions stay unresolved.
 
-Rust reparses assertion operands without invoking the compiler. thinmint recognizes direct matches! checks on Ok, Err and Some with a wildcard or supported literal. It can follow one earlier, file-level macro_rules definition with a single arm forwarding up to 16 expression operands once each, in order, to assert, assert_eq or assert_ne. Token transformation, ambiguous bindings and repeated arguments remain opaque. Pattern checks establish syntax only, without resolving arbitrary variant definitions.
+**Caught assertions and handler compatibility.** Path construction synthesizes a throw exit from a check only when the check's default failure behavior is explicitly grounded as throwing (`failure_mode: throw` in the framework table, or native Python `assert`). Recording-only checks under default framework behavior—such as Go `testing` and Testify—never synthesize a caught throw; explicit `throw`/`raise` statements do. A handler intercepts a throw only when the handler type is proven compatible with the thrown type (for example, Python's built-in exception hierarchy proves `except ValueError:` does not catch `AssertionError`); unresolved or dynamic exception types record a handler unknown and never claim a caught assertion.
 
-See [web assertion bindings](web.md) for JavaScript, TypeScript and TSX.
-
-**Caught assertions and handler compatibility.** Path construction synthesizes a throw exit from a check only when the check's default failure behavior is explicitly grounded as throwing (`failure_mode: throw` in the framework table, or native Python/Java `assert`). Recording-only checks under default framework behavior—such as GoogleTest `EXPECT_*`/`ASSERT_*` (`throw_on_failure` defaults to `false`), XCTest `XCTAssert*`, Swift Testing `#expect`, Catch2/doctest `CHECK*`, Go `testing`/Testify, and `tape`—never synthesize a caught throw; explicit `throw`/`raise` statements do. Some assertions record the failure and then throw (`failure_mode: record_throw`): NUnit, `XCTUnwrap`, Swift Testing `#require` and Catch2/doctest `REQUIRE*`. A handler that catches the exception does not rescue the test, so these never synthesize a caught throw either. A `try`/`do` handler intercepts a throw only when the handler is conservatively proven compatible (broad or assertion-matching); narrow handlers such as Python `except ValueError:` record a `narrow exception handler` construct unknown and never claim a caught assertion.
-
-**Tolerances.** An approximate equality keeps its actual value, expected value and tolerance, and the unit of the tolerance. The unit is a distance, a percentage of the expected value (RSpec `percent_of`, NUnit `.Percent`) or a number of decimal places (xUnit `Assert.Equal(double, double, int)`). Framework tables name the unit with `labels` for named arguments and `trailing` for overloads that differ by argument type. thinmint reads that type from literals and from declarations in the same file. When neither establishes the overload, the check is unmodeled rather than exact. A tolerance that is not a numeric literal leaves the width unknown. ULP and time-unit tolerances, custom comparers, rounding modes, negated tolerances and `Approx` from Catch2 and doctest are also unknown.
+**Tolerances.** An approximate equality keeps its actual value, expected value and tolerance, and the unit of the tolerance. Framework tables name the unit with `labels` for named arguments and `trailing` for overloads that differ by argument type. thinmint reads that type from literals and from declarations in the same file. When neither establishes the overload, the check is unmodeled rather than exact. A tolerance that is not a numeric literal leaves the width unknown. ULP and time-unit tolerances, custom comparers, rounding modes and negated tolerances are also unknown.
 
 ## Local evidence after opaque setup
 
@@ -138,11 +177,11 @@ For ordinary Python iteration, thinmint carries bounds through a directly observ
 
 ## Repeated evidence
 
-[Text and offline HTML](../internal/engine/review.go) show one explanation for findings on the same evaluated binding with the same scope, risk, severity and observation status. A concrete replacement takes precedence over a location alone. The other finding IDs remain visible. Use explain with any individual ID for the corresponding proof. A separately evaluated call with identical spelling has its own binding.
+[Text output](../internal/engine/review.go) shows one explanation for findings on the same evaluated binding with the same scope, risk, severity and observation status. A concrete replacement takes precedence over a location alone. When a finding relies on assumptions, text output prints the `thinmint explain FINDING_ID` command; for any finding's ID, inspect `--format json`, then pass that ID to `thinmint explain` for the corresponding proof. A separately evaluated call with identical spelling has its own binding.
 
-When an iteration counterexample and a zero-iteration bypass concern the same single loop at the same priority, text and HTML lead with the counterexample. The bypass remains available under it. Selecting just the bypass rule still shows the bypass on its own.
+When an iteration counterexample and a zero-iteration bypass concern the same single loop at the same priority, text output leads with the counterexample. The bypass remains available under it. Selecting just the bypass rule still shows the bypass on its own.
 
-JSON, JSONL and SARIF keep every finding. The optional binding token is meaningful within its declaration group and scan only. Missing or ambiguous bindings stay separate. Filtering happens before display grouping.
+JSON, SARIF and Markdown keep every finding. The optional binding token is meaningful within its declaration group and scan only. Missing or ambiguous bindings stay separate. Filtering happens before display grouping.
 
 ## When a branch can skip a check
 
@@ -150,4 +189,4 @@ T622 requires two successful paths. One executes a check and the other passes wi
 
 The condition must read a result that the test obtained, or an environment value such as `os.environ.get("CI")`. A wrong result can then turn the checks off, or a run can skip them and still report a pass. A condition on anything else, such as a module constant, usually says where the test applies. T622 also stays quiet when the condition reads both sides of the comparison it guards, because skipping the check may mean that they matched.
 
-T621 covers zero iterations separately. For Python and Go it needs a source that can be empty for certain, such as the arguments that a program is started with. A loop over what nothing in the project describes is unknown. For Rust, thinmint tracks named local arrays and strings through supported iterator views such as `.iter().copied()` and `.chars()`. Module constants and statics with unavailable contents and opaque methods with unmodeled range selections cannot establish an empty iteration.
+T621 covers zero iterations separately. For Python and Go it needs a source that can be empty for certain, such as the arguments that a program is started with. A loop over what nothing in the project describes is unknown.

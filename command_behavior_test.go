@@ -1,18 +1,17 @@
 package main
 
 import (
-	"github.com/paintedwolf-ai/thinmint/internal/cli"
-	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
-	"github.com/paintedwolf-ai/thinmint/test/invariants/cliinterface"
-
 	"encoding/json"
 	"fmt"
-	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/cli"
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/test/invariants/cliinterface"
 )
 
 const weakDualSameRulePy = `def compute():
@@ -28,9 +27,7 @@ def test_second_tautology():
 `
 
 const targetProdPy = `def totals(n):
-    if n > 0:
-        return [1, 2]
-    return [3, 4]
+    return [n, n + 1]
 `
 
 const targetExamplesPy = `from prod import totals
@@ -196,7 +193,7 @@ func TestCommandBehavior(t *testing.T) {
 		for _, rule := range plan.Rules {
 			bundled[rule.ID] = true
 		}
-		cmd := exec.Command(bin, "scan", "--format", "json")
+		cmd := exec.Command(bin, "scan", "--format", "json", "--severity", "low")
 		cmd.Dir = dir
 		raw, err := cmd.Output()
 		if err != nil {
@@ -325,15 +322,19 @@ func TestApprovedCommands(t *testing.T) {
 	// or swapped command handlers fail even if listed in cli.Commands and --help.
 	plan := bundledPlanForTests(t)
 	fwSet := frameworks.Builtin()
+	support, err := engine.MeasureSupport(plan, fwSet)
+	if err != nil {
+		t.Fatalf("engine.MeasureSupport failed: %v", err)
+	}
 	wantProbe := CommandProbeExpectations{
-		LanguagesMarkdown: graph.CapabilityMatrixMarkdown(fwSet),
+		LanguagesMarkdown: support.Markdown(),
 		CatalogDigest:     plan.Digest,
 	}
 	if len(plan.Predicates) > 0 {
 		wantProbe.SamplePredicate = plan.Predicates[0].Name
 	}
-	if len(fwSet.Tables) > 0 {
-		wantProbe.SampleFramework = fwSet.Tables[0].Framework
+	if tables := fwSet.Tables(); len(tables) > 0 {
+		wantProbe.SampleFramework = tables[0].Framework
 	}
 	probeDir := initGitFixture(t, map[string]string{
 		"prod.py":        targetProdPy,

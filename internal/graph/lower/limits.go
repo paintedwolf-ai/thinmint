@@ -43,7 +43,7 @@ func (w *state) unknown(u unknown) {
 	}
 	if u.mayExit {
 		w.reports(u)
-		w.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, u.at, nil)
+		w.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}, call: u.call}, u.at, nil)
 	}
 	if u.jumps {
 		w.now.paths = slices.Clone(w.now.paths)
@@ -63,8 +63,13 @@ func (w *ways) tell(u unknown) bool {
 		panic(fmt.Sprintf("an unknown without a reason at %s, a %s", u.at.Tree().Path(), u.at.Kind())) // the test is then lost, with this message
 	}
 	out := &graph.Unknown{Reason: u.reason, Site: w.span(u.at), Extent: u.extent, Call: u.call, MayCheck: u.mayCheck, MayExit: u.mayExit, Jumps: u.jumps, MayReplace: u.replaces, OfPath: u.ofPath}
+	seen := make(map[*graph.Value]bool, len(u.reach))
 	for _, v := range u.reach {
-		if v != nil && w.about[v].literal == nil && !w.about[v].handed && !slices.Contains(out.Reach, v) {
+		if v == nil || seen[v] {
+			continue
+		}
+		seen[v] = true
+		if a := w.about[v]; a.literal == nil && !a.handed {
 			out.Reach = append(out.Reach, v)
 		}
 	}
@@ -104,7 +109,7 @@ func (w *ways) limit(reason string) {
 // overBudget reports whether the test has exceeded its work budget and records
 // the named work limit once.
 func (w *ways) overBudget() bool {
-	if w.cost.Work > w.budget {
+	if w.budget > 0 && w.cost.Work > w.budget {
 		w.limit(workLimit)
 		return true
 	}

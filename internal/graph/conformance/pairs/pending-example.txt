@@ -6,10 +6,8 @@ pairs:
     expect: [clear]
   control:
     expect: [match]
-    fails: LC07
   unknown:
     expect: [unknown]
-    fails: LC07
 -- rb/positive/prod.rb --
 def compute(x)
   x + 1

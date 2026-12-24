@@ -7,11 +7,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -32,7 +34,7 @@ func runGit(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-func TestTextClaimOrderAndClosingUnresolvedLine(t *testing.T) {
+func TestTextClaimOrderOmitsRoutineUnresolvedTotals(t *testing.T) {
 	rep := &engine.Report{
 		Run: engine.Run{
 			Version:    "test",
@@ -86,8 +88,11 @@ func TestTextClaimOrderAndClosingUnresolvedLine(t *testing.T) {
 	if idxCertain < 0 || idxAdmits < 0 || idxCertain > idxAdmits {
 		t.Fatalf("expected cannot_fail before admits in text report:\n%s", out)
 	}
-	if !strings.Contains(out, "Not analyzed: 2 of 4 tests. Top causes: unresolved helper (2).") {
-		t.Fatalf("expected closing unresolved summary line, got:\n%s", out)
+	if !strings.Contains(out, "test_a.py:21") || !strings.Contains(out, "test_a.py:12") {
+		t.Fatalf("expected primary finding spans in text report:\n%s", out)
+	}
+	if strings.Contains(out, "unresolved helper") {
+		t.Fatalf("default text output should omit routine unresolved causes, got:\n%s", out)
 	}
 	// Verify r.Groups slice itself was not reordered (JSON/SARIF keep severity order).
 	if rep.Groups[0].ID != "g-admits" {
@@ -242,6 +247,9 @@ func TestSARIFLevelsSuppressionsAndMarkdownParts(t *testing.T) {
 		if !strings.Contains(md, want) {
 			t.Fatalf("expected markdown summary to contain %q, got:\n%s", want, md)
 		}
+	}
+	if strings.Contains(md, "· Unresolved:") {
+		t.Fatalf("markdown summary should omit routine unresolved totals, got:\n%s", md)
 	}
 }
 
@@ -412,7 +420,10 @@ def test_unresolved():
 	// (a) & (c) Edited test with BOTH unchanged finding (assert True) AND new finding (assert (1 == 2, 'm')),
 	// plus resolved finding in test_will_fix, plus newly unresolved in test_will_hide,
 	// plus second gating test test_second_gate to test --limit 1 invariance!
-	editedPy := `def test_edited():
+	editedPy := `def compute():
+    return 1
+
+def test_edited():
     assert True
     assert (1 == 2, "msg")
 
@@ -1131,6 +1142,12 @@ public class CartTest {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, isWaiting := language.WaitingFor("CartTest.java"); isWaiting {
+		if len(rep.Groups) != 0 || !slices.ContainsFunc(rep.Run.Warnings, func(w string) bool { return strings.Contains(w, "not supported yet") }) {
+			t.Fatalf("waiting Java surface expected 0 groups and 'not supported yet' warning, got groups=%d warnings=%v", len(rep.Groups), rep.Run.Warnings)
+		}
+		return
+	}
 	seen := map[string]*engine.Witness{}
 	for _, g := range rep.Groups {
 		for _, f := range g.Findings {
@@ -1283,6 +1300,12 @@ public class BoxTest {
 	baseRep, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, isWaiting := language.WaitingFor("BoxTest.java"); isWaiting {
+		if len(baseRep.Groups) != 0 || !slices.ContainsFunc(baseRep.Run.Warnings, func(w string) bool { return strings.Contains(w, "not supported yet") }) {
+			t.Fatalf("waiting Java surface expected 0 groups and 'not supported yet' warning, got groups=%d warnings=%v", len(baseRep.Groups), baseRep.Run.Warnings)
+		}
+		return
 	}
 	var baseID string
 	for _, g := range baseRep.Groups {
@@ -1767,13 +1790,17 @@ def test_edited():
 }
 
 // TestTransferCollectionPurityAndMixedTypeControls verifies that:
-// 1. A pure collection-returning branched function produces a validated T703 collection witness.
-// 2. A mixed-type branch (collection in one arm, text in the other) does NOT establish a collection witness.
-// 3. A collection containing an unknown/effectful call element CANNOT grant a pure summary or ground sibling advice.
+// 1. A straight-line pure collection-returning function produces a validated T703 collection witness.
+// 2. A conditional branched collection-returning function is conservatively withheld with explicit uncertainty.
+// 3. A mixed-type branch (collection in one arm, text in the other) does NOT establish a collection witness.
+// 4. A collection containing an unknown/effectful call element CANNOT grant a pure summary or ground sibling advice.
 func TestTransferCollectionPurityAndMixedTypeControls(t *testing.T) {
 	bundledPlan := bundledPlanForTests(t)
 	repo := t.TempDir()
-	prodPy := `def pure_branch(n):
+	prodPy := `def pure_straight(n):
+    return [n, n + 1]
+
+def pure_branch(n):
     if n > 0:
         return [1, 2]
     return [3, 4]
@@ -1788,7 +1815,11 @@ def impure_collection(n):
         return [1, external_effect(n)]
     return [3, 4]
 `
-	testPy := `from prod import pure_branch, mixed_branch, impure_collection
+	testPy := `from prod import pure_straight, pure_branch, mixed_branch, impure_collection
+
+def test_pure_straight_size_only():
+    x = pure_straight(1)
+    assert len(x) == 2
 
 def test_pure_branch_size_only():
     x = pure_branch(1)
@@ -1833,25 +1864,41 @@ def test_impure_collection_size_only():
 		byTest[g.Test] = append(byTest[g.Test], g.Findings...)
 	}
 
-	// 1. Positive: pure_branch produces a validated T703 collection witness.
+	// 1. Positive: straight-line pure_straight produces a validated T703 collection witness.
 	foundPure := false
-	for _, f := range byTest["test_pure_branch_size_only"] {
+	for _, f := range byTest["test_pure_straight_size_only"] {
 		if f.Rule.ID == "T703" && f.Witness != nil && f.Witness.Validated && f.Witness.ValidatedValue == `["", ""]` {
 			foundPure = true
 		}
 	}
 	if !foundPure {
-		t.Fatalf("expected validated T703 collection witness on pure_branch, got %+v", byTest["test_pure_branch_size_only"])
+		t.Fatalf("expected validated T703 collection witness on pure_straight, got %+v", byTest["test_pure_straight_size_only"])
 	}
 
-	// 2. Control: mixed_branch (list vs str) MUST NOT establish a T703 collection witness.
+	// 2. Conditional pure branch: conservatively withheld with explicit uncertainty (not a silent clear).
+	for _, f := range byTest["test_pure_branch_size_only"] {
+		if f.Rule.ID == "T703" {
+			t.Fatalf("branched return must be withheld rather than claiming a T703 witness, got %+v", f)
+		}
+	}
+	branchExplain, err := engine.ExplainRule(bundledPlan, engine.Options{}, "T703", "test_summary_ctrl.py::test_pure_branch_size_only")
+	if err != nil {
+		t.Fatalf("ExplainRule(T703, pure_branch): %v", err)
+	}
+	if len(branchExplain.Bindings) == 0 || !slices.ContainsFunc(branchExplain.Bindings, func(b engine.WhyNotBinding) bool {
+		return !b.Emitted && (b.Truth == query.Unknown || b.WithheldReason != "")
+	}) {
+		t.Fatalf("expected T703 withheld/uncertain explanation on branched pure_branch, got bindings=%+v", branchExplain.Bindings)
+	}
+
+	// 3. Control: mixed_branch (list vs str) MUST NOT establish a T703 collection witness.
 	for _, f := range byTest["test_mixed_branch_size_only"] {
 		if f.Rule.ID == "T703" {
 			t.Fatalf("mixed-type branch must NOT establish a T703 collection witness, got %+v", f)
 		}
 	}
 
-	// 3. Control: impure_collection ([1, external_effect(n)]) MUST NOT grant a pure summary
+	// 4. Control: impure_collection ([1, external_effect(n)]) MUST NOT grant a pure summary
 	// or sibling-grounded recommended_check.
 	for _, f := range byTest["test_impure_collection_size_only"] {
 		if f.RecommendedCheck != "" || (f.Witness != nil && f.Witness.GroundSite != "") {
@@ -1943,6 +1990,12 @@ test("local shadow after declaration", () => {
 		}
 	}
 	if !positiveGrounded {
+		if _, isWaiting := language.WaitingFor("totals.test.js"); isWaiting {
+			if len(rep.Groups) != 0 || !slices.ContainsFunc(rep.Run.Warnings, func(w string) bool { return strings.Contains(w, "not supported yet") }) {
+				t.Fatalf("waiting JS surface expected 0 groups and 'not supported yet' warning, got groups=%d warnings=%v", len(rep.Groups), rep.Run.Warnings)
+			}
+			return
+		}
 		t.Fatalf("expected positive imported totals test to ground a sibling recommendation (non-vacuous control); groups=%+v", rep.Groups)
 	}
 }

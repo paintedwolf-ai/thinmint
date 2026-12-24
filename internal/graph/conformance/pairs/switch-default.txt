@@ -8,7 +8,6 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 -- go/positive/a_test.go --
 package p
 

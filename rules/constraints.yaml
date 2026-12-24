@@ -421,41 +421,6 @@ rules:
             $this->assertStringContainsString('ed!', Prod::tag('red'));
           }
         }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: Tests/ShopTests/TextTests.swift:5
-    witness_type: "text"
-    witness_value: "red"
-    files:
-      Sources/Shop/Prod.swift: |
-        public enum Prod {
-          public static func tag(_ x: String) -> String { return "red!" }
-        }
-      Tests/ShopTests/TextTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class TextTests: XCTestCase {
-          func testUnchanged() {
-            XCTAssertTrue(Prod.tag("red").contains("re"))
-          }
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      Sources/Shop/Prod.swift: |
-        public enum Prod {
-          public static func tag(_ x: String) -> String { return "red!" }
-        }
-      Tests/ShopTests/TextTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class TextTests: XCTestCase {
-          func testTransformed() {
-            XCTAssertTrue(Prod.tag("red").contains("ed!"))
-          }
-        }
   - name: cpp_match
     surface: cpp
     expect: match
@@ -495,7 +460,7 @@ rules:
     witness_value: "old a"
     files:
       prod.py: |
-        def normalize(text):
+        def normalize(text: str) -> str:
             return text.strip()
       test_edge.py: |
         from prod import normalize
@@ -506,7 +471,7 @@ rules:
     expect: clear
     files:
       prod.py: |
-        def normalize(text):
+        def normalize(text: str) -> str:
             return text.strip()
       test_edge.py: |
         from prod import normalize
@@ -707,7 +672,7 @@ rules:
     expect: match
     files:
       prod.py: |
-        def tag(text):
+        def tag(text: str) -> str:
             return str(text + "!")
       test_t307.py: |
         from prod import tag
@@ -1146,44 +1111,6 @@ rules:
             $x = Prod::bump(1);
             $this->assertGreaterThan(1, $x);
             $this->assertEquals(2, $x);
-          }
-        }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: Tests/ShopTests/NumTests.swift:5
-    witness_type: "number"
-    witness_value: "2"
-    files:
-      Sources/Shop/Prod.swift: |
-        public enum Prod {
-          public static func bump(_ n: Int) -> Int { return n + 1 }
-        }
-      Tests/ShopTests/NumTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class NumTests: XCTestCase {
-          func testDeg() {
-            let x = Prod.bump(1)
-            XCTAssertGreaterThan(x, 1)
-          }
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      Sources/Shop/Prod.swift: |
-        public enum Prod {
-          public static func bump(_ n: Int) -> Int { return n + 1 }
-        }
-      Tests/ShopTests/NumTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class NumTests: XCTestCase {
-          func testExact() {
-            let x = Prod.bump(1)
-            XCTAssertGreaterThan(x, 1)
-            XCTAssertEqual(x, 2)
           }
         }
   - name: cpp_match
@@ -1688,63 +1615,5 @@ rules:
             [Fact] public void Price() {
                 double tolerance = Settings.Tolerance();
                 Assert.Equal(1.2, Calc.Price(1.0, 0.2), tolerance);
-            }
-        }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: Tests/ShopTests/CalcTests.swift:6
-    witness_type: "paired_slice"
-    witness_value: "XCTAssertEqual(calc.price(100.0, 0.2), 120.0, accuracy: 50.0)"
-    files:
-      Sources/Shop/Calc.swift: |
-        public final class Calc {
-            public init() {}
-            public func price(_ amount: Double, _ rate: Double) -> Double { return amount * (1 + rate) }
-        }
-      Tests/ShopTests/CalcTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class CalcTests: XCTestCase {
-            func testPrice() {
-                let calc = Calc()
-                XCTAssertEqual(calc.price(100.0, 0.2), 120.0, accuracy: 50.0)
-            }
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      Sources/Shop/Calc.swift: |
-        public final class Calc {
-            public init() {}
-            public func price(_ amount: Double, _ rate: Double) -> Double { return amount * (1 + rate) }
-        }
-      Tests/ShopTests/CalcTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class CalcTests: XCTestCase {
-            func testPrice() {
-                let calc = Calc()
-                XCTAssertEqual(calc.price(100.0, 0.2), 120.0, accuracy: 5.0)
-            }
-        }
-  - name: swift_unknown
-    surface: swift
-    expect: unknown
-    files:
-      Sources/Shop/Calc.swift: |
-        public final class Calc {
-            public init() {}
-            public func price(_ amount: Double, _ rate: Double) -> Double { return amount * (1 + rate) }
-        }
-      Tests/ShopTests/CalcTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class CalcTests: XCTestCase {
-            func testPrice() {
-                let calc = Calc()
-                let delta = Settings.delta()
-                XCTAssertEqual(calc.price(100.0, 0.2), 120.0, accuracy: delta)
             }
         }

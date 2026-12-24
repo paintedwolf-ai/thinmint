@@ -12,46 +12,6 @@ const (
 	sharedReference
 )
 
-func (s source) shape(n *node) ShapeKind {
-	switch kind(n) {
-	case "reference_expression":
-		if s.adapter.hasSharedRef && n.NamedChildCount() == 1 {
-			return sharedReference
-		}
-	case "list":
-		return SequenceLiteral
-	case "dictionary", "hash":
-		return MappingLiteral
-	case "array_expression":
-		if field(n, "length") == nil {
-			return SequenceLiteral
-		}
-	case "array":
-		// Elisions insert missing positions into the sequence.
-		comma := true
-		for i := uint(0); i < n.ChildCount(); i++ {
-			switch kind(n.Child(i)) {
-			case "[", "]", "comment":
-			case ",":
-				if comma {
-					return unknownShape
-				}
-				comma = true
-			default:
-				comma = false
-			}
-		}
-		return SequenceLiteral
-	case "composite_literal":
-		if kind(field(n, "type")) == "slice_type" {
-			return SequenceLiteral
-		}
-	case "index_expression", "subscript_expression", "subscript":
-		return IndexAccess
-	}
-	return unknownShape
-}
-
 // SharedReferenceTarget projects one layer of proven shared borrow (&x) to its
 // referent (for example, &&x projects to &x) while leaving mutable borrows and
 // non-references unchanged.
@@ -78,8 +38,8 @@ func MembershipOperands(c *Check) (container, item *Value) {
 	return
 }
 
-// A dynamic source need not be nonempty. This only rules out bounds
-// that cannot exercise two inputs even in principle.
+// MayRepeat reports whether a loop's element source is not statically bounded
+// to zero or one iteration.
 func (l *Loop) MayRepeat() bool {
 	if len(l.Element.Deps) != 1 {
 		return false

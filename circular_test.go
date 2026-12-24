@@ -9,17 +9,45 @@ import (
 // specific lookup argument and the polarity of the other checks matter.
 func TestMembershipEvidenceAndIndependentControls(t *testing.T) {
 	files := map[string]string{
-		"registry.ts": `export const ids=["x","y"];
-export const others=["x","y"];
-export function member(key:string){return ids.includes(key)}`,
-		"example.test.ts": `import {ids as keys,others,member} from "./registry"
-test("own",()=>{for(const x of keys){expect(member(x)).toBe(true)}})
-test("other",()=>{for(const x of others){expect(member(x)).toBe(true)}})
-test("constant",()=>{for(const x of keys){expect(member("x")).toBe(true)}})
-test("independent",()=>{for(const x of keys){expect(member(x)).toBe(true)} expect(member("z")).toBe(false)})
-test("shadow",()=>{const keys=["x"];for(const x of keys){expect(member(x)).toBe(true)}})
-test("direct",()=>{const keys=["x"];for(const x of keys){expect(keys).toContain(x)}})
-test("index",()=>{const keys=["x"];for(const x in keys){expect(keys).toContain(x)}})`,
+		"registry.py": `ids = ["x", "y"]
+others = ["x", "y"]
+def member(key):
+    return key in ids
+`,
+		"test_example.py": `from registry import ids as keys, others, member
+
+def test_own():
+    for x in keys:
+        assert member(x)
+
+def test_other():
+    for x in others:
+        assert member(x)
+
+def test_constant():
+    for x in keys:
+        assert member("x")
+
+def test_independent():
+    for x in keys:
+        assert member(x)
+    assert not member("z")
+
+def test_shadow():
+    keys = ["x", "y"]
+    for x in keys:
+        assert member(x)
+
+def test_direct():
+    source = ["x", "y"]
+    for x in source:
+        assert x in source
+
+def test_index():
+    source = ["x", "y"]
+    for x in range(len(source)):
+        assert x in source
+`,
 	}
 	scanRevisions(t, files, files)
 	p := bundledPlanForTests(t)
@@ -30,20 +58,20 @@ test("index",()=>{const keys=["x"];for(const x in keys){expect(keys).toContain(x
 	if r.Run.Tests != 7 || len(r.Groups) != 2 {
 		t.Fatalf("unexpected membership populations: %d, %+v", r.Run.Tests, r.Groups)
 	}
-	want := map[string]string{"own": "T660", "direct": "T661"}
+	want := map[string]string{"test_own": "T660", "test_direct": "T661"}
 	for _, g := range r.Groups {
 		if len(g.Findings) != 1 || want[g.Test] != g.Findings[0].Rule.ID {
 			t.Fatalf("incorrectly inferred membership: %+v", g)
 		}
 		delete(want, g.Test)
-		if g.Test == "own" {
+		if g.Test == "test_own" {
 			lines := map[int]bool{}
 			for _, s := range g.Findings[0].Related {
-				if s.Path == "registry.ts" {
+				if s.Path == "registry.py" {
 					lines[s.Line] = true
 				}
 			}
-			if !lines[1] || !lines[3] || lines[2] {
+			if !lines[1] || !lines[4] || lines[2] {
 				t.Fatalf("wrong declaration or lookup: %v", lines)
 			}
 		}

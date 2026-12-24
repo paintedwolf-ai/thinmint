@@ -23,33 +23,7 @@ type closure struct {
 }
 
 type flowClosure struct {
-	reach    map[*graph.Value]closure
-	incoming map[*graph.Value][]*graph.Value
-	indexed  map[*graph.Test]bool
-}
-
-func (fc *flowClosure) indexFlows(t *graph.Test) {
-	if t == nil {
-		return
-	}
-	if fc.indexed == nil {
-		fc.indexed = map[*graph.Test]bool{}
-	}
-	if fc.indexed[t] {
-		return
-	}
-	fc.indexed[t] = true
-	if len(t.Flows) == 0 && len(t.Values) > 0 {
-		t.BuildFlows()
-	}
-	if fc.incoming == nil {
-		fc.incoming = map[*graph.Value][]*graph.Value{}
-	}
-	for _, fe := range t.Flows {
-		if fe != nil && fe.From != nil && fe.To != nil {
-			fc.incoming[fe.To] = append(fc.incoming[fe.To], fe.From)
-		}
-	}
+	reach map[*graph.Value]closure
 }
 
 // An unresolved call receives its inputs, but its result need not depend on
@@ -112,28 +86,50 @@ func (fc *flowClosure) backward(from *graph.Value) closure {
 	return c
 }
 
+func forEachValueInput(v *graph.Value, fn func(*graph.Value)) {
+	if v == nil {
+		return
+	}
+	if v.Receiver != nil && v.Receiver != v {
+		fn(v.Receiver)
+	}
+	for _, arg := range v.Args {
+		if arg != nil && arg != v {
+			fn(arg)
+		}
+	}
+	for _, dep := range v.Deps {
+		if dep != nil && dep != v {
+			fn(dep)
+		}
+	}
+}
+
 func (fc *flowClosure) slice(from *graph.Value) closure {
 	c := closure{map[*graph.Value]bool{}, query.False}
 	todo, uncertain := []*graph.Value{from}, []*graph.Value(nil)
 	for certain := true; len(todo) > 0; {
-		if len(c.seen) >= 4096 {
-			c.otherwise = query.Unknown
-			break
-		}
 		v := todo[len(todo)-1]
 		todo = todo[:len(todo)-1]
 		if _, seen := c.seen[v]; v != nil && !seen {
+			if len(c.seen) >= 4096 {
+				c.otherwise = query.Unknown
+				break
+			}
 			c.seen[v] = certain
 			if v.Unknown {
 				c.otherwise = query.Unknown
 			}
-			for _, source := range fc.incoming[v] {
+			forEachValueInput(v, func(source *graph.Value) {
+				if _, visited := c.seen[source]; visited {
+					return
+				}
 				if certainFlow(source, v) {
 					todo = append(todo, source)
 				} else {
 					uncertain = append(uncertain, source)
 				}
-			}
+			})
 		}
 		if len(todo) == 0 {
 			// Certain steps come first, so a value both reach stays certain.
@@ -162,6 +158,11 @@ func unknownReaches(u *graph.Unknown, target *graph.Value) query.Truth {
 	}
 	return query.False
 }
+
+// opposites pairs the operators of which one holds when the other fails, if the
+// operands have an order.
+var opposites = map[string]string{"lt": "ge", "ge": "lt", "gt": "le", "le": "gt"}
+
 func (a *arena) fact(name string, x []any) query.Truth {
 	if name == "contains" {
 		return truth(slices.Contains(x[0].([]*node), x[1].(*node)))
@@ -217,6 +218,8 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return truth(onPath)
+		case "parameterized":
+			return truth(len(v.Parameters) > 0)
 		case "checks_nothing_on":
 			route, _ := other.(*graph.Path)
 			nothing, known := v.ChecksNothingOn(route)
@@ -242,7 +245,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			// An unseen call may or may not check something, so it is never false.
 			// An opaque construct or declaration can hide a call.
 			for _, u := range v.Unknowns {
-				if u.Extent != graph.VariableExtent {
+				if hidesCall(u) {
 					return query.Unknown
 				}
 			}
@@ -346,6 +349,9 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return predicate.eval(candidate)
 		case "complementary":
 			return complementary(v, other.(*graph.Value))
+		case "same_span":
+			chk := other.(*graph.Check)
+			return truth(v != nil && chk != nil && v.Span.Path != "" && v.Span == chk.Span)
 		case "direct_operands":
 			if len(v.Original) == 0 || len(v.Operands) != len(v.Original) {
 				return query.Unknown
@@ -368,6 +374,13 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			if v.Kind == "condition" {
 				return query.Unknown
+			}
+			if v.Variant == "negated" && !slices.Contains([]string{"constant", "interaction", "throws"}, v.Kind) {
+				// Not less is not yet greater or equal: a pair may have no order.
+				if opposites[v.Kind] == want {
+					return query.Unknown
+				}
+				return query.False
 			}
 			return truth(v.Kind == want)
 		case "check_variant":
@@ -434,8 +447,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return truth(ok)
-		case "multi_failure_exit":
-			return truth(len(v.FailureExits) >= 2)
 		case "configured_value":
 			return configuredValue(v, other.(*graph.Value))
 		case "returned_expression":
@@ -469,13 +480,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				}
 				return truth(slices.Contains(r.Answered, w))
 			}
-			if v.PatchTarget == "" {
-				return query.False
-			}
-			if w == nil || w.Target == "" {
-				return query.Unknown
-			}
-			return truth(v.PatchTarget == w.Target)
+			return query.False
 		}
 		if v.Unknown {
 			return query.Unknown
@@ -493,11 +498,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return truth(v.Kind == x[1].(string))
-		case "settled":
-			if v.SettledUnknown {
-				return query.Unknown
-			}
-			return truth(v.Settled)
 		case "block_region":
 			return truth(v.Variant == "block")
 		case "region_encloses":
@@ -510,6 +510,17 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return truth(owner.RegionEncloses(v, chk))
+		case "region_contains":
+			inner := other.(*graph.Region)
+			if v == nil || inner == nil {
+				return query.False
+			}
+			for p := inner.Parent; p != nil; p = p.Parent {
+				if p == v {
+					return query.True
+				}
+			}
+			return query.False
 		}
 	case *graph.Exit:
 		switch name {
@@ -522,6 +533,9 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		case "exit_check":
 			chk := other.(*graph.Check)
 			return truth(v.Check != nil && v.Check == chk)
+		case "exit_within_check":
+			chk := other.(*graph.Check)
+			return truth(graph.ExitWithinCheck(v, chk))
 		case "precedes_in_region":
 			chk := other.(*graph.Check)
 			if v.Region == nil || chk == nil {
@@ -532,10 +546,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return truth(owner.ExitPrecedes(v, chk))
-		}
-	case *graph.FlowEdge:
-		if name == "flow_kind" {
-			return truth(v.Kind == x[1].(string))
 		}
 	case *graph.Unknown:
 		switch name {
@@ -621,10 +631,7 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return query.True
 	}
 	if name == "ambient" {
-		if !v.Ambient && madeByOpenCall(v) {
-			return query.Unknown
-		}
-		return truth(v.Ambient)
+		return a.ambient(v, map[*graph.Value]bool{})
 	}
 	if name == "production_value" {
 		return ofProduction(v, map[*graph.Value]bool{})
@@ -642,10 +649,10 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	case "literal":
 		return truth(lit)
 	case "immutable":
-		return truth(lit || v.Kind == "float" || v.Type == "text" || v.Type == "number" || v.Type == "bool")
+		return truth(lit || v.Kind == "float" || v.Type == graph.TextType || v.Type == graph.NumberType || v.Type == graph.BoolType)
 	case "text":
 		switch {
-		case v.Type == "text" || v.Kind == "text":
+		case v.Type == graph.TextType || v.Kind == "text":
 			return query.True
 		case v.Type != "" || lit || v.Kind == "collection" || v.Kind == "closure" || v.Kind == "float":
 			return query.False
@@ -672,22 +679,27 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		if v.SizeKind == graph.SizeUnknown {
 			return query.Unknown
 		}
-		return truth(graph.SizeOf(v) != nil)
+		if graph.SizeOf(v) != nil {
+			return query.True
+		}
+		if v.Origin != nil && v.Origin.Unknown {
+			return query.Unknown
+		}
+		return query.False
 	case "boolean":
-		return truth(v.Kind == "bool" || v.Type == "bool")
+		return truth(v.Kind == "bool" || v.Type == graph.BoolType)
 	case "number":
-		return truth(v.Kind == "number" || v.Kind == "float" || v.Type == "number")
-	case "wildcard":
-		return truth(v.Wildcard)
+		return truth(v.Kind == "number" || v.Kind == "float" || v.Type == graph.NumberType)
 	case "double_derived":
-		if !v.Double || !v.DoubleAutoMembers || v.DoubleConfigured {
+		if !v.Double || v.DoubleConfigured {
 			return query.False
 		}
+		// Value.DoubleAutoMembers is only populated where a table names it.
+		if !v.DoubleAutoMembers || v.Origin != nil && v.Origin.Unknown {
+			return query.Unknown
+		}
 		if v.Origin != nil {
-			if v.Origin.Unknown {
-				return query.Unknown
-			}
-			return truth(v.Origin.Configuration == nil)
+			return unconfigured(v.Origin)
 		}
 		return query.True
 	case "null_literal":
@@ -759,28 +771,6 @@ func valuesKey(vs []*graph.Value, shape bool) string {
 }
 func checkKey(c *graph.Check, shape bool) string {
 	return c.Kind + "\x00" + valuesKey(c.Operands, shape)
-}
-
-// madeByOpenCall says that a value depends on what a call gave that nothing
-// resolved.
-func madeByOpenCall(v *graph.Value) bool {
-	seen := map[*graph.Value]bool{nil: true}
-	for next := []*graph.Value{v}; len(next) > 0; {
-		v := next[len(next)-1]
-		next = next[:len(next)-1]
-		if seen[v] {
-			continue
-		}
-		seen[v] = true
-		if v.Origin != nil && slices.Contains(v.Origin.Results, v) {
-			if v.Origin.Unknown {
-				return true
-			}
-			continue // what a function makes of the environment is up to it
-		}
-		next = append(next, v.Deps...)
-	}
-	return false
 }
 
 // ofProduction tells whether a value comes from the code under test: from a call

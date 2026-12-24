@@ -5,10 +5,12 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // symbols gives each operator the name that the facts use for it.
@@ -96,12 +98,44 @@ func (t truths) read(p *path, v *graph.Value) (is, known bool) {
 		return right, sure && (known || right == or)
 	case len(v.Args) == 2:
 		a, b := t.on(p, v.Args[0]), t.on(p, v.Args[1])
-		x, y := t.about[a].literal, t.about[b].literal
+		x, y := t.literalOn(p, a), t.literalOn(p, b)
 		if x != nil && y != nil {
 			return compare(v.Name, *x, *y)
 		}
 	}
 	return false, false
+}
+
+// literalOn returns a value's known literal on path p, including the message
+// text of a failure type whose language rule establishes that a single text
+// argument renders verbatim under text conversion.
+func (t truths) literalOn(p *path, v *graph.Value) *syntax.LiteralValue {
+	if lit := t.about[v].literal; lit != nil {
+		return lit
+	}
+	of := t.about[v].textOf
+	if of == nil {
+		return nil
+	}
+	src := t.on(p, of)
+	f := t.about[src].failure
+	if f == nil || f.unknown || len(f.types) != 1 || f.types[0].Outcome != resolve.External || len(f.names) != 0 {
+		return nil
+	}
+	if !slices.Contains(t.rules.FailureTypes.TextArgument, f.types[0].FullName()) {
+		return nil
+	}
+	val := f.value
+	if val == nil {
+		val = src
+	}
+	if val.Origin == nil || len(val.Origin.Arguments) != 1 {
+		return nil
+	}
+	if lit := t.about[val.Origin.Arguments[0]].literal; lit != nil && lit.Complete && lit.Form == "text" {
+		return lit
+	}
+	return nil
 }
 
 // on is what a value is on a path. The result of a call that was entered is what
@@ -217,6 +251,14 @@ func compare(op string, x, y syntax.LiteralValue) (is, known bool) {
 		return order == 0, true
 	case "!=":
 		return order != 0, true
+	case "in":
+		if x.Form == "text" {
+			return strings.Contains(y.Value, x.Value), true
+		}
+	case "not in":
+		if x.Form == "text" {
+			return !strings.Contains(y.Value, x.Value), true
+		}
 	}
 	if x.Form != "number" {
 		return false, false

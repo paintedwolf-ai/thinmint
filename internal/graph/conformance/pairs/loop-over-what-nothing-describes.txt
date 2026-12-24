@@ -8,7 +8,6 @@ pairs:
     expect: [clear]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: go
   rule: T621
   positive:
@@ -17,7 +16,6 @@ pairs:
     expect: [clear]
   unknown:
     expect: [unknown]
-    fails: LC07
 -- py/positive/prod.py --
 import sys
 

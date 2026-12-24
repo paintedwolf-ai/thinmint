@@ -4,7 +4,6 @@ pairs:
   rule: always_reached
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
   unknown:
@@ -13,31 +12,18 @@ pairs:
   rule: always_reached
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
   unknown:
     expect: [clear, unknown]
-- surface: swift
-  rule: always_reached
-  positive:
-    expect: [match]
-  control:
-    expect: [clear]
-    fails: LC07
-  unknown:
-    expect: [clear, unknown]
-    fails: LC07
 - surface: rs
   rule: always_reached
   positive:
     expect: [match]
   control:
     expect: [clear]
-    fails: LC07
   unknown:
     expect: [clear, unknown]
-    fails: LC07
 -- cpp/positive/a_test.cc --
 #include <gtest/gtest.h>
 #include "prod.h"
@@ -116,45 +102,6 @@ public class ATests {
 }
 -- cs/unknown/Prod.cs --
 namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
--- swift/positive/Sources/Shop/Prod.swift --
-public enum Prod { public static func compute(_ x: Int) -> Int { return x + 1 } }
--- swift/positive/Tests/ShopTests/ATests.swift --
-import XCTest
-@testable import Shop
-final class ATests: XCTestCase {
-  func testA() throws {
-    #if true
-    XCTAssertEqual(Prod.compute(1), 2)
-    #endif
-    _ = Prod.compute(3)
-  }
-}
--- swift/control/Sources/Shop/Prod.swift --
-public enum Prod { public static func compute(_ x: Int) -> Int { return x + 1 } }
--- swift/control/Tests/ShopTests/ATests.swift --
-import XCTest
-@testable import Shop
-final class ATests: XCTestCase {
-  func testA() throws {
-    #if false
-    XCTAssertEqual(Prod.compute(1), 2)
-    #endif
-    _ = Prod.compute(3)
-  }
-}
--- swift/unknown/Sources/Shop/Prod.swift --
-public enum Prod { public static func compute(_ x: Int) -> Int { return x + 1 } }
--- swift/unknown/Tests/ShopTests/ATests.swift --
-import XCTest
-@testable import Shop
-final class ATests: XCTestCase {
-  func testA() throws {
-    #if FAST
-    XCTAssertEqual(Prod.compute(1), 2)
-    #endif
-    _ = Prod.compute(3)
-  }
-}
 -- rs/positive/src/lib.rs --
 pub fn compute(x: i32) -> i32 { x + 1 }
 

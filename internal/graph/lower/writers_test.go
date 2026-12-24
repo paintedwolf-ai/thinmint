@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // The values that stand for several writers lead to exactly the calls between
@@ -166,5 +167,20 @@ func TestAMemberLeadsToItsWriters(t *testing.T) {
 		if got := calls(w.now.env.get(n)); !maps.Equal(got, want) {
 			t.Fatalf("round %d: in the end it leads to %d calls, not to %d", round, len(got), len(want))
 		}
+	}
+}
+
+// summarizer.addWrite deduplicates bindings in first-seen order without losing
+// distinct bindings that share a name in different scopes/modules.
+func TestSummarizerAddWriteDeduplicates(t *testing.T) {
+	b := &summarizer{out: &summary{}}
+	w1 := resolve.Binding{Module: "m1", Name: "x"}
+	w2 := resolve.Binding{Module: "m2", Name: "x"}
+	w3 := resolve.Binding{Module: "m1", Name: "y"}
+	for _, w := range []resolve.Binding{w1, w2, w1, w3, w2, w1} {
+		b.addWrite(w)
+	}
+	if len(b.out.writes) != 3 || b.out.writes[0] != w1 || b.out.writes[1] != w2 || b.out.writes[2] != w3 {
+		t.Fatalf("writes = %+v, want [%+v %+v %+v]", b.out.writes, w1, w2, w3)
 	}
 }

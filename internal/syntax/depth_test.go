@@ -10,19 +10,18 @@ import (
 
 // around puts an expression where each language allows one.
 var around = map[string][2]string{
-	"cpp":   {"void f() { x = ", "; }"},
-	"cs":    {"class A { void F() { x = ", "; } }"},
-	"go":    {"package p\n\nfunc F() { x = ", " }"},
-	"java":  {"class A { void f() { x = ", "; } }"},
-	"js":    {"x = ", ";"},
-	"kt":    {"fun f() { x = ", " }"},
-	"php":   {"<?php $x = ", ";"},
-	"py":    {"x = ", "\n"},
-	"rb":    {"x = ", "\n"},
-	"rs":    {"fn f() { x = ", "; }"},
-	"swift": {"func f() { x = ", " }"},
-	"ts":    {"x = ", ";"},
-	"tsx":   {"x = ", ";"},
+	"cpp":  {"void f() { x = ", "; }"},
+	"cs":   {"class A { void F() { x = ", "; } }"},
+	"go":   {"package p\n\nfunc F() { x = ", " }"},
+	"java": {"class A { void f() { x = ", "; } }"},
+	"js":   {"x = ", ";"},
+	"kt":   {"fun f() { x = ", " }"},
+	"php":  {"<?php $x = ", ";"},
+	"py":   {"x = ", "\n"},
+	"rb":   {"x = ", "\n"},
+	"rs":   {"fn f() { x = ", "; }"},
+	"ts":   {"x = ", ";"},
+	"tsx":  {"x = ", ";"},
 }
 
 // eachSurface runs a test for every surface that has a mapping.

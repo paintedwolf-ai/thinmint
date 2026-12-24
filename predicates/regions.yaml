@@ -1,18 +1,5 @@
 schema: thinmint.rules/v1
 predicates:
-- name: check.unsettled
-  params:
-  - t: Test
-  - c: Check
-  where:
-    exists:
-      from: c.regions
-      as: r
-      where:
-        all:
-        - fact: [region_kind, r, detached]
-        - not:
-            fact: [settled, r]
 - name: check.in_uninvoked_region
   params:
   - t: Test
@@ -36,7 +23,10 @@ predicates:
           from: r.exits
           as: ex
           where:
-            fact: [precedes_in_region, ex, c]
+            all:
+            - fact: [precedes_in_region, ex, c]
+            - not:
+                fact: [exit_within_check, ex, c]
 - name: check.in_handler_or_cleanup
   params:
   - t: Test
@@ -98,6 +88,56 @@ predicates:
                 as: ex
                 where:
                   fact: [precedes_in_region, ex, c]
+    - exists:
+        from: t.paths
+        as: p
+        where:
+          all:
+          - call: [path.successful, t, p]
+          - exists:
+              from: p.exits
+              as: ex
+              where:
+                all:
+                - fact: [precedes_in_region, ex, c]
+                - not:
+                    fact: [exit_within_check, ex, c]
+- name: check.helper_under_expected_failure
+  params:
+  - t: Test
+  - c: Check
+  where:
+    exists:
+      from: c.regions
+      as: r
+      where:
+        all:
+        - fact: [region_kind, r, helper]
+        - exists:
+            from: c.regions
+            as: ef
+            where:
+              all:
+              - fact: [region_kind, ef, expected_failure]
+              - fact: [region_contains, ef, r]
+- name: check.runs_at_span
+  params:
+  - t: Test
+  - c: Check
+  where:
+    exists:
+      from: t.paths
+      as: p
+      where:
+        all:
+        - call: [path.successful, t, p]
+        - exists:
+            from: p.checks
+            as: other
+            where:
+              all:
+              - fact: [same_span, other, c]
+              - fact: [on_modeled_path, t, other]
 - name: check.reachable
   params:
   - t: Test
@@ -132,15 +172,6 @@ predicates:
       as: reg
       where:
         fact: [region_kind, reg, branch]
-- name: path.handler_path
-  params:
-  - route: Path
-  where:
-    exists:
-      from: route.regions
-      as: reg
-      where:
-        fact: [region_kind, reg, handler]
 - name: path.caught_assertion
   params:
   - route: Path
@@ -157,6 +188,25 @@ predicates:
             as: c
             where:
               fact: [exit_check, ex, c]
+        - not:
+            exists:
+              from: ex.handler_checks
+              as: hc
+              where:
+                all:
+                - fact: [contains, route.checks, hc]
+                - not:
+                    fact: [check_operator, hc, inert]
+                - not:
+                    call: [check.positive_constant, hc]
+                - not:
+                    call: [check.equal_constant, hc]
+                - not:
+                    exists:
+                      from: route.exits
+                      as: hex
+                      where:
+                        fact: [exit_check, hex, hc]
 - name: path.successful
   params:
   - t: Test

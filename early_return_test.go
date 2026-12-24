@@ -82,9 +82,10 @@ def test_mock():
 			seen[g.Language]++
 		}
 	}
-	for _, lang := range []string{"go", "py", "rs", "js", "ts", "tsx"} {
+	for _, lang := range []string{"go", "py"} {
 		if seen[lang] != 1 {
 			t.Errorf("%s result bypasses: %v", lang, seen)
 		}
 	}
+	requireUnsupportedSurfaces(t, r.Run.Unsupported, "rs", "js", "ts", "tsx")
 }

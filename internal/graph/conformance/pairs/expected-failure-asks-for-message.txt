@@ -4,23 +4,19 @@ pairs:
   rule: always_reached
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
-    fails: LC07
   unknown:
     expect: [unknown]
 - surface: go
   rule: always_reached
   positive:
     expect: [match]
-    waits: "after the switch: the text that a formatted error has"
+    waits: "the text that a formatted error has"
   control:
     expect: [clear]
-    fails: LC07
   unknown:
     expect: [unknown]
-    fails: LC07
 -- py/positive/prod.py --
 def compute(x):
     return x + 1

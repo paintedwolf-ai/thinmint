@@ -52,6 +52,18 @@ func (w *scope) slotOf(b resolve.Binding) *slot {
 	return w.slot(slot{frame: w.owner(b), name: b})
 }
 
+func (w *scope) liveSlotOf(b resolve.Binding) *slot {
+	return w.slotFrom(w.frame, b)
+}
+
+func (w *scope) slotFrom(start *frame, b resolve.Binding) *slot {
+	owner := w.ownerFrom(start, b)
+	if owner == nil {
+		return nil
+	}
+	return w.slot(slot{frame: owner, name: b})
+}
+
 func (m *memory) memberSlot(object *graph.Value, member string) *slot {
 	return m.slot(slot{object: object, member: member})
 }
@@ -95,6 +107,9 @@ func (w *ways) discover(s *slot, v *graph.Value) {
 func (w *ways) set(s *slot, v *graph.Value) {
 	if s.written == 0 {
 		s.written = w.tick()
+	}
+	if v != nil && (s.object != nil || s.frame == w.globals) {
+		w.stored[v] = true
 	}
 	w.put(w.now.env, s, v)
 	w.changed(s)
@@ -147,6 +162,8 @@ type memory struct {
 	slots      map[slot]*slot
 	byFrame    map[*frame][]*slot
 	byObject   map[*graph.Value][]*slot
+	storedBy   map[*graph.Value][]*graph.Value // values written into an object at a dynamic key
+	stored     map[*graph.Value]bool           // values written into a member, element, or global slot
 	containers map[*graph.Value][]*graph.Value // the literals that a value is an element of
 	someOf     map[*graph.Value]*graph.Value   // the object that a value is an unknown element of
 	losses     map[*graph.Value]*slot          // where the last loss of an object is
@@ -179,6 +196,7 @@ type about struct {
 	record   bool          // a literal of a structure
 	sized    *extents      // how many elements it has, though they may have changed
 	results  []syntax.Node // the types that the function declares for each result
+	element  syntax.Node   // the declared element type of a list or array
 	ordered  bool          // every two values of its type have an order
 	runs     *closure
 	class    syntax.Node
@@ -187,6 +205,7 @@ type about struct {
 	instance *resolve.Identity   // the type it has in this activation
 	address  *slot               // where a pointer leads
 	failure  *failure            // of a value that was thrown or can be
+	textOf   *graph.Value        // value converted by a built-in text constructor (e.g. str(e))
 	later    func() *graph.Value // the call that runs when it is awaited
 	chain    checks.Chain        // what a check on it continues
 	subject  *graph.Value        // what that chain is about
@@ -197,12 +216,13 @@ type about struct {
 	answers  bool                // it is a double, and answers when it is called
 	given    *response           // it says what a double gives
 	perTest  bool                // the framework makes it anew for each test
+	resource bool                // a resource row made it; its block lets failures go on
 }
 
 func newMemory() *memory {
 	return &memory{
 		history: newHistory(), choices: numbers{},
-		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, losses: map[*graph.Value]*slot{}, containers: map[*graph.Value][]*graph.Value{}, someOf: map[*graph.Value]*graph.Value{}, holders: map[*graph.Value][]holder{},
+		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, storedBy: map[*graph.Value][]*graph.Value{}, stored: map[*graph.Value]bool{}, losses: map[*graph.Value]*slot{}, containers: map[*graph.Value][]*graph.Value{}, someOf: map[*graph.Value]*graph.Value{}, holders: map[*graph.Value][]holder{},
 		lazy:     map[string]*lifecycle.Input{},
 		standing: standing{in: map[*slot][]*double{}, promises: map[*graph.Value]verdict{}, loose: map[*graph.Value]bool{}},
 		globals:  &frame{},

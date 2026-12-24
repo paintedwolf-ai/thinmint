@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -109,7 +109,6 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 	reg := Registry()
 	a := newArena()
 	a.domains = fileDomains(tests)
-	a.tracked = snap.tracked
 	testNode := a.wrap(match)
 
 	rep := &FactReport{
@@ -118,12 +117,8 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 		Language: match.Lang,
 		Span:     match.Span,
 	}
-	for _, u := range match.Unknowns {
-		rep.Unknowns = append(rep.Unknowns, UnknownEntry{
-			Reason: u.Reason,
-			Extent: u.Extent.String(),
-			Span:   u.Site,
-		})
+	for _, u := range a.unknowns(match) {
+		rep.Unknowns = append(rep.Unknowns, unknownEntryFrom(u))
 	}
 
 	// Collect all primary entities before evaluating facts so relational facts
@@ -204,25 +199,6 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 			span:  l.Span,
 			node:  a.wrap(l),
 			raw:   l,
-		})
-	}
-	for i, fe := range match.Flows {
-		if fe == nil {
-			continue
-		}
-		sp := fe.To.Span
-		if sp.Line == 0 && fe.From != nil {
-			sp = fe.From.Span
-		}
-		register(inspectItem{
-			kind:  "FlowEdge",
-			index: i,
-			label: valueLabel(fe.From) + " -> " + valueLabel(fe.To),
-			role:  fe.Kind,
-			sig:   fe.Kind,
-			span:  sp,
-			node:  a.wrap(fe),
-			raw:   fe,
 		})
 	}
 	for i, u := range match.Unknowns {
@@ -432,13 +408,11 @@ func findTestByName(tests []*graph.Test, want string) *graph.Test {
 }
 
 func attributeEntityUnknowns(a *arena, match *graph.Test, item inspectItem) []UnknownEntry {
-	if len(match.Unknowns) == 0 {
-		return nil
-	}
+	unknowns := a.unknowns(match)
 	var out []UnknownEntry
 	seen := map[UnknownEntry]bool{}
 	add := func(u *graph.Unknown) {
-		e := UnknownEntry{Reason: u.Reason, Extent: u.Extent.String(), Span: u.Site}
+		e := unknownEntryFrom(u)
 		if !seen[e] {
 			seen[e] = true
 			out = append(out, e)
@@ -450,17 +424,17 @@ func attributeEntityUnknowns(a *arena, match *graph.Test, item inspectItem) []Un
 			out = append(out, e)
 		}
 	}
-	for _, u := range match.Unknowns {
+	for i, u := range unknowns {
 		switch v := item.raw.(type) {
 		case *graph.Test:
-			if u.Extent >= graph.ConstructExtent {
+			if hidesCall(u) {
 				add(u)
 			}
 		case *graph.Operation:
 			if u.Call == v || u.Extent == graph.DeclarationExtent || (v.Unknown && u.Site == v.Span) {
 				add(u)
 			}
-			if info := a.insights(match)[v]; info != nil && slices.Contains(info.incompleteCauses, u) {
+			if info := a.insights(match)[v]; info != nil && info.heldOpenBy(i, u) {
 				add(u)
 			}
 		case *graph.Value:
@@ -519,7 +493,7 @@ func attributeEntityUnknowns(a *arena, match *graph.Test, item inspectItem) []Un
 	}
 	if op, ok := item.raw.(*graph.Operation); ok {
 		if info := a.insights(match)[op]; info != nil {
-			for _, note := range info.incompleteNotes {
+			for _, note := range info.reasons(op) {
 				addEntry(note)
 			}
 		}

@@ -14,9 +14,11 @@ type closing struct{ *walker }
 // closes ends the facts of a test whose code has run.
 func (w closing) closes(body syntax.Node) {
 	w.members = append(w.members, w.test)
-	w.uncalled(body)
-	w.unverified()
-	w.unused()
+	if !w.overBudget() {
+		w.uncalled(body)
+		w.unverified()
+		w.unused()
+	}
 	w.finish()
 	w.assumed()
 }
@@ -60,6 +62,9 @@ func (w closing) passedOn() map[*graph.Value]bool {
 			add(v.Args...)
 			add(v.Deps...)
 			add(v.Receiver)
+			if g := w.about[v].given; g != nil && g.value != nil {
+				add(g.value)
+			}
 		}
 		for _, op := range t.Operations {
 			add(op.Arguments...)
@@ -72,6 +77,9 @@ func (w closing) passedOn() map[*graph.Value]bool {
 		for _, s := range all {
 			add(w.now.env.kept(s))
 		}
+	}
+	for v := range w.stored {
+		add(v)
 	}
 	waits := func(c *closure) bool {
 		return slices.ContainsFunc(w.postponed, func(p *postponed) bool { return p.fn == c && !p.ran })

@@ -1,7 +1,7 @@
 # Framework tables
 
 A framework table tells an adapter how to interpret a bound name. It cannot
-assign priority or emit findings. The [built-in tables](../internal/graph/frameworks/tables)
+assign priority or emit findings. The [built-in tables](../internal/frameworks/tables)
 ship with the binary. Use `thinmint frameworks` to list them or add a trusted
 file or directory with `--frameworks-file`. thinmint never discovers tables
 automatically in a scanned checkout. The report identifies the loaded set
@@ -9,8 +9,8 @@ with `run.frameworks_digest`.
 
 ## Example
 
-Compare [Testify](../internal/graph/frameworks/tables/testify.yaml) and
-[Tape](../internal/graph/frameworks/tables/tape.yaml). For equality, Testify takes a testing
+Compare [Testify](../internal/frameworks/tables/checks/testify.yaml) and
+[Tape](../internal/frameworks/tables/checks/tape.yaml). For equality, Testify takes a testing
 handle followed by the expected and actual values. Tape uses the handle as
 the receiver and puts the actual value first. Both tables give the engine
 the same operand roles. A diagnostic message contributes no evidence about
@@ -20,11 +20,13 @@ the result.
 
 | Field | Meaning |
 |---|---|
-| `framework` | Unique table name. |
+| `framework` | Framework name shared across its check and lifecycle tables. |
 | `surfaces` | [Language surfaces](analysis.md#supported-surfaces) the table applies to. |
-| `bind` | One or more structures that establish the framework. Each names exactly one of `import`, `global`, `qualifier`, `receiver`, `handle`, `member` or `macro`. |
-| `names` | Name to entry. A name has no meaning without a binding. |
-| `unlisted` | Optional entry for names the table does not list. Receiver and qualifier bindings apply it only to names starting with their `prefix`. |
+| `bind` | One or more bindings establishing how code reaches the table's names. Each sets exactly one of `import`, `ambient` (optionally scoped with `from`), `extension`, `base`, `provided`, `chain`, or `matcher` (optionally with `equality: true`), plus optional `space: macro`. |
+| `like` | Optional name of an earlier table of the same kind whose rows this table inherits and overrides. |
+| `failure`, `recorded`, `throws`, `derives` | Default failure semantics, recorded-failure behavior, thrown exception type, and exception/type hierarchy for checks in the table. |
+| `settings`, `marks` | Optional runner configuration files and mark readers (in lifecycle tables). |
+| `names` | Name-to-row definitions. A name has no meaning without a binding. |
 
 Choose the narrowest binding that identifies the framework. A broad
 receiver convention can also match unrelated project methods. Verify
@@ -34,12 +36,11 @@ An entry describes an effect, such as a check, failure, registration or
 change to scoped state. For checks, distinguish the comparison kind,
 operand roles and whether failure stops execution. For expected failures,
 identify which failure types are broad enough to accept unrelated errors.
-See the [table loader](../internal/graph/frameworks/frameworks.go) for accepted
-fields, effects and validation, and [pytest](../internal/graph/frameworks/tables/pytest.yaml)
+See the [table loader](../internal/frameworks/frameworks.go) for accepted
+fields, effects and validation, and [pytest](../internal/frameworks/tables/checks/pytest.yaml)
 for examples of expected failures and lenient marks.
 
 ## Structure that stays in code
 
-Adapters resolve imports, receivers, handles, callbacks and macro operands.
-They also interpret control flow such as [Tape completion](web.md#tape).
+Adapters resolve imports, receivers, handles, callbacks and control flow.
 Changing a table alone cannot teach an adapter to parse a new construct.

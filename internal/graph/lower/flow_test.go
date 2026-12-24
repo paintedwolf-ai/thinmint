@@ -358,6 +358,22 @@ func TestArgumentsOfDeferredCall(t *testing.T) {
 	expect(t, late(syntax.Defer, func() draft { return on("skip") }), "truthy g; skip")
 }
 
+func TestDeferredChecksFollowEachExit(t *testing.T) {
+	later := func(name string) draft {
+		return st.N(syntax.Defer, st.A(syntax.AttrUntil, "function"), st.P(syntax.PartBody, on("check", name)))
+	}
+	expect(t, test(func() drafts {
+		return drafts{
+			later("outer"),
+			when(arm(st.Block(returns()), "first")),
+			later("middle"),
+			when(arm(st.Block(returns()), "second")),
+			later("inner"),
+			on("check", "body"),
+		}
+	}), "return; truthy outer", "return; truthy middle; truthy outer", "truthy body; truthy inner; truthy middle; truthy outer")
+}
+
 func TestArgumentsOfSpawnedCall(t *testing.T) {
 	expect(t, late(syntax.Spawn, nil), "truthy g; truthy f; truthy b")
 	expect(t, late(syntax.Spawn, func() draft { return on("skip") }), "truthy g; skip")

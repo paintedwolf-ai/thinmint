@@ -1,7 +1,0 @@
-# Python warnings context manager that cannot suppress a failure.
-framework: python-warnings
-surfaces: [py]
-bind:
-  - import: warnings
-names:
-  catch_warnings: {effect: scoped_state}

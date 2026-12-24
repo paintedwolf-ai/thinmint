@@ -2,7 +2,7 @@ package query
 
 import (
 	"fmt"
-	"strings"
+	"slices"
 	"testing"
 )
 
@@ -225,17 +225,14 @@ rules:
 		root := &Node{ID: "t1", Type: "test", Fields: map[string]any{"checks": checks}}
 
 		evalRes := plan.Eval("test", map[string]any{"test": root}, factFn)
-		if !evalRes.Bounded || evalRes.Unknown == 0 || len(evalRes.Matches) != 0 {
-			t.Fatalf("Eval: expected Bounded=true, Unknown>0, 0 matches; got %+v", evalRes)
-		}
-		if !strings.Contains(strings.Join(evalRes.Diagnostics, ";"), "tuple budget exhausted") {
-			t.Fatalf("Eval: expected tuple budget exhausted diagnostic, got %v", evalRes.Diagnostics)
+		if !slices.Equal(evalRes.Cuts, []Cut{{Rule: "RBoundedAny", Limit: TupleBudget}}) || evalRes.Unknown == 0 || len(evalRes.Matches) != 0 {
+			t.Fatalf("Eval: expected a cut by the tuple budget, Unknown>0, 0 matches; got %+v", evalRes)
 		}
 		ruleRes, err := plan.EvalRule("RBoundedAny", "test", map[string]any{"test": root}, factFn)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !ruleRes.Bounded || ruleRes.Unknown != evalRes.Unknown || len(ruleRes.Matches) != 0 {
+		if !slices.Equal(ruleRes.Cuts, evalRes.Cuts) || ruleRes.Unknown != evalRes.Unknown || len(ruleRes.Matches) != 0 {
 			t.Fatalf("EvalRule: expected same bounded result as Eval, got %+v vs %+v", ruleRes, evalRes)
 		}
 
@@ -260,15 +257,15 @@ rules:
 		root := &Node{ID: "t1", Type: "test", Fields: map[string]any{"checks": checks}}
 
 		evalRes := plan.Eval("test", map[string]any{"test": root}, factFn)
-		if evalRes.Bounded || evalRes.Unknown != 0 || len(evalRes.Matches) != 5 {
-			t.Fatalf("Eval finite: expected Bounded=false, Unknown=0, 5 matches; got %+v", evalRes)
+		if len(evalRes.Cuts) != 0 || evalRes.Unknown != 0 || len(evalRes.Matches) != 5 {
+			t.Fatalf("Eval finite: expected no cut, Unknown=0, 5 matches; got %+v", evalRes)
 		}
 		ruleRes, err := plan.EvalRule("RBoundedAny", "test", map[string]any{"test": root}, factFn)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if ruleRes.Bounded || ruleRes.Unknown != 0 || len(ruleRes.Matches) != 5 {
-			t.Fatalf("EvalRule finite: expected Bounded=false, Unknown=0, 5 matches; got %+v", ruleRes)
+		if len(ruleRes.Cuts) != 0 || ruleRes.Unknown != 0 || len(ruleRes.Matches) != 5 {
+			t.Fatalf("EvalRule finite: expected no cut, Unknown=0, 5 matches; got %+v", ruleRes)
 		}
 		if len(evalRes.Matches[0].Proof) == 0 || evalRes.Matches[0].Proof[0].Op != "cheap" {
 			t.Fatalf("Eval finite: expected winning proof step cheap, got %+v", evalRes.Matches[0].Proof)
@@ -323,19 +320,10 @@ rules:
 	res := plan.Eval("test", map[string]any{"test": root}, func(name string, args []any) Truth {
 		return False
 	})
-	if !res.Bounded {
-		t.Fatalf("expected Bounded=true when tuple budget is exhausted")
-	}
 	if res.Unknown == 0 {
 		t.Fatalf("expected Unknown>0 when tuple budget is exhausted")
 	}
-	foundDiag := false
-	for _, d := range res.Diagnostics {
-		if strings.Contains(d, "tuple budget exhausted") {
-			foundDiag = true
-		}
-	}
-	if !foundDiag {
-		t.Fatalf("expected tuple budget exhausted diagnostic, got %v", res.Diagnostics)
+	if len(res.Cuts) != 1 || res.Cuts[0].Limit != TupleBudget {
+		t.Fatalf("expected a cut by the tuple budget, got %v", res.Cuts)
 	}
 }

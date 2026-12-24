@@ -413,35 +413,6 @@ rules:
             $this->assertEquals('ok', $val);
           }
         }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: ReflexiveTests.swift:6
-    witness_type: "source_span"
-    witness_value: "XCTAssertEqual(val, val)"
-    files:
-      ReflexiveTests.swift: |
-        import XCTest
-        final class ReflexiveTests: XCTestCase {
-          func compute() -> String { return "ok" }
-          func testSame() {
-            let val = compute()
-            XCTAssertEqual(val, val)
-          }
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      ReflexiveTests.swift: |
-        import XCTest
-        final class ReflexiveTests: XCTestCase {
-          func compute() -> String { return "ok" }
-          func testDistinct() {
-            let val = compute()
-            XCTAssertEqual(val, "ok")
-          }
-        }
   - name: cpp_match
     surface: cpp
     expect: match
@@ -696,32 +667,6 @@ rules:
           public function testComputed(): void {
             $this->assertTrue(true);
             $this->assertSame(2, compute());
-          }
-        }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: ConstTests.swift:4
-    witness_type: "source_span"
-    witness_value: "literal boolean constant always passes"
-    files:
-      ConstTests.swift: |
-        import XCTest
-        final class ConstTests: XCTestCase {
-          func testAlwaysTrue() {
-            XCTAssertTrue(true)
-          }
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      ConstTests.swift: |
-        import XCTest
-        final class ConstTests: XCTestCase {
-          func testComputed() {
-            XCTAssertTrue(true)
-            XCTAssertEqual(compute(), 2)
           }
         }
   - name: cpp_match
@@ -1161,7 +1106,7 @@ rules:
     expect: clear
     files:
       prod.py: |
-        def name():
+        def name() -> str:
             return "abc"
       test_const.py: |
         from prod import name
@@ -1720,37 +1665,6 @@ rules:
             $this->assertEquals($a, $b);
           }
         }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: AliasTests.swift:7
-    witness_type: "source_span"
-    witness_value: "XCTAssertEqual(a, b)"
-    files:
-      AliasTests.swift: |
-        import XCTest
-        final class AliasTests: XCTestCase {
-          func compute() -> String { return "ok" }
-          func testShared() {
-            let a = compute()
-            let b = a
-            XCTAssertEqual(a, b)
-          }
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      AliasTests.swift: |
-        import XCTest
-        final class AliasTests: XCTestCase {
-          func compute() -> String { return "ok" }
-          func testIndependent() {
-            let a = compute()
-            let b = "ok"
-            XCTAssertEqual(a, b)
-          }
-        }
   - name: cpp_match
     surface: cpp
     expect: match
@@ -1796,7 +1710,7 @@ rules:
             call: [check.dropped_comparison, item]
         - call: [check.observes_production, item]
   witness: source_span
-  risk: The comparison or unfinished assertion cannot fail the test, whatever the code under test gives.
+  risk: This expression does not fail the test, whatever the code under test gives.
   advice: Assert the comparison with the test framework or fail the test on mismatch.
   examples:
   - name: py_match
@@ -2146,35 +2060,4 @@ rules:
           @Test fun asserted() {
             assertEquals(1, Calc.compute())
           }
-        }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: Tests/ShopTests/InertTests.swift:4
-    witness_type: "source_span"
-    witness_value: "Calc.compute() == 1"
-    files:
-      Sources/Shop/Calc.swift: |
-        public enum Calc {
-          public static func compute() -> Int { return 1 }
-        }
-      Tests/ShopTests/InertTests.swift: |
-        import Testing
-        @testable import Shop
-        @Test func bare() {
-          Calc.compute() == 1
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      Sources/Shop/Calc.swift: |
-        public enum Calc {
-          public static func compute() -> Int { return 1 }
-        }
-      Tests/ShopTests/InertTests.swift: |
-        import Testing
-        @testable import Shop
-        @Test func asserted() {
-          #expect(Calc.compute() == 1)
         }

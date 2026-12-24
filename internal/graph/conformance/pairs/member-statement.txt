@@ -5,25 +5,21 @@ pairs:
   target: "shape.test.js::subject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
     value: ""
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: ts
   rule: T703
   target: "shape.test.ts::subject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
     value: ""
   unknown:
     expect: [unknown]
-    fails: LC07
 -- js/positive/prod.js --
 export function compute(x) { return "ok"; }
 -- js/positive/shape.test.js --

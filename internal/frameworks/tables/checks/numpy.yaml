@@ -3,5 +3,5 @@ framework: numpy
 surfaces: [py]
 bind: [{import: numpy}]
 names:
-  errstate: {effect: scoped_state, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  errstate: {effect: scoped_state, process_state: true, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
   printoptions: errstate

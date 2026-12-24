@@ -98,7 +98,7 @@ func (r *Report) compareIterationEvidence(files [][]companion) {
 				exact = c
 			}
 			if same && other.Path != "" {
-				f.Witness.Assumptions += fmt.Sprintf(" The same answer passes the modeled assertions on all %d resolved direct calls in the selected tests. Unresolved and indirect calls are outside this comparison.", len(calls))
+				f.Witness.Assumptions += fmt.Sprintf(" The same answer passes the modeled assertions on all %d resolved direct calls in the selected files. Unresolved and indirect calls are outside this comparison.", len(calls))
 				f.addSite(other)
 				f.ReplayScope = "resolved-calls"
 			}

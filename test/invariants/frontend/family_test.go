@@ -10,10 +10,10 @@ import (
 )
 
 var tree = map[string]string{
-	"internal/engine/engine.go":               "package engine\n\nfunc Scan() {}\n",
-	"internal/graph/model.go":                 "package graph\n\ntype Test struct{ Name string }\n",
-	"internal/graph/frameworks/frameworks.go": "package frameworks\n\ntype Binding struct{ Kind, Value, Role string }\n",
-	"internal/frameworks/source.go":           "package frameworks\n\ntype Role string\n\nconst AsExpected Role = \"expected\"\n",
+	"internal/engine/engine.go":         "package engine\n\nfunc Scan() {}\n",
+	"internal/graph/model.go":           "package graph\n\ntype Test struct{ Name string }\n",
+	"internal/frameworks/frameworks.go": "package frameworks\n\ntype Set struct{}\n",
+	"internal/frameworks/source.go":     "package frameworks\n\ntype Role string\n\nconst AsExpected Role = \"expected\"\n",
 }
 
 func TestCodeDoesNotBranchOnASurface(t *testing.T) {

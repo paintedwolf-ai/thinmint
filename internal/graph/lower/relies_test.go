@@ -8,6 +8,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
@@ -83,7 +84,7 @@ func TestParent(t *testing.T) {
 	support := map[string][]byte{"go.mod": []byte("module demo\n")}
 	set := frameworks.Builtin()
 	prog := resolve.New(trees, support, set, nil)
-	l := New(prog, set, support)
+	l := New(prog, set, lifecycle.New(prog, set, support))
 	tests, _, err := l.File(testTree)
 	if err != nil {
 		t.Fatal(err)
@@ -131,6 +132,122 @@ func TestParent(t *testing.T) {
 	if !hasName(inner, "p00") || !hasName(inner, "p17") {
 		t.Errorf("nested subtest missing inherited parent assumptions")
 	}
+}
+
+func TestThrowingCallExcludedFromPathReturnAssumptions(t *testing.T) {
+	t.Parallel()
+
+	t.Run("caught_throw_without_prior_return", func(t *testing.T) {
+		t.Parallel()
+		gt := testOf(t, "py", "try:\n    cli_run()\nexcept Exception:\n    pass\n", "")
+		var sawReturnPath, sawThrowPath bool
+		for _, p := range gt.Paths {
+			hasCaughtThrow := slices.ContainsFunc(p.Exits, func(ex *graph.Exit) bool {
+				return ex != nil && ex.Implicit && ex.Caught && ex.Kind == "throw"
+			})
+			var ops []*graph.Operation
+			for _, op := range p.Operations {
+				if op != nil && op.Name == "cli_run" {
+					ops = append(ops, op)
+				}
+			}
+			if len(ops) != 1 {
+				t.Fatalf("expected 1 cli_run operation on path, got %d", len(ops))
+			}
+			if hasCaughtThrow {
+				sawThrowPath = true
+				if slices.Contains(p.Assumptions, ops[0]) {
+					t.Errorf("throwing path must not assume cli_run returned: %+v", p.Assumptions)
+				}
+			} else {
+				sawReturnPath = true
+				if !slices.Contains(p.Assumptions, ops[0]) {
+					t.Errorf("normal-return path should assume unknown cli_run returned: %+v", p.Assumptions)
+				}
+			}
+		}
+		if !sawThrowPath || !sawReturnPath {
+			t.Fatalf("expected both throwing and returning paths, got sawThrow=%v sawReturn=%v", sawThrowPath, sawReturnPath)
+		}
+	})
+
+	t.Run("summarized_helper_visit1_returns_visit2_throws", func(t *testing.T) {
+		t.Parallel()
+		gt := testOf(t, "py", "call_once()\ntry:\n    call_once()\nexcept Exception:\n    pass\n", "def call_once():\n    cli_run()\n")
+		var sawSecondThrow bool
+		for _, p := range gt.Paths {
+			hasCaughtThrow := slices.ContainsFunc(p.Exits, func(ex *graph.Exit) bool {
+				return ex != nil && ex.Implicit && ex.Caught && ex.Kind == "throw"
+			})
+			if !hasCaughtThrow {
+				continue
+			}
+			var ops []*graph.Operation
+			for _, op := range p.Operations {
+				if op != nil && op.Name == "call_once" {
+					ops = append(ops, op)
+				}
+			}
+			if len(ops) != 2 {
+				continue
+			}
+			sawSecondThrow = true
+			op1, op2 := ops[0], ops[1]
+			if op1 == op2 || op1.Span == op2.Span {
+				t.Fatalf("expected two distinct call_once call sites, got op1=%+v op2=%+v", op1, op2)
+			}
+			if !slices.Contains(p.Assumptions, op1) {
+				t.Errorf("second-visit throwing path lost visit 1 return assumption %+v (assumptions=%+v)", op1, p.Assumptions)
+			}
+			if slices.Contains(p.Assumptions, op2) {
+				t.Errorf("second-visit throwing path must not assume throwing visit 2 returned %+v", op2)
+			}
+		}
+		if !sawSecondThrow {
+			t.Fatalf("expected a caught throwing path with two summarized call_once operations")
+		}
+	})
+
+	t.Run("same_inner_span_visit1_returns_visit2_throws", func(t *testing.T) {
+		t.Parallel()
+		body := "def call_once():\n    cli_run()\ncall_once()\ntry:\n    call_once()\nexcept Exception:\n    pass\n"
+		gt := testOf(t, "py", body, "")
+		var sawSecondThrow bool
+		for _, p := range gt.Paths {
+			hasCaughtThrow := slices.ContainsFunc(p.Exits, func(ex *graph.Exit) bool {
+				return ex != nil && ex.Implicit && ex.Caught && ex.Kind == "throw"
+			})
+			if !hasCaughtThrow {
+				continue
+			}
+			var ops []*graph.Operation
+			for _, op := range p.Operations {
+				if op != nil && op.Name == "cli_run" {
+					ops = append(ops, op)
+				}
+			}
+			if len(ops) != 2 {
+				continue
+			}
+			sawSecondThrow = true
+			op1, op2 := ops[0], ops[1]
+			if op1 == op2 {
+				t.Fatalf("expected two distinct Operation pointers for two visits of cli_run")
+			}
+			if op1.Span != op2.Span {
+				t.Fatalf("expected identical inner Span for both visits of cli_run, got %+v vs %+v", op1.Span, op2.Span)
+			}
+			if !slices.Contains(p.Assumptions, op1) {
+				t.Errorf("second-visit throwing path lost visit 1 return assumption for same inner span %+v", op1.Span)
+			}
+			if slices.Contains(p.Assumptions, op2) {
+				t.Errorf("second-visit throwing path must not assume throwing visit 2 returned for same inner span %+v", op2.Span)
+			}
+		}
+		if !sawSecondThrow {
+			t.Fatalf("expected a caught throwing path with two visits to the same inner cli_run span")
+		}
+	})
 }
 
 func BenchmarkRelianceAdd(b *testing.B) {

@@ -8,7 +8,9 @@ import (
 )
 
 func TestT638OutsideLoopSequenceEqualityConstraint(t *testing.T) {
-	src := `def test_same_binding_eq_clears():
+	src := `from prod import build, build_other
+
+def test_same_binding_eq_clears():
     items = build()
     for got, want in zip(items, [1, 2]):
         assert got == want
@@ -45,7 +47,8 @@ def test_in_loop_eq_still_fires():
         assert got == want
         assert items == [1, 2]
 `
-	scanRevisions(t, map[string]string{"README": "fixture\n"}, map[string]string{"test_zip_eq.py": src})
+	prod := "def build():\n    return [1, 2]\n\ndef build_other():\n    return [1, 2]\n"
+	scanRevisions(t, map[string]string{"README": "fixture\n"}, map[string]string{"prod.py": prod, "test_zip_eq.py": src})
 	plan := bundledPlanForTests(t)
 	rep, err := engine.Scan(plan, engine.Options{Severity: "low"})
 	if err != nil {

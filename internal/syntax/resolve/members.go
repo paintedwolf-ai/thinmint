@@ -489,9 +489,17 @@ func (q *kinship) selfClass(f *file, n syntax.Node) syntax.Node {
 	return syntax.Node{}
 }
 
+// StaticAnnotation reports whether annotation a resolves to a static-method
+// annotation declared in rules.MemberSelf.Static (such as builtins.staticmethod).
+func StaticAnnotation(rules *language.Rules, identity func(syntax.Node) Identity, a syntax.Node) bool {
+	value := a.One(syntax.PartValue)
+	return value.Valid() && value.Kind() != syntax.Call &&
+		slices.Contains(rules.MemberSelf.Static, identity(value).FullName())
+}
+
 // unbound reports whether a function in a class body gets no object.
 func (q *kinship) unbound(f *file, fn syntax.Node) bool {
 	return fn.Has(syntax.IsStatic) || slices.ContainsFunc(fn.All(syntax.PartAnnotations), func(a syntax.Node) bool {
-		return slices.Contains(f.rules.MemberSelf.Static, q.identity(a).FullName())
+		return StaticAnnotation(f.rules, q.identity, a)
 	})
 }

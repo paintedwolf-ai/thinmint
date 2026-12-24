@@ -16,15 +16,12 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: php
   rule: cannot_fail
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
-    fails: LC07
   unknown:
     expect: [unknown]
 -- py/positive/prod.py --

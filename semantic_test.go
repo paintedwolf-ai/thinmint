@@ -132,7 +132,8 @@ func TestIterationEvidenceDistinguishesCapturedAndLoadedData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if report.Run.Tests != 3 || len(report.Groups) != 1 || report.Groups[0].Test != "external" {
-		t.Fatalf("unexpected loop witnesses %+v", report.Groups)
+	if report.Run.Tests != 0 || len(report.Groups) != 0 {
+		t.Fatalf("expected 0 tests and 0 findings for TypeScript, got tests=%d groups=%+v", report.Run.Tests, report.Groups)
 	}
+	requireUnsupportedSurfaces(t, report.Run.Unsupported, "ts")
 }

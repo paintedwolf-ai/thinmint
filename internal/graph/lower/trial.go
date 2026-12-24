@@ -62,13 +62,10 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 	if !body.Valid() {
 		body = t.Declaration
 	}
-	w.finishCallGaps(t)
+	finishCallGaps(w, t)
 	closing{w}.closes(body)
 	w.test.Cost.Work, w.test.Cost.Entered = w.cost.Work, w.cost.Entered
 	share(w.members, w.perhaps)
-	for _, one := range w.members {
-		one.BuildFlows()
-	}
 	return w
 }
 
@@ -81,6 +78,7 @@ func (w *state) describes(t *lifecycle.Test, row *lifecycle.Row, index int) {
 		w.test.Container = append(w.test.Container, s.Name)
 	}
 	w.test.Span = w.span(t.Declaration)
+	w.test.DeclarationHash = t.SourceHash()
 }
 
 // callGap tracks a handle-passing call that discovery could not follow, until
@@ -110,7 +108,7 @@ func (w *walker) leftOpen(t *lifecycle.Test) {
 			w.unknown(unknown{reason: reason, at: g.At, extent: graph.VariableExtent})
 			continue
 		}
-		w.unknown(unknown{reason: reason, at: g.At, extent: graph.DeclarationExtent, mayCheck: true, mayExit: true})
+		w.unknown(unknown{reason: reason, at: g.At, extent: graph.DeclarationExtent, mayCheck: true, mayExit: !g.Rows})
 	}
 	if t.Lenient != nil && !t.Lenient.Never {
 		w.unknown(unknown{reason: "a failure may be tolerated", at: t.Declaration, extent: graph.DeclarationExtent})
@@ -120,7 +118,7 @@ func (w *walker) leftOpen(t *lifecycle.Test) {
 
 // takeUnfollowedCallGap marks a discovery call gap as unfollowed at the call
 // site and returns its reason so the caller records the unknown once.
-func (w *walker) takeUnfollowedCallGap(at syntax.Node) (string, bool) {
+func takeUnfollowedCallGap(w *walker, at syntax.Node) (string, bool) {
 	cg := w.callGaps[at]
 	if cg == nil {
 		return "", false
@@ -131,7 +129,7 @@ func (w *walker) takeUnfollowedCallGap(at syntax.Node) (string, bool) {
 
 // callGapFollowed records a discovery call gap at VariableExtent once lowering
 // has followed the call completely.
-func (w *walker) callGapFollowed(at syntax.Node, live bool) {
+func callGapFollowed(w *walker, at syntax.Node, live bool) {
 	cg := w.callGaps[at]
 	if cg == nil || cg.unfollowed || cg.followed || !live {
 		return
@@ -146,7 +144,7 @@ func (w *walker) callGapFollowed(at syntax.Node, live bool) {
 
 // finishCallGaps keeps any discovery call gap conservative if lowering never
 // reached and followed the call.
-func (w *walker) finishCallGaps(t *lifecycle.Test) {
+func finishCallGaps(w *walker, t *lifecycle.Test) {
 	for _, g := range t.Gaps {
 		if !g.Call {
 			continue

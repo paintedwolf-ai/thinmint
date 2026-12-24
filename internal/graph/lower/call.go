@@ -42,7 +42,7 @@ func (c call) values() []*graph.Value {
 // Without either it is an operation that thinmint does not know.
 func (w *walker) call(n syntax.Node) *graph.Value {
 	live := w.now.live()
-	defer func() { w.callGapFollowed(n, live) }()
+	defer func() { callGapFollowed(w, n, live) }()
 	if self := w.frame.self; self != nil && namesBase(w.rules, n) {
 		v := w.derived(n, "id", self)
 		v.Unknown, v.AlwaysTruthy = true, true
@@ -143,7 +143,7 @@ func (w *walker) prepared(n syntax.Node) func() {
 		}
 		return func() {
 			live := w.now.live()
-			defer func() { w.callGapFollowed(n, live) }()
+			defer func() { callGapFollowed(w, n, live) }()
 			r.steps(n, e)
 		}
 	}
@@ -153,13 +153,13 @@ func (w *walker) prepared(n syntax.Node) func() {
 
 func (c call) perform() *graph.Value {
 	live := c.now.live()
-	defer func() { c.callGapFollowed(c.at, live) }()
+	defer func() { callGapFollowed(c.walker, c.at, live) }()
 	if v, ok := c.answering(); ok {
 		return v
 	}
 	known := c.about[c.callee]
 	if callee := c.at.One(syntax.PartCallee); known.runs == nil && !known.class.Valid() && callee.Valid() {
-		if fns, complete, _ := c.Functions(callee); complete && len(fns) == 1 {
+		if fns, complete, _ := c.Functions(callee); complete && len(fns) == 1 && !c.replacedByAnnotation(fns[0]) {
 			known.runs = &closure{node: fns[0], up: c.frameAround(fns[0]), self: c.receiver}
 		}
 	}
@@ -194,8 +194,9 @@ func (c call) apply(fn *closure) *graph.Value {
 		return c.postpone(fn)
 	}
 	written := functionAround(fn.node.Parent()).Valid() // it can see variables of the test
-	inTest := !c.production(fn.node)
-	if s.acts == yes || s.deep && inTest || written || s.throws && inTest || (s.callsBack || len(s.changes) > 0) && c.runsWhatItGets(s, inTest) {
+	inTest, _ := c.TestCode(fn.node)
+	enter := written || s.acts == yes || s.recovery == localRecovery || inTest && (s.deep || s.throws)
+	if enter || (s.callsBack || len(s.changes) > 0) && c.runsWhatItGets(s, inTest) {
 		// What fails in a block that expects a failure is asked of each call.
 		if reason, _ := c.refuses(c.frameOf(fn)); inTest && (fn.node == c.at || !answersFor(c.region)) || reason != "" {
 			return c.enter(fn)
@@ -223,7 +224,7 @@ func (c call) apply(fn *closure) *graph.Value {
 			}
 		}
 		c.leaves(v, fn.node, s, s.hides)
-		gapReason, hasGap := c.takeUnfollowedCallGap(c.at)
+		gapReason, hasGap := takeUnfollowedCallGap(c.walker, c.at)
 		if hasGap || c.givesHandle() {
 			reason := gapReason
 			if reason == "" {
@@ -315,11 +316,14 @@ func (c call) effects(fn syntax.Node, s *summary) []*graph.Effect {
 }
 
 // runsWhatItGets says that a function which calls or hands on what it is given
-// has to be entered. Where production code leaves something open, what it does
-// with a function of the test is left open as well.
+// has to be entered. Follow test callbacks through recovery boundaries even
+// when the production summary leaves the outcome open.
 func (c call) runsWhatItGets(s *summary, inTest bool) bool {
+	if !inTest && s.acts == perhaps && s.recovery == noRecovery {
+		return c.givesHandle()
+	}
 	return slices.ContainsFunc(append(c.values(), c.receiver), func(v *graph.Value) bool {
-		return c.acts(v, inTest, map[*graph.Value]bool{nil: true}) && (inTest || s.acts != perhaps || v.TestingHandle)
+		return c.acts(v, inTest, map[*graph.Value]bool{nil: true})
 	})
 }
 
@@ -356,21 +360,29 @@ func (w *walker) mayRunIn(given []*graph.Value) {
 
 // acts says that a value can act for the test when code receives it: a function
 // or an object of a class of the test, a handle, a double, or what holds one of
-// these. Code of the test is followed with any function and any object.
-func (w *state) acts(v *graph.Value, inTest bool, seen map[*graph.Value]bool) bool {
+// these. Code of the test is followed with any function and any object;
+// production code is not entered for a no-op test callback.
+func (c call) acts(v *graph.Value, inTest bool, seen map[*graph.Value]bool) bool {
 	if seen[v] {
 		return false
 	}
 	seen[v] = true
-	ofTest := func(n syntax.Node) bool { return inTest || !w.production(n) }
-	known := w.about[v]
-	if v.TestingHandle || known.runs != nil && ofTest(known.runs.node) {
+	ofTest := func(n syntax.Node) bool { return inTest || !c.production(n) }
+	known := c.about[v]
+	if v.TestingHandle {
 		return true
 	}
-	if of := known.instance; of != nil && (of.Decl.Valid() && !w.production(of.Decl) || !of.Decl.Valid() && (inTest || v.Double)) {
+	if known.runs != nil && ofTest(known.runs.node) {
+		if inTest {
+			return true
+		}
+		s := c.summary(known.runs.node)
+		return s.acts != no || s.throws || s.callsBack || s.defers
+	}
+	if of := known.instance; of != nil && (of.Decl.Valid() && !c.production(of.Decl) || !of.Decl.Valid() && (inTest || v.Double)) {
 		return true
 	}
-	return slices.ContainsFunc(w.heldBy(v), func(x *graph.Value) bool { return w.acts(x, inTest, seen) })
+	return slices.ContainsFunc(c.heldBy(v), func(x *graph.Value) bool { return c.acts(x, inTest, seen) })
 }
 
 // postpone reads a call whose body runs only when its value is used.
@@ -415,12 +427,16 @@ func (c call) construct(class syntax.Node) *graph.Value {
 func (c call) operation() *graph.Value {
 	op := &graph.Operation{Span: c.span(c.at), Name: nameOf(c.at), Arguments: c.values(), Discarded: c.at.Parent().Valid() && c.at.Parent().Kind() == syntax.Block}
 	c.test.Operations = append(c.test.Operations, op)
-	c.region.Operations = append(c.region.Operations, op)
+	if c.now.live() {
+		c.region.Operations = append(c.region.Operations, op)
+	}
 	v := c.derived(c.at, "call", c.values()...)
 	v.Name, v.Origin, v.Receiver = op.Name, op, c.receiver
 	if c.receiver != nil {
-		c.addDeps(v, c.receiver)
 		v.MemberCall = !c.names(c.at.One(syntax.PartCallee).One(syntax.PartObject))
+		if v.MemberCall || !c.replaced {
+			c.addDeps(v, c.receiver)
+		}
 	}
 	op.Results = []*graph.Value{v}
 	c.record(op)
@@ -463,8 +479,7 @@ func (w *walker) spawn(n syntax.Node) *graph.Value {
 	outer := w.watcher
 	w.watched = 0
 	w.exits(func() {
-		r := w.in("detached", n, true, run)
-		r.SettledUnknown = true
+		w.in("detached", n, true, run)
 	})
 	version := w.version
 	w.watcher = outer

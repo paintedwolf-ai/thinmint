@@ -1,12 +1,15 @@
 package lower
 
 import (
+	"math"
 	"slices"
+	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // reading does what the tables say of one call or chain. Each node of it is
@@ -230,12 +233,16 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 	}
 	v := c.operation()
 	op := v.Origin
-	op.Total = harmless(s.Row)
+	op.Total = harmless(s.Row) && !s.Row.MayFail
 	op.Pure = slices.Contains([]string{"ambient", "size", "text", "message", "pure", "quantifier", "none", "nullable", "comparison"}, s.Row.Effect)
 	switch s.Row.Effect {
 	case "double", "scoped_state":
 		op.MockSetup = true
 		v.Double = s.Row.Effect == "double"
+	case "resource":
+		known := r.about[v]
+		known.resource = true
+		r.about[v] = known
 	case "pure":
 		if s.Row.Iterates != "" || slices.Contains(s.Unknown, "iterates") {
 			r.iterates(s, v)
@@ -244,6 +251,12 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 		r.quantifies(s, v, subject, operands)
 	case "text":
 		v.Type = "text"
+		if args := s.At.All(syntax.PartArguments); len(args) == 1 && args[0].Label() == "" && args[0].Attr(syntax.AttrSpread) == "" &&
+			len(op.Arguments) == 1 && len(s.Gaps) == 0 && !open(s) {
+			ab := r.about[v]
+			ab.textOf = op.Arguments[0]
+			r.about[v] = ab
+		}
 	case "wildcard":
 		v.Wildcard = true
 	case "ambient":
@@ -257,6 +270,13 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 			v.SizeOf = of
 		} else if len(op.Arguments) == 1 {
 			v.SizeOf = op.Arguments[0]
+		}
+	}
+	if s.Row.ResultType != "" {
+		if module, member, ok := strings.Cut(s.Row.ResultType, "."); ok {
+			known := r.about[v]
+			known.declared = &resolve.Identity{Outcome: resolve.External, Module: module, Members: []string{member}}
+			r.about[v] = known
 		}
 	}
 	return v
@@ -292,8 +312,12 @@ func (r *reading) quantifies(s checks.Step, v, subject *graph.Value, operands []
 // iterates says how a value goes through the arguments of the call that made it.
 func (r *reading) iterates(s checks.Step, v *graph.Value) {
 	if s.Row.Iterates == "numbers" {
-		if n, ok := r.between(v.Origin.Arguments); ok && !slices.ContainsFunc(s.At.All(syntax.PartArguments), func(a syntax.Node) bool { return a.Attr(syntax.AttrSpread) != "" }) {
-			r.counts(v, n)
+		if !slices.ContainsFunc(s.At.All(syntax.PartArguments), func(a syntax.Node) bool { return a.Attr(syntax.AttrSpread) != "" }) {
+			if n, ok := r.between(v.Origin.Arguments); ok {
+				r.counts(v, n)
+			} else if len(v.Origin.Arguments) == 1 {
+				r.rangeOf(v, v.Origin.Arguments[0])
+			}
 		}
 		return
 	}
@@ -315,6 +339,44 @@ func (r *reading) iterates(s checks.Step, v *graph.Value) {
 	}
 	if least, most := r.walker.size(v); least > 0 || most == 0 || !r.mayBeEmpty(v, map[*graph.Value]bool{}) {
 		v.Iterates(least, most)
+	}
+}
+
+// rangeOf bounds a single-argument range whose bound is a standard size or a
+// standard size plus a positive whole constant.
+func (r *reading) rangeOf(v, bound *graph.Value) {
+	if bound == nil {
+		return
+	}
+	if bound.SizeKind == graph.SizeStandard && bound.SizeOf != nil {
+		v.IterKind = graph.IteratorPreserving
+		v.IterSources = []*graph.Value{bound.SizeOf}
+		if least, most := r.walker.size(v); least > 0 || most == 0 || !r.mayBeEmpty(v, map[*graph.Value]bool{}) {
+			v.Iterates(least, most)
+		}
+		return
+	}
+	if bound.Kind == expressionKind && bound.Name == symbol(syntax.OpAdd) && len(bound.Args) == 2 {
+		a, b := bound.Args[0], bound.Args[1]
+		if b.SizeKind == graph.SizeStandard && b.SizeOf != nil {
+			a, b = b, a
+		}
+		if a.SizeKind == graph.SizeStandard && a.SizeOf != nil {
+			if k, ok := r.whole(b); ok && k > 0 {
+				l, m := r.walker.size(a.SizeOf)
+				if l > math.MaxInt-k || (m >= 0 && m > math.MaxInt-k) {
+					return
+				}
+				most := -1
+				if m >= 0 {
+					most = m + k
+				}
+				known := r.about[v]
+				known.sized = &extents{l + k, most}
+				r.about[v] = known
+				v.Iterates(l+k, most)
+			}
+		}
 	}
 }
 

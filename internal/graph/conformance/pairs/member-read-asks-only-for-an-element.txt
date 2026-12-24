@@ -5,13 +5,12 @@ pairs:
   target: "test_shape.py::test_subject"
   positive:
     expect: [match]
-    waits: "after the switch: the type of a part in a replay"
+    waits: "the type of a part in a replay"
     value: ""
   control:
     expect: [clear]
   unknown:
     expect: [unknown]
-    fails: LC07
 -- py/positive/prod.py --
 def compute(x):
     return "ok"

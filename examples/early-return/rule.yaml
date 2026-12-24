@@ -21,13 +21,14 @@ rules:
       - name: py_match
         surface: py
         expect: match
-        span: test_items.py:3
+        span: test_items.py:4
         witness_type: "feasible_path"
-        witness_value: "branch len(rows) == 0 = true, early return, 0 checks executed"
+        witness_value: "branch len(rows) == 0 = true, early return, no modeled checks"
         files:
           test_items.py: |
+            import sys
             def test_items():
-                rows = search()
+                rows = sys.argv[1:]
                 if len(rows) == 0:
                     return
                 for item in rows:
@@ -37,8 +38,9 @@ rules:
         expect: clear
         files:
           test_items.py: |
+            import sys
             def test_items():
-                rows = search()
+                rows = sys.argv[1:]
                 assert len(rows) > 0
                 for item in rows:
                     assert item == "wolf"
@@ -47,8 +49,9 @@ rules:
         expect: unknown
         files:
           test_items.py: |
+            import sys
             def test_items():
-                rows = search()
+                rows = sys.argv[1:]
                 if len(rows) == 0:
                     helper(rows)
                     return

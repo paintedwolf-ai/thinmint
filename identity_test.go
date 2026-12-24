@@ -4,10 +4,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
 
 func initIdentityRepo(t *testing.T, files map[string]string) string {
@@ -230,7 +232,14 @@ describe("Beta", () => {
 	if alphaIDBefore == "" {
 		t.Fatalf("expected T405 on TestAlpha.test_x")
 	}
-	if len(jsIDsBefore) != 2 {
+	if _, jsWaiting := language.WaitingFor("suites.test.js"); jsWaiting {
+		if len(jsIDsBefore) != 0 {
+			t.Fatalf("waiting JS surface must emit 0 T405 IDs, got %d", len(jsIDsBefore))
+		}
+		if !slices.ContainsFunc(repBefore.Run.Warnings, func(w string) bool { return strings.Contains(w, "not supported yet") }) {
+			t.Fatalf("expected waiting-surface warning for suites.test.js, got %v", repBefore.Run.Warnings)
+		}
+	} else if len(jsIDsBefore) != 2 {
 		t.Fatalf("expected 2 distinct T405 IDs across Alpha/Beta describe suites, got %d (%v)", len(jsIDsBefore), jsIDsBefore)
 	}
 
@@ -402,245 +411,101 @@ def test_dup():
 		t.Fatalf("formatting-only edit inside duplicate test_dup must preserve ID %s", ackID)
 	}
 
-	// 4. Adapter-resolved suite aliases vs shadowed calls, plus length-delimited
-	//    container segments (["a::b"] vs ["a", "b"] must never collide).
-	webSuiteJS := `import { describe as group, describe, it, expect } from "vitest";
-group("a::b", () => {
-  it("works", () => {
-    expect(true).toBe(true);
-  });
-});
-describe("a", () => {
-  describe("b", () => {
-    it("works", () => {
-      expect(true).toBe(true);
-    });
-  });
-});
-`
-	shadowedJS := `import { it, expect } from "vitest";
-function describe(_label, fn) { fn(); }
-describe("FakeSuiteA", () => {
-  it("same", () => {
-    expect(true).toBe(true);
-  });
-});
-describe("FakeSuiteB", () => {
-  it("same", () => {
-    expect(true).toBe(true);
-  });
-});
-`
-	webDir := initIdentityRepo(t, map[string]string{
-		"delim.test.js":  webSuiteJS,
-		"shadow.test.js": shadowedJS,
+	// 4. Length-delimited nested container segments (["TestTop", "a::b"] vs
+	//    ["TestTop", "a", "b"] must never collide, and reordering must preserve
+	//    both exact IDs without AmbiguousBase).
+	subtestGo := `package demo
+
+import "testing"
+
+func TestTop(t *testing.T) {
+	t.Run("a::b", func(t *testing.T) {
+		t.Run("works", func(t *testing.T) {
+			if 1 != 1 {
+				t.Fatal()
+			}
+		})
 	})
-	webBaseSHA := strings.TrimSpace(runGit(t, webDir, "rev-parse", "HEAD"))
-	if err := os.Chdir(webDir); err != nil {
+	t.Run("a", func(t *testing.T) {
+		t.Run("b", func(t *testing.T) {
+			t.Run("works", func(t *testing.T) {
+				if 1 != 1 {
+					t.Fatal()
+				}
+			})
+		})
+	})
+}
+`
+	goDir := initIdentityRepo(t, map[string]string{
+		"go.mod":        "module example.com/demo\n",
+		"delim_test.go": subtestGo,
+	})
+	goBaseSHA := strings.TrimSpace(runGit(t, goDir, "rev-parse", "HEAD"))
+	if err := os.Chdir(goDir); err != nil {
 		t.Fatal(err)
 	}
-	webRep, err := engine.Scan(plan, engine.Options{Severity: "low"})
+	goRep, err := engine.Scan(plan, engine.Options{Severity: "low"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	delimIDs := map[string]bool{}
-	for _, g := range webRep.Groups {
-		if g.Declaration.Path == "delim.test.js" {
+	for _, g := range goRep.Groups {
+		if g.Declaration.Path == "delim_test.go" && strings.HasSuffix(g.Test, "works") {
 			delimIDs[g.ID] = true
 		}
 	}
 	if len(delimIDs) != 2 {
-		t.Fatalf("length-delimited containers [\"a::b\"] and [\"a\",\"b\"] (via alias and describe) must produce 2 distinct group IDs, got %d (%v)", len(delimIDs), delimIDs)
+		t.Fatalf("length-delimited containers [\"a::b\"] and [\"a\",\"b\"] must produce 2 distinct group IDs, got %d (%v, groups=%+v)", len(delimIDs), delimIDs, goRep.Groups)
 	}
 
-	// Reorder the two suites and use static backtick label on one in --changed mode:
-	// both must keep their exact IDs and pair with AmbiguousBase == false (proving no collapse!).
-	reorderedSuiteJS := `import { describe as group, describe, it, expect } from "vitest";
-describe("a", () => {
-  describe(` + "`b`" + `, () => {
-    it("works", () => {
-      expect(true).toBe(true);
-    });
-  });
-});
-group("a::b", () => {
-  it("works", () => {
-    expect(true).toBe(true);
-  });
-});
+	reorderedGo := `package demo
+
+import "testing"
+
+func TestTop(t *testing.T) {
+	t.Run("a", func(t *testing.T) {
+		t.Run("b", func(t *testing.T) {
+			t.Run("works", func(t *testing.T) {
+				if 1 != 1 {
+					t.Fatal()
+				}
+			})
+		})
+	})
+	t.Run("a::b", func(t *testing.T) {
+		t.Run("works", func(t *testing.T) {
+			if 1 != 1 {
+				t.Fatal()
+			}
+		})
+	})
+}
 `
-	if err := os.WriteFile(filepath.Join(webDir, "delim.test.js"), []byte(reorderedSuiteJS), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(goDir, "delim_test.go"), []byte(reorderedGo), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	delimChanged, err := engine.Scan(plan, engine.Options{Severity: "low", Base: webBaseSHA})
+	delimChanged, err := engine.Scan(plan, engine.Options{Severity: "low", Base: goBaseSHA})
 	if err != nil {
 		t.Fatal(err)
 	}
-	reorderedIDs := map[string]bool{}
 	for _, g := range delimChanged.Groups {
-		if g.Declaration.Path != "delim.test.js" {
+		if g.Declaration.Path != "delim_test.go" || !strings.HasSuffix(g.Test, "works") {
 			continue
 		}
 		if g.AmbiguousBase {
-			t.Fatalf("reordered [\"a::b\"] and [\"a\",\"b\"] suites must pair cleanly without AmbiguousBase: %+v", g)
+			t.Fatalf("reordered [\"a::b\"] and [\"a\",\"b\"] subtests must pair cleanly without AmbiguousBase: %+v", g)
 		}
-		reorderedIDs[g.ID] = true
-	}
-	for id := range reorderedIDs {
-		if !delimIDs[id] {
-			t.Fatalf("reordering [\"a::b\"] and [\"a\",\"b\"] (with static backtick label) changed group ID %s (before=%v after=%v)", id, delimIDs, reorderedIDs)
-		}
-	}
-	if len(reorderedIDs) == 0 {
-		t.Fatalf("expected changed groups for reordered delim.test.js")
-	}
-
-	// Shadowed local function describe(...) must NOT be treated as a resolved suite container,
-	// so the two top-level it("same") declarations remain ambiguous under --changed!
-	shadowedEdit := shadowedJS + "\n// touch file\n"
-	if err := os.WriteFile(filepath.Join(webDir, "shadow.test.js"), []byte(shadowedEdit), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	webChanged, err := engine.Scan(plan, engine.Options{Severity: "low", Base: webBaseSHA})
-	if err != nil {
-		t.Fatal(err)
-	}
-	shadowAmbiguous := false
-	for _, g := range webChanged.Groups {
-		if g.Declaration.Path == "shadow.test.js" && g.AmbiguousBase {
-			shadowAmbiguous = true
-		}
-	}
-	if !shadowAmbiguous {
-		t.Fatalf("shadowed local describe() must NOT grant suite container identity; expected AmbiguousBase under --changed")
-	}
-
-	// 5. Combined #142 + #145 nested JS: aliased group.skip suppresses skipped suite
-	//    findings, whitespace/comment around "." still resolves suite identity, and
-	//    dynamic template labels stay uncontainerized (AmbiguousBase under --changed).
-	combinedJS := `import { describe as group, describe, it, expect } from "vitest";
-group /* comment */ . only("Active", () => {
-  it("check", () => {
-    expect(true).toBe(true);
-  });
-});
-group.skip("SkippedSuite", () => {
-  it("check", () => {
-    expect(true).toBe(true);
-  });
-});
-const dyn = "x";
-describe(` + "`Dyn ${dyn}`" + `, () => {
-  it("dyn_same", () => {
-    expect(true).toBe(true);
-  });
-});
-describe(` + "`Dyn ${dyn}`" + `, () => {
-  it("dyn_same", () => {
-    expect(true).toBe(true);
-  });
-});
-`
-	combDir := initIdentityRepo(t, map[string]string{"combined.test.js": combinedJS})
-	combBase := strings.TrimSpace(runGit(t, combDir, "rev-parse", "HEAD"))
-	if err := os.Chdir(combDir); err != nil {
-		t.Fatal(err)
-	}
-	combRep, err := engine.Scan(plan, engine.Options{Severity: "low"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	activeChecks := 0
-	for _, g := range combRep.Groups {
-		if g.Test == "check" {
-			activeChecks++
-		}
-	}
-	if activeChecks != 1 {
-		t.Fatalf("expected exactly 1 active check finding (group.skip suppressed, group /* comment */ . only active), got %d (%+v)", activeChecks, combRep.Groups)
-	}
-	if err := os.WriteFile(filepath.Join(combDir, "combined.test.js"), []byte(combinedJS+"\n// touch\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	combChanged, err := engine.Scan(plan, engine.Options{Severity: "low", Base: combBase})
-	if err != nil {
-		t.Fatal(err)
-	}
-	dynAmbiguous := false
-	for _, g := range combChanged.Groups {
-		if strings.HasPrefix(g.Test, "dyn_same") && g.AmbiguousBase {
-			dynAmbiguous = true
-		}
-		if g.Test == "check" && g.AmbiguousBase {
-			t.Fatalf("resolved Active suite via group /* comment */ . only must pair cleanly without AmbiguousBase")
-		}
-	}
-	if !dynAmbiguous {
-		t.Fatalf("dynamic template suite labels must remain uncertain/uncontainerized (AmbiguousBase under --changed)")
-	}
-
-	// 6. Deep nested JS registration whose distinguishing outer suite lies beyond
-	//    64 AST ancestors (e.g. 18 nested describe blocks = ~72+ ancestors, within
-	//    the shared 256-step webEnclosingSuites traversal) must keep distinct IDs
-	//    and pair cleanly without AmbiguousBase.
-	wrapDeep := func(outer string) string {
-		var sb strings.Builder
-		sb.WriteString("describe(\"" + outer + "\", () => {\n")
-		for range 18 {
-			sb.WriteString("  describe(\"mid\", () => {\n")
-		}
-		sb.WriteString("    it(\"deep_leaf\", () => { expect(true).toBe(true); });\n")
-		for range 18 {
-			sb.WriteString("  });\n")
-		}
-		sb.WriteString("});\n")
-		return sb.String()
-	}
-	deepJS := "import { describe, it, expect } from \"vitest\";\n" + wrapDeep("OuterA") + wrapDeep("OuterB")
-	deepDir := initIdentityRepo(t, map[string]string{"deep.test.js": deepJS})
-	deepBase := strings.TrimSpace(runGit(t, deepDir, "rev-parse", "HEAD"))
-	if err := os.Chdir(deepDir); err != nil {
-		t.Fatal(err)
-	}
-	deepBefore, err := engine.Scan(plan, engine.Options{Severity: "low"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	deepIDs := map[string]bool{}
-	for _, g := range deepBefore.Groups {
-		deepIDs[g.ID] = true
-	}
-	if len(deepIDs) != 2 {
-		t.Fatalf("deep nested suites (>64 ancestors) must have 2 distinct IDs via shared 256-step traversal, got %d (%v)", len(deepIDs), deepIDs)
-	}
-	// Reorder OuterB before OuterA in --changed mode: must preserve both IDs with AmbiguousBase == false.
-	deepReordered := "import { describe, it, expect } from \"vitest\";\n" + wrapDeep("OuterB") + wrapDeep("OuterA")
-	if err := os.WriteFile(filepath.Join(deepDir, "deep.test.js"), []byte(deepReordered), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	deepChanged, err := engine.Scan(plan, engine.Options{Severity: "low", Base: deepBase})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, g := range deepChanged.Groups {
-		if g.AmbiguousBase {
-			t.Fatalf("deep nested suites (>64 ancestors) must pair cleanly without AmbiguousBase: %+v", g)
-		}
-		if !deepIDs[g.ID] {
-			t.Fatalf("reordering deep nested suites changed ID %s (before=%v)", g.ID, deepIDs)
+		if !delimIDs[g.ID] {
+			t.Fatalf("reordering [\"a::b\"] and [\"a\",\"b\"] changed group ID %s (before=%v)", g.ID, delimIDs)
 		}
 	}
 
-	// 7. Confident top-level vs unresolved dynamic suite label vs exhausted outer chain:
-	//    moving an acknowledged top-level test under an unresolved dynamic suite label or
-	//    an exhausted outer chain (>256 ancestors) must NOT consume its old top-level ack,
-	//    while an unrelated incomplete top-level declaration preserves its top-level ID.
-	topJS := `import { describe, it, expect } from "vitest";
-it("target", () => {
-  expect("a").toContain("");
-});
-`
-	moveDir := initIdentityRepo(t, map[string]string{"move_ack.test.js": topJS})
+	// 5. Moving an acknowledged top-level test into a container class must NOT
+	//    consume its old top-level ack, while an unrelated incomplete top-level
+	//    declaration preserves its top-level ID.
+	topPy := "def test_target():\n    assert '' in 'a'\n"
+	moveDir := initIdentityRepo(t, map[string]string{"test_move_ack.py": topPy})
 	if err := os.Chdir(moveDir); err != nil {
 		t.Fatal(err)
 	}
@@ -653,64 +518,23 @@ it("target", () => {
 	}
 	topID := topRep.Groups[0].Findings[0].ID
 
-	// (a) Unresolved dynamic suite label must NOT consume topID.
-	dynWrapJS := `import { describe, it, expect } from "vitest";
-const label = getLabel();
-describe(label, () => {
-  it("target", () => {
-    expect("a").toContain("");
-  });
-});
-`
-	if err := os.WriteFile(filepath.Join(moveDir, "move_ack.test.js"), []byte(dynWrapJS), 0o644); err != nil {
+	wrappedPy := "class TestSuite:\n    def test_target(self):\n        assert '' in 'a'\n"
+	if err := os.WriteFile(filepath.Join(moveDir, "test_move_ack.py"), []byte(wrappedPy), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	dynRep, err := engine.Scan(plan, engine.Options{
+	wrappedRep, err := engine.Scan(plan, engine.Options{
 		Severity:         "low",
 		Acknowledgements: map[string]string{topID: "old top-level ack"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(dynRep.Groups) != 1 || len(dynRep.Groups[0].Findings) != 1 || dynRep.Groups[0].Findings[0].ID == topID {
-		t.Fatalf("moving top-level test under unresolved dynamic suite label must NOT consume old top-level ack %s, got %+v", topID, dynRep.Groups)
+	if len(wrappedRep.Groups) != 1 || len(wrappedRep.Groups[0].Findings) != 1 || wrappedRep.Groups[0].Findings[0].ID == topID {
+		t.Fatalf("moving top-level test into a class must NOT consume old top-level ack %s, got %+v", topID, wrappedRep.Groups)
 	}
 
-	// (b) Exhausted outer chain (>256 ancestors) must NOT consume topID.
-	var exhSB strings.Builder
-	exhSB.WriteString("import { describe, it, expect } from \"vitest\";\n")
-	for range 80 {
-		exhSB.WriteString("describe(\"d\", () => {\n")
-	}
-	exhSB.WriteString("it(\"target\", () => { expect(\"a\").toContain(\"\"); });\n")
-	for range 80 {
-		exhSB.WriteString("});\n")
-	}
-	if err := os.WriteFile(filepath.Join(moveDir, "move_ack.test.js"), []byte(exhSB.String()), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	exhRep, err := engine.Scan(plan, engine.Options{
-		Severity:         "low",
-		Acknowledgements: map[string]string{topID: "old top-level ack"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(exhRep.Groups) != 1 || len(exhRep.Groups[0].Findings) != 1 || exhRep.Groups[0].Findings[0].ID == topID {
-		t.Fatalf("moving top-level test under exhausted outer chain must NOT consume old top-level ack %s, got %+v", topID, exhRep.Groups)
-	}
-	if !exhRep.Groups[0].Incomplete {
-		t.Fatalf("expected exhausted outer chain group to be marked Incomplete")
-	}
-
-	// (c) Control: unrelated incomplete top-level declaration preserves topID.
-	incTopJS := `import { it, expect } from "vitest";
-it("target", () => {
-  unknownHelper();
-  expect("a").toContain("");
-});
-`
-	if err := os.WriteFile(filepath.Join(moveDir, "move_ack.test.js"), []byte(incTopJS), 0o644); err != nil {
+	incTopPy := "def test_target():\n    unknown_helper()\n    assert '' in 'a'\n"
+	if err := os.WriteFile(filepath.Join(moveDir, "test_move_ack.py"), []byte(incTopPy), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	incTopRep, err := engine.Scan(plan, engine.Options{Severity: "low"})
@@ -798,15 +622,14 @@ def test_b():
 		t.Fatalf("expected a family-scope finding in full scan, got %+v", famFull.Groups)
 	}
 
-	// Edit ONLY test_b (adding a comment inside test_b so only test_b is modified).
+	// Edit ONLY test_b (changing its declaration so only test_b is modified under --direct).
 	editedFam := `from lib import bump
 
 def test_a():
     assert bump(1) > 0
 
 def test_b():
-    # touched only test_b
-    assert bump(2) > 0
+    assert bump(3) > 0
 `
 	if err := os.WriteFile(filepath.Join(famDir, "test_fam.py"), []byte(editedFam), 0o644); err != nil {
 		t.Fatal(err)

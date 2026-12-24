@@ -8,8 +8,9 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -60,7 +61,6 @@ def setup(x):
 		cases := []struct {
 			name      string
 			body      string
-			wantT627  bool
 			wantT626  bool
 			wantLabel string
 			wantPath  string
@@ -77,11 +77,10 @@ def test_case():
         y = div_one(0)
         work(y)
 `,
-				wantT627: false,
 				wantT626: false,
 			},
 			{
-				name: "known-total helper plus single opaque subject clears T626/T627",
+				name: "known-total helper plus single opaque subject clears T626",
 				body: `import pytest
 from helpers import add_one
 
@@ -90,11 +89,10 @@ def test_case():
         y = add_one(1)
         work(y)
 `,
-				wantT627: false,
 				wantT626: false,
 			},
 			{
-				name: "helper with a failure exit plus subject fires T626/T627",
+				name: "helper with a failure exit plus subject fires T626",
 				body: `import pytest
 from helpers import setup
 def test_case():
@@ -102,7 +100,6 @@ def test_case():
         y = setup(1)
         work(y)
 `,
-				wantT627:  true,
 				wantT626:  true,
 				wantLabel: "setup; work",
 				wantPath:  "test_case.py",
@@ -117,11 +114,7 @@ def test_case():
 					"helpers.py":   helpers,
 					"test_case.py": tc.body + failingPy,
 				})
-				got627 := hasRule(rep, "T627")
 				got626 := hasRule(rep, "T626")
-				if got627 != tc.wantT627 {
-					t.Errorf("T627 = %v, want %v", got627, tc.wantT627)
-				}
 				if got626 != tc.wantT626 {
 					t.Errorf("T626 = %v, want %v", got626, tc.wantT626)
 				}
@@ -140,7 +133,7 @@ def test_case():
 	})
 
 	t.Run("region boundary controls: before-region vs inside-region vs unrelated-region vs nested-call", func(t *testing.T) {
-		// 1. prep() BEFORE entering with pytest.raises(Exception) -> must CLEAR T626 & T627!
+		// 1. prep() BEFORE entering with pytest.raises(Exception) -> must CLEAR T626!
 		beforeRep := lossScan(t, nil, map[string]string{
 			"test_before.py": `import pytest
 
@@ -150,7 +143,7 @@ def test_before():
         work(y)
 ` + failingPy,
 		})
-		if hasRule(beforeRep, "T626") || hasRule(beforeRep, "T627") {
+		if hasRule(beforeRep, "T626") {
 			t.Fatalf("prep() before expected_failure region must not be treated as competing; got groups=%+v", beforeRep.Groups)
 		}
 
@@ -209,8 +202,8 @@ def test_bound():
         work(-1)
 ` + failingPy,
 		})
-		if !hasRule(bound, "T626") || !hasRule(bound, "T627") {
-			t.Fatalf("expected bound pytest.raises(Exception) to fire T626 and T627, got groups=%d", len(bound.Groups))
+		if !hasRule(bound, "T626") {
+			t.Fatalf("expected bound pytest.raises(Exception) to fire T626, got groups=%d", len(bound.Groups))
 		}
 
 		unbound := lossScan(t, nil, map[string]string{
@@ -223,157 +216,8 @@ def test_unbound():
         work(-1)
 ` + failingPy,
 		})
-		if hasRule(unbound, "T626") || hasRule(unbound, "T627") {
+		if hasRule(unbound, "T626") {
 			t.Fatalf("unbound local raises(Exception) without framework import must not bind expected_failure role; got groups=%+v", unbound.Groups)
-		}
-	})
-
-	t.Run("non-throws check inside expected_failure block does not fire T627", func(t *testing.T) {
-		rep := lossScan(t, nil, map[string]string{
-			"test_inner_assert.py": `import pytest
-
-def test_inner_check():
-    with pytest.raises(Exception):
-        x = prep()
-        assert x == 1
-        work(x)
-` + failingPy,
-		})
-		var t627Count int
-		for _, g := range rep.Groups {
-			for _, f := range g.Findings {
-				if f.Rule.ID == "T627" {
-					t627Count++
-					if f.Span.Line != 4 {
-						t.Fatalf("T627 must fire only on the throws check at line 4, got line %d (%s)", f.Span.Line, f.Evidence)
-					}
-				}
-			}
-		}
-		if t627Count != 1 {
-			t.Fatalf("expected exactly 1 T627 finding on pytest.raises, got %d", t627Count)
-		}
-	})
-
-	t.Run("js expected_failure closure stays resolved and avoids duplicate ops", func(t *testing.T) {
-		rep := lossScan(t, nil, map[string]string{
-			"schema.test.ts": `import { expect, test } from "vitest";
-
-test("nested call in toThrow closure", () => {
-  expect(() => work(makeItem())).toThrow();
-});
-` + failingTS,
-		})
-		if rep.Run.Unresolved != 0 {
-			t.Fatalf("expected 0 unresolved tests for toThrow closure, got %d", rep.Run.Unresolved)
-		}
-		f := findRuleFinding(rep, "T626")
-		if f == nil {
-			t.Fatalf("expected T626 on nested calls inside toThrow closure")
-		}
-	})
-
-	t.Run("rust built-in attributes vs qualified lookalikes and framework bindings", func(t *testing.T) {
-		// Real unqualified #[should_panic] fires T626; #[should_panic(expected = ...)] clears T626;
-		// qualified lookalike #[my_crate::should_panic] must NOT bind as should_panic.
-		broad := lossScan(t, nil, map[string]string{
-			"lib.rs": `#[test]
-#[should_panic]
-fn test_broad() {
-    prep();
-    work(1);
-}
-` + failingRS,
-		})
-		if !hasRule(broad, "T626") {
-			t.Fatalf("unqualified #[should_panic] with two fallible calls must fire T626")
-		}
-
-		expected := lossScan(t, nil, map[string]string{
-			"lib.rs": `#[test]
-#[should_panic(expected = "boom")]
-fn test_expected() {
-    prep();
-    work(1);
-}
-` + failingRS,
-		})
-		if hasRule(expected, "T626") {
-			t.Fatalf("#[should_panic(expected = ...)] must clear T626")
-		}
-
-		lookalikePanic := lossScan(t, nil, map[string]string{
-			"lib.rs": `#[test]
-#[my_crate::should_panic]
-fn test_lookalike_panic() {
-    prep();
-    work(1);
-}
-` + failingRS,
-		})
-		if hasRule(lookalikePanic, "T626") {
-			t.Fatalf("qualified lookalike #[my_crate::should_panic] must not bind as built-in should_panic")
-		}
-
-		// Real unqualified #[ignore] sets Skipped=true; qualified lookalike #[other::ignore] must NOT skip.
-		lowerAll := func(src string) []*graph.Test {
-			t.Helper()
-			idx := &graph.Index{Frameworks: frameworks.Builtin()}
-			if err := idx.Add("lib.rs", []byte(src)); err != nil {
-				t.Fatal(err)
-			}
-			return idx.Lowerer(map[string]bool{"lib.rs": true})("lib.rs")
-		}
-		lowerOne := func(src string) *graph.Test {
-			t.Helper()
-			tests := lowerAll(src)
-			if len(tests) != 1 {
-				t.Fatalf("expected 1 lowered test, got %d", len(tests))
-			}
-			return tests[0]
-		}
-		realIgnore := lowerOne(`#[test]
-#[ignore]
-fn test_ignored() {
-    assert_eq!(1, 1);
-}
-`)
-		if !realIgnore.Skipped {
-			t.Fatalf("unqualified #[ignore] must set Test.Skipped=true")
-		}
-
-		lookalikeIgnore := lowerOne(`#[test]
-#[other::ignore]
-fn test_lookalike_ignore() {
-    assert_eq!(1, 1);
-}
-`)
-		if lookalikeIgnore.Skipped {
-			t.Fatalf("qualified lookalike #[other::ignore] must not set Test.Skipped=true")
-		}
-
-		// Supported framework quickcheck forms MUST both discover the test AND bind property_verdict (clearing T702).
-		for _, attr := range []string{"#[quickcheck]", "#[quickcheck_macros::quickcheck]", "#[quickcheck::quickcheck]"} {
-			src := "pub fn total(x: i32) -> i32 { x + 1 }\n" + attr + "\nfn prop_total(x: i32) -> bool { total(x) > x }\n"
-			gt := lowerOne(src)
-			if len(gt.Checks) != 1 || gt.Checks[0].Variant != "property_verdict" {
-				t.Fatalf("supported framework attribute %s must discover test and bind property_verdict check, got checks=%+v", attr, gt.Checks)
-			}
-			qc := lossScan(t, nil, map[string]string{"lib.rs": src})
-			if hasRule(qc, "T702") {
-				t.Fatalf("supported framework attribute %s must clear T702", attr)
-			}
-		}
-
-		// Qualified lookalike #[other::quickcheck] WITHOUT #[test] must NOT manufacture a test.
-		if tests := lowerAll("pub fn total(x: i32) -> i32 { x + 1 }\n#[other::quickcheck]\nfn prop_lookalike(x: i32) -> bool { total(x) > x }\n"); len(tests) != 0 {
-			t.Fatalf("qualified lookalike #[other::quickcheck] alone must not discover a test, got %d", len(tests))
-		}
-
-		// Explicit #[test] control: #[other::quickcheck] WITH #[test] discovers the test but must NOT bind property_verdict.
-		lookalikeQC := lowerOne("pub fn total(x: i32) -> i32 { x + 1 }\n#[test]\n#[other::quickcheck]\nfn prop_lookalike(x: i32) -> bool { total(x) > x }\n")
-		if len(lookalikeQC.Checks) != 0 {
-			t.Fatalf("qualified lookalike #[other::quickcheck] with #[test] must not bind property_verdict, got checks=%+v", lookalikeQC.Checks)
 		}
 	})
 
@@ -519,13 +363,34 @@ rules:
 			}
 		}
 
-		// Multi-exit control: first operation already has multiple failure exits alongside another operation.
-		// Evidence must follow the actual winning proof (multi_failure_exit on multi_fail -> second raise at line 4).
-		multiRep := lossScan(t, nil, map[string]string{
+		// Single-call multi-exit control: T626 requires genuinely distinct fallible operations
+		// in the expected-failure block, so a single call with multiple internal raise branches clears.
+		singleMultiRep := lossScan(t, nil, map[string]string{
 			"helpers.py": `def multi_fail(x):
     if x < 0:
         raise ValueError("neg")
     raise RuntimeError("other")
+`,
+			"test_multi.py": `import pytest
+from helpers import multi_fail
+
+def test_single_multi():
+    with pytest.raises(Exception):
+        multi_fail(1)
+`,
+		})
+		if got := findRuleFinding(singleMultiRep, "T626"); got != nil {
+			t.Fatalf("expected single call with multiple internal raises to clear T626, got %+v", got)
+		}
+
+		// Multi-exit alongside a second fallible operation still fires T626 on the two distinct operations.
+		multiRep := lossScan(t, nil, map[string]string{
+			"helpers.py": `def multi_fail(x):
+    if x < 0:
+        raise ValueError("neg")
+    if x == 0:
+        raise RuntimeError("zero")
+    return x
 `,
 			"test_multi.py": `import pytest
 from helpers import multi_fail
@@ -537,11 +402,8 @@ def test_multi_alongside_other():
 ` + failingPy,
 		})
 		fMulti := findRuleFinding(multiRep, "T626")
-		if fMulti == nil || fMulti.Witness == nil || fMulti.Witness.Value != "multi_fail second failure exit" {
-			t.Fatalf("expected multi-exit winning proof witness 'multi_fail second failure exit', got %+v", fMulti)
-		}
-		if !hasRelatedSpan(fMulti, "helpers.py", 4) {
-			t.Fatalf("expected multi-exit Related to contain helpers.py:4, got %+v", fMulti.Related)
+		if fMulti == nil || fMulti.Witness == nil || fMulti.Witness.Value != "multi_fail; work" {
+			t.Fatalf("expected competing-operation witness 'multi_fail; work', got %+v", fMulti)
 		}
 
 		// Proof-scope control 1: predicate proves an extra outside fallible call BEFORE the
@@ -824,41 +686,6 @@ def test_tup_pkg():
 				wantNotRoot: false,
 			},
 			{
-				name: "js real global Error is broad root",
-				files: map[string]string{"real.test.ts": `import { expect, test } from "vitest";
-test("real error", () => {
-  expect(() => { prep(); work(1); }).toThrow(Error);
-});
-` + failingTS},
-				wantT626:    true,
-				wantRoot:    true,
-				wantNotRoot: false,
-			},
-			{
-				name: "js shadowing local class Error is narrow (not broad root)",
-				files: map[string]string{"shadow.test.ts": `import { expect, test } from "vitest";
-class Error {}
-test("shadow error", () => {
-  expect(() => { prep(); work(1); }).toThrow(Error);
-});
-` + failingTS},
-				wantT626:    false,
-				wantRoot:    false,
-				wantNotRoot: true,
-			},
-			{
-				name: "js qualified pkg.Error preserves unknown under negation",
-				files: map[string]string{"pkg.test.ts": `import { expect, test } from "vitest";
-import * as pkg from "./pkg";
-test("pkg error", () => {
-  expect(() => { prep(); work(1); }).toThrow(pkg.Error);
-});
-` + failingTS},
-				wantT626:    false,
-				wantRoot:    false,
-				wantNotRoot: false,
-			},
-			{
 				name: "predicate-only manager pytest.raises(check=...) preserves unknown",
 				files: map[string]string{"test_check_only.py": `import pytest
 def test_check_only():
@@ -964,96 +791,6 @@ def test_known_narrow():
 	})
 }
 
-func TestT626AboutCheckIndependentVsUnresolvedOperand(t *testing.T) {
-	// 1. Resolved competing operations that can genuinely throw, alongside an
-	// unrelated unknown on a separate binding -> T626 fires.
-	resolved := lossScan(t, nil, map[string]string{
-		"competing.test.ts": `import { expect, test } from "vitest";
-
-function stepA(x: number) {
-  if (x < 0) throw new Error("a");
-  return x;
-}
-function stepB(x: number) {
-  if (x < 0) throw new Error("b");
-  return x;
-}
-
-test("resolved competitors survive unrelated unknown", () => {
-  const unrelated = opaqueHelper();
-  expect(() => stepB(stepA(-1))).toThrow(Error);
-});
-`,
-	})
-	if !hasRule(resolved, "T626") {
-		t.Fatalf("expected T626 on resolved competing operations despite unrelated unknown, got groups=%+v", resolved.Groups)
-	}
-
-	// 2. Paired control: the same calls with the modeled unknown reaching an
-	// operand of the check itself -> T626 abstains as Unknown caused by unknown_reaches.
-	const unresolvedSrc = `import { expect, test } from "vitest";
-
-function stepA(x: number) {
-  if (x < 0) throw new Error("a");
-  return x;
-}
-function stepB(x: number) {
-  if (x < 0) throw new Error("b");
-  return x;
-}
-
-test("unknown reaching check operand abstains", () => {
-  opaqueMutate(Error);
-  expect(() => stepB(stepA(-1))).toThrow(Error);
-});
-`
-	unresolved := lossScan(t, nil, map[string]string{
-		"competing.test.ts": unresolvedSrc,
-	})
-	if hasRule(unresolved, "T626") {
-		t.Fatalf("expected T626 to abstain when unknown reaches check operand under about:check, got groups=%+v", unresolved.Groups)
-	}
-	repo := initIdentityRepo(t, map[string]string{
-		"competing.test.ts": unresolvedSrc,
-	})
-	orig, _ := os.Getwd()
-	if err := os.Chdir(repo); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chdir(orig) })
-	plan := bundledPlanForTests(t)
-	why, err := engine.ExplainRule(plan, engine.Options{}, "T626", "competing.test.ts::unknown reaching check operand abstains")
-	if err != nil {
-		t.Fatalf("ExplainRule(T626): %v", err)
-	}
-	if len(why.Bindings) != 1 || why.Bindings[0].Truth != query.Unknown || why.Bindings[0].Decisive == nil || why.Bindings[0].Decisive.Op != "unknown_reaches" {
-		t.Fatalf("expected single Unknown binding caused by unknown_reaches, got %+v", why.Bindings)
-	}
-}
-
-func findRuleFinding(rep *engine.Report, ruleID string) *engine.Finding {
-	for _, g := range rep.Groups {
-		for i := range g.Findings {
-			if g.Findings[i].Rule.ID == ruleID {
-				return &g.Findings[i]
-			}
-		}
-	}
-	return nil
-}
-
-func hasRelatedSpan(f *engine.Finding, path string, line int) bool {
-	if f == nil {
-		return false
-	}
-	for _, sp := range f.Related {
-		if sp.Path == path && sp.Line == line {
-			return true
-		}
-	}
-	return false
-}
-
 func TestT307DeferredCaptureAndUnrelatedClosureScan(t *testing.T) {
 	cases := []struct {
 		name         string
@@ -1074,7 +811,7 @@ func TestT307DeferredCaptureAndUnrelatedClosureScan(t *testing.T) {
 			wantTruth: query.True,
 		},
 		{
-			name: "deferred lambda capture defined before subject withholds T307",
+			name: "deferred lambda capture defined before subject clears T307",
 			src: `def test_case():
     fn = lambda: out
     assert parse(2) == 4
@@ -1083,11 +820,11 @@ func TestT307DeferredCaptureAndUnrelatedClosureScan(t *testing.T) {
     assert fn() == "alpha!"
 `,
 			wantMatch:    false,
-			wantTruth:    query.Unknown,
+			wantTruth:    query.False,
 			wantDecisive: "consistent",
 		},
 		{
-			name: "deferred nested def defined before subject withholds T307",
+			name: "deferred nested def defined before subject clears T307",
 			src: `def test_case():
     def read_out():
         return out
@@ -1095,6 +832,19 @@ func TestT307DeferredCaptureAndUnrelatedClosureScan(t *testing.T) {
     out = emit("alpha")
     assert "alpha" in out
     assert read_out() == "alpha!"
+`,
+			wantMatch:    false,
+			wantTruth:    query.False,
+			wantDecisive: "consistent",
+		},
+		{
+			name: "deferred opaque closure capture withholds T307",
+			src: `def test_case():
+    fn = lambda: transform(out)
+    assert parse(2) == 4
+    out = emit("alpha")
+    assert "alpha" in out
+    assert fn() == "alpha!"
 `,
 			wantMatch:    false,
 			wantTruth:    query.Unknown,
@@ -1117,7 +867,17 @@ func TestT307DeferredCaptureAndUnrelatedClosureScan(t *testing.T) {
 				if b.Truth != tc.wantTruth {
 					continue
 				}
-				if tc.wantDecisive == "" || (b.Decisive != nil && b.Decisive.Op == tc.wantDecisive && b.Decisive.Truth == tc.wantTruth) {
+				hasStep := tc.wantDecisive == "" ||
+					(b.Decisive != nil && b.Decisive.Op == tc.wantDecisive && b.Decisive.Truth == tc.wantTruth)
+				if !hasStep {
+					for _, s := range b.Steps {
+						if s.Op == tc.wantDecisive && s.Truth == tc.wantTruth {
+							hasStep = true
+							break
+						}
+					}
+				}
+				if hasStep {
 					found = true
 					break
 				}
@@ -1188,13 +948,27 @@ func TestT621NonEmptyContainerCardinalityControls(t *testing.T) {
 			wantT621: true,
 		},
 		{
-			name: "dynamic iterable fires T621",
+			name: "dynamic iterable through resolved helper fires T621",
+			src: `import sys
+
+def load_items():
+    return sys.argv[1:]
+
+def test_case():
+    xs = load_items()
+    for x in xs:
+        assert x == "ok"
+`,
+			wantT621: true,
+		},
+		{
+			name: "unresolved call iterable withholds T621",
 			src: `def test_case():
     xs = load_funcs()
     for fn in xs:
         assert fn(0) == 0
 `,
-			wantT621: true,
+			wantT621: false,
 		},
 		{
 			name: "one-element tuple destructuring binds empty list and fires T621",
@@ -1292,11 +1066,11 @@ func TestT621NonEmptyContainerCardinalityControls(t *testing.T) {
 	}
 	for _, tc := range cardCases {
 		t.Run(tc.name, func(t *testing.T) {
-			idx := &graph.Index{}
+			idx := index.New(nil, frameworks.Builtin())
 			if err := idx.Add("test_card.py", []byte(tc.src)); err != nil {
 				t.Fatal(err)
 			}
-			tests := idx.Lowerer(nil)("test_card.py")
+			tests := idx.Open().Tests("test_card.py")
 			if len(tests) != 1 || len(tests[0].Loops) != 1 {
 				t.Fatalf("expected 1 test with 1 loop, got %d tests", len(tests))
 			}
@@ -1375,82 +1149,15 @@ def raise_custom(x):
         raise CustomErr("local")
     return x
 `
-	const shadowedHelpers = `
-class ValueError(Exception):
-    pass
-
-def raise_shadowed(x):
-    if not x:
-        raise ValueError("shadowed")
-    return x
-`
 	cases := []struct {
 		name      string
 		src       string
-		wantT627  bool
 		wantT626  bool
 		wantTruth query.Truth
 		wantLabel string
 	}{
 		{
-			name: "two reachable conditional ValueError exits fire T627 with both sites",
-			src: `import pytest
-from helpers import parse_cfg, work
-
-def test_case(raw):
-    with pytest.raises(ValueError):
-        cfg = parse_cfg(raw)
-        work(cfg)
-`,
-			wantT627:  true,
-			wantT626:  false,
-			wantTruth: query.True,
-			wantLabel: "parse_cfg; work",
-		},
-		{
-			name: "dead raise after return is not a reachable failure exit",
-			src: `import pytest
-from helpers import dead_after_return, work
-
-def test_case(raw):
-    with pytest.raises(ValueError):
-        cfg = dead_after_return(raw)
-        work(cfg)
-`,
-			wantT627:  false,
-			wantT626:  false,
-			wantTruth: query.Unknown,
-		},
-		{
-			name: "dead raise under if False is not a reachable failure exit",
-			src: `import pytest
-from helpers import dead_under_false, work
-
-def test_case(raw):
-    with pytest.raises(ValueError):
-        cfg = dead_under_false(raw)
-        work(cfg)
-`,
-			wantT627:  false,
-			wantT626:  false,
-			wantTruth: query.Unknown,
-		},
-		{
-			name: "unconditional first throw makes second call unreachable and withholds T627",
-			src: `import pytest
-from helpers import always_fail, work
-
-def test_case():
-    with pytest.raises(ValueError):
-        cfg = always_fail("x")
-        work(cfg)
-`,
-			wantT627:  false,
-			wantT626:  false,
-			wantTruth: query.False,
-		},
-		{
-			name: "unconditional first throw also withholds broad T626 and T627",
+			name: "unconditional first throw withholds broad T626",
 			src: `import pytest
 from helpers import always_fail, work
 
@@ -1459,114 +1166,11 @@ def test_case():
         cfg = always_fail("x")
         work(cfg)
 `,
-			wantT627:  false,
 			wantT626:  false,
 			wantTruth: query.False,
 		},
 		{
-			name: "locally caught raise ValueError is not an escaping exit and abstains",
-			src: `import pytest
-from helpers import caught_locally, work
-
-def test_case():
-    with pytest.raises(ValueError):
-        cfg = caught_locally("x")
-        work(cfg)
-`,
-			wantT627:  false,
-			wantT626:  false,
-			wantTruth: query.Unknown,
-		},
-		{
-			name: "shadowed ValueError class in callee does not match builtin ValueError",
-			src: `import pytest
-from shadowed import raise_shadowed
-from helpers import work
-
-def test_case():
-    with pytest.raises(ValueError):
-        cfg = raise_shadowed("x")
-        work(cfg)
-`,
-			wantT627:  false,
-			wantT626:  false,
-			wantTruth: query.Unknown,
-		},
-		{
-			name: "unrelated same-named local classes do not match by raw spelling",
-			src: `import pytest
-from helpers import raise_custom
-
-class CustomErr(Exception):
-    pass
-
-def test_case():
-    with pytest.raises(CustomErr):
-        cfg = raise_custom("x")
-        raise_custom(cfg)
-`,
-			wantT627:  false,
-			wantT626:  false,
-			wantTruth: query.Unknown,
-		},
-		{
-			name: "different builtin KeyError exit abstains conservatively under typed ValueError",
-			src: `import pytest
-from helpers import lookup_key, work
-
-def test_case():
-    with pytest.raises(ValueError):
-        cfg = lookup_key("x")
-        work(cfg)
-`,
-			wantT627:  false,
-			wantT626:  false,
-			wantTruth: query.Unknown,
-		},
-		{
-			name: "opaque parse_cfg and work abstain under typed ValueError",
-			src: `import pytest
-
-def test_case():
-    with pytest.raises(ValueError):
-        cfg = parse_cfg("x")
-        work(cfg)
-`,
-			wantT627:  false,
-			wantT626:  false,
-			wantTruth: query.Unknown,
-		},
-		{
-			name: "opaque warning setup plus subject abstains under typed ValueError",
-			src: `import warnings
-import pytest
-
-def test_case():
-    with pytest.raises(ValueError):
-        with warnings.catch_warnings():
-            warnings.simplefilter("error")
-            astype(1)
-`,
-			wantT627:  false,
-			wantT626:  false,
-			wantTruth: query.Unknown,
-		},
-		{
-			name: "pytest.warns abstains even when callees raise UserWarning exception",
-			src: `import pytest
-from helpers import raise_user_warning
-
-def test_case():
-    with pytest.warns(UserWarning):
-        a = raise_user_warning("a")
-        raise_user_warning(a)
-`,
-			wantT627:  false,
-			wantT626:  false,
-			wantTruth: query.Unknown,
-		},
-		{
-			name: "broad Exception contract fires T626 and T627 for two failing calls",
+			name: "broad Exception contract fires T626 for two failing calls",
 			src: `import pytest
 from helpers import parse_cfg, work
 
@@ -1575,7 +1179,6 @@ def test_case():
         cfg = parse_cfg("x")
         work(cfg)
 `,
-			wantT627:  true,
 			wantT626:  true,
 			wantTruth: query.True,
 			wantLabel: "parse_cfg; work",
@@ -1586,24 +1189,20 @@ def test_case():
 		t.Run(tc.name, func(t *testing.T) {
 			rep := lossScan(t, nil, map[string]string{
 				"helpers.py":   helpers,
-				"shadowed.py":  shadowedHelpers,
 				"test_case.py": tc.src,
 			})
-			if got := hasRule(rep, "T627"); got != tc.wantT627 {
-				t.Fatalf("Scan T627 = %v, want %v (groups=%+v)", got, tc.wantT627, rep.Groups)
-			}
 			if got := hasRule(rep, "T626"); got != tc.wantT626 {
 				t.Fatalf("Scan T626 = %v, want %v (groups=%+v)", got, tc.wantT626, rep.Groups)
 			}
 			if tc.wantLabel != "" {
-				found := findRuleFinding(rep, "T627")
+				found := findRuleFinding(rep, "T626")
 				if found == nil || found.Witness == nil || found.Witness.Value != tc.wantLabel {
-					t.Fatalf("T627 witness = %+v, want %q", found, tc.wantLabel)
+					t.Fatalf("T626 witness = %+v, want %q", found, tc.wantLabel)
 				}
 			}
-			exp, err := engine.ExplainRule(bundledPlanForTests(t), engine.Options{Severity: "low", Workers: 1}, "T627", "test_case.py::test_case")
+			exp, err := engine.ExplainRule(bundledPlanForTests(t), engine.Options{Severity: "low", Workers: 1}, "T626", "test_case.py::test_case")
 			if err != nil {
-				t.Fatalf("ExplainRule T627: %v", err)
+				t.Fatalf("ExplainRule T626: %v", err)
 			}
 			matchedTruth := false
 			for _, b := range exp.Bindings {
@@ -1613,13 +1212,13 @@ def test_case():
 				}
 			}
 			if !matchedTruth {
-				t.Fatalf("ExplainRule T627 missing binding with truth=%s; bindings=%+v", tc.wantTruth, exp.Bindings)
+				t.Fatalf("ExplainRule T626 missing binding with truth=%s; bindings=%+v", tc.wantTruth, exp.Bindings)
 			}
 		})
 	}
 
 	t.Run("nested conditional records exactly one failure exit per throw and two for distinct throws", func(t *testing.T) {
-		idx := &graph.Index{Frameworks: frameworks.Builtin()}
+		idx := index.New(nil, frameworks.Builtin())
 		if err := idx.Add("helpers.py", []byte(helpers)); err != nil {
 			t.Fatalf("Add helpers.py: %v", err)
 		}
@@ -1636,7 +1235,7 @@ def test_two(a, b):
 `)); err != nil {
 			t.Fatalf("Add test_nested.py: %v", err)
 		}
-		tests := idx.Lowerer(nil)("test_nested.py")
+		tests := idx.Open().Tests("test_nested.py")
 		findOp := func(testName, opName string) *graph.Operation {
 			for _, test := range tests {
 				if test.Name != testName {
@@ -1663,41 +1262,20 @@ def test_two(a, b):
 		}
 	})
 
-	t.Run("literal parse_cfg(\"x\") reports modeled pair of operation spans under T627", func(t *testing.T) {
-		rep := lossScan(t, nil, map[string]string{
-			"helpers.py": helpers,
-			"test_lit.py": `import pytest
-from helpers import parse_cfg, work
-
-def test_case():
-    with pytest.raises(ValueError):
-        cfg = parse_cfg("x")
-        work(cfg)
-`,
-		})
-		f := findRuleFinding(rep, "T627")
-		if f == nil || f.Witness == nil || f.Witness.Value != "parse_cfg; work" {
-			t.Fatalf("expected T627 modeled-site pair 'parse_cfg; work', got %+v", f)
-		}
-		if !hasRelatedSpan(f, "test_lit.py", 6) || !hasRelatedSpan(f, "test_lit.py", 7) {
-			t.Fatalf("expected Related spans for both test_lit.py:6 and :7, got %+v", f.Related)
-		}
-	})
-
 	t.Run("async and generator callees do not truncate subsequent reachable checks", func(t *testing.T) {
 		for _, tc := range []struct {
 			name string
 			call string
 		}{
-			{name: "async_always_fail", call: "async_always_fail(raw)"},
-			{name: "gen_always_fail", call: "gen_always_fail(raw)"},
+			{name: "async_always_fail", call: `async_always_fail("x")`},
+			{name: "gen_always_fail", call: `gen_always_fail("x")`},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				rep := lossScan(t, nil, map[string]string{
 					"helpers.py": helpers,
 					"test_case.py": fmt.Sprintf(`from helpers import %s
 
-def test_case(raw):
+def test_case():
     obj = %s
     assert True
 `, tc.name, tc.call),
@@ -1808,4 +1386,27 @@ def test_unresolved():
 			t.Fatalf("unexpected T609 without patch on many-op test")
 		}
 	})
+}
+
+func findRuleFinding(rep *engine.Report, ruleID string) *engine.Finding {
+	for _, g := range rep.Groups {
+		for i := range g.Findings {
+			if g.Findings[i].Rule.ID == ruleID {
+				return &g.Findings[i]
+			}
+		}
+	}
+	return nil
+}
+
+func hasRelatedSpan(f *engine.Finding, path string, line int) bool {
+	if f == nil {
+		return false
+	}
+	for _, sp := range f.Related {
+		if sp.Path == path && sp.Line == line {
+			return true
+		}
+	}
+	return false
 }
