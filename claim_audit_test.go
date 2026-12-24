@@ -35,7 +35,7 @@ func TestCatalogClaimClassesAndWitnesses(t *testing.T) {
 
 func scanAllRules(t *testing.T, files map[string]string) *engine.Report {
 	t.Helper()
-	scanRevisions(t, files, files)
+	stageFixture(t, nil, files)
 	plan := bundledPlanForTests(t)
 	return mustScan(t, plan, engine.Options{Severity: "low", Diagnostics: true})
 }

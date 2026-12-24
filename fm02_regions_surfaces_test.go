@@ -108,7 +108,7 @@ rules:
 
 func scanWithProbe(t *testing.T, probePath string, files map[string]string) (*engine.Report, *engine.Report) {
 	t.Helper()
-	scanRevisions(t, map[string]string{"README": "fixture\n"}, files)
+	stageFixture(t, nil, files)
 	bundledPlan := bundledPlanForTests(t)
 	probePlan, err := compile(probePath, false)
 	if err != nil {
