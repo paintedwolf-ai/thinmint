@@ -1179,8 +1179,8 @@ func TestConditionThatSendsAPathItsWay(t *testing.T) {
 			}
 			var guards []string
 			for _, p := range lowered(t, files).Paths {
-				if p.Conditional != (c.guards != "") {
-					t.Errorf("%s, %s: unexpected branch dependence %t", surface, name, p.Conditional)
+				if p.GuardIncomplete {
+					t.Errorf("%s, %s: unexpected missing guard", surface, name)
 				}
 				if p.Guard != nil {
 					guards = append(guards, fmt.Sprintf("%s=%t", p.Guard.Raw, p.TookThen))
@@ -1790,6 +1790,9 @@ func TestHandlerRethrowAndExitPreservation(t *testing.T) {
 					continue
 				}
 				if p.IsSuccessful() {
+					if !tc.wantGuardCheck && (p.Guard != nil || !p.GuardIncomplete) {
+						t.Error("a conditional rethrow must preserve the missing guard on the passing path")
+					}
 					hasCaughtPass = true
 				} else if slices.ContainsFunc(p.Exits, func(ex *graph.Exit) bool {
 					return ex != nil && ex.Kind == "throw" && !ex.Caught

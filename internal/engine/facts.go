@@ -571,7 +571,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		}
 		switch name {
 		case "branches_decided":
-			if v.Conditional || v.Construct || v.Merged || v.MayCatch || len(v.Doubted) != 0 {
+			if v.Guard != nil || v.GuardIncomplete || v.Construct || v.Merged || v.MayCatch || len(v.Doubted) != 0 {
 				return query.Unknown
 			}
 			return query.True
