@@ -876,7 +876,9 @@ rules:
 		{"only literal", "verify(1)", "verify(1)", 1, 0, 0},
 		{"earlier check", "assert x == 3\n    verify(x)", "if x != 3 { t.Fatal() }; verify(x)", 1, 1, 0},
 		{"separate return", "if flag:\n        verify(x)\n        return", "if testing.Short() { verify(x); return }", 2, 0, 1},
-		{"merged history", "if flag:\n        verify(x)", "if testing.Short() { verify(x) }", 1, 0, 1},
+		{"shared check", "assert x == 3\n    if flag:\n        verify(x)", "if x != 3 { t.Fatal() }; if testing.Short() { verify(x) }", 1, 1, 1},
+		// The surviving path's checks and the set of paths are both incomplete.
+		{"merged history", "if flag:\n        verify(x)", "if testing.Short() { verify(x) }", 1, 0, 2},
 	} {
 		for path, src := range map[string]string{
 			"test_sample.py": "from vendor import compute, flag, verify\ndef test_total():\n    x = compute()\n    " + tc.py + "\n",

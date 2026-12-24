@@ -267,12 +267,9 @@ func (a *arena) wrap(x any) *node {
 		// Hidden checks can exist only on values an unknown reaches.
 		switch {
 		case v.Widest() > graph.VariableExtent:
-			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "loops", "regions", "exits")
+			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "loops", "regions", "exits", "paths")
 		case !v.ChecksClosed():
 			incomplete(n, "subjects", "checks")
-		}
-		if v.Widest() == graph.DeclarationExtent {
-			incomplete(n, "paths")
 		}
 		// Regions and loops hide what their declaration hides.
 		for _, inner := range slices.Concat(n.Fields["regions"].([]*node), n.Fields["loops"].([]*node)) {
@@ -397,6 +394,10 @@ func (a *arena) populatePaths(n *node, t *graph.Test) {
 	}
 	for _, path := range paths {
 		p := a.nodes[path]
+		// A shared history can prove a visit without ruling out other paths.
+		if path.Unknown || path.Merged {
+			incomplete(n, "paths")
+		}
 		partial = partial || p.Incomplete["exits"]
 		if path.Unknown {
 			continue
