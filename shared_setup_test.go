@@ -144,15 +144,16 @@ func checkSharedContents(t *testing.T, src string, idle bool) {
 		"calc.py":      "def double(x):\n    return x * 2\n",
 		"test_calc.py": src,
 	})
-	if d := requireDiagnostic(t, rep, "test_target"); d.Checks != 1 || d.Skipped {
+	checkSetupReach(t, rep, "test_target", idle)
+}
+
+func checkSetupReach(t *testing.T, r *engine.Report, target string, unreachable bool) {
+	t.Helper()
+	if d := requireDiagnostic(t, r, target); d.Checks != 1 || d.Skipped {
 		t.Fatalf("target check was lost: %+v", d)
 	}
-	var ids []string
-	for _, f := range findingsForTest(rep, "test_target") {
-		ids = append(ids, f.Rule.ID)
-	}
-	if slices.Contains(ids, "T409") != idle {
-		t.Errorf("T409: want idle=%v, findings=%v", idle, ids)
+	if rules := rulesFor(r, target); slices.Contains(rules, "T409") != unreachable {
+		t.Errorf("%s: unreachable=%v, findings %v", target, unreachable, rules)
 	}
 }
 
@@ -188,12 +189,42 @@ def test_target_%s():
 	}
 	r := scanAllRules(t, files)
 	for _, tc := range cases {
-		target := "test_target_" + tc.name
-		if d := requireDiagnostic(t, r, target); d.Checks != 1 {
-			t.Fatalf("%s: %+v", target, d)
-		}
-		if rules := rulesFor(r, target); slices.Contains(rules, "T409") != tc.unreachable {
-			t.Errorf("%s: unreachable=%v, findings %v", target, tc.unreachable, rules)
-		}
+		checkSetupReach(t, r, "test_target_"+tc.name, tc.unreachable)
+	}
+}
+
+func TestSharedProviderGlobals(t *testing.T) {
+	const setup = `import pytest
+import state
+@pytest.fixture(scope="session", autouse=True)
+def prepare():
+    state.ready = True
+`
+	for _, tc := range []struct {
+		name, where, change string
+		unreachable         bool
+	}{
+		{"read", "test_rows.py", "_ = state.ready", true},
+		{"teardown", "test_rows.py", "state.ready = False", false},
+		{"outside", "conftest.py", "state.ready = False", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{"calc.py": "def double(n): return n*2\n", "state.py": "ready = False\n", tc.where: setup}
+			files["test_rows.py"] += fmt.Sprintf(`from calc import double
+import state
+
+def teardown_function():
+    %s
+
+def test_first():
+    assert double(1) == 2
+
+def test_target():
+    if state.ready:
+        return
+    assert double(2) == 4
+`, tc.change)
+			checkSetupReach(t, scanAllRules(t, files), "test_target", tc.unreachable)
+		})
 	}
 }

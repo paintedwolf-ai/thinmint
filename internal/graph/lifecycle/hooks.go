@@ -399,9 +399,14 @@ func (e *engine) constructor(t *Test, f *found, s *scope, in *inputs, holds bool
 
 // SharedWrites includes the current test because it can run more than
 // once. Index the hook once rather than pairing its tests with one another.
-func (s *Scan) SharedWrites(h Hook) (map[resolve.Binding]bool, bool) {
+func (s *Scan) SharedWrites(h Hook, owner *syntax.Tree) (map[resolve.Binding]bool, bool) {
+	t := h.Body.Tree()
+	// A shared provider defined outside the discovery scope may serve
+	// other test files whose writes the index below does not cover.
+	if t != owner && (t.Surface().Rules.ImportPath.By != "directory" || path.Dir(t.Path()) != path.Dir(owner.Path())) {
+		return nil, false
+	}
 	writes, _ := s.shared.LoadOrStore(h.Body, sync.OnceValues(func() (map[resolve.Binding]bool, bool) {
-		t := h.Body.Tree()
 		files := []*syntax.Tree{t}
 		if t.Surface().Rules.ImportPath.By == "directory" {
 			files = s.sight(t).beside[path.Dir(t.Path())]
@@ -421,8 +426,16 @@ func (s *Scan) SharedWrites(h Hook) (map[resolve.Binding]bool, bool) {
 				}
 			}
 			for _, test := range tests {
-				if slices.ContainsFunc(test.Before, func(b Hook) bool { return b.Body == h.Body }) {
-					bodies = append(bodies, test.Body)
+				if !slices.ContainsFunc(test.Before, func(b Hook) bool { return b.Body == h.Body }) {
+					continue
+				}
+				bodies = append(bodies, test.Body)
+				for _, hooks := range [][]Hook{test.Before, test.After} {
+					for _, hook := range hooks {
+						if !hook.Shared {
+							bodies = append(bodies, hook.Body)
+						}
+					}
 				}
 			}
 		}
