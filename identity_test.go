@@ -542,11 +542,9 @@ func TestTop(t *testing.T) {
 	}
 }
 
-func TestRM04MovedFileAndSelectionIndependentFamilyIdentity(t *testing.T) {
+func TestMovedFileKeepsFindingIdentity(t *testing.T) {
 	plan := bundledPlanForTests(t)
 
-	// 1. Moved file: full scan and --changed scan must emit the EXACT same ID,
-	//    and the pre-existing finding must NOT be marked new.
 	dir := initIdentityRepo(t, map[string]string{
 		"old_test.py": "def test_weak():\n    assert True\n",
 	})
@@ -581,74 +579,35 @@ func TestRM04MovedFileAndSelectionIndependentFamilyIdentity(t *testing.T) {
 	if changedMove.IsNewFinding(changedMove.Groups[0], changedMove.Groups[0].Findings[0].ID) {
 		t.Fatalf("pre-existing finding in moved file must NOT be marked new")
 	}
+}
 
-	// 2. Family finding identity must be independent of selection (--changed --direct
-	//    selecting only test_b), and comparable base families must prevent pre-existing
-	//    family findings from being marked new.
-	famDir := initIdentityRepo(t, map[string]string{
-		"lib.py": "def bump(n):\n    return n + 1\n",
-		"test_fam.py": `from lib import bump
+func TestFamilyIdentitySurvivesDirectSelection(t *testing.T) {
+	files := func(arg string) map[string]string {
+		return map[string]string{
+			"lib.py": "def bump(n):\n    return n + 1\n",
+			"test_fam.py": `from lib import bump
 
 def test_a():
     assert bump(1) > 0
 
 def test_b():
-    assert bump(2) > 0
+    assert bump(` + arg + `) > 0
 `,
-	})
-	famBaseSHA := strings.TrimSpace(runGit(t, famDir, "rev-parse", "HEAD"))
-	if err := os.Chdir(famDir); err != nil {
-		t.Fatal(err)
-	}
-
-	famFull, err := engine.Scan(plan, engine.Options{Severity: "low"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var fullFamID string
-	for _, g := range famFull.Groups {
-		for _, f := range g.Findings {
-			if f.Rule.Scope == "family" {
-				fullFamID = f.ID
-				break
-			}
 		}
 	}
-	if fullFamID == "" {
-		t.Fatalf("expected a family-scope finding in full scan, got %+v", famFull.Groups)
+	repo := newIdentityRepo(t, files("2"))
+	opts := engine.Options{Rules: []string{"GGROUP"}}
+	before := findingIDs(repo.scan(opts), "GGROUP")
+	if len(before) != 1 {
+		t.Fatalf("expected one full family finding, got %v", before)
 	}
-
-	// Edit ONLY test_b (changing its declaration so only test_b is modified under --direct).
-	editedFam := `from lib import bump
-
-def test_a():
-    assert bump(1) > 0
-
-def test_b():
-    assert bump(3) > 0
-`
-	if err := os.WriteFile(filepath.Join(famDir, "test_fam.py"), []byte(editedFam), 0o644); err != nil {
-		t.Fatal(err)
+	repo.replace(files("3"))
+	opts.Base, opts.Direct = "HEAD", true
+	changed := repo.scan(opts)
+	if ids := findingIDs(changed, "GGROUP"); !slices.Equal(ids, before) || changed.Run.Tests != 1 || len(changed.Groups) != 1 || changed.Groups[0].Test != "test_b" {
+		t.Fatalf("expected family %v on test_b only, got %v across %d tests: %+v", before, ids, changed.Run.Tests, changed.Groups)
 	}
-	famChanged, err := engine.Scan(plan, engine.Options{Severity: "low", Base: famBaseSHA, Direct: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var changedFamID string
-	var changedFamGroup *engine.Group
-	for _, g := range famChanged.Groups {
-		for _, f := range g.Findings {
-			if f.Rule.Scope == "family" {
-				changedFamID = f.ID
-				changedFamGroup = g
-				break
-			}
-		}
-	}
-	if changedFamID != fullFamID {
-		t.Fatalf("family finding ID must be selection-independent: full=%s changed(--direct)=%s", fullFamID, changedFamID)
-	}
-	if famChanged.IsNewFinding(changedFamGroup, changedFamID) {
-		t.Fatalf("pre-existing family finding %s must NOT be marked new under --changed", changedFamID)
+	if changed.IsNewFinding(changed.Groups[0], before[0]) {
+		t.Errorf("editing one argument made family finding %s new", before[0])
 	}
 }

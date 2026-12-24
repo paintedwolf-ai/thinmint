@@ -188,7 +188,6 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 		return rep, nil
 	}
 
-	a.domains = fileDomains(tests)
 	a.fileTests = tests
 	root := a.wrap(match)
 

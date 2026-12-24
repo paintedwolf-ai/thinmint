@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"cmp"
 	"crypto/sha256"
 	"fmt"
 	"maps"
@@ -393,7 +392,7 @@ type selectedTest struct {
 
 func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, moved map[string]bool, ambiguousMove bool) {
 	ids := identify(tests, tests[0].Path)
-	selected, groups, families := r.selectTests(o, current, old, tests, previous, paired, moved, ambiguousMove, ids)
+	selected, groups, families := r.selectTests(p, o, current, old, tests, previous, paired, moved, ambiguousMove, ids)
 	r.evaluateTests(p, o, current, old, tests, previous, paired, selected, groups, families, ids)
 	// What was found before a defect stands, but no longer fails a gate.
 	for t := range r.failed {
@@ -404,7 +403,7 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 	r.collectGroups(o, selected)
 }
 
-func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, moved map[string]bool, ambiguousMove bool, ids *identities) ([]selectedTest, map[*graph.Test]*Group, map[string][]*graph.Test) {
+func (r *Report) selectTests(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, moved map[string]bool, ambiguousMove bool, ids *identities) ([]selectedTest, map[*graph.Test]*Group, map[string][]*graph.Test) {
 	priorKeys := map[string]bool{}
 	keys := map[string]int{}
 	if old != nil {
@@ -421,7 +420,7 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 	families := map[string][]*graph.Test{}
 	reasons := map[*graph.Test]string{}
 	if old != nil {
-		reasons = changeReasons(tests, previous, paired, func(t *graph.Test) string {
+		reasons = changeReasons(p, tests, previous, paired, func(t *graph.Test) string {
 			if snapshotExpectationRewritten(old, current, t) {
 				return "expectation rewritten"
 			}
@@ -485,16 +484,16 @@ func (r *Report) unpaired(t *graph.Test) {
 }
 
 func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, selected []selectedTest, groups map[*graph.Test]*Group, families map[string][]*graph.Test, ids *identities) {
-	domains := fileDomains(tests)
 	for _, item := range selected {
 		t, prev, g := item.test, item.prev, item.group
 		r.guarded("evaluating the test", func() {
-			if !t.Skipped {
+			if !t.Skipped && (g.Change != sibling || o.Diagnostics) {
 				a := newArena()
-				a.domains = domains
 				a.fileTests = tests
 				root := a.wrap(t)
-				r.collect(g, a, ownRules(p, g, fields{"test": root}, a))
+				if g.Change != sibling {
+					r.collect(g, a, p.Eval("test", fields{"test": root}, a.fact))
+				}
 				if o.Diagnostics {
 					g.trace = a.operationTrace(t, g)
 				}
@@ -526,7 +525,7 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 				}
 				a := newArena()
 				if change, known := a.delta(prev, t); !known {
-					if slices.ContainsFunc(p.Rules, func(r query.Rule) bool { return r.Scope == "change" }) {
+					if p.UsesScope("change") {
 						r.undecided(1, query.Gap{Rule: "change", Name: "what the revision changed"})
 					}
 				} else if change != nil {
@@ -725,12 +724,13 @@ const sibling = "sibling"
 // changeReasons gives the reason for each test of a file. Some rules compare
 // tests with each other, so when one of them changed, appeared or went away,
 // those it is compared with can get another answer too.
-func changeReasons(tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, reason func(*graph.Test) string) map[*graph.Test]string {
+func changeReasons(p *query.Plan, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, reason func(*graph.Test) string) map[*graph.Test]string {
 	out := map[*graph.Test]string{}
 	stay := map[*graph.Test]bool{}
 	touched := map[string]bool{}
+	families, tables := p.UsesScope("family"), p.UsesScope("table")
 	touch := func(t *graph.Test) {
-		for _, key := range comparedAs(t) {
+		for _, key := range comparedAs(t, families, tables) {
 			touched[key] = true
 		}
 	}
@@ -748,56 +748,28 @@ func changeReasons(tests, previous []*graph.Test, paired map[*graph.Test]*graph.
 		}
 	}
 	for t, why := range out {
-		if why == "" && slices.ContainsFunc(comparedAs(t), func(key string) bool { return touched[key] }) {
+		if why == "" && slices.ContainsFunc(comparedAs(t, families, tables), func(key string) bool { return touched[key] }) {
 			out[t] = sibling
 		}
 	}
 	return out
 }
 
-// neighbourFacts are the facts about one test whose answer also depends on the
-// other tests of its file.
-var neighbourFacts = []string{"file_constant"}
-
-// ownRules evaluates the rules about one test. Of a test that is the same as
-// before, only those can answer differently that ask about its neighbours.
-func ownRules(p *query.Plan, g *Group, roots fields, a *arena) query.Result {
-	if g.Change != sibling {
-		return p.Eval("test", roots, a.fact)
-	}
-	var out query.Result
-	for _, id := range p.Asking("test", neighbourFacts...) {
-		if one, err := p.EvalRule(id, "test", roots, a.fact); err == nil {
-			out.Matches = append(out.Matches, one.Matches...)
-			out.Cuts = append(out.Cuts, one.Cuts...)
-			out.Unknown += one.Unknown
-			out.Open = append(out.Open, one.Open...)
-		}
-	}
-	return out
-}
-
-// comparedAs names the family and the table of a test and the functions whose
-// results it checks, alike in both revisions.
-func comparedAs(t *graph.Test) []string {
+// comparedAs identifies the family and table of a test across revisions.
+func comparedAs(t *graph.Test, families, tables bool) []string {
 	if t == nil {
 		return nil
 	}
 	var out []string
-	if key := bucket(t); key != "" {
-		if op := producer(t).Origin; op != nil && op.StableTarget != "" {
-			key = op.StableTarget // the target holds an offset, which moves
-		}
-		out = append(out, "family\x00"+key)
-	}
-	for _, c := range t.Checks {
-		if v, _, ok := lower(c); ok && v != nil && v.Origin != nil && v.Origin.Production {
-			if key := cmp.Or(v.Origin.StableTarget, v.Origin.Target); key != "" {
-				out = append(out, "result\x00"+key)
+	if families {
+		if key := bucket(t); key != "" {
+			if op := producer(t).Origin; op != nil && op.StableTarget != "" {
+				key = op.StableTarget // the target holds an offset, which moves
 			}
+			out = append(out, "family\x00"+key)
 		}
 	}
-	if len(t.Parameters) > 0 {
+	if tables && len(t.Parameters) > 0 {
 		out = append(out, digest("table", scopedKey(t, ""), string(t.DeclarationHash[:])))
 	}
 	return out

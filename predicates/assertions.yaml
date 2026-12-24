@@ -124,14 +124,6 @@ predicates:
       as: p
       where:
         call: [path.unchecked_success, t, p]
-- name: effect.verified_write
-  params: [{t: Test}, {op: Operation}]
-  where:
-    exists:
-      from: t.checks
-      as: c
-      where:
-        fact: [observes_effect, c, op]
 - name: effect.killed
   params: [{t: Test}, {op: Operation}]
   where:
