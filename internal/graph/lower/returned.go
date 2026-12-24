@@ -60,6 +60,9 @@ func (c call) returns(v *graph.Value, fn *closure, s *summary) {
 // them.
 func (c call) output(v, value *graph.Value) *graph.Output {
 	out := &graph.Output{Span: value.Span, Result: v, Complete: !value.Unknown}
+	if !out.Complete {
+		return out
+	}
 	for _, a := range c.values() {
 		if a == value {
 			out.Identity = a
