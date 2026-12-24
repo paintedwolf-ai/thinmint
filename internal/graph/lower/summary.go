@@ -211,6 +211,8 @@ func (b *summarizer) visit(n syntax.Node) {
 			}
 		}
 		return
+	case syntax.Import:
+		b.out.open, b.out.others = true, true
 	case syntax.Call:
 		b.call(n)
 	case syntax.Opaque, syntax.Loss:
