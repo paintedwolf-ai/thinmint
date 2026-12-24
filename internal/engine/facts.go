@@ -251,8 +251,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			subject := other.(*graph.Value)
 			key := name + ":" + x[1].(*node).ID + ":" + x[2].(*node).ID
 			return a.recordScalar(key, v, subject, ans, a.consistent(v, subject, ans))
-		case "wide_tolerance":
-			return wideTolerance(v, other.(*graph.Check))
 		case "accepts_iteration":
 			l := other.(*graph.Loop)
 			if proof, ok := a.constantIteration(v, l); ok {
