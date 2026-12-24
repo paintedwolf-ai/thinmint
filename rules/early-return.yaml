@@ -32,7 +32,7 @@ rules:
     expect: match
     span: test_early.py:4
     witness_type: "feasible_path"
-    witness_value: "branch val == 0 = true, early return, 0 checks executed"
+    witness_value: "branch val == 0 = true, early return, no modeled checks"
     files:
       prod.py: |
         def compute(x):
@@ -163,7 +163,7 @@ rules:
     expect: match
     span: early_test.go:5
     witness_type: "feasible_path"
-    witness_value: "branch val == 0 = true, early return, 0 checks executed"
+    witness_value: "branch val == 0 = true, early return, no modeled checks"
     files:
       prod.go: |
         package p
@@ -341,7 +341,7 @@ rules:
     expect: match
     span: early.test.js:4
     witness_type: "feasible_path"
-    witness_value: "branch val === 0 = true, early return, 0 checks executed"
+    witness_value: "branch val === 0 = true, early return, no modeled checks"
     files:
       prod.js: |
         export function compute(x) { return x + 1; }
@@ -371,7 +371,7 @@ rules:
     expect: match
     span: early.test.ts:4
     witness_type: "feasible_path"
-    witness_value: "branch val === 0 = true, early return, 0 checks executed"
+    witness_value: "branch val === 0 = true, early return, no modeled checks"
     files:
       prod.ts: |
         export function compute(x: number): number { return x + 1; }
@@ -401,7 +401,7 @@ rules:
     expect: match
     span: early.test.tsx:4
     witness_type: "feasible_path"
-    witness_value: "branch val === 0 = true, early return, 0 checks executed"
+    witness_value: "branch val === 0 = true, early return, no modeled checks"
     files:
       prod.ts: |
         export function compute(x: number): number { return x + 1; }
@@ -431,7 +431,7 @@ rules:
     expect: match
     span: early.rs:5
     witness_type: "feasible_path"
-    witness_value: "branch val == 0 = true, early return, 0 checks executed"
+    witness_value: "branch val == 0 = true, early return, no modeled checks"
     files:
       early.rs: |
         fn compute(x: i32) -> i32 { x + 1 }
@@ -459,7 +459,7 @@ rules:
     expect: match
     span: EarlyTest.java:6
     witness_type: "feasible_path"
-    witness_value: "branch val == 0 = true, early return, 0 checks executed"
+    witness_value: "branch val == 0 = true, early return, no modeled checks"
     files:
       Prod.java: |
         public class Prod {
@@ -499,7 +499,7 @@ rules:
     expect: match
     span: src/test/kotlin/EarlyTest.kt:8
     witness_type: "feasible_path"
-    witness_value: "branch val1 == 0 = true, early return, 0 checks executed"
+    witness_value: "branch val1 == 0 = true, early return, no modeled checks"
     files:
       src/main/kotlin/Calc.kt: |
         package shop
@@ -545,7 +545,7 @@ rules:
     expect: match
     span: EarlyTests.cs:5
     witness_type: "feasible_path"
-    witness_value: "branch val == 0 = true, early return, 0 checks executed"
+    witness_value: "branch val == 0 = true, early return, no modeled checks"
     files:
       Prod.cs: |
         public class Prod {
@@ -583,7 +583,7 @@ rules:
     expect: match
     span: early_spec.rb:5
     witness_type: "feasible_path"
-    witness_value: "branch val == 0 = true, early return, 0 checks executed"
+    witness_value: "branch val == 0 = true, early return, no modeled checks"
     files:
       prod.rb: |
         def compute(x)
@@ -621,7 +621,7 @@ rules:
     expect: match
     span: tests/EarlyTest.php:8
     witness_type: "feasible_path"
-    witness_value: "branch $val == 0 = true, early return, 0 checks executed"
+    witness_value: "branch $val == 0 = true, early return, no modeled checks"
     files:
       src/Calc.php: |
         <?php
@@ -669,7 +669,7 @@ rules:
     expect: match
     span: early_test.cc:6
     witness_type: "feasible_path"
-    witness_value: "branch val == 0 = true, early return, 0 checks executed"
+    witness_value: "branch val == 0 = true, early return, no modeled checks"
     files:
       calc.h: |
         struct Calc { int compute(int x) const { return x + 1; } };
