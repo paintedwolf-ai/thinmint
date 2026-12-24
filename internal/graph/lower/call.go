@@ -196,7 +196,7 @@ func (c call) apply(fn *closure) *graph.Value {
 	written := functionAround(fn.node.Parent()).Valid() // it can see variables of the test
 	inTest, _ := c.TestCode(fn.node)
 	enter := written || s.acts == yes || s.recovery == localRecovery || inTest && (s.deep || s.throws)
-	if enter || (s.callsBack || len(s.changes) > 0) && c.runsWhatItGets(s, inTest) {
+	if enter || s.acts == no && c.needsMembers(s) || (s.callsBack || len(s.changes) > 0) && c.runsWhatItGets(s, inTest) {
 		// What fails in a block that expects a failure is asked of each call.
 		if reason, _ := c.refuses(c.frameOf(fn)); inTest && (fn.node == c.at || !answersFor(c.region)) || reason != "" {
 			return c.enter(fn)
@@ -257,6 +257,24 @@ func (c call) apply(fn *closure) *graph.Value {
 		c.gaveUp(s)
 	}
 	return v
+}
+
+// A summary tells which object may change, but not which field holds a
+// caller's collection. Follow the actual stores and writes in that case.
+func (c call) needsMembers(s *summary) bool {
+	mutable := func(v *graph.Value) bool { return v != nil && v.Kind == collectionKind && !c.copied(v) }
+	if s.stores && slices.ContainsFunc(c.arguments, func(a argument) bool { return mutable(a.value) }) {
+		return true
+	}
+	if c.receiver == nil || !slices.ContainsFunc(s.changes, func(m changing) bool { return m.of == itself }) {
+		return false
+	}
+	for _, held := range c.receiver.Args {
+		if mutable(held) || held != nil && held.Kind == pairKind && slices.ContainsFunc(held.Args, mutable) {
+			return true
+		}
+	}
+	return false
 }
 
 // leaves loses what a function that was not entered writes: variables around it,
