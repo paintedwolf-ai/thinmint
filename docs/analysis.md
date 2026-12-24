@@ -55,7 +55,6 @@
 | T654 Lost exact result | yes | yes |
 | T660 Lookup supplies its own positive cases | yes | yes |
 | T661 Membership in the iterated collection | yes | yes |
-| T681 Repeating one element satisfies the checks | yes | yes |
 | T703 Strongest check is presence, type or size | yes | yes |
 <!-- END GENERATED: thinmint languages --format markdown -->
 
