@@ -13,10 +13,11 @@ import (
 // evaluated once.
 type reading struct {
 	*walker
-	values map[syntax.Node]*graph.Value
-	parts  map[syntax.Node][]verdictCheck // of a check that states several things
-	result *graph.Value                   // of the function that the row runs
-	unsure bool                           // a link before did something that is not followed
+	values    map[syntax.Node]*graph.Value
+	parts     map[syntax.Node][]verdictCheck // of a check that states several things
+	lastCheck verdictCheck                   // last single check recorded by check()
+	result    *graph.Value                   // of the function that the row runs
+	unsure    bool                           // a link before did something that is not followed
 }
 
 func (w *walker) reading() *reading {

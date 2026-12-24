@@ -60,6 +60,25 @@ func (t truths) read(p *path, v *graph.Value) (is, known bool) {
 	if lit := t.about[v].literal; lit != nil {
 		return truthOf(*lit, t.rules.ValueFalsy)
 	}
+	if of := t.about[v].verdict; of != nil && len(of.checks) > 0 {
+		allTrue := true
+		for _, c := range of.checks {
+			if c.condition == nil {
+				allTrue = false
+				continue
+			}
+			is, known := t.of(c.condition)
+			if known && !is {
+				return false, true
+			}
+			if !known {
+				allTrue = false
+			}
+		}
+		if allTrue {
+			return true, true
+		}
+	}
 	if v.Kind != expressionKind {
 		return v.AlwaysTruthy, v.AlwaysTruthy
 	}
