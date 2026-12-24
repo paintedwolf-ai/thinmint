@@ -194,7 +194,8 @@ def test_packet():
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {
 			file := g.Declaration.Path
-			if !hasRelatedSpan(&f, file, want[file]) || f.Witness == nil || f.Witness.Validated || !strings.Contains(f.Evidence, "first(buf)") {
+			line, ok := want[file]
+			if !ok || !hasRelatedSpan(&f, file, line) || f.Witness == nil || f.Witness.Type != "revision_pair" || f.Witness.Validated {
 				t.Errorf("%s: expected the dropped call and its check, got %+v", file, f)
 			}
 			delete(want, file)
