@@ -26,6 +26,25 @@ rules:
     witness: revision_pair
     risk: A former boundary fails.
     advice: Check the boundary.
+  - id: Retained
+    title: No removed checks
+    scope: change
+    severity: low
+    claim: cannot_fail
+    select:
+      from: change.pairs
+      as: pair
+      where:
+        all:
+          - complete: before
+          - complete: after
+          - none:
+              from: change.removed
+              as: prior
+              where: {fact: [same, prior, prior]}
+    witness: revision_pair
+    risk: An earlier check remains in force.
+    advice: Verify that the edit preserves the original constraints.
   - id: NoAlternative
     title: No alternative
     scope: change
@@ -63,6 +82,22 @@ rules:
 		}
 		return idx.Open().Tests("test_score.py")[0]
 	}
+	for _, tc := range []struct {
+		doublings int
+		truth     query.Truth
+	}{{3, query.True}, {13, query.Unknown}} {
+		check := strings.Repeat("    x = x + x\n", tc.doublings) + "    assert x > 0\n"
+		a := newArena()
+		c, known := a.delta(read(check), read(check))
+		if !known || c == nil {
+			t.Fatal("lost the revision pair")
+		}
+		tr, err := plan.TraceRule("Retained", "change", a.revision(c), a.fact)
+		if err != nil || len(tr.Bindings) != 1 || tr.Bindings[0].Truth != tc.truth {
+			t.Fatalf("after %d doublings: want %v, got %+v (%v)", tc.doublings, tc.truth, tr, err)
+		}
+	}
+
 	test := func(use, comparison string) *graph.Test {
 		return read("    _ = " + use + "\n    assert x " + comparison + " 0\n")
 	}
@@ -111,6 +146,46 @@ rules:
 		}
 		if len(tr.Bindings) == 0 || tr.Bindings[0].Truth != tc.want {
 			t.Errorf("%s: want %v, got %+v", tc.name, tc.want, tr.Bindings)
+		}
+	}
+}
+
+func TestRevisionReceiversAndPolarity(t *testing.T) {
+	read := func(assertions string) *graph.Test {
+		idx := index.New(nil, nil)
+		if err := idx.Add("nodes.py", []byte("class Node:\n    value = 1\n    def __init__(self, key):\n        self.key = key\n        self.parent = self\ndef node(key): return Node(key)\nlevel = -1.0\ndef sample():\n    global level\n    level = -level\n    return level\n")); err != nil {
+			t.Fatal(err)
+		}
+		src := "from nodes import node, sample\ndef test_value():\n    " + assertions + "\n"
+		if err := idx.Add("test_nodes.py", []byte(src)); err != nil {
+			t.Fatal(err)
+		}
+		return idx.Open().Tests("test_nodes.py")[0]
+	}
+	for _, d := range []int{2, 32} {
+		chain := strings.Repeat(".parent", d) + ".value == 1"
+		before, after := read("assert node(1)"+chain), read("assert node(2)"+chain)
+		if len(before.Checks) != 1 || len(after.Checks) != 1 || !before.ChecksClosed() || !after.ChecksClosed() {
+			t.Fatalf("missing check at depth %d", d)
+		}
+		c, known := newArena().delta(before, after)
+		if !known || c == nil || len(c.removed) != 1 || len(c.added) != 1 {
+			t.Fatalf("failed to distinguish receivers at depth %d", d)
+		}
+	}
+	for _, expr := range []string{"n.value - 1", "n.value + 2"} {
+		check := func(term string) *graph.Test { return read("n = node(1)\n    assert " + term + " > 0") }
+		c, known := newArena().delta(check("n.value + 1"), check(expr))
+		if !known || c == nil || len(c.removed) != 1 || len(c.added) != 1 {
+			t.Errorf("failed to distinguish operator and literal in %s", expr)
+		}
+	}
+	positive := "assert sample() > 0.0"
+	negative := "assert not (sample() > 0.0)"
+	for _, before := range []string{positive + "\n    " + negative, "sample()\n    " + negative + "\n    " + positive} {
+		c, known := newArena().delta(read(before), read(positive))
+		if !known || c == nil || len(c.removed) != 1 || len(c.added) != 0 || c.removed[0].Variant != "negated" {
+			t.Fatalf("wrong removal for %q: %+v", before, c)
 		}
 	}
 }

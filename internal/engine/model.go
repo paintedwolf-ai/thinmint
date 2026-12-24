@@ -10,6 +10,7 @@ import (
 // One arena per root. Pointer equality preserves aliases without equating
 // separately evaluated expressions that happen to have the same spelling.
 type arena struct {
+	comparison       *change
 	iterations       map[*graph.Loop]iterationProof
 	indexed          map[*graph.Test]map[*graph.Operation]*operationInsight
 	open             map[*graph.Test][]*graph.Unknown
@@ -29,6 +30,8 @@ type casePair struct{ a, b *graph.Test }
 type change struct {
 	before, after   *graph.Test
 	removed, added  []*graph.Check
+	keys            map[*graph.Check]string
+	uncertainChecks bool
 	uncertainValues bool
 	alternatives    []*graph.Value
 }
@@ -371,10 +374,14 @@ func (a *arena) family(tests []*graph.Test) *node {
 	return n
 }
 func (a *arena) revision(c *change) fields {
+	a.comparison = c
 	n := a.make("Change", c)
 	n.Fields["before"], n.Fields["after"] = a.wrap(c.before), a.wrap(c.after)
 	n.Fields["removed"], n.Fields["added"] = many(a, c.removed), many(a, c.added)
 	n.Fields["values"] = many(a, c.alternatives)
+	if c.uncertainChecks {
+		incomplete(n, "removed", "added", "losses")
+	}
 	if c.uncertainValues {
 		incomplete(n, "values")
 	}
