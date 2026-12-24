@@ -105,3 +105,54 @@ func TestStock(t *testing.T) {
 		})
 	}
 }
+
+// A compound operator may mutate a retained list. Rebinding the name of
+// either the instance or the list does not redirect an existing alias.
+func TestCompoundReceiverRetainsList(t *testing.T) {
+	const prod = `class Box:
+    def __init__(self, rows):
+        self.rows = rows
+    def __iadd__(self, n):
+        self.rows[0] = n
+        return self
+    def read(self):
+        return self.rows[0]
+
+def count(n):
+    return n + 1
+`
+	for _, tc := range []struct {
+		name, action string
+		exits        bool
+	}{
+		{"instance", "box += 2", false},
+		{"saved instance", "saved = box; box = Box([1]); saved += 2", false},
+		{"saved list", "saved = data; data = [1]; box += 2; data = saved", false},
+		{"other instance", "other = Box([1]); other += 2", true},
+		{"new instance", "saved = box; box = Box([1]); box += 2", true},
+		{"new list", "data = [1]; box += 2", true},
+		{"plain read", "box.read()", true},
+		{"builtin list", "nested = [data]; nested += [[2]]", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			test := `from stock import Box, count
+
+def test_rows():
+    data = [1]
+    box = Box(data)
+    ` + tc.action + `
+    if data[0] == 1: return
+    assert count(1) == 2
+`
+			r := lossScan(t, nil, map[string]string{"stock.py": prod, "test_stock.py": test})
+			if r.Run.Tests != 1 || r.Run.Checks != 1 || r.Run.Unresolved != 0 {
+				t.Fatalf("unexpected scan: %+v", r.Run)
+			}
+			for _, rule := range []string{"T409", "T702"} {
+				if hasRule(r, rule) != tc.exits {
+					t.Errorf("%s, early return %v, findings %+v", rule, tc.exits, r.Groups)
+				}
+			}
+		})
+	}
+}
