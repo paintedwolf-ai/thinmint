@@ -21,9 +21,8 @@ type Diagnostic struct {
 	Causes      []Cause         `json:"causes"`
 }
 type Cause struct {
-	Reason string           `json:"reason"`
-	Site   graph.Span       `json:"site"`
-	Shape  *graph.CallShape `json:"shape,omitempty"`
+	Reason string     `json:"reason"`
+	Site   graph.Span `json:"site"`
 }
 
 func diagnostic(g *Group, t *graph.Test) Diagnostic {
@@ -36,7 +35,7 @@ func diagnostic(g *Group, t *graph.Test) Diagnostic {
 		if cause := g.causes[reason]; cause != "" {
 			reason = cause
 		}
-		c := Cause{Reason: reason, Site: site, Shape: t.ReasonShapes[reason]}
+		c := Cause{Reason: reason, Site: site}
 		if !slices.ContainsFunc(d.Causes, func(x Cause) bool { return x.Reason == c.Reason && x.Site == c.Site }) {
 			d.Causes = append(d.Causes, c)
 		}
@@ -138,7 +137,6 @@ type Totals struct {
 	Unrecognized     int            `json:"unrecognized"`
 	Skipped          int            `json:"skipped"`
 	Reasons          map[string]int `json:"reasons"`
-	Shapes           map[string]int `json:"shapes,omitempty"`
 }
 
 type Breakdown struct {
@@ -159,7 +157,7 @@ func (r *Report) Breakdown() Breakdown {
 		}
 		row := byFramework[d.Framework]
 		if row == nil {
-			row = &Totals{Reasons: map[string]int{}, Shapes: map[string]int{}, Stages: map[string]int{}}
+			row = &Totals{Reasons: map[string]int{}, Stages: map[string]int{}}
 			byFramework[d.Framework] = row
 		}
 		row.Tests++
@@ -198,9 +196,6 @@ func (r *Report) Breakdown() Breakdown {
 			b.Affected = append(b.Affected, d)
 			for _, cause := range d.Causes {
 				row.Reasons[cause.Reason]++
-				if cause.Shape != nil {
-					row.Shapes[cause.Reason+" ["+cause.Shape.String()+"]"]++
-				}
 			}
 		}
 	}

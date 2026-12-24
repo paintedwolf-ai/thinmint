@@ -23,14 +23,21 @@ func scanCurrent(t *testing.T, opts engine.Options) *engine.Report {
 
 func TestLoopAnswers(t *testing.T) {
 	cases := map[string][2]string{
-		"test_answer.py": {"import sys\ndef test_a():\n for x in sys.argv[1:]:\n  y=pick(x)\n  assert y in ['red','blue']\n  %s\n", "assert y == x"},
+		"test_answer.py": {"def test_a():\n for x in items():\n  y=pick(x)\n  assert y in ['red','blue']\n  %s\n", "assert y == x"},
 		"answer_test.go": {`package p
+import (
+	s "slices"
+	"testing"
+)
+func TestA(t *testing.T){for _,x:=range items(){y:=pick(x);if !s.Contains([]string{"red","blue"},y){t.Fatal()}; %s}}`, "if y!=x{t.Fatal()}"},
+		"test_argv.py": {"import sys\ndef test_argv():\n for x in sys.argv[1:]:\n  y=pick(x)\n  assert y in ['red','blue']\n  %s\n", "assert y == x"},
+		"argv_test.go": {`package p
 import (
 	"os"
 	s "slices"
 	"testing"
 )
-func TestA(t *testing.T){for _,x:=range os.Args[1:]{y:=pick(x);if !s.Contains([]string{"red","blue"},y){t.Fatal()}; %s}}`, "if y!=x{t.Fatal()}"},
+func TestArgv(t *testing.T){for _,x:=range os.Args[1:]{y:=pick(x);if !s.Contains([]string{"red","blue"},y){t.Fatal()}; %s}}`, "if y!=x{t.Fatal()}"},
 		"answer.rs": {`#[test] fn probe(){for x in items(){let y=pick(x);assert!(["red","blue"].contains(&y));%s}}`, "assert_eq!(y,x);"},
 	}
 	for _, ext := range []string{"js", "ts", "tsx"} {
@@ -45,14 +52,26 @@ func TestA(t *testing.T){for _,x:=range os.Args[1:]{y:=pick(x);if !s.Contains([]
 	seen := map[string]bool{}
 	for _, g := range r.Groups {
 		reviews := g.Reviews()
-		if len(reviews) != 1 || reviews[0].Rule.ID != "T309" || reviews[0].Witness.Value != "red" || reviews[0].ReplayScope != "loop" || len(g.Findings) != 2 || len(reviews[0].Additional) != 1 || reviews[0].Additional[0].Rule.ID != "T621" {
+		wantArgv := g.Declaration.Path == "test_argv.py" || g.Declaration.Path == "argv_test.go"
+		if len(reviews) != 1 || reviews[0].Rule.ID != "T309" || reviews[0].Witness.Value != "red" || reviews[0].ReplayScope != "loop" {
 			t.Errorf("%s: %+v", g.Declaration.Path, reviews)
+			continue
+		}
+		if wantArgv {
+			if len(g.Findings) != 2 || len(reviews[0].Additional) != 1 || reviews[0].Additional[0].Rule.ID != "T621" {
+				t.Errorf("%s: want T309+T621, got %+v", g.Declaration.Path, reviews)
+				continue
+			}
+		} else if len(g.Findings) != 1 || len(reviews[0].Additional) != 0 {
+			t.Errorf("%s: unresolved loop source must not claim T621, got %+v", g.Declaration.Path, reviews)
 			continue
 		}
 		seen[g.Declaration.Path] = true
 	}
-	if len(seen) != 2 || !seen["test_answer.py"] || !seen["answer_test.go"] {
-		t.Fatalf("missing answers: %v", seen)
+	for _, want := range []string{"test_answer.py", "answer_test.go", "test_argv.py", "argv_test.go"} {
+		if !seen[want] {
+			t.Fatalf("missing answer for %s: %v", want, seen)
+		}
 	}
 	requireUnsupportedSurfaces(t, r.Run.Unsupported, "rs", "js", "ts", "tsx")
 	for path, src := range strong {
@@ -61,8 +80,8 @@ func TestA(t *testing.T){for _,x:=range os.Args[1:]{y:=pick(x);if !s.Contains([]
 		}
 	}
 	controls := scanCurrent(t, engine.Options{Rules: []string{"T309"}})
-	if controls.Run.Tests != 2 || len(controls.Groups) != 0 {
-		t.Fatalf("stronger checks did not clear: %+v", controls.Groups)
+	if controls.Run.Tests != 4 || len(controls.Groups) != 0 {
+		t.Fatalf("stronger checks did not clear: tests=%d groups=%+v", controls.Run.Tests, controls.Groups)
 	}
 }
 
@@ -111,15 +130,12 @@ func TestCompanionScope(t *testing.T) {
 
 func TestIterationShapes(t *testing.T) {
 	files := map[string]string{
-		"test_single.py": "import sys\ndef test_one():\n for k in sys.argv[1:]:\n  assert len(lookup(k))==1\n",
+		"test_single.py": "def test_one():\n for k in keys():\n  assert len(lookup(k))==1\n",
 		"one.test.js":    `it("one",()=>{for(const k of keys()){expect(lookup(k)).toHaveLength(1)}})`,
 		"list.rs":        `#[test] fn one(){for k in keys(){let xs: Vec<i32> = lookup(k); assert_eq!(xs.len(),1);}}`,
 		"list_test.go": `package p
-import (
-	"os"
-	"testing"
-)
-func TestOne(t *testing.T){for _,k:=range os.Args[1:]{if len(lookup(k))!=1{t.Fatal()}}}`,
+import "testing"
+func TestOne(t *testing.T){for _,k:=range keys(){if len(lookup(k))!=1{t.Fatal()}}}`,
 	}
 	scanRevisions(t, files, files)
 	r := scanCurrent(t, engine.Options{Rules: []string{"T309"}})
@@ -206,7 +222,17 @@ mod tests {
     for s in fetch().map(wrap) { assert!(ok(s)); }
   }
 }`,
+		"prod.py": `def nonempty():
+    return [1, 2]
+
+def empty():
+    return []
+
+def from_source(xs):
+    return xs
+`,
 		"test_iter.py": `import sys
+from prod import empty, from_source, nonempty
 
 def rows():
     yield 1
@@ -216,16 +242,88 @@ def test_generator():
     for x in rows():
         assert x > 0
 
-def test_dynamic():
+def test_resolved_nonempty():
+    for x in nonempty():
+        assert x > 0
+
+def test_resolved_empty():
+    for x in empty():
+        assert x > 0
+
+def test_unresolved_call():
+    for x in fetch():
+        assert x > 0
+
+def test_resolved_unknown_size():
+    for x in from_source(fetch()):
+        assert x > 0
+
+def test_argv():
     for x in sys.argv[1:]:
         assert x > 0
 `,
+		"prod.go": `package iter
+
+func Nonempty() []int          { return []int{1, 2} }
+func Empty() []int             { return []int{} }
+func FromSource(xs []int) []int { return xs }
+`,
+		"iter_test.go": `package iter
+
+import (
+	"os"
+	"testing"
+)
+
+func TestResolvedNonempty(t *testing.T) {
+	for _, x := range Nonempty() {
+		if x <= 0 {
+			t.Fatal()
+		}
+	}
+}
+
+func TestResolvedEmpty(t *testing.T) {
+	for _, x := range Empty() {
+		if x <= 0 {
+			t.Fatal()
+		}
+	}
+}
+
+func TestUnresolvedCall(t *testing.T) {
+	for _, x := range fetch() {
+		if x <= 0 {
+			t.Fatal()
+		}
+	}
+}
+
+func TestResolvedUnknownSize(t *testing.T) {
+	for _, x := range FromSource(fetch()) {
+		if x <= 0 {
+			t.Fatal()
+		}
+	}
+}
+
+func TestArgv(t *testing.T) {
+	for _, x := range os.Args[1:] {
+		if x == "" {
+			t.Fatal()
+		}
+	}
+}
+`,
 	}
 	scanRevisions(t, files, files)
-	want := []string{"test_dynamic"}
+	want := []string{"TestArgv", "TestResolvedEmpty", "test_argv", "test_resolved_empty"}
 	for _, workers := range []int{1, 6} {
 		r := scanCurrent(t, engine.Options{Rules: []string{"T621"}, Workers: workers})
 		requireUnsupportedSurfaces(t, r.Run.Unsupported, "ts", "rs")
+		if r.Run.Tests != 11 {
+			t.Fatalf("workers=%d: discovered %d tests, want 11", workers, r.Run.Tests)
+		}
 		var got []string
 		for _, g := range r.Groups {
 			got = append(got, g.Test)
