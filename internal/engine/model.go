@@ -30,6 +30,7 @@ type casePair struct{ a, b *graph.Test }
 type change struct {
 	before, after   *graph.Test
 	removed, added  []*graph.Check
+	keys            map[*graph.Check]string
 	uncertainValues bool
 	alternatives    []*graph.Value
 }
