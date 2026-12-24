@@ -38,8 +38,8 @@ func TestClean(t *testing.T) { if value() != 4 { t.Fail() } }
 		for lang, fw := range map[string]string{"go": "testing", "py": "pytest"} {
 			row := b.Languages[lang][fw]
 			// TestPrivate and test_private are recognized test declarations
-			// containing unresolved calls (not unrecognized declarations).
-			if row == nil || row.Unresolved != 1 || row.Unrecognized != 0 {
+			// with unresolved calls and no recognized checks.
+			if row == nil || row.Unresolved != 1 || row.Unrecognized != 1 {
 				t.Fatalf("%s: %+v", lang, row)
 			}
 		}
