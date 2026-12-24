@@ -451,12 +451,12 @@ func TestTop(t *testing.T) {
 	}
 	delimIDs := map[string]bool{}
 	for _, g := range goRep.Groups {
-		if g.Declaration.Path == "delim_test.go" && g.Test == "works" {
+		if g.Declaration.Path == "delim_test.go" && strings.HasSuffix(g.Test, "works") {
 			delimIDs[g.ID] = true
 		}
 	}
 	if len(delimIDs) != 2 {
-		t.Fatalf("length-delimited containers [\"a::b\"] and [\"a\",\"b\"] must produce 2 distinct group IDs, got %d (%v)", len(delimIDs), delimIDs)
+		t.Fatalf("length-delimited containers [\"a::b\"] and [\"a\",\"b\"] must produce 2 distinct group IDs, got %d (%v, groups=%+v)", len(delimIDs), delimIDs, goRep.Groups)
 	}
 
 	reorderedGo := `package demo
@@ -490,7 +490,7 @@ func TestTop(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, g := range delimChanged.Groups {
-		if g.Declaration.Path != "delim_test.go" || g.Test != "works" {
+		if g.Declaration.Path != "delim_test.go" || !strings.HasSuffix(g.Test, "works") {
 			continue
 		}
 		if g.AmbiguousBase {
