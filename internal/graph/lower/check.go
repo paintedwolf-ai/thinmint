@@ -252,28 +252,43 @@ func (w *state) assertion(arm syntax.Node, guard *graph.Value, from int, recorde
 	if !recorded && (w.now.live() || from == len(w.out)) {
 		return nil
 	}
-	fatal := !recorded
+	var transferred, ended bool
 	for _, l := range w.out[from:] {
 		if l.exit.Implicit {
 			continue
 		}
-		if l.by != byFailure && (l.by != byThrow || w.watched > 0) {
-			return nil
+		switch l.by {
+		case byReturn, byBreak, byContinue:
+			if !l.flow.allFailed(w.level) {
+				return nil
+			}
+			transferred = true
+		default:
+			if l.by != byFailure && (l.by != byThrow || w.watched > 0) {
+				return nil
+			}
+			ended = true
 		}
 	}
-	if fn := w.frame.function; !recorded && fn.Valid() && w.production(fn) && !slices.ContainsFunc(w.out[from:], func(l leaving) bool { return l.by == byFailure }) {
+	if transferred && ended {
+		return nil
+	}
+	fatal := !recorded && !transferred
+	if fn := w.frame.function; fatal && fn.Valid() && w.production(fn) && !slices.ContainsFunc(w.out[from:], func(l leaving) bool { return l.by == byFailure }) {
 		return nil // production code that throws states nothing about the test
 	}
 	if slices.ContainsFunc(w.out[from:], func(l leaving) bool { return l.rethrow }) {
 		return nil // conditional rethrow of caught failure is an exit path, not a check
 	}
+	// A recorded failure followed by a transfer still reaches its target.
+	discard := !transferred && w.watched == 0
 	of, held := w.verdict(guard)
 	if of != nil && len(of.checks) > 0 && !held {
 		// The check has failed on every path that comes here.
 		for _, c := range of.checks {
 			c.check.Fatal = c.check.Fatal || fatal
 		}
-		if w.watched == 0 {
+		if discard {
 			w.out, w.now = w.out[:from], flow{env: w.now.env.push()}
 		}
 		return nil
@@ -297,7 +312,7 @@ func (w *state) assertion(arm syntax.Node, guard *graph.Value, from int, recorde
 		}
 		made = append(made, c)
 	}
-	if w.watched == 0 && len(w.handling) == 0 {
+	if discard && len(w.handling) == 0 {
 		// The failure of a check is not a path of its own, unless something
 		// looks at it or it occurs inside an exception handler.
 		w.out = w.out[:from]
