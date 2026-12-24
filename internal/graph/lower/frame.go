@@ -238,7 +238,7 @@ func (c call) through(fn *closure, s *summary) *graph.Value {
 // standsFor links an invocation's distinct result to the value its body gave.
 func (c call) standsFor(v, gave *graph.Value) {
 	known := c.about[gave]
-	known.stands = gave
+	known.stands, known.written = gave, false
 	c.about[v] = known
 	c.addDeps(v, gave)
 	v.Unknown, v.AlwaysTruthy = gave.Unknown, gave.AlwaysTruthy

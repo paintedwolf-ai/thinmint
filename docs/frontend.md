@@ -985,7 +985,7 @@ names:
     kind: equal
     compares: [close]
     subject: {argument: 0}
-    operands: [{expected: 1}, {tolerance: 2, unit: absolute, included: true}]
+    operands: [{expected: 1}, {tolerance: 2, unit: absolute}]
 ```
 
 | Binding | The name is reached |
@@ -1317,8 +1317,7 @@ are:
 - With two operands `tolerance`, `combines` on the row is `max` or `sum`. Without it the
   limit is unknown, and so is that of a `tolerance` without a `unit`.
 - `group` on a `tolerance` names the calls that give one, as in `isCloseTo(3.0, within(0.1))`.
-  Their rows are steps with a `tolerance`. `included` says whether a difference of just the
-  tolerance passes. Without it, that one difference is unknown.
+  Their rows are steps with a `tolerance`.
 - `unit` on a `tolerance` is `absolute`, `relative`, `places` or `ulps`. `default` is
   the documented value when the argument is left out.
 - `pattern: true` reads the operand as a pattern, as Rust's `matches!` does.

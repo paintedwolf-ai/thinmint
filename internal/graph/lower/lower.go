@@ -200,7 +200,7 @@ func (l *Lowerer) tests(found []*lifecycle.Test, path string) (tests []*graph.Te
 	lowered := make([][]*graph.Test, len(found))
 	for _, inner := range []bool{false, true} {
 		for i, t := range found {
-			if (t.Parent != nil) != inner || len(lowered[i]) > 0 {
+			if t.Provisional || (t.Parent != nil) != inner || len(lowered[i]) > 0 {
 				continue
 			}
 			own, ran, failed := l.guarded(t, started)
@@ -230,8 +230,7 @@ func (l *Lowerer) tests(found []*lifecycle.Test, path string) (tests []*graph.Te
 	return tests, err
 }
 
-// guarded lowers a test. If a defect stops the reading, the test is lost, and a
-// test that it would have started is read by itself.
+// guarded records a failed reading on the test that started it.
 func (l *Lowerer) guarded(t *lifecycle.Test, started registrations) (own []*graph.Test, ran map[*lifecycle.Test][]*graph.Test, err error) {
 	defer func() {
 		if at := recover(); at != nil {
