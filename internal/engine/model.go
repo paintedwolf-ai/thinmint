@@ -166,6 +166,9 @@ func (a *arena) wrap(x any) *node {
 		n.Fields["visits"] = many(a, v.Visits)
 		n.Fields["operations"] = many(a, v.Operations)
 		n.Fields["assumptions"] = many(a, v.Assumptions)
+		if slices.ContainsFunc(v.Operations, func(op *graph.Operation) bool { return op.HiddenCalls }) {
+			incomplete(n, "operations")
+		}
 		if v.Unknown {
 			n.Fields["regions"] = []*node(nil)
 			n.Fields["exits"] = []*node(nil)
@@ -249,6 +252,9 @@ func (a *arena) wrap(x any) *node {
 		index := a.insights(v)
 		var links []*node
 		for _, op := range v.Operations {
+			if op.HiddenCalls {
+				incomplete(n, "operations", "arguments", "results")
+			}
 			for _, o := range index[op].observations {
 				if !slices.Contains(v.Elsewhere, o.check) {
 					links = append(links, a.wrap(o))
