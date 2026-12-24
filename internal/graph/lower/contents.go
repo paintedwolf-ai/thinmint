@@ -129,6 +129,9 @@ func (w sizes) read(v *graph.Value) (least, most int) {
 	if s := w.about[v].sized; s != nil {
 		return s.least, s.most
 	}
+	if v.Origin != nil && v.Origin.Returned != nil {
+		return w.of(v.Origin.Returned)
+	}
 	switch {
 	case v.IterKind == graph.IteratorStrictZip:
 		// It fails if the sizes differ, so what is known of one holds for all.
@@ -228,6 +231,13 @@ func (w *knowledge) counts(v *graph.Value, n int) {
 
 // whole is the number that a literal writes out, if it has no fraction.
 func (w *knowledge) whole(v *graph.Value) (int, bool) {
+	for seen := 0; v != nil && w.about[v].literal == nil && seen < 8; seen++ {
+		if v.Origin != nil && v.Origin.Returned != nil {
+			v = v.Origin.Returned
+			continue
+		}
+		break
+	}
 	l := w.about[v].literal
 	if l == nil || !l.Complete || l.Form != "number" {
 		return 0, false

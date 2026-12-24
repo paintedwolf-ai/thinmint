@@ -125,9 +125,39 @@ func (w operators) binary(n syntax.Node, op syntax.Operator, left, right *graph.
 	case syntax.OpAdd, syntax.OpSub, syntax.OpMul, syntax.OpDiv, syntax.OpMod:
 		if left.Type == right.Type && (left.Type == "number" || op == syntax.OpAdd && left.Type == "text") {
 			v.Type = left.Type
+		} else if op == syntax.OpMul {
+			if list, count, ok := w.repeatList(left, right); ok {
+				l, m := w.size(list)
+				most := -1
+				if m >= 0 {
+					most = m * count
+				}
+				known := w.about[v]
+				known.sized = &extents{l * count, most}
+				w.about[v] = known
+			}
 		}
 	}
 	return v
+}
+
+// repeatList matches a list or tuple literal multiplied by a non-negative
+// integer literal, as in [chunk] * 4.
+func (w *knowledge) repeatList(left, right *graph.Value) (list *graph.Value, count int, ok bool) {
+	isSeq := func(v *graph.Value) bool {
+		return v != nil && v.Kind == collectionKind && (v.Name == "list" || v.Name == "tuple")
+	}
+	if isSeq(left) && w.isInteger(right) {
+		if n, good := w.whole(right); good && n >= 0 {
+			return left, n, true
+		}
+	}
+	if isSeq(right) && w.isInteger(left) {
+		if n, good := w.whole(left); good && n >= 0 {
+			return right, n, true
+		}
+	}
+	return nil, 0, false
 }
 
 // isInteger says that a value is certainly a whole-number literal. A division
