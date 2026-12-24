@@ -15,13 +15,18 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-// factsOf serializes the exported graph facts and pointer identity of lowered
-// tests. Two calls agree only if nothing mutated the graph in between.
+// factsOf serializes all graph facts — including unexported fields such as
+// Test.checkOrder and Value.iterationBound, pointer identity, and non-string
+// map entries — without calling reflect.Value.Interface() on unexported values.
+// Two calls agree only if nothing mutated the graph in between.
 func factsOf(tests map[string][]*graph.Test) string {
-	var out strings.Builder
 	seen := map[uintptr]int{}
-	var write func(v reflect.Value)
-	write = func(v reflect.Value) {
+	var write func(out *strings.Builder, v reflect.Value)
+	write = func(out *strings.Builder, v reflect.Value) {
+		if !v.IsValid() {
+			out.WriteString("invalid ")
+			return
+		}
 		switch v.Kind() {
 		case reflect.Pointer:
 			if v.IsNil() {
@@ -33,47 +38,83 @@ func factsOf(tests map[string][]*graph.Test) string {
 				n = len(seen)
 				seen[v.Pointer()] = n
 			}
-			fmt.Fprintf(&out, "#%d ", n)
+			fmt.Fprintf(out, "#%d ", n)
 			if !known {
-				write(v.Elem())
+				write(out, v.Elem())
 			}
 		case reflect.Slice, reflect.Array:
 			out.WriteString("[")
 			for i := range v.Len() {
-				write(v.Index(i))
+				write(out, v.Index(i))
 			}
 			out.WriteString("] ")
 		case reflect.Struct:
+			out.WriteString("{")
 			for i := range v.NumField() {
-				if v.Type().Field(i).IsExported() {
-					write(v.Field(i))
-				}
+				write(out, v.Field(i))
 			}
+			out.WriteString("} ")
 		case reflect.Map:
-			keys := v.MapKeys()
-			if v.Type().Key().Kind() != reflect.String {
-				fmt.Fprintf(&out, "%d entries ", len(keys))
+			if v.IsNil() {
+				out.WriteString("nilmap ")
 				return
 			}
-			slices.SortFunc(keys, func(a, b reflect.Value) int { return strings.Compare(a.String(), b.String()) })
-			for _, k := range keys {
-				out.WriteString(k.String() + ": ")
-				write(v.MapIndex(k))
+			var entries []string
+			iter := v.MapRange()
+			for iter.Next() {
+				var kb, vb strings.Builder
+				k := iter.Key()
+				if k.Kind() == reflect.Pointer && !k.IsNil() {
+					if n, known := seen[k.Pointer()]; known {
+						fmt.Fprintf(&kb, "#%d", n)
+					} else {
+						write(&kb, k)
+					}
+				} else {
+					write(&kb, k)
+				}
+				write(&vb, iter.Value())
+				entries = append(entries, kb.String()+"="+vb.String())
 			}
-		case reflect.Interface, reflect.Func:
-			fmt.Fprintf(&out, "%t ", v.IsNil())
+			slices.Sort(entries)
+			out.WriteString("map[")
+			for _, e := range entries {
+				out.WriteString(e)
+				out.WriteString("; ")
+			}
+			out.WriteString("] ")
+		case reflect.Interface:
+			if v.IsNil() {
+				out.WriteString("nil ")
+				return
+			}
+			write(out, v.Elem())
+		case reflect.Func:
+			fmt.Fprintf(out, "func(%t) ", !v.IsNil())
+		case reflect.Bool:
+			fmt.Fprintf(out, "%t ", v.Bool())
+		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+			fmt.Fprintf(out, "%d ", v.Int())
+		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+			fmt.Fprintf(out, "%d ", v.Uint())
+		case reflect.Float32, reflect.Float64:
+			fmt.Fprintf(out, "%g ", v.Float())
+		case reflect.String:
+			fmt.Fprintf(out, "%q ", v.String())
 		default:
-			fmt.Fprintf(&out, "%v ", v)
+			fmt.Fprintf(out, "%s ", v.Kind())
 		}
 	}
-	write(reflect.ValueOf(tests))
+	var out strings.Builder
+	write(&out, reflect.ValueOf(tests))
 	return out.String()
 }
 
-// TestRuleEvaluationDoesNotMutateFacts verifies that rule, predicate, and
-// evidence evaluation never writes into lowered *graph.Test objects across all
-// bundled rule examples on live surfaces, paired with a defeating mutation
-// control that proves factsOf detects writes.
+// TestRuleEvaluationDoesNotMutateFacts runs the production Report.analyze
+// boundary over lowered *graph.Test objects for all bundled live-surface rule
+// examples and verifies that neither current nor base graph facts change,
+// paired with defeating mutation controls for exported fields, unexported
+// Value.iterationBound, and swapped entries in non-string map Test.checkOrder.
 func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 	var src []query.Source
 	for _, dir := range []string{"../../predicates", "../../rules"} {
@@ -93,121 +134,88 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 	}
 	conventions := frameworks.Builtin()
 
-	lowerFiles := func(raw map[string]string) (map[string][]*graph.Test, map[string]bool, []*graph.Test) {
+	buildSnapshot := func(raw map[string]string) (*snapshot, map[string][]*graph.Test) {
 		tracked := map[string]bool{}
+		selected := map[string]bool{}
+		files := map[string]string{}
 		paths := make([]string, 0, len(raw))
-		norm := make(map[string]string, len(raw))
 		for rawPath, content := range raw {
 			fpath := query.NormalizeExamplePath(rawPath)
-			norm[fpath] = content
+			files[fpath] = content
 			tracked[fpath] = true
+			selected[fpath] = true
 			paths = append(paths, fpath)
 		}
 		slices.Sort(paths)
 		idx := index.New(tracked, conventions)
 		for _, fpath := range paths {
-			idx.Add(fpath, []byte(norm[fpath]))
+			idx.Add(fpath, []byte(files[fpath]))
 		}
 		open := idx.Open()
 		byFile := map[string][]*graph.Test{}
-		var all []*graph.Test
 		for _, fpath := range paths {
-			ft := open.Tests(fpath)
-			byFile[fpath] = ft
-			all = append(all, ft...)
+			if ft := open.Tests(fpath); len(ft) > 0 {
+				byFile[fpath] = ft
+			}
 		}
-		return byFile, tracked, all
+		snap := &snapshot{
+			files:    files,
+			selected: selected,
+			tracked:  tracked,
+			index:    idx,
+			lower:    func(p string) []*graph.Test { return byFile[p] },
+			failed:   open.Failed,
+		}
+		return snap, byFile
 	}
 
 	checked := 0
-	var controlTests map[string][]*graph.Test
 	for _, rule := range plan.Rules {
 		for _, ex := range rule.Examples {
 			if waiting[ex.Surface] {
 				continue
 			}
-			byFile, tracked, allTests := lowerFiles(ex.Files)
-			if len(allTests) == 0 {
+			curSnap, byFile := buildSnapshot(ex.Files)
+			if len(byFile) == 0 {
 				continue
 			}
-			if controlTests == nil {
-				controlTests = byFile
+			var oldSnap *snapshot
+			var baseByFile map[string][]*graph.Test
+			var beforeBase string
+			if len(ex.Before) > 0 {
+				oldSnap, baseByFile = buildSnapshot(ex.Before)
+				beforeBase = factsOf(baseByFile)
 			}
 			before := factsOf(byFile)
-			dummy := &Report{Run: Run{Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}}}
-			switch rule.Scope {
-			case "test":
-				for _, test := range allTests {
-					if test.Skipped {
-						continue
+
+			rep := &Report{Run: Run{Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}}}
+			opts := Options{Rules: []string{rule.ID}, Diagnostics: true}
+			for _, fpath := range slices.Sorted(mapsKeys(byFile)) {
+				tests := byFile[fpath]
+				var prevTests []*graph.Test
+				var paired map[*graph.Test]*graph.Test
+				if oldSnap != nil {
+					prevTests = baseByFile[fpath]
+					paired = map[*graph.Test]*graph.Test{}
+					byKey := map[string][]*graph.Test{}
+					for _, bt := range prevTests {
+						byKey[pairKey(bt)] = append(byKey[pairKey(bt)], bt)
 					}
-					a := newArena()
-					a.domains = fileDomains(byFile[test.Path])
-					a.fileTests = byFile[test.Path]
-					a.tracked = tracked
-					root := a.wrap(test)
-					g := &Group{Declaration: test.Span, Test: test.Name}
-					res, err := plan.EvalRule(rule.ID, "test", fields{"test": root}, a.fact)
-					if err != nil {
-						t.Fatalf("%s/%s: EvalRule failed: %v", rule.ID, ex.Name, err)
-					}
-					dummy.collect(g, a, res)
-				}
-			case "family":
-				families := map[string][]*graph.Test{}
-				for _, test := range allTests {
-					if key := bucket(test); key != "" {
-						families[key] = append(families[key], test)
+					for _, cur := range tests {
+						if list := byKey[pairKey(cur)]; len(list) == 1 {
+							paired[cur] = list[0]
+						}
 					}
 				}
-				for _, key := range slices.Sorted(mapsKeys(families)) {
-					famTests := families[key]
-					if len(famTests) < 2 {
-						continue
-					}
-					a := newArena()
-					a.fileTests = famTests
-					a.tracked = tracked
-					family := a.family(famTests)
-					g := &Group{Declaration: famTests[0].Span, Test: famTests[0].Name}
-					res, err := plan.EvalRule(rule.ID, "family", fields{"family": family, "families": []*node{family}}, a.fact)
-					if err != nil {
-						t.Fatalf("%s/%s: EvalRule(family) failed: %v", rule.ID, ex.Name, err)
-					}
-					dummy.collect(g, a, res)
-				}
-			case "change":
-				if len(ex.Before) == 0 {
-					continue
-				}
-				baseByFile, _, baseAll := lowerFiles(ex.Before)
-				beforeBase := factsOf(baseByFile)
-				baseByName := map[string]*graph.Test{}
-				for _, bt := range baseAll {
-					baseByName[bt.Path+"::"+bt.Name] = bt
-				}
-				for _, cur := range allTests {
-					prev := baseByName[cur.Path+"::"+cur.Name]
-					if prev == nil {
-						continue
-					}
-					a := newArena()
-					a.fileTests = byFile[cur.Path]
-					a.tracked = tracked
-					ch := a.change(prev, cur, nil, nil)
-					g := &Group{Declaration: cur.Span, Test: cur.Name}
-					res, err := plan.EvalRule(rule.ID, "change", fields{"change": ch}, a.fact)
-					if err != nil {
-						t.Fatalf("%s/%s: EvalRule(change) failed: %v", rule.ID, ex.Name, err)
-					}
-					dummy.collect(g, a, res)
-				}
-				if afterBase := factsOf(baseByFile); afterBase != beforeBase {
-					t.Fatalf("%s/%s: evaluating rule mutated base graph facts", rule.ID, ex.Name)
-				}
+				rep.analyze(plan, opts, curSnap, oldSnap, tests, prevTests, paired, nil, false)
 			}
 			if after := factsOf(byFile); after != before {
-				t.Fatalf("%s/%s: evaluating rule mutated graph facts", rule.ID, ex.Name)
+				t.Fatalf("%s/%s: Report.analyze mutated current graph facts", rule.ID, ex.Name)
+			}
+			if oldSnap != nil {
+				if afterBase := factsOf(baseByFile); afterBase != beforeBase {
+					t.Fatalf("%s/%s: Report.analyze mutated base graph facts", rule.ID, ex.Name)
+				}
 			}
 			checked++
 		}
@@ -216,18 +224,42 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 		t.Fatal("expected at least one bundled rule example to be checked")
 	}
 
-	// Defeating mutation control: writing into a lowered test must change factsOf.
-	if controlTests == nil {
-		t.Fatal("missing control test graph")
+	// Defeating mutation controls on a real lowered test with two checks.
+	_, ctrlFiles := buildSnapshot(map[string]string{
+		"test_ctrl.py": "def test_ctrl():\n    xs = [1, 2]\n    assert xs[0] == 1\n    assert xs[1] == 2\n",
+	})
+	ctrlAll := ctrlFiles["test_ctrl.py"]
+	if len(ctrlAll) != 1 || len(ctrlAll[0].Checks) < 2 || len(ctrlAll[0].Values) == 0 {
+		t.Fatalf("control fixture expected 1 test with >=2 checks and values, got %d tests", len(ctrlAll))
 	}
-	beforeControl := factsOf(controlTests)
-	for _, list := range controlTests {
-		if len(list) > 0 {
-			list[0].Name += "_mutated"
-			break
-		}
+	ctrlTest := ctrlAll[0]
+
+	// 1. Exported field write must be detected.
+	beforeName := factsOf(ctrlFiles)
+	ctrlTest.Name += "_mutated"
+	if factsOf(ctrlFiles) == beforeName {
+		t.Fatal("exported mutation control failed: factsOf did not detect Test.Name write")
 	}
-	if afterControl := factsOf(controlTests); afterControl == beforeControl {
-		t.Fatal("mutation control failed: factsOf did not detect a write to lowered test facts")
+
+	// 2. Unexported Value.iterationBound write via Iterates must be detected.
+	beforeBound := factsOf(ctrlFiles)
+	ctrlTest.Values[0].Iterates(3, 5)
+	if factsOf(ctrlFiles) == beforeBound {
+		t.Fatal("unexported iterationBound control failed: factsOf did not detect Value.Iterates write")
+	}
+
+	// 3. Swapping two existing entries in non-string map Test.checkOrder (same map length) must be detected.
+	c0, c1 := ctrlTest.Checks[0], ctrlTest.Checks[1]
+	ord0, ord1 := ctrlTest.CheckOrder(c0), ctrlTest.CheckOrder(c1)
+	if ord0 == ord1 {
+		ctrlTest.SetOrder(c0, 1)
+		ctrlTest.SetOrder(c1, 2)
+		ord0, ord1 = 1, 2
+	}
+	beforeOrder := factsOf(ctrlFiles)
+	ctrlTest.SetOrder(c0, ord1)
+	ctrlTest.SetOrder(c1, ord0)
+	if factsOf(ctrlFiles) == beforeOrder {
+		t.Fatal("non-string map checkOrder swap control failed: factsOf did not detect swapped check orders")
 	}
 }
