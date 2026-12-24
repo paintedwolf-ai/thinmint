@@ -52,12 +52,14 @@ rules:
 			t.Fatalf("want %s, got %+v (%v)", want, trace, err)
 		}
 		partial := want == query.Unknown
-		allPartial := true
-		for _, p := range g.Paths {
-			allPartial = allPartial && a.wrap(p).Incomplete["operations"]
-		}
-		if root.Incomplete["arguments"] != partial || root.Incomplete["results"] != partial || len(g.Paths) == 0 || allPartial != partial {
+		if root.Incomplete["operations"] != partial || root.Incomplete["arguments"] != partial || root.Incomplete["results"] != partial || len(g.Paths) == 0 {
 			t.Fatalf("test %v paths %v", root.Incomplete, g.Paths)
+		}
+		for _, p := range g.Paths {
+			// A path can already be incomplete from merging histories.
+			if a.wrap(p).Incomplete["operations"] != (partial || p.Unknown || p.Merged) {
+				t.Fatalf("unexpected operation completeness for path %+v", p)
+			}
 		}
 		if len(g.Regions) == 0 || g.Regions[0].Kind != "body" || a.wrap(g.Regions[0]).Incomplete["operations"] {
 			t.Fatal("lost the body region's own calls")
@@ -101,6 +103,9 @@ rules:
 		{"quantified", "def items(n): yield bump(n)", "assert all(x == 5 for x in items(4))", query.Unknown},
 		{"unpacked", "def items(n): yield bump(n)", "x,=items(4)\n    assert x==5", query.Unknown},
 		{"lazy", "def items(n): yield bump(n)", "xs=(x for x in items(4))\n    assert True", query.True},
+		{"nested first", "def items(n): yield bump(n)", "assert all(x==5 for x in items(4) for _ in [1])", query.Unknown},
+		{"nested last", "def items(n): yield bump(n)", "assert all(x==5 for _ in [1] for x in items(4))", query.Unknown},
+		{"nested unused", "def items(n): yield bump(n)", "xs=(x for x in items(4) for _ in [1])\n    assert True", query.True},
 		{"unused iterator", "def items(n): yield bump(n)", "xs=enumerate(items(4))\n    assert True", query.True},
 		{"nested dead arms", "def items(n): yield bump(n)", "if False:\n        if False: pass\n        for x in items(4): pass\n    assert True", query.True},
 		{"live after dead arm", "def items(n): yield bump(n)", "if False: pass\n    for x in items(4): assert x==5", query.Unknown},
