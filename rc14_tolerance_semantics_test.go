@@ -74,9 +74,9 @@ func TestToleranceSemanticsPerFramework(t *testing.T) {
 		src     string
 	}{
 		{"xunit", csharp, "Shop.Tests/CalcTests.cs", csTest("using System;\nusing Xunit;\n", "Fact", `
-narrow_precision: Assert.Equal(1.2, Calc.Price(1.0), 2);
-wide_precision: Assert.Equal(0.2, Calc.Price(1.0), 0);
-narrow_precision_named: Assert.Equal(1.2, Calc.Price(1.0), precision: 2);
+two_digits: Assert.Equal(1.2, Calc.Price(1.0), 2);
+zero_digits: Assert.Equal(0.2, Calc.Price(1.0), 0);
+two_digits_named: Assert.Equal(1.2, Calc.Price(1.0), precision: 2);
 unknown_precision_variable: int digits = (int)Load(); Assert.Equal(1.2, Calc.Price(1.0), digits);
 unknown_rounding: Assert.Equal(1.2, Calc.Price(1.0), 2, MidpointRounding.ToEven);
 wide_tolerance: Assert.Equal(1.2, Calc.Price(1.0), 2.0);
@@ -92,8 +92,8 @@ narrow_exact: Assert.Equal(1.2, Calc.Price(1.0));
 		{"nunit", csharp, "Shop.Tests/CalcTests.cs", csTest("using NUnit.Framework;\nusing NUnit.Framework.Legacy;\n", "Test", `
 wide_within: Assert.That(Calc.Price(1.0), Is.EqualTo(1.2).Within(2));
 narrow_within: Assert.That(Calc.Price(1.0), Is.EqualTo(1.2).Within(0.1));
-narrow_percent: Assert.That(Calc.Price(1.0), Is.EqualTo(1.2).Within(2).Percent);
-wide_percent: Assert.That(Calc.Price(1.0), Is.EqualTo(1.2).Within(100).Percent);
+small_percent: Assert.That(Calc.Price(1.0), Is.EqualTo(1.2).Within(2).Percent);
+large_percent: Assert.That(Calc.Price(1.0), Is.EqualTo(1.2).Within(100).Percent);
 unknown_ulps: Assert.That(Calc.Price(1.0), Is.EqualTo(1.2).Within(2).Ulps);
 unknown_within_variable: var tol = Load(); Assert.That(Calc.Price(1.0), Is.EqualTo(1.2).Within(tol));
 unknown_not_within: Assert.That(Calc.Price(1.0), Is.Not.EqualTo(1.2).Within(2));
@@ -181,8 +181,8 @@ narrow_exact: val c = Calc(); c.price(1.0) shouldBe 1.2
 		{"rspec", ruby, "spec/calc_spec.rb", "require 'calc'\nRSpec.describe Calc do\n" + regexp.MustCompile(`(?m)^(\w+): (.*)$`).ReplaceAllString(`
 wide_of: expect(c.price(1.0)).to be_within(5).of(1.2)
 narrow_of: expect(c.price(1.0)).to be_within(0.1).of(1.2)
-narrow_percent: expect(c.price(1.0)).to be_within(5).percent_of(1.2)
-wide_percent: expect(c.price(1.0)).to be_within(100).percent_of(1.2)
+small_percent: expect(c.price(1.0)).to be_within(5).percent_of(1.2)
+large_percent: expect(c.price(1.0)).to be_within(100).percent_of(1.2)
 unknown_variable: expect(c.price(1.0)).to be_within(load_tolerance).of(1.2)
 unknown_negated: expect(c.price(1.0)).not_to be_within(5).of(1.2)
 narrow_exact: expect(c.price(1.0)).to eq(1.2)
@@ -208,6 +208,24 @@ TEST_CASE("narrow_other_wrapper") { CHECK(price(1.0) == Money(1.2)); }
 		{"jest", map[string]string{"calc.js": "export function price(x) { return x * 1.2; }\n"}, "calc.test.js", `import { price } from "./calc";
 test("unknown_close", () => { expect(price(1.0)).toBeCloseTo(1.2, 0); });
 test("narrow_exact", () => { expect(price(1.0)).toBe(1.2); });
+`},
+		{"pytest", map[string]string{"calc.py": "def price(x): return x * 1.2\n"}, "test_prices.py", `from calc import price
+from pytest import approx
+
+def test_wide_reversed():
+    assert approx(12, rel=0.25, abs=0) == price(10)
+
+def test_narrow_reversed():
+    assert approx(12, rel=0.1, abs=0) == price(10)
+
+def test_wide_abs_none():
+    assert price(1) == approx(5e-13, abs=None, rel=0)
+
+def test_narrow_abs_zero():
+    assert price(1) == approx(5e-13, abs=0, rel=0)
+
+def test_unknown_negated():
+    assert price(10) != approx(12, abs=3)
 `},
 		{"testify", map[string]string{"go.mod": "module example.com/calc\n\ngo 1.22\n", "calc.go": "package calc\n\nfunc Price(x float64) float64 { return x * 1.2 }\n"}, "calc_test.go", `package calc
 
