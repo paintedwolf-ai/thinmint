@@ -134,6 +134,9 @@ func (w operators) binary(n syntax.Node, op syntax.Operator, left, right *graph.
 // of anything else by zero need not fail: a text can be a format, a fraction
 // can become infinite, and a user type does what its operator defines.
 func (w *knowledge) isInteger(v *graph.Value) bool {
+	if l := w.about[v].literal; l == nil || l.Number != "integer" {
+		return false
+	}
 	_, ok := w.whole(v)
 	return ok
 }

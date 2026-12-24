@@ -314,7 +314,7 @@ func (w *state) sharedByValue(object *graph.Value) bool {
 	}
 	var first *slot
 	for _, h := range w.holders[object] {
-		if h.slot.over() || w.now.env.kept(h.slot) != h.root {
+		if h.root != object || h.slot.over() || w.now.env.kept(h.slot) != h.root {
 			continue
 		}
 		if first == nil {
