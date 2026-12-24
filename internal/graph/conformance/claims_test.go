@@ -126,9 +126,9 @@ import (
 	"os"
 )
 
-type Options struct{ Size int }
+type Options struct{ Unit string }
 
-var Defaults = Options{Size: 4}
+var Defaults = Options{Unit: "cm"}
 
 func Price(x int) int { return x * 2 }
 
@@ -299,12 +299,12 @@ var claims = []claim{
 	{"text that other code may have replaced", "py", "T405", "unknown", "text = 'abc'\n    def change():\n        nonlocal text\n        text = other(1)\n    other(change)\n    assert text.startswith('')"},
 	{"what has the method is not known", "py", "T405", "unknown", "text = other(1)\n    assert text.startswith('')"},
 
-	// A comparison that only decides whether something is written.
-	{"or writes", "py", "T408", "match", "shop.price(60) == 120 or shop.note('wrong')"},
-	{"and writes", "py", "T408", "match", "shop.price(60) != 120 and shop.note('wrong')"},
+	// A comparison used for control flow has a consumer.
+	{"or writes", "py", "T408", "clear", "shop.price(60) == 120 or shop.note('wrong')"},
+	{"and writes", "py", "T408", "clear", "shop.price(60) != 120 and shop.note('wrong')"},
 	{"or fails", "py", "T408", "clear", "shop.price(60) == 120 or pytest.fail('wrong')"},
 	{"or throws", "py", "T408", "clear", "shop.price(60) == 120 or shop.refuse('wrong')"},
-	{"or something that is not known", "py", "T408", "unknown", "shop.price(60) == 120 or other('wrong')"},
+	{"or something that is not known", "py", "T408", "clear", "shop.price(60) == 120 or other('wrong')"},
 	{"a constant of production", "py", "T408", "match", "assert shop.price(1) == 2\n    shop.TOP == 3"},
 	{"a constant of production, used later", "py", "T408", "clear", "ok = shop.TOP == 3\n    assert ok"},
 	{"a constant in a class of production", "py", "T408", "match", "assert shop.price(1) == 2\n    shop.Cart.LIMIT == 4"},
@@ -313,9 +313,9 @@ var claims = []claim{
 	{"a constant in a class that no source shows", "py", "T408", "unknown", "assert shop.price(1) == 2\n    other.LIMIT == 4"},
 	{"a constant that comes with the language", "py", "T408", "clear", "import math\n    assert shop.price(1) == 2\n    math.pi == 3"},
 	{"an enum of production", "py", "T408", "match", "assert shop.price(1) == 2\n    shop.Color.RED == 1"},
-	{"a field of a variable of production", "go", "T408", "match", "if Defaults.Size != 4 {\n\t\tt.Log(\"wrong\")\n\t}"},
-	{"a field of a variable of production, checked", "go", "T408", "clear", "if Defaults.Size != 4 {\n\t\tt.Error(\"wrong\")\n\t}"},
-	{"a field of a variable of the test", "go", "T408", "clear", "own := Options{Size: 4}\n\tif own.Size != 4 {\n\t\tt.Log(\"wrong\")\n\t}"},
+	{"a field of a variable of production", "go", "T408", "match", `strings.EqualFold(Defaults.Unit, "CM")`},
+	{"a field of a variable of production, checked", "go", "T408", "clear", `if !strings.EqualFold(Defaults.Unit, "CM") { t.Error("wrong") }`},
+	{"a field of a variable of the test", "go", "T408", "clear", `own := Options{Unit: "cm"}; strings.EqualFold(own.Unit, "CM")`},
 	{"two written constants", "py", "T408", "clear", "assert shop.price(1) == 2\n    3 == 3"},
 
 	// A function that reads the value of a check later.

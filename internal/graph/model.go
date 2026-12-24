@@ -320,10 +320,6 @@ type Check struct {
 	Original            []string
 }
 
-// PerhapsInert is the variant of an inert check where code that is not known may
-// still fail the test for it.
-const PerhapsInert = "perhaps"
-
 // StdKind classifies positive standard-library receiver identity established
 // by language syntax or adapter-level binding evidence.
 type StdKind uint8

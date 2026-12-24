@@ -327,9 +327,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(len(v.Original) == 2 && v.Original[0] == v.Original[1])
 		case "check_operator":
 			want := x[1].(string)
-			if v.Kind == "inert" && v.Variant == graph.PerhapsInert {
-				return query.Unknown
-			}
 			if want == "inert" {
 				return truth(v.Kind == "inert")
 			}

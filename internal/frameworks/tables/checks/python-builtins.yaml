@@ -21,7 +21,4 @@ names:
   open: {effect: resource, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
   print:
     effect: output
-    stream: stdout
     operands: [{message: {rest: 0}}, {message: labeled}]
-    options:
-    - {at: {argument: file}, not: [{literal: "null"}], then: {stream: redirected}}

@@ -32,7 +32,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 
 ## Operand choices
 
-- `CheckVariant(always_true, discarded, expect_type, negated, output_only, pattern_message, snapshot)`
+- `CheckVariant(always_true, expect_type, negated, pattern_message, snapshot)`
 - `ExitKind(return, throw, fail, skip, break, continue)`
 - `ObservationKind(execution, presence, type, cardinality, membership, projection, equality, relationship, effect)`
 - `OperatorKind(equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert)`
@@ -59,8 +59,8 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `branches_decided(Path)` — The path requires no unresolved branch choice. (unknown when: the path is incomplete or the branch outcome is unproven) [shown on: py]
 - `calls_resolved(Test)` — Every call the test makes, and every call inside those, is resolved, so none can hide a check. (unknown when: any call is unresolved or only partly resolved, or a construct or declaration that can hide a call is opaque)
 - `check_kind(Check, ObservationKind)` — Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect). (unknown when: check is an unmodeled condition) [shown on: py]
-- `check_operator(Check, OperatorKind)` — Check uses the named fine-grained operator (equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert). (unknown when: check is an unmodeled condition (except inert, which is false on real checks), or code that is not known may fail the test for the comparison) [shown on: go, py]
-- `check_variant(Check, CheckVariant)` — Check carries the named static variant (always_true, discarded, negated, output_only, pattern_message, snapshot). (unknown when: never) [shown on: go, py]
+- `check_operator(Check, OperatorKind)` — Check uses the named fine-grained operator (equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert). (unknown when: check is an unmodeled condition and the requested operator is not inert) [shown on: go, py]
+- `check_variant(Check, CheckVariant)` — Check carries the named static variant (always_true, expect_type, negated, pattern_message, snapshot). (unknown when: never) [shown on: go, py]
 - `checks_nothing_on(Test, Path)` — No check runs on the control-flow path. (unknown when: the path is unknown or merged, or an unknown call on it gets a value that a check could be about) [shown on: go, py]
 - `collection(Value)` — Value is a lowered collection, array, or map literal expression. (unknown when: never) [shown on: go, py]
 - `compatible_failure(Operation, Check)` — Operation can fail in a way compatible with the expected-failure check contract. (unknown when: typed failure contract or callee failure exits are unresolved) [shown on: go, py]

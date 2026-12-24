@@ -409,10 +409,8 @@
                 {
                   "enum": [
                     "always_true",
-                    "discarded",
                     "expect_type",
                     "negated",
-                    "output_only",
                     "pattern_message",
                     "snapshot"
                   ]

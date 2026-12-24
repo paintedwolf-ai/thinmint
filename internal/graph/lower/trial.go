@@ -53,9 +53,6 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 	if t.Framework != "" {
 		w.runners = []string{t.Framework}
 	}
-	if t.Prints != nil {
-		w.streams = []string{"stdout"}
-	}
 	w.describes(t, row, index)
 	w.region = w.newRegion("body", t.Declaration, nil)
 	w.frame = w.globals
@@ -427,7 +424,6 @@ func (t *trial) inputs(inputs []lifecycle.Input, rest func()) {
 		return
 	}
 	in, place := inputs[0], t.place
-	t.streams = append(t.streams, in.Captures...)
 	next := func(v *graph.Value) *graph.Value {
 		outer := t.place
 		t.place = place
