@@ -13,12 +13,12 @@ names:
     combines: max
     operands:
     - {expected: 0}
-    - {tolerance: 1, unit: relative, default: "0.000001"}
-    - {tolerance: 2, unit: absolute, default: "0.000000000001"}
+    - {tolerance: 1, unit: relative, included: true, default: "0.000001"}
+    - {tolerance: 2, unit: absolute, included: true, default: "0.000000000001"}
     options:
-    - {at: {argument: 2}, not: [{literal: "null"}], then: {operands: [{expected: 0}, {tolerance: {value: 0}, unit: relative}, {tolerance: 2, unit: absolute, default: "0.000000000001"}]}}
+    - {at: {argument: 2}, not: [{literal: "null"}], then: {operands: [{expected: 0}, {tolerance: {value: 0}, unit: relative, included: true}, {tolerance: 2, unit: absolute, included: true, default: "0.000000000001"}]}}
     # Any value but False lets NaN equal NaN, for which there is no word.
-    - {at: {argument: 3}, not: [false], then: {operands: [{expected: 0}, {tolerance: 1, unit: relative, default: "0.000001"}, {tolerance: 2, unit: absolute, default: "0.000000000001"}, {arguments: 3}]}}
+    - {at: {argument: 3}, not: [false], then: {operands: [{expected: 0}, {tolerance: 1, unit: relative, included: true, default: "0.000001"}, {tolerance: 2, unit: absolute, included: true, default: "0.000000000001"}, {arguments: 3}]}}
   # with rel, and without abs
   - takes: {names: [expected, rel, abs, nan_ok], types: [any, any, none]}
     effect: check
@@ -27,10 +27,10 @@ names:
     combines: max
     operands:
     - {expected: 0}
-    - {tolerance: 1, unit: relative, default: "0.000001"}
-    - {tolerance: 2, unit: absolute, default: "0.000000000001"}
+    - {tolerance: 1, unit: relative, included: true, default: "0.000001"}
+    - {tolerance: 2, unit: absolute, included: true, default: "0.000000000001"}
     options:
-    - {at: {argument: 3}, not: [false], then: {operands: [{expected: 0}, {tolerance: 1, unit: relative, default: "0.000001"}, {tolerance: 2, unit: absolute, default: "0.000000000001"}, {arguments: 3}]}}
+    - {at: {argument: 3}, not: [false], then: {operands: [{expected: 0}, {tolerance: 1, unit: relative, included: true, default: "0.000001"}, {tolerance: 2, unit: absolute, included: true, default: "0.000000000001"}, {arguments: 3}]}}
   # with both
   - takes: {names: [expected, rel, abs, nan_ok]}
     effect: check
@@ -39,7 +39,7 @@ names:
     combines: max
     operands:
     - {expected: 0}
-    - {tolerance: 1, unit: relative, default: "0.000001"}
-    - {tolerance: 2, unit: absolute, default: "0.000000000001"}
+    - {tolerance: 1, unit: relative, included: true, default: "0.000001"}
+    - {tolerance: 2, unit: absolute, included: true, default: "0.000000000001"}
     options:
-    - {at: {argument: 3}, not: [false], then: {operands: [{expected: 0}, {tolerance: 1, unit: relative, default: "0.000001"}, {tolerance: 2, unit: absolute, default: "0.000000000001"}, {arguments: 3}]}}
+    - {at: {argument: 3}, not: [false], then: {operands: [{expected: 0}, {tolerance: 1, unit: relative, included: true, default: "0.000001"}, {tolerance: 2, unit: absolute, included: true, default: "0.000000000001"}, {arguments: 3}]}}

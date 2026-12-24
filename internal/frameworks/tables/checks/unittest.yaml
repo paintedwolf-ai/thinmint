@@ -66,7 +66,7 @@ names:
     options:
     - at: {argument: 4}
       not: [{literal: "null"}] # delta is not None
-      then: {operands: [{expected: 1}, {tolerance: 4, unit: absolute}, {message: 3}]}
+      then: {operands: [{expected: 1}, {tolerance: 4, unit: absolute, included: true}, {message: 3}]}
   assertNotAlmostEqual:
     takes: {names: [first, second, places, msg, delta]}
     effect: check
@@ -78,7 +78,7 @@ names:
     options:
     - at: {argument: 4}
       not: [{literal: "null"}] # delta is not None
-      then: {operands: [{expected: 1}, {tolerance: 4, unit: absolute}, {message: 3}]}
+      then: {operands: [{expected: 1}, {tolerance: 4, unit: absolute, included: true}, {message: 3}]}
   assertRaises:
     effect: check
     use: must_fail

@@ -38,18 +38,15 @@ func wideTolerance(t *graph.Test, c *graph.Check) query.Truth {
 	}
 	actual := c.Operands[0]
 	expected, known := parseFloatLiteral(c.Operands[1])
-	delta, ok := parseFloatLiteral(c.Operands[2])
+	absolute, ok := parseFloatLiteral(c.Operands[2])
 	known = known && ok
-	if delta < 0 {
-		return query.False
-	}
+	var relative float64
 	if len(c.Operands) == 4 {
-		relative, ok := parseFloatLiteral(c.Operands[3])
-		if relative < 0 {
-			return query.False
-		}
+		relative, ok = parseFloatLiteral(c.Operands[3])
 		known = known && ok
-		delta = math.Max(delta, relative*math.Abs(expected))
+	}
+	if absolute < 0 || relative < 0 {
+		return query.False
 	}
 	if actual == nil || actual.Unknown {
 		return query.Unknown
@@ -60,8 +57,24 @@ func wideTolerance(t *graph.Test, c *graph.Check) query.Truth {
 	if !known {
 		return query.Unknown
 	}
+	result := query.False
+	within := func(distance, limit float64, included *bool) bool {
+		if distance != limit {
+			return distance < limit
+		}
+		if included == nil {
+			result = query.Unknown
+			return false
+		}
+		return *included
+	}
 	accepts := func(candidate float64) bool {
-		return candidate != expected && math.Abs(candidate-expected) <= delta
+		if candidate == expected {
+			return false
+		}
+		d := math.Abs(candidate - expected)
+		return within(d, absolute, c.Limits.Absolute) ||
+			len(c.Operands) == 4 && within(d, relative*math.Abs(expected), c.Limits.Relative)
 	}
 	if accepts(0) {
 		return query.True
@@ -71,5 +84,5 @@ func wideTolerance(t *graph.Test, c *graph.Check) query.Truth {
 			return query.True
 		}
 	}
-	return query.False
+	return result
 }

@@ -968,17 +968,18 @@ framework a file appears to use.
 A table binds rows to identities:
 
 ```yaml
-framework: junit
-surfaces: [java, kt]
-bind:
-  - import: org.junit.jupiter.api.Assertions
+framework: metrics
+surfaces: [py]
+bind: [{import: metrics}]
+failure: throw
+throws: builtins.AssertionError
 names:
-  assertEquals:
+  near:
     effect: check
     kind: equal
-    subject: {argument: 1}
-    operands: [{expected: 0}, {tolerance: 2, type: real}, {message: 2, type: text}]
-    failure: throw
+    compares: [close]
+    subject: {argument: 0}
+    operands: [{expected: 1}, {tolerance: 2, unit: absolute, included: true}]
 ```
 
 | Binding | The name is reached |
