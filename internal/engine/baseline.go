@@ -12,7 +12,6 @@ import (
 type revisionFile struct {
 	snapshot *snapshot
 	tests    []*graph.Test
-	domains  map[string]fileDomain
 	families map[string][]*graph.Test
 	rows     map[graph.Span][]*graph.Test
 	groups   map[*graph.Test]*Group
@@ -20,7 +19,7 @@ type revisionFile struct {
 }
 
 func fileAt(r *Report, s *snapshot, tests []*graph.Test, groups map[*graph.Test]*Group) *revisionFile {
-	f := &revisionFile{report: r, snapshot: s, tests: tests, domains: fileDomains(tests), families: map[string][]*graph.Test{}, rows: map[graph.Span][]*graph.Test{}, groups: groups}
+	f := &revisionFile{report: r, snapshot: s, tests: tests, families: map[string][]*graph.Test{}, rows: map[graph.Span][]*graph.Test{}, groups: groups}
 	for _, t := range tests {
 		if key := bucket(t); key != "" {
 			f.families[key] = append(f.families[key], t)
@@ -42,7 +41,7 @@ func (f *revisionFile) related(scope string, t *graph.Test) []*graph.Test {
 
 func (f *revisionFile) arena() *arena {
 	a := newArena()
-	a.domains, a.fileTests = f.domains, f.tests
+	a.fileTests = f.tests
 	return a
 }
 
@@ -250,9 +249,11 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 		}
 		group := &Group{ID: g.ID, Test: g.Test, Language: prev.Lang, Declaration: prev.Span}
 		scratch.guarded("evaluating the test", func() {
-			a := was.arena()
-			for _, roots := range was.roots(a, "test", prev) {
-				scratch.collect(group, a, ownRules(p, g, roots, a))
+			if g.Change != sibling {
+				a := was.arena()
+				for _, roots := range was.roots(a, "test", prev) {
+					scratch.collect(group, a, p.Eval("test", roots, a.fact))
+				}
 			}
 		}, prev)
 		was.groups[prev] = group

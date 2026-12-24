@@ -82,7 +82,6 @@ rules:
 			t.Fatalf("expected 1 test in %s, got %d", testPath, len(tests))
 		}
 		a := newArena()
-		a.domains = fileDomains(tests)
 		root := a.wrap(tests[0])
 		tr, err := plan.TraceRule(ruleID, "test", fields{"test": root}, a.fact)
 		if err != nil {
@@ -233,7 +232,6 @@ rules:
 		}
 		checkKind = tests[0].Checks[0].Kind
 		a := newArena()
-		a.domains = fileDomains(tests)
 		root := a.wrap(tests[0])
 		tr, err := plan.TraceRule("AdmitsEmpty", "test", fields{"test": root}, a.fact)
 		if err != nil {
@@ -396,7 +394,6 @@ rules:
 			t.Fatalf("expected 1 test, got %d", len(tests))
 		}
 		a := newArena()
-		a.domains = fileDomains(tests)
 		root := a.wrap(tests[0])
 		var targetNode *node
 		var targetVal *graph.Value
