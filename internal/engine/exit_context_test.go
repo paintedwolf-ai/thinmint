@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -110,5 +111,40 @@ rules:
 		if (len(r.Matches) > 0) != tc.match || hidden != tc.hiddenChecks {
 			t.Errorf("%q: matches %d, gaps %v", tc.body, len(r.Matches), r.Open)
 		}
+	}
+}
+
+func TestHandlerCheckBoundaries(t *testing.T) {
+	a, g := traceTest(t, "test_errors.py", `def test_errors():
+    try:
+        raise ValueError()
+    except ValueError:
+        assert 1
+        try:
+            raise TypeError()
+        except TypeError:
+            assert 2
+        finally:
+            assert 3
+`)
+	a.wrap(g)
+	seen := map[int]int{}
+	for _, p := range g.Paths {
+		if p.Unknown {
+			continue
+		}
+		for _, ex := range p.Exits {
+			if ex.Handler == nil || ex.Implicit {
+				continue
+			}
+			checks := a.wrap(ex).Fields["handler_checks"].([]*node)
+			if len(checks) != 1 {
+				t.Fatalf("exit at %d has %d handler checks", ex.Span.Line, len(checks))
+			}
+			seen[ex.Span.Line] = checks[0].Data.(*graph.Check).Line
+		}
+	}
+	if seen[3] != 5 || seen[7] != 9 {
+		t.Fatalf("exit lines mapped to check lines %v", seen)
 	}
 }
