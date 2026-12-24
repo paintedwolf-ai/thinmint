@@ -511,8 +511,9 @@ TEST(SampleSuite, Basic) {
 				if err != nil {
 					t.Fatalf("%s: Scan failed: %v", s.lang, err)
 				}
-				if len(scanRep.Groups) != 0 {
-					t.Fatalf("%s: waiting surface must emit 0 finding groups, got %d", s.lang, len(scanRep.Groups))
+				requireUnsupportedSurfaces(t, scanRep.Run.Unsupported, s.lang)
+				if scanRep.Run.Tests != 0 || len(scanRep.Groups) != 0 {
+					t.Fatalf("%s: waiting surface produced %d tests and %d groups", s.lang, scanRep.Run.Tests, len(scanRep.Groups))
 				}
 				if !slices.ContainsFunc(scanRep.Run.Warnings, func(w string) bool { return strings.Contains(w, "not supported yet") }) {
 					t.Fatalf("%s: expected 'not supported yet' warning for waiting surface, got %v", s.lang, scanRep.Run.Warnings)
