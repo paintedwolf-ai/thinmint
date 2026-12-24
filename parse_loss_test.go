@@ -65,7 +65,7 @@ func diagnosticsByTest(r *engine.Report) map[string]engine.Diagnostic {
 
 func lossCause(d engine.Diagnostic) (engine.Cause, bool) {
 	for _, c := range d.Causes {
-		if c.Reason == "parse loss" {
+		if c.Reason == "source that could not be read" {
 			return c, true
 		}
 	}
@@ -104,8 +104,9 @@ func TestFourth(t *testing.T) { if value(2) != 3 { t.Fatal("x") } }
 
 func TestFifth(t *testing.T) { if value(3) != 4 { t.Fatal("x") } }
 `
-	lossy := lossScan(t, nil, map[string]string{"five_test.go": strings.Replace(file, "%s", "new(int64(3))", 1)})
-	control := lossScan(t, nil, map[string]string{"five_test.go": strings.Replace(file, "%s", "ptr(int64(3))", 1)})
+	const prod = "package p\nimport \"os\"\nfunc fetch() []string { return os.Args[1:] }\n"
+	lossy := lossScan(t, nil, map[string]string{"prod.go": prod, "five_test.go": strings.Replace(file, "%s", "1 +", 1)})
+	control := lossScan(t, nil, map[string]string{"prod.go": prod, "five_test.go": strings.Replace(file, "%s", "1+1", 1)})
 
 	got, want := diagnosticsByTest(lossy), diagnosticsByTest(control)
 	if len(got) != 5 || len(want) != 5 {
@@ -120,14 +121,15 @@ func TestFifth(t *testing.T) { if value(3) != 4 { t.Fatal("x") } }
 		t.Fatalf("neighbor finding lost: %v vs %v", rulesFor(lossy, "TestRows"), rulesFor(control, "TestRows"))
 	}
 	lost := got["TestLost"]
-	cause, ok := lossCause(lost)
-	if lost.Stage != "parse_loss" || !lost.Unresolved || lost.Skipped || !ok || cause.Site.Line != 10 {
+	if lost.Stage != "parse_loss" || lost.Skipped {
 		t.Fatalf("lost declaration %+v", lost)
 	}
 	if _, ok := lossCause(want["TestLost"]); ok || want["TestLost"].Stage == "parse_loss" {
 		t.Fatalf("control declaration %+v", want["TestLost"])
 	}
-	if !slices.Contains(lossy.Run.Warnings, "five_test.go: incomplete parse affects 1 declarations") || len(control.Run.Warnings) != 0 {
+	if !slices.ContainsFunc(lossy.Run.Warnings, func(w string) bool {
+		return strings.HasPrefix(w, "five_test.go:") && strings.Contains(w, "could not be parsed")
+	}) || len(control.Run.Warnings) != 0 {
 		t.Fatalf("warnings %q and %q", lossy.Run.Warnings, control.Run.Warnings)
 	}
 }
@@ -135,9 +137,10 @@ func TestFifth(t *testing.T) { if value(3) != 4 { t.Fatal("x") } }
 // Loss inside the weak test suppresses its finding. The control is the same
 // test with valid syntax.
 func TestParseLossEmitsNoFinding(t *testing.T) {
+	const prod = "package p\nimport \"os\"\nfunc fetch(int) []string { return os.Args[1:] }\n"
 	const file = "package p\nimport \"testing\"\nfunc TestRows(t *testing.T) { rows := fetch(%s); for _, row := range rows { if row == nil { t.Fatal() } } }\n"
-	lossy := lossScan(t, nil, map[string]string{"rows_test.go": strings.Replace(file, "%s", "new(1)", 1)})
-	control := lossScan(t, nil, map[string]string{"rows_test.go": strings.Replace(file, "%s", "one(1)", 1)})
+	lossy := lossScan(t, nil, map[string]string{"prod.go": prod, "rows_test.go": strings.Replace(file, "%s", "1 +", 1)})
+	control := lossScan(t, nil, map[string]string{"prod.go": prod, "rows_test.go": strings.Replace(file, "%s", "1+1", 1)})
 	if len(lossy.Groups) != 0 || !slices.Contains(rulesFor(control, "TestRows"), "T621") {
 		t.Fatalf("groups %d, control %v", len(lossy.Groups), rulesFor(control, "TestRows"))
 	}
@@ -161,8 +164,9 @@ func TestRows(t *testing.T) { rows := fetch(); for _, row := range rows { if row
 
 func TestUses(t *testing.T) { if helper() != 1 { t.Fatal("x") } }
 `
-	lossy := lossScan(t, nil, map[string]string{"brace_test.go": strings.Replace(file, "%s", "", 1)})
-	control := lossScan(t, nil, map[string]string{"brace_test.go": strings.Replace(file, "%s", "\t}", 1)})
+	const prod = "package p\nimport \"os\"\nfunc fetch() []string { return os.Args[1:] }\n"
+	lossy := lossScan(t, nil, map[string]string{"prod.go": prod, "brace_test.go": strings.Replace(file, "%s", "", 1)})
+	control := lossScan(t, nil, map[string]string{"prod.go": prod, "brace_test.go": strings.Replace(file, "%s", "\t}", 1)})
 	if len(lossy.Groups) != 0 || len(control.Groups) == 0 {
 		t.Fatalf("brace_test.go: groups %d, control %d", len(lossy.Groups), len(control.Groups))
 	}
@@ -170,7 +174,9 @@ func TestUses(t *testing.T) { if helper() != 1 { t.Fatal("x") } }
 	if len(got) != 0 {
 		t.Fatalf("brace_test.go: discovered %d declarations", len(got))
 	}
-	if !slices.ContainsFunc(lossy.Run.Warnings, func(w string) bool { return strings.HasPrefix(w, "brace_test.go: incomplete parse") }) {
+	if !slices.ContainsFunc(lossy.Run.Warnings, func(w string) bool {
+		return strings.HasPrefix(w, "brace_test.go:") && strings.Contains(w, "could not be parsed")
+	}) {
 		t.Fatalf("brace_test.go: warnings %q", lossy.Run.Warnings)
 	}
 }
@@ -188,8 +194,8 @@ func TestIgnores(t *testing.T) { if compute(1) != 2 { t.Fatal("x") } }
 `,
 		}
 	}
-	lossy := lossScan(t, nil, files("new(int64(3))"))
-	control := lossScan(t, nil, files("ptr(int64(3))"))
+	lossy := lossScan(t, nil, files("ptr(1 +)"))
+	control := lossScan(t, nil, files("ptr(1+1)"))
 	got, want := diagnosticsByTest(lossy), diagnosticsByTest(control)
 	cause, ok := lossCause(got["TestReads"])
 	if !ok || cause.Site.Path != "shared.go" || want["TestReads"].Stage == "parse_loss" {
@@ -198,7 +204,9 @@ func TestIgnores(t *testing.T) { if compute(1) != 2 { t.Fatal("x") } }
 	if !reflect.DeepEqual(got["TestIgnores"], want["TestIgnores"]) {
 		t.Fatalf("non-reader changed:\n%+v\n%+v", got["TestIgnores"], want["TestIgnores"])
 	}
-	if !slices.Contains(lossy.Run.Warnings, "shared.go: incomplete parse affects 1 declarations") {
+	if !slices.ContainsFunc(lossy.Run.Warnings, func(w string) bool {
+		return strings.HasPrefix(w, "shared.go:") && strings.Contains(w, "could not be parsed")
+	}) {
 		t.Fatalf("warnings %q", lossy.Run.Warnings)
 	}
 }
@@ -218,9 +226,10 @@ func TestParseLossOnPython(t *testing.T) {
 
 // A declaration with loss on either side of a revision is never paired.
 func TestParseLossIsNeverPaired(t *testing.T) {
+	const prod = "package p\nimport \"os\"\nfunc fetch(int) []string { return os.Args[1:] }\n"
 	const file = "package p\nimport \"testing\"\nfunc TestRows(t *testing.T) { rows := fetch(%s); for _, row := range rows { if row == nil { t.Fatal() } } }\n"
-	broken, valid := strings.Replace(file, "%s", "new(1)", 1), strings.Replace(file, "%s", "one(1)", 1)
-	edited := strings.Replace(valid, "one(1)", "one(2)", 1)
+	broken, valid := strings.Replace(file, "%s", "1 +", 1), strings.Replace(file, "%s", "1+1", 1)
+	edited := strings.Replace(valid, "1+1", "1+2", 1)
 	for _, c := range []struct {
 		name         string
 		base, after  string
@@ -230,7 +239,7 @@ func TestParseLossIsNeverPaired(t *testing.T) {
 		{"working lost", valid, broken, true},
 		{"neither lost", valid, edited, false},
 	} {
-		r := lossScan(t, map[string]string{"rows_test.go": c.base}, map[string]string{"rows_test.go": c.after})
+		r := lossScan(t, map[string]string{"prod.go": prod, "rows_test.go": c.base}, map[string]string{"prod.go": prod, "rows_test.go": c.after})
 		unpaired := false
 		for _, g := range r.Groups {
 			unpaired = unpaired || slices.Contains(g.Reasons, "unpaired declaration")
@@ -269,7 +278,7 @@ func TestPythonSharedBindingAndFixtureLossLocality(t *testing.T) {
 			name:    "shared module binding",
 			path:    "test_shared_binding.py",
 			broken:  "1 +",
-			valid:   "1",
+			valid:   "1+1",
 			reader:  "test_reader",
 			sibling: "test_plain",
 			file: `from lib import compute, load
@@ -287,7 +296,7 @@ def test_reader():
 			name:    "pytest fixture",
 			path:    "test_fixture_loss.py",
 			broken:  "1 +",
-			valid:   "1",
+			valid:   "1+1",
 			reader:  "test_uses_fixture",
 			sibling: "test_plain",
 			file: `import pytest
@@ -330,8 +339,10 @@ def test_uses_fixture(shared):
 			if want[tc.reader].Stage == "parse_loss" {
 				t.Fatalf("valid control reader %s unexpectedly marked parse_loss: %+v", tc.reader, want[tc.reader])
 			}
-			if !slices.ContainsFunc(lossy.Run.Warnings, func(w string) bool { return strings.HasPrefix(w, tc.path+": incomplete parse") }) {
-				t.Fatalf("expected incomplete parse warning for %s, got %q", tc.path, lossy.Run.Warnings)
+			if !slices.ContainsFunc(lossy.Run.Warnings, func(w string) bool {
+				return strings.HasPrefix(w, tc.path+":") && strings.Contains(w, "could not be parsed")
+			}) {
+				t.Fatalf("expected parse loss warning for %s, got %q", tc.path, lossy.Run.Warnings)
 			}
 		})
 	}

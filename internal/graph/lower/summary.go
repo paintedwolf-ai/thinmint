@@ -127,6 +127,12 @@ func (b *summarizer) read() {
 		b.unclear()
 		return
 	}
+	for _, a := range b.fn.All(syntax.PartAnnotations) {
+		if id := b.Identity(a.One(syntax.PartValue)); id.Outcome != resolve.Definite || id.Decl.Kind() != syntax.Class {
+			b.unclear()
+			break
+		}
+	}
 	for _, p := range b.fn.All(syntax.PartParameters) {
 		b.visit(p)
 	}

@@ -127,6 +127,9 @@ func (w *walker) node(n syntax.Node) *graph.Value {
 		return w.await(n)
 	case syntax.Opaque, syntax.Loss:
 		return w.opaque(n)
+	case syntax.Import:
+		w.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, n, nil)
+		return nil
 	}
 	return w.simple(n)
 }
@@ -297,9 +300,39 @@ func (w *state) first(n syntax.Node, id resolve.Identity) *graph.Value {
 		return v
 	}
 	v := w.made(n, "id")
+	if loss := lossInBinding(id); loss.Valid() {
+		v.Unknown = true
+		w.test.Lose()
+		w.unknown(unknown{reason: "source that could not be read", at: loss, extent: graph.DeclarationExtent})
+	}
 	w.declared(v, id, nil)
 	w.dependsOnMachine(v, n)
 	return v
+}
+
+// lossInBinding returns the first syntax.Loss inside the binding that declares
+// id, if any.
+func lossInBinding(id resolve.Identity) syntax.Node {
+	if id.Outcome != resolve.Definite || !id.Decl.Valid() {
+		return syntax.Node{}
+	}
+	root := id.Decl
+	if p := root.Parent(); p.Valid() && p.Kind() == syntax.Binding {
+		root = p
+	}
+	var find func(syntax.Node) syntax.Node
+	find = func(n syntax.Node) syntax.Node {
+		if n.Kind() == syntax.Loss {
+			return n
+		}
+		for _, c := range n.Children() {
+			if l := find(c); l.Valid() {
+				return l
+			}
+		}
+		return syntax.Node{}
+	}
+	return find(root)
 }
 
 // importedLate says that code imports a name while it runs, after a double has
