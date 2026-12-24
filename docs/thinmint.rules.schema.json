@@ -1145,7 +1145,7 @@
             },
             {
               "items": false,
-              "minItems": 2,
+              "minItems": 3,
               "prefixItems": [
                 {
                   "const": "opposite_branches"
