@@ -398,8 +398,7 @@
                     "always_true",
                     "expect_type",
                     "negated",
-                    "pattern_message",
-                    "snapshot"
+                    "pattern_message"
                   ]
                 }
               ],
