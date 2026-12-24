@@ -387,7 +387,9 @@ func (c call) construct(class syntax.Node) *graph.Value {
 func (c call) operation() *graph.Value {
 	op := &graph.Operation{Span: c.span(c.at), Name: nameOf(c.at), Arguments: c.values(), Discarded: c.at.Parent().Valid() && c.at.Parent().Kind() == syntax.Block}
 	c.test.Operations = append(c.test.Operations, op)
-	c.region.Operations = append(c.region.Operations, op)
+	if c.now.live() {
+		c.region.Operations = append(c.region.Operations, op)
+	}
 	v := c.derived(c.at, "call", c.values()...)
 	v.Name, v.Origin, v.Receiver = op.Name, op, c.receiver
 	if c.receiver != nil {
