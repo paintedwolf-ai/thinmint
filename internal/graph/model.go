@@ -354,8 +354,7 @@ type ValueMutation struct {
 	// its address. The call need not have written to the storage.
 	PossibleWriter *Operation
 	// Was is what the same place held before code that may have changed it.
-	Was       *Value
-	addressed *Value
+	Was *Value
 	// Killed: another value took its place before anything read it. Mutated: code
 	// may have changed what it holds.
 	Killed, Mutated bool
