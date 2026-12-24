@@ -198,7 +198,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("opposite_branches", qEarly, "Two paths take opposite sides of the same single condition.", "either path has no single guard or is incomplete")
 	doc("branches_decided", qEarly, "The path requires no unresolved branch choice.", "the path is incomplete or the branch outcome is unproven")
 	doc("equality_branch", qEarly, "Path guard compares a value for equality against a constant.", "guard expression is unmodeled or non-equality branch is ambiguous")
-	doc("skipped", qEarly, "Test declaration is unconditionally marked skipped.", "never")
+	doc("skipped", qEarly, "The runner skips the test or every modeled path skips it.", "a skip is conditional or path analysis cannot settle it")
 	doc("region_kind", qEarly, "Region has the named structural kind (body, branch, loop, handler, cleanup, expected_failure, detached, uninvoked).", "a branch on what a recovered failure gives may run without one, or nothing says whether a function runs")
 	doc("region_contains", qEarly, "First region is a strict ancestor of the second region.", "never")
 	doc("exit_kind", qEarly, "Control-flow exit transfers via the named kind (return, throw, fail, skip, break, continue).", "never")
