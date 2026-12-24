@@ -467,6 +467,9 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 		// A bundled rule answers for every surface, a rule of a user for those
 		// that its examples name.
 		for _, surface := range cov.Missing {
+			if rule.Unsupported[surface] != "" && !wrong[surface] {
+				continue
+			}
 			if o.RequireSurfaces || o.RequireExamples && cov.HasMatch && cov.HasControl && shown[surface] {
 				rep.Total++
 				rep.Failures = append(rep.Failures, ExampleFailure{

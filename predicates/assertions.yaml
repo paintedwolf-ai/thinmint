@@ -1,7 +1,7 @@
 schema: thinmint.rules/v1
 predicates:
 # check.presence(c): Check asserts presence or variant tag only (present or variant).
-# Returns Unknown on unmodeled condition checks. Applicable surfaces: all 13.
+# Returns Unknown on unmodeled condition checks.
 - name: check.presence
   params: [{c: Check}]
   where:
@@ -9,7 +9,7 @@ predicates:
     - fact: [check_operator, c, present]
     - fact: [check_operator, c, variant]
 # check.dropped_comparison(c): Test compares values and does nothing with the
-# answer, or only writes something. Applicable surfaces: all 13.
+# answer, or only writes something.
 - name: check.dropped_comparison
   params: [{c: Check}]
   where:
@@ -19,7 +19,6 @@ predicates:
 # check.observes_production(c): An operand comes from a call of production
 # code or from what one of its modules holds. Returns Unknown when nothing says
 # where an operand comes from.
-# Applicable surfaces: all 13.
 - name: check.observes_production
   params: [{c: Check}]
   where:
@@ -30,8 +29,6 @@ predicates:
         fact: [production_value, operand]
 # check.boundary(c): Check asserts a text prefix or suffix boundary.
 # Returns Unknown on unmodeled condition checks.
-# Applicable surfaces: go, py, js, ts, tsx, rs (textBoundary not lowered on
-# java, kt, cs, rb, php, swift, cpp).
 - name: check.boundary
   params: [{c: Check}]
   where:
@@ -39,7 +36,7 @@ predicates:
     - fact: [check_operator, c, prefix]
     - fact: [check_operator, c, suffix]
 # check.ordering(c): Check asserts a relational inequality (<, <=, >, >=).
-# Returns Unknown on unmodeled condition checks. Applicable surfaces: all 13.
+# Returns Unknown on unmodeled condition checks.
 - name: check.ordering
   params: [{c: Check}]
   where:
@@ -49,7 +46,7 @@ predicates:
     - fact: [check_operator, c, lt]
     - fact: [check_operator, c, le]
 # check.membership(c): Check asserts positive or negative membership (contains or excludes).
-# Returns Unknown on unmodeled condition checks. Applicable surfaces: all 13.
+# Returns Unknown on unmodeled condition checks.
 - name: check.membership
   params: [{c: Check}]
   where:
@@ -68,7 +65,7 @@ predicates:
 # check.positive_constant(c): Check passes unconditionally from its operand
 # structure (always_true constant, always-truthy subject, empty text affix,
 # or boolean constant matching polarity). Returns Unknown when an operand is
-# unknown or check is an unmodeled condition. Applicable surfaces: all 13.
+# unknown or check is an unmodeled condition.
 - name: check.positive_constant
   params: [{c: Check}]
   where:

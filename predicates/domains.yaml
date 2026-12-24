@@ -2,7 +2,7 @@ schema: thinmint.rules/v1
 predicates:
 # check.universal(c): Uncontrolled check quantifies universally (all/not any)
 # over an iterable. Returns Unknown when the quantifier subject is unknown or
-# the check is an unmodeled condition. Applicable surfaces: all 13.
+# the check is an unmodeled condition.
 - name: check.universal
   params: [{c: Check}]
   where:
@@ -42,7 +42,6 @@ predicates:
             - fact: [true_literal, c.expected]
 # check.empty_input(c): Quantifier check's iterable can be empty at runtime.
 # Returns Unknown when c is not a quantifier or iterable bounds are unmodeled.
-# Applicable surfaces: all 13.
 - name: check.empty_input
   params: [{c: Check}]
   where:
