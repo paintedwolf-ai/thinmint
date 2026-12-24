@@ -221,25 +221,42 @@ func TestMultiReturnNotSameOrigin(t *testing.T) {
 
 func TestNestedExpectNotInertAndPreservesInnerCheck(t *testing.T) {
 	files := map[string]string{
-		"test_nested.py": `from pytest import approx
+		"go.mod": "module example.test/nested\n",
+		"nested_test.go": `package nested
 
-def exists(p):
-    return len(p) > 0
+import (
+	"strings"
+	"testing"
+)
 
-def check_inner(x):
-    assert x == 1
-    return x
+func exists(s string) string { return s }
 
-def test_bare_bound_approx_is_inert():
-    approx(exists("a"))
+func checkInner(t *testing.T, s string) string {
+	if s == "" {
+		t.Fatal("empty")
+	}
+	return s
+}
 
-def test_bare_approx_preserves_inner_helper_check():
-    approx(check_inner(1))
+func TestDiscardedComparisonIsInert(t *testing.T) {
+	strings.EqualFold(exists("a"), "a")
+}
 
-def test_shadowed_approx_is_not_inert():
-    def approx(v):
-        assert v
-    approx(exists("a"))
+func TestAssertedComparisonPreservesInnerCheck(t *testing.T) {
+	if !strings.EqualFold(checkInner(t, "a"), "a") {
+		t.Fatal("mismatch")
+	}
+}
+
+func TestShadowedComparisonNameNotInert(t *testing.T) {
+	type checker struct{ EqualFold func(string, string) }
+	strings := checker{EqualFold: func(a, b string) {
+		if a != b {
+			t.Fatal("mismatch")
+		}
+	}}
+	strings.EqualFold(exists("a"), "a")
+}
 `,
 	}
 	r := scanAllRules(t, files)
@@ -247,22 +264,23 @@ def test_shadowed_approx_is_not_inert():
 		t.Fatalf("got %d discovered tests, want 3", r.Run.Tests)
 	}
 
-	requireDiagnostic(t, r, "test_bare_bound_approx_is_inert")
-	if cf := hasCannotFail(findingsForTest(r, "test_bare_bound_approx_is_inert")); !slices.Contains(cf, "T408") {
-		t.Errorf("test_bare_bound_approx_is_inert: want T408 cannot_fail, got %v", cf)
+	requireDiagnostic(t, r, "TestDiscardedComparisonIsInert")
+	if cf := hasCannotFail(findingsForTest(r, "TestDiscardedComparisonIsInert")); !slices.Contains(cf, "T408") {
+		t.Errorf("TestDiscardedComparisonIsInert: want T408 cannot_fail, got %v", cf)
 	}
 
-	for _, name := range []string{
-		"test_bare_approx_preserves_inner_helper_check",
-		"test_shadowed_approx_is_not_inert",
-	} {
-		d := requireDiagnostic(t, r, name)
-		if d.Checks < 1 {
-			t.Errorf("%s: expected >= 1 modeled check, got %d", name, d.Checks)
-		}
-		if cf := hasCannotFail(findingsForTest(r, name)); len(cf) > 0 {
-			t.Errorf("%s: unexpected cannot_fail %v", name, cf)
-		}
+	if d := requireDiagnostic(t, r, "TestAssertedComparisonPreservesInnerCheck"); d.Checks < 2 {
+		t.Errorf("TestAssertedComparisonPreservesInnerCheck: expected >= 2 modeled checks (outer + inner), got %d", d.Checks)
+	}
+	if cf := hasCannotFail(findingsForTest(r, "TestAssertedComparisonPreservesInnerCheck")); len(cf) > 0 {
+		t.Errorf("TestAssertedComparisonPreservesInnerCheck: unexpected cannot_fail %v", cf)
+	}
+
+	if d := requireDiagnostic(t, r, "TestShadowedComparisonNameNotInert"); d.Checks < 1 {
+		t.Errorf("TestShadowedComparisonNameNotInert: expected >= 1 modeled check, got %d", d.Checks)
+	}
+	if cf := hasCannotFail(findingsForTest(r, "TestShadowedComparisonNameNotInert")); len(cf) > 0 {
+		t.Errorf("TestShadowedComparisonNameNotInert: unexpected cannot_fail %v", cf)
 	}
 }
 

@@ -16,6 +16,7 @@ func TestPrivate(t *testing.T) {
  outside.Unknown()
  outside.Another()
 }
+func value() int { return 4 }
 func TestClean(t *testing.T) { if value() != 4 { t.Fail() } }
 `,
 		"test_private.py": "from pytest import mark\ndef test_private():\n    unknown()\n",
