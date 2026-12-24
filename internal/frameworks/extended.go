@@ -60,6 +60,7 @@ func (s *Set) taken() error {
 	var errs []error
 	for _, t := range s.tables {
 		if files[t.kind+"/"+t.Name] {
+			t.bundled = true
 			continue
 		}
 		if frameworks[t.Framework] {
