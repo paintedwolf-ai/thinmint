@@ -36,6 +36,8 @@ var colors = map[string]string{"a": "red", "b": "blue"}
 func items() []string { return []string{"a", "b"} }
 func pick(x string) string { return colors[x] }
 func pickArgv(x string) string { return colors[x] }
+func pickConsumed(x string) string { return colors[x] }
+func observe(s string) int { return len(s) }
 `,
 	}
 	cases := map[string][2]string{
@@ -54,6 +56,12 @@ import (
 	"testing"
 )
 func TestArgv(t *testing.T){for _,x:=range os.Args[1:]{y:=pickArgv(x);if !s.Contains([]string{"red","blue"},y){t.Fatal()}; %s}}`, "if y!=x{t.Fatal()}"},
+		"consumed_test.go": {`package p
+import (
+	s "slices"
+	"testing"
+)
+func TestConsumed(t *testing.T){for _,x:=range items(){y:=pickConsumed(x);if !s.Contains([]string{"red","blue"},y){_ = observe(y); t.Fatal()}; %s}}`, "if y!=x{t.Fatal()}"},
 		"test_unresolved.py": {"def test_unresolved():\n for x in unknown_items():\n  y=unknown_pick(x)\n  assert y in ['red','blue']\n  %s\n", "assert y == x"},
 		"answer.rs":          {`#[test] fn probe(){for x in items(){let y=pick(x);assert!(["red","blue"].contains(&y));%s}}`, "assert_eq!(y,x);"},
 	}
@@ -72,8 +80,8 @@ func TestArgv(t *testing.T){for _,x:=range os.Args[1:]{y:=pickArgv(x);if !s.Cont
 	r := scanRevisions(t, strong, weak, "T309", "T621")
 	seen := map[string]bool{}
 	for _, g := range r.Groups {
-		if g.Declaration.Path == "test_unresolved.py" {
-			t.Errorf("unresolved loop/callee must not be claimed: %+v", g.Reviews())
+		if g.Declaration.Path == "test_unresolved.py" || g.Declaration.Path == "consumed_test.go" {
+			t.Errorf("%s must not be claimed: %+v", g.Declaration.Path, g.Reviews())
 			continue
 		}
 		reviews := g.Reviews()
@@ -105,7 +113,7 @@ func TestArgv(t *testing.T){for _,x:=range os.Args[1:]{y:=pickArgv(x);if !s.Cont
 		}
 	}
 	controls := scanCurrent(t, engine.Options{Rules: []string{"T309"}})
-	if controls.Run.Tests != 5 || len(controls.Groups) != 0 {
+	if controls.Run.Tests != 6 || len(controls.Groups) != 0 {
 		t.Fatalf("stronger checks did not clear: tests=%d groups=%+v", controls.Run.Tests, controls.Groups)
 	}
 }
