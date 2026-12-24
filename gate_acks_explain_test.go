@@ -93,7 +93,6 @@ rules:
     claim: cannot_fail
     gate: false
     scope: test
-    about: checks
     select:
       from: test.operations
       as: op
@@ -116,7 +115,10 @@ rules:
 	if err := os.WriteFile(filepath.Join(repo, "quiet_dir", "README.md"), []byte("quiet\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(repo, "test_base.py"), []byte("def test_clean():\n    assert 1 + 1 == 2\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(repo, "calc.py"), []byte("def total(x):\n    return x + 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "test_base.py"), []byte("from calc import total\n\ndef test_advisory():\n    total(1)\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	runGit(t, repo, "init", "-q")
@@ -157,12 +159,19 @@ rules:
 		t.Fatalf("unmarshal json report: %v", err)
 	}
 	var medIDs []string
+	var advisory int
 	for _, g := range rep.Groups {
 		for _, f := range g.Findings {
-			if f.Rule.ID == "G_MED" {
+			switch f.Rule.ID {
+			case "G_HIGH_NONGATED":
+				advisory++
+			case "G_MED":
 				medIDs = append(medIDs, f.ID)
 			}
 		}
+	}
+	if advisory != 1 {
+		t.Fatalf("expected one non-gating finding, got %d", advisory)
 	}
 	if len(medIDs) != 2 {
 		t.Fatalf("expected 2 G_MED findings, got %d (%v)", len(medIDs), medIDs)
@@ -175,7 +184,7 @@ rules:
 		}
 	}
 
-	// Display filters (--severity high, --rule G_HIGH_ADMITS, --limit 1) must NEVER suppress gating,
+	// Display filters (--severity high, --rule G_HIGH_NONGATED, --limit 1) must NEVER suppress gating,
 	// and hidden blockers must be explained in text and markdown.
 	code, textOut, _ := runBinary(t, bin, repo, "scan", "--rules-file", rulesPath, "--gate", "--severity", "high", "--format", "text")
 	if code != 1 {
@@ -228,7 +237,7 @@ rules:
 		t.Fatalf("--changed HEAD with no new findings expected exit 0, got %d", code)
 	}
 
-	// Acknowledging both G_MED findings clears the gate -> exit 0.
+	// Acknowledging both G_MED findings leaves only the non-gating finding.
 	ackPath := filepath.Join(rulesDir, "acks.yaml")
 	ackYAML := "schema: thinmint.ack/v1\nacknowledged:\n  - id: " + medIDs[0] + "\n    reason: accepted 1\n  - id: " + medIDs[1] + "\n    reason: accepted 2\n"
 	if err := os.WriteFile(ackPath, []byte(ackYAML), 0o600); err != nil {
