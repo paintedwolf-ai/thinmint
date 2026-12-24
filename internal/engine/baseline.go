@@ -273,23 +273,24 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 	scratch.compareFamilies(p, wasIDs, families, was.groups)
 	scratch.compareRows(p, wasIDs, rows, was.groups)
 
+	unmatched := map[string]bool{}
 	for t, g := range was.groups {
 		assignFindingOrdinals(t, g.Findings)
 		for _, f := range g.Findings {
-			r.baseFindingIDs[f.ID] = true
+			unmatched[f.occurrence] = true
 			if f.whole {
 				c.wholeClaims[f.Rule.ID] = append(c.wholeClaims[f.Rule.ID], f.cases...)
 			}
 		}
 	}
 	var current []Finding
-	found := map[string]bool{}
 	for _, item := range selected {
 		numbered := slices.Clone(item.group.Findings)
 		assignFindingOrdinals(item.test, numbered)
 		for _, f := range numbered {
-			found[f.ID] = true
-			if r.baseFindingIDs[f.ID] {
+			if unmatched[f.occurrence] {
+				delete(unmatched, f.occurrence)
+				r.baseFindingIDs[f.ID] = true
 				continue
 			}
 			switch state := c.before(item.test, item.group, f); state {
@@ -310,7 +311,7 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 	}
 	for _, item := range evaluated {
 		for _, f := range was.groups[item.prev].Findings {
-			if found[f.ID] || len(o.Rules) != 0 && !slices.Contains(o.Rules, f.Rule.ID) || levels[f.Rule.Severity] < levels[o.Severity] {
+			if !unmatched[f.occurrence] || len(o.Rules) != 0 && !slices.Contains(o.Rules, f.Rule.ID) || levels[f.Rule.Severity] < levels[o.Severity] {
 				continue
 			}
 			if c.gone(item.test, item.group, f, current) {

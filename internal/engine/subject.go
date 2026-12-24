@@ -63,7 +63,9 @@ func subjectInputs(data any) []*graph.Value {
 	case *graph.Path:
 		var inputs []*graph.Value
 		for _, visit := range v.Visits {
-			inputs = append(inputs, visit.Loop.Guard)
+			if visit.Loop.Guard != nil {
+				inputs = append(inputs, visit.Loop.Guard)
+			}
 		}
 		return inputs
 	case *graph.Check:

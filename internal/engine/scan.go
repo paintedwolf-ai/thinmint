@@ -6,6 +6,7 @@ import (
 	"maps"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -601,8 +602,12 @@ func assignFindingOrdinals(t *graph.Test, findings []Finding) {
 		base := findings[i].ID
 		ord := seenID[base]
 		seenID[base] = ord + 1
-		// A position is safe only within the same declaration and set
-		// of indistinguishable subjects. Include the first occurrence.
+		// Across revisions, count equal subjects even after an unrelated
+		// edit. Acknowledgements need the stronger identity below.
+		findings[i].occurrence = base
+		if ord > 0 {
+			findings[i].occurrence = digest(base, strconv.Itoa(ord))
+		}
 		if counts[base] > 1 || findings[i].unkeyed {
 			findings[i].ID = digest(base, string(t.DeclarationHash[:]), fmt.Sprintf("%d/%d", ord, counts[base]))
 		}

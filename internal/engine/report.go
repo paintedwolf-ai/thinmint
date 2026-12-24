@@ -128,6 +128,7 @@ type Finding struct {
 	iterationTarget  string
 	loopKeys         []string
 	dedupKey         string
+	occurrence       string        // subject and ordinal across revisions
 	key              string        // coarse binding for comparison with unknown candidates
 	cases            []*graph.Test // declarations covered by a family or table claim
 	unkeyed          bool          // subject inputs exceeded the comparison budget
