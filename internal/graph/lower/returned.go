@@ -17,6 +17,9 @@ func (c call) returns(v *graph.Value, fn *closure, s *summary) {
 	}
 	last, ok := straight(fn.node, !op.Pure)
 	if !ok {
+		if op.Pure && !s.open && !s.hides {
+			c.branchReturns(v, fn.node)
+		}
 		return
 	}
 	var value *graph.Value
@@ -51,6 +54,126 @@ func (c call) returns(v *graph.Value, fn *closure, s *summary) {
 		v.Type = value.Type
 	}
 	op.Total = op.Total || c.computes(value)
+}
+
+// branchReturns infers a uniform concrete type (and collection size bounds) when
+// every control-flow path through a pure, closed branched function ends in a
+// plain literal or collection return of the same type.
+func (c call) branchReturns(v *graph.Value, fn syntax.Node) {
+	body := fn.One(syntax.PartBody)
+	if !body.Valid() || body.Kind() != syntax.Block || body.Label() != "" {
+		return
+	}
+	var rets []syntax.Node
+	var walkBlock func(syntax.Node) (alwaysReturns bool, ok bool)
+	walkBlock = func(blk syntax.Node) (bool, bool) {
+		items := []syntax.Node{blk}
+		if blk.Kind() == syntax.Block {
+			if blk.Label() != "" {
+				return false, false
+			}
+			items = blk.All(syntax.PartItems)
+		}
+		for _, item := range items {
+			switch item.Kind() {
+			case syntax.Exit:
+				if item.Attr(syntax.AttrForm) != byReturn {
+					return false, false
+				}
+				val := item.One(syntax.PartValue)
+				if !val.Valid() || !plain(val) {
+					return false, false
+				}
+				rets = append(rets, val)
+				return true, true
+			case syntax.Branch:
+				arms := item.All(syntax.PartArms)
+				if len(arms) == 0 {
+					return false, false
+				}
+				allReturn, hasElse := true, false
+				for _, arm := range arms {
+					if !arm.One(syntax.PartTest).Valid() {
+						hasElse = true
+					}
+					armBody := arm.One(syntax.PartBody)
+					if !armBody.Valid() {
+						allReturn = false
+						continue
+					}
+					ret, ok := walkBlock(armBody)
+					if !ok {
+						return false, false
+					}
+					if !ret {
+						allReturn = false
+					}
+				}
+				if hasElse && allReturn {
+					return true, true
+				}
+			case syntax.Binding:
+				if !plain(item) {
+					return false, false
+				}
+			default:
+				if !plain(item) {
+					return false, false
+				}
+			}
+		}
+		return false, true
+	}
+	always, ok := walkBlock(body)
+	if !ok || !always || len(rets) == 0 {
+		return
+	}
+	common := ""
+	minSize, maxSize := -1, -1
+	sized := true
+	for _, r := range rets {
+		typ := ""
+		switch r.Kind() {
+		case syntax.Collection:
+			typ = collectionKind
+			elems := r.All(syntax.PartItems)
+			if slices.ContainsFunc(elems, func(e syntax.Node) bool { return e.Kind() == syntax.Spread }) {
+				sized = false
+			} else {
+				n := len(elems)
+				if minSize < 0 || n < minSize {
+					minSize = n
+				}
+				if n > maxSize {
+					maxSize = n
+				}
+			}
+		case syntax.Literal:
+			lit := r.Literal()
+			if !lit.Complete || lit.Form == "" || lit.Form == "null" {
+				return
+			}
+			typ = lit.Form
+		default:
+			return
+		}
+		if common == "" {
+			common = typ
+		} else if common != typ {
+			return
+		}
+	}
+	if v.Type == "" {
+		v.Type = common
+	}
+	if common == collectionKind && sized && minSize >= 0 {
+		known := c.about[v]
+		known.sized = &extents{minSize, maxSize}
+		if minSize == 0 {
+			known.anySize = true
+		}
+		c.about[v] = known
+	}
 }
 
 // output says which arguments a result depends on, and whether it is one of

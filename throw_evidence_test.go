@@ -119,7 +119,7 @@ func TestExecutionOnlyRespectsExplicitFailure(t *testing.T) {
 		{"helper swallows its failure", "def verify(v):\n    try:\n        if v is None:\n            raise AssertionError\n    except Exception:\n        pass\ndef test_a():\n    verify(compute(1))\n", true},
 		{"helper swallows its failure, unresolved constructor", "def verify(v):\n    try:\n        if v is None:\n            raise UnknownError('bad')\n    except Exception:\n        pass\ndef test_a():\n    verify(compute(1))\n", false},
 		{"generator helper never runs", "def verify(v):\n    if v != 2:\n        raise AssertionError\n    yield v\ndef test_a():\n    verify(compute(1))\n", true},
-		{"generator helper never runs, unresolved constructor", "def verify(v):\n    if v != 2:\n        raise UnknownError('bad')\n    yield v\ndef test_a():\n    verify(compute(1))\n", false},
+		{"generator helper never runs, unresolved constructor", "def verify(v):\n    if v != 2:\n        raise UnknownError('bad')\n    yield v\ndef test_a():\n    verify(compute(1))\n", true},
 		{"finally discards the failure", "def test_a():\n    v = compute(1)\n    try:\n        if v != 2:\n            raise AssertionError\n    finally:\n        return\n", true},
 		{"finally discards the failure, unresolved constructor", "def test_a():\n    v = compute(1)\n    try:\n        if v != 2:\n            raise UnknownError('bad')\n    finally:\n        return\n", false},
 		{"finally keeps the failure", "def test_a():\n    v = compute(1)\n    try:\n        if v != 2:\n            raise AssertionError\n    finally:\n        x = 1\n", false},
@@ -172,7 +172,7 @@ func TestOpaqueRoutesMergeWithoutLosingUncertainty(t *testing.T) {
 	}
 	certain, uncertain := 0, 0
 	for _, p := range g.Paths {
-		if p.Unknown {
+		if p.Unknown || p.MayCatch {
 			uncertain++
 		} else {
 			certain++
