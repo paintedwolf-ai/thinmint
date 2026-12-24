@@ -53,6 +53,17 @@ func enclosing(n syntax.Node) syntax.Node {
 	}
 }
 
+// inFunctionBody reports whether n is nested inside a function or lambda body
+// rather than at module or collected-class declaration scope.
+func inFunctionBody(n syntax.Node) bool {
+	for anc := n.Parent(); anc.Valid(); anc = anc.Parent() {
+		if anc.Kind() == syntax.Function || anc.Kind() == syntax.Lambda {
+			return true
+		}
+	}
+	return false
+}
+
 // bodyOf finds the code a registering call runs. known is false if the call
 // has something there that does not lead to one function. The role then relies on
 // what finding that function does.
