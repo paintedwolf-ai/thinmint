@@ -484,7 +484,7 @@ func (w merging) mergeOpaque(paths []path, keepGuards bool) []path {
 			continue
 		}
 		seen := p.seen
-		if w.history.took {
+		if !keepGuards && w.history.took {
 			seen = w.history.plain(seen)
 		}
 		known := 0
