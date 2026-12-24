@@ -51,7 +51,7 @@ func (q *query) memberNode(f *file, n syntax.Node) Identity {
 	if f.reopens() {
 		return q.message(f, n, object, name)
 	}
-	if class := f.baseOf(object); class.Valid() {
+	if class := q.baseOf(f, object); class.Valid() {
 		if steps := q.sided(class, f.staticAt(n)); len(steps) > 1 {
 			return q.among(steps[1:], name, memberRole(n), n, false)
 		}
@@ -108,14 +108,62 @@ func (q *query) absolute(f *file, n syntax.Node, name string) Identity {
 }
 
 // baseOf is the class around an expression that stands for its base, or not Valid.
-func (f *file) baseOf(n syntax.Node) syntax.Node {
-	if n.Kind() == syntax.Call {
-		n = n.One(syntax.PartCallee)
+func (q *query) baseOf(f *file, object syntax.Node) syntax.Node {
+	name := object
+	if object.Kind() == syntax.Call {
+		name = object.One(syntax.PartCallee)
 	}
-	if !n.Valid() || n.Kind() != syntax.Name || !slices.Contains(f.rules.MemberSelf.Base, n.Name()) {
+	if !name.Valid() || name.Kind() != syntax.Name || !slices.Contains(f.rules.MemberSelf.Base, name.Name()) {
 		return syntax.Node{}
 	}
-	return f.enclosingClass(n)
+	if !f.rules.MemberSelf.FirstParameter {
+		return f.enclosingClass(name)
+	}
+	// A callable base, unlike a keyword, can be shadowed.
+	builtin, ok := q.implicit(f, name.Name())
+	id := q.identity(name)
+	if !ok || object.Kind() != syntax.Call || len(id.Writes) != 0 || !id.same(builtin) {
+		return syntax.Node{}
+	}
+	for up := object.Parent(); up.Valid(); up = up.Parent() {
+		switch up.Kind() {
+		case syntax.Class, syntax.Lambda, syntax.Comprehension:
+			return syntax.Node{}
+		case syntax.Function:
+			return q.baseReceiver(f, up, object)
+		}
+	}
+	return syntax.Node{}
+}
+
+// Implicit and explicit base calls must start at the same method receiver.
+func (q *query) baseReceiver(f *file, fn, call syntax.Node) syntax.Node {
+	class := f.homeOf(fn)
+	param := first(fn.All(syntax.PartParameters))
+	if class.Kind() != syntax.Class || !within(call, fn.One(syntax.PartBody)) || q.unbound(f, fn) ||
+		!param.Valid() || param.Attr(syntax.AttrVariadic) != "" || param.Attr(syntax.AttrBy) == "name" {
+		return syntax.Node{}
+	}
+	args := call.All(syntax.PartArguments)
+	switch len(args) {
+	case 0:
+		if target := param.One(syntax.PartTarget); target.Valid() {
+			if ds := inSight(f, target.Name(), call); len(ds) == 1 && ds[0].from == param {
+				return class
+			}
+		}
+	case 2:
+		for _, a := range args {
+			if a.Kind() != syntax.Argument || a.Label() != "" || a.Attr(syntax.AttrSpread) != "" {
+				return syntax.Node{}
+			}
+		}
+		start := q.identity(args[0].One(syntax.PartValue))
+		if start.Outcome == Definite && start.Decl == class && q.selfClass(f, args[1].One(syntax.PartValue)) == class {
+			return class
+		}
+	}
+	return syntax.Node{}
 }
 
 func (q *query) memberIn(of Identity, name string, r role, at syntax.Node) Identity {

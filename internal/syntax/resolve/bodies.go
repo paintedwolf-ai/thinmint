@@ -121,7 +121,7 @@ func (q *query) bodies(n syntax.Node, id Identity) (fns []syntax.Node, complete 
 		return one, true
 	case n.Kind() == syntax.Member && n.One(syntax.PartObject).Valid():
 		object = n.One(syntax.PartObject)
-		class := asks.baseOf(object)
+		class := q.baseOf(asks, object)
 		if super = class.Valid(); super {
 			of = Identity{Outcome: Definite, Decl: class, from: current}
 		} else {
