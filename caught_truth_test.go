@@ -8,6 +8,10 @@ func TestCaughtAssertionTruth(t *testing.T) {
 		always, caught bool
 	}{
 		{"True", true, false},
+		{"1 == 1", true, false}, {"1 == 2", false, true},
+		{"'a' == 'a'", true, false}, {"'a' == 'b'", false, true},
+		{"True == True", true, false}, {"True == False", false, true},
+		{"'x'.startswith('')", true, false}, {"'x'.startswith('y')", false, true},
 		{"0.5", true, false}, {"+0.5", true, false}, {"-0.5", true, false},
 		{"-0.0", false, true}, {"+0", false, true}, {"0", false, true},
 		{"-Price()", false, true},

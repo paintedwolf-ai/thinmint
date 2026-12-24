@@ -55,13 +55,14 @@ predicates:
     - fact: [direct_operands, c]
     - fact: [same_value, c.subject, c.expected]
 # check.positive_constant(c): Check passes unconditionally from its operand
-# structure (always_true constant, always-truthy subject, empty text affix,
-# or boolean constant matching polarity). Returns Unknown when an operand is
-# unknown or check is an unmodeled condition.
+# structure (equal literals, always_true constant, always-truthy subject,
+# empty text affix or boolean constant matching polarity). Unmodeled
+# conditions can leave the answer unknown.
 - name: check.positive_constant
   params: [{c: Check}]
   where:
     any:
+    - call: [check.equal_constant, c]
     - all:
       - fact: [check_operator, c, constant]
       - fact: [check_variant, c, always_true]

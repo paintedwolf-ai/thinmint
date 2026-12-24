@@ -185,6 +185,8 @@ predicates:
         - fact: [exit_kind, ex, throw]
         - fact: [exit_caught, ex]
         - fact: [exit_check, ex, c]
+        - not:
+            call: [check.positive_constant, c]
         - fact: [contains, route.checks, c]
         - not:
             exists:
@@ -197,8 +199,6 @@ predicates:
                     fact: [check_operator, hc, inert]
                 - not:
                     call: [check.positive_constant, hc]
-                - not:
-                    call: [check.equal_constant, hc]
                 - not:
                     exists:
                       from: route.exits
