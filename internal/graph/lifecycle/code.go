@@ -21,7 +21,7 @@ import (
 func (s *Scan) TestCode(n syntax.Node) (is, known bool) {
 	t := n.Tree()
 	rules := t.Surface().Rules
-	if slices.ContainsFunc(rules.ImportPath.Tests, func(end string) bool { return strings.HasSuffix(t.Path(), end) }) || onlyInTests(n) {
+	if rules.ImportPath.TestOnly(t.Path()) || onlyInTests(n) {
 		return true, true
 	}
 	f := s.file(t)
