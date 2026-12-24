@@ -554,7 +554,7 @@ func scalarFact(v *graph.Value, literal, matches bool) query.Truth {
 	if matches {
 		return query.True
 	}
-	if v.Type != "" || literal || v.Kind == "collection" || v.Kind == "closure" || v.Kind == "float" {
+	if v.Type != "" || literal || v.Kind == "collection" || v.Kind == "function" || v.Kind == "float" {
 		return query.False
 	}
 	return query.Unknown
