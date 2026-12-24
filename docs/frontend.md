@@ -2000,38 +2000,33 @@ intermediate program between the tree and the facts.
 
 ## Conformance pairs
 
-An obligation is one meaning the front end must carry. Each has a file in
-`internal/graph/conformance/pairs/` with three small projects for every surface
-that has the construct:
+Each file in [pairs](../internal/graph/conformance/pairs/) describes one
+obligation, a meaning the front end must preserve. Its YAML header names a
+bundled rule or a [probe](../internal/graph/conformance/probes.yaml), the
+surface and the expected outcomes. The source files follow the header.
+Use `target` to select a particular test.
 
-- `positive` holds the meaning.
-- `control` differs only in the part that carries it, so another outcome is right.
-- `unknown` hides the deciding part. A match there is always wrong.
+The [module patch pair](../internal/graph/conformance/pairs/identity-module-attribute.txt)
+shows how Python name binding affects T609. All three tests call a price
+function under a patch and check that the result is 10.
 
-A YAML header names a rule that shows the difference, the test it looks at and
-the outcomes each case accepts. The rule is a bundled one, or a probe from
-`probes.yaml` that asks for one fact. The sources follow as plain text:
+- **Positive** (`match`). The call reads `shop.price` through the module while
+  the patch is active. The patch supplies the expected result.
+- **Control** (`clear`). The test imported `price` before patching `shop.price`.
+  Calling that local name still exercises the original function.
+- **Unknown** (`unknown`). The patch target comes from an unavailable settings
+  module. The analyzer cannot tell whether the patch replaces `shop.price`.
 
-```text
-obligation: "A call before the patch starts runs the original."
-pairs:
-- surface: py
-  rule: T609
-  target: "test_shop.py::test_price"
-  positive: {expect: [match]}
-  control: {expect: [clear]}
-  unknown: {expect: [unknown], fails: LC07}
--- py/positive/test_shop.py --
-...
-```
+The [pair checker](../internal/graph/conformance/pairs_test.go) requires
+disjoint outcomes for the positive and control. An unknown case cannot accept
+a match. If the language always settles the meaning, give the reason in
+`settled` in place of the unknown case. Only a case expecting a match alone
+can specify the witness `value`.
 
-A match can also give the witness `value` it must report. `fails` names the card
-that makes a wrong outcome right. A case that holds may not carry it, and it
-never covers a project that does not parse or a test that is not found. `waits`
-gives the reason why the common tree leaves a case open or finds nothing yet. It
-never covers a match that is not there, and a case that holds may not carry it. If the
-language always settles the meaning, `settled` gives the reason and takes the
-place of `unknown`.
+Use `waits` to explain why a case that expects a definite answer still returns
+`unknown`. It permits only that outcome. Remove it as soon as the case meets
+its expectation. A wrong definite answer or a case that cannot be evaluated
+still fails.
 
 A mapping, rule value, row field or escape is supported on a surface only if a
 pair on that surface shows it.
