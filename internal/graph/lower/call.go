@@ -227,7 +227,7 @@ func (c call) apply(fn *closure) *graph.Value {
 	written := functionAround(fn.node.Parent()).Valid() // it can see variables of the test
 	inTest, _ := c.TestCode(fn.node)
 	enter := written || s.acts == yes || s.recovery == localRecovery || inTest && (s.deep || s.throws)
-	if enter || (s.callsBack || len(s.changes) > 0) && c.runsWhatItGets(s, inTest) {
+	if enter || s.acts == no && c.needsMembers(s) || (s.callsBack || len(s.changes) > 0) && c.runsWhatItGets(s, inTest) {
 		// What fails in a block that expects a failure is asked of each call.
 		if reason, _ := c.refuses(c.frameOf(fn)); inTest && (fn.node == c.at || !answersFor(c.region)) || reason != "" {
 			return c.enter(fn)
@@ -288,6 +288,37 @@ func (c call) apply(fn *closure) *graph.Value {
 		c.gaveUp(s)
 	}
 	return v
+}
+
+// A summary tells which object may change, but not which field holds a
+// caller's collection. Follow the actual stores and writes in that case.
+func (c call) needsMembers(s *summary) bool {
+	if s.stores && slices.ContainsFunc(c.arguments, func(a argument) bool { return c.sharedInput(a.value, a.spread) }) {
+		return true
+	}
+	if c.receiver == nil || !slices.ContainsFunc(s.changes, func(m changing) bool { return m.of == itself }) {
+		return false
+	}
+	for _, v := range c.receiver.Args {
+		if v != nil && v.Kind == pairKind && len(v.Args) == 1 {
+			v = v.Args[0]
+		}
+		if c.sharedInput(v, false) {
+			return true
+		}
+	}
+	return false
+}
+
+// A temporary container can still hold a caller's mutable collection.
+func (c call) sharedInput(v *graph.Value, expanded bool) bool {
+	if v == nil || v.Kind != collectionKind || c.copied(v) {
+		return false
+	}
+	shared := func(x *graph.Value) bool {
+		return x != nil && x.Kind == collectionKind && x.Name != "tuple" && !c.copied(x) && c.held(c.now.env, x)
+	}
+	return !expanded && shared(v) || slices.ContainsFunc((spread{&c.state}).inside([]*graph.Value{v}), shared)
 }
 
 // leaves loses what a function that was not entered writes: variables around it,
