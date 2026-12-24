@@ -37,7 +37,11 @@ type leaving struct {
 	failure failure
 	rethrow bool // re-raises the failure caught by the enclosing handler
 	settled bool // no handler can stop it
+	call    *graph.Operation
 }
+
+// threwCall marks the specific call visit whose implicit throw created this path.
+type threwCall struct{ op *graph.Operation }
 
 func (l *leaving) thrown() bool {
 	return (l.by == byThrow || l.by == byFailure || l.by == bySkip) && !l.settled
@@ -107,6 +111,9 @@ func (w *ways) mayLeave(l leaving, at syntax.Node, check *graph.Check) {
 	for i := range l.flow.paths {
 		p := &l.flow.paths[i]
 		p.last = p.last.then(l.exit)
+		if l.call != nil {
+			p.last = p.last.then(threwCall{l.call})
+		}
 		p.seen = w.history.after(p.seen, l.exit)
 	}
 	w.out = append(w.out, l)
@@ -250,7 +257,7 @@ func (w *ways) proceed(c *cleaning, inner []leaving) {
 		for i := range l.flow.paths {
 			p := &l.flow.paths[i]
 			if x := p.pending.exit; x != nil && !x.settled {
-				w.recordOn(p, caught{x.exit})
+				w.recordOn(p, caught{exit: x.exit})
 			}
 			p.pending = p.pending.before
 		}
@@ -277,9 +284,13 @@ func (w *ways) proceed(c *cleaning, inner []leaving) {
 
 // catch is the flow of a failure after it was caught.
 func (w *ways) catch(l leaving, accepts verdict) flow {
+	return w.catchWith(l, accepts, nil)
+}
+
+func (w *ways) catchWith(l leaving, accepts verdict, handler *graph.Region) flow {
 	f := flow{slices.Clone(l.flow.paths), l.flow.env.push()} // the code that went on still reads the other
 	for i := range f.paths {
-		w.recordOn(&f.paths[i], caught{l.exit})
+		w.recordOn(&f.paths[i], caught{exit: l.exit, goesOn: w.region, handler: handler})
 		if l.exit.Implicit && !l.exit.Certain {
 			f.paths[i].doubted = true
 		}
@@ -305,8 +316,8 @@ func (l leaving) opens(accepts verdict) bool {
 }
 
 // swallow is catch for a handler that keeps a failed check from the test.
-func (w *ways) swallow(l leaving, accepts verdict) flow {
-	f := w.catch(l, accepts)
+func (w *ways) swallow(l leaving, accepts verdict, handler *graph.Region) flow {
+	f := w.catchWith(l, accepts, handler)
 	for i := range f.paths {
 		f.paths[i].handled = true
 		f.paths[i].swallowed = f.paths[i].swallowed || l.exit.Check != nil

@@ -1,7 +1,0 @@
-# Pytest fixture context managers bound by the test's fixture parameter.
-framework: pytest-fixtures
-surfaces: [py]
-bind:
-  - receiver: monkeypatch
-names:
-  context: {effect: scoped_state}

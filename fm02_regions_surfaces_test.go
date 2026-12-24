@@ -3,12 +3,15 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -178,98 +181,21 @@ func TestFM02RegionsExitsAcrossSurfaces(t *testing.T) {
 			condExitCase:     "def test_cond():\n    x = f(1)\n    if ready():\n        return\n    assert x == 3\n",
 			opaqueCbCase:     "def test_cb():\n    def verify():\n        assert f(1) == 3\n    with_runner(verify)\n",
 		},
-		{
-			surface:          "js",
-			path:             "regions.test.js",
-			uncondReturnPos:  "test('ret', () => { const x = f(1); return; expect(x).toBe(3); });\n",
-			uncondReturnCtrl: "test('ret', () => { const x = f(1); expect(x).toBe(3); });\n",
-			condExitCase:     "test('cond', () => { const x = f(1); if (ready()) { return; } expect(x).toBe(3); });\n",
-			opaqueCbCase:     "test('cb', () => { withRunner(() => { expect(f(1)).toBe(3); }); });\n",
-		},
-		{
-			surface:          "ts",
-			path:             "regions.test.ts",
-			uncondReturnPos:  "test('ret', () => { const x: number = f(1); return; expect(x).toBe(3); });\n",
-			uncondReturnCtrl: "test('ret', () => { const x: number = f(1); expect(x).toBe(3); });\n",
-			condExitCase:     "test('cond', () => { const x: number = f(1); if (ready()) { return; } expect(x).toBe(3); });\n",
-			opaqueCbCase:     "test('cb', () => { withRunner(() => { expect(f(1)).toBe(3); }); });\n",
-		},
-		{
-			surface:          "tsx",
-			path:             "regions.test.tsx",
-			uncondReturnPos:  "test('ret', () => { const x: number = f(1); return; expect(x).toBe(3); });\n",
-			uncondReturnCtrl: "test('ret', () => { const x: number = f(1); expect(x).toBe(3); });\n",
-			condExitCase:     "test('cond', () => { const x: number = f(1); if (ready()) { return; } expect(x).toBe(3); });\n",
-			opaqueCbCase:     "test('cb', () => { withRunner(() => { expect(f(1)).toBe(3); }); });\n",
-		},
-		{
-			surface:          "rs",
-			path:             "regions_test.rs",
-			uncondReturnPos:  "#[test]\nfn ret() { let x = f(1); return; assert_eq!(x, 3); }\n",
-			uncondReturnCtrl: "#[test]\nfn ret() { let x = f(1); assert_eq!(x, 3); }\n",
-			condExitCase:     "#[test]\nfn cond() { let x = f(1); if ready() { return; } assert_eq!(x, 3); }\n",
-			opaqueCbCase:     "#[test]\nfn cb() { with_runner(|| { assert_eq!(f(1), 3); }); }\n",
-		},
-		{
-			surface:          "java",
-			path:             "RegionsTest.java",
-			uncondReturnPos:  "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass RegionsTest {\n  @Test void ret() { int x = f(1); return; assertEquals(3, x); }\n}\n",
-			uncondReturnCtrl: "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass RegionsTest {\n  @Test void ret() { int x = f(1); assertEquals(3, x); }\n}\n",
-			condExitCase:     "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass RegionsTest {\n  @Test void cond() { int x = f(1); if (ready()) { return; } assertEquals(3, x); }\n}\n",
-			opaqueCbCase:     "import org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\nclass RegionsTest {\n  @Test void cb() { withRunner(() -> { assertEquals(3, f(1)); }); }\n}\n",
-		},
-		{
-			surface:          "kt",
-			path:             "RegionsTest.kt",
-			uncondReturnPos:  "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass RegionsTest {\n  @Test fun ret() { val x = f(1); return; assertEquals(3, x) }\n}\n",
-			uncondReturnCtrl: "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass RegionsTest {\n  @Test fun ret() { val x = f(1); assertEquals(3, x) }\n}\n",
-			condExitCase:     "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass RegionsTest {\n  @Test fun cond() { val x = f(1); if (ready()) { return }; assertEquals(3, x) }\n}\n",
-			opaqueCbCase:     "import kotlin.test.Test\nimport kotlin.test.assertEquals\nclass RegionsTest {\n  @Test fun cb() { withRunner { assertEquals(3, f(1)) } }\n}\n",
-		},
-		{
-			surface:          "cs",
-			path:             "RegionsTests.cs",
-			uncondReturnPos:  "using Xunit;\npublic class RegionsTests {\n  [Fact] public void Ret() { var x = f(1); return; Assert.Equal(3, x); }\n}\n",
-			uncondReturnCtrl: "using Xunit;\npublic class RegionsTests {\n  [Fact] public void Ret() { var x = f(1); Assert.Equal(3, x); }\n}\n",
-			condExitCase:     "using Xunit;\npublic class RegionsTests {\n  [Fact] public void Cond() { var x = f(1); if (ready()) { return; } Assert.Equal(3, x); }\n}\n",
-			opaqueCbCase:     "using Xunit;\npublic class RegionsTests {\n  [Fact] public void Cb() { withRunner(() => { Assert.Equal(3, f(1)); }); }\n}\n",
-		},
-		{
-			surface:          "cpp",
-			path:             "regions_test.cc",
-			uncondReturnPos:  "#include <gtest/gtest.h>\nTEST(Regions, Ret) { int x = f(1); return; EXPECT_EQ(x, 3); }\n",
-			uncondReturnCtrl: "#include <gtest/gtest.h>\nTEST(Regions, Ret) { int x = f(1); EXPECT_EQ(x, 3); }\n",
-			condExitCase:     "#include <gtest/gtest.h>\nTEST(Regions, Cond) { int x = f(1); if (ready()) { return; } EXPECT_EQ(x, 3); }\n",
-			opaqueCbCase:     "#include <gtest/gtest.h>\nTEST(Regions, Cb) { with_runner([&]() { EXPECT_EQ(f(1), 3); }); }\n",
-		},
-		{
-			surface:          "php",
-			path:             "RegionsTest.php",
-			uncondReturnPos:  "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass RegionsTest extends TestCase {\n  public function testRet(): void { $x = f(1); return; $this->assertEquals(3, $x); }\n}\n",
-			uncondReturnCtrl: "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass RegionsTest extends TestCase {\n  public function testRet(): void { $x = f(1); $this->assertEquals(3, $x); }\n}\n",
-			condExitCase:     "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass RegionsTest extends TestCase {\n  public function testCond(): void { $x = f(1); if (ready()) { return; } $this->assertEquals(3, $x); }\n}\n",
-			opaqueCbCase:     "<?php\nuse PHPUnit\\Framework\\TestCase;\nclass RegionsTest extends TestCase {\n  public function testCb(): void { with_runner(function () { $this->assertEquals(3, f(1)); }); }\n}\n",
-		},
-		{
-			surface:          "rb",
-			path:             "regions_spec.rb",
-			uncondReturnPos:  "RSpec.describe 'regions' do\n  it 'ret' do\n    x = f(1)\n    return\n    expect(x).to eq(3)\n  end\nend\n",
-			uncondReturnCtrl: "RSpec.describe 'regions' do\n  it 'ret' do\n    x = f(1)\n    expect(x).to eq(3)\n  end\nend\n",
-			condExitCase:     "RSpec.describe 'regions' do\n  it 'cond' do\n    x = f(1)\n    if ready()\n      return\n    end\n    expect(x).to eq(3)\n  end\nend\n",
-			opaqueCbCase:     "RSpec.describe 'regions' do\n  it 'cb' do\n    with_runner { expect(f(1)).to eq(3) }\n  end\nend\n",
-		},
-		{
-			surface:          "swift",
-			path:             "RegionsTests.swift",
-			uncondReturnPos:  "import XCTest\nfinal class RegionsTests: XCTestCase {\n  func testRet() { let x = f(1); return; XCTAssertEqual(x, 3) }\n}\n",
-			uncondReturnCtrl: "import XCTest\nfinal class RegionsTests: XCTestCase {\n  func testRet() { let x = f(1); XCTAssertEqual(x, 3) }\n}\n",
-			condExitCase:     "import XCTest\nfinal class RegionsTests: XCTestCase {\n  func testCond() { let x = f(1); if ready() { return }; XCTAssertEqual(x, 3) }\n}\n",
-			opaqueCbCase:     "import XCTest\nfinal class RegionsTests: XCTestCase {\n  func testCb() { withRunner { XCTAssertEqual(f(1), 3) } }\n}\n",
-		},
 	}
 
-	if len(surfaces) != 13 {
-		t.Fatalf("expected 13 surfaces, got %d", len(surfaces))
+	var wantSurfaces, gotSurfaces []string
+	for _, s := range language.Surfaces() {
+		if s.Unresolved == "" {
+			wantSurfaces = append(wantSurfaces, s.Name)
+		}
+	}
+	for _, sc := range surfaces {
+		gotSurfaces = append(gotSurfaces, sc.surface)
+	}
+	slices.Sort(wantSurfaces)
+	slices.Sort(gotSurfaces)
+	if !slices.Equal(gotSurfaces, wantSurfaces) {
+		t.Fatalf("surface table mismatch against supported capability matrix: got %v, want %v", gotSurfaces, wantSurfaces)
 	}
 
 	for _, sc := range surfaces {
@@ -400,82 +326,6 @@ func TestFM02CaughtExitReachability(t *testing.T) {
     assert x == 1
 `,
 		},
-		{
-			name: "js",
-			path: "caught_exit.test.js",
-			liveAfterCatch: `test('live after catch', () => {
-  const x = 1;
-  try {
-    throw new Error('boom');
-  } catch (e) {
-  }
-  expect(x).toBe(1);
-});
-`,
-			deadInsideTry: `test('dead inside try', () => {
-  const x = 1;
-  try {
-    throw new Error('boom');
-    expect(x).toBe(1);
-  } catch (e) {
-  }
-});
-`,
-			uncondReturn: `test('uncond return', () => {
-  const x = 1;
-  return;
-  expect(x).toBe(1);
-});
-`,
-			opaqueHandlerCtrl: `test('opaque handler', () => {
-  const x = 1;
-  try {
-    throw new Error('boom');
-  } catch (e) {
-    handle(e);
-  }
-  expect(x).toBe(1);
-});
-`,
-		},
-		{
-			name: "ts",
-			path: "caught_exit.test.ts",
-			liveAfterCatch: `test('live after catch', () => {
-  const x: number = 1;
-  try {
-    throw new Error('boom');
-  } catch (e) {
-  }
-  expect(x).toBe(1);
-});
-`,
-			deadInsideTry: `test('dead inside try', () => {
-  const x: number = 1;
-  try {
-    throw new Error('boom');
-    expect(x).toBe(1);
-  } catch (e) {
-  }
-});
-`,
-			uncondReturn: `test('uncond return', () => {
-  const x: number = 1;
-  return;
-  expect(x).toBe(1);
-});
-`,
-			opaqueHandlerCtrl: `test('opaque handler', () => {
-  const x: number = 1;
-  try {
-    throw new Error('boom');
-  } catch (e) {
-    handle(e);
-  }
-  expect(x).toBe(1);
-});
-`,
-		},
 	}
 
 	for _, tc := range cases {
@@ -527,32 +377,33 @@ func TestFM02CaughtExitReachability(t *testing.T) {
 	}
 
 	// Isolated narrow Python catch (identical `pass` body to broad `except Exception: pass`,
-	// no opaque call): path is Unknown with an attributable ConstructExtent reason and site
-	// on the scan report, so neither P_REACHABLE nor P_UNREACHABLE fires, P_ON_SUCCESSFUL_PATH
-	// does not fire, and T409 clears — contrasted with the broad catch control which is complete.
+	// Uncertain narrow catch (unresolved exception type): path is Unknown with an
+	// attributable handler reason on the scan report, so neither P_REACHABLE nor
+	// P_UNREACHABLE fires, P_ON_SUCCESSFUL_PATH does not fire, and T409 clears —
+	// contrasted with the exact matching ValueError catch control which is complete.
 	t.Run("python/narrow_catch_pass_unknown", func(t *testing.T) {
-		broadSrc := `def test_broad_catch_pass():
+		exactSrc := `def test_exact_catch_pass():
     x = 1
     try:
         raise ValueError("boom")
-    except Exception:
+    except ValueError:
         pass
     assert x == 1
 `
-		bRep, bProbe := scanWithProbe(t, probePath, map[string]string{"test_broad.py": broadSrc})
-		bd := requireSingleTest(t, "python/broad_catch_pass", bRep, true)
+		bRep, bProbe := scanWithProbe(t, probePath, map[string]string{"test_exact.py": exactSrc})
+		bd := requireSingleTest(t, "python/exact_catch_pass", bRep, true)
 		if bd.Unresolved || len(bd.Causes) != 0 {
-			t.Errorf("broad catch pass control: expected complete test (Unresolved=false, no causes), got Unresolved=%v causes=%+v", bd.Unresolved, bd.Causes)
+			t.Errorf("exact catch pass control: expected complete test (Unresolved=false, no causes), got Unresolved=%v causes=%+v", bd.Unresolved, bd.Causes)
 		}
 		if !hasRule(bProbe, "P_ON_SUCCESSFUL_PATH") || !hasRule(bProbe, "P_REACHABLE") || hasRule(bRep, "T409") {
-			t.Errorf("broad catch pass control: expected P_ON_SUCCESSFUL_PATH and P_REACHABLE without T409")
+			t.Errorf("exact catch pass control: expected P_ON_SUCCESSFUL_PATH and P_REACHABLE without T409")
 		}
 
 		narrowSrc := `def test_narrow_catch_pass():
     x = 1
     try:
         raise ValueError("boom")
-    except ValueError:
+    except UnknownErr:
         pass
     assert x == 1
 `
@@ -563,16 +414,16 @@ func TestFM02CaughtExitReachability(t *testing.T) {
 		}
 		hasAttrCause := false
 		for _, c := range nd.Causes {
-			if c.Reason == "narrow exception handler" && c.Site.Path == "test_narrow.py" && c.Site.Line == 3 {
+			if c.Reason == "a handler that may not take what is thrown" && c.Site.Path == "test_narrow.py" && c.Site.Line == 5 {
 				hasAttrCause = true
 				break
 			}
 		}
 		if !hasAttrCause {
-			t.Errorf("narrow catch pass: expected attributable cause 'narrow exception handler' at test_narrow.py:3, got causes=%+v", nd.Causes)
+			t.Errorf("narrow catch pass: expected attributable cause 'a handler that may not take what is thrown' at test_narrow.py:5, got causes=%+v", nd.Causes)
 		}
-		if nRep.Run.Unknowns.Causes["narrow exception handler"] == 0 || nRep.Run.Unknowns.Extents["construct"] == 0 {
-			t.Errorf("narrow catch pass: expected scan summary Unknowns to record construct / narrow exception handler, got %+v", nRep.Run.Unknowns)
+		if nRep.Run.Unknowns.Causes["a handler that may not take what is thrown"] == 0 || nRep.Run.Unknowns.Extents["variable"] == 0 {
+			t.Errorf("narrow catch pass: expected scan summary Unknowns to record variable / handler cause, got %+v", nRep.Run.Unknowns)
 		}
 		if hasRule(nRep, "T409") {
 			t.Errorf("narrow catch pass: must not fire T409")
@@ -619,32 +470,6 @@ func TestFM02CaughtExitReachability(t *testing.T) {
 		}
 	})
 
-	// PHP try { call(); self::fail(); } catch (\Error $e) { self::assertSame(...); }:
-	// fail() inside try must not mark the handler check unreachable or trigger T702.
-	t.Run("php/handler_check_after_try_fail_stays_reachable", func(t *testing.T) {
-		src := `<?php
-use PHPUnit\Framework\TestCase;
-class TryFailTest extends TestCase {
-    public function testPropagates(): void {
-        try {
-            runCall();
-            self::fail('Expected error');
-        } catch (\Throwable $e) {
-            self::assertSame('boom', $e->getMessage());
-        }
-    }
-}
-`
-		rep, probe := scanWithProbe(t, probePath, map[string]string{"TryFailTest.php": src})
-		requireSingleTest(t, "php/try_fail_handler", rep, true)
-		if !hasRule(probe, "P_REACHABLE") {
-			t.Errorf("php try/fail handler: expected P_REACHABLE")
-		}
-		if hasRule(rep, "T409") || hasRule(rep, "T702") || hasRule(probe, "P_UNREACHABLE") {
-			t.Errorf("php try/fail handler: must not fire T409/T702/P_UNREACHABLE (groups=%+v)", rep.Groups)
-		}
-	})
-
 	// Dynamic @pytest.mark.parametrize (DeclarationExtent) keeps straight-line
 	// checks reachable.
 	t.Run("python/dynamic_parametrize_keeps_reachable", func(t *testing.T) {
@@ -661,35 +486,52 @@ def test_dynamic_xfail(n):
 		}
 	})
 
-	// Path/route budget exhaustion (>255 paths via 9 sequential branches) compromises
-	// body control-flow proof: reachability MUST stay Unknown (neither P_REACHABLE nor
-	// P_UNREACHABLE fires, and T409 stays withheld).
+	// Path/route budget exhaustion (>256 paths via 9 sequential checked branches) compromises
+	// body control-flow proof after collapse: checks BEFORE collapse stay reachable
+	// (OnModeledPath == (true, true)), while checks AFTER collapse stay Unknown.
 	t.Run("python/path_budget_exhaustion_preserves_unknown", func(t *testing.T) {
-		src := `import pytest
+		pairedSrc := `import pytest
 @pytest.mark.xfail
-def test_path_budget(a, b, c, d, e, f, g, h, i):
+def test_path_budget_paired():
     x = 0
-    if a: x = 1
-    if b: x = 2
-    if c: x = 3
-    if d: x = 4
-    if e: x = 5
-    if f: x = 6
-    if g: x = 7
-    if h: x = 8
-    if i: x = 9
+    assert x == 0
+    if cond1(): assert c1()
+    if cond2(): assert c2()
+    if cond3(): assert c3()
+    if cond4(): assert c4()
+    if cond5(): assert c5()
+    if cond6(): assert c6()
+    if cond7(): assert c7()
+    if cond8(): assert c8()
+    if cond9(): assert c9()
     assert x == 1
 `
-		rep, probe := scanWithProbe(t, probePath, map[string]string{"test_budget.py": src})
+		rep, _ := scanWithProbe(t, probePath, map[string]string{"test_budget.py": pairedSrc})
 		d := requireSingleTest(t, "python/path_budget", rep, true)
 		if !d.Unresolved {
 			t.Errorf("path budget: expected Unresolved=true, got stage=%s causes=%+v", d.Stage, d.Causes)
 		}
-		if hasRule(probe, "P_REACHABLE") || hasRule(probe, "P_UNREACHABLE") {
-			t.Errorf("path budget: reachability must stay unknown (neither P_REACHABLE nor P_UNREACHABLE)")
-		}
 		if hasRule(rep, "T409") {
 			t.Errorf("path budget: must not fire T409 when path budget is exhausted (groups=%+v)", rep.Groups)
+		}
+		idx := index.New(nil, frameworks.Builtin())
+		if err := idx.Add("test_budget_paired.py", []byte(pairedSrc)); err != nil {
+			t.Fatal(err)
+		}
+		tests := idx.Open().Tests("test_budget_paired.py")
+		if len(tests) != 1 || len(tests[0].Checks) < 2 {
+			t.Fatalf("expected 1 test with >= 2 checks, got %d tests", len(tests))
+		}
+		gt := tests[0]
+		if onPath, known := gt.OnModeledPath(gt.Checks[0]); !known || !onPath {
+			t.Errorf("earlier check before path collapse must stay OnModeledPath=(true,true), got (%v,%v)", onPath, known)
+		}
+		last := gt.Checks[len(gt.Checks)-1]
+		if onPath, known := gt.OnModeledPath(last); known {
+			t.Errorf("later check after path collapse must stay Unknown, got (%v,%v)", onPath, known)
+		}
+		if exited, known := gt.AllPathsExitBefore(last); known {
+			t.Errorf("later check after path collapse must keep AllPathsExitBefore Unknown, got (%v,%v)", exited, known)
 		}
 	})
 
@@ -731,18 +573,20 @@ func TestFM02NestedRegionAncestryAgreement(t *testing.T) {
 
 	buildSingleGraphTest := func(t *testing.T, name string, files map[string]string) *graph.Test {
 		t.Helper()
-		idx := &graph.Index{Frameworks: frameworks.Builtin()}
 		tracked := map[string]bool{}
+		for rel := range files {
+			tracked[rel] = true
+		}
+		idx := index.New(tracked, frameworks.Builtin())
 		for rel, content := range files {
 			if err := idx.Add(rel, []byte(content)); err != nil {
 				t.Fatal(err)
 			}
-			tracked[rel] = true
 		}
-		lower := idx.Lowerer(tracked)
+		open := idx.Open()
 		var tests []*graph.Test
 		for rel := range files {
-			tests = append(tests, lower(rel)...)
+			tests = append(tests, open.Tests(rel)...)
 		}
 		if len(tests) != 1 {
 			t.Fatalf("%s: expected 1 graph test, got %d", name, len(tests))
@@ -753,7 +597,8 @@ func TestFM02NestedRegionAncestryAgreement(t *testing.T) {
 	// 1. Check nested in a branch within an uninvoked callback vs invoked & opaque controls.
 	t.Run("nested_branch_in_uninvoked_callback", func(t *testing.T) {
 		posFiles := map[string]string{
-			"test_uninv_nested.py": `def test_uninv_nested(flag):
+			"test_uninv_nested.py": `def test_uninv_nested():
+    flag = cond()
     x = f(1)
     def never_called():
         if flag:
@@ -787,7 +632,8 @@ func TestFM02NestedRegionAncestryAgreement(t *testing.T) {
     if flag:
         assert x == 3
 
-def test_inv_nested(flag):
+def test_inv_nested():
+    flag = cond()
     x = f(1)
     verify(flag, x)
 `,
@@ -823,24 +669,20 @@ def test_inv_nested(flag):
 		}
 	})
 
-	// 2. Check nested in a branch inside a handler after a try fail() exit (no modeled path
-	// visits the handler check) vs dead check outside try/finally return.
+	// 2. Check nested in a branch inside a handler after a try fail() exit
+	// vs dead check outside try/finally return.
 	t.Run("nested_branch_in_handler_and_cleanup_after_try_exit", func(t *testing.T) {
 		handlerFiles := map[string]string{
-			"NestedHandlerTest.php": `<?php
-use PHPUnit\Framework\TestCase;
-class NestedHandlerTest extends TestCase {
-    public function testNestedHandler(bool $flag): void {
-        try {
-            runCall();
-            self::fail('Expected error');
-        } catch (\Throwable $e) {
-            if ($flag) {
-                self::assertSame('boom', $e->getMessage());
-            }
-        }
-    }
-}
+			"test_nested_handler.py": `import pytest
+
+def test_nested_handler():
+    flag = cond()
+    try:
+        run_call()
+        pytest.fail("Expected error")
+    except BaseException as e:
+        if flag:
+            assert "boom" in str(e)
 `,
 		}
 		hRep, hProbe := scanWithProbe(t, probePath, handlerFiles)
@@ -855,7 +697,8 @@ class NestedHandlerTest extends TestCase {
 
 		// Cleanup nested branch after unconditional return in try stays reachable, while check outside is idle.
 		cleanupFiles := map[string]string{
-			"test_nested_cleanup.py": `def test_nested_cleanup(flag):
+			"test_nested_cleanup.py": `def test_nested_cleanup():
+    flag = cond()
     x = 1
     try:
         return
@@ -915,7 +758,8 @@ func TestFM02TryReturnFinallyReachability(t *testing.T) {
         assert x == 1
     assert x == 2
 `,
-			condLiveOutside: `def test_try_cond_live(flag):
+			condLiveOutside: `def test_try_cond_live():
+    flag = cond()
     x = 1
     try:
         if flag:
@@ -940,51 +784,6 @@ func TestFM02TryReturnFinallyReachability(t *testing.T) {
     finally:
         y = x
     assert y == 1
-`,
-		},
-		{
-			name: "js",
-			path: "try_ret.test.js",
-			uncondDeadOutside: `test('try ret dead', () => {
-  const x = 1;
-  try {
-    return;
-  } finally {
-    expect(x).toBe(1);
-  }
-  expect(x).toBe(2);
-});
-`,
-			condLiveOutside: `test('try cond live', () => {
-  const x = 1;
-  try {
-    if (ready()) {
-      return;
-    }
-  } finally {
-    expect(x).toBe(1);
-  }
-  expect(x).toBe(2);
-});
-`,
-			liveOnlyInFinally: `test('try ret finally live', () => {
-  const x = 1;
-  try {
-    return;
-  } finally {
-    expect(x).toBe(1);
-  }
-});
-`,
-			incompletePathCtrl: `test('try incomplete', () => {
-  const x = 1;
-  for (const item of items) {
-    if (item) {
-      return;
-    }
-  }
-  expect(x).toBe(1);
-});
 `,
 		},
 	}
@@ -1030,6 +829,22 @@ func TestFM02TryReturnFinallyReachability(t *testing.T) {
 			if hasRule(incRep, "T409") || hasRule(incProbe, "P_UNREACHABLE") {
 				t.Errorf("%s incomplete_path: must preserve unknown and not fire T409 or P_UNREACHABLE", tc.name)
 			}
+
+			// 5. Undeclared fixture parameter control -> keeps reachability unknown.
+			unsuppliedSrc := `def test_try_cond_unsupplied(flag):
+    x = 1
+    try:
+        if flag:
+            return
+    finally:
+        assert x == 1
+    assert x == 2
+`
+			uRep, uProbe := scanWithProbe(t, probePath, map[string]string{tc.path: unsuppliedSrc})
+			requireSingleTest(t, tc.name+"/undeclared_fixture", uRep, true)
+			if hasRule(uRep, "T409") || hasRule(uProbe, "P_REACHABLE") || hasRule(uProbe, "P_UNREACHABLE") {
+				t.Errorf("%s undeclared_fixture: undeclared fixture parameter must preserve unknown (no T409/P_REACHABLE/P_UNREACHABLE)", tc.name)
+			}
 		})
 	}
 }
@@ -1046,16 +861,16 @@ func TestFM02LateQualifyingCheckWithManyIrrelevantChecks(t *testing.T) {
 		prefix.WriteString("    if flag:\n        assert x == 1\n")
 	}
 
-	posSrc := prefix.String() + "    with pytest.raises(Exception):\n        step_a()\n        step_b()\n"
+	posSrc := prefix.String() + "    with pytest.raises(Exception):\n        if flag:\n            step_a()\n        else:\n            step_b()\n"
 	// Single-variable control A: change ONLY exception type (Exception -> ValueError), keeping both calls.
-	narrowExcSrc := prefix.String() + "    with pytest.raises(ValueError):\n        step_a()\n        step_b()\n"
+	narrowExcSrc := prefix.String() + "    with pytest.raises(ValueError):\n        if flag:\n            step_a()\n        else:\n            step_b()\n"
 	// Single-variable control B: change ONLY call count (2 calls -> 1 call), keeping broad Exception.
 	singleCallSrc := prefix.String() + "    with pytest.raises(Exception):\n        step_a()\n"
 
 	scanAndExplain := func(name, src, ruleID string) (*engine.Report, *engine.WhyNotReport) {
 		t.Helper()
 		scanRevisions(t, map[string]string{"README": "fixture\n"}, map[string]string{
-			"helpers.py":   "import os\ndef enabled():\n    return bool(os.environ.get('SLOW'))\ndef compute(x):\n    return x * 1\ndef step_a(x=0):\n    if x:\n        raise ValueError('a')\ndef step_b(x=0):\n    if x:\n        raise ValueError('b')\n",
+			"helpers.py":   "import os\ndef enabled():\n    return bool(os.environ.get('SLOW'))\ndef compute(x):\n    return x * 1\ndef step_a():\n    raise ValueError('a')\ndef step_b():\n    raise ValueError('b')\n",
 			"test_late.py": src,
 		})
 		plan := bundledPlanForTests(t)
@@ -1093,8 +908,7 @@ func TestFM02LateQualifyingCheckWithManyIrrelevantChecks(t *testing.T) {
 		t.Errorf("late_pos: expected late qualifying T626 finding")
 	}
 
-	// Control A: narrow exception type only -> T626 clears on decisive broad_failure,
-	// while T627 still fires on the same late check (proving it was reached).
+	// Control A: narrow exception type only -> T626 clears on decisive root_failure.
 	narrowRep, narrowWhy := scanAndExplain("late_narrow_exc", narrowExcSrc, "T626")
 	requireSingleTest(t, "late_narrow_exc", narrowRep, true)
 	if narrowWhy.BudgetExhausted {
@@ -1107,8 +921,8 @@ func TestFM02LateQualifyingCheckWithManyIrrelevantChecks(t *testing.T) {
 	if lastNarrow.BudgetExhausted || lastNarrow.Truth != query.False || lastNarrow.Decisive == nil || lastNarrow.Decisive.Op != "root_failure" {
 		t.Errorf("late_narrow_exc: expected late binding Truth=False with decisive root_failure, got %+v", lastNarrow)
 	}
-	if hasRule(narrowRep, "T626") || !hasRule(narrowRep, "T627") {
-		t.Errorf("late_narrow_exc: expected T626 clear and T627 match on late check")
+	if hasRule(narrowRep, "T626") {
+		t.Errorf("late_narrow_exc: expected T626 clear on late check")
 	}
 
 	// Control B: single call only -> T626 clears on decisive competing_failure.
@@ -1124,7 +938,7 @@ func TestFM02LateQualifyingCheckWithManyIrrelevantChecks(t *testing.T) {
 	if lastSingle.BudgetExhausted || lastSingle.Truth != query.False || lastSingle.Decisive == nil || lastSingle.Decisive.Op != "exists" {
 		t.Errorf("late_single_call: expected late binding Truth=False with decisive exists, got %+v", lastSingle)
 	}
-	if hasRule(singleRep, "T626") || hasRule(singleRep, "T627") {
-		t.Errorf("late_single_call: expected both T626 and T627 to clear")
+	if hasRule(singleRep, "T626") {
+		t.Errorf("late_single_call: expected T626 to clear")
 	}
 }

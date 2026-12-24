@@ -106,6 +106,7 @@ type Gap struct {
 	At      syntax.Node
 	Missing resolve.Identity
 	Reason  string
+	Rows    bool // only test-case row/parameter binding is unknown, not body control flow
 	Values  bool // only values are open: nothing hides a check or ends the test
 	Call    bool // At is a call of the test. Only who cannot follow it does not know what it does
 }
@@ -115,4 +116,9 @@ type Gap struct {
 type Unclassified struct {
 	Declaration, At syntax.Node
 	Missing         resolve.Identity
+	Named           bool // it has the name that a runner looks for
 }
+
+// Settled reports whether the declaration is taken for no test all the same. The
+// name on it is known to come from outside, and nothing else speaks for a test.
+func (u Unclassified) Settled() bool { return u.Missing.Outcome != resolve.Unknown && !u.Named }

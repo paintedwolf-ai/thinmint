@@ -6,10 +6,11 @@ import (
 
 func TestTF09DoubleClaims(t *testing.T) {
 	cases := []struct {
-		name  string
-		rule  string
-		files map[string]string
-		want  bool
+		name        string
+		rule        string
+		files       map[string]string
+		want        bool
+		unsupported []string
 	}{
 		{
 			name: "T608 unconfigured MagicMock call",
@@ -63,38 +64,6 @@ func TestTF09DoubleClaims(t *testing.T) {
 			want: false,
 		},
 		{
-			name: "T610 python ANY wildcards only",
-			rule: "T610",
-			files: map[string]string{
-				"test_w.py": "from unittest.mock import MagicMock, ANY\n\ndef test_any():\n    store = MagicMock()\n    store.put('a', 1)\n    store.put.assert_called_once_with(ANY, ANY)\n",
-			},
-			want: true,
-		},
-		{
-			name: "T610 python one concrete arg clears",
-			rule: "T610",
-			files: map[string]string{
-				"test_w.py": "from unittest.mock import MagicMock, ANY\n\ndef test_concrete():\n    store = MagicMock()\n    store.put('a', 1)\n    store.put.assert_called_once_with(ANY, 1)\n",
-			},
-			want: false,
-		},
-		{
-			name: "T610 ts expect.anything() only",
-			rule: "T610",
-			files: map[string]string{
-				"w.test.ts": "test('wild', () => {\n  const fn = jest.fn();\n  fn(1);\n  expect(fn).toHaveBeenCalledWith(expect.anything());\n});\n",
-			},
-			want: true,
-		},
-		{
-			name: "T610 ts concrete arg clears",
-			rule: "T610",
-			files: map[string]string{
-				"w.test.ts": "test('concrete', () => {\n  const fn = jest.fn();\n  fn(1);\n  expect(fn).toHaveBeenCalledWith(1);\n});\n",
-			},
-			want: false,
-		},
-		{
 			name: "T608 python Mock with side_effect and call_count clears",
 			rule: "T608",
 			files: map[string]string{
@@ -125,6 +94,16 @@ func TestTF09DoubleClaims(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			r := lossScan(t, nil, tc.files)
+			requireUnsupportedSurfaces(t, r.Run.Unsupported, tc.unsupported...)
+			if len(tc.unsupported) > 0 {
+				if r.Run.Tests != 0 || hasRule(r, tc.rule) {
+					t.Fatalf("unsupported surface unexpectedly analyzed tests=%d rule=%s", r.Run.Tests, tc.rule)
+				}
+				return
+			}
+			if r.Run.Tests == 0 {
+				t.Fatalf("supported surface discovered 0 tests (warnings=%v)", r.Run.Warnings)
+			}
 			if got := hasRule(r, tc.rule); got != tc.want {
 				t.Fatalf("hasRule(%s) = %v, want %v (groups=%d, warnings=%v)", tc.rule, got, tc.want, len(r.Groups), r.Run.Warnings)
 			}

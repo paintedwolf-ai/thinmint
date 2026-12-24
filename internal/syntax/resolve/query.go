@@ -15,7 +15,15 @@ func unknown(reason string, candidates ...syntax.Node) Identity {
 // Identity resolves a name, a member, a type, a call by its callee, or an
 // annotation by its value. A name that a declaration, pattern or import gives
 // resolves too.
-func (p *Program) Identity(n syntax.Node) Identity { return p.query().identity(n) }
+func (p *Program) Identity(n syntax.Node) Identity {
+	if !n.Valid() {
+		return unknown("nothing is written here")
+	}
+	if got, ok := p.answers.Load(ask{n, false}); ok {
+		return got.(final).id
+	}
+	return p.query().identity(n)
+}
 
 func (q *query) resolve(n syntax.Node) Identity {
 	f := q.fileOf(n)

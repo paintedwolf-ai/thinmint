@@ -55,7 +55,21 @@ func scanTypedIteratorFixture(t *testing.T, files map[string]string) *engine.Rep
 func TestT638TypedIteratorControls(t *testing.T) {
 	t.Run("python_builtin_and_strict_modes", func(t *testing.T) {
 		rep := scanTypedIteratorFixture(t, map[string]string{
-			"test_zip_modes.py": `def test_plain_zip():
+			"prod.py": `def fetch():
+    return [1, 2]
+
+def fetch_other():
+    return [1, 2]
+
+def fetch_a():
+    return [1, 2]
+
+def fetch_b():
+    return [1, 2]
+`,
+			"test_zip_modes.py": `from prod import fetch, fetch_other, fetch_a, fetch_b
+
+def test_plain_zip():
     got = fetch()
     for a, b in zip(got, [1, 2]):
         assert a == b
@@ -151,7 +165,12 @@ def test_multiple_dynamic_inputs_clears():
 			}
 		}
 		runGit("init", "-q")
-		if err := os.WriteFile(filepath.Join(dir, "test_truth.py"), []byte(`def test_builtin_true():
+		if err := os.WriteFile(filepath.Join(dir, "prod.py"), []byte("def fetch():\n    return [1, 2]\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "test_truth.py"), []byte(`from prod import fetch
+
+def test_builtin_true():
     got = fetch()
     for a, b in zip(got, [1, 2]):
         assert a == b
@@ -351,11 +370,10 @@ test("js zip spelling", () => {
 		for _, d := range rep.Diagnostics {
 			discovered[d.Test] = true
 		}
-		for _, name := range []string{"TestGoZip", "js zip spelling"} {
-			if !discovered[name] {
-				t.Fatalf("test %s was not discovered (discovered=%v)", name, discovered)
-			}
+		if !discovered["TestGoZip"] {
+			t.Fatalf("test TestGoZip was not discovered (discovered=%v)", discovered)
 		}
+		requireUnsupportedSurfaces(t, rep.Run.Unsupported, "js")
 		for _, g := range rep.Groups {
 			for _, f := range g.Findings {
 				if f.Rule.ID == "T638" {

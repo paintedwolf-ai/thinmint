@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"runtime/debug"
 	"slices"
@@ -14,8 +15,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/cli"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
-	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -40,10 +40,16 @@ func (e gateError) Error() string {
 	return fmt.Sprintf("gate failed: %d unacknowledged cannot_fail finding(s)", e.count)
 }
 
+type scannerError struct{ count int }
+
+func (e scannerError) Error() string {
+	return fmt.Sprintf("thinmint failed in %d file(s), so the report is incomplete", e.count)
+}
+
 type unanalyzedError struct{ count int }
 
 func (e unanalyzedError) Error() string {
-	return fmt.Sprintf("gate incomplete: %d named path(s) not analyzed", e.count)
+	return fmt.Sprintf("gate incomplete: %d path(s) not analyzed", e.count)
 }
 
 func main() {
@@ -102,7 +108,7 @@ func run(args []string) error {
 		return err
 	}
 	rest := fs.Args()
-	conventions, err := frameworks.Load(*tables)
+	conventions, err := frameworks.Extended(*tables)
 	if err != nil {
 		return err
 	}
@@ -160,11 +166,18 @@ func run(args []string) error {
 		if !spec.SupportsFormat(*format) {
 			return fmt.Errorf("invalid format")
 		}
-		switch *format {
-		case "text":
-			fmt.Print(graph.DescribeLanguages(conventions))
-		case "markdown":
-			fmt.Print(graph.CapabilityMatrixMarkdown(conventions))
+		plan, err := compile("", false)
+		if err != nil {
+			return err
+		}
+		support, err := engine.MeasureSupport(plan, conventions)
+		if err != nil {
+			return err
+		}
+		if *format == "markdown" {
+			fmt.Print(support.Markdown())
+		} else {
+			fmt.Print(support.Text())
 		}
 		return nil
 	}
@@ -188,13 +201,21 @@ func run(args []string) error {
 				return errors.New(usage)
 			}
 		}
-		switch order {
-		case "entity":
-			fmt.Print(engine.Registry().Reference())
-		case "question":
-			fmt.Print(engine.Registry().ReferenceByQuestion())
-		default:
+		if order != "entity" && order != "question" {
 			return fmt.Errorf("invalid --by value %q (expected entity or question)", order)
+		}
+		plan, err := compile("", false)
+		if err != nil {
+			return err
+		}
+		rep, err := engine.TestRuleExamples(plan, o)
+		if err != nil {
+			return err
+		}
+		if order == "entity" {
+			fmt.Print(engine.Registry().Reference(rep.Facts))
+		} else {
+			fmt.Print(engine.Registry().ReferenceByQuestion(rep.Facts))
 		}
 		return nil
 	}
@@ -231,6 +252,13 @@ func run(args []string) error {
 			_ = json.NewEncoder(os.Stdout).Encode(rep)
 		} else {
 			fmt.Printf("%d/%d rule examples passed\n", rep.Passed, rep.Total)
+			waiting := 0
+			for _, n := range rep.Waiting {
+				waiting += n
+			}
+			if waiting > 0 {
+				fmt.Printf("%d wait for a language that is not supported yet\n", waiting)
+			}
 			for _, f := range rep.Failures {
 				fmt.Fprintf(os.Stderr, "FAIL %s/%s (%s): expect %s, got %s %s\n", f.RuleID, f.Example, f.Surface, f.Expect, f.Got, f.Detail)
 			}
@@ -348,15 +376,24 @@ func run(args []string) error {
 		r.Run.Warnings = append(r.Run.Warnings, problem)
 		fmt.Fprintln(os.Stderr, "thinmint:", terminal(problem))
 	}
+	for _, u := range r.Run.Errors {
+		fmt.Fprintln(os.Stderr, "thinmint:", terminal(u.ScannerError()))
+	}
 	for _, u := range r.Run.UnanalyzedPaths {
 		fmt.Fprintln(os.Stderr, "thinmint:", terminal(u.String()))
 	}
 	if len(r.Run.WithoutTests) > 0 {
 		fmt.Fprintln(os.Stderr, "thinmint: nothing to analyze:", terminal(strings.Join(r.Run.WithoutTests, ", ")))
+	} else if *format != "markdown" && r.Run.Tests == 0 && len(r.Run.Errors) == 0 && len(r.Run.UnanalyzedPaths) == 0 {
+		fmt.Fprintln(os.Stderr, "thinmint: no supported tests selected")
+		for _, line := range r.Run.NotSupported() {
+			fmt.Fprintln(os.Stderr, "thinmint:", terminal(line))
+		}
+	}
+	if n := len(r.Run.PossibleTests); n > 0 {
+		fmt.Fprintf(os.Stderr, "thinmint: incomplete: %d files may hold tests that were not recognized\n", n)
 	}
 	enc := json.NewEncoder(os.Stdout)
-	fmt.Fprintf(os.Stderr, "%d files, %d tests, %d checks, %d unresolved tests, %d warnings%s, showing %d groups\n",
-		r.Run.Files, r.Run.Tests, r.Run.Checks, r.Run.Unresolved, len(r.Run.Warnings), engine.FormatAckSummary(r.Run.Acknowledged), len(r.Groups))
 	switch *format {
 	case "json":
 		b := r.Breakdown()
@@ -395,7 +432,16 @@ func run(args []string) error {
 		}
 		return gateError{count: len(gated)}
 	}
-	if n := len(r.Run.UnanalyzedPaths); *gate && n > 0 {
+	return incomplete(&r.Run, *gate)
+}
+
+// incomplete is the error of a scan that did not find a reason to fail the gate
+// and left something out. A failure of thinmint counts without a gate too.
+func incomplete(r *engine.Run, gate bool) error {
+	if n := len(r.Errors); n > 0 {
+		return scannerError{count: n}
+	}
+	if n := len(r.UnanalyzedPaths); gate && n > 0 {
 		return unanalyzedError{count: n}
 	}
 	return nil
@@ -418,26 +464,55 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 			for _, extra := range f.Additional {
 				shown[extra.ID] = true
 			}
-			claimLabel := f.Rule.Claim
-			if gated[f.ID] {
-				claimLabel += ", gate"
+			loc := ""
+			if f.Span.Path != "" && f.Span.Line > 0 {
+				loc = fmt.Sprintf(" %s:%d", terminal(f.Span.Path), f.Span.Line)
 			}
-			fmt.Fprintf(w, "  %s %s (%s) · %s\n    %s\n", f.Rule.ID, terminal(f.Rule.Title), claimLabel, terminal(strings.Join(strings.Fields(f.Evidence), " ")), f.ID)
-			if f.Witness != nil && f.Witness.Value != f.Evidence {
-				fmt.Fprintf(w, "    %s %q\n", f.Witness.Type, f.Witness.Value)
+			tag := ""
+			switch {
+			case explain && gated[f.ID]:
+				tag = fmt.Sprintf(" (%s, gate)", f.Rule.Claim)
+			case explain:
+				tag = fmt.Sprintf(" (%s)", f.Rule.Claim)
+			case gated[f.ID]:
+				tag = " (gate)"
+			}
+			fmt.Fprintf(w, "  %s%s %s%s · %s\n", f.Rule.ID, loc, terminal(f.Rule.Title), tag, terminal(strings.Join(strings.Fields(f.Evidence), " ")))
+			if explain {
+				fmt.Fprintf(w, "    %s\n", f.ID)
+			}
+			if f.Witness != nil && f.Witness.Value != "" && f.Witness.Value != f.Evidence {
+				if explain {
+					fmt.Fprintf(w, "    %s %q\n", f.Witness.Type, f.Witness.Value)
+				} else if f.Witness.Type != "source_span" {
+					fmt.Fprintf(w, "    example: %s\n", terminal(f.Witness.Value))
+				}
 			}
 			for _, extra := range f.Additional {
-				fmt.Fprintf(w, "    %s %s:%d · %s\n", terminal(extra.Rule.ID), terminal(extra.Span.Path), extra.Span.Line, extra.ID)
-			}
-			if f.Witness != nil && len(f.Witness.AssumedCalls) > 0 {
-				parts := make([]string, len(f.Witness.AssumedCalls))
-				for i, call := range f.Witness.AssumedCalls {
-					parts[i] = fmt.Sprintf("%s (%s:%d)", terminal(strings.Join(strings.Fields(call.Name), " ")), terminal(call.Span.Path), call.Span.Line)
+				if explain {
+					fmt.Fprintf(w, "    %s %s:%d · %s\n", terminal(extra.Rule.ID), terminal(extra.Span.Path), extra.Span.Line, extra.ID)
+				} else {
+					fmt.Fprintf(w, "    %s %s:%d\n", terminal(extra.Rule.ID), terminal(extra.Span.Path), extra.Span.Line)
 				}
-				fmt.Fprintf(w, "    assumes returns: %s\n", strings.Join(parts, ", "))
 			}
-			for _, a := range f.Assumed {
-				fmt.Fprintf(w, "    assumes: %s: %s (%s:%d)\n", terminal(a.Reason), terminal(a.Name), terminal(a.Span.Path), a.Span.Line)
+			if explain {
+				type lineKey struct {
+					path string
+					line int
+				}
+				counts := make(map[lineKey]int, len(f.Assumed))
+				for _, a := range f.Assumed {
+					counts[lineKey{a.Span.Path, a.Span.Line}]++
+				}
+				for _, a := range f.Assumed {
+					loc := fmt.Sprintf("%s:%d", terminal(a.Span.Path), a.Span.Line)
+					if counts[lineKey{a.Span.Path, a.Span.Line}] > 1 && a.Span.Column > 0 {
+						loc = fmt.Sprintf("%s:%d:%d", terminal(a.Span.Path), a.Span.Line, a.Span.Column)
+					}
+					fmt.Fprintf(w, "    assumes: %s: %s (%s)\n", terminal(a.Reason), terminal(a.Name), loc)
+				}
+			} else if len(f.Assumed) > 0 {
+				fmt.Fprintf(w, "    relies on assumptions — run: thinmint explain %s\n", f.ID)
 			}
 			if f.Witness != nil && f.Witness.Assumptions != "" {
 				if f.Witness.Assumptions == "Scope limited to the matched graph relations." && f.Rule.Risk != "" {
@@ -463,8 +538,10 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 				}
 			}
 		}
-		for _, reason := range g.Reasons {
-			fmt.Fprintln(w, "   ", terminal(reason))
+		if explain {
+			for _, reason := range g.Reasons {
+				fmt.Fprintln(w, "   ", terminal(reason))
+			}
 		}
 	}
 	if len(gated) > 0 {
@@ -505,12 +582,8 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 		}
 		fmt.Fprintf(w, "Added acknowledgements (%d): %s\n", len(ids), terminal(strings.Join(ids, ", ")))
 	}
-	if r.Run.Unresolved > 0 {
-		line := fmt.Sprintf("Not analyzed: %d of %d tests.", r.Run.Unresolved, r.Run.Tests)
-		if top := topUnknownCauses(r.Run.Unknowns.Causes, 3); top != "" {
-			line += " Top causes: " + top + "."
-		}
-		fmt.Fprintln(w, line)
+	for _, line := range r.Run.Cuts() {
+		fmt.Fprintln(w, terminal(line)+".")
 	}
 	if r.Run.Base == "" && r.Run.UncommittedTestChanges {
 		fmt.Fprintln(w, "Tip: uncommitted test changes detected; run with --changed HEAD to scope the scan.")
@@ -557,40 +630,26 @@ func init() {
 // describeFrameworks lists each loaded table with its bindings and names.
 func describeFrameworks(s *frameworks.Set) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%d tables, digest %s\n", len(s.Tables), s.Digest())
-	for _, t := range s.Tables {
-		fmt.Fprintf(&b, "\n%s (%s) from %s\n", t.Framework, strings.Join(t.Surfaces, ", "), t.Source)
-		for _, bind := range t.Bindings {
-			fmt.Fprintf(&b, "  bound by %s %s", bind.Kind, bind.Value)
-			if bind.Export != "" {
-				fmt.Fprintf(&b, ", export %s as %s", bind.Export, bind.Role)
+	fmt.Fprintf(&b, "%d tables, digest %s\n", len(s.Tables()), s.Digest())
+	for _, t := range s.Tables() {
+		fmt.Fprintf(&b, "\n%s (%s)\n", t.Framework, strings.Join(t.Surfaces, ", "))
+		for _, name := range slices.Sorted(maps.Keys(t.Checks)) {
+			for _, r := range t.Checks[name] {
+				fmt.Fprintf(&b, "  %s: %s\n", name, strings.TrimSpace(r.Effect+" "+string(r.Kind)))
 			}
-			if bind.Fatal {
-				b.WriteString(", fatal")
-			}
-			b.WriteString("\n")
 		}
-		names := make([]string, 0, len(t.Names))
-		for name := range t.Names {
-			names = append(names, name)
-		}
-		slices.Sort(names)
-		for _, name := range names {
-			e := t.Names[name]
-			detail := e.Effect
-			if e.Kind != "" {
-				detail += " " + e.Kind
-			}
-			if e.Registration != "" {
-				detail += " " + e.Registration
-			}
-			fmt.Fprintf(&b, "  %s: %s\n", name, detail)
-		}
-		if t.Unlisted != nil {
-			fmt.Fprintf(&b, "  other names: %s %s\n", t.Unlisted.Effect, t.Unlisted.Kind)
+		for _, name := range slices.Sorted(maps.Keys(t.Lifecycle)) {
+			fmt.Fprintf(&b, "  %s: lifecycle\n", name)
 		}
 	}
 	return b.String()
+}
+
+func callOf(u engine.UnknownEntry) string {
+	if u.Call == "" {
+		return ""
+	}
+	return " " + terminal(u.Call)
 }
 
 func writeFactReport(w io.Writer, rep *engine.FactReport) {
@@ -601,7 +660,7 @@ func writeFactReport(w io.Writer, rep *engine.FactReport) {
 			fmt.Fprintf(w, "  truncated: %s\n", strings.Join(e.TruncatedFacts, ", "))
 		}
 		for _, u := range e.Unknowns {
-			fmt.Fprintf(w, "  unknown: %s (%s, %s:%d)\n", terminal(u.Reason), u.Extent, terminal(u.Span.Path), u.Span.Line)
+			fmt.Fprintf(w, "  unknown:%s %s (%s, %s:%d)\n", callOf(u), terminal(u.Reason), u.Extent, terminal(u.Span.Path), u.Span.Line)
 		}
 		for _, f := range e.Facts {
 			if f.Arg != "" {
@@ -621,7 +680,7 @@ func writeFactReport(w io.Writer, rep *engine.FactReport) {
 		fmt.Fprintln(w, "\nUnknowns:")
 		for _, u := range rep.Unknowns {
 			if u.Extent != "" {
-				fmt.Fprintf(w, "  %s:%d [%s] %s\n", terminal(u.Span.Path), u.Span.Line, u.Extent, terminal(u.Reason))
+				fmt.Fprintf(w, "  %s:%d [%s]%s %s\n", terminal(u.Span.Path), u.Span.Line, u.Extent, callOf(u), terminal(u.Reason))
 			} else {
 				fmt.Fprintf(w, "  %s:%d %s\n", terminal(u.Span.Path), u.Span.Line, terminal(u.Reason))
 			}
@@ -708,14 +767,10 @@ func writeWhyNot(w io.Writer, rep *engine.WhyNotReport) {
 	if len(rep.Unknowns) > 0 {
 		fmt.Fprintln(w, "  unknowns:")
 		for _, u := range rep.Unknowns {
-			call := ""
-			if u.Call != "" {
-				call = " " + terminal(u.Call)
-			}
 			if u.Extent != "" {
-				fmt.Fprintf(w, "    %s:%d [%s]%s %s\n", terminal(u.Span.Path), u.Span.Line, u.Extent, call, terminal(u.Reason))
+				fmt.Fprintf(w, "    %s:%d [%s]%s %s\n", terminal(u.Span.Path), u.Span.Line, u.Extent, callOf(u), terminal(u.Reason))
 			} else {
-				fmt.Fprintf(w, "    %s:%d%s %s\n", terminal(u.Span.Path), u.Span.Line, call, terminal(u.Reason))
+				fmt.Fprintf(w, "    %s:%d%s %s\n", terminal(u.Span.Path), u.Span.Line, callOf(u), terminal(u.Reason))
 			}
 		}
 	}

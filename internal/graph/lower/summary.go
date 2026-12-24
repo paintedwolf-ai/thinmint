@@ -14,6 +14,7 @@ import (
 // summary is what calling a function can do, whatever it is given. It is made
 // once for each function and used at every call.
 type summary struct {
+	recovery  recovery
 	acts      verdict // it checks, or ends or skips the test
 	callsBack bool    // it calls or hands on a parameter
 	total     bool    // it always completes
@@ -63,7 +64,7 @@ type summarized struct {
 	runner string
 }
 
-func (w *walker) summary(fn syntax.Node) *summary {
+func (w *state) summary(fn syntax.Node) *summary {
 	if !fn.Valid() {
 		return &summary{acts: perhaps, hides: true}
 	}
@@ -76,17 +77,19 @@ func (w *walker) summary(fn syntax.Node) *summary {
 // summarizer makes the summary of one function.
 type summarizer struct {
 	*Lowerer
-	rules   *language.Rules
-	runners []string
-	fn      syntax.Node // the function, or other code that is read like one
-	sources map[resolve.Binding][]origin
-	within  *summarizer // the function whose call led here
-	depth   int
-	cyclic  bool
-	partial map[syntax.Node]*summary // functions read inside a cycle, for one question
-	at      syntax.Node              // what is being read
-	unsure  bool                     // whether what is marked changes
-	out     *summary
+	rules      *language.Rules
+	runners    []string
+	fn         syntax.Node // the function, or other code that is read like one
+	sources    map[resolve.Binding][]origin
+	visited    map[visitedVar]bool
+	seenWrites map[resolve.Binding]bool
+	within     *summarizer // the function whose call led here
+	depth      int
+	cyclic     bool
+	partial    map[syntax.Node]*summary // functions read inside a cycle, for one question
+	at         syntax.Node              // what is being read
+	unsure     bool                     // whether what is marked changes
+	out        *summary
 }
 
 func (b *summarizer) summarize(fn syntax.Node) *summary {
@@ -127,6 +130,12 @@ func (b *summarizer) read() {
 		b.unclear()
 		return
 	}
+	for _, a := range b.fn.All(syntax.PartAnnotations) {
+		if id := b.Identity(a.One(syntax.PartValue)); id.Outcome != resolve.Definite || id.Decl.Kind() != syntax.Class {
+			b.unclear()
+			break
+		}
+	}
 	for _, p := range b.fn.All(syntax.PartParameters) {
 		b.visit(p)
 	}
@@ -136,9 +145,23 @@ func (b *summarizer) read() {
 	// What is written in a member or an item is noted with the value that has it.
 	for _, w := range b.Touches(b.fn).Writes {
 		if !within(w.Scope, b.fn) {
-			b.out.writes = append(b.out.writes, w)
+			b.addWrite(w)
 		}
 	}
+}
+
+// addWrite records a binding written by b.fn without duplicates. Call-time
+// lowering resolves each binding against active frames so inactive locals of
+// unrelated functions are skipped while live caller aliases are preserved.
+func (b *summarizer) addWrite(w resolve.Binding) {
+	if b.seenWrites[w] {
+		return
+	}
+	if b.seenWrites == nil {
+		b.seenWrites = map[resolve.Binding]bool{}
+	}
+	b.seenWrites[w] = true
+	b.out.writes = append(b.out.writes, w)
 }
 
 // unclear leaves open what the code does and what it changes.
@@ -154,6 +177,9 @@ func (b *summarizer) include(s *summary) {
 	b.out.throws, b.out.open = b.out.throws || s.throws, b.out.open || s.open
 	b.out.deep = b.out.deep || s.deep
 	b.out.relies.Add(s.relies.Items()...)
+	if s.recovery != noRecovery && b.out.recovery == noRecovery {
+		b.out.recovery = nestedRecovery
+	}
 }
 
 func (b *summarizer) visit(n syntax.Node) {
@@ -243,7 +269,14 @@ func (b *summarizer) call(n syntax.Node) {
 		s := b.summarize(fn)
 		b.at = n
 		b.include(s)
-		b.out.writes = append(b.out.writes, s.writes...)
+		if parent := n.Parent(); s.recovery == localRecovery && parent.Valid() && parent.Kind() == syntax.Defer {
+			b.out.recovery = localRecovery
+		}
+		for _, w := range s.writes {
+			if !within(w.Scope, b.fn) {
+				b.addWrite(w)
+			}
+		}
 		if len(fns) > 1 || !complete {
 			b.possibly(func() { b.handed(s, fn, callee, n.All(syntax.PartArguments)) })
 		} else {
@@ -267,14 +300,61 @@ func (b *summarizer) row(e checks.Expression) {
 		b.unclear()
 	}
 	for _, s := range e.Steps {
-		if s.Row.Effect == "failure" && s.Row.Failure == "throw" && b.production(b.fn) {
-			b.out.throws = true // what production code throws is no failure that a test states
+		if s.Row.Failure == "throw" && b.production(b.fn) {
+			switch s.Row.Effect {
+			case "failure":
+				b.out.throws = true // what production code throws is no failure that a test states
+				continue
+			case "check":
+				if holds, known := b.constantCheck(s); known && holds {
+					continue // a proved-true production assertion cannot throw
+				}
+				b.out.throws = true
+				continue
+			}
+		}
+		if s.Row.Effect == "protects" {
+			b.out.others = true
+			b.out.callsBack = b.out.callsBack || b.usesParameter(s.At)
+			continue
+		}
+		if b.production(b.fn) {
+			switch s.Row.Effect {
+			case "recovers":
+				b.out.recovery = localRecovery
+				b.undecided()
+				continue
+			case "resource", "resource_factory":
+				b.out.others = true
+				continue
+			case "scoped_state":
+				if s.Row.ProcessState {
+					b.out.others = true
+					continue
+				}
+			}
+		}
+		if s.Row.MayFail {
+			b.out.others = true
 			continue
 		}
 		if !harmless(s.Row) {
 			b.out.acts, b.out.others = yes, true
 		}
 	}
+}
+
+// constantCheck reports whether a truthy/falsy check step has a statically
+// immutable boolean subject.
+func (b *summarizer) constantCheck(s checks.Step) (holds, known bool) {
+	if (s.Kind != frameworks.Truthy && s.Kind != frameworks.Falsy) || s.Negated || s.Subject.View != "" {
+		return false, false
+	}
+	val, ok := b.immutableBool(s.Subject.Node)
+	if !ok {
+		return false, false
+	}
+	return val == (s.Kind == frameworks.Truthy), true
 }
 
 // harmless says that a row describes an effect that no test fails or ends by.

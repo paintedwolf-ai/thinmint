@@ -1,0 +1,31 @@
+package syntax
+
+import (
+	"math"
+	"strconv"
+	"strings"
+)
+
+// csharpNumber gives 1u and 1L the wider type of the language if the value needs it.
+func csharpNumber(l literal) ([]piece, bool) {
+	text := strings.ToLower(strings.ReplaceAll(l.text, "_", ""))
+	if t, ok := strings.CutSuffix(text, "m"); ok {
+		if !strings.ContainsAny(t, ".e") {
+			t += ".0" // or a leading zero is a base
+		}
+		p, ok := goNumber(literal{text: t})
+		p[0].number, p[0].typ = "decimal", "System.Decimal"
+		return p, ok
+	}
+	if t, ok := strings.CutSuffix(text, "lu"); ok {
+		text = t + "ul"
+	}
+	p, ok := cNumber(text, false, map[string]string{"l": "System.Int64", "u": "System.UInt32", "ul": "System.UInt64", "f": "System.Single", "d": "System.Double"})
+	v, err := strconv.ParseUint(p[0].text, 10, 64)
+	if err == nil && (p[0].typ == "System.UInt32" && v > math.MaxUint32 || p[0].typ == "System.Int64" && v > math.MaxInt64) {
+		p[0].typ = "System.UInt64"
+	}
+	return p, ok
+}
+
+func csharpCharacter(l literal) ([]piece, bool) { return character(l, csharpEscapes) }

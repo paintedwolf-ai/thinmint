@@ -153,6 +153,9 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 	l.facts.Element = l.keep(&graph.Value{Span: l.span(l.n), Kind: "member", Name: "item", Args: []*graph.Value{guard}, Deps: []*graph.Value{guard}})
 	if guard != nil {
 		l.someOf[l.facts.Element] = guard
+		if elem := l.about[guard].element; elem.Valid() {
+			l.typed(l.facts.Element, elem)
+		}
 	}
 	if items := l.items(guard); len(items) == 1 {
 		l.facts.Element = items[0]
@@ -353,7 +356,10 @@ func (l *looping) carried() {
 	does := l.codeOf(l.n)
 	seen := map[*slot]bool{}
 	for _, b := range slices.Concat(l.writes(), does.writes) {
-		s := l.slotOf(b)
+		s := l.liveSlotOf(b)
+		if s == nil {
+			continue
+		}
 		before := l.now.env.get(s)
 		if before == nil || seen[s] {
 			continue

@@ -3,14 +3,14 @@
 // enumerates X nodes. T is a type variable scoped to one fact invocation.
 package query
 
+import "fmt"
+
 // FactMeta documents a registered fact for rule authors and invariants.
 type FactMeta struct {
 	Class       string // "primitive", "derivable", or "replay"
 	Question    string
 	Description string
 	UnknownWhen string
-	Capability  string
-	Surfaces    []string
 }
 
 type Registry struct {
@@ -93,11 +93,45 @@ type Match struct {
 	Subject *Node
 	Proof   []Step
 }
+
+// Gap is what left a rule without an answer: a fact, a guard, a reference that
+// is not complete, or a limit.
+type Gap struct{ Rule, Name string }
+
 type Result struct {
-	Matches     []Match
-	Unknown     int
-	Bounded     bool
-	Diagnostics []string
+	Matches []Match
+	Unknown int
+	Open    []Gap // what is behind Unknown, each once
+	Cuts    []Cut
+}
+
+// Limit is a bound that ends work before it is done.
+type Limit string
+
+const (
+	TupleBudget  Limit = "tuple budget exhausted"
+	ProofBudget  Limit = "proof replay budget exhausted"
+	ProofReplay  Limit = "proof replay failed"
+	ProofDisplay Limit = "proof display limit reached"
+	WitnessLimit Limit = "witness limit"
+)
+
+// Cut says that a limit ended work, and on which rule if it was one rule.
+type Cut struct {
+	Rule    string
+	Limit   Limit
+	Omitted int // witnesses that a finding does not show
+}
+
+func (c Cut) String() string {
+	s := string(c.Limit)
+	if c.Limit == WitnessLimit {
+		s = fmt.Sprintf("%d additional witnesses omitted", c.Omitted)
+	}
+	if c.Rule != "" {
+		s = c.Rule + ": " + s
+	}
+	return s
 }
 
 type Plan struct {

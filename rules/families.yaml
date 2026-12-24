@@ -662,66 +662,6 @@ rules:
             $this->assertGreaterThan(2, Calc::bump(2));
           }
         }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: Tests/ShopTests/FamTests.swift:4
-    witness_type: "number"
-    witness_value: "2"
-    files:
-      Sources/Shop/Calc.swift: |
-        public enum Calc {
-          public static func bump(_ n: Int) -> Int { return n + 1 }
-        }
-      Tests/ShopTests/FamTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class FamTests: XCTestCase {
-          func testA() {
-            XCTAssertLessThan(Calc.bump(1), 3)
-          }
-          func testB() {
-            XCTAssertGreaterThan(Calc.bump(2), 1)
-          }
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      Sources/Shop/Calc.swift: |
-        public enum Calc {
-          public static func bump(_ n: Int) -> Int { return n + 1 }
-        }
-      Tests/ShopTests/FamTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class FamTests: XCTestCase {
-          func testA() {
-            XCTAssertEqual(Calc.bump(1), 2)
-          }
-          func testB() {
-            XCTAssertEqual(Calc.bump(2), 3)
-          }
-        }
-  - name: swift_unknown
-    surface: swift
-    expect: unknown
-    files:
-      Sources/Shop/Calc.swift: |
-        public enum Calc {
-          public static func bump(_ n: Int) -> Int { return n + 1 }
-        }
-      Tests/ShopTests/FamTests.swift: |
-        import XCTest
-        @testable import Shop
-        final class FamTests: XCTestCase {
-          func testA() {
-            XCTAssertLessThan(Calc.bump(1), 3)
-          }
-          func testB() {
-            XCTAssertGreaterThan(Calc.bump(2), 2)
-          }
-        }
   - name: cpp_match
     surface: cpp
     expect: match
@@ -1304,43 +1244,6 @@ rules:
             foreach ([['a', 'A'], ['b', 'B']] as $pair) {
               $this->assertEquals($pair[1], pick($pair[0]));
             }
-          }
-        }
-  - name: swift_match
-    surface: swift
-    expect: match
-    span: AnswerTests.swift:4
-    witness_type: "member"
-    witness_value: "one fixed member of allowed()"
-    files:
-      AnswerTests.swift: |
-        import Testing
-        @Test func answer() {
-          let set = allowed()
-          for x in items() {
-            let y = pick(x)
-            #expect(set.contains(y))
-          }
-        }
-  - name: swift_control
-    surface: swift
-    expect: clear
-    files:
-      AnswerTests.swift: |
-        import Testing
-        @Test func answer() {
-          #expect(pick("a") == "A")
-          #expect(pick("b") == "B")
-        }
-  - name: swift_distinct_inputs_unknown
-    surface: swift
-    expect: unknown
-    files:
-      AnswerTests.swift: |
-        import Testing
-        @Test func answer() {
-          for (inp, want) in [("a", "A"), ("b", "B")] {
-            #expect(pick(inp) == want)
           }
         }
   - name: cpp_match

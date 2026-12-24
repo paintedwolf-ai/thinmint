@@ -8,7 +8,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-func TestRM01CatalogClaimClassesAndRetirements(t *testing.T) {
+func TestCatalogClaimClassesAndWitnesses(t *testing.T) {
 	plan := bundledPlanForTests(t)
 	byID := map[string]string{}
 	witnessByID := map[string]string{}
@@ -22,18 +22,12 @@ func TestRM01CatalogClaimClassesAndRetirements(t *testing.T) {
 		byID[r.ID] = r.Claim
 		witnessByID[r.ID] = r.Witness
 	}
-	for _, retired := range []string{"T101", "T103", "T201", "T202", "T302", "T410", "T629", "T641", "T691"} {
-		if _, ok := byID[retired]; ok {
-			t.Errorf("retired rule %s still present in bundled catalog", retired)
-		}
-	}
-	wantRepaired := map[string][2]string{
+	wantClaims := map[string][2]string{
 		"T307": {"admits", "typed_value"},
 		"T624": {"admits", "feasible_path"},
 		"T625": {"admits", "paired_slice"},
-		"T628": {"admits", "feasible_path"},
 	}
-	for id, want := range wantRepaired {
+	for id, want := range wantClaims {
 		if byID[id] != want[0] || witnessByID[id] != want[1] {
 			t.Errorf("%s: got claim=%q witness=%q, want claim=%q witness=%q", id, byID[id], witnessByID[id], want[0], want[1])
 		}
@@ -86,7 +80,7 @@ func hasCannotFail(fs []engine.Finding) []string {
 	return ids
 }
 
-func TestRM01PairedMembershipPolarityOperandRole(t *testing.T) {
+func TestPairedMembershipPolarityOperandRole(t *testing.T) {
 	files := map[string]string{
 		"lib.py": `class ErrorTree:
     def __init__(self, contents):
@@ -128,16 +122,10 @@ def test_empty_member_in_non_text_collection_can_fail():
     items = [render(1)]
     assert "" in items
 `,
-		"polarity.test.ts": `import { expect, test } from 'vitest';
-test("negated membership can fail", () => {
-  const items = fetchItems();
-  expect(items).not.toContain("bad");
-});
-`,
 	}
 	r := scanAllRules(t, files)
-	if r.Run.Tests != 7 {
-		t.Fatalf("got %d discovered tests, want 7", r.Run.Tests)
+	if r.Run.Tests != 6 {
+		t.Fatalf("got %d discovered tests, want 6", r.Run.Tests)
 	}
 
 	// Positive and negative membership on container/ErrorTree, negated empty substring,
@@ -149,7 +137,6 @@ test("negated membership can fail", () => {
 		"test_empty_substring_negated_can_fail",
 		"test_empty_haystack_swapped_role_can_fail",
 		"test_empty_member_in_non_text_collection_can_fail",
-		"negated membership can fail",
 	} {
 		d := requireDiagnostic(t, r, name)
 		if d.Checks < 1 {
@@ -171,7 +158,7 @@ test("negated membership can fail", () => {
 	}
 }
 
-func TestRM01PairedEqualityPolarityAndMultiReturn(t *testing.T) {
+func TestPairedEqualityPolarityAndMultiReturn(t *testing.T) {
 	files := map[string]string{
 		"test_eq.py": `def test_reflexive_positive_cannot_fail():
     x = len(items)
@@ -231,111 +218,71 @@ func TestMultiReturnNotSameOrigin(t *testing.T) {
 	}
 }
 
-func TestRM01NestedExpectNotInertAndPreservesInnerCheck(t *testing.T) {
+func TestNestedExpectNotInertAndPreservesInnerCheck(t *testing.T) {
 	files := map[string]string{
-		"nested.test.ts": `import { expect, test } from 'vitest';
+		"go.mod":  "module example.test/nested\n",
+		"prod.go": "package nested\n\nfunc exists(s string) string { return s }\n",
+		"nested_test.go": `package nested
 
-function exists(p: string): boolean { return p.length > 0; }
-function recordSideEffect(v: boolean): void {}
+import (
+	"strings"
+	"testing"
+)
 
-test("bare expect is inert", () => {
-  expect(exists("a"));
-});
-
-test("nested expect preserves inner check", () => {
-  expect(expect(exists("a")).toBe(false));
-});
-
-test("nested expect preserves additional argument evaluation", () => {
-  expect(expect(exists("a")).toBe(false), recordSideEffect(true));
-});
-
-test("shadowed expect is not treated as inert framework builder", () => {
-  const expect = (v: unknown, extra?: unknown) => recordSideEffect(Boolean(v) || Boolean(extra));
-  expect(exists("a"), true);
-});
-`,
-		"AssertThatTest.java": `import org.junit.jupiter.api.Test;
-import static org.assertj.core.api.Assertions.assertThat;
-
-class AssertThatTest {
-    @Test
-    void bareBoundAssertThatIsInert() {
-        assertThat(compute());
-    }
-    int compute() { return 1; }
-}
-`,
-		"UserAssertThatTest.java": `import org.junit.jupiter.api.Test;
-
-class UserAssertThatTest {
-    void assertThat(int v) { if (v != 1) throw new AssertionError(); }
-    int compute() { return 1; }
-
-    @Test
-    void userDefinedAssertThatIsNotInert() {
-        assertThat(compute());
-    }
-}
-`,
-		"tests/ShadowedExpectTest.php": `<?php
-function expect($value) {
-    if (!$value) { throw new RuntimeException("failed"); }
+func checkInner(t *testing.T, s string) string {
+	if s == "" {
+		t.Fatal("empty")
+	}
+	return s
 }
 
-test('shadowed php expect is not inert', function () {
-    expect(compute());
-});
+func TestDiscardedComparisonIsInert(t *testing.T) {
+	strings.EqualFold(exists("a"), "a")
+}
+
+func TestAssertedComparisonPreservesInnerCheck(t *testing.T) {
+	if !strings.EqualFold(checkInner(t, "a"), "a") {
+		t.Fatal("mismatch")
+	}
+}
+
+func TestShadowedComparisonNameNotInert(t *testing.T) {
+	type checker struct{ EqualFold func(string, string) }
+	strings := checker{EqualFold: func(a, b string) {
+		if a != b {
+			t.Fatal("mismatch")
+		}
+	}}
+	strings.EqualFold(exists("a"), "a")
+}
 `,
 	}
 	r := scanAllRules(t, files)
-	if r.Run.Tests != 7 {
-		t.Fatalf("got %d discovered tests, want 7", r.Run.Tests)
+	if r.Run.Tests != 3 {
+		t.Fatalf("got %d discovered tests, want 3", r.Run.Tests)
 	}
 
-	requireDiagnostic(t, r, "bare expect is inert")
-	if cf := hasCannotFail(findingsForTest(r, "bare expect is inert")); !slices.Contains(cf, "T408") {
-		t.Errorf("bare expect is inert: want T408 cannot_fail, got %v", cf)
+	requireDiagnostic(t, r, "TestDiscardedComparisonIsInert")
+	if cf := hasCannotFail(findingsForTest(r, "TestDiscardedComparisonIsInert")); !slices.Contains(cf, "T408") {
+		t.Errorf("TestDiscardedComparisonIsInert: want T408 cannot_fail, got %v", cf)
 	}
 
-	requireDiagnostic(t, r, "AssertThatTest.bareBoundAssertThatIsInert")
-	if cf := hasCannotFail(findingsForTest(r, "AssertThatTest.bareBoundAssertThatIsInert")); !slices.Contains(cf, "T408") {
-		t.Errorf("AssertThatTest.bareBoundAssertThatIsInert: want T408 cannot_fail, got %v", cf)
+	if d := requireDiagnostic(t, r, "TestAssertedComparisonPreservesInnerCheck"); d.Checks < 2 {
+		t.Errorf("TestAssertedComparisonPreservesInnerCheck: expected >= 2 modeled checks (outer + inner), got %d", d.Checks)
+	}
+	if cf := hasCannotFail(findingsForTest(r, "TestAssertedComparisonPreservesInnerCheck")); len(cf) > 0 {
+		t.Errorf("TestAssertedComparisonPreservesInnerCheck: unexpected cannot_fail %v", cf)
 	}
 
-	for _, name := range []string{
-		"nested expect preserves inner check",
-		"nested expect preserves additional argument evaluation",
-	} {
-		d := requireDiagnostic(t, r, name)
-		if d.Checks < 1 {
-			t.Errorf("%s: expected inner active check to be preserved (Checks >= 1), got %d", name, d.Checks)
-		}
-		if cf := hasCannotFail(findingsForTest(r, name)); len(cf) > 0 {
-			t.Errorf("%s: unexpected cannot_fail %v (should not fire T408 or T702)", name, cf)
-		}
+	if d := requireDiagnostic(t, r, "TestShadowedComparisonNameNotInert"); d.Checks < 1 {
+		t.Errorf("TestShadowedComparisonNameNotInert: expected >= 1 modeled check, got %d", d.Checks)
 	}
-
-	dShadow := requireDiagnostic(t, r, "shadowed expect is not treated as inert framework builder")
-	if !dShadow.Unresolved {
-		t.Errorf("shadowed expect: expected Unresolved=true due to shadowed matcher, got %+v", dShadow)
-	}
-	if cf := hasCannotFail(findingsForTest(r, dShadow.Test)); slices.Contains(cf, "T408") {
-		t.Errorf("%s: unexpected T408 in %v", dShadow.Test, cf)
-	}
-
-	for _, name := range []string{
-		"UserAssertThatTest.userDefinedAssertThatIsNotInert",
-		"shadowed php expect is not inert",
-	} {
-		requireDiagnostic(t, r, name)
-		if cf := hasCannotFail(findingsForTest(r, name)); slices.Contains(cf, "T408") {
-			t.Errorf("%s: unexpected T408 cannot_fail in %v", name, cf)
-		}
+	if cf := hasCannotFail(findingsForTest(r, "TestShadowedComparisonNameNotInert")); len(cf) > 0 {
+		t.Errorf("TestShadowedComparisonNameNotInert: unexpected cannot_fail %v", cf)
 	}
 }
 
-func TestRM01PathAndQuantifierClaimsAreAdmits(t *testing.T) {
+func TestPathAndQuantifierClaimsAreAdmits(t *testing.T) {
 	files := map[string]string{
 		"lib.py": `def tag(s):
     return str(s + "!")
@@ -379,29 +326,10 @@ def test_caught_failure_admits():
     except AssertionError:
         pass
 `,
-		"catch.test.ts": `import { expect, test } from 'vitest';
-
-test("catch only checks admits normal return", () => {
-  try {
-    parseInput(1);
-  } catch (err) {
-    expect(err).toEqual("bad");
-  }
-});
-
-test("catch with fail after call clears T628", () => {
-  try {
-    parseInput(1);
-    expect(true).toBe(false);
-  } catch (err) {
-    expect(err).toEqual("bad");
-  }
-});
-`,
 	}
 	r := scanAllRules(t, files)
-	if r.Run.Tests != 8 {
-		t.Fatalf("got %d discovered tests, want 8", r.Run.Tests)
+	if r.Run.Tests != 6 {
+		t.Fatalf("got %d discovered tests, want 6", r.Run.Tests)
 	}
 
 	for _, tc := range []struct {
@@ -411,7 +339,6 @@ test("catch with fail after call clears T628", () => {
 		{"test_local_echo_with_unrelated_opaque_helper", "T307"},
 		{"test_universal_admits_empty", "T625"},
 		{"test_caught_failure_admits", "T624"},
-		{"catch only checks admits normal return", "T628"},
 	} {
 		requireDiagnostic(t, r, tc.test)
 		fs := findingsForTest(r, tc.test)
@@ -452,22 +379,13 @@ test("catch with fail after call clears T628", () => {
 			t.Errorf("test_local_echo_with_subject_opaque_helper: opaque helper reaching subject must withhold %s", f.Rule.ID)
 		}
 	}
-	dClear := requireDiagnostic(t, r, "catch with fail after call clears T628")
-	if dClear.Checks < 2 {
-		t.Errorf("catch with fail after call clears T628: expected >= 2 checks, got %d", dClear.Checks)
-	}
-	for _, f := range findingsForTest(r, "catch with fail after call clears T628") {
-		if f.Rule.ID == "T628" {
-			t.Errorf("catch with fail after call should clear T628")
-		}
-	}
 }
 
-func TestRM01CounterexamplesForRetiredClaimsAndFloatNaN(t *testing.T) {
+func TestCounterexamplesForMessageAndFloatNaN(t *testing.T) {
 	files := map[string]string{
 		"test_counterexamples.py": `import unittest
 
-class TestRetiredMessageClaims(unittest.TestCase):
+class TestMessageArgumentClaims(unittest.TestCase):
     def test_numeric_message_can_fail_on_falsy(self):
         self.assertTrue(price(100), 121.0)
 
@@ -484,22 +402,6 @@ def test_non_float_text_alias_cannot_fail():
     x = str(data)
     y = x
     assert x == y
-`,
-		"pattern_and_async.test.ts": `import assert from 'node:assert';
-import { expect, test } from 'vitest';
-
-test("regex message can fail on falsy subject", () => {
-  assert.ok(value, /required/);
-});
-
-test("unawaited promise can still fail before return", async () => {
-  expect(load(1)).resolves.toEqual({ id: 1 });
-});
-
-test("float literal equality is not reflexive cannot_fail", () => {
-  const x = 1.5;
-  expect(x === x).toBe(true);
-});
 `,
 		"goroutine_and_nan_test.go": `package p
 
@@ -525,17 +427,14 @@ func TestMathNaNReflexiveCanFail(t *testing.T) {
 `,
 	}
 	r := scanAllRules(t, files)
-	if r.Run.Tests != 9 {
-		t.Fatalf("got %d discovered tests, want 9", r.Run.Tests)
+	if r.Run.Tests != 6 {
+		t.Fatalf("got %d discovered tests, want 6", r.Run.Tests)
 	}
 
 	for _, name := range []string{
 		"test_numeric_message_can_fail_on_falsy",
 		"test_float_nan_reflexive_can_fail",
 		"test_float_div_shared_alias_can_fail",
-		"regex message can fail on falsy subject",
-		"unawaited promise can still fail before return",
-		"float literal equality is not reflexive cannot_fail",
 		"TestGoroutineCheckCanFailBeforeReturn",
 		"TestMathNaNReflexiveCanFail",
 	} {

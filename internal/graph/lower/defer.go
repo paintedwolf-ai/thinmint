@@ -43,6 +43,8 @@ func (w *ways) later(code *cleanupCode) {
 // runDeferred runs what the paths deferred until here, the last one first. Code
 // that only some paths deferred runs on those.
 func (w *walker) runDeferred(until any) {
+	joins := merging{ways: &w.ways}
+	var waiting []path
 	for {
 		var next *cleanupCode
 		for _, p := range w.now.paths {
@@ -54,7 +56,9 @@ func (w *walker) runDeferred(until any) {
 			return
 		}
 		base := w.fork()
-		rest, run := flow{env: base.push()}, flow{env: base.push()}
+		// Keep waiting paths apart from those that may escape through a
+		// deferred exit. Both are independent of the previous join result.
+		rest, run := flow{paths: waiting[:0], env: base.push()}, flow{env: base.push()}
 		for _, p := range w.now.paths {
 			if p.defers != nil && p.defers.code == next {
 				p.defers = p.defers.before
@@ -63,8 +67,9 @@ func (w *walker) runDeferred(until any) {
 				rest.paths = append(rest.paths, p)
 			}
 		}
+		waiting = rest.paths
 		w.now = run
 		next.run()
-		w.now = w.join(base, rest, w.now)
+		w.now = joins.join(base, rest, w.now)
 	}
 }

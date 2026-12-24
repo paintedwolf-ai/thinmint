@@ -84,7 +84,7 @@ func (r *reading) subject(s checks.Subject) *graph.Value {
 	v := r.valueOf(s.Node)
 	fn := r.about[v].runs
 	if fn == nil {
-		if fns, complete, _ := r.Functions(s.Node); complete && len(fns) == 1 {
+		if fns, complete, _ := r.Functions(s.Node); complete && len(fns) == 1 && !r.replacedByAnnotation(fns[0]) {
 			fn = &closure{node: fns[0], up: r.frameAround(fns[0])}
 		}
 	}
@@ -103,6 +103,15 @@ func (r *reading) subject(s checks.Subject) *graph.Value {
 func (r *reading) protected(s checks.Step, base *env, out []leaving) *graph.Value {
 	result := r.temporary()
 	ended := []flow{r.now}
+	var handlerNode syntax.Node
+	var handlerRegion *graph.Region
+	for _, o := range s.Operands {
+		if o.Role == frameworks.AsHandler && o.Node.Valid() {
+			handlerNode = o.Node
+			handlerRegion = r.newRegion("handler", o.Node, r.region)
+			break
+		}
+	}
 	types, open := r.failures(s), false
 	for _, l := range out {
 		accepts := no
@@ -114,7 +123,7 @@ func (r *reading) protected(s checks.Step, base *env, out []leaving) *graph.Valu
 			r.out = append(r.out, l.unless(accepts))
 		}
 		if accepts != no {
-			ended = append(ended, r.swallow(l, accepts))
+			ended = append(ended, r.swallow(l, accepts, handlerRegion))
 		}
 	}
 	for _, o := range s.Operands {
@@ -122,12 +131,17 @@ func (r *reading) protected(s checks.Step, base *env, out []leaving) *graph.Valu
 			continue
 		}
 		r.now = r.join(base, ended[1:]...)
-		r.in("handler", o.Node, true, func() {
+		run := func() {
 			v := r.eval(o.Node)
 			if fn := r.about[v].runs; fn != nil {
 				r.set(result, call{walker: r.walker, at: s.At, arguments: []argument{{}}}.enter(fn))
 			}
-		})
+		}
+		if o.Node == handlerNode && handlerRegion != nil {
+			r.enterRegion(handlerRegion, true, run)
+		} else {
+			r.in("handler", o.Node, true, run)
+		}
 		ended = []flow{ended[0], r.now}
 	}
 	r.now = r.join(base, ended...)

@@ -17,12 +17,28 @@ func (p *Program) Touches(n syntax.Node) Touch {
 	if !n.Valid() {
 		return Touch{}
 	}
-	t := &touching{query: p.query(), root: n, seen: map[Binding]bool{}, holds: map[Binding]bool{}}
+	if cached, ok := p.touches.Load(n); ok {
+		return cached.(Touch)
+	}
+	t := &touching{
+		query: p.query(),
+		root:  n,
+		seen:  map[Binding]bool{},
+		holds: map[Binding]bool{},
+		added: map[Binding]uint8{},
+	}
 	t.out.Complete = true
 	t.walk(n, n.Kind() == syntax.Lambda || n.Kind() == syntax.Function)
 	t.out.Assumed = t.relied.Items()
+	p.touches.Store(n, t.out)
 	return t.out
 }
+
+const (
+	touchRead uint8 = 1 << iota
+	touchWrite
+	touchCapture
+)
 
 type touching struct {
 	*query
@@ -30,6 +46,7 @@ type touching struct {
 	out   Touch
 	seen  map[Binding]bool // the variables whose value something here changes
 	holds map[Binding]bool // those that may hold such a value
+	added map[Binding]uint8
 }
 
 // walk visits a part. later says that it belongs to a function, which runs at
@@ -125,20 +142,20 @@ func (t *touching) add(b Binding, read, write, later bool) {
 	if t.within(b.Scope) || !b.Scope.Valid() && !write { // nothing in the tree changes a name from outside it
 		return
 	}
-	add := func(list *[]Binding) {
-		if !slices.Contains(*list, b) {
-			*list = append(*list, b)
-		}
+	flags := t.added[b]
+	if read && flags&touchRead == 0 {
+		flags |= touchRead
+		t.out.Reads = append(t.out.Reads, b)
 	}
-	if read {
-		add(&t.out.Reads)
+	if write && flags&touchWrite == 0 {
+		flags |= touchWrite
+		t.out.Writes = append(t.out.Writes, b)
 	}
-	if write {
-		add(&t.out.Writes)
+	if later && flags&touchCapture == 0 {
+		flags |= touchCapture
+		t.out.Captures = append(t.out.Captures, b)
 	}
-	if later {
-		add(&t.out.Captures)
-	}
+	t.added[b] = flags
 }
 
 // owner looks for the value that a write to an item or member changes, where

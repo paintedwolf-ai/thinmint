@@ -6,20 +6,16 @@ pairs:
     expect: [clear]
   control:
     expect: [match]
-    fails: LC07
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: js
   rule: cannot_fail
   positive:
     expect: [clear]
   control:
     expect: [match]
-    fails: LC07
   unknown:
     expect: [unknown]
-    fails: LC07
 -- cs/positive/ATests.cs --
 using System;
 using Shop;

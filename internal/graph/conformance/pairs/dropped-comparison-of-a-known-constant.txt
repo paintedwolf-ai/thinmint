@@ -4,12 +4,10 @@ pairs:
   rule: T408
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
   unknown:
     expect: [unknown]
-    fails: LC07
     note: "no source shows shop.limits"
 -- py/positive/shop/__init__.py --
 LIMIT = 3

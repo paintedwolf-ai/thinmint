@@ -380,15 +380,15 @@ func TestSingleOwnerParserAndYAMLImports(t *testing.T) {
 	t.Run("allowed owners pass including docload and an exempt file", func(t *testing.T) {
 		t.Parallel()
 		files := snibtest.With(cleanArchTree, map[string]string{
-			"internal/docload/load.go":                   "package docload\n\nimport _ \"go.yaml.in/yaml/v4\"\n",
-			"internal/graph/settlement/go_settlement.go": "package settlement\n\nimport _ \"github.com/tree-sitter/go-tree-sitter\"\n",
+			"internal/docload/load.go":       "package docload\n\nimport _ \"go.yaml.in/yaml/v4\"\n",
+			"internal/graph/custom_parse.go": "package graph\n\nimport _ \"github.com/tree-sitter/go-tree-sitter\"\n",
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
 		allowed := rule
 		allowed.Exempt = []invariants.Exemption{
 			{Key: "internal/docload/load.go:yaml:go.yaml.in/yaml/v4", Reason: "permanent: Shared document decoder."},
-			{Key: "internal/graph/settlement/go_settlement.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "LC07: Go settlement examines syntax nodes."},
+			{Key: "internal/graph/custom_parse.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "permanent: Synthetic exempt parser fixture."},
 		}
 		snibtest.Expect(t, invariants.Evaluate(c, allowed), snibtest.Passes, 0)
 	})

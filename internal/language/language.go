@@ -169,17 +169,19 @@ type ImportRules struct {
 
 // NameRules say what a name or a member refers to.
 type NameRules struct {
-	MemberSelf     Self     `doc:"member.self,required"`
-	MemberOpen     Choice   `doc:"member.open,required" oneof:"yes no"`
-	MemberDynamic  []string `doc:"member.dynamic,required"`
-	MemberSetters  []string `doc:"member.setters,required"`
-	MemberNames    Names    `doc:"member.names,required"`
-	MemberEnter    string   `doc:"member.enter,required"`   // the member whose result a resource binds, if it is not the resource itself
-	MemberPrivate  string   `doc:"member.private,required"` // what a name starts with that only its own class can use
-	MemberAccessor Choice   `doc:"member.accessor,required" oneof:"none declared any"`
-	MemberPromotes Choice   `doc:"member.promotes,required" oneof:"none embedded"`
-	MemberKeys     Choice   `doc:"member.keys,required" oneof:"yes no"` // whether the text keys of a map name its members
-	MemberStatic   Choice   `doc:"member.static,required" oneof:"shared apart"`
+	MemberSelf       Self     `doc:"member.self,required"`
+	MemberOpen       Choice   `doc:"member.open,required" oneof:"yes no"`
+	MemberDynamic    []string `doc:"member.dynamic,required"`
+	MemberWriteHooks []string `doc:"member.write_hooks"`
+	MemberSetters    []string `doc:"member.setters,required"`
+	MemberNames      Names    `doc:"member.names,required"`
+	MemberEnter      string   `doc:"member.enter,required"`   // the member whose result a resource binds, if it is not the resource itself
+	MemberExit       string   `doc:"member.exit,required"`    // the member that closes a resource and may keep a failure from leaving its block
+	MemberPrivate    string   `doc:"member.private,required"` // what a name starts with that only its own class can use
+	MemberAccessor   Choice   `doc:"member.accessor,required" oneof:"none declared any"`
+	MemberPromotes   Choice   `doc:"member.promotes,required" oneof:"none embedded"`
+	MemberKeys       Choice   `doc:"member.keys,required" oneof:"yes no"` // whether the text keys of a map name its members
+	MemberStatic     Choice   `doc:"member.static,required" oneof:"shared apart"`
 	// MemberCalls has the functions that change the members of the class around the call.
 	MemberCalls   map[string]Choice `doc:"member.calls,required" oneof:"after before class reader writer accessor alias removes hides both refines uses keeps"`
 	MemberRebinds []string          `doc:"member.rebinds,required"` // functions that run a block on another object
@@ -321,11 +323,13 @@ type Construct struct {
 
 // FailureTypes is the tree of failure types a handler can name.
 type FailureTypes struct {
-	Root      string              `doc:"root,required"`
-	Assertion string              `doc:"assertion"` // empty when a failed assertion has no type
-	Parents   map[string][]string `doc:"parents"`
-	Chosen    []string            `doc:"chosen"`   // types whose constructor gives one of the types below them if it gets two arguments or more
-	Division  string              `doc:"division"` // what a division of whole numbers by zero throws, if it has a type
+	Root         string              `doc:"root,required"`
+	Assertion    string              `doc:"assertion"` // empty when a failed assertion has no type
+	Parents      map[string][]string `doc:"parents"`
+	Aliases      map[string]string   `doc:"aliases"`       // alternative names for the same failure type
+	Chosen       []string            `doc:"chosen"`        // types whose constructor gives one of the types below them if it gets two arguments or more
+	TextArgument []string            `doc:"text_argument"` // types whose constructor renders a single text argument verbatim under text conversion
+	Division     string              `doc:"division"`      // what a division of whole numbers by zero throws, if it has a type
 }
 
 //go:embed *.yaml
@@ -372,6 +376,47 @@ func Decode(src docload.Source) (*Surface, error) {
 
 // Surfaces returns every surface in the order of their names.
 func Surfaces() []*Surface { return surfaces }
+
+// Unsupported describes a registered surface whose resolver still leaves names
+// unresolved, derived directly from the live surface inventory.
+type Unsupported struct {
+	Name        string
+	DisplayName string
+	Extensions  []string
+	Reason      string
+}
+
+// Waiting returns every surface that currently leaves names unresolved, with
+// the non-empty reason declared in its surface file.
+func Waiting() []Unsupported {
+	var out []Unsupported
+	for _, s := range surfaces {
+		if s.Unresolved != "" {
+			out = append(out, Unsupported{
+				Name:        s.Name,
+				DisplayName: s.DisplayName,
+				Extensions:  s.Extensions,
+				Reason:      s.Unresolved,
+			})
+		}
+	}
+	return out
+}
+
+// WaitingFor reports whether name belongs to a surface whose resolver currently
+// leaves names unresolved.
+func WaitingFor(name string) (Unsupported, bool) {
+	s, ok := ForPath(name)
+	if !ok || s.Unresolved == "" {
+		return Unsupported{}, false
+	}
+	return Unsupported{
+		Name:        s.Name,
+		DisplayName: s.DisplayName,
+		Extensions:  s.Extensions,
+		Reason:      s.Unresolved,
+	}, true
+}
 
 // ForPath returns the surface that reads a file with this name.
 func ForPath(name string) (*Surface, bool) {

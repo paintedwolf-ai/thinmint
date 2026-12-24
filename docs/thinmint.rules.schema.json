@@ -777,6 +777,22 @@
             },
             {
               "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "exit_within_check"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
               "minItems": 2,
               "prefixItems": [
                 {
@@ -813,27 +829,6 @@
                 },
                 {
                   "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "const": "flow_kind"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "enum": [
-                    "def_use",
-                    "arg_param",
-                    "receiver_member",
-                    "result_consumer"
-                  ]
                 }
               ],
               "type": "array"
@@ -1069,19 +1064,6 @@
               "minItems": 2,
               "prefixItems": [
                 {
-                  "const": "multi_failure_exit"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
                   "const": "nonexact"
                 },
                 {
@@ -1154,6 +1136,19 @@
                 },
                 {
                   "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "parameterized"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -1244,6 +1239,22 @@
                     "all",
                     "any"
                   ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "region_contains"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
                 }
               ],
               "type": "array"
@@ -1401,6 +1412,22 @@
             },
             {
               "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "same_span"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
               "minItems": 2,
               "prefixItems": [
                 {
@@ -1453,19 +1480,6 @@
                 },
                 {
                   "$ref": "#/$defs/path"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "const": "settled"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -1655,19 +1669,6 @@
                 }
               ],
               "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "const": "wildcard"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
             }
           ]
         },
@@ -1702,7 +1703,6 @@
                 "Effect",
                 "Exit",
                 "Family",
-                "FlowEdge",
                 "Loop",
                 "LoopVisit",
                 "Loss",

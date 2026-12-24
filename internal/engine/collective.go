@@ -23,26 +23,27 @@ func (r *Report) compareRows(p *query.Plan, ids *identities, tests []*graph.Test
 			continue
 		}
 		delete(rows, t.Span)
+		covered := scanned(cases, groups)
 		if len(cases) > 91 {
-			r.cut(group, "table exceeds pair limit")
+			r.cut(group, query.Cut{Limit: tablePairLimit}, covered...)
 			continue
 		}
-		a := newArena()
-		family := a.family(cases)
-		if a.sliceLimit {
-			r.cut(group, "table slice limit")
-		}
-		result := p.Eval("table", fields{"tables": []*node{family}}, a.fact)
-		matches := result.Matches
-		result.Matches = nil
-		r.collect(group, a, result)
-		for _, m := range matches {
-			owner, covered := claimOwner(m.Subject.Data, ids.tables[t.Span], cases, func(t *graph.Test) string { return ids.tests[t] })
-			r.collectOwned(group, owner, covered, a, query.Result{Matches: []query.Match{m}})
-		}
-		if a.observationLimit {
-			r.cut(group, "observation limit")
-		}
+		r.guarded("comparing the rows of the table", func() {
+			a := newArena()
+			family := a.family(cases)
+			if a.sliceLimit {
+				r.cut(group, query.Cut{Limit: tableSliceLimit}, covered...)
+			}
+			result := p.Eval("table", fields{"tables": []*node{family}}, a.fact)
+			r.unanswered(group, result, covered...)
+			for _, m := range result.Matches {
+				owner, cases := claimOwner(m.Subject.Data, ids.tables[t.Span], cases, func(t *graph.Test) string { return ids.tests[t] })
+				r.collectOwned(group, owner, cases, a, query.Result{Matches: []query.Match{m}})
+			}
+			if a.observationLimit {
+				r.cut(group, query.Cut{Limit: observationLimit}, covered...)
+			}
+		}, cases...)
 	}
 }
 
@@ -58,39 +59,51 @@ func (r *Report) compareFamilies(p *query.Plan, ids *identities, families map[st
 		if i < 0 {
 			continue
 		}
-		g := groups[tests[i]]
+		g, covered := groups[tests[i]], scanned(tests, groups)
 		if len(tests) > 91 {
-			r.cut(g, "family exceeds pair limit")
+			r.cut(g, query.Cut{Limit: familyPairLimit}, covered...)
 			continue
 		}
-		a := newArena()
-		family := a.family(tests)
-		if a.sliceLimit {
-			r.cut(g, "family slice limit")
-		}
-		result := p.Eval("family", fields{"family": family, "families": []*node{family}}, a.fact)
-		if a.observationLimit {
-			r.cut(g, "observation limit")
-		}
-		// Never attach evidence to an unrelated first member of the bucket.
-		matches := result.Matches
-		result.Matches = nil
-		r.collect(g, a, result)
-		for _, m := range matches {
-			anchor := g
-			switch v := m.Subject.Data.(type) {
-			case *casePair:
-				if anchor = groups[v.a]; anchor == nil {
-					anchor = groups[v.b]
+		r.guarded("comparing the tests of one function", func() {
+			a := newArena()
+			family := a.family(tests)
+			if a.sliceLimit {
+				r.cut(g, query.Cut{Limit: familySliceLimit}, covered...)
+			}
+			result := p.Eval("family", fields{"family": family, "families": []*node{family}}, a.fact)
+			if a.observationLimit {
+				r.cut(g, query.Cut{Limit: observationLimit}, covered...)
+			}
+			// Never attach evidence to an unrelated first member of the bucket.
+			r.unanswered(g, result, covered...)
+			for _, m := range result.Matches {
+				anchor := g
+				switch v := m.Subject.Data.(type) {
+				case *casePair:
+					if anchor = groups[v.a]; anchor == nil {
+						anchor = groups[v.b]
+					}
+				case *graph.Test:
+					anchor = groups[v]
 				}
-			case *graph.Test:
-				anchor = groups[v]
+				if anchor == nil {
+					continue
+				}
+				owner, cases := claimOwner(m.Subject.Data, ids.family(tests), tests, func(t *graph.Test) string { return ids.tests[t] })
+				r.collectOwned(anchor, owner, cases, a, query.Result{Matches: []query.Match{m}})
 			}
-			if anchor == nil {
-				continue
-			}
-			owner, cases := claimOwner(m.Subject.Data, ids.family(tests), tests, func(t *graph.Test) string { return ids.tests[t] })
-			r.collectOwned(anchor, owner, cases, a, query.Result{Matches: []query.Match{m}})
+		}, tests...)
+	}
+}
+
+// scanned names those of the tests that the scan is about. A comparison reads
+// others too.
+func scanned(tests []*graph.Test, groups map[*graph.Test]*Group) []string {
+	var out []string
+	for _, t := range tests {
+		if g := groups[t]; g != nil {
+			out = append(out, g.ID)
 		}
 	}
+	return out
 }

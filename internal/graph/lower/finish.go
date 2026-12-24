@@ -28,7 +28,7 @@ func (w *state) finish() {
 		paths[i].known = nil
 	}
 	h := &histories{both: map[*event]told{}}
-	for _, p := range (merging{&w.ways}).merge(flow{paths, nil}).paths {
+	for _, p := range (&merging{ways: &w.ways}).merge(flow{paths, nil}).paths {
 		w.test.Paths = append(w.test.Paths, h.facts(p))
 	}
 	if h.full {
@@ -49,10 +49,14 @@ func (h *histories) facts(p path) *graph.Path {
 	history := h.of(p.last, nil)
 	events := history.events
 	out := &graph.Path{Unknown: p.unknown, Merged: history.open, MayCatch: p.mayCatch}
-	stopped := map[*graph.Exit]bool{}
+	stopped := map[*graph.Exit]*caught{}
+	threw := map[*graph.Operation]bool{}
 	for _, what := range events {
-		if c, ok := what.(caught); ok {
-			stopped[c.exit] = true
+		switch e := what.(type) {
+		case caught:
+			stopped[e.exit] = &e
+		case threwCall:
+			threw[e.op] = true
 		}
 	}
 	for _, what := range events {
@@ -63,7 +67,7 @@ func (h *histories) facts(p path) *graph.Path {
 			out.Doubted = append(out.Doubted, e.check)
 		case *graph.Operation:
 			out.Operations = append(out.Operations, e)
-			if e.Unknown {
+			if e.Unknown && (out.Merged || !threw[e]) {
 				out.Assumptions = append(out.Assumptions, e)
 			}
 		case *graph.Region:
@@ -73,9 +77,9 @@ func (h *histories) facts(p path) *graph.Path {
 		case graph.Span:
 			out.Steps = append(out.Steps, e)
 		case *graph.Exit:
-			if stopped[e] {
+			if by := stopped[e]; by != nil {
 				copied := *e
-				copied.Caught = true
+				copied.Caught, copied.GoesOn, copied.Handler = true, by.goesOn, by.handler
 				e = &copied
 			}
 			out.Exits = append(out.Exits, e)

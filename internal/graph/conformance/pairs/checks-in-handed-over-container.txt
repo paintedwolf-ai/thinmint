@@ -9,7 +9,6 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: ts
   rule: T702
   target: "a.test.ts::runs"
@@ -19,7 +18,6 @@ pairs:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 - surface: py
   rule: T702
   target: "test_a.py::test_runs"
@@ -36,7 +34,7 @@ pairs:
     expect: [clear, unknown]
   control:
     expect: [match]
-    waits: "after the switch: a function in a container that other code gets"
+    waits: "a function in a container that other code gets"
   unknown:
     expect: [unknown]
 - surface: java
@@ -46,7 +44,6 @@ pairs:
     expect: [clear, unknown]
   control:
     expect: [match]
-    fails: LC07
   unknown:
     expect: [unknown]
 - surface: kt
@@ -56,7 +53,6 @@ pairs:
     expect: [clear, unknown]
   control:
     expect: [match]
-    fails: LC07
   unknown:
     expect: [unknown]
 - surface: cs
@@ -84,16 +80,6 @@ pairs:
     expect: [clear, unknown]
   control:
     expect: [match]
-  unknown:
-    expect: [unknown]
-- surface: swift
-  rule: T702
-  target: "Tests/ProdTests/ATests.swift::ATests.testRuns"
-  positive:
-    expect: [clear, unknown]
-  control:
-    expect: [match]
-    fails: LC07
   unknown:
     expect: [unknown]
 -- js/positive/a.test.js --
@@ -667,43 +653,3 @@ class ATest < Minitest::Test
     client = Remote::Client.new([->(v) { assert_equal 2, v }])
   end
 end
--- swift/positive/Sources/Prod/Prod.swift --
-public func compute(_ x: Int) -> Int { return x + 1 }
-public func start(_ hooks: [(Int) -> Void]) { for h in hooks { h(compute(1)) } }
--- swift/positive/Tests/ProdTests/ATests.swift --
-import XCTest
-@testable import Prod
-
-final class ATests: XCTestCase {
-  func testRuns() {
-    let value = compute(1)
-    start([{ v in XCTAssertEqual(v, 2) }])
-  }
-}
--- swift/control/Sources/Prod/Prod.swift --
-public func compute(_ x: Int) -> Int { return x + 1 }
-public func start(_ hooks: [(Int) -> Void]) { for h in hooks { h(compute(1)) } }
--- swift/control/Tests/ProdTests/ATests.swift --
-import XCTest
-@testable import Prod
-
-final class ATests: XCTestCase {
-  func testRuns() {
-    let value = compute(1)
-    let hooks: [(Int) -> Void] = [{ v in XCTAssertEqual(v, 2) }]
-  }
-}
--- swift/unknown/Sources/Prod/Prod.swift --
-public func compute(_ x: Int) -> Int { return x + 1 }
-public func start(_ hooks: [(Int) -> Void]) { for h in hooks { h(compute(1)) } }
--- swift/unknown/Tests/ProdTests/ATests.swift --
-import XCTest
-@testable import Prod
-import Remote
-
-final class ATests: XCTestCase {
-  func testRuns() {
-    let value = compute(1)
-    let client = Client([{ v in XCTAssertEqual(v, 2) }])
-  }
-}

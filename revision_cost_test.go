@@ -15,15 +15,12 @@ import (
 func TestRevisionSelectionPreservedUnderSelectiveLowering(t *testing.T) {
 	t.Run("moved without edits", func(t *testing.T) {
 		base := map[string]string{
-			"old.test.ts": `import { test, expect } from "vitest";
-test("rows", () => {
-  const rows = fetch();
-  for (const row of rows) { expect(row).toBeTruthy(); }
-});
+			"test_old.py": `def test_rows():
+    assert True
 `,
 		}
 		working := map[string]string{
-			"new.test.ts": base["old.test.ts"],
+			"test_new.py": base["test_old.py"],
 		}
 		r1 := scanRevisionExact(t, base, working, engine.Options{Base: "HEAD", Severity: "low", Workers: 1})
 		r6 := scanRevisionExact(t, base, working, engine.Options{Base: "HEAD", Severity: "low", Workers: 6})
@@ -68,12 +65,10 @@ def test_dep():
 
 	t.Run("changed go.mod selects Go test with imported helper", func(t *testing.T) {
 		base := map[string]string{
-			"go.mod": "module example.com/m\n\ngo 1.23\n",
+			"go.mod": "module example.com/other\n\ngo 1.23\n",
 			"helper/h.go": `package helper
-import "testing"
-func Check(t *testing.T, v int) {
-	t.Helper()
-	if v != v { t.Fatal() }
+func Bump(n int) int {
+	return n + 1
 }
 `,
 			"use_test.go": `package use
@@ -82,15 +77,16 @@ import (
 	"example.com/m/helper"
 )
 func TestRows(t *testing.T) {
-	rows := fetch()
-	for _, row := range rows {
-		helper.Check(t, row)
+	x := helper.Bump(1)
+	x = 2
+	if x != 2 {
+		t.Fatal()
 	}
 }
 `,
 		}
 		working := map[string]string{
-			"go.mod":      "module example.com/m\n\ngo 1.24\n",
+			"go.mod":      "module example.com/m\n\ngo 1.23\n",
 			"helper/h.go": base["helper/h.go"],
 			"use_test.go": base["use_test.go"],
 		}

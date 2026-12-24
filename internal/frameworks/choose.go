@@ -70,6 +70,9 @@ type Option[R any] struct {
 	pattern *regexp.Regexp
 }
 
+// Row returns the resolved row with Then applied.
+func (o Option[R]) Row() *R { return o.row }
+
 // Takes is what an alternative needs of the arguments.
 type Takes struct {
 	Count []int          `doc:"count"`

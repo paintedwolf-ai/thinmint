@@ -4,32 +4,26 @@ pairs:
   rule: T621
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
-    fails: LC07
-    waits: "after the switch: whether the result of a function can be empty"
+    waits: "whether the result of a function can be empty"
   unknown:
     expect: [unknown]
 - surface: ts
   rule: T621
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
-    fails: LC07
   unknown:
     expect: [unknown]
 - surface: go
   rule: T621
   positive:
     expect: [match]
-    fails: LC07
-    waits: "after the switch: whether the result of a function can be empty"
+    waits: "whether the result of a function can be empty"
   control:
     expect: [clear]
-    fails: LC07
   unknown:
     expect: [unknown]
 -- py/positive/prod.py --

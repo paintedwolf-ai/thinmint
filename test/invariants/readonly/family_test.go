@@ -50,11 +50,14 @@ func Load(path string) error { return LoadModules(path) }
 func loadPack(path string) error { return LoadModules(path) }
 func packModule(path string) error { return LoadModules(path) }
 `,
-	"internal/graph/frameworks/frameworks.go": `package frameworks
+	"internal/frameworks/load.go": `package frameworks
 
 import "example.com/fixture/internal/docload"
 
 func Load(path string) error { return docload.Load(path) }
+func Extended(path string) error { return docload.Load(path) }
+`,
+	"internal/graph/graph.go": `package graph
 `,
 	"internal/engine/helper_test.go": `package engine
 
@@ -321,5 +324,17 @@ func TestNoPolicyFromScannedTree(t *testing.T) {
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
 		snibtest.ExpectSite(t, res.Violations, "internal/engine/automodules.go", 5, "internal/engine/automodules.go:automodules")
+	})
+
+	t.Run("engine calling frameworks.Extended fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanTree, map[string]string{
+			"internal/engine/autofw.go": "package engine\n\nimport \"example.com/fixture/internal/frameworks\"\n\nfunc autofw() { _ = frameworks.Extended(\".thinmint/frameworks.yaml\") }\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/autofw.go", 5, "internal/engine/autofw.go:autofw")
 	})
 }

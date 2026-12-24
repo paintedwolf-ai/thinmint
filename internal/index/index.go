@@ -1,0 +1,281 @@
+// Package index holds the source files of one revision and lowers their tests.
+package index
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/lower"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+)
+
+const maxFile = 4 << 20
+
+// Index holds the files of one revision. It is safe for concurrent use.
+type Index struct {
+	set     *frameworks.Set
+	tracked []string
+
+	mu      sync.Mutex
+	trees   map[string]*syntax.Tree
+	support map[string][]byte
+}
+
+// New returns an index for a revision that has the tracked paths. A nil set
+// means the built-in tables.
+func New(tracked map[string]bool, set *frameworks.Set) *Index {
+	if set == nil {
+		set = frameworks.Builtin()
+	}
+	x := &Index{set: set, trees: map[string]*syntax.Tree{}, support: map[string][]byte{}}
+	for path, is := range tracked {
+		if is {
+			x.tracked = append(x.tracked, path)
+		}
+	}
+	slices.Sort(x.tracked)
+	return x
+}
+
+// Reads reports whether a file says something about the code: it is source, maps
+// import paths, or configures a runner.
+func Reads(path string, set *frameworks.Set) bool {
+	if set == nil {
+		set = frameworks.Builtin()
+	}
+	_, source := language.ForPath(path)
+	return source || resolve.Support(path) || set.Configures(path)
+}
+
+// Add reads one file. A file that is neither source nor support is ignored. One
+// that cannot be read stays unknown, and so does what it may declare. A file
+// that both configures a runner and is written in a supported language (such as
+// conftest.py or vitest.config.ts) is recorded in both roles.
+func (x *Index) Add(path string, data []byte) error {
+	if len(data) > maxFile {
+		return fmt.Errorf("file exceeds %d MiB", maxFile>>20)
+	}
+	if resolve.Support(path) || x.set.Configures(path) {
+		raw := data
+		if raw == nil {
+			raw = []byte{} // nil stands for a file that could not be read
+		}
+		x.mu.Lock()
+		x.support[path] = raw
+		x.mu.Unlock()
+	}
+	s, ok := language.ForPath(path)
+	if !ok {
+		return nil
+	}
+	t, err := syntax.Parse(path, s, data)
+	if err != nil {
+		return err
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	x.trees[path] = t
+	return nil
+}
+
+// Reuse takes a file from the index of another revision, in which it has the
+// same content, and reports whether it was there. A tree says only what its own
+// file says, so it is the same in both. Nothing that depends on another file is
+// taken along.
+func (x *Index) Reuse(from *Index, path string) bool {
+	if from == nil || from == x {
+		return false
+	}
+	from.mu.Lock()
+	t, parsed := from.trees[path]
+	data, supports := from.support[path]
+	from.mu.Unlock()
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if parsed {
+		x.trees[path] = t
+	}
+	if supports {
+		x.support[path] = data
+	}
+	return parsed || supports
+}
+
+// Losses counts the places in a file that the parser did not understand.
+func (x *Index) Losses(path string) int {
+	x.mu.Lock()
+	t := x.trees[path]
+	x.mu.Unlock()
+	if t == nil {
+		return 0
+	}
+	return len(t.Losses())
+}
+
+// Revision answers from the files that an index had when it was opened.
+type Revision struct {
+	trees map[string]*syntax.Tree
+	scan  *lifecycle.Scan
+	lower *lower.Lowerer
+
+	mu     sync.Mutex
+	failed map[string]error
+}
+
+// Failed returns the files in which thinmint itself failed so far, with the
+// cause. The tests that it could still read are in Tests.
+func (r *Revision) Failed() map[string]error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return maps.Clone(r.failed)
+}
+
+func (r *Revision) fail(path string, err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.failed == nil {
+		r.failed = map[string]error{}
+	}
+	r.failed[path] = err
+}
+
+// Open resolves the files that the index has now.
+func (x *Index) Open() *Revision {
+	x.mu.Lock()
+	trees, support := maps.Clone(x.trees), maps.Clone(x.support)
+	x.mu.Unlock()
+	var unread []string
+	for _, path := range x.tracked {
+		if _, ok := language.ForPath(path); ok && trees[path] == nil {
+			unread = append(unread, path)
+		}
+	}
+	p := resolve.New(slices.Collect(maps.Values(trees)), support, x.set, unread)
+	settings := maps.Clone(support)
+	for _, path := range x.tracked {
+		if _, read := support[path]; !read && x.set.Configures(path) {
+			settings[path] = nil
+		}
+	}
+	scan := lifecycle.New(p, x.set, settings)
+	return &Revision{trees: trees, scan: scan, lower: lower.New(p, x.set, scan)}
+}
+
+// UnreadSettings lists the configuration files of a runner that were not
+// understood.
+func (r *Revision) UnreadSettings() []string { return r.scan.UnreadSettings() }
+
+// Code says whether a file holds test code.
+type Code struct {
+	Tests, Known bool
+	Why          string            // what kept the file or any declaration in it from being known
+	Discovered   int               // resolved test declarations discovered in this file
+	OpenSites    map[string]string // declaration span -> reason for unsettled discoveries in this file
+}
+
+// DiscoveryChangeReason reports whether discovery in this file lost resolved
+// tests or gained unsettled declarations relative to an earlier revision,
+// returning the reason of a newly opened declaration when present.
+func (c Code) DiscoveryChangeReason(next Code) (string, bool) {
+	if len(next.OpenSites) > 0 {
+		for _, site := range slices.Sorted(maps.Keys(next.OpenSites)) {
+			if _, existed := c.OpenSites[site]; !existed {
+				return next.OpenSites[site], true
+			}
+		}
+	}
+	if next.Discovered < c.Discovered {
+		return next.Why, true
+	}
+	return "", false
+}
+
+// Code tells test code from other source. When a file has unsettled
+// unclassified declarations beside resolved tests or in a conventionally named
+// test file, Tests stays true so resolved tests are lowered while Known is
+// false so unresolved discovery stays visible.
+func (r *Revision) Code(path string) Code {
+	t := r.trees[path]
+	if t == nil {
+		return Code{Why: "it was not read"}
+	}
+	tests, open, err := r.scan.Discover(t)
+	if err != nil {
+		r.fail(path, err)
+		return Code{Why: err.Error()}
+	}
+	openWhy := ""
+	var openSites map[string]string
+	for _, u := range open {
+		if !u.Settled() {
+			at := u.At
+			if !at.Valid() {
+				at = u.Declaration
+			}
+			// What is open may be in another file, such as the base of a base class.
+			place := fmt.Sprintf("line %d", at.Span().Line)
+			if at.Tree() != t {
+				place += " of " + at.Tree().Path()
+			}
+			name, _, _ := strings.Cut(at.Tree().Source(at.Span()), "\n")
+			why := fmt.Sprintf("%s: %.60s is not resolved", place, name)
+			switch {
+			case u.Missing.Outcome == resolve.External:
+				why = fmt.Sprintf("%s: %.60s is from outside the project, and no table describes it", place, name)
+			case u.Missing.Reason != "":
+				why += ": " + u.Missing.Reason
+			}
+			if openWhy == "" {
+				openWhy = why
+			}
+			decl := u.Declaration
+			if !decl.Valid() {
+				decl = at
+			}
+			if decl.Valid() {
+				sp := decl.Span()
+				site := fmt.Sprintf("%09d-%09d", sp.Start, sp.End)
+				if openSites == nil {
+					openSites = map[string]string{}
+				}
+				if _, dup := openSites[site]; !dup {
+					openSites[site] = why
+				}
+			}
+		}
+	}
+	is, known := r.scan.TestCode(t.Root())
+	if known || len(tests) > 0 {
+		hasTests := is || len(tests) > 0
+		if openWhy != "" {
+			return Code{Tests: hasTests, Known: false, Why: openWhy, Discovered: len(tests), OpenSites: openSites}
+		}
+		return Code{Tests: hasTests, Known: true, Discovered: len(tests)}
+	}
+	if openWhy != "" {
+		return Code{Why: openWhy, Discovered: len(tests), OpenSites: openSites}
+	}
+	return Code{Why: "it could not be parsed in full", Discovered: len(tests)}
+}
+
+// Tests lowers the tests of a file. Code says when they could not be found, and
+// a test that could not be read is there with an unknown. Failed has the cause.
+func (r *Revision) Tests(path string) []*graph.Test {
+	t := r.trees[path]
+	if t == nil {
+		return nil
+	}
+	tests, _, err := r.lower.File(t)
+	if err != nil {
+		r.fail(path, err)
+	}
+	return tests
+}

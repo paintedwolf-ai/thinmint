@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -176,12 +177,12 @@ func TestInsertedRowKeepsAcknowledgementsWithTheirValues(t *testing.T) {
 
 func familyCases(cases ...string) map[string]string {
 	var b strings.Builder
-	b.WriteString("from lib import bump\n")
+	b.WriteString("from lib import bump, other\n")
 	for _, c := range cases {
 		name, extra, _ := strings.Cut(c, ":")
 		fmt.Fprintf(&b, "\ndef test_%s():\n%s    assert bump(%d) > 0\n", name, extra, int(name[0]))
 	}
-	return map[string]string{"lib.py": "def bump(n):\n    return n + 1\n", "test_f.py": b.String()}
+	return map[string]string{"lib.py": "def bump(n):\n    return n + 1\n\ndef other(n):\n    return n + 1\n", "test_f.py": b.String()}
 }
 
 func TestFamilyIdentityIgnoresMembershipAndOrder(t *testing.T) {
@@ -219,7 +220,7 @@ func TestFamilyIdentityIgnoresMembershipAndOrder(t *testing.T) {
 
 func TestUndecidedFamilyMemberNeverGates(t *testing.T) {
 	repo := newIdentityRepo(t, familyCases("a", "b"))
-	files := familyCases("a:    # two\n", "b:    # one\n")
+	files := familyCases("a:    n = 2\n", "b:    n = 1\n")
 	files["test_f.py"] += "\ndef test_a():\n    assert other(3) == 4\n"
 	repo.replace(files)
 	rep := repo.scan(engine.Options{Base: "HEAD", Direct: true})
@@ -332,6 +333,13 @@ func TestSuiteLabelsStayDistinctAcrossAdapters(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			repo := newIdentityRepo(t, map[string]string{c.path: c.variants[0]})
+			if _, isWaiting := language.WaitingFor(c.path); isWaiting {
+				rep := repo.scan(engine.Options{})
+				if len(rep.Groups) != 0 || !warned(rep, "not supported yet") {
+					t.Fatalf("%s: waiting surface expected 0 groups and 'not supported yet' warning, got groups=%d warnings=%v", name, len(rep.Groups), rep.Run.Warnings)
+				}
+				return
+			}
 			seen := map[string]int{}
 			for i, body := range c.variants {
 				repo.replace(map[string]string{c.path: body})
@@ -349,7 +357,14 @@ func TestSuiteLabelsStayDistinctAcrossAdapters(t *testing.T) {
 	// Two computed labels are not evidence of two suites.
 	repo := newIdentityRepo(t, map[string]string{"w_spec.rb": ruby("\"x#{a}\"") + ruby("\"x#{b}\"")})
 	repo.replace(map[string]string{"w_spec.rb": strings.ReplaceAll(ruby("\"x#{a}\"")+ruby("\"x#{b}\""), "(true).to", "(true).to  ")})
-	if rep := repo.scan(engine.Options{Base: "HEAD"}); !warned(rep, "no unique comparable base") || len(gatedRules(rep)) != 0 {
+	rep := repo.scan(engine.Options{Base: "HEAD"})
+	if _, isWaiting := language.WaitingFor("w_spec.rb"); isWaiting {
+		if len(gatedRules(rep)) != 0 || !warned(rep, "not supported yet") {
+			t.Fatalf("waiting ruby surface expected 0 gated rules and 'not supported yet' warning, got %v", rep.Run.Warnings)
+		}
+		return
+	}
+	if !warned(rep, "no unique comparable base") || len(gatedRules(rep)) != 0 {
 		t.Fatalf("computed suite labels must leave the pairing ambiguous: %v", rep.Run.Warnings)
 	}
 }
@@ -364,7 +379,7 @@ func TestContainerWalkLimitIsReported(t *testing.T) {
 	}
 	for depth, limited := range map[int]bool{3: false, 60: true} {
 		rep := newIdentityRepo(t, nested(depth)).scan(engine.Options{})
-		if got := rep.Run.Unknowns.Causes["container walk budget exceeded"] > 0; got != limited {
+		if got := rep.Run.Unknowns.Causes["subtest depth limit"] > 0; got != limited {
 			t.Fatalf("depth %d: reported limit %v, want %v: %+v", depth, got, limited, rep.Run.Unknowns)
 		}
 	}

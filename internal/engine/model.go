@@ -12,12 +12,12 @@ import (
 type arena struct {
 	iterations       map[*graph.Loop]iterationProof
 	indexed          map[*graph.Test]map[*graph.Operation]*operationInsight
+	open             map[*graph.Test][]*graph.Unknown
 	observationLimit bool
 	edges            int
 	sliceLimit       bool
 	domains          map[string][]domain
 	fileTests        []*graph.Test
-	tracked          map[string]bool
 	flowClosure
 	nodes      map[any]*node
 	byID       map[string]*node
@@ -124,8 +124,10 @@ func (a *arena) wrap(x any) *node {
 			}
 			a.field(n, "expected", expected)
 		}
-		if v.Message != nil {
-			a.field(n, "message", v.Message)
+		a.field(n, "message", v.Message)
+		if n.Fields["message"] == nil {
+			// Check.Message is only populated where a framework row names it.
+			incomplete(n, "message")
 		}
 		if v.Kind == "condition" {
 			incomplete(n, "operands")
@@ -147,7 +149,7 @@ func (a *arena) wrap(x any) *node {
 		n.Fields["arguments"] = many(a, v.Arguments)
 		n.Fields["results"] = many(a, v.Results)
 		n.Fields["effects"] = many(a, v.Effects)
-		if v.Unknown {
+		if v.Unknown || effectsOpen(v) {
 			incomplete(n, "effects")
 		}
 	case *graph.Effect:
@@ -217,13 +219,11 @@ func (a *arena) wrap(x any) *node {
 		}
 		n = a.make("Exit", v)
 		a.field(n, "region", v.Region)
-	case *graph.FlowEdge:
-		if v == nil {
-			return nil
+		var handlerChecks []*graph.Check
+		if v.Handler != nil {
+			handlerChecks = v.Handler.Checks
 		}
-		n = a.make("FlowEdge", v)
-		a.field(n, "from", v.From)
-		a.field(n, "to", v.To)
+		n.Fields["handler_checks"] = many(a, handlerChecks)
 	case *graph.Unknown:
 		if v == nil {
 			return nil
@@ -238,7 +238,6 @@ func (a *arena) wrap(x any) *node {
 		for _, c := range v.Checks {
 			a.checkOwner[c] = v
 		}
-		a.indexFlows(v)
 		n = a.make("Test", v)
 		n.Fields["checks"] = many(a, v.Checks)
 		var subjects []*node
@@ -263,7 +262,7 @@ func (a *arena) wrap(x any) *node {
 					links = append(links, a.wrap(o))
 				}
 			}
-			if !index[op].complete {
+			if !index[op].complete() && (op.Production || op.MayBeProduction || op.Unknown || len(index[op].observations) > 0) {
 				incomplete(n, "constraints")
 			}
 		}
@@ -276,12 +275,11 @@ func (a *arena) wrap(x any) *node {
 		n.Fields["paths"] = many(a, modeledPaths(v))
 		n.Fields["regions"] = many(a, v.Regions)
 		n.Fields["exits"] = many(a, v.Exits)
-		n.Fields["flows"] = many(a, v.Flows)
 		n.Fields["unknowns"] = many(a, v.Unknowns)
 		// Hidden checks can exist only on values an unknown reaches.
 		switch {
 		case v.Widest() > graph.VariableExtent:
-			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "loops", "flows", "regions", "exits")
+			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "loops", "regions", "exits")
 		case !v.ChecksClosed():
 			incomplete(n, "subjects", "checks")
 		}
@@ -305,7 +303,7 @@ func (a *arena) wrap(x any) *node {
 func populateTestOperationSets(a *arena, n *node, v *graph.Test) {
 	var patches []*node
 	for _, op := range v.Operations {
-		if op.PatchTarget != "" || op.Replacement != nil {
+		if op.Replacement != nil {
 			patches = append(patches, a.wrap(op))
 		}
 	}
@@ -369,7 +367,6 @@ func (a *arena) callBindings(t *graph.Test) (args, results []*node) {
 func (a *arena) cases(tests []*graph.Test) ([]*node, []*node) {
 	var cases, pairs []*node
 	for _, t := range tests {
-		a.indexFlows(t)
 		c := a.make("Case", &struct{ t *graph.Test }{t})
 		c.Data = t
 		c.Fields["checks"] = many(a, t.Checks)

@@ -7,12 +7,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
-	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -462,22 +463,6 @@ final class SampleTest extends TestCase {
 `,
 		},
 		{
-			lang: "swift",
-			path: "SampleTests.swift",
-			test: "SampleTests.testSample",
-			src: `import XCTest
-
-final class SampleTests: XCTestCase {
-    func compute() -> Int { return 3 }
-
-    func testSample() {
-        let got = compute()
-        XCTAssertEqual(got, 3)
-    }
-}
-`,
-		},
-		{
 			lang: "cpp",
 			path: "sample_test.cpp",
 			test: "SampleSuite.Basic",
@@ -493,9 +478,9 @@ TEST(SampleSuite, Basic) {
 		},
 	}
 
-	// Verify our test covers every registered surface in graph.Surfaces().
+	// Verify our test covers every registered surface in language.Surfaces().
 	wantSurfaces := map[string]bool{}
-	for _, surf := range graph.Surfaces() {
+	for _, surf := range language.Surfaces() {
 		wantSurfaces[surf.Name] = true
 	}
 	files := map[string]string{
@@ -510,9 +495,30 @@ TEST(SampleSuite, Basic) {
 	}
 
 	initFactTestRepo(t, files)
+	plan := bundledPlanForTests(t)
+	waiting := map[string]string{}
+	for _, w := range language.Waiting() {
+		waiting[w.Name] = w.Reason
+	}
 
 	for _, s := range surfaces {
 		t.Run(s.lang, func(t *testing.T) {
+			if reason, isWaiting := waiting[s.lang]; isWaiting {
+				if _, err := engine.InspectFacts(engine.Options{}, s.path+"::"+s.test, "", ""); err == nil {
+					t.Fatalf("%s: waiting surface (%s) must not be analyzed by InspectFacts", s.lang, reason)
+				}
+				scanRep, err := engine.Scan(plan, engine.Options{Paths: []string{s.path}, Severity: "low"})
+				if err != nil {
+					t.Fatalf("%s: Scan failed: %v", s.lang, err)
+				}
+				if len(scanRep.Groups) != 0 {
+					t.Fatalf("%s: waiting surface must emit 0 finding groups, got %d", s.lang, len(scanRep.Groups))
+				}
+				if !slices.ContainsFunc(scanRep.Run.Warnings, func(w string) bool { return strings.Contains(w, "not supported yet") }) {
+					t.Fatalf("%s: expected 'not supported yet' warning for waiting surface, got %v", s.lang, scanRep.Run.Warnings)
+				}
+				return
+			}
 			rep, err := engine.InspectFacts(engine.Options{}, s.path+"::"+s.test, "", "")
 			if err != nil {
 				t.Fatalf("%s (%s::%s): %v", s.lang, s.path, s.test, err)
@@ -818,9 +824,7 @@ def test_unique_right():
 
 func TestFactsMarkedPairs(t *testing.T) {
 	prodSrc := `def compute_list(n):
-    if n > 0:
-        return [1, 2]
-    return [3, 4]
+    return [n, n + 1]
 
 def compute_text():
     return "ok"
@@ -828,15 +832,8 @@ def compute_text():
 def compute_num():
     return 42
 
-def parse_text(s):
-    if s == "ok":
-        return "ok"
-    return "other"
-
 def format_msg(s):
-    if s == "ok":
-        return "status: ok"
-    return "status: err"
+    return str("status: " + s)
 `
 	src := `from prod import compute_list, compute_num, format_msg
 
@@ -1104,13 +1101,13 @@ def test_cross_file_helper():
 }
 
 func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
-	// Every registered fact has a distinct description, actual unknown condition,
-	// capability-matrix surfaces, and both Reference() and ReferenceByQuestion() include them.
+	// Every registered fact has a distinct description and an actual unknown condition,
+	// and both Reference() and ReferenceByQuestion() include them.
 	reg := engine.Registry()
 	seenDesc := map[string]string{}
 	for name := range reg.Facts {
 		meta, ok := reg.FactDocs[name]
-		if !ok || strings.TrimSpace(meta.Description) == "" || strings.TrimSpace(meta.Question) == "" || strings.TrimSpace(meta.UnknownWhen) == "" || meta.Capability == "" || len(meta.Surfaces) == 0 {
+		if !ok || strings.TrimSpace(meta.Description) == "" || strings.TrimSpace(meta.Question) == "" || strings.TrimSpace(meta.UnknownWhen) == "" {
 			t.Errorf("fact %s missing distinct FactDocs fields: %+v", name, meta)
 			continue
 		}
@@ -1122,60 +1119,46 @@ func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
 	if reg.FactDocs["testing_handle"].UnknownWhen != "never" {
 		t.Errorf("two-valued testing_handle must report unknown_when='never', got %q", reg.FactDocs["testing_handle"].UnknownWhen)
 	}
-	byEntity := reg.Reference()
-	byQ := reg.ReferenceByQuestion()
-	for _, want := range []string{"## What can stop a test early", "`on_modeled_path(", "`exit_kind(", "`exit_caught(", "[surfaces:", "(unknown when: never)"} {
+	byEntity := reg.Reference(nil)
+	byQ := reg.ReferenceByQuestion(nil)
+	for _, want := range []string{"## What can stop a test early", "`on_modeled_path(", "`exit_kind(", "`exit_caught(", "(unknown when: never)"} {
 		if !strings.Contains(byQ, want) {
 			t.Errorf("ReferenceByQuestion missing %q", want)
 		}
 	}
-	for _, want := range []string{"[surfaces:", "(unknown when: never)"} {
-		if !strings.Contains(byEntity, want) {
-			t.Errorf("Reference() missing %q", want)
-		}
+	if !strings.Contains(byEntity, "(unknown when: never)") {
+		t.Errorf("Reference() missing %q", "(unknown when: never)")
 	}
 
-	// Derive example obligations from the live catalog and capability matrix.
+	// Every bundled rule answers for every supported language, with examples or a reason.
 	bundled := bundledPlanForTests(t)
-	bundledRep, err := engine.TestRuleExamples(bundled, engine.Options{RequireExamples: true})
+	bundledRep, err := engine.TestRuleExamples(bundled, engine.Options{RequireExamples: true, RequireSurfaces: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bundledRep.Passed != bundledRep.Total || len(bundledRep.Failures) != 0 {
+	if len(bundledRep.Failures) != 0 {
 		t.Fatalf("bundled inline examples failed (%d/%d passed): %+v", bundledRep.Passed, bundledRep.Total, bundledRep.Failures)
 	}
 	if len(bundledRep.Coverage) != len(bundled.Rules) {
 		t.Fatalf("coverage length %d != live catalog rules %d", len(bundledRep.Coverage), len(bundled.Rules))
 	}
-	coveredSurfaces := map[string]bool{}
-	migratedRules, unknownRules := 0, 0
+	works := map[string]bool{}
 	for _, cov := range bundledRep.Coverage {
-		if len(cov.SupportedSurfaces) == 0 {
-			t.Errorf("rule %s has empty capability-matrix supported surfaces", cov.RuleID)
+		for _, s := range cov.Supported {
+			works[s] = true
 		}
-		if cov.Examples == 0 {
-			t.Errorf("bundled rule %s has no inline examples", cov.RuleID)
+	}
+	waiting := map[string]bool{}
+	for _, l := range language.Waiting() {
+		waiting[l.Name] = true
+	}
+	for _, s := range language.Surfaces() {
+		if waiting[s.Name] {
 			continue
 		}
-		migratedRules++
-		if !cov.HasMatch || !cov.HasControl || len(cov.CoveredSurfaces) == 0 {
-			t.Errorf("bundled rule %s missing required positive/control pair on a supported surface: %+v", cov.RuleID, cov)
+		if !works[s.Name] {
+			t.Errorf("supported surface %q has no passing positive+control inline example pair", s.Name)
 		}
-		if cov.HasUnknown {
-			unknownRules++
-		}
-		for _, s := range cov.CoveredSurfaces {
-			coveredSurfaces[s] = true
-		}
-	}
-	wantSurfaces := []string{"go", "py", "js", "ts", "tsx", "rs", "java", "kt", "cs", "rb", "php", "swift", "cpp"}
-	for _, s := range wantSurfaces {
-		if !coveredSurfaces[s] {
-			t.Errorf("registered surface %q has no passing positive+control inline example pair", s)
-		}
-	}
-	if migratedRules == 0 || unknownRules == 0 {
-		t.Fatalf("unexpected live-catalog coverage: migrated=%d unknown_rules=%d surfaces=%v", migratedRules, unknownRules, coveredSurfaces)
 	}
 
 	unknownsPreds, err := os.ReadFile("predicates/unknowns.yaml")
@@ -1845,9 +1828,9 @@ rules:
 		}
 
 		// Retain the intentional pytest.skip suppression control:
-		// production Scan discovers the test, marks it skipped, and reports nothing
-		// (1 test, 1 skipped, 0 findings), while TestRuleExamples rejects an all-skipped
-		// test as an expect:clear control (no_evaluated_targets).
+		// a conditional ambient skip is discovered (not unconditionally skipped) and
+		// suppressed from T622 (1 test, 0 unconditionally skipped, 0 findings), while
+		// TestRuleExamples rejects an unconditionally skipped test as an expect:clear control.
 		skipSrc := "import os\nimport pytest\ndef test_env_skip():\n    if os.environ.get(\"CI\"):\n        pytest.skip(\"ci\")\n    assert compute() == 1\n"
 		initFactTestRepo(t, map[string]string{
 			"test_env.py": skipSrc,
@@ -1860,8 +1843,8 @@ rules:
 		if err != nil {
 			t.Fatal(err)
 		}
-		if skipRep.Run.Tests != 1 || skipRep.Run.Skipped != 1 || len(skipRep.Groups) != 0 {
-			t.Fatalf("expected pytest.skip ambient control to be discovered, skipped, and suppressed (1 test, 1 skipped, 0 groups), got tests=%d skipped=%d groups=%d", skipRep.Run.Tests, skipRep.Run.Skipped, len(skipRep.Groups))
+		if skipRep.Run.Tests != 1 || skipRep.Run.Skipped != 0 || len(skipRep.Groups) != 0 {
+			t.Fatalf("expected conditional pytest.skip ambient control to be discovered and suppressed (1 test, 0 skipped, 0 groups), got tests=%d skipped=%d groups=%d", skipRep.Run.Tests, skipRep.Run.Skipped, len(skipRep.Groups))
 		}
 	})
 
@@ -2039,64 +2022,55 @@ rules:
 		}
 
 		// (c) Bundled-catalog per-rule supported-surface obligation (RequireSurfaces: true):
-		// the snapshot variant supports [js, ts, tsx]. SnapFull covers js, ts, tsx; SnapMissingTsx
-		// covers only js, ts. Bundled qualification MUST fail SnapMissingTsx on tsx even though
-		// SnapFull covers tsx in the same bundle!
-		mkPositiveSnapRule := func(id string, includeTSX bool) string {
-			ex := `      - name: js_match
-        surface: js
+		// FullConst covers both active surfaces (py, go); MissingGo covers only py.
+		// Bundled qualification MUST fail MissingGo on go even though FullConst covers go in the same bundle.
+		mkPositiveConstRule := func(id string, includeGo bool) string {
+			ex := `      - name: py_match
+        surface: py
         expect: match
         files:
-          ui.test.js: |
-            test('snap', () => {
-              expect(render()).toMatchSnapshot();
-            });
-      - name: js_control
-        surface: js
+          test_c.py: |
+            def test_c():
+                assert 1 == 1
+      - name: py_control
+        surface: py
         expect: clear
         files:
-          ui.test.js: |
-            test('snap', () => {
-              expect(render()).toBe("ok");
-            });
-      - name: ts_match
-        surface: ts
-        expect: match
-        files:
-          ui.test.ts: |
-            test('snap', () => {
-              expect(render()).toMatchSnapshot();
-            });
-      - name: ts_control
-        surface: ts
-        expect: clear
-        files:
-          ui.test.ts: |
-            test('snap', () => {
-              expect(render()).toBe("ok");
-            });
+          prod.py: |
+            def f(): return 1
+          test_c.py: |
+            from prod import f
+            def test_c():
+                assert f() == 1
 `
-			if includeTSX {
-				ex += `      - name: tsx_match
-        surface: tsx
+			if includeGo {
+				ex += `      - name: go_match
+        surface: go
         expect: match
         files:
-          ui.test.tsx: |
-            test('snap', () => {
-              expect(render()).toMatchSnapshot();
-            });
-      - name: tsx_control
-        surface: tsx
+          c_test.go: |
+            package p
+            import "testing"
+            func TestC(t *testing.T) {
+                if 1 != 1 { t.Fatal() }
+            }
+      - name: go_control
+        surface: go
         expect: clear
         files:
-          ui.test.tsx: |
-            test('snap', () => {
-              expect(render()).toBe("ok");
-            });
+          prod.go: |
+            package p
+            func f() int { return 1 }
+          c_test.go: |
+            package p
+            import "testing"
+            func TestC(t *testing.T) {
+                if f() != 1 { t.Fatal() }
+            }
 `
 			}
 			return `  - id: ` + id + `
-    title: Snapshot check
+    title: Constant check
     scope: test
     severity: low
     claim: cannot_fail
@@ -2104,7 +2078,10 @@ rules:
       from: test.checks
       as: item
       where:
-        fact: [check_variant, item, snapshot]
+        all:
+          - fact: [check_operator, item, equal]
+          - fact: [literal, item.subject]
+          - fact: [literal, item.expected]
     witness: source_span
     risk: Risk.
     advice: Advice.
@@ -2112,14 +2089,14 @@ rules:
 ` + ex
 		}
 
-		// Complete bundled-style rule covering all supported surfaces (js, ts, tsx) passes RequireSurfaces.
-		if rep, err := engine.TestRuleExamples(compileOne(t, "schema: thinmint.rules/v1\nrules:\n"+mkPositiveSnapRule("SnapFull", true)), engine.Options{RequireExamples: true, RequireSurfaces: true}); err != nil || len(rep.Failures) != 0 {
+		// Complete bundled-style rule covering all supported surfaces (py, go) passes RequireSurfaces.
+		if rep, err := engine.TestRuleExamples(compileOne(t, "schema: thinmint.rules/v1\nrules:\n"+mkPositiveConstRule("ConstFull", true)), engine.Options{RequireExamples: true, RequireSurfaces: true}); err != nil || len(rep.Failures) != 0 {
 			t.Fatalf("expected complete bundle to pass RequireSurfaces, err=%v rep=%+v", err, rep)
 		}
 
-		// Bundle where SnapFull covers tsx but SnapMissingTsx lacks tsx MUST FAIL SnapMissingTsx on tsx!
-		if rep, err := engine.TestRuleExamples(compileOne(t, "schema: thinmint.rules/v1\nrules:\n"+mkPositiveSnapRule("SnapFull", true)+mkPositiveSnapRule("SnapMissingTsx", false)), engine.Options{RequireExamples: true, RequireSurfaces: true}); err != nil || len(rep.Failures) != 1 || rep.Failures[0].RuleID != "SnapMissingTsx" || rep.Failures[0].Surface != "tsx" || rep.Failures[0].Got != "missing_surface" {
-			t.Fatalf("expected RequireSurfaces to fail SnapMissingTsx on tsx with missing_surface, err=%v rep=%+v", err, rep)
+		// Bundle where ConstFull covers go but ConstMissingGo lacks go MUST FAIL ConstMissingGo on go.
+		if rep, err := engine.TestRuleExamples(compileOne(t, "schema: thinmint.rules/v1\nrules:\n"+mkPositiveConstRule("ConstFull", true)+mkPositiveConstRule("ConstMissingGo", false)), engine.Options{RequireExamples: true, RequireSurfaces: true}); err != nil || len(rep.Failures) != 1 || rep.Failures[0].RuleID != "ConstMissingGo" || rep.Failures[0].Surface != "go" || rep.Failures[0].Got != "missing_surface" {
+			t.Fatalf("expected RequireSurfaces to fail ConstMissingGo on go with missing_surface, err=%v rep=%+v", err, rep)
 		}
 
 		// (d) Removing a condition from a rule breaks its control and names the failing control via CLI!

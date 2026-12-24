@@ -17,13 +17,13 @@ type Span struct {
 }
 
 type Test struct {
-	DeclarationHash, ContextHash [32]byte
-	HasWrites                    bool
-	MayNotFit                    bool // it takes a value apart that may have another number of parts, and then fails
-	lost                         bool
-	Framework                    string
-	ReasonSites                  map[string]Span
-	ReasonShapes                 map[string]*CallShape
+	DeclarationHash [32]byte
+	HasWrites       bool
+	MayNotFit       bool    // it takes a value apart that may have another number of parts, and then fails
+	Writes          []Write // to elements
+	lost, failed    bool
+	Framework       string
+	ReasonSites     map[string]Span
 	Span
 	Name, Lang            string
 	Container             []string
@@ -41,7 +41,6 @@ type Test struct {
 	Paths                 []*Path
 	Regions               []*Region
 	Exits                 []*Exit
-	Flows                 []*FlowEdge
 	Parameters            []*Value
 	Cost                  Cost
 	checkOrder            map[*Check]int
@@ -59,17 +58,15 @@ type Cost struct {
 
 // Region is a lexical or dynamic scope inside a test declaration.
 type Region struct {
-	Kind           string // body, branch, loop, handler, cleanup, helper, expected_failure, detached, uninvoked
-	Variant        string
-	Settled        bool
-	SettledUnknown bool
-	MayBe          string // another kind that it perhaps is: a branch a handler, a function uninvoked
-	Parent         *Region
-	Span           Span
-	Order          int
-	Checks         []*Check
-	Operations     []*Operation
-	Exits          []*Exit
+	Kind       string // body, branch, loop, handler, cleanup, helper, expected_failure, detached, uninvoked
+	Variant    string
+	MayBe      string // another kind that it perhaps is: a branch a handler, a function uninvoked
+	Parent     *Region
+	Span       Span
+	Order      int
+	Checks     []*Check
+	Operations []*Operation
+	Exits      []*Exit
 }
 
 // Exit is a control transfer leaving a region.
@@ -81,14 +78,10 @@ type Exit struct {
 	Order         int
 	Unconditional bool
 	Caught        bool
-	Implicit      bool // raised by a call or expression, with no throw statement
-	Certain       bool // it happens whenever control gets here
-}
-
-// FlowEdge is a direct value-flow edge between two tracked values.
-type FlowEdge struct {
-	From, To *Value
-	Kind     string // def_use, arg_param, receiver_member, result_consumer
+	Implicit      bool    // raised by a call or expression, with no throw statement
+	Certain       bool    // it happens whenever control gets here
+	GoesOn        *Region // of a caught exit on a path: where the code runs that comes next
+	Handler       *Region // of a caught exit on a path: the handler region that caught it, if any
 }
 
 // bodyControlIncomplete reports whether t has a DeclarationExtent unknown that
@@ -100,13 +93,7 @@ func (t *Test) bodyControlIncomplete() bool {
 		return false
 	}
 	for _, u := range t.Unknowns {
-		if u.Extent != DeclarationExtent {
-			continue
-		}
-		switch u.Reason {
-		case "dynamic rows", "ambiguous row binding", "parameter arity":
-			continue
-		default:
+		if u.Extent == DeclarationExtent && (u.MayExit || u.Jumps) {
 			return true
 		}
 	}
@@ -134,7 +121,7 @@ func (t *Test) OnModeledPath(c *Check) (onPath, known bool) {
 			anyUnknown = true
 		}
 	}
-	if anyUnknown {
+	if anyUnknown || slices.ContainsFunc(t.EnclosingRegions(c), func(r *Region) bool { return r.MayBe == "uninvoked" }) {
 		return false, false
 	}
 	return false, true
@@ -276,23 +263,6 @@ func (t *Test) RegionEncloses(target *Region, c *Check) bool {
 	return slices.Contains(t.EnclosingRegions(c), target)
 }
 
-// ExitPrecedes reports whether ex precedes c in c's region or an enclosing
-// active region (requiring ex.Unconditional for enclosing regions and stopping
-// at handler/cleanup boundaries).
-func (t *Test) ExitPrecedes(ex *Exit, c *Check) bool {
-	if t == nil || ex == nil || ex.Region == nil || c == nil {
-		return false
-	}
-	ord, hasOrd := t.checkOrder[c]
-	if !hasOrd || ex.Order >= ord {
-		return false
-	}
-	if slices.Contains(ex.Region.Checks, c) {
-		return true
-	}
-	return ex.Unconditional && t.RegionEncloses(ex.Region, c)
-}
-
 // OnlyPerhapsRuns says that c stands outside t, in a function that t gave to other
 // code and that nothing is known to call. It may check for t, but is no check of t.
 func (t *Test) OnlyPerhapsRuns(c *Check) bool {
@@ -335,19 +305,6 @@ func (t *Test) IsIdle(c *Check) bool {
 	if !inHandlerOrCleanup {
 		exited, exKnown := t.AllPathsExitBefore(c)
 		return exKnown && exited
-	}
-	return false
-}
-
-// IsUnsettled reports whether c lies inside an unsettled detached region.
-func (t *Test) IsUnsettled(c *Check) bool {
-	if t == nil || c == nil {
-		return false
-	}
-	for _, r := range t.Regions {
-		if r.Kind == "detached" && !r.Settled && !r.SettledUnknown && t.RegionEncloses(r, c) {
-			return true
-		}
 	}
 	return false
 }
@@ -422,12 +379,6 @@ type ValueSemantics struct {
 	ApproxKind ApproxKind
 }
 
-// Read connects a derived value to its static read site and tracked input.
-type Read struct {
-	At     Span
-	Source string
-}
-
 // IteratorKind classifies how an iterable value behaves when one of its
 // source iterables is empty. Emitted by adapters from parsed syntax and
 // binding certainty.
@@ -464,9 +415,8 @@ type Value struct {
 	iterationBound cardinality
 	IterKind       IteratorKind
 	IterSources    []*Value
-	Reads          []Read
 	Span
-	Kind, Raw, Name, Type, Tracked, Constructed                                                          string
+	Kind, Raw, Name, Type, Constructed                                                                   string
 	Args, Deps                                                                                           []*Value
 	Receiver                                                                                             *Value
 	Origin                                                                                               *Operation
@@ -558,12 +508,12 @@ type Operation struct {
 	Replacement      *Replacement // of a call that puts a double in the place of a function
 	AsyncResponse    bool
 	Span
-	Name, Target, StableTarget, PatchTarget     string
+	Name, Target, StableTarget                  string
 	Results, Arguments                          []*Value
+	VerdictChecks                               []*Check
 	Effects                                     []*Effect
 	FailureExits                                []Span
 	FailureTypes                                []string
-	AlwaysThrows                                bool
 	Production, Pure, Total, MockSetup, Unknown bool
 	MayBeProduction                             bool // it is not known whether it is part of the tests
 }
@@ -725,38 +675,6 @@ func (e Extent) String() string {
 	return "none"
 }
 
-// CallShape records the parsed shape of a call that caused an unknown.
-type CallShape struct {
-	Result         string `json:"result,omitempty"`
-	Receiver       string `json:"receiver,omitempty"`
-	TargetResolved bool   `json:"target_resolved,omitempty"`
-	CalleeTracked  bool   `json:"callee_tracked,omitempty"`
-}
-
-// String formats a compact, deterministic key for grouping diagnostics.
-func (s *CallShape) String() string {
-	if s == nil {
-		return ""
-	}
-	res := s.Result
-	if res == "" {
-		res = "used"
-	}
-	recv := s.Receiver
-	if recv == "" {
-		recv = "none"
-	}
-	target := "unresolved"
-	if s.TargetResolved {
-		target = "resolved"
-	}
-	callee := "external"
-	if s.CalleeTracked {
-		callee = "tracked"
-	}
-	return res + "," + recv + "," + target + "," + callee
-}
-
 // Unknown is a construct thinmint could not type. Reach lists the values a
 // call or variable unknown may touch. Values that depend on them are reached
 // too. A call cannot rebind a caller's local, touch a value it was not
@@ -767,7 +685,6 @@ type Unknown struct {
 	Extent Extent
 	Call   *Operation
 	Reach  []*Value
-	Shape  *CallShape
 
 	// What the source that is not known can do. docs/frontend.md says which
 	// answers each one makes unknown.
@@ -776,7 +693,18 @@ type Unknown struct {
 	MayReplace bool
 	// OfPath says that it is only the reason why a path is unknown.
 	OfPath bool
+
+	walked *walked
+	place  int
 }
+
+// Membership connects a lookup in a callee to a declared collection.
+type Membership struct {
+	Collection, Lookup Span
+}
+
+// Write stores or removes an element. Without a key it is not known which.
+type Write struct{ Object, Key *Value }
 
 // SetOrder places a check among the others of the test, as they run.
 func (t *Test) SetOrder(c *Check, order int) {
@@ -792,6 +720,15 @@ func (t *Test) ParseLoss() bool { return t.lost }
 
 // Lose marks a declaration that contains or reads parse loss.
 func (t *Test) Lose() { t.lost = true }
+
+// Failed reports a declaration that could not be read because of a defect in thinmint.
+func (t *Test) Failed() bool { return t.failed }
+
+// Fail marks a declaration that could not be read because of a defect in thinmint.
+func (t *Test) Fail() { t.failed = true }
+
+// Unread reports a declaration of which no facts are known, for either cause.
+func (t *Test) Unread() bool { return t.lost || t.failed }
 
 // Incomplete reports any unknown of any extent. What makes only a path unknown is
 // left to those who ask about the path.
@@ -820,19 +757,6 @@ func (t *Test) Record(u *Unknown) {
 			t.ReasonSites = map[string]Span{}
 		}
 		t.ReasonSites[u.Reason] = u.Site
-		if u.Shape != nil {
-			if t.ReasonShapes == nil {
-				t.ReasonShapes = map[string]*CallShape{}
-			}
-			t.ReasonShapes[u.Reason] = u.Shape
-		}
-	} else if u.Shape != nil {
-		if t.ReasonShapes == nil {
-			t.ReasonShapes = map[string]*CallShape{}
-		}
-		if t.ReasonShapes[u.Reason] == nil {
-			t.ReasonShapes[u.Reason] = u.Shape
-		}
 	}
 }
 
@@ -843,7 +767,6 @@ func (t *Test) truncateUnknowns(n int) {
 	t.Unknowns = t.Unknowns[:n]
 	t.Reasons = nil
 	t.ReasonSites = nil
-	t.ReasonShapes = nil
 	for _, u := range t.Unknowns {
 		if !slices.Contains(t.Reasons, u.Reason) {
 			t.Reasons = append(t.Reasons, u.Reason)
@@ -851,49 +774,12 @@ func (t *Test) truncateUnknowns(n int) {
 				t.ReasonSites = map[string]Span{}
 			}
 			t.ReasonSites[u.Reason] = u.Site
-			if u.Shape != nil {
-				if t.ReasonShapes == nil {
-					t.ReasonShapes = map[string]*CallShape{}
-				}
-				t.ReasonShapes[u.Reason] = u.Shape
-			}
-		} else if u.Shape != nil {
-			if t.ReasonShapes == nil {
-				t.ReasonShapes = map[string]*CallShape{}
-			}
-			if t.ReasonShapes[u.Reason] == nil {
-				t.ReasonShapes[u.Reason] = u.Shape
-			}
 		}
 	}
 }
 
 func (t *Test) declarationUnknown(reason string, site Span) {
 	t.Record(&Unknown{Reason: reason, Site: site, Extent: DeclarationExtent})
-}
-
-func (t *Test) constructUnknown(reason string, site Span) {
-	t.Record(&Unknown{Reason: reason, Site: site, Extent: ConstructExtent})
-}
-
-func (t *Test) variableUnknown(reason string, site Span, value *Value) {
-	t.Record(&Unknown{Reason: reason, Site: site, Extent: VariableExtent, Reach: []*Value{value}})
-}
-
-// callUnknown records a call under the default call model. Immutable
-// literals cannot be changed, so they are never reached.
-func (t *Test) callUnknown(reason string, site Span, op *Operation, inputs []*Value) {
-	t.callUnknownWithShape(reason, site, op, inputs, nil)
-}
-
-func (t *Test) callUnknownWithShape(reason string, site Span, op *Operation, inputs []*Value, shape *CallShape) {
-	u := &Unknown{Reason: reason, Site: site, Extent: CallExtent, Call: op, Shape: shape}
-	for _, v := range inputs {
-		if v != nil && !literal(v) && !slices.Contains(u.Reach, v) {
-			u.Reach = append(u.Reach, v)
-		}
-	}
-	t.Record(u)
 }
 
 // Reached reports whether a call or variable unknown definitely touched v.
@@ -995,146 +881,4 @@ func (v *Value) format(shape bool) string {
 	}
 	add(v, 0)
 	return b.String()
-}
-
-// maxReach bounds the values that one walk follows.
-const maxReach = 4096
-
-// Reach answers for a number of unknowns which of them may have touched a value.
-// What each unknown reaches is walked once, and so is what a value comes from,
-// however many unknowns there are. It holds for the values as they were when it was
-// made, so it is for tests that are complete.
-type Reach struct {
-	touched   map[*Value]bitset // the unknowns that reach a value for sure
-	active    bitset            // the unknowns that reach anything
-	uncertain bitset            // those whose own walk met an unknown value or the bound
-	bounded   bitset
-	n         int
-}
-
-// Touch says which unknowns of a Reach touched one value.
-type Touch struct{ reached, uncertain, bounded bitset }
-
-type bitset []uint64
-
-func (b bitset) has(i int) bool { return i/64 < len(b) && b[i/64]&(1<<(i%64)) != 0 }
-func (b bitset) set(i int)      { b[i/64] |= 1 << (i % 64) }
-func (b bitset) any() bool {
-	return slices.ContainsFunc(b, func(word uint64) bool { return word != 0 })
-}
-func (b bitset) add(o bitset) {
-	for i, word := range o {
-		b[i] |= word
-	}
-}
-
-// NewReach walks what the unknowns reach.
-func NewReach(unknowns []*Unknown) *Reach {
-	r := &Reach{touched: map[*Value]bitset{}, n: len(unknowns)}
-	r.active, r.uncertain, r.bounded = r.bits(), r.bits(), r.bits()
-	for i, u := range unknowns {
-		if u == nil || (u.Extent != CallExtent && u.Extent != VariableExtent) || len(u.Reach) == 0 {
-			continue
-		}
-		r.active.set(i)
-		w := walk{seen: map[*Value]bool{}, skip: literal}
-		for _, v := range u.Reach {
-			w.from(v)
-		}
-		for v := range w.seen {
-			if r.touched[v] == nil {
-				r.touched[v] = r.bits()
-			}
-			r.touched[v].set(i)
-		}
-		if w.unknown || w.bounded {
-			r.uncertain.set(i)
-		}
-		if w.bounded {
-			r.bounded.set(i)
-		}
-	}
-	return r
-}
-
-func (r *Reach) bits() bitset { return make(bitset, (r.n+63)/64) }
-
-// At follows what a value comes from. An immutable literal is never reached.
-func (r *Reach) At(v *Value) Touch {
-	if v == nil || literal(v) || !r.active.any() {
-		return Touch{}
-	}
-	t := Touch{reached: r.bits(), uncertain: r.bits(), bounded: r.bits()}
-	w := walk{seen: map[*Value]bool{}}
-	w.from(v)
-	for x := range w.seen {
-		t.reached.add(r.touched[x])
-	}
-	t.uncertain.add(r.uncertain)
-	t.bounded.add(r.bounded)
-	if w.unknown || w.bounded {
-		t.uncertain.add(r.active)
-	}
-	if w.bounded {
-		t.bounded.add(r.active)
-	}
-	for i := range t.reached { // a certain answer counts over an open one
-		t.uncertain[i] &^= t.reached[i]
-		t.bounded[i] &^= t.reached[i]
-	}
-	return t
-}
-
-// Of returns what is known of one unknown: whether it touched the value, and if
-// not, whether that is uncertain, and whether the bound is the reason.
-func (t Touch) Of(i int) (reached, uncertain, bounded bool) {
-	return t.reached.has(i), t.uncertain.has(i), t.bounded.has(i)
-}
-
-// Any returns the same for all unknowns together.
-func (t Touch) Any() (reached, uncertain bool) {
-	reached = t.reached.any()
-	return reached, !reached && t.uncertain.any()
-}
-
-// walk collects the values that a value comes from.
-type walk struct {
-	seen             map[*Value]bool
-	skip             func(*Value) bool
-	unknown, bounded bool
-}
-
-func (w *walk) from(v *Value) {
-	if v == nil || w.seen[v] || w.skip != nil && w.skip(v) {
-		return
-	}
-	if len(w.seen) >= maxReach {
-		w.bounded = true
-		return
-	}
-	w.seen[v] = true
-	w.unknown = w.unknown || v.Unknown
-	for _, d := range v.Deps {
-		w.from(d)
-	}
-}
-
-// ReachesDetail reports whether a call or variable unknown u may have touched v,
-// distinguishing definite reach, inconclusive uncertainty (an unknown value in
-// either backward walk), and the bound of a walk. Shared immutable literals never
-// link unrelated values.
-func (u *Unknown) ReachesDetail(v *Value) (reached, uncertain, bounded bool) {
-	return NewReach([]*Unknown{u}).At(v).Of(0)
-}
-
-// Reaches is ReachesDetail without the bound.
-func (u *Unknown) Reaches(v *Value) (reached, uncertain bool) {
-	reached, uncertain, _ = u.ReachesDetail(v)
-	return reached, uncertain
-}
-
-// ReachedState reports whether any call or variable unknown definitely reaches
-// v, or whether that is uncertain.
-func (t *Test) ReachedState(v *Value) (reached, uncertain bool) {
-	return NewReach(t.Unknowns).At(v).Any()
 }

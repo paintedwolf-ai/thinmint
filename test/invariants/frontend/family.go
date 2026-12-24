@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/paintedwolf-ai/snib"
-	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
 )
 
@@ -26,10 +26,6 @@ var Family = invariants.Family{Name: "frontend", Invariants: []invariants.Invari
 	{
 		Name:  "code-does-not-branch-on-a-surface",
 		Claim: "Go code compares no value with a surface name, so a difference between languages is a declared rule every stage reads the same way.",
-		Exempt: []invariants.Exemption{
-			{Key: "internal/engine", Reason: "LC07: Capability support is decided for each surface in code instead of by the conformance pairs."},
-			{Key: "internal/graph", Reason: "LC07: Lowering and support compare surface names instead of reading language rules."},
-		},
 		Anchors: []invariants.Anchor{
 			invariants.Package("internal/graph"),
 			invariants.Package("internal/engine"),
@@ -39,11 +35,8 @@ var Family = invariants.Family{Name: "frontend", Invariants: []invariants.Invari
 	{
 		Name:  "table-links-are-not-interpreted",
 		Claim: "Go code compares with no name that joins framework tables, and with an operand role only by its constant, so a new framework needs rows and no code.",
-		Exempt: []invariants.Exemption{
-			{Key: "internal/graph", Reason: "LC07: Lowering chooses behavior by the role that joins two tables."},
-		},
 		Anchors: []invariants.Anchor{
-			invariants.Decl("internal/graph/frameworks", "Binding"),
+			invariants.Decl("internal/frameworks", "Set"),
 		},
 		Check: checkJoinNames,
 	},
@@ -99,7 +92,7 @@ func comparisons(p *snib.TypedPackage, file *ast.File, visit func(constant ast.E
 
 func surfaceNames(r *invariants.Run) map[string]bool {
 	surfaces := map[string]bool{}
-	for _, s := range graph.Surfaces() {
+	for _, s := range language.Surfaces() {
 		surfaces[s.Name] = true
 	}
 	r.Expect(len(surfaces), "registered surfaces")

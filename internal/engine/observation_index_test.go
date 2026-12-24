@@ -2,17 +2,36 @@ package engine
 
 import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
+	"slices"
 	"testing"
 )
 
+// endIfWaiting ends a case if the language of its test file is not supported yet: a
+// scan must not read the file then. What it reports is for the cases that scan.
+func endIfWaiting(t *testing.T, path string) {
+	t.Helper()
+	u, off := language.WaitingFor(path)
+	if !off {
+		return
+	}
+	if input(path, nil) {
+		t.Fatalf("a scan reads %s, whose language is not supported yet", path)
+	}
+	t.Skipf("waits for %s: %s", u.Name, u.Reason)
+}
+
 func traceTest(t *testing.T, path, source string) (*arena, *graph.Test) {
 	t.Helper()
-	i := &graph.Index{}
+	i := index.New(nil, nil)
 	if err := i.Add(path, []byte(source)); err != nil {
 		t.Fatal(err)
 	}
-	tests := i.Lowerer(nil)(path)
+	open := i.Open()
+	endIfWaiting(t, path)
+	tests := open.Tests(path)
 	if len(tests) != 1 {
 		t.Fatalf("%d declarations", len(tests))
 	}
@@ -24,7 +43,7 @@ func traceTest(t *testing.T, path, source string) (*arena, *graph.Test) {
 func TestObservationIdentity(t *testing.T) {
 	cases := map[string]string{
 		"test_order.py": "def test_order():\n x=load()\n y=x\n assert y is not None\n assert y.id == 2\n assert x == y\n",
-		"order_test.go": "package order\nfunc TestOrder(t *testing.T){x:=load(); y:=x; if y==nil{t.Fatal()};if y.id!=2{t.Fatal()};if x!=y{t.Fatal()}}",
+		"order_test.go": "package order; import \"testing\"\nfunc TestOrder(t *testing.T){x:=load(); y:=x; if y==nil{t.Fatal()};if y.id!=2{t.Fatal()};if x!=y{t.Fatal()}}",
 		"order.rs":      "#[test] fn order(){let x=load(); let y=x; assert!(y.is_some()); assert_eq!(y.id,2); assert_eq!(x,y);}",
 	}
 	for _, ext := range []string{"js", "ts", "tsx"} {
@@ -54,21 +73,23 @@ func TestObservationIdentity(t *testing.T) {
 func TestObservationScope(t *testing.T) {
 	for _, tc := range []struct {
 		src    string
+		target string
 		closed bool
 	}{
-		{" setup()\n x=load(1)\n assert x is not None", true},
-		{" x=load(1)\n assert x is not None\n consume(x)", false},
-		{" x=load(1)\n assert x is not None\n assert opaque(x)==3", false},
-		{" x=load(1)\n assert x is not None\n assert opaque(x.id)==3", false},
-		{" x=load(1)\n if enabled:\n  assert x is not None", false},
+		{" setup()\n x=load(1)\n assert x is not None", "load", true},
+		{" x=unseen(1)\n assert x is not None", "unseen", false},
+		{" x=load(1)\n assert x is not None\n consume(x)", "load", false},
+		{" x=load(1)\n assert x is not None\n assert opaque(x)==3", "load", false},
+		{" x=load(1)\n assert x is not None\n assert opaque(x.id)==3", "load", false},
+		{" x=load(1)\n if enabled:\n  assert x is not None", "load", false},
 	} {
-		a, g := traceTest(t, "test_output.py", "def test_read():\n"+tc.src+"\n")
+		a, g := traceTest(t, "test_output.py", "def load(n):\n return n\n\ndef test_read():\n"+tc.src+"\n")
 		found := false
 		for _, op := range g.Operations {
-			if op.Name == "load" {
+			if op.Name == tc.target {
 				found = true
 				info := a.insights(g)[op]
-				if len(info.observations) != 1 || info.complete != tc.closed || a.wrap(op).Incomplete["observations"] == tc.closed {
+				if len(info.observations) != 1 || info.complete() != tc.closed || a.wrap(op).Incomplete["observations"] == tc.closed {
 					t.Errorf("%s: %+v %v", tc.src, info, g.Reasons)
 				}
 			}
@@ -80,11 +101,11 @@ func TestObservationScope(t *testing.T) {
 }
 
 func TestPossibleWriteCannotProveAConstraint(t *testing.T) {
-	a, g := traceTest(t, "read_test.go", "package read\nfunc TestRead(t *testing.T){x:=box{};fill(&x);if x.id!=2{t.Fatal()}}")
+	a, g := traceTest(t, "read_test.go", "package read; import \"testing\"\nfunc TestRead(t *testing.T){x:=box{};fill(&x);if x.id!=2{t.Fatal()}}")
 	for _, op := range g.Operations {
 		if op.Name == "fill" {
 			info := a.insights(g)[op]
-			if info.complete || len(info.observations) != 2 {
+			if info.complete() || len(info.observations) != 2 {
 				t.Fatalf("%+v", info)
 			}
 			for _, o := range info.observations {
@@ -96,4 +117,207 @@ func TestPossibleWriteCannotProveAConstraint(t *testing.T) {
 		}
 	}
 	t.Fatal("missing writer")
+}
+
+// A change that leaves the test keeps the observations of the call open, and
+// the reader is told so.
+func TestEscapingEffectIsTheReason(t *testing.T) {
+	const why = "the call may change something that the test does not hold"
+	for name, effect := range map[string]*graph.Effect{
+		"escapes":    {Kind: "write", Escapes: true},
+		"no subject": {Kind: "write"},
+		"held":       {Kind: "write", Subject: &graph.Value{Kind: "object"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			op := &graph.Operation{Name: "lookup", Production: true, Effects: []*graph.Effect{effect}}
+			test := &graph.Test{Name: "test_lookup", Lang: "py", Operations: []*graph.Operation{op}}
+			a := newArena()
+			a.wrap(test)
+			told := slices.ContainsFunc(attributeEntityUnknowns(a, test, inspectItem{kind: "Operation", raw: op}), func(e UnknownEntry) bool { return e.Reason == why })
+			if open := effect.Subject == nil; told != open {
+				t.Errorf("told %v, want %v: %+v", told, open, a.insights(test)[op])
+			}
+		})
+	}
+}
+
+// The reasons come in the order in which the analysis met them: what is said of
+// the call, then of the test, then of each unknown, then what no check shows.
+func TestReasonsKeepTheirOrder(t *testing.T) {
+	load := &graph.Value{Kind: "call", Name: "load"}
+	op := &graph.Operation{Name: "compute", Production: true}
+	op.Results = []*graph.Value{{Kind: "call", Origin: op, Unknown: true, Deps: []*graph.Value{load}}}
+	test := &graph.Test{Name: "test_compute", Lang: "py", HasWrites: true, Operations: []*graph.Operation{op}, Unknowns: []*graph.Unknown{
+		{Reason: "far", Extent: graph.CallExtent, Reach: []*graph.Value{{Kind: "call", Name: "other"}}},
+		{Reason: "near", Extent: graph.CallExtent, Reach: []*graph.Value{load}},
+		{Reason: "wide", Extent: graph.ConstructExtent},
+	}}
+	a := newArena()
+	info := a.insights(test)[op]
+	var got []string
+	for _, e := range info.reasons(op) {
+		got = append(got, e.Reason)
+	}
+	want := []string{"what the call returns is not known", "what the call changes is not known", "the test writes to its own values", "inconclusive dependency reach (far)", "no check of what the call returns is known"}
+	if !slices.Equal(got, want) {
+		t.Errorf("reasons %q, want %q", got, want)
+	}
+	for i, held := range []bool{false, true, true} {
+		if info.heldOpenBy(i, test.Unknowns[i]) != held {
+			t.Errorf("unknown %q is a cause: %v, want %v", test.Unknowns[i].Reason, !held, held)
+		}
+	}
+}
+
+// TestConstraintsCompletenessIgnoresUnrelatedKnownNonProductionCalls verifies
+// that a known non-production operation with no observations of its own (such
+// as AssertionError or t.Run) does not mark test.constraints incomplete when
+// every production operation's insight is complete, while unresolved calls,
+// state-mutating writes, or incomplete production operations still do.
+func TestConstraintsCompletenessIgnoresUnrelatedKnownNonProductionCalls(t *testing.T) {
+	prodOp := &graph.Operation{
+		Name:       "compute",
+		Production: true,
+		Pure:       true,
+		Total:      true,
+		Summary:    &graph.Summary{Complete: true},
+	}
+	res := &graph.Value{Kind: "call", Name: "compute", Origin: prodOp}
+	prodOp.Results = []*graph.Value{res}
+	exact := &graph.Check{Kind: "equal", Operands: []*graph.Value{res, {Kind: "text", Raw: `"ok"`}}}
+
+	for _, tc := range []struct {
+		name           string
+		extraOp        *graph.Operation
+		hasWrites      bool
+		unknowns       []*graph.Unknown
+		wantIncomplete bool
+	}{
+		{
+			name:           "unrelated known non-production call keeps constraints complete",
+			extraOp:        &graph.Operation{Name: "AssertionError", Production: false, MayBeProduction: false, Unknown: false},
+			wantIncomplete: false,
+		},
+		{
+			name:           "unresolved call receiving checked result keeps constraints incomplete",
+			extraOp:        &graph.Operation{Name: "verify_elsewhere", Unknown: true, MayBeProduction: true, Arguments: []*graph.Value{res}},
+			unknowns:       []*graph.Unknown{{Reason: "unresolved call", Extent: graph.CallExtent, Reach: []*graph.Value{res}}},
+			wantIncomplete: true,
+		},
+		{
+			name:           "unrelated unresolved call keeps constraints incomplete",
+			extraOp:        &graph.Operation{Name: "unknown_setup", Unknown: true, MayBeProduction: true},
+			wantIncomplete: true,
+		},
+		{
+			name:           "test writes make production insight and constraints incomplete",
+			extraOp:        &graph.Operation{Name: "AssertionError", Production: false, MayBeProduction: false, Unknown: false},
+			hasWrites:      true,
+			wantIncomplete: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			test := &graph.Test{
+				Name:       "test_case",
+				Lang:       "py",
+				HasWrites:  tc.hasWrites,
+				Operations: []*graph.Operation{prodOp, tc.extraOp},
+				Values:     []*graph.Value{res},
+				Checks:     []*graph.Check{exact},
+				Paths:      []*graph.Path{{Checks: []*graph.Check{exact}}},
+				Unknowns:   tc.unknowns,
+			}
+			a := newArena()
+			n := a.wrap(test)
+			if got := n.Incomplete["constraints"]; got != tc.wantIncomplete {
+				t.Errorf("test.constraints incomplete = %v, want %v", got, tc.wantIncomplete)
+			}
+		})
+	}
+}
+
+func TestDeclaredResultObservations(t *testing.T) {
+	const body = `package catalog
+import "testing"
+func TestLookup(t *testing.T) {
+	n, entry, err := lookup()
+	if n != 2 { t.Fatal() }
+	if entry == nil { t.Fatal() }
+	if entry.ID != 7 { t.Fatal() }
+	if err != nil { t.Fatal() }
+}`
+	for name, tc := range map[string]struct {
+		decl    string
+		matches bool
+	}{
+		"declared":         {"func lookup() (int, *item, error) { return fetch() }", true},
+		"named":            {"func lookup() (count int, row *item, err error) { return fetch() }", true},
+		"grouped":          {"func lookup() (count int, row, other *item) { return fetch() }", true},
+		"unresolved":       {},
+		"mismatch":         {"func lookup() (int, *item) { return fetch() }", false},
+		"grouped mismatch": {"func lookup() (count int, row, other *item, err error) { return fetch() }", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			i := index.New(nil, nil)
+			if err := i.Add("catalog.go", []byte("package catalog\ntype item struct { ID int }\n"+tc.decl)); err != nil {
+				t.Fatal(err)
+			}
+			if err := i.Add("catalog_test.go", []byte(body)); err != nil {
+				t.Fatal(err)
+			}
+			tests := i.Open().Tests("catalog_test.go")
+			if len(tests) != 1 || len(tests[0].Checks) != 4 || len(tests[0].Operations) != 1 {
+				t.Fatalf("unexpected declarations: %+v", tests)
+			}
+			g := tests[0]
+			a := newArena()
+			a.wrap(g)
+			op := g.Operations[0]
+			links := a.insights(g)[op].observations
+			if !op.Unknown || len(op.Results) != 3 {
+				t.Fatalf("expected open call with three targets: %+v", op)
+			}
+			for _, fact := range []string{"observations_complete", "pure", "total"} {
+				if a.fact(fact, []any{a.wrap(op)}) != query.Unknown {
+					t.Errorf("opaque call gained certainty about %s", fact)
+				}
+			}
+			if !tc.matches {
+				if !op.Results[1].Unknown || !op.Results[2].Unknown || len(links) != 1 || links[0].result != op.Results[0] {
+					t.Errorf("unproven outputs received links: %+v", links)
+				}
+				return
+			}
+			if len(links) != len(g.Checks) {
+				t.Fatalf("got %d links for %d checks", len(links), len(g.Checks))
+			}
+			kinds := []string{"equality", "presence", "projection", "equality"}
+			for j, slot := range []int{0, 1, 1, 2} {
+				o := links[j]
+				if o.result != op.Results[slot] || o.check != g.Checks[j] || o.kind != kinds[j] || o.direct != (j != 2) {
+					t.Errorf("check %d should observe result %d: %+v", j, slot, o)
+				}
+			}
+		})
+	}
+}
+
+func TestUnpackedIterableIsNotSeparateResults(t *testing.T) {
+	for _, annotation := range []string{"tuple[int, int]", "list[int]"} {
+		t.Run(annotation, func(t *testing.T) {
+			a, g := traceTest(t, "test_pair.py", "def pair() -> "+annotation+":\n    return fetch()\n\ndef test_pair():\n    a, b = pair()\n    assert b == 7\n")
+			if len(g.Operations) != 1 || len(g.Checks) != 1 {
+				t.Fatalf("got %d operations, %d checks", len(g.Operations), len(g.Checks))
+			}
+			op := g.Operations[0]
+			info := a.insights(g)[op]
+			if !op.Unknown || info.complete() || len(op.Results) != 1 || len(info.observations) != 1 {
+				t.Fatalf("expected a single open result with one check: %+v, %+v", op, info)
+			}
+			o := info.observations[0]
+			if o.direct || o.result != op.Results[0] || o.kind != "projection" || o.check != g.Checks[0] {
+				t.Errorf("expected a projection of the iterable: %+v", o)
+			}
+		})
+	}
 }

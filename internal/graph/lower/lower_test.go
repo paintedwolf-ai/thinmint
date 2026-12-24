@@ -1,8 +1,10 @@
 package lower
 
 import (
+	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -307,4 +309,393 @@ func TestDeclarationAggregateWorkAllowance(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestLoweredUnknownsAreSettledAndRaceFree(t *testing.T) {
+	src := `package demo
+
+import "testing"
+
+func known(x int) int { return x + 1 }
+
+func TestParent(t *testing.T) {
+	a := unknownA(1)
+	b := unknownB(a)
+	k := known(1)
+	t.Run("sub1", func(t *testing.T) {
+		c := unknownC(b)
+		if c != 1 {
+			t.Fatal("bad")
+		}
+	})
+	t.Run("sub2", func(t *testing.T) {
+		d := unknownD(a)
+		if d != 2 {
+			t.Fatal("bad")
+		}
+	})
+	if b != 3 || k != 2 {
+		t.Fatal("bad")
+	}
+}
+`
+	surface, _ := language.ForPath("demo_test.go")
+	tree, err := syntax.Parse("demo_test.go", surface, []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := frameworks.Builtin()
+	tests, _, err := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil).File(tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tests) != 3 {
+		t.Fatalf("expected parent + 2 subtests, got %d", len(tests))
+	}
+
+	// Verify no *graph.Unknown pointer is shared across lowered tests.
+	seen := map[*graph.Unknown]*graph.Test{}
+	for _, gt := range tests {
+		if len(gt.Unknowns) == 0 {
+			t.Fatalf("%s: expected unknowns from unresolved calls", gt.Name)
+		}
+		for _, u := range gt.Unknowns {
+			if prev := seen[u]; prev != nil {
+				t.Fatalf("unknown %p shared between %s and %s", u, prev.Name, gt.Name)
+			}
+			seen[u] = gt
+		}
+	}
+
+	// Precompute expected reach answers from unsettled copies only, keeping the
+	// lowered graphs cold until concurrent readers start.
+	type detail struct{ reached, uncertain, bounded bool }
+	type expected struct {
+		anyR, anyU bool
+		perUnknown []detail
+	}
+	want := make([][]expected, len(tests))
+	sawReached, sawUnrelated := false, false
+	for ti, gt := range tests {
+		unsettled := &graph.Test{Name: gt.Name}
+		for _, u := range gt.Unknowns {
+			unsettled.Unknowns = append(unsettled.Unknowns, &graph.Unknown{
+				Reason:     u.Reason,
+				Site:       u.Site,
+				Extent:     u.Extent,
+				Call:       u.Call,
+				Reach:      u.Reach,
+				MayCheck:   u.MayCheck,
+				MayExit:    u.MayExit,
+				Jumps:      u.Jumps,
+				MayReplace: u.MayReplace,
+				OfPath:     u.OfPath,
+			})
+		}
+		want[ti] = make([]expected, len(gt.Values))
+		for vi, v := range gt.Values {
+			anyR, anyU := unsettled.ReachedState(v)
+			if anyR {
+				sawReached = true
+			}
+			if !anyR && !anyU && v.Origin != nil && v.Origin.Name == "known" {
+				sawUnrelated = true
+			}
+			per := make([]detail, len(unsettled.Unknowns))
+			for ui, u := range unsettled.Unknowns {
+				r, unc, b := u.ReachesDetail(v)
+				per[ui] = detail{r, unc, b}
+			}
+			want[ti][vi] = expected{anyR: anyR, anyU: anyU, perUnknown: per}
+		}
+	}
+	if !sawReached || !sawUnrelated {
+		t.Fatalf("expected both reached (%v) and unrelated (%v) pairs in fixture", sawReached, sawUnrelated)
+	}
+
+	// Release concurrent readers simultaneously onto the cold lowered graphs.
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	errs := make(chan string, 64)
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			for ti, gt := range tests {
+				for vi, v := range gt.Values {
+					w := want[ti][vi]
+					gotR, gotU := gt.ReachedState(v)
+					if gotR != w.anyR || gotU != w.anyU {
+						errs <- gt.Name + " ReachedState mismatch"
+						return
+					}
+					for ui, u := range gt.Unknowns {
+						r, unc, b := u.ReachesDetail(v)
+						if (detail{r, unc, b}) != w.perUnknown[ui] {
+							errs <- gt.Name + " ReachesDetail mismatch"
+							return
+						}
+					}
+				}
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for msg := range errs {
+		t.Error(msg)
+	}
+}
+
+func TestSummaryWritesExcludeUnrelatedLocals(t *testing.T) {
+	lowerFiles := func(files map[string]string) *graph.Test {
+		t.Helper()
+		var trees []*syntax.Tree
+		var target *syntax.Tree
+		for name, src := range files {
+			surface, _ := language.ForPath(name)
+			tree, err := syntax.Parse(name, surface, []byte(src))
+			if err != nil {
+				t.Fatalf("parse %s: %v", name, err)
+			}
+			trees = append(trees, tree)
+			if name == "test_a.py" {
+				target = tree
+			}
+		}
+		set := frameworks.Builtin()
+		p := resolve.New(trees, nil, set, nil)
+		l := New(p, set, nil)
+		got, _, err := l.File(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 1 {
+			t.Fatalf("got %d tests, want 1", len(got))
+		}
+		return got[0]
+	}
+
+	t.Run("unrelated function local alias does not pollute lowered values", func(t *testing.T) {
+		got := lowerFiles(map[string]string{
+			"store.py": `class Store:
+    def __init__(self):
+        self.items = {}
+    def put(self, k, v):
+        self.items[k] = v
+
+def unrelated_worker(s):
+    unrelated_local = s.items
+    return unrelated_local
+`,
+			"test_a.py": `from store import Store
+
+def test_a():
+    s = Store()
+    s.put("a", 1)
+    s.put("b", 2)
+    assert s.items
+`,
+		})
+		for _, v := range got.Values {
+			if v.Raw == "unrelated_local" {
+				t.Fatalf("unrelated function local leaked into lowered test values: %+v", v)
+			}
+		}
+	})
+
+	t.Run("control: module global written by callee still becomes unknown with PossibleWriter", func(t *testing.T) {
+		got := lowerFiles(map[string]string{
+			"store.py": `shared_counter = 0
+
+def bump():
+    global shared_counter
+    shared_counter = 1
+`,
+			"test_a.py": `import store
+
+def test_a():
+    before = store.shared_counter
+    store.bump()
+    after = store.shared_counter
+    assert after == before
+`,
+		})
+		sawLost := false
+		for _, v := range got.Values {
+			if v.PossibleWriter != nil && v.Unknown {
+				sawLost = true
+				break
+			}
+		}
+		if !sawLost {
+			t.Fatalf("expected callee write to module global to record a PossibleWriter value")
+		}
+	})
+
+	t.Run("control: active caller alias to mutated object loses prior certainty", func(t *testing.T) {
+		got := lowerFiles(map[string]string{
+			"store.py": `class Store:
+    def __init__(self):
+        self.items = {}
+    def put(self, k, v):
+        self.items[k] = v
+`,
+			"test_a.py": `from store import Store
+
+def test_a():
+    s = Store()
+    s.items = {"a": 0}
+    local = s.items
+    s.put("a", 1)
+    assert local["a"] == 0
+`,
+		})
+		if len(got.Checks) != 1 {
+			t.Fatalf("got %d checks, want 1", len(got.Checks))
+		}
+		chk := got.Checks[0]
+		if len(chk.Operands) == 0 {
+			t.Fatalf("check has no operands: %+v", chk)
+		}
+		lhs := chk.Operands[0]
+		if !lhs.Unknown && lhs.PossibleWriter == nil {
+			t.Fatalf("active caller alias retained stale certainty after s.put: lhs=%+v", lhs)
+		}
+	})
+
+	t.Run("control: escaped closure from returned factory loses captured binding", func(t *testing.T) {
+		got := lowerFiles(map[string]string{
+			"test_a.py": `def make_counter():
+    count = 0
+    def inc():
+        nonlocal count
+        count = 1
+    def check():
+        assert count == 0
+    return inc, check
+
+def test_a():
+    inc, check = make_counter()
+    unknown_run(inc)
+    check()
+`,
+		})
+		if len(got.Checks) != 1 {
+			t.Fatalf("got %d checks, want 1", len(got.Checks))
+		}
+		chk := got.Checks[0]
+		if len(chk.Operands) == 0 {
+			t.Fatalf("check has no operands: %+v", chk)
+		}
+		lhs := chk.Operands[0]
+		if !lhs.Unknown || lhs.PossibleWriter == nil {
+			t.Fatalf("escaped factory closure did not invalidate captured count: lhs=%+v", lhs)
+		}
+	})
+
+	t.Run("control: transitive and mutually capturing escaped closures invalidate once per call", func(t *testing.T) {
+		for name, src := range map[string]string{
+			"transitive wrapper": `def test_a():
+    calls = 0
+    def key():
+        nonlocal calls
+        calls += 1
+    async def async_key():
+        return key()
+    before = calls
+    unknown_run(async_key)
+    assert calls == before
+`,
+			"mutually capturing closures": `def test_a():
+    calls = 0
+    def first():
+        return second()
+    def second():
+        nonlocal calls
+        calls += 1
+        return first()
+    before = calls
+    unknown_run(first)
+    assert calls == before
+`,
+		} {
+			t.Run(name, func(t *testing.T) {
+				got := lowerFiles(map[string]string{"test_a.py": src})
+				if len(got.Checks) != 1 {
+					t.Fatalf("got %d checks, want 1", len(got.Checks))
+				}
+				chk := got.Checks[0]
+				if len(chk.Operands) != 2 {
+					t.Fatalf("got %d operands, want 2: %+v", len(chk.Operands), chk.Operands)
+				}
+				lhs, rhs := chk.Operands[0], chk.Operands[1]
+				if !lhs.Unknown || lhs.PossibleWriter == nil {
+					t.Fatalf("calls was not invalidated by escaped writer: lhs=%+v", lhs)
+				}
+				if lhs == rhs {
+					t.Fatalf("snapshot comparison still shares identical value after escaped writer")
+				}
+				// Verify single-pass deduplication: only one lost value for calls
+				// is created for the single unknown_run escape event.
+				lostCalls := 0
+				for _, v := range got.Values {
+					if v.Raw == "calls" && v.PossibleWriter == lhs.PossibleWriter {
+						lostCalls++
+					}
+				}
+				if lostCalls != 1 {
+					t.Fatalf("expected 1 invalidated value for calls per escape event, got %d", lostCalls)
+				}
+			})
+		}
+	})
+}
+
+func TestWorkBudgetStopsGenerationPromptly(t *testing.T) {
+	var body strings.Builder
+	body.WriteString("def test_branchy(flag):\n    a = make(0)\n    b = make(1)\n    c = make(2)\n")
+	for i := range 40 {
+		fmt.Fprintf(&body, "    if flag(%d):\n        a = make(%d)\n        b = make(%d)\n        c = make(%d)\n", i, i+10, i+20, i+30)
+	}
+	body.WriteString("    assert a == b\n")
+
+	lowerWithBudget := func(budget int) *graph.Test {
+		t.Helper()
+		surface, _ := language.ForPath("test_a.py")
+		tree, err := syntax.Parse("test_a.py", surface, []byte(body.String()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		set := frameworks.Builtin()
+		p := resolve.New([]*syntax.Tree{tree}, nil, set, nil)
+		l := New(p, set, nil)
+		l.budget = budget
+		got, _, err := l.File(tree)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 1 {
+			t.Fatalf("got %d tests, want 1", len(got))
+		}
+		return got[0]
+	}
+
+	full := lowerWithBudget(maxWork)
+	if slices.Contains(full.Cost.Limits, workLimit) {
+		t.Fatalf("control hit workLimit unexpectedly: %+v", full.Cost)
+	}
+	budget := full.Cost.Work / 4
+	if budget < 100 {
+		t.Fatalf("unexpectedly small control work %d", full.Cost.Work)
+	}
+	limited := lowerWithBudget(budget)
+	if !slices.Contains(limited.Cost.Limits, workLimit) || !limited.Incomplete() {
+		t.Fatalf("expected workLimit and Incomplete, got cost=%+v incomplete=%v", limited.Cost, limited.Incomplete())
+	}
+	if limited.Cost.Work > budget+budget/4+128 {
+		t.Fatalf("work overshot budget %d too far: got %d (full=%d)", budget, limited.Cost.Work, full.Cost.Work)
+	}
 }

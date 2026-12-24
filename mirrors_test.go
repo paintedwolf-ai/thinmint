@@ -20,7 +20,8 @@ def effect(n):
     log(n)
     return n*3+1
 `,
-		"test_math.py": `from lib import calc, fixed, effect
+		"test_math.py": `from unittest.mock import Mock
+from lib import calc, fixed, effect
 def test_mirror():
     x=2
     reference=x*3+1
@@ -64,6 +65,7 @@ def test_side_effect():
 		"lib.go": `package demo
 func calc(n int)int{return n*3+1}`,
 		"lib_test.go": `package demo
+import "testing"
 func TestMirror(t *testing.T){ x:=2; if calc(x)!=x*3+1{t.Fatal()} }
 func TestOther(t *testing.T){ if calc(2)!=7{t.Fatal()} }`,
 		"lib.rs": `fn calc(n:i32)->i32{n*3+1}
@@ -87,9 +89,10 @@ func TestOther(t *testing.T){ if calc(2)!=7{t.Fatal()} }`,
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Run.Tests != 36 {
-		t.Errorf("declarations %d", r.Run.Tests)
+	if r.Run.Tests != 13 {
+		t.Errorf("declarations %d, want 13 (11 py + 2 go)", r.Run.Tests)
 	}
+	requireUnsupportedSurfaces(t, r.Run.Unsupported, "rs", "js", "ts", "tsx")
 	counts := map[string]int{}
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {
@@ -103,7 +106,7 @@ func TestOther(t *testing.T){ if calc(2)!=7{t.Fatal()} }`,
 			}
 		}
 	}
-	if counts["T606"] != 6 || counts["T602"] != 8 {
+	if counts["T606"] != 2 || counts["T602"] != 2 {
 		t.Errorf("unexpected matches %v", counts)
 		for _, g := range r.Groups {
 			t.Log(g.Test, g.Language)

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -27,8 +28,8 @@ func literal(v *graph.Value) (answer, bool) {
 	}
 	switch v.Kind {
 	case "number":
-		i, ok := graph.ParseInt(v.Raw)
-		return number(i), ok
+		i, err := strconv.ParseInt(v.Raw, 10, 64)
+		return number(i), err == nil
 	case "bool":
 		s := strings.ToLower(v.Raw)
 		return answer{"bool", s}, s == "true" || s == "false"
@@ -230,7 +231,8 @@ func (p constraint) eval(x answer) query.Truth {
 }
 
 func lower(c *graph.Check) (*graph.Value, constraint, bool) {
-	if len(c.Operands) == 0 {
+	// A check that is only known to fail when its kind holds has no opposite here.
+	if len(c.Operands) == 0 || c.Variant == "negated" {
 		return nil, constraint{}, false
 	}
 	v := c.Operands[0]
@@ -383,7 +385,7 @@ func (d domain) booleanResult() bool {
 	if d.kind != "bool" {
 		return false
 	}
-	if d.subject.Type == "bool" {
+	if d.subject.Type == graph.BoolType {
 		return true
 	}
 	for _, c := range d.checks {
@@ -506,17 +508,11 @@ func concreteValueType(v *graph.Value) string {
 	}
 	// Only the JavaScript and TypeScript adapter sets this type, for arrays
 	// without a fixed length. Tuples stay untyped.
-	if v.Type == "array" {
+	if v.Type == graph.ArrayType {
 		return "collection"
 	}
 	if v.Type != "" {
 		return v.Type
-	}
-	switch v.StdKind {
-	case graph.StdText:
-		return "text"
-	case graph.StdArray, graph.StdCollection:
-		return "collection"
 	}
 	switch v.Kind {
 	case "collection", "text", "number", "bool", "object":
@@ -581,17 +577,21 @@ func lowerCheckOnSubject(c *graph.Check, subject *graph.Value) (constraint, bool
 		if len(c.Operands) < 2 {
 			return constraint{}, false
 		}
-		lang := graph.Language(c.Path)
-		k := normalizedTypeKind(lang, c.Operands[1])
+		var surface *language.Surface
+		if s, ok := language.ForPath(c.Path); ok {
+			surface = s
+		}
+		k := normalizedTypeKind(surface, c.Operands[1])
 		if k == "" {
 			return constraint{}, false
 		}
+		boolNum := surfaceBoolIsNumber(surface)
 		if graph.SameView(c.Operands[0], subject) {
 			op := "type"
 			if c.Variant == "negated" {
 				op = "not_type"
 			}
-			return constraint{op: op, want: answer{Kind: k}, boolIsNumber: lang == "py"}, true
+			return constraint{op: op, want: answer{Kind: k}, boolIsNumber: boolNum}, true
 		}
 		if c.Operands[0] != nil && c.Operands[0].Kind == "member" && c.Operands[0].Name != "" &&
 			len(c.Operands[0].Args) > 0 && graph.SameView(c.Operands[0].Args[0], subject) {
@@ -599,11 +599,11 @@ func lowerCheckOnSubject(c *graph.Check, subject *graph.Value) (constraint, bool
 			if c.Variant == "negated" {
 				op = "not_field_type"
 			}
-			return constraint{op: op, field: c.Operands[0].Name, want: answer{Kind: k}, boolIsNumber: lang == "py"}, true
+			return constraint{op: op, field: c.Operands[0].Name, want: answer{Kind: k}, boolIsNumber: boolNum}, true
 		}
 		return constraint{}, false
 	}
-	if len(c.Operands) == 2 {
+	if len(c.Operands) == 2 && c.Variant != "negated" {
 		if s0 := graph.SizeOf(c.Operands[0]); s0 != nil && graph.SameView(s0, subject) {
 			if op, ok := sizeConstraintOp(c.Kind); ok {
 				if n, ok := literal(c.Operands[1]); ok && n.Kind == "number" {
@@ -702,11 +702,11 @@ func boundedCandidatesForKind(kind string, checks []constraint) []answer {
 // against EVERY check and control-flow guard referencing or depending on
 // v.result in the owning test. Withholds (false) when the result type is
 // unresolved, when any check or control-flow guard depending on v.result is
-// unmodeled, or when no bounded candidate passes all constraints. The gap
-// names a use that blocked replay.
+// unmodeled, or when no bounded candidate passes all constraints. The gap says
+// which, with the place of a use that blocked replay.
 func replayConstraintObservation(a *arena, v *constraintObservation) (answer, replayGap, bool) {
 	if a == nil || v == nil || v.uncertain || v.operation == nil || v.result == nil || v.result.Unknown || v.result.Killed || v.result.Mutated {
-		return answer{}, replayGap{}, false
+		return answer{}, replayGap{reason: "a result that is not known"}, false
 	}
 	var owner *graph.Test
 	for _, t := range a.fileTests {
@@ -716,7 +716,7 @@ func replayConstraintObservation(a *arena, v *constraintObservation) (answer, re
 		}
 	}
 	if owner == nil || owner.Skipped || !owner.ChecksClosed() || !owner.Supports(v.result) || len(owner.Checks) > 256 {
-		return answer{}, replayGap{}, false
+		return answer{}, replayGap{reason: "a test that is not read in full"}, false
 	}
 	subject := v.result
 	if v.part.v != nil {
@@ -724,7 +724,7 @@ func replayConstraintObservation(a *arena, v *constraintObservation) (answer, re
 	}
 	ans, ok := replayAlternativeForSubject(a, owner, subject)
 	if !ok {
-		return answer{}, replayGap{}, false
+		return answer{}, replayGap{reason: "no other result is confirmed to pass every check"}, false
 	}
 	if gap, blocked := replayGapFor(a, owner, subject, ans.Kind); blocked {
 		return answer{}, gap, false
@@ -776,9 +776,9 @@ func operandTouchesSubject(a *arena, v, subject *graph.Value, opaqueUnresolvedCa
 				uncertain = true
 			}
 		}
-		if a != nil {
-			todo = append(todo, a.incoming[cur]...)
-		}
+		forEachValueInput(cur, func(source *graph.Value) {
+			todo = append(todo, source)
+		})
 	}
 	if uncertain {
 		return query.Unknown
@@ -830,8 +830,9 @@ func replayAlternativeForSubject(a *arena, owner *graph.Test, subject *graph.Val
 			return answer{}, false
 		}
 		if p.op == "type" {
-			// A returned number literal does not say which numeric type it has.
-			refines := !checkedType && d.kind == "number" && p.want.Kind == "float"
+			// A returned number literal does not say which numeric type it has,
+			// and map literals share the generic collection kind.
+			refines := !checkedType && (d.kind == "number" && p.want.Kind == "float" || d.kind == "collection" && p.want.Kind == "object")
 			if d.kind != "" && d.kind != p.want.Kind && !refines {
 				return answer{}, false
 			}

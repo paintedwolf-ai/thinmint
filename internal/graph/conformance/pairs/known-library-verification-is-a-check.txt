@@ -5,8 +5,7 @@ pairs:
   target: "a_test.go::TestRuns"
   positive:
     expect: [clear]
-    fails: LC07
-    waits: "after the switch: what a verification of a library checks"
+    waits: "what a verification of a library checks"
   control:
     expect: [match]
   unknown:
@@ -16,10 +15,8 @@ pairs:
   target: "src/test/kotlin/ATest.kt::ATest.runs"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
-    fails: LC07
   unknown:
     expect: [unknown]
 -- go/positive/a_test.go --

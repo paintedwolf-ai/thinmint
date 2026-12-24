@@ -8,11 +8,9 @@ pairs:
   control:
     expect: [clear]
     note: "the original is read before the patch starts, so the control calls it"
-    fails: LC07
   unknown:
     expect: [unknown]
     note: "the original is read before the patch starts, so the control calls it"
-    fails: LC07
 -- py/positive/shop.py --
 def price(x):
     return x * 2

@@ -275,12 +275,12 @@ var Family = invariants.Family{
 				{Key: "internal/query/pack.go:Load", Reason: "permanent: Explicit rules paths may name a single module."},
 				{Key: "internal/query/pack.go:loadPack", Reason: "permanent: Explicit pack directories require their manifest."},
 				{Key: "internal/query/pack.go:packModule", Reason: "permanent: The pack loader reads the modules named in its manifest."},
-				{Key: "internal/graph/frameworks/frameworks.go:Load", Reason: "permanent: The explicit framework file loader delegates document decoding to docload."},
 			},
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/query", "Load"),
 				invariants.Func("internal/query", "LoadModules"),
-				invariants.Func("internal/graph/frameworks", "Load"),
+				invariants.Func("internal/frameworks", "Load"),
+				invariants.Func("internal/frameworks", "Extended"),
 				invariants.Func("internal/docload", "Load"),
 				invariants.Func("internal/docload", "LoadWithLimits"),
 			},
@@ -289,7 +289,8 @@ var Family = invariants.Family{
 				targets := []invariants.Identity{
 					{Pkg: r.Go().Pkg("internal/query"), Name: "Load"},
 					{Pkg: r.Go().Pkg("internal/query"), Name: "LoadModules"},
-					{Pkg: r.Go().Pkg("internal/graph/frameworks"), Name: "Load"},
+					{Pkg: r.Go().Pkg("internal/frameworks"), Name: "Load"},
+					{Pkg: r.Go().Pkg("internal/frameworks"), Name: "Extended"},
 					{Pkg: r.Go().Pkg("internal/docload"), Name: "Load"},
 					{Pkg: r.Go().Pkg("internal/docload"), Name: "LoadWithLimits"},
 				}

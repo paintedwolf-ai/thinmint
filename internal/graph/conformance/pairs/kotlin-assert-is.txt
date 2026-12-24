@@ -4,7 +4,6 @@ pairs:
   rule: checked
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear, unknown]
   settled: "No unknown case: a written type operand is always settled"

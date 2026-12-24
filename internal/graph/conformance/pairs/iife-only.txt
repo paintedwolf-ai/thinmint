@@ -5,7 +5,6 @@ pairs:
   target: "shape.test.js::subject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
   unknown:
@@ -15,7 +14,6 @@ pairs:
   target: "shape.test.ts::subject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
   unknown:
@@ -25,7 +23,6 @@ pairs:
   target: "shape.test.tsx::subject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
   unknown:
@@ -35,7 +32,6 @@ pairs:
   target: "shape_test.go::TestSubject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
   unknown:
@@ -45,17 +41,6 @@ pairs:
   target: "src/test/kotlin/ShapeTest.kt::ShapeTest.subject"
   positive:
     expect: [clear]
-    fails: LC07
-  control:
-    expect: [match]
-  unknown:
-    expect: [unknown]
-- surface: swift
-  rule: T702
-  target: "Tests/ShopTests/ShapeTests.swift::ShapeTests.testSubject"
-  positive:
-    expect: [clear]
-    fails: LC07
   control:
     expect: [match]
   unknown:
@@ -65,7 +50,6 @@ pairs:
   target: "spec/shape_spec.rb::subject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
   unknown:
@@ -75,7 +59,6 @@ pairs:
   target: "tests/ShapeTest.php::ShapeTest::testSubject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
   unknown:
@@ -85,7 +68,6 @@ pairs:
   target: "src/test/java/ShapeTest.java::ShapeTest.subject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
   unknown:
@@ -95,7 +77,6 @@ pairs:
   target: "ShapeTests.cs::ShapeTests.Subject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
   unknown:
@@ -105,7 +86,6 @@ pairs:
   target: "shape_test.cc::Shape.Subject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
   unknown:
@@ -115,7 +95,6 @@ pairs:
   target: "tests/shape.rs::subject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
   unknown:
@@ -307,42 +286,6 @@ class ShapeTest {
   fun subject() {
     val r = Calc.compute(1)
     runElsewhere { assertEquals("ok", r) }
-  }
-}
--- swift/positive/Sources/Shop/Calc.swift --
-enum Calc { static func compute(_ x: Int) -> String { return "ok" } }
--- swift/positive/Tests/ShopTests/ShapeTests.swift --
-import XCTest
-@testable import Shop
-
-final class ShapeTests: XCTestCase {
-  func testSubject() {
-    let r = Calc.compute(1)
-    ({ XCTAssertEqual(r, "ok") })()
-  }
-}
--- swift/control/Sources/Shop/Calc.swift --
-enum Calc { static func compute(_ x: Int) -> String { return "ok" } }
--- swift/control/Tests/ShopTests/ShapeTests.swift --
-import XCTest
-@testable import Shop
-
-final class ShapeTests: XCTestCase {
-  func testSubject() {
-    let r = Calc.compute(1)
-    let v = { XCTAssertEqual(r, "ok") }
-  }
-}
--- swift/unknown/Sources/Shop/Calc.swift --
-enum Calc { static func compute(_ x: Int) -> String { return "ok" } }
--- swift/unknown/Tests/ShopTests/ShapeTests.swift --
-import XCTest
-@testable import Shop
-
-final class ShapeTests: XCTestCase {
-  func testSubject() {
-    let r = Calc.compute(1)
-    runElsewhere { XCTAssertEqual(r, "ok") }
   }
 }
 -- rb/positive/lib/calc.rb --

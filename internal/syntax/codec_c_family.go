@@ -86,7 +86,7 @@ func character(l literal, escapes string) ([]piece, bool) {
 		v, err := strconv.ParseUint(m[1], 16, 16) // can be half of a character
 		return []piece{{text: strconv.FormatUint(v, 10), number: "character"}}, err == nil
 	}
-	s, ok := unescape(inside, "", escapes)
+	s, ok := unescape(inside, escapes)
 	r, size := utf8.DecodeRuneInString(s)
 	if !ok || size == 0 || size < len(s) {
 		return []piece{{number: "character"}}, false
@@ -99,10 +99,10 @@ func javaCharacter(l literal) ([]piece, bool) { return character(l, javaEscapes)
 func kotlinCharacter(l literal) ([]piece, bool) { return character(l, kotlinEscapes) }
 
 // unescape reads the escapes of the C family. It is false for one it does not know.
-func unescape(s, hashes string, known string) (string, bool) {
+func unescape(s, known string) (string, bool) {
 	var b strings.Builder
 	ok := true
-	esc := "\\" + hashes
+	const esc = "\\"
 	for i := 0; i < len(s); {
 		if !strings.HasPrefix(s[i:], esc) {
 			b.WriteByte(s[i])
@@ -168,13 +168,7 @@ func unescape(s, hashes string, known string) (string, bool) {
 			for i < len(s) && s[i] == 'u' {
 				i++
 			}
-			if i < len(s) && s[i] == '{' {
-				i++
-				hex(1, 8)
-				i++
-			} else {
-				hex(4, 4)
-			}
+			hex(4, 4)
 		case '0', '1', '2', '3', '4', '5', '6', '7':
 			v := int(ch - '0')
 			for k := 0; strings.Contains(known, "7") && k < 2 && i < len(s) && s[i] >= '0' && s[i] <= '7' && v*8 < 256; k++ {
@@ -192,15 +186,14 @@ func unescape(s, hashes string, known string) (string, bool) {
 const (
 	javaEscapes   = "btnfrs\n\"'\\u01234567"
 	kotlinEscapes = "tbrn'\"\\$u"
-	swiftEscapes  = "0\\tnr\"'u\n"
 	csharpEscapes = "'\"\\0abefnrtvxuU"
 )
 
 func javaText(l literal) ([]piece, bool) {
 	if t, ok := strings.CutPrefix(l.text, `"""`); ok {
-		return one(unescape(javaBlock(strings.TrimSuffix(t, `"""`)), "", javaEscapes))
+		return one(unescape(javaBlock(strings.TrimSuffix(t, `"""`)), javaEscapes))
 	}
-	return one(unescape(l.text[1:max(1, len(l.text)-1)], "", javaEscapes))
+	return one(unescape(l.text[1:max(1, len(l.text)-1)], javaEscapes))
 }
 
 // javaBlock strips the shared indentation. The line of the closing quotes counts.
@@ -220,9 +213,8 @@ func javaBlock(s string) string {
 	return strings.Join(lines, "\n")
 }
 
-// closing strips the first line end, and the indentation that stands before the
-// closing quotes from each line, as Swift and C# do. The part is one stretch of
-// the text; first and last say whether it touches the quotes.
+// C# raw strings drop the first newline and the closing quotes' indentation.
+// The first and last flags say which ends of the text touch the quotes.
 func closing(s, indent string, first, last bool) string {
 	s = strings.ReplaceAll(s, "\r\n", "\n")
 	if first {
@@ -258,7 +250,7 @@ func kotlinHoles(s string, raw bool) ([]piece, bool) {
 		}
 		if !raw {
 			var good bool
-			t, good = unescape(t, "", kotlinEscapes)
+			t, good = unescape(t, kotlinEscapes)
 			ok = ok && good
 		}
 		out = append(out, piece{text: t})
@@ -324,35 +316,6 @@ func kotlinPart(l literal) ([]piece, bool) {
 	return kotlinHoles(l.text, raw)
 }
 
-func edges(n *node) (first, last bool) {
-	p := n.Parent()
-	return p.NamedChild(0) == n, p.NamedChild(p.NamedChildCount()-1) == n
-}
-
-func hashesOf(s string) string { return s[:len(s)-len(strings.TrimLeft(s, "#"))] }
-
-func swiftText(l literal) ([]piece, bool) {
-	h := hashesOf(l.text)
-	t := strings.TrimSuffix(l.text[len(h):], h)
-	if b, ok := strings.CutPrefix(t, `"""`); ok && len(t) >= 6 {
-		return one(unescape(closing(strings.TrimSuffix(b, `"""`), indentOf(t, `"""`), true, true), h, swiftEscapes))
-	}
-	return one(unescape(t[1:max(1, len(t)-1)], h, swiftEscapes))
-}
-
-func swiftPart(l literal) ([]piece, bool) {
-	whole := parentText(l)
-	h := hashesOf(whole)
-	t := l.text
-	if strings.HasPrefix(whole[len(h):], `"""`) {
-		first, last := edges(l.node)
-		if !strings.HasPrefix(t, "\\") {
-			t = closing(t, indentOf(whole, `"""`+h), first, last)
-		}
-	}
-	return one(unescape(t, h, swiftEscapes))
-}
-
 func csharpText(l literal) ([]piece, bool) {
 	t := strings.TrimSuffix(strings.TrimSuffix(l.text, "u8"), "U8")
 	if v, ok := strings.CutPrefix(t, `@"`); ok {
@@ -366,7 +329,7 @@ func csharpText(l literal) ([]piece, bool) {
 		}
 		return one(b, true)
 	}
-	return one(unescape(t[1:max(1, len(t)-1)], "", csharpEscapes))
+	return one(unescape(t[1:max(1, len(t)-1)], csharpEscapes))
 }
 
 var start = regexp.MustCompile(`^([$@]*)("+)`)
@@ -388,5 +351,5 @@ func csharpPart(l literal) ([]piece, bool) {
 	if strings.Contains(m[1], "@") {
 		return one(strings.ReplaceAll(t, `""`, `"`), true)
 	}
-	return one(unescape(t, "", csharpEscapes))
+	return one(unescape(t, csharpEscapes))
 }

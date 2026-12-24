@@ -96,7 +96,14 @@ func TestCostGrowsWithTheTest(t *testing.T) {
 				runtime.ReadMemStats(&before)
 				test := lowered(t, files)
 				runtime.ReadMemStats(&after)
-				return float64(after.TotalAlloc-before.TotalAlloc) / (1 << 20), float64(len(test.Values)), float64(len(test.Flows))
+				var depEdges int
+				for _, v := range test.Values {
+					depEdges += len(v.Args) + len(v.Deps)
+					if v.Receiver != nil {
+						depEdges++
+					}
+				}
+				return float64(after.TotalAlloc-before.TotalAlloc) / (1 << 20), float64(len(test.Values)), float64(depEdges)
 			}
 			cost(20) // what is made once
 			small, few, short := cost(100)

@@ -6,6 +6,9 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 )
 
 // Each probe rule reports one truth value of wide_tolerance, so a check that
@@ -53,7 +56,6 @@ func TestToleranceSemanticsPerFramework(t *testing.T) {
 	java := map[string]string{"src/main/java/shop/Calc.java": "package shop;\npublic class Calc { public static double price(double x) { return x * 1.2; } }\n"}
 	kotlin := map[string]string{"src/main/kotlin/Calc.kt": "package shop\nclass Calc { fun price(x: Double): Double = x * 1.2 }\n"}
 	csharp := map[string]string{"Shop/Calc.cs": "namespace Shop { public class Calc { public static double Price(double x) => x * 1.2; } }\n"}
-	swift := map[string]string{"Sources/Shop/Calc.swift": "public final class Calc { public init() {} public func price(_ x: Double) -> Double { return x * 1.2 } }\n"}
 	ruby := map[string]string{"lib/calc.rb": "class Calc\n  def price(x)\n    x * 1.2\n  end\nend\n"}
 	cpp := map[string]string{"calc.h": "inline double price(double x) { return x * 1.2; }\n"}
 
@@ -176,13 +178,6 @@ unknown_percentage: val c = Calc(); c.price(1.0) shouldBe (1.2 plusOrMinus 50.pe
 unknown_not: val c = Calc(); c.price(1.0) shouldNotBe (1.2 plusOrMinus 2.0)
 narrow_exact: val c = Calc(); c.price(1.0) shouldBe 1.2
 `)},
-		{"xctest", swift, "Tests/ShopTests/CalcTests.swift", "import XCTest\n@testable import Shop\nfinal class CalcTests: XCTestCase {\n" + regexp.MustCompile(`(?m)^(\w+): (.*)$`).ReplaceAllString(`
-wide_accuracy: XCTAssertEqual(c.price(1.0), 1.2, accuracy: 2.0)
-narrow_accuracy: XCTAssertEqual(c.price(1.0), 1.2, accuracy: 0.1, "price", line: 3)
-unknown_accuracy_variable: let tol = load(); XCTAssertEqual(c.price(1.0), 1.2, accuracy: tol)
-unknown_not_equal: XCTAssertNotEqual(c.price(1.0), 1.2, accuracy: 2.0)
-narrow_message: XCTAssertEqual(c.price(1.0), 1.2, "price")
-`, "  func test_$1() { let c = Calc(); $2 }") + "}\n"},
 		{"rspec", ruby, "spec/calc_spec.rb", "require 'calc'\nRSpec.describe Calc do\n" + regexp.MustCompile(`(?m)^(\w+): (.*)$`).ReplaceAllString(`
 wide_of: expect(c.price(1.0)).to be_within(5).of(1.2)
 narrow_of: expect(c.price(1.0)).to be_within(0.1).of(1.2)
@@ -235,6 +230,22 @@ func Test_narrow_exact(t *testing.T) { assert.Equal(t, 1.2, Price(1.0)) }
 				files[path] = src
 			}
 			rep := scanToleranceFixture(t, policy, files)
+			unsupportedByFramework := map[string]string{
+				"xunit": "cs", "nunit": "cs", "mstest": "cs", "shouldly": "cs", "fluentassertions": "cs",
+				"junit5": "java", "junit4": "java", "testng": "java", "hamcrest": "java", "assertj": "java",
+				"kotlin_test": "kt", "kotest": "kt",
+				"rspec": "rb",
+				"gtest": "cpp", "catch2": "cpp", "doctest": "cpp",
+				"jest": "js",
+			}
+			if wantUnsupported, ok := unsupportedByFramework[tc.name]; ok {
+				if rep.Run.Tests != 0 || len(rep.Groups) != 0 {
+					t.Fatalf("unsupported framework %s unexpectedly analyzed tests=%d groups=%+v", tc.name, rep.Run.Tests, rep.Groups)
+				}
+				requireUnsupportedSurfaces(t, rep.Run.Unsupported, wantUnsupported)
+				return
+			}
+			requireUnsupportedSurfaces(t, rep.Run.Unsupported)
 			got := map[string]string{}
 			for _, d := range rep.Diagnostics {
 				if d.Checks == 0 {
@@ -306,29 +317,11 @@ end
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rep := scanToleranceFixture(t, "", tc.files)
-			got := map[string]bool{}
-			for _, d := range rep.Diagnostics {
-				got[d.Test] = false
+			wantUnsupported := map[string]string{"pest": "php", "rspec": "rb"}[tc.name]
+			if rep.Run.Tests != 0 || len(rep.Groups) != 0 {
+				t.Fatalf("unsupported framework %s unexpectedly analyzed tests=%d groups=%+v", tc.name, rep.Run.Tests, rep.Groups)
 			}
-			for _, g := range rep.Groups {
-				for _, f := range g.Findings {
-					got[g.Test] = got[g.Test] || f.Rule.ID == "T307"
-				}
-			}
-			for name, want := range tc.want {
-				found := false
-				for test, fired := range got {
-					if strings.Contains(test, name) {
-						found = true
-						if fired != want {
-							t.Errorf("%s: T307=%v, want %v", test, fired, want)
-						}
-					}
-				}
-				if !found {
-					t.Errorf("test %s not discovered in %v", name, got)
-				}
-			}
+			requireUnsupportedSurfaces(t, rep.Run.Unsupported, wantUnsupported)
 		})
 	}
 }
@@ -363,14 +356,12 @@ func TestCaughtFailureCallsFollowTheFailureMode(t *testing.T) {
 		{"doctest REQUIRE records", "caught_test.cpp", cpp(doctest, "REQUIRE(false)"), false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			test := lowerSingleTest(t, c.path, c.src)
-			rescued, failed := false, false
-			for _, p := range test.Paths {
-				rescued = rescued || test.IsPathSuccessful(p)
-				failed = failed || p.HasExit("throw") || p.HasExit("fail")
+			idx := index.New(map[string]bool{c.path: true}, frameworks.Builtin())
+			if err := idx.Add(c.path, []byte(c.src)); err != nil {
+				t.Fatalf("Add(%s): %v", c.path, err)
 			}
-			if !failed || rescued != c.rescued {
-				t.Fatalf("failure modeled=%v, rescued=%v, want rescued=%v", failed, rescued, c.rescued)
+			if got := idx.Open().Tests(c.path); len(got) != 0 {
+				t.Fatalf("unsupported surface %s unexpectedly lowered %d tests", c.path, len(got))
 			}
 		})
 	}

@@ -36,10 +36,10 @@ func TestCompletenessAgreesAcrossCommands(t *testing.T) {
 	const production = "package p\n\nfunc compute(n int) int { return n + 1 }\n"
 	declarations := []struct{ name, body string }{
 		{"TestClosed", ""},
-		{"TestHandleOnly", "\tnote(t, \"ok\")\n"},
-		{"TestReachesSubject", "\thelper(t, got)\n"},
-		{"TestReachesOther", "\tother := compute(2)\n\thelper(t, other)\n"},
-		{"TestConstruct", "\tgo func() { _ = got }()\n"},
+		{"TestHandleOnly", "\tnote(\"ok\")\n"},
+		{"TestReachesSubject", "\thelper(got)\n"},
+		{"TestReachesOther", "\tother := compute(2)\n\thelper(other)\n"},
+		{"TestConstruct", "\tif got == 0 { goto done }\ndone:\n"},
 	}
 	source := func(name, body string) string {
 		return "package p\n\nimport \"testing\"\n\nfunc " + name + "(t *testing.T) {\n\tgot := compute(1)\n" + body + "\tif got != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n"

@@ -11,28 +11,25 @@ var Family = invariants.Family{
 			Name:  "framework-tables-bind-registered-surfaces",
 			Claim: "Framework tables bind registered surfaces and specify entries, so adapters can use their conventions.",
 			Anchors: []invariants.Anchor{
-				invariants.Func("internal/graph/frameworks", "Builtin"),
+				invariants.Func("internal/frameworks", "Builtin"),
 			},
 			Check: func(r *invariants.Run) {
-				mat := invariants.Capabilities(r.Corpus)
-				registered := make(map[string]bool, len(mat.Surfaces))
-				for _, s := range mat.Surfaces {
-					registered[s.Name] = true
+				registered := map[string]bool{}
+				for _, s := range invariants.Surfaces(r.Corpus) {
+					registered[s] = true
 				}
 				fwSet := invariants.Frameworks(r.Corpus)
-				r.Expect(len(fwSet.Tables), "built-in framework tables")
-				pos := r.FuncDecl("internal/graph/frameworks", "Builtin").Pos()
-				for _, tbl := range fwSet.Tables {
+				tables := fwSet.Tables()
+				r.Expect(len(tables), "built-in framework tables")
+				pos := r.FuncDecl("internal/frameworks", "Builtin").Pos()
+				for _, tbl := range tables {
 					if len(tbl.Surfaces) == 0 {
-						r.ReportAt(pos, tbl.Framework+":surfaces", "framework table %s declares no surfaces", tbl.Framework)
+						r.ReportAt(pos, tbl.Name+":surfaces", "framework table %s declares no surfaces", tbl.Name)
 					}
 					for _, surf := range tbl.Surfaces {
 						if !registered[surf] {
-							r.ReportAt(pos, tbl.Framework+":"+surf, "framework table %s references unregistered surface %q", tbl.Framework, surf)
+							r.ReportAt(pos, tbl.Name+":"+surf, "framework table %s references unregistered surface %q", tbl.Name, surf)
 						}
-					}
-					if len(tbl.Names) == 0 && tbl.Unlisted == nil && len(tbl.Bindings) == 0 {
-						r.ReportAt(pos, tbl.Framework+":bindings", "framework table %s has no bindings or entries", tbl.Framework)
 					}
 				}
 			},

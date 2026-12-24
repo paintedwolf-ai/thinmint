@@ -5,24 +5,35 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
 
 func TestResultRevisionAcrossAdapters(t *testing.T) {
 	base := map[string]string{
+		"go.mod": "module demo\n\ngo 1.23\n",
+		"render.go": `package demo
+func render(n int) string { return "ab" }`,
 		"render_test.go": `package demo
 import "testing"
 func TestRender(t *testing.T){ old := render(1); if old != "ab" { t.Fatal() } }
-func TestChanged(t *testing.T){ old := render(1); if old != "ab" { t.Fatal() } }`,
-		"test_render.py": "def test_render():\n    old = render(1)\n    assert old == 'ab'\ndef test_changed():\n    old = render(1)\n    assert old == 'ab'\n",
+func TestChanged(t *testing.T){ old := render(1); if old != "ab" { t.Fatal() } }
+func TestUnresolved(t *testing.T){ old := unknownRender(1); if old != "ab" { t.Fatal() } }`,
+		"prod.py":        "def render(n):\n    return 'ab'\n",
+		"test_render.py": "from prod import render\ndef test_render():\n    old = render(1)\n    assert old == 'ab'\ndef test_changed():\n    old = render(1)\n    assert old == 'ab'\ndef test_unresolved():\n    old = unknown_render(1)\n    assert old == 'ab'\n",
 		"render.rs": `#[test] fn render_test(){let old = render(1); assert_eq!(old,"ab");}
 #[test] fn changed(){let old = render(1); assert_eq!(old,"ab");}`,
 	}
 	now := map[string]string{
+		"go.mod":    base["go.mod"],
+		"render.go": base["render.go"],
 		"render_test.go": `package demo
 import "testing"
 func TestRender(t *testing.T){ value := render(1); if len(value) != 2 { t.Fatal() } }
-func TestChanged(t *testing.T){ value := render(2); if len(value) != 2 { t.Fatal() } }`,
-		"test_render.py": "def test_render():\n    value = render(1)\n    assert len(value) == 2\ndef test_changed():\n    value = render(2)\n    assert len(value) == 2\n",
+func TestChanged(t *testing.T){ value := render(2); if len(value) != 2 { t.Fatal() } }
+func TestUnresolved(t *testing.T){ value := unknownRender(1); if len(value) != 2 { t.Fatal() } }`,
+		"prod.py":        base["prod.py"],
+		"test_render.py": "from prod import render\ndef test_render():\n    value = render(1)\n    assert len(value) == 2\ndef test_changed():\n    value = render(2)\n    assert len(value) == 2\ndef test_unresolved():\n    value = unknown_render(1)\n    assert len(value) == 2\n",
 		"render.rs": `#[test] fn render_test(){let value: String = render(1); assert_eq!(value.len(),2);}
 #[test] fn changed(){let value: String = render(2); assert_eq!(value.len(),2);}`,
 	}
@@ -41,25 +52,32 @@ it("changed",()=>{const value: string = render(2); expect(value.length).toBe(2)}
 		}
 	}
 	r := scanRevisions(t, base, now, "T654")
+	supported := map[string]bool{"render_test.go": true, "test_render.py": true}
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {
-			if !strings.Contains(strings.ToLower(g.Test), "render") || base[g.Declaration.Path] == "" || f.Witness == nil || len(f.Related) == 0 {
+			if !strings.Contains(strings.ToLower(g.Test), "render") || !supported[g.Declaration.Path] || f.Witness == nil || len(f.Related) == 0 {
 				t.Fatalf("unexpected finding in %s: %+v", g.Test, f)
 			}
-			delete(base, g.Declaration.Path)
+			delete(supported, g.Declaration.Path)
 			var alt string
 			if json.Unmarshal([]byte(f.Witness.Value), &alt) != nil || len(alt) != 2 || alt == "ab" {
 				t.Errorf("%s: invalid witness %+v", g.Test, f.Witness)
 			}
 		}
 	}
-	for file := range base {
+	for file := range supported {
 		t.Errorf("missing length replacement in %s, run %+v", file, r.Run)
+	}
+	for _, lang := range []string{"rs", "js", "ts", "tsx"} {
+		if !slices.ContainsFunc(r.Run.Unsupported, func(u engine.UnsupportedFiles) bool { return u.Language == lang && u.Reason != "" }) {
+			t.Errorf("expected unsupported language %q reported, got %+v", lang, r.Run.Unsupported)
+		}
 	}
 }
 
 func TestSequenceRevisionRequiresPreservation(t *testing.T) {
-	base, now := map[string]string{}, map[string]string{}
+	base := map[string]string{"prod.py": "def render(n):\n    return [n, n + 1]\n\ndef other(n):\n    return [n, n + 1]\n"}
+	now := map[string]string{"prod.py": base["prod.py"]}
 	for name, body := range map[string]string{
 		"membership":   "assert 1 in x",
 		"presence":     "assert x is not None",
@@ -73,7 +91,7 @@ func TestSequenceRevisionRequiresPreservation(t *testing.T) {
 		"guarded":      "if enabled():\n        assert len(x)==2",
 	} {
 		file := "test_" + name + ".py"
-		head := "def test_" + name + "():\n    x = render(1)\n    "
+		head := "from prod import render, other\ndef test_" + name + "():\n    x = render(1)\n    "
 		base[file] = head + "assert x == [1,2]\n"
 		now[file] = head + body + "\n"
 	}
@@ -96,39 +114,27 @@ func TestSequenceRevisionRequiresPreservation(t *testing.T) {
 	}
 }
 
-func TestRevisionReferenceAndValueEquality(t *testing.T) {
+func TestRevisionUnsupportedWebSurfaces(t *testing.T) {
 	base, now := map[string]string{}, map[string]string{}
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		file := "list.test." + ext
-		base[file] = `it("value",()=>{const x=sort([2,1]); expect(x).toEqual([1,2])})
-it("reference",()=>{const x=sort([2,1]); expect(x).toBe([1,2])})
-it("input",()=>{const x=sort([2,1]); expect(x).toEqual([1,2])})
-it("exact",()=>{const x=sort([2,1]); expect(x).toEqual([1,2])})`
-		now[file] = `it("value",()=>{const y=sort([2,1]); expect(y).toContain(1)})
-it("reference",()=>{const y=sort([2,1]); expect(y).toContain(1)})
-it("input",()=>{const y=sort([2,3]); expect(y).toContain(1)})
-it("exact",()=>{const y=sort([2,1]); expect(y).toContain(1); expect(y).toEqual([1,2])})`
+		base[file] = `it("value",()=>{const x=sort([2,1]); expect(x).toEqual([1,2])})`
+		now[file] = `it("value",()=>{const y=sort([2,1]); expect(y).toContain(1)})`
 	}
 	r := scanRevisions(t, base, now, "T654")
-	for _, g := range r.Groups {
-		for _, f := range g.Findings {
-			if g.Test != "value" || base[g.Declaration.Path] == "" || f.Witness == nil {
-				t.Fatalf("unexpected %s %+v", g.Test, f)
-			}
-			delete(base, g.Declaration.Path)
-			var alt []int
-			if json.Unmarshal([]byte(f.Witness.Value), &alt) != nil || !slices.Contains(alt, 1) || slices.Equal(alt, []int{1, 2}) {
-				t.Errorf("invalid witness %+v", f.Witness)
-			}
-		}
+	if r.Run.Tests != 0 || len(r.Groups) != 0 {
+		t.Fatalf("expected 0 tests and 0 findings for unsupported web surfaces, got tests=%d groups=%d", r.Run.Tests, len(r.Groups))
 	}
-	for file := range base {
-		t.Errorf("missing membership loss in %s, run %+v", file, r.Run)
+	for _, lang := range []string{"js", "ts", "tsx"} {
+		if !slices.ContainsFunc(r.Run.Unsupported, func(u engine.UnsupportedFiles) bool { return u.Language == lang && u.Reason != "" }) {
+			t.Errorf("expected unsupported language %q reported, got %+v", lang, r.Run.Unsupported)
+		}
 	}
 }
 
 func TestRevisionReplaysAllTextChecks(t *testing.T) {
-	base, now := map[string]string{}, map[string]string{}
+	base := map[string]string{"prod.py": "def render(n):\n    return 'good'\n"}
+	now := map[string]string{"prod.py": base["prod.py"]}
 	for name, checks := range map[string]string{
 		"partial":   "assert len(s) == 4\n    assert 'oo' in s",
 		"fixed":     "assert len(s) == 4\n    assert 'good' in s",
@@ -137,7 +143,7 @@ func TestRevisionReplaysAllTextChecks(t *testing.T) {
 		"retained":  "assert len(s) == 4\n    assert s == 'good'",
 	} {
 		file := "test_" + name + ".py"
-		head := "def test_" + name + "():\n    s = render(1)\n    "
+		head := "from prod import render\ndef test_" + name + "():\n    s = render(1)\n    "
 		base[file] = head + "assert s == 'good'\n"
 		now[file] = head + checks + "\n"
 	}

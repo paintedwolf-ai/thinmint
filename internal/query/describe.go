@@ -122,7 +122,32 @@ func (p *Plan) Describe(kind, name string) (string, error) {
 	return buf.String(), nil
 }
 
-// RuleSurfaceSupport computes both the sorted supported surfaces and the exact
+// RuleFacts returns the sorted native facts transitively required by rule id.
+func (p *Plan) RuleFacts(id string) []string {
+	root := p.rules[id]
+	if root == nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	required := map[string]bool{}
+	var collect func(*expression)
+	collect = func(e *expression) {
+		calls, facts := dependencies(e)
+		for _, f := range facts {
+			required[f] = true
+		}
+		for _, dep := range calls {
+			if !seen[dep] {
+				seen[dep] = true
+				collect(p.predicates[dep])
+			}
+		}
+	}
+	collect(root)
+	return slices.Sorted(maps.Keys(required))
+}
+
+// RuleSurfaceSupport computes the sorted supported surfaces and the
 // prerequisite-path exclusion reasons for every unsupported surface of rule id.
 // Negations and universal quantifiers impose no restriction and never supply
 // exclusion reasons; disjunctions exclude a surface only when every branch
@@ -161,7 +186,57 @@ func (p *Plan) RuleSurfaceSupport(id string, allSurfaces []string, factSurfaces 
 			}
 		}
 	}
+	var pairs [][3]string
+	for k := range factSurfaces {
+		if left, right, ok := strings.Cut(k, "+"); ok && left != "" && right != "" {
+			pairs = append(pairs, [3]string{k, left, right})
+		}
+	}
+	var collectFactSubjects func(*expression, map[string]bool, map[string]map[string]bool)
+	collectFactSubjects = func(e *expression, shadowed map[string]bool, seen map[string]map[string]bool) {
+		if e == nil {
+			return
+		}
+		switch e.op {
+		case "not", "none", "every", "any":
+			return
+		case "fact":
+			if len(e.args) == 0 || e.args[0] == nil || e.args[0].op != "ref" || len(e.args[0].fields) != 0 {
+				return
+			}
+			subj := e.args[0].name
+			if shadowed[subj] {
+				return
+			}
+			add := func(k string) {
+				if seen[k] == nil {
+					seen[k] = map[string]bool{}
+				}
+				seen[k][subj] = true
+			}
+			add(e.name)
+			if len(e.args) >= 2 && e.args[1] != nil && e.args[1].op == "substitute" {
+				add(e.name + ":" + e.args[1].name)
+			}
+		case "all":
+			for _, a := range e.args {
+				collectFactSubjects(a, shadowed, seen)
+			}
+		case "exists":
+			if len(e.args) > 1 {
+				next := maps.Clone(shadowed)
+				if next == nil {
+					next = map[string]bool{}
+				}
+				if e.name != "" {
+					next[e.name] = true
+				}
+				collectFactSubjects(e.args[1], next, seen)
+			}
+		}
+	}
 	visiting := map[string]bool{}
+	memo := map[string]map[string]string{}
 	var eval func(*expression) map[string]string
 	eval = func(e *expression) map[string]string {
 		if e == nil {
@@ -178,12 +253,16 @@ func (p *Plan) RuleSurfaceSupport(id string, allSurfaces []string, factSurfaces 
 			}
 			return exclFor(e.name)
 		case "call":
+			if cached, ok := memo[e.name]; ok {
+				return cached
+			}
 			if visiting[e.name] {
 				return nil
 			}
 			visiting[e.name] = true
 			out := eval(p.predicates[e.name])
 			delete(visiting, e.name)
+			memo[e.name] = out
 			return out
 		case "select", "exists":
 			out := map[string]string{}
@@ -223,6 +302,25 @@ func (p *Plan) RuleSurfaceSupport(id string, allSurfaces []string, factSurfaces 
 				}
 			}
 			return out
+		case "all":
+			out := map[string]string{}
+			for _, a := range e.args {
+				mergeExcl(out, eval(a))
+			}
+			if len(pairs) > 0 {
+				seen := map[string]map[string]bool{}
+				collectFactSubjects(e, nil, seen)
+				for _, pair := range pairs {
+					ls, rs := seen[pair[1]], seen[pair[2]]
+					for subj := range ls {
+						if rs[subj] {
+							mergeExcl(out, exclFor(pair[0]))
+							break
+						}
+					}
+				}
+			}
+			return out
 		default:
 			out := map[string]string{}
 			for _, a := range e.args {
@@ -239,38 +337,63 @@ func (p *Plan) RuleSurfaceSupport(id string, allSurfaces []string, factSurfaces 
 		}
 	}
 	slices.Sort(supported)
-	if len(excluded) == 0 {
-		return supported, nil
-	}
 	return supported, excluded
 }
 
-// RuleFacts returns the sorted native facts transitively required by rule id.
-func (p *Plan) RuleFacts(id string) []string {
-	root := p.rules[id]
-	if root == nil {
-		return nil
-	}
-	seen := map[string]bool{}
-	required := map[string]bool{}
-	var collect func(*expression)
-	collect = func(e *expression) {
-		calls, facts := dependencies(e)
-		for _, f := range facts {
-			required[f] = true
-		}
-		for _, dep := range calls {
-			if !seen[dep] {
-				seen[dep] = true
-				collect(p.predicates[dep])
+// Words returns the words from closed lists that the rules and predicates ask
+// facts about, each after the name of its fact.
+func (p *Plan) Words() []string {
+	var out []string
+	var walk func(*expression)
+	walk = func(e *expression) {
+		for _, a := range e.args {
+			if e.op == "fact" && a.op == "substitute" {
+				out = append(out, e.name+" "+a.name)
 			}
+			walk(a)
 		}
 	}
-	collect(root)
-	return slices.Sorted(maps.Keys(required))
+	for _, defs := range []map[string]*expression{p.rules, p.predicates} {
+		for _, root := range defs {
+			walk(root)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
-func formatFactLine(name string, sig []string, meta FactMeta) string {
+// Asking returns the rules of a scope that ask one of the facts, themselves or
+// through a predicate.
+func (p *Plan) Asking(scope string, facts ...string) []string {
+	var out []string
+	for i := range p.Rules {
+		r := &p.Rules[i]
+		if r.Scope != scope {
+			continue
+		}
+		seen := map[string]bool{}
+		var asks func(*expression) bool
+		asks = func(e *expression) bool {
+			calls, asked := dependencies(e)
+			if slices.ContainsFunc(asked, func(f string) bool { return slices.Contains(facts, f) }) {
+				return true
+			}
+			return slices.ContainsFunc(calls, func(name string) bool {
+				if seen[name] {
+					return false
+				}
+				seen[name] = true
+				return p.predicates[name] != nil && asks(p.predicates[name])
+			})
+		}
+		if root := p.rules[r.ID]; root != nil && asks(root) {
+			out = append(out, r.ID)
+		}
+	}
+	return out
+}
+
+func formatFactLine(name string, sig []string, meta FactMeta, shown []string) string {
 	line := fmt.Sprintf("- `%s(%s)`", name, strings.Join(sig, ", "))
 	if meta.Description != "" {
 		line += " — " + meta.Description
@@ -278,13 +401,15 @@ func formatFactLine(name string, sig []string, meta FactMeta) string {
 	if meta.UnknownWhen != "" {
 		line += " (unknown when: " + meta.UnknownWhen + ")"
 	}
-	if len(meta.Surfaces) > 0 {
-		line += " [surfaces: " + strings.Join(meta.Surfaces, ", ") + "]"
+	if len(shown) > 0 {
+		line += " [shown on: " + strings.Join(shown, ", ") + "]"
 	}
 	return line + "\n"
 }
 
-func (r Registry) Reference() string {
+// Reference lists the vocabulary by entity. shown names, for a fact, the
+// surfaces with a rule example in which it holds.
+func (r Registry) Reference(shown map[string][]string) string {
 	var b bytes.Buffer
 	b.WriteString("# Query vocabulary\n\nSchema `" + SchemaVersion + "` using `" + VocabularyVersion + "`.\n")
 	for _, group := range []struct {
@@ -313,7 +438,7 @@ func (r Registry) Reference() string {
 		for _, name := range slices.Sorted(maps.Keys(group.sets)) {
 			if group.title == "Native facts" {
 				if meta, ok := r.FactDocs[name]; ok && meta.Description != "" {
-					b.WriteString(formatFactLine(name, group.sets[name], meta))
+					b.WriteString(formatFactLine(name, group.sets[name], meta, shown[name]))
 					continue
 				}
 			}
@@ -324,7 +449,7 @@ func (r Registry) Reference() string {
 }
 
 // ReferenceByQuestion groups registered facts by the authoring question they answer.
-func (r Registry) ReferenceByQuestion() string {
+func (r Registry) ReferenceByQuestion(shown map[string][]string) string {
 	var b bytes.Buffer
 	b.WriteString("# Query vocabulary by question\n\nSchema `" + SchemaVersion + "` using `" + VocabularyVersion + "`.\n")
 	byQ := map[string][]string{}
@@ -339,7 +464,7 @@ func (r Registry) ReferenceByQuestion() string {
 		fmt.Fprintf(&b, "\n## %s\n\n", q)
 		slices.Sort(byQ[q])
 		for _, name := range byQ[q] {
-			b.WriteString(formatFactLine(name, r.Facts[name], r.FactDocs[name]))
+			b.WriteString(formatFactLine(name, r.Facts[name], r.FactDocs[name], shown[name]))
 		}
 	}
 	return b.String()

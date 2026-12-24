@@ -4,13 +4,11 @@ pairs:
   rule: runs
   positive:
     expect: [clear]
-    fails: LC07
-    waits: "after the switch: a build constraint"
+    waits: "a build constraint"
   control:
     expect: [match]
   unknown:
     expect: [unknown]
-    fails: LC07
 -- go/positive/a_test.go --
 //go:build linux && !linux
 

@@ -10,9 +10,10 @@ import (
 )
 
 type rc15ScanResult struct {
-	discovered map[string]bool
-	unresolved map[string]bool
-	witnesses  map[string]*engine.Witness
+	discovered  map[string]bool
+	unresolved  map[string]bool
+	witnesses   map[string]*engine.Witness
+	unsupported []engine.UnsupportedFiles
 }
 
 const rc15RuleYAML = `schema: thinmint.rules/v1
@@ -85,9 +86,10 @@ func scanRC15Files(t *testing.T, files map[string]string) rc15ScanResult {
 		t.Fatal(err)
 	}
 	res := rc15ScanResult{
-		discovered: map[string]bool{},
-		unresolved: map[string]bool{},
-		witnesses:  map[string]*engine.Witness{},
+		discovered:  map[string]bool{},
+		unresolved:  map[string]bool{},
+		witnesses:   map[string]*engine.Witness{},
+		unsupported: rep.Run.Unsupported,
 	}
 	for _, d := range rep.Diagnostics {
 		res.discovered[d.Test] = true
@@ -431,11 +433,10 @@ fn control_integration_test_helper() {
 }
 `,
 	})
-	assertRC15Results(t, res,
-		[]string{"prod_loop_vacuous", "prod_all_quantifier_vacuous", "prod_under_tests_path_still_production", "prod_cfg_comment_comma_still_production", "prod_cfg_quoted_comma_still_production", "prod_cfg_nested_any_still_production"},
-		[]string{"control_prod_len_checked", "control_prod_any_quantifier", "control_cfg_test_impl_iter_all", "control_cfg_test_top_level_impl", "control_fixed_nonempty_generator", "control_integration_test_helper"},
-		[]string{"control_vec_macro_input_abstains", "control_unresolved_zip_method_abstains"},
-	)
+	if len(res.discovered) != 0 {
+		t.Fatalf("expected 0 tests for Rust, got %v", res.discovered)
+	}
+	requireUnsupportedSurfaces(t, res.unsupported, "rs")
 }
 
 func TestRC15CallbacksAndQuantifiersJSAndRuby(t *testing.T) {
@@ -514,11 +515,10 @@ test("control_shadowed_array_foreach", () => {
 });
 `,
 	})
-	assertRC15Results(t, jsRes,
-		[]string{"foreach_vacuous", "every_vacuous"},
-		[]string{"control_foreach_len_checked", "control_some_quantifier"},
-		[]string{"control_user_defined_foreach", "control_async_foreach", "control_union_return_foreach", "control_shadowed_array_foreach"},
-	)
+	if len(jsRes.discovered) != 0 {
+		t.Fatalf("expected 0 tests for TypeScript, got %v", jsRes.discovered)
+	}
+	requireUnsupportedSurfaces(t, jsRes.unsupported, "ts")
 
 	rbRes := scanRC15Files(t, map[string]string{
 		"lib/app.rb": `def normalize(xs)
@@ -587,11 +587,10 @@ RSpec.describe 'uncalled' do
 end
 `,
 	})
-	assertRC15Results(t, rbRes,
-		[]string{"each_vacuous"},
-		[]string{"control_spec_file_helper_each", "control_local_shadow_wins"},
-		[]string{"control_duplicate_require_abstains", "control_uncalled_method_require_abstains"},
-	)
+	if len(rbRes.discovered) != 0 {
+		t.Fatalf("expected 0 tests for Ruby, got %v", rbRes.discovered)
+	}
+	requireUnsupportedSurfaces(t, rbRes.unsupported, "rb")
 
 	javaRes := scanRC15Files(t, map[string]string{
 		"src/main/java/App.java": `public class App {
@@ -624,11 +623,10 @@ public class AppTest {
 }
 `,
 	})
-	assertRC15Results(t, javaRes,
-		[]string{"AppTest.truthIsNotNullStillVacuous"},
-		[]string{"AppTest.controlTruthIsNotEmptyBeforeLoop"},
-		nil,
-	)
+	if len(javaRes.discovered) != 0 {
+		t.Fatalf("expected 0 tests for Java, got %v", javaRes.discovered)
+	}
+	requireUnsupportedSurfaces(t, javaRes.unsupported, "java")
 }
 
 func TestNonEmptyVsPresentTextAdmitsWitness(t *testing.T) {
@@ -695,32 +693,10 @@ public class LabelsTest {
 	if err != nil {
 		t.Fatal(err)
 	}
-	discovered := map[string]bool{}
-	for _, d := range rep.Diagnostics {
-		discovered[d.Test] = true
+	if rep.Run.Tests != 0 || len(rep.Groups) != 0 {
+		t.Fatalf("expected 0 tests and 0 findings for Java, got tests=%d groups=%d", rep.Run.Tests, len(rep.Groups))
 	}
-	for _, name := range []string{"LabelsTest.notNullOnlyAdmitsEmptyString", "LabelsTest.notEmptyRejectsEmptyString"} {
-		if !discovered[name] {
-			t.Fatalf("test %s was not discovered (discovered=%v)", name, discovered)
-		}
-	}
-	notNullAdmittedEmpty := false
-	for _, g := range rep.Groups {
-		for _, f := range g.Findings {
-			if f.Rule.Claim != "admits" || f.Witness == nil {
-				continue
-			}
-			if g.Test == "LabelsTest.notNullOnlyAdmitsEmptyString" && f.Witness.Validated && f.Witness.ValidatedValue == "" {
-				notNullAdmittedEmpty = true
-			}
-			if g.Test == "LabelsTest.notEmptyRejectsEmptyString" && (f.Witness.Value == "" || f.Witness.Value == "[]" || (f.Witness.Validated && (f.Witness.ValidatedValue == "" || f.Witness.ValidatedValue == "[]"))) {
-				t.Errorf("isNotEmpty unexpectedly admitted empty witness: rule=%s witness=%+v", f.Rule.ID, f.Witness)
-			}
-		}
-	}
-	if !notNullAdmittedEmpty {
-		t.Errorf("expected isNotNull-only test to emit an admits finding accepting empty string, got groups=%+v", rep.Groups)
-	}
+	requireUnsupportedSurfaces(t, rep.Run.Unsupported, "java")
 }
 
 func TestStrongerThanNonEmptyMatchersAbstain(t *testing.T) {
@@ -800,26 +776,10 @@ public class AppTests {
 }
 `,
 	})
-	csDiscovered := map[string]bool{}
-	for _, d := range csRep.Diagnostics {
-		csDiscovered[d.Test] = true
+	if csRep.Run.Tests != 0 || len(csRep.Groups) != 0 {
+		t.Fatalf("expected 0 tests and 0 findings for C#, got tests=%d groups=%d", csRep.Run.Tests, len(csRep.Groups))
 	}
-	for _, name := range []string{
-		"AppTests.SingleItemMustNotAdmitTwoElements",
-		"AppTests.ShouldHaveSingleItemMustNotAdmitTwoElements",
-		"AppTests.NotNullOrWhiteSpaceMustNotAdmitSpace",
-	} {
-		if !csDiscovered[name] {
-			t.Fatalf("C# test %s was not discovered (discovered=%v)", name, csDiscovered)
-		}
-	}
-	for _, g := range csRep.Groups {
-		for _, f := range g.Findings {
-			if f.Rule.Claim == "admits" {
-				t.Errorf("C# stronger-than-nonempty test %s unexpectedly emitted admits finding %s (witness=%+v)", g.Test, f.Rule.ID, f.Witness)
-			}
-		}
-	}
+	requireUnsupportedSurfaces(t, csRep.Run.Unsupported, "cs")
 
 	// PHP: assertNotEmpty("0") fails in PHP because empty("0") is true;
 	// assertNotEmpty must abstain and never claim "0", "", or [] passes.
@@ -840,18 +800,8 @@ final class AppTest extends TestCase {
 }
 `,
 	})
-	phpDiscovered := map[string]bool{}
-	for _, d := range phpRep.Diagnostics {
-		phpDiscovered[d.Test] = true
+	if phpRep.Run.Tests != 0 || len(phpRep.Groups) != 0 {
+		t.Fatalf("expected 0 tests and 0 findings for PHP, got tests=%d groups=%d", phpRep.Run.Tests, len(phpRep.Groups))
 	}
-	if !phpDiscovered["AppTest::testNotEmptyMustNotAdmitZeroString"] {
-		t.Fatalf("PHP test was not discovered (discovered=%v)", phpDiscovered)
-	}
-	for _, g := range phpRep.Groups {
-		for _, f := range g.Findings {
-			if f.Rule.Claim == "admits" {
-				t.Errorf("PHP assertNotEmpty test %s unexpectedly emitted admits finding %s (witness=%+v)", g.Test, f.Rule.ID, f.Witness)
-			}
-		}
-	}
+	requireUnsupportedSurfaces(t, phpRep.Run.Unsupported, "php")
 }

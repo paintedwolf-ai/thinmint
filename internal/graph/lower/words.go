@@ -22,7 +22,8 @@ var built = map[string][]string{
 	"syntax": {"regex"}, "nulls": {"null"}, "combines": {"max"}, "view": {"size", "message"},
 
 	"use": {"value", "must_fail", "must_not_fail", "holds_checks"}, "accepts": nil, "skip_when": nil,
-	"iterates": nil, "holds": nil,
+	"decorator": {"identity", "factory_identity"},
+	"iterates":  nil, "may_fail": nil, "process_state": nil, "holds": nil,
 	"failure": nil, "throws": nil, "block": {"function"}, "evaluated": {"run", "verified"},
 	"returns": {"chain", "subject", "failure", "matched", "nothing", "passed", "difference", "result", "given", "holder", "record"},
 
@@ -31,7 +32,7 @@ var built = map[string][]string{
 
 	// The reader has followed these, and its steps say what came of them.
 	"subject": nil, "operands": nil, "options": nil, "takes": nil, "negates": nil, "negated": nil,
-	"yields": nil, "members": nil, "words": nil, "joins": {"and"}, "stream": nil,
+	"yields": nil, "members": nil, "words": nil, "joins": {"and"}, "result_type": nil, "stream": nil,
 }
 
 // builtRoles are the operands whose role the lowering gives a meaning.
@@ -188,7 +189,7 @@ func (r *reading) opened(s checks.Step, subject *graph.Value, operands []*graph.
 		call:     v.Origin,
 		reach:    c.reachable(v, append(slices.Clone(operands), subject)),
 		mayCheck: true, mayExit: true,
-		replaces: slices.ContainsFunc(s.Unknown, func(key string) bool { return slices.Contains([]string{"replaces", "during", "ends"}, key) }),
+		replaces: !s.Row.ProcessState && slices.ContainsFunc(s.Unknown, func(key string) bool { return slices.Contains([]string{"replaces", "during", "ends"}, key) }),
 	})
 	return v
 }

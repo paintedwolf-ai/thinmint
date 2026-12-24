@@ -5,10 +5,9 @@ pairs:
   target: "test_shape.py::test_subject"
   positive:
     expect: [clear]
-    fails: LC07
   control:
     expect: [match]
-    waits: "after the switch: code that no path reaches"
+    waits: "code that no path reaches"
     value: ""
   unknown:
     expect: [unknown]

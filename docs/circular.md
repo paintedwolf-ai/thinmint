@@ -10,7 +10,5 @@ T661 handles direct checks that each item belongs to the literal collection it c
 | --- | --- |
 | Go | Package map literal, key range, comma-ok bit returned directly or guarding a true return. A unary key normalization and early false guards can precede the lookup. |
 | Python | Top-level literal collection, direct iteration and returned membership comparison. Named imports from tracked siblings are supported. |
-| JavaScript, TypeScript, TSX | Top-level array literal, for-of iteration and returned includes call. Direct named imports and export aliases are supported. |
-| Rust | Same-file top-level constant or static array, direct iteration and contains call. |
 
-Direct membership requires a modeled collection and item iteration. Go slice indices and JavaScript for-in keys do not qualify. Named collection resolution excludes dynamic loading, nested module re-exports and aliases through mutable assignments. Declared identity is a source property. Runtime changes to module state or custom lookup behavior can change the outcome.
+Direct membership requires a modeled collection and item iteration. Go slice indices do not qualify. Named collection resolution excludes dynamic loading, nested module re-exports and aliases through mutable assignments. Declared identity is a source property. Runtime changes to module state or custom lookup behavior can change the outcome.

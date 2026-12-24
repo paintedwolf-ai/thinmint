@@ -4,14 +4,12 @@ pairs:
   rule: T609
   positive:
     expect: [match]
-    waits: "after the switch: a patcher that a helper starts"
+    waits: "a patcher that a helper starts"
   control:
     expect: [clear]
-    fails: LC07
-    waits: "after the switch: a patcher that a helper starts"
+    waits: "a patcher that a helper starts"
   unknown:
     expect: [unknown]
-    fails: LC07
 -- py/positive/shop.py --
 def price(x):
     return x * 2

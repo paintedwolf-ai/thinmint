@@ -7,6 +7,16 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
+// A recovery can handle a pending failure in the function that defers it.
+// Its callers need the body only when test code can run under that handler.
+type recovery uint8
+
+const (
+	noRecovery recovery = iota
+	nestedRecovery
+	localRecovery
+)
+
 // recover reads a call that gives a value only if the code before it threw, and
 // then stops that failure. Which of the two happened is not followed.
 func (r *reading) recover(at syntax.Node, v *graph.Value) {
@@ -25,7 +35,7 @@ func (r *reading) recover(at syntax.Node, v *graph.Value) {
 		p.unknown = true
 		on := *p
 		on.pending = p.pending.without(x, made)
-		r.recordOn(&on, caught{x.exit.exit})
+		r.recordOn(&on, caught{exit: x.exit.exit})
 		stopped = append(stopped, on)
 	}
 	r.now.paths = append(r.now.paths, stopped...)

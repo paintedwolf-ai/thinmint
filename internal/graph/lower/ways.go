@@ -56,8 +56,11 @@ func (w *ways) newRegion(kind string, at syntax.Node, parent *graph.Region) *gra
 // in runs code in a region of its own. sometimes says that not every path of
 // the region around it enters.
 func (w *ways) in(kind string, at syntax.Node, sometimes bool, run func()) *graph.Region {
+	return w.enterRegion(w.newRegion(kind, at, w.region), sometimes, run)
+}
+
+func (w *ways) enterRegion(r *graph.Region, sometimes bool, run func()) *graph.Region {
 	outer, conditional := w.region, w.conditional
-	r := w.newRegion(kind, at, outer)
 	w.region, w.conditional = r, conditional || sometimes
 	w.record(r)
 	run()

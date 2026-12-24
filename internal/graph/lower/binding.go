@@ -89,11 +89,13 @@ func (w *walker) declares(targets []syntax.Node) {
 
 // results gives each of several results of a call a value of its own.
 func (w binder) results(at syntax.Node, op *graph.Operation, n int) []*graph.Value {
+	known := w.about[op.Results[0]].results
 	for i := len(op.Results); i < n; i++ {
 		v := w.derived(at, "slot", op.Results[0].Args...)
-		v.Origin, v.Unknown = op, op.Unknown
+		// An opaque body can still declare exactly which result each target receives.
+		v.Origin, v.Unknown = op, op.Unknown && len(known) != n
 		op.Results = append(op.Results, v)
-		if known := w.about[op.Results[0]].results; i < len(known) {
+		if i < len(known) {
 			w.typed(v, known[i])
 		}
 	}
@@ -136,8 +138,15 @@ func (w binder) remove(t syntax.Node) {
 		return
 	}
 	o = w.pointee(o)
-	w.all(t.All(syntax.PartKeys))
+	keys := w.all(t.All(syntax.PartKeys))
+	if t.Kind() == syntax.Index {
+		w.element(o, keys)
+	}
 	spread{&w.state}.mutated(o)
+	if t.Kind() == syntax.Index && (slices.Contains(w.rules.FailureOperations, "key") || slices.Contains(w.rules.FailureOperations, "index")) ||
+		t.Kind() == syntax.Member && slices.Contains(w.rules.FailureOperations, "member") {
+		w.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, t, nil)
+	}
 }
 
 // bind stores a value in a place, or its parts in the places of a pattern.
@@ -242,6 +251,14 @@ func (w *state) seenInside(b resolve.Binding) bool {
 	return !b.Scope.Valid() || slices.ContainsFunc(b.Scope.Children(), seen)
 }
 
+func (b binder) element(object *graph.Value, keys []*graph.Value) {
+	x := graph.Write{Object: object}
+	if len(keys) == 1 {
+		x.Key = keys[0]
+	}
+	b.test.Writes = append(b.test.Writes, x)
+}
+
 // store writes an element. With a key that is not a literal it may be any.
 func (b binder) store(t syntax.Node, v *graph.Value) {
 	object := b.value(t.One(syntax.PartObject))
@@ -250,11 +267,28 @@ func (b binder) store(t syntax.Node, v *graph.Value) {
 		return
 	}
 	object = b.pointee(object)
+	b.element(object, keys)
 	if name, ok := b.keyName(keys); ok {
+		if v != nil {
+			b.stored[v] = true
+		}
 		b.write(object, name, v)
 		return
 	}
+	b.rememberStored(object, v)
 	spread{&b.state}.mutated(object)
+}
+
+// rememberStored records that v was stored into object without a static member
+// slot carrying v directly, so escape analysis and closing still see v.
+func (b binder) rememberStored(object, v *graph.Value) {
+	if v == nil {
+		return
+	}
+	b.stored[v] = true
+	if !slices.Contains(b.storedBy[object], v) {
+		b.storedBy[object] = append(b.storedBy[object], v)
+	}
 }
 
 // assign writes a member, or tells a double what to do.
@@ -273,12 +307,77 @@ func (b binder) assign(t syntax.Node, object, v *graph.Value) {
 		}
 	}
 	name := t.One(syntax.PartName).Name()
-	if s, _ := (stage{&b.state}).placeOf(t.One(syntax.PartObject), object, name); s.object == nil {
+	if s, id := (stage{&b.state}).placeOf(t.One(syntax.PartObject), object, name); s.object == nil {
 		b.test.HasWrites = true
+		if id.Outcome == resolve.External {
+			b.rememberStored(object, v)
+			if v != nil {
+				spread{&b.state}.escape(v, cmp.Or(v, object), map[*graph.Value]bool{})
+			}
+			v = b.opaqueAttribute(t, object, name, b.now.env.get(s), v)
+		}
 		b.set(s, v)
 		return
 	}
+	if !b.plainAttribute(object, name) {
+		b.rememberStored(object, v)
+		v = b.opaqueAttribute(t, object, name, b.now.env.get(b.memberSlot(object, name)), v)
+	}
 	b.write(object, name, v)
+}
+
+func (b binder) opaqueAttribute(t syntax.Node, object *graph.Value, name string, old, v *graph.Value) *graph.Value {
+	by := cmp.Or(v, object)
+	deps := slices.DeleteFunc([]*graph.Value{v, old, object}, func(x *graph.Value) bool { return x == nil })
+	return b.keep(&graph.Value{Span: b.span(t), Kind: "member", Name: name, Raw: name, ValueMutation: graph.ValueMutation{Was: old, PossibleWriter: by.Origin}, Deps: deps})
+}
+
+// plainAttribute reports whether assigning object.name in a language with
+// attribute accessors is proven to be a plain field store rather than a
+// property setter, descriptor, or externally owned attribute hook.
+func (w *state) plainAttribute(object *graph.Value, name string) bool {
+	if w.rules.MemberAccessor == language.None {
+		return true
+	}
+	if object.Double || object.DoubleAutoMembers || w.about[object].answers {
+		return true
+	}
+	inst := w.about[object].instance
+	if inst == nil || inst.Outcome != resolve.Definite || inst.Decl.Kind() != syntax.Class {
+		return false
+	}
+	surface := inst.Decl.Tree().Surface().Name
+	classes, outside, assumed := w.Lineage(inst.Decl)
+	if len(assumed) > 0 {
+		return false
+	}
+	for _, b := range outside {
+		if b.Outcome != resolve.External || !w.SuiteBase(surface, b.Identity) {
+			return false
+		}
+	}
+	intercepts := func(mn string) bool {
+		return mn == name || slices.Contains(w.rules.MemberDynamic, mn) || slices.Contains(w.rules.MemberWriteHooks, mn)
+	}
+	for _, class := range classes {
+		if len(class.All(syntax.PartAnnotations)) > 0 {
+			return false
+		}
+		for _, m := range class.All(syntax.PartMembers) {
+			if m.Kind() == syntax.Binding {
+				for _, tgt := range m.All(syntax.PartTargets) {
+					if tgt.Kind() != syntax.Name || intercepts(tgt.Name()) {
+						return false
+					}
+				}
+				continue
+			}
+			if intercepts(m.Name()) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // write stores a member. What is read from the object as a whole is no longer

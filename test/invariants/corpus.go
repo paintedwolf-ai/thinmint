@@ -9,8 +9,8 @@ import (
 	"github.com/paintedwolf-ai/snib"
 	"github.com/paintedwolf-ai/thinmint/internal/cli"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
-	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -72,12 +72,6 @@ func Shared() (*Corpus, error) {
 	return shared.corpus, shared.err
 }
 
-// Matrix holds the registered surfaces and shared capability definitions.
-type Matrix struct {
-	Surfaces     []graph.SurfaceInfo
-	Capabilities []graph.CapabilityInfo
-}
-
 // Registry returns thinmint's fact registry, memoized on c.
 func Registry(c *Corpus) query.Registry {
 	return Part(c, "fact registry", func() (query.Registry, error) {
@@ -93,23 +87,24 @@ func Registry(c *Corpus) query.Registry {
 func Frameworks(c *Corpus) *frameworks.Set {
 	return Part(c, "framework tables", func() (*frameworks.Set, error) {
 		set := frameworks.Builtin()
-		if set == nil || len(set.Tables) == 0 {
+		if set == nil || len(set.Tables()) == 0 {
 			return nil, fmt.Errorf("framework convention set is empty")
 		}
 		return set, nil
 	})
 }
 
-// Capabilities returns the registered surface capability matrix, memoized on c.
-func Capabilities(c *Corpus) Matrix {
-	return Part(c, "capability matrix", func() (Matrix, error) {
-		fw := Frameworks(c)
-		surfaces := graph.SurfacesWith(fw)
-		caps := graph.Capabilities()
-		if len(surfaces) == 0 || len(caps) == 0 {
-			return Matrix{}, fmt.Errorf("capability matrix is empty (%d surfaces, %d capabilities)", len(surfaces), len(caps))
+// Surfaces returns the registered language surfaces, memoized on c.
+func Surfaces(c *Corpus) []string {
+	return Part(c, "language surfaces", func() ([]string, error) {
+		var surfaces []string
+		for _, spec := range language.Surfaces() {
+			surfaces = append(surfaces, spec.Name)
 		}
-		return Matrix{Surfaces: surfaces, Capabilities: caps}, nil
+		if len(surfaces) == 0 {
+			return nil, fmt.Errorf("no language surface is registered")
+		}
+		return surfaces, nil
 	})
 }
 

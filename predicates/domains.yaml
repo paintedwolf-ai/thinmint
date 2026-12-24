@@ -2,7 +2,7 @@ schema: thinmint.rules/v1
 predicates:
 # check.universal(c): Uncontrolled check quantifies universally (all/not any)
 # over an iterable. Returns Unknown when the quantifier subject is unknown or
-# the check is an unmodeled condition. Applicable surfaces: all 13.
+# the check is an unmodeled condition.
 - name: check.universal
   params: [{c: Check}]
   where:
@@ -42,7 +42,6 @@ predicates:
             - fact: [true_literal, c.expected]
 # check.empty_input(c): Quantifier check's iterable can be empty at runtime.
 # Returns Unknown when c is not a quantifier or iterable bounds are unmodeled.
-# Applicable surfaces: all 13.
 - name: check.empty_input
   params: [{c: Check}]
   where:
@@ -73,33 +72,6 @@ predicates:
                 - not:
                     fact: [check_operator, other, inert]
                 - fact: [inspects_caught, other, c]
-- name: check.ambiguous_failure
-  params: [{t: Test}, {c: Check}]
-  where:
-    all:
-    - fact: [check_operator, c, throws]
-    - exists:
-        from: c.regions
-        as: r
-        where:
-          all:
-          - fact: [region_kind, r, expected_failure]
-          - fact: [block_region, r]
-          - fact: [contains, r.checks, c]
-          - exists:
-              from: r.operations
-              as: op1
-              where:
-                all:
-                - fact: [compatible_failure, op1, c]
-                - exists:
-                    from: r.operations
-                    as: op2
-                    where:
-                      all:
-                      - fact: [compatible_failure, op2, c]
-                      - not:
-                          fact: [same, op1, op2]
 - name: check.competing_failure
   params: [{t: Test}, {c: Check}]
   where:
@@ -118,13 +90,11 @@ predicates:
               where:
                 all:
                 - fact: [compatible_failure, op1, c]
-                - any:
-                  - fact: [multi_failure_exit, op1]
-                  - exists:
-                      from: r.operations
-                      as: op2
-                      where:
-                        all:
-                        - fact: [compatible_failure, op2, c]
-                        - not:
-                            fact: [same, op1, op2]
+                - exists:
+                    from: r.operations
+                    as: op2
+                    where:
+                      all:
+                      - fact: [compatible_failure, op2, c]
+                      - not:
+                          fact: [same, op1, op2]

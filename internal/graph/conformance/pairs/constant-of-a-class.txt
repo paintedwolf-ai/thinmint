@@ -4,13 +4,11 @@ pairs:
   rule: T408
   positive:
     expect: [match]
-    fails: LC07
   control:
     expect: [clear]
-    waits: "after the switch: a class that a test declares in its body"
+    waits: "a class that a test declares in its body"
   unknown:
     expect: [unknown]
-    fails: LC07
     note: "no source shows away.Cart"
 -- py/positive/shop.py --
 class Cart:
