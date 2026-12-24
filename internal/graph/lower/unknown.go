@@ -132,9 +132,14 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 // functions that it was given before write, and what is global. It returns what
 // those functions see.
 func (w spread) elsewhere(by *graph.Value) (sees []*graph.Value) {
+	seen := map[*graph.Value]bool{}
 	for _, fn := range w.closures {
 		if fn.escaped {
-			sees = append(sees, w.runsLater(fn, by)...)
+			captured := w.runsLater(fn, by)
+			sees = append(sees, captured...)
+			for _, x := range captured {
+				sees = append(sees, w.escape(x, by, seen)...)
+			}
 		}
 	}
 	w.loseOutside(by)
