@@ -152,10 +152,13 @@ func (q *query) baseReceiver(f *file, fn, call syntax.Node) syntax.Node {
 			}
 		}
 	case 2:
-		if all(args, func(a syntax.Node) bool {
-			return a.Kind() == syntax.Argument && a.Label() == "" && a.Attr(syntax.AttrSpread) == ""
-		}) &&
-			q.identity(args[0].One(syntax.PartValue)).Decl == class && q.selfClass(f, args[1].One(syntax.PartValue)) == class {
+		for _, a := range args {
+			if a.Kind() != syntax.Argument || a.Label() != "" || a.Attr(syntax.AttrSpread) != "" {
+				return syntax.Node{}
+			}
+		}
+		start := q.identity(args[0].One(syntax.PartValue))
+		if start.Outcome == Definite && start.Decl == class && q.selfClass(f, args[1].One(syntax.PartValue)) == class {
 			return class
 		}
 	}

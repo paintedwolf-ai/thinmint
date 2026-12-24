@@ -320,14 +320,13 @@ func TestLoopWithoutARound(t *testing.T) {
 
 func TestShadowedBaseMethod(t *testing.T) {
 	const body = "class TestInvoice(unittest.TestCase):\n    def test_total(self):\n        super().assertEqual(3, 5)\n"
-	const other = "class Logger:\n    def assertEqual(self, x, y): pass\n"
-	for _, c := range []struct{ prefix, want string }{
-		{"", "equal 3, 5"},
-		{"def super(): return Logger()\n", ""},
-	} {
-		x := lowered(t, python("import unittest\n"+other+c.prefix+body))
-		if x.Failed() || stated(x) != c.want {
-			t.Fatalf("got %q, want %q, unknowns %v", stated(x), c.want, x.Unknowns)
-		}
+	const setup = "import unittest\nclass Logger:\n    def assertEqual(self, x, y): pass\n"
+	x := lowered(t, python(setup+body))
+	if x.Failed() || stated(x) != "equal 3, 5" {
+		t.Fatalf("builtin base gives %q", stated(x))
+	}
+	y := lowered(t, python(setup+"def super(): return Logger()\n"+body))
+	if y.Failed() || len(y.Checks) != 0 {
+		t.Fatalf("shadowed base gives %q", stated(y))
 	}
 }
