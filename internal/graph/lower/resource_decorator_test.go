@@ -204,13 +204,15 @@ func TestAnnotatedDecoratorSoundness(t *testing.T) {
 
 	// Bare @functools.wraps returns a partial rather than the target function,
 	// so it must NOT preserve identity, unlike @functools.wraps(base).
-	bareWraps := testOf(t, "py", "if f() == 1:\n    return",
-		"import functools\n@functools.wraps\ndef f():\n    return 1")
-	calledWraps := testOf(t, "py", "if f() == 1:\n    return",
-		"import functools\ndef base():\n    pass\n@functools.wraps(base)\ndef f():\n    return 1")
-	if returned(bareWraps) != maybe || returned(calledWraps) != always {
-		t.Errorf("bare vs called @functools.wraps: bare=%s (want %s), called=%s (want %s)",
-			returned(bareWraps), maybe, returned(calledWraps), always)
+	bareWraps := testOf(t, "py", "try:\n    f()\nexcept ValueError:\n    return",
+		"import functools\n@functools.wraps\ndef f():\n    raise ValueError('boom')")
+	calledWraps := testOf(t, "py", "try:\n    f()\nexcept ValueError:\n    return",
+		"import functools\ndef base():\n    pass\n@functools.wraps(base)\ndef f():\n    raise ValueError('boom')")
+	plainWraps := testOf(t, "py", "try:\n    f()\nexcept ValueError:\n    return",
+		"def f():\n    raise ValueError('boom')")
+	if returned(bareWraps) != maybe || returned(calledWraps) != always || returned(plainWraps) != always {
+		t.Errorf("bare vs called @functools.wraps: bare=%s (want %s), called=%s (want %s), plain=%s (want %s)",
+			returned(bareWraps), maybe, returned(calledWraps), always, returned(plainWraps), always)
 	}
 
 	// A decorated method inside a local class must NOT be marked as an uninvoked

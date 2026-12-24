@@ -163,8 +163,15 @@ var rootFailure = map[string]string{"py": "builtins.Exception", "js": "globalThi
 func (written) Bases(surface, failure string) ([]string, bool) {
 	return []string{rootFailure[surface]}, failure == "tool.Failed"
 }
-func (written) Row(syntax.Node) *frameworks.CheckRow { return nil }
-func (written) Rewritten(resolve.Binding) bool       { return false }
+func (written) Row(n syntax.Node) *frameworks.CheckRow {
+	if n.Kind() == syntax.Name {
+		if r, ok := rows[n.Name()]; ok {
+			return &r
+		}
+	}
+	return nil
+}
+func (written) Rewritten(resolve.Binding) bool { return false }
 func (written) Lineage(c syntax.Node) ([]syntax.Node, []resolve.Base, []resolve.Assumption) {
 	return []syntax.Node{c}, nil, nil
 }
