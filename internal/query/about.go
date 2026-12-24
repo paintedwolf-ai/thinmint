@@ -278,6 +278,8 @@ func hidden(u universal, holder string, from *expression) []universal {
 		before.owner = owner{known: true, root: "before", slot: -1}
 		after.owner = owner{known: true, root: "after", slot: -1}
 		return []universal{before, after}
+	case holder == "Exit" && field == "handler_checks":
+		return []universal{u}
 	case field != "checks":
 		return nil
 	case holder == "Case":
