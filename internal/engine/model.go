@@ -177,6 +177,9 @@ func (a *arena) wrap(x any) *node {
 		if v.Merged {
 			incomplete(n, "operations", "assumptions", "visits", "regions")
 		}
+		if v.Unknown || v.Merged {
+			n.MarkGrouped()
+		}
 		if v.MayCatch {
 			incomplete(n, "exits")
 		}
@@ -267,12 +270,9 @@ func (a *arena) wrap(x any) *node {
 		// Hidden checks can exist only on values an unknown reaches.
 		switch {
 		case v.Widest() > graph.VariableExtent:
-			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "loops", "regions", "exits")
+			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "loops", "regions", "exits", "paths")
 		case !v.ChecksClosed():
 			incomplete(n, "subjects", "checks")
-		}
-		if v.Widest() == graph.DeclarationExtent {
-			incomplete(n, "paths")
 		}
 		// Regions and loops hide what their declaration hides.
 		for _, inner := range slices.Concat(n.Fields["regions"].([]*node), n.Fields["loops"].([]*node)) {
