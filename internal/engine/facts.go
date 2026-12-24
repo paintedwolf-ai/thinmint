@@ -222,59 +222,8 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return truth(onPath)
-		case "runs_on_sibling_row":
-			chk, _ := other.(*graph.Check)
-			if chk == nil || chk.Span.Path == "" {
-				return query.False
-			}
-			if a.siblingRows == nil {
-				a.siblingRows = map[graph.Span][]*graph.Test{}
-				for _, ft := range a.fileTests {
-					if ft != nil {
-						a.siblingRows[ft.Span] = append(a.siblingRows[ft.Span], ft)
-					}
-				}
-			}
-			rows := a.siblingRows[v.Span]
-			if len(rows) <= 1 {
-				return query.False
-			}
-			uncertain := false
-			for _, sib := range rows {
-				if sib == v || sib.Skipped {
-					continue
-				}
-				if sib.Cost.Unread {
-					uncertain = true
-					continue
-				}
-				for _, sc := range sib.Checks {
-					if sc.Span != chk.Span {
-						continue
-					}
-					for _, p := range sib.Paths {
-						if !slices.Contains(p.Checks, sc) {
-							continue
-						}
-						if p.Unknown || p.Merged {
-							uncertain = true
-							continue
-						}
-						if sib.IsPathSuccessful(p) {
-							return query.True
-						}
-					}
-				}
-				for _, p := range sib.Paths {
-					if p.Unknown || p.Merged {
-						uncertain = true
-					}
-				}
-			}
-			if uncertain {
-				return query.Unknown
-			}
-			return query.False
+		case "parameterized":
+			return truth(len(v.Parameters) > 0)
 		case "checks_nothing_on":
 			route, _ := other.(*graph.Path)
 			nothing, known := v.ChecksNothingOn(route)
