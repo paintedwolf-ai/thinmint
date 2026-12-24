@@ -63,3 +63,54 @@ func TestChangedResultConsumers(t *testing.T) {
 		}
 	}
 }
+
+// The old answer is "a". Keeping its length permits other strings, but a
+// later calculation can still depend on the first character.
+func TestChangedTextConsumers(t *testing.T) {
+	base, current := map[string]string{}, map[string]string{}
+	guarded := map[string]bool{}
+	for _, tc := range []struct{ name, goUse, pyUse string }{
+		{"Index", "value[0]", "value[0]"},
+		{"Guard", "1 / (value[0] - 120)", "1 / (value[0] == 'a')"},
+		{"Separate", "1 / (5 - 3)", "1 / (5 - 3)"},
+	} {
+		dir := strings.ToLower(tc.name) + "/"
+		goName, pyName := "Test"+tc.name, "test_"+strings.ToLower(tc.name)
+		guarded[goName], guarded[pyName] = tc.name == "Guard", tc.name == "Guard"
+		for changed, files := range map[bool]map[string]string{false: base, true: current} {
+			goCheck, pyCheck := "value != \"a\"", "value == 'a'"
+			if changed {
+				goCheck, pyCheck = "len(value) != 1", "len(value) == 1"
+			}
+			files[dir+"prod.go"] = "package demo\nfunc label(n int) string { return \"a\" }\n"
+			files[dir+"label_test.go"] = "package demo\nimport \"testing\"\nfunc " + goName + "(t *testing.T){\n    value := label(1)\n    _ = " + tc.goUse + "\n    if " + goCheck + " {t.Fatal()}\n}\n"
+			files[dir+"prod.py"] = "def label(n):\n    return 'a'\n"
+			files[dir+"test_label.py"] = "from prod import label\ndef " + pyName + "():\n    value = label(1)\n    _ = " + tc.pyUse + "\n    assert " + pyCheck + "\n"
+		}
+	}
+	r := scanRevisionExact(t, base, current, engine.Options{Base: "HEAD", Severity: "low"})
+	if r.Run.Tests != len(guarded) || r.Run.Checks != len(guarded) || r.Run.Unresolved != 0 {
+		t.Fatalf("tests=%d checks=%d unresolved=%d", r.Run.Tests, r.Run.Checks, r.Run.Unresolved)
+	}
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.ID != "T654" {
+				continue
+			}
+			guard, ok := guarded[g.Test]
+			if !ok || f.Witness == nil || !f.Witness.Validated {
+				t.Fatalf("%s: missing result evidence", g.Test)
+			}
+			s, err := strconv.Unquote(f.Witness.Value)
+			if err != nil || len(s) != 1 || s == "a" || guard && (s == "x" || g.Test == "test_guard") {
+				t.Errorf("%s: unsafe alternative %q", g.Test, f.Witness.Value)
+			}
+			delete(guarded, g.Test)
+		}
+	}
+	for name, guard := range guarded {
+		if !guard {
+			t.Errorf("%s: missed safe text change", name)
+		}
+	}
+}
