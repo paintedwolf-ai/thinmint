@@ -288,6 +288,12 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		return a.valueFact(name, v, other)
 	case *graph.Check:
 		switch name {
+		case "single_operand", "binary_operands", "direct_operands":
+			if n.Incomplete["operands"] {
+				return query.Unknown
+			}
+		}
+		switch name {
 		case "check_kind":
 			if v.Kind == "condition" {
 				return query.Unknown
