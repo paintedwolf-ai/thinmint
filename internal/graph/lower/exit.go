@@ -284,13 +284,14 @@ func (w *ways) proceed(c *cleaning, inner []leaving) {
 
 // catch is the flow of a failure after it was caught.
 func (w *ways) catch(l leaving, accepts verdict) flow {
-	return w.catchWith(l, accepts, nil)
+	return w.catchWith(l, accepts, caught{})
 }
 
-func (w *ways) catchWith(l leaving, accepts verdict, handler *graph.Region) flow {
+func (w *ways) catchWith(l leaving, accepts verdict, by caught) flow {
+	by.exit, by.goesOn = l.exit, w.region
 	f := flow{slices.Clone(l.flow.paths), l.flow.env.push()} // the code that went on still reads the other
 	for i := range f.paths {
-		w.recordOn(&f.paths[i], caught{exit: l.exit, goesOn: w.region, handler: handler})
+		w.recordOn(&f.paths[i], by)
 		if l.exit.Implicit && !l.exit.Certain {
 			f.paths[i].doubted = true
 		}
@@ -317,7 +318,7 @@ func (l leaving) opens(accepts verdict) bool {
 
 // swallow is catch for a handler that keeps a failed check from the test.
 func (w *ways) swallow(l leaving, accepts verdict, handler *graph.Region) flow {
-	f := w.catchWith(l, accepts, handler)
+	f := w.catchWith(l, accepts, caught{handler: handler})
 	for i := range f.paths {
 		f.paths[i].handled = true
 		f.paths[i].swallowed = f.paths[i].swallowed || l.exit.Check != nil

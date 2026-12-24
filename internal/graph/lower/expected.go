@@ -68,7 +68,7 @@ func (r *reading) expected(s checks.Step, base *env, out []leaving, c *graph.Che
 		}
 		open = open || l.opens(accepts)
 		if accepts != no {
-			held = append(held, r.catch(l, accepts))
+			held = append(held, r.catchWith(l, accepts, caught{expectedBy: c}))
 			what = what.or(l.failure)
 		}
 		if accepts != yes {
