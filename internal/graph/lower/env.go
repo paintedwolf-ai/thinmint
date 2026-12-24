@@ -220,6 +220,7 @@ type about struct {
 	answers  bool                // it is a double, and answers when it is called
 	given    *response           // it says what a double gives
 	perTest  bool                // the framework makes it anew for each test
+	supplier lifecycle.Supplier  // shared owner of replacements in the same trial
 	resource bool                // a resource row made it; its block lets failures go on
 }
 
