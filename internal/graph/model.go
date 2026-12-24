@@ -462,11 +462,10 @@ type Operation struct {
 	MayBeProduction                  bool // it is not known whether it is part of the tests
 }
 
+// Effect records a write. A missing subject leaves its target open.
 type Effect struct {
 	Span
-	Kind    string
 	Subject *Value
-	Escapes bool
 }
 
 // Replacement lists the calls of the test and its helpers that a double answered

@@ -234,13 +234,11 @@ func (b *observer) collect(t *graph.Test) {
 			info.leave(op, "what the call changes is not known")
 		}
 		for _, e := range op.Effects {
-			if e.Subject == nil || e.Escapes {
+			if e.Subject == nil {
 				info.leave(op, "the call may change something that the test does not hold")
 				continue
 			}
-			if e.Kind == "write" {
-				b.writes[e.Subject] = append(b.writes[e.Subject], op)
-			}
+			b.writes[e.Subject] = append(b.writes[e.Subject], op)
 		}
 	}
 	b.opaqueUses(t)
