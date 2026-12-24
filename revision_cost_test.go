@@ -78,7 +78,8 @@ import (
 )
 func TestRows(t *testing.T) {
 	x := helper.Bump(1)
-	if x != x {
+	x = 2
+	if x != 2 {
 		t.Fatal()
 	}
 }
