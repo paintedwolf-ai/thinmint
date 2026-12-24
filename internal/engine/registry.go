@@ -117,7 +117,7 @@ func Registry() query.Registry {
 
 	// Value & Slice facts.
 	add(FactClassPrimitive, "true_literal size collection null_literal", "Value")
-	add(FactClassPrimitive, "error_result literal immutable killed text empty_value always_truthy possibly_empty_iterable boolean number wildcard ambient testing_handle", "Value")
+	add(FactClassPrimitive, "error_result literal immutable killed text empty_value always_truthy possibly_empty_iterable boolean number ambient testing_handle", "Value")
 	add(FactClassPrimitive, "double_derived", "Value")
 	add(FactClassPrimitive, "quantifier_kind", "Value", "QuantifierKind")
 	add(FactClassPrimitive, "same_value", "Value", "Value")
@@ -257,7 +257,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("quantifier_kind", qValue, "Value is a universal or existential quantifier expression (all or any).", "value is unknown")
 	doc("boolean", qValue, "Value has statically established boolean type.", "never")
 	doc("number", qValue, "Value has statically established numeric type.", "never")
-	doc("wildcard", qValue, "Value is a wildcard or any-argument matcher in an interaction assertion.", "never")
 	doc("double_derived", qValue, "Value originates from an unconfigured auto-member test double.", "value or its producing operation is unknown")
 	doc("ambient", qValue, "Value is an environment variable or platform flag, or is computed from one in the test.", "a call that the value comes from is not resolved, or the test may have set the variable")
 	doc("production_value", qValue, "Value comes from the code under test: a call gave it or a module holds it, also if the test computed with it.", "a call that the value comes from is not resolved, or no source shows what a name stands for")

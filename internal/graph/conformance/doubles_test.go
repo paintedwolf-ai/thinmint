@@ -50,21 +50,6 @@ var doubled = []struct {
 	{"echo beside a check of the call", "py", "T602", "clear", "c = MagicMock()\n    c.total.return_value = 5\n    assert c.total() == 5\n    c.total.assert_called_once()"},
 	{"echo set on one path", "py", "T602", "unknown", "c = MagicMock()\n    c.total.return_value = 5\n    if f():\n        c.total.return_value = 6\n    assert c.total() == 5"},
 
-	{"any argument", "py", "T610", "match", "c = MagicMock()\n    c.put(1)\n    c.put.assert_called_once_with(ANY)"},
-	{"one argument", "py", "T610", "clear", "c = MagicMock()\n    c.put(1, 2)\n    c.put.assert_called_once_with(ANY, 2)"},
-	{"an argument with a label", "py", "T610", "clear", "c = MagicMock()\n    c.put(1, b=2)\n    c.put.assert_called_with(ANY, b=2)"},
-	{"any inside an argument", "py", "T610", "clear", "c = MagicMock()\n    c.put([1])\n    c.put.assert_called_with([ANY])"},
-	{"another any", "py", "T610", "clear", "c = MagicMock()\n    c.put(1)\n    c.put.assert_called_once_with(OTHER)"},
-	{"no arguments", "py", "T610", "clear", "c = MagicMock()\n    c.put(1)\n    c.put.assert_called()"},
-
-	{"any argument of an expected call", "go", "T610", "match", "m.On(\"Get\", mock.Anything).Return(5)\n\tPrice(m)\n\tm.AssertExpectations(t)"},
-	{"one argument of an expected call", "go", "T610", "clear", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertExpectations(t)"},
-	{"a call that may come", "go", "T610", "clear", "m.On(\"Get\", mock.Anything).Return(5).Maybe()\n\tPrice(m)\n\tm.AssertExpectations(t)"},
-	{"an expected call that nothing verifies", "go", "T610", "clear", "m.On(\"Get\", mock.Anything).Return(5)\n\tPrice(m)"},
-	{"any argument of a call", "go", "T610", "match", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertCalled(t, \"Get\", mock.Anything)"},
-	{"one argument of a call", "go", "T610", "clear", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertCalled(t, \"Get\", 1)"},
-	{"one argument of a call that nothing described", "go", "T610", "clear", "Price(m)\n\tm.AssertCalled(t, \"Get\", 1)"},
-	{"never with any argument", "go", "T610", "clear", "Price(nil)\n\tm.AssertNotCalled(t, \"Get\", mock.Anything)"},
 	{"an expected call that is verified", "go", "T702", "clear", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)\n\tm.AssertExpectations(t)"},
 	// The double itself panics for a call that it does not expect.
 	{"an expected call that nothing verifies", "go", "T702", "unknown", "m.On(\"Get\", 1).Return(5)\n\tPrice(m)"},
@@ -77,7 +62,6 @@ var doubled = []struct {
 	{"a double without a check", "py", "T702", "match", "c = MagicMock()\n    shop.price(c)"},
 	{"check without what it compares with", "py", "T702", "clear", "c = MagicMock()\n    unittest.TestCase().assertEqual(shop.price(c))"},
 	{"check of an awaited call", "py", "T702", "clear", "c = AsyncMock()\n    shop.price(c)\n    c.put.assert_awaited_once_with(1)"},
-	{"any argument of an awaited call", "py", "T610", "match", "c = AsyncMock()\n    await c.put(1)\n    c.put.assert_awaited_once_with(ANY)"},
 	{"generated, verified by its maker", "go", "T702", "clear", "s := NewMockSource(t)\n\ts.EXPECT().Get(1).Return(5)\n\tPrice(s)"},
 	{"generated out of sight", "go", "T702", "unknown", "s := NewMockOther(t)\n\ts.EXPECT().Get(1).Return(5)\n\tPrice(s)"},
 }
@@ -148,7 +132,7 @@ func TestDoublesThroughCommonTree(t *testing.T) {
 func TestExamplesAboutDoubles(t *testing.T) {
 	plan := *pairPlan(t)
 	for _, rule := range plan.Rules {
-		if !slices.Contains([]string{"T602", "T608", "T609", "T610"}, rule.ID) {
+		if !slices.Contains([]string{"T602", "T608", "T609"}, rule.ID) {
 			continue
 		}
 		for _, ex := range rule.Examples {

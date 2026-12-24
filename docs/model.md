@@ -93,7 +93,6 @@ Total live registered facts: **98** (`75` primitive + `11` derivable + `12` repl
 | `possibly_empty_iterable` | `(Value)` | `unknown` if `Value.Unknown` or `graph.EmptyIteration` returns `known == false` |
 | `boolean` | `(Value)` | `unknown` if `Value.Unknown` |
 | `number` | `(Value)` | `unknown` if `Value.Unknown` |
-| `wildcard` | `(Value)` | `unknown` if `Value.Unknown` |
 | `ambient` | `(Value)` | Never `unknown` (framework table ambient-read role) |
 | `production_value` | `(Value)` | `true` if a call of the code under test gave `Value` or one of its modules holds it, also if the test computed with it; `unknown` if a call that it comes from is not resolved or no source shows what a name stands for |
 | `testing_handle` | `(Value)` | Never `unknown` (resolved framework testing handle role, e.g., `*testing.T`) |

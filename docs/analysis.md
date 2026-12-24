@@ -45,7 +45,6 @@
 | T606 Mirrored computation | yes | yes |
 | T608 Checked value comes from an unconfigured double | no: its examples do not show it | yes |
 | T609 Subject is replaced by a double | no: its examples do not show it | yes |
-| T610 Interaction accepts any arguments | no: its examples do not show it | yes |
 | T612 Overwritten result | yes | yes |
 | T613 Unchecked write | yes | yes |
 | T614 Only the input is asserted | yes | yes |
