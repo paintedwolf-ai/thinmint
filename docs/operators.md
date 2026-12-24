@@ -26,7 +26,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `Path`  assumptions []Operation, checks []Check, compared Value, constant Value, exits []Exit, guard Value, guard_input Value, operations []Operation, regions []Region, visits []LoopVisit
 - `Region`  checks []Check, exits []Exit, operations []Operation, parent Region
 - `Slice`  leaves []Value, operations []Operation, values []Value
-- `Test`  arguments []Value, checked_operations []Operation, checks []Check, constraints []ConstraintObservation, exits []Exit, loops []Loop, operations []Operation, paths []Path, regions []Region, results []Value, subjects []Value, unknowns []Unknown, values []Value
+- `Test`  arguments []Value, caught_checks []Check, checked_operations []Operation, checks []Check, constraints []ConstraintObservation, exits []Exit, loops []Loop, operations []Operation, paths []Path, regions []Region, results []Value, subjects []Value, unknowns []Unknown, values []Value
 - `Unknown`  call Operation, reach []Value
 - `Value`  arguments []Value, dependencies []Value, iterable Value, origin Operation
 

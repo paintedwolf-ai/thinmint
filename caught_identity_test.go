@@ -2,6 +2,7 @@ package main
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
@@ -77,4 +78,24 @@ func TestCaughtCheckIdentity(t *testing.T) {
 			t.Fatalf("second catch should remain new after acknowledging the first: %+v", other.Groups)
 		}
 	})
+}
+
+func TestCaughtChecksAgainstUnrelatedChecks(t *testing.T) {
+	const block = "    try:\n        assert tmp_path.name != 'old'\n    except AssertionError:\n        pass\n"
+	src := "def test_many(tmp_path):\n" + strings.Repeat("    assert tmp_path\n", 24) + strings.Repeat(block, 5)
+	repo := newIdentityRepo(t, map[string]string{"test_dense.py": src})
+	repo.plan = bundledPlanForTests(t)
+	r := repo.scan(engine.Options{Rules: []string{"T624"}})
+	if count := len(findingIDs(r, "T624")); count != 5 || r.Run.Truncated != 0 {
+		t.Fatalf("got %d caught checks and %d cuts", count, r.Run.Truncated)
+	}
+}
+
+func TestCaughtLibraryBlock(t *testing.T) {
+	const src = "import contextlib\n\ndef test_library():\n    with contextlib.suppress(AssertionError):\n        assert False\n"
+	r := scanBundledForCaught(t, map[string]string{"test_library.py": src})
+	f := findRuleFinding(r, "T624")
+	if f == nil || f.Span.Line != 5 || !slices.ContainsFunc(f.Related, func(s graph.Span) bool { return s.Path == f.Span.Path && s.Line == 4 }) {
+		t.Fatalf("missing check or suppressor: %+v", f)
+	}
 }

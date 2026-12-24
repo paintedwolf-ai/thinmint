@@ -184,8 +184,8 @@ predicates:
         all:
         - fact: [exit_kind, ex, throw]
         - fact: [exit_caught, ex]
-        - fact: [contains, route.checks, c]
         - fact: [exit_check, ex, c]
+        - fact: [contains, route.checks, c]
         - not:
             exists:
               from: ex.handler_checks

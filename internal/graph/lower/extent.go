@@ -12,6 +12,7 @@ func (r *reading) extent(s checks.Step, run func()) *graph.Value {
 	operands := r.operands(s.At, s.Operands)
 	base := r.fork()
 	if s.Row.Effect == "protects" {
+		r.record(r.span(s.At))
 		out := r.watch(s.At, func() { r.in("body", s.At, false, run) })
 		return r.protected(s, base, out)
 	}
