@@ -16,12 +16,13 @@ import (
 
 // ExampleFailure records one inline rule example whose outcome differed from its expectation.
 type ExampleFailure struct {
-	RuleID  string `json:"rule_id"`
-	Example string `json:"example"`
-	Surface string `json:"surface"`
-	Expect  string `json:"expect"`
-	Got     string `json:"got"`
-	Detail  string `json:"detail,omitempty"`
+	RuleID   string `json:"rule_id"`
+	Example  string `json:"example"`
+	Surface  string `json:"surface"`
+	Expect   string `json:"expect"`
+	Got      string `json:"got"`
+	Observed string `json:"observed,omitempty"`
+	Detail   string `json:"detail,omitempty"`
 }
 
 // RuleExampleCoverage says on which surfaces the examples of one rule show it
@@ -155,10 +156,6 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			shown[ex.Surface] = true
 			if !slices.Contains(measured, ex.Surface) {
 				fail("invalid_surface", fmt.Sprintf("unknown surface %q", ex.Surface))
-				continue
-			}
-			if why := unsupported[ex.Surface]; why != "" && ex.Expect == "match" {
-				fail("unsupported_surface", why)
 				continue
 			}
 
@@ -380,6 +377,25 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				got = "match"
 			} else if dummyReport.Run.Unknown > 0 {
 				got = "unknown"
+			}
+			if why := unsupported[ex.Surface]; why != "" && ex.Expect == "match" {
+				detail := why
+				if got == "unknown" && len(waits) > 0 {
+					detail = why + " (observed unknown: " + strings.Join(waits, ", ") + ")"
+				} else {
+					detail = why + " (observed " + got + ")"
+				}
+				wrong[ex.Surface] = true
+				rep.Failures = append(rep.Failures, ExampleFailure{
+					RuleID:   rule.ID,
+					Example:  ex.Name,
+					Surface:  ex.Surface,
+					Expect:   ex.Expect,
+					Got:      "unsupported_surface",
+					Observed: got,
+					Detail:   detail,
+				})
+				continue
 			}
 			if got != ex.Expect {
 				detail := ""

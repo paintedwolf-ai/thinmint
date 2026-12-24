@@ -619,36 +619,75 @@ rules:
 		t.Fatal("expected unknown rule key 'unsupported' to be rejected by Compile")
 	}
 
-	// Paired fact co-occurrence excludes only when both facts bind the same variable.
+	// Paired fact co-occurrence excludes only when both facts bind the same lexical variable:
+	// sibling existentials with the same name (or renamed) must NOT combine, while a shared
+	// outer binder referenced inside a nested existential (as in T624) DOES combine.
 	pairSrc := Source{
 		Name: "pair.yaml",
 		Data: []byte(`schema: thinmint.rules/v1
 rules:
-  - id: R_PAIR_SAME
-    title: Both facts on same variable
+  - id: R_PAIR_SHARED_NESTED
+    title: Shared outer variable referenced inside nested existential (T624 shape)
     scope: unit
     severity: low
     claim: admits
     select:
       from: program.blocks
-      as: b
+      as: ex
       where:
         all:
-          - fact: [alpha, b]
-          - fact: [beta, b]
+          - fact: [alpha, ex]
+          - exists:
+              from: program.patches
+              as: c
+              where:
+                fact: [beta, ex]
     witness: trace
     risk: Risk.
     advice: Advice.
-  - id: R_PAIR_ALONE
-    title: Only one fact
+  - id: R_PAIR_SIBLING_SAME_NAME
+    title: Two sibling existentials binding the same name ex independently
     scope: unit
     severity: low
     claim: admits
     select:
       from: program.blocks
-      as: b
+      as: root
       where:
-        fact: [alpha, b]
+        all:
+          - exists:
+              from: program.blocks
+              as: ex
+              where:
+                fact: [alpha, ex]
+          - exists:
+              from: program.blocks
+              as: ex
+              where:
+                fact: [beta, ex]
+    witness: trace
+    risk: Risk.
+    advice: Advice.
+  - id: R_PAIR_SIBLING_RENAMED
+    title: Two sibling existentials with distinct names ex1 and ex2
+    scope: unit
+    severity: low
+    claim: admits
+    select:
+      from: program.blocks
+      as: root
+      where:
+        all:
+          - exists:
+              from: program.blocks
+              as: ex1
+              where:
+                fact: [alpha, ex1]
+          - exists:
+              from: program.blocks
+              as: ex2
+              where:
+                fact: [beta, ex2]
     witness: trace
     risk: Risk.
     advice: Advice.
@@ -660,11 +699,14 @@ rules:
 	}
 	pairSurfs := map[string][]string{"alpha+beta": {"py"}}
 	pairReasons := map[string]map[string]string{"alpha+beta": {"go": "no alpha+beta", "js": "no alpha+beta"}}
-	if got, excl := pairPlan.RuleSurfaceSupport("R_PAIR_SAME", all, pairSurfs, pairReasons); !slices.Equal(got, []string{"py"}) || excl["go"] != "no alpha+beta" {
-		t.Fatalf("R_PAIR_SAME = (%v, %v), want ([py], {go:no alpha+beta})", got, excl)
+	if got, excl := pairPlan.RuleSurfaceSupport("R_PAIR_SHARED_NESTED", all, pairSurfs, pairReasons); !slices.Equal(got, []string{"py"}) || excl["go"] != "no alpha+beta" {
+		t.Fatalf("R_PAIR_SHARED_NESTED = (%v, %v), want ([py], {go:no alpha+beta})", got, excl)
 	}
-	if got, excl := pairPlan.RuleSurfaceSupport("R_PAIR_ALONE", all, pairSurfs, pairReasons); !slices.Equal(got, []string{"go", "js", "py"}) || len(excl) != 0 {
-		t.Fatalf("R_PAIR_ALONE = (%v, %v), want ([go js py], empty)", got, excl)
+	if got, excl := pairPlan.RuleSurfaceSupport("R_PAIR_SIBLING_SAME_NAME", all, pairSurfs, pairReasons); !slices.Equal(got, []string{"go", "js", "py"}) || len(excl) != 0 {
+		t.Fatalf("R_PAIR_SIBLING_SAME_NAME = (%v, %v), want ([go js py], empty)", got, excl)
+	}
+	if got, excl := pairPlan.RuleSurfaceSupport("R_PAIR_SIBLING_RENAMED", all, pairSurfs, pairReasons); !slices.Equal(got, []string{"go", "js", "py"}) || len(excl) != 0 {
+		t.Fatalf("R_PAIR_SIBLING_RENAMED = (%v, %v), want ([go js py], empty)", got, excl)
 	}
 
 	// Memoization: a diamond predicate chain computes each shared predicate once.
