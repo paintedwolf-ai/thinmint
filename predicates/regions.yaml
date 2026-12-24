@@ -135,7 +135,9 @@ predicates:
             from: p.checks
             as: other
             where:
-              fact: [same_span, other, c]
+              all:
+              - fact: [same_span, other, c]
+              - fact: [on_modeled_path, t, other]
 - name: check.reachable
   params:
   - t: Test
@@ -188,7 +190,7 @@ predicates:
               fact: [exit_check, ex, c]
         - not:
             exists:
-              from: ex.handler.checks
+              from: ex.handler_checks
               as: hc
               where:
                 all:

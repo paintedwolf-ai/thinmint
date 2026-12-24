@@ -299,6 +299,18 @@ func (b *summarizer) row(e checks.Expression) {
 				continue
 			}
 		}
+		if b.production(b.fn) {
+			switch s.Row.Effect {
+			case "resource", "protects":
+				b.out.others = true
+				continue
+			case "scoped_state":
+				if s.Row.ProcessState {
+					b.out.others = true
+					continue
+				}
+			}
+		}
 		if s.Row.MayFail {
 			b.out.others = true
 			continue

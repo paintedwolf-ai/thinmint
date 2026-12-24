@@ -52,6 +52,7 @@ var said = map[string]string{
 	"accepts":        "it differs only for an expected failure: TestHandlerOfOneTypeAroundCall",
 	"stream":         "it differs only when the test checks standard output: TestGoExampleOutputContract",
 	"result_type":    "consumed by resolve.Set.Result; lowering reads the resolved type",
+	"process_state":  "it differs only for scoped_state calls with unfollowed duration: TestScopedStateDoesNotPoisonCallableProvenance",
 }
 
 // read are the keys that the reader follows. The steps say what came of them.
