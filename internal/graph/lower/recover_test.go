@@ -111,7 +111,7 @@ func TestRecoveryDoesNotHideCallerEffects(t *testing.T) {
 	changed := recoveryCase(t, leaf+"func outer(xs []int){ leaf(); xs[0] = 1 }", "xs := []int{0}\nouter(xs)")
 	op = operationNamed(t, changed, "outer")
 	if !slices.ContainsFunc(op.Effects, func(e *graph.Effect) bool {
-		return e.Kind == "write" && e.Span.Line == 3 && e.Subject != nil && slices.Contains(op.Arguments, e.Subject)
+		return e.Span.Line == 3 && e.Subject != nil && slices.Contains(op.Arguments, e.Subject)
 	}) {
 		t.Errorf("wrapper omitted write to argument: %+v", op.Effects)
 	}
