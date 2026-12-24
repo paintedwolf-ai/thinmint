@@ -1806,3 +1806,32 @@ func TestHandlerRethrowAndExitPreservation(t *testing.T) {
 		}
 	})
 }
+
+// Reaching a check must not depend on following an unsupported transfer.
+// A separate way to the same check can still establish that it runs.
+func TestReachAroundJump(t *testing.T) {
+	const check = "if total(1) != 2 { t.Fatal() }"
+	for _, tc := range []struct {
+		name    string
+		body    string
+		reached bool
+	}{
+		{"jump before", "goto done\n" + check, false},
+		{"jump after", check + "\ngoto done", true},
+		{"one arm jumps", "if testing.Short() { goto done }\n" + check, true},
+		{"both arms jump", "if testing.Short() { goto done } else { goto done }\n" + check, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := golang("import \"testing\"\nfunc TestTotal(t *testing.T) {\n" + tc.body + "\ndone: return\n}")
+			files["shop.go"] = "package shop\nfunc total(n int) int { return n + 1 }\n"
+			x := lowered(t, files)
+			if len(x.Checks) != 1 || !slices.ContainsFunc(x.Unknowns, func(u *graph.Unknown) bool { return u.Jumps && u.Extent == graph.ConstructExtent }) {
+				t.Fatalf("checks %d, unknowns %v", len(x.Checks), x.Reasons)
+			}
+			c := x.Checks[0]
+			if on, known := x.OnModeledPath(c); on != tc.reached || known != tc.reached || x.IsIdle(c) {
+				t.Fatalf("reached %t, known %t, idle %t", on, known, x.IsIdle(c))
+			}
+		})
+	}
+}

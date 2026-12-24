@@ -46,10 +46,7 @@ func (w *state) unknown(u unknown) {
 		w.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}, call: u.call}, u.at, nil)
 	}
 	if u.jumps {
-		w.now.paths = slices.Clone(w.now.paths)
-		for i := range w.now.paths {
-			w.now.paths[i].unknown = true
-		}
+		w.now = w.now.uncertainContinuation()
 		w.changed(nil)
 	}
 }

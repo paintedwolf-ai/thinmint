@@ -51,7 +51,7 @@ func (l *leaving) thrown() bool {
 // may then not be possible.
 func (l leaving) unless(accepts verdict) leaving {
 	if accepts == perhaps && l.exit.Certain {
-		l.flow = l.flow.doubtful().doubted()
+		l.flow = l.flow.uncertainContinuation()
 	}
 	return l
 }
@@ -301,7 +301,7 @@ func (w *ways) catchWith(l leaving, accepts verdict, by caught) flow {
 	// not proven to run. A doubtful catch of an explicit throw also marks the
 	// path itself unknown.
 	if accepts == perhaps && !l.exit.Implicit {
-		return f.doubtful().doubted()
+		return f.uncertainContinuation()
 	}
 	return f
 }
@@ -335,9 +335,10 @@ func (f flow) doubtful() flow {
 	return f
 }
 
-// doubted marks a flow whose continuation depends on a doubtful handler.
-func (f flow) doubted() flow {
-	f.paths = slices.Clone(f.paths)
+// uncertainContinuation leaves earlier checks alone. Later checks on these
+// paths cannot establish that control reaches them.
+func (f flow) uncertainContinuation() flow {
+	f = f.doubtful()
 	for i := range f.paths {
 		f.paths[i].doubted = true
 	}
