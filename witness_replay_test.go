@@ -313,9 +313,7 @@ func TestWitnessSurvivesEveryOperationOnTheResult(t *testing.T) {
 	for _, d := range report.Diagnostics {
 		tests[d.Declaration.Path+"\x00"+d.Test] = d
 	}
-	if len(report.Run.Unsupported) < 4 {
-		t.Fatalf("expected unsupported notices for js/ts/tsx/php, got %+v", report.Run.Unsupported)
-	}
+	requireUnsupportedSurfaces(t, report.Run.Unsupported, "js", "ts", "tsx", "php")
 	for _, tc := range cases {
 		if !strings.HasSuffix(tc.path, ".py") && !strings.HasSuffix(tc.path, ".go") {
 			continue
@@ -350,7 +348,8 @@ test("item read", () => { ` + checks + `const first = p.items[0]; });
 test("other item read", () => { ` + checks + `const q = ["a"]; const first = q[0]; });
 test("unresolved", () => { ` + checks + `verifyElsewhere(p); });
 `})
-	if report.Run.Tests != 0 || len(report.Run.Unsupported) == 0 || len(report.Groups) != 0 {
-		t.Fatalf("expected truthful unsupported notice for JavaScript, got tests=%d unsupported=%+v groups=%d", report.Run.Tests, report.Run.Unsupported, len(report.Groups))
+	if report.Run.Tests != 0 || len(report.Groups) != 0 {
+		t.Fatalf("expected 0 tests and 0 findings for JavaScript, got tests=%d groups=%d", report.Run.Tests, len(report.Groups))
 	}
+	requireUnsupportedSurfaces(t, report.Run.Unsupported, "js")
 }

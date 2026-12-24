@@ -373,9 +373,7 @@ test("js zip spelling", () => {
 		if !discovered["TestGoZip"] {
 			t.Fatalf("test TestGoZip was not discovered (discovered=%v)", discovered)
 		}
-		if len(rep.Run.Unsupported) == 0 {
-			t.Fatalf("expected truthful unsupported notice for zip.test.js")
-		}
+		requireUnsupportedSurfaces(t, rep.Run.Unsupported, "js")
 		for _, g := range rep.Groups {
 			for _, f := range g.Findings {
 				if f.Rule.ID == "T638" {

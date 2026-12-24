@@ -87,7 +87,5 @@ def test_mock():
 			t.Errorf("%s result bypasses: %v", lang, seen)
 		}
 	}
-	if len(r.Run.Unsupported) < 4 {
-		t.Errorf("expected unsupported surface notices for rs/js/ts/tsx, got %+v", r.Run.Unsupported)
-	}
+	requireUnsupportedSurfaces(t, r.Run.Unsupported, "rs", "js", "ts", "tsx")
 }

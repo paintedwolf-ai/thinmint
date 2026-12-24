@@ -25,9 +25,7 @@ func TestDeclarationChanges(t *testing.T) {
 	opts := engine.Options{Base: "HEAD", Diagnostics: true, Workers: 1}
 	all := scanCurrent(t, opts)
 	expected := map[string]string{"test_local": "modified", "test_extra": "added", "test_consumer": "dependency", "test_move": "moved"}
-	if len(all.Run.Unsupported) == 0 {
-		t.Fatalf("expected unsupported notice for case.test.js")
-	}
+	requireUnsupportedSurfaces(t, all.Run.Unsupported, "js")
 	got := map[string]string{}
 	for _, u := range all.Diagnostics {
 		got[u.Test] = u.Change

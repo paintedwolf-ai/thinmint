@@ -90,7 +90,5 @@ it("hole",()=>{const x=process([1,,2]);expect(x).toHaveLength(3)})`
 			t.Errorf("missing %s in %v", lang, seen)
 		}
 	}
-	if len(r.Run.Unsupported) < 4 {
-		t.Errorf("expected unsupported notices for rs/js/ts/tsx, got %+v", r.Run.Unsupported)
-	}
+	requireUnsupportedSurfaces(t, r.Run.Unsupported, "rs", "js", "ts", "tsx")
 }
