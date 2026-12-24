@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
 	"reflect"
@@ -16,11 +17,64 @@ import (
 )
 
 // factsOf serializes all graph facts — including unexported fields such as
-// Test.checkOrder and Value.iterationBound, pointer identity, and non-string
-// map entries — without calling reflect.Value.Interface() on unexported values.
-// Two calls agree only if nothing mutated the graph in between.
+// Test.checkOrder and Value.iterationBound, stable in-process pointer identity,
+// and deterministically sorted map entries — without calling
+// reflect.Value.Interface() on unexported values. Two calls on the same
+// in-process graph agree only if nothing mutated or replaced any object.
 func factsOf(tests map[string][]*graph.Test) string {
-	seen := map[uintptr]int{}
+	visited := map[uintptr]bool{}
+	var writeKey func(out *strings.Builder, v reflect.Value)
+	writeKey = func(out *strings.Builder, v reflect.Value) {
+		if !v.IsValid() {
+			out.WriteString("invalid")
+			return
+		}
+		switch v.Kind() {
+		case reflect.Pointer:
+			if v.IsNil() {
+				out.WriteString("nil")
+			} else {
+				fmt.Fprintf(out, "0x%x", v.Pointer())
+			}
+		case reflect.String:
+			fmt.Fprintf(out, "%q", v.String())
+		case reflect.Bool:
+			fmt.Fprintf(out, "%t", v.Bool())
+		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+			fmt.Fprintf(out, "%d", v.Int())
+		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+			fmt.Fprintf(out, "%d", v.Uint())
+		case reflect.Float32, reflect.Float64:
+			fmt.Fprintf(out, "%g", v.Float())
+		case reflect.Struct:
+			out.WriteString("{")
+			for i := range v.NumField() {
+				if i > 0 {
+					out.WriteString(",")
+				}
+				writeKey(out, v.Field(i))
+			}
+			out.WriteString("}")
+		case reflect.Array:
+			out.WriteString("[")
+			for i := range v.Len() {
+				if i > 0 {
+					out.WriteString(",")
+				}
+				writeKey(out, v.Index(i))
+			}
+			out.WriteString("]")
+		case reflect.Interface:
+			if v.IsNil() {
+				out.WriteString("nil")
+			} else {
+				writeKey(out, v.Elem())
+			}
+		default:
+			fmt.Fprintf(out, "%s", v.Kind())
+		}
+	}
+
 	var write func(out *strings.Builder, v reflect.Value)
 	write = func(out *strings.Builder, v reflect.Value) {
 		if !v.IsValid() {
@@ -33,16 +87,23 @@ func factsOf(tests map[string][]*graph.Test) string {
 				out.WriteString("nil ")
 				return
 			}
-			n, known := seen[v.Pointer()]
-			if !known {
-				n = len(seen)
-				seen[v.Pointer()] = n
-			}
-			fmt.Fprintf(out, "#%d ", n)
-			if !known {
+			ptr := v.Pointer()
+			fmt.Fprintf(out, "ptr(0x%x) ", ptr)
+			if !visited[ptr] {
+				visited[ptr] = true
 				write(out, v.Elem())
 			}
-		case reflect.Slice, reflect.Array:
+		case reflect.Slice:
+			if v.IsNil() {
+				out.WriteString("nilslice ")
+				return
+			}
+			fmt.Fprintf(out, "slice(0x%x,%d)[", v.Pointer(), v.Len())
+			for i := range v.Len() {
+				write(out, v.Index(i))
+			}
+			out.WriteString("] ")
+		case reflect.Array:
 			out.WriteString("[")
 			for i := range v.Len() {
 				write(out, v.Index(i))
@@ -59,27 +120,23 @@ func factsOf(tests map[string][]*graph.Test) string {
 				out.WriteString("nilmap ")
 				return
 			}
-			var entries []string
+			type entry struct {
+				key string
+				val reflect.Value
+			}
+			var entries []entry
 			iter := v.MapRange()
 			for iter.Next() {
-				var kb, vb strings.Builder
-				k := iter.Key()
-				if k.Kind() == reflect.Pointer && !k.IsNil() {
-					if n, known := seen[k.Pointer()]; known {
-						fmt.Fprintf(&kb, "#%d", n)
-					} else {
-						write(&kb, k)
-					}
-				} else {
-					write(&kb, k)
-				}
-				write(&vb, iter.Value())
-				entries = append(entries, kb.String()+"="+vb.String())
+				var kb strings.Builder
+				writeKey(&kb, iter.Key())
+				entries = append(entries, entry{key: kb.String(), val: iter.Value()})
 			}
-			slices.Sort(entries)
-			out.WriteString("map[")
+			slices.SortFunc(entries, func(a, b entry) int { return cmp.Compare(a.key, b.key) })
+			fmt.Fprintf(out, "map(0x%x)[", v.Pointer())
 			for _, e := range entries {
-				out.WriteString(e)
+				out.WriteString(e.key)
+				out.WriteString("=")
+				write(out, e.val)
 				out.WriteString("; ")
 			}
 			out.WriteString("] ")
@@ -90,7 +147,7 @@ func factsOf(tests map[string][]*graph.Test) string {
 			}
 			write(out, v.Elem())
 		case reflect.Func:
-			fmt.Fprintf(out, "func(%t) ", !v.IsNil())
+			fmt.Fprintf(out, "func(0x%x) ", v.Pointer())
 		case reflect.Bool:
 			fmt.Fprintf(out, "%t ", v.Bool())
 		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
@@ -113,8 +170,10 @@ func factsOf(tests map[string][]*graph.Test) string {
 // TestRuleEvaluationDoesNotMutateFacts runs the production Report.analyze
 // boundary over lowered *graph.Test objects for all bundled live-surface rule
 // examples and verifies that neither current nor base graph facts change,
-// paired with defeating mutation controls for exported fields, unexported
-// Value.iterationBound, and swapped entries in non-string map Test.checkOrder.
+// paired with repeated multi-file stability checks and defeating mutation
+// controls for exported fields, unexported Value.iterationBound, swapped
+// entries in non-string map Test.checkOrder, and structurally equal pointer
+// replacement.
 func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 	var src []query.Source
 	for _, dir := range []string{"../../predicates", "../../rules"} {
@@ -224,6 +283,34 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 		t.Fatal("expected at least one bundled rule example to be checked")
 	}
 
+	// Stability control: repeated comparison on an unchanged multi-file graph
+	// with shared graph pointers must always compare equal despite randomized
+	// Go map iteration order.
+	multiSnap, multiFiles := buildSnapshot(map[string]string{
+		"prod.py":   "def double(n):\n    return n * 2\n",
+		"test_a.py": "from prod import double\ndef test_a():\n    x = double(1)\n    assert x == 2\n    assert x > 0\n",
+		"test_b.py": "from prod import double\ndef test_b():\n    y = double(2)\n    assert y == 4\n    assert y > 0\n",
+	})
+	if len(multiFiles["test_a.py"]) != 1 || len(multiFiles["test_b.py"]) != 1 {
+		t.Fatalf("expected 1 test per file in multi-file fixture, got %d and %d", len(multiFiles["test_a.py"]), len(multiFiles["test_b.py"]))
+	}
+	// Share a value node across both files' tests to exercise cross-file pointer identity.
+	shared := multiFiles["test_a.py"][0].Values[0]
+	multiFiles["test_b.py"][0].Values = append(multiFiles["test_b.py"][0].Values, shared)
+	multiBefore := factsOf(multiFiles)
+	for i := range 20 {
+		if got := factsOf(multiFiles); got != multiBefore {
+			t.Fatalf("iteration %d: factsOf was non-deterministic on unchanged multi-file shared graph", i)
+		}
+	}
+	multiRep := &Report{Run: Run{Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}}}
+	for _, fpath := range slices.Sorted(mapsKeys(multiFiles)) {
+		multiRep.analyze(plan, Options{Diagnostics: true}, multiSnap, nil, multiFiles[fpath], nil, nil, nil, false)
+	}
+	if got := factsOf(multiFiles); got != multiBefore {
+		t.Fatal("Report.analyze mutated multi-file shared graph facts")
+	}
+
 	// Defeating mutation controls on a real lowered test with two checks.
 	_, ctrlFiles := buildSnapshot(map[string]string{
 		"test_ctrl.py": "def test_ctrl():\n    xs = [1, 2]\n    assert xs[0] == 1\n    assert xs[1] == 2\n",
@@ -261,5 +348,13 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 	ctrlTest.SetOrder(c1, ord0)
 	if factsOf(ctrlFiles) == beforeOrder {
 		t.Fatal("non-string map checkOrder swap control failed: factsOf did not detect swapped check orders")
+	}
+
+	// 4. Replacing a pointer with a structurally equal copy must be detected.
+	beforeReplace := factsOf(ctrlFiles)
+	copied := *ctrlTest.Checks[0]
+	ctrlTest.Checks[0] = &copied
+	if factsOf(ctrlFiles) == beforeReplace {
+		t.Fatal("pointer replacement control failed: factsOf did not detect replacement by a structurally equal copy")
 	}
 }
