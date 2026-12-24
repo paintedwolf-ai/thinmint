@@ -310,16 +310,16 @@ func (b *summarizer) row(e checks.Expression) {
 }
 
 // constantCheck reports whether a truthy/falsy check step has a statically
-// constant boolean subject.
+// immutable boolean subject.
 func (b *summarizer) constantCheck(s checks.Step) (holds, known bool) {
-	if (s.Kind != frameworks.Truthy && s.Kind != frameworks.Falsy) || s.Negated || s.Subject.View != "" || !s.Subject.Node.Valid() {
+	if (s.Kind != frameworks.Truthy && s.Kind != frameworks.Falsy) || s.Negated || s.Subject.View != "" {
 		return false, false
 	}
-	c, ok := b.Constant(s.Subject.Node)
-	if !ok || !c.Literal.Complete || c.Literal.Form != "bool" {
+	val, ok := b.immutableBool(s.Subject.Node)
+	if !ok {
 		return false, false
 	}
-	return (c.Literal.Value == "true") == (s.Kind == frameworks.Truthy), true
+	return val == (s.Kind == frameworks.Truthy), true
 }
 
 // harmless says that a row describes an effect that no test fails or ends by.
