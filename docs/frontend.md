@@ -551,6 +551,12 @@ A node that is not `complete` could contain anything that is legal there. It has
 all three effects, and it reads and may write every binding visible to it. An invoked
 closure is a call and a body, so its checks count.
 
+A callback passed to an opaque operation can check an argument without
+capturing a value. Its checks are still sites in `test.checks`. Whether those
+checks run stays open in `path.checks` on paths through `CallbackAt`. The
+callable itself adds no captured subject to `Reach`. The result of the
+operation has its own uncertainty at the call site.
+
 `graph.Unknown` carries `Reach`, `MayCheck`, `MayExit`, `Jumps` and `MayReplace`.
 They decide which answers become unknown:
 
