@@ -17,7 +17,6 @@ func TestGoNames(t *testing.T) {
 		"cart_test.go": `package shop
 
 import (
-	"slices"
 	"testing"
 
 	"example.com/shop/none"
@@ -364,16 +363,28 @@ func use(c Cart, w Wrapped, m Mixed) {
 }
 `,
 	})
-	expect(t, p, "use.go", []want{
-		{"//1", "c.Save", "methods.go:3 function"},
-		{"//2", "w.Save", "methods.go:3 function"},
-		{"//3", "m.Save", "unknown"},
-		{"//4", "c.Undo", "methods.go:4 function"},
-		{"//5", "m.Backup.Save", "methods.go:5 function"},
-	})
+	lookup := func(mark, text string) Identity {
+		return p.Identity(at(t, p, "use.go", mark, text))
+	}
+	method := func(mark, text, name string) syntax.Node {
+		t.Helper()
+		id := lookup(mark, text)
+		if id.Outcome != Definite || len(id.Assumed) != 0 || id.Decl.Kind() != syntax.Function || id.Decl.Tree().Path() != "methods.go" || id.Decl.Name() != name {
+			t.Fatalf("%s resolved to %s, want method %s in methods.go", text, said(id), name)
+		}
+		return id.Decl
+	}
+	save := method("//1", "c.Save", "Save")
+	undo := method("//4", "c.Undo", "Undo")
+	backup := method("//5", "m.Backup.Save", "Save")
+	if save == backup || method("//2", "w.Save", "Save") != save {
+		t.Error("promotion or receiver identity was lost")
+	}
+	mixed := lookup("//3", "m.Save")
+	if mixed.Outcome != Unknown || len(mixed.Candidates) != 2 || !slices.Contains(mixed.Candidates, save) || !slices.Contains(mixed.Candidates, backup) {
+		t.Errorf("got %s with %d candidates, want both promoted methods", said(mixed), len(mixed.Candidates))
+	}
 	cart := p.Type(at(t, p, "use.go", "//1", "c")).Decl
-	save := p.Identity(at(t, p, "use.go", "//1", "c.Save")).Decl
-	undo := p.Identity(at(t, p, "use.go", "//4", "c.Undo")).Decl
 	if methods := p.query().added(p.partsOf(cart), "Save"); len(methods) != 1 || methods[0].node != save {
 		t.Errorf("got %d candidates, want only Cart.Save", len(methods))
 	}
