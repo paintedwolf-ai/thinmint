@@ -134,9 +134,17 @@ func (e *engine) prepares(t *syntax.Tree) []syntax.Node {
 
 // namedForTests reports whether a runner reads a file because of its name.
 func (e *reader) namedForTests(t *syntax.Tree) bool {
-	return slices.ContainsFunc(e.provisions(t.Surface().Name), func(p provision) bool {
+	if slices.ContainsFunc(e.provisions(t.Surface().Name), func(p provision) bool {
 		return p.row.Convention != nil && p.row.Convention.Files != nil && inFiles(t.Path(), p.row.Convention.Files)
-	})
+	}) {
+		return true
+	}
+	for _, tbl := range e.set.Tables() {
+		if slices.Contains(tbl.Surfaces, t.Surface().Name) && tbl.Marks != nil && len(tbl.Marks.Files) > 0 && inFiles(t.Path(), tbl.Marks.Files) {
+			return true
+		}
+	}
+	return false
 }
 
 // Setting is an option in a configuration file that changes which declarations
