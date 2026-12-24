@@ -323,11 +323,22 @@ func TestUnpackedIterableIsNotSeparateResults(t *testing.T) {
 }
 
 func TestDispatchedResultInputs(t *testing.T) {
-	const src = `def load(n):
+	const src = `class Label(str):
+    def __str__(self):
+        self.read = True
+        return '1'
+    def __iter__(self):
+        self.read = True
+        return iter('1')
+    def __bool__(self):
+        self.read = True
+        return True
+
+def load(n: str):
     return n
 
 def test_read():
-    x = load('1')
+    x = load(Label('1'))
     assert `
 	for _, tc := range []struct {
 		condition string
@@ -343,10 +354,11 @@ def test_read():
 	} {
 		t.Run(tc.condition, func(t *testing.T) {
 			a, g := traceTest(t, "test_output.py", src+tc.condition+"\n")
-			if len(g.Checks) != 1 || len(g.Operations) == 0 || g.Operations[0].Name != "load" {
+			i := slices.IndexFunc(g.Operations, func(op *graph.Operation) bool { return op.Name == "load" })
+			if len(g.Checks) != 1 || i < 0 {
 				t.Fatalf("expected a checked load, got %+v", g)
 			}
-			source := g.Operations[0]
+			source := g.Operations[i]
 			info := a.insights(g)[source]
 			if info.complete() != tc.closed {
 				t.Errorf("observations complete=%t, want %t", info.complete(), tc.closed)
