@@ -9,7 +9,6 @@ A text check that expects a fragment of the input may accept returning the input
 | `accepts(test, value, …)` | constant, argument, success, empty | Does one scalar candidate satisfy the joint requirements? |
 | `consistent(test, value, literal)` | the given literal | Does the literal pass every check that depends on the value? |
 | `accepts_iteration(test, loop)` | fixed answer | Can the loop checks admit one answer across iterations? |
-| `accepts_sequence(test, value)` | repetition | Can a [sequence](sequence.md) contain copies of a single element? |
 
 Success means Boolean true. Empty includes zero, false, empty text or a supported empty collection.
 
