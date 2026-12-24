@@ -117,13 +117,12 @@ func TestCallbackRegistration(t *testing.T) {
 	}{
 		{"unused", "_ = check", false, false},
 		{"escaped", "submit(check)", false, true},
-		{"conditional", "if enabled { check() }", true, false},
+		{"conditional", "if testing.Short() { check() }", true, false},
 		{"both", "submit(check); check()", true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, err := readCore(golang(`import "testing"
 var submit func(func())
-var enabled bool
 func TestAmount(t *testing.T) {
 	check := func() {
 		t.Run("rate", func(t *testing.T) { if rate() != 2 { t.Error() } })
@@ -147,7 +146,7 @@ func rate() int { return 2 }
 				t.Fatalf("unexpected child: %v", tests)
 			}
 			open := slices.ContainsFunc(tests[0].Unknowns, func(u *graph.Unknown) bool {
-				return u.Site.Line == 8 && u.Extent == graph.CallExtent && u.MayCheck
+				return u.Site.Line == 7 && u.Extent == graph.CallExtent && u.MayCheck
 			})
 			if open != tc.open {
 				t.Errorf("uncertainty at the registration: %v, want %v", open, tc.open)
