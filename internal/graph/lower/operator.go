@@ -107,8 +107,8 @@ func (w operators) binary(n syntax.Node, op syntax.Operator, left, right *graph.
 	switch op {
 	case syntax.OpDiv, syntax.OpFloorDiv, syntax.OpMod:
 		switch is, known := zero(w.about[right].literal); {
-		case known && is && slices.Contains(w.rules.FailureOperations, "divide") && w.rules.FailureEffect != language.Abort:
-			w.leave(leaving{by: byThrow, failure: failure{unknown: true}}, n)
+		case known && is && w.isInteger(left) && w.isInteger(right) && slices.Contains(w.rules.FailureOperations, "divide") && w.rules.FailureEffect != language.Abort:
+			w.leave(leaving{by: byThrow, failure: raised(w.rules.FailureTypes.Division)}, n)
 			return nil
 		case !known || is:
 			w.fails("divide", n)
@@ -128,6 +128,17 @@ func (w operators) binary(n syntax.Node, op syntax.Operator, left, right *graph.
 		}
 	}
 	return v
+}
+
+// isInteger says that a value is certainly a whole-number literal. A division
+// of anything else by zero need not fail: a text can be a format, a fraction
+// can become infinite, and a user type does what its operator defines.
+func (w *knowledge) isInteger(v *graph.Value) bool {
+	if l := w.about[v].literal; l == nil || l.Number != "integer" {
+		return false
+	}
+	_, ok := w.whole(v)
+	return ok
 }
 
 func zero(l *syntax.LiteralValue) (is, known bool) {
