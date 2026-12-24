@@ -324,6 +324,16 @@ func check() {
 	}
 }
 
+type countingNames struct {
+	*double
+	queries int
+}
+
+func (d *countingNames) Identity(n syntax.Node) resolve.Identity {
+	d.queries++
+	return d.double.Identity(n)
+}
+
 func TestMemberAfterRegistration(t *testing.T) {
 	t.Parallel()
 	set := lifecycleTables(t, `framework: sample
@@ -333,14 +343,14 @@ names:
   spec: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}}
 `)
 	assumed := []resolve.Assumption{{Reason: "plugin import", Name: "api"}}
-	for _, refs := range []int{0, 100} {
+	queries := func(refs int) int {
 		var items []*syntax.Draft
 		for range refs {
 			items = append(items, dotted("api.spec.detail"))
 		}
 		call := st.Call(dotted("api.spec"), text("active"), arrow(nil))
 		tree := st.File(t, st.Surface(t, "py"), "spec.py", append(items, st.Dot(call, "detail"))...)
-		p := &double{trees: map[string]*syntax.Tree{"spec.py": tree}, imports: map[string]string{"api": "plugin"}, assumed: assumed}
+		p := &countingNames{double: &double{trees: map[string]*syntax.Tree{"spec.py": tree}, imports: map[string]string{"api": "plugin"}, assumed: assumed}}
 		tests, open := discover(p, set, nil, tree)
 		if len(open) != 0 || len(tests) != 1 || tests[0].Name != "active" {
 			t.Fatalf("with %d references: tests %q, open %+v", refs, under(tests), open)
@@ -349,5 +359,9 @@ names:
 		if got.Declaration.Kind() != syntax.Member || !got.Body.Valid() || !slices.Equal(got.Assumed, assumed) || len(got.Gaps) != 1 || got.Gaps[0].At != got.Declaration {
 			t.Errorf("with %d references: want the call's callback, import assumption and unresolved final member, got %+v", refs, got)
 		}
+		return p.queries
+	}
+	if plain, extra := queries(0), queries(100); extra != plain {
+		t.Errorf("additional bare references changed identity requests from %d to %d", plain, extra)
 	}
 }
