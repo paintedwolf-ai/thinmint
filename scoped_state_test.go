@@ -5,6 +5,9 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -145,86 +148,71 @@ def test_patch_dict_replacement_withholds():
 		}
 	})
 
-	t.Run("python_t638_under_delenv_vs_setattr", func(t *testing.T) {
-		files := map[string]string{
-			"prod.py": `def render(x):
-    return [x, x + 1]
-`,
-			"conftest.py": `import pytest
-
+	t.Run("iterator_input_after_scoped_mutation", func(t *testing.T) {
+		const file = "test_render.py"
+		for _, tc := range []struct {
+			name, setup         string
+			kind                graph.IteratorKind
+			replaced, uncertain bool
+		}{
+			{"environment", "pass", graph.IteratorShortest, false, false},
+			{"strict", "pass", graph.IteratorStrictZip, false, false},
+			{"binding", `monkeypatch.setattr(prod, "render", lambda x: [x])`, graph.IteratorShortest, true, false},
+			{"dynamic", `monkeypatch.setattr(prod, os.getenv("ATTR"), lambda x: [x])`, graph.IteratorShortest, false, true},
+			{"mapping", `monkeypatch.setitem(prod.__dict__, "render", lambda x: [x])`, graph.IteratorShortest, false, true},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				option := ""
+				if tc.kind == graph.IteratorStrictZip {
+					option = ", strict=True"
+				}
+				files := map[string]string{
+					"prod.py": "def render(x):\n    return [x, x+1]\n",
+					"conftest.py": `import pytest
 @pytest.fixture(autouse=True)
 def reset_env(monkeypatch):
     monkeypatch.delenv("FORCE_COLOR", raising=False)
 `,
-			"test_zip_env.py": `from prod import render
-
-def test_zip_truncating_under_delenv():
-    items = render(1)
-    for got, want in zip(items, [1, 2]):
-        assert got == want
-
-def test_zip_strict_under_delenv_clears():
-    items = render(1)
-    for got, want in zip(items, [1, 2], strict=True):
-        assert got == want
-
-def test_zip_under_resolved_setattr_clears(monkeypatch):
-    import prod
-    monkeypatch.setattr(prod, "render", lambda x: [x, x + 1])
+					file: `import os, prod
+def test_render(monkeypatch):
+    ` + tc.setup + `
     items = prod.render(1)
-    for got, want in zip(items, [1, 2]):
-        assert got == want
-
-def test_zip_under_unresolved_setattr_withholds(monkeypatch):
-    import prod
-    monkeypatch.setattr(prod, dynamic_attr(), lambda x: [x, x + 1])
-    items = prod.render(1)
-    for got, want in zip(items, [1, 2]):
-        assert got == want
-
-def test_zip_under_setitem_withholds(monkeypatch):
-    import prod
-    monkeypatch.setitem(prod.__dict__, "render", lambda x: [x, x + 1])
-    items = prod.render(1)
-    for got, want in zip(items, [1, 2]):
+    for got, want in zip(items, [1, 2]` + option + `):
         assert got == want
 `,
-		}
-		scanRevisions(t, files, files)
-		plan := bundledPlanForTests(t)
-		rep, err := engine.Scan(plan, engine.Options{Severity: "low", Diagnostics: true})
-		if err != nil {
-			t.Fatalf("engine.Scan: %v", err)
-		}
-
-		if !hasRuleForTest(*rep, "T638", "test_zip_truncating_under_delenv") {
-			t.Errorf("test_zip_truncating_under_delenv: expected T638 under autouse monkeypatch.delenv, got %+v", findingsForTest(rep, "test_zip_truncating_under_delenv"))
-		}
-		if hasRuleForTest(*rep, "T638", "test_zip_strict_under_delenv_clears") {
-			t.Errorf("test_zip_strict_under_delenv_clears: unexpected T638, got %+v", findingsForTest(rep, "test_zip_strict_under_delenv_clears"))
-		}
-		if hasRuleForTest(*rep, "T638", "test_zip_under_resolved_setattr_clears") {
-			t.Errorf("test_zip_under_resolved_setattr_clears: unexpected T638 under resolved monkeypatch.setattr, got %+v", findingsForTest(rep, "test_zip_under_resolved_setattr_clears"))
-		}
-		for _, tc := range []struct {
-			test string
-			line int
-		}{
-			{"test_zip_under_unresolved_setattr_withholds", 23},
-			{"test_zip_under_setitem_withholds", 30},
-		} {
-			if hasRuleForTest(*rep, "T638", tc.test) {
-				t.Errorf("%s: unexpected T638, got %+v", tc.test, findingsForTest(rep, tc.test))
-			}
-			why, err := engine.ExplainRule(plan, engine.Options{}, "T638", "test_zip_env.py::"+tc.test)
-			if err != nil {
-				t.Fatalf("ExplainRule(T638, %s): %v", tc.test, err)
-			}
-			if !slices.ContainsFunc(why.Unknowns, func(u engine.UnknownEntry) bool {
-				return u.Reason == "a double may answer this call" && u.Call == "prod.render" && u.Span.Line == tc.line
-			}) {
-				t.Errorf("%s: expected replacement uncertainty on prod.render:%d, got unknowns=%+v", tc.test, tc.line, why.Unknowns)
-			}
+				}
+				idx := index.New(map[string]bool{file: true}, frameworks.Builtin())
+				for path, src := range files {
+					if err := idx.Add(path, []byte(src)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				tests := idx.Open().Tests(file)
+				if len(tests) != 1 || len(tests[0].Loops) != 1 || len(tests[0].Loops[0].Checks) != 1 {
+					t.Fatalf("missing loop check in %v", tests)
+				}
+				gt := tests[0]
+				guard := gt.Loops[0].Guard
+				if guard == nil || guard.IterKind != tc.kind || len(guard.IterSources) != 2 {
+					t.Fatalf("iterator: %+v", guard)
+				}
+				var render *graph.Operation
+				for _, op := range gt.Operations {
+					if op.Name == "prod.render" {
+						render = op
+					}
+				}
+				if render == nil || render.Line != 4 {
+					t.Fatalf("render call: %+v", render)
+				}
+				replaced := slices.ContainsFunc(gt.Operations, func(op *graph.Operation) bool {
+					return op.Replacement != nil && slices.Contains(op.Replacement.Answered, render)
+				})
+				uncertain := slices.ContainsFunc(gt.Unknowns, func(u *graph.Unknown) bool { return u.Call == render })
+				if replaced != tc.replaced || uncertain != tc.uncertain || (!replaced && !uncertain && !render.Production) {
+					t.Fatalf("production=%v replaced=%v uncertain=%v", render.Production, replaced, uncertain)
+				}
+			})
 		}
 	})
 

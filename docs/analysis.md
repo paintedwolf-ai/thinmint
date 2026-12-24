@@ -56,7 +56,6 @@
 | T626 Any failure satisfies the expectation | yes | yes |
 | T633 Degenerate result | yes | yes |
 | T635 Tolerance admits a different answer | yes | yes |
-| T638 Iteration can stop before the expected items | no: no modeled truncating iterator | yes |
 | T648 Same argument passes every case | yes | yes |
 | T651 Expected result loses independence | yes | yes |
 | T652 New successful bypass | yes | yes |
