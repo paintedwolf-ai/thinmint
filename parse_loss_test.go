@@ -257,3 +257,82 @@ test("plain", () => { expect(f(1)).toBe(2); });
 		t.Fatalf("expected ts reported in Run.Unsupported, got %+v", r.Run.Unsupported)
 	}
 }
+
+// Parse loss in a shared Python module binding or pytest fixture makes its
+// reader incomplete with a typed diagnostic cause while leaving unaffected
+// sibling tests' evidence identical to the valid control.
+func TestPythonSharedBindingAndFixtureLossLocality(t *testing.T) {
+	cases := []struct {
+		name, path, file, broken, valid, reader, sibling string
+	}{
+		{
+			name:    "shared module binding",
+			path:    "test_shared_binding.py",
+			broken:  "1 +",
+			valid:   "1",
+			reader:  "test_reader",
+			sibling: "test_plain",
+			file: `from lib import compute, load
+
+dep = load(%s)
+
+def test_plain():
+    assert compute(1) == 2
+
+def test_reader():
+    assert dep == 2
+`,
+		},
+		{
+			name:    "pytest fixture",
+			path:    "test_fixture_loss.py",
+			broken:  "1 +",
+			valid:   "1",
+			reader:  "test_uses_fixture",
+			sibling: "test_plain",
+			file: `import pytest
+from lib import compute, make
+
+@pytest.fixture
+def shared():
+    return make(%s)
+
+def test_plain():
+    assert compute(1) == 2
+
+def test_uses_fixture(shared):
+    assert shared == 2
+`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			lib := "def compute(x):\n    return x + 1\ndef load(x):\n    return x + 1\ndef make(x):\n    return x + 1\n"
+			lossy := lossScan(t, nil, map[string]string{
+				"lib.py": lib,
+				tc.path:  strings.Replace(tc.file, "%s", tc.broken, 1),
+			})
+			control := lossScan(t, nil, map[string]string{
+				"lib.py": lib,
+				tc.path:  strings.Replace(tc.file, "%s", tc.valid, 1),
+			})
+			got, want := diagnosticsByTest(lossy), diagnosticsByTest(control)
+			if !reflect.DeepEqual(got[tc.sibling], want[tc.sibling]) {
+				t.Fatalf("unaffected sibling %s changed:\ngot:  %+v\nwant: %+v", tc.sibling, got[tc.sibling], want[tc.sibling])
+			}
+			if !reflect.DeepEqual(rulesFor(lossy, tc.sibling), rulesFor(control, tc.sibling)) {
+				t.Fatalf("unaffected sibling %s rules changed: %v vs %v", tc.sibling, rulesFor(lossy, tc.sibling), rulesFor(control, tc.sibling))
+			}
+			readerDiag := got[tc.reader]
+			if !readerDiag.Unresolved || len(readerDiag.Causes) == 0 {
+				t.Fatalf("reader %s must be unresolved with a diagnostic cause, got %+v", tc.reader, readerDiag)
+			}
+			if want[tc.reader].Stage == "parse_loss" {
+				t.Fatalf("valid control reader %s unexpectedly marked parse_loss: %+v", tc.reader, want[tc.reader])
+			}
+			if !slices.ContainsFunc(lossy.Run.Warnings, func(w string) bool { return strings.HasPrefix(w, tc.path+": incomplete parse") }) {
+				t.Fatalf("expected incomplete parse warning for %s, got %q", tc.path, lossy.Run.Warnings)
+			}
+		})
+	}
+}
