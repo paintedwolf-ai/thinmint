@@ -637,3 +637,43 @@ def test_loop_after_ordinary_catch():
 		}
 	})
 }
+
+func TestHandlerWithoutModeledTypes(t *testing.T) {
+	const file = "test_total.py"
+	for _, tc := range []struct {
+		clause, body string
+		caught       bool
+	}{
+		{"except", "pass", true},
+		{"except* ValueError", "pass", false},
+		{"except* AssertionError", "pass", false},
+		{"except* Exception", "raise", false},
+	} {
+		t.Run(tc.clause, func(t *testing.T) {
+			src := "def test_total():\n    try:\n        assert False\n    " + tc.clause + ":\n        " + tc.body + "\n"
+			report := scanBundledForCaught(t, map[string]string{file: src})
+			requireSingleTest(t, file, report, true)
+			if got := hasRule(report, "T624"); got != tc.caught {
+				t.Errorf("T624 = %t, want %t", got, tc.caught)
+			}
+			test := lowerSingleTest(t, file, src)
+			if tc.caught {
+				return
+			}
+			var caught, escaped bool
+			for _, p := range test.Paths {
+				if test.IsPathSuccessful(p) {
+					t.Error("unmodeled handler established a successful path")
+				}
+				caught = caught || p.Unknown && p.HasCaughtFailure()
+				escaped = escaped || !p.HasCaughtFailure() && p.HasExit("throw")
+			}
+			if !caught || !escaped {
+				t.Errorf("possible catch %t, possible escape %t", caught, escaped)
+			}
+			if tc.body == "raise" && !slices.ContainsFunc(test.Unknowns, func(u *graph.Unknown) bool { return u.Jumps }) {
+				t.Error("lost transfer inside handler")
+			}
+		})
+	}
+}

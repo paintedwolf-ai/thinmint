@@ -235,9 +235,7 @@ func (c call) through(fn *closure, s *summary) *graph.Value {
 		c.about[v] = known
 		c.addDeps(v, all[i])
 		v.Unknown, v.AlwaysTruthy = all[i].Unknown, all[i].AlwaysTruthy
-		if v.Type == "" {
-			v.Type = all[i].Type
-		}
+		inheritResultType(v, all[i])
 	}
 	return op.Results[0]
 }

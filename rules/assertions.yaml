@@ -12,7 +12,7 @@ rules:
       all:
       - fact: [check_operator, item, equal]
       - fact: [same, item.subject, item.expected]
-      - call: [value.reflexive, item.subject]
+      - call: [value.proven_reflexive_scalar, item.subject]
       - not:
           fact: [literal, item.subject]
   witness: source_span
@@ -1273,7 +1273,7 @@ rules:
       all:
       - fact: [check_operator, item, equal]
       - fact: [same, item.subject, item.expected]
-      - call: [value.reflexive, item.subject]
+      - call: [value.proven_reflexive_scalar, item.subject]
       - not:
           fact: [same_spelling, item]
   witness: source_span
