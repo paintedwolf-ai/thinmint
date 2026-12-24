@@ -40,27 +40,31 @@ func (w operators) operator(n syntax.Node) *graph.Value {
 		if ops[0] == syntax.OpEq || ops[0] == syntax.OpNe {
 			left, right = w.asks(operands[0], left), w.asks(operands[1], right)
 		}
-		v := w.binary(n, ops[0], left, right)
-		if v != nil {
-			known := w.about[v]
-			known.sides = operands
-			w.about[v] = known
-		}
-		return v
+		return w.writtenPair(n, ops[0], operands, left, right)
 	}
 	return w.chain(n, ops, operands, left)
+}
+
+func (w operators) writtenPair(n syntax.Node, op syntax.Operator, sides []syntax.Node, left, right *graph.Value) *graph.Value {
+	v := w.binary(n, op, left, right)
+	if v != nil {
+		known := w.about[v]
+		known.sides = sides
+		w.about[v] = known
+	}
+	return v
 }
 
 // chain is a comparison such as a < b < c. Each operand is evaluated at most
 // once, and the first comparison that is false ends it.
 func (w operators) chain(n syntax.Node, ops []syntax.Operator, operands []syntax.Node, left *graph.Value) *graph.Value {
 	right := w.value(operands[1])
-	value := w.binary(n, ops[0], left, right)
+	value := w.writtenPair(n, ops[0], operands[:2], left, right)
 	for i := 2; i < len(operands) && value != nil; i++ {
 		before := right
 		value = w.shortCircuit(syntax.OpAnd, n, value, func() *graph.Value {
 			right = w.value(operands[i])
-			return w.binary(n, ops[min(i-1, len(ops)-1)], before, right)
+			return w.writtenPair(n, ops[min(i-1, len(ops)-1)], operands[i-1:i+1], before, right)
 		})
 	}
 	return value
