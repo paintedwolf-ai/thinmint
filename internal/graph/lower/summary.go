@@ -24,10 +24,10 @@ type summary struct {
 	others    bool    // something besides its own statements may throw, or it may not end
 	defers    bool    // it holds code that runs when it ends
 	generates bool
-	writes    []resolve.Binding // variables outside it
-	changes   []changing        // what is in other values
-	open      bool              // it makes a call that is not resolved
-	hides     bool              // it may change more than what is listed
+	writes    []*resolve.Binding // variables outside it
+	changes   []changing         // what is in other values
+	open      bool               // it makes a call that is not resolved
+	hides     bool               // it may change more than what is listed
 	output    outputKind
 	deep      bool // summarization reached maxDepth
 	thrown    []thrown
@@ -84,7 +84,7 @@ type summarizer struct {
 	fn         syntax.Node // the function, or other code that is read like one
 	sources    map[resolve.Binding][]origin
 	visited    map[visitedVar]bool
-	seenWrites map[resolve.Binding]bool
+	seenWrites map[*resolve.Binding]bool
 	within     *summarizer // the function whose call led here
 	depth      int
 	cyclic     bool
@@ -150,7 +150,7 @@ func (b *summarizer) read() {
 	// What is written in a member or an item is noted with the value that has it.
 	for _, w := range b.Touches(b.fn).Writes {
 		if !within(w.Scope, b.fn) {
-			b.addWrite(w)
+			b.addWrite(b.summaries.binding(w))
 		}
 	}
 }
@@ -158,12 +158,12 @@ func (b *summarizer) read() {
 // addWrite records a binding written by b.fn without duplicates. Call-time
 // lowering resolves each binding against active frames so inactive locals of
 // unrelated functions are skipped while live caller aliases are preserved.
-func (b *summarizer) addWrite(w resolve.Binding) {
+func (b *summarizer) addWrite(w *resolve.Binding) {
 	if b.seenWrites[w] {
 		return
 	}
 	if b.seenWrites == nil {
-		b.seenWrites = map[resolve.Binding]bool{}
+		b.seenWrites = map[*resolve.Binding]bool{}
 	}
 	b.seenWrites[w] = true
 	b.out.writes = append(b.out.writes, w)

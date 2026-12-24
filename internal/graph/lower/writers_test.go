@@ -5,10 +5,15 @@ import (
 	"maps"
 	"math"
 	"math/rand/v2"
+	"slices"
+	"sync"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
 
 // The values that stand for several writers lead to exactly the calls between
@@ -173,14 +178,83 @@ func TestAMemberLeadsToItsWriters(t *testing.T) {
 // summarizer.addWrite deduplicates bindings in first-seen order without losing
 // distinct bindings that share a name in different scopes/modules.
 func TestSummarizerAddWriteDeduplicates(t *testing.T) {
-	b := &summarizer{out: &summary{}}
+	b := &summarizer{Lowerer: with(nil), out: &summary{}}
 	w1 := resolve.Binding{Module: "m1", Name: "x"}
 	w2 := resolve.Binding{Module: "m2", Name: "x"}
 	w3 := resolve.Binding{Module: "m1", Name: "y"}
 	for _, w := range []resolve.Binding{w1, w2, w1, w3, w2, w1} {
-		b.addWrite(w)
+		b.addWrite(b.summaries.binding(w))
 	}
-	if len(b.out.writes) != 3 || b.out.writes[0] != w1 || b.out.writes[1] != w2 || b.out.writes[2] != w3 {
+	if len(b.out.writes) != 3 || *b.out.writes[0] != w1 || *b.out.writes[1] != w2 || *b.out.writes[2] != w3 {
 		t.Fatalf("writes = %+v, want [%+v %+v %+v]", b.out.writes, w1, w2, w3)
+	}
+}
+
+type writingChildren struct {
+	written
+	direct map[syntax.Node][]resolve.Binding
+}
+
+func (c writingChildren) Touches(n syntax.Node) resolve.Touch {
+	return resolve.Touch{Writes: c.direct[n], Complete: true}
+}
+
+// Both callers inherit the same child writes in different orders. Each
+// filters out its own local and retains the same-named one in the other scope.
+func TestSharedChildWrites(t *testing.T) {
+	for _, surface := range language.Surfaces() {
+		t.Run(surface.Name, func(t *testing.T) {
+			tree := st.File(t, surface, "example",
+				st.Func("first", on("left"), on("right")),
+				st.Func("second", on("right"), on("left")),
+				st.Func("left"), st.Func("right"))
+			fn := tree.Root().All(syntax.PartItems)
+			x, y := resolve.Binding{Scope: fn[0], Name: "v"}, resolve.Binding{Scope: fn[1], Name: "v"}
+			a, b := resolve.Binding{Module: "alpha", Name: "v"}, resolve.Binding{Module: "beta", Name: "v"}
+			source := writingChildren{written{tree.Root()}, map[syntax.Node][]resolve.Binding{fn[2]: {x, y, a}, fn[3]: {b, a, y}}}
+			l := with(source)
+			read := func(view *Lowerer, i int) *summary {
+				s := &summarizer{Lowerer: view, rules: &surface.Rules, partial: map[syntax.Node]*summary{}}
+				return s.summarize(fn[i])
+			}
+			var wg sync.WaitGroup
+			var got [8]*summary
+			for i := range got {
+				wg.Go(func() { got[i] = read(l.running(nil).noting(&resolve.Assumptions{}), i%2) })
+			}
+			wg.Wait()
+			for i, s := range got {
+				want := [][]resolve.Binding{{y, a, b}, {b, a, x}}[i%2]
+				if !slices.EqualFunc(s.writes, want, func(p *resolve.Binding, b resolve.Binding) bool { return *p == b }) {
+					t.Fatalf("caller %d lost scope or order: %v, want %v", i, s.writes, want)
+				}
+				if s.writes[1] != got[0].writes[1] {
+					t.Fatal("one scan retained multiple copies of the same binding")
+				}
+			}
+			if read(with(source), 0).writes[1] == got[0].writes[1] {
+				t.Fatal("independent scans shared binding storage")
+			}
+			checkActiveWriter(t, read(l, 2), x, y)
+		})
+	}
+}
+
+// A reused summary must invalidate a different local when the active caller changes.
+func checkActiveWriter(t *testing.T, child *summary, x, y resolve.Binding) {
+	t.Helper()
+	w, _ := newWalk()
+	a, b := &frame{function: x.Scope}, &frame{function: y.Scope}
+	sx, sy := w.slot(slot{frame: a, name: x}), w.slot(slot{frame: b, name: y})
+	for _, pair := range []struct{ live, other *slot }{{sx, sy}, {sy, sx}} {
+		w.frame = pair.live.frame
+		old := w.keep(&graph.Value{Raw: "before"})
+		w.set(pair.live, old)
+		w.set(pair.other, old)
+		writer := w.keep(&graph.Value{Origin: &graph.Operation{}})
+		w.loseWritten(child, writer)
+		if v := w.now.env.get(pair.live); v == nil || !v.Unknown || v.PossibleWriter != writer.Origin || w.now.env.get(pair.other) != old {
+			t.Fatalf("wrong loss on switch to %v: %+v", w.frame.function.Name(), v)
+		}
 	}
 }
