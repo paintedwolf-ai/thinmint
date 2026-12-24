@@ -77,3 +77,40 @@ func TestTF07StrongestWeakT703(t *testing.T) {
 		})
 	}
 }
+
+func TestLengthBoundObservation(t *testing.T) {
+	files := map[string]string{
+		"lib.go": "package p\nfunc render(n int) string {return \"ab\"}\n",
+		"lib.py": "def render(n): return 'ab'\n",
+		"lib_test.go": `package p
+import "testing"
+func TestLeft(t *testing.T){x:=render(1);if !(0<len(x)){t.Fatal()}}
+func TestRight(t *testing.T){x:=render(1);if !(len(x)>0){t.Fatal()}}
+func TestExact(t *testing.T){x:=render(1);if !(0<len(x)){t.Fatal()};if x!="ab"{t.Fatal()}}`,
+		"test_lib.py": `from lib import render
+def test_left():
+    x=render(1)
+    assert 0<len(x)
+def test_right():
+    x=render(1)
+    assert len(x)>0
+def test_exact():
+    x=render(1)
+    assert 0<len(x)
+    assert x=="ab"
+`,
+	}
+	r := scanRevisions(t, map[string]string{"README": "base"}, files, "T703")
+	want := map[string]bool{"TestLeft": true, "TestRight": true, "test_left": true, "test_right": true}
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			if !want[g.Test] || f.Witness == nil || !f.Witness.Validated || f.Witness.ValidatedValue == "" || f.Witness.ValidatedValue == "ab" {
+				t.Errorf("%s: unexpected cardinality claim %+v", g.Test, f.Witness)
+			}
+			delete(want, g.Test)
+		}
+	}
+	if r.Run.Tests != 6 || len(want) > 0 {
+		t.Fatalf("read %d tests, missing cardinality claims %v", r.Run.Tests, want)
+	}
+}
