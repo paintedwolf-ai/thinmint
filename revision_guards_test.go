@@ -56,7 +56,7 @@ func TestReplacedGuards(t *testing.T) {
 			p += fmt.Sprintf("def test_%s():\n    %s\n", name, strings.ReplaceAll(pySetup+b+"\n"+pyTail, "\n", "\n    "))
 		}
 		return map[string]string{
-			"lib.go":      `package p
+			"lib.go": `package p
 func area(n int) int {return n*2}
 func recoverHere(){defer func(){recover()}();panic(1)}
 func handled(){recoverHere()}
