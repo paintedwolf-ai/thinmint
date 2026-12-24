@@ -58,11 +58,11 @@ names:
     - {at: {argument: run}, is: [false], then: {modifies: [skip]}}
   mark.filterwarnings: {by: annotation, modifies: [tag]}
   cache: {registers: provider, through: parameter, matched: name, provides: pytest.Cache}
-  capfd: {registers: provider, through: parameter, matched: name, provides: pytest.CaptureFixture}
-  capfdbinary: {registers: provider, through: parameter, matched: name, provides: pytest.CaptureFixture}
+  capfd: {registers: provider, through: parameter, matched: name, provides: pytest.CaptureFixture, captures: [stdout, stderr]}
+  capfdbinary: capfd
   caplog: {registers: provider, through: parameter, matched: name, provides: pytest.LogCaptureFixture}
-  capsys: {registers: provider, through: parameter, matched: name, provides: pytest.CaptureFixture}
-  capsysbinary: {registers: provider, through: parameter, matched: name, provides: pytest.CaptureFixture}
+  capsys: capfd
+  capsysbinary: capfd
   monkeypatch: {registers: provider, through: parameter, matched: name, provides: pytest.MonkeyPatch}
   pytestconfig: {registers: provider, through: parameter, matched: name, provides: pytest.Config, shared: true}
   pytester: {registers: provider, through: parameter, matched: name, provides: pytest.Pytester}

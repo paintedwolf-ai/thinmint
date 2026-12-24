@@ -34,7 +34,7 @@
 | T404 Reflexive equality | yes | yes |
 | T405 True constant | yes | yes |
 | T406 Identical alias comparison | yes | yes |
-| T408 Comparison cannot fail the test | yes | yes |
+| T408 Comparison result does not trigger test failure | yes | yes |
 | T409 Check runs on no successful path | yes | yes |
 | T501 A weaker assertion | yes | yes |
 | T502 Checks disappeared | yes | yes |

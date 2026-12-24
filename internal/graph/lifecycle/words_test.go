@@ -492,7 +492,7 @@ func facts(x *Test) []string {
 func inputFacts(inputs []Input) []string {
 	var out []string
 	for _, i := range inputs {
-		out = append(out, fmt.Sprint("input ", i.Name, i.Through, i.Provided, i.Shared, i.Eager, written(i.Provider), written(i.Filled), inputFacts(i.Inputs)))
+		out = append(out, fmt.Sprint("input ", i.Name, i.Through, i.Provided, i.Captures, i.Shared, i.Eager, written(i.Provider), written(i.Filled), inputFacts(i.Inputs)))
 	}
 	return out
 }

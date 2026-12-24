@@ -1776,6 +1776,22 @@ ask for it. `asks` on an annotation holds the names of providers that the test n
 without a parameter for them, as pytest's `usefixtures` does. They are looked for in the
 same way. If a name is not constant, the setup is unknown.
 
+Output rows can declare a default `stream` of `stdout` or `stderr`. An option
+can select `redirected` for a caller-supplied destination. A redirected or
+unresolved destination may feed a later assertion. Python's `print` defaults
+to standard output when `file` is omitted or set to `None`.
+
+A named parameter provider can use `captures` to list the streams available
+to a test. Pytest's `capsys` and `capfd` fixtures expose both `stdout` and
+`stderr`. A condition that only controls printing can then affect a later
+assertion. The analyzer withholds the inert-output finding even if a test
+only drains the fixture or checks the other stream. Capture alone contributes
+no assertion. A local provider with the same name has its own behavior.
+
+When a short-circuit expression calls a helper, a write to a caller-visible
+binding or object can also affect a later check. For helper output, capture
+of either stream is enough to withhold the finding.
+
 State that outlives one test is marked `shared`. This covers scope-level hooks,
 static fields, module variables that are written, and providers with a wider
 scope. A shared value keeps its origin. Changes made by other tests are never

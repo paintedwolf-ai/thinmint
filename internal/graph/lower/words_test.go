@@ -17,7 +17,7 @@ import (
 // reason. A word that needs another test to show has its name there.
 var said = map[string]string{
 	"effect none":     "it is the row without an effect, one of those that the others are compared with",
-	"effect output":   "what a call prints cannot fail the test",
+	"effect output":   "conditional writes can feed a later assertion: TestCapturedOutput",
 	"effect text":     "it is a call without an effect on the test, and the text is of use only to its reader",
 	"effect message":  "it is a call without an effect on the test, and the message is of use only to its reader",
 	"effect nullable": "it is a call without an effect on the test, and its result can be null as any other",
@@ -50,7 +50,7 @@ var said = map[string]string{
 	"skip_when":      "it differs only for a skip: TestSkip",
 	"never_accepts":  "it differs only for an expected failure: TestExpectationThatAFailedCheckDoesNotMeet",
 	"accepts":        "it differs only for an expected failure: TestHandlerOfOneTypeAroundCall",
-	"stream":         "it differs only when the test checks standard output: TestGoExampleOutputContract",
+	"stream":         "a captured or redirected stream can be observed: TestGoExampleOutputContract, TestCapturedOutput",
 	"result_type":    "consumed by resolve.Set.Result; lowering reads the resolved type",
 	"process_state":  "it differs only for scoped_state calls with unfollowed duration: TestScopedStateDoesNotPoisonCallableProvenance",
 
