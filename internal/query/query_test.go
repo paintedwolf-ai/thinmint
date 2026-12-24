@@ -175,6 +175,25 @@ func TestQuantification(t *testing.T) {
 		}
 	}
 }
+
+func TestNegatedEvery(t *testing.T) {
+	p := build(t, rule("{not: {every: {from: block.visited, as: item, where: {fact: [active, item]}}}}"))
+	for _, tc := range []struct {
+		items   []Truth
+		partial bool
+		want    Truth
+	}{
+		{nil, false, True},
+		{nil, true, Unknown},
+		{[]Truth{True}, false, False},
+		{[]Truth{True}, true, Unknown},
+		{[]Truth{False}, true, True},
+	} {
+		if got := outcome(p.Eval("unit", graph(tc.partial, tc.items...), facts)); got != tc.want {
+			t.Errorf("%+v got %s", tc, got)
+		}
+	}
+}
 func TestCountAndUnknown(t *testing.T) {
 	p := build(t, rule("{compare: [eq, block.limit, {count: {from: block.visited, as: item, where: {fact: [active, item]}}}]}"))
 	r := graph(false, True, True)
