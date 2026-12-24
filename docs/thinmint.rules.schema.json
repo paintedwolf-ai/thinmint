@@ -396,10 +396,7 @@
                 {
                   "enum": [
                     "always_true",
-                    "expect_type",
-                    "negated",
-                    "pattern_message",
-                    "snapshot"
+                    "negated"
                   ]
                 }
               ],
@@ -708,19 +705,6 @@
               "prefixItems": [
                 {
                   "const": "has_subject"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "const": "independent_expectation"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -1361,22 +1345,6 @@
               "prefixItems": [
                 {
                   "const": "weak_part"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "const": "wide_tolerance"
-                },
-                {
-                  "$ref": "#/$defs/path"
                 },
                 {
                   "$ref": "#/$defs/path"

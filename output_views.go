@@ -5,15 +5,12 @@ import (
 	"fmt"
 	"io"
 	"net/url"
-	"os"
 	"slices"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
-
-func sarif(r *engine.Report, gated map[string]bool) error { return writeSARIF(os.Stdout, r, gated) }
 
 type properties map[string]any
 
@@ -75,7 +72,12 @@ func sarifResult(g *engine.Group, f engine.Finding, gated map[string]bool, suppr
 	detail := f.Evidence
 	if f.Witness != nil {
 		props["witness"] = f.Witness
-		detail += fmt.Sprintf(" %s %q. %s", f.Witness.Type, f.Witness.Value, f.Witness.Assumptions)
+		if value := witnessDetail(&f); value != "" {
+			detail += "\n" + f.Witness.Type + " " + terminal(value)
+		}
+	}
+	if scope := witnessScope(&f); scope != "" && scope != f.Evidence {
+		detail += "\n" + scope
 	}
 	msgText := detail
 	if !g.Incomplete {
@@ -84,7 +86,7 @@ func sarifResult(g *engine.Group, f engine.Finding, gated map[string]bool, suppr
 			advice = f.Rule.Advice
 		}
 		if advice != "" {
-			msgText = detail + " " + advice
+			msgText = detail + "\n" + advice
 		}
 	}
 	result := properties{
@@ -117,7 +119,7 @@ func sarifResult(g *engine.Group, f engine.Finding, gated map[string]bool, suppr
 	return result
 }
 
-func writeSARIF(w io.Writer, r *engine.Report, gated map[string]bool) error {
+func writeSARIF(w io.Writer, r *engine.Report, gated map[string]bool, gateEnabled bool) error {
 	rules, results := []properties{}, []properties{}
 	seen := map[string]bool{}
 	addRule := func(f engine.Finding) {
@@ -165,7 +167,11 @@ func writeSARIF(w io.Writer, r *engine.Report, gated map[string]bool) error {
 			warn(warning)
 		}
 	}
-	invocation := properties{"executionSuccessful": len(r.Run.Errors) == 0, "toolExecutionNotifications": notices}
+	failure := incomplete(&r.Run, gateEnabled)
+	if failure != nil {
+		notices = append(notices, properties{"level": "error", "message": message(failure.Error())})
+	}
+	invocation := properties{"executionSuccessful": failure == nil, "toolExecutionNotifications": notices}
 	run := properties{"tool": properties{"driver": driver}, "invocations": []properties{invocation}, "results": results, "properties": properties{"analysis": r.Run}}
 	return json.NewEncoder(w).Encode(properties{"version": "2.1.0", "runs": []properties{run}})
 }
@@ -173,8 +179,8 @@ func writeSARIF(w io.Writer, r *engine.Report, gated map[string]bool) error {
 func mdEscape(s string) string {
 	s = terminal(s)
 	r := strings.NewReplacer(
-		"\r", " ",
-		"\n", " ",
+		"\\", "\\\\", "&", "&amp;", "@", "&#64;",
+		"[", "\\[", "]", "\\]", "*", "\\*", "~", "\\~", "_", "&#95;",
 		"|", "\\|",
 		"`", "\\`",
 		"<", "&lt;",
@@ -184,20 +190,77 @@ func mdEscape(s string) string {
 }
 
 func mdCode(s string) string {
-	s = strings.NewReplacer("\r", " ", "\n", " ").Replace(s)
-	s = terminal(s)
-	s = strings.NewReplacer("|", "\\|", "<", "&lt;", ">", "&gt;").Replace(s)
-	if !strings.Contains(s, "`") {
-		return "`" + s + "`"
+	if strings.ContainsAny(s, "`\\<>") {
+		return "<code>" + mdEscape(s) + "</code>"
 	}
-	return "`` " + strings.ReplaceAll(s, "`", "'") + " ``"
+	return "`" + strings.ReplaceAll(terminal(s), "|", "\\|") + "`"
+}
+
+func mdFinding(f engine.Finding, incomplete bool) (rule, evidence, advice string) {
+	clipped := false
+	short := func(s string, limit int) string {
+		for i := range s {
+			if limit == 0 {
+				clipped = true
+				return s[:i] + "…"
+			}
+			limit--
+		}
+		return s
+	}
+	rule = mdCode(f.Rule.ID)
+	if f.Rule.Title != "" {
+		rule += "<br>" + mdEscape(short(f.Rule.Title, 80))
+	}
+	rec := f.Recommendation
+	if rec == "" {
+		rec = f.Rule.Advice
+	}
+	if incomplete {
+		rec = "—"
+	}
+	rec = short(rec, 220)
+	var parts []string
+	if f.Evidence != "" {
+		parts = append(parts, mdEscape(short(f.Evidence, 180)))
+	}
+	if value, validated := f.Witness.Example(); value != "" {
+		if validated {
+			label, shown := "Example ", short(value, 96)
+			if shown != value {
+				label = "Example prefix "
+			}
+			parts = append(parts, label+mdCode(shown))
+		} else if value != f.Evidence && f.Witness.Type != "source_span" {
+			parts = append(parts, mdEscape(short(value, 120)))
+		}
+	}
+	if scope := witnessScope(&f); scope != "" && scope != f.Evidence {
+		parts = append(parts, mdEscape(short(scope, 140)))
+	}
+	if len(f.Assumed) > 0 {
+		a := f.Assumed[0]
+		note := a.Reason
+		if a.Name != "" {
+			note += " (" + a.Name + ")"
+		}
+		note = short(note, 100)
+		if more := len(f.Assumed) - 1; more > 0 {
+			note += fmt.Sprintf(" (+%d)", more)
+		}
+		parts = append(parts, "Assumes "+mdEscape(note))
+	}
+	if (clipped || len(f.Assumed) > 0) && f.ID != "" {
+		parts = append(parts, "ID "+mdCode(f.ID))
+	}
+	return rule, strings.Join(parts, "<br>"), mdEscape(rec)
 }
 
 func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedList []engine.Finding, gateEnabled bool) error {
 	fmt.Fprintf(w, "## thinmint summary\n\n")
 	if gateEnabled {
 		if len(gated) > 0 {
-			fmt.Fprintf(w, "Gate: **failed** (%d certain finding(s))\n\n", len(gated))
+			fmt.Fprintf(w, "Gate: **failed** (%d blocking finding(s))\n\n", len(gated))
 		} else if n := len(r.Run.Errors); n > 0 {
 			fmt.Fprintf(w, "Gate: **incomplete** (thinmint failed in %d file(s))\n\n", n)
 		} else if n := len(r.Run.UnanalyzedPaths); n > 0 {
@@ -207,7 +270,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 		} else if r.Run.Tests == 0 {
 			fmt.Fprintf(w, "Gate: **no supported tests selected**\n\n")
 		} else {
-			passed := "Gate: **passed**"
+			passed := "Gate: **passed** (only rules with `gate: true` can block)"
 			if cut := r.Run.NotInFull(); cut != "" {
 				passed += "; " + cut
 			}
@@ -223,6 +286,9 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 		}
 	}
 	fmt.Fprintln(w)
+	if r.Run.Base != "" {
+		fmt.Fprintf(w, "- Base: %s\n", mdCode(r.Run.Base))
+	}
 	for _, u := range r.Run.Errors {
 		fmt.Fprintf(w, "- Scanner error: %s (%s)\n", mdCode(u.Path), mdEscape(u.Reason))
 	}
@@ -253,7 +319,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 					rec = f.Rule.Advice
 				}
 				fmt.Fprintf(w, "- **%s** %s (%s): %s\n  To acknowledge, add %s with a `reason` to your `--acknowledged` file.\n",
-					mdEscape(f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", f.Span.Path, f.Span.Line)), mdEscape(f.Rule.Claim), mdEscape(rec), mdCode("id: "+f.ID))
+					mdCode(f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", f.Span.Path, f.Span.Line)), mdEscape(f.Rule.Claim), mdEscape(rec), mdCode("id: "+f.ID))
 			}
 		} else {
 			for _, g := range r.Groups {
@@ -266,7 +332,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 						rec = f.Rule.Advice
 					}
 					fmt.Fprintf(w, "- **%s** %s %s (%s): %s\n  To acknowledge, add %s with a `reason` to your `--acknowledged` file.\n",
-						mdEscape(f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", f.Span.Path, f.Span.Line)), mdCode(g.Test), mdEscape(f.Rule.Claim), mdEscape(rec), mdCode("id: "+f.ID))
+						mdCode(f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", f.Span.Path, f.Span.Line)), mdCode(g.Test), mdEscape(f.Rule.Claim), mdEscape(rec), mdCode("id: "+f.ID))
 				}
 			}
 		}
@@ -301,22 +367,16 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 				return
 			}
 			fmt.Fprintf(w, "\n### %s\n\n", heading)
-			fmt.Fprintln(w, "| Claim | Rule | Location | Test | Recommendation |")
-			fmt.Fprintln(w, "|---|---|---|---|---|")
+			fmt.Fprintln(w, "| Claim | Rule | Location | Test | Evidence | Recommendation |")
+			fmt.Fprintln(w, "|---|---|---|---|---|---|")
 			for _, row := range rows {
 				claim := mdEscape(row.f.Rule.Claim)
 				if gated[row.f.ID] {
 					claim = "**" + claim + " (gate)**"
 				}
-				rec := "—"
-				if !row.g.Incomplete {
-					rec = row.f.Recommendation
-					if rec == "" {
-						rec = row.f.Rule.Advice
-					}
-				}
-				fmt.Fprintf(w, "| %s | %s | %s | %s | %s |\n",
-					claim, mdEscape(row.f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", row.f.Span.Path, row.f.Span.Line)), mdCode(row.g.Test), mdEscape(rec))
+				rule, evidence, advice := mdFinding(row.f, row.g.Incomplete)
+				fmt.Fprintf(w, "| %s | %s | %s | %s | %s | %s |\n",
+					claim, rule, mdCode(fmt.Sprintf("%s:%d", row.f.Span.Path, row.f.Span.Line)), mdCode(row.g.Test), evidence, advice)
 			}
 		}
 		if r.Run.Base != "" {

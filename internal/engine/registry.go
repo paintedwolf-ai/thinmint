@@ -27,7 +27,7 @@ func Registry() query.Registry {
 			"ExitKind":         {"return", "throw", "fail", "skip", "break", "continue"},
 			"UnknownExtent":    {"call", "variable", "construct", "declaration"},
 			"OperatorKind":     {"equal", "not_equal", "present", "variant", "prefix", "suffix", "gt", "ge", "lt", "le", "truthy", "falsy", "contains", "excludes", "pattern", "interaction", "throws", "constant", "inert"},
-			"CheckVariant":     {"always_true", "expect_type", "negated", "pattern_message", "snapshot"},
+			"CheckVariant":     {"always_true", "negated"},
 			"QuantifierKind":   {"all", "any"},
 		},
 		Fields: map[string]map[string]string{
@@ -98,12 +98,10 @@ func Registry() query.Registry {
 	add(FactClassReplay, "guard_conflict", "Check", "Path")
 	add(FactClassDerivable, "lost_oracle", "Check", "Check")
 	add(FactClassDerivable, "independently_constrains observes_effect", "Check", "Operation")
-	add(FactClassDerivable, "wide_tolerance", "Test", "Check")
 
 	// ConstraintObservation & Observation facts.
 	add(FactClassPrimitive, "establishes", "ConstraintObservation", "ObservationKind")
 	add(FactClassPrimitive, "direct_observation weak_part", "ConstraintObservation")
-	add(FactClassDerivable, "independent_expectation", "ConstraintObservation")
 
 	// Value & Slice facts.
 	add(FactClassPrimitive, "true_literal size collection null_literal", "Value")
@@ -208,19 +206,18 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	// What a check compares
 	doc("check_kind", qCheck, "Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect).", "check is an unmodeled condition")
 	doc("check_operator", qCheck, "Check uses the named fine-grained operator (equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert).", "check is an unmodeled condition and the requested operator is not inert")
-	doc("check_variant", qCheck, "Check carries the named static variant (always_true, expect_type, negated, pattern_message, snapshot).", "never")
-	doc("single_operand", qCheck, "Check has exactly one modeled operand.", "never")
-	doc("binary_operands", qCheck, "Check has exactly two modeled operands.", "never")
+	doc("check_variant", qCheck, "Check carries the named static variant (always_true, negated).", "never")
+	doc("single_operand", qCheck, "Check has exactly one modeled operand.", "the operand list is incomplete")
+	doc("binary_operands", qCheck, "Check has exactly two modeled operands.", "the operand list is incomplete")
 	doc("has_controls", qCheck, "Check is guarded by one or more control conditions.", "never")
 	doc("establishes", qCheck, "Constraint observation establishes the named observation kind on its target operation.", "never")
-	doc("direct_operands", qCheck, "Check compares its subject and expected operands directly without wrapper projections.", "never")
-	doc("same_spelling", qCheck, "Both operands of a binary check have identical source spelling.", "never")
+	doc("direct_operands", qCheck, "Check compares its subject and expected operands directly without wrapper projections.", "the operand list is incomplete or the original expressions cannot be paired with the modeled operands")
+	doc("same_spelling", qCheck, "Both operands of a binary check have identical source spelling.", "the operand list is incomplete or a binary check lacks an original spelling")
 	doc("root_failure", qCheck, "Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint.", "exception type argument binding is unresolved")
 	doc("binds_caught", qCheck, "Expected-failure check binds the caught failure value to a local variable for follow-up inspection.", "never")
 	doc("inspects_caught", qCheck, "First check depends on the caught failure value bound by the second expected-failure check.", "never")
 	doc("guard_conflict", qCheck, "A direct scalar check conflicts with the selected side of a path guard.", "the condition or direct comparison cannot be evaluated")
 	doc("accepts_literal", qCheck, "Check passes when its subject is replaced by the given literal value.", "check or literal operand cannot be lowered or replayed")
-	doc("wide_tolerance", qCheck, "Approximate numeric check uses a tolerance wide enough to admit zero or an input argument.", "tolerance or subject value cannot be evaluated")
 	doc("lost_oracle", qCheck, "Revised check drops an equality or independent constraint present in the base check.", "check constraints cannot be lowered")
 	doc("independently_constrains", qCheck, "Check constrains an operation's result independently of the compared expression.", "check or operation dataflow is incomplete")
 	doc("consistent", qCheck, "Two values are simultaneously consistent with all modeled checks in the test.", "constraints on either value cannot be lowered or replayed")
@@ -248,7 +245,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("returned_expression", qValue, "Value matches the expression returned by the operation's summarized body.", "operation summary is unavailable")
 	doc("direct_observation", qValue, "Constraint observation inspects the operation's result directly rather than a derived field.", "never")
 	doc("weak_part", qValue, "Constraint observation says only presence, type or size of a part of the operation's result.", "never")
-	doc("independent_expectation", qValue, "Constraint observation compares against an expectation independent of the operation's own result.", "expectation provenance is incomplete")
 
 	// What effects or mocks do
 	doc("production", qEffect, "Operation calls production (non-test, non-helper) code.", "target identity is unresolved")
