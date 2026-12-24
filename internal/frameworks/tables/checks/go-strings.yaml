@@ -9,4 +9,4 @@ names:
   HasPrefix: {effect: comparison, kind: prefix, subject: {argument: 0}, operands: [{expected: 1}], returns: passed}
   HasSuffix: {effect: comparison, kind: suffix, subject: {argument: 0}, operands: [{expected: 1}], returns: passed}
   EqualFold: {effect: comparison, kind: equal, subject: {argument: 0}, operands: [{expected: 1}], compares: [ignores_case], returns: passed}
-  Repeat: {effect: pure, operands: [{arguments: {rest: 0}}]}
+  Repeat: {effect: pure, may_fail: true, operands: [{arguments: {rest: 0}}]}
