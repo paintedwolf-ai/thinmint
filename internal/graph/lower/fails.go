@@ -22,8 +22,8 @@ func (b *summarizer) throwing(n syntax.Node) (out []thrown, leaves bool) {
 	case syntax.Lambda, syntax.Function, syntax.Class, syntax.Try:
 		return nil, false
 	case syntax.Arm:
-		if test := n.One(syntax.PartTest); test.Valid() {
-			if c, ok := b.Constant(test); ok && c.Literal.Complete && c.Literal.Form == "bool" && c.Literal.Value == "false" {
+		if test := n.One(syntax.PartTest); test.Valid() && test.Kind() == syntax.Literal {
+			if l := test.Literal(); l.Complete && l.Form == "bool" && l.Value == "false" {
 				return nil, false
 			}
 		}
