@@ -169,25 +169,29 @@ rules:
   risk: Probe.
   advice: Probe.
 - id: failure_exit
-  title: A path ends in a failure or escaping exception
+  title: A call in a test with a failure or escaping exception
   scope: test
   severity: low
-  claim: admits
+  claim: cannot_fail
   select:
-    from: test.paths
-    as: path
+    from: test.operations
+    as: op
     where:
       exists:
-        from: path.exits
-        as: transfer
+        from: test.paths
+        as: path
         where:
-          all:
-          - not:
-              fact: [exit_caught, transfer]
-          - any:
-            - fact: [exit_kind, transfer, fail]
-            - fact: [exit_kind, transfer, throw]
-  witness: feasible_path
+          exists:
+            from: path.exits
+            as: transfer
+            where:
+              all:
+              - not:
+                  fact: [exit_caught, transfer]
+              - any:
+                - fact: [exit_kind, transfer, fail]
+                - fact: [exit_kind, transfer, throw]
+  witness: source_span
   risk: Probe.
   advice: Probe.
 - id: runs

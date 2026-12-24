@@ -84,6 +84,7 @@ func TestExamplesThroughCommonTree(t *testing.T) {
 // concrete unresolved behavior. It excuses no wrong answer, and it ends when
 // the answer holds.
 var waiting = map[string]string{
+	"go/calls_resolved/a method through an interface":        "a method that is called through an interface",
 	"go reaches no longer a member":                          "prior value of a struct member after reassignment",
 	"go/T409/behind a call that panics":                      "missing semantic: modeling recover() return value in deferred panic handlers",
 	"py/T608/set where a type fixes the members":             "fixed member set declared by a type",

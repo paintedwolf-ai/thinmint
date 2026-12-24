@@ -1,7 +1,7 @@
 obligation: "A failure that the test raises and catches itself cannot fail the test."
 pairs:
 - surface: py
-  rule: failure_exit
+  rule: check_reachable
   positive: {expect: [clear]}
   control: {expect: [match]}
   unknown: {expect: [unknown]}
