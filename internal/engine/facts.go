@@ -259,12 +259,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.True
 			}
 			return query.Unknown
-		case "accepts_sequence":
-			ans, tr := sequenceReplacement(v, other.(*graph.Value))
-			if tr == query.True {
-				a.answers[name+":"+n.ID+":"+x[1].(*node).ID] = ans
-			}
-			return tr
 		case "accepts_empty_collection":
 			ans, res := acceptsEmptyCollection(a.depends, v, other.(*graph.Value))
 			if res == query.True {
