@@ -2118,7 +2118,7 @@ rules:
                 assert result == "red!"
   - name: py_mismatch_guard_control
     surface: py
-    expect: clear
+    expect: unknown
     files:
       prod.py: |
         def tag(text):

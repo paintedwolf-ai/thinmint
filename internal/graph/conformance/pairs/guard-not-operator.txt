@@ -4,6 +4,7 @@ pairs:
   rule: T622
   positive:
     expect: [match]
+    value: 'branch not r == 3 = false, no modeled checks'
     note: "Python writes negation as a word"
   control:
     expect: [clear]
