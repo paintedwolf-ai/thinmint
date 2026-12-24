@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/query"
@@ -93,8 +94,8 @@ rules:
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		body        string
-		match, open bool
+		body                string
+		match, hiddenChecks bool
 	}{
 		{"pass", true, false},
 		{"verify(x)", false, true},
@@ -103,8 +104,11 @@ rules:
 	} {
 		a, g := traceTest(t, "test_err.py", "from vendor import verify, compute\ndef test_total():\n    x=compute()\n    try:\n        assert x == 2\n    except AssertionError:\n        "+tc.body+"\n")
 		r := plan.Eval("test", fields{"test": a.wrap(g)}, a.fact)
-		if (len(r.Matches) > 0) != tc.match || (r.Unknown > 0) != tc.open {
-			t.Errorf("%q: matches %d, unknown %d", tc.body, len(r.Matches), r.Unknown)
+		// A separate path can have unknown exits even when the handler
+		// already contains a known check.
+		hidden := slices.Contains(r.Open, query.Gap{Rule: "Handler", Name: "ex.handler_checks"})
+		if (len(r.Matches) > 0) != tc.match || hidden != tc.hiddenChecks {
+			t.Errorf("%q: matches %d, gaps %v", tc.body, len(r.Matches), r.Open)
 		}
 	}
 }
