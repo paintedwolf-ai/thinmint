@@ -3,10 +3,12 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -73,4 +75,122 @@ func TestSARIFEvidenceAndIncompleteScan(t *testing.T) {
 	if len(result.Locations) != 1 || result.Locations[0].PhysicalLocation.ArtifactLocation.URI != "./bad%20%231%3F%25.go" || result.PartialFingerprints["thinmint/v1"] != report.Groups[0].Findings[0].ID || len(result.RelatedLocations) != 1 || len(result.CodeFlows) != 1 || len(result.CodeFlows[0].ThreadFlows) != 1 || len(result.CodeFlows[0].ThreadFlows[0].Locations) != 2 {
 		t.Fatal(result)
 	}
+}
+
+func TestDefaultScanOutputBehavior(t *testing.T) {
+	t.Parallel()
+	bin := buildThinmintBinary(t)
+
+	t.Run("quiet_run_with_routine_unresolved_is_quiet", func(t *testing.T) {
+		t.Parallel()
+		repo, _ := gateRepository(t, map[string]string{
+			"calc.py":       "def add(a, b):\n    return a + b\n",
+			"test_quiet.py": "from calc import add\n\ndef test_clean():\n    helper()\n    assert add(1, 2) == 3\n",
+		})
+		code, stdout, stderr := runBinary(t, bin, repo, "scan", "--workers", "1", ".")
+		if code != 0 {
+			t.Fatalf("exit %d (want 0)\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+		}
+		if stdout != "" || stderr != "" {
+			t.Fatalf("quiet scan with routine unresolved helper should be quiet;\nstdout=%q\nstderr=%q", stdout, stderr)
+		}
+		// Confirm the test really had an unresolved helper internally (via JSON).
+		jCode, jOut, _ := runBinary(t, bin, repo, "scan", "--workers", "1", "--format", "json", ".")
+		if jCode != 0 {
+			t.Fatalf("json scan exit %d", jCode)
+		}
+		rep := decodeGateReport(t, jOut)
+		if rep.Run.Unresolved == 0 || len(rep.Groups) != 0 {
+			t.Fatalf("expected internal unresolved > 0 and 0 findings, got unresolved=%d groups=%d", rep.Run.Unresolved, len(rep.Groups))
+		}
+	})
+
+	t.Run("mixed_repo_finding_locates_check_line_and_keeps_quiet_sibling_silent", func(t *testing.T) {
+		t.Parallel()
+		repo, _ := gateRepository(t, map[string]string{
+			"README.md": "# docs\n",
+			"calc.py":   "def add(a, b):\n    return a + b\n",
+			"test_mixed.py": "from calc import add\n\n" +
+				"def test_weak():\n" +
+				"    got = add(1, 2)\n" +
+				"    assert True\n\n" +
+				"def test_clean_with_helper():\n" +
+				"    helper()\n" +
+				"    assert add(1, 2) == 3\n",
+		})
+		code, stdout, stderr := runBinary(t, bin, repo, "scan", "--workers", "1", ".")
+		if code != 0 {
+			t.Fatalf("exit %d (want 0)\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+		}
+		if stderr != "" {
+			t.Fatalf("expected empty stderr on clean mixed repo with finding, got:\n%s", stderr)
+		}
+		// Both the test declaration (line 3) and the decisive check span (line 5) must appear.
+		if !strings.Contains(stdout, "test_mixed.py:3 test_weak") || !strings.Contains(stdout, "test_mixed.py:5") || !strings.Contains(stdout, "assert True") {
+			t.Fatalf("default output missing declaration or decisive check span:\n%s", stdout)
+		}
+		if strings.Contains(stdout, "test_clean_with_helper") {
+			t.Fatalf("quiet sibling test should not appear in default output:\n%s", stdout)
+		}
+	})
+
+	t.Run("requested_broken_file_emits_one_notice_on_stderr_without_duplication", func(t *testing.T) {
+		t.Parallel()
+		repo, _ := gateRepository(t, map[string]string{
+			"calc.py":        "def add(a, b):\n    return a + b\n",
+			"test_good.py":   strongTest,
+			"test_broken.py": "def test_a():\n    assert ((True\n",
+		})
+		code, stdout, stderr := runBinary(t, bin, repo, "scan", "--workers", "1", "--gate", "test_good.py", "test_broken.py")
+		if code != 2 {
+			t.Fatalf("exit %d (want 2 for broken requested file)\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+		}
+		if stdout != "" {
+			t.Fatalf("broken requested file notice should not be duplicated to stdout:\nstdout=%q\nstderr=%q", stdout, stderr)
+		}
+		if !strings.Contains(stderr, "test_broken.py") {
+			t.Fatalf("expected actionable notice naming test_broken.py on stderr, got:\n%s", stderr)
+		}
+	})
+
+	t.Run("unsupported_not_duplicated_across_stdout_and_stderr", func(t *testing.T) {
+		t.Parallel()
+		waiting := language.Waiting()
+		if len(waiting) == 0 {
+			var buf bytes.Buffer
+			rep := &engine.Report{Run: engine.Run{Unsupported: []engine.UnsupportedFiles{{Language: "x", Name: "X", Files: 1, Reason: "not supported"}}}}
+			writeText(&buf, rep, false, nil)
+			if buf.String() != "" {
+				t.Fatalf("writeText duplicated NotSupported:\n%q", buf.String())
+			}
+			return
+		}
+		ext := waiting[0].Extensions[0]
+		repo, _ := gateRepository(t, map[string]string{
+			"calc.py":           "def add(a, b):\n    return a + b\n",
+			"test_ok.py":        strongTest,
+			"sample_test" + ext: "// unsupported surface file\n",
+		})
+		jCode, jOut, _ := runBinary(t, bin, repo, "scan", "--workers", "1", "--format", "json", ".")
+		if jCode != 0 {
+			t.Fatalf("json scan exit %d", jCode)
+		}
+		rep := decodeGateReport(t, jOut)
+		notices := rep.Run.NotSupported()
+		if len(notices) == 0 {
+			t.Fatalf("expected Run.NotSupported() to be populated for %s", waiting[0].DisplayName)
+		}
+		code, stdout, stderr := runBinary(t, bin, repo, "scan", "--workers", "1", ".")
+		if code != 0 {
+			t.Fatalf("exit %d (want 0)\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+		}
+		for _, line := range notices {
+			if strings.Count(stderr, line) != 1 {
+				t.Fatalf("expected NotSupported line %q once on stderr, got:\n%s", line, stderr)
+			}
+			if strings.Contains(stdout, line) {
+				t.Fatalf("NotSupported line %q duplicated to stdout:\n%s", line, stdout)
+			}
+		}
+	})
 }

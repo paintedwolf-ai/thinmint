@@ -392,8 +392,6 @@ func run(args []string) error {
 		fmt.Fprintf(os.Stderr, "thinmint: incomplete: %d files may hold tests that were not recognized\n", n)
 	}
 	enc := json.NewEncoder(os.Stdout)
-	fmt.Fprintf(os.Stderr, "%d files, %d tests, %d checks, %d unresolved tests, %d warnings%s, showing %d groups\n",
-		r.Run.Files, r.Run.Tests, r.Run.Checks, r.Run.Unresolved, len(r.Run.Warnings), engine.FormatAckSummary(r.Run.Acknowledged), len(r.Groups))
 	switch *format {
 	case "json":
 		b := r.Breakdown()
@@ -448,12 +446,6 @@ func incomplete(r *engine.Run, gate bool) error {
 }
 
 func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]bool) {
-	for _, u := range r.Run.Errors {
-		fmt.Fprintln(w, terminal(u.ScannerError()))
-	}
-	for _, line := range r.Run.NotSupported() {
-		fmt.Fprintln(w, line)
-	}
 	ordered := slices.Clone(r.Groups)
 	slices.SortStableFunc(ordered, func(a, b *engine.Group) int {
 		return engine.GroupClaimRank(a) - engine.GroupClaimRank(b)
@@ -474,7 +466,11 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 			if gated[f.ID] {
 				claimLabel += ", gate"
 			}
-			fmt.Fprintf(w, "  %s %s (%s) · %s\n    %s\n", f.Rule.ID, terminal(f.Rule.Title), claimLabel, terminal(strings.Join(strings.Fields(f.Evidence), " ")), f.ID)
+			loc := ""
+			if f.Span.Path != "" && f.Span.Line > 0 {
+				loc = fmt.Sprintf(" %s:%d", terminal(f.Span.Path), f.Span.Line)
+			}
+			fmt.Fprintf(w, "  %s%s %s (%s) · %s\n    %s\n", f.Rule.ID, loc, terminal(f.Rule.Title), claimLabel, terminal(strings.Join(strings.Fields(f.Evidence), " ")), f.ID)
 			if f.Witness != nil && f.Witness.Value != f.Evidence {
 				fmt.Fprintf(w, "    %s %q\n", f.Witness.Type, f.Witness.Value)
 			}
@@ -508,8 +504,10 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 				}
 			}
 		}
-		for _, reason := range g.Reasons {
-			fmt.Fprintln(w, "   ", terminal(reason))
+		if explain {
+			for _, reason := range g.Reasons {
+				fmt.Fprintln(w, "   ", terminal(reason))
+			}
 		}
 	}
 	if len(gated) > 0 {
@@ -549,13 +547,6 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 			ids[i] = a.ID
 		}
 		fmt.Fprintf(w, "Added acknowledgements (%d): %s\n", len(ids), terminal(strings.Join(ids, ", ")))
-	}
-	if r.Run.Unresolved > 0 {
-		line := fmt.Sprintf("Not analyzed: %d of %d tests.", r.Run.Unresolved, r.Run.Tests)
-		if top := topUnknownCauses(r.Run.Unknowns.Causes, 3); top != "" {
-			line += " Top causes: " + top + "."
-		}
-		fmt.Fprintln(w, line)
 	}
 	for _, line := range r.Run.Cuts() {
 		fmt.Fprintln(w, terminal(line)+".")
