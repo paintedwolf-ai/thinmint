@@ -20,8 +20,8 @@ names:
   Skipf: {effect: skip, failure: end_test, operands: [{message: {rest: 0}}]}
   Log: {effect: output, operands: [{message: {rest: 0}}]}
   Logf: {effect: output, operands: [{message: {rest: 0}}]}
-  Setenv: {effect: scoped_state, operands: [{arguments: {rest: 0}}], during: test}
-  Chdir: {effect: scoped_state, operands: [{arguments: {rest: 0}}], during: test}
+  Setenv: {effect: scoped_state, process_state: true, operands: [{arguments: {rest: 0}}], during: test}
+  Chdir: {effect: scoped_state, process_state: true, operands: [{arguments: {rest: 0}}], during: test}
   TempDir: {effect: resource}
   # Canceled before the functions that Cleanup registers.
   Context: TempDir

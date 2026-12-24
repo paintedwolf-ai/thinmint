@@ -22,13 +22,12 @@ import (
 
 // The bounds of one test. Reaching one is an unknown that names it.
 const (
-	maxPaths            = 256
-	maxOpaqueGuardPaths = 16  // drop unshared guards on uncertain paths before path count scales work
-	maxDepth            = 16  // helpers inside helpers
-	maxFrames           = 512 // helper calls
-	maxNodes            = 100_000
-	maxWork             = 8_000_000   // with the tests that it starts
-	maxDeclWork         = 3 * maxWork // cumulative across all rows of one test
+	maxPaths    = 256
+	maxDepth    = 16  // helpers inside helpers
+	maxFrames   = 512 // helper calls
+	maxNodes    = 100_000
+	maxWork     = 8_000_000   // with the tests that it starts
+	maxDeclWork = 3 * maxWork // cumulative across all rows of one test
 
 	valueCost = 8 // of a value, beside a step on one path
 )
