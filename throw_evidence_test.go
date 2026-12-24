@@ -55,11 +55,8 @@ func TestCallCompletionNeedsProof(t *testing.T) {
 			tried := lossScan(t, nil, map[string]string{"prod.py": throwEvidenceProduction, "test_a.py": header +
 				"def test_a():\n    try:\n        " + tc.stmt + "\n        return\n    except Exception:\n        pass\n    assert compute(1) == 2\n"})
 			requireSingleTest(t, tc.name, tried, true)
-			if got := hasRule(tried, "T409") && hasRule(tried, "T702"); got != tc.returns {
+			if got := hasRule(tried, "T409"); got != tc.returns {
 				t.Errorf("check after a returning try: reported unreachable=%v, want %v", got, tc.returns)
-			}
-			if !tc.returns && (hasRule(tried, "T409") || hasRule(tried, "T702")) {
-				t.Error("an unproven call supported a certain finding")
 			}
 			raises := lowerSingleForExits(t, "test_b.py", throwEvidenceProduction+strings.Replace(header, "from prod import compute, opaque, index, divide, attribute, add, constant, empty\n", "", 1)+
 				"def test_b():\n    with pytest.raises(ValueError):\n        y = 1\n        "+tc.stmt+"\n    assert compute(1) == 2\n")
@@ -111,33 +108,45 @@ func TestExpectedFailureContracts(t *testing.T) {
 	})
 }
 
-// T702 says a test can fail only when a call throws. A failure statement that
-// some path reaches contradicts that, wherever it is written.
-func TestExecutionOnlyRespectsExplicitFailure(t *testing.T) {
+func TestEscapingFailures(t *testing.T) {
 	for _, tc := range []struct {
-		name, body string
-		reported   bool
+		name, body, escape string
+		unresolved         bool
 	}{
-		{"last arm raises", "def test_a():\n    v = compute(1)\n    if v == 2:\n        x = 1\n    elif v == 3:\n        x = 2\n    else:\n        raise AssertionError\n", false},
-		{"middle arm fails", "def test_a():\n    v = compute(1)\n    if v == 2:\n        pass\n    elif v == 3:\n        pytest.fail('bad')\n", false},
-		{"helper raises", "def verify(v):\n    if v != 2:\n        raise AssertionError\ndef test_a():\n    verify(compute(1))\n", false},
-		{"helper calls fail", "def verify(v):\n    if v != 2:\n        pytest.fail('bad')\ndef test_a():\n    verify(compute(1))\n", false},
-		{"helper swallows its failure", "def verify(v):\n    try:\n        if v is None:\n            raise AssertionError\n    except Exception:\n        pass\ndef test_a():\n    verify(compute(1))\n", true},
-		{"helper swallows its failure, unresolved constructor", "def verify(v):\n    try:\n        if v is None:\n            raise UnknownError('bad')\n    except Exception:\n        pass\ndef test_a():\n    verify(compute(1))\n", false},
-		{"generator helper never runs", "def verify(v):\n    if v != 2:\n        raise AssertionError\n    yield v\ndef test_a():\n    verify(compute(1))\n", true},
-		{"generator helper never runs, unresolved constructor", "def verify(v):\n    if v != 2:\n        raise UnknownError('bad')\n    yield v\ndef test_a():\n    verify(compute(1))\n", true},
-		{"finally discards the failure", "def test_a():\n    v = compute(1)\n    try:\n        if v != 2:\n            raise AssertionError\n    finally:\n        return\n", true},
-		{"finally discards the failure, unresolved constructor", "def test_a():\n    v = compute(1)\n    try:\n        if v != 2:\n            raise UnknownError('bad')\n    finally:\n        return\n", false},
-		{"finally keeps the failure", "def test_a():\n    v = compute(1)\n    try:\n        if v != 2:\n            raise AssertionError\n    finally:\n        x = 1\n", false},
-		{"no failure statement", "def test_a():\n    v = compute(1)\n    if v == 2:\n        x = 1\n", true},
+		{"last arm raises", "def test_a():\n    v = compute(1)\n    if v == 2:\n        x = 1\n    elif v == 3:\n        x = 2\n    else:\n        raise AssertionError\n", "throw", false},
+		{"middle arm fails", "def test_a():\n    v = compute(1)\n    if v == 2:\n        pass\n    elif v == 3:\n        pytest.fail('bad')\n", "fail", false},
+		{"helper raises", "def verify(v):\n    if v != 2:\n        raise AssertionError\ndef test_a():\n    verify(compute(1))\n", "throw", false},
+		{"helper calls fail", "def verify(v):\n    if v != 2:\n        pytest.fail('bad')\ndef test_a():\n    verify(compute(1))\n", "fail", false},
+		{"helper swallows its failure", "def verify(v):\n    try:\n        if v is None:\n            raise AssertionError\n    except Exception:\n        pass\ndef test_a():\n    verify(compute(1))\n", "", false},
+		{"helper swallows its failure, unresolved constructor", "def verify(v):\n    try:\n        if v is None:\n            raise UnknownError('bad')\n    except Exception:\n        pass\ndef test_a():\n    verify(compute(1))\n", "", true},
+		{"generator helper never runs", "def verify(v):\n    if v != 2:\n        raise AssertionError\n    yield v\ndef test_a():\n    verify(compute(1))\n", "", false},
+		{"generator helper never runs, unresolved constructor", "def verify(v):\n    if v != 2:\n        raise UnknownError('bad')\n    yield v\ndef test_a():\n    verify(compute(1))\n", "", false},
+		{"finally discards the failure", "def test_a():\n    v = compute(1)\n    try:\n        if v != 2:\n            raise AssertionError\n    finally:\n        return\n", "", false},
+		{"finally discards the failure, unresolved constructor", "def test_a():\n    v = compute(1)\n    try:\n        if v != 2:\n            raise UnknownError('bad')\n    finally:\n        return\n", "", true},
+		{"finally keeps the failure", "def test_a():\n    v = compute(1)\n    try:\n        if v != 2:\n            raise AssertionError\n    finally:\n        x = 1\n", "throw", false},
+		{"no failure statement", "def test_a():\n    v = compute(1)\n    if v == 2:\n        x = 1\n", "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := lossScan(t, nil, map[string]string{
+			g := lowerForExits(t, "test_a.py", map[string]string{
 				"prod.py":   "def compute(x):\n    return x + 1\n",
 				"test_a.py": "import pytest\nfrom prod import compute\n" + tc.body,
 			})
-			if got := hasRule(r, "T702"); got != tc.reported {
-				t.Errorf("T702 reported=%v, want %v", got, tc.reported)
+			if tc.unresolved {
+				if !slices.ContainsFunc(g.Unknowns, func(u *graph.Unknown) bool { return u.MayExit }) {
+					t.Fatalf("missing exception uncertainty: %+v", g.Unknowns)
+				}
+				return
+			}
+			var got string
+			for _, p := range g.Paths {
+				for _, exit := range p.Exits {
+					if !exit.Caught && !exit.Implicit && (exit.Kind == "throw" || exit.Kind == "fail") {
+						got = exit.Kind
+					}
+				}
+			}
+			if got != tc.escape || len(g.Paths) == 0 {
+				t.Errorf("escape %q across %d paths, want %q", got, len(g.Paths), tc.escape)
 			}
 		})
 	}
