@@ -272,7 +272,7 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 			v.SizeOf = op.Arguments[0]
 		}
 	}
-	if mayDispatch(s) && !r.builtinReceiver(s, v) {
+	if mayDispatch(s, r) && !r.builtinSequence(v.SizeOf, false) && !r.builtinSequence(r.about[v].textOf, true) {
 		// User methods can write or throw without erasing the input
 		// relationship described by a conversion, quantifier or iterator.
 		if op.Pure && v.SizeOf == nil && len(s.Gaps) == 0 && !open(s) {

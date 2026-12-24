@@ -15,6 +15,12 @@ func TestOverwrittenBuiltinResult(t *testing.T) {
     def __iter__(self):
         self.hits += 1
         return iter((True,))
+    def __reversed__(self):
+        self.hits += 1
+        return iter((True,))
+    def __index__(self):
+        self.hits += 1
+        return 1
     def __bool__(self):
         self.hits += 1
         return True
@@ -35,6 +41,12 @@ def test_read():
 		{"all([subject])", "all([True])"},
 		{"any([subject])", "any([False])"},
 		{"zip([1], subject)", "zip([1], [subject])"},
+		{"enumerate(subject)", "enumerate([subject])"},
+		{"enumerate([2], subject)", "enumerate([2], 1)"},
+		{"enumerate([2], start=subject)", "enumerate([2], start=1)"},
+		{"reversed(subject)", "reversed([subject])"},
+		{"range(subject)", "range(1)"},
+		{"range(0, 2, subject)", "range(0, 2, 1)"},
 	} {
 		for _, expr := range []string{tc.effectful, tc.builtin} {
 			t.Run(expr, func(t *testing.T) {
