@@ -548,19 +548,44 @@ func TestHandlePassedToUnresolvedExternal(t *testing.T) {
 
 // An unfollowed handle-passing call records its unknown and possible throw
 // effect once (no duplicate Test.Record or mayLeave entries), while preserving
-// earlier independent checks.
+// earlier independent checks. Removing only that call in a paired control makes
+// the extra throw disappear.
 func TestUnfollowedHandleCallRecordedOnce(t *testing.T) {
+	countThrows := func(x *graph.Test) int {
+		seen := map[*graph.Exit]bool{}
+		for _, p := range x.Paths {
+			for _, ex := range p.Exits {
+				if ex.Kind == "throw" {
+					seen[ex] = true
+				}
+			}
+		}
+		return len(seen)
+	}
+	const baseBody = "defer func() { recover() }()\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}"
+	const shopSrc = "package shop\n\nimport (\n\t\"testing\"\n\t\"example.com/ext\"\n)\n\nfunc total(n int) int { return n + 1 }\n\nfunc mustCheck(t testing.TB) bool { return ext.Check(t) }\n"
 	for name, call := range map[string]string{
 		"direct unresolved handle call": "unknownHelper(t)",
 		"production helper with handle": "mustCheck(t)",
 	} {
-		body := "defer func() { recover() }()\n\tif total(1) != 2 {\n\t\tt.Fatal()\n\t}\n\t" + call
-		for target, src := range map[string]string{
-			"TestTotal":     body,
-			"TestTotal/one": "t.Run(\"one\", func(t *testing.T) {\n\t" + body + "\n\t})",
+		withCall := baseBody + "\n\t" + call
+		for target, bodies := range map[string][2]string{
+			"TestTotal":     {baseBody, withCall},
+			"TestTotal/one": {"t.Run(\"one\", func(t *testing.T) {\n\t" + baseBody + "\n\t})", "t.Run(\"one\", func(t *testing.T) {\n\t" + withCall + "\n\t})"},
 		} {
-			files := golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\t" + src + "\n}\n")
-			files["shop.go"] = "package shop\n\nimport (\n\t\"testing\"\n\t\"example.com/ext\"\n)\n\nfunc total(n int) int { return n + 1 }\n\nfunc mustCheck(t testing.TB) bool { return ext.Check(t) }\n"
+			ctrlFiles := golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\t" + bodies[0] + "\n}\n")
+			ctrlFiles["shop.go"] = shopSrc
+			ctrl := members(t, ctrlFiles)[target]
+			if ctrl == nil {
+				t.Fatalf("%s, %s: missing control test", name, target)
+			}
+			ctrlThrows := countThrows(ctrl)
+			if ctrlThrows != 0 {
+				t.Errorf("%s, %s: control without call has %d throw exits, want 0", name, target, ctrlThrows)
+			}
+
+			files := golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\t" + bodies[1] + "\n}\n")
+			files["shop.go"] = shopSrc
 			x := members(t, files)[target]
 			if x == nil {
 				t.Fatalf("%s, %s: missing test", name, target)
@@ -587,16 +612,8 @@ func TestUnfollowedHandleCallRecordedOnce(t *testing.T) {
 			if unknownsAtSite != 1 {
 				t.Errorf("%s, %s: expected 1 unknown at %v, got %d (%+v)", name, target, site, unknownsAtSite, x.Unknowns)
 			}
-			seenThrows := map[*graph.Exit]bool{}
-			for _, p := range x.Paths {
-				for _, ex := range p.Exits {
-					if ex.Kind == "throw" {
-						seenThrows[ex] = true
-					}
-				}
-			}
-			if len(seenThrows) != 1 {
-				t.Errorf("%s, %s: expected 1 throw exit, got %d (paths=%d)", name, target, len(seenThrows), len(x.Paths))
+			if got := countThrows(x); got != ctrlThrows+1 {
+				t.Errorf("%s, %s: expected %d throw exit (1 over control), got %d (paths=%d)", name, target, ctrlThrows+1, got, len(x.Paths))
 			}
 		}
 	}
