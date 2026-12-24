@@ -187,7 +187,7 @@ func TestWhatIsOpenMayBeInAnotherFile(t *testing.T) {
 		"base":           {files{"rate.py": "from outside import Shared\n\n" + own}, "line 3: "},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := revision(t, c.files, nil, nil).Open().Code("rate.py") // no runner reads it for its name
+			got := revision(t, c.files, nil, nil).Open().Code("rate.py", true) // no runner reads it for its name
 			if got.Known || !strings.Contains(got.Why, c.want) {
 				t.Errorf("%+v, want it open for a reason %q", got, c.want)
 			}
@@ -227,7 +227,7 @@ func TestMixedAndUnresolvedTestDiscovery(t *testing.T) {
 	t.Run("recognized test beside unresolved registration", func(t *testing.T) {
 		src := "from outside import Base\n\ndef test_ok():\n    assert 1 == 1\n\nclass Extra(Base):\n    def test_extra(self):\n        self.check(1)\n"
 		rev := revision(t, files{"test_mixed.py": src}, nil, nil).Open()
-		code := rev.Code("test_mixed.py")
+		code := rev.Code("test_mixed.py", true)
 		if !code.Tests || code.Known || code.Why == "" {
 			t.Errorf("Code(test_mixed.py) = %+v, want Tests=true Known=false with non-empty Why", code)
 		}
@@ -239,9 +239,48 @@ func TestMixedAndUnresolvedTestDiscovery(t *testing.T) {
 	t.Run("unresolved only in conventionally named test file", func(t *testing.T) {
 		src := "from outside import Base\n\nclass Extra(Base):\n    def test_extra(self):\n        self.check(1)\n"
 		rev := revision(t, files{"test_only_open.py": src}, nil, nil).Open()
-		code := rev.Code("test_only_open.py")
+		code := rev.Code("test_only_open.py", true)
 		if code.Known || code.Why == "" {
 			t.Errorf("Code(test_only_open.py) = %+v, want Known=false with non-empty Why", code)
 		}
 	})
+}
+
+func TestDiscoveryOutsideSelection(t *testing.T) {
+	const helper = "helper_test.go"
+	r := revision(t, files{
+		"go.mod": goMod,
+		"shop_test.go": `package shop
+import "testing"
+func TestShop(t *testing.T) { check(t) }
+`,
+		helper: `package shop
+import "testing"
+func check(t *testing.T) {
+ t.Run("rate", func(t *testing.T) { if Rate() != 2 { t.Fatal() } })
+}
+func TestOther(t *testing.T) {}
+`,
+		"rate.go":     goRate,
+		"discount.py": "import unittest\nclass Price(unittest.TestCase):\n    def test_cost(self):\n        self.assertEqual(cost(), 2)\n",
+	}, nil, nil).Open()
+	if c := r.Code(helper, false); !c.Tests || c.Known || c.Why == "" {
+		t.Fatalf("expected test code with discovery still open, got %+v", c)
+	}
+	if c := r.Code("rate.go", false); c.Tests || !c.Known {
+		t.Errorf("production code: %+v", c)
+	}
+	if c := r.Code("discount.py", false); !c.Tests || c.Discovered != 1 {
+		t.Errorf("test declared in ordinary source: %+v", c)
+	}
+	tests := r.Tests("shop_test.go")
+	if len(tests) != 2 || !tests[0].HasSubtests || tests[1].Path != helper || len(tests[1].Checks) != 1 {
+		t.Fatalf("expected one checked subtest in the helper, got %+v", tests)
+	}
+	if c := r.Code(helper, true); !c.Tests || !c.Known || c.Discovered != 1 {
+		t.Errorf("explicit discovery should find the independent test, got %+v", c)
+	}
+	if failed := r.Failed(); len(failed) > 0 {
+		t.Fatal(failed)
+	}
 }

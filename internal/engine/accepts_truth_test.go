@@ -73,7 +73,7 @@ rules:
 		}
 		open := idx.Open()
 		for p := range files {
-			if open.Code(p).Tests {
+			if open.Code(p, true).Tests {
 				testPath = p
 			}
 		}
@@ -212,7 +212,7 @@ rules:
 		open := idx.Open()
 		for p := range files {
 			endIfWaiting(t, p)
-			if open.Code(p).Tests {
+			if open.Code(p, true).Tests {
 				testPath = p
 			}
 		}
@@ -379,7 +379,7 @@ rules:
 		}
 		open := idx.Open()
 		for p := range files {
-			if open.Code(p).Tests {
+			if open.Code(p, true).Tests {
 				testPath = p
 			}
 		}

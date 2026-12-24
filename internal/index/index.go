@@ -198,14 +198,18 @@ func (c Code) DiscoveryChangeReason(next Code) (string, bool) {
 	return "", false
 }
 
-// Code tells test code from other source. When a file has unsettled
-// unclassified declarations beside resolved tests or in a conventionally named
-// test file, Tests stays true so resolved tests are lowered while Known is
-// false so unresolved discovery stays visible.
-func (r *Revision) Code(path string) Code {
+// Code classifies a file. Outside the selection, the build alone can establish
+// test code without discovering declarations. Known stays false in that case.
+//
+// Unsettled declarations can coexist with resolved tests. Tests stays true
+// so those tests are lowered while Known stays false to show the uncertainty.
+func (r *Revision) Code(path string, selected bool) Code {
 	t := r.trees[path]
 	if t == nil {
 		return Code{Why: "it was not read"}
+	}
+	if !selected && t.Surface().Rules.ImportPath.TestOnly(path) {
+		return Code{Tests: true, Why: "test declarations outside the selection were not examined"}
 	}
 	tests, open, err := r.scan.Discover(t)
 	if err != nil {

@@ -351,7 +351,7 @@ func mayHoldTestsInBlob(root checkout, name, oid string) bool {
 	if x.Add(name, data) != nil {
 		return true
 	}
-	code := x.Open().Code(name)
+	code := x.Open().Code(name, true)
 	return code.Tests || !code.Known
 }
 
