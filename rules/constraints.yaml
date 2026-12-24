@@ -25,8 +25,8 @@ rules:
           where:
             fact: [consistent, test, item, input]
   witness: typed_value
-  risk: Returning a supplied argument passes every check on this result.
-  advice: Use an input that the operation must change, or check the part that it changes.
+  risk: Returning an argument unchanged would pass every check on this result in this test.
+  advice: To test a change, choose an input that needs it and check the changed part. To test preservation, compare the entire result with the input.
   examples:
   - name: py_match
     surface: py
