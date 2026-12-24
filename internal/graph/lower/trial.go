@@ -335,7 +335,7 @@ func (t *trial) sharedGlobals(h lifecycle.Hook) {
 	if !h.Shared || len(t.byFrame[t.globals]) == 0 {
 		return
 	}
-	changed, complete := t.scan.SharedWrites(h)
+	changed, complete := t.scan.SharedWrites(h, t.Declaration.Tree())
 	var by *graph.Value
 	for _, s := range t.byFrame[t.globals] {
 		if !changed[s.name] && (complete || !t.canChange(s)) {
