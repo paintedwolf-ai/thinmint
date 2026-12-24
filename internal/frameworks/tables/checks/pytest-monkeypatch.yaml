@@ -9,9 +9,9 @@ names:
   - {takes: {count: [3, 4], names: [target, name, value, raising]}, effect: double, replaces: {object: 0, member: 1}, during: provider, original: not_called, sets: binding, operands: [{result: 2}, {arguments: 3}]}
   setitem: {effect: scoped_state, during: provider, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
   delitem: setitem
-  setenv: setitem
-  delenv: setitem
   syspath_prepend: setitem
-  chdir: setitem
+  setenv: {effect: scoped_state, during: provider, process_state: true, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
+  delenv: setenv
+  chdir: setenv
   undo: {effect: double, ends: all}
   context: {effect: scoped_state, during: block, gives: pytest-monkeypatch-context}
