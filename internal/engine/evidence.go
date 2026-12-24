@@ -436,17 +436,9 @@ func (r *Report) collectOwned(g *Group, owner string, cases []*graph.Test, a *ar
 					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Cause: "argument", Assumptions: "Replayed against every modeled check that depends on this result (including aliases), holding unrelated checks fixed."}
 				}
 			}
-			if (step.Op == "accepts_effect" || step.Op == "accepts") && len(step.Args) >= 2 {
-				k := len(step.Args)
-				if x, ok := a.answers[step.Op+":"+step.Args[k-2]+step.Args[k-1]]; ok {
-					rej := ""
-					if step.Op == "accepts_effect" {
-						rej = "effect"
-					}
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Cause: step.Args[k-1], RejectingKind: rej, Assumptions: "Replayed on supported predicates. Unknown behavior may add constraints."}
-					if step.Op == "accepts_effect" {
-						f.Witness.Assumptions = "Hold the returned value fixed and omit the recorded write. The witness covers this test only."
-					}
+			if step.Op == "accepts" && len(step.Args) == 3 {
+				if x, ok := a.answers[step.Op+":"+step.Args[1]+step.Args[2]]; ok {
+					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Cause: step.Args[2], Assumptions: "Replayed on supported predicates. Unknown behavior may add constraints."}
 				}
 			}
 		}

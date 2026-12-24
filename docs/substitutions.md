@@ -10,7 +10,6 @@ A text check that expects a fragment of the input may accept returning the input
 | `consistent(test, value, literal)` | the given literal | Does the literal pass every check that depends on the value? |
 | `accepts_iteration(test, loop)` | fixed answer | Can the loop checks admit one answer across iterations? |
 | `accepts_sequence(test, value)` | repetition | Can a [sequence](sequence.md) contain copies of a single element? |
-| `accepts_effect(test, op, …)` | omit_write | Does the checked return survive omission of a summarized write? |
 
 Success means Boolean true. Empty includes zero, false, empty text or a supported empty collection.
 

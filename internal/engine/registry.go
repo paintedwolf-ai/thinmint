@@ -23,7 +23,6 @@ func Registry() query.Registry {
 		Choices: map[string][]string{
 			"ObservationKind":  {"execution", "presence", "type", "cardinality", "membership", "projection", "equality", "relationship", "effect"},
 			"ScalarSubstitute": {"argument", "constant", "empty", "success"},
-			"EffectSubstitute": {"omit_write"},
 			"RegionKind":       {"body", "branch", "loop", "handler", "cleanup", "helper", "expected_failure", "detached", "uninvoked"},
 			"ExitKind":         {"return", "throw", "fail", "skip", "break", "continue"},
 			"UnknownExtent":    {"call", "variable", "construct", "declaration"},
@@ -138,7 +137,6 @@ func Registry() query.Registry {
 	add(FactClassReplay, "accepts_iteration", "Test", "Loop")
 	add(FactClassReplay, "accepts_sequence", "Test", "Value")
 	add(FactClassReplay, "accepts_empty_collection", "Test", "Value")
-	add(FactClassReplay, "accepts_effect", "Test", "Operation", "EffectSubstitute")
 	add(FactClassReplay, "accepts_literal", "Check", "Value")
 	add(FactClassReplay, "accepts_before accepts_after", "Change", "Value")
 	add(FactClassReplay, "consistent", "Test", "Value", "Value")
@@ -291,7 +289,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("accepts_iteration", qAlt, "Loop body checks still pass when the iterated collection is empty or constant.", "loop checks or iterable domain cannot be replayed")
 	doc("accepts_sequence", qAlt, "Modeled sequence checks still pass under a degenerate or reordered sequence.", "sequence constraints cannot be lowered or replayed")
 	doc("accepts_empty_collection", qAlt, "Modeled checks on a collection result still pass when the collection is empty ([]).", "collection checks cannot be lowered or replayed against []")
-	doc("accepts_effect", qAlt, "Modeled checks still pass when the operation's side effect is omitted.", "effect observability or checks are incomplete")
 	doc("accepts_before", qAlt, "Value passes all modeled checks in the base revision of a changed test.", "base revision constraints cannot be lowered or replayed")
 	doc("accepts_after", qAlt, "Value passes all modeled checks in the revised test.", "revised constraints cannot be lowered or replayed")
 
