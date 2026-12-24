@@ -177,6 +177,9 @@ func (a *arena) wrap(x any) *node {
 		if v.Merged {
 			incomplete(n, "operations", "assumptions", "visits", "regions")
 		}
+		if v.Unknown || v.Merged {
+			n.MarkGrouped()
+		}
 		if v.MayCatch {
 			incomplete(n, "exits")
 		}
@@ -394,10 +397,6 @@ func (a *arena) populatePaths(n *node, t *graph.Test) {
 	}
 	for _, path := range paths {
 		p := a.nodes[path]
-		// A shared history can prove a visit without ruling out other paths.
-		if path.Unknown || path.Merged {
-			incomplete(n, "paths")
-		}
 		partial = partial || p.Incomplete["exits"]
 		if path.Unknown {
 			continue

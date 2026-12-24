@@ -42,6 +42,18 @@ type Node struct {
 	Incomplete map[string]bool // collections whose present items are only a subset
 }
 
+// A field name cannot be empty. Reserve this key for the node itself.
+const multiplicity = ""
+
+// MarkGrouped marks a node that may represent several items. It can still
+// witness an existential or refute a universal without settling a count.
+func (n *Node) MarkGrouped() {
+	if n.Incomplete == nil {
+		n.Incomplete = map[string]bool{}
+	}
+	n.Incomplete[multiplicity] = true
+}
+
 type Source struct {
 	Name    string
 	Data    []byte

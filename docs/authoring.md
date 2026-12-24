@@ -66,7 +66,7 @@ Pass the directory to `rules validate`, `rules test` or `--rules-file`. Only lis
 
 See [replacement strategies](substitutions.md) for scalar and iteration replay.
 
-A merged or uncertain path can establish that a check is reached without establishing how many paths reach it. A count over `test.paths` stays unknown when histories merge or control flow is incomplete.
+A merged or uncertain path can establish that a check is reached without establishing how many paths reach it. A count over `test.paths` stays unknown when a matching path represents multiple histories or control flow can hide a path.
 
 When an unresolved call receives a value under test, `path.checks` can still establish a known check. A search that finds none stays open on paths that may include the call. Separate branches remain independent when the call can be placed on one of them. A possible throw alone does not hide explicit exits in `path.exits`.
 
