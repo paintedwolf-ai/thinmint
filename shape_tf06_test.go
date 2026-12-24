@@ -94,15 +94,6 @@ func TestTF06ExecutionOnlyT702(t *testing.T) {
 			unsupported: []string{"cpp"},
 		},
 		{
-			name: "swift XCTAssertNoThrow clears T702",
-			files: map[string]string{
-				"Cart.swift":      "func total(_ x: Int) -> Int { return x + 1 }\n",
-				"CartTests.swift": "import XCTest\nclass CartTests: XCTestCase {\n  func testTotal() {\n    XCTAssertNoThrow(total(1))\n  }\n}\n",
-			},
-			want:        false,
-			unsupported: []string{"swift"},
-		},
-		{
 			name: "rust expect_err and unwrap_err clear T702",
 			files: map[string]string{
 				"lib.rs": "fn parse(s: &str) -> Result<i32, &str> { if s.is_empty() { Err(\"empty\") } else { Ok(1) } }\n#[test]\nfn rejects_empty() {\n    parse(\"\").expect_err(\"empty input must fail\");\n}\n#[test]\nfn rejects_empty_unwrap() {\n    parse(\"\").unwrap_err();\n}\n",

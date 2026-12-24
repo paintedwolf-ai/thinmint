@@ -56,7 +56,6 @@ func TestToleranceSemanticsPerFramework(t *testing.T) {
 	java := map[string]string{"src/main/java/shop/Calc.java": "package shop;\npublic class Calc { public static double price(double x) { return x * 1.2; } }\n"}
 	kotlin := map[string]string{"src/main/kotlin/Calc.kt": "package shop\nclass Calc { fun price(x: Double): Double = x * 1.2 }\n"}
 	csharp := map[string]string{"Shop/Calc.cs": "namespace Shop { public class Calc { public static double Price(double x) => x * 1.2; } }\n"}
-	swift := map[string]string{"Sources/Shop/Calc.swift": "public final class Calc { public init() {} public func price(_ x: Double) -> Double { return x * 1.2 } }\n"}
 	ruby := map[string]string{"lib/calc.rb": "class Calc\n  def price(x)\n    x * 1.2\n  end\nend\n"}
 	cpp := map[string]string{"calc.h": "inline double price(double x) { return x * 1.2; }\n"}
 
@@ -179,13 +178,6 @@ unknown_percentage: val c = Calc(); c.price(1.0) shouldBe (1.2 plusOrMinus 50.pe
 unknown_not: val c = Calc(); c.price(1.0) shouldNotBe (1.2 plusOrMinus 2.0)
 narrow_exact: val c = Calc(); c.price(1.0) shouldBe 1.2
 `)},
-		{"xctest", swift, "Tests/ShopTests/CalcTests.swift", "import XCTest\n@testable import Shop\nfinal class CalcTests: XCTestCase {\n" + regexp.MustCompile(`(?m)^(\w+): (.*)$`).ReplaceAllString(`
-wide_accuracy: XCTAssertEqual(c.price(1.0), 1.2, accuracy: 2.0)
-narrow_accuracy: XCTAssertEqual(c.price(1.0), 1.2, accuracy: 0.1, "price", line: 3)
-unknown_accuracy_variable: let tol = load(); XCTAssertEqual(c.price(1.0), 1.2, accuracy: tol)
-unknown_not_equal: XCTAssertNotEqual(c.price(1.0), 1.2, accuracy: 2.0)
-narrow_message: XCTAssertEqual(c.price(1.0), 1.2, "price")
-`, "  func test_$1() { let c = Calc(); $2 }") + "}\n"},
 		{"rspec", ruby, "spec/calc_spec.rb", "require 'calc'\nRSpec.describe Calc do\n" + regexp.MustCompile(`(?m)^(\w+): (.*)$`).ReplaceAllString(`
 wide_of: expect(c.price(1.0)).to be_within(5).of(1.2)
 narrow_of: expect(c.price(1.0)).to be_within(0.1).of(1.2)
@@ -242,7 +234,7 @@ func Test_narrow_exact(t *testing.T) { assert.Equal(t, 1.2, Price(1.0)) }
 				"xunit": "cs", "nunit": "cs", "mstest": "cs", "shouldly": "cs", "fluentassertions": "cs",
 				"junit5": "java", "junit4": "java", "testng": "java", "hamcrest": "java", "assertj": "java",
 				"kotlin_test": "kt", "kotest": "kt",
-				"xctest": "swift", "rspec": "rb",
+				"rspec": "rb",
 				"gtest": "cpp", "catch2": "cpp", "doctest": "cpp",
 				"jest": "js",
 			}

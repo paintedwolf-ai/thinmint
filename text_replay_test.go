@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
-	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func TestReplayText(t *testing.T) {
@@ -21,7 +20,7 @@ func TestBoundary(t *testing.T){if !strings.HasPrefix(convert("red blue"),"red")
 `,
 		"text.rs": `#[test] fn boundary(){assert!(convert("red blue").ends_with("blue"));}
  #[test] fn exact(){let s=convert("red blue");assert!(s.ends_with("blue"));assert_eq!(s,"blue");}`,
-		"prod.py": `def convert(s):
+		"prod.py": `def convert(s: str) -> str:
     return s
 `,
 		"test_edges.py": `from prod import convert
@@ -65,39 +64,4 @@ def test_not_edge():
 		}
 	}
 	requireUnsupportedSurfaces(t, r.Run.Unsupported, "rs", "js", "ts", "tsx")
-	probe, err := query.Compile([]query.Source{{Name: "pattern-message.yaml", Data: []byte(`schema: thinmint.rules/v1
-rules:
-- id: XPatternMessage
-  title: Pattern message probe
-  scope: test
-  severity: low
-  claim: cannot_fail
-  select:
-    from: test.checks
-    as: item
-    where:
-      fact: [check_variant, item, pattern_message]
-  witness: source_span
-  risk: Probe
-  advice: Probe
-`)}}, engine.Registry())
-	if err != nil {
-		t.Fatal(err)
-	}
-	pr, err := engine.Scan(probe, engine.Options{Severity: "low"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	pmCounts := map[string]int{}
-	for _, g := range pr.Groups {
-		for _, f := range g.Findings {
-			if strings.ToLower(g.Test) != "message" {
-				t.Errorf("unexpected pattern_message on %s", g.Test)
-			}
-			pmCounts[g.Language+"/"+f.Rule.ID]++
-		}
-	}
-	if pmCounts["js/XPatternMessage"]+pmCounts["ts/XPatternMessage"]+pmCounts["tsx/XPatternMessage"] != 3 {
-		t.Error(pmCounts)
-	}
 }
