@@ -14,23 +14,15 @@ import (
 // there, each with the reason.
 var unsaid = map[string]map[string]string{
 	"py": {
-		"CheckVariant expect_type":     "Python has no check that only a type checker makes",
-		"CheckVariant pattern_message": noRow,
-		"OperatorKind variant":         "Python has no variants",
-		"RegionKind detached":          "Python starts code beside the test by a call, and no table has a row for one",
+		"OperatorKind variant": "Python has no variants",
+		"RegionKind detached":  "Python starts code beside the test by a call, and no table has a row for one",
 	},
 	"go": {
-		"CheckVariant expect_type":     "Go has no check that only a type checker makes",
-		"CheckVariant pattern_message": noRow,
-		"OperatorKind variant":         "Go has no variants",
-		"RegionKind handler":           "Go has no handlers, and code that recovers is a deferred call",
-		"QuantifierKind all":           "the standard library has no function that asks this of every element",
+		"OperatorKind variant": "Go has no variants",
+		"RegionKind handler":   "Go has no handlers, and code that recovers is a deferred call",
+		"QuantifierKind all":   "the standard library has no function that asks this of every element",
 	},
 }
-
-const (
-	noRow = "no table has a row that says it, and no rule asks for it"
-)
 
 // spoken are sources for words that the examples and pairs do not need.
 var spoken = map[string][]map[string]string{
