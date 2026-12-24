@@ -2,11 +2,13 @@ package lower
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // reading does what the tables say of one call or chain. Each node of it is
@@ -259,6 +261,13 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 			v.SizeOf = op.Arguments[0]
 		}
 	}
+	if s.Row.ResultType != "" {
+		if module, member, ok := strings.Cut(s.Row.ResultType, "."); ok {
+			known := r.about[v]
+			known.declared = &resolve.Identity{Outcome: resolve.External, Module: module, Members: []string{member}}
+			r.about[v] = known
+		}
+	}
 	return v
 }
 
@@ -292,8 +301,12 @@ func (r *reading) quantifies(s checks.Step, v, subject *graph.Value, operands []
 // iterates says how a value goes through the arguments of the call that made it.
 func (r *reading) iterates(s checks.Step, v *graph.Value) {
 	if s.Row.Iterates == "numbers" {
-		if n, ok := r.between(v.Origin.Arguments); ok && !slices.ContainsFunc(s.At.All(syntax.PartArguments), func(a syntax.Node) bool { return a.Attr(syntax.AttrSpread) != "" }) {
-			r.counts(v, n)
+		if !slices.ContainsFunc(s.At.All(syntax.PartArguments), func(a syntax.Node) bool { return a.Attr(syntax.AttrSpread) != "" }) {
+			if n, ok := r.between(v.Origin.Arguments); ok {
+				r.counts(v, n)
+			} else if len(v.Origin.Arguments) == 1 {
+				r.rangeOf(v, v.Origin.Arguments[0])
+			}
 		}
 		return
 	}
@@ -315,6 +328,41 @@ func (r *reading) iterates(s checks.Step, v *graph.Value) {
 	}
 	if least, most := r.walker.size(v); least > 0 || most == 0 || !r.mayBeEmpty(v, map[*graph.Value]bool{}) {
 		v.Iterates(least, most)
+	}
+}
+
+// rangeOf bounds a single-argument range whose bound is a standard size or a
+// standard size plus a positive whole constant.
+func (r *reading) rangeOf(v, bound *graph.Value) {
+	if bound == nil {
+		return
+	}
+	if bound.SizeKind == graph.SizeStandard && bound.SizeOf != nil {
+		v.IterKind = graph.IteratorPreserving
+		v.IterSources = []*graph.Value{bound.SizeOf}
+		if least, most := r.walker.size(v); least > 0 || most == 0 || !r.mayBeEmpty(v, map[*graph.Value]bool{}) {
+			v.Iterates(least, most)
+		}
+		return
+	}
+	if bound.Kind == expressionKind && bound.Name == symbol(syntax.OpAdd) && len(bound.Args) == 2 {
+		a, b := bound.Args[0], bound.Args[1]
+		if b.SizeKind == graph.SizeStandard && b.SizeOf != nil {
+			a, b = b, a
+		}
+		if a.SizeKind == graph.SizeStandard && a.SizeOf != nil {
+			if k, ok := r.whole(b); ok && k > 0 {
+				l, m := r.walker.size(a.SizeOf)
+				most := -1
+				if m >= 0 {
+					most = m + k
+				}
+				known := r.about[v]
+				known.sized = &extents{l + k, most}
+				r.about[v] = known
+				v.Iterates(l+k, most)
+			}
+		}
 	}
 }
 
