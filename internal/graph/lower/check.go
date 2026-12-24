@@ -26,22 +26,15 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 	c.Message = r.message(s)
 	r.states(c, s, subject, operands, false)
 	known := c.Kind != "condition"
-	condition := subject
-	if s.Kind == frameworks.Falsy && subject != nil {
-		condition = r.expression(s.At, "!", subject)
-	}
-	is, fixed := r.isTruth(s, operands)
+	condition := r.conditionFor(s, subject, operands)
+	_, fixed := r.isTruth(s, operands)
 	of, held := r.verdict(condition)
 	switch {
 	case !known:
 		condition = nil
 	case fixed && decides(subject):
-		if condition = subject; !is {
-			condition = r.expression(s.At, "!", subject)
-		}
 		r.compared(c, condition)
 	case s.Kind != frameworks.Truthy && s.Kind != frameworks.Falsy:
-		condition = r.asExpression(s, subject, operands)
 	case of != nil && len(of.checks) == 0:
 		r.states(c, of.step, of.subject, of.operands, !held)
 		if of.op != nil {
@@ -55,9 +48,8 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 	return c.Caught
 }
 
-// productionAssert preserves the throw and control effects of a throwing
-// assertion in production code without crediting it as a test-authored check.
-func (r *reading) productionAssert(s checks.Step, subject *graph.Value, operands []*graph.Value) {
+// conditionFor derives the boolean condition tested by a check step.
+func (r *reading) conditionFor(s checks.Step, subject *graph.Value, operands []*graph.Value) *graph.Value {
 	condition := subject
 	if s.Kind == frameworks.Falsy && subject != nil {
 		condition = r.expression(s.At, "!", subject)
@@ -71,30 +63,61 @@ func (r *reading) productionAssert(s checks.Step, subject *graph.Value, operands
 	case s.Kind != frameworks.Truthy && s.Kind != frameworks.Falsy:
 		condition = r.asExpression(s, subject, operands)
 	}
+	return condition
+}
+
+// partition splits live paths by whether condition is proved true, proved
+// false, or unknown.
+func (r *reading) partition(condition *graph.Value) (passed, failed, open flow) {
+	passed = flow{env: r.now.env}
+	failed = flow{env: r.now.env.push()}
+	open = flow{env: r.now.env.push()}
+	if condition == nil {
+		open.paths = r.now.paths
+		return passed, failed, open
+	}
+	for _, p := range r.now.paths {
+		if is, known := r.truth(&p, condition); !known {
+			open.paths = append(open.paths, p)
+		} else if is {
+			passed.paths = append(passed.paths, p)
+		} else {
+			failed.paths = append(failed.paths, p)
+		}
+	}
+	return passed, failed, open
+}
+
+// productionAssert preserves the throw and control effects of a throwing
+// assertion in production code without crediting it as a test-authored check.
+// Proved-true paths continue without throwing; proved-false paths leave by
+// throw; only unknown paths may throw.
+func (r *reading) productionAssert(s checks.Step, subject *graph.Value, operands []*graph.Value) {
+	passed, failed, open := r.partition(r.conditionFor(s, subject, operands))
 	what := raised(s.Row.Throws)
-	if condition != nil {
-		holds, fails := r.now, flow{env: r.now.env.push()}
-		holds.paths = nil
-		for _, p := range r.now.paths {
-			if is, known := r.truth(&p, condition); known && !is {
-				fails.paths = append(fails.paths, p)
-			} else {
-				holds.paths = append(holds.paths, p)
-			}
-		}
-		if fails.live() {
-			base := r.now.env
-			r.now = fails
-			r.sometimesIf(holds.live(), func() {
-				r.leave(leaving{by: byThrow, failure: what}, s.At)
-			})
-			holds.env = holds.env.push()
-			r.now = r.join(base, holds, r.now)
-		}
+	base := r.now.env
+	var live []flow
+	if passed.live() {
+		passed.env = base.push()
+		live = append(live, passed)
 	}
-	if r.now.live() {
+	if failed.live() {
+		r.now = failed
+		r.sometimesIf(passed.live() || open.live(), func() {
+			r.leave(leaving{by: byThrow, failure: what}, s.At)
+		})
+		live = append(live, r.now)
+	}
+	if open.live() {
+		r.now = open
 		r.mayLeave(leaving{by: byThrow, failure: what}, s.At, nil)
+		live = append(live, r.now)
 	}
+	if len(live) == 0 {
+		r.now = flow{env: base.push()}
+		return
+	}
+	r.now = r.join(base, live...)
 }
 
 // partsOf gives the conditions that a check of a truth asks for.
@@ -192,15 +215,8 @@ func (r *reading) asExpression(s checks.Step, subject *graph.Value, operands []*
 func (r *reading) decide(s checks.Step, c *graph.Check, condition *graph.Value) {
 	r.record(c)
 	if condition != nil {
-		holds, fails := r.now, flow{env: r.now.env.push()}
-		holds.paths = nil
-		for _, p := range r.now.paths {
-			if is, known := r.truth(&p, condition); known && !is {
-				fails.paths = append(fails.paths, p)
-			} else {
-				holds.paths = append(holds.paths, p)
-			}
-		}
+		passed, fails, open := r.partition(condition)
+		holds := flow{env: r.now.env, paths: slices.Concat(passed.paths, open.paths)}
 		if fails.live() {
 			base := r.now.env
 			r.now = fails
