@@ -103,7 +103,7 @@ func (b *summarizer) handed(s *summary, fn, callee syntax.Node, arguments []synt
 					b.roots(arguments[i], c.inside)
 				}
 			case c.of == aVariable:
-				b.variable(c.name, c.inside, map[resolve.Binding]bool{})
+				b.variable(c.name, c.inside)
 			case makes: // the object is new
 			case receiver.Valid():
 				b.roots(receiver, c.inside)
@@ -144,12 +144,17 @@ func (b *summarizer) passesChanger(call syntax.Node) bool {
 	})
 }
 
-// roots marks what the value of an expression can belong to.
-func (b *summarizer) roots(n syntax.Node, inside bool) {
-	b.follow(n, inside, map[resolve.Binding]bool{})
+type visitedVar struct {
+	name           resolve.Binding
+	inside, unsure bool
 }
 
-func (b *summarizer) follow(n syntax.Node, inside bool, seen map[resolve.Binding]bool) {
+// roots marks what the value of an expression can belong to.
+func (b *summarizer) roots(n syntax.Node, inside bool) {
+	b.follow(n, inside)
+}
+
+func (b *summarizer) follow(n syntax.Node, inside bool) {
 	if !n.Valid() {
 		return
 	}
@@ -159,42 +164,49 @@ func (b *summarizer) follow(n syntax.Node, inside bool, seen map[resolve.Binding
 			b.mark(changing{of: itself, inside: inside})
 			return
 		}
-		b.variable(b.Identity(n).Binding, inside, seen)
+		b.variable(b.Identity(n).Binding, inside)
 	case syntax.Member, syntax.Index:
-		b.follow(n.One(syntax.PartObject), true, seen)
+		b.follow(n.One(syntax.PartObject), true)
 	case syntax.Call:
 		callee := n.One(syntax.PartCallee)
 		if r := receiverOf(callee); callee.Valid() && r.Valid() {
 			callee = r // a method can return its object
 		}
 		b.possibly(func() {
-			b.follow(callee, inside, seen)
+			b.follow(callee, inside)
 			for _, a := range n.All(syntax.PartArguments) {
-				b.follow(a, inside, seen)
+				b.follow(a, inside)
 			}
 		})
 	case syntax.Argument:
-		b.follow(n.One(syntax.PartValue), inside, seen)
+		b.follow(n.One(syntax.PartValue), inside)
 	case syntax.Literal, syntax.Lambda, syntax.Function, syntax.Class, syntax.Type:
 	default:
 		b.possibly(func() {
 			for _, c := range n.Children() {
-				b.follow(c, inside, seen)
+				b.follow(c, inside)
 			}
 		})
 	}
 }
 
 // variable marks what a variable can hold.
-func (b *summarizer) variable(name resolve.Binding, inside bool, seen map[resolve.Binding]bool) {
-	if name == (resolve.Binding{}) || seen[name] {
+func (b *summarizer) variable(name resolve.Binding, inside bool) {
+	if name == (resolve.Binding{}) {
 		return
 	}
 	if !name.Scope.Valid() || !within(name.Scope, b.fn) {
 		b.mark(changing{name: name, inside: inside})
 		return
 	}
-	seen[name] = true
+	key := visitedVar{name: name, inside: inside, unsure: b.unsure}
+	if b.visited[key] {
+		return
+	}
+	if b.visited == nil {
+		b.visited = map[visitedVar]bool{}
+	}
+	b.visited[key] = true
 	from := b.origins()[name]
 	param := b.parameter(name)
 	own := func() {
@@ -205,7 +217,7 @@ func (b *summarizer) variable(name resolve.Binding, inside bool, seen map[resolv
 			b.mark(changing{of: anArgument, inside: inside, param: param, maybe: b.copies(b.fn.All(syntax.PartParameters)[param-1])})
 		}
 		for _, o := range from {
-			b.follow(o.node, inside || o.inside, seen)
+			b.follow(o.node, inside || o.inside)
 		}
 	}
 	if len(from) > 1 || len(from) == 1 && (param > 0 || b.isSelf(name)) {
