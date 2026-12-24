@@ -242,7 +242,7 @@ def test_uninvoked_in_param(kind, want):
 			want: "match",
 		},
 		{
-			name:    "python parametrize with unknown dynamic rows clears branch checks",
+			name:    "python parametrize with unknown dynamic rows withholds T409 as unknown",
 			surface: "py",
 			files: map[string]string{
 				"prod.py": "def classify(x):\n    return x\n",
@@ -259,7 +259,7 @@ def test_unknown_rows(kind, want):
         assert out == 2
 `,
 			},
-			want: "clear",
+			want: "unknown",
 		},
 		{
 			name:    "go table-driven subtests protecting opposite branches clear T409",
