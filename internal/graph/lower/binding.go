@@ -89,11 +89,13 @@ func (w *walker) declares(targets []syntax.Node) {
 
 // results gives each of several results of a call a value of its own.
 func (w binder) results(at syntax.Node, op *graph.Operation, n int) []*graph.Value {
+	known := w.about[op.Results[0]].results
 	for i := len(op.Results); i < n; i++ {
 		v := w.derived(at, "slot", op.Results[0].Args...)
-		v.Origin, v.Unknown = op, op.Unknown
+		// An opaque body can still declare exactly which result each target receives.
+		v.Origin, v.Unknown = op, op.Unknown && len(known) != n
 		op.Results = append(op.Results, v)
-		if known := w.about[op.Results[0]].results; i < len(known) {
+		if i < len(known) {
 			w.typed(v, known[i])
 		}
 	}
