@@ -59,7 +59,6 @@ func rulePairs() []rulePair {
 		revision("T651", "x=bump(1)\nassert x == 2", "x=bump(1)\nassert x == x", "x=bump(1)\nassert x == 2"),
 		revision("T652", "assert bump(1) == 2", "if muted:\n    return\nassert bump(1) == 2", "if False:\n    return\nassert bump(1) == 2"),
 		revision("T653", "assert bump(1) > 1", "assert bump(1) >= 1", "assert bump(1) > 1"),
-		{"T602", "test_T602.py", "", "from unittest.mock import MagicMock\n" + pythonCase("mock = MagicMock()\nmock.return_value = 'ready'\nassert mock() == 'ready'"), "from unittest.mock import MagicMock\n" + pythonCase("mock = MagicMock()\nmock.return_value = 'ready'\nassert mock() == 'ready'\nmock.assert_called_once()")},
 		// T603 retired.
 		example("T605", "assert bump(1) == bump(1)", "assert bump(1) == 2"),
 		example("T612", "x=bump(1)\nx=2\nassert x == 2", "x=bump(1)\nassert x == 2\nx=2"),

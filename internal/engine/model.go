@@ -140,7 +140,6 @@ func (a *arena) wrap(x any) *node {
 		n = a.make("Operation", v)
 		incomplete(n, "observations")
 		a.field(n, "returned", v.Returned)
-		a.field(n, "configuration", v.Configuration)
 		n.Fields["arguments"] = many(a, v.Arguments)
 		n.Fields["results"] = many(a, v.Results)
 		n.Fields["effects"] = many(a, v.Effects)
