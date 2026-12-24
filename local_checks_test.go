@@ -24,14 +24,17 @@ func TestLocalObservationAfterSetup(t *testing.T) {
 				"shop.py":        "def render(text, suffix='!'):\n    return text + suffix\n",
 				"test_output.py": "from shop import render\nfrom external import config, prepare, ready, update\n\ndef test_output():\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n",
 			}
-			r := lossScan(t, nil, files)
+			r := lossScan(t, map[string]string{
+				"shop.py":        files["shop.py"],
+				"test_output.py": "def test_output():\n    pass\n",
+			}, files)
 			d := requireSingleTest(t, tc.name, r, true)
-			if !d.Unresolved || hasRule(r, "T307") != tc.hit {
+			if r.Run.Base == "" || !d.Unresolved || hasRule(r, "T307") != tc.hit {
 				t.Fatalf("%+v %v", d, r.Groups)
 			}
 			for _, g := range r.Groups {
 				for _, f := range g.Findings {
-					if f.Rule.ID == "T307" && (f.Witness == nil || len(g.Reasons) == 0) {
+					if f.Rule.ID == "T307" && (f.Witness == nil || f.Witness.Type != "text" || f.Witness.Value != "red" || len(g.Reasons) == 0) {
 						t.Fatal("missing candidate or opaque context")
 					}
 				}
