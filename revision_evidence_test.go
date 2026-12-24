@@ -150,6 +150,15 @@ func TestRevisionAcknowledgement(t *testing.T) {
 // The spelling of the property is identical, but the receiver changes at
 // each assignment. An alias for a retained receiver leaves its check intact.
 func TestRevisionProjectionIdentity(t *testing.T) {
+	for _, check := range []struct{ name, goCheck, pyCheck string }{
+		{"field", ".Status != 200", ".status == 200"},
+		{"expression", ".Status / 100 != 2", ".status // 100 == 2"},
+	} {
+		t.Run(check.name, func(t *testing.T) { checkProjection(t, check.goCheck, check.pyCheck) })
+	}
+}
+
+func checkProjection(t *testing.T, goCheck, pyCheck string) {
 	files := func(first int, alias bool) map[string]string {
 		g := "package lib\nimport \"testing\"\nfunc TestStatus(t *testing.T){\n"
 		p := "from lib import fetch\ndef test_status():\n"
@@ -169,8 +178,8 @@ func TestRevisionProjectionIdentity(t *testing.T) {
 				p += "    a = r\n"
 				receiver = "a"
 			}
-			g += "if " + receiver + ".Status != 200 { t.Fatal() }\n"
-			p += "    assert " + receiver + ".status == 200\n"
+			g += "if " + receiver + goCheck + " { t.Fatal() }\n"
+			p += "    assert " + receiver + pyCheck + "\n"
 		}
 		return map[string]string{
 			"lib.go":      "package lib\ntype Response struct{ Status int }\nfunc fetch(i int) Response {return Response{Status:200}}\n",
