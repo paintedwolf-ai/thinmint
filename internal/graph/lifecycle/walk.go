@@ -130,11 +130,26 @@ func (e *engine) unexplained(n syntax.Node, roles []role) {
 		return
 	}
 	for _, r := range open(roles) {
-		if r.id.Outcome == resolve.Definite || e.isPropertyAccessor(r.at) {
+		if r.id.Outcome == resolve.Definite || e.isPropertyAccessor(r.at) || e.onlyGetters(r) {
 			continue // a function of the project's own registers nothing by itself
 		}
 		e.unclassified = append(e.unclassified, Unclassified{Declaration: n, At: r.at, Missing: r.id})
 	}
+}
+
+// A descriptor applied directly has no registration role unless a table
+// gives it one. Keep the gap on a test that was independently discovered.
+func (e *engine) onlyGetters(r role) bool {
+	if !r.id.OnlyGetters() || r.at.Kind() != syntax.Name || r.at.Parent().Kind() != syntax.Annotation {
+		return false
+	}
+	for _, name := range r.at.Tree().Surface().Rules.MemberSelf.Getters {
+		id := e.Path(r.at, name)
+		if _, ok := e.Row(surface(r.at), id); ok || id.Outcome != resolve.External {
+			return false
+		}
+	}
+	return true
 }
 
 // isPropertyAccessor reports whether at is a Python property descriptor
