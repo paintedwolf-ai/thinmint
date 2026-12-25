@@ -420,17 +420,18 @@ func (w *state) sharedByValue(object *graph.Value) bool {
 			continue
 		}
 		if first == nil {
-			for _, outer := range w.containers[object] {
-				if w.isHeld(outer, map[*graph.Value]bool{}) {
-					return true
-				}
-			}
 			first = h.slot
 		} else if h.slot != first {
 			return true
 		}
 	}
-	return false
+	if first == nil || len(w.containers[object]) == 0 {
+		return false
+	}
+	seen := map[*graph.Value]bool{object: true}
+	return slices.ContainsFunc(w.containers[object], func(outer *graph.Value) bool {
+		return w.isHeld(outer, seen)
+	})
 }
 
 func (b binder) bindPattern(p syntax.Node, v *graph.Value) {
