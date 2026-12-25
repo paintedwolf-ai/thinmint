@@ -265,7 +265,9 @@ func (r *Revision) Code(path string, selected bool) Code {
 	}
 	is, known := r.scan.TestCode(t.Root())
 	convention := r.scan.MatchesFileConvention(t)
-	if known || discovered > 0 {
+	// A possible helper file can have no candidate declarations. Discovery
+	// is complete even though calls into it have uncertain production status.
+	if known || discovered > 0 || convention && len(t.Losses()) == 0 {
 		hasTests := is || discovered > 0
 		if openWhy != "" {
 			return Code{Tests: hasTests, Known: false, Convention: convention, Why: openWhy, Discovered: discovered, OpenSites: openSites}

@@ -64,7 +64,8 @@ func (s *Scan) testCode(n syntax.Node) (is, known bool) {
 	open := slices.ContainsFunc(f.open, func(u Unclassified) bool {
 		return u.Missing.Outcome == resolve.Unknown && !onlyInTests(u.Declaration)
 	})
-	return false, !open && len(t.Losses()) == 0
+	// No registration settled the role of a possible runner helper.
+	return false, !f.selected && !open && len(t.Losses()) == 0
 }
 
 func within(n, outer syntax.Node) bool {
