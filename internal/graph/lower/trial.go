@@ -378,7 +378,9 @@ func (t *trial) body() {
 		f.target = &target{node: f.function, frame: f}
 		t.ends = f.target
 		var v *graph.Value
-		t.inputsOf(f, func() { v = t.activate(f, func() *graph.Value { return t.ending(f.function, t.eval(t.Body)) }) })
+		t.inputsOf(f, t.Inputs, t.row, func() {
+			v = t.activate(f, func() *graph.Value { return t.ending(f.function, t.eval(t.Body)) })
+		})
 		t.judge(v)
 	}
 	for _, s := range judged(checks.Expression{Steps: t.Expects}).Steps {
@@ -388,21 +390,22 @@ func (t *trial) body() {
 	t.replaced(run)
 }
 
-// inputsOf binds the row and the inputs of the test in its own activation.
-func (t *trial) inputsOf(f *frame, rest func()) {
+// inputsOf binds a test or provider in its own frame. The rest includes every
+// consumer of the result, so a dependency resumes only after its last use.
+func (t *trial) inputsOf(f *frame, inputs []lifecycle.Input, row *lifecycle.Row, rest func()) {
 	outer := t.place
 	t.place = place{frame: f}
 	t.receive(f)
-	if t.row != nil {
-		for _, c := range t.row.Cells {
-			v := t.cell(c, t.row)
+	if row != nil {
+		for _, c := range row.Cells {
+			v := t.cell(c, row)
 			t.test.Parameters = append(t.test.Parameters, v)
 			if c.Target.Valid() {
 				t.bind(c.Target, v)
 			}
 		}
 	}
-	t.inputs(t.Inputs, rest)
+	t.inputs(inputs, rest)
 	t.place = outer
 }
 
@@ -527,17 +530,15 @@ func (t *trial) provider(in lifecycle.Input, next func(*graph.Value) *graph.Valu
 	if t.summary(in.Provider).generates {
 		f.inside = &inside{run: next}
 	}
-	v := t.activate(f, func() (v *graph.Value) {
-		t.receive(f)
-		t.inputs(in.Inputs, func() { v = t.bodyOf(in.Provider) })
-		return v
+	t.inputsOf(f, in.Inputs, nil, func() {
+		v := t.activate(f, func() *graph.Value { return t.bodyOf(in.Provider) })
+		if f.inside == nil {
+			next(v)
+		} else if !f.inside.ran {
+			t.unknown(unknown{reason: "where a provider hands over its value", at: in.Provider, extent: graph.DeclarationExtent, mayCheck: true, mayExit: true})
+			next(nil)
+		}
 	})
-	if f.inside == nil {
-		next(v)
-	} else if !f.inside.ran {
-		t.unknown(unknown{reason: "where a provider hands over its value", at: in.Provider, extent: graph.DeclarationExtent, mayCheck: true, mayExit: true})
-		next(nil)
-	}
 }
 
 // printed checks the output that the declaration of the test states.

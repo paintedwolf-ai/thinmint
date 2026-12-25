@@ -256,3 +256,36 @@ def test_target():
 		})
 	}
 }
+
+func TestProviderCleanupAfterTest(t *testing.T) {
+	for _, delivery := range []string{"return", "yield"} {
+		for _, condition := range []string{"state.open", "not state.open"} {
+			t.Run(delivery+"/"+condition, func(t *testing.T) {
+				files := map[string]string{
+					"calc.py":  "def double(n): return n*2\n",
+					"state.py": "open = False\n",
+					"test_db.py": fmt.Sprintf(`import pytest
+import state
+from calc import double
+
+@pytest.fixture
+def connection():
+    state.open = True
+    yield 1
+    state.open = False
+
+@pytest.fixture
+def db(connection):
+    %s connection
+
+def test_query(db):
+    if %s:
+        return
+    assert double(db) == 2
+`, delivery, condition),
+				}
+				checkSetupReach(t, scanAllRules(t, files), "test_query", condition == "state.open")
+			})
+		}
+	}
+}
