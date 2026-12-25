@@ -145,23 +145,26 @@ func (e *engine) prepares(t *syntax.Tree) []syntax.Node {
 	return out
 }
 
-// NamedForTests reports whether a runner selects the filename, independent
-// of the declarations in it.
-func (s *Scan) NamedForTests(t *syntax.Tree) bool { return s.file(t).named }
+// MatchesFileConvention distinguishes configurable collection from other
+// reasons to read a file, such as its role as a hook module.
+func (s *Scan) MatchesFileConvention(t *syntax.Tree) bool { return s.file(t).selected }
 
-// namedForTests reports whether a runner reads a file because of its name.
-func (e *reader) namedForTests(t *syntax.Tree) bool {
-	if slices.ContainsFunc(e.provisions(t.Surface().Name), func(p provision) bool {
-		return p.row.Convention != nil && p.row.Convention.Files != nil && e.project.inConvention(t.Path(), p) == yes
-	}) {
-		return true
+func (e *reader) namedForTests(t *syntax.Tree) (named, selected bool) {
+	for _, p := range e.provisions(t.Surface().Name) {
+		c := p.row.Convention
+		if c != nil && c.Files != nil && e.project.inConvention(t.Path(), p) == yes {
+			named = true
+			if c.FileOption != "" {
+				return true, true
+			}
+		}
 	}
 	for _, tbl := range e.Set.Tables() {
 		if slices.Contains(tbl.Surfaces, t.Surface().Name) && tbl.Marks != nil && len(tbl.Marks.Files) > 0 && inFiles(t.Path(), tbl.Marks.Files) {
-			return true
+			return true, false
 		}
 	}
-	return false
+	return named, false
 }
 
 // Setting is an option in a configuration file that changes which declarations

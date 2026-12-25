@@ -306,3 +306,36 @@ def test_new():
 		t.Fatalf("expected a known exclusion and no source edits: %+v", excluded)
 	}
 }
+
+func TestGateRunnerFileTransition(t *testing.T) {
+	t.Parallel()
+	bin := buildThinmintBinary(t)
+	const source = "def test_ready():\n    assert True\n"
+	const config = "[pytest]\npython_files = "
+	for _, tc := range []struct {
+		name, file, before string
+		exit               int
+	}{
+		{"enrolled", "verify.py", "test*.py", 1},
+		{"hook file enrolled", "conftest.py", "test*.py", 1},
+		{"previously uncertain", "verify.py", "[ab].py", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, rules := gateRepository(t, map[string]string{"pytest.ini": config + tc.before + "\n", tc.file: source})
+			writeGateFiles(t, repo, map[string]string{"pytest.ini": config + tc.file + "\n"})
+			exit, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--gate", "--rules-file", rules, "--format", "json")
+			r := decodeGateReport(t, out)
+			if exit != tc.exit || len(r.Groups) != 1 || len(r.Groups[0].Findings) != 1 || r.Groups[0].Test != "test_ready" || len(r.Resolved) != 0 {
+				t.Fatalf("gate %d (%s): %+v", exit, stderr, r)
+			}
+			g := r.Groups[0]
+			if tc.exit == 0 {
+				if !g.AmbiguousBase || len(r.Run.Warnings) == 0 || !g.Findings[0].BaseUnknown {
+					t.Fatalf("expected uncertain base and warning: %+v", r)
+				}
+			} else if g.AmbiguousBase || g.Change != "dependency" || g.Findings[0].BaseUnknown {
+				t.Fatalf("expected a new dependency blocker: %+v", g)
+			}
+		})
+	}
+}

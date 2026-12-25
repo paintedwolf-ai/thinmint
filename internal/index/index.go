@@ -176,7 +176,7 @@ func (r *Revision) UnreadSettings() []string { return r.scan.UnreadSettings() }
 // Code says whether a file holds test code.
 type Code struct {
 	Tests, Known bool
-	Named        bool              // the filename matches a runner convention
+	Convention   bool              // matched a configurable runner file convention
 	Why          string            // what kept the file or any declaration in it from being known
 	Discovered   int               // resolved test declarations discovered in this file
 	OpenSites    map[string]string // declaration span -> reason for unsettled discoveries in this file
@@ -264,12 +264,13 @@ func (r *Revision) Code(path string, selected bool) Code {
 		}
 	}
 	is, known := r.scan.TestCode(t.Root())
+	convention := r.scan.MatchesFileConvention(t)
 	if known || discovered > 0 {
 		hasTests := is || discovered > 0
 		if openWhy != "" {
-			return Code{Tests: hasTests, Known: false, Why: openWhy, Discovered: discovered, OpenSites: openSites}
+			return Code{Tests: hasTests, Known: false, Convention: convention, Why: openWhy, Discovered: discovered, OpenSites: openSites}
 		}
-		return Code{Tests: hasTests, Known: true, Named: r.scan.NamedForTests(t), Discovered: discovered}
+		return Code{Tests: hasTests, Known: true, Convention: convention, Discovered: discovered}
 	}
 	if openWhy != "" {
 		return Code{Why: openWhy, Discovered: discovered, OpenSites: openSites}

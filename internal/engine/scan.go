@@ -689,7 +689,10 @@ func changeReason(a, b *snapshot, old, t *graph.Test, ambiguous bool) string {
 	switch {
 	case old == nil && !fileChanged:
 		before, after := a.code[t.Path], b.code[t.Path]
-		if !ambiguous && before.Known && !before.Named && after.Named && after.Discovered > before.Discovered {
+		if !before.Convention && after.Convention && after.Discovered > before.Discovered {
+			if ambiguous || !before.Known {
+				return "ambiguous"
+			}
 			return "dependency"
 		}
 		return ""
