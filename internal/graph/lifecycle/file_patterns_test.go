@@ -79,3 +79,22 @@ func TestConfiguredFileFixtures(t *testing.T) {
 		}
 	}
 }
+
+func TestRunnerSettingsBesideQuotedKeys(t *testing.T) {
+	const marked = `import pytest
+
+@pytest.mark.slow
+def test_schedule():
+    pass
+`
+	for _, key := range []string{`"os == 'abc'"`, `'path = "abc"'`, `"value \"x\" == name"`, `'os.name'.sub."nested = token"`} {
+		config := "[tool.report]\n" + key + " = [\n 'opt=quiet',\n]\n[tool.pytest.ini_options]\nmarkers = ['slow: cost=high']\n"
+		for _, tc := range []struct{ file, option string }{{"test_flow.py", ""}, {"manual.py", "python_files = ['manual.py']\n"}} {
+			scan, trees := scanOf(t, frameworks.Builtin(), map[string]string{"pyproject.toml": config + tc.option, tc.file: marked})
+			tests, open, err := scan.Discover(trees[0])
+			if err != nil || len(open) != 0 || len(tests) != 1 || !tests[0].Runs.Runs || len(tests[0].Gaps) != 0 || len(tests[0].Assumed) != 0 {
+				t.Fatalf("%s beside %s: tests %+v open %v error %v", tc.file, key, tests, open, err)
+			}
+		}
+	}
+}
