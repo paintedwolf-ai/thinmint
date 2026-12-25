@@ -31,7 +31,7 @@ type Scan struct {
 	support map[string][]byte
 
 	code      sync.Map // syntax node to test-code membership in this scan
-	shared    sync.Map // around hook to writes in the tests it runs
+	shared    sync.Map // shared hook body to writes in the tests it serves
 	wildcards sync.Map // module and provider name to its declaration lookup
 	mu        sync.Mutex
 	files     map[*syntax.Tree]*file

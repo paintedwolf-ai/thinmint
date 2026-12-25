@@ -399,14 +399,26 @@ func (e *engine) constructor(t *Test, f *found, s *scope, in *inputs, holds bool
 
 // SharedWrites includes the current test because it can run more than
 // once. Index the hook once rather than pairing its tests with one another.
-func (s *Scan) SharedWrites(h Hook) (map[resolve.Binding]bool, bool) {
-	writes, _ := s.shared.LoadOrStore(h.Around, sync.OnceValues(func() (map[resolve.Binding]bool, bool) {
-		t := h.Body.Tree()
+func (s *Scan) SharedWrites(h Hook, owner *syntax.Tree) (map[resolve.Binding]bool, bool) {
+	t := h.Body.Tree()
+	// A shared provider defined outside the discovery scope may serve
+	// other test files whose writes the index below does not cover.
+	if t != owner && (t.Surface().Rules.ImportPath.By != "directory" || path.Dir(t.Path()) != path.Dir(owner.Path())) {
+		return nil, false
+	}
+	writes, _ := s.shared.LoadOrStore(h.Body, sync.OnceValues(func() (map[resolve.Binding]bool, bool) {
 		files := []*syntax.Tree{t}
 		if t.Surface().Rules.ImportPath.By == "directory" {
 			files = s.sight(t).beside[path.Dir(t.Path())]
 		}
 		var bodies []syntax.Node
+		seen := map[syntax.Node]bool{h.Body: true}
+		include := func(body syntax.Node) {
+			if !seen[body] {
+				seen[body] = true
+				bodies = append(bodies, body)
+			}
+		}
 		for _, f := range files {
 			if t.Surface().Rules.ImportPath.TestOnly(t.Path()) && !f.Surface().Rules.ImportPath.TestOnly(f.Path()) {
 				continue
@@ -417,16 +429,50 @@ func (s *Scan) SharedWrites(h Hook) (map[resolve.Binding]bool, bool) {
 			}
 			for _, u := range open {
 				if !u.Settled() {
-					bodies = append(bodies, u.Declaration)
+					include(u.Declaration)
 				}
 			}
 			for _, test := range tests {
-				if slices.ContainsFunc(test.Before, func(b Hook) bool { return b.Around == h.Around }) {
-					bodies = append(bodies, test.Body)
-				}
+				test.afterSetup(h.Body, include)
 			}
 		}
 		return s.program.TestWrites(bodies)
 	}))
 	return writes.(func() (map[resolve.Binding]bool, bool))()
+}
+
+// afterSetup visits the code that a sibling can run after setup. A provider
+// may resolve its inputs differently in another test, so visit the input
+// graph once per test even when the provider body has already been included.
+func (t *Test) afterSetup(setup syntax.Node, include func(syntax.Node)) {
+	at := slices.IndexFunc(t.Before, func(h Hook) bool { return h.Body == setup })
+	if at < 0 {
+		return
+	}
+	seen := map[syntax.Node]bool{}
+	var inputs func([]Input)
+	inputs = func(list []Input) {
+		for _, in := range list {
+			if !in.Provider.Valid() || seen[in.Provider] {
+				continue
+			}
+			seen[in.Provider] = true
+			if body := callableOf(in.Provider).body(); body.Valid() {
+				include(body)
+			} else {
+				include(in.Provider)
+			}
+			inputs(in.Inputs)
+		}
+	}
+	include(t.Body)
+	inputs(t.Inputs)
+	for _, hooks := range [][]Hook{t.Before[at+1:], t.After} {
+		for _, hook := range hooks {
+			if hook.Body != setup {
+				include(hook.Body)
+				inputs(hook.Inputs)
+			}
+		}
+	}
 }
