@@ -144,14 +144,115 @@ func checkSharedContents(t *testing.T, src string, idle bool) {
 		"calc.py":      "def double(x):\n    return x * 2\n",
 		"test_calc.py": src,
 	})
-	if d := requireDiagnostic(t, rep, "test_target"); d.Checks != 1 || d.Skipped {
+	checkSetupReach(t, rep, "test_target", idle)
+}
+
+func checkSetupReach(t *testing.T, r *engine.Report, target string, unreachable bool) {
+	t.Helper()
+	if d := requireDiagnostic(t, r, target); d.Checks != 1 || d.Skipped {
 		t.Fatalf("target check was lost: %+v", d)
 	}
-	var ids []string
-	for _, f := range findingsForTest(rep, "test_target") {
-		ids = append(ids, f.Rule.ID)
+	if rules := rulesFor(r, target); slices.Contains(rules, "T409") != unreachable {
+		t.Errorf("%s: unreachable=%v, findings %v", target, unreachable, rules)
 	}
-	if slices.Contains(ids, "T409") != idle {
-		t.Errorf("T409: want idle=%v, findings=%v", idle, ids)
+}
+
+// Independent modules in one scan use the same global name and different setups.
+func TestModuleSetupWrites(t *testing.T) {
+	files := map[string]string{"calc.py": "def double(n): return n*2\n"}
+	cases := []struct {
+		name, hook, action string
+		unreachable        bool
+	}{
+		{"reader", "setup_module", "_ = ready", true},
+		{"writer", "setup_module", "global ready\n    ready = False", false},
+		{"shadow", "setup_module", "ready = False", true},
+		{"reset", "setup_function", "global ready\n    ready = False", true},
+	}
+	for _, tc := range cases {
+		files["test_"+tc.name+".py"] = fmt.Sprintf(`from calc import double
+ready = False
+
+def %s():
+    global ready
+    ready = True
+
+def test_change_%s():
+    %s
+    assert double(1) == 2
+
+def test_target_%s():
+    if ready:
+        return
+    assert double(2) == 4
+`, tc.hook, tc.name, tc.action, tc.name)
+	}
+	r := scanAllRules(t, files)
+	for _, tc := range cases {
+		checkSetupReach(t, r, "test_target_"+tc.name, tc.unreachable)
+	}
+}
+
+func TestSharedProviderGlobals(t *testing.T) {
+	const setup = `import pytest
+import state
+@pytest.fixture(scope="session", autouse=True)
+def prepare():
+    state.ready = True
+`
+	const (
+		read  = "_ = state.ready"
+		write = "state.ready = False"
+	)
+	for _, tc := range []struct {
+		name, where, teardown, provider, class string
+		unreachable                            bool
+	}{
+		{"read", "test_rows.py", read, read, read, true},
+		{"teardown", "test_rows.py", write, read, read, false},
+		{"provider", "test_rows.py", read, write, read, false},
+		{"class", "test_rows.py", read, read, write, false},
+		{"outside", "conftest.py", write, read, read, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{"calc.py": "def double(n): return n*2\n", "state.py": "ready = False\n", tc.where: setup}
+			files["test_rows.py"] += fmt.Sprintf(`from calc import double
+import state
+import pytest
+
+def teardown_function():
+    %s
+
+@pytest.fixture
+def closing():
+    yield 1
+    %s
+
+@pytest.fixture
+def amount(closing):
+    return closing
+
+def test_first(amount):
+    assert double(amount) == 2
+
+class TestGroup:
+    @classmethod
+    def teardown_class(cls):
+        %s
+
+    def test_in_class(self):
+        assert double(1) == 2
+
+def test_target():
+    if state.ready:
+        return
+    assert double(2) == 4
+`, tc.teardown, tc.provider, tc.class)
+			r := scanAllRules(t, files)
+			if r.Run.Tests != 3 {
+				t.Fatalf("tests: %+v", r.Run)
+			}
+			checkSetupReach(t, r, "test_target", tc.unreachable)
+		})
 	}
 }

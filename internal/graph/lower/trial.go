@@ -291,6 +291,7 @@ func (t *trial) level(before, after []lifecycle.Hook) {
 	for i, h := range before {
 		if !h.Around.Valid() {
 			t.hook(h, nil)
+			t.sharedGlobals(h)
 			if h.Shared && t.self != nil {
 				// A prior test could mutate values stored by class setup.
 				spread{&t.state}.loseInside(t.self, t.priorUse(h.Body), map[*graph.Value]bool{})
@@ -305,9 +306,7 @@ func (t *trial) level(before, after []lifecycle.Hook) {
 		after = outer
 		inner = func() {
 			in := &inside{at: h.Around, run: func(*graph.Value) *graph.Value {
-				if h.Shared && len(t.byFrame[t.globals]) != 0 {
-					t.sharedGlobals(h)
-				}
+				t.sharedGlobals(h)
 				t.level(before[i+1:], within)
 				return nil
 			}}
@@ -333,7 +332,10 @@ func (t *trial) level(before, after []lifecycle.Hook) {
 
 // sharedGlobals forgets values that an earlier run can change.
 func (t *trial) sharedGlobals(h lifecycle.Hook) {
-	changed, complete := t.scan.SharedWrites(h)
+	if !h.Shared || len(t.byFrame[t.globals]) == 0 {
+		return
+	}
+	changed, complete := t.scan.SharedWrites(h, t.Declaration.Tree())
 	var by *graph.Value
 	for _, s := range t.byFrame[t.globals] {
 		if !changed[s.name] && (complete || !t.canChange(s)) {
