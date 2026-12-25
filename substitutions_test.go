@@ -26,15 +26,8 @@ func TestWrite(t *testing.T){
  update(data)
  if !strings.Contains(data,"beta"){t.Fatal()}
 }`
-	scanRevisions(t, files, files)
-	p := bundledPlanForTests(t)
-	r307, err := engine.Scan(p, engine.Options{Workers: 2, Severity: "low", Rules: []string{"T307"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(r307.Run.Errors) > 0 {
-		t.Fatal(r307.Run.Errors)
-	}
+	stageFixture(t, nil, files)
+	r307 := scanCurrent(t, engine.Options{Workers: 2, Rules: []string{"T307"}})
 	t307Count := 0
 	for _, g := range r307.Groups {
 		for range g.Findings {
