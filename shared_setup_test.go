@@ -289,3 +289,34 @@ def test_query(db):
 		}
 	}
 }
+
+func TestSharedSetupAlsoRequested(t *testing.T) {
+	for _, action := range []string{"_ = state.ready", "state.ready = False"} {
+		for _, target := range []string{"", "prepare"} {
+			files := map[string]string{
+				"calc.py":  "def double(n): return n*2\n",
+				"state.py": "ready = False\n",
+				"test_rows.py": fmt.Sprintf(`import pytest
+import state
+from calc import double
+
+@pytest.fixture(scope="module", autouse=True)
+def prepare():
+    state.ready = True
+
+def test_first(prepare):
+    %s
+    assert double(1) == 2
+
+def test_target(%s):
+    if state.ready:
+        return
+    assert double(2) == 4
+`, action, target),
+			}
+			t.Run(action+"/"+target, func(t *testing.T) {
+				checkSetupReach(t, scanAllRules(t, files), "test_target", action == "_ = state.ready")
+			})
+		}
+	}
+}
