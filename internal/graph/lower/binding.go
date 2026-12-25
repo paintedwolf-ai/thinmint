@@ -391,10 +391,10 @@ func (b binder) write(target syntax.Node, object *graph.Value, name string, v *g
 		deps := slices.DeleteFunc([]*graph.Value{v, old}, func(x *graph.Value) bool { return x == nil })
 		v = b.keep(&graph.Value{Span: by.Span, Kind: "id", Raw: by.Raw, Type: by.Type, Unknown: true, ValueMutation: graph.ValueMutation{Was: old, PossibleWriter: by.Origin}, Deps: deps})
 	} else if v != nil && b.frame != nil && b.frame.function.Valid() && b.production(b.frame.function) {
-		// A scalar stored by production is an output even when it forwards
-		// the input unchanged. Collections must keep their aliases.
+		// Read a production store as an output, even if it forwards an
+		// input. A collection still leads to the same underlying storage.
 		switch v.Type {
-		case graph.TextType, graph.BoolType, graph.NumberType, graph.NullType, graph.BytesType:
+		case graph.TextType, graph.BoolType, graph.NumberType, graph.NullType, graph.BytesType, collectionKind:
 			stored := b.derived(target, "id", v)
 			b.represent(stored, v)
 			v = stored
