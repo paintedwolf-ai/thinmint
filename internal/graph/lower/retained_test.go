@@ -261,6 +261,33 @@ func TestNestedCollectionCopies(t *testing.T) {
 	}
 }
 
+func TestRetainedCollectionStorage(t *testing.T) {
+	for _, tc := range []struct{ imports, typ, literal, member, want string }{
+		{"import \"sort\"", "sort.IntSlice", "{1}", "[0]", maybe},
+		{"", "map[int]int", "{0:1}", "[0]", always},
+		{"", "[]int", "{1}", "[0]", always},
+		{"", "[1]int", "{1}", "[0]", never},
+		{"", "Entry", "{N:1}", ".N", never},
+	} {
+		for _, prior := range []string{"", "h" + tc.member + "=3\n"} {
+			store := "package store\n" + tc.imports + "\ntype Entry struct{ N int }\ntype Store struct{data " + tc.typ + "}\nfunc New(h " + tc.typ + ")*Store{return &Store{data:h}}\n"
+			body := "h:=" + tc.typ + tc.literal + "\n" + prior + "s:=New(h)\ns.Apply()\nif h" + tc.member + "==2{return}"
+			for _, action := range []struct{ operation, want string }{
+				{"_=s.data" + tc.member, never},
+				{"s.data" + tc.member + "=2", tc.want},
+			} {
+				g := lowerFiles(t, map[string]string{
+					"store.go":      store + "func(s *Store) Apply(){" + action.operation + "}",
+					"store_test.go": "package store\nimport \"testing\"\n" + tc.imports + "\nfunc TestApply(t *testing.T){\n" + body + "\n}",
+				}, "store_test.go")
+				if got := returned(g); got != action.want {
+					t.Errorf("%s returns %s, want %s:\n%s", action.operation, got, action.want, body)
+				}
+			}
+		}
+	}
+}
+
 func TestBoundStoreRetainsReceiver(t *testing.T) {
 	for _, tc := range []struct{ name, condition, want string }{
 		{"original", "items[0]==2", always},

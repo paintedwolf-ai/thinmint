@@ -350,33 +350,31 @@ func (w *knowledge) items(v *graph.Value) []*graph.Value {
 type storageKind uint8
 
 const (
-	unknownStorage storageKind = iota
+	noStorage storageKind = iota
+	unknownStorage
 	collectionStorage
 	recordStorage
 )
 
-func (w *knowledge) copiesStorage(storage storageKind) bool {
+// A call needs following when storage might be shared. Updating
+// another holder with certainty requires knowing that it is.
+func (w *knowledge) referenceCollection(v *graph.Value) verdict {
+	if v == nil || v.Kind != collectionKind && v.Kind != "id" {
+		return no
+	}
 	kind := language.Collection
-	if storage == recordStorage {
+	switch w.about[v].storage {
+	case noStorage:
+		return no
+	case unknownStorage:
+		return perhaps
+	case recordStorage:
 		kind = language.Record
 	}
-	return slices.Contains(w.rules.ValueCopies, kind)
-}
-
-// copied says that code which is given a literal gets one of its own.
-func (w *knowledge) copied(v *graph.Value) bool {
-	storage := w.about[v].storage
-	return v.Kind == collectionKind && storage != unknownStorage && w.copiesStorage(storage)
-}
-
-// A write renews the contents of a collection without changing how
-// another holder sees later writes.
-func (w *knowledge) referenceCollection(v *graph.Value) bool {
-	if v == nil {
-		return false
+	if slices.Contains(w.rules.ValueCopies, kind) {
+		return no
 	}
-	storage := w.about[v].storage
-	return storage != unknownStorage && (v.Kind == collectionKind || v.Kind == "id") && !w.copiesStorage(storage)
+	return yes
 }
 
 // The literal itself or its enclosing element type can establish what
@@ -567,7 +565,7 @@ func (w spread) carries(from, to, inside, became *graph.Value) {
 	put := func(member string, held *graph.Value) {
 		if held == inside {
 			// A bound method may still hold the earlier receiver.
-			if w.referenceCollection(became) {
+			if w.referenceCollection(became) == yes {
 				s := w.memberSlot(from, member)
 				if old := w.now.env.kept(s); old == inside || old == nil && s.written == 0 {
 					w.set(s, became)

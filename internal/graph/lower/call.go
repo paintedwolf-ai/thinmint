@@ -325,11 +325,11 @@ func (c call) needsMembers(s *summary) bool {
 
 // A temporary container can still hold a caller's mutable collection.
 func (c call) sharedInput(v *graph.Value, expanded bool) bool {
-	if !c.referenceCollection(v) {
+	if c.referenceCollection(v) == no {
 		return false
 	}
 	shared := func(x *graph.Value) bool {
-		return c.referenceCollection(x) && x.Name != "tuple" && c.held(c.now.env, x)
+		return c.referenceCollection(x) != no && x.Name != "tuple" && c.held(c.now.env, x)
 	}
 	return !expanded && shared(v) || slices.ContainsFunc((spread{&c.state}).inside([]*graph.Value{v}), shared)
 }
