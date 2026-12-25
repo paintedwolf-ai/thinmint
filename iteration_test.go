@@ -127,7 +127,7 @@ func TestLoopMappingControls(t *testing.T) {
 		src += "def test_" + name + "():\n for x in items():\n  " + code + "\n"
 	}
 	files := map[string]string{"test_neg.py": src}
-	scanRevisions(t, files, files)
+	stageFixture(t, nil, files)
 	r := scanCurrent(t, engine.Options{Rules: []string{"T309"}})
 	if r.Run.Tests != len(cases)+2 || len(r.Groups) > 0 {
 		for _, g := range r.Groups {
@@ -168,7 +168,7 @@ func TestIterationShapes(t *testing.T) {
 import "testing"
 func TestOne(t *testing.T){for _,k:=range keys(){if len(lookup(k))!=1{t.Fatal()}}}`,
 	}
-	scanRevisions(t, files, files)
+	stageFixture(t, nil, files)
 	r := scanCurrent(t, engine.Options{Rules: []string{"T309"}})
 	if len(r.Groups) != 2 {
 		t.Fatal(r.Groups)
@@ -206,7 +206,7 @@ func TestRange(t *testing.T){
  }
 }`,
 	}
-	scanRevisions(t, files, files)
+	stageFixture(t, nil, files)
 	r := scanCurrent(t, engine.Options{Rules: []string{"T309"}})
 	if len(r.Groups) != 1 {
 		t.Fatal(r.Groups)
@@ -347,7 +347,7 @@ func TestArgv(t *testing.T) {
 }
 `,
 	}
-	scanRevisions(t, files, files)
+	stageFixture(t, nil, files)
 	want := []string{"TestArgv", "TestResolvedEmpty", "test_argv", "test_resolved_empty"}
 	for _, workers := range []int{1, 6} {
 		r := scanCurrent(t, engine.Options{Rules: []string{"T621"}, Workers: workers})
@@ -397,7 +397,7 @@ def test_all_checkfree_loops():
         noop(y)
 `,
 	}
-	scanRevisions(t, files, files)
+	stageFixture(t, nil, files)
 	r := scanCurrent(t, engine.Options{Rules: []string{"T621"}})
 	if r.Run.Tests != 3 {
 		t.Fatalf("discovered %d tests, want 3", r.Run.Tests)
@@ -443,7 +443,7 @@ func TestEach(t *testing.T) {
  }
 }`,
 	}
-	scanRevisions(t, files, files)
+	stageFixture(t, nil, files)
 	r := scanCurrent(t, engine.Options{Rules: []string{"T309"}})
 	if len(r.Run.Errors) != 0 || r.Run.Tests != 4 || r.Run.Checks != 4 {
 		t.Fatalf("tests=%d checks=%d errors=%+v", r.Run.Tests, r.Run.Checks, r.Run.Errors)

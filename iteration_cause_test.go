@@ -88,7 +88,7 @@ func TestBreak(t *testing.T) {
 }
 `,
 	}
-	scanRevisions(t, files, files)
+	stageFixture(t, nil, files)
 	r := scanCurrent(t, engine.Options{Rules: []string{"T621"}})
 	if r.Run.Tests != 10 || r.Run.Checks != 18 || r.Run.Truncated != 0 {
 		t.Errorf("tests=%d checks=%d truncated=%d", r.Run.Tests, r.Run.Checks, r.Run.Truncated)
