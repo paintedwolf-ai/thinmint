@@ -13,6 +13,7 @@ import (
 // options is what a configuration file says, by section and name with a dot
 // between them.
 type options struct {
+	toml     bool
 	values   map[string]option
 	sections []string
 }
@@ -31,11 +32,11 @@ var (
 
 // readOptions reads a TOML or INI file. It is false if a line fits neither form.
 func readOptions(name string, data []byte) (options, bool) {
-	out := options{values: map[string]option{}}
+	out := options{values: map[string]option{}, toml: path.Ext(name) == ".toml"}
 	if !utf8.Valid(data) {
 		return out, false
 	}
-	toml, section, last := path.Ext(name) == ".toml", "", ""
+	toml, section, last := out.toml, "", ""
 	for _, line := range strings.Split(strings.TrimPrefix(string(data), "\ufeff"), "\n") {
 		text := strings.TrimSpace(line)
 		if last != "" && continues(out.values[last].text, line, toml) {
