@@ -55,7 +55,9 @@ func (e *engine) assemble(f *found) *Test {
 	}
 	// Providers are made in this order, and the first that takes one decides what it is made of.
 	hooks := e.unasked(t, f, reaching(scopes), in)
-	asked := e.asked(t, f, reaching(scopes), in)
+	for _, p := range e.asked(t, f, reaching(scopes), in) {
+		hooks.around(p)
+	}
 	t.Inputs = append(in.fields(), in.lazy()...)
 	for _, s := range scopes {
 		in.of(s.body, role{}, supplied) // a suite's own parameters have only rows
@@ -71,11 +73,6 @@ func (e *engine) assemble(f *found) *Test {
 	in.noRows = f.noRows
 	t.Inputs = append(t.Inputs, in.of(f.body, f.role, supplied)...)
 	in.noRows = false
-	for _, p := range asked {
-		if !fedBy(t.Inputs, p.body.node, map[syntax.Node]bool{}) { // it runs only once
-			hooks.around(p)
-		}
-	}
 	t.Before = slices.Concat(hooks.before[:]...)
 	t.After = slices.Concat(hooks.after[forTest], hooks.after[forScope])
 	for one := f; one != nil; one = one.parent { // a subtest runs only if its parent does

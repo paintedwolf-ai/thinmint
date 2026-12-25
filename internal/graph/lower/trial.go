@@ -289,22 +289,24 @@ func (t *trial) level(before, after []lifecycle.Hook) {
 	base := t.fork()
 	inner := func() { t.body() }
 	for i, h := range before {
-		if !h.Around.Valid() {
+		if !h.Around.Valid() && !h.Provider.Valid() {
 			t.hook(h, nil)
-			t.sharedGlobals(h)
-			if h.Shared && t.self != nil {
-				// A prior test could mutate values stored by class setup.
-				spread{&t.state}.loseInside(t.self, t.priorUse(h.Body), map[*graph.Value]bool{})
-			}
+			t.afterHook(h)
 			continue
 		}
-		at := slices.IndexFunc(after, func(a lifecycle.Hook) bool { return a.Around == h.Around })
 		within, outer := after, []lifecycle.Hook(nil)
-		if at >= 0 {
-			within, outer = after[:at], after[at+1:]
+		if h.Around.Valid() {
+			if at := slices.IndexFunc(after, func(a lifecycle.Hook) bool { return a.Around == h.Around }); at >= 0 {
+				within, outer = after[:at], after[at+1:]
+			}
 		}
 		after = outer
 		inner = func() {
+			if h.Provider.Valid() {
+				in := lifecycle.Input{Provider: h.Provider, Shared: h.Shared, Inputs: h.Inputs}
+				t.inputs([]lifecycle.Input{in}, func() { t.level(before[i+1:], within) })
+				return
+			}
 			in := &inside{at: h.Around, run: func(*graph.Value) *graph.Value {
 				t.sharedGlobals(h)
 				t.level(before[i+1:], within)
@@ -328,6 +330,14 @@ func (t *trial) level(before, after []lifecycle.Hook) {
 			t.in("cleanup", h.Body, false, func() { t.hook(h, nil) })
 		}
 	})
+}
+
+func (t *trial) afterHook(h lifecycle.Hook) {
+	t.sharedGlobals(h)
+	if h.Shared && t.self != nil {
+		// A prior test could mutate values stored by class setup.
+		spread{&t.state}.loseInside(t.self, t.priorUse(h.Body), map[*graph.Value]bool{})
+	}
 }
 
 // sharedGlobals forgets values that an earlier run can change.
@@ -455,6 +465,12 @@ func (t *trial) inputs(inputs []lifecycle.Input, rest func()) {
 		t.provider(in, func(v *graph.Value) *graph.Value {
 			if in.Shared {
 				v = t.usedBefore(v, in.Provider)
+				for _, h := range t.Before {
+					if h.Provider == fn {
+						t.afterHook(h)
+						break
+					}
+				}
 			}
 			t.given[in.Provider] = v
 			return next(v)
