@@ -334,7 +334,7 @@ func TestFileExclusionsAcrossEdits(t *testing.T) {
 			for _, path := range []string{"test_a.py", "test_b.py", "test_c.py", "test_d.py"} {
 				old[path], now[path] = tc.before, tc.after
 			}
-			r := scanRevisionExact(t, old, now, engine.Options{Base: "HEAD", Direct: true, Workers: 1})
+			r := scanRevisionExact(t, old, now, engine.Options{Base: "HEAD", Direct: true, Severity: "low", Workers: 1})
 			if r.Run.Tests != 0 || len(r.Run.Warnings) != 1 || len(r.Resolved) != 0 || len(r.Run.UnanalyzedPaths) != 0 {
 				t.Fatalf("expected one coverage warning without any resolution: %+v", r)
 			}
