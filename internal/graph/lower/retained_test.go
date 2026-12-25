@@ -185,6 +185,38 @@ def test_label():
 	}
 }
 
+func TestStoredCollectionReads(t *testing.T) {
+	for _, tc := range []struct{ field, argument, read string }{
+		{"{'names': [name]}", "name", "box.info['names'][0]"},
+		{"name", "local", "box.info['name']"},
+	} {
+		g := lowerFiles(t, map[string]string{
+			"box.py": "class Box:\n    def __init__(self, name, data):\n        self.info = " + tc.field + "\n        self.data = data\n",
+			"test_box.py": `from box import Box
+
+def test_info():
+    name = 'blue'
+    local = {'name': name}
+    data = [0]
+    box = Box(` + tc.argument + `, data)
+    actual = ` + tc.read + `
+    assert actual == name
+    assert actual == ` + tc.read + `
+`,
+		}, "test_box.py")
+		if len(g.Checks) != 2 || len(g.Checks[0].Operands) != 2 || len(g.Checks[1].Operands) != 2 {
+			t.Fatalf("%s: checks %+v", tc.read, g.Checks)
+		}
+		output, input := g.Checks[0].Operands[0], g.Checks[0].Operands[1]
+		if output == input || output.Unknown || output.Type != input.Type {
+			t.Errorf("%s: output %+v, input %p", tc.read, output, input)
+		}
+		if again := g.Checks[1].Operands; again[0] != output || again[1] != output {
+			t.Errorf("%s: read changed from %p to %p, %p", tc.read, output, again[0], again[1])
+		}
+	}
+}
+
 func TestWritesAfterCollectionAssignment(t *testing.T) {
 	for _, tc := range []struct{ kind, want string }{
 		{"[]int", always},
