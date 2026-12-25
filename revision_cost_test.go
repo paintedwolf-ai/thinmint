@@ -282,3 +282,27 @@ func TestChangedFileConvention(t *testing.T) {
 		})
 	}
 }
+
+func TestChangedFileConventionWithIndependentRunner(t *testing.T) {
+	files := func(pattern string) map[string]string {
+		return map[string]string{"pytest.ini": "[pytest]\npython_files = " + pattern + "\n", "check_both.py": `import unittest
+
+class Known(unittest.TestCase):
+    def test_independent(self):
+        self.assertEqual(1, 1)
+
+def test_new():
+    assert True
+`}
+	}
+	opts := engine.Options{Base: "HEAD", Rules: []string{"T405"}, Severity: "low", Diagnostics: true, Workers: 1}
+	before, after := files("test_*.py"), files("check_*.py")
+	included := scanRevisionExact(t, before, after, opts)
+	if len(included.Diagnostics) != 1 || included.Diagnostics[0].Test != "test_new" || included.Diagnostics[0].Change != "dependency" || !hasRule(included, "T405") {
+		t.Fatalf("expected only the newly matched declaration: %+v", included)
+	}
+	excluded := scanRevisionExact(t, after, before, opts)
+	if excluded.Run.Tests != 0 || len(excluded.Run.Warnings) != 1 || len(excluded.Run.UnanalyzedPaths) != 0 || len(excluded.Resolved) != 0 {
+		t.Fatalf("expected a known exclusion and no source edits: %+v", excluded)
+	}
+}
