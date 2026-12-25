@@ -24,10 +24,11 @@ type option struct {
 }
 
 var (
-	heading  = regexp.MustCompile(`^\[+([^\[\]]+)\]+\s*(?:[#;].*)?$`)
-	tomlText = regexp.MustCompile(`^(?:"([^"\\]*)"|'([^']*)')\s*(?:#.*)?$`)
-	remark   = regexp.MustCompile(`(?:^|\s)[#;].*$`)
-	quotes   = strings.NewReplacer(`"`, "", `'`, "", " ", "")
+	heading        = regexp.MustCompile(`^\[+([^\[\]]+)\]+\s*(?:[#;].*)?$`)
+	tomlAssignment = regexp.MustCompile(`^(?:[^="'#]|"(?:[^"\\]|\\.)*"|'[^']*')+=`)
+	tomlText       = regexp.MustCompile(`^(?:"([^"\\]*)"|'([^']*)')\s*(?:#.*)?$`)
+	remark         = regexp.MustCompile(`(?:^|\s)[#;].*$`)
+	quotes         = strings.NewReplacer(`"`, "", `'`, "", " ", "")
 )
 
 // readOptions reads a TOML or INI file. It is false if a line fits neither form.
@@ -55,7 +56,10 @@ func readOptions(name string, data []byte) (options, bool) {
 			continue
 		}
 		at := strings.IndexByte(text, '=')
-		if colon := strings.IndexByte(text, ':'); !toml && colon >= 0 && (at < 0 || colon < at) {
+		if toml {
+			// A quoted key may contain '=', and values may have more.
+			at = len(tomlAssignment.FindString(text)) - 1
+		} else if colon := strings.IndexByte(text, ':'); colon >= 0 && (at < 0 || colon < at) {
 			at = colon
 		}
 		if at <= 0 {
