@@ -886,9 +886,14 @@ func TestProviderNeededTwiceRunsOnce(t *testing.T) {
 		}
 	}
 	if made != 1 || len(x.Checks) != 3 {
-		t.Errorf("the provider ran %d times, and the test has %d checks, want 1 and 3", made, len(x.Checks))
+		t.Fatalf("the provider ran %d times, and the test has %d checks, want 1 and 3", made, len(x.Checks))
 	}
-	if c := x.Checks[2]; len(c.Operands) != 2 || c.Operands[0] != c.Operands[1] {
+	for i, line := range []int{6, 19, 8} {
+		if got := x.Checks[i].Line; got != line {
+			t.Errorf("check %d on line %d, want line %d in setup, test, teardown order", i, got, line)
+		}
+	}
+	if c := x.Checks[1]; len(c.Operands) != 2 || c.Operands[0] == nil || c.Operands[0] != c.Operands[1] {
 		t.Errorf("both sides are the value of one provider: %v", c.Operands)
 	}
 }
