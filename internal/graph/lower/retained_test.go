@@ -230,6 +230,37 @@ func TestWritesAfterCollectionAssignment(t *testing.T) {
 	}
 }
 
+func TestNestedCollectionCopies(t *testing.T) {
+	const rest = "type Config struct{ Port int }"
+	for _, tc := range []struct{ literal, field, copied string }{
+		{"[]Config{{Port:1}}", ".Port", maybe},
+		{"[]Config{Config{Port:1}}", ".Port", maybe},
+		{"[][1]int{{1}}", "[0]", maybe},
+		{"map[int]Config{0:{Port:1}}", ".Port", maybe},
+		{"[]external.Config{{Port:1}}", ".Port", maybe},
+		{"[]*Config{{Port:1}}", ".Port", always},
+		{"[][]int{{1}}", "[0]", always},
+		{"[]map[int]int{{0:1}}", "[0]", always},
+		{"map[int][]int{0:{1}}", "[0]", always},
+	} {
+		t.Run(tc.literal, func(t *testing.T) {
+			check := func(setup, write, read, want string) {
+				t.Helper()
+				write += tc.field
+				for _, changes := range []string{write + "=2", write + "=3\n" + write + "=2"} {
+					body := "rows:=" + tc.literal + "\n" + setup + changes + "\nif " + read + tc.field + "==2 {return}"
+					if got := returned(testOf(t, "go", body, rest)); got != want {
+						t.Errorf("returns %s, want %s:\n%s", got, want, body)
+					}
+				}
+			}
+			check("", "rows[0]", "rows[0]", always)
+			check("row:=rows[0]\n", "row", "rows[0]", tc.copied)
+			check("row:=rows[0]\nrows=nil\n", "row", "row", always)
+		})
+	}
+}
+
 func TestBoundStoreRetainsReceiver(t *testing.T) {
 	for _, tc := range []struct{ name, condition, want string }{
 		{"original", "items[0]==2", always},

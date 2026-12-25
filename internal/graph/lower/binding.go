@@ -405,7 +405,7 @@ func (b binder) write(target syntax.Node, object *graph.Value, name string, v *g
 }
 
 // sharedByValue reports whether object may be copied by value and is currently
-// held in more than one live slot. Writing a member of such an object leaves
+// held in more than one live place. Writing a member of such an object leaves
 // the member uncertain rather than mutating every copy certainly.
 func (w *state) sharedByValue(object *graph.Value) bool {
 	if len(w.rules.ValueCopies) == 0 {
@@ -420,6 +420,11 @@ func (w *state) sharedByValue(object *graph.Value) bool {
 			continue
 		}
 		if first == nil {
+			for _, outer := range w.containers[object] {
+				if w.isHeld(outer, map[*graph.Value]bool{}) {
+					return true
+				}
+			}
 			first = h.slot
 		} else if h.slot != first {
 			return true
