@@ -152,19 +152,19 @@ func (s *Scan) MatchesFileConvention(t *syntax.Tree) bool { return s.file(t).sel
 func (e *reader) namedForTests(t *syntax.Tree) (named, selected bool) {
 	for _, p := range e.provisions(t.Surface().Name) {
 		c := p.row.Convention
-		if c != nil && c.Files != nil && e.project.inConvention(t.Path(), p) == yes {
-			named = true
-			if c.FileOption != "" {
-				return true, true
-			}
+		if c == nil || c.Files == nil {
+			continue
 		}
+		match, known := e.project.candidate(t.Path(), p)
+		named = named || match && known
+		selected = selected || match && c.FileOption != ""
 	}
 	for _, tbl := range e.Set.Tables() {
 		if slices.Contains(tbl.Surfaces, t.Surface().Name) && tbl.Marks != nil && len(tbl.Marks.Files) > 0 && inFiles(t.Path(), tbl.Marks.Files) {
-			return true, false
+			return true, selected
 		}
 	}
-	return named, false
+	return named, selected
 }
 
 // Setting is an option in a configuration file that changes which declarations
