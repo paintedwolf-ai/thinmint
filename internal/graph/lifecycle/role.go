@@ -140,6 +140,11 @@ func (e *reader) roles(n syntax.Node, s *scope) []role {
 		if r.row.Convention == nil || !e.conforms(n, s, r, bases) {
 			continue
 		}
+		file := e.project.inConvention(n.Tree().Path(), r)
+		// In an uncertain project keep default candidates with an open role.
+		if file == no || file == unsettled && !inFiles(n.Tree().Path(), r.row.Convention.Files) {
+			continue
+		}
 		made := e.roleOf(r.Match, n, e.evidence(n, s, r, bases))
 		if name := r.row.Convention.Escape; name != "" {
 			prints, holds := escapes[name](n)
@@ -148,7 +153,7 @@ func (e *reader) roles(n syntax.Node, s *scope) []role {
 			}
 			made.prints, made.unproven = prints, holds == unsettled
 		}
-		made.unproven = made.unproven || made.unknownField("modifiers")
+		made.unproven = file == unsettled || made.unproven || made.unknownField("modifiers")
 		if len(bases) > 0 {
 			bound = append(bound, made)
 		} else {
@@ -292,10 +297,10 @@ func (e *reader) evidence(n syntax.Node, s *scope, r provision, bases []string) 
 	return resolve.Identity{}
 }
 
-// conforms reports whether a declaration meets every part of a convention.
+// conforms reports whether the declaration itself meets the convention.
 func (e *reader) conforms(n syntax.Node, s *scope, r provision, bases []string) bool {
 	c := r.row.Convention
-	return c.Fits(r.origin.Name, declaredName(n)) && standsAs(n, s, r, bases) && e.project.inConvention(n.Tree().Path(), r) == yes &&
+	return c.Fits(r.origin.Name, declaredName(n)) && standsAs(n, s, r, bases) &&
 		(c.Parameter == "" || e.takesOnly(n, c.Parameter)) &&
 		!slices.ContainsFunc(n.All(syntax.PartMembers), func(m syntax.Node) bool { return slices.Contains(c.Without, m.Name()) })
 }

@@ -72,7 +72,10 @@ func (o options) selects(file string, sections []string, name string, fallback a
 		found = true
 		var patterns []string
 		switch {
-		case v.fixed:
+		case !o.toml || v.fixed:
+			if strings.ContainsAny(v.text, "'\"\\#;") {
+				return unsettled
+			}
 			patterns = strings.Fields(v.text)
 		case globList.MatchString(v.text):
 			patterns = o.lines([]string{section}, name)
@@ -84,7 +87,10 @@ func (o options) selects(file string, sections []string, name string, fallback a
 		}
 		for _, pattern := range patterns {
 			if len(pattern) > 512 || !plainGlob.MatchString(pattern) || path.IsAbs(pattern) || path.Clean(pattern) != pattern || strings.HasPrefix(pattern, "../") {
-				return unsettled
+				if result != yes {
+					result = unsettled
+				}
+				continue
 			}
 			if matchesFile(pattern, file) {
 				result = yes

@@ -266,7 +266,7 @@ func TestChangedFileConvention(t *testing.T) {
 		{"direct", "test_*.py", "check_*.py", true, 0, 0, false},
 		{"both match", "check_*.py", "lib/*.py", false, 0, 0, false},
 		{"excluded", "check_*.py", "test_*.py", false, 0, 0, true},
-		{"undecided", "check_*.py", "check_*.py [ab].py", false, 0, 1, false},
+		{"undecided", "check_*.py", "[ab].py", false, 0, 1, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := scanRevisionExact(t, files(tc.before), files(tc.after), engine.Options{Base: "HEAD", Direct: tc.direct, Paths: []string{file}, Rules: []string{"T405"}, Severity: "low", Workers: 2, Diagnostics: true})
