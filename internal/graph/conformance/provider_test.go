@@ -2,7 +2,10 @@ package conformance_test
 
 import (
 	"fmt"
+	"slices"
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
 func TestProviderActivationPerRow(t *testing.T) {
@@ -99,5 +102,39 @@ def test_read():
 `))
 	if len(x.Checks) != 4 || x.Checks[0].Line != 6 || x.Checks[1].Line != 12 || x.Checks[2].Line != 16 || x.Checks[3].Line != 8 {
 		t.Errorf("want one setup and one cleanup around the automatic consumer and test: %v", x.Checks)
+	}
+}
+
+func TestProviderThatYieldsAtSeveralPlaces(t *testing.T) {
+	for _, tc := range []struct{ name, automatic, mark, param, value string }{
+		{"parameter", "False", "", "size", "size"},
+		{"automatic", "True", "", "", "state"},
+		{"named", "False", "@pytest.mark.usefixtures('size')", "", "state"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, split := range []bool{false, true} {
+				body := "    state = 1 if on() else 2\n    yield state"
+				if split {
+					body = "    if on():\n        state = 1\n        yield state\n        return\n    state = 2\n    yield state"
+				}
+				x := lowered(t, python(fmt.Sprintf(`import pytest
+from vendor import on
+state = 0
+
+@pytest.fixture(autouse=%s)
+def size():
+    global state
+%s
+
+%s
+def test_size(%s):
+    assert %s == 1
+`, tc.automatic, body, tc.mark, tc.param, tc.value)))
+				got := slices.ContainsFunc(x.Unknowns, func(u *graph.Unknown) bool { return u.Extent == graph.DeclarationExtent })
+				if got != split {
+					t.Errorf("split yields %t, declaration uncertainty %t: %v", split, got, x.Reasons)
+				}
+			}
+		})
 	}
 }
