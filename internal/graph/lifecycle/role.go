@@ -300,8 +300,7 @@ func (e *reader) evidence(n syntax.Node, s *scope, r provision, bases []string) 
 func (e *reader) conforms(n syntax.Node, s *scope, r provision, bases []string) bool {
 	c := r.row.Convention
 	return c.Fits(r.origin.Name, declaredName(n)) && standsAs(n, s, r, bases) &&
-		(c.Parameter == "" || e.takesOnly(n, c.Parameter)) &&
-		!slices.ContainsFunc(n.All(syntax.PartMembers), func(m syntax.Node) bool { return slices.Contains(c.Without, m.Name()) })
+		(c.Parameter == "" || e.takesOnly(n, c.Parameter))
 }
 
 func declaredName(n syntax.Node) string {
@@ -320,7 +319,11 @@ func standsAs(n syntax.Node, s *scope, r provision, bases []string) bool {
 	if in := enclosing(n); !in.Valid() || in.Kind() != syntax.Module && in.Kind() != syntax.Class || inFunctionBody(n) {
 		return false // no runner sees what a function declares inside
 	}
-	switch r.row.Convention.Kind {
+	c := r.row.Convention
+	if slices.ContainsFunc(n.All(syntax.PartMembers), func(m syntax.Node) bool { return slices.Contains(c.Without, m.Name()) }) {
+		return false
+	}
+	switch c.Kind {
 	case "class":
 		return n.Kind() == syntax.Class && (len(bases) == 0 || s.derives(bases))
 	case "field":
