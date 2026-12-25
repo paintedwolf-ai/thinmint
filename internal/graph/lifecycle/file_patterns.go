@@ -60,9 +60,11 @@ func (p *project) inConvention(file string, r provision) answer {
 	return result
 }
 
+const globText = `(?:"[^"\\\n]*"|'[^'\n]*')`
+
 var (
 	plainGlob = regexp.MustCompile(`^[-a-zA-Z0-9_./*?]+$`)
-	globList  = regexp.MustCompile(`(?s)^\[\s*(?:(?:"[^"\\]*"|'[^']*')\s*(?:,\s*(?:"[^"\\]*"|'[^']*')\s*)*,?\s*)?\]$`)
+	globList  = regexp.MustCompile(`^\[\s*(?:` + globText + `\s*,\s*)*(?:` + globText + `\s*)?\]$`)
 )
 
 func (o options) selects(file string, sections []string, name string, fallback answer) answer {
