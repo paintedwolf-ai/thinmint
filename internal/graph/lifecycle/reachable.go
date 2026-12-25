@@ -14,11 +14,6 @@ import (
 // before it conservatively assumes a test object can reach the place.
 const farthest = 200
 
-type fixtureConvention struct {
-	name string
-	spec *frameworks.Convention
-}
-
 // carrierIndex is built once per carriers search to avoid repeated whole-project
 // source scans per distinct spelling while tracking aliased imports via the
 // authoritative resolver.
@@ -35,7 +30,7 @@ type carriers struct {
 	surface     string
 	trees       []*syntax.Tree
 	values      []string // the names under which the runner supplies one
-	conventions []fixtureConvention
+	conventions []provision
 	loads       map[*syntax.Tree]bool
 	idx         *carrierIndex
 	places      *places
@@ -52,7 +47,7 @@ func newCarriers(p *project, by *frameworks.MarkReaders, surface string, trees [
 			c.values = append(c.values, m.From[0].Name)
 		}
 		if row.Convention != nil && row.Through == "parameter" && row.Matched == "name" {
-			c.conventions = append(c.conventions, fixtureConvention{name: m.From[0].Name, spec: row.Convention})
+			c.conventions = append(c.conventions, provision{m, m.From[0], row})
 		}
 	}
 	return c
@@ -157,10 +152,10 @@ func (c *carriers) receivesFixtures(fn syntax.Node) bool {
 	}
 	in := enclosing(fn)
 	for _, conv := range c.conventions {
-		if !conv.spec.Fits(conv.name, fn.Name()) || !inFiles(fn.Tree().Path(), conv.spec.Files) {
+		if !conv.row.Convention.Fits(conv.origin.Name, fn.Name()) || c.inConvention(fn.Tree().Path(), conv) == no {
 			continue
 		}
-		switch conv.spec.Kind {
+		switch conv.row.Convention.Kind {
 		case "function":
 			if in.Valid() && in.Kind() == syntax.Module {
 				return true

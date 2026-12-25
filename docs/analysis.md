@@ -7,6 +7,7 @@
 3. [The compiler](../internal/query) reads YAML and JSON modules into one typed plan. It resolves named predicate calls and validates selectors against the [registry](../internal/engine/registry.go). The generic evaluator uses three truth values and bounded quantification.
 4. [The analysis engine](../internal/engine) supplies facts about the test graph and revision pairs. A positive proof can provide source spans, a feasible path or a replayed alternative result. Reports group evidence by declaration. Order is independent of worker scheduling.
 
+Pytest discovery respects a plain `python_files` override in tracked runner settings. A relative pattern with a directory matches a path suffix, and other patterns match basenames. The supported subset includes `*` and `?` in whitespace-separated words or a TOML string list. A competing or unsupported list leaves candidate declarations unresolved. Selecting a path in thinmint narrows the report without overriding runner discovery. Under `--changed`, newly included tests in unchanged files are dependencies. Exclusions produce a warning. Neither applies under `--direct`.
 ## Supported surfaces
 
 <!-- BEGIN GENERATED: thinmint languages --format markdown -->

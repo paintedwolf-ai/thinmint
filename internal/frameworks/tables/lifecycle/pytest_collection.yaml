@@ -22,21 +22,21 @@ names:
   test function:
     registers: test
     by: convention
-    convention: {prefix: test, kind: function, files: ["test_*.py", "*_test.py"], configured: [python_functions, python_files]}
+    convention: {prefix: test, kind: function, files: ["test_*.py", "*_test.py"], file_option: python_files, configured: [python_functions]}
     through: parameter
     matched: name
     searched: [class, file, conftest.py]
   test method:
     registers: test
     by: convention
-    convention: {prefix: test, kind: member}
+    convention: {prefix: test, kind: member, files: ["test_*.py", "*_test.py"], file_option: python_files}
     through: parameter
     matched: name
     searched: [class, file, conftest.py]
   Test:
     registers: suite
     by: convention
-    convention: {prefix: Test, kind: class, files: ["test_*.py", "*_test.py"], without: [__init__, __new__], configured: [python_classes]}
+    convention: {prefix: Test, kind: class, files: ["test_*.py", "*_test.py"], file_option: python_files, without: [__init__, __new__], configured: [python_classes]}
     instance: test
   __test__: {by: convention, convention: {kind: field}, modifies: [skip], skip_when: "false", condition: assigned}
   pytestmark: {by: convention, convention: {kind: field}, modifies: [tag]}

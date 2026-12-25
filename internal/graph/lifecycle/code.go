@@ -145,10 +145,14 @@ func (e *engine) prepares(t *syntax.Tree) []syntax.Node {
 	return out
 }
 
+// NamedForTests reports whether a runner selects the filename, independent
+// of the declarations in it.
+func (s *Scan) NamedForTests(t *syntax.Tree) bool { return s.file(t).named }
+
 // namedForTests reports whether a runner reads a file because of its name.
 func (e *reader) namedForTests(t *syntax.Tree) bool {
 	if slices.ContainsFunc(e.provisions(t.Surface().Name), func(p provision) bool {
-		return p.row.Convention != nil && p.row.Convention.Files != nil && inFiles(t.Path(), p.row.Convention.Files)
+		return p.row.Convention != nil && p.row.Convention.Files != nil && e.project.inConvention(t.Path(), p) == yes
 	}) {
 		return true
 	}
