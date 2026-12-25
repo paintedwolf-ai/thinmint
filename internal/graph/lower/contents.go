@@ -350,7 +350,8 @@ func (w *knowledge) items(v *graph.Value) []*graph.Value {
 type storageKind uint8
 
 const (
-	collectionStorage storageKind = iota + 1
+	unknownStorage storageKind = iota
+	collectionStorage
 	recordStorage
 )
 
@@ -364,7 +365,8 @@ func (w *knowledge) copiesStorage(storage storageKind) bool {
 
 // copied says that code which is given a literal gets one of its own.
 func (w *knowledge) copied(v *graph.Value) bool {
-	return v.Kind == collectionKind && w.copiesStorage(w.about[v].storage)
+	storage := w.about[v].storage
+	return v.Kind == collectionKind && storage != unknownStorage && w.copiesStorage(storage)
 }
 
 // A write renews the contents of a collection without changing how
@@ -374,28 +376,60 @@ func (w *knowledge) referenceCollection(v *graph.Value) bool {
 		return false
 	}
 	storage := w.about[v].storage
-	return (v.Kind == collectionKind || v.Kind == "id" && storage != 0) && !w.copiesStorage(storage)
+	return storage != unknownStorage && (v.Kind == collectionKind || v.Kind == "id") && !w.copiesStorage(storage)
 }
 
-// A structure or fixed-length array owns its parts.
+// The literal itself or its enclosing element type can establish what
+// gets copied. An unresolved type is not evidence of shared storage.
 func (w *state) storageOf(n syntax.Node) storageKind {
-	if n.Attr(syntax.AttrForm) == "record" {
+	form := n.Attr(syntax.AttrForm)
+	if form == "record" {
 		return recordStorage
 	}
-	t := w.unnamed(n.One(syntax.PartType))
+	t := n.One(syntax.PartType)
 	if !t.Valid() {
+		if form != "" || len(w.rules.ValueCopies) == 0 {
+			return collectionStorage
+		}
+		t = w.enclosingElement(n)
+	}
+	t = w.unnamed(t)
+	if !t.Valid() {
+		return unknownStorage
+	}
+	switch t.Attr(syntax.AttrForm) {
+	case "array", "record":
+		return recordStorage
+	case "list", "map", "pointer":
 		return collectionStorage
 	}
-	if t.Attr(syntax.AttrForm) == "array" {
-		return recordStorage
-	}
-	if n.Attr(syntax.AttrForm) == "" && t.One(syntax.PartName).Valid() {
-		id := w.Identity(t.One(syntax.PartName))
-		if id.Decl.Valid() && id.Decl.Kind() == syntax.Class && id.Decl.Attr(syntax.AttrForm) == "class" {
+	if name := t.One(syntax.PartName); name.Valid() {
+		id := w.Identity(name)
+		if id.Outcome == resolve.Definite && id.Decl.Valid() && id.Decl.Kind() == syntax.Class && id.Decl.Attr(syntax.AttrForm) == "class" {
 			return recordStorage
 		}
 	}
-	return collectionStorage
+	return unknownStorage
+}
+
+func (w *state) enclosingElement(n syntax.Node) syntax.Node {
+	p := n.Parent()
+	if p.Valid() && p.Kind() == syntax.Entry && p.One(syntax.PartValue) == n {
+		p = p.Parent()
+	}
+	if p.Valid() && p.Kind() == syntax.Collection {
+		if t := w.unnamed(p.One(syntax.PartType)); t.Valid() {
+			switch t.Attr(syntax.AttrForm) {
+			case "list", "array":
+				return t.One(syntax.PartArguments)
+			case "map":
+				if args := t.All(syntax.PartArguments); len(args) == 2 {
+					return args[1]
+				}
+			}
+		}
+	}
+	return syntax.Node{}
 }
 
 // madeOf is the class that a literal states, if it is in the tree.
@@ -508,9 +542,6 @@ func (w spread) stale(v, by *graph.Value, kept keptBy, inside, became *graph.Val
 	places, known := w.placed(v, by), w.about[v]
 	out := w.keep(&graph.Value{Span: v.Span, Kind: "id", Raw: v.Raw, Type: v.Type, Unknown: true, ValueMutation: graph.ValueMutation{PossibleWriter: by.Origin}, Deps: []*graph.Value{by, v}})
 	next := about{instance: known.instance, failure: known.failure, from: known.from, storage: known.storage}
-	if v.Kind == collectionKind && next.storage == 0 {
-		next.storage = collectionStorage // collected variadic arguments
-	}
 	if kept == elements || known.storage == recordStorage && known.sized != nil { // an array keeps its length
 		least, most := w.size(v)
 		next.sized = &extents{least, most}
