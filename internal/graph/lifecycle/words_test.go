@@ -197,6 +197,7 @@ var parts = []struct {
 	{wordBases["test by convention"], "convention", values{"kind": "function"}, values{"kind": "field"}},
 	{wordBases["test by convention"], "convention", values{"kind": "member"}, values{"kind": "function"}},
 	{wordBases["test by convention"], "convention", values{"kind": "function"}, values{"files": []string{"b.py"}}},
+	{wordBases["test by convention"], "convention", values{"kind": "function", "files": []string{"b.py"}}, values{"file_option": "cases"}},
 	{wordBases["test by convention"], "convention", values{"kind": "function"}, values{"parameter": "handle"}},
 	{wordBases["test by convention"], "convention", values{"kind": "function"}, values{"escape": "go_example_output"}},
 	{values{"registers": "suite", "by": "convention", "instance": "test"}, "convention", values{"kind": "class", "prefix": "Loo"}, values{"without": []string{"nine"}}},
@@ -226,7 +227,7 @@ var parts = []struct {
 var wordFiles = map[string]string{
 	"conftest.py": "def f(item):\n    return item.marked('slow')\n",
 	"helper.py":   "import plugin\n\ndef typed(x: plugin.Case):\n    return x.asked('slow')\n\ndef later(y):\n    return y.asked('slow')\n",
-	"setup.cfg":   "[tool]\nopts = -m slow\nmode = on\nmarks =\n  slow(why): takes long\n",
+	"setup.cfg":   "[tool]\ncases = a.py\nopts = -m slow\nmode = on\nmarks =\n  slow(why): takes long\n",
 }
 
 // said are words that say what holds without them too.
