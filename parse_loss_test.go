@@ -32,18 +32,18 @@ func bundledPlanForTests(t *testing.T) *query.Plan {
 // report with per-declaration diagnostics. One and six workers must agree.
 func lossScan(t *testing.T, base, working map[string]string) *engine.Report {
 	t.Helper()
-	if base == nil {
-		base = map[string]string{"README": "fixture\n"}
-	}
-	scanRevisions(t, base, working)
+	id := stageFixture(t, base, working)
 	p := bundledPlanForTests(t)
 	var reports []*engine.Report
 	for _, workers := range []int{1, 6} {
 		o := engine.Options{Diagnostics: true, Severity: "low", Workers: workers}
-		if base["README"] == "" {
+		if base != nil {
 			o.Base = "HEAD"
 		}
 		r := mustScan(t, p, o)
+		if r.Run.Base != id {
+			t.Fatalf("wrong source revision %q, expected %q", r.Run.Base, id)
+		}
 		reports = append(reports, r)
 	}
 	if !reflect.DeepEqual(reports[0].Groups, reports[1].Groups) || !reflect.DeepEqual(reports[0].Diagnostics, reports[1].Diagnostics) || !reflect.DeepEqual(reports[0].Run, reports[1].Run) {
