@@ -1790,6 +1790,12 @@ ask for it. `asks` on an annotation holds the names of providers that the test n
 without a parameter for them, as pytest's `usefixtures` does. They are looked for in the
 same way. If a name is not constant, the setup is unknown.
 
+Within one test row, a parameter provider runs once even when it also runs
+automatically or by annotation. All consumers use the same result before its
+cleanup. When several yield sites can hand control to the test, the declaration
+is unresolved. The sites can differ in both their values and setup effects,
+even if the test never asks for the value.
+
 An output call writes a message. A comparison used to decide whether to
 write has a consumer. Neither the call nor a capture fixture establishes an
 assertion. A check of the captured result and the expected output of a Go
