@@ -146,26 +146,35 @@ func (e *engine) prepares(t *syntax.Tree) []syntax.Node {
 	return out
 }
 
-// MatchesFileConvention distinguishes configurable collection from other
-// reasons to read a file, such as its role as a hook module.
-func (s *Scan) MatchesFileConvention(t *syntax.Tree) bool { return s.file(t).selected }
+// FileConvention separates configurable collection from other reasons to
+// read a file. An uncertain pattern may leave a file neither selected nor excluded.
+func (s *Scan) FileConvention(t *syntax.Tree) (selected, excluded bool) {
+	f := s.file(t)
+	return f.selected, f.excluded
+}
 
-func (e *reader) namedForTests(t *syntax.Tree) (named, selected bool) {
+func (e *reader) classifyPath(t *syntax.Tree, f *file) {
+	var configured, possible bool
 	for _, p := range e.provisions(t.Surface().Name) {
 		c := p.row.Convention
 		if c == nil || c.Files == nil {
 			continue
 		}
 		match, known := e.project.candidate(t.Path(), p)
-		named = named || match && known
-		selected = selected || match && c.FileOption != ""
-	}
-	for _, tbl := range e.Set.Tables() {
-		if slices.Contains(tbl.Surfaces, t.Surface().Name) && tbl.Marks != nil && len(tbl.Marks.Files) > 0 && inFiles(t.Path(), tbl.Marks.Files) {
-			return true, selected
+		f.named = f.named || match && known
+		if c.FileOption != "" {
+			configured = true
+			possible = possible || match || !known
+			f.selected = f.selected || match
 		}
 	}
-	return named, selected
+	f.excluded = configured && !possible
+	for _, tbl := range e.Set.Tables() {
+		if slices.Contains(tbl.Surfaces, t.Surface().Name) && tbl.Marks != nil && len(tbl.Marks.Files) > 0 && inFiles(t.Path(), tbl.Marks.Files) {
+			f.named = true
+			return
+		}
+	}
 }
 
 // Setting is an option in a configuration file that changes which declarations
