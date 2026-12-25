@@ -98,6 +98,14 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) {
 			addUnanalyzed(Unanalyzed{Path: path, Reason: s.unparsed[path]})
 		}
 	}
+	if old != nil && !o.Direct {
+		for _, path := range slices.Sorted(maps.Keys(s.selected)) {
+			before, after := old.code[path], s.code[path]
+			if s.selected[path] && before.Named && after.Known && !after.Named && before.Discovered > after.Discovered && s.unchanged(old, path) {
+				run.Warnings = append(run.Warnings, fmt.Sprintf("%s: the runner file settings now exclude %d previously discovered tests", path, before.Discovered-after.Discovered))
+			}
+		}
+	}
 	for _, u := range s.mayHoldTests(old) {
 		switch {
 		case seen[u.Path]:

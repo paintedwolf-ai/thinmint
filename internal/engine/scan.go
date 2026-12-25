@@ -688,6 +688,10 @@ func changeReason(a, b *snapshot, old, t *graph.Test, ambiguous bool) string {
 	unread := a.bad[t.Path] || b.bad[t.Path]
 	switch {
 	case old == nil && !fileChanged:
+		before, after := a.code[t.Path], b.code[t.Path]
+		if !ambiguous && before.Known && !before.Named && after.Named && after.Discovered > before.Discovered {
+			return "dependency"
+		}
 		return ""
 	case old == nil && (ambiguous || unread):
 		return "ambiguous"

@@ -174,15 +174,11 @@ func (p *project) givenIn(dir string, files []frameworks.SettingsFile, by map[st
 func (p *project) settingsIn(dir string, files []frameworks.SettingsFile) (set options, sections []string, counts bool) {
 	for _, f := range files {
 		name := path.Join(dir, f.File)
-		data, ok := p.scan.support[name]
+		set, ok := p.scan.settings[name]
 		if !ok {
 			continue
 		}
-		if data == nil {
-			return options{}, nil, true
-		}
-		set, ok := readOptions(name, data)
-		if !ok {
+		if set.values == nil {
 			return options{}, nil, true
 		}
 		if !f.Needed || slices.ContainsFunc(f.Sections, set.has) {
@@ -196,11 +192,9 @@ func (p *project) settingsIn(dir string, files []frameworks.SettingsFile) (set o
 // understood. What they may set stays unknown.
 func (s *Scan) UnreadSettings() []string {
 	var out []string
-	for name, data := range s.support {
-		if data != nil && s.set.Configures(name) {
-			if _, ok := readOptions(name, data); !ok {
-				out = append(out, name)
-			}
+	for name, set := range s.settings {
+		if set.values == nil && s.support[name] != nil {
+			out = append(out, name)
 		}
 	}
 	slices.Sort(out)

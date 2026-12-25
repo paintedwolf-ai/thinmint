@@ -250,3 +250,35 @@ def test_store():
 		})
 	}
 }
+
+func TestChangedFileConvention(t *testing.T) {
+	const file = "lib/check_logic.py"
+	files := func(pattern string) map[string]string {
+		return map[string]string{"pytest.ini": "[pytest]\npython_files = " + pattern + "\n", file: "def test_works():\n    assert True\n", "lib/test_elsewhere.py": "def test_other():\n    assert True\n"}
+	}
+	for _, tc := range []struct {
+		name, before, after string
+		direct              bool
+		tests, unread       int
+		excluded            bool
+	}{
+		{"enrolled", "test_*.py", "check_*.py", false, 1, 0, false},
+		{"direct", "test_*.py", "check_*.py", true, 0, 0, false},
+		{"both match", "check_*.py", "lib/*.py", false, 0, 0, false},
+		{"excluded", "check_*.py", "test_*.py", false, 0, 0, true},
+		{"undecided", "check_*.py", "check_*.py [ab].py", false, 0, 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := scanRevisionExact(t, files(tc.before), files(tc.after), engine.Options{Base: "HEAD", Direct: tc.direct, Paths: []string{file}, Rules: []string{"T405"}, Severity: "low", Workers: 2, Diagnostics: true})
+			if len(r.Run.Errors) != 0 || r.Run.Tests != tc.tests || len(r.Run.UnanalyzedPaths) != tc.unread || len(r.Diagnostics) != tc.tests || len(r.Groups) != tc.tests || len(r.Resolved) != 0 {
+				t.Fatalf("unexpected selection: %+v groups %+v", r.Run, r.Groups)
+			}
+			if tc.excluded && len(r.Run.Warnings) == 0 {
+				t.Fatal("silent loss of discovery")
+			}
+			if tc.tests > 0 && (r.Groups[0].Test != "test_works" || r.Groups[0].Change != "dependency" || !hasRule(r, "T405")) {
+				t.Fatalf("expected newly collected constant check: %+v", r.Groups)
+			}
+		})
+	}
+}

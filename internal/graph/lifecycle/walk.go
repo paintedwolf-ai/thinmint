@@ -58,7 +58,9 @@ func (e *engine) walkBranch(n syntax.Node, p place) {
 func (e *engine) walkClass(n syntax.Node, p place) {
 	s := e.class(n, p.scope)
 	if !inFunctionBody(n) {
-		e.mayRegister(n, e.roles(n, s))
+		if !e.mayRegister(n, e.roles(n, s)) && s.suite.row == nil {
+			e.supposed(n, s)
+		}
 	}
 	inside := place{scope: s, mark: p.mark, parent: p.parent, provisional: p.provisional, direct: true}
 	for _, c := range s.family() {
@@ -184,12 +186,18 @@ func (e *engine) isPropertyAccessor(at syntax.Node) bool {
 func (e *engine) supposed(n syntax.Node, s *scope) bool {
 	for _, r := range e.provisions(surface(n)) {
 		c := r.row.Convention
-		if c == nil || r.row.Registers != "test" || !c.Fits(r.origin.Name, declaredName(n)) || !inFiles(n.Tree().Path(), c.Files) {
+		if c == nil || (r.row.Registers != "test" && r.row.Registers != "suite") || !c.Fits(r.origin.Name, declaredName(n)) {
+			continue
+		}
+		files := e.project.inConvention(n.Tree().Path(), r)
+		if files == no {
 			continue
 		}
 		bases := boundBases(r.origin.Bind)
 		at, missing := syntax.Node{}, resolve.Identity{}
 		switch {
+		case files == unsettled && standsAs(n, s, r, bases):
+			at, missing = n, resolve.Identity{Outcome: resolve.Unknown, Reason: "runner file selection is uncertain: " + c.FileOption}
 		case c.Kind == "member" && len(bases) > 0 && s.kind == inClass && enclosing(n).Kind() == syntax.Class && !s.derives(bases):
 			if i := slices.IndexFunc(s.family(), func(c *scope) bool { return c.unread.At.Valid() }); i >= 0 {
 				at, missing = s.family()[i].unread.At, s.family()[i].unread.Identity
