@@ -79,7 +79,7 @@ A path that neither exists nor is tracked, or that lies outside the repository, 
 
 ### Selected declarations
 
-Pytest’s `python_files` replaces the default filename patterns for functions and classes. A relative pattern containing a slash matches a path suffix. Other patterns match basenames. Use plain whitespace-separated words or a TOML string list with `*` and `?`. For an unsupported or competing setting, thinmint keeps default candidates unresolved and reports other possible tests. Naming a file on the command line narrows the report without overriding discovery.
+Pytest's `python_files` replaces the default filename patterns for functions and classes. A relative pattern containing a slash matches a path suffix. Other patterns match basenames. Use plain whitespace-separated words or a TOML string list. The matcher handles up to 128 patterns of up to 512 bytes each, using ASCII letters, digits, `_`, `-`, `.`, `/`, `*` and `?`. One matching pattern suffices if the word boundaries are clear. When selection is uncertain, thinmint keeps default candidates unresolved and reports other possible tests. Naming a file on the command line narrows the report without overriding discovery. A settings change that excludes previously analyzed tests in an unchanged file produces a warning under `--changed` unless `--direct` is set.
 
 [Selection](../internal/engine/scan.go) assigns one reason per declaration in the order below. With a base revision, `--direct` keeps only added and modified declarations and warns about ambiguous ones it leaves out.
 
@@ -87,7 +87,7 @@ Pytest’s `python_files` replaces the default filename patterns for functions a
 | --- | --- |
 | moved | A unique, byte-identical whole file moved and its original path disappeared, or two files exchanged contents. An unchanged declaration that moved to another class or suite in its file also counts. |
 | modified | A paired declaration changed bytes or skip state. Python decorators participate. Formatting edits inside a declaration count. |
-| ambiguous | Duplicate names, ambiguous file moves, a same-named test in a deleted file parse loss or uncertain base file selection prevent reliable pairing of an unmatched declaration. |
+| ambiguous | Duplicate names, ambiguous file moves, a same-named test in a deleted file, parse loss or uncertain base file selection prevent reliable pairing of an unmatched declaration. |
 | added | No corresponding base declaration was identified. A rename can appear as an addition. |
 | dependency | A recognized dependency changed, including runner settings that newly select an unchanged file. Resolution is file-level, so this is a review lead. |
 | file-only | Shared file context such as imports, fixtures or surrounding setup changed, or an unreadable file makes exclusion unsafe. |
