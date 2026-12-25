@@ -266,6 +266,7 @@ func TestChangedFileConvention(t *testing.T) {
 		{"direct", "test_*.py", "check_*.py", true, 0, 0, false},
 		{"both match", "check_*.py", "lib/*.py", false, 0, 0, false},
 		{"excluded", "check_*.py", "test_*.py", false, 0, 0, true},
+		{"direct exclusion", "check_*.py", "test_*.py", true, 0, 0, true},
 		{"undecided", "check_*.py", "[ab].py", false, 0, 1, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -317,11 +318,44 @@ func TestExcludingAnUncertainFile(t *testing.T) {
 	}
 }
 
+func TestFileExclusionsAcrossEdits(t *testing.T) {
+	const source = "def test_sum():\n    assert True\n"
+	const other = "class TestData:\n    def __init__(self, n): self.n = n\n"
+	for _, tc := range []struct {
+		name, before, after string
+	}{
+		{"open ancestor", "from vendor import Parent\nclass Other(Parent):\n    def test_extra(self): pass\n" + source, source},
+		{"concurrent edit", source, source + "# explanation\n"},
+		{"unrelated class", other + source, other + source},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			old := map[string]string{"pytest.ini": "[pytest]\npython_files = 'test_*.py'\n"}
+			now := map[string]string{"pytest.ini": "[pytest]\npython_files = check_*.py\n"}
+			for _, path := range []string{"test_a.py", "test_b.py", "test_c.py", "test_d.py"} {
+				old[path], now[path] = tc.before, tc.after
+			}
+			r := scanRevisionExact(t, old, now, engine.Options{Base: "HEAD", Direct: true, Workers: 1})
+			if r.Run.Tests != 0 || len(r.Run.Warnings) != 1 || len(r.Resolved) != 0 || len(r.Run.UnanalyzedPaths) != 0 {
+				t.Fatalf("expected one coverage warning without any resolution: %+v", r)
+			}
+		})
+	}
+}
+
 func TestGateRunnerFileTransition(t *testing.T) {
 	t.Parallel()
 	bin := buildThinmintBinary(t)
 	const source = "def test_ready():\n    assert True\n"
 	const config = "[pytest]\npython_files = "
+	t.Run("direct coverage", func(t *testing.T) {
+		repo, rules := gateRepository(t, map[string]string{"pytest.ini": config + "test*.py\n", "test_old.py": source, "check_new.py": "def test_added():\n    assert True\n"})
+		writeGateFiles(t, repo, map[string]string{"pytest.ini": config + "check*.py\n"})
+		exit, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--direct", "--gate", "--rules-file", rules, "--format", "json")
+		r := decodeGateReport(t, out)
+		if exit != 0 || r.Run.Tests != 0 || len(r.Groups) != 0 || len(r.Resolved) != 0 || len(r.Run.Warnings) != 1 {
+			t.Fatalf("expected coverage warning only, gate %d (%s): %+v", exit, stderr, r)
+		}
+	})
 	for _, tc := range []struct {
 		name, file, before string
 		exit               int

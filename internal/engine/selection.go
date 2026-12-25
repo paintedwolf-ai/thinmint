@@ -98,15 +98,19 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) {
 			addUnanalyzed(Unanalyzed{Path: path, Reason: s.unparsed[path]})
 		}
 	}
-	if old != nil && !o.Direct {
-		for _, path := range slices.Sorted(maps.Keys(s.selected)) {
+	// A loss of discovery affects coverage even for a direct-only scan.
+	// A concurrent source edit can also change the number of tests.
+	if old != nil {
+		var excluded []string
+		for path := range s.selected {
 			before, after := old.code[path], s.code[path]
-			if !before.Known || !after.Known || !before.Convention || after.Convention {
-				continue
+			if before.Convention && !after.Convention && after.Known && before.Discovered > after.Discovered {
+				excluded = append(excluded, path)
 			}
-			if before.Discovered > after.Discovered && s.unchanged(old, path) {
-				run.Warnings = append(run.Warnings, fmt.Sprintf("%s: tests previously analyzed but now excluded by runner file settings: %d", path, before.Discovered-after.Discovered))
-			}
+		}
+		if n := len(excluded); n > 0 {
+			slices.Sort(excluded)
+			run.Warnings = append(run.Warnings, fmt.Sprintf("files with fewer tests discovered and no longer matched by runner file settings: %d (%s)", n, strings.Join(excluded[:min(n, 3)], ", ")))
 		}
 	}
 	for _, u := range s.mayHoldTests(old) {

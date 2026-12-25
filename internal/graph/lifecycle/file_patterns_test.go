@@ -98,3 +98,14 @@ def test_schedule():
 		}
 	}
 }
+
+func TestFileUncertaintyRespectsClassExclusions(t *testing.T) {
+	for _, method := range []string{"__init__", "initialize"} {
+		source := "class TestData:\n    def " + method + "(self, n): self.n = n\n    def test_value(self): assert self.n\n"
+		scan, trees := scanOf(t, frameworks.Builtin(), map[string]string{"pytest.ini": "[pytest]\npython_files = [ab].py\n", "data.py": source})
+		tests, open, err := scan.Discover(trees[0])
+		if err != nil || len(tests) != 0 || (len(open) > 0) != (method == "initialize") {
+			t.Errorf("%s: tests %v, open %v, error %v", method, tests, open, err)
+		}
+	}
+}
