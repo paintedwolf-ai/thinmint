@@ -11,9 +11,9 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
 
-// Scan real base blobs and working files. The analyzer never executes these
-// inputs. Tests use a private Git configuration and no external hooks.
-func scanRevisions(t *testing.T, base, working map[string]string, rules ...string) *engine.Report {
+// Stage working files with private Git configuration and no hooks. Only
+// revision tests need a base commit and its resolved ID.
+func stageFixture(t *testing.T, base, working map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()
 	wd, err := os.Getwd()
@@ -54,10 +54,19 @@ func scanRevisions(t *testing.T, base, working map[string]string, rules ...strin
 		git("add", "--all")
 	}
 	git("init", "--quiet")
-	write(base)
-	git("commit", "--quiet", "-m", "base")
-	id := git("rev-parse", "HEAD")
+	var id string
+	if base != nil {
+		write(base)
+		git("commit", "--quiet", "-m", "base")
+		id = git("rev-parse", "HEAD")
+	}
 	write(working)
+	return id
+}
+
+func scanRevisions(t *testing.T, base, working map[string]string, rules ...string) *engine.Report {
+	t.Helper()
+	id := stageFixture(t, base, working)
 	plan := bundledPlanForTests(t)
 	r := mustScan(t, plan, engine.Options{Base: "HEAD", Severity: "low", Rules: rules, Workers: 2})
 	if r.Run.Base != id {

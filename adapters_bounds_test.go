@@ -9,7 +9,7 @@ import (
 
 func scanBundledAdapters(t *testing.T, files map[string]string) engine.Report {
 	t.Helper()
-	scanRevisions(t, map[string]string{"README": "fixture\n"}, files)
+	stageFixture(t, nil, files)
 	plan := bundledPlanForTests(t)
 	rep := mustScan(t, plan, engine.Options{
 		Severity:    "low",
