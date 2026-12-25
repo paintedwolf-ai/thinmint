@@ -176,10 +176,17 @@ func (r *Revision) UnreadSettings() []string { return r.scan.UnreadSettings() }
 // Code says whether a file holds test code.
 type Code struct {
 	Tests, Known bool
-	Convention   bool              // matched a configurable runner file convention
+	Convention   bool              // candidate under a configurable file convention
+	Excluded     bool              // ruled out by all configurable file conventions
 	Why          string            // what kept the file or any declaration in it from being known
 	Discovered   int               // resolved test declarations discovered in this file
 	OpenSites    map[string]string // declaration span -> reason for unsettled discoveries in this file
+}
+
+// LostFileMatch reports a drop in discovery alongside a known file exclusion.
+// A simultaneous source edit could also have removed tests.
+func (c Code) LostFileMatch(next Code) bool {
+	return c.Convention && next.Excluded && next.Discovered < c.Discovered
 }
 
 // DiscoveryChangeReason reports whether discovery in this file lost resolved
@@ -193,7 +200,7 @@ func (c Code) DiscoveryChangeReason(next Code) (string, bool) {
 			}
 		}
 	}
-	if next.Discovered < c.Discovered {
+	if next.Discovered < c.Discovered && !c.LostFileMatch(next) {
 		return next.Why, true
 	}
 	return "", false
@@ -264,20 +271,17 @@ func (r *Revision) Code(path string, selected bool) Code {
 		}
 	}
 	is, known := r.scan.TestCode(t.Root())
-	convention := r.scan.MatchesFileConvention(t)
+	convention, excluded := r.scan.FileConvention(t)
+	code := Code{Convention: convention, Excluded: excluded, Discovered: discovered, OpenSites: openSites, Why: openWhy}
 	// A possible helper file can have no candidate declarations. Discovery
 	// is complete even though calls into it have uncertain production status.
 	if known || discovered > 0 || convention && len(t.Losses()) == 0 {
-		hasTests := is || discovered > 0
-		if openWhy != "" {
-			return Code{Tests: hasTests, Known: false, Convention: convention, Why: openWhy, Discovered: discovered, OpenSites: openSites}
-		}
-		return Code{Tests: hasTests, Known: true, Convention: convention, Discovered: discovered}
+		code.Tests = is || discovered > 0
+		code.Known = openWhy == ""
+	} else if openWhy == "" {
+		code.Why = "it could not be parsed in full"
 	}
-	if openWhy != "" {
-		return Code{Why: openWhy, Discovered: discovered, OpenSites: openSites}
-	}
-	return Code{Why: "it could not be parsed in full", Discovered: discovered}
+	return code
 }
 
 // Tests lowers the tests of a file. Code says when they could not be found, and

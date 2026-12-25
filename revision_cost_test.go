@@ -321,12 +321,18 @@ func TestExcludingAnUncertainFile(t *testing.T) {
 func TestFileExclusionsAcrossEdits(t *testing.T) {
 	const source = "def test_sum():\n    assert True\n"
 	const other = "class TestData:\n    def __init__(self, n): self.n = n\n"
+	const open = "from vendor import Parent\nclass Other(Parent):\n    def test_extra(self): pass\n"
+	const broken = source + "\nbroken = (\n"
 	for _, tc := range []struct {
 		name, before, after string
+		unread              int
 	}{
-		{"open ancestor", "from vendor import Parent\nclass Other(Parent):\n    def test_extra(self): pass\n" + source, source},
-		{"concurrent edit", source, source + "# explanation\n"},
-		{"unrelated class", other + source, other + source},
+		{"removed uncertainty", open + source, source, 0},
+		{"concurrent edit", source, source + "# explanation\n", 0},
+		{"unrelated class", other + source, other + source, 0},
+		{"prior uncertainty", open + source, open + source, 0},
+		{"prior parse loss", broken, broken, 0},
+		{"new uncertainty", source, open + source, 4},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			old := map[string]string{"pytest.ini": "[pytest]\npython_files = 'test_*.py'\n"}
@@ -335,8 +341,8 @@ func TestFileExclusionsAcrossEdits(t *testing.T) {
 				old[path], now[path] = tc.before, tc.after
 			}
 			r := scanRevisionExact(t, old, now, engine.Options{Base: "HEAD", Direct: true, Severity: "low", Workers: 1})
-			if r.Run.Tests != 0 || len(r.Run.Warnings) != 1 || len(r.Resolved) != 0 || len(r.Run.UnanalyzedPaths) != 0 {
-				t.Fatalf("expected one coverage warning without any resolution: %+v", r)
+			if r.Run.Tests != 0 || len(r.Run.Warnings) != 1 || len(r.Resolved) != 0 || len(r.Run.UnanalyzedPaths) != tc.unread {
+				t.Fatalf("expected one coverage warning and %d unanalyzed paths: %+v", tc.unread, r)
 			}
 		})
 	}
@@ -353,6 +359,16 @@ func TestGateRunnerFileTransition(t *testing.T) {
 		exit, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--direct", "--gate", "--rules-file", rules, "--format", "json")
 		r := decodeGateReport(t, out)
 		if exit != 0 || r.Run.Tests != 0 || len(r.Groups) != 0 || len(r.Resolved) != 0 || len(r.Run.Warnings) != 1 {
+			t.Fatalf("expected coverage warning only, gate %d (%s): %+v", exit, stderr, r)
+		}
+	})
+	t.Run("prior open declaration", func(t *testing.T) {
+		const open = "from vendor import Parent\nclass Other(Parent):\n    def test_extra(self): pass\n"
+		repo, rules := gateRepository(t, map[string]string{"pytest.ini": config + "test*.py\n", "test_old.py": open + source})
+		writeGateFiles(t, repo, map[string]string{"pytest.ini": config + "check*.py\n"})
+		exit, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--gate", "--rules-file", rules, "--format", "json")
+		r := decodeGateReport(t, out)
+		if exit != 0 || len(r.Run.UnanalyzedPaths) != 0 || len(r.Run.Warnings) != 1 || len(r.Resolved) != 0 {
 			t.Fatalf("expected coverage warning only, gate %d (%s): %+v", exit, stderr, r)
 		}
 	})

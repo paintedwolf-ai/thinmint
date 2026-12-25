@@ -66,7 +66,8 @@ type file struct {
 	open     []Unclassified
 	prepares []syntax.Node // its hooks and providers
 	named    bool          // its path is one that a runner reads
-	selected bool          // matched by a configurable file convention
+	selected bool          // candidate under a configurable file convention
+	excluded bool          // every configurable file convention ruled it out
 	err      error
 }
 
@@ -115,7 +116,7 @@ func (s *Scan) read(f *file, t *syntax.Tree) {
 		made[one] = out[i]
 	}
 	f.tests, f.open, f.prepares = out, e.unclassified, e.prepares(t)
-	f.named, f.selected = e.namedForTests(t)
+	e.classifyPath(t, f)
 }
 
 // reader says what the rows make of a place in the source. It knows no tests.

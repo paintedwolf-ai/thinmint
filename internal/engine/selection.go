@@ -104,7 +104,7 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) {
 		var excluded []string
 		for path := range s.selected {
 			before, after := old.code[path], s.code[path]
-			if before.Convention && !after.Convention && after.Known && before.Discovered > after.Discovered {
+			if before.LostFileMatch(after) {
 				excluded = append(excluded, path)
 			}
 		}
