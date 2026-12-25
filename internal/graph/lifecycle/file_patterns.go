@@ -13,6 +13,16 @@ type fileRule struct {
 	convention *frameworks.Convention
 }
 
+// candidate keeps default matches for analysis when the setting is unknown.
+// Their registration remains unproven.
+func (p *project) candidate(file string, r provision) (match, known bool) {
+	selected := p.inConvention(file, r)
+	if selected == unsettled {
+		return inFiles(file, r.row.Convention.Files), false
+	}
+	return selected == yes, true
+}
+
 // inConvention uses the same runner settings for discovery, code classification
 // and fixture injection. A provider search can cross file boundaries.
 func (p *project) inConvention(file string, r provision) answer {

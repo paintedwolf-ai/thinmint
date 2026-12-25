@@ -307,6 +307,16 @@ def test_new():
 	}
 }
 
+func TestExcludingAnUncertainFile(t *testing.T) {
+	files := func(pattern string) map[string]string {
+		return map[string]string{"pytest.ini": "[pytest]\npython_files = " + pattern + "\n", "test_math.py": "def test_sum():\n    assert True\n"}
+	}
+	r := scanRevisionExact(t, files("'test_*.py'"), files("other*.py"), engine.Options{Base: "HEAD", Rules: []string{"T405"}, Severity: "low", Workers: 1})
+	if r.Run.Tests != 0 || len(r.Run.Warnings) != 1 || len(r.Resolved) != 0 || len(r.Run.UnanalyzedPaths) != 0 {
+		t.Fatalf("expected warning without a claim of resolution: %+v", r)
+	}
+}
+
 func TestGateRunnerFileTransition(t *testing.T) {
 	t.Parallel()
 	bin := buildThinmintBinary(t)

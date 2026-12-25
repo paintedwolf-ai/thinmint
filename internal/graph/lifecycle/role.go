@@ -140,9 +140,8 @@ func (e *reader) roles(n syntax.Node, s *scope) []role {
 		if r.row.Convention == nil || !e.conforms(n, s, r, bases) {
 			continue
 		}
-		file := e.project.inConvention(n.Tree().Path(), r)
-		// In an uncertain project keep default candidates with an open role.
-		if file == no || file == unsettled && !inFiles(n.Tree().Path(), r.row.Convention.Files) {
+		match, known := e.project.candidate(n.Tree().Path(), r)
+		if !match {
 			continue
 		}
 		made := e.roleOf(r.Match, n, e.evidence(n, s, r, bases))
@@ -153,7 +152,7 @@ func (e *reader) roles(n syntax.Node, s *scope) []role {
 			}
 			made.prints, made.unproven = prints, holds == unsettled
 		}
-		made.unproven = file == unsettled || made.unproven || made.unknownField("modifiers")
+		made.unproven = !known || made.unproven || made.unknownField("modifiers")
 		if len(bases) > 0 {
 			bound = append(bound, made)
 		} else {
