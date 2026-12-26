@@ -31,14 +31,12 @@ func (ps *paths) manifest(name string, data []byte) {
 	}
 }
 
-// installer notes that the packages in a directory are installed from there, if
-// its manifest has one of the sections that say so. One that only configures
-// tools says nothing of it.
+// A file configuring tools alone does not identify a project root.
 func (ps *paths) installer(dir string, data []byte, sections ...string) {
 	for line := range strings.Lines(string(data)) {
 		line, _, _ = strings.Cut(line, "#")
 		if line = strings.TrimSpace(line); strings.HasPrefix(line, "[") && slices.Contains(sections, strings.Trim(line, "[] ")) {
-			ps.installed[dir] = true
+			ps.packaging[dir] = true
 		}
 	}
 }
