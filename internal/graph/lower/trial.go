@@ -25,10 +25,16 @@ type trial struct {
 // inside is what a function runs where it hands over control: at one node, or
 // at a yield.
 type inside struct {
-	at   syntax.Node
-	run  func(v *graph.Value) *graph.Value
-	ran  bool
-	held *cleaning // the ways out of it, until the function ends
+	at      syntax.Node
+	run     func(v *graph.Value) *graph.Value
+	handed  bool
+	end     *target // terminal handoffs join like returns before the consumer runs
+	several bool
+	held    *cleaning // the ways out of it, until the function ends
+}
+
+func (in *inside) accepts(n syntax.Node) bool {
+	return in != nil && !in.handed && (n == in.at || !in.at.Valid() && n.Kind() == syntax.Yield)
 }
 
 // walk reads a test, and the tests in started that it starts.
@@ -289,29 +295,31 @@ func (t *trial) level(before, after []lifecycle.Hook) {
 	base := t.fork()
 	inner := func() { t.body() }
 	for i, h := range before {
-		if !h.Around.Valid() {
+		if !h.Around.Valid() && !h.Provider.Valid() {
 			t.hook(h, nil)
-			t.sharedGlobals(h)
-			if h.Shared && t.self != nil {
-				// A prior test could mutate values stored by class setup.
-				spread{&t.state}.loseInside(t.self, t.priorUse(h.Body), map[*graph.Value]bool{})
-			}
+			t.afterHook(h)
 			continue
 		}
-		at := slices.IndexFunc(after, func(a lifecycle.Hook) bool { return a.Around == h.Around })
 		within, outer := after, []lifecycle.Hook(nil)
-		if at >= 0 {
-			within, outer = after[:at], after[at+1:]
+		if h.Around.Valid() {
+			if at := slices.IndexFunc(after, func(a lifecycle.Hook) bool { return a.Around == h.Around }); at >= 0 {
+				within, outer = after[:at], after[at+1:]
+			}
 		}
 		after = outer
 		inner = func() {
+			if h.Provider.Valid() {
+				in := lifecycle.Input{Provider: h.Provider, Shared: h.Shared, Inputs: h.Inputs}
+				t.inputs([]lifecycle.Input{in}, func() { t.level(before[i+1:], within) })
+				return
+			}
 			in := &inside{at: h.Around, run: func(*graph.Value) *graph.Value {
 				t.sharedGlobals(h)
 				t.level(before[i+1:], within)
 				return nil
 			}}
 			t.hook(h, in)
-			if !in.ran {
+			if !in.handed {
 				t.unknown(unknown{reason: "where a hook runs the test", at: h.Body, extent: graph.DeclarationExtent, mayCheck: true, mayExit: true})
 				in.run(nil)
 			}
@@ -328,6 +336,14 @@ func (t *trial) level(before, after []lifecycle.Hook) {
 			t.in("cleanup", h.Body, false, func() { t.hook(h, nil) })
 		}
 	})
+}
+
+func (t *trial) afterHook(h lifecycle.Hook) {
+	t.sharedGlobals(h)
+	if h.Shared && t.self != nil {
+		// A prior test could mutate values stored by class setup.
+		spread{&t.state}.loseInside(t.self, t.priorUse(h.Body), map[*graph.Value]bool{})
+	}
 }
 
 // sharedGlobals forgets values that an earlier run can change.
@@ -455,6 +471,12 @@ func (t *trial) inputs(inputs []lifecycle.Input, rest func()) {
 		t.provider(in, func(v *graph.Value) *graph.Value {
 			if in.Shared {
 				v = t.usedBefore(v, in.Provider)
+				for _, h := range t.Before {
+					if h.Provider == fn {
+						t.afterHook(h)
+						break
+					}
+				}
 			}
 			t.given[in.Provider] = v
 			return next(v)
@@ -527,14 +549,17 @@ func (t *trial) supplied(in lifecycle.Input) *graph.Value {
 
 func (t *trial) provider(in lifecycle.Input, next func(*graph.Value) *graph.Value) {
 	f := &frame{function: in.Provider, up: t.globals, caller: t.globals, self: t.self}
-	if t.summary(in.Provider).generates {
-		f.inside = &inside{run: next}
+	if s := t.summary(in.Provider); s.generates {
+		f.inside = &inside{run: next, several: s.several}
+		if s.several && s.terminal {
+			f.inside.end = &target{node: in.Provider, frame: f}
+		}
 	}
 	t.inputsOf(f, in.Inputs, nil, func() {
 		v := t.activate(f, func() *graph.Value { return t.bodyOf(in.Provider) })
-		if f.inside == nil {
+		if f.inside == nil || f.inside.end != nil && f.inside.handed {
 			next(v)
-		} else if !f.inside.ran {
+		} else if !f.inside.handed {
 			t.unknown(unknown{reason: "where a provider hands over its value", at: in.Provider, extent: graph.DeclarationExtent, mayCheck: true, mayExit: true})
 			next(nil)
 		}
