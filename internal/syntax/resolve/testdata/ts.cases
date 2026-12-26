@@ -943,3 +943,19 @@ test() //? test
 export * from './suite'
 --- suite.ts
 export type { test } from 'vitest'
+
+=== qualified type through an erased namespace
+is: lib.ts:1 class
+--- a.ts
+import type * as lib from './lib'
+let value: lib.Box //? lib.Box
+--- lib.ts
+export class Box {}
+
+=== qualified constructor through an erased namespace
+none: runtime access needs a value
+--- a.ts
+import type * as lib from './lib'
+new lib.Box() //? lib.Box
+--- lib.ts
+export class Box {}
