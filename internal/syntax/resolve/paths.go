@@ -319,11 +319,12 @@ func (ps *paths) elsewhere(rule language.ImportPath, own, parts string) found {
 	}
 	dir := ps.rootOf(rule, fits[0], parts)
 	around := path.Dir(dir)
-	if !ps.projectRoot(rule, dir) && around != "." && own != around && !strings.HasPrefix(own, around+"/") {
+	beside := around == "." || own == around || strings.HasPrefix(own, around+"/")
+	if !beside && !ps.projectRoot(rule, dir) {
 		return found{many: fits}
 	}
 	top, _, _ := strings.Cut(parts, "/")
-	if slices.Contains(rule.Roots, path.Base(dir)) && ps.isPackage(rule, path.Join(dir, top)) {
+	if beside && slices.Contains(rule.Roots, path.Base(dir)) && ps.isPackage(rule, path.Join(dir, top)) {
 		return found{file: fits[0]}
 	}
 	return found{file: fits[0], assumed: dir}

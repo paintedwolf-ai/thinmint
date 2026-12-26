@@ -5,9 +5,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
 // options is what a configuration file says, by section and name with a dot
@@ -24,73 +24,38 @@ type option struct {
 }
 
 var (
-	heading        = regexp.MustCompile(`^\[+([^\[\]]+)\]+\s*(?:[#;].*)?$`)
-	tomlAssignment = regexp.MustCompile(`^(?:[^="'#]|"(?:[^"\\]|\\.)*"|'[^']*')+=`)
-	tomlText       = regexp.MustCompile(`^(?:"([^"\\]*)"|'([^']*)')\s*(?:#.*)?$`)
-	remark         = regexp.MustCompile(`(?:^|\s)[#;].*$`)
-	quotes         = strings.NewReplacer(`"`, "", `'`, "", " ", "")
+	tomlText = regexp.MustCompile(`^(?:"([^"\\]*)"|'([^']*)')\s*(?:#.*)?$`)
+	remark   = regexp.MustCompile(`(?:^|\s)[#;].*$`)
+	quotes   = strings.NewReplacer(`"`, "", `'`, "", " ", "")
 )
 
 // readOptions reads a TOML or INI file. It is false if a line fits neither form.
 func readOptions(name string, data []byte) (options, bool) {
 	out := options{values: map[string]option{}, toml: path.Ext(name) == ".toml"}
-	if !utf8.Valid(data) {
-		return out, false
-	}
-	toml, section, last := out.toml, "", ""
-	for _, line := range strings.Split(strings.TrimPrefix(string(data), "\ufeff"), "\n") {
-		text := strings.TrimSpace(line)
-		if last != "" && continues(out.values[last].text, line, toml) {
-			out.values[last] = option{text: out.values[last].text + "\n" + text}
-			continue
-		}
-		if text == "" || text[0] == '#' || text[0] == ';' && !toml {
-			continue
-		}
-		if m := heading.FindStringSubmatch(text); m != nil {
-			section, last = m[1], ""
-			if toml {
+	section := ""
+	ok := syntax.ReadSettings(data, out.toml, func(s syntax.Setting) {
+		if s.Heading != "" {
+			section = strings.Trim(s.Heading, "[]")
+			if out.toml {
 				section = quotes.Replace(section)
 			}
 			out.sections = append(out.sections, section)
-			continue
+			return
 		}
-		at := strings.IndexByte(text, '=')
-		if toml {
-			// A quoted key may contain '=', and values may have more.
-			at = len(tomlAssignment.FindString(text)) - 1
-		} else if colon := strings.IndexByte(text, ':'); colon >= 0 && (at < 0 || colon < at) {
-			at = colon
-		}
-		if at <= 0 {
-			return out, false
-		}
-		key, value := strings.TrimSpace(text[:at]), strings.TrimSpace(text[at+1:])
+		key, value := s.Key, s.Value
 		read := option{strings.TrimSpace(remark.ReplaceAllString(value, "")), true}
-		if toml {
+		if out.toml {
 			key, read = quotes.Replace(key), option{text: value}
 			if m := tomlText.FindStringSubmatch(value); m != nil {
 				read = option{m[1] + m[2], true}
 			}
 		}
-		last = strings.TrimPrefix(section+"."+key, ".")
-		out.values[last] = read
-	}
-	return out, true
-}
-
-// continues reports whether a line belongs to the value before it: in TOML while
-// a list or a long text is open, and else if it is indented.
-func continues(value, line string, toml bool) bool {
-	if !toml {
-		return strings.TrimSpace(line) != "" && (line[0] == ' ' || line[0] == '\t')
-	}
-	for _, long := range []string{`"""`, `'''`} {
-		if strings.HasPrefix(value, long) {
-			return strings.Count(value, long) < 2
+		if strings.Contains(value, "\n") {
+			read = option{text: value}
 		}
-	}
-	return strings.HasPrefix(value, "[") && strings.Count(value, "[") > strings.Count(value, "]")
+		out.values[strings.TrimPrefix(section+"."+key, ".")] = read
+	})
+	return out, ok
 }
 
 func (o options) has(section string) bool {
