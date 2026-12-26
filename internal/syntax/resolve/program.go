@@ -91,11 +91,13 @@ func linked(trees []*syntax.Tree, support map[string][]byte, names Names, unread
 	}()
 	slices.SortFunc(p.order, func(a, b *file) int { return strings.Compare(a.path, b.path) })
 	known := make([]string, len(p.order))
+	var packages bool
 	for i, f := range p.order {
 		known[i] = f.path
+		packages = packages || f.rules.ImportPath.By == language.Package
 		p.files[f.path] = f
 	}
-	p.paths = newPaths(append(known, unread...), support)
+	p.paths = newPaths(append(known, unread...), support, packages)
 	p.unread = unread
 	p.link()
 	p.grow()
