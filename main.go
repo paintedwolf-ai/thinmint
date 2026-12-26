@@ -646,6 +646,9 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 		}
 		fmt.Fprintf(w, "Added acknowledgements (%d): %s\n", len(ids), terminal(strings.Join(ids, ", ")))
 	}
+	if warning := r.Run.FileSelectionWarning; warning != "" {
+		fmt.Fprintln(w, terminal(warning))
+	}
 	for _, line := range r.Run.Cuts() {
 		fmt.Fprintln(w, terminal(line)+".")
 	}
