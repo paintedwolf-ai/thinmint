@@ -770,13 +770,16 @@ starts of paths that a project's configuration gives a meaning, such as `@/`. Su
 a path is unknown, and never external. `bundled` names the directories that hold
 copies of other packages under their import paths, such as Go's `vendor`. `tests`
 lists the ends of file names that are only built with the tests beside them, so an
-importer does not see what they declare. `roots`
-names the directories that hold the packages of a project by convention of its tools,
-as `src` does in Python. The directory of the outermost package of a file is searched. A
-package in another directory is found too, and that the directory is searched is an
-assumption. Python packaging metadata in `pyproject.toml`, `setup.cfg` or
-`setup.py` can identify another candidate root. It cannot establish that an
-importer searches it. Checks relying on that assumption cannot block a gate. `library` lists the modules that come with
+importer does not see what they declare.
+
+For Python, the source root is the directory containing the outermost package
+of the importing file, or the file's own directory outside a package. A lookup
+in another root, including a nearby `src` directory, assumes the importer
+searches it. Packaging metadata in `pyproject.toml`, `setup.cfg` or `setup.py`
+can identify candidate roots. Findings that rely on a search path assumption
+cannot block a gate.
+
+`library` lists the modules that come with
 the language, and the version the list is from. The name of such a package is known.
 With `used`, an import that a file does not use is an error. So the name of a package
 outside the tree is among the names that nothing else in the file explains. If the

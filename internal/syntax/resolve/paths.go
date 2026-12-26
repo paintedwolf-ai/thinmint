@@ -323,10 +323,6 @@ func (ps *paths) elsewhere(rule language.ImportPath, own, parts string) found {
 	if !beside && !ps.projectRoot(rule, dir) {
 		return found{many: fits}
 	}
-	top, _, _ := strings.Cut(parts, "/")
-	if beside && slices.Contains(rule.Roots, path.Base(dir)) && ps.isPackage(rule, path.Join(dir, top)) {
-		return found{file: fits[0]}
-	}
 	return found{file: fits[0], assumed: dir}
 }
 

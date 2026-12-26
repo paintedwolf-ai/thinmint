@@ -11,7 +11,7 @@ func TestImportRootGate(t *testing.T) {
 		assumed                    bool
 	}{
 		{"own", "", "test_shop.py", project, false},
-		{"conventional", "src/", "tests/test_shop.py", project, false},
+		{"conventional", "src/", "tests/test_shop.py", project, true},
 		{"ancestor", "", "tests/test_shop.py", project, true},
 		{"tool data", "", "tests/test_shop.py", text, true},
 	} {
