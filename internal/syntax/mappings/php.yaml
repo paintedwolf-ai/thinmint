@@ -1,4 +1,4 @@
-# PHP, tree-sitter-php v0.25.2, grammar `php`. php.md holds the reasons and the results.
+# PHP, tree-sitter-php v0.25.2, grammar `php`.
 grammar: php
 # Words that the grammar reads as names: `isset(…)` and the like, types in upper
 # case, the hooks of a property, the constants whose value depends on where they
