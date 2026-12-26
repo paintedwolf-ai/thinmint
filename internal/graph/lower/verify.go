@@ -85,20 +85,27 @@ func (r *reading) calls(at syntax.Node, of *graph.Value) *graph.Value {
 	v := r.made(at, "member")
 	v.Receiver = of
 	var within []*graph.Value
-	placed := false
 	for x := of; x != nil && len(within) < 32; {
 		within = append(within, x)
-		placed = placed || slices.ContainsFunc(r.standing.begun, func(d *double) bool { return d.value == x })
 		if x.Kind != "member" || len(x.Args) == 0 {
 			break
 		}
 		x = x.Args[0]
 	}
-	for _, op := range r.test.Operations {
+	// A call can reach a replacement implicitly only after it was made.
+	// A supplied double may already have been passed to earlier calls.
+	ops := r.test.Operations
+	first := len(ops)
+	for _, d := range r.standing.begun {
+		if slices.Contains(within, d.value) {
+			first = min(first, slices.Index(ops, d.made))
+		}
+	}
+	for i, op := range ops {
 		if op.Setup {
 			continue
 		}
-		if placed && !op.Pure || slices.ContainsFunc(within, func(x *graph.Value) bool { return reaches(op, x) }) {
+		if i > first && !op.Pure || slices.ContainsFunc(within, func(x *graph.Value) bool { return reaches(op, x) }) {
 			r.addDeps(v, op.Results...)
 			if r.overBudget() {
 				break
