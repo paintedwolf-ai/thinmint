@@ -257,6 +257,58 @@ def test_target():
 	}
 }
 
+func TestProviderHandoffValues(t *testing.T) {
+	for _, tc := range []struct {
+		name, guard, second string
+		always              bool
+	}{
+		{"split", "flag", "False", false},
+		{"same", "flag", "True", true},
+		{"dead first", "False", "False", false},
+		{"dead last", "True", "False", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{
+				"calc.py":  "def double(n): return n*2\n",
+				"state.py": "ready = False\n",
+				"test_setup.py": fmt.Sprintf(`import pytest
+import state
+from vendor import flag
+from calc import double
+
+@pytest.fixture(autouse=True)
+def ready():
+    if %s:
+        state.ready = True
+        yield True
+        return
+    state.ready = %s
+    yield %s
+
+def test_state():
+    if state.ready:
+        return
+    assert double(1) == 2
+
+def test_value(ready):
+    if ready:
+        return
+    assert double(1) == 2
+
+def test_opposite(ready):
+    if not ready:
+        return
+    assert double(1) == 2
+`, tc.guard, tc.second, tc.second),
+			}
+			r := scanAllRules(t, files)
+			checkSetupReach(t, r, "test_state", tc.always)
+			checkSetupReach(t, r, "test_value", tc.always)
+			checkSetupReach(t, r, "test_opposite", tc.guard == "False")
+		})
+	}
+}
+
 func TestProviderCleanupAfterTest(t *testing.T) {
 	for _, delivery := range []string{"return", "yield"} {
 		for _, condition := range []string{"state.open", "not state.open"} {
@@ -287,5 +339,102 @@ def test_query(db):
 				checkSetupReach(t, scanAllRules(t, files), "test_query", condition == "state.open")
 			})
 		}
+	}
+}
+
+func TestSharedSetupAlsoRequested(t *testing.T) {
+	for _, action := range []string{"_ = state.ready", "state.ready = False"} {
+		for _, target := range []string{"", "prepare"} {
+			files := map[string]string{
+				"calc.py":  "def double(n): return n*2\n",
+				"state.py": "ready = False\n",
+				"test_rows.py": fmt.Sprintf(`import pytest
+import state
+from calc import double
+
+@pytest.fixture(scope="module", autouse=True)
+def prepare():
+    state.ready = True
+
+def test_first(prepare):
+    %s
+    assert double(1) == 2
+
+def test_target(%s):
+    if state.ready:
+        return
+    assert double(2) == 4
+`, action, target),
+			}
+			t.Run(action+"/"+target, func(t *testing.T) {
+				checkSetupReach(t, scanAllRules(t, files), "test_target", action == "_ = state.ready")
+			})
+		}
+	}
+}
+
+func TestSharedParameterLifetime(t *testing.T) {
+	const source = `import pytest
+import state
+from calc import double
+
+def setup_module():
+    global seed
+    seed = 1
+
+@pytest.fixture(scope="%s", autouse=%s)
+def prepare():
+    state.ready = True
+    return seed
+
+@pytest.fixture
+def relay(prepare):
+    return prepare
+
+@pytest.fixture(autouse=True)
+def reset():
+    %s
+
+def test_first(prepare):
+    assert double(prepare) == 2
+
+def test_middle(%s):
+    %s
+    assert double(1) == 2
+
+def test_target(%s):
+    if %sstate.ready:
+        return
+    assert double(2) == 4
+`
+	const read, write = "_ = state.ready", "state.ready = False"
+	for _, tc := range []struct {
+		name, scope, automatic, reset, middle, access, target string
+		unreachable                                           bool
+	}{
+		{"shared reader", "module", "False", "pass", "prepare", read, "prepare", true},
+		{"shared writer", "module", "False", "pass", "prepare", write, "prepare", false},
+		{"intervening writer", "module", "False", "pass", "", write, "relay", false},
+		{"intervening reader", "module", "False", "pass", "", read, "relay", true},
+		{"reset after setup", "module", "False", write, "", read, "prepare", false},
+		{"reset after dependency", "module", "False", write, "", read, "relay", false},
+		{"reset after automatic setup", "module", "True", write, "", read, "prepare", false},
+		{"reset before setup", "function", "False", write, "", read, "prepare", true},
+		{"fresh setup", "function", "False", "pass", "prepare", write, "prepare", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{
+				"state.py": "ready = False\n",
+				"calc.py":  "def double(n): return n*2\n",
+				"test_setup.py": fmt.Sprintf(source, tc.scope, tc.automatic, tc.reset,
+					tc.middle, tc.access, tc.target, ""),
+			}
+			checkSetupReach(t, scanAllRules(t, files), "test_target", tc.unreachable)
+			if tc.reset == write {
+				files["test_setup.py"] = fmt.Sprintf(source, tc.scope, tc.automatic, tc.reset,
+					tc.middle, tc.access, tc.target, "not ")
+				checkSetupReach(t, scanAllRules(t, files), "test_target", !tc.unreachable)
+			}
+		})
 	}
 }

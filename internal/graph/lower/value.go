@@ -47,7 +47,7 @@ func (w *walker) eval(n syntax.Node) *graph.Value {
 	if !n.Valid() || w.exhausted() {
 		return nil
 	}
-	if in := w.frame.inside; in != nil && !in.ran && (n == in.at || !in.at.Valid() && n.Kind() == syntax.Yield) {
+	if in := w.frame.inside; in.accepts(n) && !w.speculative && w.now.live() {
 		var v *graph.Value
 		if n.Kind() == syntax.Yield {
 			v = w.eval(n.One(syntax.PartValue))

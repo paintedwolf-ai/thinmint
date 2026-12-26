@@ -255,7 +255,7 @@ func TestUsefixtures(t *testing.T) {
 		"on the class":           {"@pytest.mark.usefixtures('db')\nclass TestA:\n    def test_a(self):\n        pass\n", "", 1, 1},
 		"on the file":            {"pytestmark = pytest.mark.usefixtures('db')\n\ndef test_a():\n    pass\n", "", 1, 1},
 		"not asked for":          {"def test_a():\n    pass\n", "", 0, 0},
-		"also as a parameter":    {"@pytest.mark.usefixtures('db')\ndef test_a(db):\n    pass\n", "", 0, 0},
+		"also as a parameter":    {"@pytest.mark.usefixtures('db')\ndef test_a(db):\n    pass\n", "", 1, 1},
 		"twice":                  {"@pytest.mark.usefixtures('db', 'db')\ndef test_a():\n    pass\n", "", 1, 1},
 		"one of pytest's own":    {"@pytest.mark.usefixtures('tmp_path')\ndef test_a():\n    pass\n", "", 0, 0},
 		"a name that is unknown": {"@pytest.mark.usefixtures(pick())\ndef test_a():\n    pass\n", reason, 0, 0},

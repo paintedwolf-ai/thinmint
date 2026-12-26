@@ -14,7 +14,8 @@ type inputs struct {
 	*engine
 	scopes []*scope                // around the test, outermost first
 	active []declared              // the providers being made, outermost first
-	ran    map[syntax.Node]bool    // the providers that run without being asked for
+	plan   *schedule               // established before resolving provider dependencies
+	ran    map[syntax.Node]bool    // the providers already scheduled
 	taken  map[syntax.Node][]Input // what each provider takes. It is made once, and the first that takes it decides
 	rows   []string                // the names that the rows of the test fill, also for its providers
 	test   *Test                   // which relies on what its providers rely on
@@ -164,6 +165,14 @@ func (in *inputs) named(p syntax.Node, r role) Input {
 	if !ok {
 		takes = in.making(d).of(d.body, d.role, nil)
 		in.taken[d.decl] = takes
+		// Wider-scoped requests precede per-test hooks, even when only
+		// needed through another parameter.
+		if input.Shared && d.row.Through == "parameter" && !d.runsUnasked() && !in.ran[d.decl] {
+			in.ran[d.decl] = true
+			h := d.hook(d.scope)
+			h.Inputs = takes
+			in.plan.around(planned{d, h})
+		}
 	}
 	input.Inputs = takes
 	return input

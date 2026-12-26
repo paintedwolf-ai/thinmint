@@ -32,7 +32,7 @@ type Scan struct {
 	settings map[string]options
 
 	code      sync.Map // syntax node to test-code membership in this scan
-	shared    sync.Map // shared hook body to writes in the tests it serves
+	shared    sync.Map // hook body or provider declaration to possible subsequent writes
 	wildcards sync.Map // module and provider name to its declaration lookup
 	mu        sync.Mutex
 	files     map[*syntax.Tree]*file
