@@ -39,7 +39,7 @@ func (c *climb) wildcards() (Identity, bool) {
 		return got.id, true
 	}
 	open := got.open
-	if c.role == macroSpace && c.modules.macros[c.name] {
+	if c.role == macroSpace && c.modules.macros[c.file][c.name] {
 		return unknown("another file declares a macro of this name"), true
 	}
 	id, ok := c.implicit(c.file, c.name)
