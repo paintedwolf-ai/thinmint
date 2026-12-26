@@ -106,8 +106,18 @@ func (c *Convention) Fits(row, name string) bool {
 // mark that the project can read. A member name is enough for that, since a mark
 // that is read is only unknown.
 type Marks struct {
-	Given    map[string]string `doc:"given"` // the options that put the mark on every async test, each with the value that does
-	Declared *Declared         `doc:"declared"`
+	Given    *MarkSetting `doc:"given"`
+	Declared *Declared    `doc:"declared"`
+}
+
+// MarkSetting activates a mark for async tests when the effective option matches.
+type MarkSetting struct {
+	Option   string `doc:"option,required"`
+	Value    string `doc:"value,required"`
+	Override *struct {
+		Arguments string `doc:"arguments,required"`
+		Flag      string `doc:"flag,required"`
+	} `doc:"override"`
 }
 
 // MarkReaders says how the marks of a framework are read, by the code of a project
