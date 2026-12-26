@@ -70,7 +70,6 @@ shared:
   let: {is: binding, set: {declares: true, scope: block}, parts: {targets: {field: pattern}, type: {field: type}, values: {field: value}}, ignores: {mutable_specifier: a write shows it}}
   expression: {child: [expression]}
   macro: {is: call, set: {form: macro}, parts: {callee: {any: [{every: {field: macro, where: [{kind: [identifier]}]}, is: name, set: {text: {from: {item: true}, decode: rust_name}, space: macro}}, {field: macro}]}, arguments: {child: [token_tree]}}}
-  arm: {is: arm, parts: {patterns: {in: [{field: pattern}, {any: [{child: [identifier]}, {child: [pattern]}]}], as: pattern}, test: {in: [{field: pattern}, {field: condition}]}, body: {field: value, as: block}}, ignores: {attribute_item: a lint mark, inner_attribute_item: a lint mark}}
   initializer: {is: entry, parts: {key: {every: {field: field}, is: name, set: {text: {from: {item: true}, decode: rust_name}}}, value: {field: value}}, ignores: {attribute_item: a lint mark}}
   shorthand: {is: entry, parts: {key: {child: [identifier]}, value: {child: [identifier]}}, ignores: {attribute_item: a lint mark}}
 kinds:
@@ -292,10 +291,7 @@ kinds:
   let_chain: {is: operator, set: {ops: and}, parts: {operands: {child: [condition]}}}
   match_expression: {is: branch, parts: {subject: {field: value}, arms: {field: body}}}
   match_block: {transparent: true}
-  match_arm:
-    cases:
-      - {when: [{has: {use: holds_cfg}}], is: branch, set: {decided: build}, parts: {arms: {is: arm, parts: {test: {use: held_cfg}, body: {is: block, parts: {items: {use: arm}}}}}}}
-      - {use: arm}
+  match_arm: {is: arm, parts: {build: {use: held_cfg}, patterns: {in: [{field: pattern}, {any: [{child: [identifier]}, {child: [pattern]}]}], as: pattern}, test: {in: [{field: pattern}, {field: condition}]}, body: {field: value, as: block}}, ignores: {attribute_item: a lint mark, inner_attribute_item: a lint mark}}
   match_pattern:
     cases:
       - {when: [{has: {field: condition}}], opaque: only inside match_arm}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // branch evaluates a choice between arms. As an expression it has the value of
@@ -42,6 +43,11 @@ func (b *branching) arms() func() {
 	if b.n.Attr(syntax.AttrOrder) == "any" || b.n.Attr(syntax.AttrDecided) == "build" {
 		return func() { b.anyArm(arms) }
 	}
+	// Excluded arms do not even participate in speculative reads of dead code.
+	arms = slices.DeleteFunc(arms, func(arm syntax.Node) bool {
+		keep, known := resolve.BuildCondition(b.rules.BuildNames, arm.One(syntax.PartBuild))
+		return known && !keep
+	})
 	return func() { b.firstArm(arms) }
 }
 
@@ -51,10 +57,19 @@ func (b *branching) firstArm(arms []syntax.Node) {
 	entered := make([]flow, len(arms))
 	guards := make([]*graph.Value, len(arms))
 	certain := make([]bool, len(arms)) // no path goes on without the arm
+	// Validate before splitting. A certain early match can consume every path.
 	last := -1
 	for i, arm := range arms {
-		if !arm.One(syntax.PartTest).Valid() && len(arm.All(syntax.PartPatterns)) == 0 && leftOut(arm) {
+		if !arm.One(syntax.PartTest).Valid() && !arm.One(syntax.PartPatterns).Valid() && leftOut(arm) && !arm.One(syntax.PartBuild).Valid() {
+			if last >= 0 || arm.Kind() != syntax.Arm {
+				b.set(b.result, b.unread(b.n, "a choice without a unique default arm"))
+				return
+			}
 			last = i
+		}
+	}
+	for i, arm := range arms {
+		if i == last {
 			continue
 		}
 		guards[i] = b.condition(arm)
@@ -197,9 +212,8 @@ func (b *branching) built(arm syntax.Node) (is, known bool) {
 	if !test.Valid() {
 		return false, false
 	}
-	if test.Kind() == syntax.Name {
-		is, known = b.rules.BuildNames[test.Name()]
-		return is, known
+	if is, known := resolve.BuildCondition(b.rules.BuildNames, test); known {
+		return is, true
 	}
 	if c, ok := b.Constant(test); ok {
 		return truthOf(c.Literal, b.rules.ValueFalsy)
@@ -264,6 +278,15 @@ func (f flow) allFailed(arm int) bool {
 
 // condition is the value that decides whether an arm is taken.
 func (b *branching) condition(arm syntax.Node) *graph.Value {
+	if test := arm.One(syntax.PartBuild); test.Valid() {
+		if _, known := resolve.BuildCondition(b.rules.BuildNames, test); !known {
+			b.tell(unknown{reason: "code that only some builds have", at: arm, extent: graph.VariableExtent, ofPath: true})
+			b.now = b.now.doubtful()
+			v := b.made(test, "id")
+			v.Unknown = true
+			return operators{b.walker}.shortCircuit(syntax.OpAnd, arm, v, func() *graph.Value { return b.decides(arm) })
+		}
+	}
 	guard := b.decides(arm)
 	if guard == nil {
 		guard = b.made(arm, "id")
