@@ -1,6 +1,11 @@
 package lower
 
-import "testing"
+import (
+	"slices"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+)
 
 func TestCallableResultSlots(t *testing.T) {
 	const defs = `func mark(){}
@@ -42,5 +47,19 @@ func TestUnknownCallableResults(t *testing.T) {
 				t.Fatalf("call through unproven target: %+v", call)
 			}
 		})
+	}
+}
+
+func TestReturnedArgumentSources(t *testing.T) {
+	a, b := &graph.Value{Name: "x"}, &graph.Value{Name: "x"}
+	result := &graph.Value{Deps: []*graph.Value{a}}
+	c := call{arguments: []argument{{value: result}, {value: b}, {value: a}, {value: a}}}
+	out := c.output(&graph.Value{}, result)
+	if !out.Complete || out.Identity != result || !slices.Equal(out.Inputs, []*graph.Value{result, a, a}) {
+		t.Fatalf("inputs lost identity, order or multiplicity: %+v", out)
+	}
+	result.Unknown = true
+	if out := c.output(&graph.Value{}, result); out.Complete || out.Identity != nil || len(out.Inputs) != 0 {
+		t.Fatalf("uncertain result claimed inputs: %+v", out)
 	}
 }
