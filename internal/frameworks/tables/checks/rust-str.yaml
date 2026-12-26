@@ -1,0 +1,9 @@
+# https://doc.rust-lang.org/std/primitive.str.html#method.starts_with
+# A character or predicate is also a pattern. Compare only text.
+framework: rust
+surfaces: [rs]
+bind: [{provided: "std::primitive::str"}]
+names:
+  starts_with: {takes: {count: [1], types: [text]}, effect: comparison, kind: prefix, subject: receiver, operands: [{expected: 0}], returns: passed}
+  ends_with: {takes: {count: [1], types: [text]}, effect: comparison, kind: suffix, subject: receiver, operands: [{expected: 0}], returns: passed}
+  contains: {takes: {count: [1], types: [text]}, effect: comparison, kind: contains, subject: receiver, operands: [{expected: 0}], returns: passed}

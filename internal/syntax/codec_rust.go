@@ -28,16 +28,16 @@ func rustChar(l literal) ([]piece, bool) {
 // rustText reads a string. Byte strings and C strings are bytes.
 func rustText(l literal) ([]piece, bool) {
 	s := strings.TrimLeft(l.text, "bc")
-	form := ""
+	form, typ := "", rustPrimitives+"str"
 	if len(s) < len(l.text) {
-		form = "bytes"
+		form, typ = "bytes", ""
 	}
 	if r, raw := strings.CutPrefix(s, "r"); raw {
 		n := strings.IndexByte(r, '"') + 1
 		if n == 0 || len(r) < 2*n {
 			return nil, false
 		}
-		return []piece{{text: strings.ReplaceAll(r[n:len(r)-n], "\r\n", "\n"), form: form}}, true
+		return []piece{{text: strings.ReplaceAll(r[n:len(r)-n], "\r\n", "\n"), form: form, typ: typ}}, true
 	}
 	if len(s) < 2 {
 		return nil, false
@@ -80,7 +80,7 @@ func rustText(l literal) ([]piece, bool) {
 			return nil, false
 		}
 	}
-	return []piece{{text: b.String(), form: form}}, true
+	return []piece{{text: b.String(), form: form, typ: typ}}, true
 }
 
 var rustSuffixes = []string{"u8", "i8", "u16", "i16", "u32", "i32", "u64", "i64", "u128", "i128", "usize", "isize", "f32", "f64"}
