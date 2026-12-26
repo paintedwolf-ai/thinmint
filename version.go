@@ -4,10 +4,11 @@ import (
 	"fmt"
 	"io"
 	"runtime/debug"
+	"slices"
 	"strings"
-)
 
-const grammarPrefix = "github.com/tree-sitter/"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
 
 // writeVersion prints one "key value" line per fact so scripts can compare builds.
 func writeVersion(w io.Writer, info *debug.BuildInfo, catalog string) error {
@@ -26,8 +27,9 @@ func writeVersion(w io.Writer, info *debug.BuildInfo, catalog string) error {
 				modified = s.Value == "true"
 			}
 		}
+		modules := syntax.GrammarModules()
 		for _, dep := range info.Deps {
-			if strings.HasPrefix(dep.Path, grammarPrefix) {
+			if slices.Contains(modules, dep.Path) {
 				grammars = append(grammars, dep)
 			}
 		}

@@ -10,23 +10,6 @@ import (
 	"testing"
 )
 
-// The grammars publish what each node can hold. The compiled form that the
-// loader reads does not have it.
-var published = map[string]struct{ module, dir string }{
-	"cpp":        {"github.com/tree-sitter/tree-sitter-cpp", "src"},
-	"csharp":     {"github.com/tree-sitter/tree-sitter-c-sharp", "src"},
-	"go":         {"github.com/tree-sitter/tree-sitter-go", "src"},
-	"java":       {"github.com/tree-sitter/tree-sitter-java", "src"},
-	"javascript": {"github.com/tree-sitter/tree-sitter-javascript", "src"},
-	"kotlin":     {"github.com/tree-sitter-grammars/tree-sitter-kotlin", "src"},
-	"php":        {"github.com/tree-sitter/tree-sitter-php", "php/src"},
-	"python":     {"github.com/tree-sitter/tree-sitter-python", "src"},
-	"ruby":       {"github.com/tree-sitter/tree-sitter-ruby", "src"},
-	"rust":       {"github.com/tree-sitter/tree-sitter-rust", "src"},
-	"tsx":        {"github.com/tree-sitter/tree-sitter-typescript", "tsx/src"},
-	"typescript": {"github.com/tree-sitter/tree-sitter-typescript", "typescript/src"},
-}
-
 type nodeRef struct {
 	Type  string `json:"type"`
 	Named bool   `json:"named"`
@@ -53,15 +36,20 @@ type nodeType struct {
 // publishedFile reads a file that a grammar's module publishes.
 func publishedFile(t *testing.T, grammar, file string, into any) {
 	t.Helper()
-	at, ok := published[grammar]
+	at, ok := grammars[grammar]
 	if !ok {
-		t.Fatalf("the grammar %s is not in published", grammar)
+		t.Fatalf("unregistered grammar %s", grammar)
 	}
 	dir, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", at.module).Output()
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(filepath.Join(strings.TrimSpace(string(dir)), at.dir, file))
+	root := strings.TrimSpace(string(dir))
+	switch grammar {
+	case "php", "tsx", "typescript":
+		root = filepath.Join(root, grammar)
+	}
+	data, err := os.ReadFile(filepath.Join(root, "src", file))
 	if err != nil {
 		t.Fatal(err)
 	}
