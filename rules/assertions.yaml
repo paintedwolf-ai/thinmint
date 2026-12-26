@@ -539,12 +539,11 @@ rules:
                 not:
                   call: [check.placeholder, other]
   witness: source_span
-  risk: The check succeeds on literals alone.
+  risk: The condition always passes, even when the behavior under test is wrong.
   advice: Replace the constant condition with a check on the computed result.
   advice_variants:
     collection_literal: Assert the intended condition directly. Pass any failure message separately.
     unawaited_call: Await {call} before asserting its result.
-    method_reference: Call the referenced function or method before asserting its result.
     empty_affix: Assert a non-empty expected prefix, suffix, or substring.
     disjunction: Remove the constant truthy branch so the condition can fail.
     string_literal: Replace the constant string literal with a check on the computed result.
