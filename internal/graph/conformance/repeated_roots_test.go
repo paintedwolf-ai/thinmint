@@ -25,7 +25,7 @@ func TestState(t *testing.T) {
 		{"later unrelated", "p := &s; send(p, p); s.A = value(); next(&Pair{})", "s.A", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			x := lowered(t, golang(setup + tc.body + "; if " + tc.read + " != 1 { t.Fatal() }\n}\n"))
+			x := lowered(t, golang(setup+tc.body+"; if "+tc.read+" != 1 { t.Fatal() }\n}\n"))
 			if len(x.Checks) != 1 || len(x.Checks[0].Operands) != 2 || len(x.Cost.Limits) != 0 {
 				t.Fatalf("checks %v, limits %v", x.Checks, x.Cost.Limits)
 			}
