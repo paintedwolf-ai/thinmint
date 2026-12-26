@@ -18,7 +18,7 @@ type paths struct {
 	roots     []root              // module prefixes from manifests, the longest first
 	crates    map[string][]string // directories by the name that other code uses for them
 	libraries map[string]string   // the file of the library that a directory holds, from there
-	installed map[string]bool     // directories whose packages a manifest there installs
+	packaging map[string]bool     // directories with project packaging metadata
 
 	packages map[string][]string // directories by the name of the package they hold
 	mains    map[string]string   // the file that the manifest of a directory names
@@ -57,7 +57,7 @@ func (f found) none() bool {
 }
 
 func newPaths(files []string, support map[string][]byte) *paths {
-	ps := &paths{files: map[string]bool{}, folders: map[string]bool{}, byBase: map[string][]string{}, crates: map[string][]string{}, libraries: map[string]string{}, installed: map[string]bool{}, packages: map[string][]string{}, configs: map[string]config{}, mains: map[string]string{}}
+	ps := &paths{files: map[string]bool{}, folders: map[string]bool{}, byBase: map[string][]string{}, crates: map[string][]string{}, libraries: map[string]string{}, packaging: map[string]bool{}, packages: map[string][]string{}, configs: map[string]config{}, mains: map[string]string{}}
 	for _, f := range files {
 		ps.files[f] = true
 		ps.byBase[path.Base(f)] = append(ps.byBase[path.Base(f)], f)
@@ -212,8 +212,7 @@ func (ps *paths) ofAnother(r root, dir string) bool {
 
 // dotted finds a path of a package, whose parts are directories below a source
 // root. Leading dots go up from the package of the file. That a directory around
-// the source root of the file is searched too is an assumption, unless a manifest
-// installs what is in it.
+// the source root of the file is searched too is an assumption.
 func (ps *paths) dotted(rule language.ImportPath, from, text string) found {
 	rest := strings.TrimLeft(text, ".")
 	parts := strings.ReplaceAll(rest, ".", "/")
@@ -240,7 +239,7 @@ func (ps *paths) dotted(rule language.ImportPath, from, text string) found {
 			if dir != own && slices.Contains(rule.Library.Modules, top) {
 				return found{reason: library}
 			}
-			if dir != own && got.reason == "" && !ps.installs(rule, dir) {
+			if dir != own && got.reason == "" {
 				got.assumed = dir
 			}
 			return got
@@ -252,7 +251,7 @@ func (ps *paths) dotted(rule language.ImportPath, from, text string) found {
 			break
 		}
 	}
-	got := ps.elsewhere(rule, from, own, parts)
+	got := ps.elsewhere(rule, own, parts)
 	if !got.none() && slices.Contains(rule.Library.Modules, top) {
 		return found{reason: library}
 	}
@@ -296,19 +295,14 @@ func (ps *paths) sourceRoot(rule language.ImportPath, from string) string {
 	return dir
 }
 
-// installs reports whether a manifest installs the packages in a directory. A
-// setup.py in a package is a module of it.
-func (ps *paths) installs(rule language.ImportPath, dir string) bool {
-	return ps.installed[dir] || ps.files[path.Join(dir, "setup.py")] && !ps.isPackage(rule, dir)
+// A setup.py inside a package can be a module of that package.
+func (ps *paths) projectRoot(rule language.ImportPath, dir string) bool {
+	return ps.packaging[dir] || ps.files[path.Join(dir, "setup.py")] && !ps.isPackage(rule, dir)
 }
 
-// elsewhere finds a module under a directory that is not around the file, such
-// as src, or that is a package itself. A package in a directory beside the file's
-// own is the one meant, and so is one that a manifest installs, wherever it is.
-// That the directory is searched is an assumption, unless the tools of the
-// language give its name that meaning, or the file belongs to the project that
-// the manifest installs.
-func (ps *paths) elsewhere(rule language.ImportPath, from, own, parts string) found {
+// Packaging metadata makes a directory a candidate, even when it is
+// itself a package. It cannot establish the importer's search path.
+func (ps *paths) elsewhere(rule language.ImportPath, own, parts string) found {
 	got := ps.below(rule, parts)
 	all := got.many
 	if got.file != "" {
@@ -316,7 +310,7 @@ func (ps *paths) elsewhere(rule language.ImportPath, from, own, parts string) fo
 	}
 	var fits []string
 	for _, f := range all {
-		if dir := ps.rootOf(rule, f, parts); ps.installs(rule, dir) || !ps.isPackage(rule, dir) {
+		if dir := ps.rootOf(rule, f, parts); ps.projectRoot(rule, dir) || !ps.isPackage(rule, dir) {
 			fits = append(fits, f)
 		}
 	}
@@ -324,18 +318,13 @@ func (ps *paths) elsewhere(rule language.ImportPath, from, own, parts string) fo
 		return found{many: fits}
 	}
 	dir := ps.rootOf(rule, fits[0], parts)
-	if ps.installs(rule, dir) {
-		if inside(from, dir) {
-			return found{file: fits[0]}
-		}
-		return found{file: fits[0], assumed: dir}
-	}
 	around := path.Dir(dir)
-	if around != "." && own != around && !strings.HasPrefix(own, around+"/") {
+	beside := around == "." || own == around || strings.HasPrefix(own, around+"/")
+	if !beside && !ps.projectRoot(rule, dir) {
 		return found{many: fits}
 	}
 	top, _, _ := strings.Cut(parts, "/")
-	if slices.Contains(rule.Roots, path.Base(dir)) && ps.isPackage(rule, path.Join(dir, top)) {
+	if beside && slices.Contains(rule.Roots, path.Base(dir)) && ps.isPackage(rule, path.Join(dir, top)) {
 		return found{file: fits[0]}
 	}
 	return found{file: fits[0], assumed: dir}

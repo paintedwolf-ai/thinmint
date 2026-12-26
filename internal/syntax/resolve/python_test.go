@@ -82,13 +82,13 @@ class A:
 		{"#20", "price", "test_shop.py:11 name"},
 	})
 
-	files["pyproject.toml"] = "[project]\nname = \"shop\"\n" // it installs the package, so nothing is assumed
+	files["pyproject.toml"] = "[project]\nname = \"shop\"\n" // the declarations still rely on the search path
 	expect(t, project(t, nil, files), "tests/test_shop.py", []want{
-		{"#1", "cost", "prices.py:1 function"},
-		{"#2", "shop.cost", "prices.py:1 function"},
-		{"#3", "prices.rate", "prices.py:1 function"},
-		{"#4", "tax.Tax", "tax.py:1 class"},
-		{"#14", "listed", "some.py:2 function"},
+		{"#1", "cost", "prices.py:1 function assumed"},
+		{"#2", "shop.cost", "prices.py:1 function assumed"},
+		{"#3", "prices.rate", "prices.py:1 function assumed"},
+		{"#4", "tax.Tax", "tax.py:1 class assumed"},
+		{"#14", "listed", "some.py:2 function assumed"},
 	})
 }
 

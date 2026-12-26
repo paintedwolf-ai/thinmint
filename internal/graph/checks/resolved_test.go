@@ -34,7 +34,7 @@ names:
 		var trees []*syntax.Tree
 		files := map[string]string{library: "class Mock:\n    pass\nclass Recorder:\n    pass\n", "tests/test_a.py": "import mock\n\nx = mock.Mock()\ny = mock.Recorder()\n"}
 		if !assumed {
-			files["setup.py"] = "import setuptools\n"
+			files["tests/__init__.py"] = ""
 		}
 		for name, source := range files {
 			tree, err := syntax.Parse(name, python, []byte(source))
