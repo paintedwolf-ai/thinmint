@@ -71,16 +71,19 @@ _ => { assert!(n > 0); 33 }
 
 func TestChoiceDefault(t *testing.T) {
 	const prefix = `package p
-import "testing"
-func TestPick(t *testing.T) { switch 1 { default: t.Fatal(); `
+import ("testing"; "github.com/stretchr/testify/assert")
+func TestPick(t *testing.T) { switch 1 { case 1: default: t.Error(); `
 	for _, tc := range []struct {
 		arm  string
 		open bool
 	}{
-		{"case 1:", false},
+		{"case 2:", false},
 		{"default:", true},
 	} {
-		g := branchTest(t, "go", "p_test.go", prefix+tc.arm+" t.Error() } }")
+		g := branchTest(t, "go", "p_test.go", prefix+tc.arm+" t.Error() }\n assert.Equal(t, 1, 1) }")
+		if len(g.Paths) != 1 || !slices.ContainsFunc(g.Paths[0].Checks, func(c *graph.Check) bool { return c.Line == 4 }) {
+			t.Errorf("%s: continuation paths %+v", tc.arm, g.Paths)
+		}
 		if g.Incomplete() != tc.open {
 			t.Errorf("%s: unknowns %v", tc.arm, g.Unknowns)
 		}
