@@ -18,7 +18,6 @@ rules:
   scope.types: value
   import.path:
     by: package
-    roots: [src]
     dynamic: [builtins.__import__, builtins.exec, importlib.import_module, importlib.reload, runpy.run_module, runpy.run_path]
     suffixes: [.py, /__init__.py]
     # The public names of sys.stdlib_module_names.
