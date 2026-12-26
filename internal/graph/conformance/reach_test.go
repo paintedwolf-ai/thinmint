@@ -49,6 +49,9 @@ func TestBox(t *testing.T) {
 			body              string
 			reached, possible bool
 		}{
+			{"send(box.part)", true, false},
+			{"send(box.other)", false, false},
+			{"send(box)", true, false},
 			{"box.part = b; send(box)", false, false},
 			{"box.other = b; send(box)", true, false},
 			{"alias := box; alias.part = b; send(box)", false, false},

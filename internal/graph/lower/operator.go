@@ -106,6 +106,10 @@ func (w *state) address(n, operand syntax.Node, v *graph.Value) *graph.Value {
 		to.frame.share()
 	} else {
 		w.put(w.now.env, to, v)
+		// A later store through this detached address can change the field.
+		if s := w.readFrom; operand.Kind() == syntax.Member && s != nil && w.namedRecord(s.object) {
+			spread{w}.lose(s, out)
+		}
 	}
 	known := w.about[v]
 	w.about[out] = about{address: to, instance: known.instance, failure: known.failure, from: known.from}
