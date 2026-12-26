@@ -233,6 +233,9 @@ func (c call) apply(fn *closure) *graph.Value {
 	if s.generates || fn.node.Has(syntax.IsAsync) && c.rules.CallAsync == language.Deferred {
 		return c.postpone(fn, s)
 	}
+	if fn.node.Has(syntax.IsAsync) && c.rules.CallAsync == language.Eager {
+		return c.eager(fn, s)
+	}
 	written := functionAround(fn.node.Parent()).Valid() // it can see variables of the test
 	inTest, _ := c.TestCode(fn.node)
 	enter := written || s.acts == yes || s.recovery == localRecovery || inTest && (s.deep || s.throws)
@@ -496,7 +499,7 @@ func (c call) postpone(fn *closure, s *summary) *graph.Value {
 	fn.called = true
 	p := &postponed{fn: fn, op: op, at: c.at, test: c.test}
 	c.postponed = append(c.postponed, p)
-	c.about[v] = about{later: func() *graph.Value {
+	c.about[v] = about{later: func(syntax.Node) *graph.Value {
 		if through && (p.ran || !c.live()) {
 			out := c.derived(c.at, "await", v)
 			out.Unknown = true
@@ -525,7 +528,7 @@ func (w *walker) await(n syntax.Node) *graph.Value {
 		v.Awaited = true
 	}
 	if later := w.about[v].later; later != nil {
-		return later()
+		return later(n)
 	}
 	return v
 }

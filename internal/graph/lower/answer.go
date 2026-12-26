@@ -233,11 +233,11 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 		if g.settles == "" {
 			return yes, result
 		}
-		c.about[v] = about{later: func() *graph.Value { return result }}
+		c.about[v] = about{later: func(syntax.Node) *graph.Value { return result }}
 	case g.how == "" || g.settles == "failure":
 	case g.settles == "value":
 		v.Origin.ConfiguredReturn = g.how == "value"
-		c.about[v] = about{later: func() *graph.Value { return v }}
+		c.about[v] = about{later: func(syntax.Node) *graph.Value { return v }}
 	case g.how == "value" && c.about[g.value].answers:
 		return yes, g.value
 	default:
@@ -247,7 +247,7 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 		c.addDeps(v, g.value)
 	}
 	if g.settles == "failure" {
-		c.about[v] = about{later: func() *graph.Value { c.fail(g.value); return nil }}
+		c.about[v] = about{later: func(syntax.Node) *graph.Value { c.fail(g.value); return nil }}
 	}
 	if g.how == "results" {
 		c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, c.at, nil)
