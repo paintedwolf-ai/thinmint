@@ -50,7 +50,7 @@ func TextArgument(v *Value) (string, bool) {
 // NamedField recognizes a record initializer with a field name rather than
 // a computed key.
 func (v *Value) NamedField() (string, *Value, bool) {
-	if v == nil || v.Kind != "pair" || len(v.Args) != 1 || v.Name == "" {
+	if v == nil || v.Kind != "pair" || len(v.Args) != 1 || v.Args[0] == nil || v.Name == "" {
 		return "", nil, false
 	}
 	return v.Name, v.Args[0], true

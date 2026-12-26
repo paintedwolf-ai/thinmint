@@ -2,17 +2,21 @@ package engine
 
 import "github.com/paintedwolf-ai/thinmint/internal/graph"
 
-// A loop over several rows binds a representative element. Following it
-// back through the entire list would credit every field with the check.
+// Only a local, uninterrupted loop can establish that every row was
+// checked. A subtest may inherit the element without the enclosing loop.
 type rowFields struct {
 	loop    *graph.Loop
+	checks  map[*graph.Check]bool
 	columns map[string][]*graph.Value
 }
 
 func (b *observer) indexRows(loops []*graph.Loop) {
 	for _, l := range loops {
+		if l == nil || l.Guard == nil {
+			continue
+		}
 		item := l.Element
-		if !l.Items || item == nil || item.Kind != "member" || len(item.Args) != 1 || item.Args[0] != l.Guard {
+		if !l.Closed || l.Interrupted || item == nil || !item.Representative || item.Mutated || item.Unknown || item.Killed {
 			continue
 		}
 		if b.rows == nil {
@@ -22,38 +26,57 @@ func (b *observer) indexRows(loops []*graph.Loop) {
 	}
 }
 
-// column validates a literal table once, charging the observation budget.
-// Every row must provide the selected field exactly once.
-func (b *observer) column(r *rowFields, name string) []*graph.Value {
-	if r.loop == nil {
+func (b *observer) column(item *graph.Value, name string, check *graph.Check) []*graph.Value {
+	r := b.rows[item]
+	if b.open != nil || r == nil {
 		return nil
 	}
-	list := r.loop.Guard
 	if r.columns == nil {
-		loop := r.loop
-		r.loop = nil
-		if b.open != nil || !loop.Closed || loop.Element.Mutated || list == nil || list.Kind != "collection" || list.Name != "list" || list.Mutated || list.Unknown {
+		b.budget -= len(r.loop.Checks)
+		if b.budget <= 0 {
 			return nil
 		}
-		r.columns = make(map[string][]*graph.Value)
-		for i, row := range list.Args {
-			b.budget -= 1 + len(row.Args)
-			if b.budget <= 0 || row.Kind != "collection" || row.Mutated || row.Unknown {
-				return nil
-			}
-			for _, pair := range row.Args {
-				key, value, ok := pair.NamedField()
-				if !ok || len(r.columns[key]) > i {
-					return nil
-				}
-				r.columns[key] = append(r.columns[key], value)
-			}
+		r.columns = b.columns(r.loop.Guard)
+		if r.columns == nil {
+			delete(b.rows, item)
+			return nil
 		}
-		r.loop = loop
+		r.checks = make(map[*graph.Check]bool, len(r.loop.Checks))
+		for _, c := range r.loop.Checks {
+			r.checks[c] = true
+		}
 	}
 	values := r.columns[name]
-	if len(values) != len(list.Args) {
+	if !r.checks[check] || len(values) != len(r.loop.Guard.Args) {
 		return nil
 	}
 	return values
+}
+
+// Validate the literal table once, charging the observation budget.
+// A missing field permanently disqualifies its column.
+func (b *observer) columns(list *graph.Value) map[string][]*graph.Value {
+	if list.Kind != "collection" || list.Name != "list" || list.Mutated || list.Unknown || list.Killed {
+		return nil
+	}
+	columns := make(map[string][]*graph.Value)
+	last := make(map[string]int)
+	for i, row := range list.Args {
+		if row == nil || row.Kind != "collection" || row.Mutated || row.Unknown || row.Killed {
+			return nil
+		}
+		b.budget -= 1 + len(row.Args)
+		if b.budget <= 0 {
+			return nil
+		}
+		for _, pair := range row.Args {
+			key, value, ok := pair.NamedField()
+			if !ok || last[key] == i+1 || pair.Mutated || pair.Unknown || pair.Killed {
+				return nil
+			}
+			last[key] = i + 1
+			columns[key] = append(columns[key], value)
+		}
+	}
+	return columns
 }

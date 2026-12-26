@@ -326,6 +326,7 @@ type ValueSemantics struct {
 	Text            *string // of a literal that is known in full
 	NumberMayBeBool bool    // the numeric type also admits boolean results
 	IndexAccess     bool
+	Representative  bool // stands for an arbitrary item of a loop
 	IntegerLiteral  bool // a normalized number can hide its numeric kind
 	NeedsKey        bool // an entry that a lookup by key gives, or fails for want of it
 }
@@ -591,10 +592,11 @@ type Loop struct {
 	Items      bool
 	Collection *Span
 	Span
-	Guard   *Value
-	Element *Value
-	Checks  []*Check
-	Closed  bool // Checks lists every check that its body can make
+	Guard       *Value
+	Element     *Value
+	Checks      []*Check
+	Interrupted bool // control can leave the body before exhausting its input
+	Closed      bool // Checks lists every check that its body can make
 }
 
 // Extent bounds what an unknown can affect, from narrowest to widest.
