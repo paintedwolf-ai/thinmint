@@ -1750,12 +1750,15 @@ its configuration from. They stand in the order in which it looks for them in on
 directory, each with the `sections` that hold its options. With `needed: true` a file
 without such a section does not count. The files are read as data.
 
-`given` on `marks` lists options that put the mark on every async test, each with the
-value that does. The first file that counts in the nearest directory around the test
-decides, and no other. The mark is there only if this file sets exactly that value as a
-constant. An option that starts with a dash stands in the text of the others and wins
-over them. A file that cannot be read, or a value that is not constant, leaves unknown
-whether the mark is there. A test that is not async gets nothing from it. If a file
+`given` on `marks` applies a mark to every async test when the named `option`
+equals the stated `value`. The first file that counts in the nearest directory
+decides. An optional `override` names an `arguments` setting and a `flag`.
+Only that setting supplies command-line arguments. A string uses whitespace
+and simple quotes to separate arguments. Each string in a TOML list is one
+argument. The last occurrence of the flag before `--` wins over the file
+option, with its value after `=` or in the next argument. Unreadable settings,
+unsupported quoting or a missing flag value leave the mark unknown.
+A test that is not async gets nothing from it. If a file
 further out says something else, the test records the assumption that the tests are
 started at the nearest one.
 
