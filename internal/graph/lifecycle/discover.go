@@ -26,9 +26,10 @@ type program interface {
 // Scan finds the tests of a program. It reads each file once and is safe for use
 // by several goroutines.
 type Scan struct {
-	program program
-	set     *frameworks.Set
-	support map[string][]byte
+	program  program
+	set      *frameworks.Set
+	support  map[string][]byte
+	settings map[string]options
 
 	code      sync.Map // syntax node to test-code membership in this scan
 	shared    sync.Map // shared hook body to writes in the tests it serves
@@ -45,7 +46,17 @@ func New(p *resolve.Program, set *frameworks.Set, support map[string][]byte) *Sc
 }
 
 func newScan(p program, set *frameworks.Set, support map[string][]byte) *Scan {
-	return &Scan{program: p, set: set, support: support, files: map[*syntax.Tree]*file{}, sights: map[string]*sight{}}
+	settings := map[string]options{}
+	for name, data := range support {
+		if set.Configures(name) {
+			o, ok := readOptions(name, data)
+			if !ok || data == nil {
+				o = options{}
+			}
+			settings[name] = o
+		}
+	}
+	return &Scan{settings: settings, program: p, set: set, support: support, files: map[*syntax.Tree]*file{}, sights: map[string]*sight{}}
 }
 
 // file is what the walk of one file found.
@@ -55,6 +66,8 @@ type file struct {
 	open     []Unclassified
 	prepares []syntax.Node // its hooks and providers
 	named    bool          // its path is one that a runner reads
+	selected bool          // candidate under a configurable file convention
+	excluded bool          // every configurable file convention ruled it out
 	err      error
 }
 
@@ -102,7 +115,8 @@ func (s *Scan) read(f *file, t *syntax.Tree) {
 		out[i].Parent = made[one.parent]
 		made[one] = out[i]
 	}
-	f.tests, f.open, f.prepares, f.named = out, e.unclassified, e.prepares(t), e.namedForTests(t)
+	f.tests, f.open, f.prepares = out, e.unclassified, e.prepares(t)
+	e.classifyPath(t, f)
 }
 
 // reader says what the rows make of a place in the source. It knows no tests.

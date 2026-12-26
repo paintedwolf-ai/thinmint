@@ -65,7 +65,7 @@ func (s *Set) settle() error {
 		}
 		for _, name := range sortedNames(t.Lifecycle) {
 			for _, r := range t.Lifecycle[name] {
-				named := r.Convention != nil && r.Convention.Configured != nil || r.Marks != nil && (r.Marks.Given != nil || r.Marks.Declared != nil)
+				named := r.Convention != nil && (r.Convention.Configured != nil || r.Convention.FileOption != "") || r.Marks != nil && (r.Marks.Given != nil || r.Marks.Declared != nil)
 				if named && !stated[t.Framework] {
 					errs = append(errs, fmt.Errorf("%s: %s names an option, and no table states the settings of %s", t.Name, name, t.Framework))
 				}

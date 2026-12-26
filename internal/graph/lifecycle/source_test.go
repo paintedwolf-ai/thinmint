@@ -516,11 +516,11 @@ func TestSettings(t *testing.T) {
 		file, source string
 		want         []Setting
 	}{
-		"other files":     {"pytest.ini", "[pytest]\npython_files = check_*.py\n", []Setting{{"pytest.ini", "python_files"}}},
+		"file override":   {"pytest.ini", "[pytest]\npython_files = check_*.py\n", nil},
 		"as TOML, two":    {"pyproject.toml", "[tool.pytest.ini_options]\npython_classes = [\"Check\"]\npython_functions=[\"check\"]\n", []Setting{{"pyproject.toml", "python_classes"}, {"pyproject.toml", "python_functions"}}},
 		"another option":  {"pytest.ini", "[pytest]\ntestpaths = tests\n", nil},
-		"in a comment":    {"pytest.ini", "[pytest]\n# python_files = check_*.py\n", nil},
-		"in another file": {"notes.ini", "[pytest]\npython_files = check_*.py\n", nil},
+		"in a comment":    {"pytest.ini", "[pytest]\n# python_functions = check\n", nil},
+		"in another file": {"notes.ini", "[pytest]\npython_functions = check\n", nil},
 	} {
 		scan, _ := scanOf(t, frameworks.Builtin(), map[string]string{c.file: c.source, "a.py": "x = 1\n"})
 		if got := scan.Settings(); !slices.Equal(got, c.want) {

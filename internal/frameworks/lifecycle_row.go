@@ -51,13 +51,14 @@ type LifecycleRow struct {
 // Convention is a documented rule of a runner. Every part it states must hold.
 // Without prefix and pattern, the declaration has the name of the row.
 type Convention struct {
-	Prefix    string   `doc:"prefix"`
-	Pattern   string   `doc:"pattern"`
-	Kind      string   `doc:"kind" oneof:"function class member field"`
-	Files     []string `doc:"files"`
-	Parameter string   `doc:"parameter"`
-	Escape    string   `doc:"escape"`  // what the runner also asks of the declaration, read by a lifecycle escape
-	Without   []string `doc:"without"` // members that rule the declaration out
+	Prefix     string   `doc:"prefix"`
+	Pattern    string   `doc:"pattern"`
+	Kind       string   `doc:"kind" oneof:"function class member field"`
+	Files      []string `doc:"files"`
+	FileOption string   `doc:"file_option"` // replaces the default file patterns
+	Parameter  string   `doc:"parameter"`
+	Escape     string   `doc:"escape"`  // what the runner also asks of the declaration, read by a lifecycle escape
+	Without    []string `doc:"without"` // members that rule the declaration out
 
 	Configured []string `doc:"configured"` // the options of the runner that replace a part of the convention
 
@@ -69,6 +70,9 @@ func (c *Convention) DecodeDoc(n *docload.Node) error {
 	type fields Convention
 	if err := docload.Into(n, (*fields)(c)); err != nil {
 		return err
+	}
+	if c.FileOption != "" && len(c.Files) == 0 {
+		return n.Errorf("file_option needs default files")
 	}
 	if c.Pattern == "" {
 		return nil
