@@ -456,3 +456,51 @@ def test_computed():
 		t.Errorf("missing findings for %v", want)
 	}
 }
+
+// An instance or its class can define truth. A reference to the method
+// itself is still truthy even when calling it would return false.
+func TestObjectTruthConversion(t *testing.T) {
+	const setup = `class Meta(type):
+    def __bool__(cls):
+        return False
+
+class Base(metaclass=Meta):
+    def __len__(self):
+        return 0
+
+def predicate():
+    return False
+
+class TestCondition(Base):
+    def ready(case):
+        return False
+
+    def test_condition(case):
+        assert `
+	for _, tc := range []struct {
+		expr   string
+		always bool
+	}{
+		{"case", false}, {"Base()", false}, {"TestCondition", false},
+		{"case.ready", true}, {"case.ready()", false},
+		{"predicate", true}, {"predicate()", false},
+		{"(lambda: False)", true}, {"(lambda: False)()", false},
+	} {
+		t.Run(tc.expr, func(t *testing.T) {
+			r := lossScan(t, nil, map[string]string{"test_objects.py": setup + tc.expr + "\n"})
+			if len(r.Diagnostics) != 1 || r.Diagnostics[0].Checks != 1 {
+				t.Fatalf("expected one test with one check, got %+v", r.Diagnostics)
+			}
+			if hasRule(r, "T405") != tc.always {
+				t.Fatalf("expected always truthy %v, got %+v", tc.always, r.Groups)
+			}
+			for _, g := range r.Groups {
+				for _, f := range g.Findings {
+					if f.Rule.ID == "T405" && (f.Witness == nil || f.Witness.Cause != "always_truthy" || f.AdviceVariant != "default") {
+						t.Fatalf("expected evidence of truth alone, got %+v", f)
+					}
+				}
+			}
+		})
+	}
+}
