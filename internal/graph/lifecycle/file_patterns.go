@@ -60,12 +60,7 @@ func (p *project) inConvention(file string, r provision) answer {
 	return result
 }
 
-const globText = `(?:"[^"\\\n]*"|'[^'\n]*')`
-
-var (
-	plainGlob = regexp.MustCompile(`^[-a-zA-Z0-9_./*?]+$`)
-	globList  = regexp.MustCompile(`^\[\s*(?:` + globText + `\s*,\s*)*(?:` + globText + `\s*)?\]$`)
-)
+var plainGlob = regexp.MustCompile(`^[-a-zA-Z0-9_./*?]+$`)
 
 func (o options) selects(file string, sections []string, name string, fallback answer) answer {
 	if o.values == nil {
@@ -89,7 +84,7 @@ func (o options) selects(file string, sections []string, name string, fallback a
 				return unsettled
 			}
 			patterns = strings.Fields(v.text)
-		case globList.MatchString(v.text):
+		case textList.MatchString(v.text):
 			patterns = o.lines([]string{section}, name)
 		default:
 			return unsettled

@@ -70,41 +70,19 @@ func (o options) has(section string) bool {
 	return false
 }
 
-// sets says whether the sections give an option this value. An option that starts
-// with a dash stands in the text of another one, and the last one counts.
-func (o options) sets(sections []string, name, value string) (is answer, found bool) {
-	if !strings.HasPrefix(name, "-") {
-		for _, s := range sections {
-			if v, ok := o.values[s+"."+name]; ok {
-				if !v.fixed {
-					return unsettled, true
-				}
-				return settled(v.text == value), true
-			}
-		}
-		return no, false
-	}
-	form := regexp.MustCompile(`(?:^|[\s"',\[])` + regexp.QuoteMeta(name) + `(?:=|["']?[\s,]+["']?|$)([\w-]*)`)
-	for _, s := range sections {
-		for key, v := range o.values {
-			if !strings.HasPrefix(key, s+".") {
-				continue
-			}
-			for _, m := range form.FindAllStringSubmatch(v.text, -1) {
-				is, found = settled(m[1] == value), true
-				if m[1] == "" {
-					is = unsettled
-				}
-			}
+func (o options) lookup(sections []string, name string) (option, bool) {
+	for _, section := range sections {
+		if v, ok := o.values[section+"."+name]; ok {
+			return v, true
 		}
 	}
-	return is, found
+	return option{}, false
 }
 
 // given says whether the settings of a runner put a mark on every async test of a
 // file. The nearest directory with a file that counts decides. alone is false if a
 // directory further out would decide otherwise.
-func (p *project) given(file, framework string, by map[string]string) (is answer, alone bool) {
+func (p *project) given(file, framework string, by *frameworks.MarkSetting) (is answer, alone bool) {
 	is, alone = no, true
 	decided := false
 	for dir := path.Dir(file); ; dir = path.Dir(dir) {
@@ -119,7 +97,7 @@ func (p *project) given(file, framework string, by map[string]string) (is answer
 	}
 }
 
-func (p *project) givenIn(dir string, files []frameworks.SettingsFile, by map[string]string) (is answer, counts bool) {
+func (p *project) givenIn(dir string, files []frameworks.SettingsFile, by *frameworks.MarkSetting) (is answer, counts bool) {
 	set, sections, counts := p.settingsIn(dir, files)
 	switch {
 	case !counts:
@@ -127,16 +105,22 @@ func (p *project) givenIn(dir string, files []frameworks.SettingsFile, by map[st
 	case set.values == nil:
 		return unsettled, true
 	}
-	var plain answer = no
-	for option, value := range by {
-		switch here, found := set.sets(sections, option, value); {
-		case found && strings.HasPrefix(option, "-"):
-			return here, true // the command line wins over the file
-		case found:
-			plain = here
+	if override := by.Override; override != nil {
+		if v, ok := set.lookup(sections, override.Arguments); ok {
+			args, known := set.arguments(v)
+			if !known {
+				return unsettled, true
+			}
+			if here, found := flagValue(args, override.Flag, by.Value); found {
+				return here, true
+			}
 		}
 	}
-	return plain, true
+	v, found := set.lookup(sections, by.Option)
+	if found && !v.fixed {
+		return unsettled, true
+	}
+	return settled(found && v.text == by.Value), true
 }
 
 // settingsIn reads the first file of a directory that counts, with the sections

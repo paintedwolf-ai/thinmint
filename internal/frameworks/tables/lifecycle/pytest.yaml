@@ -33,13 +33,13 @@ names:
     modifies: [tag]
     result: settles
     marks:
-      given: {--asyncio-mode: auto, asyncio_mode: auto}
+      given: {option: asyncio_mode, value: auto, override: {arguments: addopts, flag: --asyncio-mode}}
   mark.anyio:
     by: annotation
     modifies: [tag]
     result: settles
     marks:
-      given: {anyio_mode: auto}
+      given: {option: anyio_mode, value: auto}
   mark.usefixtures: {by: annotation, asks: rest, searched: [class, file, conftest.py]}
   mark.parametrize:
     by: annotation
