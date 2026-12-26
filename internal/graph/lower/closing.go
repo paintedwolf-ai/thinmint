@@ -107,6 +107,11 @@ func (w closing) passedOn() map[*graph.Value]bool {
 // unused leaves the test open where the body of a call that checks something
 // was not seen to run. A value that nothing takes never runs it.
 func (w closing) unused() {
+	for _, u := range w.rejections {
+		if u != nil {
+			w.test.Record(u)
+		}
+	}
 	for _, p := range w.postponed {
 		if p.ran || p.test != w.test || p.op.Discarded {
 			continue

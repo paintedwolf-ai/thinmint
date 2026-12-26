@@ -7,7 +7,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
-	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
@@ -582,9 +581,11 @@ func (t *trial) judge(v *graph.Value) {
 	if v == nil || !t.now.live() {
 		return
 	}
-	if t.Result == lifecycle.ResultSettles && t.rules.CallAsync == language.Eager && t.about[v].later != nil {
-		t.about[v].later(t.Body)
-		return
+	if t.Result == lifecycle.ResultSettles && t.about[v].eager {
+		v = t.about[v].later(t.Body)
+		if v == nil || !t.now.live() {
+			return
+		}
 	}
 	switch t.Result {
 	case lifecycle.ResultTruth:
