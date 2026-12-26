@@ -112,6 +112,7 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 	}
 	reach = append(reach, w.elsewhereWith(by, seen, ran)...)
 	held := w.inside(reach)
+	lost := map[*graph.Value]bool{}
 	looked := map[*graph.Value]bool{}
 	for _, x := range reach {
 		if x == nil {
@@ -120,6 +121,12 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 		for _, d := range (stage{&c.state}).among(x, looked) {
 			stage{&c.state}.doubted(d, by)
 		}
+		// A repeated root has the same passing mode in this call. Keep
+		// recursive walks separate: a copy can also be reached by address.
+		if lost[x] {
+			continue
+		}
+		lost[x] = true
 		if slices.Contains(arguments, x) {
 			w.given(x, by)
 		} else {
