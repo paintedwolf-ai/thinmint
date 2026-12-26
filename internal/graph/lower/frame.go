@@ -82,7 +82,21 @@ func (w *walker) activate(f *frame, body func() *graph.Value) *graph.Value {
 		out := w.watch(f.function, run)
 		w.cleanup(base, out, func() { w.runDeferred(f) })
 	})
-	if in := f.inside; in != nil && in.held != nil {
+	if in := f.inside; in != nil && in.end != nil {
+		// Only live handoffs return a value. A plain return or fallthrough
+		// instead of a yield leaves the activation unsettled.
+		reached, missed := false, w.now.live()
+		for i := range left {
+			switch left[i].to {
+			case in.end:
+				reached = true
+				left[i].to = f.target
+			case f.target:
+				missed = true
+			}
+		}
+		in.handed = reached && !missed
+	} else if in != nil && in.held != nil {
 		from := len(w.out)
 		var before []leaving
 		left, before = w.missed(base, in.held, left, f)
@@ -257,27 +271,16 @@ func (w *ways) refuses(f *frame) (reason string, limited bool) {
 	return "", false
 }
 
-// yields counts the places where the code of a function hands over.
-func yields(n syntax.Node) int {
-	switch n.Kind() {
-	case syntax.Function, syntax.Lambda, syntax.Class:
-		return 0
-	}
-	all := 0
-	for _, c := range n.Children() {
-		all += yields(c)
-	}
-	if n.Kind() == syntax.Yield {
-		all++
-	}
-	return all
-}
-
 // handOver runs what is further in, in the middle of a function. The rest of the
 // function runs however that ends, and none of its handlers sees a failure.
 func (w *walker) handOver(in *inside, v *graph.Value) *graph.Value {
-	in.ran = true
-	if !in.at.Valid() && yields(w.frame.function.One(syntax.PartBody)) > 1 {
+	if in.end != nil {
+		// Transfer the branch without publishing a return at the yield site.
+		w.depart(leaving{by: byReturn, to: in.end, value: v, exit: &graph.Exit{Kind: byReturn}})
+		return nil
+	}
+	in.handed = true
+	if in.several {
 		w.unknown(unknown{reason: "which of several places hands over", at: w.frame.function, extent: graph.DeclarationExtent, mayCheck: true, mayExit: true})
 	}
 	base := w.fork()

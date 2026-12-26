@@ -184,6 +184,9 @@ func (e *engine) hook(d declared, s *scope, in *inputs, gaps *[]Gap) Hook {
 	from := in.within(s)
 	if d.registers("provider") {
 		from = in.making(d)
+		if d.row.Through == "parameter" {
+			h.Provider = d.body.node
+		}
 	}
 	h.Inputs = from.of(d.body, d.role, nil)
 	if at := returnsCode(d.body); at.Valid() {
@@ -238,17 +241,6 @@ func (d declared) first() bool { return d.row.Order == "first" }
 
 // runsUnasked reports whether a provider runs for every test in its reach.
 func (d declared) runsUnasked() bool { return d.row.When != "" }
-
-// fedBy reports whether some inputs take a provider, themselves or through others.
-func fedBy(inputs []Input, provider syntax.Node, seen map[syntax.Node]bool) bool {
-	return slices.ContainsFunc(inputs, func(i Input) bool {
-		if i.Provider == provider || !i.Provider.Valid() || seen[i.Provider] {
-			return i.Provider == provider
-		}
-		seen[i.Provider] = true
-		return fedBy(i.Inputs, provider, seen)
-	})
-}
 
 // foreign reports whether a hook belongs only to other frameworks than the test.
 func foreign(d declared, f *found) bool { return len(shared(d.frameworks, f.candidates())) == 0 }
