@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -106,5 +107,85 @@ func TestSubtestRegistrationAmbiguity(t *testing.T) {
 	w = l.walk(outer, nil, 0, started, maxWork)
 	if len(w.ran) != 0 || !w.test.Incomplete() {
 		t.Fatal("ambiguous owner selected or test marked complete")
+	}
+}
+
+func TestFamilyObservations(t *testing.T) {
+	for _, uncertain := range []bool{false, true} {
+		// Distinct results of equally spelled calls. Only the first is shared.
+		shared, other := &graph.Value{Name: "result"}, &graph.Value{Name: "result"}
+		shared.Origin = &graph.Operation{Results: []*graph.Value{shared}}
+		other.Origin = &graph.Operation{Results: []*graph.Value{other}}
+		parent := &graph.Test{Values: []*graph.Value{shared, other}, Operations: []*graph.Operation{shared.Origin, other.Origin}}
+		alias := &graph.Value{Receiver: shared}
+		c := &graph.Check{Operands: []*graph.Value{alias}, Controls: []*graph.Value{shared}}
+		child := &graph.Test{Values: []*graph.Value{alias}, Checks: []*graph.Check{c}, Paths: []*graph.Path{{Checks: []*graph.Check{c}}}}
+		sibling := &graph.Test{Checks: []*graph.Check{{Operands: []*graph.Value{other}}}, Skipped: true}
+		share([]*graph.Test{parent, child, sibling}, map[*graph.Test]bool{child: uncertain})
+		if !slices.Equal(child.Values, []*graph.Value{shared, alias}) || !slices.Equal(child.Operations, []*graph.Operation{shared.Origin}) || !slices.Equal(child.Paths[0].Operations, child.Operations) {
+			t.Fatal("child did not borrow only the shared result and its operation")
+		}
+		if !slices.Equal(sibling.Values, []*graph.Value{other}) || len(sibling.Elsewhere)+len(sibling.Unknowns) != 0 {
+			t.Fatal("child observation leaked into its sibling")
+		}
+		if uncertain {
+			if len(parent.Elsewhere) != 0 || len(parent.Unknowns) != 1 || !parent.Unknowns[0].MayCheck || !slices.Equal(parent.Unknowns[0].Reach, []*graph.Value{shared}) {
+				t.Fatalf("conditional check should leave only the shared result open: %+v", parent.Unknowns)
+			}
+		} else if !slices.Equal(parent.Elsewhere, []*graph.Check{c}) || len(parent.Unknowns) != 0 {
+			t.Fatal("the parent lost a definite child check")
+		}
+	}
+}
+
+func TestFamilySourceWork(t *testing.T) {
+	op := &graph.Operation{}
+	root := &graph.Value{Origin: op}
+	for range 128 {
+		root = &graph.Value{Deps: []*graph.Value{root}}
+	}
+	allocations := func(n int) float64 {
+		test := &graph.Test{}
+		for range n {
+			test.Unknowns = append(test.Unknowns, &graph.Unknown{MayCheck: true, Reach: []*graph.Value{root}})
+		}
+		return testing.AllocsPerRun(5, func() {
+			s := sharing{open: map[*graph.Operation][]*graph.Unknown{}}
+			s.observes(test)
+			if !slices.Equal(s.open[op], test.Unknowns) {
+				t.Fatal("each unknown must reach the origin in order")
+			}
+		})
+	}
+	small, large := allocations(8), allocations(128)
+	t.Logf("8 and 128 overlapping walks: %.0f and %.0f allocations", small, large)
+	if large > 3*small {
+		t.Fatalf("family traversal allocations grew from %.0f to %.0f", small, large)
+	}
+}
+
+func TestFamilySourceOrder(t *testing.T) {
+	var w sourceWalk
+	wide := make([]*graph.Value, retainedSources+1)
+	for i := range wide {
+		wide[i] = &graph.Value{}
+	}
+	if got := w.sources(wide); len(got) != len(wide) || got[0] != wide[len(wide)-1] || got[len(got)-1] != wide[0] {
+		t.Fatal("wide walk lost or reordered sources")
+	}
+	if cap(w.stack) > retainedSources || cap(w.values) > retainedSources || len(w.seen) > retainedSources {
+		t.Fatal("oversized scratch retained")
+	}
+
+	a, b := &graph.Value{Name: "x"}, &graph.Value{Name: "x"}
+	arg, extra := &graph.Value{}, &graph.Value{}
+	root := &graph.Value{Receiver: a, Deps: []*graph.Value{b}, Args: []*graph.Value{nil, arg}}
+	arg.Args = []*graph.Value{root}
+	if got := w.sources([]*graph.Value{extra, a}, []*graph.Value{root}); !slices.Equal(got, []*graph.Value{root, arg, b, a, extra}) {
+		t.Fatalf("shared dependency, cycle or argument order lost: %v", got)
+	}
+	root.Receiver = b
+	if got := w.sources([]*graph.Value{arg}); !slices.Equal(got, []*graph.Value{arg, root, b}) {
+		t.Fatalf("repeated walk used stale state: %v", got)
 	}
 }
