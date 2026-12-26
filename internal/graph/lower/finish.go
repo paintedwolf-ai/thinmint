@@ -76,7 +76,9 @@ func (h *histories) facts(p path) *graph.Path {
 		case graph.Span:
 			out.Steps = append(out.Steps, e)
 		case *graph.Exit:
-			if by := stopped[e]; by != nil || e.MayBeCaught {
+			if by := stopped[e]; by != nil && by.pending {
+				continue
+			} else if by != nil || e.MayBeCaught {
 				copied := *e
 				copied.MayBeCaught = false
 				if by != nil {

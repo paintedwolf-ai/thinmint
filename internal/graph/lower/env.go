@@ -223,7 +223,7 @@ type about struct {
 	address  *slot               // where a pointer leads
 	failure  *failure            // of a value that was thrown or can be
 	textOf   *graph.Value        // value converted by a built-in text constructor (e.g. str(e))
-	later    func() *graph.Value // the call that runs when it is awaited
+	later    func(syntax.Node) *graph.Value // observe the pending result here
 	chain    checks.Chain        // what a check on it continues
 	subject  *graph.Value        // what that chain is about
 	verdict  *verdictOf          // how a comparison ended
