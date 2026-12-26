@@ -256,7 +256,7 @@ func (a *arena) wrap(x any) *node {
 				incomplete(n, "operations", "arguments", "results")
 			}
 			for _, o := range index[op].observations {
-				if !slices.Contains(v.Elsewhere, o.check) {
+				if o.localTo(v) {
 					links = append(links, a.wrap(o))
 				}
 			}

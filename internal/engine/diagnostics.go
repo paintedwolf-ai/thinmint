@@ -109,6 +109,9 @@ func (a *arena) operationTrace(t *graph.Test, g *Group) *operationTrace {
 			trace.closed++
 		}
 		for _, o := range info.observations {
+			if !o.localTo(t) {
+				continue
+			}
 			row := OperationObservation{Test: g.Test, Declaration: g.Declaration, Operation: op.Span, Kind: o.kind, Uncertain: o.uncertain, Direct: o.direct, Complete: info.complete(), Independent: o.independent, Production: op.Production}
 			if o.check != nil {
 				span := o.check.Span
