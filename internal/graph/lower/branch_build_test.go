@@ -38,6 +38,7 @@ func TestBuildGuardedPatterns(t *testing.T) {
 		{"guard fails", "#[cfg(test)] 1 if false", "2", []int{4}, false},
 		{"excluded", "#[cfg(not(test))] 1", "2", []int{4}, false},
 		{"optional", "#[cfg(feature=\"a\")] 1", "2", []int{2, 4}, true},
+		{"complement", "#[cfg(feature=\"a\")] 1", "#[cfg(not(feature=\"a\"))] 1", []int{2, 3}, true},
 		{"alternatives", "#[cfg(feature=\"a\")] 1", "#[cfg(feature=\"b\")] 1", []int{2, 3, 4}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -46,12 +47,19 @@ func TestBuildGuardedPatterns(t *testing.T) {
 `+tc.second+` => { assert_ne!(n,0); 22 },
 _ => { assert!(n > 0); 33 }
 }; assert_ne!(got,0); }`)
+			if tc.name == "excluded" && slices.ContainsFunc(g.Checks, func(c *graph.Check) bool { return c.Line == 2 }) {
+				t.Error("the excluded arm contributed a check")
+			}
 			var lines []int
 			for _, p := range g.Paths {
 				if len(p.Checks) != 2 || p.Checks[1].Line != 5 || p.Unknown != tc.open {
 					t.Fatalf("branch and continuation: %+v", p)
 				}
-				lines = append(lines, p.Checks[0].Line)
+				// Complementary configurations may leave an uncertain
+				// fallback until the predicates can be correlated.
+				if tc.name != "complement" || p.Checks[0].Line != 4 {
+					lines = append(lines, p.Checks[0].Line)
+				}
 			}
 			slices.Sort(lines)
 			if !slices.Equal(lines, tc.lines) {
@@ -75,6 +83,21 @@ func TestPick(t *testing.T) { switch 1 { default: t.Fatal(); `
 		g := branchTest(t, "go", "p_test.go", prefix+tc.arm+" t.Error() } }")
 		if g.Incomplete() != tc.open {
 			t.Errorf("%s: unknowns %v", tc.arm, g.Unknowns)
+		}
+	}
+}
+
+func TestPatternBeforeWildcard(t *testing.T) {
+	for n, line := range map[string]int{"1": 4, "2": 6} {
+		g := branchTest(t, "py", "test_pick.py", `def test_pick():
+    match `+n+`:
+        case 1:
+            assert 1 == 1
+        case _:
+            assert 2 == 2
+`)
+		if len(g.Paths) != 1 || g.Paths[0].Unknown || len(g.Paths[0].Checks) != 1 || g.Paths[0].Checks[0].Line != line {
+			t.Errorf("match %s: paths %+v", n, g.Paths)
 		}
 	}
 }
