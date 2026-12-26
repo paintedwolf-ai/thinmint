@@ -612,7 +612,10 @@ it reaches, which is:
 - every value that escaped before the call: stored in module storage or a field,
   captured by a closure that was stored, or passed to an unresolved call
 
-A local value that never escaped is not reached.
+A local value that never escaped is not reached. For records with known named
+fields, a call sees the fields held at the call site. Replacing a field leaves
+other fields and earlier reads intact. An address follows the current record.
+Where a write can affect one of several copies, the field remains uncertain.
 
 A function that is resolved but not entered changes what its summary says: the
 variables that it writes, and what is in its receiver, its arguments and the
