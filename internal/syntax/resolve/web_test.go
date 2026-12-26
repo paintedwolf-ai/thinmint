@@ -63,3 +63,39 @@ third() //5
 		{"//4", "given", "a.js:7 pattern"}, {"//5", "third", "a.js:9 name"},
 	})
 }
+
+// Include recovered trees. Even when the grammar cannot read a modifier,
+// a surviving wildcard must not establish a value through that modifier.
+func TestWildcardExports(t *testing.T) {
+	t.Parallel()
+	for _, ext := range []string{".ts", ".tsx"} {
+		parse := func(path, src string) *syntax.Tree {
+			t.Helper()
+			tree, err := syntax.Parse(path, surfaceOf(path), []byte(src))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return tree
+		}
+		for _, tc := range []struct{ clause, pick, call string }{
+			{"*", "test", "test"},
+			{"* as suite", "suite", "suite.test"},
+		} {
+			source := "import {" + tc.pick + "} from './bridge'\n" + tc.call + "('renders', () => {}) // use"
+			use := parse("test"+ext, source)
+			for _, modifier := range []string{"", "type "} {
+				src := "export " + modifier + tc.clause + " from 'vitest'"
+				bridge := parse("bridge"+ext, src)
+				program := New([]*syntax.Tree{bridge, use}, nil, rows{"vitest": {"test"}}, nil)
+				id := program.Identity(at(t, program, use.Path(), "// use", tc.call))
+				if modifier != "" {
+					if id.Outcome != Unknown {
+						t.Errorf("%s: %s supplies %s", ext, src, said(id))
+					}
+				} else if id.Outcome != External || id.FullName() != "vitest.test" {
+					t.Errorf("%s: %s supplied %s (%s)", ext, src, said(id), id.Reason)
+				}
+			}
+		}
+	}
+}

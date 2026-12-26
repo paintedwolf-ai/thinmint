@@ -29,6 +29,10 @@ func (f *file) outside(parts []string) Identity {
 
 // imports is the module, package or declaration that the path of an import names.
 func (q *importing) imports(f *file, imp syntax.Node) Identity {
+	// Parser recovery can preserve the path while losing a modifier.
+	if imp.One(syntax.PartUnread).Valid() {
+		return unknown("part of the import was not understood")
+	}
 	at := imp.One(syntax.PartPath)
 	if !at.Valid() {
 		return unknown("an import without a path")
@@ -105,7 +109,14 @@ func textOf(n syntax.Node) string {
 // A re-export can pass a type through ordinary imports. Only the use
 // decides whether a type is sufficient.
 func (id Identity) usedAt(n syntax.Node) Identity {
-	if id.flags&flagTypeOnly == 0 || n.Parent().Kind() == syntax.Type || n.Attr(syntax.AttrSpace) == "type" {
+	if id.flags&flagTypeOnly == 0 || n.Attr(syntax.AttrSpace) == "type" {
+		return id
+	}
+	up := n.Parent()
+	for up.Valid() && up.Kind() == syntax.Member {
+		up = up.Parent()
+	}
+	if up.Valid() && up.Kind() == syntax.Type {
 		return id
 	}
 	return id.runtime()
