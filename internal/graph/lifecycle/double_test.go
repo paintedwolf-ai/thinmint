@@ -146,7 +146,7 @@ func runWith(t *testing.T, surface, name string, others map[string][]*syntax.Dra
 		imports: map[string]string{"pytest": "pytest", "unittest": "unittest", "plugin": "plugin", "tokio": "tokio", "junit": "org.junit.jupiter.api", "sys": "sys"},
 		ambient: map[string][]string{
 			"rb": strings.Fields("RSpec describe xdescribe fdescribe it xit fit pending before after around let let! subject shared_examples"),
-			"rs": strings.Fields("test ignore should_panic"),
+			"rs": strings.Fields("ignore should_panic"),
 		}[surface],
 		trees: map[string]*syntax.Tree{},
 	}
