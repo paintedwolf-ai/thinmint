@@ -176,7 +176,7 @@ rules:
 	}
 }
 
-func TestReflexiveEqualityThroughWrites(t *testing.T) {
+func TestSameValueThroughWrites(t *testing.T) {
 	plan := pairPlan(t)
 	findRule := func(id string) query.Rule {
 		i := slices.IndexFunc(plan.Rules, func(r query.Rule) bool { return r.ID == id })
@@ -185,11 +185,8 @@ func TestReflexiveEqualityThroughWrites(t *testing.T) {
 		}
 		return plan.Rules[i]
 	}
-	rule := findRule("T404")
+	rule := findRule("same_value")
 
-	// Typed text values satisfy value.proven_reflexive_scalar, so reflexive equality exercises same directly:
-	// unchanged aliases match, definite replacement clears, and sibling-Was / diamond-join
-	// uncertain writes abstain (unknown) instead of firing or clearing as distinct.
 	cases := []struct {
 		name, surface string
 		files         map[string]string

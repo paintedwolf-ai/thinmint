@@ -7,10 +7,16 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-// TestAttributeAssignmentAliasControls verifies that assigning into an
-// externally owned attribute or a property/descriptor attribute does not claim
-// provable alias identity (T404), while genuine local binding aliases still
-// fire T404.
+func scanIdentity(t *testing.T, files map[string]string) (*query.Plan, *engine.Report) {
+	t.Helper()
+	plan, err := compile("internal/graph/conformance/probes.yaml", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	initFactTestRepo(t, files)
+	return plan, mustScan(t, plan, engine.Options{Rules: []string{"same_value"}, Severity: "low", Diagnostics: true})
+}
+
 func TestAttributeAssignmentAliasControls(t *testing.T) {
 	t.Run("python_external_and_property_controls", func(t *testing.T) {
 		files := map[string]string{
@@ -116,12 +122,7 @@ def test_local_binding_alias():
     assert alias == new_doc
 `,
 		}
-		scanRevisions(t, files, files)
-		plan := bundledPlanForTests(t)
-		rep, err := engine.Scan(plan, engine.Options{Severity: "low", Diagnostics: true})
-		if err != nil {
-			t.Fatalf("engine.Scan: %v", err)
-		}
+		plan, rep := scanIdentity(t, files)
 
 		for _, name := range []string{
 			"test_external_attribute_setter_withholds",
@@ -135,15 +136,15 @@ def test_local_binding_alias():
 			if d := requireDiagnostic(t, rep, name); d.Checks != 1 {
 				t.Errorf("%s: expected 1 modeled check, got %d", name, d.Checks)
 			}
-			if hasRuleForTest(*rep, "T404", name) {
-				t.Errorf("%s: unexpected T404 on attribute setter/getter check, got %+v", name, findingsForTest(rep, name))
+			if hasRuleForTest(*rep, "same_value", name) {
+				t.Errorf("%s: unexpected same_value on attribute setter/getter check, got %+v", name, findingsForTest(rep, name))
 			}
-			why, err := engine.ExplainRule(plan, engine.Options{}, "T404", "test_attr_alias.py::"+name)
+			why, err := engine.ExplainRule(plan, engine.Options{}, "same_value", "test_attr_alias.py::"+name)
 			if err != nil {
-				t.Fatalf("ExplainRule(T404, %s): %v", name, err)
+				t.Fatalf("ExplainRule(same_value, %s): %v", name, err)
 			}
 			if len(why.Bindings) != 1 || why.Bindings[0].Truth == query.True || why.Bindings[0].Emitted {
-				t.Errorf("%s: expected T404 not true/emitted on attribute check, got bindings=%+v", name, why.Bindings)
+				t.Errorf("%s: expected same_value not true/emitted on attribute check, got bindings=%+v", name, why.Bindings)
 			}
 		}
 
@@ -151,8 +152,8 @@ def test_local_binding_alias():
 			"test_plain_local_object_field",
 			"test_local_binding_alias",
 		} {
-			if !hasRuleForTest(*rep, "T404", name) {
-				t.Errorf("%s: expected T404 on provable alias, got %+v", name, findingsForTest(rep, name))
+			if !hasRuleForTest(*rep, "same_value", name) {
+				t.Errorf("%s: expected same_value on provable alias, got %+v", name, findingsForTest(rep, name))
 			}
 		}
 	})
@@ -176,14 +177,9 @@ func TestPlainStructFieldAlias(t *testing.T) {
 }
 `,
 		}
-		scanRevisions(t, files, files)
-		plan := bundledPlanForTests(t)
-		rep, err := engine.Scan(plan, engine.Options{Severity: "low", Diagnostics: true})
-		if err != nil {
-			t.Fatalf("engine.Scan: %v", err)
-		}
-		if !hasRuleForTest(*rep, "T404", "TestPlainStructFieldAlias") {
-			t.Errorf("TestPlainStructFieldAlias: expected T404 on Go struct field alias, got %+v", findingsForTest(rep, "TestPlainStructFieldAlias"))
+		_, rep := scanIdentity(t, files)
+		if !hasRuleForTest(*rep, "same_value", "TestPlainStructFieldAlias") {
+			t.Errorf("TestPlainStructFieldAlias: expected same_value on Go struct field alias, got %+v", findingsForTest(rep, "TestPlainStructFieldAlias"))
 		}
 	})
 
@@ -216,20 +212,15 @@ class ChildProperty(BaseProperty):
         self.assertEqual(self.doc, new_doc)
 `,
 		}
-		scanRevisions(t, files, files)
-		plan := bundledPlanForTests(t)
-		rep, err := engine.Scan(plan, engine.Options{Severity: "low", Diagnostics: true})
-		if err != nil {
-			t.Fatalf("engine.Scan: %v", err)
-		}
-		if !hasRuleForTest(*rep, "T404", "test_inherited_plain_alias") {
-			t.Errorf("test_inherited_plain_alias: expected T404 on plain inherited setUp field alias, got %+v", findingsForTest(rep, "test_inherited_plain_alias"))
+		_, rep := scanIdentity(t, files)
+		if !hasRuleForTest(*rep, "same_value", "test_inherited_plain_alias") {
+			t.Errorf("test_inherited_plain_alias: expected same_value on plain inherited setUp field alias, got %+v", findingsForTest(rep, "test_inherited_plain_alias"))
 		}
 		if d := requireDiagnostic(t, rep, "test_inherited_property_setter_withholds"); d.Checks != 1 {
 			t.Errorf("test_inherited_property_setter_withholds: expected 1 modeled check, got %d", d.Checks)
 		}
-		if hasRuleForTest(*rep, "T404", "test_inherited_property_setter_withholds") {
-			t.Errorf("test_inherited_property_setter_withholds: unexpected T404 on inherited @property setter, got %+v", findingsForTest(rep, "test_inherited_property_setter_withholds"))
+		if hasRuleForTest(*rep, "same_value", "test_inherited_property_setter_withholds") {
+			t.Errorf("test_inherited_property_setter_withholds: unexpected same_value on inherited @property setter, got %+v", findingsForTest(rep, "test_inherited_property_setter_withholds"))
 		}
 	})
 }

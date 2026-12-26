@@ -32,6 +32,8 @@ import ("testing";"fmt"; "github.com/stretchr/testify/assert")
 func TestUnary(t *testing.T){assert.True(t,true)}
 func TestBinary(t *testing.T){assert.Equal(t,1,1)}
 func TestAlias(t *testing.T){x:=1;assert.Equal(t,x,1)}
+func TestSelf(t *testing.T){x:=1;assert.Equal(t,x,x)}
+func TestCopy(t *testing.T){x:=1;y:=x;assert.Equal(t,x,y)}
 func TestOrder(t *testing.T){assert.ElementsMatch(t,[]int{1},[]int{1})}
 func Example(){
 fmt.Println(1)
@@ -45,6 +47,13 @@ class TestShape(TestCase):
     def test_alias(self):
         x=1
         self.assertEqual(x,1)
+    def test_self(self):
+        x=1
+        self.assertEqual(x,x)
+    def test_copy(self):
+        x=1
+        y=x
+        self.assertEqual(x,y)
     def test_order(self): self.assertCountEqual([1],[1])
     def test_spread(self): self.assertTrue(*[True])
 `,
@@ -53,20 +62,25 @@ class TestShape(TestCase):
 			t.Fatal(err)
 		}
 	}
-	// Unary literal, equal literals, equal via a variable, opaque comparison,
-	// and a check without explicit operands, respectively.
-	expected := [][3]query.Truth{
-		{query.True, query.False, query.True},
-		{query.False, query.True, query.True},
-		{query.False, query.True, query.False},
-		{query.Unknown, query.Unknown, query.Unknown},
-		{query.Unknown, query.Unknown, query.Unknown},
+	// Unary literal, equal literals, equal via a variable, self, copy,
+	// opaque comparison, and a check without explicit operands.
+	expected := [][4]query.Truth{
+		{query.True, query.False, query.True, query.False},
+		{query.False, query.True, query.True, query.False},
+		{query.False, query.True, query.False, query.False},
+		{query.False, query.True, query.False, query.True},
+		{query.False, query.True, query.False, query.False},
+		{query.Unknown, query.Unknown, query.Unknown, query.Unknown},
+		{query.Unknown, query.Unknown, query.Unknown, query.Unknown},
 	}
+	// A self-comparison and an assignment alias each use one distinct
+	// graph value in two operand positions.
+	distinct := []int{1, 2, 2, 1, 1, 0, 0}
 	opposite := map[query.Truth]query.Truth{query.True: query.False, query.False: query.True, query.Unknown: query.Unknown}
 	for _, path := range []string{"shape_test.go", "test_shape.py"} {
 		declarations := tests.Open().Tests(path)
 		if len(declarations) != len(expected) {
-			t.Fatalf("%s: expected five tests, got %d", path, len(declarations))
+			t.Fatalf("%s: expected %d tests, got %d", path, len(expected), len(declarations))
 		}
 		for i, d := range declarations {
 			a := newArena()
@@ -82,10 +96,14 @@ class TestShape(TestCase):
 					t.Fatalf("%s %s: want %s, got %+v (%v)", d.Name, expr, want, trace, err)
 				}
 			}
-			for j, fact := range []string{"single_operand", "binary_operands", "direct_operands"} {
+			for j, fact := range []string{"single_operand", "binary_operands", "direct_operands", "same_binding"} {
 				yes := expected[i][j]
 				if j < 2 {
-					check(fmt.Sprintf("{compare: [eq, {count: {from: c.operands, as: o, where: {fact: [same, o, o]}}}, %d]}", j+1), yes)
+					want := query.Unknown
+					if distinct[i] != 0 {
+						want = truth(distinct[i] == j+1)
+					}
+					check(fmt.Sprintf("{compare: [eq, {count: {from: c.operands, as: o, where: {fact: [same, o, o]}}}, %d]}", j+1), want)
 				}
 				check("{fact: ["+fact+", c]}", yes)
 				check("{not: {fact: ["+fact+", c]}}", opposite[yes])

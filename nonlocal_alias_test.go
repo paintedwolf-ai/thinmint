@@ -11,7 +11,7 @@ import (
 // transitive wrappers, and mutually capturing closures) that rebind a nonlocal
 // variable invalidate prior snapshots across subsequent calls while keeping the
 // snapshot comparison modeled, whereas read-only closures and stable aliases
-// still fire T404.
+// still fire same_value.
 func TestEscapedNonlocalAliasControls(t *testing.T) {
 	files := map[string]string{
 		"prod.py": `class Client:
@@ -90,12 +90,7 @@ def test_stable_alias():
     assert calls == before
 `,
 	}
-	scanRevisions(t, files, files)
-	plan := bundledPlanForTests(t)
-	rep, err := engine.Scan(plan, engine.Options{Severity: "low", Diagnostics: true})
-	if err != nil {
-		t.Fatalf("engine.Scan: %v", err)
-	}
+	plan, rep := scanIdentity(t, files)
 
 	for _, name := range []string{
 		"test_direct_nonlocal_writer_clears",
@@ -106,15 +101,15 @@ def test_stable_alias():
 		if d.Checks != 1 {
 			t.Errorf("%s: expected 1 modeled snapshot check (not dropped), got %d", name, d.Checks)
 		}
-		if hasRuleForTest(*rep, "T404", name) {
-			t.Errorf("%s: unexpected T404 false positive across escaped nonlocal writer, got %+v", name, findingsForTest(rep, name))
+		if hasRuleForTest(*rep, "same_value", name) {
+			t.Errorf("%s: unexpected same_value false positive across escaped nonlocal writer, got %+v", name, findingsForTest(rep, name))
 		}
-		why, err := engine.ExplainRule(plan, engine.Options{}, "T404", "test_nonlocal.py::"+name)
+		why, err := engine.ExplainRule(plan, engine.Options{}, "same_value", "test_nonlocal.py::"+name)
 		if err != nil {
-			t.Fatalf("ExplainRule(T404, %s): %v", name, err)
+			t.Fatalf("ExplainRule(same_value, %s): %v", name, err)
 		}
 		if len(why.Bindings) != 1 || why.Bindings[0].Truth != query.Unknown || why.Bindings[0].Emitted {
-			t.Errorf("%s: expected T404 withheld as unknown on present check, got bindings=%+v", name, why.Bindings)
+			t.Errorf("%s: expected same_value withheld as unknown on present check, got bindings=%+v", name, why.Bindings)
 		}
 		sameUnknown := false
 		for _, st := range why.Bindings[0].Steps {
@@ -136,8 +131,8 @@ def test_stable_alias():
 		if d.Checks != 1 {
 			t.Errorf("%s: expected 1 modeled snapshot check, got %d", name, d.Checks)
 		}
-		if !hasRuleForTest(*rep, "T404", name) {
-			t.Errorf("%s: expected T404 on genuinely identical alias, got %+v", name, findingsForTest(rep, name))
+		if !hasRuleForTest(*rep, "same_value", name) {
+			t.Errorf("%s: expected same_value on genuinely identical alias, got %+v", name, findingsForTest(rep, name))
 		}
 	}
 }
@@ -146,7 +141,7 @@ def test_stable_alias():
 // a handler closure incrementing a captured counter via ++ that escapes through
 // a map composite literal and helper constructor into a subtest invalidates
 // snapshots across subsequent calls, while a read-only handler and stable alias
-// still fire T404.
+// still fire same_value.
 func TestGoMapEscapedHandlerSubtestAliasControls(t *testing.T) {
 	files := map[string]string{
 		"go.mod": "module example.test/mcp\n",
@@ -210,26 +205,21 @@ func TestEscapedMapHandlerSubtest(t *testing.T) {
 }
 `,
 	}
-	scanRevisions(t, files, files)
-	plan := bundledPlanForTests(t)
-	rep, err := engine.Scan(plan, engine.Options{Severity: "low", Diagnostics: true})
-	if err != nil {
-		t.Fatalf("engine.Scan: %v", err)
-	}
+	plan, rep := scanIdentity(t, files)
 
 	writerSub := "TestEscapedMapHandlerSubtest/writer_escapes_via_map_and_helper"
 	if d := requireDiagnostic(t, rep, writerSub); d.Checks != 1 {
 		t.Errorf("%s: expected 1 modeled snapshot check (not dropped), got %d", writerSub, d.Checks)
 	}
-	if hasRuleForTest(*rep, "T404", writerSub) {
-		t.Errorf("%s: unexpected T404 false positive across map-escaped handler, got %+v", writerSub, findingsForTest(rep, writerSub))
+	if hasRuleForTest(*rep, "same_value", writerSub) {
+		t.Errorf("%s: unexpected same_value false positive across map-escaped handler, got %+v", writerSub, findingsForTest(rep, writerSub))
 	}
-	why, err := engine.ExplainRule(plan, engine.Options{}, "T404", "search_test.go::"+writerSub)
+	why, err := engine.ExplainRule(plan, engine.Options{}, "same_value", "search_test.go::"+writerSub)
 	if err != nil {
-		t.Fatalf("ExplainRule(T404, %s): %v", writerSub, err)
+		t.Fatalf("ExplainRule(same_value, %s): %v", writerSub, err)
 	}
 	if len(why.Bindings) != 1 || why.Bindings[0].Truth != query.Unknown || why.Bindings[0].Emitted {
-		t.Errorf("%s: expected T404 withheld as unknown on present check, got bindings=%+v", writerSub, why.Bindings)
+		t.Errorf("%s: expected same_value withheld as unknown on present check, got bindings=%+v", writerSub, why.Bindings)
 	}
 
 	for _, name := range []string{
@@ -239,8 +229,8 @@ func TestEscapedMapHandlerSubtest(t *testing.T) {
 		if d := requireDiagnostic(t, rep, name); d.Checks != 1 {
 			t.Errorf("%s: expected 1 modeled snapshot check, got %d", name, d.Checks)
 		}
-		if !hasRuleForTest(*rep, "T404", name) {
-			t.Errorf("%s: expected T404 on genuinely identical alias, got %+v", name, findingsForTest(rep, name))
+		if !hasRuleForTest(*rep, "same_value", name) {
+			t.Errorf("%s: expected same_value on genuinely identical alias, got %+v", name, findingsForTest(rep, name))
 		}
 	}
 }
