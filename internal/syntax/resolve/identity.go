@@ -53,10 +53,11 @@ type Identity struct {
 type identityFlags uint8
 
 const (
-	flagItself  identityFlags = 1 << iota // a class as it is, and not an object of it
-	flagCertain                           // the file has the name whatever part of its code ran
-	flagSilent                            // neither the file nor a file whose names it takes writes the name
-	flagGetters                           // alternatives are all known descriptors
+	flagItself   identityFlags = 1 << iota // a class as it is, and not an object of it
+	flagCertain                            // the file has the name whatever part of its code ran
+	flagSilent                             // neither the file nor a file whose names it takes writes the name
+	flagGetters                            // alternatives are all known descriptors
+	flagTypeOnly                           // a name passed through a type-only import or export
 )
 
 // OnlyGetters reports whether a disputed name can only refer to descriptors

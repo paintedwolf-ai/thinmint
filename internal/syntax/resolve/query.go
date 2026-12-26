@@ -38,7 +38,7 @@ func (q *query) resolve(n syntax.Node) Identity {
 	}
 	switch n.Kind() {
 	case syntax.Name:
-		return q.bare(f, n)
+		return q.bare(f, n).usedAt(n)
 	case syntax.Pattern:
 		if d := f.said[n]; d != nil {
 			if id, ok := q.compared(f, d); ok {
@@ -47,7 +47,7 @@ func (q *query) resolve(n syntax.Node) Identity {
 			return q.declared(f, d)
 		}
 	case syntax.Member:
-		return q.memberNode(f, n)
+		return q.memberNode(f, n).usedAt(n)
 	case syntax.Type:
 		if name := n.One(syntax.PartName); name.Valid() {
 			return q.identity(name)
