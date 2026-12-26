@@ -228,6 +228,9 @@ func TestConformancePairs(t *testing.T) {
 				if waiting[p.Surface] {
 					wantWaiting[p.Surface]++
 				} else {
+					if len(c.Expect) != 1 {
+						t.Fatalf("%s: a supported case needs one expected outcome, got %v", id, c.Expect)
+					}
 					cases[id] = c
 				}
 				ex := query.Example{Name: id, Surface: p.Surface, Expect: c.Expect[0], Files: c.files, Target: p.Target, WitnessValue: c.Value}

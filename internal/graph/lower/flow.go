@@ -32,7 +32,7 @@ type turn struct {
 	before *turn
 }
 
-// anyTurn stands for the turns of paths that became one though they differ.
+// anyTurn marks a choice without a single known guard.
 var anyTurn = &turn{}
 
 func (t *turn) same(o *turn) bool {
