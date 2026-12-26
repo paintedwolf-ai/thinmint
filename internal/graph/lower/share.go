@@ -40,6 +40,7 @@ func share(family []*graph.Test, perhaps map[*graph.Test]bool) {
 }
 
 type sharing struct {
+	walk    sourceWalk
 	madeIn  map[*graph.Value]*graph.Test
 	callIn  map[*graph.Operation]*graph.Test
 	checkIn map[*graph.Check]*graph.Test
@@ -64,19 +65,41 @@ func (s *sharing) runs(c *graph.Check) verdict {
 	return yes
 }
 
-// sources lists the values that some values come from, themselves included.
-func sources(from ...*graph.Value) []*graph.Value {
-	seen := map[*graph.Value]bool{nil: true}
-	var out []*graph.Value
-	for todo := slices.Clone(from); len(todo) > 0; {
+// A family walks many overlapping sets of operands, one at a time. Only
+// scratch storage is shared. The next walk overwrites the returned slice.
+type sourceWalk struct {
+	seen          map[*graph.Value]bool
+	stack, values []*graph.Value
+}
+
+// Large walks run to completion without making every later reset expensive.
+const retainedSources = 4096
+
+func (w *sourceWalk) sources(roots ...[]*graph.Value) []*graph.Value {
+	if w.seen == nil {
+		w.seen = make(map[*graph.Value]bool)
+	} else {
+		clear(w.seen)
+	}
+	todo := w.stack[:0]
+	for _, group := range roots {
+		todo = append(todo, group...)
+	}
+	out := w.values[:0]
+	for len(todo) > 0 {
 		v := todo[len(todo)-1]
 		todo = todo[:len(todo)-1]
-		if seen[v] {
+		if v == nil || w.seen[v] {
 			continue
 		}
-		seen[v] = true
+		w.seen[v] = true
 		out = append(out, v)
 		todo = append(append(append(todo, v.Receiver), v.Deps...), v.Args...)
+	}
+	if cap(out) > retainedSources || cap(todo) > retainedSources {
+		*w = sourceWalk{}
+	} else {
+		w.stack, w.values = todo, out
 	}
 	return out
 }
@@ -85,7 +108,7 @@ func sources(from ...*graph.Value) []*graph.Value {
 func (s *sharing) observes(t *graph.Test) {
 	for _, c := range t.Checks {
 		s.checkIn[c] = t
-		for _, v := range sources(slices.Concat(c.Operands, c.Controls)...) {
+		for _, v := range s.walk.sources(c.Operands, c.Controls) {
 			if op := v.Origin; op != nil && !slices.Contains(s.checks[op], c) {
 				s.checks[op] = append(s.checks[op], c)
 			}
@@ -95,7 +118,7 @@ func (s *sharing) observes(t *graph.Test) {
 		if !u.MayCheck {
 			continue
 		}
-		for _, v := range sources(u.Reach...) {
+		for _, v := range s.walk.sources(u.Reach) {
 			if op := v.Origin; op != nil && op != u.Call && !slices.Contains(s.open[op], u) {
 				s.open[op] = append(s.open[op], u)
 			}
@@ -117,7 +140,7 @@ func (s *sharing) borrow(t *graph.Test) {
 	}
 	var values []*graph.Value
 	var calls []*graph.Operation
-	for _, v := range sources(from...) {
+	for _, v := range s.walk.sources(from) {
 		if in := s.madeIn[v]; in == nil || in == t {
 			continue
 		}
