@@ -7,9 +7,9 @@ func TestChainedComparisonOperands(t *testing.T) {
 		condition           string
 		reflexive, constant bool
 	}{
-		{"a == b == 'ok'", true, false},
+		{"a == b == 'ok'", false, false},
 		{"a == a == 'ok'", true, false},
-		{"'ok' == a == b", true, false},
+		{"'ok' == a == b", false, false},
 		{"'ok' == a == a", true, false},
 		{"a == read() == b", false, false},
 		// A constant comparison alongside a meaningful one can mark reach.

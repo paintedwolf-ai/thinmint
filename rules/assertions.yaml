@@ -11,10 +11,11 @@ rules:
     where:
       all:
       - fact: [check_operator, item, equal]
+      - fact: [same_binding, item]
       - fact: [same, item.subject, item.expected]
       - call: [value.proven_reflexive_scalar, item.subject]
   witness: source_span
-  risk: The same value supplies both operands.
+  risk: Both operands read the same value from the same variable.
   advice: Compare with an independent result.
   examples:
   - name: py_match
@@ -64,6 +65,15 @@ rules:
         def test_literal_same_var():
             val = "ok"
             assert val == val
+  - name: py_distinct_bindings
+    surface: py
+    expect: clear
+    files:
+      test_reflexive.py: |
+        def test_label():
+            given = "blue"
+            expected = given
+            assert given == expected
   - name: py_custom_equality
     surface: py
     expect: unknown
@@ -168,36 +178,7 @@ rules:
                 t.Fatal()
             }
         }
-  - name: py_alias_match
-    surface: py
-    expect: match
-    span: test_alias.py:5
-    witness_type: "source_span"
-    witness_value: "a == b"
-    files:
-      prod.py: |
-        def compute():
-            return "ok"
-      test_alias.py: |
-        from prod import compute
-        def test_shared():
-            a = compute()
-            b = a
-            assert a == b
-  - name: py_alias_control
-    surface: py
-    expect: clear
-    files:
-      prod.py: |
-        def compute():
-            return "ok"
-      test_alias.py: |
-        from prod import compute
-        def test_independent():
-            a = compute()
-            b = "ok"
-            assert a == b
-  - name: py_awaited_alias
+  - name: py_awaited_result
     surface: py
     expect: match
     files:
@@ -211,8 +192,7 @@ rules:
         async def test_read():
             key = "green"
             value = await read(key)
-            alias = value
-            assert value == alias
+            assert value == value
   - name: py_awaited_input
     surface: py
     expect: clear
@@ -228,129 +208,6 @@ rules:
             key = "green"
             value = await read(key)
             assert value == key
-  - name: py_alias_non_equal_control
-    surface: py
-    expect: clear
-    files:
-      prod.py: |
-        def compute():
-            return "ok"
-      test_alias.py: |
-        from prod import compute
-        def test_non_equal_alias():
-            a = compute()
-            b = a
-            assert a != b
-  - name: py_alias_custom_equality
-    surface: py
-    expect: unknown
-    files:
-      prod.py: |
-        def compute():
-            return Weird()
-        class Weird:
-            def __eq__(self, other):
-                return False
-      test_alias.py: |
-        from prod import compute
-        def test_shared():
-            a = compute()
-            b = a
-            assert a == b
-  - name: py_alias_float_control
-    surface: py
-    expect: clear
-    files:
-      prod.py: |
-        def compute():
-            return 0.5
-      test_alias.py: |
-        from prod import compute
-        def test_shared():
-            a = compute()
-            b = a
-            assert a == b
-  - name: go_alias_match
-    surface: go
-    expect: match
-    span: alias_test.go:6
-    witness_type: "source_span"
-    witness_value: "a != b"
-    files:
-      prod.go: |
-        package p
-        func compute() string { return "ok" }
-      alias_test.go: |
-        package p
-        import "testing"
-        func TestShared(t *testing.T) {
-            a := compute()
-            b := a
-            if a != b {
-                t.Fatal("mismatch")
-            }
-        }
-  - name: go_alias_control
-    surface: go
-    expect: clear
-    files:
-      prod.go: |
-        package p
-        func compute() string { return "ok" }
-      alias_test.go: |
-        package p
-        import "testing"
-        func TestIndependent(t *testing.T) {
-            a := compute()
-            b := "ok"
-            if a != b {
-                t.Fatal("mismatch")
-            }
-        }
-  - name: go_alias_not_reflexive_control
-    surface: go
-    expect: clear
-    files:
-      case_test.go: |
-        package p
-        import "testing"
-        func TestCase(t *testing.T) {
-            a := compute()
-            b := a
-            if a != b {
-                t.Fatal()
-            }
-        }
-      prod.go: |
-        package p
-        func compute() float64 { return 0.5 }
-  - name: py_literal_alias
-    surface: py
-    expect: match
-    span: test_sample.py:4
-    witness_type: source_span
-    witness_value: "given == expected"
-    files:
-      test_sample.py: |
-        def test_label():
-            given = "blue"
-            expected = given
-            assert given == expected
-  - name: go_literal_alias
-    surface: go
-    expect: match
-    span: label_test.go:6
-    witness_type: source_span
-    witness_value: "given != expected"
-    files:
-      label_test.go: |
-        package label
-        import "testing"
-        func TestLabel(t *testing.T) {
-            given := "blue"
-            expected := given
-            if given != expected { t.Fatal() }
-        }
   - name: go_named_literal
     surface: go
     expect: match
@@ -361,6 +218,18 @@ rules:
         func TestLabel(t *testing.T) {
             given := "blue"
             if given != given { t.Fatal() }
+        }
+  - name: go_distinct_bindings
+    surface: go
+    expect: clear
+    files:
+      label_test.go: |
+        package label
+        import "testing"
+        func TestLabel(t *testing.T) {
+            given := "blue"
+            expected := given
+            if given != expected { t.Fatal() }
         }
   - name: js_match
     surface: js

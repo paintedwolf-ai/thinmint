@@ -288,3 +288,16 @@ rules:
   witness: source_span
   risk: Probe.
   advice: Probe.
+- id: same_value
+  title: Both operands hold the same value
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      fact: [same, c.subject, c.expected]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.

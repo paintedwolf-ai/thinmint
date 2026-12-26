@@ -297,10 +297,20 @@ func (t *Test) CheckOrder(c *Check) int {
 	return -1
 }
 
+// BindingMatch compares the names written as check operands.
+type BindingMatch uint8
+
+const (
+	BindingUnknown BindingMatch = iota
+	SameBinding
+	NotSameBinding
+)
+
 type Check struct {
 	Comparison *Value // condition split into operands during lowering
 	CallSite   Span
 	Fatal      bool
+	Binding    BindingMatch
 	Caught     *Value
 	Span
 	Kind, Expr, Variant string

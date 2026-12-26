@@ -132,26 +132,26 @@ def test_literal_self_comparison():
     assert x == y
 `,
 	}
-	rep := scanTempFiles(t, files, "T404")
+	_, rep := scanIdentity(t, files)
 	if rep.Run.Tests != 3 {
 		t.Fatalf("expected 3 discovered tests, got %d", rep.Run.Tests)
 	}
 	flagged := map[string]bool{}
 	for _, g := range rep.Groups {
 		for _, f := range g.Findings {
-			if f.Rule.ID == "T404" {
+			if f.Rule.ID == "same_value" {
 				flagged[g.Test] = true
 			}
 		}
 	}
 	if !flagged["test_shared_invocation"] {
-		t.Fatalf("expected T404 on test_shared_invocation (same invocation), got %v", flagged)
+		t.Fatalf("expected same_value on test_shared_invocation (same invocation), got %v", flagged)
 	}
 	if flagged["test_distinct_invocations_same_target"] {
-		t.Fatalf("T404 must not flag test_distinct_invocations_same_target (two separate compute() invocations)")
+		t.Fatalf("same_value must not flag test_distinct_invocations_same_target (two separate compute() invocations)")
 	}
 	if !flagged["test_literal_self_comparison"] {
-		t.Fatalf("expected T404 on test_literal_self_comparison, got %v", flagged)
+		t.Fatalf("expected same_value on test_literal_self_comparison, got %v", flagged)
 	}
 }
 
