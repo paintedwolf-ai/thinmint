@@ -12,10 +12,10 @@ import (
 // modules is the tree that module declarations build out of files. A file that
 // none of them names is the root of a program or library.
 type modules struct {
-	files  map[syntax.Node]string  // the file of a module that is declared without a body
-	above  map[*file][]syntax.Node // the declarations that name a file
-	dirs   map[*file]string        // where the modules of a file are looked for
-	macros map[string]bool         // macros by name: one is seen in files declared after it
+	files  map[syntax.Node]string    // the file of a module that is declared without a body
+	above  map[*file][]syntax.Node   // the declarations that name a file
+	dirs   map[*file]string          // where the modules of a file are looked for
+	macros map[*file]map[string]bool // possible textual macros in connected modules
 }
 
 const (
@@ -26,7 +26,7 @@ const (
 // grow finds the file of each module. Where a file looks for its modules depends
 // on whether it is a root itself.
 func (p *Program) grow() {
-	m := &modules{files: map[syntax.Node]string{}, above: map[*file][]syntax.Node{}, dirs: map[*file]string{}, macros: map[string]bool{}}
+	m := &modules{files: map[syntax.Node]string{}, above: map[*file][]syntax.Node{}, dirs: map[*file]string{}, macros: map[*file]map[string]bool{}}
 	p.modules = m
 	var all, rest []*file
 	for _, f := range p.order {
@@ -61,6 +61,43 @@ func (p *Program) grow() {
 			p.branchOut(f, path.Dir(f.path))
 		}
 	}
+	p.indexMacros(all)
+}
+
+// A macro can be visible in another module of the same program. Files shared
+// by several roots join their scopes conservatively, even in a cycle.
+func (p *Program) indexMacros(all []*file) {
+	m := p.modules
+	linked := map[*file][]*file{}
+	for child, places := range m.above {
+		for _, place := range places {
+			parent := p.fileOf(place)
+			linked[parent] = append(linked[parent], child)
+			linked[child] = append(linked[child], parent)
+		}
+	}
+	for _, first := range all {
+		if _, seen := m.macros[first]; seen {
+			continue
+		}
+		names := map[string]bool{}
+		m.macros[first] = names
+		group := []*file{first}
+		for i := 0; i < len(group); i++ {
+			f := group[i]
+			for name, ds := range f.scopeOf(f.root).names {
+				if slices.ContainsFunc(ds, func(d *decl) bool { return d.macro }) {
+					names[name] = true
+				}
+			}
+			for _, next := range linked[f] {
+				if _, seen := m.macros[next]; !seen {
+					m.macros[next] = names
+					group = append(group, next)
+				}
+			}
+		}
+	}
 }
 
 // branchOut records the modules of a file, and of those below it.
@@ -70,9 +107,6 @@ func (p *Program) branchOut(f *file, dir string) {
 		return
 	}
 	m.dirs[f] = dir
-	for name, ds := range f.scopeOf(f.root).names {
-		m.macros[name] = m.macros[name] || slices.ContainsFunc(ds, func(d *decl) bool { return d.macro })
-	}
 	for _, n := range f.outlines() {
 		at := p.fileOfModule(f, n, dir)
 		m.files[n] = at
