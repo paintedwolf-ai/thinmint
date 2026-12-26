@@ -48,6 +48,7 @@ func (s *schedule) around(p planned) {
 // What a scope runs after the test comes before what the scopes around it run.
 func (e *engine) unasked(t *Test, f *found, scopes []*scope, in *inputs) *schedule {
 	out := &schedule{}
+	in.plan = out
 	in.ran = map[syntax.Node]bool{}
 	for _, name := range e.searchedFiles(surface(f.at)) {
 		for _, s := range slices.Backward(in.outward(f.at.Tree(), name)) {
@@ -177,22 +178,29 @@ func (e *engine) hooksOf(s *scope, file string, f *found, in *inputs, gaps *[]Ga
 	return out
 }
 
-func (e *engine) hook(d declared, s *scope, in *inputs, gaps *[]Gap) Hook {
+func (d declared) hook(s *scope) Hook {
 	h := Hook{
-		Body: d.body.body(), Scope: s.kind, Shared: d.row.Each == "scope" || d.row.Shared,
+		Body:   d.body.body(),
+		Scope:  s.kind,
+		Shared: d.row.Each == "scope" || d.row.Shared,
+		Around: aroundOf(d.body, d.row.RunsAt),
 	}
+	if d.registers("provider") && d.row.Through == "parameter" {
+		h.Provider = d.body.node
+	}
+	return h
+}
+
+func (e *engine) hook(d declared, s *scope, in *inputs, gaps *[]Gap) Hook {
+	h := d.hook(s)
 	from := in.within(s)
 	if d.registers("provider") {
 		from = in.making(d)
-		if d.row.Through == "parameter" {
-			h.Provider = d.body.node
-		}
 	}
 	h.Inputs = from.of(d.body, d.role, nil)
 	if at := returnsCode(d.body); at.Valid() {
 		*gaps = append(*gaps, Gap{At: at, Reason: "what a hook returns may run after the test"})
 	}
-	h.Around = aroundOf(d.body, d.row.RunsAt)
 	if d.row.When == "around" && !h.Around.Valid() {
 		*gaps = append(*gaps, Gap{At: d.decl, Reason: "where a hook runs the test is not known"})
 	}
@@ -227,7 +235,8 @@ func (e *engine) asked(t *Test, f *found, scopes []*scope, in *inputs) []planned
 				switch {
 				case reason != "":
 					t.Gaps = append(t.Gaps, Gap{At: n, Reason: reason})
-				case d.decl.Valid() && !d.runsUnasked() && !slices.ContainsFunc(out, func(p planned) bool { return p.decl == d.decl }):
+				case d.decl.Valid() && !d.runsUnasked() && !in.ran[d.decl]:
+					in.ran[d.decl] = true
 					out = append(out, planned{d, e.hook(d, d.scope, in, &t.Gaps)})
 				}
 			}
@@ -398,7 +407,13 @@ func (s *Scan) SharedWrites(h Hook, owner *syntax.Tree) (map[resolve.Binding]boo
 	if t != owner && (t.Surface().Rules.ImportPath.By != "directory" || path.Dir(t.Path()) != path.Dir(owner.Path())) {
 		return nil, false
 	}
-	writes, _ := s.shared.LoadOrStore(h.Body, sync.OnceValues(func() (map[resolve.Binding]bool, bool) {
+	// A provider can stay active between tests that do not request it.
+	// Ordinary hooks only serve tests that schedule their body.
+	key := h.Body
+	if h.Provider.Valid() {
+		key = h.Provider
+	}
+	writes, _ := s.shared.LoadOrStore(key, sync.OnceValues(func() (map[resolve.Binding]bool, bool) {
 		files := []*syntax.Tree{t}
 		if t.Surface().Rules.ImportPath.By == "directory" {
 			files = s.sight(t).beside[path.Dir(t.Path())]
@@ -425,7 +440,7 @@ func (s *Scan) SharedWrites(h Hook, owner *syntax.Tree) (map[resolve.Binding]boo
 				}
 			}
 			for _, test := range tests {
-				test.afterSetup(h.Body, include)
+				test.afterSetup(h, include)
 			}
 		}
 		return s.program.TestWrites(bodies)
@@ -436,10 +451,15 @@ func (s *Scan) SharedWrites(h Hook, owner *syntax.Tree) (map[resolve.Binding]boo
 // afterSetup visits the code that a sibling can run after setup. A provider
 // may resolve its inputs differently in another test, so visit the input
 // graph once per test even when the provider body has already been included.
-func (t *Test) afterSetup(setup syntax.Node, include func(syntax.Node)) {
-	at := slices.IndexFunc(t.Before, func(h Hook) bool { return h.Body == setup })
-	if at < 0 {
-		return
+func (t *Test) afterSetup(setup Hook, include func(syntax.Node)) {
+	// A parameter may have supplied an earlier hook as a dependency. A
+	// sibling can also run while the provider is active without taking it.
+	at := -1
+	if !setup.Provider.Valid() {
+		at = slices.IndexFunc(t.Before, func(h Hook) bool { return h.Body == setup.Body })
+		if at < 0 {
+			return
+		}
 	}
 	seen := map[syntax.Node]bool{}
 	var inputs func([]Input)
@@ -461,7 +481,7 @@ func (t *Test) afterSetup(setup syntax.Node, include func(syntax.Node)) {
 	inputs(t.Inputs)
 	for _, hooks := range [][]Hook{t.Before[at+1:], t.After} {
 		for _, hook := range hooks {
-			if hook.Body != setup {
+			if hook.Body != setup.Body {
 				include(hook.Body)
 				inputs(hook.Inputs)
 			}
