@@ -287,9 +287,10 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 							}
 						}
 						previous = old.lower(from)
-						// Discovery can lose the whole file. A later failure
-						// lowering a parent can hide its nested declarations.
-						uncertainBase = uncertainBase || failed[from] != nil || slices.ContainsFunc(previous, (*graph.Test).Failed)
+						// A parser or discovery failure can hide entire declarations.
+						// A failed parent can also hide its nested tests.
+						loss := old.index != nil && old.index.Losses(from) > 0
+						uncertainBase = uncertainBase || loss || failed[from] != nil || slices.ContainsFunc(previous, (*graph.Test).Failed)
 						paired = pairTests(previous, tests)
 						// Byte-identical files preserve declaration order and spans, even
 						// when different test callbacks share the same display name.

@@ -344,3 +344,47 @@ def test_uses_fixture(shared):
 		})
 	}
 }
+
+// Repairing syntax can expose a whole declaration or just a nested test.
+// Only an unpaired finding from the damaged file lacks a reliable baseline.
+func TestUnpairedWithBaseSyntaxLoss(t *testing.T) {
+	bin := buildThinmintBinary(t)
+	const start = "package shop\nimport \"testing\"\nimport \"github.com/stretchr/testify/assert\"\n"
+	const check = "assert.True(t, true)"
+	const parent = "func TestParent(t *testing.T) { t.Run(\"sub\", func(t *testing.T) { " + check + " }) }\n"
+	const sibling = "func TestOther(t *testing.T) { "
+	for _, tc := range []struct {
+		name, before, extra string
+		exit                int
+	}{
+		{"missing registration argument separator", strings.Replace(parent, ", func", " func", 1), "", 0},
+		{"missing parent body opener", strings.Replace(parent, "{ t.Run", " t.Run", 1), "", 0},
+		{"readable sibling", strings.Replace(parent, ", func", " func", 1), check, 1},
+		{"independent file", strings.Replace(parent, "{ t.Run", " t.Run", 1), weakTest, 1},
+		{"actual addition", "", "", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, rules := gateRepository(t, map[string]string{"shop_test.go": start + sibling + "}\n" + tc.before})
+			files := map[string]string{"shop_test.go": start + sibling + "}\n" + parent}
+			switch tc.extra {
+			case check:
+				files["shop_test.go"] = start + sibling + check + "}\n" + parent
+			case weakTest:
+				files["test_other.py"] = weakTest
+			}
+			writeGateFiles(t, repo, files)
+			runGit(t, repo, "add", "--all")
+			code, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--rules-file", rules, "--gate", "--format", "json", ".")
+			r := decodeGateReport(t, out)
+			if code != tc.exit || len(r.Run.Errors) != 0 {
+				t.Fatalf("exit %d, want %d, errors %v: %s", code, tc.exit, r.Run.Errors, stderr)
+			}
+			for _, g := range r.Groups {
+				if g.Test == "TestParent/sub" && len(g.Findings) == 1 && g.AmbiguousBase == (tc.before != "") {
+					return
+				}
+			}
+			t.Errorf("unexpected child finding or base identity: %+v", r.Groups)
+		})
+	}
+}
