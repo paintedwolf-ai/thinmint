@@ -332,9 +332,7 @@ func sequenceLiteral(v *graph.Value) bool {
 
 // items are the elements of a value in order, if it is known what they are.
 func (w *knowledge) items(v *graph.Value) []*graph.Value {
-	for v != nil && w.about[v].stands != nil {
-		v = w.about[v].stands
-	}
+	v = w.represented(v)
 	if v == nil || v.Kind != collectionKind {
 		return nil
 	}
@@ -564,13 +562,6 @@ func (w spread) stale(v, by *graph.Value, kept keptBy, inside, became *graph.Val
 func (w spread) carries(from, to, inside, became *graph.Value) {
 	put := func(member string, held *graph.Value) {
 		if held == inside {
-			// A bound method may still hold the earlier receiver.
-			if w.referenceCollection(became) == yes {
-				s := w.memberSlot(from, member)
-				if old := w.now.env.kept(s); old == inside || old == nil && s.written == 0 {
-					w.set(s, became)
-				}
-			}
 			held = became
 		}
 		if held != nil {
