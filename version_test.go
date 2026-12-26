@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
 func versionLines(t *testing.T, info *debug.BuildInfo, catalog string) map[string][]string {
@@ -66,22 +68,30 @@ func TestVersionReportsBundledCatalogAndLinkedGrammars(t *testing.T) {
 	if got := lines["catalog"]; len(got) != 1 || got[0] != plan.Digest {
 		t.Fatalf("catalog %v, want the scan digest %s", got, plan.Digest)
 	}
-	var linked []string
+	linked := map[string]string{}
 	for _, dep := range info.Deps {
-		if strings.HasPrefix(dep.Path, grammarPrefix) {
-			linked = append(linked, dep.Path+" "+dep.Version)
+		linked[dep.Path] = dep.Version
+	}
+	var reported []string
+	for _, line := range lines["grammar"] {
+		original, _, _ := strings.Cut(line, " => ")
+		path, version, _ := strings.Cut(original, " ")
+		if want, ok := linked[path]; !ok || version != want {
+			t.Errorf("reported %q, linked version %q (present %t)", line, want, ok)
 		}
+		reported = append(reported, path)
 	}
-	if len(linked) == 0 {
-		t.Fatal("the binary links no tree-sitter module")
-	}
-	if !slices.Equal(lines["grammar"], linked) {
-		t.Fatalf("grammar lines %q, want linked modules %q", lines["grammar"], linked)
+	slices.Sort(reported)
+	if want := syntax.GrammarModules(); !slices.Equal(reported, want) {
+		t.Fatalf("grammar modules %q, want registered modules %q", reported, want)
 	}
 }
 
 func TestVersionDistinguishesRevisionStates(t *testing.T) {
 	deps := []*debug.Module{
+		{Path: "github.com/tree-sitter/go-tree-sitter", Version: "v1.2.3"},
+		{Path: "github.com/tree-sitter/tree-sitter-unlinked", Version: "v2.0.0"},
+		{Path: "github.com/tree-sitter-grammars/tree-sitter-kotlin", Version: "v1.1.0"},
 		{Path: "github.com/tree-sitter/tree-sitter-python", Version: "v1.0.0"},
 		{Path: "github.com/tree-sitter/tree-sitter-rust", Version: "v1.0.0", Replace: &debug.Module{Path: "example.invalid/rust", Version: "v1.0.1"}},
 		{Path: "go.yaml.in/yaml/v4", Version: "v4.0.0"},
@@ -107,7 +117,11 @@ func TestVersionDistinguishesRevisionStates(t *testing.T) {
 			if got := lines["module"]; len(got) != 1 || got[0] != c.module {
 				t.Fatalf("module %q, want %q", got, c.module)
 			}
-			want := []string{"github.com/tree-sitter/tree-sitter-python v1.0.0", "github.com/tree-sitter/tree-sitter-rust v1.0.0 => example.invalid/rust v1.0.1"}
+			want := []string{
+				"github.com/tree-sitter-grammars/tree-sitter-kotlin v1.1.0",
+				"github.com/tree-sitter/tree-sitter-python v1.0.0",
+				"github.com/tree-sitter/tree-sitter-rust v1.0.0 => example.invalid/rust v1.0.1",
+			}
 			if !slices.Equal(lines["grammar"], want) {
 				t.Fatalf("grammar lines %q, want %q", lines["grammar"], want)
 			}

@@ -31,19 +31,31 @@ type grammar struct {
 }
 
 // grammars lists the grammars that a mapping can name.
-var grammars = map[string]func() *grammar{
-	"cpp":        grammarOf(cpp.Language),
-	"csharp":     grammarOf(csharp.Language),
-	"go":         grammarOf(golang.Language),
-	"java":       grammarOf(java.Language),
-	"javascript": grammarOf(javascript.Language),
-	"kotlin":     grammarOf(kotlin.Language),
-	"php":        grammarOf(php.LanguagePHP),
-	"python":     grammarOf(python.Language),
-	"ruby":       grammarOf(ruby.Language),
-	"rust":       grammarOf(rust.Language),
-	"tsx":        grammarOf(typescript.LanguageTSX),
-	"typescript": grammarOf(typescript.LanguageTypescript),
+var grammars = map[string]struct {
+	module string
+	open   func() *grammar
+}{
+	"cpp":        {"github.com/tree-sitter/tree-sitter-cpp", grammarOf(cpp.Language)},
+	"csharp":     {"github.com/tree-sitter/tree-sitter-c-sharp", grammarOf(csharp.Language)},
+	"go":         {"github.com/tree-sitter/tree-sitter-go", grammarOf(golang.Language)},
+	"java":       {"github.com/tree-sitter/tree-sitter-java", grammarOf(java.Language)},
+	"javascript": {"github.com/tree-sitter/tree-sitter-javascript", grammarOf(javascript.Language)},
+	"kotlin":     {"github.com/tree-sitter-grammars/tree-sitter-kotlin", grammarOf(kotlin.Language)},
+	"php":        {"github.com/tree-sitter/tree-sitter-php", grammarOf(php.LanguagePHP)},
+	"python":     {"github.com/tree-sitter/tree-sitter-python", grammarOf(python.Language)},
+	"ruby":       {"github.com/tree-sitter/tree-sitter-ruby", grammarOf(ruby.Language)},
+	"rust":       {"github.com/tree-sitter/tree-sitter-rust", grammarOf(rust.Language)},
+	"tsx":        {"github.com/tree-sitter/tree-sitter-typescript", grammarOf(typescript.LanguageTSX)},
+	"typescript": {"github.com/tree-sitter/tree-sitter-typescript", grammarOf(typescript.LanguageTypescript)},
+}
+
+// GrammarModules returns the distinct module paths of registered parsers.
+func GrammarModules() []string {
+	modules := make(map[string]bool, len(grammars))
+	for _, g := range grammars {
+		modules[g.module] = true
+	}
+	return sortedKeys(modules)
 }
 
 func grammarOf(open func() unsafe.Pointer) func() *grammar {
