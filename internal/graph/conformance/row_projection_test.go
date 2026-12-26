@@ -7,6 +7,7 @@ func TestRowProjectionEvidence(t *testing.T) {
 	for _, tc := range []struct{ name, body, want string }{
 		{"value", `if row.value!="ok"{ t.Fatal() }`, "clear"},
 		{"sibling", `if row.label==""{ t.Fatal() }`, "unknown"},
+		{"size only", `if len(row.value)!=2{ t.Fatal() }`, "unknown"},
 		{"first only", `if row.value!="ok"{ t.Fatal() };break`, "unknown"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
