@@ -191,6 +191,7 @@ type observer struct {
 	*arena
 	index  map[*graph.Operation]*operationInsight
 	writes map[*graph.Value][]*graph.Operation
+	rows   map[*graph.Value]*rowFields
 	opened map[*graph.Value]bool // what leaveOpen went through
 	budget int
 	open   *UnknownEntry // why not every check of the test is known, if so
@@ -214,6 +215,7 @@ func (a *arena) insights(t *graph.Test) map[*graph.Operation]*operationInsight {
 		b.leave("not every check runs each time the test passes", t.Span)
 	}
 	a.indexed[t] = b.index
+	b.indexRows(t.Loops)
 	b.collect(t)
 	return b.index
 }
@@ -434,7 +436,16 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 			next = v.Args
 		}
 		if parent := graph.ProjectionBase(v); parent != nil {
-			work = append(work, s.under(parent, b.independence(want, v) == query.True))
+			if parent.Representative {
+				column := b.column(parent, s, c)
+				if len(column) == 0 {
+					b.leaveOpen(next, nil, "the field read from an iterated row is unresolved", v.Span)
+					continue
+				}
+				next = column
+			} else {
+				work = append(work, s.under(parent, b.independence(want, v) == query.True))
+			}
 		} else if op != nil {
 			switch out := outputOf(op, v); {
 			case out != nil && out.Identity != nil:

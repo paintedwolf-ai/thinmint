@@ -111,6 +111,7 @@ func (w *knowledge) namedRecord(v *graph.Value) bool {
 	a := w.about[v]
 	return v != nil && v.Kind == collectionKind && !v.Unknown && a.storage == recordStorage && a.instance != nil &&
 		!slices.ContainsFunc(v.Args, func(x *graph.Value) bool {
-			return x.Kind != pairKind || len(x.Args) != 1 || x.Name == ""
+			_, _, ok := x.NamedField()
+			return !ok
 		})
 }
