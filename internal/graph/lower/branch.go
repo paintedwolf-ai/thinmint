@@ -6,6 +6,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // branch evaluates a choice between arms. As an expression it has the value of
@@ -53,7 +54,11 @@ func (b *branching) firstArm(arms []syntax.Node) {
 	certain := make([]bool, len(arms)) // no path goes on without the arm
 	last := -1
 	for i, arm := range arms {
-		if !arm.One(syntax.PartTest).Valid() && len(arm.All(syntax.PartPatterns)) == 0 && leftOut(arm) {
+		if !arm.One(syntax.PartTest).Valid() && !arm.One(syntax.PartPatterns).Valid() && leftOut(arm) && !arm.One(syntax.PartBuild).Valid() {
+			if last >= 0 || arm.Kind() != syntax.Arm {
+				b.set(b.result, b.unread(b.n, "a choice without a unique default arm"))
+				return
+			}
 			last = i
 			continue
 		}
@@ -264,6 +269,17 @@ func (f flow) allFailed(arm int) bool {
 
 // condition is the value that decides whether an arm is taken.
 func (b *branching) condition(arm syntax.Node) *graph.Value {
+	if test := arm.One(syntax.PartBuild); test.Valid() {
+		if keep, known := resolve.BuildCondition(b.rules.BuildNames, test); !known {
+			b.tell(unknown{reason: "code that only some builds have", at: arm, extent: graph.VariableExtent, ofPath: true})
+			b.now = b.now.doubtful()
+			v := b.made(test, "id")
+			v.Unknown = true
+			return operators{b.walker}.shortCircuit(syntax.OpAnd, arm, v, func() *graph.Value { return b.decides(arm) })
+		} else if !keep {
+			return b.literal(test, syntax.LiteralValue{Form: "bool", Value: "false", Complete: true})
+		}
+	}
 	guard := b.decides(arm)
 	if guard == nil {
 		guard = b.made(arm, "id")
