@@ -1583,11 +1583,17 @@ before. A configured value wins over the original. A function that a double runs
 calls the original only if it reaches it, through any binding, including one that
 was read before the replacement began.
 
-The checks of what a double received are `interaction` checks. Their subject is the
-record of the calls, which is a new value at each read and depends on every call that
-may have reached the double. Their other operands are the described arguments, and a
-matcher that accepts everything is a wildcard. The facts hold no number of calls and no
-position, since no rule reads them. A check that accepts any number of calls, and one
+An `interaction` check reads a fresh record of the calls to a double. Each call
+that the double answered contributes to that record. Passing the double to
+another function leaves its history open. So can an impure call after the first
+installation of a replacement, even after restoration if a reference could
+survive. Neither possibility by itself establishes a dependency on that call.
+
+The record describes the history as a whole. A projection such as
+`call_args` can therefore trace back to earlier calls too. A link alone cannot
+identify which invocation supplied a particular argument. The other operands
+of an interaction check describe its arguments. A matcher that accepts
+everything is a wildcard. A check that accepts any number of calls, and one
 whose row says that other calls make it fail, is unknown.
 
 An expected call with `evaluated: verified` is a check where a `verify` of its double

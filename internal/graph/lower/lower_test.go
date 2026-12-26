@@ -274,7 +274,7 @@ func TestWorkBoundCoversLateEdgesOvershootAndSubtests(t *testing.T) {
 		// the 40 calls reach the observed double m (400 late deps vs 0 late deps).
 		shape := func(callee string) string {
 			return "from unittest.mock import Mock\n\ndef test_a():\n    m = Mock()\n    other = Mock()\n" +
-				strings.Repeat("    "+callee+".send(1)\n", calls) +
+				strings.Repeat("    "+callee+"(1)\n", calls) +
 				strings.Repeat("    assert m.call_count == 40\n", reads)
 		}
 		control := read("test_a.py", shape("other"), maxWork)[0]
