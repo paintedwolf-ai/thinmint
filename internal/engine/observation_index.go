@@ -20,6 +20,12 @@ type constraintObservation struct {
 	part             part
 }
 
+// Related tests can constrain a shared result. Each check belongs only
+// to the test that made it, even when the call came from its parent.
+func (o *constraintObservation) localTo(t *graph.Test) bool {
+	return o.check == nil || !slices.Contains(t.Elsewhere, o.check)
+}
+
 // part is a part of a result, and the weak thing that a check says of it. The
 // check says no more than that of the whole.
 type part struct {
