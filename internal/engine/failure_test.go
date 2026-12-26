@@ -215,14 +215,22 @@ func TestUnpairedAfterBaseFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, phase := range []string{"complete", "discovery", "lowering"} {
-		t.Run(phase, func(t *testing.T) {
+	for _, tc := range []struct {
+		phase  string
+		errors int
+		gated  []int
+	}{
+		{"complete", 0, []int{10}},
+		{"discovery", 1, nil},
+		{"lowering", 1, []int{20}},
+	} {
+		t.Run(tc.phase, func(t *testing.T) {
 			const path = "test_x.py"
 			tests := revision(2, "")[:1]
 			current := &snapshot{selected: map[string]bool{path: true}, files: map[string]string{path: "new"}}
 			current.lower = func(string) []*graph.Test { return tests }
 			old := &snapshot{files: map[string]string{path: "old"}}
-			failed := phase == "discovery"
+			failed := tc.phase == "discovery"
 			old.failed = func() map[string]error {
 				if failed {
 					return map[string]error{path: fmt.Errorf("base failure")}
@@ -230,7 +238,7 @@ func TestUnpairedAfterBaseFailure(t *testing.T) {
 				return nil
 			}
 			old.lower = func(string) []*graph.Test { return nil }
-			if phase == "lowering" {
+			if tc.phase == "lowering" {
 				tests = revision(2, "")[:2]
 				before := revision(1, "")[1:]
 				before[0].Operations = nil
@@ -245,16 +253,19 @@ func TestUnpairedAfterBaseFailure(t *testing.T) {
 			r.Run.Base = "base"
 			r.analyzeFiles(plan, Options{Base: "base", Workers: 1}, current, old)
 			r.Run.recordErrors(current, old)
-			if len(r.Groups) != len(tests) || len(r.Groups[0].Findings) != 1 || (len(r.Run.Errors) == 1) != failed {
+			if len(r.Groups) != len(tests) || len(r.Groups[0].Findings) != 1 || len(r.Run.Errors) != tc.errors {
 				t.Fatalf("groups %v, errors %v", r.Groups, r.Run.Errors)
 			}
 			g := r.Groups[0]
-			if g.AmbiguousBase != failed || r.IsNewFinding(g, g.Findings[0].ID) == failed {
+			if g.AmbiguousBase != (tc.errors > 0) || r.IsNewFinding(g, g.Findings[0].ID) != (tc.errors == 0) {
 				t.Fatalf("incorrect base status for %s: %+v", g.Test, g)
 			}
-			blockers := r.GateFindings(true)
-			if len(blockers) != len(tests)-len(r.Run.Errors) || len(blockers) == 1 && blockers[0].Span != tests[len(tests)-1].Span {
-				t.Fatalf("unexpected blockers: %+v", blockers)
+			var gated []int
+			for _, f := range r.GateFindings(true) {
+				gated = append(gated, f.Span.Line)
+			}
+			if !slices.Equal(gated, tc.gated) {
+				t.Errorf("gated lines %v, want %v", gated, tc.gated)
 			}
 		})
 	}
