@@ -72,7 +72,7 @@ type Run struct {
 	Errors                 []Unanalyzed       `json:"errors,omitempty"`
 	PossibleTests          []Unanalyzed       `json:"possible_tests,omitempty"` // files that were read and may hold tests that were not recognized
 	Unsupported            []UnsupportedFiles `json:"unsupported,omitempty"`
-	WithoutTests           []string           `json:"-"` // named paths known to hold no tests
+	SelectionNotices       SelectionNotices   `json:"-"`
 	Catalog                string             `json:"catalog_digest"`
 	Pack                   *query.Pack        `json:"pack,omitempty"`
 	Frameworks             string             `json:"frameworks_digest"`

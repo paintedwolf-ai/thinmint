@@ -148,7 +148,7 @@ func TestSurfaceStatesAbsentUnresolvedUsable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("absent surface scan failed: %v", err)
 	}
-	if len(absentRep.Groups) != 0 || len(absentRep.Run.Unsupported) != 0 || !slices.Equal(absentRep.Run.WithoutTests, []string{absent}) {
+	if len(absentRep.Groups) != 0 || len(absentRep.Run.Unsupported) != 0 || !slices.Equal(absentRep.Run.SelectionNotices.WithoutTests, []string{absent}) {
 		t.Fatalf("expected %s to have no tests, got %+v", absent, absentRep.Run)
 	}
 }
