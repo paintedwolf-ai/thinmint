@@ -5,6 +5,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func TestSliceIdentityAndUncertainty(t *testing.T) {
@@ -61,5 +62,69 @@ func TestSliceBoundsAndCycles(t *testing.T) {
 	s = a.project(&graph.Check{}, roots)
 	if !a.sliceLimit || !s.Incomplete["leaves"] || !s.Incomplete["operations"] {
 		t.Fatal("truncated graph treated as complete")
+	}
+}
+
+// A call before a replacement starts cannot reach it through the patched
+// binding. An opaque call afterward can, but need not, invoke it.
+func TestCallRecord(t *testing.T) {
+	const setup = `import pytest
+from unittest.mock import Mock, patch
+from vendor import dispatch
+def persist(n): return n
+
+@pytest.fixture(autouse=True)
+def prepare():
+    dispatch()
+
+def test_save(mocker):
+    `
+	const check = `
+    save.assert_called_once()
+    assert save.call_args.args[0] == 3
+`
+	for _, tc := range []struct {
+		name, body string
+		opaque     query.Truth
+	}{
+		{"fixture before patch", "save = mocker.patch('test_save.persist')\n    save(3)", query.False},
+		{"opaque call", "save = mocker.patch('test_save.persist')\n    dispatch()\n    save(3)", query.Unknown},
+		{"delayed start", "p = patch('test_save.persist')\n    dispatch()\n    save = p.start()\n    save(3)", query.False},
+		{"already called", "save = Mock()\n    save(3)\n    mocker.patch('test_save.persist', new=save)", query.False},
+		{"passed to vendor", "save = Mock()\n    save(3)\n    dispatch(save)\n    mocker.patch('test_save.persist', new=save)", query.Unknown},
+		{"restarted", "p = patch('test_save.persist')\n    p.start()\n    p.stop()\n    save = p.start()\n    save(3)", query.False},
+		{"context", "with patch('test_save.persist') as save:\n        save(3)", query.False},
+		{"stopped", "p = patch('test_save.persist')\n    save = p.start()\n    save(3)\n    p.stop()\n    dispatch()", query.Unknown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, g := traceTest(t, "test_save.py", setup+tc.body+check)
+			if len(g.Checks) != 2 {
+				t.Fatalf("got %d checks", len(g.Checks))
+			}
+			var explicit, fixture bool
+			for _, op := range g.Operations {
+				want := tc.opaque
+				switch op.Name {
+				case "dispatch":
+					fixture = fixture || op.Line == 8
+				case "save":
+					explicit, want = true, query.True
+				default:
+					continue
+				}
+				for _, c := range g.Checks {
+					if got := a.depends(c.Operands[0], op.Results[0]); got != want {
+						t.Errorf("check %d dependence on %s at %d = %v, want %v", c.Line, op.Name, op.Line, got, want)
+					}
+				}
+				links := a.insights(g)[op].observations
+				if want == query.True && len(links) != 2 || want != query.True && len(links) != 0 {
+					t.Errorf("%s at %d: %d links", op.Name, op.Line, len(links))
+				}
+			}
+			if !explicit || !fixture {
+				t.Fatalf("explicit=%t fixture=%t", explicit, fixture)
+			}
+		})
 	}
 }

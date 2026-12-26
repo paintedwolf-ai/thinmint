@@ -79,8 +79,8 @@ func admitsAny(s checks.Step) bool {
 }
 
 // calls is what a double has recorded of its calls. It is a new value each time,
-// since any call may have changed it, and it depends on each that may have
-// reached the double.
+// since any call may have changed it. Keep possible writes separate from
+// the calls known to have reached the double.
 func (r *reading) calls(at syntax.Node, of *graph.Value) *graph.Value {
 	v := r.made(at, "member")
 	v.Receiver = of
@@ -92,24 +92,32 @@ func (r *reading) calls(at syntax.Node, of *graph.Value) *graph.Value {
 		}
 		x = x.Args[0]
 	}
-	// A call can reach a replacement implicitly only after it was made.
-	// A supplied double may already have been passed to earlier calls.
-	ops := r.test.Operations
-	first := len(ops)
+	// An inherited replacement can be in place at the start. A stop need
+	// not end every path, and an alias can outlive the installation.
+	first := len(r.test.Operations)
 	for _, d := range r.standing.begun {
 		if slices.Contains(within, d.value) {
-			first = min(first, slices.Index(ops, d.made))
+			if d.owner != r.test {
+				first = 0
+				break
+			}
+			first = min(first, d.start)
 		}
 	}
-	for i, op := range ops {
+	open := false
+	for i, op := range r.test.Operations {
 		if op.Setup {
 			continue
 		}
-		if i > first && !op.Pure || slices.ContainsFunc(within, func(x *graph.Value) bool { return reaches(op, x) }) {
+		switch {
+		case of != nil && r.standing.calls[op] == of:
 			r.addDeps(v, op.Results...)
 			if r.overBudget() {
-				break
+				return v
 			}
+		case !open && (i >= first && !op.Pure || slices.ContainsFunc(within, func(x *graph.Value) bool { return reaches(op, x) })):
+			r.addDeps(v, stage{&r.state}.uncertain(at))
+			open = true
 		}
 	}
 	return v

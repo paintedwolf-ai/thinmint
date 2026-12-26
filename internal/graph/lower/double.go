@@ -14,6 +14,8 @@ import (
 // stands there, whoever reads the binding gets its value.
 type double struct {
 	made   *graph.Operation // the call that made it
+	owner  *graph.Test      // where the first installation began
+	start  int              // operations before that installation
 	at     *slot            // the binding, or nil for a double that replaces nothing
 	value  *graph.Value     // what stands there
 	first  *graph.Value     // what stood there when it was made
@@ -29,6 +31,7 @@ type double struct {
 type standing struct {
 	in    map[*slot][]*double
 	begun []*double
+	calls map[*graph.Operation]*graph.Value // the double that answered
 
 	expected []*expectation
 	promises map[*graph.Value]verdict // whether each call of a double gives a promise
@@ -257,6 +260,7 @@ func (w stage) begin(d *double) {
 	w.set(d.before, w.now.env.get(d.at))
 	if !slices.Contains(w.standing.in[d.at], d) {
 		w.stands(d)
+		d.owner, d.start = w.test, len(w.test.Operations)
 		w.standing.begun = append(w.standing.begun, d)
 	}
 	w.set(d.at, d.value)
