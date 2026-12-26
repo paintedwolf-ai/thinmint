@@ -92,6 +92,10 @@ func (w operators) unary(n syntax.Node, op syntax.Operator, operand syntax.Node,
 // address is a pointer to a variable, or to a value that has no name.
 func (w *state) address(n, operand syntax.Node, v *graph.Value) *graph.Value {
 	out := w.expression(n, symbol(syntax.OpAddress), v)
+	if w.namedRecord(v) {
+		// The address follows the live slot. Args retains the initializer.
+		out.Deps = nil
+	}
 	to := w.memberSlot(out, "*")
 	b := resolve.Binding{}
 	if operand.Kind() == syntax.Name {
