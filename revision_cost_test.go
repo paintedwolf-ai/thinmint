@@ -472,3 +472,25 @@ func TestRunnerExclusionNotice(t *testing.T) {
 		}
 	}
 }
+
+func TestRevisionOutsideSelection(t *testing.T) {
+	const test = "cases/test_case.py"
+	files := func(hook, note string) map[string]string {
+		return map[string]string{
+			test:          "def test_case():\n    assert True\n",
+			"conftest.py": "import pytest\n@pytest.fixture(autouse=True)\ndef prepare():\n    " + hook + "\n",
+			"README.md":   note,
+		}
+	}
+	base := files("pass", "before")
+	opts := engine.Options{Base: "HEAD", Paths: []string{test}, Severity: "low", Diagnostics: true}
+	unchanged := scanRevisionExact(t, base, base, opts)
+	docs := scanRevisionExact(t, base, files("pass", "after"), opts)
+	if docs.Run.Tests != 0 || docs.Run.Source == "" || docs.Run.Base == "" || !reflect.DeepEqual(docs.Run, unchanged.Run) {
+		t.Fatalf("documentation changed the comparison: %+v vs %+v", docs.Run, unchanged.Run)
+	}
+	hook := scanRevisionExact(t, base, files("assert True", "after"), opts)
+	if hook.Run.Source == docs.Run.Source || len(hook.Diagnostics) != 1 || hook.Diagnostics[0].Change != "dependency" || hook.Diagnostics[0].Checks != 2 {
+		t.Fatalf("missing setup check on unchanged test: %+v", hook.Diagnostics)
+	}
+}
