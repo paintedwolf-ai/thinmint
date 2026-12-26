@@ -161,6 +161,9 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 	} else if unsure {
 		l.now.paths = slices.Clone(l.now.paths)
 		for i := range l.now.paths {
+			// Entering the body itself needs evidence, even when it
+			// returns before reaching a check.
+			l.now.paths[i].turned = anyTurn
 			l.now.paths[i].doubted = true
 		}
 	}
