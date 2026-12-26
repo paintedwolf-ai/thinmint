@@ -25,10 +25,16 @@ type trial struct {
 // inside is what a function runs where it hands over control: at one node, or
 // at a yield.
 type inside struct {
-	at   syntax.Node
-	run  func(v *graph.Value) *graph.Value
-	ran  bool
-	held *cleaning // the ways out of it, until the function ends
+	at      syntax.Node
+	run     func(v *graph.Value) *graph.Value
+	handed  bool
+	end     *target // terminal handoffs join like returns before the consumer runs
+	several bool
+	held    *cleaning // the ways out of it, until the function ends
+}
+
+func (in *inside) accepts(n syntax.Node) bool {
+	return in != nil && !in.handed && (n == in.at || !in.at.Valid() && n.Kind() == syntax.Yield)
 }
 
 // walk reads a test, and the tests in started that it starts.
@@ -313,7 +319,7 @@ func (t *trial) level(before, after []lifecycle.Hook) {
 				return nil
 			}}
 			t.hook(h, in)
-			if !in.ran {
+			if !in.handed {
 				t.unknown(unknown{reason: "where a hook runs the test", at: h.Body, extent: graph.DeclarationExtent, mayCheck: true, mayExit: true})
 				in.run(nil)
 			}
@@ -543,14 +549,17 @@ func (t *trial) supplied(in lifecycle.Input) *graph.Value {
 
 func (t *trial) provider(in lifecycle.Input, next func(*graph.Value) *graph.Value) {
 	f := &frame{function: in.Provider, up: t.globals, caller: t.globals, self: t.self}
-	if t.summary(in.Provider).generates {
-		f.inside = &inside{run: next}
+	if s := t.summary(in.Provider); s.generates {
+		f.inside = &inside{run: next, several: s.several}
+		if s.several && s.terminal {
+			f.inside.end = &target{node: in.Provider, frame: f}
+		}
 	}
 	t.inputsOf(f, in.Inputs, nil, func() {
 		v := t.activate(f, func() *graph.Value { return t.bodyOf(in.Provider) })
-		if f.inside == nil {
+		if f.inside == nil || f.inside.end != nil && f.inside.handed {
 			next(v)
-		} else if !f.inside.ran {
+		} else if !f.inside.handed {
 			t.unknown(unknown{reason: "where a provider hands over its value", at: in.Provider, extent: graph.DeclarationExtent, mayCheck: true, mayExit: true})
 			next(nil)
 		}
