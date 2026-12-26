@@ -151,6 +151,7 @@ func TestPackagingCandidates(t *testing.T) {
 	const direct, long = "from tax_core.rates import rate\nrate()  #1\n", "from apps.tax.tax_core.rates import rate\nrate()  #1\n"
 	const assumed, outside = "rates.py:1 function assumed", "external tax_core.rates.rate"
 	const tax, shop = "apps/tax/pyproject.toml", "apps/shop/pyproject.toml"
+	const sample = "[tool.example]\ntext=\"\"\"\n[project]\n\"\"\"\n"
 	for name, c := range map[string]struct {
 		files            map[string]string
 		at, source, want string
@@ -158,7 +159,13 @@ func TestPackagingCandidates(t *testing.T) {
 		"no manifest":                  {nil, test, direct, outside},
 		"a manifest":                   {map[string]string{tax: metadata}, test, direct, assumed},
 		"a manifest for tools only":    {map[string]string{tax: tools}, test, direct, outside},
+		"unrelated project src":        {map[string]string{"else/src/pyproject.toml": metadata, "else/src/tax_core/__init__.py": "", "else/src/tax_core/rates.py": "\n" + rate}, test, direct, "rates.py:2 function assumed"},
 		"an older manifest":            {map[string]string{"apps/tax/setup.cfg": "[options]\n"}, test, direct, assumed},
+		"heading as data":              {map[string]string{tax: sample}, test, direct, outside},
+		"heading then real table":      {map[string]string{tax: sample + "[build-system] # build\n"}, test, direct, assumed},
+		"array of tables":              {map[string]string{tax: "[[project]]\n"}, test, direct, outside},
+		"option continuation":          {map[string]string{"apps/tax/setup.cfg": "[flake8]\nexclude=\n  [metadata]\n"}, test, direct, outside},
+		"data beside a project":        {map[string]string{tax: sample, shop: metadata, "apps/shop/tax_core/__init__.py": "", "apps/shop/tax_core/rates.py": "\n" + rate}, test, direct, "rates.py:2 function assumed"},
 		"a module with the name setup": {map[string]string{"apps/tax/setup.py": rate}, test, direct, outside},
 		"inside the package":           {map[string]string{tax: metadata}, "apps/tax/tax_core/use.py", direct, assumed},
 		"another project":              {map[string]string{tax: metadata, shop: metadata}, other, direct, assumed},
