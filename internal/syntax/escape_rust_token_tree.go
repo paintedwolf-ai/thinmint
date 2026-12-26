@@ -47,7 +47,7 @@ var (
 // a macro or an attribute, cfg_attr, and the rule of a macro_rules! definition.
 // It knows cfg, cfg_attr and their operators, which are words of the language,
 // and no other name.
-func rustTokenTree(c *converter, it item, _ groups, rest *rule) []*Draft {
+func rustTokenTree(c *converter, it item, rest *rule) []*Draft {
 	switch {
 	case it.node.is(rustMacroDefinition):
 		out := c.make(it, rest)

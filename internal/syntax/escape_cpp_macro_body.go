@@ -584,7 +584,7 @@ func (c *converter) cppArguments(s *cppSource, open, shut int) []cppPiece {
 }
 
 // cppMacroBody reads a file, or the text that a #define gives a name.
-func cppMacroBody(c *converter, it item, _ groups, rest *rule) []*Draft {
+func cppMacroBody(c *converter, it item, rest *rule) []*Draft {
 	reread := func() {
 		for _, k := range it.kids {
 			k.node.read = true

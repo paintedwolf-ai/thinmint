@@ -8,7 +8,7 @@ var (
 // pythonParameters records Python's `/` (positional-only) and `*` / `*args`
 // (keyword-only) parameter separators as by=position and by=name on the
 // affected Parameter nodes without inserting synthetic separator parameters.
-func pythonParameters(c *converter, it item, _ groups, rest *rule) []*Draft {
+func pythonParameters(c *converter, it item, rest *rule) []*Draft {
 	out := c.make(it, rest)
 	var posEnd, kwStart int
 	for _, ch := range children(it.node) {
