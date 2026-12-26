@@ -7,12 +7,12 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-// TestEscapedNonlocalT406Controls verifies that escaped closures (direct,
+// TestEscapedNonlocalAliasControls verifies that escaped closures (direct,
 // transitive wrappers, and mutually capturing closures) that rebind a nonlocal
 // variable invalidate prior snapshots across subsequent calls while keeping the
 // snapshot comparison modeled, whereas read-only closures and stable aliases
-// still fire T406.
-func TestEscapedNonlocalT406Controls(t *testing.T) {
+// still fire same_value.
+func TestEscapedNonlocalAliasControls(t *testing.T) {
 	files := map[string]string{
 		"prod.py": `class Client:
     def __init__(self, provider=None):
@@ -62,7 +62,7 @@ def test_mutually_capturing_closures_with_writer_clears():
     client.run()
     assert calls == before
 
-def test_mutually_capturing_readonly_closures_fires_t406():
+def test_mutually_capturing_readonly_closures():
     calls = 0
     def first():
         return second()
@@ -74,7 +74,7 @@ def test_mutually_capturing_readonly_closures_fires_t406():
     client.run()
     assert calls == before
 
-def test_readonly_closure_still_fires_t406():
+def test_readonly_closure():
     calls = 0
     def peek():
         return calls
@@ -84,18 +84,13 @@ def test_readonly_closure_still_fires_t406():
     client.run()
     assert calls == before
 
-def test_stable_alias_still_fires_t406():
+def test_stable_alias():
     calls = 0
     before = calls
     assert calls == before
 `,
 	}
-	scanRevisions(t, files, files)
-	plan := bundledPlanForTests(t)
-	rep, err := engine.Scan(plan, engine.Options{Severity: "low", Diagnostics: true})
-	if err != nil {
-		t.Fatalf("engine.Scan: %v", err)
-	}
+	plan, rep := scanIdentity(t, files)
 
 	for _, name := range []string{
 		"test_direct_nonlocal_writer_clears",
@@ -106,15 +101,15 @@ def test_stable_alias_still_fires_t406():
 		if d.Checks != 1 {
 			t.Errorf("%s: expected 1 modeled snapshot check (not dropped), got %d", name, d.Checks)
 		}
-		if hasRuleForTest(*rep, "T406", name) {
-			t.Errorf("%s: unexpected T406 false positive across escaped nonlocal writer, got %+v", name, findingsForTest(rep, name))
+		if hasRuleForTest(*rep, "same_value", name) {
+			t.Errorf("%s: unexpected same_value false positive across escaped nonlocal writer, got %+v", name, findingsForTest(rep, name))
 		}
-		why, err := engine.ExplainRule(plan, engine.Options{}, "T406", "test_nonlocal.py::"+name)
+		why, err := engine.ExplainRule(plan, engine.Options{}, "same_value", "test_nonlocal.py::"+name)
 		if err != nil {
-			t.Fatalf("ExplainRule(T406, %s): %v", name, err)
+			t.Fatalf("ExplainRule(same_value, %s): %v", name, err)
 		}
 		if len(why.Bindings) != 1 || why.Bindings[0].Truth != query.Unknown || why.Bindings[0].Emitted {
-			t.Errorf("%s: expected T406 withheld as unknown on present check, got bindings=%+v", name, why.Bindings)
+			t.Errorf("%s: expected same_value withheld as unknown on present check, got bindings=%+v", name, why.Bindings)
 		}
 		sameUnknown := false
 		for _, st := range why.Bindings[0].Steps {
@@ -128,26 +123,26 @@ def test_stable_alias_still_fires_t406():
 	}
 
 	for _, name := range []string{
-		"test_mutually_capturing_readonly_closures_fires_t406",
-		"test_readonly_closure_still_fires_t406",
-		"test_stable_alias_still_fires_t406",
+		"test_mutually_capturing_readonly_closures",
+		"test_readonly_closure",
+		"test_stable_alias",
 	} {
 		d := requireDiagnostic(t, rep, name)
 		if d.Checks != 1 {
 			t.Errorf("%s: expected 1 modeled snapshot check, got %d", name, d.Checks)
 		}
-		if !hasRuleForTest(*rep, "T406", name) {
-			t.Errorf("%s: expected T406 on genuinely identical alias, got %+v", name, findingsForTest(rep, name))
+		if !hasRuleForTest(*rep, "same_value", name) {
+			t.Errorf("%s: expected same_value on genuinely identical alias, got %+v", name, findingsForTest(rep, name))
 		}
 	}
 }
 
-// TestGoMapEscapedHandlerSubtestT406Controls verifies the Go counterpart:
+// TestGoMapEscapedHandlerSubtestAliasControls verifies the Go counterpart:
 // a handler closure incrementing a captured counter via ++ that escapes through
 // a map composite literal and helper constructor into a subtest invalidates
 // snapshots across subsequent calls, while a read-only handler and stable alias
-// still fire T406.
-func TestGoMapEscapedHandlerSubtestT406Controls(t *testing.T) {
+// still fire same_value.
+func TestGoMapEscapedHandlerSubtestAliasControls(t *testing.T) {
 	files := map[string]string{
 		"go.mod": "module example.test/mcp\n",
 		"helper_test.go": `package mcp
@@ -186,7 +181,7 @@ func TestEscapedMapHandlerSubtest(t *testing.T) {
 		}
 	})
 
-	t.Run("readonly_handler_still_fires_t406", func(t *testing.T) {
+	t.Run("readonly_handler", func(t *testing.T) {
 		calls := 0
 		handler := func() {
 			_ = calls
@@ -200,7 +195,7 @@ func TestEscapedMapHandlerSubtest(t *testing.T) {
 		}
 	})
 
-	t.Run("stable_alias_still_fires_t406", func(t *testing.T) {
+	t.Run("stable_alias", func(t *testing.T) {
 		calls := 0
 		before := calls
 		if before != calls {
@@ -210,37 +205,32 @@ func TestEscapedMapHandlerSubtest(t *testing.T) {
 }
 `,
 	}
-	scanRevisions(t, files, files)
-	plan := bundledPlanForTests(t)
-	rep, err := engine.Scan(plan, engine.Options{Severity: "low", Diagnostics: true})
-	if err != nil {
-		t.Fatalf("engine.Scan: %v", err)
-	}
+	plan, rep := scanIdentity(t, files)
 
 	writerSub := "TestEscapedMapHandlerSubtest/writer_escapes_via_map_and_helper"
 	if d := requireDiagnostic(t, rep, writerSub); d.Checks != 1 {
 		t.Errorf("%s: expected 1 modeled snapshot check (not dropped), got %d", writerSub, d.Checks)
 	}
-	if hasRuleForTest(*rep, "T406", writerSub) {
-		t.Errorf("%s: unexpected T406 false positive across map-escaped handler, got %+v", writerSub, findingsForTest(rep, writerSub))
+	if hasRuleForTest(*rep, "same_value", writerSub) {
+		t.Errorf("%s: unexpected same_value false positive across map-escaped handler, got %+v", writerSub, findingsForTest(rep, writerSub))
 	}
-	why, err := engine.ExplainRule(plan, engine.Options{}, "T406", "search_test.go::"+writerSub)
+	why, err := engine.ExplainRule(plan, engine.Options{}, "same_value", "search_test.go::"+writerSub)
 	if err != nil {
-		t.Fatalf("ExplainRule(T406, %s): %v", writerSub, err)
+		t.Fatalf("ExplainRule(same_value, %s): %v", writerSub, err)
 	}
 	if len(why.Bindings) != 1 || why.Bindings[0].Truth != query.Unknown || why.Bindings[0].Emitted {
-		t.Errorf("%s: expected T406 withheld as unknown on present check, got bindings=%+v", writerSub, why.Bindings)
+		t.Errorf("%s: expected same_value withheld as unknown on present check, got bindings=%+v", writerSub, why.Bindings)
 	}
 
 	for _, name := range []string{
-		"TestEscapedMapHandlerSubtest/readonly_handler_still_fires_t406",
-		"TestEscapedMapHandlerSubtest/stable_alias_still_fires_t406",
+		"TestEscapedMapHandlerSubtest/readonly_handler",
+		"TestEscapedMapHandlerSubtest/stable_alias",
 	} {
 		if d := requireDiagnostic(t, rep, name); d.Checks != 1 {
 			t.Errorf("%s: expected 1 modeled snapshot check, got %d", name, d.Checks)
 		}
-		if !hasRuleForTest(*rep, "T406", name) {
-			t.Errorf("%s: expected T406 on genuinely identical alias, got %+v", name, findingsForTest(rep, name))
+		if !hasRuleForTest(*rep, "same_value", name) {
+			t.Errorf("%s: expected same_value on genuinely identical alias, got %+v", name, findingsForTest(rep, name))
 		}
 	}
 }
