@@ -388,8 +388,14 @@ func (b binder) write(target syntax.Node, object *graph.Value, name string, v *g
 	spread{&b.state}.loseInside(b.someOf[object], by, map[*graph.Value]bool{})
 	if b.sharedByValue(object) {
 		old := b.now.env.get(b.memberSlot(object, name))
-		deps := slices.DeleteFunc([]*graph.Value{v, old}, func(x *graph.Value) bool { return x == nil })
-		v = b.keep(&graph.Value{Span: by.Span, Kind: "id", Raw: by.Raw, Type: by.Type, Unknown: true, ValueMutation: graph.ValueMutation{Was: old, PossibleWriter: by.Origin}, Deps: deps})
+		if old == nil {
+			old = b.entryOf(object, name)
+		}
+		if old != v {
+			// Both candidates are inputs, but neither is a definite dependency.
+			args := slices.DeleteFunc([]*graph.Value{v, old}, func(x *graph.Value) bool { return x == nil })
+			v = b.keep(&graph.Value{Span: by.Span, Kind: "id", Raw: by.Raw, Type: by.Type, Unknown: true, ValueMutation: graph.ValueMutation{Was: old, PossibleWriter: by.Origin}, Args: args})
+		}
 	} else if v != nil && b.frame != nil && b.frame.function.Valid() && b.production(b.frame.function) {
 		// Read a production store as an output, even if it forwards an
 		// input. A collection still leads to the same underlying storage.
@@ -400,8 +406,15 @@ func (b binder) write(target syntax.Node, object *graph.Value, name string, v *g
 			v = stored
 		}
 	}
-	object = spread{&b.state}.renew(object, by, entries)
-	b.set(b.memberSlot(object, name), v)
+	current := spread{&b.state}.renew(object, by, entries)
+	b.set(b.memberSlot(current, name), v)
+	if current != object && b.namedRecord(current) {
+		for _, s := range b.byObject[current] {
+			if held := b.now.env.get(s); held != nil {
+				current.Deps = append(current.Deps, held)
+			}
+		}
+	}
 }
 
 // sharedByValue reports whether object may be copied by value and is currently
