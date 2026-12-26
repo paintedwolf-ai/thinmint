@@ -450,8 +450,7 @@ func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value)
 // method notes what a member of an object runs. Which one a method is depends on
 // the class that the object was made from. If that is not known here, it is a
 // method that nothing else can take the place of.
-func (w *state) method(v *graph.Value, n syntax.Node, object, given *graph.Value) {
-	id := w.memberIdentity(n, object)
+func (w *state) method(v *graph.Value, n syntax.Node, object, given *graph.Value, id resolve.Identity) {
 	if w.about[object].instance == nil && id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Function {
 		fns, complete, _ := w.Functions(n)
 		if !complete || len(fns) != 1 {
@@ -667,14 +666,25 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	}
 	w.fails("null_member", n)
 	w.fails("member", n)
-	v := w.derived(n, "member", object)
+	var id resolve.Identity
+	source := object
+	if n.Kind() == syntax.Member {
+		id = w.memberIdentity(n, object)
+		// An unfilled direct field is independent of the record's other
+		// contents. A promoted member may depend on the embedded receiver.
+		if id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Field &&
+			w.namedRecord(object) && id.Decl.Parent() == w.about[object].instance.Decl {
+			source = nil
+		}
+	}
+	v := w.derived(n, "member", source)
 	v.Name = name
 	if object.Kind == graph.JoinKind {
 		w.possibleMembers(v, object, name)
 	}
 	doubt(v, object)
 	if n.Kind() == syntax.Member {
-		w.method(v, n, object, given)
+		w.method(v, n, object, given, id)
 		w.dependsOnMachine(v, n)
 		// An explicit receiver binds at selection, not in a field of the record.
 		if f := w.about[v].runs; f != nil && f.node.One(syntax.PartReceiver).Valid() {
