@@ -911,3 +911,35 @@ start('a', () => {}) //? start
 --- shared.ts
 import type { test } from 'vitest'
 export { test as start }
+
+=== constructor must be a value
+none: no value imported
+--- a.ts
+import type { Box } from './lib'
+new Box() //? Box
+--- lib.ts
+export class Box {}
+
+=== a value called type
+is: external lib.type
+--- a.ts
+import { type as make } from 'lib'
+make() //? make
+
+=== type-only member of an imported module
+none: no value exported
+--- a.ts
+import * as suite from './lib'
+suite.test() //? suite.test
+--- lib.ts
+export { type test } from 'vitest'
+
+=== wildcard forwards a type-only export
+none: no value exported
+--- a.ts
+import { test } from './lib'
+test() //? test
+--- lib.ts
+export * from './suite'
+--- suite.ts
+export type { test } from 'vitest'
