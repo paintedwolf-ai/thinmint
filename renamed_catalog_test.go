@@ -38,11 +38,13 @@ func TestRenamedCatalogPreservesReports(t *testing.T) {
 			continue
 		}
 		exercised[rule.ID] = true
+		// Examples can reuse module names. Keep their import roots separate.
+		root := path.Join(rule.ID, "example")
 		for name, body := range rule.Examples[i].Before {
-			base[path.Join(rule.ID, name)] = body
+			base[path.Join(root, name)] = body
 		}
 		for name, body := range rule.Examples[i].Files {
-			working[path.Join(rule.ID, name)] = body
+			working[path.Join(root, name)] = body
 		}
 	}
 	scanRevisions(t, base, working)

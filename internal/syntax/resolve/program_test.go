@@ -322,6 +322,7 @@ func TestUncertainImportCandidates(t *testing.T) {
 	const test = "apps/shop/tests/test_shop.py"
 	const other = "apps/core/lib/prices.py"
 	const local = "apps/shop/tests/prices.py"
+	const loose = "apps/shop/lib/prices.py"
 	const nearby = "apps/shop/lib/prices/__init__.py"
 	files := map[string]string{test: "import prices\n", other: ""}
 	resolve := func(want ...string) string {
@@ -339,9 +340,14 @@ func TestUncertainImportCandidates(t *testing.T) {
 		return id.Reason
 	}
 	unproven := resolve(other)
-	files[nearby] = ""
-	files["apps/shop/lib/prices.py"] = "" // the package wins beside a module
 	files[local] = ""
+	p := project(t, nil, files)
+	if id := p.query().path(p.files[test], "prices"); id.Outcome != Definite || id.Decl != p.files[local].root {
+		t.Errorf("distant module displaced the local module: %+v", id)
+	}
+	files[loose] = ""
+	resolve(local, loose)
+	files[nearby] = "" // the package wins beside a module
 	if resolve(local, nearby) == unproven {
 		t.Error("a lone file outside the search roots and competing local files need distinct explanations")
 	}
