@@ -46,7 +46,7 @@ type rule struct {
 	Opaque      string  `doc:"opaque"`
 	Jumps       bool    `doc:"jumps"`
 	Escape      string  `doc:"escape"`
-	Given       groups  `doc:"given"` // the kinds that an escape works on, by its own names
+	Group       groups  `doc:"group"` // operator ranks and expression kinds
 	Cases       []*rule `doc:"cases"`
 	When        []*test `doc:"when"`
 	Ignores     table   `doc:"ignores"` // a field, kind or token with the reason
@@ -87,9 +87,9 @@ func (r *rule) DecodeDoc(n *docload.Node) error {
 	if err := docload.Into(n, (*fields)(r)); err != nil {
 		return err
 	}
-	for _, name := range sortedKeys(r.Given) {
-		if len(r.Given[name]) == 0 {
-			return n.Errorf("given has nothing for %s", name)
+	for _, name := range sortedKeys(r.Group) {
+		if len(r.Group[name]) == 0 {
+			return n.Errorf("group has nothing for %s", name)
 		}
 	}
 	return says(n, r)
@@ -495,8 +495,8 @@ func (r *rule) without(g *grammar, groups map[string][]string) *rule {
 			t.Nearest.Of, t.Nearest.Is = slices.DeleteFunc(t.Nearest.Of, lacks), slices.DeleteFunc(t.Nearest.Is, lacks)
 		}
 	}
-	for name, list := range r.Given {
-		r.Given[name] = slices.DeleteFunc(list, lacks)
+	for name, list := range r.Group {
+		r.Group[name] = slices.DeleteFunc(list, lacks)
 	}
 	maps.DeleteFunc(r.Ignores, func(name, _ string) bool { return lacks(name) && !g.fields[name] })
 	if r.Before != "" && lacks(r.Before) {

@@ -46,8 +46,7 @@ shared:
   # The grammar binds a prefix operator to the first name of a chain, and the
   # language to the whole chain. It also reads a < b < c from the right.
   grouping:
-    escape: grouping
-    given:
+    group:
       kinds: [as_expression, binary_expression, call_expression, in_expression, index_expression, infix_expression, is_expression, navigation_expression, range_expression, unary_expression]
       rank_1: ["'||'"]
       rank_2: ["'&&'"]

@@ -170,7 +170,7 @@ func (c *converter) convert(it item) []*Draft {
 		return []*Draft{{Kind: Loss, Span: spanOf(it), Attrs: map[Attr]string{AttrForm: "missing"}}}
 	case n.IsError() && n.Parent() == nil && c.top != nil:
 		cases := c.kinds[c.grammar.root].Cases
-		return escapeNamed(c.top.Escape)(c, it, c.top.Given, cases[len(cases)-1])
+		return escapeNamed(c.top.Escape)(c, it, cases[len(cases)-1])
 	case n.IsError():
 		return []*Draft{{Kind: Loss, Span: spanOf(it), Attrs: map[Attr]string{AttrForm: "error"}, Parts: map[Part][]*Draft{PartInside: c.children(it)}}}
 	}
@@ -181,10 +181,10 @@ func (c *converter) convert(it item) []*Draft {
 	cases := r.Cases
 	r = c.resolve(it, r)
 	ignored := c.ignored(r)
-	var rest *rule // how the node reads without the escape
-	if r.Escape != "" {
-		i := slices.IndexFunc(cases, func(x *rule) bool { return x.Escape == "" && c.holds(it, x.When) })
-		rest = cases[i] // the last has no condition and no escape
+	var rest *rule // the ordinary reading of the node
+	if r.Escape != "" || r.Group != nil {
+		i := slices.IndexFunc(cases, func(x *rule) bool { return x.Escape == "" && x.Group == nil && c.holds(it, x.When) })
+		rest = cases[i] // the last has no condition
 		maps.Copy(ignored, c.ignored(rest))
 	}
 	for _, k := range it.kids {
@@ -196,8 +196,10 @@ func (c *converter) convert(it item) []*Draft {
 	switch {
 	case r.Transparent == "none":
 		return c.dropped(it, r)
+	case r.Group != nil:
+		out = group(c, it, r.Group, rest)
 	case r.Escape != "":
-		out = escapeNamed(r.Escape)(c, it, r.Given, rest)
+		out = escapeNamed(r.Escape)(c, it, rest)
 	default:
 		out = c.plain(it, r)
 	}

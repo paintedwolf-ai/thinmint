@@ -151,8 +151,7 @@ groups:
     - readonly_type
 shared:
   grouping:
-    escape: grouping
-    given:
+    group:
       kinds: [as_expression, await_expression, binary_expression, call_expression, member_expression, non_null_expression, satisfies_expression, subscript_expression, unary_expression, update_expression]
       prefix: ["'typeof'", "'void'"]
       right: ["'**'"]

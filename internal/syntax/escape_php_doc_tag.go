@@ -14,7 +14,7 @@ var (
 // front of its attributes. `@dataProvider rows` becomes a call of a keyword, so
 // only a table row gives it a meaning. Its arguments are the first word and, if there
 // is more, the whole text, as @testWith takes it.
-func phpDocTag(c *converter, it item, _ groups, rest *rule) []*Draft {
+func phpDocTag(c *converter, it item, rest *rule) []*Draft {
 	out := c.make(it, rest)
 	if len(out) != 1 || out[0].Kind != Function && out[0].Kind != Class {
 		return out

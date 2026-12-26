@@ -10,7 +10,7 @@ import (
 // goBuildLine puts the items of a file in a branch that the build decides, by
 // the rules of go/build: a //go:build line or else the // +build lines, and the
 // end of the file's name.
-func goBuildLine(c *converter, it item, _ groups, rest *rule) []*Draft {
+func goBuildLine(c *converter, it item, rest *rule) []*Draft {
 	out := c.make(it, rest)
 	if len(out) != 1 || out[0].Kind != Module {
 		return out
