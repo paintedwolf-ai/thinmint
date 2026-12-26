@@ -106,10 +106,8 @@ func (w *state) address(n, operand syntax.Node, v *graph.Value) *graph.Value {
 		to.frame.share()
 	} else {
 		w.put(w.now.env, to, v)
-		// The detached pointer cannot track writes back to an unfilled
-		// field. Keep later reads open until a store replaces that slot.
-		if s := w.readFrom; operand.Kind() == syntax.Member && v.Kind == "member" && len(v.Args) == 0 &&
-			s != nil && w.namedRecord(s.object) && w.now.env.get(s) == v {
+		// A later store through this detached address can change the field.
+		if s := w.readFrom; operand.Kind() == syntax.Member && s != nil && w.namedRecord(s.object) {
 			spread{w}.lose(s, out)
 		}
 	}
