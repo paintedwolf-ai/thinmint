@@ -3,6 +3,7 @@ package syntax
 import (
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/docload"
@@ -127,8 +128,8 @@ func (c *checker) entry(r *rule, isCase bool) error {
 	}
 	cases := r.Cases != nil && r.Every == nil && r.Start == nil
 	selects := r.finds() > 0 || r.makes()
-	if count(r.Transparent != "", r.Opaque != "", r.Escape != "", cases, selects) != 1 {
-		return r.at.Errorf("an entry takes one of is, a selector, transparent, opaque, cases and escape")
+	if count(r.Transparent != "", r.Opaque != "", r.Escape != "", r.Group != nil, cases, selects) != 1 {
+		return r.at.Errorf("an entry takes one of is, a selector, transparent, opaque, cases, group and escape")
 	}
 	when := condition(isCase)
 	switch {
@@ -146,19 +147,39 @@ func (c *checker) entry(r *rule, isCase bool) error {
 	case r.Transparent != "":
 		return r.only("transparent", when, "ignores")
 	case !isCase || r.When == nil:
-		return r.at.Errorf("an escape is a case, and the last case says how the node reads without it")
+		return r.at.Errorf("group and escape require a case with a condition and a final ordinary case")
+	case r.Group != nil:
+		return c.group(r)
 	case escapeNamed(r.Escape) == nil:
 		return r.at.Errorf("there is no escape %q", r.Escape)
 	}
-	for _, name := range sortedKeys(r.Given) {
-		if takes := escapeGiven[r.Escape]; takes == nil || !takes.MatchString(name) {
-			return r.at.Errorf("the escape %s has no use for %s", r.Escape, name)
+	return r.only("escape", when, "ignores")
+}
+
+var groupKey = regexp.MustCompile(`^(kinds|prefix|right|rank_[1-9][0-9]*)$`)
+
+func (c *checker) group(r *rule) error {
+	if len(r.Group["kinds"]) == 0 {
+		return r.at.Errorf("group needs the kinds of the expression")
+	}
+	ranks := 0
+	for _, name := range sortedKeys(r.Group) {
+		if !groupKey.MatchString(name) {
+			return r.at.Errorf("group has no use for %s", name)
 		}
-		if err := c.names(r, r.Given[name]...); err != nil {
+		if strings.HasPrefix(name, "rank_") {
+			ranks++
+		}
+		if err := c.names(r, r.Group[name]...); err != nil {
 			return err
 		}
 	}
-	return r.only("escape", when, "given", "ignores")
+	for i := 1; i <= ranks; i++ {
+		if r.Group["rank_"+strconv.Itoa(i)] == nil {
+			return r.at.Errorf("group is missing rank_%d", i)
+		}
+	}
+	return r.only("group", "when", "ignores")
 }
 
 func (c *checker) ignores(r *rule) error {

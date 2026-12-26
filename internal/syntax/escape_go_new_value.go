@@ -9,7 +9,7 @@ import (
 // goNewValue reads new(value), where the grammar accepts only a type. The file
 // is parsed again with another name for each such new, which makes it a common
 // call. Names are read from the source as it is.
-func goNewValue(c *converter, it item, _ groups, rest *rule) []*Draft {
+func goNewValue(c *converter, it item, rest *rule) []*Draft {
 	if c.top != nil {
 		c.top = nil // only once
 		if source := goCommonCalls(it.node, c.source); source != nil {
@@ -28,7 +28,7 @@ func goNewValue(c *converter, it item, _ groups, rest *rule) []*Draft {
 	cases := c.kinds[c.grammar.root].Cases[1:]
 	r := cases[slices.IndexFunc(cases, func(x *rule) bool { return c.holds(it, x.When) })]
 	if r.Escape != "" {
-		return escapeNamed(r.Escape)(c, it, r.Given, rest)
+		return escapeNamed(r.Escape)(c, it, rest)
 	}
 	return c.plain(it, r)
 }

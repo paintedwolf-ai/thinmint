@@ -389,7 +389,16 @@ kinds:
 | `transparent: none` | Trivia. It has no meaning. If its kind can hold named children, `ignores` says why each has none either, or another entry reads them. A child that neither covers is `unread`. |
 | `opaque: <reason>` | An `opaque` node. Its mapped descendants are kept in `inside`. `jumps: true` says that the construct itself moves control. |
 | `cases` | A list of the entries above, each with `when`. The first that holds is used. The last has no `when`. |
-| `escape: <name>` | A [named escape](#named-escapes) of this package, as a case with `when`. If the `when` of the entry for a whole file names the kind `ERROR` beside its own, the escape also reads a file whose root is an error. The last case says how the node reads without the construct. `given` names the kinds that the escape works on. |
+| `escape: <name>` | A [named escape](#named-escapes) of this package, as a case with `when`. If the `when` of the entry for a whole file names the kind `ERROR` beside its own, the escape also reads a file whose root is an error. The last case says how the node reads without the construct. |
+| `group` | A case with `when` that regroups operators by precedence. The first matching ordinary case provides the expression. |
+
+A `group` case corrects operand boundaries when a grammar gives an operator
+the wrong operands. For example, `!a.isEmpty()` must apply the negation to the
+call. The mapping lists the expression `kinds` to follow through the first and
+last child. It gives operator tokens or kinds in consecutive lists from
+`rank_1` (loosest) upwards. Use `right` for right-associative operators and
+`prefix` for words the grammar reads as calls. The outermost expression
+regroups once in source order and preserves parentheses.
 
 ### Selectors
 
@@ -1935,8 +1944,8 @@ pair on that surface shows it.
 An escape is code for a construct that exists in one language and has no
 counterpart in another, or for a grammar that reads valid source wrongly. It is
 a function in the package of its stage, registered in `escapes.go` with a name,
-its construct, the reason nothing else shares it, and its pair. An escape gets
-the grammar node, the kinds that the mapping gives it, and the ordinary reading.
+its construct, the reason nothing else shares it, and its pair. A syntax escape gets
+the grammar node and the ordinary reading.
 It can parse a changed copy of the file with the same grammar if every byte
 offset stays the same, or a part of it by itself. Parsing again is counted as work,
 in bytes and parses and never in time, and the limit grows with the file. Past it
@@ -1954,7 +1963,6 @@ framework name or be called from outside its stage.
 | `python_parameters` | syntax | Python's `/` and `*` parameter separators mark surrounding parameters as positional-only or keyword-only. | Other grammars attach passing modes directly to each parameter. Parameters before `/` receive `by: position` and parameters after `*` or `*args` receive `by: name`. |
 | `go_build_line` | syntax | A `//go:build` line, or without one the `// +build` lines, and a file name such as `a_linux_arm64_test.go` decide whether the file is built. | No other language states this in comments and in the name of the file. All conditions together become a `decided: build` branch around the items of the file. |
 | `go_new_value` | syntax | Since Go 1.26 `new` takes a value, as in `new("x")` and `new(f())`. The grammar accepts only a type there and loses the code around it. | Only Go has a built-in function whose argument is a type or a value. In a file with a parse error, `new` is spelled as a common name of the same length before each argument that cannot be a type, and the file is parsed again. `new(x)` with a name can be either. It keeps its `type` argument, and the resolver decides from what `x` is. |
-| `grouping` | syntax | The grammar gives an operator the wrong operands, so `!a.isEmpty()` reads as `(!a).isEmpty()`, C#'s `x is A && b` as `x is (A && b)` and Kotlin's `a < b < c` as `a < (b < c)`. | The C#, Kotlin, Rust and TypeScript grammars have such errors and others do not. The first node of an expression groups all of it again, in the order of the source and by the ranks that the mapping gives. What stands in parentheses stays together. |
 | `go_example_output` | lifecycle | The comment `// Output:` that ends an `Example` function is its expected output. | No other framework bound here takes an expected value from a comment. |
 
 Difficulty is not a reason for an escape. If a second language needs the same

@@ -18,8 +18,7 @@ groups:
 shared:
   # The grammar ends a range before a parenthesis and before -, * and &.
   grouping:
-    escape: grouping
-    given:
+    group:
       kinds: [assignment_expression, await_expression, binary_expression, call_expression, field_expression, index_expression, range_expression, reference_expression, try_expression, type_cast_expression, unary_expression]
       right: ["'='"]
       rank_1: ["'='"]
