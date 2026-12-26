@@ -421,8 +421,8 @@ func run(args []string) error {
 	for _, u := range r.Run.UnanalyzedPaths {
 		fmt.Fprintln(os.Stderr, "thinmint:", terminal(u.String()))
 	}
-	if len(r.Run.WithoutTests) > 0 {
-		fmt.Fprintln(os.Stderr, "thinmint: nothing to analyze:", terminal(strings.Join(r.Run.WithoutTests, ", ")))
+	if len(r.Run.SelectionNotices.WithoutTests) > 0 {
+		fmt.Fprintln(os.Stderr, "thinmint: nothing to analyze:", terminal(strings.Join(r.Run.SelectionNotices.WithoutTests, ", ")))
 	} else if *format != "markdown" && r.Run.Tests == 0 && len(r.Run.Errors) == 0 && len(r.Run.UnanalyzedPaths) == 0 {
 		fmt.Fprintln(os.Stderr, "thinmint: no supported tests selected")
 		for _, line := range r.Run.NotSupported() {
@@ -646,7 +646,7 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 		}
 		fmt.Fprintf(w, "Added acknowledgements (%d): %s\n", len(ids), terminal(strings.Join(ids, ", ")))
 	}
-	if warning := r.Run.FileSelectionWarning; warning != "" {
+	if warning := r.Run.SelectionNotices.Exclusion; warning != "" {
 		fmt.Fprintln(w, terminal(warning))
 	}
 	for _, line := range r.Run.Cuts() {

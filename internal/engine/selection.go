@@ -25,6 +25,12 @@ type Request struct {
 	Direct   bool     `json:"direct"`
 }
 
+// SelectionNotices distinguish known exclusions from failures to read a path.
+type SelectionNotices struct {
+	WithoutTests []string // named paths known to hold no tests
+	Exclusion    string   // fewer tests found after runner selection changed
+}
+
 // Unanalyzed is a named path that may hold tests, none of which were read.
 type Unanalyzed struct {
 	Path   string `json:"path"`
@@ -71,7 +77,7 @@ func sortedSet(items []string) []string {
 func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) {
 	run.Request = &Request{Paths: sortedSet(o.Paths), Severity: o.Severity, Rules: sortedSet(o.Rules), Explain: o.Explain, Direct: o.Direct}
 	run.UnanalyzedPaths = append([]Unanalyzed{}, s.named.unanalyzed...)
-	run.WithoutTests = s.named.empty
+	run.SelectionNotices.WithoutTests = s.named.empty
 	seen := make(map[string]bool, len(run.UnanalyzedPaths))
 	for _, u := range run.UnanalyzedPaths {
 		seen[u.Path] = true
@@ -110,8 +116,8 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) {
 		}
 		if n := len(excluded); n > 0 {
 			slices.Sort(excluded)
-			run.FileSelectionWarning = fmt.Sprintf("files with fewer tests discovered and no longer matched by runner file settings: %d (%s)", n, strings.Join(excluded[:min(n, 3)], ", "))
-			run.Warnings = append(run.Warnings, run.FileSelectionWarning)
+			run.SelectionNotices.Exclusion = fmt.Sprintf("files with fewer tests discovered and no longer matched by runner file settings: %d (%s)", n, strings.Join(excluded[:min(n, 3)], ", "))
+			run.Warnings = append(run.Warnings, run.SelectionNotices.Exclusion)
 		}
 	}
 	for _, u := range s.mayHoldTests(old) {

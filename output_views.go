@@ -295,7 +295,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 	for _, u := range r.Run.UnanalyzedPaths {
 		fmt.Fprintf(w, "- Not analyzed: %s (%s)\n", mdCode(u.Path), mdEscape(u.Reason))
 	}
-	if warning := r.Run.FileSelectionWarning; warning != "" {
+	if warning := r.Run.SelectionNotices.Exclusion; warning != "" {
 		fmt.Fprintf(w, "- %s\n", mdEscape(warning))
 	}
 	if r.Run.Base != "" || r.Run.Tests == 0 {
