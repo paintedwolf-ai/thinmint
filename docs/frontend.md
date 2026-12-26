@@ -805,9 +805,10 @@ its name, which is an assumption unless the file belongs to the same package.
 
 For a path without a dot, the nearest `tsconfig.json` or `jsconfig.json` above the
 importing file says which files its `paths` and `baseUrl` name, with what it takes from
-the files it `extends`. Such a path is unknown if none of these files exists, or if
-only another configuration of the tree says something of it. The `main` of a
-`package.json` is the file that its directory stands for.
+the files it `extends`. The path is unknown if this inheritance is cyclic,
+if only another configuration in the tree maps it, or if an explicit mapping
+points to a missing file. The `main` of a `package.json` is the file its
+directory stands for.
 
 A `replace` in a `go.mod` holds for the files below it. A local replacement
 resolves to its directory in the tree. A replacement outside the tree makes the

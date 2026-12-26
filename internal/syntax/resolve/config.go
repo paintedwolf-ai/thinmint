@@ -24,6 +24,7 @@ func compiles(base string) bool {
 
 // config is what one configuration of a compiler says of paths without a dot.
 type config struct {
+	cyclic   bool      // an inherited configuration depends on itself
 	extends  []string  // the configurations that it starts from, the last one first
 	base     string    // the directory where such paths are looked up as well
 	mappings []mapping // the longest start first
@@ -106,18 +107,25 @@ func (ps *paths) configured(name string, data []byte) {
 }
 
 // whole adds to a configuration what it takes from those that it extends.
-func (ps *paths) whole(name string, seen ...string) config {
+func (ps *paths) whole(name string) config {
 	c := ps.configs[name]
+	if len(c.extends) == 0 {
+		return c
+	}
 	extends := c.extends
 	c.extends = nil
+	// A second visit before completion closes a cycle. Keep only the
+	// original paths so other files can still see conflicting mappings.
+	c.cyclic = true
+	ps.configs[name] = c
 	for _, up := range extends {
 		if _, ok := ps.configs[up]; !ok {
 			up += ".json"
 		}
-		if slices.Contains(seen, up) {
-			continue
+		from := ps.whole(up)
+		if from.cyclic {
+			return ps.configs[name]
 		}
-		from := ps.whole(up, append(seen, name)...)
 		if c.base == "" {
 			c.base = from.base
 		}
@@ -125,6 +133,8 @@ func (ps *paths) whole(name string, seen ...string) config {
 			c.mappings, c.from = from.mappings, from.from
 		}
 	}
+	c.cyclic = false
+	ps.configs[name] = c
 	return c
 }
 
@@ -141,8 +151,11 @@ func (ps *paths) mapped(rule language.ImportPath, from, text string) found {
 	}
 	for dir := path.Dir(from); ; dir = path.Dir(dir) {
 		for _, name := range []string{"tsconfig.json", "jsconfig.json"} {
-			if at := path.Join(dir, name); ps.has(at) {
-				if got := ps.configs[at].find(ps, rule, text); !got.none() {
+			if c, ok := ps.configs[path.Join(dir, name)]; ok {
+				if c.cyclic {
+					return found{reason: configured}
+				}
+				if got := c.find(ps, rule, text); !got.none() {
 					return got
 				}
 				return ps.elsewhereMapped(rule, text)
@@ -152,11 +165,6 @@ func (ps *paths) mapped(rule language.ImportPath, from, text string) found {
 			return ps.elsewhereMapped(rule, text)
 		}
 	}
-}
-
-func (ps *paths) has(config string) bool {
-	_, ok := ps.configs[config]
-	return ok
 }
 
 func (ps *paths) elsewhereMapped(rule language.ImportPath, text string) found {
