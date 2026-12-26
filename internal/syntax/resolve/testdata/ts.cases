@@ -678,6 +678,16 @@ test() //? test
 --- other/tsconfig.json
 {"extends":"./tsconfig.json"}
 
+=== a broken configuration elsewhere still maps the imported path
+none: a possible mapping conflicts with the library
+--- a.ts
+import { test } from 'vitest'
+test() //? test
+--- other/tsconfig.json
+{"extends":"./tsconfig.json","compilerOptions":{"paths":{"vitest":["./local.ts"]}}}
+--- other/local.ts
+export function test() {}
+
 === path that the configuration maps
 is: src/shop.ts:1 function
 --- tsconfig.json
