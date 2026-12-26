@@ -97,28 +97,35 @@ func (r *reading) calls(at syntax.Node, of *graph.Value) *graph.Value {
 	first := len(r.test.Operations)
 	for _, d := range r.standing.begun {
 		if slices.Contains(within, d.value) {
-			if d.owner != r.test {
+			if d.start.test != r.test {
 				first = 0
 				break
 			}
-			first = min(first, d.start)
+			first = min(first, d.start.at)
 		}
 	}
+	// A clear can be conditional. Older calls are no longer proof, but
+	// cannot be ruled out on every path.
+	clear, reset := r.standing.cleared[of]
 	open := false
 	for i, op := range r.test.Operations {
 		if op.Setup {
 			continue
 		}
-		switch {
-		case of != nil && r.standing.calls[op] == of:
+		answered := of != nil && r.standing.calls[op] == of
+		if answered && (!reset || clear.test == r.test && i >= clear.at) {
 			r.addDeps(v, op.Results...)
 			if r.overBudget() {
 				return v
 			}
-		case !open && (i >= first && !op.Pure || slices.ContainsFunc(within, func(x *graph.Value) bool { return reaches(op, x) })):
-			r.addDeps(v, stage{&r.state}.uncertain(at))
-			open = true
+			continue
 		}
+		if !open {
+			open = answered || i >= first && !op.Pure || slices.ContainsFunc(within, func(x *graph.Value) bool { return reaches(op, x) })
+		}
+	}
+	if open {
+		r.addDeps(v, stage{&r.state}.uncertain(at))
 	}
 	return v
 }

@@ -1588,6 +1588,8 @@ that the double answered contributes to that record. Passing the double to
 another function leaves its history open. So can an impure call after the first
 installation of a replacement, even after restoration if a reference could
 survive. Neither possibility by itself establishes a dependency on that call.
+A clear on that double leaves earlier calls uncertain because it can be
+conditional. Calls answered afterward can still be traced.
 
 The record describes the history as a whole. A projection such as
 `call_args` can therefore trace back to earlier calls too. A link alone cannot
