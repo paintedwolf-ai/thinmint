@@ -2,7 +2,7 @@ package syntax
 
 // Python can parse [*f().items] with the star on f. Only a spread at the
 // start of the element belongs to the entry. Calls can have their own spreads.
-func pythonSpread(c *converter, it item, _ groups, rest *rule) []*Draft {
+func pythonSpread(c *converter, it item, rest *rule) []*Draft {
 	out := c.plain(it, rest)
 	for _, d := range out {
 		for _, entry := range d.Parts[PartEntries] {
