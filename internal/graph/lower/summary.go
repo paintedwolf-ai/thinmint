@@ -25,6 +25,8 @@ type summary struct {
 	others    bool    // something besides its own statements may throw, or it may not end
 	defers    bool    // it holds code that runs when it ends
 	generates bool
+	several   bool               // multiple yield sites in this function
+	terminal  bool               // every yield ends its path
 	writes    []*resolve.Binding // variables outside it
 	changes   []changing         // what is in other values
 	open      bool               // it makes a call that is not resolved
@@ -145,6 +147,11 @@ func (b *summarizer) read() {
 		b.visit(p)
 	}
 	b.visit(body)
+	if b.out.generates {
+		sites, terminal := handoffs(body, true)
+		b.out.several = sites > 1
+		b.out.terminal = terminal && !b.out.defers
+	}
 	thrown, leaves := b.throwing(body)
 	b.out.thrown, b.out.never = thrown, leaves && ends(body)
 	// What is written in a member or an item is noted with the value that has it.
@@ -153,6 +160,43 @@ func (b *summarizer) read() {
 			b.addWrite(b.summaries.binding(w))
 		}
 	}
+}
+
+// handoffs counts yield sites and checks whether each ends its path.
+// Only plain branches and blocks can fold into the function's return join.
+func handoffs(n syntax.Node, tail bool) (count int, terminal bool) {
+	switch n.Kind() {
+	case syntax.Function, syntax.Lambda, syntax.Class:
+		return 0, true
+	case syntax.Yield:
+		count = 1
+		terminal = tail && n.Attr(syntax.AttrForm) == "one"
+	default:
+		terminal = true
+	}
+	children := n.Children()
+	for i, c := range children {
+		var last bool
+		switch n.Kind() {
+		case syntax.Block:
+			last = tail && i == len(children)-1
+			if i+1 < len(children) {
+				next := children[i+1]
+				last = next.Kind() == syntax.Exit && next.Attr(syntax.AttrForm) == byReturn && !next.One(syntax.PartValue).Valid()
+			}
+		case syntax.Branch:
+			last = tail && c.Kind() == syntax.Arm
+		case syntax.Arm:
+			last = tail && c == n.One(syntax.PartBody)
+		}
+		k, ok := handoffs(c, last)
+		if k > 0 && n.Kind() != syntax.Block && n.Kind() != syntax.Arm && n.Kind() != syntax.Branch {
+			ok = false
+		}
+		count += k
+		terminal = terminal && ok
+	}
+	return count, terminal
 }
 
 // addWrite records a binding written by b.fn without duplicates. Call-time
