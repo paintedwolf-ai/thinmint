@@ -105,36 +105,57 @@ def test_read():
 	}
 }
 
-func TestProviderThatYieldsAtSeveralPlaces(t *testing.T) {
-	for _, tc := range []struct{ name, automatic, mark, param, value string }{
-		{"parameter", "False", "", "size", "size"},
-		{"automatic", "True", "", "", "state"},
-		{"named", "False", "@pytest.mark.usefixtures('size')", "", "state"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			for _, split := range []bool{false, true} {
-				body := "    state = 1 if on() else 2\n    yield state"
-				if split {
-					body = "    if on():\n        state = 1\n        yield state\n        return\n    state = 2\n    yield state"
-				}
-				x := lowered(t, python(fmt.Sprintf(`import pytest
-from vendor import on
-state = 0
+func TestProviderWithConditionalCleanup(t *testing.T) {
+	for _, cleanup := range []string{"", "        assert closed()\n"} {
+		x := lowered(t, python(`import pytest
+from vendor import flag
 
-@pytest.fixture(autouse=%s)
+@pytest.fixture
 def size():
-    global state
+    if flag:
+        yield 1
+`+cleanup+`        return
+    yield 2
+
+@pytest.mark.usefixtures("size")
+def test_size(size):
+    assert size == 1
+`))
+		open := slices.ContainsFunc(x.Unknowns, func(u *graph.Unknown) bool { return u.Extent == graph.DeclarationExtent })
+		if cleanup == "" {
+			if open || len(x.Checks) != 1 {
+				t.Fatalf("expected one test check after the handoffs joined: %v, %v", x.Checks, x.Reasons)
+			}
+		} else if !open || len(x.Checks) != 2 || x.Checks[0].Line <= x.Checks[1].Line {
+			t.Fatalf("expected an unsettled handoff with cleanup after the test: %v, %v", x.Checks, x.Reasons)
+		}
+	}
+}
+
+func TestProviderHandoffRequiresReachableSite(t *testing.T) {
+	for _, body := range []string{"    yield 1", "    if flag:\n        yield 1\n        return\n    yield 2"} {
+		for _, stop := range []string{"False", "True"} {
+			x := lowered(t, python(fmt.Sprintf(`import pytest
+from vendor import flag
+
+@pytest.fixture
+def size():
+    if %s:
+        raise ValueError()
 %s
 
-%s
-def test_size(%s):
-    assert %s == 1
-`, tc.automatic, body, tc.mark, tc.param, tc.value)))
-				got := slices.ContainsFunc(x.Unknowns, func(u *graph.Unknown) bool { return u.Extent == graph.DeclarationExtent })
-				if got != split {
-					t.Errorf("split yields %t, declaration uncertainty %t: %v", split, got, x.Reasons)
-				}
+def test_size(size):
+    assert size
+`, stop, body)))
+			// The setup guard can itself be a check. Follow only the test assertion.
+			at := slices.IndexFunc(x.Checks, func(c *graph.Check) bool { return c.Line == x.Line+1 })
+			if at < 0 {
+				t.Fatalf("missing test assertion at line %d", x.Line+1)
 			}
-		})
+			reached := slices.ContainsFunc(x.Paths, func(p *graph.Path) bool { return slices.Contains(p.Checks, x.Checks[at]) })
+			if reached != (stop == "False") {
+				t.Errorf("stop %s, body %q, reached check %t", stop, body, reached)
+			}
+		}
 	}
 }

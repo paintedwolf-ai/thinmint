@@ -257,6 +257,58 @@ def test_target():
 	}
 }
 
+func TestProviderHandoffValues(t *testing.T) {
+	for _, tc := range []struct {
+		name, guard, second string
+		always              bool
+	}{
+		{"split", "flag", "False", false},
+		{"same", "flag", "True", true},
+		{"dead first", "False", "False", false},
+		{"dead last", "True", "False", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{
+				"calc.py":  "def double(n): return n*2\n",
+				"state.py": "ready = False\n",
+				"test_setup.py": fmt.Sprintf(`import pytest
+import state
+from vendor import flag
+from calc import double
+
+@pytest.fixture(autouse=True)
+def ready():
+    if %s:
+        state.ready = True
+        yield True
+        return
+    state.ready = %s
+    yield %s
+
+def test_state():
+    if state.ready:
+        return
+    assert double(1) == 2
+
+def test_value(ready):
+    if ready:
+        return
+    assert double(1) == 2
+
+def test_opposite(ready):
+    if not ready:
+        return
+    assert double(1) == 2
+`, tc.guard, tc.second, tc.second),
+			}
+			r := scanAllRules(t, files)
+			checkSetupReach(t, r, "test_state", tc.always)
+			checkSetupReach(t, r, "test_value", tc.always)
+			checkSetupReach(t, r, "test_opposite", tc.guard == "False")
+		})
+	}
+}
+
 func TestProviderCleanupAfterTest(t *testing.T) {
 	for _, delivery := range []string{"return", "yield"} {
 		for _, condition := range []string{"state.open", "not state.open"} {
