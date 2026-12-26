@@ -345,102 +345,6 @@ func (w *knowledge) items(v *graph.Value) []*graph.Value {
 	return v.Args
 }
 
-type storageKind uint8
-
-const (
-	noStorage storageKind = iota
-	unknownStorage
-	collectionStorage
-	recordStorage
-)
-
-// A call needs following when storage might be shared. Updating
-// another holder with certainty requires knowing that it is.
-func (w *knowledge) referenceCollection(v *graph.Value) verdict {
-	if v == nil || v.Kind != collectionKind && v.Kind != "id" {
-		return no
-	}
-	kind := language.Collection
-	switch w.about[v].storage {
-	case noStorage:
-		return no
-	case unknownStorage:
-		return perhaps
-	case recordStorage:
-		kind = language.Record
-	}
-	if slices.Contains(w.rules.ValueCopies, kind) {
-		return no
-	}
-	return yes
-}
-
-// The literal itself or its enclosing element type can establish what
-// gets copied. An unresolved type is not evidence of shared storage.
-func (w *state) storageOf(n syntax.Node) storageKind {
-	form := n.Attr(syntax.AttrForm)
-	if form == "record" {
-		return recordStorage
-	}
-	t := n.One(syntax.PartType)
-	if !t.Valid() {
-		if form != "" || len(w.rules.ValueCopies) == 0 {
-			return collectionStorage
-		}
-		t = w.enclosingElement(n)
-	}
-	t = w.unnamed(t)
-	if !t.Valid() {
-		return unknownStorage
-	}
-	switch t.Attr(syntax.AttrForm) {
-	case "array", "record":
-		return recordStorage
-	case "list", "map", "pointer":
-		return collectionStorage
-	}
-	if name := t.One(syntax.PartName); name.Valid() {
-		id := w.Identity(name)
-		if id.Outcome == resolve.Definite && id.Decl.Valid() && id.Decl.Kind() == syntax.Class && id.Decl.Attr(syntax.AttrForm) == "class" {
-			return recordStorage
-		}
-	}
-	return unknownStorage
-}
-
-func (w *state) enclosingElement(n syntax.Node) syntax.Node {
-	p := n.Parent()
-	if p.Valid() && p.Kind() == syntax.Entry && p.One(syntax.PartValue) == n {
-		p = p.Parent()
-	}
-	if p.Valid() && p.Kind() == syntax.Collection {
-		if t := w.unnamed(p.One(syntax.PartType)); t.Valid() {
-			switch t.Attr(syntax.AttrForm) {
-			case "list", "array":
-				return t.One(syntax.PartArguments)
-			case "map":
-				if args := t.All(syntax.PartArguments); len(args) == 2 {
-					return args[1]
-				}
-			}
-		}
-	}
-	return syntax.Node{}
-}
-
-// madeOf is the class that a literal states, if it is in the tree.
-func (w *knowledge) madeOf(n syntax.Node) *resolve.Identity {
-	t := n.One(syntax.PartType)
-	if !t.Valid() || !t.One(syntax.PartName).Valid() {
-		return nil
-	}
-	id := w.names.Identity(t.One(syntax.PartName))
-	if id.Outcome != resolve.Definite || id.Decl.Kind() != syntax.Class {
-		return nil
-	}
-	return &id
-}
-
 // renew gives every place that holds a literal collection another value. It
 // returns that value, or the same one if there is nothing to replace.
 func (w spread) renew(v, by *graph.Value, kept keptBy) *graph.Value {
@@ -537,6 +441,11 @@ func (w spread) stale(v, by *graph.Value, kept keptBy, inside, became *graph.Val
 	}
 	places, known := w.placed(v, by), w.about[v]
 	out := w.keep(&graph.Value{Span: v.Span, Kind: "id", Raw: v.Raw, Type: v.Type, Unknown: true, ValueMutation: graph.ValueMutation{PossibleWriter: by.Origin}, Deps: []*graph.Value{by, v}})
+	if kept == entries && w.namedRecord(v) {
+		// The field slots below hold the current inputs, including other
+		// members. A dependency on the old record would retain stale fields.
+		out.Kind, out.Unknown, out.Deps = collectionKind, false, nil
+	}
 	next := about{instance: known.instance, failure: known.failure, from: known.from, storage: known.storage}
 	if kept == elements || known.storage == recordStorage && known.sized != nil { // an array keeps its length
 		least, most := w.size(v)
