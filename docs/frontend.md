@@ -778,9 +778,10 @@ in another root, including a nearby `src` directory, assumes the importer
 searches it. Packaging metadata in `pyproject.toml`, `setup.cfg` or `setup.py`
 can identify candidate roots. An absolute import in the file's own root or
 an ancestor is ambiguous when another nearby root also provides the module
-or can hide it behind a package or module. Explicit relative imports stay
-within the package.
-Findings that rely on a search path assumption cannot block a gate.
+or can hide it behind a package or module. A namespace directory cannot
+displace the importer's own regular package. Explicit relative imports stay
+within the package. Findings that rely on a search path assumption cannot
+block a gate.
 
 `library` lists the modules that come with
 the language, and the version the list is from. The name of such a package is known.
