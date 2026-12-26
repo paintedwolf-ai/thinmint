@@ -321,15 +321,15 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 				switch step.Op {
 				case "check_operator":
 					if len(step.Args) == 2 && step.Args[1] == "constant" && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck {
-						f.Witness = &Witness{Type: "source_span", Value: positiveConstantCause(subjectCheck), Cause: positiveConstantCauseKey(subjectCheck), CallName: positiveConstantCallName(subjectCheck), Assumptions: "This check passes unconditionally from its operand structure."}
+						f.Witness = positiveConstantWitness(subjectCheck)
 					}
 				case "always_truthy":
 					if len(step.Args) == 1 && len(subjectCheck.Operands) >= 1 && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck.Operands[0] {
-						f.Witness = &Witness{Type: "source_span", Value: positiveConstantCause(subjectCheck), Cause: positiveConstantCauseKey(subjectCheck), CallName: positiveConstantCallName(subjectCheck), Assumptions: "This check passes unconditionally from its operand structure."}
+						f.Witness = positiveConstantWitness(subjectCheck)
 					}
 				case "empty_value":
 					if len(step.Args) == 1 && (subjectCheck.Kind == "prefix" || subjectCheck.Kind == "suffix" || subjectCheck.Kind == "contains") && len(subjectCheck.Operands) >= 2 && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck.Operands[1] {
-						f.Witness = &Witness{Type: "source_span", Value: positiveConstantCause(subjectCheck), Cause: positiveConstantCauseKey(subjectCheck), CallName: positiveConstantCallName(subjectCheck), Assumptions: "This check passes unconditionally from its operand structure."}
+						f.Witness = positiveConstantWitness(subjectCheck)
 					}
 				}
 			}
@@ -529,45 +529,9 @@ func unawaitedCall(v *graph.Value) bool {
 	return !v.Awaited && (v.Kind == "pending" || v.Kind == "call" && v.Origin != nil)
 }
 
-func positiveConstantCauseKey(c *graph.Check) string {
-	if c == nil {
-		return "constant_condition"
-	}
-	if c.Kind == "truthy" && len(c.Operands) >= 1 && c.Operands[0] != nil && c.Operands[0].AlwaysTruthy {
-		op := c.Operands[0]
-		switch {
-		case unawaitedCall(op):
-			return "unawaited_call"
-		case op.Kind == "collection":
-			return "collection_literal"
-		case op.Kind == "member" || op.Kind == "id":
-			return "method_reference"
-		default:
-			return "always_truthy"
-		}
-	}
-	if (c.Kind == "prefix" || c.Kind == "suffix" || c.Kind == "contains") && len(c.Operands) == 2 {
-		if affix, ok := graph.TextArgument(c.Operands[1]); ok && affix == "" {
-			return "empty_affix"
-		}
-	}
-	if c.Kind == "constant" && c.Variant == "always_true" {
-		if len(c.Operands) == 1 && c.Operands[0] != nil {
-			switch c.Operands[0].Kind {
-			case "text":
-				return "string_literal"
-			case "number":
-				return "number_literal"
-			case "collection":
-				return "collection_literal"
-			}
-		}
-		if strings.Contains(c.Expr, " or ") || strings.Contains(c.Expr, "||") {
-			return "disjunction"
-		}
-		return "constant_condition"
-	}
-	return "boolean_literal"
+func positiveConstantWitness(c *graph.Check) *Witness {
+	cause, value := positiveConstantCause(c)
+	return &Witness{Type: "source_span", Value: value, Cause: cause, CallName: positiveConstantCallName(c), Assumptions: "This check passes unconditionally from its operand structure."}
 }
 
 func positiveConstantCallName(c *graph.Check) string {
@@ -584,43 +548,44 @@ func positiveConstantCallName(c *graph.Check) string {
 	return ""
 }
 
-func positiveConstantCause(c *graph.Check) string {
+func positiveConstantCause(c *graph.Check) (string, string) {
 	if c == nil {
-		return "constant condition always passes"
+		return "constant_condition", "constant condition always passes"
 	}
 	if c.Kind == "truthy" && len(c.Operands) >= 1 && c.Operands[0] != nil && c.Operands[0].AlwaysTruthy {
 		op := c.Operands[0]
 		switch {
 		case unawaitedCall(op):
-			return "un-awaited coroutine, async result or generator is always truthy"
+			return "unawaited_call", "un-awaited coroutine, async result or generator is always truthy"
 		case op.Kind == "collection":
-			return "non-empty collection literal is always truthy"
+			return "collection_literal", "non-empty collection literal is always truthy"
 		case op.Kind == "member" || op.Kind == "id":
-			return "function or method reference is always truthy"
+			return "method_reference", "function or method reference is always truthy"
 		default:
-			return "operand is always truthy by construction"
+			return "always_truthy", "operand is always truthy by construction"
 		}
 	}
 	if (c.Kind == "prefix" || c.Kind == "suffix" || c.Kind == "contains") && len(c.Operands) == 2 {
 		if affix, ok := graph.TextArgument(c.Operands[1]); ok && affix == "" {
-			return "empty affix matches every string"
+			return "empty_affix", "empty affix matches every string"
 		}
 	}
 	if c.Kind == "constant" && c.Variant == "always_true" {
 		if len(c.Operands) == 1 && c.Operands[0] != nil {
 			switch c.Operands[0].Kind {
 			case "text":
-				return "string literal is always truthy"
+				return "string_literal", "string literal is always truthy"
 			case "number":
-				return "non-zero number literal is always truthy"
+				return "number_literal", "non-zero number literal is always truthy"
 			case "collection":
-				return "non-empty collection literal is always truthy"
+				return "collection_literal", "non-empty collection literal is always truthy"
+			case "expression":
+				if disjunctionOperator(c.Operands[0].Name) {
+					return "disjunction", "disjunction contains a constant truthy branch"
+				}
 			}
 		}
-		if strings.Contains(c.Expr, " or ") || strings.Contains(c.Expr, "||") {
-			return "disjunction contains a constant truthy branch"
-		}
-		return "constant condition always evaluates to true"
+		return "constant_condition", "constant condition always evaluates to true"
 	}
-	return "literal boolean constant always passes"
+	return "boolean_literal", "literal boolean constant always passes"
 }
