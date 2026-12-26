@@ -447,6 +447,11 @@ func (w spread) renew(v, by *graph.Value, kept keptBy) *graph.Value {
 	if goesOnce(v) {
 		return w.stale(v, by, nothing, nil, nil)
 	}
+	// A fresh record without literal entries stores its fields in member
+	// slots. A replacement must not keep the first writer as an input.
+	if kept == entries && w.about[v].storage == recordStorage && w.about[v].instance != nil && v.Kind == collectionKind && len(v.Args) == 0 {
+		return v
+	}
 	if v.Kind != collectionKind && w.about[v].sized == nil {
 		if kept != elements {
 			w.forget(v)

@@ -1256,7 +1256,7 @@ func TestWhatAnUnknownReachesBesideSubtests(t *testing.T) {
 // A call that is not resolved reaches what it is given, in whatever way. That
 // it does not reach a value needs a proof.
 func TestWhatAnUnresolvedCallReaches(t *testing.T) {
-	const goHead = "package a\n\nimport \"testing\"\n\ntype Box struct{ part *Box }\n\nfunc TestA(t *testing.T) {\n\ta := makeA()\n\tb := makeB()\n\tbox := &Box{}\n"
+	const goHead = "package a\n\nimport \"testing\"\n\ntype Box struct{ part, other *Box }\n\nfunc TestA(t *testing.T) {\n\ta := makeA()\n\tb := makeB()\n\tbox := &Box{}\n"
 	for name, c := range map[string]struct {
 		python, golang string
 		want           bool
@@ -1272,6 +1272,10 @@ func TestWhatAnUnresolvedCallReaches(t *testing.T) {
 		"inside a function":    {"box.part = a\n    send(lambda: box)", "box.part = a\n\tsend(func() any { return box })", true},
 		"another value":        {"send(b)", "send(b)", false},
 		"a member of another":  {"box.part = a\n    send(b)", "box.part = a\n\tsend(b)", false},
+		"another field":        {"box.other = a\n    box.part = b\n    send(box)", "box.other = a\n\tbox.part = b\n\tsend(box)", true},
+		"saved field":          {"box.part = a\n    old = box.part\n    box.part = b\n    send(old)", "box.part = a\n\told := box.part\n\tbox.part = b\n\tsend(old)", true},
+		"through alias":        {"box.part = a\n    alias = box\n    alias.part = b\n    send(box)", "box.part = a\n\talias := box\n\talias.part = b\n\tsend(box)", false},
+		"live closure":         {"box.part = a\n    read = lambda: box.part\n    box.part = b\n    send(read)", "box.part = a\n\tread := func() *Box { return box.part }\n\tbox.part = b\n\tsend(read)", false},
 		"no longer a member":   {"box.part = a\n    box.part = b\n    send(box)", "box.part = a\n\tbox.part = b\n\tsend(box)", false},
 	} {
 		for surface, files := range map[string]map[string]string{
@@ -1279,19 +1283,23 @@ func TestWhatAnUnresolvedCallReaches(t *testing.T) {
 			"go": {"a_test.go": goHead + "\t" + c.golang + "\n}\n"},
 		} {
 			test := lowered(t, files)
-			reached := false
+			seen := false
 			for _, u := range test.Unknowns {
-				if u.Call == nil || strings.HasPrefix(u.Call.Name, "make") {
+				if u.Call == nil || u.Call.Name != "send" && u.Call.Name != "a.send" {
 					continue
 				}
 				for _, v := range test.Values {
 					if v.Kind == "call" && v.Name == "makeA" {
-						is, perhaps := u.Reaches(v)
-						reached = reached || is || perhaps
+						seen = true
+						if is, perhaps := u.Reaches(v); is != c.want || perhaps {
+							t.Errorf("%s, %s: reached=%t uncertain=%t, want definite %t", surface, name, is, perhaps, c.want)
+						}
 					}
 				}
 			}
-			settle(t, surface+" reaches "+name, reached == c.want, reached, fmt.Sprintf("%s, %s: reached is %t, want %t", surface, name, reached, c.want))
+			if !seen {
+				t.Errorf("%s, %s: missing call or target", surface, name)
+			}
 		}
 	}
 }

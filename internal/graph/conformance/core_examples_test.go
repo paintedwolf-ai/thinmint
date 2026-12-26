@@ -86,7 +86,6 @@ func TestExamplesThroughCommonTree(t *testing.T) {
 var waiting = map[string]string{
 	"configured member with a fixed spec":                    "member configuration with an unknown spec",
 	"go/calls_resolved/a method through an interface":        "a method that is called through an interface",
-	"go reaches no longer a member":                          "prior value of a struct member after reassignment",
 	"go/T409/behind a call that panics":                      "missing semantic: modeling recover() return value in deferred panic handlers",
 	"go/check_reachable/generated, verified by its maker":    "expected calls of generated test doubles",
 	"py/check_reachable/check without what it compares with": "check missing its compared argument",
