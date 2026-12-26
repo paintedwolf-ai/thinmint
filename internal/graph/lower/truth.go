@@ -14,6 +14,11 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
+// An instance or class can define its own truth conversion.
+func (w *state) objectAlwaysTruthy() bool {
+	return !slices.Contains(w.rules.OperatorUser, "truth")
+}
+
 // symbols gives each operator the name that the facts use for it.
 var symbols = map[syntax.Operator]string{
 	syntax.OpEq: "==", syntax.OpNe: "!=", syntax.OpSame: "===", syntax.OpNotSame: "!==",
