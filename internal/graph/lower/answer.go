@@ -185,6 +185,10 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 		}
 		return perhaps, nil
 	}
+	if c.standing.calls == nil {
+		c.standing.calls = make(map[*graph.Operation]*graph.Value)
+	}
+	c.standing.calls[v.Origin] = is
 	g, promise := c.next(is), c.standing.promises[is]
 	switch {
 	case g == nil:

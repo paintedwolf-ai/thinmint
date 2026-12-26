@@ -79,31 +79,53 @@ func admitsAny(s checks.Step) bool {
 }
 
 // calls is what a double has recorded of its calls. It is a new value each time,
-// since any call may have changed it, and it depends on each that may have
-// reached the double.
+// since any call may have changed it. Keep possible writes separate from
+// the calls known to have reached the double.
 func (r *reading) calls(at syntax.Node, of *graph.Value) *graph.Value {
 	v := r.made(at, "member")
 	v.Receiver = of
 	var within []*graph.Value
-	placed := false
 	for x := of; x != nil && len(within) < 32; {
 		within = append(within, x)
-		placed = placed || slices.ContainsFunc(r.standing.begun, func(d *double) bool { return d.value == x })
 		if x.Kind != "member" || len(x.Args) == 0 {
 			break
 		}
 		x = x.Args[0]
 	}
-	for _, op := range r.test.Operations {
+	// An inherited replacement can be in place at the start. A stop need
+	// not end every path, and an alias can outlive the installation.
+	first := len(r.test.Operations)
+	for _, d := range r.standing.begun {
+		if slices.Contains(within, d.value) {
+			if d.start.test != r.test {
+				first = 0
+				break
+			}
+			first = min(first, d.start.at)
+		}
+	}
+	// A clear can be conditional. Older calls are no longer proof, but
+	// cannot be ruled out on every path.
+	clear, reset := r.standing.cleared[of]
+	open := false
+	for i, op := range r.test.Operations {
 		if op.Setup {
 			continue
 		}
-		if placed && !op.Pure || slices.ContainsFunc(within, func(x *graph.Value) bool { return reaches(op, x) }) {
+		answered := of != nil && r.standing.calls[op] == of
+		if answered && (!reset || clear.test == r.test && i >= clear.at) {
 			r.addDeps(v, op.Results...)
 			if r.overBudget() {
-				break
+				return v
 			}
+			continue
 		}
+		if !open {
+			open = answered || i >= first && !op.Pure || slices.ContainsFunc(within, func(x *graph.Value) bool { return reaches(op, x) })
+		}
+	}
+	if open {
+		r.addDeps(v, stage{&r.state}.uncertain(at))
 	}
 	return v
 }

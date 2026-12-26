@@ -137,9 +137,10 @@ func TestRecordOfADouble(t *testing.T) {
 		if len(c.Operands) != 2 || c.Operands[0] == c.Operands[1] {
 			t.Fatalf("%s: two reads of a record are one value", surface)
 		}
-		act := w.test.Operations[0]
-		if len(c.Operands[0].Deps) != 1 || c.Operands[0].Deps[0] != act.Results[0] {
-			t.Errorf("%s: a record must depend on the call that was given the double", surface)
+		for _, read := range c.Operands {
+			if len(read.Deps) != 1 || !read.Deps[0].Unknown || read.Deps[0].Origin != nil {
+				t.Errorf("%s: passing the double to act leaves its history open", surface)
+			}
 		}
 		w = lowered(t, surface, st.Func("test", on("act", "other"), st.Call(st.Name("equal"), record(), st.Name("a"))))
 		if n := len(w.test.Checks[0].Operands[0].Deps); n != 0 {
