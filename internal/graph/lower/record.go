@@ -6,6 +6,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 func (w *state) newCheck(at syntax.Node, kind string, operands ...*graph.Value) *graph.Check {
@@ -59,7 +60,7 @@ func (w *knowledge) compared(c *graph.Check, condition *graph.Value) {
 	}
 	left, right := condition.Args[0], condition.Args[1]
 	if sides := w.about[condition].sides; len(sides) == 2 {
-		c.Original = w.spelled(sides, condition.Args)
+		c.Original, c.Binding = w.spelled(sides, condition.Args)
 	}
 	if kinds, ok := comparisons[condition.Name]; ok {
 		c.Comparison = condition
@@ -142,9 +143,23 @@ func encloses(outer, inner graph.Span) bool {
 	return outer.Path == inner.Path && outer.Start <= inner.Start && inner.End <= outer.End
 }
 
+func (w *knowledge) bindingMatch(nodes []syntax.Node) graph.BindingMatch {
+	if len(nodes) != 2 || nodes[0].Kind() != syntax.Name || nodes[1].Kind() != syntax.Name {
+		return graph.NotSameBinding
+	}
+	a, b := w.names.Identity(nodes[0]).Binding, w.names.Identity(nodes[1]).Binding
+	if a == (resolve.Binding{}) || b == (resolve.Binding{}) {
+		return graph.BindingUnknown
+	}
+	if a == b {
+		return graph.SameBinding
+	}
+	return graph.NotSameBinding
+}
+
 // spelled gives the operands of a check as they are written. A literal that is
 // written there has the text that its value has, whatever the quotes are.
-func (w *knowledge) spelled(nodes []syntax.Node, values []*graph.Value) []string {
+func (w *knowledge) spelled(nodes []syntax.Node, values []*graph.Value) ([]string, graph.BindingMatch) {
 	out := make([]string, 0, len(nodes))
 	for i, n := range nodes {
 		if w.about[values[i]].written && n.Kind() == syntax.Literal {
@@ -153,7 +168,7 @@ func (w *knowledge) spelled(nodes []syntax.Node, values []*graph.Value) []string
 			out = append(out, textOf(n))
 		}
 	}
-	return out
+	return out, w.bindingMatch(nodes)
 }
 
 // comparisons gives the check that a comparison in a truth check states, and

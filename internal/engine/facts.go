@@ -276,7 +276,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		return a.valueFact(name, v, other)
 	case *graph.Check:
 		switch name {
-		case "single_operand", "binary_operands", "direct_operands", "same_spelling":
+		case "single_operand", "binary_operands", "direct_operands", "same_binding":
 			if n.Incomplete["operands"] {
 				return query.Unknown
 			}
@@ -299,6 +299,14 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		case "same_span":
 			chk := other.(*graph.Check)
 			return truth(v != nil && chk != nil && v.Span.Path != "" && v.Span == chk.Span)
+		case "same_binding":
+			if len(v.Operands) != 2 {
+				return query.False
+			}
+			if v.Binding == graph.BindingUnknown {
+				return query.Unknown
+			}
+			return truth(v.Binding == graph.SameBinding)
 		case "direct_operands":
 			if len(v.Original) == 0 || len(v.Operands) != len(v.Original) {
 				return query.Unknown
@@ -309,14 +317,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				}
 			}
 			return query.True
-		case "same_spelling":
-			if len(v.Operands) != 2 {
-				return query.False
-			}
-			if len(v.Original) != 2 {
-				return query.Unknown
-			}
-			return truth(v.Original[0] == v.Original[1])
 		case "check_operator":
 			want := x[1].(string)
 			if want == "inert" {

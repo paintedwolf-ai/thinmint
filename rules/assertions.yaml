@@ -11,12 +11,11 @@ rules:
     where:
       all:
       - fact: [check_operator, item, equal]
+      - fact: [same_binding, item]
       - fact: [same, item.subject, item.expected]
       - call: [value.proven_reflexive_scalar, item.subject]
-      - not:
-          fact: [literal, item.subject]
   witness: source_span
-  risk: The same value supplies both operands.
+  risk: Both operands read the same value from the same variable.
   advice: Compare with an independent result.
   examples:
   - name: py_match
@@ -58,14 +57,23 @@ rules:
         def test_non_equal_same_var():
             val = compute_text()
             assert val != val
-  - name: py_literal_control
+  - name: py_named_literal
     surface: py
-    expect: clear
+    expect: match
     files:
       test_reflexive.py: |
         def test_literal_same_var():
             val = "ok"
             assert val == val
+  - name: py_distinct_bindings
+    surface: py
+    expect: clear
+    files:
+      test_reflexive.py: |
+        def test_label():
+            given = "blue"
+            expected = given
+            assert given == expected
   - name: py_custom_equality
     surface: py
     expect: unknown
@@ -169,6 +177,59 @@ rules:
             if size != size {
                 t.Fatal()
             }
+        }
+  - name: py_awaited_result
+    surface: py
+    expect: match
+    files:
+      store.py: |
+        async def read(key):
+            return key
+      test_store.py: |
+        import pytest
+        from store import read
+        @pytest.mark.asyncio
+        async def test_read():
+            key = "green"
+            value = await read(key)
+            assert value == value
+  - name: py_awaited_input
+    surface: py
+    expect: clear
+    files:
+      store.py: |
+        async def read(key):
+            return key
+      test_store.py: |
+        import pytest
+        from store import read
+        @pytest.mark.asyncio
+        async def test_read():
+            key = "green"
+            value = await read(key)
+            assert value == key
+  - name: go_named_literal
+    surface: go
+    expect: match
+    files:
+      label_test.go: |
+        package label
+        import "testing"
+        func TestLabel(t *testing.T) {
+            given := "blue"
+            if given != given { t.Fatal() }
+        }
+  - name: go_distinct_bindings
+    surface: go
+    expect: clear
+    files:
+      label_test.go: |
+        package label
+        import "testing"
+        func TestLabel(t *testing.T) {
+            given := "blue"
+            expected := given
+            if given != expected { t.Fatal() }
         }
   - name: js_match
     surface: js
@@ -1261,464 +1322,6 @@ rules:
           verify(compute());
           expect(1).toBe(1);
         });
-- id: T406
-  title: Identical alias comparison
-  scope: test
-  severity: medium
-  claim: cannot_fail
-  select:
-    from: test.checks
-    as: item
-    where:
-      all:
-      - fact: [check_operator, item, equal]
-      - fact: [same, item.subject, item.expected]
-      - call: [value.proven_reflexive_scalar, item.subject]
-      - not:
-          fact: [same_spelling, item]
-  witness: source_span
-  risk: Both operands refer to the same value binding.
-  advice: Compare the result against an independent expected value.
-  examples:
-  - name: py_match
-    surface: py
-    expect: match
-    span: test_alias.py:5
-    witness_type: "source_span"
-    witness_value: "a == b"
-    files:
-      prod.py: |
-        def compute():
-            return "ok"
-      test_alias.py: |
-        from prod import compute
-        def test_shared():
-            a = compute()
-            b = a
-            assert a == b
-  - name: py_control
-    surface: py
-    expect: clear
-    files:
-      prod.py: |
-        def compute():
-            return "ok"
-      test_alias.py: |
-        from prod import compute
-        def test_independent():
-            a = compute()
-            b = "ok"
-            assert a == b
-  - name: py_non_equal_control
-    surface: py
-    expect: clear
-    files:
-      prod.py: |
-        def compute():
-            return "ok"
-      test_alias.py: |
-        from prod import compute
-        def test_non_equal_alias():
-            a = compute()
-            b = a
-            assert a != b
-  - name: py_same_spelling_control
-    surface: py
-    expect: clear
-    files:
-      prod.py: |
-        def compute():
-            return "ok"
-      test_alias.py: |
-        from prod import compute
-        def test_same_spelling():
-            a = compute()
-            assert a == a
-  - name: py_custom_equality
-    surface: py
-    expect: unknown
-    files:
-      prod.py: |
-        def compute():
-            return Weird()
-        class Weird:
-            def __eq__(self, other):
-                return False
-      test_alias.py: |
-        from prod import compute
-        def test_shared():
-            a = compute()
-            b = a
-            assert a == b
-  - name: py_float_control
-    surface: py
-    expect: clear
-    files:
-      prod.py: |
-        def compute():
-            return 0.5
-      test_alias.py: |
-        from prod import compute
-        def test_shared():
-            a = compute()
-            b = a
-            assert a == b
-  - name: go_match
-    surface: go
-    expect: match
-    span: alias_test.go:6
-    witness_type: "source_span"
-    witness_value: "a != b"
-    files:
-      prod.go: |
-        package p
-        func compute() string { return "ok" }
-      alias_test.go: |
-        package p
-        import "testing"
-        func TestShared(t *testing.T) {
-            a := compute()
-            b := a
-            if a != b {
-                t.Fatal("mismatch")
-            }
-        }
-  - name: go_control
-    surface: go
-    expect: clear
-    files:
-      prod.go: |
-        package p
-        func compute() string { return "ok" }
-      alias_test.go: |
-        package p
-        import "testing"
-        func TestIndependent(t *testing.T) {
-            a := compute()
-            b := "ok"
-            if a != b {
-                t.Fatal("mismatch")
-            }
-        }
-  - name: go_not_reflexive_control
-    surface: go
-    expect: clear
-    files:
-      case_test.go: |
-        package p
-        import "testing"
-        func TestCase(t *testing.T) {
-            a := compute()
-            b := a
-            if a != b {
-                t.Fatal()
-            }
-        }
-      prod.go: |
-        package p
-        func compute() float64 { return 0.5 }
-  - name: js_match
-    surface: js
-    expect: match
-    span: alias.test.js:5
-    witness_type: "source_span"
-    witness_value: "expect(a).toBe(b)"
-    files:
-      alias.test.js: |
-        function compute() { return "ok"; }
-        test("shared", () => {
-          const a = compute();
-          const b = a;
-          expect(a).toBe(b);
-        });
-  - name: js_control
-    surface: js
-    expect: clear
-    files:
-      alias.test.js: |
-        function compute() { return "ok"; }
-        test("independent", () => {
-          const a = compute();
-          const b = "ok";
-          expect(a).toBe(b);
-        });
-  - name: ts_match
-    surface: ts
-    expect: match
-    span: alias.test.ts:5
-    witness_type: "source_span"
-    witness_value: "expect(a).toBe(b)"
-    files:
-      alias.test.ts: |
-        function compute(): string { return "ok"; }
-        test("shared", () => {
-          const a = compute();
-          const b = a;
-          expect(a).toBe(b);
-        });
-  - name: ts_control
-    surface: ts
-    expect: clear
-    files:
-      alias.test.ts: |
-        function compute(): string { return "ok"; }
-        test("independent", () => {
-          const a = compute();
-          const b = "ok";
-          expect(a).toBe(b);
-        });
-  - name: tsx_match
-    surface: tsx
-    expect: match
-    span: alias.test.tsx:5
-    witness_type: "source_span"
-    witness_value: "expect(a).toBe(b)"
-    files:
-      alias.test.tsx: |
-        function compute(): string { return "ok"; }
-        test("shared", () => {
-          const a = compute();
-          const b = a;
-          expect(a).toBe(b);
-        });
-  - name: tsx_control
-    surface: tsx
-    expect: clear
-    files:
-      alias.test.tsx: |
-        function compute(): string { return "ok"; }
-        test("independent", () => {
-          const a = compute();
-          const b = "ok";
-          expect(a).toBe(b);
-        });
-  - name: rs_match
-    surface: rs
-    expect: match
-    span: alias.rs:6
-    witness_type: "source_span"
-    witness_value: "assert_eq!(a, b)"
-    files:
-      alias.rs: |
-        fn compute() -> &'static str { "ok" }
-        #[test]
-        fn shared() {
-            let a = compute();
-            let b = a;
-            assert_eq!(a, b);
-        }
-  - name: rs_control
-    surface: rs
-    expect: clear
-    files:
-      alias.rs: |
-        fn compute() -> &'static str { "ok" }
-        #[test]
-        fn independent() {
-            let a = compute();
-            let b = "ok";
-            assert_eq!(a, b);
-        }
-  - name: java_match
-    surface: java
-    expect: match
-    span: AliasTest.java:8
-    witness_type: "source_span"
-    witness_value: "assertEquals(a, b)"
-    files:
-      AliasTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.junit.jupiter.api.Assertions.*;
-        class AliasTest {
-          static String compute() { return "ok"; }
-          @Test void shared() {
-            String a = compute();
-            String b = a;
-            assertEquals(a, b);
-          }
-        }
-  - name: java_control
-    surface: java
-    expect: clear
-    files:
-      AliasTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.junit.jupiter.api.Assertions.*;
-        class AliasTest {
-          static String compute() { return "ok"; }
-          @Test void independent() {
-            String a = compute();
-            String b = "ok";
-            assertEquals(a, b);
-          }
-        }
-  - name: kt_match
-    surface: kt
-    expect: match
-    span: AliasTest.kt:10
-    witness_type: "source_span"
-    witness_value: "assertEquals(a, b)"
-    files:
-      AliasTest.kt: |
-        import kotlin.test.Test
-        import kotlin.test.assertEquals
-        class AliasTest {
-          private fun compute(): String {
-            return "ok"
-          }
-          @Test fun shared() {
-            val a = compute()
-            val b = a
-            assertEquals(a, b)
-          }
-        }
-  - name: kt_control
-    surface: kt
-    expect: clear
-    files:
-      AliasTest.kt: |
-        import kotlin.test.Test
-        import kotlin.test.assertEquals
-        class AliasTest {
-          private fun compute(): String {
-            return "ok"
-          }
-          @Test fun independent() {
-            val a = compute()
-            val b = "ok"
-            assertEquals(a, b)
-          }
-        }
-  - name: cs_match
-    surface: cs
-    expect: match
-    span: AliasTests.cs:9
-    witness_type: "source_span"
-    witness_value: "Assert.Equal(a, b)"
-    files:
-      AliasTests.cs: |
-        using Xunit;
-        public class AliasTests {
-          static string Compute() {
-            return "ok";
-          }
-          [Fact] public void Shared() {
-            string a = Compute();
-            string b = a;
-            Assert.Equal(a, b);
-          }
-        }
-  - name: cs_control
-    surface: cs
-    expect: clear
-    files:
-      AliasTests.cs: |
-        using Xunit;
-        public class AliasTests {
-          static string Compute() {
-            return "ok";
-          }
-          [Fact] public void Independent() {
-            string a = Compute();
-            string b = "ok";
-            Assert.Equal(a, b);
-          }
-        }
-  - name: rb_match
-    surface: rb
-    expect: match
-    span: alias_spec.rb:6
-    witness_type: "source_span"
-    witness_value: "expect(a).to eq(b)"
-    files:
-      alias_spec.rb: |
-        def compute; "ok"; end
-        RSpec.describe 'alias' do
-          it 'shared' do
-            a = compute()
-            b = a
-            expect(a).to eq(b)
-          end
-        end
-  - name: rb_control
-    surface: rb
-    expect: clear
-    files:
-      alias_spec.rb: |
-        def compute; "ok"; end
-        RSpec.describe 'alias' do
-          it 'independent' do
-            a = compute()
-            b = "ok"
-            expect(a).to eq(b)
-          end
-        end
-  - name: php_match
-    surface: php
-    expect: match
-    span: AliasTest.php:10
-    witness_type: "source_span"
-    witness_value: "$this->assertEquals($a, $b)"
-    files:
-      AliasTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        function compute(): string {
-          return 'ok';
-        }
-        class AliasTest extends TestCase {
-          public function testShared(): void {
-            $a = compute();
-            $b = $a;
-            $this->assertEquals($a, $b);
-          }
-        }
-  - name: php_control
-    surface: php
-    expect: clear
-    files:
-      AliasTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        function compute(): string {
-          return 'ok';
-        }
-        class AliasTest extends TestCase {
-          public function testIndependent(): void {
-            $a = compute();
-            $b = 'ok';
-            $this->assertEquals($a, $b);
-          }
-        }
-  - name: cpp_match
-    surface: cpp
-    expect: match
-    span: alias_test.cc:7
-    witness_type: "source_span"
-    witness_value: "EXPECT_EQ(a, b)"
-    files:
-      alias_test.cc: |
-        #include <gtest/gtest.h>
-        #include <string>
-        std::string compute() { return "ok"; }
-        TEST(AliasSuite, Shared) {
-          std::string a = compute();
-          std::string b = a;
-          EXPECT_EQ(a, b);
-        }
-  - name: cpp_control
-    surface: cpp
-    expect: clear
-    files:
-      alias_test.cc: |
-        #include <gtest/gtest.h>
-        #include <string>
-        std::string compute() { return "ok"; }
-        TEST(AliasSuite, Independent) {
-          std::string a = compute();
-          std::string b = "ok";
-          EXPECT_EQ(a, b);
-        }
 - id: T408
   title: Comparison result does not trigger test failure
   scope: test

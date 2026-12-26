@@ -130,7 +130,7 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 	plain := !slices.ContainsFunc(s.Compares, func(by frameworks.Comparison) bool {
 		return !w.plainly(by, subject) || slices.ContainsFunc(operands, func(v *graph.Value) bool { return !w.plainly(by, v) })
 	})
-	c.Original = w.writtenAs(s, subject, operands)
+	c.Original, c.Binding = w.writtenAs(s, subject, operands)
 	hasTolerance := slices.ContainsFunc(s.Operands, func(o checks.Operand) bool { return o.Role == frameworks.AsTolerance })
 	if (!plain || hasTolerance) && !tolerant(c, s, subject, operands) {
 		c.Kind = "condition"
@@ -175,7 +175,7 @@ func (w *knowledge) differentNumericTypes(s checks.Step, subject *graph.Value, o
 
 // writtenAs gives the operands of a step as they are written, or nothing where
 // they do not match the values one by one.
-func (w *knowledge) writtenAs(s checks.Step, subject *graph.Value, operands []*graph.Value) []string {
+func (w *knowledge) writtenAs(s checks.Step, subject *graph.Value, operands []*graph.Value) ([]string, graph.BindingMatch) {
 	var nodes []syntax.Node
 	var values []*graph.Value
 	if subject != nil && s.Subject.Node.Valid() {
@@ -187,11 +187,11 @@ func (w *knowledge) writtenAs(s checks.Step, subject *graph.Value, operands []*g
 		case o.Node.Valid():
 			nodes = append(nodes, o.Node)
 		default:
-			return nil
+			return nil, graph.BindingUnknown
 		}
 	}
 	if values = append(values, operands...); len(nodes) != len(values) {
-		return nil
+		return nil, graph.BindingUnknown
 	}
 	return w.spelled(nodes, values)
 }

@@ -163,7 +163,7 @@ def test_reflexive_negated_can_fail():
     x = len(items)
     assert x != x
 
-def test_shared_alias_cannot_fail():
+def test_distinct_bindings():
     x = len(items)
     y = x
     assert x == y
@@ -190,7 +190,7 @@ func TestMultiReturnNotSameOrigin(t *testing.T) {
 	for _, name := range []string{
 		"test_reflexive_positive_cannot_fail",
 		"test_reflexive_negated_can_fail",
-		"test_shared_alias_cannot_fail",
+		"test_distinct_bindings",
 		"TestMultiReturnNotSameOrigin",
 	} {
 		d := requireDiagnostic(t, r, name)
@@ -205,8 +205,8 @@ func TestMultiReturnNotSameOrigin(t *testing.T) {
 	if cf := hasCannotFail(findingsForTest(r, "test_reflexive_negated_can_fail")); len(cf) > 0 {
 		t.Errorf("test_reflexive_negated_can_fail: unexpected cannot_fail %v", cf)
 	}
-	if cf := hasCannotFail(findingsForTest(r, "test_shared_alias_cannot_fail")); !slices.Contains(cf, "T406") {
-		t.Errorf("test_shared_alias_cannot_fail: want T406, got %v", cf)
+	if cf := hasCannotFail(findingsForTest(r, "test_distinct_bindings")); len(cf) > 0 {
+		t.Errorf("test_distinct_bindings: want no claim, got %v", cf)
 	}
 	if cf := hasCannotFail(findingsForTest(r, "TestMultiReturnNotSameOrigin")); len(cf) > 0 {
 		t.Errorf("TestMultiReturnNotSameOrigin: unexpected cannot_fail %v", cf)
@@ -388,15 +388,13 @@ def test_float_nan_reflexive_can_fail():
     x = float("nan")
     assert x == x
 
-def test_float_div_shared_alias_can_fail():
+def test_float_div_self():
     x = 0.0 / 0.0
-    y = x
-    assert x == y
+    assert x == x
 
-def test_non_float_text_alias_cannot_fail():
+def test_text_reflexive():
     x = str(data)
-    y = x
-    assert x == y
+    assert x == x
 `,
 		"goroutine_and_nan_test.go": `package p
 
@@ -429,7 +427,7 @@ func TestMathNaNReflexiveCanFail(t *testing.T) {
 	for _, name := range []string{
 		"test_numeric_message_can_fail_on_falsy",
 		"test_float_nan_reflexive_can_fail",
-		"test_float_div_shared_alias_can_fail",
+		"test_float_div_self",
 		"TestGoroutineCheckCanFailBeforeReturn",
 		"TestMathNaNReflexiveCanFail",
 	} {
@@ -442,29 +440,28 @@ func TestMathNaNReflexiveCanFail(t *testing.T) {
 		}
 	}
 
-	dText := requireDiagnostic(t, r, "test_non_float_text_alias_cannot_fail")
+	dText := requireDiagnostic(t, r, "test_text_reflexive")
 	if dText.Checks < 1 {
-		t.Errorf("test_non_float_text_alias_cannot_fail: expected >= 1 modeled check, got %d", dText.Checks)
+		t.Errorf("test_text_reflexive: expected >= 1 modeled check, got %d", dText.Checks)
 	}
-	if cf := hasCannotFail(findingsForTest(r, "test_non_float_text_alias_cannot_fail")); !slices.Contains(cf, "T406") {
-		t.Errorf("test_non_float_text_alias_cannot_fail: want T406 cannot_fail, got %v", cf)
+	if cf := hasCannotFail(findingsForTest(r, "test_text_reflexive")); !slices.Equal(cf, []string{"T404"}) {
+		t.Errorf("test_text_reflexive: want T404 cannot_fail, got %v", cf)
 	}
 
 	// A written finite number is reflexive even when scalar replay cannot represent it.
 	floatFiles := map[string]string{
-		"test_float_alias.py": `def test_finite_float_alias():
+		"test_float_alias.py": `def test_finite_float():
     x = 1.5
-    y = x
-    assert x == y
+    assert x == x
 `,
 	}
 	fr := scanAllRules(t, floatFiles)
-	dFloat := requireDiagnostic(t, fr, "test_finite_float_alias")
+	dFloat := requireDiagnostic(t, fr, "test_finite_float")
 	if dFloat.Checks < 1 || dFloat.Unresolved {
-		t.Fatalf("test_finite_float_alias: expected resolved check, got Checks=%d Unresolved=%v", dFloat.Checks, dFloat.Unresolved)
+		t.Fatalf("test_finite_float: expected resolved check, got Checks=%d Unresolved=%v", dFloat.Checks, dFloat.Unresolved)
 	}
-	if cf := hasCannotFail(findingsForTest(fr, "test_finite_float_alias")); !slices.Equal(cf, []string{"T406"}) {
-		t.Errorf("test_finite_float_alias: want T406, got %v", cf)
+	if cf := hasCannotFail(findingsForTest(fr, "test_finite_float")); !slices.Equal(cf, []string{"T404"}) {
+		t.Errorf("test_finite_float: want T404, got %v", cf)
 	}
 }
 
@@ -584,5 +581,54 @@ func TestBoolean(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestReflexiveAndLiteralEquality(t *testing.T) {
+	r := scanAllRules(t, map[string]string{
+		"test_labels.py": `def test_direct():
+    assert "blue" == "blue"
+
+def test_named():
+    given = "blue"
+    assert given == given
+
+def test_alias():
+    given = "blue"
+    want = given
+    assert given == want
+`,
+		"labels_test.go": `package labels
+import "testing"
+func TestDirect(t *testing.T) {
+    if "blue" != "blue" { t.Fatal() }
+}
+func TestNamed(t *testing.T) {
+    given := "blue"
+    if given != given { t.Fatal() }
+}
+func TestAlias(t *testing.T) {
+    given := "blue"
+    want := given
+    if given != want { t.Fatal() }
+}
+`,
+	})
+	for _, tc := range []struct{ name, rule string }{
+		{"test_direct", "T405"}, {"TestDirect", "T405"},
+		{"test_named", "T404"}, {"TestNamed", "T404"},
+		{"test_alias", ""}, {"TestAlias", ""},
+	} {
+		d := requireDiagnostic(t, r, tc.name)
+		if d.Checks != 1 {
+			t.Errorf("%s: expected one check, got %d", tc.name, d.Checks)
+		}
+		got := hasCannotFail(findingsForTest(r, tc.name))
+		if tc.rule == "" && len(got) == 0 {
+			continue
+		}
+		if !slices.Equal(got, []string{tc.rule}) {
+			t.Errorf("%s: got %v, want only %s", tc.name, got, tc.rule)
+		}
 	}
 }
