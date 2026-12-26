@@ -80,3 +80,47 @@ func TestReflexiveEqualityAcrossSourceRoots(t *testing.T) {
 		})
 	}
 }
+
+const importedComparison = "from shop.lib import rate\ndef test_rate():\n    value = rate()\n    assert value == value\n"
+
+func TestImportWithinRegularPackage(t *testing.T) {
+	files := map[string]string{
+		"checks/shop/test_sale.py": importedComparison,
+		"checks/shop/__init__.py":  "",
+		"checks/shop/lib.py":       "def rate(): return True\n",
+		"lib/shop/lib.py":          "def rate(): return float('nan')\n",
+	}
+	if !hasRule(lossScan(t, nil, files), "T404") {
+		t.Error("namespace directory displaced a regular package")
+	}
+	files["lib/shop/__init__.py"] = ""
+	if hasRule(lossScan(t, nil, files), "T404") {
+		t.Error("two regular packages yielded a definite comparison")
+	}
+}
+
+func TestImportRootShadow(t *testing.T) {
+	const test = "tests/test_shop.py"
+	for _, tc := range []struct {
+		name, root, rival string
+		found             bool
+	}{
+		{"sole module", "tests/", "", true},
+		{"regular package", "tests/", "shop", false},
+		{"distinct package", "tests/", "other", true},
+		{"ancestor and sibling", "", "lib/shop", false},
+		{"ancestor alone", "", "lib/other", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{test: importedComparison, tc.root + "shop/lib.py": "def rate(): return True\n"}
+			if tc.rival != "" {
+				files[tc.rival+"/__init__.py"] = ""
+				files[tc.rival+"/lib.py"] = "def rate(): return float('nan')\n"
+			}
+			found := hasRule(lossScan(t, nil, files), "T404")
+			if found != tc.found {
+				t.Errorf("reflexive finding=%t, want %t", found, tc.found)
+			}
+		})
+	}
+}

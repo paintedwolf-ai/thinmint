@@ -290,3 +290,65 @@ func TestVisible(t *testing.T) {
 		}
 	}
 }
+
+func TestCompetingImportRoots(t *testing.T) {
+	t.Parallel()
+	const test = "checks/shop/test_sale.py"
+	const source = "from shop.prices import rate\nfrom .prices import rate as local\nrate()  #1\nlocal()  #2\n"
+	const known = "prices.py:1 function"
+	for _, c := range []struct{ name, rival, want string }{
+		{"distant", "apps/other/shop/prices.py", known},
+		{"namespace only", "lib/shop/tax.py", known},
+		{"beside package", "checks/shop.py", known},
+		{"namespace module", "lib/shop/prices.py", known},
+		{"namespace subpackage", "shop/prices/__init__.py", known},
+		{"package masks child", "lib/shop/__init__.py", "unknown"},
+		{"module masks child", "shop.py", "unknown"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := project(t, nil, map[string]string{
+				test:                      source,
+				"checks/shop/__init__.py": "",
+				"checks/shop/prices.py":   "def rate(): return 1\n",
+				c.rival:                   "\ndef rate(): return 2\n",
+			})
+			expect(t, p, test, []want{{"#1", "rate", c.want}, {"#2", "local", known}})
+		})
+	}
+}
+
+func TestUncertainImportCandidates(t *testing.T) {
+	t.Parallel()
+	const test = "apps/shop/tests/test_shop.py"
+	const other = "apps/core/lib/prices.py"
+	const local = "apps/shop/tests/prices.py"
+	const loose = "apps/shop/lib/prices.py"
+	const nearby = "apps/shop/lib/prices/__init__.py"
+	files := map[string]string{test: "import prices\n", other: ""}
+	resolve := func(want ...string) string {
+		t.Helper()
+		p := project(t, nil, files)
+		id := p.query().path(p.files[test], "prices")
+		if id.Outcome != Unknown || id.Reason == "" || len(id.Candidates) != len(want) {
+			t.Fatalf("want unresolved candidates %v, got %+v", want, id)
+		}
+		for _, file := range want {
+			if !slices.Contains(id.Candidates, p.files[file].root) {
+				t.Errorf("missing candidate %s", file)
+			}
+		}
+		return id.Reason
+	}
+	unproven := resolve(other)
+	files[local] = ""
+	p := project(t, nil, files)
+	if id := p.query().path(p.files[test], "prices"); id.Outcome != Definite || id.Decl != p.files[local].root {
+		t.Errorf("distant module displaced the local module: %+v", id)
+	}
+	files[loose] = ""
+	resolve(local, loose)
+	files[nearby] = "" // the package wins beside a module
+	if resolve(local, nearby) == unproven {
+		t.Error("a lone file outside the search roots and competing local files need distinct explanations")
+	}
+}
