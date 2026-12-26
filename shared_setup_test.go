@@ -372,3 +372,69 @@ def test_target(%s):
 		}
 	}
 }
+
+func TestSharedParameterLifetime(t *testing.T) {
+	const source = `import pytest
+import state
+from calc import double
+
+def setup_module():
+    global seed
+    seed = 1
+
+@pytest.fixture(scope="%s", autouse=%s)
+def prepare():
+    state.ready = True
+    return seed
+
+@pytest.fixture
+def relay(prepare):
+    return prepare
+
+@pytest.fixture(autouse=True)
+def reset():
+    %s
+
+def test_first(prepare):
+    assert double(prepare) == 2
+
+def test_middle(%s):
+    %s
+    assert double(1) == 2
+
+def test_target(%s):
+    if %sstate.ready:
+        return
+    assert double(2) == 4
+`
+	const read, write = "_ = state.ready", "state.ready = False"
+	for _, tc := range []struct {
+		name, scope, automatic, reset, middle, access, target string
+		unreachable                                           bool
+	}{
+		{"shared reader", "module", "False", "pass", "prepare", read, "prepare", true},
+		{"shared writer", "module", "False", "pass", "prepare", write, "prepare", false},
+		{"intervening writer", "module", "False", "pass", "", write, "relay", false},
+		{"intervening reader", "module", "False", "pass", "", read, "relay", true},
+		{"reset after setup", "module", "False", write, "", read, "prepare", false},
+		{"reset after dependency", "module", "False", write, "", read, "relay", false},
+		{"reset after automatic setup", "module", "True", write, "", read, "prepare", false},
+		{"reset before setup", "function", "False", write, "", read, "prepare", true},
+		{"fresh setup", "function", "False", "pass", "prepare", write, "prepare", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{
+				"state.py": "ready = False\n",
+				"calc.py":  "def double(n): return n*2\n",
+				"test_setup.py": fmt.Sprintf(source, tc.scope, tc.automatic, tc.reset,
+					tc.middle, tc.access, tc.target, ""),
+			}
+			checkSetupReach(t, scanAllRules(t, files), "test_target", tc.unreachable)
+			if tc.reset == write {
+				files["test_setup.py"] = fmt.Sprintf(source, tc.scope, tc.automatic, tc.reset,
+					tc.middle, tc.access, tc.target, "not ")
+				checkSetupReach(t, scanAllRules(t, files), "test_target", !tc.unreachable)
+			}
+		})
+	}
+}
