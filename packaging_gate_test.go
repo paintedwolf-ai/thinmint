@@ -81,21 +81,25 @@ func TestReflexiveEqualityAcrossSourceRoots(t *testing.T) {
 	}
 }
 
-func TestOwnImportRootShadow(t *testing.T) {
+func TestImportRootShadow(t *testing.T) {
 	const test = "tests/test_shop.py"
 	const source = "from shop.lib import rate\ndef test_rate():\n    value = rate()\n    assert value == value\n"
 	for _, tc := range []struct {
-		name  string
-		extra map[string]string
-		found bool
+		name, root, rival string
+		found             bool
 	}{
-		{"sole module", nil, true},
-		{"regular package", map[string]string{"shop/__init__.py": "", "shop/lib.py": "def rate(): return float('nan')\n"}, false},
-		{"distinct package", map[string]string{"other/__init__.py": "", "other/lib.py": "def rate(): return float('nan')\n"}, true},
+		{"sole module", "tests/", "", true},
+		{"regular package", "tests/", "shop", false},
+		{"distinct package", "tests/", "other", true},
+		{"ancestor and sibling", "", "lib/shop", false},
+		{"ancestor alone", "", "lib/other", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			files := map[string]string{test: source, "tests/shop/lib.py": "def rate(): return True\n"}
-			maps.Copy(files, tc.extra)
+			files := map[string]string{test: source, tc.root + "shop/lib.py": "def rate(): return True\n"}
+			if tc.rival != "" {
+				files[tc.rival+"/__init__.py"] = ""
+				files[tc.rival+"/lib.py"] = "def rate(): return float('nan')\n"
+			}
 			found := hasRule(lossScan(t, nil, files), "T404")
 			if found != tc.found {
 				t.Errorf("reflexive finding=%t, want %t", found, tc.found)
