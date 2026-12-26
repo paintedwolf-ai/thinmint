@@ -79,11 +79,15 @@ func (c call) output(v, value *graph.Value) *graph.Output {
 	if !out.Complete {
 		return out
 	}
+	var inputs []*graph.Value
 	for _, a := range c.values() {
 		if a == value {
 			out.Identity = a
+		} else if inputs == nil {
+			var walk sourceWalk
+			inputs = walk.sources([]*graph.Value{value})
 		}
-		if a == value || slices.Contains(sources(value), a) {
+		if a == value || slices.Contains(inputs, a) {
 			out.Inputs = append(out.Inputs, a)
 		}
 	}
