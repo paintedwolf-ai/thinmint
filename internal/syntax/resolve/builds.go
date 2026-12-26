@@ -21,7 +21,13 @@ func (b builds) leaves(root syntax.Node) bool {
 func (b builds) never(n syntax.Node) bool {
 	for ; n.Valid(); n = n.Parent() {
 		branch := n.Parent()
-		if n.Kind() != syntax.Arm || branch.Attr(syntax.AttrDecided) != "build" {
+		if n.Kind() != syntax.Arm {
+			continue
+		}
+		if holds, known := b.holds(n.One(syntax.PartBuild)); known && !holds {
+			return true
+		}
+		if branch.Attr(syntax.AttrDecided) != "build" {
 			continue
 		}
 		for _, arm := range branch.All(syntax.PartArms) {
@@ -38,6 +44,11 @@ func (b builds) never(n syntax.Node) bool {
 		}
 	}
 	return false
+}
+
+// BuildCondition evaluates a build predicate without reading runtime bindings.
+func BuildCondition(names map[string]bool, test syntax.Node) (bool, bool) {
+	return builds(names).holds(test)
 }
 
 // holds evaluates a build condition. known is false if it depends on a name

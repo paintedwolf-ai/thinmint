@@ -153,7 +153,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `block` | items* | `label` |
 | `binding` | type?, values*, targets* | `declares`, `static`, `removes`, `scope`: block, function, module, enclosing; `constant`, `delegated`, `op` for compound assignment, `gives`: before, after |
 | `branch` | subject?, arms* | `breakable`, `binds_after`, `must_match`, `label`, `order`: written, any; `decided`: run, build |
-| `arm` | patterns*, test?, body | `falls`: control continues into the next arm |
+| `arm` | build?, patterns*, test?, body | `falls`: control continues into the next arm |
 | `loop` | init*, over?, test?, target?, body, step*, otherwise? | `form`: each, while, until, forever; `tests`: before, after; `binds`: default, key; `label`, `async` |
 | `exit` | value?, cause? | `form`: return, throw, break, continue; `label`, `leaves`: function, lambda |
 | `try` | body, handlers*, otherwise?, finally? | |
@@ -294,8 +294,9 @@ Kotlin and a Java interface. Only surfaces that have the word set it.
   `f() or die()` and an arm that returns leave from inside an expression. What
   was evaluated before it stays evaluated, and the other arm gives the value.
 - **A branch with `decided: build`** is conditional compilation: `#if`, `#ifdef`
-  or Rust's `cfg`. It may stand in any part that is a list: among items, match
-  arms, fields, arguments, annotations and entries. A constant
+  or Rust's `cfg`. It may stand among items, fields, arguments, annotations
+  and entries. A condition on an individual match arm goes in its `build`
+  part so the pattern and runtime guard stay together. A constant
   condition, or a name in the rule `build.names`, takes one arm. Otherwise each
   arm may be present: its declarations are candidates, and its statements are
   regions that may run. It is never dropped and never read as always there.
