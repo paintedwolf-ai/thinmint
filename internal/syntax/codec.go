@@ -29,7 +29,7 @@ type piece struct {
 	typ    string // the type that the source states, by its key in value.types
 }
 
-// describe adds what a number says besides its value.
+// describe adds what a literal says besides its value.
 func (p piece) describe(d *Draft) {
 	for name, value := range map[Attr]string{AttrNumber: p.number, AttrType: p.typ} {
 		if value != "" {
