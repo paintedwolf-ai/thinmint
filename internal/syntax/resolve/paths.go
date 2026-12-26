@@ -245,14 +245,13 @@ func (ps *paths) dotted(rule language.ImportPath, from, text string) found {
 	top, _, nested := strings.Cut(parts, "/")
 	for dir := own; ; dir = path.Dir(dir) {
 		if got := ps.under(rule, dir, parts); !got.none() {
-			if dir == own {
-				return ps.alternatives(rule, own, parts, got)
-			}
-			if slices.Contains(rule.Library.Modules, top) {
+			if dir != own && slices.Contains(rule.Library.Modules, top) {
 				return found{reason: library}
 			}
-			got.assumed = dir
-			return got
+			if dir != own {
+				got.assumed = dir
+			}
+			return ps.alternatives(rule, own, parts, got)
 		}
 		if nested && ps.isPackage(rule, path.Join(dir, top)) {
 			return found{reason: missing}
@@ -341,14 +340,18 @@ func (ps *paths) competing(rule language.ImportPath, dir, parts string) string {
 	return ""
 }
 
-// Only nearby roots can cast doubt on an own-root match. With no local
-// match even a distant implementation can make a search ambiguous.
+// Only nearby roots can cast doubt on a local or ancestor match. With no
+// such match even a distant implementation can make a search ambiguous.
 func (ps *paths) alternatives(rule language.ImportPath, own, parts string, local found) found {
 	top, _, _ := strings.Cut(parts, "/")
+	chosen := own
+	if local.assumed != "" {
+		chosen = local.assumed
+	}
 	var fits []string
 	var searched string
 	for dir := range ps.packageRoots(rule, top) {
-		if dir == own || ps.isPackage(rule, dir) && !ps.projectRoot(rule, dir) {
+		if dir == chosen || ps.isPackage(rule, dir) && !ps.projectRoot(rule, dir) {
 			continue
 		}
 		parent := path.Dir(dir)
