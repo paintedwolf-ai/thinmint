@@ -251,7 +251,7 @@ func (ps *paths) dotted(rule language.ImportPath, from, text string) found {
 			if dir != own {
 				got.assumed = dir
 			}
-			return ps.alternatives(rule, own, parts, got)
+			return ps.alternatives(rule, from, own, parts, got)
 		}
 		if nested && ps.isPackage(rule, path.Join(dir, top)) {
 			return found{reason: missing}
@@ -260,7 +260,7 @@ func (ps *paths) dotted(rule language.ImportPath, from, text string) found {
 			break
 		}
 	}
-	got := ps.alternatives(rule, own, parts, found{})
+	got := ps.alternatives(rule, from, own, parts, found{})
 	if !got.none() && slices.Contains(rule.Library.Modules, top) {
 		return found{reason: library}
 	}
@@ -342,7 +342,7 @@ func (ps *paths) competing(rule language.ImportPath, dir, parts string) string {
 
 // Only nearby roots can cast doubt on a local or ancestor match. With no
 // such match even a distant implementation can make a search ambiguous.
-func (ps *paths) alternatives(rule language.ImportPath, own, parts string, local found) found {
+func (ps *paths) alternatives(rule language.ImportPath, from, own, parts string, local found) found {
 	top, _, _ := strings.Cut(parts, "/")
 	chosen := own
 	if local.assumed != "" {
@@ -364,6 +364,10 @@ func (ps *paths) alternatives(rule language.ImportPath, own, parts string, local
 				searched = dir
 			}
 		case near:
+			// A namespace portion cannot displace the importer's own package.
+			if inside(from, path.Join(own, top)) && ps.under(rule, dir, top).file == "" {
+				continue
+			}
 			file = ps.competing(rule, dir, parts)
 		}
 		if file != "" {

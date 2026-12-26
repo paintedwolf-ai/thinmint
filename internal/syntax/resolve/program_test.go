@@ -300,8 +300,8 @@ func TestCompetingImportRoots(t *testing.T) {
 		{"distant", "apps/other/shop/prices.py", known},
 		{"namespace only", "lib/shop/tax.py", known},
 		{"beside package", "checks/shop.py", known},
-		{"other module", "lib/shop/prices.py", "unknown"},
-		{"other package", "shop/prices/__init__.py", "unknown"},
+		{"namespace module", "lib/shop/prices.py", known},
+		{"namespace subpackage", "shop/prices/__init__.py", known},
 		{"package masks child", "lib/shop/__init__.py", "unknown"},
 		{"module masks child", "shop.py", "unknown"},
 	} {
