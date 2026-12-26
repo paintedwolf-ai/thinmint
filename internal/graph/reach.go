@@ -41,15 +41,9 @@ func newReach(unknowns []*Unknown) *reach {
 			continue
 		}
 		r.active.set(i)
-		w := walk{seen: map[*Value]bool{}, skip: literal}
+		w := walk{building: r, index: i}
 		for _, v := range u.Reach {
 			w.from(v)
-		}
-		for v := range w.seen {
-			if r.touched[v] == nil {
-				r.touched[v] = r.bits()
-			}
-			r.touched[v].set(i)
 		}
 		if w.unknown || w.bounded {
 			r.uncertain.set(i)
@@ -149,19 +143,40 @@ func Settle(unknowns []*Unknown) {
 // walk collects the values that a value comes from.
 type walk struct {
 	seen             map[*Value]bool
-	skip             func(*Value) bool
+	building         *reach
+	index, count     int
 	unknown, bounded bool
 }
 
 func (w *walk) from(v *Value) {
-	if v == nil || w.seen[v] || w.skip != nil && w.skip(v) {
+	if v == nil {
 		return
 	}
-	if len(w.seen) >= maxReach {
+	// While building reach, the bit for this unknown is the visited set.
+	// A target lookup uses private marks and never writes to the index.
+	var marks bitset
+	if w.building != nil {
+		marks = w.building.touched[v]
+		if marks.has(w.index) || literal(v) {
+			return
+		}
+	} else if w.seen[v] {
+		return
+	}
+	if w.count >= maxReach {
 		w.bounded = true
 		return
 	}
-	w.seen[v] = true
+	w.count++
+	if w.building != nil {
+		if marks == nil {
+			marks = w.building.bits()
+			w.building.touched[v] = marks
+		}
+		marks.set(w.index)
+	} else {
+		w.seen[v] = true
+	}
 	w.unknown = w.unknown || v.Unknown
 	for _, d := range v.Deps {
 		w.from(d)
