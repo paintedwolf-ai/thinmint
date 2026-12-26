@@ -216,6 +216,12 @@ func uniquePaths(s *snapshot) map[string]string {
 
 // Combine reports in path order so scheduling never affects output.
 func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) {
+	// Discovery and path coverage have already run. The digest includes
+	// tracked paths and every source, import and runner input, even outside
+	// the selection. Unread inputs cannot establish identical facts.
+	if old != nil && len(current.bad) == 0 && len(old.bad) == 0 && current.digest == old.digest {
+		return
+	}
 	paths := slices.Sorted(maps.Keys(current.selected))
 	reports := make([]*Report, len(paths))
 	companions := make([][]companion, len(paths))
