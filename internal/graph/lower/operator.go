@@ -106,6 +106,12 @@ func (w *state) address(n, operand syntax.Node, v *graph.Value) *graph.Value {
 		to.frame.share()
 	} else {
 		w.put(w.now.env, to, v)
+		// The detached pointer cannot track writes back to an unfilled
+		// field. Keep later reads open until a store replaces that slot.
+		if s := w.readFrom; operand.Kind() == syntax.Member && v.Kind == "member" && len(v.Args) == 0 &&
+			s != nil && w.namedRecord(s.object) && w.now.env.get(s) == v {
+			spread{w}.lose(s, out)
+		}
 	}
 	known := w.about[v]
 	w.about[out] = about{address: to, instance: known.instance, failure: known.failure, from: known.from}
