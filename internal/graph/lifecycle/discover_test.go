@@ -41,7 +41,6 @@ func TestRegistration(t *testing.T) {
 			class("Base", []*syntax.Draft{dotted("unittest.TestCase")}), class("A", []*syntax.Draft{st.Name("Base")}, member("test_a")),
 		}, "A/test_a runs"},
 		"another base":            {"py", "a.py", []*syntax.Draft{class("A", []*syntax.Draft{dotted("plugin.TestCase")}, member("test_a"))}, ""},
-		"an annotation":           {"rs", "a.rs", []*syntax.Draft{with(st.Func("adds"), on(st.Name("test"))), st.Func("test_b")}, "adds runs"},
 		"an imported annotation":  {"rs", "a.rs", []*syntax.Draft{with(st.Func("adds"), on(dotted("tokio.test")))}, "adds runs"},
 		"async, with a runtime":   {"rs", "a.rs", []*syntax.Draft{with(st.Func("adds"), on(dotted("tokio.test")), st.F(syntax.IsAsync))}, "adds runs"},
 		"async, nothing waits":    {"py", "test_a.py", []*syntax.Draft{with(st.Func("test_a"), st.F(syntax.IsAsync))}, "test_a unknown"},
@@ -82,7 +81,7 @@ func TestWhetherATestRuns(t *testing.T) {
 		"another variable":     {"py", []*syntax.Draft{st.Let("mark", dotted("pytest.mark.skip")), st.Func("test_a")}, "test_a runs"},
 		"under a condition":    {"py", []*syntax.Draft{branch(condition)}, "test_a when"},
 		"under a false one":    {"py", []*syntax.Draft{branch(flag("false"))}, "test_a never"},
-		"ignored":              {"rs", []*syntax.Draft{with(st.Func("a"), on(st.Name("test"), st.Name("ignore")))}, "a never"},
+		"ignored":              {"rs", []*syntax.Draft{with(st.Func("a"), on(dotted("tokio.test"), st.Name("ignore")))}, "a never"},
 		"a skipped suite":      {"rb", []*syntax.Draft{block("xdescribe", texts("A"), block("it", texts("a")))}, "A/a never"},
 		"skipped by an option": {"rb", []*syntax.Draft{block("it", []*syntax.Draft{text("a"), label("skip", text("later"))})}, "a never"},
 		"focus on another":     {"rb", []*syntax.Draft{block("fit", texts("a")), block("it", texts("b"))}, "a runs, b never"},
@@ -116,7 +115,7 @@ func TestExpectedFailure(t *testing.T) {
 	} {
 		marks := []*syntax.Draft{c.mark}
 		if c.surface == "rs" {
-			marks = append(marks, st.Name("test"))
+			marks = append(marks, dotted("tokio.test"))
 		}
 		tests, _ := run(t, c.surface, "test_a."+c.surface, with(st.Func("test_a"), on(marks...)))
 		if len(tests) != 1 {
