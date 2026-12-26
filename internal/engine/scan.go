@@ -225,8 +225,12 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 	}
 	var left, right map[string]string
 	var deferredCompanions []int
+	var failed map[string]error
 	if old != nil {
 		left, right = uniquePaths(old), uniquePaths(current)
+		if old.failed != nil {
+			failed = old.failed()
+		}
 	}
 	var work []int
 	for i, path := range paths {
@@ -260,7 +264,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 					var paired map[*graph.Test]*graph.Test
 					var previous []*graph.Test
 					var moved map[string]bool
-					ambiguousMove := false
+					uncertainBase := false
 					if old != nil {
 						from := path
 						if h := current.files[path]; old.files[path] != h {
@@ -271,12 +275,15 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 								from = candidate
 							case continued:
 							case exists && !current.tracked[candidate]:
-								ambiguousMove = true
+								uncertainBase = true
 							default:
 								moved = removed()
 							}
 						}
 						previous = old.lower(from)
+						// Discovery can lose the whole file. A later failure
+						// lowering a parent can hide its nested declarations.
+						uncertainBase = uncertainBase || failed[from] != nil || slices.ContainsFunc(previous, (*graph.Test).Failed)
 						paired = pairTests(previous, tests)
 						// Byte-identical files preserve declaration order and spans, even
 						// when different test callbacks share the same display name.
@@ -289,7 +296,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 							}
 						}
 					}
-					part.analyze(p, o, current, old, tests, previous, paired, moved, ambiguousMove)
+					part.analyze(p, o, current, old, tests, previous, paired, moved, uncertainBase)
 				}, tests[0]) {
 					reports[i] = part
 				} else {
@@ -389,9 +396,9 @@ type selectedTest struct {
 	group      *Group
 }
 
-func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, moved map[string]bool, ambiguousMove bool) {
+func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, moved map[string]bool, uncertainBase bool) {
 	ids := identify(tests, tests[0].Path)
-	selected, groups := r.selectTests(o, current, old, tests, previous, paired, moved, ambiguousMove, ids)
+	selected, groups := r.selectTests(o, current, old, tests, previous, paired, moved, uncertainBase, ids)
 	r.evaluateTests(p, o, current, old, tests, previous, paired, selected, groups)
 	// What was found before a defect stands, but no longer fails a gate.
 	for t := range r.failed {
@@ -402,7 +409,7 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 	r.collectGroups(o, selected)
 }
 
-func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, moved map[string]bool, ambiguousMove bool, ids map[*graph.Test]string) ([]selectedTest, map[*graph.Test]*Group) {
+func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, moved map[string]bool, uncertainBase bool, ids map[*graph.Test]string) ([]selectedTest, map[*graph.Test]*Group) {
 	priorKeys := map[string]bool{}
 	keys := map[string]int{}
 	if old != nil {
@@ -422,7 +429,7 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 		reason := ""
 		if old != nil {
 			pk := pairKey(t)
-			reason = changeReason(old, current, prev, t, ambiguousMove || moved[t.Lang+"\x00"+pk] || priorKeys[pk] || keys[pk] > 1)
+			reason = changeReason(old, current, prev, t, uncertainBase || moved[t.Lang+"\x00"+pk] || priorKeys[pk] || keys[pk] > 1)
 		}
 		key := scopedKey(t, t.Name)
 		counts[key]++
