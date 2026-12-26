@@ -1742,8 +1742,11 @@ whether the mark is there. A test that is not async gets nothing from it. If a f
 further out says something else, the test records the assumption that the tests are
 started at the nearest one.
 
-`configured` on a `convention` lists the options that replace a part of it. They are not
-followed. The scan lists each one that the project sets, since tests can be missing then.
+On a `convention`, `files` supplies the default filename patterns. Set
+`file_option` to the runner option that replaces them, such as pytest's
+`python_files`. See [supported patterns](analysis.md#selected-declarations).
+Use `configured` for other options the scanner cannot follow. The scan lists
+each one the project sets because tests can be missing.
 
 A `factory` returns tests. Each registering call in what it returns is a test
 with its own checks. If the returned value cannot be read, the factory is one
