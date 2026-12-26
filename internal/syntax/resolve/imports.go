@@ -125,7 +125,11 @@ func (p *Program) found(f *file, text string, at found) Identity {
 	case at.none():
 		return Identity{Outcome: External, Module: text, style: f.style()}
 	case len(at.many) > 0:
-		id := unknown("the path could name several files")
+		reason := "the path could name several files"
+		if len(at.many) == 1 {
+			reason = "the search path might not include this file"
+		}
+		id := unknown(reason)
 		for _, name := range at.many {
 			if other := p.files[name]; other != nil {
 				id.Candidates = append(id.Candidates, other.root)

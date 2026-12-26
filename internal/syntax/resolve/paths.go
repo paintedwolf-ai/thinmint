@@ -1,6 +1,7 @@
 package resolve
 
 import (
+	"iter"
 	"maps"
 	"path"
 	"slices"
@@ -15,6 +16,7 @@ type paths struct {
 	files     map[string]bool
 	folders   map[string]bool     // directories that hold a file at any depth
 	byBase    map[string][]string // files by their last element
+	byFolder  map[string][]string // directories by their last element
 	roots     []root              // module prefixes from manifests, the longest first
 	crates    map[string][]string // directories by the name that other code uses for them
 	libraries map[string]string   // the file of the library that a directory holds, from there
@@ -56,13 +58,20 @@ func (f found) none() bool {
 	return f.file == "" && f.folder == "" && f.many == nil && f.reason == ""
 }
 
-func newPaths(files []string, support map[string][]byte) *paths {
+func newPaths(files []string, support map[string][]byte, packages bool) *paths {
 	ps := &paths{files: map[string]bool{}, folders: map[string]bool{}, byBase: map[string][]string{}, crates: map[string][]string{}, libraries: map[string]string{}, packaging: map[string]bool{}, packages: map[string][]string{}, configs: map[string]config{}, mains: map[string]string{}}
+	if packages {
+		ps.byFolder = map[string][]string{}
+	}
 	for _, f := range files {
 		ps.files[f] = true
 		ps.byBase[path.Base(f)] = append(ps.byBase[path.Base(f)], f)
 		for dir := path.Dir(f); !ps.folders[dir]; dir = path.Dir(dir) {
 			ps.folders[dir] = true
+			if packages {
+				base := path.Base(dir)
+				ps.byFolder[base] = append(ps.byFolder[base], dir)
+			}
 		}
 	}
 	for name, data := range support {
@@ -239,10 +248,10 @@ func (ps *paths) dotted(rule language.ImportPath, from, text string) found {
 			if dir != own && slices.Contains(rule.Library.Modules, top) {
 				return found{reason: library}
 			}
-			if dir != own && got.reason == "" {
+			if dir != own {
 				got.assumed = dir
 			}
-			return got
+			return ps.alternatives(rule, from, own, parts, got)
 		}
 		if nested && ps.isPackage(rule, path.Join(dir, top)) {
 			return found{reason: missing}
@@ -251,7 +260,7 @@ func (ps *paths) dotted(rule language.ImportPath, from, text string) found {
 			break
 		}
 	}
-	got := ps.elsewhere(rule, own, parts)
+	got := ps.alternatives(rule, from, own, parts, found{})
 	if !got.none() && slices.Contains(rule.Library.Modules, top) {
 		return found{reason: library}
 	}
@@ -300,40 +309,83 @@ func (ps *paths) projectRoot(rule language.ImportPath, dir string) bool {
 	return ps.packaging[dir] || ps.files[path.Join(dir, "setup.py")] && !ps.isPackage(rule, dir)
 }
 
-// Packaging metadata makes a directory a candidate, even when it is
-// itself a package. It cannot establish the importer's search path.
-func (ps *paths) elsewhere(rule language.ImportPath, own, parts string) found {
-	got := ps.below(rule, parts)
-	all := got.many
-	if got.file != "" {
-		all = []string{got.file}
-	}
-	var fits []string
-	for _, f := range all {
-		if dir := ps.rootOf(rule, f, parts); ps.projectRoot(rule, dir) || !ps.isPackage(rule, dir) {
-			fits = append(fits, f)
+// packageRoots visits each possible parent of the first import segment once.
+// A directory and the module beside it share a root and have local precedence.
+func (ps *paths) packageRoots(rule language.ImportPath, top string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for _, dir := range ps.byFolder[top] {
+			if !yield(path.Dir(dir)) {
+				return
+			}
+		}
+		for _, suffix := range rule.Suffixes {
+			for _, file := range ps.byBase[top+suffix] {
+				if !ps.folders[strings.TrimSuffix(file, suffix)] && !yield(path.Dir(file)) {
+					return
+				}
+			}
 		}
 	}
-	if len(fits) != 1 {
-		return found{many: fits}
-	}
-	dir := ps.rootOf(rule, fits[0], parts)
-	around := path.Dir(dir)
-	beside := around == "." || own == around || strings.HasPrefix(own, around+"/")
-	if !beside && !ps.projectRoot(rule, dir) {
-		return found{many: fits}
-	}
-	return found{file: fits[0], assumed: dir}
 }
 
-// rootOf is the source root that makes a path name a file.
-func (ps *paths) rootOf(rule language.ImportPath, file, parts string) string {
-	for _, suffix := range rule.Suffixes {
-		if stem, ok := strings.CutSuffix(file, parts+suffix); ok {
-			return path.Clean(stem)
+// A regular package can hide another root's module even when the package
+// lacks that module. A namespace directory alone cannot.
+func (ps *paths) competing(rule language.ImportPath, dir, parts string) string {
+	for parts != "." && parts != "/" {
+		if file := ps.under(rule, dir, parts).file; file != "" {
+			return file
+		}
+		parts = path.Dir(parts)
+	}
+	return ""
+}
+
+// Only nearby roots can cast doubt on a local or ancestor match. With no
+// such match even a distant implementation can make a search ambiguous.
+func (ps *paths) alternatives(rule language.ImportPath, from, own, parts string, local found) found {
+	top, _, _ := strings.Cut(parts, "/")
+	chosen := own
+	if local.assumed != "" {
+		chosen = local.assumed
+	}
+	var fits []string
+	var searched string
+	for dir := range ps.packageRoots(rule, top) {
+		if dir == chosen || ps.isPackage(rule, dir) && !ps.projectRoot(rule, dir) {
+			continue
+		}
+		parent := path.Dir(dir)
+		near := own == parent || inside(own, parent)
+		var file string
+		switch {
+		case local.none():
+			file = ps.under(rule, dir, parts).file
+			if file != "" && (near || ps.projectRoot(rule, dir)) {
+				searched = dir
+			}
+		case near:
+			// A namespace portion cannot displace the importer's own package.
+			if inside(from, path.Join(own, top)) && ps.under(rule, dir, top).file == "" {
+				continue
+			}
+			file = ps.competing(rule, dir, parts)
+		}
+		if file != "" {
+			fits = append(fits, file)
 		}
 	}
-	return path.Dir(file)
+	if !local.none() {
+		if len(fits) == 0 {
+			return local
+		}
+		if local.file != "" {
+			fits = append(fits, local.file)
+		}
+	}
+	if len(fits) == 1 && searched != "" {
+		return found{file: fits[0], assumed: searched}
+	}
+	return found{many: fits}
 }
 
 // around lists the files that stand for the packages around a module. They run

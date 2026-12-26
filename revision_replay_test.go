@@ -27,8 +27,9 @@ func TestChangedResultConsumers(t *testing.T) {
 				}
 				files[dir+"prod.go"] = "package score\nfunc score(n int) int { return n+1 }\n"
 				files[dir+"prod_test.go"] = "package score\nimport \"testing\"\nfunc Test" + id + "(t *testing.T) {\n    x := score(1)\n" + pre + "    if !(x " + cond + ") { t.Fatal() }\n" + post + "}\n"
+				files[dir+"__init__.py"] = ""
 				files[dir+"prod.py"] = "def score(n):\n    return n+1\n"
-				files[dir+"test_score.py"] = "from prod import score\ndef test_" + strings.ToLower(id) + "():\n    x = score(1)\n" + pre + "    assert x " + cond + "\n" + post
+				files[dir+"test_score.py"] = "from .prod import score\ndef test_" + strings.ToLower(id) + "():\n    x = score(1)\n" + pre + "    assert x " + cond + "\n" + post
 			}
 		}
 	}
@@ -80,8 +81,9 @@ func TestChangedTextConsumers(t *testing.T) {
 			}
 			files[dir+"prod.go"] = "package demo\nfunc label(n int) string { return \"a\" }\n"
 			files[dir+"label_test.go"] = "package demo\nimport \"testing\"\nfunc " + goName + "(t *testing.T){\n    value := label(1)\n    _ = " + tc.goUse + "\n    if " + goCheck + " {t.Fatal()}\n}\n"
+			files[dir+"__init__.py"] = ""
 			files[dir+"prod.py"] = "def label(n):\n    return 'a'\n"
-			files[dir+"test_label.py"] = "from prod import label\ndef " + pyName + "():\n    value = label(1)\n    _ = " + tc.pyUse + "\n    assert " + pyCheck + "\n"
+			files[dir+"test_label.py"] = "from .prod import label\ndef " + pyName + "():\n    value = label(1)\n    _ = " + tc.pyUse + "\n    assert " + pyCheck + "\n"
 		}
 	}
 	r := scanRevisionExact(t, base, current, engine.Options{Base: "HEAD", Severity: "low"})
