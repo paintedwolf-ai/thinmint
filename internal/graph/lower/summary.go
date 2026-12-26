@@ -24,6 +24,7 @@ type summary struct {
 	never     bool    // it never completes, since a statement of it throws at its end
 	others    bool    // something besides its own statements may throw, or it may not end
 	defers    bool    // it holds code that runs when it ends
+	suspends  bool    // an await can interrupt the body
 	generates bool
 	several   bool               // multiple yield sites in this function
 	terminal  bool               // every yield ends its path
@@ -266,6 +267,8 @@ func (b *summarizer) visit(n syntax.Node) {
 		b.out.others = true
 	case syntax.Defer:
 		b.out.defers, b.out.others = true, true
+	case syntax.Await:
+		b.out.suspends = true
 	case syntax.Yield:
 		b.out.generates = true
 	case syntax.Exit:

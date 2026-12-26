@@ -581,6 +581,12 @@ func (t *trial) judge(v *graph.Value) {
 	if v == nil || !t.now.live() {
 		return
 	}
+	if t.Result == lifecycle.ResultSettles && t.about[v].eager {
+		v = t.about[v].later(t.Body)
+		if v == nil || !t.now.live() {
+			return
+		}
+	}
 	switch t.Result {
 	case lifecycle.ResultTruth:
 		c := t.newCheck(t.Body, "truthy", v)

@@ -205,6 +205,7 @@ type about struct {
 	written  bool          // the literal stands where the value is used, and no name leads to it
 	handed   bool          // a collection of literals, written as an argument: only the call has it
 	forwards bool          // requests elements of a source, not just its size
+	eager    bool          // the result of a call that has already run
 	iterated bool          // a loop requested elements of this deferred value
 	sides    []syntax.Node // the two operands of a comparison
 	anySize  bool          // whoever starts the test decides how many elements it has
@@ -223,7 +224,7 @@ type about struct {
 	address  *slot               // where a pointer leads
 	failure  *failure            // of a value that was thrown or can be
 	textOf   *graph.Value        // value converted by a built-in text constructor (e.g. str(e))
-	later    func() *graph.Value // the call that runs when it is awaited
+	later    observation // observe the pending result here
 	chain    checks.Chain        // what a check on it continues
 	subject  *graph.Value        // what that chain is about
 	verdict  *verdictOf          // how a comparison ended

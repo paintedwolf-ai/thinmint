@@ -1,0 +1,89 @@
+package lower
+
+import (
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+// An observation reads a pending value at an await or a runner boundary.
+type observation func(syntax.Node) *graph.Value
+
+// An eager async call runs immediately. A throw which escapes it rejects
+// the result instead of transferring control to the caller's handler.
+func (c call) eager(fn *closure, s *summary) *graph.Value {
+	run := func() *graph.Value {
+		if s.suspends {
+			fn.called = true
+			unresolved := c.unresolved("effects across an asynchronous suspension")
+			c.leaves(unresolved, fn.node, s, true)
+			return unresolved
+		}
+		if inTest, _ := c.TestCode(fn.node); inTest {
+			return c.enter(fn)
+		}
+		return c.through(fn, s, c.operationSite())
+	}
+	// An immediate await observes exits in the current handler, including
+	// implicit assertion failures with their original check identity.
+	if parent:=c.at.Parent(); parent.Valid() && parent.Kind() == syntax.Await {
+		return run()
+	}
+	base := c.fork()
+	before := len(c.test.Checks)
+	var result *graph.Value
+	// Conditional throws are observable even when the caller has no
+	// handler yet. Do not fold them into a test assertion.
+	out := c.watch(c.at, func() { result = run() })
+	returned := c.now.live()
+	var rejected *failure
+	var mixed bool
+	c.take(base, out, func(l *leaving) bool {
+		if l.by != byThrow || l.settled {
+			return false
+		}
+		mixed = mixed || l.exit.Check == nil
+		if rejected == nil {
+			cause := l.failure
+			rejected = &cause
+			rejected.value = l.value
+		} else {
+			*rejected = failure{unknown: true}
+		}
+		l.flow = c.catchWith(*l, yes, caught{pending: true})
+		return true
+	})
+	v := c.derived(c.at, "pending", result)
+	v.AlwaysTruthy = true
+	if inner := c.about[result]; rejected == nil && inner.eager {
+		c.about[v] = about{eager: true, later: inner.later}
+		return v
+	}
+	// The call ran. An unobserved failure need not fail the test.
+	owner, pending := c.maker, -1
+	if c.live() && (rejected != nil || len(c.test.Checks) != before) {
+		pending = len(owner.rejections)
+		owner.rejections = append(owner.rejections, &graph.Unknown{
+			Reason: "an asynchronous failure whose result may go unobserved", Site: c.span(c.at),
+			Extent: graph.CallExtent, Reach: []*graph.Value{v}, MayExit:true,
+		})
+	}
+	c.about[v] = about{eager: true, later: func(at syntax.Node) *graph.Value {
+		if pending >= 0 && c.live() && !c.conditional {
+			owner.rejections[pending] = nil
+		}
+		if rejected == nil {
+			return result
+		}
+		l := leaving{by: byThrow, failure: *rejected, value: rejected.value}
+		if !returned {
+			c.leave(l, at)
+			return nil
+		}
+		if mixed || c.watched > 0 {
+			c.unknown(unknown{reason: "a result that may reject", at: at, extent: graph.CallExtent, reach: []*graph.Value{v}, mayExit: true})
+		}
+		c.mayLeave(l, at, nil)
+		return result
+	}}
+	return v
+}
