@@ -774,9 +774,9 @@ importer does not see what they declare. `roots`
 names the directories that hold the packages of a project by convention of its tools,
 as `src` does in Python. The directory of the outermost package of a file is searched. A
 package in another directory is found too, and that the directory is searched is an
-assumption. It is none for a directory around the file whose `pyproject.toml`,
-`setup.cfg` or `setup.py` installs what is there, even if that directory is a package
-itself. `library` lists the modules that come with
+assumption. Python packaging metadata in `pyproject.toml`, `setup.cfg` or
+`setup.py` can identify another candidate root. It cannot establish that an
+importer searches it. Checks relying on that assumption cannot block a gate. `library` lists the modules that come with
 the language, and the version the list is from. The name of such a package is known.
 With `used`, an import that a file does not use is an error. So the name of a package
 outside the tree is among the names that nothing else in the file explains. If the

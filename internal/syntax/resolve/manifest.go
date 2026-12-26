@@ -4,6 +4,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
 // manifest reads the names that a file which is not source gives to modules.
@@ -20,9 +22,9 @@ func (ps *paths) manifest(name string, data []byte) {
 	case "go.mod":
 		ps.roots = append(ps.roots, goModules(dir, string(data))...)
 	case "pyproject.toml":
-		ps.installer(dir, data, "project", "build-system", "tool.poetry")
+		ps.installer(dir, data, true, "project", "build-system", "tool.poetry")
 	case "setup.cfg":
-		ps.installer(dir, data, "metadata", "options")
+		ps.installer(dir, data, false, "metadata", "options")
 	case "Cargo.toml":
 		if crate, library := crateName(string(data)); crate != "" {
 			ps.crates[crate] = append(ps.crates[crate], dir)
@@ -31,15 +33,16 @@ func (ps *paths) manifest(name string, data []byte) {
 	}
 }
 
-// installer notes that the packages in a directory are installed from there, if
-// its manifest has one of the sections that say so. One that only configures
-// tools says nothing of it.
-func (ps *paths) installer(dir string, data []byte, sections ...string) {
-	for line := range strings.Lines(string(data)) {
-		line, _, _ = strings.Cut(line, "#")
-		if line = strings.TrimSpace(line); strings.HasPrefix(line, "[") && slices.Contains(sections, strings.Trim(line, "[] ")) {
-			ps.installed[dir] = true
+// A file configuring tools alone does not identify a project root.
+func (ps *paths) installer(dir string, data []byte, toml bool, sections ...string) {
+	found := false
+	ok := syntax.ReadSettings(data, toml, func(s syntax.Setting) {
+		if h := s.Heading; h != "" && slices.Contains(sections, strings.TrimSpace(h[1:len(h)-1])) {
+			found = true
 		}
+	})
+	if ok && found {
+		ps.packaging[dir] = true
 	}
 }
 
