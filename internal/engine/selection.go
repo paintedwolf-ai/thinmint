@@ -110,7 +110,8 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) {
 		}
 		if n := len(excluded); n > 0 {
 			slices.Sort(excluded)
-			run.Warnings = append(run.Warnings, fmt.Sprintf("files with fewer tests discovered and no longer matched by runner file settings: %d (%s)", n, strings.Join(excluded[:min(n, 3)], ", ")))
+			run.FileSelectionWarning = fmt.Sprintf("files with fewer tests discovered and no longer matched by runner file settings: %d (%s)", n, strings.Join(excluded[:min(n, 3)], ", "))
+			run.Warnings = append(run.Warnings, run.FileSelectionWarning)
 		}
 	}
 	for _, u := range s.mayHoldTests(old) {
