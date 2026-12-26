@@ -307,12 +307,40 @@ func TestCompetingImportRoots(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			p := project(t, nil, map[string]string{
-				test:                    source,
+				test:                      source,
 				"checks/shop/__init__.py": "",
 				"checks/shop/prices.py":   "def rate(): return 1\n",
-				c.rival:                  "\ndef rate(): return 2\n",
+				c.rival:                   "\ndef rate(): return 2\n",
 			})
 			expect(t, p, test, []want{{"#1", "rate", c.want}, {"#2", "local", known}})
 		})
+	}
+}
+
+func TestUncertainImportCandidates(t *testing.T) {
+	t.Parallel()
+	const test = "apps/shop/tests/test_shop.py"
+	const other = "apps/core/lib/prices.py"
+	const local = "apps/shop/tests/prices.py"
+	const nearby = "apps/shop/lib/prices.py"
+	files := map[string]string{test: "import prices\n", other: ""}
+	resolve := func(want ...string) string {
+		t.Helper()
+		p := project(t, nil, files)
+		id := p.query().path(p.files[test], "prices")
+		if id.Outcome != Unknown || id.Reason == "" || len(id.Candidates) != len(want) {
+			t.Fatalf("want unresolved candidates %v, got %+v", want, id)
+		}
+		for _, file := range want {
+			if !slices.Contains(id.Candidates, p.files[file].root) {
+				t.Errorf("missing candidate %s", file)
+			}
+		}
+		return id.Reason
+	}
+	unproven := resolve(other)
+	files[local], files[nearby] = "", ""
+	if resolve(local, nearby) == unproven {
+		t.Error("a lone file outside the search roots and competing local files need distinct explanations")
 	}
 }
