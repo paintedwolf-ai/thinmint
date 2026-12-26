@@ -411,3 +411,48 @@ func TestNumericOperandsInChanges(t *testing.T) {
 		}
 	}
 }
+
+func TestConstantEvidenceFollowsOperator(t *testing.T) {
+	files := map[string]string{
+		"comparison_test.go": `package example
+import ("testing"; "github.com/stretchr/testify/require")
+func TestPlain(t *testing.T) { require.NotEqual(t, 1, 1.0) }
+func TestWords(t *testing.T) { require.NotEqual(t, 1, 1.0, "a or b") }
+func TestSymbols(t *testing.T) { require.NotEqual(t, 1, 1.0, "a || b") }
+func TestEqual(t *testing.T) { require.NotEqual(t, 1, 1, "a || b") }
+`,
+		"test_logic.py": `def test_plain():
+    assert False or True
+
+def test_wrapped():
+    assert (False or
+            True), "a and b"
+
+def test_computed():
+    assert False or False, "a || b"
+`,
+	}
+	report := scanRevisionExact(t, files, files, engine.Options{Severity: "low", Rules: []string{"T405"}, Workers: 1})
+	if len(report.Run.Errors) != 0 || report.Run.Tests != 7 || report.Run.Checks != 7 {
+		t.Fatalf("unexpected run %+v", report.Run)
+	}
+	want := map[string]string{
+		"TestPlain": "constant_condition", "TestWords": "constant_condition", "TestSymbols": "constant_condition",
+		"test_plain": "disjunction", "test_wrapped": "disjunction",
+	}
+	for _, g := range report.Groups {
+		cause, ok := want[g.Test]
+		if !ok || len(g.Findings) != 1 {
+			t.Errorf("unexpected findings for %s: %+v", g.Test, g.Findings)
+			continue
+		}
+		delete(want, g.Test)
+		f := g.Findings[0]
+		if f.AdviceVariant != cause || f.Witness == nil || f.Witness.Cause != cause {
+			t.Errorf("%s: want %s, got advice %q, witness %+v", g.Test, cause, f.AdviceVariant, f.Witness)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("missing findings for %v", want)
+	}
+}

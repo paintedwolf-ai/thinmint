@@ -63,6 +63,10 @@ func many[T any](a *arena, v []*T) []*node {
 	return out
 }
 
+func disjunctionOperator(op string) bool {
+	return op == "or" || op == "||"
+}
+
 // asksForOne says that a check holds if any one of several conditions holds:
 // a truthy disjunction (a || b) or a falsy conjunction (!(a && b)).
 func asksForOne(c *graph.Check) bool {
@@ -72,7 +76,7 @@ func asksForOne(c *graph.Check) bool {
 	op := c.Operands[0].Name
 	switch c.Kind {
 	case "truthy":
-		return op == "or" || op == "||"
+		return disjunctionOperator(op)
 	case "falsy":
 		return op == "and" || op == "&&"
 	}
