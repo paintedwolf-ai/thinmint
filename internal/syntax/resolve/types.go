@@ -44,7 +44,13 @@ func (q typing) established(n syntax.Node) Identity {
 	case syntax.Call:
 		return q.typeOfCall(f, n, 0)
 	case syntax.Literal:
-		return q.typeOfLiteral(f, kindsOfLiteral(n.Literal()))
+		l := n.Literal()
+		if l.Complete && l.Type != "" && len(f.rules.ValueTypes[l.Type]) > 0 {
+			if name := f.splitName(l.Type); len(name) >= 2 {
+				return f.outside(name).as(made)
+			}
+		}
+		return q.typeOfLiteral(f, kindsOfLiteral(l))
 	case syntax.Template:
 		if !n.One(syntax.PartTag).Valid() {
 			return q.typeOfLiteral(f, []string{"text"})
