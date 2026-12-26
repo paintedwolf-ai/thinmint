@@ -237,3 +237,27 @@ func TestIdentityFastPathMatchesColdQuery(t *testing.T) {
 		}
 	}
 }
+
+// Shared setup retains writes to imported state, while only local test
+// helpers contribute more declarations to visit.
+func TestSharedSetupWrites(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		file, code      string
+		external, local bool
+	}{
+		{"test_store.py", "import foreign\nstate = 0\ndef apply():\n    global state\n    foreign.count += 1\n    state = 1\n", true, true},
+		{"test_store.py", "import foreign\nstate = 0\ndef apply():\n    return foreign.count + state\n", false, false},
+		{"store_test.go", "package app\nvar state int\nfunc change() { state++ }\nfunc apply() { change() }", false, true},
+		{"store_test.go", "package app\nvar state int\nfunc change() { state++ }\nfunc apply() int { return state }", false, false},
+	} {
+		p := project(t, nil, map[string]string{tc.file: tc.code})
+		fn := fnNamed(t, p, tc.file, "apply")
+		writes, complete := p.TestWrites([]syntax.Node{fn})
+		external := writes[Binding{Module: "foreign", Name: "count"}]
+		local := writes[Binding{Scope: fn.Tree().Root(), Name: "state"}]
+		if !complete || external != tc.external || local != tc.local {
+			t.Errorf("writes %v, complete %v for %s", writes, complete, tc.code)
+		}
+	}
+}

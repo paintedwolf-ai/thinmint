@@ -490,6 +490,10 @@ func (p *Program) TestWrites(bodies []syntax.Node) (map[Binding]bool, bool) {
 			out[b] = true
 		}
 		for _, b := range t.Reads {
+			// An external read-modify-write has a binding but no local declaration.
+			if !b.Scope.Valid() {
+				continue
+			}
 			if b.Scope.Kind() != syntax.Module && b.Scope.Kind() != syntax.Class {
 				continue
 			}
