@@ -290,3 +290,29 @@ func TestVisible(t *testing.T) {
 		}
 	}
 }
+
+func TestCompetingImportRoots(t *testing.T) {
+	t.Parallel()
+	const test = "checks/shop/test_sale.py"
+	const source = "from shop.prices import rate\nfrom .prices import rate as local\nrate()  #1\nlocal()  #2\n"
+	const known = "prices.py:1 function"
+	for _, c := range []struct{ name, rival, want string }{
+		{"distant", "apps/other/shop/prices.py", known},
+		{"namespace only", "lib/shop/tax.py", known},
+		{"beside package", "checks/shop.py", known},
+		{"other module", "lib/shop/prices.py", "unknown"},
+		{"other package", "shop/prices/__init__.py", "unknown"},
+		{"package masks child", "lib/shop/__init__.py", "unknown"},
+		{"module masks child", "shop.py", "unknown"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := project(t, nil, map[string]string{
+				test:                    source,
+				"checks/shop/__init__.py": "",
+				"checks/shop/prices.py":   "def rate(): return 1\n",
+				c.rival:                  "\ndef rate(): return 2\n",
+			})
+			expect(t, p, test, []want{{"#1", "rate", c.want}, {"#2", "local", known}})
+		})
+	}
+}

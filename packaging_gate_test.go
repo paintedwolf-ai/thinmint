@@ -80,3 +80,32 @@ func TestReflexiveEqualityAcrossSourceRoots(t *testing.T) {
 		})
 	}
 }
+
+func TestOwnImportRootShadow(t *testing.T) {
+	const test = "tests/test_shop.py"
+	const source = "from shop.lib import rate\ndef test_rate():\n    value = rate()\n    assert value == value\n"
+	for _, tc := range []struct {
+		name  string
+		extra map[string]string
+		found bool
+	}{
+		{"sole module", nil, true},
+		{"regular package", map[string]string{"shop/__init__.py": "", "shop/lib.py": "def rate(): return float('nan')\n"}, false},
+		{"distinct package", map[string]string{"other/__init__.py": "", "other/lib.py": "def rate(): return float('nan')\n"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{test: source, "tests/shop/lib.py": "def rate(): return True\n"}
+			maps.Copy(files, tc.extra)
+			r := lossScan(t, nil, files)
+			found := false
+			for _, f := range findingsForTest(r, "test_rate") {
+				if f.Rule.ID == "T404" {
+					found = true
+				}
+			}
+			if found != tc.found {
+				t.Errorf("reflexive finding=%t, want %t", found, tc.found)
+			}
+		})
+	}
+}
