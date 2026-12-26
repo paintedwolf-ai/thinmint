@@ -559,8 +559,6 @@ func positiveConstantCause(c *graph.Check) (string, string) {
 			return "unawaited_call", "un-awaited coroutine, async result or generator is always truthy"
 		case op.Kind == "collection":
 			return "collection_literal", "non-empty collection literal is always truthy"
-		case op.Kind == "member" || op.Kind == "id":
-			return "method_reference", "function or method reference is always truthy"
 		default:
 			return "always_truthy", "operand is always truthy by construction"
 		}

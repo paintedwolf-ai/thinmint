@@ -269,7 +269,7 @@ rules:
     where:
       call: [check.positive_constant, item]
   witness: source_span
-  risk: The check succeeds on literals alone.
+  risk: The condition always passes, even when the behavior under test is wrong.
   advice: Replace the constant condition with a check on the computed result.
 `
 	rulesPath := filepath.Join(t.TempDir(), "gating.yaml")
@@ -555,7 +555,7 @@ rules:
     where:
       call: [check.positive_constant, item]
   witness: source_span
-  risk: The check succeeds on literals alone.
+  risk: The condition always passes, even when the behavior under test is wrong.
   advice: Replace the constant condition.
 `
 	rulesPath := filepath.Join(t.TempDir(), "gating.yaml")

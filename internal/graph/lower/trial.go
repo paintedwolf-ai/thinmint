@@ -173,7 +173,7 @@ func (t *trial) run() {
 	t.gate()
 	if n := len(t.Scopes); n > 0 && t.Scopes[n-1].Node.Kind() == syntax.Class {
 		t.self = t.made(t.Scopes[n-1].Node, "id")
-		t.self.AlwaysTruthy = true
+		t.self.AlwaysTruthy = t.objectAlwaysTruthy()
 		id := resolve.Identity{Outcome: resolve.Definite, Decl: t.Scopes[n-1].Node}
 		t.about[t.self] = about{instance: &id}
 	}
@@ -541,7 +541,7 @@ func (t *trial) supplied(in lifecycle.Input) *graph.Value {
 		v.Unknown = true
 		return v
 	}
-	v.AlwaysTruthy = !slices.Contains(t.rules.OperatorUser, "truth")
+	v.AlwaysTruthy = t.objectAlwaysTruthy()
 	v.TestingHandle = t.Handle(t.test.Lang, in.Provided)
 	t.about[v] = about{instance: &resolve.Identity{Outcome: resolve.External, Module: in.Provided}, perTest: !in.Shared, supplier: in.Supplier}
 	return v
