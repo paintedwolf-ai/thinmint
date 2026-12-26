@@ -57,6 +57,7 @@ func (b *branching) firstArm(arms []syntax.Node) {
 	entered := make([]flow, len(arms))
 	guards := make([]*graph.Value, len(arms))
 	certain := make([]bool, len(arms)) // no path goes on without the arm
+	// Validate before splitting. A certain early match can consume every path.
 	last := -1
 	for i, arm := range arms {
 		if !arm.One(syntax.PartTest).Valid() && !arm.One(syntax.PartPatterns).Valid() && leftOut(arm) && !arm.One(syntax.PartBuild).Valid() {
@@ -65,6 +66,10 @@ func (b *branching) firstArm(arms []syntax.Node) {
 				return
 			}
 			last = i
+		}
+	}
+	for i, arm := range arms {
+		if i == last {
 			continue
 		}
 		guards[i] = b.condition(arm)
