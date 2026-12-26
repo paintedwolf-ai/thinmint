@@ -147,6 +147,14 @@ func (r *reading) step(s checks.Step) *graph.Value {
 			r.valueOf(g.At)
 		}
 	}
+	if s.Row.Clears {
+		if on := r.receiver(s.At); on != nil {
+			if r.standing.cleared == nil {
+				r.standing.cleared = make(map[*graph.Value]boundary)
+			}
+			r.standing.cleared[on] = boundary{r.test, len(r.test.Operations)}
+		}
+	}
 	if ofDouble(s) {
 		return doubles{r}.step(s, operands)
 	}

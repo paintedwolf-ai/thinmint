@@ -53,7 +53,7 @@ func lacks(s checks.Step) []string {
 	out := unbuilt(reflect.ValueOf(s.Row).Elem(), slices.Clone(s.Unknown))
 	if !ofDouble(s) {
 		doubling := s.Row.Doubling
-		doubling.Clears = doubling.Clears && s.Row.Effect != "step" // no number of calls is in the facts
+		doubling.Clears = doubling.Clears && s.Row.Effect != "step"
 		out = named(reflect.ValueOf(doubling), out)
 		if s.Row.Gives != "" {
 			out = append(out, "gives")

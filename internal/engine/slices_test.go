@@ -128,3 +128,39 @@ def test_save(mocker):
 		})
 	}
 }
+
+func TestCallRecordReset(t *testing.T) {
+	for _, reset := range []string{"save.reset_mock()", "if flag: save.reset_mock()", "other.reset_mock()"} {
+		a, g := traceTest(t, "test_store.py", `from unittest.mock import Mock
+from remote import flag
+def test_store():
+    save, other = Mock(), Mock()
+    save(1)
+    `+reset+`
+    save(2)
+    assert save.call_count == 1
+`)
+		if len(g.Checks) != 1 {
+			t.Fatalf("%s: got %d checks", reset, len(g.Checks))
+		}
+		n := 0
+		for _, op := range g.Operations {
+			if op.Name != "save" {
+				continue
+			}
+			want := query.True
+			if n == 0 && reset != "other.reset_mock()" {
+				want = query.Unknown
+			}
+			got := a.depends(g.Checks[0].Operands[0], op.Results[0])
+			linked := len(a.insights(g)[op].observations) > 0
+			if got != want || linked != (want == query.True) {
+				t.Errorf("%s: call %d dependency=%v linked=%t, want %v", reset, n, got, linked, want)
+			}
+			n++
+		}
+		if n != 2 {
+			t.Errorf("%s: got %d calls", reset, n)
+		}
+	}
+}
