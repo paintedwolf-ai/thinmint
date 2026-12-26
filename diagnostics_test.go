@@ -118,3 +118,38 @@ func TestDiagnosticTracingCountsChecksOnceAcrossOperations(t *testing.T) {
 		})
 	}
 }
+
+func TestDiagnosticsAttributeSharedObservationsToCheckingSubtest(t *testing.T) {
+	// Both subtests check the parent's result at the same helper span.
+	report := scanAllRules(t, map[string]string{
+		"score.go": "package score\nfunc Score(n int) int { return n + 1 }",
+		"score_test.go": `package score
+import "testing"
+func verify(t *testing.T, got int) {
+ if got != 3 { t.Error(got) }
+}
+func TestScore(t *testing.T) {
+ got := Score(2)
+ t.Run("first", func(t *testing.T) { verify(t, got) })
+ t.Run("second", func(t *testing.T) { verify(t, got) })
+}`,
+	})
+	b := report.Breakdown()
+	row := b.Languages["go"]["testing"]
+	if row == nil || row.Checks != 2 || row.TracedChecks != 2 {
+		t.Fatalf("shared result counts %+v, observations %+v", row, b.Observations)
+	}
+	owners := map[string]int{}
+	for _, link := range b.Observations {
+		if link.Check == nil {
+			continue
+		}
+		if link.Operation.Line != 7 || link.Check.Line != 4 || link.Kind != "equality" {
+			t.Fatalf("unexpected observation %+v", link)
+		}
+		owners[link.Test]++
+	}
+	if len(owners) != 2 || owners["TestScore/first"] != 1 || owners["TestScore/second"] != 1 {
+		t.Fatalf("checks attributed to %v", owners)
+	}
+}

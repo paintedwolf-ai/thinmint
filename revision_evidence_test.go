@@ -312,3 +312,40 @@ func TestRevisionCompleteLoss(t *testing.T) {
 		t.Errorf("missing %v", want)
 	}
 }
+
+func TestRemovalAfterProviderHandoff(t *testing.T) {
+	bin := buildThinmintBinary(t)
+	for _, tc := range []struct {
+		name, handoff string
+		exit          int
+	}{
+		{"alternate", "    if flag:\n        yield 1\n        return\n    yield 2", 1},
+		{"missing", "    if stop:\n        return\n    if flag:\n        yield 1\n        return\n    yield 2", 0},
+		{"repeated", "    yield 1\n    yield 2", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source := `import pytest
+from vendor import flag, stop
+from lib import bump
+
+@pytest.fixture(autouse=True)
+def prepare():
+` + tc.handoff + `
+
+def test_result():
+    assert bump(1) == 2
+`
+			dir := initGitFixture(t, map[string]string{
+				"lib.py":         "def bump(n): return n + 1\n",
+				"test_result.py": source + "    assert bump(2) == 3\n",
+				"policy.yaml":    removedCheckPolicy,
+			})
+			writeGateFiles(t, dir, map[string]string{"test_result.py": source})
+			exit, out, err := runBinary(t, bin, dir, "scan", "--changed", "HEAD", "--gate", "--rules-file", "policy.yaml", "--format", "json")
+			r := decodeGateReport(t, out)
+			if exit != tc.exit || len(findingIDs(&r, "LOST")) != tc.exit || r.Run.Unresolved != 1-tc.exit {
+				t.Fatalf("gate %d (%s): %+v", exit, err, r)
+			}
+		})
+	}
+}
