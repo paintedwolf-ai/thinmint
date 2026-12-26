@@ -1,4 +1,4 @@
-# Ruby, tree-sitter-ruby v0.23.1. rb.md holds the reasons and the results.
+# Ruby, tree-sitter-ruby v0.23.1.
 grammar: ruby
 reserved: [_, __ENCODING__, __FILE__, __LINE__]
 # Words that only introduce a construct whose entry says what it is.

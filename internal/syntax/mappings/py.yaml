@@ -1,4 +1,4 @@
-# Python, tree-sitter-python v0.25.0. py.md holds the reasons and the results.
+# Python, tree-sitter-python v0.25.0.
 grammar: python
 reserved: [_]
 # Words that only introduce a construct whose entry says what it is.
