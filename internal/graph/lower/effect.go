@@ -191,6 +191,11 @@ func (w spread) runsLater(fn *closure, by *graph.Value) []*graph.Value {
 		return nil
 	}
 	var out []*graph.Value
+	// A bound pointer method can change the live receiver just as a
+	// closure can change a variable it captured.
+	if fn.self != nil && pointerReceiver(fn.node) {
+		out = append(out, fn.self)
+	}
 	touch := w.Touches(fn.node)
 	for _, b := range slices.Concat(touch.Captures, touch.Reads) {
 		if s := w.slotFrom(fn.up, b); s != nil {

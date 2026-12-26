@@ -383,3 +383,56 @@ def test_read():
 		})
 	}
 }
+
+func TestRecordFieldInputs(t *testing.T) {
+	const prefix = `package sample
+import ("testing"; "github.com/stretchr/testify/assert")
+type Pair struct { Left, Right int }
+type Outer struct { *Pair; Extra int }
+func (p *Pair) Copy(){ p.Right=p.Left }
+func (p Pair) CopyLocal(){ p.Right=p.Left }
+func load() int { return 7 }
+func pair() *Pair { return &Pair{} }
+func TestState(t *testing.T) {
+`
+	for _, tc := range []struct {
+		setup, field, producer string
+		want                   query.Truth
+	}{
+		{"p:=&Pair{}; p.Left=load()", "p.Left", "load", query.True},
+		{"p:=&Pair{}; p.Left=load()", "p.Right", "load", query.False},
+		{"p:=&Pair{Left:load()}; saved:=p.Left; p.Left=3", "saved", "load", query.True},
+		{"p:=&Pair{Left:load()}; p.Left=3", "p.Left", "load", query.False},
+		{"p:=&Pair{Left:load()}; p.Right=p.Left+1", "p.Right", "load", query.True},
+		{"p:=&Outer{Pair:pair()}", "p.Left", "pair", query.True},
+		{"p:=&Outer{Pair:pair()}", "p.Extra", "pair", query.False},
+		{"p:=&Pair{}; p.Left=load(); dst:=&p.Right; *dst=p.Left", "p.Right", "load", query.Unknown},
+		{"p:=&Pair{}; dst:=&p.Right; p.Left=load(); *dst=p.Left", "p.Right", "load", query.Unknown},
+		{"p:=&Pair{}; copy:=p.Copy; p.Left=load(); copy()", "p.Right", "load", query.True},
+		{"p:=&Pair{}; copy:=p.CopyLocal; p.Left=load(); copy()", "p.Right", "load", query.False},
+		{"p:=&Pair{}; install(p.Copy); p.Left=load(); fire()", "p.Right", "load", query.Unknown},
+		{"p:=&Pair{}; install(p.Copy); p.Left=load(); fire()", "p.Left", "load", query.True},
+		{"p:=&Pair{}; install(p.CopyLocal); p.Left=load(); fire()", "p.Right", "load", query.False},
+	} {
+		t.Run(tc.setup+" "+tc.field, func(t *testing.T) {
+			a, g := traceTest(t, "state_test.go", prefix+tc.setup+"\nassert.Equal(t, 7, "+tc.field+")\n}\n")
+			c := g.Checks[0]
+			for _, op := range g.Operations {
+				if op.Name != tc.producer {
+					continue
+				}
+				value := c.Operands[0]
+				if got := a.depends(value, op.Results[0]); got != tc.want {
+					t.Errorf("dependency = %s, want %s", got, tc.want)
+				}
+				checked := slices.Contains(a.wrap(g).Fields["checked_operations"].([]*node), a.wrap(op))
+				observed := slices.ContainsFunc(a.insights(g)[op].observations, func(o *constraintObservation) bool { return o.check == c && !o.uncertain })
+				if checked != (tc.want == query.True) || observed != (tc.want == query.True) {
+					t.Errorf("checked=%t observed=%t, want %s", checked, observed, tc.want)
+				}
+				return
+			}
+			t.Fatalf("missing producer %s", tc.producer)
+		})
+	}
+}
