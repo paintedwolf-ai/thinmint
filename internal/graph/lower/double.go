@@ -14,6 +14,7 @@ import (
 // stands there, whoever reads the binding gets its value.
 type double struct {
 	made   *graph.Operation // the call that made it
+	start  boundary         // the first installation
 	at     *slot            // the binding, or nil for a double that replaces nothing
 	value  *graph.Value     // what stands there
 	first  *graph.Value     // what stood there when it was made
@@ -25,10 +26,18 @@ type double struct {
 	within []*double // those
 }
 
+// A boundary counts operations in a single test, independent of source order.
+type boundary struct {
+	test *graph.Test
+	at   int
+}
+
 // standing knows the doubles of a test and the bindings they were put in.
 type standing struct {
-	in    map[*slot][]*double
-	begun []*double
+	in      map[*slot][]*double
+	begun   []*double
+	calls   map[*graph.Operation]*graph.Value // the double that answered
+	cleared map[*graph.Value]boundary
 
 	expected []*expectation
 	promises map[*graph.Value]verdict // whether each call of a double gives a promise
@@ -257,6 +266,7 @@ func (w stage) begin(d *double) {
 	w.set(d.before, w.now.env.get(d.at))
 	if !slices.Contains(w.standing.in[d.at], d) {
 		w.stands(d)
+		d.start = boundary{w.test, len(w.test.Operations)}
 		w.standing.begun = append(w.standing.begun, d)
 	}
 	w.set(d.at, d.value)
