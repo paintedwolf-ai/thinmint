@@ -13,6 +13,7 @@ import (
 // options is what a configuration file says, by section and name with a dot
 // between them.
 type options struct {
+	toml     bool
 	values   map[string]option
 	sections []string
 }
@@ -23,19 +24,20 @@ type option struct {
 }
 
 var (
-	heading  = regexp.MustCompile(`^\[+([^\[\]]+)\]+\s*(?:[#;].*)?$`)
-	tomlText = regexp.MustCompile(`^(?:"([^"\\]*)"|'([^']*)')\s*(?:#.*)?$`)
-	remark   = regexp.MustCompile(`(?:^|\s)[#;].*$`)
-	quotes   = strings.NewReplacer(`"`, "", `'`, "", " ", "")
+	heading        = regexp.MustCompile(`^\[+([^\[\]]+)\]+\s*(?:[#;].*)?$`)
+	tomlAssignment = regexp.MustCompile(`^(?:[^="'#]|"(?:[^"\\]|\\.)*"|'[^']*')+=`)
+	tomlText       = regexp.MustCompile(`^(?:"([^"\\]*)"|'([^']*)')\s*(?:#.*)?$`)
+	remark         = regexp.MustCompile(`(?:^|\s)[#;].*$`)
+	quotes         = strings.NewReplacer(`"`, "", `'`, "", " ", "")
 )
 
 // readOptions reads a TOML or INI file. It is false if a line fits neither form.
 func readOptions(name string, data []byte) (options, bool) {
-	out := options{values: map[string]option{}}
+	out := options{values: map[string]option{}, toml: path.Ext(name) == ".toml"}
 	if !utf8.Valid(data) {
 		return out, false
 	}
-	toml, section, last := path.Ext(name) == ".toml", "", ""
+	toml, section, last := out.toml, "", ""
 	for _, line := range strings.Split(strings.TrimPrefix(string(data), "\ufeff"), "\n") {
 		text := strings.TrimSpace(line)
 		if last != "" && continues(out.values[last].text, line, toml) {
@@ -54,7 +56,10 @@ func readOptions(name string, data []byte) (options, bool) {
 			continue
 		}
 		at := strings.IndexByte(text, '=')
-		if colon := strings.IndexByte(text, ':'); !toml && colon >= 0 && (at < 0 || colon < at) {
+		if toml {
+			// A quoted key may contain '=', and values may have more.
+			at = len(tomlAssignment.FindString(text)) - 1
+		} else if colon := strings.IndexByte(text, ':'); colon >= 0 && (at < 0 || colon < at) {
 			at = colon
 		}
 		if at <= 0 {
@@ -174,15 +179,11 @@ func (p *project) givenIn(dir string, files []frameworks.SettingsFile, by map[st
 func (p *project) settingsIn(dir string, files []frameworks.SettingsFile) (set options, sections []string, counts bool) {
 	for _, f := range files {
 		name := path.Join(dir, f.File)
-		data, ok := p.scan.support[name]
+		set, ok := p.scan.settings[name]
 		if !ok {
 			continue
 		}
-		if data == nil {
-			return options{}, nil, true
-		}
-		set, ok := readOptions(name, data)
-		if !ok {
+		if set.values == nil {
 			return options{}, nil, true
 		}
 		if !f.Needed || slices.ContainsFunc(f.Sections, set.has) {
@@ -196,11 +197,9 @@ func (p *project) settingsIn(dir string, files []frameworks.SettingsFile) (set o
 // understood. What they may set stays unknown.
 func (s *Scan) UnreadSettings() []string {
 	var out []string
-	for name, data := range s.support {
-		if data != nil && s.set.Configures(name) {
-			if _, ok := readOptions(name, data); !ok {
-				out = append(out, name)
-			}
+	for name, set := range s.settings {
+		if set.values == nil && s.support[name] != nil {
+			out = append(out, name)
 		}
 	}
 	slices.Sort(out)

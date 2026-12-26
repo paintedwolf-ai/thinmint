@@ -64,7 +64,8 @@ func (s *Scan) testCode(n syntax.Node) (is, known bool) {
 	open := slices.ContainsFunc(f.open, func(u Unclassified) bool {
 		return u.Missing.Outcome == resolve.Unknown && !onlyInTests(u.Declaration)
 	})
-	return false, !open && len(t.Losses()) == 0
+	// No registration settled the role of a possible runner helper.
+	return false, !f.selected && !open && len(t.Losses()) == 0
 }
 
 func within(n, outer syntax.Node) bool {
@@ -145,19 +146,35 @@ func (e *engine) prepares(t *syntax.Tree) []syntax.Node {
 	return out
 }
 
-// namedForTests reports whether a runner reads a file because of its name.
-func (e *reader) namedForTests(t *syntax.Tree) bool {
-	if slices.ContainsFunc(e.provisions(t.Surface().Name), func(p provision) bool {
-		return p.row.Convention != nil && p.row.Convention.Files != nil && inFiles(t.Path(), p.row.Convention.Files)
-	}) {
-		return true
-	}
-	for _, tbl := range e.Set.Tables() {
-		if slices.Contains(tbl.Surfaces, t.Surface().Name) && tbl.Marks != nil && len(tbl.Marks.Files) > 0 && inFiles(t.Path(), tbl.Marks.Files) {
-			return true
+// FileConvention separates configurable collection from other reasons to
+// read a file. An uncertain pattern may leave a file neither selected nor excluded.
+func (s *Scan) FileConvention(t *syntax.Tree) (selected, excluded bool) {
+	f := s.file(t)
+	return f.selected, f.excluded
+}
+
+func (e *reader) classifyPath(t *syntax.Tree, f *file) {
+	var configured, possible bool
+	for _, p := range e.provisions(t.Surface().Name) {
+		c := p.row.Convention
+		if c == nil || c.Files == nil {
+			continue
+		}
+		match, known := e.project.candidate(t.Path(), p)
+		f.named = f.named || match && known
+		if c.FileOption != "" {
+			configured = true
+			possible = possible || match || !known
+			f.selected = f.selected || match
 		}
 	}
-	return false
+	f.excluded = configured && !possible
+	for _, tbl := range e.Set.Tables() {
+		if slices.Contains(tbl.Surfaces, t.Surface().Name) && tbl.Marks != nil && len(tbl.Marks.Files) > 0 && inFiles(t.Path(), tbl.Marks.Files) {
+			f.named = true
+			return
+		}
+	}
 }
 
 // Setting is an option in a configuration file that changes which declarations

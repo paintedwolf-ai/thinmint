@@ -98,6 +98,21 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) {
 			addUnanalyzed(Unanalyzed{Path: path, Reason: s.unparsed[path]})
 		}
 	}
+	// A loss of discovery affects coverage even for a direct-only scan.
+	// A concurrent source edit can also change the number of tests.
+	if old != nil {
+		var excluded []string
+		for path := range s.selected {
+			before, after := old.code[path], s.code[path]
+			if before.LostFileMatch(after) {
+				excluded = append(excluded, path)
+			}
+		}
+		if n := len(excluded); n > 0 {
+			slices.Sort(excluded)
+			run.Warnings = append(run.Warnings, fmt.Sprintf("files with fewer tests discovered and no longer matched by runner file settings: %d (%s)", n, strings.Join(excluded[:min(n, 3)], ", ")))
+		}
+	}
 	for _, u := range s.mayHoldTests(old) {
 		switch {
 		case seen[u.Path]:

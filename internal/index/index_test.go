@@ -362,3 +362,37 @@ func TestShop(t *testing.T) {
 		}
 	}
 }
+
+func TestConfiguredHelperRole(t *testing.T) {
+	const helper = "test_support.py"
+	const client = "test_client.py"
+	for _, tc := range []struct {
+		name, patterns, extra string
+		production, uncertain bool
+	}{
+		{"test file", "test_*.py", "", false, false},
+		{"production file", "test_client.py", "", true, false},
+		{"possible helper", "test_client.py [ab].py", "", false, true},
+		{"has a registration", "test_client.py [ab].py", "\ndef test_probe():\n    assert label() == 'blue'\n", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := revision(t, files{
+				"pytest.ini": "[pytest]\npython_files = " + tc.patterns + "\n",
+				helper:       "def label():\n    return 'blue'\n" + tc.extra,
+				client:       "from test_support import label\ndef test_color():\n    assert label() == 'blue'\n",
+			}, nil, nil).Open()
+			if c := r.Code(helper, true); !c.Known || c.Why != "" || (c.Discovered > 0) != (tc.extra != "") {
+				t.Fatalf("helper discovery: %+v", c)
+			}
+			tests := r.Tests(client)
+			if len(tests) != 1 || len(tests[0].Checks) != 1 {
+				t.Fatalf("expected the caller's assertion: %+v", tests)
+			}
+			if !slices.ContainsFunc(tests[0].Operations, func(op *graph.Operation) bool {
+				return op.Summary != nil && op.Summary.Path == helper && op.Production == tc.production && op.MayBeProduction == tc.uncertain
+			}) {
+				t.Errorf("expected production %t, uncertain %t for call into %s", tc.production, tc.uncertain, helper)
+			}
+		})
+	}
+}

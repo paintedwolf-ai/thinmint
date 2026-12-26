@@ -140,6 +140,10 @@ func (e *reader) roles(n syntax.Node, s *scope) []role {
 		if r.row.Convention == nil || !e.conforms(n, s, r, bases) {
 			continue
 		}
+		match, known := e.project.candidate(n.Tree().Path(), r)
+		if !match {
+			continue
+		}
 		made := e.roleOf(r.Match, n, e.evidence(n, s, r, bases))
 		if name := r.row.Convention.Escape; name != "" {
 			prints, holds := escapes[name](n)
@@ -148,7 +152,7 @@ func (e *reader) roles(n syntax.Node, s *scope) []role {
 			}
 			made.prints, made.unproven = prints, holds == unsettled
 		}
-		made.unproven = made.unproven || made.unknownField("modifiers")
+		made.unproven = !known || made.unproven || made.unknownField("modifiers")
 		if len(bases) > 0 {
 			bound = append(bound, made)
 		} else {
@@ -292,12 +296,11 @@ func (e *reader) evidence(n syntax.Node, s *scope, r provision, bases []string) 
 	return resolve.Identity{}
 }
 
-// conforms reports whether a declaration meets every part of a convention.
+// conforms reports whether the declaration itself meets the convention.
 func (e *reader) conforms(n syntax.Node, s *scope, r provision, bases []string) bool {
 	c := r.row.Convention
-	return c.Fits(r.origin.Name, declaredName(n)) && standsAs(n, s, r, bases) && inFiles(n.Tree().Path(), c.Files) &&
-		(c.Parameter == "" || e.takesOnly(n, c.Parameter)) &&
-		!slices.ContainsFunc(n.All(syntax.PartMembers), func(m syntax.Node) bool { return slices.Contains(c.Without, m.Name()) })
+	return c.Fits(r.origin.Name, declaredName(n)) && standsAs(n, s, r, bases) &&
+		(c.Parameter == "" || e.takesOnly(n, c.Parameter))
 }
 
 func declaredName(n syntax.Node) string {
@@ -316,7 +319,11 @@ func standsAs(n syntax.Node, s *scope, r provision, bases []string) bool {
 	if in := enclosing(n); !in.Valid() || in.Kind() != syntax.Module && in.Kind() != syntax.Class || inFunctionBody(n) {
 		return false // no runner sees what a function declares inside
 	}
-	switch r.row.Convention.Kind {
+	c := r.row.Convention
+	if slices.ContainsFunc(n.All(syntax.PartMembers), func(m syntax.Node) bool { return slices.Contains(c.Without, m.Name()) }) {
+		return false
+	}
+	switch c.Kind {
 	case "class":
 		return n.Kind() == syntax.Class && (len(bases) == 0 || s.derives(bases))
 	case "field":

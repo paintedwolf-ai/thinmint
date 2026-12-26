@@ -20,6 +20,7 @@ type project struct {
 	text     func(syntax.Node) (string, bool) // the constant text of an expression
 	reads    map[reading]markReads
 	declared map[declaring][]string
+	matches  map[fileRule]answer
 }
 
 // reading is a directory whose tests share what the runner's settings select.

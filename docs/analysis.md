@@ -79,15 +79,19 @@ A path that neither exists nor is tracked, or that lies outside the repository, 
 
 ### Selected declarations
 
-[Selection](../internal/engine/scan.go) assigns one reason per declaration in the order below. With a base revision, `--direct` keeps only added and modified declarations and warns about ambiguous ones it leaves out.
+Pytest's `python_files` replaces the default filename patterns for functions and classes. A relative pattern containing a slash matches a path suffix. Other patterns match basenames. Use plain whitespace-separated words or a TOML string list. The matcher handles up to 128 patterns of up to 512 bytes each, using ASCII letters, digits, `_`, `-`, `.`, `/`, `*` and `?`. One matching pattern suffices if the word boundaries are clear. When selection is uncertain, thinmint keeps default candidates unresolved and reports other possible tests. Naming a file on the command line narrows the report without overriding discovery.
+
+With `--changed`, thinmint warns when all configurable filename patterns exclude a previously selected file and fewer tests are discovered there. This coverage warning also appears under `--direct`, which still excludes dependency-only findings. An edit to the file itself can also explain a drop. A loss for one runner alone can go unreported if another configurable pattern still matches or the test count stays the same. Independent registration, such as unittest discovery, still allows a warning when the count drops. If possible tests remain but the whole request has no readable test files, the gate still reports incomplete analysis. An unresolved declaration in the base file, such as a class with an external parent, can make newly collected tests in the same file ambiguous for gating.
+
+[Selection](../internal/engine/scan.go) assigns one reason per declaration in the order below. With a base revision, `--direct` keeps only added and modified declarations and warns about ambiguous ones it leaves out in edited files. It skips unchanged files even when new runner settings could add tests.
 
 | Reason | Selection |
 | --- | --- |
 | moved | A unique, byte-identical whole file moved and its original path disappeared, or two files exchanged contents. An unchanged declaration that moved to another class or suite in its file also counts. |
 | modified | A paired declaration changed bytes or skip state. Python decorators participate. Formatting edits inside a declaration count. |
-| ambiguous | Duplicate names, ambiguous file moves, a same-named test in a deleted file or parse loss prevent reliable pairing of an unmatched declaration. |
+| ambiguous | Duplicate names, ambiguous file moves, a same-named test in a deleted file, parse loss or uncertain base file selection prevent reliable pairing of an unmatched declaration. |
 | added | No corresponding base declaration was identified. A rename can appear as an addition. |
-| dependency | A recognized dependency changed on either side. Resolution is file-level, so this is a review lead. |
+| dependency | A recognized dependency changed, including runner settings that newly select an unchanged file. Resolution is file-level, so this is a review lead. |
 | file-only | Shared file context such as imports, fixtures or surrounding setup changed, or an unreadable file makes exclusion unsafe. |
 
 [Parse loss](diagnostics.md) on either side prevents pairing. Simple line shifts and edits confined to siblings usually drop out. Nested tests can share setup, and editing a nested test can change its enclosing declaration. Added or ambiguous tests cannot establish weakening. Deleted tests have no current declaration.
