@@ -52,7 +52,7 @@ type decl struct {
 
 func (d *decl) binding(rules *language.Rules) Binding {
 	home := d.home
-	if rules.ScopeRedeclares == language.New && d.from.Kind() == syntax.Binding {
+	if rules.ScopeRedeclares == language.New && (d.from.Kind() == syntax.Binding || d.from.Has(syntax.IsBindsAfter)) {
 		home = d.from
 	}
 	return Binding{Scope: home, Name: d.name}
@@ -228,7 +228,12 @@ func (w walker) visit(n syntax.Node, at place) {
 		w.targets(n.One(syntax.PartTarget), &decl{from: n, home: w.home("", inner), typ: only(n.All(syntax.PartTypes))})
 		w.children(n, inner)
 	case syntax.Conversion:
-		w.targets(n.One(syntax.PartPattern), &decl{from: n, home: w.home("", at), compares: true})
+		from := n
+		// A fresh binding after the branch cannot be read by its initializer or its alternative.
+		if arm := n.Parent(); w.rules.ScopeRedeclares == language.New && arm.Valid() && arm.Kind() == syntax.Arm && arm.Parent().Has(syntax.IsBindsAfter) {
+			from = arm.Parent()
+		}
+		w.targets(n.One(syntax.PartPattern), &decl{from: from, home: w.home("", at), compares: true})
 		w.children(n, at)
 	case syntax.Name:
 		if w.reopens() && w.rules.MemberCalls[n.Name()] == language.Both && at.function.Kind() == syntax.Class && n.Parent().Kind() != syntax.Call {
