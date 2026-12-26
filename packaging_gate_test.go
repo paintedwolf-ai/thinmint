@@ -96,13 +96,7 @@ func TestOwnImportRootShadow(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			files := map[string]string{test: source, "tests/shop/lib.py": "def rate(): return True\n"}
 			maps.Copy(files, tc.extra)
-			r := lossScan(t, nil, files)
-			found := false
-			for _, f := range findingsForTest(r, "test_rate") {
-				if f.Rule.ID == "T404" {
-					found = true
-				}
-			}
+			found := hasRule(lossScan(t, nil, files), "T404")
 			if found != tc.found {
 				t.Errorf("reflexive finding=%t, want %t", found, tc.found)
 			}
