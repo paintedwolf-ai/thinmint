@@ -209,6 +209,9 @@ func (c *call) bindReceiver(callee syntax.Node, fn *closure) *closure {
 			c.unknown(unknown{reason: "the receiver of a method that can write", at: c.at, extent: graph.DeclarationExtent})
 		}
 	}
+	if fn.self != nil && c.about[fn.self].address != nil {
+		c.receiver = c.pointee(fn.self)
+	}
 	if c.receiver == nil || c.receiver.Kind != "type" {
 		return fn
 	}
@@ -306,6 +309,14 @@ func (c call) needsMembers(s *summary) bool {
 	if c.receiver == nil || !slices.ContainsFunc(s.changes, func(m changing) bool { return m.of == itself }) {
 		return false
 	}
+	// Renewed literals hold their fields in slots.
+	if c.about[c.receiver].storage != noStorage {
+		for _, slot := range c.byObject[c.receiver] {
+			if v := c.now.env.kept(slot); v != nil && c.sharedInput(v, false) {
+				return true
+			}
+		}
+	}
 	for _, v := range c.receiver.Args {
 		if v != nil && v.Kind == pairKind && len(v.Args) == 1 {
 			v = v.Args[0]
@@ -319,11 +330,11 @@ func (c call) needsMembers(s *summary) bool {
 
 // A temporary container can still hold a caller's mutable collection.
 func (c call) sharedInput(v *graph.Value, expanded bool) bool {
-	if v == nil || v.Kind != collectionKind || c.copied(v) {
+	if c.referenceCollection(v) == no {
 		return false
 	}
 	shared := func(x *graph.Value) bool {
-		return x != nil && x.Kind == collectionKind && x.Name != "tuple" && !c.copied(x) && c.held(c.now.env, x)
+		return c.referenceCollection(x) != no && x.Name != "tuple" && c.held(c.now.env, x)
 	}
 	return !expanded && shared(v) || slices.ContainsFunc((spread{&c.state}).inside([]*graph.Value{v}), shared)
 }

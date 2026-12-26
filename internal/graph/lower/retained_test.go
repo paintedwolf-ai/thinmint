@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -105,6 +106,226 @@ func TestCollectionInsideTemporaryArgument(t *testing.T) {
 			body := "items = [0]\nshelf = Shelf(" + tc.arg + ")\nshelf.alter()\nif items[0] == 0:\n    return"
 			if got := returned(testOf(t, "py", body, py)); got != tc.want {
 				t.Errorf("argument %s returns %s, want %s", tc.arg, got, tc.want)
+			}
+		}
+	}
+}
+
+func TestScalarStores(t *testing.T) {
+	for path, files := range map[string]map[string]string{
+		"slot_test.go": {
+			"slot.go": `package slot
+type Box struct { items []int }
+func New(items []int) *Box { return &Box{items:items} }
+func (b *Box) Set(n int) { b.items[0]=n }`,
+			"slot_test.go": `package slot
+import "testing"
+func TestSet(t *testing.T){
+ data:=[]int{0}
+ box:=New(data)
+ n:=5
+ box.Set(n)
+ if data[0]!=n { t.Error() }
+ previous:=data[0]
+ if data[0]!=previous { t.Error() }
+ box.Set(n)
+ if data[0]!=previous { t.Error() }
+ data[0]=n
+ if data[0]!=n { t.Error() }
+}`,
+		},
+		"test_box.py": {
+			"box.py": `class Box:
+    def __init__(self, label, items):
+        self.label = label
+        self.items = items
+`,
+			"test_box.py": `from box import Box
+
+def test_label():
+    label = 'blue'
+    items = [1]
+    box = Box(label, items)
+    assert box.label == label
+    previous = box.label
+    assert box.label == previous
+    other = Box(label, items)
+    assert other.label == previous
+    box.label = label
+    assert box.label == label
+`,
+		},
+	} {
+		t.Run(path, func(t *testing.T) {
+			test := lowerFiles(t, files, path)
+			if len(test.Checks) != 4 {
+				t.Fatalf("checks: %+v", test.Checks)
+			}
+			for i, c := range test.Checks {
+				if len(c.Operands) != 2 {
+					t.Fatalf("check %d: %+v", i, c)
+				}
+				got, want := c.Operands[0], c.Operands[1]
+				switch i {
+				case 0: // production wrote the input
+					if got == want || got.Unknown || got.Type != want.Type || !slices.Contains(got.Deps, want) {
+						t.Errorf("stored value %+v, input %p", got, want)
+					}
+				case 1, 3: // alias of a read, or a direct assignment in the test
+					if got != want {
+						t.Errorf("lost alias at check %d: %p != %p", i, got, want)
+					}
+				case 2: // two separate production writes of the same input
+					if got == want || got.Unknown || want.Unknown {
+						t.Errorf("separate stores: %+v, %+v", got, want)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestStoredCollectionReads(t *testing.T) {
+	for _, tc := range []struct{ field, argument, read string }{
+		{"{'names': [name]}", "name", "box.info['names'][0]"},
+		{"name", "local", "box.info['name']"},
+	} {
+		g := lowerFiles(t, map[string]string{
+			"box.py": "class Box:\n    def __init__(self, name, data):\n        self.info = " + tc.field + "\n        self.data = data\n",
+			"test_box.py": `from box import Box
+
+def test_info():
+    name = 'blue'
+    local = {'name': name}
+    data = [0]
+    box = Box(` + tc.argument + `, data)
+    actual = ` + tc.read + `
+    assert actual == name
+    assert actual == ` + tc.read + `
+`,
+		}, "test_box.py")
+		if len(g.Checks) != 2 || len(g.Checks[0].Operands) != 2 || len(g.Checks[1].Operands) != 2 {
+			t.Fatalf("%s: checks %+v", tc.read, g.Checks)
+		}
+		output, input := g.Checks[0].Operands[0], g.Checks[0].Operands[1]
+		if output == input || output.Unknown || output.Type != input.Type {
+			t.Errorf("%s: output %+v, input %p", tc.read, output, input)
+		}
+		if again := g.Checks[1].Operands; again[0] != output || again[1] != output {
+			t.Errorf("%s: read changed from %p to %p, %p", tc.read, output, again[0], again[1])
+		}
+	}
+}
+
+func TestWritesAfterCollectionAssignment(t *testing.T) {
+	for _, tc := range []struct{ kind, want string }{
+		{"[]int", always},
+		{"map[int]int", always},
+		{"[1]int", maybe},
+	} {
+		body := "a:=" + tc.kind + "{0:0}\nb:=a\nb[0]=1\nb[0]=2\nif a[0]==2 {return}"
+		if got := returned(testOf(t, "go", body, "")); got != tc.want {
+			t.Errorf("%s: returns %s, want %s", tc.kind, got, tc.want)
+		}
+	}
+}
+
+func TestNestedCollectionCopies(t *testing.T) {
+	const rest = "type Config struct{ Port int }"
+	for _, tc := range []struct{ literal, field, copied string }{
+		{"[]Config{{Port:1}}", ".Port", maybe},
+		{"[]Config{Config{Port:1}}", ".Port", maybe},
+		{"[][1]int{{1}}", "[0]", maybe},
+		{"map[int]Config{0:{Port:1}}", ".Port", maybe},
+		{"[]external.Config{{Port:1}}", ".Port", maybe},
+		{"[]*Config{{Port:1}}", ".Port", always},
+		{"[][]int{{1}}", "[0]", always},
+		{"[]map[int]int{{0:1}}", "[0]", always},
+		{"map[int][]int{0:{1}}", "[0]", always},
+	} {
+		t.Run(tc.literal, func(t *testing.T) {
+			check := func(setup, write, read, want string) {
+				t.Helper()
+				write += tc.field
+				for _, changes := range []string{write + "=2", write + "=3\n" + write + "=2"} {
+					body := "rows:=" + tc.literal + "\n" + setup + changes + "\nif " + read + tc.field + "==2 {return}"
+					if got := returned(testOf(t, "go", body, rest)); got != want {
+						t.Errorf("returns %s, want %s:\n%s", got, want, body)
+					}
+				}
+			}
+			check("", "rows[0]", "rows[0]", always)
+			check("row:=rows[0]\n", "row", "rows[0]", tc.copied)
+			check("row:=rows[0]\nrows=nil\n", "row", "row", always)
+		})
+	}
+}
+
+func TestRetainedCollectionStorage(t *testing.T) {
+	for _, tc := range []struct{ imports, typ, literal, member, want string }{
+		{"import \"sort\"", "sort.IntSlice", "{1}", "[0]", maybe},
+		{"", "map[int]int", "{0:1}", "[0]", always},
+		{"", "[]int", "{1}", "[0]", always},
+		{"", "[1]int", "{1}", "[0]", never},
+		{"", "Entry", "{N:1}", ".N", never},
+	} {
+		for _, prior := range []string{"", "h" + tc.member + "=3\n"} {
+			store := "package store\n" + tc.imports + "\ntype Entry struct{ N int }\ntype Store struct{data " + tc.typ + "}\nfunc New(h " + tc.typ + ")*Store{return &Store{data:h}}\n"
+			body := "h:=" + tc.typ + tc.literal + "\n" + prior + "s:=New(h)\ns.Apply()\nif h" + tc.member + "==2{return}"
+			for _, action := range []struct{ operation, want string }{
+				{"_=s.data" + tc.member, never},
+				{"s.data" + tc.member + "=2", tc.want},
+			} {
+				g := lowerFiles(t, map[string]string{
+					"store.go":      store + "func(s *Store) Apply(){" + action.operation + "}",
+					"store_test.go": "package store\nimport \"testing\"\n" + tc.imports + "\nfunc TestApply(t *testing.T){\n" + body + "\n}",
+				}, "store_test.go")
+				if got := returned(g); got != action.want {
+					t.Errorf("%s returns %s, want %s:\n%s", action.operation, got, action.want, body)
+				}
+			}
+		}
+	}
+}
+
+func TestBoundStoreRetainsReceiver(t *testing.T) {
+	for _, tc := range []struct{ receiver, source, change, call, target string }{
+		{"*Box", "box", "box = next", "set", "other"},
+		{"*Box", "ptr", "ptr = &next", "set", "items"},
+		{"*Box", "ptr", "box = next", "set", "other"},
+		{"Box", "box", "box = next", "set", "items"},
+		{"Box", "ptr", "box = next", "set", "items"},
+		{"*Box", "ptr", "ptr.items = other", "set", "other"},
+		{"*Box", "ptr", "ptr.items = other", "ptr.Set", "other"},
+		{"Box", "ptr", "ptr.items = other", "set", "items"},
+		{"Box", "ptr", "ptr.items = other", "ptr.Set", "other"},
+	} {
+		for _, watch := range []string{"items", "other"} {
+			want := never
+			if watch == tc.target {
+				want = always
+			}
+			g := lowerFiles(t, map[string]string{
+				"box.go": `package box
+type Box struct{ items []int }
+func New(items []int) Box { return Box{items:items} }
+func (b ` + tc.receiver + `) Set(n int) { b.items[0]=n }`,
+				"box_test.go": `package box
+import "testing"
+func TestBound(t *testing.T){
+ items, other := []int{0}, []int{0}
+ box, next := New(items), New(other)
+ ptr := &box
+ _, _ = ptr, next
+ set := ` + tc.source + `.Set
+ set(1)
+ ` + tc.change + `
+ ` + tc.call + `(2)
+ if ` + watch + `[0]==2 {return}
+}`,
+			}, "box_test.go")
+			if got := returned(g); got != want {
+				t.Errorf("%+v watching %s returns %s, want %s", tc, watch, got, want)
 			}
 		}
 	}
