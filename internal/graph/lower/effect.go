@@ -191,10 +191,14 @@ func (w spread) runsLater(fn *closure, by *graph.Value) []*graph.Value {
 		return nil
 	}
 	var out []*graph.Value
-	// A bound pointer method can change the live receiver just as a
-	// closure can change a variable it captured.
-	if fn.self != nil && pointerReceiver(fn.node) {
-		out = append(out, fn.self)
+	// A bound method captures its receiver. A copy keeps its own fields
+	// but can still write through references held in them.
+	if self := fn.self; self != nil {
+		if self.Kind == collectionKind && w.referenceCollection(self) == no {
+			out = append(out, w.heldBy(self)...)
+		} else {
+			out = append(out, self)
+		}
 	}
 	touch := w.Touches(fn.node)
 	for _, b := range slices.Concat(touch.Captures, touch.Reads) {

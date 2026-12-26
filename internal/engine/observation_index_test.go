@@ -389,6 +389,10 @@ func TestRecordFieldInputs(t *testing.T) {
 import ("testing"; "github.com/stretchr/testify/assert")
 type Pair struct { Left, Right int }
 type Outer struct { *Pair; Extra int }
+type View struct { Items []int }
+func (v View) Copy(){ v.Items[1]=v.Items[0] }
+type Holder struct { P *Pair }
+func (h Holder) Copy(){ h.P.Right=h.P.Left }
 func (p *Pair) Copy(){ p.Right=p.Left }
 func (p Pair) CopyLocal(){ p.Right=p.Left }
 func load() int { return 7 }
@@ -408,6 +412,14 @@ func TestState(t *testing.T) {
 		{"p:=&Outer{Pair:pair()}", "p.Extra", "pair", query.False},
 		{"p:=&Pair{}; p.Left=load(); dst:=&p.Right; *dst=p.Left", "p.Right", "load", query.Unknown},
 		{"p:=&Pair{}; dst:=&p.Right; p.Left=load(); *dst=p.Left", "p.Right", "load", query.Unknown},
+		{"p:=&Pair{Right:0}; dst:=&(p.Right); p.Left=load(); *dst=p.Left", "p.Right", "load", query.Unknown},
+		{"p:=&Pair{}; p.Right=0; p.Left=load(); update(&p.Right,p.Left)", "p.Right", "load", query.Unknown},
+		{"p:=&Pair{Right:0}; saved:=p.Right; p.Left=load(); dst:=&p.Right; *dst=p.Left", "saved", "load", query.False},
+		{"items:=[]int{0,0}; v:=View{Items:items}; install(v.Copy); items[0]=load(); fire()", "items[1]", "load", query.Unknown},
+		{"items:=[]int{0,0}; v:=View{Items:items}; install(v.Copy); items[0]=load(); fire()", "items[0]", "load", query.True},
+		{"h:=Holder{P:&Pair{}}; install(h.Copy); h.P.Left=load(); fire()", "h.P.Right", "load", query.Unknown},
+		{"h:=Holder{P:&Pair{}}; saved:=h.Copy; h.P.Left=load(); saved()", "h.P.Right", "load", query.True},
+		{"h:=Holder{P:&Pair{}}; saved:=h.Copy; h.P=&Pair{}; install(saved); h.P.Left=load(); fire()", "h.P.Right", "load", query.False},
 		{"p:=&Pair{}; copy:=p.Copy; p.Left=load(); copy()", "p.Right", "load", query.True},
 		{"p:=&Pair{}; copy:=p.CopyLocal; p.Left=load(); copy()", "p.Right", "load", query.False},
 		{"p:=&Pair{}; install(p.Copy); p.Left=load(); fire()", "p.Right", "load", query.Unknown},
@@ -416,23 +428,51 @@ func TestState(t *testing.T) {
 	} {
 		t.Run(tc.setup+" "+tc.field, func(t *testing.T) {
 			a, g := traceTest(t, "state_test.go", prefix+tc.setup+"\nassert.Equal(t, 7, "+tc.field+")\n}\n")
-			c := g.Checks[0]
-			for _, op := range g.Operations {
-				if op.Name != tc.producer {
-					continue
-				}
-				value := c.Operands[0]
-				if got := a.depends(value, op.Results[0]); got != tc.want {
-					t.Errorf("dependency = %s, want %s", got, tc.want)
-				}
-				checked := slices.Contains(a.wrap(g).Fields["checked_operations"].([]*node), a.wrap(op))
-				observed := slices.ContainsFunc(a.insights(g)[op].observations, func(o *constraintObservation) bool { return o.check == c && !o.uncertain })
-				if checked != (tc.want == query.True) || observed != (tc.want == query.True) {
-					t.Errorf("checked=%t observed=%t, want %s", checked, observed, tc.want)
-				}
-				return
-			}
-			t.Fatalf("missing producer %s", tc.producer)
+			checkFieldInput(t, a, g, tc.producer, tc.want)
 		})
 	}
+}
+
+func TestBoundMethodInputs(t *testing.T) {
+	const prefix = `class Pair:
+    def copy(self): self.right=self.left
+
+def test_state():
+    p = Pair()
+    p.right = 0
+    `
+	for _, tc := range []struct {
+		body string
+		want query.Truth
+	}{
+		{"install(p.copy); p.left=load(); fire()", query.Unknown},
+		{"copy=p.copy; p.left=load(); copy()", query.True},
+		{"install(Pair().copy); p.left=load(); fire()", query.False},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			a, g := traceTest(t, "test_state.py", prefix+tc.body+"\n    assert p.right == 7\n")
+			checkFieldInput(t, a, g, "load", tc.want)
+		})
+	}
+}
+
+func checkFieldInput(t *testing.T, a *arena, g *graph.Test, producer string, want query.Truth) {
+	t.Helper()
+	c := g.Checks[0]
+	for _, op := range g.Operations {
+		if op.Name != producer {
+			continue
+		}
+		value := c.Operands[0]
+		if got := a.depends(value, op.Results[0]); got != want {
+			t.Errorf("dependency = %s, want %s", got, want)
+		}
+		checked := slices.Contains(a.wrap(g).Fields["checked_operations"].([]*node), a.wrap(op))
+		observed := slices.ContainsFunc(a.insights(g)[op].observations, func(o *constraintObservation) bool { return o.check == c && !o.uncertain })
+		if checked != (want == query.True) || observed != (want == query.True) {
+			t.Errorf("checked=%t observed=%t, want %s", checked, observed, want)
+		}
+		return
+	}
+	t.Fatalf("missing producer %s", producer)
 }
