@@ -121,13 +121,18 @@ immutable.
 Every node keeps the span of the source it came from. A node the mapping
 creates, such as the member access inside a Java call, has the span of the text
 that states it, as each parameter of a list has its own. An entry that makes several
-nodes from one, such as the two arms of `a ? b : c`, can give them the span of all. Text is available for two purposes: the decoded value of a
-`name` or `literal`, and showing source to a reader. No stage decides anything
-from the text of any other node.
+nodes from one, such as the two arms of `a ? b : c`, can give them the span of all.
 
-Comments are not nodes and no stage sees them. The
-[escapes](#named-escapes) that need one ask the syntax package for the comments
-attached to a declaration.
+Analysis normally uses node kinds, parts and decoded values. Source spans let
+the scanner show the original expression and distinguish incomplete syntax
+when computing a test digest.
+
+Comments have no nodes of their own. Some [named escapes](#named-escapes)
+read source within a span. For a Go example, lifecycle reads the body span
+and looks for an output directive in the final comment group after the last
+statement. If the body has no statements, it checks the comments inside the
+braces. A possible directive elsewhere in the body can leave discovery
+undecided.
 
 ### Node set
 
@@ -142,7 +147,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro; `own_self` |
 | `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, object, alias, namespace, extension; `modifiers`; `unscoped`, `copied`, `equal_members` |
 | `field` | annotations*, type?, value?, getter?, setter? | `name`, `modifiers`, `delegated` |
-| `parameter` | annotations*, target, type?, default? | `label`, `member`, `variadic`: list, map; `by`: value, reference, name |
+| `parameter` | annotations*, target, type?, default? | `label`, `member`, `variadic`: list, map; `by`: value, reference, position, name |
 | `annotation` | value (`name` or `call`) | `target`: declaration, enclosing |
 | **Statements** | | |
 | `block` | items* | `label` |
