@@ -108,12 +108,12 @@ func TestDirectoryAroundTheFile(t *testing.T) {
 		"beside the package":           {nil, "t.py", false},
 		"in the package":               {map[string]string{"pkg/tests/__init__.py": ""}, "pkg/tests/t.py", false},
 		"tests that are a package":     {map[string]string{"tests/__init__.py": ""}, "tests/t.py", false},
-		"a manifest of the project":    {map[string]string{"pyproject.toml": "[project]\nname = \"pkg\"\n"}, "tests/t.py", false},
-		"a manifest that builds":       {map[string]string{"pyproject.toml": "[build-system]  # how\n"}, "tests/t.py", false},
+		"a manifest of the project":    {map[string]string{"pyproject.toml": "[project]\nname = \"pkg\"\n"}, "tests/t.py", true},
+		"a manifest that builds":       {map[string]string{"pyproject.toml": "[build-system]  # how\n"}, "tests/t.py", true},
 		"a manifest for tools only":    {map[string]string{"pyproject.toml": "# [project]\n[tool.ruff]\n"}, "tests/t.py", true},
-		"an older manifest":            {map[string]string{"setup.cfg": "[metadata]\nname = pkg\n"}, "tests/t.py", false},
+		"an older manifest":            {map[string]string{"setup.cfg": "[metadata]\nname = pkg\n"}, "tests/t.py", true},
 		"an older one for tools only":  {map[string]string{"setup.cfg": "[flake8]\n"}, "tests/t.py", true},
-		"a script that installs":       {map[string]string{"setup.py": "import setuptools\n"}, "tests/t.py", false},
+		"a script that installs":       {map[string]string{"setup.py": "import setuptools\n"}, "tests/t.py", true},
 		"a manifest of something else": {map[string]string{"tools/pyproject.toml": "[project]\n"}, "tests/t.py", true},
 	} {
 		for _, start := range []string{"__init__.py", ""} { // a directory without one is a package too
@@ -142,32 +142,32 @@ func TestDirectoryAroundTheFile(t *testing.T) {
 	}
 }
 
-// A directory that a manifest installs from is searched, also if it is a package
-// itself. That is sure for the files of that project only.
-func TestDirectoryThatIsInstalled(t *testing.T) {
+// Metadata can expose another root, but only the normal package path
+// is known to be searched.
+func TestPackagingCandidates(t *testing.T) {
 	t.Parallel()
-	const installs, tools, rate = "[project]\nname = \"tax\"\n", "[tool.ruff]\n", "def rate(): pass\n"
+	const metadata, tools, rate = "[project]\nname = \"tax\"\n", "[tool.ruff]\n", "def rate(): pass\n"
 	const test, other = "apps/tax/tests/t.py", "apps/shop/tests/t.py"
 	const direct, long = "from tax_core.rates import rate\nrate()  #1\n", "from apps.tax.tax_core.rates import rate\nrate()  #1\n"
-	const is, outside = "rates.py:1 function", "external tax_core.rates.rate"
+	const assumed, outside = "rates.py:1 function assumed", "external tax_core.rates.rate"
 	const tax, shop = "apps/tax/pyproject.toml", "apps/shop/pyproject.toml"
 	for name, c := range map[string]struct {
 		files            map[string]string
 		at, source, want string
 	}{
-		"no manifest":                   {nil, test, direct, outside},
-		"a manifest":                    {map[string]string{tax: installs}, test, direct, is},
-		"a manifest for tools only":     {map[string]string{tax: tools}, test, direct, outside},
-		"an older manifest":             {map[string]string{"apps/tax/setup.cfg": "[options]\n"}, test, direct, is},
-		"a module with the name setup":  {map[string]string{"apps/tax/setup.py": rate}, test, direct, outside},
-		"inside the package":            {map[string]string{tax: installs}, "apps/tax/tax_core/use.py", direct, is},
-		"another project":               {map[string]string{tax: installs, shop: installs}, other, direct, is + " assumed"},
-		"another project, no manifest":  {map[string]string{shop: installs}, other, direct, outside},
-		"by the packages around it":     {nil, test, long, is},
-		"by those, and it is installed": {map[string]string{tax: installs}, test, long, is},
-		"two projects with the name":    {map[string]string{tax: installs, shop: installs, "apps/shop/tax_core/__init__.py": "", "apps/shop/tax_core/rates.py": rate}, test, direct, "unknown"},
-		"another that nothing installs": {map[string]string{tax: installs, "apps/shop/tax_core/__init__.py": "", "apps/shop/tax_core/rates.py": rate}, test, direct, is},
-		"one in the root of the tree":   {map[string]string{tax: installs, "tax_core/__init__.py": "", "tax_core/rates.py": "\n" + rate}, test, direct, "rates.py:2 function"},
+		"no manifest":                  {nil, test, direct, outside},
+		"a manifest":                   {map[string]string{tax: metadata}, test, direct, assumed},
+		"a manifest for tools only":    {map[string]string{tax: tools}, test, direct, outside},
+		"an older manifest":            {map[string]string{"apps/tax/setup.cfg": "[options]\n"}, test, direct, assumed},
+		"a module with the name setup": {map[string]string{"apps/tax/setup.py": rate}, test, direct, outside},
+		"inside the package":           {map[string]string{tax: metadata}, "apps/tax/tax_core/use.py", direct, assumed},
+		"another project":              {map[string]string{tax: metadata, shop: metadata}, other, direct, assumed},
+		"another project, no manifest": {map[string]string{shop: metadata}, other, direct, outside},
+		"by the packages around it":    {nil, test, long, "rates.py:1 function"},
+		"by those, with metadata":      {map[string]string{tax: metadata}, test, long, "rates.py:1 function"},
+		"two projects with the name":   {map[string]string{tax: metadata, shop: metadata, "apps/shop/tax_core/__init__.py": "", "apps/shop/tax_core/rates.py": rate}, test, direct, "unknown"},
+		"another without metadata":     {map[string]string{tax: metadata, "apps/shop/tax_core/__init__.py": "", "apps/shop/tax_core/rates.py": rate}, test, direct, assumed},
+		"one in the root of the tree":  {map[string]string{tax: metadata, "tax_core/__init__.py": "", "tax_core/rates.py": "\n" + rate}, test, direct, "rates.py:2 function"},
 	} {
 		files := map[string]string{"apps/tax/tax_core/rates.py": rate, c.at: c.source}
 		for _, dir := range []string{"apps", "apps/tax", "apps/tax/tests", "apps/tax/tax_core", "apps/shop", "apps/shop/tests"} {
