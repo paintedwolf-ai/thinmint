@@ -450,7 +450,7 @@ func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value)
 // method notes what a member of an object runs. Which one a method is depends on
 // the class that the object was made from. If that is not known here, it is a
 // method that nothing else can take the place of.
-func (w *state) method(v *graph.Value, n syntax.Node, object *graph.Value) {
+func (w *state) method(v *graph.Value, n syntax.Node, object, given *graph.Value) {
 	id := w.memberIdentity(n, object)
 	if w.about[object].instance == nil && id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Function {
 		fns, complete, _ := w.Functions(n)
@@ -459,7 +459,30 @@ func (w *state) method(v *graph.Value, n syntax.Node, object *graph.Value) {
 		}
 		id.Decl = fns[0]
 	}
+	// A saved pointer method follows the address, including the implicit
+	// address of a record variable. A value method takes a snapshot.
+	if id.Outcome == resolve.Definite && pointerReceiver(id.Decl) {
+		base := n.One(syntax.PartObject)
+		switch {
+		case w.about[given].address != nil:
+			object = given
+		case w.about[given].storage == recordStorage && base.Kind() == syntax.Name:
+			object = w.address(base, base, given)
+		}
+	}
 	w.declared(v, id, w.itself(object))
+}
+
+func pointerReceiver(fn syntax.Node) bool {
+	if !fn.Valid() {
+		return false
+	}
+	receiver := fn.One(syntax.PartReceiver)
+	if !receiver.Valid() {
+		return false
+	}
+	typ := receiver.One(syntax.PartType)
+	return typ.Valid() && typ.Attr(syntax.AttrForm) == "pointer"
 }
 
 // itself is the object that a method gets which is called on a value.
@@ -565,18 +588,23 @@ func (w *walker) member(n syntax.Node) *graph.Value {
 	return w.memberOf(n, o, n.One(syntax.PartName).Name())
 }
 
-// pointee is what a pointer leads to, or the value itself if it is none. What a
-// call gave is what the function had.
-func (w *state) pointee(v *graph.Value) *graph.Value {
+// represented follows a call or a stored result to the value it denotes.
+func (w *knowledge) represented(v *graph.Value) *graph.Value {
 	for w.about[v].stands != nil {
 		v = w.about[v].stands
 	}
+	return v
+}
+
+// A pointer can lead to a variable holding a result from another call.
+func (w *state) pointee(v *graph.Value) *graph.Value {
+	v = w.represented(v)
 	known := w.about[v]
 	if known.address == nil {
 		return v
 	}
 	if to := w.now.env.get(known.address); to != nil {
-		return to
+		return w.represented(to)
 	}
 	to := w.keep(&graph.Value{Span: v.Span, Kind: "id", Raw: known.address.title()})
 	w.discover(known.address, to)
@@ -620,6 +648,10 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	}
 	if held := w.entryOf(object, name); held != nil {
 		if w.about[given].stands == nil {
+			// A copied receiver can still hold the same backing storage.
+			if w.referenceCollection(held) == yes {
+				w.discover(s, held)
+			}
 			return held
 		}
 		v := w.derived(n, "member", given)
@@ -642,8 +674,12 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	}
 	doubt(v, object)
 	if n.Kind() == syntax.Member {
-		w.method(v, n, object)
+		w.method(v, n, object, given)
 		w.dependsOnMachine(v, n)
+		// An explicit receiver binds at selection, not in a field of the record.
+		if f := w.about[v].runs; f != nil && f.node.One(syntax.PartReceiver).Valid() {
+			return v
+		}
 	}
 	w.discover(s, v)
 	return v

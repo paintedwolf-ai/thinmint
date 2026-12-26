@@ -289,31 +289,44 @@ func TestRetainedCollectionStorage(t *testing.T) {
 }
 
 func TestBoundStoreRetainsReceiver(t *testing.T) {
-	for _, tc := range []struct{ name, condition, want string }{
-		{"original", "items[0]==2", always},
-		{"other", "other[0]==2", never},
+	for _, tc := range []struct{ receiver, source, change, call, target string }{
+		{"*Box", "box", "box = next", "set", "other"},
+		{"*Box", "ptr", "ptr = &next", "set", "items"},
+		{"*Box", "ptr", "box = next", "set", "other"},
+		{"Box", "box", "box = next", "set", "items"},
+		{"Box", "ptr", "box = next", "set", "items"},
+		{"*Box", "ptr", "ptr.items = other", "set", "other"},
+		{"*Box", "ptr", "ptr.items = other", "ptr.Set", "other"},
+		{"Box", "ptr", "ptr.items = other", "set", "items"},
+		{"Box", "ptr", "ptr.items = other", "ptr.Set", "other"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		for _, watch := range []string{"items", "other"} {
+			want := never
+			if watch == tc.target {
+				want = always
+			}
 			g := lowerFiles(t, map[string]string{
 				"box.go": `package box
 type Box struct{ items []int }
-func New(items []int) *Box { return &Box{items:items} }
-func (b *Box) Set(n int) { b.items[0]=n }`,
+func New(items []int) Box { return Box{items:items} }
+func (b ` + tc.receiver + `) Set(n int) { b.items[0]=n }`,
 				"box_test.go": `package box
 import "testing"
 func TestBound(t *testing.T){
  items, other := []int{0}, []int{0}
- box := New(items)
- set := box.Set
- box.Set(1)
- box = New(other)
- set(2)
- if ` + tc.condition + ` { return }
+ box, next := New(items), New(other)
+ ptr := &box
+ _, _ = ptr, next
+ set := ` + tc.source + `.Set
+ set(1)
+ ` + tc.change + `
+ ` + tc.call + `(2)
+ if ` + watch + `[0]==2 {return}
 }`,
 			}, "box_test.go")
-			if got := returned(g); got != tc.want {
-				t.Errorf("returns %s, want %s", got, tc.want)
+			if got := returned(g); got != want {
+				t.Errorf("%+v watching %s returns %s, want %s", tc, watch, got, want)
 			}
-		})
+		}
 	}
 }
