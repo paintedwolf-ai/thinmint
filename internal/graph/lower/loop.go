@@ -167,7 +167,10 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 	if most != 1 {
 		l.carried()
 	}
-	l.facts.Element = l.keep(&graph.Value{Span: l.span(l.n), Kind: "member", Name: "item", Args: []*graph.Value{guard}, Deps: []*graph.Value{guard}})
+	l.facts.Element = l.keep(&graph.Value{
+		Span: l.span(l.n), Kind: "member", Name: "item", Args: []*graph.Value{guard}, Deps: []*graph.Value{guard},
+		ValueSemantics: graph.ValueSemantics{Representative: true},
+	})
 	if guard != nil {
 		l.someOf[l.facts.Element] = guard
 		if elem := l.about[guard].element; elem.Valid() {
@@ -343,6 +346,7 @@ func (l *looping) iteration(base *env, body func()) flow {
 	out := l.exits(func() { l.in("loop", l.n, true, body) })
 	l.facts.Checks = slices.Clone(l.test.Checks[from:])
 	l.facts.Closed = graph.HoldNoCheck(l.test.Unknowns[unknowns:])
+	l.facts.Interrupted = slices.ContainsFunc(out, func(x leaving) bool { return x.by != byFailure })
 	var broken []flow
 	out = slices.DeleteFunc(out, func(x leaving) bool {
 		if x.to == l.to && x.by == byBreak {

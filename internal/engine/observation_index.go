@@ -436,9 +436,9 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 			next = v.Args
 		}
 		if parent := graph.ProjectionBase(v); parent != nil {
-			if rows := b.rows[parent]; rows != nil && v.Kind == "member" && !v.IndexAccess {
-				column := b.column(rows, v.Name)
-				if len(column) == 0 {
+			if parent.Representative && v.Kind == "member" && !v.IndexAccess {
+				column := b.column(parent, v.Name, c)
+				if len(column) == 0 || s.kind == "projection" {
 					b.leaveOpen(next, nil, "the field read from an iterated row is unresolved", v.Span)
 					continue
 				}
