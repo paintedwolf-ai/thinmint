@@ -1895,6 +1895,13 @@ Where a call only prepares an async body (`call.async: deferred`), the body of a
 async test runs only if something waits for it. If no row on the test or around it
 has a `result` other than `ignored`, whether the test runs is unknown.
 
+For `call.async: eager`, a helper without an internal suspension runs at
+the call. An escaping throw rejects its result. An await observes that failure
+at the await site, and a test with `result: settles` observes a returned
+rejection at the runner boundary. Detached or conditionally observed failures
+leave the test open. Helpers containing an await have uncertain effects across
+the suspension. The analysis does not schedule continuations.
+
 ### When something is missing
 
 A base class, provider, hook or row source outside the tree leaves an unknown

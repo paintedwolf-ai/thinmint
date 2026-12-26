@@ -10,6 +10,7 @@ import (
 // maker makes the values of one test.
 type maker struct {
 	test   *graph.Test
+	rejections []*graph.Unknown
 	about  map[*graph.Value]about
 	cost   graph.Cost
 	calls  int // how many functions the code is in
