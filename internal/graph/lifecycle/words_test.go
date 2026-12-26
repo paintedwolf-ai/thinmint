@@ -216,18 +216,18 @@ var parts = []struct {
 	{wordBases["rows"], "rows", values{"source": "loop"}, values{"source": "values", "at": argument(3)}},
 	{marked, "read", marks(nil), values{"read_by": []string{"marked"}}},
 	{marked, "read", marks(nil), values{"configured": []string{"-m"}}},
-	{wordBases["tag"], "marks", values{"given": values{"mode": "off"}}, values{"declared": values{"option": "marks"}}},
+	{wordBases["tag"], "marks", values{"given": values{"option": "mode", "value": "off"}}, values{"declared": values{"option": "marks"}}},
 	{marked, "read", marks(nil), values{"objects": []string{"plugin.Case"}}},
 	{marked, "read", marks(nil), values{"files": []string{"helper.py"}}},
 	{marked, "read", marks(nil), values{"hooks": "later"}},
-	{values{"by": "annotation", "modifies": []string{"tag"}, "result": "settles"}, "marks", values{"declared": values{"option": "marks"}}, values{"given": values{"mode": "on"}}},
+	{values{"by": "annotation", "modifies": []string{"tag"}, "result": "settles"}, "marks", values{"declared": values{"option": "marks"}}, values{"given": values{"option": "mode", "value": "enabled", "override": values{"arguments": "opts", "flag": "--activate"}}}},
 }
 
 // wordFiles stand beside wordSource.
 var wordFiles = map[string]string{
 	"conftest.py": "def f(item):\n    return item.marked('slow')\n",
 	"helper.py":   "import plugin\n\ndef typed(x: plugin.Case):\n    return x.asked('slow')\n\ndef later(y):\n    return y.asked('slow')\n",
-	"setup.cfg":   "[tool]\ncases = a.py\nopts = -m slow\nmode = on\nmarks =\n  slow(why): takes long\n",
+	"setup.cfg":   "[tool]\ncases = a.py\nopts = -m slow --activate enabled\nmode = on\nmarks =\n  slow(why): takes long\n",
 }
 
 // said are words that say what holds without them too.
