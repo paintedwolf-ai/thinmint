@@ -7,7 +7,7 @@ pairs:
   control:
     expect: [match]
   unknown:
-    expect: [clear, unknown]
+    expect: [unknown]
 -- go/positive/x_test.go --
 package p
 
@@ -18,7 +18,7 @@ import (
 )
 
 func TestX(t *testing.T) {
-	got := f(1)
+	got := "abc"
 	require.Equal(t, 1, 2)
 	assert.Equal(t, 3, len(got))
 }
@@ -31,7 +31,7 @@ import (
 )
 
 func TestX(t *testing.T) {
-	got := f(1)
+	got := "abc"
 	assert.Equal(t, 1, 2)
 	assert.Equal(t, 3, len(got))
 }
@@ -41,16 +41,14 @@ package p
 import (
 	"testing"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"example.com/vendor"
 )
 
 func TestX(t *testing.T) {
-	got := f(1)
-	check := func() { assert.Equal(t, 1, 2) }
-	if strict() {
-		check = func() { require.Equal(t, 1, 2) }
+	got := vendor.Load()
+	if len(got) == 0 {
+		return
 	}
-	check()
-	assert.Equal(t, 3, len(got))
+	require.Equal(t, 3, len(got))
 }

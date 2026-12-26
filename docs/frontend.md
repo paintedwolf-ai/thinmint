@@ -1908,8 +1908,9 @@ invoke the original. A production summary can hide that delegation, so it
 cannot establish that the replacement supplied the result.
 
 The [pair checker](../internal/graph/conformance/pairs_test.go) requires
-disjoint outcomes for the positive and control. An unknown case cannot accept
-a match. If the language always settles the meaning, give the reason in
+one expected outcome per case on each supported surface. The positive and
+control must have disjoint outcomes. An unknown case cannot accept a match.
+If the language always settles the meaning, give the reason in
 `settled` in place of the unknown case. Only a case expecting a match alone
 can specify the witness `value`.
 
