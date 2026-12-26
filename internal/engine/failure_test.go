@@ -206,3 +206,67 @@ func standsWithoutGate(t *testing.T, r, whole *Report, stopped ...int) {
 		t.Errorf("findings at lines %v fail the gate, want %v", gated, want)
 	}
 }
+
+// A missing declaration is not proof of addition when the read failed.
+// A readable sibling can still prove that its own finding is new.
+func TestUnpairedAfterBaseFailure(t *testing.T) {
+	rules := fmt.Sprintf(callsTemplate, "fact: [pure, op]")
+	plan, err := query.Compile([]query.Source{{Name: "calls.yaml", Data: []byte(rules)}}, Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		phase  string
+		errors int
+		gated  []int
+	}{
+		{"complete", 0, []int{10}},
+		{"discovery", 1, nil},
+		{"lowering", 1, []int{20}},
+	} {
+		t.Run(tc.phase, func(t *testing.T) {
+			const path = "test_x.py"
+			tests := revision(2, "")[:1]
+			current := &snapshot{selected: map[string]bool{path: true}, files: map[string]string{path: "new"}}
+			current.lower = func(string) []*graph.Test { return tests }
+			old := &snapshot{files: map[string]string{path: "old"}}
+			failed := tc.phase == "discovery"
+			old.failed = func() map[string]error {
+				if failed {
+					return map[string]error{path: fmt.Errorf("base failure")}
+				}
+				return nil
+			}
+			old.lower = func(string) []*graph.Test { return nil }
+			if tc.phase == "lowering" {
+				tests = revision(2, "")[:2]
+				before := revision(1, "")[1:]
+				before[0].Operations = nil
+				before[1].Fail()
+				old.lower = func(string) []*graph.Test {
+					failed = true
+					return before
+				}
+			}
+
+			r := newReport(plan.Digest)
+			r.Run.Base = "base"
+			r.analyzeFiles(plan, Options{Base: "base", Workers: 1}, current, old)
+			r.Run.recordErrors(current, old)
+			if len(r.Groups) != len(tests) || len(r.Groups[0].Findings) != 1 || len(r.Run.Errors) != tc.errors {
+				t.Fatalf("groups %v, errors %v", r.Groups, r.Run.Errors)
+			}
+			g := r.Groups[0]
+			if g.AmbiguousBase != (tc.errors > 0) || r.IsNewFinding(g, g.Findings[0].ID) != (tc.errors == 0) {
+				t.Fatalf("incorrect base status for %s: %+v", g.Test, g)
+			}
+			var gated []int
+			for _, f := range r.GateFindings(true) {
+				gated = append(gated, f.Span.Line)
+			}
+			if !slices.Equal(gated, tc.gated) {
+				t.Errorf("gated lines %v, want %v", gated, tc.gated)
+			}
+		})
+	}
+}
