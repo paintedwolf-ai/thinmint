@@ -207,7 +207,7 @@ func (b binder) bindThrough(t syntax.Node, v *graph.Value) {
 		b.set(s, v)
 		return
 	}
-	b.write(p, "*", v)
+	b.write(t, p, "*", v)
 }
 
 func (b binder) bindName(t syntax.Node, v *graph.Value) {
@@ -266,7 +266,7 @@ func (b binder) store(t syntax.Node, v *graph.Value) {
 		if v != nil {
 			b.stored[v] = true
 		}
-		b.write(object, name, v)
+		b.write(t, object, name, v)
 		return
 	}
 	b.rememberStored(object, v)
@@ -317,7 +317,7 @@ func (b binder) assign(t syntax.Node, object, v *graph.Value) {
 		b.rememberStored(object, v)
 		v = b.opaqueAttribute(t, object, name, b.now.env.get(b.memberSlot(object, name)), v)
 	}
-	b.write(object, name, v)
+	b.write(t, object, name, v)
 }
 
 func (b binder) opaqueAttribute(t syntax.Node, object *graph.Value, name string, old, v *graph.Value) *graph.Value {
@@ -376,7 +376,7 @@ func (w *state) plainAttribute(object *graph.Value, name string) bool {
 
 // write stores a member. What is read from the object as a whole is no longer
 // what it was.
-func (b binder) write(object *graph.Value, name string, v *graph.Value) {
+func (b binder) write(target syntax.Node, object *graph.Value, name string, v *graph.Value) {
 	object.Mutated = true
 	b.test.HasWrites = true
 	if object.Kind == graph.JoinKind {
@@ -390,19 +390,28 @@ func (b binder) write(object *graph.Value, name string, v *graph.Value) {
 		old := b.now.env.get(b.memberSlot(object, name))
 		deps := slices.DeleteFunc([]*graph.Value{v, old}, func(x *graph.Value) bool { return x == nil })
 		v = b.keep(&graph.Value{Span: by.Span, Kind: "id", Raw: by.Raw, Type: by.Type, Unknown: true, ValueMutation: graph.ValueMutation{Was: old, PossibleWriter: by.Origin}, Deps: deps})
+	} else if v != nil && b.frame != nil && b.frame.function.Valid() && b.production(b.frame.function) {
+		// Read a production store as an output, even if it forwards an
+		// input. A collection still leads to the same underlying storage.
+		switch v.Type {
+		case graph.TextType, graph.BoolType, graph.NumberType, graph.NullType, graph.BytesType, collectionKind:
+			stored := b.derived(target, "id", v)
+			b.represent(stored, v)
+			v = stored
+		}
 	}
 	object = spread{&b.state}.renew(object, by, entries)
 	b.set(b.memberSlot(object, name), v)
 }
 
 // sharedByValue reports whether object may be copied by value and is currently
-// held in more than one live slot. Writing a member of such an object leaves
+// held in more than one live place. Writing a member of such an object leaves
 // the member uncertain rather than mutating every copy certainly.
 func (w *state) sharedByValue(object *graph.Value) bool {
 	if len(w.rules.ValueCopies) == 0 {
 		return false
 	}
-	if object.Kind == collectionKind && !w.copied(object) {
+	if w.referenceCollection(object) == yes {
 		return false
 	}
 	var first *slot
@@ -416,7 +425,13 @@ func (w *state) sharedByValue(object *graph.Value) bool {
 			return true
 		}
 	}
-	return false
+	if first == nil || len(w.containers[object]) == 0 {
+		return false
+	}
+	seen := map[*graph.Value]bool{object: true}
+	return slices.ContainsFunc(w.containers[object], func(outer *graph.Value) bool {
+		return w.isHeld(outer, seen)
+	})
 }
 
 func (b binder) bindPattern(p syntax.Node, v *graph.Value) {

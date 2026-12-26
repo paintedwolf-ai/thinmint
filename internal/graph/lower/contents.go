@@ -332,9 +332,7 @@ func sequenceLiteral(v *graph.Value) bool {
 
 // items are the elements of a value in order, if it is known what they are.
 func (w *knowledge) items(v *graph.Value) []*graph.Value {
-	for v != nil && w.about[v].stands != nil {
-		v = w.about[v].stands
-	}
+	v = w.represented(v)
 	if v == nil || v.Kind != collectionKind {
 		return nil
 	}
@@ -347,33 +345,87 @@ func (w *knowledge) items(v *graph.Value) []*graph.Value {
 	return v.Args
 }
 
-// copied says that code which is given a value gets one of its own.
-func (w *knowledge) copied(v *graph.Value) bool {
+type storageKind uint8
+
+const (
+	noStorage storageKind = iota
+	unknownStorage
+	collectionStorage
+	recordStorage
+)
+
+// A call needs following when storage might be shared. Updating
+// another holder with certainty requires knowing that it is.
+func (w *knowledge) referenceCollection(v *graph.Value) verdict {
+	if v == nil || v.Kind != collectionKind && v.Kind != "id" {
+		return no
+	}
 	kind := language.Collection
-	if w.about[v].record {
+	switch w.about[v].storage {
+	case noStorage:
+		return no
+	case unknownStorage:
+		return perhaps
+	case recordStorage:
 		kind = language.Record
 	}
-	return v.Kind == collectionKind && slices.Contains(w.rules.ValueCopies, kind)
+	if slices.Contains(w.rules.ValueCopies, kind) {
+		return no
+	}
+	return yes
 }
 
-// isRecord says that a literal makes a structure, or an array of a fixed length,
-// whose parts are a part of it.
-func (w *state) isRecord(n syntax.Node) bool {
-	if n.Attr(syntax.AttrForm) == "record" {
-		return true
+// The literal itself or its enclosing element type can establish what
+// gets copied. An unresolved type is not evidence of shared storage.
+func (w *state) storageOf(n syntax.Node) storageKind {
+	form := n.Attr(syntax.AttrForm)
+	if form == "record" {
+		return recordStorage
 	}
-	t := w.unnamed(n.One(syntax.PartType))
+	t := n.One(syntax.PartType)
 	if !t.Valid() {
-		return false
+		if form != "" || len(w.rules.ValueCopies) == 0 {
+			return collectionStorage
+		}
+		t = w.enclosingElement(n)
 	}
-	if t.Attr(syntax.AttrForm) == "array" {
-		return true
+	t = w.unnamed(t)
+	if !t.Valid() {
+		return unknownStorage
 	}
-	if n.Attr(syntax.AttrForm) != "" || !t.One(syntax.PartName).Valid() {
-		return false
+	switch t.Attr(syntax.AttrForm) {
+	case "array", "record":
+		return recordStorage
+	case "list", "map", "pointer":
+		return collectionStorage
 	}
-	id := w.Identity(t.One(syntax.PartName))
-	return id.Decl.Valid() && id.Decl.Kind() == syntax.Class && id.Decl.Attr(syntax.AttrForm) == "class"
+	if name := t.One(syntax.PartName); name.Valid() {
+		id := w.Identity(name)
+		if id.Outcome == resolve.Definite && id.Decl.Valid() && id.Decl.Kind() == syntax.Class && id.Decl.Attr(syntax.AttrForm) == "class" {
+			return recordStorage
+		}
+	}
+	return unknownStorage
+}
+
+func (w *state) enclosingElement(n syntax.Node) syntax.Node {
+	p := n.Parent()
+	if p.Valid() && p.Kind() == syntax.Entry && p.One(syntax.PartValue) == n {
+		p = p.Parent()
+	}
+	if p.Valid() && p.Kind() == syntax.Collection {
+		if t := w.unnamed(p.One(syntax.PartType)); t.Valid() {
+			switch t.Attr(syntax.AttrForm) {
+			case "list", "array":
+				return t.One(syntax.PartArguments)
+			case "map":
+				if args := t.All(syntax.PartArguments); len(args) == 2 {
+					return args[1]
+				}
+			}
+		}
+	}
+	return syntax.Node{}
 }
 
 // madeOf is the class that a literal states, if it is in the tree.
@@ -485,8 +537,8 @@ func (w spread) stale(v, by *graph.Value, kept keptBy, inside, became *graph.Val
 	}
 	places, known := w.placed(v, by), w.about[v]
 	out := w.keep(&graph.Value{Span: v.Span, Kind: "id", Raw: v.Raw, Type: v.Type, Unknown: true, ValueMutation: graph.ValueMutation{PossibleWriter: by.Origin}, Deps: []*graph.Value{by, v}})
-	next := about{instance: known.instance, failure: known.failure, from: known.from, record: known.record}
-	if kept == elements || known.record && known.sized != nil { // an array keeps its length
+	next := about{instance: known.instance, failure: known.failure, from: known.from, storage: known.storage}
+	if kept == elements || known.storage == recordStorage && known.sized != nil { // an array keeps its length
 		least, most := w.size(v)
 		next.sized = &extents{least, most}
 		out.Iterates(least, most)

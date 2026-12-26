@@ -166,7 +166,9 @@ func (c call) collected(p syntax.Node, left *passing) *graph.Value {
 	for {
 		a, ok := left.take(func(a argument) bool { return a.spread || (a.label != "") == labels })
 		if !ok {
-			return c.derived(p, collectionKind, parts...)
+			v := c.derived(p, collectionKind, parts...)
+			c.about[v] = about{storage: collectionStorage}
+			return v
 		}
 		if a.spread {
 			a.value = c.derived(p, spreadKind, a.value)

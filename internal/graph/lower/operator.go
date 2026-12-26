@@ -90,7 +90,7 @@ func (w operators) unary(n syntax.Node, op syntax.Operator, operand syntax.Node,
 }
 
 // address is a pointer to a variable, or to a value that has no name.
-func (w operators) address(n, operand syntax.Node, v *graph.Value) *graph.Value {
+func (w *state) address(n, operand syntax.Node, v *graph.Value) *graph.Value {
 	out := w.expression(n, symbol(syntax.OpAddress), v)
 	to := w.memberSlot(out, "*")
 	b := resolve.Binding{}
