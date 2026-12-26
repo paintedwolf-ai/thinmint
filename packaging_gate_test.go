@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"maps"
+	"testing"
+)
 
 func TestImportRootGate(t *testing.T) {
 	bin := buildThinmintBinary(t)
@@ -8,12 +11,14 @@ func TestImportRootGate(t *testing.T) {
 	const text = "[tool.example]\ndescription=\"\"\"\n[project]\n\"\"\"\n"
 	for _, c := range []struct {
 		name, root, test, manifest string
-		assumed                    bool
+		assumed                    string
 	}{
-		{"own", "", "test_shop.py", project, false},
-		{"conventional", "src/", "tests/test_shop.py", project, true},
-		{"ancestor", "", "tests/test_shop.py", project, true},
-		{"tool data", "", "tests/test_shop.py", text, true},
+		{"own", "", "test_shop.py", project, ""},
+		{"own under src", "src/", "src/shop/test_shop.py", project, ""},
+		{"conventional", "src/", "tests/test_shop.py", project, "src"},
+		{"nested", "src/", "apps/cart/tests/test_shop.py", "", "src"},
+		{"ancestor", "", "tests/test_shop.py", project, "."},
+		{"tool data", "", "tests/test_shop.py", text, "."},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			const use = "from shop.lib import rate\ndef test_shop():\n    "
@@ -32,13 +37,45 @@ func TestImportRootGate(t *testing.T) {
 					t.Fatalf("%v: expected a complete declaration and one finding, got %+v", mode, r.Groups)
 				}
 				f := r.Groups[0].Findings[0]
-				want := 1
-				if c.assumed {
-					want = 0
+				wantExit, wantRoots := 1, 0
+				if c.assumed != "" {
+					wantExit, wantRoots = 0, 1
 				}
-				if exit != want || (len(f.Assumed) != 0) != c.assumed {
-					t.Errorf("%v: exit %d (%s), assumptions %+v", mode, exit, err, f.Assumed)
+				if exit != wantExit || len(f.Assumed) != wantRoots || (len(f.Assumed) == 1 && f.Assumed[0].Name != c.assumed) {
+					t.Errorf("%v: exit %d (%s), assumptions %+v, want exit %d with root %q", mode, exit, err, f.Assumed, wantExit, c.assumed)
 				}
+			}
+		})
+	}
+}
+
+func TestReflexiveEqualityAcrossSourceRoots(t *testing.T) {
+	const use = "from shop.lib import rate\n\ndef test_rate():\n    value = rate()\n    assert value == value\n"
+	for _, tc := range []struct {
+		name  string
+		extra map[string]string
+		found bool
+	}{
+		{"single candidate", nil, true},
+		{"configured directory", map[string]string{"pytest.ini": "[pytest]\npythonpath = src\n"}, true},
+		{"competing candidate", map[string]string{"apps/cart/src/shop/__init__.py": "", "apps/cart/src/shop/lib.py": "def rate(): return float('nan')\n"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{"src/shop/__init__.py": "", "src/shop/lib.py": "def rate(): return True\n", "apps/cart/tests/test_shop.py": use}
+			maps.Copy(files, tc.extra)
+			r := lossScan(t, nil, files)
+			found := false
+			for _, f := range findingsForTest(r, "test_rate") {
+				if f.Rule.ID != "T404" {
+					continue
+				}
+				found = true
+				if len(f.Assumed) != 1 || f.Assumed[0].Name != "src" {
+					t.Errorf("expected src search assumption, got %+v", f.Assumed)
+				}
+			}
+			if found != tc.found {
+				t.Errorf("reflexive finding=%t, want %t", found, tc.found)
 			}
 		})
 	}

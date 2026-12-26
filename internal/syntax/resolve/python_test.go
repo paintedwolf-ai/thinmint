@@ -445,12 +445,12 @@ def test():
     g = row[0] = shop.tax
     g()  #16
 `})
-	const price, tax = "_make.py:1 function", "_make.py:2 function"
+	const price, tax = "_make.py:1 function assumed", "_make.py:2 function assumed"
 	expect(t, p, "tests/test_shop.py", []want{
 		{"#1", "self.a.go", "test_shop.py:4 function"},
 		{"#2", "shop.p", price}, {"#3", "shop.t", tax}, {"#4", "shop.cost", price}, {"#5", "shop.one", price},
-		{"#6", "shop.rate", "_next.py:1 function"}, {"#7", "shop.gone", "unknown"},
-		{"#8", "shop.kept", "__init__.py:6 name"}, {"#9", "till.p", price}, {"#10", "till.gone", "unknown"},
+		{"#6", "shop.rate", "_next.py:1 function assumed"}, {"#7", "shop.gone", "unknown"},
+		{"#8", "shop.kept", "__init__.py:6 name assumed"}, {"#9", "till.p", price}, {"#10", "till.gone", "unknown"},
 		{"#11", "a", price}, {"#12", "a", price}, {"#13", "b", tax}, {"#15", "e", price}, {"#16", "g", tax},
 	})
 	if id := p.Identity(at(t, p, "tests/test_shop.py", "#14", "c")); id.Outcome == Definite && id.Decl.Kind() == syntax.Function {
