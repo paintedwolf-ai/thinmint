@@ -55,6 +55,14 @@ func (q *importing) inImport(f *file, imp, entry, n syntax.Node) Identity {
 
 // imported is what a name that an import binds refers to.
 func (q *importing) imported(f *file, d *decl) Identity {
+	id := q.targetOfImport(f, d)
+	if d.from.Attr(syntax.AttrSpace) == "type" || d.entry.Valid() && d.entry.Attr(syntax.AttrSpace) == "type" {
+		id.flags |= flagTypeOnly
+	}
+	return id
+}
+
+func (q *importing) targetOfImport(f *file, d *decl) Identity {
 	imp := d.from
 	if !d.entry.Valid() {
 		if f.rules.ImportBinds == language.First {
@@ -92,6 +100,22 @@ func textOf(n syntax.Node) string {
 		return n.One(syntax.PartName).Name()
 	}
 	return n.Name()
+}
+
+// A re-export can pass a type through ordinary imports. Only the use
+// decides whether a type is sufficient.
+func (id Identity) usedAt(n syntax.Node) Identity {
+	if id.flags&flagTypeOnly == 0 || n.Parent().Kind() == syntax.Type || n.Attr(syntax.AttrSpace) == "type" {
+		return id
+	}
+	return id.runtime()
+}
+
+func (id Identity) runtime() Identity {
+	if id.flags&flagTypeOnly != 0 {
+		return unknown("the import supplies a type, not a value")
+	}
+	return id
 }
 
 // loaded is the module that a call loads, as require("x") does.
