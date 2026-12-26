@@ -36,6 +36,6 @@ The stage describes evidence availability. It cannot establish which missing fac
 
 ## Operation evidence
 
-The diagnostics report includes [operation observations](operation-observations.md) even for quiet tests. Each row identifies the declaration, producing call and optional check. A check can link to multiple calls. The row's `complete` flag describes the set of uses of this particular call. An `uncertain` link is a possible connection only.
+The diagnostics report includes [operation observations](operation-observations.md) even for quiet tests. Each row identifies the declaration, producing call and optional check. A check can link to multiple calls. Each link belongs to the test that makes the check. A subtest can check a result produced by its parent without adding a check to the parent or a sibling. The row's `complete` flag describes the set of uses of this particular call. An `uncertain` link is a possible connection only.
 
 Within each language and framework, compare `traced_checks` to `checks` for distinct recognized checks with at least one link, including possible links. Compare `closed_operations` to `operations` for local completeness. `execution_only` counts closed discarded calls without a modeled check. The `independent`, `dependent` and `unknown` counts cover individual links with a check. They can exceed the number of assertions in total. None of these counts measures correctness.
