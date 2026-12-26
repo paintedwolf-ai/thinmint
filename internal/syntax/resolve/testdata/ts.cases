@@ -862,3 +862,52 @@ export function useState() {}
 --- src/a.ts
 import { useState } from 'react'
 useState() //? useState
+
+=== type-only import used as a call
+none: the import is erased
+--- a.ts
+import type { test as run } from 'vitest'
+run('a', () => {}) //? run
+
+=== type-only specifier among runtime names
+none: the specifier is erased
+--- a.ts
+import { type expect as check, test } from '@jest/globals'
+test('a', () => check(1)) //? check
+
+=== runtime specifier among types
+is: external @jest/globals.test
+--- a.ts
+import { type Mock, test as run } from '@jest/globals'
+run('a', () => {}) //? run
+
+=== type-only namespace used at runtime
+none: no runtime namespace
+--- a.ts
+import type * as runner from 'vitest'
+runner.test('a', () => {}) //? runner.test
+
+=== type-only re-export of a value
+none: there is no runtime export
+--- a.ts
+import { start } from './shared'
+start('a', () => {}) //? start
+--- shared.ts
+export type { test as start } from 'vitest'
+
+=== type-only specifier exported again
+none: there is no runtime export
+--- a.ts
+import { start } from './shared'
+start('a', () => {}) //? start
+--- shared.ts
+export { type test as start } from 'vitest'
+
+=== type-only import exported again
+none: there is no runtime binding
+--- a.ts
+import { start } from './shared'
+start('a', () => {}) //? start
+--- shared.ts
+import type { test } from 'vitest'
+export { test as start }
