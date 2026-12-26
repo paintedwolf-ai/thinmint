@@ -123,3 +123,65 @@ func TestReachBatchSeparatesOwnersAndTargets(t *testing.T) {
 	active.Reach = nil
 	check(active, first, false, false)
 }
+
+// Each unknown has its own walk budget. A duplicate, cycle or immutable
+// literal at the boundary needs no new slot.
+func TestReachIndependentBounds(t *testing.T) {
+	first, last, extra := &Value{}, &Value{}, &Value{}
+	first.Deps = []*Value{first}
+	roots := []*Value{first}
+	for len(roots) < maxReach-1 {
+		roots = append(roots, &Value{})
+	}
+	roots = append(roots, last, nil, first, &Value{Kind: "text", Unknown: true})
+	unknowns := []*Unknown{
+		{Extent: CallExtent, Reach: append(roots, extra)},
+		{Extent: CallExtent, Reach: roots},
+		{Extent: VariableExtent, Reach: []*Value{extra}},
+		{Extent: CallExtent, Reach: []*Value{{Unknown: true}}},
+		{Extent: VariableExtent, Reach: []*Value{first}},
+	}
+	r := newReach(unknowns)
+	check := func(v *Value, i int, reached, uncertain, bounded bool) {
+		t.Helper()
+		if y, o, c := r.At(v).Of(i); y != reached || o != uncertain || c != bounded {
+			t.Errorf("unknown %d: got reached=%v uncertain=%v bounded=%v, want %v/%v/%v", i, y, o, c, reached, uncertain, bounded)
+		}
+	}
+	check(last, 0, true, false, false)
+	check(extra, 0, false, true, true)
+	check(last, 1, true, false, false)
+	check(extra, 1, false, false, false)
+	check(extra, 2, true, false, false)
+	check(first, 2, false, false, false)
+	check(first, 3, false, true, false)
+	check(first, 4, true, false, false)
+	check(extra, 4, false, false, false)
+}
+
+func TestReachSharedInputWork(t *testing.T) {
+	leaf := &Value{}
+	root := leaf
+	for range 256 {
+		root = &Value{Deps: []*Value{root}}
+	}
+	allocations := func(n int) float64 {
+		var unknowns []*Unknown
+		for range n {
+			unknowns = append(unknowns, &Unknown{Extent: CallExtent, Reach: []*Value{root}})
+		}
+		return testing.AllocsPerRun(5, func() {
+			touch := newReach(unknowns).At(leaf)
+			for i := range unknowns {
+				if reached, open, cut := touch.Of(i); !reached || open || cut {
+					t.Fatalf("unknown %d of %d did not reach the shared input", i, n)
+				}
+			}
+		})
+	}
+	small, large := allocations(4), allocations(128)
+	t.Logf("4 and 128 unknowns over one input: %.0f and %.0f allocations", small, large)
+	if large > 2*small {
+		t.Fatalf("shared input allocations grew from %.0f to %.0f", small, large)
+	}
+}
