@@ -88,7 +88,7 @@ With `--changed`, thinmint warns when all configurable filename patterns exclude
 | --- | --- |
 | moved | A unique, byte-identical whole file moved and its original path disappeared, or two files exchanged contents. An unchanged declaration that moved to another class or suite in its file also counts. |
 | modified | A paired declaration changed syntax or skip state. Python decorators participate. Layout and ordinary comments alone do not change the declaration hash. |
-| ambiguous | Duplicate names, ambiguous file moves, a same-named test in a deleted file, parse loss, a scanner failure in the base file or uncertain base selection prevent reliable pairing of an unmatched declaration. |
+| ambiguous | Duplicate names, ambiguous file moves, a same-named test in a deleted file, parse loss or a scanner failure in the base file, or uncertain base selection prevent reliable pairing of an unmatched declaration. Even a genuine addition in that file can stay ambiguous. Readable pairs still compare. |
 | added | No corresponding base declaration was identified. A rename can appear as an addition. |
 | dependency | A recognized dependency changed, including runner settings that newly select an unchanged file. Resolution is file-level, so this is a review lead. |
 | file-only | Shared file context such as imports, fixtures or surrounding setup changed, or an unreadable file makes exclusion unsafe. |
