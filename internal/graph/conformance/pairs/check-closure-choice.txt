@@ -1,0 +1,52 @@
+obligation: "A skipped closure can hide one check even when an independent check always runs."
+pairs:
+- surface: go
+  rule: always_reached
+  positive: {expect: [match]}
+  control: {expect: [clear]}
+  unknown: {expect: [unknown]}
+-- go/positive/x_test.go --
+package p
+
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestX(t *testing.T) {
+	check := func() { assert.Equal(t, 2, 2) }
+	check()
+	require.Equal(t, 3, 3)
+}
+-- go/control/x_test.go --
+package p
+
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestX(t *testing.T) {
+	check := func() { assert.Equal(t, 2, 2) }
+	_ = check
+	require.Equal(t, 3, 3)
+}
+-- go/unknown/x_test.go --
+package p
+
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"example.com/config"
+)
+
+func TestX(t *testing.T) {
+	check := func() { assert.Equal(t, 2, 2) }
+	if config.Strict() {
+		check()
+	}
+	require.Equal(t, 3, 3)
+}

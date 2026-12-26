@@ -99,3 +99,38 @@ func TestCaughtLibraryBlock(t *testing.T) {
 		t.Fatalf("missing check or suppressor: %+v", f)
 	}
 }
+
+func TestCaughtReturnRequiresLoopEntry(t *testing.T) {
+	for _, tc := range []struct {
+		input string
+		match bool
+	}{
+		{"[]", false},
+		{"[1]", true},
+		{"sys.argv[1:]", true},
+		{"rows()", false},
+	} {
+		for _, saved := range []bool{false, true} {
+			src := "from vendorlib import rows\nimport sys\n\ndef test_result():\n"
+			input, line := tc.input, 6
+			if saved {
+				src += "    records = " + input + "\n"
+				input, line = "records", 7
+			}
+			src += "    try:\n        assert False\n    except AssertionError:\n        for row in " + input + ":\n            return\n        raise\n"
+			r := scanBundledForCaught(t, map[string]string{"test_rows.py": src})
+			var found []int
+			for _, g := range r.Groups {
+				for _, f := range g.Findings {
+					if f.Rule.ID == "T624" {
+						requireCaughtWitness(t, f, line-1, line+1)
+						found = append(found, f.Span.Line)
+					}
+				}
+			}
+			if tc.match && !slices.Equal(found, []int{line}) || !tc.match && len(found) != 0 {
+				t.Fatalf("input %s, saved %t: caught checks at %v", tc.input, saved, found)
+			}
+		}
+	}
+}
