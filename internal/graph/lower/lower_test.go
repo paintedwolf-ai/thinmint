@@ -41,8 +41,12 @@ func TestPanicLosesOneTest(t *testing.T) {
 			if fails != (err != nil) || len(tests) != 2 {
 				t.Fatalf("%s: %s gave %d tests and %v", surface, name, len(tests), err)
 			}
-			if tests[0].ParseLoss() != fails || tests[0].Incomplete() != fails || tests[1].ParseLoss() || len(tests[1].Values) == 0 {
-				t.Errorf("%s: %s: the test that failed is lost %v, and the other %v", surface, name, tests[0].ParseLoss(), tests[1].ParseLoss())
+			first, other := tests[0], tests[1]
+			if first.Failed() != fails || first.Unread() != fails || first.Incomplete() != fails || first.ParseLoss() {
+				t.Errorf("%s: %s: failed %v, unread %v, incomplete %v, parse loss %v", surface, name, first.Failed(), first.Unread(), first.Incomplete(), first.ParseLoss())
+			}
+			if other.Unread() || len(other.Values) == 0 {
+				t.Errorf("%s: %s: sibling unread %v, values %d", surface, name, other.Unread(), len(other.Values))
 			}
 			if fails && !strings.Contains(err.Error(), tree.Path()) {
 				t.Errorf("%s: the error does not name the file: %v", surface, err)
