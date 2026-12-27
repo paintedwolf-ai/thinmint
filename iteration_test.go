@@ -137,21 +137,33 @@ func TestLoopMappingControls(t *testing.T) {
 	}
 }
 
-func TestCompanionScope(t *testing.T) {
-	for _, distinct := range []bool{true, false} {
-		t.Run(fmt.Sprint(distinct), func(t *testing.T) {
-			prefix := "from lib import pick\n"
-			files := map[string]string{"lib.py": "def pick(x):\n return x\n", "test_loop.py": prefix + "def test_loop():\n for x in values():\n  assert pick(x) in [1,2]\n", "test_a.py": prefix + "def test_first():\n assert pick(1)==1\n", "test_b.py": prefix + "def test_second():\n assert pick(2) in [1,2]\n"}
-			if distinct {
-				files["test_b.py"] = prefix + "def test_second():\n assert pick(2)==2\n"
+func TestLoopEvidenceStaysWithTheLoop(t *testing.T) {
+	const prefix = "from lib import pick\n"
+	const path = "test_loop.py"
+	for _, other := range []string{"pick(2) in [1,2]", "pick(2)==2"} {
+		t.Run(other, func(t *testing.T) {
+			base := map[string]string{
+				"lib.py":    "def pick(x):\n return x\n",
+				path:        prefix + "def test_loop():\n for x in [1,2]:\n  assert pick(x)==x\n",
+				"test_a.py": prefix + "def test_first():\n assert pick(1)==1\n",
+				"test_b.py": prefix + "def test_second():\n assert " + other + "\n",
 			}
-			r := scanRevisions(t, files, map[string]string{"test_loop.py": prefix + "def test_loop():\n for x in values():\n  assert pick(x) in [1,2,3]\n"}, "T309")
-			if len(r.Groups) != 1 {
-				t.Fatal(r.Run)
-			}
-			f := r.Groups[0].Findings[0]
-			if (f.ReplayScope == "resolved-calls") == distinct || f.Witness.Value != "1" || !slices.ContainsFunc(f.Related, func(s graph.Span) bool { return s.Path == "test_b.py" }) {
-				t.Fatalf("unexpected comparison %+v", f)
+			stageFixture(t, base, map[string]string{path: prefix + "def test_loop():\n for x in [1,2]:\n  assert pick(x) in [1,2]\n"})
+			for _, opts := range []engine.Options{{}, {Base: "HEAD"}, {Base: "HEAD", Direct: true}} {
+				opts.Rules = []string{"T309"}
+				r := scanCurrent(t, opts)
+				if len(r.Run.Errors) != 0 || len(r.Groups) != 1 || len(r.Groups[0].Findings) != 1 {
+					t.Fatalf("%+v: %+v", opts, r.Run)
+				}
+				f := r.Groups[0].Findings[0]
+				if f.ReplayScope != "loop" || f.Witness == nil || !f.Witness.Validated || f.Witness.Value != "1" || f.Span.Path != path || len(f.Related) == 0 {
+					t.Fatalf("%+v: %+v", opts, f)
+				}
+				for _, site := range f.Related {
+					if site.Path != path {
+						t.Fatalf("unrelated site %+v in %+v", site, f)
+					}
+				}
 			}
 		})
 	}
@@ -181,7 +193,7 @@ func TestOne(t *testing.T){for _,k:=range keys(){if len(lookup(k))!=1{t.Fatal()}
 	}
 }
 
-func TestOpaqueLoopInputAndResolvedCompanions(t *testing.T) {
+func TestOpaqueLoopInputWithFixedCollection(t *testing.T) {
 	files := map[string]string{
 		"go.mod": "module demo.local/check",
 		"palette/paint.go": `package palette
@@ -213,7 +225,7 @@ func TestRange(t *testing.T){
 	}
 	f := r.Groups[0].Findings[0]
 	linked := slices.ContainsFunc(f.Related, func(s graph.Span) bool { return s.Path == "palette/specific_test.go" })
-	if !linked || f.ReplayScope != "loop" || f.Witness.Type != "member" {
+	if linked || f.ReplayScope != "loop" || f.Witness == nil || f.Witness.Type != "member" || !f.Witness.Validated {
 		t.Fatal(f)
 	}
 }
