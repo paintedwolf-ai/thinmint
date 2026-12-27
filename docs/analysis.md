@@ -123,8 +123,8 @@ retention. Two missing digests cannot. Thinmint never follows symbolic links.
 
 An exact file match supplies candidates. An unpaired test can still have an
 origin in another file, including one outside the selection. Identical bytes
-on a different surface make a possible origin when the deleted source held
-tests or could have held them. An unresolved registration on intact input
+on a different surface make a possible origin when a prior registration is
+unaccounted for, even if the original path survives. An unresolved registration on intact input
 alone does not make unrelated paths ambiguous.
 
 A surviving ordinary registration can establish that an extra copy is new.
