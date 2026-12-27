@@ -63,9 +63,12 @@ func (m Match) Lifecycle(c Call) (*LifecycleRow, []string) {
 // ParameterHooks reports whether every candidate is a hook with at most
 // parameter inputs. An option can change what a row provides.
 func (m Match) ParameterHooks() bool {
+	suitable := func(r *LifecycleRow) bool {
+		return r.Registers == "hook" && (r.Through == "" || r.Through == "parameter")
+	}
 	for _, rows := range m.lifecycle {
 		for _, r := range rows {
-			if r.Registers != "hook" || len(r.Options) != 0 || r.Through != "" && r.Through != "parameter" {
+			if !suitable(r) || slices.ContainsFunc(r.Options, func(o Option[LifecycleRow]) bool { return !suitable(o.row) }) {
 				return false
 			}
 		}
