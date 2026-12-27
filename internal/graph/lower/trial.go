@@ -577,43 +577,43 @@ func (t *trial) printed() {
 }
 
 // A settling runner observes each return before it joins the other paths.
-func (w *walker) runBody(f *frame, at syntax.Node, result lifecycle.Result, body func() *graph.Value) *graph.Value {
-	if result == lifecycle.ResultSettles && w.rules.CallAsync == language.Eager {
-		w.activateResult(f, body, func(v *graph.Value) { w.settle(at, v) })
+func (t *trial) runBody(f *frame, at syntax.Node, result lifecycle.Result, body func() *graph.Value) *graph.Value {
+	if result == lifecycle.ResultSettles && t.rules.CallAsync == language.Eager {
+		t.activateResult(f, body, func(v *graph.Value) { t.settle(at, v) })
 		return nil
 	}
-	return w.activate(f, body)
+	return t.activate(f, body)
 }
 
-func (w *walker) settle(at syntax.Node, v *graph.Value) {
-	if v == nil || !w.now.live() {
+func (t *trial) settle(at syntax.Node, v *graph.Value) {
+	if v == nil || !t.now.live() {
 		return
 	}
 	open := false
-	if later := w.about[v].later; later != nil && later.eager {
+	if later := t.about[v].later; later != nil && later.eager {
 		v = later.read(at)
 		open = later.mayReject
 	}
-	if open || v != nil && w.about[v].literal == nil {
-		w.record(unsettled{})
+	if open || v != nil && t.about[v].literal == nil {
+		t.record(unsettled{})
 	}
-	w.judge(at, lifecycle.ResultSettles, v)
+	t.judge(at, lifecycle.ResultSettles, v)
 }
 
 // judge reads what the framework does with the value that the body returns.
-func (w *walker) judge(at syntax.Node, result lifecycle.Result, v *graph.Value) {
-	if v == nil || !w.now.live() {
+func (t *trial) judge(at syntax.Node, result lifecycle.Result, v *graph.Value) {
+	if v == nil || !t.now.live() {
 		return
 	}
 	switch result {
 	case lifecycle.ResultTruth:
-		c := w.newCheck(at, "truthy", v)
+		c := t.newCheck(at, "truthy", v)
 		c.Fatal = true
-		w.compared(c, v)
-		w.record(c)
+		t.compared(c, v)
+		t.record(c)
 	case lifecycle.ResultFailure, lifecycle.ResultSettles, lifecycle.ResultUnknown:
-		if w.about[v].literal == nil {
-			w.unknown(unknown{reason: "the runner may reject the returned value", at: at, extent: graph.CallExtent, reach: []*graph.Value{v}, mayCheck: true, mayExit: true})
+		if t.about[v].literal == nil {
+			t.unknown(unknown{reason: "the runner may reject the returned value", at: at, extent: graph.CallExtent, reach: []*graph.Value{v}, mayCheck: true, mayExit: true})
 		}
 	}
 }
