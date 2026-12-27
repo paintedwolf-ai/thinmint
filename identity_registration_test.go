@@ -188,7 +188,7 @@ func TestMoveRequiresRegistration(t *testing.T) {
 	}
 }
 
-// Only the bridge changes. Both source locations have the same name, body
+// Only the bridge changes enrollment. Both sites have the same name, body
 // and policy violation, so a name or count cannot distinguish the swap.
 func TestEnrollmentThroughRunnerBinding(t *testing.T) {
 	const body = `import {test, other} from "vite-plus/test";
@@ -209,6 +209,32 @@ other("reads", () => { expect(true).toStrictEqual(true); });
 				"bridge." + ext:       module,
 			}
 		}
+		for _, tc := range []struct {
+			name, bridge, code string
+			gates              int
+		}{
+			{"trivia", plain + second, "\n" + strings.Replace(body, "other(", "other( /* note */ ", 1), 1},
+			{"sibling", plain + second, body + "export const balance=2;", 1},
+			{"stable", first + noop, body + "// layout", 0},
+		} {
+			t.Run(ext+"/"+tc.name, func(t *testing.T) {
+				path := "example.test." + ext
+				repo := newIdentityRepo(t, files(first+noop))
+				after := files(tc.bridge)
+				after[path] = tc.code
+				repo.replace(after)
+				changed := engine.Options{Base: "HEAD", Paths: []string{path}}
+				r := repo.scan(changed)
+				if len(gatedRules(r)) != tc.gates || r.Run.Tests != tc.gates || tc.gates > 0 && r.Groups[0].Change != "dependency" {
+					t.Fatalf("wrong enrollment: %d selected, gates %v", r.Run.Tests, gatedRules(r))
+				}
+				changed.Direct = true
+				if repo.scan(changed).Run.Tests != 0 {
+					t.Fatal("unexpected direct change")
+				}
+			})
+		}
+
 		for _, tc := range []struct {
 			name, before, after, change string
 			prior, enrolled             int
@@ -303,5 +329,61 @@ func TestImportedRowEnrollment(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestSuiteChangePreservesRegistration(t *testing.T) {
+	const call = "check('w',()=>{expect(true).toStrictEqual(true)});"
+	const helper = "export function suite(name,fn){fn()} export {test as check} from 'vitest';"
+	const suite = "export { describe as suite, test as check } from 'vitest';"
+	const header = "import {suite,check} from './runner'; import {expect} from 'vitest';\n"
+	const body = "suite('A',()=>{" + call + "});"
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			path := "w.test." + ext
+			files := func(module, source string) map[string]string {
+				return map[string]string{"runner." + ext: module, path: header + source}
+			}
+			repo := newIdentityRepo(t, files(helper, body))
+			if len(findingIDs(repo.scan(engine.Options{}), "GCONST")) != 1 {
+				t.Fatal("expected existing check")
+			}
+			for _, tail := range []string{"", " // ordinary comment", "\nexport const n=7;"} {
+				repo.replace(files(suite, body+tail))
+				r := repo.scan(engine.Options{Paths: []string{path}, Base: "HEAD"})
+				if len(r.Groups) != 1 || r.Groups[0].Change != "moved" || r.Groups[0].AmbiguousBase || len(gatedRules(r)) != 0 {
+					t.Errorf("suite creation changed the assertion: %v, %v", r.Groups, gatedRules(r))
+				}
+			}
+		})
+	}
+}
+
+func TestMovingOutOfSkippedSuite(t *testing.T) {
+	const pre = "import {describe,test,expect} from 'vitest';\n"
+	const call = "test('w',()=>{expect(true).toStrictEqual(true)});"
+	const path = "w.test.ts"
+	for _, tc := range []struct {
+		name, outer, call, change string
+		gates                     int
+	}{
+		{"active", "describe", call, "moved", 0},
+		{"activated", "describe.skip", call, "modified", 1},
+		{"weakened", "describe", strings.Replace(call, "expect(true)", "expect(read())", 1), "added", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newIdentityRepo(t, map[string]string{path: pre + tc.outer + "('A',()=>{" + tc.call + "});"})
+			repo.replace(map[string]string{path: pre + call})
+			for _, direct := range []bool{false, true} {
+				r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+				if direct && tc.gates == 0 {
+					if r.Run.Tests != 0 {
+						t.Error("pure move selected directly")
+					}
+				} else if len(r.Groups) != 1 || r.Groups[0].Change != tc.change || len(gatedRules(r)) != tc.gates {
+					t.Errorf("direct=%t expected %s and %d gates, got %v %v", direct, tc.change, tc.gates, r.Groups, gatedRules(r))
+				}
+			}
+		})
 	}
 }

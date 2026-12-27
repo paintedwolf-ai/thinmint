@@ -372,7 +372,7 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests []*graph.T
 		prev := prior.paired[t]
 		reason, known := tables[t]
 		if old != nil && !known {
-			reason = changeReason(old, current, prev, t, prior.uncertain || prior.ambiguous[t])
+			reason = prior.changeReason(old, current, prev, t, prior.uncertain || prior.ambiguous[t])
 		}
 		key := scopedKey(t, t.Name)
 		counts[key]++
@@ -632,13 +632,13 @@ func (r *Report) applyPresentationFilters(o Options) {
 
 // changeReason says how a test differs from the one it is paired with. Without
 // a difference in its own text or its facts it is empty.
-func changeReason(a, b *snapshot, old, t *graph.Test, ambiguous bool) string {
+func (p priorEvidence) changeReason(a, b *snapshot, old, t *graph.Test, ambiguous bool) string {
 	fileChanged := a.files[t.Path] != b.files[t.Path] || a.bad[t.Path] != b.bad[t.Path]
 	unread := a.bad[t.Path] || b.bad[t.Path]
 	switch {
 	case old == nil && (ambiguous || unread):
 		return "ambiguous"
-	case old == nil && !fileChanged:
+	case old == nil && (!fileChanged || p.sites.switched[scopedKey(t, caseName(t))]):
 		return "dependency"
 	case old == nil:
 		return "added"

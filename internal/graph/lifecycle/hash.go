@@ -72,9 +72,9 @@ func (r *reader) literalHash(row Row, decl syntax.Node) *[32]byte {
 	return (*[32]byte)(h.Sum(nil))
 }
 
-// FunctionName identifies the syntax of an anonymous function. It says
-// nothing about the values the function closes over.
-func FunctionName(n syntax.Node) string {
+// SyntaxHash identifies a syntax subtree independently of layout. It says
+// nothing about the values a function closes over.
+func SyntaxHash(n syntax.Node) string {
 	h := sha256.New()
 	digest(h, n)
 	return fmt.Sprintf("%x", h.Sum(nil))
