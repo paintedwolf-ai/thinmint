@@ -353,7 +353,7 @@ kinds:
     cases:
       - {when: [{has: {self: true}}], use: grouping}
       - {is: binding, parts: {targets: {field: left}, values: {field: right}}}
-  compound_assignment_expr: {is: binding, set: {op: {from: {field: operator}, values: {"+=": add, "-=": sub, "*=": mul, "/=": div, "%=": mod, "&=": bit_and, "|=": bit_or, "^=": bit_xor, "<<=": shl, ">>=": shr}}}, parts: {targets: {field: left}, values: {field: right}}}
+  compound_assignment_expr: {is: binding, set: {typed_order: true, op: {from: {field: operator}, values: {"+=": add, "-=": sub, "*=": mul, "/=": div, "%=": mod, "&=": bit_and, "|=": bit_or, "^=": bit_xor, "<<=": shl, ">>=": shr}}}, parts: {targets: {field: left}, values: {field: right}}}
   type_cast_expression:
     cases:
       - {when: [{has: {self: true}}], use: grouping}

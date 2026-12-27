@@ -260,6 +260,24 @@ func twin(hooks []declared, d declared, f *found) bool {
 	return slices.ContainsFunc(hooks, func(o declared) bool { return o.decl == d.decl && !foreign(o, f) })
 }
 
+// Ignore disputed arguments only when the hook cannot read them and
+// nothing else about its execution differs between candidates.
+func (d declared) openHook() bool {
+	n := d.body.node
+	if !d.paramsOnly || !n.Has(syntax.IsParamsOnly) || n.Has(syntax.IsAsync) ||
+		n.Tree().HasLoss() || n.One(syntax.PartParameters).Valid() {
+		return d.open() != nil
+	}
+	for _, field := range d.unknown {
+		switch field {
+		case "through", "matched", "provides":
+		default:
+			return d.open() != nil
+		}
+	}
+	return d.open("through", "matched", "provides") != nil
+}
+
 // doubt says why it is not known whether or when a hook runs for the test.
 func doubt(d declared, f *found) string {
 	switch {
@@ -269,7 +287,7 @@ func doubt(d declared, f *found) string {
 		return "a hook is registered under a condition"
 	case d.unknownField("when") || d.unknownField("each") || d.unknownField("shared"):
 		return "when a hook runs is not known"
-	case d.unproven || d.unfit || d.open() != nil:
+	case d.unproven || d.unfit || d.openHook():
 		return "whether and how the framework runs a hook is not known"
 	case foreign(d, f):
 		return "a hook belongs to another framework than the test"

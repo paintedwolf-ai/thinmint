@@ -20,7 +20,7 @@ func (p *Program) Identity(n syntax.Node) Identity {
 		return unknown("nothing is written here")
 	}
 	if got, ok := p.answers.Load(ask{n, false}); ok {
-		return got.(final).id
+		return readFinal(got).id
 	}
 	return p.query().identity(n)
 }
