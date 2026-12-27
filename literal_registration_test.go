@@ -63,3 +63,28 @@ func TestCount(t *testing.T) {
 		})
 	}
 }
+
+func TestTemplateRegistration(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			r := scanAllRules(t, map[string]string{
+				"node.test." + ext: "import test from 'node:test';\n" +
+					"function enabled(_) { return false }\n" +
+					"test('tag', {skip: enabled`yes`}, () => {});\n" +
+					"test('text', {skip: `yes`}, () => {});\n" +
+					"test('active', {skip: false}, () => {});\n",
+				"rows.test." + ext: "import {test, expect} from 'vitest';\n" +
+					"test.each`input | want\n${1} | ${2}`('row', ({input,want}) => { expect(input+1).toBe(want) })",
+			})
+			if d := requireDiagnostic(t, r, "tag"); d.Skipped || !d.Unresolved {
+				t.Errorf("a tag may return false: %+v", d)
+			}
+			if !requireDiagnostic(t, r, "text").Skipped || requireDiagnostic(t, r, "active").Skipped {
+				t.Error("the literal skip options were not distinguished")
+			}
+			if d := requireDiagnostic(t, r, "row"); d.Skipped || d.Checks != 1 {
+				t.Errorf("the tagged row lost the callback check: %+v", d)
+			}
+		})
+	}
+}
