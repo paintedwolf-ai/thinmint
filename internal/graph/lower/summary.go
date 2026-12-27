@@ -34,7 +34,7 @@ type summary struct {
 	open      bool               // it makes a call that is not resolved
 	hides     bool               // it may change more than what is listed
 	deep      bool               // summarization reached maxDepth
-	thrown    []thrown // identities needed when every path throws
+	thrown    []thrown           // identities needed when every path throws
 	evidence  *failureEvidence
 	relies    resolve.Assumptions
 }
