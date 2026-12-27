@@ -7,48 +7,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
-// Leaves gives the function or lambda that a return ends. It is false if no
-// function around it has the label.
-func (p *Program) Leaves(exit syntax.Node) (syntax.Node, bool) {
-	label := exit.Label()
-	for n := exit.Parent(); n.Valid(); n = n.Parent() {
-		if n.Kind() != syntax.Lambda && n.Kind() != syntax.Function {
-			continue
-		}
-		switch {
-		case label != "" && !labeled(n, label):
-		case label == "" && n.Kind() == syntax.Lambda && exit.Attr(syntax.AttrLeaves) != "lambda" &&
-			(exit.Attr(syntax.AttrLeaves) == "function" || n.Attr(syntax.AttrReturns) == "enclosing"):
-		default:
-			return n, true
-		}
-	}
-	return syntax.Node{}, false
-}
-
-// labeled reports whether a function has a name, or a lambda a label or a call
-// that takes it and has the name.
-func labeled(n syntax.Node, label string) bool {
-	if n.Kind() == syntax.Function {
-		return n.Name() == label
-	}
-	if body := n.One(syntax.PartBody); body.Kind() == syntax.Block && body.Label() == label {
-		return true
-	}
-	up := n.Parent()
-	if up.Kind() == syntax.Argument {
-		up = up.Parent()
-	}
-	switch up.Kind() {
-	case syntax.Block:
-		return up.Label() == label
-	case syntax.Call:
-		callee := up.One(syntax.PartCallee)
-		return callee.Valid() && (callee.Kind() == syntax.Name || callee.Kind() == syntax.Member) && textOf(callee) == label
-	}
-	return false
-}
-
 // Visible lists the files whose names a file of a surface can see, by path. Its
 // own files are among them.
 func (p *Program) Visible(surface string) []*syntax.Tree {

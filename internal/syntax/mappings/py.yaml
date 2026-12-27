@@ -255,7 +255,7 @@ kinds:
     cases:
     - {when: [{parent: [argument_list]}], is: argument, set: {spread: map}, parts: {value: {child: [_expression]}}, ignores: {"'**'": the attribute says it}}
     - {is: entry, set: {spread: map}, parts: {value: {child: [_expression]}}, ignores: {"'**'": the attribute says it}}
-  lambda: {is: lambda, set: {returns: self, value: last}, parts: {parameters: {in: [{field: parameters}, {child: [_parameter]}]}, body: {field: body, as: block}}}
+  lambda: {is: lambda, set: {value: last}, parts: {parameters: {in: [{field: parameters}, {child: [_parameter]}]}, body: {field: body, as: block}}}
   await:
     cases:
     # The grammar reads `await a ** b` as `await (a ** b)`. Python binds `await` tighter.

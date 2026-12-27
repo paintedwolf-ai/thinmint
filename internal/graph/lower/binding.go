@@ -35,10 +35,6 @@ func (w binder) binding(n syntax.Node) *graph.Value {
 	for i, s := range sources {
 		values[i] = w.value(s)
 	}
-	if n.Has(syntax.IsDelegated) {
-		values = []*graph.Value{w.derived(n, "delegate", values...)}
-		values[0].Unknown = true
-	}
 	if w.succeeds(sources, targets) {
 		w.bind(targets[0], values[0])
 		w.bind(targets[1], w.derived(n, "success", values[0]))

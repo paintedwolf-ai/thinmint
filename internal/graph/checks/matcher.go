@@ -165,7 +165,7 @@ func (e *Expression) single() (Step, bool) {
 // tests are the operators that give a truth value and never a function.
 var tests = []syntax.Operator{
 	syntax.OpEq, syntax.OpNe, syntax.OpSame, syntax.OpNotSame, syntax.OpLooseEq, syntax.OpLooseNe, syntax.OpLt, syntax.OpLe,
-	syntax.OpGt, syntax.OpGe, syntax.OpIn, syntax.OpNotIn, syntax.OpHasKey, syntax.OpMatches, syntax.OpNotMatches, syntax.OpNot,
+	syntax.OpGt, syntax.OpGe, syntax.OpIn, syntax.OpNotIn, syntax.OpHasKey, syntax.OpNot,
 }
 
 // function reports whether a value is a function. One of no known type is assumed
