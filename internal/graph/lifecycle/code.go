@@ -45,7 +45,8 @@ func (s *Scan) testCode(n syntax.Node) (is, known bool) {
 	case f.named:
 		return true, true
 	}
-	if rules.ImportPath.By == language.Module {
+	module := rules.ImportPath.By == language.Module
+	if module {
 		if slices.ContainsFunc(f.tests, func(x *Test) bool { return within(n, x.Declaration) }) ||
 			slices.ContainsFunc(f.prepares, func(d syntax.Node) bool { return within(n, d) }) {
 			return true, true
@@ -61,7 +62,7 @@ func (s *Scan) testCode(n syntax.Node) (is, known bool) {
 		return u.Missing.Outcome == resolve.Unknown && !onlyInTests(u.Declaration)
 	})
 	// No registration settled the role of a possible runner helper.
-	return false, !f.selected && !open && len(t.Losses()) == 0
+	return false, !f.selected && !open && (module || len(t.Losses()) == 0)
 }
 
 func within(n, outer syntax.Node) bool {

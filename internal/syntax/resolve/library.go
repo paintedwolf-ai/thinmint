@@ -24,28 +24,24 @@ func (p *Program) indexLibraries() {
 	m.library = map[*file]bool{}
 	var queue []*file
 	for dir := range p.paths.libraries {
-		if root := p.libraryRoot(dir); root != nil && len(m.above[root]) == 0 && !m.library[root] {
-			m.library[root] = true
+		if root := p.libraryRoot(dir); root != nil && len(m.above[root]) == 0 {
 			queue = append(queue, root)
 		}
 	}
 	children := map[*file][]*file{}
 	for child, decls := range m.above {
 		parent := p.fileOf(decls[0])
-		if slices.ContainsFunc(decls, func(d syntax.Node) bool { return p.fileOf(d) != parent }) {
-			continue
-		}
-		if slices.ContainsFunc(decls, stableModule) {
+		if all(decls, func(d syntax.Node) bool { return p.fileOf(d) == parent && stableModule(d) }) {
 			children[parent] = append(children[parent], child)
 		}
 	}
 	for i := 0; i < len(queue); i++ {
-		for _, child := range children[queue[i]] {
-			if !m.library[child] {
-				m.library[child] = true
-				queue = append(queue, child)
-			}
+		f := queue[i]
+		if m.library[f] || len(f.tree.Losses()) != 0 {
+			continue
 		}
+		m.library[f] = true
+		queue = append(queue, children[f]...)
 	}
 }
 
@@ -56,9 +52,6 @@ func (p *Program) LibraryMember(n syntax.Node) bool {
 }
 
 func stableModule(n syntax.Node) bool {
-	if len(n.Tree().Losses()) > 0 {
-		return false
-	}
 	for at := n; at.Valid(); at = at.Parent() {
 		switch at.Kind() {
 		case syntax.Function:
@@ -66,8 +59,11 @@ func stableModule(n syntax.Node) bool {
 				return false
 			}
 		case syntax.Class:
+			if at.Attr(syntax.AttrForm) != "namespace" {
+				continue
+			}
 			for _, a := range at.All(syntax.PartAnnotations) {
-				if a.Kind() != syntax.Annotation {
+				if a.Kind() != syntax.Annotation && dependsOnBuild(a) {
 					return false
 				}
 			}
