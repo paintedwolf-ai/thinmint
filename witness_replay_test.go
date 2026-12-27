@@ -451,3 +451,39 @@ def test_checked():
 		t.Errorf("missing witnesses, got %v", seen)
 	}
 }
+
+func TestObservationLengthRequiresVariableResult(t *testing.T) {
+	report := lossScan(t, nil, map[string]string{
+		"prod.go": `package p
+type Fixed [2]int
+func blank() [2]int { return [2]int{} }
+func values() [2]int { return [2]int{3, 4} }
+func named() Fixed { return Fixed{3, 4} }
+func items() []int { return []int{3, 4} }
+`,
+		"items_test.go": `package p
+import "testing"
+func TestBlank(t *testing.T) { if len(blank()) <= 0 { t.Fatal() } }
+func TestFixed(t *testing.T) { if len(values()) <= 0 { t.Fatal() } }
+func TestNamed(t *testing.T) { if len(named()) <= 0 { t.Fatal() } }
+func TestSlice(t *testing.T) { if len(items()) <= 0 { t.Fatal() } }
+`,
+	})
+	found := false
+	for _, g := range report.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.ID != "T703" {
+				continue
+			}
+			var items []int
+			w := f.Witness
+			if g.Test != "TestSlice" || w == nil || !w.Validated || json.Unmarshal([]byte(w.ValidatedValue), &items) != nil || len(items) == 0 || slices.Equal(items, []int{3, 4}) {
+				t.Errorf("%s: invalid replacement %+v", g.Test, w)
+			}
+			found = true
+		}
+	}
+	if report.Run.Tests != 4 || !found {
+		t.Errorf("read %d tests, slice alternative present %t", report.Run.Tests, found)
+	}
+}

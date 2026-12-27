@@ -83,6 +83,11 @@ func (d domain) admitDistinct() (admitted, bool) {
 	fills := [2]string{"a", "b"}
 	grounded, differs := true, false
 	if d.kind == "collection" {
+		// A declared sequence can have a fixed size. Only a slice is
+		// known to permit changing the length in a replacement.
+		if op := d.subject.Origin; op != nil && len(op.ResultTypes) > 0 && op.ResultTypes[0] != "slice" {
+			return admitted{}, false
+		}
 		fills, grounded, differs = sequenceFills(returned)
 	}
 	var first answer
