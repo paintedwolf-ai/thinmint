@@ -192,7 +192,7 @@ func acceptsAnyInput(v *graph.Value, kind string) bool {
 		return kind == "text" || kind == "collection"
 	case "expression":
 		switch v.Name {
-		case "interpolate", "==", "!=", "===", "!==", "is", "is not", "not", "!":
+		case "interpolate", "==", "!=", "===", "!==", "is", "identity", "not_identity", "not", "!":
 			return true
 		case "&":
 			// One operand takes an address. Two operands are arithmetic.
