@@ -135,3 +135,27 @@ func TestSuiteModifierWrites(t *testing.T) {
 		}
 	}
 }
+
+func TestRunnerImportPath(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			check := func(module, local, want string) {
+				t.Helper()
+				files := map[string]string{
+					"example.test." + ext: "import {test} from '" + module + "'; test('reads', () => {})",
+				}
+				if local != "" {
+					files["tsconfig.json"] = `{"compilerOptions":{"paths":{"vite-plus/test":["./bridge"]}}}`
+					files["bridge."+ext] = local
+				}
+				if got := under(read(t, files)); got != want {
+					t.Errorf("%s via %q: got %q, want %q", module, local, got, want)
+				}
+			}
+			check("vite-plus/test", "", "reads runs")
+			check("vite-plus/test/helpers", "", "")
+			check("vite-plus/test", "export function test(name, fn) {}", "")
+			check("vite-plus/test", "export {test} from 'vitest'", "reads runs")
+		})
+	}
+}
