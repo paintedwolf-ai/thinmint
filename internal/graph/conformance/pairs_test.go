@@ -38,12 +38,12 @@ type pair struct {
 }
 
 type pairCase struct {
-	Rule   string   `json:"rule"`   // when it is not the rule of the pair
-	Target string   `json:"target"` // when it is not the target of the pair
-	Expect string   `json:"expect"`
-	Value  *string  `json:"value"`  // the wrong value that a match says the check accepts
-	Note   string   `json:"note"`
-	Waits  string   `json:"waits"` // why the analyzer leaves this case open
+	Rule   string  `json:"rule"`   // when it is not the rule of the pair
+	Target string  `json:"target"` // when it is not the target of the pair
+	Expect string  `json:"expect"`
+	Value  *string `json:"value"` // the wrong value that a match says the check accepts
+	Note   string  `json:"note"`
+	Waits  string  `json:"waits"` // why the analyzer leaves this case open
 	files  map[string]string
 }
 
