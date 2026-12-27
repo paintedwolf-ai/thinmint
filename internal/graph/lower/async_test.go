@@ -13,10 +13,14 @@ import (
 
 func asyncTest(t *testing.T, ext, helper, body string) *graph.Test {
 	t.Helper()
+	source := "import { test as run, expect as check } from '@jest/globals';\nlet state = 0;\n" + helper + "\nrun('sample', async () => { " + body + " })"
+	return runnerTest(t, ext, "jest", source)
+}
+
+func runnerTest(t *testing.T, ext, runner, source string) *graph.Test {
+	t.Helper()
 	path := "entry.test." + ext
 	surface, _ := language.ForPath(path)
-
-	source := "import { test as run, expect as check } from '@jest/globals';\nlet state = 0;\n" + helper + "\nrun('sample', async () => { " + body + " })"
 	tree, err := syntax.Parse(path, surface, []byte(source))
 	if err != nil || len(tree.Losses()) != 0 {
 		t.Fatalf("parse %s: %v", source, err)
@@ -24,7 +28,7 @@ func asyncTest(t *testing.T, ext, helper, body string) *graph.Test {
 	set := frameworks.Builtin()
 	p := resolve.New([]*syntax.Tree{tree}, nil, set, nil)
 	tests, open, err := New(p, set, nil).File(tree, graph.FileLimit)
-	if err != nil || len(open) != 0 || len(tests) != 1 || tests[0].Framework != "jest" {
+	if err != nil || len(open) != 0 || len(tests) != 1 || tests[0].Framework != runner {
 		t.Fatalf("registration %s: tests %d, open %d, error %v", source, len(tests), len(open), err)
 	}
 	return tests[0]
@@ -153,5 +157,38 @@ func TestEagerAsyncOpen(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestRunnerHookCompletion(t *testing.T) {
+	for _, tc := range []struct {
+		runner, module, imports, hook string
+		escapes, open                 bool
+	}{
+		{"jest", "@jest/globals", "test, beforeAll", "beforeAll(() => reject())", true, false},
+		{"jest", "@jest/globals", "test, beforeEach", "beforeEach(() => { reject() })", false, true},
+		{"jest", "@jest/globals", "test, beforeEach", "beforeEach(done => reject())", false, true},
+		{"jest", "@jest/globals", "test, beforeEach", "beforeEach(() => { try { return reject() } finally { return } })", false, true},
+		{"vitest", "vitest", "test, afterEach", "afterEach(ctx => reject())", true, false},
+		{"vitest", "vite-plus/test", "test, afterEach", "afterEach(() => { const p = reject(); return p })", true, false},
+		{"vitest", "vitest", "test, afterAll", "afterAll(() => reject())", false, true},
+		{"mocha", "mocha", "it as test, beforeEach", "beforeEach(() => reject())", true, false},
+		{"mocha", "mocha", "test, setup", "setup(done => reject())", false, true},
+		{"bun", "bun:test", "test, afterEach", "afterEach(() => reject())", true, false},
+		{"node:test", "node:test", "test, beforeEach", "beforeEach(context => reject())", true, false},
+		{"node:test", "node:test", "test, beforeEach", "beforeEach((context, done) => reject())", false, true},
+		{"playwright", "@playwright/test", "test", "test.beforeEach(() => reject())", true, false},
+	} {
+		t.Run(tc.module+"/"+tc.hook, func(t *testing.T) {
+			src := "import {" + tc.imports + "} from '" + tc.module + "';\nasync function reject(){throw 1}\n" + tc.hook + ";\ntest('case', () => {});"
+			g := runnerTest(t, "js", tc.runner, src)
+			if len(g.Paths) != 1 || g.Incomplete() != tc.open {
+				t.Fatalf("paths %d, reasons %v", len(g.Paths), g.Reasons)
+			}
+			p := g.Paths[0]
+			if escaped := slices.ContainsFunc(p.Exits, func(e *graph.Exit) bool { return e.Kind == byThrow && !e.Caught }); escaped != tc.escapes {
+				t.Fatalf("escaped %t, want %t; reasons %v", escaped, tc.escapes, g.Reasons)
+			}
+		})
 	}
 }
