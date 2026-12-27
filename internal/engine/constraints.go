@@ -471,12 +471,16 @@ func replacementTruth(t *graph.Test, v *graph.Value, mode string) (answer, query
 }
 
 func acceptsLiteral(c *graph.Check, value *graph.Value) query.Truth {
-	subject, predicate, supported := lower(c)
+	subject, predicate, supported := scalarConstraint(c)
 	candidate, ok := scalarInput(value)
 	if !supported || !ok || subject.Unknown || subject.Killed || subject.Type != "" && subject.Type != candidate.Kind {
 		return query.Unknown
 	}
-	if c.SameType && (predicate.op == "equal" || predicate.op == "not_equal") {
+	identity := sameValue(c)
+	if identity && (subject != c.Operands[0] || subject.Mutated || value.Mutated || value.Killed) {
+		return query.Unknown
+	}
+	if (c.SameType || identity) && (predicate.op == "equal" || predicate.op == "not_equal") {
 		want := otherOperand(c, subject)
 		if _, ok := scalarInput(want); !ok {
 			return query.Unknown
