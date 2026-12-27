@@ -260,7 +260,10 @@ func (c call) through(fn *closure, s *summary, op *graph.Operation) *graph.Value
 		known.stands, known.written = all[i], false
 		c.about[v] = known
 		c.addDeps(v, all[i])
-		v.Unknown, v.AlwaysTruthy = all[i].Unknown, all[i].AlwaysTruthy
+		v.Unknown, v.Truth = all[i].Unknown, all[i].Truth
+		if v.AlwaysTruthy() && (op.Production || op.MayBeProduction) {
+			v.Truth = graph.CurrentTruth
+		}
 		inheritResultType(v, all[i])
 	}
 	return op.Results[0]

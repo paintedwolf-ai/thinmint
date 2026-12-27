@@ -326,7 +326,7 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 					if len(step.Args) == 2 && step.Args[1] == "constant" && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck {
 						f.Witness = positiveConstantWitness(subjectCheck)
 					}
-				case "always_truthy":
+				case "truthy_object":
 					if len(step.Args) == 1 && len(subjectCheck.Operands) >= 1 && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck.Operands[0] {
 						f.Witness = positiveConstantWitness(subjectCheck)
 					}
@@ -528,12 +528,13 @@ func (f *Finding) addSite(s graph.Span) {
 	}
 }
 
-func unawaitedCall(v *graph.Value) bool {
-	return !v.Awaited && (v.Kind == "pending" || v.Kind == "call" && v.Origin != nil)
-}
-
+// Custom rules can ask about an operand without proving the assertion
+// passes. Keep ordinary source evidence unless the check itself proves it.
 func positiveConstantWitness(c *graph.Check) *Witness {
 	cause, value := positiveConstantCause(c)
+	if cause == "" {
+		return nil
+	}
 	return &Witness{Type: "source_span", Value: value, Cause: cause, CallName: positiveConstantCallName(c), Assumptions: "This check passes unconditionally from its operand structure."}
 }
 
@@ -559,41 +560,53 @@ func collectionCause(v *graph.Value) (string, string) {
 }
 
 func positiveConstantCause(c *graph.Check) (string, string) {
-	if c == nil {
-		return "constant_condition", "constant condition always passes"
+	if c == nil || len(c.Operands) == 0 || c.Operands[0] == nil {
+		return "", ""
 	}
-	if c.Kind == "truthy" && len(c.Operands) >= 1 && c.Operands[0] != nil && c.Operands[0].AlwaysTruthy {
-		op := c.Operands[0]
-		switch {
-		case unawaitedCall(op):
-			return "unawaited_call", "un-awaited coroutine, async result or generator is always truthy"
-		case op.Kind == "collection":
-			return collectionCause(op)
-		default:
-			return "always_truthy", "operand is always truthy by construction"
-		}
+	// Some operators have no opposite, so negation remains on the check.
+	// Only constant checks below interpret a non-default variant.
+	if c.Kind != "constant" && c.Variant != "" {
+		return "", ""
 	}
+	op := c.Operands[0]
 	if (c.Kind == "prefix" || c.Kind == "suffix" || c.Kind == "contains") && len(c.Operands) == 2 {
-		if affix, ok := graph.TextArgument(c.Operands[1]); ok && affix == "" {
+		if affix, ok := graph.TextArgument(c.Operands[1]); ok && affix == "" && knownTextValue(op) {
 			return "empty_affix", "empty affix matches every string"
 		}
 	}
-	if c.Kind == "constant" && c.Variant == "always_true" {
-		if len(c.Operands) == 1 && c.Operands[0] != nil {
-			switch c.Operands[0].Kind {
-			case "text":
-				return "string_literal", "string literal is always truthy"
-			case "number":
-				return "number_literal", "non-zero number literal is always truthy"
-			case "collection":
-				return collectionCause(c.Operands[0])
-			case "expression":
-				if disjunctionOperator(c.Operands[0].Name) {
-					return "disjunction", "disjunction contains a constant truthy branch"
-				}
-			}
+	if len(c.Operands) != 1 {
+		if c.Kind == "constant" && c.Variant == "always_true" {
+			return "constant_condition", "constant condition always evaluates to true"
 		}
-		return "constant_condition", "constant condition always evaluates to true"
+		return "", ""
 	}
-	return "boolean_literal", "literal boolean constant always passes"
+	if c.Kind == "truthy" && op.TruthByConstruction() && !op.Unknown {
+		if op.Truth == graph.HandleTruth {
+			return "async_handle", "the asynchronous handle is truthy regardless of the outcome"
+		}
+		return "always_truthy", "operand is always truthy by construction"
+	}
+	if c.Kind != "constant" {
+		return "", ""
+	}
+	if c.Variant != "always_true" {
+		x, ok := literal(op)
+		if ok && x.Kind == "bool" && ((x.Raw == "true" && c.Variant == "") || (x.Raw == "false" && c.Variant == "negated")) {
+			return "boolean_literal", "literal boolean constant always passes"
+		}
+		return "", ""
+	}
+	switch op.Kind {
+	case "text":
+		return "string_literal", "string literal is always truthy"
+	case "number":
+		return "number_literal", "non-zero number literal is always truthy"
+	case "collection":
+		return collectionCause(op)
+	case "expression":
+		if disjunctionOperator(op.Name) {
+			return "disjunction", "disjunction contains a constant truthy branch"
+		}
+	}
+	return "constant_condition", "constant condition always evaluates to true"
 }

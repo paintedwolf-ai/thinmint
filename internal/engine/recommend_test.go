@@ -88,17 +88,17 @@ func TestRecommendationsVariantsAndRejectingKind(t *testing.T) {
 		Gate:   true,
 		Advice: "Replace the constant condition with a check on the computed result.",
 		AdviceVariants: map[string]string{
-			"unawaited_call": "Await {call} before asserting its result.",
+			"async_handle": "Check the outcome of {call}.",
 		},
 	}
 	fAwait := Finding{
 		ID:      "id-await",
 		Rule:    constRule,
-		Witness: &Witness{Type: "source_span", Cause: "unawaited_call", CallName: "fetch_total", Value: "un-awaited coroutine"},
+		Witness: &Witness{Type: "source_span", Cause: "async_handle", CallName: "fetch_total", Value: "coroutine handle"},
 	}
 	populateRecommendation(&fAwait)
-	if fAwait.AdviceVariant != "unawaited_call" || !strings.Contains(fAwait.Recommendation, "fetch_total") {
-		t.Fatalf("expected unawaited_call variant with call name, got variant=%q rec=%q", fAwait.AdviceVariant, fAwait.Recommendation)
+	if fAwait.AdviceVariant != "async_handle" || !strings.Contains(fAwait.Recommendation, "fetch_total") {
+		t.Fatalf("expected async_handle variant with call name, got variant=%q rec=%q", fAwait.AdviceVariant, fAwait.Recommendation)
 	}
 }
 

@@ -575,11 +575,11 @@ func TestFlowsToDirectValueEdges(t *testing.T) {
 		sumOp := &graph.Operation{Name: "transform", Unknown: true, Summary: &graph.Summary{}}
 		sumRes := &graph.Value{Kind: "call", Name: "transform", Args: []*graph.Value{in}, Deps: []*graph.Value{in, in}, Origin: sumOp}
 
-		// A call named await remains unresolved even when its argument was awaited.
-		awaitedIn := &graph.Value{Kind: "call", Name: "fetch", Awaited: true}
-		awaitedRes := &graph.Value{Kind: "call", Name: "await", Args: []*graph.Value{awaitedIn}, Origin: &graph.Operation{Name: "await", Unknown: true}}
-		notAwaitedIn := &graph.Value{Kind: "call", Name: "fetch", Awaited: false}
-		notAwaitedRes := &graph.Value{Kind: "call", Name: "await", Args: []*graph.Value{notAwaitedIn}, Origin: &graph.Operation{Name: "await", Unknown: true}}
+		// A call named await remains unresolved even with a known asynchronous handle.
+		handleIn := &graph.Value{Kind: "call", Name: "fetch", Truth: graph.HandleTruth}
+		handleRes := &graph.Value{Kind: "call", Name: "await", Args: []*graph.Value{handleIn}, Origin: &graph.Operation{Name: "await", Unknown: true}}
+		plainIn := &graph.Value{Kind: "call", Name: "fetch"}
+		plainRes := &graph.Value{Kind: "call", Name: "await", Args: []*graph.Value{plainIn}, Origin: &graph.Operation{Name: "await", Unknown: true}}
 
 		a := newArena()
 		if got := a.fact("flows_to", []any{a.wrap(in), a.wrap(unresRes)}); got != query.Unknown {
@@ -594,11 +594,11 @@ func TestFlowsToDirectValueEdges(t *testing.T) {
 		if got := a.fact("flows_to", []any{a.wrap(unrelated), a.wrap(sumRes)}); got != query.False {
 			t.Fatalf("summarized return unrelated control: flows_to = %s, want False", got)
 		}
-		if got := a.fact("flows_to", []any{a.wrap(awaitedIn), a.wrap(awaitedRes)}); got != query.Unknown {
+		if got := a.fact("flows_to", []any{a.wrap(handleIn), a.wrap(handleRes)}); got != query.Unknown {
 			t.Fatalf("unresolved await: flows_to = %s, want Unknown", got)
 		}
-		if got := a.fact("flows_to", []any{a.wrap(notAwaitedIn), a.wrap(notAwaitedRes)}); got != query.Unknown {
-			t.Fatalf("non-awaited await control: flows_to = %s, want Unknown", got)
+		if got := a.fact("flows_to", []any{a.wrap(plainIn), a.wrap(plainRes)}); got != query.Unknown {
+			t.Fatalf("ordinary argument to await: flows_to = %s, want Unknown", got)
 		}
 	})
 

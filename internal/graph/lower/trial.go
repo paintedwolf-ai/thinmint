@@ -182,7 +182,7 @@ func (t *trial) run() {
 			}
 		}
 		t.self = t.keep(&graph.Value{Span: spanOf(at), Kind: "id", Raw: "<" + class.Name() + " instance>"})
-		t.self.AlwaysTruthy = t.objectAlwaysTruthy()
+		t.self.Truth = truthWhen(t.objectAlwaysTruthy(), graph.ConstructedTruth)
 		id := resolve.Identity{Outcome: resolve.Definite, Decl: class}
 		t.about[t.self] = about{instance: &id}
 	}
@@ -544,7 +544,7 @@ func (t *trial) supplied(in lifecycle.Input) *graph.Value {
 		v.Unknown = true
 		return v
 	}
-	v.AlwaysTruthy = t.objectAlwaysTruthy()
+	v.Truth = truthWhen(t.objectAlwaysTruthy(), graph.ConstructedTruth)
 	v.TestingHandle = t.Handle(t.test.Lang, in.Provided)
 	t.about[v] = about{instance: resolve.Provided(in.Provided), perTest: !in.Shared, supplier: in.Supplier}
 	return v

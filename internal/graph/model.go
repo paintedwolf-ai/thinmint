@@ -377,6 +377,23 @@ type ValueMutation struct {
 	Was *Value
 }
 
+// TruthOrigin distinguishes current control flow from a guarantee that
+// survives a change to the value supplied by production code.
+type TruthOrigin uint8
+
+const (
+	NoTruth TruthOrigin = iota
+	CurrentTruth
+	ConstructedTruth
+	HandleTruth
+)
+
+func (v *Value) AlwaysTruthy() bool { return v.Truth != NoTruth }
+
+func (v *Value) TruthByConstruction() bool {
+	return v.Truth == ConstructedTruth || v.Truth == HandleTruth
+}
+
 type Value struct {
 	ValueMutation
 	ValueSemantics
@@ -396,7 +413,8 @@ type Value struct {
 	// may have changed what it holds.
 	Killed, Mutated bool
 
-	Unknown, Awaited, AlwaysTruthy, Double, DoubleAutoMembers, Wildcard, Ambient bool
+	Unknown, Double, DoubleAutoMembers, Wildcard, Ambient bool
+	Truth                                                 TruthOrigin
 
 	// OfProduction: a module of the code under test holds it. Perhaps, where no
 	// source shows what the name stands for.
