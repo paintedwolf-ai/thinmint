@@ -80,7 +80,7 @@ func WriteReport(path string, report Report) error {
 // FailureReport formats failing findings with measurements, bounds, sources, and remedies.
 func FailureReport(suite Suite, failures []Finding, detail func(Finding) []string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s budget: %d failure(s) (policy: %s)\n", suite.Name, len(failures), suite.PolicyPath)
+	fmt.Fprintf(&b, "%s budget: %d artifact(s) failed checks (policy: %s)\n", suite.Name, len(failures), suite.PolicyPath)
 	for _, f := range failures {
 		cat := suite.Categories[f.Category]
 		unit := cat.Unit
