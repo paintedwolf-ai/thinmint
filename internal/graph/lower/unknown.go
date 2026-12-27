@@ -133,6 +133,16 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 			w.loseMembers(x, by, map[*graph.Value]bool{})
 		}
 	}
+	// Code given the object can consume an answer or restore the member.
+	// Code given the installer can restore its active replacements together.
+	for _, d := range c.standing.begun {
+		if !looked[d.owner] && !looked[d.by] || d.absent(c.now) {
+			continue
+		}
+		if is, sure := c.settled(c.now.env.get(d.at)); !sure || is == d.value {
+			w.lose(d.at, by)
+		}
+	}
 	return append(reach, held...)
 }
 
