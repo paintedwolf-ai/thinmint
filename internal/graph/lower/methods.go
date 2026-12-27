@@ -20,11 +20,25 @@ func (w *state) methods(object *graph.Value, name syntax.Node) {
 	if !value.Valid() || value.Kind() != syntax.Collection || len(b.All(syntax.PartTargets)) != 1 {
 		return
 	}
+	entry := value.One(syntax.PartEntries)
+	if !entry.Valid() || !methodEntry(entry) {
+		return
+	}
+	calls, kept, _ := w.Kept(name)
+	if !kept || len(calls) == 0 {
+		return
+	}
+	for _, at := range calls {
+		w.cost.Work++
+		if w.overBudget() || functionAround(at) != w.frame.function {
+			return
+		}
+	}
 	entries := value.All(syntax.PartEntries)
 	methods := map[string]syntax.Node{}
 	for _, entry := range entries {
 		key, fn := entry.One(syntax.PartKey), entry.One(syntax.PartValue)
-		if !key.Valid() || key.Kind() != syntax.Literal || !fn.Valid() || fn.Kind() != syntax.Function {
+		if !key.Valid() || key.Kind() != syntax.Literal || !methodEntry(entry) {
 			return
 		}
 		lit := key.Literal()
@@ -33,21 +47,19 @@ func (w *state) methods(object *graph.Value, name syntax.Node) {
 		}
 		methods[lit.Value] = fn
 	}
-	if len(methods) == 0 {
-		return
-	}
-	calls, kept, _ := w.Kept(name)
-	w.cost.Work += len(calls)
-	if !kept || w.overBudget() {
-		return
-	}
 	for _, at := range calls {
-		if functionAround(at) != w.frame.function {
-			return
-		}
 		callee := at.One(syntax.PartCallee)
 		if callee.Valid() && callee.Kind() == syntax.Member && methods[callee.One(syntax.PartName).Name()].Valid() &&
 			w.Identity(callee.One(syntax.PartObject)).Decl == name {
+			// A method can hand the receiver back through a second use
+			// as an argument, even if the body never reads its receiver.
+			for _, arg := range at.All(syntax.PartArguments) {
+				w.cost.Work++
+				c, known := w.Constant(arg.One(syntax.PartValue))
+				if !known || !c.Literal.Complete || arg.Attr(syntax.AttrSpread) != "" || w.overBudget() {
+					return
+				}
+			}
 			continue
 		}
 		e, ok := w.asRow(at)
@@ -63,6 +75,12 @@ func (w *state) methods(object *graph.Value, name syntax.Node) {
 		w.declared(v, resolve.Identity{Outcome: resolve.Definite, Decl: fn}, nil)
 		w.discover(w.memberSlot(object, key), v)
 	}
+}
+
+func methodEntry(entry syntax.Node) bool {
+	fn := entry.One(syntax.PartValue)
+	return fn.Valid() && fn.Kind() == syntax.Function && fn.Has(syntax.IsOwnSelf) &&
+		!fn.One(syntax.PartGetter).Valid() && !fn.One(syntax.PartSetter).Valid()
 }
 
 // A method can change or expose its receiver, including through a closure.
