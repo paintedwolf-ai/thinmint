@@ -104,3 +104,25 @@ func TestHistoryWideFrontier(t *testing.T) {
 		}
 	}
 }
+
+func TestHistoryStorageTracksLiveBranches(t *testing.T) {
+	// A linear prefix needs only one row. A late fork needs space for
+	// both inputs until the join, independent of how long the prefix is.
+	for _, n := range []int{32, 4096} {
+		var order []*event
+		var prefix *event
+		for i := range n {
+			prefix = prefix.then(i)
+			order = append(order, prefix)
+		}
+		if _, slots := historyLayout(order); slots != 1 {
+			t.Fatalf("%d straight events need %d rows", n, slots)
+		}
+		a, b := prefix.then("a"), prefix.then("b")
+		order = append(order, a, b, a.or(b))
+		rows, slots := historyLayout(order)
+		if slots != 2 || rows[n+1].slot == rows[n+2].slot {
+			t.Fatalf("%d events then one fork: %d rows, inputs at %d and %d", n, slots, rows[n+1].slot, rows[n+2].slot)
+		}
+	}
+}
