@@ -390,7 +390,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 							if ex.WitnessType != "" && f.Witness.Type != ex.WitnessType {
 								witnessOK = false
 							}
-							if ex.WitnessValue != nil && (f.Witness.Type == "observation_pair" || f.Witness.Value != *ex.WitnessValue) {
+							if ex.WitnessValue != nil && f.Witness.Value != *ex.WitnessValue {
 								witnessOK = false
 							}
 						}
