@@ -6,6 +6,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"unsafe"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
@@ -65,10 +66,29 @@ type builder struct {
 // Build makes a tree from drafts. A draft without the shape of its kind is an
 // error.
 func Build(path string, s *language.Surface, source string, root *Draft) (*Tree, error) {
+	return (treeSize{}).build(path, s, source, root)
+}
+
+// settle visits each surviving draft once. Each non-root draft has one
+// incoming edge. Duplicate flags can only decrease the attribute count.
+type treeSize struct{ nodes, attrs uint }
+
+func (size treeSize) reserve(b *parseBudget) bool {
+	return b.reserve(size.nodes, unsafe.Sizeof(record{})) &&
+		b.reserve(size.nodes-1, unsafe.Sizeof(edge{})) &&
+		b.reserve(size.attrs, unsafe.Sizeof(attr{}))
+}
+
+func (size treeSize) build(path string, s *language.Surface, source string, root *Draft) (*Tree, error) {
 	if len(source) > math.MaxInt32 {
 		return nil, fmt.Errorf("%s: the file is too large", path)
 	}
 	b := &builder{tree: &Tree{path: path, surface: s, source: source}, seen: map[string]uint32{}}
+	if size.nodes > 0 {
+		b.tree.nodes = make([]record, 0, size.nodes)
+		b.tree.edges = make([]edge, 0, size.nodes-1)
+		b.tree.attrs = make([]attr, 0, size.attrs)
+	}
 	if _, err := b.add(root, -1); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}

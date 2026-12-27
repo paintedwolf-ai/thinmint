@@ -13,7 +13,12 @@ import (
 // Parse reads a file into the common tree. Source that does not parse gives a
 // tree with losses and no error.
 func Parse(path string, s *language.Surface, src []byte) (*Tree, error) {
-	return guarded(path, func() (*Tree, error) { return parse(path, s, src) })
+	budget := &parseBudget{bytes: arrayLimit}
+	t, err := guarded(path, func() (*Tree, error) { return parse(path, s, src, budget) })
+	if budget.refused {
+		return nil, fmt.Errorf("%s: %w (%d MiB)", path, ErrArrayLimit, arrayLimit>>20)
+	}
+	return t, err
 }
 
 // guarded turns a panic into the error of its file, so that one file cannot end
@@ -27,7 +32,7 @@ func guarded(path string, read func() (*Tree, error)) (t *Tree, err error) {
 	return read()
 }
 
-func parse(path string, s *language.Surface, src []byte) (*Tree, error) {
+func parse(path string, s *language.Surface, src []byte, budget *parseBudget) (*Tree, error) {
 	load, ok := mappings[s.Name+".yaml"]
 	if !ok {
 		return nil, fmt.Errorf("there is no mapping for %s", s.DisplayName)
@@ -36,15 +41,15 @@ func parse(path string, s *language.Surface, src []byte) (*Tree, error) {
 	if err != nil {
 		return nil, err
 	}
-	return m.parse(path, s, src)
+	return m.parse(path, s, src, budget)
 }
 
-func (m *mapping) parse(path string, s *language.Surface, src []byte) (*Tree, error) {
+func (m *mapping) parse(path string, s *language.Surface, src []byte, budget *parseBudget) (*Tree, error) {
 	if len(src) > math.MaxInt32 {
 		return nil, fmt.Errorf("%s: the file is too large", path)
 	}
-	left := leastWork + workPerByte*len(src)
-	c := &converter{mapping: m, path: path, source: src, left: &left, parser: ts.NewParser()}
+	budget.work = leastWork + workPerByte*len(src)
+	c := &converter{mapping: m, path: path, source: src, budget: budget, parser: ts.NewParser()}
 	defer c.parser.Close()
 	if err := c.parser.SetLanguage(m.grammar.language); err != nil {
 		return nil, err
@@ -60,13 +65,20 @@ func (m *mapping) parse(path string, s *language.Surface, src []byte) (*Tree, er
 	}
 	c.root = root.node
 	out := c.convert(root)
+	if budget.refused {
+		return nil, ErrArrayLimit
+	}
 	if len(out) != 1 || out[0].Kind != Module {
 		out = []*Draft{{Kind: Module, Span: spanOf(root), Parts: map[Part][]*Draft{PartItems: out}}}
 	}
 	trim(out[0], 1)
 	join(out[0])
-	settle(out[0])
-	t, err := Build(path, s, string(src), out[0])
+	var size treeSize
+	size.settle(out[0])
+	if !size.reserve(budget) {
+		return nil, ErrArrayLimit
+	}
+	t, err := size.build(path, s, string(src), out[0])
 	if err != nil {
 		return nil, err
 	}

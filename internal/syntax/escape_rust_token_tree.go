@@ -113,7 +113,7 @@ func (c *converter) again(before string, from, to int, after string, kind kindRe
 	if root.HasError() || root.NamedChildCount() != 1 || n == nil || keyworded(root, text, len(before), len(text)-len(after)) {
 		return nil, false
 	}
-	sub := &converter{mapping: c.mapping, source: text, parser: c.parser, left: c.left, depth: c.depth + 1}
+	sub := &converter{mapping: c.mapping, source: text, parser: c.parser, budget: c.budget, depth: c.depth + 1}
 	sub.open(root)
 	out := read(sub, n)
 	if c.lines == nil {
@@ -384,7 +384,7 @@ func (c *converter) tokens(it item, from, to int) *Draft {
 		}
 	}
 	reason := "macro tokens that are no expression"
-	if *c.left < 0 {
+	if c.budget.work < 0 {
 		reason = overWork
 	}
 	d := &Draft{Kind: Opaque, Attrs: map[Attr]string{AttrReason: reason}}
