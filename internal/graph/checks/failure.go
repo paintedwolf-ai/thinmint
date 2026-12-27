@@ -19,7 +19,7 @@ func (r *reader) failure(n syntax.Node) frameworks.Settled {
 	if r.class(of) {
 		return r.derives(of, nil)
 	}
-	if n.Has(syntax.IsCallable) || r.typeOf(n) != "" {
+	if r.typeOf(n) != "" {
 		return frameworks.Not
 	}
 	return frameworks.Open

@@ -602,7 +602,7 @@ func TestReceiver(t *testing.T) {
 }
 
 func TestHookProvisionAlternatives(t *testing.T) {
-	for _, mode := range []string{"parameter", "context", "field", "lazy"} {
+	for _, mode := range []string{"parameter", "context", "field"} {
 		s := set(t, "", `framework: a
 surfaces: [js]
 bind: [{import: m}]

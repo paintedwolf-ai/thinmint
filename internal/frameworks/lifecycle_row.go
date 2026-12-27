@@ -18,7 +18,6 @@ type LifecycleRow struct {
 	Body      []Source `doc:"body"`
 	Within    []Source `doc:"within"`   // names the class around the test
 	Receiver  Receiver `doc:"receiver"` // whose members have bare names in the body
-	Composed  bool     `doc:"composed"` // it also works through another annotation that has it
 	Yields    string   `doc:"yields"`   // the chain that continues here
 	Runs      string   `doc:"runs" oneof:"all one"`
 	Modifies  []string `doc:"modifies" oneof:"skip focus lenient rows tag must_fail"`
@@ -34,7 +33,7 @@ type LifecycleRow struct {
 	Order    string `doc:"order" oneof:"written reversed first"` // among the hooks of one scope. first: before the others with the same when and each
 	Instance string `doc:"instance" oneof:"test scope"`
 
-	Through  string   `doc:"through" oneof:"field parameter lazy context"`
+	Through  string   `doc:"through" oneof:"field parameter context"`
 	Matched  string   `doc:"matched" oneof:"name type position"`
 	Asks     []Source `doc:"asks"`     // the names of providers that the test needs without a parameter
 	Searched []string `doc:"searched"` // class, file, or a file name to look for in each directory outward
@@ -139,16 +138,14 @@ type Declared struct {
 
 // Rows says where the rows of a test come from and how they reach it.
 type Rows struct {
-	Source    string   `doc:"source,required" oneof:"values product text member loop attached generated"`
-	At        []Source `doc:"at"`
-	Separator string   `doc:"separator"`
-	Reach     string   `doc:"reach" oneof:"position names value"`
-	Names     []Source `doc:"names"`
+	Source string   `doc:"source,required" oneof:"values product generated"`
+	At     []Source `doc:"at"`
+	Reach  string   `doc:"reach" oneof:"position names value"`
+	Names  []Source `doc:"names"`
 }
 
 // By keeps the rows that apply to an annotation, or those that apply to a call.
-// One name can be both, as the tag @test of PHPUnit and the function test of
-// Pest. A row that does not say how it applies is kept.
+// A row that does not say how it applies is kept.
 func (m Match) By(way string) (Match, bool) {
 	var out Match
 	for i, from := range m.From {
@@ -176,7 +173,6 @@ func (r *LifecycleRow) validate(n *docload.Node) error {
 		{r.Order != "" && r.Registers != "hook", "only a hook has an order"},
 		{r.RunsAt != "" && r.When != "around" && r.Registers != "provider", "runs_at belongs to a hook with when: around, or to a provider"},
 		{r.Modifiers != nil && r.By != "annotation" && r.By != "convention", "modifiers belong to a declaration, by: annotation or convention"},
-		{r.Composed && r.By != "annotation", "only an annotation can be composed"},
 		{r.Registers == "rows" && r.Rows == nil, "registers: rows needs rows"},
 		{r.Registers == "" && (r.Title != nil || r.Body != nil || r.Within != nil), "title, body and within belong to what is registered"},
 		{(r.SkipWhen == "true" || r.SkipWhen == "false") && r.Condition == nil, "skip_when: true and false need a condition"},

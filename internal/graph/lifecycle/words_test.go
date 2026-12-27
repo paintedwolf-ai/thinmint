@@ -161,7 +161,6 @@ var wordBases = map[string]values{
 	"hook after":         {"registers": "hook", "by": "annotation", "when": "after", "each": "test"},
 	"provider":           {"registers": "provider", "by": "annotation", "through": "parameter", "matched": "name"},
 	"unasked":            {"registers": "provider", "by": "annotation", "through": "parameter", "matched": "name", "when": "before"},
-	"lazy value":         {"registers": "provider", "by": "annotation", "through": "lazy"},
 	"skip":               {"by": "annotation", "modifies": []string{"skip"}, "condition": argument(2), "skip_when": "true"},
 	"tag":                {"by": "annotation", "modifies": []string{"tag"}},
 	"rows":               {"by": "annotation", "modifies": []string{"rows"}, "rows": filling},
@@ -207,13 +206,8 @@ var parts = []struct {
 	{wordBases["rows"], "rows", values{"source": "values", "at": argument(3), "reach": "value"}, values{"reach": "position"}},
 	{wordBases["rows"], "rows", filling, values{"reach": "names"}},
 	{wordBases["rows"], "rows", values{"source": "values", "at": argument(3), "reach": "names"}, values{"names": argument(4)}},
-	{wordBases["rows"], "rows", values{"source": "text", "at": argument(4)}, values{"separator": ","}},
-	{wordBases["rows"], "rows", filling, values{"source": "text"}},
-	{wordBases["rows"], "rows", filling, values{"source": "member"}},
-	{wordBases["rows"], "rows", filling, values{"source": "loop"}},
-	{wordBases["rows"], "rows", filling, values{"source": "attached"}},
 	{wordBases["rows"], "rows", filling, values{"source": "generated"}},
-	{wordBases["rows"], "rows", values{"source": "loop"}, values{"source": "values", "at": argument(3)}},
+	{wordBases["rows"], "rows", values{"source": "generated"}, values{"source": "values", "at": argument(3)}},
 	{marked, "read", marks(nil), values{"read_by": []string{"marked"}}},
 	{marked, "read", marks(nil), values{"configured": []string{"-m"}}},
 	{wordBases["tag"], "marks", values{"given": values{"option": "mode", "value": "off"}}, values{"declared": values{"option": "marks"}}},
@@ -235,7 +229,7 @@ var said = map[string]string{
 	"runs all": "each test in a suite runs once", "skip_when false": "TestWhetherATestRuns",
 	"order reversed": "hooks after a test run so without it", "each test": "a hook runs for each test without it",
 	"receiver plugin.Scope": "the resolver reads it, for bare names in the body",
-	"registers rows":        "TestRows", "modifiers public": "TestAMethodThatMustBePublic",
+	"registers rows":        "TestRows", "modifiers public": "TestFirstHooksAndModifiers",
 }
 
 // TestEveryWord goes through all that a row can say, on parsed source. Each word
@@ -481,7 +475,7 @@ func facts(x *Test) []string {
 	out = append(out, inputFacts(x.Inputs)...)
 	for _, r := range x.Rows {
 		for _, c := range r.Cells {
-			out = append(out, "cell "+written(c.Target)+written(c.Value)+c.Text)
+			out = append(out, "cell "+written(c.Target)+written(c.Value))
 		}
 	}
 	for _, g := range x.Gaps {
@@ -493,7 +487,7 @@ func facts(x *Test) []string {
 func inputFacts(inputs []Input) []string {
 	var out []string
 	for _, i := range inputs {
-		out = append(out, fmt.Sprint("input ", i.Name, i.Through, i.Provided, i.Shared, i.Eager, written(i.Provider), written(i.Filled), inputFacts(i.Inputs)))
+		out = append(out, fmt.Sprint("input ", i.Name, i.Through, i.Provided, i.Shared, written(i.Provider), written(i.Filled), inputFacts(i.Inputs)))
 	}
 	return out
 }

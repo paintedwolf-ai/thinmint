@@ -1762,13 +1762,11 @@ name. `without` lists members that rule the declaration out, as `__init__` does 
 a pytest class. Such a row is bound by `ambient`, and it does not make the name one
 that code can use.
 
-`composed: true` on an annotation row says that it also works through another
-annotation that has it. If that one is declared outside the tree, its effect is
-unknown. `title` takes places, and each one present is a name of the test. Any
+`title` takes places, and each one present is a name of the test. Any
 other key that takes places uses the first one present, since one argument can
 be passed by position or by label. An argument of a registering call that no row reads
 changes nothing. That rests on the assumption that nothing chooses tests by it, which
-the test records, as for a tag of RSpec. `within` names the class around the test.
+the test records. `within` names the class around the test.
 `yields` names the chain that continues from what the registering call returns.
 
 `marks` on an annotation row says that a member of its name without a row is a mark
@@ -1836,7 +1834,7 @@ with the same `when` and `each`, wherever they stand. Without it the order is un
 which matters only if the hooks touch the same state. Whether a hook skips the test follows from its body. The
 body of an `around` hook, and of a provider that also cleans up, is split where it runs
 the test. `runs_at` says where: at its `yield`, as in a fixture of pytest, or where it
-uses its only `parameter`, as in `around` of RSpec and `TestMain` of Go. A provider
+uses its only `parameter`, as in Go's `TestMain`. A provider
 without such a place runs before the test.
 
 A constructor is a before-hook when the framework makes an instance for each
@@ -1846,10 +1844,9 @@ test. The table states this with `instance: test` or `instance: scope`.
 
 | `through` | A value reaches the test by | Example |
 |---|---|---|
-| `field` | a member that a hook, constructor or initializer sets | JUnit, xUnit |
+| `field` | a member that a hook, constructor or initializer sets | initializers on class instances |
 | `parameter` | a parameter, matched by `name`, `type` or `position` | pytest, Go's handle |
-| `lazy` | a declared name that is evaluated once, on first use | RSpec `let` |
-| `context` | an object that a hook fills and the body reads | AVA, Go fixtures |
+| `context` | an object that a hook fills and the body reads | supplied mock bindings |
 
 The value is what a provider returns or yields, what the hook assigns, or a
 `provided` value whose members have rows. If the name of the provided value has a row
@@ -1886,12 +1883,8 @@ simulated, so its content is unknown once any test or hook can change it.
 
 | Source | Example |
 |---|---|
-| `values` | literal lists, repeated annotations, a `with([...])` link |
+| `values` | literal lists passed to `test.each` |
 | `product` | several sources combined, as with stacked `parametrize` marks |
-| `text` | a table in a literal, with its `separator`: `@CsvSource`, `test.each` templates |
-| `member` | a function, field or property found by the name or identity in an operand |
-| `loop` | a loop over literal elements whose body registers one test |
-| `attached` | a separate declaration that names the suite, as `INSTANTIATE_TEST_SUITE_P` |
 | `generated` | values the framework creates for the test, as with Hypothesis |
 
 Each readable row counts as a separate test. Its name includes the row index,
