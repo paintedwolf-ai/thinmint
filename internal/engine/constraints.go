@@ -235,7 +235,7 @@ func lower(c *graph.Check) (*graph.Value, constraint, bool) {
 	}
 	v := c.Operands[0]
 	if len(c.Operands) == 1 && (c.Kind == "falsy" || c.Kind == "present" || c.Kind == "nonempty" || c.Kind == "truthy") {
-		if c.Kind == "present" && c.Variant == "unwrap" {
+		if c.Kind == "present" && c.Variant != "" {
 			return nil, constraint{}, false
 		}
 		return v, constraint{op: c.Kind}, true
