@@ -359,7 +359,7 @@ func (c call) leaves(by *graph.Value, fn syntax.Node, s *summary, lost bool) {
 	w := spread{&c.state}
 	for _, of := range s.changes {
 		if of.of == aVariable && of.inside {
-			w.loseInside(c.now.env.get(c.slotOf(*of.name)), by, map[*graph.Value]bool{})
+			w.loseInside(c.now.env.reachable(c.slotOf(*of.name)), by, map[*graph.Value]bool{})
 		}
 	}
 	c.loseWritten(s, by)
@@ -367,19 +367,19 @@ func (c call) leaves(by *graph.Value, fn syntax.Node, s *summary, lost bool) {
 		if of.of == aVariable && of.inside || of.of != aVariable && lost {
 			return nil
 		}
-		values, _ := c.changedBy(of, fn)
+		values, _ := c.changedBy(of, fn, c.now.env.reachable)
 		return values
 	})
 }
 
 // changedBy gives the values that a change in a function is about, and whether
 // each of them is certain to have changed if the change was made.
-func (c call) changedBy(of changing, fn syntax.Node) (values []*graph.Value, sure bool) {
+func (c call) changedBy(of changing, fn syntax.Node, read func(*slot) *graph.Value) (values []*graph.Value, sure bool) {
 	switch of.of {
 	case itself:
 		return []*graph.Value{c.receiver}, !of.maybe
 	case aVariable:
-		return []*graph.Value{c.now.env.get(c.slotOf(*of.name))}, false
+		return []*graph.Value{read(c.slotOf(*of.name))}, false
 	}
 	given := make([]passed, len(c.arguments))
 	for i, a := range c.arguments {
@@ -402,7 +402,7 @@ func (c call) effects(fn syntax.Node, s *summary) []*graph.Effect {
 		out = append(out, &graph.Effect{Span: spanOf(fn)})
 	}
 	for _, of := range s.changes {
-		values, sure := c.changedBy(of, fn)
+		values, sure := c.changedBy(of, fn, c.now.env.get)
 		e := &graph.Effect{Span: spanOf(of.at)}
 		if sure && len(values) == 1 && values[0] != nil {
 			e.Subject = values[0]
