@@ -1,6 +1,7 @@
 package syntax
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -83,6 +84,61 @@ func macroRows(t *testing.T, source string, work int) []*Draft {
 		}
 	})
 	return rows
+}
+
+func TestRustLiteralReadings(t *testing.T) {
+	t.Parallel()
+	literals := []string{"42", "0xff_u8", "42i32", "true", `"text"`, `r#"raw"#`, "'x'", "0.25"}
+	args := strings.Join(literals, ", ")
+	const prefix = "fn f() {\n  rows!("
+	source := prefix + args + "); }"
+	// Allow precisely the file and one argument list.
+	work := 2*parseWork + len(source) + len("f("+args+");")
+	short := false
+	each(readWith(t, "rs.yaml", work-1, source), func(d *Draft) {
+		short = short || d.Kind == Opaque && d.Attrs[AttrReason] == overWork
+	})
+	if !short {
+		t.Fatal("the argument wrapper exceeded its budget without leaving opaque tokens")
+	}
+	rows := macroRows(t, source, work)
+	if len(rows) != len(literals) {
+		t.Fatalf("got %d arguments", len(rows))
+	}
+	start := len(prefix)
+	for i, row := range rows {
+		if len(row.Parts[PartPattern]) != 1 {
+			t.Fatalf("no unique pattern for %s", literals[i])
+		}
+		p := row.Parts[PartPattern][0]
+		if p.Kind != Pattern || p.Attrs[AttrForm] != "value" || len(p.Parts[PartValue]) != 1 {
+			t.Fatalf("expected a value pattern for %s, got %+v", literals[i], p)
+		}
+		x, y := row.Parts[PartValue][0], p.Parts[PartValue][0]
+		want := Span{2, start - len("fn f() {\n") + 1, start, start + len(literals[i])}
+		if x == y || x.Kind != Literal || y.Kind != Literal || !maps.Equal(x.Attrs, y.Attrs) ||
+			x.Span != want || p.Span != want || y.Span != want {
+			t.Errorf("%s at %+v: expression %+v, pattern %+v", literals[i], want, x, y)
+		}
+		start = want.End + 2
+	}
+}
+
+func TestRustPatternAlternatives(t *testing.T) {
+	t.Parallel()
+	const src = "fn f() { rows!(-1 | 2, n if check(n)); }"
+	rows := macroRows(t, src, leastWork)
+	if len(rows) != 2 || len(rows[0].Parts[PartPattern]) != 1 || len(rows[1].Parts[PartTest]) != 1 {
+		t.Fatalf("expected alternatives and a guarded pattern, got %v", rows)
+	}
+	p := rows[0].Parts[PartPattern][0]
+	parts := p.Parts[PartParts]
+	if p.Attrs[AttrForm] != "alternatives" || len(parts) != 2 ||
+		len(parts[0].Parts[PartValue]) != 1 || len(parts[1].Parts[PartValue]) != 1 ||
+		parts[0].Parts[PartValue][0].Attrs[AttrOps] != string(OpNeg) ||
+		parts[1].Parts[PartValue][0].Kind != Literal || rows[1].Parts[PartTest][0].Kind != Call {
+		t.Errorf("lost negation, alternative or guard in %+v", rows)
+	}
 }
 
 func TestRustSingleArrow(t *testing.T) {

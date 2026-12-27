@@ -34,20 +34,24 @@ type item struct {
 // parse reads source with the file's grammar. An escape can parse the file again
 // with some of it blanked out. The offsets must stay those of the file.
 func (c *converter) parse(source []byte) (item, error) {
-	root, err := c.read(source)
+	root, _, err := c.read("", source, "")
 	if err != nil {
 		return item{}, err
 	}
 	return c.open(root), nil
 }
 
-// read returns the grammar's tree of source.
-func (c *converter) read(source []byte) (*node, error) {
+// read admits the whole parse before allocating a wrapper. The returned
+// source is the text to which the grammar's offsets refer.
+func (c *converter) read(before string, source []byte, after string) (*node, []byte, error) {
 	if c.budget.stopped != nil {
-		return nil, c.budget.stopped
+		return nil, nil, c.budget.stopped
 	}
-	if !c.spend(len(source)) {
-		return nil, errors.New(overWork)
+	if !c.spend(len(before) + len(source) + len(after)) {
+		return nil, nil, errors.New(overWork)
+	}
+	if before != "" || after != "" {
+		source = slices.Concat([]byte(before), source, []byte(after))
 	}
 	t, err := c.parser.ParseStrict(source)
 	if t != nil {
@@ -58,9 +62,10 @@ func (c *converter) read(source []byte) (*node, error) {
 	}
 	if err != nil {
 		c.budget.stopped = err
-		return nil, err
+		return nil, nil, err
 	}
-	return c.grammar.copyTree(t, source, c.budget)
+	root, err := c.grammar.copyTree(t, source, c.budget)
+	return root, source, err
 }
 
 // The work of one file is counted in bytes parsed, and each parse costs as much
@@ -75,6 +80,9 @@ const (
 
 // spend takes the work of one parse. It is false when none is left.
 func (c *converter) spend(size int) bool {
+	if c.budget.work < 0 {
+		return false
+	}
 	c.budget.work -= size + parseWork
 	return c.budget.work >= 0
 }
