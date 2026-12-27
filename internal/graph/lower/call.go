@@ -123,14 +123,6 @@ func (w *walker) prepare(n syntax.Node) call {
 	for _, a := range n.All(syntax.PartArguments) {
 		c.arguments = append(c.arguments, supplied(a, w.value(a)))
 	}
-	b := n.One(syntax.PartBlock)
-	switch {
-	case !b.Valid():
-	case b.Kind() == syntax.Lambda:
-		c.arguments = append(c.arguments, argument{value: w.eval(b)})
-	default:
-		w.unread(b, "a block that nothing describes")
-	}
 	return c
 }
 

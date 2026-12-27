@@ -116,7 +116,7 @@ func TestPythonSource(t *testing.T) {
 		{"self.assertRaises(ValueError)", "must_fail(block failure:ValueError)"},
 		{"self.assertWarns(UserWarning)", "must_have(block expected:UserWarning)"},
 		{"self.assertWarnsRegex(UserWarning, 'a')", "must_have(block expected:UserWarning)?"},
-		{"self.assertNoLogs('shop')", "(block called)?"},
+		{"self.assertNoLogs('shop')", "(block)?"},
 	})
 	readsAll(t, "py", "from unittest import IsolatedAsyncioTestCase as Case\n\nclass TestShop(Case):\n    async def test_price(self, x):\n        HERE\n", "", nil, []reading{
 		{"self.assertTrue(x)", "truthy(x)"},

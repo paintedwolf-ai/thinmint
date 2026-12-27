@@ -86,7 +86,7 @@ func (r *reading) subject(s checks.Subject) *graph.Value {
 	if !s.Node.Valid() {
 		return nil
 	}
-	if s.Source.From == "block" && s.Node.Kind() != syntax.Lambda {
+	if s.Source.From == "block" {
 		return r.eval(s.Node)
 	}
 	v := r.valueOf(s.Node)

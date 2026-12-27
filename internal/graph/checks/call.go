@@ -82,7 +82,7 @@ func (c *call) at(s frameworks.Source) found {
 			return holds(c.double.replaced().Node)
 		}
 	case "block":
-		return holds(block(c.node), c.node.One(syntax.PartBlock))
+		return holds(resourceBody(c.node))
 	case "link":
 		return c.linked(s.Label)
 	case "assigned":
@@ -271,14 +271,10 @@ func spread(a syntax.Node) bool {
 	return a.Kind() == syntax.Argument && a.Attr(syntax.AttrSpread) != ""
 }
 
-// block is the trailing block of a call, or the body of the resource that the
-// call opens.
-func block(n syntax.Node) syntax.Node {
+// resourceBody finds the body of the resource opened by this call.
+func resourceBody(n syntax.Node) syntax.Node {
 	if n.Kind() != syntax.Call {
 		return syntax.Node{}
-	}
-	if b := n.One(syntax.PartBlock); b.Valid() {
-		return b
 	}
 	p := n.Parent()
 	if p.Valid() && p.Kind() == syntax.Binding {
@@ -322,7 +318,6 @@ func (c *call) facts() frameworks.Call {
 			in.parameters = names
 			return in.facts()
 		},
-		Block: c.node.Kind() == syntax.Call && c.node.One(syntax.PartBlock).Valid(),
 		Type: func(position int) frameworks.ArgumentType {
 			if position >= len(positional) || !positional[position].Valid() {
 				if whole && (c.parameters != nil || position < len(positional)) {

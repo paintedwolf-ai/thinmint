@@ -87,7 +87,6 @@ const (
 	PartCallee         Part = "callee"
 	PartTypeArguments  Part = "type_arguments"
 	PartArguments      Part = "arguments"
-	PartBlock          Part = "block"
 	PartObject         Part = "object"
 	PartName           Part = "name"
 	PartKeys           Part = "keys"
