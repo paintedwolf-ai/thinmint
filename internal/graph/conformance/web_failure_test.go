@@ -58,7 +58,7 @@ func TestCompletionRequiresRunnerIdentity(t *testing.T) {
 			"prod.js":   "export function compute(x) { return x + 1 }",
 			"a.test.js": "import { compute } from './prod'; test('a', (done) => { " + tc.body + " });",
 		}
-		got, detail, _ := answer(plan, pair{Surface: "js", Rule: tc.rule}, &pairCase{Expect: []string{"unknown"}, files: files})
+		got, detail, _ := answer(plan, pair{Surface: "js", Rule: tc.rule}, &pairCase{Expect: "unknown", files: files})
 		if got != "unknown" {
 			t.Errorf("%s: got %s %s", tc.body, got, detail)
 		}
@@ -79,7 +79,7 @@ test('guard', (finish) => {
   if (compute(2) !== 2) { ` + tc.mismatch + ` } else { finish() }
 })`,
 		}
-		got, detail, _ := answer(plan, pair{Surface: "js", Rule: "check_reachable"}, &pairCase{Expect: []string{tc.want}, files: files})
+		got, detail, _ := answer(plan, pair{Surface: "js", Rule: "check_reachable"}, &pairCase{Expect: tc.want, files: files})
 		if got != tc.want {
 			t.Errorf("%s: got %s %s, want %s", tc.mismatch, got, detail, tc.want)
 		}

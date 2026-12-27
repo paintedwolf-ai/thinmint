@@ -2,15 +2,15 @@ obligation: "A double that wraps the original runs it, unless a configured retur
 pairs:
 - surface: py
   positive:
-    expect: [match]
+    expect: match
     waits: "what a double answers that wraps an object"
     note: "a configured return value wins over wraps"
   control:
-    expect: [clear]
+    expect: clear
     waits: "what a double answers that wraps an object"
     note: "a configured return value wins over wraps"
   unknown:
-    expect: [unknown]
+    expect: unknown
     note: "a configured return value wins over wraps"
 -- py/positive/shop.py --
 def price(x):

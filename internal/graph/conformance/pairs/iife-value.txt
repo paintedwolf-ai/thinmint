@@ -4,54 +4,54 @@ pairs:
   rule: T703
   target: "shape.test.js::subject"
   positive:
-    expect: [clear]
+    expect: clear
   control:
-    expect: [match]
+    expect: match
     value: ""
   unknown:
-    expect: [unknown]
+    expect: unknown
 - surface: ts
   rule: T703
   target: "shape.test.ts::subject"
   positive:
-    expect: [clear]
+    expect: clear
   control:
-    expect: [match]
+    expect: match
     value: ""
   unknown:
-    expect: [unknown]
+    expect: unknown
 - surface: tsx
   rule: T703
   target: "shape.test.tsx::subject"
   positive:
-    expect: [clear]
+    expect: clear
   control:
-    expect: [match]
+    expect: match
     value: ""
   unknown:
-    expect: [unknown]
+    expect: unknown
 - surface: go
   rule: T703
   target: "shape_test.go::TestSubject"
   positive:
-    expect: [clear]
+    expect: clear
   control:
-    expect: [match]
+    expect: match
     value: "aa"
   unknown:
-    expect: [unknown]
+    expect: unknown
 - surface: rs
   rule: T703
   target: "tests/shape.rs::subject"
   positive:
-    expect: [clear]
+    expect: clear
     waits: "resolving the length projection checked alongside a captured result"
   control:
-    expect: [match]
+    expect: match
     waits: "replaying a different string of equal length while the closure checks its own argument"
     value: "aa"
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- js/positive/prod.js --
 export function compute(x) { return "ok"; }
 -- js/positive/shape.test.js --

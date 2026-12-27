@@ -2,9 +2,9 @@ obligation: "A failure that the test raises and catches itself cannot fail the t
 pairs:
 - surface: py
   rule: failure_exit
-  positive: {expect: [clear]}
-  control: {expect: [match]}
-  unknown: {expect: [unknown]}
+  positive: {expect: clear}
+  control: {expect: match}
+  unknown: {expect: unknown}
 -- py/positive/prod.py --
 def compute(x):
     return x + 1

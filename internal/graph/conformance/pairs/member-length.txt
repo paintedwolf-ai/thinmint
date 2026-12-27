@@ -3,32 +3,32 @@ pairs:
 - surface: py
   rule: T703
   positive:
-    expect: [match]
+    expect: match
     waits: "the type of a part in a replay"
   control:
-    expect: [clear]
+    expect: clear
     waits: "the type of a part in a replay"
   unknown:
-    expect: [unknown]
+    expect: unknown
 - surface: ts
   rule: T703
   positive:
-    expect: [match]
+    expect: match
     waits: "proving distinct contents with the declared element type and the same length for the returned property"
   control:
-    expect: [clear]
+    expect: clear
     waits: "proving the additional deep comparison fixes the property contents under absent-element semantics"
   unknown:
-    expect: [unknown]
+    expect: unknown
 - surface: go
   rule: T703
   positive:
-    expect: [match]
+    expect: match
     waits: "the type of a part in a replay"
   control:
-    expect: [clear]
+    expect: clear
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- py/positive/prod.py --
 class Cart:
     def __init__(self, items):

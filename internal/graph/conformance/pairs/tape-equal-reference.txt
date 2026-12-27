@@ -3,13 +3,13 @@ pairs:
 - surface: js
   rule: accepts_equal
   positive:
-    expect: [match]
+    expect: match
     waits: "replay of array contents under deep equality"
   control:
-    expect: [clear]
+    expect: clear
     waits: "distinguishing fresh arrays under reference equality"
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- js/positive/x.test.js --
 import test from "tape";
 test("x", (t) => {

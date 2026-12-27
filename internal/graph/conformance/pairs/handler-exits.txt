@@ -3,12 +3,12 @@ pairs:
 - surface: js
   rule: T624
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
     waits: "establishing a failing process status when the handler runs"
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- js/positive/a.test.js --
 import { compute } from './prod';
 test('a', async () => {

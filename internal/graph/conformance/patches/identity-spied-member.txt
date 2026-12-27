@@ -2,25 +2,25 @@ obligation: "A spy on one member leaves its neighbor alone."
 pairs:
 - surface: js
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
-    expect: [unknown]
+    expect: unknown
 - surface: ts
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
-    expect: [unknown]
+    expect: unknown
 - surface: tsx
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- js/positive/shop.js --
 export function price(x) {
   return x * 2;

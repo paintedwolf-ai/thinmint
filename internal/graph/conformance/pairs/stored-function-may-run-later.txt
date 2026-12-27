@@ -4,26 +4,26 @@ pairs:
   rule: check_reachable
   target: "a.test.js::runs"
   positive:
-    expect: [match]
+    expect: match
     waits: "the method removes and invokes the callback stored by the constructor"
   control:
-    expect: [clear]
+    expect: clear
     waits: "the constructor stores the callback without invoking it and the object is never used"
   unknown:
     rule: calls_resolved
-    expect: [unknown]
+    expect: unknown
 - surface: ts
   rule: check_reachable
   target: "a.test.ts::runs"
   positive:
-    expect: [match]
+    expect: match
     waits: "the method removes and invokes the callback stored by the constructor"
   control:
-    expect: [clear]
+    expect: clear
     waits: "the constructor stores the callback without invoking it and the object is never used"
   unknown:
     rule: calls_resolved
-    expect: [unknown]
+    expect: unknown
 -- js/positive/a.test.js --
 import { expect, test } from "vitest";
 import { compute } from "./prod";

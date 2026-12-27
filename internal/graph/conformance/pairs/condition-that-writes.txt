@@ -4,10 +4,10 @@ pairs:
   rule: T622
   settled: "Only a direct branch on the result supports this claim."
   positive:
-    expect: [match]
+    expect: match
     value: 'branch n != 0 = false, no modeled checks'
   control:
-    expect: [clear]
+    expect: clear
 -- go/positive/a.go --
 package a
 

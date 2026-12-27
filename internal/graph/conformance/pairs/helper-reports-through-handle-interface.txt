@@ -4,12 +4,12 @@ pairs:
   rule: check_reachable
   target: "a_test.go::TestRuns"
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
     rule: calls_resolved
-    expect: [unknown]
+    expect: unknown
 -- go/positive/a_test.go --
 package p
 

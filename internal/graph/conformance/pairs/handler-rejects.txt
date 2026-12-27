@@ -3,13 +3,13 @@ pairs:
 - surface: js
   rule: T624
   positive:
-    expect: [match]
+    expect: match
     waits: "a fulfilled promise returned by the handler could leave the failed check hidden"
   control:
-    expect: [clear]
+    expect: clear
     waits: "the static Promise.reject call returns a rejection that should escape the handler"
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- js/positive/a.test.js --
 import { compute } from './prod';
 test('a', async () => {

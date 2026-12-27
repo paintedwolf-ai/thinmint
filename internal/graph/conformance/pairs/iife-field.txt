@@ -4,32 +4,32 @@ pairs:
   rule: T703
   target: "shape.test.js::subject"
   positive:
-    expect: [clear]
+    expect: clear
   control:
-    expect: [match]
+    expect: match
     value: ""
   unknown:
-    expect: [unknown]
+    expect: unknown
 - surface: ts
   rule: T703
   target: "shape.test.ts::subject"
   positive:
-    expect: [clear]
+    expect: clear
   control:
-    expect: [match]
+    expect: match
     value: ""
   unknown:
-    expect: [unknown]
+    expect: unknown
 - surface: tsx
   rule: T703
   target: "shape.test.tsx::subject"
   positive:
-    expect: [clear]
+    expect: clear
   control:
-    expect: [match]
+    expect: match
     value: ""
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- js/positive/prod.js --
 export function compute(x) { return "ok"; }
 -- js/positive/shape.test.js --

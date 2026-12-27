@@ -3,12 +3,12 @@ pairs:
 - surface: rs
   rule: failure_exit
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
     rule: calls_resolved
-    expect: [unknown]
+    expect: unknown
 -- rs/positive/src/lib.rs --
 #[cfg(test)]
 mod tests {

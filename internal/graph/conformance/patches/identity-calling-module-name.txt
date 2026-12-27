@@ -2,11 +2,11 @@ obligation: "A patch of the name in the calling module replaces the call. The sa
 pairs:
 - surface: py
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- py/positive/other.py --
 from shop import price
 

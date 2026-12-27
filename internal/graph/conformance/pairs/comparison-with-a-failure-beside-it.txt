@@ -3,9 +3,9 @@ pairs:
 - surface: py
   rule: T408
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   settled: "Whether a failure stands beside a comparison is always written in the source."
 -- py/positive/prod.py --
 def total(n):

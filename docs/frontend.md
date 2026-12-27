@@ -1881,10 +1881,10 @@ invoke the original. A production summary can hide that delegation, so it
 cannot establish that the replacement supplied the result.
 
 The [pair checker](../internal/graph/conformance/pairs_test.go) requires
-one expected outcome per case on each supported surface. The positive and
-control must have disjoint outcomes. An unknown case cannot accept a match.
+one verdict per case. Set `expect` to `match`, `clear` or `unknown`. The positive
+and control must differ. An unknown case cannot accept a match.
 If the language always settles the meaning, give the reason in
-`settled` in place of the unknown case. Only a case expecting a match alone
+`settled` in place of the unknown case. Only a case expecting a match
 can specify the witness `value`.
 
 Use `waits` to explain why a case that expects a definite answer still returns

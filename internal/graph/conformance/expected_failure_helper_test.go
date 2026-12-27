@@ -52,7 +52,7 @@ class TestCLI(unittest.TestCase):
 		if !foundPrecedes {
 			t.Fatal("expected ExitPrecedes(ex, equalCheck) to remain true in the graph")
 		}
-		got, detail, _ := answer(plan, pair{Surface: "py", Rule: "T409"}, &pairCase{Expect: []string{"clear"}, files: files})
+		got, detail, _ := answer(plan, pair{Surface: "py", Rule: "T409"}, &pairCase{Expect: "clear", files: files})
 		if got != "clear" {
 			t.Errorf("got %s, want clear: %s", got, detail)
 		}
@@ -138,7 +138,7 @@ class TestCLI(unittest.TestCase):
 				"prod.py":     prod,
 				"test_cli.py": tc.src,
 			}
-			got, detail, r := answer(plan, pair{Surface: "py", Rule: "T409"}, &pairCase{Expect: []string{tc.want}, files: files})
+			got, detail, r := answer(plan, pair{Surface: "py", Rule: "T409"}, &pairCase{Expect: tc.want, files: files})
 			if got != tc.want {
 				t.Errorf("got %s, want %s: %s [%s]", got, tc.want, detail, r.reasons())
 			}
@@ -341,7 +341,7 @@ func TestDeadAfterReturn(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, detail, r := answer(plan, pair{Surface: tc.surface, Rule: "T409"}, &pairCase{Expect: []string{tc.want}, files: tc.files})
+			got, detail, r := answer(plan, pair{Surface: tc.surface, Rule: "T409"}, &pairCase{Expect: tc.want, files: tc.files})
 			if got != tc.want {
 				t.Errorf("got %s, want %s: %s [%s]", got, tc.want, detail, r.reasons())
 			}
@@ -529,7 +529,7 @@ func TestUnescapedClosure(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, detail, r := answer(plan, pair{Surface: tc.surface, Rule: "T409"}, &pairCase{Expect: []string{tc.want}, files: tc.files})
+			got, detail, r := answer(plan, pair{Surface: tc.surface, Rule: "T409"}, &pairCase{Expect: tc.want, files: tc.files})
 			if got != tc.want {
 				t.Errorf("got %s, want %s: %s [%s]", got, tc.want, detail, r.reasons())
 			}
@@ -631,7 +631,7 @@ def test_markup_error():
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, detail, r := answer(plan, pair{Surface: "py", Rule: "T409"}, &pairCase{Expect: []string{tc.want}, files: tc.files})
+			got, detail, r := answer(plan, pair{Surface: "py", Rule: "T409"}, &pairCase{Expect: tc.want, files: tc.files})
 			if got != tc.want {
 				t.Errorf("got %s, want %s: %s [%s]", got, tc.want, detail, r.reasons())
 			}
@@ -825,7 +825,7 @@ def test_vary_dead_after_return():
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, detail, r := answer(plan, pair{Surface: "py", Rule: "T409"}, &pairCase{Expect: []string{tc.want}, files: tc.files})
+			got, detail, r := answer(plan, pair{Surface: "py", Rule: "T409"}, &pairCase{Expect: tc.want, files: tc.files})
 			if got != tc.want {
 				t.Errorf("got %s, want %s: %s [%s]", got, tc.want, detail, r.reasons())
 			}

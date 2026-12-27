@@ -2,11 +2,11 @@ obligation: "A patch stopped in a finally block is active until that block."
 pairs:
 - surface: py
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- py/positive/shop.py --
 def price(x):
     return x * 2

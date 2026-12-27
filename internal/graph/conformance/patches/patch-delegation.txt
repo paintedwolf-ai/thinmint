@@ -2,13 +2,13 @@ obligation: "A replacement must exclude delegation to the original through a cal
 pairs:
 - surface: py
   positive:
-    expect: [match]
+    expect: match
     note: "the callback supplies a fixed quote"
   control:
-    expect: [clear]
+    expect: clear
     note: "the callback invokes the original captured before the patch"
   unknown:
-    expect: [unknown]
+    expect: unknown
     note: "a production summary can hide the call to the original"
 -- py/positive/rates.py --
 def quote(n):

@@ -4,12 +4,12 @@ pairs:
   rule: T405
   target: "test_shop.py::test_keep"
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
     note: "pytest runs test_other, never code that got self"
   unknown:
-    expect: [unknown]
+    expect: unknown
     note: "whoever got self may call sound"
 -- py/positive/shop.py --
 import vendor

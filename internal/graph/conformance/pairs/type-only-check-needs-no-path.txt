@@ -4,22 +4,22 @@ pairs:
   rule: T409
   target: "a.test.tsx::runs"
   positive:
-    expect: [clear]
+    expect: clear
   control:
-    expect: [match]
+    expect: match
   unknown:
     rule: calls_resolved
-    expect: [unknown]
+    expect: unknown
 - surface: ts
   rule: T409
   target: "a.test.ts::runs"
   positive:
-    expect: [clear]
+    expect: clear
   control:
-    expect: [match]
+    expect: match
   unknown:
     rule: calls_resolved
-    expect: [unknown]
+    expect: unknown
 -- tsx/positive/a.test.tsx --
 import { expect, test } from "vitest";
 import { expectTypeOf } from "vitest";

@@ -4,13 +4,13 @@ pairs:
   rule: T703
   target: "test_shape.py::test_subject"
   positive:
-    expect: [clear]
+    expect: clear
     waits: "the kinds of value that a match leaves"
   control:
-    expect: [match]
+    expect: match
     value: ""
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- py/positive/prod.py --
 def compute(x):
     return "ok"
