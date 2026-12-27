@@ -251,11 +251,10 @@ rules:
           const got = compute(1);
           expect(got).toBe("ok");
         });
-  - name: rs_match
+  # The receiver alone does not resolve which implementation supplies len.
+  - name: rs_unresolved_size
     surface: rs
-    expect: match
-    span: shape.rs:5
-    witness_type: "observation_trace"
+    expect: unknown
     files:
       shape.rs: |
         fn compute(x: i32) -> &'static str { "ok" }
