@@ -1696,11 +1696,16 @@ value. It is unconditional only if that value is a known constant.
 
 A hook has `when`: `before`, `after` or `around`, and `each`: `test` or `scope`.
 Hooks run from the outermost scope inward and from the base class to the derived
-one. After-hooks run in reverse, on every exit. An override replaces the base's
-hook of the same name. In a scope, `order` is `written` or `reversed` when the
-framework documents it, or `first` when the hooks of a row run before the scope's others
-with the same `when` and `each`, wherever they stand. Without it the order is unknown,
-which matters only if the hooks touch the same state. Whether a hook skips the test follows from its body. The
+one. After-hooks unwind scopes on every exit. An override replaces the base's
+hook of the same name. Within a scope, `order: first` puts a row's hooks ahead
+of others with the same `when` and `each`, even if registered later. For example,
+a trusted table loaded with `--frameworks-file` can put a reset hook before
+a setup hook. After-hooks run in reverse registration order unless the row
+specifies `order: written`. Use `order: reversed` for explicit reverse cleanup.
+
+When the runner leaves order unspecified, analysis follows one schedule.
+If independent hooks write the same state, that choice can change whether
+a check appears to run. A hook can also skip the test from its body. The
 body of an `around` hook, and of a provider that also cleans up, is split where it runs
 the test. `runs_at` says where: at its `yield`, as in a fixture of pytest, or where it
 uses its only `parameter`, as in Go's `TestMain`. A provider
