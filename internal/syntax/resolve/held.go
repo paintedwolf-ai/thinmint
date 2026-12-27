@@ -27,11 +27,7 @@ type receipt struct {
 // The call around the place itself counts only if it can have run before.
 func (q evaluation) receives(at syntax.Node, b Binding, d *decl, c Constant) (Constant, bool) {
 	got := remember(q.asker, &q.uses, heldIn{b, d.node}, func() receipt {
-		h := holding{q.query, map[syntax.Node][]syntax.Node{}, map[Binding]map[syntax.Node]bool{}}
-		held := []Constant{c}
-		// An assignment can be a value itself, as in a = b = [] and f(b := []).
-		ok := h.name(b, d.node, held) && (d.from.Kind() != syntax.Binding || h.use(d.from, held))
-		return receipt{h.calls, ok}
+		return q.held(b, d, c)
 	})
 	if !got.ok {
 		return Constant{}, false
@@ -50,6 +46,14 @@ func (q evaluation) receives(at syntax.Node, b Binding, d *decl, c Constant) (Co
 	return h.shared(c), true
 }
 
+func (q evaluation) held(b Binding, d *decl, c Constant) receipt {
+	h := holding{q.query, map[syntax.Node][]syntax.Node{}, map[Binding]map[syntax.Node]bool{}}
+	held := []Constant{c}
+	// An assignment can be a value itself, as in a = b = [] and f(b := []).
+	ok := h.name(b, d.node, held) && (d.from.Kind() != syntax.Binding || h.use(d.from, held))
+	return receipt{h.calls, ok}
+}
+
 // Kept lists calls that receive a field or a module constant, or what it holds.
 // It is false if other code may change that, or if it is no value of which the
 // source shows all.
@@ -61,12 +65,17 @@ func (p *Program) Kept(field syntax.Node) (calls []syntax.Node, kept bool, assum
 		if d == nil || d.kind != constant || d.home != f.root || !d.value.Valid() {
 			return nil, false, nil
 		}
-		c, ok := q.shown(d.value)
-		if !ok {
-			return nil, false, nil
-		}
-		held, ok := q.receives(field, d.binding(f.rules), d, c)
-		return held.Shared, ok, q.relied.Items()
+		b := d.binding(f.rules)
+		// A shown value need not be a constant. Keep the two proofs separate.
+		type shownAt syntax.Node
+		got := remember(q.asker, &q.uses, shownAt(field), func() receipt {
+			c, ok := q.shown(d.value)
+			if !ok {
+				return receipt{}
+			}
+			return q.held(b, d, c)
+		})
+		return got.calls[d.value], got.ok, q.relied.Items()
 	}
 	if f == nil || !value.Valid() {
 		return nil, false, nil
@@ -76,9 +85,9 @@ func (p *Program) Kept(field syntax.Node) (calls []syntax.Node, kept bool, assum
 		if !changes(c) {
 			return nil, true, q.relied.Items()
 		}
-		h := holding{q.query, map[syntax.Node][]syntax.Node{}, map[Binding]map[syntax.Node]bool{}}
-		kept = h.name(d.binding(f.rules), d.node, []Constant{c}) && (d.from.Kind() != syntax.Binding || h.use(d.from, []Constant{c}))
-		for _, got := range h.calls {
+		seen := q.held(d.binding(f.rules), d, c)
+		kept = seen.ok
+		for _, got := range seen.calls {
 			calls = append(calls, got...)
 		}
 	}
