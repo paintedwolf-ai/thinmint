@@ -48,7 +48,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `all_paths_exit_before(Test, Check)` — Every modeled control-flow path terminates via return, fail, skip, or uncaught throw before the check. (unknown when: body control flow is incomplete, no paths are modeled, any path is unknown, or a path gets to the check only if an unresolved call throws) [shown on: go, py]
 - `always_truthy(Value)` — Value is statically always truthy (e.g. non-empty literal, function, or un-awaited coroutine). (unknown when: value is unknown)
 - `binary_operands(Check)` — Check has exactly two modeled operands. (unknown when: the operand list is incomplete) [shown on: go, py, rs]
-- `binds_caught(Check)` — Expected-failure check binds the caught failure value to a local variable for follow-up inspection. (unknown when: never) [shown on: rs]
+- `binds_caught(Check)` — Expected-failure check binds the caught failure value to a local variable for follow-up inspection. (unknown when: never) [shown on: py]
 - `boolean(Value)` — Value has statically established boolean type. (unknown when: the type is unknown or a numeric declaration also permits booleans) [shown on: go, py]
 - `branches_decided(Path)` — The path requires no unresolved branch choice. (unknown when: the path is incomplete or the branch outcome is unproven) [shown on: js, py, ts, tsx]
 - `calls_resolved(Test)` — Every call the test makes, and every call inside those, is resolved, so none can hide a check. (unknown when: any call is unresolved or only partly resolved, or a construct or declaration that can hide a call is opaque)
@@ -57,7 +57,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `check_variant(Check, CheckVariant)` — Check carries the named variant (always_true, negated, same_value). SameValue identifies the comparison without proving its outcome. (unknown when: never) [shown on: go, js, py, ts, tsx]
 - `checks_nothing_on(Test, Path)` — No check runs on the control-flow path. (unknown when: the path is unknown or merged, or an unknown call on it gets a value that a check could be about) [shown on: go, js, py, rs, ts, tsx]
 - `collection(Value)` — Value is a lowered collection, array, or map literal expression. (unknown when: the value is marked unknown) [shown on: go, js, py, ts, tsx]
-- `compatible_failure(Operation, Check)` — Operation can fail in a way compatible with the expected-failure check contract. (unknown when: typed failure contract or callee failure exits are unresolved) [shown on: go, py, rs]
+- `compatible_failure(Operation, Check)` — Operation can fail in a way compatible with the expected-failure check contract. (unknown when: typed failure contract or callee failure exits are unresolved) [shown on: go, js, py, rs, ts, tsx]
 - `consistent(Test, Value, Value)` — Two values are simultaneously consistent with all modeled checks in the test. (unknown when: constraints on either value cannot be lowered or replayed) [shown on: go, js, py, rs, ts, tsx]
 - `contains([]T, T)` — Collection contains the given graph node. (unknown when: collection is incomplete and element is not present) [shown on: go, js, py, rs, ts, tsx]
 - `direct_observation(ConstraintObservation)` — Constraint observation inspects the operation's result directly rather than a derived field. (unknown when: never) [shown on: go, js, py, rs, ts, tsx]
@@ -78,7 +78,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `has_subject(Effect)` — Side effect targets a modeled subject value. (unknown when: never)
 - `independently_constrains(Check, Operation)` — Check constrains an operation's result independently of the compared expression. (unknown when: check or operation dataflow is incomplete) [shown on: go, py]
 - `input_to(Value, Value)` — First value is read while computing the second, including as an argument of an unresolved call. (unknown when: backward slice hits an unknown value or the 4096-node bound) [shown on: go, js, py, rs, ts, tsx]
-- `inspects_caught(Check, Check)` — First check depends on the caught failure value bound by the second expected-failure check. (unknown when: never)
+- `inspects_caught(Check, Check)` — First check depends on the caught failure value bound by the second expected-failure check. (unknown when: never) [shown on: py]
 - `item_iteration(Loop)` — Loop iterates over elements of a collection or iterable. (unknown when: never) [shown on: go, js, py, ts, tsx]
 - `iterated_membership(Operation, Loop)` — The operation looks up membership in the same collection the loop iterates. (unknown when: the lookup or iterated collection is unresolved) [shown on: go, py]
 - `killed(Value)` — Binding is overwritten or reassigned before the check site. (unknown when: the value is marked unknown) [shown on: go, js, py, rs, ts, tsx]
@@ -100,9 +100,9 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `pure(Operation)` — Operation has no modeled observable side effects. (unknown when: callee body or summary is unresolved) [shown on: go, js, py, rs, ts, tsx]
 - `quantifier_kind(Value, QuantifierKind)` — Value is a universal or existential quantifier expression (all or any). (unknown when: value is unknown) [shown on: go, py]
 - `region_contains(Region, Region)` — First region is a strict ancestor of the second region. (unknown when: never)
-- `region_kind(Region, RegionKind)` — Region has the named structural kind (body, branch, loop, handler, cleanup, expected_failure, detached, uninvoked). (unknown when: a branch on what a recovered failure gives may run without one, or nothing says whether a function runs) [shown on: go, py, rs]
+- `region_kind(Region, RegionKind)` — Region has the named structural kind (body, branch, loop, handler, cleanup, expected_failure, detached, uninvoked). (unknown when: a branch on what a recovered failure gives may run without one, or nothing says whether a function runs) [shown on: go, js, py, rs, ts, tsx]
 - `returned_expression(Operation, Value)` — Value matches the expression returned by the operation's summarized body. (unknown when: the summary or scalar expression is incomplete, unmodeled or mixes incompatible numeric categories in arithmetic) [shown on: go, js, py, rs, ts, tsx]
-- `root_failure(Check)` — Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint. (unknown when: exception type argument binding is unresolved) [shown on: go, py, rs]
+- `root_failure(Check)` — Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint. (unknown when: exception type argument binding is unresolved) [shown on: go, js, py, rs, ts, tsx]
 - `same(T, T)` — Two graph nodes have identical canonical identity. (unknown when: one is what the other's place held before code that may have changed it) [shown on: go, js, py, rs, ts, tsx]
 - `same_binding(Check)` — Both operands of a binary check are names bound to the same declaration. (unknown when: the operands are incomplete, the source pair is unavailable or either name lacks a binding) [shown on: go, js, py, rs, ts, tsx]
 - `same_inputs(Operation, Operation)` — Two operations are invoked with statically equivalent arguments. (unknown when: arguments are unmodeled or non-comparable) [shown on: go, js, py, rs, ts, tsx]

@@ -55,7 +55,7 @@ parse losses, resolver answers, evaluation and output.
 | T623 A result can bypass its own equality check | yes | yes | yes | yes | yes | yes |
 | T624 Caught failure | no: no modeled check throws an exception | yes | yes | no: no modeled interception of a throw outside an expected failure | yes | yes |
 | T625 Universal predicates accept an empty input | yes | no: no modeled all quantifier; no modeled any quantifier | yes | no: no modeled all quantifier; no modeled any quantifier | no: no modeled all quantifier; no modeled any quantifier | no: no modeled all quantifier; no modeled any quantifier |
-| T626 Any failure satisfies the expectation | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
+| T626 Any failure satisfies the expectation | yes | yes | yes | yes | yes | yes |
 | T651 Expected result loses independence | yes | yes | yes | yes | yes | yes |
 | T652 New successful bypass | yes | yes | yes | yes | yes | yes |
 | T654 Lost exact result | yes | yes | yes | no: its examples do not show it | yes | yes |
@@ -156,6 +156,8 @@ Python recognizes explicit imports of NumPy testing's assert_equal, assert_array
 **Caught assertions and handler compatibility.** Path construction synthesizes a throw exit from a check only when the check's default failure behavior is explicitly grounded as throwing (`failure: throw` in the framework table, or native Python `assert`). Recording-only checks under default framework behavior—such as Go `testing` and Testify—never synthesize a caught throw; explicit `throw`/`raise` statements do. A handler intercepts a throw only when the handler type is proven compatible with the thrown type (for example, Python's built-in exception hierarchy proves `except ValueError:` does not catch `AssertionError`); unresolved or dynamic exception types record a handler unknown and never claim a caught assertion.
 
 T624 reports each swallowed assertion once, even when several paths reach it. A `feasible_path` witness on a check needs a path in the proof that links the assertion to its caught throw and handler. T624 reports a caught failure only when the modeled success requires no unresolved branch choice. A return inside a loop cannot prove success when the iterable might always be empty, even if the test saved it before entering the handler. An expectation such as `pytest.raises(AssertionError)` verifies the exception it catches. A separate failure ignored by a nested `except` can still be reported. A conditional rethrow can leave two modeled paths even if one is impossible. This excludes some genuine swallows, including those controlled by an environment read whose possible values are unknown.
+
+T626 looks for two potentially failing calls inside an unrestricted failure expectation. In JavaScript and TypeScript, `toThrow()` accepts any thrown value. Even if both calls throw subclasses of `Error`, `toThrow(Error)` asks for a type and excludes thrown strings. The rule uses the possible failures of the callees. It does not establish that the actual arguments or branch choices of this test can trigger both failures.
 
 **Approximate comparisons.** A numeric comparison with a tolerance can observe a relationship between values. It cannot establish exact equality.
 

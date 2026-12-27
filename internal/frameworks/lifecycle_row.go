@@ -24,6 +24,8 @@ type LifecycleRow struct {
 	SkipWhen  string   `doc:"skip_when" oneof:"true false unknown"`
 	Condition []Source `doc:"condition"`
 
+	MessageArgument string `doc:"message_argument"`
+
 	Convention *Convention `doc:"convention"`                      // for by: convention
 	Modifiers  []string    `doc:"modifiers" oneof:"public static"` // the runner takes only a declaration with all of them
 
@@ -180,6 +182,7 @@ func (r *LifecycleRow) validate(n *docload.Node) error {
 		{(r.Matched != "" || r.Provides != "") && r.Through == "", "matched and provides need through"},
 		{r.Searched != nil && r.Matched != "name" && r.Asks == nil, "searched needs matched: name, or asks"},
 		{(r.Asks != nil || r.Marks != nil) && r.By != "annotation", "asks and marks belong to an annotation"},
+		{r.MessageArgument != "" && (r.By != "annotation" || !slices.Contains(r.Modifies, "must_fail")), "message_argument belongs to a must_fail annotation"},
 		{r.Shared && r.Registers != "provider", "only a provider is shared"},
 	} {
 		if f.found {
