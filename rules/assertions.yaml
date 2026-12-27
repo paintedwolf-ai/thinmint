@@ -10,7 +10,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [check_operator, item, equal]
+      - call: [check.equal_or_same_value, item]
       - fact: [same_binding, item]
       - fact: [same, item.subject, item.expected]
       - call: [value.proven_reflexive_scalar, item.subject]

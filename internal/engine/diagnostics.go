@@ -47,13 +47,6 @@ func diagnostic(g *Group, t *graph.Test) Diagnostic {
 		if chk.Kind == "condition" && !slices.ContainsFunc(d.Causes, func(x Cause) bool { return x.Site == chk.Span }) {
 			d.Causes = append(d.Causes, Cause{Reason: "a check whose meaning is not known", Site: chk.Span})
 		}
-		comp, _ := t.CompetingFailure(chk)
-		if t.IsBroadFailure(chk) && comp == nil {
-			c := Cause{Reason: "broad failure, single opaque call", Site: chk.Span}
-			if !slices.ContainsFunc(d.Causes, func(x Cause) bool { return x.Reason == c.Reason && x.Site == c.Site }) {
-				d.Causes = append(d.Causes, c)
-			}
-		}
 	}
 	// This is the earliest observable gap in the graph. It does not
 	// attribute the absence of any particular detector match.

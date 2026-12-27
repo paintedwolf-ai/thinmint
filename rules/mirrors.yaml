@@ -10,11 +10,7 @@ rules:
     as: item
     where:
       all:
-      - any:
-        - fact: [check_operator, item, equal]
-        - all:
-          - fact: [check_operator, item, identity]
-          - fact: [check_variant, item, same_value]
+      - call: [check.equal_or_same_value, item]
       - any:
         - call: [oracle.mirrors, item.subject, item.expected]
         - call: [oracle.mirrors, item.expected, item.subject]

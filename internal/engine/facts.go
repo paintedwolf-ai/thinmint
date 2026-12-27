@@ -344,7 +344,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			if v.Kind == "throws" && v.Variant == "unknown_failure" {
 				return query.Unknown
 			}
-			return truth(v.Kind == "throws" && (v.Variant == "root_failure" || v.Variant == "any"))
+			return truth(v.IsRootFailure())
 		case "binds_caught":
 			return truth(v.Caught != nil)
 		case "inspects_caught":
