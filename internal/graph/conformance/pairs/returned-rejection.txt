@@ -12,7 +12,7 @@ pairs:
 -- js/positive/a.test.js --
 import { compute } from './prod';
 test('a', async () => {
-  if (compute(1) !== 2) {
+  if (compute(2) !== 2) {
     return Promise.reject(new Error('x'));
   }
 });
@@ -23,7 +23,7 @@ export function compute(x) {
 -- js/control/a.test.js --
 import { compute } from './prod';
 test('a', async () => {
-  if (compute(1) !== 2) {
+  if (compute(2) !== 2) {
     return Promise.resolve(1);
   }
 });
@@ -35,7 +35,7 @@ export function compute(x) {
 import { compute } from './prod';
 import { settle } from 'vendorlib';
 test('a', async () => {
-  if (compute(1) !== 2) {
+  if (compute(2) !== 2) {
     return settle(new Error('x'));
   }
 });
