@@ -1756,7 +1756,7 @@ rules:
 
 		// (b) Project-pack workflow: a Python-only custom rule pack
 		// using a cross-surface fact (positive_constant) MUST PASS `thinmint rules test <path>`
-		// with Python examples only (not forced to supply Go/Rust/Java/etc. examples).
+		// with Python examples alone.
 		pyProjectPack := `schema: thinmint.rules/v1
 rules:
   - id: PyProjectConst
