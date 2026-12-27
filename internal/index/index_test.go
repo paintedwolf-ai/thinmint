@@ -207,11 +207,18 @@ func TestRevisionKeepsItsFiles(t *testing.T) {
 	c := dependencies["py imported file"]
 	x := revision(t, c.before, nil, nil)
 	first := x.Open().Tests
-	before := first(c.test)
+	before, err := first(c.test, graph.FileLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := x.Add("shop/price.py", []byte(c.change["shop/price.py"])); err != nil {
 		t.Fatal(err)
 	}
-	if !graph.SameFacts(first(c.test)[0], before[0]) {
+	after, err := first(c.test, graph.FileLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !graph.SameFacts(after[0], before[0]) {
 		t.Error("a file that was added later changed an answer")
 	}
 	if graph.SameFacts(facts(t, x, c.test)[0], before[0]) {

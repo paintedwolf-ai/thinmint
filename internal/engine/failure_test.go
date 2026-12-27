@@ -251,7 +251,9 @@ func TestUnpairedAfterBaseFailure(t *testing.T) {
 
 			r := newReport(plan.Digest)
 			r.Run.Base = "base"
-			r.analyzeFiles(plan, Options{Base: "base", Workers: 1}, current, old)
+			if err := r.analyzeFiles(plan, Options{Base: "base", Workers: 1}, current, old); err != nil {
+				t.Fatal(err)
+			}
 			r.Run.recordErrors(current, old)
 			if len(r.Groups) != len(tests) || len(r.Groups[0].Findings) != 1 || len(r.Run.Errors) != tc.errors {
 				t.Fatalf("groups %v, errors %v", r.Groups, r.Run.Errors)

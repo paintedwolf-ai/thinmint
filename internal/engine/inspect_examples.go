@@ -266,7 +266,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				for _, fpath := range beforePaths {
 					ft, err := earlier.Tests(fpath, graph.FileLimit)
 					if err != nil {
-						return nil, fmt.Errorf("in the base revision: %w", err)
+						return nil, fmt.Errorf(inBase+"%w", err)
 					}
 					beforeTests = append(beforeTests, ft...)
 				}
