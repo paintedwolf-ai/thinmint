@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -376,106 +375,6 @@ fn sample() {
 }
 `,
 		},
-		{
-			lang: "java",
-			path: "SampleTest.java",
-			test: "SampleTest.sample",
-			src: `import org.junit.jupiter.api.Test;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-
-class SampleTest {
-    int compute() { return 3; }
-
-    @Test
-    void sample() {
-        int got = compute();
-        assertEquals(3, got);
-    }
-}
-`,
-		},
-		{
-			lang: "kt",
-			path: "SampleTest.kt",
-			test: "SampleTest.sample",
-			src: `import org.junit.jupiter.api.Test
-import kotlin.test.assertEquals
-
-class SampleTest {
-    fun compute(): Int = 3
-
-    @Test
-    fun sample() {
-        val got = compute()
-        assertEquals(3, got)
-    }
-}
-`,
-		},
-		{
-			lang: "cs",
-			path: "SampleTests.cs",
-			test: "SampleTests.Sample",
-			src: `using Xunit;
-
-public class SampleTests {
-    int Compute() => 3;
-
-    [Fact]
-    public void Sample() {
-        var got = Compute();
-        Assert.Equal(3, got);
-    }
-}
-`,
-		},
-		{
-			lang: "rb",
-			path: "sample_test.rb",
-			test: "SampleTest::test_sample",
-			src: `def compute
-  3
-end
-
-class SampleTest < Minitest::Test
-  def test_sample
-    got = compute()
-    assert_equal 3, got
-  end
-end
-`,
-		},
-		{
-			lang: "php",
-			path: "SampleTest.php",
-			test: "SampleTest::testSample",
-			src: `<?php
-use PHPUnit\Framework\TestCase;
-
-final class SampleTest extends TestCase {
-    private function compute(): int { return 3; }
-
-    public function testSample(): void {
-        $got = $this->compute();
-        $this->assertEquals(3, $got);
-    }
-}
-`,
-		},
-		{
-			lang: "cpp",
-			path: "sample_test.cpp",
-			test: "SampleSuite.Basic",
-			src: `#include <gtest/gtest.h>
-
-int compute() { return 3; }
-
-TEST(SampleSuite, Basic) {
-    int got = compute();
-    EXPECT_EQ(got, 3);
-}
-`,
-		},
 	}
 
 	// Verify our test covers every registered surface in language.Surfaces().
@@ -495,31 +394,8 @@ TEST(SampleSuite, Basic) {
 	}
 
 	initFactTestRepo(t, files)
-	plan := bundledPlanForTests(t)
-	waiting := map[string]string{}
-	for _, w := range language.Waiting() {
-		waiting[w.Name] = w.Reason
-	}
-
 	for _, s := range surfaces {
 		t.Run(s.lang, func(t *testing.T) {
-			if reason, isWaiting := waiting[s.lang]; isWaiting {
-				if _, err := engine.InspectFacts(engine.Options{}, s.path+"::"+s.test, "", ""); err == nil {
-					t.Fatalf("%s: waiting surface (%s) must not be analyzed by InspectFacts", s.lang, reason)
-				}
-				scanRep, err := engine.Scan(plan, engine.Options{Paths: []string{s.path}, Severity: "low"})
-				if err != nil {
-					t.Fatalf("%s: Scan failed: %v", s.lang, err)
-				}
-				requireUnsupportedSurfaces(t, scanRep.Run.Unsupported, s.lang)
-				if scanRep.Run.Tests != 0 || len(scanRep.Groups) != 0 {
-					t.Fatalf("%s: waiting surface produced %d tests and %d groups", s.lang, scanRep.Run.Tests, len(scanRep.Groups))
-				}
-				if !slices.ContainsFunc(scanRep.Run.Warnings, func(w string) bool { return strings.TrimSpace(w) != "" }) {
-					t.Fatalf("%s: expected a warning for the unsupported selection, got %v", s.lang, scanRep.Run.Warnings)
-				}
-				return
-			}
 			rep, err := engine.InspectFacts(engine.Options{}, s.path+"::"+s.test, "", "")
 			if err != nil {
 				t.Fatalf("%s (%s::%s): %v", s.lang, s.path, s.test, err)
@@ -1129,14 +1005,7 @@ func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
 			works[s] = true
 		}
 	}
-	waiting := map[string]bool{}
-	for _, l := range language.Waiting() {
-		waiting[l.Name] = true
-	}
 	for _, s := range language.Surfaces() {
-		if waiting[s.Name] {
-			continue
-		}
 		if !works[s.Name] {
 			t.Errorf("supported surface %q has no passing positive+control inline example pair", s.Name)
 		}

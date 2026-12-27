@@ -3,7 +3,6 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
@@ -11,7 +10,7 @@ import (
 )
 
 func TestRustPresenceUncertaintyAndControls(t *testing.T) {
-	t.Run("unsupported Rust files report truthfully while Python scalar presence controls run", func(t *testing.T) {
+	t.Run("Rust variant and Python scalar presence", func(t *testing.T) {
 		dir := t.TempDir()
 		src := `fn tag(x: &str) -> Option<&str> { Some(x) }
 #[test]
@@ -71,11 +70,8 @@ rules:
 		if err != nil {
 			t.Fatalf("engine.Scan: %v", err)
 		}
-		if !slices.ContainsFunc(rep.Run.Unsupported, func(u engine.UnsupportedFiles) bool { return u.Language == "rs" && u.Files == 1 && u.Reason != "" }) {
-			t.Fatalf("expected rs reported in Run.Unsupported, got %+v", rep.Run.Unsupported)
-		}
-		if rep.Run.Tests != 2 {
-			t.Fatalf("expected 2 Python tests analyzed (rs unsupported), got %d", rep.Run.Tests)
+		if rep.Run.Tests != 3 || rep.Run.Languages["rs"] != 1 || rep.Run.Languages["py"] != 2 {
+			t.Fatalf("expected two Python tests and one Rust test, got %d", rep.Run.Tests)
 		}
 
 		if why, err := engine.ExplainRule(plan, engine.Options{Severity: "low", Workers: 1}, "P_PRESENCE", "test_pres.py::test_presence"); err != nil {

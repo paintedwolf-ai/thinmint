@@ -80,7 +80,7 @@ func TestInertAnnotations(t *testing.T) {
 
 func declarationCheck(t *testing.T) func(string, string, bool) {
 	surf := *st.Surface(t, "rs")
-	surf.Unresolved = ""
+
 	set := frameworks.Builtin()
 	return func(prefix, want string, possible bool) {
 		t.Helper()

@@ -168,7 +168,7 @@ def test_mock():
 			t.Errorf("%s result bypasses: %v", lang, seen)
 		}
 	}
-	requireUnsupportedSurfaces(t, r.Run.Unsupported, "rs", "js", "ts", "tsx")
+	requireAnalyzedSurfaces(t, r.Run.Languages, "rs", "js", "ts", "tsx")
 }
 
 func TestTF14Guards(t *testing.T) {

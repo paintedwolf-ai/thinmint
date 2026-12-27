@@ -17,7 +17,7 @@ func asyncTest(t *testing.T, ext, helper, body string) *graph.Test {
 	path := "entry.test." + ext
 	base, _ := language.ForPath(path)
 	surface := *base
-	surface.Unresolved = ""
+
 	source := "import { test as run, expect as check } from '@jest/globals';\nlet state = 0;\n" + helper + "\nrun('sample', async () => { " + body + " })"
 	tree, err := syntax.Parse(path, &surface, []byte(source))
 	if err != nil || len(tree.Losses()) != 0 {

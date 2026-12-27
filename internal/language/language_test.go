@@ -79,8 +79,6 @@ func TestSurfaceErrors(t *testing.T) {
 		"choice twice":                {"go.yaml", "value.copies: [record]", "value.copies: [record, record]"},
 		"unknown operator":            {"go.yaml", "operator.user: []", "operator.user: [plus]"},
 		"type without values":         {"go.yaml", "builtin.bool: bool", "builtin.bool: []"},
-		"member without its name":     {"rb.yaml", "by: member, member: new", "by: member"},
-		"name of a member not used":   {"rb.yaml", "by: member, member: new", "by: call, member: new"},
 		"unknown assertion":           {"py.yaml", "assertion: builtins.AssertionError", "assertion: builtins.AssertError"},
 		"parent outside the tree":     {"py.yaml", tree, "      builtins.BaseExceptionGroup: builtins.Base\n"},
 		"one parent outside the tree": {"py.yaml", tree, "      builtins.BaseExceptionGroup: [builtins.BaseException, builtins.Base]\n"},

@@ -67,7 +67,7 @@ var answering = sync.OnceValue(func() []*language.Surface {
 	var out []*language.Surface
 	for _, s := range language.Surfaces() {
 		one := *s
-		one.Unresolved = ""
+
 		out = append(out, &one)
 	}
 	return out

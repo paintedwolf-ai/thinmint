@@ -21,8 +21,6 @@ type Support struct {
 type LanguageSupport struct {
 	Name, DisplayName      string
 	Extensions, Frameworks []string
-	Unsupported            string // why thinmint does not read it yet
-	Waiting                int    // rule examples that wait until it does
 }
 
 type RuleSupport struct {
@@ -128,15 +126,7 @@ func MeasureSupport(p *query.Plan, set *frameworks.Set) (*Support, error) {
 		return nil, err
 	}
 	out := &Support{}
-	waiting := map[string]bool{}
-	for _, w := range language.Waiting() {
-		waiting[w.Name] = true
-		out.Languages = append(out.Languages, LanguageSupport{Name: w.Name, DisplayName: w.DisplayName, Extensions: w.Extensions, Unsupported: w.Reason, Waiting: rep.Waiting[w.Name]})
-	}
 	for _, s := range language.Surfaces() {
-		if waiting[s.Name] {
-			continue
-		}
 		l := LanguageSupport{Name: s.Name, DisplayName: s.DisplayName, Extensions: s.Extensions}
 		for _, t := range set.Tables() {
 			if slices.Contains(t.Surfaces, s.Name) && !slices.Contains(l.Frameworks, t.Framework) {
@@ -146,14 +136,7 @@ func MeasureSupport(p *query.Plan, set *frameworks.Set) (*Support, error) {
 		slices.Sort(l.Frameworks)
 		out.Languages = append(out.Languages, l)
 	}
-	// The languages that work come first, each group by name.
 	slices.SortFunc(out.Languages, func(a, b LanguageSupport) int {
-		if (a.Unsupported == "") != (b.Unsupported == "") {
-			if a.Unsupported == "" {
-				return -1
-			}
-			return 1
-		}
 		return strings.Compare(a.DisplayName, b.DisplayName)
 	})
 	titles := map[string]string{}
@@ -162,9 +145,7 @@ func MeasureSupport(p *query.Plan, set *frameworks.Set) (*Support, error) {
 	}
 	var measured []string
 	for _, l := range out.Languages {
-		if l.Unsupported == "" {
-			measured = append(measured, l.Name)
-		}
+		measured = append(measured, l.Name)
 	}
 	factSurfaces, factReasons := factEligibility(measured, set)
 	for _, c := range rep.Coverage {
@@ -181,10 +162,6 @@ func MeasureSupport(p *query.Plan, set *frameworks.Set) (*Support, error) {
 	}
 	slices.SortFunc(out.Rules, func(a, b RuleSupport) int { return strings.Compare(a.ID, b.ID) })
 	return out, nil
-}
-
-func (s *Support) measured() []LanguageSupport {
-	return slices.DeleteFunc(slices.Clone(s.Languages), func(l LanguageSupport) bool { return l.Unsupported != "" })
 }
 
 // works counts the rules that work in a language.
@@ -214,10 +191,6 @@ func (s *Support) Text() string {
 			b.WriteByte('\n')
 		}
 		fmt.Fprintf(&b, "%s (%s)\n  extensions: %s\n", l.DisplayName, l.Name, strings.Join(l.extensions(), ", "))
-		if l.Unsupported != "" {
-			fmt.Fprintf(&b, "  not supported yet: %s\n  rule examples that wait for it: %d\n", l.Unsupported, l.Waiting)
-			continue
-		}
 		fmt.Fprintf(&b, "  frameworks: %s\n  rules: %d of %d\n", strings.Join(l.Frameworks, ", "), s.works(l.Name), len(s.Rules))
 		for _, r := range s.Rules {
 			if reason := r.Reasons[l.Name]; reason != "" {
@@ -244,18 +217,13 @@ func (s *Support) Markdown() string {
 		}
 		return strings.Join(quoted, ", ")
 	}
-	row("Language", "Extensions", "Frameworks", "Status")
-	row("---", "---", "---", "---")
+	row("Language", "Extensions", "Frameworks")
+	row("---", "---", "---")
 	for _, l := range s.Languages {
-		names, status := code(l.Frameworks), "supported"
-		if l.Unsupported != "" {
-			names, status = "", "not supported yet: "+l.Unsupported
-		}
-		row(fmt.Sprintf("%s (`%s`)", l.DisplayName, l.Name), code(l.extensions()), names, status)
+		row(fmt.Sprintf("%s (`%s`)", l.DisplayName, l.Name), code(l.extensions()), code(l.Frameworks))
 	}
-	measured := s.measured()
 	head, line := []string{"Rule"}, []string{"---"}
-	for _, l := range measured {
+	for _, l := range s.Languages {
 		head, line = append(head, l.DisplayName), append(line, "---")
 	}
 	b.WriteByte('\n')
@@ -263,7 +231,7 @@ func (s *Support) Markdown() string {
 	row(line...)
 	for _, r := range s.Rules {
 		cells := []string{r.ID + " " + r.Title}
-		for _, l := range measured {
+		for _, l := range s.Languages {
 			if reason := r.Reasons[l.Name]; reason != "" {
 				cells = append(cells, "no: "+reason)
 			} else {

@@ -12,7 +12,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
-	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -162,10 +161,6 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waiting := map[string]bool{}
-	for _, w := range language.Waiting() {
-		waiting[w.Name] = true
-	}
 	conventions := frameworks.Builtin()
 
 	buildSnapshot := func(raw map[string]string) (*snapshot, map[string][]*graph.Test) {
@@ -197,9 +192,6 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 	checked := 0
 	for _, rule := range plan.Rules {
 		for _, ex := range rule.Examples {
-			if waiting[ex.Surface] {
-				continue
-			}
 			curSnap, byFile := buildSnapshot(ex.Files)
 			if len(byFile) == 0 {
 				continue

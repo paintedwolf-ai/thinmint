@@ -118,19 +118,9 @@ test('js spread array is always truthy', () => {
   assert.ok([...items]);
 });
 `
-	rbSrc := `require "minitest/autorun"
-
-class CollectionTruthTest < Minitest::Test
-  def test_ruby_splat_array_is_always_truthy
-    items = compute()
-    assert [*items]
-  end
-end
-`
 	dir := initIdentityRepo(t, map[string]string{
-		"test_collection_truth.py":      pySrc,
-		"collection_truth.test.ts":      jsSrc,
-		"test/collection_truth_test.rb": rbSrc,
+		"test_collection_truth.py": pySrc,
+		"collection_truth.test.ts": jsSrc,
 	})
 
 	orig, _ := os.Getwd()
@@ -144,10 +134,10 @@ end
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Run.Tests != 7 {
-		t.Fatalf("discovered %d tests, want 7", rep.Run.Tests)
+	if rep.Run.Tests != 8 {
+		t.Fatalf("discovered %d tests, want 8", rep.Run.Tests)
 	}
-	requireUnsupportedSurfaces(t, rep.Run.Unsupported, "ts", "rb")
+	requireAnalyzedSurfaces(t, rep.Run.Languages, "ts")
 
 	got := map[string]bool{}
 	for _, g := range rep.Groups {
@@ -162,6 +152,7 @@ end
 		"test_nonempty_list",
 		"test_concrete_with_splat",
 		"test_nonempty_tuple",
+		"js spread array is always truthy",
 	} {
 		if !got[pos] {
 			t.Errorf("positive %s did not report T405 (got=%v)", pos, got)

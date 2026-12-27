@@ -27,7 +27,7 @@ func TestRustAttributeIdentity(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			surface := *st.Surface(t, "rs")
-			surface.Unresolved = ""
+
 			tree, err := syntax.Parse("src/lib.rs", &surface, []byte(c.source))
 			if err != nil {
 				t.Fatal(err)
