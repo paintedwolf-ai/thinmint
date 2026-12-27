@@ -412,7 +412,7 @@ func (l *looping) carried() {
 		return nil
 	})
 	if does.open {
-		w.elsewhere(by)
+		w.handoff(by, nil).elsewhere()
 	}
 }
 

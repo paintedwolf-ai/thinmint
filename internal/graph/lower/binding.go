@@ -356,7 +356,7 @@ func (b binder) assign(t syntax.Node, object, v *graph.Value) {
 		if id.Outcome == resolve.External {
 			b.rememberStored(object, v)
 			if v != nil {
-				spread{&b.state}.escape(v, cmp.Or(v, object), map[*graph.Value]bool{})
+				spread{&b.state}.handoff(cmp.Or(v, object), nil).escape(v)
 			}
 			v = b.opaqueAttribute(t, object, name, b.now.env.get(s), v)
 		}
