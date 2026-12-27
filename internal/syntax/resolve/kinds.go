@@ -138,9 +138,9 @@ func (k kinds) ofBinding(n syntax.Node, b Binding) []string {
 			}
 		case d.value.Valid():
 			one = k.of(d.value)
-		case d.nth > 0 && d.whole.Valid() && d.whole.Kind() == syntax.Call:
-			if id := k.identity(d.whole); id.runs() {
-				one = k.ofType(resultOf(id.Decl, d.nth))
+		case d.via != nil && d.via.nth > 0 && d.via.whole.Valid() && d.via.whole.Kind() == syntax.Call:
+			if id := k.identity(d.via.whole); id.runs() {
+				one = k.ofType(resultOf(id.Decl, d.via.nth))
 			}
 		}
 		if len(one) == 0 {
