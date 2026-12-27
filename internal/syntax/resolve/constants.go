@@ -49,9 +49,13 @@ func (q evaluation) constant(n syntax.Node, busy map[syntax.Node]bool) (Constant
 
 func (q evaluation) constantItems(n syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
 	out := Constant{At: n, Items: []Constant{}}
-	entries, sequence, complete := IterationEntries(n, n.All(syntax.PartEntries), q.identity, func(k syntax.Node) (Constant, bool) {
+	written := n.All(syntax.PartEntries)
+	entries, sequence, complete := IterationEntries(n, written, q.identity, func(k syntax.Node) (Constant, bool) {
 		return q.constant(k, busy)
 	})
+	if entries == nil && len(written) != 0 {
+		return Constant{}, false // retrying a nested key doubles the work at each level
+	}
 	for _, e := range entries {
 		if e.Kind() != syntax.Entry || e.Attr(syntax.AttrSpread) != "" {
 			return Constant{}, false

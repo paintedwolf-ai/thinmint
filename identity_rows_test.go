@@ -485,7 +485,7 @@ func TestSubtestSequenceRows(t *testing.T) {
 		return map[string]string{
 			"go.mod":       "module example.org/kit\n",
 			"cfg/types.go": "package cfg\ntype Row struct{Title string}\ntype Rows [2]Row\ntype Alias = Rows\ntype Triple [3]Row\n",
-			"rows_test.go": fmt.Sprintf(source, table) + "\nconst count = 2\n",
+			"rows_test.go": fmt.Sprintf(source, table) + "\nconst count = 2\nconst first = 0\n",
 		}
 	}
 	for _, tc := range []struct {
@@ -495,6 +495,8 @@ func TestSubtestSequenceRows(t *testing.T) {
 		{"dense", "cfg.Rows" + dense, 2},
 		{"bound", "[count]" + row + dense, 2},
 		{"mixed", "cfg.Rows{0:{}, " + one + "}", 2},
+		{"constant index", "cfg.Rows{first:{}," + one + "}", 2},
+		{"unresolved index", "cfg.Rows{cfg.Start:{}," + one + "}", 0},
 		{"mixed alias", "cfg.Alias{{}, 1:" + one + "}", 2},
 		{"mixed reordered", "cfg.Triple{2:{},0:{}, " + one + "}", 3},
 		{"gap before implicit", "cfg.Triple{1:{}, " + one + "}", 0},
@@ -550,7 +552,7 @@ func TestSubtestSequenceRows(t *testing.T) {
 				t.Fatalf("initial rows %v", prior)
 			}
 			acks := acknowledge(prior)
-			repo.replace(input("{0:{}," + one + "}"))
+			repo.replace(input("{first:{}," + one + "}"))
 			if r := repo.scan(engine.Options{Acknowledgements: acks}); len(r.Acknowledged) != 2 {
 				t.Fatalf("unchanged positions acknowledged %v", r.Acknowledged)
 			}
@@ -569,7 +571,7 @@ func TestSubtestSequenceRows(t *testing.T) {
 		if len(prior) != 2 || prior[0] == prior[1] {
 			t.Fatalf("dense identities %v", prior)
 		}
-		for _, written := range []string{"{1:" + one + ",0:{}}", "{0:{}," + one + "}", "{{},1:" + one + "}"} {
+		for _, written := range []string{"{1:" + one + ",0:{}}", "{0:{}," + one + "}", "{{},1:" + one + "}", "{first:{}," + one + "}"} {
 			repo.replace(files(typ+written, true))
 			if now := findingIDs(repo.scan(engine.Options{}), "GCONST"); !slices.Equal(prior, now) {
 				t.Fatalf("%s changed positions from %v to %v", written, prior, now)
