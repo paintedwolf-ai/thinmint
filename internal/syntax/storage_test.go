@@ -19,7 +19,7 @@ func TestFinalStorageAcrossFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	size := uint64(len(src)) + uint64(cap(want.nodes))*uint64(unsafe.Sizeof(record{})) +
-		uint64(cap(want.edges))*uint64(unsafe.Sizeof(edge{})) + uint64(cap(want.attrs))*uint64(unsafe.Sizeof(attr{}))
+		uint64(cap(want.attrs))*uint64(unsafe.Sizeof(attr{}))
 	for _, limit := range []uint64{2*size - 1, 2 * size} {
 		storage := NewStorage(limit)
 		for i := range 2 {

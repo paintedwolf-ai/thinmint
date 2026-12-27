@@ -25,7 +25,7 @@ entry, including metadata and NUL terminators. These limits apply before
 filtering paths, including untracked listings and comparisons with earlier
 commits. Exceeding a limit stops the scan with exit 2 and no report.
 For each file the scanner also limits the arrays for copied grammar nodes,
-field IDs and children plus final syntax records, edges and attributes to
+field IDs and children plus final syntax records and attributes to
 128 MiB in total, including retries inside the file. Exceeding this limit
 stops the scan with exit 2 and no report, even for a dependency or a file
 in the base revision. Native parsing, conversion

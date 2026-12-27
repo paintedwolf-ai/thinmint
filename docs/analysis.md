@@ -9,7 +9,7 @@
 
 ## Indexing limits
 
-A scan can request up to 512 MiB for final syntax records, edges and attributes,
+A scan can request up to 512 MiB for final syntax records and attributes,
 source strings and support file copies. This is cumulative across the working tree,
 the base revision and any probes needed to classify selected paths. Reusing a tree
 or support file adds no charge. A file used as both source and configuration
