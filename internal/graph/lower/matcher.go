@@ -89,7 +89,7 @@ func scalarList(v *graph.Value) bool {
 		return false
 	}
 	for _, x := range list.Args {
-		if x.Unknown || x.Mutated || x.Killed || !(x.Kind == "text" || x.Kind == "bool" || x.NumberKind == graph.DefaultNumber) {
+		if x.Unknown || x.Mutated || x.Killed || !(x.Kind == "text" || x.Kind == "bool" || x.Kind == "number" && x.NumberKind == graph.DefaultNumber) {
 			return false
 		}
 	}
