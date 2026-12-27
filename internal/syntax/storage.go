@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+
+	ts "github.com/odvcencio/gotreesitter"
 )
 
 // Storage counts requests for tree arrays, interned attributes, source and support
@@ -30,7 +32,7 @@ func (s *Storage) Reserve(bytes uint64) error {
 	return nil
 }
 
-// Refused distinguishes a resource refusal from an unreadable source file.
+// Refused distinguishes a refusal or interrupted parse from an unreadable source file.
 func Refused(err error) bool {
-	return errors.Is(err, ErrArrayLimit) || errors.Is(err, ErrStorageLimit)
+	return errors.Is(err, ErrArrayLimit) || errors.Is(err, ErrStorageLimit) || errors.Is(err, ts.ErrParseStoppedEarly)
 }

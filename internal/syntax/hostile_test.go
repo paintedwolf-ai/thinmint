@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	ts "github.com/tree-sitter/go-tree-sitter"
+	ts "github.com/odvcencio/gotreesitter"
 
 	"github.com/paintedwolf-ai/thinmint/internal/docload"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
@@ -126,10 +126,7 @@ func opened(s *language.Surface, src string) (*converter, item, error) {
 		return nil, item{}, err
 	}
 	left := leastWork
-	c := &converter{mapping: m, path: "a" + s.Extensions[0], source: []byte(src), budget: &parseBudget{work: left, bytes: arrayLimit}, parser: ts.NewParser()}
-	if err := c.parser.SetLanguage(m.grammar.language); err != nil {
-		return nil, item{}, err
-	}
+	c := &converter{mapping: m, path: "a" + s.Extensions[0], source: []byte(src), budget: &parseBudget{work: left, bytes: arrayLimit}, parser: ts.NewParser(m.grammar.language)}
 	root, err := c.parse(c.source)
 	return c, root, err
 }
@@ -140,7 +137,6 @@ func codecPanic(s *language.Surface, src string) error {
 	if err != nil {
 		return err
 	}
-	defer c.parser.Close()
 	for n := root.node; n != nil; n = n.after(root.node, true) {
 		r := c.kinds[kindName(n)]
 		if r == nil || n.depth > maxDepth {
@@ -180,7 +176,6 @@ func TestHoleOfALiteralThatIsNotRead(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer c.parser.Close()
 		give.read = read
 		it := c.open(first(root.node, kindRef{"string"}))
 		out := keep(c.decode(give, it, &rule{Decode: "python_string"}), c.unread(it, nil))
