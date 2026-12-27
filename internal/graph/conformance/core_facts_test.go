@@ -100,7 +100,7 @@ func TestFactsAreTheSameOnEachRun(t *testing.T) {
 // facts writes the lists of a test in their order.
 func facts(x *graph.Test) string {
 	var b strings.Builder
-	fmt.Fprintln(&b, x.Name, x.Dependencies, x.Reasons, x.Assumed)
+	fmt.Fprintln(&b, x.Name, x.Reasons, x.Assumed)
 	for _, v := range x.Values {
 		fmt.Fprint(&b, v.Kind, v.Raw, len(v.Deps), " ")
 	}

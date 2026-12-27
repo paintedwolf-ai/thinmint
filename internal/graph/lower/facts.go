@@ -35,7 +35,6 @@ func (c call) describe(op *graph.Operation, fn syntax.Node, s *summary) {
 		c.typed(v, types[0])
 	}
 	c.throwsAt(op, s)
-	c.depends(fn)
 }
 
 // resultTypes classifies the results that a function declares.
@@ -202,13 +201,6 @@ func (l *Lowerer) builtIn(t syntax.Node, depth int) []string {
 		return l.builtIn(id.Decl.One(syntax.PartUnderlying), depth+1)
 	}
 	return name.Tree().Surface().Rules.ValueTypes[id.FullName()]
-}
-
-// depends notes the file that a test reads code from.
-func (c call) depends(fn syntax.Node) {
-	if path := fn.Tree().Path(); !slices.Contains(c.test.Dependencies, path) {
-		c.test.Dependencies = append(c.test.Dependencies, path)
-	}
 }
 
 // production says that a function is certainly not part of the test code.
