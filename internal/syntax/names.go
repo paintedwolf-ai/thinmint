@@ -205,6 +205,7 @@ const (
 	OpBitAnd      Operator = "bit_and"
 	OpBitOr       Operator = "bit_or"
 	OpBitXor      Operator = "bit_xor"
+	OpVoid        Operator = "void"
 	OpTypeTag     Operator = "type_tag"
 	OpBitNot      Operator = "bit_not"
 	OpBitClear    Operator = "bit_clear"
@@ -219,5 +220,5 @@ const (
 
 // Operators lists every operator.
 var Operators = []Operator{
-	OpEq, OpNe, OpSame, OpNotSame, OpIdentity, OpNotIdentity, OpLooseEq, OpLooseNe, OpLt, OpLe, OpGt, OpGe, OpIn, OpNotIn, OpHasKey, OpAnd, OpOr, OpCoalesce, OpNot, OpAdd, OpSub, OpMul, OpDiv, OpFloorDiv, OpMod, OpPow, OpPos, OpMatmul, OpUshr, OpNeg, OpBitAnd, OpBitOr, OpBitXor, OpBitNot, OpTypeTag, OpBitClear, OpShl, OpShr, OpAddress, OpDereference, OpSend, OpReceive, OpPropagate,
+	OpEq, OpNe, OpSame, OpNotSame, OpIdentity, OpNotIdentity, OpLooseEq, OpLooseNe, OpLt, OpLe, OpGt, OpGe, OpIn, OpNotIn, OpHasKey, OpAnd, OpOr, OpCoalesce, OpNot, OpAdd, OpSub, OpMul, OpDiv, OpFloorDiv, OpMod, OpPow, OpPos, OpMatmul, OpUshr, OpNeg, OpBitAnd, OpBitOr, OpBitXor, OpBitNot, OpVoid, OpTypeTag, OpBitClear, OpShl, OpShr, OpAddress, OpDereference, OpSend, OpReceive, OpPropagate,
 }

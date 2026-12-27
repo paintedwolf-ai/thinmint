@@ -72,6 +72,8 @@ func (w operators) chain(n syntax.Node, ops []syntax.Operator, operands []syntax
 
 func (w operators) unary(n syntax.Node, op syntax.Operator, operand syntax.Node, v *graph.Value) *graph.Value {
 	switch op {
+	case syntax.OpVoid:
+		return w.literal(n, syntax.LiteralValue{Form: "null", Value: "undefined", Complete: true})
 	case syntax.OpPropagate:
 		return w.propagate(n, v)
 	case syntax.OpAddress:
