@@ -840,11 +840,8 @@ wildcard imports, implicit imports.
   module, as with `tests/mock.py`, `Placed` records that. `example.com/shop/testing`
   is never `testing`.
 
-**A name in the space `keyword`** is never looked up. **A `function` whose name
-resolves to a macro**, through a `#define` in the tree or a row bound by an include,
-is a call with a block, as it is to the preprocessor. This covers
-`END_NAMESPACE` on a line of its own before `TEST(a, b) {`. If the name could be
-either, the declaration is unknown. **A call with type arguments whose callee is a
+**A name in the space `keyword`** is never looked up.
+**A call with type arguments whose callee is a
 value** is a call of an element: Go's grammar reads `handlers[i](x)` as it reads
 `f[int](x)`.
 
@@ -1049,16 +1046,6 @@ that assumption.
 `matches` stands in place of `is` and is a regular expression, in Go's syntax and not
 anchored, that a text must match. It is only for a rule that the runner documents, and
 the comment names the place. A text that is not constant leaves the fields unknown.
-`spelled: true` beside an argument says that a macro makes a text of what stands there.
-A name that is a macro in the tree is replaced first, as in
-`#define MAYBE_X DISABLED_X`. If it has several definitions, or one in an arm of an
-`#if`, the text is unknown. Without `spelled` a bare name is a variable. In a `call`
-operand it is so the member that is expected, with any arguments, as in
-`EXPECT_CALL(m, Save)`:
-
-```yaml
-- {at: {argument: 1, spelled: true}, matches: ^DISABLED_, then: {modifies: [skip]}}
-```
 
 A key, a list or a text that says nothing where it stands does not load.
 
@@ -1175,9 +1162,7 @@ So `subject: [block, {argument: 1, applied: true}]` reads both
 the check calls the argument if it is a function and looks at what it returns, and at the
 argument itself if not. A comparison, a negation or a
 literal shows that it is a value. If its type is not known, it is a value on the
-[assumption](#assumptions) "no function is passed here". With `applied: written`
-the expression itself is the code that runs. An exit in
-it, such as a `return`, leaves the function around it.
+[assumption](#assumptions) "no function is passed here".
 
 `view` compares a projection of the subject for this check only: `message`,
 `size`, `type`, `text`, `status` or `file`. `hasMessage("x")` is an equality with
@@ -1294,9 +1279,7 @@ are:
   those arguments is true. `EXPECT_PRED2(p, a, b)` checks `p(a, b)`.
 - A truth check whose subject is a comparison is the check that comparison
   states. This is lowering, not a shape.
-- A `call` operand describes a call that is not made: the link after
-  `verify(m)`, the lambda body in `Verify(x => x.Run(1))`, the second argument
-  of `EXPECT_CALL`. It must be a single `call` on the double, or a property of it that is
+- A `call` operand describes a call that is not made. It must be a single `call` on the double, or a property of it that is
   read, which has no arguments. It yields the double, the member name and the argument
   values, and never an operation. The check is an `interaction`. Any other expression
   there is unknown, and so is a call that has a row of its own.

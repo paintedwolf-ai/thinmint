@@ -19,8 +19,6 @@ type Source struct {
 	Applied  bool     // the arguments after this one are passed to it
 	Several  bool     // for rest, every argument from the position on, and not the statements that follow
 	Called   bool     // it is called if it is a function, and is a value if not
-	Written  bool     // the expression itself is the code that runs
-	Spelled  bool     // a macro makes a text of the code that stands there, as in TEST(Suite, Name)
 }
 
 var sourceWords = []string{"receiver", "block", "rest", "none", "stream", "labeled", "assigned", "replaced"}
@@ -42,15 +40,7 @@ func (s *Source) DecodeDoc(n *docload.Node) error {
 		if key == "applied" {
 			if word, ok := v.Text(); ok && word == "known" {
 				s.Called = true
-			} else if ok && word == "written" {
-				s.Written = true
 			} else if err := docload.Into(v, &s.Applied); err != nil {
-				return err
-			}
-			continue
-		}
-		if key == "spelled" {
-			if err := docload.Into(v, &s.Spelled); err != nil {
 				return err
 			}
 			continue
@@ -68,9 +58,9 @@ func (s *Source) DecodeDoc(n *docload.Node) error {
 			return err
 		}
 	}
-	run := s.Applied || s.Called || s.Written
-	if s.From == "" || (run || s.Spelled || s.Member != "") && s.From != "argument" {
-		return n.Errorf("only an argument can be applied, spelled or have a member")
+	run := s.Applied || s.Called
+	if s.From == "" || (run || s.Member != "") && s.From != "argument" {
+		return n.Errorf("only an argument can be applied or have a member")
 	}
 	if run && s.Member != "" {
 		return n.Errorf("a member is not applied to the arguments after it")

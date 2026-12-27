@@ -315,7 +315,7 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 				s.Gaps = append(s.Gaps, by.Gaps...)
 				s.rely(by.Assumed)
 			} else if o.Role == frameworks.AsCall && !o.Refers {
-				v.Arguments = c.described(s, &v, at)
+				v.Arguments = c.described(s, &v)
 			}
 			s.Operands = append(s.Operands, v)
 		}
