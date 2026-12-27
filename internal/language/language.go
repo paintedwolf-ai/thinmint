@@ -30,8 +30,6 @@ const (
 	Assigns    Choice = "assigns"
 	Shares     Choice = "shares"
 	Reads      Choice = "reads"
-	Copies     Choice = "copies"
-	Listed     Choice = "listed"
 	Functions  Choice = "functions"
 	Types      Choice = "types"
 	Bindings   Choice = "bindings"
@@ -98,7 +96,7 @@ type Rules struct {
 type ScopeRules struct {
 	ScopeLocals     Choice   `doc:"scope.locals,required" oneof:"block function"`
 	ScopeAssignment Choice   `doc:"scope.assignment,required" oneof:"declares assigns"`
-	ScopeClosure    Choice   `doc:"scope.closure,required" oneof:"shares reads copies listed"`
+	ScopeClosure    Choice   `doc:"scope.closure,required" oneof:"shares reads"`
 	ScopeNested     Choice   `doc:"scope.nested,required" oneof:"shares reads none"`
 	ScopeHoists     Hoists   `doc:"scope.hoists,required"`
 	ScopeMembers    Choice   `doc:"scope.members,required" oneof:"bare qualified"`
