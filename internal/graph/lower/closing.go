@@ -34,7 +34,7 @@ func (w closing) uncalled(body syntax.Node) {
 			continue
 		}
 		c.read = true
-		if c.escaped || passed[c.value] {
+		if c.escaped || passed[c.value] && !w.unreadContainer(c, passed) {
 			w.mayRun(c, nil)
 			continue
 		}
@@ -50,6 +50,40 @@ func (w closing) uncalled(body syntax.Node) {
 	}
 	w.closures = before
 	w.now = end
+}
+
+// Storing a function in a fresh local literal cannot hand it to other
+// code if the literal is never read or captured. An alias or a hidden
+// read defeats this proof even when the function has not been called.
+func (w closing) unreadContainer(c *closure, passed map[*graph.Value]bool) bool {
+	holders := w.containers[c.value]
+	if len(holders) != 1 || passed[holders[0]] {
+		return false
+	}
+	if info := w.about[holders[0]]; info.bound != 1 || info.read {
+		return false
+	}
+	entry := c.node.Parent()
+	if !entry.Valid() || entry.Kind() != syntax.Entry || entry.One(syntax.PartValue) != c.node {
+		return false
+	}
+	literal := entry.Parent()
+	if !literal.Valid() || literal.Kind() != syntax.Collection {
+		return false
+	}
+	assignment := literal.Parent()
+	if !assignment.Valid() || assignment.Kind() != syntax.Binding || !assignment.Has(syntax.IsDeclares) {
+		return false
+	}
+	if len(assignment.All(syntax.PartTargets)) != 1 || len(assignment.All(syntax.PartValues)) != 1 || assignment.One(syntax.PartValues) != literal {
+		return false
+	}
+	name := assignment.One(syntax.PartTargets)
+	if name.Kind() != syntax.Name {
+		return false
+	}
+	b := w.Identity(name).Binding
+	return b.Scope.Valid() && functionAround(b.Scope).Valid() && !w.seenInside(b)
 }
 
 // passedOn lists the values that are a part or an argument of something, and the
