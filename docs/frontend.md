@@ -200,7 +200,7 @@ Operators have one spelling in the tree: `eq`, `ne`, `same`, `not_same`,
 `loose_eq`, `loose_ne`, `lt`, `le`, `gt`, `ge`, `in`, `not_in`,
 `has_key`, `and`, `or`, `coalesce`, `not`, `add`,
 `sub`, `mul`, `matmul`, `div`, `floor_div`, `mod`, `pow`, `pos`, `neg`,
-`bit_and`, `bit_or`, `bit_xor`, `bit_not`, `bit_clear`, `shl`, `shr`, `ushr`,
+`bit_and`, `bit_or`, `bit_xor`, `bit_not`, `type_tag`, `bit_clear`, `shl`, `shr`, `ushr`,
 `address`, `dereference`, `send`, `receive`, `propagate`. What `eq` compares is a language rule.
 
 Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override`,
@@ -1165,7 +1165,9 @@ literal shows that it is a value. If its type is not known, it is a value on the
 [assumption](#assumptions) "no function is passed here".
 
 `view` compares a projection of the subject for this check only: `message`,
-`size`, `type`, `text`, `status` or `file`. `hasMessage("x")` is an equality with
+`size`, `type`, `type_tag`, `text`, `status` or `file`. The `type_tag` view compares
+the string returned by the unary `type_tag` operator, as in JavaScript `typeof`.
+`hasMessage("x")` is an equality with
 `view: message`. The next link sees the whole exception again. On a step, `view` holds for
 the checks after it, until a step with `joins` or one with a subject of its own.
 

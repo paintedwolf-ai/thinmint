@@ -13,7 +13,7 @@ type CheckRow struct {
 	Meaning
 
 	Subject  []Source  `doc:"subject"` // the first one present is used
-	View     string    `doc:"view" oneof:"message size type text status file"`
+	View     string    `doc:"view" oneof:"message size type type_tag text status file"`
 	Use      string    `doc:"use" oneof:"value must_fail must_not_fail must_have holds_checks"`
 	Has      string    `doc:"has" oneof:"output change time result warning"` // for must_have
 	Gathers  bool      `doc:"gathers"`                                       // for holds_checks: a failed check does not end the block
