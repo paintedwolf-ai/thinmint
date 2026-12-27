@@ -65,14 +65,14 @@ func (r doubles) step(s checks.Step, operands []*graph.Value) *graph.Value {
 	switch {
 	case leftOpen(s, "replaces", "during", "ends"):
 		return r.opened(s, on, operands)
-	case s.Row.Clears && s.Row.Sets == "" && s.Row.Ends == "":
-		r.effect(s, nil, operands)
-		return on
-	case s.Row.Clears:
+	case s.Row.Clears && s.Row.Sets != "":
 		s.Unknown = append(slices.Clone(s.Unknown), "clears") // what else it takes away depends on how the double was made
 		return r.opened(s, on, operands)
 	case s.Row.Ends != "":
 		return r.ends(s, on, operands)
+	case s.Row.Clears:
+		r.effect(s, nil, operands)
+		return on
 	case s.Row.Replaces != nil:
 		return r.replaces(s, on, operands)
 	case s.Row.Effect == "scoped_state":
