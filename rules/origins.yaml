@@ -523,6 +523,13 @@ rules:
     witness_type: "effect_trace"
     witness_value: "compute(1)"
     files:
+      Cargo.toml: |
+        [package]
+        name = "sample"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "case.rs"
       case.rs: |
         fn compute(n: i32) -> i32 { n + 10 }
         #[test]
@@ -535,6 +542,13 @@ rules:
     surface: rs
     expect: clear
     files:
+      Cargo.toml: |
+        [package]
+        name = "sample"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "case.rs"
       case.rs: |
         fn compute(n: i32) -> i32 { n + 10 }
         #[test]
@@ -742,6 +756,13 @@ rules:
     witness_type: "feasible_path"
     witness_value: "branch result != \"\" = false, no modeled checks"
     files:
+      Cargo.toml: |
+        [package]
+        name = "sample"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "tag.rs"
       tag.rs: |
         fn tag(text: &str) -> String { format!("{}!", text) }
         #[test]
@@ -755,6 +776,13 @@ rules:
     surface: rs
     expect: clear
     files:
+      Cargo.toml: |
+        [package]
+        name = "sample"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "tag.rs"
       tag.rs: |
         fn tag(text: &str) -> String { format!("{}!", text) }
         #[test]

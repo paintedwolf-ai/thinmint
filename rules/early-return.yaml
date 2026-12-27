@@ -433,6 +433,13 @@ rules:
     witness_type: "feasible_path"
     witness_value: "branch val == 0 = true, early return, no modeled checks"
     files:
+      Cargo.toml: |
+        [package]
+        name = "sample"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "early.rs"
       early.rs: |
         fn compute(x: i32) -> i32 { x + 1 }
         #[test]
@@ -447,6 +454,13 @@ rules:
     surface: rs
     expect: clear
     files:
+      Cargo.toml: |
+        [package]
+        name = "sample"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "early.rs"
       early.rs: |
         fn compute(x: i32) -> i32 { x + 1 }
         #[test]
