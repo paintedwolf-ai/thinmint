@@ -356,3 +356,33 @@ rules:
 		}
 	}
 }
+
+// A defect while identifying declarations cannot be attributed to one test.
+func TestFileDefectPreservesIndependentFindings(t *testing.T) {
+	rules := fmt.Sprintf(callsTemplate, "fact: [pure, op]")
+	plan, err := query.Compile([]query.Source{{Name: "calls.yaml", Data: []byte(rules)}}, Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const broken = "test_broken.py"
+	current := &snapshot{selected: map[string]bool{broken: true, "test_x.py": true}}
+	current.lower = func(path string) ([]*graph.Test, error) {
+		tests := revision(1, "")
+		if path == broken {
+			tests[0].Path, tests[0].Operations[0].Path = path, path
+			return []*graph.Test{tests[0], nil}, nil
+		}
+		return tests, nil
+	}
+	r := newReport(plan.Digest)
+	if err := r.analyzeFiles(plan, Options{Workers: 2}, current, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Run.Errors) != 1 || r.Run.Errors[0].Path != broken || r.Run.Tests != 3 {
+		t.Fatalf("tests=%d errors=%v", r.Run.Tests, r.Run.Errors)
+	}
+	gated := r.GateFindings(false)
+	if len(gated) != 3 || slices.ContainsFunc(gated, func(f Finding) bool { return f.Span.Path != "test_x.py" }) {
+		t.Fatalf("unexpected blockers: %v", gated)
+	}
+}
