@@ -23,11 +23,6 @@ var removedFlags = map[string]bool{
 	"typescript": true,
 }
 
-var removedCommands = map[string]bool{
-	"inventory": true,
-	"eval":      true,
-}
-
 // ExtractMainFlags walks a parsed main.go AST and returns all flag names
 // registered on flag.FlagSet.
 func ExtractMainFlags(file *ast.File) []string {
@@ -179,9 +174,7 @@ func CheckDocCLIParity(specByCmd map[string][]cli.FlagSpec, doc DocCLI) []string
 		}
 	}
 	for _, c := range doc.Commands {
-		if removedCommands[c] {
-			errs = append(errs, fmt.Sprintf("removed command %q is still documented in README.md or docs/", c))
-		} else if !specCmdSet[c] {
+		if !specCmdSet[c] {
 			errs = append(errs, fmt.Sprintf("documented command %q in README.md or docs/ is absent from cli spec", c))
 		}
 	}
