@@ -109,6 +109,8 @@ func straight(fn syntax.Node, writes bool) (last syntax.Node, ok bool) {
 	last = items[len(items)-1]
 	if last.Kind() == syntax.Exit && last.Attr(syntax.AttrForm) == byReturn {
 		last = last.One(syntax.PartValue)
+	} else if body.Has(syntax.DiscardsTail) {
+		return syntax.Node{}, false
 	}
 	for _, i := range items[:len(items)-1] {
 		if i.Kind() != syntax.Binding || !writes && slices.ContainsFunc(i.All(syntax.PartTargets), func(t syntax.Node) bool { return t.Kind() != syntax.Name }) || !plain(i) {

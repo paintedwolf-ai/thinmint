@@ -274,7 +274,19 @@ kinds:
     cases:
       - {when: [{has: {use: has_cfg}}], is: branch, set: {decided: build}, parts: {arms: {is: arm, parts: {test: {use: cfg}, body: {is: block, parts: {items: {use: expression}}}}}}}
       - {use: expression}
-  block: {is: block, set: {label: {from: {use: label}}}, parts: {items: {all: [{child: [statement]}, {child: [attribute_item], where: [{has: {following: [tail]}}]}]}}, ignores: {attribute_item: a lint mark on the next statement}}
+  block:
+    is: block
+    set:
+      label: {from: {use: label}}
+      discards_tail:
+        has:
+          in:
+            - {child: [statement], at: last}
+            - any:
+                - {child: ["';'"]}
+                - {self: true, where: [{kind: [declaration]}, {lacks: {field: macro}}]}
+    parts: {items: {all: [{child: [statement]}, {child: [attribute_item], where: [{has: {following: [tail]}}]}]}}
+    ignores: {attribute_item: a lint mark on the next statement}
   unsafe_block: {child: [block]}
   const_block: {field: body}
   label: {transparent: none}
@@ -384,11 +396,8 @@ kinds:
       - {when: [{has: {use: holds_cfg}}], is: branch, set: {decided: build}, parts: {arms: {is: arm, parts: {test: {use: held_cfg}, body: {is: block, parts: {items: {use: shorthand}}}}}}}
       - {use: shorthand}
   base_field_initializer: {is: entry, set: {spread: map}, parts: {value: {child: [expression]}}}
-  # A block whose last statement ends in a semicolon has no value.
   closure_expression:
     cases:
-      - {when: [{of: {in: [{field: body, where: [{kind: [block]}]}, {child: [statement], at: last}]}, kind: [declaration]}, {of: {in: [{field: body, where: [{kind: [block]}]}, {child: [statement], at: last}]}, lacks: {field: macro}}], is: lambda, set: {async: {has: {child: ["'async'"]}}, static: {has: {child: ["'static'"]}}, value: explicit}, parts: {parameters: {field: parameters}, result: {field: return_type}, body: {field: body, as: block}}}
-      - {when: [{of: {in: [{field: body, where: [{kind: [block]}]}, {child: [statement], at: last}]}, has: {child: ["';'"]}}], is: lambda, set: {async: {has: {child: ["'async'"]}}, static: {has: {child: ["'static'"]}}, value: explicit}, parts: {parameters: {field: parameters}, result: {field: return_type}, body: {field: body, as: block}}}
       - {when: [{has: {child: ["'move'"]}}], is: lambda, set: {async: {has: {child: ["'async'"]}}, static: {has: {child: ["'static'"]}}, value: last, others: copy}, parts: {parameters: {field: parameters}, result: {field: return_type}, body: {field: body, as: block}}}
       - {is: lambda, set: {async: {has: {child: ["'async'"]}}, static: {has: {child: ["'static'"]}}, value: last}, parts: {parameters: {field: parameters}, result: {field: return_type}, body: {field: body, as: block}}}
   closure_parameters: {every: {child: [parameter, identifier, pattern]}, cases: [{when: [{of: {item: true}, kind: [parameter]}], item: true}, {is: parameter, parts: {target: {item: true}}}]}
