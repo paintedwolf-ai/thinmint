@@ -45,8 +45,10 @@ pairs:
   target: "tests/shape.rs::subject"
   positive:
     expect: [clear]
+    waits: "resolving the length projection checked alongside a captured result"
   control:
     expect: [match]
+    waits: "replaying a different string of equal length while the closure checks its own argument"
     value: "aa"
   unknown:
     expect: [unknown]

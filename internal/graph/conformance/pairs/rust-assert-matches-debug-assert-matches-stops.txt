@@ -4,6 +4,7 @@ pairs:
   rule: always_reached
   positive:
     expect: [clear]
+    waits: "proving the debug pattern check stops on Some versus None in the test profile"
   control:
     expect: [match]
   unknown:

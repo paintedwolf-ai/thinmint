@@ -20,8 +20,10 @@ pairs:
   rule: T624
   positive:
     expect: [match]
+    waits: "following a discarded panic result through catch_unwind"
   control:
     expect: [clear]
+    waits: "following the captured panic through unwrap to the outer test"
   unknown:
     expect: [unknown]
 -- py/positive/prod.py --
