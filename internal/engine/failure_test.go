@@ -78,7 +78,7 @@ func analyzedWith(t *testing.T, registry query.Registry, rules string, tests, pr
 			paired[tests[i]] = prev
 		}
 	}
-	r.analyze(plan, opts, current, old, tests, previous, paired, nil, false)
+	r.analyze(plan, opts, current, old, tests, priorEvidence{tests: previous, paired: paired})
 	return r
 }
 
@@ -217,37 +217,51 @@ func TestUnpairedAfterBaseFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		phase  string
-		errors int
-		gated  []int
+		phase   string
+		removed bool
+		errors  int
+		gated   []int
 	}{
-		{"complete", 0, []int{10}},
-		{"discovery", 1, nil},
-		{"lowering", 1, []int{20}},
+		{"complete", false, 0, []int{10}},
+		{"discovery", false, 1, nil},
+		{"lowering", false, 1, []int{20}},
+		{"complete", true, 0, []int{10}},
+		{"discovery", true, 1, nil},
+		{"lowering", true, 1, nil},
 	} {
-		t.Run(tc.phase, func(t *testing.T) {
+		t.Run(fmt.Sprintf("%s/removed=%t", tc.phase, tc.removed), func(t *testing.T) {
 			const path = "test_x.py"
+			origin := path
+			if tc.removed {
+				origin = "test_prior.py"
+			}
 			tests := revision(2, "")[:1]
 			current := &snapshot{selected: map[string]bool{path: true}, files: map[string]string{path: "new"}}
 			current.lower = func(string) ([]*graph.Test, error) { return tests, nil }
-			old := &snapshot{files: map[string]string{path: "old"}}
+			old := &snapshot{files: map[string]string{origin: "old"}, tracked: map[string]bool{origin: true}}
 			failed := tc.phase == "discovery"
 			old.failed = func() map[string]error {
 				if failed {
-					return map[string]error{path: fmt.Errorf("base failure")}
+					return map[string]error{origin: fmt.Errorf("base failure")}
 				}
 				return nil
 			}
-			old.lower = func(string) ([]*graph.Test, error) { return nil, nil }
+			var before []*graph.Test
 			if tc.phase == "lowering" {
 				tests = revision(2, "")[:2]
-				before := revision(1, "")[1:]
+				before = revision(1, "")[1:]
+				for _, prior := range before {
+					prior.Path = origin
+				}
 				before[0].Operations = nil
 				before[1].Fail()
-				old.lower = func(string) ([]*graph.Test, error) {
-					failed = true
-					return before, nil
+			}
+			old.lower = func(file string) ([]*graph.Test, error) {
+				if file != origin {
+					return nil, nil
 				}
+				failed = tc.phase != "complete"
+				return before, nil
 			}
 
 			r := newReport(plan.Digest)

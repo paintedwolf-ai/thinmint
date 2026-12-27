@@ -10,18 +10,22 @@ import (
 
 func TestWorkStopsCoverOnlyAffectedRows(t *testing.T) {
 	at := graph.Span{Path: "test_cases.py", Line: 4}
-	complete := &graph.Test{Name: "test_cases[0]", Span: at}
-	partial := &graph.Test{Name: "test_cases[1]", Span: at}
-	unread := &graph.Test{Name: "test_cases[2]", Span: at}
+	complete := &graph.Test{Name: "test_cases[0]", Span: at, RowKind: graph.IndexedRow}
+	partial := &graph.Test{Name: "test_cases[1]", Span: at, RowKind: graph.IndexedRow}
+	unread := &graph.Test{Name: "test_cases[2]", Span: at, RowKind: graph.IndexedRow}
 	for _, row := range []*graph.Test{partial, unread} {
 		row.Cost.Limits = []string{graph.WorkLimit}
 		row.Unresolvable(graph.WorkLimit)
 	}
 	unread.Cost.Unread = true
+	literal := &graph.Test{Name: unread.Name, Span: at}
+	if pairKey(unread) == pairKey(literal) || len(pairTests([]*graph.Test{unread}, []*graph.Test{literal}, false)) != 0 {
+		t.Fatal("a skipped row and a plain test with the same display name shared identity")
+	}
 	rows := []*graph.Test{complete, partial, unread}
 	selection := &snapshot{selected: map[string]bool{at.Path: true}}
 	r := newReport("")
-	_, groups := r.selectTests(Options{}, selection, nil, rows, nil, nil, nil, false, identify(rows, at.Path))
+	_, groups := r.selectTests(Options{}, selection, nil, rows, priorEvidence{}, identify(rows, at.Path))
 	want := map[string]bool{groups[partial].ID: true, groups[unread].ID: true}
 	cut := r.Run.cuts[graph.WorkLimit]
 	if cut == nil || len(want) != 2 || !maps.Equal(cut.tests, want) || cut.tests[groups[complete].ID] {
@@ -59,6 +63,32 @@ func TestGateCutRequiresLostAnswers(t *testing.T) {
 			if r.Run.Incomplete(false) || r.Run.Incomplete(true) != (gate && tc.lost) || (r.Run.NotInFull() != "") != tc.lost {
 				t.Errorf("%s gate=%t: gate cut %t, incomplete %q", tc.limit, gate, r.Run.Incomplete(true), r.Run.NotInFull())
 			}
+		}
+	}
+}
+
+func TestLiteralRowRequiresUniqueAnchor(t *testing.T) {
+	row := func(path string, representative bool) *graph.Test {
+		return &graph.Test{Name: "cases[0]", RowKind: graph.IndexedRow, LiteralRowHash: &[32]byte{1}, Span: graph.Span{Path: "cases.go", Start: 100, End: 140},
+			Parameters: []*graph.Value{{Kind: "collection", Span: graph.Span{Path: path, Start: 20, End: 40}, ValueSemantics: graph.ValueSemantics{Representative: representative}}}}
+	}
+	old := row("cases.go", false)
+	current := row("cases.go", false)
+	current.Name = "cases[1]"
+	current.Parameters[0].Start = 24
+	if pairTests([]*graph.Test{old}, []*graph.Test{current}, false)[current] != old {
+		t.Fatal("display position displaced the same literal")
+	}
+	edited := row("cases.go", false)
+	edited.DeclarationHash[0] = 1
+	for _, rows := range [][]*graph.Test{
+		{edited},
+		{row("other.go", false)},
+		{row("cases.go", true)},
+		{current, row("cases.go", false)},
+	} {
+		if len(pairTests([]*graph.Test{old}, rows, true)) != 0 {
+			t.Error("paired without a unique local literal")
 		}
 	}
 }

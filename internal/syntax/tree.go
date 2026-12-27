@@ -183,6 +183,22 @@ func (n Node) One(p Part) Node {
 	return Node{}
 }
 
+// ElementType selects a collection's value type. Arrays list the element
+// before their length, maps list the key before their value.
+func (n Node) ElementType() Node {
+	if n.Valid() {
+		switch n.Attr(AttrForm) {
+		case "list", "array":
+			return n.One(PartArguments)
+		case "map":
+			if args := n.All(PartArguments); len(args) == 2 {
+				return args[1]
+			}
+		}
+	}
+	return Node{}
+}
+
 // IsTypeSignature distinguishes methods described by a type expression from
 // declarations in the enclosing scope, including overloads without bodies.
 func (n Node) IsTypeSignature() bool {
