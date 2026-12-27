@@ -106,7 +106,7 @@ func (s style) join(parts ...string) string {
 	return strings.Join(parts, sep)
 }
 
-// write gives a full name as rule files write it, such as java.lang.Error.
+// write gives a full name as rule files write it, such as unittest.TestCase.
 func (s style) write(r route) string {
 	if r.module == "" || s.apart {
 		if len(r.members) == 0 {

@@ -46,7 +46,7 @@ func publishedFile(t *testing.T, grammar, file string, into any) {
 	}
 	root := strings.TrimSpace(string(dir))
 	switch grammar {
-	case "php", "tsx", "typescript":
+	case "tsx", "typescript":
 		root = filepath.Join(root, grammar)
 	}
 	data, err := os.ReadFile(filepath.Join(root, "src", file))

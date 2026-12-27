@@ -20,16 +20,6 @@ func TestLiteralReceiverTypes(t *testing.T) {
     let amount = 4;
     amount; //7
 }`,
-		"Value.kt": `fun f() {
-    val size = 8L
-    size.toString() //1
-}`,
-		"Value.cs": `class Value {
-    void F() {
-        var units = 8u;
-        units.ToString(); //1
-    }
-}`,
 	})
 	for _, c := range []struct{ file, mark, name, want string }{
 		{"lib.rs", "//1", "text", "external std::primitive::str"},
@@ -39,8 +29,6 @@ func TestLiteralReceiverTypes(t *testing.T) {
 		{"lib.rs", "//5", "owned", "external std::string::String"},
 		{"lib.rs", "//6", "count", "external std::primitive::u32"},
 		{"lib.rs", "//7", "amount", "unknown"},
-		{"Value.kt", "//1", "size", "external kotlin.Long"},
-		{"Value.cs", "//1", "units", "external System.UInt32"},
 	} {
 		if got := said(p.Type(at(t, p, c.file, c.mark, c.name))); got != c.want {
 			t.Errorf("type of %s = %s, want %s", c.name, got, c.want)

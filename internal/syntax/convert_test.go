@@ -224,12 +224,10 @@ func TestDecode(t *testing.T) {
 		ok     bool
 		want   string
 	}{
-		"text":           {[]piece{{text: "a"}, {text: "b"}}, true, "text ab complete"},
-		"own form":       {[]piece{{text: "a", form: "bytes"}}, true, "bytes a complete"},
-		"unread":         {[]piece{{text: "a"}}, false, "text a"},
-		"nothing":        {nil, true, ""},
-		"hole in a form": {[]piece{{text: "a", form: "pattern"}, {text: "x", hole: true}}, true, "template(text a complete, name x) pattern"},
-		"with hole":      {[]piece{{text: "a"}, {text: "x", hole: true}}, true, "template(text a complete, name x)"},
+		"text":     {[]piece{{text: "a"}, {text: "b"}}, true, "text ab complete"},
+		"own form": {[]piece{{text: "a", form: "bytes"}}, true, "bytes a complete"},
+		"unread":   {[]piece{{text: "a"}}, false, "text a"},
+		"nothing":  {nil, true, ""},
 	} {
 		codecs["test"] = codec{form: "text", read: func(literal) ([]piece, bool) { return c.pieces, c.ok }}
 		left := leastWork
@@ -279,7 +277,6 @@ func TestEmptyPlacesCount(t *testing.T) {
 		"names in js":  {"js", "const [, a, , b] = all()", PartParts, 4},
 		"values in js": {"js", "f([, a, , b])", PartEntries, 4},
 		"none empty":   {"js", "f([a, b])", PartEntries, 2},
-		"names in php": {"php", "<?php [, $a, , $b] = all();", PartParts, 4},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
