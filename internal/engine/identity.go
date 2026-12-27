@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
 // caseName splits a declared row from its declaration. A row is known by its
@@ -106,5 +107,36 @@ func pairTests(before, after []*graph.Test) map[*graph.Test]*graph.Test {
 	}
 	match(pairKey)
 	match(func(t *graph.Test) string { return digest(t.Name, string(t.DeclarationHash[:])) })
+	return out
+}
+
+func registrationSite(t *graph.Test) syntax.Span {
+	return syntax.Span{Line: t.Line, Column: t.Column, Start: t.Start, End: t.End}
+}
+
+// Identical source can change which of two same-named calls registers a
+// test. Preserve declaration positions even when discovery order changes.
+func pairRegistered(before, after []*graph.Test) map[*graph.Test]*graph.Test {
+	type key struct {
+		site syntax.Span
+		name string
+	}
+	base := make(map[key]*graph.Test, len(before))
+	for _, t := range before {
+		k := key{registrationSite(t), t.Name}
+		if _, duplicate := base[k]; duplicate || t.Unread() {
+			base[k] = nil
+		} else {
+			base[k] = t
+		}
+	}
+	out := make(map[*graph.Test]*graph.Test, len(after))
+	for _, t := range after {
+		k := key{registrationSite(t), t.Name}
+		if prev := base[k]; prev != nil && !t.Unread() {
+			out[t] = prev
+			delete(base, k)
+		}
+	}
 	return out
 }

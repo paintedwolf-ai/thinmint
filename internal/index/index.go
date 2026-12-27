@@ -212,6 +212,20 @@ func (c Code) SameRegistrations(other Code) bool {
 	})
 }
 
+// NewRegistrations compares declaration sites in identical source. Each
+// value says whether the new registration and its prior absence are settled.
+// A second row at an existing site does not register a new declaration.
+func (c Code) NewRegistrations(before Code) map[syntax.Span]bool {
+	out := make(map[syntax.Span]bool)
+	for _, t := range c.registrations {
+		out[t.Declaration.Span()] = before.Known && !t.Provisional
+	}
+	for _, t := range before.registrations {
+		delete(out, t.Declaration.Span())
+	}
+	return out
+}
+
 // LostFileMatch reports a drop in discovery alongside a known file exclusion.
 // A simultaneous source edit could also have removed tests.
 func (c Code) LostFileMatch(next Code) bool {
