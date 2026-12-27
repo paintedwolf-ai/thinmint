@@ -43,11 +43,10 @@ func TestOther(t *testing.T){ if calc(2)!=7{t.Fatal()} }`,
 name = "market"
 version = "0.1.0"
 edition = "2021"`,
-		"src/lib.rs": `pub fn calc(n:i32)->i32{n*3+1}`,
 		"tests/mirror.rs": `use market::calc;
 #[test] fn integrated(){let x=2;assert_eq!(calc(x),x*3+1);}
 #[test] fn integrated_other(){assert_eq!(calc(2),7);}`,
-		"lib.rs": `fn calc(n:i32)->i32{n*3+1}
+		"src/lib.rs": `pub fn calc(n:i32)->i32{n*3+1}
 #[test] fn mirror(){let x=2;assert_eq!(calc(x),x*3+1);}
 #[test] fn other(){assert_eq!(calc(2),7);}`,
 	}
@@ -69,7 +68,7 @@ edition = "2021"`,
 	want := map[string]string{
 		"go/TestMirror":  "lib.go",
 		"py/test_mirror": "lib.py",
-		"rs/mirror":      "lib.rs",
+		"rs/mirror":      "src/lib.rs",
 		"rs/integrated":  "src/lib.rs",
 	}
 	for _, ext := range []string{"ts", "js", "tsx"} {
@@ -85,7 +84,7 @@ edition = "2021"`,
 				continue
 			}
 			delete(want, key)
-			if !slices.ContainsFunc(f.Related, func(s graph.Span) bool { return s.Path == path && (path != "lib.rs" || s.Line == 1) }) {
+			if !slices.ContainsFunc(f.Related, func(s graph.Span) bool { return s.Path == path && (path != g.Declaration.Path || s.Line == 1) }) {
 				t.Errorf("missing production evidence in %s for %s", path, key)
 			}
 		}
