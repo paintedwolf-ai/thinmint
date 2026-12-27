@@ -13,7 +13,7 @@ names:
   describe: {registers: suite, by: call, title: {argument: 0}, body: {argument: 1}, yields: jest-suite}
   fdescribe: {registers: suite, by: call, title: {argument: 0}, body: {argument: 1}, modifies: [focus], yields: jest-suite}
   xdescribe: {registers: suite, by: call, title: {argument: 0}, body: {argument: 1}, modifies: [skip], yields: jest-suite}
-  beforeAll: {registers: hook, by: call, when: before, each: scope, order: written, body: {argument: 0}, through: parameter, matched: position, provides: DoneCallback}
-  beforeEach: {registers: hook, by: call, when: before, each: test, order: written, body: {argument: 0}, through: parameter, matched: position, provides: DoneCallback}
-  afterEach: {registers: hook, by: call, when: after, each: test, order: written, body: {argument: 0}, through: parameter, matched: position, provides: DoneCallback}
+  beforeAll: {registers: hook, result: settles, completion_parameter: 0, by: call, when: before, each: scope, order: written, body: {argument: 0}, through: parameter, matched: position, provides: DoneCallback}
+  beforeEach: {registers: hook, result: settles, completion_parameter: 0, by: call, when: before, each: test, order: written, body: {argument: 0}, through: parameter, matched: position, provides: DoneCallback}
+  afterEach: {registers: hook, result: settles, completion_parameter: 0, by: call, when: after, each: test, order: written, body: {argument: 0}, through: parameter, matched: position, provides: DoneCallback}
   afterAll: {registers: hook, by: call, when: after, each: scope, order: written, body: {argument: 0}, through: parameter, matched: position, provides: DoneCallback}

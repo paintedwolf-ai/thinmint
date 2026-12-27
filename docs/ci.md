@@ -27,8 +27,8 @@ commits. Exceeding a limit stops the scan with exit 2 and no report.
 The [indexing limits](analysis.md#indexing-limits) apply to each file and
 to the entire scan. Exceeding either limit stops the scan with exit 2
 and no report, even for a dependency or a file in the base revision.
-Native parsing, conversion
-scratch and retained trees can consume additional memory across files.
+Parser working memory, temporary conversion data and retained trees can
+contribute to peak memory across files.
 
 A proven blocker takes precedence over an incomplete gate and exits `1`.
 The Markdown summary then reports both the failure and the incomplete analysis.
@@ -171,6 +171,9 @@ acknowledged:
 
 Acknowledged findings are omitted from text output, retained in JSON and SARIF
 with their reason (as a SARIF `external` suppression), and never fail `--gate`.
+If a matching ID belongs to a row without stable inputs, thinmint warns and
+leaves the finding visible and eligible for normal gate decisions. That entry
+matched a displayed ID, so it is not stale.
 A full scan with complete coverage reports unmatched entries as stale without
 changing exit status. Staleness is withheld for a revision comparison, a
 partial selection, an unanalyzed target or a syntax gap in a supported source.

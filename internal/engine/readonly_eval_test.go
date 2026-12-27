@@ -218,7 +218,7 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 				if oldSnap != nil {
 					prevTests = baseByFile[fpath]
 					paired = map[*graph.Test]*graph.Test{}
-					byKey := map[string][]*graph.Test{}
+					byKey := map[caseIdentity][]*graph.Test{}
 					for _, bt := range prevTests {
 						byKey[pairKey(bt)] = append(byKey[pairKey(bt)], bt)
 					}

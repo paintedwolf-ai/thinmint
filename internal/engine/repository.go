@@ -30,7 +30,7 @@ import (
 type snapshot struct {
 	root      checkout
 	files     map[string]string
-	oids      map[string]string
+	oids      map[string]string // readable working files, for base reuse and HEAD comparison
 	selected  map[string]bool
 	bad       map[string]bool
 	unread    map[string]string // the warning for each file that was not read
@@ -186,7 +186,7 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 	if workers < 0 || workers > 6 {
 		return nil, fmt.Errorf("invalid worker count %d (expected 0 to 6)", workers)
 	}
-	s := &snapshot{files: map[string]string{}, oids: map[string]string{}, selected: map[string]bool{}, bad: map[string]bool{}, unread: map[string]string{}}
+	s := &snapshot{files: map[string]string{}, selected: map[string]bool{}, bad: map[string]bool{}, unread: map[string]string{}}
 	root, err := openCheckout()
 	if err != nil {
 		return nil, err
@@ -196,6 +196,7 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 	if rev != "" {
 		list, err = git("ls-tree", "-rlz", "--full-tree", rev)
 	} else {
+		s.oids = map[string]string{}
 		list, err = git("ls-files", "--stage", "--full-name", "-z", "--", ":/")
 	}
 	if err != nil {
@@ -403,11 +404,10 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 				}
 				s.indexOIDs[f.path] = f.oid
 			}
-		}
-		s.files[f.path] = f.hash
-		if f.oid != "" && f.warning == "" {
+		} else if s.oids != nil && f.oid != "" {
 			s.oids[f.path] = f.oid
 		}
+		s.files[f.path] = f.hash
 		fmt.Fprintf(h, "%d:%s%s", len(f.path), f.path, f.hash)
 	}
 	s.digest = fmt.Sprintf("%x", h.Sum(nil))
@@ -473,8 +473,7 @@ func baseTreeOIDs(base string, set *frameworks.Set) (oids map[string]string, bad
 // discover resolves the files and finds which of them hold tests. That can depend
 // on every file, so it waits until all are read. A comparison needs both
 // complete inventories even when only a copy is selected.
-func (s *snapshot) discover(limit uint64, compare bool) []string {
-	open := s.index.Open()
+func (s *snapshot) discover(open *index.Revision, limit uint64, compare bool) []string {
 	s.lower = func(path string) ([]*graph.Test, error) { return open.Tests(path, limit) }
 	s.failed = open.Failed
 	for _, path := range open.UnreadSettings() {
@@ -523,8 +522,8 @@ func (s *snapshot) discover(limit uint64, compare bool) []string {
 
 // Only the requested revision needs coverage. Read base graphs lazily when
 // comparing declarations, even if discovery found syntax errors in other files.
-func (s *snapshot) finish(limit uint64, compare bool) error {
-	paths := s.discover(limit, compare)
+func (s *snapshot) finish(open *index.Revision, limit uint64, compare bool) error {
+	paths := s.discover(open, limit, compare)
 	s.unparsed = map[string]string{}
 	for _, path := range paths {
 		if !s.selected[path] || !s.code[path].Tests || s.unread[path] != "" || s.index.Losses(path) == 0 {
