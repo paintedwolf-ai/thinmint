@@ -58,8 +58,8 @@ func TestStoredCostInsideAnotherQuestion(t *testing.T) {
 		store := &sync.Map{}
 		store.Store("inner", final{id: unknown(untyped), steps: c.steps, depth: c.depth}.stored())
 		q := solverFor(store)
-		id := q.answer("outer", Identity{}, func() Identity {
-			return q.answer("inner", Identity{}, func() Identity {
+		id := solve(&q, "outer", Identity{}, func() Identity {
+			return solve(&q, "inner", Identity{}, func() Identity {
 				t.Fatal("recomputed a settled answer")
 				return Identity{}
 			})
@@ -67,6 +67,26 @@ func TestStoredCostInsideAnotherQuestion(t *testing.T) {
 		if id.Reason != c.want {
 			t.Errorf("steps %d depth %d: got %q, want %q", c.steps, c.depth, id.Reason, c.want)
 		}
+	}
+}
+
+func TestStoredIdentityReadCost(t *testing.T) {
+	p := project(t, nil, map[string]string{"a.py": "def echo(x):\n    return x #1\n"})
+	n := at(t, p, "a.py", "#1", "x")
+	want := p.Identity(n)
+	q := p.query()
+	var got Identity
+	const reads = 128
+	allocs := testing.AllocsPerRun(5, func() {
+		for range reads {
+			got = q.identity(n)
+		}
+	})
+	if got.Binding.Name != "x" || !reflect.DeepEqual(got, want) || q.tries != 0 {
+		t.Fatalf("got %+v after %d attempts, want cached %+v", got, q.tries, want)
+	}
+	if allocs >= reads {
+		t.Errorf("%d reads of one settled identity took %.0f allocations", reads, allocs)
 	}
 }
 

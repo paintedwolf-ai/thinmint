@@ -18,7 +18,7 @@ const (
 // provides is what a file gives to those that import it by its path: what it
 // states as exported, or what it puts on the object that they get.
 func (q *importing) provides(f *file, name string, r role, at syntax.Node) Identity {
-	return q.answer(visit{file: f, name: name, role: r, at: at}, unknown(absent), func() Identity { return q.stating(f, name, r, at) })
+	return solve(q.solver, visit{file: f, name: name, role: r, at: at}, unknown(absent), func() Identity { return q.stating(f, name, r, at) })
 }
 
 func (q *importing) stating(f *file, name string, r role, at syntax.Node) Identity {
@@ -171,7 +171,7 @@ func (q *importing) handed(id Identity) Identity {
 	case d == nil, d.value.Valid() && d.value.Kind() == syntax.Collection:
 		return id
 	}
-	id = q.answer(visit{file: f}, unknown(itsOwn), func() Identity { return q.naming.variable(f, []*decl{d}, syntax.Node{}) })
+	id = solve(q.solver, visit{file: f}, unknown(itsOwn), func() Identity { return q.naming.variable(f, []*decl{d}, syntax.Node{}) })
 	return id
 }
 
