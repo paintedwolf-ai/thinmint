@@ -225,3 +225,53 @@ test("quote", () => {
 		}
 	}
 }
+
+func TestMemberSpyBinding(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct {
+			key, read, want string
+		}{
+			{`"price"`, ".price", "match"},
+			{`"price"`, "['price']", "match"},
+			{`"tax"`, ".price", "clear"},
+			{`"tax"`, "['price']", "clear"},
+			{`"tax"`, ".tax", "match"},
+			{`flag ? "price" : "tax"`, ".price", "unknown"},
+			{`flag ? "price" : "tax"`, ".tax", "unknown"},
+			{`flag ? "price" : "tax"`, ".fee", "clear"},
+		} {
+			t.Run(ext+"/"+tc.key+"/"+tc.read, func(t *testing.T) {
+				g := lowered(t, map[string]string{
+					"rates." + ext: `export function price(n) { return 2 * n; }
+export function tax(n) { return 3 * n; }
+export function fee(n) { return 4 * n; }`,
+					"rates.test." + ext: `import { expect, test, vi } from "vitest";
+import * as rates from "./rates";
+import { flag } from "./settings";
+test("quote", () => {
+  vi.spyOn(rates, "price");
+  vi.spyOn(rates, "tax");
+  vi.spyOn(rates, "fee");
+  vi.mocked(rates[` + tc.key + `]).mockReturnValue(11);
+  expect(rates` + tc.read + `(5)).toBe(11);
+});`,
+				})
+				if got := patchOutcome([]*graph.Test{g}); got != tc.want {
+					t.Fatalf("got %s, want %s", got, tc.want)
+				}
+				var seen int
+				for _, op := range g.Operations {
+					if op.Production && op.Target != "" && checkedResult(g, op) {
+						seen++
+						if op.Unknown != (tc.want == "unknown") || op.ConfiguredReturn != (tc.want == "match") {
+							t.Errorf("unknown=%t configured=%t", op.Unknown, op.ConfiguredReturn)
+						}
+					}
+				}
+				if seen != 1 {
+					t.Errorf("got %d checked production results", seen)
+				}
+			})
+		}
+	}
+}
