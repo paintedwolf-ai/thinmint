@@ -17,6 +17,6 @@ names:
   - {takes: {types: [any, any, callable]}, registers: suite, by: call, title: {argument: 0}, body: {argument: 2}, options: [{at: {argument: 1, member: skip}, not: [false], then: {modifies: [skip]}}, {at: {argument: 1, member: todo}, not: [false], then: {modifies: [lenient]}}, {at: {argument: 1, member: only}, not: [false], then: {modifies: [focus], skip_when: unknown}}], yields: node-suite}
   suite: describe
   before: {registers: hook, result: settles, completion_parameter: 1, by: call, when: before, each: scope, body: {argument: 0}}
-  beforeEach: {registers: hook, result: settles, completion_parameter: 1, by: call, when: before, each: test, body: {argument: 0}}
-  afterEach: {registers: hook, result: settles, completion_parameter: 1, by: call, when: after, each: test, body: {argument: 0}}
+  beforeEach: {registers: hook, result: settles, completion_parameter: 1, by: call, when: before, each: test, body: {argument: 0}, through: parameter, matched: position, provides: node:test.TestContext}
+  afterEach: {registers: hook, result: settles, completion_parameter: 1, by: call, when: after, each: test, body: {argument: 0}, through: parameter, matched: position, provides: node:test.TestContext}
   after: {registers: hook, by: call, when: after, each: scope, body: {argument: 0}}

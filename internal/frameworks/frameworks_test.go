@@ -95,7 +95,7 @@ func TestLoad(t *testing.T) {
 		{"base that is not provided", strings.Replace(head, "{import: m}", "{provided: m.Scope}", 1) + "  eq: {effect: check, kind: equal}\nderives: {m.Inner: m.Other}", "", "m.Inner does not lead to"},
 		{"unknown surface", strings.Replace(head, "[go]", "[cobol]", 1) + "  eq: {effect: check, kind: equal}", "", `there is no surface "cobol"`},
 		{"completion on ignored hook", "", head + "  H: {registers: hook, by: call, when: before, completion_parameter: 0}", "completion_parameter"},
-		{"negative completion position", "", head + "  H: {registers: hook, by: call, when: before, result: settles, completion_parameter: -1}", "completion_parameter"},
+		{"negative completion position", "", head + "  H: {registers: hook, by: call, when: before, result: settles, completion_parameter: -1}", "unsigned"},
 		{"completion after context", "", head + "  H: {registers: hook, by: call, when: before, result: settles, completion_parameter: 1}", ""},
 		{"hook without a time", "", head + "  Setup: {registers: hook, by: call}", "a hook needs when"},
 		{"pattern that is none", "", head + "  T: {registers: test, by: convention, convention: {kind: function, pattern: '^Test('}}", "pattern: "},
