@@ -55,6 +55,7 @@ type identityFlags uint16
 const (
 	flagItself      identityFlags = 1 << iota // a class as it is, and not an object of it
 	flagCertain                               // the file has the name whatever part of its code ran
+	flagIndirect                              // reaching this declaration through a pointer alias
 	flagSilent                                // neither the file nor a file whose names it takes writes the name
 	flagGetters                               // alternatives are all known descriptors
 	flagLoaded                                // the value returned by a module loader
