@@ -10,7 +10,7 @@ func TestTypeTag(t *testing.T) {
 			{"negative", "typeof load()", "not.toBe('number')", "type", "negated"},
 			{"matcher", "load()", "toBeTypeOf('boolean')", "type", ""},
 			{"negative matcher", "load()", "not.toBeTypeOf('string')", "type", "negated"},
-			{"member", "tools.typeof(load())", "toBe('string')", "identity", ""},
+			{"member", "tools.typeof(load())", "toBe('string')", "identity", "same_value"},
 			{"different spelling", "typeof load()", "toBe('String')", "condition", ""},
 			{"unresolved tag", "typeof load()", "toBe(tag)", "condition", ""},
 			{"null", "typeof null", "toBe('object')", "condition", ""},
@@ -29,6 +29,9 @@ func TestTypeTag(t *testing.T) {
 				c := test.Checks[0]
 				if c.Kind != tc.kind || c.Variant != tc.variant {
 					t.Fatalf("got %s %s, want %s %s", c.Kind, c.Variant, tc.kind, tc.variant)
+				}
+				if c.Kind == "identity" && (len(c.Operands) != 2 || c.Operands[0].Raw != tc.actual) {
+					t.Error("identity must compare the member call result")
 				}
 				if c.Kind == "type" && (len(c.Operands) != 2 || c.Operands[0].Raw != "load()") {
 					t.Error("type check must constrain the call result")
