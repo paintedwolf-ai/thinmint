@@ -101,6 +101,9 @@ func (f *file) declares(n syntax.Node) *decl {
 	return nil
 }
 
+// An alias of an instance member can still lead to the receiver it came from.
+func (id Identity) namesStorage() bool { return id.names() && !id.onReceiver() }
+
 func (t *touching) name(n syntax.Node, later bool) {
 	f := t.fileOf(n)
 	up := n.Parent()
@@ -121,6 +124,9 @@ func (t *touching) name(n syntax.Node, later bool) {
 	if id.Binding == (Binding{}) {
 		if by.Valid() {
 			t.out.Complete = false // it writes something, and nothing says what
+			if id.onReceiver() {
+				t.owner(n)
+			}
 		}
 		return
 	}
@@ -128,7 +134,7 @@ func (t *touching) name(n syntax.Node, later bool) {
 	switch {
 	case n.Kind() == syntax.Member && by.Valid():
 		t.owner(n)
-	case !by.Valid() || depth == 0 || id.names():
+	case !by.Valid() || depth == 0 || id.namesStorage():
 	case depth > 1:
 		t.out.Complete = false // a part of it can be known elsewhere too
 		t.others(id.Binding, false)
@@ -229,7 +235,7 @@ func (t *touching) takers(b Binding, named, part bool) {
 				t.takers(other, named, false)
 			}
 			for of := one.One(syntax.PartObject); of.Valid(); of = of.One(syntax.PartObject) {
-				if id := t.identity(of); id.Binding != (Binding{}) && !id.names() {
+				if id := t.identity(of); id.Binding != (Binding{}) && !id.namesStorage() {
 					t.add(id.Binding, false, true, false)
 					if one.Kind() == syntax.Member && !t.holds[id.Binding] {
 						t.holds[id.Binding] = true
@@ -358,10 +364,10 @@ func (t *touching) changed(v syntax.Node) {
 		id := t.identity(v)
 		switch {
 		case id.Binding == (Binding{}):
-			t.out.Complete = t.out.Complete && id.names()
+			t.out.Complete = t.out.Complete && id.namesStorage()
 		default:
 			t.add(id.Binding, false, true, false)
-			if !id.names() {
+			if !id.namesStorage() {
 				t.others(id.Binding, false)
 			}
 		}
