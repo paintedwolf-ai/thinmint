@@ -185,7 +185,7 @@ func TestFailedObligationsStayUnknown(t *testing.T) {
 	handle := completenessNode("handle", map[string]any{"reach": []*Node{completenessNode("t", nil)}})
 	fact := func(name string, args []any) Truth {
 		id := args[0].(*Node).ID
-		if name == "weak" && id == "weak" || name == "unknown_extent" && (id == "gap" && args[1] == "construct" || id == "handle" && args[1] == "call") {
+		if name == "weak" && id == "weak" || name == "unknown_hides_check" && id == "gap" {
 			return True
 		}
 		return False
@@ -234,7 +234,7 @@ func TestFailedObligationsStayUnknown(t *testing.T) {
 			if all := plan.Eval("test", roots, fact); answer(all) != tc.want || answer(one) != tc.want || trace.Bindings[0].Truth != tc.want {
 				t.Fatalf("scan %s, rule %s, trace %s, want %s", answer(all), answer(one), trace.Bindings[0].Truth, tc.want)
 			}
-			if cause := trace.Bindings[0].Decisive; tc.want == Unknown && (cause == nil || cause.Op != "unknown_extent" || cause.Args[0] != gap.ID || cause.Truth != True) {
+			if cause := trace.Bindings[0].Decisive; tc.want == Unknown && (cause == nil || cause.Op != "unknown_hides_check" || cause.Args[0] != gap.ID || cause.Truth != True) {
 				t.Fatalf("cause %+v, want the unknown that blocks the obligation", cause)
 			}
 		})
@@ -250,7 +250,7 @@ func TestCompletenessAnswersStayWithTheirOwner(t *testing.T) {
 	closed := completenessNode("closed", map[string]any{"checks": []*Node{check}, "unknowns": []*Node{}})
 	open := completenessNode("open", map[string]any{"checks": []*Node{check}, "unknowns": []*Node{gap}})
 	fact := func(name string, args []any) Truth {
-		if name == "weak" || name == "unknown_extent" && args[1] == "construct" {
+		if name == "weak" || name == "unknown_hides_check" {
 			return True
 		}
 		return False
@@ -317,7 +317,7 @@ func TestCompletenessCostDoesNotDependOnRuleOrder(t *testing.T) {
 		t.Fatalf("alone %d matches %d unknown, together %d matches %d unknown", len(alone.Matches), alone.Unknown, len(all.Matches), all.Unknown)
 	}
 	for _, step := range alone.Matches[0].Proof {
-		if step.Op == "unknown_extent" {
+		if step.Op == "unknown_hides_check" {
 			t.Fatal("proof lists an unknown that does not matter")
 		}
 	}
@@ -327,7 +327,7 @@ func TestCompletenessCostDoesNotDependOnRuleOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	absent := func(name string, args []any) Truth {
-		if name == "unknown_extent" && args[0].(*Node).ID == "gap" && args[1] == "construct" {
+		if name == "unknown_hides_check" && args[0].(*Node).ID == "gap" {
 			return True
 		}
 		return False

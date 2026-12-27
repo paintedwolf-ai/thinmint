@@ -213,11 +213,13 @@ rules:
 	for _, tc := range []struct {
 		body, send string
 		coverage   graph.CheckCoverage
+		want       query.Truth
 	}{
-		{"assert x == 1", "1", graph.KnownChecks},
-		{"assert x == 1", "verify", graph.KnownSites},
-		{"assert True", "verify", graph.KnownChecks},
-		{"assert x == 1\n    if x != 1: assert False", "verify", graph.OpenChecks},
+		{"assert x == 1", "1", graph.KnownChecks, query.True},
+		{"assert x == 1", "verify", graph.KnownSites, query.Unknown},
+		{"assert True", "verify", graph.KnownChecks, query.True},
+		{"assert x == 1\n    if x != 1: assert False", "verify", graph.OpenChecks, query.False},
+		{"if x == 1: assert x == 1", "verify", graph.OpenChecks, query.Unknown},
 	} {
 		t.Run(tc.body+"/"+tc.send, func(t *testing.T) {
 			files := map[string]string{
@@ -234,11 +236,10 @@ rules:
 				t.Fatalf("missing check: %v, %+v", err, why)
 			}
 			b := why.Bindings[0]
-			if tc.coverage == graph.KnownChecks {
-				if b.Truth != query.True {
-					t.Errorf("covered check: %+v", b)
-				}
-			} else if b.Truth != query.Unknown || len(b.Blocking) == 0 || b.Blocking[0].Span.Line != 2 {
+			if b.Truth != tc.want {
+				t.Errorf("want %v, got %+v", tc.want, b)
+			}
+			if tc.want == query.Unknown && (len(b.Blocking) == 0 || b.Blocking[0].Span.Line != 2) {
 				t.Errorf("missing callback uncertainty: %+v", b)
 			}
 		})

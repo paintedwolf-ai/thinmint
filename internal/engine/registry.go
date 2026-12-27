@@ -234,7 +234,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	// What is not known
 	doc("observations_complete", qUnknown, "Every downstream use of the operation's result is modeled with no unresolved helper receiving it.", "an unresolved helper receives the operation's result or declaration has construct-wide unknowns")
 	doc("unknown_extent", qUnknown, "Unknown entity affects the named scope extent (call, variable, construct, declaration).", "never")
-	doc("unknown_hides_check", qUnknown, "An unresolved call or binding can hide a check through a callback or a value it reaches.", "never")
+	doc("unknown_hides_check", qUnknown, "The gap can hide a check site or a new operand at a known site.", "never")
 	doc("unknown_reaches", qUnknown, "Unknown entity reaches the given value directly or through value flow.", "unknown has construct or declaration extent, or target value flow is incomplete")
 
 	// What alternative answers pass

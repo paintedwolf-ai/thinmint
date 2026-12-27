@@ -341,7 +341,7 @@ func (b *binder) completeness(at *syntax, scope string, target *expression) *exp
 	switch scope {
 	case "checks":
 		unknowns = ref(0, "unknowns")
-		blocks = node("any", "", extent("construct"), extent("declaration"), fact("unknown_hides_check", ref(unknown)))
+		blocks = fact("unknown_hides_check", ref(unknown))
 	case "check":
 		blocks = node("any", "", extent("construct"), extent("declaration"),
 			over("exists", member, ref(0, "operands"), fact("unknown_reaches", ref(unknown), ref(member))))

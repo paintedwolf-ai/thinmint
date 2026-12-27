@@ -848,7 +848,7 @@ func HoldNoCheck(unknowns []*Unknown) bool {
 	return true
 }
 
-// HiddenCheck identifies the call whose paths may have an extra check.
+// HiddenCheck asks about execution on a path, even at a known site.
 // A passed callback can check its arguments without reading captured data.
 func (u *Unknown) HiddenCheck() (*Operation, bool) {
 	if u.CallbackAt != nil {
