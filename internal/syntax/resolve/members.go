@@ -227,7 +227,7 @@ func suffixed(rule language.ImportPath, name string) bool {
 
 // exported is what a file gives to those that import it.
 func (q *importing) exported(f *file, name string, r role) Identity {
-	return q.answer(visit{file: f, name: name, role: r, at: f.root}, q.before(f, name), func() Identity { return q.foundIn(f, name, r) })
+	return solve(q.solver, visit{file: f, name: name, role: r, at: f.root}, q.before(f, name), func() Identity { return q.foundIn(f, name, r) })
 }
 
 // before is what a file gives for a name while its imports are still followed.

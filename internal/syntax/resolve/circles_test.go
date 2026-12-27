@@ -14,7 +14,7 @@ type graph struct {
 }
 
 func (g graph) ask(q *solver, name string) Identity {
-	return q.answer(name, unknown(itsOwn), func() Identity {
+	return solve(q, name, unknown(itsOwn), func() Identity {
 		out := unknown(untyped)
 		for _, other := range g.asks[name] {
 			if id := g.ask(q, other); out.Outcome == Unknown && id.Outcome != Unknown {
@@ -99,7 +99,7 @@ func TestNearLimitCycleOrderIndependence(t *testing.T) {
 			if k == "b" {
 				first = Identity{Outcome: External, Members: []string{"b"}}
 			}
-			return q.answer(k, first, func() Identity {
+			return solve(q, k, first, func() Identity {
 				switch k {
 				case "a":
 					if id := run("b"); id.Outcome == External && id.FullName() == "b" {

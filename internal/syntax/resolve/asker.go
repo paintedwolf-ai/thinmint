@@ -39,7 +39,7 @@ func (q *asker) once(a ask, answer func(syntax.Node) Identity) Identity {
 	if !a.node.Valid() {
 		return unknown("nothing is written here")
 	}
-	id := q.answer(a, unknown(itsOwn), func() Identity { return q.placed(answer(a.node)) })
+	id := solve(q.solver, a, unknown(itsOwn), func() Identity { return q.placed(answer(a.node)) })
 	if len(q.runs) == 0 && id.Outcome != Unknown {
 		q.relied.Add(id.Assumed...)
 	}
