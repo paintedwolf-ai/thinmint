@@ -3,14 +3,13 @@ package resolve
 import (
 	"math"
 	"slices"
-	"sync"
 )
 
 // solver answers one question and those it leads to. A question that leads back
 // to itself is answered as far as it is known until then. It knows nothing of
 // what is asked.
 type solver struct {
-	store  *sync.Map        // what is final, for every solver of a program
+	store  *answerStore     // what is final, for every solver of a program
 	asked  map[any]int      // the questions that are being answered, by how deep they are
 	runs   []int            // the number of the attempt at each of them
 	kept   map[any]answered // answers that hold as long as a question around them is open
@@ -56,7 +55,7 @@ const (
 	unstable = "what it depends on refers back to it"
 )
 
-func solverFor(store *sync.Map) solver {
+func solverFor(store *answerStore) solver {
 	return solver{store: store, low: nobody}
 }
 
@@ -132,7 +131,7 @@ func (q *solver) compute(key any, at int, answer func() Identity) Identity {
 	}
 	if q.low >= at {
 		f.circle, f.wide = q.untie(key, tied)
-		q.store.LoadOrStore(key, f.stored())
+		q.store.LoadOrStore(key, q.store.stored(key, f))
 		q.steps = before + 1
 		q.low, q.missed = nobody, false
 	} else {

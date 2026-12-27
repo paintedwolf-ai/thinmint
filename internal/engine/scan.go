@@ -14,6 +14,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
@@ -100,6 +101,7 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 	r.Run.Frameworks = o.Frameworks.Digest()
 	r.Run.Base = base
 	var current, old *snapshot
+	var prior *index.Revision
 	current, e = snapshotOf("", o.Paths, o.Workers, o.Frameworks, nil, storage)
 	if e != nil {
 		return nil, e
@@ -109,13 +111,18 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 		if e != nil {
 			return nil, e
 		}
-		old.discover(fileLimit, true)
+		prior = old.index.Open()
+		old.discover(prior, fileLimit, true)
 		current.named.includeDeleted(current.files, old.files)
 		for _, w := range old.warnings {
 			r.Run.Warnings = append(r.Run.Warnings, "base "+w)
 		}
 	}
-	if e = current.finish(fileLimit, old != nil); e != nil {
+	open := current.index.Open()
+	if prior != nil {
+		defer open.ShareAnswers(prior)()
+	}
+	if e = current.finish(open, fileLimit, old != nil); e != nil {
 		return nil, e
 	}
 	r.Run.Files = len(current.files)
