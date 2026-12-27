@@ -13,7 +13,7 @@ pairs:
 import { compute } from './prod';
 test('a', async () => {
   try {
-    expect(compute(1)).toBe(2);
+    expect(compute(2)).toBe(2);
   } catch (e) {
     const x = 1;
   }
@@ -27,7 +27,7 @@ import process from 'node:process';
 import { compute } from './prod';
 test('a', async () => {
   try {
-    expect(compute(1)).toBe(2);
+    expect(compute(2)).toBe(2);
   } catch (e) {
     process.exit(1);
   }
@@ -41,7 +41,7 @@ import { compute } from './prod';
 import { report } from 'vendorlib';
 test('a', async () => {
   try {
-    expect(compute(1)).toBe(2);
+    expect(compute(2)).toBe(2);
   } catch (e) {
     report(e);
   }

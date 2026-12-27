@@ -64,3 +64,24 @@ func TestCompletionRequiresRunnerIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestGuardedCompletion(t *testing.T) {
+	plan := *pairPlan(t)
+	for _, tc := range []struct{ mismatch, want string }{
+		{"throw new Error('x')", "match"},
+		{"finish()", "clear"},
+	} {
+		files := map[string]string{
+			"prod.js": "export function compute(x) { return x + 1 }",
+			"a.test.js": `import { test } from '@jest/globals'
+import { compute } from './prod'
+test('guard', (finish) => {
+  if (compute(2) !== 2) { ` + tc.mismatch + ` } else { finish() }
+})`,
+		}
+		got, detail, _ := answer(plan, pair{Surface: "js", Rule: "check_reachable"}, &pairCase{Expect: []string{tc.want}, files: files})
+		if got != tc.want {
+			t.Errorf("%s: got %s %s, want %s", tc.mismatch, got, detail, tc.want)
+		}
+	}
+}
