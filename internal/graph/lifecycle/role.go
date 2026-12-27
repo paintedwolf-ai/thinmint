@@ -170,16 +170,20 @@ func (e *reader) annotations(nodes []syntax.Node) []role {
 			out = append(out, e.annotation(a.One(syntax.PartValue), 0)...)
 		case syntax.Branch:
 			for _, arm := range a.All(syntax.PartArms) {
-				switch taken(a, arm, true) {
-				case yes:
-					body := arm.One(syntax.PartBody)
-					if body.Valid() && body.Kind() == syntax.Block {
-						out = append(out, e.annotations(body.All(syntax.PartItems))...)
-					} else {
-						out = append(out, uncertainAnnotation(a))
-					}
-				case unsettled:
+				active := taken(a, arm, true)
+				if active == no {
+					continue
+				}
+				body := arm.One(syntax.PartBody)
+				if !body.Valid() || body.Kind() != syntax.Block {
 					out = append(out, uncertainAnnotation(a))
+					continue
+				}
+				roles := e.annotations(body.All(syntax.PartItems))
+				if active == unsettled && len(roles) > 0 {
+					out = append(out, uncertainAnnotation(a))
+				} else {
+					out = append(out, roles...)
 				}
 			}
 		default:
