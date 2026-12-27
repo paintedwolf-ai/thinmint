@@ -48,10 +48,11 @@ kinds:
         parts: {annotations: {field: decorator}, value: {field: value}}
   method_definition:
     cases:
-      - {when: [{parent: [object]}, {has: {child: ["'get'"]}}], is: entry, parts: {key: {use: key}, value: {is: field, parts: {getter: {is: function, parts: {parameters: {field: parameters}, body: {field: body}}}}}}}
-      - {when: [{parent: [object]}, {has: {child: ["'set'"]}}], is: entry, parts: {key: {use: key}, value: {is: field, parts: {setter: {is: function, parts: {parameters: {field: parameters}, body: {field: body}}}}}}}
+      - {when: [{parent: [object]}, {has: {child: ["'get'"]}}], is: entry, set: {computed: {has: {child: [computed_property_name]}}}, parts: {key: {use: key}, value: {is: field, parts: {getter: {is: function, parts: {parameters: {field: parameters}, body: {field: body}}}}}}}
+      - {when: [{parent: [object]}, {has: {child: ["'set'"]}}], is: entry, set: {computed: {has: {child: [computed_property_name]}}}, parts: {key: {use: key}, value: {is: field, parts: {setter: {is: function, parts: {parameters: {field: parameters}, body: {field: body}}}}}}}
       - when: [{parent: [object]}]
         is: entry
+        set: {computed: {has: {child: [computed_property_name]}}}
         parts:
           key: {use: key}
           value: {is: function, set: {own_self: true, async: {has: {child: ["'async'"]}}, generator: {has: {child: ["'*'"]}}}, parts: {parameters: {field: parameters}, body: {field: body}}}

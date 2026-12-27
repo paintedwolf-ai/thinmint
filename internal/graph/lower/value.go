@@ -551,7 +551,7 @@ func (w *walker) entry(e syntax.Node, inMap bool) *graph.Value {
 		return w.value(e)
 	}
 	key := e.One(syntax.PartKey)
-	field := key.Valid() && key.Kind() == syntax.Name && !inMap
+	field := !inMap && e.HasKeyName()
 	var k *graph.Value
 	if key.Valid() && !field {
 		k = w.value(key)

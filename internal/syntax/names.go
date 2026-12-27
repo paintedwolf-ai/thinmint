@@ -152,6 +152,7 @@ const (
 	IsFalls      Flag = "falls"
 	IsOptional   Flag = "optional"
 	IsClosed     Flag = "closed"
+	IsComputed   Flag = "computed"
 	IsErased     Flag = "erased"
 	IsInclusive  Flag = "inclusive"
 	IsParamsOnly Flag = "parameters_only"

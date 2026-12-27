@@ -254,6 +254,13 @@ func (n Node) Has(f Flag) bool {
 	return ok
 }
 
+// HasKeyName distinguishes a bare name from a computed key. The
+// collection type decides whether a bare name labels a field.
+func (n Node) HasKeyName() bool {
+	key := n.One(PartKey)
+	return key.Valid() && key.Kind() == Name && !n.Has(IsComputed)
+}
+
 // Name returns the text of a name, or the name of a declaration or pattern.
 func (n Node) Name() string {
 	if n.Kind() == Name {
