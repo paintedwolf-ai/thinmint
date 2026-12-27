@@ -164,7 +164,7 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 	if conventions == nil {
 		conventions = frameworks.Builtin()
 	}
-	snap, err := snapshotOf("", []string{filePath}, o.Workers, conventions, nil)
+	snap, err := snapshotOf("", []string{filePath}, o.Workers, conventions, nil, newScanStorage())
 	if err != nil {
 		return nil, err
 	}
