@@ -43,7 +43,7 @@ func TestImportedRegistration(t *testing.T) {
 				}
 			}
 			check("export function run(name, fn) {}", "")
-			for _, runner := range []string{"vitest", "@jest/globals"} {
+			for _, runner := range []string{"vitest", "vite-plus/test", "@jest/globals"} {
 				names := " {test as run} from '" + runner + "'"
 				check("export"+names, "renders runs")
 				if lang != "js" {
@@ -59,7 +59,7 @@ func TestChoiceOfRegistration(t *testing.T) {
 		t.Run(lang, func(t *testing.T) {
 			surf := st.Surface(t, lang)
 			set := frameworks.Builtin()
-			for _, runner := range []string{"", "vitest", "@jest/globals"} {
+			for _, runner := range []string{"", "vitest", "vite-plus/test", "@jest/globals"} {
 				start := ""
 				if runner != "" {
 					start = "import {it, describe} from '" + runner + "';"
@@ -94,7 +94,7 @@ func TestChoiceOfRegistration(t *testing.T) {
 func TestImportedHookOrder(t *testing.T) {
 	t.Parallel()
 	for _, lang := range []string{"js", "ts", "tsx"} {
-		for runner, want := range map[string]string{"@jest/globals": "flush close", "vitest": "close flush"} {
+		for runner, want := range map[string]string{"@jest/globals": "flush close", "vitest": "close flush", "vite-plus/test": "close flush"} {
 			src := "import {test, beforeEach, afterEach} from '" + runner + "';" + `
 beforeEach(() => { open() })
 beforeEach(() => { fill() })
@@ -133,5 +133,29 @@ func TestSuiteModifierWrites(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestRunnerImportPath(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			check := func(module, local, want string) {
+				t.Helper()
+				files := map[string]string{
+					"example.test." + ext: "import {test} from '" + module + "'; test('reads', () => {})",
+				}
+				if local != "" {
+					files["tsconfig.json"] = `{"compilerOptions":{"paths":{"vite-plus/test":["./bridge"]}}}`
+					files["bridge."+ext] = local
+				}
+				if got := under(read(t, files)); got != want {
+					t.Errorf("%s via %q: got %q, want %q", module, local, got, want)
+				}
+			}
+			check("vite-plus/test", "", "reads runs")
+			check("vite-plus/test/helpers", "", "")
+			check("vite-plus/test", "export function test(name, fn) {}", "")
+			check("vite-plus/test", "export {test} from 'vitest'", "reads runs")
+		})
 	}
 }

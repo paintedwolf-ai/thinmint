@@ -5,6 +5,7 @@ surfaces: [js, ts, tsx]
 bind:
 - import: expect-type
 - import: vitest
+- import: vite-plus/test
 names:
   expectTypeOf: {effect: step, subject: [{type_argument: 0}, {argument: 0}], yields: expect-type, evaluated: compile}
   assertType: {effect: check, kind: type, subject: {argument: 0}, operands: [{expected: {type_argument: 0}}], accepts_type: subtype, evaluated: compile}
