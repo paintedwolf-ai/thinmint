@@ -270,8 +270,14 @@ func TestFilteredGateLocations(t *testing.T) {
 			want := 2
 			switch format {
 			case "markdown":
-				if !strings.Contains(out, fmt.Sprintf("Finding groups shown: %d", tc.shown)) {
-					t.Errorf("expected %d displayed groups: %s", tc.shown, out)
+				rows := 0
+				for line := range strings.SplitSeq(out, "\n") {
+					if strings.HasPrefix(line, "| ") && strings.Contains(line, ":2") {
+						rows++
+					}
+				}
+				if rows != tc.shown {
+					t.Errorf("expected %d finding rows: %s", tc.shown, out)
 				}
 			case "json", "sarif":
 				// Hidden locations belong to the log. The machine report
@@ -279,7 +285,10 @@ func TestFilteredGateLocations(t *testing.T) {
 				locations, want = stderr, 2-tc.shown
 			}
 			found := 0
-			for _, loc := range []string{"test_a%0Ab.py:2", "test_a%5Cu000ab.py:2"} {
+			for _, loc := range []string{"\"test_a\\nb.py\":2", "\"test_a\\\\u000ab.py\":2"} {
+				if format == "markdown" {
+					loc = mdCode(loc)
+				}
 				if strings.Contains(locations, loc) {
 					found++
 				}

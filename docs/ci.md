@@ -66,8 +66,8 @@ exempt complete declarations in the same file. Display filters such as
 JSON and SARIF keep the requested display filters and list hidden blocker
 IDs and locations on standard error. A SARIF upload alone therefore omits
 those locations. Keep the job log or omit display filters when uploading.
-Blocker locations use percent-encoded paths as in SARIF. For example,
-a space appears as `%20` and a literal percent sign as `%25`.
+In text, Markdown and logs, a path that needs escaping appears as a quoted
+Go string. SARIF locations use relative URIs.
 
 ### Streams and Git History
 
