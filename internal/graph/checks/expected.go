@@ -162,21 +162,10 @@ func (c *call) accepts(s *Step, o *Operand) {
 
 // described gives the arguments of a call that a row describes and that is not
 // made: m.get(any()) itself, or as the body of a function.
-//
-// A macro makes the name of a member of a bare name that stands there, and then
-// nothing limits the arguments. Elsewhere it is a variable that holds the call.
-func (c *call) described(s *Step, o *Operand, at frameworks.Source) []Operand {
+func (c *call) described(s *Step, o *Operand) []Operand {
 	n := o.Node
 	if n.Kind() == syntax.Name {
-		name, ok := "", false
-		if at.Spelled {
-			name, ok = c.names.Spelling(n)
-		}
-		if !ok {
-			s.gap(n, "which call this name stands for is not known")
-			return nil
-		}
-		o.Value = frameworks.Constant{Form: "text", Text: name}
+		s.gap(n, "which call this name stands for is not known")
 		return nil
 	}
 	if n.Kind() == syntax.Lambda {

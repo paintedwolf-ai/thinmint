@@ -19,7 +19,6 @@ type Names interface {
 	Lineage(class syntax.Node) (classes []syntax.Node, outside []resolve.Base, assumed []resolve.Assumption)
 	Declares(class syntax.Node) []syntax.Node
 	Constant(syntax.Node) (resolve.Constant, bool)
-	Spelling(syntax.Node) (string, bool)
 }
 
 type reader struct {
