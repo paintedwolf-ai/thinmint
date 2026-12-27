@@ -535,7 +535,9 @@ hide more checks. A direct invocation can already account for the only
 check site in a simple callback. Even then, `complete: test` stays unknown
 when the callback could check a different argument. An assertion of an
 immutable boolean literal has no such dependency. Whether the callback runs
-again stays open on paths and loops through `CallbackAt`. The callable itself
+again stays open on paths and loops. `CallbackAt` identifies the operation
+when known. An escape without a known operation can affect any path.
+A local container by itself establishes no escape. The callable itself
 adds no captured subject to `Reach`. The result of the operation has its own
 uncertainty at the call site.
 

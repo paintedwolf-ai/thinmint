@@ -269,7 +269,7 @@ func (b *summarizer) include(s *summary) {
 }
 
 func (b *summarizer) visit(n syntax.Node) {
-	if b.out.sole != graph.OpenChecks {
+	if b.out.sole >= graph.KnownSites {
 		switch n.Kind() {
 		case syntax.Name, syntax.Literal, syntax.Argument, syntax.OperatorNode:
 		default:

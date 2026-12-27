@@ -304,3 +304,47 @@ func TestCallbackCheckRemoval(t *testing.T) {
 		})
 	}
 }
+
+func TestIndirectCallback(t *testing.T) {
+	for _, tc := range []struct {
+		body            string
+		possible, where bool
+	}{
+		{"keep(obj.verify)", true, true},
+		{"keep(obj)", true, true},
+		{"keep([obj])", true, true},
+		{"keep(1)", false, false},
+		{"pass", false, false},
+		{"def check(x): assert x != 0\n    box = [check]", false, false},
+		{"def check(x): assert x != 0\n    vendor.track(check)", true, false},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			g := lowerForExits(t, "test_items.py", map[string]string{
+				"prod.py":       "import vendor\ndef keep(cb): vendor.track(cb)\n",
+				"test_items.py": "from prod import keep\nimport vendor\nclass Rules:\n    def verify(self,item): assert item!=0\n" +
+					"def test_job():\n    obj=Rules()\n    " + tc.body + "\n",
+			})
+			if g.ChecksClosed() == tc.possible || len(g.Paths) != 1 {
+				t.Fatalf("closed=%t paths=%d", g.ChecksClosed(), len(g.Paths))
+			}
+			p := g.Paths[0]
+			if empty, known := g.ChecksNothingOn(p); known == tc.possible || empty != known {
+				t.Errorf("unchecked=%t known=%t", empty, known)
+			}
+			found := false
+			for _, u := range g.Unknowns {
+				if u.Callback == graph.NoCallback {
+					continue
+				}
+				found = true
+				op, hidden := u.HiddenCheck()
+				if !hidden || len(u.Reach) != 0 || (op != nil) != tc.where || op != nil && (op.Line != 7 || !slices.Contains(p.Operations, op)) {
+					t.Errorf("unexpected callback gap: %+v", u)
+				}
+			}
+			if found != tc.possible {
+				t.Errorf("callback present=%t, want %t", found, tc.possible)
+			}
+		})
+	}
+}
