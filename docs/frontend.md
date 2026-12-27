@@ -1049,8 +1049,8 @@ the comment names the place. A text that is not constant leaves the fields unkno
 
 A key, a list or a text that says nothing where it stands does not load.
 
-A constant in a table keeps its kind, so `true` is not the text `"true"`. A symbol in
-the source is written as text. The default of a tolerance is a number, written as text
+A constant in a table keeps its kind, so `true` is not the text `"true"`.
+The default of a tolerance is a number, written as text
 if it has a fraction.
 
 An argument that no operand, option or subject claims makes a check unknown. A
@@ -1176,7 +1176,7 @@ the checks after it, until a step with `joins` or one with a subject of its own.
 | `value` | The subject's value is compared. This is the default. |
 | `must_fail` | It is run and must fail. An operand or a snapshot can limit how. External snapshots still constrain the failure without the analyzer reading snapshot files. Negating this check rejects a matching failure and permits normal completion or an unrelated failure. `accepts_type: exact` takes no subtype of the failure. |
 | `must_not_fail` | It is run and any failure fails the check. |
-| `must_have` | It is run and must have the named effect: `output`, `symbol`, `change`, `time`, `result` or `warning`. |
+| `must_have` | It is run and must have the named effect: `output`, `change`, `time`, `result` or `warning`. |
 | `holds_checks` | It is run and the checks inside count, each with its own meaning. With `gathers: true` a check that fails inside does not end the block. The call fails when the block ends, or when its resource is closed, if any check failed. Another failure still ends the block. If the resource is never closed, the checks inside are unknown. |
 
 With a use other than `value`, the subject is a callable or a block and is
@@ -1273,10 +1273,9 @@ are:
   A value that holds a matcher of the group in any part, such as an entry of a
   collection or the start of a longer expression, leaves the check unknown.
   Otherwise it is a value on an [assumption](#assumptions).
-- An `operator` operand is a symbol, text or operator object that names one of
-  the tree's operators. `assert_operator x, :<, 3` is the check `x < 3`.
+- An `operator` operand is text or an operator object that names a tree operator.
 - `predicate` with `arguments` is the check that the call of the predicate with
-  those arguments is true. `EXPECT_PRED2(p, a, b)` checks `p(a, b)`.
+  those arguments is true.
 - A truth check whose subject is a comparison is the check that comparison
   states. This is lowering, not a shape.
 - A `call` operand describes a call that is not made. It must be a single `call` on the double, or a property of it that is

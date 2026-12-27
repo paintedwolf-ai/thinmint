@@ -341,12 +341,10 @@ func (e *reader) assuming(r role) role {
 		places = slices.Concat(places, r.row.Rows.At, r.row.Rows.Names)
 	}
 	explained := map[syntax.Node]bool{}
-	for i, at := range places {
+	for _, at := range places {
 		nodes, _ := e.source(r.at, r.row.Takes, at)
 		for _, n := range nodes {
-			if i == 0 || i >= len(r.row.Title) || !symbol(n) {
-				explained[n] = true
-			}
+			explained[n] = true
 		}
 	}
 	if r.check != nil {
