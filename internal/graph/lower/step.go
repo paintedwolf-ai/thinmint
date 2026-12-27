@@ -144,7 +144,11 @@ func (r *reading) step(s checks.Step) *graph.Value {
 	if s.Subject.Use != "" && s.Subject.Use != "value" || s.Row.Effect == "protects" {
 		parent := s.At.Parent().Kind()
 		exposesResult := parent != syntax.Block && parent != syntax.Resource
-		return r.extent(s, exposesResult, func() { r.result = r.subject(s.Subject) })
+		v := r.extent(s, exposesResult, func() { r.result = r.subject(s.Subject) })
+		if !s.Row.Gathers && open(s) {
+			return r.opened(s, r.result, nil)
+		}
+		return v
 	}
 	var subject *graph.Value
 	if s.Subject.Called {

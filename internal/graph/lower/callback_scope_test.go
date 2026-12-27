@@ -154,3 +154,53 @@ func TestRetry(t *testing.T) {
 		t.Error("the callback may have written the captured value")
 	}
 }
+
+func TestCallbackArgumentOrder(t *testing.T) {
+	for _, tc := range []struct {
+		name, call string
+		built      bool
+	}{
+		{"later exit", "assert.EventuallyWithT(t, build(), stop(), 1)", true},
+		{"earlier exit", "assert.EventuallyWithT(handle(), build(), 10, 1)", false},
+		{"deferred later", "defer assert.EventuallyWithT(t, build(), stop(), 1)", true},
+		{"deferred earlier", "defer assert.EventuallyWithT(handle(), build(), 10, 1)", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tests := lowerSource(t, map[string]string{
+				"order_test.go": `package p
+import (
+	"testing"
+	"time"
+	"github.com/stretchr/testify/assert"
+)
+func TestOrder(t *testing.T) {
+	build := func() func(*assert.CollectT) {
+		assert.Equal(t, 1, 1)
+		return func(c *assert.CollectT) { assert.False(t, false) }
+	}
+	stop := func() time.Duration { t.FailNow(); return 0 }
+	handle := func() *testing.T { t.FailNow(); return t }
+	_, _ = stop, handle
+	` + tc.call + `
+	assert.NotNil(t, t)
+}`,
+			})
+			if len(tests) != 1 {
+				t.Fatalf("got %d tests", len(tests))
+			}
+			test := tests[0]
+			built := false
+			for _, c := range test.Checks {
+				if onPath(test, c) {
+					if c.Kind != "equal" || built {
+						t.Errorf("unexpected check on a path: %s", c.Expr)
+					}
+					built = true
+				}
+			}
+			if built != tc.built || len(test.Paths) != 1 || test.Paths[0].IsSuccessful() {
+				t.Errorf("factory visited %t, paths %v", built, test.Paths)
+			}
+		})
+	}
+}
