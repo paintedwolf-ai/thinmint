@@ -61,7 +61,7 @@ func TestGoReadsAsTheCommonTree(t *testing.T) {
 		))}},
 		"return two": {`return 1, a`, []*syntax.Draft{N(syntax.Exit, A(syntax.AttrForm, "return"), P(syntax.PartValue,
 			N(syntax.Collection, A(syntax.AttrForm, "tuple"), P(syntax.PartEntries, entry(P(syntax.PartValue, one())), entry(P(syntax.PartValue, Name("a")))))))}},
-		"defer": {`defer f()`, []*syntax.Draft{N(syntax.Defer, A(syntax.AttrUntil, "function"), P(syntax.PartBody, Call(Name("f"))))}},
+		"defer": {`defer f()`, []*syntax.Draft{N(syntax.Defer, P(syntax.PartBody, Call(Name("f"))))}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := parse(t, "package p\n\nfunc F() {\n\t"+c.body+"\n}\n").Root().All(syntax.PartItems)
