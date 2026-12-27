@@ -280,13 +280,9 @@ type domain struct {
 	checks  []constraint
 }
 
-func requirements(t *graph.Test) (domain, bool) {
-	return requirementsWithType(t, "")
-}
-
 // For a paired revision, a previously established result type constrains the
 // candidate even when the new checks (e.g. presence) no longer name a type.
-func requirementsWithType(t *graph.Test, typHint string) (domain, bool) {
+func requirements(t *graph.Test, typHint string, derive func(*graph.Check) (*graph.Value, constraint, bool)) (domain, bool) {
 	d := domain{kind: typHint}
 	if t == nil || t.Skipped || t.Widest() > graph.VariableExtent || len(t.Checks) == 0 || len(t.Checks) > 256 {
 		return d, false
@@ -300,7 +296,7 @@ func requirementsWithType(t *graph.Test, typHint string) (domain, bool) {
 		if len(c.Controls) != 0 {
 			return d, false
 		}
-		v, p, ok := lower(c)
+		v, p, ok := derive(c)
 		if !ok || v == nil || v.Unknown {
 			return d, false
 		}
@@ -416,7 +412,7 @@ func emptyCandidate(kind string) (answer, bool) {
 // rejected and query.Unknown whenever any candidate is unavailable, unmodeled,
 // or bounded.
 func replacementTruth(t *graph.Test, v *graph.Value, mode string) (answer, query.Truth) {
-	d, ok := requirements(t)
+	d, ok := requirements(t, "", lower)
 	if !ok || v != d.subject {
 		return answer{}, query.Unknown
 	}

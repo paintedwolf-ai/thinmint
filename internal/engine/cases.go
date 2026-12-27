@@ -199,15 +199,35 @@ func preserves(old, next domain, candidates []answer) query.Truth {
 	return query.True
 }
 
+// Revision candidates are generated primitive values, unlike argument
+// replacements, which can lose their numeric category in an answer.
+func revisionConstraint(c *graph.Check) (*graph.Value, constraint, bool) {
+	if c.Kind != "identity" || c.Variant != "same_value" || len(c.Operands) != 2 {
+		return lower(c)
+	}
+	for i, v := range c.Operands {
+		x, ok := scalarInput(v)
+		if !ok {
+			continue
+		}
+		// SameValue distinguishes signed zeros. Our integers do not.
+		if v.Killed || v.Mutated || x.Kind == "number" && (v.NumberKind != graph.DefaultNumber || x.int() == 0) {
+			return nil, constraint{}, false
+		}
+		return c.Operands[1-i], constraint{op: "equal", want: x}, true
+	}
+	return nil, constraint{}, false
+}
+
 func (proof *arena) replayChange(c *change, x answer, before bool) query.Truth {
-	a, ok := requirements(c.before)
+	a, ok := requirements(c.before, "", revisionConstraint)
 	if !ok {
 		return query.Unknown
 	}
 	if before {
 		return proof.checkedReplay(c.before, a.subject, x, a.replay(x))
 	}
-	b, ok := requirementsWithType(c.after, a.kind)
+	b, ok := requirements(c.after, a.kind, revisionConstraint)
 	if !ok || !sameSubject(a.subject, b.subject, proof.written) {
 		return query.Unknown
 	}
@@ -248,8 +268,8 @@ func (proof *arena) delta(before, after *graph.Test) (c *change, known bool) {
 		return c, true
 	}
 	c.uncertainValues = true
-	a, ok := requirements(before)
-	b, ok2 := requirementsWithType(after, a.kind)
+	a, ok := requirements(before, "", revisionConstraint)
+	b, ok2 := requirements(after, a.kind, revisionConstraint)
 	if !ok || !ok2 || !sameSubject(a.subject, b.subject, proof.written) {
 		return c, true
 	}
