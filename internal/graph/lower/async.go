@@ -31,8 +31,9 @@ func (r *reading) handleType(s checks.Step, handle *graph.Value, operands []*gra
 
 // An observation reads a pending value at an await or a runner boundary.
 type observation struct {
-	read  func(syntax.Node) *graph.Value
-	eager bool // the call has already run
+	read      func(syntax.Node) *graph.Value
+	eager     bool // the call has already run
+	mayReject bool // it has both a normal and a rejecting outcome
 }
 
 func deferredResult(read func(syntax.Node) *graph.Value) about {
@@ -43,6 +44,9 @@ func deferredResult(read func(syntax.Node) *graph.Value) about {
 // which never called the helper has no result to observe.
 type rejection struct{ pending *graph.Unknown }
 type observed rejection
+
+// An unresolved runner result can add a failure to this path alone.
+type unsettled struct{}
 
 // An eager async call runs immediately. A throw which escapes it rejects
 // the result instead of transferring control to the caller's handler.
@@ -122,6 +126,6 @@ func (c call) eager(fn *closure, s *summary) *graph.Value {
 		c.mayLeave(l, at, nil)
 		return result
 	}
-	c.about[v] = about{later: &observation{read: read, eager: true}}
+	c.about[v] = about{later: &observation{read: read, eager: true, mayReject: returned && mixed}}
 	return v
 }
