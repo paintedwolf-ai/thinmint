@@ -48,23 +48,31 @@ func packManifests(dir string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	if !info.IsDir() {
+		return nil, nil
+	}
 	var found []string
 	for _, name := range []string{"pack.yaml", "pack.json"} {
 		manifest := filepath.Join(dir, name)
-		if _, err := os.Lstat(manifest); info.IsDir() && err == nil {
-			found = append(found, manifest)
+		if _, err := os.Lstat(manifest); err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return nil, err
 		}
+		found = append(found, manifest)
 	}
 	return found, nil
 }
 
 func loadPack(dir, manifest string) (sources []Source, pack *Pack, err error) {
-	docs, err := LoadModules(manifest)
+	lim := docload.DefaultLimits()
+	doc, err := docload.LoadFile(manifest, lim)
 	if err != nil {
 		return nil, nil, err
 	}
 	err = located(func() {
-		root := (&reader{Source: docs[0]}).parse()
+		root := (&reader{Source: Source{Name: doc.Name, Data: doc.Data}}).parse()
 		root.keys("schema name vocabulary modules")
 		if schema := root.get("schema"); schema.str() != PackSchemaVersion {
 			schema.fail("expected schema %s, got %s", PackSchemaVersion, schema.str())
@@ -74,8 +82,8 @@ func loadPack(dir, manifest string) (sources []Source, pack *Pack, err error) {
 			root.get("vocabulary").fail("pack %q needs vocabulary %s, but this thinmint offers %s", pack.Name, pack.Vocabulary, VocabularyVersion)
 		}
 		modules := root.get("modules").items()
-		if limit := docload.DefaultLimits().MaxModules; len(modules) > limit {
-			root.get("modules").fail("pack declares %d modules, more than %d", len(modules), limit)
+		if len(modules) > lim.MaxModules {
+			root.get("modules").fail("pack declares %d modules, more than %d", len(modules), lim.MaxModules)
 		}
 		digest := sha256.New()
 		for _, module := range modules {
@@ -83,10 +91,11 @@ func loadPack(dir, manifest string) (sources []Source, pack *Pack, err error) {
 			if slices.Contains(pack.Modules, rel) {
 				module.fail("duplicate module %q", rel)
 			}
-			loaded, err := packModule(dir, rel)
+			loaded, err := packModule(dir, rel, lim)
 			if err != nil {
 				module.fail("module %q: %v", rel, err)
 			}
+			lim.MaxBundle -= len(loaded.Data)
 			fmt.Fprintf(digest, "%d:%s%d:%s", len(rel), rel, len(loaded.Data), loaded.Data)
 			pack.Modules = append(pack.Modules, rel)
 			sources = append(sources, loaded)
@@ -101,12 +110,13 @@ func loadPack(dir, manifest string) (sources []Source, pack *Pack, err error) {
 
 // packModule reads one regular file inside the pack. Requiring a clean relative
 // path gives each module a single spelling and leaves no parent traversal.
-func packModule(dir, rel string) (Source, error) {
+func packModule(dir, rel string, lim docload.Limits) (Source, error) {
 	if !fs.ValidPath(rel) || rel == "." || strings.Contains(rel, `\`) {
 		return Source{}, fmt.Errorf("want a clean slash-separated path inside the pack")
 	}
 	path := dir
-	for _, part := range strings.Split(rel, "/") {
+	parts := strings.Split(rel, "/")
+	for _, part := range parts[:len(parts)-1] {
 		path = filepath.Join(path, part)
 		info, err := os.Lstat(path)
 		if err != nil {
@@ -116,12 +126,9 @@ func packModule(dir, rel string) (Source, error) {
 			return Source{}, fmt.Errorf("%s is a symlink", path)
 		}
 	}
-	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
-		return Source{}, fmt.Errorf("%s is not a regular file", path)
-	}
-	loaded, err := LoadModules(path)
+	loaded, err := docload.LoadFile(filepath.Join(dir, rel), lim)
 	if err != nil {
 		return Source{}, err
 	}
-	return loaded[0], nil
+	return Source{Name: loaded.Name, Data: loaded.Data}, nil
 }

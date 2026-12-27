@@ -37,6 +37,7 @@ func listTracked() (string, error) {
 
 func Load(path string) error { return nil }
 func LoadWithLimits(path string) error { return nil }
+func LoadFile(path string) error { return nil }
 `,
 	"internal/query/load.go": `package query
 
@@ -304,14 +305,14 @@ func TestNoPolicyFromScannedTree(t *testing.T) {
 		snibtest.ExpectSite(t, res.Violations, "internal/engine/autoload.go", 5, "internal/engine/autoload.go:autoload")
 	})
 
-	t.Run("engine calling docload.Load or LoadWithLimits fails", func(t *testing.T) {
+	t.Run("engine calling document file or bundle loaders fails", func(t *testing.T) {
 		t.Parallel()
 		files := snibtest.With(cleanTree, map[string]string{
-			"internal/engine/autoload.go": "package engine\n\nimport \"example.com/fixture/internal/docload\"\n\nfunc autoload() {\n\t_ = docload.Load(\".thinmint.yaml\")\n\t_ = docload.LoadWithLimits(\".thinmint.yaml\")\n}\n",
+			"internal/engine/autoload.go": "package engine\n\nimport \"example.com/fixture/internal/docload\"\n\nfunc autoload() {\n\t_ = docload.Load(\".thinmint.yaml\")\n\t_ = docload.LoadWithLimits(\".thinmint.yaml\")\n\t_ = docload.LoadFile(\".thinmint.yaml\")\n}\n",
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
-		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 2)
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 3)
 	})
 
 	t.Run("engine calling query.LoadModules fails", func(t *testing.T) {
