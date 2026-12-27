@@ -30,6 +30,19 @@ func bundledPlanForTests(t *testing.T) *query.Plan {
 	return testBundledPlan
 }
 
+// A recovered scanner defect can leave counts and even findings intact.
+func mustScan(t *testing.T, plan *query.Plan, opts engine.Options) *engine.Report {
+	t.Helper()
+	report, err := engine.Scan(plan, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Run.Errors) != 0 {
+		t.Fatalf("scanner errors: %+v", report.Run.Errors)
+	}
+	return report
+}
+
 // lossScan scans the working files (against base when given) and returns the
 // report with per-declaration diagnostics. One and six workers must agree.
 func lossScan(t *testing.T, base, working map[string]string) *engine.Report {
