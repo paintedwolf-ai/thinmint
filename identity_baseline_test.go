@@ -840,6 +840,10 @@ func TestLocalCollectionRowSites(t *testing.T) {
 		{title:"a", items: []string{"x"}},
 		{title:"b", items: []string{"y"}},
 	}`
+	const keyed = `map[string]struct{ title string; items []string }{
+		"a": {"a", []string{"x"}},
+		"b": {"b", []string{"y"}},
+	}`
 	const template = `package p
 import ("testing"; "github.com/stretchr/testify/assert")
 const prefix = "tag"
@@ -855,6 +859,8 @@ func TestRows(t *testing.T) {
 		open             bool
 	}{
 		{"same source", table, "", false},
+		{"keyed", keyed, "", false},
+		{"computed key", strings.NewReplacer(`"a":`, `prefix+"a":`, `"b":`, `prefix+"b":`).Replace(keyed), "", true},
 		{"outside edit", table, "// edit", true},
 		{"computed", strings.ReplaceAll(table, "title:", "title: prefix + "), "", true},
 	} {

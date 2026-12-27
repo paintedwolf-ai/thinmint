@@ -158,11 +158,11 @@ func (e *reader) loopRows(loop syntax.Node) ([]Row, bool) {
 // A map key is part of the entry even when the loop binds only its value.
 func (row *Row) LocalLiteral(decl syntax.Node) bool {
 	n := row.At
-	if len(row.Cells) != 1 || row.Cells[0].Value != n || n.Kind() != syntax.Collection || n.Tree() != decl.Tree() {
+	if len(row.Cells) != 1 || row.Cells[0].Value != n || !n.Valid() || n.Kind() != syntax.Collection || n.Tree() != decl.Tree() {
 		return false
 	}
 	entry := n.Parent()
-	if entry.Kind() != syntax.Entry || entry.One(syntax.PartValue) != n || entry.Attr(syntax.AttrSpread) != "" {
+	if !entry.Valid() || entry.Kind() != syntax.Entry || entry.One(syntax.PartValue) != n || entry.Attr(syntax.AttrSpread) != "" {
 		return false
 	}
 	if key := entry.One(syntax.PartKey); key.Valid() && !literalCell(key) {
@@ -174,14 +174,20 @@ func (row *Row) LocalLiteral(decl syntax.Node) bool {
 // Inspect syntax only. Names are allowed as field labels of an explicit
 // record, never as references to a value or a computed map key.
 func literalCell(n syntax.Node) bool {
+	if !n.Valid() {
+		return false
+	}
 	if n.Kind() != syntax.Collection {
 		return n.Kind() == syntax.Literal && n.Literal().Complete
 	}
-	record := n.One(syntax.PartType).Attr(syntax.AttrForm) == "record"
-	if !n.One(syntax.PartType).Valid() && n.Parent().Kind() == syntax.Entry {
+	typ := n.One(syntax.PartType)
+	if !typ.Valid() && n.Parent().Valid() && n.Parent().Kind() == syntax.Entry && n.Parent().Parent().Valid() {
 		outer := n.Parent().Parent().One(syntax.PartType)
-		record = outer.Attr(syntax.AttrForm) == "list" && outer.One(syntax.PartArguments).Attr(syntax.AttrForm) == "record"
+		if outer.Valid() && outer.Attr(syntax.AttrForm) == "list" {
+			typ = outer.One(syntax.PartArguments)
+		}
 	}
+	record := typ.Valid() && typ.Attr(syntax.AttrForm) == "record"
 	for _, e := range n.All(syntax.PartEntries) {
 		if e.Kind() != syntax.Entry || e.Attr(syntax.AttrSpread) != "" || !literalCell(e.One(syntax.PartValue)) {
 			return false
