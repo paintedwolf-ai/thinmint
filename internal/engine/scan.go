@@ -14,6 +14,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
@@ -100,6 +101,7 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 	r.Run.Frameworks = o.Frameworks.Digest()
 	r.Run.Base = base
 	var current, old *snapshot
+	var prior *index.Revision
 	current, e = snapshotOf("", o.Paths, o.Workers, o.Frameworks, nil, storage)
 	if e != nil {
 		return nil, e
@@ -109,13 +111,18 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 		if e != nil {
 			return nil, e
 		}
-		old.discover(fileLimit)
+		prior = old.index.Open()
+		old.discover(prior, fileLimit, true)
 		current.named.includeDeleted(current.files, old.files)
 		for _, w := range old.warnings {
 			r.Run.Warnings = append(r.Run.Warnings, "base "+w)
 		}
 	}
-	if e = current.finish(fileLimit); e != nil {
+	open := current.index.Open()
+	if prior != nil {
+		defer open.ShareAnswers(prior)()
+	}
+	if e = current.finish(open, fileLimit, old != nil); e != nil {
 		return nil, e
 	}
 	r.Run.Files = len(current.files)
@@ -170,9 +177,10 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 	// selection BEFORE applying presentation filters (--severity, --rule,
 	// --explain, --limit) so display filters never suppress gating or fabricate
 	// stale acknowledgements.
-	completeCoverage := o.Base == "" && o.Explain == "" && current.allTestsSelected() &&
-		r.Run.Unresolved == 0 && r.Run.Truncated == 0 && len(current.bad) == 0 && len(r.Run.PossibleTests) == 0 && len(r.Run.UnanalyzedPaths) == 0 && len(r.Run.Errors) == 0
-	r.ApplyAcknowledgements(o.Acknowledgements, o.BaseAcknowledgements, completeCoverage)
+	if len(o.Acknowledgements) != 0 {
+		complete := o.Base == "" && o.Explain == "" && current.completeCoverage(&r.Run)
+		r.ApplyAcknowledgements(o.Acknowledgements, o.BaseAcknowledgements, complete)
+	}
 	r.fullGated = r.GateFindings(o.Base != "")
 	r.fullGatedSet = true
 	r.applyPresentationFilters(o)
@@ -190,50 +198,6 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 	return r, nil
 }
 
-// movedAway reports whether the base file at path was deleted or took part in
-// an exact exchange of contents. A surviving edited source is a copy.
-func movedAway(path string, left map[string]string, current *snapshot) bool {
-	if !current.tracked[path] {
-		return true
-	}
-	source := left[current.files[path]]
-	return source != "" && source != path
-}
-
-// removedDeclarations lists tests from deleted base files that no renamed
-// file accounts for. An added test with the same key may be one of them.
-func removedDeclarations(old, current *snapshot, left, right map[string]string) (map[string]bool, error) {
-	out := map[string]bool{}
-	for _, path := range slices.Sorted(maps.Keys(old.files)) {
-		h := old.files[path]
-		if current.tracked[path] || left[h] == path && right[h] != "" {
-			continue
-		}
-		tests, err := old.lower(path)
-		if err != nil {
-			return nil, err
-		}
-		for _, t := range tests {
-			out[t.Lang+"\x00"+pairKey(t)] = true
-		}
-	}
-	return out, nil
-}
-
-func uniquePaths(s *snapshot) map[string]string {
-	m := map[string]string{}
-	if s != nil {
-		for path, h := range s.files {
-			if _, ok := m[h]; ok {
-				m[h] = ""
-			} else {
-				m[h] = path
-			}
-		}
-	}
-	return m
-}
-
 // Combine reports in path order so scheduling never affects output.
 func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) error {
 	// Discovery and path coverage have already run. The digest includes
@@ -248,10 +212,10 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 	if workers == 0 {
 		workers = min(6, runtime.GOMAXPROCS(0))
 	}
-	var left, right map[string]string
+	var moves fileMoves
 	var failed map[string]error
 	if old != nil {
-		left, right = uniquePaths(old), uniquePaths(current)
+		moves = matchFiles(old, current)
 		if old.failed != nil {
 			failed = old.failed()
 		}
@@ -266,7 +230,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		}
 		work = append(work, i)
 	}
-	removed := sync.OnceValues(func() (map[string]bool, error) { return removedDeclarations(old, current, left, right) })
+	others := sync.OnceValues(func() (*candidateSources, error) { return priorCandidates(old, current, moves, failed) })
 	err := runFiles(work, workers, func(i int) error {
 		path := paths[i]
 		tests, err := current.lower(path)
@@ -275,49 +239,18 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		}
 		part := newReport(p.Digest)
 		if part.guardedFile(path, func() {
-			var paired map[*graph.Test]*graph.Test
-			var previous []*graph.Test
-			var moved map[string]bool
-			uncertainBase := false
+			var prior priorEvidence
 			if old != nil {
-				from := path
-				if h := current.files[path]; old.files[path] != h {
-					candidate, exists := left[h]
-					_, continued := old.files[path]
-					switch {
-					case candidate != "" && right[h] == path && movedAway(candidate, left, current):
-						from = candidate
-					case continued:
-					case exists && !current.tracked[candidate]:
-						uncertainBase = true
-					default:
-						moved, err = removed()
-						if err != nil {
-							return
-						}
-					}
-				}
-				previous, err = old.lower(from)
+				from := moves.at(path).from
+				prior.tests, prior.uncertain, err = old.priorTests(from, failed)
 				if err != nil {
 					return
 				}
-				// A parser or discovery failure can hide entire declarations.
-				// A failed parent can also hide its nested tests.
-				loss := old.index != nil && old.index.Losses(from) > 0
-				uncertainBase = uncertainBase || loss || failed[from] != nil || slices.ContainsFunc(previous, (*graph.Test).Failed)
-				paired = pairTests(previous, tests)
-				// Byte-identical files preserve declaration order and spans, even
-				// when different test callbacks share the same display name.
-				if old.files[from] != "" && old.files[from] == current.files[path] && len(previous) == len(tests) {
-					for j, t := range tests {
-						prior := previous[j]
-						if prior.Name == t.Name && prior.Start == t.Start && prior.End == t.End && !prior.Unread() && !t.Unread() {
-							paired[t] = prior
-						}
-					}
+				if err = prior.pair(old, current, from, path, tests, others); err != nil {
+					return
 				}
 			}
-			part.analyze(p, o, current, old, tests, previous, paired, moved, uncertainBase)
+			part.analyze(p, o, current, old, tests, prior)
 		}) {
 			reports[i] = part
 		} else {
@@ -416,10 +349,10 @@ type selectedTest struct {
 	group      *Group
 }
 
-func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, moved map[string]bool, uncertainBase bool) {
+func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests []*graph.Test, prior priorEvidence) {
 	ids := identify(tests, tests[0].Path)
-	selected, groups := r.selectTests(o, current, old, tests, previous, paired, moved, uncertainBase, ids)
-	r.evaluateTests(p, o, current, old, tests, previous, paired, selected, groups)
+	selected, groups := r.selectTests(o, current, old, tests, prior, ids)
+	r.evaluateTests(p, o, current, old, tests, prior.tests, prior.paired, selected, groups)
 	// What was found before a defect stands, but no longer fails a gate.
 	for t := range r.failed {
 		if g := groups[t]; g != nil {
@@ -429,34 +362,24 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 	r.collectGroups(o, selected)
 }
 
-func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, moved map[string]bool, uncertainBase bool, ids map[*graph.Test]string) ([]selectedTest, map[*graph.Test]*Group) {
-	priorKeys := map[string]bool{}
-	keys := map[string]int{}
-	if old != nil {
-		for _, t := range previous {
-			priorKeys[pairKey(t)] = true
-		}
-		for _, t := range tests {
-			keys[pairKey(t)]++
-		}
-	}
+func (r *Report) selectTests(o Options, current, old *snapshot, tests []*graph.Test, prior priorEvidence, ids map[*graph.Test]string) ([]selectedTest, map[*graph.Test]*Group) {
 	var selected []selectedTest
 	warned := map[string]bool{}
 	groups := map[*graph.Test]*Group{}
 	counts := map[string]int{}
+	tables := prior.tableChanges(old, current, tests)
 	for _, t := range tests {
-		prev := paired[t]
-		reason := ""
-		if old != nil {
-			pk := pairKey(t)
-			reason = changeReason(old, current, prev, t, uncertainBase || moved[t.Lang+"\x00"+pk] || priorKeys[pk] || keys[pk] > 1)
+		prev := prior.paired[t]
+		reason, known := tables[t]
+		if old != nil && !known {
+			reason = changeReason(old, current, prev, t, prior.uncertain || prior.ambiguous[t])
 		}
 		key := scopedKey(t, t.Name)
 		counts[key]++
+		if current.selected[t.Path] && reason == "ambiguous" {
+			r.Run.warnOnce(warned, fmt.Sprintf("%s:%d: no unique comparable base", display.Path(t.Path), t.Line))
+		}
 		if !current.selected[t.Path] || old != nil && (reason == "" || o.Direct && reason != "added" && reason != "modified") {
-			if current.selected[t.Path] && reason == "ambiguous" {
-				r.unpaired(t)
-			}
 			continue
 		}
 
@@ -494,10 +417,6 @@ func (r *Report) count(t *graph.Test) {
 		r.Run.Unrecognized++
 	}
 	r.Run.Checks += t.CheckCount()
-}
-
-func (r *Report) unpaired(t *graph.Test) {
-	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: no unique comparable base", display.Path(t.Path), t.Line))
 }
 
 func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, selected []selectedTest, groups map[*graph.Test]*Group) {
@@ -545,7 +464,6 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 				}
 			} else if old != nil && g.AmbiguousBase {
 				g.Reasons = append(g.Reasons, "unpaired declaration")
-				r.unpaired(t)
 			}
 		}, t)
 	}
@@ -717,17 +635,10 @@ func changeReason(a, b *snapshot, old, t *graph.Test, ambiguous bool) string {
 	fileChanged := a.files[t.Path] != b.files[t.Path] || a.bad[t.Path] != b.bad[t.Path]
 	unread := a.bad[t.Path] || b.bad[t.Path]
 	switch {
-	case old == nil && !fileChanged:
-		before, after := a.code[t.Path], b.code[t.Path]
-		if !before.Convention && after.Convention && after.Discovered > before.Discovered {
-			if ambiguous || !before.Known {
-				return "ambiguous"
-			}
-			return "dependency"
-		}
-		return ""
 	case old == nil && (ambiguous || unread):
 		return "ambiguous"
+	case old == nil && !fileChanged:
+		return "dependency"
 	case old == nil:
 		return "added"
 	case old.Path != t.Path || !slices.Equal(old.Container, t.Container):

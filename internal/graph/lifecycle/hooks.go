@@ -439,7 +439,7 @@ func (s *Scan) SharedWrites(h Hook, owner *syntax.Tree) (map[resolve.Binding]boo
 				continue
 			}
 			tests, open, err := s.Discover(f)
-			if err != nil || len(f.Losses()) > 0 {
+			if err != nil || f.HasLoss() {
 				return nil, false
 			}
 			for _, u := range open {

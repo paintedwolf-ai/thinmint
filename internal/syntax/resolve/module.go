@@ -371,7 +371,7 @@ func (q *importing) moduleHas(f *file, n syntax.Node, name string, r role, at sy
 	switch {
 	case got.ok:
 		return got.id
-	case len(got.open) > 0, len(f.tree.Losses()) > 0:
+	case len(got.open) > 0, f.tree.HasLoss():
 		return unknown(unsure)
 	}
 	return unknown(absent)

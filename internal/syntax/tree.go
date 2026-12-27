@@ -4,6 +4,7 @@ package syntax
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
@@ -21,7 +22,7 @@ type Tree struct {
 	text    string // the attribute values, joined
 	small   arrays[uint16]
 	large   arrays[uint32]
-	hasLoss bool
+	losses  int
 }
 
 type width interface{ uint16 | uint32 }
@@ -63,14 +64,17 @@ func (t *Tree) Root() Node                 { return Node{t, 0} }
 func (t *Tree) Source(s Span) string { return t.source[s.Start:s.End] }
 
 // HasLoss reports whether any part of the file was unreadable.
-func (t *Tree) HasLoss() bool { return t.hasLoss }
+func (t *Tree) HasLoss() bool { return t.losses != 0 }
+
+// LossCount counts unreadable places without collecting their locations.
+func (t *Tree) LossCount() int { return t.losses }
 
 // Losses returns the places the parser did not understand.
 func (t *Tree) Losses() []Node {
-	if !t.hasLoss {
+	if !t.HasLoss() {
 		return nil
 	}
-	var out []Node
+	out := make([]Node, 0, t.losses)
 	for i := range t.count() {
 		if n := (Node{t, int32(i)}); n.Kind() == Loss {
 			out = append(out, n)
@@ -183,6 +187,22 @@ func (n Node) One(p Part) Node {
 	return Node{}
 }
 
+// ElementType selects a collection's value type. Arrays list the element
+// before their length, maps list the key before their value.
+func (n Node) ElementType() Node {
+	if n.Valid() {
+		switch n.Attr(AttrForm) {
+		case "list", "array":
+			return n.One(PartArguments)
+		case "map":
+			if args := n.All(PartArguments); len(args) == 2 {
+				return args[1]
+			}
+		}
+	}
+	return Node{}
+}
+
 // IsTypeSignature distinguishes methods described by a type expression from
 // declarations in the enclosing scope, including overloads without bodies.
 func (n Node) IsTypeSignature() bool {
@@ -254,6 +274,13 @@ func (n Node) Has(f Flag) bool {
 	return ok
 }
 
+// HasKeyName distinguishes a bare name from a computed key. The
+// collection type decides whether a bare name labels a field.
+func (n Node) HasKeyName() bool {
+	key := n.One(PartKey)
+	return key.Valid() && key.Kind() == Name && !n.Has(IsComputed)
+}
+
 // Name returns the text of a name, or the name of a declaration or pattern.
 func (n Node) Name() string {
 	if n.Kind() == Name {
@@ -284,4 +311,30 @@ type LiteralValue struct {
 
 func (n Node) Literal() LiteralValue {
 	return LiteralValue{n.Attr(AttrForm), n.Attr(AttrValue), n.Attr(AttrNumber), n.Attr(AttrType), n.Has(IsComplete)}
+}
+
+// AsKey keeps typed map keys distinct. Where keys name members, use the
+// same text as a property read. Leave other conversions unproved.
+func (l LiteralValue) AsKey(members language.Choice) LiteralValue {
+	if members != language.Yes || !l.Complete || l.Form == "text" {
+		return l
+	}
+	switch l.Form {
+	case "number":
+		// A safe integer has an exact decimal spelling. Larger doubles and
+		// fractions can use a different precision or exponent on conversion.
+		n, err := strconv.ParseInt(l.Value, 10, 64)
+		if err != nil || n <= -(1<<53) || n >= 1<<53 {
+			return LiteralValue{}
+		}
+		l.Value = strconv.FormatInt(n, 10)
+	case "bool":
+	case "null":
+		if l.Value == "" {
+			l.Value = "null"
+		}
+	default:
+		return LiteralValue{}
+	}
+	return LiteralValue{Form: "text", Value: l.Value, Complete: true}
 }

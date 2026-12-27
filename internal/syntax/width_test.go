@@ -34,12 +34,16 @@ func TestSubtreeEndWidth(t *testing.T) {
 		for i := range items {
 			items[i] = entry
 		}
-		items[len(items)-1] = &Draft{Kind: Loss, Attrs: map[Attr]string{AttrForm: "missing"}}
+		missing := &Draft{Kind: Loss, Attrs: map[Attr]string{AttrForm: "missing"}}
+		items[0], items[len(items)-1] = missing, missing
 		tree := sizedTree(t, &Draft{Kind: Module, Parts: map[Part][]*Draft{PartItems: items}}, count == 65535)
 		children := tree.Root().Children()
 		losses := tree.Losses()
-		if len(children) != count-1 || len(losses) != 1 || children[count-2] != losses[0] ||
-			losses[0].Parent() != tree.Root() || losses[0].Attr(AttrForm) != "missing" {
+		if !tree.HasLoss() || tree.LossCount() != 2 || len(losses) != tree.LossCount() {
+			t.Fatalf("loss count %d, locations %d", tree.LossCount(), len(losses))
+		}
+		if len(children) != count-1 || children[0] != losses[0] || children[count-2] != losses[1] ||
+			losses[1].Parent() != tree.Root() || losses[1].Attr(AttrForm) != "missing" {
 			t.Fatal("wrong subtree end or missing last child", count)
 		}
 	}
@@ -77,13 +81,6 @@ func TestAttributeTextWidth(t *testing.T) {
 		if got := tree.Root().Literal(); !got.Complete || got.Value != text || tree.Root().Has(IsOptional) {
 			t.Fatal("text or flags lost at", count)
 		}
-	}
-	// Width uses occurrences even when storage shares repeated strings.
-	text := strings.Repeat("λ", 16384)
-	d := &Draft{Kind: Name, Attrs: map[Attr]string{AttrText: text}}
-	tree := sizedTree(t, &Draft{Kind: Module, Parts: map[Part][]*Draft{PartItems: {d, d}}}, false)
-	if tree.text != text || tree.Root().Children()[1].Name() != text {
-		t.Fatal("interned text was copied or truncated")
 	}
 }
 

@@ -166,7 +166,7 @@ func (q typing) typed(b Binding) []*decl {
 	switch first := ds[0]; {
 	case len(stating) > 0:
 		return stating // two if the build chooses one of them
-	case b.Scope.Kind() != syntax.Class && (first.value.Valid() || first.whole.Valid() || first.from.Kind() == syntax.Loop):
+	case b.Scope.Kind() != syntax.Class && (first.value.Valid() || first.via != nil && first.via.whole.Valid() || first.from.Kind() == syntax.Loop):
 		return ds[:1]
 	}
 	return ds
@@ -219,16 +219,16 @@ func (q typing) typeOfDecl(d *decl) Identity {
 	switch {
 	case d.typ.Valid():
 		return q.within(d.typ).as(stated)
-	case d.entered.Valid():
+	case d.via != nil && d.via.entered.Valid():
 		return q.entered(d)
 	case d.value.Valid():
 		return q.typ(d.value)
-	case d.nth > 0 && d.whole.Valid() && len(d.keys) == 0:
-		if d.whole.Kind() == syntax.Call {
-			return q.typeOfCall(q.fileOf(d.whole), d.whole, d.nth)
+	case d.via != nil && d.via.nth > 0 && d.via.whole.Valid() && len(d.via.keys) == 0:
+		if d.via.whole.Kind() == syntax.Call {
+			return q.typeOfCall(q.fileOf(d.via.whole), d.via.whole, d.via.nth)
 		}
-		if d.nth == 1 && d.whole.Kind() == syntax.Conversion {
-			return q.typ(d.whole)
+		if d.via.nth == 1 && d.via.whole.Kind() == syntax.Conversion {
+			return q.typ(d.via.whole)
 		}
 	case d.kind == parameter && d.said.Valid():
 		if class := q.selfClass(q.fileOf(d.said), d.said); class.Valid() {
@@ -268,7 +268,7 @@ func (q typing) within(t syntax.Node) Identity {
 
 // entered is the type of what a resource gives when it is opened.
 func (q typing) entered(d *decl) Identity {
-	of := q.typ(d.entered)
+	of := q.typ(d.via.entered)
 	if of.Outcome != Definite || of.Decl.Kind() != syntax.Class || d.from.Parent().Has(syntax.IsAsync) {
 		return unknown(untyped)
 	}

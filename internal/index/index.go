@@ -128,7 +128,7 @@ func (x *Index) Losses(path string) int {
 	if t == nil {
 		return 0
 	}
-	return len(t.Losses())
+	return t.LossCount()
 }
 
 // Revision answers from the files that an index had when it was opened.
@@ -139,6 +139,12 @@ type Revision struct {
 
 	mu     sync.Mutex
 	failed map[string]error
+}
+
+// ShareAnswers shares storage for equal results until both revisions finish.
+// Call it before starting discovery on r and release after all workers stop.
+func (r *Revision) ShareAnswers(base *Revision) func() {
+	return r.program.ShareAnswers(base.program)
 }
 
 // Failed returns the files in which thinmint itself failed so far, with the
@@ -207,6 +213,63 @@ type Code struct {
 	Why          string            // what kept the file or any declaration in it from being known
 	Discovered   int               // resolved test declarations discovered in this file
 	OpenSites    map[string]string // declaration span -> reason for unsettled discoveries in this file
+
+	Registrations []*lifecycle.Test // read-only, borrowed from discovery
+}
+
+func settled(t *lifecycle.Test) bool {
+	return !t.Provisional && !t.RowsUnknown
+}
+
+// OpenRows reports tables where the list of cases itself was unavailable.
+// Provisional declarations need not have a lowered test at all.
+func (c Code) OpenRows(add func(string, []string)) {
+	for _, t := range c.Registrations {
+		if t.RowsUnknown {
+			add(t.FullName(), t.Container())
+		}
+	}
+}
+
+// SettledSites reports which declarations in identical source have enough
+// registration evidence to compare their cases, including newly added rows.
+func (c Code) SettledSites(before Code) map[syntax.Span]bool {
+	out := make(map[syntax.Span]bool)
+	for _, t := range c.Registrations {
+		site := t.Declaration.Span()
+		if _, duplicate := out[site]; duplicate {
+			out[site] = false
+		} else {
+			out[site] = before.Known && settled(t)
+		}
+	}
+	for _, t := range before.Registrations {
+		if !settled(t) {
+			out[t.Declaration.Span()] = false
+		}
+	}
+	return out
+}
+
+// LocalTableSizes counts rows in complete registrations at unique sites in identical
+// source. Even an unmodified file can draw different rows from another file.
+func (c Code) LocalTableSizes(path string) map[syntax.Span]int {
+	counts := map[syntax.Span]int{}
+	for _, reg := range c.Registrations {
+		site := reg.Declaration.Span()
+		_, repeated := counts[site]
+		counts[site] = 0
+		if repeated || !settled(reg) || reg.Declaration.Tree().Path() != path {
+			continue
+		}
+		outside := func(n syntax.Node) bool { return !n.Valid() || n.Tree() != reg.Declaration.Tree() }
+		if !slices.ContainsFunc(reg.Rows, func(row lifecycle.Row) bool {
+			return outside(row.At) || slices.ContainsFunc(row.Cells, func(c lifecycle.Cell) bool { return outside(c.Value) })
+		}) {
+			counts[site] = len(reg.Rows)
+		}
+	}
+	return counts
 }
 
 // LostFileMatch reports a drop in discovery alongside a known file exclusion.
@@ -303,9 +366,12 @@ func (r *Revision) Code(path string, selected bool) Code {
 	is, known := r.scan.TestCode(t.Root())
 	convention, excluded := r.scan.FileConvention(t)
 	code := Code{Convention: convention, Excluded: excluded, Discovered: discovered, OpenSites: openSites, Why: openWhy}
+	if !t.HasLoss() {
+		code.Registrations = tests
+	}
 	// A possible helper file can have no candidate declarations. Discovery
 	// is complete even though calls into it have uncertain production status.
-	if known || discovered > 0 || len(t.Losses()) == 0 {
+	if known || discovered > 0 || !t.HasLoss() {
 		code.Tests = is || discovered > 0
 		code.Known = openWhy == ""
 	} else if openWhy == "" {

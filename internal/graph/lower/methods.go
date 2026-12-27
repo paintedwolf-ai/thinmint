@@ -41,8 +41,8 @@ func seedMethods(w *state, object *graph.Value, name syntax.Node) {
 		if !key.Valid() || key.Kind() != syntax.Literal || !methodEntry(entry) {
 			return
 		}
-		lit := key.Literal()
-		if !lit.Complete || lit.Form != "text" || methods[lit.Value].Valid() || !independentMethod(w, fn) {
+		lit := key.Literal().AsKey(w.rules.MemberKeys)
+		if !lit.Complete || methods[lit.Value].Valid() || !independentMethod(w, fn) {
 			return
 		}
 		methods[lit.Value] = fn
@@ -51,7 +51,7 @@ func seedMethods(w *state, object *graph.Value, name syntax.Node) {
 		return
 	}
 	for _, entry := range entries {
-		key := entry.One(syntax.PartKey).Literal().Value
+		key := entry.One(syntax.PartKey).Literal().AsKey(w.rules.MemberKeys).Value
 		fn := methods[key]
 		v := w.made(fn, functionKind)
 		w.declared(v, resolve.Identity{Outcome: resolve.Definite, Decl: fn}, nil)

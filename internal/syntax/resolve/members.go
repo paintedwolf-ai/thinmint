@@ -278,7 +278,7 @@ func (q *importing) lookedUp(f *file, name string, r role) (id Identity, silent 
 	}
 	silent = all(got.open, func(s supply) bool { return s.in != nil && s.id.flags&flagSilent != 0 })
 	switch {
-	case len(f.tree.Losses()) > 0, f.dynamic(f.root):
+	case f.tree.HasLoss(), f.dynamic(f.root):
 		return unknown(unsure), silent
 	case len(got.open) > 0:
 		id := q.only(f, got.open, name)

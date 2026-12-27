@@ -118,6 +118,8 @@ func (e evaluation) node(n syntax.Node) *graph.Value {
 		return w.fromModule(n, e.member(n))
 	case syntax.Index:
 		return e.index(n)
+	case syntax.OperatorNode:
+		return operators{w}.operator(n, e.target)
 	case syntax.Block:
 		return w.blockItems(n)
 	case syntax.Binding:
@@ -177,8 +179,6 @@ func (w *walker) simple(n syntax.Node) *graph.Value {
 		return w.expression(n, "interpolate", w.all(n.All(syntax.PartParts))...)
 	case syntax.Collection:
 		return w.collection(n)
-	case syntax.OperatorNode:
-		return operators{w}.operator(n)
 	case syntax.Conversion:
 		return w.conversion(n)
 	case syntax.Range:
@@ -551,7 +551,7 @@ func (w *walker) entry(e syntax.Node, inMap bool) *graph.Value {
 		return w.value(e)
 	}
 	key := e.One(syntax.PartKey)
-	field := key.Valid() && key.Kind() == syntax.Name && !inMap
+	field := !inMap && e.HasKeyName()
 	var k *graph.Value
 	if key.Valid() && !field {
 		k = w.value(key)
@@ -782,7 +782,7 @@ func (e evaluation) index(n syntax.Node) *graph.Value {
 	var at *slot
 	name, ok := w.keyName(keys)
 	if ok {
-		if w.rules.MemberKeys == language.Yes && w.about[keys[0]].literal.Form == "text" {
+		if w.rules.MemberKeys == language.Yes {
 			at, _ = stage{&w.state}.placeOf(n.One(syntax.PartObject), object, name)
 			w.readFrom = at
 		} else {
@@ -830,11 +830,11 @@ func (w *walker) selectedMembers(n syntax.Node, object *graph.Value, keys []*gra
 	}
 	var held []*graph.Value
 	for _, key := range keys[0].Deps {
-		l := w.about[key].literal
-		if l == nil || !l.Complete || l.Form != "text" {
+		name, ok := w.itemKey(w.about[key].literal)
+		if !ok {
 			return object
 		}
-		at, _ := stage{&w.state}.placeOf(n.One(syntax.PartObject), object, l.Value)
+		at, _ := stage{&w.state}.placeOf(n.One(syntax.PartObject), object, name)
 		value := w.now.env.get(at)
 		if value == nil {
 			return object
@@ -849,11 +849,7 @@ func (w *walker) keyName(keys []*graph.Value) (string, bool) {
 	if len(keys) != 1 {
 		return "", false
 	}
-	l := w.about[keys[0]].literal
-	if l == nil || !l.Complete {
-		return "", false
-	}
-	return w.itemKey(l.Form, l.Value), true
+	return w.itemKey(w.about[keys[0]].literal)
 }
 
 func (w *walker) comprehension(n syntax.Node) *graph.Value {

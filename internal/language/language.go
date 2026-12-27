@@ -144,7 +144,7 @@ type NameRules struct {
 	MemberPrivate    string   `doc:"member.private,required"` // what a name starts with that only its own class can use
 	MemberAccessor   Choice   `doc:"member.accessor,required" oneof:"none declared"`
 	MemberPromotes   Choice   `doc:"member.promotes,required" oneof:"none embedded"`
-	MemberKeys       Choice   `doc:"member.keys,required" oneof:"yes no"` // whether the text keys of a map name its members
+	MemberKeys       Choice   `doc:"member.keys,required" oneof:"yes no"` // whether a key names a member by its text
 	MemberStatic     Choice   `doc:"member.static,required" oneof:"shared apart"`
 
 	NamePath       NamePath `doc:"name.path,required"`

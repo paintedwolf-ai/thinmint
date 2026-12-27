@@ -200,8 +200,8 @@ func (t *touching) others(b Binding, named bool) {
 			t.out.Complete = t.out.Complete && named
 		case d.value.Valid():
 			t.changed(d.value)
-		case d.whole.Valid():
-			t.changed(d.whole)
+		case d.via != nil && d.via.whole.Valid():
+			t.changed(d.via.whole)
 		case d.from.Kind() == syntax.Loop:
 			t.changed(d.from.One(syntax.PartOver))
 		case d.from.Kind() == syntax.Binding && len(d.from.All(syntax.PartValues)) == 0:

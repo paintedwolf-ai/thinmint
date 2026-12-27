@@ -10,11 +10,17 @@ import (
 // is false for a key that is an expression, as in a map.
 func (q *naming) key(f *file, n syntax.Node) (Identity, bool) {
 	entry := n.Parent()
-	if entry.Kind() != syntax.Entry || entry.One(syntax.PartKey) != n || entry.Parent().Kind() != syntax.Collection {
+	if entry.Kind() != syntax.Entry || entry.One(syntax.PartKey) != n || entry.Has(syntax.IsComputed) || entry.Parent().Kind() != syntax.Collection {
 		return Identity{}, false
 	}
-	t := q.shape(entry.Parent())
+	collection := entry.Parent()
+	t := q.shape(collection)
 	if !t.Valid() {
+		// Without either an explicit form or an inherited type, this could
+		// be a field label even when a local value has the same name.
+		if collection.Attr(syntax.AttrForm) == "" {
+			return unknown("a collection key can be a field or a value"), true
+		}
 		return Identity{}, false
 	}
 	switch t.Attr(syntax.AttrForm) {

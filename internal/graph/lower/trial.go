@@ -20,7 +20,7 @@ type trial struct {
 	row    *lifecycle.Row
 	self   *graph.Value                 // the object that the test and its hooks belong to
 	filled map[syntax.Node]*graph.Value // what an annotation passes to the test
-	given  map[syntax.Node]*graph.Value // what each provider gave, which runs once for a test
+	given  map[syntax.Node]*slot        // later requests see mutations through earlier consumers
 }
 
 // inside is what a function runs where it hands over control: at one node, or
@@ -43,7 +43,7 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 	surface := t.Declaration.Tree().Surface()
 	relies := &resolve.Assumptions{}
 	l = l.noting(relies)
-	values := &maker{test: &graph.Test{Name: fullName(t), Framework: t.Framework, Lang: surface.Name, Skipped: t.Runs.Never}, about: map[*graph.Value]about{}, budget: budget}
+	values := &maker{test: &graph.Test{Name: t.FullName(), Framework: t.Framework, Lang: surface.Name, Skipped: t.Runs.Never}, about: map[*graph.Value]about{}, budget: budget}
 	places := newMemory()
 	w := &walker{state{
 		Lowerer:   l,
@@ -63,7 +63,7 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 	w.describes(t, row, index)
 	w.region = w.newRegion("body", t.Declaration, nil)
 	w.frame = w.globals
-	(&trial{walker: w, Test: t, row: row, filled: map[syntax.Node]*graph.Value{}, given: map[syntax.Node]*graph.Value{}}).run()
+	(&trial{walker: w, Test: t, row: row, filled: map[syntax.Node]*graph.Value{}, given: map[syntax.Node]*slot{}}).run()
 	body := t.Body
 	if !body.Valid() {
 		body = t.Declaration
@@ -77,11 +77,13 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 // describes names a test and says where it is.
 func (w *state) describes(t *lifecycle.Test, row *lifecycle.Row, index int) {
 	if row != nil {
+		w.test.RowKind = graph.IndexedRow
+		w.test.LiteralRowHash = row.LiteralHash
 		w.test.Name += "[" + strconv.Itoa(index) + "]"
+	} else if t.RowsUnknown || len(t.Rows) > 0 {
+		w.test.RowKind = graph.UnidentifiedRows
 	}
-	for _, s := range t.Scopes {
-		w.test.Container = append(w.test.Container, s.Name)
-	}
+	w.test.Container = t.Container()
 	w.test.Span = spanOf(t.Declaration)
 	w.test.DeclarationHash = t.SourceHash()
 }
@@ -464,8 +466,8 @@ func (t *trial) inputs(inputs []lifecycle.Input, rest func()) {
 		return nil
 	}
 	if fn := in.Provider; fn.Valid() && (fn.Kind() == syntax.Function || fn.Kind() == syntax.Lambda) {
-		if v, ok := t.given[in.Provider]; ok {
-			next(v)
+		if saved := t.given[fn]; saved != nil {
+			next(t.now.env.get(saved))
 			return
 		}
 		t.provider(in, func(v *graph.Value) *graph.Value {
@@ -478,7 +480,9 @@ func (t *trial) inputs(inputs []lifecycle.Input, rest func()) {
 					}
 				}
 			}
-			t.given[in.Provider] = v
+			saved := &slot{at: t.nextSlot()}
+			t.set(saved, v)
+			t.given[fn] = saved
 			return next(v)
 		})
 		return

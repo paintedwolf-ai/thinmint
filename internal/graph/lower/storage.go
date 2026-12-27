@@ -78,16 +78,7 @@ func (w *state) enclosingElement(n syntax.Node) syntax.Node {
 		p = p.Parent()
 	}
 	if p.Valid() && p.Kind() == syntax.Collection {
-		if t := w.unnamed(p.One(syntax.PartType)); t.Valid() {
-			switch t.Attr(syntax.AttrForm) {
-			case "list", "array":
-				return t.One(syntax.PartArguments)
-			case "map":
-				if args := t.All(syntax.PartArguments); len(args) == 2 {
-					return args[1]
-				}
-			}
-		}
+		return w.unnamed(p.One(syntax.PartType)).ElementType()
 	}
 	return syntax.Node{}
 }
