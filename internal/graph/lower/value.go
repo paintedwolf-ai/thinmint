@@ -320,7 +320,7 @@ func (w *state) first(n syntax.Node, id resolve.Identity) *graph.Value {
 	}
 	w.declared(v, id, nil)
 	if id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Name && len(id.Writes) == 0 && !v.Unknown {
-		w.methods(v, id.Decl)
+		seedMethods(w, v, id.Decl)
 	}
 	w.dependsOnMachine(v, n)
 	return v
