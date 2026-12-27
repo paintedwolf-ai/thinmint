@@ -110,6 +110,17 @@ type provision struct {
 	frameworks.Match
 	origin frameworks.Origin
 	row    *frameworks.LifecycleRow
+	bases  []string
+}
+
+func newProvision(m frameworks.Match, row *frameworks.LifecycleRow) provision {
+	r := provision{Match: m, origin: m.From[0], row: row}
+	for _, b := range r.origin.Bind {
+		if b.Base != "" {
+			r.bases = append(r.bases, b.Base)
+		}
+	}
+	return r
 }
 
 // provisions lists the rows of a surface that no annotation, base or call leads
@@ -121,7 +132,7 @@ func (e *reader) provisions(surface string) []provision {
 	out := []provision{}
 	for _, m := range e.Registrations(surface) {
 		if row, _ := m.Lifecycle(frameworks.Call{}); row != nil && (row.By == "convention" || row.By == "") {
-			out = append(out, provision{m, m.From[0], row})
+			out = append(out, newProvision(m, row))
 		}
 	}
 	e.byName[surface] = out
@@ -134,15 +145,14 @@ func (e *reader) roles(n syntax.Node, s *scope) []role {
 	var bound []role
 	rest := e.annotations(n, n)
 	for _, r := range e.provisions(surface(n)) {
-		bases := boundBases(r.origin.Bind)
-		if r.row.Convention == nil || !e.conforms(n, s, r, bases) {
+		if r.row.Convention == nil || !e.conforms(n, s, r) {
 			continue
 		}
 		match, known := e.project.candidate(n.Tree().Path(), r)
 		if !match {
 			continue
 		}
-		made := e.roleOf(r.Match, n, e.evidence(n, s, r, bases))
+		made := e.roleOf(r.Match, n, e.evidence(n, s, r))
 		if name := r.row.Convention.Escape; name != "" {
 			prints, holds := escapes[name](n)
 			if holds == no {
@@ -151,7 +161,7 @@ func (e *reader) roles(n syntax.Node, s *scope) []role {
 			made.prints, made.unproven = prints, holds == unsettled
 		}
 		made.unproven = !known || made.unproven || made.unknownField("modifiers")
-		if len(bases) > 0 {
+		if len(r.bases) > 0 {
 			bound = append(bound, made)
 		} else {
 			rest = append(rest, made)
@@ -320,26 +330,15 @@ func (e *reader) replaced(r role) (string, resolve.Identity) {
 	return "", resolve.Identity{}
 }
 
-// boundBases lists the bases whose members the rows of a table describe.
-func boundBases(bind []frameworks.Binding) []string {
-	var out []string
-	for _, b := range bind {
-		if b.Base != "" {
-			out = append(out, b.Base)
-		}
-	}
-	return out
-}
-
 // evidence is the identity that a convention rests on: that of the parameter
 // type or of the base it asks for.
-func (e *reader) evidence(n syntax.Node, s *scope, r provision, bases []string) resolve.Identity {
+func (e *reader) evidence(n syntax.Node, s *scope, r provision) resolve.Identity {
 	if r.row.Convention.Parameter != "" {
 		return e.Identity(parameterType(n.All(syntax.PartParameters)[0]))
 	}
 	for _, c := range s.family() {
 		for _, b := range c.bases {
-			if slices.ContainsFunc(bases, func(name string) bool { return is(b.Identity, name) }) {
+			if slices.ContainsFunc(r.bases, func(name string) bool { return is(b.Identity, name) }) {
 				return b.Identity
 			}
 		}
@@ -348,9 +347,9 @@ func (e *reader) evidence(n syntax.Node, s *scope, r provision, bases []string) 
 }
 
 // conforms reports whether the declaration itself meets the convention.
-func (e *reader) conforms(n syntax.Node, s *scope, r provision, bases []string) bool {
+func (e *reader) conforms(n syntax.Node, s *scope, r provision) bool {
 	c := r.row.Convention
-	return c.Fits(r.origin.Name, declaredName(n)) && standsAs(n, s, r, bases) &&
+	return c.Fits(r.origin.Name, declaredName(n)) && standsAs(n, s, r) &&
 		(c.Parameter == "" || e.takesOnly(n, c.Parameter))
 }
 
@@ -366,7 +365,7 @@ func declaredName(n syntax.Node) string {
 
 // standsAs reports whether the declaration is of the kind the convention asks
 // for, in a class that the runner reads.
-func standsAs(n syntax.Node, s *scope, r provision, bases []string) bool {
+func standsAs(n syntax.Node, s *scope, r provision) bool {
 	if in := enclosing(n); !in.Valid() || in.Kind() != syntax.Module && in.Kind() != syntax.Class || inFunctionBody(n) {
 		return false // no runner sees what a function declares inside
 	}
@@ -376,7 +375,7 @@ func standsAs(n syntax.Node, s *scope, r provision, bases []string) bool {
 	}
 	switch c.Kind {
 	case "class":
-		return n.Kind() == syntax.Class && (len(bases) == 0 || s.derives(bases))
+		return n.Kind() == syntax.Class && (len(r.bases) == 0 || s.derives(r.bases))
 	case "field":
 		return n.Kind() == syntax.Field || n.Kind() == syntax.Binding
 	case "function":
@@ -385,8 +384,8 @@ func standsAs(n syntax.Node, s *scope, r provision, bases []string) bool {
 	if n.Kind() != syntax.Function || s.kind != inClass {
 		return false
 	}
-	if len(bases) > 0 {
-		return s.derives(bases)
+	if len(r.bases) > 0 {
+		return s.derives(r.bases)
 	}
 	return s.suite.registers("suite") && slices.Contains(s.suite.frameworks, r.origin.Framework)
 }
