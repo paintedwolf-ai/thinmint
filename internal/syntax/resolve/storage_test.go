@@ -31,6 +31,7 @@ func TestStoredEvidence(t *testing.T) {
 	check(final{id: f.id, circle: []any{"back"}}, false)
 	check(final{id: f.id, wide: true}, false)
 	check(final{id: Identity{Members: []string{}}}, true)
+	f.id.Outcome, f.id.flags = External, flagReceiver
 	f.id.Module, f.id.Members, f.id.style = "store", []string{"Item", "price"}, style{separator: "::"}
 	check(f, true)
 	f.id.Assumed = []Assumption{}
