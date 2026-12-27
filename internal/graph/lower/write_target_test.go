@@ -15,6 +15,11 @@ func TestErasedWriteTargets(t *testing.T) {
 			{"++items[0]!", "items[0]", false},
 			{"items[0]!++", "items[0]", true},
 			{"box.n += 3", "box.n", false},
+			{"(box as any).n = 3", "box.n", false},
+			{"(box satisfies {n:number})['n'] += 3", "box.n", false},
+			{"(items as number[])[0] = 3", "items[0]", false},
+			{"items[0] = 3", "(items as number[])[0]", false},
+			{"alias[0] = 3", "items[0]", false},
 			{"(box.n as number) += 3", "box.n", false},
 			{"(n satisfies number) = 3", "n", false},
 			{"(n!)!++", "n", true},
@@ -23,6 +28,7 @@ func TestErasedWriteTargets(t *testing.T) {
 				g := branchTest(t, surface, "unit.test."+surface, `import {it, expect} from 'vitest'
 it('update', () => {
   const items = [1], box = {n: 1}
+  const alias = items as number[]
   let n = 1
   const old = `+tc.read+`
   const result = (`+tc.expression+`)
