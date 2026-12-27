@@ -45,3 +45,22 @@ test('guard', () => { ` + tc.body + ` })`,
 		}
 	}
 }
+
+func TestCompletionRequiresRunnerIdentity(t *testing.T) {
+	plan := *pairPlan(t)
+	for _, tc := range []struct{ rule, body string }{
+		{"check_reachable", "if (compute(1) !== 2) done(new Error('x')); else done()"},
+		{"check_reachable", "if (compute(1) !== 2) done(); else done()"},
+		{"T624", "try { expect(compute(1)).toBe(2); done() } catch (e) { done() }"},
+		{"T624", "try { expect(compute(1)).toBe(2); done() } catch (e) { done(e) }"},
+	} {
+		files := map[string]string{
+			"prod.js":   "export function compute(x) { return x + 1 }",
+			"a.test.js": "import { compute } from './prod'; test('a', (done) => { " + tc.body + " });",
+		}
+		got, detail, _ := answer(plan, pair{Surface: "js", Rule: tc.rule}, &pairCase{Expect: []string{"unknown"}, files: files})
+		if got != "unknown" {
+			t.Errorf("%s: got %s %s", tc.body, got, detail)
+		}
+	}
+}

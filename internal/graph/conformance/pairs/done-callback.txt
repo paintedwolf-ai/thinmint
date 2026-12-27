@@ -4,18 +4,20 @@ pairs:
   rule: check_reachable
   positive:
     expect: [match]
+    waits: "recognizing an error passed to the Jest completion parameter on mismatch"
   control:
     expect: [clear]
   unknown:
     rule: calls_resolved
     expect: [unknown]
 -- js/positive/a.test.js --
+import { test } from '@jest/globals';
 import { compute } from './prod';
-test('a', (done) => {
-  if (compute(1) !== 2) {
-    done(new Error('x'));
+test('a', (complete) => {
+  if (compute(2) !== 2) {
+    complete(new Error('x'));
   } else {
-    done();
+    complete();
   }
 });
 -- js/positive/prod.js --
@@ -23,12 +25,13 @@ export function compute(x) {
   return x + 1;
 }
 -- js/control/a.test.js --
+import { test } from '@jest/globals';
 import { compute } from './prod';
-test('a', (done) => {
-  if (compute(1) !== 2) {
-    done();
+test('a', (complete) => {
+  if (compute(2) !== 2) {
+    complete();
   } else {
-    done();
+    complete();
   }
 });
 -- js/control/prod.js --
@@ -36,13 +39,14 @@ export function compute(x) {
   return x + 1;
 }
 -- js/unknown/a.test.js --
+import { test } from '@jest/globals';
 import { compute } from './prod';
 import { finish } from 'vendorlib';
-test('a', (done) => {
-  if (compute(1) !== 2) {
-    finish(done);
+test('a', (complete) => {
+  if (compute(2) !== 2) {
+    finish(complete);
   } else {
-    done();
+    complete();
   }
 });
 -- js/unknown/prod.js --
