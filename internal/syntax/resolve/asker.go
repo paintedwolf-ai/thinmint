@@ -83,6 +83,9 @@ func (q *asker) shape(n syntax.Node) syntax.Node {
 }
 
 func (q *asker) underlying(t syntax.Node) syntax.Node {
+	if !t.Valid() {
+		return t
+	}
 	for range deepest {
 		if t.Attr(syntax.AttrForm) == "pointer" {
 			t = first(t.All(syntax.PartArguments))
@@ -117,7 +120,11 @@ func (q *asker) recordType(n syntax.Node) syntax.Node {
 	if !t.Valid() || t.Attr(syntax.AttrForm) == "pointer" {
 		return syntax.Node{}
 	}
-	switch t = q.underlying(t); t.Attr(syntax.AttrForm) {
+	t = q.underlying(t)
+	if !t.Valid() {
+		return t
+	}
+	switch t.Attr(syntax.AttrForm) {
 	case "record":
 		return t
 	case "named":
