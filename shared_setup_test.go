@@ -442,7 +442,7 @@ def test_target(%s):
 func TestProviderLiveContents(t *testing.T) {
 	for _, tc := range []struct {
 		name, setup, params, body, read string
-		idle                           bool
+		idle                            bool
 	}{
 		{"direct", "box[0] = False", "box", "pass", "box", false},
 		{"saved", "saved = box\n    saved[0] = False", "later", "pass", "later", false},
