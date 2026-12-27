@@ -457,6 +457,32 @@
               "minItems": 3,
               "prefixItems": [
                 {
+                  "const": "constraint_kind"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "enum": [
+                    "execution",
+                    "presence",
+                    "type",
+                    "cardinality",
+                    "membership",
+                    "projection",
+                    "equality",
+                    "relationship",
+                    "effect"
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
                   "const": "contains"
                 },
                 {
@@ -1328,19 +1354,6 @@
                 },
                 {
                   "$ref": "#/$defs/path"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "const": "weak_part"
                 },
                 {
                   "$ref": "#/$defs/path"

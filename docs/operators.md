@@ -59,8 +59,9 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `collection(Value)` — Value is a lowered collection, array, or map literal expression. (unknown when: the value is marked unknown) [shown on: go, js, py, ts, tsx]
 - `compatible_failure(Operation, Check)` — Operation can fail in a way compatible with the expected-failure check contract. (unknown when: typed failure contract or callee failure exits are unresolved) [shown on: go, py, rs]
 - `consistent(Test, Value, Value)` — Two values are simultaneously consistent with all modeled checks in the test. (unknown when: constraints on either value cannot be lowered or replayed) [shown on: go, js, py, rs, ts, tsx]
+- `constraint_kind(ConstraintObservation, ObservationKind)` — Names the direct constraint or an independent shape constraint on a part, without validating an alternative. (unknown when: the observation is uncertain or a constructor tag needs a variant-specific value) [shown on: go, js, py, ts, tsx]
 - `contains([]T, T)` — Collection contains the given graph node. (unknown when: collection is incomplete and element is not present) [shown on: go, js, py, rs, ts, tsx]
-- `direct_observation(ConstraintObservation)` — Constraint observation inspects the operation's result directly rather than a derived field. (unknown when: never) [shown on: go, js, py, rs, ts, tsx]
+- `direct_observation(ConstraintObservation)` — Constraint observation inspects the operation's result directly rather than a derived field. (unknown when: never)
 - `direct_operands(Check)` — Check compares its subject and expected operands directly without wrapper projections. (unknown when: the operand list is incomplete or the original expressions cannot be paired with the modeled operands) [shown on: go, js, rs, ts, tsx]
 - `empty_value(Value)` — Literal is an empty string, zero or false. (unknown when: the value is marked unknown) [shown on: go, py, rs]
 - `equality_branch(Path)` — Path guard compares a value for equality against a constant. (unknown when: guard expression is unmodeled or non-equality branch is ambiguous) [shown on: go, js, py, rs, ts, tsx]
@@ -118,7 +119,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `true_literal(Value)` — Value is the boolean literal true. (unknown when: the value is marked unknown) [shown on: py]
 - `unknown_extent(Unknown, UnknownExtent)` — Unknown entity affects the named scope extent (call, variable, construct, declaration). (unknown when: never) [shown on: go, js, py, rs, ts, tsx]
 - `unknown_reaches(Unknown, Value)` — Unknown entity reaches the given value directly or through value flow. (unknown when: unknown has construct or declaration extent, or target value flow is incomplete)
-- `weak_part(ConstraintObservation)` — Constraint observation says only presence, type or size of a part of the operation's result. (unknown when: never)
 
 ## Witnesses and allowed subjects
 
