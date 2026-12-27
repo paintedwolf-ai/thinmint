@@ -105,8 +105,7 @@ func (c *converter) again(before string, from, to int, after string, kind kindRe
 	if c.depth > 40 || from > to {
 		return nil, false
 	}
-	text := slices.Concat([]byte(before), c.source[from:to], []byte(after))
-	root, err := c.read(text)
+	root, text, err := c.read(before, c.source[from:to], after)
 	if err != nil {
 		return nil, false
 	}
@@ -300,6 +299,9 @@ func (c *converter) rustPieces(it item, from, to int) []*Draft {
 		}
 		next := 0
 		for j := i + 1; j < len(cuts) && j <= i+8 && next == 0; j++ {
+			if c.budget.work < 0 || c.budget.stopped != nil {
+				break
+			}
 			// Only the arrow form accepts an exposed =>, and only one.
 			// Arrows inside match arms and nested macros belong to child groups.
 			if intact && cuts[j].arrows-start.arrows > 1 {
