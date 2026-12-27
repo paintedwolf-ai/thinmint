@@ -40,18 +40,6 @@ func (e gateError) Error() string {
 	return fmt.Sprintf("gate failed: %d unacknowledged cannot_fail finding(s)", e.count)
 }
 
-type scannerError struct{ count int }
-
-func (e scannerError) Error() string {
-	return fmt.Sprintf("thinmint failed in %d file(s), so the report is incomplete", e.count)
-}
-
-type unanalyzedError struct{ count int }
-
-func (e unanalyzedError) Error() string {
-	return fmt.Sprintf("gate incomplete: %d path(s) not analyzed", e.count)
-}
-
 func main() {
 	err := run(os.Args[1:])
 	if err != nil {
@@ -464,22 +452,25 @@ func run(args []string) error {
 		}
 		return gateError{count: len(gated)}
 	}
-	return incomplete(&r.Run, *gate)
-}
-
-// A blocking finding takes precedence on exit, but SARIF still reports
-// whether the requested analysis completed.
-func incomplete(r *engine.Run, gate bool) error {
-	if n := len(r.Errors); n > 0 {
-		return scannerError{count: n}
-	}
-	if n := len(r.UnanalyzedPaths); gate && n > 0 {
-		return unanalyzedError{count: n}
-	}
-	if gate && r.GateCut {
-		return errors.New("gate incomplete: a gating rule could not finish. Review its diagnostics before accepting the change")
+	if reason := incompleteReason(&r.Run, *gate); reason != "" {
+		return fmt.Errorf("analysis incomplete: %s", reason)
 	}
 	return nil
+}
+
+// A blocker takes precedence on exit. Reports still need the reason
+// the requested analysis could not finish.
+func incompleteReason(r *engine.Run, gate bool) string {
+	if n := len(r.Errors); n > 0 {
+		return fmt.Sprintf("thinmint failed in %d file(s)", n)
+	}
+	if n := len(r.UnanalyzedPaths); gate && n > 0 {
+		return fmt.Sprintf("%d path(s) not analyzed", n)
+	}
+	if gate && r.GateCut {
+		return "a gating rule could not finish. Review its diagnostics before accepting the change"
+	}
+	return ""
 }
 
 // Observation witnesses describe the independent expectation as well as
