@@ -61,3 +61,34 @@ func TestForwardingWriteCost(t *testing.T) {
 		t.Fatalf("forwarding %d writes returned %d with %.0f allocations", len(child), len(got), allocs)
 	}
 }
+
+func TestRepeatedPartialWrites(t *testing.T) {
+	surface := st.Surface(t, "go")
+	tree := st.File(t, surface, "example",
+		st.Func("outer", on("left"), on("right")),
+		st.Func("left", on("common")), st.Func("right", on("common")),
+		st.Func("common", on("outer")), st.Func("first"), st.Func("second"))
+	fn := tree.Root().All(syntax.PartItems)
+	x := resolve.Binding{Scope: fn[4], Name: "n"}
+	y := resolve.Binding{Scope: fn[5], Name: "n"}
+	a, b := resolve.Binding{Module: "alpha", Name: "n"}, resolve.Binding{Module: "beta", Name: "n"}
+	source := writingChildren{written{tree.Root()}, map[syntax.Node][]resolve.Binding{
+		fn[1]: {a}, fn[2]: {b}, fn[3]: {x, y},
+	}}
+	s := &summarizer{Lowerer: with(source), rules: &surface.Rules, partial: map[syntax.Node]*summary{}}
+	outer := s.summarize(fn[0])
+	for _, c := range []struct {
+		got  *summary
+		want []resolve.Binding
+	}{
+		{outer, []resolve.Binding{x, y, a, b}},
+		{s.partial[fn[1]], []resolve.Binding{x, y, a}},
+		{s.partial[fn[2]], []resolve.Binding{x, y, b}},
+		{s.partial[fn[3]], []resolve.Binding{x, y}},
+	} {
+		if c.got == nil || !slices.EqualFunc(c.got.writes, c.want, func(p *resolve.Binding, b resolve.Binding) bool { return *p == b }) {
+			t.Fatalf("lost writes in cycle, want %v", c.want)
+		}
+	}
+	checkActiveWriter(t, s.partial[fn[3]], x, y)
+}
