@@ -563,7 +563,7 @@ rules:
 		if err := idxInc.Add("test_inc.py", []byte("from prod import a, b\ndef test_incomplete():\n    u = a(1)\n    v = b(2)\n    mystery(u)\n    assert v == 4\n")); err != nil {
 			t.Fatal(err)
 		}
-		lowered, readErr := idxInc.Open().Tests("test_inc.py", graph.FileLimit)
+		lowered, readErr = idxInc.Open().Tests("test_inc.py", graph.FileLimit)
 		if readErr != nil {
 			t.Fatal(readErr)
 		}

@@ -19,16 +19,16 @@ func (left *fileSpace) take(count int, size uintptr) bool {
 	return true
 }
 
-func entries[T any](left *fileSpace, list []*T) bool {
+func chargeEntries[T any](left *fileSpace, list []*T) bool {
 	var element T
 	return left.take(len(list), unsafe.Sizeof(element)+unsafe.Sizeof(&element))
 }
 
 func (left *fileSpace) retain(t *graph.Test) bool {
 	const ptr = unsafe.Sizeof(t)
-	if !left.take(1, unsafe.Sizeof(*t)+ptr) || !entries(left, t.Values) ||
-		!entries(left, t.Operations) || !entries(left, t.Checks) ||
-		!entries(left, t.Paths) || !entries(left, t.Regions) || !entries(left, t.Unknowns) {
+	if !left.take(1, unsafe.Sizeof(*t)+ptr) || !chargeEntries(left, t.Values) ||
+		!chargeEntries(left, t.Operations) || !chargeEntries(left, t.Checks) ||
+		!chargeEntries(left, t.Paths) || !chargeEntries(left, t.Regions) || !chargeEntries(left, t.Unknowns) {
 		return false
 	}
 	for _, v := range t.Values {
