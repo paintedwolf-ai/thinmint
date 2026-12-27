@@ -854,23 +854,36 @@ func TestRows(t *testing.T) {
 	}
 }
 `
+	named := strings.NewReplacer(`{"a",`, `{title:"a", items:`, `{"b",`, `{title:"b", items:`).Replace(keyed)
+	computed := strings.ReplaceAll(table, "title:", "title: prefix + ")
+	dynamic := strings.NewReplacer(`"a":`, `prefix+"a":`, `"b":`, `prefix+"b":`).Replace(keyed)
+	array := strings.Replace(table, "[]struct", "[2]struct", 1)
+	insert := strings.Replace(table, `{title:"a"`, `{title:"new", items: []string{"z"}}, {title:"a"`, 1)
 	for _, tc := range []struct {
-		name, rows, edit string
-		open             bool
+		name, before, after string
+		ambiguous           int
 	}{
-		{"same source", table, "", false},
-		{"keyed", keyed, "", false},
-		{"array", strings.Replace(table, "[]struct", "[2]struct", 1), "", false},
-		{"named map values", strings.NewReplacer(`{"a",`, `{title:"a", items:`, `{"b",`, `{title:"b", items:`).Replace(keyed), "", false},
-		{"computed key", strings.NewReplacer(`"a":`, `prefix+"a":`, `"b":`, `prefix+"b":`).Replace(keyed), "", true},
-		{"outside edit", table, "// edit", true},
-		{"computed", strings.ReplaceAll(table, "title:", "title: prefix + "), "", true},
+		{"same source", table, table, 0},
+		{"keyed", keyed, keyed, 0},
+		{"array", array, array, 0},
+		{"insert", table, insert, 1},
+		{"named map values", named, named, 0},
+		{"computed key", dynamic, dynamic, 2},
+		{"computed value", computed, computed, 2},
+		{"before edit", table, "/* before */ " + table, 0},
+		{"after edit", table, table + " /* after */", 0},
+		{"other keys", keyed, strings.NewReplacer(`"a":`, `"c":`, `"b":`, `"d":`).Replace(keyed), 2},
+		{"other values", table, strings.NewReplacer(`"x"`, `"j"`, `"y"`, `"k"`).Replace(table), 2},
+		{"other type", table, strings.Replace(table, "title string;", "title string; unused int;", 1), 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			src := fmt.Sprintf(template, tc.rows)
-			repo := newIdentityRepo(t, map[string]string{file: src, "p.go": "package p"})
-			repo.replace(map[string]string{file: src + tc.edit, "p.go": "package p\n"})
-			if full := repo.scan(engine.Options{}); len(findingIDs(full, "GCONST")) != 2 {
+			repo := newIdentityRepo(t, map[string]string{file: fmt.Sprintf(template, tc.before), "p.go": "package p"})
+			repo.replace(map[string]string{file: fmt.Sprintf(template, tc.after), "p.go": "package p\n"})
+			count := 2
+			if tc.after == insert {
+				count++
+			}
+			if full := repo.scan(engine.Options{}); len(findingIDs(full, "GCONST")) != count {
 				t.Fatalf("missing row findings: %v", full.Groups)
 			}
 			for _, direct := range []bool{false, true} {
@@ -878,13 +891,22 @@ func TestRows(t *testing.T) {
 				if len(r.GateFindings(true)) != 0 {
 					t.Fatal("unproved new finding")
 				}
-				if !tc.open || direct && tc.edit == "" {
+				if tc.ambiguous == 0 || direct && tc.before == tc.after {
 					if len(r.Groups) != 0 || len(r.Run.Warnings) != 0 {
 						t.Fatalf("direct=%t: %v, warnings %v", direct, r.Groups, r.Run.Warnings)
 					}
 					continue
 				}
-				if len(r.Run.Warnings) != 1 || direct && len(r.Groups) != 0 || !direct && (len(r.Groups) != 2 || !r.Groups[0].AmbiguousBase || !r.Groups[1].AmbiguousBase) {
+				open := 0
+				for _, g := range r.Groups {
+					if g.AmbiguousBase {
+						open++
+						if tc.after == insert && !strings.HasSuffix(g.Test, "[0]") {
+							t.Errorf("a retained row lost its origin: %s", g.Test)
+						}
+					}
+				}
+				if len(r.Run.Warnings) != 1 || direct && len(r.Groups) != 0 || !direct && open != tc.ambiguous {
 					t.Fatalf("direct=%t: %v, warnings %v", direct, r.Groups, r.Run.Warnings)
 				}
 			}

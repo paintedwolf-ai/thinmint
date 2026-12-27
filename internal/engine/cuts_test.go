@@ -60,16 +60,20 @@ func TestGateCutRequiresLostAnswers(t *testing.T) {
 
 func TestLiteralRowRequiresUniqueAnchor(t *testing.T) {
 	row := func(path string, representative bool) *graph.Test {
-		return &graph.Test{Name: "cases[0]", RowKind: graph.LiteralRow, Span: graph.Span{Path: "cases.go", Start: 100, End: 140},
+		return &graph.Test{Name: "cases[0]", RowKind: graph.IndexedRow, LiteralRowHash: &[32]byte{1}, Span: graph.Span{Path: "cases.go", Start: 100, End: 140},
 			Parameters: []*graph.Value{{Kind: "collection", Span: graph.Span{Path: path, Start: 20, End: 40}, ValueSemantics: graph.ValueSemantics{Representative: representative}}}}
 	}
 	old := row("cases.go", false)
 	current := row("cases.go", false)
 	current.Name = "cases[1]"
-	if pairTests([]*graph.Test{old}, []*graph.Test{current}, true)[current] != old {
+	current.Parameters[0].Start = 24
+	if pairTests([]*graph.Test{old}, []*graph.Test{current}, false)[current] != old {
 		t.Fatal("display position displaced the same literal")
 	}
+	edited := row("cases.go", false)
+	edited.DeclarationHash[0] = 1
 	for _, rows := range [][]*graph.Test{
+		{edited},
 		{row("other.go", false)},
 		{row("cases.go", true)},
 		{current, row("cases.go", false)},

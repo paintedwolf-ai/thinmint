@@ -101,9 +101,10 @@ type Input struct {
 
 // Row is one set of inputs.
 type Row struct {
-	At    syntax.Node
-	Name  string
-	Cells []Cell
+	At          syntax.Node
+	Name        string
+	Cells       []Cell
+	LiteralHash *[32]byte
 }
 
 // Cell gives one parameter or loop variable its value.

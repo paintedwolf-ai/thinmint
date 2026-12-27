@@ -78,9 +78,7 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 func (w *state) describes(t *lifecycle.Test, row *lifecycle.Row, index int) {
 	if row != nil {
 		w.test.RowKind = graph.IndexedRow
-		if row.LocalLiteral(t.Declaration) {
-			w.test.RowKind = graph.LiteralRow
-		}
+		w.test.LiteralRowHash = row.LiteralHash
 		w.test.Name += "[" + strconv.Itoa(index) + "]"
 	} else if t.RowsUnknown || len(t.Rows) > 0 {
 		w.test.RowKind = graph.UnidentifiedRows
