@@ -73,7 +73,7 @@ func TestChoiceOfRegistration(t *testing.T) {
 					{"", "flag ? describe : describe.only", "unknown"},
 					{"", "flag ? describe.only : external", "unknown"},
 					{"", "flag ? describe.only : describe[key]", "unknown"},
-					{"", "flag ? describe[key] : describe", "runs"},
+					{"", "flag ? describe[key] : describe.only", "unknown"},
 					{"", "flag ? describe : external", "runs"},
 					{"const local = { only() {} };", "flag ? local.only : describe", "runs"},
 					{"const describe = { only() {} };", "flag ? describe.only : describe", "runs"},
