@@ -586,6 +586,16 @@ func TestUnresolvedHelper(t *testing.T) {
 		}
 	})
 
+	t.Run("changed_last_tracked_file_removed", func(t *testing.T) {
+		repo, rules := gateRepository(t, map[string]string{"ok_test.go": cleanGoTest})
+		runGit(t, repo, "rm", "ok_test.go")
+		code, out, stderr := runBinary(t, bin, repo, "scan", "--gate", "--changed", "HEAD", "--rules-file", rules, "--format", "json")
+		r := decodeGateReport(t, out)
+		if code != 0 || len(r.Run.UnanalyzedPaths) != 0 || r.Run.Tests != 0 {
+			t.Fatalf("exit %d run=%+v stderr=%s", code, r.Run, stderr)
+		}
+	})
+
 	t.Run("explicit_unsupported_file_blocks_gate", func(t *testing.T) {
 		repo, rules := gateRepository(t, map[string]string{
 			"ok_test.go":      cleanGoTest,

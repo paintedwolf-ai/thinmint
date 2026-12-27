@@ -13,7 +13,6 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -105,14 +104,7 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 		if e = old.finish(); e != nil {
 			return nil, e
 		}
-		// The diff can remove the last source under a named directory.
-		for path := range old.files {
-			if _, remains := current.files[path]; !remains {
-				if _, source := language.ForPath(path); source {
-					current.named.covering(path, func(c *coverage) { c.supported++ })
-				}
-			}
-		}
+		current.named.includeDeleted(current.files, old.files)
 		for _, w := range old.warnings {
 			r.Run.Warnings = append(r.Run.Warnings, "base "+w)
 		}

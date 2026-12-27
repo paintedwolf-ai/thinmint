@@ -96,11 +96,10 @@ func TestLibraryBodyAndTestHelper(t *testing.T) {
 
 func rustLibraryTest(t *testing.T, root, extra, body string) *graph.Test {
 	t.Helper()
-	surface := *st.Surface(t, "rs")
-
+	surface := st.Surface(t, "rs")
 	var trees []*syntax.Tree
 	for _, file := range []struct{ path, source string }{{"src/lib.rs", root}, {"src/math.rs", body}, {"tests/entry.rs", extra}} {
-		tree, err := syntax.Parse(file.path, &surface, []byte(file.source))
+		tree, err := syntax.Parse(file.path, surface, []byte(file.source))
 		if err != nil || len(tree.Losses()) != 0 {
 			t.Fatalf("parse %s: %v", file.path, err)
 		}

@@ -63,7 +63,7 @@ func TestTableLinksAreNotInterpreted(t *testing.T) {
 		"text made a role":       {`return frameworks.Role("expected") != ""`, snibtest.Violates},
 		"chain compared":         {`return b.Chain == "expect"`, snibtest.Violates},
 		"chain in a constant":    {`const name = "expect"; return b.Chain == name`, snibtest.Violates},
-		"group compared":         {`return b.Group == "mockito"`, snibtest.Violates},
+		"group compared":         {`return b.Group == "other"`, snibtest.Violates},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

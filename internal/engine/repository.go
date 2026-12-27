@@ -236,7 +236,7 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 		tracked[path] = true
 		fmt.Fprintf(h, "%d:%s", len(path), path)
 		if _, ok := language.ForPath(path); ok {
-			named.covering(path, func(c *coverage) { c.supported++ })
+			named.covering(path, func(c *coverage) { c.source = true })
 		}
 		if !index.Reads(path, conventions) {
 			continue

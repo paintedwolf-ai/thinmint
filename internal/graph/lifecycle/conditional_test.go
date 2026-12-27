@@ -79,12 +79,11 @@ func TestInertAnnotations(t *testing.T) {
 }
 
 func declarationCheck(t *testing.T) func(string, string, bool) {
-	surf := *st.Surface(t, "rs")
-
+	surf := st.Surface(t, "rs")
 	set := frameworks.Builtin()
 	return func(prefix, want string, possible bool) {
 		t.Helper()
-		tree, err := syntax.Parse("src/lib.rs", &surf, []byte(prefix+" fn example() {}"))
+		tree, err := syntax.Parse("src/lib.rs", surf, []byte(prefix+" fn example() {}"))
 		if err != nil || len(tree.Losses()) != 0 {
 			t.Fatalf("%s: parse: %v", prefix, err)
 		}
