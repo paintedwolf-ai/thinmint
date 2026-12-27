@@ -143,7 +143,7 @@ listed in the order they are evaluated unless the text says otherwise.
 |---|---|---|
 | **Declarations** | | |
 | `module` | items* | `name`, where the source states one |
-| `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, loaded, wildcard, static; `space`: type; `reexport` |
+| `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, loaded, wildcard; `space`: type; `reexport` |
 | `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro; `own_self` |
 | `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, object, alias, namespace, extension; `modifiers`, `external` |
 | `field` | annotations*, type?, value?, getter?, setter? | `name`, `modifiers` |
@@ -171,7 +171,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `literal` | | `form`: text, bytes, number, bool, null, pattern; `value`, `complete`; `number`: integer, real, character, imaginary; `type` |
 | `template` | parts*, tag? | `form`: text, pattern |
 | `collection` | type?, entries* | `form`: list, map, set, tuple, record |
-| `entry` | key?, value | `spread`: list, map; `space`: function, type, value |
+| `entry` | key?, value | `spread`: list, map; `space`: type |
 | `operator` | operands* | `ops`: one operator, or one for each gap in a comparison chain |
 | `conversion` | value, type?, pattern?, spec? | `form`: cast, checked, present, test, format; `erased` |
 | `range` | from?, to?, step? | `inclusive` |
@@ -234,10 +234,8 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override
   the type it is built on, which gives its values and fields but not its
   methods, as in Go's `type ID int`.
 - **An `import`** with `names` lists what it binds. An `entry` with only a value
-  keeps the exported name. `import a.b.C` is `whole` with the full path. A
-  static import has the type as its path, and without names it means every
-  static member. An entry has a `space` if the source says which names it means,
-  as in `use function f`. With `space: type` on the whole import or one entry,
+  keeps the exported name. `import a.b.C` is `whole` with the full path.
+  With `space: type` on the whole import or one entry,
   the affected names are available only as types, including through further
   imports. They cannot establish a framework call. With `reexport` the file also
   exports the names, and without a path they are its own. `export default x` is
@@ -626,7 +624,7 @@ states a value for every rule. The resolver and the lowering read them through
 | `scope.files` | file, package | Which other files share top-level names? |
 | `scope.spaces` | set of function, method, type, macro, instance | Which kinds of name are separate from values? With `function`, a callee is looked up among functions only. With `method`, that holds for the members of a type and not for other names, as in Rust. |
 | `import.path` | relative, package, directory, module | How does an import path name a file? See [paths](#paths). |
-| `import.binds` | last, first, path, members, none | What local name does a whole import create? |
+| `import.binds` | last, first, none | What local name does a whole import create? |
 | `import.conflict` | error, last, for each of value, function, type, macro | What happens when two wildcards supply one name? |
 | `import.implicit` | list of modules | Which modules and ambient names are visible without an import? |
 | `import.calls` | list of function names | Which functions load a relative module, as `require` does? |

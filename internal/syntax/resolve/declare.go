@@ -220,8 +220,7 @@ func (w walker) imported(n syntax.Node, at place) {
 	switch {
 	case w.passesOn(n) && form == "wildcard":
 		w.passes = append(w.passes, one)
-	case form == "wildcard", form == "static" && len(entries) == 0,
-		form == "whole" && len(entries) == 0 && w.rules.ImportBinds == language.Members:
+	case form == "wildcard":
 		s := w.scope(home)
 		s.wilds = append(s.wilds, one)
 	case len(entries) == 0:
