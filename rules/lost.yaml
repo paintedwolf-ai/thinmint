@@ -316,7 +316,7 @@ rules:
         import { render } from "./prod";
         it("render", () => {
           const old = render(1);
-          expect(old).toEqual("ab");
+          expect(old).toBe("ab");
         });
     files:
       prod.ts: |
@@ -330,6 +330,50 @@ rules:
   - name: ts_control
     surface: ts
     expect: clear
+    before:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
+      render.test.ts: |
+        import { render } from "./prod";
+        it("render", () => {
+          const old = render(1);
+          expect(old.length).toBe(2);
+        });
+    files:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
+      render.test.ts: |
+        import { render } from "./prod";
+        it("render", () => {
+          const value = render(1);
+          expect(value).toBe("ab");
+        });
+  # Deep equality may use custom testers even on strings, so it does not
+  # establish that changing the content would fail the original check.
+  - name: ts_deep_to_size
+    surface: ts
+    expect: unknown
+    before:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
+      render.test.ts: |
+        import { render } from "./prod";
+        it("render", () => {
+          const old = render(1);
+          expect(old).toEqual("ab");
+        });
+    files:
+      prod.ts: |
+        export function render(x: number): string { return "ab"; }
+      render.test.ts: |
+        import { render } from "./prod";
+        it("render", () => {
+          const value = render(1);
+          expect(value.length).toBe(2);
+        });
+  - name: ts_size_to_deep
+    surface: ts
+    expect: unknown
     before:
       prod.ts: |
         export function render(x: number): string { return "ab"; }
