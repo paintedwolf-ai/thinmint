@@ -8,11 +8,16 @@ import (
 func TestCompoundTargetEvaluation(t *testing.T) {
 	for _, tc := range []struct {
 		surface, path, src string
+		want               []string
 	}{
-		{"go", "a_test.go", "package a\nimport \"testing\"\nfunc TestA(t *testing.T) { items()[key()] += change() }"},
-		{"py", "test_a.py", "def test_update():\n    items()[key()] += change()\n"},
-		{"js", "a.test.js", "import {it} from 'vitest'; it('update', () => { items()[key()] += change() })"},
-		{"ts", "a.test.ts", "import {it} from 'vitest'; it('update', () => { items().count += change() })"},
+		{"go", "a_test.go", "package a\nimport \"testing\"\nfunc TestA(t *testing.T) { items()[key()] += change() }", []string{"items", "key", "change"}},
+		{"py", "test_a.py", "def test_update():\n    items()[key()] += change()\n", []string{"items", "key", "change"}},
+		{"js", "a.test.js", "import {it} from 'vitest'; it('update', () => { items()[key()] += change() })", []string{"items", "key", "change"}},
+		{"ts", "a.test.ts", "import {it} from 'vitest'; it('update', () => { items().count += change() })", []string{"items", "change"}},
+		{"go", "a_test.go", `package a
+import "testing"
+func TestA(t *testing.T) { *selectItem() += amount() }`, []string{"selectItem", "amount"}},
+		{"rs", "src/lib.rs", `#[test] fn update() { *select_item() += 2; }`, []string{"select_item"}},
 	} {
 		t.Run(tc.surface, func(t *testing.T) {
 			g := branchTest(t, tc.surface, tc.path, tc.src)
@@ -20,12 +25,8 @@ func TestCompoundTargetEvaluation(t *testing.T) {
 			for _, op := range g.Operations {
 				got = append(got, op.Name)
 			}
-			want := []string{"items", "key", "change"}
-			if tc.surface == "ts" {
-				want = []string{"items", "change"}
-			}
-			if !slices.Equal(got, want) {
-				t.Errorf("calls %v, want %v", got, want)
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("calls %v, want %v", got, tc.want)
 			}
 		})
 	}
@@ -72,6 +73,7 @@ func TestTypeDependentCompoundOrder(t *testing.T) {
 		{"v[k] += { k = 1; 7 }", true, false, false},
 		{"k += { k = 0; 1 }", true, false, false},
 		{"v[key()] += step()", true, true, false},
+		{"*select_item() += step()", true, true, false},
 		{"v[k] += { return; 2 }", true, false, true},
 		{"v[k] += { assert_eq!(k, 0); 1 }", true, true, false},
 	} {
@@ -94,6 +96,52 @@ fn update() {
 			}
 			if tc.open {
 				t.Error("settled a compound write without proving the operand order")
+			}
+		})
+	}
+}
+
+func TestDereferenceDestination(t *testing.T) {
+	for _, tc := range []struct {
+		update string
+		second bool
+	}{
+		{"*next() += 5", false},
+		{"p := next(); *p += 5", false},
+		{"_ = next(); *next() += 5", true},
+	} {
+		t.Run(tc.update, func(t *testing.T) {
+			g := branchTest(t, "go", "update_test.go", `package a
+import "testing"
+func TestUpdate(t *testing.T) {
+    a,b := 1,10
+    alias := &a
+    seen := false
+    next := func() *int {
+        if seen { return &b }
+        seen = true
+        return alias
+    }
+    `+tc.update+`
+    if a != 6 {t.Error(1)}
+    if b != 10 {t.Error(2)}
+}`)
+			if g.Incomplete() || len(g.Checks) != 2 {
+				t.Fatalf("checks %d, gaps %v", len(g.Checks), g.Reasons)
+			}
+			for i, c := range g.Checks {
+				if len(c.Operands) != 2 {
+					t.Fatalf("operands %v", c.Operands)
+				}
+				value := c.Operands[0]
+				want := []string{"1", "10"}[i]
+				if (i == 1) == tc.second {
+					if value.Kind != "expression" || len(value.Args) != 2 || value.Args[0].Raw != want || value.Args[1].Raw != "5" {
+						t.Errorf("wrong update on target %d: %+v", i, value)
+					}
+				} else if value.Raw != want {
+					t.Errorf("changed other target %d: %+v", i, value)
+				}
 			}
 		})
 	}
