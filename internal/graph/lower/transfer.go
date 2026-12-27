@@ -23,7 +23,7 @@ func (w *walker) exit(n syntax.Node) *graph.Value {
 	by := n.Attr(syntax.AttrForm)
 	switch by {
 	case byReturn:
-		w.leave(leaving{by: by, to: w.returnsFrom(n.Attr(syntax.AttrLeaves)), value: value}, n)
+		w.leave(leaving{by: by, to: w.frame.target, value: value}, n)
 	case byThrow:
 		w.throw(n, value, before)
 	default:
@@ -35,16 +35,6 @@ func (w *walker) exit(n syntax.Node) *graph.Value {
 		w.leave(leaving{by: by, to: to}, n)
 	}
 	return nil
-}
-
-// returnsFrom is the function that a return leaves. Some lambdas return from
-// the function around them.
-func (p place) returnsFrom(leaves string) *target {
-	f := p.frame
-	for leaves != "lambda" && f.up != nil && f.up.target != nil && f.function.Attr(syntax.AttrReturns) == "enclosing" {
-		f = f.up
-	}
-	return f.target
 }
 
 func (p place) jumpsTo(label, by string) *target {

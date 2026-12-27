@@ -648,14 +648,14 @@ kinds:
     cases:
       - when: [{of: {field: body}, kind: [statement_block]}]
         is: lambda
-        set: {returns: self, parameters_only: true, value: explicit, async: {has: {child: ["'async'"]}}}
+        set: {parameters_only: true, value: explicit, async: {has: {child: ["'async'"]}}}
         parts:
           parameters: {any: [{every: {field: parameter}, is: parameter, parts: {target: {item: true}}}, {field: parameters}]}
           result: {field: return_type}
           body: {field: body}
         ignores: {type_parameters: they only name types}
       - is: lambda
-        set: {returns: self, parameters_only: true, value: last, async: {has: {child: ["'async'"]}}}
+        set: {parameters_only: true, value: last, async: {has: {child: ["'async'"]}}}
         parts:
           parameters: {any: [{every: {field: parameter}, is: parameter, parts: {target: {item: true}}}, {field: parameters}]}
           result: {field: return_type}
@@ -663,12 +663,12 @@ kinds:
         ignores: {type_parameters: they only name types}
   function_expression:
     is: lambda
-    set: {returns: self, value: explicit, own_self: true, async: {has: {child: ["'async'"]}}}
+    set: {value: explicit, own_self: true, async: {has: {child: ["'async'"]}}}
     parts: {name: {field: name}, parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}
     ignores: {type_parameters: they only name types}
   generator_function:
     is: lambda
-    set: {returns: self, value: explicit, own_self: true, async: {has: {child: ["'async'"]}}, generator: true}
+    set: {value: explicit, own_self: true, async: {has: {child: ["'async'"]}}, generator: true}
     parts: {name: {field: name}, parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}
     ignores: {type_parameters: they only name types}
   assignment_expression: {is: binding, parts: {values: {field: right}, targets: {field: left}}}

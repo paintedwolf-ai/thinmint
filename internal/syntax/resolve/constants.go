@@ -125,7 +125,7 @@ func (q evaluation) constantOperator(n syntax.Node, busy map[syntax.Node]bool) (
 		}
 		c.At = n
 		return c, true
-	case op == syntax.OpConcat || op == syntax.OpAdd && len(operands) != 2:
+	case op == syntax.OpAdd && len(operands) != 2:
 		return q.joined(n, "", operands, busy)
 	case op == syntax.OpAdd || op == syntax.OpSub || op == syntax.OpMul:
 		return q.calculated(n, op, operands, busy)

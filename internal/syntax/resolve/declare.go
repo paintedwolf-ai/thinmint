@@ -37,7 +37,7 @@ func (w walker) binding(n syntax.Node, at place) {
 	}
 	for i, t := range targets {
 		d := &decl{from: n, typ: n.One(syntax.PartType)}
-		if len(values) == len(targets) && n.Attr(syntax.AttrOp) == "" && !n.Has(syntax.IsDelegated) {
+		if len(values) == len(targets) && n.Attr(syntax.AttrOp) == "" {
 			d.value = values[i]
 		} else if len(values) == 1 && len(targets) > 1 {
 			d.whole, d.nth = values[0], i+1

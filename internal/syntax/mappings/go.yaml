@@ -182,7 +182,7 @@ kinds:
       body: {field: body}
   func_literal:
     is: lambda
-    set: {returns: self, value: explicit}
+    set: {value: explicit}
     parts:
       parameters: {in: [{field: parameters}, {child: [parameter_declaration, variadic_parameter_declaration]}]}
       result:
