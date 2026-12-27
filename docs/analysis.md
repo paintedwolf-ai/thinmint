@@ -96,6 +96,8 @@ Each named path has one of three outcomes:
 - **Nothing to analyze.** A supported production file, a recognized configuration or import input, or a directory containing supported source can have no tests. Explicit empty targets are mentioned on stderr. Discovery uses [language rules](../internal/language/language.go), [framework lifecycle tables](../internal/frameworks/tables/lifecycle) and runner configuration.
 - **Not analyzed.** The path names a file outside the input set or a directory without supported source. It can also name an untracked, excluded, linked, missing, oversized or unreadable test, a submodule, or a file where syntax errors reach every test. The path and reason appear on stderr and in `run.unanalyzed_paths`.
 
+A literal NUL byte can cause the parser to read text inside a string as code. Thinmint leaves the entire source file unanalyzed, even if it also configures a runner. Other files remain available. Written escapes such as `\0` do not contain a NUL byte.
+
 Directories are checked for tracked source before filtering by change. With `--changed`, a source removed since the base also counts. An unrelated file inside a mixed repository does not affect its eligibility. Naming that file separately requests analysis of the file itself, even if another path contains tests.
 
 A path that neither exists nor is tracked, or that lies outside the repository, is an invalid request.
