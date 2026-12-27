@@ -909,15 +909,17 @@ func join(d *Draft) {
 
 // settle marks the opaque nodes that account for all of their source, and
 // reports whether d does. An escape states it for the nodes it makes.
-func settle(d *Draft) bool {
+func (size *treeSize) settle(d *Draft) bool {
 	all := d.Kind != Loss && len(d.Parts[PartUnread]) == 0 && (d.Kind != Opaque || d.whole != "") && (d.Kind != Literal || slices.Contains(d.Flags, IsComplete))
 	for _, children := range d.Parts {
 		for _, x := range children {
-			all = settle(x) && all
+			all = size.settle(x) && all
 		}
 	}
 	if d.Kind == Opaque && all {
 		d.Flags = append(d.Flags, IsComplete)
 	}
+	size.nodes++
+	size.attrs += uint(len(d.Flags)) + uint(len(d.Attrs))
 	return all
 }

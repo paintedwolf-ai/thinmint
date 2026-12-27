@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math"
 	"testing"
+	"unsafe"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
@@ -76,6 +77,46 @@ func TestNestedParseSharesAllowance(t *testing.T) {
 					}
 				} else if err != nil || b.bytes != limit-exact || outline(tree.Root()) != outline(want.Root()) {
 					t.Errorf("fit at %d of %d bytes: %v", limit, exact, err)
+				}
+			}
+		})
+	}
+}
+
+// The final reservation must cover each backing store, even when parts
+// of an expression are opaque or missing.
+func TestFinalArraysFitReservation(t *testing.T) {
+	t.Parallel()
+	for _, s := range language.Surfaces() {
+		if mappings[s.Name+".yaml"] == nil {
+			continue
+		}
+		t.Run(s.Name, func(t *testing.T) {
+			wrap := around[s.Name]
+			for _, expr := range []string{"f(a, g(2), true)", "missing(", "1"} {
+				src := []byte(wrap[0] + expr + wrap[1])
+				path := "x" + s.Extensions[0]
+				b := &parseBudget{bytes: arrayLimit}
+				tree, err := parse(path, s, src, b)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(tree.nodes) != cap(tree.nodes) || len(tree.edges) != cap(tree.edges) || len(tree.nodes) != len(tree.edges)+1 {
+					t.Fatalf("%s: inconsistent node/edge counts", expr)
+				}
+				total := arrayLimit - b.bytes
+				n := uintptr(cap(tree.nodes))*unsafe.Sizeof(record{}) + uintptr(cap(tree.edges))*unsafe.Sizeof(edge{}) + uintptr(cap(tree.attrs))*unsafe.Sizeof(attr{})
+				first, _, err := opened(s, string(src))
+				if err != nil {
+					t.Fatal(err)
+				}
+				first.parser.Close()
+				if total < arrayLimit-first.budget.bytes+n {
+					t.Fatalf("%s: tree outgrew its reservation", expr)
+				}
+				limited := &parseBudget{bytes: total - 1}
+				if got, err := parse(path, s, src, limited); got != nil || !errors.Is(err, ErrArrayLimit) {
+					t.Fatalf("%s: one byte short, tree=%t error=%v", expr, got != nil, err)
 				}
 			}
 		})
