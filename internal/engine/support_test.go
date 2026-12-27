@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -61,13 +62,34 @@ rules:
                 if 1 != 1 { t.Fatal() }
             }
 `
+	const webPair = `      - name: %[1]s_match
+        surface: %[1]s
+        expect: match
+        files:
+          error.test.%[1]s: |
+            import { test, expect } from 'vitest'
+            test('handler', () => {
+              try { throw new Error() } catch (err) { expect(true).toBeTruthy() }
+            })
+      - name: %[1]s_control
+        surface: %[1]s
+        expect: clear
+        files:
+          error.test.%[1]s: |
+            import { test, expect } from 'vitest'
+            test('outside', () => { expect(true).toBeTruthy() })
+`
+	web := ""
+	for _, surface := range []string{"js", "ts", "tsx"} {
+		web += fmt.Sprintf(webPair, surface)
+	}
 	for _, tc := range []struct{ name, examples, surface, failure string }{
 		{"pair", control, "", ""},
 		{"missing_control", "", "py", "missing_surface"},
 		{"unsupported_match", control + unsupported, "go", "unsupported_surface"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			plan, err := query.Compile([]query.Source{{Name: "handlers.yaml", Data: []byte(rule + tc.examples)}}, Registry())
+			plan, err := query.Compile([]query.Source{{Name: "handlers.yaml", Data: []byte(rule + web + tc.examples)}}, Registry())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -90,8 +112,14 @@ rules:
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(sup.Rules) != 1 || sup.Rules[0].Reasons["go"] == "" || sup.Rules[0].Reasons["py"] != "" {
-				t.Fatalf("expected only Python support: %+v", sup.Rules)
+			if len(sup.Rules) != 1 {
+				t.Fatalf("expected one rule: %+v", sup.Rules)
+			}
+			for _, surface := range []string{"go", "py", "js", "ts", "tsx", "rs"} {
+				want := surface != "go" && surface != "rs"
+				if reason := sup.Rules[0].Reasons[surface]; (reason == "") != want {
+					t.Errorf("%s: want support %v, exclusion %q", surface, want, reason)
+				}
 			}
 		})
 	}
