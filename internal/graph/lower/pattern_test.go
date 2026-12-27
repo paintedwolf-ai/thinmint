@@ -1,10 +1,27 @@
 package lower
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
+
+func TestLiteralListLeavesLaterPatternReachable(t *testing.T) {
+	digits := strings.Repeat("0,1,", 1500)
+	for _, prefix := range []string{"vec!", ""} {
+		for _, want := range []string{"1", "2"} {
+			src := "fn fixture(){ let _ = " + prefix + "[" + digits + "]; }\n" +
+				"#[test] fn verify(){ assert!(matches!(1, " + want + ")); assert!(false); }"
+			g := branchTest(t, "rs", "tests/case.rs", src)
+			last := lastPatternCheck(t, g)
+			on, known := g.OnModeledPath(last)
+			if !known || on != (want == "1") || src[last.Start:last.End] != "assert!(false)" {
+				t.Errorf("%s list, pattern %s: reached %t known %t at %+v", prefix, want, on, known, last.Span)
+			}
+		}
+	}
+}
 
 func TestPatternContinuation(t *testing.T) {
 	for _, tc := range []struct {
