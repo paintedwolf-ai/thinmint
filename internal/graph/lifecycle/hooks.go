@@ -191,7 +191,7 @@ func (d declared) hook() Hook {
 
 func (e *engine) hook(d declared, s *scope, in *inputs, gaps *[]Gap) Hook {
 	h := d.hook()
-	if at := d.row.Completion; at != nil && (len(d.body.parameters()) > *at || d.body.node.Tree().HasLoss()) {
+	if at := d.row.Completion; at != nil && (len(d.body.parameters()) > *at || d.body.node.One(syntax.PartUnread).Valid()) {
 		h.Result = ResultIgnored
 		*gaps = append(*gaps, Gap{At: d.decl, Reason: "a callback may control hook completion"})
 	}
@@ -272,12 +272,12 @@ func (d declared) openHook() bool {
 	}
 	for _, field := range d.unknown {
 		switch field {
-		case "through", "matched", "provides":
+		case "through", "matched", "provides", "completion_parameter":
 		default:
 			return d.open() != nil
 		}
 	}
-	return d.open("through", "matched", "provides") != nil
+	return d.open("through", "matched", "provides", "completion_parameter") != nil
 }
 
 // doubt says why it is not known whether or when a hook runs for the test.
