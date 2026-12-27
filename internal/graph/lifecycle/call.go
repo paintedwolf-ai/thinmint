@@ -58,7 +58,9 @@ func steps(n syntax.Node) []step {
 // callRoles reads the rows of a chain. It starts at the longest part that has a
 // row and takes each further part as a link. open is the first link without a
 // row.
-func (e *reader) callRoles(n syntax.Node) (roles []role, open syntax.Node) { return e.chainRoles(n, steps(n), 0) }
+func (e *reader) callRoles(n syntax.Node) (roles []role, open syntax.Node) {
+	return e.chainRoles(n, steps(n), 0)
+}
 
 // made gives the rows for calling a variable that holds what a chain yields, as
 // in const test = base.extend(options). It is lost if what the chain yields is
