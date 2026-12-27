@@ -79,7 +79,6 @@ type file struct {
 	assigned map[string][]*decl    // assignments to names, where assigning does not declare
 	blocked  map[string][]*decl    // functions of blocks, where a script gives them to the names around as well
 	members  map[string][]*decl    // assignments to members, by the member's name
-	globals  []*decl
 	classes  []syntax.Node
 
 	late     []func() // names whose owner is known only once the whole file is read

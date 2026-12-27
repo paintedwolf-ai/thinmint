@@ -216,6 +216,24 @@ namespace shop {
 }
 shop() //? shop
 
+=== static name on the class
+is: a.ts:2 function
+--- a.ts
+class Shop {
+  static cost() {}
+  cost() {}
+}
+Shop.cost() //? Shop.cost
+
+=== same name on an instance
+is: a.ts:3 function
+--- a.ts
+class Shop {
+  static cost() {}
+  cost() {}
+}
+new Shop().cost() //? new Shop().cost
+
 === namespace beside a class
 is: a.ts:5 function
 --- a.ts
