@@ -83,12 +83,21 @@ test('binding', () => {
   }
 });`,
 		}, path)
-		if len(g.Checks) != 1 || g.Checks[0].Line != 6 || len(g.Checks[0].Operands) != 1 {
-			t.Fatalf("%s: unexpected reachable checks %+v", ext, g.Checks)
+		reached := false
+		for _, path := range g.Paths {
+			for _, check := range path.Checks {
+				if check.Line != 6 || len(check.Operands) != 1 {
+					t.Fatalf("%s: unexpected reachable check %+v", ext, check)
+				}
+				v := check.Operands[0]
+				if !v.AlwaysTruthy() || v.TruthByConstruction() {
+					t.Errorf("%s: exported function truth %+v", ext, v)
+				}
+				reached = true
+			}
 		}
-		v := g.Checks[0].Operands[0]
-		if !v.AlwaysTruthy() || v.TruthByConstruction() {
-			t.Errorf("%s: exported function truth %+v", ext, v)
+		if !reached {
+			t.Errorf("%s: missing check of imported function", ext)
 		}
 	}
 }
