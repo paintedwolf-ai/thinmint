@@ -39,48 +39,40 @@ func (w *knowledge) referenceCollection(v *graph.Value) verdict {
 	return yes
 }
 
-// The literal itself or its enclosing element type can establish what
-// gets copied. An unresolved type is not evidence of shared storage.
-func (w *state) storageOf(n syntax.Node) storageKind {
+// The same type determines an array's extent and what a copy shares.
+func (w *state) layout(n syntax.Node) (storageKind, *extents) {
 	form := n.Attr(syntax.AttrForm)
 	if form == "record" {
-		return recordStorage
+		return recordStorage, nil
 	}
-	t := n.One(syntax.PartType)
-	if !t.Valid() {
-		if form != "" || len(w.rules.ValueCopies) == 0 {
-			return collectionStorage
+	if !n.One(syntax.PartType).Valid() && (form != "" || len(w.rules.ValueCopies) == 0) {
+		return collectionStorage, nil
+	}
+	t, pointer := resolve.CollectionShape(n, w.Identity)
+	record := recordStorage
+	if pointer {
+		record = collectionStorage
+	}
+	if t.Valid() {
+		switch t.Attr(syntax.AttrForm) {
+		case "array":
+			return record, w.lengthOf(t)
+		case "record":
+			return record, nil
+		case "list", "map":
+			return collectionStorage, nil
+		case "named":
+			id := w.Identity(t)
+			if id.Outcome == resolve.Definite && id.Decl.Valid() && id.Decl.Kind() == syntax.Class && id.Decl.Attr(syntax.AttrForm) == "class" {
+				return record, nil
+			}
 		}
-		t = w.enclosingElement(n)
 	}
-	t = w.unnamed(t)
-	if !t.Valid() {
-		return unknownStorage
+	// A type outside the tree might supply a fixed length.
+	if !pointer {
+		return unknownStorage, &extents{0, -1}
 	}
-	switch t.Attr(syntax.AttrForm) {
-	case "array", "record":
-		return recordStorage
-	case "list", "map", "pointer":
-		return collectionStorage
-	}
-	if name := t.One(syntax.PartName); name.Valid() {
-		id := w.Identity(name)
-		if id.Outcome == resolve.Definite && id.Decl.Valid() && id.Decl.Kind() == syntax.Class && id.Decl.Attr(syntax.AttrForm) == "class" {
-			return recordStorage
-		}
-	}
-	return unknownStorage
-}
-
-func (w *state) enclosingElement(n syntax.Node) syntax.Node {
-	p := n.Parent()
-	if p.Valid() && p.Kind() == syntax.Entry && p.One(syntax.PartValue) == n {
-		p = p.Parent()
-	}
-	if p.Valid() && p.Kind() == syntax.Collection {
-		return w.unnamed(p.One(syntax.PartType)).ElementType()
-	}
-	return syntax.Node{}
+	return collectionStorage, &extents{0, -1}
 }
 
 // madeOf is the class that a literal states, if it is in the tree.

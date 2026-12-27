@@ -61,68 +61,65 @@ func (q *asker) memberOf(of Identity, name string, r role, at syntax.Node) Ident
 	return q.placed(q.to.memberIn(of, name, r, at)).through(of, name).assuming(of.Assumed)
 }
 
-// shape is the type of a collection, which it states itself or leaves to the
-// collection around it. A named type gives what it stands for, if that is a
-// list or a map.
-func (q *asker) shape(n syntax.Node) syntax.Node {
-	if t := n.One(syntax.PartType); t.Valid() {
-		return q.underlying(t)
-	}
-	entry := n.Parent()
-	if entry.Kind() != syntax.Entry || entry.Parent().Kind() != syntax.Collection {
-		return syntax.Node{}
-	}
-	t := q.shape(entry.Parent())
+// CollectionShape follows the explicit or inherited type of a literal to
+// its underlying type. A pointer shares storage but still has the shape
+// of its target. Indirection belongs to this element, not its container.
+func CollectionShape(n syntax.Node, identity func(syntax.Node) Identity) (t syntax.Node, indirect bool) {
+	t = n.One(syntax.PartType)
 	if !t.Valid() {
-		return syntax.Node{}
+		entry := n.Parent()
+		if !entry.Valid() || entry.Kind() != syntax.Entry || !entry.Parent().Valid() || entry.Parent().Kind() != syntax.Collection {
+			return syntax.Node{}, false
+		}
+		outer, _ := CollectionShape(entry.Parent(), identity)
+		if !outer.Valid() {
+			return syntax.Node{}, false
+		}
+		if entry.One(syntax.PartKey) == n {
+			t = outer.One(syntax.PartArguments)
+		} else {
+			t = outer.ElementType()
+		}
 	}
-	if entry.One(syntax.PartKey) == n {
-		return q.underlying(t.One(syntax.PartArguments))
-	}
-	return q.underlying(t.ElementType())
-}
-
-func (q *asker) underlying(t syntax.Node) syntax.Node {
-	if !t.Valid() {
-		return t
-	}
+	seen := map[syntax.Node]bool{}
 	for range deepest {
-		if t.Attr(syntax.AttrForm) == "pointer" {
-			t = first(t.All(syntax.PartArguments))
+		if !t.Valid() {
+			return t, indirect
 		}
-		if !t.Valid() || t.Attr(syntax.AttrForm) != "named" {
-			return t
+		switch t.Attr(syntax.AttrForm) {
+		case "pointer":
+			indirect = true
+			t = t.One(syntax.PartArguments)
+		case "named":
+			if seen[t] {
+				return syntax.Node{}, indirect
+			}
+			seen[t] = true
+			id := identity(t)
+			if id.Outcome != Definite || !id.Decl.Valid() || id.Decl.Kind() != syntax.Class {
+				return t, indirect
+			}
+			under := id.Decl.One(syntax.PartUnderlying)
+			if !under.Valid() {
+				return t, indirect
+			}
+			t = under
+		default:
+			return t, indirect
 		}
-		id := q.identity(t)
-		if id.Outcome != Definite || id.Decl.Kind() != syntax.Class {
-			return t
-		}
-		under := id.Decl.One(syntax.PartUnderlying)
-		if !under.Valid() {
-			return t
-		}
-		t = under
 	}
-	return t
+	return syntax.Node{}, indirect
 }
 
 // recordType is what declares the fields of a collection: a class or the type
 // of a record. It is not Valid for anything else.
 func (q *asker) recordType(n syntax.Node) syntax.Node {
-	t := n.One(syntax.PartType)
-	if !t.Valid() {
-		entry := n.Parent()
-		if entry.Kind() != syntax.Entry || entry.Parent().Kind() != syntax.Collection || entry.One(syntax.PartKey) == n {
-			return syntax.Node{}
-		}
-		t = q.shape(entry.Parent()).ElementType()
-	}
-	if !t.Valid() || t.Attr(syntax.AttrForm) == "pointer" {
+	if !n.One(syntax.PartType).Valid() && n.Parent().Valid() && n.Parent().One(syntax.PartKey) == n {
 		return syntax.Node{}
 	}
-	t = q.underlying(t)
-	if !t.Valid() {
-		return t
+	t, pointer := CollectionShape(n, q.identity)
+	if !t.Valid() || pointer {
+		return syntax.Node{}
 	}
 	switch t.Attr(syntax.AttrForm) {
 	case "record":
