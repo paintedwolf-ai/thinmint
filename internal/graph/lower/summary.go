@@ -24,6 +24,7 @@ type summary struct {
 	never     bool    // it never completes, since a statement of it throws at its end
 	others    bool    // something besides its own statements may throw, or it may not end
 	defers    bool    // it holds code that runs when it ends
+	suspends  bool    // an await can interrupt the body
 	generates bool
 	several   bool               // multiple yield sites in this function
 	terminal  bool               // every yield ends its path
@@ -156,7 +157,7 @@ func (b *summarizer) read() {
 	b.out.thrown, b.out.never = thrown, leaves && ends(body)
 	// What is written in a member or an item is noted with the value that has it.
 	for _, w := range b.Touches(b.fn).Writes {
-		if !within(w.Scope, b.fn) {
+		if b.external(w.Scope) {
 			b.addWrite(b.summaries.binding(w))
 		}
 	}
@@ -199,15 +200,43 @@ func handoffs(n syntax.Node, tail bool) (count int, terminal bool) {
 	return count, terminal
 }
 
+// Child summaries already hold distinct bindings in encounter order. Share
+// an unfiltered first batch until an append needs separate storage.
+func (b *summarizer) inheritWrites(writes []*resolve.Binding) {
+	if len(writes) == 0 {
+		return
+	}
+	if len(b.out.writes) == 0 {
+		if !slices.ContainsFunc(writes, func(w *resolve.Binding) bool { return !b.external(w.Scope) }) {
+			b.out.writes = slices.Clip(writes)
+			return
+		}
+	} else if len(writes) == len(b.out.writes) && &writes[0] == &b.out.writes[0] {
+		return
+	}
+	for _, w := range writes {
+		if b.external(w.Scope) {
+			b.addWrite(w)
+		}
+	}
+}
+
+func (b *summarizer) external(scope syntax.Node) bool {
+	return scope.Tree() != b.fn.Tree() || !within(scope, b.fn)
+}
+
 // addWrite records a binding written by b.fn without duplicates. Call-time
 // lowering resolves each binding against active frames so inactive locals of
 // unrelated functions are skipped while live caller aliases are preserved.
 func (b *summarizer) addWrite(w *resolve.Binding) {
+	if b.seenWrites == nil {
+		b.seenWrites = make(map[*resolve.Binding]bool, len(b.out.writes)+1)
+		for _, prior := range b.out.writes {
+			b.seenWrites[prior] = true
+		}
+	}
 	if b.seenWrites[w] {
 		return
-	}
-	if b.seenWrites == nil {
-		b.seenWrites = map[*resolve.Binding]bool{}
 	}
 	b.seenWrites[w] = true
 	b.out.writes = append(b.out.writes, w)
@@ -266,6 +295,8 @@ func (b *summarizer) visit(n syntax.Node) {
 		b.out.others = true
 	case syntax.Defer:
 		b.out.defers, b.out.others = true, true
+	case syntax.Await:
+		b.out.suspends = true
 	case syntax.Yield:
 		b.out.generates = true
 	case syntax.Exit:
@@ -330,11 +361,7 @@ func (b *summarizer) call(n syntax.Node) {
 		if parent := n.Parent(); s.recovery == localRecovery && parent.Valid() && parent.Kind() == syntax.Defer {
 			b.out.recovery = localRecovery
 		}
-		for _, w := range s.writes {
-			if !within(w.Scope, b.fn) {
-				b.addWrite(w)
-			}
-		}
+		b.inheritWrites(s.writes)
 		if len(fns) > 1 || !complete {
 			b.possibly(func() { b.handed(s, fn, callee, n.All(syntax.PartArguments)) })
 		} else {

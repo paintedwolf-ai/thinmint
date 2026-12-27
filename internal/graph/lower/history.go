@@ -15,8 +15,9 @@ type told struct {
 // histories reads what happened on paths. Many paths share the point where two
 // others became one, so what happened there is read once.
 type histories struct {
-	read int
-	full bool
+	missed map[rejection]bool
+	read   int
+	full   bool
 }
 
 // of lists the events on root that occur on every merged branch, in order.
