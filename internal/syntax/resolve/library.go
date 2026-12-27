@@ -62,7 +62,7 @@ func (p *Program) indexLibraries() {
 			continue
 		}
 		m.library[f] = PossibleLibrary
-		if e.certain && len(f.tree.Losses()) == 0 {
+		if e.certain && !f.tree.HasLoss() {
 			m.library[f] = DefiniteLibrary
 		}
 		for _, child := range children[f] {

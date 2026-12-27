@@ -158,7 +158,7 @@ func (b *builder[T]) add(d *Draft, parent T, part uint8) error {
 		return fmt.Errorf("syntax tree exceeds its record width")
 	}
 	if d.Kind == Loss {
-		b.tree.hasLoss = true
+		b.tree.losses++
 	}
 	at := T(len(b.nodes))
 	r := record[T]{
