@@ -210,7 +210,9 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 			}
 			alt := proof.first
 			if proof.second.Kind != "" {
-				f.Witness = &Witness{Type: "observation_trace", Value: trace + "; " + proof.pair(), Cause: v.kind, CallName: callName, Assumptions: "Both possibilities satisfy the modeled checks and uses. At least one differs from the result."}
+				f.Witness = proof.witness()
+				f.Witness.Value += "; " + trace
+				f.Witness.Cause, f.Witness.CallName = v.kind, callName
 				break
 			}
 			rejKind, groundSpan := rejectingKindForConstraintObservation(a.fileTests, v, alt)

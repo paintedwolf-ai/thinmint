@@ -390,7 +390,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 							if ex.WitnessType != "" && f.Witness.Type != ex.WitnessType {
 								witnessOK = false
 							}
-							if ex.WitnessValue != nil && f.Witness.Value != *ex.WitnessValue {
+							if ex.WitnessValue != nil && (f.Witness.Type == "observation_pair" || f.Witness.Value != *ex.WitnessValue) {
 								witnessOK = false
 							}
 						}
@@ -403,7 +403,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				if !matchedEvidence {
 					var gotDesc, alternatives []string
 					for _, f := range findings {
-						if f.Witness != nil && f.Witness.Validated {
+						if f.Witness != nil && f.Witness.Validated && f.Witness.Type != "observation_pair" {
 							alternatives = append(alternatives, f.Witness.ValidatedValue)
 						}
 						w := " witness=<nil>"

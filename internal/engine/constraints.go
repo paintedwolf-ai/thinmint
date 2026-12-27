@@ -658,7 +658,7 @@ func replayConstraintObservation(a *arena, v *constraintObservation) (admitted, 
 	if !ok {
 		return admitted{}, replayGap{reason: "no other result is confirmed to pass every check"}, false
 	}
-	if ans.second.Kind == "collection" {
+	if ans.lengthsOnly {
 		if n, m := ans.lengths(); n == m {
 			return admitted{}, replayGap{reason: "only the number of elements is known"}, false
 		}

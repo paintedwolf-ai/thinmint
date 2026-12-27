@@ -20,7 +20,11 @@ See [adapter boundaries](observation-adapters.md) for type, presence and project
 
 [T703](../rules/shape.yaml) considers production results checked only for presence, type or size. For example, checking that a result is a dictionary and that its name entry is a string leaves the name open. Checking the actual name rules out this finding. These checks may be enough when the contract covers only availability or shape.
 
-T703 needs a replacement value that every check accepts. For example, in Python a Boolean satisfies an `isinstance` check for `int`, but an integer fails one for `float`. An operation outside a check that receives the result, or may receive it, can also reject a value. An index is one example. The finding is then withheld, and the run warns with the rule and the line of that operation, as in `T703 withheld:`.
+T703 needs evidence that the modeled checks and other uses admit different values. A known return must differ from the replacement. For an unresolved return the analyzer must demonstrate two distinct possibilities. A size check of zero on a string or list alone cannot show different contents.
+
+A single replacement appears in an `observation_trace`. For an `observation_pair`, the JSON field `validated_value` encodes two entries with `type` and `value`. Both pass, so the recommendation leaves the choice of which to reject to the reviewer. If the element kind is unknown, the pair can show different lengths without claiming specific contents. Sequence examples use the scalar kinds in the returned values and do not check declarations.
+
+Checks can rule out candidates in different ways. For example, in Python a Boolean satisfies an `isinstance` check for `int`, but an integer fails one for `float`. An operation outside a check that receives the result, or may receive it, can also reject a value. An index is one example. The finding is then withheld, and the run warns with the rule and the line of that operation, as in `T703 withheld:`.
 
 With `--changed REV`, [T654](../rules/lost.yaml) queries `change.losses`. Each loss connects a prior equality to the list of revised observations. For example, replacing equality to `"ab"` with a requirement of two characters admits `"xb"`. thinmint verifies the original and a distinct candidate against **every** revised check. The old equality must reject the candidate. The JSON witness carries the candidate.
 
