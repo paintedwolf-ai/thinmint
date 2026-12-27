@@ -681,7 +681,8 @@ func (e Extent) String() string {
 type CheckCoverage uint8
 
 const (
-	OpenChecks CheckCoverage = iota
+	NoCallback CheckCoverage = iota
+	OpenChecks
 	KnownSites
 	KnownChecks
 )
@@ -832,7 +833,7 @@ func (u *Unknown) CheckCoverage() CheckCoverage {
 	if u.Extent > VariableExtent || u.reachesSubject() {
 		return OpenChecks
 	}
-	if u.CallbackAt != nil {
+	if u.Callback != NoCallback {
 		return u.Callback
 	}
 	return KnownChecks
@@ -841,7 +842,7 @@ func (u *Unknown) CheckCoverage() CheckCoverage {
 // HiddenCheck asks about execution on a path, even at a known site.
 // A passed callback can check its arguments without reading captured data.
 func (u *Unknown) HiddenCheck() (*Operation, bool) {
-	if u.CallbackAt != nil {
+	if u.Callback != NoCallback {
 		return u.CallbackAt, true
 	}
 	return u.Call, u.reachesSubject()

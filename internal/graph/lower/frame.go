@@ -338,7 +338,11 @@ func (w *walker) mayRun(c *closure, op *graph.Operation) {
 	u := unknown{reason: "a function that other code may run", at: c.node, extent: graph.CallExtent, mayCheck: true}
 	u.reach = w.seenBy(c)
 	u.callbackAt = op
-	if s.sole != graph.OpenChecks && !s.hides && !s.open && c.check != nil && w.test.CheckOrder(c.check) >= 0 &&
+	// A reference held only inside another local value is not an escape.
+	if op != nil || c.escaped {
+		u.callback = graph.OpenChecks
+	}
+	if s.sole >= graph.KnownSites && !s.hides && !s.open && c.check != nil && w.test.CheckOrder(c.check) >= 0 &&
 		c.check.Span == spanOf(c.node.One(syntax.PartBody)) {
 		u.callback = s.sole
 	}
