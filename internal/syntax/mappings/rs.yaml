@@ -107,7 +107,7 @@ kinds:
       - {when: [{has: {child: [identifier], where: [{word: [cfg]}]}}], field: arguments, ignores: {identifier: the kind says it}}
       - {when: [{has: {child: [identifier], where: [{word: [cfg_attr]}]}}], escape: rust_token_tree}
       - {when: [{has: {field: arguments}}], is: annotation, set: {target: declaration}, parts: {value: {is: call, set: {form: macro}, parts: {callee: {any: [{every: {child: [identifier]}, is: name, set: {text: {from: {item: true}, decode: rust_name}, space: macro}}, {child: [path]}]}, arguments: {field: arguments}}}}}
-      - {when: [{has: {field: value}}], is: annotation, set: {target: declaration}, parts: {value: {is: call, set: {form: macro}, parts: {callee: {any: [{every: {child: [identifier]}, is: name, set: {text: {from: {item: true}, decode: rust_name}, space: macro}}, {child: [path]}]}, arguments: {field: value, as: argument}}}}}
+      - {when: [{has: {field: value}}], is: annotation, set: {target: declaration}, parts: {value: {is: call, set: {form: macro}, parts: {callee: {any: [{every: {child: [identifier]}, is: name, set: {text: {from: {item: true}, decode: rust_name}, space: macro}}, {child: [path]}]}, arguments: {every: {field: value}, is: argument, set: {label: "="}, parts: {value: {item: true}}}}}}}
       - {is: annotation, set: {target: declaration}, parts: {value: {any: [{every: {child: [identifier]}, is: name, set: {text: {from: {item: true}, decode: rust_name}, space: macro}}, {child: [path]}]}}}
 
   # Macros
