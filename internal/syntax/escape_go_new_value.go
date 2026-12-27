@@ -17,7 +17,6 @@ func goNewValue(c *converter, it item, rest *rule) []*Draft {
 				for _, k := range it.kids {
 					k.node.read = true
 				}
-				c.root = again.node
 				return c.convert(again)
 			}
 		}

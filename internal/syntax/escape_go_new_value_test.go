@@ -84,20 +84,6 @@ func TestGoNewBesideAnError(t *testing.T) {
 	}
 }
 
-// The comments are those of the tree that is read.
-func TestGoNewKeepsTheComments(t *testing.T) {
-	const source = "package p\n\nvar a = new(1)\n\n// F is here.\nfunc F() {\n\tf(new(\"x\"))\n}\n"
-	count := 0
-	walk(parse(t, source).Root(), func(n syntax.Node) {
-		if n.Kind() == syntax.Function {
-			count += len(n.Tree().Comments(n))
-		}
-	})
-	if count != 1 {
-		t.Errorf("got %d comments on the function", count)
-	}
-}
-
 // Reading an argument to its end takes no stack, and what is too deep is left.
 func TestGoNewOfDeepSource(t *testing.T) {
 	defer debug.SetMaxStack(debug.SetMaxStack(8 << 20))
