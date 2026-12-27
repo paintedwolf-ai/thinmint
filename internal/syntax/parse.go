@@ -63,7 +63,6 @@ func (m *mapping) parse(path string, s *language.Surface, src []byte, budget *pa
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	c.root = root.node
 	out := c.convert(root)
 	if budget.refused {
 		return nil, ErrArrayLimit
@@ -78,23 +77,5 @@ func (m *mapping) parse(path string, s *language.Surface, src []byte, budget *pa
 	if !size.reserve(budget) {
 		return nil, ErrArrayLimit
 	}
-	t, err := size.build(path, s, string(src), out[0])
-	if err != nil {
-		return nil, err
-	}
-	t.comments = c.comments(c.root)
-	return t, nil
-}
-
-// comments returns the trivia that can stand anywhere, in source order.
-func (c *converter) comments(root *node) []Span {
-	var out []Span
-	comment := false
-	for n := root; n != nil; n = n.after(root, !comment) {
-		r := c.kinds[kindName(n)]
-		if comment = n.IsExtra() && r != nil && r.Transparent == "none"; comment {
-			out = append(out, n.span())
-		}
-	}
-	return out
+	return size.build(path, s, string(src), out[0])
 }
