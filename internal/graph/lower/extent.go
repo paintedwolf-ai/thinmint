@@ -7,8 +7,50 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
+// Evaluate the receiver and actual arguments at the call site, including
+// unclaimed options. A row's operands are projections, not an evaluation plan.
+func (r *reading) prepareCallback(s checks.Step) {
+	r.receiver(s.At)
+	for _, a := range s.At.All(syntax.PartArguments) {
+		if !r.now.live() {
+			return
+		}
+		n := a.One(syntax.PartValue)
+		if _, done := r.values[n]; done {
+			continue
+		}
+		v := r.valueOf(n)
+		if n.Kind() != syntax.Collection || !r.now.live() {
+			continue
+		}
+		entries := n.All(syntax.PartEntries)
+		var parts []part
+		if v != nil && v.Kind == collectionKind && len(v.Args) == len(entries) {
+			parts, _ = r.walker.parts(v)
+		}
+		// Missing values must not cause a second evaluation of the entry.
+		for i, e := range entries {
+			key := e.One(syntax.PartValue)
+			if key.Valid() {
+				var value *graph.Value
+				if parts != nil {
+					value = parts[i].value
+				}
+				r.values[key] = value
+			}
+		}
+	}
+}
+
 // extent runs the subject of a check, and judges how it ends.
 func (r *reading) extent(s checks.Step, exposesResult bool, run func()) *graph.Value {
+	if s.Row.OpenCompletion {
+		r.prepareCallback(s)
+		if !r.now.live() {
+			return nil
+		}
+		return r.openCallback(s, r.operands(s.At, s.Operands), run)
+	}
 	operands := r.operands(s.At, s.Operands)
 	base := r.fork()
 	if s.Row.Effect == "protects" {
@@ -52,6 +94,28 @@ func (r *reading) extent(s checks.Step, exposesResult bool, run func()) *graph.V
 	c.Fatal = failing(s.Row)
 	r.record(c)
 	return nil
+}
+
+// A wrapper can retry or keep a failure inside its callback.
+// Neither the callback's exits nor its result settle the caller.
+func (r *reading) openCallback(s checks.Step, operands []*graph.Value, run func()) *graph.Value {
+	callback := r.values[s.Subject.Node]
+	caller := r.now.uncertainContinuation()
+	base := r.fork()
+	r.now = r.now.uncertainContinuation()
+	out := r.watch(s.At, func() { r.sometimes(run) })
+	ended := []flow{caller, r.now}
+	for _, l := range out {
+		switch l.by {
+		case byThrow, byFailure:
+			ended = append(ended, r.catchWith(l, yes, caught{contained: true}))
+		default:
+			r.out = append(r.out, l)
+		}
+	}
+	r.now = r.join(base, ended...)
+	r.result = r.opened(s, callback, operands)
+	return r.result
 }
 
 // answersFor says that a check asks how each call in a region ends: the region is

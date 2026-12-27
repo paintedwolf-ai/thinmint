@@ -35,7 +35,7 @@ func (r *reading) steps(n syntax.Node, e checks.Expression) *graph.Value {
 			s.Unknown = append(slices.Clone(s.Unknown), "chain")
 		}
 		made[i] = r.step(s)
-		if made[i] != nil && s.At != n {
+		if s.At != n && (made[i] != nil || i+1 < len(e.Steps) && e.Steps[i+1].Row.OpenCompletion) {
 			r.values[s.At] = made[i]
 		}
 	}
@@ -145,7 +145,7 @@ func (r *reading) step(s checks.Step) *graph.Value {
 		parent := s.At.Parent().Kind()
 		exposesResult := parent != syntax.Block && parent != syntax.Resource
 		v := r.extent(s, exposesResult, func() { r.result = r.subject(s.Subject) })
-		if open(s) {
+		if !s.Row.OpenCompletion && open(s) {
 			return r.opened(s, r.result, nil)
 		}
 		return v
