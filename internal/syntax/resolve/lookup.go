@@ -324,9 +324,6 @@ func (f *file) before(d *decl, use, s syntax.Node) bool {
 		if f.rules.ScopeAssignment == language.Declares {
 			return d.node.Span().Start <= at
 		}
-		if f.rules.ScopeHoists.Itself {
-			return d.node.Span().End <= at
-		}
 		return declared.End <= at
 	}
 	return true

@@ -14,7 +14,6 @@ rules:
   scope.members: qualified
   scope.files: file
   scope.spaces: [method, type, macro]
-  scope.implicit: []
   scope.table: {}
   import.path: {by: module, suffixes: [.rs, /mod.rs], stated: path}
   import.binds: last

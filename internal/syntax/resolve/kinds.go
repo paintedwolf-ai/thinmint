@@ -3,7 +3,6 @@ package resolve
 import (
 	"slices"
 
-	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
@@ -170,10 +169,8 @@ func (k kinds) ofCall(f *file, n syntax.Node) []string {
 		// A call of a built-in type makes a value of it, also where a class is not
 		// made by a call, as with int64(x) in Go.
 		return f.rules.ValueTypes[id.FullName()]
-	case id.runs():
-		if !id.Decl.Has(syntax.IsAsync) || f.rules.CallAsync == language.Inline {
-			return k.ofType(resultOf(id.Decl, 0))
-		}
+	case id.runs() && !id.Decl.Has(syntax.IsAsync):
+		return k.ofType(resultOf(id.Decl, 0))
 	}
 	return nil
 }

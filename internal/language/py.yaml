@@ -10,7 +10,6 @@ rules:
   scope.members: qualified
   scope.files: file
   scope.spaces: []
-  scope.implicit: []
   scope.table: {file: [globals], around: [locals, vars], runs: [exec]}
   scope.defaults: around
   scope.receiver: refers
