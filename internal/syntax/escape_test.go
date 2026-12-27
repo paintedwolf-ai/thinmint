@@ -14,7 +14,7 @@ func readWith(t *testing.T, file string, left int, source string) *Draft {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &converter{mapping: m, source: []byte(source), left: &left, parser: ts.NewParser()}
+	c := &converter{mapping: m, source: []byte(source), budget: &parseBudget{work: left, bytes: arrayLimit}, parser: ts.NewParser()}
 	defer c.parser.Close()
 	if err := c.parser.SetLanguage(m.grammar.language); err != nil {
 		t.Fatal(err)
