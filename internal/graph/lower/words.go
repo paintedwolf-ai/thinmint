@@ -27,7 +27,7 @@ var built = map[string][]string{
 	"failure": nil, "runtime_failure": nil, "throws": nil, "evaluated": {"run", "verified", "compile"},
 	"returns": {"chain", "subject", "failure", "matched", "nothing", "passed", "difference", "result", "given", "holder", "record"},
 
-	"replaces": nil, "during": {"block", "test", "open"}, "ends": nil, "gives": nil, "once": nil, "raises": nil,
+	"replaces": nil, "during": {"block", "test", "open"}, "ends": nil, "gives": nil, "once": nil,
 	"original": {"called", "not_called"}, "sets": nil, "clears": nil,
 
 	// The reader has followed these, and its steps say what came of them.

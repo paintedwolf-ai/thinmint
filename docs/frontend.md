@@ -1479,9 +1479,8 @@ change. Every call records the binding its callee was read from.
 | `during` | `block`: the resource, decorated function or class. On a link of a chain that a resource gave, it is the block of that resource. `test`: until the runner restores it. `provider`: as long as the value it is called on. That is until the test ends if a fixture makes the value for each test, and otherwise the end is unknown. `until`: a link or call that ends it, such as `stop`, `undo` or `mockRestore`. `open`: until one of these happens. |
 | `ends` | on the row that ends it: `this` or `all` |
 | `original` | `called`, `not_called`, or `by` an operand: the double calls the original if that function does |
-| `sets` | on a row that configures a double: `value`, `implementation`, `failure`, `results`: one for each call, in order, `original`: a call runs what is replaced, or `binding`: the replaced name holds the value itself, and is no double unless the value is one. The operand `result` is what is set. What a call after the last of the `results` does is unknown. |
+| `sets` | on a row that configures a double: `value`, `implementation`, `failure`, `results`: a sequence of answers, `original`: a call runs what is replaced, or `binding`: the replaced name holds the value itself, and is no double unless the value is one. The operand `result` is what is set. For `results`, the next answer and exhaustion are unknown. Control flow after the call or observation of its deferred result is uncertain, including inside a handler. |
 | `once` | beside `sets`: it holds for one call. Several in a row are used in order. |
-| `raises` | beside `sets: results`: a failure among them is raised. Without it, it is a value like the others. |
 | `clears` | the calls made before it no longer count. A reset that also takes away what the double was given has `sets` as well, without an operand `result`. If the reset may not run, the count is unknown |
 | `settles` | beside `sets`, or on the row that makes the double: `value` or `failure`. A call gives a promise that is already settled that way, and only an await gives the value or the failure. |
 
