@@ -487,12 +487,11 @@ func acceptsLiteral(c *graph.Check, value *graph.Value) query.Truth {
 		if _, ok := scalarInput(want); !ok {
 			return query.Unknown
 		}
-		// A default number and a distinct integer category can have
-		// the same normalized spelling. Unmarked values prove neither.
-		if candidate.Kind != predicate.want.Kind || value.DefaultNumber && want.IntegerLiteral || value.IntegerLiteral && want.DefaultNumber {
+		category := sameNumberCategory(value, want)
+		if candidate.Kind != predicate.want.Kind || category == query.False {
 			return truth(predicate.op == "not_equal")
 		}
-		if value.DefaultNumber != want.DefaultNumber {
+		if category == query.Unknown {
 			return query.Unknown
 		}
 	}

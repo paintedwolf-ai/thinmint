@@ -18,7 +18,7 @@ rules:
             all:
             - fact: [check_operator, c, equal]
             - call: [slice.literals, c.slice]
-            - fact: [same_value, c.subject, c.expected]
+            - fact: [matching_literals, c]
             - exists:
                 from: item.arguments
                 as: input

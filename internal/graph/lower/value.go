@@ -164,7 +164,7 @@ func (w *walker) simple(n syntax.Node) *graph.Value {
 	case syntax.Name:
 		return w.fromModule(n, w.read(n))
 	case syntax.Literal:
-		return w.literal(n, n.Literal())
+		return w.writtenLiteral(n)
 	case syntax.Template:
 		return w.expression(n, "interpolate", w.all(n.All(syntax.PartParts))...)
 	case syntax.Collection:

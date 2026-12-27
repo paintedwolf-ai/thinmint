@@ -75,5 +75,5 @@ func runtimeTag(s *checks.Step, subject *graph.Value, operands []*graph.Value) b
 	if op := subject.Origin; op != nil && len(op.Results) > 0 && op.Results[0] == subject {
 		subject = op.Returned
 	}
-	return subject != nil && subject.DefaultNumber
+	return subject != nil && subject.NumberKind == graph.DefaultNumber
 }

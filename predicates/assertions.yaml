@@ -58,7 +58,7 @@ predicates:
     - fact: [literal, c.subject]
     - fact: [literal, c.expected]
     - fact: [direct_operands, c]
-    - fact: [same_value, c.subject, c.expected]
+    - fact: [matching_literals, c]
 # check.positive_constant(c): Check passes unconditionally from its operand
 # structure (always_true constant, always-truthy subject, empty text affix,
 # or boolean constant matching polarity). Returns Unknown when an operand is
