@@ -583,7 +583,7 @@ func (c call) operationSite() *graph.Operation {
 
 func (c call) start(op *graph.Operation) *graph.Value {
 	c.test.Operations = append(c.test.Operations, op)
-	if c.now.live() {
+	if c.live() {
 		c.region.Operations = append(c.region.Operations, op)
 	}
 	v := c.derived(c.at, "call", c.values()...)

@@ -1,6 +1,10 @@
 package lower
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+)
 
 func TestFailurePolarity(t *testing.T) {
 	for _, ext := range []string{"js", "ts", "tsx"} {
@@ -36,11 +40,13 @@ func TestNegatedFailureScope(t *testing.T) {
 function read(n) { if (n < 0) throw new TypeError(); return n }
 function store(n) { if (n > 9) throw new RangeError(); return n }
 test('save', () => { expect(() => store(read(process.env.N))).not.`+matcher+` })`)
-		if len(g.Checks) != 1 || g.IsBroadFailure(g.Checks[0]) {
+		if len(g.Checks) != 1 || g.Checks[0].IsRootFailure() {
 			t.Fatalf("%s: expected a single check rejecting a failure", matcher)
 		}
-		if site, _ := g.CompetingFailure(g.Checks[0]); site != nil {
-			t.Errorf("%s: unrelated throw was credited as evidence", matcher)
+		for _, op := range g.Operations {
+			if ok, known := graph.OperationCompatibleFailure(op, g.Checks[0]); known && ok {
+				t.Errorf("%s: %s credited as a compatible failure", matcher, op.Name)
+			}
 		}
 	}
 }
