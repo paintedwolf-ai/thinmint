@@ -93,3 +93,55 @@ edition = "2021"`,
 		t.Errorf("missing mirrored formula in %s", key)
 	}
 }
+
+func TestMirrorComparisonSemantics(t *testing.T) {
+	files := map[string]string{
+		"prod.py": "def calc(x): return x*3+1",
+		"test_prod.py": `import unittest
+from prod import calc
+class Math(unittest.TestCase):
+    def test_reference(self):
+        x = 2000
+        self.assertIs(calc(x), x*3+1)`,
+		"prod.go": "package p; func calc(x int) int { return x*3+1 }",
+		"prod_test.go": `package p
+import ("testing"; "github.com/stretchr/testify/assert")
+func TestReference(t *testing.T) { x := 2; assert.Same(t, calc(x), x*3+1) }`,
+	}
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		files["prod"+ext+"."+ext] = `export function calc(x) { return x*3+1 }
+export function big(x) { return x*3n+1n }
+export function mixed(x) { return x*3+1n }
+export function pair(x) { return [x*3+1] }
+export function echo(x) { return x+'!' }`
+		files["prod.test."+ext] = `import {test, expect} from 'vitest'
+import {calc, big, mixed, pair, echo} from './prod` + ext + `'
+test('reverse', () => { const x=2; expect(x*3+1).toBe(calc(x)) })
+test('big', () => { const x=2n; expect(big(x)).toBe(x*3n+1n) })
+test('text', () => { const x='ok'; expect(echo(x)).toBe(x+'!') })
+test('different', () => { const x=2; expect(calc(x)).toBe(x+5) })
+test('reference', () => { const x=2; expect(pair(x)).toBe([x*3+1]) })
+test('negative', () => { const x=2; expect(calc(x)).not.toBe(x*3+1) })
+test('weaker', () => { const x=2; expect(calc(x)).toBeLessThanOrEqual(x*3+1) })
+test('other domain', () => { expect(calc(2)).toBe(2n*3n+1n) })
+test('mixed input', () => { const x=2n; expect(calc(x)).toBe(x*3+1) })
+test('mixed output', () => { const x=2; expect(mixed(x)).toBe(x*3+1n) })
+test('mixed strict', () => { const x=2; expect(big(x)).toStrictEqual(x*3n+1n) })`
+	}
+	stageFixture(t, nil, files)
+	r := scanCurrent(t, engine.Options{Rules: []string{"T606"}, Workers: 1, Diagnostics: true})
+	requireSingleChecks(t, r, map[string]int{"go": 1, "py": 1, "js": 11, "ts": 11, "tsx": 11})
+	got := map[string][]string{}
+	for _, g := range r.Groups {
+		got[g.Language] = append(got[g.Language], g.Test)
+	}
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		slices.Sort(got[ext])
+		if !slices.Equal(got[ext], []string{"big", "reverse", "text"}) {
+			t.Errorf("%s: mirrored %v", ext, got[ext])
+		}
+	}
+	if len(got) != 3 {
+		t.Errorf("unexpected reference mirror %v", got)
+	}
+}

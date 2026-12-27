@@ -28,7 +28,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 
 ## Operand choices
 
-- `CheckVariant(always_true, negated)`
+- `CheckVariant(always_true, negated, same_value)`
 - `ExitKind(return, throw, fail, skip, break, continue)`
 - `ObservationKind(execution, presence, type, cardinality, membership, projection, equality, relationship, effect)`
 - `OperatorKind(equal, not_equal, identity, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert)`
@@ -54,7 +54,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `calls_resolved(Test)` — Every call the test makes, and every call inside those, is resolved, so none can hide a check. (unknown when: any call is unresolved or only partly resolved, or a construct or declaration that can hide a call is opaque)
 - `check_kind(Check, ObservationKind)` — Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect). (unknown when: check is an unmodeled condition) [shown on: py]
 - `check_operator(Check, OperatorKind)` — Check uses the named fine-grained operator (equal, not_equal, identity, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert). (unknown when: check is an unmodeled condition and the requested operator is not inert) [shown on: go, js, py, rs, ts, tsx]
-- `check_variant(Check, CheckVariant)` — Check carries the named static variant (always_true, negated). (unknown when: never) [shown on: go, js, py, ts, tsx]
+- `check_variant(Check, CheckVariant)` — Check carries the named variant (always_true, negated, same_value). SameValue identifies the comparison without proving its outcome. (unknown when: never) [shown on: go, js, py, ts, tsx]
 - `checks_nothing_on(Test, Path)` — No check runs on the control-flow path. (unknown when: the path is unknown or merged, or an unknown call on it gets a value that a check could be about) [shown on: go, js, py, rs, ts, tsx]
 - `collection(Value)` — Value is a lowered collection, array, or map literal expression. (unknown when: the value is marked unknown) [shown on: go, js, py, ts, tsx]
 - `compatible_failure(Operation, Check)` — Operation can fail in a way compatible with the expected-failure check contract. (unknown when: typed failure contract or callee failure exits are unresolved) [shown on: go, py, rs]
@@ -100,7 +100,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `quantifier_kind(Value, QuantifierKind)` — Value is a universal or existential quantifier expression (all or any). (unknown when: value is unknown) [shown on: go, py]
 - `region_contains(Region, Region)` — First region is a strict ancestor of the second region. (unknown when: never)
 - `region_kind(Region, RegionKind)` — Region has the named structural kind (body, branch, loop, handler, cleanup, expected_failure, detached, uninvoked). (unknown when: a branch on what a recovered failure gives may run without one, or nothing says whether a function runs) [shown on: go, py, rs]
-- `returned_expression(Operation, Value)` — Value matches the expression returned by the operation's summarized body. (unknown when: operation summary is unavailable) [shown on: go, py, rs]
+- `returned_expression(Operation, Value)` — Value matches the expression returned by the operation's summarized body. (unknown when: the summary or scalar expression is incomplete, unmodeled or mixes incompatible numeric categories in arithmetic) [shown on: go, js, py, rs, ts, tsx]
 - `root_failure(Check)` — Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint. (unknown when: exception type argument binding is unresolved) [shown on: go, py, rs]
 - `same(T, T)` — Two graph nodes have identical canonical identity. (unknown when: one is what the other's place held before code that may have changed it) [shown on: go, js, py, rs, ts, tsx]
 - `same_binding(Check)` — Both operands of a binary check are names bound to the same declaration. (unknown when: the operands are incomplete, the source pair is unavailable or either name lacks a binding) [shown on: go, py, rs]
