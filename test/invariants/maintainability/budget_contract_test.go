@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -336,7 +337,11 @@ exceptions:
 	}
 	cmd := exec.Command("go", "test", "-count=1", "./test/invariants/maintainability", "-run", "^TestStructuralBudgets$")
 	cmd.Dir = checkoutRoot
-	cmd.Env = append(os.Environ(),
+	// The fixture has its own history and must never write the caller's report.
+	env := slices.DeleteFunc(cmd.Environ(), func(entry string) bool {
+		return strings.HasPrefix(entry, "THINMINT_BUDGET_")
+	})
+	cmd.Env = append(env,
 		"THINMINT_BUDGET_ROOT="+dir,
 		"THINMINT_BUDGET_BASE="+baseSHA,
 		"THINMINT_BUDGET_ENFORCE=1",
