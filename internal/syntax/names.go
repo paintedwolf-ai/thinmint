@@ -164,6 +164,7 @@ const (
 	IsFalls        Flag = "falls"
 	IsOptional     Flag = "optional"
 	IsClosed       Flag = "closed"
+	IsErased       Flag = "erased"
 	IsInclusive    Flag = "inclusive"
 	IsOwnSelf      Flag = "own_self"
 	IsReexport     Flag = "reexport"
