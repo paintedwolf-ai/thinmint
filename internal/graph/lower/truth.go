@@ -29,7 +29,7 @@ func (w *state) declarationTruth(n syntax.Node, converts bool) graph.TruthOrigin
 	if !converts {
 		return graph.NoTruth
 	}
-	if local, _ := w.TestCode(n); local {
+	if local, known := w.TestCode(n); known && local {
 		return graph.ConstructedTruth
 	}
 	return graph.CurrentTruth
