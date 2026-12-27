@@ -500,8 +500,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			return truth(v.Extent == want)
 		case "unknown_hides_check":
-			_, hidden := v.HiddenCheck()
-			return truth(hidden)
+			return truth(v.CheckCoverage() != graph.KnownChecks)
 		case "unknown_reaches":
 			return a.unknownReaches(v, other.(*graph.Value))
 		}

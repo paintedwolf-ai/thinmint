@@ -531,10 +531,13 @@ closure is a call and a body, so its checks count.
 
 A callback passed to an opaque operation can check an argument without
 capturing a value. Known sites remain in `test.checks`, but the callback can
-hide more checks. The test and any loop containing that call have open check
-sets. Whether those checks run stays open in `path.checks` on paths through
-`CallbackAt`. The callable itself adds no captured subject to `Reach`. The
-result of the operation has its own uncertainty at the call site.
+hide more checks. A direct invocation can already account for the only
+check site in a simple callback. Even then, `complete: test` stays unknown
+when the callback could check a different argument. An assertion of an
+immutable boolean literal has no such dependency. Whether the callback runs
+again stays open on paths and loops through `CallbackAt`. The callable itself
+adds no captured subject to `Reach`. The result of the operation has its own
+uncertainty at the call site.
 
 `graph.Unknown` carries `Reach`, `MayCheck`, `MayExit`, `Jumps` and `MayReplace`.
 They decide which answers become unknown:
