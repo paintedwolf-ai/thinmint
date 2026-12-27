@@ -209,8 +209,11 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override
 ### What the constructs mean
 
 - **Calls have one form.** A receiver is the `object` of a `member` callee. A
-  macro is a call with `form: macro`, which only changes the namespace its name
-  is looked up in. A JSX element is a call with `form: element`: it builds a
+  macro is a call with `form: macro`. Its name is looked up in the macro
+  namespace. Its arguments are tokens. A known row gives them meaning, or
+  a single resolved body can be followed with literal arguments. Otherwise
+  expansion may discard the tokens, capture variables or leave the caller.
+  A JSX element is a call with `form: element`: it builds a
   value from its arguments and does not enter the component.
 - **A word of the language that acts as a call** is a `call` to a name with
   `space: keyword`, as for Python's `assert`. A declaration cannot replace it.
