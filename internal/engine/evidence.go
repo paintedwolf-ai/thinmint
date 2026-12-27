@@ -328,15 +328,15 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 				switch step.Op {
 				case "check_operator":
 					if len(step.Args) == 2 && step.Args[1] == "constant" && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck {
-						f.Witness = a.positiveConstantWitness(subjectCheck)
+						f.Witness = positiveConstantWitness(subjectCheck)
 					}
 				case "truthy_object":
 					if len(step.Args) == 1 && len(subjectCheck.Operands) >= 1 && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck.Operands[0] {
-						f.Witness = a.positiveConstantWitness(subjectCheck)
+						f.Witness = positiveConstantWitness(subjectCheck)
 					}
 				case "empty_value":
 					if len(step.Args) == 1 && (subjectCheck.Kind == "prefix" || subjectCheck.Kind == "suffix" || subjectCheck.Kind == "contains") && len(subjectCheck.Operands) >= 2 && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck.Operands[1] {
-						f.Witness = a.positiveConstantWitness(subjectCheck)
+						f.Witness = positiveConstantWitness(subjectCheck)
 					}
 				}
 			}
@@ -538,8 +538,8 @@ func unawaitedCall(v *graph.Value) bool {
 
 // Custom rules can ask about an operand without proving the assertion
 // passes. Keep ordinary source evidence unless the check itself proves it.
-func (a *arena) positiveConstantWitness(c *graph.Check) *Witness {
-	cause, value := a.positiveConstantCause(c)
+func positiveConstantWitness(c *graph.Check) *Witness {
+	cause, value := positiveConstantCause(c)
 	if cause == "" {
 		return nil
 	}
@@ -567,13 +567,18 @@ func collectionCause(v *graph.Value) (string, string) {
 	return "collection_literal", "this collection literal is always truthy"
 }
 
-func (a *arena) positiveConstantCause(c *graph.Check) (string, string) {
+func positiveConstantCause(c *graph.Check) (string, string) {
 	if c == nil || len(c.Operands) == 0 || c.Operands[0] == nil {
+		return "", ""
+	}
+	// Some operators have no opposite, so negation remains on the check.
+	// Only constant checks below interpret a non-default variant.
+	if c.Kind != "constant" && c.Variant != "" {
 		return "", ""
 	}
 	op := c.Operands[0]
 	if (c.Kind == "prefix" || c.Kind == "suffix" || c.Kind == "contains") && len(c.Operands) == 2 {
-		if affix, ok := graph.TextArgument(c.Operands[1]); ok && affix == "" && a.valueFact("text", op, nil) == query.True {
+		if affix, ok := graph.TextArgument(c.Operands[1]); ok && affix == "" && knownTextValue(op) {
 			return "empty_affix", "empty affix matches every string"
 		}
 	}

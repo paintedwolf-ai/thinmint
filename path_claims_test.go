@@ -297,6 +297,22 @@ func TestTF03ConstantChecksAndT410(t *testing.T) {
 			want: false,
 		},
 		{
+			name: "python module class method can be under test",
+			files: map[string]string{
+				"test_a.py": "class Box:\n    def closed(self):\n        return False\n\n\ndef test_a():\n    box = Box()\n    assert box.closed\n",
+			},
+			rule: "T405",
+			want: false,
+		},
+		{
+			name: "python module class property can be under test",
+			files: map[string]string{
+				"test_a.py": "class Box:\n    @property\n    def closed(self):\n        return False\n\n\ndef test_a():\n    box = Box()\n    assert box.closed\n",
+			},
+			rule: "T405",
+			want: false,
+		},
+		{
 			name: "python method on a test-local class is not called",
 			files: map[string]string{
 				"test_c.py": "def test_ref():\n    class Cart:\n        def is_valid(self):\n            return True\n    obj = Cart()\n    assert obj.is_valid\n",
