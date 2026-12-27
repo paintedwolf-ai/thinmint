@@ -93,7 +93,7 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "check_kind", "Check", "ObservationKind")
 	add(FactClassPrimitive, "check_operator", "Check", "OperatorKind")
 	add(FactClassPrimitive, "check_variant", "Check", "CheckVariant")
-	add(FactClassPrimitive, "direct_operands same_binding root_failure binds_caught single_operand binary_operands has_controls", "Check")
+	add(FactClassPrimitive, "direct_operands matching_literals same_binding root_failure binds_caught single_operand binary_operands has_controls", "Check")
 	add(FactClassPrimitive, "inspects_caught", "Check", "Check")
 	add(FactClassDerivable, "production_value", "Value")
 	add(FactClassReplay, "guard_conflict", "Check", "Path")
@@ -108,7 +108,6 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "true_literal size collection null_literal", "Value")
 	add(FactClassPrimitive, "error_result literal killed text empty_value always_truthy possibly_empty_iterable boolean number testing_handle", "Value")
 	add(FactClassPrimitive, "quantifier_kind", "Value", "QuantifierKind")
-	add(FactClassPrimitive, "same_value", "Value", "Value")
 
 	// Operation, Summary, Output, Effect, Path, Loop facts.
 	add(FactClassPrimitive, "observations_complete production pure total fallible", "Operation")
@@ -211,6 +210,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("binary_operands", qCheck, "Check has exactly two modeled operands.", "the operand list is incomplete")
 	doc("has_controls", qCheck, "Check is guarded by one or more control conditions.", "never")
 	doc("establishes", qCheck, "Constraint observation establishes the named observation kind on its target operation.", "never")
+	doc("matching_literals", qCheck, "The two operands denote matching scalar literals. Ordinary numeric equality permits equivalent values across numeric categories.", "the operands are incomplete, not a pair of known scalar literals or lack their numeric categories")
 	doc("same_binding", qCheck, "Both operands of a binary check are names bound to the same declaration.", "the operands are incomplete, the source pair is unavailable or either name lacks a binding")
 	doc("direct_operands", qCheck, "Check compares its subject and expected operands directly without wrapper projections.", "the operand list is incomplete or the original expressions cannot be paired with the modeled operands")
 	doc("root_failure", qCheck, "Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint.", "exception type argument binding is unresolved")
@@ -225,7 +225,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	// Where a value came from
 	doc("flows_to", qValue, "First value flows transitively to the second value within the bounded slice.", "flow passes only through an unresolved call, or the backward slice hits an unknown value or the 4096-node bound")
 	doc("input_to", qValue, "First value is read while computing the second, including as an argument of an unresolved call.", "backward slice hits an unknown value or the 4096-node bound")
-	doc("same_value", qValue, "Both values denote the same statically known constant or binding.", "the first value is unknown or distinct values cannot both be read as literals")
 	doc("error_result", qValue, "Value occupies a Go result slot declared as error.", "the value is marked unknown")
 	doc("literal", qValue, "Value is a known text, numeric or boolean literal, even when its value cannot be replayed.", "the value is marked unknown")
 	doc("killed", qValue, "Binding is overwritten or reassigned before the check site.", "the value is marked unknown")

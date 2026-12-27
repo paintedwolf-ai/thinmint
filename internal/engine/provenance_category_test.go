@@ -9,10 +9,10 @@ import (
 
 func TestUnmarkedNumbersDoNotProveInputIdentity(t *testing.T) {
 	unmarked := number(2).value()
-	for _, category := range []graph.ValueSemantics{{IntegerLiteral: true}, {DefaultNumber: true}, {}} {
+	for _, category := range []graph.NumberKind{graph.IntegerNumber, graph.DefaultNumber, graph.UnknownNumber, graph.RealNumber, graph.CharacterNumber} {
 		other := number(2).value()
-		other.ValueSemantics = category
-		if sameLiteral(unmarked, other) != query.Unknown || sameLiteral(other, unmarked) != query.Unknown {
+		other.NumberKind = category
+		if sameLiteral(unmarked, other, true) != query.Unknown || sameLiteral(other, unmarked, true) != query.Unknown {
 			t.Errorf("unmarked comparison settled with %+v", category)
 		}
 		if sameSubject(unmarked, other, revisionWrites{}) {
