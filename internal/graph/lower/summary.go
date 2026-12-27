@@ -31,12 +31,12 @@ type summary struct {
 	sole      graph.CheckCoverage // a direct check spanning the body
 	several   bool                // multiple yield sites in this function
 	terminal  bool                // every yield ends its path
-	writes    []*resolve.Binding // variables outside it
-	changes   []changing         // what is in other values
-	open      bool               // it makes a call that is not resolved
-	hides     bool               // it may change more than what is listed
-	deep      bool               // summarization reached maxDepth
-	thrown    []thrown           // identities needed when every path throws
+	writes    []*resolve.Binding  // variables outside it
+	changes   []changing          // what is in other values
+	open      bool                // it makes a call that is not resolved
+	hides     bool                // it may change more than what is listed
+	deep      bool                // summarization reached maxDepth
+	thrown    []thrown            // identities needed when every path throws
 	evidence  *failureEvidence
 	relies    resolve.Assumptions
 }

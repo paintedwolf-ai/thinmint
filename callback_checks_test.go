@@ -221,7 +221,7 @@ rules:
 	} {
 		t.Run(tc.body+"/"+tc.send, func(t *testing.T) {
 			files := map[string]string{
-				"lib.py":      "import vendor\ndef keep(cb): vendor.track(cb)\n",
+				"lib.py": "import vendor\ndef keep(cb): vendor.track(cb)\n",
 				"test_lib.py": "from lib import keep\ndef verify(x):\n    " + tc.body +
 					"\ndef test_job():\n    verify(1)\n    keep(" + tc.send + ")\n",
 			}
