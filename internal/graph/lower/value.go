@@ -728,9 +728,16 @@ func (w *walker) index(n syntax.Node) *graph.Value {
 	object = w.pointee(object)
 	keys := w.all(n.All(syntax.PartKeys))
 	var held *graph.Value
+	var at *slot
 	name, ok := w.keyName(keys)
 	if ok {
-		if v := w.now.env.get(w.memberSlot(object, name)); v != nil {
+		if w.memberKey(keys) {
+			at, _ = stage{&w.state}.placeOf(n.One(syntax.PartObject), object, name)
+			w.readFrom = at
+		} else {
+			at = w.memberSlot(object, name)
+		}
+		if v := w.now.env.get(at); v != nil {
 			return v
 		}
 		held = w.entryOf(object, name)
@@ -754,14 +761,19 @@ func (w *walker) index(n syntax.Node) *graph.Value {
 		w.about[v] = known
 	}
 	if held != nil {
-		return standsFor(&w.state, v, held, w.memberSlot(object, name))
+		return standsFor(&w.state, v, held, at)
 	}
 	if ok {
-		w.discover(w.memberSlot(object, name), v)
+		w.discover(at, v)
 	} else {
 		w.someOf[v] = object
 	}
 	return v
+}
+
+// memberKey applies after keyName establishes a single complete literal.
+func (w *walker) memberKey(keys []*graph.Value) bool {
+	return w.rules.MemberKeys == language.Yes && w.about[keys[0]].literal.Form == "text"
 }
 
 // keyName names the slot of an element whose key is a literal.
