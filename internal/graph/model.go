@@ -385,13 +385,13 @@ const (
 	NoTruth TruthOrigin = iota
 	CurrentTruth
 	ConstructedTruth
-	PendingTruth
+	HandleTruth
 )
 
 func (v *Value) AlwaysTruthy() bool { return v.Truth != NoTruth }
 
 func (v *Value) TruthByConstruction() bool {
-	return v.Truth == ConstructedTruth || v.Truth == PendingTruth
+	return v.Truth == ConstructedTruth || v.Truth == HandleTruth
 }
 
 type Value struct {
@@ -413,8 +413,8 @@ type Value struct {
 	// may have changed what it holds.
 	Killed, Mutated bool
 
-	Unknown, Awaited, Double, DoubleAutoMembers, Wildcard, Ambient bool
-	Truth                                                          TruthOrigin
+	Unknown, Double, DoubleAutoMembers, Wildcard, Ambient bool
+	Truth                                                 TruthOrigin
 
 	// OfProduction: a module of the code under test holds it. Perhaps, where no
 	// source shows what the name stands for.
