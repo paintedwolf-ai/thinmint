@@ -82,7 +82,7 @@ func (w *state) describes(t *lifecycle.Test, row *lifecycle.Row, index int) {
 	for _, s := range t.Scopes {
 		w.test.Container = append(w.test.Container, s.Name)
 	}
-	w.test.Span = w.span(t.Declaration)
+	w.test.Span = spanOf(t.Declaration)
 	w.test.DeclarationHash = t.SourceHash()
 }
 
@@ -143,7 +143,7 @@ func callGapFollowed(w *walker, at syntax.Node, live bool) {
 	if w.now.live() {
 		w.unknown(unknown{reason: cg.gap.Reason, at: cg.gap.At, extent: graph.VariableExtent})
 	} else {
-		w.test.Record(&graph.Unknown{Reason: cg.gap.Reason, Site: w.span(cg.gap.At), Extent: graph.VariableExtent})
+		w.test.Record(&graph.Unknown{Reason: cg.gap.Reason, Site: spanOf(cg.gap.At), Extent: graph.VariableExtent})
 	}
 }
 
@@ -161,7 +161,7 @@ func finishCallGaps(w *walker, t *lifecycle.Test) {
 		if w.now.live() {
 			w.unknown(unknown{reason: cg.gap.Reason, at: cg.gap.At, extent: graph.DeclarationExtent, mayCheck: true, mayExit: true})
 		} else {
-			w.test.Record(&graph.Unknown{Reason: cg.gap.Reason, Site: w.span(cg.gap.At), Extent: graph.DeclarationExtent, MayCheck: true, MayExit: true})
+			w.test.Record(&graph.Unknown{Reason: cg.gap.Reason, Site: spanOf(cg.gap.At), Extent: graph.DeclarationExtent, MayCheck: true, MayExit: true})
 		}
 	}
 }
@@ -181,7 +181,7 @@ func (t *trial) run() {
 				at = receiver
 			}
 		}
-		t.self = t.keep(&graph.Value{Span: t.span(at), Kind: "id", Raw: "<" + class.Name() + " instance>"})
+		t.self = t.keep(&graph.Value{Span: spanOf(at), Kind: "id", Raw: "<" + class.Name() + " instance>"})
 		t.self.AlwaysTruthy = t.objectAlwaysTruthy()
 		id := resolve.Identity{Outcome: resolve.Definite, Decl: class}
 		t.about[t.self] = about{instance: &id}

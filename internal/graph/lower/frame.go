@@ -235,7 +235,7 @@ func (c call) enter(fn *closure) *graph.Value {
 func (c call) frameOf(fn *closure) *frame {
 	f := &frame{function: fn.node, up: fn.up, caller: c.frame, self: fn.self, site: c.frame.site, depth: c.frame.depth + 1}
 	if f.site == nil {
-		at := c.span(c.at)
+		at := spanOf(c.at)
 		f.site = &at
 	}
 	return f
