@@ -131,7 +131,7 @@ func (q typing) typeOfLiteral(f *file, kinds []string) Identity {
 // its values have in common. It is a question of its own: each value can lead
 // back to the variable.
 func (q typing) typeOfBinding(b Binding) Identity {
-	return q.answer(b, unknown(itsOwn), func() Identity {
+	return solve(q.solver, b, unknown(itsOwn), func() Identity {
 		var ids []Identity
 		for _, d := range q.typed(b) {
 			if v := d.value; v.Valid() && !d.typ.Valid() && v.Kind() == syntax.Literal && v.Attr(syntax.AttrForm) == "null" {
