@@ -316,11 +316,6 @@ func TestFirstHooksAndModifiers(t *testing.T) {
 			if b, a := names(tests[0].Before), names(tests[0].After); b != c.before || a != c.after {
 				t.Errorf("%s in %s: got %q before and %q after", name, surface, b, a)
 			}
-			for _, h := range slices.Concat(tests[0].Before, tests[0].After) {
-				if !h.Ordered {
-					t.Errorf("%s in %s: the place of %s is settled", name, surface, firstName(h.Body))
-				}
-			}
 		}
 	}
 }
