@@ -5,6 +5,7 @@ pairs:
   target: "shape.test.js::subject"
   positive:
     expect: [clear]
+    waits: "accounting for the bare length read when an empty replacement leaves the indexed element undefined"
   control:
     expect: [match]
     value: ""
@@ -15,6 +16,7 @@ pairs:
   target: "shape.test.ts::subject"
   positive:
     expect: [clear]
+    waits: "accounting for the bare length read when an empty replacement leaves the indexed element undefined"
   control:
     expect: [match]
     value: ""
