@@ -18,7 +18,7 @@ whether requested paths were analyzed.
 |---|---|
 | `0` | Neither failure condition below occurred. A scan can still contain findings and incomplete tests. |
 | `1` | `--gate` was requested and a complete declaration has an unacknowledged `cannot_fail` finding without assumptions from a rule declaring `gate: true` (under `--changed BASE`, only findings [proven absent](analysis.md#finding-identity) at `BASE` fail the gate). |
-| `2` | Invalid arguments, unknown revision, unreadable rules or acknowledgements, or fatal I/O error. Also `--gate` with a named path that [was not analyzed](analysis.md#paths) (including an explicitly named unsupported file or a wholly unsupported directory/checkout), a selected source containing a literal NUL byte (under `--changed`, only if changed), a supported test file in scope whose tests could not be parsed or read, or a changed supported file with lost discovery under `--changed` (even if other paths were clean). |
+| `2` | Invalid arguments, unknown revision, unreadable rules or acknowledgements, or fatal I/O error. Also `--gate` with a named path that [was not analyzed](analysis.md#paths) (including an explicitly named unsupported file or a wholly unsupported directory/checkout), a selected unreadable source that may contain tests (including a literal NUL byte or a file above the size limit), a supported test file in scope whose tests could not be parsed or read, or a changed supported file with lost discovery under `--changed` (even if other paths were clean). |
 
 Each Git listing is limited to 250,000 entries, 32 MiB total and 64 KiB per
 entry, including metadata and NUL terminators. These limits apply before
