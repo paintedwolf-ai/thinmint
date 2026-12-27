@@ -342,11 +342,10 @@ func TestNamesInCodeAreOfTheGrammar(t *testing.T) {
 		names codeNames
 		ok    bool
 	}{
-		"right":         {codeNames{[]string{"block", "'{'"}, []string{"name"}, []string{"_expression"}}, true},
+		"right":         {codeNames{[]string{"block", "'{'"}, []string{"name"}}, true},
 		"unknown kind":  {codeNames{kinds: []string{"blocks"}}, false},
 		"unknown token": {codeNames{kinds: []string{"'@'"}}, false},
 		"unknown field": {codeNames{fields: []string{"names"}}, false},
-		"unknown group": {codeNames{groups: []string{"_expressions"}}, false},
 	} {
 		if err := (&checker{mapping: m, doc: &docload.Node{}}).named(&c.names); (err == nil) != c.ok {
 			t.Errorf("%s: %v", name, err)

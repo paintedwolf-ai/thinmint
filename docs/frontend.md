@@ -474,10 +474,10 @@ entry must then read or list in `ignores` with a reason. A `:` that only comes w
 type is no such token, because the type shows it. `separators` lists the signs between
 things, which never matter in the language. It cannot hold a word.
 
-The mapping also does not load if a codec or an escape names a kind, a field or a
-group that the grammar or the mapping lacks. Go code can name one only in a way that
-this check sees. A test compares the kinds that each codec lists with those that the
-grammar allows, so a new version of a grammar shows what is new in a literal.
+The loader rejects a mapping if a codec or an escape names a kind or field that
+the grammar lacks. Both register these names for the loader to check. A test
+compares the kinds that each codec lists with those the grammar allows, so a
+grammar upgrade reveals changes to literals.
 
 Conversion never fails. A source that breaks a codec gives a literal that is not
 `complete`. Any other fault of the scanner is an error that names the file, and the
