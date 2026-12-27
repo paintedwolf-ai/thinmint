@@ -241,7 +241,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("null_literal", qValue, "Value is a null/nil/None/undefined literal.", "the value is marked unknown")
 	doc("size", qValue, "Value is the length or size projection of a collection or string.", "size projection receiver or standard binding cannot be established")
 	doc("true_literal", qValue, "Value is the boolean literal true.", "the value is marked unknown")
-	doc("returned_expression", qValue, "Value matches the expression returned by the operation's summarized body.", "operation summary is unavailable")
+	doc("returned_expression", qValue, "Value matches the expression returned by the operation's summarized body.", "the summary or scalar expression is incomplete, unmodeled or mixes incompatible numeric categories in arithmetic")
 	doc("direct_observation", qValue, "Constraint observation inspects the operation's result directly rather than a derived field.", "never")
 	doc("weak_part", qValue, "Constraint observation says only presence, type or size of a part of the operation's result.", "never")
 
