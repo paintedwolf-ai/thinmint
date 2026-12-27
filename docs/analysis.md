@@ -108,7 +108,7 @@ With `--changed`, thinmint warns when all configurable filename patterns exclude
 
 | Reason | Selection |
 | --- | --- |
-| moved | Within one language surface, a unique, byte-identical whole file moved and its original path disappeared, or two files exchanged contents. For example, a move from `.ts` to `.mts` qualifies. Moving a registered test from `.ts` to `.tsx` crosses surfaces and can only establish a possible origin. An unchanged declaration that moved to another class or suite in its file also counts. |
+| moved | Within one language surface, a unique, byte-identical whole file moved and its original path disappeared, or files exchanged contents. For example, a move from `.ts` to `.mts` qualifies. Moving a registered test from `.ts` to `.tsx` crosses surfaces and can only establish a possible origin. An unchanged declaration that moved to another class or suite in its file also counts. |
 | modified | A paired declaration changed syntax or skip state. Python decorators participate. Layout and ordinary comments alone do not change the declaration hash. |
 | ambiguous | Duplicate names, ambiguous file moves, a possible prior declaration elsewhere, parse loss or a scanner failure in the base file, or uncertain base selection prevent reliable pairing of an unmatched declaration. Even a genuine addition in that file can stay ambiguous. Readable pairs still compare. |
 | added | No corresponding base declaration was identified. A rename can appear as an addition. |
@@ -120,6 +120,10 @@ declaration even when a different file now occupies its path. This can leave
 an unrelated addition on the same surface ambiguous. A known match keeps its
 own comparison. The same path and a nonempty identical digest can establish
 retention. Two missing digests cannot. Thinmint never follows symbolic links.
+
+A chain of unique exact copies counts as moves if the first source
+disappears. A surviving edit at the start keeps the same-path comparisons.
+A file that receives a move cannot also account for its old contents.
 
 An exact file match supplies candidates. An unpaired test can still have an
 origin in another file, including one outside the selection. Identical bytes

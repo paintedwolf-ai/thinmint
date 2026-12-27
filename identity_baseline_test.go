@@ -913,3 +913,53 @@ func TestRows(t *testing.T) {
 		})
 	}
 }
+
+func TestOccupiedDestinations(t *testing.T) {
+	const a, b, c, d = "test_a.py", "test_b.py", "test_c.py", "test_d.py"
+	const first = "def test_x(): pass\n"
+	const second = "def test_x(): assert True\n"
+	const third = "def test_x(): assert 2 == 2\n"
+	const note = "# copied\n"
+	for _, tc := range []struct {
+		name, path, change string
+		before, after      map[string]string
+	}{
+		{"displaced", c, "ambiguous",
+			map[string]string{a: first, b: second},
+			map[string]string{b: first, c: second + note}},
+		{"retained", c, "added",
+			map[string]string{a: first, b: second},
+			map[string]string{a: first + note, b: first, c: second + note}},
+		{"chain", d, "ambiguous",
+			map[string]string{a: first, b: second, c: third},
+			map[string]string{b: first, c: second, d: third + note}},
+		{"copies", d, "added",
+			map[string]string{a: first, b: second, c: third},
+			map[string]string{a: first + note, b: first, c: second, d: third + note}},
+		{"cycle", d, "added",
+			map[string]string{a: first, b: second, c: third},
+			map[string]string{a: third, b: first, c: second, d: third + note}},
+		{"competing copies", c, "ambiguous",
+			map[string]string{a: second, b: first},
+			map[string]string{b: second, c: second}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const keep = "test_keep.py"
+			tc.before[keep] = "def test_kept(): pass\n"
+			tc.after[keep] = "def test_kept(): assert True\n"
+			repo := newIdentityRepo(t, tc.before)
+			repo.replace(tc.after)
+			repo.checkOrigin(tc.path, tc.change)
+			for _, direct := range []bool{false, true} {
+				r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+				gates := map[string]bool{}
+				for _, f := range r.GateFindings(true) {
+					gates[f.Span.Path] = true
+				}
+				if !gates[keep] || gates[tc.path] != (tc.change == "added") || warned(r, tc.path) != (tc.change == "ambiguous") {
+					t.Errorf("direct=%t gates=%v warnings=%v", direct, gates, r.Run.Warnings)
+				}
+			}
+		})
+	}
+}
