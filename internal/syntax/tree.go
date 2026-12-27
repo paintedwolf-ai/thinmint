@@ -131,6 +131,12 @@ func (n Node) One(p Part) Node {
 	return Node{}
 }
 
+// IsTypeSignature distinguishes methods described by a type expression from
+// declarations in the enclosing scope, including overloads without bodies.
+func (n Node) IsTypeSignature() bool {
+	return n.Kind() == Function && !n.One(PartBody).Valid() && n.Parent().Valid() && n.Parent().Kind() == Type
+}
+
 // Parts returns the parts that hold something, in the order they are evaluated.
 func (n Node) Parts() []Part {
 	var out []Part
