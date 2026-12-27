@@ -1,4 +1,4 @@
-obligation: "Ending the process fails the test. A local function with the same name does not."
+obligation: "An exit with a failing status can fail the test. A local function with the same name does not."
 pairs:
 - surface: py
   rule: check_reachable
@@ -13,6 +13,7 @@ pairs:
   rule: check_reachable
   positive:
     expect: [match]
+    waits: "proving the mismatch branch terminates the process with a failing status"
   control:
     expect: [clear]
   unknown:
@@ -73,6 +74,7 @@ def test_a():
     if compute(1) != 2:
         sys.exit(1)
 -- js/positive/a.test.js --
+import process from 'node:process';
 import { compute } from './prod';
 test('a', async () => {
   if (compute(1) !== 2) {

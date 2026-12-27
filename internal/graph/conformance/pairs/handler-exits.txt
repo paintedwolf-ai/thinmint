@@ -6,6 +6,7 @@ pairs:
     expect: [match]
   control:
     expect: [clear]
+    waits: "establishing a failing process status when the handler runs"
   unknown:
     expect: [unknown]
 -- js/positive/a.test.js --
@@ -22,6 +23,7 @@ export function compute(x) {
   return x + 1;
 }
 -- js/control/a.test.js --
+import process from 'node:process';
 import { compute } from './prod';
 test('a', async () => {
   try {
