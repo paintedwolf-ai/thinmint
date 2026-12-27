@@ -146,7 +146,32 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 		}
 		c.Kind = "constant"
 	}
+	if c.Kind == "identity" && !negated {
+		if same, known := w.scalarIdentity(s, subject, operands); known && same {
+			c.Kind = "equal"
+		}
+	}
 	excludesNull(c)
+}
+
+// SameValue agrees with equality on these direct scalar literals. Compare
+// the decoded type as well as the value. Unary signs and names (including
+// NaN) are not literals.
+func (w *knowledge) scalarIdentity(s checks.Step, subject *graph.Value, operands []*graph.Value) (bool, bool) {
+	if !slices.Contains(s.Compares, "same_value") || s.Subject.View != "" || subject == nil || len(operands) != 1 {
+		return false, false
+	}
+	scalar := func(v *graph.Value) bool {
+		a := w.about[v]
+		if !a.written || v.Unknown || !encloses(w.span(s.At), v.Span) {
+			return false
+		}
+		return a.literal.Form == "bool" || a.literal.Form == "number" || a.literal.Form == "text"
+	}
+	if !scalar(subject) || !scalar(operands[0]) {
+		return false, false
+	}
+	return *w.about[subject].literal == *w.about[operands[0]].literal, true
 }
 
 func requiresSameType(s checks.Step) bool {

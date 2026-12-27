@@ -207,6 +207,9 @@ func (r *reading) asExpression(s checks.Step, subject *graph.Value, operands []*
 	if subject == nil || len(operands) != 1 || s.Negated || s.Subject.View != "" {
 		return nil
 	}
+	if same, known := r.scalarIdentity(s, subject, operands); known {
+		return r.literal(s.At, syntax.LiteralValue{Form: "bool", Value: strconv.FormatBool(same == (s.Kind == frameworks.Identity)), Complete: true})
+	}
 	if r.differentNumericTypes(s, subject, operands) {
 		return r.literal(s.At, syntax.LiteralValue{Form: "bool", Value: strconv.FormatBool(s.Kind == frameworks.NotEqual), Complete: true})
 	}
@@ -247,7 +250,7 @@ func (r *reading) decide(s checks.Step, c *graph.Check, condition *graph.Value) 
 		if c.Kind == "constant" && (c.Variant == "always_true" || !open.live()) {
 			return
 		}
-		if !open.live() && r.writtenComparison(c.Span, condition) {
+		if !open.live() && (r.writtenComparison(c.Span, condition) || slices.Contains(s.Compares, "same_value") && r.about[condition].literal != nil) {
 			return
 		}
 	}
