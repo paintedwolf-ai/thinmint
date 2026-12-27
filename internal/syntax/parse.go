@@ -72,7 +72,7 @@ func (m *mapping) parse(path string, s *language.Surface, src []byte, budget *pa
 		out = []*Draft{{Kind: Module, Span: spanOf(root), Parts: map[Part][]*Draft{PartItems: out}}}
 	}
 	trim(out[0], 1)
-	join(out[0])
+	normalize(out[0])
 	var size treeSize
 	size.settle(out[0])
 	if !size.reserve(budget) {

@@ -173,7 +173,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `collection` | type?, entries* | `form`: list, map, set, tuple, record |
 | `entry` | key?, value | `spread`: list, map; `by`: reference, copy; `space`: function, type, value |
 | `operator` | operands* | `ops`: one operator, or one for each gap in a comparison chain |
-| `conversion` | value, type?, pattern?, spec? | `form`: cast, checked, present, test, format |
+| `conversion` | value, type?, pattern?, spec? | `form`: cast, checked, present, test, format; `erased` |
 | `range` | from?, to?, step? | `inclusive` |
 | `comprehension` | clauses* (`loop` without a body, or a test), entry | `form`: list, map, set, lazy |
 | `await` | value | |
@@ -351,7 +351,9 @@ Kotlin and a Java interface. Only surfaces that have the word set it.
 - **`propagate`** is Rust's `?`: it leaves the function with the failure or has
   the unwrapped value. **`attempt`** turns failure into null. Kotlin's safe cast
   `as?` applies `attempt` to a `checked` conversion. A `conversion` with
-  `form: present` is a non-null assertion and may throw.
+  `form: present` is a non-null assertion and may throw. An `erased` cast or non-null assertion
+  leaves its operand as the target of a write. In a value position it still
+  carries type information.
 - **An argument passed by reference**, as with C#'s `ref`, uses the
   operator `address`. A name whose `type` is a `reference` is another
   name for the same storage, so a write through either changes both.
