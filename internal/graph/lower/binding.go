@@ -102,13 +102,26 @@ func (w binder) results(at syntax.Node, op *graph.Operation, n int) []*graph.Val
 	return op.Results[:n]
 }
 
+// Compound writes reuse the receiver and keys from the read, even if the
+// right-hand side reassigns the names that selected them.
+type writeLocation struct {
+	object *graph.Value
+	keys   []*graph.Value
+}
+
 func (w binder) compound(n, target syntax.Node) *graph.Value {
 	op := n.Ops()[0]
-	before := w.value(target)
+	source := n.All(syntax.PartValues)[0]
+	if n.Has(syntax.IsTypedOrder) && w.orderMatters(target, source) {
+		w.test.HasWrites = true
+		return w.unread(n, "the order of a compound assignment depends on operand types")
+	}
+	var at writeLocation
+	before := evaluation{walker: w.walker, target: &at}.valueAt(target)
 	if before == nil {
 		return nil
 	}
-	right := func() *graph.Value { return w.value(n.All(syntax.PartValues)[0]) }
+	right := func() *graph.Value { return w.value(source) }
 	var after *graph.Value
 	switch op {
 	case syntax.OpAnd, syntax.OpOr, syntax.OpCoalesce:
@@ -128,11 +141,49 @@ func (w binder) compound(n, target syntax.Node) *graph.Value {
 			effects.renew(before, after, nothing)
 		}
 	}
-	w.bind(target, after)
+	switch target.Kind() {
+	case syntax.Member:
+		if at.object != nil {
+			w.assign(target, at.object, after)
+		}
+	case syntax.Index:
+		if at.object != nil {
+			w.storeAt(target, at.object, at.keys, after)
+		}
+	default:
+		w.bind(target, after)
+	}
 	if n.Attr(syntax.AttrGives) == "before" {
 		return before
 	}
 	return after
+}
+
+// Calls can change bindings beyond the ones their syntax names. An inert
+// right operand can move ahead of a read unless that read can change it.
+func (w binder) orderMatters(target, source syntax.Node) bool {
+	if source.Kind() == syntax.Literal && len(unreadIn(source)) == 0 {
+		return false
+	}
+	if source.Kind() == syntax.Name && stableLocation(target) {
+		return false
+	}
+	if target.Kind() != syntax.Name || contents(source).mayCheck {
+		return true
+	}
+	id := w.Identity(target).Binding
+	touch := w.Touches(source)
+	return id == (resolve.Binding{}) || !touch.Complete || slices.Contains(touch.Writes, id)
+}
+
+func stableLocation(n syntax.Node) bool {
+	switch n.Kind() {
+	case syntax.Member, syntax.Index:
+		return stableLocation(n.One(syntax.PartObject)) && !slices.ContainsFunc(n.All(syntax.PartKeys), func(k syntax.Node) bool { return !stableLocation(k) })
+	case syntax.Name, syntax.Literal:
+		return true
+	}
+	return false
 }
 
 func (w binder) remove(t syntax.Node) {
@@ -261,7 +312,10 @@ func (b binder) store(t syntax.Node, v *graph.Value) {
 	if object == nil {
 		return
 	}
-	object = b.pointee(object)
+	b.storeAt(t, b.pointee(object), keys, v)
+}
+
+func (b binder) storeAt(t syntax.Node, object *graph.Value, keys []*graph.Value, v *graph.Value) {
 	if name, ok := b.keyName(keys); ok {
 		if v != nil {
 			b.stored[v] = true
