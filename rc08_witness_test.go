@@ -96,3 +96,84 @@ async def test_result():
 		check(f.Witness.Assumptions, f.Rule.Risk)
 	})
 }
+
+func TestTruthByConstruction(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			r := lossScan(t, nil, map[string]string{
+				"api." + ext: `export default async function load(n = 0) { return n }
+export async function factory() { return load }
+export function* keys() { yield 1 }
+export function size() { return 1 }
+export class Box {}`,
+				"api.test." + ext: `import {test, expect} from 'vitest';
+import load, * as api from './api';
+test('alias', () => { const entry = load; expect(entry).toBeTruthy() });
+test('member', () => { expect(api.size).toBeTruthy() });
+test('result', async () => { expect(await api.factory()).toBeTruthy() });
+test('local', () => { const entry = () => false; expect(entry).toBeTruthy() });
+test('pending', () => { const value = load(api.size()); expect(value).toBeTruthy() });
+test('constructed', () => { expect(new api.Box()).toBeTruthy() });
+test('iterator', () => { expect(api.keys()).toBeTruthy() });`,
+			})
+			want := map[string]string{"alias": "", "member": "", "result": "", "local": "default", "pending": "unawaited_call", "constructed": "default", "iterator": "default"}
+			if len(r.Diagnostics) != len(want) {
+				t.Fatalf("discovery: %+v", r.Diagnostics)
+			}
+			for _, d := range r.Diagnostics {
+				if _, ok := want[d.Test]; !ok || d.Checks != 1 || d.Skipped {
+					t.Fatalf("missing assertion: %+v", d)
+				}
+			}
+			for _, g := range r.Groups {
+				for _, f := range g.Findings {
+					if f.Rule.ID == "T405" {
+						if want[g.Test] == "" || f.AdviceVariant != want[g.Test] || f.Witness == nil {
+							t.Fatalf("%s: unexpected constant evidence %+v", g.Test, f)
+						}
+						delete(want, g.Test)
+					}
+				}
+			}
+			for name, advice := range want {
+				if advice != "" {
+					t.Errorf("%s: missing constant", name)
+				}
+			}
+		})
+	}
+}
+
+func TestHandlerTruthProtection(t *testing.T) {
+	r := lossScan(t, nil, map[string]string{
+		"api.py": "def size(): return 1\nasync def fetch(x): return x\n",
+		"test_api.py": `from api import fetch, size
+
+def test_export():
+    try:
+        assert False
+    except AssertionError:
+        assert fetch
+
+def test_handle():
+    try:
+        assert False
+    except AssertionError:
+        assert fetch(size())
+`,
+	})
+	seen := map[string]bool{}
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.ID == "T405" || f.Rule.ID == "T624" {
+				if g.Test != "test_handle" {
+					t.Errorf("misclassified export: %+v", f)
+				}
+				seen[f.Rule.ID] = true
+			}
+		}
+	}
+	if len(r.Diagnostics) != 2 || len(seen) != 2 {
+		t.Fatalf("checks %+v, reported %v", r.Diagnostics, seen)
+	}
+}
