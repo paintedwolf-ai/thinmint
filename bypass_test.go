@@ -219,3 +219,27 @@ func TestTF14Guards(t *testing.T) {
 		})
 	}
 }
+
+func TestSameValueEarlyReturn(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			r := scanAllRules(t, map[string]string{
+				"source." + ext: "export function next(n) {return n+1}",
+				"case.test." + ext: `import {next} from "./source"
+test("bypass",()=>{const x=next(1);if(x===0)return;expect(x).toBe(2)})
+test("agrees",()=>{const x=next(1);if(x===2)return;expect(x).toBe(2)})
+test("changed",()=>{let x=next(1);if(x===0)return;x=next(2);expect(x).toBe(3)})
+test("negative",()=>{const x=next(1);if(x===0)return;expect(x).not.toBe(2)})
+test("different",()=>{const x=next(1);if(x===0)return;expect(next(2)).toBe(3)})`,
+			})
+			for _, name := range []string{"bypass", "agrees", "changed", "negative", "different"} {
+				if d := requireDiagnostic(t, r, name); d.Checks != 1 {
+					t.Errorf("%s: got %d checks", name, d.Checks)
+				}
+				if hasRuleForTest(*r, "T623", name) != (name == "bypass") {
+					t.Errorf("%s: wrong early-return judgment", name)
+				}
+			}
+		})
+	}
+}

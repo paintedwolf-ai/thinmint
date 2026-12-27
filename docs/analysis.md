@@ -52,11 +52,11 @@ parse losses, resolver answers, evaluation and output.
 | T614 Only the input is asserted | yes | yes | yes | yes | yes | yes |
 | T621 Checks depend on a nonempty iteration | yes | yes | yes | yes | yes | yes |
 | T622 Conditional bypass | yes | no: its examples do not show it | yes | yes | no: its examples do not show it | no: its examples do not show it |
-| T623 A result can bypass its own equality check | yes | no: its examples do not show it | yes | yes | no: its examples do not show it | no: its examples do not show it |
+| T623 A result can bypass its own equality check | yes | yes | yes | yes | yes | yes |
 | T624 Caught failure | no: no modeled check throws an exception | yes | yes | no: its examples do not show it | yes | yes |
 | T625 Universal predicates accept an empty input | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
 | T626 Any failure satisfies the expectation | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
-| T651 Expected result loses independence | yes | no: its examples do not show it | yes | yes | no: its examples do not show it | no: its examples do not show it |
+| T651 Expected result loses independence | yes | yes | yes | yes | yes | yes |
 | T652 New successful bypass | yes | yes | yes | yes | yes | yes |
 | T654 Lost exact result | yes | yes | yes | no: its examples do not show it | yes | yes |
 | T660 Lookup supplies its own positive cases | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
