@@ -54,6 +54,7 @@ rules:
     bigint: integer
     boolean: bool
     globalThis.Array: list
+    globalThis.Promise: pending
     globalThis.Map: map
     globalThis.Set: set
     globalThis.Uint8Array: bytes
