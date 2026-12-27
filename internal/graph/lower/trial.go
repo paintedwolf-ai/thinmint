@@ -178,7 +178,7 @@ func (t *trial) run() {
 		// receiver, not the class extent which includes unrelated siblings.
 		at := t.Declaration
 		if fn := functionAround(t.Body); fn.Valid() {
-			if receiver, _ := t.methodParameters(fn, true); receiver.Valid() {
+			if receiver, _ := t.methodParameters(t.rules, fn, true); receiver.Valid() {
 				at = receiver
 			}
 		}

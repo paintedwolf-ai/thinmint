@@ -1,7 +1,6 @@
 package lower_test
 
 import (
-	"slices"
 	"strings"
 	"testing"
 
@@ -64,9 +63,10 @@ func TestClassInstanceAnchor(t *testing.T) {
 	const prefix = `class TestBox:
     def setup_method(box):
         box.size = 5
+        assert box
 
     def teardown_method(box):
-        box.size = 0
+        assert box
 
 `
 	const sibling = `
@@ -86,15 +86,23 @@ func TestClassInstanceAnchor(t *testing.T) {
 			return tests[0]
 		}
 		src := prefix + tc.method + "\n"
-		before, after := read(src), read(src + sibling)
+		before, after := read(src), read(src+sibling)
 		if !graph.SameFacts(before, after) || !graph.SameFacts(after, before) {
 			t.Errorf("unrelated method changed facts for %s", tc.method)
 		}
-		i := slices.IndexFunc(before.Values, func(v *graph.Value) bool { return v.Raw == "<TestBox instance>" })
-		if i < 0 {
-			t.Fatalf("missing instance for %s", tc.method)
+		changed := read(strings.Replace(src, "box.size = 5", "box.size = 6", 1))
+		if graph.SameFacts(before, changed) || graph.SameFacts(changed, before) {
+			t.Errorf("setup edit disappeared for %s", tc.method)
 		}
-		at := before.Values[i].Span
+		checks := before.Checks
+		if len(checks) != 3 || len(checks[0].Operands) != 1 || len(checks[2].Operands) != 1 {
+			t.Fatalf("missing hook checks for %s: %+v", tc.method, checks)
+		}
+		instance := checks[0].Operands[0]
+		if instance == nil || checks[2].Operands[0] != instance {
+			t.Fatalf("hooks do not share an instance for %s", tc.method)
+		}
+		at := instance.Span
 		if tc.receiver == "" {
 			if at != before.Span {
 				t.Errorf("static test acquired a receiver: %+v", at)
