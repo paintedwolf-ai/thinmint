@@ -81,9 +81,6 @@ def invoke(f, n):
 func TestPatchBindings(t *testing.T) {
 	for _, o := range loadPairs(t, "patches") {
 		for _, p := range o.Pairs {
-			if !finished[p.Surface] {
-				continue
-			}
 			for name, c := range p.cases() {
 				t.Run(o.file+"/"+p.Surface+"/"+name, func(t *testing.T) {
 					r, err := readCore(c.files)
