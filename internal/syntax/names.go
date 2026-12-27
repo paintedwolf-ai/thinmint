@@ -119,7 +119,6 @@ const (
 	AttrGives    Attr = "gives"
 	AttrOrder    Attr = "order"
 	AttrDecided  Attr = "decided"
-	AttrUntil    Attr = "until"
 	AttrTests    Attr = "tests"
 	AttrBinds    Attr = "binds"
 	AttrValue    Attr = "value"

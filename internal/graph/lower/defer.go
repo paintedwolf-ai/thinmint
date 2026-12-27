@@ -5,7 +5,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
-// deferred is the chain of what a path runs when functions and blocks end.
+// deferred is the chain of what a path runs when functions and tests end.
 type deferred struct {
 	before *deferred
 	code   *cleanupCode
@@ -13,17 +13,13 @@ type deferred struct {
 
 type cleanupCode struct {
 	order int
-	until any // the frame, the target of the block, or afterTest
+	until any // the frame or afterTest
 	run   func()
 }
 
 func (w *walker) deferUntilEnd(n syntax.Node) *graph.Value {
 	run := w.atEnd(n.One(syntax.PartBody))
-	code := &cleanupCode{w.nextOrder(), w.frame, func() { w.in("cleanup", n, true, run) }}
-	if n.Attr(syntax.AttrUntil) == "block" {
-		code.until = w.block
-	}
-	w.later(code)
+	w.later(&cleanupCode{w.nextOrder(), w.frame, func() { w.in("cleanup", n, true, run) }})
 	return nil
 }
 
