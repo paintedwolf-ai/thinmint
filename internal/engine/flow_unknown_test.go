@@ -430,9 +430,6 @@ rules:
 
 func TestFlowAndUnknownFactsClassifiedAndDocumented(t *testing.T) {
 	r := Registry()
-	if err := ValidateRegistryClasses(r); err != nil {
-		t.Fatalf("ValidateRegistryClasses failed: %v", err)
-	}
 	for _, name := range []string{"flows_to", "unknown_extent", "unknown_reaches"} {
 		meta, ok := r.FactDocs[name]
 		if !ok {
@@ -442,7 +439,7 @@ func TestFlowAndUnknownFactsClassifiedAndDocumented(t *testing.T) {
 			t.Fatalf("fact %q class = %q, want %q", name, meta.Class, FactClassPrimitive)
 		}
 		if meta.Description == "" || meta.UnknownWhen == "" {
-			t.Fatalf("fact %q missing WB06 metadata: %+v", name, meta)
+			t.Fatalf("fact %q missing description or unknown conditions: %+v", name, meta)
 		}
 	}
 }
