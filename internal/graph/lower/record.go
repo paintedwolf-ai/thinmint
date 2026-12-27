@@ -178,7 +178,7 @@ func (w *knowledge) spelled(nodes []syntax.Node, values []*graph.Value) ([]strin
 // the one that its negation states.
 var comparisons = map[string][2]frameworks.Kind{
 	"==": {frameworks.Equal, frameworks.NotEqual}, "!=": {frameworks.NotEqual, frameworks.Equal},
-	"is": {frameworks.Identity, frameworks.Nonidentity}, "is not": {frameworks.Nonidentity, frameworks.Identity},
+	string(syntax.OpIdentity): {frameworks.Identity, frameworks.Nonidentity}, string(syntax.OpNotIdentity): {frameworks.Nonidentity, frameworks.Identity},
 	"===": {frameworks.Identity, frameworks.Nonidentity}, "!==": {frameworks.Nonidentity, frameworks.Identity},
 	"<": {frameworks.Lt, frameworks.Ge}, "<=": {frameworks.Le, frameworks.Gt},
 	">": {frameworks.Gt, frameworks.Le}, ">=": {frameworks.Ge, frameworks.Lt},
