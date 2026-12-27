@@ -206,17 +206,6 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 			c.perhapsAnother(v)
 		}
 		return perhaps, nil
-	case g.how == "results":
-		c.addDeps(v, g.value)
-		if g.settles != "" || promise == yes {
-			c.about[v] = deferredResult(func(at syntax.Node) *graph.Value {
-				c.sequence(at)
-				return v
-			})
-		} else {
-			c.sequence(c.at)
-		}
-		return yes, nil
 	case g.how == "implementation" || g.how == "original":
 		fn := c.about[g.value].runs
 		if fn == nil || promise == yes {
@@ -230,10 +219,26 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 		}
 		return yes, c.apply(fn)
 	case promise == perhaps:
-		c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, c.at, nil)
+		if g.how == "results" {
+			c.addDeps(v, g.value)
+			c.sequence(c.at)
+		} else {
+			c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, c.at, nil)
+		}
 		v.Origin.Unknown = true
 		if is.DoubleAutoMembers {
 			c.perhapsAnother(v)
+		}
+		return yes, nil
+	case g.how == "results":
+		c.addDeps(v, g.value)
+		if g.settles != "" || promise == yes {
+			c.about[v] = deferredResult(func(at syntax.Node) *graph.Value {
+				c.sequence(at)
+				return v
+			})
+		} else {
+			c.sequence(c.at)
 		}
 		return yes, nil
 	case promise == yes && g.settles == "":
