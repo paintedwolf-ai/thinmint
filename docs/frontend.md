@@ -1242,9 +1242,6 @@ are:
 - `group` on a `matcher` names the group of matchers that it can be. On `arguments` and on
   a `call` it says the same of each argument of the expected call. Those are also asked
   for matchers that take part in the language's equality, as with Python's `ANY`.
-- `group` on a `result` names the calls that supply a result. Their
-  rows are steps with `sets` and a `result`. Without a row, a function is what a call runs,
-  and anything else is unknown.
 - `others` on the `arguments` of an expected call, or on the `call` that holds them, says
   what a call with other arguments does. With `fail` it fails the check. With
   `expected` another expectation must accept the call. Otherwise it is ignored.

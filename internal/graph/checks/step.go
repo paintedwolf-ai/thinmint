@@ -281,7 +281,7 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 		if o.Type != "" && !c.typed(o, f) {
 			continue
 		}
-		if o.Group != "" && slices.Contains([]frameworks.Role{frameworks.AsCount, frameworks.AsTolerance, frameworks.AsResult}, o.Role) {
+		if o.Group != "" && (o.Role == frameworks.AsCount || o.Role == frameworks.AsTolerance) {
 			c.given(s, o, f)
 			return
 		}
