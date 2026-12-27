@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -270,5 +271,80 @@ func TestUnpairedAfterBaseFailure(t *testing.T) {
 				t.Errorf("gated lines %v, want %v", gated, tc.gated)
 			}
 		})
+	}
+}
+
+// A surviving target must not certify either outcome when another file in
+// its example failed. Exercise the real discovery recovery boundary.
+func TestChangeExampleRecovery(t *testing.T) {
+	const rule = `schema: thinmint.rules/v1
+rules:
+- id: Removed
+  title: Removed check
+  scope: change
+  severity: low
+  claim: cannot_fail
+  select:
+    from: change.removed
+    as: prior
+    where: {fact: [same, prior, prior]}
+  witness: revision_pair
+  risk: A former protection was removed.
+  advice: Check the earlier condition.
+`
+	plan, err := query.Compile([]query.Source{{Name: "removed.yaml", Data: []byte(rule)}}, Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const target = "test_value.py::test_value"
+	checked := map[string]string{
+		"test_z.py":     "def setup_module(): pass\n",
+		"test_value.py": "def test_value(): assert True\n",
+		"test_a.py":     "def setup_module(): pass\n",
+	}
+	empty := map[string]string{"test_value.py": "def test_value(): pass\n"}
+	clean := map[string]string{"test_value.py": checked["test_value.py"]}
+	plan.Rules[0].Examples = []query.Example{
+		{Name: "remove", Surface: "py", Expect: "match", Target: target, Before: checked, Files: empty},
+		{Name: "add", Surface: "py", Expect: "clear", Target: target, Before: empty, Files: checked},
+		{Name: "clean", Surface: "py", Expect: "match", Target: target, Before: clean, Files: empty},
+	}
+	set, err := frameworks.Load("../frameworks/tables")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func() *ExampleTestReport {
+		t.Helper()
+		rep, err := TestRuleExamples(plan, Options{Frameworks: set})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rep
+	}
+	if rep := run(); rep.Passed != 3 || len(rep.Failures) != 0 || !slices.Contains(rep.Coverage[0].Supported, "py") {
+		t.Fatalf("valid pair: %+v", rep)
+	}
+
+	// Break the runner lookup in our private tables after validation.
+	for _, table := range set.Tables() {
+		for _, row := range table.Lifecycle["setup_module"] {
+			row.Convention.Escape = "missing"
+		}
+	}
+	rep := run()
+	if rep.Passed != 1 || len(rep.Failures) != 2 || slices.Contains(rep.Coverage[0].Supported, "py") {
+		t.Fatalf("recovered pair: %+v", rep)
+	}
+	if rep.Failures[0].Example != "remove" || rep.Failures[1].Example != "add" {
+		t.Fatalf("failure escaped its example: %+v", rep.Failures)
+	}
+	for _, f := range rep.Failures {
+		detail, base := strings.CutPrefix(f.Detail, inBase)
+		if f.Got != "error" || base != (f.Example == "remove") || f.Observed != "" {
+			t.Errorf("wrong side or verdict: %+v", f)
+		}
+		if a, z := strings.Index(detail, "test_a.py"), strings.Index(detail, "test_z.py"); a < 0 || z <= a {
+			t.Errorf("missing or unordered file errors: %v", f)
+		}
 	}
 }
