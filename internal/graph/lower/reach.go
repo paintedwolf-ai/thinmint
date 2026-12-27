@@ -71,7 +71,7 @@ func (b *summarizer) target(t, in syntax.Node) {
 
 // receiverOf is what the code of a callee calls its own object.
 func receiverOf(callee syntax.Node) syntax.Node {
-	if callee.Kind() == syntax.Member {
+	if callee.Valid() && callee.Kind() == syntax.Member {
 		return callee.One(syntax.PartObject)
 	}
 	return syntax.Node{}
@@ -169,7 +169,7 @@ func (b *summarizer) follow(n syntax.Node, inside bool) {
 		b.follow(n.One(syntax.PartObject), true)
 	case syntax.Call:
 		callee := n.One(syntax.PartCallee)
-		if r := receiverOf(callee); callee.Valid() && r.Valid() {
+		if r := receiverOf(callee); r.Valid() {
 			callee = r // a method can return its object
 		}
 		b.possibly(func() {
