@@ -1202,9 +1202,10 @@ source and does not resolve to one is an unknown over that region.
 With `use: holds_checks`, set `open_completion: true` when a callback's
 failure alone does not decide how the wrapper ends. Vitest's `vi.waitFor`
 can retry after a throw. Testify's `EventuallyWithT` gives each attempt a
-fresh `CollectT`. A nonfatal assertion on that handle records an error and
-lets the attempt continue. `FailNow` ends the attempt. A later attempt can
-still succeed.
+fresh `CollectT`. A failure on that handle can end an attempt and a later
+attempt can still succeed. thinmint recognizes the failure of a resolved
+assertion such as `assert.New(c).FailNow(...)`. It does not resolve methods
+on the bare collector or infer which attempt succeeds.
 
 This option is for a check whose callback comes from an argument, the
 receiver or a previous link. It accepts ordinary limit, handle and message

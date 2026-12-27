@@ -249,6 +249,9 @@ func TestCallbackOptionEvaluation(t *testing.T) {
 		name, call     string
 		built, started bool
 	}{
+		{"throwing key", "vi.waitFor(attempt, {[stop()]:build()})", false, false},
+		{"throwing value", "vi.waitFor(attempt, {[build()]:stop()})", true, false},
+		{"earlier spread", "vi.waitFor(attempt, {...stop(), timeout:build()})", false, false},
 		{"first projected", "vi.waitFor(attempt, {timeout:build(), interval:stop()})", true, false},
 		{"last projected", "vi.waitFor(attempt, {interval:stop(), timeout:build()})", false, false},
 		{"unclaimed first", "waitFor(attempt, {other:stop(), interval:build()})", false, false},
@@ -318,6 +321,73 @@ test("scope",async ()=>{
 			}
 			if !inner || outer != tc.direct || !tc.direct && !possible {
 				t.Errorf("caught inside %t, caller got explicit throw %t, possible wrapper exit %t", inner, outer, possible)
+			}
+		})
+	}
+}
+
+func TestCollectionEntryEvaluation(t *testing.T) {
+	for _, tc := range []struct {
+		key, value string
+		built      bool
+	}{
+		{"[stop()]", "build()", false},
+		{"[build()]", "stop()", true},
+		{"timeout", "build()", true},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			tests := lowerSource(t, map[string]string{"options.test.js": `import {test,expect} from "vitest"
+test("entry",()=>{
+ const build = () => { expect(1).toStrictEqual(1); return 100 }
+ const stop = () => { throw 3 }
+ const options = { ` + tc.key + `:` + tc.value + ` }
+})`})
+			if len(tests) != 1 {
+				t.Fatalf("want one test, got %d", len(tests))
+			}
+			g := tests[0]
+			n := 0
+			for _, c := range g.Checks {
+				if onPath(g, c) {
+					n++
+				}
+			}
+			if n > 1 || (n == 1) != tc.built {
+				t.Errorf("expected build visited %v, got %d checks", tc.built, n)
+			}
+		})
+	}
+}
+
+func TestAttemptTermination(t *testing.T) {
+	for _, tc := range []struct {
+		stop     string
+		terminal bool
+	}{
+		{`assert.New(c).FailNow("later")`, false},
+		{"os.Exit(1)", true},
+	} {
+		t.Run(tc.stop, func(t *testing.T) {
+			tests := lowerSource(t, map[string]string{"attempt_test.go": `package p
+import ("testing"; "os"; "github.com/stretchr/testify/assert")
+func TestAttempt(t *testing.T) {
+ _ = os.Args
+ assert.EventuallyWithT(t,func(c *assert.CollectT) {
+   ` + tc.stop + `
+ },1000000000,100000000)
+ assert.Equal(t,1,1)
+}`})
+			if len(tests) != 1 {
+				t.Fatalf("want one test, got %d", len(tests))
+			}
+			g := tests[0]
+			atStop := func(x *graph.Exit) bool { return x.Certain && !x.Caught && x.Span.Line == 6 }
+			if !slices.ContainsFunc(g.Exits, atStop) {
+				t.Fatal("missing explicit transfer inside the attempt")
+			}
+			terminal := slices.ContainsFunc(g.Paths, func(p *graph.Path) bool { return slices.ContainsFunc(p.Exits, atStop) })
+			if terminal != tc.terminal {
+				t.Errorf("attempt terminated an outer path: %v", terminal)
 			}
 		})
 	}
