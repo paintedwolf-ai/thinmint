@@ -310,3 +310,89 @@ func TestNameIndexWindows(t *testing.T) {
 		t.Error("block lookup must exclude the other function and files")
 	}
 }
+
+func TestExternalMemberStorage(t *testing.T) {
+	p := project(t, nil, map[string]string{"a.go": `package shop
+import lib "example.com/tool"
+func edit(input any) {
+    switch item := input.(type) {
+    case *lib.Order:
+        item.Price.Amount = 1 //1
+    }
+}
+func shared() {
+    lib.Stock.Price.Amount = 2 //2
+}
+func delayed(item *lib.Order) func() {
+    return func() {
+        price := item.Price
+        price.Amount = 3 //3
+    }
+}
+`})
+	for _, tc := range []struct{ mark, target, path string }{
+		{"//1", "item.Price.Amount", "example.com/tool.Order.Price.Amount"},
+		{"//2", "lib.Stock.Price.Amount", "example.com/tool.Stock.Price.Amount"},
+		{"//3", "price.Amount", "example.com/tool.Order.Price.Amount"},
+	} {
+		n := at(t, p, "a.go", tc.mark, tc.target)
+		for range 2 {
+			id := p.Identity(n)
+			if id.Outcome != External || id.FullName() != tc.path || (id.Binding.Module != "") != (tc.mark == "//2") {
+				t.Errorf("%s: %s, storage %v", tc.target, said(id), id.Binding)
+			}
+		}
+	}
+	local := p.Touches(fnNamed(t, p, "a.go", "edit"))
+	if local.Complete || len(local.Writes) != 0 {
+		t.Errorf("untracked parameter write reached %v, complete=%t", local.Writes, local.Complete)
+	}
+	global := p.Touches(fnNamed(t, p, "a.go", "shared"))
+	if !slices.Contains(global.Writes, Binding{Module: "example.com/tool.Stock.Price", Name: "Amount"}) {
+		t.Errorf("lost module mutation: %v", global.Writes)
+	}
+	n := at(t, p, "a.go", "//3", "price.Amount")
+	for n.Valid() && n.Kind() != syntax.Lambda {
+		n = n.Parent()
+	}
+	later := p.Touches(n)
+	if later.Complete || len(later.Writes) != 1 || later.Writes[0].Name != "item" || !later.Writes[0].Scope.Valid() {
+		t.Errorf("captured receiver write reached %v, complete=%t", later.Writes, later.Complete)
+	}
+}
+
+func TestReceiverAliasAgreement(t *testing.T) {
+	p := project(t, nil, map[string]string{
+		"main.js": `import * as api from "market"
+const lib = api
+const local = new api.Store()
+const unit = local.rates //1
+const shared = lib.Store.rates //2
+const alias = unit
+alias.price = 1 //3
+shared.price = 2 //4
+`,
+		"loader.cjs": `const via = require("market")
+const alias = via.Store.rates
+alias.price = 3 //5
+`,
+	})
+	local := p.Identity(at(t, p, "main.js", "//1", "local.rates"))
+	shared := p.Identity(at(t, p, "main.js", "//2", "lib.Store.rates"))
+	if local.Outcome != External || shared.Outcome != External || local.FullName() != shared.FullName() {
+		t.Fatalf("expected the same external route, got %s and %s", said(local), said(shared))
+	}
+	for _, ids := range [][]Identity{{shared, local}, {local, shared}} {
+		if got := agree(ids, reworked); got.Outcome != Unknown || got.Binding != (Binding{}) {
+			t.Errorf("mixed storage resolved to %s with binding %v", said(got), got.Binding)
+		}
+	}
+	if id := p.Identity(at(t, p, "main.js", "//3", "alias.price")); id.Outcome != External || id.Binding != (Binding{}) {
+		t.Errorf("receiver alias: %s with binding %v", said(id), id.Binding)
+	}
+	for _, n := range []syntax.Node{at(t, p, "main.js", "//4", "shared.price"), at(t, p, "loader.cjs", "//5", "alias.price")} {
+		if id := p.Identity(n); id.Binding != (Binding{Module: "market.Store.rates", Name: "price"}) {
+			t.Errorf("module alias: %s with binding %v", said(id), id.Binding)
+		}
+	}
+}

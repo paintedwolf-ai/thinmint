@@ -388,3 +388,32 @@ test("price", () => {
 		}
 	}
 }
+
+func TestNestedReceiverSpy(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			g := lowered(t, map[string]string{"rates.test." + ext: `import {expect, test, vi} from "vitest"
+import {Store} from "market"
+test("quote", () => {
+  const left = new Store()
+  const right = new Store()
+  const alias = left.rates
+  vi.spyOn(alias, "price").mockReturnValue(7)
+  expect(left.rates.price()).toBe(7)
+  expect(right.rates.price()).toBe(3)
+})`})
+			if g.Failed() || len(g.Checks) != 2 {
+				t.Fatal("missing checks")
+			}
+			var spy *graph.Replacement
+			for _, op := range g.Operations {
+				if op.Replacement != nil {
+					spy = op.Replacement
+				}
+			}
+			if spy == nil || len(spy.Answered) != 1 || spy.Answered[0].Line != g.Checks[0].Line || !spy.Answered[0].ConfiguredReturn || !checkedResult(g, spy.Answered[0]) {
+				t.Fatalf("wanted one checked configured answer, got %+v", spy)
+			}
+		})
+	}
+}
