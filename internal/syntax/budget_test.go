@@ -107,7 +107,7 @@ func TestFinalArraysFitReservation(t *testing.T) {
 					t.Fatalf("%s: inconsistent root extent or node reservation", expr)
 				}
 				total := arrayLimit - b.bytes
-				n := arrayBytes(tree.small) + arrayBytes(tree.large)
+				n := retainedArrays(tree)
 				first, _, err := opened(s, string(src))
 				if err != nil {
 					t.Fatal(err)

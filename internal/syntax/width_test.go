@@ -19,7 +19,7 @@ func sizedTree(t *testing.T, root *Draft, narrow bool) *Tree {
 	if (tree.small.nodes != nil) != narrow || (tree.large.nodes != nil) == narrow || rootEnd(tree) != tree.count() {
 		t.Fatalf("expected narrow=%t for %+v", narrow, size)
 	}
-	bytes := arrayBytes(tree.small) + arrayBytes(tree.large) + uintptr(len(tree.text))
+	bytes := retainedArrays(tree) + uintptr(len(tree.text))
 	room := fileBudget(bytes)
 	if !size.reserve(room) || room.bytes != 0 || size.reserve(fileBudget(bytes-1)) {
 		t.Fatalf("reservation differs from %d bytes of retained syntax", bytes)
@@ -85,15 +85,31 @@ func TestAttributeTextWidth(t *testing.T) {
 }
 
 func TestIndependentSpanWidths(t *testing.T) {
-	for _, span := range []Span{
-		{65535, 65535, 65535, 65535},
-		{Line: 65536}, {Column: 65536}, {Start: 65536}, {End: 65536},
+	for _, tc := range []struct {
+		span   Span
+		narrow bool
+		high   bool
+	}{
+		{Span{65535, 65535, 65535, 65535}, true, false},
+		{Span{Line: 65536}, false, false},
+		{Span{Column: 65536}, false, false},
+		{Span{Start: 65536}, true, true},
+		{Span{End: 65536}, true, true},
+		{Span{Start: 65535, End: 65536}, true, true},
+		{Span{Start: 0x12345, End: 0xfffff}, true, true},
+		{Span{Start: 0xfffff, End: 0xfffff}, true, true},
+		{Span{Start: 0x100000}, false, false},
+		{Span{End: 0x100000}, false, false},
+		{Span{Line: 65536, End: 0xfffff}, false, false},
 	} {
-		child := &Draft{Kind: Name, Span: span}
+		child := &Draft{Kind: Name, Span: tc.span}
 		root := &Draft{Kind: Module, Parts: map[Part][]*Draft{PartItems: {child}}}
-		tree := sizedTree(t, root, span.Line == 65535)
-		if tree.Root().Span() != (Span{}) || tree.Root().One(PartItems).Span() != span {
-			t.Fatal("position changed", span)
+		tree := sizedTree(t, root, tc.narrow)
+		if (tree.high != nil) != tc.high || tc.high && cap(tree.high) != tree.count() {
+			t.Fatal("unexpected offset storage", tc.span)
+		}
+		if tree.Root().Span() != (Span{}) || tree.Root().One(PartItems).Span() != tc.span {
+			t.Fatal("position changed", tc.span)
 		}
 	}
 }
