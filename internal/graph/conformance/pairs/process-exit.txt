@@ -31,6 +31,7 @@ pairs:
   rule: check_reachable
   positive:
     expect: [match]
+    waits: "proving the guard checks the returned value and a nonzero exit would fail on mismatch"
   control:
     expect: [clear]
   unknown:
