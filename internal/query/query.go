@@ -36,7 +36,7 @@ type Example struct {
 }
 
 type Node struct {
-	Type, ID   string
+	ID         string
 	Fields     map[string]any // *Node, []*Node or int. Missing or nil means unknown.
 	Data       any
 	Incomplete map[string]bool // collections whose present items are only a subset

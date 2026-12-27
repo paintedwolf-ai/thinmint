@@ -43,7 +43,7 @@ func newArena() *arena {
 
 func (a *arena) make(kind string, x any) *node {
 	a.n++
-	n := &node{Type: kind, ID: fmt.Sprintf("%s%d", kind, a.n), Fields: fields{}, Data: x}
+	n := &node{ID: fmt.Sprintf("%s%d", kind, a.n), Fields: fields{}, Data: x}
 	a.byID[n.ID] = n
 	a.nodes[x] = n
 	return n
