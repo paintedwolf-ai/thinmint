@@ -89,7 +89,6 @@ type Doubling struct {
 	Sets     string  `doc:"sets" oneof:"value results implementation failure binding original"`
 	Once     bool    `doc:"once"`                                 // what is set holds for one call
 	Others   string  `doc:"others" oneof:"fail expected ignored"` // what a call does that no expected call accepts
-	Raises   bool    `doc:"raises"`                               // for sets: results: a failure among them is raised
 	Clears   bool    `doc:"clears"`                               // the calls made before it no longer count
 }
 
@@ -241,7 +240,6 @@ func (r *CheckRow) effectFaults() []fault {
 		{r.has(AsResult) && r.Sets == "", "a result needs sets"},
 		{r.has(AsMember) && r.isNot("double"), "only what makes a double sets its members"},
 		{r.Others != "" && (r.isNot("double", "step") || r.Replaces != nil), "others belongs to a double that is a value, or to a step on it"},
-		{r.Raises && r.Sets != "results", "raises belongs to sets: results"},
 		{r.Once && (r.Sets == "" || r.Sets == "results" || r.Sets == "binding"), "once belongs to what a double does when it is called"},
 		{double && r.isNot("double", "step", "scoped_state", "ambient"), "only what replaces a value says what it replaces, and for how long"},
 	}

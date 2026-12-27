@@ -14,9 +14,10 @@ import (
 // response is what a double does when it is called: how is a word of the key sets,
 // or empty for a new value that the double makes itself.
 type response struct {
-	how     string
-	value   *graph.Value
-	settles string
+	how         string
+	value       *graph.Value
+	settles     string
+	independent bool // the row rules out a call to the original
 }
 
 const (
@@ -28,7 +29,7 @@ const (
 
 // configure says what a double does from here on.
 func (r doubles) configure(on *graph.Value, s checks.Step, original *graph.Value) {
-	g := response{how: s.Row.Sets, value: r.givenBy(s), settles: s.Row.Settles}
+	g := response{how: s.Row.Sets, value: r.givenBy(s), settles: s.Row.Settles, independent: s.Row.Original == "not_called"}
 	switch {
 	case vague(s) || len(s.Gaps) > 0 || g.how != "" && g.how != "failure" && g.value == nil, s.Row.Original == "by":
 		g.how = "unknown"
@@ -131,15 +132,11 @@ func (c call) answering() (*graph.Value, bool) {
 	}
 	v.Origin.Total, v.Origin.Pure = false, false
 	replaced, inner := perhaps, (*graph.Value)(nil)
-	start, gaps := len(c.test.Operations), len(c.test.Unknowns)
 	if sure {
 		v.Origin.Effects = nil // the function itself does not run
 		replaced, inner = c.answer(is, v)
 	} else {
 		c.unclear(v, "a double may answer this call")
-	}
-	if replaced == yes {
-		replaced = c.reached(v.Origin, start, gaps)
 	}
 	// Prefer a fresh registration of the same object. Another owner can
 	// also restore an object whose registration was consumed.
@@ -185,7 +182,7 @@ func (w *ways) settled(v *graph.Value) (*graph.Value, bool) {
 func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 	known := c.about[is]
 	if known.runs != nil {
-		return yes, c.enter(known.runs)
+		return c.delegate(v.Origin, known.runs, c.enter)
 	}
 	if !known.answers {
 		c.unclear(v, "what stands there is not known")
@@ -212,17 +209,39 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 			c.unclear(v, "what a double runs is not known")
 			return perhaps, nil
 		}
+		replaced, result := c.delegate(v.Origin, fn, c.apply)
 		if promise == perhaps {
-			c.apply(fn)
 			v.Origin.Unknown = true
-			return yes, nil
+			return replaced, nil
 		}
-		return yes, c.apply(fn)
+		return replaced, result
 	case promise == perhaps:
-		c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, c.at, nil)
+		if g.how == "results" {
+			c.addDeps(v, g.value)
+			c.sequence(c.at)
+		} else {
+			c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, c.at, nil)
+		}
 		v.Origin.Unknown = true
 		if is.DoubleAutoMembers {
 			c.perhapsAnother(v)
+		}
+		if g.how == "results" {
+			return perhaps, nil
+		}
+		return yes, nil
+	case g.how == "results":
+		c.addDeps(v, g.value)
+		if g.settles != "" || promise == yes {
+			c.about[v] = deferredResult(func(at syntax.Node) *graph.Value {
+				c.sequence(at)
+				return v
+			})
+		} else {
+			c.sequence(c.at)
+		}
+		if !g.independent {
+			return perhaps, nil
 		}
 		return yes, nil
 	case promise == yes && g.settles == "":
@@ -235,7 +254,7 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 		c.fail(g.value)
 		return yes, nil
 	}
-	v.Origin.Total = g.how != "results"
+	v.Origin.Total = true
 	switch {
 	case g.how == "" && is.DoubleAutoMembers:
 		result := c.unset(is, c.at)
@@ -258,10 +277,15 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 	if g.settles == "failure" {
 		c.about[v] = deferredResult(func(syntax.Node) *graph.Value { c.fail(g.value); return nil })
 	}
-	if g.how == "results" {
-		c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, c.at, nil)
-	}
 	return yes, nil
+}
+
+// The next answer can return or throw, including on exhaustion. Neither
+// continuation proves that a later check runs.
+func (c call) sequence(at syntax.Node) {
+	c.tell(unknown{reason: "the next answer in a sequence", at: at, extent: graph.VariableExtent, ofPath: true})
+	c.now = c.now.uncertainContinuation()
+	c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, at, nil)
 }
 
 // next takes what a double gives to this call. It is nil if that is not known.
@@ -369,9 +393,11 @@ func (c call) byProduction() bool {
 	return by.Valid() && c.production(by)
 }
 
-// reached says whether a double took the place of the original: not where the
-// original ran inside it.
-func (c call) reached(op *graph.Operation, from, gaps int) verdict {
+// Only an implementation can delegate by running code. Uncertainty about
+// which value a double supplies does not by itself imply delegation.
+func (c call) delegate(op *graph.Operation, fn *closure, run func(*closure) *graph.Value) (verdict, *graph.Value) {
+	from, gaps := len(c.test.Operations), len(c.test.Unknowns)
+	result := run(fn)
 	ran := no
 	if len(c.test.Unknowns) > gaps {
 		ran = perhaps
@@ -384,7 +410,7 @@ func (c call) reached(op *graph.Operation, from, gaps int) verdict {
 			ran = max(ran, perhaps)
 		}
 	}
-	return yes - ran
+	return yes - ran, result
 }
 
 // fail throws what a double was told to throw.
