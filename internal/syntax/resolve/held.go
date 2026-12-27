@@ -269,7 +269,7 @@ func (h holding) use(at syntax.Node, held []Constant) bool {
 			case syntax.OpAnd, syntax.OpOr, syntax.OpCoalesce, syntax.OpDereference:
 			case syntax.OpAddress, syntax.OpSend:
 				return false
-			case syntax.OpEq, syntax.OpNe, syntax.OpSame, syntax.OpNotSame, syntax.OpLooseEq, syntax.OpLooseNe, syntax.OpLt, syntax.OpLe,
+			case syntax.OpEq, syntax.OpNe, syntax.OpSame, syntax.OpNotSame, syntax.OpIdentity, syntax.OpNotIdentity, syntax.OpLooseEq, syntax.OpLooseNe, syntax.OpLt, syntax.OpLe,
 				syntax.OpGt, syntax.OpGe, syntax.OpIn, syntax.OpNotIn, syntax.OpHasKey, syntax.OpNot:
 				return true
 			default:
