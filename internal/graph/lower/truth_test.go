@@ -22,9 +22,9 @@ func TestConditionConversions(t *testing.T) {
 					t.Fatalf("%s checks = %+v", subject, g.Checks)
 				}
 				check := g.Checks[0]
-				positive := check.Kind == "constant" || check.Operands[0].AlwaysTruthy
+				positive := check.Kind == "constant" || check.Operands[0].AlwaysTruthy()
 				if positive != (tc.converts && subject != "0") {
-					t.Errorf("%s: kind %s, always truthy %t", subject, check.Kind, check.Operands[0].AlwaysTruthy)
+					t.Errorf("%s: kind %s, always truthy %t", subject, check.Kind, check.Operands[0].AlwaysTruthy())
 				}
 			}
 		})
@@ -62,5 +62,42 @@ func TestShadowedAssertion(t *testing.T) {
 #[test] fn sample(){ assert!(true); }`)
 	if len(g.Checks) != 0 {
 		t.Errorf("shadowed macro produced %d checks", len(g.Checks))
+	}
+}
+
+func TestTruthOfImportedBinding(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		path := "entry.test." + ext
+		g := lowerFiles(t, map[string]string{
+			"api." + ext: `import {test} from 'vitest';
+export default function service() { return false }
+test('other', () => {});`,
+			path: `import {test, expect} from 'vitest';
+import service from './api';
+test('binding', () => {
+  const fn = service;
+  if (fn) {
+    expect(fn).toBeTruthy();
+  } else {
+    expect(false).toBeTruthy();
+  }
+});`,
+		}, path)
+		reached := false
+		for _, path := range g.Paths {
+			for _, check := range path.Checks {
+				if check.Line != 6 || len(check.Operands) != 1 {
+					t.Fatalf("%s: unexpected reachable check %+v", ext, check)
+				}
+				v := check.Operands[0]
+				if !v.AlwaysTruthy() || v.TruthByConstruction() {
+					t.Errorf("%s: exported function truth %+v", ext, v)
+				}
+				reached = true
+			}
+		}
+		if !reached {
+			t.Errorf("%s: missing check of imported function", ext)
+		}
 	}
 }

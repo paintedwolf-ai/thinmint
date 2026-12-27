@@ -441,10 +441,10 @@ func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value)
 	}
 	switch id.Decl.Kind() {
 	case syntax.Function:
-		v.AlwaysTruthy = convertsTruth(w.rules.ValueFalsy) && len(id.Decl.All(syntax.PartAnnotations)) == 0 // one can make a property of it
+		v.Truth = w.declarationTruth(id.Decl, convertsTruth(w.rules.ValueFalsy) && len(id.Decl.All(syntax.PartAnnotations)) == 0) // one can make a property of it
 		w.about[v] = about{runs: &closure{node: id.Decl, up: w.frameAround(id.Decl), self: self}}
 	case syntax.Class:
-		v.AlwaysTruthy = w.objectAlwaysTruthy()
+		v.Truth = w.declarationTruth(id.Decl, w.objectAlwaysTruthy())
 		w.about[v] = about{class: id.Decl}
 	}
 }
@@ -498,21 +498,7 @@ func (w *walker) collection(n syntax.Node) *graph.Value {
 	form := n.Attr(syntax.AttrForm)
 	var parts []*graph.Value
 	for _, e := range n.All(syntax.PartEntries) {
-		if e.Kind() != syntax.Entry {
-			parts = append(parts, w.value(e))
-			continue
-		}
-		value := w.value(e.One(syntax.PartValue))
-		if spread := e.Attr(syntax.AttrSpread); spread != "" && value != nil {
-			if spread == "list" {
-				w.requestElements(value)
-			}
-			value = w.derived(e, spreadKind, value)
-		}
-		if key := e.One(syntax.PartKey); key.Valid() && value != nil {
-			value = w.pair(e, key, value, form == "map")
-		}
-		parts = append(parts, value)
+		parts = append(parts, w.entry(e, form == "map"))
 	}
 	v := w.derived(n, collectionKind, parts...)
 	v.Type, v.Name = collectionKind, form
@@ -558,14 +544,36 @@ func (w *knowledge) varies(values []*graph.Value, seen map[*graph.Value]bool) bo
 	})
 }
 
-// pair is an entry with a key. A name as a key names a field, but not in a map.
-func (w *walker) pair(e, key syntax.Node, value *graph.Value, inMap bool) *graph.Value {
-	if key.Kind() == syntax.Name && !inMap {
+// A field label has no effects. Evaluate an expression key before the
+// value of this entry, even when the key or value may leave the caller.
+func (w *walker) entry(e syntax.Node, inMap bool) *graph.Value {
+	if e.Kind() != syntax.Entry {
+		return w.value(e)
+	}
+	key := e.One(syntax.PartKey)
+	field := key.Valid() && key.Kind() == syntax.Name && !inMap
+	var k *graph.Value
+	if key.Valid() && !field {
+		k = w.value(key)
+	}
+	value := w.value(e.One(syntax.PartValue))
+	if value == nil {
+		return nil
+	}
+	if spread := e.Attr(syntax.AttrSpread); spread != "" {
+		if spread == "list" {
+			w.requestElements(value)
+		}
+		value = w.derived(e, spreadKind, value)
+	}
+	if !key.Valid() {
+		return value
+	}
+	if field {
 		v := w.derived(e, pairKind, value)
 		v.Name = key.Name()
 		return v
 	}
-	k := w.value(key)
 	v := w.derived(e, pairKind, k, value)
 	if l := w.about[k].literal; l != nil && l.Complete {
 		v.Name = l.Value
@@ -629,7 +637,7 @@ func (w *state) represent(v, held *graph.Value) {
 	known := w.about[held]
 	known.stands, known.written = held, false
 	w.about[v] = known
-	v.Unknown, v.AlwaysTruthy = held.Unknown, held.AlwaysTruthy
+	v.Unknown, v.Truth = held.Unknown, held.Truth
 	v.Type, v.NumberMayBeBool = held.Type, held.NumberMayBeBool
 }
 

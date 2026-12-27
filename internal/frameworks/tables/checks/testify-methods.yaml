@@ -152,7 +152,7 @@ names:
   NotErrorAs: ErrorAs
   NotErrorAsf: ErrorAs
   # It runs the function again until its checks hold.
-  EventuallyWithT: {effect: check, use: holds_checks, gathers: true, subject: {argument: 0}, operands: [{limit: 1}, {limit: 2}, {message: {rest: 3}}], returns: passed}
+  EventuallyWithT: {effect: check, use: holds_checks, open_completion: true, subject: {argument: 0}, operands: [{limit: 1}, {limit: 2}, {message: {rest: 3}}], returns: passed}
   EventuallyWithTf: EventuallyWithT
   # These call the handler and look at what it answers.
   HTTPSuccess: {effect: check, kind: unknown, subject: {argument: 0}, operands: [{arguments: 1}, {arguments: 2}, {arguments: 3}, {message: {rest: 4}}], returns: passed}

@@ -9,8 +9,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-func TestCheckOperandCertainty(t *testing.T) {
-	const policy = `schema: thinmint.rules/v1
+const operandPolicy = `schema: thinmint.rules/v1
 rules:
 - id: Shape
   title: Check operand shape
@@ -26,6 +25,8 @@ rules:
   risk: The check may lack an independent expected value.
   advice: Verify the comparison.
 `
+
+func TestCheckOperandCertainty(t *testing.T) {
 	tests := index.New(nil, nil)
 	for path, src := range map[string]string{
 		"shape_test.go": `package shape
@@ -91,7 +92,7 @@ class TestShape(TestCase):
 			root := fields{"test": a.wrap(d)}
 			check := func(expr string, want query.Truth) {
 				t.Helper()
-				plan, err := query.Compile([]query.Source{{Name: "arity.yaml", Data: []byte(fmt.Sprintf(policy, expr))}}, Registry())
+				plan, err := query.Compile([]query.Source{{Name: "arity.yaml", Data: []byte(fmt.Sprintf(operandPolicy, expr))}}, Registry())
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -138,5 +139,105 @@ func TestChainedDirectOperands(t *testing.T) {
 		if got := a.fact("direct_operands", []any{a.wrap(check)}); got != want {
 			t.Errorf("comparison %d (%q): got %s, want %s", i, check.Original, got, want)
 		}
+	}
+}
+
+func TestTruthyObject(t *testing.T) {
+	tests := index.New(nil, nil)
+	for path, src := range map[string]string{
+		"api.py": "def service(): return False\n",
+		"test_api.py": `from api import service
+
+def test_local():
+    def callback(): return False
+    assert callback
+
+def test_export():
+    assert service
+
+def test_true():
+    assert True
+
+def test_false():
+    assert False
+`,
+	} {
+		if err := tests.Add(path, []byte(src)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	given, err := tests.Open().Tests("test_api.py", graph.FileLimit)
+	if err != nil || len(given) != 4 {
+		t.Fatalf("found %d tests: %v", len(given), err)
+	}
+	src := fmt.Sprintf(operandPolicy, "{fact: [truthy_object, c.subject]}")
+	p, err := query.Compile([]query.Source{{Name: "object.yaml", Data: []byte(src)}}, Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range given {
+		a := newArena()
+		trace, err := p.TraceRule("Shape", "test", fields{"test": a.wrap(d)}, a.fact)
+		want := truth(d.Name == "test_local")
+		if err != nil || len(trace.Bindings) != 1 || trace.Bindings[0].Truth != want {
+			t.Errorf("%s: want %s, got %+v (%v)", d.Name, want, trace, err)
+		}
+	}
+}
+
+func TestConstantWitnessRequiresPassingCheck(t *testing.T) {
+	const (
+		object   = "{fact: [truthy_object, c.subject]}"
+		constant = "{fact: [check_operator, c, constant]}"
+		empty    = "{fact: [empty_value, c.expected]}"
+	)
+	for _, tc := range []struct{ where, operand, cause string }{
+		{object, "callback", "always_truthy"},
+		{object, "callback is callback", ""},
+		{constant, "True", "boolean_literal"},
+		{constant, "False", ""},
+		{constant, "not False", "boolean_literal"},
+		{constant, "not True", ""},
+		{empty, "str(data).startswith('')", "empty_affix"},
+		{empty, "not str(data).startswith('')", ""},
+		{empty, "str(data).endswith('')", "empty_affix"},
+		{empty, "not str(data).endswith('')", ""},
+		{empty, "'' in [data]", ""},
+	} {
+		t.Run(tc.operand, func(t *testing.T) {
+			a, d := traceTest(t, "test_api.py", "def test_check():\n    data = 1\n    def callback(): return False\n    assert "+tc.operand+"\n")
+			checkConstantWitness(t, a, d, tc.where, tc.cause)
+		})
+	}
+	for _, tc := range []struct{ where, check, cause string }{
+		{object, "expect(fn).toBeTruthy()", "always_truthy"},
+		{object, "expect(fn).not.toBeTruthy()", ""},
+		{empty, "expect('abc').toContain('')", "empty_affix"},
+		{empty, "expect('abc').not.toContain('')", ""},
+	} {
+		t.Run(tc.check, func(t *testing.T) {
+			a, d := traceTest(t, "api.test.js", "import {test, expect} from 'vitest'; test('assertion', () => {const fn = () => false; "+tc.check+";});")
+			checkConstantWitness(t, a, d, tc.where, tc.cause)
+		})
+	}
+}
+
+func checkConstantWitness(t *testing.T, a *arena, d *graph.Test, where, cause string) {
+	t.Helper()
+	src := fmt.Sprintf(operandPolicy, where)
+	p, err := query.Compile([]query.Source{{Name: "probe.yaml", Data: []byte(src)}}, Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &Report{Run: Run{Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}}}
+	g := &Group{Declaration: d.Span, Test: d.Name}
+	res := p.Eval("test", fields{"test": a.wrap(d)}, a.fact)
+	r.collect(g, a, res)
+	if len(g.Findings) != 1 {
+		t.Fatalf("expected one selected check, got %+v, gaps %v, evaluations %+v", g.Findings, d.Unknowns, res)
+	}
+	f := g.Findings[0]
+	if f.Witness == nil || f.Witness.Cause != cause || cause == "" && f.Witness.Value != f.Evidence {
+		t.Errorf("evidence %q, cause %q, got %+v", f.Evidence, cause, f.Witness)
 	}
 }
