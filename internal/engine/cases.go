@@ -112,16 +112,29 @@ func targetPath(op *graph.Operation) string {
 // An independent literal was replaced with either the same binding or a
 // second, proven deterministic evaluation of the same production function.
 func lostOracle(before, after *graph.Check, written revisionWrites) query.Truth {
-	if before.Kind != "equal" || after.Kind != "equal" || len(after.Operands) != 2 || len(before.Controls)+len(after.Controls) > 0 {
+	if len(after.Operands) != 2 || len(before.Controls)+len(after.Controls) > 0 {
 		return query.Unknown
 	}
-	old, _, ok := lower(before)
-	if !ok || old.Origin == nil {
+	identity := sameValue(before) && sameValue(after)
+	if !identity && (before.Kind != "equal" || after.Kind != "equal") {
 		return query.Unknown
 	}
+	old, _, ok := scalarConstraint(before)
 	a, b := after.Operands[0], after.Operands[1]
-	if !sameSubject(old, a, written) || b.Unknown {
+	if !ok || old.Origin == nil || !sameSubject(old, a, written) || b.Unknown {
 		return query.Unknown
+	}
+	if identity {
+		// Separate calls can produce distinct objects. Only a comparison
+		// of the very same result proves reflexive SameValue here.
+		x, y := old.Origin, a.Origin
+		if a != b || old.Killed || a.Killed || !closedCall(x) || !closedCall(y) {
+			return query.Unknown
+		}
+		if !x.Production || !y.Production || x.StableTarget == "" || x.StableTarget != y.StableTarget {
+			return query.Unknown
+		}
+		return query.True
 	}
 	if a == b {
 		return query.True
@@ -228,7 +241,17 @@ func revisionConstraint(c *graph.Check) (*graph.Value, constraint, bool) {
 			return subject, constraint{op: c.Variant, want: x, defaultNumber: true}, true
 		}
 	}
-	if c.Kind != "identity" || c.Variant != "same_value" || len(c.Operands) != 2 {
+	return scalarConstraint(c)
+}
+
+func sameValue(c *graph.Check) bool {
+	return c.Kind == "identity" && c.Variant == "same_value" && len(c.Operands) == 2
+}
+
+// SameValue can be replayed as scalar equality only where the caller
+// establishes the numeric category of the replacement.
+func scalarConstraint(c *graph.Check) (*graph.Value, constraint, bool) {
+	if !sameValue(c) {
 		return lower(c)
 	}
 	for i, v := range c.Operands {
