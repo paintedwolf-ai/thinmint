@@ -59,6 +59,7 @@ var allowedTestFields = map[string]bool{
 	"Parameters":      true,
 	"Cost":            true,
 	"checkOrder":      true,
+	"compileChecks":   true,
 }
 
 var allowedPathFields = map[string]bool{
