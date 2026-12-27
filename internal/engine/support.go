@@ -37,11 +37,8 @@ func shapeRow(r *frameworks.CheckRow, _ *frameworks.Table) bool {
 	if r.Effect != "check" {
 		return false
 	}
-	switch r.Kind {
-	case frameworks.Contains, frameworks.Excludes, frameworks.Present, frameworks.Absent, frameworks.Empty, frameworks.Nonempty, frameworks.Variant:
-		return true
-	}
-	return false
+	other, _ := r.Kind.Negate()
+	return contentConstraint(string(r.Kind)) || contentConstraint(string(other))
 }
 
 // factEligibility derives per-fact surface availability and exclusion reasons

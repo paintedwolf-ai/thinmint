@@ -84,13 +84,6 @@ func (a *arena) lostObservations(c *change) ([]*node, bool) {
 	if len(prior) != 1 || len(current) == 0 || !sameSubject(old, now, a.written) || old.Type != now.Type || !identicalArguments(old, now) {
 		return nil, true
 	}
-	// Scalar alternatives belong to change.values. A loss compares
-	// exact content with a direct observation of shape or membership.
-	if !slices.ContainsFunc(current, func(o *constraintObservation) bool {
-		return o.kind == "cardinality" || o.kind == "membership" || o.kind == "presence"
-	}) {
-		return nil, false
-	}
 	check := prior[0].check
 	if len(check.Operands) != 2 || !slices.Contains(check.Operands, old) {
 		return nil, false
@@ -199,6 +192,16 @@ func (a *arena) replacementPair(t *graph.Test, v, want *graph.Value, variant str
 	return "", "", false
 }
 
+// Scalar comparisons have their own replay. Content replay checks a
+// projection or a constraint on the contents of a single result.
+func contentConstraint(op string) bool {
+	switch op {
+	case "length", "contains", "excludes", "nonempty", "present":
+		return true
+	}
+	return false
+}
+
 func (a *arena) revisedTextAlternative(t *graph.Test, v *graph.Value, original string) (string, bool) {
 	if !graph.IsASCII(original) {
 		return "", false
@@ -220,6 +223,9 @@ func (a *arena) revisedTextAlternative(t *graph.Test, v *graph.Value, original s
 		default:
 			return "", false
 		}
+	}
+	if len(size.checks) == 0 && !slices.ContainsFunc(content.checks, func(p constraint) bool { return contentConstraint(p.op) }) {
+		return "", false
 	}
 	passes := func(s string) bool {
 		x := answer{"text", s}

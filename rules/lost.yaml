@@ -42,6 +42,54 @@ rules:
         def test_render():
             value = render(1)
             assert len(value) == 2
+  - name: py_text_membership
+    surface: py
+    expect: match
+    span: test_render.py:4
+    witness_type: "revision_pair"
+    witness_value: "\"abx\""
+    before:
+      prod.py: |
+        def render(n):
+            return "ab" * n
+      test_render.py: |
+        from prod import render
+        def test_render():
+            old = render(1)
+            assert old == "ab"
+    files:
+      prod.py: |
+        def render(n):
+            return "ab" * n
+      test_render.py: |
+        from prod import render
+        def test_render():
+            value = render(1)
+            assert "!" not in value
+            assert "ab" in value
+  - name: py_text_retained
+    surface: py
+    expect: clear
+    before:
+      prod.py: |
+        def render(n):
+            return "ab" * n
+      test_render.py: |
+        from prod import render
+        def test_render():
+            old = render(1)
+            assert old == "ab"
+    files:
+      prod.py: |
+        def render(n):
+            return "ab" * n
+      test_render.py: |
+        from prod import render
+        def test_render():
+            value = render(1)
+            assert "!" not in value
+            assert "ab" in value
+            assert value == "ab"
   - name: py_control
     surface: py
     expect: clear
@@ -243,12 +291,10 @@ rules:
                 t.Fatal()
             }
         }
-  - name: rs_match
+  # The receiver alone does not establish which len implementation runs.
+  - name: rs_unresolved_size
     surface: rs
-    expect: match
-    span: render.rs:5
-    witness_type: "revision_pair"
-    witness_value: "\"xb\""
+    expect: unknown
     before:
       render.rs: |
         fn render(x: i32) -> &'static str { "ab" }
@@ -265,9 +311,9 @@ rules:
             let value = render(1);
             assert_eq!(value.len(), 2);
         }
-  - name: rs_control
+  - name: rs_unresolved_size_before
     surface: rs
-    expect: clear
+    expect: unknown
     before:
       render.rs: |
         fn render(x: i32) -> &'static str { "ab" }
