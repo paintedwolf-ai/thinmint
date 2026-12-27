@@ -4,8 +4,10 @@ pairs:
   rule: accepts_first
   positive:
     expect: [match]
+    waits: "replaying undefined as a value distinct from null"
   control:
     expect: [clear]
+    waits: "replaying the exclusion of both null and undefined"
   unknown:
     expect: [unknown]
 -- js/positive/x.test.js --

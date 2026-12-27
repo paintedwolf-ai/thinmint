@@ -4,8 +4,10 @@ pairs:
   rule: accepts_first
   positive:
     expect: [match]
+    waits: "negating ordered prefix inclusion under deep equality"
   control:
     expect: [clear]
+    waits: "negating unordered member inclusion under deep equality"
   unknown:
     expect: [unknown]
 -- js/positive/x.test.js --
