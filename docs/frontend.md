@@ -627,8 +627,10 @@ read the local binding. A sequence resumes implicit numbering only from a
 known index whose successor fits.
 
 An array's written bound determines how many elements a loop visits.
+The same bound applies to a fresh length guard through a named type.
 Subtest registration also needs a value for every position. Dense keyed
-sequences supply rows in index order. If a position is missing, the type
+sequences, including mixed explicit and implicit positions, supply rows
+in index order. If a position is missing, the type
 or bound is unresolved, or the rows exceed the expansion limit, the
 callback remains visible with unknown inputs. A numeric map key does not
 imply any other entries.

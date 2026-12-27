@@ -484,7 +484,7 @@ func TestSubtestSequenceRows(t *testing.T) {
 		}
 		return map[string]string{
 			"go.mod":       "module example.org/kit\n",
-			"cfg/types.go": "package cfg\ntype Row struct{Title string}\ntype Rows [2]Row\ntype Alias = Rows\n",
+			"cfg/types.go": "package cfg\ntype Row struct{Title string}\ntype Rows [2]Row\ntype Alias = Rows\ntype Triple [3]Row\n",
 			"rows_test.go": fmt.Sprintf(source, table) + "\nconst count = 2\n",
 		}
 	}
@@ -494,6 +494,11 @@ func TestSubtestSequenceRows(t *testing.T) {
 	}{
 		{"dense", "cfg.Rows" + dense, 2},
 		{"bound", "[count]" + row + dense, 2},
+		{"mixed", "cfg.Rows{0:{}, " + one + "}", 2},
+		{"mixed alias", "cfg.Alias{{}, 1:" + one + "}", 2},
+		{"mixed reordered", "cfg.Triple{2:{},0:{}, " + one + "}", 3},
+		{"gap before implicit", "cfg.Triple{1:{}, " + one + "}", 0},
+		{"hex bound", "[0x2]" + row + "{0b0:{}, 0o1:" + one + "}", 2},
 		{"map", "map[int]" + row + sparse, 1},
 		{"gap", "cfg.Rows" + sparse, 0},
 		{"tail", "cfg.Alias{" + one + "}", 0},
@@ -526,14 +531,17 @@ func TestSubtestSequenceRows(t *testing.T) {
 		if len(prior) != 2 || prior[0] == prior[1] {
 			t.Fatalf("dense identities %v", prior)
 		}
-		repo.replace(files(typ+"{1:"+one+",0:{}}", true))
-		if changed := repo.scan(engine.Options{Base: "HEAD"}); len(changed.Groups) != 0 || len(changed.Run.Errors) != 0 {
-			t.Fatalf("reordered entries changed rows: %+v", changed.Groups)
+		for _, written := range []string{"{1:" + one + ",0:{}}", "{0:{}," + one + "}", "{{},1:" + one + "}"} {
+			repo.replace(files(typ+written, true))
+			if changed := repo.scan(engine.Options{Base: "HEAD"}); len(changed.Groups) != 0 || len(changed.Run.Errors) != 0 {
+				t.Fatalf("reordered entries changed rows: %+v", changed.Groups)
+			}
+			acks := acknowledge(prior)
+			if kept := repo.scan(engine.Options{Acknowledgements: acks}); len(kept.Acknowledged) != 2 || len(kept.Groups) != 0 {
+				t.Fatalf("reordered acknowledgements %+v", kept.Acknowledged)
+			}
 		}
 		acks := acknowledge(prior)
-		if kept := repo.scan(engine.Options{Acknowledgements: acks}); len(kept.Acknowledged) != 2 || len(kept.Groups) != 0 {
-			t.Fatalf("reordered acknowledgements %+v", kept.Acknowledged)
-		}
 		repo.replace(files(typ+sparse, true))
 		open := repo.scan(engine.Options{})
 		ids := findingIDs(open, "GCONST")

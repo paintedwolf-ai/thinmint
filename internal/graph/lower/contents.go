@@ -308,6 +308,12 @@ func sequenceLiteral(v *graph.Value) bool {
 	return v != nil && v.Kind == collectionKind && (v.Name == "list" || v.Name == "tuple")
 }
 
+// indexed includes named sequences without presenting their source entries
+// as a plain list to consumers that need every element written in order.
+func (w *knowledge) indexed(v *graph.Value) bool {
+	return v != nil && v.Kind == collectionKind && (v.Name == "list" || w.about[v].indexed)
+}
+
 // items are the elements of a value in order, if it is known what they are.
 func (w *knowledge) items(v *graph.Value) []*graph.Value {
 	v = w.represented(v)
@@ -317,7 +323,7 @@ func (w *knowledge) items(v *graph.Value) []*graph.Value {
 	if least, most := w.size(v); least != most || most != len(v.Args) {
 		return nil
 	}
-	if v.Name == "list" && len(v.Args) > 1 && slices.ContainsFunc(v.Args, func(a *graph.Value) bool { return a.Kind == pairKind }) {
+	if w.indexed(v) && len(v.Args) > 1 && slices.ContainsFunc(v.Args, func(a *graph.Value) bool { return a.Kind == pairKind }) {
 		return nil // they need not stand in order
 	}
 	return v.Args

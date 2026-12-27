@@ -39,14 +39,16 @@ func (w *knowledge) referenceCollection(v *graph.Value) verdict {
 	return yes
 }
 
-// The same type determines an array's extent and what a copy shares.
-func (w *state) layout(n syntax.Node) (storageKind, *extents) {
+// The same type determines a collection's slots, extent and copy semantics.
+func (w *state) layout(n syntax.Node, a *about) {
 	form := n.Attr(syntax.AttrForm)
+	a.storage = collectionStorage
 	if form == "record" {
-		return recordStorage, nil
+		a.storage = recordStorage
+		return
 	}
 	if !n.One(syntax.PartType).Valid() && (form != "" || len(w.rules.ValueCopies) == 0) {
-		return collectionStorage, nil
+		return
 	}
 	t, pointer := resolve.CollectionShape(n, w.Identity)
 	record := recordStorage
@@ -56,26 +58,30 @@ func (w *state) layout(n syntax.Node) (storageKind, *extents) {
 	if t.Valid() {
 		switch t.Attr(syntax.AttrForm) {
 		case "array":
+			a.storage, a.indexed = record, true
 			if n, written := resolve.ArrayBound(t, w.Constant); written {
-				return record, &extents{max(0, n), n}
+				a.sized = &extents{max(0, n), n}
 			}
-			return record, nil
+			return
 		case "record":
-			return record, nil
+			a.storage = record
+			return
 		case "list", "map":
-			return collectionStorage, nil
+			a.indexed = t.Attr(syntax.AttrForm) == "list"
+			return
 		case "named":
 			id := w.Identity(t)
 			if id.Outcome == resolve.Definite && id.Decl.Valid() && id.Decl.Kind() == syntax.Class && id.Decl.Attr(syntax.AttrForm) == "class" {
-				return record, nil
+				a.storage = record
+				return
 			}
 		}
 	}
 	// A type outside the tree might supply a fixed length.
 	if !pointer {
-		return unknownStorage, &extents{0, -1}
+		a.storage = unknownStorage
 	}
-	return collectionStorage, &extents{0, -1}
+	a.sized = &extents{0, -1}
 }
 
 // madeOf is the class that a literal states, if it is in the tree.

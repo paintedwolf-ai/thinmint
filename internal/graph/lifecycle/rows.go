@@ -298,7 +298,7 @@ func (e *reader) targets(r role, params []syntax.Node) ([]syntax.Node, bool) {
 		return nil, false
 	}
 	c, ok := e.Constant(at)
-	if !ok {
+	if !ok || !c.CompleteItems(e.entryIdentity, e.Constant) {
 		return nil, false
 	}
 	var names []string
