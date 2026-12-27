@@ -228,7 +228,7 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 						}
 					}
 				}
-				rep.analyze(plan, opts, curSnap, oldSnap, tests, prevTests, paired, priorEvidence{})
+				rep.analyze(plan, opts, curSnap, oldSnap, tests, priorEvidence{tests: prevTests, paired: paired})
 			}
 			if factsOf(t, byFile) != before {
 				t.Fatalf("%s/%s: Report.analyze mutated current graph facts", rule.ID, ex.Name)
@@ -259,7 +259,7 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 	}
 	multiRep := newReport(plan.Digest)
 	for _, fpath := range slices.Sorted(maps.Keys(multiFiles)) {
-		multiRep.analyze(plan, Options{Diagnostics: true}, multiSnap, nil, multiFiles[fpath], nil, nil, priorEvidence{})
+		multiRep.analyze(plan, Options{Diagnostics: true}, multiSnap, nil, multiFiles[fpath], priorEvidence{})
 	}
 	if factsOf(t, multiFiles) != multiBefore {
 		t.Fatal("Report.analyze mutated multi-file shared graph facts")
