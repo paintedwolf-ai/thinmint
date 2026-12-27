@@ -283,7 +283,7 @@ func (w walker) function(n syntax.Node, at place) {
 		d.typ = receiver.One(syntax.PartType)
 		w.added = append(w.added, d)
 	}
-	if !extends || at.class.Valid() {
+	if (!extends || at.class.Valid()) && !n.IsTypeSignature() {
 		w.add(d)
 	}
 	inner := place{n, n, at.class}

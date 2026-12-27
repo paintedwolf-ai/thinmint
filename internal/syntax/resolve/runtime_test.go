@@ -359,3 +359,33 @@ func TestFunctionsBesideAFileThatWasNotRead(t *testing.T) {
 	expectRuns(t, New(trees, nil, nil, []string{"other.py"}), "t.py", []runs{{"#1", "self.go", "t.py:2 function", false}})
 	expectRuns(t, New(trees, nil, nil, []string{"other.go"}), "t.py", []runs{{"#1", "self.go", "t.py:2 function", true}})
 }
+
+func TestMethodSignaturesDoNotDeclareLocalFunctions(t *testing.T) {
+	p := project(t, nil, map[string]string{
+		"hooks.ts": `function trigger() {}
+function start(input: {trigger(n: number): void}) {
+ trigger() //outer
+}
+declare function deliver(): void
+deliver() //external
+`,
+		"hooks.go": `package hooks
+func trigger() {}
+type Handler struct{}
+func (Handler) trigger() {}
+func start(input interface{ trigger(n int) }, h Handler) {
+ trigger() //outer
+ h.trigger() //member
+}
+`,
+		"go.mod": "module example.com/hooks\n",
+	})
+	expectRuns(t, p, "hooks.ts", []runs{
+		{"//outer", "trigger", "hooks.ts:1 function", true},
+		{"//external", "deliver", "hooks.ts:5 function", true},
+	})
+	expectRuns(t, p, "hooks.go", []runs{
+		{"//outer", "trigger", "hooks.go:2 function", true},
+		{"//member", "h.trigger", "hooks.go:4 function", true},
+	})
+}
