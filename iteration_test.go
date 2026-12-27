@@ -220,6 +220,25 @@ func TestRange(t *testing.T){
 
 func TestNonemptyCollectionsClearT621(t *testing.T) {
 	files := map[string]string{
+		"direct.test.ts": `import { test, expect } from "vitest"
+test("empty list", () => {
+  const ns: number[] = [];
+  for (const n of ns) expect(n).toBeTruthy();
+});
+test("fixed list", () => {
+  const ns: number[] = [1];
+  for (const n of ns) expect(n).toBeTruthy();
+});`,
+		"direct.rs": `#[test]
+fn empty_array() {
+    let ns: [i32; 0] = [];
+    for n in ns { assert_eq!(n, 1); }
+}
+#[test]
+fn fixed_array() {
+    let ns: [i32; 1] = [1];
+    for n in ns { assert_eq!(n, 1); }
+}`,
 		"iter.test.ts": `describe("g", () => {
   const TARGETS = ["a", "b"] as const;
   test("captured map", () => {
@@ -348,13 +367,10 @@ func TestArgv(t *testing.T) {
 `,
 	}
 	stageFixture(t, nil, files)
-	want := []string{"TestArgv", "TestResolvedEmpty", "test_argv", "test_resolved_empty"}
+	want := []string{"TestArgv", "TestResolvedEmpty", "empty list", "empty_array", "test_argv", "test_resolved_empty"}
 	for _, workers := range []int{1, 6} {
-		r := scanCurrent(t, engine.Options{Rules: []string{"T621"}, Workers: workers})
-		requireAnalyzedSurfaces(t, r.Run.Languages, "ts", "rs")
-		if r.Run.Tests != 11 {
-			t.Fatalf("workers=%d: discovered %d tests, want 11", workers, r.Run.Tests)
-		}
+		r := scanCurrent(t, engine.Options{Rules: []string{"T621"}, Workers: workers, Diagnostics: true})
+		requireSingleChecks(t, r, map[string]int{"go": 5, "py": 6, "ts": 6, "rs": 4})
 		var got []string
 		for _, g := range r.Groups {
 			got = append(got, g.Test)
