@@ -93,14 +93,20 @@ func (c call) pass(fn *closure) {
 
 // passSelf binds the current object and returns the other parameters.
 func (c call) passSelf(fn *closure) []syntax.Node {
-	parameters := fn.node.All(syntax.PartParameters)
-	if r := fn.node.One(syntax.PartReceiver); r.Valid() {
-		c.bind(r, fn.self)
-	} else if fn.self != nil && c.takesSelf(c.rules, fn.node) {
-		c.bind(parameters[0], fn.self)
-		return parameters[1:]
+	receiver, parameters := c.methodParameters(c.rules, fn.node, fn.self != nil)
+	if receiver.Valid() {
+		c.bind(receiver, fn.self)
 	}
 	return parameters
+}
+
+func (l *Lowerer) methodParameters(rules *language.Rules, fn syntax.Node, bound bool) (syntax.Node, []syntax.Node) {
+	parameters := fn.All(syntax.PartParameters)
+	receiver := fn.One(syntax.PartReceiver)
+	if !receiver.Valid() && bound && l.takesSelf(rules, fn) {
+		return parameters[0], parameters[1:]
+	}
+	return receiver, parameters
 }
 
 // takesSelf says that the first parameter of a method is its object.
