@@ -94,3 +94,21 @@ class Values(unittest.TestCase):
 		}
 	}
 }
+
+func TestTypeTestDoesNotCompareReferences(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		g := branchTest(t, ext, "value.test."+ext, `test("type", () => {
+    const v = read()
+    expect(v instanceof Error).toBeTruthy()
+    expect(v === "ok").toBeTruthy()
+})`)
+		if len(g.Checks) != 2 || g.Checks[0].Kind != "truthy" || len(g.Checks[0].Operands) != 1 ||
+			g.Checks[1].Kind != "identity" || len(g.Checks[1].Operands) != 2 {
+			t.Errorf("%s: expected unary type check and binary identity, got %+v", ext, g.Checks)
+		}
+	}
+	g := branchTest(t, "py", "test_value.py", "def test_ref():\n    assert read() is sentinel\n")
+	if len(g.Checks) != 1 || g.Checks[0].Kind != "identity" || len(g.Checks[0].Operands) != 2 {
+		t.Fatal("reference comparison lost its two operands")
+	}
+}

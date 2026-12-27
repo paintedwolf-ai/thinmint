@@ -177,7 +177,7 @@ type ValueRules struct {
 	// gives a text and no date.
 	ValueTypes map[string][]string `doc:"value.types,required" oneof:"text bytes integer float number bool list map set tuple object null pending"`
 	// OperatorUser has the operators of the tree, and words for what no operator writes.
-	OperatorUser []string `doc:"operator.user,required" oneof:"eq ne same not_same loose_eq loose_ne lt le gt ge in not_in has_key and or coalesce not add sub mul div floor_div mod pow pos matmul ushr neg bit_and bit_or bit_xor bit_not type_tag bit_clear shl shr address dereference send receive propagate truth text iterate index"`
+	OperatorUser []string `doc:"operator.user,required" oneof:"eq ne same not_same identity not_identity loose_eq loose_ne lt le gt ge in not_in has_key and or coalesce not add sub mul div floor_div mod pow pos matmul ushr neg bit_and bit_or bit_xor bit_not type_tag bit_clear shl shr address dereference send receive propagate truth text iterate index"`
 }
 
 // RunRules say what runs and how it ends.
