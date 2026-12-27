@@ -555,6 +555,7 @@ func TestClassesOnABaseOutsideTheTree(t *testing.T) {
 		maybe              string // the declarations that may be tests
 	}{
 		"unittest's":                  {"a.py", "import unittest\n\nclass Price(unittest.TestCase):\n" + methods, "Price/test_a runs", 1, ""},
+		"both base and naming rules":  {"test_a.py", "import unittest\n\nclass TestPrice(unittest.TestCase):\n" + methods, "TestPrice/test_a runs", 1, ""},
 		"Django's":                    {"a.py", "from django.test import TestCase\n\nclass Price(TestCase):\n" + methods, "Price/test_a runs", 1, ""},
 		"Django's, by its module":     {"a.py", "from django.test import testcases\n\nclass Price(testcases.TransactionTestCase):\n" + methods, "Price/test_a runs", 1, ""},
 		"one that derives from it":    {"a.py", "from rest_framework.test import APITestCase\n\nclass Base(APITestCase):\n    pass\n\nclass Price(Base):\n" + methods, "Price/test_a runs", 1, ""},

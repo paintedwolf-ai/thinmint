@@ -195,16 +195,15 @@ func (e *engine) supposed(n syntax.Node, s *scope) bool {
 		if files == no {
 			continue
 		}
-		bases := boundBases(r.origin.Bind)
 		at, missing := syntax.Node{}, resolve.Identity{}
 		switch {
-		case files == unsettled && standsAs(n, s, r, bases):
+		case files == unsettled && standsAs(n, s, r):
 			at, missing = n, resolve.Identity{Outcome: resolve.Unknown, Reason: "runner file selection is uncertain: " + c.FileOption}
-		case c.Kind == "member" && len(bases) > 0 && s.kind == inClass && enclosing(n).Kind() == syntax.Class && !s.derives(bases):
+		case c.Kind == "member" && len(r.bases) > 0 && s.kind == inClass && enclosing(n).Kind() == syntax.Class && !s.derives(r.bases):
 			if i := slices.IndexFunc(s.family(), func(c *scope) bool { return c.unread.At.Valid() }); i >= 0 {
 				at, missing = s.family()[i].unread.At, s.family()[i].unread.Identity
 			}
-		case c.Kind == "function" && c.Parameter != "" && standsAs(n, s, r, bases) && len(n.All(syntax.PartParameters)) == 1:
+		case c.Kind == "function" && c.Parameter != "" && standsAs(n, s, r) && len(n.All(syntax.PartParameters)) == 1:
 			t := parameterType(n.All(syntax.PartParameters)[0])
 			if t.Valid() && e.Identity(t).Outcome == resolve.Unknown {
 				at, missing = t, e.Identity(t)
