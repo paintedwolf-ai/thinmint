@@ -162,6 +162,10 @@ func judged(e checks.Expression) checks.Expression {
 			e.Steps = slices.Clone(e.Steps)
 			s.Unknown, e.Steps[i].Unknown = nil, nil
 		}
+		if normalized, ok := literalPattern(s); ok {
+			e.Steps = slices.Clone(e.Steps)
+			s, e.Steps[i] = normalized, normalized
+		}
 		if missing := lacks(s); len(missing) > len(s.Unknown) {
 			e.Steps = slices.Clone(e.Steps)
 			e.Steps[i].Unknown = missing

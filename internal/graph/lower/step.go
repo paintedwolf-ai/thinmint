@@ -236,6 +236,16 @@ func (r *reading) operands(at syntax.Node, from []checks.Operand) []*graph.Value
 			}
 			continue
 		}
+		if o.Row.Pattern {
+			if a := patternArgument(o); a.Valid() {
+				if guard := a.One(syntax.PartTest); guard.Valid() {
+					r.unread(guard, "whether the pattern guard runs")
+				} else if !a.One(syntax.PartPattern).Valid() {
+					r.unread(a, "the pattern in an argument")
+				}
+			}
+			continue
+		}
 		if o.Role == frameworks.AsCall || o.Role == frameworks.AsHandler {
 			continue // it describes a call that is not made, or runs later
 		}
