@@ -1770,8 +1770,9 @@ without a parameter for them, as pytest's `usefixtures` does. They are looked fo
 same way. If a name is not constant, the setup is unknown.
 
 Within one test row, a parameter provider runs once even when it also runs
-automatically or by annotation. All consumers use the same result before its
-cleanup. When alternative branches end in a yield, the scanner joins their
+automatically or by annotation. Later consumers see mutations to the result
+before cleanup. Rebinding a local parameter leaves the shared result alone.
+When alternative branches end in a yield, the scanner joins their
 values and setup effects before reading the test. A branch may end with a
 bare return just after yielding. A missing handoff, repeated yields or
 alternative sites requiring cleanup leave the declaration unresolved.
