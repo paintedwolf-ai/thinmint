@@ -16,7 +16,7 @@ func TestTextSizeRevision(t *testing.T) {
 				t.Fatal(err)
 			}
 			path := "sample.test." + ext
-			src := "import {render} from './values';test('sample',()=>{const x=render(" + input + ");" + check + "})"
+			src := "import {render} from './values';test('sample',()=>{let x=render(" + input + ");" + check + "})"
 			if err := i.Add(path, []byte(src)); err != nil {
 				t.Fatal(err)
 			}
@@ -33,9 +33,9 @@ func TestTextSizeRevision(t *testing.T) {
 			{"'ab'", "'ab'", "1", "expect(x.length).toBe(2n)", false},
 			{"'🐳'", "'🐳'", "1", size, false},
 			{"{get length(){ return 2 }}", "'ab'", "1", size, false},
-			{"['a','b']", "['a','b']", "1", size, false},
+			{"'ab'", "'ab'", "1", "x='cd';" + size, false},
 		} {
-			before, after := read(tc.result, "1", "expect(x).toBe("+tc.expected+")"), read(tc.result, tc.input, tc.check)
+			before, after := read(tc.expected, "1", "expect(x).toBe("+tc.expected+")"), read(tc.result, tc.input, tc.check)
 			a := newArena()
 			c, known := a.delta(before, after)
 			var losses []*node
