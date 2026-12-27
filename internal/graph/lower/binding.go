@@ -526,10 +526,19 @@ func (b binder) bindEntry(e syntax.Node, v *graph.Value) {
 		return
 	}
 	name := key.Name()
-	if e.Has(syntax.IsComputed) {
-		k := b.value(key)
-		l := b.about[k].literal
-		if l == nil || !l.Complete || l.Form != "text" {
+	if e.Has(syntax.IsComputed) || key.Kind() == syntax.Literal {
+		var k *graph.Value
+		var l syntax.LiteralValue
+		if e.Has(syntax.IsComputed) {
+			k = b.value(key)
+			if literal := b.about[k].literal; literal != nil {
+				l = *literal
+			}
+		} else {
+			l = key.Literal()
+		}
+		l = l.AsKey(b.rules.MemberKeys)
+		if !l.Complete {
 			part := b.derived(e, "member", v, k)
 			part.Unknown = true
 			b.someOf[part] = v
@@ -537,8 +546,6 @@ func (b binder) bindEntry(e syntax.Node, v *graph.Value) {
 			return
 		}
 		name = l.Value
-	} else if key.Kind() == syntax.Literal {
-		name = key.Literal().Value
 	}
 	b.bind(e.One(syntax.PartValue), b.memberOf(e, v, name))
 }

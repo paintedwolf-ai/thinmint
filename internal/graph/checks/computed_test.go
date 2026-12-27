@@ -14,7 +14,7 @@ func TestComputedOptionKeys(t *testing.T) {
 		path := "options.test." + ext
 		surf, _ := language.ForPath(path)
 		for _, tc := range []struct{ property, want string }{
-			{"timeout", "timeout"}, {"[timeout]", "interval"}, {"['interval']", "interval"}, {"[dynamic]", ""},
+			{"timeout", "timeout"}, {"[timeout]", "interval"}, {"['interval']", "interval"}, {"[dynamic]", ""}, {"[1]", "1"}, {"[true]", "true"}, {"[1.5]", ""}, {"[null]", "null"},
 		} {
 			t.Run(ext+"/"+tc.property, func(t *testing.T) {
 				tree, err := syntax.Parse(path, surf, []byte("import {dynamic} from 'pkg'; const timeout='interval'; const opts={"+tc.property+": 5};"))
@@ -24,7 +24,7 @@ func TestComputedOptionKeys(t *testing.T) {
 				p := resolve.New([]*syntax.Tree{tree}, nil, frameworks.Builtin(), nil)
 				n := tree.Root().All(syntax.PartItems)[2].One(syntax.PartValues)
 				c := newCall(&reader{names: p}, link{})
-				for _, label := range []string{"timeout", "interval", "dynamic"} {
+				for _, label := range []string{"timeout", "interval", "dynamic", "1", "true", "null"} {
 					if f := c.member(n, label); f.present != (label == tc.want) || f.open != (tc.want == "") {
 						t.Errorf("option %s present=%t open=%t", label, f.present, f.open)
 					}

@@ -4,6 +4,7 @@ package syntax
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
@@ -291,4 +292,30 @@ type LiteralValue struct {
 
 func (n Node) Literal() LiteralValue {
 	return LiteralValue{n.Attr(AttrForm), n.Attr(AttrValue), n.Attr(AttrNumber), n.Attr(AttrType), n.Has(IsComplete)}
+}
+
+// AsKey keeps typed map keys distinct. Where keys name members, use the
+// same text as a property read. Leave other conversions unproved.
+func (l LiteralValue) AsKey(members language.Choice) LiteralValue {
+	if members != language.Yes || !l.Complete || l.Form == "text" {
+		return l
+	}
+	switch l.Form {
+	case "number":
+		// A safe integer has an exact decimal spelling. Larger doubles and
+		// fractions can use a different precision or exponent on conversion.
+		n, err := strconv.ParseInt(l.Value, 10, 64)
+		if err != nil || n <= -(1<<53) || n >= 1<<53 {
+			return LiteralValue{}
+		}
+		l.Value = strconv.FormatInt(n, 10)
+	case "bool":
+	case "null":
+		if l.Value == "" {
+			l.Value = "null"
+		}
+	default:
+		return LiteralValue{}
+	}
+	return LiteralValue{Form: "text", Value: l.Value, Complete: true}
 }
