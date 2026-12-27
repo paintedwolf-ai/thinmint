@@ -19,7 +19,7 @@ import (
 // factsOf serializes lowered graph facts (including unexported fields such as
 // Test.checkOrder and Value.iterationBound) using stable in-process pointer
 // identity and sorted map keys. Unexpected key or value kinds fail loudly.
-func factsOf(t *testing.T, tests map[string][]*graph.Test) string {
+func factsOf(t *testing.T, tests any) string {
 	t.Helper()
 	visited := map[uintptr]bool{}
 	var out strings.Builder
@@ -72,12 +72,14 @@ func factsOf(t *testing.T, tests map[string][]*graph.Test) string {
 			for iter := v.MapRange(); iter.Next(); {
 				k := iter.Key()
 				var ks string
-				switch k.Kind() {
-				case reflect.String:
+				switch {
+				case k.Type() == reflect.TypeFor[graph.Span]():
+					ks = fmt.Sprintf("%#v", k)
+				case k.Kind() == reflect.String:
 					ks = fmt.Sprintf("%q", k.String())
-				case reflect.Pointer:
+				case k.Kind() == reflect.Pointer:
 					ks = fmt.Sprintf("0x%x", k.Pointer())
-				case reflect.Int, reflect.Int64:
+				case k.Kind() == reflect.Int || k.Kind() == reflect.Int64:
 					ks = fmt.Sprintf("%d", k.Int())
 				default:
 					t.Fatalf("factsOf: unexpected map key kind %s (%s)", k.Kind(), k.Type())
@@ -116,6 +118,31 @@ func factsOf(t *testing.T, tests map[string][]*graph.Test) string {
 	}
 	write(reflect.ValueOf(tests))
 	return out.String()
+}
+
+func TestSpanKeyFacts(t *testing.T) {
+	a := graph.Span{Path: "src/lib.rs", Line: 1, Column: 2, Start: 1, End: 4}
+	b := a
+	b.End++
+	// Use a private field like the compile-time check set on graph.Test.
+	facts := struct{ sites map[graph.Span]int }{map[graph.Span]int{a: 1, b: 2}}
+	before := factsOf(t, &facts)
+	for range 20 {
+		if factsOf(t, &facts) != before {
+			t.Fatal("unchanged span map was unstable")
+		}
+	}
+	facts.sites[a], facts.sites[b] = 2, 1
+	if factsOf(t, &facts) == before {
+		t.Fatal("span value swap went undetected")
+	}
+	facts.sites[a] = 1
+	delete(facts.sites, b)
+	b.Path = "tests/lib.rs"
+	facts.sites[b] = 2
+	if factsOf(t, &facts) == before {
+		t.Fatal("different span at the same offsets went undetected")
+	}
 }
 
 // TestRuleEvaluationDoesNotMutateFacts drives Report.analyze over lowered
