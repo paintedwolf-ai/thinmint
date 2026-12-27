@@ -456,8 +456,9 @@ func baseTreeOIDs(base string, set *frameworks.Set) (oids map[string]string, bad
 }
 
 // discover resolves the files and finds which of them hold tests. That can depend
-// on every file, so it waits until all are read.
-func (s *snapshot) discover(limit uint64) []string {
+// on every file, so it waits until all are read. A comparison needs both
+// complete inventories even when only a copy is selected.
+func (s *snapshot) discover(limit uint64, compare bool) []string {
 	open := s.index.Open()
 	s.lower = func(path string) ([]*graph.Test, error) { return open.Tests(path, limit) }
 	s.failed = open.Failed
@@ -475,7 +476,7 @@ func (s *snapshot) discover(limit uint64) []string {
 			defer wg.Done()
 			for i := int(next.Add(1)) - 1; i < len(paths); i = int(next.Add(1)) - 1 {
 				if _, source := language.ForPath(paths[i]); source {
-					found[i] = open.Code(paths[i], s.selected[paths[i]])
+					found[i] = open.Code(paths[i], compare || s.selected[paths[i]])
 				} else {
 					found[i] = index.Code{Known: true}
 				}
@@ -507,8 +508,8 @@ func (s *snapshot) discover(limit uint64) []string {
 
 // Only the requested revision needs coverage. Read base graphs lazily when
 // comparing declarations, even if discovery found syntax errors in other files.
-func (s *snapshot) finish(limit uint64) error {
-	paths := s.discover(limit)
+func (s *snapshot) finish(limit uint64, compare bool) error {
+	paths := s.discover(limit, compare)
 	s.unparsed = map[string]string{}
 	for _, path := range paths {
 		if !s.selected[path] || !s.code[path].Tests || s.unread[path] != "" || s.index.Losses(path) == 0 {

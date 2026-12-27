@@ -125,50 +125,77 @@ type candidateKey struct {
 	open       bool
 }
 
-func candidate(t *graph.Test, fixed bool) candidateKey {
-	row, known := rowKey(t)
-	k := candidateKey{name: caseKey(t, row), open: !known}
+func declaration(name string, scope []string, site syntax.Span, fixed bool) candidateKey {
+	k := candidateKey{name: familyKey(name, scope)}
 	if fixed {
-		k.start, k.end = t.Start, t.End
+		k.start, k.end = site.Start, site.End
 	}
 	return k
 }
 
-// pairTests matches declarations whose key is unique in both revisions, then
-// unchanged declarations that moved or gained a same-named sibling.
-func pairTests(before, after []*graph.Test, fixed bool) map[*graph.Test]*graph.Test {
-	out := map[*graph.Test]*graph.Test{}
-	paired := map[*graph.Test]bool{}
-	match := func(key func(*graph.Test) candidateKey, plainOnly bool) {
-		unique := func(tests []*graph.Test) map[candidateKey]*graph.Test {
-			m := map[candidateKey]*graph.Test{}
-			for _, t := range tests {
-				if t.Unread() || paired[t] || plainOnly && t.RowKind != graph.SingleTest {
-					continue
-				}
-				k := key(t)
-				if k.open {
-					continue
-				}
-				if _, repeated := m[k]; repeated {
-					m[k] = nil
-				} else {
-					m[k] = t
-				}
+func byBody(name string, hash [32]byte) candidateKey {
+	return candidateKey{name: digest(name, string(hash[:]))}
+}
+
+func candidate(t *graph.Test, fixed bool) candidateKey {
+	k := declaration(caseName(t), t.Container, registrationSite(t), fixed)
+	if t.RowKind != graph.SingleTest {
+		row, known := rowKey(t)
+		k.name = digest(k.name, row)
+		k.open = !known
+	}
+	return k
+}
+
+// matchDeclarations pairs unique scoped names, then unchanged bodies across
+// edits, including moves between containers. Neither pass uses source order.
+func matchDeclarations[T any](before, after []*T, fixed bool, key func(*T, bool) candidateKey) map[*T]*T {
+	out := map[*T]*T{}
+	paired := map[*T]bool{}
+	unique := func(tests []*T, body bool) map[candidateKey]*T {
+		m := map[candidateKey]*T{}
+		for _, t := range tests {
+			if paired[t] {
+				continue
 			}
-			return m
-		}
-		left := unique(before)
-		for k, t := range unique(after) {
-			if t != nil && left[k] != nil {
-				out[t] = left[k]
+			k := key(t, body)
+			if k.open {
+				continue
+			}
+			if _, repeated := m[k]; repeated {
+				m[k] = nil
+			} else {
+				m[k] = t
 			}
 		}
-		for t, prev := range out {
-			paired[t], paired[prev] = true, true
+		return m
+	}
+	for _, body := range []bool{false, true} {
+		if len(out) == len(before) || len(out) == len(after) {
+			break
+		}
+		left := unique(before, body)
+		for k, t := range unique(after, body) {
+			if prev := left[k]; t != nil && prev != nil {
+				out[t] = prev
+				paired[t], paired[prev] = true, true
+			}
+		}
+		if fixed {
+			break
 		}
 	}
-	match(func(t *graph.Test) candidateKey {
+	return out
+}
+
+func pairTests(before, after []*graph.Test, fixed bool) map[*graph.Test]*graph.Test {
+	return matchDeclarations(before, after, fixed, func(t *graph.Test, body bool) candidateKey {
+		if t.Unread() || body && t.RowKind != graph.SingleTest {
+			return candidateKey{open: true}
+		}
+		if body {
+			return byBody(t.Name, t.DeclarationHash)
+		}
 		k := candidate(t, fixed)
 		// A literal entry identifies an existing row only if the whole
 		// registration matches too. Unmatched collections stay open.
@@ -180,13 +207,7 @@ func pairTests(before, after []*graph.Test, fixed bool) map[*graph.Test]*graph.T
 			}
 		}
 		return k
-	}, false)
-	if !fixed {
-		match(func(t *graph.Test) candidateKey {
-			return candidateKey{name: digest(t.Name, string(t.DeclarationHash[:]))}
-		}, true)
-	}
-	return out
+	})
 }
 
 func registrationSite(t *graph.Test) syntax.Span {

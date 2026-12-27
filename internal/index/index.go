@@ -201,25 +201,7 @@ type Code struct {
 	Discovered   int               // resolved test declarations discovered in this file
 	OpenSites    map[string]string // declaration span -> reason for unsettled discoveries in this file
 
-	registrations []*lifecycle.Test // borrowed from the discovery cache
-}
-
-// Unaccounted lists declarations whose cases may have left this file.
-// A registration alone cannot prove that a table kept its original rows or
-// that a parent still starts the same children. For ordinary declarations a
-// corresponding settled registration suffices, even outside the selection.
-func (c Code) Unaccounted(next Code, fixed bool, add func(string, []string)) {
-	for i, a := range c.registrations {
-		if i < len(next.registrations) {
-			b := next.registrations[i]
-			if a.Parent == nil && b.Parent == nil && len(a.Rows) == 0 && len(b.Rows) == 0 && settled(a) && settled(b) &&
-				(!fixed || a.Declaration.Span() == b.Declaration.Span()) && a.Name == b.Name &&
-				slices.EqualFunc(a.Scopes, b.Scopes, func(x, y lifecycle.Scope) bool { return x.Name == y.Name }) {
-				continue
-			}
-		}
-		add(a.FullName(), a.Container())
-	}
+	Registrations []*lifecycle.Test // read-only, borrowed from discovery
 }
 
 func settled(t *lifecycle.Test) bool {
@@ -229,7 +211,7 @@ func settled(t *lifecycle.Test) bool {
 // OpenRows reports tables where the list of cases itself was unavailable.
 // Provisional declarations need not have a lowered test at all.
 func (c Code) OpenRows(add func(string, []string)) {
-	for _, t := range c.registrations {
+	for _, t := range c.Registrations {
 		if t.RowsUnknown {
 			add(t.FullName(), t.Container())
 		}
@@ -240,7 +222,7 @@ func (c Code) OpenRows(add func(string, []string)) {
 // registration evidence to compare their cases, including newly added rows.
 func (c Code) SettledSites(before Code) map[syntax.Span]bool {
 	out := make(map[syntax.Span]bool)
-	for _, t := range c.registrations {
+	for _, t := range c.Registrations {
 		site := t.Declaration.Span()
 		if _, duplicate := out[site]; duplicate {
 			out[site] = false
@@ -248,7 +230,7 @@ func (c Code) SettledSites(before Code) map[syntax.Span]bool {
 			out[site] = before.Known && settled(t)
 		}
 	}
-	for _, t := range before.registrations {
+	for _, t := range before.Registrations {
 		if !settled(t) {
 			out[t.Declaration.Span()] = false
 		}
@@ -352,7 +334,7 @@ func (r *Revision) Code(path string, selected bool) Code {
 	convention, excluded := r.scan.FileConvention(t)
 	code := Code{Convention: convention, Excluded: excluded, Discovered: discovered, OpenSites: openSites, Why: openWhy}
 	if len(t.Losses()) == 0 {
-		code.registrations = tests
+		code.Registrations = tests
 	}
 	// A possible helper file can have no candidate declarations. Discovery
 	// is complete even though calls into it have uncertain production status.

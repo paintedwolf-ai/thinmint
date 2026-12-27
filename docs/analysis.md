@@ -133,7 +133,10 @@ on a different surface make a possible origin when a prior registration is
 unaccounted for, even if the original path survives. An unresolved registration on intact input
 alone does not make unrelated paths ambiguous.
 
-A surviving ordinary registration can establish that an extra copy is new.
+Both revisions contribute registrations outside the selection. An ordinary
+registration can establish that an extra copy is new only when it pairs
+uniquely by the same name and scope or by unchanged declaration and name.
+In unchanged files the registration site must also match.
 A table can lose rows even when its declaration stays put. Across files,
 thinmint keeps the scoped test name as a possible origin for those rows.
 This can leave a genuine copy ambiguous. Within a paired file, rows match
