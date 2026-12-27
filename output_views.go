@@ -20,14 +20,10 @@ func helpMessage(text string) properties {
 	return properties{"text": text, "markdown": text}
 }
 
-// Use the same reversible path bytes in logs and SARIF. Terminal display
-// escapes alone cannot distinguish a control character from its spelling.
-func escapedPath(path string) string {
-	return (&url.URL{Path: path}).EscapedPath()
-}
-
 func location(s graph.Span) properties {
-	uri := "./" + escapedPath(s.Path)
+	// Encode repository paths as relative URI references, including literal
+	// fragment markers, percent signs and spaces. Keep one-based line numbers.
+	uri := (&url.URL{Path: "./" + s.Path}).String()
 	return properties{"physicalLocation": properties{
 		"artifactLocation": properties{"uri": uri},
 		"region":           properties{"startLine": max(1, s.Line)},
@@ -315,7 +311,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 				rec = f.Rule.Advice
 			}
 			fmt.Fprintf(w, "- **%s** %s (%s): %s\n  To acknowledge, add %s with a `reason` to your `--acknowledged` file.\n",
-				mdCode(f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", escapedPath(f.Span.Path), f.Span.Line)), mdEscape(f.Rule.Claim), mdEscape(rec), mdCode("id: "+f.ID))
+				mdCode(f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", displayPath(f.Span.Path), f.Span.Line)), mdEscape(f.Rule.Claim), mdEscape(rec), mdCode("id: "+f.ID))
 		}
 	}
 
@@ -353,7 +349,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 				}
 				rule, evidence, advice := mdFinding(row.f, row.g.Incomplete)
 				fmt.Fprintf(w, "| %s | %s | %s | %s | %s | %s |\n",
-					claim, rule, mdCode(fmt.Sprintf("%s:%d", escapedPath(row.f.Span.Path), row.f.Span.Line)), mdCode(row.g.Test), evidence, advice)
+					claim, rule, mdCode(fmt.Sprintf("%s:%d", displayPath(row.f.Span.Path), row.f.Span.Line)), mdCode(row.g.Test), evidence, advice)
 			}
 		}
 		if r.Run.Base != "" {

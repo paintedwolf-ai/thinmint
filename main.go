@@ -10,6 +10,7 @@ import (
 	"os"
 	"runtime/debug"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -32,6 +33,16 @@ func terminal(text string) string {
 		}
 	}
 	return b.String()
+}
+
+// Keep ordinary paths readable. If Go must escape any byte, retain the
+// quotes too, so a literal escape sequence cannot resemble a control.
+func displayPath(path string) string {
+	quoted := strconv.Quote(path)
+	if quoted[1:len(quoted)-1] == path {
+		return path
+	}
+	return quoted
 }
 
 type gateError struct{ count int }
@@ -446,7 +457,7 @@ func run(args []string) error {
 			if len(hidden) > 0 {
 				fmt.Fprintf(os.Stderr, "thinmint: %d gate blocker(s) hidden by display filters:\n", len(hidden))
 				for _, f := range hidden {
-					fmt.Fprintf(os.Stderr, "  %s %s:%d (%s) · %s\n", terminal(f.Rule.ID), escapedPath(f.Span.Path), f.Span.Line, terminal(f.Rule.Claim), f.ID)
+					fmt.Fprintf(os.Stderr, "  %s %s:%d (%s) · %s\n", terminal(f.Rule.ID), displayPath(f.Span.Path), f.Span.Line, terminal(f.Rule.Claim), f.ID)
 				}
 			}
 		}
@@ -505,7 +516,7 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 		if g.Change != "" {
 			label += " · " + g.Change
 		}
-		fmt.Fprintf(w, "[%s] %s:%d %s\n", label, escapedPath(g.Declaration.Path), g.Declaration.Line, terminal(g.Test))
+		fmt.Fprintf(w, "[%s] %s:%d %s\n", label, displayPath(g.Declaration.Path), g.Declaration.Line, terminal(g.Test))
 		for _, f := range g.Reviews() {
 			shown[f.ID] = true
 			for _, extra := range f.Additional {
@@ -513,7 +524,7 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 			}
 			loc := ""
 			if f.Span.Path != "" && f.Span.Line > 0 {
-				loc = fmt.Sprintf(" %s:%d", escapedPath(f.Span.Path), f.Span.Line)
+				loc = fmt.Sprintf(" %s:%d", displayPath(f.Span.Path), f.Span.Line)
 			}
 			tag := ""
 			switch {
@@ -602,7 +613,7 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 		if len(hiddenBlockers) > 0 {
 			fmt.Fprintf(w, "Gate blockers hidden by display filters (%d):\n", len(hiddenBlockers))
 			for _, f := range hiddenBlockers {
-				fmt.Fprintf(w, "  %s %s:%d (%s, gate) · %s\n", terminal(f.Rule.ID), escapedPath(f.Span.Path), f.Span.Line, terminal(f.Rule.Claim), f.ID)
+				fmt.Fprintf(w, "  %s %s:%d (%s, gate) · %s\n", terminal(f.Rule.ID), displayPath(f.Span.Path), f.Span.Line, terminal(f.Rule.Claim), f.ID)
 				if f.Recommendation != "" {
 					fmt.Fprintln(w, "    advice:", terminal(f.Recommendation))
 				}
