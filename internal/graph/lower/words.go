@@ -82,7 +82,9 @@ func lacks(s checks.Step) []string {
 		if s.Kind == frameworks.Interaction && describing(o) {
 			continue
 		}
-		if !slices.Contains(builtRoles, o.Role) || says(o.Row) {
+		bound := o.Role == frameworks.AsBound && len(s.Operands) == 1 &&
+			slices.Contains([]frameworks.Kind{frameworks.Lt, frameworks.Le, frameworks.Gt, frameworks.Ge}, s.Kind)
+		if !bound && !slices.Contains(builtRoles, o.Role) || says(o.Row) {
 			out = append(out, "operands")
 		}
 		if o.Matcher != nil && s.States == nil {
