@@ -130,7 +130,7 @@ func (e *reader) provisions(surface string) []provision {
 // row bound to a base comes first, since it says the most.
 func (e *reader) roles(n syntax.Node, s *scope) []role {
 	var bound []role
-	rest := e.annotations(n, syntax.PartAnnotations)
+	rest := e.annotations(n, n)
 	for _, r := range e.provisions(surface(n)) {
 		bases := boundBases(r.origin.Bind)
 		if r.row.Convention == nil || !e.conforms(n, s, r, bases) {
@@ -162,7 +162,11 @@ func (e *reader) roles(n syntax.Node, s *scope) []role {
 
 // A build can conditionally supply several annotations on one declaration.
 // An undecided arm can both register a test and change whether another mark runs.
-func (e *reader) annotations(n syntax.Node, part syntax.Part) []role {
+func (e *reader) annotations(decl, n syntax.Node) []role {
+	part := syntax.PartAnnotations
+	if n != decl {
+		part = syntax.PartItems
+	}
 	var out []role
 	for _, a := range n.All(part) {
 		switch a.Kind() {
@@ -179,8 +183,8 @@ func (e *reader) annotations(n syntax.Node, part syntax.Part) []role {
 					out = append(out, uncertainAnnotation(a))
 					continue
 				}
-				roles := e.annotations(body, syntax.PartItems)
-				if active == unsettled && len(roles) > 0 {
+				roles := e.annotations(decl, body)
+				if active == unsettled && conditionalRegistration(decl, roles) {
 					out = append(out, uncertainAnnotation(a))
 				} else {
 					out = append(out, roles...)
@@ -195,6 +199,21 @@ func (e *reader) annotations(n syntax.Node, part syntax.Part) []role {
 		}
 	}
 	return out
+}
+
+// An unmatched annotation on a data type leaves its scope open. Making the
+// annotation conditional adds no evidence of registration. A matching runner
+// row or an unread payload still leaves registration in doubt.
+func conditionalRegistration(decl syntax.Node, roles []role) bool {
+	if decl.Kind() == syntax.Class {
+		switch decl.Attr(syntax.AttrForm) {
+		case "class", "enum":
+			return slices.ContainsFunc(roles, func(r role) bool {
+				return r.row != nil || len(r.unknown) != 0
+			})
+		}
+	}
+	return len(roles) > 0
 }
 
 func uncertainAnnotation(at syntax.Node) role {

@@ -19,7 +19,7 @@ groups:
     - update_expression
     - yield_expression
 kinds:
-  type_assertion: {is: conversion, set: {form: cast}, parts: {value: {child: [expression]}, type: {child: [type_arguments]}}}
+  type_assertion: {is: conversion, set: {form: cast, erased: true}, parts: {value: {child: [expression]}, type: {child: [type_arguments]}}}
   # Without the cases for JSX.
   string: {decode: js_string}
   spread_element:
