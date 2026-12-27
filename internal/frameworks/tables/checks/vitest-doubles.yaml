@@ -7,6 +7,7 @@ framework: vitest-doubles
 surfaces: [js, ts, tsx]
 bind:
 - import: vitest
+- import: vite-plus/test
 - {ambient: true, from: [vitest]}
 names:
   vi.fn:

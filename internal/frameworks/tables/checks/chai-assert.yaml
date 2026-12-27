@@ -6,6 +6,7 @@ surfaces: [js, ts, tsx]
 bind:
 - import: chai.assert
 - import: vitest.assert
+- import: vite-plus/test.assert
 throws: chai.AssertionError
 failure: throw
 names:
