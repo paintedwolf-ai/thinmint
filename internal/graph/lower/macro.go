@@ -19,8 +19,12 @@ func (w *walker) directMacro(n syntax.Node) bool {
 	}
 	fn := fns[0]
 	body := fn.One(syntax.PartBody)
-	return fn.Attr(syntax.AttrSpace) == "macro" && body.Valid() && body.Kind() == syntax.Block &&
-		len(fn.All(syntax.PartParameters)) == len(n.All(syntax.PartArguments))
+	if fn.Attr(syntax.AttrSpace) != "macro" || !body.Valid() || body.Kind() != syntax.Block ||
+		len(fn.All(syntax.PartParameters)) != len(n.All(syntax.PartArguments)) {
+		return false
+	}
+	s := w.summary(fn)
+	return !s.open && !s.hides
 }
 
 // The arguments are tokens. Expansion can discard them, capture local
