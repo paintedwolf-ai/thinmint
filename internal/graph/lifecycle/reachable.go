@@ -47,7 +47,7 @@ func newCarriers(p *project, by *frameworks.MarkReaders, surface string, trees [
 			c.values = append(c.values, m.From[0].Name)
 		}
 		if row.Convention != nil && row.Through == "parameter" && row.Matched == "name" {
-			c.conventions = append(c.conventions, provision{m, m.From[0], row})
+			c.conventions = append(c.conventions, newProvision(m, row))
 		}
 	}
 	return c
