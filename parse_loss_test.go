@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -381,6 +383,68 @@ func TestUnpairedWithBaseSyntaxLoss(t *testing.T) {
 				}
 			}
 			t.Errorf("unexpected child finding or base identity: %+v", r.Groups)
+		})
+	}
+}
+
+func TestStaleAcknowledgementsRequireIntactSources(t *testing.T) {
+	const path = "test_cases.py"
+	const keep = "def test_live():\n    assert True\n\ndef test_block():\n    assert True\n\n"
+	const intact = "def test_lost():\n    assert True\n"
+	const damaged = "def test_lost(\n"
+	idx := index.New(map[string]bool{path: true}, frameworks.Builtin())
+	if err := idx.Add(path, []byte(keep+damaged)); err != nil {
+		t.Fatal(err)
+	}
+	if code := idx.Open().Code(path, true); idx.Losses(path) == 0 || !code.Known || code.Discovered != 2 {
+		t.Fatalf("need syntax loss outside two known tests, got %+v, losses=%d", code, idx.Losses(path))
+	}
+
+	files := func(tail string) map[string]string {
+		return map[string]string{path: keep + tail, "test_other.py": "def test_other():\n    assert False\n"}
+	}
+	repo := newIdentityRepo(t, files(intact))
+	ids := map[string]string{}
+	for _, g := range repo.scan(engine.Options{}).Groups {
+		for _, f := range g.Findings {
+			ids[g.Test] = f.ID
+		}
+	}
+	live, lost, block := ids["test_live"], ids["test_lost"], ids["test_block"]
+	if live == "" || lost == "" || block == "" {
+		t.Fatalf("expected all three finding identities, got %v", ids)
+	}
+	for _, tc := range []struct {
+		name, tail string
+		paths      []string
+		stale      bool
+	}{
+		{"damaged sibling", damaged, nil, false},
+		{"clean removal", "", nil, true},
+		{"partial selection", "", []string{path}, false},
+		{"all tests named", "", []string{path, "test_other.py"}, true},
+		{"repaired sibling", intact, nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo.replace(files(tc.tail))
+			r := repo.scan(engine.Options{Paths: tc.paths, Acknowledgements: acknowledge([]string{live, lost})})
+			if run := r.Run; run.Unresolved != 0 || run.Truncated != 0 || len(run.Errors)+len(run.UnanalyzedPaths)+len(run.PossibleTests) != 0 {
+				t.Fatalf("unrelated coverage gap: %+v", run)
+			}
+			if got := r.GateFindings(false); len(got) != 1 || got[0].ID != block {
+				t.Errorf("independent blocker changed: %+v", got)
+			}
+			matched := map[string]bool{}
+			for _, a := range r.Acknowledged {
+				matched[a.ID] = true
+			}
+			if !matched[live] || matched[lost] != (tc.tail == intact) {
+				t.Errorf("matched acknowledgements: %v", matched)
+			}
+			stale := r.StaleAcknowledgements
+			if tc.stale && (len(stale) != 1 || stale[0].ID != lost) || !tc.stale && len(stale) != 0 {
+				t.Errorf("stale acknowledgements: %+v, want stale=%t", stale, tc.stale)
+			}
 		})
 	}
 }

@@ -78,10 +78,6 @@ func (m fileMoves) at(path string) transfer {
 	return transfer{path, path}
 }
 
-func (s *snapshot) sourceLoss(path string) bool {
-	return s.bad[path] || s.index != nil && s.index.Losses(path) > 0
-}
-
 func (s *snapshot) missingDeclarations(path string, failed map[string]error) bool {
 	return s.sourceLoss(path) || failed[path] != nil
 }
