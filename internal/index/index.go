@@ -204,12 +204,22 @@ type Code struct {
 	registrations []*lifecycle.Test // borrowed from the discovery cache
 }
 
-// SameRegistrations compares settled declarations in byte-identical files
-// of one surface. Provisional subtests still depend on running their parent.
-func (c Code) SameRegistrations(other Code) bool {
-	return c.Known && other.Known && len(c.registrations) > 0 && slices.EqualFunc(c.registrations, other.registrations, func(a, b *lifecycle.Test) bool {
-		return settled(a) && settled(b) && a.Name == b.Name && a.Declaration.Span() == b.Declaration.Span()
-	})
+// Unaccounted lists declarations whose cases may have left this file.
+// A registration alone cannot prove that a table kept its original rows or
+// that a parent still starts the same children. For ordinary declarations a
+// corresponding settled registration suffices, even outside the selection.
+func (c Code) Unaccounted(next Code, fixed bool, add func(string, []string)) {
+	for i, a := range c.registrations {
+		if i < len(next.registrations) {
+			b := next.registrations[i]
+			if a.Parent == nil && b.Parent == nil && len(a.Rows) == 0 && len(b.Rows) == 0 && settled(a) && settled(b) &&
+				(!fixed || a.Declaration.Span() == b.Declaration.Span()) && a.Name == b.Name &&
+				slices.EqualFunc(a.Scopes, b.Scopes, func(x, y lifecycle.Scope) bool { return x.Name == y.Name }) {
+				continue
+			}
+		}
+		add(a.FullName(), a.Container())
+	}
 }
 
 func settled(t *lifecycle.Test) bool {
@@ -221,7 +231,12 @@ func settled(t *lifecycle.Test) bool {
 func (c Code) SettledSites(before Code) map[syntax.Span]bool {
 	out := make(map[syntax.Span]bool)
 	for _, t := range c.registrations {
-		out[t.Declaration.Span()] = before.Known && settled(t)
+		site := t.Declaration.Span()
+		if _, duplicate := out[site]; duplicate {
+			out[site] = false
+		} else {
+			out[site] = before.Known && settled(t)
+		}
 	}
 	for _, t := range before.registrations {
 		if !settled(t) {

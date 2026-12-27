@@ -29,6 +29,22 @@ type Test struct {
 	Assumed         []resolve.Assumption // what finding the test and its hooks relies on without evidence
 }
 
+// FullName includes parent tests and excludes the index of a table row.
+func (t *Test) FullName() string {
+	if t.Parent == nil {
+		return t.Name
+	}
+	return t.Parent.FullName() + "/" + t.Name
+}
+
+// Container lists the class and suite names enclosing a declaration.
+func (t *Test) Container() (names []string) {
+	for _, s := range t.Scopes {
+		names = append(names, s.Name)
+	}
+	return names
+}
+
 // Printed is output that a declaration states for its test.
 type Printed struct {
 	Text     string

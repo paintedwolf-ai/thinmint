@@ -46,6 +46,10 @@ func movedAway(path string, left map[fileKey]string, current *snapshot) bool {
 	return source != "" && source != path
 }
 
+func (s *snapshot) sourceLoss(path string) bool {
+	return s.bad[path] || s.index != nil && s.index.Losses(path) > 0
+}
+
 // priorTests returns the base declarations and whether others may be
 // hidden. Discovery failures are frozen before workers start. A parent that
 // fails during lowering can also hide its nested tests.
@@ -54,58 +58,80 @@ func (s *snapshot) priorTests(path string, failed map[string]error) ([]*graph.Te
 	if err != nil {
 		return nil, false, err
 	}
-	lost := s.index != nil && s.index.Losses(path) > 0
-	return tests, s.bad[path] || failed[path] != nil || lost || slices.ContainsFunc(tests, (*graph.Test).Failed), nil
+	return tests, s.sourceLoss(path) || failed[path] != nil || slices.ContainsFunc(tests, (*graph.Test).Failed), nil
 }
 
-type removedTests struct {
-	keys    map[string]bool
-	hidden  map[string]bool
-	content map[string]bool
+// A candidate can come from one file or several. The selected prior file
+// is compared directly, so only other origins can make that decision open.
+type origins map[string]string
+
+func (m origins) add(key, path string) {
+	if existing, ok := m[key]; ok && existing != path {
+		path = ""
+	}
+	m[key] = path
 }
 
-func (m *removedTests) possible(surface, key string) bool {
-	return m != nil && (m.hidden[surface] || m.keys[surface+"\x00"+key])
+func (m origins) other(key, from string) bool {
+	path, ok := m[key]
+	return ok && path != from
 }
 
-// At a new path an unmatched test may have another origin even if
-// the file has an exact match.
-func removedDeclarations(old, current *snapshot, left, right map[fileKey]string, failed map[string]error) (*removedTests, error) {
-	out := &removedTests{keys: map[string]bool{}, hidden: map[string]bool{}, content: map[string]bool{}}
-	// A nonregular source is tracked but has no digest. A readable
-	// source replaced by a link may have moved even if its name remains.
-	var candidates []string
+type candidateSources struct {
+	families, content origins
+	hidden            map[string]bool
+}
+
+func (m *candidateSources) possible(t *graph.Test, from string) bool {
+	name := caseName(t)
+	return m.hidden[t.Lang] || m.families.other(t.Lang+"\x00"+scopedKey(t, name), from)
+}
+
+// priorCandidates runs once, only when a test remains unpaired. Base
+// discovery includes files outside the selection. Consult those registrations
+// without lowering surviving files or retaining graphs from other workers.
+func priorCandidates(old, current *snapshot, left, right map[fileKey]string, failed map[string]error) (*candidateSources, error) {
+	out := &candidateSources{families: origins{}, content: origins{}, hidden: map[string]bool{}}
+	var removed []string
 	for path := range old.tracked {
-		if current.tracked[path] && (current.files[path] != "" || old.files[path] == "") {
-			continue
-		}
 		key := old.fileKey(path)
 		if key.surface == "" {
 			continue
 		}
-		if dest := right[key]; left[key] == path && dest != "" && !current.tracked[path] && old.code[path].SameRegistrations(current.code[dest]) {
+		dest := path
+		if left[key] == path && right[key] != "" && movedAway(path, left, current) {
+			dest = right[key]
+		}
+		if current.files[dest] == "" {
+			if !current.tracked[path] || key.digest != "" {
+				removed = append(removed, path)
+			}
 			continue
 		}
-		candidates = append(candidates, path)
+		old.code[path].Unaccounted(current.code[dest], key.digest == current.files[dest], func(name string, container []string) {
+			out.families.add(key.surface+"\x00"+familyKey(name, container), path)
+			if dest != path {
+				out.content.add(key.digest, path)
+			}
+		})
 	}
-	slices.Sort(candidates)
-	for _, path := range candidates {
+	slices.Sort(removed)
+	for _, path := range removed {
 		key := old.fileKey(path)
 		tests, incomplete, err := old.priorTests(path, failed)
 		if err != nil {
 			return nil, err
 		}
-		// Identical bytes can carry a test across surfaces without proving
-		// that the two adapters describe the same declaration.
 		if key.digest != "" && (len(tests) > 0 || incomplete || len(old.code[path].OpenSites) > 0) {
-			out.content[key.digest] = true
+			out.content.add(key.digest, path)
 		}
 		if incomplete {
 			out.hidden[key.surface] = true
 			continue
 		}
 		for _, t := range tests {
-			out.keys[t.Lang+"\x00"+pairKey(t)] = true
+			name := caseName(t)
+			out.families.add(t.Lang+"\x00"+scopedKey(t, name), path)
 		}
 	}
 	return out, nil
