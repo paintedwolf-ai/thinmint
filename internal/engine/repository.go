@@ -483,6 +483,9 @@ func (s *snapshot) discover(limit uint64) []string {
 		}()
 	}
 	wg.Wait()
+	for path := range open.Failed() {
+		s.bad[path] = true
+	}
 	s.code = map[string]index.Code{}
 	for i, path := range paths {
 		c := found[i]

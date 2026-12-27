@@ -15,7 +15,7 @@ func TestDiscoveryWithUncertainOwnership(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			x := revision(t, files{path: helper + tc.extra}, nil, nil)
 			r := x.Open()
-			if _, known := r.scan.TestCode(r.trees[path].Root()); known {
+			if _, known := r.scan.TestCode(x.trees[path].Root()); known {
 				t.Fatal("module ownership settled without a library root")
 			}
 			if (x.Losses(path) > 0) != tc.loss {

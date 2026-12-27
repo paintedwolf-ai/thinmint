@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -160,27 +159,9 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 		return nil, fmt.Errorf("rule %s has scope %s (explain --rule supports test scope)", ruleID, ruleScope)
 	}
 
-	conventions := o.Frameworks
-	if conventions == nil {
-		conventions = frameworks.Builtin()
-	}
-	snap, err := snapshotOf("", []string{filePath}, o.Workers, conventions, nil, newScanStorage())
+	match, tests, err := inspectedTest(o, filePath, testName)
 	if err != nil {
 		return nil, err
-	}
-	if err := snap.finish(graph.FileLimit); err != nil {
-		return nil, err
-	}
-	if _, exists := snap.files[filePath]; !exists {
-		return nil, fmt.Errorf("file %q not found in tracked sources", filePath)
-	}
-	tests, err := snap.lower(filePath)
-	if err != nil {
-		return nil, err
-	}
-	match := findTestByName(tests, testName)
-	if match == nil {
-		return nil, fmt.Errorf("test %q not found in %s", testName, filePath)
 	}
 
 	rep := &WhyNotReport{

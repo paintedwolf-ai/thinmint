@@ -327,6 +327,16 @@ func (s *selection) otherFile(root checkout, name string) (bool, error) {
 	return !possible, err
 }
 
+// Queries without a report cannot return partial answers alongside scanner
+// errors. Surface the first failure in the same path order as recordErrors.
+func scannerFailure(failed map[string]error) error {
+	if len(failed) == 0 {
+		return nil
+	}
+	path := slices.Min(slices.Collect(maps.Keys(failed)))
+	return fmt.Errorf("scanner error: %w", failed[path])
+}
+
 // A missing working file can still be read from the index. Ordinary read
 // errors leave tests possible. A resource refusal stops the scan.
 func (s *selection) mayHoldTestsInBlob(root checkout, name, oid string) (bool, error) {
@@ -347,7 +357,11 @@ func (s *selection) mayHoldTestsInBlob(root checkout, name, oid string) (bool, e
 		}
 		return true, nil
 	}
-	code := x.Open().Code(name, true)
+	open := x.Open()
+	code := open.Code(name, true)
+	if err := scannerFailure(open.Failed()); err != nil {
+		return false, err
+	}
 	return code.Tests || !code.Known, nil
 }
 
