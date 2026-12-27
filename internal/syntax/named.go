@@ -5,16 +5,15 @@ import (
 	"strings"
 )
 
-// Go code names the kinds, fields and groups that it reads only through these
+// Go code names the kinds and fields that it reads only through these
 // types, so the loader can compare every name with the grammar.
 type (
 	kindRef  struct{ name string }
 	fieldRef struct{ name string }
-	groupRef struct{ name string }
 )
 
 // codeNames is what codecs and escapes name of one grammar.
-type codeNames struct{ kinds, fields, groups []string }
+type codeNames struct{ kinds, fields []string }
 
 var namedInCode = map[string]*codeNames{}
 
@@ -43,11 +42,6 @@ func (n *codeNames) field(name string) fieldRef {
 	return fieldRef{name}
 }
 
-func (n *codeNames) group(name string) groupRef {
-	n.groups = append(n.groups, name)
-	return groupRef{name}
-}
-
 func (n *node) is(kinds ...kindRef) bool {
 	return n != nil && slices.Contains(kinds, kindRef{n.symbol.name})
 }
@@ -65,11 +59,6 @@ func (c *checker) named(n *codeNames) error {
 	for _, f := range n.fields {
 		if !c.grammar.fields[f] {
 			return c.doc.Errorf("a codec or an escape names the field %s, which the grammar lacks", f)
-		}
-	}
-	for _, g := range n.groups {
-		if c.groups[g] == nil {
-			return c.doc.Errorf("a codec or an escape names the group %s, which the mapping lacks", g)
 		}
 	}
 	return nil
