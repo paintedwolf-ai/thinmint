@@ -4,9 +4,11 @@ pairs:
   rule: check_reachable
   target: "a.test.js::runs"
   positive:
-    expect: [match, unknown]
+    expect: [match]
+    waits: "the method removes and invokes the callback stored by the constructor"
   control:
     expect: [clear]
+    waits: "the constructor stores the callback without invoking it and the object is never used"
   unknown:
     rule: calls_resolved
     expect: [unknown]
@@ -14,9 +16,11 @@ pairs:
   rule: check_reachable
   target: "a.test.ts::runs"
   positive:
-    expect: [match, unknown]
+    expect: [match]
+    waits: "the method removes and invokes the callback stored by the constructor"
   control:
     expect: [clear]
+    waits: "the constructor stores the callback without invoking it and the object is never used"
   unknown:
     rule: calls_resolved
     expect: [unknown]
