@@ -164,6 +164,7 @@ var wordBases = map[string]values{
 	"suite by mark":      {"registers": "suite", "by": "annotation"},
 	"suite by base":      {"registers": "suite", "by": "base"},
 	"hook":               {"registers": "hook", "by": "annotation", "when": "before", "each": "test"},
+	"settling hook":      {"registers": "hook", "by": "annotation", "when": "before", "each": "test", "result": "settles"},
 	"hook around":        {"registers": "hook", "by": "call", "when": "around", "each": "test", "body": argument(1)},
 	"hook after":         {"registers": "hook", "by": "annotation", "when": "after", "each": "test"},
 	"provider":           {"registers": "provider", "by": "annotation", "through": "parameter", "matched": "name"},
@@ -175,8 +176,9 @@ var wordBases = map[string]values{
 
 // wordSamples are values for the keys that do not list their own.
 var wordSamples = map[string][]any{
-	"message_argument": {"detail"},
-	"title":            {argument(4)}, "body": {argument(0)}, "within": {argument(0)}, "yields": {"other"}, "condition": {argument(3)},
+	"completion_parameter": {0},
+	"message_argument":     {"detail"},
+	"title":                {argument(4)}, "body": {argument(0)}, "within": {argument(0)}, "yields": {"other"}, "condition": {argument(3)},
 	"convention": {values{"kind": "member"}},
 	"asks":       {argument(0)}, "searched": {[]string{"class", "file"}}, "provides": {"other"},
 	"marks":   {values{"declared": values{"option": "marks"}}},
