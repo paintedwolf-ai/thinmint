@@ -13,6 +13,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -104,6 +105,14 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 		if e = old.finish(); e != nil {
 			return nil, e
 		}
+		// The diff can remove the last source under a named directory.
+		for path := range old.files {
+			if _, remains := current.files[path]; !remains {
+				if _, source := language.ForPath(path); source {
+					current.named.covering(path, func(c *coverage) { c.supported++ })
+				}
+			}
+		}
 		for _, w := range old.warnings {
 			r.Run.Warnings = append(r.Run.Warnings, "base "+w)
 		}
@@ -161,7 +170,7 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	// --explain, --limit) so display filters never suppress gating or fabricate
 	// stale acknowledgements.
 	completeCoverage := o.Base == "" && o.Explain == "" && current.allTestsSelected() &&
-		r.Run.Unresolved == 0 && r.Run.Truncated == 0 && len(current.bad) == 0 && len(r.Run.PossibleTests) == 0 && len(r.Run.Unsupported) == 0 && len(r.Run.Errors) == 0
+		r.Run.Unresolved == 0 && r.Run.Truncated == 0 && len(current.bad) == 0 && len(r.Run.PossibleTests) == 0 && len(r.Run.UnanalyzedPaths) == 0 && len(r.Run.Unsupported) == 0 && len(r.Run.Errors) == 0
 	r.ApplyAcknowledgements(o.Acknowledgements, o.BaseAcknowledgements, completeCoverage)
 	r.fullGated = r.GateFindings(o.Base != "")
 	r.fullGatedSet = true
