@@ -2,9 +2,6 @@
 package engine
 
 import (
-	"fmt"
-	"maps"
-	"slices"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/query"
@@ -83,7 +80,7 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "modeled_check", "Check")
 	add(FactClassPrimitive, "same_span", "Check", "Check")
 
-	// Flow & Unknown primitives (FM04, FM05).
+	// Flow and unknown primitives.
 	add(FactClassPrimitive, "flows_to input_to", "Value", "Value")
 	add(FactClassPrimitive, "unknown_extent", "Unknown", "UnknownExtent")
 	add(FactClassPrimitive, "unknown_reaches", "Unknown", "Value")
@@ -132,34 +129,6 @@ func Registry() query.Registry {
 
 	r.FactDocs = defaultFactDocs(r.Facts, classes)
 	return r
-}
-
-// ValidateRegistryClasses fails closed if any registered fact lacks an explicit
-// valid class ("primitive", "derivable", or "replay") or if FactDocs contains
-// an unregistered entry.
-func ValidateRegistryClasses(r query.Registry) error {
-	var problems []string
-	for _, name := range slices.Sorted(maps.Keys(r.Facts)) {
-		meta, ok := r.FactDocs[name]
-		if !ok {
-			problems = append(problems, fmt.Sprintf("fact %q missing FactDocs entry", name))
-			continue
-		}
-		switch meta.Class {
-		case FactClassPrimitive, FactClassDerivable, FactClassReplay:
-		default:
-			problems = append(problems, fmt.Sprintf("fact %q has invalid or empty class %q", name, meta.Class))
-		}
-	}
-	for _, name := range slices.Sorted(maps.Keys(r.FactDocs)) {
-		if _, ok := r.Facts[name]; !ok {
-			problems = append(problems, fmt.Sprintf("FactDocs entry %q is not registered in Facts", name))
-		}
-	}
-	if len(problems) > 0 {
-		return fmt.Errorf("registry fact classification invalid: %s", strings.Join(problems, "; "))
-	}
-	return nil
 }
 
 func defaultFactDocs(facts map[string][]string, classes map[string]string) map[string]query.FactMeta {
@@ -279,8 +248,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("contains", qCompare, "Collection contains the given graph node.", "collection is incomplete and element is not present")
 	doc("calls_resolved", qCompare, "Every call the test makes, and every call inside those, is resolved, so none can hide a check.", "any call is unresolved or only partly resolved, or a construct or declaration that can hide a call is opaque")
 
-	// Never default an unlisted fact to primitive: leave Class empty if absent
-	// from classes so ValidateRegistryClasses fails closed.
 	for name := range facts {
 		if _, ok := docs[name]; !ok {
 			docs[name] = query.FactMeta{Class: classes[name]}
