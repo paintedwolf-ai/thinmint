@@ -74,7 +74,45 @@ rules:
       {fact: [check_operator, c, contains]},
       {fact: [collection, c.subject]}
     ]}}}}}`
-	plan, err := query.Compile([]query.Source{{Name: "checks.yaml", Data: []byte(fmt.Sprintf(source, caught))}}, Registry())
+	checks := query.Source{Name: "checks.yaml", Data: []byte(fmt.Sprintf(source, caught))}
+	plan, err := query.Compile([]query.Source{checks}, Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := MeasureSupport(plan, nil); err == nil {
+		t.Fatal("accepted a plan without any examples")
+	}
+
+	// A rule without examples still needs its exclusion reasons when other
+	// rules in the same plan have measured support.
+	const sibling = `schema: thinmint.rules/v1
+rules:
+- id: R909
+  title: Constant check
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select: {from: test.checks, as: c, where: {fact: [check_operator, c, constant]}}
+  witness: source_span
+  risk: A constant cannot detect a change.
+  advice: Check the result.
+  examples:
+  - name: constant
+    surface: py
+    expect: match
+    files:
+      test_flag.py: |
+        def test_flag():
+            assert True
+  - name: no_check
+    surface: py
+    expect: clear
+    files:
+      test_flag.py: |
+        def test_flag():
+            pass
+`
+	mixed, err := query.Compile([]query.Source{checks, {Name: "constants.yaml", Data: []byte(sibling)}}, Registry())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,11 +132,11 @@ rules:
 		if len(report.Coverage) != 1 || want == "" || report.Coverage[0].excluded["rs"] != want {
 			t.Fatalf("expected missing %s in coverage without examples, got %+v", tc.key, report.Coverage)
 		}
-		support, err := MeasureSupport(plan, tc.set)
+		support, err := MeasureSupport(mixed, tc.set)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(support.Rules) != 1 || support.Rules[0].Reasons["rs"] != want {
+		if len(support.Rules) != 2 || support.Rules[0].ID != "R908" || support.Rules[0].Reasons["rs"] != want || support.Rules[1].Reasons["py"] != "" {
 			t.Fatalf("expected missing %s in measured support, got %+v", tc.key, support.Rules)
 		}
 	}
