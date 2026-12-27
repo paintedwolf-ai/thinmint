@@ -20,7 +20,6 @@ type converter struct {
 	budget  *parseBudget
 	item    *item             // what every is looking at
 	looking bool              // a condition is tested, which reads and takes nothing
-	soFar   []*Draft          // what the fold being read has made
 	top     *rule             // the case of its entry that takes an error
 	tights  map[uintptr]tight // by the groups that a mapping gives
 }
@@ -145,7 +144,7 @@ func longest(a, b []kid) []kid {
 
 // resolve returns the case of r that applies.
 func (c *converter) resolve(it item, r *rule) *rule {
-	for r.Cases != nil && r.Every == nil && r.Start == nil {
+	for r.Cases != nil && r.Every == nil {
 		i := slices.IndexFunc(r.Cases, func(x *rule) bool { return c.holds(it, x.When) })
 		r = r.Cases[i] // the last has no condition
 	}
@@ -383,13 +382,6 @@ func (c *converter) find(it item, r *rule) []item {
 		out = c.siblings(it, r)
 	case r.Split != "":
 		out = c.split(it, r)
-	case r.Nested != nil:
-		for next := c.find(it, r.Nested); len(next) > 0; next = c.find(next[0], r.Nested) {
-			if len(out) > 0 {
-				c.pass(out[len(out)-1].node)
-			}
-			out = append(out, next[0])
-		}
 	case r.In != nil:
 		out = []item{it}
 		for _, step := range r.In {
@@ -508,22 +500,12 @@ func (c *converter) test(it item, t *test) bool {
 	case t.Has != nil && len(c.find(x, t.Has)) == 0,
 		t.Lacks != nil && len(c.find(x, t.Lacks)) > 0,
 		t.Kind != nil && (x.node == nil || !c.is(x.node, t.Kind)),
-		t.Word != nil && listed(t.Word, c.text(x), t.AnyCase) == "",
+		t.Word != nil && !slices.Contains(t.Word, c.text(x)),
 		t.Parent != nil && (x.node == nil || x.node.Parent() == nil || !c.is(x.node.Parent(), t.Parent)),
-		t.Nearest != nil && (x.node == nil || !c.nearest(x.node, t.Nearest)),
-		t.Touches != nil && (x.node == nil || !c.touches(x.node, t.Touches)):
+		t.Nearest != nil && (x.node == nil || !c.nearest(x.node, t.Nearest)):
 		return false
 	}
 	return true
-}
-
-// listed returns the word as the mapping writes it, or nothing.
-func listed(words []string, text string, anyCase bool) string {
-	i := slices.IndexFunc(words, func(w string) bool { return w == text || anyCase && lower(w) == lower(text) })
-	if i < 0 {
-		return ""
-	}
-	return words[i]
 }
 
 func (c *converter) nearest(n *node, want *nearest) bool {
@@ -533,20 +515,6 @@ func (c *converter) nearest(n *node, want *nearest) bool {
 		}
 	}
 	return false
-}
-
-// touches reports whether one of the kinds ends where n starts.
-func (c *converter) touches(n *node, kinds []string) bool {
-	at := n.start
-	for n.PrevSibling() == nil {
-		if n = n.parent; n == nil {
-			return false
-		}
-	}
-	for n = n.PrevSibling(); len(n.kids) > 0; {
-		n = n.kids[len(n.kids)-1].node
-	}
-	return n.end == at && c.is(n, kinds)
 }
 
 // make returns the nodes that a rule finds or makes for a part.
@@ -587,19 +555,6 @@ func (c *converter) make(it item, r *rule) []*Draft {
 			out = append(out, made...)
 		}
 		c.item = outer
-	case r.Start != nil:
-		outer, before := c.item, c.soFar
-		made := c.make(it, r.Start)
-		for _, x := range c.find(it, r.Fold) {
-			c.item, c.soFar = &x, made
-			c.pass(x.node)
-			i := slices.IndexFunc(r.Cases, func(k *rule) bool { return c.holds(it, k.When) })
-			made = c.make(it, r.Cases[i])
-		}
-		c.item, c.soFar = outer, before
-		out = append(out, made...)
-	case r.SoFar:
-		out = append(out, c.soFar...)
 	case r.Fold != nil:
 		if d := c.fold(it, r.Fold); d != nil {
 			out = append(out, d)
@@ -754,9 +709,6 @@ func (c *converter) value(it item, w *with) (value, reason string) {
 		}
 		text := c.text(x)
 		if w.Values != nil {
-			if w.AnyCase {
-				text = listed(sortedKeys(w.Values), text, true)
-			}
 			v, ok := w.Values[text]
 			if !ok {
 				return "", "token " + text

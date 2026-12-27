@@ -398,7 +398,7 @@ func TestContentIsDroppedForAReason(t *testing.T) {
 			check = func(kind string, r *rule) {
 				if r.Transparent != "none" {
 					for _, x := range r.Cases {
-						if r.Every == nil && r.Start == nil {
+						if r.Every == nil {
 							check(kind, x)
 						}
 					}

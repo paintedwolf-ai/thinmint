@@ -76,9 +76,6 @@ func (a *teller) find(r *rule, at []string) []string {
 			out = append(out, kindsOf(a.types, a.types[k].Fields[r.Field].Types)...)
 			note(a.looked, k, r.Field)
 		}
-	case r.Nested != nil:
-		out = a.find(r.Nested, at)
-		a.find(r.Nested, out)
 	default:
 		out = a.expand(slices.Concat(r.Child, r.Leading, r.Following))
 		for _, k := range at {
@@ -154,9 +151,6 @@ func (a *teller) read(r *rule, at []string) {
 	from := at
 	if r.Every != nil && splits(r.Every) {
 		from = a.item
-	}
-	if r.Start != nil {
-		a.read(r.Start, at)
 	}
 	for _, x := range slices.Concat(r.Cases, r.Any, r.All) {
 		a.read(x, from)

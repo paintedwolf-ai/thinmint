@@ -94,13 +94,6 @@ func (n *node) NextSibling() *node {
 	return n.parent.Child(uint(n.place) + 1)
 }
 
-func (n *node) PrevSibling() *node {
-	if n.parent == nil || n.place == 0 {
-		return nil
-	}
-	return n.parent.kids[n.place-1].node
-}
-
 // after is the node that follows n in source order within root, or within n if
 // inside is set. Going through a tree this way takes no stack.
 func (n *node) after(root *node, inside bool) *node {
