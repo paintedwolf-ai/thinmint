@@ -438,3 +438,89 @@ def test_target(%s):
 		})
 	}
 }
+
+func TestProviderLiveContents(t *testing.T) {
+	for _, tc := range []struct {
+		name, setup, params, body, read string
+		idle                           bool
+	}{
+		{"direct", "box[0] = False", "box", "pass", "box", false},
+		{"saved", "saved = box\n    saved[0] = False", "later", "pass", "later", false},
+		{"rebound", "box = [False]", "later", "pass", "later", true},
+		{"independent", "box[0] = False", "other", "pass", "other", true},
+		{"after binding", "pass", "prepare, box", "prepare[0] = False", "box", false},
+		{"conditional", "if flag: box[0] = False", "box", "pass", "box", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const path = "test_rows.py"
+			files := map[string]string{
+				"calc.py": "def double(n): return n * 2\n",
+				path: fmt.Sprintf(`import pytest
+from calc import double
+from options import flag
+
+@pytest.fixture
+def box():
+    return [True]
+
+@pytest.fixture
+def other():
+    return [True]
+
+@pytest.fixture(autouse=True)
+def prepare(box):
+    %s
+    yield box
+
+@pytest.fixture
+def later(prepare, box):
+    return box
+
+def test_target(%s):
+    %s
+    if %s[0]: return
+    assert double(3) == 6
+`, tc.setup, tc.params, tc.body, tc.read),
+			}
+			g := lowerForExits(t, path, files)
+			var checked, bypass bool
+			for _, p := range g.Paths {
+				checked = checked || len(p.Checks) != 0
+				bypass = bypass || len(p.Checks) == 0
+			}
+			if checked == tc.idle || bypass != (tc.idle || tc.name == "conditional") {
+				t.Fatalf("checked path %t, bypass %t", checked, bypass)
+			}
+			checkSetupReach(t, scanAllRules(t, files), "test_target", tc.idle)
+		})
+	}
+}
+
+func TestProviderCleanupSeesSameContents(t *testing.T) {
+	const path = "test_rows.py"
+	g := lowerForExits(t, path, map[string]string{path: `import pytest
+
+@pytest.fixture
+def box():
+    saved = [True]
+    yield saved
+    if saved[0]: return
+    assert saved == [False]
+
+@pytest.fixture(autouse=True)
+def prepare(box):
+    box[0] = False
+
+def test_target(box):
+    if box[0]: return
+    assert box == [False]
+`})
+	if len(g.Checks) != 2 || len(g.Paths) == 0 {
+		t.Fatalf("checks %d, paths %d", len(g.Checks), len(g.Paths))
+	}
+	for _, p := range g.Paths {
+		if len(p.Checks) != 2 || p.Checks[0].Line <= p.Checks[1].Line {
+			t.Fatal("expected both the test check and then the provider cleanup check")
+		}
+	}
+}
