@@ -12,9 +12,15 @@ import (
 
 // check records a check, and the way the code goes on when it fails.
 func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.Value) *graph.Value {
-	if fn := r.frame.function; fn.Valid() && r.production(fn) && s.Row.Failure == "throw" {
-		r.productionAssert(s, subject, operands)
-		return nil
+	if fn := r.frame.function; fn.Valid() && s.Row.Failure == "throw" {
+		switch r.runtimeAssertion(fn) {
+		case perhaps:
+			r.unknown(unknown{at: s.At, reason: sharedAssertion, extent: graph.ConstructExtent, reach: append(slices.Clone(operands), subject), mayCheck: true})
+			fallthrough
+		case yes:
+			r.runtimeAssert(s, subject, operands)
+			return nil
+		}
 	}
 	if s.Row.Each {
 		return r.every(s, subject, operands)
@@ -90,11 +96,11 @@ func (r *reading) partition(condition *graph.Value) (passed, failed, open flow) 
 	return passed, failed, open
 }
 
-// productionAssert preserves the throw and control effects of a throwing
-// assertion in production code without crediting it as a test-authored check.
+// runtimeAssert preserves the throw and control effects of a throwing
+// assertion without crediting it as a test-authored check.
 // Proved-true paths continue without throwing; proved-false paths leave by
 // throw; only unknown paths may throw.
-func (r *reading) productionAssert(s checks.Step, subject *graph.Value, operands []*graph.Value) {
+func (r *reading) runtimeAssert(s checks.Step, subject *graph.Value, operands []*graph.Value) {
 	passed, failed, open := r.partition(r.conditionFor(s, subject, operands))
 	what := raised(s.Row.Throws)
 	base := r.now.env
