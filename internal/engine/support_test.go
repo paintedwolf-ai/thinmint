@@ -242,3 +242,78 @@ rules:
 		}
 	}
 }
+
+func TestThrowOutsideExpectationSupport(t *testing.T) {
+	const rule = `schema: thinmint.rules/v1
+rules:
+- id: Intercept
+  title: Intercepted throw
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.paths
+    as: p
+    where:
+      exists:
+        from: p.exits
+        as: ex
+        where:
+          all:
+          - fact: [exit_kind, ex, throw]
+          - fact: [exit_caught_outside_expectation, ex]
+  witness: feasible_path
+  risk: A failure may be ignored.
+  advice: Check the handler.
+  examples:
+  - name: intercepted
+    surface: rs
+    expect: match
+    files:
+      tests/example.rs: |
+        use shielding::protect;
+        #[test]
+        fn intercepted() { protect(|| assert!(false)); }
+  - name: accepted
+    surface: rs
+    expect: clear
+    files:
+      tests/example.rs: |
+        #[test]
+        #[should_panic]
+        fn accepted() { assert!(false); }
+`
+	plan, err := query.Compile([]query.Source{{Name: "catch.yaml", Data: []byte(rule)}}, Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const table = `framework: shield
+surfaces: [rs]
+bind: [{import: shielding}]
+names:
+  protect: {effect: protects, subject: {argument: 0}}
+`
+	path := filepath.Join(t.TempDir(), "shield.yaml")
+	if err := os.WriteFile(path, []byte(table), 0600); err != nil {
+		t.Fatal(err)
+	}
+	set, err := frameworks.Extended(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	surfaces := []string{"rs"}
+	for _, rules := range []*frameworks.Set{frameworks.Builtin(), set} {
+		facts, reasons := factEligibility(surfaces, rules)
+		got, why := plan.RuleSurfaceSupport("Intercept", surfaces, facts, reasons)
+		if slices.Contains(got, "rs") != (rules == set) || (why["rs"] == "") != (rules == set) {
+			t.Errorf("custom handler %t: supported %v, excluded %v", rules == set, got, why)
+		}
+	}
+	rep, err := TestRuleExamples(plan, Options{Frameworks: set})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Failures) != 0 {
+		t.Errorf("interception examples: %+v", rep.Failures)
+	}
+}

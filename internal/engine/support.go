@@ -94,8 +94,11 @@ func factEligibility(surfaces []string, set *frameworks.Set) (map[string][]strin
 					return true
 				}
 				// A negated throw matcher can catch an unrelated failure.
+				var expects, negates bool
 				return hasRow(s, func(r *frameworks.CheckRow, _ *frameworks.Table) bool {
-					return r.Effect == "protects" || r.Use == "must_fail"
+					expects = expects || r.Use == "must_fail"
+					negates = negates || r.Negates != ""
+					return r.Effect == "protects" || expects && negates
 				})
 			},
 		},

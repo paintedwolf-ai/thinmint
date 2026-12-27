@@ -11,15 +11,17 @@ import (
 func TestExitContext(t *testing.T) {
 	const goTest = "package p\nimport \"testing\"\nfunc TestPanic(t *testing.T) { "
 	for _, tc := range []struct {
-		name, file, source, kind string
-		caught, escapes, checked bool
+		name, file, source, kind           string
+		caught, escapes, checked, expected bool
 	}{
-		{"handler", "test_x.py", "def test_x():\n    try:\n        raise ValueError('x')\n    except ValueError as e:\n        assert str(e) == 'x'", "throw", true, false, true},
-		{"expected", "test_x.py", "import pytest\ndef test_x():\n    with pytest.raises(ValueError):\n        raise ValueError()", "throw", true, false, true},
-		{"overridden", "test_x.py", "def test_x():\n    try:\n        raise ValueError()\n    finally:\n        return", "throw", true, false, false},
-		{"unhandled", "test_x.py", "def test_x():\n    raise ValueError()", "throw", false, true, false},
-		{"recovery", "x_test.go", goTest + "defer func(){recover()}(); panic(42) }", "fail", true, true, false},
-		{"panic", "x_test.go", goTest + "panic(42) }", "fail", false, true, false},
+		{"handler", "test_x.py", "def test_x():\n    try:\n        raise ValueError('x')\n    except ValueError as e:\n        assert str(e) == 'x'", "throw", true, false, true, false},
+		{"expected", "test_x.py", "import pytest\ndef test_x():\n    with pytest.raises(ValueError):\n        raise ValueError()", "throw", true, false, true, true},
+		{"panic expected", "tests/panic.rs", "#[test]\n#[should_panic]\nfn raises(){ assert!(false); }", "throw", true, false, true, true},
+		{"suppression", "test_x.py", "import contextlib\ndef test_x():\n    with contextlib.suppress(AssertionError):\n        assert False", "throw", true, false, false, false},
+		{"overridden", "test_x.py", "def test_x():\n    try:\n        raise ValueError()\n    finally:\n        return", "throw", true, false, false, false},
+		{"unhandled", "test_x.py", "def test_x():\n    raise ValueError()", "throw", false, true, false, false},
+		{"recovery", "x_test.go", goTest + "defer func(){recover()}(); panic(42) }", "fail", true, true, false, false},
+		{"panic", "x_test.go", goTest + "panic(42) }", "fail", false, true, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, g := traceTest(t, tc.file, tc.source+"\n")
@@ -28,6 +30,13 @@ func TestExitContext(t *testing.T) {
 				t.Helper()
 				if got := a.fact("exit_caught", []any{n}); got != want {
 					t.Errorf("caught = %v, want %v", got, want)
+				}
+				outside := want
+				if want == query.True && tc.expected {
+					outside = query.False
+				}
+				if got := a.fact("exit_caught_outside_expectation", []any{n}); got != outside {
+					t.Errorf("caught outside expectation = %v, want %v", got, outside)
 				}
 				if n.Incomplete["handler_checks"] != (want == query.Unknown) || (len(n.Fields["handler_checks"].([]*node)) > 0) != checked {
 					t.Errorf("handler checks = %v, incomplete = %v", n.Fields["handler_checks"], n.Incomplete)
