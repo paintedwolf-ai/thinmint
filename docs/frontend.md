@@ -151,7 +151,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `annotation` | value (`name` or `call`) | `target`: declaration, enclosing |
 | **Statements** | | |
 | `block` | items* | `label` |
-| `binding` | type?, values*, targets* | `declares`, `static`, `removes`, `scope`: block, function, module, enclosing; `constant`, `typed_order`, `op` for compound assignment, `gives`: before, after |
+| `binding` | type?, values*, targets* | `declares`, `static`, `removes`, `scope`: block, function, module, enclosing; `constant`, `shared_mutable` for storage that may change outside visible writes, `typed_order`, `op` for compound assignment, `gives`: before, after |
 | `branch` | subject?, arms* | `breakable`, `binds_after`, `label`, `order`: written, any; `decided`: run, build |
 | `arm` | build?, patterns*, test?, body | `falls`: control continues into the next arm |
 | `loop` | init*, over?, test?, target?, body, step*, otherwise? | `form`: each, while, until, forever; `tests`: before, after; `binds`: default, key; `label`, `async` |

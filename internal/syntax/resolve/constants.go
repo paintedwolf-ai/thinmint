@@ -243,7 +243,7 @@ func (d *decl) fixed(f *file) bool {
 	case constant:
 		return true
 	case variable:
-		return len(d.keys) == 0
+		return len(d.keys) == 0 && !d.from.Has(syntax.IsSharedVar)
 	case field:
 		return d.node.Has(syntax.IsConst) || f.rules.ScopeAssignment == language.Declares
 	}
