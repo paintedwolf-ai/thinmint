@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -219,15 +220,26 @@ func revisionConstraint(c *graph.Check) (*graph.Value, constraint, bool) {
 	return nil, constraint{}, false
 }
 
-func (proof *arena) replayChange(c *change, x answer, before bool) query.Truth {
-	a, ok := requirements(c.before, "", revisionConstraint)
+func (proof *arena) replayChange(c *change, value *graph.Value, before bool) query.Truth {
+	x, ok := literal(value)
+	if !ok {
+		return query.Unknown
+	}
+	// A rule can supply its own value instead of a generated candidate.
+	derive := revisionConstraint
+	if x.Kind == "number" && !slices.Contains(c.alternatives, value) {
+		if _, exact := scalarInput(value); !exact || value.NumberKind != graph.DefaultNumber {
+			derive = lower
+		}
+	}
+	a, ok := requirements(c.before, "", derive)
 	if !ok {
 		return query.Unknown
 	}
 	if before {
 		return proof.checkedReplay(c.before, a.subject, x, a.replay(x))
 	}
-	b, ok := requirements(c.after, a.kind, revisionConstraint)
+	b, ok := requirements(c.after, a.kind, derive)
 	if !ok || !sameSubject(a.subject, b.subject, proof.written) {
 		return query.Unknown
 	}

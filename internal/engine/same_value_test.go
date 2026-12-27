@@ -47,3 +47,19 @@ func TestOrdinaryIdentityDoesNotProveScalarEquality(t *testing.T) {
 		t.Fatal("identity without SameValue became equality")
 	}
 }
+
+func TestSameValueCandidateCategories(t *testing.T) {
+	a, test := traceTest(t, "sample.test.js", "function read(){return 2}; test('sample',()=>{const x=read(); expect(x).toBe(2)})")
+	c := &change{before: test}
+	candidate := number(2).value()
+	for _, kind := range []graph.NumberKind{graph.IntegerNumber, graph.UnknownNumber, graph.DefaultNumber} {
+		candidate.NumberKind = kind
+		want := query.Unknown
+		if kind == graph.DefaultNumber {
+			want = query.True
+		}
+		if got := a.replayChange(c, candidate, true); got != want {
+			t.Errorf("category %v: got %v, want %v", kind, got, want)
+		}
+	}
+}
