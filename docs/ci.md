@@ -27,8 +27,8 @@ commits. Exceeding a limit stops the scan with exit 2 and no report.
 The [indexing limits](analysis.md#indexing-limits) apply to each file and
 to the entire scan. Exceeding either limit stops the scan with exit 2
 and no report, even for a dependency or a file in the base revision.
-Native parsing, conversion
-scratch and retained trees can consume additional memory across files.
+Parser working memory, temporary conversion data and retained trees can
+contribute to peak memory across files.
 
 A proven blocker takes precedence over an incomplete gate and exits `1`.
 The Markdown summary then reports both the failure and the incomplete analysis.
