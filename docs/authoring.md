@@ -31,6 +31,8 @@ Such a call can still contain a check, so a rule that says a test checks nothing
 
 `test.checks` describes runtime checks. [Compile-time checks](frontend.md#evaluated) count toward recognition in reports but have no path, observation or runtime change comparison.
 
+A paired declaration can still prove a new skip from a known prior check when an unresolved call may hide other checks. In that case the added and removed checks, lost observations and replayed alternatives stay unknown.
+
 A rule that compares two declarations names each one it relies on with `complete: before` or `complete: after`. This is the condition behind `about: checks`, available in any expression with a `Test`. A failed condition is unknown, including under `not` and inside a called predicate. A conjunct that is definitely false still clears the rule.
 
 `complete:` also takes a `Value` in a rule that has a `test`. It is the condition behind `about: result`, and it guards a conclusion that no check looks at this value:

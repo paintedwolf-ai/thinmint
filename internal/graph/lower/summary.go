@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -27,8 +28,9 @@ type summary struct {
 	defers    bool    // it holds code that runs when it ends
 	suspends  bool    // an await can interrupt the body
 	generates bool
-	several   bool               // multiple yield sites in this function
-	terminal  bool               // every yield ends its path
+	sole      graph.CheckCoverage // a direct check spanning the body
+	several   bool                // multiple yield sites in this function
+	terminal  bool                // every yield ends its path
 	writes    []*resolve.Binding // variables outside it
 	changes   []changing         // what is in other values
 	open      bool               // it makes a call that is not resolved
@@ -267,6 +269,13 @@ func (b *summarizer) include(s *summary) {
 }
 
 func (b *summarizer) visit(n syntax.Node) {
+	if b.out.sole != graph.OpenChecks {
+		switch n.Kind() {
+		case syntax.Name, syntax.Literal, syntax.Argument, syntax.OperatorNode:
+		default:
+			b.out.sole = graph.OpenChecks
+		}
+	}
 	// An inline expansion can transfer control out of the caller.
 	if (n.Kind() == syntax.Exit || n.Kind() == syntax.OperatorNode && n.Attr(syntax.AttrOps) == string(syntax.OpPropagate)) &&
 		b.fn.Attr(syntax.AttrSpace) == "macro" {
@@ -374,6 +383,18 @@ func (b *summarizer) call(n syntax.Node) {
 		return
 	}
 	if e, ok := b.Read(b.runners, nil, n); ok {
+		// Only a direct, fully resolved check can cover the whole body.
+		// Visiting its arguments invalidates this proof for nested calls.
+		body := n.Parent()
+		if len(e.Steps) == 1 && len(e.Gaps) == 0 && body.Valid() && body.Kind() == syntax.Block && body.Parent() == b.fn && body.Span() == n.Span() {
+			step := e.Steps[0]
+			if step.At == n && step.Row.Effect == "check" && len(step.Unknown) == 0 && len(step.Gaps) == 0 {
+				b.out.sole = graph.KnownSites
+				if _, fixed := b.constantCheck(step); fixed && step.Subject.Node.Kind() == syntax.Literal && len(n.All(syntax.PartArguments)) == 1 {
+					b.out.sole = graph.KnownChecks
+				}
+			}
+		}
 		b.row(e)
 		return
 	}

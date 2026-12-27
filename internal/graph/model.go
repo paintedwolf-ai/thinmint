@@ -676,6 +676,16 @@ func (e Extent) String() string {
 	return "none"
 }
 
+// CheckCoverage distinguishes knowing the source sites from knowing what
+// all invocations check. Neither says a particular path runs the check.
+type CheckCoverage uint8
+
+const (
+	OpenChecks CheckCoverage = iota
+	KnownSites
+	KnownChecks
+)
+
 // Unknown is a construct thinmint could not type. Reach lists the values a
 // call or variable unknown may touch. Values that depend on them are reached
 // too. A call cannot rebind a caller's local, touch a value it was not
@@ -695,6 +705,8 @@ type Unknown struct {
 	MayReplace bool
 	// OfPath says that it is only the reason why a path is unknown.
 	OfPath bool
+
+	Callback CheckCoverage // what an earlier direct invocation established
 
 	walked *walked
 	place  int
@@ -803,10 +815,27 @@ func (t *Test) Supports(v *Value) bool {
 	return !reached && !uncertain
 }
 
-// ChecksClosed reports whether no unknown can hold a check on a value under
-// test. Unknown calls may still receive the testing handle and literals.
-func (t *Test) ChecksClosed() bool {
-	return t.Widest() <= VariableExtent && HoldNoCheck(t.Unknowns)
+func (t *Test) ChecksClosed() bool { return t.CheckCoverage() == KnownChecks }
+
+func (t *Test) CheckCoverage() CheckCoverage {
+	coverage := KnownChecks
+	for _, u := range t.Unknowns {
+		coverage = min(coverage, u.CheckCoverage())
+		if coverage == OpenChecks {
+			break
+		}
+	}
+	return coverage
+}
+
+func (u *Unknown) CheckCoverage() CheckCoverage {
+	if u.Extent > VariableExtent || u.reachesSubject() {
+		return OpenChecks
+	}
+	if u.CallbackAt != nil {
+		return u.Callback
+	}
+	return KnownChecks
 }
 
 // HoldNoCheck reports whether these gaps rule out hidden checks.

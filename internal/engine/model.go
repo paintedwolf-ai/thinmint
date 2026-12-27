@@ -269,7 +269,8 @@ func (a *arena) wrap(x any) *node {
 			}
 		}
 		n.Fields["constraints"] = links
-		checksOpen := !v.ChecksClosed()
+		coverage := v.CheckCoverage()
+		checksOpen := coverage != graph.KnownChecks
 		wide := v.Widest() > graph.VariableExtent
 		if checksOpen {
 			incomplete(n, "constraints")
@@ -284,7 +285,10 @@ func (a *arena) wrap(x any) *node {
 		case wide:
 			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "loops", "regions", "exits", "paths")
 		case checksOpen:
-			incomplete(n, "subjects", "checks")
+			incomplete(n, "subjects")
+			if coverage == graph.OpenChecks {
+				incomplete(n, "checks")
+			}
 		}
 		// Regions and loops hide what their declaration hides.
 		for _, inner := range slices.Concat(n.Fields["regions"].([]*node), n.Fields["loops"].([]*node)) {

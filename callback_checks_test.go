@@ -183,3 +183,96 @@ test('binding',()=>{
 		})
 	}
 }
+
+func TestHandedCheckOperands(t *testing.T) {
+	const source = `schema: thinmint.rules/v1
+rules:
+  - id: ONE_SUBJECT
+    title: Every check uses the same subject
+    severity: low
+    claim: cannot_fail
+    scope: test
+    select:
+      from: test.checks
+      as: item
+      where:
+        all:
+          - complete: test
+          - every:
+              from: test.checks
+              as: other
+              where: {fact: [same, item.subject, other.subject]}
+    witness: source_span
+    risk: A distinct subject may not be tested.
+    advice: Review the checks.
+`
+	plan, err := query.Compile([]query.Source{{Name: "check.yaml", Data: []byte(source)}}, engine.Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		body, send string
+		coverage   graph.CheckCoverage
+	}{
+		{"assert x == 1", "1", graph.KnownChecks},
+		{"assert x == 1", "verify", graph.KnownSites},
+		{"assert True", "verify", graph.KnownChecks},
+		{"assert x == 1\n    if x != 1: assert False", "verify", graph.OpenChecks},
+	} {
+		t.Run(tc.body+"/"+tc.send, func(t *testing.T) {
+			files := map[string]string{
+				"lib.py":      "import vendor\ndef keep(cb): vendor.track(cb)\n",
+				"test_lib.py": "from lib import keep\ndef verify(x):\n    " + tc.body +
+					"\ndef test_job():\n    verify(1)\n    keep(" + tc.send + ")\n",
+			}
+			if got := lowerForExits(t, "test_lib.py", files).CheckCoverage(); got != tc.coverage {
+				t.Fatalf("coverage=%v want %v", got, tc.coverage)
+			}
+			stageFixture(t, nil, files)
+			why, err := engine.ExplainRule(plan, engine.Options{Severity: "low", Workers: 1}, "ONE_SUBJECT", "test_lib.py::test_job")
+			if err != nil || len(why.Bindings) == 0 {
+				t.Fatalf("missing check: %v, %+v", err, why)
+			}
+			b := why.Bindings[0]
+			if tc.coverage == graph.KnownChecks {
+				if b.Truth != query.True {
+					t.Errorf("covered check: %+v", b)
+				}
+			} else if b.Truth != query.Unknown || len(b.Blocking) == 0 || b.Blocking[0].Span.Line != 2 {
+				t.Errorf("missing callback uncertainty: %+v", b)
+			}
+		})
+	}
+}
+
+func TestSkipWithCallback(t *testing.T) {
+	files := func(run, check string) map[string]string {
+		return map[string]string{
+			"prod.tsx": "import {hostRender} from 'external'; export function mount(el:unknown){hostRender(el)}",
+			"app.test.tsx": `import {test,expect} from 'vitest';
+import {mount} from './prod';
+` + run + `('binding',()=>{
+    const a=1;
+    ` + check + `
+    const Comp=(props:{value:number})=>(<button onClick={()=>expect(props.value).toBe(2)}/>);
+    mount(<Comp value={a}/>);
+});`,
+		}
+	}
+	const check = "expect(a).toBe(1);"
+	for _, tc := range []struct {
+		run, old, now string
+		skip          bool
+	}{
+		{"test.skip", check, check, true},
+		{"test.skip", "", "", false},
+		{"test", check, "", false},
+	} {
+		t.Run(tc.run+"/"+tc.old, func(t *testing.T) {
+			r := scanRevisions(t, files("test", tc.old), files(tc.run, tc.now), "T501", "T502", "T503", "T504", "T651", "T652", "T654")
+			if hasRule(r, "T503") != tc.skip || len(r.Groups) > 1 || len(r.Groups) == 1 && (!tc.skip || len(r.Groups[0].Findings) != 1) {
+				t.Fatalf("skip=%t, findings=%+v", tc.skip, r.Groups)
+			}
+		})
+	}
+}
