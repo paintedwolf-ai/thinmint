@@ -12,10 +12,11 @@ import (
 // modules is the tree that module declarations build out of files. A file that
 // none of them names is the root of a program or library.
 type modules struct {
-	files  map[syntax.Node]string    // the file of a module that is declared without a body
-	above  map[*file][]syntax.Node   // the declarations that name a file
-	dirs   map[*file]string          // where the modules of a file are looked for
-	macros map[*file]map[string]bool // possible textual macros in connected modules
+	library map[*file]bool
+	files   map[syntax.Node]string    // the file of a module that is declared without a body
+	above   map[*file][]syntax.Node   // the declarations that name a file
+	dirs    map[*file]string          // where the modules of a file are looked for
+	macros  map[*file]map[string]bool // possible textual macros in connected modules
 }
 
 const (
@@ -62,6 +63,7 @@ func (p *Program) grow() {
 		}
 	}
 	p.indexMacros(all)
+	p.indexLibraries()
 }
 
 // A macro can be visible in another module of the same program. Files shared
@@ -134,7 +136,7 @@ func (f *file) scopeOf(n syntax.Node) *scope {
 func (f *file) outlines() []syntax.Node {
 	var out []syntax.Node
 	for _, n := range f.classes {
-		if n.Attr(syntax.AttrForm) == "namespace" && len(n.All(syntax.PartMembers)) == 0 {
+		if n.Attr(syntax.AttrForm) == "namespace" && n.Has(syntax.IsExternal) {
 			out = append(out, n)
 		}
 	}
@@ -169,12 +171,16 @@ func (p *Program) fileOfModule(f *file, n syntax.Node, dir string) string {
 		}
 		return p.inTree(path.Join(dir, path.Join(names...), stated))
 	}
+	var result string
 	for _, suffix := range f.rules.ImportPath.Suffixes {
 		if at := p.inTree(path.Join(dir, path.Join(names...), n.Name()+suffix)); at != "" {
-			return at
+			if result != "" {
+				return ""
+			}
+			result = at
 		}
 	}
-	return ""
+	return result
 }
 
 func (p *Program) inTree(name string) string {
@@ -290,7 +296,7 @@ func (q *importing) crate(f *file, parts []string, at syntax.Node) Identity {
 	case len(dirs) > 1:
 		return unknown("several packages in the tree have this name")
 	}
-	lib := q.files[path.Join(dirs[0], q.paths.libraries[dirs[0]])]
+	lib := q.libraryRoot(dirs[0])
 	if lib == nil {
 		return unknown(noLibrary)
 	}
