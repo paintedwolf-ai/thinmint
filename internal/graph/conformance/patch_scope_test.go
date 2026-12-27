@@ -283,3 +283,53 @@ test("quote", () => {
 		}
 	}
 }
+
+func TestUnplacedModuleMember(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct {
+			from, key string
+			possible  bool
+		}{
+			{"external/catalog", "quote", true},
+			{"external/catalog", "rate", false},
+			{"./legacy/catalog", "quote", false},
+		} {
+			t.Run(ext+"/"+tc.from+"/"+tc.key, func(t *testing.T) {
+				g := lowered(t, map[string]string{
+					"catalog." + ext:        "export function quote(n) { return n * 2 }",
+					"legacy/catalog." + ext: "export function quote(n) { return n * 3 }",
+					"catalog.test." + ext: `import {expect, test, vi} from "vitest"
+import * as current from "./catalog"
+import * as source from "` + tc.from + `"
+test("quote", () => {
+  const target = source
+  current.quote(1)
+  const spy = vi.spyOn(target, "` + tc.key + `").mockReturnValue(2)
+  expect(current.quote(1)).toBe(2)
+  spy.mockRestore()
+  current.quote(1)
+})`,
+				})
+				var spy *graph.Replacement
+				var calls []*graph.Operation
+				for _, op := range g.Operations {
+					if op.Replacement != nil {
+						spy = op.Replacement
+					}
+					if op.Production && op.Target != "" {
+						calls = append(calls, op)
+					}
+				}
+				if spy == nil || len(calls) != 3 || len(spy.Answered) != 0 || len(g.Checks) != 1 {
+					t.Fatalf("spy=%v, calls=%d, checks=%d", spy, len(calls), len(g.Checks))
+				}
+				for i, call := range calls {
+					if call.Target != calls[0].Target || call.ConfiguredReturn || checkedResult(g, call) != (i == 1) ||
+						slices.Contains(spy.Possible, call) != (tc.possible && i == 1) {
+						t.Errorf("call %d has wrong target, answer, check or possible replacement", i)
+					}
+				}
+			})
+		}
+	}
+}

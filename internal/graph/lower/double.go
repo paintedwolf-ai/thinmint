@@ -23,6 +23,7 @@ type double struct {
 	by     *graph.Value     // the object it was made through, which can end it
 	during string
 	away   string    // the full name of what it replaces, if that is outside the project
+	module bool      // a member of an imported namespace outside the project
 	scope  bool      // it replaces nothing and ends what was made through it
 	within []*double // those
 }
@@ -157,6 +158,7 @@ func (r doubles) replaces(s checks.Step, by *graph.Value, operands []*graph.Valu
 	d.owner = r.valueOf(s.Replaces.Object)
 	if id.Outcome == resolve.External {
 		d.away = id.FullName()
+		d.module = d.owner != nil && len(id.Members) == 1 && d.owner.MayBeOfProduction
 	}
 	r.about[v] = about{double: d}
 	switch {
