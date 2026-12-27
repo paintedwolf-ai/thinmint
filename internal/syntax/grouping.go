@@ -17,7 +17,7 @@ import (
 // The mapping gives kinds, the kinds that an expression goes through at its first
 // or last child, the tokens of the operators from rank_1 up, right, those of them
 // that group to the right, and prefix, the words that the tree has as calls, such
-// as typeof. A prefix operator binds more than all of these
+// as void. A prefix operator binds more than all of these
 // unless it has a rank, and what comes after an operand, such as a member or a
 // call, binds more than a prefix. What stands in parentheses stays together.
 func group(c *converter, it item, given groups, rest *rule) []*Draft {
@@ -56,7 +56,7 @@ type tight struct {
 	source []byte
 	ranks  map[string]int
 	right  map[string]bool
-	words  []string // prefix operators that the tree has as calls, as typeof x
+	words  []string // prefix operators that the tree has as calls, as void x
 }
 
 const (
@@ -67,7 +67,7 @@ const (
 
 // prefixes are the operators with one operand. Their tokens can have another
 // meaning between two.
-var prefixes = []string{string(OpNeg), string(OpPos), string(OpNot), string(OpBitNot), string(OpAddress), string(OpDereference)}
+var prefixes = []string{string(OpNeg), string(OpPos), string(OpNot), string(OpBitNot), string(OpTypeTag), string(OpAddress), string(OpDereference)}
 
 func (c *converter) tight(given groups) tight {
 	key := reflect.ValueOf(given).Pointer()
@@ -207,7 +207,7 @@ func (t tight) link(d *Draft) (l link, ok bool) {
 		arguments := d.Parts[PartArguments]
 		switch callee := only(d, PartCallee); {
 		case callee == nil:
-		case len(arguments) == 1 && only(arguments[0], PartValue) != nil && callee.Attrs[AttrSpace] == "keyword" && slices.Contains(t.words, callee.Attrs[AttrText]): // typeof x
+		case len(arguments) == 1 && only(arguments[0], PartValue) != nil && callee.Attrs[AttrSpace] == "keyword" && slices.Contains(t.words, callee.Attrs[AttrText]): // void x
 			l.rank, l.last = rankPrefix, &arguments[0].Parts[PartValue][0]
 			l.ends = append(l.ends, arguments[0])
 		case !after(&d.Parts[PartCallee][0]):
