@@ -17,7 +17,7 @@ func (r *reading) rejectFailure(s checks.Step, operands []*graph.Value, base *en
 	r.record(c)
 	out := r.watch(s.At, func() { r.in("body", s.At, false, run) })
 	types := r.failures(s)
-	limited := c.Kind == "condition" || len(asked(s)) > 0 || s.Kind == frameworks.Snapshot
+	limited := c.Kind == "condition" || constrainsFailure(s)
 	passed := []flow{r.now}
 	var failed []flow
 	open := false
