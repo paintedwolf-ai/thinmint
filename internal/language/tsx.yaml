@@ -1,6 +1,7 @@
 surface: tsx
 display: TSX
 extensions: [.tsx]
+origin_family: web
 rules:
   scope.locals: block
   scope.assignment: assigns

@@ -12,6 +12,9 @@ func TestSurfaces(t *testing.T) {
 	t.Parallel()
 	seen := map[string]string{}
 	for _, s := range Surfaces() {
+		if s.OriginFamily == "" {
+			t.Errorf("%s has no origin family", s.Name)
+		}
 		for _, x := range s.Extensions {
 			if seen[x] != "" {
 				t.Errorf("%s and %s both read %s", s.Name, seen[x], x)

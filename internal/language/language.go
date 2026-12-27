@@ -13,10 +13,11 @@ import (
 
 // Surface is one language as the front end reads it.
 type Surface struct {
-	Name        string   `doc:"surface,required"`
-	DisplayName string   `doc:"display,required"`
-	Extensions  []string `doc:"extensions,required"`
-	Rules       Rules    `doc:"rules,required"`
+	Name         string   `doc:"surface,required"`
+	DisplayName  string   `doc:"display,required"`
+	Extensions   []string `doc:"extensions,required"`
+	OriginFamily string   `doc:"origin_family"`
+	Rules        Rules    `doc:"rules,required"`
 }
 
 // Choice is one value of a rule.
@@ -322,6 +323,9 @@ func Decode(src docload.Source) (*Surface, error) {
 	}
 	if err := s.check(n); err != nil {
 		return nil, err
+	}
+	if s.OriginFamily == "" {
+		s.OriginFamily = s.Name
 	}
 	return s, nil
 }
