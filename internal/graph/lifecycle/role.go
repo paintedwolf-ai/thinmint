@@ -129,12 +129,8 @@ func (e *reader) provisions(surface string) []provision {
 // roles lists what the annotations and conventions make of a declaration. A
 // row bound to a base comes first, since it says the most.
 func (e *reader) roles(n syntax.Node, s *scope) []role {
-	var bound, rest []role
-	for _, a := range n.All(syntax.PartAnnotations) {
-		if a.Kind() == syntax.Annotation {
-			rest = append(rest, e.annotation(a.One(syntax.PartValue), 0)...)
-		}
-	}
+	var bound []role
+	rest := e.annotations(n.All(syntax.PartAnnotations))
 	for _, r := range e.provisions(surface(n)) {
 		bases := boundBases(r.origin.Bind)
 		if r.row.Convention == nil || !e.conforms(n, s, r, bases) {
@@ -162,6 +158,31 @@ func (e *reader) roles(n syntax.Node, s *scope) []role {
 	return slices.DeleteFunc(append(bound, rest...), func(r role) bool {
 		return r.row != nil && slices.ContainsFunc(r.row.Modifiers, func(m string) bool { return !n.Has(syntax.Flag(m)) })
 	})
+}
+
+// A build can conditionally supply several annotations on one declaration.
+// An undecided arm can both register a test and change whether another mark runs.
+func (e *reader) annotations(nodes []syntax.Node) []role {
+	var out []role
+	for _, a := range nodes {
+		switch a.Kind() {
+		case syntax.Annotation:
+			out = append(out, e.annotation(a.One(syntax.PartValue), 0)...)
+		case syntax.Branch:
+			for _, arm := range e.arms(a, mark{}) {
+				v := arm.mark.verdict()
+				switch {
+				case v.Runs:
+					body := arm.node.One(syntax.PartBody)
+					out = append(out, e.annotations(body.All(syntax.PartItems))...)
+				case !v.Never:
+					id := resolve.Identity{Outcome: resolve.Unknown, Reason: "an annotation depends on the build"}
+					out = append(out, role{at: a, id: id, unknown: []string{"registers"}})
+				}
+			}
+		}
+	}
+	return out
 }
 
 // annotation reads one annotation, through a variable that holds one and
