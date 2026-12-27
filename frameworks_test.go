@@ -29,8 +29,10 @@ func TestNamedPathsUseSelectedFramework(t *testing.T) {
 	t.Parallel()
 	bin := buildThinmintBinary(t)
 	const source = "def verify_total(): assert True\n"
+	const helper = "def compute_total(): assert True\n"
 	repo, rules := gateRepository(t, map[string]string{
 		"spec_cart.py":    source,
+		"spec_tools.py":   helper,
 		"spec_missing.py": source,
 	})
 	if err := os.Remove(filepath.Join(repo, "spec_missing.py")); err != nil {
@@ -38,7 +40,8 @@ func TestNamedPathsUseSelectedFramework(t *testing.T) {
 	}
 	writeGateFiles(t, repo, map[string]string{
 		"spec_new.py":    source,
-		"spec_helper.py": "def compute_total(): assert True\n",
+		"spec_helper.py": helper,
+		"cart.py":        source,
 	})
 	table := filepath.Join(filepath.Dir(rules), "runner.yaml")
 	const runner = `framework: cart
@@ -62,7 +65,10 @@ names:
 		{"spec_cart.py", true, 1, 1},
 		{"spec_missing.py", true, 0, 2},
 		{"spec_new.py", true, 0, 2},
-		{"spec_helper.py", true, 0, 0},
+		// The runner reads the file by name even if no function registers.
+		{"spec_tools.py", true, 0, 0},
+		{"spec_helper.py", true, 0, 2},
+		{"cart.py", true, 0, 0},
 		{"spec_new.py", false, 0, 0},
 	} {
 		for _, gated := range []bool{true, false} {
