@@ -586,13 +586,27 @@ rules:
             let value = build();
             assert!(value.ends_with(""));
         }
-  - name: js_empty_prefix_match
+  # Empty affixes succeed with the standard methods. A literal receiver
+  # proves the text, but it cannot prove which prototype method runs.
+  # Replacing that method with one returning false defeats the assertion.
+  - name: js_empty_prefix_unknown
     surface: js
-    expect: match
+    expect: unknown
     files:
       affix.test.js: |
         import assert from "node:assert";
         test("affix", () => {
+          const text = "abc";
+          assert(text.startsWith(""));
+        });
+  - name: js_replaced_prefix_unknown
+    surface: js
+    expect: unknown
+    files:
+      affix.test.js: |
+        import assert from "node:assert";
+        test("affix", () => {
+          String.prototype.startsWith = () => false;
           const text = "abc";
           assert(text.startsWith(""));
         });
@@ -616,13 +630,24 @@ rules:
           const value = build();
           assert(value.startsWith(""));
         });
-  - name: js_empty_suffix_match
+  - name: js_empty_suffix_unknown
     surface: js
-    expect: match
+    expect: unknown
     files:
       affix.test.js: |
         import assert from "node:assert";
         test("affix", () => {
+          const text = "abc";
+          assert(text.endsWith(""));
+        });
+  - name: js_replaced_suffix_unknown
+    surface: js
+    expect: unknown
+    files:
+      affix.test.js: |
+        import assert from "node:assert";
+        test("affix", () => {
+          String.prototype.endsWith = () => false;
           const text = "abc";
           assert(text.endsWith(""));
         });
@@ -646,13 +671,24 @@ rules:
           const value = build();
           assert(value.endsWith(""));
         });
-  - name: ts_empty_prefix_match
+  - name: ts_empty_prefix_unknown
     surface: ts
-    expect: match
+    expect: unknown
     files:
       affix.test.ts: |
         import assert from "node:assert";
         test("affix", () => {
+          const text = "abc";
+          assert(text.startsWith(""));
+        });
+  - name: ts_replaced_prefix_unknown
+    surface: ts
+    expect: unknown
+    files:
+      affix.test.ts: |
+        import assert from "node:assert";
+        test("affix", () => {
+          String.prototype.startsWith = () => false;
           const text = "abc";
           assert(text.startsWith(""));
         });
@@ -676,13 +712,24 @@ rules:
           const value = build();
           assert(value.startsWith(""));
         });
-  - name: ts_empty_suffix_match
+  - name: ts_empty_suffix_unknown
     surface: ts
-    expect: match
+    expect: unknown
     files:
       affix.test.ts: |
         import assert from "node:assert";
         test("affix", () => {
+          const text = "abc";
+          assert(text.endsWith(""));
+        });
+  - name: ts_replaced_suffix_unknown
+    surface: ts
+    expect: unknown
+    files:
+      affix.test.ts: |
+        import assert from "node:assert";
+        test("affix", () => {
+          String.prototype.endsWith = () => false;
           const text = "abc";
           assert(text.endsWith(""));
         });
@@ -706,13 +753,24 @@ rules:
           const value = build();
           assert(value.endsWith(""));
         });
-  - name: tsx_empty_prefix_match
+  - name: tsx_empty_prefix_unknown
     surface: tsx
-    expect: match
+    expect: unknown
     files:
       affix.test.tsx: |
         import assert from "node:assert";
         test("affix", () => {
+          const text = "abc";
+          assert(text.startsWith(""));
+        });
+  - name: tsx_replaced_prefix_unknown
+    surface: tsx
+    expect: unknown
+    files:
+      affix.test.tsx: |
+        import assert from "node:assert";
+        test("affix", () => {
+          String.prototype.startsWith = () => false;
           const text = "abc";
           assert(text.startsWith(""));
         });
@@ -736,13 +794,24 @@ rules:
           const value = build();
           assert(value.startsWith(""));
         });
-  - name: tsx_empty_suffix_match
+  - name: tsx_empty_suffix_unknown
     surface: tsx
-    expect: match
+    expect: unknown
     files:
       affix.test.tsx: |
         import assert from "node:assert";
         test("affix", () => {
+          const text = "abc";
+          assert(text.endsWith(""));
+        });
+  - name: tsx_replaced_suffix_unknown
+    surface: tsx
+    expect: unknown
+    files:
+      affix.test.tsx: |
+        import assert from "node:assert";
+        test("affix", () => {
+          String.prototype.endsWith = () => false;
           const text = "abc";
           assert(text.endsWith(""));
         });
