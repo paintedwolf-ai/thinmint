@@ -60,6 +60,19 @@ func (m Match) Lifecycle(c Call) (*LifecycleRow, []string) {
 	return choose[LifecycleRow](m.lifecycle, c)
 }
 
+// ParameterHooks reports whether every candidate is a hook with at most
+// parameter inputs. An option can change what a row provides.
+func (m Match) ParameterHooks() bool {
+	for _, rows := range m.lifecycle {
+		for _, r := range rows {
+			if r.Registers != "hook" || len(r.Options) != 0 || r.Through != "" && r.Through != "parameter" {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // Chosen lists the places whose value the options of a lifecycle row explain:
 // one that chooses an option or may, and one that switches it off. It is true if
 // an option holds or may hold.

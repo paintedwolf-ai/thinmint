@@ -232,7 +232,7 @@ Kotlin and a Java interface. Only surfaces that have the word set it.
   declared parameters can read arguments supplied to this call. JavaScript
   arrows inherit the outer `arguments` binding. A hook with no parameters
   and this property can run even when runners disagree on the supplied
-  parameter. Hook rows can supply inputs only through parameters.
+  parameter but agree on how the hook runs.
   Its `name` is visible in its own body only. A `function` is a declaration or a
   member. With the modifier `generator`, or a `yield` in its own body, it is a
   generator. A constructor without a name of its own is named `<init>`. A
