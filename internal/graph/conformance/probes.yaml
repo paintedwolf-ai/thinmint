@@ -160,20 +160,17 @@ rules:
         from: test.checks
         as: d
         where:
-          every:
-            from: test.paths
-            as: p
-            where:
-              # A missing check disproves reach only on a decided route
-              # or when no modeled path can reach the check at all.
-              not:
-                all:
-                - not:
-                    fact: [contains, p.checks, d]
-                - any:
-                  - fact: [branches_decided, p]
+          all:
+          - fact: [on_modeled_path, test, d]
+          - every:
+              from: test.paths
+              as: p
+              where:
+                not:
+                  all:
                   - not:
-                      fact: [on_modeled_path, test, d]
+                      fact: [contains, p.checks, d]
+                  - fact: [branches_decided, p]
   witness: source_span
   risk: Probe.
   advice: Probe.

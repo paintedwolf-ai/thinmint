@@ -89,7 +89,11 @@ func (r *reading) compares(s checks.Step, subject *graph.Value, operands []*grap
 		v = r.effect(s, subject, operands)
 		op = v.Origin
 	}
-	r.about[v] = about{verdict: &verdictOf{step: s, subject: subject, operands: operands, op: op, difference: s.Row.Returns == "difference"}}
+	known := about{verdict: &verdictOf{step: s, subject: subject, operands: operands, op: op, difference: s.Row.Returns == "difference"}}
+	if s.Row.Kind == frameworks.Variant && s.Kind == frameworks.Equal {
+		known.stands = r.asExpression(s, subject, operands)
+	}
+	r.about[v] = known
 	return v
 }
 
