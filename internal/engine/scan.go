@@ -242,14 +242,11 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 	}
 	paths := slices.Sorted(maps.Keys(current.selected))
 	reports := make([]*Report, len(paths))
-	companions := make([][]companion, len(paths))
-	failedFiles := make([]bool, len(paths))
 	workers := o.Workers
 	if workers == 0 {
 		workers = min(6, runtime.GOMAXPROCS(0))
 	}
 	var left, right map[string]string
-	var deferredCompanions []int
 	var failed map[string]error
 	if old != nil {
 		left, right = uniquePaths(old), uniquePaths(current)
@@ -263,7 +260,6 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 			continue
 		}
 		if old != nil && o.Direct && old.files[path] == current.files[path] && old.bad[path] == current.bad[path] {
-			deferredCompanions = append(deferredCompanions, i)
 			continue
 		}
 		work = append(work, i)
@@ -277,9 +273,6 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		}
 		part := newReport(p.Digest)
 		if part.guardedFile(path, func() {
-			for _, t := range tests {
-				companions[i] = append(companions[i], companionCalls(t)...)
-			}
 			var paired map[*graph.Test]*graph.Test
 			var previous []*graph.Test
 			var moved map[string]bool
@@ -327,7 +320,6 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 			reports[i] = part
 		} else {
 			reports[i] = &Report{Run: Run{Errors: part.Run.Errors}}
-			failedFiles[i] = true
 		}
 		if err != nil {
 			return fmt.Errorf(inBase+"%w", err)
@@ -381,42 +373,6 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 			r.unprovenNew[id] = true
 		}
 	}
-	if !needsCompanions(r.Groups) {
-		return nil
-	}
-	if len(deferredCompanions) > 0 {
-		calls := make([]Report, len(paths))
-		err := runFiles(deferredCompanions, workers, func(i int) error {
-			tests, err := current.lower(paths[i])
-			if err != nil {
-				return err
-			}
-			for _, t := range tests {
-				calls[i].guarded("reading the calls", func() { companions[i] = append(companions[i], companionCalls(t)...) }, t)
-			}
-			return nil
-		})
-		if err != nil {
-			return err
-		}
-		for _, i := range deferredCompanions {
-			failedFiles[i] = len(calls[i].Run.Errors) != 0
-			r.Run.Errors = append(r.Run.Errors, calls[i].Run.Errors...)
-		}
-	}
-	// The cross-file claim covers every selected file. A lost file can
-	// contain the very call that defeats it, even if other files agree.
-	if slices.Contains(failedFiles, true) {
-		return nil
-	}
-	if current.failed != nil {
-		for path := range current.failed() {
-			if current.selected[path] {
-				return nil
-			}
-		}
-	}
-	r.compareIterationEvidence(companions)
 	return nil
 }
 
@@ -451,17 +407,6 @@ func runFiles(work []int, workers int, run func(int) error) error {
 	}
 	wg.Wait()
 	return err
-}
-
-func needsCompanions(groups []*Group) bool {
-	for _, g := range groups {
-		for _, f := range g.Findings {
-			if f.iterationTarget != "" {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 type selectedTest struct {
