@@ -426,13 +426,10 @@ func (t *trial) inputsOf(f *frame, inputs []lifecycle.Input, row *lifecycle.Row,
 }
 
 func (w *walker) cell(c lifecycle.Cell, row *lifecycle.Row) *graph.Value {
-	var v *graph.Value
-	if c.Value.Valid() {
-		v = w.eval(c.Value)
-	}
+	v := w.eval(c.Value)
 	if v == nil {
-		v = w.made(row.At, "text")
-		v.Raw, v.Unknown = strconv.Quote(c.Text), true
+		v = w.made(row.At, "id")
+		v.Unknown = true
 	}
 	return v
 }
@@ -454,14 +451,6 @@ func (t *trial) inputs(inputs []lifecycle.Input, rest func()) {
 		t.inputs(inputs[1:], rest)
 		t.place = outer
 		return nil
-	}
-	if in.Through == "lazy" {
-		t.lazy[in.Name] = &in
-		if in.Eager {
-			t.supply(in.Name)
-		}
-		next(nil)
-		return
 	}
 	if fn := in.Provider; fn.Valid() && (fn.Kind() == syntax.Function || fn.Kind() == syntax.Lambda) {
 		if v, ok := t.given[in.Provider]; ok {

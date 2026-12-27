@@ -66,7 +66,7 @@ func (e *reader) callRoles(n syntax.Node) (roles []role, open syntax.Node) {
 // in const test = base.extend(options). It is lost if what the chain yields is
 // not known.
 func (e *reader) made(surface string, id resolve.Identity, depth int) (m frameworks.Match, ok, lost bool) {
-	if id.Outcome != resolve.Definite || depth > maxComposed {
+	if id.Outcome != resolve.Definite || depth > maxRoleAliases {
 		return m, false, false
 	}
 	value := e.held(id)
@@ -215,7 +215,7 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 		return false // a hook that a test or another hook registers is part of its body
 	case r.registers("test") || r.registers("factory"):
 		if _, stated, known := e.bodyOf(&r); p.parent != nil && known && !stated {
-			return false // a statement of the test around it, such as RSpec's skip
+			return false // a statement of the test around it
 		}
 		e.callTest(n, r, others, open, p)
 	case r.registers("suite"):
@@ -331,8 +331,7 @@ func (e *engine) callSuite(n syntax.Node, r role, others []role, open syntax.Nod
 	e.walkAll(body.body().All(syntax.PartItems), inside)
 }
 
-// assuming records what a registration holds that no row explains, such as the
-// tags of RSpec. A project can choose its tests by them.
+// A project can select tests by registration arguments no row explains.
 func (e *reader) assuming(r role) role {
 	if r.at.Kind() != syntax.Call {
 		return r

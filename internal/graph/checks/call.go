@@ -371,7 +371,7 @@ func (r *reader) typeOf(n syntax.Node) frameworks.ArgumentType {
 		r.rely(k.Assumed)
 		return "pattern"
 	}
-	if n.Has(syntax.IsCallable) || n.Kind() == syntax.Lambda {
+	if n.Kind() == syntax.Lambda {
 		return "callable"
 	}
 	if fns, complete, assumed := r.names.Functions(n); complete && len(fns) > 0 {

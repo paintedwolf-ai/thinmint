@@ -42,7 +42,7 @@ func (e *reader) addRows(t *Test, f *found) {
 			made = append(made, got...)
 			continue
 		}
-		rows, ok := e.sourceRows(r.role, r.params, f)
+		rows, ok := e.sourceRows(r.role, r.params)
 		if !ok {
 			f.unreadRows(t, r.at, false) // a row can have marks
 			return
@@ -176,13 +176,12 @@ func eachOf(call syntax.Node) (over, target syntax.Node) {
 }
 
 // sourceRows reads the rows that one annotation or link supplies.
-func (e *reader) sourceRows(r role, params []syntax.Node, f *found) ([]Row, bool) {
+func (e *reader) sourceRows(r role, params []syntax.Node) ([]Row, bool) {
 	from := r.row.Rows
 	if from == nil || r.unknownField("rows") {
 		return nil, false
 	}
-	switch from.Source {
-	case "values", "product":
+	if from.Source == "values" || from.Source == "product" {
 		if len(from.At) == 1 && from.At[0].From == "rest" {
 			return e.restRows(r, params)
 		}
@@ -191,10 +190,7 @@ func (e *reader) sourceRows(r role, params []syntax.Node, f *found) ([]Row, bool
 				return e.eachRow(items, r, params)
 			}
 		}
-	case "text":
-		return e.textRows(r, params)
-	case "member":
-		return e.memberRows(r, params, f)
+
 	}
 	return nil, false
 }
@@ -317,50 +313,6 @@ func cells(at syntax.Node, values, targets []syntax.Node) (Row, bool) {
 	}
 	for i, v := range values {
 		row.Cells = append(row.Cells, Cell{Target: targets[i], Value: v})
-	}
-	return row, true
-}
-
-// textRows cuts a table written as text into cells.
-func (e *reader) textRows(r role, params []syntax.Node) ([]Row, bool) {
-	at, _ := e.first(r.at, r.row.Takes, r.row.Rows.At)
-	if !at.Valid() || r.row.Rows.Separator == "" {
-		return nil, false
-	}
-	items, ok := e.elements(at)
-	if !ok {
-		return nil, false
-	}
-	var out []Row
-	for _, item := range items {
-		text, ok := e.constantText(item)
-		if !ok {
-			return nil, false
-		}
-		for _, line := range strings.Split(text, "\n") {
-			row, ok := textRow(item, strings.TrimSpace(line), r.row.Rows.Separator, params)
-			if !ok {
-				return nil, false
-			}
-			if row.Cells != nil {
-				out = append(out, row)
-			}
-		}
-	}
-	return out, len(out) > 0 && len(out) <= maxRows
-}
-
-func textRow(at syntax.Node, line, separator string, params []syntax.Node) (Row, bool) {
-	row := Row{At: at}
-	if line == "" {
-		return row, true
-	}
-	parts := strings.Split(line, separator)
-	if strings.ContainsAny(line, `'"#`) || len(parts) > len(params) {
-		return row, false // quotes and comments follow the framework's own rules
-	}
-	for i, p := range parts {
-		row.Cells = append(row.Cells, Cell{Target: params[i], Text: strings.TrimSpace(p)})
 	}
 	return row, true
 }
