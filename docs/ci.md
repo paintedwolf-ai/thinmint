@@ -62,7 +62,10 @@ the list.
 
 A finding in an incomplete declaration remains advisory. This does not
 exempt complete declarations in the same file. Display filters such as
-`--limit` do not affect which findings block. Markdown lists all blockers.
+`--limit` do not affect which findings block. Markdown lists all blockers
+separately from its filtered tables. Its group count includes retained
+context even when the change tables omit untouched declarations. Text
+marks blocking IDs individually, including those grouped under another rule.
 JSON and SARIF keep the requested display filters and list hidden blocker
 IDs and locations on standard error. A SARIF upload alone therefore omits
 those locations. Keep the job log or omit display filters when uploading.

@@ -10,6 +10,36 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
 
+const mixedGatePolicy = `schema: thinmint.rules/v1
+rules:
+  - id: ALWAYS
+    title: Constant assertion
+    severity: high
+    claim: cannot_fail
+    gate: false
+    scope: test
+    select:
+      from: test.checks
+      as: item
+      where: {call: [check.positive_constant, item]}
+    witness: source_span
+    risk: The check never fails.
+    advice: Check a computed result.
+  - id: UNCALLED
+    title: Check in an uncalled function
+    severity: high
+    claim: cannot_fail
+    gate: true
+    scope: test
+    select:
+      from: test.checks
+      as: item
+      where: {call: [check.in_uninvoked_region, test, item]}
+    witness: source_span
+    risk: The check never runs.
+    advice: Call the function.
+`
+
 func TestGateWitnessLimit(t *testing.T) {
 	t.Parallel()
 	bin := buildThinmintBinary(t)
@@ -52,36 +82,7 @@ func TestGateWitnessLimit(t *testing.T) {
 		}
 		scan(0, args...)
 	}
-	const mixed = `schema: thinmint.rules/v1
-rules:
-  - id: ALWAYS
-    title: Constant assertion
-    severity: high
-    claim: cannot_fail
-    gate: false
-    scope: test
-    select:
-      from: test.checks
-      as: item
-      where: {call: [check.positive_constant, item]}
-    witness: source_span
-    risk: The check never fails.
-    advice: Check a computed result.
-  - id: UNCALLED
-    title: Check in an uncalled function
-    severity: high
-    claim: cannot_fail
-    gate: true
-    scope: test
-    select:
-      from: test.checks
-      as: item
-      where: {call: [check.in_uninvoked_region, test, item]}
-    witness: source_span
-    risk: The check never runs.
-    advice: Call the function.
-`
-	writeGateFiles(t, filepath.Dir(rules), map[string]string{"mixed.yaml": mixed})
+	writeGateFiles(t, filepath.Dir(rules), map[string]string{"mixed.yaml": mixedGatePolicy})
 	if r := scan(0, "--gate", "--rules-file", filepath.Join(filepath.Dir(rules), "mixed.yaml")); r.Run.Truncated != 1 || len(gateFindingPaths(r)) != 32 {
 		t.Fatal("expected only the advisory rule to reach the witness limit")
 	}
@@ -298,4 +299,87 @@ func TestFilteredGateLocations(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestGatePresentation(t *testing.T) {
+	t.Parallel()
+	bin := buildThinmintBinary(t)
+	t.Run("untouched context after filtering", func(t *testing.T) {
+		const path = "test_change.py"
+		const src = `def helper():
+    return 1
+
+def test_untouched():
+    _ = helper()
+    assert True
+
+def test_edited():
+`
+		repo, rules := gateRepository(t, map[string]string{path: src + "    assert True\n"})
+		writeGateFiles(t, filepath.Dir(rules), map[string]string{"rules.yaml": mixedGatePolicy})
+		edit := strings.Replace(src, "return 1", "return 2", 1) + "    def never():\n        assert False\n"
+		writeGateFiles(t, repo, map[string]string{path: edit})
+		args := []string{"scan", "--changed", "HEAD", "--gate", "--rules-file", rules}
+		only := append(args[:len(args):len(args)], "--rule", "ALWAYS")
+		code, raw, stderr := runBinary(t, bin, repo, append(only, "--format", "json")...)
+		r := decodeGateReport(t, raw)
+		if code != 1 || len(r.Groups) != 1 || r.Groups[0].Test != "test_untouched" {
+			t.Fatalf("expected a hidden blocker and retained context: exit %d, %+v, %s", code, r.Groups, stderr)
+		}
+		for _, view := range [][]string{args, only} {
+			code, md, errOut := runBinary(t, bin, repo, append(view, "--format", "markdown")...)
+			newRow := false
+			for line := range strings.SplitSeq(md, "\n") {
+				if strings.HasPrefix(line, "| ") && strings.Contains(line, "UNCALLED") {
+					newRow = true
+				}
+			}
+			if code != 1 || !strings.Contains(md, "UNCALLED") || !strings.Contains(md, "**failed**") || newRow != (len(view) == len(args)) {
+				t.Errorf("expected blocker and scoped change rows for %v: exit %d %s\n%s", view, code, errOut, md)
+			}
+		}
+	})
+	t.Run("grouped gates and diagnostics", func(t *testing.T) {
+		const a, b = "test_a\nb.py", "test_a\\u000ab.py"
+		const broken = "def test_bad():\n    assert ((True\n"
+		repo, rules := gateRepository(t, map[string]string{a: weakTest, b: broken})
+		_, second, _ := strings.Cut(constantGate, "rules:\n")
+		first := strings.NewReplacer("GATED", "ADVISORY", "gate: true", "gate: false").Replace(constantGate)
+		writeGateFiles(t, filepath.Dir(rules), map[string]string{"rules.yaml": first + second})
+		for _, pair := range [][2]string{{a, b}, {b, a}} {
+			good, bad := pair[0], pair[1]
+			writeGateFiles(t, repo, map[string]string{good: weakTest, bad: broken})
+			for _, format := range []string{"text", "markdown", "json"} {
+				code, out, stderr := runBinary(t, bin, repo, "scan", "--gate", "--rules-file", rules, "--format", format, good, bad)
+				if code != 1 || !strings.Contains(stderr, engine.DisplayPath(bad)) || strings.Contains(stderr, engine.DisplayPath(good)) {
+					t.Fatalf("%s: exit %d, wrong diagnostic: %s\n%s", format, code, stderr, out)
+				}
+				switch format {
+				case "json":
+					r := decodeGateReport(t, out)
+					if len(r.Run.UnanalyzedPaths) != 1 || r.Run.UnanalyzedPaths[0].Path != bad || len(r.Groups) != 1 || r.Groups[0].Declaration.Path != good || len(r.Groups[0].Findings) != 2 {
+						t.Errorf("missing raw paths or findings: %s", out)
+					}
+				case "markdown":
+					if !strings.Contains(out, mdCode(engine.DisplayPath(bad))) || !strings.Contains(out, mdCode(engine.DisplayPath(good)+":2")) {
+						t.Errorf("missing distinct locations: %s", out)
+					}
+				case "text":
+					rows := 0
+					for line := range strings.SplitSeq(out, "\n") {
+						if !strings.Contains(line, engine.DisplayPath(good)+":2") {
+							continue
+						}
+						rows++
+						if strings.Contains(line, "(gate)") != strings.Contains(line, "GATED") {
+							t.Errorf("misattributed gate: %s", line)
+						}
+					}
+					if rows != 2 || strings.Count(out, "(gate)") != 1 {
+						t.Errorf("missing grouped blocker: %s", out)
+					}
+				}
+			}
+		}
+	})
 }
