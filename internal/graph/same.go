@@ -13,7 +13,7 @@ import (
 // source stands. Rules read only facts, so tests with the same facts get the
 // same answers from a rule that asks about one test.
 //
-// Every field counts, also one that is added later, except those in notFacts.
+// New fields count by default. Declaration text is compared separately.
 // Rules ask whether one place is before another, so the order of the places in a
 // file counts as well.
 func SameFacts(a, b *Test) bool {
@@ -44,10 +44,6 @@ func SameFacts(a, b *Test) bool {
 	}
 	return true
 }
-
-// notFacts are the fields that no rule reads: they say what text a test was made
-// from, and not what it does.
-var notFacts = map[string]bool{"DeclarationHash": true, "Dependencies": true}
 
 // pointee is what a pointer points at. A struct and its first field have the
 // same address.
@@ -102,7 +98,7 @@ func (c *comparison) same(a, b reflect.Value) bool {
 		for i := range a.NumField() {
 			name := a.Type().Field(i).Name
 			switch {
-			case a.Type() == testType && notFacts[name]:
+			case a.Type() == testType && name == "DeclarationHash":
 			case kept(a.Type(), name):
 			case a.Type() == operationType && name == "Target":
 				if !c.target(a.Field(i).String(), b.Field(i).String()) {
