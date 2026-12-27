@@ -12,12 +12,12 @@ type CheckRow struct {
 	Effect string `doc:"effect,required" oneof:"check comparison step verify failure skip output double wildcard ambient resource resource_factory scoped_state snapshot protects none size text message quantifier reversible nullable pure completes waits recovers"`
 	Meaning
 
-	Subject  []Source  `doc:"subject"` // the first one present is used
-	View     string    `doc:"view" oneof:"message size type type_tag text status file"`
-	Use      string    `doc:"use" oneof:"value must_fail must_not_fail must_have holds_checks"`
-	Has      string    `doc:"has" oneof:"output change time result warning"` // for must_have
-	Gathers  bool      `doc:"gathers"`                                       // for holds_checks: a failed check does not end the block
-	Operands []Operand `doc:"operands"`
+	Subject        []Source  `doc:"subject"` // the first one present is used
+	View           string    `doc:"view" oneof:"message size type type_tag text status file"`
+	Use            string    `doc:"use" oneof:"value must_fail must_not_fail must_have holds_checks"`
+	Has            string    `doc:"has" oneof:"output change time result warning"` // for must_have
+	OpenCompletion bool      `doc:"open_completion"`                               // for holds_checks: one attempt does not settle the caller
+	Operands       []Operand `doc:"operands"`
 
 	Failure   string `doc:"failure" oneof:"throw record end_function end_test end_process unknown"`
 	Throws    string `doc:"throws"`   // the full name of the type that is thrown
@@ -189,7 +189,7 @@ func (r *CheckRow) subjectFaults() []fault {
 		{(r.Has != "") != (r.Use == "must_have"), "use: must_have needs has, and nothing else takes it"},
 		{slices.ContainsFunc(r.Subject, func(s Source) bool { return s.From == "rest" && s.Several }) && r.Use != "holds_checks", "several functions belong to use: holds_checks"},
 		{r.Each && r.isNot("check", "comparison", "step"), "only a check, a comparison or a step looks at each element"},
-		{r.Gathers && r.Use != "holds_checks", "gathers belongs to use: holds_checks"},
+		{r.OpenCompletion && r.Use != "holds_checks", "open_completion belongs to use: holds_checks"},
 		{r.NeverAccepts != nil && r.Use != "must_fail", "never_accepts belongs to use: must_fail"},
 		{r.has(AsMatcher) && r.isNot("check", "comparison", "step", "double", "wildcard"), "nothing asks a matcher here"},
 		{r.has(AsKey) && r.isNot("check", "comparison"), "only a check compares a key"},

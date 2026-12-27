@@ -204,3 +204,40 @@ func TestOrder(t *testing.T) {
 		})
 	}
 }
+
+func TestCallbackAttemptCompletion(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct {
+			action string
+			direct bool
+		}{
+			{"attempt()", true},
+			{"await vi.waitFor(attempt)", false},
+			{"await waitFor(attempt)", false},
+			{"await page(attempt).toPass({timeout: 500})", false},
+		} {
+			t.Run(ext+"/"+tc.action, func(t *testing.T) {
+				tests := lowerSource(t, map[string]string{"unit.test." + ext: `import {test, expect, vi} from "vitest"
+import {waitFor} from "@testing-library/dom"
+import {expect as page} from "@playwright/test"
+test('attempt', async () => {
+	let first = true
+	const attempt = () => { if (first) { first = false; throw 3 } }
+	` + tc.action + `
+	expect(first).toBe(false)
+})`})
+				if len(tests) != 1 || len(tests[0].Checks) == 0 {
+					t.Fatalf("missing test or check: %v", tests)
+				}
+				g := tests[0]
+				last := g.Checks[len(g.Checks)-1]
+				if early, known := g.AllPathsExitBefore(last); last.Kind != "identity" || early != tc.direct || known != tc.direct {
+					t.Errorf("last check %s, early exit %t, known %t", last.Expr, early, known)
+				}
+				if !tc.direct && (len(g.Checks) != 2 || !g.Incomplete()) {
+					t.Errorf("missing wrapper or uncertainty: checks %d gaps %v", len(g.Checks), g.Unknowns)
+				}
+			})
+		}
+	}
+}

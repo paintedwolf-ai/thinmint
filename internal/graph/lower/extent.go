@@ -7,9 +7,9 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
-// Prepare a collector's arguments where the call is written, even when
+// Prepare a callback wrapper's arguments where the call is written, even when
 // invocation is deferred. A factory precedes any later timeout expression.
-func (r *reading) prepareCollector(s checks.Step) {
+func (r *reading) prepareCallback(s checks.Step) {
 	if s.Subject.Source.From == "block" {
 		return
 	}
@@ -35,9 +35,9 @@ func (r *reading) prepareCollector(s checks.Step) {
 
 // extent runs the subject of a check, and judges how it ends.
 func (r *reading) extent(s checks.Step, exposesResult bool, run func()) *graph.Value {
-	if s.Row.Gathers {
-		r.prepareCollector(s)
-		return r.collector(s, r.operands(s.At, s.Operands), run)
+	if s.Row.OpenCompletion {
+		r.prepareCallback(s)
+		return r.openCallback(s, r.operands(s.At, s.Operands), run)
 	}
 	operands := r.operands(s.At, s.Operands)
 	base := r.fork()
@@ -84,9 +84,9 @@ func (r *reading) extent(s checks.Step, exposesResult bool, run func()) *graph.V
 	return nil
 }
 
-// An unsupported wrapper can retry or keep a failure inside its callback.
+// A wrapper can retry or keep a failure inside its callback.
 // Neither the callback's exits nor its result settle the caller.
-func (r *reading) collector(s checks.Step, operands []*graph.Value, run func()) *graph.Value {
+func (r *reading) openCallback(s checks.Step, operands []*graph.Value, run func()) *graph.Value {
 	callback := r.values[s.Subject.Node]
 	caller := r.now.uncertainContinuation()
 	base := r.fork()
