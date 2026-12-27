@@ -58,7 +58,7 @@ func steps(n syntax.Node) []step {
 // callRoles reads the rows of a chain. It starts at the longest part that has a
 // row and takes each further part as a link. open is the first link without a
 // row.
-func (e *reader) callRoles(n syntax.Node) (roles []role, open syntax.Node) { return e.chainRoles(n, 0) }
+func (e *reader) callRoles(n syntax.Node) (roles []role, open syntax.Node) { return e.chainRoles(n, steps(n), 0) }
 
 // made gives the rows for calling a variable that holds what a chain yields, as
 // in const test = base.extend(options). It is lost if what the chain yields is
@@ -71,7 +71,7 @@ func (e *reader) made(surface string, id resolve.Identity, depth int) (m framewo
 	if !value.Valid() || value.Kind() != syntax.Call {
 		return m, false, false
 	}
-	roles, open := e.chainRoles(value, depth+1)
+	roles, open := e.chainRoles(value, steps(value), depth+1)
 	if len(roles) == 0 || open.Valid() {
 		return m, false, false
 	}
@@ -85,8 +85,7 @@ func (e *reader) made(surface string, id resolve.Identity, depth int) (m framewo
 	return m, ok, lost
 }
 
-func (e *reader) chainRoles(n syntax.Node, depth int) (roles []role, open syntax.Node) {
-	chain := steps(n)
+func (e *reader) chainRoles(n syntax.Node, chain []step, depth int) (roles []role, open syntax.Node) {
 	takesArguments := func(s step) bool { return s.node.Kind() != syntax.Member && s.node.Kind() != syntax.Name }
 	// A bare chain can leave a registration open only through a held factory.
 	if n.Kind() == syntax.Member && !slices.ContainsFunc(chain, takesArguments) && !e.project.scan.sight(n.Tree()).mayYield {
@@ -145,9 +144,51 @@ func yields(r role) string {
 	return r.row.Yields
 }
 
+// A choice of callees shares the arguments of the enclosing call. A possible
+// focus can affect siblings even when the call itself cannot be classified.
+func (e *engine) conditionalCall(n, branch syntax.Node, m mark) ([]role, syntax.Node) {
+	arms := e.arms(branch, m)
+	if len(arms) != 2 || !arms[0].node.One(syntax.PartTest).Valid() || arms[1].node.One(syntax.PartTest).Valid() {
+		return nil, syntax.Node{}
+	}
+	for _, a := range arms {
+		if a.mark.never {
+			continue
+		}
+		body := a.node.One(syntax.PartBody)
+		if !body.Valid() || body.Kind() != syntax.Block {
+			continue
+		}
+		items := body.All(syntax.PartItems)
+		if len(items) != 1 || items[0].Kind() != syntax.Name && items[0].Kind() != syntax.Member {
+			continue
+		}
+		chain := steps(items[0])
+		if len(chain) == 0 {
+			continue
+		}
+		chain[len(chain)-1].node = n
+		roles, open := e.chainRoles(n, chain, 0)
+		if a.mark.verdict().Runs && len(a.mark.assumed) == 0 {
+			return roles, open
+		}
+		if slices.ContainsFunc(roles, func(r role) bool { return r.registers("suite") || r.registers("test") }) &&
+			slices.ContainsFunc(roles, func(r role) bool { return r.row != nil && slices.Contains(r.row.Modifies, "focus") }) {
+			e.focused = append(e.focused, &focus{unsure: true})
+			break
+		}
+	}
+	return nil, syntax.Node{}
+}
+
 // walkCall handles a call that a row explains. It is false for any other.
 func (e *engine) walkCall(n syntax.Node, p place) bool {
 	roles, open := e.callRoles(n)
+	if len(roles) == 0 && n.Kind() == syntax.Call && !p.inBody && !p.mark.never {
+		if callee := n.One(syntax.PartCallee); callee.Valid() && callee.Kind() == syntax.Branch {
+			roles, open = e.conditionalCall(n, callee, p.mark)
+		}
+	}
 	if len(roles) == 0 {
 		e.looksRegistering(n)
 		e.follow(n, p)
