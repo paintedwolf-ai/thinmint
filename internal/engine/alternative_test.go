@@ -17,6 +17,7 @@ func TestDistinctObservationAlternative(t *testing.T) {
 		{"''", "isinstance(v, str)", true},
 		{"[]", "len(v) == 0", false},
 		{"[]", "isinstance(v, list)", true},
+		{"[1,2]", "len(v) == 2", true},
 		{"['', '']", "len(v) == 2", true},
 		{"0", "isinstance(v, int)", true},
 		{"False", "isinstance(v, bool)", true},
@@ -47,9 +48,13 @@ func TestDistinctObservationAlternative(t *testing.T) {
 				if !known {
 					t.Fatal("load returned no modeled literal")
 				}
-				got, ok := replayAlternativeForSubject(a, test, op.Results[0])
+				proof, ok := replayAlternativeForSubject(a, test, op.Results[0])
+				got := proof.first
 				if ok != tc.distinct {
 					t.Fatalf("alternative %+v, confirmed %t, want %t", got, ok, tc.distinct)
+				}
+				if proof.second.Kind != "" && answersEqual(got, original) {
+					got = proof.second
 				}
 				if ok && (got.Kind != original.Kind || answersEqual(got, original)) {
 					t.Fatalf("expected different contents of the same kind, got %+v for %+v", got, original)
