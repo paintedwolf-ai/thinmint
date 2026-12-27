@@ -585,6 +585,10 @@ kinds:
   # The value is the last one.
   sequence_expression: {is: block, parts: {items: {child: [expression]}}}
   identifier: {use: own_name}
+  undefined:
+    cases:
+      - {when: [{parent: [literal_type]}], is: literal, set: {form: "null", value: undefined}}
+      - {use: own_name}
   this: {use: own_name}
   super: {use: own_name}
   property_identifier: {use: own_name}
@@ -785,7 +789,6 @@ kinds:
   "true": {is: literal, set: {form: bool, value: "true"}}
   "false": {is: literal, set: {form: bool, value: "false"}}
   "null": {is: literal, set: {form: "null"}}
-  undefined: {is: literal, set: {form: "null", value: undefined}}
   number: {decode: js_number}
   string:
     cases:
