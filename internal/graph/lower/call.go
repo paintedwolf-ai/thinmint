@@ -351,7 +351,7 @@ func (c call) leaves(by *graph.Value, fn syntax.Node, s *summary, lost bool) {
 	w := spread{&c.state}
 	for _, of := range s.changes {
 		if of.of == aVariable && of.inside {
-			w.loseInside(c.now.env.get(c.slotOf(of.name)), by, map[*graph.Value]bool{})
+			w.loseInside(c.now.env.get(c.slotOf(*of.name)), by, map[*graph.Value]bool{})
 		}
 	}
 	c.loseWritten(s, by)
@@ -371,7 +371,7 @@ func (c call) changedBy(of changing, fn syntax.Node) (values []*graph.Value, sur
 	case itself:
 		return []*graph.Value{c.receiver}, !of.maybe
 	case aVariable:
-		return []*graph.Value{c.now.env.get(c.slotOf(of.name))}, false
+		return []*graph.Value{c.now.env.get(c.slotOf(*of.name))}, false
 	}
 	given := make([]passed, len(c.arguments))
 	for i, a := range c.arguments {
