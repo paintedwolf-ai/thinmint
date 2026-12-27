@@ -15,14 +15,13 @@ type told struct {
 // histories reads what happened on paths. Many paths share the point where two
 // others became one, so what happened there is read once.
 type histories struct {
-	both map[*event]told // of an event that joins two paths
 	read int
 	full bool
 }
 
 // of lists the events on root that occur on every merged branch, in order.
-// Paths without joins are read linearly; joined DAGs are intersected in one
-// topological bitset pass so repeated merges over shared prefixes stay linear.
+// Paths without joins are read linearly; joined DAGs are intersected in
+// topological order, using the same row until the history forks.
 func (h *histories) of(root, after *event) told {
 	if root == after || h.full {
 		return told{}
@@ -107,54 +106,8 @@ func (h *histories) of(root, after *event) told {
 		return told{open: true}
 	}
 
-	words := (len(idOf) + 63) / 64
-	slab := make([]uint64, len(order)*words)
-	open := make([]bool, len(order))
-	extra := make([]bool, len(order))
-	index := make(map[*event]int, len(order))
-	for i, e := range order {
-		index[e] = i
-		dst := slab[i*words : (i+1)*words]
-		if two, joins := e.what.(either); joins {
-			ai, aok := index[two[0]]
-			bi, bok := index[two[1]]
-			if aok && bok {
-				as := slab[ai*words : (ai+1)*words]
-				bs := slab[bi*words : (bi+1)*words]
-				diff := false
-				for w := range words {
-					dst[w] = as[w] & bs[w]
-					if as[w] != bs[w] {
-						diff = true
-					}
-				}
-				open[i] = open[ai] || open[bi] || extra[ai] || extra[bi] || diff
-			} else if aok {
-				open[i] = true
-			} else if bok {
-				open[i] = true
-			}
-			continue
-		}
-		if pi, ok := index[e.before]; ok {
-			copy(dst, slab[pi*words:(pi+1)*words])
-			open[i] = open[pi]
-			extra[i] = extra[pi]
-		}
-		if _, isMore := e.what.(more); isMore {
-			open[i] = true
-			continue
-		}
-		if id, ok := idOf[e.what]; ok {
-			dst[id/64] |= 1 << (uint(id) % 64)
-		} else {
-			extra[i] = true
-		}
-	}
-
-	ri := index[root]
-	rootBits := slab[ri*words : (ri+1)*words]
-	out := told{open: open[ri] || extra[ri]}
+	rootBits, open := intersectHistory(order, idOf)
+	out := told{open: open}
 	for _, x := range ref {
 		id := idOf[x]
 		if rootBits[id/64]&(1<<(uint(id)%64)) != 0 {
@@ -163,6 +116,103 @@ func (h *histories) of(root, after *event) told {
 	}
 	h.count(len(out.events))
 	return out
+}
+
+// A row needs storage only until its last direct consumer. Zero is the
+// missing parent at the start of the history.
+type historyRow struct {
+	left, right int
+	last, slot  int
+	open, extra bool
+}
+
+func historyLayout(order []*event) ([]historyRow, int) {
+	rows := make([]historyRow, len(order)+1)
+	index := make(map[*event]int, len(order))
+	for i, e := range order {
+		n := i+1
+		index[e] = n
+		r := &rows[n]
+		if two, joins := e.what.(either); joins {
+			r.left, r.right = index[two[0]], index[two[1]]
+		} else {
+			r.left = index[e.before]
+		}
+		rows[r.left].last, rows[r.right].last = n, n
+	}
+	var free []int
+	slots := 0
+	for i := 1; i < len(rows); i++ {
+		r := &rows[i]
+		// The current row can overwrite either input, word by word.
+		if r.left != 0 && rows[r.left].last == i {
+			free = append(free, rows[r.left].slot)
+		}
+		if r.right != 0 && r.right != r.left && rows[r.right].last == i {
+			free = append(free, rows[r.right].slot)
+		}
+		if len(free) == 0 {
+			r.slot = slots
+			slots++
+		} else {
+			r.slot, free = free[len(free)-1], free[:len(free)-1]
+		}
+	}
+	return rows, slots
+}
+
+// intersectHistory solves disjoint word ranges independently if the live
+// rows cannot all fit at full width. There are at most maxEvents rows.
+func intersectHistory(order []*event, ids map[any]int) ([]uint64, bool) {
+	rows, slots := historyLayout(order)
+	words := max(1, (len(ids)+63)/64)
+	width := min(words, maxEvents/slots)
+	slab := make([]uint64, slots*width)
+	bits := func(r historyRow) []uint64 { return slab[r.slot*width:(r.slot+1)*width] }
+	root := make([]uint64, words)
+	open := false
+	for start:=0;start<words;start+=width {
+		for i, e := range order {
+			r := &rows[i+1]
+			a, b := rows[r.left], rows[r.right]
+			dst := bits(*r)
+			r.open, r.extra = false, false
+			if _, joins := e.what.(either); joins {
+				if r.left == 0 || r.right == 0 {
+					clear(dst)
+					r.open = true
+					continue
+				}
+				r.open = a.open || b.open || a.extra || b.extra
+				left, right := bits(a), bits(b)
+				for j := range dst {
+					x, y := left[j], right[j]
+					r.open = r.open || x != y
+					dst[j] = x & y
+				}
+				continue
+			}
+			if r.left == 0 {
+				clear(dst)
+			} else {
+				if a.slot != r.slot {
+					copy(dst, bits(a))
+				}
+				r.open, r.extra = a.open, a.extra
+			}
+			if _, more := e.what.(more); more {
+				r.open = true
+			} else if id, ok := ids[e.what]; !ok {
+				r.extra = true
+			} else if j := id/64-start; j>=0 && j<width {
+				dst[j] |= 1 << (uint(id)%64)
+			}
+		}
+		last := rows[len(order)]
+		copy(root[start:], bits(last))
+		open = open || last.open || last.extra
+	}
+	return root, open
 }
 
 func (h *histories) count(n int) {
