@@ -118,6 +118,8 @@ func (e evaluation) node(n syntax.Node) *graph.Value {
 		return w.fromModule(n, e.member(n))
 	case syntax.Index:
 		return e.index(n)
+	case syntax.OperatorNode:
+		return operators{w}.operator(n, e.target)
 	case syntax.Block:
 		return w.blockItems(n)
 	case syntax.Binding:
@@ -177,8 +179,6 @@ func (w *walker) simple(n syntax.Node) *graph.Value {
 		return w.expression(n, "interpolate", w.all(n.All(syntax.PartParts))...)
 	case syntax.Collection:
 		return w.collection(n)
-	case syntax.OperatorNode:
-		return operators{w}.operator(n)
 	case syntax.Conversion:
 		return w.conversion(n)
 	case syntax.Range:
