@@ -269,7 +269,8 @@ func (a *arena) wrap(x any) *node {
 			}
 		}
 		n.Fields["constraints"] = links
-		checksOpen := !v.ChecksClosed()
+		coverage := v.CheckCoverage()
+		checksOpen := coverage != graph.KnownChecks
 		wide := v.Widest() > graph.VariableExtent
 		if checksOpen {
 			incomplete(n, "constraints")
@@ -279,12 +280,15 @@ func (a *arena) wrap(x any) *node {
 		n.Fields["regions"] = many(a, v.Regions)
 		n.Fields["exits"] = many(a, v.Exits)
 		n.Fields["unknowns"] = many(a, v.Unknowns)
-		// Hidden checks can exist only on values an unknown reaches.
+		// A passed callback can also check arguments it did not capture.
 		switch {
 		case wide:
 			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "loops", "regions", "exits", "paths")
 		case checksOpen:
-			incomplete(n, "subjects", "checks")
+			incomplete(n, "subjects")
+			if coverage == graph.OpenChecks {
+				incomplete(n, "checks")
+			}
 		}
 		// Regions and loops hide what their declaration hides.
 		for _, inner := range slices.Concat(n.Fields["regions"].([]*node), n.Fields["loops"].([]*node)) {
@@ -292,7 +296,7 @@ func (a *arena) wrap(x any) *node {
 			if !loop && wide {
 				incomplete(inner, "operations", "exits")
 			}
-			if checksOpen && (wide || !loop || !l.Closed) {
+			if wide || loop && !l.Closed || !loop && checksOpen {
 				incomplete(inner, "checks")
 			}
 		}
@@ -305,7 +309,7 @@ func (a *arena) wrap(x any) *node {
 func populateCheckedOperations(a *arena, n *node, v *graph.Test) {
 	var checkedOps []*node
 	seenOp := map[*node]bool{}
-	checkedIncomplete := !v.ChecksClosed() || v.Widest() > graph.VariableExtent
+	checkedIncomplete := !v.ChecksClosed()
 	if checks, ok := n.Fields["checks"].([]*node); ok {
 		for _, cn := range slices.Concat(checks, many(a, v.Elsewhere)) {
 			sl, ok := cn.Fields["slice"].(*node)
