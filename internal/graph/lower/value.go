@@ -630,7 +630,7 @@ func standsFor(w *state, v, held *graph.Value, s *slot) *graph.Value {
 }
 
 // A type alone cannot exclude a custom property or a proxy.
-func listValue(v *graph.Value) *graph.Value {
+func receiverValue(v *graph.Value) *graph.Value {
 	if v == nil || v.Unknown || v.Mutated || v.Killed {
 		return nil
 	}
@@ -640,10 +640,23 @@ func listValue(v *graph.Value) *graph.Value {
 		}
 		v = op.Returned
 	}
-	if v == nil || v.Kind != collectionKind || v.Name != "list" || v.Unknown || v.Mutated || v.Killed {
+	if v == nil || v.Unknown || v.Mutated || v.Killed {
 		return nil
 	}
 	return v
+}
+
+func listValue(v *graph.Value) *graph.Value {
+	v = receiverValue(v)
+	if v == nil || v.Kind != collectionKind || v.Name != "list" {
+		return nil
+	}
+	return v
+}
+
+func hasSizeProperty(v *graph.Value) bool {
+	v = receiverValue(v)
+	return v != nil && (v.Kind == collectionKind && v.Name == "list" || v.Kind == "text" && v.Text != nil && graph.IsASCII(*v.Text))
 }
 
 // memberOf reads a member of an object, or what was last written to it.
@@ -670,7 +683,7 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 		v.Name = name
 		return standsFor(&w.state, v, held, s)
 	}
-	if n.Kind() == syntax.Member && name != "" && name == w.rules.MemberListSize && listValue(given) != nil {
+	if n.Kind() == syntax.Member && name != "" && name == w.rules.MemberSize && hasSizeProperty(given) {
 		return w.sizeProjection(n, given)
 	}
 	if object.DoubleAutoMembers {

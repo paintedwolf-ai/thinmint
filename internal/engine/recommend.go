@@ -66,7 +66,7 @@ func RejectingKindForWitness(expected, witness answer, currentKind string) strin
 	}
 	// 4. Text semantics (ASCII length only, matching constraints.go).
 	if expected.Kind == "text" && witness.Kind == "text" {
-		if isASCII(expected.Raw) && isASCII(witness.Raw) && len(expected.Raw) != len(witness.Raw) &&
+		if graph.IsASCII(expected.Raw) && graph.IsASCII(witness.Raw) && len(expected.Raw) != len(witness.Raw) &&
 			currentKind != "cardinality" && currentKind != "membership" && currentKind != "equality" {
 			return "cardinality"
 		}
@@ -137,15 +137,6 @@ func canonicalJSONValue(v any) (string, bool) {
 
 func isAbsentAnswer(a answer) bool {
 	return a.Kind == "null" || a.Kind == "none"
-}
-
-func isASCII(s string) bool {
-	for i := 0; i < len(s); i++ {
-		if s[i] > 127 {
-			return false
-		}
-	}
-	return true
 }
 
 // decodeCollectionElements parses a JSON-encoded collection answer into

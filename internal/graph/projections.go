@@ -55,3 +55,13 @@ func (v *Value) NamedField() (string, *Value, bool) {
 	}
 	return v.Name, v.Args[0], true
 }
+
+// IsASCII reports whether byte, code point and UTF-16 lengths agree.
+func IsASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] > 127 {
+			return false
+		}
+	}
+	return true
+}

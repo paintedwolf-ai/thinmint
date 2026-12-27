@@ -149,10 +149,10 @@ type NameRules struct {
 	MemberWriteHooks []string `doc:"member.write_hooks"`
 	MemberSetters    []string `doc:"member.setters,required"`
 	MemberNames      Names    `doc:"member.names,required"`
-	MemberEnter      string   `doc:"member.enter,required"`     // the member whose result a resource binds, if it is not the resource itself
-	MemberExit       string   `doc:"member.exit,required"`      // the member that closes a resource and may keep a failure from leaving its block
-	MemberListSize   string   `doc:"member.list_size,required"` // the property counting the elements of a built-in list
-	MemberPrivate    string   `doc:"member.private,required"`   // what a name starts with that only its own class can use
+	MemberEnter      string   `doc:"member.enter,required"`   // the member whose result a resource binds, if it is not the resource itself
+	MemberExit       string   `doc:"member.exit,required"`    // the member that closes a resource and may keep a failure from leaving its block
+	MemberSize       string   `doc:"member.size,required"`    // the size property of a built-in list or primitive string
+	MemberPrivate    string   `doc:"member.private,required"` // what a name starts with that only its own class can use
 	MemberAccessor   Choice   `doc:"member.accessor,required" oneof:"none declared"`
 	MemberPromotes   Choice   `doc:"member.promotes,required" oneof:"none embedded"`
 	MemberKeys       Choice   `doc:"member.keys,required" oneof:"yes no"` // whether the text keys of a map name its members
