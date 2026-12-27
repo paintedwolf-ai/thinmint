@@ -1114,3 +1114,51 @@ def test_rows(run,entry):
 		})
 	}
 }
+
+func TestTableSelectionAndExternalOrigins(t *testing.T) {
+	const path = "rows.tsx"
+	const table = `import { it, expect } from 'vitest';
+import { helper } from './lib';
+it.each([[1],[1]])('reads', x => {
+    expect(helper(x)).toBe(x);
+    expect(true).toStrictEqual(true);
+});
+`
+	const helper = "export function helper(x: number) { return x; }\n"
+	const damage = "const broken = ;\n"
+	for _, tc := range []struct {
+		name, prior, dependency string
+		affected                bool
+	}{
+		{"unrelated loss", table, helper, false},
+		{"changed dependency", table, "export function helper(x: number) { return x+1; }\n", true},
+		{"local loss", table + damage, helper, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newIdentityRepo(t, map[string]string{path: tc.prior, "lib.ts": helper, "lost.ts": damage})
+			repo.replace(map[string]string{path: table, "lib.ts": tc.dependency})
+			ids := findingIDs(repo.scan(engine.Options{}), "GCONST")
+			if len(ids) != 2 {
+				t.Fatalf("expected two row findings, got %v", ids)
+			}
+			r := repo.scan(engine.Options{Base: "HEAD", BaseAcknowledgements: acknowledge(ids)})
+			if len(r.Acknowledged) != 0 || len(r.Resolved) != 0 || len(r.GateFindings(true)) != 0 {
+				t.Fatal("treated an unidentified row as paired or new")
+			}
+			if !tc.affected {
+				if len(r.Groups) != 0 || warned(r, path) {
+					t.Fatalf("unrelated loss selected unchanged rows: %v %v", r.Groups, r.Run.Warnings)
+				}
+				return
+			}
+			if len(r.Groups) != 2 || !warned(r, path) {
+				t.Fatalf("expected two ambiguous rows: %v %v", r.Groups, r.Run.Warnings)
+			}
+			for _, g := range r.Groups {
+				if !g.AmbiguousBase || len(g.Findings) != 1 || !g.Findings[0].BaseUnknown {
+					t.Fatalf("lost row uncertainty: %+v", g)
+				}
+			}
+		})
+	}
+}
