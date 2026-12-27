@@ -40,7 +40,11 @@ func guardConflict(c *graph.Check, p *graph.Path) query.Truth {
 		}
 		return query.Unknown
 	}
-	subject, check, ok := lower(c)
+	derive := lower
+	if guard.Name == "===" || guard.Name == "!==" {
+		derive = scalarConstraint
+	}
+	subject, check, ok := derive(c)
 	if !ok || subject != input {
 		return query.Unknown
 	}
@@ -60,7 +64,7 @@ func guardConflict(c *graph.Check, p *graph.Path) query.Truth {
 	}
 	// Equality fixes the checked value. On the opposite branch the
 	// literal bypasses the check, so replay that exact counterexample.
-	if (guard.Name == "==") == taken {
+	if (guard.Name == "==" || guard.Name == "===") == taken {
 		return truth(accepts == query.False)
 	}
 	if accepts == query.False {

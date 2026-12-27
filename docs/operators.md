@@ -90,7 +90,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `observations_complete(Operation)` — Every downstream use of the operation's result is modeled with no unresolved helper receiving it. (unknown when: an unresolved helper receives the operation's result or declaration has construct-wide unknowns) [shown on: go, js, py, rs, ts, tsx]
 - `observes_effect(Check, Operation)` — Check observes state modified by the operation's side effect. (unknown when: effect target or check subject is unresolved)
 - `on_modeled_path(Test, Check)` — At least one modeled path reaches the check without relying on an uncertain control transfer. (unknown when: body control flow is incomplete, no paths are modeled, or whether a path gets to the check is not known) [shown on: go, js, py, rs, ts, tsx]
-- `opposite_branches(Path, Path)` — Two paths take opposite sides of the same single condition. (unknown when: either path has no single guard or is incomplete) [shown on: go, py, rs]
+- `opposite_branches(Path, Path)` — Two paths take opposite sides of the same single condition. (unknown when: either path has no single guard or is incomplete) [shown on: go, js, py, rs, ts, tsx]
 - `parameterized(Test)` — Test is one parameterized row of a table or parametrized declaration. (unknown when: never)
 - `possibly_empty_iterable(Value)` — Iterable value can be empty at runtime according to static iteration bounds. (unknown when: iterable cardinality is unmodeled) [shown on: go, py]
 - `precedes_in_region(Exit, Check)` — Control-flow exit precedes the check within its region or an enclosing active region. (unknown when: check owner is missing) [shown on: go, js, py, rs, ts, tsx]

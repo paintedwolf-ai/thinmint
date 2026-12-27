@@ -568,6 +568,12 @@ rules:
     as: item
     where:
       all:
+      # A compile-only assertion cannot supply the checked sibling.
+      - exists:
+          from: test.checks
+          as: runtime
+          where:
+            fact: [same, runtime, runtime]
       - none:
           from: item.visits
           as: visit
