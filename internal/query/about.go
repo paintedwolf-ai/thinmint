@@ -306,10 +306,8 @@ func (b *binder) aboutGuard(at *syntax, scope string, sel *expression, typ strin
 	switch {
 	case scope == "check" && typ != "Check":
 		at.fail("about %q requires Check subject, got %s", scope, typ)
-	case scope == "result" && typ == "Observation":
-		target.fields = []string{"result"}
 	case scope == "result" && typ != "Value":
-		at.fail("about %q requires Value or Observation subject, got %s", scope, typ)
+		at.fail("about %q requires Value subject, got %s", scope, typ)
 	}
 	return b.completeness(at, scope, target)
 }
