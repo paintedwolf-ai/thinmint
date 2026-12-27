@@ -16,8 +16,19 @@ type Span struct {
 	End    int    `json:"end"`
 }
 
+// RowKind describes registration independently of how many inputs were read.
+type RowKind uint8
+
+const (
+	SingleTest RowKind = iota
+	IndexedRow
+	UnidentifiedRows
+)
+
 type Test struct {
 	DeclarationHash [32]byte
+	LiteralRowHash  *[32]byte
+	RowKind         RowKind
 	HasWrites       bool
 	lost, failed    bool
 	Framework       string
@@ -676,6 +687,17 @@ func (e Extent) String() string {
 	return "none"
 }
 
+// CheckCoverage distinguishes knowing the source sites from knowing what
+// all invocations check. Neither says a particular path runs the check.
+type CheckCoverage uint8
+
+const (
+	NoCallback CheckCoverage = iota
+	OpenChecks
+	KnownSites
+	KnownChecks
+)
+
 // Unknown is a construct thinmint could not type. Reach lists the values a
 // call or variable unknown may touch. Values that depend on them are reached
 // too. A call cannot rebind a caller's local, touch a value it was not
@@ -695,6 +717,8 @@ type Unknown struct {
 	MayReplace bool
 	// OfPath says that it is only the reason why a path is unknown.
 	OfPath bool
+
+	Callback CheckCoverage // what an earlier direct invocation established
 
 	walked *walked
 	place  int
@@ -803,32 +827,33 @@ func (t *Test) Supports(v *Value) bool {
 	return !reached && !uncertain
 }
 
-// IsTestingHandle reports whether v is a resolved framework testing handle
-// (such as *testing.T or *testing.TB in Go).
-func (v *Value) IsTestingHandle() bool {
-	return v != nil && v.TestingHandle
-}
+func (t *Test) ChecksClosed() bool { return t.CheckCoverage() == KnownChecks }
 
-// ChecksClosed reports whether no unknown can hold a check on a value under
-// test. Unknown calls may still receive the testing handle and literals.
-func (t *Test) ChecksClosed() bool {
-	return t.Widest() <= VariableExtent && HoldNoCheck(t.Unknowns)
-}
-
-// HoldNoCheck says that none of some unknowns got a value under test.
-func HoldNoCheck(unknowns []*Unknown) bool {
-	for _, u := range unknowns {
-		if u.reachesSubject() {
-			return false
+func (t *Test) CheckCoverage() CheckCoverage {
+	coverage := KnownChecks
+	for _, u := range t.Unknowns {
+		coverage = min(coverage, u.CheckCoverage())
+		if coverage == OpenChecks {
+			break
 		}
 	}
-	return true
+	return coverage
 }
 
-// HiddenCheck identifies the call whose paths may have an extra check.
+func (u *Unknown) CheckCoverage() CheckCoverage {
+	if u.Extent > VariableExtent || u.reachesSubject() {
+		return OpenChecks
+	}
+	if u.Callback != NoCallback {
+		return u.Callback
+	}
+	return KnownChecks
+}
+
+// HiddenCheck asks about execution on a path, even at a known site.
 // A passed callback can check its arguments without reading captured data.
 func (u *Unknown) HiddenCheck() (*Operation, bool) {
-	if u.CallbackAt != nil {
+	if u.Callback != NoCallback {
 		return u.CallbackAt, true
 	}
 	return u.Call, u.reachesSubject()

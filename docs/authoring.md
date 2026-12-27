@@ -25,13 +25,15 @@ An unknown can hide a check that would refute a claim. The engine marks operatio
 
 - `about: result` when the selected `Value` is all that matters. Unknown when an unknown reaches it.
 - `about: check` when the selected `Check` is all that matters. Unknown when an unknown reaches one of its operands or hides a construct or the declaration.
-- `about: checks` when the claim covers every check in the test. Unknown when an unknown reaches any value under test or hides a construct or the declaration. A call given only the testing handle does not count.
+- `about: checks` when the claim covers every check in the test. Unknown when an unknown reaches any value under test, can invoke a callback with unseen checks or arguments, or hides a construct or the declaration. A call given only the testing handle does not count.
 
 Such a call can still contain a check, so a rule that says a test checks nothing at runtime also needs `fact: [calls_resolved, test]`. It is unknown while any call is unresolved, including a call inside production code, or while a construct or declaration can hide one. It is never false.
 
 `test.checks` describes runtime checks. [Compile-time checks](frontend.md#evaluated) count toward recognition in reports but have no path, observation or runtime change comparison.
 
-A rule that compares two declarations names each one it relies on with `complete: before` or `complete: after`. This is the condition behind `about: checks`, available in any expression with a `Test`. A failed condition is unknown, including under `not` and inside a called predicate. A conjunct that is definitely false still clears the rule.
+A paired declaration can still prove a new skip from a known prior check when an unresolved call may hide other checks. In that case the added and removed checks, lost observations and replayed alternatives stay unknown.
+
+A rule that compares two declarations names each one it relies on with `complete: before` or `complete: after`. A gap in one check set leaves the other guard independent. Added and removed checks and replacement values require both sets. This is the condition behind `about: checks`, available in any expression with a `Test`. A failed condition is unknown, including under `not` and inside a called predicate. A conjunct that is definitely false still clears the rule.
 
 `complete:` also takes a `Value` in a rule that has a `test`. It is the condition behind `about: result`, and it guards a conclusion that no check looks at this value:
 

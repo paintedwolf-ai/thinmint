@@ -18,8 +18,8 @@ func (e *reader) addRows(t *Test, f *found) {
 	seenGenerated := false
 	for _, loop := range f.loops {
 		rows, ok := e.loopRows(loop)
-		if !ok {
-			f.unreadRows(t, loop, true)
+		if !ok || len(rows) == 0 {
+			t.unreadRows(loop, true)
 			return
 		}
 		products = append(products, rows)
@@ -30,12 +30,12 @@ func (e *reader) addRows(t *Test, f *found) {
 		}
 		if r.row.Rows != nil && r.row.Rows.Source == "generated" {
 			if seenGenerated {
-				f.unreadRows(t, r.at, false)
+				t.unreadRows(r.at, false)
 				return
 			}
 			got, ok := generatedRows(e, r)
 			if !ok {
-				f.unreadRows(t, r.at, false)
+				t.unreadRows(r.at, false)
 				return
 			}
 			seenGenerated = true
@@ -43,8 +43,8 @@ func (e *reader) addRows(t *Test, f *found) {
 			continue
 		}
 		rows, ok := e.sourceRows(r.role, r.params)
-		if !ok {
-			f.unreadRows(t, r.at, false) // a row can have marks
+		if !ok || len(rows) == 0 {
+			t.unreadRows(r.at, false) // a row can have marks
 			return
 		}
 		if r.row.Rows.Source == "product" {
@@ -58,16 +58,19 @@ func (e *reader) addRows(t *Test, f *found) {
 	}
 	rows, ok := product(products)
 	if !ok {
-		f.unreadRows(t, f.decl, len(products) == len(f.loops))
+		t.unreadRows(f.decl, len(products) == len(f.loops))
 		return
 	}
 	if len(made) > 0 && len(rows) > 0 {
 		for _, p := range rowTargets(rows) {
 			if slices.Contains(made, p) {
-				f.unreadRows(t, f.decl, false)
+				t.unreadRows(f.decl, false)
 				return
 			}
 		}
+	}
+	for i, row := range rows {
+		rows[i].LiteralHash = e.literalHash(row, t.Declaration)
 	}
 	f.made = made
 	t.Rows = rows
@@ -102,8 +105,8 @@ func (f *found) sources() []sourced {
 	return out
 }
 
-func (f *found) unreadRows(t *Test, at syntax.Node, values bool) {
-	f.noRows = true
+func (t *Test) unreadRows(at syntax.Node, values bool) {
+	t.RowsUnknown = true
 	t.Gaps = append(t.Gaps, Gap{At: at, Reason: "the rows of the test are not known", Rows: true, Values: values})
 }
 
@@ -152,6 +155,40 @@ func (e *reader) loopRows(loop syntax.Node) ([]Row, bool) {
 		out = append(out, Row{At: item, Cells: []Cell{{Target: target, Value: item}}})
 	}
 	return out, ok
+}
+
+// Inspect syntax only. Names are allowed as field labels of an explicit
+// record, never as references to a value or a computed map key.
+func literalCell(n syntax.Node) bool {
+	if !n.Valid() {
+		return false
+	}
+	if n.Kind() != syntax.Collection {
+		return n.Kind() == syntax.Literal && n.Literal().Complete
+	}
+	typ := n.One(syntax.PartType)
+	if !typ.Valid() && n.Parent().Valid() && n.Parent().Kind() == syntax.Entry && n.Parent().Parent().Valid() {
+		typ = n.Parent().Parent().One(syntax.PartType).ElementType()
+	}
+	form := n.Attr(syntax.AttrForm)
+	if typ.Valid() {
+		form = typ.Attr(syntax.AttrForm)
+	}
+	switch form {
+	case "list", "array", "map", "record", "tuple":
+	default:
+		return false
+	}
+	record := typ.Valid() && form == "record"
+	for _, e := range n.All(syntax.PartEntries) {
+		if e.Kind() != syntax.Entry || e.Attr(syntax.AttrSpread) != "" || !literalCell(e.One(syntax.PartValue)) {
+			return false
+		}
+		if key := e.One(syntax.PartKey); key.Valid() && !(record && key.Kind() == syntax.Name) && !literalCell(key) {
+			return false
+		}
+	}
+	return true
 }
 
 // sourceRows reads the rows that one annotation or link supplies.

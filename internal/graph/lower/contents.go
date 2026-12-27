@@ -37,8 +37,16 @@ type part struct {
 
 // itemKey names the slot of an element. Where the elements of a map are its
 // members, both ways to write one lead to the same slot.
-func (w *knowledge) itemKey(form, value string) string {
-	if form == "text" && w.rules.MemberKeys == language.Yes {
+func (w *knowledge) itemKey(l *syntax.LiteralValue) (string, bool) {
+	if l == nil || !l.Complete {
+		return "", false
+	}
+	key := l.AsKey(w.rules.MemberKeys)
+	return w.slotKey(key.Form, key.Value), key.Complete
+}
+
+func (w *knowledge) slotKey(form, value string) string {
+	if w.rules.MemberKeys == language.Yes {
 		return value
 	}
 	return "[" + form + " " + value + "]"
@@ -61,16 +69,15 @@ func (w *knowledge) parts(v *graph.Value) (out []part, keyed bool) {
 				break
 			}
 			l := w.about[a.Args[0]].literal
-			if p.known = l != nil && l.Complete; !p.known {
+			if p.key, p.known = w.itemKey(l); !p.known {
 				placed = false
 				break
 			}
-			p.key = w.itemKey(l.Form, l.Value)
 			if n, err := strconv.Atoi(l.Value); err == nil && l.Form == "number" {
 				at, placed = n+1, true
 			}
 		case placed:
-			p.key, p.known = w.itemKey("number", strconv.Itoa(at)), true
+			p.key, p.known = w.slotKey("number", strconv.Itoa(at)), true
 			at++
 		}
 		out = append(out, p)
@@ -179,10 +186,7 @@ func (w *sizes) read(v *graph.Value) (least, most int) {
 	different, plain := map[string]bool{}, true
 	for _, p := range parts {
 		if v.Name == "set" {
-			l := w.about[p.value].literal
-			if p.known = l != nil && l.Complete; p.known {
-				p.key = w.itemKey(l.Form, l.Value)
-			}
+			p.key, p.known = w.itemKey(w.about[p.value].literal)
 		}
 		plain = plain && p.known
 		different[p.key] = true

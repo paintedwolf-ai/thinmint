@@ -1264,19 +1264,6 @@
               "minItems": 2,
               "prefixItems": [
                 {
-                  "const": "testing_handle"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
                   "const": "text"
                 },
                 {
@@ -1341,6 +1328,19 @@
                     "construct",
                     "declaration"
                   ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "unknown_hides_check"
+                },
+                {
+                  "$ref": "#/$defs/path"
                 }
               ],
               "type": "array"

@@ -210,7 +210,7 @@ func (l *Lowerer) tests(found []*lifecycle.Test, path string, limit uint64) (tes
 				return nil, fmt.Errorf("%s: %w (limit %d bytes)", display.Path(path), failed, limit)
 			}
 			if failed != nil {
-				err = errors.Join(err, fmt.Errorf("reading the test %s failed: %w", fullName(t), failed))
+				err = errors.Join(err, fmt.Errorf("reading the test %s failed: %w", t.FullName(), failed))
 			}
 			lowered[i] = own
 			for child, all := range ran {
@@ -256,7 +256,7 @@ func (l *Lowerer) guarded(t *lifecycle.Test, started registrations, left *fileSp
 
 // lost is a test that was found and could not be read.
 func lost(t *lifecycle.Test, why string) *graph.Test {
-	test := &maker{test: &graph.Test{Name: fullName(t), Framework: t.Framework, Lang: t.Declaration.Tree().Surface().Name}}
+	test := &maker{test: &graph.Test{Name: t.FullName(), Framework: t.Framework, Lang: t.Declaration.Tree().Surface().Name}}
 	w := &state{maker: test, scope: scope{ways: ways{maker: test}}}
 	w.describes(t, nil, 0)
 	w.test.Fail()
@@ -267,20 +267,12 @@ func lost(t *lifecycle.Test, why string) *graph.Test {
 // unread is a row that is not read, since the same code reached the bound with
 // the rows before it.
 func unread(t *lifecycle.Test, row *lifecycle.Row, index int) *graph.Test {
-	test := &maker{test: &graph.Test{Name: fullName(t), Framework: t.Framework, Lang: t.Declaration.Tree().Surface().Name, Skipped: t.Runs.Never}}
+	test := &maker{test: &graph.Test{Name: t.FullName(), Framework: t.Framework, Lang: t.Declaration.Tree().Surface().Name, Skipped: t.Runs.Never}}
 	w := &state{maker: test, scope: scope{ways: ways{maker: test}}}
 	w.describes(t, row, index)
 	w.test.Cost.Unread = true
 	w.declarationLimit(graph.WorkLimit)
 	return w.test
-}
-
-// fullName is the name of a test after those of the tests that start it.
-func fullName(t *lifecycle.Test) string {
-	if t.Parent == nil {
-		return t.Name
-	}
-	return fullName(t.Parent) + "/" + t.Name
 }
 
 // runs lowers one registered test, once for each row of inputs. It also returns

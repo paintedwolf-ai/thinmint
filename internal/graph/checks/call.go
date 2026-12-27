@@ -170,14 +170,16 @@ func (c *call) member(a syntax.Node, name string) found {
 		switch {
 		case e.Attr(syntax.AttrSpread) != "" || !key.Valid():
 			out = found{open: true}
-		case key.Kind() == syntax.Name && n.Attr(syntax.AttrForm) == "record":
+		case n.Attr(syntax.AttrForm) == "record" && e.HasKeyName():
 			if key.Name() == name {
 				out = holds(e.One(syntax.PartValue), e)
 			}
 		default:
-			if k, ok := c.constant(key); !ok || !k.Literal.Complete {
+			k, ok := c.constant(key)
+			label := k.Literal.AsKey(n.Tree().Surface().Rules.MemberKeys)
+			if !ok || !label.Complete {
 				out = found{open: true}
-			} else if k.Literal.Value == name {
+			} else if label.Value == name {
 				out = holds(e.One(syntax.PartValue), e)
 			}
 		}

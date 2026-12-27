@@ -44,15 +44,15 @@ func TestRegistryFactClassification(t *testing.T) {
 	}
 
 	checks := map[string]string{
-		"check_operator":  FactClassPrimitive,
-		"guard_conflict":  FactClassReplay,
-		"accepts_before":  FactClassReplay,
-		"accepts_after":   FactClassReplay,
-		"consistent":      FactClassReplay,
-		"flows_to":        FactClassPrimitive,
-		"unknown_extent":  FactClassPrimitive,
-		"unknown_reaches": FactClassPrimitive,
-		"testing_handle":  FactClassPrimitive,
+		"check_operator":      FactClassPrimitive,
+		"guard_conflict":      FactClassReplay,
+		"accepts_before":      FactClassReplay,
+		"accepts_after":       FactClassReplay,
+		"consistent":          FactClassReplay,
+		"flows_to":            FactClassPrimitive,
+		"unknown_extent":      FactClassPrimitive,
+		"unknown_reaches":     FactClassPrimitive,
+		"unknown_hides_check": FactClassPrimitive,
 	}
 	for name, want := range checks {
 		got := reg.FactDocs[name].Class

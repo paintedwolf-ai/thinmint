@@ -25,7 +25,7 @@ func acceptsEmptyCollection(depends valueDepends, t *graph.Test, v *graph.Value)
 	if t == nil || v == nil || t.Skipped || v.Unknown {
 		return answer{}, query.Unknown
 	}
-	if t.Widest() > graph.VariableExtent || !t.ChecksClosed() {
+	if !t.ChecksClosed() {
 		return answer{}, query.Unknown
 	}
 	if t.Reached(v) {
