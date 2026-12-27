@@ -4,7 +4,7 @@ pairs:
   rule: same_value
   target: "a.test.js::runs"
   positive:
-    expect: [clear, unknown]
+    expect: [clear]
   control:
     expect: [match]
   unknown:
@@ -13,7 +13,7 @@ pairs:
   rule: same_value
   target: "a.test.ts::runs"
   positive:
-    expect: [clear, unknown]
+    expect: [clear]
   control:
     expect: [match]
   unknown:
@@ -22,7 +22,7 @@ pairs:
   rule: same_value
   target: "a.test.tsx::runs"
   positive:
-    expect: [clear, unknown]
+    expect: [clear]
   control:
     expect: [match]
   unknown:
