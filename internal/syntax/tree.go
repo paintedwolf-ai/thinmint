@@ -23,6 +23,7 @@ type Tree struct {
 	nodes    []record
 	edges    []edge
 	attrs    []attr
+	hasLoss  bool
 	comments []Span // in source order
 }
 
@@ -59,8 +60,14 @@ func (t *Tree) Root() Node                 { return Node{t, 0} }
 // Source returns the text of a span to show to a reader.
 func (t *Tree) Source(s Span) string { return t.source[s.Start:s.End] }
 
+// HasLoss reports whether any part of the file was unreadable.
+func (t *Tree) HasLoss() bool { return t.hasLoss }
+
 // Losses returns the places the parser did not understand.
 func (t *Tree) Losses() []Node {
+	if !t.hasLoss {
+		return nil
+	}
 	var out []Node
 	for i := range t.nodes {
 		if n := (Node{t, int32(i)}); n.Kind() == Loss {
