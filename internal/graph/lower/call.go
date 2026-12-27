@@ -45,7 +45,7 @@ func (w *walker) call(n syntax.Node) *graph.Value {
 	defer func() { callGapFollowed(w, n, live) }()
 	if self := w.frame.self; self != nil && namesBase(w.rules, n) {
 		v := w.derived(n, "id", self)
-		v.Unknown, v.AlwaysTruthy = true, true
+		v.Unknown, v.AlwaysTruthy = true, convertsTruth(w.rules.ValueFalsy)
 		w.about[v] = about{above: self}
 		return v
 	}
@@ -495,7 +495,7 @@ func (c call) postpone(fn *closure, s *summary) *graph.Value {
 	} else {
 		v = c.start(op)
 	}
-	v.AlwaysTruthy = true
+	v.AlwaysTruthy = convertsTruth(c.rules.ValueFalsy)
 	fn.called = true
 	p := &postponed{fn: fn, op: op, at: c.at, test: c.test}
 	c.postponed = append(c.postponed, p)
