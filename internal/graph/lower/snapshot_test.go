@@ -36,3 +36,23 @@ func TestExpectedFailureSnapshot(t *testing.T) {
 		}
 	}
 }
+
+func TestNegatedFailureSnapshot(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, runner := range []string{"vitest", "@jest/globals"} {
+			src := "import { test, expect } from '" + runner + "';" +
+				"test('case', () => { expect(() => { throw new Error('failure') }).not.toThrowErrorMatchingSnapshot() })"
+			g := branchTest(t, ext, "entry.test."+ext, src)
+			open := false
+			for _, path := range g.Paths {
+				open = open || path.Unknown
+				if g.IsPathSuccessful(path) {
+					t.Errorf("%s %s unknown snapshot treated as a pass", ext, runner)
+				}
+			}
+			if !open {
+				t.Errorf("%s %s no uncertain outcome", ext, runner)
+			}
+		}
+	}
+}
