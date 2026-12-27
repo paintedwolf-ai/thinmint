@@ -73,7 +73,7 @@ func (w operators) chain(n syntax.Node, ops []syntax.Operator, operands []syntax
 func (w operators) unary(n syntax.Node, op syntax.Operator, operand syntax.Node, v *graph.Value) *graph.Value {
 	switch op {
 	case syntax.OpVoid:
-		return w.literal(n, syntax.LiteralValue{Form: "null", Value: "undefined", Complete: true})
+		return w.undefined(n)
 	case syntax.OpPropagate:
 		return w.propagate(n, v)
 	case syntax.OpAddress:
@@ -216,12 +216,16 @@ func (w operators) propagate(n syntax.Node, v *graph.Value) *graph.Value {
 	return w.memberOf(n, v, "value")
 }
 
+func (w operators) undefined(n syntax.Node) *graph.Value {
+	return w.literal(n, syntax.LiteralValue{Form: "null", Value: "undefined", Complete: true})
+}
+
 // skipsNull ends an access chain where an optional part finds null.
 func (w operators) skipsNull(n syntax.Node, object *graph.Value) {
 	if !n.Has(syntax.IsOptional) || len(w.chains) == 0 {
 		return
 	}
-	present, absent := w.split(w.expression(n, "!=", object, w.null(n)))
+	present, absent := w.split(w.expression(n, nonnull, object))
 	w.now = absent
 	w.depart(leaving{by: byBreak, to: w.chains[len(w.chains)-1], exit: &graph.Exit{Kind: byBreak}}) // inside an expression it is no fact
 	w.now = present
@@ -232,7 +236,7 @@ func (w operators) optionalChain(n syntax.Node, run func() *graph.Value) *graph.
 	base, result := w.fork(), w.temporary()
 	to := &target{node: n, frame: w.frame}
 	w.chains = append(w.chains, to)
-	w.set(result, w.null(n))
+	w.set(result, w.undefined(n))
 	out := w.exits(func() { w.sometimes(func() { w.set(result, run()) }) })
 	w.chains = w.chains[:len(w.chains)-1]
 	w.take(base, out, func(l *leaving) bool { return l.to == to })
