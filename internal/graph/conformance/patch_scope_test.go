@@ -333,3 +333,55 @@ test("quote", () => {
 		}
 	}
 }
+
+func TestOriginalMethodEvidence(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct {
+			name, extra, before string
+			known               bool
+		}{
+			{"import alias", "", "", true},
+			{"sibling object", "", "other.price = changed", true},
+			{"dynamic write", "", "item[key] = changed", false},
+			{"aliased write", "", "const a = item; a.price = changed", false},
+			{"exposed", "", "mutate(item)", false},
+			{"computed", ", [key](n) { return n }", "", false},
+			{"duplicate", ", price(n) { return n }", "", false},
+			{"getter", ", get price() { return changed }", "", false},
+			{"setter", ", set price(f) {}", "", false},
+			{"receiver write", ", change() { this.price = changed }", "item.change()", false},
+			{"receiver escape", ", self() { return this }", "item.self().price = changed", false},
+			{"as argument", ", id(x) { return x }", "item.id(item).price = changed", false},
+			{"alias argument", ", id(x) { return x }", "const a = item; item.id(a).price = changed", false},
+			{"nested argument", ", id(x) { return x }", "item.id({a:item}).a.price = changed", false},
+		} {
+			t.Run(ext+"/"+tc.name, func(t *testing.T) {
+				g := lowered(t, map[string]string{
+					"rates." + ext: `export const rates = { price(n) { return n * 2 }` + tc.extra + ` }
+export const other = {price(n) { return n * 3 }}`,
+					"rates.test." + ext: `import {rates as item, other} from "./rates"
+import {test, expect, vi} from "vitest"
+test("price", () => {
+  ` + tc.before + `;
+  vi.spyOn(item, "price").mockReturnValue(10)
+  expect(item.price(5)).toBe(10)
+})`,
+				})
+				if g.Failed() || len(g.Checks) != 1 {
+					t.Fatal("lost the assertion")
+				}
+				proved := false
+				for _, op := range g.Operations {
+					if op.Replacement != nil {
+						for _, call := range op.Replacement.Answered {
+							proved = proved || call.Production && call.Target != "" && call.ConfiguredReturn && checkedResult(g, call)
+						}
+					}
+				}
+				if proved != tc.known {
+					t.Errorf("proved a checked answer in place of the declared method = %t", proved)
+				}
+			})
+		}
+	}
+}

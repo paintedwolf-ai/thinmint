@@ -34,7 +34,7 @@ type Program struct {
 
 	answers sync.Map // ask, visit or Binding to a stored answer
 	lines   sync.Map // line to []step
-	uses    sync.Map // spelled, passesOf or heldIn to remembered
+	uses    sync.Map // spelled, passesOf, heldIn or shownAt to remembered
 	touches sync.Map // syntax.Node to Touch
 	words   func() words
 	heirs   func() heirs
