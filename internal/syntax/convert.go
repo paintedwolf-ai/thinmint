@@ -818,15 +818,14 @@ func normalize(d *Draft) {
 	case Template:
 		join(d)
 	case Binding:
-		writeTargets(d.Parts[PartTargets], len(d.Parts[PartValues]) != 0)
+		writeTargets(d.Parts[PartTargets])
 	}
 }
 
-func writeTargets(targets []*Draft, storing bool) {
+// A loop can supply the value from outside the binding.
+func writeTargets(targets []*Draft) {
 	for i, t := range targets {
-		if storing || t.Kind == Conversion && slices.Contains(t.Flags, IsErased) {
-			targets[i] = writeTarget(t)
-		}
+		targets[i] = writeTarget(t)
 	}
 }
 
@@ -840,13 +839,13 @@ func writeTarget(outer *Draft) *Draft {
 	}
 	switch t.Kind {
 	case Pattern:
-		writeTargets(t.Parts[PartParts], true)
+		writeTargets(t.Parts[PartParts])
 	case Entry:
-		writeTargets(t.Parts[PartValue], true)
+		writeTargets(t.Parts[PartValue])
 	case Collection:
-		writeTargets(t.Parts[PartEntries], true)
+		writeTargets(t.Parts[PartEntries])
 	case Parameter:
-		writeTargets(t.Parts[PartTarget], true)
+		writeTargets(t.Parts[PartTarget])
 	case Name, Index, Member, Binding, Field, Opaque, Loss:
 		return t
 	default:
