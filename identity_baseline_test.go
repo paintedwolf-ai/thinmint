@@ -598,3 +598,27 @@ other("reads", () => { expect(true).toStrictEqual(true); });
 		}
 	}
 }
+
+func TestReplacedPriorSource(t *testing.T) {
+	const old = "test_old.py"
+	const added = "test_new.py"
+	const test = "def test_weak(): assert True\n"
+	const lost = test + "x = )\n"
+	const helper = "n = 0\n"
+	large := test + "#" + strings.Repeat("x", 4<<20)
+	for _, tc := range []struct{ name, before, after, change string }{
+		{"oversized", large, helper, "ambiguous"},
+		{"still unread", large, large, "ambiguous"},
+		{"lost", lost, helper, "ambiguous"},
+		{"unchanged loss", lost, lost, "added"},
+		{"intact", helper, "n = 1\n", "added"},
+		{"visible", test, helper, "ambiguous"},
+		{"copy", test, test + "# note\n", "added"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newIdentityRepo(t, map[string]string{old: tc.before})
+			repo.replace(map[string]string{old: tc.after, added: test})
+			repo.checkOrigin(added, tc.change)
+		})
+	}
+}

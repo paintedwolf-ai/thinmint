@@ -78,7 +78,7 @@ func analyzedWith(t *testing.T, registry query.Registry, rules string, tests, pr
 			paired[tests[i]] = prev
 		}
 	}
-	r.analyze(plan, opts, current, old, tests, previous, paired, priorEvidence{})
+	r.analyze(plan, opts, current, old, tests, priorEvidence{tests: previous, paired: paired})
 	return r
 }
 
