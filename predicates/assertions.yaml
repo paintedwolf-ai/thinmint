@@ -64,7 +64,7 @@ predicates:
       - fact: [check_variant, c, always_true]
     - all:
       - fact: [check_operator, c, truthy]
-      - fact: [truth_by_construction, c.subject]
+      - fact: [truthy_object, c.subject]
     - all:
       - any:
         - fact: [check_operator, c, prefix]

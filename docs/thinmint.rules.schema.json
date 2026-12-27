@@ -1316,7 +1316,7 @@
               "minItems": 2,
               "prefixItems": [
                 {
-                  "const": "truth_by_construction"
+                  "const": "truthy_object"
                 },
                 {
                   "$ref": "#/$defs/path"

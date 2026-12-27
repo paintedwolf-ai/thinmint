@@ -105,7 +105,7 @@ func Registry() query.Registry {
 
 	// Value & Slice facts.
 	add(FactClassPrimitive, "true_literal size collection null_literal", "Value")
-	add(FactClassPrimitive, "error_result literal killed text empty_value truth_by_construction possibly_empty_iterable boolean number testing_handle", "Value")
+	add(FactClassPrimitive, "error_result literal killed text empty_value truthy_object possibly_empty_iterable boolean number testing_handle", "Value")
 	add(FactClassPrimitive, "quantifier_kind", "Value", "QuantifierKind")
 
 	// Operation, Summary, Output, Effect, Path, Loop facts.
@@ -202,7 +202,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("killed", qValue, "Binding is overwritten or reassigned before the check site.", "the value is marked unknown")
 	doc("text", qValue, "Value has statically established text/string type.", "the value's type is not established")
 	doc("empty_value", qValue, "Literal is an empty string, zero or false.", "the value is marked unknown")
-	doc("truth_by_construction", qValue, "The construction guarantees truth independently of the computed result.", "value is unknown")
+	doc("truthy_object", qValue, "The value is an object, function or pending handle whose construction guarantees truth independently of production results. Literal truth is separate.", "value is unknown")
 	doc("possibly_empty_iterable", qValue, "Iterable value can be empty at runtime according to static iteration bounds.", "iterable cardinality is unmodeled")
 	doc("quantifier_kind", qValue, "Value is a universal or existential quantifier expression (all or any).", "value is unknown")
 	doc("boolean", qValue, "Value has statically established boolean type.", "the type is unknown or a numeric declaration also permits booleans")

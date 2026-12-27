@@ -116,7 +116,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `text(Value)` — Value has statically established text/string type. (unknown when: the value's type is not established) [shown on: go, js, py, rs, ts, tsx]
 - `total(Operation)` — Operation is summarized as returning normally without throwing. (unknown when: callee body or summary is unresolved) [shown on: go, js, py, rs, ts, tsx]
 - `true_literal(Value)` — Value is the boolean literal true. (unknown when: the value is marked unknown) [shown on: py]
-- `truth_by_construction(Value)` — The construction guarantees truth independently of the computed result. (unknown when: value is unknown)
+- `truthy_object(Value)` — The value is an object, function or pending handle whose construction guarantees truth independently of production results. Literal truth is separate. (unknown when: value is unknown)
 - `unknown_extent(Unknown, UnknownExtent)` — Unknown entity affects the named scope extent (call, variable, construct, declaration). (unknown when: never) [shown on: go, js, py, rs, ts, tsx]
 - `unknown_reaches(Unknown, Value)` — Unknown entity reaches the given value directly or through value flow. (unknown when: unknown has construct or declaration extent, or target value flow is incomplete)
 
