@@ -1783,3 +1783,39 @@ func TestReachAroundJump(t *testing.T) {
 		})
 	}
 }
+
+func TestPossibleLiteralKeyRead(t *testing.T) {
+	for _, c := range []struct {
+		expr     string
+		possible bool
+	}{
+		{"other.Flags{Key:true}", true},
+		{"other.Rows{{Key:true}}", true},
+		{"Row{Key:true}", false},
+		{"[]Row{{Key:true}}", false},
+	} {
+		files := golang(`import ("testing"; "example.org/other")
+type Row struct{ Key bool }
+func TestCase(t *testing.T) {
+	result := Name(1)
+	Key := result
+	_ = Key
+	_ = other.Version
+	_ = ` + c.expr + `
+}`)
+		files["shop.go"] = "package shop\nfunc Name(x int) string {return string(rune(x))}\n"
+		gt := lowered(t, files)
+		found := false
+		for _, u := range gt.Unknowns {
+			if u.Extent == graph.VariableExtent && u.Site.Line == 10 {
+				found = true
+				if !slices.ContainsFunc(u.Reach, func(v *graph.Value) bool { return v != nil && v.Raw == "Name(1)" }) {
+					t.Errorf("%s: key missing possible read: %v", c.expr, u.Reach)
+				}
+			}
+		}
+		if found != c.possible {
+			t.Errorf("%s: possible key read %t, want %t: %v", c.expr, found, c.possible, gt.Unknowns)
+		}
+	}
+}

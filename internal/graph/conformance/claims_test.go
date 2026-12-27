@@ -396,3 +396,34 @@ test("view", () => { const v = read(input); if (%s) { %s } })`, c.guard, c.body)
 		}
 	}
 }
+
+func TestLiteralKeyGuard(t *testing.T) {
+	plan := *pairPlan(t)
+	for _, c := range []struct{ setup, guard, want string }{
+		{`k := "skip"; rows := map[string]bool{k:true}`, `rows["skip"]`, "match"},
+		{`k := "skip"; rows := cfg.Flags{k:true}`, `rows["skip"]`, "match"},
+		{`k := "skip"; rows := cfg.Flags{k:false}`, `rows["skip"]`, "clear"},
+		{`k := "skip"; rows := []cfg.Flags{{k:true}}`, `rows[0]["skip"]`, "match"},
+		{`const first=0; rows := []bool{first:false,true}`, "rows[0]", "clear"},
+		{`const first=0; rows := cfg.Sequence{first:false,true}`, "rows[0]", "clear"},
+		{`const first=0; rows := cfg.Sequence{first:false,true}`, "rows[1]", "match"},
+		{`const first=0; rows := cfg.Pair{first:true,false}`, "rows[0]", "match"},
+		{`rows := cfg.Pair{0:true,false}`, "rows[1]", "clear"},
+		{`key := "skip"; Key := key; _ = Key; row := cfg.Row{Key:true}`, "row.Key", "match"},
+		{`key := "skip"; Key := key; _ = Key; rows := []cfg.Row{{Key:false}}`, "rows[0].Key", "clear"},
+	} {
+		files := golang(`import ("testing"; "example.com/shop/cfg")
+func TestCase(t *testing.T) { ` + c.setup + `; if ` + c.guard + ` {return}; if cfg.Price(1)!=2 { t.Fatal() } }`)
+		files["cfg/flags.go"] = `package cfg
+type Flags map[string]bool
+type Sequence []bool
+type Pair [2]bool
+type Row struct{ Key bool }
+func Price(x int) int {return x*2}
+`
+		got, detail, r := answer(plan, pair{Surface: "go", Rule: "T409"}, &pairCase{Expect: c.want, files: files})
+		if got != c.want {
+			t.Errorf("%s: %s got %s, want %s (%s) %s", c.setup, c.guard, got, c.want, detail, r.reasons())
+		}
+	}
+}
