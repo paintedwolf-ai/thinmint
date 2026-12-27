@@ -396,10 +396,14 @@ func (w spread) usedUp(left *graph.Value) {
 	}
 }
 
+func (w *knowledge) truthDependsOnContents() bool {
+	return slices.Contains(w.rules.ValueFalsy, "empty_collection") || slices.Contains(w.rules.OperatorUser, "truth")
+}
+
 // forget drops what the paths know of the truth of an object, if that depends on
 // what is in it.
 func (w spread) forget(v *graph.Value) {
-	if !slices.Contains(w.rules.ValueFalsy, "empty_collection") && !slices.Contains(w.rules.OperatorUser, "truth") {
+	if !w.truthDependsOnContents() {
 		return
 	}
 	for i := range w.now.paths {
