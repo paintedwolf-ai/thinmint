@@ -211,10 +211,6 @@ func (c *call) given(s *Step, o frameworks.Operand, f found) {
 	n := f.nodes[0]
 	from := c.origin(n)
 	m, ok := c.read(from, c.group(o.Group))
-	itself := []frameworks.ArgumentType{"integer", "real"}
-	if o.Role == frameworks.AsResult {
-		itself = []frameworks.ArgumentType{"callable"}
-	}
 	switch {
 	case ok && len(m.Steps) == 1 && len(m.Gaps) == 0 && m.Steps[0].has(o.Role):
 		by := m.Steps[0]
@@ -223,11 +219,8 @@ func (c *call) given(s *Step, o frameworks.Operand, f found) {
 		if len(by.Unknown) > 0 {
 			s.gap(n, "what this call gives is open")
 		}
-		if by.Row.Sets != "" {
-			s.States = by.Row
-		}
 		s.Operands = append(s.Operands, by.Operands...)
-	case !ok && slices.Contains(itself, c.typeOf(from)):
+	case !ok && slices.Contains([]frameworks.ArgumentType{"integer", "real"}, c.typeOf(from)):
 		s.Operands = append(s.Operands, Operand{Role: o.Role, Row: o, Node: n})
 	default:
 		s.gap(n, "what this gives is not known")

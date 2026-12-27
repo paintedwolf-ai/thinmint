@@ -185,7 +185,9 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 		case key == "path":
 			err = docload.Into(v, &o.Path)
 		case key == "group":
-			err = docload.Into(v, &o.Group)
+			if o.Group, _ = v.Text(); strings.TrimSpace(o.Group) == "" {
+				err = v.Errorf("a group needs a name")
+			}
 		case key == "included":
 			o.Included = new(bool)
 			err = docload.Into(v, o.Included)
@@ -246,8 +248,8 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 		return n.Errorf("the label of an argument names the member that it sets")
 	case o.Role != AsKey && o.Path:
 		return n.Errorf("path belongs to a key")
-	case !slices.Contains([]Role{AsMatcher, AsArguments, AsCall, AsCount, AsTolerance, AsResult}, o.Role) && o.Group != "", o.Role != AsBound && o.Included != nil, o.Role != AsTolerance && o.Unit != "":
-		return n.Errorf("group belongs to a matcher, arguments, a call, a count, a tolerance or a result, included to a bound and unit to a tolerance")
+	case !slices.Contains([]Role{AsMatcher, AsArguments, AsCall, AsCount, AsTolerance}, o.Role) && o.Group != "", o.Role != AsBound && o.Included != nil, o.Role != AsTolerance && o.Unit != "":
+		return n.Errorf("group belongs to a matcher, arguments, a call, a count or a tolerance, included to a bound and unit to a tolerance")
 	}
 	return nil
 }

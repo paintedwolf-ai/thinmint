@@ -113,9 +113,8 @@ func (r *reader) origin(n syntax.Node) syntax.Node {
 	return n
 }
 
-// fold makes a check that only applies a matcher the check that the matcher
-// states: expect(x).to eq(3) is the same check as assertEquals(3, x). To equal a
-// matcher is to be accepted by it.
+// fold treats a check that only applies a matcher as the check the matcher
+// states. Equality with a matcher means acceptance by it.
 func (s *Step) fold() {
 	at := slices.IndexFunc(s.Operands, func(o Operand) bool { return o.Matcher != nil })
 	if at < 0 || s.Row.Use != "" || s.Kind != "" && (s.Kind != frameworks.Equal && s.Kind != frameworks.NotEqual || s.Operands[at].Item) {

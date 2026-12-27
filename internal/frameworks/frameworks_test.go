@@ -169,6 +169,7 @@ func TestLoad(t *testing.T) {
 		{"several functions", head + "  eq: {effect: check, use: holds_checks, subject: {rest: 0}}", "", ""},
 		{"several values", head + "  eq: {effect: check, kind: equal, subject: {rest: 0}}", "", "several functions belong to"},
 		{"matchers among arguments", head + "  eq: {effect: check, kind: interaction, operands: [{arguments: {rest: 0}, group: g}, {call: {link: x}, group: g}]}", "", ""},
+		{"unnamed matcher group", head + "  eq: {effect: check, operands: [{matcher: 0, group: ' '}]}", "", "a group needs a name"},
 		{"matchers of a value", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0, group: g}]}", "", "group belongs to"},
 		{"object and member", head + "  spy: {effect: double, replaces: {object: 0, member: 1}, during: until}", "", ""},
 		{"object with every member", head + "  spy: {effect: double, replaces: {object: 0}, during: until}", "", ""},
