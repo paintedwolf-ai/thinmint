@@ -107,8 +107,51 @@ rules:
 		t.Fatalf("display limit omitted %d groups, showed %d", r.Run.OmittedGroups, len(r.Groups))
 	}
 	known := scan(0, "--rules-file", rules, "test_a.py", "test_b.py")
-	if r := scan(2, "--gate", "--rules-file", rules, "--changed", "HEAD", "--limit", "1", "--acknowledged", ack(known)); len(r.Acknowledged) != 2 {
+	accepted := ack(known)
+	if r := scan(2, "--gate", "--rules-file", rules, "--changed", "HEAD", "--limit", "1", "--acknowledged", accepted); len(r.Acknowledged) != 2 {
 		t.Fatal("expected both new findings acknowledged and the unresolved base comparison retained")
+	}
+	checkBaseCutReports(t, bin, repo, rules, ack(base), accepted, gateFindingPaths(known))
+}
+
+// The base omitted matches. Two other tests independently block the change.
+// Acknowledging either side must affect only that side of the decision.
+func checkBaseCutReports(t *testing.T, bin, repo, rules, acceptBase, acceptNew string, blockers map[string]string) {
+	t.Helper()
+	for _, tc := range []struct {
+		ack        string
+		exit       int
+		incomplete bool
+	}{
+		{"", 1, true},
+		{acceptBase, 1, false},
+		{acceptNew, 2, true},
+	} {
+		args := []string{"--gate", "--rules-file", rules, "--changed", "HEAD", "--limit", "1"}
+		if tc.ack != "" {
+			args = append(args, "--acknowledged", tc.ack)
+		}
+		code, md, errOut := runBinary(t, bin, repo, append([]string{"scan", "--format", "markdown"}, args...)...)
+		failed := strings.Contains(md, "**failed**")
+		short := strings.Contains(md, "**incomplete**")
+		if code != tc.exit || failed != (tc.exit == 1) || short != tc.incomplete || strings.Contains(md, "**passed**") {
+			t.Errorf("want exit %d and incomplete=%t, got exit %d: %s\n%s", tc.exit, tc.incomplete, code, errOut, md)
+		}
+		results, stderr := checkSARIF(t, bin, repo, tc.exit, !tc.incomplete, args...)
+		if tc.ack != "" {
+			continue
+		}
+		if len(results) != 1 || len(blockers) != 2 {
+			t.Fatalf("expected one displayed result and two blockers, got %d and %d", len(results), len(blockers))
+		}
+		for id, path := range blockers {
+			if !strings.Contains(md, id) || !strings.Contains(md, path+":2") {
+				t.Errorf("Markdown omitted blocker %s at %s", id, path)
+			}
+			if id != results[0].PartialFingerprints["thinmint/v1"] && (!strings.Contains(stderr, id) || !strings.Contains(stderr, path+":2")) {
+				t.Errorf("missing filtered SARIF blocker %s at %s on stderr: %s", id, path, stderr)
+			}
+		}
 	}
 }
 
@@ -176,11 +219,12 @@ func TestSARIFInvocation(t *testing.T) {
 	checkSARIF(t, bin, repo, 1, false, "--gate", "--rules-file", rules, "test_weak.py", "test_broken.py")
 }
 
-func checkSARIF(t *testing.T, bin, repo string, exit int, success bool, args ...string) {
+func checkSARIF(t *testing.T, bin, repo string, exit int, success bool, args ...string) ([]SARIFResult, string) {
 	t.Helper()
 	code, out, stderr := runBinary(t, bin, repo, append([]string{"scan", "--format", "sarif"}, args...)...)
 	var report struct {
 		Runs []struct {
+			Results     []SARIFResult
 			Invocations []struct {
 				ExecutionSuccessful        *bool
 				ToolExecutionNotifications []struct{ Level string }
@@ -198,4 +242,5 @@ func checkSARIF(t *testing.T, bin, repo string, exit int, success bool, args ...
 	if code != exit || inv.ExecutionSuccessful == nil || *inv.ExecutionSuccessful != success || failure == success {
 		t.Errorf("%v: exit %d, successful %v, error notice %t, want exit %d and success %t: %s", args, code, inv.ExecutionSuccessful != nil && *inv.ExecutionSuccessful, failure, exit, success, stderr)
 	}
+	return report.Runs[0].Results, stderr
 }
