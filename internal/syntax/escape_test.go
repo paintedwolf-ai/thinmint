@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	ts "github.com/tree-sitter/go-tree-sitter"
+	ts "github.com/odvcencio/gotreesitter"
 )
 
 func readWith(t *testing.T, file string, left int, source string) *Draft {
@@ -14,11 +14,7 @@ func readWith(t *testing.T, file string, left int, source string) *Draft {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &converter{mapping: m, source: []byte(source), budget: &parseBudget{work: left, bytes: arrayLimit}, parser: ts.NewParser()}
-	defer c.parser.Close()
-	if err := c.parser.SetLanguage(m.grammar.language); err != nil {
-		t.Fatal(err)
-	}
+	c := &converter{mapping: m, source: []byte(source), budget: &parseBudget{work: left, bytes: arrayLimit}, parser: ts.NewParser(m.grammar.language)}
 	root, err := c.parse(c.source)
 	if err != nil {
 		t.Fatal(err)

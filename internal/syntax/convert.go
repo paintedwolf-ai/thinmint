@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	ts "github.com/tree-sitter/go-tree-sitter"
+	ts "github.com/odvcencio/gotreesitter"
 )
 
 // converter turns one parsed file into drafts.
@@ -49,15 +49,19 @@ func (c *converter) read(source []byte) (*node, error) {
 	if !c.spend(len(source)) {
 		return nil, errors.New(overWork)
 	}
-	// The parser asks again each time that it goes back, and copies what it gets.
-	t := c.parser.ParseWithOptions(func(at int, _ ts.Point) []byte {
-		at = min(at, len(source))
-		return source[at:min(at+readSize, len(source))]
-	}, nil, nil)
-	if t == nil {
+	t, err := c.parser.Parse(source)
+	if t != nil {
+		defer t.Release()
+	}
+	if err != nil {
+		return nil, err
+	}
+	if t == nil || t.RootNode() == nil {
 		return nil, errors.New("the parser gave no tree")
 	}
-	defer t.Close()
+	if t.ParseStoppedEarly() {
+		return nil, errors.New("parser stopped early: " + string(t.ParseStopReason()))
+	}
 	return c.grammar.copyTree(t, source, c.budget)
 }
 
@@ -68,7 +72,6 @@ const (
 	parseWork   = 1000
 	leastWork   = 2_000_000
 	workPerByte = 64
-	readSize    = 4096
 	overWork    = "parsing this file again takes more than its limit"
 )
 
