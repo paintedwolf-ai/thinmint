@@ -397,3 +397,35 @@ func TestRun(t *testing.T) {
 		})
 	}
 }
+
+func TestCallbackReadThroughContainer(t *testing.T) {
+	for _, local := range []string{"", "unused = lambda: 0\n    ", "def verify(x): assert x != 0\n    "} {
+		for _, tc := range []struct {
+			call string
+			open bool
+		}{
+			{"prod.visit()", true},
+			{"prod.take([verify])", true},
+			{"prod.other()", false},
+		} {
+			files := map[string]string{
+				"prod.py": "kept=None\ndef visit(): kept[0](0)\ndef take(cb): cb[0](0)\ndef other(): pass\n",
+				"test_prod.py": "import prod\ndef verify(x): assert x != 0\ndef test_job():\n    " + local +
+					"prod.kept=[verify]\n    " + tc.call + "\n",
+			}
+			g := lowerForExits(t, "test_prod.py", files)
+			if g.ChecksClosed() == tc.open || len(g.Paths) != 1 {
+				t.Fatalf("%q %s closed=%t paths=%d", local, tc.call, g.ChecksClosed(), len(g.Paths))
+			}
+			p := g.Paths[0]
+			empty, known := g.ChecksNothingOn(p)
+			found := slices.ContainsFunc(g.Unknowns, func(u *graph.Unknown) bool {
+				op, hidden := u.HiddenCheck()
+				return hidden && op != nil && slices.Contains(p.Operations, op)
+			})
+			if found != tc.open || known == tc.open || empty != known {
+				t.Errorf("%q %s callback=%t unchecked=%t known=%t", local, tc.call, found, empty, known)
+			}
+		}
+	}
+}

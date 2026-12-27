@@ -427,7 +427,7 @@ func (w *walker) mayRunIn(callee *closure, given []*graph.Value, op *graph.Opera
 	seen := map[*graph.Value]bool{}
 	var look func(v *graph.Value)
 	look = func(v *graph.Value) {
-		if v == nil || seen[v] {
+		if v == nil || seen[v] || w.overBudget() {
 			return
 		}
 		seen[v] = true
@@ -436,20 +436,24 @@ func (w *walker) mayRunIn(callee *closure, given []*graph.Value, op *graph.Opera
 			w.mayRun(fn, op)
 		}
 		if id := w.about[v].instance; id != nil && id.Outcome == resolve.Definite {
-			for _, m := range id.Decl.All(syntax.PartMembers) {
+			members := id.Decl.All(syntax.PartMembers)
+			w.cost.Work += len(members)
+			for _, m := range members {
 				if m.Kind() == syntax.Function && !w.production(m) && !w.framework[m] {
 					w.mayRun(&closure{node: m, up: w.globals, self: v}, op)
 				}
 			}
 		}
-		for _, x := range w.heldBy(v) {
+		held := w.heldBy(v)
+		w.cost.Work += len(held)
+		for _, x := range held {
 			look(x)
 		}
 	}
 	for _, v := range given {
 		look(v)
 	}
-	w.storedCallbacks(callee, look)
+	w.storedReads(callee, look)
 }
 
 // acts says that a value can act for the test when code receives it: a function

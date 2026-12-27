@@ -376,16 +376,19 @@ func (w *scope) seenBy(c *closure) []*graph.Value {
 
 // A summarized call can get a callback through a binding it reads.
 // A store alone says nothing about when or whether it runs.
-func (w *scope) storedCallbacks(c *closure, visit func(*graph.Value)) {
-	if len(w.stored) == 0 || len(w.closures) == 0 {
+func (w *scope) storedReads(c *closure, visit func(*graph.Value)) {
+	if len(w.stored) == 0 {
 		return
 	}
 	reads := w.names.Touches(c.node).Reads
 	w.cost.Work += len(reads)
+	if w.overBudget() {
+		return
+	}
 	for _, b := range reads {
 		s := w.slots[slot{frame: w.ownerFrom(c.up, b), name: b}]
 		if s != nil {
-			if v := w.now.env.kept(s); w.stored[v] && w.about[v].runs != nil {
+			if v := w.now.env.kept(s); w.stored[v] {
 				visit(v)
 			}
 		}
