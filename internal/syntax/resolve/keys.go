@@ -36,7 +36,7 @@ func (q *naming) key(f *file, n syntax.Node) (Identity, bool) {
 		// Without either an explicit form or an inherited type, this could
 		// be a field label even when a local value has the same name.
 		if collection.Attr(syntax.AttrForm) == "" {
-			return unknown("a collection key can be a field or a value"), true
+			return q.possibleKey(f, n, Identity{}), true
 		}
 		return Identity{}, false
 	}
@@ -54,21 +54,29 @@ func (q *naming) key(f *file, n syntax.Node) (Identity, bool) {
 	of := q.identity(t)
 	switch {
 	case of.Outcome == External:
-		// Its type can be a record or a map. A name that means nothing else has to be a field.
-		if local, ok := q.lookup(asking{file: f, name: n.Name(), at: n, role: valueSpace}); ok {
-			possible := local.Candidates
-			if local.Decl.Valid() {
-				possible = []syntax.Node{local.Decl}
-			}
-			return unknown("a key of a type outside the tree can be a field or a value", possible...), true
-		}
-		return of.member(n.Name()), true
+		return q.possibleKey(f, n, of), true
 	case of.Outcome == Unknown || of.Decl.Kind() != syntax.Class:
-		return unknown("the type of the collection is not known"), true
+		return q.possibleKey(f, n, Identity{}), true
 	}
 	ds := q.kinship.own(q.partsOf(of.Decl), n.Name(), valueSpace, f)
 	if ds = slices.DeleteFunc(ds, func(d *decl) bool { return d.kind != field }); len(ds) != 1 {
 		return unknown(absent), true
 	}
 	return q.declared(q.fileOf(ds[0].node), ds[0]), true
+}
+
+// A bare key of an external type has to name a field if it has no other
+// meaning. Otherwise preserve the possible read, including through aliases.
+func (q *naming) possibleKey(f *file, n syntax.Node, of Identity) Identity {
+	local, ok := q.lookup(asking{file: f, name: n.Name(), at: n, role: valueSpace})
+	if !ok && of.Outcome == External {
+		return of.member(n.Name())
+	}
+	possible := local.Candidates
+	if ds := q.declarations(local.Binding); len(ds) != 0 {
+		possible = []syntax.Node{ds[0].node}
+	} else if local.Decl.Valid() {
+		possible = []syntax.Node{local.Decl}
+	}
+	return unknown("a collection key can be a field or a value", possible...)
 }

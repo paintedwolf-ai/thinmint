@@ -425,3 +425,22 @@ func start(input interface{ trigger(n int) }, h Handler) {
 		{"//member", "h.trigger", "hooks.go:4 function", true},
 	})
 }
+
+func TestConstantKeyRole(t *testing.T) {
+	p := project(t, nil, map[string]string{"go.mod": "module example.com/shop\n", "a.go": `package shop
+const Key = "skip"
+type Flags map[string]bool
+type Row struct{Key bool}
+var a = Flags{Key:true} //1
+var b = Row{Key:true} //2
+var c = []Flags{{Key:true}} //3
+var d = []Row{{Key:true}} //4
+`})
+	for _, c := range []struct{ mark, want string }{{"//1", "skip"}, {"//2", "Key"}, {"//3", "skip"}, {"//4", "Key"}} {
+		key := at(t, p, "a.go", c.mark, "Key")
+		v, ok := p.Constant(key.Parent().Parent())
+		if !ok || len(v.Keys) != 1 || v.Keys[0].Literal.Value != c.want {
+			t.Errorf("%s: constant keys %v, want %s", c.mark, v.Keys, c.want)
+		}
+	}
+}
