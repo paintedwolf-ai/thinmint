@@ -20,6 +20,8 @@ See [adapter boundaries](observation-adapters.md) for type, presence and project
 
 [T703](../rules/shape.yaml) considers production results checked only for presence, type or size. For example, checking that a result is a dictionary and that its name entry is a string leaves the name open. Checking the actual name rules out this finding. These checks may be enough when the contract covers only availability or shape.
 
+On the web, `expect(value).not.toBeNull()` checks presence relative to null. `toBeDefined()` excludes undefined and admits null. That distinction is unresolved for replay.
+
 T703 needs evidence that the modeled checks and other uses admit different values. A known return must differ from the replacement. For an unresolved return the analyzer must demonstrate two distinct possibilities. A size check of zero on a string or list alone cannot show different contents.
 
 A single replacement appears in an `observation_trace`. For an `observation_pair`, the JSON field `validated_value` encodes two entries with `type` and `value`. Both pass, so the recommendation leaves the choice of which to reject to the reviewer. If the element kind is unknown, the pair can show different lengths without claiming specific contents. Sequence examples use scalar kinds from the returned values. A declared sequence needs an explicitly variable-length result type. Named or unresolved types can conceal a fixed size.

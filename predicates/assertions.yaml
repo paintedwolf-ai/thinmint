@@ -37,14 +37,6 @@ predicates:
     - fact: [check_operator, c, ge]
     - fact: [check_operator, c, lt]
     - fact: [check_operator, c, le]
-# check.membership(c): Check asserts positive or negative membership (contains or excludes).
-# Returns Unknown on unmodeled condition checks.
-- name: check.membership
-  params: [{c: Check}]
-  where:
-    any:
-    - fact: [check_operator, c, contains]
-    - fact: [check_operator, c, excludes]
 - name: check.equal_constant
   params: [{c: Check}]
   where:

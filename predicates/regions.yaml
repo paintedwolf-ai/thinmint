@@ -183,7 +183,7 @@ predicates:
       where:
         all:
         - fact: [exit_kind, ex, throw]
-        - fact: [exit_caught, ex]
+        - fact: [exit_caught_outside_expectation, ex]
         - fact: [exit_check, ex, c]
         - fact: [contains, route.checks, c]
         - not:

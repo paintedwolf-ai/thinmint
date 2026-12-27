@@ -21,6 +21,13 @@ func iterationAnswer(c *graph.Check, loop *graph.Loop) (*graph.Value, answer) {
 		if set == nil || set.Unknown || set.Killed {
 			return nil, answer{}
 		}
+		// A string is a substring of itself. This requires a text needle,
+		// not a character, pattern or collection element.
+		if c.Variant == "" && set.Kind == "text" && !set.Mutated && result != nil && result.Type == graph.TextType {
+			if x, ok := literal(set); ok && len(x.Raw) > 0 && len(x.Raw) <= 4096 && graph.IsASCII(x.Raw) {
+				return result, x
+			}
+		}
 		if items, ok := sequenceItems(set); ok {
 			return result, items[0]
 		}

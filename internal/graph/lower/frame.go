@@ -175,12 +175,19 @@ func (w *walker) bodyOf(fn syntax.Node) *graph.Value {
 
 // ending is the value of a function whose body ended with v.
 func (w *knowledge) ending(fn syntax.Node, v *graph.Value) *graph.Value {
-	if !fn.Valid() {
+	if !fn.Valid() || !returnsTail(fn) {
 		return nil
 	}
+	return v
+}
+
+func returnsTail(fn syntax.Node) bool {
 	body := fn.One(syntax.PartBody)
+	if !body.Valid() || body.Has(syntax.DiscardsTail) {
+		return false
+	}
 	last := fn.Attr(syntax.AttrValue) == "last"
-	switch w.rules.ReturnLast {
+	switch fn.Tree().Surface().Rules.ReturnLast {
 	case language.Body:
 		last = true
 	case language.Lambda:
@@ -188,10 +195,7 @@ func (w *knowledge) ending(fn syntax.Node, v *graph.Value) *graph.Value {
 	case language.Single:
 		last = last || body.Kind() != syntax.Block || len(body.All(syntax.PartItems)) == 1
 	}
-	if !last {
-		return nil
-	}
-	return v
+	return last
 }
 
 // enter runs a function at a call. Its checks and exits belong to the test.
