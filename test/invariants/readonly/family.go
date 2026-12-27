@@ -283,6 +283,7 @@ var Family = invariants.Family{
 				invariants.Func("internal/frameworks", "Extended"),
 				invariants.Func("internal/docload", "Load"),
 				invariants.Func("internal/docload", "LoadWithLimits"),
+				invariants.Func("internal/docload", "LoadFile"),
 			},
 			Check: func(r *invariants.Run) {
 				pkgs := r.TypedPackages("internal/engine", "internal/graph", "internal/query")
@@ -293,6 +294,7 @@ var Family = invariants.Family{
 					{Pkg: r.Go().Pkg("internal/frameworks"), Name: "Extended"},
 					{Pkg: r.Go().Pkg("internal/docload"), Name: "Load"},
 					{Pkg: r.Go().Pkg("internal/docload"), Name: "LoadWithLimits"},
+					{Pkg: r.Go().Pkg("internal/docload"), Name: "LoadFile"},
 				}
 				for _, pkg := range pkgs {
 					for i, f := range pkg.Files {

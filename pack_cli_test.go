@@ -164,6 +164,7 @@ func TestPackRejections(t *testing.T) {
 		{"directory", with(manifest("sub"), "sub/rules.yaml", packRuleYAML), nil, "pack.yaml:5:", "not a regular file"},
 		{"linked module", manifest("linked.yaml"), map[string]string{"linked.yaml": outside}, "pack.yaml:5:", "symlink"},
 		{"linked directory", manifest("linked/rules.yaml"), map[string]string{"linked": filepath.Dir(outside)}, "pack.yaml:5:", "symlink"},
+		{"manifest directory", map[string]string{"pack.yaml/inner.yaml": packManifest("predicates.yaml", "rules.yaml"), "predicates.yaml": packPredicateYAML, "rules.yaml": packRuleYAML}, nil, "", "pack.yaml"},
 		{"linked manifest", map[string]string{"rules.yaml": packRuleYAML}, map[string]string{"pack.yaml": outside}, "", "pack.yaml"},
 		{"two manifests", with(manifest("rules.yaml"), "pack.json", "{}"), nil, "", "conflicting pack manifests"},
 		{"pack version", edit("pack/v1", "pack/v2"), nil, "pack.yaml:1:", "expected schema thinmint.pack/v1"},
