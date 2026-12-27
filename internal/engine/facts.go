@@ -592,11 +592,14 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return scalarFact(v, lit, v.Type == graph.TextType || v.Kind == "text")
 	case "empty_value":
 		return truth(lit && x.empty())
-	case "always_truthy":
-		if !v.AlwaysTruthy && v.Type == "" && v.Origin != nil && v.Origin.Unknown && slices.Contains(v.Origin.Results, v) {
+	case "always_truthy", "truth_by_construction":
+		if !v.AlwaysTruthy() && v.Type == "" && v.Origin != nil && v.Origin.Unknown && slices.Contains(v.Origin.Results, v) {
 			return query.Unknown // it may give something that waits
 		}
-		return truth(v.AlwaysTruthy)
+		if name == "truth_by_construction" {
+			return truth(v.TruthByConstruction())
+		}
+		return truth(v.AlwaysTruthy())
 	case "possibly_empty_iterable":
 		possible, known := graph.EmptyIteration(v)
 		if !known {
