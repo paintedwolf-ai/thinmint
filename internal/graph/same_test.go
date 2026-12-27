@@ -117,7 +117,7 @@ func TestEveryFieldIsAFact(t *testing.T) {
 			}
 		})
 		// Without its path, a place is another one. Where it stands is no fact.
-		ignored := f.owner == testType && notFacts[f.name] || f.owner == spanType && f.name != "Path"
+		ignored := f.owner == testType && f.name == "DeclarationHash" || f.owner == spanType && f.name != "Path"
 		if f.owner == spanType && (f.name == "Start" || f.name == "End") {
 			continue // see TestPlacesKeepTheirOrder
 		}
