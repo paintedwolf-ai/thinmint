@@ -3,25 +3,10 @@ package engine
 import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
-	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"slices"
 	"testing"
 )
-
-// endIfWaiting ends a case if the language of its test file is not supported yet: a
-// scan must not read the file then. What it reports is for the cases that scan.
-func endIfWaiting(t *testing.T, path string) {
-	t.Helper()
-	u, off := language.WaitingFor(path)
-	if !off {
-		return
-	}
-	if input(path, nil) {
-		t.Fatalf("a scan reads %s, whose language is not supported yet", path)
-	}
-	t.Skipf("waits for %s: %s", u.Name, u.Reason)
-}
 
 func traceTest(t *testing.T, path, source string) (*arena, *graph.Test) {
 	t.Helper()
@@ -30,7 +15,7 @@ func traceTest(t *testing.T, path, source string) (*arena, *graph.Test) {
 		t.Fatal(err)
 	}
 	open := i.Open()
-	endIfWaiting(t, path)
+
 	tests := open.Tests(path)
 	if len(tests) != 1 {
 		t.Fatalf("%d declarations", len(tests))

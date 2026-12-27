@@ -115,16 +115,8 @@ func (ps *paths) find(by language.Choice, rule language.ImportPath, from, text s
 		return ps.dotted(rule, from, text)
 	case language.Directory:
 		return ps.directory(rule, from, text)
-	case language.Include:
-		if at := path.Join(path.Dir(from), text); ps.files[at] {
-			return found{file: at}
-		}
 	}
-	got := ps.below(rule, text)
-	if top, _, _ := strings.Cut(text, "/"); !got.none() && by == language.Root && slices.Contains(rule.Library.Modules, top) {
-		return found{reason: library}
-	}
-	return got
+	return found{}
 }
 
 // at finds the file that a path names, where a suffix can be missing or stand
@@ -163,23 +155,6 @@ func (ps *paths) at(rule language.ImportPath, base string) found {
 		}
 	}
 	return found{reason: "the tree has no file at this path"}
-}
-
-// below finds a path under any directory of the tree.
-func (ps *paths) below(rule language.ImportPath, text string) found {
-	var all []string
-	for _, suffix := range append([]string{""}, rule.Suffixes...) {
-		name := path.Clean(text + suffix)
-		for _, f := range ps.byBase[path.Base(name)] {
-			if (f == name || strings.HasSuffix(f, "/"+name)) && !slices.Contains(all, f) {
-				all = append(all, f)
-			}
-		}
-	}
-	if len(all) == 1 {
-		return found{file: all[0]}
-	}
-	return found{many: all}
 }
 
 // directory finds the directory that a path names under the prefix of a manifest,

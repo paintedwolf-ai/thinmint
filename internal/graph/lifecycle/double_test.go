@@ -143,9 +143,8 @@ func run(t *testing.T, surface, name string, items ...*syntax.Draft) ([]*Test, [
 func runWith(t *testing.T, surface, name string, others map[string][]*syntax.Draft, items ...*syntax.Draft) ([]*Test, []Unclassified) {
 	t.Helper()
 	d := &double{
-		imports: map[string]string{"pytest": "pytest", "unittest": "unittest", "plugin": "plugin", "tokio": "tokio", "junit": "org.junit.jupiter.api", "sys": "sys"},
+		imports: map[string]string{"pytest": "pytest", "unittest": "unittest", "plugin": "plugin", "tokio": "tokio", "sys": "sys"},
 		ambient: map[string][]string{
-			"rb": strings.Fields("RSpec describe xdescribe fdescribe it xit fit pending before after around let let! subject shared_examples"),
 			"rs": strings.Fields("ignore should_panic"),
 		}[surface],
 		trees: map[string]*syntax.Tree{},
@@ -211,11 +210,6 @@ func list(values ...*syntax.Draft) *syntax.Draft {
 	return d
 }
 
-// block makes a call that takes its code after its arguments.
-func block(name string, args []*syntax.Draft, body ...*syntax.Draft) *syntax.Draft {
-	return with(st.Call(dotted(name), args...), st.P(syntax.PartBlock, st.N(syntax.Lambda, st.P(syntax.PartBody, st.Block(body...)))))
-}
-
 func texts(s ...string) []*syntax.Draft {
 	var out []*syntax.Draft
 	for _, v := range s {
@@ -260,7 +254,6 @@ func (d *double) Declares(class syntax.Node) []syntax.Node {
 }
 
 func (d *double) Member(resolve.Identity, syntax.Node) resolve.Identity { return resolve.Identity{} }
-func (d *double) Spelling(syntax.Node) (string, bool)                   { return "", false }
 func (d *double) Named(resolve.Identity, string) resolve.Identity       { return resolve.Identity{} }
 func (d *double) Path(syntax.Node, string) resolve.Identity             { return resolve.Identity{} }
 

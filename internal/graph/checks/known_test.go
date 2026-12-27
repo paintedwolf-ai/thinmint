@@ -94,7 +94,7 @@ func TestAssumesNoMatcher(t *testing.T) {
 // loaded is a program that knows types only if some file is loaded.
 type loaded struct{ fake }
 
-var onLoad = []resolve.Assumption{{Reason: resolve.FileLoaded, Name: "shop"}}
+var onLoad = []resolve.Assumption{{Reason: resolve.CodeRan, Name: "shop"}}
 
 func (loaded) Kinds(n syntax.Node) ([]string, []resolve.Assumption) {
 	callee := n.One(syntax.PartCallee)

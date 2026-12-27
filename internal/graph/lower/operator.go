@@ -15,9 +15,6 @@ type operators struct{ *walker }
 
 func (w operators) operator(n syntax.Node) *graph.Value {
 	ops, operands := n.Ops(), n.All(syntax.PartOperands)
-	if ops[0] == syntax.OpAttempt {
-		return w.attempt(n, operands[0])
-	}
 	left := w.value(operands[0])
 	if left == nil {
 		return nil
@@ -212,28 +209,9 @@ func zero(l *syntax.LiteralValue) (is, known bool) {
 func (w operators) propagate(n syntax.Node, v *graph.Value) *graph.Value {
 	failed, passed := w.split(w.expression(n, "failed", v))
 	w.now = failed
-	w.sometimes(func() { w.leave(leaving{by: byReturn, to: w.returnsFrom(""), value: v}, n) })
+	w.sometimes(func() { w.leave(leaving{by: byReturn, to: w.frame.target, value: v}, n) })
 	w.now = passed
 	return w.memberOf(n, v, "value")
-}
-
-// attempt gives null where its operand fails.
-func (w operators) attempt(n, operand syntax.Node) *graph.Value {
-	base, result := w.fork(), w.temporary()
-	out := w.watch(n, func() { w.set(result, w.eval(operand)) })
-	ended := []flow{w.now}
-	for _, l := range out {
-		if !l.thrown() {
-			w.out = append(w.out, l)
-			continue
-		}
-		w.now = w.catch(l, yes)
-		w.now.env = w.now.env.push()
-		w.set(result, w.null(n))
-		ended = append(ended, w.now)
-	}
-	w.now = w.join(base, ended...)
-	return w.now.env.get(result)
 }
 
 // skipsNull ends an access chain where an optional part finds null.

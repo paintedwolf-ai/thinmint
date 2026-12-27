@@ -249,7 +249,7 @@ func (h holding) use(at syntax.Node, held []Constant) bool {
 			case syntax.OpAddress, syntax.OpSend:
 				return false
 			case syntax.OpEq, syntax.OpNe, syntax.OpSame, syntax.OpNotSame, syntax.OpLooseEq, syntax.OpLooseNe, syntax.OpLt, syntax.OpLe,
-				syntax.OpGt, syntax.OpGe, syntax.OpCompare, syntax.OpIn, syntax.OpNotIn, syntax.OpHasKey, syntax.OpNot:
+				syntax.OpGt, syntax.OpGe, syntax.OpIn, syntax.OpNotIn, syntax.OpHasKey, syntax.OpNot:
 				return true
 			default:
 				return !h.anyShares(items(held)) // a new list with the same items

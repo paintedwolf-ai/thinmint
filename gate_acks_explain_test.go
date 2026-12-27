@@ -126,7 +126,14 @@ rules:
 	runGit(t, repo, "commit", "-q", "-m", "base")
 	baseSHA := strings.TrimSpace(runGit(t, repo, "rev-parse", "HEAD"))
 
-	// Valid quiet directory exits 0; missing path exits 2.
+	// A directory needs supported source, even when the surrounding tree has tests.
+	if code, _, stderr := runBinary(t, bin, repo, "scan", "--rules-file", rulesPath, "--gate", "quiet_dir"); code != 2 {
+		t.Fatalf("directory without source should exit 2, got %d stderr=%s", code, stderr)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "quiet_dir", "lib.py"), []byte("size = 3\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, repo, "add", "quiet_dir/lib.py")
 	if code, _, stderr := runBinary(t, bin, repo, "scan", "--rules-file", rulesPath, "--gate", "quiet_dir"); code != 0 {
 		t.Fatalf("valid quiet_dir should exit 0, got %d stderr=%s", code, stderr)
 	}
@@ -480,6 +487,17 @@ rules:
 	}
 	if len(fullRep.StaleAcknowledgements) != 1 || fullRep.StaleAcknowledgements[0].ID != "stale-id-123" {
 		t.Fatalf("expected only stale-id-123 to be stale under --severity high, got %+v", fullRep.StaleAcknowledgements)
+	}
+
+	// The same tracked configuration is inert inside the tree. Naming it as
+	// a second scan target leaves that request uncovered.
+	code, out, stderr = runBinary(t, bin, repo, "scan", "--rules-file", rulesPath, "--severity", "high", "--acknowledged", inTreeAck, "--format", "json", ".", "acks.yaml")
+	if code != 0 {
+		t.Fatalf("advisory scan failed: %d %s", code, stderr)
+	}
+	mixed := decodeGateReport(t, out)
+	if mixed.Run.Tests != fullRep.Run.Tests || len(mixed.Run.UnanalyzedPaths) != 1 || mixed.Run.UnanalyzedPaths[0].Path != "acks.yaml" || len(mixed.StaleAcknowledgements) != 0 {
+		t.Fatalf("coverage of explicitly named policy: %+v stale=%+v", mixed.Run, mixed.StaleAcknowledgements)
 	}
 
 	// 2. Partial scope (sub/test_b.py only) MUST withhold stale status completely.

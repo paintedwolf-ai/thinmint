@@ -321,6 +321,7 @@ const (
 type Check struct {
 	Comparison *Value // condition split into operands during lowering
 	CallSite   Span
+	SameType   bool // equality requires the same operand type
 	Fatal      bool
 	Binding    BindingMatch
 	Caught     *Value
@@ -340,6 +341,7 @@ type ValueSemantics struct {
 	IndexAccess     bool
 	Representative  bool // stands for an arbitrary item of a loop
 	IntegerLiteral  bool // a normalized number can hide its numeric kind
+	DefaultNumber   bool // written number without an explicit numeric category
 	NeedsKey        bool // an entry that a lookup by key gives, or fails for want of it
 }
 

@@ -281,8 +281,8 @@ kinds:
   # The value of an async block is what calling an async function gives.
   async_block:
     cases:
-      - {when: [{has: {child: ["'move'"]}}], is: call, set: {form: plain}, parts: {callee: {is: lambda, set: {async: true, value: last, returns: self, others: copy}, parts: {body: {child: [block]}}}}}
-      - {is: call, set: {form: plain}, parts: {callee: {is: lambda, set: {async: true, value: last, returns: self}, parts: {body: {child: [block]}}}}}
+      - {when: [{has: {child: ["'move'"]}}], is: call, set: {form: plain}, parts: {callee: {is: lambda, set: {async: true, value: last, others: copy}, parts: {body: {child: [block]}}}}}
+      - {is: call, set: {form: plain}, parts: {callee: {is: lambda, set: {async: true, value: last}, parts: {body: {child: [block]}}}}}
   gen_block: {opaque: an unstable form with no settled meaning}
   try_block: {opaque: an unstable form with no settled meaning}
   if_expression: {is: branch, parts: {arms: {all: [{is: arm, parts: {test: {field: condition}, body: {field: consequence}}}, {every: {in: [{field: alternative}, {child: [block, if_expression]}]}, is: arm, parts: {body: {item: true, as: block}}}]}}}
@@ -387,10 +387,10 @@ kinds:
   # A block whose last statement ends in a semicolon has no value.
   closure_expression:
     cases:
-      - {when: [{of: {in: [{field: body, where: [{kind: [block]}]}, {child: [statement], at: last}]}, kind: [declaration]}, {of: {in: [{field: body, where: [{kind: [block]}]}, {child: [statement], at: last}]}, lacks: {field: macro}}], is: lambda, set: {async: {has: {child: ["'async'"]}}, static: {has: {child: ["'static'"]}}, value: explicit, returns: self}, parts: {parameters: {field: parameters}, result: {field: return_type}, body: {field: body, as: block}}}
-      - {when: [{of: {in: [{field: body, where: [{kind: [block]}]}, {child: [statement], at: last}]}, has: {child: ["';'"]}}], is: lambda, set: {async: {has: {child: ["'async'"]}}, static: {has: {child: ["'static'"]}}, value: explicit, returns: self}, parts: {parameters: {field: parameters}, result: {field: return_type}, body: {field: body, as: block}}}
-      - {when: [{has: {child: ["'move'"]}}], is: lambda, set: {async: {has: {child: ["'async'"]}}, static: {has: {child: ["'static'"]}}, value: last, returns: self, others: copy}, parts: {parameters: {field: parameters}, result: {field: return_type}, body: {field: body, as: block}}}
-      - {is: lambda, set: {async: {has: {child: ["'async'"]}}, static: {has: {child: ["'static'"]}}, value: last, returns: self}, parts: {parameters: {field: parameters}, result: {field: return_type}, body: {field: body, as: block}}}
+      - {when: [{of: {in: [{field: body, where: [{kind: [block]}]}, {child: [statement], at: last}]}, kind: [declaration]}, {of: {in: [{field: body, where: [{kind: [block]}]}, {child: [statement], at: last}]}, lacks: {field: macro}}], is: lambda, set: {async: {has: {child: ["'async'"]}}, static: {has: {child: ["'static'"]}}, value: explicit}, parts: {parameters: {field: parameters}, result: {field: return_type}, body: {field: body, as: block}}}
+      - {when: [{of: {in: [{field: body, where: [{kind: [block]}]}, {child: [statement], at: last}]}, has: {child: ["';'"]}}], is: lambda, set: {async: {has: {child: ["'async'"]}}, static: {has: {child: ["'static'"]}}, value: explicit}, parts: {parameters: {field: parameters}, result: {field: return_type}, body: {field: body, as: block}}}
+      - {when: [{has: {child: ["'move'"]}}], is: lambda, set: {async: {has: {child: ["'async'"]}}, static: {has: {child: ["'static'"]}}, value: last, others: copy}, parts: {parameters: {field: parameters}, result: {field: return_type}, body: {field: body, as: block}}}
+      - {is: lambda, set: {async: {has: {child: ["'async'"]}}, static: {has: {child: ["'static'"]}}, value: last}, parts: {parameters: {field: parameters}, result: {field: return_type}, body: {field: body, as: block}}}
   closure_parameters: {every: {child: [parameter, identifier, pattern]}, cases: [{when: [{of: {item: true}, kind: [parameter]}], item: true}, {is: parameter, parts: {target: {item: true}}}]}
 
   # Patterns

@@ -11,14 +11,13 @@ import (
 const unloaded = "the file it names was not read"
 
 func (f *file) style() style {
-	return style{root: f.rules.NamePath.Root, separator: f.rules.NamePath.Separator}
+	return style{separator: f.rules.NamePath.Separator}
 }
 
 // outside is the identity of a full name that nothing in the tree declares.
-// Where every full name starts at a root, no part of it is a module.
 func (f *file) outside(parts []string) Identity {
 	id := Identity{Outcome: External, style: f.style()}
-	if len(parts) == 0 || id.style.root != "" {
+	if len(parts) == 0 {
 		id.Members = parts
 		return id
 	}
@@ -155,7 +154,7 @@ func (q *importing) loaded(f *file, call syntax.Node) (Identity, bool) {
 		return Identity{}, false // or a function of the project that has this name
 	}
 	text := literal.Value
-	return q.moduleValue(q.found(f, text, q.paths.find(f.rules.ImportCalls[callee.Name()], f.rules.ImportPath, f.path, text))), true
+	return q.moduleValue(q.found(f, text, q.paths.find(language.Relative, f.rules.ImportPath, f.path, text))), true
 }
 
 func (q *importing) moduleValue(id Identity) Identity {
@@ -168,7 +167,7 @@ func (q *importing) moduleValue(id Identity) Identity {
 // path resolves the text of an import path.
 func (q *importing) path(f *file, text string) Identity {
 	by := f.rules.ImportPath.By
-	if by == language.Declared || by == language.Module {
+	if by == language.Module {
 		return q.dotted(f, f.splitName(text), f.root)
 	}
 	return q.found(f, text, q.paths.find(by, f.rules.ImportPath, f.path, text))
@@ -216,8 +215,6 @@ func (p *Program) found(f *file, text string, at found) Identity {
 // dotted resolves a path whose parts files declare.
 func (q *importing) dotted(f *file, parts []string, at syntax.Node) Identity {
 	switch f.rules.ImportPath.By {
-	case language.Declared:
-		return q.stated(f, parts, at)
 	case language.Module:
 		return q.along(f, parts, at)
 	}

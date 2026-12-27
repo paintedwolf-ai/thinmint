@@ -94,8 +94,7 @@ type Binding struct {
 
 // style is how a surface writes a full name.
 type style struct {
-	root, separator string
-	apart           bool // the path of a module is no part of the names in it
+	separator string
 }
 
 func (s style) join(parts ...string) string {
@@ -106,13 +105,13 @@ func (s style) join(parts ...string) string {
 	return strings.Join(parts, sep)
 }
 
-// write gives a full name as rule files write it, such as java.lang.Error.
+// write gives a full name as rule files write it, such as unittest.TestCase.
 func (s style) write(r route) string {
-	if r.module == "" || s.apart {
+	if r.module == "" {
 		if len(r.members) == 0 {
 			return ""
 		}
-		return s.root + s.join(r.members...)
+		return s.join(r.members...)
 	}
 	return s.join(append([]string{r.module}, r.members...)...)
 }
@@ -136,13 +135,6 @@ func (id Identity) In(module string) ([]string, bool) {
 
 func (s style) in(r route, module string) ([]string, bool) {
 	at := r.module
-	if s.apart && at != "" {
-		if at == module {
-			return r.members, true
-		}
-		at = ""
-	}
-	module = strings.TrimPrefix(module, s.root)
 	for i := 0; ; i++ {
 		if at == module {
 			return r.members[i:], true

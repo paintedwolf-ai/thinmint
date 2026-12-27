@@ -9,15 +9,6 @@ pairs:
   unknown:
     rule: calls_resolved
     expect: [unknown]
-- surface: rb
-  rule: failure_exit
-  positive:
-    expect: [match]
-  control:
-    expect: [clear]
-  unknown:
-    rule: calls_resolved
-    expect: [unknown]
 -- js/positive/a.test.js --
 import { compute } from './prod';
 test('a', async () => {
@@ -64,58 +55,3 @@ test('a', async () => {
 export function compute(x) {
   return x + 1;
 }
--- rb/positive/prod.rb --
-def compute(x)
-  x + 1
-end
--- rb/positive/test/a_test.rb --
-require 'minitest/autorun'
-require_relative '../prod'
-class ATest < Minitest::Test
-  def test_a
-    begin
-      if compute(1) != 2
-        raise 'x'
-      end
-    ensure
-      x = 1
-    end
-  end
-end
--- rb/control/prod.rb --
-def compute(x)
-  x + 1
-end
--- rb/control/test/a_test.rb --
-require 'minitest/autorun'
-require_relative '../prod'
-class ATest < Minitest::Test
-  def test_a
-    begin
-      if compute(1) != 2
-        raise 'x'
-      end
-    ensure
-      return
-    end
-  end
-end
--- rb/unknown/prod.rb --
-def compute(x)
-  x + 1
-end
--- rb/unknown/test/a_test.rb --
-require 'minitest/autorun'
-require_relative '../prod'
-require 'vendorlib'
-class ATest < Minitest::Test
-  def test_a
-    begin
-      if compute(1) != 2
-        Vendorlib.bail
-      end
-    ensure
-      x = 1
-    end
-  end
-end

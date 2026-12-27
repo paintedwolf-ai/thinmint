@@ -249,16 +249,6 @@ func (s *Set) Supplies(surface, module, member string) (found, macro bool) {
 	})
 }
 
-// Extends reports whether a table lists the member among those that an import of
-// the module adds to values of other types. Such a member is no name of the
-// module, so Supplies does not list it.
-func (s *Set) Extends(surface, module, member string) bool {
-	_, ok := s.match(surface, lastPart(member), func(t *Table, name string) bool {
-		return name == member && slices.ContainsFunc(t.Bind, func(b Binding) bool { return b.Extension == module && module != "" })
-	})
-	return ok
-}
-
 // Ambient reports whether the runner supplies the name without an import.
 func (s *Set) Ambient(surface, name string) bool {
 	_, ok := s.match(surface, lastPart(name), func(t *Table, row string) bool {
@@ -388,7 +378,7 @@ func (t *Table) reaches(surface string, id resolve.Identity, name string, runner
 			}
 			return id.Outcome == resolve.External && id.Module == "" && strings.Join(id.Members, ".") == name
 		}
-		at := b.Import + b.Extension + b.Base + b.Provided // one of them is set
+		at := b.Import + b.Base + b.Provided // one of them is set
 		for i := range parts {
 			module := strings.Join(append([]string{at}, parts[:i]...), separator(surface))
 			if members, ok := id.In(module); at != "" && ok && slices.Equal(members, parts[i:]) {

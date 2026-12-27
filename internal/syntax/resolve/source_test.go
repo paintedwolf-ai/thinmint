@@ -6,7 +6,6 @@ import (
 	"path"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
@@ -44,7 +43,7 @@ func parsed(t *testing.T, files map[string]string) ([]*syntax.Tree, map[string][
 	var trees []*syntax.Tree
 	support := map[string][]byte{}
 	for _, name := range slices.Sorted(maps.Keys(files)) {
-		surface := surfaceOf(name)
+		surface, _ := language.ForPath(name)
 		if surface == nil {
 			support[name] = []byte(files[name])
 			continue
@@ -59,27 +58,6 @@ func parsed(t *testing.T, files map[string]string) ([]*syntax.Tree, map[string][
 		trees = append(trees, tree)
 	}
 	return trees, support
-}
-
-// answering has every surface as if its names were resolved already, so that
-// the cases say what the resolver answers before anything else can use it.
-var answering = sync.OnceValue(func() []*language.Surface {
-	var out []*language.Surface
-	for _, s := range language.Surfaces() {
-		one := *s
-		one.Unresolved = ""
-		out = append(out, &one)
-	}
-	return out
-})
-
-func surfaceOf(name string) *language.Surface {
-	for _, s := range answering() {
-		if slices.Contains(s.Extensions, path.Ext(name)) {
-			return s
-		}
-	}
-	return nil
 }
 
 // at finds the name whose source is text on the line that ends with the mark.

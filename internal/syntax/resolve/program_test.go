@@ -264,23 +264,11 @@ func TestImports(t *testing.T) {
 	}
 }
 
-// An import by name comes before every wildcard, whatever that one supplies.
-func TestNamedImportBeforeStaticWildcards(t *testing.T) {
-	t.Parallel()
-	p := project(t, nil, map[string]string{
-		"shop/ATest.java": "package shop;\n\nimport org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.*;\nimport static com.example.Other.*;\n\nclass ATest {\n  @Test //1\n  void runs() {}\n}\n",
-	})
-	id := p.Identity(at(t, p, "shop/ATest.java", "//1", "Test"))
-	if said(id) != "external org.junit.jupiter.api.Test" || len(id.Assumed) > 0 {
-		t.Errorf("got %s (%s), assumed %v", said(id), id.Reason, id.Assumed)
-	}
-}
-
 func TestVisible(t *testing.T) {
 	t.Parallel()
 	trees, support := parsed(t, map[string]string{"go.mod": "module ex.com/m\n", "b/b.go": "package b\n", "a.go": "package m\n", "c.py": "x = 1\n"})
 	p := New(trees, support, rows{}, nil)
-	for surface, want := range map[string]string{"go": "a.go b/b.go", "py": "c.py", "rb": ""} {
+	for surface, want := range map[string]string{"go": "a.go b/b.go", "py": "c.py", "rs": ""} {
 		var got []string
 		for _, tree := range p.Visible(surface) {
 			got = append(got, tree.Path())

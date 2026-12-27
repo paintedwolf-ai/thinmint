@@ -242,9 +242,6 @@ func (w *walker) all(nodes []syntax.Node) []*graph.Value {
 // one value, so that two reads of it agree.
 func (w *walker) read(n syntax.Node) *graph.Value {
 	id := w.Identity(n)
-	if id.Outcome == resolve.Unknown && w.lazy[n.Name()] != nil {
-		return w.supply(n.Name())
-	}
 	if id.Binding == (resolve.Binding{}) {
 		kind := "id"
 		if w.isTypeIdentity(id) {
@@ -296,28 +293,6 @@ func (w *walker) fromModule(n syntax.Node, v *graph.Value) *graph.Value {
 	case id.Outcome == resolve.Definite:
 		v.OfProduction = w.production(id.Decl)
 	}
-	return v
-}
-
-// supply makes a lazy value when it is first read, and gives it again after.
-func (w *walker) supply(name string) *graph.Value {
-	in := w.lazy[name]
-	s := w.slotOf(resolve.Binding{Scope: in.Target, Name: name})
-	if v := w.now.env.get(s); v != nil {
-		return v
-	}
-	var v *graph.Value
-	switch p := in.Provider; {
-	case p.Valid() && (p.Kind() == syntax.Function || p.Kind() == syntax.Lambda):
-		v = call{walker: w, at: p}.enter(&closure{node: p, up: w.globals, self: w.frame.self})
-	case p.Valid():
-		v = w.eval(p)
-	}
-	if v == nil {
-		v = w.made(in.Target, "id")
-		v.Unknown = true
-	}
-	w.put(w.now.env, s, v)
 	return v
 }
 
@@ -753,9 +728,16 @@ func (e evaluation) index(n syntax.Node) *graph.Value {
 		e.target.object, e.target.keys = object, keys
 	}
 	var held *graph.Value
+	var at *slot
 	name, ok := w.keyName(keys)
 	if ok {
-		if v := w.now.env.get(w.memberSlot(object, name)); v != nil {
+		if w.rules.MemberKeys == language.Yes && w.about[keys[0]].literal.Form == "text" {
+			at, _ = stage{&w.state}.placeOf(n.One(syntax.PartObject), object, name)
+			w.readFrom = at
+		} else {
+			at = w.memberSlot(object, name)
+		}
+		if v := w.now.env.get(at); v != nil {
 			return v
 		}
 		held = w.entryOf(object, name)
@@ -779,14 +761,36 @@ func (e evaluation) index(n syntax.Node) *graph.Value {
 		w.about[v] = known
 	}
 	if held != nil {
-		return standsFor(&w.state, v, held, w.memberSlot(object, name))
+		return standsFor(&w.state, v, held, at)
 	}
 	if ok {
-		w.discover(w.memberSlot(object, name), v)
+		w.discover(at, v)
 	} else {
-		w.someOf[v] = object
+		w.someOf[v] = w.selectedMembers(n, object, keys)
 	}
 	return v
+}
+
+// A write through a selected member can affect any of the alternatives.
+// Retain the object fallback unless all selected slots have known contents.
+func (w *walker) selectedMembers(n syntax.Node, object *graph.Value, keys []*graph.Value) *graph.Value {
+	if w.rules.MemberKeys != language.Yes || len(keys) != 1 || keys[0].Kind != graph.JoinKind || len(keys[0].Deps) == 0 || len(keys[0].Deps) > maxPaths {
+		return object
+	}
+	var held []*graph.Value
+	for _, key := range keys[0].Deps {
+		l := w.about[key].literal
+		if l == nil || !l.Complete || l.Form != "text" {
+			return object
+		}
+		at, _ := stage{&w.state}.placeOf(n.One(syntax.PartObject), object, l.Value)
+		value := w.now.env.get(at)
+		if value == nil {
+			return object
+		}
+		held = append(held, value)
+	}
+	return w.joined(held)
 }
 
 // keyName names the slot of an element whose key is a literal.
