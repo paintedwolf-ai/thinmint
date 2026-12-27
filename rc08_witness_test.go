@@ -105,7 +105,8 @@ func TestTruthByConstruction(t *testing.T) {
 export async function factory() { return load }
 export function* keys() { yield 1 }
 export function size() { return 1 }
-export class Box {}`,
+export class Box {}
+export class Broken { constructor() { throw new Error() } }`,
 				"api.test." + ext: `import {test, expect} from 'vitest';
 import load, * as api from './api';
 test('alias', () => { const entry = load; expect(entry).toBeTruthy() });
@@ -114,9 +115,10 @@ test('result', async () => { expect(await api.factory()).toBeTruthy() });
 test('local', () => { const entry = () => false; expect(entry).toBeTruthy() });
 test('pending', () => { const value = load(api.size()); expect(value).toBeTruthy() });
 test('constructed', () => { expect(new api.Box()).toBeTruthy() });
-test('iterator', () => { expect(api.keys()).toBeTruthy() });`,
+test('iterator', () => { expect(api.keys()).toBeTruthy() });
+test('broken', () => { expect(new api.Broken()).toBeTruthy() });`,
 			})
-			want := map[string]string{"alias": "", "member": "", "result": "", "local": "default", "pending": "unawaited_call", "constructed": "default", "iterator": "default"}
+			want := map[string]string{"alias": "", "member": "", "result": "", "local": "default", "pending": "unawaited_call", "constructed": "default", "iterator": "default", "broken": ""}
 			if len(r.Diagnostics) != len(want) {
 				t.Fatalf("discovery: %+v", r.Diagnostics)
 			}

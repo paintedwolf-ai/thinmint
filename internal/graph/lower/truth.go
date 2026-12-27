@@ -24,13 +24,22 @@ func truthWhen(known bool, reason graph.TruthOrigin) graph.TruthOrigin {
 	return graph.NoTruth
 }
 
-// A test can rely on the existence of an exported function or class.
+// A declaration next to a test may be part of the API under test.
+// Only credit declarations inside the test or its owning class.
 func (w *state) declarationTruth(n syntax.Node, converts bool) graph.TruthOrigin {
 	if !converts {
 		return graph.NoTruth
 	}
-	if local, known := w.TestCode(n); known && local {
+	if w.family == nil || w.current == nil {
+		return graph.CurrentTruth
+	}
+	if within(n, w.current.Declaration) || within(n, w.current.Body) {
 		return graph.ConstructedTruth
+	}
+	for _, scope := range w.current.Scopes {
+		if scope.Node.Kind() == syntax.Class && within(n, scope.Node) {
+			return graph.ConstructedTruth
+		}
 	}
 	return graph.CurrentTruth
 }
