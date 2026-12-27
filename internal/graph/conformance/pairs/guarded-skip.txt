@@ -20,6 +20,7 @@ pairs:
   rule: runs
   positive:
     expect: [clear]
+    waits: "the effect of calling skip on the supplied Vitest test context"
   control:
     expect: [match]
   unknown:

@@ -4,6 +4,7 @@ pairs:
   rule: runs
   positive:
     expect: [clear]
+    waits: "a test receiver whose skip method is not established by the ambient registration"
   control:
     expect: [match]
   unknown:
