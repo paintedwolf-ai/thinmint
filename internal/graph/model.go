@@ -41,7 +41,19 @@ type Test struct {
 	Parameters            []*Value
 	Cost                  Cost
 	checkOrder            map[*Check]int
+	compileChecks         map[Span]struct{}
 }
+
+// CompileCheck counts each source site once, even in a helper called repeatedly.
+func (t *Test) CompileCheck(at Span) {
+	if t.compileChecks == nil {
+		t.compileChecks = make(map[Span]struct{})
+	}
+	t.compileChecks[at] = struct{}{}
+}
+
+// CheckCount includes checks that have no runtime execution.
+func (t *Test) CheckCount() int { return len(t.Checks) + len(t.compileChecks) }
 
 const (
 	WorkLimit = "work limit"

@@ -122,6 +122,16 @@ func (r *reading) valueOf(n syntax.Node) *graph.Value {
 }
 
 func (r *reading) step(s checks.Step) *graph.Value {
+	if s.Row.Evaluated == "compile" {
+		// Value arguments still run. Type arguments and the check itself do not.
+		for _, a := range s.At.All(syntax.PartArguments) {
+			r.valueOf(a.One(syntax.PartValue))
+		}
+		if s.Row.Effect == "check" {
+			r.test.CompileCheck(r.span(s.At))
+		}
+		return nil
+	}
 	if s.Subject.Use != "" && s.Subject.Use != "value" || s.Row.Effect == "protects" {
 		v := r.extent(s, func() { r.result = r.subject(s.Subject) })
 		if open(s) {

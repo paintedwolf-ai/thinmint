@@ -385,6 +385,9 @@ func (b *summarizer) row(e checks.Expression) {
 		b.unclear()
 	}
 	for _, s := range e.Steps {
+		if s.Row.Evaluated == "compile" {
+			continue
+		}
 		if s.Row.Failure == "throw" && b.production(b.fn) {
 			switch s.Row.Effect {
 			case "failure":

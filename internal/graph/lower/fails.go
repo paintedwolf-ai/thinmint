@@ -38,7 +38,7 @@ func (b *summarizer) throwing(n syntax.Node) (out []thrown, leaves bool) {
 			if step.Row.Effect == "failure" {
 				return []thrown{{at: n, name: step.Row.Throws}}, true
 			}
-			if step.Row.Effect == "check" {
+			if step.Row.Effect == "check" && step.Row.Evaluated != "compile" {
 				if holds, known := b.constantCheck(step); known && !holds {
 					return []thrown{{at: n, name: step.Row.Throws}}, true
 				}
