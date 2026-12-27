@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
@@ -44,21 +45,16 @@ func (s *Scan) testCode(n syntax.Node) (is, known bool) {
 	case f.named:
 		return true, true
 	}
-	var found []syntax.Node
-	for _, x := range f.tests {
-		found = append(found, x.Declaration)
-	}
-	found = slices.DeleteFunc(append(found, f.prepares...), onlyInTests)
-	inTests := false
-	for _, holds := range rules.BuildNames {
-		inTests = inTests || holds
-	}
-	if inTests && len(found) > 0 {
-		// The build also has files that are all tests, which the file itself does not say.
-		is = slices.ContainsFunc(found, func(d syntax.Node) bool { return within(n, d) })
-		return is, is
-	}
-	if len(found) > 0 {
+	if rules.ImportPath.By == language.Module {
+		if slices.ContainsFunc(f.tests, func(x *Test) bool { return within(n, x.Declaration) }) ||
+			slices.ContainsFunc(f.prepares, func(d syntax.Node) bool { return within(n, d) }) {
+			return true, true
+		}
+		// Guarded registrations can have unguarded helpers in a test target.
+		if !s.program.LibraryMember(n) {
+			return false, false
+		}
+	} else if len(f.tests) > 0 || len(f.prepares) > 0 {
 		return true, true
 	}
 	open := slices.ContainsFunc(f.open, func(u Unclassified) bool {
