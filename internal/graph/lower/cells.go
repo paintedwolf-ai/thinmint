@@ -49,6 +49,20 @@ func (e *env) fieldOnly(s *slot) bool {
 	return s.fieldWrites != nil && s.first == nil && e.cell(s).slot == nil
 }
 
+// reachable follows existing aliases for a mutation. A field declaration
+// read for the first time would only identify its writers, not an object
+// with members to invalidate. An earlier read may have acquired members.
+func (e *env) reachable(s *slot) *graph.Value {
+	if !e.fieldOnly(s) {
+		return e.get(s)
+	}
+	_, _, lost := e.last(s)
+	if len(lost) == 0 {
+		return nil
+	}
+	return lost[0].values[lostValue{slot: s}]
+}
+
 // get is what a slot holds. If code may have changed that, it now is an unknown
 // value.
 func (e *env) get(s *slot) *graph.Value {
