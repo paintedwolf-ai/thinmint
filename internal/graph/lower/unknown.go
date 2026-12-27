@@ -80,21 +80,21 @@ func contents(n syntax.Node) (u unknown) {
 
 // A tag receives the substitutions, but normalized parts do not preserve
 // their argument positions. Evaluate the tag first, then each part once.
-func (w *walker) tagged(n, tag syntax.Node) *graph.Value {
+func (c call) tagged(tag syntax.Node) *graph.Value {
 	var at writeLocation
-	fn := evaluation{walker: w, target: &at}.valueAt(tag)
-	if fn == nil || !w.now.live() {
+	fn := evaluation{walker: c.walker, target: &at}.valueAt(tag)
+	if fn == nil || !c.now.live() {
 		return nil
 	}
-	parts := w.all(n.All(syntax.PartParts))
-	if !w.now.live() {
+	parts := c.all(c.at.All(syntax.PartParts))
+	if !c.now.live() {
 		return nil
 	}
 	reach := append(parts, fn)
 	if at.object != nil {
 		reach = append(reach, at.object)
 	}
-	return call{walker: w, at: n}.unresolved("a template tag", reach...)
+	return c.unresolved("a template tag", reach...)
 }
 
 // unresolved is a call without a row and without a function of the project. It
