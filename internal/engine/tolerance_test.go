@@ -1,11 +1,8 @@
 package engine
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
-	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -23,15 +20,7 @@ names:
   combined: {effect: check, kind: equal, compares: [close], combines: sum, subject: {argument: 0}, operands: [{expected: 1}, {tolerance: 2, unit: absolute}, {tolerance: 3, unit: relative}]}
   untyped: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {tolerance: 2, unit: absolute}]}
 `
-	path := filepath.Join(t.TempDir(), "metrics.yaml")
-	if err := os.WriteFile(path, []byte(table), 0600); err != nil {
-		t.Fatal(err)
-	}
-	rows, err := frameworks.Extended(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	idx := index.New(nil, rows)
+	idx := indexWithChecks(t, table)
 	if err := idx.Add("calc.py", []byte("def scale(x): return x * 2\n")); err != nil {
 		t.Fatal(err)
 	}
