@@ -149,3 +149,20 @@ names:
 		})
 	}
 }
+
+func TestClassArgumentsAndDecorators(t *testing.T) {
+	const body = `class Base(metaclass=Meta):
+    pass
+
+class TestValue(Base):
+    def test_value(self):
+        assert 1
+`
+	for _, mark := range []string{"", "@external\n"} {
+		source := "class Meta(type): pass\n" + mark + body
+		tests := read(t, map[string]string{"test_value.py": source})
+		if len(tests) != 1 || (len(tests[0].Gaps) > 0) != (mark != "") {
+			t.Errorf("mark %q: %s", mark, summary(tests))
+		}
+	}
+}
