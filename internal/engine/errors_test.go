@@ -2,9 +2,13 @@ package engine
 
 import (
 	"errors"
+	"fmt"
+	"os"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -55,5 +59,72 @@ func TestRevisionLoweringInputs(t *testing.T) {
 				t.Fatalf("lowered %d files, want %d", calls, tc.want)
 			}
 		})
+	}
+}
+
+// Inspection has no place for partial results. A scan can still show the
+// readable test while identifying a failed support file on either side.
+func TestFailedSupportFile(t *testing.T) {
+	set, err := frameworks.Load("../frameworks/tables")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := fmt.Sprintf(callsTemplate, "fact: [pure, op]")
+	plan, err := query.Compile([]query.Source{{Name: "calls.yaml", Data: []byte(rules)}}, Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	const file, support = "test_value.py", "test_support.py"
+	const target = file + "::test_value"
+	if err := os.WriteFile(file, []byte("def test_value(): assert True\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(support, []byte("def setup_module(): pass\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"init", "-q"},
+		{"add", file, support},
+		{"-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "commit", "-qm", "base"},
+	} {
+		if _, err := git(args[0], args[1:]...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o := Options{Frameworks: set, Workers: 2, Paths: []string{file}, Severity: "low"}
+	if facts, err := InspectFacts(o, target, "Test", ""); err != nil || facts == nil {
+		t.Fatalf("facts unavailable with working tables: %v", err)
+	}
+	if why, err := ExplainRule(plan, o, "XCall", target); err != nil || why == nil {
+		t.Fatalf("explanation unavailable with working tables: %v", err)
+	}
+
+	// Damage only the private runner table used by the unselected file.
+	for _, table := range set.Tables() {
+		for _, row := range table.Lifecycle["setup_module"] {
+			row.Convention.Escape = "missing"
+		}
+	}
+	if facts, err := InspectFacts(o, target, "Test", ""); err == nil || facts != nil || !strings.Contains(err.Error(), support) {
+		t.Errorf("facts returned %t, error %v", facts != nil, err)
+	}
+	if why, err := ExplainRule(plan, o, "XCall", target); err == nil || why != nil || !strings.Contains(err.Error(), support) {
+		t.Errorf("explanation returned %t, error %v", why != nil, err)
+	}
+	report, err := Scan(plan, o)
+	if err != nil || report.Run.Tests != 1 || len(report.Run.Errors) != 1 || report.Run.Errors[0].Path != support {
+		t.Fatalf("current scan: %v, %v", report, err)
+	}
+
+	if err := os.WriteFile(support, []byte("def helper(): pass\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	o.Base = "HEAD"
+	report, err = Scan(plan, o)
+	if err != nil || len(report.Run.Errors) != 1 || report.Run.Errors[0].Path != support || !strings.HasPrefix(report.Run.Errors[0].Reason, inBase) {
+		t.Fatalf("comparison: %v, %v", report, err)
 	}
 }
