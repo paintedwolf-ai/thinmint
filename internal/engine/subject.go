@@ -85,11 +85,10 @@ func operandKey(values []*graph.Value, written map[*graph.Value]*graph.Operation
 			raw = v.Raw
 		}
 		if v.Kind == "number" {
-			category := numberCategory(v)
-			if category == "" {
+			if v.NumberKind == graph.UnknownNumber {
 				return false
 			}
-			parts = append(parts, category)
+			parts = append(parts, strconv.Itoa(int(v.NumberKind)))
 		}
 		parts = append(parts, v.Kind, v.Name, raw, strconv.Itoa(len(v.Args)), strconv.FormatBool(v.Receiver != nil))
 		if v.Receiver != nil && !add(v.Receiver) {

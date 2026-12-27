@@ -333,15 +333,25 @@ type Check struct {
 	Original            []string
 }
 
+// NumberKind preserves the numeric category erased by normalization.
+type NumberKind uint8
+
+const (
+	UnknownNumber NumberKind = iota
+	DefaultNumber
+	IntegerNumber
+	RealNumber
+	CharacterNumber
+)
+
 // ValueSemantics records projections, literal details and access semantics.
 type ValueSemantics struct {
 	SizeOf          *Value  // whose size this is
 	Text            *string // of a literal that is known in full
 	NumberMayBeBool bool    // the numeric type also admits boolean results
+	NumberKind      NumberKind
 	IndexAccess     bool
 	Representative  bool // stands for an arbitrary item of a loop
-	IntegerLiteral  bool // a normalized number can hide its numeric kind
-	DefaultNumber   bool // written number without an explicit numeric category
 	NeedsKey        bool // an entry that a lookup by key gives, or fails for want of it
 }
 

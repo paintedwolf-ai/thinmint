@@ -95,7 +95,7 @@ func safeTextIndex(v, subject *graph.Value, candidate answer) bool {
 	}
 	key := v.Args[1]
 	i, ok := literal(key)
-	if !ok || !key.IntegerLiteral || i.Kind != "number" {
+	if !ok || key.NumberKind != graph.IntegerNumber || i.Kind != "number" {
 		return false
 	}
 	n := i.int()

@@ -22,7 +22,7 @@ func returnedExpression(op *graph.Operation, expected *graph.Value) query.Truth 
 			return query.Unknown
 		}
 		if x.Kind != "expression" || y.Kind != "expression" {
-			return sameLiteral(x, y)
+			return sameLiteral(x, y, true)
 		}
 		if x.Name != y.Name || len(x.Args) != len(y.Args) {
 			return query.False
