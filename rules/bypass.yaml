@@ -489,11 +489,13 @@ rules:
   - name: ts_match
     surface: ts
     expect: match
-    span: rows_loop.test.ts:3
+    span: rows_loop.test.ts:5
     witness_type: "feasible_path"
-    witness_value: "0 modeled iterations at rows_loop.test.ts:3, no modeled checks"
+    witness_value: "0 modeled iterations at rows_loop.test.ts:5, no modeled checks"
     files:
       rows_loop.test.ts: |
+        import { test, expect } from "vitest";
+        function fetch(): number[] { return []; }
         test("rows", () => {
             const rows = fetch();
             for (const row of rows) {
@@ -505,6 +507,8 @@ rules:
     expect: clear
     files:
       rows_loop.test.ts: |
+        import { test, expect } from "vitest";
+        function fetch(): number[] { return []; }
         test("rows", () => {
             const rows = fetch();
             expect(rows.length).toBeGreaterThan(0);
@@ -515,16 +519,17 @@ rules:
   - name: rs_match
     surface: rs
     expect: match
-    span: lib.rs:4
+    span: lib.rs:5
     witness_type: "feasible_path"
-    witness_value: "0 modeled iterations at lib.rs:4, no modeled checks"
+    witness_value: "0 modeled iterations at lib.rs:5, no modeled checks"
     files:
       lib.rs: |
+        fn fetch() -> [i32; 0] { [] }
         #[test]
         fn rows() {
             let rows = fetch();
             for row in rows {
-                assert!(row.valid());
+                assert!(row > 0);
             }
         }
   - name: rs_control
@@ -532,22 +537,51 @@ rules:
     expect: clear
     files:
       lib.rs: |
+        fn fetch() -> [i32; 0] { [] }
         #[test]
         fn rows() {
             let rows = fetch();
-            assert_ne!(rows.len(), 0);
+            assert_ne!(&rows[..], &[] as &[i32]);
             for row in rows {
-                assert!(row.valid());
+                assert!(row > 0);
+            }
+        }
+  - name: rs_nonempty_control
+    surface: rs
+    expect: clear
+    files:
+      lib.rs: |
+        fn fetch() -> [i32; 2] { [1, 2] }
+        #[test]
+        fn rows() {
+            let rows = fetch();
+            for row in rows {
+                assert!(row > 0);
+            }
+        }
+  - name: rs_opaque
+    surface: rs
+    expect: unknown
+    files:
+      lib.rs: |
+        use service::fetch;
+        #[test]
+        fn rows() {
+            let rows = fetch();
+            for row in rows {
+                assert!(row > 0);
             }
         }
   - name: js_match
     surface: js
     expect: match
-    span: rows_loop.test.js:3
+    span: rows_loop.test.js:5
     witness_type: "feasible_path"
-    witness_value: "0 modeled iterations at rows_loop.test.js:3, no modeled checks"
+    witness_value: "0 modeled iterations at rows_loop.test.js:5, no modeled checks"
     files:
       rows_loop.test.js: |
+        import { test, expect } from "vitest";
+        function fetch() { return []; }
         test("rows", () => {
           const rows = fetch();
           for (const row of rows) {
@@ -559,6 +593,8 @@ rules:
     expect: clear
     files:
       rows_loop.test.js: |
+        import { test, expect } from "vitest";
+        function fetch() { return []; }
         test("rows", () => {
           const rows = fetch();
           expect(rows.length).toBeGreaterThan(0);
@@ -569,11 +605,13 @@ rules:
   - name: tsx_match
     surface: tsx
     expect: match
-    span: rows_loop.test.tsx:3
+    span: rows_loop.test.tsx:5
     witness_type: "feasible_path"
-    witness_value: "0 modeled iterations at rows_loop.test.tsx:3, no modeled checks"
+    witness_value: "0 modeled iterations at rows_loop.test.tsx:5, no modeled checks"
     files:
       rows_loop.test.tsx: |
+        import { test, expect } from "vitest";
+        function fetch(): number[] { return []; }
         test("rows", () => {
           const rows = fetch();
           for (const row of rows) {
@@ -585,6 +623,8 @@ rules:
     expect: clear
     files:
       rows_loop.test.tsx: |
+        import { test, expect } from "vitest";
+        function fetch(): number[] { return []; }
         test("rows", () => {
           const rows = fetch();
           expect(rows.length).toBeGreaterThan(0);
