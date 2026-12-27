@@ -1209,7 +1209,7 @@ assertion fails.
 thinmint examines the callback once when it can resolve it. It marks the
 call's effects as uncertain because it does not model failure collection or
 retries. A failed check inside the callback alone cannot establish whether
-the outer assertion fails.
+the outer assertion fails or whether control reaches the next check.
 
 An expected failure has an extent: the block, the rest of the test after it, or
 the whole body. It covers every path from where the extent begins to where it
