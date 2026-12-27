@@ -287,8 +287,8 @@ func compare(b, a *report) Diff {
 			StaleAcknowledgementsDelta:  after.Run.StaleAcknowledgements - before.Run.StaleAcknowledgements,
 		},
 		DiagnosticsDiff: DiagnosticsDiff{
-			WarningsBefore:        sortedUnique(before.Run.Warnings),
-			WarningsAfter:         sortedUnique(after.Run.Warnings),
+			WarningsBefore:        warnings(&before.Run),
+			WarningsAfter:         warnings(&after.Run),
 			ParseLossBefore:       parseLossSet(before, bHasDiag),
 			ParseLossAfter:        parseLossSet(after, aHasDiag),
 			BeforeFilterChanged:   countMapDiff(before.Run.Before, after.Run.Before),
@@ -571,11 +571,11 @@ func parseLossSet(rep *engine.Report, known bool) []string {
 	return out
 }
 
-func sortedUnique(items []string) []string {
-	if len(items) == 0 {
-		return nil
+func warnings(r *engine.Run) []string {
+	out := slices.Clone(r.Warnings)
+	for notice := range r.Coverage(false) {
+		out = append(out, notice.String())
 	}
-	out := slices.Clone(items)
 	slices.Sort(out)
 	return slices.Compact(out)
 }

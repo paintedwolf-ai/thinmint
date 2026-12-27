@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
 
@@ -344,7 +345,12 @@ func TestFileExclusionsAcrossEdits(t *testing.T) {
 				old[path], now[path] = tc.before, tc.after
 			}
 			r := scanRevisionExact(t, old, now, engine.Options{Base: "HEAD", Direct: true, Severity: "low", Workers: 1})
-			if r.Run.Tests != 0 || len(r.Run.Warnings) != 1+tc.unread+tc.parseIssues || len(r.Resolved) != 0 || len(r.Run.UnanalyzedPaths) != tc.unread {
+			for _, u := range r.Run.UnanalyzedPaths {
+				if u.Path == "test_keep.py" || now[u.Path] != tc.after || u.Reason == "" {
+					t.Errorf("unexpected loss of coverage: %+v", u)
+				}
+			}
+			if r.Run.Tests != 0 || len(r.Run.Warnings) != 1+tc.parseIssues || len(r.Resolved) != 0 || len(r.Run.UnanalyzedPaths) != tc.unread {
 				t.Fatalf("expected one coverage warning, %d unanalyzed paths and %d parse warnings: %+v", tc.unread, tc.parseIssues, r.Run)
 			}
 		})
@@ -384,7 +390,7 @@ func TestGateRunnerFileTransition(t *testing.T) {
 			exit, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--gate", "--rules-file", rules, "--format", "json")
 			r := decodeGateReport(t, out)
 			unread := r.Run.UnanalyzedPaths
-			if exit != tc.exit || len(r.Run.Warnings) != 1+len(unread) || len(r.Resolved) != 0 {
+			if exit != tc.exit || len(r.Run.Warnings) != 1 || len(r.Resolved) != 0 {
 				t.Fatalf("gate %d (%s): %+v", exit, stderr, r)
 			}
 			if tc.readable && len(unread) != 0 || !tc.readable && (len(unread) != 1 || unread[0].Path != ".") {
@@ -425,8 +431,10 @@ func TestRunnerExclusionNotice(t *testing.T) {
 	bin := buildThinmintBinary(t)
 	const config = "[pytest]\npython_files = "
 	const hidden = "test<probe72>@\u202e.py"
+	const literal = `test<probe72>@\u202e.py`
 	repo, rules := gateRepository(t, map[string]string{
 		"pytest.ini":   config + "test*.py\n",
+		literal:        "def test_literal():\n    assert True\n",
 		hidden:         "def test_other():\n    assert True\n",
 		"test_keep.py": "def test_keep():\n    pass\n",
 	})
@@ -457,16 +465,16 @@ func TestRunnerExclusionNotice(t *testing.T) {
 		}
 		out, _ := scan("json")
 		r := decodeGateReport(t, out)
-		if r.Run.Tests != 1 || len(r.Run.Warnings) != tc.notices || (tc.notices == 1 && !strings.Contains(r.Run.Warnings[0], hidden)) {
+		if r.Run.Tests != 1 || len(r.Run.Warnings) != tc.notices || (tc.notices == 1 && (!strings.Contains(r.Run.Warnings[0], display.Path(hidden)) || !strings.Contains(r.Run.Warnings[0], display.Path(literal)))) {
 			t.Fatalf("%+v: unexpected selection %+v", tc, r.Run)
 		}
 		for _, format := range []string{"text", "markdown"} {
 			out, stderr := scan(format)
-			path := `test<probe72>@\u202e.py`
+			path, twin := `test<probe72>@\u202e.py`, `test<probe72>@\\u202e.py`
 			if format == "markdown" {
-				path = `test&lt;probe72&gt;&#64;\\u202e.py`
+				path, twin = `test&lt;probe72&gt;&#64;\\u202e.py`, `test&lt;probe72&gt;&#64;\\\\u202e.py`
 			}
-			if strings.Count(out, path) != tc.notices || strings.Count(out+stderr, "probe72") != tc.notices || strings.Contains(out+stderr, "\u202e") {
+			if strings.Count(out, path) != tc.notices || strings.Count(out, twin) != tc.notices || strings.Count(out+stderr, "probe72") != 2*tc.notices || strings.Contains(out+stderr, "\u202e") {
 				t.Errorf("%+v %s: unexpected notice in stdout=%q stderr=%q", tc, format, out, stderr)
 			}
 		}

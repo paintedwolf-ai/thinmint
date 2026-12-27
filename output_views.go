@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
@@ -162,11 +163,16 @@ func writeSARIF(w io.Writer, r *engine.Report, gated map[string]bool, gateEnable
 	for _, warning := range r.Run.Warnings {
 		warn(warning)
 	}
-	failure := incomplete(&r.Run, gateEnabled)
-	if failure != nil {
-		notices = append(notices, properties{"level": "error", "message": message(failure.Error())})
+	success := true
+	for notice, failed := range r.Run.Coverage(gateEnabled) {
+		level := "warning"
+		if failed {
+			success = false
+			level = "error"
+		}
+		notices = append(notices, properties{"level": level, "message": message(notice.String())})
 	}
-	invocation := properties{"executionSuccessful": failure == nil, "toolExecutionNotifications": notices}
+	invocation := properties{"executionSuccessful": success, "toolExecutionNotifications": notices}
 	run := properties{"tool": properties{"driver": driver}, "invocations": []properties{invocation}, "results": results, "properties": properties{"analysis": r.Run}}
 	return json.NewEncoder(w).Encode(properties{"version": "2.1.0", "runs": []properties{run}})
 }
@@ -184,11 +190,18 @@ func mdEscape(s string) string {
 	return r.Replace(s)
 }
 
-func mdCode(s string) string {
+func mdCode(s string) string      { return mdCodeSpan(s, false) }
+func mdTableCode(s string) string { return mdCodeSpan(s, true) }
+
+func mdCodeSpan(s string, table bool) string {
 	if strings.ContainsAny(s, "`\\<>") {
 		return "<code>" + mdEscape(s) + "</code>"
 	}
-	return "`" + strings.ReplaceAll(terminal(s), "|", "\\|") + "`"
+	// A table consumes the escape before parsing code spans. Lists keep it.
+	if table {
+		s = strings.ReplaceAll(s, "|", "\\|")
+	}
+	return "`" + terminal(s) + "`"
 }
 
 func mdFinding(f engine.Finding, incomplete bool) (rule, evidence, advice string) {
@@ -203,7 +216,7 @@ func mdFinding(f engine.Finding, incomplete bool) (rule, evidence, advice string
 		}
 		return s
 	}
-	rule = mdCode(f.Rule.ID)
+	rule = mdTableCode(f.Rule.ID)
 	if f.Rule.Title != "" {
 		rule += "<br>" + mdEscape(short(f.Rule.Title, 80))
 	}
@@ -225,7 +238,7 @@ func mdFinding(f engine.Finding, incomplete bool) (rule, evidence, advice string
 			if shown != value {
 				label = "Example prefix "
 			}
-			parts = append(parts, label+mdCode(shown))
+			parts = append(parts, label+mdTableCode(shown))
 		} else if value != f.Evidence && f.Witness.Type != "source_span" {
 			parts = append(parts, mdEscape(short(value, 120)))
 		}
@@ -246,7 +259,7 @@ func mdFinding(f engine.Finding, incomplete bool) (rule, evidence, advice string
 		parts = append(parts, "Assumes "+mdEscape(note))
 	}
 	if (clipped || len(f.Assumed) > 0) && f.ID != "" {
-		parts = append(parts, "ID "+mdCode(f.ID))
+		parts = append(parts, "ID "+mdTableCode(f.ID))
 	}
 	return rule, strings.Join(parts, "<br>"), mdEscape(rec)
 }
@@ -254,17 +267,17 @@ func mdFinding(f engine.Finding, incomplete bool) (rule, evidence, advice string
 func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedList []engine.Finding, gateEnabled bool) error {
 	fmt.Fprintf(w, "## thinmint summary\n\n")
 	if gateEnabled {
-		if len(gated) > 0 {
+		blocked := len(gated) > 0
+		label := "Gate"
+		if blocked {
 			fmt.Fprintf(w, "Gate: **failed** (%d blocking finding(s))\n\n", len(gated))
-		} else if n := len(r.Run.Errors); n > 0 {
-			fmt.Fprintf(w, "Gate: **incomplete** (thinmint failed in %d file(s))\n\n", n)
-		} else if n := len(r.Run.UnanalyzedPaths); n > 0 {
-			fmt.Fprintf(w, "Gate: **incomplete** (%d path(s) not analyzed)\n\n", n)
-		} else if r.Run.GateCut {
-			fmt.Fprintf(w, "Gate: **incomplete** (a gating rule could not finish)\n\n")
-		} else if r.Run.Tests == 0 {
+			label = "Analysis"
+		}
+		if r.Run.Incomplete(gateEnabled) {
+			fmt.Fprintf(w, "%s: **incomplete**\n\n", label)
+		} else if !blocked && r.Run.Tests == 0 {
 			fmt.Fprintf(w, "Gate: **no supported tests selected**\n\n")
-		} else {
+		} else if !blocked {
 			passed := "Gate: **passed** (only rules with `gate: true` can block)"
 			if cut := r.Run.NotInFull(); cut != "" {
 				passed += "; " + cut
@@ -272,7 +285,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 			fmt.Fprintf(w, "%s\n\n", passed)
 		}
 	}
-	fmt.Fprintf(w, "- Files: %d · Tests: %d · Checks: %d · Findings: %d groups",
+	fmt.Fprintf(w, "- Files: %d · Tests: %d · Checks: %d · Finding groups after filters: %d",
 		r.Run.Files, r.Run.Tests, r.Run.Checks, len(r.Groups))
 	if r.Run.Acknowledged > 0 {
 		fmt.Fprintf(w, " · Acknowledged: %d", r.Run.Acknowledged)
@@ -284,11 +297,8 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 	if r.Run.Base != "" {
 		fmt.Fprintf(w, "- Base: %s\n", mdCode(r.Run.Base))
 	}
-	for _, u := range r.Run.Errors {
-		fmt.Fprintf(w, "- Scanner error: %s (%s)\n", mdCode(u.Path), mdEscape(u.Reason))
-	}
-	for _, u := range r.Run.UnanalyzedPaths {
-		fmt.Fprintf(w, "- Not analyzed: %s (%s)\n", mdCode(u.Path), mdEscape(u.Reason))
+	for notice := range r.Run.Coverage(gateEnabled) {
+		fmt.Fprintf(w, "- %s: %s\n", mdCode(notice.Location()), mdEscape(notice.Detail()))
 	}
 	if warning := r.Run.SelectionNotices.Exclusion; warning != "" {
 		fmt.Fprintf(w, "- %s\n", mdEscape(warning))
@@ -311,35 +321,21 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 				rec = f.Rule.Advice
 			}
 			fmt.Fprintf(w, "- **%s** %s (%s): %s\n  To acknowledge, add %s with a `reason` to your `--acknowledged` file.\n",
-				mdCode(f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", f.Span.Path, f.Span.Line)), mdEscape(f.Rule.Claim), mdEscape(rec), mdCode("id: "+f.ID))
+				mdCode(f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", display.Path(f.Span.Path), f.Span.Line)), mdEscape(f.Rule.Claim), mdEscape(rec), mdCode("id: "+f.ID))
 		}
 	}
 
 	// 2. Findings on changed/scanned declarations, ordered by claim class.
-	if len(r.Groups) == 0 {
-		if r.Run.Tests > 0 {
-			fmt.Fprintln(w, "\nNo findings.")
-		}
-	} else {
+	if len(r.Groups) > 0 {
 		ordered := slices.Clone(r.Groups)
 		slices.SortStableFunc(ordered, func(a, b *engine.Group) int {
 			return engine.GroupClaimRank(a) - engine.GroupClaimRank(b)
 		})
-		writeTable := func(heading string, filter func(g *engine.Group, f engine.Finding) bool) {
-			var rows []struct {
-				g *engine.Group
-				f engine.Finding
-			}
-			for _, g := range ordered {
-				for _, f := range g.Findings {
-					if filter(g, f) {
-						rows = append(rows, struct {
-							g *engine.Group
-							f engine.Finding
-						}{g, f})
-					}
-				}
-			}
+		type row struct {
+			g *engine.Group
+			f engine.Finding
+		}
+		writeTable := func(heading string, rows []row) {
 			if len(rows) == 0 {
 				return
 			}
@@ -353,46 +349,35 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 				}
 				rule, evidence, advice := mdFinding(row.f, row.g.Incomplete)
 				fmt.Fprintf(w, "| %s | %s | %s | %s | %s | %s |\n",
-					claim, rule, mdCode(fmt.Sprintf("%s:%d", row.f.Span.Path, row.f.Span.Line)), mdCode(row.g.Test), evidence, advice)
+					claim, rule, mdTableCode(fmt.Sprintf("%s:%d", display.Path(row.f.Span.Path), row.f.Span.Line)), mdTableCode(row.g.Test), evidence, advice)
 			}
 		}
-		if r.Run.Base != "" {
-			newCount := 0
-			editedExistingCount := 0
-			ambiguousCount := 0
-			untouchedPreExisting := 0
-			for _, g := range ordered {
-				for _, f := range g.Findings {
-					switch {
-					case r.BaseUnknown(g, f.ID):
-						ambiguousCount++
-					case r.IsNewFinding(g, f.ID):
-						newCount++
-					case engine.IsEditedDeclaration(g):
-						editedExistingCount++
-					default:
-						untouchedPreExisting++
-					}
+		var current, existing, ambiguous []row
+		untouched := 0
+		for _, g := range ordered {
+			for _, f := range g.Findings {
+				entry := row{g, f}
+				switch {
+				case r.Run.Base == "" || r.IsNewFinding(g, f.ID):
+					current = append(current, entry)
+				case r.BaseUnknown(g, f.ID):
+					ambiguous = append(ambiguous, entry)
+				case engine.IsEditedDeclaration(g):
+					existing = append(existing, entry)
+				default:
+					untouched++
 				}
 			}
-			if newCount == 0 && editedExistingCount == 0 && ambiguousCount == 0 {
-				fmt.Fprintln(w, "\nNo new findings.")
-			} else {
-				writeTable("New findings", func(g *engine.Group, f engine.Finding) bool {
-					return r.IsNewFinding(g, f.ID)
-				})
-				writeTable("Existing findings on edited declarations", func(g *engine.Group, f engine.Finding) bool {
-					return !r.BaseUnknown(g, f.ID) && !r.IsNewFinding(g, f.ID) && engine.IsEditedDeclaration(g)
-				})
-				writeTable("Findings with ambiguous base comparison", func(g *engine.Group, f engine.Finding) bool {
-					return r.BaseUnknown(g, f.ID)
-				})
-			}
-			if untouchedPreExisting > 0 {
-				fmt.Fprintf(w, "\n_%d pre-existing finding(s) in untouched context omitted from change table._\n", untouchedPreExisting)
-			}
+		}
+		if r.Run.Base == "" {
+			writeTable("Findings", current)
 		} else {
-			writeTable("Findings", func(*engine.Group, engine.Finding) bool { return true })
+			writeTable("New findings", current)
+			writeTable("Existing findings on edited declarations", existing)
+			writeTable("Findings with ambiguous base comparison", ambiguous)
+			if untouched > 0 {
+				fmt.Fprintf(w, "\n_%d pre-existing finding(s) in untouched context omitted from change table._\n", untouched)
+			}
 		}
 		if r.Run.OmittedGroups > 0 {
 			fmt.Fprintf(w, "\n_%d more finding group(s) omitted by `--limit`._\n", r.Run.OmittedGroups)
@@ -405,7 +390,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 		fmt.Fprintln(w)
 		for _, res := range r.Resolved {
 			fmt.Fprintf(w, "- %s (%s) %s %s: %s\n",
-				mdCode(res.RuleID), mdEscape(res.Claim), mdCode(fmt.Sprintf("%s:%d", res.Span.Path, res.Span.Line)), mdCode(res.Test), mdEscape(res.Title))
+				mdCode(res.RuleID), mdEscape(res.Claim), mdCode(fmt.Sprintf("%s:%d", display.Path(res.Span.Path), res.Span.Line)), mdCode(res.Test), mdEscape(res.Title))
 		}
 	}
 
@@ -418,7 +403,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 			if len(u.Reasons) > 0 {
 				reasons = strings.Join(u.Reasons, ", ")
 			}
-			fmt.Fprintf(w, "- %s %s: %s\n", mdCode(fmt.Sprintf("%s:%d", u.Span.Path, u.Span.Line)), mdCode(u.Test), mdEscape(reasons))
+			fmt.Fprintf(w, "- %s %s: %s\n", mdCode(fmt.Sprintf("%s:%d", display.Path(u.Span.Path), u.Span.Line)), mdCode(u.Test), mdEscape(reasons))
 		}
 	}
 
