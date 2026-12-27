@@ -43,7 +43,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `accepts_after(Change, Value)` — Value passes all modeled checks in the revised test. (unknown when: revised constraints cannot be lowered or replayed) [shown on: go, js, py, rs, ts, tsx]
 - `accepts_before(Change, Value)` — Value passes all modeled checks in the base revision of a changed test. (unknown when: base revision constraints cannot be lowered or replayed)
 - `accepts_empty_collection(Test, Value)` — Modeled checks on a collection result still pass when the collection is empty ([]). (unknown when: collection checks cannot be lowered or replayed against [])
-- `accepts_iteration(Test, Loop)` — Loop body checks still pass when the iterated collection is empty or constant. (unknown when: loop checks or iterable domain cannot be replayed) [shown on: go, py]
+- `accepts_iteration(Test, Loop)` — Loop body checks still pass when the iterated collection is empty or constant. (unknown when: loop checks or iterable domain cannot be replayed) [shown on: go, js, py, ts, tsx]
 - `accepts_literal(Check, Value)` — Check passes when its subject is replaced by the given literal value. (unknown when: check or literal operand cannot be lowered or replayed) [shown on: go, py]
 - `all_paths_exit_before(Test, Check)` — Every modeled control-flow path terminates via return, fail, skip, or uncaught throw before the check. (unknown when: body control flow is incomplete, no paths are modeled, any path is unknown, or a path gets to the check only if an unresolved call throws) [shown on: go, py]
 - `always_truthy(Value)` — Value is statically always truthy (e.g. non-empty literal, function, or un-awaited coroutine). (unknown when: value is unknown)
@@ -82,7 +82,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `iterated_membership(Operation, Loop)` — Loop checks membership of each iterated element against the operation's result. (unknown when: never) [shown on: go, py]
 - `killed(Value)` — Binding is overwritten or reassigned before the check site. (unknown when: the value is marked unknown) [shown on: go, js, py, rs, ts, tsx]
 - `literal(Value)` — Value is a known text, numeric or boolean literal, even when its value cannot be replayed. (unknown when: the value is marked unknown) [shown on: go, js, py, rs, ts, tsx]
-- `lost_oracle(Check, Check)` — Revised check drops an equality or independent constraint present in the base check. (unknown when: check constraints cannot be lowered) [shown on: go, py, rs]
+- `lost_oracle(Check, Check)` — Revised check drops an equality or independent constraint present in the base check. (unknown when: check constraints cannot be lowered) [shown on: go, js, py, rs, ts, tsx]
 - `matching_literals(Check)` — The two operands denote matching scalar literals. Ordinary equality permits equivalent integer and real values. (unknown when: the operands are incomplete or lack known scalar values or comparable numeric categories) [shown on: go, js, py, rs, ts, tsx]
 - `modeled_check(Check)` — Check is lowered to a modeled non-inert assertion rather than an unmodeled condition. (unknown when: check is an unmodeled condition or inert) [shown on: go, js, py, rs, ts, tsx]
 - `null_literal(Value)` — Value is a null/nil/None/undefined literal. (unknown when: the value is marked unknown) [shown on: go]

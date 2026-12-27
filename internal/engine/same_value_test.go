@@ -118,3 +118,30 @@ func TestRevisionUnsupportedBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestSameValueLiteralReplay(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct {
+			check, input string
+			want         query.Truth
+		}{
+			{"expect(x).toBe(2)", "0", query.False},
+			{"expect(x).toBe(2)", "2", query.True},
+			{"expect(x).toBe(2)", "2n", query.False},
+			{"expect(x).toBe(2)", "'2'", query.False},
+			{"expect(x).toBe(0)", "-0", query.Unknown},
+			{"expect(x).toBe(2n)", "2", query.Unknown},
+			{"expect(x).not.toBe(2)", "2", query.Unknown},
+			{"expect(2).toBe(x)", "2", query.Unknown},
+		} {
+			src := "test('case',()=>{const x=read();" + tc.check + ";expect(x).toBe(" + tc.input + ")})"
+			a, d := traceTest(t, "sample.test."+ext, src)
+			if len(d.Checks) != 2 || len(d.Checks[1].Operands) != 2 {
+				t.Fatalf("%s: missing checks in %s", ext, src)
+			}
+			if got := a.fact("accepts_literal", []any{a.wrap(d.Checks[0]), a.wrap(d.Checks[1].Operands[1])}); got != tc.want {
+				t.Errorf("%s: %s on %s = %v, want %v", ext, tc.check, tc.input, got, tc.want)
+			}
+		}
+	}
+}

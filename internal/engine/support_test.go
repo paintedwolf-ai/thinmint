@@ -2,6 +2,8 @@ package engine
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -158,4 +160,85 @@ rules:
 			t.Fatalf("exit_caught must not exclude go: supported=%v excluded=%v", sup, excl)
 		}
 	})
+}
+
+func TestQuantifierSupport(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sequence.yaml")
+	const table = `framework: sequence
+surfaces: [js]
+bind: [{import: sequence}]
+names:
+  every: {effect: quantifier, holds: all, subject: {argument: 0}, operands: [{arguments: 1}]}
+`
+	if err := os.WriteFile(path, []byte(table), 0600); err != nil {
+		t.Fatal(err)
+	}
+	set, err := frameworks.Extended(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const source = `schema: thinmint.rules/v1
+rules:
+- id: R907
+  title: Universal assertion
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where: %s
+  witness: source_span
+  risk: Empty input can hide errors.
+  advice: Check the input.
+  examples:
+  - name: universal
+    surface: js
+    expect: match
+    files:
+      rows.test.js: |
+        import { test } from 'node:test'
+        import { ok } from 'node:assert/strict'
+        import { every } from 'sequence'
+        test('rows', () => ok(every([], n => n > 0)))
+  - name: direct
+    surface: js
+    expect: clear
+    files:
+      rows.test.js: |
+        import { test } from 'node:test'
+        import { ok } from 'node:assert/strict'
+        test('rows', () => ok(true))
+`
+	const all = "{fact: [quantifier_kind, c.subject, all]}"
+	const anyRow = "{fact: [quantifier_kind, c.subject, any]}"
+	surfaces := []string{"go", "js", "py", "rs"}
+	for _, tc := range []struct {
+		where string
+		want  []string
+	}{
+		{all, []string{"js", "py"}},
+		{anyRow, []string{"go", "py"}},
+		{"{any: [" + all + ", " + anyRow + "]}", []string{"go", "js", "py"}},
+		{"{any: [" + all + ", {fact: [check_operator, c, constant]}]}", surfaces},
+	} {
+		plan, err := query.Compile([]query.Source{{Name: "checks.yaml", Data: []byte(fmt.Sprintf(source, tc.where))}}, Registry())
+		if err != nil {
+			t.Fatal(err)
+		}
+		facts, reasons := factEligibility(surfaces, set)
+		got, why := plan.RuleSurfaceSupport("R907", surfaces, facts, reasons)
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: supported %v, excluded %v", tc.where, got, why)
+		}
+		if tc.where == all {
+			rep, err := TestRuleExamples(plan, Options{Frameworks: set, RequireExamples: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(rep.Failures) > 0 {
+				t.Errorf("authored universal check: %+v", rep.Failures)
+			}
+		}
+	}
 }

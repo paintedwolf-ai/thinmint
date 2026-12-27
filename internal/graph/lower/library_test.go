@@ -96,9 +96,16 @@ func TestLibraryBodyAndTestHelper(t *testing.T) {
 
 func rustLibraryTest(t *testing.T, root, extra, body string) *graph.Test {
 	t.Helper()
+	return rustTargetTest(t, "[package]\nname='calc'\nedition='2021'", []rustFile{{"src/lib.rs", root}, {"src/math.rs", body}, {"tests/entry.rs", extra}})
+}
+
+type rustFile struct{ path, source string }
+
+func rustTargetTest(t *testing.T, manifest string, files []rustFile) *graph.Test {
+	t.Helper()
 	surface := st.Surface(t, "rs")
 	var trees []*syntax.Tree
-	for _, file := range []struct{ path, source string }{{"src/lib.rs", root}, {"src/math.rs", body}, {"tests/entry.rs", extra}} {
+	for _, file := range files {
 		tree, err := syntax.Parse(file.path, surface, []byte(file.source))
 		if err != nil || len(tree.Losses()) != 0 {
 			t.Fatalf("parse %s: %v", file.path, err)
@@ -106,7 +113,7 @@ func rustLibraryTest(t *testing.T, root, extra, body string) *graph.Test {
 		trees = append(trees, tree)
 	}
 	set := frameworks.Builtin()
-	p := resolve.New(trees, map[string][]byte{"Cargo.toml": []byte("[package]\nname='calc'\nedition='2021'")}, set, nil)
+	p := resolve.New(trees, map[string][]byte{"Cargo.toml": []byte(manifest)}, set, nil)
 	tests, open, err := New(p, set, nil).File(trees[0])
 	if err != nil || len(open) > 0 || len(tests) != 1 {
 		t.Fatalf("tests %d open %d error %v", len(tests), len(open), err)
@@ -140,5 +147,28 @@ func TestSharedGuardCompletion(t *testing.T) {
 				t.Fatal("missing check uncertainty at the resolved call with expected exit")
 			}
 		})
+	}
+}
+
+func TestIntegrationHelperRole(t *testing.T) {
+	for _, tc := range []struct {
+		guard    string
+		possible bool
+	}{{"", true}, {"#[cfg(test)]", false}} {
+		g := rustTargetTest(t, "[package]\nname='shop'\nversion='0.1.0'\nedition='2021'", []rustFile{
+			{"tests/a_test.rs", tc.guard + `
+fn compute(x: i32) -> i32 { x }
+#[test]
+fn a() {
+    compute(1);
+}`},
+			{"src/lib.rs", "pub fn compute(x: i32) -> i32 { x + 1 }"},
+		})
+		if len(g.Operations) != 1 || g.Operations[0].Target == "" || g.Operations[0].Summary == nil || g.Operations[0].Summary.Path != "tests/a_test.rs" {
+			t.Fatalf("guard %q: expected a resolved local call, got %v", tc.guard, g.Operations)
+		}
+		if op := g.Operations[0]; op.Production || op.MayBeProduction != tc.possible {
+			t.Errorf("guard %q: production %t, possible %t", tc.guard, op.Production, op.MayBeProduction)
+		}
 	}
 }

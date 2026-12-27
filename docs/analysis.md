@@ -36,10 +36,10 @@ parse losses, resolver answers, evaluation and output.
 | Rule | Go | JavaScript | Python | Rust | TSX | TypeScript |
 | --- | --- | --- | --- | --- | --- | --- |
 | T306 Empty output passes | yes | yes | yes | yes | yes | yes |
-| T307 Unchanged argument | yes | no: its examples do not show it | yes | yes | no: its examples do not show it | no: its examples do not show it |
-| T309 One answer across iterations | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
+| T307 Unchanged argument | yes | yes | yes | yes | yes | yes |
+| T309 One answer across iterations | yes | yes | yes | no: its examples do not show it | yes | yes |
 | T404 Reflexive equality | yes | yes | yes | yes | yes | yes |
-| T405 True constant | yes | no: its examples do not show it | yes | yes | no: its examples do not show it | no: its examples do not show it |
+| T405 True constant | yes | yes | yes | yes | yes | yes |
 | T408 Comparison result does not trigger test failure | yes | yes | yes | yes | yes | yes |
 | T409 Check runs on no successful path | yes | yes | yes | yes | yes | yes |
 | T501 A weaker assertion | yes | yes | yes | yes | yes | yes |
@@ -52,11 +52,11 @@ parse losses, resolver answers, evaluation and output.
 | T614 Only the input is asserted | yes | yes | yes | yes | yes | yes |
 | T621 Checks depend on a nonempty iteration | yes | yes | yes | yes | yes | yes |
 | T622 Conditional bypass | yes | no: its examples do not show it | yes | yes | no: its examples do not show it | no: its examples do not show it |
-| T623 A result can bypass its own equality check | yes | no: its examples do not show it | yes | yes | no: its examples do not show it | no: its examples do not show it |
+| T623 A result can bypass its own equality check | yes | yes | yes | yes | yes | yes |
 | T624 Caught failure | no: no modeled check throws an exception | yes | yes | no: its examples do not show it | yes | yes |
-| T625 Universal predicates accept an empty input | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
+| T625 Universal predicates accept an empty input | yes | no: no modeled all quantifier; no modeled any quantifier | yes | no: no modeled all quantifier; no modeled any quantifier | no: no modeled all quantifier; no modeled any quantifier | no: no modeled all quantifier; no modeled any quantifier |
 | T626 Any failure satisfies the expectation | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
-| T651 Expected result loses independence | yes | no: its examples do not show it | yes | yes | no: its examples do not show it | no: its examples do not show it |
+| T651 Expected result loses independence | yes | yes | yes | yes | yes | yes |
 | T652 New successful bypass | yes | yes | yes | yes | yes | yes |
 | T654 Lost exact result | yes | yes | yes | no: its examples do not show it | yes | yes |
 | T660 Lookup supplies its own positive cases | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
@@ -67,6 +67,8 @@ parse losses, resolver answers, evaluation and output.
 Generated from registered language surfaces, framework tables, and bundled rule examples with `thinmint languages --format markdown`. See [language surfaces](../internal/language/language.go), [file index](../internal/index/index.go), [framework operands](../internal/frameworks/check_row.go), and [graph conformance](../internal/graph/conformance). Framework recognition is structural. A user-defined API with a familiar call shape can be ambiguous. All registered surfaces share the rule catalog. The facts available for individual constructs vary.
 
 The Rust adapter assumes the default test profile, with debug assertions enabled. It does not infer build overrides. Matching a plain literal against a comparable literal can settle a check. A constructor name alone never proves which value a pattern matches.
+
+Rust library ownership follows Cargo library roots and module declarations. A local call can resolve to a helper in the integration test file even when the library exports the same name. Without a test-only guard such as `#[cfg(test)]`, thinmint may leave that helper’s production role unknown. It does not determine exclusive target ownership from the file path.
 
 ## Revision selection
 

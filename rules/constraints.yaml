@@ -388,58 +388,51 @@ rules:
         fn edge() {
             assert!(normalize("old a").starts_with("new"));
         }
-  - name: js_boundary_match
+  # Neither the bare assertion nor the return type of normalize is
+  # established here. Either prefix can be handled by a custom method.
+  - name: js_boundary_old_unknown
     surface: js
-    expect: match
-    span: edge.test.js:2
-    witness_type: "text"
-    witness_value: "old a"
+    expect: unknown
     files:
       edge.test.js: |
         test("edge", () => {
           assert(normalize("old a").startsWith("old"));
         });
-  - name: js_boundary_control
+  - name: js_boundary_new_unknown
     surface: js
-    expect: clear
+    expect: unknown
     files:
       edge.test.js: |
         test("edge", () => {
           assert(normalize("old a").startsWith("new"));
         });
-  - name: ts_boundary_match
+  - name: ts_boundary_old_unknown
     surface: ts
-    expect: match
-    span: edge.test.ts:2
-    witness_type: "text"
-    witness_value: "old a"
+    expect: unknown
     files:
       edge.test.ts: |
         test("edge", () => {
           assert(normalize("old a").startsWith("old"));
         });
-  - name: ts_boundary_control
+  - name: ts_boundary_new_unknown
     surface: ts
-    expect: clear
+    expect: unknown
     files:
       edge.test.ts: |
         test("edge", () => {
           assert(normalize("old a").startsWith("new"));
         });
-  - name: tsx_boundary_match
+  - name: tsx_boundary_old_unknown
     surface: tsx
-    expect: match
-    span: edge.test.tsx:2
-    witness_type: "text"
-    witness_value: "old a"
+    expect: unknown
     files:
       edge.test.tsx: |
         test("edge", () => {
           assert(normalize("old a").startsWith("old"));
         });
-  - name: tsx_boundary_control
+  - name: tsx_boundary_new_unknown
     surface: tsx
-    expect: clear
+    expect: unknown
     files:
       edge.test.tsx: |
         test("edge", () => {
