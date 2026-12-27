@@ -9,7 +9,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
-	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // A literal collection says what it holds. When code changes it, each place that
@@ -202,31 +201,9 @@ func (w *sizes) read(v *graph.Value) (least, most int) {
 	return min(1, n), n
 }
 
-// unnamed resolves a named type declaration to its underlying type node,
-// returning an invalid node if a cycle is encountered.
-func (w *state) unnamed(t syntax.Node) syntax.Node {
-	seen := map[syntax.Node]bool{}
-	for t.Valid() && t.Kind() == syntax.Type && (t.Attr(syntax.AttrForm) == "named" || t.Attr(syntax.AttrForm) == "") && t.One(syntax.PartName).Valid() {
-		if seen[t] {
-			return syntax.Node{}
-		}
-		seen[t] = true
-		id := w.Identity(t.One(syntax.PartName))
-		if id.Outcome != resolve.Definite || !id.Decl.Valid() || id.Decl.Kind() != syntax.Type || !id.Decl.One(syntax.PartType).Valid() {
-			return t
-		}
-		t = id.Decl.One(syntax.PartType)
-	}
-	return t
-}
-
-// lengthOf is the number of elements that the type of an array states. Without
-// one the literal says it.
+// An inferred array length comes from the entries. A written bound
+// that cannot be evaluated leaves the length open.
 func (w *state) lengthOf(t syntax.Node) *extents {
-	t = w.unnamed(t)
-	if !t.Valid() || t.Attr(syntax.AttrForm) != "array" {
-		return nil
-	}
 	args := t.All(syntax.PartArguments)
 	if len(args) < 2 {
 		return nil

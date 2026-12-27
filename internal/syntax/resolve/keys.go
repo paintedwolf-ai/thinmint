@@ -14,7 +14,7 @@ func (q *naming) key(f *file, n syntax.Node) (Identity, bool) {
 		return Identity{}, false
 	}
 	collection := entry.Parent()
-	t := q.shape(collection)
+	t, _ := CollectionShape(collection, q.identity)
 	if !t.Valid() {
 		// Without either an explicit form or an inherited type, this could
 		// be a field label even when a local value has the same name.
