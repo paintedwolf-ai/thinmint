@@ -574,6 +574,13 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	if v.Unknown {
 		return query.Unknown
 	}
+	if name == "same_value" {
+		w := other.(*graph.Value)
+		if v == w {
+			return query.True
+		}
+		return sameLiteral(v, w)
+	}
 	x, lit := literal(v)
 	numeric := v.Kind == "number" || v.Kind == "imaginary"
 	switch name {
@@ -621,13 +628,6 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return truth(v.Kind == "collection")
 	case "killed":
 		return truth(v.Killed)
-	case "same_value":
-		w := other.(*graph.Value)
-		y, ok := literal(w)
-		if v == w || ok && lit {
-			return truth(v == w || x == y)
-		}
-		return query.Unknown
 	}
 	return query.Unknown
 }
