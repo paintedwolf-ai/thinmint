@@ -111,7 +111,7 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 	if conventions == nil {
 		conventions = frameworks.Builtin()
 	}
-	snap, err := snapshotOf("", []string{filePath}, o.Workers, conventions, nil)
+	snap, err := snapshotOf("", []string{filePath}, o.Workers, conventions, nil, newScanStorage())
 	if err != nil {
 		return nil, err
 	}

@@ -553,7 +553,7 @@ func subjectType(subject *graph.Value) string {
 	if k := concreteValueType(subject); k != "" {
 		return k
 	}
-	if subject.Origin != nil && subject.Origin.Returned != nil {
+	if firstResult(subject) {
 		if k := concreteValueType(subject.Origin.Returned); k != "" {
 			return k
 		}
@@ -653,85 +653,15 @@ func lowerCheckOnSubject(c *graph.Check, subject *graph.Value) (constraint, bool
 	return p, true
 }
 
-func boundedCandidatesForKind(kind string, checks []constraint) []answer {
-	switch kind {
-	case "collection":
-		out := make([]answer, 0, maxReplayCandidateLen+1)
-		out = append(out, answer{Kind: "collection", Raw: "[]"})
-		for n := 1; n <= maxReplayCandidateLen; n++ {
-			elems := make([]string, n)
-			for i := range elems {
-				elems[i] = `""`
-			}
-			out = append(out, answer{Kind: "collection", Raw: "[" + strings.Join(elems, ", ") + "]"})
-		}
-		return out
-	case "text":
-		out := make([]answer, 0, maxReplayCandidateLen+1)
-		for n := 0; n <= maxReplayCandidateLen; n++ {
-			out = append(out, answer{Kind: "text", Raw: strings.Repeat("a", n)})
-		}
-		return out
-	case "number":
-		out := []answer{number(0), number(1), number(-1)}
-		for _, p := range checks {
-			if p.want.Kind == "number" {
-				out = append(out, boundaries(p.want.int())...)
-			}
-		}
-		return out
-	case "float":
-		// Halves are exact in binary64 and never integers.
-		out := []answer{{"float", "0.5"}, {"float", "-0.5"}}
-		for _, p := range checks {
-			if n := p.want.int(); p.want.Kind == "number" && n < 1<<51 && n > -(1<<51) {
-				out = append(out, answer{"float", strconv.FormatFloat(float64(n)+0.5, 'f', -1, 64)}, answer{"float", strconv.FormatFloat(float64(n)-0.5, 'f', -1, 64)})
-			}
-		}
-		return out
-	case "bool":
-		return []answer{{Kind: "bool", Raw: "false"}, {Kind: "bool", Raw: "true"}}
-	case "object":
-		obj := map[string]any{}
-		for _, p := range checks {
-			if p.op == "field_type" && p.field != "" {
-				if _, exists := obj[p.field]; exists {
-					continue
-				}
-				switch p.want.Kind {
-				case "text":
-					obj[p.field] = ""
-				case "number":
-					obj[p.field] = 0
-				case "float":
-					obj[p.field] = 0.5
-				case "bool":
-					obj[p.field] = false
-				case "collection":
-					obj[p.field] = []any{}
-				case "object":
-					obj[p.field] = map[string]any{}
-				}
-			}
-		}
-		raw, err := json.Marshal(obj)
-		if err != nil {
-			return nil
-		}
-		return []answer{{Kind: "object", Raw: string(raw)}}
-	}
-	return nil
-}
-
 // replayConstraintObservation constructs a bounded candidate and replays it
 // against EVERY check and control-flow guard referencing or depending on
 // v.result in the owning test. Withholds (false) when the result type is
 // unresolved, when any check or control-flow guard depending on v.result is
 // unmodeled, or when no bounded candidate passes all constraints. The gap says
 // which, with the place of a use that blocked replay.
-func replayConstraintObservation(a *arena, v *constraintObservation) (answer, replayGap, bool) {
+func replayConstraintObservation(a *arena, v *constraintObservation) (admitted, replayGap, bool) {
 	if a == nil || v == nil || v.uncertain || v.operation == nil || v.result == nil || v.result.Unknown || v.result.Killed || v.result.Mutated {
-		return answer{}, replayGap{reason: "a result that is not known"}, false
+		return admitted{}, replayGap{reason: "a result that is not known"}, false
 	}
 	var owner *graph.Test
 	for _, t := range a.fileTests {
@@ -741,7 +671,7 @@ func replayConstraintObservation(a *arena, v *constraintObservation) (answer, re
 		}
 	}
 	if owner == nil || owner.Skipped || !owner.ChecksClosed() || !owner.Supports(v.result) || len(owner.Checks) > 256 {
-		return answer{}, replayGap{reason: "a test that is not read in full"}, false
+		return admitted{}, replayGap{reason: "a test that is not read in full"}, false
 	}
 	subject := v.result
 	if v.part.v != nil {
@@ -749,10 +679,19 @@ func replayConstraintObservation(a *arena, v *constraintObservation) (answer, re
 	}
 	ans, ok := replayAlternativeForSubject(a, owner, subject)
 	if !ok {
-		return answer{}, replayGap{reason: "no other result is confirmed to pass every check"}, false
+		return admitted{}, replayGap{reason: "no other result is confirmed to pass every check"}, false
 	}
-	if gap, blocked := replayGapFor(a, owner, subject, ans); blocked {
-		return answer{}, gap, false
+	if ans.lengthsOnly {
+		if n, m := ans.lengths(); n == m {
+			return admitted{}, replayGap{reason: "only the number of elements is known"}, false
+		}
+	}
+	for _, x := range []answer{ans.first, ans.second} {
+		if x.Kind != "" {
+			if gap, blocked := replayGapFor(a, owner, subject, x); blocked {
+				return admitted{}, gap, false
+			}
+		}
 	}
 	return ans, replayGap{}, true
 }
@@ -815,14 +754,14 @@ func valueTouchesSubject(a *arena, v, subject *graph.Value) query.Truth {
 	return operandTouchesSubject(a, v, subject, true)
 }
 
-func replayAlternativeForSubject(a *arena, owner *graph.Test, subject *graph.Value) (answer, bool) {
+func replayAlternativeForSubject(a *arena, owner *graph.Test, subject *graph.Value) (admitted, bool) {
 	if owner == nil || subject == nil || subject.Unknown || subject.Killed || !owner.ChecksClosed() {
-		return answer{}, false
+		return admitted{}, false
 	}
 	// Withhold if any branch guard in the test depends on subject (e.g. if x: fail()).
 	for _, route := range owner.Paths {
 		if route != nil && route.Guard != nil && valueTouchesSubject(a, route.Guard, subject) != query.False {
-			return answer{}, false
+			return admitted{}, false
 		}
 	}
 	d := domain{subject: subject, kind: subjectType(subject)}
@@ -835,14 +774,14 @@ func replayAlternativeForSubject(a *arena, owner *graph.Test, subject *graph.Val
 		// safely ignored by value-only replay (e.g. if x: fail()).
 		for _, ctrl := range c.Controls {
 			if valueTouchesSubject(a, ctrl, subject) != query.False {
-				return answer{}, false
+				return admitted{}, false
 			}
 		}
 		touches := false
 		for _, arg := range c.Operands {
 			switch valueTouchesSubject(a, arg, subject) {
 			case query.Unknown:
-				return answer{}, false
+				return admitted{}, false
 			case query.True:
 				touches = true
 			}
@@ -852,14 +791,14 @@ func replayAlternativeForSubject(a *arena, owner *graph.Test, subject *graph.Val
 		}
 		p, ok := lowerCheckOnSubject(c, subject)
 		if !ok {
-			return answer{}, false
+			return admitted{}, false
 		}
 		if p.op == "type" {
 			// A returned number literal does not say which numeric type it has,
 			// and map literals share the generic collection kind.
 			refines := !checkedType && (d.kind == "number" && p.want.Kind == "float" || d.kind == "collection" && p.want.Kind == "object")
 			if d.kind != "" && d.kind != p.want.Kind && !refines {
-				return answer{}, false
+				return admitted{}, false
 			}
 			d.kind = p.want.Kind
 			checkedType = true
@@ -868,12 +807,7 @@ func replayAlternativeForSubject(a *arena, owner *graph.Test, subject *graph.Val
 	}
 	if len(d.checks) == 0 || d.kind == "" {
 		// Unresolved type or no lowered constraints: withhold rather than guessing.
-		return answer{}, false
+		return admitted{}, false
 	}
-	for _, cand := range boundedCandidatesForKind(d.kind, d.checks) {
-		if d.replay(cand) == query.True {
-			return cand, true
-		}
-	}
-	return answer{}, false
+	return d.admitDistinct()
 }

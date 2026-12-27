@@ -170,7 +170,7 @@ func (c checkout) workingFile(rel string) ([]byte, error) {
 // when rev is empty. A committed snapshot never reads the index or the
 // working tree, so local edits and unmerged entries cannot affect it. Paths
 // are repository-relative and select from the working tree only.
-func snapshotOf(rev string, paths []string, workers int, conventions *frameworks.Set, reuse *snapshot) (*snapshot, error) {
+func snapshotOf(rev string, paths []string, workers int, conventions *frameworks.Set, reuse *snapshot, storage *syntax.Storage) (*snapshot, error) {
 	if workers < 0 || workers > 6 {
 		return nil, fmt.Errorf("invalid worker count %d (expected 0 to 6)", workers)
 	}
@@ -199,7 +199,7 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 	} else {
 		named = newSelection(paths)
 	}
-	named.set = conventions
+	named.set, named.storage = conventions, storage
 	s.named = named
 	type file struct {
 		path, oid     string
@@ -271,7 +271,7 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 			s.warnings = append(s.warnings, warning)
 		}
 	}
-	files := index.New(tracked, conventions)
+	files := index.NewWithStorage(tracked, conventions, storage)
 	if workers == 0 {
 		workers = min(6, runtime.GOMAXPROCS(0))
 	}
@@ -296,15 +296,20 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 			first, refusal = i, e
 		}
 	}
+	stoppedBy := func() error {
+		mu.Lock()
+		defer mu.Unlock()
+		return refusal
+	}
 	send := func(j job) error {
 		select {
 		case <-stopped:
-			return syntax.ErrArrayLimit
+			return stoppedBy()
 		default:
 		}
 		select {
 		case <-stopped:
-			return syntax.ErrArrayLimit
+			return stoppedBy()
 		case jobs <- j:
 			return nil
 		}
@@ -329,7 +334,7 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 						e = files.Add(f.path, j.b)
 					}
 				}
-				if errors.Is(e, syntax.ErrArrayLimit) {
+				if syntax.Refused(e) {
 					refuse(j.i, e)
 					return
 				}
@@ -527,7 +532,7 @@ func (s *snapshot) mayHoldTests(old *snapshot) ([]Unanalyzed, error) {
 		c := s.code[path]
 		if !c.Known && s.selected[path] {
 			if s.unread[path] != "" {
-				possible, err := mayHoldTestsInBlob(s.root, path, s.indexOIDs[path])
+				possible, err := s.named.mayHoldTestsInBlob(s.root, path, s.indexOIDs[path])
 				if err != nil {
 					return nil, err
 				}

@@ -172,9 +172,11 @@ func (t *trial) run() {
 	t.annotations()
 	t.gate()
 	if n := len(t.Scopes); n > 0 && t.Scopes[n-1].Node.Kind() == syntax.Class {
-		t.self = t.made(t.Scopes[n-1].Node, "id")
+		class := t.Scopes[n-1].Node
+		// This instance has no source expression. Member titles would copy the entire class body.
+		t.self = t.keep(&graph.Value{Span: t.span(class), Kind: "id", Raw: "<" + class.Name() + " instance>"})
 		t.self.AlwaysTruthy = t.objectAlwaysTruthy()
-		id := resolve.Identity{Outcome: resolve.Definite, Decl: t.Scopes[n-1].Node}
+		id := resolve.Identity{Outcome: resolve.Definite, Decl: class}
 		t.about[t.self] = about{instance: &id}
 	}
 	t.afterwards(func() { t.level(t.Before, t.After) })

@@ -1502,9 +1502,17 @@ def test_impure_collection_size_only():
 	// 1. Positive: straight-line pure_straight produces a validated T703 collection witness.
 	foundPure := false
 	for _, f := range byTest["test_pure_straight_size_only"] {
-		if f.Rule.ID == "T703" && f.Witness != nil && f.Witness.Validated && f.Witness.ValidatedValue == `["", ""]` {
-			foundPure = true
+		if f.Rule.ID != "T703" {
+			continue
 		}
+		var items []*int
+		if f.Witness == nil || !f.Witness.Validated || json.Unmarshal([]byte(f.Witness.ValidatedValue), &items) != nil || len(items) != 2 {
+			t.Fatalf("need a validated pair of numbers, got %+v", f.Witness)
+		}
+		if items[0] == nil || items[1] == nil || *items[0] == 1 && *items[1] == 2 {
+			t.Fatalf("expected two integers different from the observed pair, got %s", f.Witness.ValidatedValue)
+		}
+		foundPure = true
 	}
 	if !foundPure {
 		t.Fatalf("expected validated T703 collection witness on pure_straight, got %+v", byTest["test_pure_straight_size_only"])
