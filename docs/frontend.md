@@ -164,7 +164,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | **Expressions** | | |
 | `call` | callee?, type_arguments*, arguments*, block? | `form`: plain, construct, element, macro; `optional`, `closed`, `forwards` |
 | `argument` | value, pattern?, test? | `label`, `spread`: list, map |
-| `lambda` | name?, captures* (`entry` with `by`: reference, copy), parameters*, result?, body | `modifiers`, `value`: last, explicit; `returns`: self, enclosing; `others`: copy, reference; `own_self` |
+| `lambda` | name?, captures* (`entry` with `by`: reference, copy), parameters*, result?, body | `modifiers`, `value`: last, explicit; `returns`: self, enclosing; `others`: copy, reference; `own_self`, `parameters_only` |
 | `member` | object?, name | `static`, `optional`, `closed`, `callable` |
 | `index` | object, keys* | `optional`, `closed` |
 | `name` | | `callable`, `text`, `space`: value, type, macro, instance, global, keyword |
@@ -228,7 +228,11 @@ Kotlin and a Java interface. Only surfaces that have the word set it.
   every argument of the function around it, as Ruby's bare `super` does.
 - **A function used as a value is a `lambda`**, however it is written. `own_self`
   says that it has its own current object, as a JavaScript `function () {}` does, and
-  a `function` that is no method can have it too.
+  a `function` that is no method can have it too. With `parameters_only`, only
+  declared parameters can read arguments supplied to this call. JavaScript
+  arrows inherit the outer `arguments` binding. A hook with no parameters
+  and this property can run even when runners disagree on the supplied
+  parameter. Hook rows can supply inputs only through parameters.
   Its `name` is visible in its own body only. A `function` is a declaration or a
   member. With the modifier `generator`, or a `yield` in its own body, it is a
   generator. A constructor without a name of its own is named `<init>`. A

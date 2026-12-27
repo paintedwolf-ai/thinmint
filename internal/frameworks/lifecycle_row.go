@@ -173,6 +173,7 @@ func (r *LifecycleRow) validate(n *docload.Node) error {
 		{r.Registers == "" && r.Modifies == nil && r.Through == "" && r.Instance == "" && r.Asks == nil && r.Marks == nil, "a lifecycle row registers, modifies, provides or asks for something"},
 		{(r.By == "convention") != (r.Convention != nil), "by: convention needs a convention, and nothing else takes one"},
 		{r.Registers == "hook" && r.When == "" || r.When != "" && r.Registers != "hook" && !unasked, "a hook needs when, and only a provider that runs unasked has when: before"},
+		{r.Registers == "hook" && r.Through != "" && r.Through != "parameter", "hook inputs must pass through parameters"},
 		{r.Order != "" && r.Registers != "hook", "only a hook has an order"},
 		{r.RunsAt != "" && r.When != "around" && r.Registers != "provider", "runs_at belongs to a hook with when: around, or to a provider"},
 		{r.Modifiers != nil && r.By != "annotation" && r.By != "convention", "modifiers belong to a declaration, by: annotation or convention"},
