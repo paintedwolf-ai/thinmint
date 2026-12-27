@@ -34,7 +34,8 @@ type summary struct {
 	open      bool               // it makes a call that is not resolved
 	hides     bool               // it may change more than what is listed
 	deep      bool               // summarization reached maxDepth
-	thrown    []thrown
+	thrown    []thrown // identities needed when every path throws
+	evidence  *failureEvidence
 	relies    resolve.Assumptions
 }
 
@@ -154,7 +155,11 @@ func (b *summarizer) read() {
 		b.out.terminal = terminal && !b.out.defers
 	}
 	thrown, leaves := b.throwing(body)
-	b.out.thrown, b.out.never = thrown, leaves && ends(body)
+	b.out.never = leaves && ends(body)
+	if b.out.never {
+		b.out.thrown = thrown
+	}
+	b.out.evidence = failuresOf(thrown)
 	// What is written in a member or an item is noted with the value that has it.
 	for _, w := range b.Touches(b.fn).Writes {
 		if b.external(w.Scope) {
