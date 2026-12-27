@@ -58,9 +58,7 @@ func CheckCommandSurfaceParity(expected, specCmds, helpCmds []string) []string {
 	specSet := map[string]bool{}
 	for _, c := range specCmds {
 		specSet[c] = true
-		if removedCommands[c] {
-			errs = append(errs, fmt.Sprintf("removed command %q present in cli.Commands", c))
-		} else if !expSet[c] {
+		if !expSet[c] {
 			errs = append(errs, fmt.Sprintf("uncontracted command %q present in cli.Commands (not in ExpectedCommands)", c))
 		}
 	}
@@ -73,9 +71,7 @@ func CheckCommandSurfaceParity(expected, specCmds, helpCmds []string) []string {
 	helpSet := map[string]bool{}
 	for _, c := range helpCmds {
 		helpSet[c] = true
-		if removedCommands[c] {
-			errs = append(errs, fmt.Sprintf("removed command %q advertised in thinmint --help", c))
-		} else if !expSet[c] {
+		if !expSet[c] {
 			errs = append(errs, fmt.Sprintf("uncontracted command %q advertised in thinmint --help", c))
 		}
 	}

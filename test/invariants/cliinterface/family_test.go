@@ -88,10 +88,12 @@ func TestSeededIndependentCommandSurfaceInventory(t *testing.T) {
 		t.Fatalf("expected simultaneous deletion from spec and help to fail, got %v", errs)
 	}
 
-	// 4. Removed command (eval) reappearing fails.
-	removedSpec := append(append([]string{}, expected...), "eval")
-	if errs := cliinterface.CheckCommandSurfaceParity(expected, removedSpec, helpCmds); len(errs) == 0 {
-		t.Fatal("expected removed command eval to fail")
+	// 4. Reject an extra command on either surface alone.
+	if errs := cliinterface.CheckCommandSurfaceParity(expected, extraSpec, helpCmds); len(errs) == 0 {
+		t.Fatal("accepted an extra command in the spec")
+	}
+	if errs := cliinterface.CheckCommandSurfaceParity(expected, expected, extraHelp); len(errs) == 0 {
+		t.Fatal("accepted an extra command in help")
 	}
 
 	// 5. ExtractMainFlags catches non-String/Bool/Int FlagSet methods (Duration, Float64Var).
@@ -202,6 +204,11 @@ func TestSeededIndependentDocCLIParity(t *testing.T) {
 	docCLI := cliinterface.ExtractDocCLI(docs)
 	if errs := cliinterface.CheckDocCLIParity(baseSpec, docCLI); len(errs) != 0 {
 		t.Fatalf("expected matching README docs (with unrelated git flag) to pass, got %v", errs)
+	}
+
+	extraDocs := map[string]string{"README.md": docs["README.md"] + "Run `thinmint bench`.\n"}
+	if errs := cliinterface.CheckDocCLIParity(baseSpec, cliinterface.ExtractDocCLI(extraDocs)); len(errs) == 0 {
+		t.Fatal("accepted a documented command absent from the spec")
 	}
 
 	// Seeded violation 1: flag present in BOTH spec.go AND main.go (with valid usage)
