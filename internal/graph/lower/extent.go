@@ -10,6 +10,9 @@ import (
 // extent runs the subject of a check, and judges how it ends.
 func (r *reading) extent(s checks.Step, exposesResult bool, run func()) *graph.Value {
 	operands := r.operands(s.At, s.Operands)
+	if open(s) {
+		return r.openExtent(s, operands, run)
+	}
 	base := r.fork()
 	if s.Row.Effect == "protects" {
 		r.record(spanOf(s.At))
@@ -52,6 +55,25 @@ func (r *reading) extent(s checks.Step, exposesResult bool, run func()) *graph.V
 	c.Fatal = failing(s.Row)
 	r.record(c)
 	return nil
+}
+
+// An unsupported wrapper can retry or keep a failure inside its callback.
+// Neither the callback's exits nor its result settle the caller.
+func (r *reading) openExtent(s checks.Step, operands []*graph.Value, run func()) *graph.Value {
+	var callback *graph.Value
+	if s.Subject.Source.From != "block" {
+		callback = r.valueOf(s.Subject.Node)
+		for _, arg := range s.Subject.Applied {
+			r.valueOf(arg)
+		}
+	}
+	caller := r.now.uncertainContinuation()
+	base := r.fork()
+	r.now = r.now.uncertainContinuation()
+	r.sometimes(run)
+	r.now = r.join(base, caller, r.now)
+	r.result = r.opened(s, callback, operands)
+	return r.result
 }
 
 // answersFor says that a check asks how each call in a region ends: the region is

@@ -64,3 +64,49 @@ func TestGuard(t *testing.T) {
 		})
 	}
 }
+
+func TestWrapperContinuation(t *testing.T) {
+	for _, tc := range []struct {
+		name, action string
+		on, known    bool
+	}{
+		{"direct failure", "t.FailNow()", false, true},
+		{"caught panic", `assert.Panics(t, func() { panic("stop") })`, true, true},
+		{"retry", `first := true
+	assert.EventuallyWithT(t, func(c *assert.CollectT) {
+		if first {
+			first = false
+			assert.New(c).FailNow("not ready")
+		}
+	}, 1000000000, 10000000)`, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tests := lowerSource(t, map[string]string{
+				"retry_test.go": `package p
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+func TestRetry(t *testing.T) {
+	assert.True(t, true)
+	` + tc.action + `
+	assert.Equal(t, 1, 1)
+}`,
+			})
+			if len(tests) != 1 || len(tests[0].Checks) < 2 {
+				t.Fatalf("missing test or checks: %v", tests)
+			}
+			test := tests[0]
+			if on, known := test.OnModeledPath(test.Checks[0]); !on || !known {
+				t.Error("lost the earlier check")
+			}
+			last := test.Checks[len(test.Checks)-1]
+			if on, known := test.OnModeledPath(last); last.Kind != "equal" || on != tc.on || known != tc.known {
+				t.Errorf("final %s on path %t, known %t", last.Kind, on, known)
+			}
+			if early, known := test.AllPathsExitBefore(last); known != tc.known || early != (tc.known && !tc.on) {
+				t.Errorf("all paths exit early %t, known %t", early, known)
+			}
+		})
+	}
+}
