@@ -192,7 +192,6 @@ type memory struct {
 	globals    *frame
 	closures   []*closure
 	postponed  []*postponed
-	lazy       map[string]*lifecycle.Input // values that are made when they are first read
 	standing   standing
 	depends    map[*graph.Value]bool // values that depend on how the code before them ended
 	hooked     bool                  // the code of the test registered something for its end
@@ -241,7 +240,6 @@ func newMemory() *memory {
 	return &memory{
 		history: newHistory(), choices: numbers{},
 		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, storedBy: map[*graph.Value][]*graph.Value{}, stored: map[*graph.Value]bool{}, losses: map[*graph.Value]*slot{}, containers: map[*graph.Value][]*graph.Value{}, someOf: map[*graph.Value]*graph.Value{}, holders: map[*graph.Value][]holder{},
-		lazy:     map[string]*lifecycle.Input{},
 		standing: standing{in: map[*slot][]*double{}, promises: map[*graph.Value]verdict{}, loose: map[*graph.Value]bool{}},
 		globals:  &frame{},
 		wrote:    map[*summary]*writings{},

@@ -58,8 +58,13 @@ func (e *engine) assemble(f *found) *Test {
 	for _, p := range e.asked(t, f, reaching(scopes), in) {
 		hooks.around(p)
 	}
-	t.Inputs = append(in.fields(), in.lazy()...)
+	t.Inputs = in.fields()
 	for _, s := range scopes {
+		for _, d := range s.providers {
+			if d.unknownField("through") {
+				in.gap(d.decl, "how a provided value reaches the test is not known")
+			}
+		}
 		in.of(s.body, role{}, supplied) // a suite's own parameters have only rows
 	}
 	filled := in.filled(f, scopes)

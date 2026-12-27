@@ -81,7 +81,6 @@ type Input struct {
 	Supplier Supplier    // the framework provider requested by name
 	Filled   syntax.Node // the annotation that passes the value, if one does
 	Shared   bool
-	Eager    bool    // made before the test even if nothing reads it
 	Inputs   []Input // what the provider takes
 }
 
@@ -92,11 +91,9 @@ type Row struct {
 	Cells []Cell
 }
 
-// Cell gives one parameter or loop variable its value. Without a node the value
-// is a text cut from a table.
+// Cell gives one parameter or loop variable its value.
 type Cell struct {
 	Target, Value syntax.Node
-	Text          string
 }
 
 // Result says how the framework judges what the body returns.
