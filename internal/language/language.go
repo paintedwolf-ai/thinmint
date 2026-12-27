@@ -35,20 +35,15 @@ const (
 	Bindings   Choice = "bindings"
 	Constants  Choice = "constants"
 	Imports    Choice = "imports"
-	Bare       Choice = "bare"
-	Qualified  Choice = "qualified"
 	File       Choice = "file"
 	Package    Choice = "package"
 	Module     Choice = "module"
 	Type       Choice = "type"
 	Macro      Choice = "macro"
-	Instance   Choice = "instance"
 	Relative   Choice = "relative"
 	Directory  Choice = "directory"
 	Last       Choice = "last"
 	First      Choice = "first"
-	Error      Choice = "error"
-	Overloads  Choice = "overloads"
 	Yes        Choice = "yes"
 	No         Choice = "no"
 	Embedded   Choice = "embedded"
@@ -94,12 +89,11 @@ type ScopeRules struct {
 	ScopeClosure    Choice   `doc:"scope.closure,required" oneof:"shares reads"`
 	ScopeNested     Choice   `doc:"scope.nested,required" oneof:"shares reads none"`
 	ScopeHoists     Hoists   `doc:"scope.hoists,required"`
-	ScopeMembers    Choice   `doc:"scope.members,required" oneof:"bare qualified"`
 	ScopeFiles      Choice   `doc:"scope.files,required" oneof:"file package"`
-	ScopeSpaces     []Choice `doc:"scope.spaces,required" oneof:"function method type macro instance"`
-	ScopeDefaults   Choice   `doc:"scope.defaults,required" oneof:"around inside"`     // where the default and the type of a parameter are read
-	ScopeReceiver   Choice   `doc:"scope.receiver,required" oneof:"declares refers"`   // what a type argument of a receiver does
-	ScopeRedeclares Choice   `doc:"scope.redeclares,required" oneof:"reuses new none"` // a second declaration of a name in one scope
+	ScopeSpaces     []Choice `doc:"scope.spaces,required" oneof:"method type macro"`
+	ScopeDefaults   Choice   `doc:"scope.defaults,required" oneof:"around inside"`   // where the default and the type of a parameter are read
+	ScopeReceiver   Choice   `doc:"scope.receiver,required" oneof:"declares refers"` // what a type argument of a receiver does
+	ScopeRedeclares Choice   `doc:"scope.redeclares,required" oneof:"reuses new"`    // a second declaration of a name in one scope
 
 	ScopeTypes Choice `doc:"scope.types,required" oneof:"declaration value"` // what gives a variable that states no type its type
 
@@ -127,10 +121,10 @@ type Hoists struct {
 
 // ImportRules say what an import finds and binds.
 type ImportRules struct {
-	ImportPath     ImportPath     `doc:"import.path,required"`
-	ImportBinds    Choice         `doc:"import.binds,required" oneof:"last first none"`
-	ImportConflict ImportConflict `doc:"import.conflict,required"`
-	ImportImplicit Implicit       `doc:"import.implicit,required"`
+	ImportPath     ImportPath `doc:"import.path,required"`
+	ImportBinds    Choice     `doc:"import.binds,required" oneof:"last first none"`
+	ImportConflict Choice     `doc:"import.conflict,required" oneof:"error last"`
+	ImportImplicit Implicit   `doc:"import.implicit,required"`
 
 	ImportCalls   []string `doc:"import.calls,required"` // functions that load a file by a relative path
 	ImportAnchors Anchors  `doc:"import.anchors,required"`
@@ -214,14 +208,6 @@ func (p *ImportPath) TestOnly(file string) bool {
 type Library struct {
 	Version string   `doc:"version,required"` // of the language that the list is from
 	Modules []string `doc:"modules,required"`
-}
-
-// ImportConflict says what two wildcards that supply one name mean.
-type ImportConflict struct {
-	Value    Choice `doc:"value,required" oneof:"error overloads last"`
-	Function Choice `doc:"function,required" oneof:"error overloads last"`
-	Type     Choice `doc:"type,required" oneof:"error overloads last"`
-	Macro    Choice `doc:"macro,required" oneof:"error overloads last"`
 }
 
 // Implicit is what a file sees without writing an import. An ambient name is
