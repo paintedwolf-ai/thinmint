@@ -7,7 +7,7 @@ bind:
 - chain: playwright
 failure: throw
 names:
-  toPass: {effect: check, operands: [{limit: {argument: 0, member: timeout}}], use: holds_checks}
+  toPass: {effect: check, operands: [{limit: {argument: 0, member: timeout}}], use: holds_checks, open_completion: true}
   toBeAttached: {effect: check, kind: predicate, operands: [{limit: {argument: 0, member: timeout}}]}
   toBeChecked: {effect: check, kind: predicate, operands: [{limit: {argument: 0, member: timeout}}]}
   toBeDisabled: {effect: check, kind: predicate, operands: [{limit: {argument: 0, member: timeout}}]}

@@ -145,7 +145,7 @@ func (r *reading) step(s checks.Step) *graph.Value {
 		parent := s.At.Parent().Kind()
 		exposesResult := parent != syntax.Block && parent != syntax.Resource
 		v := r.extent(s, exposesResult, func() { r.result = r.subject(s.Subject) })
-		if !s.Row.Gathers && open(s) {
+		if !s.Row.OpenCompletion && open(s) {
 			return r.opened(s, r.result, nil)
 		}
 		return v

@@ -1199,12 +1199,12 @@ With a use other than `value`, the subject is a callable or a block and is
 lowered as a region of the test. An argument that is not a function in the
 source and does not resolve to one is an unknown over that region.
 
-With `use: holds_checks`, set `gathers: true` when the framework collects
-failures inside the callback. For example, Testify's `EventuallyWithT` gives
-each attempt a fresh `CollectT`. A nonfatal assertion on that handle records
-an error and lets the attempt continue. `FailNow` on the handle ends that
-attempt. A later attempt can still succeed. If time runs out, the outer
-assertion fails.
+With `use: holds_checks`, set `open_completion: true` when a callback's
+failure alone does not decide how the wrapper ends. Vitest's `vi.waitFor`
+can retry after a throw. Testify's `EventuallyWithT` gives each attempt a
+fresh `CollectT`. A nonfatal assertion on that handle records an error and
+lets the attempt continue. `FailNow` ends the attempt. A later attempt can
+still succeed.
 
 thinmint examines the callback once when it can resolve it. It marks the
 call's effects as uncertain because it does not model failure collection or

@@ -131,8 +131,8 @@ func (w *walker) prepared(n syntax.Node) func() {
 	if e, ok := w.asRow(n); ok && !unnamed(e, n) {
 		r := w.reading()
 		for _, s := range e.Steps {
-			if s.Row.Gathers {
-				r.prepareCollector(s)
+			if s.Row.OpenCompletion {
+				r.prepareCallback(s)
 				continue
 			}
 			r.valueOf(s.Subject.Node)
