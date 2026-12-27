@@ -468,3 +468,54 @@ func TestOpenRowAcknowledgements(t *testing.T) {
 		})
 	}
 }
+
+func TestSubtestSequenceRows(t *testing.T) {
+	const row = "struct{Title string}"
+	const one = `{Title:"one"}`
+	const dense = `{0:{},1:` + one + "}"
+	const sparse = `{1:` + one + "}"
+	files := func(table string, saved bool) map[string]string {
+		source := strings.Replace(collectionRowTest, "tc.title", "tc.Title", 1)
+		if !saved {
+			source = strings.Replace(source, "cases := %s\n\tfor _, tc := range cases", "for _, tc := range (%s)", 1)
+		}
+		if strings.HasPrefix(table, "cfg.") {
+			source = strings.Replace(source, "import (", "import (\"example.org/kit/cfg\"; ", 1)
+		}
+		return map[string]string{
+			"go.mod":       "module example.org/kit\n",
+			"cfg/types.go": "package cfg\ntype Row struct{Title string}\ntype Rows [2]Row\ntype Alias = Rows\n",
+			"rows_test.go": fmt.Sprintf(source, table) + "\nconst count = 2\n",
+		}
+	}
+	for _, tc := range []struct {
+		name, table string
+		rows        int
+	}{
+		{"dense", "cfg.Rows" + dense, 2},
+		{"bound", "[count]" + row + dense, 2},
+		{"map", "map[int]" + row + sparse, 1},
+		{"gap", "cfg.Rows" + sparse, 0},
+		{"tail", "cfg.Alias{" + one + "}", 0},
+		{"array", "[count]" + row + sparse, 0},
+		{"inferred", "[...]" + row + sparse, 0},
+		{"slice", "[]" + row + sparse, 0},
+		{"unknown", "cfg.Unavailable" + sparse, 0},
+		{"large", "[257]" + row + "{256:" + one + "}", 0},
+		{"overflow", "[]" + row + "{9223372036854775808:" + one + "}", 0},
+	} {
+		for _, saved := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/saved=%t", tc.name, saved), func(t *testing.T) {
+				r := newIdentityRepo(t, files(tc.table, saved)).scan(engine.Options{})
+				if len(r.Run.Errors) != 0 || r.Run.Checks != max(1, tc.rows) || len(findingIDs(r, "GCONST")) != r.Run.Checks || len(r.GateFindings(false)) != tc.rows {
+					t.Fatalf("checks=%d unresolved=%d findings=%v gates=%d errors=%v", r.Run.Checks, r.Run.Unresolved, findingIDs(r, "GCONST"), len(r.GateFindings(false)), r.Run.Errors)
+				}
+				for _, g := range r.Groups {
+					if g.Incomplete != (tc.rows == 0) {
+						t.Errorf("%s incomplete=%v", g.Test, g.Incomplete)
+					}
+				}
+			})
+		}
+	}
+}
