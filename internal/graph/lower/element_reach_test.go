@@ -21,6 +21,7 @@ func TestElementArgumentReach(t *testing.T) {
 		}{
 			{"<>{payload}</>", true},
 			{"<Panel>{payload}</Panel>", true},
+			{"payload.render()", true},
 			{"<>fixed</>", false},
 		} {
 			tree, err := syntax.Parse("render."+lang, &surf, []byte("function paint(payload) { consume("+tc.value+") }"))
