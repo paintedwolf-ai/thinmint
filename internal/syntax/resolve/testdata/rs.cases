@@ -721,3 +721,40 @@ fn main() {
     let a = 1;
     'a: loop { println!("{}", a); break 'a; } //? a
 }
+
+=== assertion macro in independent integration targets
+is: external std::assert_eq
+--- tests/check.rs
+#[test]
+fn check() { assert_eq!(1, 1); } //? assert_eq
+--- tests/other.rs
+macro_rules! assert_eq { ($a:expr, $b:expr) => { panic!() } }
+#[test]
+fn unrelated() { assert_eq!(1, 1); }
+
+=== assertion macro shadowed in the same module
+is: tests/check.rs:1 function
+--- tests/check.rs
+macro_rules! assert_eq { ($a:expr, $b:expr) => { panic!() } }
+#[test]
+fn check() { assert_eq!(1, 1); } //? assert_eq
+
+=== assertion macro shadowed above a child module
+none: the parent's textual macro may shadow the prelude
+--- tests/check.rs
+macro_rules! assert_eq { ($a:expr, $b:expr) => { panic!() } }
+mod nested;
+--- tests/nested.rs
+#[test]
+fn check() { assert_eq!(1, 1); } //? assert_eq
+
+=== assertion macro in a module shared by two targets
+none: the shared file sees a different macro in each target
+--- tests/first.rs
+macro_rules! assert_eq { ($a:expr, $b:expr) => { panic!() } }
+mod shared;
+--- tests/second.rs
+mod shared;
+--- tests/shared.rs
+#[test]
+fn check() { assert_eq!(1, 1); } //? assert_eq

@@ -143,7 +143,7 @@ listed in the order they are evaluated unless the text says otherwise.
 |---|---|---|
 | **Declarations** | | |
 | `module` | items* | `name`, where the source states one |
-| `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, wildcard, static; `reexport`, `everywhere` |
+| `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, wildcard, static; `space`: type; `reexport`, `everywhere` |
 | `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro; `own_self` |
 | `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, object, alias, namespace, extension; `modifiers`; `unscoped`, `copied`, `equal_members` |
 | `field` | annotations*, type?, value?, getter?, setter? | `name`, `modifiers`, `delegated` |
@@ -263,7 +263,9 @@ Kotlin and a Java interface. Only surfaces that have the word set it.
   keeps the exported name. `import a.b.C` is `whole` with the full path. A
   static import has the type as its path, and without names it means every
   static member. An entry has a `space` if the source says which names it means,
-  as `use function f` and `import type` do. With `reexport` the file also
+  as in `use function f`. With `space: type` on the whole import or one entry,
+  the affected names are available only as types, including through further
+  imports. They cannot establish a framework call. With `reexport` the file also
   exports the names, and without a path they are its own. `export default x` is
   a constant binding named `default`.
 - **A name declared elsewhere**, as in `declare const x`, is a binding whose value
@@ -805,9 +807,10 @@ its name, which is an assumption unless the file belongs to the same package.
 
 For a path without a dot, the nearest `tsconfig.json` or `jsconfig.json` above the
 importing file says which files its `paths` and `baseUrl` name, with what it takes from
-the files it `extends`. Such a path is unknown if none of these files exists, or if
-only another configuration of the tree says something of it. The `main` of a
-`package.json` is the file that its directory stands for.
+the files it `extends`. The path is unknown if this inheritance is cyclic,
+if only another configuration in the tree maps it, or if an explicit mapping
+points to a missing file. The `main` of a `package.json` is the file its
+directory stands for.
 
 A `replace` in a `go.mod` holds for the files below it. A local replacement
 resolves to its directory in the tree. A replacement outside the tree makes the
