@@ -275,3 +275,62 @@ func (p *priorEvidence) pair(old, current *snapshot, from, path string, tests []
 	}
 	return nil
 }
+
+// localTables groups complete registrations at unique sites in identical
+// source. Even an unmodified file can draw different rows from another file.
+func (s *snapshot) localTables(path string, tests []*graph.Test) map[syntax.Span][]*graph.Test {
+	counts := map[syntax.Span]int{}
+	for _, reg := range s.code[path].Registrations {
+		site := reg.Declaration.Span()
+		_, repeated := counts[site]
+		counts[site] = 0
+		if repeated || reg.RowsUnknown || reg.Declaration.Tree().Path() != path {
+			continue
+		}
+		outside := func(n syntax.Node) bool { return !n.Valid() || n.Tree() != reg.Declaration.Tree() }
+		if !slices.ContainsFunc(reg.Rows, func(row lifecycle.Row) bool {
+			return outside(row.At) || slices.ContainsFunc(row.Cells, func(c lifecycle.Cell) bool { return outside(c.Value) })
+		}) {
+			counts[site] = len(reg.Rows)
+		}
+	}
+	rows := map[syntax.Span][]*graph.Test{}
+	for _, t := range tests {
+		site := registrationSite(t)
+		if t.RowKind != graph.IndexedRow || t.Unread() {
+			delete(counts, site)
+		} else if counts[site] > 0 {
+			rows[site] = append(rows[site], t)
+		}
+	}
+	for site, group := range rows {
+		if len(group) != counts[site] {
+			delete(rows, site)
+		}
+	}
+	return rows
+}
+
+// An unchanged inventory can be omitted as a whole without identifying
+// any row. Never transfer a base result or compare a subset this way.
+func (p priorEvidence) unchangedTables(old, current *snapshot, tests []*graph.Test) map[syntax.Span]bool {
+	if old == nil || p.uncertain || len(p.tests) == 0 || len(tests) == len(p.paired) || !slices.ContainsFunc(tests, func(t *graph.Test) bool {
+		return t.RowKind == graph.IndexedRow && p.paired[t] == nil
+	}) {
+		return nil
+	}
+	path := tests[0].Path
+	if p.tests[0].Path != path || old.files[path] != current.files[path] || current.sourceLoss(path) {
+		return nil
+	}
+	before := old.localTables(path, p.tests)
+	out := map[syntax.Span]bool{}
+	for site, rows := range current.localTables(path, tests) {
+		if !slices.ContainsFunc(rows, func(t *graph.Test) bool { return p.paired[t] != nil }) {
+			out[site] = slices.EqualFunc(before[site], rows, func(a, b *graph.Test) bool {
+				return a.DeclarationHash == b.DeclarationHash && graph.SameFacts(a, b)
+			})
+		}
+	}
+	return out
+}

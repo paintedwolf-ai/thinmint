@@ -868,8 +868,10 @@ func TestRows(t *testing.T) {
 		{"array", array, array, 0},
 		{"insert", table, insert, 1},
 		{"named map values", named, named, 0},
-		{"computed key", dynamic, dynamic, 2},
-		{"computed value", computed, computed, 2},
+		{"unchanged computed key", dynamic, dynamic, 0},
+		{"unchanged computed value", computed, computed, 0},
+		{"computed key", dynamic, strings.Replace(dynamic, `+"a"`, `+"c"`, 1), 2},
+		{"computed value", computed, strings.Replace(computed, `+ "a"`, `+ "c"`, 1), 2},
 		{"before edit", table, "/* before */ " + table, 0},
 		{"after edit", table, table + " /* after */", 0},
 		{"other keys", keyed, strings.NewReplacer(`"a":`, `"c":`, `"b":`, `"d":`).Replace(keyed), 2},
@@ -878,6 +880,7 @@ func TestRows(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := newIdentityRepo(t, map[string]string{file: fmt.Sprintf(template, tc.before), "p.go": "package p"})
+			prior := findingIDs(repo.scan(engine.Options{}), "GCONST")
 			repo.replace(map[string]string{file: fmt.Sprintf(template, tc.after), "p.go": "package p\n"})
 			count := 2
 			if tc.after == insert {
@@ -887,8 +890,8 @@ func TestRows(t *testing.T) {
 				t.Fatalf("missing row findings: %v", full.Groups)
 			}
 			for _, direct := range []bool{false, true} {
-				r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
-				if len(r.GateFindings(true)) != 0 {
+				r := repo.scan(engine.Options{Base: "HEAD", Direct: direct, BaseAcknowledgements: acknowledge(prior)})
+				if len(r.GateFindings(true)) != 0 || len(r.Acknowledged) != 0 {
 					t.Fatal("unproved new finding")
 				}
 				if tc.ambiguous == 0 || direct && tc.before == tc.after {
@@ -901,6 +904,9 @@ func TestRows(t *testing.T) {
 				for _, g := range r.Groups {
 					if g.AmbiguousBase {
 						open++
+						if len(g.Findings) != 1 || !g.Findings[0].BaseUnknown {
+							t.Fatal("a row without an identity received a base verdict")
+						}
 						if tc.after == insert && !strings.HasSuffix(g.Test, "[0]") {
 							t.Errorf("a retained row lost its origin: %s", g.Test)
 						}
@@ -1020,6 +1026,58 @@ func TestX(t *testing.T) { assert.True(t,true) }
 				}
 				if !slices.Equal(changes, want) || gate != (tc.change == "added") || warned(r, b) != (tc.change == "ambiguous") {
 					t.Errorf("direct=%t %s changes %v, gate=%t, warnings=%v", direct, b, changes, gate, r.Run.Warnings)
+				}
+			}
+		})
+	}
+}
+
+func TestAffectedTable(t *testing.T) {
+	const cases = `import pytest
+from lib import helper
+
+prefix = "one"
+@pytest.mark.parametrize("run,entry", [(False,[prefix]), (True,[prefix])])
+def test_rows(run,entry):
+    if run:
+        assert helper(1) == 1
+    assert True
+`
+	const same = "def helper(x): return x\n"
+	files := func(body, helper string) map[string]string {
+		return map[string]string{"test_cases.py": body, "lib.py": helper}
+	}
+	for _, tc := range []struct {
+		name, body, helper string
+		affected           bool
+	}{
+		{"unchanged", cases, same + "\n", false},
+		{"provider", strings.Replace(cases, "one", "two", 1), same, true},
+		{"one dependency", cases, "def helper(x): return x+1\n", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newIdentityRepo(t, files(cases, same))
+			ids := findingIDs(repo.scan(engine.Options{}), "GCONST")
+			if len(ids) != 2 {
+				t.Fatalf("expected two findings, got %v", ids)
+			}
+			repo.replace(files(tc.body, tc.helper))
+			r := repo.scan(engine.Options{Base: "HEAD", BaseAcknowledgements: acknowledge(ids)})
+			if len(r.Acknowledged) != 0 || len(r.GateFindings(true)) != 0 {
+				t.Fatal("transferred a finding across an unidentified row")
+			}
+			if !tc.affected {
+				if len(r.Groups) != 0 || len(r.Run.Warnings) != 0 {
+					t.Fatalf("unchanged table selected: %v %v", r.Groups, r.Run.Warnings)
+				}
+				return
+			}
+			if len(r.Groups) != 2 {
+				t.Fatalf("expected the whole table, got %v", r.Groups)
+			}
+			for _, g := range r.Groups {
+				if !g.AmbiguousBase || len(g.Findings) != 1 || !g.Findings[0].BaseUnknown {
+					t.Fatalf("transferred base verdict: %+v", g)
 				}
 			}
 		})

@@ -144,7 +144,10 @@ by complete scalar inputs, including the numeric category. Row positions
 and formatted calls do not prove a match. A single local collection literal can
 also match when its entire entry (including a map key), enclosing type
 and registration match uniquely on both sides. Computed values, imported collections and incomplete tables
-can leave a comparison open. Rows at a shared line produce one warning
+can leave a comparison open. In unchanged source, a complete local table with
+no paired rows can drop out of changed selection if its entire sequence of
+facts is identical. This does not identify any row or transfer a base result.
+Rows at a shared line produce one warning
 there while retaining their separate judgments.
 
 [Parse loss](diagnostics.md) on either side prevents pairing. Simple line shifts and edits confined to siblings usually drop out. Nested tests can share setup, and editing a nested test can change its enclosing declaration. Added or ambiguous tests cannot establish weakening. Deleted tests have no current declaration.
