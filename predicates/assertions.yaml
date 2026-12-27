@@ -49,7 +49,12 @@ predicates:
   params: [{c: Check}]
   where:
     all:
-    - fact: [check_operator, c, equal]
+    - any:
+      - fact: [check_operator, c, equal]
+      # SameValue can prove identity without making it ordinary equality.
+      - all:
+        - fact: [check_operator, c, identity]
+        - fact: [check_variant, c, always_true]
     - fact: [literal, c.subject]
     - fact: [literal, c.expected]
     - fact: [direct_operands, c]

@@ -19,6 +19,7 @@ type double struct {
 	value  *graph.Value     // what stands there
 	first  *graph.Value     // what stood there when it was made
 	before *slot            // pending restoration on each path
+	owner  *graph.Value     // object whose member was replaced, including a module namespace
 	by     *graph.Value     // the object it was made through, which can end it
 	during string
 	away   string    // the full name of what it replaces, if that is outside the project
@@ -153,6 +154,7 @@ func (r doubles) replaces(s checks.Step, by *graph.Value, operands []*graph.Valu
 	v := r.effect(s, nil, operands)
 	v.Origin.Total, v.Origin.Replacement = true, &graph.Replacement{}
 	d := &double{made: v.Origin, at: at, value: v, first: original, by: by, during: s.Row.During}
+	d.owner = r.valueOf(s.Replaces.Object)
 	if id.Outcome == resolve.External {
 		d.away = id.FullName()
 	}
