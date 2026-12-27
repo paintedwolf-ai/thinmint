@@ -4,8 +4,10 @@ pairs:
   rule: runs
   positive:
     expect: [clear]
+    waits: "a bracket lookup of the skip modifier on the suite registrar"
   control:
     expect: [match]
+    waits: "a bracket lookup of the focus modifier on the suite registrar"
   unknown:
     expect: [unknown]
 -- js/positive/a.test.js --
