@@ -6,6 +6,7 @@ pairs:
     expect: [match]
   control:
     expect: [clear]
+    waits: "coercion from numeric text before negating loose equality"
   unknown:
     expect: [unknown]
 -- js/positive/x.test.js --

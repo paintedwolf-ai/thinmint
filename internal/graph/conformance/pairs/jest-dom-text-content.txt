@@ -4,6 +4,7 @@ pairs:
   rule: accepts_first
   positive:
     expect: [match]
+    waits: "relating a textContent read to the matcher’s whitespace normalization"
   control:
     expect: [clear]
   unknown:
