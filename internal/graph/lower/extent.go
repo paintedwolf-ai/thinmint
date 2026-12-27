@@ -7,12 +7,39 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
+// Prepare a collector's arguments where the call is written, even when
+// invocation is deferred. A factory precedes any later timeout expression.
+func (r *reading) prepareCollector(s checks.Step) {
+	if s.Subject.Source.From == "block" {
+		return
+	}
+	if s.Subject.Source.From == "receiver" {
+		r.valueOf(s.Subject.Node)
+	}
+	// A matcher or call description is not an argument to execute.
+	values := map[syntax.Node]bool{s.Subject.Node: true}
+	for _, arg := range s.Subject.Applied {
+		values[arg] = true
+	}
+	for _, o := range s.Operands {
+		if o.Matcher == nil && !o.Row.Pattern && o.Role != frameworks.AsCall && o.Role != frameworks.AsHandler {
+			values[o.Node] = true
+		}
+	}
+	for _, a := range s.At.All(syntax.PartArguments) {
+		if v := a.One(syntax.PartValue); values[v] {
+			r.valueOf(v)
+		}
+	}
+}
+
 // extent runs the subject of a check, and judges how it ends.
 func (r *reading) extent(s checks.Step, exposesResult bool, run func()) *graph.Value {
-	operands := r.operands(s.At, s.Operands)
-	if open(s) {
-		return r.openExtent(s, operands, run)
+	if s.Row.Gathers {
+		r.prepareCollector(s)
+		return r.collector(s, r.operands(s.At, s.Operands), run)
 	}
+	operands := r.operands(s.At, s.Operands)
 	base := r.fork()
 	if s.Row.Effect == "protects" {
 		r.record(spanOf(s.At))
@@ -59,14 +86,8 @@ func (r *reading) extent(s checks.Step, exposesResult bool, run func()) *graph.V
 
 // An unsupported wrapper can retry or keep a failure inside its callback.
 // Neither the callback's exits nor its result settle the caller.
-func (r *reading) openExtent(s checks.Step, operands []*graph.Value, run func()) *graph.Value {
-	var callback *graph.Value
-	if s.Subject.Source.From != "block" {
-		callback = r.valueOf(s.Subject.Node)
-		for _, arg := range s.Subject.Applied {
-			r.valueOf(arg)
-		}
-	}
+func (r *reading) collector(s checks.Step, operands []*graph.Value, run func()) *graph.Value {
+	callback := r.values[s.Subject.Node]
 	caller := r.now.uncertainContinuation()
 	base := r.fork()
 	r.now = r.now.uncertainContinuation()

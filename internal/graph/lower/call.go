@@ -131,6 +131,10 @@ func (w *walker) prepared(n syntax.Node) func() {
 	if e, ok := w.asRow(n); ok && !unnamed(e, n) {
 		r := w.reading()
 		for _, s := range e.Steps {
+			if s.Row.Gathers {
+				r.prepareCollector(s)
+				continue
+			}
 			r.valueOf(s.Subject.Node)
 			for _, o := range s.Operands {
 				r.valueOf(o.Node)
