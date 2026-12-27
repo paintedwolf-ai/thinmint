@@ -4,18 +4,21 @@ pairs:
   rule: T624
   positive:
     expect: [match]
+    waits: "proving successful completion after the assertion throws"
   control:
     expect: [clear]
+    waits: "following the caught error to the Jest completion parameter"
   unknown:
     expect: [unknown]
 -- js/positive/a.test.js --
+import { test, expect } from '@jest/globals';
 import { compute } from './prod';
-test('a', (done) => {
+test('a', (complete) => {
   try {
-    expect(compute(1)).toBe(2);
-    done();
+    expect(compute(2)).toBe(2);
+    complete();
   } catch (e) {
-    done();
+    complete();
   }
 });
 -- js/positive/prod.js --
@@ -23,13 +26,14 @@ export function compute(x) {
   return x + 1;
 }
 -- js/control/a.test.js --
+import { test, expect } from '@jest/globals';
 import { compute } from './prod';
-test('a', (done) => {
+test('a', (complete) => {
   try {
-    expect(compute(1)).toBe(2);
-    done();
+    expect(compute(2)).toBe(2);
+    complete();
   } catch (e) {
-    done(e);
+    complete(e);
   }
 });
 -- js/control/prod.js --
@@ -37,14 +41,15 @@ export function compute(x) {
   return x + 1;
 }
 -- js/unknown/a.test.js --
+import { test, expect } from '@jest/globals';
 import { compute } from './prod';
 import { finish } from 'vendorlib';
-test('a', (done) => {
+test('a', (complete) => {
   try {
-    expect(compute(1)).toBe(2);
-    done();
+    expect(compute(2)).toBe(2);
+    complete();
   } catch (e) {
-    finish(done);
+    finish(complete);
   }
 });
 -- js/unknown/prod.js --
