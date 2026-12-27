@@ -94,8 +94,9 @@ func (f *file) declares(n syntax.Node) *decl {
 	}
 	for at := n.Parent(); at.Valid(); at = at.Parent() {
 		if s := f.scopes[at]; s != nil {
-			if i := slices.IndexFunc(s.names[n.Name()], made); i >= 0 {
-				return s.names[n.Name()][i]
+			ds := s.named(n.Name())
+			if i := slices.IndexFunc(ds, made); i >= 0 {
+				return ds[i]
 			}
 		}
 	}

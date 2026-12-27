@@ -196,7 +196,7 @@ func (c *climb) visible(s syntax.Node, part syntax.Part) sight {
 	}
 	var seen, later []*decl
 	early, inDefault := false, c.inDefault(s)
-	for _, d := range own.names[c.name] {
+	for _, d := range own.named(c.name) {
 		if d.from == c.at || !c.file.holds(d, c.role) || c.covered(s, d) || part == syntax.PartOver && d.from == s || inDefault && !d.header {
 			continue
 		}

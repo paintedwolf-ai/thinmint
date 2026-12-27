@@ -52,7 +52,7 @@ func (f *file) exporting() bool {
 // top lists what a file declares at its top for a name.
 func (f *file) top(name string) []*decl {
 	if own := f.scopes[f.root]; own != nil {
-		return own.names[name]
+		return own.named(name)
 	}
 	return nil
 }
@@ -95,8 +95,7 @@ func (f *file) assigns() {
 	add := func(d *decl, name string) *decl {
 		one := d.at(f.root)
 		one.kind, one.name = constant, name
-		names := f.scope(f.root).names
-		names[name] = append(names[name], one)
+		f.scope(f.root).insert(one)
 		return one
 	}
 	for name, ds := range f.members {
