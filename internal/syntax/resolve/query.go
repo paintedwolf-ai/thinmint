@@ -156,9 +156,6 @@ func (q *query) bare(f *file, n syntax.Node) Identity {
 	if d := f.said[n]; d != nil {
 		return q.declared(f, d)
 	}
-	if n.Attr(syntax.AttrSpace) == "global" {
-		return q.global(n.Name())
-	}
 	if imp, key := f.importAround(n); imp.Valid() {
 		return q.inImport(f, imp, key, n)
 	}
@@ -177,14 +174,6 @@ func (q *query) bare(f *file, n syntax.Node) Identity {
 		return q.crate(f, []string{n.Name()}, n)
 	}
 	return id
-}
-
-func (p *Program) global(name string) Identity {
-	ds := p.globals[name]
-	if len(ds) == 0 {
-		return unknown("nothing in the tree sets this global variable")
-	}
-	return Identity{Outcome: Definite, Decl: ds[0].node, Binding: Binding{Scope: p.order[0].root, Name: name}}
 }
 
 // enclosingClass is the class whose members the code around a node belongs to.
