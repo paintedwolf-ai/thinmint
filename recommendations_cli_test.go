@@ -229,7 +229,7 @@ func TestSARIFLevelsSuppressionsAndMarkdownParts(t *testing.T) {
 	}
 
 	var mdBuf bytes.Buffer
-	if err := writeMarkdown(&mdBuf, rep, map[string]bool{"fid-1": true}, nil, true); err != nil {
+	if err := writeMarkdown(&mdBuf, rep, map[string]bool{"fid-1": true}, rep.GateFindings(true), true); err != nil {
 		t.Fatal(err)
 	}
 	md := mdBuf.String()

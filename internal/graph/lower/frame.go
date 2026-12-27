@@ -203,7 +203,6 @@ func (c call) enter(fn *closure) *graph.Value {
 		return c.unresolved(reason)
 	}
 	fn.called = true
-	c.depends(fn.node)
 	c.frames++
 	var v *graph.Value
 	run := func() {

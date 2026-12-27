@@ -23,25 +23,25 @@ type Test struct {
 	Framework       string
 	ReasonSites     map[string]Span
 	Span
-	Name, Lang            string
-	Container             []string
-	Skipped               bool
-	MaySkip               bool // some path skips it, or may
-	Unknowns              []*Unknown
-	Assumed               []Assumption
-	Reasons, Dependencies []string
-	Checks                []*Check
-	Elsewhere             []*Check // of a result of this test, in its parent or in a subtest
-	Values                []*Value
-	Operations            []*Operation
-	Loops                 []*Loop
-	Paths                 []*Path
-	Regions               []*Region
-	Exits                 []*Exit
-	Parameters            []*Value
-	Cost                  Cost
-	checkOrder            map[*Check]int
-	compileChecks         map[Span]struct{}
+	Name, Lang    string
+	Container     []string
+	Skipped       bool
+	MaySkip       bool // some path skips it, or may
+	Unknowns      []*Unknown
+	Assumed       []Assumption
+	Reasons       []string
+	Checks        []*Check
+	Elsewhere     []*Check // of a result of this test, in its parent or in a subtest
+	Values        []*Value
+	Operations    []*Operation
+	Loops         []*Loop
+	Paths         []*Path
+	Regions       []*Region
+	Exits         []*Exit
+	Parameters    []*Value
+	Cost          Cost
+	checkOrder    map[*Check]int
+	compileChecks map[Span]struct{}
 }
 
 // CompileCheck counts each source site once, even in a helper called repeatedly.
