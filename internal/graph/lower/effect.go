@@ -120,7 +120,7 @@ func (w *state) heldBy(v *graph.Value) []*graph.Value {
 
 // holds says that the arguments of a value are parts of it.
 func holds(v *graph.Value) bool {
-	return v.Kind == collectionKind || v.Kind == pairKind || v.Kind == spreadKind
+	return v.Kind == collectionKind || v.Kind == pairKind || v.Kind == spreadKind || v.Kind == elementKind
 }
 
 // escape notes that other code received a value and may run the functions in
