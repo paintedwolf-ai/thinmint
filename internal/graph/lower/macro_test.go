@@ -16,6 +16,8 @@ func TestMacroExpansionControlsEvaluation(t *testing.T) {
 		{"ordinary arguments", "fn discard(_: ()) {}", "discard(assert!(false))", 2, false, true},
 		{"local check", "macro_rules! verify { () => { assert!(false) }; }", "verify!()", 2, false, true},
 		{"local pass", "macro_rules! verify { () => { assert!(true) }; }", "verify!()", 2, true, true},
+		{"return", "macro_rules! early { () => { return }; }", "early!()", 1, false, false},
+		{"nested return", "macro_rules! early { () => { return }; } macro_rules! outer { () => { early!() }; }", "outer!()", 1, false, false},
 		{"shadow", "macro_rules! assert_eq { ($x:expr,$y:expr) => { () }; }", "assert_eq!(1, 2)", 1, true, true},
 		{"tokens may be discarded", "macro_rules! ignore { ($x:expr) => { () }; }", "ignore!(assert!(false))", 1, false, false},
 	} {
@@ -42,5 +44,36 @@ func TestExpansionMayWriteOrDiscardTokens(t *testing.T) {
 		if len(g.Checks) != 1 || len(g.Checks[0].Operands) == 0 || !g.Checks[0].Operands[0].Unknown {
 			t.Errorf("%s: expected an uncertain input after expansion, checks %v", body, g.Checks)
 		}
+	}
+}
+
+func TestMacroCanLeaveCaller(t *testing.T) {
+	for _, transfer := range []string{"break", "continue", "fallible()?"} {
+		g := branchTest(t, "rs", "tests/case.rs", "macro_rules! step { () => { "+transfer+" }; }\n"+
+			"fn fallible() -> Result<(), ()> { Err(()) }\n"+
+			"#[test] fn sample() -> Result<(), ()> { loop { step!(); assert!(true); break; } Ok(()) }")
+		if len(g.Checks) != 1 {
+			t.Fatalf("%s: missing assertion", transfer)
+		}
+		if on, known := g.OnModeledPath(g.Checks[0]); on || known {
+			t.Errorf("%s: assertion reached %t known %t", transfer, on, known)
+		}
+	}
+}
+
+func TestLocalExpansionCanWrite(t *testing.T) {
+	g := branchTest(t, "rs", "tests/case.rs", `#[test]
+fn sample() {
+    let mut value = 0;
+    macro_rules! change { () => { value = 1 }; }
+    change!();
+    assert_eq!(value, 0);
+    assert!(true);
+}`)
+	if len(g.Checks) != 2 {
+		t.Fatalf("checks %v", g.Checks)
+	}
+	if on, known := g.OnModeledPath(g.Checks[1]); on && known {
+		t.Error("a captured variable was assumed unchanged")
 	}
 }
