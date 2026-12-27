@@ -281,7 +281,7 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 		if o.Type != "" && !c.typed(o, f) {
 			continue
 		}
-		if o.Group != "" && slices.Contains([]frameworks.Role{frameworks.AsCount, frameworks.AsTolerance, frameworks.AsResult}, o.Role) {
+		if o.Group != "" && (o.Role == frameworks.AsCount || o.Role == frameworks.AsTolerance) {
 			c.given(s, o, f)
 			return
 		}
@@ -315,7 +315,7 @@ func (c *call) operand(s *Step, o frameworks.Operand) {
 				s.Gaps = append(s.Gaps, by.Gaps...)
 				s.rely(by.Assumed)
 			} else if o.Role == frameworks.AsCall && !o.Refers {
-				v.Arguments = c.described(s, &v, at)
+				v.Arguments = c.described(s, &v)
 			}
 			s.Operands = append(s.Operands, v)
 		}

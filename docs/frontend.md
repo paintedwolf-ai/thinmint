@@ -838,11 +838,8 @@ wildcard imports, implicit imports.
   module, as with `tests/mock.py`, `Placed` records that. `example.com/shop/testing`
   is never `testing`.
 
-**A name in the space `keyword`** is never looked up. **A `function` whose name
-resolves to a macro**, through a `#define` in the tree or a row bound by an include,
-is a call with a block, as it is to the preprocessor. This covers
-`END_NAMESPACE` on a line of its own before `TEST(a, b) {`. If the name could be
-either, the declaration is unknown. **A call with type arguments whose callee is a
+**A name in the space `keyword`** is never looked up.
+**A call with type arguments whose callee is a
 value** is a call of an element: Go's grammar reads `handlers[i](x)` as it reads
 `f[int](x)`.
 
@@ -880,7 +877,7 @@ follows:
 | an annotation that takes a function, or replaces the one it is on | `@wrap(f)` |
 | an attribute or child of an element | `<App onDone={f} />` |
 | a method reference | `Foo.bar` |
-| a string that names a declaration, only where a row says that the argument does (`refers: declaration`) | `@MethodSource("rows")`, `array_map('f', $xs)` |
+| a string that names a declaration, only where a row says that the argument does (`refers: declaration`) | `m.On("Save", x)` |
 
 If a step does not resolve, the list is not complete.
 
@@ -951,7 +948,6 @@ names:
 |---|---|
 | `import` | through an external module or type |
 | `ambient` | as a name the runner supplies without an import |
-| `extension` | as a member an imported module adds to other types |
 | `base` | as an inherited member of a class with this external base |
 | `provided` | as a member of a value the lifecycle supplies, such as Go's testing handle |
 | `chain` | as a link on the value another row yields |
@@ -987,7 +983,7 @@ that row, arguments included. If a name could belong to more than one table,
 each field on which the candidate rows agree holds, and each field on which they
 differ is unknown.
 
-A list under a name holds alternatives, such as the overloads of `assertEquals`.
+A list under a name holds alternatives, such as the forms of `toHaveProperty`.
 Each has `takes`: a `count` of arguments, `types` by position, and `block` for whether
 the call has a trailing block, which `count` leaves out. The types are
 `text`, `integer`, `real`, `bool`, `callable`, `pattern`, `class`, `object` for a value with
@@ -1048,21 +1044,11 @@ that assumption.
 `matches` stands in place of `is` and is a regular expression, in Go's syntax and not
 anchored, that a text must match. It is only for a rule that the runner documents, and
 the comment names the place. A text that is not constant leaves the fields unknown.
-`spelled: true` beside an argument says that a macro makes a text of what stands there.
-A name that is a macro in the tree is replaced first, as in
-`#define MAYBE_X DISABLED_X`. If it has several definitions, or one in an arm of an
-`#if`, the text is unknown. Without `spelled` a bare name is a variable. In a `call`
-operand it is so the member that is expected, with any arguments, as in
-`EXPECT_CALL(m, Save)`:
-
-```yaml
-- {at: {argument: 1, spelled: true}, matches: ^DISABLED_, then: {modifies: [skip]}}
-```
 
 A key, a list or a text that says nothing where it stands does not load.
 
-A constant in a table keeps its kind, so `true` is not the text `"true"`. A symbol in
-the source is written as text. The default of a tolerance is a number, written as text
+A constant in a table keeps its kind, so `true` is not the text `"true"`.
+The default of a tolerance is a number, written as text
 if it has a fraction.
 
 An argument that no operand, option or subject claims makes a check unknown. A
@@ -1079,9 +1065,9 @@ fields of the row, and they are independent of each other.
 
 | Form | Binding | Example |
 |---|---|---|
-| call | `import`, `ambient`, `base`, `provided` | `assertEquals(3, x)`, `EXPECT_EQ(x, 3)` |
-| chain | `chain`, `extension` | `expect(x).toBe(3)`, `x.ShouldBe(3)`, `x shouldBe 3` |
-| matcher | `matcher` | `assertThat(x, is(3))`, `expect(x).to eq(3)` |
+| call | `import`, `ambient`, `base`, `provided` | `self.assertEqual(3, x)`, `assert.Equal(t, 3, x)` |
+| chain | `chain` | `expect(x).toBe(3)` |
+| matcher | `matcher` | `must(x, m.eq(3))` |
 
 ### Kind
 
@@ -1103,7 +1089,7 @@ The kinds are closed. A check rejects every value its kind does not accept.
 | `prefix`, `suffix`, `pattern` | none | starts with, ends with or matches the text |
 | `type`, `variant` | none | has that type, or is that case of a union |
 | `predicate` | none | makes the predicate true |
-| `throws`, `ends_process` | none | fails, or ends the process, when run |
+| `throws` | none | fails when run |
 | `interaction` | none | received the described call |
 | `snapshot` | none | equals a value stored outside the test |
 | `unknown` | none | is not known. It is a check that can fail, and the table says no more. The reading gives the kind as unknown, not as a kind of its own. |
@@ -1174,9 +1160,7 @@ So `subject: [block, {argument: 1, applied: true}]` reads both
 the check calls the argument if it is a function and looks at what it returns, and at the
 argument itself if not. A comparison, a negation or a
 literal shows that it is a value. If its type is not known, it is a value on the
-[assumption](#assumptions) "no function is passed here". With `applied: written`
-the expression itself is the code that runs. An exit in
-it, such as a `return`, leaves the function around it.
+[assumption](#assumptions) "no function is passed here".
 
 `view` compares a projection of the subject for this check only: `message`,
 `size`, `type`, `text`, `status` or `file`. `hasMessage("x")` is an equality with
@@ -1190,8 +1174,7 @@ the checks after it, until a step with `joins` or one with a subject of its own.
 | `value` | The subject's value is compared. This is the default. |
 | `must_fail` | It is run and must fail. An operand or a snapshot can limit how. External snapshots still constrain the failure without the analyzer reading snapshot files. Negating this check rejects a matching failure and permits normal completion or an unrelated failure. `accepts_type: exact` takes no subtype of the failure. |
 | `must_not_fail` | It is run and any failure fails the check. |
-| `must_end` | It is run and must end the process. |
-| `must_have` | It is run and must have the named effect: `output`, `symbol`, `change`, `time`, `result` or `warning`. |
+| `must_have` | It is run and must have the named effect: `output`, `change`, `time`, `result` or `warning`. |
 | `holds_checks` | It is run and the checks inside count, each with its own meaning. With `gathers: true` a check that fails inside does not end the block. The call fails when the block ends, or when its resource is closed, if any check failed. Another failure still ends the block. If the resource is never closed, the checks inside are unknown. |
 
 With a use other than `value`, the subject is a callable or a block and is
@@ -1217,14 +1200,14 @@ are:
 
 | Source | Example |
 |---|---|
-| argument position or label | `assertEquals(3, x)`, `#expect(throws: E.self)` |
+| argument position or label | `self.assertEqual(3, x)`, `self.assertTrue(expr=x)` |
 | `argument: n` with `member: name` | the `skip` in `test("x", {skip: true}, f)` |
 | `rest: n` | every argument from position `n` |
 | `labeled` | every argument with a label that no other operand takes |
 | `assigned` | the value assigned to the member that the row names: the 3 in `m.return_value = 3`. The row means nothing where the member is only read. An assignment to several targets, or with an operator, gives no value. |
-| `type_argument: n` | `Assert.Throws<E>(...)`. If it is not written, the language infers it, and the check is unknown. |
-| `link: name` | the 10 in `be_within(1).of(10)` |
-| `value: v` | a constant that the name itself states: the `true` in `toBeTrue()`, the null in `assertNull(x)` |
+| `type_argument: n` | `the `T` in `assertType<T>(x)`. An inferred argument provides no written type. |
+| `link: name` | the 1 in `near(10).by(1)` |
+| `value: v` | a constant supplied by the row, such as the minimum count of 1 for `m.On("Save", x)` |
 
 - `type` limits an operand to arguments whose established type is `text`,
   one of the types that `takes` knows. Two operands may share a position if their
@@ -1246,21 +1229,17 @@ are:
 - A `limit` is a time limit or an interval, and says nothing of what is accepted.
 - `count` and `position` say how many calls, or which one, an `interaction` accepts.
   `counts` on a `count` is `exactly`, which is meant without it, `least` or `most`.
-  On a link, `{count: none, counts: unknown}` says that it changes the number in a way
-  that no row states, as gMock's `WillRepeatedly` does. Beside `once: true`, as for
-  `WillOnce`, the first such link leaves the usual number, and a second makes it unknown.
-  A number that the chain states takes the place of both, wherever it stands.
+  On a link, `{count: none, counts: unknown}` leaves the number unknown. With
+  `once: true`, the first such link preserves the usual count and a second makes
+  it unknown. An explicit count takes precedence anywhere in the chain.
   With `constrains: count`, `count` is the number of checks.
-- `group` on a `count` names the calls that give one, as in `Times(AtLeast(2))` or
-  `verify(m, times(2))`. Their rows are steps with a `count` and `counts`, and a range has
+- `group` on a `count` names the calls that give one, as in `times(least(2))`.
+  Their rows are steps with a `count` and `counts`, and a range has
   two of them. An argument that is a number is the count itself. Of any other argument
   without a row in the group the count is not known.
 - `group` on a `matcher` names the group of matchers that it can be. On `arguments` and on
   a `call` it says the same of each argument of the expected call. Those are also asked
   for matchers that take part in the language's equality, as with Python's `ANY`.
-- `group` on a `result` names the calls that give one, as in `WillOnce(Return(5))`. Their
-  rows are steps with `sets` and a `result`. Without a row, a function is what a call runs,
-  and anything else is unknown.
 - `others` on the `arguments` of an expected call, or on the `call` that holds them, says
   what a call with other arguments does. With `fail` it fails the check. With
   `expected` another expectation must accept the call. Otherwise it is ignored.
@@ -1271,7 +1250,7 @@ are:
   If the double leaves it open, a check that covers later calls is unknown.
 - With two operands `tolerance`, `combines` on the row is `max` or `sum`. Without it the
   limit is unknown, and so is that of a `tolerance` without a `unit`.
-- `group` on a `tolerance` names the calls that give one, as in `isCloseTo(3.0, within(0.1))`.
+- `group` on a `tolerance` names the calls that give one, as in `nearly(x, 3.0, offset(0.1))`.
   Their rows are steps with a `tolerance`.
 - `unit` on a `tolerance` is `absolute`, `relative`, `places` or `ulps`. `default` is
   the documented value when the argument is left out.
@@ -1288,15 +1267,12 @@ are:
   A value that holds a matcher of the group in any part, such as an entry of a
   collection or the start of a longer expression, leaves the check unknown.
   Otherwise it is a value on an [assumption](#assumptions).
-- An `operator` operand is a symbol, text or operator object that names one of
-  the tree's operators. `assert_operator x, :<, 3` is the check `x < 3`.
+- An `operator` operand is text or an operator object that names a tree operator.
 - `predicate` with `arguments` is the check that the call of the predicate with
-  those arguments is true. `EXPECT_PRED2(p, a, b)` checks `p(a, b)`.
+  those arguments is true.
 - A truth check whose subject is a comparison is the check that comparison
   states. This is lowering, not a shape.
-- A `call` operand describes a call that is not made: the link after
-  `verify(m)`, the lambda body in `Verify(x => x.Run(1))`, the second argument
-  of `EXPECT_CALL`. It must be a single `call` on the double, or a property of it that is
+- A `call` operand describes a call that is not made. It must be a single `call` on the double, or a property of it that is
   read, which has no arguments. It yields the double, the member name and the argument
   values, and never an operation. The check is an `interaction`. Any other expression
   there is unknown, and so is a call that has a row of its own.
@@ -1437,7 +1413,7 @@ with `end_function` in a helper, the test goes on.
 
 **`protects`** makes a call the same region as a `try`. The subject runs,
 `accepts` names the failure types, and an operand with the role `handler` is the
-handler. It covers `contextlib.suppress`, `runCatching`, `catch_unwind` and
+handler. It covers `contextlib.suppress`, `catch_unwind` and
 `promise.catch`.
 
 `result_type` on a row of any effect is the full name of the type that a call of
@@ -1445,10 +1421,6 @@ the name gives, for a function outside the tree: `s.T()` in a suite of testify g
 `testing.T`. It says nothing of the value. A table with `provided` must describe the
 type on every surface of the row. The resolver uses it, so a declaration in the tree
 always comes first, and an option cannot change it.
-
-**`calls_back`** says when a callee runs a function it is given: `once`, `each`
-for the elements of the subject, or `when` the operand with the role `condition`
-holds.
 
 **`receiver`** says what a block runs on: a type by its full name, or a place in the
 call, `receiver`, `{argument: 0}` or `{type_argument: 0}`. A bare name in the block is
@@ -1660,9 +1632,7 @@ name. `without` lists members that rule the declaration out, as `__init__` does 
 a pytest class. Such a row is bound by `ambient`, and it does not make the name one
 that code can use.
 
-`composed: true` on an annotation row says that it also works through another
-annotation that has it. If that one is declared outside the tree, its effect is
-unknown. `title` takes places, and each one present is a name of the test. Any
+`title` takes places, and each one present is a name of the test. Any
 other key that takes places uses the first one present, since one argument can
 be passed by position or by label. An argument of a registering call that no row reads
 changes nothing. That rests on the assumption that nothing chooses tests by it, which
@@ -1734,7 +1704,7 @@ with the same `when` and `each`, wherever they stand. Without it the order is un
 which matters only if the hooks touch the same state. Whether a hook skips the test follows from its body. The
 body of an `around` hook, and of a provider that also cleans up, is split where it runs
 the test. `runs_at` says where: at its `yield`, as in a fixture of pytest, or where it
-uses its only `parameter`, as in `TestMain` of Go. A provider
+uses its only `parameter`, as in Go's `TestMain`. A provider
 without such a place runs before the test.
 
 A constructor is a before-hook when the framework makes an instance for each
@@ -1744,9 +1714,9 @@ test. The table states this with `instance: test` or `instance: scope`.
 
 | `through` | A value reaches the test by | Example |
 |---|---|---|
-| `field` | a member that a hook, constructor or initializer sets | |
+| `field` | a member that a hook, constructor or initializer sets | initializers on class instances |
 | `parameter` | a parameter, matched by `name`, `type` or `position` | pytest, Go's handle |
-| `context` | an object that a hook fills and the body reads | AVA, Go fixtures |
+| `context` | the surrounding context supplies the value without filling a parameter | an explicit replacement in `unittest.mock.patch` |
 
 The value is what a provider returns or yields, what the hook assigns, or a
 `provided` value whose members have rows. If the name of the provided value has a row
@@ -1783,12 +1753,8 @@ simulated, so its content is unknown once any test or hook can change it.
 
 | Source | Example |
 |---|---|
-| `values` | literal lists, repeated annotations, a `with([...])` link |
+| `values` | literal lists passed to `test.each` |
 | `product` | several sources combined, as with stacked `parametrize` marks |
-| `text` | a table in a literal, with its `separator`: `@CsvSource`, `test.each` templates |
-| `member` | a function, field or property found by the name or identity in an operand |
-| `loop` | a loop over literal elements whose body registers one test |
-| `attached` | a separate declaration that names the suite, as `INSTANTIATE_TEST_SUITE_P` |
 | `generated` | values the framework creates for the test, as with Hypothesis |
 
 Each readable row counts as a separate test. Its name includes the row index,

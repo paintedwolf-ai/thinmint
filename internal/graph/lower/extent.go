@@ -102,8 +102,7 @@ func (r *reading) subject(s checks.Subject) *graph.Value {
 	return c.unresolved("unresolved call")
 }
 
-// protected runs what a row says is like a try: suppress, runCatching or the
-// catch of a promise.
+// protected runs what a row says is like a try: suppress or a promise catch.
 func (r *reading) protected(s checks.Step, base *env, out []leaving) *graph.Value {
 	result := r.temporary()
 	ended := []flow{r.now}

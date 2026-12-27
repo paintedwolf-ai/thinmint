@@ -242,9 +242,6 @@ func (w *walker) all(nodes []syntax.Node) []*graph.Value {
 // one value, so that two reads of it agree.
 func (w *walker) read(n syntax.Node) *graph.Value {
 	id := w.Identity(n)
-	if id.Outcome == resolve.Unknown && w.lazy[n.Name()] != nil {
-		return w.supply(n.Name())
-	}
 	if id.Binding == (resolve.Binding{}) {
 		kind := "id"
 		if w.isTypeIdentity(id) {
@@ -296,28 +293,6 @@ func (w *walker) fromModule(n syntax.Node, v *graph.Value) *graph.Value {
 	case id.Outcome == resolve.Definite:
 		v.OfProduction = w.production(id.Decl)
 	}
-	return v
-}
-
-// supply makes a lazy value when it is first read, and gives it again after.
-func (w *walker) supply(name string) *graph.Value {
-	in := w.lazy[name]
-	s := w.slotOf(resolve.Binding{Scope: in.Target, Name: name})
-	if v := w.now.env.get(s); v != nil {
-		return v
-	}
-	var v *graph.Value
-	switch p := in.Provider; {
-	case p.Valid() && (p.Kind() == syntax.Function || p.Kind() == syntax.Lambda):
-		v = call{walker: w, at: p}.enter(&closure{node: p, up: w.globals, self: w.frame.self})
-	case p.Valid():
-		v = w.eval(p)
-	}
-	if v == nil {
-		v = w.made(in.Target, "id")
-		v.Unknown = true
-	}
-	w.put(w.now.env, s, v)
 	return v
 }
 
