@@ -628,3 +628,20 @@ func TestReceiversOfKotlin(t *testing.T) {
 		t.Errorf("assertSoftly(x) { } runs on x, got %+v", r)
 	}
 }
+
+func TestHookProvisionAlternatives(t *testing.T) {
+	for _, mode := range []string{"parameter", "context", "field", "lazy"} {
+		s := set(t, "", `framework: a
+surfaces: [js]
+bind: [{import: m}]
+names:
+  setup:
+  - {takes: {count: [1]}, registers: hook, by: call, when: before, body: {argument: 0}}
+  - {takes: {count: [2]}, registers: hook, by: call, when: before, body: {argument: 0}, through: `+mode+`}
+`)
+		m, ok := s.Row("js", external("m", "setup"))
+		if !ok || m.ParameterHooks() != (mode == "parameter") {
+			t.Errorf("candidate supplying by %s, matched %t, only parameter inputs %t", mode, ok, m.ParameterHooks())
+		}
+	}
+}
