@@ -110,6 +110,19 @@ func outcome(r Result) Truth {
 	return False
 }
 
+func TestModuleNamesAcrossSources(t *testing.T) {
+	pred := Source{Name: "helpers.yaml", Data: []byte(predYAML), Bundled: true}
+	custom := rule("{call: [scope.some, block]}")
+	plan := build(t, pred, custom)
+	if outcome(plan.Eval("unit", graph(false, True), facts)) != True {
+		t.Fatal("rule did not resolve bundled predicate")
+	}
+	custom.Name = pred.Name
+	if _, err := Compile([]Source{pred, custom}, toy); err == nil || !strings.Contains(err.Error(), pred.Name) {
+		t.Fatalf("expected a conflict naming %q, got %v", pred.Name, err)
+	}
+}
+
 func TestModuleEquivalence(t *testing.T) {
 	y := rule("{call: [scope.some, block]}")
 	j := Source{Name: "unit.json", Data: []byte(`{"schema":"thinmint.rules/v1","rules":[{

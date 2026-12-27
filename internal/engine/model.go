@@ -269,7 +269,9 @@ func (a *arena) wrap(x any) *node {
 			}
 		}
 		n.Fields["constraints"] = links
-		if !v.ChecksClosed() {
+		checksOpen := !v.ChecksClosed()
+		wide := v.Widest() > graph.VariableExtent
+		if checksOpen {
 			incomplete(n, "constraints")
 		}
 		n.Fields["arguments"], n.Fields["results"] = a.callBindings(n, v)
@@ -279,17 +281,18 @@ func (a *arena) wrap(x any) *node {
 		n.Fields["unknowns"] = many(a, v.Unknowns)
 		// Hidden checks can exist only on values an unknown reaches.
 		switch {
-		case v.Widest() > graph.VariableExtent:
+		case wide:
 			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "loops", "regions", "exits", "paths")
-		case !v.ChecksClosed():
+		case checksOpen:
 			incomplete(n, "subjects", "checks")
 		}
 		// Regions and loops hide what their declaration hides.
 		for _, inner := range slices.Concat(n.Fields["regions"].([]*node), n.Fields["loops"].([]*node)) {
-			if v.Widest() > graph.VariableExtent {
+			l, loop := inner.Data.(*graph.Loop)
+			if !loop && wide {
 				incomplete(inner, "operations", "exits")
 			}
-			if l, ok := inner.Data.(*graph.Loop); !v.ChecksClosed() && !(ok && l.Closed && v.Widest() <= graph.VariableExtent) {
+			if checksOpen && (wide || !loop || !l.Closed) {
 				incomplete(inner, "checks")
 			}
 		}

@@ -137,3 +137,28 @@ func TestRecorder(t *testing.T) {
 		}
 	}
 }
+
+func TestEnclosingUncertaintyUsesDeclaredFields(t *testing.T) {
+	reg := Registry()
+	for _, hidden := range []bool{false, true} {
+		region, loop := &graph.Region{Kind: "body"}, &graph.Loop{Closed: true}
+		test := &graph.Test{Regions: []*graph.Region{region}, Loops: []*graph.Loop{loop}}
+		if hidden {
+			test.Unknowns = []*graph.Unknown{{Extent: graph.ConstructExtent}}
+		}
+		a := newArena()
+		a.wrap(test)
+		for _, n := range []*node{a.wrap(region), a.wrap(loop)} {
+			for field := range n.Incomplete {
+				if _, ok := reg.Fields[n.Type][field]; !ok {
+					t.Errorf("undeclared uncertainty on %s.%s", n.Type, field)
+				}
+			}
+			for field, typ := range reg.Fields[n.Type] {
+				if strings.HasPrefix(typ, "[]") && n.Incomplete[field] != hidden {
+					t.Errorf("%s.%s incomplete = %t, want %t", n.Type, field, n.Incomplete[field], hidden)
+				}
+			}
+		}
+	}
+}
