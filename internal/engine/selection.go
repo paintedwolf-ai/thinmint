@@ -92,7 +92,7 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) error {
 	for _, u := range possible {
 		switch {
 		case seen[u.Path]:
-		case old != nil || s.named.coverage[u.Path] != nil:
+		case old != nil || s.unread[u.Path] != "" || s.named.coverage[u.Path] != nil:
 			addUnanalyzed(u)
 		default:
 			run.PossibleTests = append(run.PossibleTests, u)
