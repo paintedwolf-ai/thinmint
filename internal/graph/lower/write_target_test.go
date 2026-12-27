@@ -3,6 +3,8 @@ package lower
 import (
 	"slices"
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
 func TestErasedWriteTargets(t *testing.T) {
@@ -45,6 +47,21 @@ it('update', () => {
 				}
 			})
 		}
+	}
+}
+
+func TestRuntimeConversionKeepsDistinctResult(t *testing.T) {
+	g := branchTest(t, "rs", "src/lib.rs", `#[test] fn convert() {
+    let n = 257u16;
+    let narrowed = n as u8;
+    assert_eq!(narrowed as u16, n);
+}`)
+	if len(g.Checks) != 1 || len(g.Checks[0].Operands) != 2 {
+		t.Fatalf("checks %v", g.Checks)
+	}
+	left, right := g.Checks[0].Operands[0], g.Checks[0].Operands[1]
+	if left == right || !graph.ValueDependsOn(left, right) {
+		t.Error("runtime conversion must produce a new value derived from the original")
 	}
 }
 

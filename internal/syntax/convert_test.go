@@ -286,3 +286,32 @@ func TestEmptyPlacesCount(t *testing.T) {
 		})
 	}
 }
+
+func TestIncompleteErasedReceivers(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		part  Part
+		child *Draft
+	}{
+		{"missing type", PartType, nil},
+		{"missing operand", PartValue, nil},
+		{"unread content", PartUnread, &Draft{Kind: Opaque}},
+		{"damaged type", PartType, &Draft{Kind: Opaque, Parts: map[Part][]*Draft{PartInside: {{Kind: Loss}}}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cast := &Draft{Kind: Conversion, Flags: []Flag{IsErased}, Attrs: map[Attr]string{AttrForm: "cast"},
+				Parts: map[Part][]*Draft{PartValue: {{Kind: Name}}, PartType: {{Kind: Name}}}}
+			delete(cast.Parts, tc.part)
+			if tc.child != nil {
+				cast.put(tc.part, []*Draft{tc.child})
+			}
+			normalize(cast)
+			if cast.Kind != Opaque || cast.Attrs[AttrReason] == "" {
+				t.Fatalf("incomplete receiver still usable: %v", cast)
+			}
+			if tc.child != nil && !slices.Contains(cast.Parts[PartInside], tc.child) {
+				t.Error("lost incomplete source")
+			}
+		})
+	}
+}
