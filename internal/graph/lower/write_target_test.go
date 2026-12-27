@@ -64,14 +64,14 @@ it('recover', () => {
 func TestUnsupportedWriteTargets(t *testing.T) {
 	for _, surface := range []string{"js", "ts", "tsx"} {
 		for _, tc := range []struct {
-			statement string
-			open      bool
+			statement     string
+			open, reached bool
 		}{
-			{"(x, y) = saved", true},
-			{"(f()) = saved", true},
-			{"(f()) += saved", true},
-			{"return; (x, y) = saved", false},
-			{"x = saved", false},
+			{"(x, y) = saved", true, false},
+			{"(f()) = saved", true, false},
+			{"(f()) += saved", true, false},
+			{"return; (x, y) = saved", false, false},
+			{"x = saved", false, true},
 		} {
 			t.Run(surface+"/"+tc.statement, func(t *testing.T) {
 				g := branchTest(t, surface, "unit.test."+surface, `import {it,expect} from 'vitest'
@@ -92,7 +92,14 @@ it("write",()=>{
 				if open != tc.open {
 					t.Errorf("unexpected target uncertainty %v", g.Unknowns)
 				}
-				if tc.statement == "x = saved" && (len(g.Checks) != 1 || len(g.Checks[0].Operands) != 2 || g.Checks[0].Operands[0] != g.Checks[0].Operands[1]) {
+				if len(g.Checks) != 1 {
+					t.Fatalf("checks %d", len(g.Checks))
+				}
+				check := g.Checks[0]
+				if on, known := g.OnModeledPath(check); known == tc.open || on != tc.reached {
+					t.Errorf("following check on path %t, known %t", on, known)
+				}
+				if tc.reached && (len(check.Operands) != 2 || check.Operands[0] != check.Operands[1]) {
 					t.Error("assignment lost the saved value")
 				}
 			})
