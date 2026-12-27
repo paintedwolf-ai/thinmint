@@ -74,14 +74,29 @@ func relocate(target, path string) string {
 	return strings.Join(parts, "#")
 }
 
+// Identical source can change which of two same-named calls registers a
+// test. Preserve its declaration site as well as the values of a table row.
+type candidateKey struct {
+	name       string
+	start, end int
+}
+
+func candidate(t *graph.Test, fixed bool) candidateKey {
+	k := candidateKey{name: pairKey(t)}
+	if fixed {
+		k.start, k.end = t.Start, t.End
+	}
+	return k
+}
+
 // pairTests matches declarations whose key is unique in both revisions, then
 // unchanged declarations that moved or gained a same-named sibling.
-func pairTests(before, after []*graph.Test) map[*graph.Test]*graph.Test {
+func pairTests(before, after []*graph.Test, fixed bool) map[*graph.Test]*graph.Test {
 	out := map[*graph.Test]*graph.Test{}
 	paired := map[*graph.Test]bool{}
-	match := func(key func(*graph.Test) string) {
-		unique := func(tests []*graph.Test) map[string]*graph.Test {
-			m := map[string]*graph.Test{}
+	match := func(key func(*graph.Test) candidateKey) {
+		unique := func(tests []*graph.Test) map[candidateKey]*graph.Test {
+			m := map[candidateKey]*graph.Test{}
 			for _, t := range tests {
 				if t.Unread() || paired[t] {
 					continue
@@ -105,8 +120,12 @@ func pairTests(before, after []*graph.Test) map[*graph.Test]*graph.Test {
 			paired[t], paired[prev] = true, true
 		}
 	}
-	match(pairKey)
-	match(func(t *graph.Test) string { return digest(t.Name, string(t.DeclarationHash[:])) })
+	match(func(t *graph.Test) candidateKey { return candidate(t, fixed) })
+	if !fixed {
+		match(func(t *graph.Test) candidateKey {
+			return candidateKey{name: digest(t.Name, string(t.DeclarationHash[:]))}
+		})
+	}
 	return out
 }
 
@@ -114,29 +133,11 @@ func registrationSite(t *graph.Test) syntax.Span {
 	return syntax.Span{Line: t.Line, Column: t.Column, Start: t.Start, End: t.End}
 }
 
-// Identical source can change which of two same-named calls registers a
-// test. Preserve declaration positions even when discovery order changes.
-func pairRegistered(before, after []*graph.Test) map[*graph.Test]*graph.Test {
-	type key struct {
-		site syntax.Span
-		name string
-	}
-	base := make(map[key]*graph.Test, len(before))
-	for _, t := range before {
-		k := key{registrationSite(t), t.Name}
-		if _, duplicate := base[k]; duplicate || t.Unread() {
-			base[k] = nil
-		} else {
-			base[k] = t
+func unknownParameters(t *graph.Test) bool {
+	for _, v := range t.Parameters {
+		if v == nil || v.Unknown || v.Origin != nil && v.Origin.Unknown {
+			return true
 		}
 	}
-	out := make(map[*graph.Test]*graph.Test, len(after))
-	for _, t := range after {
-		k := key{registrationSite(t), t.Name}
-		if prev := base[k]; prev != nil && !t.Unread() {
-			out[t] = prev
-			delete(base, k)
-		}
-	}
-	return out
+	return false
 }

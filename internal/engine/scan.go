@@ -252,11 +252,8 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 				if err != nil {
 					return
 				}
-				if old.files[from] != "" && old.files[from] == current.files[path] {
-					paired = pairRegistered(previous, tests)
-				} else {
-					paired = pairTests(previous, tests)
-				}
+				fixed := old.files[from] != "" && old.files[from] == current.files[path]
+				paired = pairTests(previous, tests, fixed)
 				// An exact file can register different tests in its new context.
 				// Only paired declarations are accounted for.
 				if !old.tracked[path] && len(paired) < len(tests) {
@@ -428,21 +425,22 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 }
 
 func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, moved *removedTests, uncertainBase bool, ids map[*graph.Test]string) ([]selectedTest, map[*graph.Test]*Group) {
-	priorKeys := map[string]bool{}
-	keys := map[string]int{}
-	if old != nil {
-		for _, t := range previous {
-			priorKeys[pairKey(t)] = true
-		}
-		for _, t := range tests {
-			keys[pairKey(t)]++
-		}
-	}
-	var enrolled map[syntax.Span]bool
+	priorKeys := map[candidateKey]bool{}
+	keys := map[candidateKey]int{}
+	var settled map[syntax.Span]bool
 	if old != nil && len(tests) > len(paired) {
 		path := tests[0].Path
 		if current.unchanged(old, path) {
-			enrolled = current.code[path].NewRegistrations(old.code[path])
+			settled = current.code[path].SettledSites(old.code[path])
+		}
+		for _, t := range previous {
+			priorKeys[candidate(t, settled != nil)] = true
+			if settled != nil && unknownParameters(t) {
+				settled[registrationSite(t)] = false
+			}
+		}
+		for _, t := range tests {
+			keys[candidate(t, settled != nil)]++
 		}
 	}
 	var selected []selectedTest
@@ -453,12 +451,15 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 		prev := paired[t]
 		reason := ""
 		if old != nil {
-			pk := pairKey(t)
 			uncertain := uncertainBase
-			if enrolled == nil {
-				uncertain = uncertain || moved.possible(t.Lang, pk) || priorKeys[pk] || keys[pk] > 1
+			if prev == nil {
+				k := candidate(t, settled != nil)
+				uncertain = uncertain || moved.possible(t.Lang, k.name) || priorKeys[k] || keys[k] > 1
+				if settled != nil && (!settled[registrationSite(t)] || unknownParameters(t)) {
+					uncertain = true
+				}
 			}
-			reason = changeReason(old, current, prev, t, uncertain, enrolled)
+			reason = changeReason(old, current, prev, t, uncertain)
 		}
 		key := scopedKey(t, t.Name)
 		counts[key]++
@@ -719,21 +720,14 @@ func (r *Report) applyPresentationFilters(o Options) {
 
 // changeReason says how a test differs from the one it is paired with. Without
 // a difference in its own text or its facts it is empty.
-func changeReason(a, b *snapshot, old, t *graph.Test, ambiguous bool, enrolled map[syntax.Span]bool) string {
+func changeReason(a, b *snapshot, old, t *graph.Test, ambiguous bool) string {
 	fileChanged := a.files[t.Path] != b.files[t.Path] || a.bad[t.Path] != b.bad[t.Path]
 	unread := a.bad[t.Path] || b.bad[t.Path]
 	switch {
-	case old == nil && !fileChanged:
-		known, present := enrolled[registrationSite(t)]
-		if !present {
-			return ""
-		}
-		if ambiguous || !known {
-			return "ambiguous"
-		}
-		return "dependency"
 	case old == nil && (ambiguous || unread):
 		return "ambiguous"
+	case old == nil && !fileChanged:
+		return "dependency"
 	case old == nil:
 		return "added"
 	case old.Path != t.Path || !slices.Equal(old.Container, t.Container):
