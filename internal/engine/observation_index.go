@@ -125,10 +125,6 @@ func observationKind(c *graph.Check) string {
 		return "membership"
 	case "present":
 		return "presence"
-	case "variant":
-		if c.Variant == "Some" {
-			return "presence"
-		}
 	case "not_equal":
 		for _, v := range c.Operands {
 			if v.Kind == "null" {

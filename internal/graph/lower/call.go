@@ -64,13 +64,13 @@ func (w *walker) call(n syntax.Node) *graph.Value {
 // asRow gives the meaning that the tables have for a call.
 func (w *state) asRow(n syntax.Node) (checks.Expression, bool) {
 	e, ok := w.Read(w.runners, w.holds, n)
-	return judged(e), ok
+	return w.judged(e), ok
 }
 
 // asMatcher reads a value that an equality asks.
 func (w *state) asMatcher(n syntax.Node) (checks.Expression, bool) {
 	e, ok := w.Matcher(w.runners, w.holds, n)
-	return judged(e), ok && len(e.Steps)+len(e.Gaps) > 0
+	return w.judged(e), ok && len(e.Steps)+len(e.Gaps) > 0
 }
 
 // holds says what a variable has in this activation.

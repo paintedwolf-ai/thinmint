@@ -151,6 +151,7 @@ rules:
   name.assigned: "no"
   element.host: none
   pattern.name: constant
+  pattern.present: std::option::Option::Some
   construct.by: {by: [literal, call]}
   value.falsy: []
   value.copies: [record, collection]
