@@ -82,8 +82,8 @@ func TestDoublesThroughCommonTree(t *testing.T) {
 				files = goDoubleFiles(c.source)
 			}
 			p := pair{Surface: c.surface, Rule: c.rule}
-			got, detail, r := answer(plan, p, &pairCase{Expect: strings.Fields(c.want), files: files})
-			settle(t, c.surface+"/"+c.rule+"/"+c.name, slices.Contains(strings.Fields(c.want), got), got == "unknown",
+			got, detail, r := answer(plan, p, &pairCase{Expect: c.want, files: files})
+			settle(t, c.surface+"/"+c.rule+"/"+c.name, got == c.want, got == "unknown",
 				fmt.Sprintf("got %s, want %s: %s [%s]\n%s", got, c.want, detail, r.reasons(), c.source))
 		})
 	}

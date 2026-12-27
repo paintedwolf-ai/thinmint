@@ -2,7 +2,6 @@ package conformance_test
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -361,9 +360,8 @@ func TestClaimsThroughCommonTree(t *testing.T) {
 	plan := *pairPlan(t)
 	for _, c := range claims {
 		t.Run(c.surface+"/"+c.rule+"/"+c.name, func(t *testing.T) {
-			want := strings.Fields(c.want)
-			got, detail, r := answer(plan, pair{Surface: c.surface, Rule: c.rule}, &pairCase{Expect: want, files: c.files()})
-			settle(t, c.surface+"/"+c.rule+"/"+c.name, slices.Contains(want, got), got == "unknown",
+			got, detail, r := answer(plan, pair{Surface: c.surface, Rule: c.rule}, &pairCase{Expect: c.want, files: c.files()})
+			settle(t, c.surface+"/"+c.rule+"/"+c.name, got == c.want, got == "unknown",
 				fmt.Sprintf("got %s, want %s: %s [%s]\n%s", got, c.want, detail, r.reasons(), c.source))
 		})
 	}
@@ -391,7 +389,7 @@ import { test, expect } from "vitest"
 import { input, marker, verify } from "external"
 test("view", () => { const v = read(input); if (%s) { %s } })`, c.guard, c.body),
 			}
-			got, detail, _ := answer(plan, pair{Surface: ext, Rule: "T622"}, &pairCase{Expect: []string{c.want}, files: files})
+			got, detail, _ := answer(plan, pair{Surface: ext, Rule: "T622"}, &pairCase{Expect: c.want, files: files})
 			if got != c.want {
 				t.Errorf("%s %s %s got %s, want %s (%s)", ext, c.guard, c.body, got, c.want, detail)
 			}

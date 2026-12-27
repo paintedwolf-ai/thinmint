@@ -3,19 +3,19 @@ pairs:
 - surface: py
   rule: T621
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
-    expect: [unknown]
+    expect: unknown
 - surface: go
   rule: T621
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- py/positive/prod.py --
 import sys
 

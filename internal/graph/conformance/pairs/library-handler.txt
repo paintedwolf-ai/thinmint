@@ -3,31 +3,31 @@ pairs:
 - surface: py
   rule: T624
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
-    expect: [unknown]
+    expect: unknown
 - surface: js
   rule: T624
   positive:
-    expect: [match]
+    expect: match
     waits: "the handler on the promise chain consumes the assertion failure"
   control:
-    expect: [clear]
+    expect: clear
     waits: "the handler on the promise chain rethrows the assertion failure"
   unknown:
-    expect: [unknown]
+    expect: unknown
 - surface: rs
   rule: T624
   positive:
-    expect: [match]
+    expect: match
     waits: "following a discarded panic result through catch_unwind"
   control:
-    expect: [clear]
+    expect: clear
     waits: "following the captured panic through unwrap to the outer test"
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- py/positive/prod.py --
 def compute(x):
     return x + 1

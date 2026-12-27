@@ -3,14 +3,14 @@ pairs:
 - surface: js
   rule: failure_exit
   positive:
-    expect: [match]
+    expect: match
     waits: "the rejection from the static Promise.reject call is unresolved at the runner boundary"
   control:
-    expect: [clear]
+    expect: clear
     waits: "the scalar fulfillment from Promise.resolve is unresolved at the runner boundary"
   unknown:
     rule: calls_resolved
-    expect: [unknown]
+    expect: unknown
 -- js/positive/a.test.js --
 import { compute } from './prod';
 test('a', async () => {

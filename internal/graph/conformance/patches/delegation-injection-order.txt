@@ -2,13 +2,13 @@ obligation: "Stacked patch decorators pass their doubles from the innermost out.
 pairs:
 - surface: py
   positive:
-    expect: [match]
+    expect: match
     note: "the decorator nearest the function supplies the first parameter"
   control:
-    expect: [clear]
+    expect: clear
     note: "the decorator nearest the function supplies the first parameter"
   unknown:
-    expect: [unknown]
+    expect: unknown
     note: "the decorator nearest the function supplies the first parameter"
 -- py/positive/shop.py --
 def price(x):

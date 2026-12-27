@@ -4,12 +4,12 @@ pairs:
   rule: check_reachable
   target: "test_shape.py::test_subject"
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
     rule: calls_resolved
-    expect: [unknown]
+    expect: unknown
 -- py/positive/prod.py --
 def compute(x):
     return "ok"

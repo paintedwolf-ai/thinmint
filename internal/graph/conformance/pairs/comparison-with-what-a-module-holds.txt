@@ -3,12 +3,12 @@ pairs:
 - surface: py
   rule: T408
   positive:
-    expect: [match]
+    expect: match
     note: "the module gets RATES from another one"
   control:
-    expect: [clear]
+    expect: clear
   unknown:
-    expect: [unknown]
+    expect: unknown
     note: "no source shows shop.limits"
 -- py/positive/shop/__init__.py --
 from .prices import RATES

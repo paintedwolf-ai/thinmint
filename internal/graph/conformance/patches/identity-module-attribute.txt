@@ -2,11 +2,11 @@ obligation: "A patch of a name in a module replaces a call through that module. 
 pairs:
 - surface: py
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- py/positive/shop.py --
 def price(x):
     return x * 2

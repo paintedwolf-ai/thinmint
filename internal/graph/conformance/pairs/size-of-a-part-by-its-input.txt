@@ -3,13 +3,13 @@ pairs:
 - surface: go
   rule: T703
   positive:
-    expect: [match]
+    expect: match
     waits: "the type of a part in a replay"
   control:
-    expect: [clear]
+    expect: clear
     waits: "what an unresolved call gives"
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- go/positive/prod.go --
 package p
 

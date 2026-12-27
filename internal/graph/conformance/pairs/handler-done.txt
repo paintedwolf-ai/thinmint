@@ -3,13 +3,13 @@ pairs:
 - surface: js
   rule: T624
   positive:
-    expect: [match]
+    expect: match
     waits: "proving successful completion after the assertion throws"
   control:
-    expect: [clear]
+    expect: clear
     waits: "following the caught error to the Jest completion parameter"
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- js/positive/a.test.js --
 import { test, expect } from '@jest/globals';
 import { compute } from './prod';

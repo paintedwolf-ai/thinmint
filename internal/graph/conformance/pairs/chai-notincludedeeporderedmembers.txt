@@ -3,13 +3,13 @@ pairs:
 - surface: js
   rule: accepts_first
   positive:
-    expect: [match]
+    expect: match
     waits: "negating ordered prefix inclusion under deep equality"
   control:
-    expect: [clear]
+    expect: clear
     waits: "negating unordered member inclusion under deep equality"
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- js/positive/x.test.js --
 import { assert } from "chai";
 test("x", () => {

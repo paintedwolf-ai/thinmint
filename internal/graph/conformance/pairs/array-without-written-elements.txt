@@ -3,11 +3,11 @@ pairs:
 - surface: go
   rule: T409
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- go/positive/a.go --
 package a
 

@@ -2,9 +2,9 @@ obligation: "A skipped closure can hide one check even when an independent check
 pairs:
 - surface: go
   rule: always_reached
-  positive: {expect: [match]}
-  control: {expect: [clear]}
-  unknown: {expect: [unknown]}
+  positive: {expect: match}
+  control: {expect: clear}
+  unknown: {expect: unknown}
 -- go/positive/x_test.go --
 package p
 

@@ -33,7 +33,7 @@ func TestHypothesisT405Outcomes(t *testing.T) {
 			t.Parallel()
 			p := pair{Surface: "py", Rule: "T405"}
 			c := pairCase{
-				Expect: []string{tc.want},
+				Expect: tc.want,
 				files:  map[string]string{"test_a.py": head + tc.body},
 			}
 			got, detail, _ := answer(plan, p, &c)

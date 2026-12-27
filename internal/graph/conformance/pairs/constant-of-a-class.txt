@@ -3,12 +3,12 @@ pairs:
 - surface: py
   rule: T408
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
     waits: "a class that a test declares in its body"
   unknown:
-    expect: [unknown]
+    expect: unknown
     note: "no source shows away.Cart"
 -- py/positive/shop.py --
 class Cart:

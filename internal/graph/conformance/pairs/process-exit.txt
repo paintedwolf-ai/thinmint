@@ -3,41 +3,41 @@ pairs:
 - surface: py
   rule: check_reachable
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
     rule: calls_resolved
-    expect: [unknown]
+    expect: unknown
 - surface: js
   rule: check_reachable
   positive:
-    expect: [match]
+    expect: match
     waits: "proving the mismatch branch terminates the process with a failing status"
   control:
-    expect: [clear]
+    expect: clear
   unknown:
     rule: calls_resolved
-    expect: [unknown]
+    expect: unknown
 - surface: go
   rule: T409
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
     rule: calls_resolved
-    expect: [unknown]
+    expect: unknown
 - surface: rs
   rule: check_reachable
   positive:
-    expect: [match]
+    expect: match
     waits: "proving the guard checks the returned value and a nonzero exit would fail on mismatch"
   control:
-    expect: [clear]
+    expect: clear
   unknown:
     rule: calls_resolved
-    expect: [unknown]
+    expect: unknown
 -- py/positive/prod.py --
 def compute(x):
     return x + 1

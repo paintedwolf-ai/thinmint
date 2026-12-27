@@ -3,12 +3,12 @@ pairs:
 - surface: py
   rule: T408
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
     note: "test_own is a module of the tests"
   unknown:
-    expect: [unknown]
+    expect: unknown
     note: "no source shows shop.limits"
 -- py/positive/shop/__init__.py --
 -- py/positive/shop/prices.py --

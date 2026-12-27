@@ -3,11 +3,11 @@ pairs:
 - surface: go
   rule: always_reached
   positive:
-    expect: [clear]
+    expect: clear
   control:
-    expect: [match]
+    expect: match
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- go/positive/x_test.go --
 package p
 

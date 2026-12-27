@@ -39,7 +39,7 @@ func TestCapturedOutput(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			files := python("import pytest\nfrom prod import work\n\n" + tc.definition + "def test_work(" + tc.fixture + "):\n    " + tc.body + "\n")
 			files["prod.py"] = "def work():\n    return 2\n"
-			got, detail, r := answer(plan, pair{Surface: "py", Rule: "T408"}, &pairCase{Expect: []string{tc.want}, files: files})
+			got, detail, r := answer(plan, pair{Surface: "py", Rule: "T408"}, &pairCase{Expect: tc.want, files: files})
 			if got != tc.want || r == nil || len(r.tests["test_shop.py"]) != 1 {
 				t.Fatalf("got %s, want %s with one discovered test: %s", got, tc.want, detail)
 			}

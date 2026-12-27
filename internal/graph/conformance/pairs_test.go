@@ -38,12 +38,12 @@ type pair struct {
 }
 
 type pairCase struct {
-	Rule   string   `json:"rule"`   // when it is not the rule of the pair
-	Target string   `json:"target"` // when it is not the target of the pair
-	Expect []string `json:"expect"` // any of these outcomes
-	Value  *string  `json:"value"`  // the wrong value that a match says the check accepts
-	Note   string   `json:"note"`
-	Waits  string   `json:"waits"` // why the analyzer leaves this case open
+	Rule   string  `json:"rule"`   // when it is not the rule of the pair
+	Target string  `json:"target"` // when it is not the target of the pair
+	Expect string  `json:"expect"`
+	Value  *string `json:"value"` // the wrong value that a match says the check accepts
+	Note   string  `json:"note"`
+	Waits  string  `json:"waits"` // why the analyzer leaves this case open
 	files  map[string]string
 }
 
@@ -114,16 +114,16 @@ func (o *obligation) check() error {
 				return fmt.Errorf("%s: no %s case", at, name)
 			case len(c.files) == 0:
 				return fmt.Errorf("%s/%s: no files", at, name)
-			case len(c.Expect) == 0 || slices.ContainsFunc(c.Expect, func(e string) bool { return !slices.Contains(pairOutcomes, e) }):
-				return fmt.Errorf("%s/%s: expect must list outcomes from %v", at, name, pairOutcomes)
-			case c.Value != nil && !slices.Equal(c.Expect, []string{"match"}):
+			case !slices.Contains(pairOutcomes, c.Expect):
+				return fmt.Errorf("%s/%s: expect must be one of %v", at, name, pairOutcomes)
+			case c.Value != nil && c.Expect != "match":
 				return fmt.Errorf("%s/%s: only a match has a value", at, name)
 			}
 		}
-		if slices.ContainsFunc(cases["positive"].Expect, func(e string) bool { return slices.Contains(cases["control"].Expect, e) }) {
+		if p.Positive.Expect == p.Control.Expect {
 			return fmt.Errorf("%s: one outcome satisfies the positive and the control", at)
 		}
-		if p.Unknown != nil && slices.Contains(p.Unknown.Expect, "match") {
+		if p.Unknown != nil && p.Unknown.Expect == "match" {
 			return fmt.Errorf("%s: a match is a certain answer to an unsettled case", at)
 		}
 	}
@@ -149,7 +149,7 @@ func (c *pairCase) judge(got, detail string, alternatives ...string) string {
 		}
 	}
 	evaluated := slices.Contains(pairOutcomes, got) || got == "match with another value" || got == "unsupported_surface"
-	right := slices.Contains(c.Expect, got)
+	right := c.Expect == got
 	switch {
 	case !evaluated:
 		return fmt.Sprintf("could not be evaluated: %s %s", got, detail)
@@ -158,7 +158,7 @@ func (c *pairCase) judge(got, detail string, alternatives ...string) string {
 	case c.Waits != "" && got == "unknown":
 		return ""
 	case !right:
-		return fmt.Sprintf("got %s %s, want one of %v", got, detail, c.Expect)
+		return fmt.Sprintf("got %s %s, want %s", got, detail, c.Expect)
 	}
 	return ""
 }
@@ -220,11 +220,8 @@ func TestConformancePairs(t *testing.T) {
 		for _, p := range o.Pairs {
 			for name, c := range p.cases() {
 				id := o.file + "/" + p.Surface + "/" + name
-				if len(c.Expect) != 1 {
-					t.Fatalf("%s: a supported case needs one expected outcome, got %v", id, c.Expect)
-				}
 				cases[id] = c
-				ex := query.Example{Name: id, Surface: p.Surface, Expect: c.Expect[0], Files: c.files, Target: p.Target, WitnessValue: c.Value}
+				ex := query.Example{Name: id, Surface: p.Surface, Expect: c.Expect, Files: c.files, Target: p.Target, WitnessValue: c.Value}
 				if c.Target != "" {
 					ex.Target = c.Target
 				}
@@ -258,7 +255,7 @@ func TestConformancePairs(t *testing.T) {
 		wrong[f.Example] = f
 	}
 	for id, c := range cases {
-		got, detail := c.Expect[0], ""
+		got, detail := c.Expect, ""
 		if f, ok := wrong[id]; ok {
 			got, detail = f.Got, f.Detail
 			if got == "unsupported_surface" && f.Observed != "" {
@@ -272,11 +269,11 @@ func TestConformancePairs(t *testing.T) {
 }
 
 func TestPairJudging(t *testing.T) {
-	clear := &pairCase{Expect: []string{"clear", "unknown"}}
+	clear := &pairCase{Expect: "clear"}
 	value := "aa"
-	witness := &pairCase{Expect: []string{"match"}, Value: &value}
-	missing := &pairCase{Expect: []string{"match"}, Waits: "a reason"}
-	control := &pairCase{Expect: []string{"clear"}, Waits: "a reason"}
+	witness := &pairCase{Expect: "match", Value: &value}
+	missing := &pairCase{Expect: "match", Waits: "a reason"}
+	control := &pairCase{Expect: "clear", Waits: "a reason"}
 	for _, tc := range []struct {
 		name        string
 		c           *pairCase
@@ -284,7 +281,7 @@ func TestPairJudging(t *testing.T) {
 		ok          bool
 	}{
 		{"expected outcome", clear, "clear", "", true},
-		{"other accepted outcome", clear, "unknown", "", true},
+		{"unresolved without a wait", clear, "unknown", "", false},
 		{"wrong outcome", clear, "match", "", false},
 		{"surface without support", clear, "unsupported_surface", "", false},
 		{"left open", missing, "unknown", "", true},
@@ -296,7 +293,6 @@ func TestPairJudging(t *testing.T) {
 		{"control that holds now", control, "clear", "", false},
 		{"broken fixture", control, "parse_error", "", false},
 		{"missing target", control, "missing_target", "", false},
-		{"open without a reason", &pairCase{Expect: []string{"clear"}}, "unknown", "", false},
 	} {
 		if msg := tc.c.judge(tc.got, tc.detail); (msg == "") != tc.ok {
 			t.Errorf("%s: judge = %q", tc.name, msg)
@@ -315,9 +311,9 @@ func TestPairMustSeparateItsCases(t *testing.T) {
 pairs:
 - surface: py
   rule: T409
-  positive: {expect: [match]}
-  control: {expect: [clear]}
-  unknown: {expect: [unknown]}
+  positive: {expect: match}
+  control: {expect: clear}
+  unknown: {expect: unknown}
 -- py/positive/a.py --
 x = "${1}"
 -- py/control/a.py --
@@ -328,9 +324,14 @@ x = "${1}"
 		ok       bool
 	}{
 		"complete":              {"", "", true},
-		"control like positive": {"[clear]", "[match]", false},
-		"certain unknown":       {"[unknown]", "[match]", false},
-		"no control":            {"  control: {expect: [clear]}\n", "", false},
+		"list":                  {"expect: clear", "expect: [clear]", false},
+		"two verdicts":          {"expect: clear", "expect: [clear, unknown]", false},
+		"invalid":               {"expect: clear", "expect: ambiguous", false},
+		"missing":               {"expect: clear", "note: no verdict", false},
+		"witness on control":    {"expect: clear", "expect: clear, value: x", false},
+		"control like positive": {"clear", "match", false},
+		"certain unknown":       {"unknown", "match", false},
+		"no control":            {"  control: {expect: clear}\n", "", false},
 		"no fixture":            {"-- py/control/a.py --\n", "", false},
 		"fixture of no case":    {"py/control", "go/control", false},
 	} {

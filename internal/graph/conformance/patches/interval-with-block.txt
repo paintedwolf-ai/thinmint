@@ -2,11 +2,11 @@ obligation: "A patch in a with block is active inside the block and inactive aft
 pairs:
 - surface: py
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- py/positive/shop.py --
 def price(x):
     return x * 2

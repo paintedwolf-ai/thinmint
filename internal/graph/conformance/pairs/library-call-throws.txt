@@ -3,12 +3,12 @@ pairs:
 - surface: go
   rule: check_reachable
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
     rule: calls_resolved
-    expect: [unknown]
+    expect: unknown
 -- go/positive/a_test.go --
 package p
 

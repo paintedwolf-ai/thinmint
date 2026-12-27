@@ -3,9 +3,9 @@ pairs:
 - surface: py
   rule: T405
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   settled: "The rule asks what is written, and the source shows that."
 -- py/positive/prod.py --
 def compute(x):

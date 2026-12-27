@@ -4,12 +4,12 @@ pairs:
   rule: check_reachable
   target: "test_shop.py::test_keep"
   positive:
-    expect: [clear]
+    expect: clear
   control:
-    expect: [match]
+    expect: match
   unknown:
     rule: calls_resolved
-    expect: [unknown]
+    expect: unknown
     note: "track may call it"
 -- py/positive/shop.py --
 import vendor

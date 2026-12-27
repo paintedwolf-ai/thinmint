@@ -3,14 +3,14 @@ pairs:
 - surface: js
   rule: check_reachable
   positive:
-    expect: [match]
+    expect: match
     waits: "resolving and observing a rejected promise returned by the mismatch arm"
   control:
-    expect: [clear]
+    expect: clear
     waits: "establishing that both returned arms settle to plain numbers"
   unknown:
     rule: calls_resolved
-    expect: [unknown]
+    expect: unknown
 -- js/positive/a.test.js --
 import { compute } from './prod';
 test('a', async () => {

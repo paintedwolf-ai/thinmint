@@ -2,13 +2,13 @@ obligation: "A call before the patch starts runs the original."
 pairs:
 - surface: py
   positive:
-    expect: [match]
+    expect: match
     note: "the unknown hands the call to an unresolved function that may run it later"
   control:
-    expect: [clear]
+    expect: clear
     note: "the unknown hands the call to an unresolved function that may run it later"
   unknown:
-    expect: [unknown]
+    expect: unknown
     note: "the unknown hands the call to an unresolved function that may run it later"
 -- py/positive/shop.py --
 def price(x):

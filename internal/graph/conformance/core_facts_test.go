@@ -342,7 +342,7 @@ func TestAnswersWhereTheHandleGoesOn(t *testing.T) {
 		for target, body := range map[string]string{"TestTotal": c.body, "TestTotal/one": "t.Run(\"one\", func(t *testing.T) {\n\t" + c.body + "\n\t})"} {
 			files := golang("import \"testing\"\n\ntype row struct{ run func(*testing.T) }\n\nfunc known(t *testing.T) {\n\tif total(2) != 3 {\n\t\tt.Fatal()\n\t}\n}\n\nfunc quiet(t *testing.T) { t.Log(1) }\n\nfunc load() row { return row{run: known} }\n\nfunc TestTotal(t *testing.T) {\n\t" + body + "\n}\n")
 			files["shop.go"] = "package shop\n\nfunc total(n int) int { return n + 1 }\n"
-			got, detail, r := answer(plan, pair{Surface: "go", Rule: c.rule, Target: "shop_test.go::" + target}, &pairCase{Expect: []string{c.want}, files: files})
+			got, detail, r := answer(plan, pair{Surface: "go", Rule: c.rule, Target: "shop_test.go::" + target}, &pairCase{Expect: c.want, files: files})
 			if got != c.want || !strings.Contains(r.reasons(), "the handle of the test") {
 				t.Errorf("%s, %s: %s says %s, want %s: %s [%s]", name, target, c.rule, got, c.want, detail, r.reasons())
 			}
@@ -458,7 +458,7 @@ func TestHandleCallFlagsAndPostCallReach(t *testing.T) {
 			}
 			checkRule := func(rule, want string) {
 				t.Helper()
-				got, detail, r := answer(plan, pair{Surface: "go", Rule: rule, Target: "shop_test.go::" + target}, &pairCase{Expect: []string{want}, files: files})
+				got, detail, r := answer(plan, pair{Surface: "go", Rule: rule, Target: "shop_test.go::" + target}, &pairCase{Expect: want, files: files})
 				if got != want {
 					t.Errorf("%s, %s: %s got %q, want %q: %s [%s]", name, target, rule, got, want, detail, r.reasons())
 				}
@@ -530,7 +530,7 @@ func TestHandlePassedToUnresolvedExternal(t *testing.T) {
 			if got := x.Widest(); got != tc.wantExtent {
 				t.Errorf("%s, %s: widest extent = %v, want %v (unknowns=%+v)", name, target, got, tc.wantExtent, x.Unknowns)
 			}
-			got, detail, r := answer(plan, pair{Surface: "go", Rule: "T622", Target: "shop_test.go::" + target}, &pairCase{Expect: []string{tc.wantT622}, files: files})
+			got, detail, r := answer(plan, pair{Surface: "go", Rule: "T622", Target: "shop_test.go::" + target}, &pairCase{Expect: tc.wantT622, files: files})
 			if got != tc.wantT622 {
 				t.Errorf("%s, %s: T622 got %q, want %q: %s [%s]", name, target, got, tc.wantT622, detail, r.reasons())
 			}
@@ -1748,7 +1748,7 @@ func TestHandlerRethrowAndExitPreservation(t *testing.T) {
 	t.Run("bundled T624 output on nested handler outer rethrow", func(t *testing.T) {
 		plan := *pairPlan(t)
 		src := "import os\n\ndef test_h():\n    try:\n        assert False\n    except AssertionError as failure:\n        try:\n            raise ValueError('inner')\n        except ValueError:\n            if os.environ.get('STRICT'):\n                raise failure\n"
-		got, detail, _ := answer(plan, pair{Surface: "py", Rule: "T624"}, &pairCase{Expect: []string{"unknown"}, files: python(src)})
+		got, detail, _ := answer(plan, pair{Surface: "py", Rule: "T624"}, &pairCase{Expect: "unknown", files: python(src)})
 		if got != "unknown" {
 			t.Fatalf("bundled T624 got %s (%s), want unknown", got, detail)
 		}

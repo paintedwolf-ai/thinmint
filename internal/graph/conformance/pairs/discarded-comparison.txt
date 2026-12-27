@@ -3,16 +3,16 @@ pairs:
 - surface: py
   rule: T408
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   settled: "Nothing looks at the value of a statement. Where something may look at its failure, the comparison is not reported."
 - surface: go
   rule: T408
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   settled: "Nothing looks at the value of a statement."
 -- py/positive/prod.py --
 def compute():

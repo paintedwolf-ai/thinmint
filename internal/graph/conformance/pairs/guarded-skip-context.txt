@@ -3,12 +3,12 @@ pairs:
 - surface: js
   rule: runs
   positive:
-    expect: [clear]
+    expect: clear
     waits: "a test receiver whose skip method is not established by the ambient registration"
   control:
-    expect: [match]
+    expect: match
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- js/positive/a.test.js --
 import { expect } from 'chai';
 import { compute } from './prod';
