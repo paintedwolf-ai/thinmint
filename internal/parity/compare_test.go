@@ -134,11 +134,23 @@ func scanRealFixture(t *testing.T, files map[string]string, ruleSources []query.
 	return rep, raw
 }
 
+func compareScans(before, after *engine.Report) (Diff, error) {
+	b, err := prepare(before)
+	if err != nil {
+		return Diff{}, err
+	}
+	a, err := prepare(after)
+	if err != nil {
+		return Diff{}, err
+	}
+	return compare(b, a), nil
+}
+
 func TestCompareIdenticalLineMoveAndWitnessFidelity(t *testing.T) {
 	before := makeReport(10, "id-1")
 	moved := makeReport(42, "id-1")
 
-	diff, err := Compare(before, moved)
+	diff, err := compareScans(before, moved)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +163,7 @@ func TestCompareIdenticalLineMoveAndWitnessFidelity(t *testing.T) {
 	litA.Groups[0].Findings[0].Witness.Value = `"line 1"`
 	litB := makeReport(10, "id-1")
 	litB.Groups[0].Findings[0].Witness.Value = `"line 2"`
-	litDiff, err := Compare(litA, litB)
+	litDiff, err := compareScans(litA, litB)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +174,7 @@ func TestCompareIdenticalLineMoveAndWitnessFidelity(t *testing.T) {
 	// Same ID + witness value with changed Assumptions must report Changed.
 	assumpChanged := makeReport(10, "id-1")
 	assumpChanged.Groups[0].Findings[0].Witness.Assumptions = "assumes helper returns nil"
-	assumpDiff, err := Compare(before, assumpChanged)
+	assumpDiff, err := compareScans(before, assumpChanged)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +185,7 @@ func TestCompareIdenticalLineMoveAndWitnessFidelity(t *testing.T) {
 	// Changed Witness.Type must report Changed.
 	typeChanged := makeReport(10, "id-1")
 	typeChanged.Groups[0].Findings[0].Witness.Type = "substitution"
-	typeDiff, err := Compare(before, typeChanged)
+	typeDiff, err := compareScans(before, typeChanged)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +196,7 @@ func TestCompareIdenticalLineMoveAndWitnessFidelity(t *testing.T) {
 	// Changed ReplayScope must report Changed.
 	scopeChanged := makeReport(10, "id-1")
 	scopeChanged.Groups[0].Findings[0].ReplayScope = "function"
-	scopeDiff, err := Compare(before, scopeChanged)
+	scopeDiff, err := compareScans(before, scopeChanged)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +217,7 @@ func TestCompareAddedLostChangedAndVersions(t *testing.T) {
 	after.Run.Source = "src-cand"
 	after.Groups[0].Findings[0].Rule.Severity = "high"
 
-	diff, err := Compare(before, after)
+	diff, err := compareScans(before, after)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,8 +270,8 @@ func TestDecodeReportRejectsEmptyStubsAndInconsistentGroups(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := DecodeReport([]byte(tc.body)); err == nil {
-				t.Fatalf("DecodeReport(%s) succeeded, want error", tc.name)
+			if _, err := decodeReport([]byte(tc.body)); err == nil {
+				t.Fatalf("decodeReport(%s) succeeded, want error", tc.name)
 			}
 		})
 	}
@@ -267,27 +279,27 @@ func TestDecodeReportRejectsEmptyStubsAndInconsistentGroups(t *testing.T) {
 
 func TestCompareRejectsNilAndEmptyReportStructs(t *testing.T) {
 	valid := makeReport(1, "id-1")
-	if _, err := Compare(nil, valid); err == nil {
+	if _, err := compareScans(nil, valid); err == nil {
 		t.Fatal("expected error for nil baseline")
 	}
-	if _, err := Compare(valid, nil); err == nil {
+	if _, err := compareScans(valid, nil); err == nil {
 		t.Fatal("expected error for nil candidate")
 	}
-	if _, err := Compare(&engine.Report{}, valid); err == nil {
+	if _, err := compareScans(&engine.Report{}, valid); err == nil {
 		t.Fatal("expected error for empty baseline struct")
 	}
-	if _, err := Compare(valid, &engine.Report{}); err == nil {
+	if _, err := compareScans(valid, &engine.Report{}); err == nil {
 		t.Fatal("expected error for empty candidate struct")
 	}
 }
 
 func TestRejectsDuplicateAndEmptyFindingIDs(t *testing.T) {
 	dupSameGroup := makeReport(10, "id-dup", "id-dup")
-	if err := ValidateReport(dupSameGroup); err == nil || !strings.Contains(err.Error(), "duplicate finding ID") {
-		t.Fatalf("ValidateReport(dupSameGroup) = %v, want duplicate finding ID error", err)
+	if _, err := prepare(dupSameGroup); err == nil || !strings.Contains(err.Error(), "duplicate finding ID") {
+		t.Fatalf("prepare(dupSameGroup) = %v, want duplicate finding ID error", err)
 	}
-	if _, err := Compare(makeReport(10, "id-1"), dupSameGroup); err == nil || !strings.Contains(err.Error(), "duplicate finding ID") {
-		t.Fatalf("Compare(valid, dupSameGroup) = %v, want duplicate finding ID error", err)
+	if _, err := compareScans(makeReport(10, "id-1"), dupSameGroup); err == nil || !strings.Contains(err.Error(), "duplicate finding ID") {
+		t.Fatalf("compareScans(valid, dupSameGroup) = %v, want duplicate finding ID error", err)
 	}
 
 	dupAcrossGroups := makeReport(10, "id-dup")
@@ -302,13 +314,13 @@ func TestRejectsDuplicateAndEmptyFindingIDs(t *testing.T) {
 		}},
 	})
 	dupAcrossGroups.Run.After["medium"] = 2
-	if err := ValidateReport(dupAcrossGroups); err == nil || !strings.Contains(err.Error(), "duplicate finding ID") {
-		t.Fatalf("ValidateReport(dupAcrossGroups) = %v, want duplicate finding ID error", err)
+	if _, err := prepare(dupAcrossGroups); err == nil || !strings.Contains(err.Error(), "duplicate finding ID") {
+		t.Fatalf("prepare(dupAcrossGroups) = %v, want duplicate finding ID error", err)
 	}
 
 	emptyID := makeReport(10, "")
-	if err := ValidateReport(emptyID); err == nil || !strings.Contains(err.Error(), "empty ID") {
-		t.Fatalf("ValidateReport(emptyID) = %v, want empty ID error", err)
+	if _, err := prepare(emptyID); err == nil || !strings.Contains(err.Error(), "empty ID") {
+		t.Fatalf("prepare(emptyID) = %v, want empty ID error", err)
 	}
 }
 
@@ -318,7 +330,7 @@ func TestIncompleteScansAndPartialParityDistinction(t *testing.T) {
 		after := makeReport(10)
 		after.Run.Truncated = 4
 
-		diff, err := Compare(before, after)
+		diff, err := compareScans(before, after)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -335,7 +347,7 @@ func TestIncompleteScansAndPartialParityDistinction(t *testing.T) {
 		after := makeReport(10, "id-1")
 		after.Run.Truncated = 1
 
-		diff, err := Compare(before, after)
+		diff, err := compareScans(before, after)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -356,7 +368,7 @@ func TestIncompleteScansAndPartialParityDistinction(t *testing.T) {
 			}},
 		}
 
-		diff, err := Compare(before, after)
+		diff, err := compareScans(before, after)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -376,7 +388,7 @@ func TestIncompleteScansAndPartialParityDistinction(t *testing.T) {
 		after.Run.Truncated = 1
 		after.Run.Warnings = []string{"flag_groups_test.go:164: T623: tuple budget exhausted"}
 
-		diff, err := Compare(before, after)
+		diff, err := compareScans(before, after)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -392,7 +404,7 @@ func TestIncompleteScansAndPartialParityDistinction(t *testing.T) {
 
 		// Removing a warning is a non-empty improvement diff (not incomplete).
 		improved := makeReport(10, "id-1")
-		diff2, err := Compare(before, improved)
+		diff2, err := compareScans(before, improved)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -416,7 +428,7 @@ func TestIncompleteScansAndPartialParityDistinction(t *testing.T) {
 		after.Run.Unresolved = 1
 		after.DiagnosticsSummary = nil
 
-		diff, err := Compare(before, after)
+		diff, err := compareScans(before, after)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -462,7 +474,7 @@ func TestIncompleteScansAndPartialParityDistinction(t *testing.T) {
 			},
 		}
 
-		diff, err := Compare(before, after)
+		diff, err := compareScans(before, after)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -476,7 +488,7 @@ func TestIncompleteScansAndPartialParityDistinction(t *testing.T) {
 		// Valid empty diagnostics (unresolved_tests == 0, affected: []) must still pass cleanly.
 		cleanA := makeReport(10, "id-1")
 		cleanB := makeReport(10, "id-1")
-		cleanDiff, err := Compare(cleanA, cleanB)
+		cleanDiff, err := compareScans(cleanA, cleanB)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -493,7 +505,7 @@ func TestIncompleteScansAndPartialParityDistinction(t *testing.T) {
 		after.Run.Files = 0
 		after.Run.Tests = 0
 
-		diff, err := Compare(before, after)
+		diff, err := compareScans(before, after)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -536,7 +548,7 @@ func TestResolutionChanges(t *testing.T) {
 		},
 	}
 
-	diff, err := Compare(before, after)
+	diff, err := compareScans(before, after)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -576,29 +588,26 @@ func TestAdd(t *testing.T) {
 		t.Fatalf("expected 0 findings on clean test, got %d groups", len(rep.Groups))
 	}
 
-	decoded1, err := DecodeReport(raw)
+	decoded1, err := decodeReport(raw)
 	if err != nil {
-		t.Fatalf("DecodeReport(valid zero-finding production output): %v", err)
+		t.Fatalf("decodeReport(valid zero-finding production output): %v", err)
 	}
-	decoded2, err := DecodeReport(raw)
+	decoded2, err := decodeReport(raw)
 	if err != nil {
 		t.Fatalf("DecodeReport second copy: %v", err)
 	}
-	diff, err := Compare(decoded1, decoded2)
-	if err != nil {
-		t.Fatal(err)
-	}
+	diff := compare(decoded1, decoded2)
 	if !diff.CompleteParity() || diff.Incomplete {
 		t.Fatalf("expected complete parity for valid zero-finding report, got %+v", diff)
 	}
 
 	// Contrast against mutations of the real report:
 	// 1. Minimal schema stub must be rejected.
-	if _, err := DecodeReport([]byte(`{"run":{"schema":"thinmint.report/v1"}}`)); err == nil {
+	if _, err := decodeReport([]byte(`{"run":{"schema":"thinmint.report/v1"}}`)); err == nil {
 		t.Fatal("expected error for schema-only stub")
 	}
 	// 2. Truncated prefix of real JSON must be rejected.
-	if _, err := DecodeReport(raw[:len(raw)/2]); err == nil {
+	if _, err := decodeReport(raw[:len(raw)/2]); err == nil {
 		t.Fatal("expected error for truncated production JSON")
 	}
 	// 3. Stripping diagnostics from real JSON must mark comparison Incomplete (never clean parity).
@@ -618,14 +627,11 @@ func TestAdd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	noDiagRep, err := DecodeReport(noDiagRaw)
+	noDiagRep, err := decodeReport(noDiagRaw)
 	if err != nil {
-		t.Fatalf("DecodeReport(no diagnostics): %v", err)
+		t.Fatalf("decodeReport(no diagnostics): %v", err)
 	}
-	noDiagDiff, err := Compare(decoded1, noDiagRep)
-	if err != nil {
-		t.Fatal(err)
-	}
+	noDiagDiff := compare(decoded1, noDiagRep)
 	if !noDiagDiff.Incomplete || noDiagDiff.ResolutionKnown || noDiagDiff.Empty() {
 		t.Fatalf("stripped diagnostics must not yield clean parity: %+v", noDiagDiff)
 	}
@@ -676,25 +682,19 @@ func TestConstant(t *testing.T) {
 	if baseRep.Groups[0].Declaration.Line == movedRep.Groups[0].Declaration.Line {
 		t.Fatalf("expected declaration line to move, both at line %d", baseRep.Groups[0].Declaration.Line)
 	}
-	dBase, err := DecodeReport(baseRaw)
+	dBase, err := decodeReport(baseRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	dMoved, err := DecodeReport(movedRaw)
+	dMoved, err := decodeReport(movedRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	moveDiff, err := Compare(dBase, dMoved)
-	if err != nil {
-		t.Fatal(err)
-	}
+	moveDiff := compare(dBase, dMoved)
 	if !moveDiff.Empty() || moveDiff.CompleteParity() || !moveDiff.PartialParity() {
 		t.Fatalf("line-only movement across distinct source digests must yield empty partial parity, got %+v", moveDiff)
 	}
-	sameDiff, err := Compare(dBase, dBase)
-	if err != nil {
-		t.Fatal(err)
-	}
+	sameDiff := compare(dBase, dBase)
 	if !sameDiff.CompleteParity() {
 		t.Fatalf("identical report must yield complete parity, got %+v", sameDiff)
 	}
@@ -709,7 +709,7 @@ func TestConstant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := DecodeReport(strippedRaw); err == nil {
+	if _, err := decodeReport(strippedRaw); err == nil {
 		t.Fatal("stripping groups while run.after_filter claims findings must be rejected")
 	}
 
@@ -725,20 +725,17 @@ func TestConstant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := DecodeReport(retainedRaw); err == nil {
+	if _, err := decodeReport(retainedRaw); err == nil {
 		t.Fatal("stripping findings from a retained group must be rejected")
 	}
 
 	// Mutation control: weakening a clean test must surface added finding(s).
 	_, cleanRaw := scanRealFixture(t, map[string]string{"sample_test.go": cleanSrc}, nil)
-	dClean, err := DecodeReport(cleanRaw)
+	dClean, err := decodeReport(cleanRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	mutDiff, err := Compare(dClean, dBase)
-	if err != nil {
-		t.Fatal(err)
-	}
+	mutDiff := compare(dClean, dBase)
 	if mutDiff.Empty() || len(mutDiff.Added) == 0 || len(mutDiff.Lost) != 0 {
 		t.Fatalf("weakening clean test should add findings without losses, got %+v", mutDiff)
 	}
@@ -758,7 +755,7 @@ func TestPrivate(t *testing.T) {
 	if rep.Run.Unresolved < 1 {
 		t.Fatalf("expected unresolved_tests >= 1, got %d", rep.Run.Unresolved)
 	}
-	base, err := DecodeReport(raw)
+	base, err := decodeReport(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -789,14 +786,11 @@ func TestPrivate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mutated, err := DecodeReport(mutRaw)
+	mutated, err := decodeReport(mutRaw)
 	if err != nil {
-		t.Fatalf("DecodeReport(mutated): %v", err)
+		t.Fatalf("decodeReport(mutated): %v", err)
 	}
-	diff, err := Compare(base, mutated)
-	if err != nil {
-		t.Fatal(err)
-	}
+	diff := compare(base, mutated)
 	if diff.ResolutionKnown || !diff.Incomplete || diff.Empty() {
 		t.Fatalf("removing unresolved entry from affected must mark Incomplete and ResolutionKnown=false: %+v", diff)
 	}
@@ -934,7 +928,7 @@ func TestCompareEvidenceRecommendationWitnessValidationAndGroupChange(t *testing
 			before := makeReport(10, "id-1")
 			after := makeReport(10, "id-1")
 			tc.mutate(after)
-			diff, err := Compare(before, after)
+			diff, err := compareScans(before, after)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1040,7 +1034,7 @@ func TestCompareRunCountersGateAndLimitTruncation(t *testing.T) {
 			before := makeReport(10, "id-1")
 			after := makeReport(10, "id-1")
 			tc.mutate(after)
-			diff, err := Compare(before, after)
+			diff, err := compareScans(before, after)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1059,7 +1053,7 @@ func TestCompareRunCountersGateAndLimitTruncation(t *testing.T) {
 		after := makeReport(10, "id-1", "id-2")
 		after.Groups[0].Findings[0].Rule.Gate = false
 		after.Groups[0].Findings[1].Rule.Gate = true
-		diff, err := Compare(before, after)
+		diff, err := compareScans(before, after)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1074,7 +1068,7 @@ func TestCompareRunCountersGateAndLimitTruncation(t *testing.T) {
 	t.Run("base_unknown_is_compared", func(t *testing.T) {
 		before, after := makeReport(10, "id-1"), makeReport(10, "id-1")
 		after.Groups[0].Findings[0].BaseUnknown = true
-		diff, err := Compare(before, after)
+		diff, err := compareScans(before, after)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1089,7 +1083,7 @@ func TestCompareRunCountersGateAndLimitTruncation(t *testing.T) {
 		before.Run.Source = "src-a"
 		after := makeReport(10, "id-1")
 		after.Run.Source = "src-b"
-		diff, err := Compare(before, after)
+		diff, err := compareScans(before, after)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1102,7 +1096,7 @@ func TestCompareRunCountersGateAndLimitTruncation(t *testing.T) {
 		// With an actual finding diff, Added/Lost are still computed alongside the source_digest limitation.
 		afterDiff := makeReport(10, "id-2")
 		afterDiff.Run.Source = "src-b"
-		diff2, err := Compare(before, afterDiff)
+		diff2, err := compareScans(before, afterDiff)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1129,7 +1123,7 @@ func TestCompareRunCountersGateAndLimitTruncation(t *testing.T) {
 			Extents: map[string]int{"expression": 1, "declaration": 1},
 			Causes:  map[string]int{"unresolved_call": 1, "unmodeled_construct": 1},
 		}
-		diff, err := Compare(before, after)
+		diff, err := compareScans(before, after)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1148,7 +1142,7 @@ func TestCompareRunCountersGateAndLimitTruncation(t *testing.T) {
 		before.Run.OmittedGroups = 2
 		after := makeReport(10, "id-1")
 		after.Run.OmittedGroups = 2
-		diff, err := Compare(before, after)
+		diff, err := compareScans(before, after)
 		if err != nil {
 			t.Fatal(err)
 		}
