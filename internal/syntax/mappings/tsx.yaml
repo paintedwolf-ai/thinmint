@@ -217,7 +217,7 @@ kinds:
     cases:
       - when: [{has: {child: [import_require_clause]}}]
         is: import
-        set: {space: {from: {child: ["'type'", "'typeof'"]}, values: {type: type, typeof: type}}, form: whole}
+        set: {space: {from: {child: ["'type'", "'typeof'"]}, values: {type: type, typeof: type}}, form: loaded}
         parts:
           path: {in: [{child: [import_require_clause]}, {field: source}]}
           names: {in: [{child: [import_require_clause]}, {child: [identifier]}], as: entry}

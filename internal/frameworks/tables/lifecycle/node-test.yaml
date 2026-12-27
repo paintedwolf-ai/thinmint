@@ -3,7 +3,7 @@
 framework: node:test
 surfaces: [js, ts, tsx]
 bind:
-- import: "node:test"
+- {import: "node:test", callable: default}
 names:
   default:
   - {takes: {types: [callable]}, registers: test, by: call, body: {argument: 0}, result: settles, through: parameter, matched: position, provides: node:test.TestContext, yields: node-test}

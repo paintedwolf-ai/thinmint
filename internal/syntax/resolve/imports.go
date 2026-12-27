@@ -80,7 +80,10 @@ func (q *importing) targetOfImport(f *file, d *decl) Identity {
 		}
 		return id
 	}
-	if imp.Attr(syntax.AttrForm) == "whole" {
+	switch imp.Attr(syntax.AttrForm) {
+	case "loaded":
+		return q.moduleValue(q.imports(f, imp))
+	case "whole":
 		return q.handed(q.whole(f, imp))
 	}
 	if !imp.One(syntax.PartPath).Valid() {
@@ -136,11 +139,20 @@ func (q *importing) loaded(f *file, call syntax.Node) (Identity, bool) {
 		return Identity{}, false
 	}
 	callee, at := call.One(syntax.PartCallee), given[0].One(syntax.PartValue)
-	if at.Kind() != syntax.Literal || q.identity(callee).Outcome != External {
+	builtin, ok := q.implicit(f, callee.Name())
+	id := q.identity(callee)
+	if at.Kind() != syntax.Literal || !ok || len(id.Writes) != 0 || !id.same(builtin) {
 		return Identity{}, false // or a function of the project that has this name
 	}
 	text := at.Literal().Value
-	return q.handed(q.found(f, text, q.paths.find(f.rules.ImportCalls[callee.Name()], f.rules.ImportPath, f.path, text))), true
+	return q.moduleValue(q.found(f, text, q.paths.find(f.rules.ImportCalls[callee.Name()], f.rules.ImportPath, f.path, text))), true
+}
+
+func (q *importing) moduleValue(id Identity) Identity {
+	if id.Outcome == External {
+		id.flags |= flagLoaded
+	}
+	return q.handed(id)
 }
 
 // path resolves the text of an import path.

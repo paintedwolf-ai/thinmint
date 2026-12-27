@@ -143,7 +143,7 @@ listed in the order they are evaluated unless the text says otherwise.
 |---|---|---|
 | **Declarations** | | |
 | `module` | items* | `name`, where the source states one |
-| `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, wildcard, static; `space`: type; `reexport`, `everywhere` |
+| `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, loaded, wildcard, static; `space`: type; `reexport`, `everywhere` |
 | `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro; `own_self` |
 | `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, object, alias, namespace, extension; `modifiers`; `unscoped`, `copied`, `equal_members` |
 | `field` | annotations*, type?, value?, getter?, setter? | `name`, `modifiers`, `delegated` |
@@ -1025,6 +1025,12 @@ names:
 | `provided` | as a member of a value the lifecycle supplies, such as Go's testing handle |
 | `chain` | as a link on the value another row yields |
 | `matcher` | as an operand of a check that accepts this matcher group |
+
+An `import` binding can name the row for calling a loaded module value itself,
+for example `{import: tape, callable: default}`. This requires a resolved loader
+call such as `const run = require("tape")` or a `loaded` import such as
+`import run = require("tape")`. An ordinary namespace import does not establish
+that identity. Member access still uses the member's row.
 
 `chain` and `matcher` take a name that only joins tables: a row with
 `yields: assertj` produces what a table bound with `chain: assertj` continues.

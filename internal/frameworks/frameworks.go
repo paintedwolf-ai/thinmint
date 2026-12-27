@@ -174,6 +174,11 @@ func table(src docload.Source, dir string, known map[string]body) (*Table, error
 	if err != nil {
 		return nil, err
 	}
+	for _, bind := range t.Bind {
+		if name := bind.Callable; name != "" && len(t.Checks[name])+len(t.Lifecycle[name]) == 0 {
+			return nil, doc.Object["bind"].Errorf("callable names an absent row %q", name)
+		}
+	}
 	for _, name := range sortedNames(t.Checks) {
 		for _, r := range t.Checks[name] {
 			r.raises(t.Throws)
