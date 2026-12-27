@@ -145,7 +145,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `module` | items* | `name`, where the source states one |
 | `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, loaded, wildcard; `space`: type; `reexport` |
 | `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro; `own_self` |
-| `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, object, alias, namespace, extension; `modifiers`, `external` |
+| `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, alias, namespace, extension; `modifiers`, `external` |
 | `field` | annotations*, type?, value?, getter?, setter? | `name`, `modifiers` |
 | `parameter` | annotations*, target, type?, default? | `member`, `variadic`: list, map; `by`: value, reference, position, name |
 | `annotation` | value (`name` or `call`) | `target`: declaration, enclosing |
@@ -167,7 +167,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `lambda` | name?, parameters*, result?, body | `modifiers`, `value`: last, explicit; `others`: copy; `own_self`, `parameters_only` |
 | `member` | object?, name | `static`, `optional`, `closed` |
 | `index` | object, keys* | `optional`, `closed` |
-| `name` | | `text`, `space`: value, type, macro, instance, global, keyword |
+| `name` | | `text`, `space`: value, type, macro, keyword |
 | `literal` | | `form`: text, bytes, number, bool, null, pattern; `value`, `complete`; `number`: integer, real, character, imaginary; `type` |
 | `template` | parts*, tag? | |
 | `collection` | type?, entries* | `form`: list, map, set, tuple, record |

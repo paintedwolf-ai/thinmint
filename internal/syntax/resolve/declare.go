@@ -151,27 +151,13 @@ func oneByOne(pattern, value syntax.Node) (out []syntax.Node) {
 // assign handles a target that no keyword declares.
 func (w walker) assign(n syntax.Node, d *decl, at place) {
 	w.each(n, d, func(d *decl) {
-		switch {
-		case d.node.Attr(syntax.AttrSpace) == "global":
-			w.globals = append(w.globals, d)
-		case d.node.Attr(syntax.AttrSpace) == "instance":
-			d.home = w.instance(at)
-			w.add(d)
-		case w.rules.ScopeAssignment == language.Declares:
+		if w.rules.ScopeAssignment == language.Declares {
 			d.home = w.owner(d.name, at)
 			w.add(d)
-		default:
+		} else {
 			w.assigned[d.name] = append(w.assigned[d.name], d)
 		}
 	})
-}
-
-// instance is the class whose objects hold the variables that a method names.
-func (w walker) instance(at place) syntax.Node {
-	if at.class.Valid() {
-		return at.class
-	}
-	return w.root
 }
 
 // owner is the node that owns a name which an assignment creates, unless an
