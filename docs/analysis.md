@@ -50,7 +50,7 @@ parse losses, resolver answers, evaluation and output.
 | T606 Mirrored computation | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
 | T612 Overwritten result | yes | yes | yes | no: its examples do not show it | yes | yes |
 | T614 Only the input is asserted | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
-| T621 Checks depend on a nonempty iteration | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
+| T621 Checks depend on a nonempty iteration | yes | yes | yes | yes | yes | yes |
 | T622 Conditional bypass | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
 | T623 A result can bypass its own equality check | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
 | T624 Caught failure | no: no modeled check throws an exception | yes | yes | no: its examples do not show it | yes | yes |
