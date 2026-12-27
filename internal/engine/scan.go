@@ -188,50 +188,6 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 	return r, nil
 }
 
-// movedAway reports whether the base file at path was deleted or took part in
-// an exact exchange of contents. A surviving edited source is a copy.
-func movedAway(path string, left map[string]string, current *snapshot) bool {
-	if !current.tracked[path] {
-		return true
-	}
-	source := left[current.files[path]]
-	return source != "" && source != path
-}
-
-// removedDeclarations lists tests from deleted base files that no renamed
-// file accounts for. An added test with the same key may be one of them.
-func removedDeclarations(old, current *snapshot, left, right map[string]string) (map[string]bool, error) {
-	out := map[string]bool{}
-	for _, path := range slices.Sorted(maps.Keys(old.files)) {
-		h := old.files[path]
-		if current.tracked[path] || left[h] == path && right[h] != "" {
-			continue
-		}
-		tests, err := old.lower(path)
-		if err != nil {
-			return nil, err
-		}
-		for _, t := range tests {
-			out[t.Lang+"\x00"+pairKey(t)] = true
-		}
-	}
-	return out, nil
-}
-
-func uniquePaths(s *snapshot) map[string]string {
-	m := map[string]string{}
-	if s != nil {
-		for path, h := range s.files {
-			if _, ok := m[h]; ok {
-				m[h] = ""
-			} else {
-				m[h] = path
-			}
-		}
-	}
-	return m
-}
-
 // Combine reports in path order so scheduling never affects output.
 func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) error {
 	// Discovery and path coverage have already run. The digest includes
@@ -248,7 +204,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 	if workers == 0 {
 		workers = min(6, runtime.GOMAXPROCS(0))
 	}
-	var left, right map[string]string
+	var left, right map[fileKey]string
 	var deferredCompanions []int
 	var failed map[string]error
 	if old != nil {
@@ -268,7 +224,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		}
 		work = append(work, i)
 	}
-	removed := sync.OnceValues(func() (map[string]bool, error) { return removedDeclarations(old, current, left, right) })
+	removed := sync.OnceValues(func() (*removedTests, error) { return removedDeclarations(old, current, left, right, failed) })
 	err := runFiles(work, workers, func(i int) error {
 		path := paths[i]
 		tests, err := current.lower(path)
@@ -282,11 +238,12 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 			}
 			var paired map[*graph.Test]*graph.Test
 			var previous []*graph.Test
-			var moved map[string]bool
+			var moved *removedTests
 			uncertainBase := false
 			if old != nil {
 				from := path
-				if h := current.files[path]; old.files[path] != h {
+				if old.files[path] != current.files[path] {
+					h := current.fileKey(path)
 					candidate, exists := left[h]
 					_, continued := old.files[path]
 					switch {
@@ -302,14 +259,12 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 						}
 					}
 				}
-				previous, err = old.lower(from)
+				var incomplete bool
+				previous, incomplete, err = old.priorTests(from, failed)
 				if err != nil {
 					return
 				}
-				// A parser or discovery failure can hide entire declarations.
-				// A failed parent can also hide its nested tests.
-				loss := old.index != nil && old.index.Losses(from) > 0
-				uncertainBase = uncertainBase || loss || failed[from] != nil || slices.ContainsFunc(previous, (*graph.Test).Failed)
+				uncertainBase = uncertainBase || incomplete
 				paired = pairTests(previous, tests)
 				// Byte-identical files preserve declaration order and spans, even
 				// when different test callbacks share the same display name.
@@ -469,7 +424,7 @@ type selectedTest struct {
 	group      *Group
 }
 
-func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, moved map[string]bool, uncertainBase bool) {
+func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, moved *removedTests, uncertainBase bool) {
 	ids := identify(tests, tests[0].Path)
 	selected, groups := r.selectTests(o, current, old, tests, previous, paired, moved, uncertainBase, ids)
 	r.evaluateTests(p, o, current, old, tests, previous, paired, selected, groups)
@@ -482,7 +437,7 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 	r.collectGroups(o, selected)
 }
 
-func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, moved map[string]bool, uncertainBase bool, ids map[*graph.Test]string) ([]selectedTest, map[*graph.Test]*Group) {
+func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, moved *removedTests, uncertainBase bool, ids map[*graph.Test]string) ([]selectedTest, map[*graph.Test]*Group) {
 	priorKeys := map[string]bool{}
 	keys := map[string]int{}
 	if old != nil {
@@ -502,7 +457,7 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 		reason := ""
 		if old != nil {
 			pk := pairKey(t)
-			reason = changeReason(old, current, prev, t, uncertainBase || moved[t.Lang+"\x00"+pk] || priorKeys[pk] || keys[pk] > 1)
+			reason = changeReason(old, current, prev, t, uncertainBase || moved.possible(t.Lang, pk) || priorKeys[pk] || keys[pk] > 1)
 		}
 		key := scopedKey(t, t.Name)
 		counts[key]++
