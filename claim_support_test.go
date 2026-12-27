@@ -8,7 +8,6 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
 
 func t621Findings(r *engine.Report) []engine.Finding {
@@ -50,16 +49,6 @@ func TestPathClaimsSurviveUnrelatedUnknownCalls(t *testing.T) {
 			return map[string]string{s.path: fmt.Sprintf(s.file, before, after, inside)}
 		}
 		noop := map[string]string{"go": "_ = 0", "py": "pass", "rs": "let _ = 0", "js": "void 0", "ts": "void 0", "tsx": "void 0"}[strings.TrimPrefix(s.path[strings.LastIndex(s.path, "."):], ".")]
-		if _, isWaiting := language.WaitingFor(s.path); isWaiting {
-			r := lossScan(t, nil, build(s.opaque, noop, noop))
-			if len(r.Groups) != 0 {
-				t.Fatalf("%s: waiting surface must emit 0 groups, got %+v", s.path, r.Groups)
-			}
-			if !slices.ContainsFunc(r.Run.Warnings, func(w string) bool { return strings.Contains(w, "not supported yet") }) {
-				t.Fatalf("%s: expected 'not supported yet' warning, got %v", s.path, r.Run.Warnings)
-			}
-			continue
-		}
 		cases := []struct {
 			name  string
 			files map[string]string

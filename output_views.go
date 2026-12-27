@@ -150,9 +150,6 @@ func writeSARIF(w io.Writer, r *engine.Report, gated map[string]bool, gateEnable
 	driver := properties{"name": "thinmint", "version": r.Run.Version, "rules": rules}
 	notices := []properties{}
 	warn := func(s string) { notices = append(notices, properties{"level": "warning", "message": message(s)}) }
-	for _, line := range r.Run.NotSupported() {
-		warn(line)
-	}
 	if r.Run.Unresolved > 0 {
 		msg := fmt.Sprintf("Incomplete analysis: %d of %d tests unresolved.", r.Run.Unresolved, r.Run.Tests)
 		if top := topUnknownCauses(r.Run.Unknowns.Causes, 10); top != "" {
@@ -163,9 +160,7 @@ func writeSARIF(w io.Writer, r *engine.Report, gated map[string]bool, gateEnable
 		warn("Analysis had unknowns or warnings.")
 	}
 	for _, warning := range r.Run.Warnings {
-		if !slices.Contains(r.Run.NotSupported(), warning) {
-			warn(warning)
-		}
+		warn(warning)
 	}
 	failure := incomplete(&r.Run, gateEnabled)
 	if failure != nil {
@@ -297,11 +292,6 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 	}
 	if warning := r.Run.SelectionNotices.Exclusion; warning != "" {
 		fmt.Fprintf(w, "- %s\n", mdEscape(warning))
-	}
-	if r.Run.Base != "" || r.Run.Tests == 0 {
-		for _, line := range r.Run.NotSupported() {
-			fmt.Fprintf(w, "- %s\n", mdEscape(line))
-		}
 	}
 	if n := len(r.Run.PossibleTests); n > 0 {
 		fmt.Fprintf(w, "- Incomplete: %d files may hold tests that were not recognized\n", n)

@@ -23,7 +23,7 @@ func TestSliceIdentityAndUncertainty(t *testing.T) {
 				t.Fatal(err)
 			}
 			open := idx.Open()
-			endIfWaiting(t, path)
+
 			tests := open.Tests(path)
 			if len(tests) != 1 || len(tests[0].Checks) != 1 {
 				t.Fatalf("declarations: %+v", tests)

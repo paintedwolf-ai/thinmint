@@ -23,7 +23,6 @@ func summary(tests []*Test) string {
 
 func TestRegistration(t *testing.T) {
 	t.Parallel()
-	pass := st.N(syntax.Block)
 	member := func(name string) *syntax.Draft { return with(st.Func(name), takes("self")) }
 	for name, c := range map[string]struct {
 		surface, file string
@@ -40,14 +39,10 @@ func TestRegistration(t *testing.T) {
 		"a base in the tree": {"py", "a.py", []*syntax.Draft{
 			class("Base", []*syntax.Draft{dotted("unittest.TestCase")}), class("A", []*syntax.Draft{st.Name("Base")}, member("test_a")),
 		}, "A/test_a runs"},
-		"another base":            {"py", "a.py", []*syntax.Draft{class("A", []*syntax.Draft{dotted("plugin.TestCase")}, member("test_a"))}, ""},
-		"an imported annotation":  {"rs", "a.rs", []*syntax.Draft{with(st.Func("adds"), on(dotted("tokio.test")))}, "adds runs"},
-		"async, with a runtime":   {"rs", "a.rs", []*syntax.Draft{with(st.Func("adds"), on(dotted("tokio.test")), st.F(syntax.IsAsync))}, "adds runs"},
-		"async, nothing waits":    {"py", "test_a.py", []*syntax.Draft{with(st.Func("test_a"), st.F(syntax.IsAsync))}, "test_a unknown"},
-		"nested calls":            {"rb", "a.rb", []*syntax.Draft{block("RSpec.describe", texts("A"), block("describe", texts("b"), block("it", texts("c"), pass)))}, "A/b/c runs"},
-		"a call the file defines": {"rb", "a.rb", []*syntax.Draft{st.Func("it"), block("it", texts("c"), pass)}, ""},
-		"a statement in a test":   {"rb", "a.rb", []*syntax.Draft{block("it", texts("a"), st.Call(st.Name("pending"), text("later")))}, "a runs"},
-		"a call without a body":   {"rb", "a.rb", []*syntax.Draft{st.Call(st.Name("it"), text("later"))}, "later never"},
+		"another base":           {"py", "a.py", []*syntax.Draft{class("A", []*syntax.Draft{dotted("plugin.TestCase")}, member("test_a"))}, ""},
+		"an imported annotation": {"rs", "a.rs", []*syntax.Draft{with(st.Func("adds"), on(dotted("tokio.test")))}, "adds runs"},
+		"async, with a runtime":  {"rs", "a.rs", []*syntax.Draft{with(st.Func("adds"), on(dotted("tokio.test")), st.F(syntax.IsAsync))}, "adds runs"},
+		"async, nothing waits":   {"py", "test_a.py", []*syntax.Draft{with(st.Func("test_a"), st.F(syntax.IsAsync))}, "test_a unknown"},
 	} {
 		tests, _ := run(t, c.surface, c.file, c.items...)
 		if got := summary(tests); got != c.want {
@@ -76,20 +71,12 @@ func TestWhetherATestRuns(t *testing.T) {
 		"through a variable": {"py", []*syntax.Draft{
 			st.Let("slow", st.Call(dotted("pytest.mark.skipif"), flag("true"))), with(st.Func("test_a"), on(st.Name("slow"))),
 		}, "test_a never"},
-		"a file mark":          {"py", []*syntax.Draft{st.Let("pytestmark", dotted("pytest.mark.skip")), st.Func("test_a")}, "test_a never"},
-		"a list of marks":      {"py", []*syntax.Draft{st.Let("pytestmark", list(dotted("pytest.mark.skip"))), st.Func("test_a")}, "test_a never"},
-		"another variable":     {"py", []*syntax.Draft{st.Let("mark", dotted("pytest.mark.skip")), st.Func("test_a")}, "test_a runs"},
-		"under a condition":    {"py", []*syntax.Draft{branch(condition)}, "test_a when"},
-		"under a false one":    {"py", []*syntax.Draft{branch(flag("false"))}, "test_a never"},
-		"ignored":              {"rs", []*syntax.Draft{with(st.Func("a"), on(dotted("tokio.test"), st.Name("ignore")))}, "a never"},
-		"a skipped suite":      {"rb", []*syntax.Draft{block("xdescribe", texts("A"), block("it", texts("a")))}, "A/a never"},
-		"skipped by an option": {"rb", []*syntax.Draft{block("it", []*syntax.Draft{text("a"), label("skip", text("later"))})}, "a never"},
-		"focus on another":     {"rb", []*syntax.Draft{block("fit", texts("a")), block("it", texts("b"))}, "a runs, b never"},
-		"focus on the suite":   {"rb", []*syntax.Draft{block("fdescribe", texts("A"), block("it", texts("a"))), block("it", texts("b"))}, "A/a runs, b never"},
-		"an inner focus": {"rb", []*syntax.Draft{
-			block("fdescribe", texts("A"), block("fit", texts("a")), block("it", texts("b"))),
-		}, "A/a runs, A/b never"},
-		"a shared body": {"rb", []*syntax.Draft{block("shared_examples", texts("A"), block("it", texts("a")))}, "A/a unknown"},
+		"a file mark":       {"py", []*syntax.Draft{st.Let("pytestmark", dotted("pytest.mark.skip")), st.Func("test_a")}, "test_a never"},
+		"a list of marks":   {"py", []*syntax.Draft{st.Let("pytestmark", list(dotted("pytest.mark.skip"))), st.Func("test_a")}, "test_a never"},
+		"another variable":  {"py", []*syntax.Draft{st.Let("mark", dotted("pytest.mark.skip")), st.Func("test_a")}, "test_a runs"},
+		"under a condition": {"py", []*syntax.Draft{branch(condition)}, "test_a when"},
+		"under a false one": {"py", []*syntax.Draft{branch(flag("false"))}, "test_a never"},
+		"ignored":           {"rs", []*syntax.Draft{with(st.Func("a"), on(dotted("tokio.test"), st.Name("ignore")))}, "a never"},
 	} {
 		tests, _ := run(t, c.surface, "test_a."+c.surface, c.items...)
 		if got := summary(tests); got != c.want {

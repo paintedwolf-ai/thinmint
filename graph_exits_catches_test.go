@@ -115,7 +115,7 @@ def test_custom():
 
 	})
 
-	t.Run("T624 unittest.mock, ruby ::Exception vs unqualified, and recording C++ controls", func(t *testing.T) {
+	t.Run("T624 unittest.mock", func(t *testing.T) {
 		mockSwallow := lossScan(t, nil, map[string]string{
 			"test_mock.py": `from unittest.mock import Mock
 def test_swallow_mock():

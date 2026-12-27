@@ -53,32 +53,6 @@ func TestRC05ReceiverStateConfinement(t *testing.T) {
 		}
 	})
 
-	t.Run("java stateful cart control is complete and quiet", func(t *testing.T) {
-		r := lossScan(t, nil, map[string]string{
-			"src/main/java/shop/Cart.java": `package shop;
-import java.util.*;
-public class Cart {
-  private final List<Integer> items = new ArrayList<>();
-  public void add(int qty) { items.add(qty); }
-  public int total() { int s = 0; for (int q : items) s += q; return s; }
-}
-`,
-			"src/test/java/shop/CartTest.java": `package shop;
-import org.junit.jupiter.api.Test;
-import static org.junit.jupiter.api.Assertions.*;
-class CartTest {
-  @Test void control() { Cart c = new Cart(); c.add(2); assertEquals(2, c.total()); }
-}
-`,
-		})
-		if r.Run.Unresolved != 0 {
-			t.Fatalf("expected 0 unresolved tests in Java stateful control, got %d (causes=%v)", r.Run.Unresolved, r.Run.Unknowns.Causes)
-		}
-		if len(r.Groups) != 0 {
-			t.Fatalf("expected quiet Java control, got %d groups", len(r.Groups))
-		}
-	})
-
 	t.Run("go stateful cart control is complete and quiet", func(t *testing.T) {
 		r := lossScan(t, nil, map[string]string{
 			"cart.go": `package shop

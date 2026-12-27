@@ -13,9 +13,7 @@ require (
 	github.com/tree-sitter/tree-sitter-typescript v0.23.2
 )
 
-require (
-	golang.org/x/mod v0.24.0 // indirect
-)
+require golang.org/x/mod v0.24.0 // indirect
 
 require (
 	github.com/mattn/go-pointer v0.0.1 // indirect

@@ -9,7 +9,6 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -222,32 +221,19 @@ func TestDefaultScanOutputBehavior(t *testing.T) {
 
 	t.Run("mixed_repo_with_unrelated_unsupported_file_stays_quiet_unless_requested", func(t *testing.T) {
 		t.Parallel()
-		waiting := language.Waiting()
-		if len(waiting) == 0 {
-			var buf bytes.Buffer
-			rep := &engine.Report{Run: engine.Run{Unsupported: []engine.UnsupportedFiles{{Language: "x", Name: "X", Files: 1, Reason: "not supported"}}}}
-			writeText(&buf, rep, false, nil)
-			if buf.String() != "" {
-				t.Fatalf("writeText duplicated NotSupported:\n%q", buf.String())
-			}
-			return
-		}
-		ext := waiting[0].Extensions[0]
-		unsupportedFile := "sample_test" + ext
+		unsupportedFile := "sample_test.unknown"
 		repo, _ := gateRepository(t, map[string]string{
 			"calc.py":       "def add(a, b):\n    return a + b\n",
 			"test_ok.py":    strongTest,
 			unsupportedFile: "// unsupported surface file\n",
 		})
-		// 1. Automatic directory scan (scan .): supported Python tests ran cleanly,
-		// so default output is quiet while JSON diagnostics retain run.unsupported.
 		jCode, jOut, _ := runBinary(t, bin, repo, "scan", "--workers", "1", "--format", "json", ".")
 		if jCode != 0 {
 			t.Fatalf("json scan exit %d", jCode)
 		}
 		rep := decodeGateReport(t, jOut)
-		if len(rep.Run.Unsupported) == 0 {
-			t.Fatalf("expected JSON diagnostics to record run.unsupported for %s", waiting[0].DisplayName)
+		if rep.Run.Tests != 1 || len(rep.Run.UnanalyzedPaths) != 0 {
+			t.Fatalf("mixed selection: %+v", rep.Run)
 		}
 		code, stdout, stderr := runBinary(t, bin, repo, "scan", "--workers", "1", ".")
 		if code != 0 {

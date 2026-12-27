@@ -5,8 +5,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
 
 func TestResultRevisionAcrossAdapters(t *testing.T) {
@@ -65,13 +63,9 @@ it("changed",()=>{const value: string = render(2); expect(value.length).toBe(2)}
 			}
 		}
 	}
+	requireAnalyzedSurfaces(t, r.Run.Languages, "rs", "js", "ts", "tsx")
 	for file := range supported {
 		t.Errorf("missing length replacement in %s, run %+v", file, r.Run)
-	}
-	for _, lang := range []string{"rs", "js", "ts", "tsx"} {
-		if !slices.ContainsFunc(r.Run.Unsupported, func(u engine.UnsupportedFiles) bool { return u.Language == lang && u.Reason != "" }) {
-			t.Errorf("expected unsupported language %q reported, got %+v", lang, r.Run.Unsupported)
-		}
 	}
 }
 
@@ -115,21 +109,16 @@ func TestSequenceRevisionRequiresPreservation(t *testing.T) {
 	}
 }
 
-func TestRevisionUnsupportedWebSurfaces(t *testing.T) {
+func TestRevisionWebOpaqueSort(t *testing.T) {
 	base, now := map[string]string{}, map[string]string{}
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		file := "list.test." + ext
-		base[file] = `it("value",()=>{const x=sort([2,1]); expect(x).toEqual([1,2])})`
-		now[file] = `it("value",()=>{const y=sort([2,1]); expect(y).toContain(1)})`
+		base[file] = `import { it, expect } from "vitest"; it("value",()=>{const x=sort([2,1]); expect(x).toEqual([1,2])})`
+		now[file] = `import { it, expect } from "vitest"; it("value",()=>{const y=sort([2,1]); expect(y).toContain(1)})`
 	}
 	r := scanRevisions(t, base, now, "T654")
-	if r.Run.Tests != 0 || len(r.Groups) != 0 {
-		t.Fatalf("expected 0 tests and 0 findings for unsupported web surfaces, got tests=%d groups=%d", r.Run.Tests, len(r.Groups))
-	}
-	for _, lang := range []string{"js", "ts", "tsx"} {
-		if !slices.ContainsFunc(r.Run.Unsupported, func(u engine.UnsupportedFiles) bool { return u.Language == lang && u.Reason != "" }) {
-			t.Errorf("expected unsupported language %q reported, got %+v", lang, r.Run.Unsupported)
-		}
+	if r.Run.Tests != 3 || len(r.Groups) != 0 {
+		t.Fatalf("expected three tests and no claims about an opaque sort, got tests=%d groups=%d", r.Run.Tests, len(r.Groups))
 	}
 }
 

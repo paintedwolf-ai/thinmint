@@ -486,7 +486,6 @@ def test_shadowed_assign():
 		}
 	})
 
-	// 5. C# System.SystemException and framework-specific handlers abstain; System.Exception catches.
 }
 
 func TestCaughtAssertionHandlerFallbackAndFixtureSpan(t *testing.T) {
