@@ -833,3 +833,53 @@ test("reads", () => { expect(true).toStrictEqual(true) });
 		})
 	}
 }
+
+func TestLocalCollectionRowSites(t *testing.T) {
+	const file = "cases_test.go"
+	const table = `[]struct{ title string; items []string }{
+		{title:"a", items: []string{"x"}},
+		{title:"b", items: []string{"y"}},
+	}`
+	const template = `package p
+import ("testing"; "github.com/stretchr/testify/assert")
+const prefix = "tag"
+func TestRows(t *testing.T) {
+	cases := %s
+	for _, tc := range cases {
+		t.Run(tc.title, func(t *testing.T) { assert.True(t, true) })
+	}
+}
+`
+	for _, tc := range []struct {
+		name, rows, edit string
+		open             bool
+	}{
+		{"same source", table, "", false},
+		{"outside edit", table, "// edit", true},
+		{"computed", strings.ReplaceAll(table, "title:", "title: prefix + "), "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := fmt.Sprintf(template, tc.rows)
+			repo := newIdentityRepo(t, map[string]string{file: src})
+			repo.replace(map[string]string{file: src + tc.edit})
+			if full := repo.scan(engine.Options{}); len(findingIDs(full, "GCONST")) != 2 {
+				t.Fatalf("missing row findings: %v", full.Groups)
+			}
+			for _, direct := range []bool{false, true} {
+				r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+				if len(r.GateFindings(true)) != 0 {
+					t.Fatal("unproved new finding")
+				}
+				if !tc.open || direct && tc.edit == "" {
+					if len(r.Groups) != 0 || len(r.Run.Warnings) != 0 {
+						t.Fatalf("direct=%t: %v, warnings %v", direct, r.Groups, r.Run.Warnings)
+					}
+					continue
+				}
+				if len(r.Run.Warnings) != 1 || direct && len(r.Groups) != 0 || !direct && (len(r.Groups) != 2 || !r.Groups[0].AmbiguousBase || !r.Groups[1].AmbiguousBase) {
+					t.Fatalf("direct=%t: %v, warnings %v", direct, r.Groups, r.Run.Warnings)
+				}
+			}
+		})
+	}
+}

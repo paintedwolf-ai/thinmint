@@ -57,3 +57,25 @@ func TestGateCutRequiresLostAnswers(t *testing.T) {
 		}
 	}
 }
+
+func TestLiteralRowRequiresUniqueAnchor(t *testing.T) {
+	row := func(path string, representative bool) *graph.Test {
+		return &graph.Test{Name: "cases[0]", RowKind: graph.LiteralRow, Span: graph.Span{Path: "cases.go", Start: 100, End: 140},
+			Parameters: []*graph.Value{{Kind: "collection", Span: graph.Span{Path: path, Start: 20, End: 40}, Representative: representative}}}
+	}
+	old := row("cases.go", false)
+	current := row("cases.go", false)
+	current.Name = "cases[1]"
+	if pairTests([]*graph.Test{old}, []*graph.Test{current}, true)[current] != old {
+		t.Fatal("display position displaced the same literal")
+	}
+	for _, rows := range [][]*graph.Test{
+		{row("other.go", false)},
+		{row("cases.go", true)},
+		{current, row("cases.go", false)},
+	} {
+		if len(pairTests([]*graph.Test{old}, rows, true)) != 0 {
+			t.Error("paired without a unique local literal")
+		}
+	}
+}

@@ -11,12 +11,16 @@ import (
 
 // A row index labels the display, not the declaration.
 func caseName(t *graph.Test) string {
-	if t.RowKind == graph.IndexedRow {
+	if t.RowKind.Indexed() {
 		if i := strings.LastIndexByte(t.Name, '['); i >= 0 {
 			return t.Name[:i]
 		}
 	}
 	return t.Name
+}
+
+func stableInput(v *graph.Value) bool {
+	return v != nil && !v.Unknown && !v.Mutated && !v.Representative && v.Origin == nil && v.Was == nil && v.PossibleWriter == nil
 }
 
 // Only complete scalar values identify a case. The adapter supplies the
@@ -25,12 +29,12 @@ func rowKey(t *graph.Test) (string, bool) {
 	if t.RowKind == graph.SingleTest {
 		return "", true
 	}
-	if t.RowKind != graph.IndexedRow || len(t.Parameters) == 0 {
+	if !t.RowKind.Indexed() || len(t.Parameters) == 0 {
 		return "open", false
 	}
 	parts := make([]string, 0, 3*len(t.Parameters))
 	for _, v := range t.Parameters {
-		if v == nil || v.Unknown || v.Mutated || v.Representative || v.Origin != nil || v.Was != nil || v.PossibleWriter != nil {
+		if !stableInput(v) {
 			return "open", false
 		}
 		raw := v.Raw
@@ -164,7 +168,19 @@ func pairTests(before, after []*graph.Test, fixed bool) map[*graph.Test]*graph.T
 			paired[t], paired[prev] = true, true
 		}
 	}
-	match(func(t *graph.Test) candidateKey { return candidate(t, fixed) }, false)
+	match(func(t *graph.Test) candidateKey {
+		k := candidate(t, fixed)
+		// Only byte-identical source makes a literal's location comparable.
+		// If the match fails this remains an open row, not a new value.
+		if fixed && t.RowKind == graph.LiteralRow && len(t.Parameters) == 1 {
+			v := t.Parameters[0]
+			if stableInput(v) && v.Kind == "collection" && v.Path == t.Path && v.End > v.Start {
+				k.name = digest(k.name, strconv.Itoa(v.Start), strconv.Itoa(v.End))
+				k.open = false
+			}
+		}
+		return k
+	}, false)
 	if !fixed {
 		match(func(t *graph.Test) candidateKey {
 			return candidateKey{name: digest(t.Name, string(t.DeclarationHash[:]))}
