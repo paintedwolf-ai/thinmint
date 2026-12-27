@@ -41,7 +41,7 @@ func (a *arena) revisionEvidence(f *Finding, m query.Match) string {
 		}
 		f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Assumptions: "Accepted by current checks and rejected by the base."}
 		for _, check := range c.removed {
-			if _, p, ok := lower(check); ok && p.eval(x) == query.False {
+			if _, p, ok := revisionConstraint(check); ok && p.eval(x) == query.False {
 				removed = check
 				break
 			}

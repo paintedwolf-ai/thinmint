@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -174,6 +175,20 @@ func preserves(old, next domain, candidates []answer) query.Truth {
 	if !sat || open {
 		return query.Unknown
 	}
+	// Integer samples cannot prove inclusion over fractional values.
+	// A singleton needs only replay at its member. A strict bound
+	// implies the inclusive bound at the same point.
+	bounded := func(p constraint) bool { return p.defaultNumber && p.op != "equal" }
+	if slices.ContainsFunc(old.checks, bounded) || slices.ContainsFunc(next.checks, bounded) {
+		if len(old.checks) == 1 && len(next.checks) == 1 {
+			p, q := old.checks[0], next.checks[0]
+			sameCut := p.want == q.want && (p.op == q.op || p.op == "gt" && q.op == "ge" || p.op == "lt" && q.op == "le")
+			if p.defaultNumber && q.defaultNumber && (p.op == "equal" || sameCut) {
+				return query.True
+			}
+		}
+		return query.Unknown
+	}
 	if old.kind == "number" || old.kind == "bool" {
 		// candidates partitions the integer line at all comparison bounds
 		// (including zero for truthiness) and enumerates both booleans.
@@ -199,15 +214,57 @@ func preserves(old, next domain, candidates []answer) query.Truth {
 	return query.True
 }
 
-func (proof *arena) replayChange(c *change, x answer, before bool) query.Truth {
-	a, ok := requirements(c.before)
+// Revision candidates are generated primitive values, unlike argument
+// replacements, which can lose their numeric category in an answer.
+func revisionConstraint(c *graph.Check) (*graph.Value, constraint, bool) {
+	if c.Kind == "condition" && len(c.Operands) == 2 {
+		switch c.Variant {
+		case "gt", "ge", "lt", "le":
+			subject, v := c.Operands[0], c.Operands[1]
+			x, ok := scalarInput(v)
+			if !ok || x.Kind != "number" || v.NumberKind != graph.DefaultNumber || v.Mutated || v.Killed || subject.Mutated || subject.Killed {
+				return nil, constraint{}, false
+			}
+			return subject, constraint{op: c.Variant, want: x, defaultNumber: true}, true
+		}
+	}
+	if c.Kind != "identity" || c.Variant != "same_value" || len(c.Operands) != 2 {
+		return lower(c)
+	}
+	for i, v := range c.Operands {
+		x, ok := scalarInput(v)
+		if !ok {
+			continue
+		}
+		// SameValue distinguishes signed zeros. Our integers do not.
+		if v.Killed || v.Mutated || x.Kind == "number" && (v.NumberKind != graph.DefaultNumber || x.int() == 0) {
+			return nil, constraint{}, false
+		}
+		return c.Operands[1-i], constraint{op: "equal", want: x, defaultNumber: x.Kind == "number"}, true
+	}
+	return nil, constraint{}, false
+}
+
+func (proof *arena) replayChange(c *change, value *graph.Value, before bool) query.Truth {
+	x, ok := literal(value)
+	if !ok {
+		return query.Unknown
+	}
+	// A rule can supply its own value instead of a generated candidate.
+	derive := revisionConstraint
+	if x.Kind == "number" && !slices.Contains(c.alternatives, value) {
+		if _, exact := scalarInput(value); !exact || value.NumberKind != graph.DefaultNumber {
+			derive = lower
+		}
+	}
+	a, ok := requirements(c.before, "", derive)
 	if !ok {
 		return query.Unknown
 	}
 	if before {
 		return proof.checkedReplay(c.before, a.subject, x, a.replay(x))
 	}
-	b, ok := requirementsWithType(c.after, a.kind)
+	b, ok := requirements(c.after, a.kind, derive)
 	if !ok || !sameSubject(a.subject, b.subject, proof.written) {
 		return query.Unknown
 	}
@@ -248,8 +305,8 @@ func (proof *arena) delta(before, after *graph.Test) (c *change, known bool) {
 		return c, true
 	}
 	c.uncertainValues = true
-	a, ok := requirements(before)
-	b, ok2 := requirementsWithType(after, a.kind)
+	a, ok := requirements(before, "", revisionConstraint)
+	b, ok2 := requirements(after, a.kind, revisionConstraint)
 	if !ok || !ok2 || !sameSubject(a.subject, b.subject, proof.written) {
 		return c, true
 	}
