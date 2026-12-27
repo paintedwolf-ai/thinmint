@@ -345,7 +345,11 @@ func (l *looping) iteration(base *env, body func()) flow {
 	from, unknowns := len(l.test.Checks), len(l.test.Unknowns)
 	out := l.exits(func() { l.in("loop", l.n, true, body) })
 	l.facts.Checks = slices.Clone(l.test.Checks[from:])
-	l.facts.Closed = graph.HoldNoCheck(l.test.Unknowns[unknowns:])
+	// A site already observed outside the loop is not in its check set.
+	l.facts.Closed = !slices.ContainsFunc(l.test.Unknowns[unknowns:], func(u *graph.Unknown) bool {
+		_, hidden := u.HiddenCheck()
+		return hidden
+	})
 	l.facts.Interrupted = slices.ContainsFunc(out, func(x leaving) bool { return x.by != byFailure })
 	var broken []flow
 	out = slices.DeleteFunc(out, func(x leaving) bool {

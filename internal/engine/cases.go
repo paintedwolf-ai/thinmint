@@ -270,7 +270,7 @@ func scalarConstraint(c *graph.Check) (*graph.Value, constraint, bool) {
 
 func (proof *arena) replayChange(c *change, value *graph.Value, before bool) query.Truth {
 	x, ok := literal(value)
-	if !ok || !c.before.ChecksClosed() || !c.after.ChecksClosed() {
+	if !ok || !c.before.ChecksClosed() || !before && !c.after.ChecksClosed() {
 		return query.Unknown
 	}
 	// A rule can supply its own value instead of a generated candidate.
@@ -303,7 +303,7 @@ func (proof *arena) delta(before, after *graph.Test) (c *change, known bool) {
 	if before.Failed() || after.Failed() || before.Widest() > graph.VariableExtent || after.Widest() > graph.VariableExtent {
 		return nil, false
 	}
-	if !graph.HoldNoCheck(before.Unknowns) || !graph.HoldNoCheck(after.Unknowns) {
+	if !before.ChecksClosed() || !after.ChecksClosed() {
 		return &change{before: before, after: after, uncertainChecks: true, uncertainValues: true}, true
 	}
 	proof.written = writtenInputs(before, after)

@@ -277,3 +277,30 @@ import {mount} from './prod';
 		})
 	}
 }
+
+func TestCallbackCheckRemoval(t *testing.T) {
+	for _, tc := range []struct {
+		check, send string
+		removed     bool
+	}{
+		{"True", "1", true},
+		{"True", "verify", true},
+		{"x == 1", "verify", false},
+		{"x == 1", "1", true},
+	} {
+		t.Run(tc.check+"/"+tc.send, func(t *testing.T) {
+			files := func(second string) map[string]string {
+				return map[string]string{
+					"lib.py": "import vendor\ndef keep(cb): vendor.track(cb)\ndef bump(x): return x+1\n",
+					"test_lib.py": "from lib import bump, keep\ndef verify(x): assert " + tc.check +
+						"\ndef test_case():\n    assert bump(1) == 2\n" + second +
+						"    verify(1)\n    keep(" + tc.send + ")\n",
+				}
+			}
+			r := scanRevisions(t, files("    assert bump(2) == 3\n"), files(""), "T504")
+			if hasRule(r, "T504") != tc.removed {
+				t.Fatalf("removed=%t, findings=%+v", tc.removed, r.Groups)
+			}
+		})
+	}
+}
