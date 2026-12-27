@@ -4,8 +4,10 @@ pairs:
   rule: accepts_equal
   positive:
     expect: [match]
+    waits: "structural comparison of two arrays under Vitest equality"
   control:
     expect: [clear]
+    waits: "reference identity under Chai equal after a structural check"
   unknown:
     expect: [unknown]
 -- js/positive/x.test.js --
