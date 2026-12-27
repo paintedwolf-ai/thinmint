@@ -156,21 +156,27 @@ func (w *knowledge) differentNumericTypes(s checks.Step, subject *graph.Value, o
 	if subject == nil || len(operands) != 1 || operands[0] == nil {
 		return false
 	}
-	form := func(v *graph.Value) string {
+	form := func(v *graph.Value) (string, bool) {
 		if !encloses(w.span(s.At), v.Span) {
-			return ""
+			return "", false
 		}
 		if w.signedNumber(v) {
+			// Unary plus can coerce or reject an explicitly typed number.
+			if v.Name == symbol(syntax.OpPos) && w.about[v.Args[0]].literal.Type != "" {
+				return "", false
+			}
 			v = v.Args[0]
 		}
 		a := w.about[v]
-		if a.written && a.literal.Number != "" {
-			return a.literal.Number
+		if !a.written || a.literal.Form != "number" && a.literal.Form != "imaginary" {
+			return "", false
 		}
-		return ""
+		// A language's default numeric kind can have no explicit category.
+		return a.literal.Number, true
 	}
-	x, y := form(subject), form(operands[0])
-	return x != "" && y != "" && x != y
+	x, left := form(subject)
+	y, right := form(operands[0])
+	return left && right && x != y
 }
 
 // writtenAs gives the operands of a step as they are written, or nothing where

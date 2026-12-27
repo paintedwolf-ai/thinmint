@@ -13,7 +13,7 @@ pairs:
 import { expect, test } from 'vitest';
 import { compute } from './prod';
 test('a', () => {
-  if (compute(1) !== 2) {
+  if (compute(2) !== 2) {
     expect.fail('x');
   }
 });
@@ -26,7 +26,7 @@ import { expect, test } from 'vitest';
 import { compute } from './prod';
 const check = { fail(m) { return m; } };
 test('a', () => {
-  if (compute(1) !== 2) {
+  if (compute(2) !== 2) {
     check.fail('x');
   }
 });
@@ -39,7 +39,7 @@ import { expect, test } from 'vitest';
 import { compute } from './prod';
 import { check } from 'vendorlib';
 test('a', () => {
-  if (compute(1) !== 2) {
+  if (compute(2) !== 2) {
     check.fail('x');
   }
 });

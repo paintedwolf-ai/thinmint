@@ -156,6 +156,12 @@ func judged(e checks.Expression) checks.Expression {
 			e.Steps = slices.Clone(e.Steps)
 			e.Steps[i] = s
 		}
+		// Failure routing already treats an unnamed exception as an unknown
+		// type. A disagreement only about that type leaves the check intact.
+		if s.Row.Effect == "check" && s.Row.Failure == "throw" && s.Row.Throws == "" && slices.Equal(s.Unknown, []string{"throws"}) {
+			e.Steps = slices.Clone(e.Steps)
+			s.Unknown, e.Steps[i].Unknown = nil, nil
+		}
 		if missing := lacks(s); len(missing) > len(s.Unknown) {
 			e.Steps = slices.Clone(e.Steps)
 			e.Steps[i].Unknown = missing

@@ -172,6 +172,7 @@ const (
 	IsBindsAfter   Flag = "binds_after"
 	IsMember       Flag = "member"
 	IsNullable     Flag = "nullable"
+	IsExternal     Flag = "external"
 	IsComplete     Flag = "complete"
 	IsJumps        Flag = "jumps"
 )

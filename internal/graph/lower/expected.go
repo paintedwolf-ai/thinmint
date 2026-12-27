@@ -48,7 +48,7 @@ func (r *reading) activateExpected(s checks.Step, operands []*graph.Value) *grap
 		c.Kind = "condition"
 	}
 	c.Fatal = failing(s.Row)
-	r.breadth(c, r.failures(s), len(asked(s)) > 0 || slices.Contains(s.Unknown, "operands"))
+	r.breadth(c, r.failures(s), constrainsFailure(s) || slices.Contains(s.Unknown, "operands"))
 	r.record(c)
 	return c
 }
@@ -88,7 +88,7 @@ func (r *reading) expected(s checks.Step, base *env, out []leaving, c *graph.Che
 	if p := s.At.Parent(); p.Kind() != syntax.Block && p.Kind() != syntax.Resource {
 		c.Caught = caught // the test can look at it
 	}
-	if len(asked(s)) > 0 && failing(s.Row) && r.now.live() {
+	if constrainsFailure(s) && failing(s.Row) && r.now.live() {
 		r.mayFail(s, c)
 	}
 	return caught
@@ -124,6 +124,11 @@ func typeNamed(id resolve.Identity, t syntax.Node) string {
 		return name
 	}
 	return textOf(t)
+}
+
+// A snapshot constrains the failure even when its contents live outside the test.
+func constrainsFailure(s checks.Step) bool {
+	return s.Kind == frameworks.Snapshot || len(asked(s)) > 0
 }
 
 // asked are the operands that say what a failure must be besides its type.

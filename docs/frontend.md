@@ -301,7 +301,10 @@ Kotlin and a Java interface. Only surfaces that have the word set it.
   part so the pattern and runtime guard stay together. A constant
   condition, or a name in the rule `build.names`, takes one arm. Otherwise each
   arm may be present: its declarations are candidates, and its statements are
-  regions that may run. It is never dropped and never read as always there.
+  regions that may run. In an annotation list, as with Rust's `cfg_attr`, a
+  selected arm contributes its annotations. An undecided arm can register a
+  test or change whether a separately registered test runs. A source variable
+  with the same spelling as a build flag cannot settle that choice.
 - **A jump** such as `goto` is `opaque` with `jumps` set.
 - **A `binding` in an expression** has the value assigned, or the value before
   it if `gives` is `before`, as in `n++`. A `delegated` binding or field has the
@@ -1261,7 +1264,7 @@ the checks after it, until a step with `joins` or one with a subject of its own.
 | Use | Meaning |
 |---|---|
 | `value` | The subject's value is compared. This is the default. |
-| `must_fail` | It is run and must fail. An operand can limit how. `accepts_type: exact` takes no subtype of the failure. |
+| `must_fail` | It is run and must fail. An operand or a snapshot can limit how. External snapshots still constrain the failure without the analyzer reading snapshot files. Negating this check rejects a matching failure and permits normal completion or an unrelated failure. `accepts_type: exact` takes no subtype of the failure. |
 | `must_not_fail` | It is run and any failure fails the check. |
 | `must_end` | It is run and must end the process. |
 | `must_have` | It is run and must have the named effect: `output`, `symbol`, `change`, `time`, `result` or `warning`. |
@@ -1457,6 +1460,9 @@ kind with `negated` set, and so does a check with a `close` comparison or a
 tolerance. An order (`lt`, `le`, `gt`, `ge`, `within`, `outside`) also stays, unless
 the subject is known to be an integer or text, since NaN is on neither side. `negated: each` on a `contains` row says that its negation finds none of
 several values, and not only that one is missing.
+
+A snapshot row with `negated: unsupported` rejects negation before it invokes
+the subject. Its arguments are evaluated and the outcome remains unknown.
 
 **A link without a row makes the check unknown from that link on.** Checks
 before it hold. If nothing before it was a check, the whole expression is one
@@ -1702,10 +1708,15 @@ inputs or supply its rows. One engine builds the scopes and assembles each test.
 
 | Field | Values |
 |---|---|
-| `registers` | `test`, `suite`, `section`, `hook`, `provider`, `rows`, `factory`, `skip` |
+| `registers` | `test`, `suite`, `section`, `hook`, `provider`, `rows`, `factory`, `skip`, `none` |
 | `by` | `annotation`, `call`, `convention`, `base` |
 | `title`, `body` | an operand source |
 | `runs` | `all`: each child runs once inside its parent. `one`: the parent runs again for each leaf, as with Catch2 sections. |
+
+A row with only `by: annotation` and `registers: none` says a resolved
+annotation has no effect on the test lifecycle. It leaves all other
+annotations on that declaration to be considered independently. A different
+binding with the same spelling does not inherit this meaning.
 
 `by: call` needs a resolved call with a body, which may be nested in a class
 body, an `init` block or an argument to a base constructor. `by: base` makes a

@@ -129,12 +129,8 @@ func (e *reader) provisions(surface string) []provision {
 // roles lists what the annotations and conventions make of a declaration. A
 // row bound to a base comes first, since it says the most.
 func (e *reader) roles(n syntax.Node, s *scope) []role {
-	var bound, rest []role
-	for _, a := range n.All(syntax.PartAnnotations) {
-		if a.Kind() == syntax.Annotation {
-			rest = append(rest, e.annotation(a.One(syntax.PartValue), 0)...)
-		}
-	}
+	var bound []role
+	rest := e.annotations(n, syntax.PartAnnotations)
 	for _, r := range e.provisions(surface(n)) {
 		bases := boundBases(r.origin.Bind)
 		if r.row.Convention == nil || !e.conforms(n, s, r, bases) {
@@ -164,6 +160,48 @@ func (e *reader) roles(n syntax.Node, s *scope) []role {
 	})
 }
 
+// A build can conditionally supply several annotations on one declaration.
+// An undecided arm can both register a test and change whether another mark runs.
+func (e *reader) annotations(n syntax.Node, part syntax.Part) []role {
+	var out []role
+	for _, a := range n.All(part) {
+		switch a.Kind() {
+		case syntax.Annotation:
+			out = append(out, e.annotation(a.One(syntax.PartValue), 0)...)
+		case syntax.Branch:
+			for _, arm := range a.All(syntax.PartArms) {
+				active := taken(a, arm, true)
+				if active == no {
+					continue
+				}
+				body := arm.One(syntax.PartBody)
+				if !body.Valid() || body.Kind() != syntax.Block {
+					out = append(out, uncertainAnnotation(a))
+					continue
+				}
+				roles := e.annotations(body, syntax.PartItems)
+				if active == unsettled && len(roles) > 0 {
+					out = append(out, uncertainAnnotation(a))
+				} else {
+					out = append(out, roles...)
+				}
+			}
+		default:
+			// An opaque declaration modifier can describe a class argument.
+			// Inside an annotation branch, an unread item can supply a mark.
+			if part == syntax.PartItems || a.Kind() == syntax.Loss {
+				out = append(out, uncertainAnnotation(a))
+			}
+		}
+	}
+	return out
+}
+
+func uncertainAnnotation(at syntax.Node) role {
+	id := resolve.Identity{Outcome: resolve.Unknown, Reason: "the build may change this declaration's annotations"}
+	return role{at: at, id: id, unknown: []string{"registers"}}
+}
+
 // annotation reads one annotation, through a variable that holds one and
 // through the annotations on its own declaration. A role without rows stands
 // for a name that nothing explains.
@@ -178,7 +216,15 @@ func (e *reader) annotation(value syntax.Node, depth int) []role {
 	id := e.Identity(name)
 	if m, ok := e.Row(surface(value), id); ok {
 		if m, ok = m.By("annotation"); ok {
-			return []role{e.readMark(e.replacing(e.roleOf(m, value, id)))}
+			r := e.roleOf(m, value, id)
+			if r.registers("none") {
+				// Discard only the resolved mark. Siblings may still register a test.
+				if r.unfit || len(r.unknown) != 0 || len(r.id.Assumed) != 0 {
+					return []role{{at: name, id: r.id}}
+				}
+				return nil
+			}
+			return []role{e.readMark(e.replacing(r))}
 		}
 	}
 	if r, ok := e.ownMark(value, id); ok {
