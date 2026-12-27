@@ -1,6 +1,7 @@
 package lower_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -56,5 +57,50 @@ class TestBox:
 	}
 	if !lost(plain) || lost(class) {
 		t.Fatal("only passing the instance can expose its stored value")
+	}
+}
+
+func TestClassInstanceAnchor(t *testing.T) {
+	const prefix = `class TestBox:
+    def setup_method(box):
+        box.size = 5
+
+    def teardown_method(box):
+        box.size = 0
+
+`
+	const sibling = `
+    def unrelated(other):
+        return 1
+`
+	for _, tc := range []struct{ method, receiver string }{
+		{"    def test_size(this): assert this.size == 5", "this"},
+		{"    @staticmethod\n    def test_size(tmp_path): assert tmp_path", ""},
+	} {
+		read := func(src string) *graph.Test {
+			t.Helper()
+			tests := lowerSource(t, map[string]string{"test_box.py": src})
+			if len(tests) != 1 {
+				t.Fatalf("got %d tests for %s", len(tests), tc.method)
+			}
+			return tests[0]
+		}
+		src := prefix + tc.method + "\n"
+		before, after := read(src), read(src + sibling)
+		if !graph.SameFacts(before, after) || !graph.SameFacts(after, before) {
+			t.Errorf("unrelated method changed facts for %s", tc.method)
+		}
+		i := slices.IndexFunc(before.Values, func(v *graph.Value) bool { return v.Raw == "<TestBox instance>" })
+		if i < 0 {
+			t.Fatalf("missing instance for %s", tc.method)
+		}
+		at := before.Values[i].Span
+		if tc.receiver == "" {
+			if at != before.Span {
+				t.Errorf("static test acquired a receiver: %+v", at)
+			}
+		} else if src[at.Start:at.End] != tc.receiver {
+			t.Errorf("instance outside receiver parameter: %+v", at)
+		}
 	}
 }
