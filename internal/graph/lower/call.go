@@ -259,7 +259,7 @@ func (c call) apply(fn *closure) *graph.Value {
 		c.describe(v.Origin, fn.node, s)
 		v.Origin.Unknown = true
 		given := append(c.values(), c.receiver)
-		c.mayRunIn(given, v.Origin) // before what it holds is lost
+		c.mayRunIn(fn.up, s.changes, given, v.Origin) // before what it holds is lost
 		if s.hides {
 			c.reachable(v, given)
 		} else {
@@ -431,11 +431,11 @@ func (c call) runsWhatItGets(s *summary, inTest bool) bool {
 // mayRunIn leaves the test open where production code that was not entered was
 // given code of the test that checks something, also inside another value. What
 // the framework runs by itself, such as the other tests of a class, is not that.
-func (w *walker) mayRunIn(given []*graph.Value, op *graph.Operation) {
+func (w *walker) mayRunIn(up *frame, changes []changing, given []*graph.Value, op *graph.Operation) {
 	seen := map[*graph.Value]bool{}
 	var look func(v *graph.Value)
 	look = func(v *graph.Value) {
-		if v == nil || seen[v] {
+		if v == nil || seen[v] || w.overBudget() {
 			return
 		}
 		seen[v] = true
@@ -444,19 +444,24 @@ func (w *walker) mayRunIn(given []*graph.Value, op *graph.Operation) {
 			w.mayRun(fn, op)
 		}
 		if id := w.about[v].instance; id != nil && id.Outcome == resolve.Definite {
-			for _, m := range id.Decl.All(syntax.PartMembers) {
+			members := id.Decl.All(syntax.PartMembers)
+			w.cost.Work += len(members)
+			for _, m := range members {
 				if m.Kind() == syntax.Function && !w.production(m) && !w.framework[m] {
-					w.mayRun(&closure{node: m, up: w.globals, self: v}, nil)
+					w.mayRun(&closure{node: m, up: w.globals, self: v}, op)
 				}
 			}
 		}
-		for _, x := range w.heldBy(v) {
+		held := w.heldBy(v)
+		w.cost.Work += len(held)
+		for _, x := range held {
 			look(x)
 		}
 	}
 	for _, v := range given {
 		look(v)
 	}
+	w.exposedBindings(up, changes, look)
 }
 
 // acts says that a value can act for the test when code receives it: a function

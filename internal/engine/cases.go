@@ -270,7 +270,7 @@ func scalarConstraint(c *graph.Check) (*graph.Value, constraint, bool) {
 
 func (proof *arena) replayChange(c *change, value *graph.Value, before bool) query.Truth {
 	x, ok := literal(value)
-	if !ok {
+	if !ok || !c.before.ChecksClosed() || !before && !c.after.ChecksClosed() {
 		return query.Unknown
 	}
 	// A rule can supply its own value instead of a generated candidate.
@@ -294,14 +294,17 @@ func (proof *arena) replayChange(c *change, value *graph.Value, before bool) que
 	return proof.checkedReplay(c.after, b.subject, x, b.replay(x))
 }
 
-// delta compares two revisions of a test. A check that looks removed may only
-// be out of sight, so known is false when either side can hide one.
+// A narrow gap can hide a change to the checks without hiding a change to
+// the declaration itself, such as an explicit skip.
 func (proof *arena) delta(before, after *graph.Test) (c *change, known bool) {
 	if before.Skipped || before.Lang != after.Lang {
 		return nil, true
 	}
-	if !before.ChecksClosed() || !after.ChecksClosed() {
+	if before.Failed() || after.Failed() || before.Widest() > graph.VariableExtent || after.Widest() > graph.VariableExtent {
 		return nil, false
+	}
+	if !before.ChecksClosed() || !after.ChecksClosed() {
+		return &change{before: before, after: after, uncertainChecks: true, uncertainValues: true}, true
 	}
 	proof.written = writtenInputs(before, after)
 	c = &change{before: before, after: after, keys: map[*graph.Check]string{}}

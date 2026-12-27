@@ -84,7 +84,7 @@ func blockingUnknownsForBinding(a *arena, match *graph.Test, raw any, truth quer
 	// touching the binding cannot be inferred to cause that fact.
 	if decisive != nil {
 		switch decisive.Op {
-		case "unknown_extent", "unknown_reaches", "check_operator":
+		case "unknown_extent", "unknown_hides_check", "unknown_reaches", "check_operator":
 			return out
 		}
 	}
