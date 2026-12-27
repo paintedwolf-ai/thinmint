@@ -1,6 +1,8 @@
 package lower
 
 import (
+	"math"
+
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
@@ -36,16 +38,56 @@ func (w *walker) unexpanded(n syntax.Node) *graph.Value {
 	if !w.now.live() {
 		return v
 	}
-	var roots []*graph.Value
-	slots := w.variables()
-	for _, s := range slots {
-		roots = append(roots, w.now.env.get(s))
-	}
-	reach := c.reachable(v, roots)
+	reach := c.reachable(v, w.captureRoots())
+	w.loseCaptured(v)
 	w.unknown(unknown{at: n, call: v.Origin, extent: graph.ConstructExtent, reach: reach,
 		reason: "the expansion of this macro is not known", mayCheck: true, mayExit: true, jumps: true})
-	for _, s := range slots {
-		spread{&w.state}.lose(s, v)
-	}
 	return v
+}
+
+func (w *state) captureRoots() []*graph.Value {
+	var roots []*graph.Value
+	for f := w.frame; f != nil; f = f.up {
+		for _, s := range w.byFrame[f] {
+			if f == w.globals {
+				roots = append(roots, w.now.env.get(s))
+			} else if c := w.now.env.cell(s); c.slot != nil {
+				roots = append(roots, c.value)
+			} else if s.first != nil {
+				roots = append(roots, s.first)
+			}
+		}
+		// A prior expansion might also have written any of these values.
+		// Share those writers instead of forcing a read of every local.
+		if f.captures != nil {
+			for _, x := range w.now.env.cell(f.captures.slot).loss.between(0, math.MaxInt) {
+				roots = append(roots, x.all)
+			}
+		}
+	}
+	return roots
+}
+
+func (w *state) loseCaptured(v *graph.Value) {
+	for f := w.frame; f != nil; f = f.up {
+		slots := w.byFrame[f]
+		if f == w.globals {
+			for _, s := range slots {
+				if w.now.env.get(s) != nil {
+					spread{w}.lose(s, v)
+				}
+			}
+			continue
+		}
+		if len(slots) == 0 {
+			continue
+		}
+		if f.captures == nil {
+			f.captures = &writings{}
+		}
+		for _, s := range slots[len(f.captures.places):] {
+			w.includeWrite(f.captures, s)
+		}
+		w.loseSame(f.captures, v)
+	}
 }

@@ -77,3 +77,26 @@ fn sample() {
 		t.Error("a captured variable was assumed unchanged")
 	}
 }
+
+func TestRepeatedExpansionAndLaterWrites(t *testing.T) {
+	g := branchTest(t, "rs", "tests/case.rs", `#[test]
+fn sample() {
+    let mut value = 0;
+    first!();
+    value = 1;
+    let mut other = 0;
+    second!();
+    assert_eq!(value, 1);
+    assert_eq!(other, 0);
+    value = 2;
+    assert_eq!(value, 2);
+}`)
+	if len(g.Checks) != 3 {
+		t.Fatalf("checks %v", g.Checks)
+	}
+	for i, c := range g.Checks {
+		if len(c.Operands) == 0 || c.Operands[0].Unknown != (i != 2) {
+			t.Errorf("check on line %d lost the order of writes", c.Line)
+		}
+	}
+}
