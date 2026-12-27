@@ -115,7 +115,11 @@ With `--changed`, thinmint warns when all configurable filename patterns exclude
 | dependency | A recognized dependency changed. For example, a runner import or filename setting can register a test in unchanged source. A different call can register a test under the same name. An imported table can also add a row. In unchanged source, thinmint compares registrations by location and matches rows by their values. Duplicate or unresolved rows can make the comparison ambiguous. Resolution is file-level, so this is a review lead. |
 | file-only | Shared file context such as imports, fixtures or surrounding setup changed, or an unreadable file makes exclusion unsafe. |
 
-A deleted file can hide a matching declaration if the source was unreadable, parsing lost information or the scanner failed. A test at a new path on that surface then stays ambiguous unless an exact file move establishes its origin. This can affect a genuinely unrelated addition. Ordinary scans still show local findings. A tracked symbolic link has no readable digest. Thinmint never follows the link.
+An unreadable, partially parsed or failed base source can hide a matching
+declaration even when a different file now occupies its path. This can leave
+an unrelated addition on the same surface ambiguous. A known match keeps its
+own comparison. The same path and a nonempty identical digest can establish
+retention. Two missing digests cannot. Thinmint never follows symbolic links.
 
 An exact file match supplies candidates. An unpaired test can still have an
 origin in another file, including one outside the selection. Identical bytes

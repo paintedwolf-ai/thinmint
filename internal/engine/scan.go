@@ -230,8 +230,6 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		}
 		part := newReport(p.Digest)
 		if part.guardedFile(path, func() {
-			var paired map[*graph.Test]*graph.Test
-			var previous []*graph.Test
 			var prior priorEvidence
 			if old != nil {
 				from := path
@@ -241,25 +239,15 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 						from = candidate
 					}
 				}
-				previous, prior.uncertain, err = old.priorTests(from, failed)
+				prior.tests, prior.uncertain, err = old.priorTests(from, failed)
 				if err != nil {
 					return
 				}
-				fixed := old.files[from] != "" && old.files[from] == current.files[path]
-				paired = pairTests(previous, tests, fixed)
-				if len(paired) < len(tests) {
-					prior.from = from
-					if fixed {
-						prior.settled = current.code[path].SettledSites(old.code[from])
-					}
-					prior.others, err = others()
-					if err != nil {
-						return
-					}
-					prior.uncertain = prior.uncertain || prior.others.content.other(current.files[path], from)
+				if err = prior.pair(old, current, from, path, tests, others); err != nil {
+					return
 				}
 			}
-			part.analyze(p, o, current, old, tests, previous, paired, prior)
+			part.analyze(p, o, current, old, tests, prior)
 		}) {
 			reports[i] = part
 		} else {
@@ -353,24 +341,15 @@ func runFiles(work []int, workers int, run func(int) error) error {
 	return err
 }
 
-// priorEvidence describes what is known about unpaired tests. Only identical
-// source bytes let us compare registration sites in the selected prior file.
-type priorEvidence struct {
-	from      string
-	others    *candidateSources
-	settled   map[syntax.Span]bool
-	uncertain bool
-}
-
 type selectedTest struct {
 	test, prev *graph.Test
 	group      *Group
 }
 
-func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, prior priorEvidence) {
+func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests []*graph.Test, prior priorEvidence) {
 	ids := identify(tests, tests[0].Path)
-	selected, groups := r.selectTests(o, current, old, tests, previous, paired, prior, ids)
-	r.evaluateTests(p, o, current, old, tests, previous, paired, selected, groups)
+	selected, groups := r.selectTests(o, current, old, tests, prior, ids)
+	r.evaluateTests(p, o, current, old, tests, prior.tests, prior.paired, selected, groups)
 	// What was found before a defect stands, but no longer fails a gate.
 	for t := range r.failed {
 		if g := groups[t]; g != nil {
@@ -380,44 +359,16 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 	r.collectGroups(o, selected)
 }
 
-func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, prior priorEvidence, ids map[*graph.Test]string) ([]selectedTest, map[*graph.Test]*Group) {
-	priorKeys := map[candidateKey]bool{}
-	openFamilies := map[string]bool{}
-	keys := map[candidateKey]int{}
-	settled := prior.settled
-	if old != nil && len(tests) > len(paired) {
-		for _, t := range previous {
-			k := candidate(t, settled != nil)
-			priorKeys[k] = true
-			if k.open || t.Unread() {
-				if settled != nil {
-					settled[registrationSite(t)] = false
-				} else {
-					openFamilies[scopedKey(t, caseName(t))] = true
-				}
-			}
-		}
-		for _, t := range tests {
-			keys[candidate(t, settled != nil)]++
-		}
-	}
+func (r *Report) selectTests(o Options, current, old *snapshot, tests []*graph.Test, prior priorEvidence, ids map[*graph.Test]string) ([]selectedTest, map[*graph.Test]*Group) {
 	var selected []selectedTest
 	warned := map[string]bool{}
 	groups := map[*graph.Test]*Group{}
 	counts := map[string]int{}
 	for _, t := range tests {
-		prev := paired[t]
+		prev := prior.paired[t]
 		reason := ""
 		if old != nil {
-			uncertain := prior.uncertain
-			if prev == nil {
-				k := candidate(t, settled != nil)
-				uncertain = uncertain || prior.others != nil && prior.others.possible(t, prior.from) || priorKeys[k] || keys[k] > 1
-				if k.open || settled != nil && !settled[registrationSite(t)] || len(openFamilies) > 0 && openFamilies[scopedKey(t, caseName(t))] {
-					uncertain = true
-				}
-			}
-			reason = changeReason(old, current, prev, t, uncertain)
+			reason = changeReason(old, current, prev, t, prior.uncertain || prior.ambiguous[t])
 		}
 		key := scopedKey(t, t.Name)
 		counts[key]++

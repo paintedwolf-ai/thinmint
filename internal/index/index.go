@@ -223,7 +223,21 @@ func (c Code) Unaccounted(next Code, fixed bool, add func(string, []string)) {
 }
 
 func settled(t *lifecycle.Test) bool {
-	return !t.Provisional && !slices.ContainsFunc(t.Gaps, func(g lifecycle.Gap) bool { return g.Rows })
+	return !t.Provisional && !openRows(t)
+}
+
+func openRows(t *lifecycle.Test) bool {
+	return slices.ContainsFunc(t.Gaps, func(g lifecycle.Gap) bool { return g.Rows })
+}
+
+// OpenRows reports tables where the list of cases itself was unavailable.
+// Such a declaration can have no lowered parameter values at all.
+func (c Code) OpenRows(add func(string, []string)) {
+	for _, t := range c.registrations {
+		if openRows(t) {
+			add(t.FullName(), t.Container())
+		}
+	}
 }
 
 // SettledSites reports which declarations in identical source have enough
