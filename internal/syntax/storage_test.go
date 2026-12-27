@@ -2,6 +2,7 @@ package syntax
 
 import (
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"unsafe"
@@ -9,17 +10,30 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
 
+func arrayBytes[T width](a arrays[T]) uintptr {
+	return uintptr(cap(a.nodes))*unsafe.Sizeof(record[T]{}) + uintptr(cap(a.attrs))*unsafe.Sizeof(attr[T]{})
+}
+
 func TestFinalStorageAcrossFiles(t *testing.T) {
 	t.Parallel()
+	const body = "package p\nvar x = new(1)\n"
+	for _, prefix := range []string{"", "//" + strings.Repeat("λ", 32768) + "\r\n"} {
+		checkStorage(t, []byte(prefix+body), prefix == "")
+	}
+}
+
+func checkStorage(t *testing.T, src []byte, narrow bool) {
+	t.Helper()
 	const path = "new.go"
-	src := []byte("package p\nvar x = new(1)\n")
 	s, _ := language.ForPath(path)
 	want, err := Parse(path, s, src)
 	if err != nil {
 		t.Fatal(err)
 	}
-	size := uint64(len(src)) + uint64(cap(want.nodes))*uint64(unsafe.Sizeof(record{})) +
-		uint64(cap(want.attrs))*uint64(unsafe.Sizeof(attr{}))
+	if (want.small.nodes != nil) != narrow {
+		t.Fatalf("unexpected width for %d source bytes", len(src))
+	}
+	size := uint64(len(src)) + uint64(arrayBytes(want.small)+arrayBytes(want.large))
 	for _, limit := range []uint64{2*size - 1, 2 * size} {
 		storage := NewStorage(limit)
 		for i := range 2 {

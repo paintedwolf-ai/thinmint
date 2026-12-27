@@ -42,8 +42,8 @@ func eachSurface(t *testing.T, run func(t *testing.T, parse func(expression stri
 }
 
 func depths(t *Tree) (deepest int, cut bool) {
-	depth := make([]int, len(t.nodes))
-	for i := range t.nodes {
+	depth := make([]int, t.count())
+	for i := range t.count() {
 		n := Node{t, int32(i)}
 		if p := n.Parent(); p.Valid() {
 			depth[i] = depth[p.at] + 1

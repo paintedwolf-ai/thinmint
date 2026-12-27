@@ -4,7 +4,6 @@ import (
 	"errors"
 	"math"
 	"testing"
-	"unsafe"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
@@ -104,11 +103,11 @@ func TestFinalArraysFitReservation(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if len(tree.nodes) != cap(tree.nodes) || int(tree.Root().record().after) != len(tree.nodes) {
+				if tree.count() != cap(tree.small.nodes)+cap(tree.large.nodes) || rootEnd(tree) != tree.count() {
 					t.Fatalf("%s: inconsistent root extent or node reservation", expr)
 				}
 				total := arrayLimit - b.bytes
-				n := uintptr(cap(tree.nodes))*unsafe.Sizeof(record{}) + uintptr(cap(tree.attrs))*unsafe.Sizeof(attr{})
+				n := arrayBytes(tree.small) + arrayBytes(tree.large)
 				first, _, err := opened(s, string(src))
 				if err != nil {
 					t.Fatal(err)
@@ -124,4 +123,11 @@ func TestFinalArraysFitReservation(t *testing.T) {
 			}
 		})
 	}
+}
+
+func rootEnd(tree *Tree) int {
+	if tree.small.nodes != nil {
+		return int(tree.small.nodes[0].after)
+	}
+	return int(tree.large.nodes[0].after)
 }
