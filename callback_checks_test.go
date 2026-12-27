@@ -355,6 +355,9 @@ func TestStoredCallbackRead(t *testing.T) {
 		open bool
 	}{
 		{"register()", true},
+		{"dispatch()", true},
+		{"discard()", false},
+		{"if testing.Verbose() { kept = idle }; register()", true},
 		{"visit(kept)", true},
 		{"other()", false},
 		{"kept = idle; register()", false},
@@ -369,6 +372,8 @@ var unrelated = idle
 func idle(int) {}
 func bump(n int) int { return n+1 }
 func register() { visit(kept) }
+func dispatch() { register() }
+func discard() { _ = kept; other() }
 func other() { visit(unrelated) }
 func visit(f func(int)) { f(bump(1)) }
 `,
@@ -427,5 +432,56 @@ func TestCallbackReadThroughContainer(t *testing.T) {
 				t.Errorf("%q %s callback=%t unchecked=%t known=%t", local, tc.call, found, empty, known)
 			}
 		}
+	}
+}
+
+func TestIndependentCheckAfterEmptyLoop(t *testing.T) {
+	for _, tc := range []struct {
+		body      string
+		unchecked bool
+	}{
+		{"dispatch()", false},
+		{"kept = idle; dispatch()", true},
+		{"separate()", true},
+		// A callback can be reached through one member. The summary does
+		// not identify the member, even when a sibling holds a no-op.
+		{"box.cb = kept; field()", false},
+		{"box.cb = kept; sibling()", false},
+		{"box.cb = kept; box.cb = idle; sibling()", true},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			files := map[string]string{
+				"go.mod": "module shop\n\ngo 1.24\n",
+				"shop.go": `package shop
+import "os"
+var kept func(int)
+type holder struct { cb, other func(int) }
+var box holder
+func idle(int) {}
+func fetch() []string { return os.Args[1:] }
+func bump(n int) int { return n+1 }
+func visit(f func(int)) { f(bump(1)) }
+func register() { visit(kept) }
+func dispatch() { register() }
+func field() { visit(box.cb) }
+func sibling() { visit(box.other) }
+func separate() { visit(idle) }
+`,
+				"shop_test.go": `package shop
+import "testing"
+func TestRun(t *testing.T) {
+    for _, x := range fetch() { if x != "a" { t.Fatal() } }
+    kept = func(n int) { if n != 2 { t.Error(n) } }
+    box.other = idle
+    ` + tc.body + `
+}
+`,
+			}
+			r := lossScan(t, nil, files)
+			requireSingleTest(t, tc.body, r, true)
+			if got := hasRule(r, "T621"); got != tc.unchecked {
+				t.Errorf("T621=%t, want %t", got, tc.unchecked)
+			}
+		})
 	}
 }
