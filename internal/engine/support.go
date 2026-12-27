@@ -92,7 +92,7 @@ func factEligibility(surfaces []string, set *frameworks.Set) (map[string][]strin
 			holds: func(s string) bool {
 				return hasRow(s, func(r *frameworks.CheckRow, _ *frameworks.Table) bool {
 					return r.Kind == "type"
-				}) || syntax.HasAttrValue(s, "operator", "typeof") || syntax.HasAttrValue(s, "operator", "instanceof")
+				}) || syntax.HasAttrValue(s, "ops", string(syntax.OpTypeTag)) || syntax.HasAttrValue(s, "operator", "instanceof")
 			},
 		},
 	}
