@@ -6,6 +6,23 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
+// FieldKey reports whether the entry names a field and whether that is known.
+// A computed key is always evaluated. An omitted form needs the resolver's
+// answer for the named or inherited type.
+func FieldKey(entry syntax.Node, identity func(syntax.Node) Identity) (field, known bool) {
+	if !entry.HasKeyName() {
+		return false, true
+	}
+	if form := entry.Parent().Attr(syntax.AttrForm); form != "" {
+		return form == "record", true
+	}
+	id := identity(entry.One(syntax.PartKey))
+	if id.Outcome == Unknown && id.Binding == (Binding{}) {
+		return false, false
+	}
+	return id.flags&flagFieldKey != 0, true
+}
+
 // key resolves the name of a field in front of a value, as in C{limit: 1}. It
 // is false for a key that is an expression, as in a map.
 func (q *naming) key(f *file, n syntax.Node) (Identity, bool) {
@@ -38,8 +55,12 @@ func (q *naming) key(f *file, n syntax.Node) (Identity, bool) {
 	switch {
 	case of.Outcome == External:
 		// Its type can be a record or a map. A name that means nothing else has to be a field.
-		if _, ok := q.lookup(asking{file: f, name: n.Name(), at: n, role: valueSpace}); ok {
-			return unknown("a key of a type outside the tree can be a field or a value"), true
+		if local, ok := q.lookup(asking{file: f, name: n.Name(), at: n, role: valueSpace}); ok {
+			possible := local.Candidates
+			if local.Decl.Valid() {
+				possible = []syntax.Node{local.Decl}
+			}
+			return unknown("a key of a type outside the tree can be a field or a value", possible...), true
 		}
 		return of.member(n.Name()), true
 	case of.Outcome == Unknown || of.Decl.Kind() != syntax.Class:
