@@ -374,23 +374,21 @@ func (w *scope) seenBy(c *closure) []*graph.Value {
 	return out
 }
 
-// A summarized call can get a callback through a binding it reads.
-// A store alone says nothing about when or whether it runs.
-func (w *scope) storedReads(c *closure, visit func(*graph.Value)) {
-	if len(w.stored) == 0 {
-		return
-	}
-	reads := w.names.Touches(c.node).Reads
-	w.cost.Work += len(reads)
+// A summary carries the nonlocal roots exposed to a call, including those
+// passed on by nested callees. A member exposure covers its whole holder.
+func (w *scope) exposedBindings(up *frame, changes []changing, visit func(*graph.Value)) {
+	w.cost.Work += len(changes)
 	if w.overBudget() {
 		return
 	}
-	for _, b := range reads {
-		s := w.slots[slot{frame: w.ownerFrom(c.up, b), name: b}]
-		if s != nil {
-			if v := w.now.env.kept(s); w.stored[v] {
-				visit(v)
-			}
+	for _, c := range changes {
+		if c.of != aVariable {
+			continue
+		}
+		// Look only in existing live storage before the call can change it.
+		b := *c.name
+		if s := w.slots[slot{frame: w.ownerFrom(up, b), name: b}]; s != nil {
+			visit(w.now.env.kept(s))
 		}
 	}
 }
