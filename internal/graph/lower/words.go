@@ -151,7 +151,7 @@ func keysOf(t reflect.Type, more ...string) []string {
 }
 
 // judged marks what the lowering does not follow in the steps of an expression.
-func judged(e checks.Expression) checks.Expression {
+func (w *state) judged(e checks.Expression) checks.Expression {
 	for i, s := range e.Steps {
 		if s.Row == nil {
 			s.Row, s.Unknown = &frameworks.CheckRow{Effect: "check"}, append(slices.Clone(s.Unknown), "effect")
@@ -164,7 +164,7 @@ func judged(e checks.Expression) checks.Expression {
 			e.Steps = slices.Clone(e.Steps)
 			s.Unknown, e.Steps[i].Unknown = nil, nil
 		}
-		if normalized, ok := literalPattern(s); ok {
+		if normalized, ok := w.normalizePattern(s); ok {
 			e.Steps = slices.Clone(e.Steps)
 			s, e.Steps[i] = normalized, normalized
 		}
