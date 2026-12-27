@@ -163,6 +163,65 @@ test("reads", () => { expect(true).toStrictEqual(true) });
 	}
 }
 
+const collectionRowTest = `package p
+import ("testing"; "github.com/stretchr/testify/assert")
+const prefix = "tag"
+func TestRows(t *testing.T) {
+	cases := %s
+	for _, tc := range cases {
+		t.Run(tc.title, func(t *testing.T) { assert.True(t, true) })
+	}
+}
+`
+
+func TestLiteralRowAcknowledgements(t *testing.T) {
+	const first = `{title:"a",items:[]string{"x"}}`
+	const other = `{title:"b",items:[]string{"y"}}`
+	const shape = `[]struct{title string;items []string}`
+	files := func(table string) map[string]string {
+		return map[string]string{"cases_test.go": fmt.Sprintf(collectionRowTest, table)}
+	}
+	before := shape + "{" + first + "}"
+	repo := newIdentityRepo(t, files(before))
+	prior := findingIDs(repo.scan(engine.Options{}), "GCONST")
+	if len(prior) != 1 {
+		t.Fatalf("initial row findings %v", prior)
+	}
+	acks := acknowledge(prior)
+	for _, tc := range []struct {
+		name, table      string
+		covered, visible int
+	}{
+		{"layout", shape + "{/* note */ " + first + "}", 1, 0},
+		{"insert before", shape + "{" + other + "," + first + "}", 1, 1},
+		{"insert after", shape + "{" + first + "," + other + "}", 1, 1},
+		{"replace", strings.Replace(before, `"x"`, `"j"`, 1), 0, 1},
+		{"change type", strings.Replace(before, "title string", "extra int;title string", 1), 0, 1},
+		{"duplicate", shape + "{" + first + "," + first + "}", 0, 2},
+		{"computed", strings.Replace(before, `"x"`, `prefix+"x"`, 1), 0, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo.replace(files(tc.table))
+			full := repo.scan(engine.Options{Acknowledgements: acks})
+			left := findingIDs(full, "GCONST")
+			if len(full.Acknowledged) != tc.covered || len(left) != tc.visible {
+				t.Fatalf("acknowledged %v, visible %v", full.Acknowledged, left)
+			}
+			changed := repo.scan(engine.Options{Base: "HEAD", Acknowledgements: acks, BaseAcknowledgements: acks})
+			if got := findingIDs(changed, "GCONST"); !slices.Equal(got, left) || len(changed.GateFindings(true)) != 0 {
+				t.Fatalf("changed findings %v, expected %v without proven novelty", got, left)
+			}
+			for _, g := range changed.Groups {
+				for _, f := range g.Findings {
+					if !f.BaseUnknown {
+						t.Errorf("finding %s received an unwarranted base verdict", f.ID)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestLocalCollectionRowSites(t *testing.T) {
 	const file = "cases_test.go"
 	const table = `[]struct{ title string; items []string }{
@@ -173,16 +232,6 @@ func TestLocalCollectionRowSites(t *testing.T) {
 		"a": {"a", []string{"x"}},
 		"b": {"b", []string{"y"}},
 	}`
-	const template = `package p
-import ("testing"; "github.com/stretchr/testify/assert")
-const prefix = "tag"
-func TestRows(t *testing.T) {
-	cases := %s
-	for _, tc := range cases {
-		t.Run(tc.title, func(t *testing.T) { assert.True(t, true) })
-	}
-}
-`
 	named := strings.NewReplacer(`{"a",`, `{title:"a", items:`, `{"b",`, `{title:"b", items:`).Replace(keyed)
 	computed := strings.ReplaceAll(table, "title:", "title: prefix + ")
 	dynamic := strings.NewReplacer(`"a":`, `prefix+"a":`, `"b":`, `prefix+"b":`).Replace(keyed)
@@ -208,9 +257,9 @@ func TestRows(t *testing.T) {
 		{"other type", table, strings.Replace(table, "title string;", "title string; unused int;", 1), 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			repo := newIdentityRepo(t, map[string]string{file: fmt.Sprintf(template, tc.before), "p.go": "package p"})
+			repo := newIdentityRepo(t, map[string]string{file: fmt.Sprintf(collectionRowTest, tc.before), "p.go": "package p"})
 			prior := findingIDs(repo.scan(engine.Options{}), "GCONST")
-			repo.replace(map[string]string{file: fmt.Sprintf(template, tc.after), "p.go": "package p\n"})
+			repo.replace(map[string]string{file: fmt.Sprintf(collectionRowTest, tc.after), "p.go": "package p\n"})
 			count := 2
 			if tc.after == insert {
 				count++
