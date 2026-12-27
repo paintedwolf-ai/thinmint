@@ -231,8 +231,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		if part.guardedFile(path, func() {
 			var paired map[*graph.Test]*graph.Test
 			var previous []*graph.Test
-			var moved *removedTests
-			uncertainBase := false
+			var prior priorEvidence
 			if old != nil {
 				from := path
 				if old.files[path] != current.files[path] {
@@ -241,23 +240,26 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 						from = candidate
 					}
 				}
-				previous, uncertainBase, err = old.priorTests(from, failed)
+				previous, prior.uncertain, err = old.priorTests(from, failed)
 				if err != nil {
 					return
 				}
 				fixed := old.files[from] != "" && old.files[from] == current.files[path]
 				paired = pairTests(previous, tests, fixed)
+				if fixed && len(paired) < len(tests) {
+					prior.settled = current.code[path].SettledSites(old.code[from])
+				}
 				// An exact file can register different tests in its new context.
 				// Only paired declarations are accounted for.
 				if !old.tracked[path] && len(paired) < len(tests) {
-					moved, err = removed()
+					prior.moved, err = removed()
 					if err != nil {
 						return
 					}
-					uncertainBase = uncertainBase || moved.content[current.files[path]]
+					prior.uncertain = prior.uncertain || prior.moved.content[current.files[path]]
 				}
 			}
-			part.analyze(p, o, current, old, tests, previous, paired, moved, uncertainBase)
+			part.analyze(p, o, current, old, tests, previous, paired, prior)
 		}) {
 			reports[i] = part
 		} else {
@@ -351,14 +353,22 @@ func runFiles(work []int, workers int, run func(int) error) error {
 	return err
 }
 
+// priorEvidence describes what is known about unpaired tests. Only identical
+// source bytes let us compare registration sites in the selected prior file.
+type priorEvidence struct {
+	moved     *removedTests
+	settled   map[syntax.Span]bool
+	uncertain bool
+}
+
 type selectedTest struct {
 	test, prev *graph.Test
 	group      *Group
 }
 
-func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, moved *removedTests, uncertainBase bool) {
+func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, prior priorEvidence) {
 	ids := identify(tests, tests[0].Path)
-	selected, groups := r.selectTests(o, current, old, tests, previous, paired, moved, uncertainBase, ids)
+	selected, groups := r.selectTests(o, current, old, tests, previous, paired, prior, ids)
 	r.evaluateTests(p, o, current, old, tests, previous, paired, selected, groups)
 	// What was found before a defect stands, but no longer fails a gate.
 	for t := range r.failed {
@@ -369,15 +379,11 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 	r.collectGroups(o, selected)
 }
 
-func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, moved *removedTests, uncertainBase bool, ids map[*graph.Test]string) ([]selectedTest, map[*graph.Test]*Group) {
+func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, prior priorEvidence, ids map[*graph.Test]string) ([]selectedTest, map[*graph.Test]*Group) {
 	priorKeys := map[candidateKey]bool{}
 	keys := map[candidateKey]int{}
-	var settled map[syntax.Span]bool
+	settled := prior.settled
 	if old != nil && len(tests) > len(paired) {
-		path := tests[0].Path
-		if current.unchanged(old, path) {
-			settled = current.code[path].SettledSites(old.code[path])
-		}
 		for _, t := range previous {
 			priorKeys[candidate(t, settled != nil)] = true
 			if settled != nil && unknownParameters(t) {
@@ -396,10 +402,10 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 		prev := paired[t]
 		reason := ""
 		if old != nil {
-			uncertain := uncertainBase
+			uncertain := prior.uncertain
 			if prev == nil {
 				k := candidate(t, settled != nil)
-				uncertain = uncertain || moved.possible(t.Lang, k.name) || priorKeys[k] || keys[k] > 1
+				uncertain = uncertain || prior.moved.possible(t.Lang, k.name) || priorKeys[k] || keys[k] > 1
 				if settled != nil && (!settled[registrationSite(t)] || unknownParameters(t)) {
 					uncertain = true
 				}
