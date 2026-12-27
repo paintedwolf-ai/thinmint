@@ -149,13 +149,25 @@ func (c call) gaveUp(s *summary) {
 	c.leave(leaving{by: byThrow, failure: what}, c.at)
 }
 
-func (c call) throwsAt(op *graph.Operation, s *summary) {
-	for _, t := range s.thrown {
-		op.FailureExits = append(op.FailureExits, c.span(t.at))
+// Every call described by the same summary shares this immutable evidence.
+type failureEvidence struct {
+	sites []graph.Span
+	types []string
+}
+
+func failuresOf(all []thrown) *failureEvidence {
+	if len(all) == 0 {
+		return nil
+	}
+	e := &failureEvidence{sites: make([]graph.Span, len(all))}
+	for i, t := range all {
+		e.sites[i] = spanOf(t.at)
 		if t.name != "" {
-			op.FailureTypes = append(op.FailureTypes, t.name)
+			e.types = append(e.types, t.name)
 		} else if t.is.Outcome != resolve.Unknown && !t.chosen {
-			op.FailureTypes = append(op.FailureTypes, typeNamed(t.is, t.at))
+			e.types = append(e.types, typeNamed(t.is, t.at))
 		}
 	}
+	e.types = slices.Clip(e.types)
+	return e
 }

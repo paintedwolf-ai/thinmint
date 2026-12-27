@@ -102,13 +102,13 @@ func (r *reading) compares(s checks.Step, subject *graph.Value, operands []*grap
 func (r *reading) passed(n syntax.Node, s checks.Step) *graph.Value {
 	v := r.made(n, "call")
 	made := r.parts[s.At]
-	if len(made) == 0 && r.lastCheck.check != nil && r.lastCheck.check.Span == r.span(s.At) {
+	if len(made) == 0 && r.lastCheck.check != nil && r.lastCheck.check.Span == spanOf(s.At) {
 		made = []verdictCheck{r.lastCheck}
-	} else if all := r.test.Checks; len(made) == 0 && len(all) > 0 && all[len(all)-1].Span == r.span(s.At) {
+	} else if all := r.test.Checks; len(made) == 0 && len(all) > 0 && all[len(all)-1].Span == spanOf(s.At) {
 		made = []verdictCheck{{check: all[len(all)-1]}}
 	}
 	if len(made) > 0 {
-		r.about[v] = about{verdict: &verdictOf{checks: made, at: r.span(s.At)}}
+		r.about[v] = about{verdict: &verdictOf{checks: made, at: spanOf(s.At)}}
 	}
 	return v
 }
@@ -191,7 +191,7 @@ func (w *knowledge) sameValue(s checks.Step, subject *graph.Value, operands []*g
 	}
 	scalar := func(n syntax.Node, v *graph.Value) bool {
 		a := w.about[v]
-		if !n.Valid() || n.Kind() != syntax.Literal || v == nil || v.Unknown || !a.written || a.literal == nil || !a.literal.Complete || w.span(n) != v.Span {
+		if !n.Valid() || n.Kind() != syntax.Literal || v == nil || v.Unknown || !a.written || a.literal == nil || !a.literal.Complete || spanOf(n) != v.Span {
 			return false
 		}
 		return a.literal.Form == "bool" || a.literal.Form == "number" || a.literal.Form == "text"
@@ -214,7 +214,7 @@ func (w *knowledge) differentNumericTypes(s checks.Step, subject *graph.Value, o
 		return false
 	}
 	form := func(v *graph.Value) (string, bool) {
-		if !encloses(w.span(s.At), v.Span) {
+		if !encloses(spanOf(s.At), v.Span) {
 			return "", false
 		}
 		if w.signedNumber(v) {

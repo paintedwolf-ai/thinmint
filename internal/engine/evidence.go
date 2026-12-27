@@ -267,10 +267,6 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 					f.Witness = &Witness{Type: proof.Kind, Value: proof.Raw, Validated: true, ValidatedValue: proof.Raw, CallName: proof.operation, Assumptions: proof.assumption}
 					f.Evidence = clip(proof.operation + " can give the same answer for every item")
 					f.ReplayScope = "loop"
-					f.iterationTarget = proof.target
-					if proof.target == "" {
-						f.Witness.Assumptions += " The call target is unresolved, so companion tests could not be compared."
-					}
 					f.loopKeys = []string{step.Args[1]}
 					for _, c := range l.Checks {
 						related(c.Span)
