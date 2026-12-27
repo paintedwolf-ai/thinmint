@@ -107,6 +107,7 @@ func (r *Report) ApplyAcknowledgements(acks map[string]string, baseAcks map[stri
 	if r == nil || len(acks) == 0 {
 		return
 	}
+	var ignored []string
 	matched := map[string]bool{}
 	kept := make([]*Group, 0, len(r.Groups))
 	for _, g := range r.Groups {
@@ -115,6 +116,11 @@ func (r *Report) ApplyAcknowledgements(acks map[string]string, baseAcks map[stri
 			f := g.Findings[i]
 			if reason, ok := acks[f.ID]; ok {
 				matched[f.ID] = true
+				if g.openRow {
+					ignored = append(ignored, f.ID)
+					remaining = append(remaining, f)
+					continue
+				}
 				fCopy := f
 				r.Acknowledged = append(r.Acknowledged, AcknowledgedFinding{
 					ID:      f.ID,
@@ -141,6 +147,11 @@ func (r *Report) ApplyAcknowledgements(acks map[string]string, baseAcks map[stri
 			}
 			kept = append(kept, g)
 		}
+	}
+	if len(ignored) > 0 {
+		slices.Sort(ignored)
+		r.Run.AckWarning = "acknowledgements ignored because the row inputs lack stable identity: " + strings.Join(ignored, ", ")
+		r.Run.Warnings = append(r.Run.Warnings, r.Run.AckWarning)
 	}
 	r.Groups = kept
 	r.Run.Acknowledged = len(r.Acknowledged)

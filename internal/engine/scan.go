@@ -362,7 +362,7 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 	r.collectGroups(o, selected)
 }
 
-func (r *Report) selectTests(o Options, current, old *snapshot, tests []*graph.Test, prior priorEvidence, ids map[*graph.Test]string) ([]selectedTest, map[*graph.Test]*Group) {
+func (r *Report) selectTests(o Options, current, old *snapshot, tests []*graph.Test, prior priorEvidence, ids map[*graph.Test]caseIdentity) ([]selectedTest, map[*graph.Test]*Group) {
 	var selected []selectedTest
 	warned := map[string]bool{}
 	groups := map[*graph.Test]*Group{}
@@ -384,7 +384,8 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests []*graph.T
 		}
 
 		r.count(t)
-		r.Run.recordStops(t, ids[t], warned)
+		identity := ids[t]
+		r.Run.recordStops(t, identity.id, warned)
 		label := t.Name
 		if label == "" {
 			label = "anonymous"
@@ -392,7 +393,7 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests []*graph.T
 		if counts[key] > 1 {
 			label += fmt.Sprintf(" #%d", counts[key])
 		}
-		g := &Group{Change: reason, Incomplete: t.Incomplete(), AmbiguousBase: old != nil && reason == "ambiguous", ID: ids[t], Test: label, Language: t.Lang, Declaration: t.Span, Checks: t.CheckCount(), Reasons: t.Reasons}
+		g := &Group{Change: reason, Incomplete: t.Incomplete(), AmbiguousBase: old != nil && reason == "ambiguous", ID: identity.id, openRow: identity.open, Test: label, Language: t.Lang, Declaration: t.Span, Checks: t.CheckCount(), Reasons: t.Reasons}
 		groups[t] = g
 		selected = append(selected, selectedTest{test: t, prev: prev, group: g})
 	}
