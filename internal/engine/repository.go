@@ -547,7 +547,7 @@ func (s *snapshot) unchanged(old *snapshot, path string) bool {
 	if old == nil {
 		return false
 	}
-	return old.files[path] == s.files[path] && old.bad[path] == s.bad[path]
+	return s.files[path] != "" && old.files[path] == s.files[path] && old.bad[path] == s.bad[path]
 }
 
 // mayHoldTests lists the selected files of which it is not known whether they
