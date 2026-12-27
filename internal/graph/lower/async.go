@@ -6,7 +6,14 @@ import (
 )
 
 // An observation reads a pending value at an await or a runner boundary.
-type observation func(syntax.Node) *graph.Value
+type observation struct {
+	read  func(syntax.Node) *graph.Value
+	eager bool // the call has already run
+}
+
+func deferredResult(read func(syntax.Node) *graph.Value) about {
+	return about{later: &observation{read: read}}
+}
 
 // Keep creation and observation on their respective paths. A branch
 // which never called the helper has no result to observe.
@@ -59,8 +66,8 @@ func (c call) eager(fn *closure, s *summary) *graph.Value {
 	})
 	v := c.derived(c.at, "pending", result)
 	v.AlwaysTruthy = true
-	if inner := c.about[result]; rejected == nil && inner.eager {
-		c.about[v] = about{eager: true, later: inner.later}
+	if inner := c.about[result].later; rejected == nil && inner != nil && inner.eager {
+		c.about[v] = about{later: inner}
 		return v
 	}
 	// The call ran. An unobserved failure need not fail the test.
@@ -73,7 +80,7 @@ func (c call) eager(fn *closure, s *summary) *graph.Value {
 		c.rejections = append(c.rejections, pending)
 		c.record(rejection{pending})
 	}
-	c.about[v] = about{eager: true, later: func(at syntax.Node) *graph.Value {
+	read := func(at syntax.Node) *graph.Value {
 		if pending != nil && c.live() {
 			c.record(observed{pending})
 		}
@@ -90,6 +97,7 @@ func (c call) eager(fn *closure, s *summary) *graph.Value {
 		}
 		c.mayLeave(l, at, nil)
 		return result
-	}}
+	}
+	c.about[v] = about{later: &observation{read: read, eager: true}}
 	return v
 }

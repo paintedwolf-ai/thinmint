@@ -106,18 +106,20 @@ func TestEagerAsyncObservationOfChecks(t *testing.T) {
 				if g.Incomplete() != tc.open || len(g.Paths) == 0 {
 					t.Fatalf("paths %d, reasons %v", len(g.Paths), g.Reasons)
 				}
-				caught := false
+				caught, checked, skipped := false, false, false
 				for _, p := range g.Paths {
-					if tc.name == "created and awaited together" && len(p.Checks) == 0 {
+					if len(p.Checks) == 0 {
+						skipped = true
 						continue
 					}
-					if len(p.Checks) == 0 || p.Checks[0].Line != 3 {
+					checked = true
+					if p.Checks[0].Line != 3 {
 						t.Fatal("lost helper assertion")
 					}
 					caught = caught || p.HasCaughtFailure()
 				}
-				if caught != tc.caught {
-					t.Errorf("caught: %t", caught)
+				if !checked || skipped != (tc.name == "created and awaited together") || caught != tc.caught {
+					t.Errorf("checked %t, skipped %t, caught %t", checked, skipped, caught)
 				}
 			})
 		}

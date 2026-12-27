@@ -581,8 +581,8 @@ func (t *trial) judge(v *graph.Value) {
 	if v == nil || !t.now.live() {
 		return
 	}
-	if t.Result == lifecycle.ResultSettles && t.about[v].eager {
-		v = t.about[v].later(t.Body)
+	if later := t.about[v].later; t.Result == lifecycle.ResultSettles && later != nil && later.eager {
+		v = later.read(t.Body)
 		if v == nil || !t.now.live() {
 			return
 		}
