@@ -562,6 +562,10 @@ func scalarFact(v *graph.Value, literal, matches bool) query.Truth {
 	return query.Unknown
 }
 
+func knownTextValue(v *graph.Value) bool {
+	return !v.Unknown && (v.Type == graph.TextType || v.Kind == "text")
+}
+
 func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	if name == "flows_to" {
 		return a.depends(other.(*graph.Value), v)
@@ -589,7 +593,7 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	case "literal":
 		return truth(lit || numeric)
 	case "text":
-		return scalarFact(v, lit, v.Type == graph.TextType || v.Kind == "text")
+		return scalarFact(v, lit, knownTextValue(v))
 	case "empty_value":
 		return truth(lit && x.empty())
 	case "truthy_object":

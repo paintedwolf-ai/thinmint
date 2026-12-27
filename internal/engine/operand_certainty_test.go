@@ -199,26 +199,45 @@ func TestConstantWitnessRequiresPassingCheck(t *testing.T) {
 		{constant, "not False", "boolean_literal"},
 		{constant, "not True", ""},
 		{empty, "str(data).startswith('')", "empty_affix"},
+		{empty, "not str(data).startswith('')", ""},
+		{empty, "str(data).endswith('')", "empty_affix"},
+		{empty, "not str(data).endswith('')", ""},
 		{empty, "'' in [data]", ""},
 	} {
 		t.Run(tc.operand, func(t *testing.T) {
-			src := fmt.Sprintf(operandPolicy, tc.where)
-			p, err := query.Compile([]query.Source{{Name: "probe.yaml", Data: []byte(src)}}, Registry())
-			if err != nil {
-				t.Fatal(err)
-			}
 			a, d := traceTest(t, "test_api.py", "def test_check():\n    data = 1\n    def callback(): return False\n    assert "+tc.operand+"\n")
-			r := &Report{Run: Run{Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}}}
-			g := &Group{Declaration: d.Span, Test: d.Name}
-			res := p.Eval("test", fields{"test": a.wrap(d)}, a.fact)
-			r.collect(g, a, res)
-			if len(g.Findings) != 1 {
-				t.Fatalf("expected one selected check, got %+v, gaps %v, evaluations %+v", g.Findings, d.Unknowns, res)
-			}
-			f := g.Findings[0]
-			if f.Witness == nil || f.Witness.Cause != tc.cause || tc.cause == "" && f.Witness.Value != f.Evidence {
-				t.Errorf("evidence %q, cause %q, got %+v", f.Evidence, tc.cause, f.Witness)
-			}
+			checkConstantWitness(t, a, d, tc.where, tc.cause)
 		})
+	}
+	for _, tc := range []struct{ where, check, cause string }{
+		{object, "expect(fn).toBeTruthy()", "always_truthy"},
+		{object, "expect(fn).not.toBeTruthy()", ""},
+		{empty, "expect('abc').toContain('')", "empty_affix"},
+		{empty, "expect('abc').not.toContain('')", ""},
+	} {
+		t.Run(tc.check, func(t *testing.T) {
+			a, d := traceTest(t, "api.test.js", "import {test, expect} from 'vitest'; test('assertion', () => {const fn = () => false; "+tc.check+";});")
+			checkConstantWitness(t, a, d, tc.where, tc.cause)
+		})
+	}
+}
+
+func checkConstantWitness(t *testing.T, a *arena, d *graph.Test, where, cause string) {
+	t.Helper()
+	src := fmt.Sprintf(operandPolicy, where)
+	p, err := query.Compile([]query.Source{{Name: "probe.yaml", Data: []byte(src)}}, Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &Report{Run: Run{Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}}}
+	g := &Group{Declaration: d.Span, Test: d.Name}
+	res := p.Eval("test", fields{"test": a.wrap(d)}, a.fact)
+	r.collect(g, a, res)
+	if len(g.Findings) != 1 {
+		t.Fatalf("expected one selected check, got %+v, gaps %v, evaluations %+v", g.Findings, d.Unknowns, res)
+	}
+	f := g.Findings[0]
+	if f.Witness == nil || f.Witness.Cause != cause || cause == "" && f.Witness.Value != f.Evidence {
+		t.Errorf("evidence %q, cause %q, got %+v", f.Evidence, cause, f.Witness)
 	}
 }

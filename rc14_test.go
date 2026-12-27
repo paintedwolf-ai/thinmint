@@ -112,6 +112,16 @@ def test_py_not_false_literal():
 
 def test_py_false_literal():
     assert False
+
+def test_py_local_ref():
+    def flag():
+        return False
+    assert flag
+
+def test_py_local_invocation():
+    def flag():
+        return False
+    assert flag()
 `
 	dir := t.TempDir()
 	runGit := func(args ...string) {
@@ -173,7 +183,7 @@ def test_py_false_literal():
 		t.Fatal(err)
 	}
 
-	for _, name := range []string{"test_py_called_ref"} {
+	for _, name := range []string{"test_py_called_ref", "test_py_local_invocation"} {
 		gt := byName[name]
 		if gt == nil {
 			t.Fatalf("expected test %q not discovered", name)
@@ -199,12 +209,14 @@ def test_py_false_literal():
 		line int
 	}
 	positives := []wantPositive{
-		{"test_py_callable_ref", "test_callable.py", 5},
+		{"test_py_local_ref", "test_callable.py", 22},
 		{"test_py_true_literal", "test_callable.py", 11},
 		{"test_py_not_false_literal", "test_callable.py", 14},
 	}
 	controls := []string{
+		"test_py_callable_ref", // A module binding can itself be the API under test.
 		"test_py_called_ref",
+		"test_py_local_invocation",
 		"test_py_false_literal",
 	}
 	wantTotal := len(positives) + len(controls)
