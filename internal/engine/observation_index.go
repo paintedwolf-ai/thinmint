@@ -181,8 +181,9 @@ type observationStep struct {
 }
 
 // under is the step from a part to the object that has it.
-func (s observationStep) under(base *graph.Value, independent bool) observationStep {
-	if weak := s.kind == "presence" || s.kind == "type" || s.kind == "cardinality"; weak && s.direct && independent {
+func (a *arena) under(s observationStep, base, want *graph.Value) observationStep {
+	weak := s.kind == "presence" || s.kind == "type" || s.kind == "cardinality"
+	if weak && s.direct && a.independence(want, s.v) == query.True {
 		s.part = part{s.v, s.kind}
 	}
 	return observationStep{base, "projection", false, s.part}
@@ -445,7 +446,7 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 				}
 				next = column
 			} else {
-				work = append(work, s.under(parent, b.independence(want, v) == query.True))
+				work = append(work, b.under(s, parent, want))
 			}
 		} else if op != nil {
 			switch out := outputOf(op, v); {
