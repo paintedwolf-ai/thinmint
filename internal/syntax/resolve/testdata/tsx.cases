@@ -83,3 +83,11 @@ import { price } from './b'
 const page = <p>{price()}</p> //? price
 --- b.ts
 export function price() { return 3 }
+
+=== component imported only as a type
+none: no runtime component
+--- a.tsx
+import type { Shop } from './view'
+const page = <Shop /> //? Shop
+--- view.tsx
+export function Shop() { return null }

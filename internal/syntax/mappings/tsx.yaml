@@ -214,42 +214,41 @@ kinds:
   comment: {transparent: none}
   html_comment: {transparent: none}
   import_statement:
-    ignores: {"'type'": the names are used only as types, "'typeof'": the names are used only as types}
     cases:
       - when: [{has: {child: [import_require_clause]}}]
         is: import
-        set: {form: whole}
+        set: {space: {from: {child: ["'type'", "'typeof'"]}, values: {type: type, typeof: type}}, form: whole}
         parts:
           path: {in: [{child: [import_require_clause]}, {field: source}]}
           names: {in: [{child: [import_require_clause]}, {child: [identifier]}], as: entry}
       - when: [{has: {in: [{child: [import_clause]}, {child: [identifier]}]}}, {has: {in: [{child: [import_clause]}, {child: [namespace_import]}]}}]
         all:
           - is: import
-            set: {form: named}
+            set: {space: {from: {child: ["'type'", "'typeof'"]}, values: {type: type, typeof: type}}, form: named}
             parts:
               path: {field: source}
               names: {every: {in: [{child: [import_clause]}, {child: [identifier]}]}, is: entry, parts: {key: {is: name, set: {text: default}}, value: {item: true}}}
           - is: import
-            set: {form: whole}
+            set: {space: {from: {child: ["'type'", "'typeof'"]}, values: {type: type, typeof: type}}, form: whole}
             parts:
               path: {field: source}
               names: {in: [{child: [import_clause]}, {child: [namespace_import]}, {child: [identifier]}], as: entry}
       - when: [{has: {in: [{child: [import_clause]}, {child: [namespace_import]}]}}]
         is: import
-        set: {form: whole}
+        set: {space: {from: {child: ["'type'", "'typeof'"]}, values: {type: type, typeof: type}}, form: whole}
         parts:
           path: {field: source}
           names: {in: [{child: [import_clause]}, {child: [namespace_import]}, {child: [identifier]}], as: entry}
       - when: [{has: {child: [import_clause]}}]
         is: import
-        set: {form: named}
+        set: {space: {from: {child: ["'type'", "'typeof'"]}, values: {type: type, typeof: type}}, form: named}
         parts:
           path: {field: source}
           names:
             all:
               - {every: {in: [{child: [import_clause]}, {child: [identifier]}]}, is: entry, parts: {key: {is: name, set: {text: default}}, value: {item: true}}}
               - {in: [{child: [import_clause]}, {child: [named_imports]}, {child: [import_specifier]}]}
-      - {is: import, set: {form: whole}, parts: {path: {field: source}}}
+      - {is: import, set: {space: {from: {child: ["'type'", "'typeof'"]}, values: {type: type, typeof: type}}, form: whole}, parts: {path: {field: source}}}
   import_clause: {transparent: true}
   import_require_clause: {transparent: true}
   named_imports: {transparent: true}
@@ -257,10 +256,9 @@ kinds:
   # How the host loads the module.
   import_attribute: {transparent: none, ignores: {any: how the file is loaded}}
   import_specifier:
-    ignores: {"'type'": the name is used only as a type, "'typeof'": the name is used only as a type}
     cases:
-      - {when: [{has: {field: alias}}], is: entry, parts: {key: {field: name}, value: {field: alias}}}
-      - {is: entry, parts: {value: {field: name}}}
+      - {when: [{has: {field: alias}}], is: entry, set: {space: {from: {child: ["'type'", "'typeof'"]}, values: {type: type, typeof: type}}}, parts: {key: {field: name}, value: {field: alias}}}
+      - {is: entry, set: {space: {from: {child: ["'type'", "'typeof'"]}, values: {type: type, typeof: type}}}, parts: {value: {field: name}}}
   import_alias:
     is: binding
     set: {declares: true, scope: block, constant: true}
@@ -268,14 +266,13 @@ kinds:
       values: {any: [{child: [nested_identifier]}, {child: [identifier], at: 2}]}
       targets: {child: [identifier], at: first}
   export_statement:
-    ignores: {"'type'": a type has no value to export}
     cases:
       - {when: [{has: {child: ["'*'"]}}], is: import, set: {form: wildcard, reexport: true}, parts: {path: {field: source}}}
       - when: [{has: {child: [namespace_export]}}]
         is: import
         set: {form: whole, reexport: true}
         parts: {path: {field: source}, names: {child: [namespace_export], as: entry}}
-      - {when: [{has: {child: [export_clause]}}], is: import, set: {form: named, reexport: true}, parts: {path: {field: source}, names: {child: [export_clause]}}}
+      - {when: [{has: {child: [export_clause]}}], is: import, set: {space: {from: {child: ["'type'"]}, values: {type: type}}, form: named, reexport: true}, parts: {path: {field: source}, names: {child: [export_clause]}}}
       - when: [{has: {field: declaration, after: "'default'"}}]
         all:
           - {field: declaration}
@@ -302,10 +299,9 @@ kinds:
   export_clause: {transparent: true}
   namespace_export: {transparent: true}
   export_specifier:
-    ignores: {"'type'": a type has no value to export, "'typeof'": a type has no value to export}
     cases:
-      - {when: [{has: {field: alias}}], is: entry, parts: {key: {field: name}, value: {field: alias}}}
-      - {is: entry, parts: {value: {field: name}}}
+      - {when: [{has: {field: alias}}], is: entry, set: {space: {from: {child: ["'type'", "'typeof'"]}, values: {type: type, typeof: type}}}, parts: {key: {field: name}, value: {field: alias}}}
+      - {is: entry, set: {space: {from: {child: ["'type'", "'typeof'"]}, values: {type: type, typeof: type}}}, parts: {value: {field: name}}}
   "'default'": {is: name, set: {text: default}}
 
   # Declarations
