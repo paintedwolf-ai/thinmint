@@ -321,6 +321,7 @@ const (
 type Check struct {
 	Comparison *Value // condition split into operands during lowering
 	CallSite   Span
+	SameType   bool // equality requires the same operand type
 	Fatal      bool
 	Binding    BindingMatch
 	Caught     *Value
@@ -332,14 +333,25 @@ type Check struct {
 	Original            []string
 }
 
+// NumberKind preserves the numeric category erased by normalization.
+type NumberKind uint8
+
+const (
+	UnknownNumber NumberKind = iota
+	DefaultNumber
+	IntegerNumber
+	RealNumber
+	CharacterNumber
+)
+
 // ValueSemantics records projections, literal details and access semantics.
 type ValueSemantics struct {
 	SizeOf          *Value  // whose size this is
 	Text            *string // of a literal that is known in full
 	NumberMayBeBool bool    // the numeric type also admits boolean results
+	NumberKind      NumberKind
 	IndexAccess     bool
 	Representative  bool // stands for an arbitrary item of a loop
-	IntegerLiteral  bool // a normalized number can hide its numeric kind
 	NeedsKey        bool // an entry that a lookup by key gives, or fails for want of it
 }
 
@@ -523,6 +535,8 @@ type Path struct {
 	// MayCatch marks a path that also stands for paths with the same checks on
 	// which a call failed and a handler took the failure.
 	MayCatch bool
+	// SettlementOpen marks an unresolved result observed by the runner.
+	SettlementOpen bool
 	// GuardIncomplete distinguishes a missing guard from a path with no
 	// open decision. A merged history can lose the single controlling value.
 	GuardIncomplete bool
@@ -549,9 +563,9 @@ func (p *Path) HasCaughtFailure() bool {
 }
 
 // IsSuccessful reports whether the path completes without an unknown construct,
-// failure, skip, or uncaught throw exit.
+// unresolved result, failure, skip, or uncaught throw exit.
 func (p *Path) IsSuccessful() bool {
-	if p == nil || p.Unknown {
+	if p == nil || p.Unknown || p.SettlementOpen {
 		return false
 	}
 	for _, ex := range p.Exits {

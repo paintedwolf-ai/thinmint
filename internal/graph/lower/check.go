@@ -29,9 +29,13 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 		return r.each(s, parts)
 	}
 	c := r.newCheck(s.At, string(s.Kind))
+	subject = readTypeTag(c, &s, subject, operands)
 	c.Fatal = failing(s.Row)
 	c.Message = r.message(s)
 	r.states(c, s, subject, operands, false)
+	if c.Kind == "type" && c.Variant == "" && r.handleType(s, subject, operands) {
+		c.Variant = "handle"
+	}
 	known := c.Kind != "condition"
 	condition := r.conditionFor(s, subject, operands)
 	_, fixed := r.isTruth(s, operands)
@@ -207,6 +211,9 @@ func (r *reading) asExpression(s checks.Step, subject *graph.Value, operands []*
 	if subject == nil || len(operands) != 1 || s.Negated || s.Subject.View != "" {
 		return nil
 	}
+	if _, same := r.sameValue(s, subject, operands); same {
+		return r.literal(s.At, syntax.LiteralValue{Form: "bool", Value: strconv.FormatBool(s.Kind == frameworks.Identity), Complete: true})
+	}
 	if r.differentNumericTypes(s, subject, operands) {
 		return r.literal(s.At, syntax.LiteralValue{Form: "bool", Value: strconv.FormatBool(s.Kind == frameworks.NotEqual), Complete: true})
 	}
@@ -247,7 +254,7 @@ func (r *reading) decide(s checks.Step, c *graph.Check, condition *graph.Value) 
 		if c.Kind == "constant" && (c.Variant == "always_true" || !open.live()) {
 			return
 		}
-		if !open.live() && r.writtenComparison(c.Span, condition) {
+		if !open.live() && (r.writtenComparison(c.Span, condition) || slices.Contains(s.Compares, "same_value") && r.about[condition].literal != nil) {
 			return
 		}
 	}

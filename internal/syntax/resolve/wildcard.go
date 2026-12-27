@@ -205,7 +205,7 @@ func (q *importing) later(open []supply, id Identity, name string, sure bool) Id
 // the table of its names.
 func (q *importing) unwritten(f *file, name string) bool {
 	own := f.scopes[f.root]
-	return own != nil && len(f.tree.Losses()) == 0 && len(own.of(f, name)) == 0 && !f.tables[f.root] &&
+	return own != nil && len(f.tree.Losses()) == 0 && len(own.names[name]) == 0 && !f.tables[f.root] &&
 		q.submodule(f, name).Reason == absent && len(q.naming.outsideWrites(f.root, name)) == 0
 }
 
@@ -309,11 +309,14 @@ func (p *Program) implicit(f *file, name string) (Identity, bool) {
 			continue
 		}
 		id := f.outside(parts)
-		if len(parts) == 1 && len(rule.Modules) == 1 && f.rules.NamePath.Root == "" {
+		if len(parts) == 1 && len(rule.Modules) == 1 {
 			id = Identity{Outcome: External, Module: rule.Modules[0], Members: parts, style: f.style()}
 			if name == rule.Modules[0] {
 				id.Members = nil
 			}
+		}
+		if ambient := f.rules.ValueNullName; ambient != "" && len(id.Members) == 1 && id.FullName() == ambient {
+			id.flags |= flagAmbientNull
 		}
 		id.Binding = Binding{Module: id.Module, Name: name}
 		return id, true
@@ -337,6 +340,7 @@ func (p *Program) listed(f *file, of Identity, name string) (Identity, bool) {
 
 // member is a member of something outside the tree.
 func (id Identity) member(name string) Identity {
+	id.flags &^= flagProvided | flagAmbientNull
 	id.Binding = Binding{Module: id.FullName(), Name: name}
 	id.Members = append(slices.Clone(id.Members), name)
 	return id

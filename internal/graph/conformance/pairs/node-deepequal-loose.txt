@@ -4,8 +4,10 @@ pairs:
   rule: accepts_first
   positive:
     expect: [match]
+    waits: "loose scalar conversion inside deeply compared arrays"
   control:
     expect: [clear]
+    waits: "strict element types in deeply compared arrays"
   unknown:
     expect: [unknown]
 -- js/positive/x.test.js --

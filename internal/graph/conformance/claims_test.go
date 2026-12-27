@@ -257,6 +257,10 @@ var claims = []claim{
 	{"returns on a result", "go", "T623", "match", "x := Price(3)\n\tif x == 0 {\n\t\treturn\n\t}\n\tif x != 6 {\n\t\tt.Fatal()\n\t}"},
 	{"fails before it returns", "go", "T623", "clear", "x := Price(3)\n\tif x == 0 {\n\t\tt.Error()\n\t\treturn\n\t}\n\tif x != 6 {\n\t\tt.Fatal()\n\t}"},
 	{"checks another result", "go", "T623", "clear", "x := Price(3)\n\tif x == 0 {\n\t\treturn\n\t}\n\tif Price(4) != 8 {\n\t\tt.Fatal()\n\t}"},
+	{"reference guard", "py", "T622", "unknown", "marker = object()\n    result = shop.load(3)\n    if result is not marker: assert result == 3"},
+	{"singleton guard", "py", "T622", "unknown", "result = shop.load(3)\n    if result is not None: assert result == 3"},
+	{"reference exit", "py", "T623", "unknown", "marker = object()\n    result = shop.load(3)\n    if result is marker: return\n    assert result == 3"},
+	{"singleton exit", "py", "T623", "unknown", "result = shop.load(3)\n    if result is None: return\n    assert result == 3"},
 	{"missing result", "py", "T622", "match", "result = shop.price(3)\n    if result != 0: assert result == 6"},
 	{"result already checked", "py", "T622", "clear", "result = shop.price(3)\n    assert result != 0\n    if result != 0: assert result == 6"},
 	{"impossible comparison", "py", "T622", "unknown", "result = shop.price(3)\n    if result != result: assert result == 6"},
@@ -362,5 +366,35 @@ func TestClaimsThroughCommonTree(t *testing.T) {
 			settle(t, c.surface+"/"+c.rule+"/"+c.name, slices.Contains(want, got), got == "unknown",
 				fmt.Sprintf("got %s, want %s: %s [%s]\n%s", got, c.want, detail, r.reasons(), c.source))
 		})
+	}
+}
+
+func TestScalarBranchProof(t *testing.T) {
+	plan := *pairPlan(t)
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, c := range []struct{ guard, body, want string }{
+			{`v !== ""`, `expect(v).toBe("ok")`, "match"},
+			{`v === ""`, `expect(v).toBe("ok")`, "clear"},
+			{`"" !== v`, `expect(v).toBe("")`, "clear"},
+			{`!(v === "")`, `expect(v).toBe("ok")`, "match"},
+			{`true === v`, `expect(v).toBe(true)`, "match"},
+			{`v !== true`, `expect(v).toBe(true)`, "clear"},
+			{`v != ""`, `expect(v).toBe("ok")`, "unknown"},
+			{`v !== 0`, `expect(v).toBe(1)`, "unknown"},
+			{`v !== marker`, `expect(v).toBe("ok")`, "unknown"},
+			{`v !== ""`, `verify(v)`, "unknown"},
+		} {
+			files := map[string]string{
+				"prod." + ext: "export function read(raw) { return JSON.parse(raw) }",
+				"view.test." + ext: fmt.Sprintf(`import { read } from "./prod"
+import { test, expect } from "vitest"
+import { input, marker, verify } from "external"
+test("view", () => { const v = read(input); if (%s) { %s } })`, c.guard, c.body),
+			}
+			got, detail, _ := answer(plan, pair{Surface: ext, Rule: "T622"}, &pairCase{Expect: []string{c.want}, files: files})
+			if got != c.want {
+				t.Errorf("%s %s %s got %s, want %s (%s)", ext, c.guard, c.body, got, c.want, detail)
+			}
+		}
 	}
 }

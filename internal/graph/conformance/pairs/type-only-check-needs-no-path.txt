@@ -20,16 +20,6 @@ pairs:
   unknown:
     rule: calls_resolved
     expect: [unknown]
-- surface: cpp
-  rule: T409
-  target: "tests/a_test.cpp::runs"
-  positive:
-    expect: [clear]
-  control:
-    expect: [match]
-  unknown:
-    rule: calls_resolved
-    expect: [unknown]
 -- tsx/positive/a.test.tsx --
 import { expect, test } from "vitest";
 import { expectTypeOf } from "vitest";
@@ -165,40 +155,4 @@ export class Queue {
     const next = this.items.shift();
     return typeof next === "function" ? next(v) : next;
   }
-}
--- cpp/positive/src/prod.cpp --
-int compute(int x) { return x + 1; }
--- cpp/positive/tests/a_test.cpp --
-#include <catch2/catch_all.hpp>
-
-int compute(int x);
-
-TEST_CASE("runs") {
-  REQUIRE(compute(1) == 2);
-  return;
-  STATIC_REQUIRE(sizeof(compute(1)) == 4);
-}
--- cpp/control/src/prod.cpp --
-int compute(int x) { return x + 1; }
--- cpp/control/tests/a_test.cpp --
-#include <catch2/catch_all.hpp>
-
-int compute(int x);
-
-TEST_CASE("runs") {
-  REQUIRE(compute(1) == 2);
-  return;
-  REQUIRE(sizeof(compute(1)) == 4);
-}
--- cpp/unknown/src/prod.cpp --
-int compute(int x) { return x + 1; }
--- cpp/unknown/tests/a_test.cpp --
-#include <catch2/catch_all.hpp>
-#include <verify.hpp>
-
-int compute(int x);
-
-TEST_CASE("runs") {
-  int v = compute(1);
-  STATIC_VERIFY(sizeof(v) == 4);
 }

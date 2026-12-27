@@ -433,6 +433,13 @@ rules:
     witness_type: "feasible_path"
     witness_value: "branch val == 0 = true, early return, no modeled checks"
     files:
+      Cargo.toml: |
+        [package]
+        name = "sample"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "early.rs"
       early.rs: |
         fn compute(x: i32) -> i32 { x + 1 }
         #[test]
@@ -447,254 +454,17 @@ rules:
     surface: rs
     expect: clear
     files:
+      Cargo.toml: |
+        [package]
+        name = "sample"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "early.rs"
       early.rs: |
         fn compute(x: i32) -> i32 { x + 1 }
         #[test]
         fn no_guard() {
             let val = compute(1);
             assert_eq!(val, 2);
-        }
-  - name: java_match
-    surface: java
-    expect: match
-    span: EarlyTest.java:6
-    witness_type: "feasible_path"
-    witness_value: "branch val == 0 = true, early return, no modeled checks"
-    files:
-      Prod.java: |
-        public class Prod {
-          public static int compute(int x) { return x + 1; }
-        }
-      EarlyTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.junit.jupiter.api.Assertions.*;
-        class EarlyTest {
-          @Test void guard() {
-            int val = Prod.compute(1);
-            if (val == 0) {
-              return;
-            }
-            assertEquals(2, val);
-          }
-        }
-  - name: java_control
-    surface: java
-    expect: clear
-    files:
-      Prod.java: |
-        public class Prod {
-          public static int compute(int x) { return x + 1; }
-        }
-      EarlyTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.junit.jupiter.api.Assertions.*;
-        class EarlyTest {
-          @Test void noGuard() {
-            int val = Prod.compute(1);
-            assertEquals(2, val);
-          }
-        }
-  - name: kt_match
-    surface: kt
-    expect: match
-    span: src/test/kotlin/EarlyTest.kt:8
-    witness_type: "feasible_path"
-    witness_value: "branch val1 == 0 = true, early return, no modeled checks"
-    files:
-      src/main/kotlin/Calc.kt: |
-        package shop
-        class Calc {
-          fun compute(x: Int): Int { return x + 1 }
-        }
-      src/test/kotlin/EarlyTest.kt: |
-        package shop
-        import kotlin.test.Test
-        import kotlin.test.assertEquals
-        class EarlyTest {
-          @Test fun guard() {
-            val c = Calc()
-            val val1 = c.compute(1)
-            if (val1 == 0) {
-              return
-            }
-            assertEquals(2, val1)
-          }
-        }
-  - name: kt_control
-    surface: kt
-    expect: clear
-    files:
-      src/main/kotlin/Calc.kt: |
-        package shop
-        class Calc {
-          fun compute(x: Int): Int { return x + 1 }
-        }
-      src/test/kotlin/EarlyTest.kt: |
-        package shop
-        import kotlin.test.Test
-        import kotlin.test.assertEquals
-        class EarlyTest {
-          @Test fun noGuard() {
-            val c = Calc()
-            val val1 = c.compute(1)
-            assertEquals(2, val1)
-          }
-        }
-  - name: cs_match
-    surface: cs
-    expect: match
-    span: EarlyTests.cs:5
-    witness_type: "feasible_path"
-    witness_value: "branch val == 0 = true, early return, no modeled checks"
-    files:
-      Prod.cs: |
-        public class Prod {
-          public static int Compute(int x) { return x + 1; }
-        }
-      EarlyTests.cs: |
-        using Xunit;
-        public class EarlyTests {
-          [Fact] public void Guard() {
-            int val = Prod.Compute(1);
-            if (val == 0) {
-              return;
-            }
-            Assert.Equal(2, val);
-          }
-        }
-  - name: cs_control
-    surface: cs
-    expect: clear
-    files:
-      Prod.cs: |
-        public class Prod {
-          public static int Compute(int x) { return x + 1; }
-        }
-      EarlyTests.cs: |
-        using Xunit;
-        public class EarlyTests {
-          [Fact] public void NoGuard() {
-            int val = Prod.Compute(1);
-            Assert.Equal(2, val);
-          }
-        }
-  - name: rb_match
-    surface: rb
-    expect: match
-    span: early_spec.rb:5
-    witness_type: "feasible_path"
-    witness_value: "branch val == 0 = true, early return, no modeled checks"
-    files:
-      prod.rb: |
-        def compute(x)
-          x + 1
-        end
-      early_spec.rb: |
-        require_relative 'prod'
-        RSpec.describe 'early' do
-          it 'guard' do
-            val = compute(1)
-            if val == 0
-              return
-            end
-            expect(val).to eq(2)
-          end
-        end
-  - name: rb_control
-    surface: rb
-    expect: clear
-    files:
-      prod.rb: |
-        def compute(x)
-          x + 1
-        end
-      early_spec.rb: |
-        require_relative 'prod'
-        RSpec.describe 'early' do
-          it 'no guard' do
-            val = compute(1)
-            expect(val).to eq(2)
-          end
-        end
-  - name: php_match
-    surface: php
-    expect: match
-    span: tests/EarlyTest.php:8
-    witness_type: "feasible_path"
-    witness_value: "branch $val == 0 = true, early return, no modeled checks"
-    files:
-      src/Calc.php: |
-        <?php
-        namespace Shop;
-        class Calc {
-          public function compute(int $x): int { return $x + 1; }
-        }
-      tests/EarlyTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        use Shop\Calc;
-        class EarlyTest extends TestCase {
-          public function testGuard(): void {
-            $c = new Calc();
-            $val = $c->compute(1);
-            if ($val == 0) {
-              return;
-            }
-            $this->assertEquals(2, $val);
-          }
-        }
-  - name: php_control
-    surface: php
-    expect: clear
-    files:
-      src/Calc.php: |
-        <?php
-        namespace Shop;
-        class Calc {
-          public function compute(int $x): int { return $x + 1; }
-        }
-      tests/EarlyTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        use Shop\Calc;
-        class EarlyTest extends TestCase {
-          public function testNoGuard(): void {
-            $c = new Calc();
-            $val = $c->compute(1);
-            $this->assertEquals(2, $val);
-          }
-        }
-  - name: cpp_match
-    surface: cpp
-    expect: match
-    span: early_test.cc:6
-    witness_type: "feasible_path"
-    witness_value: "branch val == 0 = true, early return, no modeled checks"
-    files:
-      calc.h: |
-        struct Calc { int compute(int x) const { return x + 1; } };
-      early_test.cc: |
-        #include <gtest/gtest.h>
-        #include "calc.h"
-        TEST(EarlySuite, Guard) {
-          Calc c;
-          int val = c.compute(1);
-          if (val == 0) {
-            return;
-          }
-          EXPECT_EQ(val, 2);
-        }
-  - name: cpp_control
-    surface: cpp
-    expect: clear
-    files:
-      calc.h: |
-        struct Calc { int compute(int x) const { return x + 1; } };
-      early_test.cc: |
-        #include <gtest/gtest.h>
-        #include "calc.h"
-        TEST(EarlySuite, NoGuard) {
-          Calc c;
-          int val = c.compute(1);
-          EXPECT_EQ(val, 2);
         }

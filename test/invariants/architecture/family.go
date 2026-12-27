@@ -16,6 +16,7 @@ import (
 
 var allowedCheckFields = map[string]bool{
 	"Binding":          true,
+	"SameType":         true,
 	"Comparison":       true,
 	"CallSite":         true,
 	"Fatal":            true,
@@ -66,6 +67,7 @@ var allowedPathFields = map[string]bool{
 	"Assumptions":     true,
 	"Merged":          true,
 	"MayCatch":        true,
+	"SettlementOpen":  true,
 	"GuardIncomplete": true,
 	"Doubted":         true,
 	"TookThen":        true,

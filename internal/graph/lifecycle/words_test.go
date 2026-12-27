@@ -110,6 +110,11 @@ made = plugin.word("m", lambda: 0, sys.windows)
 made("n", lambda: 0)
 
 @plugin.case
+@plugin.word(detail="item")
+def missing():
+    pass
+
+@plugin.case
 async def later():
     pass
 `
@@ -148,8 +153,10 @@ func marks(more values) values {
 
 // wordBases are the rows that each word is added to.
 var wordBases = map[string]values{
+	"failure":            {"by": "annotation", "modifies": []string{"must_fail"}},
 	"test by call":       {"registers": "test", "by": "call", "title": argument(0), "body": argument(1), "yields": "next"},
 	"suite by call":      {"registers": "suite", "by": "call", "title": argument(0), "body": argument(1)},
+	"context binding":    {"by": "annotation", "through": "context", "matched": "position", "provides": "handle"},
 	"test by mark":       {"registers": "test", "by": "annotation"},
 	"test with fixtures": {"registers": "test", "by": "annotation", "through": "parameter", "matched": "name", "searched": []string{"file"}},
 	"test with a handle": {"registers": "test", "by": "annotation", "through": "parameter", "matched": "position", "provides": "handle"},
@@ -161,7 +168,6 @@ var wordBases = map[string]values{
 	"hook after":         {"registers": "hook", "by": "annotation", "when": "after", "each": "test"},
 	"provider":           {"registers": "provider", "by": "annotation", "through": "parameter", "matched": "name"},
 	"unasked":            {"registers": "provider", "by": "annotation", "through": "parameter", "matched": "name", "when": "before"},
-	"lazy value":         {"registers": "provider", "by": "annotation", "through": "lazy"},
 	"skip":               {"by": "annotation", "modifies": []string{"skip"}, "condition": argument(2), "skip_when": "true"},
 	"tag":                {"by": "annotation", "modifies": []string{"tag"}},
 	"rows":               {"by": "annotation", "modifies": []string{"rows"}, "rows": filling},
@@ -169,7 +175,8 @@ var wordBases = map[string]values{
 
 // wordSamples are values for the keys that do not list their own.
 var wordSamples = map[string][]any{
-	"title": {argument(4)}, "body": {argument(0)}, "within": {argument(0)}, "yields": {"other"}, "condition": {argument(3)},
+	"message_argument": {"detail"},
+	"title":            {argument(4)}, "body": {argument(0)}, "within": {argument(0)}, "yields": {"other"}, "condition": {argument(3)},
 	"convention": {values{"kind": "member"}},
 	"asks":       {argument(0)}, "searched": {[]string{"class", "file"}}, "provides": {"other"},
 	"marks":    {values{"declared": values{"option": "marks"}}},
@@ -207,13 +214,8 @@ var parts = []struct {
 	{wordBases["rows"], "rows", values{"source": "values", "at": argument(3), "reach": "value"}, values{"reach": "position"}},
 	{wordBases["rows"], "rows", filling, values{"reach": "names"}},
 	{wordBases["rows"], "rows", values{"source": "values", "at": argument(3), "reach": "names"}, values{"names": argument(4)}},
-	{wordBases["rows"], "rows", values{"source": "text", "at": argument(4)}, values{"separator": ","}},
-	{wordBases["rows"], "rows", filling, values{"source": "text"}},
-	{wordBases["rows"], "rows", filling, values{"source": "member"}},
-	{wordBases["rows"], "rows", filling, values{"source": "loop"}},
-	{wordBases["rows"], "rows", filling, values{"source": "attached"}},
 	{wordBases["rows"], "rows", filling, values{"source": "generated"}},
-	{wordBases["rows"], "rows", values{"source": "loop"}, values{"source": "values", "at": argument(3)}},
+	{wordBases["rows"], "rows", values{"source": "generated"}, values{"source": "values", "at": argument(3)}},
 	{marked, "read", marks(nil), values{"read_by": []string{"marked"}}},
 	{marked, "read", marks(nil), values{"configured": []string{"-m"}}},
 	{wordBases["tag"], "marks", values{"given": values{"option": "mode", "value": "off"}}, values{"declared": values{"option": "marks"}}},
@@ -235,7 +237,7 @@ var said = map[string]string{
 	"runs all": "each test in a suite runs once", "skip_when false": "TestWhetherATestRuns",
 	"order reversed": "hooks after a test run so without it", "each test": "a hook runs for each test without it",
 	"receiver plugin.Scope": "the resolver reads it, for bare names in the body",
-	"registers rows":        "TestRows", "modifiers public": "TestAMethodThatMustBePublic",
+	"registers rows":        "TestRows", "modifiers public": "TestFirstHooksAndModifiers",
 }
 
 // TestEveryWord goes through all that a row can say, on parsed source. Each word
@@ -466,6 +468,14 @@ func facts(x *Test) []string {
 		when = append(when, fmt.Sprint(written(c.At), " is ", c.Is))
 	}
 	out := []string{fmt.Sprint(summary([]*Test{x}), when, " ", x.Framework, " ", written(x.Body), " result ", x.Result, " expects ", len(x.Expects), " prints ", x.Prints != nil)}
+	for _, step := range x.Expects {
+		for _, op := range step.Operands {
+			out = append(out, "expects "+string(op.Role)+" "+written(op.Node))
+		}
+		for _, gap := range step.Gaps {
+			out = append(out, "gap "+written(gap.At)+" "+gap.Reason)
+		}
+	}
 	for _, a := range x.Assumed {
 		out = append(out, "assumes "+string(a.Reason))
 	}
@@ -473,15 +483,15 @@ func facts(x *Test) []string {
 		out = append(out, "lenient "+state(*x.Lenient))
 	}
 	for _, h := range x.Before {
-		out = append(out, fmt.Sprint("before ", h.Scope, h.Shared, h.Ordered, written(h.Around), written(h.Body.Parent()), inputFacts(h.Inputs)))
+		out = append(out, fmt.Sprint("before ", h.Shared, written(h.Around), written(h.Body.Parent()), inputFacts(h.Inputs)))
 	}
 	for _, h := range x.After {
-		out = append(out, fmt.Sprint("after ", h.Scope, h.Shared, h.Ordered, written(h.Around), written(h.Body.Parent()), inputFacts(h.Inputs)))
+		out = append(out, fmt.Sprint("after ", h.Shared, written(h.Around), written(h.Body.Parent()), inputFacts(h.Inputs)))
 	}
 	out = append(out, inputFacts(x.Inputs)...)
 	for _, r := range x.Rows {
 		for _, c := range r.Cells {
-			out = append(out, "cell "+written(c.Target)+written(c.Value)+c.Text)
+			out = append(out, "cell "+written(c.Target)+written(c.Value))
 		}
 	}
 	for _, g := range x.Gaps {
@@ -493,7 +503,7 @@ func facts(x *Test) []string {
 func inputFacts(inputs []Input) []string {
 	var out []string
 	for _, i := range inputs {
-		out = append(out, fmt.Sprint("input ", i.Name, i.Through, i.Provided, i.Shared, i.Eager, written(i.Provider), written(i.Filled), inputFacts(i.Inputs)))
+		out = append(out, fmt.Sprint("input ", i.Name, i.Through, i.Provided, i.Shared, written(i.Provider), written(i.Filled), inputFacts(i.Inputs)))
 	}
 	return out
 }

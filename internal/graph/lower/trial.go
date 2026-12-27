@@ -7,6 +7,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
@@ -397,13 +398,18 @@ func (t *trial) body() {
 		t.ends = f.target
 		var v *graph.Value
 		t.inputsOf(f, t.Inputs, t.row, func() {
-			v = t.activate(f, func() *graph.Value { return t.ending(f.function, t.eval(t.Body)) })
+			body := func() *graph.Value { return t.ending(f.function, t.eval(t.Body)) }
+			if t.Result == lifecycle.ResultSettles && t.rules.CallAsync == language.Eager {
+				t.activateResult(f, body, t.settle)
+			} else {
+				v = t.activate(f, body)
+			}
 		})
 		t.judge(v)
 	}
-	for _, s := range judged(checks.Expression{Steps: t.Expects}).Steps {
+	for _, s := range t.judged(checks.Expression{Steps: t.Expects}).Steps {
 		body := run
-		run = func() { t.reading().extent(s, body) }
+		run = func() { t.reading().extent(s, false, body) }
 	}
 	t.replaced(run)
 }
@@ -428,13 +434,10 @@ func (t *trial) inputsOf(f *frame, inputs []lifecycle.Input, row *lifecycle.Row,
 }
 
 func (w *walker) cell(c lifecycle.Cell, row *lifecycle.Row) *graph.Value {
-	var v *graph.Value
-	if c.Value.Valid() {
-		v = w.eval(c.Value)
-	}
+	v := w.eval(c.Value)
 	if v == nil {
-		v = w.made(row.At, "text")
-		v.Raw, v.Unknown = strconv.Quote(c.Text), true
+		v = w.made(row.At, "id")
+		v.Unknown = true
 	}
 	return v
 }
@@ -456,14 +459,6 @@ func (t *trial) inputs(inputs []lifecycle.Input, rest func()) {
 		t.inputs(inputs[1:], rest)
 		t.place = outer
 		return nil
-	}
-	if in.Through == "lazy" {
-		t.lazy[in.Name] = &in
-		if in.Eager {
-			t.supply(in.Name)
-		}
-		next(nil)
-		return
 	}
 	if fn := in.Provider; fn.Valid() && (fn.Kind() == syntax.Function || fn.Kind() == syntax.Lambda) {
 		if v, ok := t.given[in.Provider]; ok {
@@ -545,7 +540,7 @@ func (t *trial) supplied(in lifecycle.Input) *graph.Value {
 	}
 	v.AlwaysTruthy = t.objectAlwaysTruthy()
 	v.TestingHandle = t.Handle(t.test.Lang, in.Provided)
-	t.about[v] = about{instance: &resolve.Identity{Outcome: resolve.External, Module: in.Provided}, perTest: !in.Shared, supplier: in.Supplier}
+	t.about[v] = about{instance: resolve.Provided(in.Provided), perTest: !in.Shared, supplier: in.Supplier}
 	return v
 }
 
@@ -578,16 +573,26 @@ func (t *trial) printed() {
 	t.record(c)
 }
 
+// settle observes returned eager calls on the path that actually returns them.
+func (t *trial) settle(v *graph.Value) {
+	if v == nil || !t.now.live() {
+		return
+	}
+	open := false
+	if later := t.about[v].later; later != nil && later.eager {
+		v = later.read(t.Body)
+		open = later.mayReject
+	}
+	if open || v != nil && t.about[v].literal == nil {
+		t.record(unsettled{})
+	}
+	t.judge(v)
+}
+
 // judge reads what the framework does with the value that the body returns.
 func (t *trial) judge(v *graph.Value) {
 	if v == nil || !t.now.live() {
 		return
-	}
-	if later := t.about[v].later; t.Result == lifecycle.ResultSettles && later != nil && later.eager {
-		v = later.read(t.Body)
-		if v == nil || !t.now.live() {
-			return
-		}
 	}
 	switch t.Result {
 	case lifecycle.ResultTruth:

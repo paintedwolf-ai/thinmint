@@ -7,15 +7,7 @@ pairs:
   control:
     expect: [match]
   unknown:
-    expect: [clear, unknown]
-- surface: kt
-  rule: T409
-  positive:
-    expect: [clear]
-  control:
-    expect: [match]
-  unknown:
-    expect: [clear, unknown]
+    expect: [unknown]
 -- js/positive/a.test.js --
 import { compute } from './prod';
 import { risky, noop, field } from './prod';
@@ -85,71 +77,4 @@ export function risky() {
 export function noop() {}
 export function field(o) {
   return o.a.b;
-}
--- kt/positive/src/main/kotlin/Prod.kt --
-package p
-object Prod {
-  fun compute(x: Int): Int { return x + 1 }
-  fun risky() { throw RuntimeException("x") }
-  fun noop() {}
-}
--- kt/positive/src/test/kotlin/ATest.kt --
-package p
-import kotlin.test.Test
-import kotlin.test.assertEquals
-class ATest {
-  @Test fun a() {
-    try {
-      Prod.risky()
-      return
-    } catch (e: Throwable) {
-      val x = 1
-    }
-    assertEquals(2, Prod.compute(1))
-  }
-}
--- kt/control/src/main/kotlin/Prod.kt --
-package p
-object Prod {
-  fun compute(x: Int): Int { return x + 1 }
-  fun risky() { throw RuntimeException("x") }
-  fun noop() {}
-}
--- kt/control/src/test/kotlin/ATest.kt --
-package p
-import kotlin.test.Test
-import kotlin.test.assertEquals
-class ATest {
-  @Test fun a() {
-    try {
-      Prod.noop()
-      return
-    } catch (e: Throwable) {
-      val x = 1
-    }
-    assertEquals(2, Prod.compute(1))
-  }
-}
--- kt/unknown/src/main/kotlin/Prod.kt --
-package p
-object Prod {
-  fun compute(x: Int): Int { return x + 1 }
-  fun risky() { throw RuntimeException("x") }
-  fun noop() {}
-}
--- kt/unknown/src/test/kotlin/ATest.kt --
-package p
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import vendorlib.missing
-class ATest {
-  @Test fun a() {
-    try {
-      missing()
-      return
-    } catch (e: Throwable) {
-      val x = 1
-    }
-    assertEquals(2, Prod.compute(1))
-  }
 }

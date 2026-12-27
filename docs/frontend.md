@@ -119,7 +119,7 @@ between goroutines and stays valid after the parser closes. The tree is
 immutable.
 
 Every node keeps the span of the source it came from. A node the mapping
-creates, such as the member access inside a Java call, has the span of the text
+creates, such as the member access inside a selector, has the span of the text
 that states it, as each parameter of a list has its own. An entry that makes several
 nodes from one, such as the two arms of `a ? b : c`, can give them the span of all.
 
@@ -143,35 +143,35 @@ listed in the order they are evaluated unless the text says otherwise.
 |---|---|---|
 | **Declarations** | | |
 | `module` | items* | `name`, where the source states one |
-| `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, loaded, wildcard, static; `space`: type; `reexport`, `everywhere` |
+| `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, loaded, wildcard; `space`: type; `reexport` |
 | `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro; `own_self` |
-| `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, object, alias, namespace, extension; `modifiers`; `unscoped`, `copied`, `equal_members` |
-| `field` | annotations*, type?, value?, getter?, setter? | `name`, `modifiers`, `delegated` |
+| `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, object, alias, namespace, extension; `modifiers`, `external` |
+| `field` | annotations*, type?, value?, getter?, setter? | `name`, `modifiers` |
 | `parameter` | annotations*, target, type?, default? | `label`, `member`, `variadic`: list, map; `by`: value, reference, position, name |
 | `annotation` | value (`name` or `call`) | `target`: declaration, enclosing |
 | **Statements** | | |
-| `block` | items* | `label` |
-| `binding` | type?, values*, targets* | `declares`, `static`, `removes`, `scope`: block, function, module, enclosing; `constant`, `delegated`, `typed_order`, `op` for compound assignment, `gives`: before, after |
-| `branch` | subject?, arms* | `breakable`, `binds_after`, `must_match`, `label`, `order`: written, any; `decided`: run, build |
+| `block` | items* | `label`, `discards_tail` |
+| `binding` | type?, values*, targets* | `declares`, `static`, `removes`, `scope`: block, function, module, enclosing; `constant`, `shared_mutable` for storage that may change outside visible writes, `typed_order`, `op` for compound assignment, `gives`: before, after |
+| `branch` | subject?, arms* | `breakable`, `binds_after`, `label`, `order`: written, any; `decided`: run, build |
 | `arm` | build?, patterns*, test?, body | `falls`: control continues into the next arm |
 | `loop` | init*, over?, test?, target?, body, step*, otherwise? | `form`: each, while, until, forever; `tests`: before, after; `binds`: default, key; `label`, `async` |
-| `exit` | value?, cause? | `form`: return, throw, break, continue; `label`, `leaves`: function, lambda |
+| `exit` | value?, cause? | `form`: return, throw, break, continue; `label` |
 | `try` | body, handlers*, otherwise?, finally? | |
 | `handler` | types*, target?, test?, body | |
 | `resource` | items* (`binding` or expression), body | `async` |
 | `defer` | body | `until`: block, function |
 | `yield` | value? | `form`: one, each |
 | **Expressions** | | |
-| `call` | callee?, type_arguments*, arguments*, block? | `form`: plain, construct, element, macro; `optional`, `closed`, `forwards` |
+| `call` | callee?, type_arguments*, arguments*, block? | `form`: plain, construct, element, macro; `optional`, `closed` |
 | `argument` | value, pattern?, test? | `label`, `spread`: list, map |
-| `lambda` | name?, captures* (`entry` with `by`: reference, copy), parameters*, result?, body | `modifiers`, `value`: last, explicit; `returns`: self, enclosing; `others`: copy, reference; `own_self`, `parameters_only` |
-| `member` | object?, name | `static`, `optional`, `closed`, `callable` |
+| `lambda` | name?, parameters*, result?, body | `modifiers`, `value`: last, explicit; `others`: copy; `own_self`, `parameters_only` |
+| `member` | object?, name | `static`, `optional`, `closed` |
 | `index` | object, keys* | `optional`, `closed` |
-| `name` | | `callable`, `text`, `space`: value, type, macro, instance, global, keyword |
-| `literal` | | `form`: text, bytes, number, bool, null, pattern, symbol; `value`, `complete`; `number`: integer, real, character, imaginary, decimal; `type` |
-| `template` | parts*, tag? | `form`: text, pattern, symbol |
+| `name` | | `text`, `space`: value, type, macro, instance, global, keyword |
+| `literal` | | `form`: text, bytes, number, bool, null, pattern; `value`, `complete`; `number`: integer, real, character, imaginary; `type` |
+| `template` | parts*, tag? | `form`: text, pattern |
 | `collection` | type?, entries* | `form`: list, map, set, tuple, record |
-| `entry` | key?, value | `spread`: list, map; `by`: reference, copy; `space`: function, type, value |
+| `entry` | key?, value | `spread`: list, map; `space`: type |
 | `operator` | operands* | `ops`: one operator, or one for each gap in a comparison chain |
 | `conversion` | value, type?, pattern?, spec? | `form`: cast, checked, present, test, format; `erased` |
 | `range` | from?, to?, step? | `inclusive` |
@@ -179,7 +179,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `await` | value | |
 | `spawn` | body | |
 | **Shared** | | |
-| `pattern` | parts*, type?, value? | `form`: any, bind, value, list, record, type, alternatives, all, not, present; `op`: eq, ne, same, loose_eq, lt, le, gt, ge, in, matches; `name` |
+| `pattern` | parts*, type?, value? | `form`: any, bind, value, list, record, type, alternatives, all, not, present; `op`: eq, ne, same, loose_eq, lt, le, gt, ge, in; `name` |
 | `type` | name?, arguments* | `nullable`, `form`: named, list, array, map, tuple, record, function, pointer, reference, channel, union, intersection |
 | **Not modeled** | | |
 | `opaque` | inside* | `reason`, `complete`, `jumps` |
@@ -196,36 +196,36 @@ name to resolve: `[]int` is a `list` of `int`. A `function` type holds its
 An interface without a name is an `intersection` of its elements, and with none it
 accepts anything.
 
-Operators have one spelling in the tree: `eq`, `ne`, `same`, `not_same`,
-`loose_eq`, `loose_ne`, `lt`, `le`, `gt`, `ge`, `compare`, `in`, `not_in`,
-`has_key`, `matches`, `not_matches`, `and`, `or`, `coalesce`, `not`, `add`,
+Operators have one spelling in the tree. Strict comparisons use `same` and
+`not_same`. Reference identity uses `identity` and `not_identity`. The rest are `eq`, `ne`,
+`loose_eq`, `loose_ne`, `lt`, `le`, `gt`, `ge`, `in`, `not_in`,
+`has_key`, `and`, `or`, `coalesce`, `not`, `add`,
 `sub`, `mul`, `matmul`, `div`, `floor_div`, `mod`, `pow`, `pos`, `neg`,
-`bit_and`, `bit_or`, `bit_xor`, `bit_not`, `bit_clear`, `shl`, `shr`, `ushr`,
-`concat`, `address`, `dereference`, `send`, `receive`, `propagate`, `attempt`,
-`pipe`. What `eq` compares is a language rule.
+`bit_and`, `bit_or`, `bit_xor`, `bit_not`, `void`, `type_tag`, `bit_clear`, `shl`, `shr`, `ushr`,
+`address`, `dereference`, `send`, `receive`, `propagate`. What `eq` compares is a language rule.
 
 Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override`,
-`open`, `private`, `public`, `lazy`, `test_only`, `const`. A function or class is
-`public` if the language makes it so where the source writes nothing, as in PHP,
-Kotlin and a Java interface. Only surfaces that have the word set it.
+`private`, `public`, `const`.
 
 ### What the constructs mean
 
+- **A block with `discards_tail`** evaluates its final statement without yielding its
+  value. This applies to Rust blocks ending in a semicolon or declaration. An
+  explicit return still transfers its own value.
 - **Calls have one form.** A receiver is the `object` of a `member` callee. A
-  macro is a call with `form: macro`, which only changes the namespace its name
-  is looked up in. A JSX element is a call with `form: element`: it builds a
-  value from its arguments and does not enter the component.
-- **A trailing block** is the call's `block`, whether a Ruby block, a Kotlin
-  trailing lambda, or the body after a C++ registration macro. Passing the
-  same function as an argument is an `argument`. The block is a `lambda` only if
-  the source gives it a parameter list. Otherwise a row's `block` says what an
-  exit in it leaves. Without a row, nothing is known about whether or how often it
-  runs, so its checks are neither reached nor unreached.
+  macro is a call with `form: macro`. Its name is looked up in the macro
+  namespace. Its arguments are tokens. A known row gives them meaning, or
+  a single resolved body can be followed with plain positional literals.
+  A label such as `x = 1` can stand for an assignment. With labeled or
+  nonliteral inputs, even a resolved wrapper can discard or repeat an
+  expression, capture variables or leave the caller. A check in its body
+  may be visible without a proven execution at the call site.
+  A JSX element is a call with `form: element`: it builds a
+  value holding the component reference, attributes and children.
+  Construction evaluates their expressions without entering the component.
+  Passing the element to unknown code can let that code run the component.
 - **A word of the language that acts as a call** is a `call` to a name with
-  `space: keyword`: `assert` in Python and Java, `echo` and `exit` in PHP, `yield`
-  and a bare `super` in Ruby. No declaration of the project can supply such a
-  name, and only a row gives it a meaning. `forwards` says that the call passes on
-  every argument of the function around it, as Ruby's bare `super` does.
+  `space: keyword`, as for Python's `assert`. A declaration cannot replace it.
 - **A function used as a value is a `lambda`**, however it is written. `own_self`
   says that it has its own current object, as a JavaScript `function () {}` does, and
   a `function` that is no method can have it too. With `parameters_only`, only
@@ -237,37 +237,17 @@ Kotlin and a Java interface. Only surfaces that have the word set it.
   member. With the modifier `generator`, or a `yield` in its own body, it is a
   generator. A constructor without a name of its own is named `<init>`. A
   signature is a `function` without a body.
-- **A reference to a function or property**, as in `x::isReady`, is a `callable`
-  name or member. It is what a call would run and never its result, even if nothing
-  resolves. A language without syntax for this has a plain name or member.
-- **`others`** says how a lambda takes the outer names that `captures` does not
-  list: `copy` for PHP's `fn` and C++'s `[=]`, `reference` for `[&]`.
-- **An exit names what it leaves.** `return` leaves the nearest function, or the
-  nearest lambda whose `returns` is `self`. In a Ruby block or a Kotlin lambda
-  it leaves the enclosing function, and Ruby's `next` and Kotlin's
-  `return@label` are returns with `leaves: lambda`. A `label` names a `block`,
-  and through it the loop or branch that is the block's only item.
+- **An exit names what it leaves.** `return` leaves the nearest enclosing
+  function or lambda. A break or continue can name a block with a label.
 - **A `type` may stand where a value is expected**, as in `make([]int, 3)`. An
   embedded Go field is a `field` whose type is also one of the class's `bases`. A
   value where a type stands, as in `typeof x`, means the type of that value.
-- **An `everywhere` import** holds in every file of its project, as C#'s
-  `global using` does.
 - **A class** holds in `bases` only what it inherits or embeds. `underlying` is
   the type it is built on, which gives its values and fields but not its
-  methods, as in Go's `type ID int` or `enum E : byte`. `extends` is the type
-  that an extension adds to. A class without a name has `form: object`, and its
-  base is the `call` that makes it. A `parameter` with `member` is also a field
-  of the class. The members of an `unscoped` class are also visible around it,
-  as those of `enum E {A}` in C++ are. Two instances of a class with
-  `equal_members` are equal if their members are, as those of a Java record or a
-  Kotlin `data class`. An equality that the class declares wins. An instance of
-  a `copied` class is copied by assignment, by passing and by returning it, as a
-  C# struct is. The copy shares what its members refer to.
+  methods, as in Go's `type ID int`.
 - **An `import`** with `names` lists what it binds. An `entry` with only a value
-  keeps the exported name. `import a.b.C` is `whole` with the full path. A
-  static import has the type as its path, and without names it means every
-  static member. An entry has a `space` if the source says which names it means,
-  as in `use function f`. With `space: type` on the whole import or one entry,
+  keeps the exported name. `import a.b.C` is `whole` with the full path.
+  With `space: type` on the whole import or one entry,
   the affected names are available only as types, including through further
   imports. They cannot establish a framework call. With `reexport` the file also
   exports the names, and without a path they are its own. `export default x` is
@@ -288,19 +268,17 @@ Kotlin and a Java interface. Only surfaces that have the word set it.
   An arm without patterns or a test is the default and is tried last wherever it
   is written. With `order: any`, as in Go's `select`, any arm may be taken. A
   branch in an expression has the value of the arm taken. The subject or a test
-  may be a `binding`, whose names the arm can use. With `binds_after` they also
-  reach the rest of the block, as in C#'s `out var`. In a branch without a
-  subject, a `value` pattern is a test. A group of `case` labels in C style has
-  `falls`, and its branch is `breakable`. With
-  `must_match` a branch throws when no arm is taken.
+  may be a `binding`, whose names the arm can use. Without a subject, a
+  `value` pattern is a test. A group of `case` labels in C style has
+  `falls`, and its branch is `breakable`.
 - **A `loop` declares the names in its `target`.** Looping over names that exist has
   a `binding` without `declares` there. Two loop names are one `entry` with key and
   value, and a `list` pattern takes the item apart.
-- **An exit can be an expression.** `x ?: throw E()`, `x ?? throw e`,
-  `f() or die()` and an arm that returns leave from inside an expression. What
+- **An exit can be an expression.** An arm of a Rust `match` can return from the
+  enclosing function instead of producing a value. What
   was evaluated before it stays evaluated, and the other arm gives the value.
-- **A branch with `decided: build`** is conditional compilation: `#if`, `#ifdef`
-  or Rust's `cfg`. It may stand among items, fields, arguments, annotations
+- **A branch with `decided: build`** is conditional compilation, as in
+  Rust's `cfg`. It may stand among items, fields, arguments, annotations
   and entries. A condition on an individual match arm goes in its `build`
   part so the pattern and runtime guard stay together. A constant
   condition, or a name in the rule `build.names`, takes one arm. Otherwise each
@@ -318,10 +296,7 @@ Kotlin and a Java interface. Only surfaces that have the word set it.
   types are not established, keep the effects uncertain.
 - **A `binding` without values** declares its targets, or with `scope: module` or
   `enclosing` says where existing names live, as Python's `global` and `nonlocal`
-  do. With `removes` it takes the targets away: `del d[k]`, `unset($x)`,
-  `delete o.k`. A `static` one is set once and keeps its value between calls, as in
-  PHP and C++. Its value at the start of a test is unknown unless nothing else can
-  have run its function.
+  do. With `removes` it takes the targets away, as in `del d[k]` or `delete o.k`.
 - **`and`, `or` and `coalesce` evaluate the right operand only when the left
   one requires it.** An optional member, index or call skips the rest of its
   access chain when the object is null. A comparison chain evaluates each
@@ -354,21 +329,13 @@ Kotlin and a Java interface. Only surfaces that have the word set it.
   format`, and the format in `spec`. Texts next to each other in a template are
   one, a template inside a template is taken in, and a template with only text is a
   `literal`. The same string has the same tree in every language. `form` says when the
-  text is a pattern or a symbol, and without it it is text.
+  text is a pattern. Without it the value is plain text.
 - **`propagate`** is Rust's `?`: it leaves the function with the failure or has
-  the unwrapped value. **`attempt`** turns failure into null. Kotlin's safe cast
-  `as?` applies `attempt` to a `checked` conversion. A `conversion` with
-  `form: present` is a non-null assertion and may throw. An `erased` cast or non-null assertion
+  the unwrapped value. An `erased` cast or non-null assertion
   leaves its operand as the target of a write. In a value position it still
   carries type information.
-- **An argument passed by reference**, as with C#'s `ref`, uses the
-  operator `address`. A name whose `type` is a `reference` is another
-  name for the same storage, so a write through either changes both.
 - **Where syntax cannot tell a call from a conversion, it is a `call`.** In
   `f[int](x)` and `T(x)` the resolver decides from the callee.
-- **Names keep what the language counts as part of them.** A PHP variable has its
-  `$`, and a member or label does not. A name with `space: global` is one variable
-  for the whole program, as Ruby's `$x` and PHP's `$_GET` are.
 
 ## Grammar mapping
 
@@ -376,23 +343,11 @@ There is one mapping file for each grammar. It names the grammar and has an
 entry for every named node kind the grammar can produce:
 
 ```yaml
-grammar: java
-reserved: []
-separators: [",", ";"]
-groups: {_type: [type_identifier, generic_type]}
-shared: {}
+grammar: go
 kinds:
-  method_invocation:
-    is: call
-    parts:
-      callee:
-        is: member
-        parts: {object: {field: object}, name: {field: name}}
-      type_arguments: {in: [{field: type_arguments}, {child: [_type]}]}
-      arguments: {in: [{field: arguments}, {child: [expression]}], as: argument}
+  selector_expression: {is: member, parts: {object: {field: operand}, name: {field: field}}}
   parenthesized_expression: {transparent: true}
-  line_comment: {transparent: none}
-  synchronized_statement: {opaque: a lock can order other threads}
+  comment: {transparent: none}
 ```
 
 ### Entries
@@ -411,8 +366,8 @@ A `group` case corrects operand boundaries when a grammar gives an operator
 the wrong operands. For example, `!a.isEmpty()` must apply the negation to the
 call. The mapping lists the expression `kinds` to follow through the first and
 last child. It gives operator tokens or kinds in consecutive lists from
-`rank_1` (loosest) upwards. Use `right` for right-associative operators and
-`prefix` for words the grammar reads as calls. The outermost expression
+`rank_1` (loosest) upwards. Use `right` for right-associative operators.
+The outermost expression
 regroups once in source order and preserves parentheses.
 
 ### Selectors
@@ -424,7 +379,7 @@ A selector finds zero or more grammar nodes. A part takes one selector.
 | `field: f` | the grammar's field |
 | `child: [k]` | children of these kinds that have no field. A name from `groups` stands for the kinds it lists, and a quoted name is an unnamed token. |
 | `leading: [k]` | the unbroken run of these kinds immediately before the node, such as Rust attributes. Comments and `;` do not break it. |
-| `following: [k]` | the same after the node. `following: any` takes every later sibling, as for C#'s `using var x = f();`. |
+| `following: [k]` | the same after the node. `following: any` takes every later sibling. |
 | `self: true` | the node itself |
 | `in: [s, t]` | applies `t` inside what `s` finds, and so on |
 | `any: [s, t]` | the first selector that finds something |
@@ -432,10 +387,10 @@ A selector finds zero or more grammar nodes. A part takes one selector.
 | `is: kind` | a new common node made from the same grammar node |
 | `every: s` with `is: kind` or `cases` | one new common node for each thing `s` finds. Inside it, `item: true` is that thing. |
 | `fold: s` with `is: member` | one member of a member for a flat list. A single item stays as it is. |
-| `start: s`, `fold: t` and `cases` | begins with what `s` finds and applies the case that holds to each thing `t` finds, in order. Inside a case, `item: true` is that thing and `so_far: true` is what was made before it. C++ builds `int (*f)(int)` this way. |
+| `start: s`, `fold: t` and `cases` | begins with what `s` finds and applies the case that holds to each thing `t` finds, in order. Inside a case, `item: true` is that thing and `so_far: true` is what was made before it. |
 | `nested: s` | what `s` finds, what it finds inside that, and so on, from the outside in |
 | `use: name` | the selector of that name under `shared` at the top of the file. A shared selector uses no other. |
-| `split: t` | groups of children between the tokens `t`. A group is read like a node, so a Kotlin parameter and the default value beside it become one `parameter`. With `holes: true` an empty group, except the last, counts too. If no case reads it, it is a pattern that takes anything. |
+| `split: t` | groups of children between the tokens `t`. A group is read like a node. With `holes: true` an empty group, except the last, counts too. If no case reads it, it is a pattern that takes anything. |
 
 `after: t` and `before: t` limit a selector to one side of a token or kind.
 `at: first`, `at: last` and `at: n` pick one match. `where` keeps the matches
@@ -452,30 +407,25 @@ binding and a branch.
 - a constant
 - `from: s`, the text of what a selector finds, decoded if `decode` names a codec
 - `from: s` with `values`, a table from the grammar's tokens to values. A token the
-  table does not list makes the node `opaque`. `any_case: true` finds the token
-  whatever the case of its ASCII letters, as PHP reads its own words.
+  table does not list makes the node `opaque`.
 - `has: s` or `lacks: s`, for an attribute that is true or false
 
 On a selector without `is`, `set` adds to the node that was found.
 
 `decode` names how a literal's text is read, from a closed list of codecs: its
-quotes, its escapes, the prefix and suffix of numbers, and its holes. Some
-grammars leave a hole such as Kotlin's `$name` inside plain text, and the codec
-splits it out. A literal with a hole is a `template`, and its parts keep their
-order. A codec can take a hole or a body from the nodes inside the literal or later
-in its statement, as for a Ruby heredoc, and never makes up a node. A literal
-without any piece makes no node. Text a codec
+quotes, escapes, numeric prefixes and suffixes, and holes. A literal with a hole
+is a `template` whose parts keep their order. Text a codec
 cannot read is not `complete`. A codec lists the kinds that it reads inside a
 literal. A child of another kind is `unread`, and the literal is not `complete`.
 
 **Numbers.** `value` is the exact value the program has, in decimal digits without
 an exponent, a suffix or a base, so `0x10`, `1_6` and `16` read the same. A number
-that the language holds in binary has the value after rounding, as `0.1f` in Java.
+that the language holds in binary has the value after rounding.
 `number` says which kind it is: `7` is an `integer`, `7.0` a `real`, `'a'` a
-`character` with the number of its character, `2i` `imaginary` with the value `2`,
-and a base-ten or rational number `decimal`. A language with one kind of number, such
+`character` with the number of its character, and `2i` `imaginary` with the value `2`.
+A language with one kind of number, such
 as JavaScript, leaves it out. `type` is the type that the source states, written as in
-`value.types`: `long` for Java's `1L`, and `bigint` with the kind `integer` for `1n`.
+`value.types`: `bigint` with the kind `integer` for `1n`.
 Two literals that differ in the kind or the type are equal only if a language rule
 says so, and a computation follows the kind, so `7 / 2` is not `7.0 / 2`. A number
 longer than 10,000 characters, or one that the language cannot hold, is not `complete`.
@@ -486,12 +436,11 @@ longer than 10,000 characters, or one that the language cannot hold, is not `com
 kind a selector finds, `count` compares how many nodes it finds, `parent` names
 grammar kinds, and `nearest: {of, is}` asks whether the closest ancestor among `of`
 is one of `is`. `touches` names tokens, one of which ends right where the node
-starts, which tells C++'s `>>` from `> >`. In a condition, `leading` and `following`
+starts. In a condition, `leading` and `following`
 see every sibling, whichever node takes it. The one test on text is `word`. It
 accepts only words listed in the file's `reserved` list, each a word of the language
-that the grammar parses as an identifier, such as Kotlin's `null` and `break`.
-With `any_case: true` the case of their ASCII letters does not matter. A
-condition cannot name a function, a framework or a user's identifier.
+that the grammar parses as an identifier. A condition cannot name a function,
+a framework or a user-defined identifier.
 
 ### Checks on a mapping
 
@@ -518,8 +467,7 @@ A test compares it with the list of fields and children that the grammar
 publishes, and fails for one that no rule reads. A grammar upgrade that adds a kind
 fails and names it.
 
-A token can be all that tells two nodes apart: `static` in a Java import, `constexpr`
-in a C++ `if`, or a word that is a whole statement. A second test asks the
+A token can be all that tells two nodes apart. A second test asks the
 grammar's own rules whether two nodes of one kind can be equal in everything that the
 mapping reads and still differ in a token. It fails and names the token, which the
 entry must then read or list in `ignores` with a reason. A `:` that only comes with a
@@ -671,17 +619,13 @@ A language rule is a named choice with a closed set of values. Each surface
 states a value for every rule. The resolver and the lowering read them through
 `language.Rules`. No other type describes a language.
 
-`unresolved` states why the resolver answers unknown for every name of a
-surface. A surface has it until its cases in `internal/syntax/resolve/testdata`
-give the true answer or unknown.
-
 | Rule | Values | Question |
 |---|---|---|
 | `scope.locals` | block, function | How far does a local reach? |
 | `scope.assignment` | declares, assigns | Does assigning a name that no enclosing function scope declares create it? |
-| `scope.closure` | shares, reads, copies, listed | What does a lambda do with an outer local? `reads`: assigning makes a new local. `listed`: its captures say. |
+| `scope.closure` | shares, reads | What does a lambda do with an outer local? `reads`: assigning makes a new local. |
 | `scope.nested` | shares, reads, none | The same question for a named function inside a function. |
-| `scope.hoists` | for module, class, function and block: a set of functions, types, bindings, constants, imports | What is visible before the point where it is declared? A module is a file or a namespace, and a function owns what its blocks do not, as with `var`. `later` lists what a function inside sees as well, because it runs when the rest has been declared: all of it in Python, and nothing in Java, where a lambda does not see a local declared below it. `owns` lists what hides an outer name in all of its scope, also where it has no value yet, as `let` does in JavaScript. With `itself`, a local is visible in its own value, as in C++. |
+| `scope.hoists` | functions, types, bindings, constants and imports per scope | What is visible before declaration? `later` covers a deferred function body. `owns` hides an outer name even before the local has a value. |
 | `scope.receiver` | declares, refers | What is a type argument of a receiver, as `T` in `func (l L[T])`? `declares`: the name of a type parameter. |
 | `scope.redeclares` | reuses, new, none | Is a second declaration of a name in one scope the same variable, another one, or refused? A closure over the first sees the difference. |
 | `scope.types` | declaration, value | What gives a variable its type if it states none? `declaration`: the first value, and later ones have to fit, as in Go. `value`: each value brings its own, so all have to agree. |
@@ -689,38 +633,34 @@ give the true answer or unknown.
 | `scope.implicit` | list of names | Which names does a lambda without a parameter list supply, such as `it` or `$0`? A lambda that uses none leaves an outer one visible. |
 | `scope.table` | function names under file, around and runs | Through which functions can a file get names that no source states? `file` lists those that give its names as a table, as Python's `globals()` does, `around` those that give the names of the module or class around the call, as `locals()` does, and `runs` those that run a text there, as `exec(text)` does. A call that is given another table concerns that one. A file or class that does more than read such a table may have any name, so one that it does not declare is unknown. One that it does declare is taken to keep its meaning. |
 | `scope.members` | bare, qualified | Can a bare name in a class body refer to a member? |
-| `scope.files` | file, package, module, loaded | Which other files share top-level names? |
+| `scope.files` | file, package | Which other files share top-level names? |
 | `scope.spaces` | set of function, method, type, macro, instance | Which kinds of name are separate from values? With `function`, a callee is looked up among functions only. With `method`, that holds for the members of a type and not for other names, as in Rust. |
-| `import.path` | relative, package, declared, directory, root, include, module | How does an import path name a file? See [paths](#paths). |
-| `import.binds` | last, first, path, members, none | What local name does a whole import create? |
-| `import.conflict` | error, overloads, last, for each of value, function, type, macro | What happens when two wildcards supply one name? |
-| `import.implicit` | list of modules | What is imported without being written, and which names are ambient? With `conflicts`, a written wildcard that supplies such a name is an error, as in Java. Otherwise it wins. |
-| `import.calls` | function names, each with relative or root | Which functions load a file, as `require` does, and how do they read its path? The name must resolve to the language's own function. |
+| `import.path` | relative, package, directory, module | How does an import path name a file? See [paths](#paths). |
+| `import.binds` | last, first, none | What local name does a whole import create? |
+| `import.conflict` | error, last, for each of value, function, type, macro | What happens when two wildcards supply one name? |
+| `import.implicit` | list of modules | Which modules and ambient names are visible without an import? |
+| `import.calls` | list of function names | Which functions load a relative module, as `require` does? |
 | `import.anchors` | words for root, self and parent | Which words start a path at a fixed module, as Rust's `crate`, `self` and `super` do? |
 | `import.exports` | the name of a list, a hidden prefix, and an object | What does a wildcard supply, or a file that is loaded? Python's `__all__` lists it, and without a list the names that start with `_` are left out. A list that is not constant makes the wildcard unknown. `capital`: other packages see only names that start with a capital letter. `object` is what a file without stated exports puts them on, as in `exports.price = f`, and `whole` is the member that can put another value in its place, as `module.exports` does. |
-| `import.fallback` | set of function, constant | Which names come from the root if the namespace around them lacks them? A namespace that is not known whole makes such a name unknown. |
 | `member.self` | lists of names, or first parameter | What names the current object, its base and its type? Where it is the first parameter, `static` lists the annotations of a method that gets no object. A base call such as Python’s `super()` must resolve to the builtin in a method with a bound receiver. An explicit pair must name that class and receiver. `shares` is the member of a class that holds what its objects have in common, as `prototype` does. `passes` lists types that pass on the members of what they hold, as `Box` does. `getter` is the member of a value in a class body that gives what reading its name gives, as `__get__` does, and `getters` lists the types of the standard library that have it. |
-| `member.open` | yes, no | Can another declaration add members to a type? |
 | `member.dynamic` | list of members | Which members answer names that are not declared? |
 | `member.setters` | list of names | Which functions set the member of an object whose name they are given? |
 | `member.names` | lists of names for module, scope and object, of reads and of values | What gives all the names of something as a map, through which they can be set? `module` gives those of the file around the call, as `globals()` does, `scope` those of the class or file around it, and `object` those of the object it is given. `reads` lists the members of the map that change nothing, and `values` those that give out what the names hold: a list can then change there, and a number keeps its value. Code in a text, as in `exec("LIMIT = 5")`, is not read: a name that only such code sets keeps the value that the source gives it. |
 | `member.enter` | a member, or none | What does a resource bind? With `__enter__`, what that member returns. Otherwise the resource itself. |
+| `member.size` | a member, or none | Which property gives the size of a built-in list or primitive string? A string must be decoded ASCII so that byte, code point and UTF-16 lengths agree. A name or type declaration alone cannot establish the receiver. |
 | `member.private` | a prefix, or none | Which names can only their own class use? Python renames a member that starts with `__` and does not end with it, so a subclass does not reach it. |
-| `member.static` | shared, apart | Does an object also have the static members of its class? `apart`: neither side has those of the other, as in JavaScript and Ruby. |
-| `member.calls` | function names, each with after, before, class, reader, writer, accessor, alias, removes, hides, both, refines, uses or keeps | Which functions change the members of the class around the call? `after` and `before`: the members of another type join behind or in front of its own. `class`: they join those of the class itself. `both`: a function also belongs to the class itself. `hides`: the name is gone in the bases too. `refines` and `uses`: members that only some files see. `keeps`: the call changes no member. |
-| `member.rebinds` | function names | Which functions run a block on another object, so that a bare name in it means something else? |
-| `member.accessor` | none, declared, any | Does reading a member without parentheses run code? |
-| `name.path` | a separator, and a root | How is a full name written? |
-| `name.calls` | yes, no | Is a bare name that is no local a call? |
-| `name.case` | exact, or the spaces that ignore case | Do `Foo` and `foo` name one thing? |
+| `member.static` | shared, apart | Does an object also have the static members of its class? `apart`: neither side has those of the other, as in JavaScript. |
+| `member.accessor` | none, declared | Does reading a member without parentheses run code? |
+| `name.path` | a separator | How is a full name written? |
 | `name.replaces` | yes, no | Can an annotation put something else in place of the function or class it marks? What a call of it gives is then known only if the annotation is. |
-| `name.assigned` | yes, no | Can an assignment to the name of a declared function or type put something else in its place, as in `shop.run = fake`? If not, an assignment to that name means something else, such as a field, and is not asked. Ruby says yes for its classes, which are constants that can be given another value. |
-| `name.suffix` | a suffix for annotations, or none | Which other name does `[Foo]` try? |
+| `name.assigned` | yes, no | Can assigning to the name of a declared function or type replace it? |
 | `element.host` | lower, none | Which element names never refer to a local name? `lower`: a simple one that starts with a lower-case letter or has a hyphen. |
+| `pattern.present` | optional full constructor name | Which constructor with one unconstrained payload proves presence? |
 | `pattern.name` | binds, constant | Does a bare name in a pattern bind, or compare when it resolves to a constant? |
-| `construct.by` | set of keyword, call, member, literal, declaration | How is an instance made? With the constructor's name, and for `member` the name of that member. `functions` lists functions that give an object of the type they get. `allocator` is a declaration that can give another object, as `__new__` does. `classes` lists the types whose instances are classes. `meta` is the option of a class that names its own type, and `maker` the member of that type which runs when the class is called. `values` lists the types whose classes make an object of themselves of each value that their body names, as an enumeration does. |
+| `construct.by` | set of keyword, call, literal | How is an instance made? With the constructor's name. `functions` lists functions that give an object of the type they get. `allocator` is a declaration that can give another object, as `__new__` does. `classes` lists the types whose instances are classes. `meta` is the option of a class that names its own type, and `maker` the member of that type which runs when the class is called. `values` lists the types whose classes make an object of themselves of each value that their body names, as an enumeration does. |
 | `value.falsy` | set of null, zero, nan, empty_text, zero_text, empty_collection | What is false in a condition? Empty means that only a boolean is allowed. |
-| `value.types` | map from type names to text, bytes, integer, float, number, bool, list, map, set, tuple, object, null | What are the values of each built-in type? |
+| `value.null_name` | full name | Which ambient binding supplies a distinct null value? A local binding with the same spelling takes precedence. |
+| `value.types` | map from type names to text, bytes, integer, float, number, bool, list, map, set, tuple, object, null, pending | What are the values of each built-in type? |
 | `value.copies` | set of record, collection | What is copied by assignment? |
 | `operator.user` | set of operators, with truth, text, iterate and index | Which operators can a type define? |
 | `call.async` | eager, inline, deferred, none | When does the body of an async function run? `none`: the language has no such functions. |
@@ -738,12 +678,8 @@ Surfaces that differ only in what a library offers have the same rule values. A
 size function, a text prefix test, an environment read or a promise combinator
 is a row of a standard-library table, keyed by resolved identity like any other.
 
-A name in a rule file is the identity the resolver gives it, written in full as the
-language writes an absolute path: `java.lang.AssertionError`,
-`builtins.ValueError`, `::StandardError`, `\Exception`. A bare name could match a
-type of the project. The rule `name.path` gives the separator and what every full
-name starts with, so C++ writes `::std::exception`. A type word that the language
-reserves, such as Java's `int`, is written as it is. `import.implicit` lists the
+Write a resolved name in full, such as `builtins.ValueError`. A bare name could
+refer to a type of the project. `name.path` gives the separator. `import.implicit` lists the
 modules a file sees without an import, and the ambient names. An ambient name is
 written in full if several modules supply them, and a file sees its last part.
 
@@ -773,10 +709,7 @@ state. A rule never names a framework, a file or a detector.
 |---|---|---|
 | `relative` | a file, from the importing file, if it starts with a dot | JavaScript |
 | `package` | a file, by the directories from a source root, with dots between them | Python |
-| `declared` | what files state in their own package or namespace declarations, wherever they are | Java, Kotlin, C#, PHP |
 | `directory` | a directory, whose files share one namespace, under a prefix from a manifest | Go |
-| `root` | a file, from a directory that code is loaded from | Ruby |
-| `include` | a file, from the including file or a directory that is searched | C++ |
 | `module` | a module in the tree that `mod` declarations build | Rust |
 
 `suffixes` are tried in order after the path. `replaces` says which suffixes a
@@ -878,7 +811,7 @@ such as a counterexample `3` for `result == 4`, needs none of them.
 | Outcome | Carries |
 |---|---|
 | `Definite` | the declaration's node |
-| `External` | module path and member path, such as `org.junit.jupiter.api.Assertions` `assertEquals` |
+| `External` | module path and member path, such as `pytest` `raises` |
 | `Unknown` | a reason and the candidates |
 
 A bare name is looked up in this order, and the first tier with an answer wins:
@@ -902,9 +835,8 @@ wildcard imports, implicit imports.
 
   | Value | Meaning for a second supplier | Used by |
   |---|---|---|
-  | `error` | The source would be invalid, so nothing is assumed. | types and values in Java, C#, Kotlin and C++; C++ macros; every name in Rust and Go; JavaScript re-exports |
-  | `overloads` | Both would be candidates and the arguments would choose. The identity carries an assumption that names the other import. | functions in Java, C#, Kotlin and C++ |
-  | `last` | The later import wins, also over an earlier declaration. If its names are not known, the name is unknown. One case has an answer with an assumption that names the import: the name surely had a meaning before, the file is in the tree, and neither it nor a file it takes all names from writes the name anywhere. | Python, Ruby |
+  | `error` | Conflicting imports cannot establish an identity. | Rust, Go and JavaScript re-exports |
+  | `last` | The later import wins, also over an earlier declaration. If its names are not known, the name is unknown. One case has an answer with an assumption that names the import: the name surely had a meaning before, the file is in the tree, and neither it nor a file it takes all names from writes the name anywhere. | Python |
 
   Two known suppliers are unknown, unless the arguments fit only one.
 - A bare name that nothing supplies is external only if the surface declares it
@@ -912,19 +844,15 @@ wildcard imports, implicit imports.
 
 - A declaration in the tree also has a full name, if the source or a manifest
   states one. In Go it comes from `go.mod` and the directory, in Python from the
-  packages around the file, and in Java, Kotlin, C# and PHP from what the file
-  declares. Only an explicitly supplied table can give a declaration in the
+  packages around the file. Only an explicitly supplied table can give a declaration in the
   tree a framework role. The declaration also has each name through which it was
   reached, so
   `_pytest.raises.raises` is `pytest.raises` too. If only the layout suggests the
   module, as with `tests/mock.py`, `Placed` records that. `example.com/shop/testing`
   is never `testing`.
 
-**A name in the space `keyword`** is never looked up. **A `function` whose name
-resolves to a macro**, through a `#define` in the tree or a row bound by an include,
-is a call with a block, as it is to the preprocessor. This covers
-`END_NAMESPACE` on a line of its own before `TEST(a, b) {`. If the name could be
-either, the declaration is unknown. **A call with type arguments whose callee is a
+**A name in the space `keyword`** is never looked up.
+**A call with type arguments whose callee is a
 value** is a call of an element: Go's grammar reads `handlers[i](x)` as it reads
 `f[int](x)`.
 
@@ -961,8 +889,8 @@ follows:
 | an entry of a collection | `[f, g]`, `hooks["a"]` |
 | an annotation that takes a function, or replaces the one it is on | `@wrap(f)` |
 | an attribute or child of an element | `<App onDone={f} />` |
-| a method reference | `this::f`, `Foo.bar` |
-| a string that names a declaration, only where a row says that the argument does (`refers: declaration`) | `@MethodSource("rows")`, `array_map('f', $xs)` |
+| a method reference | `Foo.bar` |
+| a string that names a declaration, only where a row says that the argument does (`refers: declaration`) | `m.On("Save", x)` |
 
 If a step does not resolve, the list is not complete.
 
@@ -976,8 +904,9 @@ For each function the facts give one of three answers:
 
 The checks, writes and exits of its body apply when it runs, with its captures
 as they are then. From the point where it may run, what its body could check or
-change is unknown. A capture by copy keeps the value it had where the function
-was written.
+change is unknown. The tree records Rust’s `move` on closures and async blocks as
+`others: copy`. This distinguishes the syntax without proving how ownership
+changes for any captured value.
 
 ### Assumptions
 
@@ -991,7 +920,7 @@ An operand that a check would ask if it were a matcher or a function holds on an
 assumption too, when nothing shows what it is. It needs none if it, the constant it
 names or its value in the activation is one, or if its type shows that it is none. For a
 function that is any built-in type. A matcher can have the type of the value that it
-stands for, as Mockito's `anyInt()` is an `int`. So the type shows that a value is no
+stands for. So the type shows that a value is no
 matcher only where the value is made: a literal, an operation, or an object of a class of
 the project that has only data and whose bases are all read. A class with functions does
 not show it, since several frameworks take any object with the right function. The
@@ -1033,7 +962,6 @@ names:
 |---|---|
 | `import` | through an external module or type |
 | `ambient` | as a name the runner supplies without an import |
-| `extension` | as a member an imported module adds to other types |
 | `base` | as an inherited member of a class with this external base |
 | `provided` | as a member of a value the lifecycle supplies, such as Go's testing handle |
 | `chain` | as a link on the value another row yields |
@@ -1046,10 +974,9 @@ call such as `const run = require("tape")` or a `loaded` import such as
 that identity. Member access still uses the member's row.
 
 `chain` and `matcher` take a name that only joins tables: a row with
-`yields: assertj` produces what a table bound with `chain: assertj` continues.
+`yields: jest` produces what a table bound with `chain: jest` continues.
 Code never interprets that name. `from` beside `ambient` names the runners, by the
-`framework` of their lifecycle tables, that supply the names: Ruby's `expect` is
-RSpec's in an RSpec test and Minitest's in a Minitest spec. If the runner is not
+`framework` of their lifecycle tables, that supply the names. If the runner is not
 known, or several fit, the rows apply together. A link named `()` is a call of the value itself.
 The longest name with a row counts, up to the first call: `expect.soft(x)` has its own
 row, and is no link on `expect`.
@@ -1070,7 +997,7 @@ that row, arguments included. If a name could belong to more than one table,
 each field on which the candidate rows agree holds, and each field on which they
 differ is unknown.
 
-A list under a name holds alternatives, such as the overloads of `assertEquals`.
+A list under a name holds alternatives, such as the forms of `toHaveProperty`.
 Each has `takes`: a `count` of arguments, `types` by position, and `block` for whether
 the call has a trailing block, which `count` leaves out. The types are
 `text`, `integer`, `real`, `bool`, `callable`, `pattern`, `class`, `object` for a value with
@@ -1131,21 +1058,11 @@ that assumption.
 `matches` stands in place of `is` and is a regular expression, in Go's syntax and not
 anchored, that a text must match. It is only for a rule that the runner documents, and
 the comment names the place. A text that is not constant leaves the fields unknown.
-`spelled: true` beside an argument says that a macro makes a text of what stands there.
-A name that is a macro in the tree is replaced first, as in
-`#define MAYBE_X DISABLED_X`. If it has several definitions, or one in an arm of an
-`#if`, the text is unknown. Without `spelled` a bare name is a variable. In a `call`
-operand it is so the member that is expected, with any arguments, as in
-`EXPECT_CALL(m, Save)`:
-
-```yaml
-- {at: {argument: 1, spelled: true}, matches: ^DISABLED_, then: {modifies: [skip]}}
-```
 
 A key, a list or a text that says nothing where it stands does not load.
 
-A constant in a table keeps its kind, so `true` is not the text `"true"`. A symbol in
-the source is written as text. The default of a tolerance is a number, written as text
+A constant in a table keeps its kind, so `true` is not the text `"true"`.
+The default of a tolerance is a number, written as text
 if it has a fraction.
 
 An argument that no operand, option or subject claims makes a check unknown. A
@@ -1162,9 +1079,9 @@ fields of the row, and they are independent of each other.
 
 | Form | Binding | Example |
 |---|---|---|
-| call | `import`, `ambient`, `base`, `provided` | `assertEquals(3, x)`, `EXPECT_EQ(x, 3)` |
-| chain | `chain`, `extension` | `expect(x).toBe(3)`, `x.ShouldBe(3)`, `x shouldBe 3` |
-| matcher | `matcher` | `assertThat(x, is(3))`, `expect(x).to eq(3)` |
+| call | `import`, `ambient`, `base`, `provided` | `self.assertEqual(3, x)`, `assert.Equal(t, 3, x)` |
+| chain | `chain` | `expect(x).toBe(3)` |
+| matcher | `matcher` | `must(x, m.eq(3))` |
 
 ### Kind
 
@@ -1186,7 +1103,7 @@ The kinds are closed. A check rejects every value its kind does not accept.
 | `prefix`, `suffix`, `pattern` | none | starts with, ends with or matches the text |
 | `type`, `variant` | none | has that type, or is that case of a union |
 | `predicate` | none | makes the predicate true |
-| `throws`, `ends_process` | none | fails, or ends the process, when run |
+| `throws` | none | fails when run |
 | `interaction` | none | received the described call |
 | `snapshot` | none | equals a value stored outside the test |
 | `unknown` | none | is not known. It is a check that can fail, and the table says no more. The reading gives the kind as unknown, not as a kind of its own. |
@@ -1203,7 +1120,11 @@ with objects. With `partial`, on a `superset`,
 nested members are compared as `superset` too. A `subset` or `superset` is unknown where
 one side holds an element twice, or may, since only some frameworks count them. With `ignores_absent`, a key that holds the absent value of the language
 counts as missing. With `same_type`, both values must have the same type. With `identical`, elements are matched by
-identity. With `same_size`, on a `superset` or `subset`, lists and sets have the same
+identity. On `identity` alone, `compares: [same_value]` means object identity
+and SameValue for primitives. It distinguishes signed zeros and considers
+NaN equal to itself. Only direct, fully decoded scalar literals establish
+agreement. Otherwise the `same_value` variant on a positive identity check
+records the comparison without claiming that it passes. With `same_size`, on a `superset` or `subset`, lists and sets have the same
 number of elements on both sides, however many members an object has. `own` is the
 framework's own equality, neither stricter nor looser than the `eq` of the language throughout. Known
 of it is only that identical values are equal, unless they may be NaN, and that two
@@ -1214,15 +1135,13 @@ with a boxed NaN equal to itself, an array equals only itself, and
 of any other type it is known only that identical values are equal, on an assumption.
 Two numbers with the same value are unknown if their types
 differ or are not settled, since a compiler can widen one of them, and two reals that
-differ are unequal only if their types are the same. 0.0 against -0.0 is unknown, since Java
-tells them apart and .NET does not. So is a type in the tree with another comparison that a
-framework can ask first, such as a C# type with `CompareTo` and without `IEquatable<T>`. With `deep` beside `method`, the
+differ are unequal only if their types are the same. Comparing signed zero or
+a type with an alternative comparison is uncertain. With `deep` beside `method`, the
 elements of lists and arrays are compared, also of those inside, and the members of an
-object are not. An array inside a list is unknown, since AssertJ and Truth leave it to
-the `equals` of the list, and others compare its elements. With `elements` instead, only the elements of the outer collection are
+object are not. An array inside a list is unknown. With `elements` instead, only the elements of the outer collection are
 compared, each by the other words given, so with `method` an array inside a list equals
-only itself. `deep` and `elements` exclude each other. With `culture`, texts are compared by the rules of the current culture, as .NET
-does in many places. That is exact for two constants of ASCII letters, digits and single
+only itself. `deep` and `elements` exclude each other. With `culture`, comparing texts
+by the current culture is exact for two constants of ASCII letters, digits and single
 spaces, and unknown for every other text. `loose`, `identical`, `own` and
 `method` exclude each other. `loose` says that the match accepts more than the `eq` of the language, and not how much.
 
@@ -1248,7 +1167,7 @@ difference matters. With `boxes: true`, a primitive has the type of its wrapper.
 | `argument: n` | that positional argument, or `argument: label` |
 | `receiver` | the value the name was reached through. On a chain this is the chain's subject. The subject of a chain that a double begins is the double: the call that made it, or the member that was reached. |
 | `block` | the call's trailing block, or the body of the `resource` the call opens. A check of a value calls the block and looks at what it returns. |
-| `rest` | the statements that follow in the test, as after PHPUnit's `expectException` |
+| `rest` | the statements that follow in the test |
 | `rest: n` | with `use: holds_checks`, every function from position `n`. All run in order, and the check fails after the last one if any failed. |
 | `none` | nothing |
 
@@ -1257,14 +1176,14 @@ A list gives alternatives, and the first one present is used.
 So `subject: [block, {argument: 1, applied: true}]` reads both
 `with self.assertRaises(E):` and `self.assertRaises(E, f, 1)`. With `applied: known`
 the check calls the argument if it is a function and looks at what it returns, and at the
-argument itself if not, as JUnit's `assertTrue` does. A comparison, a negation or a
+argument itself if not. A comparison, a negation or a
 literal shows that it is a value. If its type is not known, it is a value on the
-[assumption](#assumptions) "no function is passed here". With `applied: written`
-the expression itself is the code that runs, as in `EXPECT_THROW(f(x), E)`. An exit in
-it, such as a `return`, leaves the function around it.
+[assumption](#assumptions) "no function is passed here".
 
 `view` compares a projection of the subject for this check only: `message`,
-`size`, `type`, `text`, `status` or `file`. `hasMessage("x")` is an equality with
+`size`, `type`, `type_tag`, `text`, `status` or `file`. The `type_tag` view compares
+the string returned by the unary `type_tag` operator, as in JavaScript `typeof`.
+`hasMessage("x")` is an equality with
 `view: message`. The next link sees the whole exception again. On a step, `view` holds for
 the checks after it, until a step with `joins` or one with a subject of its own.
 
@@ -1275,8 +1194,7 @@ the checks after it, until a step with `joins` or one with a subject of its own.
 | `value` | The subject's value is compared. This is the default. |
 | `must_fail` | It is run and must fail. An operand or a snapshot can limit how. External snapshots still constrain the failure without the analyzer reading snapshot files. Negating this check rejects a matching failure and permits normal completion or an unrelated failure. `accepts_type: exact` takes no subtype of the failure. |
 | `must_not_fail` | It is run and any failure fails the check. |
-| `must_end` | It is run and must end the process. |
-| `must_have` | It is run and must have the named effect: `output`, `symbol`, `change`, `time`, `result` or `warning`. |
+| `must_have` | It is run and must have the named effect: `output`, `change`, `time`, `result` or `warning`. |
 | `holds_checks` | It is run and the checks inside count, each with its own meaning. With `gathers: true` a check that fails inside does not end the block. The call fails when the block ends, or when its resource is closed, if any check failed. Another failure still ends the block. If the resource is never closed, the checks inside are unknown. |
 
 With a use other than `value`, the subject is a callable or a block and is
@@ -1302,15 +1220,14 @@ are:
 
 | Source | Example |
 |---|---|
-| argument position or label | `assertEquals(3, x)`, `#expect(throws: E.self)` |
+| argument position or label | `self.assertEqual(3, x)`, `self.assertTrue(expr=x)` |
 | `argument: n` with `member: name` | the `skip` in `test("x", {skip: true}, f)` |
 | `rest: n` | every argument from position `n` |
 | `labeled` | every argument with a label that no other operand takes |
 | `assigned` | the value assigned to the member that the row names: the 3 in `m.return_value = 3`. The row means nothing where the member is only read. An assignment to several targets, or with an operator, gives no value. |
-| `type_argument: n` | `Assert.Throws<E>(...)`. If it is not written, the language infers it, and the check is unknown. |
-| `link: name` | the 10 in `be_within(1).of(10)` |
-| `stream` | what follows `<<` after a C++ assertion |
-| `value: v` | a constant that the name itself states: the `true` in `toBeTrue()`, the null in `assertNull(x)` |
+| `type_argument: n` | `the `T` in `assertType<T>(x)`. An inferred argument provides no written type. |
+| `link: name` | the 1 in `near(10).by(1)` |
+| `value: v` | a constant supplied by the row, such as the minimum count of 1 for `m.On("Save", x)` |
 
 - `type` limits an operand to arguments whose established type is `text`,
   one of the types that `takes` knows. Two operands may share a position if their
@@ -1332,38 +1249,28 @@ are:
 - A `limit` is a time limit or an interval, and says nothing of what is accepted.
 - `count` and `position` say how many calls, or which one, an `interaction` accepts.
   `counts` on a `count` is `exactly`, which is meant without it, `least` or `most`.
-  On a link, `{count: none, counts: unknown}` says that it changes the number in a way
-  that no row states, as gMock's `WillRepeatedly` does. Beside `once: true`, as for
-  `WillOnce`, the first such link leaves the usual number, and a second makes it unknown.
-  A number that the chain states takes the place of both, wherever it stands.
+  On a link, `{count: none, counts: unknown}` leaves the number unknown. With
+  `once: true`, the first such link preserves the usual count and a second makes
+  it unknown. An explicit count takes precedence anywhere in the chain.
   With `constrains: count`, `count` is the number of checks.
-- `group` on a `count` names the calls that give one, as in `Times(AtLeast(2))` or
-  `verify(m, times(2))`. Their rows are steps with a `count` and `counts`, and a range has
+- `group` on a `count` names the calls that give one, as in `times(least(2))`.
+  Their rows are steps with a `count` and `counts`, and a range has
   two of them. An argument that is a number is the count itself. Of any other argument
   without a row in the group the count is not known.
 - `group` on a `matcher` names the group of matchers that it can be. On `arguments` and on
   a `call` it says the same of each argument of the expected call. Those are also asked
   for matchers that take part in the language's equality, as with Python's `ANY`.
-- `group` on a `result` names the calls that give one, as in `WillOnce(Return(5))`. Their
-  rows are steps with `sets` and a `result`. Without a row, a function is what a call runs,
-  and anything else is unknown.
 - `others` on the `arguments` of an expected call, or on the `call` that holds them, says
-  what a call of the same member with other arguments does. `fail`: it fails the check, whatever other expectations say, as
-  with PHPUnit. `expected`: it fails unless another expectation of the member accepts it,
-  as with Mockery. Without the key it is ignored, as with Jest. A count of zero changes
-  neither of them: the calls that `never()` describes fail, and so do the others. Negation
-  does: with `expected`, a negated check rejects only the calls it describes, as RSpec's
-  `not_to receive(:save).with(3)` does. With `fail` it rejects the others as well,
-  and whether a call with further arguments is one of the others is unknown: PHPUnit's
-  `with(3)` accepts `save(3, 4)`. A framework whose source
-  has not been read for this gets no row for these arguments.
+  what a call with other arguments does. With `fail` it fails the check. With
+  `expected` another expectation must accept the call. Otherwise it is ignored.
+  With `expected`, negation rejects only the described calls. With `fail` it
+  rejects the others too. Uncertain argument matching stays unknown.
   A double can say it for all its members: `others: expected`, `fail` or `ignored` on the
   row that makes it, or on a step that changes it, goes before what the expected call says.
-  A strict mock of Moq rejects what no setup accepts, and a spy of Mockery lets it through.
   If the double leaves it open, a check that covers later calls is unknown.
 - With two operands `tolerance`, `combines` on the row is `max` or `sum`. Without it the
   limit is unknown, and so is that of a `tolerance` without a `unit`.
-- `group` on a `tolerance` names the calls that give one, as in `isCloseTo(3.0, within(0.1))`.
+- `group` on a `tolerance` names the calls that give one, as in `nearly(x, 3.0, offset(0.1))`.
   Their rows are steps with a `tolerance`.
 - `unit` on a `tolerance` is `absolute`, `relative`, `places` or `ulps`. `default` is
   the documented value when the argument is left out.
@@ -1380,19 +1287,15 @@ are:
   A value that holds a matcher of the group in any part, such as an entry of a
   collection or the start of a longer expression, leaves the check unknown.
   Otherwise it is a value on an [assumption](#assumptions).
-- An `operator` operand is a symbol, text or operator object that names one of
-  the tree's operators. `assert_operator x, :<, 3` is the check `x < 3`.
+- An `operator` operand is text or an operator object that names a tree operator.
 - `predicate` with `arguments` is the check that the call of the predicate with
-  those arguments is true. `EXPECT_PRED2(p, a, b)` checks `p(a, b)`.
+  those arguments is true.
 - A truth check whose subject is a comparison is the check that comparison
   states. This is lowering, not a shape.
-- A `call` operand describes a call that is not made: the link after
-  `verify(m)`, the lambda body in `Verify(x => x.Run(1))`, the second argument
-  of `EXPECT_CALL`. It must be a single `call` on the double, or a property of it that is
+- A `call` operand describes a call that is not made. It must be a single `call` on the double, or a property of it that is
   read, which has no arguments. It yields the double, the member name and the argument
   values, and never an operation. The check is an `interaction`. Any other expression
-  there is unknown, and so is a call that has a row of its own, such as MockK's
-  `x wasNot Called`.
+  there is unknown, and so is a call that has a row of its own.
 
 `block` says what an exit in the check's block leaves. With `function`, the
 macro or runner makes a function of the block, and the exit leaves that. With
@@ -1432,8 +1335,7 @@ not a range, or a
 link without a row leave the whole check unknown.
 
 **`effect: verify`** makes the checks with `evaluated: verified`. Its subject is one
-double, as with `mock.verify()`, or `none` for every double of the framework, as with
-`Mockery::close()`. On a type it holds for each test of a class that has the type as
+double or `none` for every double of the framework. On a type it holds for each test of a class that has the type as
 a base or takes it in as a trait. A check for which no `verify` is known to run is unknown:
 it is neither a check that passes nor one that is missing. Some frameworks fail at the
 call itself if there are too many. A row does not say so, and such a check is unknown too.
@@ -1452,9 +1354,7 @@ A row on a chain can be a check, a step, or both.
 | `joins` | `and` starts another check on the same subject. `or` makes both checks alternatives, reported as one check of unknown kind. |
 | `returns` | what the call's value is: `chain` (default on a chain), `subject`, `failure`, `matched`, `nothing` (default for a call), `holder`, `passed`: whether the check held, `result`: what the function that was run returned, `difference`: a value that is empty if it held, `given`: what `gives` names, as `patcher.start()` does, or `record`: what a double has recorded of its calls, whose content is not known |
 
-`XCTUnwrap(x)` and `#require(x)` are checks with `returns: subject`: the result
-is the same value, known to be present. `assertThrows` has `returns: failure`.
-FluentAssertions' `Which` is a step with `returns: matched`. With `returns: holder` the
+With `returns: holder` the
 value holds what the check caught, and `yields` names the chain that reads it, as
 `pytest.raises` does. The holder is empty until its block has ended.
 
@@ -1478,8 +1378,7 @@ before it hold. If nothing before it was a check, the whole expression is one
 unknown check on the subject. A chain that ends without a check is an incomplete
 assertion, a fact in its own right.
 
-A step with its own `subject` replaces the chain's subject. Pest's `and($y)` has
-`subject: {argument: 0}`. A step whose row has a list of `words`, as Chai's
+A step with its own `subject` replaces the chain's subject. A step whose row has a list of `words`, as Chai's
 `to`, `be` and `have`, passes the subject on.
 
 ### Effects that are not checks
@@ -1530,11 +1429,11 @@ not by its presence. The row of an exception type can have `effect: skip`, which
 makes a throw of that type a skip. A test is skipped only if every path skips
 before it reaches a check. Every skip has a [`failure`](#failure) that says how it
 leaves, and `throws` if it throws. It does not take them from the header. After a skip
-with `end_function`, such as `GTEST_SKIP()` in a helper, the test goes on.
+with `end_function` in a helper, the test goes on.
 
 **`protects`** makes a call the same region as a `try`. The subject runs,
 `accepts` names the failure types, and an operand with the role `handler` is the
-handler. It covers `contextlib.suppress`, `runCatching`, `catch_unwind` and
+handler. It covers `contextlib.suppress`, `catch_unwind` and
 `promise.catch`.
 
 `result_type` on a row of any effect is the full name of the type that a call of
@@ -1543,18 +1442,10 @@ the name gives, for a function outside the tree: `s.T()` in a suite of testify g
 type on every surface of the row. The resolver uses it, so a declaration in the tree
 always comes first, and an option cannot change it.
 
-**`calls_back`** says when a callee runs a function it is given: `once`, `each`
-for the elements of the subject, or `when` the operand with the role `condition`
-holds. JUnit's `assumingThat` has `calls_back: when`, and the test goes on either
-way.
-
 **`receiver`** says what a block runs on: a type by its full name, or a place in the
 call, `receiver`, `{argument: 0}` or `{type_argument: 0}`. A bare name in the block is
 looked up among the members of that type or value before imports and before what is declared
-outside the block, and after what is declared inside it. MockK's
-`verify { x.save(any()) }` finds `any` this way, `with(x) { save() }` calls
-`x.save`, and a Ruby block that `x.instance_eval` runs calls the methods of `x`. If the
-call has nothing at that place, as in `run { }` beside `x.run { }`, the block has no
+outside the block, and after what is declared inside it. If the call has nothing at that place, the block has no
 receiver. If the type of the value is not known, neither is the name, and it is not looked up
 further out. For a type by its name, only a
 member that a table lists for the type, or for one of its bases, has that identity. Any
@@ -1576,8 +1467,7 @@ the call is known.
 
 `constrains` applies to the checks of the test rather than to a value: `count`,
 `some`, `none` or `ended`. It covers `expect.assertions(2)`,
-`expect.hasAssertions()`, Tape's `plan` and `end` and PHPUnit's
-`expectNotToPerformAssertions`.
+`expect.hasAssertions()` and Tape's `plan` and `end`.
 
 `completes` and `waits` settle detached work. A `spawn`, or a call whose row
 detaches its block, is a detached region. It is settled if every path of the
@@ -1593,7 +1483,7 @@ change. Every call records the binding its callee was read from.
 
 | Field | Values |
 |---|---|
-| `replaces` | a source for a dotted path resolved as an import, or `{object: 0, member: 1}`, a source for each. Without `member` every member is replaced, as by `mockkObject(Shop)`. One that does not resolve is unknown. A double without `replaces` is a value that the call gives. |
+| `replaces` | a source for a dotted path resolved as an import, or `{object: 0, member: 1}`, a source for each. Without `member` every member is replaced. One that does not resolve is unknown. A double without `replaces` is a value that the call gives. |
 | `during` | `block`: the resource, decorated function or class. On a link of a chain that a resource gave, it is the block of that resource. `test`: until the runner restores it. `provider`: as long as the value it is called on. That is until the test ends if a fixture makes the value for each test, and otherwise the end is unknown. `until`: a link or call that ends it, such as `stop`, `undo` or `mockRestore`. `open`: until one of these happens. |
 | `ends` | on the row that ends it: `this` or `all` |
 | `original` | `called`, `not_called`, or `by` an operand: the double calls the original if that function does |
@@ -1651,8 +1541,8 @@ with the effect `skip` it says how that leaves:
 | Value | Meaning | Example |
 |---|---|---|
 | `throw` | It unwinds. A handler that accepts the assertion failure type catches it. | most frameworks |
-| `record` | The test fails and continues. | `t.Error`, `EXPECT_EQ`, `XCTFail` |
-| `end_function` | The test fails and only the current function ends. | GoogleTest's `ASSERT_EQ` |
+| `record` | The test fails and continues. | `t.Error` |
+| `end_function` | The test fails and only the current function ends. | |
 | `end_test` | The test ends, and deferred calls run. No handler stops it. | `t.Fatal` |
 | `end_process` | Nothing runs after it. | `exit` |
 | `unknown` | One of these. | |
@@ -1672,8 +1562,8 @@ ones that the language lists. A type without an entry stays unknown. It also giv
 bases of the type of a [receiver](#effects-that-are-not-checks), up to a `provided` type
 that the table binds.
 
-`recorded: true` beside `throw` says that the test has failed before the throw, as with
-Catch2's `REQUIRE`. A handler that catches it lets the code go on, and does not save the
+`recorded: true` beside `throw` says that the test has failed before the throw.
+A handler that catches it lets the code go on, and does not save the
 test. A row that states its own `failure` does not take `recorded` from the header.
 
 An exit is one fact with a kind, the region it leaves, a certainty and a span.
@@ -1720,7 +1610,7 @@ inputs or supply its rows. One engine builds the scopes and assembles each test.
 | `registers` | `test`, `suite`, `section`, `hook`, `provider`, `rows`, `factory`, `skip`, `none` |
 | `by` | `annotation`, `call`, `convention`, `base` |
 | `title`, `body` | an operand source |
-| `runs` | `all`: each child runs once inside its parent. `one`: the parent runs again for each leaf, as with Catch2 sections. |
+| `runs` | `all`: each child runs once inside its parent. `one`: the parent runs again for each leaf. |
 
 A row with only `by: annotation` and `registers: none` says a resolved
 annotation has no effect on the test lifecycle. It leaves all other
@@ -1762,13 +1652,11 @@ name. `without` lists members that rule the declaration out, as `__init__` does 
 a pytest class. Such a row is bound by `ambient`, and it does not make the name one
 that code can use.
 
-`composed: true` on an annotation row says that it also works through another
-annotation that has it. If that one is declared outside the tree, its effect is
-unknown. `title` takes places, and each one present is a name of the test. Any
+`title` takes places, and each one present is a name of the test. Any
 other key that takes places uses the first one present, since one argument can
 be passed by position or by label. An argument of a registering call that no row reads
 changes nothing. That rests on the assumption that nothing chooses tests by it, which
-the test records, as for a tag of RSpec. `within` names the class around the test.
+the test records. `within` names the class around the test.
 `yields` names the chain that continues from what the registering call returns.
 
 `marks` on an annotation row says that a member of its name without a row is a mark
@@ -1822,21 +1710,29 @@ test that `may_check`.
 
 A link, an argument or an annotation can modify a registration: `skip`, `focus`,
 `lenient`, `rows`, `tag`, or `must_fail`, which makes the whole body the subject
-of an expected failure. A skip or a lenient mark with a condition keeps the condition as a
+of an expected failure. On a `must_fail` annotation, `message_argument` names
+the optional text argument that restricts the failure message. Only one named,
+nonempty literal demonstrates that restriction. Other supplied arguments leave
+the breadth unknown. A skip or a lenient mark with a condition keeps the condition as a
 value. It is unconditional only if that value is a known constant.
 
 ### Hooks
 
 A hook has `when`: `before`, `after` or `around`, and `each`: `test` or `scope`.
 Hooks run from the outermost scope inward and from the base class to the derived
-one. After-hooks run in reverse, on every exit. An override replaces the base's
-hook of the same name. In a scope, `order` is `written` or `reversed` when the
-framework documents it, or `first` when the hooks of a row run before the scope's others
-with the same `when` and `each`, wherever they stand. Without it the order is unknown,
-which matters only if the hooks touch the same state. Whether a hook skips the test follows from its body. The
+one. After-hooks unwind scopes on every exit. An override replaces the base's
+hook of the same name. Within a scope, `order: first` puts a row's hooks ahead
+of others with the same `when` and `each`, even if registered later. For example,
+a trusted table loaded with `--frameworks-file` can put a reset hook before
+a setup hook. After-hooks run in reverse registration order unless the row
+specifies `order: written`. Use `order: reversed` for explicit reverse cleanup.
+
+When the runner leaves order unspecified, analysis follows one schedule.
+If independent hooks write the same state, that choice can change whether
+a check appears to run. A hook can also skip the test from its body. The
 body of an `around` hook, and of a provider that also cleans up, is split where it runs
 the test. `runs_at` says where: at its `yield`, as in a fixture of pytest, or where it
-uses its only `parameter`, as in `around` of RSpec and `TestMain` of Go. A provider
+uses its only `parameter`, as in Go's `TestMain`. A provider
 without such a place runs before the test.
 
 A constructor is a before-hook when the framework makes an instance for each
@@ -1846,10 +1742,9 @@ test. The table states this with `instance: test` or `instance: scope`.
 
 | `through` | A value reaches the test by | Example |
 |---|---|---|
-| `field` | a member that a hook, constructor or initializer sets | JUnit, xUnit |
+| `field` | a member that a hook, constructor or initializer sets | initializers on class instances |
 | `parameter` | a parameter, matched by `name`, `type` or `position` | pytest, Go's handle |
-| `lazy` | a declared name that is evaluated once, on first use | RSpec `let` |
-| `context` | an object that a hook fills and the body reads | AVA, Go fixtures |
+| `context` | the surrounding context supplies the value without filling a parameter | an explicit replacement in `unittest.mock.patch` |
 
 The value is what a provider returns or yields, what the hook assigns, or a
 `provided` value whose members have rows. If the name of the provided value has a row
@@ -1886,12 +1781,8 @@ simulated, so its content is unknown once any test or hook can change it.
 
 | Source | Example |
 |---|---|
-| `values` | literal lists, repeated annotations, a `with([...])` link |
+| `values` | literal lists passed to `test.each` |
 | `product` | several sources combined, as with stacked `parametrize` marks |
-| `text` | a table in a literal, with its `separator`: `@CsvSource`, `test.each` templates |
-| `member` | a function, field or property found by the name or identity in an operand |
-| `loop` | a loop over literal elements whose body registers one test |
-| `attached` | a separate declaration that names the suite, as `INSTANTIATE_TEST_SUITE_P` |
 | `generated` | values the framework creates for the test, as with Hypothesis |
 
 Each readable row counts as a separate test. Its name includes the row index,
@@ -1917,12 +1808,17 @@ thinmint records that the rows are unknown.
 `result` says how the framework judges what the body returns: `ignored`, `truth`
 (a property must return true), `failure` (a `Result`, an error or a process
 status can fail the test), `settles` (a returned promise that rejects fails it)
-or `unknown` (the value is judged, and the row cannot say how, as with
-`ExpectedResult` of NUnit). Rows on one test that disagree give `unknown` too.
+or `unknown` (the framework judges the value but the row cannot say how).
+Rows on one test that disagree give `unknown` too.
 From it nothing definite follows, neither that nothing is checked nor that a
-returned value passes. A callback such as `done(reason)` is a `provided` value whose call has the
-effect `failure` when its operand is present. With any value but `ignored`, a
-test without a written check can still fail.
+returned value passes. With any value but `ignored`, a test without a written
+check can still fail.
+
+A runner can supply a completion callback through a parameter. For example,
+[Jest](https://jestjs.io/docs/asynchronous) distinguishes calling it with an
+error from calling it with no arguments. The built-in rows identify the
+provided value but do not settle the test from that call. The parameter name
+alone cannot establish which convention applies.
 
 Where a call only prepares an async body (`call.async: deferred`), the body of an
 async test runs only if something waits for it. If no row on the test or around it
@@ -1931,7 +1827,9 @@ has a `result` other than `ignored`, whether the test runs is unknown.
 For `call.async: eager`, a helper without an internal suspension runs at
 the call. An escaping throw rejects its result. An await observes that failure
 at the await site, and a test with `result: settles` observes a returned
-rejection at the runner boundary. Detached or conditionally observed failures
+rejection at the runner boundary. Observation follows cleanup, including
+a return overridden in a finally block. A result that may still reject leaves
+the exits open on its own return path. Detached or conditionally observed failures
 leave the test open. Helpers containing an await have uncertain effects across
 the suspension. The analysis does not schedule continuations.
 
@@ -2015,8 +1913,6 @@ framework name or be called from outside its stage.
 | Escape | Stage | Construct | Why no other language shares it |
 |---|---|---|---|
 | `rust_token_tree` | syntax | A macro's arguments and a `macro_rules!` body are unparsed tokens. | Other grammars parse macro arguments as expressions. The tokens are parsed again as an argument list with the same grammar. Tokens that do not parse are `opaque` and not `complete`. A `macro_rules!` with one arm becomes a function in the macro namespace whose parameters are passed by name. |
-| `cpp_macro_body` | syntax | `TEST_CASE("x") {}` and `TEST_F(A, B) {}` are not C++ until the preprocessor runs, so the grammar reads a statement with no `;` and a stray block, or a function with no result type. | Only C++ has a macro whose expansion supplies a declaration's head. The call takes the block that follows as its `block`. |
-| `php_doc_tag` | syntax | `@test` and `@dataProvider rows` in a documentation comment are annotations. | Elsewhere an annotation is syntax. Tags become `annotation` nodes with an ambient name. |
 | `python_spread` | syntax | The star in `[*f().items]` unpacks the result of the whole expression. | The Python grammar can attach the star to the name `f` inside the call. The collection entry receives the spread and the operand keeps its own span. |
 | `python_parameters` | syntax | Python's `/` and `*` parameter separators mark surrounding parameters as positional-only or keyword-only. | Other grammars attach passing modes directly to each parameter. Parameters before `/` receive `by: position` and parameters after `*` or `*args` receive `by: name`. |
 | `go_build_line` | syntax | A `//go:build` line, or without one the `// +build` lines, and a file name such as `a_linux_arm64_test.go` decide whether the file is built. | No other language states this in comments and in the name of the file. All conditions together become a `decided: build` branch around the items of the file. |
@@ -2028,9 +1924,7 @@ construct, the escape becomes a selector, a rule or a field.
 
 ## Worked examples
 
-These examples illustrate how trees and rows express constructs, including
-those in languages the scanner cannot analyze. See the [capability matrix](analysis.md#supported-surfaces)
-for current language and framework support.
+See the [capability matrix](analysis.md#supported-surfaces) for rule coverage by surface.
 
 **Python**
 
@@ -2043,49 +1937,6 @@ for current language and framework support.
 - `def test_a(client)` takes `client` through `parameter` by `name`. The provider
   is found where the row's `searched` says: the class, the file, then each
   `conftest.py` outward. One outside the tree is unknown.
-
-**Java**
-
-- `assertThat(xs).as("n").hasSize(2).contains(y)` is nested `call` and `member`
-  nodes. `assertThat` yields `assertj`. `as` is a step. Two checks share one
-  subject, which is evaluated once.
-- `catch (A | B e)` is one `handler` with two types.
-- A `@BeforeEach` method in a base class in another file runs first. The field it
-  sets reaches the test as a bare name because `scope.members` is `bare`.
-
-**Kotlin**
-
-- `x shouldBe y` is a `call` whose callee is a `member` of `x`.
-- `shouldThrow<E> { f() }` can be parsed as comparisons. The mapping's case for a
-  comparison whose left side is a comparison and whose right side is a lambda
-  gives a `call` with a type argument and a `block`, as the language defines.
-- `class T : FunSpec({ test("a") { } })` has a base that is a `call`. The engine
-  reads registrations in its lambda.
-
-**C#**
-
-- `[TestCase(1, 2)]` is an `annotation` that registers a test and a row. `name.suffix`
-  makes the resolver try `TestCaseAttribute` too.
-- `Is.Not.EqualTo(3).Within(1)` is a matcher read as a chain: `Not` negates, and
-  `Within` is a `link` operand with the role `tolerance`.
-- Negating a check with a tolerance keeps the kind `equal` with `negated` set.
-
-**Ruby**
-
-- `fail unless ok` is a `branch` whose arm tests `not ok`. `begin/ensure` is a
-  `try` with `finally`.
-- `user` with no local of that name is a call. In an RSpec block it resolves to
-  the nearest `let`, provided lazily.
-- `expect { x }.to raise_error(E).and change { y }` has a `block` subject and two
-  joined matchers.
-
-**PHP**
-
-- `test('a', fn)->with([1, 2])->skip()` is a registering call followed by links
-  that supply rows and a skip.
-- `expect($x)->not->toBe(1)->and($y)->toBe(2)`: `not` negates the next check,
-  `and` is a step that takes a new subject from its argument.
-- `$this->expectException(E::class)` has `subject: rest` and `use: must_fail`.
 
 **Go**
 
@@ -2104,14 +1955,6 @@ for current language and framework support.
   `use: must_fail`.
 - `let Some(x) = f() else { panic!() };` is a `branch` with a pattern. `x` is
   bound after it.
-
-**C++**
-
-- `TEST_CASE("a") { SECTION("b") {} SECTION("c") {} }` registers a test with two
-  sections and `runs: one`, giving two paths.
-- `EXPECT_EQ(a, b) << "m"` is a `shl` operator over a check with a `stream`
-  message.
-- `EXPECT_THAT(v, Not(Contains(3)))` is a check with nested matchers.
 
 **JavaScript, TypeScript and TSX**
 

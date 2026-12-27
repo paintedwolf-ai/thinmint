@@ -66,7 +66,7 @@ func (e *reader) callRoles(n syntax.Node) (roles []role, open syntax.Node) {
 // in const test = base.extend(options). It is lost if what the chain yields is
 // not known.
 func (e *reader) made(surface string, id resolve.Identity, depth int) (m frameworks.Match, ok, lost bool) {
-	if id.Outcome != resolve.Definite || depth > maxComposed {
+	if id.Outcome != resolve.Definite || depth > maxRoleAliases {
 		return m, false, false
 	}
 	value := e.held(id)
@@ -126,7 +126,8 @@ func (e *reader) linkRoles(start role, links []step) (roles []role, open syntax.
 	chain := yields(start)
 	for _, l := range links {
 		m, ok := e.Link(surface(l.node), chain, l.name)
-		if !ok {
+		// Looking up a shorter prefix must not restore a replaced member.
+		if !ok || l.expr.Kind() == syntax.Member && len(e.Identity(l.expr).Writes) != 0 {
 			return roles, l.node
 		}
 		r := e.roleOf(m, l.node, resolve.Identity{})
@@ -205,7 +206,7 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 	}
 	if i < 0 {
 		e.mayRegister(n, roles)
-		return e.walkCallback(n, roles, p)
+		return false
 	}
 	r, others := roles[i], slices.Delete(slices.Clone(roles), i, i+1)
 	switch {
@@ -215,7 +216,7 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 		return false // a hook that a test or another hook registers is part of its body
 	case r.registers("test") || r.registers("factory"):
 		if _, stated, known := e.bodyOf(&r); p.parent != nil && known && !stated {
-			return false // a statement of the test around it, such as RSpec's skip
+			return false // a statement of the test around it
 		}
 		e.callTest(n, r, others, open, p)
 	case r.registers("suite"):
@@ -331,8 +332,7 @@ func (e *engine) callSuite(n syntax.Node, r role, others []role, open syntax.Nod
 	e.walkAll(body.body().All(syntax.PartItems), inside)
 }
 
-// assuming records what a registration holds that no row explains, such as the
-// tags of RSpec. A project can choose its tests by them.
+// A project can select tests by registration arguments no row explains.
 func (e *reader) assuming(r role) role {
 	if r.at.Kind() != syntax.Call {
 		return r
@@ -342,12 +342,10 @@ func (e *reader) assuming(r role) role {
 		places = slices.Concat(places, r.row.Rows.At, r.row.Rows.Names)
 	}
 	explained := map[syntax.Node]bool{}
-	for i, at := range places {
+	for _, at := range places {
 		nodes, _ := e.source(r.at, r.row.Takes, at)
 		for _, n := range nodes {
-			if i == 0 || i >= len(r.row.Title) || !symbol(n) {
-				explained[n] = true
-			}
+			explained[n] = true
 		}
 	}
 	if r.check != nil {
@@ -400,28 +398,4 @@ func (e *reader) unexplained(n syntax.Node, label string, explained map[syntax.N
 
 func assumedOf(n syntax.Node, name string) resolve.Assumption {
 	return resolve.Assumption{Reason: NothingSelects, Name: name, At: n}
-}
-
-// walkCallback walks the function that a call runs for each element.
-func (e *engine) walkCallback(n syntax.Node, roles []role, p place) bool {
-	last := roles[len(roles)-1]
-	if last.check == nil || last.check.CallsBack != "each" {
-		return false
-	}
-	for _, child := range n.Children() {
-		value := child
-		if child.Kind() == syntax.Argument {
-			value = child.One(syntax.PartValue)
-		}
-		if value.Kind() != syntax.Lambda {
-			inside := p
-			inside.direct = false
-			e.walk(child, inside)
-			continue
-		}
-		inside := p
-		inside.loops = append(slices.Clip(p.loops), n)
-		e.walk(value.One(syntax.PartBody), inside)
-	}
-	return true
 }

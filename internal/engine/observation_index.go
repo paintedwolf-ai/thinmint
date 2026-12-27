@@ -113,6 +113,11 @@ func (info *operationInsight) addNote(e UnknownEntry) {
 	}
 }
 
+// A constructor tests a discriminant. A non-null value alone cannot satisfy it.
+func constructorPresence(c *graph.Check) bool {
+	return c != nil && c.Kind == "present" && c.Variant == "constructor"
+}
+
 func observationKind(c *graph.Check) string {
 	switch c.Kind {
 	case "equal", "array_equal", "numpy_equal":
@@ -125,10 +130,6 @@ func observationKind(c *graph.Check) string {
 		return "membership"
 	case "present":
 		return "presence"
-	case "variant":
-		if c.Variant == "Some" {
-			return "presence"
-		}
 	case "not_equal":
 		for _, v := range c.Operands {
 			if v.Kind == "null" {

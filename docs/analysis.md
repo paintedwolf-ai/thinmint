@@ -24,55 +24,51 @@ parse losses, resolver answers, evaluation and output.
 ## Supported surfaces
 
 <!-- BEGIN GENERATED: thinmint languages --format markdown -->
-| Language | Extensions | Frameworks | Status |
-| --- | --- | --- | --- |
-| Go (`go`) | `.go` | `go-builtin`, `go-bytes`, `go-cmp`, `go-error`, `go-errors`, `go-fmt`, `go-log`, `go-os`, `go-reflect`, `go-slices`, `go-strings`, `testify`, `testify-methods`, `testify-methods-require`, `testify-mock`, `testify-mock-values`, `testify-require`, `testify-suite`, `testing` | supported |
-| Python (`py`) | `.py` | `django`, `hypothesis`, `numpy`, `numpy-testing`, `pytest`, `pytest-mock`, `python`, `unittest`, `unittest-mock` | supported |
-| C# (`cs`) | `.cs` |  | not supported yet: answers for C# are not reviewed |
-| C++ (`cpp`) | `.cc`, `.cpp`, `.cxx`, `.c++`, `.h`, `.hh`, `.hpp`, `.hxx` |  | not supported yet: answers for C++ are not reviewed |
-| Java (`java`) | `.java` |  | not supported yet: answers for Java are not reviewed |
-| JavaScript (`js`) | `.js`, `.jsx`, `.mjs`, `.cjs` |  | not supported yet: answers for JavaScript are not reviewed |
-| Kotlin (`kt`) | `.kt`, `.kts` |  | not supported yet: answers for Kotlin are not reviewed |
-| PHP (`php`) | `.php` |  | not supported yet: names of the root and of namespaces are not joined yet |
-| Ruby (`rb`) | `.rb` |  | not supported yet: answers for Ruby are not reviewed |
-| Rust (`rs`) | `.rs` |  | not supported yet: answers for Rust are not reviewed |
-| TSX (`tsx`) | `.tsx` |  | not supported yet: answers for TSX are not reviewed |
-| TypeScript (`ts`) | `.ts`, `.mts`, `.cts` |  | not supported yet: answers for TypeScript are not reviewed |
-
-| Rule | Go | Python |
+| Language | Extensions | Frameworks |
 | --- | --- | --- |
-| T306 Empty output passes | yes | yes |
-| T307 Unchanged argument | yes | yes |
-| T309 One answer across iterations | yes | yes |
-| T404 Reflexive equality | yes | yes |
-| T405 True constant | yes | yes |
-| T408 Comparison result does not trigger test failure | yes | yes |
-| T409 Check runs on no successful path | yes | yes |
-| T501 A weaker assertion | yes | yes |
-| T502 Checks disappeared | yes | yes |
-| T503 New skip | yes | yes |
-| T504 Some checks disappeared | yes | yes |
-| T605 Copied oracle | yes | yes |
-| T606 Mirrored computation | yes | yes |
-| T612 Overwritten result | yes | yes |
-| T614 Only the input is asserted | yes | yes |
-| T621 Checks depend on a nonempty iteration | yes | yes |
-| T622 Conditional bypass | yes | yes |
-| T623 A result can bypass its own equality check | yes | yes |
-| T624 Caught failure | no: no modeled check throws an exception | yes |
-| T625 Universal predicates accept an empty input | yes | yes |
-| T626 Any failure satisfies the expectation | yes | yes |
-| T651 Expected result loses independence | yes | yes |
-| T652 New successful bypass | yes | yes |
-| T654 Lost exact result | yes | yes |
-| T660 Lookup supplies its own positive cases | yes | yes |
-| T661 Membership in the iterated collection | yes | yes |
-| T703 Strongest check is presence, type or size | yes | yes |
+| Go (`go`) | `.go` | `go-builtin`, `go-bytes`, `go-cmp`, `go-error`, `go-errors`, `go-fmt`, `go-log`, `go-os`, `go-reflect`, `go-slices`, `go-strings`, `testify`, `testify-methods`, `testify-methods-require`, `testify-mock`, `testify-mock-values`, `testify-require`, `testify-suite`, `testing` |
+| JavaScript (`js`) | `.js`, `.jsx`, `.mjs`, `.cjs` | `bun`, `chai`, `chai-assert`, `chai-assert-call`, `chai-expect`, `chai-expect-deep`, `chai-expect-include`, `chai-expect-include-deep`, `chai-expect-length`, `chai-expect-nested`, `chai-expect-ordered`, `chai-expect-ordered-deep`, `console`, `expect-type`, `jest`, `jest-dom`, `jest-doubles`, `jest-matchers`, `jest-replaced`, `jest-values`, `mocha`, `node:assert`, `node:assert/strict`, `node:test`, `node:util`, `playwright`, `playwright-matchers`, `playwright-matchers-soft`, `sinon`, `sinon-assert`, `sinon-call`, `sinon-double`, `sinon-mock`, `sinon-sandbox`, `sinon-values`, `tape`, `testing-library`, `testing-library-calls`, `vitest`, `vitest-doubles`, `vitest-matchers`, `vitest-matchers-soft`, `vitest-wait` |
+| Python (`py`) | `.py` | `django`, `hypothesis`, `numpy`, `numpy-testing`, `pytest`, `pytest-mock`, `python`, `unittest`, `unittest-mock` |
+| Rust (`rs`) | `.rs` | `assert_matches`, `pretty_assertions`, `rust`, `similar_asserts` |
+| TSX (`tsx`) | `.tsx` | `bun`, `chai`, `chai-assert`, `chai-assert-call`, `chai-expect`, `chai-expect-deep`, `chai-expect-include`, `chai-expect-include-deep`, `chai-expect-length`, `chai-expect-nested`, `chai-expect-ordered`, `chai-expect-ordered-deep`, `console`, `expect-type`, `jest`, `jest-dom`, `jest-doubles`, `jest-matchers`, `jest-replaced`, `jest-values`, `mocha`, `node:assert`, `node:assert/strict`, `node:test`, `node:util`, `playwright`, `playwright-matchers`, `playwright-matchers-soft`, `sinon`, `sinon-assert`, `sinon-call`, `sinon-double`, `sinon-mock`, `sinon-sandbox`, `sinon-values`, `tape`, `testing-library`, `testing-library-calls`, `vitest`, `vitest-doubles`, `vitest-matchers`, `vitest-matchers-soft`, `vitest-wait` |
+| TypeScript (`ts`) | `.ts`, `.mts`, `.cts` | `bun`, `chai`, `chai-assert`, `chai-assert-call`, `chai-expect`, `chai-expect-deep`, `chai-expect-include`, `chai-expect-include-deep`, `chai-expect-length`, `chai-expect-nested`, `chai-expect-ordered`, `chai-expect-ordered-deep`, `console`, `expect-type`, `jest`, `jest-dom`, `jest-doubles`, `jest-matchers`, `jest-replaced`, `jest-values`, `mocha`, `node:assert`, `node:assert/strict`, `node:test`, `node:util`, `playwright`, `playwright-matchers`, `playwright-matchers-soft`, `sinon`, `sinon-assert`, `sinon-call`, `sinon-double`, `sinon-mock`, `sinon-sandbox`, `sinon-values`, `tape`, `testing-library`, `testing-library-calls`, `vitest`, `vitest-doubles`, `vitest-matchers`, `vitest-matchers-soft`, `vitest-wait` |
+
+| Rule | Go | JavaScript | Python | Rust | TSX | TypeScript |
+| --- | --- | --- | --- | --- | --- | --- |
+| T306 Empty output passes | yes | yes | yes | yes | yes | yes |
+| T307 Unchanged argument | yes | yes | yes | yes | yes | yes |
+| T309 One answer across iterations | yes | yes | yes | yes | yes | yes |
+| T404 Reflexive equality | yes | yes | yes | yes | yes | yes |
+| T405 True constant | yes | yes | yes | yes | yes | yes |
+| T408 Comparison result does not trigger test failure | yes | yes | yes | yes | yes | yes |
+| T409 Check runs on no successful path | yes | yes | yes | yes | yes | yes |
+| T501 A weaker assertion | yes | yes | yes | yes | yes | yes |
+| T502 Checks disappeared | yes | yes | yes | yes | yes | yes |
+| T503 New skip | yes | yes | yes | yes | yes | yes |
+| T504 Some checks disappeared | yes | yes | yes | yes | yes | yes |
+| T605 Copied oracle | yes | yes | yes | yes | yes | yes |
+| T606 Mirrored computation | yes | yes | yes | yes | yes | yes |
+| T612 Overwritten result | yes | yes | yes | yes | yes | yes |
+| T614 Only the input is asserted | yes | yes | yes | yes | yes | yes |
+| T621 Checks depend on a nonempty iteration | yes | yes | yes | yes | yes | yes |
+| T622 Conditional bypass | yes | yes | yes | yes | yes | yes |
+| T623 A result can bypass its own equality check | yes | yes | yes | yes | yes | yes |
+| T624 Caught failure | no: no modeled check throws an exception | yes | yes | no: no modeled interception of a throw outside an expected failure | yes | yes |
+| T625 Universal predicates accept an empty input | yes | no: no modeled all quantifier; no modeled any quantifier | yes | no: no modeled all quantifier; no modeled any quantifier | no: no modeled all quantifier; no modeled any quantifier | no: no modeled all quantifier; no modeled any quantifier |
+| T626 Any failure satisfies the expectation | yes | yes | yes | yes | yes | yes |
+| T651 Expected result loses independence | yes | yes | yes | yes | yes | yes |
+| T652 New successful bypass | yes | yes | yes | yes | yes | yes |
+| T654 Lost exact result | yes | yes | yes | no: no size projection or direct membership or presence check for a single result | yes | yes |
+| T660 Lookup supplies its own positive cases | yes | no: no modeled membership lookup returning a result for the iterated collection | yes | no: no modeled membership lookup returning a result for the iterated collection | no: no modeled membership lookup returning a result for the iterated collection | no: no modeled membership lookup returning a result for the iterated collection |
+| T661 Membership in the iterated collection | yes | yes | yes | no: no modeled membership check on a collection | yes | yes |
+| T703 Strongest check is presence, type or size | yes | yes | yes | no: no ordinary presence constraint independent of a constructor; no modeled dynamic type check; no size projection or cardinality check | yes | yes |
 <!-- END GENERATED: thinmint languages --format markdown -->
 
 Generated from registered language surfaces, framework tables, and bundled rule examples with `thinmint languages --format markdown`. See [language surfaces](../internal/language/language.go), [file index](../internal/index/index.go), [framework operands](../internal/frameworks/check_row.go), and [graph conformance](../internal/graph/conformance). Framework recognition is structural. A user-defined API with a familiar call shape can be ambiguous. All registered surfaces share the rule catalog. The facts available for individual constructs vary.
 
 The Rust adapter assumes the default test profile, with debug assertions enabled. It does not infer build overrides. Matching a plain literal against a comparable literal can settle a check. A constructor name alone never proves which value a pattern matches.
+
+Rust library ownership follows Cargo library roots and module declarations. A local call can resolve to a helper in the integration test file even when the library exports the same name. Without a test-only guard such as `#[cfg(test)]`, thinmint may leave that helper’s production role unknown. It does not determine exclusive target ownership from the file path.
 
 ## Revision selection
 
@@ -87,8 +83,10 @@ Only files tracked by Git are read, including staged additions. Anything inside 
 Each named path has one of three outcomes:
 
 - **Analyzed.** At least one test file was read and parsed. Remaining gaps appear as warnings and unresolved tests.
-- **Nothing to analyze.** It is a file that holds no test declarations (for example `README.md` or production source), or a tracked directory without test files. It is mentioned on stderr. Test declarations are discovered from [language rules](../internal/language/language.go), [framework lifecycle tables](../internal/frameworks/tables/lifecycle), and runner configuration files rather than by filename alone.
-- **Not analyzed.** The path might hold tests that thinmint did not read. It is a test file or directory that is untracked, excluded, a symbolic link, in a submodule, missing from the work tree or too large. This also covers test files where syntax errors reach every test and directories whose only test files are untracked. The path and reason appear as a warning, on stderr and in `run.unanalyzed_paths`.
+- **Nothing to analyze.** A supported production file, a recognized configuration or import input, or a directory containing supported source can have no tests. Explicit empty targets are mentioned on stderr. Discovery uses [language rules](../internal/language/language.go), [framework lifecycle tables](../internal/frameworks/tables/lifecycle) and runner configuration.
+- **Not analyzed.** The path names a file outside the input set or a directory without supported source. It can also name an untracked, excluded, linked, missing, oversized or unreadable test, a submodule, or a file where syntax errors reach every test. The path and reason appear on stderr and in `run.unanalyzed_paths`.
+
+Directories are checked for tracked source before filtering by change. With `--changed`, a source removed since the base also counts. An unrelated file inside a mixed repository does not affect its eligibility. Naming that file separately requests analysis of the file itself, even if another path contains tests.
 
 A path that neither exists nor is tracked, or that lies outside the repository, is an invalid request.
 
@@ -158,6 +156,8 @@ Python recognizes explicit imports of NumPy testing's assert_equal, assert_array
 **Caught assertions and handler compatibility.** Path construction synthesizes a throw exit from a check only when the check's default failure behavior is explicitly grounded as throwing (`failure: throw` in the framework table, or native Python `assert`). Recording-only checks under default framework behavior—such as Go `testing` and Testify—never synthesize a caught throw; explicit `throw`/`raise` statements do. A handler intercepts a throw only when the handler type is proven compatible with the thrown type (for example, Python's built-in exception hierarchy proves `except ValueError:` does not catch `AssertionError`); unresolved or dynamic exception types record a handler unknown and never claim a caught assertion.
 
 T624 reports each swallowed assertion once, even when several paths reach it. A `feasible_path` witness on a check needs a path in the proof that links the assertion to its caught throw and handler. T624 reports a caught failure only when the modeled success requires no unresolved branch choice. A return inside a loop cannot prove success when the iterable might always be empty, even if the test saved it before entering the handler. An expectation such as `pytest.raises(AssertionError)` verifies the exception it catches. A separate failure ignored by a nested `except` can still be reported. A conditional rethrow can leave two modeled paths even if one is impossible. This excludes some genuine swallows, including those controlled by an environment read whose possible values are unknown.
+
+T626 looks for two potentially failing calls inside an unrestricted failure expectation. In JavaScript and TypeScript, `toThrow()` accepts any thrown value. Even if both calls throw subclasses of `Error`, `toThrow(Error)` asks for a type and excludes thrown strings. The rule uses the possible failures of the callees. It does not establish that the actual arguments or branch choices of this test can trigger both failures.
 
 **Approximate comparisons.** A numeric comparison with a tolerance can observe a relationship between values. It cannot establish exact equality.
 

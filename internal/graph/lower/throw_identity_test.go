@@ -44,7 +44,7 @@ func TestThrowTypeRemainsUnknown(t *testing.T) {
 	k := kinds{rules: &language.Rules{}}
 	step := checks.Step{Row: &frameworks.CheckRow{Effect: "check", Failure: "throw"}, Unknown: []string{"throws"}}
 	in := checks.Expression{Steps: []checks.Step{step}}
-	out := judged(in).Steps[0]
+	out := new(state).judged(in).Steps[0]
 	f := raised(out.Row.Throws)
 	if open(out) || k.accepts(nil, f) != yes || k.acceptsNamed([]string{"custom.Error"}, nil, f) != perhaps || !open(in.Steps[0]) {
 		t.Fatalf("step %+v, failure %+v", out, f)

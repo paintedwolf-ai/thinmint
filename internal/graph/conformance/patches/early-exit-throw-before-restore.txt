@@ -79,6 +79,7 @@ test("price", () => {
   expect(() => {
     boom();
     s.mockRestore();
+    throw new Error();
   }).toThrow();
   expect(shop.price(5)).toBe(10);
 });
@@ -132,6 +133,7 @@ test("price", () => {
   expect(() => {
     boom();
     s.mockRestore();
+    throw new Error();
   }).toThrow();
   expect(shop.price(5)).toBe(10);
 });
@@ -193,6 +195,7 @@ test("price", () => {
   expect(() => {
     boom();
     s.mockRestore();
+    throw new Error();
   }).toThrow();
   expect(shop.price(5)).toBe(10);
 });

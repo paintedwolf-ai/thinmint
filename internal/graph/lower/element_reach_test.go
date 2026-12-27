@@ -13,8 +13,7 @@ import (
 func TestElementArgumentReach(t *testing.T) {
 	t.Parallel()
 	for _, lang := range []string{"js", "tsx"} {
-		surf := *st.Surface(t, lang)
-		surf.Unresolved = ""
+		surf := st.Surface(t, lang)
 		for _, tc := range []struct {
 			value   string
 			exposed bool
@@ -24,7 +23,7 @@ func TestElementArgumentReach(t *testing.T) {
 			{"payload.render()", true},
 			{"<>fixed</>", false},
 		} {
-			tree, err := syntax.Parse("render."+lang, &surf, []byte("function paint(payload) { consume("+tc.value+") }"))
+			tree, err := syntax.Parse("render."+lang, surf, []byte("function paint(payload) { consume("+tc.value+") }"))
 			if err != nil || len(tree.Losses()) != 0 {
 				t.Fatalf("%s %s: parse failed: %v", lang, tc.value, err)
 			}

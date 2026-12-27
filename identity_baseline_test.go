@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
-	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -242,63 +241,39 @@ func TestMovedDeclarationsAreNotNew(t *testing.T) {
 }
 
 func TestSuiteLabelsStayDistinctAcrossAdapters(t *testing.T) {
-	ruby := func(label string) string {
-		return "require 'rspec'\nRSpec.describe " + label + " do\n  it 'w' do\n    expect(true).to eq(true)\n  end\nend\n"
-	}
-	pest := func(label string) string {
-		return "<?php\ndescribe(" + label + ", function () {\n  it('w', function () { expect(1)->toEqual(1); });\n});\n"
-	}
-	web := func(label string) string {
-		return "import { describe, it, expect } from 'vitest';\ndescribe(" + label + ", () => {\n  it('w', () => { expect(true).toBe(true); });\n});\n"
-	}
-	doctest := func(label string) string {
-		return "#include \"doctest.h\"\nTEST_SUITE(" + label + ") {\nTEST_CASE(\"w\") { CHECK(true); }\n}\n"
-	}
-	for name, c := range map[string]struct {
-		path     string
-		variants []string
-	}{
-		"ruby":    {"w_spec.rb", []string{ruby("'A'"), ruby("'B'"), ruby("Foo, '#a'"), ruby("Foo, '#b'"), ruby("label"), "require 'rspec'\nit 'w' do\n  expect(true).to eq(true)\nend\n"}},
-		"pest":    {"tests/WTest.php", []string{pest("'A'"), pest("'B'"), pest("$label"), "<?php\nit('w', function () { expect(1)->toEqual(1); });\n"}},
-		"web":     {"w.test.js", []string{web("'A'"), web("'B'"), "import { describe, it, expect } from 'vitest';\ndescribe.skipIf(ci)('A', () => {\n  it('w', () => { expect(true).toBe(true); });\n});\n", "import { it, expect } from 'vitest';\nit('w', () => { expect(true).toBe(true); });\n"}},
-		"doctest": {"tests/w_test.cpp", []string{doctest("\"A\""), doctest("\"B\""), doctest("LABEL"), "#include \"doctest.h\"\nTEST_CASE(\"w\") { CHECK(true); }\n"}},
-		"gtest":   {"tests/w_test.cpp", []string{"#include <gtest/gtest.h>\nnamespace a { TEST(S, w) { EXPECT_TRUE(true); } }\n", "#include <gtest/gtest.h>\nnamespace { TEST(S, w) { EXPECT_TRUE(true); } }\n", "#include <gtest/gtest.h>\nTEST(S, w) { EXPECT_TRUE(true); }\n"}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			repo := newIdentityRepo(t, map[string]string{c.path: c.variants[0]})
-			if _, isWaiting := language.WaitingFor(c.path); isWaiting {
-				rep := repo.scan(engine.Options{})
-				if len(rep.Groups) != 0 || !warned(rep, "not supported yet") {
-					t.Fatalf("%s: waiting surface expected 0 groups and 'not supported yet' warning, got groups=%d warnings=%v", name, len(rep.Groups), rep.Run.Warnings)
-				}
-				return
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			const head = "import { describe, it, expect } from 'vitest';\n"
+			const test = "it('w', () => { expect(true).toStrictEqual(true); });\n"
+			suite := func(call, label string) string {
+				return call + "(" + label + ", () => {\n" + test + "});\n"
 			}
-			seen := map[string]int{}
-			for i, body := range c.variants {
-				repo.replace(map[string]string{c.path: body})
-				ids := findingIDs(repo.scan(engine.Options{}), "GCONST")
-				if len(ids) != 1 {
-					t.Fatalf("variant %d: expected one finding, got %v", i, ids)
+			path := "w.test." + ext
+			a, b := suite("describe", "'A'"), suite("describe", "'B'")
+			repo := newIdentityRepo(t, map[string]string{path: head + a})
+			scan := func(src string, opts engine.Options) []string {
+				t.Helper()
+				repo.replace(map[string]string{path: head + src})
+				return findingIDs(repo.scan(opts), "GCONST")
+			}
+			seen := map[string]string{}
+			for _, src := range []string{a, b, suite("describe", "process.env.LABEL"), test} {
+				ids := scan(src, engine.Options{})
+				if len(ids) != 1 || ids[0] == "" || seen[ids[0]] != "" {
+					t.Fatalf("expected distinct suite identities, got %v for %s after %v", ids, src, seen)
 				}
-				if prior, repeated := seen[ids[0]]; repeated {
-					t.Fatalf("variants %d and %d share an identity:\n%s\n%s", prior, i, c.variants[prior], body)
-				}
-				seen[ids[0]] = i
+				seen[ids[0]] = src
+			}
+			// Scheduling changes when A runs, not which suite owns its finding.
+			conditional := suite("describe.skipIf(process.env.CI)", "'A'")
+			idA, idB := scan(a, engine.Options{}), scan(b, engine.Options{})
+			if ids := scan(conditional, engine.Options{}); !slices.Equal(ids, idA) {
+				t.Fatalf("scheduling changed identity from %v to %v", idA, ids)
+			}
+			if ids := scan(b+conditional, engine.Options{Acknowledgements: acknowledge(idA)}); !slices.Equal(ids, idB) {
+				t.Fatalf("expected only B %v after acknowledging A, got %v", idB, ids)
 			}
 		})
-	}
-	// Two computed labels are not evidence of two suites.
-	repo := newIdentityRepo(t, map[string]string{"w_spec.rb": ruby("\"x#{a}\"") + ruby("\"x#{b}\"")})
-	repo.replace(map[string]string{"w_spec.rb": strings.ReplaceAll(ruby("\"x#{a}\"")+ruby("\"x#{b}\""), "(true).to", "(true).to  ")})
-	rep := repo.scan(engine.Options{Base: "HEAD"})
-	if _, isWaiting := language.WaitingFor("w_spec.rb"); isWaiting {
-		if len(gatedRules(rep)) != 0 || !warned(rep, "not supported yet") {
-			t.Fatalf("waiting ruby surface expected 0 gated rules and 'not supported yet' warning, got %v", rep.Run.Warnings)
-		}
-		return
-	}
-	if !warned(rep, "no unique comparable base") || len(gatedRules(rep)) != 0 {
-		t.Fatalf("computed suite labels must leave the pairing ambiguous: %v", rep.Run.Warnings)
 	}
 }
 

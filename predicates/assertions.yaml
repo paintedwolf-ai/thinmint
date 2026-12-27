@@ -37,23 +37,20 @@ predicates:
     - fact: [check_operator, c, ge]
     - fact: [check_operator, c, lt]
     - fact: [check_operator, c, le]
-# check.membership(c): Check asserts positive or negative membership (contains or excludes).
-# Returns Unknown on unmodeled condition checks.
-- name: check.membership
-  params: [{c: Check}]
-  where:
-    any:
-    - fact: [check_operator, c, contains]
-    - fact: [check_operator, c, excludes]
 - name: check.equal_constant
   params: [{c: Check}]
   where:
     all:
-    - fact: [check_operator, c, equal]
+    - any:
+      - fact: [check_operator, c, equal]
+      # SameValue can prove identity without making it ordinary equality.
+      - all:
+        - fact: [check_operator, c, identity]
+        - fact: [check_variant, c, always_true]
     - fact: [literal, c.subject]
     - fact: [literal, c.expected]
     - fact: [direct_operands, c]
-    - fact: [same_value, c.subject, c.expected]
+    - fact: [matching_literals, c]
 # check.positive_constant(c): Check passes unconditionally from its operand
 # structure (always_true constant, always-truthy subject, empty text affix,
 # or boolean constant matching polarity). Returns Unknown when an operand is
@@ -179,11 +176,28 @@ predicates:
     - fact: [accepts_after, revision, v]
     - not:
         fact: [accepts_before, revision, v]
+- name: check.same_value
+  params: [{c: Check}]
+  where:
+    all:
+    - fact: [check_operator, c, identity]
+    - fact: [check_variant, c, same_value]
+# Callers must independently establish why identity suffices.
+- name: check.equal_or_same_value
+  params: [{c: Check}]
+  where:
+    any:
+    - fact: [check_operator, c, equal]
+    - call: [check.same_value, c]
 - name: oracle.repeated_call
   params: [{t: Test}, {c: Check}]
   where:
     all:
-    - fact: [check_operator, c, equal]
+    - any:
+      - fact: [check_operator, c, equal]
+      - all:
+        - call: [check.same_value, c]
+        - fact: [returned_expression, c.subject.origin, c.expected.origin.returned]
     - not:
         fact: [same, c.subject.origin, c.expected.origin]
     - fact: [same_target, c.subject.origin, c.expected.origin]

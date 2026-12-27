@@ -25,41 +25,41 @@ type shape struct {
 	attrs map[Attr][]string // the values allowed, nil for any text
 }
 
-const modifiers = " async generator static abstract override open private public lazy test_only const"
+const modifiers = " async generator static abstract override private public const"
 
 // The node set. In a part, * is a list, ! is required and :k allows only the
 // kind k. An attribute without values is a flag, and =text takes any text.
 var shapes = parseShapes(map[Kind][2]string{
 	Module:     {"items*", "name=text"},
-	Import:     {"path names*:entry", "reexport everywhere space=type form=named|whole|loaded|wildcard|static"},
+	Import:     {"path names*:entry", "reexport space=type form=named|whole|loaded|wildcard"},
 	Function:   {"annotations*:annotation receiver:parameter type_parameters*:parameter parameters*:parameter result body", "name=text space=macro own_self" + modifiers},
-	Class:      {"annotations*:annotation type_parameters*:parameter bases* underlying extends:type parameters*:parameter members*", "name=text form=class|interface|enum|object|alias|namespace|extension unscoped copied equal_members external" + modifiers},
-	Field:      {"annotations*:annotation type value getter setter", "name=text delegated" + modifiers},
+	Class:      {"annotations*:annotation type_parameters*:parameter bases* underlying extends:type parameters*:parameter members*", "name=text form=class|interface|enum|object|alias|namespace|extension external" + modifiers},
+	Field:      {"annotations*:annotation type value getter setter", "name=text" + modifiers},
 	Parameter:  {"annotations*:annotation target type default", "label=text member variadic=list|map by=value|reference|name|position"},
 	Annotation: {"value!", "target=declaration|enclosing"},
 
-	Block:    {"items*", "label=text"},
-	Binding:  {"type values* targets*!", "declares static removes scope=block|function|module|enclosing constant delegated typed_order op=operator gives=before|after"},
-	Branch:   {"subject arms*:arm", "breakable binds_after must_match label=text order=written|any decided=run|build"},
+	Block:    {"items*", "label=text discards_tail"},
+	Binding:  {"type values* targets*!", "declares static removes scope=block|function|module|enclosing constant shared_mutable typed_order op=operator gives=before|after"},
+	Branch:   {"subject arms*:arm", "breakable binds_after label=text order=written|any decided=run|build"},
 	Arm:      {"build patterns*:pattern test body!", "falls"},
 	Loop:     {"init* over test target body step* otherwise", "form=each|while|until|forever tests=before|after binds=default|key label=text async"},
-	Exit:     {"value cause", "form=return|throw|break|continue label=text leaves=function|lambda"},
+	Exit:     {"value cause", "form=return|throw|break|continue label=text"},
 	Try:      {"body! handlers*:handler otherwise finally", ""},
 	Handler:  {"types* target test body!", ""},
 	Resource: {"items* body!", "async"},
 	Defer:    {"body!", "until=block|function"},
 	Yield:    {"value", "form=one|each"},
 
-	Call:          {"callee type_arguments* arguments*:argument block", "form=plain|construct|element|macro optional closed forwards"},
+	Call:          {"callee type_arguments* arguments*:argument block", "form=plain|construct|element|macro optional closed"},
 	Argument:      {"value! pattern:pattern test", "label=text spread=list|map"},
-	Lambda:        {"name:name captures*:entry parameters*:parameter result body!", "value=last|explicit returns=self|enclosing others=copy|reference own_self parameters_only" + modifiers},
-	Member:        {"object name!", "static optional closed callable"},
+	Lambda:        {"name:name parameters*:parameter result body!", "value=last|explicit others=copy own_self parameters_only" + modifiers},
+	Member:        {"object name!", "static optional closed"},
 	Index:         {"object! keys*!", "optional closed"},
-	Name:          {"", "callable text=text space=value|type|macro|instance|global|keyword"},
-	Literal:       {"", "form=text|bytes|number|bool|null|pattern|symbol value=text number=integer|real|character|imaginary|decimal type=text complete"},
-	Template:      {"parts* tag", "form=text|pattern|symbol"},
+	Name:          {"", "text=text space=value|type|macro|instance|global|keyword"},
+	Literal:       {"", "form=text|bytes|number|bool|null|pattern value=text number=integer|real|character|imaginary type=text complete"},
+	Template:      {"parts* tag", "form=text|pattern"},
 	Collection:    {"type entries*:entry", "form=list|map|set|tuple|record"},
-	Entry:         {"key value!", "spread=list|map by=reference|copy space=function|type|value"},
+	Entry:         {"key value!", "spread=list|map space=type"},
 	OperatorNode:  {"operands*!", "ops=operator"},
 	Conversion:    {"value! type pattern:pattern spec", "form=cast|checked|present|test|format erased"},
 	Range:         {"from to step", "inclusive"},
@@ -67,7 +67,7 @@ var shapes = parseShapes(map[Kind][2]string{
 	Await:         {"value!", ""},
 	Spawn:         {"body!", ""},
 
-	Pattern: {"parts* type value", "form=any|bind|value|list|record|type|alternatives|all|not|present op=eq|ne|same|loose_eq|lt|le|gt|ge|in|matches name=text"},
+	Pattern: {"parts* type value", "form=any|bind|value|list|record|type|alternatives|all|not|present op=eq|ne|same|loose_eq|lt|le|gt|ge|in name=text"},
 	Type:    {"name arguments*", "nullable form=named|list|array|map|tuple|record|function|pointer|reference|channel|union|intersection"},
 
 	Opaque: {"inside*", "reason=text complete jumps"},

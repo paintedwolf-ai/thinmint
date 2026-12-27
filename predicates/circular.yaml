@@ -17,14 +17,11 @@ predicates:
     - fact: [production, c.subject.origin]
     - fact: [contains, c.subject.origin.arguments, cycle.element]
     - fact: [iterated_membership, c.subject.origin, cycle]
-- name: loop.own_member
+- name: loop.supplies_element
   params: [{cycle: Loop}, {c: Check}]
   where:
     all:
     - fact: [contains, cycle.checks, c]
     - fact: [item_iteration, cycle]
-    - call: [check.membership, c]
-    - not:
-        fact: [check_operator, c, excludes]
     - fact: [same, c.expected, cycle.element]
     - fact: [contains, cycle.element.dependencies, c.subject]

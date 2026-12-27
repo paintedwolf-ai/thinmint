@@ -95,7 +95,7 @@ func safeTextIndex(v, subject *graph.Value, candidate answer) bool {
 	}
 	key := v.Args[1]
 	i, ok := literal(key)
-	if !ok || !key.IntegerLiteral || i.Kind != "number" {
+	if !ok || key.NumberKind != graph.IntegerNumber || i.Kind != "number" {
 		return false
 	}
 	n := i.int()
@@ -192,7 +192,7 @@ func acceptsAnyInput(v *graph.Value, kind string) bool {
 		return kind == "text" || kind == "collection"
 	case "expression":
 		switch v.Name {
-		case "interpolate", "==", "!=", "===", "!==", "is", "is not", "not", "!":
+		case "interpolate", "==", "!=", "===", "!==", "is", "identity", "not_identity", "not", "!":
 			return true
 		case "&":
 			// One operand takes an address. Two operands are arithmetic.

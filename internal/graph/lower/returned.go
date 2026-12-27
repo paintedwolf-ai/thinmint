@@ -37,7 +37,7 @@ func (c call) returns(v *graph.Value, fn *closure, s *summary) {
 		}
 		value = value.Args[0] // the call stands for the first of its results
 	}
-	op.Returned = value
+	c.recordReturn(op, value)
 	// A freestanding module function needs no frame or receiver from the factory.
 	target := c.about[value].runs
 	if target != nil && op.Pure && !op.Unknown && !value.Unknown && !value.Killed &&
@@ -62,7 +62,13 @@ func (c call) returns(v *graph.Value, fn *closure, s *summary) {
 	if !value.Unknown {
 		inheritResultType(v, value)
 	}
-	op.Total = op.Total || !s.open && c.computes(value)
+	if !op.Total && !s.open {
+		var numeric bool
+		op.Total, numeric = c.computes(value)
+		if numeric && v.NumberKind == graph.UnknownNumber {
+			v.NumberKind = graph.DefaultNumber
+		}
+	}
 }
 
 // A concrete numeric result can narrow a declaration that also permits booleans.
@@ -109,6 +115,8 @@ func straight(fn syntax.Node, writes bool) (last syntax.Node, ok bool) {
 	last = items[len(items)-1]
 	if last.Kind() == syntax.Exit && last.Attr(syntax.AttrForm) == byReturn {
 		last = last.One(syntax.PartValue)
+	} else if body.Has(syntax.DiscardsTail) {
+		return syntax.Node{}, false
 	}
 	for _, i := range items[:len(items)-1] {
 		if i.Kind() != syntax.Binding || !writes && slices.ContainsFunc(i.All(syntax.PartTargets), func(t syntax.Node) bool { return t.Kind() != syntax.Name }) || !plain(i) {
@@ -175,24 +183,56 @@ func (c call) aside(fn *closure, last syntax.Node) *graph.Value {
 
 // computes says that a value follows from literals of one kind by arithmetic or
 // a comparison, which no code of the project takes part in.
-func (w *knowledge) computes(v *graph.Value) bool {
-	form, products, seen := "", false, map[*graph.Value]bool{}
-	var only func(*graph.Value) bool
-	only = func(v *graph.Value) bool {
-		if seen[v] {
-			return true // or the answer is no already
+func (w *knowledge) computes(v *graph.Value) (total, numericDefault bool) {
+	type domain uint8
+	const (
+		unknown domain = iota
+		number
+		defaultNumber
+		text
+		comparison
+	)
+	form := ""
+	seen := map[*graph.Value]domain{}
+	var result func(*graph.Value) domain
+	result = func(v *graph.Value) domain {
+		if d, ok := seen[v]; ok {
+			return d
 		}
-		seen[v] = true
+		seen[v] = unknown
 		if l := w.about[v].literal; l != nil {
-			same := form == "" || form == l.Form
+			if !l.Complete || form != "" && form != l.Form {
+				return unknown
+			}
 			form = l.Form
-			return same && l.Complete && (l.Form == "number" || l.Form == "text")
+			switch {
+			case form == "text":
+				seen[v] = text
+			case form == "number" && l.Number == "":
+				seen[v] = defaultNumber
+			case form == "number":
+				seen[v] = number
+			}
+			return seen[v]
 		}
-		if v.Kind != expressionKind || len(v.Args) == 0 || !slices.Contains([]string{"+", "-", "*", "==", "!="}, v.Name) {
-			return false
+		if v.Kind != expressionKind || len(v.Args) != 2 {
+			return unknown
 		}
-		products = products || v.Name == "-" || v.Name == "*"
-		return !slices.ContainsFunc(v.Args, func(a *graph.Value) bool { return !only(a) })
+		a, b := result(v.Args[0]), result(v.Args[1])
+		if a == unknown || b == unknown {
+			return unknown
+		}
+		switch v.Name {
+		case "==", "!=":
+			seen[v] = comparison
+		case "+", "-", "*":
+			// Only arithmetic requires compatible numeric domains.
+			if a == b && (a == number || a == defaultNumber || a == text && v.Name == "+") {
+				seen[v] = a
+			}
+		}
+		return seen[v]
 	}
-	return only(v) && (form == "number" || !products)
+	d := result(v)
+	return d != unknown, d == defaultNumber
 }

@@ -1,21 +1,5 @@
 obligation: "Code behind a build condition is there only if the condition holds."
 pairs:
-- surface: cpp
-  rule: always_reached
-  positive:
-    expect: [match]
-  control:
-    expect: [clear]
-  unknown:
-    expect: [clear, unknown]
-- surface: cs
-  rule: always_reached
-  positive:
-    expect: [match]
-  control:
-    expect: [clear]
-  unknown:
-    expect: [clear, unknown]
 - surface: rs
   rule: always_reached
   positive:
@@ -23,85 +7,7 @@ pairs:
   control:
     expect: [clear]
   unknown:
-    expect: [clear, unknown]
--- cpp/positive/a_test.cc --
-#include <gtest/gtest.h>
-#include "prod.h"
-TEST(A, A) {
-  #if 1
-  EXPECT_EQ(compute(1), 2);
-  #endif
-  compute(3);
-}
--- cpp/positive/prod.h --
-#pragma once
-inline int compute(int x) { return x + 1; }
--- cpp/control/a_test.cc --
-#include <gtest/gtest.h>
-#include "prod.h"
-TEST(A, A) {
-  #if 0
-  EXPECT_EQ(compute(1), 2);
-  #endif
-  compute(3);
-}
--- cpp/control/prod.h --
-#pragma once
-inline int compute(int x) { return x + 1; }
--- cpp/unknown/a_test.cc --
-#include <gtest/gtest.h>
-#include "prod.h"
-TEST(A, A) {
-  #ifdef FAST
-  EXPECT_EQ(compute(1), 2);
-  #endif
-  compute(3);
-}
--- cpp/unknown/prod.h --
-#pragma once
-inline int compute(int x) { return x + 1; }
--- cs/positive/ATests.cs --
-using System;
-using Shop;
-using Xunit;
-public class ATests {
-  [Fact] public void A() {
-    #if true
-    Assert.Equal(2, Prod.Compute(1));
-    #endif
-    Prod.Compute(3);
-  }
-}
--- cs/positive/Prod.cs --
-namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
--- cs/control/ATests.cs --
-using System;
-using Shop;
-using Xunit;
-public class ATests {
-  [Fact] public void A() {
-    #if false
-    Assert.Equal(2, Prod.Compute(1));
-    #endif
-    Prod.Compute(3);
-  }
-}
--- cs/control/Prod.cs --
-namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
--- cs/unknown/ATests.cs --
-using System;
-using Shop;
-using Xunit;
-public class ATests {
-  [Fact] public void A() {
-    #if FAST
-    Assert.Equal(2, Prod.Compute(1));
-    #endif
-    Prod.Compute(3);
-  }
-}
--- cs/unknown/Prod.cs --
-namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
+    expect: [unknown]
 -- rs/positive/src/lib.rs --
 pub fn compute(x: i32) -> i32 { x + 1 }
 

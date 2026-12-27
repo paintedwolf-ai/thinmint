@@ -1,14 +1,39 @@
 package lower
 
 import (
+	"slices"
+
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
+
+// An eager call creates the built-in handle independently of its contents.
+func (r *reading) handleType(s checks.Step, handle *graph.Value, operands []*graph.Value) bool {
+	if handle == nil || handle.Kind != "pending" || handle.Unknown || handle.Mutated || handle.Killed || r.replaced {
+		return false
+	}
+	if o := r.about[handle].later; o == nil || !o.eager {
+		return false
+	}
+	if s.Row.TypeMatch != "subtype" || len(operands) != 1 || len(s.Operands) != 1 || s.Operands[0].Role != frameworks.AsExpected || s.Operands[0].Matcher != nil {
+		return false
+	}
+	token, n := operands[0], s.Operands[0].Node
+	if token == nil || token.Kind != "type" || token.Unknown || token.Mutated || token.Killed || !n.Valid() || n.Kind() != syntax.Name || token.Span != r.span(n) {
+		return false
+	}
+	id := r.Identity(n)
+	return id.Outcome == resolve.External && len(id.Assumed) == 0 && slices.Contains(r.rules.ImportImplicit.Modules, id.Module) && slices.Equal(r.rules.ValueTypes[id.FullName()], []string{"pending"})
+}
 
 // An observation reads a pending value at an await or a runner boundary.
 type observation struct {
-	read  func(syntax.Node) *graph.Value
-	eager bool // the call has already run
+	read      func(syntax.Node) *graph.Value
+	eager     bool // the call has already run
+	mayReject bool // it has both a normal and a rejecting outcome
 }
 
 func deferredResult(read func(syntax.Node) *graph.Value) about {
@@ -19,6 +44,9 @@ func deferredResult(read func(syntax.Node) *graph.Value) about {
 // which never called the helper has no result to observe.
 type rejection struct{ pending *graph.Unknown }
 type observed rejection
+
+// An unresolved runner result can add a failure to this path alone.
+type unsettled struct{}
 
 // An eager async call runs immediately. A throw which escapes it rejects
 // the result instead of transferring control to the caller's handler.
@@ -98,6 +126,6 @@ func (c call) eager(fn *closure, s *summary) *graph.Value {
 		c.mayLeave(l, at, nil)
 		return result
 	}
-	c.about[v] = about{later: &observation{read: read, eager: true}}
+	c.about[v] = about{later: &observation{read: read, eager: true, mayReject: returned && mixed}}
 	return v
 }

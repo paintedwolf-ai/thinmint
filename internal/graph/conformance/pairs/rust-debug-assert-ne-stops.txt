@@ -7,8 +7,10 @@ pairs:
   control:
     expect: [match]
   unknown:
-    expect: [clear, unknown]
+    expect: [unknown]
 -- rs/positive/tests/x.rs --
+fn f(x: i32) -> i32 { x + 3 }
+
 #[test]
 fn x() {
     let got = f(1);
@@ -16,6 +18,8 @@ fn x() {
     assert!(got > 3);
 }
 -- rs/control/tests/x.rs --
+fn f(x: i32) -> i32 { x + 3 }
+
 #[test]
 fn x() {
     let got = f(1);
@@ -23,6 +27,8 @@ fn x() {
     assert!(got > 3);
 }
 -- rs/unknown/tests/x.rs --
+fn f(x: i32) -> i32 { x + 3 }
+
 #[test]
 fn x() {
     let got = f(1);

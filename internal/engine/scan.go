@@ -111,6 +111,7 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage) (*Report, error) {
 		if e = old.finish(); e != nil {
 			return nil, e
 		}
+		current.named.includeDeleted(current.files, old.files)
 		for _, w := range old.warnings {
 			r.Run.Warnings = append(r.Run.Warnings, "base "+w)
 		}
@@ -168,7 +169,7 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage) (*Report, error) {
 	// --explain, --limit) so display filters never suppress gating or fabricate
 	// stale acknowledgements.
 	completeCoverage := o.Base == "" && o.Explain == "" && current.allTestsSelected() &&
-		r.Run.Unresolved == 0 && r.Run.Truncated == 0 && len(current.bad) == 0 && len(r.Run.PossibleTests) == 0 && len(r.Run.Unsupported) == 0 && len(r.Run.Errors) == 0
+		r.Run.Unresolved == 0 && r.Run.Truncated == 0 && len(current.bad) == 0 && len(r.Run.PossibleTests) == 0 && len(r.Run.UnanalyzedPaths) == 0 && len(r.Run.Errors) == 0
 	r.ApplyAcknowledgements(o.Acknowledgements, o.BaseAcknowledgements, completeCoverage)
 	r.fullGated = r.GateFindings(o.Base != "")
 	r.fullGatedSet = true

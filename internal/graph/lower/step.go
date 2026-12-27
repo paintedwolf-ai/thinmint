@@ -142,7 +142,9 @@ func (r *reading) step(s checks.Step) *graph.Value {
 		return nil
 	}
 	if s.Subject.Use != "" && s.Subject.Use != "value" || s.Row.Effect == "protects" {
-		v := r.extent(s, func() { r.result = r.subject(s.Subject) })
+		parent := s.At.Parent().Kind()
+		exposesResult := parent != syntax.Block && parent != syntax.Resource
+		v := r.extent(s, exposesResult, func() { r.result = r.subject(s.Subject) })
 		if open(s) {
 			return r.opened(s, r.result, nil)
 		}
@@ -181,7 +183,7 @@ func (r *reading) step(s checks.Step) *graph.Value {
 		s, subject, operands = r.received(s, subject)
 	}
 	if subject != nil && s.Subject.View == "size" {
-		subject = r.size(s.At, subject)
+		subject = r.sizeProjection(s.At, subject)
 	}
 	switch h := r.handled(s); {
 	case h == no:
@@ -430,9 +432,9 @@ func (r *reading) rangeOf(v, bound *graph.Value) {
 	}
 }
 
-// size is the number of elements of a value that a check asks for.
-func (r *reading) size(at syntax.Node, of *graph.Value) *graph.Value {
-	v := r.derived(at, "call", of)
+// sizeProjection counts elements, whether requested by a check or read directly.
+func (m *maker) sizeProjection(at syntax.Node, of *graph.Value) *graph.Value {
+	v := m.derived(at, "call", of)
 	v.SizeOf, v.Type = of, "number"
 	return v
 }

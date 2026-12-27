@@ -97,13 +97,14 @@ func (m *maker) literal(n syntax.Node, l syntax.LiteralValue) *graph.Value {
 		return v
 	}
 	v.Raw = l.Value
-	v.IntegerLiteral = n.Kind() == syntax.Literal && l.Number == "integer"
 	switch l.Form {
 	case "text":
 		v.Raw = `"` + l.Value + `"`
 		v.Text = &l.Value
 	case "null":
-		v.Raw = "null"
+		if l.Value == "" {
+			v.Raw = "null"
+		}
 	}
 	m.about[v] = about{literal: &l, written: n.Kind() == syntax.Literal}
 	return v

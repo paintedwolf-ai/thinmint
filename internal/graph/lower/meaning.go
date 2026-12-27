@@ -6,6 +6,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
@@ -56,10 +57,10 @@ func (w *knowledge) verdict(condition *graph.Value) (of *verdictOf, held bool) {
 	if other == nil {
 		value, other = condition.Args[1], w.about[condition.Args[0]].literal
 	}
-	equal := condition.Name == "==" || condition.Name == "==="
+	equal := condition.Name == "==" || condition.Name == "===" || condition.Name == string(syntax.OpIdentity)
 	sized := value.SizeOf != nil && len(value.Args) == 1 && other != nil && other.Form == "number"
 	some := sized && (condition.Name == ">" && value == condition.Args[0] || condition.Name == "<" && value == condition.Args[1])
-	if other == nil || !equal && !some && condition.Name != "!=" && condition.Name != "!==" {
+	if other == nil || !equal && !some && condition.Name != "!=" && condition.Name != "!==" && condition.Name != string(syntax.OpNotIdentity) {
 		return nil, false
 	}
 	of = w.about[value].verdict
@@ -112,6 +113,11 @@ func (r *reading) passed(n syntax.Node, s checks.Step) *graph.Value {
 	return v
 }
 
+func (w *knowledge) listBound(subject *graph.Value, operands []*graph.Value) bool {
+	of := graph.SizeOf(subject)
+	return listValue(of) != nil && len(operands) == 1 && operands[0].Kind == "number" && operands[0].NumberKind == graph.DefaultNumber && w.comparable(subject, operands[0])
+}
+
 // states writes the meaning of a step into a check, or its opposite.
 func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, operands []*graph.Value, opposite bool) {
 	kind, negated := s.Kind, s.Negated
@@ -124,8 +130,23 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 		}
 	}
 	c.Kind, c.Variant = string(kind), ""
+	c.SameType = requiresSameType(s)
 	if negated {
 		c.Variant = "negated"
+	} else if kind == frameworks.Present && s.Row != nil && s.Row.Kind == frameworks.Variant {
+		// A constructor pattern requires the wrapper even when the payload is ignored.
+		c.Variant = "constructor"
+	}
+	// A size and a default numeric literal give a plain bound without assuming
+	// that arbitrary numbers have a total order.
+	if len(s.Operands) == 1 && s.Operands[0].Role == frameworks.AsBound && !w.listBound(subject, operands) {
+		c.Kind = "condition"
+		// Retain a positive bound for replay on concrete numbers. The result
+		// itself may be NaN, so it has no ordered complement.
+		if !opposite && !negated && kind.Ordered() && len(s.Unknown)+len(s.Gaps)+len(s.Compares) == 0 &&
+			s.Subject.View == "" && len(operands) == 1 && s.Operands[0].Matcher == nil && subject != nil && subject.Kind == "call" && subject.NumberKind == graph.DefaultNumber {
+			c.Variant = string(kind)
+		}
 	}
 	if len(s.Unknown) > 0 || len(s.Gaps) > 0 {
 		c.Kind = "condition"
@@ -136,7 +157,11 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 	})
 	c.Original, c.Binding = w.writtenAs(s, subject, operands)
 	hasTolerance := slices.ContainsFunc(s.Operands, func(o checks.Operand) bool { return o.Role == frameworks.AsTolerance })
-	if (!plain || hasTolerance) && !tolerant(c, s, subject, operands) {
+	if !hasTolerance && c.Kind == "equal" && c.Variant == "" && len(operands) == 1 &&
+		slices.Equal(s.Compares, []frameworks.Comparison{"deep", "ignores_absent"}) && scalarList(subject) && scalarList(operands[0]) {
+		// These entries constrain contents. Extra absent entries may still pass.
+		c.Kind = string(frameworks.Predicate)
+	} else if (!plain || hasTolerance) && !tolerant(c, s, subject, operands) {
 		c.Kind = "condition"
 	}
 	if (c.Kind == "equal" || c.Kind == "not_equal") && w.differentNumericTypes(s, subject, operands) {
@@ -145,16 +170,44 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 		}
 		c.Kind = "constant"
 	}
+	if c.Kind == "identity" && !negated {
+		if modeled, same := w.sameValue(s, subject, operands); same {
+			c.Variant = "always_true"
+		} else if modeled {
+			c.Variant = "same_value"
+		}
+	}
 	excludesNull(c)
+}
+
+// sameValue distinguishes the comparison from a proof of its result.
+// Only direct, fully decoded scalar literals can certify agreement here.
+func (w *knowledge) sameValue(s checks.Step, subject *graph.Value, operands []*graph.Value) (modeled, same bool) {
+	if !slices.Contains(s.Compares, "same_value") || len(s.Unknown) != 0 || len(s.Gaps) != 0 || s.Subject.View != "" || len(operands) != 1 {
+		return false, false
+	}
+	if len(s.Operands) != 1 || s.Operands[0].Role != frameworks.AsExpected || s.Operands[0].Matcher != nil {
+		return false, false
+	}
+	scalar := func(n syntax.Node, v *graph.Value) bool {
+		a := w.about[v]
+		if !n.Valid() || n.Kind() != syntax.Literal || v == nil || v.Unknown || !a.written || a.literal == nil || !a.literal.Complete || w.span(n) != v.Span {
+			return false
+		}
+		return a.literal.Form == "bool" || a.literal.Form == "number" || a.literal.Form == "text"
+	}
+	return true, scalar(s.Subject.Node, subject) && scalar(s.Operands[0].Node, operands[0]) && *w.about[subject].literal == *w.about[operands[0]].literal
+}
+
+func requiresSameType(s checks.Step) bool {
+	return (s.Kind == frameworks.Equal || s.Kind == frameworks.NotEqual) && !s.Negated && s.Subject.View == "" &&
+		len(s.Unknown) == 0 && len(s.Gaps) == 0 && slices.Contains(s.Compares, "same_type")
 }
 
 // A type-sensitive assertion receives the literals separately. An ordinary
 // numeric comparison can first bring both operands to the same type.
 func (w *knowledge) differentNumericTypes(s checks.Step, subject *graph.Value, operands []*graph.Value) bool {
-	if s.Kind != frameworks.Equal && s.Kind != frameworks.NotEqual || s.Negated || s.Subject.View != "" {
-		return false
-	}
-	if len(s.Unknown) != 0 || len(s.Gaps) != 0 || !slices.Contains(s.Compares, "same_type") {
+	if !requiresSameType(s) {
 		return false
 	}
 	if subject == nil || len(operands) != 1 || operands[0] == nil {
@@ -238,4 +291,29 @@ func (r *reading) handled(s checks.Step) verdict {
 		}
 	}
 	return yes
+}
+
+// A declared type or assignment to an existing slot can convert a literal.
+// Keep the normalized value but do not infer its resulting numeric category.
+func (w *walker) writtenLiteral(n syntax.Node) *graph.Value {
+	l := n.Literal()
+	v := w.literal(n, l)
+	if v.Kind != "number" || v.Unknown {
+		return v
+	}
+	if p := n.Parent(); w.rules.ScopeTypes == language.Decl && p.Valid() && p.Kind() == syntax.Binding &&
+		(!p.Has(syntax.IsDeclares) || p.One(syntax.PartType).Valid()) {
+		return v
+	}
+	switch l.Number {
+	case "":
+		v.NumberKind = graph.DefaultNumber
+	case "integer":
+		v.NumberKind = graph.IntegerNumber
+	case "real":
+		v.NumberKind = graph.RealNumber
+	case "character":
+		v.NumberKind = graph.CharacterNumber
+	}
+	return v
 }

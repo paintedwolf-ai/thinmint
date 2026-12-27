@@ -59,9 +59,7 @@ type Hook struct {
 	Provider syntax.Node // callable that can also supply a parameter
 	Body     syntax.Node
 	Around   syntax.Node // where the test runs inside it. The hook is then in Before and After
-	Scope    string      // file, class or suite
 	Shared   bool        // it runs once for the scope and not for each test
-	Ordered  bool        // its place among the hooks of its scope is documented
 	Inputs   []Input
 }
 
@@ -81,7 +79,6 @@ type Input struct {
 	Supplier Supplier    // the framework provider requested by name
 	Filled   syntax.Node // the annotation that passes the value, if one does
 	Shared   bool
-	Eager    bool    // made before the test even if nothing reads it
 	Inputs   []Input // what the provider takes
 }
 
@@ -92,11 +89,9 @@ type Row struct {
 	Cells []Cell
 }
 
-// Cell gives one parameter or loop variable its value. Without a node the value
-// is a text cut from a table.
+// Cell gives one parameter or loop variable its value.
 type Cell struct {
 	Target, Value syntax.Node
-	Text          string
 }
 
 // Result says how the framework judges what the body returns.

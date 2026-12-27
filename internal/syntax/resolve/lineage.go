@@ -78,29 +78,11 @@ func (p *Program) Declares(class syntax.Node) []syntax.Node {
 	return slices.Compact(out)
 }
 
-// open reports whether a class or namespace may be declared in several places.
-func (f *file) open(n syntax.Node) bool {
-	return n.Attr(syntax.AttrForm) == "namespace" || f.rules.ScopeFiles == language.Loaded && f.rules.MemberOpen == language.Yes
-}
-
-// partsOf lists every declaration of a class. Only an open class has several.
+// partsOf pairs a class with the file that declares it.
 func (p *Program) partsOf(class syntax.Node) []part {
 	f := p.fileOf(class)
 	if f == nil {
 		return nil
-	}
-	if f.shares() && f.open(class) {
-		if s := p.top.find(f.fullOf(class)); s != nil {
-			var out []part
-			for _, p := range s.parts {
-				if p.node.Kind() == syntax.Class {
-					out = append(out, p)
-				}
-			}
-			if slices.Contains(out, part{f, class}) {
-				return out
-			}
-		}
 	}
 	return []part{{f, class}}
 }
@@ -144,8 +126,7 @@ func (q *kinship) climbed(class syntax.Node, static bool) []step {
 			s, ok := ways[0], true
 			if !s.outside() {
 				if s, ok = open(s); ok {
-					before, after := q.next(s)
-					ways = append(slices.Clip(ways), append(before, after...)...)
+					ways = append(ways, q.next(s)...)
 				}
 			}
 			if ok {
@@ -164,14 +145,10 @@ func (q *kinship) climbed(class syntax.Node, static bool) []step {
 		if !ok {
 			return
 		}
-		before, after := q.next(s)
-		for _, one := range slices.Backward(after) {
+		for _, one := range slices.Backward(q.next(s)) {
 			climb(one)
 		}
 		steps = append(steps, s)
-		for _, one := range slices.Backward(before) {
-			climb(one)
-		}
 	}
 	climb(start)
 	slices.Reverse(steps)
@@ -181,30 +158,13 @@ func (q *kinship) climbed(class syntax.Node, static bool) []step {
 // outside reports whether a step is a base that is not a class of the tree.
 func (s step) outside() bool { return s.base.Outcome != Unknown || s.base.Reason != "" }
 
-// next lists what a class takes its other members from: what comes before the
-// class itself, and what comes after it.
-func (q *kinship) next(s step) (before, after []step) {
-	f, n := q.fileOf(s.at), s.at
+// next lists the bases of a class.
+func (q *kinship) next(s step) (after []step) {
 	from := func(at syntax.Node, id Identity, static bool) step {
 		if id.Outcome == Definite && id.Decl.Kind() == syntax.Class {
 			return step{at: id.Decl, depth: s.depth + 1, static: static, assumed: also(s.assumed, id.Assumed)}
 		}
 		return step{at: at, base: id, depth: s.depth + 1, assumed: s.assumed}
-	}
-	mixed := func(how language.Choice) (out []step) {
-		for _, m := range mixes(s.parts, how) {
-			if q.fileOf(m).isSelf(m) {
-				out = append(out, step{at: n, depth: s.depth + 1, assumed: s.assumed})
-			} else {
-				out = append(out, from(m, q.identity(m), false))
-			}
-		}
-		return out
-	}
-	if s.static {
-		after = mixed(language.Class)
-	} else {
-		before, after = mixed(language.Before), mixed(language.After)
 	}
 	for _, b := range q.bases(s.parts) {
 		id := q.identity(b)
@@ -213,12 +173,7 @@ func (q *kinship) next(s step) (before, after []step) {
 		}
 		after = append(after, from(b, id, s.static))
 	}
-	if f.reopens() && f.homeOf(n).Kind() == syntax.Module {
-		if id, ok := q.implicit(f, n.Name()); ok { // a class of the language that the tree opens
-			after = append(after, step{at: n, base: id, depth: s.depth + 1, assumed: s.assumed})
-		}
-	}
-	return before, after
+	return after
 }
 
 // leaning lists what a lineage assumes as far as the class that has a declaration.

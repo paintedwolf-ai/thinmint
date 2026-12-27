@@ -66,11 +66,13 @@ export function tax(x) {
 -- js/unknown/shop.test.js --
 import { expect, test, vi } from "vitest";
 import * as shop from "./shop";
-import { NAME } from "./settings";
+import { FLAG } from "./settings";
 
 test("price", () => {
   vi.spyOn(shop, "price");
-  vi.mocked(shop[NAME]).mockReturnValue(10);
+  vi.spyOn(shop, "tax");
+  const key = FLAG ? "price" : "tax";
+  vi.mocked(shop[key]).mockReturnValue(10);
   expect(shop.price(5)).toBe(10);
 });
 -- ts/positive/shop.test.ts --
@@ -110,11 +112,13 @@ export function tax(x: number) {
 -- ts/unknown/shop.test.ts --
 import { expect, test, vi } from "vitest";
 import * as shop from "./shop";
-import { NAME } from "./settings";
+import { FLAG } from "./settings";
 
 test("price", () => {
   vi.spyOn(shop, "price");
-  vi.mocked(shop[NAME]).mockReturnValue(10);
+  vi.spyOn(shop, "tax");
+  const key = FLAG ? "price" : "tax";
+  vi.mocked(shop[key]).mockReturnValue(10);
   expect(shop.price(5)).toBe(10);
 });
 -- ts/unknown/shop.ts --
@@ -162,11 +166,13 @@ export function tax(x: number) {
 -- tsx/unknown/shop.test.tsx --
 import { expect, test, vi } from "vitest";
 import * as shop from "./shop";
-import { NAME } from "./settings";
+import { FLAG } from "./settings";
 
 test("price", () => {
   vi.spyOn(shop, "price");
-  vi.mocked(shop[NAME]).mockReturnValue(10);
+  vi.spyOn(shop, "tax");
+  const key = FLAG ? "price" : "tax";
+  vi.mocked(shop[key]).mockReturnValue(10);
   expect(shop.price(5)).toBe(10);
 });
 -- tsx/unknown/shop.tsx --

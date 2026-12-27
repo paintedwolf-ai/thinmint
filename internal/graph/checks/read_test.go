@@ -254,35 +254,6 @@ func (fake) Lineage(syntax.Node) ([]syntax.Node, []resolve.Base, []resolve.Assum
 
 func (fake) Declares(syntax.Node) []syntax.Node { return nil }
 
-// Spelling follows the macros of the file, as the resolver is to do.
-func (w fake) Spelling(n syntax.Node) (string, bool) {
-	if !n.Valid() || n.Kind() != syntax.Name {
-		return "", false
-	}
-	root := n
-	for root.Parent().Valid() {
-		root = root.Parent()
-	}
-	var is []syntax.Node
-	var find func(syntax.Node)
-	find = func(at syntax.Node) {
-		if at.Kind() == syntax.Name && at.Name() == n.Name() && at.Attr(syntax.AttrSpace) == "macro" && at.Parent().Kind() == syntax.Binding {
-			is = append(is, at.Parent())
-		}
-		for _, c := range at.Children() {
-			find(c)
-		}
-	}
-	find(root)
-	if len(is) == 0 {
-		return n.Name(), true
-	}
-	if len(is) > 1 || is[0].Parent() != root {
-		return "", false
-	}
-	return w.Spelling(is[0].One(syntax.PartValues))
-}
-
 type draft = *syntax.Draft
 
 var shop syntax.Node // the declaration of a class

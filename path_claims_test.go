@@ -7,7 +7,6 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
 
 func hasRule(r *engine.Report, id string) bool {
@@ -41,30 +40,26 @@ func TestT621AbsenceOnlyLoopsClearedAcrossSurfaces(t *testing.T) {
 		},
 		{
 			"absence.rs",
-			"#[test]\nfn lines() {\n    let lines = fetch();\n    for line in lines {\n        %s\n    }\n}\n",
-			`assert!(line.valid());`,
-			`assert_ne!(line, "bad");`,
-			"assert_ne!(line, \"bad\");\n        assert!(line.valid());",
+			"fn fetch() -> [i32; 0] { [] }\n#[test]\nfn lines() {\n    let lines = fetch();\n    for line in lines {\n        %s\n    }\n}\n",
+			`assert!(line > 0);`,
+			`assert_ne!(line, 42);`,
+			"assert_ne!(line, 42);\n        assert!(line > 0);",
 		},
 	}
 	for _, ext := range []string{"js", "ts", "tsx"} {
+		result := ": string[]"
+		if ext == "js" {
+			result = ""
+		}
 		surfaces = append(surfaces, surface{
 			"absence.test." + ext,
-			"import { test, expect } from \"vitest\";\ntest(\"lines\", () => {\n  const lines = fetch();\n  for (const line of lines) {\n    %s\n  }\n});\n",
+			"import { test, expect } from \"vitest\";\nfunction fetch()" + result + " { return []; }\ntest(\"lines\", () => {\n  const lines = fetch();\n  for (const line of lines) {\n    %s\n  }\n});\n",
 			`expect(line).toContain("ok");`,
 			`expect(line).not.toContain("bad");`,
 			"expect(line).not.toContain(\"bad\");\n    expect(line).toContain(\"ok\");",
 		})
 	}
 	for _, s := range surfaces {
-		if wait, isWaiting := language.WaitingFor(s.path); isWaiting {
-			r := lossScan(t, nil, map[string]string{s.path: fmt.Sprintf(s.tmpl, s.positive)})
-			if r.Run.Tests != 0 || hasRule(r, "T621") {
-				t.Fatalf("%s: waiting surface unexpectedly analyzed tests=%d", s.path, r.Run.Tests)
-			}
-			requireUnsupportedSurfaces(t, r.Run.Unsupported, wait.Name)
-			continue
-		}
 		for _, tc := range []struct {
 			name, body string
 			want       bool

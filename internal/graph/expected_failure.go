@@ -31,26 +31,10 @@ func ValueDependsOn(v, target *Value) bool {
 	return false
 }
 
-// IsBroadFailure derives whether c is a root expected-failure check whose
-// caught failure value is not inspected by any other reachable non-inert check.
-func (t *Test) IsBroadFailure(c *Check) bool {
-	if t == nil || c == nil || c.Kind != "throws" || (c.Variant != "root_failure" && c.Variant != "any") {
-		return false
-	}
-	if c.Caught == nil {
-		return true
-	}
-	for _, other := range t.Checks {
-		if other == c || t.IsIdle(other) || other.Kind == "inert" {
-			continue
-		}
-		for _, op := range other.Operands {
-			if ValueDependsOn(op, c.Caught) {
-				return false
-			}
-		}
-	}
-	return true
+// IsRootFailure identifies a check accepting the broad failure category.
+// Separate observations can still constrain the caught value.
+func (c *Check) IsRootFailure() bool {
+	return c != nil && c.Kind == "throws" && (c.Variant == "root_failure" || c.Variant == "any")
 }
 
 // OperationCompatibleFailure reports whether op can satisfy the expected-failure
@@ -62,10 +46,10 @@ func OperationCompatibleFailure(op *Operation, c *Check) (compatible, known bool
 	if op.Total || op.Setup {
 		return false, true
 	}
-	switch c.Variant {
-	case "root_failure", "any":
+	if c.IsRootFailure() {
 		return true, true
-	case "warning":
+	}
+	if c.Variant == "warning" {
 		return false, false
 	}
 	if len(c.ExpectedFailures) == 0 {
@@ -77,36 +61,6 @@ func OperationCompatibleFailure(op *Operation, c *Check) (compatible, known bool
 		}
 	}
 	return false, false
-}
-
-// CompetingFailure derives a second failure site strictly inside c's own
-// expected_failure Region from r.Operations and resolved callee FailureExits,
-// matching the YAML check.competing_failure predicate without storing detector
-// conclusions on Check.
-func (t *Test) CompetingFailure(c *Check) (*Span, string) {
-	if t == nil || c == nil || c.Kind != "throws" {
-		return nil, ""
-	}
-	for _, r := range t.Regions {
-		if r.Kind != "expected_failure" || !slices.Contains(r.Checks, c) {
-			continue
-		}
-		var mayFail []*Operation
-		for _, op := range r.Operations {
-			if ok, known := OperationCompatibleFailure(op, c); known && ok {
-				mayFail = append(mayFail, op)
-			}
-		}
-		if len(mayFail) >= 1 && len(mayFail[0].FailureExits) >= 2 {
-			sp := mayFail[0].FailureExits[1]
-			return &sp, mayFail[0].Name + " second failure exit"
-		}
-		if len(mayFail) >= 2 {
-			sp := mayFail[0].Span
-			return &sp, mayFail[0].Name
-		}
-	}
-	return nil, ""
 }
 
 // ExitPrecedes reports whether ex precedes c in c's region or an enclosing

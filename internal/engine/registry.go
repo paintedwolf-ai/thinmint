@@ -19,6 +19,8 @@ const (
 	FactClassReplay    = "replay"
 )
 
+func quantifierKinds() []string { return []string{"all", "any"} }
+
 func Registry() query.Registry {
 	r := query.Registry{
 		Choices: map[string][]string{
@@ -27,9 +29,9 @@ func Registry() query.Registry {
 			"RegionKind":       {"body", "branch", "loop", "handler", "cleanup", "helper", "expected_failure", "detached", "uninvoked"},
 			"ExitKind":         {"return", "throw", "fail", "skip", "break", "continue"},
 			"UnknownExtent":    {"call", "variable", "construct", "declaration"},
-			"OperatorKind":     {"equal", "not_equal", "present", "variant", "prefix", "suffix", "gt", "ge", "lt", "le", "truthy", "falsy", "contains", "excludes", "pattern", "interaction", "throws", "constant", "inert"},
-			"CheckVariant":     {"always_true", "negated"},
-			"QuantifierKind":   {"all", "any"},
+			"OperatorKind":     {"equal", "not_equal", "identity", "present", "variant", "prefix", "suffix", "gt", "ge", "lt", "le", "truthy", "falsy", "contains", "excludes", "pattern", "interaction", "throws", "constant", "inert"},
+			"CheckVariant":     {"always_true", "negated", "same_value"},
+			"QuantifierKind":   quantifierKinds(),
 		},
 		Fields: map[string]map[string]string{
 			"Test":                  {"constraints": "[]ConstraintObservation", "arguments": "[]Value", "results": "[]Value", "subjects": "[]Value", "checks": "[]Check", "paths": "[]Path", "regions": "[]Region", "exits": "[]Exit", "unknowns": "[]Unknown", "loops": "[]Loop", "operations": "[]Operation", "caught_checks": "[]Check", "checked_operations": "[]Operation", "values": "[]Value"},
@@ -73,7 +75,7 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "region_kind", "Region", "RegionKind")
 	add(FactClassPrimitive, "region_contains", "Region", "Region")
 	add(FactClassPrimitive, "exit_kind", "Exit", "ExitKind")
-	add(FactClassPrimitive, "exit_caught", "Exit")
+	add(FactClassPrimitive, "exit_caught exit_caught_outside_expectation", "Exit")
 	add(FactClassPrimitive, "precedes_in_region exit_check exit_within_check", "Exit", "Check")
 	add(FactClassPrimitive, "on_modeled_path all_paths_exit_before", "Test", "Check")
 	add(FactClassPrimitive, "parameterized", "Test")
@@ -93,7 +95,7 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "check_kind", "Check", "ObservationKind")
 	add(FactClassPrimitive, "check_operator", "Check", "OperatorKind")
 	add(FactClassPrimitive, "check_variant", "Check", "CheckVariant")
-	add(FactClassPrimitive, "direct_operands same_binding root_failure binds_caught single_operand binary_operands has_controls", "Check")
+	add(FactClassPrimitive, "direct_operands matching_literals same_binding root_failure binds_caught single_operand binary_operands has_controls", "Check")
 	add(FactClassPrimitive, "inspects_caught", "Check", "Check")
 	add(FactClassDerivable, "production_value", "Value")
 	add(FactClassReplay, "guard_conflict", "Check", "Path")
@@ -101,14 +103,13 @@ func Registry() query.Registry {
 	add(FactClassDerivable, "independently_constrains observes_effect", "Check", "Operation")
 
 	// Constraint observation facts.
-	add(FactClassPrimitive, "establishes", "ConstraintObservation", "ObservationKind")
-	add(FactClassPrimitive, "direct_observation weak_part", "ConstraintObservation")
+	add(FactClassPrimitive, "establishes constraint_kind", "ConstraintObservation", "ObservationKind")
+	add(FactClassPrimitive, "direct_observation", "ConstraintObservation")
 
 	// Value & Slice facts.
 	add(FactClassPrimitive, "true_literal size collection null_literal", "Value")
 	add(FactClassPrimitive, "error_result literal killed text empty_value always_truthy possibly_empty_iterable boolean number testing_handle", "Value")
 	add(FactClassPrimitive, "quantifier_kind", "Value", "QuantifierKind")
-	add(FactClassPrimitive, "same_value", "Value", "Value")
 
 	// Operation, Summary, Output, Effect, Path, Loop facts.
 	add(FactClassPrimitive, "observations_complete production pure total fallible", "Operation")
@@ -193,6 +194,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("region_contains", qEarly, "First region is a strict ancestor of the second region.", "never")
 	doc("exit_kind", qEarly, "Control-flow exit transfers via the named kind (return, throw, fail, skip, break, continue).", "never")
 	doc("exit_caught", qEarly, "An exit is intercepted before it escapes.", "a test or region exit can be intercepted on a path")
+	doc("exit_caught_outside_expectation", qEarly, "An exit is intercepted without satisfying an expected-failure check. A handler may still verify or rethrow it.", "a test or region exit can be intercepted on a path")
 	doc("exit_check", qEarly, "Throw exit originated from the given assertion check.", "never")
 	doc("exit_within_check", qEarly, "Exit span or an enclosing helper call-site span is lexically contained within the check's source span (source-span relation; does not prove same invocation).", "never")
 	doc("precedes_in_region", qEarly, "Control-flow exit precedes the check within its region or an enclosing active region.", "check owner is missing")
@@ -205,12 +207,13 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 
 	// What a check compares
 	doc("check_kind", qCheck, "Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect).", "check is an unmodeled condition")
-	doc("check_operator", qCheck, "Check uses the named fine-grained operator (equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert).", "check is an unmodeled condition and the requested operator is not inert")
-	doc("check_variant", qCheck, "Check carries the named static variant (always_true, negated).", "never")
+	doc("check_operator", qCheck, "Check uses the named fine-grained operator (equal, not_equal, identity, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert).", "check is an unmodeled condition and the requested operator is not inert")
+	doc("check_variant", qCheck, "Check carries the named variant (always_true, negated, same_value). SameValue identifies the comparison without proving its outcome.", "never")
 	doc("single_operand", qCheck, "Check has exactly one modeled operand.", "the operand list is incomplete")
 	doc("binary_operands", qCheck, "Check has exactly two modeled operands.", "the operand list is incomplete")
 	doc("has_controls", qCheck, "Check is guarded by one or more control conditions.", "never")
 	doc("establishes", qCheck, "Constraint observation establishes the named observation kind on its target operation.", "never")
+	doc("matching_literals", qCheck, "The two operands denote matching scalar literals. Ordinary equality permits equivalent integer and real values.", "the operands are incomplete or lack known scalar values or comparable numeric categories")
 	doc("same_binding", qCheck, "Both operands of a binary check are names bound to the same declaration.", "the operands are incomplete, the source pair is unavailable or either name lacks a binding")
 	doc("direct_operands", qCheck, "Check compares its subject and expected operands directly without wrapper projections.", "the operand list is incomplete or the original expressions cannot be paired with the modeled operands")
 	doc("root_failure", qCheck, "Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint.", "exception type argument binding is unresolved")
@@ -225,7 +228,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	// Where a value came from
 	doc("flows_to", qValue, "First value flows transitively to the second value within the bounded slice.", "flow passes only through an unresolved call, or the backward slice hits an unknown value or the 4096-node bound")
 	doc("input_to", qValue, "First value is read while computing the second, including as an argument of an unresolved call.", "backward slice hits an unknown value or the 4096-node bound")
-	doc("same_value", qValue, "Both values denote the same statically known constant or binding.", "the first value is unknown or distinct values cannot both be read as literals")
 	doc("error_result", qValue, "Value occupies a Go result slot declared as error.", "the value is marked unknown")
 	doc("literal", qValue, "Value is a known text, numeric or boolean literal, even when its value cannot be replayed.", "the value is marked unknown")
 	doc("killed", qValue, "Binding is overwritten or reassigned before the check site.", "the value is marked unknown")
@@ -242,9 +244,9 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("null_literal", qValue, "Value is a null/nil/None/undefined literal.", "the value is marked unknown")
 	doc("size", qValue, "Value is the length or size projection of a collection or string.", "size projection receiver or standard binding cannot be established")
 	doc("true_literal", qValue, "Value is the boolean literal true.", "the value is marked unknown")
-	doc("returned_expression", qValue, "Value matches the expression returned by the operation's summarized body.", "operation summary is unavailable")
+	doc("returned_expression", qValue, "Value matches the expression returned by the operation's summarized body.", "the summary or scalar expression is incomplete, unmodeled or mixes incompatible numeric categories in arithmetic")
 	doc("direct_observation", qValue, "Constraint observation inspects the operation's result directly rather than a derived field.", "never")
-	doc("weak_part", qValue, "Constraint observation says only presence, type or size of a part of the operation's result.", "never")
+	doc("constraint_kind", qValue, "Names the direct constraint or an independent shape constraint on a part, without validating an alternative.", "the observation is uncertain or a constructor tag needs a variant-specific value")
 
 	// What effects or mocks do
 	doc("production", qEffect, "Operation calls production (non-test, non-helper) code.", "target identity is unresolved")
@@ -257,7 +259,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("same_state", qEffect, "Two operations execute under the same modeled receiver/setup state.", "intervening mutations or unresolved calls obscure state")
 	doc("has_subject", qEffect, "Side effect targets a modeled subject value.", "never")
 	doc("item_iteration", qEffect, "Loop iterates over elements of a collection or iterable.", "never")
-	doc("iterated_membership", qEffect, "Loop checks membership of each iterated element against the operation's result.", "never")
+	doc("iterated_membership", qEffect, "The operation looks up membership in the same collection the loop iterates.", "the lookup or iterated collection is unresolved")
 	doc("observes_effect", qEffect, "Check observes state modified by the operation's side effect.", "effect target or check subject is unresolved")
 
 	// What is not known
@@ -267,7 +269,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 
 	// What alternative answers pass
 	doc("accepts", qAlt, "Modeled checks on the value still pass under the named scalar substitute (argument, constant, empty, success).", "candidate domain is unmodeled, non-literal, budget-bounded, or replay is inconclusive")
-	doc("accepts_iteration", qAlt, "Loop body checks still pass when the iterated collection is empty or constant.", "loop checks or iterable domain cannot be replayed")
+	doc("accepts_iteration", qAlt, "The modeled checks admit the same return value on every iteration for a call whose input depends on the loop element.", "a common return value cannot be proved across the checks and uses")
 	doc("accepts_empty_collection", qAlt, "Modeled checks on a collection result still pass when the collection is empty ([]).", "collection checks cannot be lowered or replayed against []")
 	doc("accepts_before", qAlt, "Value passes all modeled checks in the base revision of a changed test.", "base revision constraints cannot be lowered or replayed")
 	doc("accepts_after", qAlt, "Value passes all modeled checks in the revised test.", "revised constraints cannot be lowered or replayed")

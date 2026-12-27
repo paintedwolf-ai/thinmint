@@ -765,7 +765,7 @@ func (c *converter) value(it item, w *with) (value, reason string) {
 		}
 		if w.Decode != "" {
 			pieces, ok := codecs[w.Decode].decode(literal{text: text, node: x.node, source: c.source})
-			if !ok || len(pieces) > 1 || len(pieces) == 1 && pieces[0].hole {
+			if !ok || len(pieces) > 1 || len(pieces) == 1 && pieces[0].node != nil {
 				if x.node != nil && x.node != it.node && x.node.NamedChildCount() > 0 {
 					x.node.read = false // it can hold values
 				}
@@ -836,7 +836,7 @@ func (c *converter) decode(codec codec, it item, r *rule) []*Draft {
 	if r.Is != "" {
 		c.set(it, d, r)
 	}
-	if !slices.ContainsFunc(pieces, func(p piece) bool { return p.hole || p.node != nil }) {
+	if !slices.ContainsFunc(pieces, func(p piece) bool { return p.node != nil }) {
 		for _, p := range pieces {
 			d.Attrs[AttrValue] += p.text
 			p.describe(d)
@@ -844,18 +844,12 @@ func (c *converter) decode(codec codec, it item, r *rule) []*Draft {
 		return []*Draft{d}
 	}
 	t := &Draft{Kind: Template, Span: span}
-	if form == "pattern" || form == "symbol" {
-		t.Attrs, form = map[Attr]string{AttrForm: form}, "text"
-	}
 	for _, p := range pieces {
 		if p.node != nil {
 			t.put(PartParts, c.convert(c.open(p.node)))
 			continue
 		}
-		part := &Draft{Kind: Name, Span: span, Attrs: map[Attr]string{AttrText: p.text}}
-		if !p.hole {
-			part = &Draft{Kind: Literal, Span: span, Flags: d.Flags, Attrs: map[Attr]string{AttrForm: form, AttrValue: p.text}}
-		}
+		part := &Draft{Kind: Literal, Span: span, Flags: d.Flags, Attrs: map[Attr]string{AttrForm: form, AttrValue: p.text}}
 		t.put(PartParts, []*Draft{part})
 	}
 	return []*Draft{t}

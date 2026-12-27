@@ -64,3 +64,51 @@ test('value', () => {
 		}
 	}
 }
+
+func TestScalarIdentityPaths(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, check := range []string{"expect(1.0).toBe(1)", "expect(0x1).toBe(1)", "expect(9007199254740993).toBe(9007199254740992)"} {
+			g := branchTest(t, ext, "value.test."+ext, "test('value', () => { "+check+"; expect(read()).toBe(3) })")
+			if len(g.Checks) != 2 || g.Checks[0].Kind != "identity" || g.Checks[0].Variant != "always_true" ||
+				g.Checks[1].Kind != "identity" || g.Checks[1].Variant != "same_value" {
+				t.Errorf("%s %s: expected literal agreement then a reachable identity check", ext, check)
+			}
+		}
+	}
+}
+
+func TestScalarIdentityNeedsMatcherSemantics(t *testing.T) {
+	for _, tc := range []struct{ surface, file, source string }{
+		{"go", "value_test.go", `package p
+import "testing"
+import "github.com/stretchr/testify/assert"
+func TestValue(t *testing.T) { assert.Same(t, true, true) }`},
+		{"py", "test_value.py", `import unittest
+class Values(unittest.TestCase):
+    def test_value(self):
+        self.assertIs(1001, 1001)`},
+	} {
+		g := branchTest(t, tc.surface, tc.file, tc.source)
+		if len(g.Checks) != 1 || g.Checks[0].Kind != "identity" || g.Checks[0].Variant != "" {
+			t.Errorf("%s: identity must not become scalar equality", tc.surface)
+		}
+	}
+}
+
+func TestTypeTestDoesNotCompareReferences(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		g := branchTest(t, ext, "value.test."+ext, `test("type", () => {
+    const v = read()
+    expect(v instanceof Error).toBeTruthy()
+    expect(v === "ok").toBeTruthy()
+})`)
+		if len(g.Checks) != 2 || g.Checks[0].Kind != "truthy" || len(g.Checks[0].Operands) != 1 ||
+			g.Checks[1].Kind != "identity" || len(g.Checks[1].Operands) != 2 {
+			t.Errorf("%s: expected unary type check and binary identity, got %+v", ext, g.Checks)
+		}
+	}
+	g := branchTest(t, "py", "test_value.py", "def test_ref():\n    assert read() is sentinel\n")
+	if len(g.Checks) != 1 || g.Checks[0].Kind != "identity" || len(g.Checks[0].Operands) != 2 {
+		t.Fatal("reference comparison lost its two operands")
+	}
+}

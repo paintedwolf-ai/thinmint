@@ -8,7 +8,6 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
 
 func t621Findings(r *engine.Report) []engine.Finding {
@@ -38,11 +37,15 @@ func TestPathClaimsSurviveUnrelatedUnknownCalls(t *testing.T) {
 			`prepare("start")`, `inspect(rows)`, `inspect(row)`, "alias := rows; inspect(alias)", "if len(rows) == 0 { t.Fatal() }", "prepare"},
 		{"test_rows.py", "import sys\ndef fetch():\n    return sys.argv[1:]\ndef test_rows():\n    %s\n    rows = fetch()\n    %s\n    for row in rows:\n        %s\n        assert row\n",
 			`setup("start")`, `inspect(rows)`, `inspect(row)`, "alias = rows; inspect(alias)", "assert len(rows) > 0", "setup"},
-		{"rows.rs", "#[test]\nfn rows() {\n    %s;\n    let rows = fetch();\n    %s;\n    for row in rows {\n        %s;\n        assert!(row.valid());\n    }\n}\n",
-			`setup(1)`, `inspect(&rows)`, `inspect(&row)`, "let alias = &rows; inspect(alias)", "assert_ne!(rows.len(), 0)", "setup"},
+		{"rows.rs", "use service::{inspect, setup};\nfn fetch() -> [i32; 0] { [] }\n#[test]\nfn rows() {\n    %s;\n    let rows = fetch();\n    %s;\n    for row in rows {\n        %s;\n        assert!(row > 0);\n    }\n}\n",
+			`setup(1)`, `inspect(&rows)`, `inspect(&row)`, "let alias = &rows; inspect(alias)", "assert_ne!(&rows[..], &[] as &[i32])", "setup"},
 	}
 	for _, ext := range []string{"js", "ts", "tsx"} {
-		surfaces = append(surfaces, surface{"rows_loop.test." + ext, "import { test, expect } from \"vitest\";\ntest(\"rows\", () => {\n  %s;\n  const rows = fetch();\n  %s;\n  for (const row of rows) {\n    %s;\n    expect(row).toBeTruthy();\n  }\n});\n",
+		result := ": number[]"
+		if ext == "js" {
+			result = ""
+		}
+		surfaces = append(surfaces, surface{"rows_loop.test." + ext, "import { test, expect } from \"vitest\";\nimport { inspect, setup } from \"service\";\nfunction fetch()" + result + " { return []; }\ntest(\"rows\", () => {\n  %s;\n  const rows = fetch();\n  %s;\n  for (const row of rows) {\n    %s;\n    expect(row).toBeTruthy();\n  }\n});\n",
 			`setup(1)`, `inspect(rows)`, `inspect(row)`, "const alias = rows; inspect(alias)", "expect(rows.length).toBeGreaterThan(0)", "setup"})
 	}
 	for _, s := range surfaces {
@@ -50,16 +53,6 @@ func TestPathClaimsSurviveUnrelatedUnknownCalls(t *testing.T) {
 			return map[string]string{s.path: fmt.Sprintf(s.file, before, after, inside)}
 		}
 		noop := map[string]string{"go": "_ = 0", "py": "pass", "rs": "let _ = 0", "js": "void 0", "ts": "void 0", "tsx": "void 0"}[strings.TrimPrefix(s.path[strings.LastIndex(s.path, "."):], ".")]
-		if _, isWaiting := language.WaitingFor(s.path); isWaiting {
-			r := lossScan(t, nil, build(s.opaque, noop, noop))
-			if len(r.Groups) != 0 {
-				t.Fatalf("%s: waiting surface must emit 0 groups, got %+v", s.path, r.Groups)
-			}
-			if !slices.ContainsFunc(r.Run.Warnings, func(w string) bool { return strings.Contains(w, "not supported yet") }) {
-				t.Fatalf("%s: expected 'not supported yet' warning, got %v", s.path, r.Run.Warnings)
-			}
-			continue
-		}
 		cases := []struct {
 			name  string
 			files map[string]string

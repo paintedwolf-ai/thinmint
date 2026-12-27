@@ -26,11 +26,14 @@ func (q *naming) outsideWrites(home syntax.Node, name string) []*decl {
 }
 
 // Rewritten reports whether a function of the project may give a variable that
-// lies outside every function another value, or a pointer to it is taken. An
-// object that nothing identifies may be the module of the variable.
+// lies outside every function another value, including through mutable shared
+// storage or a pointer to the variable.
+// An object that nothing identifies may be the module of the variable.
 func (p *Program) Rewritten(b Binding) bool {
 	q := p.query()
-	if slices.ContainsFunc(q.declarations(b), func(d *decl) bool { return d.elsewhere() || q.addressed(d) }) {
+	if slices.ContainsFunc(q.declarations(b), func(d *decl) bool {
+		return d.from.Has(syntax.IsSharedVar) || d.elsewhere() || q.addressed(d)
+	}) {
 		return true
 	}
 	return slices.ContainsFunc(q.members[b.Name], func(w *decl) bool {
@@ -72,7 +75,8 @@ func (q *naming) rewrites(n syntax.Node, of Identity, name string) []syntax.Node
 				hit = id.Binding == q.identity(object).Binding || q.source(on) == q.source(object)
 			}
 		case id.Outcome == External || of.Outcome == External:
-			hit = id.same(of) && !q.fileOf(on).capturedBefore(n, w)
+			f := q.fileOf(on)
+			hit = id.writesTo(of, f.rules.MemberSelf.Shares) && !f.capturedBefore(n, w)
 		case of.Outcome == Definite && of.Decl.Kind() == syntax.Class:
 			hit = slices.ContainsFunc(q.kinship.lineage(of.Decl), func(s step) bool {
 				return slices.ContainsFunc(s.parts, func(p part) bool { return p.node == id.Decl })
@@ -85,6 +89,19 @@ func (q *naming) rewrites(n syntax.Node, of Identity, name string) []syntax.Node
 		}
 	}
 	return out
+}
+
+// A provided value can receive members from its shared holder. Resolve the
+// holder itself so assigning through an alias has the same effect.
+func (id Identity) writesTo(of Identity, shares string) bool {
+	if id.same(of) {
+		return true
+	}
+	if of.flags&flagProvided == 0 || shares == "" || id.Outcome != External {
+		return false
+	}
+	path, ok := id.In(of.Module)
+	return ok && len(path) == 1 && path[0] == shares
 }
 
 // A module can capture a member before a later assignment replaces it.

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -32,8 +33,7 @@ func exemplified(plan query.Plan, rule query.Rule, ex query.Example) (got, detai
 }
 
 // TestExamplesThroughCommonTree runs the examples of every rule through the
-// common tree. All of them must hold on a finished surface. Set
-// THINMINT_CORE_SURFACE to list what does not hold on another one.
+// common tree. Set THINMINT_CORE_SURFACE to inspect one surface.
 func TestExamplesThroughCommonTree(t *testing.T) {
 	plan := *pairPlan(t)
 	only := os.Getenv("THINMINT_CORE_SURFACE")
@@ -42,7 +42,7 @@ func TestExamplesThroughCommonTree(t *testing.T) {
 	var lines []string
 	for _, rule := range plan.Rules {
 		for _, ex := range rule.Examples {
-			if only != "" && ex.Surface != only || only == "" && !finished[ex.Surface] {
+			if only != "" && ex.Surface != only {
 				continue
 			}
 			key := ex.Surface + " " + rule.ID
@@ -63,9 +63,7 @@ func TestExamplesThroughCommonTree(t *testing.T) {
 				totals[key].wrong++
 			}
 			lines = append(lines, fmt.Sprintf("%s %s %s: got %s, want %s; %s", kind, key, ex.Name, got, ex.Expect, detail))
-			if finished[ex.Surface] {
-				settle(t, rule.ID+" "+ex.Name, false, got == "unknown", lines[len(lines)-1])
-			}
+			settle(t, rule.ID+" "+ex.Name, false, got == "unknown", lines[len(lines)-1])
 		}
 	}
 	all := sum{}
@@ -113,7 +111,7 @@ func TestUnmetSupportedExampleFailsVerification(t *testing.T) {
 	found := false
 	for _, r := range plan.Rules {
 		for _, ex := range r.Examples {
-			if finished[ex.Surface] && ex.Expect == "match" {
+			if ex.Expect == "match" {
 				broken = r
 				bad := ex
 				bad.Expect = "clear"
@@ -247,5 +245,60 @@ rules:
 	}
 	if len(rep.Failures) > 0 {
 		t.Fatalf("unknown-under-negation probes failed: %+v", rep.Failures)
+	}
+}
+
+func TestSuppliedSizeProjection(t *testing.T) {
+	path := t.TempDir() + "/sizes.yaml"
+	const table = `framework: sizes
+surfaces: [rs]
+bind: [{import: sizes}]
+names:
+  width: {effect: size, subject: {argument: 0}}
+`
+	if err := os.WriteFile(path, []byte(table), 0600); err != nil {
+		t.Fatal(err)
+	}
+	set, err := frameworks.Extended(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := func(check string) map[string]string {
+		return map[string]string{
+			"Cargo.toml": "[package]\nname='probe'\nversion='0.1.0'\nedition='2021'\n[lib]\npath='render.rs'\n",
+			"render.rs": `fn render(x: i32) -> &'static str { "ab" }
+#[test]
+fn confirm() {
+    use sizes::width;
+    let v = render(1);
+    ` + check + `
+}`,
+		}
+	}
+	plan := pairPlan(t)
+	const exact = `assert_eq!(v, "ab");`
+	const size = "assert_eq!(width(v), 2);"
+	alt := `"xb"`
+	for i := range plan.Rules {
+		switch plan.Rules[i].ID {
+		case "T703":
+			plan.Rules[i].Examples = []query.Example{
+				{Name: "size only", Surface: "rs", Expect: "match", Files: source(size), WitnessType: "observation_trace"},
+				{Name: "also checked", Surface: "rs", Expect: "clear", Files: source(size + exact)},
+				{Name: "opaque check", Surface: "rs", Expect: "unknown", Files: source(size + "use vendor::inspect; inspect(v);")},
+			}
+		case "T654":
+			plan.Rules[i].Examples = []query.Example{
+				{Name: "width", Surface: "rs", Expect: "match", Before: source(exact), Files: source(size), WitnessValue: &alt},
+				{Name: "retained", Surface: "rs", Expect: "clear", Before: source(exact), Files: source(size + exact)},
+			}
+		}
+	}
+	rep, err := engine.TestRuleExamples(plan, engine.Options{Rules: []string{"T654", "T703"}, Frameworks: set})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Total != 5 || len(rep.Failures) != 0 {
+		t.Fatalf("tested %d examples, failures %+v", rep.Total, rep.Failures)
 	}
 }

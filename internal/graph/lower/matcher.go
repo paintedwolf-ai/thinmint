@@ -82,10 +82,26 @@ func (w *knowledge) hasMatcher(v *graph.Value, seen map[*graph.Value]bool) bool 
 	})
 }
 
+// scalarList requires at least one defined entry and no opaque elements.
+func scalarList(v *graph.Value) bool {
+	list := listValue(v)
+	if list == nil || len(list.Args) == 0 {
+		return false
+	}
+	for _, x := range list.Args {
+		if x.Unknown || x.Mutated || x.Killed || !(x.Kind == "text" || x.Kind == "bool" || x.Kind == "number" && x.NumberKind == graph.DefaultNumber) {
+			return false
+		}
+	}
+	return true
+}
+
 // plainly says that a way to compare gives what plain equality does for a value
 // written in the source. No rule replays a check against any other value.
 func (w *knowledge) plainly(by frameworks.Comparison, v *graph.Value) bool {
 	switch by {
+	case "same_value":
+		return true // the check retains identity except for proven literal equality
 	case "deep", "same_type", "identical", "own", "method":
 	default:
 		return false

@@ -11,7 +11,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
-const maxComposed = 8 // annotations that stand on annotations
+const maxRoleAliases = 8
 
 // role is what one row makes of a declaration or call.
 type role struct {
@@ -223,15 +223,14 @@ func uncertainAnnotation(at syntax.Node) role {
 	return role{at: at, id: id, unknown: []string{"registers"}}
 }
 
-// annotation reads one annotation, through a variable that holds one and
-// through the annotations on its own declaration. A role without rows stands
-// for a name that nothing explains.
+// annotation follows an annotation through variables that hold it.
+// A role without rows stands for a name that nothing explains.
 func (e *reader) annotation(value syntax.Node, depth int) []role {
 	name := value
 	if value.Kind() == syntax.Call {
 		name = value.One(syntax.PartCallee)
 	}
-	if !name.Valid() || depth > maxComposed {
+	if !name.Valid() || depth > maxRoleAliases {
 		return nil
 	}
 	id := e.Identity(name)
@@ -260,29 +259,14 @@ func (e *reader) annotation(value syntax.Node, depth int) []role {
 	if r, ok := e.derived(value, id); ok {
 		return []role{r}
 	}
-	var out []role
 	if id.Decl.Kind() == syntax.Function || id.Decl.Kind() == syntax.Class && value.Tree().Surface().Rules.NameReplaces == "yes" {
-		out = append(out, role{at: name, id: id}) // its code can do anything to the test
+		return []role{{at: name, id: id}} // its code can do anything to the test
 	}
-	for _, a := range id.Decl.All(syntax.PartAnnotations) {
-		if a.Kind() != syntax.Annotation {
-			continue
-		}
-		for _, r := range e.annotation(a.One(syntax.PartValue), depth+1) {
-			switch {
-			case r.unknownField("composed"):
-				out = append(out, role{at: name, id: id})
-			case r.row != nil && r.row.Composed:
-				out = append(out, r)
-			}
-		}
-	}
-	return out
+	return nil
 }
 
-// derived reads an annotation of the project whose class extends one that
-// registers a test, as with a class that extends the FactAttribute of xUnit. The
-// runner takes it too, and what the class changes is not known.
+// A project decorator derived from a test registration can register a test,
+// but its own behavior is unknown.
 func (e *reader) derived(value syntax.Node, id resolve.Identity) (role, bool) {
 	if id.Decl.Kind() != syntax.Class {
 		return role{}, false

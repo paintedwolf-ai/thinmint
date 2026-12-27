@@ -102,14 +102,14 @@ func TestConsumed(t *testing.T){for _,x:=range items(){y:=pickConsumed(x);if !s.
 			t.Fatalf("missing answer for %s: %v", want, seen)
 		}
 	}
-	requireUnsupportedSurfaces(t, r.Run.Unsupported, "rs", "js", "ts", "tsx")
+	requireAnalyzedSurfaces(t, r.Run.Languages, "rs", "js", "ts", "tsx")
 	for path, src := range strong {
 		if err := os.WriteFile(path, []byte(src), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	controls := scanCurrent(t, engine.Options{Rules: []string{"T309"}})
-	if controls.Run.Tests != 6 || len(controls.Groups) != 0 {
+	if controls.Run.Tests != len(cases) || len(controls.Groups) != 0 {
 		t.Fatalf("stronger checks did not clear: tests=%d groups=%+v", controls.Run.Tests, controls.Groups)
 	}
 }
@@ -173,7 +173,7 @@ func TestOne(t *testing.T){for _,k:=range keys(){if len(lookup(k))!=1{t.Fatal()}
 	if len(r.Groups) != 2 {
 		t.Fatal(r.Groups)
 	}
-	requireUnsupportedSurfaces(t, r.Run.Unsupported, "js", "rs")
+	requireAnalyzedSurfaces(t, r.Run.Languages, "js", "rs")
 	for _, g := range r.Groups {
 		if w := g.Findings[0].Witness; w.Type != "shape" || w.Value == "" {
 			t.Fatal(w)
@@ -220,6 +220,25 @@ func TestRange(t *testing.T){
 
 func TestNonemptyCollectionsClearT621(t *testing.T) {
 	files := map[string]string{
+		"direct.test.ts": `import { test, expect } from "vitest"
+test("empty list", () => {
+  const ns: number[] = [];
+  for (const n of ns) expect(n).toBeTruthy();
+});
+test("fixed list", () => {
+  const ns: number[] = [1];
+  for (const n of ns) expect(n).toBeTruthy();
+});`,
+		"direct.rs": `#[test]
+fn empty_array() {
+    let ns: [i32; 0] = [];
+    for n in ns { assert_eq!(n, 1); }
+}
+#[test]
+fn fixed_array() {
+    let ns: [i32; 1] = [1];
+    for n in ns { assert_eq!(n, 1); }
+}`,
 		"iter.test.ts": `describe("g", () => {
   const TARGETS = ["a", "b"] as const;
   test("captured map", () => {
@@ -348,13 +367,10 @@ func TestArgv(t *testing.T) {
 `,
 	}
 	stageFixture(t, nil, files)
-	want := []string{"TestArgv", "TestResolvedEmpty", "test_argv", "test_resolved_empty"}
+	want := []string{"TestArgv", "TestResolvedEmpty", "empty list", "empty_array", "test_argv", "test_resolved_empty"}
 	for _, workers := range []int{1, 6} {
-		r := scanCurrent(t, engine.Options{Rules: []string{"T621"}, Workers: workers})
-		requireUnsupportedSurfaces(t, r.Run.Unsupported, "ts", "rs")
-		if r.Run.Tests != 11 {
-			t.Fatalf("workers=%d: discovered %d tests, want 11", workers, r.Run.Tests)
-		}
+		r := scanCurrent(t, engine.Options{Rules: []string{"T621"}, Workers: workers, Diagnostics: true})
+		requireSingleChecks(t, r, map[string]int{"go": 5, "py": 6, "ts": 6, "rs": 4})
 		var got []string
 		for _, g := range r.Groups {
 			got = append(got, g.Test)
@@ -458,5 +474,60 @@ func TestEach(t *testing.T) {
 	slices.Sort(got)
 	if !slices.Equal(got, []string{"TestEach", "test_each"}) {
 		t.Fatalf("T309 on %v", got)
+	}
+}
+
+func TestSubstringLoopAnswers(t *testing.T) {
+	files := map[string]string{
+		"prod.py": "def sign(x) -> str:\n    return '-' if x < 0 else '+'",
+		"test_sign.py": `from prod import sign
+
+def test_sign():
+    for x in [-1, 1]:
+        assert sign(x) in "+-"
+
+def test_required():
+    for x in [-1, 1]:
+        mark = sign(x)
+        assert mark in "+-"
+        assert mark != "+-"
+
+def test_negated():
+    for x in [-1, 1]:
+        assert sign(x) not in "abc"
+`,
+		"sign.go": "package demo\nfunc sign(x int) string { if x < 0 { return \"-\" }; return \"+\" }",
+		"sign_test.go": `package demo
+import ("testing"; "github.com/stretchr/testify/assert")
+
+func TestSign(t *testing.T) {
+    for _, x := range []int{-1,1} { assert.Contains(t, "+-", sign(x)) }
+}
+func TestRequired(t *testing.T) {
+    for _, x := range []int{-1,1} {
+        mark := sign(x)
+        assert.Contains(t, "+-", mark)
+        assert.NotEqual(t, "+-", mark)
+    }
+}
+func TestNegated(t *testing.T) {
+    for _, x := range []int{-1,1} { assert.NotContains(t, "abc", sign(x)) }
+}
+`,
+	}
+	r := scanTempFiles(t, files, "T309")
+	if r.Run.Tests != 6 || len(r.Groups) != 2 {
+		t.Fatalf("got %d tests and %d groups", r.Run.Tests, len(r.Groups))
+	}
+	want := map[string]bool{"TestSign": true, "test_sign": true}
+	for _, g := range r.Groups {
+		if !want[g.Test] || len(g.Findings) != 1 {
+			t.Fatalf("unexpected findings for %s", g.Test)
+		}
+		w := g.Findings[0].Witness
+		if w == nil || w.Type != "text" || !w.Validated || w.Value != "+-" {
+			t.Errorf("%s: unexpected substring witness %+v", g.Test, w)
+		}
+		delete(want, g.Test)
 	}
 }

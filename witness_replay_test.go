@@ -23,15 +23,27 @@ type replayCase struct {
 func webReplayFixture(ext string) (map[string]string, []replayCase) {
 	path := "web_" + ext + "/shape.test." + ext
 	return map[string]string{
-			"web_" + ext + "/prod." + ext: "export function compute(x) { return \"ok\"; }\nexport function count(x) { return 3; }\n",
-			path: `import { compute, count } from "./prod";
+			"web_" + ext + "/prod." + ext: "export function compute(x) { return \"ok\"; }\nexport function count(x) { return 3; }\nexport function wide(x) { return 3n; }\n",
+			path: `import { compute, count, wide } from "./prod";
 test("wrapper class", () => { const r = compute(1); expect(r).toBeInstanceOf(String); });
 test("text type", () => { const r = compute(1); expect(typeof r).toBe("string"); });
+test("indexed text", () => { const r = compute(1); expect(typeof r).toBe("string"); r[0].length; });
+test("other text", () => { const r = compute(1); expect(typeof r).toBe("string"); const s = "ok"; s[0].length; });
+test("aliased tag", () => { const n = count(1); const tag = typeof n; expect(tag).toBe("number"); });
+test("overwritten tag", () => { const n = count(1); let tag = typeof n; tag = "number"; expect(tag).toBe("number"); });
+test("wide integer", () => { const n = wide(1); expect(typeof n).toBe("number"); });
+test("wide integer negative", () => { const n = wide(1); expect(typeof n).not.toBe("string"); });
 test("number type", () => { const n = count(1); expect(typeof n).toBe("number"); });
 test("unresolved", () => { const n = count(1); expect(typeof n).toBe("number"); verifyElsewhere(n); });
 `}, []replayCase{
 			{path: path, test: "wrapper class"},
 			{path: path, test: "text type", shown: []string{""}},
+			{path: path, test: "indexed text", withheld: true},
+			{path: path, test: "other text", shown: []string{""}},
+			{path: path, test: "aliased tag", shown: []string{"0"}},
+			{path: path, test: "overwritten tag"},
+			{path: path, test: "wide integer"},
+			{path: path, test: "wide integer negative"},
 			{path: path, test: "number type", shown: []string{"0"}},
 			{path: path, test: "unresolved"},
 		}
@@ -185,26 +197,6 @@ def test_producer_unknown():
     r = opaque(1)
     assert isinstance(r, int)
 `,
-		"php/src/Calc.php": `<?php
-class Calc {
-  public static function raw(int $x) { return $x / 2; }
-  public static function logged($x) { note(Level::class); return $x / 2; }
-  public static function first($x) { $n = $x[0]; return "ok"; }
-}
-`,
-		"php/tests/ShapeTest.php": `<?php
-use PHPUnit\Framework\TestCase;
-class ShapeTest extends TestCase {
-  public function testFloat() { $r = Calc::raw(1); $this->assertIsFloat($r); }
-  public function testProducerUnknown() { $r = Calc::logged(1); $this->assertIsFloat($r); }
-  public function testOwnUnknown() { $r = Calc::raw(1); $this->assertIsFloat($r); $n = Level::class; }
-  public function testProducerCalledOnResult() { $r = Calc::first("ok"); $this->assertIsString($r); Calc::first($r); }
-  public function testProducerCalledOnOther() { $r = Calc::first("ok"); $this->assertIsString($r); }
-  public function testInt() { $r = Calc::raw(1); $this->assertIsInt($r); }
-  public function testIntAndFloat() { $r = Calc::raw(1); $this->assertIsInt($r); $this->assertIsFloat($r); }
-  public function testUnresolved() { $r = Calc::raw(1); $this->assertIsFloat($r); verifyElsewhere($r); }
-}
-`,
 		"goshape/prod.go": "package goshape\n\nfunc items(x int) []string { return []string{\"a\", \"b\"} }\n\nfunc both(x int) ([]string, error) { return []string{\"a\"}, nil }\n",
 		"goshape/shape_test.go": `package goshape
 
@@ -241,7 +233,7 @@ func TestIndexUnresolved(t *testing.T) {
 }
 `,
 	}
-	const py, php, goTest = "py/test_shape.py", "php/tests/ShapeTest.php", "goshape/shape_test.go"
+	const py, goTest = "py/test_shape.py", "goshape/shape_test.go"
 	cases := []replayCase{
 		{path: py, test: "test_float", pairKind: "float"},
 		{path: py, test: "test_float_present", pairKind: "float"},
@@ -267,14 +259,6 @@ func TestIndexUnresolved(t *testing.T) {
 		{path: py, test: "test_unresolved_input"},
 		{path: py, test: "test_unresolved_receiver"},
 		{path: py, test: "test_producer_unknown"},
-		{path: php, test: "ShapeTest::testFloat", shown: []string{"0.5"}},
-		{path: php, test: "ShapeTest::testProducerUnknown", shown: []string{"0.5"}},
-		{path: php, test: "ShapeTest::testOwnUnknown", withheld: true},
-		{path: php, test: "ShapeTest::testProducerCalledOnResult", withheld: true},
-		{path: php, test: "ShapeTest::testProducerCalledOnOther", shown: []string{""}},
-		{path: php, test: "ShapeTest::testInt", shown: []string{"0"}},
-		{path: php, test: "ShapeTest::testIntAndFloat"},
-		{path: php, test: "ShapeTest::testUnresolved"},
 		{path: goTest, test: "TestIndex", withheld: true},
 		{path: goTest, test: "TestIndexOther", shown: []string{"[]"}},
 		{path: goTest, test: "TestSecondResult", shown: []string{"[]"}},
@@ -358,11 +342,8 @@ func TestWitnessSurvivesEveryOperationOnTheResult(t *testing.T) {
 	for _, d := range report.Diagnostics {
 		tests[d.Declaration.Path+"\x00"+d.Test] = d
 	}
-	requireUnsupportedSurfaces(t, report.Run.Unsupported, "js", "ts", "tsx", "php")
+	requireAnalyzedSurfaces(t, report.Run.Languages, "js", "ts", "tsx")
 	for _, tc := range cases {
-		if !strings.HasSuffix(tc.path, ".py") && !strings.HasSuffix(tc.path, ".go") {
-			continue
-		}
 		t.Run(tc.path+"/"+tc.test, func(t *testing.T) {
 			key := tc.path + "\x00" + tc.test
 			d, ok := tests[key]

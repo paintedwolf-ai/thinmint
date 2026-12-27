@@ -118,19 +118,9 @@ test('js spread array is always truthy', () => {
   assert.ok([...items]);
 });
 `
-	rbSrc := `require "minitest/autorun"
-
-class CollectionTruthTest < Minitest::Test
-  def test_ruby_splat_array_is_always_truthy
-    items = compute()
-    assert [*items]
-  end
-end
-`
 	dir := initIdentityRepo(t, map[string]string{
-		"test_collection_truth.py":      pySrc,
-		"collection_truth.test.ts":      jsSrc,
-		"test/collection_truth_test.rb": rbSrc,
+		"test_collection_truth.py": pySrc,
+		"collection_truth.test.ts": jsSrc,
 	})
 
 	orig, _ := os.Getwd()
@@ -144,10 +134,10 @@ end
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Run.Tests != 7 {
-		t.Fatalf("discovered %d tests, want 7", rep.Run.Tests)
+	if rep.Run.Tests != 8 {
+		t.Fatalf("discovered %d tests, want 8", rep.Run.Tests)
 	}
-	requireUnsupportedSurfaces(t, rep.Run.Unsupported, "ts", "rb")
+	requireAnalyzedSurfaces(t, rep.Run.Languages, "ts")
 
 	got := map[string]bool{}
 	for _, g := range rep.Groups {
@@ -162,6 +152,7 @@ end
 		"test_nonempty_list",
 		"test_concrete_with_splat",
 		"test_nonempty_tuple",
+		"js spread array is always truthy",
 	} {
 		if !got[pos] {
 			t.Errorf("positive %s did not report T405 (got=%v)", pos, got)
@@ -500,6 +491,48 @@ class TestCondition(Base):
 						t.Fatalf("expected evidence of truth alone, got %+v", f)
 					}
 				}
+			}
+		})
+	}
+}
+
+func TestCollectionTruthBySurface(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			files := map[string]string{
+				"truth.test." + ext: `import assert from 'node:assert'
+import { test } from 'vitest'
+test('empty', () => { assert.ok([]) })
+test('spread', () => { const items = compute(); assert.ok([...items]) })
+test('object', () => { assert.ok({}) })
+test('length', () => { const items = compute(); assert.ok([...items].length) })
+test('direct', () => { const items = compute(); assert.ok(items) })
+test('negative', () => { assert.ok(![]) })`,
+			}
+			stageFixture(t, nil, files)
+			r := scanCurrent(t, engine.Options{Rules: []string{"T405"}, Diagnostics: true, Workers: 1})
+			requireSingleChecks(t, r, map[string]int{ext: 6})
+			want := map[string]bool{"empty": true, "spread": true, "object": true}
+			for _, g := range r.Groups {
+				if !want[g.Test] || len(g.Findings) != 1 {
+					t.Errorf("%s: unexpected collection findings %v", g.Test, g.Findings)
+					continue
+				}
+				f := g.Findings[0]
+				if f.Witness == nil || f.Witness.Cause != "collection_literal" {
+					t.Errorf("%s: wrong collection evidence %+v", g.Test, f.Witness)
+				}
+				if g.Test == "spread" {
+					if !g.Incomplete || f.AdviceVariant != "" || f.Recommendation != "" {
+						t.Error("the opaque spread must leave advice open")
+					}
+				} else if g.Incomplete || f.AdviceVariant != "collection_literal" {
+					t.Errorf("%s: missing grounded collection advice", g.Test)
+				}
+				delete(want, g.Test)
+			}
+			if len(want) != 0 {
+				t.Errorf("missing collection claims %v", want)
 			}
 		})
 	}

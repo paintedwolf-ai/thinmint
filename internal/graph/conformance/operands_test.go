@@ -401,3 +401,29 @@ func TestShadowedBaseMethod(t *testing.T) {
 		t.Fatalf("shadowed base gives %q", stated(y))
 	}
 }
+
+func TestUnknownChaiSubject(t *testing.T) {
+	plan := *pairPlan(t)
+	// An object needle may be an element or a set of properties.
+	for _, tc := range []struct{ rule, call string }{
+		{"kind_contains", "assert.include(got, {a: 1})"},
+		{"kind_contains", "assert.deepInclude(got, {a: 1})"},
+		{"kind_excludes", "assert.notInclude(got, {a: 1})"},
+		{"kind_excludes", "assert.notDeepInclude(got, {a: 1})"},
+		{"kind_contains", "expect(got).to.include({a: 1})"},
+		{"kind_contains", "expect(got).to.includes({a: 1})"},
+		{"kind_contains", "expect(got).to.contain({a: 1})"},
+		{"kind_contains", "expect(got).to.contains({a: 1})"},
+	} {
+		src := `import {assert, expect} from "chai";
+test("x", () => {
+  const got = f(1);
+  ` + tc.call + `;
+});`
+		ex := &pairCase{Expect: []string{"unknown"}, files: map[string]string{"x.test.js": src}}
+		got, detail, _ := answer(plan, pair{Surface: "js", Rule: tc.rule}, ex)
+		if got != "unknown" {
+			t.Errorf("%s: got %s %s", tc.call, got, detail)
+		}
+	}
+}

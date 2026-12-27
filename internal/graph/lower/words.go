@@ -19,7 +19,7 @@ var built = map[string][]string{
 	// What a check states. compares has its own rule in states.
 	"kind": nil, "compares": nil, "each": nil, "never_accepts": nil,
 	"accepts_type": nil, "boxes": nil, // no rule replays a check of a type
-	"syntax": {"regex"}, "nulls": {"null"}, "combines": {"max"}, "view": {"size", "message"},
+	"syntax": {"regex"}, "nulls": {"null"}, "combines": {"max"}, "view": {"size", "message", "type_tag"},
 
 	"use": {"value", "must_fail", "must_not_fail", "holds_checks"}, "accepts": nil, "skip_when": nil,
 	"decorator": {"identity", "factory_identity"},
@@ -82,7 +82,9 @@ func lacks(s checks.Step) []string {
 		if s.Kind == frameworks.Interaction && describing(o) {
 			continue
 		}
-		if !slices.Contains(builtRoles, o.Role) || says(o.Row) {
+		bound := o.Role == frameworks.AsBound && len(s.Operands) == 1 &&
+			slices.Contains([]frameworks.Kind{frameworks.Lt, frameworks.Le, frameworks.Gt, frameworks.Ge}, s.Kind)
+		if !bound && !slices.Contains(builtRoles, o.Role) || says(o.Row) {
 			out = append(out, "operands")
 		}
 		if o.Matcher != nil && s.States == nil {
@@ -149,7 +151,7 @@ func keysOf(t reflect.Type, more ...string) []string {
 }
 
 // judged marks what the lowering does not follow in the steps of an expression.
-func judged(e checks.Expression) checks.Expression {
+func (w *state) judged(e checks.Expression) checks.Expression {
 	for i, s := range e.Steps {
 		if s.Row == nil {
 			s.Row, s.Unknown = &frameworks.CheckRow{Effect: "check"}, append(slices.Clone(s.Unknown), "effect")
@@ -162,7 +164,7 @@ func judged(e checks.Expression) checks.Expression {
 			e.Steps = slices.Clone(e.Steps)
 			s.Unknown, e.Steps[i].Unknown = nil, nil
 		}
-		if normalized, ok := literalPattern(s); ok {
+		if normalized, ok := w.normalizePattern(s); ok {
 			e.Steps = slices.Clone(e.Steps)
 			s, e.Steps[i] = normalized, normalized
 		}

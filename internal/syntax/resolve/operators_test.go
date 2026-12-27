@@ -41,8 +41,6 @@ func TestConstantOperators(t *testing.T) {
 		{"a.py", "x = 'a' + 1\n", "unknown"},
 		{"a.py", "x = 1 + 'a'\n", "unknown"},
 		{"a.py", "x = 'a' + missing\n", "unknown"},
-		{"a.php", "<?php $x = 'a' . 'b';", "ab"},
-		{"a.php", "<?php $x = 2 . 3;", "unknown"},
 	} {
 		p, n := constantExpression(t, tc.file, tc.source)
 		if got := shown(p.Constant(n)); got != tc.want {

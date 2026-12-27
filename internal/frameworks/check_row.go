@@ -13,10 +13,10 @@ type CheckRow struct {
 	Meaning
 
 	Subject  []Source  `doc:"subject"` // the first one present is used
-	View     string    `doc:"view" oneof:"message size type text status file"`
-	Use      string    `doc:"use" oneof:"value must_fail must_not_fail must_end must_have holds_checks"`
-	Has      string    `doc:"has" oneof:"output symbol change time result warning"` // for must_have
-	Gathers  bool      `doc:"gathers"`                                              // for holds_checks: a failed check does not end the block
+	View     string    `doc:"view" oneof:"message size type type_tag text status file"`
+	Use      string    `doc:"use" oneof:"value must_fail must_not_fail must_have holds_checks"`
+	Has      string    `doc:"has" oneof:"output change time result warning"` // for must_have
+	Gathers  bool      `doc:"gathers"`                                       // for holds_checks: a failed check does not end the block
 	Operands []Operand `doc:"operands"`
 
 	Failure   string `doc:"failure" oneof:"throw record end_function end_test end_process unknown"`
@@ -32,8 +32,7 @@ type CheckRow struct {
 	SkipWhen     string   `doc:"skip_when" oneof:"true false unknown"`
 	ResultType   string   `doc:"result_type"` // the full name of the type of what a call gives, which another table provides
 	Accepts      []string `doc:"accepts"`     // the failure types that protects handles
-	CallsBack    string   `doc:"calls_back" oneof:"once each when"`
-	Receiver     Receiver `doc:"receiver"` // whose members have bare names in the block
+	Receiver     Receiver `doc:"receiver"`    // whose members have bare names in the block
 	Constrains   string   `doc:"constrains" oneof:"count some none ended"`
 	Iterates     string   `doc:"iterates" oneof:"first shortest equal numbers"` // how the result goes through the arguments
 	Dispatches   bool     `doc:"dispatches"`                                    // an operand may supply user code
@@ -46,6 +45,12 @@ type CheckRow struct {
 
 	Takes   *Takes             `doc:"takes"`   // for one of several alternatives
 	Options []Option[CheckRow] `doc:"options"` // what other arguments change
+}
+
+// ReturnsMembership distinguishes a Boolean lookup from an assertion that
+// can fail or return a matcher object instead of returning the answer.
+func (r *CheckRow) ReturnsMembership() bool {
+	return (r.Kind == Contains || r.Kind == Excludes) && r.Effect == "comparison" && r.Returns == "passed"
 }
 
 // Meaning is what a check states of its subject.
@@ -157,7 +162,8 @@ func (r *CheckRow) kindFaults() []fault {
 	return []fault{
 		{r.Effect == "check" && r.Kind == "" && r.Use == "" && r.Constrains == "" && !r.has(AsMatcher), "a check needs a kind, a use, a matcher or what it constrains"},
 		{r.isNot("check", "comparison") && r.Kind != "", "only a check or a comparison has a kind"},
-		{r.Compares != nil && !slices.Contains(compared, r.Kind), "compares belongs to a kind that matches values"},
+		{slices.Contains(r.Compares, "same_value") && (r.Kind != Identity || len(r.Compares) != 1), "same_value belongs alone on identity"},
+		{r.Compares != nil && !slices.Contains(compared, r.Kind) && !slices.Contains(r.Compares, "same_value"), "compares belongs to a kind that matches values"},
 		{r.Effect == "comparison" && r.Kind == "", "a comparison needs a kind"},
 		{slices.Contains(r.Compares, "partial") && r.Kind != Superset, "compares: partial belongs to kind: superset"},
 		{count(r.Compares, "loose", "identical", "own", "method") > 1, "loose, identical, own and method exclude each other"},
@@ -194,7 +200,7 @@ func (r *CheckRow) subjectFaults() []fault {
 		{r.has(AsMatcher) && r.isNot("check", "comparison", "step", "double", "wildcard"), "nothing asks a matcher here"},
 		{r.has(AsKey) && r.isNot("check", "comparison"), "only a check compares a key"},
 		{r.has(AsHandler) && r.isNot("protects"), "a handler belongs to effect: protects"},
-		{r.has(AsCondition) && r.SkipWhen == "" && r.CallsBack != "when", "nothing asks the condition"},
+		{r.has(AsCondition) && r.SkipWhen == "", "nothing asks the condition"},
 	}
 }
 
@@ -209,7 +215,7 @@ func (r *CheckRow) chainFaults() []fault {
 		{r.Effect == "comparison" && r.Returns != "passed" && r.Returns != "difference", "a comparison returns passed or difference"},
 		{r.Effect != "comparison" && r.Returns == "difference", "only a comparison returns a difference"},
 		{r.Returns == "holder" && r.Yields == "", "returns: holder needs yields"},
-		{r.Returns == "result" && !slices.Contains([]string{"must_not_fail", "must_end", "must_have", "holds_checks"}, r.Use), "returns: result belongs to a check that runs its subject"},
+		{r.Returns == "result" && !slices.Contains([]string{"must_not_fail", "must_have", "holds_checks"}, r.Use), "returns: result belongs to a check that runs its subject"},
 		{r.Members != "" && r.Yields == "" && r.Gives == "", "members needs yields or gives"},
 		{r.Gives != "" && r.isNot("double", "scoped_state"), "gives belongs to what replaces a value for a while"},
 		{r.Returns == "record" && r.isNot("step"), "only a step returns the record of a double"},
@@ -237,7 +243,6 @@ func (r *CheckRow) effectFaults() []fault {
 		{r.Accepts != nil && r.isNot("protects"), "accepts belongs to effect: protects"},
 		{r.SkipWhen != "" && r.isNot("skip"), "skip_when belongs to effect: skip"},
 		{(r.SkipWhen == "true" || r.SkipWhen == "false") && !r.has(AsCondition), "skip_when: true and false need a condition"},
-		{r.CallsBack == "when" && !r.has(AsCondition), "calls_back: when needs a condition"},
 		{r.has(AsResult) && r.Sets == "", "a result needs sets"},
 		{r.has(AsMember) && r.isNot("double"), "only what makes a double sets its members"},
 		{r.Others != "" && (r.isNot("double", "step") || r.Replaces != nil), "others belongs to a double that is a value, or to a step on it"},

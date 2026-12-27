@@ -27,12 +27,10 @@ rules:
   risk: The predicate consults the collection that supplies every checked example. Removing an entry can remove its test input too.
   advice: Derive cases independently and include an input that must be rejected.
   examples:
-  - name: rs_match
+  # Neither production ownership in a loose file nor the array method is proved.
+  - name: rs_own_unknown
     surface: rs
-    expect: match
-    span: items.rs:6
-    witness_type: "paired_slice"
-    witness_value: "selected(key)"
+    expect: unknown
     files:
       items.rs: |
         const IDS: [i32; 2] = [2, 3];
@@ -57,9 +55,9 @@ rules:
             }
             assert!(!selected(99));
         }
-  - name: rs_control
+  - name: rs_other_unknown
     surface: rs
-    expect: clear
+    expect: unknown
     files:
       items.rs: |
         const IDS: [i32; 2] = [2, 3];
@@ -84,12 +82,10 @@ rules:
                 assert!(selected(key));
             }
         }
-  - name: ts_match
+  # SameValue lies outside check.affirmative. Truthiness reaches the unresolved includes call.
+  - name: ts_own_identity_control
     surface: ts
-    expect: match
-    span: example.test.ts:4
-    witness_type: "paired_slice"
-    witness_value: "expect(member(x)).toBe(true)"
+    expect: clear
     files:
       registry.ts: |
         export const ids = ["x", "y"];
@@ -101,7 +97,21 @@ rules:
             expect(member(x)).toBe(true);
           }
         });
-  - name: ts_control
+  - name: ts_own_lookup_unknown
+    surface: ts
+    expect: unknown
+    files:
+      registry.ts: |
+        export const ids = ["x", "y"];
+        export function member(key: string) { return ids.includes(key); }
+      example.test.ts: |
+        import { ids as keys, member } from "./registry";
+        test("own", () => {
+          for (const x of keys) {
+            expect(member(x)).toBeTruthy();
+          }
+        });
+  - name: ts_other_identity_control
     surface: ts
     expect: clear
     files:
@@ -116,12 +126,24 @@ rules:
             expect(member(x)).toBe(true);
           }
         });
-  - name: js_match
+  - name: ts_other_lookup_unknown
+    surface: ts
+    expect: unknown
+    files:
+      registry.ts: |
+        export const ids = ["x", "y"];
+        export const others = ["x", "y"];
+        export function member(key: string) { return ids.includes(key); }
+      example.test.ts: |
+        import { others, member } from "./registry";
+        test("other", () => {
+          for (const x of others) {
+            expect(member(x)).toBeTruthy();
+          }
+        });
+  - name: js_own_identity_control
     surface: js
-    expect: match
-    span: example.test.js:4
-    witness_type: "paired_slice"
-    witness_value: "expect(member(x)).toBe(true)"
+    expect: clear
     files:
       registry.js: |
         export const ids = ["x", "y"];
@@ -133,7 +155,21 @@ rules:
             expect(member(x)).toBe(true);
           }
         });
-  - name: js_control
+  - name: js_own_lookup_unknown
+    surface: js
+    expect: unknown
+    files:
+      registry.js: |
+        export const ids = ["x", "y"];
+        export function member(key) { return ids.includes(key); }
+      example.test.js: |
+        import { ids as keys, member } from "./registry.js";
+        test("own", () => {
+          for (const x of keys) {
+            expect(member(x)).toBeTruthy();
+          }
+        });
+  - name: js_other_identity_control
     surface: js
     expect: clear
     files:
@@ -148,12 +184,24 @@ rules:
             expect(member(x)).toBe(true);
           }
         });
-  - name: tsx_match
+  - name: js_other_lookup_unknown
+    surface: js
+    expect: unknown
+    files:
+      registry.js: |
+        export const ids = ["x", "y"];
+        export const others = ["x", "y"];
+        export function member(key) { return ids.includes(key); }
+      example.test.js: |
+        import { others, member } from "./registry.js";
+        test("other", () => {
+          for (const x of others) {
+            expect(member(x)).toBeTruthy();
+          }
+        });
+  - name: tsx_own_identity_control
     surface: tsx
-    expect: match
-    span: example.test.tsx:4
-    witness_type: "paired_slice"
-    witness_value: "expect(member(x)).toBe(true)"
+    expect: clear
     files:
       registry.ts: |
         export const ids = ["x", "y"];
@@ -165,7 +213,21 @@ rules:
             expect(member(x)).toBe(true);
           }
         });
-  - name: tsx_control
+  - name: tsx_own_lookup_unknown
+    surface: tsx
+    expect: unknown
+    files:
+      registry.ts: |
+        export const ids = ["x", "y"];
+        export function member(key: string) { return ids.includes(key); }
+      example.test.tsx: |
+        import { ids as keys, member } from "./registry";
+        test("own", () => {
+          for (const x of keys) {
+            expect(member(x)).toBeTruthy();
+          }
+        });
+  - name: tsx_other_identity_control
     surface: tsx
     expect: clear
     files:
@@ -178,6 +240,21 @@ rules:
         test("other", () => {
           for (const x of others) {
             expect(member(x)).toBe(true);
+          }
+        });
+  - name: tsx_other_lookup_unknown
+    surface: tsx
+    expect: unknown
+    files:
+      registry.ts: |
+        export const ids = ["x", "y"];
+        export const others = ["x", "y"];
+        export function member(key: string) { return ids.includes(key); }
+      example.test.tsx: |
+        import { others, member } from "./registry";
+        test("other", () => {
+          for (const x of others) {
+            expect(member(x)).toBeTruthy();
           }
         });
   - name: py_match
@@ -352,7 +429,7 @@ rules:
     as: item
     where:
       all:
-      - call: [check.positive, item]
+      - fact: [check_operator, item, contains]
       - fact: [collection, item.subject]
       - not:
           call: [test.reached, test, item.subject]
@@ -366,7 +443,7 @@ rules:
           from: test.loops
           as: cycle
           where:
-            call: [loop.own_member, cycle, item]
+            call: [loop.supplies_element, cycle, item]
   witness: paired_slice
   risk: The collection supplies both the element and its membership check. Missing entries never reach this assertion.
   advice: Compare with independently derived expected members.
@@ -493,102 +570,6 @@ rules:
             expect(expected).toContain(key);
           }
         });
-  - name: rb_match
-    surface: rb
-    expect: match
-    span: items_spec.rb:5
-    witness_type: "paired_slice"
-    witness_value: "expect(source).to include(key)"
-    files:
-      items_spec.rb: |
-        RSpec.describe 'items' do
-          it 'checks' do
-            source = [2, 3]
-            for key in source
-              expect(source).to include(key)
-            end
-          end
-        end
-  - name: rb_control
-    surface: rb
-    expect: clear
-    files:
-      items_spec.rb: |
-        RSpec.describe 'items' do
-          it 'checks' do
-            source = [2, 3]
-            expected = [2, 3]
-            for key in source
-              expect(expected).to include(key)
-            end
-          end
-        end
-  - name: java_match
-    surface: java
-    expect: match
-    span: ItemsTest.java:7
-    witness_type: "paired_slice"
-    witness_value: "assertThat(source).contains(key)"
-    files:
-      ItemsTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.assertj.core.api.Assertions.*;
-        class ItemsTest {
-          @Test void items() {
-            int[] source = {2, 3};
-            for (int key : source) {
-              assertThat(source).contains(key);
-            }
-          }
-        }
-  - name: java_control
-    surface: java
-    expect: clear
-    files:
-      ItemsTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.assertj.core.api.Assertions.*;
-        class ItemsTest {
-          @Test void items() {
-            int[] source = {2, 3};
-            int[] expected = {2, 3};
-            for (int key : source) {
-              assertThat(expected).contains(key);
-            }
-          }
-        }
-  - name: cs_match
-    surface: cs
-    expect: match
-    span: ItemsTests.cs:6
-    witness_type: "paired_slice"
-    witness_value: "Assert.Contains(key, source)"
-    files:
-      ItemsTests.cs: |
-        using Xunit;
-        public class ItemsTests {
-          [Fact] public void Items() {
-            int[] source = { 2, 3 };
-            foreach (var key in source) {
-              Assert.Contains(key, source);
-            }
-          }
-        }
-  - name: cs_control
-    surface: cs
-    expect: clear
-    files:
-      ItemsTests.cs: |
-        using Xunit;
-        public class ItemsTests {
-          [Fact] public void Items() {
-            int[] source = { 2, 3 };
-            int[] expected = { 2, 3 };
-            foreach (var key in source) {
-              Assert.Contains(key, expected);
-            }
-          }
-        }
   - name: go_match
     surface: go
     expect: match
@@ -656,76 +637,10 @@ rules:
                 assert.Contains(t, source, 2)
             }
         }
-  - name: php_match
-    surface: php
-    expect: match
-    span: ItemsTest.php:7
-    witness_type: "paired_slice"
-    witness_value: "$this->assertContains($key, $source)"
-    files:
-      ItemsTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        class ItemsTest extends TestCase {
-          public function testItems(): void {
-            $source = [2, 3];
-            foreach ($source as $key) {
-              $this->assertContains($key, $source);
-            }
-          }
-        }
-  - name: php_control
-    surface: php
-    expect: clear
-    files:
-      ItemsTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        class ItemsTest extends TestCase {
-          public function testItems(): void {
-            $source = [2, 3];
-            $expected = [2, 3];
-            foreach ($source as $key) {
-              $this->assertContains($key, $expected);
-            }
-          }
-        }
-  - name: cpp_match
-    surface: cpp
-    expect: match
-    span: items_test.cpp:6
-    witness_type: "paired_slice"
-    witness_value: "EXPECT_THAT(source, testing::Contains(key))"
-    files:
-      items_test.cpp: |
-        #include <gtest/gtest.h>
-        #include <gmock/gmock.h>
-        TEST(Items, Self) {
-          auto source = {2, 3};
-          for (int key : source) {
-            EXPECT_THAT(source, testing::Contains(key));
-          }
-        }
-  - name: cpp_control
-    surface: cpp
-    expect: clear
-    files:
-      items_test.cpp: |
-        #include <gtest/gtest.h>
-        #include <gmock/gmock.h>
-        TEST(Items, Expected) {
-          auto source = {2, 3};
-          auto expected = {2, 3};
-          for (int key : source) {
-            EXPECT_THAT(expected, testing::Contains(key));
-          }
-        }
-  - name: rs_match
+  # The array method with a borrowed item lacks a proved membership check.
+  - name: rs_own_unknown
     surface: rs
-    expect: match
-    span: items_test.rs:5
-    witness_type: "paired_slice"
-    witness_value: "source.contains(key)"
+    expect: unknown
     files:
       items_test.rs: |
         #[test]
@@ -735,9 +650,9 @@ rules:
                 assert!(source.contains(key));
             }
         }
-  - name: rs_control
+  - name: rs_other_unknown
     surface: rs
-    expect: clear
+    expect: unknown
     files:
       items_test.rs: |
         #[test]
