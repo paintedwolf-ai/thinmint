@@ -466,26 +466,31 @@ func checkFieldInput(t *testing.T, a *arena, g *graph.Test, producer string, wan
 	t.Fatalf("missing producer %s", producer)
 }
 
-func TestPartConstraintNeedsIndependentOperand(t *testing.T) {
+func TestPartConstraintNeedsIndependentSizeCheck(t *testing.T) {
 	for _, tc := range []struct {
-		limit string
+		check string
 		want  query.Truth
-	}{{"2", query.True}, {"cart.total", query.False}} {
-		a, g := traceTest(t, "test_cart.py", "def test_cart():\n cart=load()\n assert len(cart.items)=="+tc.limit+"\n")
+	}{
+		{"len(cart.items)==2", query.True},
+		{"len(cart.items)==cart.total", query.False},
+		{"cart.items==2", query.False},
+		{"cart.items==cart.total", query.False},
+	} {
+		a, g := traceTest(t, "test_cart.py", "def test_cart():\n cart=load()\n assert "+tc.check+"\n")
 		i := slices.IndexFunc(g.Operations, func(op *graph.Operation) bool { return op.Name == "load" })
 		if i < 0 {
-			t.Fatalf("%s: missing load operation", tc.limit)
+			t.Fatalf("%s: missing load operation", tc.check)
 		}
 		links := a.wrap(g.Operations[i]).Fields["observations"].([]*node)
 		if len(links) != 1 {
-			t.Fatalf("%s: %d links", tc.limit, len(links))
+			t.Fatalf("%s: %d links", tc.check, len(links))
 		}
 		link := links[0]
 		if a.fact("direct_observation", []any{link}) != query.False || a.fact("establishes", []any{link, "projection"}) != query.True {
-			t.Errorf("%s did not preserve the projection", tc.limit)
+			t.Errorf("%s did not preserve the projection", tc.check)
 		}
 		if got := a.fact("constraint_kind", []any{link, "cardinality"}); got != tc.want {
-			t.Errorf("%s: cardinality %v, want %v", tc.limit, got, tc.want)
+			t.Errorf("%s: cardinality %v, want %v", tc.check, got, tc.want)
 		}
 	}
 }
