@@ -195,7 +195,7 @@ if !assert.True(t, 1 == 1 && sideEffect() == 2) {
 	// turn the non-unknown failing path unsuccessful while a passing sibling stays successful.
 	w.failedOn(&f, of)
 	w.failedOn(&f, of)
-	h := histories{both: map[*event]told{}}
+	h := histories{}
 	failedPath := h.facts(f.paths[0])
 	if failedPath.Unknown {
 		t.Fatal("ambiguous join: expected non-unknown path so failure exit itself decides IsSuccessful")
