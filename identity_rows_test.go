@@ -416,3 +416,55 @@ it.each([[1],[1]])('reads', x => {
 		})
 	}
 }
+
+func TestOpenRowAcknowledgements(t *testing.T) {
+	const original = `{title:"a",items:[]string{prefix+"x"}}`
+	const replacement = `{title:"a",items:[]string{prefix+"j"}}`
+	const literal = `{title:"a",items:[]string{"y"}}`
+	files := func(rows string) map[string]string {
+		return map[string]string{"cases_test.go": fmt.Sprintf(collectionRowTest, `[]struct{title string;items []string}{`+rows+"}")}
+	}
+	repo := newIdentityRepo(t, files(original))
+	prior := findingIDs(repo.scan(engine.Options{}), "GCONST")
+	if len(prior) != 1 {
+		t.Fatalf("initial findings %v", prior)
+	}
+	acks := acknowledge(prior)
+	for _, tc := range []struct {
+		name, rows string
+		count      int
+		matches    bool
+	}{
+		{"singleton", replacement, 1, true},
+		{"mixed", literal + "," + replacement, 2, true},
+		{"two computed", strings.Replace(literal, `"y"`, `prefix+"y"`, 1) + "," + replacement, 2, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo.replace(files(tc.rows))
+			plain := repo.scan(engine.Options{})
+			want := findingIDs(plain, "GCONST")
+			if len(want) != tc.count || slices.Contains(want, prior[0]) != tc.matches || plain.Run.AckWarning != "" {
+				t.Fatalf("unexpected row identities %v after %v", want, prior)
+			}
+			full := repo.scan(engine.Options{Acknowledgements: acks})
+			if got := findingIDs(full, "GCONST"); !slices.Equal(got, want) || len(full.GateFindings(false)) != len(want) || len(full.Acknowledged) != 0 {
+				t.Fatalf("full findings %v, gates %v, acknowledgements %v", got, full.GateFindings(false), full.Acknowledged)
+			}
+			warning := full.Run.AckWarning
+			if strings.Contains(warning, prior[0]) != tc.matches || slices.Contains(full.Run.Warnings, warning) != tc.matches || (len(full.StaleAcknowledgements) == 0) != tc.matches {
+				t.Fatalf("warnings %v, stale %v", full.Run.Warnings, full.StaleAcknowledgements)
+			}
+			changed := repo.scan(engine.Options{Base: "HEAD", Acknowledgements: acks, BaseAcknowledgements: acks})
+			if got := findingIDs(changed, "GCONST"); !slices.Equal(got, want) || len(changed.GateFindings(true)) != 0 || len(changed.Acknowledged)+len(changed.StaleAcknowledgements)+len(changed.AddedAcknowledgements) != 0 || changed.Run.AckWarning != warning {
+				t.Fatalf("changed findings %v, gates %v, warnings %v", got, changed.GateFindings(true), changed.Run.Warnings)
+			}
+			for _, g := range changed.Groups {
+				for _, f := range g.Findings {
+					if !f.BaseUnknown {
+						t.Errorf("computed row %s received a base verdict", f.ID)
+					}
+				}
+			}
+		})
+	}
+}
