@@ -26,11 +26,14 @@ func (q *naming) outsideWrites(home syntax.Node, name string) []*decl {
 }
 
 // Rewritten reports whether a function of the project may give a variable that
-// lies outside every function another value, or a pointer to it is taken. An
-// object that nothing identifies may be the module of the variable.
+// lies outside every function another value, including through mutable shared
+// storage or a pointer to the variable.
+// An object that nothing identifies may be the module of the variable.
 func (p *Program) Rewritten(b Binding) bool {
 	q := p.query()
-	if slices.ContainsFunc(q.declarations(b), func(d *decl) bool { return d.elsewhere() || q.addressed(d) }) {
+	if slices.ContainsFunc(q.declarations(b), func(d *decl) bool {
+		return d.from.Has(syntax.IsSharedVar) || d.elsewhere() || q.addressed(d)
+	}) {
 		return true
 	}
 	return slices.ContainsFunc(q.members[b.Name], func(w *decl) bool {

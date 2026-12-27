@@ -144,3 +144,26 @@ fn sample() {
 		}
 	}
 }
+
+func TestExpansionMayWriteSharedStorage(t *testing.T) {
+	g := branchTest(t, "rs", "tests/case.rs", `static LIMIT: i32 = 8;
+static mut COUNT: i32 = 0;
+#[test]
+fn sample() {
+    unsafe {
+        assert_eq!(COUNT, 0);
+        assert_eq!(LIMIT, 8);
+        foreign!(COUNT);
+        assert_eq!(COUNT, 0);
+        assert_eq!(LIMIT, 8);
+    }
+}`)
+	if len(g.Checks) != 4 {
+		t.Fatalf("checks %d, reasons %v", len(g.Checks), g.Reasons)
+	}
+	for i, c := range g.Checks {
+		if len(c.Operands) == 0 || c.Operands[0].Unknown != (i == 2) {
+			t.Errorf("check on line %d lost the distinction between mutable and immutable storage", c.Line)
+		}
+	}
+}
