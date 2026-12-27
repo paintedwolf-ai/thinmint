@@ -113,7 +113,7 @@ func (r *Report) withhold(g *Group, rule string, gap replayGap) {
 	}
 	g.because(reason, causeUnevaluatedUse)
 	r.Run.Unknowns.Causes[causeUnevaluatedUse]++
-	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s", g.Declaration.Path, g.Declaration.Line, reason))
+	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s", DisplayPath(g.Declaration.Path), g.Declaration.Line, reason))
 }
 
 const causeUnevaluatedUse = "unevaluated use of the observed result"

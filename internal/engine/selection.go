@@ -48,10 +48,6 @@ func DisplayPath(path string) string {
 	return quoted
 }
 
-func (u Unanalyzed) String() string {
-	return DisplayPath(u.Path) + ": not analyzed: " + u.Reason
-}
-
 func sortedSet(items []string) []string {
 	out := append([]string{}, items...)
 	slices.Sort(out)
@@ -91,7 +87,11 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) error {
 		}
 		if n := len(excluded); n > 0 {
 			slices.Sort(excluded)
-			run.SelectionNotices.Exclusion = fmt.Sprintf("files with fewer tests discovered and no longer matched by runner file settings: %d (%s)", n, strings.Join(excluded[:min(n, 3)], ", "))
+			excluded = excluded[:min(n, 3)]
+			for i, path := range excluded {
+				excluded[i] = DisplayPath(path)
+			}
+			run.SelectionNotices.Exclusion = fmt.Sprintf("files with fewer tests discovered and no longer matched by runner file settings: %d (%s)", n, strings.Join(excluded, ", "))
 			run.Warnings = append(run.Warnings, run.SelectionNotices.Exclusion)
 		}
 	}
@@ -107,9 +107,6 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) error {
 		default:
 			run.PossibleTests = append(run.PossibleTests, u)
 		}
-	}
-	for _, u := range run.UnanalyzedPaths {
-		run.Warnings = append(run.Warnings, u.String())
 	}
 	if n := len(run.PossibleTests); n > 0 {
 		var first []string
@@ -232,14 +229,6 @@ func (r *Run) recordErrors(current, old *snapshot) {
 	}
 	add(current, "")
 	add(old, inBase)
-	for _, e := range r.Errors {
-		r.Warnings = append(r.Warnings, e.ScannerError())
-	}
-}
-
-// ScannerError words the entry as a failure of thinmint.
-func (u Unanalyzed) ScannerError() string {
-	return DisplayPath(u.Path) + ": scanner error: " + u.Reason
 }
 
 // missing reports a name that neither the index nor the work tree knows.
