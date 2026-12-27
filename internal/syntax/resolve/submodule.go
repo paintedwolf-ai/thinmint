@@ -35,7 +35,7 @@ func (q *importing) attribute(f *file, name string, id Identity, at syntax.Node)
 	if inner.Outcome != Definite || own == nil {
 		return id
 	}
-	given := own.of(f, name)
+	given := own.names[name]
 	if len(given) == 0 {
 		got := q.supplied(f, own.wilds, name, anySpace, syntax.Node{})
 		if !got.ok && len(got.open) == 0 {

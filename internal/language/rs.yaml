@@ -19,10 +19,9 @@ rules:
   import.path: {by: module, suffixes: [.rs, /mod.rs], stated: path}
   import.binds: last
   import.conflict: {value: error, function: error, type: error, macro: error}
-  import.calls: {}
+  import.calls: []
   import.anchors: {root: crate, self: self, parent: super}
   import.exports: {}
-  import.fallback: []
   import.implicit:
     ambient:
       - std::marker::Copy
@@ -136,7 +135,6 @@ rules:
       - std::write
       - std::writeln
   member.self: {names: [self], type: [Self], passes: ["std::boxed::Box", "std::rc::Rc", "std::sync::Arc", "std::cell::Ref", "std::cell::RefMut", "std::sync::MutexGuard", "std::sync::RwLockReadGuard", "std::sync::RwLockWriteGuard", "std::mem::ManuallyDrop", "std::sync::LazyLock", "std::cell::LazyCell", "std::pin::Pin"]}
-  member.open: "yes"
   member.dynamic: [deref]
   member.setters: []
   member.names: {}
@@ -147,14 +145,9 @@ rules:
   member.promotes: none
   member.keys: "no"
   member.static: shared
-  member.calls: {}
-  member.rebinds: []
   name.path: {separator: "::"}
-  name.calls: "no"
-  name.case: []
   name.replaces: "no"
   name.assigned: "no"
-  name.suffix: ""
   element.host: none
   pattern.name: constant
   construct.by: {by: [literal, call]}

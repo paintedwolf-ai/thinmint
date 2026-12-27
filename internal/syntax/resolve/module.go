@@ -359,7 +359,7 @@ func (q *importing) inModule(n syntax.Node, name string, r role, at syntax.Node)
 func (q *importing) moduleHas(f *file, n syntax.Node, name string, r role, at syntax.Node) Identity {
 	own := f.scopeOf(n)
 	var ds []*decl
-	for _, d := range own.of(f, name) {
+	for _, d := range own.names[name] {
 		if f.holds(d, r) && d.from != at {
 			ds = append(ds, d)
 		}
@@ -406,7 +406,7 @@ func (p *Program) hides(module syntax.Node, name string, from syntax.Node) bool 
 	if f.rules.ImportPath.By != language.Module || module.Kind() != syntax.Module && module.Attr(syntax.AttrForm) != "namespace" {
 		return false
 	}
-	ds := f.scopeOf(module).of(f, name)
+	ds := f.scopeOf(module).names[name]
 	if len(ds) == 0 || !all(ds, func(d *decl) bool {
 		switch d.kind {
 		case imported:

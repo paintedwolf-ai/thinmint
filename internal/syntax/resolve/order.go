@@ -113,12 +113,8 @@ func listCalls(root syntax.Node, rules *language.Rules) callList {
 			in = n
 		case syntax.Call:
 			name := lastName(n.One(syntax.PartCallee))
-			if rules.MemberCalls[name] == "" && rules.ImportCalls[name] == "" {
+			if !slices.Contains(rules.ImportCalls, name) {
 				out[in] = append(out[in], call{span.Start, span.End})
-			}
-		case syntax.Name, syntax.Member:
-			if rules.NameCalls == language.Yes && (n.Kind() == syntax.Member || n.Parent().Kind() != syntax.Call && !capital(n.Name()) && rules.MemberCalls[n.Name()] == "") {
-				out[in] = append(out[in], call{span.Start, span.Start + 1})
 			}
 		}
 		for _, c := range n.Children() {
@@ -257,7 +253,7 @@ func (f *file) final(n syntax.Node, name string, r role) sight {
 		return sight{}
 	}
 	var ds []*decl
-	for _, d := range own.of(f, name) {
+	for _, d := range own.names[name] {
 		if f.holds(d, r) {
 			ds = append(ds, d)
 		}

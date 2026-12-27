@@ -25,18 +25,15 @@ type Program struct {
 	files   map[string]*file
 	order   []*file // by path
 
-	top      *space              // what files declare under their packages and namespaces
 	byDir    map[string][]*space // the modules that directories make
 	extends  map[string][]*added // additions to other types, by the last part of the type's name
 	globals  map[string][]*decl  // variables of the whole program
 	members  map[string][]*decl  // assignments to members, by the member's name
 	modules  *modules
 	packages map[string]string // the names of packages outside the tree, by path
-	refined  map[string]bool   // members that some file changes for those that ask for it
 
 	answers sync.Map // ask, visit or Binding to a stored answer
 	lines   sync.Map // line to []step
-	loads   sync.Map // *file to map[*file]arrival
 	uses    sync.Map // spelled, passesOf or heldIn to remembered
 	touches sync.Map // syntax.Node to Touch
 	words   func() words
@@ -73,7 +70,7 @@ func (p *Program) Failed() map[string]string { return maps.Clone(p.failed) }
 func linked(trees []*syntax.Tree, support map[string][]byte, names Names, unread []string) (p *Program, why string) {
 	p = &Program{
 		names: names, files: map[string]*file{}, order: make([]*file, len(trees)),
-		byDir: map[string][]*space{}, extends: map[string][]*added{}, globals: map[string][]*decl{}, members: map[string][]*decl{}, refined: map[string]bool{},
+		byDir: map[string][]*space{}, extends: map[string][]*added{}, globals: map[string][]*decl{}, members: map[string][]*decl{},
 	}
 	failed := make([]string, len(trees))
 	parallel(len(trees), func(i int) {
@@ -138,7 +135,6 @@ func parallel(n int, do func(int)) {
 
 // link joins what the files say separately.
 func (p *Program) link() {
-	p.top = &space{}
 	for _, f := range p.order {
 		p.linking = f.path
 		for _, d := range f.added {
@@ -150,12 +146,6 @@ func (p *Program) link() {
 		}
 		for name, ds := range f.members {
 			p.members[name] = append(p.members[name], ds...)
-		}
-		for _, name := range f.refined {
-			p.refined[name] = true
-		}
-		if f.shares() {
-			p.top.within(f.packageName()).declare(f, f.root)
 		}
 		if f.rules.ImportPath.By == language.Directory {
 			s := p.folder(f)

@@ -150,9 +150,6 @@ func (q *query) bare(f *file, n syntax.Node) Identity {
 		}
 		return Identity{Outcome: Definite, Decl: class, from: current}
 	}
-	if f.reopens() && slices.Contains(f.rules.MemberSelf.Base, n.Name()) {
-		return q.above(f, n)
-	}
 	if n.Attr(syntax.AttrSpace) == "keyword" {
 		if q.names != nil && q.names.Ambient(f.tree.Surface().Name, n.Name()) {
 			return Identity{Outcome: External, Members: []string{n.Name()}, style: f.style(), Binding: Binding{Name: n.Name()}}
@@ -172,9 +169,6 @@ func (q *query) bare(f *file, n syntax.Node) Identity {
 		return id
 	}
 	a := asking{file: f, name: n.Name(), at: n, role: f.role(n)}
-	if f.reopens() {
-		return q.open(a)
-	}
 	id, ok := q.lookup(a)
 	if !ok && a.role != anySpace {
 		a.role = anySpace

@@ -43,13 +43,10 @@ const (
 	File       Choice = "file"
 	Package    Choice = "package"
 	Module     Choice = "module"
-	Loaded     Choice = "loaded"
 	Type       Choice = "type"
 	Macro      Choice = "macro"
 	Instance   Choice = "instance"
 	Relative   Choice = "relative"
-	Root       Choice = "root"
-	Include    Choice = "include"
 	Directory  Choice = "directory"
 	Last       Choice = "last"
 	First      Choice = "first"
@@ -59,17 +56,13 @@ const (
 	Overloads  Choice = "overloads"
 	Yes        Choice = "yes"
 	No         Choice = "no"
-	Declared   Choice = "declared"
-	Any        Choice = "any"
 	Embedded   Choice = "embedded"
 	Lower      Choice = "lower"
-	Class      Choice = "class"
 	Method     Choice = "method"
 	Binds      Choice = "binds"
 	Constant   Choice = "constant"
 	Keyword    Choice = "keyword"
 	Call       Choice = "call"
-	Member     Choice = "member"
 	Literal    Choice = "literal"
 	Decl       Choice = "declaration"
 	Value      Choice = "value"
@@ -90,18 +83,6 @@ const (
 	Throw      Choice = "throw"
 	Shared     Choice = "shared"
 	Apart      Choice = "apart"
-	After      Choice = "after"
-	Before     Choice = "before"
-	Reader     Choice = "reader"
-	Writer     Choice = "writer"
-	Accessor   Choice = "accessor"
-	Alias      Choice = "alias"
-	Removes    Choice = "removes"
-	Hides      Choice = "hides"
-	Both       Choice = "both"
-	Refines    Choice = "refines"
-	Uses       Choice = "uses"
-	Keeps      Choice = "keeps"
 	Abort      Choice = "abort"
 )
 
@@ -122,7 +103,7 @@ type ScopeRules struct {
 	ScopeNested     Choice   `doc:"scope.nested,required" oneof:"shares reads none"`
 	ScopeHoists     Hoists   `doc:"scope.hoists,required"`
 	ScopeMembers    Choice   `doc:"scope.members,required" oneof:"bare qualified"`
-	ScopeFiles      Choice   `doc:"scope.files,required" oneof:"file package module loaded"`
+	ScopeFiles      Choice   `doc:"scope.files,required" oneof:"file package"`
 	ScopeSpaces     []Choice `doc:"scope.spaces,required" oneof:"function method type macro instance"`
 	ScopeImplicit   []string `doc:"scope.implicit,required"`                           // the names a lambda without parameters supplies
 	ScopeDefaults   Choice   `doc:"scope.defaults,required" oneof:"around inside"`     // where the default and the type of a parameter are read
@@ -161,17 +142,14 @@ type ImportRules struct {
 	ImportConflict ImportConflict `doc:"import.conflict,required"`
 	ImportImplicit Implicit       `doc:"import.implicit,required"`
 
-	ImportCalls   map[string]Choice `doc:"import.calls,required" oneof:"relative root"` // functions that load a file, and how each reads its path
-	ImportAnchors Anchors           `doc:"import.anchors,required"`
-	ImportExports Exports           `doc:"import.exports,required"`
-
-	ImportFallback []Choice `doc:"import.fallback,required" oneof:"function constant"` // the spaces whose names can also come from the root
+	ImportCalls   []string `doc:"import.calls,required"` // functions that load a file by a relative path
+	ImportAnchors Anchors  `doc:"import.anchors,required"`
+	ImportExports Exports  `doc:"import.exports,required"`
 }
 
 // NameRules say what a name or a member refers to.
 type NameRules struct {
 	MemberSelf       Self     `doc:"member.self,required"`
-	MemberOpen       Choice   `doc:"member.open,required" oneof:"yes no"`
 	MemberDynamic    []string `doc:"member.dynamic,required"`
 	MemberWriteHooks []string `doc:"member.write_hooks"`
 	MemberSetters    []string `doc:"member.setters,required"`
@@ -179,21 +157,15 @@ type NameRules struct {
 	MemberEnter      string   `doc:"member.enter,required"`   // the member whose result a resource binds, if it is not the resource itself
 	MemberExit       string   `doc:"member.exit,required"`    // the member that closes a resource and may keep a failure from leaving its block
 	MemberPrivate    string   `doc:"member.private,required"` // what a name starts with that only its own class can use
-	MemberAccessor   Choice   `doc:"member.accessor,required" oneof:"none declared any"`
+	MemberAccessor   Choice   `doc:"member.accessor,required" oneof:"none declared"`
 	MemberPromotes   Choice   `doc:"member.promotes,required" oneof:"none embedded"`
 	MemberKeys       Choice   `doc:"member.keys,required" oneof:"yes no"` // whether the text keys of a map name its members
 	MemberStatic     Choice   `doc:"member.static,required" oneof:"shared apart"`
-	// MemberCalls has the functions that change the members of the class around the call.
-	MemberCalls   map[string]Choice `doc:"member.calls,required" oneof:"after before class reader writer accessor alias removes hides both refines uses keeps"`
-	MemberRebinds []string          `doc:"member.rebinds,required"` // functions that run a block on another object
 
 	NamePath     NamePath `doc:"name.path,required"`
-	NameCalls    Choice   `doc:"name.calls,required" oneof:"yes no"`
-	NameCase     []Choice `doc:"name.case,required" oneof:"function class method"` // the spaces that ignore case
-	NameReplaces Choice   `doc:"name.replaces,required" oneof:"yes no"`            // whether an annotation can put something else in place of what it marks
-	NameAssigned Choice   `doc:"name.assigned,required" oneof:"yes no"`            // whether an assignment to the name of a declared function or type can put something else in its place
-	NameSuffix   string   `doc:"name.suffix,required"`                             // empty when annotations have none
-	ElementHost  Choice   `doc:"element.host,required" oneof:"lower none"`         // which element names never refer to a local
+	NameReplaces Choice   `doc:"name.replaces,required" oneof:"yes no"`    // whether an annotation can put something else in place of what it marks
+	NameAssigned Choice   `doc:"name.assigned,required" oneof:"yes no"`    // whether an assignment to the name of a declared function or type can put something else in its place
+	ElementHost  Choice   `doc:"element.host,required" oneof:"lower none"` // which element names never refer to a local
 	PatternName  Choice   `doc:"pattern.name,required" oneof:"binds constant"`
 }
 
@@ -225,7 +197,7 @@ type RunRules struct {
 
 // ImportPath says how an import path names a file.
 type ImportPath struct {
-	By         Choice              `doc:"by,required" oneof:"relative package declared directory root include module"`
+	By         Choice              `doc:"by,required" oneof:"relative package directory module"`
 	Suffixes   []string            `doc:"suffixes"`   // tried in order after the path
 	Replaces   map[string][]string `doc:"replaces"`   // what a written suffix may stand for, tried in order
 	Bundled    []string            `doc:"bundled"`    // directories that hold copies of other packages by their paths
@@ -287,7 +259,6 @@ type Exports struct {
 // NamePath says how a full name is written.
 type NamePath struct {
 	Separator string `doc:"separator,required"`
-	Root      string `doc:"root"` // what the full name of a declaration starts with
 }
 
 // Names says what gives all the names of something as a map, through which they
@@ -315,8 +286,7 @@ type Self struct {
 
 // Construct says how an instance is made.
 type Construct struct {
-	By          []Choice `doc:"by,required" oneof:"keyword call member literal declaration"`
-	Member      string   `doc:"member"`      // the member that makes one, such as new
+	By          []Choice `doc:"by,required" oneof:"keyword call literal"`
 	Functions   []string `doc:"functions"`   // functions that give an object of the type they get, such as builtin.new
 	Constructor string   `doc:"constructor"` // the declaration that runs, such as initialize
 	Allocator   string   `doc:"allocator"`   // a declaration that can give another object, such as __new__

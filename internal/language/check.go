@@ -29,7 +29,6 @@ func (s *Surface) check(n *docload.Node) error {
 		err  error
 	}{
 		{"import.implicit", s.Rules.ImportImplicit.check(s.Rules.NamePath)},
-		{"construct.by", s.Rules.Construct.check()},
 		{"failure.types", s.Rules.FailureTypes.check()},
 	} {
 		if c.err != nil {
@@ -63,20 +62,10 @@ func unique(n *docload.Node) error {
 }
 
 func (i Implicit) check(path NamePath) error {
-	if path.Root != "" {
-		return nil // the name of a declaration does not hold its module
-	}
 	for _, name := range i.Ambient {
 		if len(i.Modules) != 1 && !strings.Contains(name, path.Separator) {
 			return fmt.Errorf("%s does not say which module supplies it", name)
 		}
-	}
-	return nil
-}
-
-func (c Construct) check() error {
-	if slices.Contains(c.By, Member) != (c.Member != "") {
-		return fmt.Errorf("member in by and the name of the member need each other")
 	}
 	return nil
 }

@@ -314,7 +314,7 @@ func (f *file) split(n syntax.Node) []string {
 	case syntax.Literal:
 		text := n.Literal().Value
 		switch f.rules.ImportPath.By {
-		case language.Package, language.Declared, language.Module:
+		case language.Package, language.Module:
 			return f.splitName(text)
 		}
 		return strings.FieldsFunc(text, func(r rune) bool { return r == '/' })

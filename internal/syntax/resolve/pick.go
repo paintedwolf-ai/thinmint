@@ -29,7 +29,7 @@ func (q *naming) pick(ds []*decl, a asking) Identity {
 		return q.declared(f, ds[len(ds)-1])
 	case all(ds, values):
 		return q.variable(f, ds, a.at)
-	case all(ds, func(d *decl) bool { return d.kind == class && f.open(d.node) }):
+	case all(ds, func(d *decl) bool { return d.kind == class && d.node.Attr(syntax.AttrForm) == "namespace" }):
 		return q.declared(f, ds[0])
 	}
 	if f.rules.ImportConflict.Function == language.Overloads {
@@ -182,10 +182,6 @@ func (q *naming) declared(f *file, d *decl) Identity {
 		return id
 	case removal:
 		return Identity{Reason: removed, Binding: own.Binding}
-	case alias:
-		return q.reopening.renamed(f, d)
-	case reworks:
-		return Identity{Reason: remade, Binding: own.Binding}
 	case function:
 		if len(q.assignments(f, d)) > 0 {
 			return Identity{Reason: reworked, Binding: own.Binding, Candidates: []syntax.Node{d.node}}
@@ -379,7 +375,7 @@ func (q *naming) nameOf(v syntax.Node) (Identity, bool) {
 		return Identity{Outcome: Definite, Decl: v}, true
 	case syntax.Name, syntax.Member:
 		id := q.identity(v)
-		return id, id.names() && !gives(q.fileOf(v), v, id)
+		return id, id.names()
 	case syntax.Call:
 		return q.importing.loaded(q.fileOf(v), v)
 	case syntax.Binding:

@@ -11,7 +11,7 @@ func TestAlsoPreservesOrderDedupAndImmutableInputs(t *testing.T) {
 	a := Assumption{Reason: PathNamesPackage, Name: "a"}
 	b := Assumption{Reason: DirectorySearched, Name: "b"}
 	c := Assumption{Reason: CodeRan, Name: "c"}
-	d := Assumption{Reason: TypeLacks, Name: "d"}
+	d := Assumption{Reason: HolderLacks, Name: "d"}
 
 	// Spare capacity in caller slice must not be mutated by also (small path).
 	backing := make([]Assumption, 2, 8)
@@ -95,7 +95,7 @@ func TestAssumptionsOrderTruncateAndAside(t *testing.T) {
 	if !slices.Equal(suffix, []Assumption{extra}) || q.relied.Len() != before {
 		t.Fatalf("Truncate returned %v, len %d", suffix, q.relied.Len())
 	}
-	other := Assumption{Reason: TypeLacks, Name: "other"}
+	other := Assumption{Reason: HolderLacks, Name: "other"}
 	q.relied.Add(other)
 	if suffix[0] != extra {
 		t.Fatalf("appending after Truncate aliased returned suffix")
@@ -106,7 +106,7 @@ func TestAssumptionsOrderTruncateAndAside(t *testing.T) {
 	}
 
 	// aside isolates inner notes from outer relied.
-	inner := Assumption{Reason: FileLoaded, Name: "inner"}
+	inner := Assumption{Reason: CodeRan, Name: "inner"}
 	beforeAside := q.relied.Len()
 	aside(&q, func() int {
 		q.relied.Add(inner)
