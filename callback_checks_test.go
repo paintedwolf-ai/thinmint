@@ -320,7 +320,7 @@ func TestIndirectCallback(t *testing.T) {
 	} {
 		t.Run(tc.body, func(t *testing.T) {
 			g := lowerForExits(t, "test_items.py", map[string]string{
-				"prod.py":       "import vendor\ndef keep(cb): vendor.track(cb)\n",
+				"prod.py": "import vendor\ndef keep(cb): vendor.track(cb)\n",
 				"test_items.py": "from prod import keep\nimport vendor\nclass Rules:\n    def verify(self,item): assert item!=0\n" +
 					"def test_job():\n    obj=Rules()\n    " + tc.body + "\n",
 			})
