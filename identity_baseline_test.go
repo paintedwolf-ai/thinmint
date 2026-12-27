@@ -969,3 +969,59 @@ func TestOccupiedDestinations(t *testing.T) {
 		})
 	}
 }
+
+func TestCopyOriginIndependentOfSelection(t *testing.T) {
+	const goTest = `package p
+import ("testing";"github.com/stretchr/testify/assert")
+func TestX(t *testing.T) { assert.True(t,true) }
+`
+	const (
+		imports = "import {it,expect} from 'vitest';\n"
+		first   = "it('reads',()=>{expect(true).toStrictEqual(true)});\n"
+		second  = "it('reads',()=>{expect(false).toStrictEqual(false)});\n"
+		edit    = "it('reads',()=>{expect(3).toStrictEqual(3)});\n"
+		other   = "it('reads',()=>{expect(4).toStrictEqual(4)});\n"
+		table   = "it.each([[1]])('reads',()=>{expect(true).toStrictEqual(true)});\n"
+	)
+	writes := func(body string) string { return strings.Replace(body, "reads", "writes", 1) }
+	for _, tc := range []struct{ name, file, old, current, copy, change string }{
+		{"Go copy", "x_test.go", goTest, goTest, goTest, "added"},
+		{"Go move", "x_test.go", goTest, "", goTest, "moved"},
+		{"both changed", "x.test.ts", imports + first + second, imports + edit + other, imports + second, "ambiguous"},
+		{"surviving bodies", "x.test.ts", imports + first + second, imports + second + first, imports + second, "added"},
+		{"one body", "x.test.ts", imports + first + second, imports + first + other, imports + second, "ambiguous"},
+		{"distinct", "x.test.ts", imports + writes(first) + second, imports + writes(edit) + other, imports + second, "added"},
+		{"table replaces sibling", "x.test.ts", imports + first + second, imports + first + table, imports + second, "ambiguous"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, b := "a/"+tc.file, "b/"+tc.file
+			repo := newIdentityRepo(t, map[string]string{a: tc.old})
+			after := map[string]string{b: tc.copy}
+			if tc.current != "" {
+				after[a] = tc.current
+			}
+			repo.replace(after)
+			repo.checkOrigin(b, tc.change)
+			for _, direct := range []bool{false, true} {
+				r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+				var changes []string
+				for _, g := range r.Groups {
+					if g.Declaration.Path == b {
+						changes = append(changes, g.Change)
+					}
+				}
+				var want []string
+				if !direct || tc.change == "added" {
+					want = []string{tc.change}
+				}
+				gate := false
+				for _, f := range r.GateFindings(true) {
+					gate = gate || f.Span.Path == b
+				}
+				if !slices.Equal(changes, want) || gate != (tc.change == "added") || warned(r, b) != (tc.change == "ambiguous") {
+					t.Errorf("direct=%t %s changes %v, gate=%t, warnings=%v", direct, b, changes, gate, r.Run.Warnings)
+				}
+			}
+		})
+	}
+}

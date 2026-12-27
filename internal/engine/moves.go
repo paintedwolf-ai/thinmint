@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
@@ -150,12 +151,31 @@ func priorCandidates(old, current *snapshot, moves fileMoves, failed map[string]
 			}
 			continue
 		}
-		old.code[path].Unaccounted(current.code[dest], key.digest == current.files[dest], func(name string, container []string) {
-			out.families.add(key.surface+"\x00"+familyKey(name, container), path)
+		// A parent does not prove that its children ran, nor a table
+		// that all its rows survived. Only match ordinary registrations.
+		before := old.code[path].Registrations
+		if len(before) == 0 {
+			continue
+		}
+		fixed := key.digest == current.files[dest]
+		retained := matchDeclarations(current.code[dest].Registrations, before, fixed, func(t *lifecycle.Test, body bool) candidateKey {
+			if t.Parent != nil || t.Provisional || t.RowsUnknown || len(t.Rows) > 0 {
+				return candidateKey{open: true}
+			}
+			if body {
+				return byBody(t.Name, t.SourceHash())
+			}
+			return declaration(t.Name, t.Container(), t.Declaration.Span(), fixed)
+		})
+		for _, t := range before {
+			if retained[t] != nil {
+				continue
+			}
+			out.families.add(key.surface+"\x00"+familyKey(t.FullName(), t.Container()), path)
 			if key.digest != "" {
 				out.content.add(key.digest, path)
 			}
-		})
+		}
 	}
 	slices.Sort(removed)
 	for _, path := range removed {
