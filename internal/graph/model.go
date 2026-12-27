@@ -535,6 +535,8 @@ type Path struct {
 	// MayCatch marks a path that also stands for paths with the same checks on
 	// which a call failed and a handler took the failure.
 	MayCatch bool
+	// SettlementOpen marks an unresolved result observed by the runner.
+	SettlementOpen bool
 	// GuardIncomplete distinguishes a missing guard from a path with no
 	// open decision. A merged history can lose the single controlling value.
 	GuardIncomplete bool
