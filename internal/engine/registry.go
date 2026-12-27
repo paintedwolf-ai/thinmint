@@ -103,8 +103,8 @@ func Registry() query.Registry {
 	add(FactClassDerivable, "independently_constrains observes_effect", "Check", "Operation")
 
 	// Constraint observation facts.
-	add(FactClassPrimitive, "establishes", "ConstraintObservation", "ObservationKind")
-	add(FactClassPrimitive, "direct_observation weak_part", "ConstraintObservation")
+	add(FactClassPrimitive, "establishes constraint_kind", "ConstraintObservation", "ObservationKind")
+	add(FactClassPrimitive, "direct_observation", "ConstraintObservation")
 
 	// Value & Slice facts.
 	add(FactClassPrimitive, "true_literal size collection null_literal", "Value")
@@ -246,7 +246,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("true_literal", qValue, "Value is the boolean literal true.", "the value is marked unknown")
 	doc("returned_expression", qValue, "Value matches the expression returned by the operation's summarized body.", "the summary or scalar expression is incomplete, unmodeled or mixes incompatible numeric categories in arithmetic")
 	doc("direct_observation", qValue, "Constraint observation inspects the operation's result directly rather than a derived field.", "never")
-	doc("weak_part", qValue, "Constraint observation says only presence, type or size of a part of the operation's result.", "never")
+	doc("constraint_kind", qValue, "Names the direct constraint or an independent shape constraint on a part, without validating an alternative.", "the observation is uncertain or a constructor tag needs a variant-specific value")
 
 	// What effects or mocks do
 	doc("production", qEffect, "Operation calls production (non-test, non-helper) code.", "target identity is unresolved")

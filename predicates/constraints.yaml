@@ -1,5 +1,13 @@
 schema: thinmint.rules/v1
 predicates:
+- name: observation.weak
+  params: [{link: ConstraintObservation}]
+  where:
+    any:
+    - fact: [constraint_kind, link, presence]
+    - fact: [constraint_kind, link, type]
+    - fact: [constraint_kind, link, cardinality]
+
 - name: observation.strongest_weak
   params: [{op: Operation}]
   where:
@@ -9,18 +17,9 @@ predicates:
         from: op.observations
         as: link
         where:
-          any:
-          - fact: [direct_observation, link]
-          - fact: [weak_part, link]
+          call: [observation.weak, link]
     - every:
         from: op.observations
         as: link
         where:
-          any:
-          - fact: [weak_part, link]
-          - all:
-            - fact: [direct_observation, link]
-            - any:
-              - fact: [establishes, link, presence]
-              - fact: [establishes, link, type]
-              - fact: [establishes, link, cardinality]
+          call: [observation.weak, link]
