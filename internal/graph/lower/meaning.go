@@ -114,7 +114,7 @@ func (r *reading) passed(n syntax.Node, s checks.Step) *graph.Value {
 
 func (w *knowledge) listBound(subject *graph.Value, operands []*graph.Value) bool {
 	of := graph.SizeOf(subject)
-	return of != nil && knownList(of) && len(operands) == 1 && operands[0].Kind == "number" && w.comparable(subject, operands[0])
+	return of != nil && knownList(of) && len(operands) == 1 && operands[0].DefaultNumber && w.comparable(subject, operands[0])
 }
 
 // states writes the meaning of a step into a check, or its opposite.
@@ -133,7 +133,7 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 	if negated {
 		c.Variant = "negated"
 	}
-	// A size and a numeric literal give a plain bound without assuming
+	// A size and a default numeric literal give a plain bound without assuming
 	// that arbitrary numbers have a total order.
 	if len(s.Operands) == 1 && s.Operands[0].Role == frameworks.AsBound && !w.listBound(subject, operands) {
 		c.Kind = "condition"
