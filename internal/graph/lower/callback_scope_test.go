@@ -164,6 +164,8 @@ func TestCallbackArgumentOrder(t *testing.T) {
 		{"earlier exit", "assert.EventuallyWithT(handle(), build(), 10, 1)", false},
 		{"deferred later", "defer assert.EventuallyWithT(t, build(), stop(), 1)", true},
 		{"deferred earlier", "defer assert.EventuallyWithT(handle(), build(), 10, 1)", false},
+		{"receiver", "assert.New(handle()).EventuallyWithT(build(), 10, 1)", false},
+		{"deferred receiver", "defer assert.New(handle()).EventuallyWithT(build(), 10, 1)", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tests := lowerSource(t, map[string]string{
@@ -239,5 +241,84 @@ test('attempt', async () => {
 				}
 			})
 		}
+	}
+}
+
+func TestCallbackOptionEvaluation(t *testing.T) {
+	for _, tc := range []struct {
+		name, call     string
+		built, started bool
+	}{
+		{"first projected", "vi.waitFor(attempt, {timeout:build(), interval:stop()})", true, false},
+		{"last projected", "vi.waitFor(attempt, {interval:stop(), timeout:build()})", false, false},
+		{"unclaimed first", "waitFor(attempt, {other:stop(), interval:build()})", false, false},
+		{"chain", "page(attempt).toPass({timeout:build(), intervals:stop()})", true, false},
+		{"chain reversed", "page(attempt).toPass({intervals:stop(), timeout:build()})", false, false},
+		{"completed", "vi.waitFor(attempt, {interval:1, timeout:build()})", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tests := lowerSource(t, map[string]string{"options.test.ts": `import {test, expect, vi} from "vitest"
+import {waitFor} from "@testing-library/dom"
+import {expect as page} from "@playwright/test"
+test("options", async () => {
+ const build = () => { expect(1).toStrictEqual(1); return 100 }
+ const stop = () => { throw 3 }
+ const attempt = () => { expect(2).toStrictEqual(2) }
+ await ` + tc.call + `
+})`})
+			if len(tests) != 1 {
+				t.Fatalf("want one test, got %d", len(tests))
+			}
+			g := tests[0]
+			seen := map[int]int{}
+			for _, c := range g.Checks {
+				if onPath(g, c) {
+					seen[c.Span.Line]++
+				}
+			}
+			if (seen[5] == 1) != tc.built || seen[5] > 1 || (seen[7] == 1) != tc.started || seen[7] > 1 || (seen[8] == 1) != tc.started || seen[8] > 1 {
+				t.Errorf("on-path checks by line %v, want build %t, attempt and wrapper %t", seen, tc.built, tc.started)
+			}
+		})
+	}
+}
+
+func TestCallbackAttemptExit(t *testing.T) {
+	for _, tc := range []struct {
+		action string
+		direct bool
+	}{
+		{"attempt()", true},
+		{"vi.waitFor(attempt)", false},
+		{"await vi.waitFor(attempt)", false},
+	} {
+		t.Run(tc.action, func(t *testing.T) {
+			tests := lowerSource(t, map[string]string{"exit.test.js": `import {test, expect, vi} from "vitest"
+test("scope",async ()=>{
+ const attempt = () => {
+   try { throw 2 } catch { expect(true).toBe(true) }
+   throw 3
+ }
+ try { ` + tc.action + ` } catch { expect(3).toBe(3) }
+})`})
+			if len(tests) != 1 {
+				t.Fatalf("want one test, got %d", len(tests))
+			}
+			g := tests[0]
+			inner, outer, possible := false, false, false
+			for _, p := range g.Paths {
+				for _, x := range p.Exits {
+					if !x.Caught || x.Handler == nil {
+						continue
+					}
+					inner = inner || x.Span.Line == 4 && !x.Implicit
+					outer = outer || x.Span.Line == 5 && !x.Implicit
+					possible = possible || x.Span.Line == 7 && x.Implicit
+				}
+			}
+			if !inner || outer != tc.direct || !tc.direct && !possible {
+				t.Errorf("caught inside %t, caller got explicit throw %t, possible wrapper exit %t", inner, outer, possible)
+			}
+		})
 	}
 }

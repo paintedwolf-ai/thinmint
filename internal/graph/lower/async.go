@@ -89,7 +89,7 @@ func (c call) eager(fn *closure, s *summary) *graph.Value {
 		} else {
 			*rejected = failure{unknown: true}
 		}
-		l.flow = c.catchWith(*l, yes, caught{pending: true})
+		l.flow = c.catchWith(*l, yes, caught{contained: true})
 		return true
 	})
 	v := c.derived(c.at, "pending", result)

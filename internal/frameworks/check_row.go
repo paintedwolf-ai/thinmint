@@ -182,6 +182,27 @@ func (r *CheckRow) kindFaults() []fault {
 	}
 }
 
+// Open callbacks evaluate ordinary call arguments. A matcher, a block or
+// a description of a call would require a different evaluation boundary.
+func (r *CheckRow) callbackInputs() bool {
+	for _, s := range r.Subject {
+		if s.From != "argument" && s.From != "receiver" {
+			return false
+		}
+	}
+	for _, o := range r.Operands {
+		if o.Pattern || !slices.Contains([]Role{AsLimit, AsMessage, AsHandle}, o.Role) {
+			return false
+		}
+		for _, s := range o.At {
+			if !slices.Contains([]string{"argument", "rest", "labeled", "value", "receiver"}, s.From) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func (r *CheckRow) subjectFaults() []fault {
 	return []fault{
 		{r.View != "" && r.isNot("check", "comparison", "step"), "only a check, a comparison or a step has a view"},
@@ -189,7 +210,8 @@ func (r *CheckRow) subjectFaults() []fault {
 		{(r.Has != "") != (r.Use == "must_have"), "use: must_have needs has, and nothing else takes it"},
 		{slices.ContainsFunc(r.Subject, func(s Source) bool { return s.From == "rest" && s.Several }) && r.Use != "holds_checks", "several functions belong to use: holds_checks"},
 		{r.Each && r.isNot("check", "comparison", "step"), "only a check, a comparison or a step looks at each element"},
-		{r.OpenCompletion && r.Use != "holds_checks", "open_completion belongs to use: holds_checks"},
+		{r.OpenCompletion && (r.Use != "holds_checks" || r.Effect != "check"), "open_completion belongs to a check with use: holds_checks"},
+		{r.OpenCompletion && !r.callbackInputs(), "open_completion needs a callable subject and ordinary limit, handle or message operands"},
 		{r.NeverAccepts != nil && r.Use != "must_fail", "never_accepts belongs to use: must_fail"},
 		{r.has(AsMatcher) && r.isNot("check", "comparison", "step", "double", "wildcard"), "nothing asks a matcher here"},
 		{r.has(AsKey) && r.isNot("check", "comparison"), "only a check compares a key"},
