@@ -62,7 +62,7 @@ func (s *Scan) testCode(n syntax.Node) (is, known bool) {
 		return u.Missing.Outcome == resolve.Unknown && !onlyInTests(u.Declaration)
 	})
 	// No registration settled the role of a possible runner helper.
-	return false, !f.selected && !open && (module || len(t.Losses()) == 0)
+	return false, !f.selected && !open && (module || !t.HasLoss())
 }
 
 func within(n, outer syntax.Node) bool {

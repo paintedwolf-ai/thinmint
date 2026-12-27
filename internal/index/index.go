@@ -128,7 +128,7 @@ func (x *Index) Losses(path string) int {
 	if t == nil {
 		return 0
 	}
-	return len(t.Losses())
+	return t.LossCount()
 }
 
 // Revision answers from the files that an index had when it was opened.
@@ -360,12 +360,12 @@ func (r *Revision) Code(path string, selected bool) Code {
 	is, known := r.scan.TestCode(t.Root())
 	convention, excluded := r.scan.FileConvention(t)
 	code := Code{Convention: convention, Excluded: excluded, Discovered: discovered, OpenSites: openSites, Why: openWhy}
-	if len(t.Losses()) == 0 {
+	if !t.HasLoss() {
 		code.Registrations = tests
 	}
 	// A possible helper file can have no candidate declarations. Discovery
 	// is complete even though calls into it have uncertain production status.
-	if known || discovered > 0 || len(t.Losses()) == 0 {
+	if known || discovered > 0 || !t.HasLoss() {
 		code.Tests = is || discovered > 0
 		code.Known = openWhy == ""
 	} else if openWhy == "" {
