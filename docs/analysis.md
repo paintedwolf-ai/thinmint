@@ -117,7 +117,7 @@ With `--changed`, thinmint warns when all configurable filename patterns exclude
 
 A deleted file can hide a matching declaration if the source was unreadable, parsing lost information or the scanner failed. A test at a new path on that surface then stays ambiguous unless an exact file move establishes its origin. This can affect a genuinely unrelated addition. Ordinary scans still show local findings. A tracked symbolic link has no readable digest. Thinmint never follows the link.
 
-Identical bytes on a different surface can make a new file ambiguous when a deleted source held tests or could have held them. A possible registration on intact input alone does not make unrelated paths ambiguous. A surviving source or a unique move within one surface with the same settled registrations accounts for the original, so a separate copy can still count as new.
+An exact file match supplies candidates. Any unpaired test at a new path still needs a search of the other possible origins. Identical bytes on a different surface can make a new file ambiguous when a deleted source held tests or could have held them. A possible registration on intact input alone does not make unrelated paths ambiguous. A surviving source or a unique move within one surface with the same settled registrations accounts for the original, so a separate copy can still count as new.
 
 [Parse loss](diagnostics.md) on either side prevents pairing. Simple line shifts and edits confined to siblings usually drop out. Nested tests can share setup, and editing a nested test can change its enclosing declaration. Added or ambiguous tests cannot establish weakening. Deleted tests have no current declaration.
 
