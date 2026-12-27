@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
 
@@ -464,7 +465,7 @@ func TestRunnerExclusionNotice(t *testing.T) {
 		}
 		out, _ := scan("json")
 		r := decodeGateReport(t, out)
-		if r.Run.Tests != 1 || len(r.Run.Warnings) != tc.notices || (tc.notices == 1 && (!strings.Contains(r.Run.Warnings[0], engine.DisplayPath(hidden)) || !strings.Contains(r.Run.Warnings[0], engine.DisplayPath(literal)))) {
+		if r.Run.Tests != 1 || len(r.Run.Warnings) != tc.notices || (tc.notices == 1 && (!strings.Contains(r.Run.Warnings[0], display.Path(hidden)) || !strings.Contains(r.Run.Warnings[0], display.Path(literal)))) {
 			t.Fatalf("%+v: unexpected selection %+v", tc, r.Run)
 		}
 		for _, format := range []string{"text", "markdown"} {

@@ -7,9 +7,9 @@ import (
 	"os"
 	"path"
 	"slices"
-	"strconv"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
@@ -36,16 +36,6 @@ type SelectionNotices struct {
 type Unanalyzed struct {
 	Path   string `json:"path"`
 	Reason string `json:"reason"`
-}
-
-// DisplayPath keeps ordinary paths readable. If Go must escape any byte, retain the
-// quotes too, so a literal escape sequence cannot resemble a control.
-func DisplayPath(path string) string {
-	quoted := strconv.Quote(path)
-	if quoted[1:len(quoted)-1] == path {
-		return path
-	}
-	return quoted
 }
 
 func sortedSet(items []string) []string {
@@ -89,7 +79,7 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) error {
 			slices.Sort(excluded)
 			excluded = excluded[:min(n, 3)]
 			for i, path := range excluded {
-				excluded[i] = DisplayPath(path)
+				excluded[i] = display.Path(path)
 			}
 			run.SelectionNotices.Exclusion = fmt.Sprintf("files with fewer tests discovered and no longer matched by runner file settings: %d (%s)", n, strings.Join(excluded, ", "))
 			run.Warnings = append(run.Warnings, run.SelectionNotices.Exclusion)
@@ -111,7 +101,7 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) error {
 	if n := len(run.PossibleTests); n > 0 {
 		var first []string
 		for _, u := range run.PossibleTests[:min(n, 3)] {
-			first = append(first, DisplayPath(u.Path)+" ("+u.Reason+")")
+			first = append(first, display.Path(u.Path)+" ("+u.Reason+")")
 		}
 		run.Warnings = append(run.Warnings, fmt.Sprintf("%d files may hold tests that were not recognized: %s", n, strings.Join(first, "; ")))
 	}
@@ -309,7 +299,7 @@ func (s *selection) reason(root checkout, name string) (string, error) {
 		return "", err
 	}
 	if untracked != "" {
-		return untracked + " may hold tests and is not tracked by Git", nil
+		return display.Path(untracked) + " may hold tests and is not tracked by Git", nil
 	}
 	if directory && !c.source {
 		return "no supported source in the selection", nil
@@ -338,7 +328,7 @@ func scannerFailure(failed map[string]error) error {
 		return nil
 	}
 	path := slices.Min(slices.Collect(maps.Keys(failed)))
-	return fmt.Errorf("scanner error: %w", failed[path])
+	return fmt.Errorf("%s: scanner error: %w", display.Path(path), failed[path])
 }
 
 // A missing working file can still be read from the index. Ordinary read

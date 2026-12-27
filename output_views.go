@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
@@ -313,7 +314,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 				rec = f.Rule.Advice
 			}
 			fmt.Fprintf(w, "- **%s** %s (%s): %s\n  To acknowledge, add %s with a `reason` to your `--acknowledged` file.\n",
-				mdCode(f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", engine.DisplayPath(f.Span.Path), f.Span.Line)), mdEscape(f.Rule.Claim), mdEscape(rec), mdCode("id: "+f.ID))
+				mdCode(f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", display.Path(f.Span.Path), f.Span.Line)), mdEscape(f.Rule.Claim), mdEscape(rec), mdCode("id: "+f.ID))
 		}
 	}
 
@@ -341,7 +342,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 				}
 				rule, evidence, advice := mdFinding(row.f, row.g.Incomplete)
 				fmt.Fprintf(w, "| %s | %s | %s | %s | %s | %s |\n",
-					claim, rule, mdCode(fmt.Sprintf("%s:%d", engine.DisplayPath(row.f.Span.Path), row.f.Span.Line)), mdCode(row.g.Test), evidence, advice)
+					claim, rule, mdCode(fmt.Sprintf("%s:%d", display.Path(row.f.Span.Path), row.f.Span.Line)), mdCode(row.g.Test), evidence, advice)
 			}
 		}
 		var current, existing, ambiguous []row
@@ -382,7 +383,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 		fmt.Fprintln(w)
 		for _, res := range r.Resolved {
 			fmt.Fprintf(w, "- %s (%s) %s %s: %s\n",
-				mdCode(res.RuleID), mdEscape(res.Claim), mdCode(fmt.Sprintf("%s:%d", engine.DisplayPath(res.Span.Path), res.Span.Line)), mdCode(res.Test), mdEscape(res.Title))
+				mdCode(res.RuleID), mdEscape(res.Claim), mdCode(fmt.Sprintf("%s:%d", display.Path(res.Span.Path), res.Span.Line)), mdCode(res.Test), mdEscape(res.Title))
 		}
 	}
 
@@ -395,7 +396,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 			if len(u.Reasons) > 0 {
 				reasons = strings.Join(u.Reasons, ", ")
 			}
-			fmt.Fprintf(w, "- %s %s: %s\n", mdCode(fmt.Sprintf("%s:%d", engine.DisplayPath(u.Span.Path), u.Span.Line)), mdCode(u.Test), mdEscape(reasons))
+			fmt.Fprintf(w, "- %s %s: %s\n", mdCode(fmt.Sprintf("%s:%d", display.Path(u.Span.Path), u.Span.Line)), mdCode(u.Test), mdEscape(reasons))
 		}
 	}
 

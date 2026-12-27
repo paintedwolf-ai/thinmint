@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
@@ -496,7 +497,7 @@ func (r *Report) count(t *graph.Test) {
 }
 
 func (r *Report) unpaired(t *graph.Test) {
-	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: no unique comparable base", DisplayPath(t.Path), t.Line))
+	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: no unique comparable base", display.Path(t.Path), t.Line))
 }
 
 func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, selected []selectedTest, groups map[*graph.Test]*Group) {
@@ -575,7 +576,7 @@ func (r *Report) cut(g *Group, c query.Cut) {
 		r.Run.GateCuts = append(r.Run.GateCuts, Notice{g.Declaration.Path, g.Declaration.Line, rule, c.String()})
 		return
 	}
-	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s", DisplayPath(g.Declaration.Path), g.Declaration.Line, reason))
+	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s", display.Path(g.Declaration.Path), g.Declaration.Line, reason))
 }
 func assignFindingOrdinals(t *graph.Test, findings []Finding) {
 	slices.SortStableFunc(findings, func(a, b Finding) int {

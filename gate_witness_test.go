@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
 
@@ -221,30 +222,40 @@ func TestSARIFInvocation(t *testing.T) {
 	checkSARIF(t, bin, repo, 1, false, "--gate", "--rules-file", rules, "test_weak.py", "test_broken.py")
 }
 
-func checkSARIF(t *testing.T, bin, repo string, exit int, success bool, args ...string) ([]SARIFResult, string) {
+type gateInvocation struct {
+	ExecutionSuccessful        *bool
+	ToolExecutionNotifications []struct {
+		Level   string
+		Message struct{ Text string }
+	}
+}
+
+func readGateSARIF(t *testing.T, out string) ([]SARIFResult, gateInvocation) {
 	t.Helper()
-	code, out, stderr := runBinary(t, bin, repo, append([]string{"scan", "--format", "sarif"}, args...)...)
 	var report struct {
 		Runs []struct {
 			Results     []SARIFResult
-			Invocations []struct {
-				ExecutionSuccessful        *bool
-				ToolExecutionNotifications []struct{ Level string }
-			}
+			Invocations []gateInvocation
 		}
 	}
-	if err := json.Unmarshal([]byte(out), &report); err != nil || len(report.Runs) != 1 || len(report.Runs[0].Invocations) != 1 {
-		t.Fatalf("%v: missing SARIF invocation on exit %d: %v %s", args, code, err, stderr)
+	if err := json.Unmarshal([]byte(out), &report); err != nil || len(report.Runs) != 1 || len(report.Runs[0].Invocations) != 1 || report.Runs[0].Invocations[0].ExecutionSuccessful == nil {
+		t.Fatalf("missing SARIF execution status: %v %s", err, out)
 	}
-	inv := report.Runs[0].Invocations[0]
+	return report.Runs[0].Results, report.Runs[0].Invocations[0]
+}
+
+func checkSARIF(t *testing.T, bin, repo string, exit int, success bool, args ...string) ([]SARIFResult, string) {
+	t.Helper()
+	code, out, stderr := runBinary(t, bin, repo, append([]string{"scan", "--format", "sarif"}, args...)...)
+	results, inv := readGateSARIF(t, out)
 	failure := false
 	for _, n := range inv.ToolExecutionNotifications {
 		failure = failure || n.Level == "error"
 	}
-	if code != exit || inv.ExecutionSuccessful == nil || *inv.ExecutionSuccessful != success || failure == success {
-		t.Errorf("%v: exit %d, successful %v, error notice %t, want exit %d and success %t: %s", args, code, inv.ExecutionSuccessful != nil && *inv.ExecutionSuccessful, failure, exit, success, stderr)
+	if code != exit || *inv.ExecutionSuccessful != success || failure == success {
+		t.Errorf("%v: exit %d, successful %v, error notice %t, want exit %d and success %t: %s", args, code, *inv.ExecutionSuccessful, failure, exit, success, stderr)
 	}
-	return report.Runs[0].Results, stderr
+	return results, stderr
 }
 
 func TestFilteredGateLocations(t *testing.T) {
@@ -352,7 +363,7 @@ def test_edited():
 			writeGateFiles(t, repo, map[string]string{good: weakTest, bad: broken})
 			for _, format := range []string{"text", "markdown", "json"} {
 				code, out, stderr := runBinary(t, bin, repo, "scan", "--gate", "--rules-file", rules, "--format", format, good, bad)
-				if code != 1 || strings.Contains(stderr, engine.DisplayPath(bad)) != (format != "markdown") || strings.Contains(stderr, engine.DisplayPath(good)) {
+				if code != 1 || strings.Contains(stderr, display.Path(bad)) != (format != "markdown") || strings.Contains(stderr, display.Path(good)) {
 					t.Fatalf("%s: exit %d, wrong diagnostic: %s\n%s", format, code, stderr, out)
 				}
 				switch format {
@@ -362,13 +373,13 @@ def test_edited():
 						t.Errorf("missing raw paths or findings: %s", out)
 					}
 				case "markdown":
-					if !strings.Contains(out, mdCode(engine.DisplayPath(bad))) || !strings.Contains(out, mdCode(engine.DisplayPath(good)+":2")) {
+					if !strings.Contains(out, mdCode(display.Path(bad))) || !strings.Contains(out, mdCode(display.Path(good)+":2")) {
 						t.Errorf("missing distinct locations: %s", out)
 					}
 				case "text":
 					rows := 0
 					for line := range strings.SplitSeq(out, "\n") {
-						if !strings.Contains(line, engine.DisplayPath(good)+":2") {
+						if !strings.Contains(line, display.Path(good)+":2") {
 							continue
 						}
 						rows++
@@ -412,21 +423,7 @@ func checkMixedGateCoverage(t *testing.T, bin, repo, rules string) {
 	md, mdErr := run("markdown")
 	text, textErr := run("text")
 	data, _ = run("sarif")
-	var sarif struct {
-		Runs []struct {
-			Invocations []struct {
-				ExecutionSuccessful        bool
-				ToolExecutionNotifications []struct {
-					Level   string
-					Message struct{ Text string }
-				}
-			}
-		}
-	}
-	if err := json.Unmarshal([]byte(data), &sarif); err != nil || len(sarif.Runs) != 1 || len(sarif.Runs[0].Invocations) != 1 {
-		t.Fatalf("missing invocation: %v", err)
-	}
-	inv := sarif.Runs[0].Invocations[0]
+	_, inv := readGateSARIF(t, data)
 	for n := range r.Run.Coverage(true) {
 		if strings.Count(text+textErr, n.String()) != 1 || strings.Count(md, mdCode(n.Location())+": "+mdEscape(n.Detail())) != 1 || strings.Contains(mdErr, n.String()) {
 			t.Errorf("expected one notice for %v in each human report: %s%s\n%s%s", n, text, textErr, md, mdErr)
@@ -437,8 +434,45 @@ func checkMixedGateCoverage(t *testing.T, bin, repo, rules string) {
 				count++
 			}
 		}
-		if count != 1 || inv.ExecutionSuccessful {
+		if count != 1 || *inv.ExecutionSuccessful {
 			t.Errorf("SARIF missing %v in %+v", n, inv)
+		}
+	}
+}
+
+func TestDirectoryNoticeIdentifiesUntrackedChild(t *testing.T) {
+	t.Parallel()
+	bin := buildThinmintBinary(t)
+	for _, child := range []string{"mixed/test_a\nb.py", `mixed/test_a\u000ab.py`} {
+		repo, rules := gateRepository(t, map[string]string{"mixed/calc.py": "x = 1\n", "weak/test_weak.py": weakTest})
+		writeGateFiles(t, repo, map[string]string{child: weakTest})
+		scan := func(format string) (string, string) {
+			t.Helper()
+			code, out, stderr := runBinary(t, bin, repo, "scan", "--format", format, "--gate", "--rules-file", rules, "--limit", "1", "mixed", "weak")
+			if code != 1 {
+				t.Fatalf("%s: exit %d: %s\n%s", format, code, stderr, out)
+			}
+			return out, stderr
+		}
+		data, _ := scan("json")
+		unread := decodeGateReport(t, data).Run.UnanalyzedPaths
+		name := display.Path(child)
+		if len(unread) != 1 || unread[0].Path != "mixed" || !strings.Contains(unread[0].Reason, name) {
+			t.Fatalf("missing %q in directory notice: %+v", child, unread)
+		}
+		md, _ := scan("markdown")
+		_, text := scan("text")
+		if !strings.Contains(md, mdEscape(name)) || !strings.Contains(text, name) {
+			t.Errorf("missing %q in %s or %s", child, md, text)
+		}
+		data, _ = scan("sarif")
+		_, inv := readGateSARIF(t, data)
+		found := false
+		for _, n := range inv.ToolExecutionNotifications {
+			found = found || n.Level == "error" && strings.Contains(n.Message.Text, name)
+		}
+		if !found || *inv.ExecutionSuccessful {
+			t.Errorf("missing %q in SARIF: %+v", child, inv)
 		}
 	}
 }
