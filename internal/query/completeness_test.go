@@ -171,18 +171,18 @@ func TestCompletenessDeclarationsAreChecked(t *testing.T) {
 	}
 }
 
-func completenessNode(typ, id string, fields map[string]any) *Node {
-	return &Node{Type: typ, ID: id, Fields: fields}
+func completenessNode(id string, fields map[string]any) *Node {
+	return &Node{ID: id, Fields: fields}
 }
 
 // A failed obligation is unknown at any depth and either polarity, while a
 // refuted conjunct stays false. Scanning, single-rule evaluation and the trace
 // must report the same answer.
 func TestFailedObligationsStayUnknown(t *testing.T) {
-	weak := completenessNode("Check", "weak", map[string]any{"operands": []*Node{}})
-	strong := completenessNode("Check", "strong", map[string]any{"operands": []*Node{}})
-	gap := completenessNode("Unknown", "gap", map[string]any{"reach": []*Node{}})
-	handle := completenessNode("Unknown", "handle", map[string]any{"reach": []*Node{completenessNode("Value", "t", nil)}})
+	weak := completenessNode("weak", map[string]any{"operands": []*Node{}})
+	strong := completenessNode("strong", map[string]any{"operands": []*Node{}})
+	gap := completenessNode("gap", map[string]any{"reach": []*Node{}})
+	handle := completenessNode("handle", map[string]any{"reach": []*Node{completenessNode("t", nil)}})
 	fact := func(name string, args []any) Truth {
 		id := args[0].(*Node).ID
 		if name == "weak" && id == "weak" || name == "testing_handle" || name == "unknown_extent" && (id == "gap" && args[1] == "construct" || id == "handle" && args[1] == "call") {
@@ -213,7 +213,7 @@ func TestFailedObligationsStayUnknown(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			roots := map[string]any{"test": completenessNode("Test", "test", map[string]any{"checks": []*Node{tc.check}, "unknowns": tc.unknowns})}
+			roots := map[string]any{"test": completenessNode("test", map[string]any{"checks": []*Node{tc.check}, "unknowns": tc.unknowns})}
 			answer := func(r Result) Truth {
 				if len(r.Matches) == 1 {
 					return True
@@ -245,10 +245,10 @@ func TestFailedObligationsStayUnknown(t *testing.T) {
 // answer for one owner must not serve another, and the cost a rule is charged
 // must not depend on whether an earlier rule already asked.
 func TestCompletenessAnswersStayWithTheirOwner(t *testing.T) {
-	gap := completenessNode("Unknown", "gap", map[string]any{"reach": []*Node{}})
-	check := completenessNode("Check", "check", map[string]any{"operands": []*Node{}})
-	closed := completenessNode("Test", "closed", map[string]any{"checks": []*Node{check}, "unknowns": []*Node{}})
-	open := completenessNode("Test", "open", map[string]any{"checks": []*Node{check}, "unknowns": []*Node{gap}})
+	gap := completenessNode("gap", map[string]any{"reach": []*Node{}})
+	check := completenessNode("check", map[string]any{"operands": []*Node{}})
+	closed := completenessNode("closed", map[string]any{"checks": []*Node{check}, "unknowns": []*Node{}})
+	open := completenessNode("open", map[string]any{"checks": []*Node{check}, "unknowns": []*Node{gap}})
 	fact := func(name string, args []any) Truth {
 		if name == "weak" || name == "unknown_extent" && args[1] == "construct" {
 			return True
@@ -270,7 +270,7 @@ func TestCompletenessAnswersStayWithTheirOwner(t *testing.T) {
 		before, after *Node
 		match         string
 	}{{closed, open, "A"}, {open, closed, "BC"}, {closed, closed, "ABC"}, {open, open, ""}} {
-		roots := map[string]any{"before": revision.before, "after": revision.after, "change": completenessNode("Change", "change", map[string]any{"before": revision.before, "after": revision.after})}
+		roots := map[string]any{"before": revision.before, "after": revision.after, "change": completenessNode("change", map[string]any{"before": revision.before, "after": revision.after})}
 		got := ""
 		for _, m := range plan.Eval("change", roots, fact).Matches {
 			got += m.Rule.ID
@@ -284,12 +284,12 @@ func TestCompletenessAnswersStayWithTheirOwner(t *testing.T) {
 func TestCompletenessCostDoesNotDependOnRuleOrder(t *testing.T) {
 	checks := make([]*Node, 600)
 	for i := range checks {
-		checks[i] = completenessNode("Check", fmt.Sprint("c", i), map[string]any{"operands": []*Node{}})
+		checks[i] = completenessNode(fmt.Sprint("c", i), map[string]any{"operands": []*Node{}})
 	}
 	manyUnknowns := func(n int) []*Node {
 		out := make([]*Node, n)
 		for i := range out {
-			out[i] = completenessNode("Unknown", fmt.Sprint("u", i), map[string]any{"reach": []*Node{}})
+			out[i] = completenessNode(fmt.Sprint("u", i), map[string]any{"reach": []*Node{}})
 		}
 		return out
 	}
@@ -307,7 +307,7 @@ func TestCompletenessCostDoesNotDependOnRuleOrder(t *testing.T) {
 	}
 	// 600 candidates times 50 unknowns would exceed the rule budget if every
 	// candidate paid for the walk.
-	roots := map[string]any{"test": completenessNode("Test", "test", map[string]any{"checks": checks, "unknowns": manyUnknowns(50)})}
+	roots := map[string]any{"test": completenessNode("test", map[string]any{"checks": checks, "unknowns": manyUnknowns(50)})}
 	alone, err := plan.EvalRule("R", "test", roots, fact)
 	if err != nil {
 		t.Fatal(err)
@@ -333,7 +333,7 @@ func TestCompletenessCostDoesNotDependOnRuleOrder(t *testing.T) {
 		return False
 	}
 	for _, id := range []string{"gap", "other"} {
-		roots["test"].(*Node).Fields["unknowns"] = []*Node{completenessNode("Unknown", id, map[string]any{"reach": []*Node{}})}
+		roots["test"].(*Node).Fields["unknowns"] = []*Node{completenessNode(id, map[string]any{"reach": []*Node{}})}
 		r := slow.Eval("test", roots, absent)
 		if hidden := id != "gap"; (len(r.Cuts) > 0) != hidden || r.Unknown == 0 || len(r.Matches) != 0 {
 			t.Fatalf("unknown %s: %+v", id, r)
@@ -427,11 +427,11 @@ func TestCompleteValueAnswers(t *testing.T) {
 		{"a check looks at it and an unknown reaches it", "reaches", true, False},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			value := completenessNode("Value", "v", map[string]any{"inputs": []*Node{}})
-			check := completenessNode("Check", "c", map[string]any{"operands": []*Node{value}})
+			value := completenessNode("v", map[string]any{"inputs": []*Node{}})
+			check := completenessNode("c", map[string]any{"operands": []*Node{value}})
 			unknowns := []*Node{}
 			if tc.unknown != "" {
-				unknowns = append(unknowns, completenessNode("Unknown", tc.unknown, map[string]any{"reach": []*Node{}}))
+				unknowns = append(unknowns, completenessNode(tc.unknown, map[string]any{"reach": []*Node{}}))
 			}
 			fact := func(name string, args []any) Truth {
 				switch {
@@ -444,7 +444,7 @@ func TestCompleteValueAnswers(t *testing.T) {
 				}
 				return False
 			}
-			roots := map[string]any{"test": completenessNode("Test", "test", map[string]any{"checks": []*Node{check}, "values": []*Node{value}, "unknowns": unknowns})}
+			roots := map[string]any{"test": completenessNode("test", map[string]any{"checks": []*Node{check}, "values": []*Node{value}, "unknowns": unknowns})}
 			r, err := plan.EvalRule("R", "test", roots, fact)
 			if err != nil {
 				t.Fatal(err)

@@ -56,8 +56,8 @@ rules:
 	if err != nil {
 		t.Fatal(err)
 	}
-	c1 := &Node{ID: "c1", Type: "check", Fields: map[string]any{}}
-	root := &Node{ID: "t1", Type: "test", Fields: map[string]any{"checks": []*Node{c1}}}
+	c1 := &Node{ID: "c1", Fields: map[string]any{}}
+	root := &Node{ID: "t1", Fields: map[string]any{"checks": []*Node{c1}}}
 
 	calls := 0
 	res := plan.Eval("test", map[string]any{"test": root}, func(name string, args []any) Truth {
@@ -118,8 +118,8 @@ rules:
 	if err != nil {
 		t.Fatal(err)
 	}
-	c1 := &Node{ID: "c1", Type: "check", Fields: map[string]any{}}
-	root := &Node{ID: "t1", Type: "test", Fields: map[string]any{"checks": []*Node{c1}}}
+	c1 := &Node{ID: "c1", Fields: map[string]any{}}
+	root := &Node{ID: "t1", Fields: map[string]any{"checks": []*Node{c1}}}
 
 	res := plan.Eval("test", map[string]any{"test": root}, func(name string, args []any) Truth {
 		return True
@@ -159,8 +159,8 @@ rules:
 	if err != nil {
 		t.Fatal(err)
 	}
-	c1 := &Node{ID: "c1", Type: "check", Fields: map[string]any{}}
-	root := &Node{ID: "t1", Type: "test", Fields: map[string]any{"checks": []*Node{c1}}}
+	c1 := &Node{ID: "c1", Fields: map[string]any{}}
+	root := &Node{ID: "t1", Fields: map[string]any{"checks": []*Node{c1}}}
 
 	tr, err := plan.TraceRule("RWhyNot", "test", map[string]any{"test": root}, func(name string, args []any) Truth {
 		return False
@@ -219,9 +219,9 @@ rules:
 		// 120 * 120 = 14400 > maxVisits (10000) before settling the first disjunct.
 		checks := make([]*Node, 120)
 		for i := range checks {
-			checks[i] = &Node{ID: fmt.Sprintf("c%d", i), Type: "check", Fields: map[string]any{}}
+			checks[i] = &Node{ID: fmt.Sprintf("c%d", i), Fields: map[string]any{}}
 		}
-		root := &Node{ID: "t1", Type: "test", Fields: map[string]any{"checks": checks}}
+		root := &Node{ID: "t1", Fields: map[string]any{"checks": checks}}
 
 		exhausted := func(cuts []Cut) bool {
 			return len(cuts) == 1 && cuts[0].Limit == TupleBudget && cuts[0].Omitted == 0 &&
@@ -255,9 +255,9 @@ rules:
 		// 5 * 5 = 25 << maxVisits: first disjunct settles False, second disjunct (cheap) settles True.
 		checks := make([]*Node, 5)
 		for i := range checks {
-			checks[i] = &Node{ID: fmt.Sprintf("c%d", i), Type: "check", Fields: map[string]any{}}
+			checks[i] = &Node{ID: fmt.Sprintf("c%d", i), Fields: map[string]any{}}
 		}
-		root := &Node{ID: "t1", Type: "test", Fields: map[string]any{"checks": checks}}
+		root := &Node{ID: "t1", Fields: map[string]any{"checks": checks}}
 
 		evalRes := plan.Eval("test", map[string]any{"test": root}, factFn)
 		if len(evalRes.Cuts) != 0 || evalRes.Unknown != 0 || len(evalRes.Matches) != 5 {
@@ -316,9 +316,9 @@ rules:
 	// 150 * 150 = 22500 > maxVisits (10000)
 	checks := make([]*Node, 150)
 	for i := range checks {
-		checks[i] = &Node{ID: fmt.Sprintf("c%d", i), Type: "check", Fields: map[string]any{}}
+		checks[i] = &Node{ID: fmt.Sprintf("c%d", i), Fields: map[string]any{}}
 	}
-	root := &Node{ID: "t1", Type: "test", Fields: map[string]any{"checks": checks}}
+	root := &Node{ID: "t1", Fields: map[string]any{"checks": checks}}
 
 	res := plan.Eval("test", map[string]any{"test": root}, func(name string, args []any) Truth {
 		return False
