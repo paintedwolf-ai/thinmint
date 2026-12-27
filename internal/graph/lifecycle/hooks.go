@@ -179,6 +179,7 @@ func (e *engine) hooksOf(s *scope, file string, f *found, in *inputs, gaps *[]Ga
 func (d declared) hook() Hook {
 	h := Hook{
 		Body:   d.body.body(),
+		Result: Result(d.row.Result),
 		Shared: d.row.Each == "scope" || d.row.Shared,
 		Around: aroundOf(d.body, d.row.RunsAt),
 	}

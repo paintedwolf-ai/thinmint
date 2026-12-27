@@ -378,11 +378,13 @@ func (t *trial) sharedGlobals(h lifecycle.Hook) {
 
 func (t *trial) hook(h lifecycle.Hook, in *inside) {
 	f := &frame{function: functionAround(h.Body), up: t.globals, caller: t.globals, self: t.self, inside: in}
-	t.activate(f, func() *graph.Value {
+	result := t.runBody(f, h.Body, h.Result, func() *graph.Value {
 		t.receive(f)
-		t.inputs(h.Inputs, func() { t.eval(h.Body) })
-		return nil
+		var v *graph.Value
+		t.inputs(h.Inputs, func() { v = t.ending(f.function, t.eval(h.Body)) })
+		return v
 	})
+	t.judge(h.Body, h.Result, result)
 }
 
 // receive gives the parameter for the current object its value.
@@ -404,14 +406,9 @@ func (t *trial) body() {
 		t.ends = f.target
 		var v *graph.Value
 		t.inputsOf(f, t.Inputs, t.row, func() {
-			body := func() *graph.Value { return t.ending(f.function, t.eval(t.Body)) }
-			if t.Result == lifecycle.ResultSettles && t.rules.CallAsync == language.Eager {
-				t.activateResult(f, body, t.settle)
-			} else {
-				v = t.activate(f, body)
-			}
+			v = t.runBody(f, t.Body, t.Result, func() *graph.Value { return t.ending(f.function, t.eval(t.Body)) })
 		})
-		t.judge(v)
+		t.judge(t.Body, t.Result, v)
 	}
 	for _, s := range t.judged(checks.Expression{Steps: t.Expects}).Steps {
 		body := run
@@ -579,36 +576,44 @@ func (t *trial) printed() {
 	t.record(c)
 }
 
-// settle observes returned eager calls on the path that actually returns them.
-func (t *trial) settle(v *graph.Value) {
-	if v == nil || !t.now.live() {
+// A settling runner observes each return before it joins the other paths.
+func (w *walker) runBody(f *frame, at syntax.Node, result lifecycle.Result, body func() *graph.Value) *graph.Value {
+	if result == lifecycle.ResultSettles && w.rules.CallAsync == language.Eager {
+		w.activateResult(f, body, func(v *graph.Value) { w.settle(at, v) })
+		return nil
+	}
+	return w.activate(f, body)
+}
+
+func (w *walker) settle(at syntax.Node, v *graph.Value) {
+	if v == nil || !w.now.live() {
 		return
 	}
 	open := false
-	if later := t.about[v].later; later != nil && later.eager {
-		v = later.read(t.Body)
+	if later := w.about[v].later; later != nil && later.eager {
+		v = later.read(at)
 		open = later.mayReject
 	}
-	if open || v != nil && t.about[v].literal == nil {
-		t.record(unsettled{})
+	if open || v != nil && w.about[v].literal == nil {
+		w.record(unsettled{})
 	}
-	t.judge(v)
+	w.judge(at, lifecycle.ResultSettles, v)
 }
 
 // judge reads what the framework does with the value that the body returns.
-func (t *trial) judge(v *graph.Value) {
-	if v == nil || !t.now.live() {
+func (w *walker) judge(at syntax.Node, result lifecycle.Result, v *graph.Value) {
+	if v == nil || !w.now.live() {
 		return
 	}
-	switch t.Result {
+	switch result {
 	case lifecycle.ResultTruth:
-		c := t.newCheck(t.Body, "truthy", v)
+		c := w.newCheck(at, "truthy", v)
 		c.Fatal = true
-		t.compared(c, v)
-		t.record(c)
+		w.compared(c, v)
+		w.record(c)
 	case lifecycle.ResultFailure, lifecycle.ResultSettles, lifecycle.ResultUnknown:
-		if t.about[v].literal == nil {
-			t.unknown(unknown{reason: "what the test returns can fail it", at: t.Body, extent: graph.CallExtent, reach: []*graph.Value{v}, mayCheck: true, mayExit: true})
+		if w.about[v].literal == nil {
+			w.unknown(unknown{reason: "the runner may reject the returned value", at: at, extent: graph.CallExtent, reach: []*graph.Value{v}, mayCheck: true, mayExit: true})
 		}
 	}
 }
