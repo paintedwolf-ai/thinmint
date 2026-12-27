@@ -139,3 +139,40 @@ func TestConditionalStatementPaths(t *testing.T) {
 		})
 	}
 }
+
+// An unresolved comparison can become a check on the continuing path.
+// A return in place of the panic does not impose that requirement.
+func TestComputedGuardFailure(t *testing.T) {
+	for _, tc := range []struct {
+		body  string
+		check bool
+	}{{`panic!("x")`, true}, {"return", false}} {
+		t.Run(tc.body, func(t *testing.T) {
+			g := branchTest(t, "rs", "src/lib.rs", `pub fn compute(x: i32) -> i32 { x + 1 }
+
+#[cfg(test)]
+mod tests {
+use super::*;
+#[test]
+fn a() {
+    let 2 = compute(1) else {
+        `+tc.body+`
+    };
+}
+}`)
+			if !tc.check {
+				if len(g.Checks) != 0 {
+					t.Fatalf("return imposed a check: %v", g.Checks)
+				}
+				return
+			}
+			if len(g.Checks) != 1 || len(g.Operations) != 1 {
+				t.Fatalf("checks %v operations %v", g.Checks, g.Operations)
+			}
+			c := g.Checks[0]
+			if !c.Fatal || c.Kind != "equal" || len(c.Operands) != 2 || !slices.ContainsFunc(c.Operands, func(v *graph.Value) bool { return v.Origin == g.Operations[0] }) || !slices.ContainsFunc(c.Operands, func(v *graph.Value) bool { return v.Raw == "2" }) {
+				t.Fatalf("expected fatal comparison of the computed value against 2, got %+v", c)
+			}
+		})
+	}
+}
