@@ -6,7 +6,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 )
 
@@ -62,9 +61,45 @@ rules:
 			t.Fatal(err)
 		}
 		facts, reasons := factEligibility(surfaces, tc.set)
-		got, why := plan.RuleSurfaceSupport("R908", surfaces, facts, reasons)
-		if !slices.Equal(got, tc.want) {
-			t.Errorf("%s supported %v, excluded %v", tc.where, got, why)
+		excluded := plan.RuleSurfaceExclusions("R908", surfaces, facts, reasons)
+		checkEligibility(t, tc.where, surfaces, tc.want, excluded)
+	}
+
+	// Both pairs can exclude the same Rust check. Supplying membership
+	// leaves interception as the only missing prerequisite.
+	const caught = `{exists: {from: test.paths, as: p, where: {exists: {from: p.exits, as: ex, where: {all: [
+      {fact: [exit_kind, ex, throw]},
+      {fact: [exit_caught_outside_expectation, ex]},
+      {fact: [exit_check, ex, c]},
+      {fact: [check_operator, c, contains]},
+      {fact: [collection, c.subject]}
+    ]}}}}}`
+	plan, err := query.Compile([]query.Source{{Name: "checks.yaml", Data: []byte(fmt.Sprintf(source, caught))}}, Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		set *frameworks.Set
+		key string
+	}{
+		{nil, "check_operator:contains+collection.subject"},
+		{extended, "exit_kind:throw+exit_caught_outside_expectation"},
+	} {
+		_, reasons := factEligibility(surfaces, tc.set)
+		want := reasons[tc.key]["rs"]
+		report, err := TestRuleExamples(plan, Options{Frameworks: tc.set, RequireExamples: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(report.Coverage) != 1 || want == "" || report.Coverage[0].excluded["rs"] != want {
+			t.Fatalf("expected missing %s in coverage without examples, got %+v", tc.key, report.Coverage)
+		}
+		support, err := MeasureSupport(plan, tc.set)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(support.Rules) != 1 || support.Rules[0].Reasons["rs"] != want {
+			t.Fatalf("expected missing %s in measured support, got %+v", tc.key, support.Rules)
 		}
 	}
 }
