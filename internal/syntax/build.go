@@ -101,6 +101,9 @@ func (b *builder) add(d *Draft, parent int32) (int32, error) {
 		return 0, fmt.Errorf("line %d: %w", d.Span.Line, err)
 	}
 	t := b.tree
+	if d.Kind == Loss {
+		t.hasLoss = true
+	}
 	at := int32(len(t.nodes))
 	r := record{
 		kind: number(kindNames, d.Kind), parent: parent,
