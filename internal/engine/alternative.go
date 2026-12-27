@@ -16,10 +16,16 @@ type admitted struct {
 	lengthsOnly   bool
 }
 
+// Returned describes only the first result of an operation. A slot
+// shares the operation but has its own declaration and type.
+func firstResult(v *graph.Value) bool {
+	return v.Origin != nil && len(v.Origin.Results) > 0 && v.Origin.Results[0] == v
+}
+
 func (d domain) returned() *graph.Value {
 	v := d.subject
 	if v.Origin != nil {
-		if len(v.Origin.Results) == 0 || v.Origin.Results[0] != v {
+		if !firstResult(v) {
 			return nil
 		}
 		v = v.Origin.Returned
@@ -85,7 +91,7 @@ func (d domain) admitDistinct() (admitted, bool) {
 	if d.kind == "collection" {
 		// A declared sequence can have a fixed size. Only a slice is
 		// known to permit changing the length in a replacement.
-		if op := d.subject.Origin; op != nil && len(op.ResultTypes) > 0 && op.ResultTypes[0] != "slice" {
+		if op := d.subject.Origin; op != nil && (!firstResult(d.subject) || len(op.ResultTypes) > 0 && op.ResultTypes[0] != "slice") {
 			return admitted{}, false
 		}
 		fills, grounded, differs = sequenceFills(returned)
