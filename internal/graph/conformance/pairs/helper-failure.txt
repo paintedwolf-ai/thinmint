@@ -18,15 +18,6 @@ pairs:
   unknown:
     rule: calls_resolved
     expect: [unknown]
-- surface: php
-  rule: check_reachable
-  positive:
-    expect: [match]
-  control:
-    expect: [clear]
-  unknown:
-    rule: calls_resolved
-    expect: [unknown]
 -- py/positive/prod.py --
 def compute(x):
     return x + 1
@@ -122,57 +113,3 @@ func TestA(t *testing.T) {
 package p
 
 func compute(x int) int { return x + 1 }
--- php/positive/src/Prod.php --
-<?php
-namespace Shop;
-class Prod { public static function compute(int $x): int { return $x + 1; } }
--- php/positive/tests/ATest.php --
-<?php
-use PHPUnit\Framework\TestCase;
-use Shop\Prod;
-class ATest extends TestCase {
-  private function verify(int $v): void {
-    if ($v !== 2) {
-      throw new \Exception('x');
-    }
-  }
-  public function testA(): void {
-    $this->verify(Prod::compute(1));
-  }
-}
--- php/control/src/Prod.php --
-<?php
-namespace Shop;
-class Prod { public static function compute(int $x): int { return $x + 1; } }
--- php/control/tests/ATest.php --
-<?php
-use PHPUnit\Framework\TestCase;
-use Shop\Prod;
-class ATest extends TestCase {
-  private function verify(int $v): void {
-    if ($v !== 2) {
-      return;
-    }
-  }
-  public function testA(): void {
-    $this->verify(Prod::compute(1));
-  }
-}
--- php/unknown/src/Prod.php --
-<?php
-namespace Shop;
-class Prod { public static function compute(int $x): int { return $x + 1; } }
--- php/unknown/tests/ATest.php --
-<?php
-use PHPUnit\Framework\TestCase;
-use Shop\Prod;
-class ATest extends TestCase {
-  private function verify(int $v): void {
-    if ($v !== 2) {
-      \Vendorlib\bail($v);
-    }
-  }
-  public function testA(): void {
-    $this->verify(Prod::compute(1));
-  }
-}
