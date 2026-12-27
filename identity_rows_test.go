@@ -180,3 +180,10 @@ func TestRowValueFraming(t *testing.T) {
 	}
 	repo.checkOrigin(path, "added")
 }
+
+func TestWholeTableEvidence(t *testing.T) {
+	const path = "example.test.ts"
+	repo := newIdentityRepo(t, map[string]string{path: importedRowTest, "table.ts": "export const cases = load()"})
+	repo.replace(map[string]string{path: importedRowTest + "// comment\n", "table.ts": "export const cases = [[1]]"})
+	repo.checkOrigin(path, "ambiguous")
+}
