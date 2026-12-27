@@ -9,6 +9,10 @@ func TestPanicMessage(t *testing.T) {
 	}{
 		{"should_panic", "any", 0},
 		{`should_panic(expected="item")`, "", 1},
+		{`should_panic = "item"`, "", 1},
+		{`should_panic=r#"item"#`, "", 1},
+		{`should_panic = ""`, "unknown_failure", 0},
+		{`should_panic = ITEM`, "unknown_failure", 0},
 		{`should_panic(expected = "")`, "unknown_failure", 0},
 		{`should_panic(expected = ITEM)`, "unknown_failure", 0},
 		{`should_panic(other = "item")`, "unknown_failure", 0},
@@ -23,6 +27,11 @@ func TestPanicMessage(t *testing.T) {
 			c := g.Checks[0]
 			if c.Kind != "throws" || c.Variant != tc.variant || len(c.Operands) != tc.operands {
 				t.Errorf("got %s/%s and %d operands, want throws/%s and %d", c.Kind, c.Variant, len(c.Operands), tc.variant, tc.operands)
+			}
+			if len(c.Operands) == 1 {
+				if message, known := c.Operands[0].StringValue(); !known || message != "item" {
+					t.Errorf("expected message = %q, known = %t", message, known)
+				}
 			}
 		})
 	}

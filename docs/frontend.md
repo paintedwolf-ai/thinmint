@@ -1691,8 +1691,9 @@ test that `may_check`.
 A link, an argument or an annotation can modify a registration: `skip`, `focus`,
 `lenient`, `rows`, `tag`, or `must_fail`, which makes the whole body the subject
 of an expected failure. On a `must_fail` annotation, `message_argument` names
-the optional text argument that restricts the failure message. Only one named,
-nonempty literal demonstrates that restriction. Other supplied arguments leave
+the optional text argument that restricts the failure message. The argument must
+be a single nonempty literal with that label. Rust name-value attributes use
+the label `=` for their assigned value. Other supplied arguments leave
 the breadth unknown. A skip or a lenient mark with a condition keeps the condition as a
 value. It is unconditional only if that value is a known constant.
 
@@ -1931,8 +1932,9 @@ See the [capability matrix](analysis.md#supported-surfaces) for rule coverage by
 
 - `assert_eq!(a, b, "m")` is a `call` in the macro namespace after its tokens are
   parsed.
-- `#[should_panic(expected = "x")]` is a check on the whole body with
-  `use: must_fail`.
+- `#[should_panic(expected = "x")]` and `#[should_panic = "x"]` both check
+  the whole body with `use: must_fail` and restrict the panic message to
+  one containing `x`.
 - `let Some(x) = f() else { panic!() };` is a `branch` with a pattern. `x` is
   bound after it.
 
