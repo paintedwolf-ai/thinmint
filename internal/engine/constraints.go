@@ -778,7 +778,11 @@ func replayAlternativeForSubject(a *arena, owner *graph.Test, subject *graph.Val
 			}
 		}
 		touches := false
-		for _, arg := range c.Operands {
+		for i, arg := range c.Operands {
+			// Testing a pending handle's built-in type never reads the fulfilled value.
+			if i == 0 && c.Kind == "type" && c.Variant == "handle" && len(arg.Args) == 1 && arg.Args[0] == subject {
+				continue
+			}
 			switch valueTouchesSubject(a, arg, subject) {
 			case query.Unknown:
 				return admitted{}, false
