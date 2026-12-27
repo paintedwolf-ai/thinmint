@@ -89,6 +89,29 @@ func TestExceptionChangesNameAddedAndRaisedCaps(t *testing.T) {
 	}
 }
 
+func TestReportCountsGateFailures(t *testing.T) {
+	t.Parallel()
+	base, head := testPolicy(), testPolicy()
+	head.Exceptions["files"]["special"] = Exception{Cap: 60, Owner: "core", Reason: "more fields"}
+	head.Exceptions["files"]["added"] = Exception{Cap: 25, Owner: "core", Reason: "new table"}
+	for _, tc := range []struct {
+		name     string
+		findings []Finding
+		failures int
+	}{
+		{"unchanged caps", PolicyChanges(base, base), 0},
+		{"new and raised caps", PolicyChanges(base, head), 2},
+		{"warnings and allowances", []Finding{{Kind: OverWarn}, {Kind: LegacyDebt}, {Kind: Excepted}}, 0},
+		{"violations", []Finding{{Kind: OverLimit}, {Kind: OverCap}, {Kind: LimitWeakened}, {Kind: Unneeded}, {Kind: Vanished}}, 5},
+	} {
+		blocking := Failures(tc.findings)
+		report := NewReport(Suite{}, head, tc.findings, nil, nil)
+		if len(blocking) != tc.failures || report.FailureCnt != len(blocking) {
+			t.Errorf("%s: %d reported, %d enforced, want %d", tc.name, report.FailureCnt, len(blocking), tc.failures)
+		}
+	}
+}
+
 func TestPolicyChangesRejectsSilentLimitWeakening(t *testing.T) {
 	t.Parallel()
 	base := Policy{Limits: map[string]Limit{"files": {Warn: 10, Limit: 20}}}
