@@ -210,11 +210,24 @@ func (p *Program) index() words {
 		}
 		found[i] = here
 	})
-	out := words{all: map[string][]syntax.Node{}, in: map[*syntax.Tree]map[string][]syntax.Node{}, taken: map[string][]syntax.Node{}}
+	// Allocate each name once so earlier file views stay on the same backing array.
+	count := map[string]int{}
+	for _, here := range found {
+		for name, nodes := range here {
+			count[name] += len(nodes)
+		}
+	}
+	out := words{all: make(map[string][]syntax.Node, len(count)), in: map[*syntax.Tree]map[string][]syntax.Node{}, taken: map[string][]syntax.Node{}}
+	for name, n := range count {
+		out.all[name] = make([]syntax.Node, 0, n)
+	}
 	for i, here := range found {
 		out.in[p.order[i].tree] = here
 		for name, nodes := range here {
-			out.all[name] = append(out.all[name], nodes...)
+			before := len(out.all[name])
+			all := append(out.all[name], nodes...)
+			out.all[name] = all
+			here[name] = slices.Clip(all[before:])
 			for _, n := range nodes {
 				if pointed(n) {
 					out.taken[name] = append(out.taken[name], n)
