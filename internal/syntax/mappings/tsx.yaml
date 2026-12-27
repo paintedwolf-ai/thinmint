@@ -580,7 +580,7 @@ kinds:
   # Expressions
   parenthesized_expression:
     cases:
-      - {when: [{has: {field: type}}], is: conversion, set: {form: cast}, parts: {value: {child: [expression]}, type: {field: type}}}
+      - {when: [{has: {field: type}}], is: conversion, set: {form: cast, erased: true}, parts: {value: {child: [expression]}, type: {field: type}}}
       - {transparent: true}
   # The value is the last one.
   sequence_expression: {is: block, parts: {items: {child: [expression]}}}
@@ -722,15 +722,15 @@ kinds:
     cases:
       - {when: [{has: {child: ["'const'"]}}], child: [expression]}
       - {when: [{has: {self: true}}], use: grouping}
-      - {is: conversion, set: {form: cast}, parts: {value: {child: [expression], at: first}, type: {child: [type], at: last}}}
+      - {is: conversion, set: {form: cast, erased: true}, parts: {value: {child: [expression], at: first}, type: {child: [type], at: last}}}
   satisfies_expression:
     cases:
       - {when: [{has: {self: true}}], use: grouping}
-      - {is: conversion, set: {form: cast}, parts: {value: {child: [expression], at: first}, type: {child: [type], at: last}}}
+      - {is: conversion, set: {form: cast, erased: true}, parts: {value: {child: [expression], at: first}, type: {child: [type], at: last}}}
   non_null_expression:
     cases:
       - {when: [{has: {self: true}}], use: grouping}
-      - {is: conversion, set: {form: present}, parts: {value: {child: [expression]}}}
+      - {is: conversion, set: {form: present, erased: true}, parts: {value: {child: [expression]}}}
   instantiation_expression: {any: [{child: [expression]}, {field: function}], ignores: {type_arguments: the value is the same function}}
 
   # Collections and patterns

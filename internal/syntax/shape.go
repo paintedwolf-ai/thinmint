@@ -61,7 +61,7 @@ var shapes = parseShapes(map[Kind][2]string{
 	Collection:    {"type entries*:entry", "form=list|map|set|tuple|record"},
 	Entry:         {"key value!", "spread=list|map by=reference|copy space=function|type|value"},
 	OperatorNode:  {"operands*!", "ops=operator"},
-	Conversion:    {"value! type pattern:pattern spec", "form=cast|checked|present|test|format"},
+	Conversion:    {"value! type pattern:pattern spec", "form=cast|checked|present|test|format erased"},
 	Range:         {"from to step", "inclusive"},
 	Comprehension: {"clauses* entry:entry", "form=list|map|set|lazy"},
 	Await:         {"value!", ""},
