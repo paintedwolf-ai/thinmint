@@ -2,7 +2,6 @@ package engine
 
 import (
 	"encoding/json"
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -14,12 +13,13 @@ import (
 // answers show that the checks leave a choice, without naming either as wrong.
 type admitted struct {
 	first, second answer
+	lengthsOnly   bool
 }
 
 func (d domain) returned() *graph.Value {
 	v := d.subject
 	if v.Origin != nil {
-		if len(v.Origin.Results) != 1 || v.Origin.Results[0] != v {
+		if len(v.Origin.Results) == 0 || v.Origin.Results[0] != v {
 			return nil
 		}
 		v = v.Origin.Returned
@@ -30,38 +30,60 @@ func (d domain) returned() *graph.Value {
 	return v
 }
 
-// Use only scalar kinds seen throughout a literal sequence. Otherwise
-// the generated elements stand for positions, never for concrete items.
-func sequenceFills(v *graph.Value) ([2]string, bool) {
-	texts := [2]string{`""`, `"a"`}
-	if v == nil || v.Kind != "collection" || len(v.Args) == 0 {
-		return texts, false
-	}
-	var kind string
-	for _, arg := range v.Args {
-		x, ok := literal(arg)
-		if !ok || kind != "" && kind != x.Kind {
-			return texts, false
+// A uniform fill differs from a sequence if it differs at one known
+// position. Other positions need only admit the same scalar kind.
+func sequenceFills(v *graph.Value) (fills [2]string, grounded, differs bool) {
+	fills = [2]string{`""`, `"a"`}
+	fromItems := false
+	// A comprehension passing items through preserves their kind, but
+	// need not preserve every value of the input.
+	if v != nil && v.Kind == "comprehension" && len(v.Args) == 2 {
+		over, each := v.Args[0], v.Args[1]
+		if each != nil && each.Kind == "member" && each.Name == "" && !each.Unknown && !each.IndexAccess && len(each.Args) == 1 && each.Args[0] == over && over != nil && ordered(over) && len(over.Args) <= maxReplayCandidateLen {
+			v = over
+			fromItems = true
 		}
-		kind = x.Kind
+	}
+	if v == nil || v.Unknown || v.Mutated || v.Killed || v.Kind != "collection" || len(v.Args) == 0 || v.Name == "set" || v.Name == "map" {
+		return fills, false, false
+	}
+	kind := concreteValueType(v.Args[0])
+	var item answer
+	for _, arg := range v.Args {
+		if kind != concreteValueType(arg) {
+			return fills, false, false
+		}
+		if x, ok := scalarInput(arg); ok {
+			item = x
+		}
 	}
 	switch kind {
 	case "number":
-		return [2]string{"0", "1"}, true
+		fills = [2]string{"0", "1"}
 	case "bool":
-		return [2]string{"false", "true"}, true
+		fills = [2]string{"false", "true"}
+	case "text":
+	default:
+		return fills, false, false
 	}
-	return texts, kind == "text"
+	if item.Kind == "" || fromItems {
+		return fills, true, false
+	}
+	if kind == "text" && item.Raw == "" || kind != "text" && item.Raw == fills[0] {
+		fills[0], fills[1] = fills[1], fills[0]
+	}
+	// Only this fill refutes the known position.
+	fills[1] = ""
+	return fills, true, true
 }
 
 func (d domain) admitDistinct() (admitted, bool) {
 	returned := d.returned()
-	original, known := literalValue(returned)
+	original, known := scalarInput(returned)
 	fills := [2]string{"a", "b"}
+	grounded, differs := true, false
 	if d.kind == "collection" {
-		var modeled bool
-		fills, modeled = sequenceFills(returned)
-		known = known && modeled
+		fills, grounded, differs = sequenceFills(returned)
 	}
 	var first answer
 	for _, cand := range d.candidates(fills) {
@@ -74,12 +96,15 @@ func (d domain) admitDistinct() (admitted, bool) {
 			}
 			continue
 		}
+		if differs {
+			return admitted{first: cand}, true
+		}
 		if first.Kind == "" {
 			first = cand
 			continue
 		}
 		if !answersEqual(cand, first) {
-			return admitted{first, cand}, true
+			return admitted{first: first, second: cand, lengthsOnly: !grounded}, true
 		}
 	}
 	return admitted{}, false
@@ -91,10 +116,13 @@ func (p admitted) lengths() (int, int) {
 	return len(a), len(b)
 }
 
-func (p admitted) pair() string {
-	if p.first.Kind == "collection" {
+func (p admitted) witness() *Witness {
+	label := "admitted values"
+	if p.lengthsOnly {
+		label = "admitted lengths"
 		a, b := p.lengths()
-		return fmt.Sprintf("admitted lengths %d and %d", a, b)
+		p.first = answer{"length", strconv.Itoa(a)}
+		p.second = answer{"length", strconv.Itoa(b)}
 	}
 	display := func(x answer) string {
 		if x.Kind == "text" {
@@ -102,7 +130,12 @@ func (p admitted) pair() string {
 		}
 		return x.Raw
 	}
-	return "admitted values " + display(p.first) + " and " + display(p.second)
+	raw, _ := json.Marshal([2]answer{p.first, p.second})
+	return &Witness{
+		Type: "observation_pair", Validated: true, ValidatedValue: string(raw),
+		Value:       label + " " + display(p.first) + " and " + display(p.second),
+		Assumptions: "Both possibilities satisfy the modeled checks and uses. At least one differs from the result.",
+	}
 }
 
 func (d domain) candidates(fills [2]string) []answer {
@@ -111,6 +144,9 @@ func (d domain) candidates(fills [2]string) []answer {
 	case "collection", "text":
 		out := make([]answer, 0, 2*maxReplayCandidateLen+1)
 		for j, fill := range fills {
+			if fill == "" {
+				continue
+			}
 			for n := j; n <= maxReplayCandidateLen; n++ {
 				raw := strings.Repeat(fill, n)
 				if d.kind == "collection" {

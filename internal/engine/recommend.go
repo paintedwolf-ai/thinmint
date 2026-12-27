@@ -385,11 +385,14 @@ func rejectingKindForConstraintObservation(fileTests []*graph.Test, v *constrain
 	return rej, groundSpan
 }
 
-// Example returns the display value and whether replay validated it.
+// Example returns the display value and whether it is one validated alternative.
 // A validated empty string is a concrete alternative.
 func (w *Witness) Example() (string, bool) {
 	if w == nil {
 		return "", false
+	}
+	if w.Type == "observation_pair" {
+		return w.Value, false
 	}
 	if w.Validated || w.ValidatedValue != "" {
 		if w.Type == "text" || w.traceText || w.ValidatedValue == "" {
