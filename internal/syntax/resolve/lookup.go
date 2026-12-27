@@ -83,7 +83,6 @@ func (c *climb) around(from syntax.Node) (Identity, bool) {
 			c.hidden = c.hidden || f.rules.ScopeNested == language.None
 		case syntax.Lambda:
 			c.ran = true
-			c.hidden = c.hidden || f.rules.ScopeClosure == language.Listed && !captures(s, c.name)
 		case syntax.Comprehension:
 			clauses := s.All(syntax.PartClauses)
 			c.inner = c.inner || len(clauses) == 0 || !within(c.at, clauses[0].One(syntax.PartOver))
@@ -300,13 +299,6 @@ func (c *climb) covered(s syntax.Node, d *decl) bool {
 		return c.file.rules.ScopeLocals == language.Function
 	}
 	return true
-}
-
-func captures(lambda syntax.Node, name string) bool {
-	return lambda.Attr(syntax.AttrOthers) != "" || slices.ContainsFunc(lambda.All(syntax.PartCaptures), func(e syntax.Node) bool {
-		v := e.One(syntax.PartValue)
-		return v.Valid() && v.Name() == name
-	})
 }
 
 var hoisted = map[declKind]language.Choice{

@@ -164,14 +164,14 @@ listed in the order they are evaluated unless the text says otherwise.
 | **Expressions** | | |
 | `call` | callee?, type_arguments*, arguments*, block? | `form`: plain, construct, element, macro; `optional`, `closed` |
 | `argument` | value, pattern?, test? | `label`, `spread`: list, map |
-| `lambda` | name?, captures* (`entry` with `by`: reference, copy), parameters*, result?, body | `modifiers`, `value`: last, explicit; `others`: copy, reference; `own_self`, `parameters_only` |
+| `lambda` | name?, parameters*, result?, body | `modifiers`, `value`: last, explicit; `others`: copy; `own_self`, `parameters_only` |
 | `member` | object?, name | `static`, `optional`, `closed` |
 | `index` | object, keys* | `optional`, `closed` |
 | `name` | | `text`, `space`: value, type, macro, instance, global, keyword |
 | `literal` | | `form`: text, bytes, number, bool, null, pattern; `value`, `complete`; `number`: integer, real, character, imaginary; `type` |
 | `template` | parts*, tag? | `form`: text, pattern |
 | `collection` | type?, entries* | `form`: list, map, set, tuple, record |
-| `entry` | key?, value | `spread`: list, map; `by`: reference, copy; `space`: function, type, value |
+| `entry` | key?, value | `spread`: list, map; `space`: function, type, value |
 | `operator` | operands* | `ops`: one operator, or one for each gap in a comparison chain |
 | `conversion` | value, type?, pattern?, spec? | `form`: cast, checked, present, test, format; `erased` |
 | `range` | from?, to?, step? | `inclusive` |
@@ -613,7 +613,7 @@ states a value for every rule. The resolver and the lowering read them through
 |---|---|---|
 | `scope.locals` | block, function | How far does a local reach? |
 | `scope.assignment` | declares, assigns | Does assigning a name that no enclosing function scope declares create it? |
-| `scope.closure` | shares, reads, copies, listed | What does a lambda do with an outer local? `reads`: assigning makes a new local. `listed`: its captures say. |
+| `scope.closure` | shares, reads | What does a lambda do with an outer local? `reads`: assigning makes a new local. |
 | `scope.nested` | shares, reads, none | The same question for a named function inside a function. |
 | `scope.hoists` | functions, types, bindings, constants and imports per scope | What is visible before declaration? `later` covers a deferred function body. `owns` hides an outer name even before the local has a value. |
 | `scope.receiver` | declares, refers | What is a type argument of a receiver, as `T` in `func (l L[T])`? `declares`: the name of a type parameter. |
@@ -891,8 +891,9 @@ For each function the facts give one of three answers:
 
 The checks, writes and exits of its body apply when it runs, with its captures
 as they are then. From the point where it may run, what its body could check or
-change is unknown. A capture by copy keeps the value it had where the function
-was written.
+change is unknown. The tree records Rust’s `move` on closures and async blocks as
+`others: copy`. This distinguishes the syntax without proving how ownership
+changes for any captured value.
 
 ### Assumptions
 
