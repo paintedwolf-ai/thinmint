@@ -2,7 +2,6 @@ package engine
 
 import (
 	"fmt"
-
 	"strconv"
 	"strings"
 
@@ -12,7 +11,7 @@ import (
 
 // A row index labels the display, not the declaration.
 func caseName(t *graph.Test) string {
-	if len(t.Parameters) > 0 {
+	if t.RowKind == graph.IndexedRow {
 		if i := strings.LastIndexByte(t.Name, '['); i >= 0 {
 			return t.Name[:i]
 		}
@@ -23,8 +22,11 @@ func caseName(t *graph.Test) string {
 // Only complete scalar values identify a case. The adapter supplies the
 // normalized literal and numeric category. Digest frames each field by length.
 func rowKey(t *graph.Test) (string, bool) {
-	if len(t.Parameters) == 0 {
+	if t.RowKind == graph.SingleTest {
 		return "", true
+	}
+	if t.RowKind != graph.IndexedRow || len(t.Parameters) == 0 {
+		return "open", false
 	}
 	parts := make([]string, 0, 3*len(t.Parameters))
 	for _, v := range t.Parameters {
@@ -137,7 +139,7 @@ func pairTests(before, after []*graph.Test, fixed bool) map[*graph.Test]*graph.T
 		unique := func(tests []*graph.Test) map[candidateKey]*graph.Test {
 			m := map[candidateKey]*graph.Test{}
 			for _, t := range tests {
-				if t.Unread() || paired[t] || plainOnly && len(t.Parameters) > 0 {
+				if t.Unread() || paired[t] || plainOnly && t.RowKind != graph.SingleTest {
 					continue
 				}
 				k := key(t)

@@ -443,6 +443,9 @@ func TestDeclarationAggregateWorkAllowance(t *testing.T) {
 		}
 		for i := 3; i < 6; i++ {
 			x := got[i]
+			if x.RowKind != graph.IndexedRow || len(x.Parameters) != 0 {
+				t.Errorf("unread row %d lost its registration or gained inputs: %v", i, x)
+			}
 			if !x.Cost.Unread || x.Cost.Work != 0 || !x.Incomplete() || !slices.Contains(x.Cost.Limits, graph.WorkLimit) || !slices.Contains(x.Reasons, graph.WorkLimit) {
 				t.Errorf("test_first row %d should be unread at work limit: cost=%+v incomplete=%v reasons=%v", i, x.Cost, x.Incomplete(), x.Reasons)
 			}

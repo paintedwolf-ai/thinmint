@@ -15,6 +15,7 @@ type Test struct {
 	Body            syntax.Node   // the block that runs, not Valid when it is outside the tree
 	Scopes          []Scope       // the classes and suites around it, outermost first
 	Parent          *Test         // for a subtest, the same for all its siblings
+	RowsUnknown     bool          // a table was found but its cases could not be listed
 	Provisional     bool          // requires a registration reached while lowering the parent
 	Via             []syntax.Node // the calls from the parent's body to the function that registers it, outermost first
 	Runs            Verdict

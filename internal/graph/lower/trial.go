@@ -77,7 +77,10 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 // describes names a test and says where it is.
 func (w *state) describes(t *lifecycle.Test, row *lifecycle.Row, index int) {
 	if row != nil {
+		w.test.RowKind = graph.IndexedRow
 		w.test.Name += "[" + strconv.Itoa(index) + "]"
+	} else if t.RowsUnknown || len(t.Rows) > 0 {
+		w.test.RowKind = graph.UnidentifiedRows
 	}
 	w.test.Container = t.Container()
 	w.test.Span = spanOf(t.Declaration)
