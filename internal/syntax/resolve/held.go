@@ -197,7 +197,9 @@ func (h holding) name(b Binding, decl syntax.Node, held []Constant) bool {
 	for _, c := range held {
 		seen[c.At] = true
 	}
-	for _, n := range h.words().that(b) {
+	index := h.words()
+	for _, o := range index.that(b) {
+		n := index.node(o)
 		if up := n.Parent(); up.Kind() == syntax.Member && up.One(syntax.PartName) == n {
 			n = up
 		}
