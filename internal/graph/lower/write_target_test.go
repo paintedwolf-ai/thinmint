@@ -138,3 +138,25 @@ it('catch', () => {
 		}
 	}
 }
+
+func TestIterationWriteTargets(t *testing.T) {
+	for _, surface := range []string{"ts", "tsx"} {
+		for _, clause := range []string{"[n] of [[saved]]", "[n!] of [[saved]]", "{key: n} of [{key: saved}]", "{key: n!} of [{key: saved}]"} {
+			t.Run(surface+"/"+clause, func(t *testing.T) {
+				g := branchTest(t, surface, "unit.test."+surface, `import {it, expect} from 'vitest'
+it('unpack', () => {
+  const saved = 7
+  let n = 0
+  for (`+clause+`) { expect(n).toBe(saved) }
+})`)
+				if len(g.Unknowns) != 0 || len(g.Checks) != 1 || len(g.Checks[0].Operands) != 2 {
+					t.Fatalf("checks %d, gaps %v", len(g.Checks), g.Unknowns)
+				}
+				got, want := g.Checks[0].Operands[0], g.Checks[0].Operands[1]
+				if got != want {
+					t.Errorf("did not store the loop element: %v vs %v", got, want)
+				}
+			})
+		}
+	}
+}
