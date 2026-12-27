@@ -93,16 +93,17 @@ func scanRealFixture(t *testing.T, files map[string]string, ruleSources []query.
 	runGit("add", ".")
 	runGit("commit", "-q", "-m", "init")
 
+	sources, err := query.LoadModules(filepath.Join(root, "predicates"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(ruleSources) == 0 {
-		for _, sub := range []string{"predicates", "rules"} {
-			loaded, err := query.LoadModules(filepath.Join(root, sub))
-			if err != nil {
-				t.Fatalf("load %s: %v", sub, err)
-			}
-			ruleSources = append(ruleSources, loaded...)
+		ruleSources, err = query.LoadModules(filepath.Join(root, "rules"))
+		if err != nil {
+			t.Fatal(err)
 		}
 	}
-	plan, err := query.Compile(ruleSources, engine.Registry())
+	plan, err := query.Compile(append(sources, ruleSources...), engine.Registry())
 	if err != nil {
 		t.Fatalf("compile rules: %v", err)
 	}
@@ -594,7 +595,7 @@ func TestAdd(t *testing.T) {
 	}
 	decoded2, err := decodeReport(raw)
 	if err != nil {
-		t.Fatalf("DecodeReport second copy: %v", err)
+		t.Fatalf("decodeReport second copy: %v", err)
 	}
 	diff := compare(decoded1, decoded2)
 	if !diff.CompleteParity() || diff.Incomplete {
