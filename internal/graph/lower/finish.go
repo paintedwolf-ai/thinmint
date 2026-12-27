@@ -31,6 +31,11 @@ func (w *state) finish() {
 	for _, p := range (&merging{ways: &w.ways}).merge(flow{paths, nil}).paths {
 		w.test.Paths = append(w.test.Paths, h.facts(p))
 	}
+	for _, u := range w.rejections {
+		if h.missed[rejection{u}] {
+			w.test.Record(u)
+		}
+	}
 	if h.full {
 		w.limit("path size limit")
 		for _, p := range w.test.Paths {
@@ -49,9 +54,12 @@ func (h *histories) facts(p path) *graph.Path {
 	events := history.events
 	out := &graph.Path{Unknown: p.unknown, Merged: history.open, MayCatch: p.mayCatch}
 	stopped := map[*graph.Exit]*caught{}
+	seen := map[rejection]bool{}
 	threw := map[*graph.Operation]bool{}
 	for _, what := range events {
 		switch e := what.(type) {
+		case observed:
+			seen[rejection(e)] = true
 		case caught:
 			stopped[e.exit] = &e
 		case threwCall:
@@ -60,6 +68,13 @@ func (h *histories) facts(p path) *graph.Path {
 	}
 	for _, what := range events {
 		switch e := what.(type) {
+		case rejection:
+			if !seen[e] {
+				if h.missed == nil {
+					h.missed = make(map[rejection]bool)
+				}
+				h.missed[e] = true
+			}
 		case *graph.Check:
 			out.Checks = append(out.Checks, e)
 		case doubted:

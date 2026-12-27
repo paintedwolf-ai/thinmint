@@ -332,7 +332,7 @@ func (w *ways) recordOn(p *path, what any) {
 	switch what.(type) {
 	case *graph.Visit:
 		p.visited = true
-	case *graph.Check, *graph.Exit, caught:
+	case *graph.Check, *graph.Exit, caught, rejection, observed:
 		p.seen = w.history.after(p.seen, what)
 		w.changed(nil)
 	}
