@@ -59,7 +59,6 @@ func TestNestedParseSharesAllowance(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			c.parser.Close()
 			initial := arrayLimit - c.budget.bytes
 			full := fileBudget(arrayLimit)
 			want, err := parse(path, s, []byte(source), full)
@@ -112,7 +111,6 @@ func TestFinalArraysFitReservation(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				first.parser.Close()
 				if total < arrayLimit-first.budget.bytes+n {
 					t.Fatalf("%s: tree outgrew its reservation", expr)
 				}
