@@ -130,7 +130,7 @@ func historyLayout(order []*event) ([]historyRow, int) {
 	rows := make([]historyRow, len(order)+1)
 	index := make(map[*event]int, len(order))
 	for i, e := range order {
-		n := i+1
+		n := i + 1
 		index[e] = n
 		r := &rows[n]
 		if two, joins := e.what.(either); joins {
@@ -168,10 +168,10 @@ func intersectHistory(order []*event, ids map[any]int) ([]uint64, bool) {
 	words := max(1, (len(ids)+63)/64)
 	width := min(words, maxEvents/slots)
 	slab := make([]uint64, slots*width)
-	bits := func(r historyRow) []uint64 { return slab[r.slot*width:(r.slot+1)*width] }
+	bits := func(r historyRow) []uint64 { return slab[r.slot*width : (r.slot+1)*width] }
 	root := make([]uint64, words)
 	open := false
-	for start:=0;start<words;start+=width {
+	for start := 0; start < words; start += width {
 		for i, e := range order {
 			r := &rows[i+1]
 			a, b := rows[r.left], rows[r.right]
@@ -204,8 +204,8 @@ func intersectHistory(order []*event, ids map[any]int) ([]uint64, bool) {
 				r.open = true
 			} else if id, ok := ids[e.what]; !ok {
 				r.extra = true
-			} else if j := id/64-start; j>=0 && j<width {
-				dst[j] |= 1 << (uint(id)%64)
+			} else if j := id/64 - start; j >= 0 && j < width {
+				dst[j] |= 1 << (uint(id) % 64)
 			}
 		}
 		last := rows[len(order)]
