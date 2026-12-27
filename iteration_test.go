@@ -109,7 +109,7 @@ func TestConsumed(t *testing.T){for _,x:=range items(){y:=pickConsumed(x);if !s.
 		}
 	}
 	controls := scanCurrent(t, engine.Options{Rules: []string{"T309"}})
-	if controls.Run.Tests != 6 || len(controls.Groups) != 0 {
+	if controls.Run.Tests != len(cases) || len(controls.Groups) != 0 {
 		t.Fatalf("stronger checks did not clear: tests=%d groups=%+v", controls.Run.Tests, controls.Groups)
 	}
 }
