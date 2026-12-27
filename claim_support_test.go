@@ -37,11 +37,15 @@ func TestPathClaimsSurviveUnrelatedUnknownCalls(t *testing.T) {
 			`prepare("start")`, `inspect(rows)`, `inspect(row)`, "alias := rows; inspect(alias)", "if len(rows) == 0 { t.Fatal() }", "prepare"},
 		{"test_rows.py", "import sys\ndef fetch():\n    return sys.argv[1:]\ndef test_rows():\n    %s\n    rows = fetch()\n    %s\n    for row in rows:\n        %s\n        assert row\n",
 			`setup("start")`, `inspect(rows)`, `inspect(row)`, "alias = rows; inspect(alias)", "assert len(rows) > 0", "setup"},
-		{"rows.rs", "#[test]\nfn rows() {\n    %s;\n    let rows = fetch();\n    %s;\n    for row in rows {\n        %s;\n        assert!(row.valid());\n    }\n}\n",
-			`setup(1)`, `inspect(&rows)`, `inspect(&row)`, "let alias = &rows; inspect(alias)", "assert_ne!(rows.len(), 0)", "setup"},
+		{"rows.rs", "use service::{inspect, setup};\nfn fetch() -> [i32; 0] { [] }\n#[test]\nfn rows() {\n    %s;\n    let rows = fetch();\n    %s;\n    for row in rows {\n        %s;\n        assert!(row > 0);\n    }\n}\n",
+			`setup(1)`, `inspect(&rows)`, `inspect(&row)`, "let alias = &rows; inspect(alias)", "assert_ne!(&rows[..], &[] as &[i32])", "setup"},
 	}
 	for _, ext := range []string{"js", "ts", "tsx"} {
-		surfaces = append(surfaces, surface{"rows_loop.test." + ext, "import { test, expect } from \"vitest\";\ntest(\"rows\", () => {\n  %s;\n  const rows = fetch();\n  %s;\n  for (const row of rows) {\n    %s;\n    expect(row).toBeTruthy();\n  }\n});\n",
+		result := ": number[]"
+		if ext == "js" {
+			result = ""
+		}
+		surfaces = append(surfaces, surface{"rows_loop.test." + ext, "import { test, expect } from \"vitest\";\nimport { inspect, setup } from \"service\";\nfunction fetch()" + result + " { return []; }\ntest(\"rows\", () => {\n  %s;\n  const rows = fetch();\n  %s;\n  for (const row of rows) {\n    %s;\n    expect(row).toBeTruthy();\n  }\n});\n",
 			`setup(1)`, `inspect(rows)`, `inspect(row)`, "const alias = rows; inspect(alias)", "expect(rows.length).toBeGreaterThan(0)", "setup"})
 	}
 	for _, s := range surfaces {
