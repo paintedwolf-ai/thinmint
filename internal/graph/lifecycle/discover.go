@@ -124,11 +124,12 @@ func (s *Scan) read(f *file, t *syntax.Tree) {
 type reader struct {
 	program
 	*frameworks.Set
-	project  *project
-	byName   map[string][]provision     // by surface
-	searches map[string][]string        // by surface, the files around a test that can hold its providers
-	calls    map[string]map[string]bool // by surface, the names that register when called
-	relied   []resolve.Assumption       // what the constants read since gather started rely on
+	project    *project
+	byName     map[string][]provision     // by surface
+	searches   map[string][]string        // by surface, the files around a test that can hold its providers
+	calls      map[string]map[string]bool // by surface, the names that register when called
+	tableTypes map[syntax.Node][32]byte
+	relied     []resolve.Assumption // what the constants read since gather started rely on
 }
 
 // engine collects the tests of a file with their scopes.

@@ -11,7 +11,7 @@ import (
 
 // A row index labels the display, not the declaration.
 func caseName(t *graph.Test) string {
-	if t.RowKind.Indexed() {
+	if t.RowKind == graph.IndexedRow {
 		if i := strings.LastIndexByte(t.Name, '['); i >= 0 {
 			return t.Name[:i]
 		}
@@ -29,7 +29,7 @@ func rowKey(t *graph.Test) (string, bool) {
 	if t.RowKind == graph.SingleTest {
 		return "", true
 	}
-	if !t.RowKind.Indexed() || len(t.Parameters) == 0 {
+	if t.RowKind != graph.IndexedRow || len(t.Parameters) == 0 {
 		return "open", false
 	}
 	parts := make([]string, 0, 3*len(t.Parameters))
@@ -170,12 +170,12 @@ func pairTests(before, after []*graph.Test, fixed bool) map[*graph.Test]*graph.T
 	}
 	match(func(t *graph.Test) candidateKey {
 		k := candidate(t, fixed)
-		// Only byte-identical source makes a literal's location comparable.
-		// If the match fails this remains an open row, not a new value.
-		if fixed && t.RowKind == graph.LiteralRow && len(t.Parameters) == 1 {
+		// A literal entry identifies an existing row only if the whole
+		// registration matches too. Unmatched collections stay open.
+		if t.LiteralRowHash != nil && len(t.Parameters) == 1 {
 			v := t.Parameters[0]
-			if stableInput(v) && v.Kind == "collection" && v.Path == t.Path && v.End > v.Start {
-				k.name = digest(k.name, strconv.Itoa(v.Start), strconv.Itoa(v.End))
+			if stableInput(v) && v.Kind == "collection" && v.Path == t.Path && !v.Killed {
+				k.name = digest(k.name, string(t.DeclarationHash[:]), string(t.LiteralRowHash[:]))
 				k.open = false
 			}
 		}
