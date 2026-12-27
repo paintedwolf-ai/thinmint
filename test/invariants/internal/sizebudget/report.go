@@ -36,12 +36,12 @@ type Report struct {
 func NewReport(suite Suite, policy Policy, findings []Finding, untouched map[string]int, sources map[string]map[string][]string) Report {
 	var failCnt, warnCnt, legacyCnt int
 	for _, f := range findings {
-		switch f.Kind {
-		case OverLimit, OverCap, LimitWeakened, Unneeded, Vanished:
+		switch {
+		case f.Kind.fails():
 			failCnt++
-		case OverWarn:
+		case f.Kind == OverWarn:
 			warnCnt++
-		case LegacyDebt:
+		case f.Kind == LegacyDebt:
 			legacyCnt++
 		}
 	}
@@ -80,7 +80,7 @@ func WriteReport(path string, report Report) error {
 // FailureReport formats failing findings with measurements, bounds, sources, and remedies.
 func FailureReport(suite Suite, failures []Finding, detail func(Finding) []string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s budget: %d artifact(s) exceeded limits (policy: %s)\n", suite.Name, len(failures), suite.PolicyPath)
+	fmt.Fprintf(&b, "%s budget: %d failure(s) (policy: %s)\n", suite.Name, len(failures), suite.PolicyPath)
 	for _, f := range failures {
 		cat := suite.Categories[f.Category]
 		unit := cat.Unit
@@ -95,6 +95,13 @@ func FailureReport(suite Suite, failures []Finding, detail func(Finding) []strin
 				fmt.Fprintf(&b, "    reason: %s\n", f.Reason)
 			}
 			fmt.Fprintf(&b, "    action: bring it within its cap or revisit the reason\n")
+		case ExceptionChanged:
+			if f.Previous == nil {
+				fmt.Fprintf(&b, "    new exception cap: %d %s | limit: %d %s\n", f.Measured, unit, f.Bound, unit)
+			} else {
+				fmt.Fprintf(&b, "    exception cap raised from %d to %d %s\n", *f.Previous, f.Measured, unit)
+			}
+			fmt.Fprintf(&b, "    reason: %s\n    action: remove the new exception or restore its previous cap\n", f.Reason)
 		case LimitWeakened:
 			fmt.Fprintf(&b, "    threshold %s changed from %d to %d (%s)\n", f.ID, f.Bound, f.Measured, f.Reason)
 			fmt.Fprintf(&b, "    action: restore the base threshold; do not weaken limits to mask growth\n")
@@ -200,7 +207,7 @@ func Summary(suite Suite, report Report, detail func(Finding) []string) string {
 	fmt.Fprintf(&b, "  counts: failures=%d warnings=%d legacy_debt=%d\n",
 		report.FailureCnt, report.WarningCnt, report.LegacyCount)
 	for _, f := range report.Findings {
-		if f.Kind == OverLimit || f.Kind == OverCap || f.Kind == LimitWeakened || f.Kind == Unneeded || f.Kind == Vanished {
+		if f.Kind.fails() {
 			continue
 		}
 		unit := suite.Categories[f.Category].Unit
