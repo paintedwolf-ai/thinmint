@@ -469,7 +469,7 @@ func TestUnreadSourceCoverage(t *testing.T) {
 			path, peer := "suite/body.test."+ext, "suite/peer.test."+ext
 			files := func(data string) map[string]string {
 				return map[string]string{
-					path: head + "const x = " + "`" + data + "\ntest('fake',()=>{expect(6).toBe(6)});\n" + "`" + ";\ntest('actual',()=>{expect(2).toBe(2)});\n",
+					path: head + "const x = `" + data + "\ntest('fake',()=>{expect(6).toBe(6)});\n`;\ntest('actual',()=>{expect(2).toBe(2)});\n",
 					peer: head + "test('peer',()=>{expect(3).toBe(3)});\n",
 				}
 			}
@@ -491,7 +491,14 @@ func TestUnreadSourceCoverage(t *testing.T) {
 				if len(r.Acknowledged)+len(r.StaleAcknowledgements) != 0 {
 					t.Fatal("unavailable test cannot settle an acknowledgement")
 				}
-				if got := r.GateFindings(o.Base != ""); o.Base == "" && (r.Run.Tests != 1 || len(got) != 1 || got[0].ID != ids["peer"]) || o.Base != "" && len(got) != 0 {
+				got := r.GateFindings(o.Base != "")
+				if o.Base != "" {
+					if len(got) != 0 {
+						t.Fatalf("no new blockers expected: %+v", got)
+					}
+					continue
+				}
+				if r.Run.Tests != 1 || len(got) != 1 || got[0].ID != ids["peer"] {
 					t.Fatalf("independent blocker: %+v, %v", r.Run, got)
 				}
 			}
@@ -525,6 +532,7 @@ func TestUnavailableSourceNeedsPositiveEquality(t *testing.T) {
 		} else if r.Run.Incomplete(true) {
 			t.Fatalf("identical bytes: %+v", r.Run)
 		}
+		requireUnreadSource(t, repo.scan(engine.Options{Base: "HEAD", Paths: []string{path}}), path)
 		files[path] += "!"
 		repo.replace(files)
 		requireUnreadSource(t, repo.scan(o), path)
