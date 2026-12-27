@@ -319,6 +319,28 @@ func touched(t *testing.T, p *Program, file, function string) string {
 	return out
 }
 
+// A local that holds item on one path can alias another list on the
+// other. Writing through that alias can affect the second list too.
+func TestTouchesThroughLocalHolder(t *testing.T) {
+	const source = `item = [0]
+other = [0]
+def edit(switch):
+    local = [item]
+    if switch:
+        local = other
+    item[0] = 1
+    `
+	for _, tc := range []struct{ last, want string }{
+		{"return local[0]", "r:item,other w:item"},
+		{"local[0] = local", "r:item,other w:item,other"},
+	} {
+		p := project(t, nil, map[string]string{"a.py": source + tc.last + "\n"})
+		if got := touched(t, p, "a.py", "edit"); got != tc.want {
+			t.Errorf("%s: got %s, want %s", tc.last, got, tc.want)
+		}
+	}
+}
+
 func TestTouches(t *testing.T) {
 	p := project(t, rows{}, map[string]string{
 		"go.mod": "module example.com/shop\n",
