@@ -456,6 +456,47 @@ rules:
         test("case", () => {
           expect(bump(1)).toBeGreaterThan(1);
         });
+  - name: rs_text_alternative
+    surface: rs
+    expect: match
+    span: render.rs:3
+    witness_type: "text"
+    witness_value: "a"
+    before:
+      render.rs: |
+        fn render(n: i32) -> &'static str { "ab" }
+        #[test]
+        fn confirm() {
+            let v = render(1);
+            assert_eq!(v, "ab");
+        }
+    files:
+      render.rs: |
+        fn render(n: i32) -> &'static str { "ab" }
+        #[test]
+        fn confirm() {
+            let v = render(1);
+            assert_ne!(v, "");
+        }
+  - name: rs_constructor
+    surface: rs
+    expect: unknown
+    before:
+      render.rs: |
+        fn render(n: i32) -> &'static str { "ab" }
+        #[test]
+        fn confirm() {
+            let v = render(1);
+            assert_eq!(v, "ab");
+        }
+    files:
+      render.rs: |
+        fn render(n: i32) -> Option<&'static str> { Some("ab") }
+        #[test]
+        fn confirm() {
+            let v = render(1);
+            assert_matches::assert_matches!(v, Some(_));
+        }
   - name: rs_match
     surface: rs
     expect: match

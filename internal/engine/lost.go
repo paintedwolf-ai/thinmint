@@ -151,7 +151,7 @@ func (a *arena) replacementPair(t *graph.Test, v, want *graph.Value, variant str
 	}
 	checks := &graph.Test{}
 	for _, c := range t.Checks {
-		if c.Kind != "present" || len(c.Operands) != 1 || c.Operands[0] != v {
+		if c.Kind != "present" || c.Variant != "" || len(c.Operands) != 1 || c.Operands[0] != v {
 			checks.Checks = append(checks.Checks, c)
 		}
 	}
