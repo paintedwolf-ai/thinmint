@@ -20,7 +20,7 @@ names:
     - {at: {argument: return_value}, not: [], then: {sets: value, operands: [{arguments: [{argument: 3}, {argument: create}]}, {result: return_value}]}}
     - {at: {argument: side_effect}, type: failure, then: {sets: failure, operands: [{arguments: [{argument: 3}, {argument: create}]}, {result: side_effect}]}}
     - {at: {argument: side_effect}, type: callable, then: {sets: implementation, operands: [{arguments: [{argument: 3}, {argument: create}]}, {result: side_effect}]}}
-    - {at: {argument: side_effect}, type: list, then: {sets: results, raises: true, operands: [{arguments: [{argument: 3}, {argument: create}]}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: list, then: {sets: results, operands: [{arguments: [{argument: 3}, {argument: create}]}, {result: side_effect}]}}
     - {at: {argument: wraps}, not: [{literal: "null"}], then: {sets: original, operands: [{arguments: [{argument: 3}, {argument: create}]}, {result: wraps}]}}
     - {at: [{argument: 2}, {argument: spec}], not: [{literal: "null"}, false], then: {members: fixed}}
     - {at: [{argument: 4}, {argument: spec_set}], not: [{literal: "null"}, false], then: {members: fixed}}
@@ -39,7 +39,7 @@ names:
     - {at: {argument: return_value}, not: [], then: {sets: value, operands: [{arguments: [{argument: 4}, {argument: create}]}, {result: return_value}]}}
     - {at: {argument: side_effect}, type: failure, then: {sets: failure, operands: [{arguments: [{argument: 4}, {argument: create}]}, {result: side_effect}]}}
     - {at: {argument: side_effect}, type: callable, then: {sets: implementation, operands: [{arguments: [{argument: 4}, {argument: create}]}, {result: side_effect}]}}
-    - {at: {argument: side_effect}, type: list, then: {sets: results, raises: true, operands: [{arguments: [{argument: 4}, {argument: create}]}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: list, then: {sets: results, operands: [{arguments: [{argument: 4}, {argument: create}]}, {result: side_effect}]}}
     - {at: {argument: wraps}, not: [{literal: "null"}], then: {sets: original, operands: [{arguments: [{argument: 4}, {argument: create}]}, {result: wraps}]}}
     - {at: [{argument: 3}, {argument: spec}], not: [{literal: "null"}, false], then: {members: fixed}}
     - {at: [{argument: 5}, {argument: spec_set}], not: [{literal: "null"}, false], then: {members: fixed}}

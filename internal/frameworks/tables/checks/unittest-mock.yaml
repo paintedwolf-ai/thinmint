@@ -17,7 +17,7 @@ names:
     - {at: {argument: return_value}, not: [], then: {sets: value, operands: [{message: name}, {result: return_value}, {arguments: [unsafe, parent, _spec_state, _new_name, _new_parent, _spec_as_instance, _eat_self]}, {member: labeled}]}}
     - {at: {argument: side_effect}, type: failure, then: {sets: failure, operands: [{message: name}, {result: side_effect}, {arguments: [unsafe, parent, _spec_state, _new_name, _new_parent, _spec_as_instance, _eat_self]}, {member: labeled}]}}
     - {at: {argument: side_effect}, type: callable, then: {sets: implementation, operands: [{message: name}, {result: side_effect}, {arguments: [unsafe, parent, _spec_state, _new_name, _new_parent, _spec_as_instance, _eat_self]}, {member: labeled}]}}
-    - {at: {argument: side_effect}, type: list, then: {sets: results, raises: true, operands: [{message: name}, {result: side_effect}, {arguments: [unsafe, parent, _spec_state, _new_name, _new_parent, _spec_as_instance, _eat_self]}, {member: labeled}]}}
+    - {at: {argument: side_effect}, type: list, then: {sets: results, operands: [{message: name}, {result: side_effect}, {arguments: [unsafe, parent, _spec_state, _new_name, _new_parent, _spec_as_instance, _eat_self]}, {member: labeled}]}}
     - {at: {argument: wraps}, not: [{literal: "null"}], then: {sets: original, operands: [{message: name}, {result: wraps}, {arguments: [unsafe, parent, _spec_state, _new_name, _new_parent, _spec_as_instance, _eat_self]}, {member: labeled}]}}
     - {at: [{argument: 0}, {argument: spec}], not: [{literal: "null"}], then: {members: fixed}}
     - {at: {argument: spec_set}, not: [{literal: "null"}], then: {members: fixed}}
@@ -36,7 +36,7 @@ names:
     - {at: {argument: return_value}, not: [], then: {sets: value, operands: [{message: name}, {result: return_value}, {arguments: [unsafe, parent, _spec_state, _new_name, _new_parent, _spec_as_instance, _eat_self]}, {member: labeled}]}}
     - {at: {argument: side_effect}, type: failure, then: {sets: failure, settles: failure, operands: [{message: name}, {result: side_effect}, {arguments: [unsafe, parent, _spec_state, _new_name, _new_parent, _spec_as_instance, _eat_self]}, {member: labeled}]}}
     - {at: {argument: side_effect}, type: callable, then: {sets: implementation, operands: [{message: name}, {result: side_effect}, {arguments: [unsafe, parent, _spec_state, _new_name, _new_parent, _spec_as_instance, _eat_self]}, {member: labeled}]}}
-    - {at: {argument: side_effect}, type: list, then: {sets: results, raises: true, operands: [{message: name}, {result: side_effect}, {arguments: [unsafe, parent, _spec_state, _new_name, _new_parent, _spec_as_instance, _eat_self]}, {member: labeled}]}}
+    - {at: {argument: side_effect}, type: list, then: {sets: results, operands: [{message: name}, {result: side_effect}, {arguments: [unsafe, parent, _spec_state, _new_name, _new_parent, _spec_as_instance, _eat_self]}, {member: labeled}]}}
     - {at: {argument: wraps}, not: [{literal: "null"}], then: {sets: original, operands: [{message: name}, {result: wraps}, {arguments: [unsafe, parent, _spec_state, _new_name, _new_parent, _spec_as_instance, _eat_self]}, {member: labeled}]}}
     - {at: [{argument: 0}, {argument: spec}], not: [{literal: "null"}], then: {members: fixed}}
     - {at: {argument: spec_set}, not: [{literal: "null"}], then: {members: fixed}}
@@ -50,4 +50,4 @@ names:
     - {at: {argument: return_value}, not: [], then: {sets: value, operands: [{arguments: [{argument: 0}, {argument: spec}]}, {result: return_value}]}}
     - {at: {argument: side_effect}, type: failure, then: {sets: failure, operands: [{arguments: [{argument: 0}, {argument: spec}]}, {result: side_effect}]}}
     - {at: {argument: side_effect}, type: callable, then: {sets: implementation, operands: [{arguments: [{argument: 0}, {argument: spec}]}, {result: side_effect}]}}
-    - {at: {argument: side_effect}, type: list, then: {sets: results, raises: true, operands: [{arguments: [{argument: 0}, {argument: spec}]}, {result: side_effect}]}}
+    - {at: {argument: side_effect}, type: list, then: {sets: results, operands: [{arguments: [{argument: 0}, {argument: spec}]}, {result: side_effect}]}}

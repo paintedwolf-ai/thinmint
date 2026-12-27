@@ -206,6 +206,17 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 			c.perhapsAnother(v)
 		}
 		return perhaps, nil
+	case g.how == "results":
+		c.addDeps(v, g.value)
+		if g.settles != "" || promise == yes {
+			c.about[v] = deferredResult(func(at syntax.Node) *graph.Value {
+				c.sequence(at)
+				return v
+			})
+		} else {
+			c.sequence(c.at)
+		}
+		return yes, nil
 	case g.how == "implementation" || g.how == "original":
 		fn := c.about[g.value].runs
 		if fn == nil || promise == yes {
@@ -235,7 +246,7 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 		c.fail(g.value)
 		return yes, nil
 	}
-	v.Origin.Total = g.how != "results"
+	v.Origin.Total = true
 	switch {
 	case g.how == "" && is.DoubleAutoMembers:
 		result := c.unset(is, c.at)
@@ -258,10 +269,15 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 	if g.settles == "failure" {
 		c.about[v] = deferredResult(func(syntax.Node) *graph.Value { c.fail(g.value); return nil })
 	}
-	if g.how == "results" {
-		c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, c.at, nil)
-	}
 	return yes, nil
+}
+
+// The next answer can return or throw, including on exhaustion. Neither
+// continuation proves that a later check runs.
+func (c call) sequence(at syntax.Node) {
+	c.tell(unknown{reason: "the next answer in a sequence", at: at, extent: graph.VariableExtent, ofPath: true})
+	c.now = c.now.uncertainContinuation()
+	c.mayLeave(leaving{by: byThrow, failure: failure{unknown: true}}, at, nil)
 }
 
 // next takes what a double gives to this call. It is nil if that is not known.

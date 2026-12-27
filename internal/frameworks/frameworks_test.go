@@ -188,7 +188,6 @@ func TestLoad(t *testing.T) {
 		{"others in some way", head + "  m: {effect: step, operands: [{arguments: 0, others: sometimes}]}", "", "others is fail or expected"},
 		{"one call", head + "  m: {effect: double, sets: failure, once: true}", "", ""},
 		{"one call of several results", head + "  m: {effect: double, sets: results, once: true}", "", "once belongs to"},
-		{"raised value", head + "  m: {effect: double, sets: value, raises: true}", "", "raises belongs to"},
 		{"value for a while", head + "  m: {effect: double, replaces: {argument: 0}, during: block, gives: a, members: same}", "", ""},
 		{"check that gives", head + "  m: {effect: check, kind: equal, gives: a}", "", "gives belongs to"},
 		{"record of a check", head + "  m: {effect: check, kind: equal, returns: record}", "", "only a step returns the record"},
