@@ -108,3 +108,30 @@ test("read", () => { read() })`
 		}
 	}
 }
+
+func TestSuiteModifierWrites(t *testing.T) {
+	set := frameworks.Builtin()
+	for _, lang := range []string{"js", "ts", "tsx"} {
+		surf := st.Surface(t, lang)
+		for _, head := range []string{"", "import {describe,it} from 'vitest';", "import {describe,it} from '@jest/globals';"} {
+			for _, tc := range []struct{ before, member, want string }{
+				{"", "skip", "never"},
+				{"const other = {skip: describe}; other.skip = describe;", "skip", "never"},
+				{"describe.skip = describe;", "skip", "unknown"},
+				{"const suite = describe; suite.skip = describe;", "skip", "unknown"},
+				{"", "only", "runs"},
+				{"describe.only = describe;", "only", "unknown"},
+			} {
+				src := head + tc.before + "describe." + tc.member + "('s',()=>{it('a',()=>{})})"
+				tree, err := syntax.Parse("suite.test."+lang, surf, []byte(src))
+				if err != nil || len(tree.Losses()) != 0 {
+					t.Fatalf("parse %s: %v", src, err)
+				}
+				tests, _, err := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil).Discover(tree)
+				if err != nil || len(tests) != 1 || state(tests[0].Runs) != tc.want {
+					t.Errorf("%s %s: %s %v, want %s", lang, src, under(tests), err, tc.want)
+				}
+			}
+		}
+	}
+}
