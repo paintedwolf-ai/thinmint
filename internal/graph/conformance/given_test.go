@@ -8,6 +8,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
 
 // unsaid lists, for a surface, the words of the facts that lowering never says
@@ -113,13 +114,10 @@ func TestA(t *testing.T) {
 
 // TestLoweringSaysEveryWord guards the closed lists that rules choose from. A
 // rule that asks for a word that lowering never says would find nothing and say
-// nothing. The examples of the rules and the pairs show what a finished surface
+// nothing. The examples of the rules and the pairs show what each surface
 // must say.
 func TestLoweringSaysEveryWord(t *testing.T) {
-	surfaces := finished
-	if only := os.Getenv("THINMINT_CORE_SURFACE"); only != "" {
-		surfaces = map[string]bool{only: true}
-	}
+	only := os.Getenv("THINMINT_CORE_SURFACE")
 	sources := map[string][]map[string]string{}
 	for _, r := range pairPlan(t).Rules {
 		for _, ex := range r.Examples {
@@ -133,7 +131,11 @@ func TestLoweringSaysEveryWord(t *testing.T) {
 			}
 		}
 	}
-	for surface := range surfaces {
+	for _, s := range language.Surfaces() {
+		surface := s.Name
+		if only != "" && surface != only {
+			continue
+		}
 		sources[surface] = append(sources[surface], spoken[surface]...)
 		said := words{said: map[string]bool{}, seen: map[any]bool{}}
 		for _, files := range sources[surface] {

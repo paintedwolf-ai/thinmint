@@ -125,9 +125,10 @@ type selection struct {
 }
 
 type coverage struct {
-	tracked, supported, tests int
-	read                      []string
-	failure                   string
+	tracked, tests int
+	source         bool
+	read           []string
+	failure        string
 }
 
 func newSelection(names []string) *selection {
@@ -164,6 +165,22 @@ func (s *selection) track(file, mode, oid string) {
 		s.modes[file] = mode
 	}
 	s.covering(file, func(c *coverage) { c.tracked++ })
+}
+
+// A diff can remove the last source in a directory. Most requests already
+// have source in every target and need no second pass over the base files.
+func (s *selection) includeDeleted(current, base map[string]string) {
+	if !slices.ContainsFunc(s.names, func(name string) bool { return !s.coverage[name].source }) {
+		return
+	}
+	for file := range base {
+		if _, present := current[file]; present {
+			continue
+		}
+		if _, source := language.ForPath(file); source {
+			s.covering(file, func(c *coverage) { c.source = true })
+		}
+	}
 }
 
 // read records the outcome for one file. It is analyzed if its contents were read
@@ -266,9 +283,9 @@ func (s *selection) reason(root checkout, name string) (string, error) {
 	}
 	directory := statErr == nil && info.IsDir()
 	switch {
-	case c.tracked == 0 && directory:
+	case c.tracked == 0 && directory && !c.source:
 		return "no file in it is tracked by Git", nil
-	case c.tracked == 0:
+	case c.tracked == 0 && !directory:
 		return "not tracked by Git", nil
 	case statErr != nil:
 		return "missing from the work tree", nil
@@ -289,7 +306,7 @@ func (s *selection) reason(root checkout, name string) (string, error) {
 	if untracked != "" {
 		return untracked + " may hold tests and is not tracked by Git", nil
 	}
-	if directory && c.supported == 0 {
+	if directory && !c.source {
 		return "no supported source in the selection", nil
 	}
 	return "", nil
