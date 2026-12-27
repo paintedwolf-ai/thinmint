@@ -94,7 +94,7 @@ type Run struct {
 	Languages              map[string]int   `json:"languages"`
 	Before                 map[string]int   `json:"before_filter"`
 	After                  map[string]int   `json:"after_filter"`
-	GateCut                bool             `json:"-"`
+	GateCuts               []Notice         `json:"gate_cuts,omitempty"`
 	cuts                   map[query.Limit]*cut
 }
 type Group struct {

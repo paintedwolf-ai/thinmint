@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
@@ -172,7 +173,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			surfaceMismatch := false
 			for _, t := range targets {
 				if t.Lang != ex.Surface {
-					fail("surface_mismatch", fmt.Sprintf("declared surface %q, parsed %q in %s", ex.Surface, t.Lang, t.Path))
+					fail("surface_mismatch", fmt.Sprintf("declared surface %q, parsed %q in %s", ex.Surface, t.Lang, display.Path(t.Path)))
 					surfaceMismatch = true
 					break
 				}
@@ -225,7 +226,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				for _, t := range targets {
 					prev := paired[t]
 					if prev == nil {
-						fail("unpaired_before", fmt.Sprintf("no matching base test for %s::%s in before files", t.Path, t.Name))
+						fail("unpaired_before", fmt.Sprintf("no matching base test for %s::%s in before files", display.Path(t.Path), t.Name))
 						evalErr = true
 						break
 					}
@@ -343,7 +344,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 						if f.Witness != nil {
 							w = fmt.Sprintf(" witness=%s:%q", f.Witness.Type, f.Witness.Value)
 						}
-						gotDesc = append(gotDesc, fmt.Sprintf("%s:%d%s", f.Span.Path, f.Span.Line, w))
+						gotDesc = append(gotDesc, fmt.Sprintf("%s:%d%s", display.Path(f.Span.Path), f.Span.Line, w))
 					}
 					wantVal := "<any>"
 					if ex.WitnessValue != nil {
@@ -442,10 +443,10 @@ func readExample(files map[string]string, set *frameworks.Set, prefix string, fa
 	idx := index.New(tracked, set)
 	for _, path := range paths {
 		if err := idx.Add(path, []byte(files[path])); err != nil {
-			return reject("error", fmt.Sprintf("%s: %v", path, err))
+			return reject("error", fmt.Sprintf("%s: %v", display.Path(path), err))
 		}
 		if idx.Losses(path) > 0 {
-			return reject("parse_error", fmt.Sprintf("syntax error in %s", path))
+			return reject("parse_error", fmt.Sprintf("syntax error in %s", display.Path(path)))
 		}
 	}
 	open := idx.Open()
@@ -461,7 +462,7 @@ func readExample(files map[string]string, set *frameworks.Set, prefix string, fa
 	if failed := open.Failed(); len(failed) > 0 {
 		var reasons []string
 		for _, path := range slices.Sorted(maps.Keys(failed)) {
-			reasons = append(reasons, failed[path].Error())
+			reasons = append(reasons, display.Path(path)+": "+failed[path].Error())
 		}
 		return reject("error", strings.Join(reasons, "\n"))
 	}

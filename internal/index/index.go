@@ -4,11 +4,13 @@ package index
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"slices"
 	"strings"
 	"sync"
 
+	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
@@ -147,13 +149,18 @@ func (r *Revision) Failed() map[string]error {
 	return maps.Clone(r.failed)
 }
 
-func (r *Revision) fail(path string, err error) {
+func (r *Revision) fail(path string, err error) error {
+	// The caller reports the path separately. Keep any reference to a different file.
+	if pe, ok := err.(*fs.PathError); ok && pe.Path == path {
+		err = pe.Err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.failed == nil {
 		r.failed = map[string]error{}
 	}
 	r.failed[path] = err
+	return err
 }
 
 // Open resolves the files that the index has now.
@@ -183,7 +190,7 @@ func (x *Index) revision(p *resolve.Program, settings map[string][]byte) *Revisi
 	scan := lifecycle.New(p, x.set, settings)
 	r := &Revision{program: p, scan: scan, lower: lower.New(p, x.set, scan)}
 	for path, why := range p.Failed() {
-		r.fail(path, fmt.Errorf("%s: %s", path, why))
+		r.fail(path, errors.New(why))
 	}
 	return r
 }
@@ -245,8 +252,7 @@ func (r *Revision) Code(path string, selected bool) Code {
 	}
 	tests, open, err := r.scan.Discover(t)
 	if err != nil {
-		r.fail(path, err)
-		return Code{Why: err.Error()}
+		return Code{Why: r.fail(path, err).Error()}
 	}
 	openWhy := ""
 	var openSites map[string]string
@@ -259,7 +265,7 @@ func (r *Revision) Code(path string, selected bool) Code {
 			// What is open may be in another file, such as the base of a base class.
 			place := fmt.Sprintf("line %d", at.Span().Line)
 			if at.Tree() != t {
-				place += " of " + at.Tree().Path()
+				place += " of " + display.Path(at.Tree().Path())
 			}
 			name, _, _ := strings.Cut(at.Tree().Source(at.Span()), "\n")
 			why := fmt.Sprintf("%s: %.60s is not resolved", place, name)

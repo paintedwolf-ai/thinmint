@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
@@ -36,8 +37,6 @@ type Unanalyzed struct {
 	Path   string `json:"path"`
 	Reason string `json:"reason"`
 }
-
-func (u Unanalyzed) String() string { return u.Path + ": not analyzed: " + u.Reason }
 
 func sortedSet(items []string) []string {
 	out := append([]string{}, items...)
@@ -78,7 +77,11 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) error {
 		}
 		if n := len(excluded); n > 0 {
 			slices.Sort(excluded)
-			run.SelectionNotices.Exclusion = fmt.Sprintf("files with fewer tests discovered and no longer matched by runner file settings: %d (%s)", n, strings.Join(excluded[:min(n, 3)], ", "))
+			excluded = excluded[:min(n, 3)]
+			for i, path := range excluded {
+				excluded[i] = display.Path(path)
+			}
+			run.SelectionNotices.Exclusion = fmt.Sprintf("files with fewer tests discovered and no longer matched by runner file settings: %d (%s)", n, strings.Join(excluded, ", "))
 			run.Warnings = append(run.Warnings, run.SelectionNotices.Exclusion)
 		}
 	}
@@ -95,13 +98,10 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) error {
 			run.PossibleTests = append(run.PossibleTests, u)
 		}
 	}
-	for _, u := range run.UnanalyzedPaths {
-		run.Warnings = append(run.Warnings, u.String())
-	}
 	if n := len(run.PossibleTests); n > 0 {
 		var first []string
 		for _, u := range run.PossibleTests[:min(n, 3)] {
-			first = append(first, u.Path+" ("+u.Reason+")")
+			first = append(first, display.Path(u.Path)+" ("+u.Reason+")")
 		}
 		run.Warnings = append(run.Warnings, fmt.Sprintf("%d files may hold tests that were not recognized: %s", n, strings.Join(first, "; ")))
 	}
@@ -219,13 +219,7 @@ func (r *Run) recordErrors(current, old *snapshot) {
 	}
 	add(current, "")
 	add(old, inBase)
-	for _, e := range r.Errors {
-		r.Warnings = append(r.Warnings, e.ScannerError())
-	}
 }
-
-// ScannerError words the entry as a failure of thinmint.
-func (u Unanalyzed) ScannerError() string { return u.Path + ": scanner error: " + u.Reason }
 
 // missing reports a name that neither the index nor the work tree knows.
 func (s *selection) missing(root checkout) error {
@@ -305,7 +299,7 @@ func (s *selection) reason(root checkout, name string) (string, error) {
 		return "", err
 	}
 	if untracked != "" {
-		return untracked + " may hold tests and is not tracked by Git", nil
+		return display.Path(untracked) + " may hold tests and is not tracked by Git", nil
 	}
 	if directory && !c.source {
 		return "no supported source in the selection", nil
@@ -334,7 +328,7 @@ func scannerFailure(failed map[string]error) error {
 		return nil
 	}
 	path := slices.Min(slices.Collect(maps.Keys(failed)))
-	return fmt.Errorf("scanner error: %w", failed[path])
+	return fmt.Errorf("%s: scanner error: %w", display.Path(path), failed[path])
 }
 
 // A missing working file can still be read from the index. Ordinary read

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"unicode/utf8"
 
+	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -18,7 +19,7 @@ type replayGap struct {
 // describe names the place, with its file when that is not the test's own.
 func (g replayGap) describe(testPath string) string {
 	if g.at.Path != testPath {
-		return fmt.Sprintf("%s at %s:%d", g.reason, g.at.Path, g.at.Line)
+		return fmt.Sprintf("%s at %s:%d", g.reason, display.Path(g.at.Path), g.at.Line)
 	}
 	return fmt.Sprintf("%s at line %d", g.reason, g.at.Line)
 }

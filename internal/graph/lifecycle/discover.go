@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"fmt"
+	"io/fs"
 	"sync"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -98,7 +99,7 @@ func (s *Scan) file(t *syntax.Tree) *file {
 func (s *Scan) read(f *file, t *syntax.Tree) {
 	defer func() {
 		if r := recover(); r != nil {
-			f.tests, f.open, f.err = nil, nil, fmt.Errorf("%s: finding tests failed: %v", t.Path(), r)
+			f.tests, f.open, f.err = nil, nil, &fs.PathError{Op: "discover", Path: t.Path(), Err: fmt.Errorf("finding tests failed: %v", r)}
 		}
 	}()
 	e := &engine{
