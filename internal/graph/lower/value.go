@@ -498,7 +498,7 @@ func (w *walker) collection(n syntax.Node) *graph.Value {
 	form := n.Attr(syntax.AttrForm)
 	var parts []*graph.Value
 	for _, e := range n.All(syntax.PartEntries) {
-		parts = append(parts, w.entry(e, form == "map"))
+		parts = append(parts, w.entry(e))
 	}
 	v := w.derived(n, collectionKind, parts...)
 	v.Type, v.Name = collectionKind, form
@@ -546,14 +546,16 @@ func (w *knowledge) varies(values []*graph.Value, seen map[*graph.Value]bool) bo
 
 // A field label has no effects. Evaluate an expression key before the
 // value of this entry, even when the key or value may leave the caller.
-func (w *walker) entry(e syntax.Node, inMap bool) *graph.Value {
+func (w *walker) entry(e syntax.Node) *graph.Value {
 	if e.Kind() != syntax.Entry {
 		return w.value(e)
 	}
 	key := e.One(syntax.PartKey)
-	field := !inMap && e.HasKeyName()
+	field, known := resolve.FieldKey(e, w.Identity)
 	var k *graph.Value
-	if key.Valid() && !field {
+	if !known {
+		k = w.uncertainKey(key)
+	} else if key.Valid() && !field {
 		k = w.value(key)
 	}
 	value := w.value(e.One(syntax.PartValue))

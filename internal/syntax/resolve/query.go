@@ -160,6 +160,7 @@ func (q *query) bare(f *file, n syntax.Node) Identity {
 		return q.inImport(f, imp, key, n)
 	}
 	if id, ok := q.key(f, n); ok {
+		id.flags |= flagFieldKey
 		return id
 	}
 	a := asking{file: f, name: n.Name(), at: n, role: f.role(n)}
