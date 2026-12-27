@@ -50,7 +50,7 @@ var shapes = parseShapes(map[Kind][2]string{
 	Defer:    {"body!", "until=block|function"},
 	Yield:    {"value", "form=one|each"},
 
-	Call:          {"callee type_arguments* arguments*:argument block", "form=plain|construct|element|macro optional closed"},
+	Call:          {"callee type_arguments* arguments*:argument", "form=plain|construct|element|macro optional closed"},
 	Argument:      {"value! pattern:pattern test", "label=text spread=list|map"},
 	Lambda:        {"name:name parameters*:parameter result body!", "value=last|explicit others=copy own_self parameters_only" + modifiers},
 	Member:        {"object name!", "static optional closed"},

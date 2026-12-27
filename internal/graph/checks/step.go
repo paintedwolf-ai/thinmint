@@ -200,11 +200,8 @@ func (c *call) subject(s *Step, on *chain) Subject {
 		if at.Applied {
 			out.Applied = c.after(f.from[0])
 		}
-		switch {
-		case at.Called:
+		if at.Called {
 			out.Called = c.function(out.Node)
-		case at.From == "block":
-			out.Called = s.Row.Kind != "" && (out.Use == "" || out.Use == "value")
 		}
 		return out
 	}
@@ -372,9 +369,6 @@ func (c *call) leftovers(s *Step) {
 	arguments := slices.Clone(c.arguments)
 	for _, l := range c.later {
 		arguments = append(arguments, l.arguments...)
-	}
-	if b := c.node; b.Kind() == syntax.Call && b.One(syntax.PartBlock).Valid() {
-		arguments = append(arguments, b.One(syntax.PartBlock))
 	}
 	for i := 0; i < len(arguments); i++ {
 		a := arguments[i]
