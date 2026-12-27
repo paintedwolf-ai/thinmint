@@ -59,7 +59,7 @@ func TestOther(t *testing.T){ if calc(2)!=7{t.Fatal()} }`,
 	if r.Run.Tests != 6 {
 		t.Errorf("declarations %d, want 6 (4 py + 2 go)", r.Run.Tests)
 	}
-	requireUnsupportedSurfaces(t, r.Run.Unsupported, "rs", "js", "ts", "tsx")
+	requireAnalyzedSurfaces(t, r.Run.Languages, "rs", "js", "ts", "tsx")
 	counts := map[string]int{}
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {

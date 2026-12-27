@@ -29,7 +29,7 @@ type ExampleFailure struct {
 }
 
 // RuleExampleCoverage says on which surfaces the examples of one rule show it
-// to work. A surface that thinmint does not support yet is in none of the lists.
+// to work.
 type RuleExampleCoverage struct {
 	RuleID     string `json:"rule_id"`
 	Scope      string `json:"scope"`
@@ -47,22 +47,10 @@ type RuleExampleCoverage struct {
 type ExampleTestReport struct {
 	Total  int `json:"total"`
 	Passed int `json:"passed"`
-	// Waiting counts by language the examples that wait until it is supported.
-	Waiting map[string]int `json:"waiting,omitempty"`
 	// Facts names the surfaces with an example in which the fact holds.
 	Facts    map[string][]string   `json:"facts,omitempty"`
 	Failures []ExampleFailure      `json:"failures,omitempty"`
 	Coverage []RuleExampleCoverage `json:"coverage,omitempty"`
-}
-
-// readsSource returns the first source file that a scan reads.
-func readsSource(files map[string]string, conventions *frameworks.Set) (string, bool) {
-	for _, path := range slices.Sorted(maps.Keys(files)) {
-		if _, source := language.ForPath(path); source && input(query.NormalizeExamplePath(path), conventions) {
-			return path, true
-		}
-	}
-	return "", false
 }
 
 // TestRuleExamples runs every inline example on every rule in p in memory,
@@ -81,17 +69,11 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 		conventions = frameworks.Builtin()
 	}
 	var measured []string
-	waits := map[string]bool{}
-	for _, l := range language.Waiting() {
-		waits[l.Name] = true
-	}
 	for _, s := range language.Surfaces() {
-		if !waits[s.Name] {
-			measured = append(measured, s.Name)
-		}
+		measured = append(measured, s.Name)
 	}
 	factSurfaces, factReasons := factEligibility(measured, conventions)
-	rep := &ExampleTestReport{Facts: map[string][]string{}, Waiting: map[string]int{}}
+	rep := &ExampleTestReport{Facts: map[string][]string{}}
 	holds := func(a *arena, surface string) func(string, []any) query.Truth {
 		return func(name string, args []any) query.Truth {
 			truth := a.fact(name, args)
@@ -147,13 +129,6 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					Got:     got,
 					Detail:  detail,
 				})
-			}
-			if waits[ex.Surface] {
-				rep.Waiting[ex.Surface]++
-				if path, read := readsSource(ex.Files, conventions); read {
-					fail("not_waiting", fmt.Sprintf("a scan reads %s, but %q is not supported yet", path, ex.Surface))
-				}
-				continue
 			}
 			rep.Total++
 			shown[ex.Surface] = true
@@ -482,7 +457,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 	for _, surfaces := range rep.Facts {
 		slices.Sort(surfaces)
 	}
-	if rep.Total == 0 && len(rep.Waiting) == 0 {
+	if rep.Total == 0 {
 		return nil, fmt.Errorf("no rule examples were executed")
 	}
 	return rep, nil

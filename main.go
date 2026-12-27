@@ -294,13 +294,6 @@ func run(args []string) error {
 			_ = json.NewEncoder(os.Stdout).Encode(rep)
 		} else {
 			fmt.Printf("%d/%d rule examples passed\n", rep.Passed, rep.Total)
-			waiting := 0
-			for _, n := range rep.Waiting {
-				waiting += n
-			}
-			if waiting > 0 {
-				fmt.Printf("%d wait for a language that is not supported yet\n", waiting)
-			}
 			for _, f := range rep.Failures {
 				fmt.Fprintf(os.Stderr, "FAIL %s/%s (%s): expect %s, got %s %s\n", f.RuleID, f.Example, f.Surface, f.Expect, f.Got, f.Detail)
 			}
@@ -428,9 +421,6 @@ func run(args []string) error {
 		fmt.Fprintln(os.Stderr, "thinmint: nothing to analyze:", terminal(strings.Join(r.Run.SelectionNotices.WithoutTests, ", ")))
 	} else if *format != "markdown" && r.Run.Tests == 0 && len(r.Run.Errors) == 0 && len(r.Run.UnanalyzedPaths) == 0 {
 		fmt.Fprintln(os.Stderr, "thinmint: no supported tests selected")
-		for _, line := range r.Run.NotSupported() {
-			fmt.Fprintln(os.Stderr, "thinmint:", terminal(line))
-		}
 	}
 	if n := len(r.Run.PossibleTests); n > 0 {
 		fmt.Fprintf(os.Stderr, "thinmint: incomplete: %d files may hold tests that were not recognized\n", n)

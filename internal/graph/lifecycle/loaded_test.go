@@ -14,7 +14,7 @@ func TestLoadedModuleRegistration(t *testing.T) {
 	for _, lang := range []string{"js", "ts", "tsx"} {
 		t.Run(lang, func(t *testing.T) {
 			surf := *st.Surface(t, lang)
-			surf.Unresolved = ""
+
 			parse := func(name, source string) *syntax.Tree {
 				t.Helper()
 				tree, err := syntax.Parse(name+"."+lang, &surf, []byte(source))

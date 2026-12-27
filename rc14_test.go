@@ -94,32 +94,7 @@ def test_control_nonempty_affix():
 	}
 }
 
-func TestRubyBareZeroArgCallsAndPestNotLowering(t *testing.T) {
-	rubySrc := `def flag
-  false
-end
-
-class Box
-  def flag
-    false
-  end
-end
-
-RSpec.describe "zero-arg methods" do
-  it "bare zero-arg method" do
-    expect(flag).to be_truthy
-  end
-
-  it "called zero-arg method" do
-    expect(flag()).to be_truthy
-  end
-
-  it "bare zero-arg receiver method" do
-    box = Box.new
-    expect(box.flag).to be_truthy
-  end
-end
-`
+func TestCallableReferenceAndInvocation(t *testing.T) {
 	pySrc := `def flag():
     return False
 
@@ -138,29 +113,6 @@ def test_py_not_false_literal():
 def test_py_false_literal():
     assert False
 `
-	phpSrc := `<?php
-
-use PHPUnit\Framework\ExpectationFailedException;
-
-test('pest not() toBeTrue', function (): void {
-    $v = compute();
-    expect($v)->not()->toBeTrue();
-});
-
-test('pest not property toBeTrue', function (): void {
-    $v = compute();
-    expect($v)->not->toBeTrue();
-});
-
-test('pest not() toBeFalse', function (): void {
-    $v = compute();
-    expect($v)->not()->toBeFalse();
-});
-
-it('expected failure with not()', function (): void {
-    expect(true)->not()->toBeTrue('custom msg');
-})->throws(ExpectationFailedException::class, 'custom msg');
-`
 	dir := t.TempDir()
 	runGit := func(args ...string) {
 		cmd := exec.Command("git", args...)
@@ -176,16 +128,8 @@ it('expected failure with not()', function (): void {
 		}
 	}
 	runGit("init", "-q")
-	if err := os.MkdirAll(filepath.Join(dir, "spec"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(dir, "tests"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	files := map[string]string{
-		"spec/truthy_spec.rb": rubySrc,
-		"test_callable.py":    pySrc,
-		"tests/NotTest.php":   phpSrc,
+		"test_callable.py": pySrc,
 	}
 	tracked := map[string]bool{}
 	for rel := range files {
@@ -225,8 +169,6 @@ it('expected failure with not()', function (): void {
 		t.Fatal(err)
 	}
 
-	// Direct graph assertions for Python callable reference; Ruby/PHP are unsupported.
-	requireUnsupportedSurfaces(t, rep.Run.Unsupported, "rb", "php")
 	for _, name := range []string{"test_py_called_ref"} {
 		gt := byName[name]
 		if gt == nil {

@@ -14,7 +14,7 @@ import (
 func branchTest(t *testing.T, name, file, src string) *graph.Test {
 	t.Helper()
 	s := *st.Surface(t, name)
-	s.Unresolved = ""
+
 	tree, err := syntax.Parse(file, &s, []byte(src))
 	if err != nil || len(tree.Losses()) != 0 {
 		t.Fatalf("parse %s: %v", src, err)

@@ -28,7 +28,6 @@ func TestTestCode(t *testing.T) {
 		"python, neither":                {"a.py", "import pytest\n\ndef f():\n    pass\n", "production"},
 		"python, a mark of any kind":     {"a.py", "def g(mark):\n    @mark\n    def h():\n        pass\n\ndef f():\n    pass\n", "production"},
 		"python, not understood":         {"a.py", "def f():\n    pass\n\nclass ) A:\n", "unknown"},
-		"java, a name not resolved":      {"A.java", "class A { @Test void a() {} void f() {} }", "unknown"},
 	} {
 		surface, _ := language.ForPath(c.file)
 		tree, err := syntax.Parse(c.file, surface, []byte(c.source))

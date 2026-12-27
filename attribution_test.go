@@ -26,7 +26,6 @@ func TestDeclarationChanges(t *testing.T) {
 	opts := engine.Options{Base: "HEAD", Diagnostics: true, Workers: 1}
 	all := scanCurrent(t, opts)
 	expected := map[string]string{"test_local": "modified", "test_extra": "added", "test_consumer": "dependency", "test_move": "moved"}
-	requireUnsupportedSurfaces(t, all.Run.Unsupported)
 	js := map[string]graph.Span{}
 	for i, label := range []string{"repeat", "repeat #2"} {
 		start := i * (len(duplicate) + 1)

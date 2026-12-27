@@ -100,21 +100,19 @@ rules:
 		t.Fatal(err)
 	}
 
-	t.Run("unsupported_surfaces_report_truthfully", func(t *testing.T) {
+	t.Run("registered_surfaces", func(t *testing.T) {
 		for _, tc := range []struct {
 			name  string
 			files map[string]string
 		}{
-			{"java", map[string]string{"src/test/java/SizeTest.java": "import org.junit.jupiter.api.Test;\nclass SizeTest { @Test void t() {} }\n"}},
-			{"ts", map[string]string{"size.test.ts": "test('s', () => { expect([1]).toHaveLength(1); });\n"}},
+			{"ts", map[string]string{"size.test.ts": "import { test, expect } from 'vitest'; test('s', () => { expect([1]).toHaveLength(1); });\n"}},
 			{"rs", map[string]string{"vec_loop.rs": "#[test] fn t() {}\n"}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				rep := scanRC11Fixture(t, policyPath, tc.files)
-				if rep.Run.Tests != 0 || len(rep.Groups) != 0 {
-					t.Fatalf("%s: expected 0 tests and 0 findings, got tests=%d groups=%d", tc.name, rep.Run.Tests, len(rep.Groups))
+				if rep.Run.Tests != 1 || rep.Run.Languages[tc.name] != 1 {
+					t.Fatalf("%s: expected one test, got tests=%d groups=%d", tc.name, rep.Run.Tests, len(rep.Groups))
 				}
-				requireUnsupportedSurfaces(t, rep.Run.Unsupported, tc.name)
 			})
 		}
 	})

@@ -7,7 +7,6 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
 
 func hasRule(r *engine.Report, id string) bool {
@@ -57,14 +56,6 @@ func TestT621AbsenceOnlyLoopsClearedAcrossSurfaces(t *testing.T) {
 		})
 	}
 	for _, s := range surfaces {
-		if wait, isWaiting := language.WaitingFor(s.path); isWaiting {
-			r := lossScan(t, nil, map[string]string{s.path: fmt.Sprintf(s.tmpl, s.positive)})
-			if r.Run.Tests != 0 || hasRule(r, "T621") {
-				t.Fatalf("%s: waiting surface unexpectedly analyzed tests=%d", s.path, r.Run.Tests)
-			}
-			requireUnsupportedSurfaces(t, r.Run.Unsupported, wait.Name)
-			continue
-		}
 		for _, tc := range []struct {
 			name, body string
 			want       bool

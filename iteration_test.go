@@ -102,7 +102,7 @@ func TestConsumed(t *testing.T){for _,x:=range items(){y:=pickConsumed(x);if !s.
 			t.Fatalf("missing answer for %s: %v", want, seen)
 		}
 	}
-	requireUnsupportedSurfaces(t, r.Run.Unsupported, "rs", "js", "ts", "tsx")
+	requireAnalyzedSurfaces(t, r.Run.Languages, "rs", "js", "ts", "tsx")
 	for path, src := range strong {
 		if err := os.WriteFile(path, []byte(src), 0600); err != nil {
 			t.Fatal(err)
@@ -173,7 +173,7 @@ func TestOne(t *testing.T){for _,k:=range keys(){if len(lookup(k))!=1{t.Fatal()}
 	if len(r.Groups) != 2 {
 		t.Fatal(r.Groups)
 	}
-	requireUnsupportedSurfaces(t, r.Run.Unsupported, "js", "rs")
+	requireAnalyzedSurfaces(t, r.Run.Languages, "js", "rs")
 	for _, g := range r.Groups {
 		if w := g.Findings[0].Witness; w.Type != "shape" || w.Value == "" {
 			t.Fatal(w)
@@ -351,7 +351,7 @@ func TestArgv(t *testing.T) {
 	want := []string{"TestArgv", "TestResolvedEmpty", "test_argv", "test_resolved_empty"}
 	for _, workers := range []int{1, 6} {
 		r := scanCurrent(t, engine.Options{Rules: []string{"T621"}, Workers: workers})
-		requireUnsupportedSurfaces(t, r.Run.Unsupported, "ts", "rs")
+		requireAnalyzedSurfaces(t, r.Run.Languages, "ts", "rs")
 		if r.Run.Tests != 11 {
 			t.Fatalf("workers=%d: discovered %d tests, want 11", workers, r.Run.Tests)
 		}

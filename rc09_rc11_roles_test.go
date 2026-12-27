@@ -92,10 +92,10 @@ fn unmodeled_escape_expected() {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Run.Tests != 0 {
-		t.Fatalf("expected 0 tests for Rust, got %d", rep.Run.Tests)
+	if rep.Run.Tests != 10 {
+		t.Fatalf("expected ten tests for Rust, got %d", rep.Run.Tests)
 	}
-	requireUnsupportedSurfaces(t, rep.Run.Unsupported, "rs")
+	requireAnalyzedSurfaces(t, rep.Run.Languages, "rs")
 }
 
 func TestTestifyPanicsDiagnosticArgsPreserveOtherFrameworkConstraints(t *testing.T) {
@@ -127,7 +127,7 @@ func TestNotPanicsNegated(t *testing.T) {
 	assert.NotPanics(t, func() { prep(); work(-1) })
 }
 `
-	tsSrc := `
+	tsSrc := `import { test, expect } from "vitest";
 test('js_toThrow_unconstrained', () => {
   expect(() => { prep(); work(-1); }).toThrow();
 });
@@ -161,6 +161,8 @@ def test_pytest_raises_specific():
 		t.Fatal(err)
 	}
 	wantSelectors := []string{
+		"throws.test.ts::js_toThrow_unconstrained",
+		"throws.test.ts::js_toThrow_constrained_message",
 		"panics_test.go::TestPanicsBare",
 		"panics_test.go::TestPanicsWithDiagnosticMessage",
 		"panics_test.go::TestPanicsfWithDiagnosticMessage",
@@ -172,7 +174,7 @@ def test_pytest_raises_specific():
 	if rep.Run.Tests != len(wantSelectors) {
 		t.Fatalf("expected %d declarations discovered, got %d", len(wantSelectors), rep.Run.Tests)
 	}
-	requireUnsupportedSurfaces(t, rep.Run.Unsupported, "ts")
+	requireAnalyzedSurfaces(t, rep.Run.Languages, "ts")
 	for _, sel := range wantSelectors {
 		if _, err := engine.InspectFacts(engine.Options{}, sel, "", ""); err != nil {
 			t.Fatalf("expected declaration %q to be discovered: %v", sel, err)
