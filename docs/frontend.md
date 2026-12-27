@@ -387,8 +387,6 @@ A selector finds zero or more grammar nodes. A part takes one selector.
 | `is: kind` | a new common node made from the same grammar node |
 | `every: s` with `is: kind` or `cases` | one new common node for each thing `s` finds. Inside it, `item: true` is that thing. |
 | `fold: s` with `is: member` | one member of a member for a flat list. A single item stays as it is. |
-| `start: s`, `fold: t` and `cases` | begins with what `s` finds and applies the case that holds to each thing `t` finds, in order. Inside a case, `item: true` is that thing and `so_far: true` is what was made before it. |
-| `nested: s` | what `s` finds, what it finds inside that, and so on, from the outside in |
 | `use: name` | the selector of that name under `shared` at the top of the file. A shared selector uses no other. |
 | `split: t` | groups of children between the tokens `t`. A group is read like a node. With `holes: true` an empty group, except the last, counts too. If no case reads it, it is a pattern that takes anything. |
 
@@ -435,9 +433,8 @@ longer than 10,000 characters, or one that the language cannot hold, is not `com
 `when` tests structure only. `has` and `lacks` take a selector, `kind` tests the
 kind a selector finds, `count` compares how many nodes it finds, `parent` names
 grammar kinds, and `nearest: {of, is}` asks whether the closest ancestor among `of`
-is one of `is`. `touches` names tokens, one of which ends right where the node
-starts. In a condition, `leading` and `following`
-see every sibling, whichever node takes it. The one test on text is `word`. It
+is one of `is`. In a condition, `leading` and `following` see every sibling,
+whichever node takes it. The one test on text is `word`. It
 accepts only words listed in the file's `reserved` list, each a word of the language
 that the grammar parses as an identifier. A condition cannot name a function,
 a framework or a user-defined identifier.
