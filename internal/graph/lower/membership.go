@@ -60,7 +60,7 @@ func (c call) contained(n syntax.Node) (item, of syntax.Node) {
 		if !ok || len(e.Steps) != 1 || len(e.Gaps) > 0 {
 			break
 		}
-		if s := e.Steps[0]; s.Kind == frameworks.Contains && len(s.Unknown) == 0 && len(s.Operands) == 1 {
+		if s := e.Steps[0]; s.Row.ReturnsMembership() && s.Kind == frameworks.Contains && !s.Negated && len(s.Unknown)+len(s.Gaps) == 0 && len(s.Operands) == 1 {
 			return s.Operands[0].Node, s.Subject.Node
 		}
 	}
@@ -71,7 +71,7 @@ func (c call) contained(n syntax.Node) (item, of syntax.Node) {
 // given back, as in _, ok := m[k]; return ok.
 func (c call) present(first, given syntax.Node) (at, item, of syntax.Node) {
 	targets, values := first.All(syntax.PartTargets), first.All(syntax.PartValues)
-	if first.Kind() != syntax.Binding || len(targets) != 2 || len(values) != 1 || values[0].Kind() != syntax.Index || given.Kind() != syntax.Name || targets[1].Kind() != syntax.Name {
+	if first.Kind() != syntax.Binding || !c.succeeds(values, targets) || values[0].Kind() != syntax.Index || given.Kind() != syntax.Name || targets[1].Kind() != syntax.Name {
 		return at, item, of
 	}
 	b := c.Identity(given).Binding
