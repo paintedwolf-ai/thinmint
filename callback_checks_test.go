@@ -348,3 +348,52 @@ func TestIndirectCallback(t *testing.T) {
 		})
 	}
 }
+
+func TestStoredCallbackRead(t *testing.T) {
+	for _, tc := range []struct {
+		call string
+		open bool
+	}{
+		{"register()", true},
+		{"visit(kept)", true},
+		{"other()", false},
+		{"kept = idle; register()", false},
+		{"", false},
+	} {
+		t.Run(tc.call, func(t *testing.T) {
+			files := map[string]string{
+				"go.mod": "module shop\n\ngo 1.24\n",
+				"shop.go": `package shop
+var kept func(int)
+var unrelated = idle
+func idle(int) {}
+func bump(n int) int { return n+1 }
+func register() { visit(kept) }
+func other() { visit(unrelated) }
+func visit(f func(int)) { f(bump(1)) }
+`,
+				"shop_test.go": `package shop
+import "testing"
+func TestRun(t *testing.T) {
+    kept = func(n int) { if n != 2 { t.Error(n) } }
+    if testing.Short() { return }
+    ` + tc.call + `
+}
+`,
+			}
+			g := lowerForExits(t, "shop_test.go", files)
+			if g.ChecksClosed() == tc.open {
+				t.Errorf("closed=%t", g.ChecksClosed())
+			}
+			var bypass, open bool
+			for _, p := range g.Paths {
+				empty, known := g.ChecksNothingOn(p)
+				bypass = bypass || empty && known
+				open = open || !known
+			}
+			if !bypass || open != tc.open {
+				t.Fatalf("unchecked early return=%t, uncertain check=%t", bypass, open)
+			}
+		})
+	}
+}
