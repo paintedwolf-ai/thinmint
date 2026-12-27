@@ -161,12 +161,12 @@ func priorCandidates(old, current *snapshot, moves fileMoves, failed map[string]
 			continue
 		}
 		fixed := key.digest == current.files[dest]
-		retained := matchDeclarations(current.code[dest].Registrations, before, fixed, func(t *lifecycle.Test, body bool) candidateKey {
+		retained := matchDeclarations(current.code[dest].Registrations, before, func(t *lifecycle.Test, body bool) candidateKey {
 			if t.Parent != nil || t.Provisional || t.RowsUnknown || len(t.Rows) > 0 {
 				return candidateKey{open: true}
 			}
 			if body {
-				return byBody(t.Name, t.SourceHash())
+				return byBody(t.Name, t.SourceHash(), t.Declaration.Span(), fixed)
 			}
 			return declaration(t.Name, t.Container(), t.Declaration.Span(), fixed)
 		})
