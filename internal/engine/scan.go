@@ -108,9 +108,7 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 		if e != nil {
 			return nil, e
 		}
-		if e = old.finish(fileLimit); e != nil {
-			return nil, e
-		}
+		old.discover(fileLimit)
 		current.named.includeDeleted(current.files, old.files)
 		for _, w := range old.warnings {
 			r.Run.Warnings = append(r.Run.Warnings, "base "+w)

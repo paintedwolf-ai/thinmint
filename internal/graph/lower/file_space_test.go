@@ -3,6 +3,7 @@ package lower
 import (
 	"errors"
 	"testing"
+	"unsafe"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -44,5 +45,27 @@ func TestFileSpaceAccumulatesFamiliesAndSubtests(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestFileSpaceNestedLinks(t *testing.T) {
+	v := &graph.Value{}
+	v.Deps = []*graph.Value{v, v}
+	p := &graph.Path{Steps: make([]graph.Span, 3)}
+	u := &graph.Unknown{Reach: []*graph.Value{v}}
+	member := &graph.Test{Values: []*graph.Value{v}, Paths: []*graph.Path{p}, Unknowns: []*graph.Unknown{u}}
+	// Four object records with their list slots, three links and three steps.
+	const bytes = unsafe.Sizeof(*member) + unsafe.Sizeof(*v) + unsafe.Sizeof(*p) + unsafe.Sizeof(*u) + 7*unsafe.Sizeof(v) + 3*unsafe.Sizeof(graph.Span{})
+	left := fileSpace(bytes)
+	if !left.retain(member) || left != 0 {
+		t.Fatalf("remaining allowance %d", left)
+	}
+	left = fileSpace(bytes - 1)
+	if left.retain(member) {
+		t.Fatal("nested links escaped the allowance")
+	}
+	left = fileSpace(^uintptr(0))
+	if left.take(2, ^uintptr(0)) {
+		t.Fatal("size multiplication wrapped")
 	}
 }

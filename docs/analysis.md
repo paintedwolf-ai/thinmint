@@ -16,7 +16,13 @@ or support file adds no charge. A file used as both source and configuration
 needs two copies. A separate 128 MiB per-file limit covers parser copy arrays
 and final syntax arrays, including repeated reads within the parser.
 
-Exceeding either allowance stops the scan with exit 2 before it writes a report.
+Each time a worker reads the tests in a file it has a separate 128 MiB graph
+allowance. After each test row and its subtests finish, the worker counts graph
+records and selected nested lists, including repeated references. The active
+row can exceed the allowance before this check. Spare capacity, maps, text
+payloads and graphs in other files or revisions are outside this count.
+
+Exceeding any allowance stops the scan with exit 2 before it writes a report.
 These allowances cover specific allocation requests. Peak process memory also
 depends on native parsing, temporary structures, interned text,
 parse losses, resolver answers, evaluation and output.

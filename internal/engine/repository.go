@@ -455,9 +455,9 @@ func baseTreeOIDs(base string, set *frameworks.Set) (oids map[string]string, bad
 	return oids, bad, nil
 }
 
-// finish resolves the files and finds which of them hold tests. That can depend
+// discover resolves the files and finds which of them hold tests. That can depend
 // on every file, so it waits until all are read.
-func (s *snapshot) finish(limit uint64) error {
+func (s *snapshot) discover(limit uint64) []string {
 	open := s.index.Open()
 	s.lower = func(path string) ([]*graph.Test, error) { return open.Tests(path, limit) }
 	s.failed = open.Failed
@@ -499,6 +499,13 @@ func (s *snapshot) finish(limit uint64) error {
 		s.named.read(path, c, s.unread[path] == "")
 	}
 	slices.Sort(s.warnings)
+	return paths
+}
+
+// Only the requested revision needs coverage. Read base graphs lazily when
+// comparing declarations, even if discovery found syntax errors in other files.
+func (s *snapshot) finish(limit uint64) error {
+	paths := s.discover(limit)
 	s.unparsed = map[string]string{}
 	for _, path := range paths {
 		if !s.selected[path] || !s.code[path].Tests || s.unread[path] != "" || s.index.Losses(path) == 0 {
