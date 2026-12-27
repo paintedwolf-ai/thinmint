@@ -18,6 +18,7 @@ type summary struct {
 	stores    bool // a parameter may be stored in the receiver or a returned record
 	recovery  recovery
 	acts      verdict // it checks, or ends or skips the test
+	mayCheck  bool    // a throwing assertion may belong to a library
 	callsBack bool    // it calls or hands on a parameter
 	total     bool    // it always completes
 	throws    bool    // a statement of it throws
@@ -254,6 +255,7 @@ func (b *summarizer) include(s *summary) {
 	b.out.callsBack, b.out.hides = b.out.callsBack || s.callsBack, b.out.hides || s.hides
 	b.out.throws, b.out.open = b.out.throws || s.throws, b.out.open || s.open
 	b.out.deep = b.out.deep || s.deep
+	b.out.mayCheck = b.out.mayCheck || s.mayCheck
 	b.out.relies.Add(s.relies.Items()...)
 	if s.recovery != noRecovery && b.out.recovery == noRecovery {
 		b.out.recovery = nestedRecovery
@@ -388,18 +390,22 @@ func (b *summarizer) row(e checks.Expression) {
 		if s.Row.Evaluated == "compile" {
 			continue
 		}
-		if s.Row.Failure == "throw" && b.production(b.fn) {
-			switch s.Row.Effect {
-			case "failure":
-				b.out.throws = true
-				if s.Row.RuntimeFailure {
-					continue
+		if s.Row.Failure == "throw" && s.Row.Effect == "failure" && b.production(b.fn) {
+			b.out.throws = true
+			if s.Row.RuntimeFailure {
+				continue
+			}
+		}
+		if s.Row.Failure == "throw" && s.Row.Effect == "check" {
+			role := b.runtimeAssertion(b.fn)
+			if role == perhaps {
+				b.out.mayCheck = true
+				b.out.acts = max(b.out.acts, perhaps)
+			}
+			if role != no {
+				if holds, known := b.constantCheck(s); !known || !holds {
+					b.out.throws = true
 				}
-			case "check":
-				if holds, known := b.constantCheck(s); known && holds {
-					continue // a proved-true production assertion cannot throw
-				}
-				b.out.throws = true
 				continue
 			}
 		}

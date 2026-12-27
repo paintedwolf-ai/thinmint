@@ -278,7 +278,7 @@ func (d *double) Kinds(n syntax.Node) ([]string, []resolve.Assumption) {
 // Type knows a value that is made where it is asked for.
 func (d *double) Type(n syntax.Node) resolve.Identity { return d.Identity(n) }
 
-func (d *double) LibraryMember(syntax.Node) bool                            { return false }
+func (d *double) LibraryMember(syntax.Node) resolve.LibraryRole             { return resolve.NonModular }
 func (d *double) TestWrites([]syntax.Node) (map[resolve.Binding]bool, bool) { return nil, false }
 
 func (d *double) Visible(string) []*syntax.Tree {
