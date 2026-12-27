@@ -950,6 +950,12 @@ func TestOccupiedDestinations(t *testing.T) {
 			repo := newIdentityRepo(t, tc.before)
 			repo.replace(tc.after)
 			repo.checkOrigin(tc.path, tc.change)
+			if tc.name == "chain" || tc.name == "cycle" {
+				repo.checkOrigin(c, "moved")
+			}
+			if tc.name == "cycle" {
+				repo.checkOrigin(a, "moved")
+			}
 			for _, direct := range []bool{false, true} {
 				r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
 				gates := map[string]bool{}
