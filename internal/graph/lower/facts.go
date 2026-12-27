@@ -34,7 +34,9 @@ func (c call) describe(op *graph.Operation, fn syntax.Node, s *summary) {
 		c.about[v] = known
 		c.typed(v, types[0])
 	}
-	c.throwsAt(op, s)
+	if e := s.evidence; e != nil {
+		op.FailureExits, op.FailureTypes = e.sites, e.types
+	}
 }
 
 // resultTypes classifies the results that a function declares.
