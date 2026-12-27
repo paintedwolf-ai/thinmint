@@ -54,3 +54,41 @@ func TestImportedRegistration(t *testing.T) {
 		})
 	}
 }
+
+func TestChoiceOfRegistration(t *testing.T) {
+	for _, lang := range []string{"js", "ts", "tsx"} {
+		t.Run(lang, func(t *testing.T) {
+			surf := *st.Surface(t, lang)
+			surf.Unresolved = ""
+			set := frameworks.Builtin()
+			for _, runner := range []string{"", "vitest", "@jest/globals"} {
+				start := ""
+				if runner != "" {
+					start = "import {it, describe} from '" + runner + "';"
+				}
+				for _, c := range []struct{ head, callee, want string }{
+					{"", "true ? describe.only : describe", "never"},
+					{"", "false ? describe.only : describe", "runs"},
+					{"", "process.env.FOCUS ? describe.only : describe", "unknown"},
+					{"", "flag ? describe : describe.only", "unknown"},
+					{"", "flag ? describe.only : external", "unknown"},
+					{"", "flag ? describe.only : describe[key]", "unknown"},
+					{"", "flag ? describe[key] : describe.only", "unknown"},
+					{"", "flag ? describe : external", "runs"},
+					{"const local = { only() {} };", "flag ? local.only : describe", "runs"},
+					{"const describe = { only() {} };", "flag ? describe.only : describe", "runs"},
+				} {
+					src := start + "it('first', () => {}); {" + c.head + "(" + c.callee + ")('second', () => {it('inner', () => {})});}"
+					tree, err := syntax.Parse("suite.test."+lang, &surf, []byte(src))
+					if err != nil || len(tree.Losses()) != 0 {
+						t.Fatalf("parse %s: %v", src, err)
+					}
+					tests, _, err := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil).Discover(tree)
+					if err != nil || len(tests) < 1 || tests[0].Name != "first" || state(tests[0].Runs) != c.want {
+						t.Errorf("%s: %s %v, first should be %s", src, under(tests), err, c.want)
+					}
+				}
+			}
+		})
+	}
+}
