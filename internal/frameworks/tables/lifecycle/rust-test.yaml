@@ -7,6 +7,7 @@ names:
   should_panic: {by: annotation, modifies: [must_fail]}
   inline: {by: annotation, registers: none}
   must_use: {by: annotation, registers: none}
+  track_caller: {by: annotation, registers: none}
   cold: {by: annotation, registers: none}
   allow: {by: annotation, registers: none}
   deprecated: {by: annotation, registers: none}
