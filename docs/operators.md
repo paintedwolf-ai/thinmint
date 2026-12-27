@@ -79,7 +79,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `input_to(Value, Value)` — First value is read while computing the second, including as an argument of an unresolved call. (unknown when: backward slice hits an unknown value or the 4096-node bound) [shown on: go, js, py, rs, ts, tsx]
 - `inspects_caught(Check, Check)` — First check depends on the caught failure value bound by the second expected-failure check. (unknown when: never)
 - `item_iteration(Loop)` — Loop iterates over elements of a collection or iterable. (unknown when: never) [shown on: go, js, py, ts, tsx]
-- `iterated_membership(Operation, Loop)` — Loop checks membership of each iterated element against the operation's result. (unknown when: never) [shown on: go, py]
+- `iterated_membership(Operation, Loop)` — The operation looks up membership in the same collection the loop iterates. (unknown when: the lookup or iterated collection is unresolved) [shown on: go, py]
 - `killed(Value)` — Binding is overwritten or reassigned before the check site. (unknown when: the value is marked unknown) [shown on: go, js, py, rs, ts, tsx]
 - `literal(Value)` — Value is a known text, numeric or boolean literal, even when its value cannot be replayed. (unknown when: the value is marked unknown) [shown on: go, js, py, rs, ts, tsx]
 - `lost_oracle(Check, Check)` — Revised check drops an equality or independent constraint present in the base check. (unknown when: check constraints cannot be lowered) [shown on: go, js, py, rs, ts, tsx]

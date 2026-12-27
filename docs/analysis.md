@@ -59,9 +59,9 @@ parse losses, resolver answers, evaluation and output.
 | T651 Expected result loses independence | yes | yes | yes | yes | yes | yes |
 | T652 New successful bypass | yes | yes | yes | yes | yes | yes |
 | T654 Lost exact result | yes | yes | yes | no: its examples do not show it | yes | yes |
-| T660 Lookup supplies its own positive cases | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
-| T661 Membership in the iterated collection | yes | yes | yes | no: its examples do not show it | yes | yes |
-| T703 Strongest check is presence, type or size | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
+| T660 Lookup supplies its own positive cases | yes | no: no modeled membership lookup returning a result for the iterated collection | yes | no: no modeled membership lookup returning a result for the iterated collection | no: no modeled membership lookup returning a result for the iterated collection | no: no modeled membership lookup returning a result for the iterated collection |
+| T661 Membership in the iterated collection | yes | yes | yes | no: no modeled membership check on a collection | yes | yes |
+| T703 Strongest check is presence, type or size | yes | yes | yes | no: its examples do not show it | yes | yes |
 <!-- END GENERATED: thinmint languages --format markdown -->
 
 Generated from registered language surfaces, framework tables, and bundled rule examples with `thinmint languages --format markdown`. See [language surfaces](../internal/language/language.go), [file index](../internal/index/index.go), [framework operands](../internal/frameworks/check_row.go), and [graph conformance](../internal/graph/conformance). Framework recognition is structural. A user-defined API with a familiar call shape can be ambiguous. All registered surfaces share the rule catalog. The facts available for individual constructs vary.
