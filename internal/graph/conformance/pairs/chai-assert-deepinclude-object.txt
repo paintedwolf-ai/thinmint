@@ -1,9 +1,10 @@
-obligation: "With an object operand the check is a property subset, with a text operand a membership"
+obligation: "A plain object checked against an object uses a property subset. A text needle tests membership."
 pairs:
 - surface: js
   rule: kind_contains
   positive:
     expect: [clear]
+    waits: "distinguishing a plain object subject from a collection that can contain the same object"
   control:
     expect: [match]
   unknown:
@@ -11,7 +12,7 @@ pairs:
 -- js/positive/x.test.js --
 import { assert } from "chai";
 test("x", () => {
-  const got = f(1);
+  const got = {a: 1};
     assert.deepInclude(got, {a: 1});
 })
 -- js/control/x.test.js --
