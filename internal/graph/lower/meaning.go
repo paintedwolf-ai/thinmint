@@ -146,10 +146,8 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 		}
 		c.Kind = "constant"
 	}
-	if c.Kind == "identity" && !negated {
-		if same, known := w.scalarIdentity(s, subject, operands); known && same {
-			c.Kind = "equal"
-		}
+	if c.Kind == "identity" && !negated && w.sameScalars(s, subject, operands) {
+		c.Kind = "equal"
 	}
 	excludesNull(c)
 }
@@ -157,21 +155,21 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 // SameValue agrees with equality on these direct scalar literals. Compare
 // the decoded type as well as the value. Unary signs and names (including
 // NaN) are not literals.
-func (w *knowledge) scalarIdentity(s checks.Step, subject *graph.Value, operands []*graph.Value) (bool, bool) {
-	if !slices.Contains(s.Compares, "same_value") || s.Subject.View != "" || subject == nil || len(operands) != 1 {
-		return false, false
+func (w *knowledge) sameScalars(s checks.Step, subject *graph.Value, operands []*graph.Value) bool {
+	if !slices.Contains(s.Compares, "same_value") || len(s.Unknown) != 0 || len(s.Gaps) != 0 || s.Subject.View != "" || len(operands) != 1 {
+		return false
 	}
-	scalar := func(v *graph.Value) bool {
+	if len(s.Operands) != 1 || s.Operands[0].Role != frameworks.AsExpected || s.Operands[0].Matcher != nil {
+		return false
+	}
+	scalar := func(n syntax.Node, v *graph.Value) bool {
 		a := w.about[v]
-		if !a.written || v.Unknown || !encloses(w.span(s.At), v.Span) {
+		if !n.Valid() || n.Kind() != syntax.Literal || v == nil || v.Unknown || !a.written || a.literal == nil || !a.literal.Complete || w.span(n) != v.Span {
 			return false
 		}
 		return a.literal.Form == "bool" || a.literal.Form == "number" || a.literal.Form == "text"
 	}
-	if !scalar(subject) || !scalar(operands[0]) {
-		return false, false
-	}
-	return *w.about[subject].literal == *w.about[operands[0]].literal, true
+	return scalar(s.Subject.Node, subject) && scalar(s.Operands[0].Node, operands[0]) && *w.about[subject].literal == *w.about[operands[0]].literal
 }
 
 func requiresSameType(s checks.Step) bool {
