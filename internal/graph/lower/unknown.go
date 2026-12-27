@@ -83,6 +83,9 @@ func contents(n syntax.Node) (u unknown) {
 func (w *walker) tagged(n, tag syntax.Node) *graph.Value {
 	var at writeLocation
 	fn := evaluation{walker: w, target: &at}.valueAt(tag)
+	if fn == nil || !w.now.live() {
+		return nil
+	}
 	parts := w.all(n.All(syntax.PartParts))
 	if !w.now.live() {
 		return nil
