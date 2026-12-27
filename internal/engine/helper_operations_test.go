@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -40,7 +41,10 @@ rules:
 				t.Fatal(err)
 			}
 		}
-		tests := i.Open().Tests(path)
+		tests, readErr := i.Open().Tests(path, graph.FileLimit)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
 		if len(tests) != 1 {
 			t.Fatalf("got %d tests", len(tests))
 		}

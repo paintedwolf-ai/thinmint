@@ -71,7 +71,6 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 	finishCallGaps(w, t)
 	closing{w}.closes(body)
 	w.test.Cost.Work, w.test.Cost.Entered = w.cost.Work, w.cost.Entered
-	share(w.members, w.perhaps)
 	return w
 }
 

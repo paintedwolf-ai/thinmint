@@ -19,7 +19,7 @@ func branchTest(t *testing.T, name, file, src string) *graph.Test {
 		t.Fatalf("parse %s: %v", src, err)
 	}
 	set := frameworks.Builtin()
-	tests, open, err := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil).File(tree)
+	tests, open, err := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil).File(tree, graph.FileLimit)
 	if err != nil || len(open) != 0 || len(tests) != 1 {
 		t.Fatalf("tests %d, open %d, error %v", len(tests), len(open), err)
 	}

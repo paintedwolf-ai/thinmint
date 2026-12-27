@@ -24,7 +24,10 @@ func TestSliceIdentityAndUncertainty(t *testing.T) {
 			}
 			open := idx.Open()
 
-			tests := open.Tests(path)
+			tests, readErr := open.Tests(path, graph.FileLimit)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
 			if len(tests) != 1 || len(tests[0].Checks) != 1 {
 				t.Fatalf("declarations: %+v", tests)
 			}

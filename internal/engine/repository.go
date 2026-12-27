@@ -40,7 +40,7 @@ type snapshot struct {
 	warnings  []string
 	index     *index.Index
 	code      map[string]index.Code
-	lower     func(string) []*graph.Test
+	lower     func(string) ([]*graph.Test, error)
 	failed    func() map[string]error
 	support   int
 	workers   int
@@ -455,11 +455,12 @@ func baseTreeOIDs(base string, set *frameworks.Set) (oids map[string]string, bad
 	return oids, bad, nil
 }
 
-// finish resolves the files and finds which of them hold tests. That can depend
+// discover resolves the files and finds which of them hold tests. That can depend
 // on every file, so it waits until all are read.
-func (s *snapshot) finish() error {
+func (s *snapshot) discover(limit uint64) []string {
 	open := s.index.Open()
-	s.lower, s.failed = open.Tests, open.Failed
+	s.lower = func(path string) ([]*graph.Test, error) { return open.Tests(path, limit) }
+	s.failed = open.Failed
 	for _, path := range open.UnreadSettings() {
 		s.bad[path] = true
 		s.warnings = append(s.warnings, path+": the settings of the test runner could not be parsed")
@@ -498,18 +499,27 @@ func (s *snapshot) finish() error {
 		s.named.read(path, c, s.unread[path] == "")
 	}
 	slices.Sort(s.warnings)
-	parsed := func(file string) bool {
-		return s.index.Losses(file) == 0 || slices.ContainsFunc(s.lower(file), func(t *graph.Test) bool { return !t.Unread() })
-	}
+	return paths
+}
+
+// Only the requested revision needs coverage. Read base graphs lazily when
+// comparing declarations, even if discovery found syntax errors in other files.
+func (s *snapshot) finish(limit uint64) error {
+	paths := s.discover(limit)
 	s.unparsed = map[string]string{}
 	for _, path := range paths {
-		if !s.selected[path] {
+		if !s.selected[path] || !s.code[path].Tests || s.unread[path] != "" || s.index.Losses(path) == 0 {
 			continue
 		}
-		if c := s.code[path]; c.Tests && s.unread[path] == "" && !parsed(path) {
+		tests, err := s.lower(path)
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(tests, func(t *graph.Test) bool { return !t.Unread() }) {
 			s.unparsed[path] = "syntax errors reach every test"
 		}
 	}
+	parsed := func(file string) bool { return s.unparsed[file] == "" }
 	return s.named.settle(s.root, parsed)
 }
 

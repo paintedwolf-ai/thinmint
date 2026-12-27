@@ -527,7 +527,10 @@ def test_path_budget_paired():
 		if err := idx.Add("test_budget_paired.py", []byte(pairedSrc)); err != nil {
 			t.Fatal(err)
 		}
-		tests := idx.Open().Tests("test_budget_paired.py")
+		tests, readErr := idx.Open().Tests("test_budget_paired.py", graph.FileLimit)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
 		if len(tests) != 1 || len(tests[0].Checks) < 2 {
 			t.Fatalf("expected 1 test with >= 2 checks, got %d tests", len(tests))
 		}
@@ -591,7 +594,11 @@ func TestFM02NestedRegionAncestryAgreement(t *testing.T) {
 		open := idx.Open()
 		var tests []*graph.Test
 		for rel := range files {
-			tests = append(tests, open.Tests(rel)...)
+			lowered, readErr := open.Tests(rel, graph.FileLimit)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			tests = append(tests, lowered...)
 		}
 		if len(tests) != 1 {
 			t.Fatalf("%s: expected 1 graph test, got %d", name, len(tests))
