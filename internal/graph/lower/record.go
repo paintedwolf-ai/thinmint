@@ -92,6 +92,10 @@ func excludesNull(c *graph.Check) {
 	if at < 0 {
 		return
 	}
+	// Presence checks against different null values constrain different inputs.
+	if raw := c.Operands[at].Raw; raw != "" && raw != "null" {
+		c.Variant = raw
+	}
 	c.Kind, c.Operands = string(frameworks.Present), []*graph.Value{c.Operands[1-at]}
 	if len(c.Original) == 2 {
 		c.Original = []string{c.Original[1-at]}

@@ -191,6 +191,9 @@ func (q evaluation) joined(n syntax.Node, prefix string, parts []syntax.Node, bu
 // change through a call that receives it.
 func (q evaluation) constantName(n syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
 	id := q.identity(n)
+	if id.Outcome == External && id.flags&flagAmbientNull != 0 && len(id.Members) == 1 && len(id.Writes) == 0 && len(id.Assumed) == 0 {
+		return Constant{At: n, Literal: syntax.LiteralValue{Form: "null", Value: id.Members[0], Complete: true}}, true
+	}
 	if id.Outcome != Definite || len(id.Writes) > 0 {
 		return Constant{}, false
 	}
