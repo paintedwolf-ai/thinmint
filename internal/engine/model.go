@@ -309,7 +309,7 @@ func (a *arena) wrap(x any) *node {
 func populateCheckedOperations(a *arena, n *node, v *graph.Test) {
 	var checkedOps []*node
 	seenOp := map[*node]bool{}
-	checkedIncomplete := !v.ChecksClosed() || v.Widest() > graph.VariableExtent
+	checkedIncomplete := !v.ChecksClosed()
 	if checks, ok := n.Fields["checks"].([]*node); ok {
 		for _, cn := range slices.Concat(checks, many(a, v.Elsewhere)) {
 			sl, ok := cn.Fields["slice"].(*node)
