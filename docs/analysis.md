@@ -47,7 +47,7 @@ parse losses, resolver answers, evaluation and output.
 | T503 New skip | yes | yes | yes | yes | yes | yes |
 | T504 Some checks disappeared | yes | yes | yes | yes | yes | yes |
 | T605 Copied oracle | yes | no: its examples do not show it | yes | yes | no: its examples do not show it | no: its examples do not show it |
-| T606 Mirrored computation | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
+| T606 Mirrored computation | yes | yes | yes | no: its examples do not show it | yes | yes |
 | T612 Overwritten result | yes | yes | yes | no: its examples do not show it | yes | yes |
 | T614 Only the input is asserted | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
 | T621 Checks depend on a nonempty iteration | yes | yes | yes | yes | yes | yes |
