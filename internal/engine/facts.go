@@ -187,8 +187,20 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.kind == x[1].(string))
 		case "direct_observation":
 			return truth(v.direct)
-		case "weak_part":
-			return truth(v.part.v != nil)
+		case "constraint_kind":
+			kind := v.kind
+			if v.part.v != nil {
+				kind = v.part.kind
+			} else if !v.direct {
+				return query.False
+			}
+			if kind != x[1].(string) {
+				return query.False
+			}
+			if constructorPresence(v.check) {
+				return query.Unknown
+			}
+			return query.True
 		}
 	case *graph.Test:
 		switch name {
