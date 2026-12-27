@@ -58,8 +58,10 @@ change that revision. The stages below work from the same snapshot.
 ### Parsing and resolution
 
 - [Language rules](../internal/language/language.go) associate extensions with
-  surfaces. A surface with an `Unresolved` reason has a mapping but cannot
-  support analysis. The [engine](../internal/engine/support.go) reports the
+  surfaces. Alternative source surfaces with common test registration
+  semantics can declare the same `origin_family` for uncertain origins in
+  revision comparisons. It defaults to the surface name. Exact transfers
+  still require the same surface. The [engine](../internal/engine/support.go) reports the
   [capability matrix](analysis.md#supported-surfaces).
 - [Syntax](../internal/syntax/parse.go) owns the parser. It applies a
   [mapping](../internal/syntax/mappings/) to build the

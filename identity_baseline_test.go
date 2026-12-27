@@ -383,6 +383,9 @@ func TestMoveUsesTheDeclaredSurface(t *testing.T) {
 	const body = "import { it, expect } from 'vitest';\nit('reads', () => { expect(true).toStrictEqual(true); });\n"
 	const edited = body + "// trailing comment\n"
 	jest := strings.Replace(body, "vitest", "@jest/globals", 1)
+	_, ambient, _ := strings.Cut(body, "\n")
+	loss := map[string]string{"source.ts": body + "const broken = ;\n"}
+	const goTest = "package sample\nimport (\n \"testing\"\n \"github.com/stretchr/testify/assert\"\n)\nfunc TestRead(t *testing.T) { assert.True(t, true) }\n"
 	files := func(suffixes ...string) map[string]string {
 		m := map[string]string{}
 		for _, suffix := range suffixes {
@@ -400,7 +403,12 @@ func TestMoveUsesTheDeclaredSurface(t *testing.T) {
 		{"edited across surfaces", files("ts"), map[string]string{"source.tsx": edited}, "tsx", "ambiguous"},
 		{"edited and displaced", files("ts"), map[string]string{"source.ts": "export const n = 1;", "source.tsx": edited}, "tsx", "ambiguous"},
 		{"edited copy", files("ts"), map[string]string{"source.ts": body, "source.tsx": edited}, "tsx", "added"},
-		{"different runner and surface", files("ts"), map[string]string{"source.tsx": jest}, "tsx", "added"},
+		{"different runner and surface", files("ts"), map[string]string{"source.tsx": jest}, "tsx", "ambiguous"},
+		{"ambient", map[string]string{"source.ts": ambient}, map[string]string{"source.tsx": ambient + "// edited\n"}, "tsx", "ambiguous"},
+		{"deleted with loss", loss, map[string]string{"source.tsx": edited}, "tsx", "ambiguous"},
+		{"unseen name with loss", loss, map[string]string{"source.tsx": strings.Replace(body, "reads", "writes", 1)}, "tsx", "ambiguous"},
+		{"displaced with loss", loss, map[string]string{"source.ts": "export const n = 1;", "source.tsx": edited}, "tsx", "ambiguous"},
+		{"unrelated loss", map[string]string{"sample_test.go": goTest + "func broken( {"}, map[string]string{"source.tsx": edited}, "tsx", "added"},
 		{"different runner same surface", files("ts"), map[string]string{"source.mts": jest}, "mts", "ambiguous"},
 		{"replaced", files("ts"), map[string]string{"source.ts": "export const n = 1;", "source.tsx": body}, "tsx", "ambiguous"},
 		{"kept and edited", files("ts"), map[string]string{"source.ts": body + "export const n = 1;", "source.tsx": body}, "tsx", "added"},

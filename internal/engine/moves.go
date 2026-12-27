@@ -12,12 +12,13 @@ import (
 // A declaration can move between extensions of one surface. Equal bytes
 // across different surfaces need not describe the same tests.
 type fileKey struct {
-	surface, digest string
+	surface *language.Surface
+	digest  string
 }
 
 func (s *snapshot) fileKey(path string) fileKey {
 	if surface, ok := language.ForPath(path); ok {
-		return fileKey{surface.Name, s.files[path]}
+		return fileKey{surface, s.files[path]}
 	}
 	return fileKey{}
 }
@@ -99,59 +100,40 @@ func (s *snapshot) priorTests(path string, failed map[string]error) ([]*graph.Te
 
 // A candidate can come from one file or several. The selected prior file
 // is compared directly, so only other origins can make that decision open.
-type origins map[string]string
+type origins[K comparable] map[K]string
 
-func (m origins) add(key, path string) {
+func (m origins[K]) add(key K, path string) {
 	if existing, ok := m[key]; ok && existing != path {
 		path = ""
 	}
 	m[key] = path
 }
 
-func (m origins) other(key, from string) bool {
+func (m origins[K]) other(key K, from string) bool {
 	path, ok := m[key]
 	return ok && path != from
 }
 
+// Related surfaces can suggest an origin, never prove a transfer.
+type familyOrigin struct {
+	domain, scope string
+}
+
 type candidateSources struct {
-	families, content origins
-	hidden            map[string]bool
-}
-
-// A shared runner can suggest an origin across surfaces, never prove a
-// transfer. Keep same-surface candidates even when the runner changed.
-func familyOrigins(surface, framework, family string) []string {
-	local := "surface:" + surface + "\x00" + family
-	if framework == "" {
-		return []string{local}
-	}
-	return []string{local, "runner:" + framework + "\x00" + family}
-}
-
-func (s *candidateSources) remember(surface, framework, family, path string) {
-	for _, key := range familyOrigins(surface, framework, family) {
-		s.families.add(key, path)
-	}
-}
-
-func (s *candidateSources) elsewhere(t *graph.Test, family, from string) bool {
-	for _, key := range familyOrigins(t.Lang, t.Framework, family) {
-		if s.families.other(key, from) {
-			return true
-		}
-	}
-	return false
+	families origins[familyOrigin]
+	content  origins[string]
+	hidden   map[string]bool
 }
 
 // priorCandidates runs once, only when a test remains unpaired. Base
 // discovery includes files outside the selection. Consult those registrations
 // without lowering surviving files or retaining graphs from other workers.
 func priorCandidates(old, current *snapshot, moves fileMoves, failed map[string]error) (*candidateSources, error) {
-	out := &candidateSources{families: origins{}, content: origins{}, hidden: map[string]bool{}}
+	out := &candidateSources{families: origins[familyOrigin]{}, content: origins[string]{}, hidden: map[string]bool{}}
 	var removed []string
 	for path := range old.tracked {
 		key := old.fileKey(path)
-		if key.surface == "" {
+		if key.surface == nil {
 			continue
 		}
 		dest := moves.at(path).to
@@ -170,7 +152,7 @@ func priorCandidates(old, current *snapshot, moves fileMoves, failed map[string]
 			if key.digest != "" && key.digest == current.files[path] {
 				continue
 			}
-			out.hidden[key.surface] = true
+			out.hidden[key.surface.OriginFamily] = true
 			if key.digest != "" {
 				out.content.add(key.digest, path)
 			}
@@ -196,7 +178,7 @@ func priorCandidates(old, current *snapshot, moves fileMoves, failed map[string]
 			if retained[t] != nil {
 				continue
 			}
-			out.remember(key.surface, t.Framework, familyKey(t.FullName(), t.Container()), path)
+			out.families.add(familyOrigin{key.surface.OriginFamily, familyKey(t.FullName(), t.Container())}, path)
 			if key.digest != "" {
 				out.content.add(key.digest, path)
 			}
@@ -213,12 +195,12 @@ func priorCandidates(old, current *snapshot, moves fileMoves, failed map[string]
 			out.content.add(key.digest, path)
 		}
 		if incomplete {
-			out.hidden[key.surface] = true
+			out.hidden[key.surface.OriginFamily] = true
 			continue
 		}
 		for _, t := range tests {
 			name := caseName(t)
-			out.remember(t.Lang, t.Framework, scopedKey(t, name), path)
+			out.families.add(familyOrigin{key.surface.OriginFamily, scopedKey(t, name)}, path)
 		}
 	}
 	return out, nil
@@ -245,7 +227,8 @@ func (p *priorEvidence) pair(old, current *snapshot, from, path string, tests []
 	if err != nil {
 		return err
 	}
-	if p.uncertain || sources.content.other(current.files[path], from) || sources.hidden[tests[0].Lang] {
+	domain := current.fileKey(path).surface.OriginFamily
+	if p.uncertain || sources.content.other(current.files[path], from) || sources.hidden[domain] {
 		p.uncertain = true
 		return nil
 	}
@@ -294,7 +277,7 @@ func (p *priorEvidence) pair(old, current *snapshot, from, path string, tests []
 		}
 		seen[k] = t
 		family := scopedKey(t, caseName(t))
-		if k.open || fixed && !settled[registrationSite(t)] || families[family] || sources.elsewhere(t, family, from) {
+		if k.open || fixed && !settled[registrationSite(t)] || families[family] || sources.families.other(familyOrigin{domain, family}, from) {
 			p.ambiguous[t] = true
 		}
 	}
