@@ -96,10 +96,11 @@ func CollectionShape(n syntax.Node, identity func(syntax.Node) Identity) (t synt
 			}
 			seen[t] = true
 			id := identity(t)
+			indirect = indirect || id.flags&flagIndirect != 0
 			if id.Outcome != Definite || !id.Decl.Valid() || id.Decl.Kind() != syntax.Class {
 				return t, indirect
 			}
-			under := id.Decl.One(syntax.PartUnderlying)
+			under := definition(id.Decl)
 			if !under.Valid() {
 				return t, indirect
 			}

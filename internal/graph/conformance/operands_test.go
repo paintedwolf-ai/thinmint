@@ -433,6 +433,11 @@ func TestCompositeExtent(t *testing.T) {
 	for _, c := range []struct{ expr, want string }{
 		{"[2]bool{}", "match"},
 		{"cfg.Pair{}", "match"},
+		{"cfg.Named{}", "match"},
+		{"cfg.Alias{}", "match"},
+		{"[]cfg.Alias{{}}[0]", "match"},
+		{"[]cfg.Ptr{{}}[0]", "match"},
+		{"[]cfg.Double{{}}[0]", "match"},
 		{"[]cfg.Pair{{}}[0]", "match"},
 		{"[]*cfg.Pair{{}}[0]", "match"},
 		{"map[string]cfg.Pair{key:cfg.Pair{}}[key]", "match"},
@@ -455,6 +460,10 @@ func TestCase(t *testing.T){
 		files["cfg/types.go"] = `package cfg
 import "example.org/remote"
 type Pair [2]bool
+type Alias = [2]bool
+type Named = Pair
+type Ptr = *Pair
+type Double = Ptr
 type Empty [0]bool
 type List []bool
 type Unknown [remote.N]bool

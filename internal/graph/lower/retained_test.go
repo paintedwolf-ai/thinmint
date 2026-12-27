@@ -231,12 +231,22 @@ func TestWritesAfterCollectionAssignment(t *testing.T) {
 }
 
 func TestNestedCollectionCopies(t *testing.T) {
-	const rest = "type Config struct{ Port int }\ntype Pair [2]int\ntype List []int"
+	const rest = `type Config struct{ Port int }
+type Pair [2]int
+type List []int
+type Alias = [2]int
+type Ptr = *Pair
+type Double = Ptr
+type Slice = []int`
 	for _, tc := range []struct{ literal, field, copied string }{
 		{"[]Config{{Port:1}}", ".Port", maybe},
 		{"[]Config{Config{Port:1}}", ".Port", maybe},
 		{"[][1]int{{1}}", "[0]", maybe},
 		{"[]Pair{{1}}", "[0]", maybe},
+		{"[]Alias{{1}}", "[0]", maybe},
+		{"[]Ptr{{1}}", "[0]", always},
+		{"[]Double{{1}}", "[0]", always},
+		{"[]Slice{{1}}", "[0]", always},
 		{"[]*Pair{{1}}", "[0]", always},
 		{"[]List{{1}}", "[0]", always},
 		{"map[int]Config{0:{Port:1}}", ".Port", maybe},
