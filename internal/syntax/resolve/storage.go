@@ -2,18 +2,35 @@ package resolve
 
 import (
 	"reflect"
+	"sync"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
+type answerStore struct {
+	sync.Map
+	peer *sync.Map
+}
+
+// ShareAnswers allows an independently solved question to reuse identical
+// immutable storage. Attach and release only between batches of queries on p.
+func (p *Program) ShareAnswers(base *Program) func() {
+	p.answers.peer = &base.answers.Map
+	return func() { p.answers.peer = nil }
+}
+
 // A compact answer can name one route without extra evidence or a circle.
 // Its cost still applies when another question uses it.
 type compactAnswer struct {
+	scalarAnswer
+	members []string
+}
+
+type scalarAnswer struct {
 	decl         syntax.Node
 	binding      Binding
 	reason       string
 	module       string
-	members      []string
 	style        style
 	steps, depth int
 	outcome      Outcome
@@ -21,11 +38,11 @@ type compactAnswer struct {
 	flags        identityFlags
 }
 
-func (f final) stored() any {
+func (store *answerStore) stored(key any, f final) any {
 	id := f.id
-	s := compactAnswer{
+	s := scalarAnswer{
 		decl: id.Decl, binding: id.Binding, reason: id.Reason,
-		module: id.Module, members: id.Members, style: id.style,
+		module: id.Module, style: id.style,
 		steps: f.steps, depth: f.depth, outcome: id.Outcome, from: id.from, flags: id.flags,
 	}
 	// Check the whole remainder so new fields and even non-nil empty slices survive.
@@ -34,10 +51,17 @@ func (f final) stored() any {
 	rest.id.Module, rest.id.Members, rest.id.style = "", nil, style{}
 	rest.id.Outcome, rest.id.from, rest.id.flags = 0, 0, 0
 	rest.steps, rest.depth = 0, 0
-	if reflect.ValueOf(&rest).Elem().IsZero() {
-		return s
+	if !reflect.ValueOf(&rest).Elem().IsZero() {
+		return f
 	}
-	return f
+	if store.peer != nil && id.Members == nil {
+		if box, found := store.peer.Load(key); found {
+			if other, ok := box.(compactAnswer); ok && other.members == nil && other.scalarAnswer == s {
+				return box
+			}
+		}
+	}
+	return compactAnswer{scalarAnswer: s, members: id.Members}
 }
 
 func readFinal(value any) final {
