@@ -108,12 +108,14 @@ With `--changed`, thinmint warns when all configurable filename patterns exclude
 
 | Reason | Selection |
 | --- | --- |
-| moved | A unique, byte-identical whole file moved and its original path disappeared, or two files exchanged contents. An unchanged declaration that moved to another class or suite in its file also counts. |
+| moved | Within one language surface, a unique, byte-identical whole file moved and its original path disappeared, or two files exchanged contents. For example, a move from `.ts` to `.mts` qualifies. A change from `.ts` to `.tsx` crosses surfaces. An unchanged declaration that moved to another class or suite in its file also counts. |
 | modified | A paired declaration changed syntax or skip state. Python decorators participate. Layout and ordinary comments alone do not change the declaration hash. |
 | ambiguous | Duplicate names, ambiguous file moves, a same-named test in a deleted file, parse loss or a scanner failure in the base file, or uncertain base selection prevent reliable pairing of an unmatched declaration. Even a genuine addition in that file can stay ambiguous. Readable pairs still compare. |
 | added | No corresponding base declaration was identified. A rename can appear as an addition. |
 | dependency | A recognized dependency changed, including runner settings that newly select an unchanged file. Resolution is file-level, so this is a review lead. |
 | file-only | Shared file context such as imports, fixtures or surrounding setup changed, or an unreadable file makes exclusion unsafe. |
+
+A deleted file can hide a matching declaration if the source was unreadable, parsing lost information or the scanner failed. A test at a new path on that surface then stays ambiguous unless an exact file move establishes its origin. This can affect a genuinely unrelated addition. Ordinary scans still show local findings. A possible registration on intact input alone does not make other paths ambiguous.
 
 [Parse loss](diagnostics.md) on either side prevents pairing. Simple line shifts and edits confined to siblings usually drop out. Nested tests can share setup, and editing a nested test can change its enclosing declaration. Added or ambiguous tests cannot establish weakening. Deleted tests have no current declaration.
 
