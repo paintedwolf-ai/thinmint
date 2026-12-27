@@ -495,7 +495,7 @@ func (c call) postpone(fn *closure, s *summary) *graph.Value {
 	} else {
 		v = c.start(op)
 	}
-	reason := graph.PendingTruth
+	reason := graph.HandleTruth
 	if s.generates {
 		reason = graph.ConstructedTruth
 	}
@@ -527,9 +527,6 @@ func (w *walker) await(n syntax.Node) *graph.Value {
 	v := w.eval(n.One(syntax.PartValue))
 	if v == nil {
 		return nil
-	}
-	if w.live() {
-		v.Awaited = true
 	}
 	if later := w.about[v].later; later != nil {
 		return later.read(n)

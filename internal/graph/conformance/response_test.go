@@ -17,26 +17,26 @@ from unittest.mock import MagicMock, AsyncMock
 async def test_it():
     `
 	for _, c := range []struct {
-		name, body          string
-		configured, awaited bool
+		name, body string
+		configured bool
 	}{
-		{"call argument only", "m = MagicMock()\n    assert m(5) == 5", false, false},
-		{"assigned response", "m = MagicMock()\n    m.total.return_value = 5\n    assert m.total() == 5", true, false},
-		{"local import", "from unittest.mock import Mock\n    m = Mock(return_value=5)\n    assert m(4) == 5", true, false},
-		{"constructor member", "m = MagicMock(total=MagicMock(return_value=5))\n    assert m.total() == 5", true, false},
-		{"member on result", "m = MagicMock()\n    m.open.return_value.read.return_value = 5\n    assert m.open().read() == 5", true, false},
-		{"member on method", "m = MagicMock()\n    m.open.read.return_value = 5\n    assert m.open().read() == 5", false, false},
-		{"new binding", "m = MagicMock(return_value=4)\n    m = MagicMock(return_value=5)\n    assert m() == 5", true, false},
-		{"write through alias", "m = MagicMock(return_value=4)\n    a = m\n    a.return_value = 5\n    assert m() == 5", true, false},
-		{"pending", "m = AsyncMock(return_value=5)\n    assert m() == 5", true, false},
-		{"awaited", "m = AsyncMock(return_value=5)\n    assert await m() == 5", true, true},
-		{"pending member", "m = AsyncMock()\n    m.get.return_value = 5\n    assert m.get() == 5", true, false},
-		{"awaited member", "m = AsyncMock()\n    m.get.return_value = 5\n    assert await m.get() == 5", true, true},
+		{"call argument only", "m = MagicMock()\n    assert m(5) == 5", false},
+		{"assigned response", "m = MagicMock()\n    m.total.return_value = 5\n    assert m.total() == 5", true},
+		{"local import", "from unittest.mock import Mock\n    m = Mock(return_value=5)\n    assert m(4) == 5", true},
+		{"constructor member", "m = MagicMock(total=MagicMock(return_value=5))\n    assert m.total() == 5", true},
+		{"member on result", "m = MagicMock()\n    m.open.return_value.read.return_value = 5\n    assert m.open().read() == 5", true},
+		{"member on method", "m = MagicMock()\n    m.open.read.return_value = 5\n    assert m.open().read() == 5", false},
+		{"new binding", "m = MagicMock(return_value=4)\n    m = MagicMock(return_value=5)\n    assert m() == 5", true},
+		{"write through alias", "m = MagicMock(return_value=4)\n    a = m\n    a.return_value = 5\n    assert m() == 5", true},
+		{"pending", "m = AsyncMock(return_value=5)\n    assert m() == 5", true},
+		{"awaited", "m = AsyncMock(return_value=5)\n    assert await m() == 5", true},
+		{"pending member", "m = AsyncMock()\n    m.get.return_value = 5\n    assert m.get() == 5", true},
+		{"awaited member", "m = AsyncMock()\n    m.get.return_value = 5\n    assert await m.get() == 5", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			v := comparisonCall(t, lowered(t, python(setup+c.body+"\n")), 1)
-			if v.Awaited != c.awaited || v.Unknown {
-				t.Fatalf("expected known response with awaited=%v, got %+v", c.awaited, v)
+			if v.Unknown {
+				t.Fatalf("expected known response, got %+v", v)
 			}
 			if !c.configured {
 				if !v.Double || !v.DoubleAutoMembers || v.Origin != nil {

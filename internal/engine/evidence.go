@@ -532,10 +532,6 @@ func (f *Finding) addSite(s graph.Span) {
 	}
 }
 
-func unawaitedCall(v *graph.Value) bool {
-	return !v.Awaited && v.Truth == graph.PendingTruth
-}
-
 // Custom rules can ask about an operand without proving the assertion
 // passes. Keep ordinary source evidence unless the check itself proves it.
 func positiveConstantWitness(c *graph.Check) *Witness {
@@ -589,8 +585,8 @@ func positiveConstantCause(c *graph.Check) (string, string) {
 		return "", ""
 	}
 	if c.Kind == "truthy" && op.TruthByConstruction() && !op.Unknown {
-		if unawaitedCall(op) {
-			return "unawaited_call", "the pending handle is truthy regardless of its result"
+		if op.Truth == graph.HandleTruth {
+			return "async_handle", "the asynchronous handle is truthy regardless of the outcome"
 		}
 		return "always_truthy", "operand is always truthy by construction"
 	}

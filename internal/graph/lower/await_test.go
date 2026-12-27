@@ -27,7 +27,7 @@ func TestAwaitedProductionResult(t *testing.T) {
 			if !op.Production || got.Origin != op || len(op.Results) != 1 || op.Results[0] != got || len(got.Deps) == 0 {
 				t.Fatalf("execution and result: %+v, %+v", op, got)
 			}
-			i := slices.IndexFunc(got.Deps, func(dep *graph.Value) bool { return dep.Awaited })
+			i := slices.IndexFunc(got.Deps, func(dep *graph.Value) bool { return dep.Truth == graph.HandleTruth })
 			if i < 0 {
 				t.Fatalf("missing awaited dependency on %+v", got)
 			}
