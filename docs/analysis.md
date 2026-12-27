@@ -130,8 +130,12 @@ A file that receives a move cannot also account for its old contents.
 An exact file match supplies candidates. An unpaired test can still have an
 origin in another file, including one outside the selection. Identical bytes
 on a different surface make a possible origin when a prior registration is
-unaccounted for, even if the original path survives. An unresolved registration on intact input
-alone does not make unrelated paths ambiguous.
+unaccounted for, even if the original path survives. When the bytes differ,
+the same scoped test name can still indicate a possible origin across
+surfaces if both registrations identify the same framework. This leaves
+the comparison ambiguous and cannot transfer an acknowledgement. An
+unresolved registration on intact input alone does not make unrelated
+paths ambiguous.
 
 Both revisions contribute registrations outside the selection. An ordinary
 registration can establish that an extra copy is new only when it pairs
