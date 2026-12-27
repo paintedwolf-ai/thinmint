@@ -53,6 +53,9 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 	}
 	r.lastCheck = verdictCheck{check: c, condition: condition}
 	r.decide(s, c, condition)
+	if c.Fatal && (unresolvedPattern(s) || of != nil && unresolvedPattern(of.step)) {
+		r.unknown(unknown{at: s.At, reason: "whether the expected pattern matches", extent: graph.ConstructExtent, jumps: true})
+	}
 	return c.Caught
 }
 
