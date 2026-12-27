@@ -281,7 +281,9 @@ func (r *reading) mayFail(s checks.Step, c *graph.Check) {
 	switch s.Row.Failure {
 	case "end_function":
 		l.by, l.to, l.settled = byFailure, r.frame.target, true
-	case "end_test", "end_process":
+	case "end_process":
+		l.by = byEnd
+	case "end_test":
 		l.by, l.settled = byFailure, true
 	}
 	r.mayLeave(l, s.At, c)

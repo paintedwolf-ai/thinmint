@@ -119,6 +119,9 @@ import (
 )
 
 func TestA(t *testing.T) {
+	if testing.Short() {
+		return
+	}
 	os.Exit(1)
 	if compute(1) != 2 {
 		t.Fatal("value")
@@ -141,6 +144,9 @@ func (quiet) Exit(code int) {}
 var os quiet
 
 func TestA(t *testing.T) {
+	if testing.Short() {
+		return
+	}
 	os.Exit(1)
 	if compute(1) != 2 {
 		t.Fatal("value")
@@ -159,6 +165,9 @@ import (
 )
 
 func TestA(t *testing.T) {
+	if testing.Short() {
+		return
+	}
 	os.Exit(1)
 	if compute(1) != 2 {
 		t.Fatal("value")

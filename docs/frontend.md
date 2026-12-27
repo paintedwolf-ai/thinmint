@@ -1536,8 +1536,12 @@ with the effect `skip` it says how that leaves:
 | `record` | The test fails and continues. | `t.Error` |
 | `end_function` | The test fails and only the current function ends. | |
 | `end_test` | The test ends, and deferred calls run. No handler stops it. | `t.Fatal` |
-| `end_process` | Nothing runs after it. | `exit` |
+| `end_process` | The test fails and no deferred call runs. | `log.Fatal` |
 | `unknown` | One of these. | |
+
+The Go tables assume the standard `go test` runner, which makes
+[`os.Exit(0)` panic](https://go.dev/src/os/proc.go). A known nonzero
+status ends the process. An unresolved status leaves the transfer uncertain.
 
 A row with `effect: failure` and `failure: throw` can mark a runtime exception
 with `runtime_failure: true`, as for Go's `panic` and Python's `sys.exit`.
