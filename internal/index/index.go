@@ -23,9 +23,6 @@ import (
 
 const maxFile = 4 << 20
 
-// ErrSourceNUL means the parser cannot reliably distinguish text from code.
-var ErrSourceNUL = errors.New("source contains a NUL byte")
-
 // Index holds the files of one revision. It is safe for concurrent use.
 type Index struct {
 	storage *syntax.Storage
@@ -80,7 +77,7 @@ func (x *Index) Add(path string, data []byte) error {
 	// Recovery at a NUL can promote literal contents to declarations.
 	// Reject before a dual-purpose file can be retained as settings.
 	if source && bytes.IndexByte(data, 0) >= 0 {
-		return ErrSourceNUL
+		return errors.New("source contains a NUL byte")
 	}
 	if resolve.Support(path) || x.set.Configures(path) {
 		if err := x.storage.Reserve(uint64(len(data))); err != nil {
