@@ -81,6 +81,18 @@ func TestLiteralRowRequiresUniqueAnchor(t *testing.T) {
 	}
 	edited := row("cases.go", false)
 	edited.DeclarationHash[0] = 1
+	if pairKey(old) != pairKey(edited) {
+		t.Error("editing the registration changed a unique literal identity")
+	}
+	lost, failed, killed := row("cases.go", false), row("cases.go", false), row("cases.go", false)
+	lost.Lose()
+	failed.Fail()
+	killed.Parameters[0].Killed = true
+	for _, unsafe := range []*graph.Test{lost, failed, killed, row("other.go", false), row("cases.go", true)} {
+		if pairKey(old) == pairKey(unsafe) {
+			t.Error("an unsupported input inherited a literal identity")
+		}
+	}
 	for _, rows := range [][]*graph.Test{
 		{edited},
 		{row("other.go", false)},
