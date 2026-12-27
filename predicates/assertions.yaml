@@ -184,11 +184,28 @@ predicates:
     - fact: [accepts_after, revision, v]
     - not:
         fact: [accepts_before, revision, v]
+- name: check.same_value
+  params: [{c: Check}]
+  where:
+    all:
+    - fact: [check_operator, c, identity]
+    - fact: [check_variant, c, same_value]
+# Callers must independently establish why identity suffices.
+- name: check.equal_or_same_value
+  params: [{c: Check}]
+  where:
+    any:
+    - fact: [check_operator, c, equal]
+    - call: [check.same_value, c]
 - name: oracle.repeated_call
   params: [{t: Test}, {c: Check}]
   where:
     all:
-    - fact: [check_operator, c, equal]
+    - any:
+      - fact: [check_operator, c, equal]
+      - all:
+        - call: [check.same_value, c]
+        - fact: [returned_expression, c.subject.origin, c.expected.origin.returned]
     - not:
         fact: [same, c.subject.origin, c.expected.origin]
     - fact: [same_target, c.subject.origin, c.expected.origin]
