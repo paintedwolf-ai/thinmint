@@ -1526,6 +1526,27 @@ rules:
         def test_narrow():
             with pytest.raises(ValueError):
                 work(make_item(), -1)
+  - name: py_inspection_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        import os
+        def make_item():
+            if os.getenv("BROKEN"):
+                raise RuntimeError("item")
+            return 1
+        def work(item, count):
+            if count < 0:
+                raise ValueError("count")
+            return item
+      test_ef.py: |
+        import pytest
+        from prod import make_item, work
+        def test_narrow():
+            with pytest.raises(Exception) as caught:
+                work(make_item(), -1)
+            assert str(caught.value) == "count"
   - name: js_match
     surface: js
     expect: match
@@ -1739,7 +1760,7 @@ rules:
   - name: rs_match
     surface: rs
     expect: match
-    span: ef_test.rs:8
+    span: ef_test.rs:7
     witness_type: "source_span"
     witness_value: "make_item; work"
     files:
@@ -1792,6 +1813,7 @@ rules:
         [lib]
         path = "ef_test.rs"
       ef_test.rs: |
+        use vendorlib::make_item;
         fn work(_x: i32, count: i32) { if count < 0 { panic!("negative input"); } }
         #[test]
         #[should_panic]
@@ -1820,7 +1842,7 @@ rules:
         fn panics_expected() {
             work(make_item(), -1);
         }
-  - name: rs_unknown
+  - name: rs_malformed_expectation
     surface: rs
     expect: unknown
     files:
