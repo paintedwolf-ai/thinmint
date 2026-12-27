@@ -262,7 +262,7 @@ func (l *looping) counter(test syntax.Node) *slot {
 	writes := l.writes(does)
 	for _, c := range does.changes {
 		if c.of == aVariable {
-			writes = append(writes, c.name)
+			writes = append(writes, *c.name)
 		}
 	}
 	for _, b := range writes {
@@ -403,7 +403,7 @@ func (l *looping) carried() {
 		case itself:
 			return []*graph.Value{l.frame.self}
 		case aVariable:
-			v := l.now.env.get(l.slotOf(c.name))
+			v := l.now.env.get(l.slotOf(*c.name))
 			if v != nil && l.about[v].runs != nil {
 				w.runsLater(l.about[v].runs, by)
 			}

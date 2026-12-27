@@ -103,7 +103,11 @@ func (b *summarizer) handed(s *summary, fn, callee syntax.Node, arguments []synt
 					b.roots(arguments[i], c.inside)
 				}
 			case c.of == aVariable:
-				b.variable(c.name, c.inside)
+				if b.external(c.name.Scope) {
+					b.mark(c)
+				} else {
+					b.local(*c.name, c.inside)
+				}
 			case makes: // the object is new
 			case receiver.Valid():
 				b.roots(receiver, c.inside)
@@ -164,7 +168,15 @@ func (b *summarizer) follow(n syntax.Node, inside bool) {
 			b.mark(changing{of: itself, inside: inside})
 			return
 		}
-		b.variable(b.Identity(n).Binding, inside)
+		name := b.Identity(n).Binding
+		if name == (resolve.Binding{}) {
+			return
+		}
+		if b.external(name.Scope) {
+			b.mark(changing{name: b.summaries.binding(name), inside: inside})
+		} else {
+			b.local(name, inside)
+		}
 	case syntax.Member, syntax.Index:
 		b.follow(n.One(syntax.PartObject), true)
 	case syntax.Call:
@@ -190,15 +202,8 @@ func (b *summarizer) follow(n syntax.Node, inside bool) {
 	}
 }
 
-// variable marks what a variable can hold.
-func (b *summarizer) variable(name resolve.Binding, inside bool) {
-	if name == (resolve.Binding{}) {
-		return
-	}
-	if !name.Scope.Valid() || !within(name.Scope, b.fn) {
-		b.mark(changing{name: name, inside: inside})
-		return
-	}
+// local traces a variable back to the values supplied by its caller.
+func (b *summarizer) local(name resolve.Binding, inside bool) {
 	key := visitedVar{name: name, inside: inside, unsure: b.unsure}
 	if b.visited[key] {
 		return
