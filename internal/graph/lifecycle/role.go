@@ -256,10 +256,36 @@ func (e *reader) annotation(value syntax.Node, depth int) []role {
 	if held := e.held(id); held.Valid() {
 		return e.annotation(held, depth+1)
 	}
+	if r, ok := e.derived(value, id); ok {
+		return []role{r}
+	}
 	if id.Decl.Kind() == syntax.Function || id.Decl.Kind() == syntax.Class && value.Tree().Surface().Rules.NameReplaces == "yes" {
 		return []role{{at: name, id: id}} // its code can do anything to the test
 	}
 	return nil
+}
+
+// A project decorator derived from a test registration can register a test,
+// but its own behavior is unknown.
+func (e *reader) derived(value syntax.Node, id resolve.Identity) (role, bool) {
+	if id.Decl.Kind() != syntax.Class {
+		return role{}, false
+	}
+	_, outside, assumed := e.Lineage(id.Decl)
+	for _, b := range outside {
+		m, ok := e.Row(surface(id.Decl), b.Identity)
+		if ok {
+			m, ok = m.By("annotation")
+		}
+		if !ok {
+			continue
+		}
+		if r := e.roleOf(m, id.Decl, id); r.registers("test") {
+			r.at, r.row, r.unproven = value, &frameworks.LifecycleRow{Registers: "test", By: "annotation", Result: string(ResultUnknown)}, true
+			return r.assuming(assumed...), true
+		}
+	}
+	return role{}, false
 }
 
 // replacing reads what a mark puts a double in place of. The double of an async

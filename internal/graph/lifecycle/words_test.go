@@ -150,6 +150,7 @@ func marks(more values) values {
 var wordBases = map[string]values{
 	"test by call":       {"registers": "test", "by": "call", "title": argument(0), "body": argument(1), "yields": "next"},
 	"suite by call":      {"registers": "suite", "by": "call", "title": argument(0), "body": argument(1)},
+	"context binding":    {"by": "annotation", "through": "context", "matched": "position", "provides": "handle"},
 	"test by mark":       {"registers": "test", "by": "annotation"},
 	"test with fixtures": {"registers": "test", "by": "annotation", "through": "parameter", "matched": "name", "searched": []string{"file"}},
 	"test with a handle": {"registers": "test", "by": "annotation", "through": "parameter", "matched": "position", "provides": "handle"},

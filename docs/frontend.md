@@ -1033,7 +1033,6 @@ names:
 |---|---|
 | `import` | through an external module or type |
 | `ambient` | as a name the runner supplies without an import |
-| `extension` | as a member an imported module adds to other types |
 | `base` | as an inherited member of a class with this external base |
 | `provided` | as a member of a value the lifecycle supplies, such as Go's testing handle |
 | `chain` | as a link on the value another row yields |
@@ -1163,7 +1162,7 @@ fields of the row, and they are independent of each other.
 | Form | Binding | Example |
 |---|---|---|
 | call | `import`, `ambient`, `base`, `provided` | `assertEquals(3, x)`, `EXPECT_EQ(x, 3)` |
-| chain | `chain`, `extension` | `expect(x).toBe(3)`, `x.ShouldBe(3)`, `x shouldBe 3` |
+| chain | `chain` | `expect(x).toBe(3)` |
 | matcher | `matcher` | `assertThat(x, is(3))`, `expect(x).to eq(3)` |
 
 ### Kind

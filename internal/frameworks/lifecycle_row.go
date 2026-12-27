@@ -193,17 +193,16 @@ func (r *LifecycleRow) validate(n *docload.Node) error {
 // beside it Callable for a loaded value, Space for non-values, From for the
 // runners supplying ambient names, or Equality for language equality matchers.
 type Binding struct {
-	Import    string   `doc:"import"`
-	Callable  string   `doc:"callable"`
-	Ambient   bool     `doc:"ambient"`
-	From      []string `doc:"from"` // the runners that supply the ambient names
-	Extension string   `doc:"extension"`
-	Base      string   `doc:"base"`
-	Provided  string   `doc:"provided"`
-	Chain     string   `doc:"chain"`
-	Matcher   string   `doc:"matcher"`
-	Equality  bool     `doc:"equality"`
-	Space     string   `doc:"space" oneof:"macro"`
+	Import   string   `doc:"import"`
+	Callable string   `doc:"callable"`
+	Ambient  bool     `doc:"ambient"`
+	From     []string `doc:"from"` // the runners that supply the ambient names
+	Base     string   `doc:"base"`
+	Provided string   `doc:"provided"`
+	Chain    string   `doc:"chain"`
+	Matcher  string   `doc:"matcher"`
+	Equality bool     `doc:"equality"`
+	Space    string   `doc:"space" oneof:"macro"`
 }
 
 // DecodeDoc reads a binding from a table.
