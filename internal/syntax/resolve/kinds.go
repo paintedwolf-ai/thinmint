@@ -218,23 +218,19 @@ func (k kinds) ofNamed(name syntax.Node) []string {
 	if !name.Valid() || name.Kind() != syntax.Name && name.Kind() != syntax.Member {
 		return nil
 	}
-	id := k.identity(name)
-	if id.Outcome == Definite && id.Decl.Kind() == syntax.Class {
-		return k.ofType(id.Decl.One(syntax.PartUnderlying))
-	}
-	return id.DirectKinds(name)
-}
-
-// DirectKinds returns the built-in kinds named directly, without following a
-// declaration that could further constrain its underlying type.
-func (id Identity) DirectKinds(name syntax.Node) []string {
-	types := name.Tree().Surface().Rules.ValueTypes
-	if id.Outcome == External {
-		return types[id.FullName()]
-	}
-	// A type word that the language reserves is declared nowhere.
-	if id.Outcome == Unknown && name.Kind() == syntax.Name && id.Reason == undeclared {
-		return types[name.Name()]
+	f, id := k.fileOf(name), k.identity(name)
+	switch id.Outcome {
+	case External:
+		return f.rules.ValueTypes[id.FullName()]
+	case Definite:
+		if id.Decl.Kind() == syntax.Class {
+			return k.ofType(id.Decl.One(syntax.PartUnderlying))
+		}
+	case Unknown:
+		// A type word that the language reserves is declared nowhere.
+		if name.Kind() == syntax.Name && id.Reason == undeclared {
+			return f.rules.ValueTypes[name.Name()]
+		}
 	}
 	return nil
 }

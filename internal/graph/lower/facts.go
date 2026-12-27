@@ -313,13 +313,14 @@ func (c call) recordReturn(op *graph.Operation, value *graph.Value) {
 	if len(args) != 1 || args[0].Kind() != syntax.Type || args[0].Attr(syntax.AttrForm) != "named" || args[0].Has(syntax.IsNullable) {
 		return
 	}
-	name := args[0].One(syntax.PartName)
-	if !name.Valid() {
+	// Primitive words are stored unqualified in value.types, but resolve
+	// through the implicit module like other names outside the project.
+	id, ok := outside(c.Lowerer, args[0])
+	if !ok || len(id.Assumed) != 0 || len(id.Members) != 1 || !slices.Contains(c.rules.ImportImplicit.Modules, id.Module) {
 		return
 	}
-	id := c.Identity(name)
-	kinds := id.DirectKinds(name)
-	if len(id.Assumed) != 0 || len(kinds) != 1 || !slices.Contains([]string{graph.TextType, graph.BoolType, graph.NumberType}, kinds[0]) {
+	kinds := c.rules.ValueTypes[id.Members[0]]
+	if len(kinds) != 1 || !slices.Contains([]string{graph.TextType, graph.BoolType, graph.NumberType}, kinds[0]) {
 		return
 	}
 	for _, item := range value.Args {
