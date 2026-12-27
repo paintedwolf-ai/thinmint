@@ -110,14 +110,26 @@ With `--changed`, thinmint warns when all configurable filename patterns exclude
 | --- | --- |
 | moved | Within one language surface, a unique, byte-identical whole file moved and its original path disappeared, or two files exchanged contents. For example, a move from `.ts` to `.mts` qualifies. Moving a registered test from `.ts` to `.tsx` crosses surfaces and can only establish a possible origin. An unchanged declaration that moved to another class or suite in its file also counts. |
 | modified | A paired declaration changed syntax or skip state. Python decorators participate. Layout and ordinary comments alone do not change the declaration hash. |
-| ambiguous | Duplicate names, ambiguous file moves, a same-named test in a deleted file, parse loss or a scanner failure in the base file, or uncertain base selection prevent reliable pairing of an unmatched declaration. Even a genuine addition in that file can stay ambiguous. Readable pairs still compare. |
+| ambiguous | Duplicate names, ambiguous file moves, a possible prior declaration elsewhere, parse loss or a scanner failure in the base file, or uncertain base selection prevent reliable pairing of an unmatched declaration. Even a genuine addition in that file can stay ambiguous. Readable pairs still compare. |
 | added | No corresponding base declaration was identified. A rename can appear as an addition. |
 | dependency | A recognized dependency changed. For example, a runner import or filename setting can register a test in unchanged source. A different call can register a test under the same name. An imported table can also add a row. In unchanged source, thinmint compares registrations by location and matches rows by their values. Duplicate or unresolved rows can make the comparison ambiguous. Resolution is file-level, so this is a review lead. |
 | file-only | Shared file context such as imports, fixtures or surrounding setup changed, or an unreadable file makes exclusion unsafe. |
 
 A deleted file can hide a matching declaration if the source was unreadable, parsing lost information or the scanner failed. A test at a new path on that surface then stays ambiguous unless an exact file move establishes its origin. This can affect a genuinely unrelated addition. Ordinary scans still show local findings. A tracked symbolic link has no readable digest. Thinmint never follows the link.
 
-An exact file match supplies candidates. Any unpaired test at a new path still needs a search of the other possible origins. Identical bytes on a different surface can make a new file ambiguous when a deleted source held tests or could have held them. A possible registration on intact input alone does not make unrelated paths ambiguous. A surviving source or a unique move within one surface with the same settled registrations accounts for the original, so a separate copy can still count as new.
+An exact file match supplies candidates. An unpaired test can still have an
+origin in another file, including one outside the selection. Identical bytes
+on a different surface make a possible origin when the deleted source held
+tests or could have held them. An unresolved registration on intact input
+alone does not make unrelated paths ambiguous.
+
+A surviving ordinary registration can establish that an extra copy is new.
+A table can lose rows even when its declaration stays put. Across files,
+thinmint keeps the scoped test name as a possible origin for those rows.
+This can leave a genuine copy ambiguous. Within a paired file, rows match
+by complete scalar inputs, including the numeric category. Row positions
+and formatted calls do not prove a match. Unsettled or composite inputs
+can leave a comparison open.
 
 [Parse loss](diagnostics.md) on either side prevents pairing. Simple line shifts and edits confined to siblings usually drop out. Nested tests can share setup, and editing a nested test can change its enclosing declaration. Added or ambiguous tests cannot establish weakening. Deleted tests have no current declaration.
 
@@ -126,7 +138,7 @@ An exact file match supplies candidates. Any unpaired test at a new path still n
 A finding ID combines the rule, the owning declaration and the claim's subject. It contains no line numbers.
 
 - A value includes its modeled inputs. Changing a call argument or receiver can change the ID even when a local variable still has the same name.
-- A declaration is its path, enclosing classes, namespaces and suites, name and row values. A Go subtest name includes its parent, so moving `TestA/sub` to `TestB/sub` changes its name and can count as an addition. Editing the body of a unique declaration keeps its ID. Renaming its file or moving it to another container changes the ID in full and changed scans alike.
+- A declaration is its path, enclosing classes, namespaces and suites, name and known scalar row values. Rows without a supported value identity can share the same key and depend on source order. A Go subtest name includes its parent, so moving `TestA/sub` to `TestB/sub` changes its name and can count as an addition. Editing the body of a unique declaration keeps its ID. Renaming its file or moving it to another container changes the ID in full and changed scans alike.
 - Declarations that share all of these are told apart by their syntax without comments and formatting. Editing one leaves the others in place. Identical copies are numbered in source order. Adding a second declaration changes the ID of the first, so its acknowledgement goes stale instead of covering the newcomer.
 - Operations include their modeled inputs. Checks include modeled operands, so the same assertion text can get a new ID when the value it checks changes. Loop and path claims include the modeled loop guards. Distinct inputs survive reordering. An anonymous function is identified by its syntax, ignoring comments and layout. This does not compare the values it captures. When subjects repeat or the comparison exceeds its budget, IDs also depend on the declaration syntax and the occurrence among matching findings. Editing that syntax can require acknowledging them again. Changed scans compare counts per subject. When inputs lack a stable identity and the declaration changed, a possible match stays undecided.
 - For a revision pair or a replayed result, the ID includes removed and added checks, including their projected receivers. Reordering checks preserves the ID. Removing another check, even a duplicate, changes it. A pair established by a current path also includes that path’s modeled guard and outcome. Call keys include the modeled receiver, ordered argument values and supplied keyword names, including in nested calls. Switching from a positional argument to a keyword can change the ID even if both bind the same parameter. Spread positions, their sequence or mapping form, and neighboring keywords contribute to identity. Replay cannot assume spread arguments bind identically.

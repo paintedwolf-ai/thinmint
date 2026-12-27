@@ -220,7 +220,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		}
 		work = append(work, i)
 	}
-	removed := sync.OnceValues(func() (*removedTests, error) { return removedDeclarations(old, current, left, right, failed) })
+	others := sync.OnceValues(func() (*candidateSources, error) { return priorCandidates(old, current, left, right, failed) })
 	err := runFiles(work, workers, func(i int) error {
 		path := paths[i]
 		tests, err := current.lower(path)
@@ -246,17 +246,16 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 				}
 				fixed := old.files[from] != "" && old.files[from] == current.files[path]
 				paired = pairTests(previous, tests, fixed)
-				if fixed && len(paired) < len(tests) {
-					prior.settled = current.code[path].SettledSites(old.code[from])
-				}
-				// An exact file can register different tests in its new context.
-				// Only paired declarations are accounted for.
-				if !old.tracked[path] && len(paired) < len(tests) {
-					prior.moved, err = removed()
+				if len(paired) < len(tests) {
+					prior.from = from
+					if fixed {
+						prior.settled = current.code[path].SettledSites(old.code[from])
+					}
+					prior.others, err = others()
 					if err != nil {
 						return
 					}
-					prior.uncertain = prior.uncertain || prior.moved.content[current.files[path]]
+					prior.uncertain = prior.uncertain || prior.others.content.other(current.files[path], from)
 				}
 			}
 			part.analyze(p, o, current, old, tests, previous, paired, prior)
@@ -356,7 +355,8 @@ func runFiles(work []int, workers int, run func(int) error) error {
 // priorEvidence describes what is known about unpaired tests. Only identical
 // source bytes let us compare registration sites in the selected prior file.
 type priorEvidence struct {
-	moved     *removedTests
+	from      string
+	others    *candidateSources
 	settled   map[syntax.Span]bool
 	uncertain bool
 }
@@ -381,13 +381,19 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 
 func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, prior priorEvidence, ids map[*graph.Test]string) ([]selectedTest, map[*graph.Test]*Group) {
 	priorKeys := map[candidateKey]bool{}
+	openFamilies := map[string]bool{}
 	keys := map[candidateKey]int{}
 	settled := prior.settled
 	if old != nil && len(tests) > len(paired) {
 		for _, t := range previous {
-			priorKeys[candidate(t, settled != nil)] = true
-			if settled != nil && unknownParameters(t) {
-				settled[registrationSite(t)] = false
+			k := candidate(t, settled != nil)
+			priorKeys[k] = true
+			if k.open || t.Unread() {
+				if settled != nil {
+					settled[registrationSite(t)] = false
+				} else {
+					openFamilies[scopedKey(t, caseName(t))] = true
+				}
 			}
 		}
 		for _, t := range tests {
@@ -405,8 +411,8 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 			uncertain := prior.uncertain
 			if prev == nil {
 				k := candidate(t, settled != nil)
-				uncertain = uncertain || prior.moved.possible(t.Lang, k.name) || priorKeys[k] || keys[k] > 1
-				if settled != nil && (!settled[registrationSite(t)] || unknownParameters(t)) {
+				uncertain = uncertain || prior.others != nil && prior.others.possible(t, prior.from) || priorKeys[k] || keys[k] > 1
+				if k.open || settled != nil && !settled[registrationSite(t)] || len(openFamilies) > 0 && openFamilies[scopedKey(t, caseName(t))] {
 					uncertain = true
 				}
 			}
