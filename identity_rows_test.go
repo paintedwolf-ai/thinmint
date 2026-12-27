@@ -163,6 +163,73 @@ test("reads", () => { expect(true).toStrictEqual(true) });
 	}
 }
 
+const collectionRowTest = `package p
+import ("testing"; "github.com/stretchr/testify/assert")
+const prefix = "tag"
+func TestRows(t *testing.T) {
+	cases := %s
+	for _, tc := range cases {
+		t.Run(tc.title, func(t *testing.T) { assert.True(t, true) })
+	}
+}
+`
+
+func TestLiteralRowAcknowledgements(t *testing.T) {
+	const first = `{title:"a",items:[]string{"x"}}`
+	const other = `{title:"a",items:[]string{"y"}}`
+	const shape = `[]struct{title string;items []string}`
+	files := func(table string) map[string]string {
+		return map[string]string{"cases_test.go": fmt.Sprintf(collectionRowTest, table)}
+	}
+	before := shape + "{" + first + "}"
+	repo := newIdentityRepo(t, files(before))
+	prior := findingIDs(repo.scan(engine.Options{}), "GCONST")
+	if len(prior) != 1 {
+		t.Fatalf("initial row findings %v", prior)
+	}
+	acks := acknowledge(prior)
+	repo.replace(files(shape + "{" + other + "}"))
+	inserted := findingIDs(repo.scan(engine.Options{}), "GCONST")
+	if len(inserted) != 1 || inserted[0] == prior[0] {
+		t.Fatalf("different inputs share identity: %v and %v", prior, inserted)
+	}
+	for _, tc := range []struct {
+		name, table      string
+		covered, visible int
+	}{
+		{"layout", shape + "{/* note */ " + first + "}", 1, 0},
+		{"insert before", shape + "{" + other + "," + first + "}", 1, 1},
+		{"insert after", shape + "{" + first + "," + other + "}", 1, 1},
+		{"replace", strings.Replace(before, `"x"`, `"j"`, 1), 0, 1},
+		{"change type", strings.Replace(before, "title string", "extra int;title string", 1), 0, 1},
+		{"duplicate", shape + "{" + first + "," + first + "}", 0, 2},
+		{"computed", strings.Replace(before, `"x"`, `prefix+"x"`, 1), 0, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo.replace(files(tc.table))
+			full := repo.scan(engine.Options{Acknowledgements: acks})
+			left := findingIDs(full, "GCONST")
+			if len(full.Acknowledged) != tc.covered || len(left) != tc.visible {
+				t.Fatalf("acknowledged %v, visible %v", full.Acknowledged, left)
+			}
+			if tc.covered == 1 && tc.visible == 1 && !slices.Equal(left, inserted) {
+				t.Fatalf("visible %v, want inserted row %v", left, inserted)
+			}
+			changed := repo.scan(engine.Options{Base: "HEAD", Acknowledgements: acks, BaseAcknowledgements: acks})
+			if got := findingIDs(changed, "GCONST"); !slices.Equal(got, left) || len(changed.GateFindings(true)) != 0 {
+				t.Fatalf("changed findings %v, expected %v without proven novelty", got, left)
+			}
+			for _, g := range changed.Groups {
+				for _, f := range g.Findings {
+					if !f.BaseUnknown {
+						t.Errorf("finding %s received an unwarranted base verdict", f.ID)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestLocalCollectionRowSites(t *testing.T) {
 	const file = "cases_test.go"
 	const table = `[]struct{ title string; items []string }{
@@ -173,16 +240,6 @@ func TestLocalCollectionRowSites(t *testing.T) {
 		"a": {"a", []string{"x"}},
 		"b": {"b", []string{"y"}},
 	}`
-	const template = `package p
-import ("testing"; "github.com/stretchr/testify/assert")
-const prefix = "tag"
-func TestRows(t *testing.T) {
-	cases := %s
-	for _, tc := range cases {
-		t.Run(tc.title, func(t *testing.T) { assert.True(t, true) })
-	}
-}
-`
 	named := strings.NewReplacer(`{"a",`, `{title:"a", items:`, `{"b",`, `{title:"b", items:`).Replace(keyed)
 	computed := strings.ReplaceAll(table, "title:", "title: prefix + ")
 	dynamic := strings.NewReplacer(`"a":`, `prefix+"a":`, `"b":`, `prefix+"b":`).Replace(keyed)
@@ -208,9 +265,9 @@ func TestRows(t *testing.T) {
 		{"other type", table, strings.Replace(table, "title string;", "title string; unused int;", 1), 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			repo := newIdentityRepo(t, map[string]string{file: fmt.Sprintf(template, tc.before), "p.go": "package p"})
+			repo := newIdentityRepo(t, map[string]string{file: fmt.Sprintf(collectionRowTest, tc.before), "p.go": "package p"})
 			prior := findingIDs(repo.scan(engine.Options{}), "GCONST")
-			repo.replace(map[string]string{file: fmt.Sprintf(template, tc.after), "p.go": "package p\n"})
+			repo.replace(map[string]string{file: fmt.Sprintf(collectionRowTest, tc.after), "p.go": "package p\n"})
 			count := 2
 			if tc.after == insert {
 				count++
@@ -354,6 +411,58 @@ it.each([[1],[1]])('reads', x => {
 			for _, g := range r.Groups {
 				if !g.AmbiguousBase || len(g.Findings) != 1 || !g.Findings[0].BaseUnknown {
 					t.Fatalf("lost row uncertainty: %+v", g)
+				}
+			}
+		})
+	}
+}
+
+func TestOpenRowAcknowledgements(t *testing.T) {
+	const original = `{title:"a",items:[]string{prefix+"x"}}`
+	const replacement = `{title:"a",items:[]string{prefix+"j"}}`
+	const literal = `{title:"a",items:[]string{"y"}}`
+	files := func(rows string) map[string]string {
+		return map[string]string{"cases_test.go": fmt.Sprintf(collectionRowTest, `[]struct{title string;items []string}{`+rows+"}")}
+	}
+	repo := newIdentityRepo(t, files(original))
+	prior := findingIDs(repo.scan(engine.Options{}), "GCONST")
+	if len(prior) != 1 {
+		t.Fatalf("initial findings %v", prior)
+	}
+	acks := acknowledge(prior)
+	for _, tc := range []struct {
+		name, rows string
+		count      int
+		matches    bool
+	}{
+		{"singleton", replacement, 1, true},
+		{"mixed", literal + "," + replacement, 2, true},
+		{"two computed", strings.Replace(literal, `"y"`, `prefix+"y"`, 1) + "," + replacement, 2, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo.replace(files(tc.rows))
+			plain := repo.scan(engine.Options{})
+			want := findingIDs(plain, "GCONST")
+			if len(want) != tc.count || slices.Contains(want, prior[0]) != tc.matches || plain.Run.AckWarning != "" {
+				t.Fatalf("unexpected row identities %v after %v", want, prior)
+			}
+			full := repo.scan(engine.Options{Acknowledgements: acks})
+			if got := findingIDs(full, "GCONST"); !slices.Equal(got, want) || len(full.GateFindings(false)) != len(want) || len(full.Acknowledged) != 0 {
+				t.Fatalf("full findings %v, gates %v, acknowledgements %v", got, full.GateFindings(false), full.Acknowledged)
+			}
+			warning := full.Run.AckWarning
+			if strings.Contains(warning, prior[0]) != tc.matches || slices.Contains(full.Run.Warnings, warning) != tc.matches || (len(full.StaleAcknowledgements) == 0) != tc.matches {
+				t.Fatalf("warnings %v, stale %v", full.Run.Warnings, full.StaleAcknowledgements)
+			}
+			changed := repo.scan(engine.Options{Base: "HEAD", Acknowledgements: acks, BaseAcknowledgements: acks})
+			if got := findingIDs(changed, "GCONST"); !slices.Equal(got, want) || len(changed.GateFindings(true)) != 0 || len(changed.Acknowledged)+len(changed.StaleAcknowledgements)+len(changed.AddedAcknowledgements) != 0 || changed.Run.AckWarning != warning {
+				t.Fatalf("changed findings %v, gates %v, warnings %v", got, changed.GateFindings(true), changed.Run.Warnings)
+			}
+			for _, g := range changed.Groups {
+				for _, f := range g.Findings {
+					if !f.BaseUnknown {
+						t.Errorf("computed row %s received a base verdict", f.ID)
+					}
 				}
 			}
 		})

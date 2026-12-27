@@ -62,6 +62,7 @@ func (r *Report) undecided(n int, open ...query.Gap) {
 }
 
 type Run struct {
+	AckWarning             string           `json:"-"`
 	Schema                 string           `json:"schema"`
 	Version                string           `json:"version"`
 	OperatorVersion        string           `json:"operator_version"`
@@ -98,6 +99,7 @@ type Run struct {
 	cuts                   map[query.Limit]*cut
 }
 type Group struct {
+	openRow       bool
 	Change        string `json:"change,omitempty"`
 	Incomplete    bool   `json:"incomplete,omitempty"`
 	AmbiguousBase bool   `json:"ambiguous_base,omitempty"`
