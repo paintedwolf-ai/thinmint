@@ -48,7 +48,13 @@ func (q *asker) once(a ask, answer func(syntax.Node) Identity) Identity {
 
 func (q *asker) identity(n syntax.Node) Identity { return q.once(ask{n, false}, q.to.resolve) }
 
-func (q *asker) typ(n syntax.Node) Identity { return q.once(ask{n, true}, q.to.established) }
+func (q *asker) typ(n syntax.Node) Identity {
+	id := q.once(ask{n, true}, q.to.established)
+	if id.Outcome == External {
+		id.flags |= flagReceiver
+	}
+	return id
+}
 
 func (q *asker) memberOf(of Identity, name string, r role, at syntax.Node) Identity {
 	of = q.placed(of)
