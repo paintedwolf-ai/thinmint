@@ -15,58 +15,6 @@ rules:
   witness: source_span
   risk: Probe.
   advice: Probe.
-- id: kind_equal
-  title: A check has the kind equal
-  scope: test
-  severity: low
-  claim: cannot_fail
-  select:
-    from: test.checks
-    as: c
-    where:
-      fact: [check_operator, c, equal]
-  witness: source_span
-  risk: Probe.
-  advice: Probe.
-- id: kind_not_equal
-  title: A check has the kind not_equal
-  scope: test
-  severity: low
-  claim: cannot_fail
-  select:
-    from: test.checks
-    as: c
-    where:
-      fact: [check_operator, c, not_equal]
-  witness: source_span
-  risk: Probe.
-  advice: Probe.
-- id: kind_present
-  title: A check has the kind present
-  scope: test
-  severity: low
-  claim: cannot_fail
-  select:
-    from: test.checks
-    as: c
-    where:
-      fact: [check_operator, c, present]
-  witness: source_span
-  risk: Probe.
-  advice: Probe.
-- id: kind_ge
-  title: A check has the kind ge
-  scope: test
-  severity: low
-  claim: cannot_fail
-  select:
-    from: test.checks
-    as: c
-    where:
-      fact: [check_operator, c, ge]
-  witness: source_span
-  risk: Probe.
-  advice: Probe.
 - id: kind_contains
   title: A check has the kind contains
   scope: test
@@ -90,19 +38,6 @@ rules:
     as: c
     where:
       fact: [check_operator, c, excludes]
-  witness: source_span
-  risk: Probe.
-  advice: Probe.
-- id: kind_throws
-  title: A check has the kind throws
-  scope: test
-  severity: low
-  claim: cannot_fail
-  select:
-    from: test.checks
-    as: c
-    where:
-      fact: [check_operator, c, throws]
   witness: source_span
   risk: Probe.
   advice: Probe.
