@@ -808,3 +808,49 @@ func TestWrittenComparisonPaths(t *testing.T) {
 		}
 	}
 }
+
+// A test can consume a detached rejection, but it cannot rescue a hook
+// which already failed by returning the same handle to its runner.
+func TestCaughtAssertionRequiresSuccessfulSetup(t *testing.T) {
+	for _, runner := range []string{"@jest/globals", "vitest"} {
+		for _, ext := range []string{"js", "ts", "tsx"} {
+			for _, tc := range []struct {
+				name, setup string
+				runs        bool
+			}{
+				{"returned", "() => { saved = reject(); return saved }", false},
+				{"direct", "() => reject()", false},
+				{"awaited", "async () => { await reject() }", false},
+				{"detached", "() => { saved = reject() }", true},
+				{"resolved", "() => { saved = ok(); return saved }", true},
+			} {
+				t.Run(runner+"/"+ext+"/"+tc.name, func(t *testing.T) {
+					path := "case.test." + ext
+					src := "import {test, beforeEach, expect} from '" + runner + "';\n" + `
+let saved;
+async function reject() { throw 3 }
+async function ok() {}
+async function verify() { expect(41).toBe(42) }
+beforeEach(` + tc.setup + `);
+test("case", async () => {
+    try { await saved } catch (e) {}
+    try { await verify() } catch (e) {}
+});
+`
+					g := lowerSingleTest(t, path, src)
+					if g.Incomplete() || len(g.Checks) != 1 || g.IsIdle(g.Checks[0]) == tc.runs {
+						t.Fatalf("expected assertion reached=%t, checks %d, reasons %v", tc.runs, len(g.Checks), g.Reasons)
+					}
+					if slices.ContainsFunc(g.Paths, g.IsPathSuccessful) != tc.runs {
+						t.Fatalf("unexpected successful completion, paths %v", g.Paths)
+					}
+					r := scanBundledForCaught(t, map[string]string{path: src})
+					f := findRuleFinding(r, "T624")
+					if (f != nil) != tc.runs || f != nil && (f.Span.Line != g.Checks[0].Line || f.Witness == nil || f.Witness.Type != "feasible_path") {
+						t.Fatalf("expected caught check witness=%t, got %+v", tc.runs, f)
+					}
+				})
+			}
+		}
+	}
+}

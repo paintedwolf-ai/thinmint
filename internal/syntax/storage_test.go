@@ -14,12 +14,16 @@ func arrayBytes[T width](a arrays[T]) uintptr {
 	return uintptr(cap(a.nodes))*unsafe.Sizeof(record[T]{}) + uintptr(cap(a.attrs))*unsafe.Sizeof(attr[T]{})
 }
 
+func retainedArrays(tree *Tree) uintptr {
+	return arrayBytes(tree.small) + arrayBytes(tree.large) + uintptr(cap(tree.high))
+}
+
 func TestFinalStorageAcrossFiles(t *testing.T) {
 	t.Parallel()
 	const body = "package p\nvar x = new(1)\n"
-	for _, prefix := range []string{"", "//" + strings.Repeat("λ", 32768) + "\r\n"} {
-		checkStorage(t, []byte(prefix+body), prefix == "")
-	}
+	checkStorage(t, []byte(body), true)
+	checkStorage(t, []byte("//"+strings.Repeat("λ", 32768)+"\r\n"+body), true)
+	checkStorage(t, []byte(strings.Repeat("\n", 65536)+body), false)
 }
 
 func checkStorage(t *testing.T, src []byte, narrow bool) {
@@ -33,7 +37,7 @@ func checkStorage(t *testing.T, src []byte, narrow bool) {
 	if (want.small.nodes != nil) != narrow {
 		t.Fatalf("unexpected width for %d source bytes", len(src))
 	}
-	size := uint64(len(src)) + uint64(len(want.text)) + uint64(arrayBytes(want.small)+arrayBytes(want.large))
+	size := uint64(len(src)) + uint64(len(want.text)) + uint64(retainedArrays(want))
 	for _, limit := range []uint64{2*size - 1, 2 * size} {
 		storage := NewStorage(limit)
 		for i := range 2 {
@@ -95,5 +99,47 @@ func TestInternedAttributeBytes(t *testing.T) {
 				t.Errorf("name %d lost text or position at %d bytes", i, count)
 			}
 		}
+	}
+}
+
+// Moving source across the offset boundary moves the call and any missing
+// syntax by the same number of bytes, independently of the line count.
+func TestExtendedSourcePositions(t *testing.T) {
+	t.Parallel()
+	const lines = 32768
+	padding := strings.Repeat("\r\n", lines)
+	for _, s := range language.Surfaces() {
+		t.Run(s.Name, func(t *testing.T) {
+			w := around[s.Name]
+			for _, expr := range []string{"target(1)", "target(1"} {
+				src := w[0] + expr + w[1]
+				base := surfaceTree(t, s.Name, src)
+				moved := surfaceTree(t, s.Name, padding+src)
+				if len(moved.high) != moved.count() || outline(base.Root()) != outline(moved.Root()) {
+					t.Fatal("expected the same syntax with extended byte offsets", expr)
+				}
+				if expr == "target(1)" {
+					if moved.HasLoss() || !has(moved.Root(), func(n Node) bool {
+						return n.Kind() == Call && moved.Source(n.Span()) == expr
+					}) {
+						t.Fatal("call span did not recover the expression")
+					}
+					continue
+				}
+				before, after := base.Losses(), moved.Losses()
+				if len(before) == 0 || len(after) != len(before) {
+					t.Fatal("expected matching syntax losses")
+				}
+				for i, n := range before {
+					want := n.Span()
+					want.Line += lines
+					want.Start += len(padding)
+					want.End += len(padding)
+					if got := after[i].Span(); got != want {
+						t.Errorf("loss moved to %+v, want %+v", got, want)
+					}
+				}
+			}
+		})
 	}
 }

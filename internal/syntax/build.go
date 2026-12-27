@@ -74,10 +74,12 @@ func Build(path string, s *language.Surface, source string, root *Draft) (*Tree,
 // the marker with its byte offset after storage is reserved.
 const unplaced = math.MaxUint32
 
+const maxExtendedOffset = 1<<20 - 1
+
 type treeSize struct {
 	seen                  map[string]uint32
 	nodes, attrs, payload uint
-	wideSpan              bool
+	coordinates, offsets  uint
 }
 
 // Every attribute needs a record, but its offsets address the shared text.
@@ -86,7 +88,8 @@ func (size *treeSize) include(d *Draft) {
 	size.nodes = min(size.nodes+1, math.MaxInt32+1)
 	size.attrs = min(size.attrs+uint(len(d.Flags)), math.MaxInt32+1)
 	size.attrs = min(size.attrs+uint(len(d.Attrs)), math.MaxInt32+1)
-	size.wideSpan = size.wideSpan || !d.Span.fits(math.MaxUint16)
+	size.coordinates |= uint(d.Span.Line | d.Span.Column)
+	size.offsets |= uint(d.Span.Start | d.Span.End)
 	for _, text := range d.Attrs {
 		if _, found := size.seen[text]; !found {
 			if size.seen == nil {
@@ -98,12 +101,9 @@ func (size *treeSize) include(d *Draft) {
 	}
 }
 
-func (s Span) fits(limit uint64) bool {
-	return uint64(s.Line|s.Column|s.Start|s.End) <= limit
-}
-
 func (size treeSize) narrow() bool {
-	return size.nodes != 0 && !size.wideSpan && max(size.nodes, size.attrs, size.payload) <= math.MaxUint16
+	return size.nodes != 0 && size.offsets <= maxExtendedOffset &&
+		max(size.coordinates, size.nodes, size.attrs, size.payload) <= math.MaxUint16
 }
 
 func (size treeSize) reserve(b *parseBudget) bool {
@@ -111,7 +111,8 @@ func (size treeSize) reserve(b *parseBudget) bool {
 		return false
 	}
 	if size.narrow() {
-		return b.reserve(size.nodes, unsafe.Sizeof(record[uint16]{})) &&
+		return (size.offsets <= math.MaxUint16 || b.reserve(size.nodes, 1)) &&
+			b.reserve(size.nodes, unsafe.Sizeof(record[uint16]{})) &&
 			b.reserve(size.attrs, unsafe.Sizeof(attr[uint16]{}))
 	}
 	return b.reserve(size.nodes, unsafe.Sizeof(record[uint32]{})) &&
@@ -125,6 +126,9 @@ func (size treeSize) build(path string, s *language.Surface, source string, root
 	t := &Tree{path: path, surface: s, source: source}
 	var err error
 	if size.narrow() {
+		if size.offsets > math.MaxUint16 {
+			t.high = make([]byte, size.nodes)
+		}
 		err = t.small.build(t, size, root)
 	} else {
 		err = t.large.build(t, size, root)
@@ -154,13 +158,21 @@ func (b *builder[T]) add(d *Draft, parent T, part uint8) error {
 		return fmt.Errorf("line %d: %w", d.Span.Line, err)
 	}
 	limit := uint64(^T(0))
-	if uint64(len(b.nodes)) >= min(limit, math.MaxInt32) || !d.Span.fits(limit) {
+	offsetLimit := limit
+	if b.tree.high != nil {
+		offsetLimit = maxExtendedOffset
+	}
+	if uint64(len(b.nodes)) >= min(limit, math.MaxInt32) || uint64(d.Span.Line|d.Span.Column) > limit ||
+		uint64(d.Span.Start|d.Span.End) > offsetLimit {
 		return fmt.Errorf("syntax tree exceeds its record width")
 	}
 	if d.Kind == Loss {
 		b.tree.losses++
 	}
 	at := T(len(b.nodes))
+	if b.tree.high != nil {
+		b.tree.high[at] = byte(d.Span.Start>>16) | byte(d.Span.End>>16)<<4
+	}
 	r := record[T]{
 		kind: number(kindNames, d.Kind), part: part, parent: parent,
 		line: T(d.Span.Line), column: T(d.Span.Column), start: T(d.Span.Start), end: T(d.Span.End),

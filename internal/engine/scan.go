@@ -14,6 +14,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
@@ -100,6 +101,7 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 	r.Run.Frameworks = o.Frameworks.Digest()
 	r.Run.Base = base
 	var current, old *snapshot
+	var prior *index.Revision
 	current, e = snapshotOf("", o.Paths, o.Workers, o.Frameworks, nil, storage)
 	if e != nil {
 		return nil, e
@@ -109,13 +111,18 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 		if e != nil {
 			return nil, e
 		}
-		old.discover(fileLimit, true)
+		prior = old.index.Open()
+		old.discover(prior, fileLimit, true)
 		current.named.includeDeleted(current.files, old.files)
 		for _, w := range old.warnings {
 			r.Run.Warnings = append(r.Run.Warnings, "base "+w)
 		}
 	}
-	if e = current.finish(fileLimit, old != nil); e != nil {
+	open := current.index.Open()
+	if prior != nil {
+		defer open.ShareAnswers(prior)()
+	}
+	if e = current.finish(open, fileLimit, old != nil); e != nil {
 		return nil, e
 	}
 	r.Run.Files = len(current.files)
@@ -355,7 +362,7 @@ func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests
 	r.collectGroups(o, selected)
 }
 
-func (r *Report) selectTests(o Options, current, old *snapshot, tests []*graph.Test, prior priorEvidence, ids map[*graph.Test]string) ([]selectedTest, map[*graph.Test]*Group) {
+func (r *Report) selectTests(o Options, current, old *snapshot, tests []*graph.Test, prior priorEvidence, ids map[*graph.Test]caseIdentity) ([]selectedTest, map[*graph.Test]*Group) {
 	var selected []selectedTest
 	warned := map[string]bool{}
 	groups := map[*graph.Test]*Group{}
@@ -377,7 +384,8 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests []*graph.T
 		}
 
 		r.count(t)
-		r.Run.recordStops(t, ids[t], warned)
+		identity := ids[t]
+		r.Run.recordStops(t, identity.id, warned)
 		label := t.Name
 		if label == "" {
 			label = "anonymous"
@@ -385,7 +393,7 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests []*graph.T
 		if counts[key] > 1 {
 			label += fmt.Sprintf(" #%d", counts[key])
 		}
-		g := &Group{Change: reason, Incomplete: t.Incomplete(), AmbiguousBase: old != nil && reason == "ambiguous", ID: ids[t], Test: label, Language: t.Lang, Declaration: t.Span, Checks: t.CheckCount(), Reasons: t.Reasons}
+		g := &Group{Change: reason, Incomplete: t.Incomplete(), AmbiguousBase: old != nil && reason == "ambiguous", ID: identity.id, openRow: identity.open, Test: label, Language: t.Lang, Declaration: t.Span, Checks: t.CheckCount(), Reasons: t.Reasons}
 		groups[t] = g
 		selected = append(selected, selectedTest{test: t, prev: prev, group: g})
 	}

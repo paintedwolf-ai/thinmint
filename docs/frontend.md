@@ -58,8 +58,10 @@ change that revision. The stages below work from the same snapshot.
 ### Parsing and resolution
 
 - [Language rules](../internal/language/language.go) associate extensions with
-  surfaces. A surface with an `Unresolved` reason has a mapping but cannot
-  support analysis. The [engine](../internal/engine/support.go) reports the
+  surfaces. Alternative source surfaces with common test registration
+  semantics can declare the same `origin_family` for uncertain origins in
+  revision comparisons. It defaults to the surface name. Exact transfers
+  still require the same surface. The [engine](../internal/engine/support.go) reports the
   [capability matrix](analysis.md#supported-surfaces).
 - [Syntax](../internal/syntax/parse.go) owns the parser. It applies a
   [mapping](../internal/syntax/mappings/) to build the
@@ -117,10 +119,11 @@ so a reader can skip directly to the next sibling. A node has a kind, a span,
 attributes and parts. A part holds one node or an ordered list. `syntax.Node` is a small
 handle into the array, so a tree has no pointers for each node, can be shared
 between goroutines and stays valid after the parser closes. The tree is
-immutable. During sizing, the parser chooses 16-bit indices and coordinates
-only when all spans, node and attribute counts, and the summed attribute text
-bytes fit. Other files and trees built by hand use 32-bit fields. Neither
-representation derives a location from the surrounding nodes.
+immutable. The parser chooses 16-bit records when lines, columns, node and
+attribute counts and the size of the interned text fit in 16 bits, and byte
+offsets fit in 20 bits. If an offset needs more than 16 bits, one extra byte
+per node holds the high four bits of each endpoint. Other files and trees
+built by hand use 32-bit fields. Each span is independent of its neighbors.
 
 Every node keeps the span of the source it came from. A node the mapping
 creates, such as the member access inside a selector, has the span of the text
@@ -1733,12 +1736,18 @@ value. It is unconditional only if that value is a known constant.
 
 A hook has `when`: `before`, `after` or `around`, and `each`: `test` or `scope`.
 Hooks run from the outermost scope inward and from the base class to the derived
-one. After-hooks unwind scopes on every exit. An override replaces the base's
+one. An override replaces the base's
 hook of the same name. Within a scope, `order: first` puts a row's hooks ahead
 of others with the same `when` and `each`, even if registered later. For example,
 a trusted table loaded with `--frameworks-file` can put a reset hook before
 a setup hook. After-hooks run in reverse registration order unless the row
 specifies `order: written`. Use `order: reversed` for explicit reverse cleanup.
+
+The analyzer follows after-hooks when the test body returns or throws.
+A setup failure can leave before that cleanup region begins. For example,
+Jest still runs `afterEach` after a rejected `beforeEach`, but the modeled
+failure path can omit its checks. A failing after-hook can also leave later
+cleanup checks off the path.
 
 When the runner leaves order unspecified, analysis follows one schedule.
 If independent hooks write the same state, that choice can change whether
@@ -1840,12 +1849,21 @@ has a `result` other than `ignored`, whether the test runs is unknown.
 
 For `call.async: eager`, a helper without an internal suspension runs at
 the call. An escaping throw rejects its result. An await observes that failure
-at the await site, and a test with `result: settles` observes a returned
-rejection at the runner boundary. Observation follows cleanup, including
+at the await site. A test or hook with `result: settles` observes a returned
+rejection at its own runner boundary. Observation follows cleanup, including
 a return overridden in a finally block. A result that may still reject leaves
 the exits open on its own return path. Detached or conditionally observed failures
 leave the test open. Helpers containing an await have uncertain effects across
 the suspension. The analysis does not schedule continuations.
+
+For a hook with `result: settles`, `completion_parameter` gives the zero-based
+position at which a parameter can switch the hook to callback completion.
+For example, Jest uses position 0 and Node uses position 1 after the test
+context. When that parameter is present, the hook body still runs but its
+completion stays open. The built-in rows cover setup for a suite or test
+and teardown for one test. A rejection from suite teardown is outside the
+individual test's result. Returning a cleanup function is a separate,
+unresolved effect.
 
 ### When something is missing
 
