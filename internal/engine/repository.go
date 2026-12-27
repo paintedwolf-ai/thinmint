@@ -30,7 +30,7 @@ import (
 type snapshot struct {
 	root      checkout
 	files     map[string]string
-	oids      map[string]string
+	oids      map[string]string // readable working files, for base reuse and HEAD comparison
 	selected  map[string]bool
 	bad       map[string]bool
 	unread    map[string]string // the warning for each file that was not read
@@ -186,7 +186,7 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 	if workers < 0 || workers > 6 {
 		return nil, fmt.Errorf("invalid worker count %d (expected 0 to 6)", workers)
 	}
-	s := &snapshot{files: map[string]string{}, oids: map[string]string{}, selected: map[string]bool{}, bad: map[string]bool{}, unread: map[string]string{}}
+	s := &snapshot{files: map[string]string{}, selected: map[string]bool{}, bad: map[string]bool{}, unread: map[string]string{}}
 	root, err := openCheckout()
 	if err != nil {
 		return nil, err
@@ -196,6 +196,7 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 	if rev != "" {
 		list, err = git("ls-tree", "-rlz", "--full-tree", rev)
 	} else {
+		s.oids = map[string]string{}
 		list, err = git("ls-files", "--stage", "--full-name", "-z", "--", ":/")
 	}
 	if err != nil {
@@ -403,11 +404,10 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 				}
 				s.indexOIDs[f.path] = f.oid
 			}
-		}
-		s.files[f.path] = f.hash
-		if f.oid != "" && f.warning == "" {
+		} else if s.oids != nil && f.oid != "" {
 			s.oids[f.path] = f.oid
 		}
+		s.files[f.path] = f.hash
 		fmt.Fprintf(h, "%d:%s%s", len(f.path), f.path, f.hash)
 	}
 	s.digest = fmt.Sprintf("%x", h.Sum(nil))
