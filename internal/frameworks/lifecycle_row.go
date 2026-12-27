@@ -16,9 +16,8 @@ type LifecycleRow struct {
 	By        string   `doc:"by" oneof:"annotation call convention base"`
 	Title     []Source `doc:"title"` // each one present is a name
 	Body      []Source `doc:"body"`
-	Within    []Source `doc:"within"`   // names the class around the test
-	Receiver  Receiver `doc:"receiver"` // whose members have bare names in the body
-	Yields    string   `doc:"yields"`   // the chain that continues here
+	Within    []Source `doc:"within"` // names the class around the test
+	Yields    string   `doc:"yields"` // the chain that continues here
 	Runs      string   `doc:"runs" oneof:"all one"`
 	Modifies  []string `doc:"modifies" oneof:"skip focus lenient rows tag must_fail"`
 	SkipWhen  string   `doc:"skip_when" oneof:"true false unknown"`
@@ -163,7 +162,6 @@ func (m Match) By(way string) (Match, bool) {
 
 func (r *LifecycleRow) takes() *Takes                   { return r.Takes }
 func (r *LifecycleRow) options() []Option[LifecycleRow] { return r.Options }
-func (r *LifecycleRow) receiver() Receiver              { return r.Receiver }
 
 func (r *LifecycleRow) validate(n *docload.Node) error {
 	unasked := r.Registers == "provider" && r.When == "before"

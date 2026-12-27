@@ -555,51 +555,6 @@ func TestBases(t *testing.T) {
 	}
 }
 
-func TestReceiver(t *testing.T) {
-	t.Parallel()
-	const head = "framework: a\nsurfaces: [ts]\nbind: [{import: m}]\nnames:\n"
-	s := set(t, head+`  verify: {effect: check, kind: unknown, receiver: m.Scope}
-  same: verify
-  plain: {effect: check, kind: unknown}
-  both: [{takes: {count: [0]}, effect: check, kind: unknown, receiver: m.Scope}, {takes: {count: [1]}, effect: check, kind: unknown, receiver: m.Scope}]
-  differ: [{takes: {types: [text]}, effect: check, kind: unknown, receiver: m.Scope}, {takes: {types: [any]}, effect: check, kind: unknown, receiver: m.Other}]
-  some: [{takes: {count: [0]}, effect: check, kind: unknown}, {takes: {count: [1]}, effect: check, kind: unknown, receiver: {argument: 0}}]
-  upon: {effect: check, kind: unknown, receiver: receiver}
-  made: {effect: check, kind: unknown, receiver: {type_argument: 0}}
-  test: {effect: check, kind: unknown, receiver: m.Scope}
-`, head+`  spec: {registers: test, by: call, receiver: m.Spec}
-  test: {registers: test, by: call, receiver: m.Spec}
-`)
-	scope, open := Receiver{Type: "m.Scope"}, Receiver{}
-	for _, c := range []struct {
-		surface, module, name string
-		arguments             int
-		want                  Receiver
-		said                  bool
-	}{
-		{"ts", "m", "verify", 0, scope, true},
-		{"ts", "m", "same", 0, scope, true},
-		{"ts", "m", "both", -1, scope, true},
-		{"ts", "m", "spec", 1, Receiver{Type: "m.Spec"}, true},
-		{"ts", "m", "plain", 0, open, false},
-		{"ts", "m", "differ", 1, open, true},
-		{"ts", "m", "some", 0, open, false},
-		{"ts", "m", "some", 1, Receiver{At: Source{From: "argument"}}, true},
-		{"ts", "m", "some", -1, open, true}, // a spread can hold any number
-		{"ts", "m", "upon", 0, Receiver{At: Source{From: "receiver"}}, true},
-		{"ts", "m", "made", 0, Receiver{At: Source{From: "type_argument"}}, true},
-		{"ts", "m", "test", 0, open, true}, // two tables that disagree
-		{"ts", "m", "missing", 0, open, false},
-		{"ts", "n", "verify", 0, open, false},
-		{"js", "m", "verify", 0, open, false},
-	} {
-		id := resolve.Identity{Outcome: resolve.External, Module: c.module, Members: []string{c.name}}
-		if got, said := s.Receiver(c.surface, id, c.arguments); got != c.want || said != c.said {
-			t.Errorf("%+v: got %+v, %v", c, got, said)
-		}
-	}
-}
-
 func TestHookProvisionAlternatives(t *testing.T) {
 	for _, mode := range []string{"parameter", "context", "field"} {
 		s := set(t, "", `framework: a

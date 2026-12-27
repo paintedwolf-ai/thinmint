@@ -170,35 +170,6 @@ func (s *Set) Handle(surface, provided string) bool {
 	})
 }
 
-// Receiver returns what the block of a call runs on, for a call with this many
-// arguments beside the block. It is false if no row says anything of it. If the
-// rows that can apply disagree, there may be a receiver and it is empty, so
-// nothing is known of a bare name in the block.
-func (s *Set) Receiver(surface string, id resolve.Identity, arguments int, runners ...string) (Receiver, bool) {
-	m, _ := s.Row(surface, id, runners...)
-	said := append(receivers[CheckRow](m.checks, arguments), receivers[LifecycleRow](m.lifecycle, arguments)...)
-	switch said = slices.Compact(said); {
-	case len(said) > 1:
-		return Receiver{}, true
-	case len(said) == 0:
-		return Receiver{}, false
-	}
-	return said[0], said[0] != Receiver{}
-}
-
-// receivers returns what each row that takes this many arguments says.
-func receivers[R any, P rowType[R]](origins [][]*R, arguments int) []Receiver {
-	var out []Receiver
-	for _, rows := range origins {
-		for _, r := range rows {
-			if t := P(r).takes(); t == nil || t.Count == nil || arguments < 0 || slices.Contains(t.Count, arguments) {
-				out = append(out, P(r).receiver())
-			}
-		}
-	}
-	return out
-}
-
 // Bases returns the direct bases of a failure type, or of the type of a receiver,
 // that a table describes. It is false if none does, and then nothing is known of
 // them.
