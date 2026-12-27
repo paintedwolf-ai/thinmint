@@ -68,6 +68,8 @@ Generated from registered language surfaces, framework tables, and bundled rule 
 
 The Rust adapter assumes the default test profile, with debug assertions enabled. It does not infer build overrides. Matching a plain literal against a comparable literal can settle a check. A constructor name alone never proves which value a pattern matches.
 
+Rust library ownership follows Cargo library roots and module declarations. A local call can resolve to a helper in the integration test file even when the library exports the same name. Without a test-only guard such as `#[cfg(test)]`, thinmint may leave that helper’s production role unknown. It does not determine exclusive target ownership from the file path.
+
 ## Revision selection
 
 Use `thinmint scan --changed HEAD` for a working-tree review.
