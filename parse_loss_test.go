@@ -461,3 +461,81 @@ func TestStaleAcknowledgementsRequireIntactSources(t *testing.T) {
 		})
 	}
 }
+
+func TestUnreadSourceCoverage(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			const head = "import {test,expect} from 'vitest';\n"
+			path, peer := "suite/body.test."+ext, "suite/peer.test."+ext
+			files := func(data string) map[string]string {
+				return map[string]string{
+					path: head + "const x = `" + data + "\ntest('fake',()=>{expect(6).toBe(6)});\n`;\ntest('actual',()=>{expect(2).toBe(2)});\n",
+					peer: head + "test('peer',()=>{expect(3).toBe(3)});\n",
+				}
+			}
+			repo := newIdentityRepo(t, files("\\0"))
+			good := repo.scan(engine.Options{})
+			ids := map[string]string{}
+			for _, g := range good.Groups {
+				for _, f := range g.Findings {
+					ids[g.Test] = f.ID
+				}
+			}
+			if good.Run.Tests != 2 || good.Run.Incomplete(true) || ids["actual"] == "" || ids["peer"] == "" {
+				t.Fatalf("escaped payload: %+v, %v", good.Run, ids)
+			}
+			repo.replace(files("\x02\x00\x10"))
+			for _, o := range []engine.Options{{Acknowledgements: acknowledge([]string{ids["actual"]})}, {Paths: []string{"suite"}}, {Base: "HEAD", Direct: true}} {
+				r := repo.scan(o)
+				requireUnreadSource(t, r, path)
+				if len(r.Acknowledged)+len(r.StaleAcknowledgements) != 0 {
+					t.Fatal("unavailable test cannot settle an acknowledgement")
+				}
+				got := r.GateFindings(o.Base != "")
+				if o.Base != "" {
+					if len(got) != 0 {
+						t.Fatalf("no new blockers expected: %+v", got)
+					}
+					continue
+				}
+				if r.Run.Tests != 1 || len(got) != 1 || got[0].ID != ids["peer"] {
+					t.Fatalf("independent blocker: %+v, %v", r.Run, got)
+				}
+			}
+			if r := repo.scan(engine.Options{Paths: []string{peer}}); r.Run.Incomplete(true) || len(r.GateFindings(false)) != 1 {
+				t.Fatalf("peer only: %+v", r.Run)
+			}
+		})
+	}
+}
+
+func requireUnreadSource(t *testing.T, r *engine.Report, path string) {
+	t.Helper()
+	u := r.Run.UnanalyzedPaths
+	if !r.Run.Incomplete(true) || r.Run.Incomplete(false) || len(u) != 1 || u[0].Path != path || u[0].Reason == "" {
+		t.Fatalf("expected one unavailable source %s: %+v", path, r.Run)
+	}
+}
+
+func TestUnavailableSourceNeedsPositiveEquality(t *testing.T) {
+	const path = "suite/test_data.py"
+	const live = "def test_peer():\n    assert True\n"
+	for _, payload := range []string{"\x00", strings.Repeat("x", 4<<20)} {
+		oversize := len(payload) > 1
+		files := map[string]string{path: "#" + payload, "suite/test_peer.py": live}
+		repo := newIdentityRepo(t, files)
+		files["suite/test_peer.py"] += "\n"
+		repo.replace(files)
+		o := engine.Options{Base: "HEAD", Paths: []string{"suite"}}
+		if r := repo.scan(o); oversize {
+			requireUnreadSource(t, r, path)
+		} else if r.Run.Incomplete(true) {
+			t.Fatalf("identical bytes: %+v", r.Run)
+		}
+		requireUnreadSource(t, repo.scan(engine.Options{Base: "HEAD", Paths: []string{path}}), path)
+		files[path] += "!"
+		repo.replace(files)
+		requireUnreadSource(t, repo.scan(o), path)
+		requireUnreadSource(t, repo.scan(engine.Options{}), path)
+	}
+}
