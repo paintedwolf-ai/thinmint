@@ -70,7 +70,7 @@ func (t *summaryTable) functionName(n syntax.Node) string {
 	return name.(func() string)()
 }
 
-// binding preserves value equality when merging writes from child summaries.
+// binding preserves value equality when merging writes and changes from child summaries.
 func (t *summaryTable) binding(w resolve.Binding) *resolve.Binding {
 	if p, ok := t.bindings.Load(w); ok {
 		return p.(*resolve.Binding)

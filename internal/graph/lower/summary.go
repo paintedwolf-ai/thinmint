@@ -40,13 +40,12 @@ type summary struct {
 
 // changing is a value that code changes something in.
 type changing struct {
+	name   *resolve.Binding // canonical within the summary table, only for aVariable
+	at     syntax.Node      // the first place that does it
 	of     holderOf
-	name   resolve.Binding // of a variable
-	inside bool            // only what the value holds has changed, not which values it holds
-	param  int             // of an argument: which parameter takes it, from 1, or 0 for any
-
-	at    syntax.Node // the first place that does it
-	maybe bool        // it may not be this value, or nothing may change
+	param  int  // of an argument: which parameter takes it, from 1, or 0 for any
+	inside bool // only what the value holds has changed, not which values it holds
+	maybe  bool // it may not be this value, or nothing may change
 }
 
 // same says that two changes are of the same thing.
