@@ -1195,11 +1195,23 @@ the checks after it, until a step with `joins` or one with a subject of its own.
 | `must_fail` | It is run and must fail. An operand or a snapshot can limit how. External snapshots still constrain the failure without the analyzer reading snapshot files. Negating this check rejects a matching failure and permits normal completion or an unrelated failure. `accepts_type: exact` takes no subtype of the failure. |
 | `must_not_fail` | It is run and any failure fails the check. |
 | `must_have` | It is run and must have the named effect: `output`, `change`, `time`, `result` or `warning`. |
-| `holds_checks` | It is run and the checks inside count, each with its own meaning. With `gathers: true` a check that fails inside does not end the block. The call fails when the block ends, or when its resource is closed, if any check failed. Another failure still ends the block. If the resource is never closed, the checks inside are unknown. |
+| `holds_checks` | The checks inside the subject retain their own meanings. |
 
 With a use other than `value`, the subject is a callable or a block and is
 lowered as a region of the test. An argument that is not a function in the
 source and does not resolve to one is an unknown over that region.
+
+With `use: holds_checks`, set `gathers: true` when the framework collects
+failures inside the callback. For example, Testify's `EventuallyWithT` gives
+each attempt a fresh `CollectT`. A nonfatal assertion on that handle records
+an error and lets the attempt continue. `FailNow` on the handle ends that
+attempt. A later attempt can still succeed. If time runs out, the outer
+assertion fails.
+
+thinmint examines the callback once when it can resolve it. It marks the
+call's effects as uncertain because it does not model failure collection or
+retries. A failed check inside the callback alone cannot establish whether
+the outer assertion fails.
 
 An expected failure has an extent: the block, the rest of the test after it, or
 the whole body. It covers every path from where the extent begins to where it
