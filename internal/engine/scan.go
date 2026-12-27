@@ -252,16 +252,10 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 				if err != nil {
 					return
 				}
-				paired = pairTests(previous, tests)
-				// Byte-identical files preserve declaration order and spans, even
-				// when different test callbacks share the same display name.
-				if old.files[from] != "" && old.files[from] == current.files[path] && len(previous) == len(tests) {
-					for j, t := range tests {
-						prior := previous[j]
-						if prior.Name == t.Name && prior.Start == t.Start && prior.End == t.End && !prior.Unread() && !t.Unread() {
-							paired[t] = prior
-						}
-					}
+				if old.files[from] != "" && old.files[from] == current.files[path] {
+					paired = pairRegistered(previous, tests)
+				} else {
+					paired = pairTests(previous, tests)
 				}
 				// An exact file can register different tests in its new context.
 				// Only paired declarations are accounted for.
@@ -444,6 +438,13 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 			keys[pairKey(t)]++
 		}
 	}
+	var enrolled map[syntax.Span]bool
+	if old != nil && len(tests) > len(paired) {
+		path := tests[0].Path
+		if current.unchanged(old, path) {
+			enrolled = current.code[path].NewRegistrations(old.code[path])
+		}
+	}
 	var selected []selectedTest
 	warned := map[string]bool{}
 	groups := map[*graph.Test]*Group{}
@@ -453,7 +454,11 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 		reason := ""
 		if old != nil {
 			pk := pairKey(t)
-			reason = changeReason(old, current, prev, t, uncertainBase || moved.possible(t.Lang, pk) || priorKeys[pk] || keys[pk] > 1)
+			uncertain := uncertainBase
+			if enrolled == nil {
+				uncertain = uncertain || moved.possible(t.Lang, pk) || priorKeys[pk] || keys[pk] > 1
+			}
+			reason = changeReason(old, current, prev, t, uncertain, enrolled)
 		}
 		key := scopedKey(t, t.Name)
 		counts[key]++
@@ -714,19 +719,19 @@ func (r *Report) applyPresentationFilters(o Options) {
 
 // changeReason says how a test differs from the one it is paired with. Without
 // a difference in its own text or its facts it is empty.
-func changeReason(a, b *snapshot, old, t *graph.Test, ambiguous bool) string {
+func changeReason(a, b *snapshot, old, t *graph.Test, ambiguous bool, enrolled map[syntax.Span]bool) string {
 	fileChanged := a.files[t.Path] != b.files[t.Path] || a.bad[t.Path] != b.bad[t.Path]
 	unread := a.bad[t.Path] || b.bad[t.Path]
 	switch {
 	case old == nil && !fileChanged:
-		before, after := a.code[t.Path], b.code[t.Path]
-		if !before.Convention && after.Convention && after.Discovered > before.Discovered {
-			if ambiguous || !before.Known {
-				return "ambiguous"
-			}
-			return "dependency"
+		known, present := enrolled[registrationSite(t)]
+		if !present {
+			return ""
 		}
-		return ""
+		if ambiguous || !known {
+			return "ambiguous"
+		}
+		return "dependency"
 	case old == nil && (ambiguous || unread):
 		return "ambiguous"
 	case old == nil:
