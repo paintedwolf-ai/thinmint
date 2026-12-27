@@ -110,6 +110,11 @@ made = plugin.word("m", lambda: 0, sys.windows)
 made("n", lambda: 0)
 
 @plugin.case
+@plugin.word(detail="item")
+def missing():
+    pass
+
+@plugin.case
 async def later():
     pass
 `
@@ -148,6 +153,7 @@ func marks(more values) values {
 
 // wordBases are the rows that each word is added to.
 var wordBases = map[string]values{
+	"failure":            {"by": "annotation", "modifies": []string{"must_fail"}},
 	"test by call":       {"registers": "test", "by": "call", "title": argument(0), "body": argument(1), "yields": "next"},
 	"suite by call":      {"registers": "suite", "by": "call", "title": argument(0), "body": argument(1)},
 	"context binding":    {"by": "annotation", "through": "context", "matched": "position", "provides": "handle"},
@@ -169,7 +175,8 @@ var wordBases = map[string]values{
 
 // wordSamples are values for the keys that do not list their own.
 var wordSamples = map[string][]any{
-	"title": {argument(4)}, "body": {argument(0)}, "within": {argument(0)}, "yields": {"other"}, "condition": {argument(3)},
+	"message_argument": {"detail"},
+	"title":            {argument(4)}, "body": {argument(0)}, "within": {argument(0)}, "yields": {"other"}, "condition": {argument(3)},
 	"convention": {values{"kind": "member"}},
 	"asks":       {argument(0)}, "searched": {[]string{"class", "file"}}, "provides": {"other"},
 	"marks":    {values{"declared": values{"option": "marks"}}},
@@ -461,6 +468,14 @@ func facts(x *Test) []string {
 		when = append(when, fmt.Sprint(written(c.At), " is ", c.Is))
 	}
 	out := []string{fmt.Sprint(summary([]*Test{x}), when, " ", x.Framework, " ", written(x.Body), " result ", x.Result, " expects ", len(x.Expects), " prints ", x.Prints != nil)}
+	for _, step := range x.Expects {
+		for _, op := range step.Operands {
+			out = append(out, "expects "+string(op.Role)+" "+written(op.Node))
+		}
+		for _, gap := range step.Gaps {
+			out = append(out, "gap "+written(gap.At)+" "+gap.Reason)
+		}
+	}
 	for _, a := range x.Assumed {
 		out = append(out, "assumes "+string(a.Reason))
 	}
