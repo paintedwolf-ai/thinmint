@@ -194,7 +194,7 @@ func (e *reader) annotations(nodes []syntax.Node) []role {
 }
 
 func uncertainAnnotation(at syntax.Node) role {
-	id := resolve.Identity{Outcome: resolve.Unknown, Reason: "the build may change this declaration's annotations"}
+	id := resolve.Identity{Outcome: resolve.Unknown, Reason: "whether this annotation changes the declaration is unknown"}
 	return role{at: at, id: id, unknown: []string{"registers"}}
 }
 
@@ -212,7 +212,15 @@ func (e *reader) annotation(value syntax.Node, depth int) []role {
 	id := e.Identity(name)
 	if m, ok := e.Row(surface(value), id); ok {
 		if m, ok = m.By("annotation"); ok {
-			return []role{e.readMark(e.replacing(e.roleOf(m, value, id)))}
+			r := e.roleOf(m, value, id)
+			if r.registers("none") {
+				// Discard only the resolved mark. Siblings may still register a test.
+				if r.unfit || len(r.unknown) != 0 || len(r.id.Assumed) != 0 {
+					return []role{uncertainAnnotation(value)}
+				}
+				return nil
+			}
+			return []role{e.readMark(e.replacing(r))}
 		}
 	}
 	if r, ok := e.ownMark(value, id); ok {

@@ -1698,10 +1698,15 @@ inputs or supply its rows. One engine builds the scopes and assembles each test.
 
 | Field | Values |
 |---|---|
-| `registers` | `test`, `suite`, `section`, `hook`, `provider`, `rows`, `factory`, `skip` |
+| `registers` | `test`, `suite`, `section`, `hook`, `provider`, `rows`, `factory`, `skip`, `none` |
 | `by` | `annotation`, `call`, `convention`, `base` |
 | `title`, `body` | an operand source |
 | `runs` | `all`: each child runs once inside its parent. `one`: the parent runs again for each leaf, as with Catch2 sections. |
+
+A row with only `by: annotation` and `registers: none` says a resolved
+annotation has no effect on the test lifecycle. It leaves all other
+annotations on that declaration to be considered independently. A different
+binding with the same spelling does not inherit this meaning.
 
 `by: call` needs a resolved call with a body, which may be nested in a class
 body, an `init` block or an argument to a base constructor. `by: base` makes a
