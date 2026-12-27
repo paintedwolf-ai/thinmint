@@ -16,7 +16,7 @@ rules:
           as: c
           where:
             all:
-            - fact: [check_operator, c, equal]
+            - call: [check.equal_or_same_value, c]
             - call: [slice.literals, c.slice]
             - fact: [matching_literals, c]
             - exists:

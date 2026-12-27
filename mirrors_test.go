@@ -145,3 +145,36 @@ test('mixed strict', () => { const x=2; expect(big(x)).toStrictEqual(x*3n+1n) })
 		t.Errorf("unexpected reference mirror %v", got)
 	}
 }
+
+func TestScalarIdentityConsumers(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			r := scanAllRules(t, map[string]string{
+				"lib." + ext: `let i=0
+export function next(n){return n + i++}
+export function bump(n){return n+1}
+export function fresh(n){return {n}}`,
+				"sample.test." + ext: `import {next,bump,fresh} from "./lib"
+test("self",()=>{const v="text";expect(v).toBe(v)})
+test("getter",()=>{let i=0;const rec={get v(){return i++}};expect(rec.v).toBe(rec.v)})
+test("copied",()=>{expect(bump(1)).toBe(bump(1))})
+test("object",()=>{expect(fresh(1)).toBe(fresh(1))})
+test("state",()=>{expect(next(1)).toBe(next(1))})
+test("custom",()=>{let i=0;const n={valueOf(){return i++}};expect(bump(n)).toBe(bump(n))})
+test("input",()=>{const a=1;const x=bump(a);expect(a).toBe(1)})
+test("big",()=>{const a=1;const x=bump(a);expect(a).toBe(1n)})`,
+			})
+			for name, want := range map[string]string{"self": "T404", "getter": "", "copied": "T605", "object": "", "state": "", "custom": "", "input": "T614", "big": ""} {
+				if d := requireDiagnostic(t, r, name); d.Checks != 1 {
+					t.Errorf("%s: got %d checks", name, d.Checks)
+				}
+				for _, rule := range []string{"T404", "T605", "T614"} {
+					found := slices.ContainsFunc(findingsForTest(r, name), func(f engine.Finding) bool { return f.Rule.ID == rule })
+					if found != (rule == want) {
+						t.Errorf("%s: %s matched=%t, want %q", name, rule, found, want)
+					}
+				}
+			}
+		})
+	}
+}
