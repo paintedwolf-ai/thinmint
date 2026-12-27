@@ -57,11 +57,9 @@ func (w *scope) uncertainKey(key syntax.Node) *graph.Value {
 	v := w.made(key, "id")
 	v.Unknown = true
 	reach := []*graph.Value{v}
-	for _, candidate := range w.names.Identity(key).Candidates {
-		if binding := w.names.Identity(candidate).Binding; binding != (resolve.Binding{}) {
-			if s := w.liveSlotOf(binding); s != nil {
-				reach = append(reach, w.now.env.get(s))
-			}
+	for binding := range w.names.Identity(key).PossibleKeyReads(w.names.Identity) {
+		if s := w.liveSlotOf(binding); s != nil {
+			reach = append(reach, w.now.env.get(s))
 		}
 	}
 	w.tell(unknown{reason: "a collection key can be a field or a value", at: key, extent: graph.VariableExtent, reach: reach})

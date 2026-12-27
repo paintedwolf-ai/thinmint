@@ -1,6 +1,7 @@
 package resolve
 
 import (
+	"iter"
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -21,6 +22,21 @@ func FieldKey(entry syntax.Node, identity func(syntax.Node) Identity) (field, kn
 		return false, false
 	}
 	return id.flags&flagFieldKey != 0, true
+}
+
+// PossibleKeyReads yields local bindings a bare key may read instead of
+// naming a field. The key itself has no definite binding.
+func (id Identity) PossibleKeyReads(identity func(syntax.Node) Identity) iter.Seq[Binding] {
+	return func(yield func(Binding) bool) {
+		if id.flags&flagFieldKey == 0 || id.Outcome != Unknown {
+			return
+		}
+		for _, candidate := range id.Candidates {
+			if b := identity(candidate).Binding; b != (Binding{}) && !yield(b) {
+				return
+			}
+		}
+	}
 }
 
 // key resolves the name of a field in front of a value, as in C{limit: 1}. It
