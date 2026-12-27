@@ -50,7 +50,7 @@ type Identity struct {
 	dir   string // a directory that is a package without a file of its own
 }
 
-type identityFlags uint8
+type identityFlags uint16
 
 const (
 	flagItself      identityFlags = 1 << iota // a class as it is, and not an object of it
@@ -61,7 +61,12 @@ const (
 	flagTypeOnly                              // a name passed through a type-only import or export
 	flagProvided                              // a supplied value may inherit shared members
 	flagAmbientNull                           // an alias keeps the value of the ambient binding
+	flagReceiver                              // a type names members without naming their storage
 )
+
+// An external member reached through a receiver can have the same qualified
+// name as one on the module without sharing its storage.
+func (id Identity) onReceiver() bool { return id.flags&flagReceiver != 0 }
 
 // Provided names a value supplied to a test by its framework.
 func Provided(name string) *Identity {

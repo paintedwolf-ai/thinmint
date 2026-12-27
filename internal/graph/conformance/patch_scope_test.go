@@ -388,3 +388,45 @@ test("price", () => {
 		}
 	}
 }
+
+func TestNestedReceiverSpy(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct {
+			right, expected string
+			answers         int
+		}{
+			{"new Store()", "3", 1},
+			{"left", "7", 2},
+		} {
+			t.Run(ext+"/"+tc.right, func(t *testing.T) {
+				g := lowered(t, map[string]string{"rates.test." + ext: `import {expect, test, vi} from "vitest"
+import {Store} from "market"
+test("quote", () => {
+  const left = new Store()
+  const right = ` + tc.right + `
+  const alias = left.rates
+  vi.spyOn(alias, "price").mockReturnValue(7)
+  expect(left.rates.price()).toBe(7)
+  expect(right.rates.price()).toBe(` + tc.expected + `)
+})`})
+				if g.Failed() || len(g.Checks) != 2 {
+					t.Fatal("missing checks")
+				}
+				var spy *graph.Replacement
+				for _, op := range g.Operations {
+					if op.Replacement != nil {
+						spy = op.Replacement
+					}
+				}
+				if spy == nil || len(spy.Answered) != tc.answers {
+					t.Fatalf("wanted %d configured answers, got %+v", tc.answers, spy)
+				}
+				for i, call := range spy.Answered {
+					if call.Line != g.Checks[i].Line || !call.ConfiguredReturn || !checkedResult(g, call) {
+						t.Errorf("answer %d did not reach its assertion", i)
+					}
+				}
+			})
+		}
+	}
+}
