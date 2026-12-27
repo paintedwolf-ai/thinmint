@@ -126,7 +126,12 @@ the systemic invariant worth testing.
   task. Base on current main unless a real dependency requires another base.
 - Leave unrelated files, staged changes and processes alone. Never reset,
   discard, unstage or stash another person's work. Never stash the whole
-  repository. Stage only authored paths and sign off commits.
+  repository. Stage only authored paths.
+- Sign off every original commit, including manual merge resolutions, with
+  your real name and a reachable email address. GitHub noreply addresses are
+  unsuitable. Before pushing, verify that each commit’s final trailer block
+  contains a `Signed-off-by` matching the author or committer name and email
+  as a pair. See [Contributing](CONTRIBUTING.md#sign-off-your-commits).
 - Respect local-only requests. For authorized PR work, keep unfinished work
   in draft, identify prerequisite order and verify the exact revision being
   reviewed. Recheck changed heads. Do not merge, enqueue, force-push, bypass
