@@ -350,7 +350,7 @@ func (s *selection) mayHoldTestsInBlob(root checkout, name, oid string) (bool, e
 	if err != nil {
 		return true, nil
 	}
-	x := index.NewWithStorage(map[string]bool{name: true}, nil, s.storage)
+	x := index.NewWithStorage(map[string]bool{name: true}, s.set, s.storage)
 	if err := x.Add(name, data); err != nil {
 		if syntax.Refused(err) {
 			return false, err
