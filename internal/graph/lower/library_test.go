@@ -94,3 +94,32 @@ func rustLibraryTest(t *testing.T, root, extra, body string) *graph.Test {
 	}
 	return tests[0]
 }
+
+func TestSharedGuardCompletion(t *testing.T) {
+	for _, c := range []struct {
+		name, source string
+		exits        bool
+	}{
+		{"always passes", "assert!(true);", false},
+		{"runtime guard", "assert!(n>0);", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			g := rustLibraryTest(t, `mod math;
+   #[cfg(test)] fn helper() { math::verify(1); }
+   #[test] fn exercises() { helper(); assert_eq!(1,1); }`,
+				`#[path="../src/math.rs"] mod other;`,
+				"pub fn verify(n:i32){ guard(n); } fn guard(n:i32){"+c.source+"}")
+			if len(g.Checks) != 1 || g.Checks[0].Line != 3 {
+				t.Errorf("caller checks %v", g.Checks)
+			}
+			if !slices.ContainsFunc(g.Unknowns, func(u *graph.Unknown) bool {
+				return u.Site.Line == 2 && u.MayCheck && u.MayExit == c.exits && u.Call != nil && u.Call.Target != ""
+			}) {
+				for _, u := range g.Unknowns {
+					t.Logf("gap %+v", u)
+				}
+				t.Fatal("missing check uncertainty at the resolved call with expected exit")
+			}
+		})
+	}
+}
