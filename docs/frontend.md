@@ -1461,6 +1461,9 @@ tolerance. An order (`lt`, `le`, `gt`, `ge`, `within`, `outside`) also stays, un
 the subject is known to be an integer or text, since NaN is on neither side. `negated: each` on a `contains` row says that its negation finds none of
 several values, and not only that one is missing.
 
+A snapshot row with `negated: unsupported` rejects negation before it invokes
+the subject. Its arguments are evaluated and the outcome remains unknown.
+
 **A link without a row makes the check unknown from that link on.** Checks
 before it hold. If nothing before it was a check, the whole expression is one
 unknown check on the subject. A chain that ends without a check is an incomplete

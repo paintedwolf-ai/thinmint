@@ -132,6 +132,15 @@ func (r *reading) step(s checks.Step) *graph.Value {
 		}
 		return nil
 	}
+	if s.Negated && s.Row.Negated == "unsupported" {
+		// Arguments are evaluated, but the matcher rejects the combination
+		// before it calls its subject.
+		r.valueOf(s.Subject.Node)
+		r.operands(s.At, s.Operands)
+		r.now = r.now.uncertainContinuation()
+		r.unknown(unknown{at: s.At, extent: graph.CallExtent, reason: "unsupported matcher negation", mayCheck: true, mayExit: true})
+		return nil
+	}
 	if s.Subject.Use != "" && s.Subject.Use != "value" || s.Row.Effect == "protects" {
 		v := r.extent(s, func() { r.result = r.subject(s.Subject) })
 		if open(s) {
