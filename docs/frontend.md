@@ -154,12 +154,12 @@ listed in the order they are evaluated unless the text says otherwise.
 | `binding` | type?, values*, targets* | `declares`, `static`, `removes`, `scope`: block, function, module, enclosing; `constant`, `shared_mutable` for storage that may change outside visible writes, `typed_order`, `op` for compound assignment, `gives`: before, after |
 | `branch` | subject?, arms* | `breakable`, `binds_after`, `label`, `order`: written, any; `decided`: run, build |
 | `arm` | build?, patterns*, test?, body | `falls`: control continues into the next arm |
-| `loop` | init*, over?, test?, target?, body, step*, otherwise? | `form`: each, while, until, forever; `tests`: before, after; `binds`: default, key; `label`, `async` |
+| `loop` | init*, over?, test?, target?, body, step*, otherwise? | `form`: each, while, forever; `tests`: before, after; `binds`: default, key; `label`, `async` |
 | `exit` | value?, cause? | `form`: return, throw, break, continue; `label` |
 | `try` | body, handlers*, otherwise?, finally? | |
 | `handler` | types*, target?, test?, body | |
 | `resource` | items* (`binding` or expression), body | `async` |
-| `defer` | body | `until`: block, function |
+| `defer` | body | |
 | `yield` | value? | `form`: one, each |
 | **Expressions** | | |
 | `call` | callee?, type_arguments*, arguments* | `form`: plain, construct, element, macro; `optional`, `closed` |
@@ -310,9 +310,9 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override
   them in reverse on every exit. A row can say that an item absorbs a failure.
   Without a row, an item that is not known to release only is an unknown over
   the resource's exits.
-- **`defer`** evaluates a call's callee and arguments where it is written, runs
-  the call when the named scope ends, and runs the last one first. A deferred
-  block evaluates everything when it runs. A `spawn` of a call also evaluates
+- **`defer`** evaluates a call's callee and arguments where it is written.
+  Deferred calls run in reverse order when the function exits.
+  A `spawn` of a call also evaluates
   the callee and arguments where it is written, and only the call runs elsewhere.
 - **Patterns** test and bind. A bound name depends on the part of the subject it
   names. Whether a bare name binds or compares is the rule `pattern.name`. A

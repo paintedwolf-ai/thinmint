@@ -11,7 +11,6 @@ import (
 type place struct {
 	frame   *frame
 	targets []*target
-	block   *target   // the innermost block that something is deferred to
 	chains  []*target // access chains that null can end
 }
 
