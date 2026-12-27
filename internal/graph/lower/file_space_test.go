@@ -69,3 +69,65 @@ func TestFileSpaceNestedLinks(t *testing.T) {
 		t.Fatal("size multiplication wrapped")
 	}
 }
+
+func TestFileSpaceDistinguishesBorrowedAndOwnedResults(t *testing.T) {
+	const results, children, gaps = 64, 12, 7
+	makeResults := func() *graph.Test {
+		op := &graph.Operation{}
+		for range results {
+			op.Results = append(op.Results, &graph.Value{Origin: op})
+		}
+		op.Results[0].Deps = op.Results[1:]
+		return &graph.Test{Values: op.Results, Operations: []*graph.Operation{op}}
+	}
+	family := func(owned bool) []*graph.Test {
+		parent := makeResults()
+		for range gaps {
+			parent.Record(&graph.Unknown{MayCheck: true, Extent: graph.DeclarationExtent})
+		}
+		members := []*graph.Test{parent}
+		for range children {
+			child := &graph.Test{Values: []*graph.Value{{Receiver: parent.Values[0]}}}
+			if owned {
+				child = makeResults()
+			}
+			child.Paths = []*graph.Path{{}}
+			members = append(members, child)
+		}
+		return members
+	}
+	shared := family(false)
+	left := fileSpace(graph.FileLimit)
+	for _, member := range shared {
+		if !left.retain(member) {
+			t.Fatal("small family refused before borrowing")
+		}
+	}
+	// Each child gets result slots, one operation slot on the test and
+	// one on its path. Its new unknowns all reference one more result list.
+	const ptr = unsafe.Sizeof((*graph.Value)(nil))
+	const extra = children * ((results+2+results)*ptr + gaps*(ptr+unsafe.Sizeof(graph.Unknown{})))
+	size := graph.FileLimit - left + fileSpace(extra)
+	left = size
+	if !share(shared, nil, &left) || left != 0 {
+		t.Fatalf("shared family did not fit exactly: %d left", left)
+	}
+	for _, child := range shared[1:] {
+		if len(child.Values) != results+1 || len(child.Unknowns) != gaps || len(child.Unknowns[0].Reach) != results {
+			t.Fatal("missing borrowed evidence")
+		}
+		for _, u := range child.Unknowns[1:] {
+			if &u.Reach[0] != &child.Unknowns[0].Reach[0] {
+				t.Fatal("copied result list charged as shared storage")
+			}
+		}
+	}
+	left = size - 1
+	if share(family(false), nil, &left) {
+		t.Fatal("borrowed links escaped the allowance")
+	}
+	left = size
+	if share(family(true), nil, &left) {
+		t.Fatal("separately created results charged as references")
+	}
+}

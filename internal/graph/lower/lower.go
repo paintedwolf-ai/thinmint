@@ -315,10 +315,8 @@ func (l *Lowerer) runs(t *lifecycle.Test, started registrations, left *fileSpace
 		}
 		limit := min(l.budget, l.declBudget-spent)
 		w := l.walk(t, row, index, started, limit)
-		for _, member := range w.members {
-			if !left.retain(member) {
-				return nil, nil, graph.ErrFileLimit
-			}
+		if !share(w.members, w.perhaps, left) {
+			return nil, nil, graph.ErrFileLimit
 		}
 		spent += w.test.Cost.Work
 		for child, all := range w.ran {

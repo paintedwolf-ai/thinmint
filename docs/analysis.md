@@ -17,9 +17,11 @@ needs two copies. A separate 128 MiB per-file limit covers parser copy arrays
 and final syntax arrays, including repeated reads within the parser.
 
 Each time a worker reads the tests in a file it has a separate 128 MiB graph
-allowance. After each test row and its subtests finish, the worker counts graph
-records and selected nested lists, including repeated references. The active
-row can exceed the allowance before this check. Spare capacity, maps, text
+allowance. After walking a test row and its subtests, the worker counts graph
+records and selected nested lists before sharing results across tests. Sharing
+adds a charge for new references and evidence. Borrowed results keep their
+original charge, and unknowns that share a list of results from one sibling
+count that list once. The active row can exceed the allowance before this check. Spare capacity, maps, text
 payloads and graphs in other files or revisions are outside this count.
 
 Exceeding any allowance stops the scan with exit 2 before it writes a report.
