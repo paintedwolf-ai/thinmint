@@ -534,7 +534,7 @@ func (t *trial) supplied(in lifecycle.Input) *graph.Value {
 	}
 	v.AlwaysTruthy = t.objectAlwaysTruthy()
 	v.TestingHandle = t.Handle(t.test.Lang, in.Provided)
-	t.about[v] = about{instance: &resolve.Identity{Outcome: resolve.External, Module: in.Provided}, perTest: !in.Shared, supplier: in.Supplier}
+	t.about[v] = about{instance: resolve.Provided(in.Provided), perTest: !in.Shared, supplier: in.Supplier}
 	return v
 }
 

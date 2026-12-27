@@ -75,7 +75,8 @@ func (q *naming) rewrites(n syntax.Node, of Identity, name string) []syntax.Node
 				hit = id.Binding == q.identity(object).Binding || q.source(on) == q.source(object)
 			}
 		case id.Outcome == External || of.Outcome == External:
-			hit = id.same(of) && !q.fileOf(on).capturedBefore(n, w)
+			f := q.fileOf(on)
+			hit = id.writesTo(of, f.rules.MemberSelf.Shares) && !f.capturedBefore(n, w)
 		case of.Outcome == Definite && of.Decl.Kind() == syntax.Class:
 			hit = slices.ContainsFunc(q.kinship.lineage(of.Decl), func(s step) bool {
 				return slices.ContainsFunc(s.parts, func(p part) bool { return p.node == id.Decl })
@@ -88,6 +89,19 @@ func (q *naming) rewrites(n syntax.Node, of Identity, name string) []syntax.Node
 		}
 	}
 	return out
+}
+
+// A provided value can receive members from its shared holder. Resolve the
+// holder itself so assigning through an alias has the same effect.
+func (id Identity) writesTo(of Identity, shares string) bool {
+	if id.same(of) {
+		return true
+	}
+	if of.flags&flagProvided == 0 || shares == "" || id.Outcome != External {
+		return false
+	}
+	path, ok := id.In(of.Module)
+	return ok && len(path) == 1 && path[0] == shares
 }
 
 // A module can capture a member before a later assignment replaces it.
