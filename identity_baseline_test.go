@@ -598,3 +598,52 @@ other("reads", () => { expect(true).toStrictEqual(true); });
 		}
 	}
 }
+
+func TestImportedRowEnrollment(t *testing.T) {
+	const test = `import {test,expect} from "vitest";
+import {cases} from "./table";
+test.each(cases)("reads", (value) => { expect(true).toStrictEqual(true) });
+`
+	const rows = "[[1],[2]]"
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		files := func(table string) map[string]string {
+			return map[string]string{
+				"example.test." + ext: test, "table." + ext: "export const cases = " + table + ";\n",
+			}
+		}
+		for _, tc := range []struct {
+			name, before, after string
+			gates               int
+			ambiguous           bool
+		}{
+			{"insert", rows, "[[9],[1],[2]]", 1, false},
+			{"append", rows, "[[1],[2],[9]]", 1, false},
+			{"reorder", rows, "[[2],[1]]", 0, false},
+			{"duplicate", rows, "[[1],[1],[2]]", 0, true},
+			{"open", "load()", rows, 0, true},
+		} {
+			t.Run(ext+"/"+tc.name, func(t *testing.T) {
+				repo := newIdentityRepo(t, files(tc.before))
+				ids := findingIDs(repo.scan(engine.Options{}), "GCONST")
+				repo.replace(files(tc.after))
+				full := findingIDs(repo.scan(engine.Options{}), "GCONST")
+				r := repo.scan(engine.Options{Base: "HEAD"})
+				gates := r.GateFindings(true)
+				if len(full) < 2 || (tc.before == rows && len(ids) != 2) || len(gates) != tc.gates {
+					t.Fatalf("before %d after %d selected %d gates %d", len(ids), len(full), len(r.Groups), len(gates))
+				}
+				for _, f := range gates {
+					if slices.Contains(ids, f.ID) || !slices.Contains(full, f.ID) {
+						t.Errorf("introduced wrong finding %s", f.ID)
+					}
+				}
+				if tc.ambiguous != slices.ContainsFunc(r.Groups, func(g *engine.Group) bool { return g.AmbiguousBase }) {
+					t.Errorf("expected ambiguous %t, got %d groups", tc.ambiguous, len(r.Groups))
+				}
+				if direct := repo.scan(engine.Options{Base: "HEAD", Direct: true}); direct.Run.Tests != 0 {
+					t.Fatal("direct selected an imported row")
+				}
+			})
+		}
+	}
+}

@@ -208,20 +208,25 @@ type Code struct {
 // of one surface. Provisional subtests still depend on running their parent.
 func (c Code) SameRegistrations(other Code) bool {
 	return c.Known && other.Known && len(c.registrations) > 0 && slices.EqualFunc(c.registrations, other.registrations, func(a, b *lifecycle.Test) bool {
-		return !a.Provisional && !b.Provisional && a.Name == b.Name && a.Declaration.Span() == b.Declaration.Span()
+		return settled(a) && settled(b) && a.Name == b.Name && a.Declaration.Span() == b.Declaration.Span()
 	})
 }
 
-// NewRegistrations compares declaration sites in identical source. Each
-// value says whether the new registration and its prior absence are settled.
-// A second row at an existing site does not register a new declaration.
-func (c Code) NewRegistrations(before Code) map[syntax.Span]bool {
+func settled(t *lifecycle.Test) bool {
+	return !t.Provisional && !slices.ContainsFunc(t.Gaps, func(g lifecycle.Gap) bool { return g.Rows })
+}
+
+// SettledSites reports which declarations in identical source have enough
+// registration evidence to compare their cases, including newly added rows.
+func (c Code) SettledSites(before Code) map[syntax.Span]bool {
 	out := make(map[syntax.Span]bool)
 	for _, t := range c.registrations {
-		out[t.Declaration.Span()] = before.Known && !t.Provisional
+		out[t.Declaration.Span()] = before.Known && settled(t)
 	}
 	for _, t := range before.registrations {
-		delete(out, t.Declaration.Span())
+		if !settled(t) {
+			out[t.Declaration.Span()] = false
+		}
 	}
 	return out
 }
