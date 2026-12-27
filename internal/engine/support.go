@@ -87,6 +87,19 @@ func factEligibility(surfaces []string, set *frameworks.Set) (map[string][]strin
 			},
 		},
 		{
+			keys:   []string{"exit_kind:throw+exit_caught_outside_expectation"},
+			reason: "no modeled interception of a throw outside an expected failure",
+			holds: func(s string) bool {
+				if syntax.HasKind(s, syntax.Try) || syntax.HasKind(s, syntax.Resource) || syntax.HasKind(s, syntax.Defer) {
+					return true
+				}
+				// A negated throw matcher can catch an unrelated failure.
+				return hasRow(s, func(r *frameworks.CheckRow, _ *frameworks.Table) bool {
+					return r.Effect == "protects" || r.Use == "must_fail"
+				})
+			},
+		},
+		{
 			keys:   []string{"establishes:type"},
 			reason: "no modeled dynamic type check",
 			holds: func(s string) bool {
