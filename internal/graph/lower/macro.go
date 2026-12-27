@@ -11,7 +11,7 @@ import (
 // arguments never changes whether or how often their effects run.
 func (w *walker) directMacro(n syntax.Node) bool {
 	for _, a := range n.All(syntax.PartArguments) {
-		if v := a.One(syntax.PartValue); !v.Valid() || v.Kind() != syntax.Literal {
+		if v := a.One(syntax.PartValue); a.Label() != "" || !v.Valid() || v.Kind() != syntax.Literal {
 			return false
 		}
 	}
