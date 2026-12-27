@@ -54,6 +54,8 @@ func TestInertAnnotations(t *testing.T) {
 	check("#[test] #[custom] #[inline]", "example unknown", false)
 	check("#[external::inline] #[test]", "example unknown", false)
 	check("use other::inline; #[inline] #[test]", "example unknown", false)
+	check("use other::*; #[doc(hidden)] #[test]", "example unknown", false)
+	check("use other::*; enum Case { #[doc(hidden)] Value(i32) }", "", false)
 	check("use other::test; #[test] #[inline]", "", false)
 	check("#[cfg_attr(test, test)] #[inline]", "example runs", false)
 	check(`#[cfg_attr(feature = "fast", inline)] #[test]`, "example runs", false)
