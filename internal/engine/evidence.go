@@ -559,7 +559,7 @@ func collectionCause(v *graph.Value) (string, string) {
 	if possible, known := graph.EmptyIteration(v); known && !possible {
 		return "collection_literal", "non-empty collection literal is always truthy"
 	}
-	return "collection_literal", "collection literal is truthy even when empty"
+	return "collection_literal", "this collection literal is always truthy"
 }
 
 func positiveConstantCause(c *graph.Check) (string, string) {
