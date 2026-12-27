@@ -239,8 +239,10 @@ func (b binder) bind(t syntax.Node, v *graph.Value) {
 		} else {
 			b.bindName(t, v)
 		}
-	default:
+	case syntax.Opaque, syntax.Loss:
 		b.opaque(t)
+	default:
+		b.unread(t, "an expression without a modeled storage location used as a target")
 	}
 }
 
