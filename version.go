@@ -31,9 +31,31 @@ func writeVersion(w io.Writer, info *debug.BuildInfo, catalog string) error {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "module %s\nrevision %s\ncatalog %s\n", module, revision, catalog)
+	fmt.Fprintln(&b, "parser", parserVersion(info))
 	for _, source := range syntax.GrammarSources() {
 		fmt.Fprintln(&b, "grammar", source)
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// The parser is linked Go code. The grammar sources are build inputs and
+// retain their own versions even when the runtime module is replaced.
+func parserVersion(info *debug.BuildInfo) string {
+	if info == nil {
+		return "unknown"
+	}
+	for _, dep := range info.Deps {
+		if dep.Path == "github.com/odvcencio/gotreesitter" {
+			version := dep.Path + " " + dep.Version
+			if r := dep.Replace; r != nil {
+				version += " => " + r.Path
+				if r.Version != "" {
+					version += " " + r.Version
+				}
+			}
+			return version
+		}
+	}
+	return "unknown"
 }
