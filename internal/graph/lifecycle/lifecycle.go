@@ -56,6 +56,7 @@ type Verdict struct {
 
 // Hook is code that runs around a test.
 type Hook struct {
+	Result   Result
 	Provider syntax.Node // callable that can also supply a parameter
 	Body     syntax.Node
 	Around   syntax.Node // where the test runs inside it. The hook is then in Before and After
