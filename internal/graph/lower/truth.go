@@ -25,6 +25,7 @@ func (w *state) objectAlwaysTruthy() bool {
 // symbols gives each operator the name that the facts use for it.
 var symbols = map[syntax.Operator]string{
 	syntax.OpEq: "==", syntax.OpNe: "!=", syntax.OpSame: "===", syntax.OpNotSame: "!==",
+	syntax.OpIdentity: "is", syntax.OpNotIdentity: "is not",
 	syntax.OpLooseEq: "~=", syntax.OpLooseNe: "!~=", syntax.OpLt: "<", syntax.OpLe: "<=", syntax.OpGt: ">", syntax.OpGe: ">=",
 	syntax.OpNot: "!", syntax.OpIn: "in", syntax.OpNotIn: "not in",
 	syntax.OpAdd: "+", syntax.OpSub: "-", syntax.OpMul: "*", syntax.OpDiv: "/", syntax.OpMod: "%", syntax.OpAddress: "&",
