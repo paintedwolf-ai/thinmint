@@ -328,15 +328,15 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 				switch step.Op {
 				case "check_operator":
 					if len(step.Args) == 2 && step.Args[1] == "constant" && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck {
-						f.Witness = positiveConstantWitness(subjectCheck)
+						f.Witness = a.positiveConstantWitness(subjectCheck)
 					}
 				case "truthy_object":
 					if len(step.Args) == 1 && len(subjectCheck.Operands) >= 1 && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck.Operands[0] {
-						f.Witness = positiveConstantWitness(subjectCheck)
+						f.Witness = a.positiveConstantWitness(subjectCheck)
 					}
 				case "empty_value":
 					if len(step.Args) == 1 && (subjectCheck.Kind == "prefix" || subjectCheck.Kind == "suffix" || subjectCheck.Kind == "contains") && len(subjectCheck.Operands) >= 2 && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck.Operands[1] {
-						f.Witness = positiveConstantWitness(subjectCheck)
+						f.Witness = a.positiveConstantWitness(subjectCheck)
 					}
 				}
 			}
@@ -536,8 +536,13 @@ func unawaitedCall(v *graph.Value) bool {
 	return !v.Awaited && v.Truth == graph.PendingTruth
 }
 
-func positiveConstantWitness(c *graph.Check) *Witness {
-	cause, value := positiveConstantCause(c)
+// Custom rules can ask about an operand without proving the assertion
+// passes. Keep ordinary source evidence unless the check itself proves it.
+func (a *arena) positiveConstantWitness(c *graph.Check) *Witness {
+	cause, value := a.positiveConstantCause(c)
+	if cause == "" {
+		return nil
+	}
 	return &Witness{Type: "source_span", Value: value, Cause: cause, CallName: positiveConstantCallName(c), Assumptions: "This check passes unconditionally from its operand structure."}
 }
 
@@ -562,42 +567,46 @@ func collectionCause(v *graph.Value) (string, string) {
 	return "collection_literal", "this collection literal is always truthy"
 }
 
-func positiveConstantCause(c *graph.Check) (string, string) {
-	if c == nil {
-		return "constant_condition", "constant condition always passes"
+func (a *arena) positiveConstantCause(c *graph.Check) (string, string) {
+	if c == nil || len(c.Operands) == 0 || c.Operands[0] == nil {
+		return "", ""
 	}
-	if c.Kind == "truthy" && len(c.Operands) >= 1 && c.Operands[0] != nil && c.Operands[0].TruthByConstruction() {
-		op := c.Operands[0]
-		switch {
-		case unawaitedCall(op):
-			return "unawaited_call", "the pending handle is truthy regardless of its result"
-		case op.Kind == "collection":
-			return collectionCause(op)
-		default:
-			return "always_truthy", "operand is always truthy by construction"
-		}
-	}
+	op := c.Operands[0]
 	if (c.Kind == "prefix" || c.Kind == "suffix" || c.Kind == "contains") && len(c.Operands) == 2 {
-		if affix, ok := graph.TextArgument(c.Operands[1]); ok && affix == "" {
+		if affix, ok := graph.TextArgument(c.Operands[1]); ok && affix == "" && a.valueFact("text", op, nil) == query.True {
 			return "empty_affix", "empty affix matches every string"
 		}
 	}
-	if c.Kind == "constant" && c.Variant == "always_true" {
-		if len(c.Operands) == 1 && c.Operands[0] != nil {
-			switch c.Operands[0].Kind {
-			case "text":
-				return "string_literal", "string literal is always truthy"
-			case "number":
-				return "number_literal", "non-zero number literal is always truthy"
-			case "collection":
-				return collectionCause(c.Operands[0])
-			case "expression":
-				if disjunctionOperator(c.Operands[0].Name) {
-					return "disjunction", "disjunction contains a constant truthy branch"
-				}
-			}
-		}
-		return "constant_condition", "constant condition always evaluates to true"
+	if len(c.Operands) != 1 {
+		return "", ""
 	}
-	return "boolean_literal", "literal boolean constant always passes"
+	if c.Kind == "truthy" && op.TruthByConstruction() && !op.Unknown {
+		if unawaitedCall(op) {
+			return "unawaited_call", "the pending handle is truthy regardless of its result"
+		}
+		return "always_truthy", "operand is always truthy by construction"
+	}
+	if c.Kind != "constant" {
+		return "", ""
+	}
+	if c.Variant != "always_true" {
+		x, ok := literal(op)
+		if ok && x.Kind == "bool" && ((x.Raw == "true" && c.Variant == "") || (x.Raw == "false" && c.Variant == "negated")) {
+			return "boolean_literal", "literal boolean constant always passes"
+		}
+		return "", ""
+	}
+	switch op.Kind {
+	case "text":
+		return "string_literal", "string literal is always truthy"
+	case "number":
+		return "number_literal", "non-zero number literal is always truthy"
+	case "collection":
+		return collectionCause(op)
+	case "expression":
+		if disjunctionOperator(op.Name) {
+			return "disjunction", "disjunction contains a constant truthy branch"
+		}
+	}
+	return "constant_condition", "constant condition always evaluates to true"
 }
