@@ -96,5 +96,5 @@ func parameterName(p syntax.Node) string {
 	if target := p.One(syntax.PartTarget); target.Valid() {
 		return target.Name()
 	}
-	return p.Label()
+	return ""
 }

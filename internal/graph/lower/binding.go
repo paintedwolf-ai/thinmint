@@ -512,7 +512,7 @@ func (b binder) bindPattern(p syntax.Node, v *graph.Value) {
 		for _, e := range p.All(syntax.PartParts) {
 			b.bindEntry(e, v)
 		}
-	case "type", "all", "alternatives", "present":
+	case "type", "alternatives":
 		for _, x := range p.All(syntax.PartParts) {
 			b.bind(x, v)
 		}
@@ -583,10 +583,6 @@ func (b binder) matches(p syntax.Node, v *graph.Value) *graph.Value {
 			out = b.either(out, b.matches(x, v), p)
 		}
 		return out
-	case "not":
-		return b.expression(p, "!", b.matches(parts[0], v))
-	case "present":
-		return b.expression(p, "!=", v, b.null(p))
 	}
 	return b.expression(p, "matches", v)
 }

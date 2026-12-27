@@ -147,17 +147,17 @@ listed in the order they are evaluated unless the text says otherwise.
 | `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro; `own_self` |
 | `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, object, alias, namespace, extension; `modifiers`, `external` |
 | `field` | annotations*, type?, value?, getter?, setter? | `name`, `modifiers` |
-| `parameter` | annotations*, target, type?, default? | `label`, `member`, `variadic`: list, map; `by`: value, reference, position, name |
+| `parameter` | annotations*, target, type?, default? | `member`, `variadic`: list, map; `by`: value, reference, position, name |
 | `annotation` | value (`name` or `call`) | `target`: declaration, enclosing |
 | **Statements** | | |
 | `block` | items* | `label`, `discards_tail` |
 | `binding` | type?, values*, targets* | `declares`, `static`, `removes`, `scope`: block, function, module, enclosing; `constant`, `shared_mutable` for storage that may change outside visible writes, `typed_order`, `op` for compound assignment, `gives`: before, after |
-| `branch` | subject?, arms* | `breakable`, `binds_after`, `label`, `order`: written, any; `decided`: run, build |
+| `branch` | subject?, arms* | `breakable`, `binds_after`, `order`: written, any; `decided`: run, build |
 | `arm` | build?, patterns*, test?, body | `falls`: control continues into the next arm |
 | `loop` | init*, over?, test?, target?, body, step*, otherwise? | `form`: each, while, forever; `tests`: before, after; `binds`: default, key; `label`, `async` |
 | `exit` | value?, cause? | `form`: return, throw, break, continue; `label` |
 | `try` | body, handlers*, otherwise?, finally? | |
-| `handler` | types*, target?, test?, body | |
+| `handler` | types*, target?, body | |
 | `resource` | items* (`binding` or expression), body | `async` |
 | `defer` | body | |
 | `yield` | value? | `form`: one, each |
@@ -169,7 +169,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `index` | object, keys* | `optional`, `closed` |
 | `name` | | `text`, `space`: value, type, macro, instance, global, keyword |
 | `literal` | | `form`: text, bytes, number, bool, null, pattern; `value`, `complete`; `number`: integer, real, character, imaginary; `type` |
-| `template` | parts*, tag? | `form`: text, pattern |
+| `template` | parts*, tag? | |
 | `collection` | type?, entries* | `form`: list, map, set, tuple, record |
 | `entry` | key?, value | `spread`: list, map; `space`: type |
 | `operator` | operands* | `ops`: one operator, or one for each gap in a comparison chain |
@@ -179,8 +179,8 @@ listed in the order they are evaluated unless the text says otherwise.
 | `await` | value | |
 | `spawn` | body | |
 | **Shared** | | |
-| `pattern` | parts*, type?, value? | `form`: any, bind, value, list, record, type, alternatives, all, not, present; `op`: eq, ne, same, loose_eq, lt, le, gt, ge, in; `name` |
-| `type` | name?, arguments* | `nullable`, `form`: named, list, array, map, tuple, record, function, pointer, reference, channel, union, intersection |
+| `pattern` | parts*, type?, value? | `form`: any, bind, value, list, record, type, alternatives; `op`: eq, same; `name` |
+| `type` | name?, arguments* | `nullable`, `form`: named, list, array, map, tuple, record, function, pointer, channel, union, intersection |
 | **Not modeled** | | |
 | `opaque` | inside* | `reason`, `complete`, `jumps` |
 | `loss` | inside* | `form`: error, missing; never `complete` |
@@ -325,11 +325,11 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override
   the guard in `test`. Only an escape makes one, for text that the grammar did not
   parse. Everything reads the `value` unless a row says that the operand is a
   pattern.
-- **Formatted text** is a `template` whose holes are `conversion` nodes with `form:
-  format`, and the format in `spec`. Texts next to each other in a template are
-  one, a template inside a template is taken in, and a template with only text is a
-  `literal`. The same string has the same tree in every language. `form` says when the
-  text is a pattern. Without it the value is plain text.
+- **Templates** hold text and substitutions in order. A `conversion` with
+  `form: format` holds its format in `spec`. Normalization joins adjacent text
+  and flattens nested templates when they have no tag or unread parts.
+  A single text becomes a `literal` only when the template also has no tag
+  or unread parts. A tag can run code and return a value of any type.
 - **`propagate`** is Rust's `?`: it leaves the function with the failure or has
   the unwrapped value. An `erased` cast or non-null assertion
   leaves its operand as the target of a write. In a value position it still

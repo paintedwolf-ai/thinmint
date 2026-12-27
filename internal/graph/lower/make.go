@@ -109,7 +109,3 @@ func (m *maker) literal(n syntax.Node, l syntax.LiteralValue) *graph.Value {
 	m.about[v] = about{literal: &l, written: n.Kind() == syntax.Literal}
 	return v
 }
-
-func (m *maker) null(at syntax.Node) *graph.Value {
-	return m.literal(at, syntax.LiteralValue{Form: "null", Complete: true})
-}
