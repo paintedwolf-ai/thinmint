@@ -12,19 +12,21 @@ import (
 )
 
 var webUnsaid = map[string]string{
+	"OperatorKind prefix":  "a replaceable String prototype leaves startsWith identity unproven",
+	"OperatorKind suffix":  "a replaceable String prototype leaves endsWith identity unproven",
 	"OperatorKind variant": "no enum pattern matcher is registered",
 	"RegionKind detached":  "tasks start with ordinary calls",
 	"QuantifierKind any":   "no row identifies the receiver of Array.prototype.some",
 }
 
-// unsaid lists, for a surface, the words of the facts that lowering never says
-// there, each with the reason.
+// unsaid lists the facts each surface cannot emit with the built-in tables.
 var unsaid = map[string]map[string]string{
 	"js":  webUnsaid,
 	"ts":  webUnsaid,
 	"tsx": webUnsaid,
 	"rs": {
 		"CheckVariant same_value":  "Rust does not use ECMAScript SameValue",
+		"OperatorKind variant":     "built-in patterns lower to presence, equality or an unresolved condition",
 		"OperatorKind interaction": "no Rust mock verification table is registered",
 		"OperatorKind pattern":     "no Rust regex assertion is registered",
 		"QuantifierKind any":       "no row resolves Iterator::any",
@@ -108,7 +110,6 @@ fn ranges() {
     for row in rows {
         if row.is_empty() { continue; }
         if row == "end" { break; }
-        assert!(!row.as_str().contains("!"));
     }
 }
 
@@ -116,8 +117,6 @@ fn ranges() {
 fn alternative() {
     let value = std::env::args().next();
     assert!(!matches!(value, None));
-    value.is_some() == true;
-    let _check = || assert_eq!(value, None);
 }
 `},
 	},
@@ -209,7 +208,7 @@ func TestA(t *testing.T) {
 }
 
 // TestLoweringSaysEveryWord guards the closed lists that rules choose from. A
-// rule that asks for a word that lowering never says would find nothing and say
+// rule that asks for a word that built-in tables never emit would find nothing and say
 // nothing. The examples of the rules and the pairs show what each surface
 // must say.
 func TestLoweringSaysEveryWord(t *testing.T) {
