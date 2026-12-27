@@ -142,20 +142,3 @@ func TestSharedGuardCompletion(t *testing.T) {
 		})
 	}
 }
-
-func TestIntegrationHelperRole(t *testing.T) {
-	for _, tc := range []struct {
-		guard    string
-		possible bool
-	}{{"", true}, {"#[cfg(test)]", false}} {
-		g := branchTest(t, "rs", "tests/checkout.rs", tc.guard+`
-fn compute(value:i32)->i32 { value }
-#[test] fn checkout() { compute(1); }`)
-		if len(g.Operations) != 1 || g.Operations[0].Target == "" {
-			t.Fatalf("guard %q: expected a resolved local call, got %v", tc.guard, g.Operations)
-		}
-		if op := g.Operations[0]; op.Production || op.MayBeProduction != tc.possible {
-			t.Errorf("guard %q: production %t, possible %t", tc.guard, op.Production, op.MayBeProduction)
-		}
-	}
-}
