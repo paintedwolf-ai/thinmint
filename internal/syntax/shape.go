@@ -39,7 +39,7 @@ var shapes = parseShapes(map[Kind][2]string{
 	Annotation: {"value!", "target=declaration|enclosing"},
 
 	Block:    {"items*", "label=text"},
-	Binding:  {"type values* targets*!", "declares static removes scope=block|function|module|enclosing constant delegated op=operator gives=before|after"},
+	Binding:  {"type values* targets*!", "declares static removes scope=block|function|module|enclosing constant delegated typed_order op=operator gives=before|after"},
 	Branch:   {"subject arms*:arm", "breakable binds_after must_match label=text order=written|any decided=run|build"},
 	Arm:      {"build patterns*:pattern test body!", "falls"},
 	Loop:     {"init* over test target body step* otherwise", "form=each|while|until|forever tests=before|after binds=default|key label=text async"},
@@ -52,7 +52,7 @@ var shapes = parseShapes(map[Kind][2]string{
 
 	Call:          {"callee type_arguments* arguments*:argument block", "form=plain|construct|element|macro optional closed forwards"},
 	Argument:      {"value! pattern:pattern test", "label=text spread=list|map"},
-	Lambda:        {"name:name captures*:entry parameters*:parameter result body!", "value=last|explicit returns=self|enclosing others=copy|reference own_self" + modifiers},
+	Lambda:        {"name:name captures*:entry parameters*:parameter result body!", "value=last|explicit returns=self|enclosing others=copy|reference own_self parameters_only" + modifiers},
 	Member:        {"object name!", "static optional closed callable"},
 	Index:         {"object! keys*!", "optional closed"},
 	Name:          {"", "callable text=text space=value|type|macro|instance|global|keyword"},
