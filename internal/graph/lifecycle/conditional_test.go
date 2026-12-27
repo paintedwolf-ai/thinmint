@@ -72,7 +72,8 @@ func declarationCheck(t *testing.T) func(string, string, bool) {
 		if err != nil || len(tree.Losses()) != 0 {
 			t.Fatalf("%s: parse: %v", prefix, err)
 		}
-		scan := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
+		support := map[string][]byte{"Cargo.toml": []byte("[package]\nname='sample'\nedition='2021'")}
+		scan := New(resolve.New([]*syntax.Tree{tree}, support, set, nil), set, support)
 		tests, gaps, err := scan.Discover(tree)
 		open := slices.ContainsFunc(gaps, func(u Unclassified) bool { return !u.Settled() })
 		if err != nil || under(tests) != want || open != possible {
