@@ -515,7 +515,7 @@ const missing=undefined
 function local() {
   const undefined = "present"
   const holes = [, undefined]
-  return holes //1
+  inspect(holes) //1
 }
 function fetch() {
   return missing //2
