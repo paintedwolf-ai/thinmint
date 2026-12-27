@@ -59,7 +59,13 @@ const (
 	flagGetters                            // alternatives are all known descriptors
 	flagLoaded                             // the value returned by a module loader
 	flagTypeOnly                           // a name passed through a type-only import or export
+	flagProvided                           // a supplied value may inherit shared members
 )
+
+// Provided names a value supplied to a test by its framework.
+func Provided(name string) *Identity {
+	return &Identity{Outcome: External, Module: name, flags: flagProvided}
+}
 
 // LoadedValue distinguishes the value returned by a loader from a namespace.
 func (id Identity) LoadedValue() bool {
