@@ -260,14 +260,22 @@ func twin(hooks []declared, d declared, f *found) bool {
 	return slices.ContainsFunc(hooks, func(o declared) bool { return o.decl == d.decl && !foreign(o, f) })
 }
 
-// A hook can consume a supplied callback argument only through a
-// parameter if the callable has no implicit access to its arguments.
+// Ignore disputed arguments only when the hook cannot read them and
+// nothing else about its execution differs between candidates.
 func (d declared) openHook() bool {
 	n := d.body.node
-	if d.registers("hook") && n.Has(syntax.IsParamsOnly) && !n.Tree().HasLoss() && !n.One(syntax.PartParameters).Valid() {
-		return d.open("through", "matched", "provides") != nil
+	if !d.paramsOnly || !n.Has(syntax.IsParamsOnly) || n.Has(syntax.IsAsync) ||
+		n.Tree().HasLoss() || n.One(syntax.PartParameters).Valid() {
+		return d.open() != nil
 	}
-	return d.open() != nil
+	for _, field := range d.unknown {
+		switch field {
+		case "through", "matched", "provides":
+		default:
+			return d.open() != nil
+		}
+	}
+	return d.open("through", "matched", "provides") != nil
 }
 
 // doubt says why it is not known whether or when a hook runs for the test.
