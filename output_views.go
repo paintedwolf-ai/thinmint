@@ -182,7 +182,7 @@ func mdEscape(s string) string {
 	r := strings.NewReplacer(
 		"\\", "\\\\", "&", "&amp;", "@", "&#64;",
 		"[", "\\[", "]", "\\]", "*", "\\*", "~", "\\~", "_", "&#95;",
-		"|", "&#124;",
+		"|", "\\|",
 		"`", "\\`",
 		"<", "&lt;",
 		">", "&gt;",
@@ -190,16 +190,18 @@ func mdEscape(s string) string {
 	return r.Replace(s)
 }
 
-func mdCode(s string) string {
+func mdCode(s string) string      { return mdCodeSpan(s, false) }
+func mdTableCode(s string) string { return mdCodeSpan(s, true) }
+
+func mdCodeSpan(s string, table bool) string {
 	if strings.ContainsAny(s, "`\\<>") {
 		return "<code>" + mdEscape(s) + "</code>"
 	}
+	// A table consumes the escape before parsing code spans. Lists keep it.
+	if table {
+		s = strings.ReplaceAll(s, "|", "\\|")
+	}
 	return "`" + terminal(s) + "`"
-}
-
-// A table consumes the escape before parsing code spans. Lists keep it.
-func mdTableCode(s string) string {
-	return strings.ReplaceAll(mdCode(s), "|", "\\|")
 }
 
 func mdFinding(f engine.Finding, incomplete bool) (rule, evidence, advice string) {
