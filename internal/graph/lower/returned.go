@@ -62,7 +62,13 @@ func (c call) returns(v *graph.Value, fn *closure, s *summary) {
 	if !value.Unknown {
 		inheritResultType(v, value)
 	}
-	op.Total = op.Total || !s.open && c.computes(value)
+	if !op.Total && !s.open {
+		var numeric bool
+		op.Total, numeric = c.computes(value)
+		if numeric && v.NumberKind == graph.UnknownNumber {
+			v.NumberKind = graph.DefaultNumber
+		}
+	}
 }
 
 // A concrete numeric result can narrow a declaration that also permits booleans.
@@ -175,7 +181,7 @@ func (c call) aside(fn *closure, last syntax.Node) *graph.Value {
 
 // computes says that a value follows from literals of one kind by arithmetic or
 // a comparison, which no code of the project takes part in.
-func (w *knowledge) computes(v *graph.Value) bool {
+func (w *knowledge) computes(v *graph.Value) (total, numericDefault bool) {
 	type domain uint8
 	const (
 		unknown domain = iota
@@ -225,5 +231,6 @@ func (w *knowledge) computes(v *graph.Value) bool {
 		}
 		return seen[v]
 	}
-	return result(v) != unknown
+	d := result(v)
+	return d != unknown, d == defaultNumber
 }

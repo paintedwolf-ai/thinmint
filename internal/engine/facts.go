@@ -521,11 +521,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return query.Unknown
 		}
 	case *change:
-		val, ok := literal(other.(*graph.Value))
-		if !ok {
-			return query.Unknown
-		}
-		return a.replayChange(v, val, name == "accepts_before")
+		return a.replayChange(v, other.(*graph.Value), name == "accepts_before")
 	}
 	return query.Unknown
 }

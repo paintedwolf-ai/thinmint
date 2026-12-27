@@ -42,7 +42,7 @@ parse losses, resolver answers, evaluation and output.
 | T405 True constant | yes | no: its examples do not show it | yes | yes | no: its examples do not show it | no: its examples do not show it |
 | T408 Comparison result does not trigger test failure | yes | yes | yes | no: its examples do not show it | yes | yes |
 | T409 Check runs on no successful path | yes | yes | yes | yes | yes | yes |
-| T501 A weaker assertion | yes | no: its examples do not show it | yes | yes | no: its examples do not show it | no: its examples do not show it |
+| T501 A weaker assertion | yes | yes | yes | yes | yes | yes |
 | T502 Checks disappeared | yes | yes | yes | no: its examples do not show it | yes | yes |
 | T503 New skip | yes | yes | yes | yes | yes | yes |
 | T504 Some checks disappeared | yes | yes | yes | yes | yes | yes |
