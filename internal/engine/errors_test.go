@@ -19,7 +19,7 @@ func TestRecordErrors(t *testing.T) {
 	var run Run
 	run.recordErrors(failing(map[string]error{"b.py": errors.New("two"), "a.py": errors.New("one")}), failing(map[string]error{"a.py": errors.New("old")}))
 	want := []Unanalyzed{{"a.py", "one"}, {"b.py", "two"}, {"a.py", "in the base revision: old"}}
-	if !slices.Equal(run.Errors, want) || len(run.Warnings) != len(want) {
+	if !slices.Equal(run.Errors, want) || len(run.Warnings) != 0 || !run.Incomplete(false) || !run.Incomplete(true) {
 		t.Errorf("errors %v, warnings %v", run.Errors, run.Warnings)
 	}
 	run = Run{}

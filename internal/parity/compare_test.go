@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -354,6 +355,23 @@ func TestIncompleteScansAndPartialParityDistinction(t *testing.T) {
 		}
 		if !diff.Incomplete || diff.Empty() {
 			t.Fatalf("newly truncated scan must not report Empty()==true: %+v", diff)
+		}
+	})
+
+	t.Run("coverage_gaps", func(t *testing.T) {
+		before := makeReport(10, "id-1")
+		after := makeReport(10, "id-1")
+		after.Run.Errors = []engine.Unanalyzed{{Path: "scanner.py", Reason: "failed"}}
+		after.Run.UnanalyzedPaths = []engine.Unanalyzed{{Path: "missing.py", Reason: "unread"}}
+		after.Run.GateCuts = []engine.Notice{{Path: "large.py", Line: 2, Rule: "R", Reason: "limit"}}
+		diff, err := compareScans(before, after)
+		if err != nil || !diff.Incomplete || diff.Empty() || len(diff.WarningsAdded) != 3 {
+			t.Fatalf("missing coverage differences: %v %+v", err, diff)
+		}
+		for n := range after.Run.Coverage(true) {
+			if !slices.Contains(diff.WarningsAdded, n.String()) {
+				t.Errorf("missing %v from %v", n, diff.WarningsAdded)
+			}
 		}
 	})
 

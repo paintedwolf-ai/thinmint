@@ -399,11 +399,10 @@ func run(args []string) error {
 		r.Run.Warnings = append(r.Run.Warnings, problem)
 		fmt.Fprintln(os.Stderr, "thinmint:", terminal(problem))
 	}
-	for _, u := range r.Run.Errors {
-		fmt.Fprintln(os.Stderr, "thinmint:", terminal(u.ScannerError()))
-	}
-	for _, u := range r.Run.UnanalyzedPaths {
-		fmt.Fprintln(os.Stderr, "thinmint:", terminal(u.String()))
+	if *format != "markdown" {
+		for notice := range r.Run.Coverage(*gate) {
+			fmt.Fprintln(os.Stderr, "thinmint:", terminal(notice.String()))
+		}
 	}
 	if paths := r.Run.SelectionNotices.WithoutTests; len(paths) > 0 {
 		names := make([]string, len(paths))
@@ -414,7 +413,7 @@ func run(args []string) error {
 	} else if *format != "markdown" && r.Run.Tests == 0 && len(r.Run.Errors) == 0 && len(r.Run.UnanalyzedPaths) == 0 {
 		fmt.Fprintln(os.Stderr, "thinmint: no supported tests selected")
 	}
-	if n := len(r.Run.PossibleTests); n > 0 {
+	if n := len(r.Run.PossibleTests); n > 0 && *format != "markdown" {
 		fmt.Fprintf(os.Stderr, "thinmint: incomplete: %d files may hold tests that were not recognized\n", n)
 	}
 	enc := json.NewEncoder(os.Stdout)
@@ -439,25 +438,10 @@ func run(args []string) error {
 		}
 		return gateError{count: len(gated)}
 	}
-	if reason := incompleteReason(&r.Run, *gate); reason != "" {
-		return fmt.Errorf("analysis incomplete: %s", reason)
+	if r.Run.Incomplete(*gate) {
+		return fmt.Errorf("analysis incomplete")
 	}
 	return nil
-}
-
-// A blocker takes precedence on exit. Reports still need the reason
-// the requested analysis could not finish.
-func incompleteReason(r *engine.Run, gate bool) string {
-	if n := len(r.Errors); n > 0 {
-		return fmt.Sprintf("thinmint failed in %d file(s)", n)
-	}
-	if n := len(r.UnanalyzedPaths); gate && n > 0 {
-		return fmt.Sprintf("%d path(s) not analyzed", n)
-	}
-	if gate && r.GateCut {
-		return "a gating rule could not finish. Review its diagnostics before accepting the change"
-	}
-	return ""
 }
 
 // Observation witnesses describe the independent expectation as well as

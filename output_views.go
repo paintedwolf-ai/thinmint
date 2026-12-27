@@ -162,11 +162,16 @@ func writeSARIF(w io.Writer, r *engine.Report, gated map[string]bool, gateEnable
 	for _, warning := range r.Run.Warnings {
 		warn(warning)
 	}
-	failure := incompleteReason(&r.Run, gateEnabled)
-	if failure != "" {
-		notices = append(notices, properties{"level": "error", "message": message(failure)})
+	success := true
+	for notice, failed := range r.Run.Coverage(gateEnabled) {
+		level := "warning"
+		if failed {
+			success = false
+			level = "error"
+		}
+		notices = append(notices, properties{"level": level, "message": message(notice.String())})
 	}
-	invocation := properties{"executionSuccessful": failure == "", "toolExecutionNotifications": notices}
+	invocation := properties{"executionSuccessful": success, "toolExecutionNotifications": notices}
 	run := properties{"tool": properties{"driver": driver}, "invocations": []properties{invocation}, "results": results, "properties": properties{"analysis": r.Run}}
 	return json.NewEncoder(w).Encode(properties{"version": "2.1.0", "runs": []properties{run}})
 }
@@ -260,8 +265,8 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 			fmt.Fprintf(w, "Gate: **failed** (%d blocking finding(s))\n\n", len(gated))
 			label = "Analysis"
 		}
-		if reason := incompleteReason(&r.Run, gateEnabled); reason != "" {
-			fmt.Fprintf(w, "%s: **incomplete** (%s)\n\n", label, mdEscape(reason))
+		if r.Run.Incomplete(gateEnabled) {
+			fmt.Fprintf(w, "%s: **incomplete**\n\n", label)
 		} else if !blocked && r.Run.Tests == 0 {
 			fmt.Fprintf(w, "Gate: **no supported tests selected**\n\n")
 		} else if !blocked {
@@ -284,11 +289,8 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 	if r.Run.Base != "" {
 		fmt.Fprintf(w, "- Base: %s\n", mdCode(r.Run.Base))
 	}
-	for _, u := range r.Run.Errors {
-		fmt.Fprintf(w, "- Scanner error: %s (%s)\n", mdCode(engine.DisplayPath(u.Path)), mdEscape(u.Reason))
-	}
-	for _, u := range r.Run.UnanalyzedPaths {
-		fmt.Fprintf(w, "- Not analyzed: %s (%s)\n", mdCode(engine.DisplayPath(u.Path)), mdEscape(u.Reason))
+	for notice := range r.Run.Coverage(gateEnabled) {
+		fmt.Fprintf(w, "- %s: %s\n", mdCode(notice.Location()), mdEscape(notice.Detail()))
 	}
 	if warning := r.Run.SelectionNotices.Exclusion; warning != "" {
 		fmt.Fprintf(w, "- %s\n", mdEscape(warning))

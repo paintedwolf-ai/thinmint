@@ -113,6 +113,7 @@ func TestGateWitnessLimit(t *testing.T) {
 		t.Fatal("expected both new findings acknowledged and the unresolved base comparison retained")
 	}
 	checkBaseCutReports(t, bin, repo, rules, ack(base), accepted, gateFindingPaths(known))
+	checkMixedGateCoverage(t, bin, repo, rules)
 }
 
 // The base omitted matches. Two other tests independently block the change.
@@ -351,7 +352,7 @@ def test_edited():
 			writeGateFiles(t, repo, map[string]string{good: weakTest, bad: broken})
 			for _, format := range []string{"text", "markdown", "json"} {
 				code, out, stderr := runBinary(t, bin, repo, "scan", "--gate", "--rules-file", rules, "--format", format, good, bad)
-				if code != 1 || !strings.Contains(stderr, engine.DisplayPath(bad)) || strings.Contains(stderr, engine.DisplayPath(good)) {
+				if code != 1 || strings.Contains(stderr, engine.DisplayPath(bad)) != (format != "markdown") || strings.Contains(stderr, engine.DisplayPath(good)) {
 					t.Fatalf("%s: exit %d, wrong diagnostic: %s\n%s", format, code, stderr, out)
 				}
 				switch format {
@@ -382,4 +383,62 @@ def test_edited():
 			}
 		}
 	})
+}
+
+// A filtered comparison, a broken addition and a proven blocker are
+// independent outcomes. Only the blocker wins the exit code.
+func checkMixedGateCoverage(t *testing.T, bin, repo, rules string) {
+	t.Helper()
+	const broken = "test_broken.py"
+	writeGateFiles(t, repo, map[string]string{broken: "def test_bad():\n    assert ((True\n"})
+	runGit(t, repo, "add", broken)
+	run := func(format string) (string, string) {
+		t.Helper()
+		code, out, stderr := runBinary(t, bin, repo, "scan", "--gate", "--format", format, "--rules-file", rules, "--changed", "HEAD", "--limit", "1")
+		if code != 1 {
+			t.Fatalf("%s: exit %d, %s", format, code, stderr)
+		}
+		return out, stderr
+	}
+	data, _ := run("json")
+	r := decodeGateReport(t, data)
+	if len(r.Run.UnanalyzedPaths) != 1 || r.Run.UnanalyzedPaths[0].Path != broken || r.Run.UnanalyzedPaths[0].Reason == "" || len(r.Run.GateCuts) != 1 {
+		t.Fatalf("missing independent coverage gaps: %+v", r.Run)
+	}
+	c := r.Run.GateCuts[0]
+	if c.Path != "test_many.py" || c.Line != 2 || c.Rule != "GATED" || c.Reason == "" {
+		t.Fatalf("wrong comparison: %+v", c)
+	}
+	md, mdErr := run("markdown")
+	text, textErr := run("text")
+	data, _ = run("sarif")
+	var sarif struct {
+		Runs []struct {
+			Invocations []struct {
+				ExecutionSuccessful        bool
+				ToolExecutionNotifications []struct {
+					Level   string
+					Message struct{ Text string }
+				}
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(data), &sarif); err != nil || len(sarif.Runs) != 1 || len(sarif.Runs[0].Invocations) != 1 {
+		t.Fatalf("missing invocation: %v", err)
+	}
+	inv := sarif.Runs[0].Invocations[0]
+	for n := range r.Run.Coverage(true) {
+		if strings.Count(text+textErr, n.String()) != 1 || strings.Count(md, mdCode(n.Location())+": "+mdEscape(n.Detail())) != 1 || strings.Contains(mdErr, n.String()) {
+			t.Errorf("expected one notice for %v in each human report: %s%s\n%s%s", n, text, textErr, md, mdErr)
+		}
+		count := 0
+		for _, msg := range inv.ToolExecutionNotifications {
+			if msg.Message.Text == n.String() && msg.Level == "error" {
+				count++
+			}
+		}
+		if count != 1 || inv.ExecutionSuccessful {
+			t.Errorf("SARIF missing %v in %+v", n, inv)
+		}
+	}
 }
