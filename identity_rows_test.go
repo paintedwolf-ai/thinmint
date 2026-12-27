@@ -518,4 +518,36 @@ func TestSubtestSequenceRows(t *testing.T) {
 			})
 		}
 	}
+
+	t.Run("positions and acknowledgements", func(t *testing.T) {
+		const typ = "[2]" + row
+		repo := newIdentityRepo(t, files(typ+dense, true))
+		prior := findingIDs(repo.scan(engine.Options{}), "GCONST")
+		if len(prior) != 2 || prior[0] == prior[1] {
+			t.Fatalf("dense identities %v", prior)
+		}
+		repo.replace(files(typ+"{1:"+one+",0:{}}", true))
+		if changed := repo.scan(engine.Options{Base: "HEAD"}); len(changed.Groups) != 0 || len(changed.Run.Errors) != 0 {
+			t.Fatalf("reordered entries changed rows: %+v", changed.Groups)
+		}
+		acks := acknowledge(prior)
+		if kept := repo.scan(engine.Options{Acknowledgements: acks}); len(kept.Acknowledged) != 2 || len(kept.Groups) != 0 {
+			t.Fatalf("reordered acknowledgements %+v", kept.Acknowledged)
+		}
+		repo.replace(files(typ+sparse, true))
+		open := repo.scan(engine.Options{})
+		ids := findingIDs(open, "GCONST")
+		if len(ids) != 1 || slices.Contains(prior, ids[0]) {
+			t.Fatalf("unidentified row %v used dense identity %v", ids, prior)
+		}
+		for _, base := range []string{"", "HEAD"} {
+			r := repo.scan(engine.Options{Base: base, Acknowledgements: acks, BaseAcknowledgements: acks})
+			if len(r.Acknowledged) != 0 || !slices.Equal(findingIDs(r, "GCONST"), ids) || len(r.GateFindings(base != "")) != 0 {
+				t.Fatalf("base %q acknowledged %v, groups %+v", base, r.Acknowledged, r.Groups)
+			}
+			if base != "" && !r.Groups[0].Findings[0].BaseUnknown {
+				t.Fatal("sparse row received a base verdict")
+			}
+		}
+	})
 }
