@@ -118,6 +118,31 @@ type candidateSources struct {
 	hidden            map[string]bool
 }
 
+// A shared runner can suggest an origin across surfaces, never prove a
+// transfer. Keep same-surface candidates even when the runner changed.
+func familyOrigins(surface, framework, family string) []string {
+	local := "surface:" + surface + "\x00" + family
+	if framework == "" {
+		return []string{local}
+	}
+	return []string{local, "runner:" + framework + "\x00" + family}
+}
+
+func (s *candidateSources) remember(surface, framework, family, path string) {
+	for _, key := range familyOrigins(surface, framework, family) {
+		s.families.add(key, path)
+	}
+}
+
+func (s *candidateSources) elsewhere(t *graph.Test, family, from string) bool {
+	for _, key := range familyOrigins(t.Lang, t.Framework, family) {
+		if s.families.other(key, from) {
+			return true
+		}
+	}
+	return false
+}
+
 // priorCandidates runs once, only when a test remains unpaired. Base
 // discovery includes files outside the selection. Consult those registrations
 // without lowering surviving files or retaining graphs from other workers.
@@ -171,7 +196,7 @@ func priorCandidates(old, current *snapshot, moves fileMoves, failed map[string]
 			if retained[t] != nil {
 				continue
 			}
-			out.families.add(key.surface+"\x00"+familyKey(t.FullName(), t.Container()), path)
+			out.remember(key.surface, t.Framework, familyKey(t.FullName(), t.Container()), path)
 			if key.digest != "" {
 				out.content.add(key.digest, path)
 			}
@@ -193,7 +218,7 @@ func priorCandidates(old, current *snapshot, moves fileMoves, failed map[string]
 		}
 		for _, t := range tests {
 			name := caseName(t)
-			out.families.add(t.Lang+"\x00"+scopedKey(t, name), path)
+			out.remember(t.Lang, t.Framework, scopedKey(t, name), path)
 		}
 	}
 	return out, nil
@@ -269,7 +294,7 @@ func (p *priorEvidence) pair(old, current *snapshot, from, path string, tests []
 		}
 		seen[k] = t
 		family := scopedKey(t, caseName(t))
-		if k.open || fixed && !settled[registrationSite(t)] || families[family] || sources.families.other(t.Lang+"\x00"+family, from) {
+		if k.open || fixed && !settled[registrationSite(t)] || families[family] || sources.elsewhere(t, family, from) {
 			p.ambiguous[t] = true
 		}
 	}

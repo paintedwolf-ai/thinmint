@@ -381,6 +381,8 @@ func (repo *identityRepo) checkOrigin(path, change string) {
 
 func TestMoveUsesTheDeclaredSurface(t *testing.T) {
 	const body = "import { it, expect } from 'vitest';\nit('reads', () => { expect(true).toStrictEqual(true); });\n"
+	const edited = body + "// trailing comment\n"
+	jest := strings.Replace(body, "vitest", "@jest/globals", 1)
 	files := func(suffixes ...string) map[string]string {
 		m := map[string]string{}
 		for _, suffix := range suffixes {
@@ -395,6 +397,11 @@ func TestMoveUsesTheDeclaredSurface(t *testing.T) {
 	}{
 		{"alias", files("js"), files("mjs"), "mjs", "moved"},
 		{"different grammar", files("ts"), files("tsx"), "tsx", "ambiguous"},
+		{"edited across surfaces", files("ts"), map[string]string{"source.tsx": edited}, "tsx", "ambiguous"},
+		{"edited and displaced", files("ts"), map[string]string{"source.ts": "export const n = 1;", "source.tsx": edited}, "tsx", "ambiguous"},
+		{"edited copy", files("ts"), map[string]string{"source.ts": body, "source.tsx": edited}, "tsx", "added"},
+		{"different runner and surface", files("ts"), map[string]string{"source.tsx": jest}, "tsx", "added"},
+		{"different runner same surface", files("ts"), map[string]string{"source.mts": jest}, "mts", "ambiguous"},
 		{"replaced", files("ts"), map[string]string{"source.ts": "export const n = 1;", "source.tsx": body}, "tsx", "ambiguous"},
 		{"kept and edited", files("ts"), map[string]string{"source.ts": body + "export const n = 1;", "source.tsx": body}, "tsx", "added"},
 		{"different surface", files("js"), files("ts"), "ts", "ambiguous"},
