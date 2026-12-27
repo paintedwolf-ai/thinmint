@@ -69,7 +69,7 @@ func TestNestedParseSharesAllowance(t *testing.T) {
 			if tree != nil || !Refused(err) || !errors.As(err, &stop) || stop.Reason != ts.ParseStopIterationLimit {
 				t.Fatalf("nested stop gave tree=%t error=%v", tree != nil, err)
 			}
-			if _, err := c.read(c.source); !errors.Is(err, stop) {
+			if _, err := c.parse(c.source); !errors.Is(err, stop) {
 				t.Fatal("lost first refusal", err)
 			}
 

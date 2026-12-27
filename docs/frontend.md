@@ -1304,6 +1304,8 @@ are:
 - `unit` on a `tolerance` is `absolute`, `relative`, `places` or `ulps`. `default` is
   the documented value when the argument is left out.
 - `pattern: true` reads the operand as a pattern, as Rust's `matches!` does.
+  A Rust macro argument that is a literal can supply both readings directly.
+  An expression that could bind a name needs a separate pattern reading.
 - `refers: declaration` says that a text operand names a declaration.
 - `format: <codec>` says that the operand is a format text. The names inside it,
   as in `format!("{x}")`, are values the call reads. **A call that takes a format
