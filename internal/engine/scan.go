@@ -202,10 +202,10 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 	if workers == 0 {
 		workers = min(6, runtime.GOMAXPROCS(0))
 	}
-	var left, right map[fileKey]string
+	var moves fileMoves
 	var failed map[string]error
 	if old != nil {
-		left, right = uniquePaths(old), uniquePaths(current)
+		moves = matchFiles(old, current)
 		if old.failed != nil {
 			failed = old.failed()
 		}
@@ -220,7 +220,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		}
 		work = append(work, i)
 	}
-	others := sync.OnceValues(func() (*candidateSources, error) { return priorCandidates(old, current, left, right, failed) })
+	others := sync.OnceValues(func() (*candidateSources, error) { return priorCandidates(old, current, moves, failed) })
 	err := runFiles(work, workers, func(i int) error {
 		path := paths[i]
 		tests, err := current.lower(path)
@@ -231,13 +231,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		if part.guardedFile(path, func() {
 			var prior priorEvidence
 			if old != nil {
-				from := path
-				if old.files[path] != current.files[path] {
-					h := current.fileKey(path)
-					if candidate := left[h]; candidate != "" && right[h] == path && movedAway(candidate, left, current) {
-						from = candidate
-					}
-				}
+				from := moves.at(path).from
 				prior.tests, prior.uncertain, err = old.priorTests(from, failed)
 				if err != nil {
 					return

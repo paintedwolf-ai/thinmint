@@ -37,14 +37,44 @@ func uniquePaths(s *snapshot) map[fileKey]string {
 	return m
 }
 
-// movedAway reports whether the base file at path was deleted or took part in
-// an exact exchange of contents. A surviving edited source is a copy.
-func movedAway(path string, left map[fileKey]string, current *snapshot) bool {
-	if !current.tracked[path] {
-		return true
+// Transfers connect unique exact matches. Every path has at most one
+// predecessor and one successor, so components are chains or exchanges.
+type transfer struct{ from, to string }
+type fileMoves map[string]transfer
+
+func matchFiles(old, current *snapshot) fileMoves {
+	m := fileMoves{}
+	next := uniquePaths(current)
+	for key, from := range uniquePaths(old) {
+		to := next[key]
+		if from == "" || to == "" || from == to {
+			continue
+		}
+		m[from] = transfer{m[from].from, to}
+		m[to] = transfer{from, m[to].to}
 	}
-	source := left[current.fileKey(path)]
-	return source != "" && source != path
+	// A chain starting at a surviving edit describes copies. Keep its
+	// same-path comparisons. A deletion starts a move through the chain.
+	for path, edge := range m {
+		if edge.from != "" || !current.tracked[path] {
+			continue
+		}
+		for path != "" {
+			to := m[path].to
+			delete(m, path)
+			path = to
+		}
+	}
+	return m
+}
+
+// A path outside a transfer keeps its own comparison. Inside one, an
+// occupied destination cannot also account for its displaced base file.
+func (m fileMoves) at(path string) transfer {
+	if edge, ok := m[path]; ok {
+		return edge
+	}
+	return transfer{path, path}
 }
 
 func (s *snapshot) sourceLoss(path string) bool {
@@ -90,7 +120,7 @@ type candidateSources struct {
 // priorCandidates runs once, only when a test remains unpaired. Base
 // discovery includes files outside the selection. Consult those registrations
 // without lowering surviving files or retaining graphs from other workers.
-func priorCandidates(old, current *snapshot, left, right map[fileKey]string, failed map[string]error) (*candidateSources, error) {
+func priorCandidates(old, current *snapshot, moves fileMoves, failed map[string]error) (*candidateSources, error) {
 	out := &candidateSources{families: origins{}, content: origins{}, hidden: map[string]bool{}}
 	var removed []string
 	for path := range old.tracked {
@@ -98,17 +128,14 @@ func priorCandidates(old, current *snapshot, left, right map[fileKey]string, fai
 		if key.surface == "" {
 			continue
 		}
-		dest := path
-		if left[key] == path && right[key] != "" && movedAway(path, left, current) {
-			dest = right[key]
-		}
+		dest := moves.at(path).to
 		_, wasSource := old.files[path]
 		_, isSource := current.files[path]
 		// A retained nonregular entry is outside both source inventories.
 		if !wasSource && !isSource && current.tracked[path] {
 			continue
 		}
-		if current.files[dest] == "" && !isSource {
+		if dest == "" || current.files[dest] == "" && !isSource {
 			removed = append(removed, path)
 			continue
 		}
