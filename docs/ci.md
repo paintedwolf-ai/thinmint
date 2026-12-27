@@ -146,7 +146,9 @@ from the **base** revision so a pull request cannot silence its own findings.
 
 ## Acknowledgements
 
-Operators pass an explicit YAML or JSON file with `--acknowledged PATH`.
+Operators pass an explicit YAML or JSON file or directory with `--acknowledged PATH`.
+The current and base bundles each allow up to 128 modules, 1 MiB per file
+and 8 MiB total. Exceeding any limit stops the scan with exit 2 and no report.
 `thinmint` never discovers or loads configuration from the scanned checkout.
 
 ```yaml
