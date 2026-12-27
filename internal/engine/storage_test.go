@@ -28,7 +28,7 @@ func TestScanStorageAcrossRevisions(t *testing.T) {
 		{"add", "go.mod"},
 		{"-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "commit", "-qm", "base"},
 	} {
-		if _, err := git(args...); err != nil {
+		if _, err := git(args[0], args[1:]...); err != nil {
 			t.Fatal(err)
 		}
 	}
