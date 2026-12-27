@@ -9,7 +9,10 @@ Read `languages` first. Each language contains framework groups. For example, `l
 - `checks` includes [compile-time checks](frontend.md#evaluated), counted once per source site within a declaration. Only runtime checks can be linked to operations.
 - `unrecognized` counts non-skipped declarations with no recognized checks. These can be setup-only parents of subtests, unsupported assertion styles or genuinely unguarded tests.
 - `reasons` counts recorded causes. Several can overlap, and a reason can recur at distinct sites in one declaration. Query truncation and unpaired revision comparisons appear even for complete graphs. Inspect `run.warnings` for individual rule budgets and file-level problems. A file with parse loss warns with the number of declarations that contain the loss or read a binding from a lossy statement. Recovery can leave declarations after an unbalanced delimiter undiscovered, so the count can be zero.
+- `run.truncated` counts recorded limits. One test can contribute several, including a shortened proof that preserves its answer. Text and Markdown show the affected test count and first location for each limit. If thinmint stopped reading a test, review the remaining checks and subtests manually.
 - `run.unknowns` counts why rules could not decide. `unevaluated use of the observed result` means that a replacement value was found for T703 but another operation receives the result, or may receive it, and might reject the value. The matching warning names the line.
+
+[T625](domains.md) asks whether every modeled check could pass on empty input. Inspect the iterable and any checks in the callback before concluding that the test needs a cardinality check.
 
 [T626](../rules/origins.yaml) looks for two distinct calls inside a broad expected-failure check whose callees can fail in a compatible way. Two exits from one call do not qualify. An unresolved call can leave the result unknown. Inspect the arguments and branches to determine whether both failures are possible in this test. The analysis can identify a failure in a callee without proving that these arguments reach it.
 
