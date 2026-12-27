@@ -17,6 +17,11 @@ The unmodified upstream grammar.json and node-types.json files go into
 compressed test fixtures. They check the mappings independently of table
 generation and stay out of the executable.
 
+Release checks regenerate the tables and license files on Linux and compare
+them byte for byte. They compare the JSON fixtures after decompression
+because gzip output can vary by platform. Releases include the
+runtime and grammar licenses in `NOTICES`.
+
 After regeneration inspect the diff and run `go test ./internal/syntax/...`.
 A parser update can change recovery behavior even with unchanged grammar
 sources.

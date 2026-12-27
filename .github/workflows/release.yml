@@ -11,6 +11,7 @@ on:
       - 'go.sum'
       - 'internal/syntax/grammar.go'
       - 'internal/syntax/grammars/**'
+      - 'internal/syntax/testdata/**'
   # A manual run builds and verifies every platform without creating a release.
   workflow_dispatch:
 permissions:
@@ -61,6 +62,49 @@ jobs:
         run: |
           "$RUNNER_TEMP/out/$NAME" scan --format json > "$RUNNER_TEMP/out/$NAME.scan.json"
           test -z "$(git status --porcelain)"
+      - name: Collect notices for linked modules and grammar sources
+        shell: bash
+        run: |
+          export LC_ALL=C
+          go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' . |
+            sed '/^$/d' | sort -u > "$RUNNER_TEMP/modules"
+          {
+            echo "thinmint"
+            cat LICENSE
+            printf '\nGo\n'
+            cat "$(go env GOROOT)/LICENSE"
+            while read -r module version dir; do
+              printf '\n%s %s\n' "$module" "$version"
+              cat "$dir/LICENSE"
+              if [ -f "$dir/NOTICE" ]; then cat "$dir/NOTICE"; fi
+            done < "$RUNNER_TEMP/modules"
+            while read -r module version sum; do
+              printf '\n%s %s\n' "$module" "$version"
+              cat "internal/syntax/grammars/${module##*tree-sitter-}.LICENSE"
+            done < internal/syntax/grammars/sources
+          } > "$RUNNER_TEMP/out/$NAME.notices"
+      - name: Reproduce grammar tables and mapping fixtures
+        if: matrix.goos == 'linux' && matrix.goarch == 'amd64'
+        shell: bash
+        run: |
+          shopt -s failglob
+          fresh="$RUNNER_TEMP/rebuilt"
+          mkdir -p "$fresh/internal/syntax/grammars"
+          cp go.mod go.sum "$fresh"
+          cp internal/syntax/grammars/{generate.sh,sources} "$fresh/internal/syntax/grammars/"
+          (cd "$fresh/internal/syntax/grammars" && sh generate.sh)
+          inventory() {
+            (cd "$1" && printf '%s\n' internal/syntax/grammars/*.{bin,LICENSE} internal/syntax/testdata/*/*.json.gz)
+          }
+          diff -u <(inventory .) <(inventory "$fresh")
+          for file in internal/syntax/grammars/*.{bin,LICENSE}; do
+            cmp "$file" "$fresh/$file"
+          done
+          # gzip implementations can encode the same JSON differently.
+          for file in internal/syntax/testdata/*/*.json.gz; do
+            gzip -dc "$fresh/$file" > "$RUNNER_TEMP/fixture"
+            gzip -dc "$file" | cmp - "$RUNNER_TEMP/fixture"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.NAME }}
@@ -84,7 +128,9 @@ jobs:
           # Every platform must report the same revision, catalog, parser and grammars and the same self-scan.
           test "$(sha256sum *.version | cut -d' ' -f1 | sort -u | wc -l)" = 1
           test "$(sha256sum *.scan.json | cut -d' ' -f1 | sort -u | wc -l)" = 1
-          sha256sum $(ls thinmint-* | grep -v '\.') > SHA256SUMS
+          test "$(sha256sum *.notices | cut -d' ' -f1 | sort -u | wc -l)" = 1
+          cp thinmint-linux-amd64.notices NOTICES
+          sha256sum NOTICES $(ls thinmint-* | grep -v '\.') > SHA256SUMS
           sha256sum *.version *.scan.json
           cat SHA256SUMS thinmint-linux-amd64.version
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -93,6 +139,7 @@ jobs:
           path: |
             dist/thinmint-*-*64
             dist/SHA256SUMS
+            dist/NOTICES
           if-no-files-found: error
   release:
     needs: verify
@@ -114,4 +161,4 @@ jobs:
           sha256sum -c SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
             --title "$GITHUB_REF_NAME" --notes "Verify downloads with sha256sum -c SHA256SUMS." \
-            thinmint-*-*64 SHA256SUMS
+            thinmint-*-*64 SHA256SUMS NOTICES
