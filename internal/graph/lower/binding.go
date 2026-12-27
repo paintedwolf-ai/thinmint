@@ -242,9 +242,7 @@ func (b binder) bind(t syntax.Node, v *graph.Value) {
 	case syntax.Opaque, syntax.Loss:
 		b.opaque(t)
 	default:
-		// A parsed expression need not be a valid place to store a value.
-		b.unread(t, "assignment to an expression without a modeled storage location")
-		b.now = b.now.uncertainContinuation()
+		b.unread(t, "binding without a modeled storage location")
 	}
 }
 
