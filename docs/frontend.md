@@ -1264,7 +1264,7 @@ the checks after it, until a step with `joins` or one with a subject of its own.
 | Use | Meaning |
 |---|---|
 | `value` | The subject's value is compared. This is the default. |
-| `must_fail` | It is run and must fail. An operand can limit how. Negating this check rejects a matching failure and permits normal completion or an unrelated failure. `accepts_type: exact` takes no subtype of the failure. |
+| `must_fail` | It is run and must fail. An operand or a snapshot can limit how. External snapshots still constrain the failure without the analyzer reading snapshot files. Negating this check rejects a matching failure and permits normal completion or an unrelated failure. `accepts_type: exact` takes no subtype of the failure. |
 | `must_not_fail` | It is run and any failure fails the check. |
 | `must_end` | It is run and must end the process. |
 | `must_have` | It is run and must have the named effect: `output`, `symbol`, `change`, `time`, `result` or `warning`. |
