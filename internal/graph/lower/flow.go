@@ -607,26 +607,29 @@ func (w *merging) settle(paths []path) []path {
 	at := map[apart]int{}
 	after := numbers{}
 	out := paths[:0]
+	var keys []apart
 next:
-	for _, p := range paths {
-		var keys []apart
+	for j, p := range paths {
+		keys = keys[:0]
 		rest := 0
 		for c := p.known; c != end; c = c.before {
 			w.cost.Work++
-			if c.is != nil || c.join() {
-				rest = after.of(rest, c)
-				continue
-			}
-			k := apart{w.likeness(p, c.before.id()), c.of, rest}
-			rest = after.of(rest, c)
-			if i, ok := at[k]; ok {
-				if o := out[i].choiceOf(c.of); o != nil && o.truth != c.truth {
-					out[i].known = w.without(out[i].known, o)
-					out[i].last, out[i].turned, out[i].mayCatch, out[i].visited = out[i].last.or(p.last), out[i].turned.or(p.turned), out[i].mayCatch || p.mayCatch, out[i].visited || p.visited
-					continue next
+			if c.is == nil && !c.join() {
+				k := apart{w.likeness(p, c.before.id()), c.of, rest}
+				if i, ok := at[k]; ok {
+					if o := out[i].choiceOf(c.of); o != nil && o.truth != c.truth {
+						out[i].known = w.without(out[i].known, o)
+						out[i].last, out[i].turned, out[i].mayCatch, out[i].visited = out[i].last.or(p.last), out[i].turned.or(p.turned), out[i].mayCatch || p.mayCatch, out[i].visited || p.visited
+						continue next
+					}
+				}
+				if j+1 < len(paths) {
+					keys = append(keys, k)
 				}
 			}
-			keys = append(keys, k)
+			if c.before != end {
+				rest = after.of(rest, c)
+			}
 		}
 		for _, k := range keys {
 			at[k] = len(out)
