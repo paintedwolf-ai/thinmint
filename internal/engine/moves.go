@@ -46,10 +46,6 @@ func movedAway(path string, left map[fileKey]string, current *snapshot) bool {
 	return source != "" && source != path
 }
 
-func (s *snapshot) sourceLoss(path string) bool {
-	return s.bad[path] || s.index != nil && s.index.Losses(path) > 0
-}
-
 // priorTests returns the base declarations and whether others may be
 // hidden. Discovery failures are frozen before workers start. A parent that
 // fails during lowering can also hide its nested tests.
