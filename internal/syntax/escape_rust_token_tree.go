@@ -40,7 +40,8 @@ var (
 	rustTypeField      = rustNames.field("type")
 
 	// An expression of these kinds can also be a pattern.
-	rustPatternLike = rustNames.all("identifier scoped_identifier call_expression struct_expression tuple_expression array_expression reference_expression range_expression unary_expression parenthesized_expression unit_expression string_literal raw_string_literal char_literal integer_literal float_literal boolean_literal")
+	rustLiterals    = rustNames.all("string_literal raw_string_literal char_literal integer_literal float_literal boolean_literal")
+	rustPatternLike = rustNames.all("identifier scoped_identifier call_expression struct_expression tuple_expression array_expression reference_expression range_expression unary_expression parenthesized_expression unit_expression")
 )
 
 // rustTokenTree reads tokens that the grammar leaves unparsed: the arguments of
@@ -200,7 +201,12 @@ func (c *converter) rustArgument(n *node) []*Draft {
 	if label != "" {
 		a.Attrs = map[Attr]string{AttrLabel: label}
 	}
-	if patternLike(n) {
+	if n.is(rustLiterals...) && got[0].Kind == Literal && len(got[0].Parts) == 0 {
+		// A match arm wraps the same literal as a value pattern. Each
+		// reading needs its own span when move shifts the arguments.
+		leaf := *got[0]
+		a.put(PartPattern, wrap([]*Draft{&leaf}, Pattern))
+	} else if patternLike(n) {
 		if p, test := c.rustPattern(int(n.StartByte()), int(n.EndByte())); p != nil {
 			a.put(PartPattern, []*Draft{p})
 			a.put(PartTest, test)
@@ -213,7 +219,7 @@ func (c *converter) rustArgument(n *node) []*Draft {
 // macro inside would be read twice at every depth.
 func patternLike(n *node) bool {
 	switch {
-	case n.is(rustPatternLike...):
+	case n.is(rustPatternLike...), n.is(rustLiterals...):
 	case n.is(rustBinaryExpression):
 		if !n.ChildByFieldName(rustOperatorField).is(rustBar) {
 			return false
