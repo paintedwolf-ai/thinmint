@@ -620,6 +620,12 @@ unknown. It keeps the elements that cannot have changed, and how many there are
 if only something inside an element did. A structure or collection that the
 language copies changes only in what it leads to when it is given to a call.
 
+A bare key can label a field or read a value. For a named or elided Go
+literal the resolver follows the underlying type, including the enclosing
+element type. If both meanings remain possible, the key is unknown and may
+read the local binding. A sequence resumes implicit numbering only from a
+known index whose successor fits.
+
 **A part without a value is an unknown in its place,** such as the result of a
 call that returns nothing as an element or an operand. It is never left out.
 

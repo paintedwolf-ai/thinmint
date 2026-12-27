@@ -1,10 +1,43 @@
 package resolve
 
 import (
+	"iter"
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
+
+// FieldKey reports whether the entry names a field and whether that is known.
+// A computed key is always evaluated. An omitted form needs the resolver's
+// answer for the named or inherited type.
+func FieldKey(entry syntax.Node, identity func(syntax.Node) Identity) (field, known bool) {
+	if !entry.HasKeyName() {
+		return false, true
+	}
+	if form := entry.Parent().Attr(syntax.AttrForm); form != "" {
+		return form == "record", true
+	}
+	id := identity(entry.One(syntax.PartKey))
+	if id.Outcome == Unknown && id.Binding == (Binding{}) {
+		return false, false
+	}
+	return id.flags&flagFieldKey != 0, true
+}
+
+// PossibleKeyReads yields local bindings a bare key may read instead of
+// naming a field. The key itself has no definite binding.
+func (id Identity) PossibleKeyReads(identity func(syntax.Node) Identity) iter.Seq[Binding] {
+	return func(yield func(Binding) bool) {
+		if id.flags&flagFieldKey == 0 || id.Outcome != Unknown {
+			return
+		}
+		for _, candidate := range id.Candidates {
+			if b := identity(candidate).Binding; b != (Binding{}) && !yield(b) {
+				return
+			}
+		}
+	}
+}
 
 // key resolves the name of a field in front of a value, as in C{limit: 1}. It
 // is false for a key that is an expression, as in a map.
@@ -19,7 +52,7 @@ func (q *naming) key(f *file, n syntax.Node) (Identity, bool) {
 		// Without either an explicit form or an inherited type, this could
 		// be a field label even when a local value has the same name.
 		if collection.Attr(syntax.AttrForm) == "" {
-			return unknown("a collection key can be a field or a value"), true
+			return q.possibleKey(f, n, Identity{}), true
 		}
 		return Identity{}, false
 	}
@@ -37,17 +70,29 @@ func (q *naming) key(f *file, n syntax.Node) (Identity, bool) {
 	of := q.identity(t)
 	switch {
 	case of.Outcome == External:
-		// Its type can be a record or a map. A name that means nothing else has to be a field.
-		if _, ok := q.lookup(asking{file: f, name: n.Name(), at: n, role: valueSpace}); ok {
-			return unknown("a key of a type outside the tree can be a field or a value"), true
-		}
-		return of.member(n.Name()), true
+		return q.possibleKey(f, n, of), true
 	case of.Outcome == Unknown || of.Decl.Kind() != syntax.Class:
-		return unknown("the type of the collection is not known"), true
+		return q.possibleKey(f, n, Identity{}), true
 	}
 	ds := q.kinship.own(q.partsOf(of.Decl), n.Name(), valueSpace, f)
 	if ds = slices.DeleteFunc(ds, func(d *decl) bool { return d.kind != field }); len(ds) != 1 {
 		return unknown(absent), true
 	}
 	return q.declared(q.fileOf(ds[0].node), ds[0]), true
+}
+
+// A bare key of an external type has to name a field if it has no other
+// meaning. Otherwise preserve the possible read, including through aliases.
+func (q *naming) possibleKey(f *file, n syntax.Node, of Identity) Identity {
+	local, ok := q.lookup(asking{file: f, name: n.Name(), at: n, role: valueSpace})
+	if !ok && of.Outcome == External {
+		return of.member(n.Name())
+	}
+	possible := local.Candidates
+	if ds := q.declarations(local.Binding); len(ds) != 0 {
+		possible = []syntax.Node{ds[0].node}
+	} else if local.Decl.Valid() {
+		possible = []syntax.Node{local.Decl}
+	}
+	return unknown("a collection key can be a field or a value", possible...)
 }

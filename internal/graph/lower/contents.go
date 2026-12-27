@@ -51,6 +51,20 @@ func (w *knowledge) slotKey(form, value string) string {
 	return "[" + form + " " + value + "]"
 }
 
+// An ambiguous key may read a local value without proving that it does.
+func (w *scope) uncertainKey(key syntax.Node) *graph.Value {
+	v := w.made(key, "id")
+	v.Unknown = true
+	reach := []*graph.Value{v}
+	for binding := range w.names.Identity(key).PossibleKeyReads(w.names.Identity) {
+		if s := w.liveSlotOf(binding); s != nil {
+			reach = append(reach, w.now.env.get(s))
+		}
+	}
+	w.tell(unknown{reason: "a collection key can be a field or a value", at: key, extent: graph.VariableExtent, reach: reach})
+	return v
+}
+
 // parts lists what a literal collection holds, and whether the source writes the
 // keys.
 func (w *knowledge) parts(v *graph.Value) (out []part, keyed bool) {
@@ -61,7 +75,7 @@ func (w *knowledge) parts(v *graph.Value) (out []part, keyed bool) {
 		case a.Kind == spreadKind:
 			placed = false
 		case a.Kind == pairKind:
-			keyed = true
+			keyed, placed = true, false
 			p.value = a.Args[len(a.Args)-1]
 			if len(a.Args) == 1 {
 				p.key, p.known = a.Name, true
@@ -69,15 +83,18 @@ func (w *knowledge) parts(v *graph.Value) (out []part, keyed bool) {
 			}
 			l := w.about[a.Args[0]].literal
 			if p.key, p.known = w.itemKey(l); !p.known {
-				placed = false
 				break
 			}
-			if n, err := strconv.Atoi(l.Value); err == nil && l.Form == "number" {
+			if n, err := strconv.Atoi(l.Value); err == nil && l.Form == "number" && n >= 0 && n < math.MaxInt {
 				at, placed = n+1, true
 			}
 		case placed:
 			p.key, p.known = w.slotKey("number", strconv.Itoa(at)), true
-			at++
+			if at == math.MaxInt {
+				placed = false
+			} else {
+				at++
+			}
 		}
 		out = append(out, p)
 	}
