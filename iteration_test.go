@@ -476,3 +476,58 @@ func TestEach(t *testing.T) {
 		t.Fatalf("T309 on %v", got)
 	}
 }
+
+func TestSubstringLoopAnswers(t *testing.T) {
+	files := map[string]string{
+		"prod.py": "def sign(x) -> str:\n    return '-' if x < 0 else '+'",
+		"test_sign.py": `from prod import sign
+
+def test_sign():
+    for x in [-1, 1]:
+        assert sign(x) in "+-"
+
+def test_required():
+    for x in [-1, 1]:
+        mark = sign(x)
+        assert mark in "+-"
+        assert mark != "+-"
+
+def test_negated():
+    for x in [-1, 1]:
+        assert sign(x) not in "abc"
+`,
+		"sign.go": "package demo\nfunc sign(x int) string { if x < 0 { return \"-\" }; return \"+\" }",
+		"sign_test.go": `package demo
+import ("testing"; "github.com/stretchr/testify/assert")
+
+func TestSign(t *testing.T) {
+    for _, x := range []int{-1,1} { assert.Contains(t, "+-", sign(x)) }
+}
+func TestRequired(t *testing.T) {
+    for _, x := range []int{-1,1} {
+        mark := sign(x)
+        assert.Contains(t, "+-", mark)
+        assert.NotEqual(t, "+-", mark)
+    }
+}
+func TestNegated(t *testing.T) {
+    for _, x := range []int{-1,1} { assert.NotContains(t, "abc", sign(x)) }
+}
+`,
+	}
+	r := scanTempFiles(t, files, "T309")
+	if r.Run.Tests != 6 || len(r.Groups) != 2 {
+		t.Fatalf("got %d tests and %d groups", r.Run.Tests, len(r.Groups))
+	}
+	want := map[string]bool{"TestSign": true, "test_sign": true}
+	for _, g := range r.Groups {
+		if !want[g.Test] || len(g.Findings) != 1 {
+			t.Fatalf("unexpected findings for %s", g.Test)
+		}
+		w := g.Findings[0].Witness
+		if w == nil || w.Type != "text" || !w.Validated || w.Value != "+-" {
+			t.Errorf("%s: unexpected substring witness %+v", g.Test, w)
+		}
+		delete(want, g.Test)
+	}
+}
