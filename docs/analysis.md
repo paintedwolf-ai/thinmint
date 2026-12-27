@@ -7,6 +7,20 @@
 3. [The compiler](../internal/query) reads YAML and JSON modules into one typed plan. It resolves named predicate calls and validates selectors against the [registry](../internal/engine/registry.go). The generic evaluator uses three truth values and bounded quantification.
 4. [The analysis engine](../internal/engine) supplies facts about the test graph and revision pairs. A positive proof can provide source spans, a feasible path or a replayed alternative result. Reports group evidence by declaration. Order is independent of worker scheduling.
 
+## Indexing limits
+
+A scan can request up to 512 MiB for final syntax records, edges and attributes,
+source strings and support file copies. This is cumulative across the working tree,
+the base revision and any probes needed to classify selected paths. Reusing a tree
+or support file adds no charge. A file used as both source and configuration
+needs two copies. A separate 128 MiB per-file limit covers parser copy arrays
+and final syntax arrays, including repeated reads within the parser.
+
+Exceeding either allowance stops the scan with exit 2 before it writes a report.
+These allowances cover specific allocation requests. Peak process memory also
+depends on native parsing, temporary structures, interned text, comments,
+parse losses, resolver answers, evaluation and output.
+
 ## Supported surfaces
 
 <!-- BEGIN GENERATED: thinmint languages --format markdown -->
