@@ -285,6 +285,7 @@ fn confirm() {
 			plan.Rules[i].Examples = []query.Example{
 				{Name: "size only", Surface: "rs", Expect: "match", Files: source(size), WitnessType: "observation_trace"},
 				{Name: "also checked", Surface: "rs", Expect: "clear", Files: source(size + exact)},
+				{Name: "opaque check", Surface: "rs", Expect: "unknown", Files: source(size + "use vendor::inspect; inspect(v);")},
 			}
 		case "T654":
 			plan.Rules[i].Examples = []query.Example{
@@ -297,7 +298,7 @@ fn confirm() {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Total != 4 || len(rep.Failures) != 0 {
+	if rep.Total != 5 || len(rep.Failures) != 0 {
 		t.Fatalf("tested %d examples, failures %+v", rep.Total, rep.Failures)
 	}
 }
