@@ -90,7 +90,7 @@ func (a *arena) lostObservations(c *change) ([]*node, bool) {
 	}
 	want := otherOperand(check, old)
 	if check.Kind != "equal" {
-		if check.Kind != "identity" || check.Variant != "same_value" {
+		if !sameValue(check) {
 			return nil, false
 		}
 		// A primitive string fixes content. Reference identity does not.

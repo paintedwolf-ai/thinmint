@@ -122,3 +122,43 @@ def test_real():
 		}
 	}
 }
+
+func TestSameValueOracleRevisions(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			files := func(before bool) map[string]string {
+				body := `import { bump, next, fresh } from "./lib"
+`
+				for _, tc := range []struct{ name, call, reference string }{
+					{"self", "bump(1)", "x"}, {"alias", "bump(1)", "y"},
+					{"repeat", "bump(1)", "bump(1)"}, {"changed", "bump(3)", "x"},
+					{"state", "next(1)", "x"}, {"fresh", "fresh(1)", "fresh(1)"}, {"open", "load(1)", "x"},
+				} {
+					if before {
+						if tc.name == "changed" {
+							tc.call = "bump(1)"
+						}
+						tc.reference = "2"
+					}
+					body += "test('" + tc.name + "',()=>{const x=" + tc.call + ";const y=x;expect(x).toBe(" + tc.reference + ")})\n"
+				}
+				return map[string]string{
+					"lib." + ext: `let i=1
+export function next(n){return n+i++}
+export function bump(n){return n+1}
+export function fresh(n){return {n}}`,
+					"sample.test." + ext: body,
+				}
+			}
+			r := scanRevisions(t, files(true), files(false), "T651")
+			if r.Run.Tests != 7 || r.Run.Checks != 7 {
+				t.Fatalf("%d tests, %d checks", r.Run.Tests, r.Run.Checks)
+			}
+			for _, name := range []string{"self", "alias", "repeat", "changed", "state", "fresh", "open"} {
+				if hasRuleForTest(*r, "T651", name) != (name == "self" || name == "alias") {
+					t.Errorf("%s: wrong independence judgment", name)
+				}
+			}
+		})
+	}
+}
