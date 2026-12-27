@@ -17,11 +17,11 @@ import (
 
 // ChangeSet describes what a change touched relative to a git base commit.
 type ChangeSet struct {
-	Base    string           `json:"base"`
-	Lines   map[string][]int `json:"lines,omitempty"`
-	Added   []string         `json:"added,omitempty"`
-	Removed []string         `json:"removed,omitempty"`
-	Inspect []string         `json:"inspect,omitempty"`
+	Base    string
+	Lines   map[string][]int
+	Added   []string
+	Removed []string
+	Inspect []string
 }
 
 // TouchesFile reports whether the change edited, added, or explicitly inspects file.
@@ -71,35 +71,6 @@ func (c *ChangeSet) TouchesDirectory(dir string) bool {
 	}
 	for _, file := range c.Removed {
 		if path.Dir(file) == dir {
-			return true
-		}
-	}
-	return false
-}
-
-// TouchesAny reports whether any path in paths or under any directory in paths
-// was edited, added, removed, or inspected.
-func (c *ChangeSet) TouchesAny(paths []string) bool {
-	if c == nil {
-		return false
-	}
-	for _, p := range paths {
-		for file := range c.Lines {
-			if pathWithin(file, p) {
-				return true
-			}
-		}
-		for _, file := range c.Added {
-			if pathWithin(file, p) {
-				return true
-			}
-		}
-		for _, file := range c.Removed {
-			if pathWithin(file, p) {
-				return true
-			}
-		}
-		if matchesInspect(c.Inspect, p) {
 			return true
 		}
 	}

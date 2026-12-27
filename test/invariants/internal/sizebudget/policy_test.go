@@ -216,7 +216,7 @@ func TestFailureReportNamesTheRemedy(t *testing.T) {
 		Name:       "sample",
 		PolicyPath: "policy.yaml",
 		Categories: map[string]Category{
-			"files": {Unit: "lines", Measures: "lines per file", Remedy: "split by responsibility"},
+			"files": {Unit: "lines", Remedy: "split by responsibility"},
 		},
 	}
 	policy := Policy{
@@ -257,7 +257,6 @@ func TestChangeSetNamesWhatAChangeTouched(t *testing.T) {
 		"directory gained a file":  change.TouchesDirectory("web"),
 		"directory lost a file":    change.TouchesDirectory("old"),
 		"inspected directory tree": change.TouchesDirectory("deep/er"),
-		"source directory edited":  change.TouchesAny([]string{"pkg"}),
 	} {
 		if !got {
 			t.Errorf("%s: not touched", name)
@@ -267,7 +266,7 @@ func TestChangeSetNamesWhatAChangeTouched(t *testing.T) {
 		"unedited file":                change.TouchesFile("pkg/b.go"),
 		"edited file, other lines":     change.TouchesLines("pkg/a.go", 12, 40),
 		"directory with edits only":    change.TouchesDirectory("pkg"),
-		"sibling with a shared prefix": change.TouchesAny([]string{"pk"}),
+		"sibling with a shared prefix": change.TouchesDirectory("deeper"),
 	} {
 		if got {
 			t.Errorf("%s: touched", name)
