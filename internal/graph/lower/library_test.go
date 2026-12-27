@@ -57,20 +57,40 @@ func TestUnguardedTestHelper(t *testing.T) {
 }
 
 func TestLibraryBodyAndTestHelper(t *testing.T) {
-	g := rustLibraryTest(t, `mod math;
- #[test] fn verifies(){ let result = math::scale(2); assert_eq!(result,4); }`,
-		`#[path="../src/math.rs"] mod utils;`,
-		`pub fn scale(n: i32) -> i32 {
+	const root = `mod math;
+ #[test] fn verifies(){ let result = math::scale(2); assert_eq!(result,4); }`
+	const body = `pub fn scale(n: i32) -> i32 {
  debug_assert!(n > 0);
  #[cfg(test)] witness(n);
  n * 2
  }
- #[cfg(test)] fn witness(n:i32){assert_ne!(n,0);}`)
-	if len(g.Checks) != 2 || g.Checks[0].Line != 6 || g.Checks[1].Span.Path != "src/lib.rs" {
-		t.Fatalf("expected witness and caller, got %v", g.Checks)
-	}
-	if !slices.ContainsFunc(g.Unknowns, func(u *graph.Unknown) bool { return u.MayCheck && u.Site.Path == "src/math.rs" && u.Site.Line == 2 }) {
-		t.Errorf("missing guard uncertainty in entered body: %v", g.Unknowns)
+ #[cfg(test)] fn witness(n:i32){assert_ne!(n,0);}
+ `
+	for _, c := range []struct {
+		name, extra, attribute string
+		uncertain              bool
+	}{
+		{"ordinary library", "", "", false},
+		{"possible sibling test", "", "#[custom]", true},
+		{"two targets", `#[path="../src/math.rs"] mod utils;`, "", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			g := rustLibraryTest(t, root, c.extra, body+c.attribute+" fn sibling() {}")
+			if len(g.Checks) != 2 || g.Checks[0].Path != "src/math.rs" || g.Checks[0].Line != 6 || g.Checks[1].Path != "src/lib.rs" || g.Checks[1].Line != 2 {
+				t.Fatalf("expected witness and caller, got %v", g.Checks)
+			}
+			if !slices.ContainsFunc(g.Operations, func(op *graph.Operation) bool {
+				return op.Path == "src/lib.rs" && op.Line == 2 && op.Target != "" && op.Production != c.uncertain && op.MayBeProduction == c.uncertain
+			}) {
+				t.Errorf("expected resolved scale call with production uncertainty %v", c.uncertain)
+			}
+			gap := slices.ContainsFunc(g.Unknowns, func(u *graph.Unknown) bool {
+				return u.MayCheck && u.Site.Path == "src/math.rs" && u.Site.Line == 2
+			})
+			if gap != c.uncertain {
+				t.Errorf("guard uncertainty %v, want %v", gap, c.uncertain)
+			}
+		})
 	}
 }
 
