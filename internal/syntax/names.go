@@ -166,6 +166,7 @@ const (
 	IsClosed       Flag = "closed"
 	IsErased       Flag = "erased"
 	IsInclusive    Flag = "inclusive"
+	IsParamsOnly   Flag = "parameters_only"
 	IsOwnSelf      Flag = "own_self"
 	IsReexport     Flag = "reexport"
 	IsRemoves      Flag = "removes"
