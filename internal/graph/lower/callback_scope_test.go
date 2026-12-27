@@ -11,6 +11,52 @@ func onPath(test *graph.Test, c *graph.Check) bool {
 	return slices.ContainsFunc(test.Paths, func(p *graph.Path) bool { return slices.Contains(p.Checks, c) })
 }
 
+func TestChildContinuation(t *testing.T) {
+	for _, tc := range []struct {
+		body    string
+		resumes bool
+	}{
+		{"os.Exit(1)", false},
+		{"os.Exit(0)", false},
+		{"os.Exit(len(os.Args))", false},
+		{"if enabled {os.Exit(1)}", false},
+		{"if enabled {t.Fatal()}", true},
+		{"t.Fatal()", true},
+		{"os := quiet{}; os.Exit(1)", true},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			tests := lowerSource(t, map[string]string{"case_test.go": `package sample
+import ("testing"; "os")
+type quiet struct{}
+func (quiet) Exit(int) {}
+func TestTop(t *testing.T){
+ enabled := os.Getenv("enabled") != ""
+ if testing.Verbose(){t.Error("before")}
+ t.Run("child",func(t *testing.T){ ` + tc.body + ` })
+ if enabled {
+    if testing.Short(){t.Error("later")}
+ }
+}`})
+			if len(tests) != 2 {
+				t.Fatalf("got %d tests", len(tests))
+			}
+			parent := tests[0]
+			if parent.Name != "TestTop" {
+				parent = tests[1]
+			}
+			if len(parent.Checks) != 2 {
+				t.Fatalf("got %d parent checks", len(parent.Checks))
+			}
+			if on, known := parent.OnModeledPath(parent.Checks[0]); !known || !on {
+				t.Error("lost the check before registration")
+			}
+			if on, known := parent.OnModeledPath(parent.Checks[1]); known != tc.resumes || on != tc.resumes {
+				t.Errorf("later check: on=%v known=%v", on, known)
+			}
+		})
+	}
+}
+
 func TestCallbackCheckReach(t *testing.T) {
 	for _, tc := range []struct {
 		name, file, src, owner string

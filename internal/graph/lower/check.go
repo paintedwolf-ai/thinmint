@@ -307,7 +307,7 @@ func (w *state) assertion(arm syntax.Node, guard *graph.Value, from int, recorde
 			}
 			transferred = true
 		default:
-			if l.by != byFailure && (l.by != byThrow || w.watched > 0) {
+			if l.kind() != byFailure && (l.by != byThrow || w.watched > 0) {
 				return nil
 			}
 			ended = true
@@ -324,7 +324,7 @@ func (w *state) assertion(arm syntax.Node, guard *graph.Value, from int, recorde
 		return nil // conditional rethrow of caught failure is an exit path, not a check
 	}
 	// A recorded failure followed by a transfer still reaches its target.
-	discard := !transferred && w.watched == 0
+	discard := !transferred && w.watched == 0 && !(w.inChild && slices.ContainsFunc(w.out[from:], interruptsParent))
 	of, held := w.verdict(guard)
 	if of != nil && len(of.checks) > 0 && !held {
 		// The check has failed on every path that comes here.

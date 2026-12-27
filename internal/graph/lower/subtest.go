@@ -15,6 +15,7 @@ import (
 // they share variables and run in order, and each has facts of its own.
 type family struct {
 	current *lifecycle.Test
+	inChild bool // even when a helper starts a child without a separate registration
 	started registrations
 	ran     map[*lifecycle.Test][]*graph.Test
 	members []*graph.Test        // in the order in which they ended
@@ -65,8 +66,13 @@ func (c call) via(calls []syntax.Node) bool {
 	return len(calls) == 0
 }
 
-// subtest runs a test that this one starts and waits for. It can fail this one
-// but not stop it.
+// A child can fail locally. Process termination or an escaping panic can
+// also prevent the caller from resuming. Implicit throws are speculative.
+func interruptsParent(l leaving) bool {
+	return l.by == byEnd || l.by != bySkip && l.thrown() && l.exit.Certain
+}
+
+// subtest runs a test that this one starts and waits for.
 func (c call) subtest() bool {
 	row, body, ok := c.registration()
 	if !ok || row.Registers != "test" {
@@ -77,10 +83,19 @@ func (c call) subtest() bool {
 		return false
 	}
 	fn.called = true
-	c.operation().Origin.Total = true
+	op := c.operation().Origin
+	op.Total = true
+	outer := c.inChild
+	c.inChild = true
+	defer func() {
+		c.inChild = outer
+		if !op.Total {
+			c.unknown(unknown{reason: "a subtest may stop its caller", at: c.at, call: op, extent: graph.CallExtent, jumps: true})
+		}
+	}()
 	t := c.child(fn.node.One(syntax.PartBody))
 	if t == nil {
-		c.part(row, fn)
+		op.Total = c.part(row, fn)
 		return true
 	}
 	// Reading the checks of an uninvoked closure does not start a test.
@@ -98,7 +113,9 @@ func (c call) subtest() bool {
 	start, ended := c.now, []flow(nil)
 	for i, r := range rows {
 		one := subtest{call: c, Test: t, row: r, index: i, fn: fn}
-		ended = append(ended, flow{[]path{{}}, one.run(row, start)})
+		env, returns := one.run(row, start)
+		op.Total = op.Total && returns
+		ended = append(ended, flow{[]path{{}}, env})
 	}
 	c.now = flow{paths, c.join(base, ended...).env}
 	return true
@@ -106,7 +123,7 @@ func (c call) subtest() bool {
 
 // part runs a subtest that a helper starts. It has no name of its own, and its
 // checks are those of the test that calls the helper.
-func (c call) part(row *frameworks.LifecycleRow, fn *closure) {
+func (c call) part(row *frameworks.LifecycleRow, fn *closure) bool {
 	base := c.fork()
 	out := c.exits(func() { call{walker: c.walker, at: c.at, arguments: []argument{{value: c.handle(row)}}}.enter(fn) })
 	ended := []flow{c.now}
@@ -128,6 +145,7 @@ func (c call) part(row *frameworks.LifecycleRow, fn *closure) {
 	if !c.now.live() {
 		c.now = c.join(base, ended...)
 	}
+	return !slices.ContainsFunc(out, interruptsParent)
 }
 
 func (c call) handle(row *frameworks.LifecycleRow) *graph.Value {
@@ -147,8 +165,8 @@ type subtest struct {
 	fn    *closure
 }
 
-// run gives the test its facts and returns what the variables hold after it.
-func (s subtest) run(row *frameworks.LifecycleRow, start flow) *env {
+// run returns the variables and whether the caller can rely on resumption.
+func (s subtest) run(row *frameworks.LifecycleRow, start flow) (*env, bool) {
 	w := s.walker
 	outer, test, hooked := w.state, w.test, w.hooked
 	block := s.fn.node.One(syntax.PartBody)
@@ -199,6 +217,11 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) *env {
 	}
 	finishCallGaps(w, s.Test)
 	closing{w}.closes(block)
+	// A returning child path may contradict the parent path, since the
+	// child started with only the facts common to all parent paths.
+	returns := !slices.ContainsFunc(w.out, interruptsParent) && !slices.ContainsFunc(w.test.Unknowns, func(u *graph.Unknown) bool {
+		return u.Call != nil && u.Jumps
+	})
 	after := w.now
 	if !after.live() {
 		after = w.stopped(base)
@@ -215,7 +238,7 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) *env {
 	for _, reason := range slices.Sorted(maps.Keys(reached)) {
 		w.limit(reason)
 	}
-	return after.env
+	return after.env, returns
 }
 
 // stopped is what holds after a test that never reaches its end: what a skip

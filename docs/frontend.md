@@ -1851,10 +1851,14 @@ intermediate program between the tree and the facts.
   row, then for a definite callee. A call with none of these is an external or
   unknown operation.
 - A subtest is a test of its own. What it captures from its parent is shared, so
-  a check on a shared value in either one counts for that value.
+  a check on a shared value in either one counts for that value. An ordinary
+  child failure can return control to its parent. A possible process exit or
+  escaping panic leaves continuation after that registration uncertain. The
+  child sees only facts shared by the incoming paths, so one returning child
+  path cannot establish that a particular parent path resumes.
 - A branch that only fails the test, such as `if got != want { t.Fatal() }`, is
-  also a check of the condition that avoids it. This holds for any failure row
-  or uncaught throw.
+  also a check of the condition that avoids it. A process exit in production
+  code does not turn the production guard into a test assertion.
 - The lowering asks for a node part, a rule, an identity or a row. It has no
   switch on a surface, a framework or a name.
 
