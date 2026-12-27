@@ -5,6 +5,8 @@ import (
 	"math"
 	"testing"
 
+	ts "github.com/odvcencio/gotreesitter"
+
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
 
@@ -22,7 +24,7 @@ func TestArrayReservations(t *testing.T) {
 		{0, 1, false}, {19, 2, false}, {20, 2, true}, {21, 2, true}, {20, ^uint(0), false}, {^uintptr(0), math.MaxInt32 + 1, false},
 	} {
 		b := parseBudget{bytes: tc.room}
-		if b.reserve(tc.count, 10) != tc.ok || b.refused == tc.ok {
+		if b.reserve(tc.count, 10) != tc.ok || errors.Is(b.stopped, ErrArrayLimit) == tc.ok {
 			t.Fatalf("reservation %+v gave %+v", tc, b)
 		}
 		if tc.ok {
@@ -55,12 +57,22 @@ func TestNestedParseSharesAllowance(t *testing.T) {
 				t.Fatal(name)
 			}
 			path := "a" + s.Extensions[0]
-			c, _, err := opened(s, source)
+			c, root, err := opened(s, source)
 			if err != nil {
 				t.Fatal(err)
 			}
-			c.parser.Close()
 			initial := arrayLimit - c.budget.bytes
+			c.budget.storage = NewStorage(StorageLimit)
+			c.parser.SetParseWorkLimits(ts.ParseWorkLimits{IterationLimit: 1})
+			tree, err := c.finish(s, root)
+			var stop *ts.ParseStoppedEarlyError
+			if tree != nil || !Refused(err) || !errors.As(err, &stop) || stop.Reason != ts.ParseStopIterationLimit {
+				t.Fatalf("nested stop gave tree=%t error=%v", tree != nil, err)
+			}
+			if _, err := c.read(c.source); !errors.Is(err, stop) {
+				t.Fatal("lost first refusal", err)
+			}
+
 			full := fileBudget(arrayLimit)
 			want, err := parse(path, s, []byte(source), full)
 			if err != nil {
@@ -74,7 +86,7 @@ func TestNestedParseSharesAllowance(t *testing.T) {
 				b := fileBudget(limit)
 				tree, err := parse(path, s, []byte(source), b)
 				if limit < exact {
-					if !errors.Is(err, ErrArrayLimit) || tree != nil || !b.refused {
+					if !errors.Is(err, ErrArrayLimit) || tree != nil || b.stopped != ErrArrayLimit {
 						t.Errorf("%d of %d bytes gave tree=%t error=%v", limit, exact, tree != nil, err)
 					}
 				} else if err != nil || b.bytes != limit-exact || outline(tree.Root()) != outline(want.Root()) {
@@ -112,7 +124,6 @@ func TestFinalArraysFitReservation(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				first.parser.Close()
 				if total < arrayLimit-first.budget.bytes+n {
 					t.Fatalf("%s: tree outgrew its reservation", expr)
 				}
@@ -130,4 +141,25 @@ func rootEnd(tree *Tree) int {
 		return int(tree.small.nodes[0].after)
 	}
 	return int(tree.large.nodes[0].after)
+}
+
+func TestParserStopAndRecoveredSyntax(t *testing.T) {
+	t.Parallel()
+	s, _ := language.ForPath("a.go")
+	c, root, err := opened(s, "package p\nvar x = new(int)\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.budget.storage = NewStorage(StorageLimit)
+	c.parser.SetParseWorkLimits(ts.ParseWorkLimits{IterationLimit: 1})
+	if tree, err := c.finish(s, root); err != nil || tree.HasLoss() {
+		t.Fatal("an ordinary call needs no retry", err)
+	}
+	if _, err := c.parse(c.source); !Refused(err) || !errors.Is(err, ts.ErrParseStoppedEarly) {
+		t.Fatal("expected direct parser interruption", err)
+	}
+	tree, err := Parse(c.path, s, []byte("package p\nfunc f() { g(a b) }\n"))
+	if err != nil || !tree.HasLoss() {
+		t.Fatal("invalid syntax should remain visible as a loss", err)
+	}
 }

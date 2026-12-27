@@ -58,6 +58,19 @@ func rowKey(t *graph.Test) (string, bool) {
 	return digest(parts...), true
 }
 
+// A complete local entry can distinguish rows, but cannot prove that
+// an unmatched row is new. Keep it out of the scalar novelty key.
+func literalRow(t *graph.Test) *[32]byte {
+	if t.RowKind != graph.IndexedRow || t.Unread() || t.LiteralRowHash == nil || len(t.Parameters) != 1 {
+		return nil
+	}
+	v := t.Parameters[0]
+	if stableInput(v) && v.Kind == "collection" && v.Path == t.Path && !v.Killed {
+		return t.LiteralRowHash
+	}
+	return nil
+}
+
 func scopedKey(t *graph.Test, name string) string {
 	return familyKey(name, t.Container)
 }
@@ -69,11 +82,20 @@ func familyKey(name string, container []string) string {
 	return digest(append(parts, name)...)
 }
 
+// An open row needs a display ID, but cannot identify an acknowledgement.
+type caseIdentity struct {
+	id   string
+	open bool
+}
+
 // pairKey identifies a declaration within its file. Container segments and
 // row values are length-delimited so distinct nestings never collide.
-func pairKey(t *graph.Test) string {
-	row, _ := rowKey(t)
-	return caseKey(t, row)
+func pairKey(t *graph.Test) caseIdentity {
+	if entry := literalRow(t); entry != nil {
+		return caseIdentity{id: caseKey(t, digest("literal", string(entry[:])))}
+	}
+	row, known := rowKey(t)
+	return caseIdentity{id: caseKey(t, row), open: !known}
 }
 func caseKey(t *graph.Test, row string) string {
 	name := caseName(t)
@@ -85,22 +107,26 @@ func caseKey(t *graph.Test, row string) string {
 
 // identify assigns stable IDs before selection. Duplicate names need the
 // declaration hash, and identical declarations also need their source order.
-func identify(tests []*graph.Test, path string) map[*graph.Test]string {
-	ids := make(map[*graph.Test]string, len(tests))
+func identify(tests []*graph.Test, path string) map[*graph.Test]caseIdentity {
+	ids := make(map[*graph.Test]caseIdentity, len(tests))
 	total := map[string]int{}
 	for _, t := range tests {
-		total[pairKey(t)]++
+		identity := pairKey(t)
+		ids[t] = identity
+		total[identity.id]++
 	}
 	seen := map[string]int{}
 	for _, t := range tests {
-		k := pairKey(t)
+		identity := ids[t]
+		k := identity.id
 		if total[k] == 1 {
-			ids[t] = digest(digest(path, k), "1")
-			continue
+			identity.id = digest(digest(path, k), "1")
+		} else {
+			anchor := fmt.Sprintf("%x", t.DeclarationHash)
+			seen[k+anchor]++
+			identity.id = digest(digest(path, k), "duplicate", anchor, strconv.Itoa(seen[k+anchor]))
 		}
-		anchor := fmt.Sprintf("%x", t.DeclarationHash)
-		seen[k+anchor]++
-		ids[t] = digest(digest(path, k), "duplicate", anchor, strconv.Itoa(seen[k+anchor]))
+		ids[t] = identity
 	}
 	return ids
 }
@@ -199,12 +225,9 @@ func pairTests(before, after []*graph.Test, fixed bool) map[*graph.Test]*graph.T
 		k := candidate(t, fixed)
 		// A literal entry identifies an existing row only if the whole
 		// registration matches too. Unmatched collections stay open.
-		if t.LiteralRowHash != nil && len(t.Parameters) == 1 {
-			v := t.Parameters[0]
-			if stableInput(v) && v.Kind == "collection" && v.Path == t.Path && !v.Killed {
-				k.name = digest(k.name, string(t.DeclarationHash[:]), string(t.LiteralRowHash[:]))
-				k.open = false
-			}
+		if entry := literalRow(t); entry != nil {
+			k.name = digest(k.name, string(t.DeclarationHash[:]), string(entry[:]))
+			k.open = false
 		}
 		return k
 	})

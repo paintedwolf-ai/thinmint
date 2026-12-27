@@ -2,11 +2,55 @@ package syntax
 
 import (
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/docload"
 )
+
+func TestEmbeddedGrammars(t *testing.T) {
+	var expected []string
+	for _, source := range GrammarSources() {
+		module, version, _ := strings.Cut(source, " ")
+		name, ok := strings.CutPrefix(module, "github.com/tree-sitter/tree-sitter-")
+		if !ok || name == "" || version == "" {
+			t.Fatalf("invalid grammar source %q", source)
+		}
+		expected = append(expected, name)
+		if name == "typescript" {
+			expected = append(expected, "tsx")
+		}
+	}
+	slices.Sort(expected)
+	if got := slices.Sorted(maps.Keys(grammars)); !slices.Equal(got, expected) {
+		t.Errorf("registered grammars %q, source inventory %q", got, expected)
+	}
+	files, err := tables.ReadDir("grammars")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var embedded []string
+	for _, file := range files {
+		embedded = append(embedded, strings.TrimSuffix(file.Name(), ".bin"))
+	}
+	if !slices.Equal(embedded, expected) {
+		t.Errorf("embedded tables %q, source inventory %q", embedded, expected)
+	}
+	var loaded []string
+	for name, load := range mappings {
+		m, err := load()
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		loaded = append(loaded, m.grammar.language.Name)
+	}
+	slices.Sort(loaded)
+	if !slices.Equal(loaded, expected) {
+		t.Errorf("mapped grammars %q, source inventory %q", loaded, expected)
+	}
+}
 
 func TestMappingsLoad(t *testing.T) {
 	used := map[string]bool{}

@@ -16,12 +16,15 @@ type parseBudget struct {
 	storage *Storage
 	work    int
 	bytes   uintptr
-	refused bool
+	stopped error
 }
 
 func (b *parseBudget) reserve(count uint, width uintptr) bool {
-	if b.refused || count > math.MaxInt32 || uintptr(count) > b.bytes/width {
-		b.refused = true
+	if b.stopped != nil {
+		return false
+	}
+	if count > math.MaxInt32 || uintptr(count) > b.bytes/width {
+		b.stopped = ErrArrayLimit
 		return false
 	}
 	b.bytes -= uintptr(count) * width

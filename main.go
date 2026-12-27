@@ -400,6 +400,9 @@ func run(args []string) error {
 		r.Run.Warnings = append(r.Run.Warnings, problem)
 		fmt.Fprintln(os.Stderr, "thinmint:", terminal(problem))
 	}
+	if warning := r.Run.AckWarning; warning != "" && (*format == "text" || *format == "markdown") {
+		fmt.Fprintln(os.Stderr, "thinmint:", terminal(warning))
+	}
 	if *format != "markdown" {
 		for notice := range r.Run.Coverage(*gate) {
 			fmt.Fprintln(os.Stderr, "thinmint:", terminal(notice.String()))
