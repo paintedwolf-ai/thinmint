@@ -8,6 +8,11 @@ import (
 // An observation reads a pending value at an await or a runner boundary.
 type observation func(syntax.Node) *graph.Value
 
+// Keep creation and observation on their respective paths. A branch
+// which never called the helper has no result to observe.
+type rejection struct{ pending *graph.Unknown }
+type observed rejection
+
 // An eager async call runs immediately. A throw which escapes it rejects
 // the result instead of transferring control to the caller's handler.
 func (c call) eager(fn *closure, s *summary) *graph.Value {
@@ -25,7 +30,7 @@ func (c call) eager(fn *closure, s *summary) *graph.Value {
 	}
 	// An immediate await observes exits in the current handler, including
 	// implicit assertion failures with their original check identity.
-	if parent:=c.at.Parent(); parent.Valid() && parent.Kind() == syntax.Await {
+	if parent := c.at.Parent(); parent.Valid() && parent.Kind() == syntax.Await {
 		return run()
 	}
 	base := c.fork()
@@ -59,17 +64,18 @@ func (c call) eager(fn *closure, s *summary) *graph.Value {
 		return v
 	}
 	// The call ran. An unobserved failure need not fail the test.
-	owner, pending := c.maker, -1
+	var pending *graph.Unknown
 	if c.live() && (rejected != nil || len(c.test.Checks) != before) {
-		pending = len(owner.rejections)
-		owner.rejections = append(owner.rejections, &graph.Unknown{
+		pending = &graph.Unknown{
 			Reason: "an asynchronous failure whose result may go unobserved", Site: c.span(c.at),
-			Extent: graph.CallExtent, Reach: []*graph.Value{v}, MayExit:true,
-		})
+			Extent: graph.CallExtent, Reach: []*graph.Value{v}, MayExit: true,
+		}
+		c.rejections = append(c.rejections, pending)
+		c.record(rejection{pending})
 	}
 	c.about[v] = about{eager: true, later: func(at syntax.Node) *graph.Value {
-		if pending >= 0 && c.live() && !c.conditional {
-			owner.rejections[pending] = nil
+		if pending != nil && c.live() {
+			c.record(observed{pending})
 		}
 		if rejected == nil {
 			return result
