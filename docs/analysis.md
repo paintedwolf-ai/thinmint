@@ -104,7 +104,7 @@ Pytest's `python_files` replaces the default filename patterns for functions and
 
 With `--changed`, thinmint warns when all configurable filename patterns exclude a previously selected file and fewer tests are discovered there. This coverage warning also appears under `--direct`, which still excludes dependency-only findings. An edit to the file itself can also explain a drop. A loss for one runner alone can go unreported if another configurable pattern still matches or the test count stays the same. Independent registration, such as unittest discovery, still allows a warning when the count drops. If possible tests remain but the whole request has no readable test files, the gate still reports incomplete analysis. An unresolved declaration in the base file, such as a class with an external parent, can make newly collected tests in the same file ambiguous for gating.
 
-[Selection](../internal/engine/scan.go) assigns one reason per declaration in the order below. With a base revision, `--direct` keeps only added and modified declarations and warns about ambiguous ones it leaves out in edited files. It skips unchanged files even when new runner settings could add tests.
+[Selection](../internal/engine/scan.go) assigns one reason per declaration in the order below. With a base revision, `--direct` keeps only added and modified declarations and warns about ambiguous ones it leaves out in edited files. It skips unchanged files even when a dependency changes which tests the runner registers.
 
 | Reason | Selection |
 | --- | --- |
@@ -112,7 +112,7 @@ With `--changed`, thinmint warns when all configurable filename patterns exclude
 | modified | A paired declaration changed syntax or skip state. Python decorators participate. Layout and ordinary comments alone do not change the declaration hash. |
 | ambiguous | Duplicate names, ambiguous file moves, a same-named test in a deleted file, parse loss or a scanner failure in the base file, or uncertain base selection prevent reliable pairing of an unmatched declaration. Even a genuine addition in that file can stay ambiguous. Readable pairs still compare. |
 | added | No corresponding base declaration was identified. A rename can appear as an addition. |
-| dependency | A recognized dependency changed, including runner settings that newly select an unchanged file. Resolution is file-level, so this is a review lead. |
+| dependency | A recognized dependency changed. For example, a runner import or filename setting can register a test in unchanged source. The test can be new even if the total count and names stay the same. Resolution is file-level, so this is a review lead. |
 | file-only | Shared file context such as imports, fixtures or surrounding setup changed, or an unreadable file makes exclusion unsafe. |
 
 A deleted file can hide a matching declaration if the source was unreadable, parsing lost information or the scanner failed. A test at a new path on that surface then stays ambiguous unless an exact file move establishes its origin. This can affect a genuinely unrelated addition. Ordinary scans still show local findings. A tracked symbolic link has no readable digest. Thinmint never follows the link.

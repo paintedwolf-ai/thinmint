@@ -530,3 +530,71 @@ func TestMoveRequiresRegistration(t *testing.T) {
 		repo.checkOrigin("test_copy.py", tc.change)
 	}
 }
+
+// Only the bridge changes. Both source locations have the same name, body
+// and policy violation, so a name or count cannot distinguish the swap.
+func TestEnrollmentThroughRunnerBinding(t *testing.T) {
+	const body = `import {test, other} from "vite-plus/test";
+import {expect} from "vitest";
+test("reads", () => { expect(true).toStrictEqual(true); });
+other("reads", () => { expect(true).toStrictEqual(true); });
+`
+	const first = "export { test } from 'vitest';\n"
+	const second = "export { test as other } from 'vitest';\n"
+	const plain = "export function test(name, fn) {}\n"
+	const noop = "export function other(name, fn) {}\n"
+	const opaque = "export { test } from './missing';\n"
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		files := func(module string) map[string]string {
+			return map[string]string{
+				"tsconfig.json":       `{"compilerOptions":{"paths":{"vite-plus/test":["./bridge"]}}}`,
+				"example.test." + ext: body,
+				"bridge." + ext:       module,
+			}
+		}
+		for _, tc := range []struct {
+			name, before, after, change string
+			prior, enrolled             int
+		}{
+			{"ordinary", plain + noop, noop + plain, "", 0, 0},
+			{"registered", first + noop, noop + first, "", 3, 3},
+			{"new", plain + noop, first + noop, "dependency", 0, 3},
+			{"swap", first + noop, plain + second, "dependency", 3, 4},
+			{"uncertain", opaque + noop, first + noop, "ambiguous", 0, 3},
+		} {
+			t.Run(ext+"/"+tc.name, func(t *testing.T) {
+				repo := newIdentityRepo(t, files(tc.before))
+				check := func(line int, open bool) {
+					t.Helper()
+					full := repo.scan(engine.Options{})
+					if (len(full.Run.PossibleTests) > 0) != open || (line == 0 && full.Run.Tests != 0) || (line != 0 && (len(full.Groups) != 1 || full.Groups[0].Declaration.Line != line)) {
+						t.Fatalf("expected registration on line %d, got %d tests, %v possible", line, full.Run.Tests, full.Run.PossibleTests)
+					}
+				}
+				check(tc.prior, tc.change == "ambiguous")
+				repo.replace(files(tc.after))
+				check(tc.enrolled, false)
+				if direct := repo.scan(engine.Options{Base: "HEAD", Direct: true}); direct.Run.Tests != 0 || len(gatedRules(direct)) != 0 {
+					t.Fatal("direct included a dependency-only change")
+				}
+				r := repo.scan(engine.Options{Base: "HEAD"})
+				if tc.change == "" {
+					if r.Run.Tests != 0 {
+						t.Errorf("unchanged registrations selected: %v", r.Groups)
+					}
+					return
+				}
+				if len(r.Groups) != 1 || r.Groups[0].Change != tc.change || r.Groups[0].Declaration.Line != tc.enrolled || len(r.Groups[0].Findings) != 1 {
+					t.Fatalf("expected %s at %d, got %v", tc.change, tc.enrolled, r.Groups)
+				}
+				if tc.change == "ambiguous" {
+					if len(gatedRules(r)) != 0 || !r.Groups[0].Findings[0].BaseUnknown || !warned(r, "example.test."+ext) {
+						t.Fatal("uncertain enrollment must stay local")
+					}
+				} else if !slices.Equal(gatedRules(r), []string{"GCONST"}) {
+					t.Errorf("missing newly enrolled blocker: %v", gatedRules(r))
+				}
+			})
+		}
+	}
+}
