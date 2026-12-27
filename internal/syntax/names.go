@@ -174,6 +174,8 @@ type Operator string
 const (
 	OpEq          Operator = "eq"
 	OpNe          Operator = "ne"
+	OpIdentity    Operator = "identity"
+	OpNotIdentity Operator = "not_identity"
 	OpSame        Operator = "same"
 	OpNotSame     Operator = "not_same"
 	OpLooseEq     Operator = "loose_eq"
@@ -217,5 +219,5 @@ const (
 
 // Operators lists every operator.
 var Operators = []Operator{
-	OpEq, OpNe, OpSame, OpNotSame, OpLooseEq, OpLooseNe, OpLt, OpLe, OpGt, OpGe, OpIn, OpNotIn, OpHasKey, OpAnd, OpOr, OpCoalesce, OpNot, OpAdd, OpSub, OpMul, OpDiv, OpFloorDiv, OpMod, OpPow, OpPos, OpMatmul, OpUshr, OpNeg, OpBitAnd, OpBitOr, OpBitXor, OpBitNot, OpTypeTag, OpBitClear, OpShl, OpShr, OpAddress, OpDereference, OpSend, OpReceive, OpPropagate,
+	OpEq, OpNe, OpSame, OpNotSame, OpIdentity, OpNotIdentity, OpLooseEq, OpLooseNe, OpLt, OpLe, OpGt, OpGe, OpIn, OpNotIn, OpHasKey, OpAnd, OpOr, OpCoalesce, OpNot, OpAdd, OpSub, OpMul, OpDiv, OpFloorDiv, OpMod, OpPow, OpPos, OpMatmul, OpUshr, OpNeg, OpBitAnd, OpBitOr, OpBitXor, OpBitNot, OpTypeTag, OpBitClear, OpShl, OpShr, OpAddress, OpDereference, OpSend, OpReceive, OpPropagate,
 }

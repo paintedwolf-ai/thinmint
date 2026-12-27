@@ -57,10 +57,10 @@ func (w *knowledge) verdict(condition *graph.Value) (of *verdictOf, held bool) {
 	if other == nil {
 		value, other = condition.Args[1], w.about[condition.Args[0]].literal
 	}
-	equal := condition.Name == "==" || condition.Name == "==="
+	equal := condition.Name == "==" || condition.Name == "===" || condition.Name == "is"
 	sized := value.SizeOf != nil && len(value.Args) == 1 && other != nil && other.Form == "number"
 	some := sized && (condition.Name == ">" && value == condition.Args[0] || condition.Name == "<" && value == condition.Args[1])
-	if other == nil || !equal && !some && condition.Name != "!=" && condition.Name != "!==" {
+	if other == nil || !equal && !some && condition.Name != "!=" && condition.Name != "!==" && condition.Name != "is not" {
 		return nil, false
 	}
 	of = w.about[value].verdict

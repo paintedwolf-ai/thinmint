@@ -196,7 +196,8 @@ name to resolve: `[]int` is a `list` of `int`. A `function` type holds its
 An interface without a name is an `intersection` of its elements, and with none it
 accepts anything.
 
-Operators have one spelling in the tree: `eq`, `ne`, `same`, `not_same`,
+Operators have one spelling in the tree. Strict comparisons use `same` and
+`not_same`. Reference identity uses `identity` and `not_identity`. The rest are `eq`, `ne`,
 `loose_eq`, `loose_ne`, `lt`, `le`, `gt`, `ge`, `in`, `not_in`,
 `has_key`, `and`, `or`, `coalesce`, `not`, `add`,
 `sub`, `mul`, `matmul`, `div`, `floor_div`, `mod`, `pow`, `pos`, `neg`,

@@ -51,7 +51,7 @@ parse losses, resolver answers, evaluation and output.
 | T612 Overwritten result | yes | yes | yes | yes | yes | yes |
 | T614 Only the input is asserted | yes | yes | yes | yes | yes | yes |
 | T621 Checks depend on a nonempty iteration | yes | yes | yes | yes | yes | yes |
-| T622 Conditional bypass | yes | no: its examples do not show it | yes | yes | no: its examples do not show it | no: its examples do not show it |
+| T622 Conditional bypass | yes | yes | yes | yes | yes | yes |
 | T623 A result can bypass its own equality check | yes | yes | yes | yes | yes | yes |
 | T624 Caught failure | no: no modeled check throws an exception | yes | yes | no: its examples do not show it | yes | yes |
 | T625 Universal predicates accept an empty input | yes | no: no modeled all quantifier; no modeled any quantifier | yes | no: no modeled all quantifier; no modeled any quantifier | no: no modeled all quantifier; no modeled any quantifier | no: no modeled all quantifier; no modeled any quantifier |

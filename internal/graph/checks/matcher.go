@@ -163,7 +163,7 @@ func (e *Expression) single() (Step, bool) {
 
 // tests are the operators that give a truth value and never a function.
 var tests = []syntax.Operator{
-	syntax.OpEq, syntax.OpNe, syntax.OpSame, syntax.OpNotSame, syntax.OpLooseEq, syntax.OpLooseNe, syntax.OpLt, syntax.OpLe,
+	syntax.OpEq, syntax.OpNe, syntax.OpSame, syntax.OpNotSame, syntax.OpIdentity, syntax.OpNotIdentity, syntax.OpLooseEq, syntax.OpLooseNe, syntax.OpLt, syntax.OpLe,
 	syntax.OpGt, syntax.OpGe, syntax.OpIn, syntax.OpNotIn, syntax.OpHasKey, syntax.OpNot,
 }
 
