@@ -139,11 +139,8 @@ func (p constraint) eval(x answer) query.Truth {
 		var n int64
 		switch x.Kind {
 		case "text":
-			// ASCII has identical byte, code point and UTF-16 lengths.
-			for _, ch := range x.Raw {
-				if ch > 127 {
-					return query.Unknown
-				}
+			if !graph.IsASCII(x.Raw) {
+				return query.Unknown
 			}
 			n = int64(len(x.Raw))
 		case "collection":
