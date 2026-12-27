@@ -212,7 +212,15 @@ func (e *reader) annotation(value syntax.Node, depth int) []role {
 	id := e.Identity(name)
 	if m, ok := e.Row(surface(value), id); ok {
 		if m, ok = m.By("annotation"); ok {
-			return []role{e.readMark(e.replacing(e.roleOf(m, value, id)))}
+			r := e.roleOf(m, value, id)
+			if r.registers("none") {
+				// Discard only the resolved mark. Siblings may still register a test.
+				if r.unfit || len(r.unknown) != 0 || len(r.id.Assumed) != 0 {
+					return []role{{at: name, id: r.id}}
+				}
+				return nil
+			}
+			return []role{e.readMark(e.replacing(r))}
 		}
 	}
 	if r, ok := e.ownMark(value, id); ok {
