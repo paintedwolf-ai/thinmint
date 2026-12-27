@@ -227,9 +227,18 @@ func (p *priorEvidence) pair(old, current *snapshot, from, path string, tests []
 	if err != nil {
 		return err
 	}
+	if p.uncertain {
+		return nil
+	}
+	p.ambiguous = make(map[*graph.Test]bool)
 	domain := current.fileKey(path).surface.OriginFamily
-	if p.uncertain || sources.content.other(current.files[path], from) || sources.hidden[domain] {
-		p.uncertain = true
+	if sources.content.other(current.files[path], from) || sources.hidden[domain] {
+		// Other origins can veto novelty but cannot damage a local inventory.
+		for _, t := range tests {
+			if p.paired[t] == nil {
+				p.ambiguous[t] = true
+			}
+		}
 		return nil
 	}
 	var settled map[syntax.Span]bool
@@ -255,7 +264,6 @@ func (p *priorEvidence) pair(old, current *snapshot, from, path string, tests []
 			}
 		}
 	}
-	p.ambiguous = make(map[*graph.Test]bool)
 	for _, t := range tests {
 		if p.paired[t] != nil && fixed {
 			continue
