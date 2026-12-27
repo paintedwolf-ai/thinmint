@@ -148,6 +148,7 @@ const (
 	IsConstant   Flag = "constant"
 	IsSharedVar  Flag = "shared_mutable"
 	IsTypedOrder Flag = "typed_order"
+	DiscardsTail Flag = "discards_tail"
 	IsDeclares   Flag = "declares"
 	IsBreakable  Flag = "breakable"
 	IsFalls      Flag = "falls"

@@ -38,7 +38,7 @@ var shapes = parseShapes(map[Kind][2]string{
 	Parameter:  {"annotations*:annotation target type default", "label=text member variadic=list|map by=value|reference|name|position"},
 	Annotation: {"value!", "target=declaration|enclosing"},
 
-	Block:    {"items*", "label=text"},
+	Block:    {"items*", "label=text discards_tail"},
 	Binding:  {"type values* targets*!", "declares static removes scope=block|function|module|enclosing constant shared_mutable typed_order op=operator gives=before|after"},
 	Branch:   {"subject arms*:arm", "breakable binds_after label=text order=written|any decided=run|build"},
 	Arm:      {"build patterns*:pattern test body!", "falls"},

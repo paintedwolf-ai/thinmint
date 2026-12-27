@@ -283,7 +283,7 @@ func (h holding) use(at syntax.Node, held []Constant) bool {
 				})
 			}
 		case syntax.Block:
-			if kids := up.All(syntax.PartItems); kids[len(kids)-1] != at {
+			if kids := up.All(syntax.PartItems); up.Has(syntax.DiscardsTail) || kids[len(kids)-1] != at {
 				return true
 			}
 		case syntax.Try, syntax.Handler, syntax.Resource:

@@ -150,7 +150,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `parameter` | annotations*, target, type?, default? | `label`, `member`, `variadic`: list, map; `by`: value, reference, position, name |
 | `annotation` | value (`name` or `call`) | `target`: declaration, enclosing |
 | **Statements** | | |
-| `block` | items* | `label` |
+| `block` | items* | `label`, `discards_tail` |
 | `binding` | type?, values*, targets* | `declares`, `static`, `removes`, `scope`: block, function, module, enclosing; `constant`, `shared_mutable` for storage that may change outside visible writes, `typed_order`, `op` for compound assignment, `gives`: before, after |
 | `branch` | subject?, arms* | `breakable`, `binds_after`, `label`, `order`: written, any; `decided`: run, build |
 | `arm` | build?, patterns*, test?, body | `falls`: control continues into the next arm |
@@ -208,6 +208,9 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override
 
 ### What the constructs mean
 
+- **A block with `discards_tail`** evaluates its final statement without yielding its
+  value. This applies to Rust blocks ending in a semicolon or declaration. An
+  explicit return still transfers its own value.
 - **Calls have one form.** A receiver is the `object` of a `member` callee. A
   macro is a call with `form: macro`. Its name is looked up in the macro
   namespace. Its arguments are tokens. A known row gives them meaning, or
