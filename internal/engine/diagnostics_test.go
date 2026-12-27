@@ -29,3 +29,23 @@ func TestStageOfATestThatWasNotRead(t *testing.T) {
 		})
 	}
 }
+
+func TestCompileCheckRecognition(t *testing.T) {
+	for _, mixed := range []bool{false, true} {
+		test := &graph.Test{}
+		if mixed {
+			test.Checks = []*graph.Check{{Kind: "equal"}}
+		}
+		site := graph.Span{Path: "unit.test.ts", Line: 3}
+		test.CompileCheck(site)
+		test.CompileCheck(site)
+		var report Report
+		report.Run.Languages = make(map[string]int)
+		report.count(test)
+		d := diagnostic(&Group{}, test)
+		want := len(test.Checks) + 1
+		if d.Stage != "modeled" || len(d.Causes) > 0 || d.Checks != want || report.Run.Checks != want || report.Run.Unrecognized != 0 {
+			t.Fatalf("mixed %v: diagnostic %+v, run %+v", mixed, d, report.Run)
+		}
+	}
+}
