@@ -116,6 +116,28 @@ func factEligibility(surfaces []string, set *frameworks.Set) (map[string][]strin
 			},
 		},
 		{
+			keys:   []string{"exit_kind:throw+exit_caught_outside_expectation"},
+			reason: "no modeled interception of a throw outside an expected failure",
+			holds: func(s string) bool {
+				if syntax.HasKind(s, syntax.Try) || syntax.HasKind(s, syntax.Resource) || syntax.HasKind(s, syntax.Defer) {
+					return true
+				}
+				// Only a step can negate a later matcher, and only through a chain.
+				// Eligibility allows potential links. Examples must prove an actual chain.
+				var linked, negates bool
+				return hasRow(s, func(r *frameworks.CheckRow, t *frameworks.Table) bool {
+					if r.Effect == "protects" || r.Use == "must_fail" && r.Negates != "" {
+						return true
+					}
+					if r.Use == "must_fail" {
+						linked = linked || slices.ContainsFunc(t.Bind, func(b frameworks.Binding) bool { return b.Chain != "" })
+					}
+					negates = negates || r.Effect == "step" && r.Negates != ""
+					return linked && negates
+				})
+			},
+		},
+		{
 			keys:   []string{"establishes:type"},
 			reason: "no modeled dynamic type check",
 			holds: func(s string) bool {
