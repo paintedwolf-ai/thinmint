@@ -38,14 +38,14 @@ names:
     options:
     - {at: assigned, type: failure, then: {sets: failure, operands: [{result: assigned}]}}
     - {at: assigned, type: callable, then: {sets: implementation, operands: [{result: assigned}]}}
-    - {at: assigned, type: list, then: {sets: results, raises: true, operands: [{result: assigned}]}}
+    - {at: assigned, type: list, then: {sets: results, operands: [{result: assigned}]}}
   configure_mock:
     effect: step
     options:
     - {at: {argument: return_value}, not: [], then: {sets: value, operands: [{result: return_value}]}}
     - {at: {argument: side_effect}, type: failure, then: {sets: failure, operands: [{result: side_effect}]}}
     - {at: {argument: side_effect}, type: callable, then: {sets: implementation, operands: [{result: side_effect}]}}
-    - {at: {argument: side_effect}, type: list, then: {sets: results, raises: true, operands: [{result: side_effect}]}}
+    - {at: {argument: side_effect}, type: list, then: {sets: results, operands: [{result: side_effect}]}}
   # What the mock returns after its result is taken away is a new mock, so no
   # operand says what is set.
   reset_mock:

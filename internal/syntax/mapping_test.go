@@ -56,7 +56,7 @@ func TestMappingErrors(t *testing.T) {
 	if err := load(map[string]string{"x.yaml": whole}); err != nil {
 		t.Fatal(err) // the edits below prove nothing
 	}
-	const deferred = "  defer_statement: {is: defer, set: {until: function}, parts: {body: {child: [_expression]}}}\n"
+	const deferred = "  defer_statement: {is: defer, parts: {body: {child: [_expression]}}}\n"
 	for name, c := range map[string]struct{ old, new string }{
 		"unknown grammar":        {"grammar: go\n", "grammar: gone\n"},
 		"no entry":               {deferred, ""},
@@ -65,7 +65,7 @@ func TestMappingErrors(t *testing.T) {
 		"unknown node":           {deferred, strings.Replace(deferred, "is: defer", "is: later", 1)},
 		"unknown part":           {deferred, strings.Replace(deferred, "body:", "arms:", 1)},
 		"required part":          {deferred, strings.Replace(deferred, ", parts: {body: {child: [_expression]}}", "", 1)},
-		"unknown value":          {deferred, strings.Replace(deferred, "function", "module", 1)},
+		"unknown value":          {"is: exit, set: {form: break,", "is: exit, set: {form: stop,"},
 		"unknown field":          {deferred, strings.Replace(deferred, "child: [_expression]", "field: bodies", 1)},
 		"unknown child":          {deferred, strings.Replace(deferred, "_expression", "_expressions", 1)},
 		"two selectors":          {deferred, strings.Replace(deferred, "{child:", "{self: true, child:", 1)},
@@ -115,10 +115,10 @@ func TestKeysWithoutAMeaning(t *testing.T) {
 	}
 	const (
 		when = "when: [{has: {child: [_expression]}}]"
-		rest = "is: defer, set: {until: function}, parts: {body: {child: [_expression]}}"
+		rest = "is: defer, parts: {body: {child: [_expression]}}"
 		last = ", {" + rest + "}]}"
 	)
-	body := func(s string) string { return "{is: defer, set: {until: function}, parts: {body: " + s + "}}" }
+	body := func(s string) string { return "{is: defer, parts: {body: " + s + "}}" }
 	file := func(c string) string { return "{cases: [{" + when + ", " + c + "}" + last }
 	for name, c := range map[string]struct{ bad, good string }{
 		"when on an entry":              {"{" + when + ", " + rest + "}", file(rest)},
@@ -143,13 +143,13 @@ func TestKeysWithoutAMeaning(t *testing.T) {
 		"at beside any":                 {body("{any: [{child: [_expression]}], at: first}"), body("{any: [{child: [_expression], at: first}]}")},
 		"after beside item":             {body("{every: {child: [_expression]}, cases: [{item: true, after: block}]}"), body("{every: {child: [_expression]}, cases: [{item: true}]}")},
 		"at beside every":               {body("{every: {child: [_expression]}, at: first, cases: [{item: true}]}"), body("{every: {child: [_expression], at: first}, cases: [{item: true}]}")},
-		"set beside cases":              {"{set: {until: function}, cases: [{" + when + ", " + rest + "}" + last, file(rest)},
+		"set beside cases":              {"{set: {form: break}, cases: [{" + when + ", " + rest + "}" + last, file(rest)},
 		"parts beside cases":            {"{parts: {body: {child: [_expression]}}, cases: [{" + when + ", " + rest + "}" + last, file(rest)},
 		"ignores all of a node":         {"{transparent: true, ignores: {any: \"a reason\"}}", "{transparent: none, ignores: {any: \"a reason\"}}"},
 		"ignores in a condition":        {"{cases: [{when: [{has: {child: [_expression], ignores: {block: \"a reason\"}}}], transparent: true}" + last, file("transparent: true")},
 		"opaque without a reason":       {body("{is: opaque}"), body("{is: opaque, set: {reason: a}}")},
 		"codec of another grammar":      {"{decode: rust_text}", "{decode: go_string}"},
-		"set beside opaque":             {"{opaque: a, set: {until: function}}", "{opaque: a, jumps: true}"},
+		"set beside opaque":             {"{opaque: a, set: {form: break}}", "{opaque: a, jumps: true}"},
 		"parts beside opaque":           {"{opaque: a, parts: {body: {child: [_expression]}}}", "{opaque: a}"},
 		"as beside opaque":              {"{opaque: a, as: block}", "{opaque: a}"},
 		"is beside every with cases":    {body("{every: {child: [_expression]}, is: nonsense, cases: [{item: true}]}"), body("{every: {child: [_expression]}, cases: [{item: true}]}")},
@@ -167,8 +167,6 @@ func TestKeysWithoutAMeaning(t *testing.T) {
 		"any that stays at the node":    {body("{in: [{any: [{child: [block]}, {self: true}]}]}"), body("{in: [{any: [{child: [block]}, {child: [_expression]}]}]}")},
 		"every that stays at the node":  {body("{every: {self: true}, cases: [{item: true}]}"), body("{every: {self: true}, cases: [{in: [{item: true}, {child: [_expression]}]}]}")},
 		"count of the node itself":      {"{cases: [{when: [{count: 1}], transparent: true}" + last, "{cases: [{when: [{of: {child: [_expression]}, count: 1}], transparent: true}" + last},
-		"value that is never found": {"{is: defer, set: {until: {from: {child: [\"'defer'\"]}, values: {defer: function, dfeer: block}}}, parts: {body: {child: [_expression]}}}",
-			"{is: defer, set: {until: {from: {child: [\"'defer'\"]}, values: {defer: function}}}, parts: {body: {child: [_expression]}}}"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -180,4 +178,13 @@ func TestKeysWithoutAMeaning(t *testing.T) {
 			}
 		})
 	}
+	t.Run("value that is never found", func(t *testing.T) {
+		const unary = `  unary_expression: {is: operator, set: {ops: {from: {child: ["'!'", "'-'"]}, values: {"!": not, "-": neg}}}, parts: {operands: {field: operand}}}`
+		if err := load(unary); err != nil {
+			t.Fatal(err)
+		}
+		if err := load(strings.Replace(unary, `"-": neg`, `"-": neg, "!!": not`, 1)); err == nil {
+			t.Error("accepted an operator the selector cannot find")
+		}
+	})
 }
