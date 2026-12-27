@@ -103,3 +103,39 @@ func TestPatternBeforeWildcard(t *testing.T) {
 		}
 	}
 }
+
+func TestConditionalStatementPaths(t *testing.T) {
+	for _, tc := range []struct {
+		guard             string
+		included, omitted bool
+	}{
+		{"all()", true, false},
+		{"any()", false, true},
+		{`feature = "fast"`, true, true},
+	} {
+		t.Run(tc.guard, func(t *testing.T) {
+			g := branchTest(t, "rs", "src/lib.rs", `#[test] fn demo() {
+ assert!(true);
+ #[cfg(`+tc.guard+`)]
+ { assert_eq!(3,3); }
+ assert_ne!(1,2);
+}`)
+			var included, omitted bool
+			for _, p := range g.Paths {
+				if p.Unknown != (tc.included && tc.omitted) || len(p.Checks) < 2 || p.Checks[0].Line != 2 || p.Checks[len(p.Checks)-1].Line != 5 {
+					t.Fatalf("before and after statement: %+v", p)
+				}
+				if len(p.Checks) == 2 {
+					omitted = true
+				} else if len(p.Checks) == 3 && p.Checks[1].Line == 4 {
+					included = true
+				} else {
+					t.Fatalf("unexpected checks: %v", p.Checks)
+				}
+			}
+			if included != tc.included || omitted != tc.omitted {
+				t.Fatalf("included %t, omitted %t", included, omitted)
+			}
+		})
+	}
+}
