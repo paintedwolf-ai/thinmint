@@ -18,7 +18,7 @@ func TestPatternContinuation(t *testing.T) {
 		{"through_negation", "assert!(!matches!(1, 2))", true, true},
 		{"guard", "assert_matches::assert_matches!(1, n if check(n))", false, false},
 		{"unknown_subject", "assert_matches::assert_matches!(next(), 2)", false, false},
-		{"conditional", "assert_matches::debug_assert_matches!(1, 2)", false, false},
+		{"default_test_profile", "assert_matches::debug_assert_matches!(1, 2)", false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			g := branchTest(t, "rs", "tests/case.rs", "#[test]\nfn verify(){\n"+tc.first+";\nassert!(false);\n}")
