@@ -340,12 +340,13 @@ func (c *call) facts() frameworks.Call {
 			v := frameworks.Value{Present: f.present, Known: !f.present && !f.open && whole}
 			if len(f.nodes) == 1 {
 				v.Type, v.Failure = c.typeOf(f.nodes[0]), c.failure(f.nodes[0])
-				made := []syntax.Kind{syntax.Template, syntax.Collection, syntax.Comprehension, syntax.Lambda, syntax.Type}
-				v.Made = slices.Contains(made, c.origin(f.nodes[0]).Kind()) || v.Type == "class"
+				origin := c.origin(f.nodes[0])
+				made := []syntax.Kind{syntax.Collection, syntax.Comprehension, syntax.Lambda, syntax.Type}
+				v.Made = slices.Contains(made, origin.Kind()) || v.Type == "class" || origin.Kind() == syntax.Template && !origin.One(syntax.PartTag).Valid()
 				if k, ok := c.constant(f.nodes[0]); ok && k.Literal.Complete {
 					v.Known, v.Constant = true, frameworks.Constant{Form: k.Literal.Form, Text: k.Literal.Value}
 				}
-				if id := c.names.Identity(c.origin(f.nodes[0])); id.Outcome == resolve.External {
+				if id := c.names.Identity(origin); id.Outcome == resolve.External {
 					c.rely(id.Assumed)
 					v.Name = id.FullName()
 				}
