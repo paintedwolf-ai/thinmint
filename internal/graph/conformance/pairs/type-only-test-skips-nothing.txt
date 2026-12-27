@@ -7,6 +7,7 @@ pairs:
     expect: [clear]
   control:
     expect: [match]
+    waits: "linking a property guard to the returned object whose runtime assertion can be skipped"
   unknown:
     expect: [unknown]
 -- ts/positive/a.test.ts --

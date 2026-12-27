@@ -1,0 +1,42 @@
+obligation: "An explicit failure checks a conditional expression even when its value is discarded."
+pairs:
+- surface: js
+  rule: check_reachable
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    rule: calls_resolved
+    expect: [unknown]
+-- js/positive/a.test.js --
+import { compute } from './prod';
+import { test, expect } from 'vitest';
+test('a', () => {
+  compute(1) === 2 ? 1 : expect.fail('unexpected');
+});
+-- js/positive/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/control/a.test.js --
+import { compute } from './prod';
+import { test, expect } from 'vitest';
+test('a', () => {
+  compute(1) === 2 ? 1 : 2;
+});
+-- js/control/prod.js --
+export function compute(x) {
+  return x + 1;
+}
+-- js/unknown/a.test.js --
+import { compute } from './prod';
+import { report } from 'vendorlib';
+import { test, expect } from 'vitest';
+test('a', () => {
+  compute(1) === 2 ? 1 : report();
+});
+-- js/unknown/prod.js --
+export function compute(x) {
+  return x + 1;
+}
