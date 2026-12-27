@@ -19,10 +19,10 @@ func sizedTree(t *testing.T, root *Draft, narrow bool) *Tree {
 	if (tree.small.nodes != nil) != narrow || (tree.large.nodes != nil) == narrow || rootEnd(tree) != tree.count() {
 		t.Fatalf("expected narrow=%t for %+v", narrow, size)
 	}
-	bytes := arrayBytes(tree.small) + arrayBytes(tree.large)
+	bytes := arrayBytes(tree.small) + arrayBytes(tree.large) + uintptr(len(tree.text))
 	room := fileBudget(bytes)
 	if !size.reserve(room) || room.bytes != 0 || size.reserve(fileBudget(bytes-1)) {
-		t.Fatalf("reservation differs from %d bytes of arrays", bytes)
+		t.Fatalf("reservation differs from %d bytes of retained syntax", bytes)
 	}
 	return tree
 }
@@ -78,7 +78,7 @@ func TestAttributeTextWidth(t *testing.T) {
 			t.Fatal("text or flags lost at", count)
 		}
 	}
-	// The bound must be safe before the builder knows which strings will repeat.
+	// Width uses occurrences even when storage shares repeated strings.
 	text := strings.Repeat("λ", 16384)
 	d := &Draft{Kind: Name, Attrs: map[Attr]string{AttrText: text}}
 	tree := sizedTree(t, &Draft{Kind: Module, Parts: map[Part][]*Draft{PartItems: {d, d}}}, false)

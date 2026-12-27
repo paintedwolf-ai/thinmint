@@ -71,3 +71,18 @@ func TestConcurrentStorage(t *testing.T) {
 		t.Fatal("unexpected capacity", accepted)
 	}
 }
+
+func TestInternedAttributeBytes(t *testing.T) {
+	t.Parallel()
+	for _, n := range []int{12, 16384, 40000} {
+		word := strings.Repeat("λ", n)
+		name := &Draft{Kind: Name, Attrs: map[Attr]string{AttrText: word}}
+		other := &Draft{Kind: Name, Attrs: map[Attr]string{AttrText: "other"}}
+		root := &Draft{Kind: Module, Parts: map[Part][]*Draft{PartItems: {name, other, name}}}
+		tree := sizedTree(t, root, n == 12)
+		children := tree.Root().Children()
+		if children[0].Name() != word || children[1].Name() != "other" || children[2].Name() != word || len(tree.text) != len(word)+len("other") {
+			t.Fatalf("incorrect interned payload for %d bytes", len(word))
+		}
+	}
+}
