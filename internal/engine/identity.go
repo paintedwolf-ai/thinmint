@@ -152,15 +152,21 @@ type candidateKey struct {
 }
 
 func declaration(name string, scope []string, site syntax.Span, fixed bool) candidateKey {
-	k := candidateKey{name: familyKey(name, scope)}
+	return atSite(familyKey(name, scope), site, fixed)
+}
+
+func atSite(name string, site syntax.Span, fixed bool) candidateKey {
+	k := candidateKey{name: name}
 	if fixed {
 		k.start, k.end = site.Start, site.End
 	}
 	return k
 }
 
-func byBody(name string, hash [32]byte) candidateKey {
-	return candidateKey{name: digest(name, string(hash[:]))}
+func byBody(name string, hash [32]byte, site syntax.Span, fixed bool) candidateKey {
+	// An unchanged registration can move between suites through a
+	// dependency. In identical source it must still be the same call.
+	return atSite(digest(name, string(hash[:])), site, fixed)
 }
 
 func candidate(t *graph.Test, fixed bool) candidateKey {
@@ -175,7 +181,7 @@ func candidate(t *graph.Test, fixed bool) candidateKey {
 
 // matchDeclarations pairs unique scoped names, then unchanged bodies across
 // edits, including moves between containers. Neither pass uses source order.
-func matchDeclarations[T any](before, after []*T, fixed bool, key func(*T, bool) candidateKey) map[*T]*T {
+func matchDeclarations[T any](before, after []*T, key func(*T, bool) candidateKey) map[*T]*T {
 	out := map[*T]*T{}
 	paired := map[*T]bool{}
 	unique := func(tests []*T, body bool) map[candidateKey]*T {
@@ -207,20 +213,17 @@ func matchDeclarations[T any](before, after []*T, fixed bool, key func(*T, bool)
 				paired[t], paired[prev] = true, true
 			}
 		}
-		if fixed {
-			break
-		}
 	}
 	return out
 }
 
 func pairTests(before, after []*graph.Test, fixed bool) map[*graph.Test]*graph.Test {
-	return matchDeclarations(before, after, fixed, func(t *graph.Test, body bool) candidateKey {
+	return matchDeclarations(before, after, func(t *graph.Test, body bool) candidateKey {
 		if t.Unread() || body && t.RowKind != graph.SingleTest {
 			return candidateKey{open: true}
 		}
 		if body {
-			return byBody(t.Name, t.DeclarationHash)
+			return byBody(t.Name, t.DeclarationHash, registrationSite(t), fixed)
 		}
 		k := candidate(t, fixed)
 		// A literal entry identifies an existing row only if the whole

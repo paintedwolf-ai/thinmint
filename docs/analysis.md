@@ -112,8 +112,8 @@ With `--changed`, thinmint warns when all configurable filename patterns exclude
 
 | Reason | Selection |
 | --- | --- |
+| modified | A paired declaration changed syntax or skip state. This includes a test activated while moving to another suite. Python decorators participate. Layout and ordinary comments alone do not change the declaration hash. |
 | moved | Within one language surface, a unique, byte-identical whole file moved and its original path disappeared, or files exchanged contents. For example, a move from `.ts` to `.mts` qualifies. Moving a registered test from `.ts` to `.tsx` crosses surfaces and can only establish a possible origin. An unchanged declaration that moved to another class or suite in its file also counts. |
-| modified | A paired declaration changed syntax or skip state. Python decorators participate. Layout and ordinary comments alone do not change the declaration hash. |
 | ambiguous | Duplicate names, ambiguous file moves, a possible prior declaration elsewhere, parse loss or a scanner failure in the base file, or uncertain base selection prevent reliable pairing of an unmatched declaration. Even a genuine addition in that file can stay ambiguous. Readable pairs still compare. |
 | added | No corresponding base declaration was identified. A rename can appear as an addition. |
 | dependency | A recognized dependency changed. For example, a runner import or filename setting can register a test in unchanged source. A different call can register a test under the same name. An imported table can also add a row. In unchanged source, thinmint compares registrations by location and matches rows by their values. Duplicate or unresolved rows can make the comparison ambiguous. Resolution is file-level, so this is a review lead. |

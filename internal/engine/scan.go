@@ -642,10 +642,10 @@ func changeReason(a, b *snapshot, old, t *graph.Test, ambiguous bool) string {
 		return "dependency"
 	case old == nil:
 		return "added"
-	case old.Path != t.Path || !slices.Equal(old.Container, t.Container):
-		return "moved"
 	case old.DeclarationHash != t.DeclarationHash || old.Skipped != t.Skipped:
 		return "modified"
+	case old.Path != t.Path || !slices.Equal(old.Container, t.Container):
+		return "moved"
 	case !graph.SameFacts(old, t):
 		return "dependency"
 	case fileChanged && unread:
