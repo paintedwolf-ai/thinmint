@@ -73,8 +73,12 @@ func (m *mapping) parse(path string, s *language.Surface, src []byte, budget *pa
 	}
 	trim(out[0], 1)
 	join(out[0])
-	settle(out[0])
-	t, err := Build(path, s, string(src), out[0])
+	var size treeSize
+	size.settle(out[0])
+	if !size.reserve(budget) {
+		return nil, ErrArrayLimit
+	}
+	t, err := size.build(path, s, string(src), out[0])
 	if err != nil {
 		return nil, err
 	}
