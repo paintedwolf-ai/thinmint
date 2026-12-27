@@ -817,6 +817,18 @@ func normalize(d *Draft) {
 	switch d.Kind {
 	case Template:
 		join(d)
+	case Conversion:
+		// An incomplete assertion cannot establish a location, even when
+		// it supplies the receiver of a later member or index expression.
+		if !slices.Contains(d.Flags, IsErased) {
+			return
+		}
+		types := d.Parts[PartType]
+		missing := d.Attrs[AttrForm] == "cast" && len(types) != 1
+		if missing || len(d.Parts[PartValue]) != 1 || len(d.Parts[PartUnread]) != 0 || slices.ContainsFunc(types, (*Draft).holdsLoss) {
+			inside := slices.Concat(d.Parts[PartValue], types, d.Parts[PartUnread])
+			*d = *opaque(d.Span, "incomplete type assertion", inside)
+		}
 	case Binding:
 		writeTargets(d.Parts[PartTargets])
 	}
@@ -840,9 +852,6 @@ func writeTargets(targets []*Draft) {
 func writeTarget(outer *Draft) *Draft {
 	t := outer
 	for t.Kind == Conversion && slices.Contains(t.Flags, IsErased) {
-		if len(t.Parts[PartValue]) != 1 || len(t.Parts[PartUnread]) != 0 || slices.ContainsFunc(t.Parts[PartType], (*Draft).holdsLoss) {
-			return opaque(outer.Span, "incomplete type assertion on a write target", []*Draft{outer})
-		}
 		t = t.Parts[PartValue][0]
 	}
 	switch t.Kind {

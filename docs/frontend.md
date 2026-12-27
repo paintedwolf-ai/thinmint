@@ -336,8 +336,9 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override
   or unread parts. A tag can run code and return a value of any type.
 - **`propagate`** is Rust's `?`: it leaves the function with the failure or has
   the unwrapped value. An `erased` cast or non-null assertion
-  leaves its operand as the target of a write. In a value position it still
-  carries type information.
+  keeps the same runtime value and storage as its operand, including through
+  aliases and member writes. Its syntax still carries type information for
+  resolution. An incomplete assertion leaves the location unknown.
 - **Where syntax cannot tell a call from a conversion, it is a `call`.** In
   `f[int](x)` and `T(x)` the resolver decides from the callee.
 
