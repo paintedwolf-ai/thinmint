@@ -92,3 +92,42 @@ func TestRepeatedPartialWrites(t *testing.T) {
 	}
 	checkActiveWriter(t, s.partial[fn[3]], x, y)
 }
+
+// The same change names a captured variable in the helper and an argument
+// in its enclosing function. A same-spelled global stays external to both.
+func TestInheritedChangeOrigins(t *testing.T) {
+	for _, surface := range language.Surfaces() {
+		t.Run(surface.Name, func(t *testing.T) {
+			tree := st.File(t, surface, "example",
+				st.N(syntax.Function, st.A(syntax.AttrName, "outer"), st.P(syntax.PartParameters, parameter("payload")),
+					st.P(syntax.PartBody, st.Block(st.Func("helper", st.Name("payload")), on("helper"), on("helper")))))
+			outer := tree.Root().One(syntax.PartItems)
+			body := outer.One(syntax.PartBody).All(syntax.PartItems)
+			helper := body[0]
+			use := helper.One(syntax.PartBody).One(syntax.PartItems)
+			l := with(written{tree.Root()})
+			child := &summarizer{Lowerer: l, rules: &surface.Rules, fn: helper, at: use, out: &summary{}}
+			child.follow(use, false)
+			global := resolve.Binding{Module: "shared", Name: "payload"}
+			child.mark(changing{name: l.summaries.binding(global)})
+			child.mark(changing{name: l.summaries.binding(global), inside: true})
+			parent := &summarizer{Lowerer: l, rules: &surface.Rules, fn: outer, at: body[1], out: &summary{}}
+			forward := func() { parent.handed(child.out, helper, syntax.Node{}, nil) }
+			parent.possibly(forward)
+			parent.at = body[2]
+			forward()
+			got := parent.out.changes
+			if len(got) != 3 || got[0].of != anArgument || got[0].param != 1 {
+				t.Fatalf("capture did not reach the caller's argument: %+v", got)
+			}
+			for i, c := range got[1:] {
+				if c.of != aVariable || c.name == nil || *c.name != global || c.inside != (i == 1) || c.maybe || c.at != body[2] {
+					t.Errorf("wrong target, depth or definite site: %+v", c)
+				}
+			}
+			if c := child.out.changes[0]; c.of != aVariable || c.name == nil || c.name.Scope != outer || c.at != use {
+				t.Errorf("caller changed the helper's capture: %+v", c)
+			}
+		})
+	}
+}
