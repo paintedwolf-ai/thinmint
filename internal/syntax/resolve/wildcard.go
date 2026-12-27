@@ -208,7 +208,7 @@ func (q *importing) supply(f *file, w *decl, name string, r role) (s supply, sur
 		q.rely(at)
 		return s, true // the name is a part of its own path
 	}
-	of := q.answer(key, Identity{}, func() Identity { return q.imports(f, w.from) })
+	of := solve(q.solver, key, Identity{}, func() Identity { return q.imports(f, w.from) })
 	switch of.Outcome {
 	case External:
 		if s.id, s.has = q.listed(f, of, name); !s.has {

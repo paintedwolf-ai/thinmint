@@ -67,13 +67,13 @@ func (q *solver) rely(at int) { q.low = min(q.low, at) }
 // closed reports whether nothing that is still open can change the answer.
 func (q *solver) closed() bool { return q.low == nobody }
 
-// answer takes a question that is open already to give first, and tries again
+// solve takes a question that is open already to give first, and tries again
 // with what came out until that is no news. So a value that several places give
 // each other is unknown until one of them has it from elsewhere, and a name that
 // modules pass on to each other is absent until one of them has it. A question
 // that takes too many others is unknown, and those inside it are left to be
 // asked on their own.
-func (q *solver) answer(key any, first Identity, answer func() Identity) Identity {
+func solve[K comparable](q *solver, key K, first Identity, answer func() Identity) Identity {
 	at := len(q.runs)
 	if at > 0 && (q.spent || q.steps >= longest) {
 		return q.exceeded()
@@ -101,6 +101,12 @@ func (q *solver) answer(key any, first Identity, answer func() Identity) Identit
 		q.rely(k.at)
 		return k.id
 	}
+	return q.compute(key, at, answer)
+}
+
+// compute shares one boxed key between the open and settled tables.
+// Keeping that conversion here avoids allocating a key on each cache hit.
+func (q *solver) compute(key any, at int, answer func() Identity) Identity {
 	if at == 0 {
 		q.steps, q.most, q.depth, q.spent, q.tied = 0, 0, 0, false, nil
 	}
