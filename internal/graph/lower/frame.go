@@ -242,7 +242,7 @@ func (c call) through(fn *closure, s *summary, op *graph.Operation) *graph.Value
 	if gave.Kind == collectionKind && gave.Name == "tuple" && len(op.ResultTypes) > 1 && len(gave.Args) == len(op.ResultTypes) {
 		all = gave.Args
 	}
-	op.Returned = all[0]
+	c.recordReturn(op, all[0])
 	for i, v := range (binder{c.walker}).results(c.at, op, len(all)) {
 		known := c.about[all[i]]
 		known.stands, known.written = all[i], false

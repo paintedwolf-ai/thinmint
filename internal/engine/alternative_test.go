@@ -65,3 +65,51 @@ func TestDistinctObservationAlternative(t *testing.T) {
 		})
 	}
 }
+
+func TestSequenceAlternativesRespectDeclaredElements(t *testing.T) {
+	for _, syntax := range []string{"ts", "tsx"} {
+		for _, tc := range []struct{ declaration, result, items, fill string }{
+			{"", "string[]", "'a', 'b'", `["", ""]`},
+			{"", "Array<string>", "'a', 'b'", `["", ""]`},
+			{"", "ReadonlyArray<string>", "'a', 'b'", `["", ""]`},
+			{"", "Array<number>", "2, 3", `[0, 0]`},
+			{"", "boolean[]", "true, true", `[false, false]`},
+			{"", "Array<'a'>", "'a', 'a'", ""},
+			{"", "'a'[]", "'a', 'a'", ""},
+			{"", "[string, string]", "'a', 'b'", ""},
+			{"type Array<T> = ['a', 'a'];", "Array<string>", "'a', 'a'", ""},
+			{"type Tag = 'a';", "Array<Tag>", "'a', 'a'", ""},
+		} {
+			t.Run(syntax+"/"+tc.declaration+tc.result, func(t *testing.T) {
+				idx := index.New(nil, nil)
+				testFile := "read.test." + syntax
+				if err := idx.Add("prod.ts", []byte(tc.declaration+" export function load(): "+tc.result+" {return ["+tc.items+"]; }")); err != nil {
+					t.Fatal(err)
+				}
+				if err := idx.Add(testFile, []byte(`import { load } from "./prod";
+test("read", () => { expect(load()).toHaveLength(2); });`)); err != nil {
+					t.Fatal(err)
+				}
+				tests := idx.Open().Tests(testFile)
+				if len(tests) != 1 || len(tests[0].Checks) != 1 {
+					t.Fatal("need one test checking the return")
+				}
+				test := tests[0]
+				a := newArena()
+				a.fileTests = tests
+				a.wrap(test)
+				for _, op := range test.Operations {
+					if op.Name != "load" || len(op.Results) != 1 {
+						continue
+					}
+					proof, ok := replayAlternativeForSubject(a, test, op.Results[0])
+					if ok != (tc.fill != "") || ok && (proof.first.Kind != "collection" || proof.first.Raw != tc.fill) {
+						t.Fatalf("declared %v returned %v: got %+v, confirmed %t, want %q", op.ResultTypes, op.Returned, proof, ok, tc.fill)
+					}
+					return
+				}
+				t.Fatal("no call to load")
+			})
+		}
+	}
+}
