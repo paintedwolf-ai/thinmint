@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
@@ -40,10 +41,10 @@ func TestScanStorageAcrossRevisions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if r, err := scan(p, o, syntax.NewStorage(uint64(bytes-1))); r != nil || !errors.Is(err, syntax.ErrStorageLimit) {
+		if r, err := scan(p, o, syntax.NewStorage(uint64(bytes-1)), graph.FileLimit); r != nil || !errors.Is(err, syntax.ErrStorageLimit) {
 			t.Fatalf("below %d bytes: report=%t error=%v", bytes, r != nil, err)
 		}
-		if r, err := scan(p, o, syntax.NewStorage(uint64(bytes))); err != nil || !reflect.DeepEqual(r.Run, want.Run) {
+		if r, err := scan(p, o, syntax.NewStorage(uint64(bytes)), graph.FileLimit); err != nil || !reflect.DeepEqual(r.Run, want.Run) {
 			t.Fatalf("at %d bytes: run changed or failed: %v", bytes, err)
 		}
 	}
@@ -61,7 +62,7 @@ func TestScanStorageAcrossRevisions(t *testing.T) {
 	write("test_untracked.py", "def test_ok(): assert True\n")
 	for _, name := range []string{".", "test_untracked.py"} {
 		o := Options{Paths: []string{name}, Severity: "low", Workers: 1}
-		r, err := scan(&query.Plan{}, o, syntax.NewStorage(uint64(len(edited))))
+		r, err := scan(&query.Plan{}, o, syntax.NewStorage(uint64(len(edited))), graph.FileLimit)
 		if r != nil || !errors.Is(err, syntax.ErrStorageLimit) {
 			t.Errorf("selection %s: report=%t error=%v", name, r != nil, err)
 		}

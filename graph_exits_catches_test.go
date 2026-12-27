@@ -21,7 +21,10 @@ func lowerForExits(t *testing.T, path string, files map[string]string) *graph.Te
 			t.Fatalf("add %s: %v", path, err)
 		}
 	}
-	tests := idx.Open().Tests(path)
+	tests, readErr := idx.Open().Tests(path, graph.FileLimit)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
 	if len(tests) != 1 {
 		t.Fatalf("%s: expected 1 test, got %d", path, len(tests))
 	}

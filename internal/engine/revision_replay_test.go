@@ -80,7 +80,11 @@ rules:
 		if err := idx.Add("test_score.py", []byte(src)); err != nil {
 			t.Fatal(err)
 		}
-		return idx.Open().Tests("test_score.py")[0]
+		lowered, readErr := idx.Open().Tests("test_score.py", graph.FileLimit)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		return lowered[0]
 	}
 	for _, tc := range []struct {
 		doublings int
@@ -160,7 +164,11 @@ func TestRevisionReceiversAndPolarity(t *testing.T) {
 		if err := idx.Add("test_nodes.py", []byte(src)); err != nil {
 			t.Fatal(err)
 		}
-		return idx.Open().Tests("test_nodes.py")[0]
+		lowered, readErr := idx.Open().Tests("test_nodes.py", graph.FileLimit)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		return lowered[0]
 	}
 	for _, d := range []int{2, 32} {
 		chain := strings.Repeat(".parent", d) + ".value == 1"
@@ -233,7 +241,10 @@ rules:
 					t.Fatal(err)
 				}
 			}
-			tests := idx.Open().Tests(path)
+			tests, readErr := idx.Open().Tests(path, graph.FileLimit)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
 			if len(tests) != 1 || len(tests[0].Operations) != 1 || len(tests[0].Checks) != 1 || tests[0].Operations[0].Target == "" {
 				t.Fatalf("%s: expected one resolved call and one check", path)
 			}

@@ -27,7 +27,7 @@ func TestHypothesisLowerEvidence(t *testing.T) {
 		}
 		set := frameworks.Builtin()
 		l := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
-		tests, _, err := l.File(tree)
+		tests, _, err := l.File(tree, graph.FileLimit)
 		if err != nil {
 			t.Fatal(err)
 		}

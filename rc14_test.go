@@ -147,7 +147,11 @@ def test_py_false_literal():
 	byName := map[string]*graph.Test{}
 	open := idx.Open()
 	for rel := range files {
-		for _, gt := range open.Tests(rel) {
+		lowered, readErr := open.Tests(rel, graph.FileLimit)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		for _, gt := range lowered {
 			byName[gt.Name] = gt
 		}
 	}

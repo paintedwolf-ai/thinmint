@@ -40,9 +40,9 @@ func TestRevisionLoweringInputs(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := 0
 			current := &snapshot{digest: tc.after, selected: map[string]bool{"test_case.py": true}}
-			current.lower = func(string) []*graph.Test {
+			current.lower = func(string) ([]*graph.Test, error) {
 				calls++
-				return nil
+				return nil, nil
 			}
 			old := &snapshot{digest: tc.before}
 			if tc.unread {

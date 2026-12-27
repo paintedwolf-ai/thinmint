@@ -28,7 +28,7 @@ func TestProtectsSummaryBoundedAndRetainsEffects(t *testing.T) {
 		}
 		set := frameworks.Builtin()
 		l := New(resolve.New([]*syntax.Tree{prodTree, testTree}, nil, set, nil), set, nil)
-		tests, _, err := l.File(testTree)
+		tests, _, err := l.File(testTree, graph.FileLimit)
 		if err != nil || len(tests) != 1 {
 			t.Fatalf("%d tests and %v", len(tests), err)
 		}
@@ -335,7 +335,7 @@ func TestStaticMethodHelperControls(t *testing.T) {
 		}
 		set := frameworks.Builtin()
 		l := New(resolve.New([]*syntax.Tree{tr}, nil, set, nil), set, nil)
-		tests, _, err := l.File(tr)
+		tests, _, err := l.File(tr, graph.FileLimit)
 		if err != nil || len(tests) != 1 {
 			t.Fatalf("%d tests and %v", len(tests), err)
 		}

@@ -55,7 +55,7 @@ func TestDeclarationHash(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			hash := func(text string) [32]byte {
-				tests := facts(revision(t, files{c.path: text}, nil, nil), c.path)
+				tests := facts(t, revision(t, files{c.path: text}, nil, nil), c.path)
 				if len(tests) != 1 {
 					t.Fatalf("%d tests in %q", len(tests), text)
 				}

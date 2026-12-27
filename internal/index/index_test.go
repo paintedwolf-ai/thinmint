@@ -134,7 +134,14 @@ var dependencies = map[string]struct {
 		nil},
 }
 
-func facts(x *Index, name string) []*graph.Test { return x.Open().Tests(name) }
+func facts(t *testing.T, x *Index, name string) []*graph.Test {
+	t.Helper()
+	lowered, readErr := x.Open().Tests(name, graph.FileLimit)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	return lowered
+}
 
 func TestFactsFollowOtherFiles(t *testing.T) {
 	for name, c := range dependencies {
@@ -144,14 +151,14 @@ func TestFactsFollowOtherFiles(t *testing.T) {
 				after := c.before.with(change)
 				old := revision(t, c.before, nil, nil)
 				reused, fresh := revision(t, after, old, c.before), revision(t, after, nil, nil)
-				was, is := facts(old, c.test), facts(fresh, c.test)
+				was, is := facts(t, old, c.test), facts(t, fresh, c.test)
 				if len(was) != 1 || len(is) != 1 {
 					t.Fatalf("%d tests before and %d after", len(was), len(is))
 				}
 				if differs := !graph.SameFacts(was[0], is[0]); differs != matters {
 					t.Errorf("the facts differ: %v", differs)
 				}
-				if got := facts(reused, c.test); len(got) != 1 || !graph.SameFacts(got[0], is[0]) {
+				if got := facts(t, reused, c.test); len(got) != 1 || !graph.SameFacts(got[0], is[0]) {
 					t.Error("reused files give other facts than new ones")
 				}
 			}
@@ -207,7 +214,7 @@ func TestRevisionKeepsItsFiles(t *testing.T) {
 	if !graph.SameFacts(first(c.test)[0], before[0]) {
 		t.Error("a file that was added later changed an answer")
 	}
-	if graph.SameFacts(facts(x, c.test)[0], before[0]) {
+	if graph.SameFacts(facts(t, x, c.test)[0], before[0]) {
 		t.Error("a new Lowerer does not see the file")
 	}
 }
@@ -232,7 +239,10 @@ func TestMixedAndUnresolvedTestDiscovery(t *testing.T) {
 		if !code.Tests || code.Known || code.Why == "" {
 			t.Errorf("Code(test_mixed.py) = %+v, want Tests=true Known=false with non-empty Why", code)
 		}
-		tests := rev.Tests("test_mixed.py")
+		tests, readErr := rev.Tests("test_mixed.py", graph.FileLimit)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
 		if len(tests) == 0 {
 			t.Error("Tests(test_mixed.py) dropped recognized test_ok")
 		}
@@ -274,7 +284,10 @@ func TestOther(t *testing.T) {}
 	if c := r.Code("discount.py", false); !c.Tests || c.Discovered != 1 {
 		t.Errorf("test declared in ordinary source: %+v", c)
 	}
-	tests := r.Tests("shop_test.go")
+	tests, readErr := r.Tests("shop_test.go", graph.FileLimit)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
 	if len(tests) != 2 || tests[1].Path != helper || len(tests[1].Checks) != 1 {
 		t.Fatalf("expected one checked subtest in the helper, got %+v", tests)
 	}
@@ -317,7 +330,10 @@ else:
 			if c := r.Code("stock.py", true); !c.Known || c.Tests {
 				t.Fatalf("production discovery: %+v", c)
 			}
-			tests := r.Tests("test_sale.py")
+			tests, readErr := r.Tests("test_sale.py", graph.FileLimit)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
 			if len(tests) != 1 || len(tests[0].Checks) != 1 || tests[0].Checks[0].Path != "test_sale.py" {
 				t.Fatalf("expected just the test's check, got %+v", tests)
 			}
@@ -354,7 +370,11 @@ func TestShop(t *testing.T) {
 			t.Errorf("declared tests for %q: %+v", tc.run, c)
 		}
 		var got []string
-		for _, test := range r.Tests(name) {
+		lowered, readErr := r.Tests(name, graph.FileLimit)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		for _, test := range lowered {
 			got = append(got, test.Name)
 		}
 		if len(r.Failed()) > 0 || !slices.Equal(got, tc.want) {
@@ -384,7 +404,10 @@ func TestConfiguredHelperRole(t *testing.T) {
 			if c := r.Code(helper, true); !c.Known || c.Why != "" || (c.Discovered > 0) != (tc.extra != "") {
 				t.Fatalf("helper discovery: %+v", c)
 			}
-			tests := r.Tests(client)
+			tests, readErr := r.Tests(client, graph.FileLimit)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
 			if len(tests) != 1 || len(tests[0].Checks) != 1 {
 				t.Fatalf("expected the caller's assertion: %+v", tests)
 			}

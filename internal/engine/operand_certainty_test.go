@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -78,7 +79,10 @@ class TestShape(TestCase):
 	distinct := []int{1, 2, 2, 1, 1, 0, 0}
 	opposite := map[query.Truth]query.Truth{query.True: query.False, query.False: query.True, query.Unknown: query.Unknown}
 	for _, path := range []string{"shape_test.go", "test_shape.py"} {
-		declarations := tests.Open().Tests(path)
+		declarations, readErr := tests.Open().Tests(path, graph.FileLimit)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
 		if len(declarations) != len(expected) {
 			t.Fatalf("%s: expected %d tests, got %d", path, len(expected), len(declarations))
 		}
@@ -121,7 +125,10 @@ func TestChainedDirectOperands(t *testing.T) {
 `)); err != nil {
 		t.Fatal(err)
 	}
-	tests := idx.Open().Tests(file)
+	tests, readErr := idx.Open().Tests(file, graph.FileLimit)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
 	if len(tests) != 1 || len(tests[0].Checks) != 3 {
 		t.Fatalf("expected three comparison pairs: %+v", tests)
 	}

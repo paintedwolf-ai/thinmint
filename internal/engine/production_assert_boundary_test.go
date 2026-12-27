@@ -68,7 +68,7 @@ func TestProductionAssertionBoundary(t *testing.T) {
 		}
 		current := &snapshot{selected: selected, tracked: tracked}
 		for _, tree := range trees {
-			tests, _, err := l.File(tree)
+			tests, _, err := l.File(tree, graph.FileLimit)
 			if err != nil {
 				t.Fatal(err)
 			}

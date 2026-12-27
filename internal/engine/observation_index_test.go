@@ -17,7 +17,10 @@ func traceTest(t *testing.T, path, source string) (*arena, *graph.Test) {
 	}
 	open := i.Open()
 
-	tests := open.Tests(path)
+	tests, readErr := open.Tests(path, graph.FileLimit)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
 	if len(tests) != 1 {
 		t.Fatalf("%d declarations", len(tests))
 	}
@@ -255,7 +258,10 @@ func TestLookup(t *testing.T) {
 			if err := i.Add("catalog_test.go", []byte(body)); err != nil {
 				t.Fatal(err)
 			}
-			tests := i.Open().Tests("catalog_test.go")
+			tests, readErr := i.Open().Tests("catalog_test.go", graph.FileLimit)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
 			if len(tests) != 1 || len(tests[0].Checks) != 4 || len(tests[0].Operations) != 1 {
 				t.Fatalf("unexpected declarations: %+v", tests)
 			}

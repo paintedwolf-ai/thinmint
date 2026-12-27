@@ -16,7 +16,10 @@ func lowerSingleTest(t *testing.T, path, src string) *graph.Test {
 	if err := idx.Add(path, []byte(src)); err != nil {
 		t.Fatal(err)
 	}
-	tests := idx.Open().Tests(path)
+	tests, readErr := idx.Open().Tests(path, graph.FileLimit)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
 	if len(tests) != 1 {
 		t.Fatalf("%s: expected 1 test, got %d", path, len(tests))
 	}
@@ -277,7 +280,10 @@ func TestExplicitNonAssertionThrowsAndNestedHandlers(t *testing.T) {
 		if err := idx.Add("test_fresh_escape.py", []byte(src)); err != nil {
 			t.Fatal(err)
 		}
-		tests := idx.Open().Tests("test_fresh_escape.py")
+		tests, readErr := idx.Open().Tests("test_fresh_escape.py", graph.FileLimit)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
 		if len(tests) != 1 {
 			t.Fatalf("expected 1 test, got %d", len(tests))
 		}
@@ -296,7 +302,10 @@ func TestAssertionOnlyHandlerVsCatchAllAndShadowedIdentity(t *testing.T) {
 		if err := idx.Add(path, []byte(src)); err != nil {
 			t.Fatal(err)
 		}
-		tests := idx.Open().Tests(path)
+		tests, readErr := idx.Open().Tests(path, graph.FileLimit)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
 		if len(tests) != 1 {
 			t.Fatalf("%s: expected 1 test, got %d", path, len(tests))
 		}

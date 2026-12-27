@@ -45,7 +45,7 @@ func readCore(files map[string]string) (*reading, error) {
 	l := lower.New(program, set, scan)
 	out := &reading{tests: map[string][]*graph.Test{}}
 	for _, tree := range trees {
-		tests, open, err := l.File(tree)
+		tests, open, err := l.File(tree, graph.FileLimit)
 		if err != nil {
 			return nil, err
 		}
