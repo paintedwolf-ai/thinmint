@@ -41,9 +41,23 @@ func TestConditionalAnnotations(t *testing.T) {
 	}
 }
 
+func TestConditionalAttributeTargets(t *testing.T) {
+	check := declarationCheck(t)
+	const mark = `#[cfg_attr(feature = "extra", derive(Debug), metadata(tag))] `
+	check(`#[derive(Debug)] #[metadata(tag)] struct Record;`, "", false)
+	check(mark+"struct Record;", "", false)
+	check(mark+"enum Choice { First, Second }", "", false)
+	check(`#[cfg_attr(test, cfg_attr(feature = "extra", derive(Debug)))] union Data { value: u32 }`, "", false)
+	check(`#[cfg_attr(feature = "extra", metadata(tag))]`, "", true)
+	check(`#[cfg_attr(feature = "extra", metadata(tag), test)]`, "", true)
+	check(`#[cfg_attr(feature = "extra", metadata(tag))] #[test]`, "example unknown", false)
+	check(`#[cfg_attr(feature = "extra", path = "case.rs")] mod cases;`, "", true)
+	check(`#[cfg_attr(feature = "extra", cfg(unix))] struct Record;`, "", true)
+}
+
 func TestInertAnnotations(t *testing.T) {
 	check := declarationCheck(t)
-	for _, attribute := range []string{"inline", "cold", "must_use", "allow(unused)", "deprecated", "doc(hidden)"} {
+	for _, attribute := range []string{"inline", "cold", "track_caller", "must_use", "allow(unused)", "deprecated", "doc(hidden)"} {
 		mark := "#[" + attribute + "] "
 		check(mark, "", false)
 		check(mark+"#[test]", "example runs", false)
@@ -54,6 +68,8 @@ func TestInertAnnotations(t *testing.T) {
 	check("#[test] #[custom] #[inline]", "example unknown", false)
 	check("#[external::inline] #[test]", "example unknown", false)
 	check("use other::inline; #[inline] #[test]", "example unknown", false)
+	check("use other::track_caller; #[track_caller] #[test]", "example unknown", false)
+	check(`#[cfg_attr(feature = "extra", track_caller)] #[test]`, "example runs", false)
 	check("use other::*; #[doc(hidden)] #[test]", "example unknown", false)
 	check("use other::*; enum Case { #[doc(hidden)] Value(i32) }", "", false)
 	check("use other::test; #[test] #[inline]", "", false)
