@@ -119,6 +119,16 @@ func holds(n syntax.Node, from ...syntax.Node) found {
 	return found{nodes: []syntax.Node{n}, from: from, present: true}
 }
 
+// A label in a positional macro operand may assign. Skipping it would
+// move a later operand or message into its place.
+func (c *call) mayAssign(at frameworks.Source) bool {
+	if at.From != "argument" || at.Label != "" || at.Position >= len(c.arguments) {
+		return false
+	}
+	name := label(c.arguments[at.Position])
+	return name != "" && !slices.Contains(c.parameters, name) && c.node.Attr(syntax.AttrForm) == "macro"
+}
+
 // argument finds one argument. A position counts those without a label, and
 // means nothing after an argument that stands for several.
 func (c *call) argument(s frameworks.Source) found {
