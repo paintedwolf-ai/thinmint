@@ -27,6 +27,8 @@ func webReplayFixture(ext string) (map[string]string, []replayCase) {
 			path: `import { compute, count, wide } from "./prod";
 test("wrapper class", () => { const r = compute(1); expect(r).toBeInstanceOf(String); });
 test("text type", () => { const r = compute(1); expect(typeof r).toBe("string"); });
+test("indexed text", () => { const r = compute(1); expect(typeof r).toBe("string"); r[0].length; });
+test("other text", () => { const r = compute(1); expect(typeof r).toBe("string"); const s = "ok"; s[0].length; });
 test("aliased tag", () => { const n = count(1); const tag = typeof n; expect(tag).toBe("number"); });
 test("overwritten tag", () => { const n = count(1); let tag = typeof n; tag = "number"; expect(tag).toBe("number"); });
 test("wide integer", () => { const n = wide(1); expect(typeof n).toBe("number"); });
@@ -36,6 +38,8 @@ test("unresolved", () => { const n = count(1); expect(typeof n).toBe("number"); 
 `}, []replayCase{
 			{path: path, test: "wrapper class"},
 			{path: path, test: "text type", shown: []string{""}},
+			{path: path, test: "indexed text", withheld: true},
+			{path: path, test: "other text", shown: []string{""}},
 			{path: path, test: "aliased tag", shown: []string{"0"}},
 			{path: path, test: "overwritten tag"},
 			{path: path, test: "wide integer"},
