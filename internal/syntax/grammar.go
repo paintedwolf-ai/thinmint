@@ -4,16 +4,10 @@ import (
 	"sync"
 	"unsafe"
 
-	kotlin "github.com/tree-sitter-grammars/tree-sitter-kotlin/bindings/go"
 	ts "github.com/tree-sitter/go-tree-sitter"
-	csharp "github.com/tree-sitter/tree-sitter-c-sharp/bindings/go"
-	cpp "github.com/tree-sitter/tree-sitter-cpp/bindings/go"
 	golang "github.com/tree-sitter/tree-sitter-go/bindings/go"
-	java "github.com/tree-sitter/tree-sitter-java/bindings/go"
 	javascript "github.com/tree-sitter/tree-sitter-javascript/bindings/go"
-	php "github.com/tree-sitter/tree-sitter-php/bindings/go"
 	python "github.com/tree-sitter/tree-sitter-python/bindings/go"
-	ruby "github.com/tree-sitter/tree-sitter-ruby/bindings/go"
 	rust "github.com/tree-sitter/tree-sitter-rust/bindings/go"
 	typescript "github.com/tree-sitter/tree-sitter-typescript/bindings/go"
 )
@@ -35,15 +29,9 @@ var grammars = map[string]struct {
 	module string
 	open   func() *grammar
 }{
-	"cpp":        {"github.com/tree-sitter/tree-sitter-cpp", grammarOf(cpp.Language)},
-	"csharp":     {"github.com/tree-sitter/tree-sitter-c-sharp", grammarOf(csharp.Language)},
 	"go":         {"github.com/tree-sitter/tree-sitter-go", grammarOf(golang.Language)},
-	"java":       {"github.com/tree-sitter/tree-sitter-java", grammarOf(java.Language)},
 	"javascript": {"github.com/tree-sitter/tree-sitter-javascript", grammarOf(javascript.Language)},
-	"kotlin":     {"github.com/tree-sitter-grammars/tree-sitter-kotlin", grammarOf(kotlin.Language)},
-	"php":        {"github.com/tree-sitter/tree-sitter-php", grammarOf(php.LanguagePHP)},
 	"python":     {"github.com/tree-sitter/tree-sitter-python", grammarOf(python.Language)},
-	"ruby":       {"github.com/tree-sitter/tree-sitter-ruby", grammarOf(ruby.Language)},
 	"rust":       {"github.com/tree-sitter/tree-sitter-rust", grammarOf(rust.Language)},
 	"tsx":        {"github.com/tree-sitter/tree-sitter-typescript", grammarOf(typescript.LanguageTSX)},
 	"typescript": {"github.com/tree-sitter/tree-sitter-typescript", grammarOf(typescript.LanguageTypescript)},
