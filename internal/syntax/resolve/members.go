@@ -424,11 +424,6 @@ func (q *kinship) own(parts []part, name string, r role, to *file) []*decl {
 				out = append(out, d)
 			}
 		}
-		for _, c := range p.node.All(syntax.PartMembers) { // an object that lends its members to the class
-			if c.Kind() == syntax.Class && c.Attr(syntax.AttrForm) == "object" && c.Has(syntax.IsStatic) && len(out) == 0 {
-				out = append(out, p.file.named(c, name, r)...)
-			}
-		}
 		out = append(out, q.assignedTo(p, name)...)
 	}
 	more := q.added(parts, name)

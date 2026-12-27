@@ -27,7 +27,6 @@ type Program struct {
 
 	byDir    map[string][]*space // the modules that directories make
 	extends  map[string][]*added // additions to other types, by the last part of the type's name
-	globals  map[string][]*decl  // variables of the whole program
 	members  map[string][]*decl  // assignments to members, by the member's name
 	modules  *modules
 	packages map[string]string // the names of packages outside the tree, by path
@@ -70,7 +69,7 @@ func (p *Program) Failed() map[string]string { return maps.Clone(p.failed) }
 func linked(trees []*syntax.Tree, support map[string][]byte, names Names, unread []string) (p *Program, why string) {
 	p = &Program{
 		names: names, files: map[string]*file{}, order: make([]*file, len(trees)),
-		byDir: map[string][]*space{}, extends: map[string][]*added{}, globals: map[string][]*decl{}, members: map[string][]*decl{},
+		byDir: map[string][]*space{}, extends: map[string][]*added{}, members: map[string][]*decl{},
 	}
 	failed := make([]string, len(trees))
 	parallel(len(trees), func(i int) {
@@ -140,9 +139,6 @@ func (p *Program) link() {
 		for _, d := range f.added {
 			name := lastName(d.typ)
 			p.extends[name] = append(p.extends[name], &added{d, f})
-		}
-		for _, d := range f.globals {
-			p.globals[d.name] = append(p.globals[d.name], d)
 		}
 		for name, ds := range f.members {
 			p.members[name] = append(p.members[name], ds...)
