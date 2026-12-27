@@ -58,6 +58,8 @@
 
 Generated from registered language surfaces, framework tables, and bundled rule examples with `thinmint languages --format markdown`. See [language surfaces](../internal/language/language.go), [file index](../internal/index/index.go), [framework operands](../internal/frameworks/check_row.go), and [graph conformance](../internal/graph/conformance). Framework recognition is structural. A user-defined API with a familiar call shape can be ambiguous. All registered surfaces share the rule catalog. The facts available for individual constructs vary.
 
+The Rust adapter assumes the default test profile, with debug assertions enabled. It does not infer build overrides. Matching a plain literal against a comparable literal can settle a check. A constructor name alone never proves which value a pattern matches.
+
 ## Revision selection
 
 Use `thinmint scan --changed HEAD` for a working-tree review.
