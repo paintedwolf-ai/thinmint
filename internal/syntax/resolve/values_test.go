@@ -573,7 +573,7 @@ func run() {
 			continue
 		}
 		for i, item := range c.Items {
-			if (len(item.Shared) == 1) != (i == tc.shared) {
+			if len(item.Shared) > 1 || (len(item.Shared) == 1) != (i == tc.shared) {
 				t.Errorf("%s[%s]: item %d shared with %v", tc.expr, tc.slot, i, item.Shared)
 			}
 		}
