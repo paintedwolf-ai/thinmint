@@ -336,8 +336,9 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override
   or unread parts. A tag can run code and return a value of any type.
 - **`propagate`** is Rust's `?`: it leaves the function with the failure or has
   the unwrapped value. An `erased` cast or non-null assertion
-  leaves its operand as the target of a write. In a value position it still
-  carries type information.
+  keeps the same runtime value and storage as its operand, including through
+  aliases and member writes. Its syntax still carries type information for
+  resolution. An incomplete assertion leaves the location unknown.
 - **Where syntax cannot tell a call from a conversion, it is a `call`.** In
   `f[int](x)` and `T(x)` the resolver decides from the callee.
 
@@ -1543,8 +1544,12 @@ with the effect `skip` it says how that leaves:
 | `record` | The test fails and continues. | `t.Error` |
 | `end_function` | The test fails and only the current function ends. | |
 | `end_test` | The test ends, and deferred calls run. No handler stops it. | `t.Fatal` |
-| `end_process` | Nothing runs after it. | `exit` |
+| `end_process` | The test fails and no deferred call runs. | `log.Fatal` |
 | `unknown` | One of these. | |
+
+The Go tables assume the standard `go test` runner, which makes
+[`os.Exit(0)` panic](https://go.dev/src/os/proc.go). A known nonzero
+status ends the process. An unresolved status leaves the transfer uncertain.
 
 A row with `effect: failure` and `failure: throw` can mark a runtime exception
 with `runtime_failure: true`, as for Go's `panic` and Python's `sys.exit`.
@@ -1854,10 +1859,14 @@ intermediate program between the tree and the facts.
   row, then for a definite callee. A call with none of these is an external or
   unknown operation.
 - A subtest is a test of its own. What it captures from its parent is shared, so
-  a check on a shared value in either one counts for that value.
+  a check on a shared value in either one counts for that value. An ordinary
+  child failure can return control to its parent. A possible process exit or
+  escaping panic leaves continuation after that registration uncertain. The
+  child sees only facts shared by the incoming paths, so one returning child
+  path cannot establish that a particular parent path resumes.
 - A branch that only fails the test, such as `if got != want { t.Fatal() }`, is
-  also a check of the condition that avoids it. This holds for any failure row
-  or uncaught throw.
+  also a check of the condition that avoids it. A process exit in production
+  code does not turn the production guard into a test assertion.
 - The lowering asks for a node part, a rule, an identity or a row. It has no
   switch on a surface, a framework or a name.
 

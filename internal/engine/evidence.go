@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -113,7 +114,7 @@ func (r *Report) withhold(g *Group, rule string, gap replayGap) {
 	}
 	g.because(reason, causeUnevaluatedUse)
 	r.Run.Unknowns.Causes[causeUnevaluatedUse]++
-	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s", g.Declaration.Path, g.Declaration.Line, reason))
+	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s", display.Path(g.Declaration.Path), g.Declaration.Line, reason))
 }
 
 const causeUnevaluatedUse = "unevaluated use of the observed result"

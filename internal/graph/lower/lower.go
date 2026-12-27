@@ -6,10 +6,12 @@ package lower
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"slices"
 	"sync"
 
 	"github.com/paintedwolf-ai/thinmint/internal/defect"
+	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
@@ -205,10 +207,10 @@ func (l *Lowerer) tests(found []*lifecycle.Test, path string, limit uint64) (tes
 			}
 			own, ran, failed := l.guarded(t, started, &left)
 			if errors.Is(failed, graph.ErrFileLimit) {
-				return nil, fmt.Errorf("%s: %w (limit %d bytes)", path, failed, limit)
+				return nil, fmt.Errorf("%s: %w (limit %d bytes)", display.Path(path), failed, limit)
 			}
 			if failed != nil {
-				err = errors.Join(err, fmt.Errorf("%s: reading the test %s failed: %w", path, t.FullName(), failed))
+				err = errors.Join(err, fmt.Errorf("reading the test %s failed: %w", t.FullName(), failed))
 			}
 			lowered[i] = own
 			for child, all := range ran {
@@ -229,6 +231,9 @@ func (l *Lowerer) tests(found []*lifecycle.Test, path string, limit uint64) (tes
 			graph.Settle(r.Unknowns)
 		}
 		tests = append(tests, lowered[i]...)
+	}
+	if err != nil {
+		err = &fs.PathError{Op: "lower", Path: path, Err: err}
 	}
 	return tests, err
 }

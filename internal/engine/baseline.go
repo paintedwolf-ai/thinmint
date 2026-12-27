@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -177,11 +178,9 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 			case undecided, capped:
 				r.unprovenNew[f.ID] = true
 				if _, ack := o.Acknowledgements[f.ID]; state == capped && !ack && item.group.gates(&f.Rule) && len(f.Assumed) == 0 {
-					r.Run.GateCut = true
-				}
-				if f.Rule.Gate {
-					// The gate is about to pass something it could not judge.
-					r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s: base comparison incomplete", f.Span.Path, f.Span.Line, f.Rule.ID))
+					r.Run.GateCuts = append(r.Run.GateCuts, Notice{f.Span.Path, f.Span.Line, f.Rule.ID, "base comparison capped"})
+				} else if f.Rule.Gate {
+					r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s: base comparison incomplete", display.Path(f.Span.Path), f.Span.Line, f.Rule.ID))
 				}
 			}
 		}

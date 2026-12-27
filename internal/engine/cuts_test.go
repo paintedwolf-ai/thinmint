@@ -50,9 +50,18 @@ func TestGateCutRequiresLostAnswers(t *testing.T) {
 		for _, gate := range []bool{false, true} {
 			r := newReport("")
 			rule := &query.Rule{ID: "CONST", Gate: gate, Claim: "cannot_fail"}
-			r.cut(&Group{ID: "t"}, query.Cut{Rule: rule, Limit: tc.limit})
-			if r.Run.GateCut != (gate && tc.lost) || (r.Run.NotInFull() != "") != tc.lost {
-				t.Errorf("%s gate=%t: gate cut %t, incomplete %q", tc.limit, gate, r.Run.GateCut, r.Run.NotInFull())
+			g := &Group{ID: "t", Declaration: graph.Span{Path: "test_x.py", Line: 3}}
+			r.cut(g, query.Cut{Rule: rule, Limit: tc.limit})
+			r.cut(g, query.Cut{Rule: rule, Limit: tc.limit})
+			r.Run.finishCuts()
+			if gate && tc.lost {
+				cuts := r.Run.GateCuts
+				if len(cuts) != 1 || cuts[0].Path != g.Declaration.Path || cuts[0].Line != 3 || cuts[0].Rule != rule.ID || cuts[0].Reason == "" || len(r.Run.Warnings) > 0 {
+					t.Fatalf("unexpected cuts %v, warnings %v", cuts, r.Run.Warnings)
+				}
+			}
+			if r.Run.Incomplete(false) || r.Run.Incomplete(true) != (gate && tc.lost) || (r.Run.NotInFull() != "") != tc.lost {
+				t.Errorf("%s gate=%t: gate cut %t, incomplete %q", tc.limit, gate, r.Run.Incomplete(true), r.Run.NotInFull())
 			}
 		}
 	}

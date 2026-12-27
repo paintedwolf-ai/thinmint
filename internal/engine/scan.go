@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
@@ -142,6 +143,7 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 		return nil, err
 	}
 	r.Run.recordErrors(current, old)
+	r.Run.finishCuts()
 	r.sortGroups(o)
 	slices.SortFunc(r.Resolved, func(a, b ResolvedFinding) int {
 		if a.Span.Path != b.Span.Path {
@@ -266,7 +268,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		a.Unresolved += b.Unresolved
 		a.Unknown += b.Unknown
 		a.Truncated += b.Truncated
-		a.GateCut = a.GateCut || b.GateCut
+		a.GateCuts = append(a.GateCuts, b.GateCuts...)
 		for limit, c := range b.cuts {
 			a.addCut(limit, c.first, slices.Collect(maps.Keys(c.tests))...)
 		}
@@ -367,7 +369,7 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests []*graph.T
 		key := scopedKey(t, t.Name)
 		counts[key]++
 		if current.selected[t.Path] && reason == "ambiguous" {
-			r.Run.warnOnce(warned, fmt.Sprintf("%s:%d: no unique comparable base", t.Path, t.Line))
+			r.Run.warnOnce(warned, fmt.Sprintf("%s:%d: no unique comparable base", display.Path(t.Path), t.Line))
 		}
 		if !current.selected[t.Path] || old != nil && (reason == "" || o.Direct && reason != "added" && reason != "modified") {
 			continue
@@ -476,12 +478,15 @@ func (r *Report) collectGroups(o Options, selected []selectedTest) {
 func (r *Report) cut(g *Group, c query.Cut) {
 	r.Run.Truncated++
 	r.Run.addCut(c.Limit, g.Declaration, g.ID)
-	if c.Limit.OmitsAnswers() && g.gates(c.Rule) {
-		r.Run.GateCut = true
-	}
 	reason := c.String()
 	g.because(reason, string(c.Limit))
-	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s", g.Declaration.Path, g.Declaration.Line, reason))
+	if c.Limit.OmitsAnswers() && g.gates(c.Rule) {
+		rule := c.Rule.ID
+		c.Rule = nil
+		r.Run.GateCuts = append(r.Run.GateCuts, Notice{g.Declaration.Path, g.Declaration.Line, rule, c.String()})
+		return
+	}
+	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s", display.Path(g.Declaration.Path), g.Declaration.Line, reason))
 }
 func assignFindingOrdinals(t *graph.Test, findings []Finding) {
 	slices.SortStableFunc(findings, func(a, b Finding) int {

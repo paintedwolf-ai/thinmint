@@ -212,3 +212,22 @@ func checkTextExample(t *testing.T, f engine.Finding, raw string) {
 		}
 	}
 }
+
+func TestMarkdownLocationContexts(t *testing.T) {
+	report := exampleReport("demo")
+	f := &report.Groups[0].Findings[0]
+	f.Span.Path = "test_a|b.py"
+	report.Run.GateCuts = []engine.Notice{{Path: f.Span.Path, Line: f.Span.Line, Rule: f.Rule.ID, Reason: "cut"}}
+	var out bytes.Buffer
+	if err := writeMarkdown(&out, report, map[string]bool{f.ID: true}, []engine.Finding{*f}, true); err != nil {
+		t.Fatal(err)
+	}
+	location := "`test_a|b.py:3`"
+	lists, table, ok := strings.Cut(out.String(), "|---")
+	if !ok || strings.Count(lists, location) != 2 || !strings.Contains(strings.ReplaceAll(table, "\\|", "|"), location) {
+		t.Fatalf("the blocker, notice and row must name the same file: %s", out.String())
+	}
+	if strings.Contains(table, location) {
+		t.Errorf("an unprotected delimiter splits the location cell: %s", table)
+	}
+}
