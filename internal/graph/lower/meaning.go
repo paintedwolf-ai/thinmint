@@ -133,6 +133,9 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 	c.SameType = requiresSameType(s)
 	if negated {
 		c.Variant = "negated"
+	} else if s.Row.Kind == frameworks.Variant && kind == frameworks.Present {
+		// A constructor pattern requires the wrapper even when the payload is ignored.
+		c.Variant = "constructor"
 	}
 	// A size and a default numeric literal give a plain bound without assuming
 	// that arbitrary numbers have a total order.
