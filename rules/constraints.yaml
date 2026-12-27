@@ -208,6 +208,13 @@ rules:
     witness_type: "text"
     witness_value: "red"
     files:
+      Cargo.toml: |
+        [package]
+        name = "labels"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "text.rs"
       text.rs: |
         fn tag(x: &str) -> &'static str { "red!" }
         #[test]
@@ -218,6 +225,13 @@ rules:
     surface: rs
     expect: clear
     files:
+      Cargo.toml: |
+        [package]
+        name = "labels"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "text.rs"
       text.rs: |
         fn tag(x: &str) -> &'static str { "red!" }
         #[test]
@@ -322,11 +336,19 @@ rules:
   - name: rs_boundary_match
     surface: rs
     expect: match
-    span: edge.rs:3
+    span: edge.rs:4
     witness_type: "text"
     witness_value: "old a"
     files:
+      Cargo.toml: |
+        [package]
+        name = "labels"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "edge.rs"
       edge.rs: |
+        fn normalize(_: &str) -> &'static str { "old alpha" }
         #[test]
         fn edge() {
             assert!(normalize("old a").starts_with("old"));
@@ -334,6 +356,32 @@ rules:
   - name: rs_boundary_control
     surface: rs
     expect: clear
+    files:
+      Cargo.toml: |
+        [package]
+        name = "labels"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "edge.rs"
+      edge.rs: |
+        fn normalize(_: &str) -> &'static str { "new alpha" }
+        #[test]
+        fn edge() {
+            assert!(normalize("old a").starts_with("new"));
+        }
+  - name: rs_unresolved_prefix
+    surface: rs
+    expect: unknown
+    files:
+      edge.rs: |
+        #[test]
+        fn edge() {
+            assert!(normalize("old a").starts_with("old"));
+        }
+  - name: rs_unresolved_other_prefix
+    surface: rs
+    expect: unknown
     files:
       edge.rs: |
         #[test]
