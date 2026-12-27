@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -16,12 +17,14 @@ import (
 	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
 
+const brokenScope = "no such scope"
+
 // broken fails on one name, as a defect in the resolver would.
 type broken struct{ written }
 
 func (b broken) Identity(n syntax.Node) resolve.Identity {
 	if n.Kind() == syntax.Name && n.Name() == "bad" {
-		panic("no such scope")
+		panic(brokenScope)
 	}
 	return b.written.Identity(n)
 }
@@ -48,8 +51,17 @@ func TestPanicLosesOneTest(t *testing.T) {
 			if other.Unread() || len(other.Values) == 0 {
 				t.Errorf("%s: %s: sibling unread %v, values %d", surface, name, other.Unread(), len(other.Values))
 			}
-			if fails && !strings.Contains(err.Error(), tree.Path()) {
-				t.Errorf("%s: the error does not name the file: %v", surface, err)
+			if !fails {
+				continue
+			}
+			if !strings.Contains(err.Error(), tree.Path()) || !strings.Contains(err.Error(), brokenScope) {
+				t.Errorf("%s: error missing file or cause: %v", surface, err)
+			}
+			if !slices.ContainsFunc(first.Reasons, func(reason string) bool { return strings.Contains(reason, brokenScope) }) {
+				t.Errorf("%s: missing cause in %v", surface, first.Reasons)
+			}
+			if got, err := l.tests(found[:1], tree.Path(), 1); got != nil || !errors.Is(err, graph.ErrFileLimit) {
+				t.Errorf("%s: unaffordable placeholder returned %v, %v", surface, got, err)
 			}
 		}
 	}
