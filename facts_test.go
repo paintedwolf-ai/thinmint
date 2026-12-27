@@ -1006,6 +1006,62 @@ def test_cross_file_helper():
 	}
 }
 
+func constantSurfaceRule(t *testing.T, id, omit string) string {
+	t.Helper()
+	var examples []query.Example
+	for _, surface := range language.Surfaces() {
+		lang := surface.Name
+		if lang == omit {
+			continue
+		}
+		var path, source, support, definition string
+		switch lang {
+		case "go":
+			path, source = "c_test.go", `package p
+import "testing"
+func TestC(t *testing.T){ if %s != 1 { t.Fatal() } }`
+			support, definition = "prod.go", "package p\nfunc f() int { return 1 }"
+		case "py":
+			path, source = "test_c.py", "from prod import f\ndef test_c():\n    assert %s == 1\n"
+			support, definition = "prod.py", "def f(): return 1"
+		case "js", "ts", "tsx":
+			path, source = "c.test."+lang, `import { f } from "./prod";
+test("c",()=>{expect(%s).toStrictEqual(1)})`
+			support, definition = "prod."+lang, "export function f(){ return 1 }"
+		case "rs":
+			path, source = "src/lib.rs", `fn f()->i32 { 1 }
+#[test] fn c(){ assert_eq!(%s,1); }`
+			support, definition = "Cargo.toml", "[package]\nname='fixture'\nversion='0.1.0'\nedition='2021'\n"
+		default:
+			t.Fatalf("missing constant check fixture for %s", lang)
+		}
+		for _, tc := range []struct{ subject, expect string }{{"1", "match"}, {"f()", "clear"}} {
+			examples = append(examples, query.Example{Name: lang + "_" + tc.expect, Surface: lang, Expect: tc.expect, Files: map[string]string{path: fmt.Sprintf(source, tc.subject), support: definition}})
+		}
+	}
+	data, err := json.Marshal(examples)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return `  - id: ` + id + `
+    title: Constant check
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        all:
+          - fact: [check_operator, item, equal]
+          - fact: [literal, item.subject]
+          - fact: [literal, item.expected]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+    examples: ` + string(data) + "\n"
+}
+
 func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
 	// Every registered fact has a distinct description and an actual unknown condition,
 	// and both Reference() and ReferenceByQuestion() include them.
@@ -1926,81 +1982,13 @@ rules:
 			t.Fatalf("expected query.Rule JSON round-trip to preserve 2 examples, err=%v got=%d", err, len(roundTripped.Examples))
 		}
 
-		// (c) Bundled-catalog per-rule supported-surface obligation (RequireSurfaces: true):
-		// FullConst covers both active surfaces (py, go); MissingGo covers only py.
-		// Bundled qualification MUST fail MissingGo on go even though FullConst covers go in the same bundle.
-		mkPositiveConstRule := func(id string, includeGo bool) string {
-			ex := `      - name: py_match
-        surface: py
-        expect: match
-        files:
-          test_c.py: |
-            def test_c():
-                assert 1 == 1
-      - name: py_control
-        surface: py
-        expect: clear
-        files:
-          prod.py: |
-            def f(): return 1
-          test_c.py: |
-            from prod import f
-            def test_c():
-                assert f() == 1
-`
-			if includeGo {
-				ex += `      - name: go_match
-        surface: go
-        expect: match
-        files:
-          c_test.go: |
-            package p
-            import "testing"
-            func TestC(t *testing.T) {
-                if 1 != 1 { t.Fatal() }
-            }
-      - name: go_control
-        surface: go
-        expect: clear
-        files:
-          prod.go: |
-            package p
-            func f() int { return 1 }
-          c_test.go: |
-            package p
-            import "testing"
-            func TestC(t *testing.T) {
-                if f() != 1 { t.Fatal() }
-            }
-`
-			}
-			return `  - id: ` + id + `
-    title: Constant check
-    scope: test
-    severity: low
-    claim: cannot_fail
-    select:
-      from: test.checks
-      as: item
-      where:
-        all:
-          - fact: [check_operator, item, equal]
-          - fact: [literal, item.subject]
-          - fact: [literal, item.expected]
-    witness: source_span
-    risk: Risk.
-    advice: Advice.
-    examples:
-` + ex
-		}
-
-		// Complete bundled-style rule covering all supported surfaces (py, go) passes RequireSurfaces.
-		if rep, err := engine.TestRuleExamples(compileOne(t, "schema: thinmint.rules/v1\nrules:\n"+mkPositiveConstRule("ConstFull", true)), engine.Options{RequireExamples: true, RequireSurfaces: true}); err != nil || len(rep.Failures) != 0 {
+		full := "schema: thinmint.rules/v1\nrules:\n" + constantSurfaceRule(t, "ConstFull", "")
+		if rep, err := engine.TestRuleExamples(compileOne(t, full), engine.Options{RequireExamples: true, RequireSurfaces: true}); err != nil || len(rep.Failures) != 0 || rep.Passed != 2*len(language.Surfaces()) {
 			t.Fatalf("expected complete bundle to pass RequireSurfaces, err=%v rep=%+v", err, rep)
 		}
 
-		// Bundle where ConstFull covers go but ConstMissingGo lacks go MUST FAIL ConstMissingGo on go.
-		if rep, err := engine.TestRuleExamples(compileOne(t, "schema: thinmint.rules/v1\nrules:\n"+mkPositiveConstRule("ConstFull", true)+mkPositiveConstRule("ConstMissingGo", false)), engine.Options{RequireExamples: true, RequireSurfaces: true}); err != nil || len(rep.Failures) != 1 || rep.Failures[0].RuleID != "ConstMissingGo" || rep.Failures[0].Surface != "go" || rep.Failures[0].Got != "missing_surface" {
+		// Coverage from the first rule cannot fill a gap in the second.
+		if rep, err := engine.TestRuleExamples(compileOne(t, full+constantSurfaceRule(t, "ConstMissingGo", "go")), engine.Options{RequireExamples: true, RequireSurfaces: true}); err != nil || len(rep.Failures) != 1 || rep.Failures[0].RuleID != "ConstMissingGo" || rep.Failures[0].Surface != "go" || rep.Failures[0].Got != "missing_surface" {
 			t.Fatalf("expected RequireSurfaces to fail ConstMissingGo on go with missing_surface, err=%v rep=%+v", err, rep)
 		}
 
