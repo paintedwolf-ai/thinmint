@@ -403,7 +403,7 @@ func (t *trial) body() {
 	}
 	for _, s := range t.judged(checks.Expression{Steps: t.Expects}).Steps {
 		body := run
-		run = func() { t.reading().extent(s, body) }
+		run = func() { t.reading().extent(s, false, body) }
 	}
 	t.replaced(run)
 }

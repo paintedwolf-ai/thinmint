@@ -85,9 +85,6 @@ func (r *reading) expected(s checks.Step, base *env, out []leaving, c *graph.Che
 	}
 	caught := r.keep(&graph.Value{Span: c.Span, Kind: "exception"})
 	r.about[caught] = about{failure: &what}
-	if p := s.At.Parent(); p.Kind() != syntax.Block && p.Kind() != syntax.Resource {
-		c.Caught = caught // the test can look at it
-	}
 	if constrainsFailure(s) && failing(s.Row) && r.now.live() {
 		r.mayFail(s, c)
 	}

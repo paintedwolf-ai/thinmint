@@ -117,13 +117,19 @@ func facts(x *graph.Test) string {
 }
 
 func TestExpectedFailureOfWholeTest(t *testing.T) {
-	for name, src := range map[string]string{
-		"xfail":           "import pytest\n\n@pytest.mark.xfail(strict=True)\ndef test_total():\n    total(None)\n",
-		"expectedFailure": "import unittest\n\nclass TotalTest(unittest.TestCase):\n    @unittest.expectedFailure\n    def test_total(self):\n        total(None)\n",
+	for name, files := range map[string]map[string]string{
+		"xfail":           python("import pytest\n\n@pytest.mark.xfail(strict=True)\ndef test_total():\n    total(None)\n"),
+		"expectedFailure": python("import unittest\n\nclass TotalTest(unittest.TestCase):\n    @unittest.expectedFailure\n    def test_total(self):\n        total(None)\n"),
+		"expected panic":  {"tests/panic.rs": "#[test]\n#[should_panic]\nfn fails() { panic!(\"error\"); }"},
 	} {
-		x := lowered(t, python(src))
-		if len(x.Checks) == 0 && len(x.Unknowns) == 0 {
-			t.Errorf("%s: neither a check nor an unknown", name)
+		x := lowered(t, files)
+		if !slices.ContainsFunc(x.Checks, func(c *graph.Check) bool { return c.IsRootFailure() }) {
+			t.Errorf("%s: missing failure expectation", name)
+		}
+		for _, c := range x.Checks {
+			if c.Caught != nil {
+				t.Errorf("%s: runner exposed a caught value to the test", name)
+			}
 		}
 	}
 }

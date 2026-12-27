@@ -157,6 +157,8 @@ Python recognizes explicit imports of NumPy testing's assert_equal, assert_array
 
 T624 reports each swallowed assertion once, even when several paths reach it. A `feasible_path` witness on a check needs a path in the proof that links the assertion to its caught throw and handler. T624 reports a caught failure only when the modeled success requires no unresolved branch choice. A return inside a loop cannot prove success when the iterable might always be empty, even if the test saved it before entering the handler. An expectation such as `pytest.raises(AssertionError)` verifies the exception it catches. A separate failure ignored by a nested `except` can still be reported. A conditional rethrow can leave two modeled paths even if one is impossible. This excludes some genuine swallows, including those controlled by an environment read whose possible values are unknown.
 
+T626 looks for two potentially failing calls inside an unrestricted failure expectation. In JavaScript and TypeScript, `toThrow()` accepts any thrown value. Even if both calls throw subclasses of `Error`, `toThrow(Error)` asks for a type and excludes thrown strings. The rule uses the possible failures of the callees. It does not establish that the actual arguments or branch choices of this test can trigger both failures.
+
 **Approximate comparisons.** A numeric comparison with a tolerance can observe a relationship between values. It cannot establish exact equality.
 
 ## Local evidence after opaque setup
