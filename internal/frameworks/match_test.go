@@ -67,14 +67,14 @@ func TestLinksAndMatchers(t *testing.T) {
 	if _, ok := link.Link("js", "other", "toBe"); ok {
 		t.Error("a link belongs to its chain")
 	}
-	matcher := set(t, "framework: a\nsurfaces: [go]\nbind: [{import: org.M}, {matcher: hamcrest}]\nnames:\n  is: {effect: check, kind: equal}\n", "")
-	if _, ok := matcher.Matcher("go", "hamcrest", external("org.M", "is")); !ok {
+	matcher := set(t, "framework: a\nsurfaces: [go]\nbind: [{import: m}, {matcher: group}]\nnames:\n  is: {effect: check, kind: equal}\n", "")
+	if _, ok := matcher.Matcher("go", "group", external("m", "is")); !ok {
 		t.Error("the matcher is in its group")
 	}
-	if _, ok := matcher.Matcher("go", "mockito", external("org.M", "is")); ok {
+	if _, ok := matcher.Matcher("go", "other", external("m", "is")); ok {
 		t.Error("the matcher is not in another group")
 	}
-	if _, ok := matcher.Row("go", external("org.M", "is")); ok {
+	if _, ok := matcher.Row("go", external("m", "is")); ok {
 		t.Error("a matcher alone checks nothing")
 	}
 }

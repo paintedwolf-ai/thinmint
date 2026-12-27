@@ -421,7 +421,6 @@ def test_shadowed_assign():
 		}
 	})
 
-	// 3. Unrelated qualified and imported same-spelling types in Java must not convert to proof.
 	t.Run("python_system_exit_under_except_exception_not_caught", func(t *testing.T) {
 		src := `def test_system_exit_except_exception():
     try:

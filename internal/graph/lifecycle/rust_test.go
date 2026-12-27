@@ -26,9 +26,8 @@ func TestRustAttributeIdentity(t *testing.T) {
 		{"test module", "#[cfg(test)]\nmod tests {\n" + check + "}", "tests/adds runs", 0, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			surface := *st.Surface(t, "rs")
-
-			tree, err := syntax.Parse("src/lib.rs", &surface, []byte(c.source))
+			surface := st.Surface(t, "rs")
+			tree, err := syntax.Parse("src/lib.rs", surface, []byte(c.source))
 			if err != nil {
 				t.Fatal(err)
 			}
