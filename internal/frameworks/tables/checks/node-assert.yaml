@@ -13,7 +13,7 @@ failure: throw
 names:
   ok: {effect: check, kind: truthy, subject: {argument: 0}, operands: [{message: 1}]}
   default: ok
-  strictEqual: {effect: check, kind: identity, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  strictEqual: {effect: check, kind: identity, compares: [same_value], subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
   notStrictEqual: {effect: check, kind: nonidentity, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
   deepStrictEqual: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep, same_type]}
   notDeepStrictEqual: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep, same_type]}
