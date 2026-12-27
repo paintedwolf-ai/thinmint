@@ -101,3 +101,20 @@ func TestWildcardExports(t *testing.T) {
 		}
 	}
 }
+
+func TestSiblingProjections(t *testing.T) {
+	t.Parallel()
+	for _, path := range []string{"a.js", "a.ts", "a.tsx"} {
+		p := project(t, rows{"vitest": {"test", "expect"}}, map[string]string{
+			path: `import * as api from 'vitest'
+const {test: run, expect: check} = api
+run('example', () => {}) //1
+check(1) //2
+`,
+		})
+		expect(t, p, path, []want{
+			{"//1", "run", "external vitest.test"},
+			{"//2", "check", "external vitest.expect"},
+		})
+	}
+}
