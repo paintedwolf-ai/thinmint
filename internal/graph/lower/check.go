@@ -211,7 +211,7 @@ func (r *reading) asExpression(s checks.Step, subject *graph.Value, operands []*
 	if subject == nil || len(operands) != 1 || s.Negated || s.Subject.View != "" {
 		return nil
 	}
-	if r.sameScalars(s, subject, operands) {
+	if _, same := r.sameValue(s, subject, operands); same {
 		return r.literal(s.At, syntax.LiteralValue{Form: "bool", Value: strconv.FormatBool(s.Kind == frameworks.Identity), Complete: true})
 	}
 	if r.differentNumericTypes(s, subject, operands) {

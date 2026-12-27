@@ -70,7 +70,7 @@ func TestScalarIdentityPaths(t *testing.T) {
 		for _, check := range []string{"expect(1.0).toBe(1)", "expect(0x1).toBe(1)", "expect(9007199254740993).toBe(9007199254740992)"} {
 			g := branchTest(t, ext, "value.test."+ext, "test('value', () => { "+check+"; expect(read()).toBe(3) })")
 			if len(g.Checks) != 2 || g.Checks[0].Kind != "identity" || g.Checks[0].Variant != "always_true" ||
-				g.Checks[1].Kind != "identity" || g.Checks[1].Variant != "" {
+				g.Checks[1].Kind != "identity" || g.Checks[1].Variant != "same_value" {
 				t.Errorf("%s %s: expected literal agreement then a reachable identity check", ext, check)
 			}
 		}

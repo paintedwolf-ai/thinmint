@@ -176,23 +176,54 @@ func (c call) aside(fn *closure, last syntax.Node) *graph.Value {
 // computes says that a value follows from literals of one kind by arithmetic or
 // a comparison, which no code of the project takes part in.
 func (w *knowledge) computes(v *graph.Value) bool {
-	form, products, seen := "", false, map[*graph.Value]bool{}
-	var only func(*graph.Value) bool
-	only = func(v *graph.Value) bool {
-		if seen[v] {
-			return true // or the answer is no already
+	type domain uint8
+	const (
+		unknown domain = iota
+		number
+		defaultNumber
+		text
+		comparison
+	)
+	form := ""
+	seen := map[*graph.Value]domain{}
+	var result func(*graph.Value) domain
+	result = func(v *graph.Value) domain {
+		if d, ok := seen[v]; ok {
+			return d
 		}
-		seen[v] = true
+		seen[v] = unknown
 		if l := w.about[v].literal; l != nil {
-			same := form == "" || form == l.Form
+			if !l.Complete || form != "" && form != l.Form {
+				return unknown
+			}
 			form = l.Form
-			return same && l.Complete && (l.Form == "number" || l.Form == "text")
+			switch {
+			case form == "text":
+				seen[v] = text
+			case form == "number" && l.Number == "":
+				seen[v] = defaultNumber
+			case form == "number":
+				seen[v] = number
+			}
+			return seen[v]
 		}
-		if v.Kind != expressionKind || len(v.Args) == 0 || !slices.Contains([]string{"+", "-", "*", "==", "!="}, v.Name) {
-			return false
+		if v.Kind != expressionKind || len(v.Args) != 2 {
+			return unknown
 		}
-		products = products || v.Name == "-" || v.Name == "*"
-		return !slices.ContainsFunc(v.Args, func(a *graph.Value) bool { return !only(a) })
+		a, b := result(v.Args[0]), result(v.Args[1])
+		if a == unknown || b == unknown {
+			return unknown
+		}
+		switch v.Name {
+		case "==", "!=":
+			seen[v] = comparison
+		case "+", "-", "*":
+			// Only arithmetic requires compatible numeric domains.
+			if a == b && (a == number || a == defaultNumber || a == text && v.Name == "+") {
+				seen[v] = a
+			}
+		}
+		return seen[v]
 	}
-	return only(v) && (form == "number" || !products)
+	return result(v) != unknown
 }
