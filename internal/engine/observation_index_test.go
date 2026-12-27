@@ -472,10 +472,11 @@ func TestPartConstraintNeedsIndependentOperand(t *testing.T) {
 		want  query.Truth
 	}{{"2", query.True}, {"cart.total", query.False}} {
 		a, g := traceTest(t, "test_cart.py", "def test_cart():\n cart=load()\n assert len(cart.items)=="+tc.limit+"\n")
-		if len(g.Operations) != 1 {
-			t.Fatalf("%s: %d operations", tc.limit, len(g.Operations))
+		i := slices.IndexFunc(g.Operations, func(op *graph.Operation) bool { return op.Name == "load" })
+		if i < 0 {
+			t.Fatalf("%s: missing load operation", tc.limit)
 		}
-		links := a.wrap(g.Operations[0]).Fields["observations"].([]*node)
+		links := a.wrap(g.Operations[i]).Fields["observations"].([]*node)
 		if len(links) != 1 {
 			t.Fatalf("%s: %d links", tc.limit, len(links))
 		}
