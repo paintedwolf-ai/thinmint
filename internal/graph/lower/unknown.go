@@ -133,6 +133,15 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 			w.loseMembers(x, by, map[*graph.Value]bool{})
 		}
 	}
+	if len(c.standing.begun) == 0 {
+		return append(reach, held...)
+	}
+	c.cost.Work += len(held) + len(c.standing.begun)
+	for _, x := range held {
+		if x != nil {
+			looked[x] = true
+		}
+	}
 	// Code given the object can consume an answer or restore the member.
 	// Code given the installer can restore its active replacements together.
 	for _, d := range c.standing.begun {
