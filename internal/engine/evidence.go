@@ -330,7 +330,7 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 					if len(step.Args) == 2 && step.Args[1] == "constant" && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck {
 						f.Witness = positiveConstantWitness(subjectCheck)
 					}
-				case "truth_by_construction":
+				case "truthy_object":
 					if len(step.Args) == 1 && len(subjectCheck.Operands) >= 1 && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck.Operands[0] {
 						f.Witness = positiveConstantWitness(subjectCheck)
 					}

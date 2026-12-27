@@ -9,8 +9,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-func TestCheckOperandCertainty(t *testing.T) {
-	const policy = `schema: thinmint.rules/v1
+const operandPolicy = `schema: thinmint.rules/v1
 rules:
 - id: Shape
   title: Check operand shape
@@ -26,6 +25,8 @@ rules:
   risk: The check may lack an independent expected value.
   advice: Verify the comparison.
 `
+
+func TestCheckOperandCertainty(t *testing.T) {
 	tests := index.New(nil, nil)
 	for path, src := range map[string]string{
 		"shape_test.go": `package shape
@@ -91,7 +92,7 @@ class TestShape(TestCase):
 			root := fields{"test": a.wrap(d)}
 			check := func(expr string, want query.Truth) {
 				t.Helper()
-				plan, err := query.Compile([]query.Source{{Name: "arity.yaml", Data: []byte(fmt.Sprintf(policy, expr))}}, Registry())
+				plan, err := query.Compile([]query.Source{{Name: "arity.yaml", Data: []byte(fmt.Sprintf(operandPolicy, expr))}}, Registry())
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -137,6 +138,49 @@ func TestChainedDirectOperands(t *testing.T) {
 		check := tests[0].Checks[i]
 		if got := a.fact("direct_operands", []any{a.wrap(check)}); got != want {
 			t.Errorf("comparison %d (%q): got %s, want %s", i, check.Original, got, want)
+		}
+	}
+}
+
+func TestTruthyObject(t *testing.T) {
+	tests := index.New(nil, nil)
+	for path, src := range map[string]string{
+		"api.py": "def service(): return False\n",
+		"test_api.py": `from api import service
+
+def test_local():
+    def callback(): return False
+    assert callback
+
+def test_export():
+    assert service
+
+def test_true():
+    assert True
+
+def test_false():
+    assert False
+`,
+	} {
+		if err := tests.Add(path, []byte(src)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	given, err := tests.Open().Tests("test_api.py", graph.FileLimit)
+	if err != nil || len(given) != 4 {
+		t.Fatalf("found %d tests: %v", len(given), err)
+	}
+	src := fmt.Sprintf(operandPolicy, "{fact: [truthy_object, c.subject]}")
+	p, err := query.Compile([]query.Source{{Name: "object.yaml", Data: []byte(src)}}, Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range given {
+		a := newArena()
+		trace, err := p.TraceRule("Shape", "test", fields{"test": a.wrap(d)}, a.fact)
+		want := truth(d.Name == "test_local")
+		if err != nil || len(trace.Bindings) != 1 || trace.Bindings[0].Truth != want {
+			t.Errorf("%s: want %s, got %+v (%v)", d.Name, want, trace, err)
 		}
 	}
 }
