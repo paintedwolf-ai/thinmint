@@ -267,11 +267,16 @@ type taker struct {
 	whole bool
 }
 
-func (t *touching) takes(at syntax.Node) (out []taker) {
+func (t *touching) takes(at syntax.Node, out *[]taker) (found bool) {
 	whole := true
 	give := func(target syntax.Node, whole bool) {
+		if out == nil {
+			found = true
+			return
+		}
 		for _, n := range named(target) {
-			out = append(out, taker{n, whole})
+			*out = append(*out, taker{n, whole})
+			found = true
 		}
 	}
 	for up := at.Parent(); up.Valid(); at, up = up, up.Parent() {
@@ -298,7 +303,7 @@ func (t *touching) takes(at syntax.Node) (out []taker) {
 			}
 		case syntax.Call:
 			if whole = false; up.One(syntax.PartCallee) != at || at.Kind() == syntax.Member {
-				if !t.plain(up) {
+				if out == nil || !t.plain(up) {
 					continue
 				}
 			}
@@ -322,7 +327,7 @@ func (t *touching) takes(at syntax.Node) (out []taker) {
 		}
 		break
 	}
-	return out
+	return found
 }
 
 // plain reports whether a call gives a value that can hold no other.
