@@ -1,5 +1,5 @@
-github.com/odvcencio/gotreesitter v0.59.0 h1:dV+ToYtz58Kn6jnVko71TvwQeWPVIL9qnup2zA9axbU=
-github.com/odvcencio/gotreesitter v0.59.0/go.mod h1:hBVkghd0paaYAVwd2087vfwdeU984bQbMo9LvpE0moo=
+github.com/odvcencio/gotreesitter v1.0.0-rc.4 h1:tmA6OYC4d/eI71JywZ+osBzmmEN2fHurRCeITYk9Mjc=
+github.com/odvcencio/gotreesitter v1.0.0-rc.4/go.mod h1:hBVkghd0paaYAVwd2087vfwdeU984bQbMo9LvpE0moo=
 github.com/paintedwolf-ai/snib v0.3.0 h1:9K7RAruaFe4m1jEPfGbWKlODDqJYDNfsLAcEjEjOves=
 github.com/paintedwolf-ai/snib v0.3.0/go.mod h1:E+O8eQ/9+DwTwTNFo7+Hmc9jrL9uFaaM5+Xaq6F5DbA=
 github.com/pelletier/go-toml/v2 v2.4.3 h1:GTRvJQutkOSftxIFD5xw9aepkYNuPWmVJpffdDPYVpY=
