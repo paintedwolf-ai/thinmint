@@ -145,7 +145,7 @@ and formatted calls do not prove a match. A single local collection literal can
 also match when its entire entry (including a map key), enclosing type
 and registration match uniquely on both sides. Computed values, imported collections and incomplete tables
 can leave a comparison open. In unchanged source, a complete local table with
-no paired rows can drop out of changed selection if its entire sequence of
+unpaired rows can drop out of changed selection if its entire sequence of
 facts is identical. This does not identify any row or transfer a base result.
 Rows at a shared line produce one warning
 there while retaining their separate judgments.

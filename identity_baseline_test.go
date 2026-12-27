@@ -1037,7 +1037,7 @@ func TestAffectedTable(t *testing.T) {
 from lib import helper
 
 prefix = "one"
-@pytest.mark.parametrize("run,entry", [(False,[prefix]), (True,[prefix])])
+@pytest.mark.parametrize("run,entry", [(False,[prefix]), (True,[prefix]), (False,0)])
 def test_rows(run,entry):
     if run:
         assert helper(1) == 1
@@ -1058,8 +1058,8 @@ def test_rows(run,entry):
 		t.Run(tc.name, func(t *testing.T) {
 			repo := newIdentityRepo(t, files(cases, same))
 			ids := findingIDs(repo.scan(engine.Options{}), "GCONST")
-			if len(ids) != 2 {
-				t.Fatalf("expected two findings, got %v", ids)
+			if len(ids) != 3 {
+				t.Fatalf("expected three findings, got %v", ids)
 			}
 			repo.replace(files(tc.body, tc.helper))
 			r := repo.scan(engine.Options{Base: "HEAD", BaseAcknowledgements: acknowledge(ids)})
