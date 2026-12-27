@@ -4,7 +4,13 @@ on:
     tags: ['v*']
   # Changes to the release surface run the full dry run; the release job stays tag-only.
   pull_request:
-    paths: ['.github/workflows/release.yml', 'version.go', 'go.mod', 'go.sum']
+    paths:
+      - '.github/workflows/release.yml'
+      - 'version.go'
+      - 'go.mod'
+      - 'go.sum'
+      - 'internal/syntax/grammar.go'
+      - 'internal/syntax/grammars/**'
   # A manual run builds and verifies every platform without creating a release.
   workflow_dispatch:
 permissions:
@@ -23,7 +29,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     env:
-      CGO_ENABLED: '1'
+      CGO_ENABLED: '0'
       NAME: thinmint-${{ matrix.goos }}-${{ matrix.goarch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,8 +47,16 @@ jobs:
           go build -trimpath -o "$RUNNER_TEMP/out/$NAME" .
       - name: Record version
         run: |
-          "$RUNNER_TEMP/out/$NAME" version | tee "$RUNNER_TEMP/out/$NAME.version"
-          grep -qx "revision $GITHUB_SHA" "$RUNNER_TEMP/out/$NAME.version"
+          set -o pipefail
+          go version -m "$RUNNER_TEMP/out/$NAME" | tee "$RUNNER_TEMP/build-info"
+          grep -q 'CGO_ENABLED=0$' "$RUNNER_TEMP/build-info"
+          version="$RUNNER_TEMP/out/$NAME.version"
+          "$RUNNER_TEMP/out/$NAME" version | tee "$version"
+          grep -Fx "revision $GITHUB_SHA" "$version"
+          parser=$(go list -m github.com/odvcencio/gotreesitter)
+          grep -Fx "parser $parser" "$version"
+          cut -d' ' -f1,2 internal/syntax/grammars/sources > "$RUNNER_TEMP/sources"
+          sed -n 's/^grammar //p' "$version" | diff -u "$RUNNER_TEMP/sources" -
       - name: Scan this repository
         run: |
           "$RUNNER_TEMP/out/$NAME" scan --format json > "$RUNNER_TEMP/out/$NAME.scan.json"
@@ -67,7 +81,7 @@ jobs:
         run: |
           set -o pipefail
           test "$(ls thinmint-* | grep -cv '\.')" = 4
-          # Every platform must report the same revision, catalog and grammars and the same self-scan.
+          # Every platform must report the same revision, catalog, parser and grammars and the same self-scan.
           test "$(sha256sum *.version | cut -d' ' -f1 | sort -u | wc -l)" = 1
           test "$(sha256sum *.scan.json | cut -d' ' -f1 | sort -u | wc -l)" = 1
           sha256sum $(ls thinmint-* | grep -v '\.') > SHA256SUMS
