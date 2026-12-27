@@ -200,7 +200,7 @@ func (r *reading) opened(s checks.Step, subject *graph.Value, operands []*graph.
 		extent:   graph.CallExtent,
 		call:     v.Origin,
 		reach:    c.reachable(v, append(slices.Clone(operands), subject)),
-		mayCheck: true, mayExit: true,
+		mayCheck: true, mayExit: true, jumps: s.Row.Effect == "failure" && slices.Contains(s.Unknown, "failure"),
 		replaces: !s.Row.ProcessState && slices.ContainsFunc(s.Unknown, func(key string) bool { return slices.Contains([]string{"replaces", "during", "ends"}, key) }),
 	})
 	return v

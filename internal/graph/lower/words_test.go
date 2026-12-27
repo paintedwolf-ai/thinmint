@@ -22,10 +22,8 @@ var said = map[string]string{
 	"effect message":  "it is a call without an effect on the test, and the message is of use only to its reader",
 	"effect nullable": "it is a call without an effect on the test, and its result can be null as any other",
 
-	"failure throw":        "it is what the row of a check has here already",
-	"failure end_function": "it differs only if the check fails inside a handler: TestHandlerOfFailedCheck",
-	"failure end_test":     "it differs only if the check fails inside a handler: TestHandlerOfFailedCheck",
-	"throws":               "it differs only where a failure is expected: TestExpectationThatAFailedCheckDoesNotMeet",
+	"failure throw": "it is what the row of a check has here already",
+	"throws":        "it differs only where a failure is expected: TestExpectationThatAFailedCheckDoesNotMeet",
 
 	"use value":       "a value that is used as such is what a step without the word has",
 	"evaluated run":   "a value that is evaluated before the call is what a step without the word has",
@@ -70,8 +68,14 @@ func TestEveryWord(t *testing.T) {
 		"failure":    {Effect: "failure", Failure: "throw"},
 	}
 	defer delete(rows, "word")
-	facts := func(row frameworks.CheckRow) (string, bool) {
+	facts := func(effect string, row frameworks.CheckRow) (string, bool) {
 		rows["word"] = row
+		if effect == "failure" {
+			// A failing call can reach a handler, only cleanup, or neither.
+			body := try(st.Block(on("word")), handler(st.Block(on("check", "caught"))),
+				st.P(syntax.PartFinally, st.Block(on("check", "cleanup"))))
+			return digest(lowered(t, "py", st.Func("test", body, on("check", "after"))))
+		}
 		return digest(lowered(t, "py", st.Func("test", st.Let("r", on("word", "x", "a")), on("check", "r"), on("check", "b"))))
 	}
 	decorated := func(row frameworks.CheckRow, ann *syntax.Draft) (string, bool) {
@@ -82,7 +86,7 @@ func TestEveryWord(t *testing.T) {
 	}
 	plain := map[string]string{}
 	for name, base := range bases {
-		plain[name], _ = facts(base)
+		plain[name], _ = facts(name, base)
 	}
 	plainDirect, _ := decorated(bases["none"], st.Name("word"))
 	plainFactory, _ := decorated(bases["none"], on("word", "x"))
@@ -99,7 +103,7 @@ func TestEveryWord(t *testing.T) {
 			}
 			row := base
 			reflect.ValueOf(&row).Elem().FieldByIndex(at).Set(v)
-			if got, unknown := facts(row); got != plain[name] || unknown || reflect.DeepEqual(row, base) {
+			if got, unknown := facts(name, row); got != plain[name] || unknown || reflect.DeepEqual(row, base) {
 				return
 			}
 			if name == "none" {
