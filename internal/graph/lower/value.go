@@ -910,6 +910,9 @@ func (w *walker) comprehension(n syntax.Node) *graph.Value {
 
 func (w *walker) conversion(n syntax.Node) *graph.Value {
 	value := w.value(n.One(syntax.PartValue))
+	if n.Has(syntax.IsErased) {
+		return value
+	}
 	if s := n.One(syntax.PartSpec); s.Valid() && contents(s).mayCheck {
 		w.eval(s) // the form of the text is an expression too
 	}
