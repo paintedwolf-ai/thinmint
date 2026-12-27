@@ -1,7 +1,6 @@
 surface: rs
 display: Rust
 extensions: [.rs]
-unresolved: answers for Rust are not reviewed
 rules:
   scope.locals: block
   scope.assignment: assigns
