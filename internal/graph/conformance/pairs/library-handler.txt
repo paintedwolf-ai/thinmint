@@ -12,8 +12,10 @@ pairs:
   rule: T624
   positive:
     expect: [match]
+    waits: "the handler on the promise chain consumes the assertion failure"
   control:
     expect: [clear]
+    waits: "the handler on the promise chain rethrows the assertion failure"
   unknown:
     expect: [unknown]
 - surface: rs

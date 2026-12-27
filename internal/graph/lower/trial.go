@@ -7,6 +7,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
@@ -397,7 +398,12 @@ func (t *trial) body() {
 		t.ends = f.target
 		var v *graph.Value
 		t.inputsOf(f, t.Inputs, t.row, func() {
-			v = t.activate(f, func() *graph.Value { return t.ending(f.function, t.eval(t.Body)) })
+			body := func() *graph.Value { return t.ending(f.function, t.eval(t.Body)) }
+			if t.Result == lifecycle.ResultSettles && t.rules.CallAsync == language.Eager {
+				t.activateResult(f, body, t.settle)
+			} else {
+				v = t.activate(f, body)
+			}
 		})
 		t.judge(v)
 	}
@@ -567,16 +573,26 @@ func (t *trial) printed() {
 	t.record(c)
 }
 
+// settle observes returned eager calls on the path that actually returns them.
+func (t *trial) settle(v *graph.Value) {
+	if v == nil || !t.now.live() {
+		return
+	}
+	open := false
+	if later := t.about[v].later; later != nil && later.eager {
+		v = later.read(t.Body)
+		open = later.mayReject
+	}
+	if open || v != nil && t.about[v].literal == nil {
+		t.record(unsettled{})
+	}
+	t.judge(v)
+}
+
 // judge reads what the framework does with the value that the body returns.
 func (t *trial) judge(v *graph.Value) {
 	if v == nil || !t.now.live() {
 		return
-	}
-	if later := t.about[v].later; t.Result == lifecycle.ResultSettles && later != nil && later.eager {
-		v = later.read(t.Body)
-		if v == nil || !t.now.live() {
-			return
-		}
 	}
 	switch t.Result {
 	case lifecycle.ResultTruth:
