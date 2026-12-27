@@ -63,10 +63,10 @@ func (c call) returns(v *graph.Value, fn *closure, s *summary) {
 		inheritResultType(v, value)
 	}
 	if !op.Total && !s.open {
-		known := c.about[v]
-		op.Total, known.number = c.computes(value)
-		if known.number {
-			c.about[v] = known
+		var numeric bool
+		op.Total, numeric = c.computes(value)
+		if numeric && v.NumberKind == graph.UnknownNumber {
+			v.NumberKind = graph.DefaultNumber
 		}
 	}
 }

@@ -115,7 +115,7 @@ func (r *reading) passed(n syntax.Node, s checks.Step) *graph.Value {
 
 func (w *knowledge) listBound(subject *graph.Value, operands []*graph.Value) bool {
 	of := graph.SizeOf(subject)
-	return listValue(of) != nil && len(operands) == 1 && operands[0].NumberKind == graph.DefaultNumber && w.comparable(subject, operands[0])
+	return listValue(of) != nil && len(operands) == 1 && operands[0].Kind == "number" && operands[0].NumberKind == graph.DefaultNumber && w.comparable(subject, operands[0])
 }
 
 // states writes the meaning of a step into a check, or its opposite.
@@ -141,7 +141,7 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 		// Retain a positive bound for replay on concrete numbers. The result
 		// itself may be NaN, so it has no ordered complement.
 		if !opposite && !negated && kind.Ordered() && len(s.Unknown)+len(s.Gaps)+len(s.Compares) == 0 &&
-			s.Subject.View == "" && len(operands) == 1 && s.Operands[0].Matcher == nil && w.about[subject].number {
+			s.Subject.View == "" && len(operands) == 1 && s.Operands[0].Matcher == nil && subject != nil && subject.Kind == "call" && subject.NumberKind == graph.DefaultNumber {
 			c.Variant = string(kind)
 		}
 	}
