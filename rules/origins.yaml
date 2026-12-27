@@ -2000,7 +2000,6 @@ rules:
       - not:
           fact: [check_operator, item, inert]
       - any:
-        - call: [check.in_uninvoked_region, test, item]
         - call: [check.idle, test, item]
         - all:
           - call: [check.left_before, test, item]
