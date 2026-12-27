@@ -40,22 +40,20 @@ unacknowledged finding. Acknowledging the displayed matches cannot account
 for omitted ones. Shortened evidence and cuts on advisory rules do not
 block the gate.
 
-With `--gate`, each named path counts as follows. For commit hooks and CI in
-mixed-language repositories, prefer `--changed BASE` on the repository or a
-supported directory (which automatically scopes the diff to supported languages
-and reports out-of-scope changes without failing the gate), or filter explicit
-file arguments to supported languages (for example `types_or: [go, python]` in
-pre-commit). Do not pass unsupported file paths explicitly unless you want exit `2`.
+For commit hooks and CI in mixed repositories, use `--changed BASE` on the
+repository or a directory with supported source. Changes confined to unrelated
+files can yield an empty selection. Filter explicit file arguments to recognized
+source, configuration or import inputs. Naming a file such as `README.md`
+directly asks thinmint to analyze it and makes the gate incomplete.
 
 | Path | Example | Effect |
 |---|---|---|
 | analyzed | a tracked test file or a directory containing one | findings decide between `0` and `1` |
-| nothing to analyze | `README.md`, a production source file, a directory without tests | none |
-| not analyzed | an untracked or linked test file, an excluded or untracked directory, an unreadable or unparsable test file, a file that may hold tests that were not recognized | `2` |
+| nothing to analyze | production source, a recognized support file, a directory with supported source but no tests | none |
+| not analyzed | an unrecognized file, a directory without supported source, an excluded directory or an unreadable, untracked or unparsable test | `2` |
 
-The Markdown summary lists changed files outside the supported languages by
-language and count. If the gate selects no supported tests, it reports that
-selection separately from a pass or an incomplete scan.
+The Markdown summary distinguishes an empty selection from a pass or an
+incomplete scan. Each explicit target is checked separately.
 
 Without `--gate` a path that was not analyzed is a warning and the scan exits `0`.
 A path that does not exist exits `2` in both modes, so leave deleted files out of
