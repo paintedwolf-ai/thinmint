@@ -4,8 +4,10 @@ pairs:
   rule: check_reachable
   positive:
     expect: [match]
+    waits: "tracking a failure status returned on mismatch through Termination"
   control:
     expect: [clear]
+    waits: "proving both returns report success regardless of the comparison"
   unknown:
     rule: calls_resolved
     expect: [unknown]

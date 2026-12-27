@@ -4,6 +4,7 @@ pairs:
   rule: always_reached
   positive:
     expect: [clear]
+    waits: "proving the Some constructor cannot match None before the next assertion"
   control:
     expect: [match]
   unknown:
