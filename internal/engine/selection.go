@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -37,7 +38,19 @@ type Unanalyzed struct {
 	Reason string `json:"reason"`
 }
 
-func (u Unanalyzed) String() string { return u.Path + ": not analyzed: " + u.Reason }
+// DisplayPath keeps ordinary paths readable. If Go must escape any byte, retain the
+// quotes too, so a literal escape sequence cannot resemble a control.
+func DisplayPath(path string) string {
+	quoted := strconv.Quote(path)
+	if quoted[1:len(quoted)-1] == path {
+		return path
+	}
+	return quoted
+}
+
+func (u Unanalyzed) String() string {
+	return DisplayPath(u.Path) + ": not analyzed: " + u.Reason
+}
 
 func sortedSet(items []string) []string {
 	out := append([]string{}, items...)
@@ -101,7 +114,7 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) error {
 	if n := len(run.PossibleTests); n > 0 {
 		var first []string
 		for _, u := range run.PossibleTests[:min(n, 3)] {
-			first = append(first, u.Path+" ("+u.Reason+")")
+			first = append(first, DisplayPath(u.Path)+" ("+u.Reason+")")
 		}
 		run.Warnings = append(run.Warnings, fmt.Sprintf("%d files may hold tests that were not recognized: %s", n, strings.Join(first, "; ")))
 	}
@@ -225,7 +238,9 @@ func (r *Run) recordErrors(current, old *snapshot) {
 }
 
 // ScannerError words the entry as a failure of thinmint.
-func (u Unanalyzed) ScannerError() string { return u.Path + ": scanner error: " + u.Reason }
+func (u Unanalyzed) ScannerError() string {
+	return DisplayPath(u.Path) + ": scanner error: " + u.Reason
+}
 
 // missing reports a name that neither the index nor the work tree knows.
 func (s *selection) missing(root checkout) error {

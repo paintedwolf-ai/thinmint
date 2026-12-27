@@ -272,7 +272,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 			fmt.Fprintf(w, "%s\n\n", passed)
 		}
 	}
-	fmt.Fprintf(w, "- Files: %d · Tests: %d · Checks: %d · Finding groups shown: %d",
+	fmt.Fprintf(w, "- Files: %d · Tests: %d · Checks: %d · Finding groups after filters: %d",
 		r.Run.Files, r.Run.Tests, r.Run.Checks, len(r.Groups))
 	if r.Run.Acknowledged > 0 {
 		fmt.Fprintf(w, " · Acknowledged: %d", r.Run.Acknowledged)
@@ -285,10 +285,10 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 		fmt.Fprintf(w, "- Base: %s\n", mdCode(r.Run.Base))
 	}
 	for _, u := range r.Run.Errors {
-		fmt.Fprintf(w, "- Scanner error: %s (%s)\n", mdCode(u.Path), mdEscape(u.Reason))
+		fmt.Fprintf(w, "- Scanner error: %s (%s)\n", mdCode(engine.DisplayPath(u.Path)), mdEscape(u.Reason))
 	}
 	for _, u := range r.Run.UnanalyzedPaths {
-		fmt.Fprintf(w, "- Not analyzed: %s (%s)\n", mdCode(u.Path), mdEscape(u.Reason))
+		fmt.Fprintf(w, "- Not analyzed: %s (%s)\n", mdCode(engine.DisplayPath(u.Path)), mdEscape(u.Reason))
 	}
 	if warning := r.Run.SelectionNotices.Exclusion; warning != "" {
 		fmt.Fprintf(w, "- %s\n", mdEscape(warning))
@@ -311,7 +311,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 				rec = f.Rule.Advice
 			}
 			fmt.Fprintf(w, "- **%s** %s (%s): %s\n  To acknowledge, add %s with a `reason` to your `--acknowledged` file.\n",
-				mdCode(f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", displayPath(f.Span.Path), f.Span.Line)), mdEscape(f.Rule.Claim), mdEscape(rec), mdCode("id: "+f.ID))
+				mdCode(f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", engine.DisplayPath(f.Span.Path), f.Span.Line)), mdEscape(f.Rule.Claim), mdEscape(rec), mdCode("id: "+f.ID))
 		}
 	}
 
@@ -321,21 +321,11 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 		slices.SortStableFunc(ordered, func(a, b *engine.Group) int {
 			return engine.GroupClaimRank(a) - engine.GroupClaimRank(b)
 		})
-		writeTable := func(heading string, filter func(g *engine.Group, f engine.Finding) bool) {
-			var rows []struct {
-				g *engine.Group
-				f engine.Finding
-			}
-			for _, g := range ordered {
-				for _, f := range g.Findings {
-					if filter(g, f) {
-						rows = append(rows, struct {
-							g *engine.Group
-							f engine.Finding
-						}{g, f})
-					}
-				}
-			}
+		type row struct {
+			g *engine.Group
+			f engine.Finding
+		}
+		writeTable := func(heading string, rows []row) {
 			if len(rows) == 0 {
 				return
 			}
@@ -349,46 +339,35 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 				}
 				rule, evidence, advice := mdFinding(row.f, row.g.Incomplete)
 				fmt.Fprintf(w, "| %s | %s | %s | %s | %s | %s |\n",
-					claim, rule, mdCode(fmt.Sprintf("%s:%d", displayPath(row.f.Span.Path), row.f.Span.Line)), mdCode(row.g.Test), evidence, advice)
+					claim, rule, mdCode(fmt.Sprintf("%s:%d", engine.DisplayPath(row.f.Span.Path), row.f.Span.Line)), mdCode(row.g.Test), evidence, advice)
 			}
 		}
-		if r.Run.Base != "" {
-			newCount := 0
-			editedExistingCount := 0
-			ambiguousCount := 0
-			untouchedPreExisting := 0
-			for _, g := range ordered {
-				for _, f := range g.Findings {
-					switch {
-					case r.BaseUnknown(g, f.ID):
-						ambiguousCount++
-					case r.IsNewFinding(g, f.ID):
-						newCount++
-					case engine.IsEditedDeclaration(g):
-						editedExistingCount++
-					default:
-						untouchedPreExisting++
-					}
+		var current, existing, ambiguous []row
+		untouched := 0
+		for _, g := range ordered {
+			for _, f := range g.Findings {
+				entry := row{g, f}
+				switch {
+				case r.Run.Base == "" || r.IsNewFinding(g, f.ID):
+					current = append(current, entry)
+				case r.BaseUnknown(g, f.ID):
+					ambiguous = append(ambiguous, entry)
+				case engine.IsEditedDeclaration(g):
+					existing = append(existing, entry)
+				default:
+					untouched++
 				}
 			}
-			if newCount == 0 && editedExistingCount == 0 && ambiguousCount == 0 {
-				fmt.Fprintln(w, "\nNo new findings.")
-			} else {
-				writeTable("New findings", func(g *engine.Group, f engine.Finding) bool {
-					return r.IsNewFinding(g, f.ID)
-				})
-				writeTable("Existing findings on edited declarations", func(g *engine.Group, f engine.Finding) bool {
-					return !r.BaseUnknown(g, f.ID) && !r.IsNewFinding(g, f.ID) && engine.IsEditedDeclaration(g)
-				})
-				writeTable("Findings with ambiguous base comparison", func(g *engine.Group, f engine.Finding) bool {
-					return r.BaseUnknown(g, f.ID)
-				})
-			}
-			if untouchedPreExisting > 0 {
-				fmt.Fprintf(w, "\n_%d pre-existing finding(s) in untouched context omitted from change table._\n", untouchedPreExisting)
-			}
+		}
+		if r.Run.Base == "" {
+			writeTable("Findings", current)
 		} else {
-			writeTable("Findings", func(*engine.Group, engine.Finding) bool { return true })
+			writeTable("New findings", current)
+			writeTable("Existing findings on edited declarations", existing)
+			writeTable("Findings with ambiguous base comparison", ambiguous)
+			if untouched > 0 {
+				fmt.Fprintf(w, "\n_%d pre-existing finding(s) in untouched context omitted from change table._\n", untouched)
+			}
 		}
 		if r.Run.OmittedGroups > 0 {
 			fmt.Fprintf(w, "\n_%d more finding group(s) omitted by `--limit`._\n", r.Run.OmittedGroups)
@@ -401,7 +380,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 		fmt.Fprintln(w)
 		for _, res := range r.Resolved {
 			fmt.Fprintf(w, "- %s (%s) %s %s: %s\n",
-				mdCode(res.RuleID), mdEscape(res.Claim), mdCode(fmt.Sprintf("%s:%d", res.Span.Path, res.Span.Line)), mdCode(res.Test), mdEscape(res.Title))
+				mdCode(res.RuleID), mdEscape(res.Claim), mdCode(fmt.Sprintf("%s:%d", engine.DisplayPath(res.Span.Path), res.Span.Line)), mdCode(res.Test), mdEscape(res.Title))
 		}
 	}
 
@@ -414,7 +393,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 			if len(u.Reasons) > 0 {
 				reasons = strings.Join(u.Reasons, ", ")
 			}
-			fmt.Fprintf(w, "- %s %s: %s\n", mdCode(fmt.Sprintf("%s:%d", u.Span.Path, u.Span.Line)), mdCode(u.Test), mdEscape(reasons))
+			fmt.Fprintf(w, "- %s %s: %s\n", mdCode(fmt.Sprintf("%s:%d", engine.DisplayPath(u.Span.Path), u.Span.Line)), mdCode(u.Test), mdEscape(reasons))
 		}
 	}
 

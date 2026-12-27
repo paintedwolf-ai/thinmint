@@ -332,11 +332,11 @@ func TestGroupedFindingIDsExplainIndividualProofs(t *testing.T) {
 
 func TestFindingPathsRoundTrip(t *testing.T) {
 	const ordinary = "folder/naïve test #2.py"
-	if displayPath(ordinary) != ordinary {
+	if engine.DisplayPath(ordinary) != ordinary {
 		t.Error("ordinary path was altered")
 	}
 	for _, path := range []string{"test_\n.py", "test_\\u000a.py", "test_\xff.py", "test_\\xff.py", "test_\u202e.py", "\"test.py\""} {
-		encoded := displayPath(path)
+		encoded := engine.DisplayPath(path)
 		if got, err := strconv.Unquote(encoded); err != nil || got != path || terminal(encoded) != encoded {
 			t.Errorf("cannot recover %q safely from %q: %q, %v", path, encoded, got, err)
 		}
