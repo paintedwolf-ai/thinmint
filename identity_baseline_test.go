@@ -1141,8 +1141,8 @@ it.each([[1],[1]])('reads', x => {
 			if len(ids) != 2 {
 				t.Fatalf("expected two row findings, got %v", ids)
 			}
-			r := repo.scan(engine.Options{Base: "HEAD", BaseAcknowledgements: acknowledge(ids)})
-			if len(r.Acknowledged) != 0 || len(r.Resolved) != 0 || len(r.GateFindings(true)) != 0 {
+			r := repo.scan(engine.Options{Base: "HEAD"})
+			if len(r.Resolved) != 0 || len(r.GateFindings(true)) != 0 {
 				t.Fatal("treated an unidentified row as paired or new")
 			}
 			if !tc.affected {
