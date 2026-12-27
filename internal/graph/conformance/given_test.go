@@ -13,55 +13,60 @@ import (
 
 var webUnsaid = map[string]string{
 	"OperatorKind variant": "no enum pattern matcher is registered",
-	"RegionKind detached": "tasks start with ordinary calls",
-	"QuantifierKind any": "no row identifies the receiver of Array.prototype.some",
+	"RegionKind detached":  "tasks start with ordinary calls",
+	"QuantifierKind any":   "no row identifies the receiver of Array.prototype.some",
 }
 
 // unsaid lists, for a surface, the words of the facts that lowering never says
 // there, each with the reason.
 var unsaid = map[string]map[string]string{
-	"js": webUnsaid,
-	"ts": webUnsaid,
+	"js":  webUnsaid,
+	"ts":  webUnsaid,
 	"tsx": webUnsaid,
 	"rs": {
-		"CheckVariant same_value": "Rust does not use ECMAScript SameValue",
+		"CheckVariant same_value":  "Rust does not use ECMAScript SameValue",
 		"OperatorKind interaction": "no Rust mock verification table is registered",
-		"OperatorKind pattern": "matches! checks a variant and no regex table is registered",
-		"QuantifierKind any": "no row resolves Iterator::any",
-		"RegionKind cleanup": "no defer or finally statement, and Drop is not a test hook",
-		"RegionKind handler": "the ? operator propagates failure and no row models catch_unwind",
-		"RegionKind detached": "threads start with ordinary calls",
-		"OperatorKind identity": "Rust equality uses PartialEq and the bundled macros do not assert pointer identity",
+		"OperatorKind pattern":     "no Rust regex assertion is registered",
+		"QuantifierKind any":       "no row resolves Iterator::any",
+		"RegionKind cleanup":       "no defer or finally statement, and Drop is not a test hook",
+		"RegionKind handler":       "the ? operator propagates failure and catch_unwind takes a protected body without a handler block",
+		"RegionKind detached":      "threads start with ordinary calls",
+		"OperatorKind identity":    "Rust equality uses PartialEq and the bundled macros do not assert pointer identity",
 	},
 	"py": {
 		"CheckVariant same_value": "the is operator tests object identity",
-		"OperatorKind variant": "Python has no variants",
-		"RegionKind detached":  "Python starts code beside the test by a call, and no table has a row for one",
+		"OperatorKind variant":    "Python has no variants",
+		"RegionKind detached":     "Python starts code beside the test by a call, and no table has a row for one",
 	},
 	"go": {
 		"CheckVariant same_value": "Testify Same compares pointers",
-		"OperatorKind variant": "Go has no variants",
-		"RegionKind handler":   "Go has no handlers, and code that recovers is a deferred call",
-		"QuantifierKind all":   "the standard library has no function that asks this of every element",
+		"OperatorKind variant":    "Go has no variants",
+		"RegionKind handler":      "Go has no handlers, and code that recovers is a deferred call",
+		"QuantifierKind all":      "the standard library has no function that asks this of every element",
 	},
 }
 
 func webWords(ext string) []map[string]string {
 	return []map[string]string{{
 		"words.test." + ext: `import { test, expect } from 'vitest'
+import { assert } from 'chai'
 
-test('sizes', () => {
+test('bounds', () => {
+    const x = measure()
+    assert(x !== null)
+    expect(x).not.toStrictEqual(0)
+    assert(x >= 1)
+    assert(x <= 5)
+    assert(x < 6)
+})
+
+test('items', () => {
     expect(true).toBeTruthy()
     const items = fetchItems()
-    expect(items).toBeDefined()
-    expect(items.length).toBeGreaterThanOrEqual(1)
-    expect(items.length).toBeLessThanOrEqual(5)
-    expect(items.length).toBeLessThan(6)
     for (const item of items) {
         if (item.hidden) continue
         if (item.done) break
         expect(item.error).toBeFalsy()
-        expect(item.name).not.toEqual('')
         expect(item.name).not.toMatch(/bad/)
     }
 })
@@ -74,9 +79,13 @@ test.skipIf(disabled())('resource', () => {
     }
 })
 
-test.each(rows())('row', row => {
-    const obj = { [row.key]() { return row.value } }
-    expect(obj[row.key]()).toEqual(row.value)
+test.each(rows())('row', row => expect(row).toBeTruthy())
+`,
+		"partial.test." + ext: `import { test, expect } from 'vitest'
+
+test('partial', () => {
+    const x = = read()
+    expect(x).toBeTruthy()
 })
 `,
 	}}
@@ -84,13 +93,15 @@ test.each(rows())('row', row => {
 
 // spoken are sources for words that the examples and pairs do not need.
 var spoken = map[string][]map[string]string{
-	"js": webWords("js"),
-	"ts": webWords("ts"),
+	"js":  webWords("js"),
+	"ts":  webWords("ts"),
 	"tsx": webWords("tsx"),
 	"rs": {
 		{"src/lib.rs": `#[test]
 fn ranges() {
     assert!(true);
+    assert!(std::env::args().len() > 0 || true);
+    assert!(!"abc".contains("!"));
     let rows = std::env::args().collect::<Vec<_>>();
     assert!(rows.len() <= 5);
     assert!(rows.len() < 6);
@@ -104,7 +115,6 @@ fn ranges() {
 #[test]
 fn alternative() {
     let value = std::env::args().next();
-    assert!(matches!(value, Some(_)));
     assert!(!matches!(value, None));
     value.is_some() == true;
     let _check = || assert_eq!(value, None);
