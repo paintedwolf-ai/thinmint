@@ -471,7 +471,11 @@ func TestIdleSiblingEqualityNeverGroundsAdvice(t *testing.T) {
 		if err := idx.Add("test_ground.py", []byte(src)); err != nil {
 			t.Fatal(err)
 		}
-		return idx.Open().Tests("test_ground.py")
+		lowered, readErr := idx.Open().Tests("test_ground.py", graph.FileLimit)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		return lowered
 	}
 	findTest := func(tests []*graph.Test, name string) *graph.Test {
 		for _, gt := range tests {

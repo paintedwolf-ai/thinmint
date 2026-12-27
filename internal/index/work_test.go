@@ -3,6 +3,7 @@ package index
 import (
 	"context"
 	"fmt"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"os"
 	"os/exec"
 	"runtime"
@@ -88,7 +89,10 @@ func workOn(t *testing.T, fs files, name string) uint64 {
 	x := revision(t, fs, nil, nil)
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	tests := x.Open().Tests(name)
+	tests, readErr := x.Open().Tests(name, graph.FileLimit)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
 	runtime.ReadMemStats(&after)
 	if len(tests) == 0 {
 		t.Fatal("no test was found")

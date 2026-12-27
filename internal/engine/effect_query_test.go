@@ -3,6 +3,7 @@ package engine
 import (
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -110,7 +111,10 @@ def test_save():
 			if err := idx.Add(lang.path, []byte(lang.setup+use+lang.end)); err != nil {
 				t.Fatal(err)
 			}
-			tests := idx.Open().Tests(lang.path)
+			tests, readErr := idx.Open().Tests(lang.path, graph.FileLimit)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
 			if len(tests) != 1 {
 				t.Fatalf("%s: got %d tests", lang.path, len(tests))
 			}

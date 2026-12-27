@@ -3,6 +3,7 @@ package engine
 import (
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -48,7 +49,10 @@ def test_exact():
 `)); err != nil {
 		t.Fatal(err)
 	}
-	tests := idx.Open().Tests(file)
+	tests, readErr := idx.Open().Tests(file, graph.FileLimit)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
 	if len(tests) != 6 {
 		t.Fatalf("discovered %d tests", len(tests))
 	}
@@ -141,7 +145,15 @@ func TestExact(t *testing.T) {
 		t.Fatal(err)
 	}
 	scan := idx.Open()
-	tests := append(scan.Tests(file), scan.Tests("scale_test.go")...)
+	lowered, readErr := scan.Tests(file, graph.FileLimit)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	more, readErr := scan.Tests("scale_test.go", graph.FileLimit)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	tests := append(lowered, more...)
 	if len(tests) != 6 {
 		t.Fatalf("found %d tests", len(tests))
 	}

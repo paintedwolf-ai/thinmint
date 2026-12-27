@@ -32,7 +32,7 @@ func TestCompoundVerdictEnginePathsAndNilCheckExit(t *testing.T) {
 		}
 		set := frameworks.Builtin()
 		l := graphlower.New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
-		tests, _, err := l.File(tree)
+		tests, _, err := l.File(tree, graph.FileLimit)
 		if err != nil || len(tests) != 1 {
 			t.Fatalf("got %d tests, err=%v", len(tests), err)
 		}

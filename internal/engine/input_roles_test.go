@@ -3,6 +3,7 @@ package engine
 import (
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -26,7 +27,11 @@ func TestSuppliedArguments(t *testing.T) {
 		if err := idx.Add("test_args.py", []byte(src)); err != nil {
 			t.Fatal(err)
 		}
-		ops := idx.Open().Tests("test_args.py")[0].Operations
+		lowered, readErr := idx.Open().Tests("test_args.py", graph.FileLimit)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		ops := lowered[0].Operations
 		if len(ops) != 2 {
 			t.Fatalf("%s: %d operations", tc.expr, len(ops))
 		}

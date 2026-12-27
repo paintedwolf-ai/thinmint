@@ -20,7 +20,11 @@ func TestTextSizeRevision(t *testing.T) {
 			if err := i.Add(path, []byte(src)); err != nil {
 				t.Fatal(err)
 			}
-			return i.Open().Tests(path)[0]
+			lowered, readErr := i.Open().Tests(path, graph.FileLimit)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			return lowered[0]
 		}
 		const size = "expect(x.length).toBe(2)"
 		for _, tc := range []struct {

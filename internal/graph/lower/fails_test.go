@@ -31,7 +31,7 @@ func lowerFiles(t *testing.T, files map[string]string, testPath string) *graph.T
 	}
 	set := frameworks.Builtin()
 	l := New(resolve.New(trees, nil, set, nil), set, nil)
-	tests, _, err := l.File(target)
+	tests, _, err := l.File(target, graph.FileLimit)
 	if err != nil {
 		t.Fatalf("lower %s: %v", testPath, err)
 	}

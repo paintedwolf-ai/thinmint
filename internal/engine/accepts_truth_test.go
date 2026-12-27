@@ -77,7 +77,10 @@ rules:
 				testPath = p
 			}
 		}
-		tests := open.Tests(testPath)
+		tests, readErr := open.Tests(testPath, graph.FileLimit)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
 		if len(tests) != 1 {
 			t.Fatalf("expected 1 test in %s, got %d", testPath, len(tests))
 		}
@@ -196,7 +199,10 @@ func testedOperation(t *testing.T, files map[string]string, testFile, opName str
 	}
 	open := idx.Open()
 
-	tests := open.Tests(testFile)
+	tests, readErr := open.Tests(testFile, graph.FileLimit)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
 	if len(tests) != 1 {
 		t.Fatalf("expected 1 test in %s, got %d", testFile, len(tests))
 	}
@@ -511,7 +517,11 @@ rules:
 		if err := idxComplete.Add("test_co.py", []byte("from prod import a, b\ndef test_complete():\n    u = a(1)\n    v = b(2)\n    assert v == 4\n")); err != nil {
 			t.Fatal(err)
 		}
-		gtComplete := idxComplete.Open().Tests("test_co.py")[0]
+		lowered, readErr := idxComplete.Open().Tests("test_co.py", graph.FileLimit)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		gtComplete := lowered[0]
 		ac := newArena()
 		rootC := ac.wrap(gtComplete)
 		unionSet := map[*node]bool{}
@@ -553,7 +563,11 @@ rules:
 		if err := idxInc.Add("test_inc.py", []byte("from prod import a, b\ndef test_incomplete():\n    u = a(1)\n    v = b(2)\n    mystery(u)\n    assert v == 4\n")); err != nil {
 			t.Fatal(err)
 		}
-		gtInc := idxInc.Open().Tests("test_inc.py")[0]
+		lowered, readErr := idxInc.Open().Tests("test_inc.py", graph.FileLimit)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		gtInc := lowered[0]
 		ai := newArena()
 		rootI := ai.wrap(gtInc)
 		if !rootI.Incomplete["checked_operations"] {
@@ -620,7 +634,10 @@ rules:
 		if err := idx.Add("test_f.py", []byte("from lib import allowed\ndef test_it(): assert allowed("+input+")==True\n")); err != nil {
 			t.Fatal(err)
 		}
-		tests := idx.Open().Tests("test_f.py")
+		tests, readErr := idx.Open().Tests("test_f.py", graph.FileLimit)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
 		if len(tests) != 1 || len(tests[0].Checks) != 1 {
 			t.Fatalf("expected one test with one check, got %v", tests)
 		}

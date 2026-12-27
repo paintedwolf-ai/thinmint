@@ -177,19 +177,20 @@ func (l *Lowerer) noting(on *resolve.Assumptions) *Lowerer {
 
 // File lowers the tests of one file. An error names the file and what in it was
 // not read. A test that could not be read is there and says so.
-func (l *Lowerer) File(t *syntax.Tree) (tests []*graph.Test, open []lifecycle.Unclassified, err error) {
+func (l *Lowerer) File(t *syntax.Tree, limit uint64) (tests []*graph.Test, open []lifecycle.Unclassified, err error) {
 	found, open, err := l.scan.Discover(t)
 	if err != nil {
 		return nil, nil, err
 	}
-	tests, err = l.tests(found, t.Path())
+	tests, err = l.tests(found, t.Path(), limit)
 	return tests, open, err
 }
 
 // tests lowers each test with those that it starts. A defect in the reading of
 // one leaves the others as they are.
-func (l *Lowerer) tests(found []*lifecycle.Test, path string) (tests []*graph.Test, err error) {
+func (l *Lowerer) tests(found []*lifecycle.Test, path string, limit uint64) (tests []*graph.Test, err error) {
 	l = l.running(found)
+	left := fileSpace(limit)
 	index := map[*lifecycle.Test]int{}
 	started := registrations{}
 	for i, t := range found {
@@ -204,7 +205,10 @@ func (l *Lowerer) tests(found []*lifecycle.Test, path string) (tests []*graph.Te
 			if t.Provisional || (t.Parent != nil) != inner || len(lowered[i]) > 0 {
 				continue
 			}
-			own, ran, failed := l.guarded(t, started)
+			own, ran, failed := l.guarded(t, started, &left)
+			if errors.Is(failed, graph.ErrFileLimit) {
+				return nil, fmt.Errorf("%s: %w (limit %d bytes)", path, failed, limit)
+			}
 			if failed != nil {
 				err = errors.Join(err, fmt.Errorf("%s: reading the test %s failed: %w", path, fullName(t), failed))
 			}
@@ -232,14 +236,18 @@ func (l *Lowerer) tests(found []*lifecycle.Test, path string) (tests []*graph.Te
 }
 
 // guarded records a failed reading on the test that started it.
-func (l *Lowerer) guarded(t *lifecycle.Test, started registrations) (own []*graph.Test, ran map[*lifecycle.Test][]*graph.Test, err error) {
+func (l *Lowerer) guarded(t *lifecycle.Test, started registrations, left *fileSpace) (own []*graph.Test, ran map[*lifecycle.Test][]*graph.Test, err error) {
 	defer func() {
 		if at := recover(); at != nil {
-			own, ran, err = []*graph.Test{lost(t, at)}, nil, fmt.Errorf("%v%s", at, struck())
+			placeholder := lost(t, at)
+			if !left.retain(placeholder) {
+				own, ran, err = nil, nil, graph.ErrFileLimit
+				return
+			}
+			own, ran, err = []*graph.Test{placeholder}, nil, fmt.Errorf("%v%s", at, struck())
 		}
 	}()
-	own, ran = l.runs(t, started)
-	return own, ran, nil
+	return l.runs(t, started, left)
 }
 
 // struck names the line of a defect. It is asked while the program recovers.
@@ -289,27 +297,34 @@ func fullName(t *lifecycle.Test) string {
 
 // runs lowers one registered test, once for each row of inputs. It also returns
 // the tests that it started, by registration.
-func (l *Lowerer) runs(t *lifecycle.Test, started registrations) (own []*graph.Test, ran map[*lifecycle.Test][]*graph.Test) {
+func (l *Lowerer) runs(t *lifecycle.Test, started registrations, left *fileSpace) (own []*graph.Test, ran map[*lifecycle.Test][]*graph.Test, err error) {
 	ran = map[*lifecycle.Test][]*graph.Test{}
 	spent := 0
-	one := func(row *lifecycle.Row, index int) {
+	for index := range max(1, len(t.Rows)) {
+		var row *lifecycle.Row
+		if len(t.Rows) > 0 {
+			row = &t.Rows[index]
+		}
 		if spent >= l.declBudget {
-			own = append(own, unread(t, row, index))
-			return
+			placeholder := unread(t, row, index)
+			if !left.retain(placeholder) {
+				return nil, nil, graph.ErrFileLimit
+			}
+			own = append(own, placeholder)
+			continue
 		}
 		limit := min(l.budget, l.declBudget-spent)
 		w := l.walk(t, row, index, started, limit)
+		for _, member := range w.members {
+			if !left.retain(member) {
+				return nil, nil, graph.ErrFileLimit
+			}
+		}
 		spent += w.test.Cost.Work
 		for child, all := range w.ran {
 			ran[child] = append(ran[child], all...)
 		}
 		own = append(own, w.test)
 	}
-	if len(t.Rows) == 0 {
-		one(nil, 0)
-	}
-	for i := range t.Rows {
-		one(&t.Rows[i], i)
-	}
-	return own, ran
+	return own, ran, nil
 }

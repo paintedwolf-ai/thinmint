@@ -114,7 +114,7 @@ func rustTargetTest(t *testing.T, manifest string, files []rustFile) *graph.Test
 	}
 	set := frameworks.Builtin()
 	p := resolve.New(trees, map[string][]byte{"Cargo.toml": []byte(manifest)}, set, nil)
-	tests, open, err := New(p, set, nil).File(trees[0])
+	tests, open, err := New(p, set, nil).File(trees[0], graph.FileLimit)
 	if err != nil || len(open) > 0 || len(tests) != 1 {
 		t.Fatalf("tests %d open %d error %v", len(tests), len(open), err)
 	}

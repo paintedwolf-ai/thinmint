@@ -37,7 +37,7 @@ func TestPanicLosesOneTest(t *testing.T) {
 			for _, fn := range tree.Root().All(syntax.PartItems) {
 				found = append(found, &lifecycle.Test{Name: fn.Name(), Declaration: fn, Body: fn.One(syntax.PartBody), Runs: lifecycle.Verdict{Runs: true}})
 			}
-			tests, err := l.tests(found, tree.Path())
+			tests, err := l.tests(found, tree.Path(), graph.FileLimit)
 			if fails != (err != nil) || len(tests) != 2 {
 				t.Fatalf("%s: %s gave %d tests and %v", surface, name, len(tests), err)
 			}
@@ -71,7 +71,7 @@ func TestRowsAfterTheBound(t *testing.T) {
 		l := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
 		l.budget = rowBudget
 		l.declBudget = declBudget
-		tests, _, err := l.File(tree)
+		tests, _, err := l.File(tree, graph.FileLimit)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -128,7 +128,7 @@ func TestWorkBoundCoversLateEdgesOvershootAndSubtests(t *testing.T) {
 		set := frameworks.Builtin()
 		l := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
 		l.budget = budget
-		tests, _, err := l.File(tree)
+		tests, _, err := l.File(tree, graph.FileLimit)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -397,7 +397,7 @@ func TestDeclarationAggregateWorkAllowance(t *testing.T) {
 		l := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
 		l.budget = rowBudget
 		l.declBudget = declBudget
-		tests, _, err := l.File(tree)
+		tests, _, err := l.File(tree, graph.FileLimit)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -514,7 +514,7 @@ func TestParent(t *testing.T) {
 		t.Fatal(err)
 	}
 	set := frameworks.Builtin()
-	tests, _, err := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil).File(tree)
+	tests, _, err := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil).File(tree, graph.FileLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -637,7 +637,7 @@ func TestSummaryWritesExcludeUnrelatedLocals(t *testing.T) {
 		set := frameworks.Builtin()
 		p := resolve.New(trees, nil, set, nil)
 		l := New(p, set, nil)
-		got, _, err := l.File(target)
+		got, _, err := l.File(target, graph.FileLimit)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -842,7 +842,7 @@ func TestWorkBudgetStopsGenerationPromptly(t *testing.T) {
 		p := resolve.New([]*syntax.Tree{tree}, nil, set, nil)
 		l := New(p, set, nil)
 		l.budget = budget
-		got, _, err := l.File(tree)
+		got, _, err := l.File(tree, graph.FileLimit)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -70,10 +70,10 @@ func newReport(catalog string) *Report {
 func newScanStorage() *syntax.Storage { return syntax.NewStorage(syntax.StorageLimit) }
 
 func Scan(p *query.Plan, o Options) (*Report, error) {
-	return scan(p, o, newScanStorage())
+	return scan(p, o, newScanStorage(), graph.FileLimit)
 }
 
-func scan(p *query.Plan, o Options, storage *syntax.Storage) (*Report, error) {
+func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (*Report, error) {
 	if o.Direct && o.Base == "" {
 		return nil, fmt.Errorf("--direct requires --changed")
 	}
@@ -108,7 +108,7 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage) (*Report, error) {
 		if e != nil {
 			return nil, e
 		}
-		if e = old.finish(); e != nil {
+		if e = old.finish(fileLimit); e != nil {
 			return nil, e
 		}
 		current.named.includeDeleted(current.files, old.files)
@@ -116,7 +116,7 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage) (*Report, error) {
 			r.Run.Warnings = append(r.Run.Warnings, "base "+w)
 		}
 	}
-	if e = current.finish(); e != nil {
+	if e = current.finish(fileLimit); e != nil {
 		return nil, e
 	}
 	r.Run.Files = len(current.files)
@@ -140,7 +140,9 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage) (*Report, error) {
 			}
 		}
 	}
-	r.analyzeFiles(p, o, current, old)
+	if err := r.analyzeFiles(p, o, current, old); err != nil {
+		return nil, err
+	}
 	r.Run.recordErrors(current, old)
 	r.sortGroups(o)
 	slices.SortFunc(r.Resolved, func(a, b ResolvedFinding) int {
@@ -200,17 +202,22 @@ func movedAway(path string, left map[string]string, current *snapshot) bool {
 
 // removedDeclarations lists tests from deleted base files that no renamed
 // file accounts for. An added test with the same key may be one of them.
-func removedDeclarations(old, current *snapshot, left, right map[string]string) map[string]bool {
+func removedDeclarations(old, current *snapshot, left, right map[string]string) (map[string]bool, error) {
 	out := map[string]bool{}
-	for path, h := range old.files {
+	for _, path := range slices.Sorted(maps.Keys(old.files)) {
+		h := old.files[path]
 		if current.tracked[path] || left[h] == path && right[h] != "" {
 			continue
 		}
-		for _, t := range old.lower(path) {
+		tests, err := old.lower(path)
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range tests {
 			out[t.Lang+"\x00"+pairKey(t)] = true
 		}
 	}
-	return out
+	return out, nil
 }
 
 func uniquePaths(s *snapshot) map[string]string {
@@ -228,12 +235,12 @@ func uniquePaths(s *snapshot) map[string]string {
 }
 
 // Combine reports in path order so scheduling never affects output.
-func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) {
+func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) error {
 	// Discovery and path coverage have already run. The digest includes
 	// tracked paths and every source, import and runner input, even outside
 	// the selection. Unread inputs cannot establish identical facts.
 	if old != nil && current.digest != "" && current.digest == old.digest && len(current.bad)+len(old.bad) == 0 {
-		return
+		return nil
 	}
 	paths := slices.Sorted(maps.Keys(current.selected))
 	reports := make([]*Report, len(paths))
@@ -262,74 +269,74 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		}
 		work = append(work, i)
 	}
-	removed := sync.OnceValue(func() map[string]bool { return removedDeclarations(old, current, left, right) })
-	jobs := make(chan int)
-	var wg sync.WaitGroup
-	for range workers {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for i := range jobs {
-				path := paths[i]
-				tests := current.lower(path)
-				if len(tests) == 0 {
-					continue
+	removed := sync.OnceValues(func() (map[string]bool, error) { return removedDeclarations(old, current, left, right) })
+	err := runFiles(work, workers, func(i int) error {
+		path := paths[i]
+		tests, err := current.lower(path)
+		if err != nil || len(tests) == 0 {
+			return err
+		}
+		part := newReport(p.Digest)
+		if part.guarded("comparing the tests of the file", func() {
+			for _, t := range tests {
+				companions[i] = append(companions[i], companionCalls(t)...)
+			}
+			var paired map[*graph.Test]*graph.Test
+			var previous []*graph.Test
+			var moved map[string]bool
+			uncertainBase := false
+			if old != nil {
+				from := path
+				if h := current.files[path]; old.files[path] != h {
+					candidate, exists := left[h]
+					_, continued := old.files[path]
+					switch {
+					case candidate != "" && right[h] == path && movedAway(candidate, left, current):
+						from = candidate
+					case continued:
+					case exists && !current.tracked[candidate]:
+						uncertainBase = true
+					default:
+						moved, err = removed()
+						if err != nil {
+							return
+						}
+					}
 				}
-				part := newReport(p.Digest)
-				if part.guarded("comparing the tests of the file", func() {
-					for _, t := range tests {
-						companions[i] = append(companions[i], companionCalls(t)...)
-					}
-					var paired map[*graph.Test]*graph.Test
-					var previous []*graph.Test
-					var moved map[string]bool
-					uncertainBase := false
-					if old != nil {
-						from := path
-						if h := current.files[path]; old.files[path] != h {
-							candidate, exists := left[h]
-							_, continued := old.files[path]
-							switch {
-							case candidate != "" && right[h] == path && movedAway(candidate, left, current):
-								from = candidate
-							case continued:
-							case exists && !current.tracked[candidate]:
-								uncertainBase = true
-							default:
-								moved = removed()
-							}
-						}
-						previous = old.lower(from)
-						// A parser or discovery failure can hide entire declarations.
-						// A failed parent can also hide its nested tests.
-						loss := old.index != nil && old.index.Losses(from) > 0
-						uncertainBase = uncertainBase || loss || failed[from] != nil || slices.ContainsFunc(previous, (*graph.Test).Failed)
-						paired = pairTests(previous, tests)
-						// Byte-identical files preserve declaration order and spans, even
-						// when different test callbacks share the same display name.
-						if old.files[from] != "" && old.files[from] == current.files[path] && len(previous) == len(tests) {
-							for j, t := range tests {
-								prior := previous[j]
-								if prior.Name == t.Name && prior.Start == t.Start && prior.End == t.End && !prior.Unread() && !t.Unread() {
-									paired[t] = prior
-								}
-							}
+				previous, err = old.lower(from)
+				if err != nil {
+					return
+				}
+				// A parser or discovery failure can hide entire declarations.
+				// A failed parent can also hide its nested tests.
+				loss := old.index != nil && old.index.Losses(from) > 0
+				uncertainBase = uncertainBase || loss || failed[from] != nil || slices.ContainsFunc(previous, (*graph.Test).Failed)
+				paired = pairTests(previous, tests)
+				// Byte-identical files preserve declaration order and spans, even
+				// when different test callbacks share the same display name.
+				if old.files[from] != "" && old.files[from] == current.files[path] && len(previous) == len(tests) {
+					for j, t := range tests {
+						prior := previous[j]
+						if prior.Name == t.Name && prior.Start == t.Start && prior.End == t.End && !prior.Unread() && !t.Unread() {
+							paired[t] = prior
 						}
 					}
-					part.analyze(p, o, current, old, tests, previous, paired, moved, uncertainBase)
-				}, tests[0]) {
-					reports[i] = part
-				} else {
-					reports[i] = &Report{Run: Run{Errors: part.Run.Errors}} // the rest is not known to be right
 				}
 			}
-		}()
+			part.analyze(p, o, current, old, tests, previous, paired, moved, uncertainBase)
+		}, tests[0]) {
+			reports[i] = part
+		} else {
+			reports[i] = &Report{Run: Run{Errors: part.Run.Errors}} // the rest is not known to be right
+		}
+		if err != nil {
+			return fmt.Errorf(inBase+"%w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
-	for _, i := range work {
-		jobs <- i
-	}
-	close(jobs)
-	wg.Wait()
 	for _, part := range reports {
 		if part == nil {
 			continue
@@ -375,29 +382,59 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		}
 	}
 	if len(deferredCompanions) > 0 && needsCompanions(r.Groups) {
-		cjobs := make(chan int)
 		calls := make([]Report, len(paths))
-		for range workers {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				for i := range cjobs {
-					for _, t := range current.lower(paths[i]) {
-						calls[i].guarded("reading the calls", func() { companions[i] = append(companions[i], companionCalls(t)...) }, t)
-					}
-				}
-			}()
+		err := runFiles(deferredCompanions, workers, func(i int) error {
+			tests, err := current.lower(paths[i])
+			if err != nil {
+				return err
+			}
+			for _, t := range tests {
+				calls[i].guarded("reading the calls", func() { companions[i] = append(companions[i], companionCalls(t)...) }, t)
+			}
+			return nil
+		})
+		if err != nil {
+			return err
 		}
-		for _, i := range deferredCompanions {
-			cjobs <- i
-		}
-		close(cjobs)
-		wg.Wait()
 		for i := range calls {
 			r.Run.Errors = append(r.Run.Errors, calls[i].Run.Errors...)
 		}
 	}
 	r.compareIterationEvidence(companions)
+	return nil
+}
+
+// Stop assigning files on refusal. Earlier jobs already assigned must finish
+// so that the reported error follows path order even with several workers.
+func runFiles(work []int, workers int, run func(int) error) error {
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	next, first := 0, len(work)
+	var err error
+	for range min(workers, len(work)) {
+		wg.Go(func() {
+			for {
+				mu.Lock()
+				if next >= first {
+					mu.Unlock()
+					return
+				}
+				i := next
+				next++
+				mu.Unlock()
+				if e := run(work[i]); e != nil {
+					mu.Lock()
+					if i < first {
+						first, err = i, e
+					}
+					mu.Unlock()
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+	return err
 }
 
 func needsCompanions(groups []*Group) bool {

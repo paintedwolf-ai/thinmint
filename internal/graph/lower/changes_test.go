@@ -66,7 +66,7 @@ func testOf(t *testing.T, surface, body, rest string) *graph.Test {
 	if len(tree.Losses()) > 0 {
 		t.Fatalf("the grammar cannot read\n%s", source)
 	}
-	tests, _, err := l.File(tree)
+	tests, _, err := l.File(tree, graph.FileLimit)
 	if err != nil || len(tests) != 1 {
 		t.Fatalf("%d tests and %v from\n%s", len(tests), err, source)
 	}

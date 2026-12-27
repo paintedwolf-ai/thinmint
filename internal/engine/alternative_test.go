@@ -3,6 +3,7 @@ package engine
 import (
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
 )
 
@@ -32,7 +33,10 @@ func TestDistinctObservationAlternative(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			tests := idx.Open().Tests("test_read.py")
+			tests, readErr := idx.Open().Tests("test_read.py", graph.FileLimit)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
 			if len(tests) != 1 || len(tests[0].Checks) != 1 {
 				t.Fatal("need one test checking the return")
 			}
@@ -90,7 +94,10 @@ func TestSequenceAlternativesRespectDeclaredElements(t *testing.T) {
 test("read", () => { expect(load()).toHaveLength(2); });`)); err != nil {
 					t.Fatal(err)
 				}
-				tests := idx.Open().Tests(testFile)
+				tests, readErr := idx.Open().Tests(testFile, graph.FileLimit)
+				if readErr != nil {
+					t.Fatal(readErr)
+				}
 				if len(tests) != 1 || len(tests[0].Checks) != 1 {
 					t.Fatal("need one test checking the return")
 				}

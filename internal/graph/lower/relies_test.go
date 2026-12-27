@@ -85,7 +85,7 @@ func TestParent(t *testing.T) {
 	set := frameworks.Builtin()
 	prog := resolve.New(trees, support, set, nil)
 	l := New(prog, set, lifecycle.New(prog, set, support))
-	tests, _, err := l.File(testTree)
+	tests, _, err := l.File(testTree, graph.FileLimit)
 	if err != nil {
 		t.Fatal(err)
 	}

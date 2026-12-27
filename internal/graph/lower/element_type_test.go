@@ -32,7 +32,7 @@ func lowerSource(t *testing.T, files map[string]string) []*graph.Test {
 	l := lower.New(program, set, scan)
 	var out []*graph.Test
 	for _, tree := range trees {
-		tests, _, err := l.File(tree)
+		tests, _, err := l.File(tree, graph.FileLimit)
 		if err != nil {
 			t.Fatalf("lower %s: %v", tree.Path(), err)
 		}

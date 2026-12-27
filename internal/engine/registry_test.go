@@ -141,7 +141,10 @@ func TestRecorder(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		tests := i.Open().Tests("recorder_test.go")
+		tests, readErr := i.Open().Tests("recorder_test.go", graph.FileLimit)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
 		if len(tests) != 1 {
 			t.Fatalf("%s: %d declarations", name, len(tests))
 		}
