@@ -71,7 +71,7 @@ func TestVersionReportsBundledCatalogAndGrammarSources(t *testing.T) {
 			linked = dep.Path + " " + dep.Version
 		}
 	}
-	if got := lines["parser"]; linked == "" || len(got) != 1 || !strings.HasPrefix(got[0], linked) {
+	if got := lines["parser"]; linked == "" || len(got) != 1 || strings.SplitN(got[0], " => ", 2)[0] != linked {
 		t.Errorf("reported parser %q, linked %q", got, linked)
 	}
 	if got := lines["catalog"]; len(got) != 1 || got[0] != plan.Digest {
