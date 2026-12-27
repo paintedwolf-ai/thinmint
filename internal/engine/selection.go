@@ -6,7 +6,6 @@ import (
 	"maps"
 	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -250,10 +249,6 @@ func (r *Run) recordErrors(current, old *snapshot) {
 // ScannerError words the entry as a failure of thinmint.
 func (u Unanalyzed) ScannerError() string { return u.Path + ": scanner error: " + u.Reason }
 
-func unsupportedReason(files int) string {
-	return fmt.Sprintf("it holds no test that was analyzed, and %d files of languages that are not supported yet", files)
-}
-
 // missing reports a name that neither the index nor the work tree knows.
 func (s *selection) missing(root checkout) error {
 	for _, name := range s.names {
@@ -327,37 +322,31 @@ func (s *selection) reason(root checkout, name string) (string, error) {
 	case c.tests > 0:
 		return c.failure, nil
 	}
-	if c.unsupported > 0 && c.supported == 0 {
-		return unsupportedReason(c.unsupported), nil
+	if !directory && !input(name, s.set) {
+		return "not a supported input", nil
 	}
 	untracked, err := s.untrackedTests(root, name)
-	if err != nil || untracked == "" {
+	if err != nil {
 		return "", err
 	}
-	return untracked + " may hold tests and is not tracked by Git", nil
+	if untracked != "" {
+		return untracked + " may hold tests and is not tracked by Git", nil
+	}
+	if directory && c.supported == 0 {
+		return "no supported source in the selection", nil
+	}
+	return "", nil
 }
 
-// otherFile reports a file that holds no source, or whose content is not test
-// code. Its state cannot hide a test.
+// A known production file can be named even if excluded or missing.
 func (s *selection) otherFile(root checkout, name string) (bool, error) {
-	if _, waits := language.WaitingFor(name); waits {
+	if !input(name, s.set) {
 		return false, nil
 	}
 	info, err := os.Lstat(root.file(name))
-	switch {
-	case err != nil:
-		if !strings.HasPrefix(s.modes[name], "100") {
-			return false, nil
-		}
-	case info.Mode()&os.ModeSymlink != 0:
-		target, err := filepath.EvalSymlinks(root.file(name))
-		if err != nil {
-			return false, nil
-		}
-		info, err = os.Stat(target)
-		return err == nil && info.Mode().IsRegular() && !input(filepath.ToSlash(target), s.set), nil
-	case !info.Mode().IsRegular() || (!excluded(name) && s.coverage[name].tracked != 0):
-		return !info.IsDir() && !input(name, s.set), nil
+	if err != nil && !strings.HasPrefix(s.modes[name], "100") ||
+		err == nil && (!info.Mode().IsRegular() || !excluded(name) && s.coverage[name].tracked != 0) {
+		return false, nil
 	}
 	possible, err := mayHoldTestsInBlob(root, name, s.oids[name])
 	return !possible, err

@@ -87,6 +87,7 @@ func TestGateReportsNamedPathsWithoutAnalysis(t *testing.T) {
 		"quiet/testdata/test_x.py": weakTest,
 		"vendor/test_v.py":         weakTest,
 		"notes/readme.md":          "notes\n",
+		"go.mod":                   "module example.org/calc\n",
 		"gone/test_gone.py":        strongTest,
 		"gone/service.py":          "x = 1\n",
 		"vendor/readme.md":         "notes\n",
@@ -119,7 +120,7 @@ func TestGateReportsNamedPathsWithoutAnalysis(t *testing.T) {
 	}{
 		{"analyzed file", []string{"test_good.py"}, 0, ""},
 		{"directory without tests", []string{"quiet"}, 0, ""},
-		{"directory without source", []string{"notes"}, 0, ""},
+		{"directory without source", []string{"notes"}, 2, "no supported source"},
 		{"finding", []string{"weak"}, 1, ""},
 		{"parent resolved through a link", []string{"linked/test_weak.py"}, 1, ""},
 		{"untracked file", []string{"untracked_test.py"}, 2, "untracked_test.py: not analyzed: not tracked by Git"},
@@ -134,17 +135,18 @@ func TestGateReportsNamedPathsWithoutAnalysis(t *testing.T) {
 		{"oversized file", []string{"huge/test_huge.py"}, 2, "larger than 4 MiB"},
 		{"unreadable directory", []string{"huge"}, 2, "none of its 1 test files"},
 		{"production file", []string{"calc.py"}, 0, ""},
-		{"document", []string{"notes/readme.md"}, 0, ""},
+		{"resolver input", []string{"go.mod"}, 0, ""},
+		{"document", []string{"notes/readme.md"}, 2, "not a supported input"},
 		{"untracked production file", []string{"loose/helper.py"}, 0, ""},
-		{"excluded document", []string{"vendor/readme.md"}, 0, ""},
+		{"excluded document", []string{"vendor/readme.md"}, 2, "excluded directory"},
 		{"deleted production file", []string{"gone/service.py"}, 0, ""},
-		{"link to a document", []string{"NOTES.md"}, 0, ""},
+		{"link to a document", []string{"NOTES.md"}, 2, "symbolic link"},
 		{"plain link to a test file", []string{"plain.py"}, 2, "symbolic link"},
 		{"broken file", []string{"broken/test_broken.py"}, 2, "syntax errors reach every test"},
 		{"directory with only broken tests", []string{"broken"}, 2, "syntax errors reach every test"},
 		{"one broken test beside a sound one", []string{"partial/test_partial.py"}, 0, ""},
-		{"changed files of every kind", []string{"calc.py", "notes/readme.md", "quiet", "test_good.py"}, 0, ""},
-		{"document beside a finding", []string{"notes/readme.md", "weak/test_weak.py"}, 1, ""},
+		{"changed files of every kind", []string{"calc.py", "notes/readme.md", "quiet", "test_good.py"}, 2, "not a supported input"},
+		{"document beside a finding", []string{"notes/readme.md", "weak/test_weak.py"}, 1, "not a supported input"},
 		{"document beside a bad path", []string{"notes/readme.md", "vendor"}, 2, "excluded directory"},
 		{"good path beside a bad one", []string{"test_good.py", "untracked_test.py"}, 2, "not tracked by Git"},
 		{"bad path beside a good one", []string{"vendor", "test_good.py"}, 2, "excluded directory"},
@@ -565,6 +567,21 @@ func TestUnresolvedHelper(t *testing.T) {
 			r := decodeGateReport(t, out)
 			if code != 0 || r.Run.Tests != 1 || r.Run.Languages["ts"] != 1 || len(r.Run.UnanalyzedPaths) != 0 || len(r.Run.Unsupported) != 0 {
 				t.Fatalf("target=%s exit %d, run=%+v stderr=%s", target, code, r.Run, stderr)
+			}
+		}
+	})
+
+	t.Run("changed_last_source_removed", func(t *testing.T) {
+		repo, rules := gateRepository(t, map[string]string{
+			"pkg/ok_test.go": cleanGoTest,
+			"pkg/notes":      "notes",
+		})
+		runGit(t, repo, "rm", "pkg/ok_test.go")
+		for _, target := range []string{"pkg", "."} {
+			code, out, stderr := runBinary(t, bin, repo, "scan", "--gate", "--changed", "HEAD", "--rules-file", rules, "--format", "json", target)
+			r := decodeGateReport(t, out)
+			if code != 0 || len(r.Run.UnanalyzedPaths) != 0 || r.Run.Tests != 0 {
+				t.Fatalf("%s exit %d run=%+v stderr=%s", target, code, r.Run, stderr)
 			}
 		}
 	})
