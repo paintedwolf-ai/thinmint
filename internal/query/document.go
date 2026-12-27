@@ -31,8 +31,6 @@ func located(fn func()) (err error) {
 	return nil
 }
 
-func (d Document) Span() Span { return d.s.Span }
-
 // Errorf returns an error located at this node.
 func (d Document) Errorf(format string, args ...any) error {
 	return fmt.Errorf("%s:%d:%d: %s", d.s.File, d.s.Line, d.s.Column, fmt.Sprintf(format, args...))
@@ -66,15 +64,5 @@ func (d Document) Items() []Document {
 
 func (d Document) Text() (string, bool) {
 	v, ok := d.s.scalar.(string)
-	return v, ok
-}
-
-func (d Document) Bool() (bool, bool) {
-	v, ok := d.s.scalar.(bool)
-	return v, ok
-}
-
-func (d Document) Count() (int, bool) {
-	v, ok := d.s.scalar.(int)
 	return v, ok
 }
