@@ -36,8 +36,7 @@ var said = map[string]string{
 	"combines max":    "it differs only if two matchers are combined: TestMatcherInEquality",
 	"compares":        "it differs only for values that are equal and not the same: TestHowValuesCompare",
 
-	"kind unknown":      "the kind says so itself, and a rule gets unknown from it",
-	"kind ends_process": "the kind is what the check states about the process, and nothing after it changes",
+	"kind unknown": "the kind says so itself, and a rule gets unknown from it",
 
 	"holds":          "it differs only for a condition on each element: TestConditionOnEachElement",
 	"iterates":       "it differs only for a loop over the result: TestLoopThroughArguments",
