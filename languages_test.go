@@ -112,7 +112,7 @@ func TestSurfaceStatesAbsentUnresolvedUsable(t *testing.T) {
 	const source = "def test_const():\n    assert True\n"
 	files := map[string]string{
 		"test_usable.py": source,
-		"sample.test.ts": "test('const', () => { expect(true).toBe(true); });\n",
+		"sample_spec.rb": "RSpec.describe 'sum' do\n  it('adds') { expect(1 + 2).to eq(3) }\nend\n",
 		absent:           source,
 	}
 	initFactTestRepo(t, files)
@@ -126,18 +126,18 @@ func TestSurfaceStatesAbsentUnresolvedUsable(t *testing.T) {
 		t.Fatalf("expected finding on usable surface test_usable.py, got 0 groups")
 	}
 
-	// Unresolved/waiting surface (ts): reported as not supported yet, 0 findings.
-	waitRep, err := engine.Scan(plan, engine.Options{Paths: []string{"sample.test.ts"}, Severity: "low"})
+	// Unresolved/waiting surface (rb): reported as not supported yet, 0 findings.
+	waitRep, err := engine.Scan(plan, engine.Options{Paths: []string{"sample_spec.rb"}, Severity: "low"})
 	if err != nil {
 		t.Fatalf("waiting scan failed: %v", err)
 	}
 	if len(waitRep.Groups) != 0 {
-		t.Fatalf("expected 0 groups on waiting surface sample.test.ts, got %d", len(waitRep.Groups))
+		t.Fatalf("expected 0 groups on waiting surface sample_spec.rb, got %d", len(waitRep.Groups))
 	}
-	if u := waitRep.Run.Unsupported; len(u) != 1 || u[0].Language != "ts" || u[0].Files != 1 || u[0].Reason == "" {
-		t.Fatalf("expected one unsupported TypeScript file with a reason, got %+v", u)
+	if u := waitRep.Run.Unsupported; len(u) != 1 || u[0].Language != "rb" || u[0].Files != 1 || u[0].Reason == "" {
+		t.Fatalf("expected one unsupported Ruby file with a reason, got %+v", u)
 	}
-	if len(waitRep.Run.Warnings) == 0 || len(waitRep.Run.UnanalyzedPaths) != 1 || waitRep.Run.UnanalyzedPaths[0].Path != "sample.test.ts" {
+	if len(waitRep.Run.Warnings) == 0 || len(waitRep.Run.UnanalyzedPaths) != 1 || waitRep.Run.UnanalyzedPaths[0].Path != "sample_spec.rb" {
 		t.Fatalf("expected a warning for the named unsupported path, got %+v", waitRep.Run)
 	}
 
