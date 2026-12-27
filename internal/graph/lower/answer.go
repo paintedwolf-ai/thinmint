@@ -331,17 +331,26 @@ func (c call) mayBeAnswered(op *graph.Operation, reach []*graph.Value) {
 	}
 }
 
-// mayBeReplaced doubts a call while a double stands for a function outside the
-// project whose full name ends in that of the function called. From another
-// root, the same module has such a name.
+// An external name can reach the same binding through another root.
+// Without a public module name, only the selected member can be compared.
+// Neither observation establishes that the double actually answered.
 func (c call) mayBeReplaced(made []*graph.Operation) {
 	callee := c.at.One(syntax.PartCallee)
 	if len(c.standing.begun) == 0 || !callee.Valid() || c.byProduction() {
 		return
 	}
 	name := c.Identity(callee).FullName()
+	member := ""
+	if name == "" && callee.Kind() == syntax.Member {
+		of := c.Identity(callee.One(syntax.PartObject))
+		if of.Outcome == resolve.Definite && of.Decl.Kind() == syntax.Module {
+			member = callee.One(syntax.PartName).Name()
+		}
+	}
 	for _, d := range c.standing.begun {
-		if name == "" || !strings.HasSuffix(d.away, "."+name) || c.now.env.get(d.at) != d.value {
+		maybe := name != "" && strings.HasSuffix(d.away, "."+name) ||
+			d.module && member != "" && d.at.name.Name == member
+		if !maybe || c.now.env.get(d.at) != d.value {
 			continue
 		}
 		for _, op := range made {
