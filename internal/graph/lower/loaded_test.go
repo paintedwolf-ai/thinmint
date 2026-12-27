@@ -29,3 +29,24 @@ func TestLoadedAssertion(t *testing.T) {
 		}
 	}
 }
+
+func TestImportedVitestChecks(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, runner := range []string{"vitest", "vite-plus/test"} {
+			g := branchTest(t, ext, "example.test."+ext, `import {it, expect as check, assert} from '`+runner+`'
+it('reads', () => {
+    check(read()).toBe(3)
+    assert.isOk(available())
+    {
+        const check = () => ({toBe() {}})
+        check(read()).toBe(4)
+    }
+})`)
+			if len(g.Checks) != 2 || g.Checks[0].Line != 3 || g.Checks[0].Kind != "identity" ||
+				g.Checks[0].Variant != "same_value" || !g.Checks[0].Fatal ||
+				g.Checks[1].Line != 4 || g.Checks[1].Kind != "truthy" {
+				t.Errorf("%s %s: expected only the imported identity and truth checks, got %+v", ext, runner, g.Checks)
+			}
+		}
+	}
+}
