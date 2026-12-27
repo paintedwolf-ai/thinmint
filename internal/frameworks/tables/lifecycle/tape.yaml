@@ -3,7 +3,7 @@
 framework: tape
 surfaces: [js, ts, tsx]
 bind:
-- import: tape
+- {import: tape, callable: default}
 names:
   default:
   - {takes: {types: [callable]}, registers: test, by: call, body: {argument: 0}, result: settles, through: parameter, matched: position, provides: tape.Test}

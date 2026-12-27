@@ -85,6 +85,8 @@ func TestLoad(t *testing.T) {
 		{"another name in a lifecycle table", "", head + "  T: {registers: test, by: call}\n  U: T", ""},
 		{"path of names on a chain", strings.Replace(head, "{import: m}", "{chain: c}", 1) + "  a.eq: {effect: check, kind: equal}", "", "one name at a time"},
 		{"path of names", head + "  a.eq: {effect: check, kind: equal}", "", ""},
+		{"unbound callable", strings.Replace(head, "import: m", "ambient: true, callable: eq", 1) + "  eq: {effect: check, kind: equal}", "", "callable belongs to a value import"},
+		{"absent callable", strings.Replace(head, "import: m", "import: m, callable: missing", 1) + "  eq: {effect: check, kind: equal}", "", "callable names an absent row"},
 		{"two bindings", strings.Replace(head, "{import: m}", "{import: m, chain: c}", 1) + "  eq: {effect: check, kind: equal}", "", "one way to reach the table"},
 		{"base of a provided type", strings.Replace(head, "{import: m}", "{provided: m.Scope}", 1) + "  eq: {effect: check, kind: equal}\nderives: {m.Inner: m.Scope}", "", ""},
 		{"base that is not provided", strings.Replace(head, "{import: m}", "{provided: m.Scope}", 1) + "  eq: {effect: check, kind: equal}\nderives: {m.Inner: m.Other}", "", "m.Inner does not lead to"},

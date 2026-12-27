@@ -193,11 +193,11 @@ func (r *LifecycleRow) validate(n *docload.Node) error {
 }
 
 // Binding says how code reaches the names of a table. One field is set, and
-// beside it Space if the names are not values, From if only some runners supply
-// them, or Equality if the matchers take part in the equality of the language, as
-// unittest.mock.ANY does.
+// beside it Callable for a loaded value, Space for non-values, From for the
+// runners supplying ambient names, or Equality for language equality matchers.
 type Binding struct {
 	Import    string   `doc:"import"`
+	Callable  string   `doc:"callable"`
 	Ambient   bool     `doc:"ambient"`
 	From      []string `doc:"from"` // the runners that supply the ambient names
 	Extension string   `doc:"extension"`
@@ -224,8 +224,13 @@ func (b *Binding) DecodeDoc(n *docload.Node) error {
 	if b.From != nil && !b.Ambient {
 		return n.Errorf("from belongs to ambient")
 	}
+	if b.Callable != "" && (b.Import == "" || b.Space != "") {
+		return n.Errorf("callable belongs to a value import")
+	}
 	ways := n.Keys()
-	ways = slices.DeleteFunc(ways, func(key string) bool { return key == "space" || key == "equality" || key == "from" })
+	ways = slices.DeleteFunc(ways, func(key string) bool {
+		return key == "callable" || key == "space" || key == "equality" || key == "from"
+	})
 	if len(ways) != 1 {
 		return n.Errorf("a binding is one way to reach the table")
 	}
