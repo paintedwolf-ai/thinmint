@@ -12,7 +12,7 @@ import (
 // modules is the tree that module declarations build out of files. A file that
 // none of them names is the root of a program or library.
 type modules struct {
-	library map[*file]bool
+	library map[*file]LibraryRole
 	files   map[syntax.Node]string    // the file of a module that is declared without a body
 	above   map[*file][]syntax.Node   // the declarations that name a file
 	dirs    map[*file]string          // where the modules of a file are looked for

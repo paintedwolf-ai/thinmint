@@ -54,6 +54,7 @@ type meanings interface {
 	SuiteBase(surface string, id resolve.Identity) bool // whether a base class is a registered lifecycle suite base
 	Row(syntax.Node) *frameworks.CheckRow               // of a type or a name that is not called
 	TestCode(syntax.Node) (is, known bool)
+	LibraryMember(syntax.Node) resolve.LibraryRole
 }
 
 type summaryTable struct {

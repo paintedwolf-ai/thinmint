@@ -268,13 +268,16 @@ func (c call) apply(fn *closure) *graph.Value {
 		}
 		c.leaves(v, fn.node, s, s.hides)
 		gapReason, hasGap := takeUnfollowedCallGap(c.walker, c.at)
+		if s.mayCheck && !hasGap {
+			gapReason, hasGap = sharedAssertion, true
+		}
 		if hasGap || c.givesHandle() {
 			reason := gapReason
 			if reason == "" {
 				reason = "a call that is not fully resolved"
 			}
 			certainExit := s.never && !c.replaced
-			c.unknown(unknown{reason: reason, at: c.at, extent: graph.DeclarationExtent, call: v.Origin, reach: given, mayCheck: true, mayExit: !certainExit})
+			c.unknown(unknown{reason: reason, at: c.at, extent: graph.DeclarationExtent, call: v.Origin, reach: given, mayCheck: true, mayExit: !s.total && !certainExit})
 			if certainExit {
 				c.gaveUp(s)
 			}
