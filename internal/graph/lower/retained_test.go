@@ -1,9 +1,15 @@
 package lower
 
 import (
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
 func TestWritesThroughStoredCollections(t *testing.T) {
@@ -120,6 +126,10 @@ func New(items []int) *Box { return &Box{items:items} }
 func (b *Box) Set(n int) { b.items[0]=n }`,
 			"slot_test.go": `package slot
 import "testing"
+
+"github.com/paintedwolf-ai/thinmint/internal/graph"
+"github.com/paintedwolf-ai/thinmint/internal/language"
+"github.com/paintedwolf-ai/thinmint/internal/syntax"
 func TestSet(t *testing.T){
  data:=[]int{0}
  box:=New(data)
@@ -325,6 +335,10 @@ func New(items []int) Box { return Box{items:items} }
 func (b ` + tc.receiver + `) Set(n int) { b.items[0]=n }`,
 				"box_test.go": `package box
 import "testing"
+
+"github.com/paintedwolf-ai/thinmint/internal/graph"
+"github.com/paintedwolf-ai/thinmint/internal/language"
+"github.com/paintedwolf-ai/thinmint/internal/syntax"
 func TestBound(t *testing.T){
  items, other := []int{0}, []int{0}
  box, next := New(items), New(other)
@@ -341,5 +355,19 @@ func TestBound(t *testing.T){
 				t.Errorf("%+v watching %s returns %s, want %s", tc, watch, got, want)
 			}
 		}
+	}
+}
+
+func TestImplicitIndexBounds(t *testing.T) {
+	w := knowledge{maker: &maker{about: make(map[*graph.Value]about)}, kinds: kinds{rules: &language.Rules{}}}
+	elem := &graph.Value{}
+	pair := func(n int) *graph.Value {
+		key := &graph.Value{}
+		w.about[key] = about{literal: &syntax.LiteralValue{Form: "number", Value: strconv.Itoa(n), Complete: true}}
+		return &graph.Value{Kind: pairKind, Args: []*graph.Value{key, elem}}
+	}
+	parts, _ := w.parts(&graph.Value{Args: []*graph.Value{pair(math.MaxInt - 1), elem, elem, pair(math.MaxInt), elem, pair(2), elem}})
+	if !parts[1].known || parts[1].key != w.slotKey("number", strconv.Itoa(math.MaxInt)) || parts[2].known || parts[4].known || !parts[6].known || parts[6].key != w.slotKey("number", "3") {
+		t.Errorf("placement after explicit indices: %+v", parts)
 	}
 }

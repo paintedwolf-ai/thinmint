@@ -128,6 +128,11 @@ func (t *touching) name(n syntax.Node, later bool) {
 			if id.onReceiver() {
 				t.owner(n)
 			}
+		} else if later {
+			// A closure may expose the value without proving a read.
+			for b := range id.PossibleKeyReads(t.identity) {
+				t.add(b, false, false, true)
+			}
 		}
 		return
 	}

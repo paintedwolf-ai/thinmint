@@ -258,3 +258,63 @@ func checkActiveWriter(t *testing.T, child *summary, x, y resolve.Binding) {
 		}
 	}
 }
+
+// An unentered mutation must follow objects that exist. Reading the declaration
+// for effect evidence later still has to see every pending writer.
+func TestMutationBeforeFieldRead(t *testing.T) {
+	for _, surface := range language.Surfaces() {
+		t.Run(surface.Name, func(t *testing.T) {
+			fn := st.File(t, surface, "example", st.Func("change")).Root().All(syntax.PartItems)[0]
+			w, member := newWalk()
+			c := call{walker: &walker{*w}}
+			c.rules = &surface.Rules
+			c.knowledge.maker = c.maker
+			name := resolve.Binding{Name: "field"}
+			s := c.slotOf(name)
+			s.fieldWrites = &writings{}
+			direct := &summary{changes: []changing{{of: aVariable, name: &name, at: fn}}}
+			inside := &summary{changes: []changing{{of: aVariable, name: &name, at: fn, inside: true}}}
+			first := c.keep(&graph.Value{Origin: &graph.Operation{}})
+			second := c.keep(&graph.Value{Origin: &graph.Operation{}})
+			spread{&c.state}.lose(s, first)
+			other := &writings{}
+			c.includeWrite(other, s)
+			c.loseSame(other, second)
+			count := len(c.test.Values)
+			c.leaves(first, fn, direct, false)
+			c.leaves(first, fn, inside, false)
+			if len(c.test.Values) != count {
+				t.Fatal("a mutation materialized an unread field")
+			}
+			effects := c.effects(fn, direct)
+			if len(effects) != 1 || len(effects[0].Possible) != 1 {
+				t.Fatal("missing possible effect", effects)
+			}
+			v := c.now.env.get(s)
+			if v == nil || !v.Unknown || effects[0].Possible[0] != v || !slices.Contains(v.Deps, first) || !slices.Contains(v.Deps, second) {
+				t.Fatal("a later read lost the field or a writer", v)
+			}
+
+			alias := c.memberSlot(v, "child")
+			c.put(c.now.env, alias, member.object)
+			before := c.keep(&graph.Value{Raw: "before"})
+			c.put(c.now.env, member, before)
+			clean := c.now.env
+			c.now.env = clean.push()
+			write := c.keep(&graph.Value{Origin: &graph.Operation{}})
+			c.leaves(write, fn, inside, false)
+			if got := c.now.env.get(member); got == nil || !got.Unknown || got.Was != before || got.PossibleWriter != write.Origin {
+				t.Fatal("the materialized alias did not see its writer", got)
+			}
+			if clean.get(member) != before || clean.get(s) != v {
+				t.Fatal("mutation crossed into the other branch")
+			}
+			c.now.env = clean.push()
+			c.put(c.now.env, s, member.object)
+			c.leaves(write, fn, direct, false)
+			if got := c.now.env.get(member); got == nil || got.PossibleWriter != write.Origin {
+				t.Fatal("a stored object did not see its writer", got)
+			}
+		})
+	}
+}
