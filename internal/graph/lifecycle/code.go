@@ -44,28 +44,25 @@ func (s *Scan) testCode(n syntax.Node) (is, known bool) {
 	case f.named:
 		return true, true
 	}
-	var found []syntax.Node
-	for _, x := range f.tests {
-		found = append(found, x.Declaration)
-	}
-	found = slices.DeleteFunc(append(found, f.prepares...), onlyInTests)
-	inTests := false
-	for _, holds := range rules.BuildNames {
-		inTests = inTests || holds
-	}
-	if inTests && len(found) > 0 {
-		// The build also has files that are all tests, which the file itself does not say.
-		is = slices.ContainsFunc(found, func(d syntax.Node) bool { return within(n, d) })
-		return is, is
-	}
-	if len(found) > 0 {
+	role := s.program.LibraryMember(n)
+	module := role != resolve.NonModular
+	if module {
+		if slices.ContainsFunc(f.tests, func(x *Test) bool { return within(n, x.Declaration) }) ||
+			slices.ContainsFunc(f.prepares, func(d syntax.Node) bool { return within(n, d) }) {
+			return true, true
+		}
+		// Guarded registrations can have unguarded helpers in a test target.
+		if role != resolve.DefiniteLibrary {
+			return false, false
+		}
+	} else if len(f.tests) > 0 || len(f.prepares) > 0 {
 		return true, true
 	}
 	open := slices.ContainsFunc(f.open, func(u Unclassified) bool {
 		return u.Missing.Outcome == resolve.Unknown && !onlyInTests(u.Declaration)
 	})
 	// No registration settled the role of a possible runner helper.
-	return false, !f.selected && !open && len(t.Losses()) == 0
+	return false, !f.selected && !open && (module || len(t.Losses()) == 0)
 }
 
 func within(n, outer syntax.Node) bool {
