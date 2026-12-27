@@ -131,9 +131,9 @@ func (x *Index) Losses(path string) int {
 
 // Revision answers from the files that an index had when it was opened.
 type Revision struct {
-	trees map[string]*syntax.Tree
-	scan  *lifecycle.Scan
-	lower *lower.Lowerer
+	program *resolve.Program
+	scan    *lifecycle.Scan
+	lower   *lower.Lowerer
 
 	mu     sync.Mutex
 	failed map[string]error
@@ -174,8 +174,18 @@ func (x *Index) Open() *Revision {
 			settings[path] = nil
 		}
 	}
+	return x.revision(p, settings)
+}
+
+// Only trees still in the linked program can participate in discovery. Keep
+// the parsed originals in the index for use with other revisions.
+func (x *Index) revision(p *resolve.Program, settings map[string][]byte) *Revision {
 	scan := lifecycle.New(p, x.set, settings)
-	return &Revision{trees: trees, scan: scan, lower: lower.New(p, x.set, scan)}
+	r := &Revision{program: p, scan: scan, lower: lower.New(p, x.set, scan)}
+	for path, why := range p.Failed() {
+		r.fail(path, fmt.Errorf("%s: %s", path, why))
+	}
+	return r
 }
 
 // UnreadSettings lists the configuration files of a runner that were not
@@ -221,8 +231,13 @@ func (c Code) DiscoveryChangeReason(next Code) (string, bool) {
 // Unsettled declarations can coexist with resolved tests. Tests stays true
 // so those tests are lowered while Known stays false to show the uncertainty.
 func (r *Revision) Code(path string, selected bool) Code {
-	t := r.trees[path]
-	if t == nil {
+	t, ok := r.program.Tree(path)
+	if !ok {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if err := r.failed[path]; err != nil {
+			return Code{Why: err.Error()}
+		}
 		return Code{Why: "it was not read"}
 	}
 	if !selected && t.Surface().Rules.ImportPath.TestOnly(path) {
@@ -297,8 +312,8 @@ func (r *Revision) Code(path string, selected bool) Code {
 // a test that could not be read is there with an unknown. Failed has the cause.
 // A storage refusal instead aborts the scan and returns no partial file.
 func (r *Revision) Tests(path string, limit uint64) ([]*graph.Test, error) {
-	t := r.trees[path]
-	if t == nil {
+	t, ok := r.program.Tree(path)
+	if !ok {
 		return nil, nil
 	}
 	tests, _, err := r.lower.File(t, limit)

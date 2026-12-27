@@ -108,28 +108,9 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 		}
 	}
 
-	conventions := o.Frameworks
-	if conventions == nil {
-		conventions = frameworks.Builtin()
-	}
-	snap, err := snapshotOf("", []string{filePath}, o.Workers, conventions, nil, newScanStorage())
+	match, _, err := inspectedTest(o, filePath, testName)
 	if err != nil {
 		return nil, err
-	}
-	if err := snap.finish(graph.FileLimit); err != nil {
-		return nil, err
-	}
-	if _, exists := snap.files[filePath]; !exists {
-		return nil, fmt.Errorf("file %q not found in tracked sources", filePath)
-	}
-
-	tests, err := snap.lower(filePath)
-	if err != nil {
-		return nil, err
-	}
-	match := findTestByName(tests, testName)
-	if match == nil {
-		return nil, fmt.Errorf("test %q not found in %s", testName, filePath)
 	}
 
 	a := newArena()
@@ -396,6 +377,36 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 		rep.Entities = append(rep.Entities, ef)
 	}
 	return rep, nil
+}
+
+func inspectedTest(o Options, filePath, testName string) (*graph.Test, []*graph.Test, error) {
+	conventions := o.Frameworks
+	if conventions == nil {
+		conventions = frameworks.Builtin()
+	}
+	snap, err := snapshotOf("", []string{filePath}, o.Workers, conventions, nil, newScanStorage())
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := snap.finish(graph.FileLimit); err != nil {
+		return nil, nil, err
+	}
+	if _, exists := snap.files[filePath]; !exists {
+		return nil, nil, fmt.Errorf("file %q not found in tracked sources", filePath)
+	}
+
+	tests, err := snap.lower(filePath)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := scannerFailure(snap.failed()); err != nil {
+		return nil, nil, err
+	}
+	match := findTestByName(tests, testName)
+	if match == nil {
+		return nil, nil, fmt.Errorf("test %q not found in %s", testName, filePath)
+	}
+	return match, tests, nil
 }
 
 func findTestByName(tests []*graph.Test, want string) *graph.Test {
