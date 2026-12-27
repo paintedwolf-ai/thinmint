@@ -263,6 +263,11 @@ func (b *summarizer) include(s *summary) {
 }
 
 func (b *summarizer) visit(n syntax.Node) {
+	// An inline expansion can transfer control out of the caller.
+	if (n.Kind() == syntax.Exit || n.Kind() == syntax.OperatorNode && n.Attr(syntax.AttrOps) == string(syntax.OpPropagate)) &&
+		b.fn.Attr(syntax.AttrSpace) == "macro" {
+		b.unclear()
+	}
 	switch n.Kind() {
 	case syntax.Lambda, syntax.Function:
 		s := b.summarize(n)

@@ -55,6 +55,9 @@ func (w *walker) call(n syntax.Node) *graph.Value {
 	if e, ok := w.asMatcher(n); ok {
 		return w.reading().matcher(n, e)
 	}
+	if n.Attr(syntax.AttrForm) == "macro" && !w.directMacro(n) {
+		return w.unexpanded(n)
+	}
 	return w.prepare(n).perform()
 }
 

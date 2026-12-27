@@ -146,6 +146,7 @@ const (
 	IsPublic     Flag = "public"
 	IsConst      Flag = "const"
 	IsConstant   Flag = "constant"
+	IsSharedVar  Flag = "shared_mutable"
 	IsTypedOrder Flag = "typed_order"
 	IsDeclares   Flag = "declares"
 	IsBreakable  Flag = "breakable"

@@ -13,6 +13,7 @@ type frame struct {
 	function syntax.Node // not Valid for what lies outside every function
 	up       *frame      // the activation in which the function was written
 	caller   *frame
+	captures *writings // writes that may reach any variable here
 	self     *graph.Value
 	target   *target
 	site     *graph.Span // the call in the test that led here
