@@ -50,10 +50,9 @@ func (c *Constant) DecodeDoc(n *docload.Node) error {
 	return nil
 }
 
-// is reports whether a value in the source is this constant. A table writes a
-// symbol as text.
+// is reports whether a value in the source is this constant.
 func (c Constant) is(v Constant) bool {
-	return c == v || c.Form == "null" && v.Form == "null" || c.Form == "text" && v == Constant{"symbol", c.Text}
+	return c == v || c.Form == "null" && v.Form == "null"
 }
 
 // selects reports whether a value is this constant. Two names of one type stand

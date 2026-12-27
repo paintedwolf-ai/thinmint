@@ -142,7 +142,6 @@ names:
 		"another value":            {map[string]Value{"autouse": is("bool", "false")}, "before", "test", ""},
 		"two that differ in keys":  {map[string]Value{"autouse": is("bool", "true"), "scope": is("text", "module")}, "around", "scope", ""},
 		"text of the same letters": {map[string]Value{"autouse": is("text", "true")}, "before", "test", ""},
-		"symbol":                   {map[string]Value{"scope": is("symbol", "module")}, "before", "scope", ""},
 		"not constant":             {map[string]Value{"scope": {Present: true}}, "before", "", "each"},
 		"present is enough":        {map[string]Value{"legacy": {Present: true}}, "after", "test", ""},
 		"perhaps present":          {map[string]Value{"legacy": {}}, "", "test", "when"},
