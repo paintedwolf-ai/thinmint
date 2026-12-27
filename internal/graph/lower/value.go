@@ -215,24 +215,19 @@ func (w *walker) blockItems(n syntax.Node) *graph.Value {
 			}
 		}
 	}
-	defers := slices.ContainsFunc(items, func(i syntax.Node) bool {
-		return i.Kind() == syntax.Defer && i.Attr(syntax.AttrUntil) == "block"
-	})
-	if n.Label() == "" && !defers {
+	if n.Label() == "" {
 		run()
 		return last
 	}
 	base := w.fork()
 	to := &target{node: n, frame: w.frame}
-	outer := w.block
-	w.block = to
 	w.targets = append(w.targets, to)
 	left := w.exits(func() {
 		out := w.watch(n, run)
-		w.cleanup(base, out, func() { w.runDeferred(to) })
+		// Join at the label before separating local breaks from other exits.
+		w.proceed(w.wait(base, out), nil)
 	})
 	w.targets = w.targets[:len(w.targets)-1]
-	w.block = outer
 	w.take(base, left, func(l *leaving) bool { return l.to == to })
 	return last
 }

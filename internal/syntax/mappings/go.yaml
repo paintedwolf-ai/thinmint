@@ -632,7 +632,7 @@ kinds:
       - transparent: true
   send_statement: {is: operator, set: {ops: send}, parts: {operands: {all: [{field: channel}, {field: value}]}}}
   go_statement: {is: spawn, parts: {body: {child: [_expression]}}}
-  defer_statement: {is: defer, set: {until: function}, parts: {body: {child: [_expression]}}}
+  defer_statement: {is: defer, parts: {body: {child: [_expression]}}}
 
   # Expressions
   identifier:
