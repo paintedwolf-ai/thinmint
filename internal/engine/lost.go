@@ -84,6 +84,13 @@ func (a *arena) lostObservations(c *change) ([]*node, bool) {
 	if len(prior) != 1 || len(current) == 0 || !sameSubject(old, now, a.written) || old.Type != now.Type || !identicalArguments(old, now) {
 		return nil, true
 	}
+	// Scalar alternatives belong to change.values. A loss compares
+	// exact content with a direct observation of shape or membership.
+	if !slices.ContainsFunc(current, func(o *constraintObservation) bool {
+		return o.kind == "cardinality" || o.kind == "membership" || o.kind == "presence"
+	}) {
+		return nil, false
+	}
 	check := prior[0].check
 	if len(check.Operands) != 2 || !slices.Contains(check.Operands, old) {
 		return nil, false
