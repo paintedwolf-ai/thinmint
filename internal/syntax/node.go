@@ -7,9 +7,8 @@ import (
 	ts "github.com/odvcencio/gotreesitter"
 )
 
-// node is a grammar node. Every question to the parser is a call into C, some
-// of which walk all children, so a parsed file is copied once and then read
-// without the parser.
+// A node holds the grammar fields and conversion state needed after
+// releasing the parser tree.
 type node struct {
 	symbol               *symbol
 	parent               *node
