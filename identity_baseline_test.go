@@ -1072,11 +1072,22 @@ def test_rows(run,entry):
 				}
 				return
 			}
-			if len(r.Groups) != 2 {
-				t.Fatalf("expected the whole table, got %v", r.Groups)
+			want := 2
+			if tc.helper != same {
+				want++
+			}
+			if len(r.Groups) != want {
+				t.Fatalf("expected %d affected rows, got %d", want, len(r.Groups))
 			}
 			for _, g := range r.Groups {
-				if !g.AmbiguousBase || len(g.Findings) != 1 || !g.Findings[0].BaseUnknown {
+				if len(g.Findings) != 1 {
+					t.Fatalf("missing row finding: %+v", g)
+				}
+				if g.Test == "test_rows[2]" {
+					if g.Change != "dependency" || g.AmbiguousBase || g.Findings[0].BaseUnknown {
+						t.Fatal("lost the proved scalar pair")
+					}
+				} else if !g.AmbiguousBase || !g.Findings[0].BaseUnknown {
 					t.Fatalf("transferred base verdict: %+v", g)
 				}
 			}

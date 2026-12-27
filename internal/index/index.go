@@ -238,6 +238,27 @@ func (c Code) SettledSites(before Code) map[syntax.Span]bool {
 	return out
 }
 
+// LocalTableSizes counts rows in complete registrations at unique sites in identical
+// source. Even an unmodified file can draw different rows from another file.
+func (c Code) LocalTableSizes(path string) map[syntax.Span]int {
+	counts := map[syntax.Span]int{}
+	for _, reg := range c.Registrations {
+		site := reg.Declaration.Span()
+		_, repeated := counts[site]
+		counts[site] = 0
+		if repeated || !settled(reg) || reg.Declaration.Tree().Path() != path {
+			continue
+		}
+		outside := func(n syntax.Node) bool { return !n.Valid() || n.Tree() != reg.Declaration.Tree() }
+		if !slices.ContainsFunc(reg.Rows, func(row lifecycle.Row) bool {
+			return outside(row.At) || slices.ContainsFunc(row.Cells, func(c lifecycle.Cell) bool { return outside(c.Value) })
+		}) {
+			counts[site] = len(reg.Rows)
+		}
+	}
+	return counts
+}
+
 // LostFileMatch reports a drop in discovery alongside a known file exclusion.
 // A simultaneous source edit could also have removed tests.
 func (c Code) LostFileMatch(next Code) bool {
