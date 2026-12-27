@@ -150,9 +150,6 @@ func taken(fn syntax.Node, param int, given []passed, method bool) (argument int
 }
 
 func parameterName(p syntax.Node) string {
-	if l := p.Label(); l != "" {
-		return l
-	}
 	if t := p.One(syntax.PartTarget); t.Valid() {
 		return t.Name()
 	}
