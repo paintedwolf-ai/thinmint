@@ -129,12 +129,8 @@ func (e *reader) provisions(surface string) []provision {
 // roles lists what the annotations and conventions make of a declaration. A
 // row bound to a base comes first, since it says the most.
 func (e *reader) roles(n syntax.Node, s *scope) []role {
-	var bound, rest []role
-	for _, a := range n.All(syntax.PartAnnotations) {
-		if a.Kind() == syntax.Annotation {
-			rest = append(rest, e.annotation(a.One(syntax.PartValue), 0)...)
-		}
-	}
+	var bound []role
+	rest := e.annotations(n.All(syntax.PartAnnotations))
 	for _, r := range e.provisions(surface(n)) {
 		bases := boundBases(r.origin.Bind)
 		if r.row.Convention == nil || !e.conforms(n, s, r, bases) {
@@ -162,6 +158,44 @@ func (e *reader) roles(n syntax.Node, s *scope) []role {
 	return slices.DeleteFunc(append(bound, rest...), func(r role) bool {
 		return r.row != nil && slices.ContainsFunc(r.row.Modifiers, func(m string) bool { return !n.Has(syntax.Flag(m)) })
 	})
+}
+
+// A build can conditionally supply several annotations on one declaration.
+// An undecided arm can both register a test and change whether another mark runs.
+func (e *reader) annotations(nodes []syntax.Node) []role {
+	var out []role
+	for _, a := range nodes {
+		switch a.Kind() {
+		case syntax.Annotation:
+			out = append(out, e.annotation(a.One(syntax.PartValue), 0)...)
+		case syntax.Branch:
+			for _, arm := range a.All(syntax.PartArms) {
+				active := taken(a, arm, true)
+				if active == no {
+					continue
+				}
+				body := arm.One(syntax.PartBody)
+				if !body.Valid() || body.Kind() != syntax.Block {
+					out = append(out, uncertainAnnotation(a))
+					continue
+				}
+				roles := e.annotations(body.All(syntax.PartItems))
+				if active == unsettled && len(roles) > 0 {
+					out = append(out, uncertainAnnotation(a))
+				} else {
+					out = append(out, roles...)
+				}
+			}
+		default:
+			out = append(out, uncertainAnnotation(a))
+		}
+	}
+	return out
+}
+
+func uncertainAnnotation(at syntax.Node) role {
+	id := resolve.Identity{Outcome: resolve.Unknown, Reason: "the build may change this declaration's annotations"}
+	return role{at: at, id: id, unknown: []string{"registers"}}
 }
 
 // annotation reads one annotation, through a variable that holds one and
