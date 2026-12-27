@@ -172,7 +172,7 @@ func (w *walker) simple(n syntax.Node) *graph.Value {
 		return w.writtenLiteral(n)
 	case syntax.Template:
 		if tag := n.One(syntax.PartTag); tag.Valid() {
-			return w.tagged(n, tag)
+			return call{walker: w, at: n}.tagged(tag)
 		}
 		return w.expression(n, "interpolate", w.all(n.All(syntax.PartParts))...)
 	case syntax.Collection:
