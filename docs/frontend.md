@@ -667,7 +667,7 @@ states a value for every rule. The resolver and the lowering read them through
 | `binding.success` | set of index, conversion, receive | Which values also yield whether they succeeded? |
 | `return.last` | none, body | When is the last expression the result? |
 | `member.promotes` | none, embedded | Do the members of an embedded field belong to the type that embeds it? |
-| `member.keys` | yes, no | Are the text keys of a map its members, so that `o["a"]` and `o.a` are one place? |
+| `member.keys` | yes, no | Do keys name members? Then `o["a"]` and `o.a` are one place. Booleans, null, undefined and safe integral keys use their text names, so `o[1]` and `o["1"]` also agree. Other conversions stay unknown. |
 | `failure.types` | tree of type names, with the root and the assertion failure. A type can have several parents. `chosen` lists types whose constructor gives one of the types below them if it gets two arguments or more, as `OSError(2, "x")` does. `division` is what a division of whole numbers by zero throws | Which failures does a handler accept? |
 | `failure.operations` | set of null_member, member, index, key, divide, convert, present, overflow, iterate, unpack, unbound, match, membership, type_test, operand_type, not_callable | Which operations can fail, apart from calls? |
 | `build.names` | names with their values | Which build conditions are known when tests run, such as Rust's `test`? Go's `ignore` is false by convention, and a file that needs it is a program of its own. |

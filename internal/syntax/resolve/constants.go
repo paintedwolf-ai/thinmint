@@ -64,6 +64,12 @@ func (q evaluation) constantItems(n syntax.Node, busy map[syntax.Node]bool) (Con
 			if !ok || len(out.Keys) < len(out.Items) {
 				return Constant{}, false
 			}
+			if n.Tree().Surface().Rules.MemberKeys == language.Yes {
+				c.Literal = c.Literal.AsKey(language.Yes)
+				if !c.Literal.Complete {
+					return Constant{}, false
+				}
+			}
 			at, sure := slot(out.Keys, c)
 			if !sure {
 				return Constant{}, false
