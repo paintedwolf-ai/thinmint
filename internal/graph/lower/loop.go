@@ -209,9 +209,6 @@ func (l *looping) while() flow {
 		}
 		l.facts.Guard = l.value(test)
 		yes, no := l.split(l.facts.Guard)
-		if l.n.Attr(syntax.AttrForm) == "until" {
-			yes, no = no, yes
-		}
 		l.now = yes
 		return no
 	}

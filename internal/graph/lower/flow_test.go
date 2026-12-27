@@ -342,9 +342,6 @@ func late(kind syntax.Kind, ending func() draft) func() []draft {
 			body = append(body, ending())
 		}
 		statement := st.N(kind, st.P(syntax.PartBody, st.Call(st.Name("f"), on("g"))))
-		if kind == syntax.Defer {
-			statement = st.N(kind, st.A(syntax.AttrUntil, "function"), st.P(syntax.PartBody, st.Call(st.Name("f"), on("g"))))
-		}
 		return drafts{
 			st.Func("test", statement, on("check", "b")),
 			st.Func("g", body...),
@@ -360,18 +357,27 @@ func TestArgumentsOfDeferredCall(t *testing.T) {
 
 func TestDeferredChecksFollowEachExit(t *testing.T) {
 	later := func(name string) draft {
-		return st.N(syntax.Defer, st.A(syntax.AttrUntil, "function"), st.P(syntax.PartBody, on("check", name)))
+		return st.N(syntax.Defer, st.P(syntax.PartBody, on("check", name)))
 	}
 	expect(t, test(func() drafts {
 		return drafts{
 			later("outer"),
 			when(arm(st.Block(returns()), "first")),
-			later("middle"),
+			st.Block(later("middle")),
 			when(arm(st.Block(returns()), "second")),
 			later("inner"),
 			on("check", "body"),
 		}
 	}), "return; truthy outer", "return; truthy middle; truthy outer", "truthy body; truthy inner; truthy middle; truthy outer")
+}
+
+func TestLabeledBreakAndReturn(t *testing.T) {
+	expect(t, test(func() drafts {
+		label := st.A(syntax.AttrLabel, "done")
+		stop := st.N(syntax.Exit, st.A(syntax.AttrForm, "break"), label)
+		block := st.N(syntax.Block, label, st.P(syntax.PartItems, when(arm(st.Block(stop), "early")), returns()))
+		return drafts{block, on("check", "after")}
+	}), "truthy after", "return")
 }
 
 func TestArgumentsOfSpawnedCall(t *testing.T) {
