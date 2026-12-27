@@ -1108,7 +1108,9 @@ one side holds an element twice, or may, since only some frameworks count them. 
 counts as missing. With `same_type`, both values must have the same type. With `identical`, elements are matched by
 identity. On `identity` alone, `compares: [same_value]` means object identity
 and SameValue for primitives. It distinguishes signed zeros and considers
-NaN equal to itself. Only direct, fully decoded scalar literals are evaluated. With `same_size`, on a `superset` or `subset`, lists and sets have the same
+NaN equal to itself. Only direct, fully decoded scalar literals establish
+agreement. Otherwise the `same_value` variant on a positive identity check
+records the comparison without claiming that it passes. With `same_size`, on a `superset` or `subset`, lists and sets have the same
 number of elements on both sides, however many members an object has. `own` is the
 framework's own equality, neither stricter nor looser than the `eq` of the language throughout. Known
 of it is only that identical values are equal, unless they may be NaN, and that two
