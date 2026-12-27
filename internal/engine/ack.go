@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/docload"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -37,7 +38,7 @@ func DecodeAcknowledgements(sources []query.Source) (map[string]string, error) {
 	}
 	acks := map[string]string{}
 	for _, src := range sources {
-		doc, err := query.Decode(src)
+		doc, err := docload.Decode(docload.Source{Name: src.Name, Data: src.Data})
 		if err != nil {
 			return nil, err
 		}

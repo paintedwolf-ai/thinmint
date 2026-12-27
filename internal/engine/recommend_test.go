@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/docload"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
@@ -98,6 +99,36 @@ func TestRecommendationsVariantsAndRejectingKind(t *testing.T) {
 	populateRecommendation(&fAwait)
 	if fAwait.AdviceVariant != "unawaited_call" || !strings.Contains(fAwait.Recommendation, "fetch_total") {
 		t.Fatalf("expected unawaited_call variant with call name, got variant=%q rec=%q", fAwait.AdviceVariant, fAwait.Recommendation)
+	}
+}
+
+func TestAcknowledgementSources(t *testing.T) {
+	t.Parallel()
+	yaml := query.Source{Name: "team.yaml", Data: []byte("schema: thinmint.ack/v1\nacknowledged:\n  - id: first\n    reason: reviewed\n")}
+	decode := func(entry string) (map[string]string, error) {
+		doc := `{"schema":"thinmint.ack/v1","acknowledged":[{
+` + entry + `}]}`
+		return DecodeAcknowledgements([]query.Source{yaml, {Name: "local.json", Data: []byte(doc)}})
+	}
+	got, err := decode(`"id": "second", "reason": " scoped "`)
+	if err != nil || len(got) != 2 || got["first"] != "reviewed" || got["second"] != "scoped" {
+		t.Fatalf("mixed sources: %v, %v", got, err)
+	}
+	for _, tc := range []struct {
+		entry     string
+		line, col int
+	}{
+		{`"id": "first", "reason": "scoped"`, 2, 7},
+		{`"id": "second",
+"id": "other", "reason": "scoped"`, 3, 7},
+		{`"reason": false, "id": "second"`, 2, 11},
+		{`"reason": `, 2, 11},
+	} {
+		got, err := decode(tc.entry)
+		want := docload.Span{File: "local.json", Line: tc.line, Column: tc.col}
+		if issue, ok := err.(docload.Error); !ok || issue.Span != want || got != nil {
+			t.Errorf("%q: want rejection at %+v, got %v, %v", tc.entry, want, got, err)
+		}
 	}
 }
 
