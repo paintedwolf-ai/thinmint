@@ -61,22 +61,28 @@ type builder[T width] struct {
 	*arrays[T]
 	tree *Tree
 	text strings.Builder
-	seen map[string]T // where a text starts
+	seen map[string]uint32 // where a text starts
 }
 
 // Build makes a tree from drafts. A draft without the shape of its kind is an
 // error. Handwritten drafts have no sizing pass and always use wide records.
 func Build(path string, s *language.Surface, source string, root *Draft) (*Tree, error) {
-	return (treeSize{}).build(path, s, source, root)
+	return (treeSize{seen: make(map[string]uint32)}).build(path, s, source, root)
 }
 
+// Sizing marks each distinct string once. The ordered build replaces
+// the marker with its byte offset after storage is reserved.
+const unplaced = math.MaxUint32
+
 type treeSize struct {
+	seen               map[string]uint32
+	payload            uint
 	nodes, attrs, text uint
 	wideSpan           bool
 }
 
 // settle visits each surviving draft once. Counts saturate beyond the parser
-// limit. Interning text and removing duplicate flags can only reduce the totals.
+// limit. Use all occurrences for width and interned bytes for storage.
 func (size *treeSize) include(d *Draft) {
 	size.nodes = min(size.nodes+1, math.MaxInt32+1)
 	size.attrs = min(size.attrs+uint(len(d.Flags)), math.MaxInt32+1)
@@ -84,6 +90,13 @@ func (size *treeSize) include(d *Draft) {
 	size.wideSpan = size.wideSpan || !d.Span.fits(math.MaxUint16)
 	for _, text := range d.Attrs {
 		size.text = min(size.text+uint(len(text)), math.MaxUint16+1)
+		if _, found := size.seen[text]; !found {
+			if size.seen == nil {
+				size.seen = make(map[string]uint32)
+			}
+			size.seen[text] = unplaced
+			size.payload = min(size.payload+uint(len(text)), math.MaxInt32+1)
+		}
 	}
 }
 
@@ -96,6 +109,9 @@ func (size treeSize) narrow() bool {
 }
 
 func (size treeSize) reserve(b *parseBudget) bool {
+	if !b.reserve(size.payload, 1) {
+		return false
+	}
 	if size.narrow() {
 		return b.reserve(size.nodes, unsafe.Sizeof(record[uint16]{})) &&
 			b.reserve(size.attrs, unsafe.Sizeof(attr[uint16]{}))
@@ -126,7 +142,8 @@ func (a *arrays[T]) build(t *Tree, size treeSize, root *Draft) error {
 		a.nodes = make([]record[T], 0, size.nodes)
 		a.attrs = make([]attr[T], 0, size.attrs)
 	}
-	b := builder[T]{arrays: a, tree: t, seen: map[string]T{}}
+	b := builder[T]{arrays: a, tree: t, seen: size.seen}
+	b.text.Grow(int(size.payload))
 	if err := b.add(root, 0, 0); err != nil {
 		return err
 	}
@@ -157,15 +174,15 @@ func (b *builder[T]) add(d *Draft, parent T, part uint8) error {
 	for _, a := range slices.Sorted(maps.Keys(d.Attrs)) {
 		text := d.Attrs[a]
 		start, ok := b.seen[text]
-		if !ok {
+		if !ok || start == unplaced {
 			if uint64(len(text))+uint64(b.text.Len()) > limit {
 				return fmt.Errorf("attribute text exceeds its record width")
 			}
-			start = T(b.text.Len())
+			start = uint32(b.text.Len())
 			b.text.WriteString(text)
 			b.seen[text] = start
 		}
-		b.attrs = append(b.attrs, attr[T]{number(attrNames, string(a)), start, start + T(len(text))})
+		b.attrs = append(b.attrs, attr[T]{number(attrNames, string(a)), T(start), T(start) + T(len(text))})
 	}
 	if uint64(len(b.attrs)) > limit {
 		return fmt.Errorf("attribute count exceeds its record width")
