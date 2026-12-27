@@ -30,9 +30,6 @@ func (q *query) resolve(n syntax.Node) Identity {
 	if f == nil {
 		return unknown("the file is not part of the scan")
 	}
-	if why := f.tree.Surface().Unresolved; why != "" {
-		return unknown("names of this language are not resolved: " + why)
-	}
 	if f.stands(n) {
 		return q.object(f, n)
 	}

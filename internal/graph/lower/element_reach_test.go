@@ -14,7 +14,7 @@ func TestElementArgumentReach(t *testing.T) {
 	t.Parallel()
 	for _, lang := range []string{"js", "tsx"} {
 		surf := *st.Surface(t, lang)
-		surf.Unresolved = ""
+
 		for _, tc := range []struct {
 			value   string
 			exposed bool

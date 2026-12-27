@@ -63,7 +63,7 @@ def test_not_edge():
 			t.Errorf("missing %s: %v", lang, counts)
 		}
 	}
-	requireUnsupportedSurfaces(t, r.Run.Unsupported, "rs", "js", "ts", "tsx")
+	requireAnalyzedSurfaces(t, r.Run.Languages, "rs", "js", "ts", "tsx")
 }
 
 func TestSpreadArgumentWitness(t *testing.T) {

@@ -214,25 +214,16 @@ func pairPlan(t *testing.T) *query.Plan {
 
 func TestConformancePairs(t *testing.T) {
 	plan := pairPlan(t)
-	waiting := map[string]bool{}
-	for _, w := range language.Waiting() {
-		waiting[w.Name] = true
-	}
 	examples := map[string][]query.Example{}
 	cases := map[string]*pairCase{}
-	wantWaiting := map[string]int{}
 	for _, o := range loadPairs(t, "pairs") {
 		for _, p := range o.Pairs {
 			for name, c := range p.cases() {
 				id := o.file + "/" + p.Surface + "/" + name
-				if waiting[p.Surface] {
-					wantWaiting[p.Surface]++
-				} else {
-					if len(c.Expect) != 1 {
-						t.Fatalf("%s: a supported case needs one expected outcome, got %v", id, c.Expect)
-					}
-					cases[id] = c
+				if len(c.Expect) != 1 {
+					t.Fatalf("%s: a supported case needs one expected outcome, got %v", id, c.Expect)
 				}
+				cases[id] = c
 				ex := query.Example{Name: id, Surface: p.Surface, Expect: c.Expect[0], Files: c.files, Target: p.Target, WitnessValue: c.Value}
 				if c.Target != "" {
 					ex.Target = c.Target
@@ -262,16 +253,8 @@ func TestConformancePairs(t *testing.T) {
 	if rep.Total != len(cases) {
 		t.Fatalf("evaluated %d of %d live cases", rep.Total, len(cases))
 	}
-	for surface, want := range wantWaiting {
-		if got := rep.Waiting[surface]; got != want {
-			t.Errorf("waiting surface %q: reported %d waiting cases, want %d", surface, got, want)
-		}
-	}
 	wrong := map[string]engine.ExampleFailure{}
 	for _, f := range rep.Failures {
-		if f.Got == "not_waiting" {
-			t.Errorf("%s: %s", f.Example, f.Detail)
-		}
 		wrong[f.Example] = f
 	}
 	for id, c := range cases {

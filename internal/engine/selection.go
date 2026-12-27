@@ -37,33 +37,6 @@ type Unanalyzed struct {
 	Reason string `json:"reason"`
 }
 
-// UnsupportedFiles counts the selected files of a language that is not analyzed
-// yet.
-type UnsupportedFiles struct {
-	Language string `json:"language"`
-	Name     string `json:"name"`
-	Files    int    `json:"files"`
-	Reason   string `json:"reason"`
-}
-
-// NotSupported says for each language how many files were left out. With a base
-// revision only changed files count.
-func (r *Run) NotSupported() []string {
-	changed := ""
-	if r.Base != "" {
-		changed = "changed "
-	}
-	var out []string
-	for _, u := range r.Unsupported {
-		files := "files were"
-		if u.Files == 1 {
-			files = "file was"
-		}
-		out = append(out, fmt.Sprintf("%d %s%s %s not analyzed: not supported yet, %s", u.Files, changed, u.Name, files, u.Reason))
-	}
-	return out
-}
-
 func (u Unanalyzed) String() string { return u.Path + ": not analyzed: " + u.Reason }
 
 func sortedSet(items []string) []string {
@@ -86,17 +59,6 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) error {
 		if !seen[u.Path] {
 			seen[u.Path] = true
 			run.UnanalyzedPaths = append(run.UnanalyzedPaths, u)
-		}
-	}
-	for _, u := range language.Waiting() {
-		n := 0
-		for path, file := range s.waiting {
-			if w, _ := language.WaitingFor(path); w.Name == u.Name && file.selected && !s.unchanged(old, path) {
-				n++
-			}
-		}
-		if n > 0 {
-			run.Unsupported = append(run.Unsupported, UnsupportedFiles{Language: u.Name, Name: u.DisplayName, Files: n, Reason: u.Reason})
 		}
 	}
 	for _, path := range slices.Sorted(maps.Keys(s.unparsed)) {
@@ -133,7 +95,6 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) error {
 			run.PossibleTests = append(run.PossibleTests, u)
 		}
 	}
-	run.Warnings = append(run.Warnings, run.NotSupported()...)
 	for _, u := range run.UnanalyzedPaths {
 		run.Warnings = append(run.Warnings, u.String())
 	}
@@ -165,7 +126,6 @@ type selection struct {
 
 type coverage struct {
 	tracked, supported, tests int
-	unsupported               int // files of languages that are not analyzed yet
 	read                      []string
 	failure                   string
 }
@@ -305,9 +265,6 @@ func (s *selection) reason(root checkout, name string) (string, error) {
 		}
 	}
 	directory := statErr == nil && info.IsDir()
-	if u, waits := language.WaitingFor(name); waits && !directory {
-		return u.DisplayName + " is not supported yet: " + u.Reason, nil
-	}
 	switch {
 	case c.tracked == 0 && directory:
 		return "no file in it is tracked by Git", nil
@@ -322,7 +279,7 @@ func (s *selection) reason(root checkout, name string) (string, error) {
 	case c.tests > 0:
 		return c.failure, nil
 	}
-	if !directory && !input(name, s.set) {
+	if !directory && !index.Reads(name, s.set) {
 		return "not a supported input", nil
 	}
 	untracked, err := s.untrackedTests(root, name)
@@ -340,7 +297,7 @@ func (s *selection) reason(root checkout, name string) (string, error) {
 
 // A known production file can be named even if excluded or missing.
 func (s *selection) otherFile(root checkout, name string) (bool, error) {
-	if !input(name, s.set) {
+	if !index.Reads(name, s.set) {
 		return false, nil
 	}
 	info, err := os.Lstat(root.file(name))

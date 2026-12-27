@@ -250,17 +250,13 @@ func TestParseLossIsNeverPaired(t *testing.T) {
 	}
 }
 
-// Unsupported TypeScript files are reported as unsupported rather than analyzed.
-func TestUnsupportedTypeScriptParseLossReported(t *testing.T) {
+func TestTypeScriptVarianceKeepsSiblingTest(t *testing.T) {
 	r := lossScan(t, nil, map[string]string{"forms.test.ts": `import { test, expect } from "vitest";
 interface Box<in out T> { v: T }
 test("plain", () => { expect(f(1)).toBe(2); });
 `})
-	if r.Run.Tests != 0 {
-		t.Fatalf("expected 0 tests for unsupported ts surface, got %d", r.Run.Tests)
-	}
-	if !slices.ContainsFunc(r.Run.Unsupported, func(u engine.UnsupportedFiles) bool { return u.Language == "ts" && u.Reason != "" }) {
-		t.Fatalf("expected ts reported in Run.Unsupported, got %+v", r.Run.Unsupported)
+	if r.Run.Tests != 1 || r.Run.Languages["ts"] != 1 {
+		t.Fatalf("expected one TypeScript test, got %d", r.Run.Tests)
 	}
 }
 

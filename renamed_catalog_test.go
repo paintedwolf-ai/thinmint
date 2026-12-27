@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
-	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -24,16 +23,10 @@ func TestRenamedCatalogPreservesReports(t *testing.T) {
 	plan := bundledPlanForTests(t)
 	renamed, original := renameRules(t, plan)
 
-	supported := map[string]bool{}
-	for _, s := range language.Surfaces() {
-		if s.Unresolved == "" {
-			supported[s.Name] = true
-		}
-	}
 	exercised := map[string]bool{}
 	base, working := map[string]string{"README": "fixture\n"}, map[string]string{}
 	for _, rule := range plan.Rules {
-		i := slices.IndexFunc(rule.Examples, func(e query.Example) bool { return e.Expect == "match" && supported[e.Surface] })
+		i := slices.IndexFunc(rule.Examples, func(e query.Example) bool { return e.Expect == "match" })
 		if i < 0 {
 			continue
 		}

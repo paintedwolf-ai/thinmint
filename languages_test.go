@@ -5,7 +5,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -106,13 +105,12 @@ func TestLanguagesCommand(t *testing.T) {
 	}
 }
 
-func TestSurfaceStatesAbsentUnresolvedUsable(t *testing.T) {
+func TestScanRequiresRegisteredSurface(t *testing.T) {
 	plan := bundledPlanForTests(t)
 	const absent = "test_usable.unregistered"
 	const source = "def test_const():\n    assert True\n"
 	files := map[string]string{
 		"test_usable.py": source,
-		"sample_spec.rb": "RSpec.describe 'sum' do\n  it('adds') { expect(1 + 2).to eq(3) }\nend\n",
 		absent:           source,
 	}
 	initFactTestRepo(t, files)
@@ -126,21 +124,6 @@ func TestSurfaceStatesAbsentUnresolvedUsable(t *testing.T) {
 		t.Fatalf("expected finding on usable surface test_usable.py, got 0 groups")
 	}
 
-	// Unresolved/waiting surface (rb): reported as not supported yet, 0 findings.
-	waitRep, err := engine.Scan(plan, engine.Options{Paths: []string{"sample_spec.rb"}, Severity: "low"})
-	if err != nil {
-		t.Fatalf("waiting scan failed: %v", err)
-	}
-	if len(waitRep.Groups) != 0 {
-		t.Fatalf("expected 0 groups on waiting surface sample_spec.rb, got %d", len(waitRep.Groups))
-	}
-	if u := waitRep.Run.Unsupported; len(u) != 1 || u[0].Language != "rb" || u[0].Files != 1 || u[0].Reason == "" {
-		t.Fatalf("expected one unsupported Ruby file with a reason, got %+v", u)
-	}
-	if len(waitRep.Run.Warnings) == 0 || len(waitRep.Run.UnanalyzedPaths) != 1 || waitRep.Run.UnanalyzedPaths[0].Path != "sample_spec.rb" {
-		t.Fatalf("expected a warning for the named unsupported path, got %+v", waitRep.Run)
-	}
-
 	if _, ok := language.ForPath(absent); ok {
 		t.Fatalf("unexpected language for %s", absent)
 	}
@@ -148,26 +131,16 @@ func TestSurfaceStatesAbsentUnresolvedUsable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("absent surface scan failed: %v", err)
 	}
-	if len(absentRep.Groups) != 0 || len(absentRep.Run.Unsupported) != 0 || !slices.Equal(absentRep.Run.SelectionNotices.WithoutTests, []string{absent}) {
-		t.Fatalf("expected %s to have no tests, got %+v", absent, absentRep.Run)
+	if len(absentRep.Groups) != 0 || len(absentRep.Run.UnanalyzedPaths) != 1 || absentRep.Run.UnanalyzedPaths[0].Path != absent || len(absentRep.Run.SelectionNotices.WithoutTests) != 0 {
+		t.Fatalf("expected %s to be unanalyzed, got %+v", absent, absentRep.Run)
 	}
 }
 
-func requireUnsupportedSurfaces(t *testing.T, got []engine.UnsupportedFiles, wantLangs ...string) {
+func requireAnalyzedSurfaces(t *testing.T, got map[string]int, names ...string) {
 	t.Helper()
-	gotMap := map[string]engine.UnsupportedFiles{}
-	for _, u := range got {
-		if u.Language == "" || u.Reason == "" || u.Files <= 0 {
-			t.Errorf("incomplete unsupported surface record: %+v", u)
+	for _, name := range names {
+		if got[name] == 0 {
+			t.Errorf("no tests analyzed for %s, got %v", name, got)
 		}
-		gotMap[u.Language] = u
-	}
-	for _, lang := range wantLangs {
-		if _, ok := gotMap[lang]; !ok {
-			t.Errorf("missing unsupported surface %q in %+v", lang, got)
-		}
-	}
-	if len(gotMap) != len(wantLangs) {
-		t.Errorf("unsupported surfaces = %+v, want exact languages %v", got, wantLangs)
 	}
 }
