@@ -16,6 +16,7 @@ var webUnsaid = map[string]string{
 	"OperatorKind suffix":  "a replaceable String prototype leaves endsWith identity unproven",
 	"OperatorKind variant": "no enum pattern matcher is registered",
 	"RegionKind detached":  "tasks start with ordinary calls",
+	"QuantifierKind all":   "no row proves the identity of Array.prototype.every",
 	"QuantifierKind any":   "no row identifies the receiver of Array.prototype.some",
 }
 
@@ -29,6 +30,7 @@ var unsaid = map[string]map[string]string{
 		"OperatorKind variant":     "built-in patterns lower to presence, equality or an unresolved condition",
 		"OperatorKind interaction": "no Rust mock verification table is registered",
 		"OperatorKind pattern":     "no Rust regex assertion is registered",
+		"QuantifierKind all":       "no row proves which iterator implements Iterator::all",
 		"QuantifierKind any":       "no row resolves Iterator::any",
 		"RegionKind cleanup":       "no defer or finally statement, and Drop is not a test hook",
 		"RegionKind handler":       "the ? operator propagates failure and catch_unwind takes a protected body without a handler block",
