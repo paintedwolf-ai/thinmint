@@ -176,7 +176,7 @@ func TestRows(t *testing.T) {
 
 func TestLiteralRowAcknowledgements(t *testing.T) {
 	const first = `{title:"a",items:[]string{"x"}}`
-	const other = `{title:"b",items:[]string{"y"}}`
+	const other = `{title:"a",items:[]string{"y"}}`
 	const shape = `[]struct{title string;items []string}`
 	files := func(table string) map[string]string {
 		return map[string]string{"cases_test.go": fmt.Sprintf(collectionRowTest, table)}
@@ -188,6 +188,11 @@ func TestLiteralRowAcknowledgements(t *testing.T) {
 		t.Fatalf("initial row findings %v", prior)
 	}
 	acks := acknowledge(prior)
+	repo.replace(files(shape + "{" + other + "}"))
+	inserted := findingIDs(repo.scan(engine.Options{}), "GCONST")
+	if len(inserted) != 1 || inserted[0] == prior[0] {
+		t.Fatalf("different inputs share identity: %v and %v", prior, inserted)
+	}
 	for _, tc := range []struct {
 		name, table      string
 		covered, visible int
@@ -206,6 +211,9 @@ func TestLiteralRowAcknowledgements(t *testing.T) {
 			left := findingIDs(full, "GCONST")
 			if len(full.Acknowledged) != tc.covered || len(left) != tc.visible {
 				t.Fatalf("acknowledged %v, visible %v", full.Acknowledged, left)
+			}
+			if tc.covered == 1 && tc.visible == 1 && !slices.Equal(left, inserted) {
+				t.Fatalf("visible %v, want inserted row %v", left, inserted)
 			}
 			changed := repo.scan(engine.Options{Base: "HEAD", Acknowledgements: acks, BaseAcknowledgements: acks})
 			if got := findingIDs(changed, "GCONST"); !slices.Equal(got, left) || len(changed.GateFindings(true)) != 0 {
