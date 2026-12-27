@@ -1,6 +1,7 @@
 surface: ts
 display: TypeScript
 extensions: [.ts, .mts, .cts]
+origin_family: web
 rules:
   scope.locals: block
   scope.assignment: assigns

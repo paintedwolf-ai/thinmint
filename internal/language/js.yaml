@@ -1,6 +1,7 @@
 surface: js
 display: JavaScript
 extensions: [.js, .jsx, .mjs, .cjs]
+origin_family: web
 rules:
   scope.locals: block
   scope.assignment: assigns

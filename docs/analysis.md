@@ -119,7 +119,7 @@ With `--changed`, thinmint warns when all configurable filename patterns exclude
 
 An unreadable, partially parsed or failed base source can hide a matching
 declaration even when a different file now occupies its path. This can leave
-an unrelated addition on the same surface ambiguous. A known match keeps its
+an unrelated addition in the same origin family ambiguous. A known match keeps its
 own comparison. The same path and a nonempty identical digest can establish
 retention. Two missing digests cannot. Thinmint never follows symbolic links.
 
@@ -130,8 +130,13 @@ A file that receives a move cannot also account for its old contents.
 An exact file match supplies candidates. An unpaired test can still have an
 origin in another file, including one outside the selection. Identical bytes
 on a different surface make a possible origin when a prior registration is
-unaccounted for, even if the original path survives. An unresolved registration on intact input
-alone does not make unrelated paths ambiguous.
+unaccounted for, even if the original path survives. When the bytes differ,
+the same scoped test name still suggests a possible origin within an
+origin family, even after the body or runner changes. JavaScript,
+TypeScript and TSX form one family. Other surfaces stand alone.
+This evidence cannot transfer an acknowledgement. An
+unresolved registration on intact input alone does not make unrelated
+paths ambiguous.
 
 Both revisions contribute registrations outside the selection. An ordinary
 registration can establish that an extra copy is new only when it pairs

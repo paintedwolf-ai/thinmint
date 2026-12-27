@@ -1,0 +1,203 @@
+package main
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
+)
+
+func TestMovedDeclarationsAreNotNew(t *testing.T) {
+	const body = "def helper(v):\n    return v\n\ndef test_a():\n    helper(1)\n    assert True\n"
+	const small = "def test_m():\n    assert 1 == 1\n"
+	class := func(a, b string) string {
+		return "class TestA:\n    def test_k(self):\n        assert run() == 1\n" + a + "\nclass TestB:\n    def test_z(self):\n        assert run() == 1\n" + b
+	}
+	const method = "    def test_x(self):\n        assert True\n"
+	for name, c := range map[string]struct {
+		before, after map[string]string
+		gated         []string
+	}{
+		"renamed":             {map[string]string{"test_a.py": body}, map[string]string{"test_z.py": body}, nil},
+		"renamed and edited":  {map[string]string{"test_a.py": body}, map[string]string{"test_z.py": body + "\ndef test_q():\n    assert run() == 3\n"}, nil},
+		"unrelated deletion":  {map[string]string{"test_a.py": small}, map[string]string{"test_z.py": body}, []string{"GCONST"}},
+		"copied":              {map[string]string{"test_a.py": body}, map[string]string{"test_a.py": body, "test_z.py": body}, []string{"GCONST"}},
+		"exchanged":           {map[string]string{"test_a.py": body, "test_b.py": small}, map[string]string{"test_a.py": small, "test_b.py": body}, nil},
+		"between classes":     {map[string]string{"test_a.py": class(method, "")}, map[string]string{"test_a.py": class("", method)}, nil},
+		"copied to a class":   {map[string]string{"test_a.py": class(method, "")}, map[string]string{"test_a.py": class(method, method)}, []string{"GCONST"}},
+		"moved class, edited": {map[string]string{"test_a.py": class(method, "")}, map[string]string{"test_a.py": class("", strings.Replace(method, "True", "True, 1", 1))}, []string{"GCONST"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := newIdentityRepo(t, c.before)
+			repo.replace(c.after)
+			full := repo.scan(engine.Options{})
+			changed := repo.scan(engine.Options{Base: "HEAD"})
+			if got := gatedRules(changed); !slices.Equal(got, c.gated) {
+				t.Fatalf("gated %v, want %v", got, c.gated)
+			}
+			if got := gatedRules(repo.scan(engine.Options{Base: "HEAD", Direct: true})); !slices.Equal(got, c.gated) {
+				t.Fatalf("--direct gated %v, want %v", got, c.gated)
+			}
+			all := findingIDs(full, "GCONST")
+			for _, id := range findingIDs(changed, "GCONST") {
+				if !slices.Contains(all, id) {
+					t.Fatalf("changed scan reports %s, full scan reports %v", id, all)
+				}
+			}
+		})
+	}
+}
+
+func (repo *identityRepo) checkOrigin(path, change string) {
+	t := repo.t
+	t.Helper()
+	r := repo.scan(engine.Options{Base: "HEAD", Paths: []string{path}})
+	var want []string
+	if change == "added" {
+		want = []string{"GCONST"}
+	}
+	if len(r.Groups) != 1 || r.Groups[0].Change != change || !slices.Equal(gatedRules(r), want) {
+		t.Errorf("%s: expected %s, got %v, gates %v", path, change, r.Groups, gatedRules(r))
+	}
+	direct := repo.scan(engine.Options{Base: "HEAD", Paths: []string{path}, Direct: true})
+	if !slices.Equal(gatedRules(direct), want) || (change == "ambiguous" && !warned(direct, path)) {
+		t.Errorf("%s: direct %s, gates %v, warnings %v", path, change, gatedRules(direct), direct.Run.Warnings)
+	}
+}
+
+func TestReplacedPriorSource(t *testing.T) {
+	const old = "test_old.py"
+	const added = "test_new.py"
+	const test = "def test_weak(): assert True\n"
+	const lost = test + "x = )\n"
+	const helper = "n = 0\n"
+	large := test + "#" + strings.Repeat("x", 4<<20)
+	for _, tc := range []struct{ name, before, after, change string }{
+		{"oversized", large, helper, "ambiguous"},
+		{"still unread", large, large, "ambiguous"},
+		{"lost", lost, helper, "ambiguous"},
+		{"unchanged loss", lost, lost, "added"},
+		{"intact", helper, "n = 1\n", "added"},
+		{"visible", test, helper, "ambiguous"},
+		{"copy", test, test + "# note\n", "added"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newIdentityRepo(t, map[string]string{old: tc.before})
+			repo.replace(map[string]string{old: tc.after, added: test})
+			repo.checkOrigin(added, tc.change)
+		})
+	}
+}
+
+func TestOccupiedDestinations(t *testing.T) {
+	const a, b, c, d = "test_a.py", "test_b.py", "test_c.py", "test_d.py"
+	const first = "def test_x(): pass\n"
+	const second = "def test_x(): assert True\n"
+	const third = "def test_x(): assert 2 == 2\n"
+	const note = "# copied\n"
+	for _, tc := range []struct {
+		name, path, change string
+		before, after      map[string]string
+	}{
+		{"displaced", c, "ambiguous",
+			map[string]string{a: first, b: second},
+			map[string]string{b: first, c: second + note}},
+		{"retained", c, "added",
+			map[string]string{a: first, b: second},
+			map[string]string{a: first + note, b: first, c: second + note}},
+		{"chain", d, "ambiguous",
+			map[string]string{a: first, b: second, c: third},
+			map[string]string{b: first, c: second, d: third + note}},
+		{"copies", d, "added",
+			map[string]string{a: first, b: second, c: third},
+			map[string]string{a: first + note, b: first, c: second, d: third + note}},
+		{"cycle", d, "added",
+			map[string]string{a: first, b: second, c: third},
+			map[string]string{a: third, b: first, c: second, d: third + note}},
+		{"competing copies", c, "ambiguous",
+			map[string]string{a: second, b: first},
+			map[string]string{b: second, c: second}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const keep = "test_keep.py"
+			tc.before[keep] = "def test_kept(): pass\n"
+			tc.after[keep] = "def test_kept(): assert True\n"
+			repo := newIdentityRepo(t, tc.before)
+			repo.replace(tc.after)
+			repo.checkOrigin(tc.path, tc.change)
+			if tc.name == "chain" || tc.name == "cycle" {
+				repo.checkOrigin(c, "moved")
+			}
+			if tc.name == "cycle" {
+				repo.checkOrigin(a, "moved")
+			}
+			for _, direct := range []bool{false, true} {
+				r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+				gates := map[string]bool{}
+				for _, f := range r.GateFindings(true) {
+					gates[f.Span.Path] = true
+				}
+				if !gates[keep] || gates[tc.path] != (tc.change == "added") || warned(r, tc.path) != (tc.change == "ambiguous") {
+					t.Errorf("direct=%t gates=%v warnings=%v", direct, gates, r.Run.Warnings)
+				}
+			}
+		})
+	}
+}
+
+func TestCopyOriginIndependentOfSelection(t *testing.T) {
+	const goTest = `package p
+import ("testing";"github.com/stretchr/testify/assert")
+func TestX(t *testing.T) { assert.True(t,true) }
+`
+	const (
+		imports = "import {it,expect} from 'vitest';\n"
+		first   = "it('reads',()=>{expect(true).toStrictEqual(true)});\n"
+		second  = "it('reads',()=>{expect(false).toStrictEqual(false)});\n"
+		edit    = "it('reads',()=>{expect(3).toStrictEqual(3)});\n"
+		other   = "it('reads',()=>{expect(4).toStrictEqual(4)});\n"
+		table   = "it.each([[1]])('reads',()=>{expect(true).toStrictEqual(true)});\n"
+	)
+	writes := func(body string) string { return strings.Replace(body, "reads", "writes", 1) }
+	for _, tc := range []struct{ name, file, old, current, copy, change string }{
+		{"Go copy", "x_test.go", goTest, goTest, goTest, "added"},
+		{"Go move", "x_test.go", goTest, "", goTest, "moved"},
+		{"both changed", "x.test.ts", imports + first + second, imports + edit + other, imports + second, "ambiguous"},
+		{"surviving bodies", "x.test.ts", imports + first + second, imports + second + first, imports + second, "added"},
+		{"one body", "x.test.ts", imports + first + second, imports + first + other, imports + second, "ambiguous"},
+		{"distinct", "x.test.ts", imports + writes(first) + second, imports + writes(edit) + other, imports + second, "added"},
+		{"table replaces sibling", "x.test.ts", imports + first + second, imports + first + table, imports + second, "ambiguous"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, b := "a/"+tc.file, "b/"+tc.file
+			repo := newIdentityRepo(t, map[string]string{a: tc.old})
+			after := map[string]string{b: tc.copy}
+			if tc.current != "" {
+				after[a] = tc.current
+			}
+			repo.replace(after)
+			repo.checkOrigin(b, tc.change)
+			for _, direct := range []bool{false, true} {
+				r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+				var changes []string
+				for _, g := range r.Groups {
+					if g.Declaration.Path == b {
+						changes = append(changes, g.Change)
+					}
+				}
+				var want []string
+				if !direct || tc.change == "added" {
+					want = []string{tc.change}
+				}
+				gate := false
+				for _, f := range r.GateFindings(true) {
+					gate = gate || f.Span.Path == b
+				}
+				if !slices.Equal(changes, want) || gate != (tc.change == "added") || warned(r, b) != (tc.change == "ambiguous") {
+					t.Errorf("direct=%t %s changes %v, gate=%t, warnings=%v", direct, b, changes, gate, r.Run.Warnings)
+				}
+			}
+		})
+	}
+}
