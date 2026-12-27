@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -42,7 +43,10 @@ fn unrelated() { other::assert_ok!(Ok::<u8, ()>(1)); }
 `)); err != nil {
 		t.Fatal(err)
 	}
-	tests := idx.Open().Tests(file)
+	tests, readErr := idx.Open().Tests(file, graph.FileLimit)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
 	if len(tests) != 2 {
 		t.Fatalf("discovered %d tests", len(tests))
 	}

@@ -180,13 +180,17 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 		open := idx.Open()
 		byFile := map[string][]*graph.Test{}
 		for _, fpath := range paths {
-			if ft := open.Tests(fpath); len(ft) > 0 {
+			lowered, readErr := open.Tests(fpath, graph.FileLimit)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			if ft := lowered; len(ft) > 0 {
 				byFile[fpath] = ft
 			}
 		}
 		return &snapshot{
 			files: files, selected: selected, tracked: tracked, index: idx,
-			lower: func(p string) []*graph.Test { return byFile[p] }, failed: open.Failed,
+			lower: func(p string) ([]*graph.Test, error) { return byFile[p], nil }, failed: open.Failed,
 		}, byFile
 	}
 

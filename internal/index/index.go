@@ -2,6 +2,7 @@
 package index
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -294,14 +295,18 @@ func (r *Revision) Code(path string, selected bool) Code {
 
 // Tests lowers the tests of a file. Code says when they could not be found, and
 // a test that could not be read is there with an unknown. Failed has the cause.
-func (r *Revision) Tests(path string) []*graph.Test {
+// A storage refusal instead aborts the scan and returns no partial file.
+func (r *Revision) Tests(path string, limit uint64) ([]*graph.Test, error) {
 	t := r.trees[path]
 	if t == nil {
-		return nil
+		return nil, nil
 	}
-	tests, _, err := r.lower.File(t)
+	tests, _, err := r.lower.File(t, limit)
+	if errors.Is(err, graph.ErrFileLimit) {
+		return nil, err
+	}
 	if err != nil {
 		r.fail(path, err)
 	}
-	return tests
+	return tests, nil
 }

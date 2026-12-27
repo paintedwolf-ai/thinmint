@@ -23,7 +23,7 @@ func asyncTest(t *testing.T, ext, helper, body string) *graph.Test {
 	}
 	set := frameworks.Builtin()
 	p := resolve.New([]*syntax.Tree{tree}, nil, set, nil)
-	tests, open, err := New(p, set, nil).File(tree)
+	tests, open, err := New(p, set, nil).File(tree, graph.FileLimit)
 	if err != nil || len(open) != 0 || len(tests) != 1 || tests[0].Framework != "jest" {
 		t.Fatalf("registration %s: tests %d, open %d, error %v", source, len(tests), len(open), err)
 	}

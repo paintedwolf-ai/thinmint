@@ -168,13 +168,16 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 	if err != nil {
 		return nil, err
 	}
-	if err := snap.finish(); err != nil {
+	if err := snap.finish(graph.FileLimit); err != nil {
 		return nil, err
 	}
 	if _, exists := snap.files[filePath]; !exists {
 		return nil, fmt.Errorf("file %q not found in tracked sources", filePath)
 	}
-	tests := snap.lower(filePath)
+	tests, err := snap.lower(filePath)
+	if err != nil {
+		return nil, err
+	}
 	match := findTestByName(tests, testName)
 	if match == nil {
 		return nil, fmt.Errorf("test %q not found in %s", testName, filePath)

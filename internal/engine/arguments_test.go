@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -60,7 +61,10 @@ def test_mixed(): assert normalize("Blue", *[1]) == 1
 		"shop_test.go": {spread, spread, text, number, list},
 		"test_shop.py": {spread, spread, spread, text, number, list, mixed},
 	} {
-		declarations := tests.Open().Tests(path)
+		declarations, readErr := tests.Open().Tests(path, graph.FileLimit)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
 		if len(declarations) != len(want) {
 			t.Fatalf("%s got %d tests, want %d", path, len(declarations), len(want))
 		}

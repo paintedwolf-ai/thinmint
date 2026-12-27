@@ -1069,7 +1069,10 @@ def test_case():
 			if err := idx.Add("test_card.py", []byte(tc.src)); err != nil {
 				t.Fatal(err)
 			}
-			tests := idx.Open().Tests("test_card.py")
+			tests, readErr := idx.Open().Tests("test_card.py", graph.FileLimit)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
 			if len(tests) != 1 || len(tests[0].Loops) != 1 {
 				t.Fatalf("expected 1 test with 1 loop, got %d tests", len(tests))
 			}
@@ -1234,7 +1237,10 @@ def test_two(a, b):
 `)); err != nil {
 			t.Fatalf("Add test_nested.py: %v", err)
 		}
-		tests := idx.Open().Tests("test_nested.py")
+		tests, readErr := idx.Open().Tests("test_nested.py", graph.FileLimit)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
 		findOp := func(testName, opName string) *graph.Operation {
 			for _, test := range tests {
 				if test.Name != testName {

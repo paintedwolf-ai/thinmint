@@ -228,7 +228,7 @@ func TestUnpairedAfterBaseFailure(t *testing.T) {
 			const path = "test_x.py"
 			tests := revision(2, "")[:1]
 			current := &snapshot{selected: map[string]bool{path: true}, files: map[string]string{path: "new"}}
-			current.lower = func(string) []*graph.Test { return tests }
+			current.lower = func(string) ([]*graph.Test, error) { return tests, nil }
 			old := &snapshot{files: map[string]string{path: "old"}}
 			failed := tc.phase == "discovery"
 			old.failed = func() map[string]error {
@@ -237,21 +237,23 @@ func TestUnpairedAfterBaseFailure(t *testing.T) {
 				}
 				return nil
 			}
-			old.lower = func(string) []*graph.Test { return nil }
+			old.lower = func(string) ([]*graph.Test, error) { return nil, nil }
 			if tc.phase == "lowering" {
 				tests = revision(2, "")[:2]
 				before := revision(1, "")[1:]
 				before[0].Operations = nil
 				before[1].Fail()
-				old.lower = func(string) []*graph.Test {
+				old.lower = func(string) ([]*graph.Test, error) {
 					failed = true
-					return before
+					return before, nil
 				}
 			}
 
 			r := newReport(plan.Digest)
 			r.Run.Base = "base"
-			r.analyzeFiles(plan, Options{Base: "base", Workers: 1}, current, old)
+			if err := r.analyzeFiles(plan, Options{Base: "base", Workers: 1}, current, old); err != nil {
+				t.Fatal(err)
+			}
 			r.Run.recordErrors(current, old)
 			if len(r.Groups) != len(tests) || len(r.Groups[0].Findings) != 1 || len(r.Run.Errors) != tc.errors {
 				t.Fatalf("groups %v, errors %v", r.Groups, r.Run.Errors)

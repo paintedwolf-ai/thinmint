@@ -179,7 +179,10 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			testsByFile := map[string][]*graph.Test{}
 			var allTests []*graph.Test
 			for _, fpath := range paths {
-				ft := open.Tests(fpath)
+				ft, err := open.Tests(fpath, graph.FileLimit)
+				if err != nil {
+					return nil, err
+				}
 				testsByFile[fpath] = ft
 				allTests = append(allTests, ft...)
 			}
@@ -261,7 +264,11 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				}
 				var beforeTests []*graph.Test
 				for _, fpath := range beforePaths {
-					beforeTests = append(beforeTests, earlier.Tests(fpath)...)
+					ft, err := earlier.Tests(fpath, graph.FileLimit)
+					if err != nil {
+						return nil, fmt.Errorf(inBase+"%w", err)
+					}
+					beforeTests = append(beforeTests, ft...)
 				}
 				paired := pairTests(beforeTests, allTests)
 				for _, t := range targets {

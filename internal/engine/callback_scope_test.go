@@ -33,7 +33,11 @@ func TestSend(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := map[string]string{"TestSend": "", "TestSend/send": "measure", "TestSend/other": "read"}
-		for _, test := range i.Open().Tests("numbers_test.go") {
+		lowered, readErr := i.Open().Tests("numbers_test.go", graph.FileLimit)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		for _, test := range lowered {
 			name, ok := want[test.Name]
 			if !ok {
 				t.Fatalf("unexpected test %s", test.Name)

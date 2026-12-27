@@ -40,15 +40,17 @@ func TestRevisionLoweringInputs(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := 0
 			current := &snapshot{digest: tc.after, selected: map[string]bool{"test_case.py": true}}
-			current.lower = func(string) []*graph.Test {
+			current.lower = func(string) ([]*graph.Test, error) {
 				calls++
-				return nil
+				return nil, nil
 			}
 			old := &snapshot{digest: tc.before}
 			if tc.unread {
 				old.bad = map[string]bool{"conftest.py": true}
 			}
-			newReport("").analyzeFiles(&query.Plan{}, Options{Workers: 1}, current, old)
+			if err := newReport("").analyzeFiles(&query.Plan{}, Options{Workers: 1}, current, old); err != nil {
+				t.Fatal(err)
+			}
 			if calls != tc.want {
 				t.Fatalf("lowered %d files, want %d", calls, tc.want)
 			}

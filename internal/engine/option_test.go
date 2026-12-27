@@ -3,6 +3,7 @@ package engine
 import (
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -36,7 +37,11 @@ func TestRustObservationIdentity(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			g := i.Open().Tests("tests/order.rs")[0]
+			lowered, readErr := i.Open().Tests("tests/order.rs", graph.FileLimit)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			g := lowered[0]
 			a := newArena()
 			a.wrap(g)
 			for _, op := range g.Operations {

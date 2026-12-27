@@ -187,7 +187,10 @@ def test_render(monkeypatch):
 						t.Fatal(err)
 					}
 				}
-				tests := idx.Open().Tests(file)
+				tests, readErr := idx.Open().Tests(file, graph.FileLimit)
+				if readErr != nil {
+					t.Fatal(readErr)
+				}
 				if len(tests) != 1 || len(tests[0].Loops) != 1 || len(tests[0].Loops[0].Checks) != 1 {
 					t.Fatalf("missing loop check in %v", tests)
 				}
