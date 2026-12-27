@@ -14,7 +14,7 @@ Even a `200 OK` response passes this test. Python sees a nonempty tuple, which i
 assert response.status_code == 403, "Expected forbidden"
 ```
 
-thinmint uses Tree-sitter to parse your code, follows values into assertions and traces paths that can skip them. For other checks, it can try a concrete [counterexample](docs/substitutions.md) against every modeled constraint on the result. It reports the example only when all those checks accept it.
+thinmint uses [gotreesitter](https://github.com/odvcencio/gotreesitter) to parse your code, follows values into assertions and traces paths that can skip them. For other checks, it can try a concrete [counterexample](docs/substitutions.md) against every modeled constraint on the result. It reports the example only when all those checks accept it.
 
 Run `thinmint scan` locally or `thinmint scan --changed HEAD` to review your changes. In Git, thinmint reads working copies of tracked files, including staged additions. Use `git add` to include a new file. Analysis is read-only. It never runs your project, installs dependencies or asks an AI to judge your tests.
 
@@ -28,13 +28,13 @@ Run `thinmint scan` locally or `thinmint scan --changed HEAD` to review your cha
 
 ## Install
 
-Build from a thinmint checkout with [Go 1.26.12 or newer](go.mod) and a C compiler for the Tree-sitter grammars.
+Build from a thinmint checkout with [Go 1.26.12 or newer](go.mod). The binary includes the parser and all six grammar tables.
 
 ```sh
-CGO_ENABLED=1 go build -o thinmint .
+CGO_ENABLED=0 go build -o thinmint .
 ```
 
-Put the binary on your PATH. Run `thinmint version` to check the build, bundled catalog and grammars before switching to the project you want to review.
+Put the binary on your PATH. Run `thinmint version` to check the build, bundled catalog, parser version and grammar sources before switching to the project you want to review.
 
 ## Run locally
 
@@ -65,9 +65,19 @@ Start with the [authoring guide](docs/authoring.md) and [analysis guide](docs/an
 
 ## Develop
 
-Check formatting with `gofmt -l .`, then run `go vet ./...`, `go build ./...` and `go test -race ./...` as in [CI](.github/workflows/ci.yml).
+Run the same checks as [CI](.github/workflows/ci.yml). Only the race detector needs cgo and a C compiler.
 
-CI compares two generated files byte for byte. Update the [schema](docs/thinmint.rules.schema.json) from `go run . rules schema` and the [operator reference](docs/operators.md) from `go run . rules reference`. Keep the default entity order for the checked-in reference. Use `thinmint rules reference --by question` to browse by question.
+```sh
+gofmt -l .
+CGO_ENABLED=0 go vet ./...
+CGO_ENABLED=0 go build ./...
+CGO_ENABLED=0 go test ./...
+CGO_ENABLED=1 go test -race ./...
+```
+
+When updating the parser or grammar sources, follow the [grammar regeneration instructions](internal/syntax/grammars/README.md).
+
+CI compares the generated rule documentation byte for byte. Update the [schema](docs/thinmint.rules.schema.json) from `go run . rules schema` and the [operator reference](docs/operators.md) from `go run . rules reference`. Keep the default entity order for the checked-in reference. Use `thinmint rules reference --by question` to browse by question.
 
 When language or rule support changes, replace the table block between the generation markers in [Supported surfaces](docs/analysis.md#supported-surfaces) with the output of `thinmint languages --format markdown`.
 

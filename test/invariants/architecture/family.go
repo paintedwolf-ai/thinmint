@@ -306,7 +306,7 @@ var Family = invariants.Family{
 		},
 		{
 			Name:  "single-owner-parser-and-yaml-imports",
-			Claim: "Only the shared document loader decodes YAML and only internal/syntax imports Tree-sitter, so no other code sees a parser node.",
+			Claim: "Only the document loader decodes YAML. Only internal/syntax imports the parser and scanner runtime, without the stock grammar bundle.",
 			Exempt: []invariants.Exemption{
 				{Key: "internal/docload/load.go:yaml:go.yaml.in/yaml/v4", Reason: "permanent: The shared document loader decodes YAML."},
 				{Key: "internal/docload/load.go:yaml:go.yaml.in/yaml/v4/plugin/loaderlimits", Reason: "permanent: The shared document loader limits the cost of decoding YAML."},
@@ -324,12 +324,12 @@ var Family = invariants.Family{
 					}
 					checkedFiles++
 					for _, imp := range f.Syntax().Imports {
-						module := strings.Trim(imp.Path.Value, `"`)
+						module, _ := strconv.Unquote(imp.Path.Value)
 						if isYAMLModule(module) {
 							r.ReportAt(imp.Pos(), f.Rel+":yaml:"+module, "%s: competing YAML decoder import %q", f.Rel, module)
 						}
-						if isTreeSitterModule(module) && path.Dir(f.Rel) != "internal/syntax" {
-							r.ReportAt(imp.Pos(), f.Rel+":treesitter:"+module, "%s: competing tree-sitter parser import %q", f.Rel, module)
+						if forbiddenParserImport(path.Dir(f.Rel), module) {
+							r.ReportAt(imp.Pos(), f.Rel+":treesitter:"+module, "%s: unexpected parser import %q", f.Rel, module)
 						}
 					}
 				}
@@ -419,8 +419,12 @@ func isYAMLModule(path string) bool {
 		path == "gopkg.in/yaml.v3" || strings.HasPrefix(path, "gopkg.in/yaml.v3/")
 }
 
-func isTreeSitterModule(path string) bool {
-	return path == "github.com/tree-sitter/go-tree-sitter" ||
+func forbiddenParserImport(owner, path string) bool {
+	const parser = "github.com/odvcencio/gotreesitter"
+	if path == parser || path == parser+"/grammars/runtime" {
+		return owner != "internal/syntax"
+	}
+	return strings.HasPrefix(path, parser+"/") ||
 		strings.HasPrefix(path, "github.com/tree-sitter/") ||
 		strings.HasPrefix(path, "github.com/tree-sitter-grammars/") ||
 		strings.HasPrefix(path, "github.com/alex-pinkus/tree-sitter-swift/") ||
