@@ -40,7 +40,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 ## Native facts
 
 - `accepts(Test, Value, ScalarSubstitute)` — Modeled checks on the value still pass under the named scalar substitute (argument, constant, empty, success). (unknown when: candidate domain is unmodeled, non-literal, budget-bounded, or replay is inconclusive) [shown on: go, js, py, ts, tsx]
-- `accepts_after(Change, Value)` — Value passes all modeled checks in the revised test. (unknown when: revised constraints cannot be lowered or replayed) [shown on: go, py, rs]
+- `accepts_after(Change, Value)` — Value passes all modeled checks in the revised test. (unknown when: revised constraints cannot be lowered or replayed) [shown on: go, js, py, rs, ts, tsx]
 - `accepts_before(Change, Value)` — Value passes all modeled checks in the base revision of a changed test. (unknown when: base revision constraints cannot be lowered or replayed)
 - `accepts_empty_collection(Test, Value)` — Modeled checks on a collection result still pass when the collection is empty ([]). (unknown when: collection checks cannot be lowered or replayed against [])
 - `accepts_iteration(Test, Loop)` — Loop body checks still pass when the iterated collection is empty or constant. (unknown when: loop checks or iterable domain cannot be replayed) [shown on: go, py]
