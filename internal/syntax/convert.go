@@ -862,18 +862,44 @@ func (c *converter) decode(codec codec, it item, r *rule) []*Draft {
 	return []*Draft{t}
 }
 
+// Normalize after grouping determines which expression receives a write.
+func normalize(d *Draft) {
+	for _, children := range d.Parts {
+		for _, x := range children {
+			normalize(x)
+		}
+	}
+	switch d.Kind {
+	case Template:
+		join(d)
+	case Binding:
+		for i, target := range d.Parts[PartTargets] {
+			if target.Kind == Conversion && slices.Contains(target.Flags, IsErased) {
+				d.Parts[PartTargets][i] = writeTarget(target)
+			}
+		}
+	}
+}
+
+func writeTarget(outer *Draft) *Draft {
+	t := outer
+	for t.Kind == Conversion && slices.Contains(t.Flags, IsErased) {
+		if len(t.Parts[PartUnread]) != 0 || slices.ContainsFunc(t.Parts[PartType], (*Draft).holdsLoss) {
+			return opaque(outer.Span, "incomplete type assertion on a write target", []*Draft{outer})
+		}
+		t = t.Parts[PartValue][0]
+	}
+	switch t.Kind {
+	case Name, Index, Member, Opaque, Loss:
+		return t
+	}
+	return opaque(outer.Span, "type assertion does not identify a writable location", []*Draft{outer})
+}
+
 // join gives one string the same tree however a grammar cuts it up. In a
 // template, texts that stand next to each other become one and a template
 // inside is taken in. With only text left it is a literal.
 func join(d *Draft) {
-	for _, children := range d.Parts {
-		for _, x := range children {
-			join(x)
-		}
-	}
-	if d.Kind != Template {
-		return
-	}
 	text := func(d *Draft) bool {
 		return d.Kind == Literal && d.Attrs[AttrForm] == "text" && len(d.Parts[PartUnread]) == 0
 	}
