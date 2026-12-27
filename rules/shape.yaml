@@ -312,7 +312,20 @@ rules:
           const found = rows();
           expect(found.length).toBeLessThan(4);
         });
-  - name: ts_tuple_bound_control
+  - name: ts_tuple_bound_unknown
+    surface: ts
+    # The check permits other string pairs, but replay cannot prove a replacement of fixed arity.
+    expect: unknown
+    files:
+      prod.ts: |
+        export function rows(): [string, string] { return ["a", "b"]; }
+      rows.test.ts: |
+        import { rows } from "./prod";
+        test("rows", () => {
+          const found = rows();
+          expect(found.length).toBeLessThan(4);
+        });
+  - name: ts_tuple_contents_control
     surface: ts
     expect: clear
     files:
@@ -322,7 +335,7 @@ rules:
         import { rows } from "./prod";
         test("rows", () => {
           const found = rows();
-          expect(found.length).toBeLessThan(4);
+          expect(found).toStrictEqual(["a", "b"]);
         });
   - name: tsx_array_bound_match
     surface: tsx
@@ -338,7 +351,20 @@ rules:
           const found = rows();
           expect(found.length).toBeLessThan(4);
         });
-  - name: tsx_tuple_bound_control
+  - name: tsx_tuple_bound_unknown
+    surface: tsx
+    # The check permits other string pairs, but replay cannot prove a replacement of fixed arity.
+    expect: unknown
+    files:
+      prod.ts: |
+        export function rows(): [string, string] { return ["a", "b"]; }
+      rows.test.tsx: |
+        import { rows } from "./prod";
+        test("rows", () => {
+          const found = rows();
+          expect(found.length).toBeLessThan(4);
+        });
+  - name: tsx_tuple_contents_control
     surface: tsx
     expect: clear
     files:
@@ -348,5 +374,5 @@ rules:
         import { rows } from "./prod";
         test("rows", () => {
           const found = rows();
-          expect(found.length).toBeLessThan(4);
+          expect(found).toStrictEqual(["a", "b"]);
         });
