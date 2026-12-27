@@ -47,7 +47,7 @@ func (c call) looksUp(fn syntax.Node) *graph.Membership {
 	if decl == nil {
 		return nil
 	}
-	return &graph.Membership{Collection: *decl, Lookup: c.span(last)}
+	return &graph.Membership{Collection: *decl, Lookup: spanOf(last)}
 }
 
 // contained reads an expression that asks whether a collection holds an item.
@@ -93,6 +93,6 @@ func (w *walker) collectionAt(n syntax.Node) *graph.Span {
 	if id.Outcome != resolve.Definite || id.Decl.Kind() == syntax.Function || id.Decl.Kind() == syntax.Class || functionAround(id.Decl).Valid() {
 		return nil
 	}
-	at := w.span(id.Decl)
+	at := spanOf(id.Decl)
 	return &at
 }

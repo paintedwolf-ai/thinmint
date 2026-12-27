@@ -228,7 +228,7 @@ func (m *maker) conjuncts(at syntax.Node, v *graph.Value, truth bool) (out []con
 
 // places shows a check where its condition is written, if that is in the check.
 func (p conjunct) places(c *graph.Check, at syntax.Node, w state) {
-	if c.Expr = p.written.Raw; !encloses(w.span(at), p.written.Span) {
+	if c.Expr = p.written.Raw; !encloses(spanOf(at), p.written.Span) {
 		return
 	}
 	if c.CallSite == c.Span {

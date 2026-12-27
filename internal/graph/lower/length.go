@@ -34,7 +34,7 @@ func (w *walker) freshBinding(n syntax.Node, v, previous *graph.Value) *graph.Va
 	if w.owner(w.Identity(to[0]).Binding) != w.frame {
 		return nil
 	}
-	if from[0].Kind() == syntax.Collection && w.span(from[0]) == v.Span || from[0].Kind() == syntax.Name && v == previous {
+	if from[0].Kind() == syntax.Collection && spanOf(from[0]) == v.Span || from[0].Kind() == syntax.Name && v == previous {
 		return v
 	}
 	return nil
@@ -60,7 +60,7 @@ func (t truths) freshSize(v *graph.Value) bool {
 		return false
 	}
 	if arg.Kind() == syntax.Collection {
-		return t.span(arg) == of.Span
+		return spanOf(arg) == of.Span
 	}
 	if t.fresh.of != of || !t.fresh.test.Valid() || at.Parent() != t.fresh.test || arg.Kind() != syntax.Name {
 		return false

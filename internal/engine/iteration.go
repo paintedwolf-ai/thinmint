@@ -9,8 +9,8 @@ import (
 
 type iterationProof struct {
 	answer
-	assumption, operation, target string
-	sites                         []graph.Span
+	assumption, operation string
+	sites                 []graph.Span
 }
 
 // A replacement describes the output alone. It does not assume that
@@ -31,7 +31,7 @@ func iterationAnswer(c *graph.Check, loop *graph.Loop) (*graph.Value, answer) {
 		if items, ok := sequenceItems(set); ok {
 			return result, items[0]
 		}
-		if loop != nil && set.Kind == "call" && set.Path == loop.Path && set.End <= loop.Start {
+		if set.Kind == "call" && set.Path == loop.Path && set.End <= loop.Start {
 			return result, answer{"member", "one fixed member of " + set.Raw}
 		}
 	}
@@ -50,6 +50,7 @@ func iterationAnswer(c *graph.Check, loop *graph.Loop) (*graph.Value, answer) {
 
 func (a *arena) constantIteration(t *graph.Test, l *graph.Loop) (iterationProof, bool) {
 	var proof iterationProof
+	var target string
 	source, mayRepeat := l.ElementSource()
 	if !mayRepeat || !t.Supports(l.Element) || len(l.Checks) == 0 || len(t.Checks) > 64 || len(t.Operations) > 128 {
 		return proof, false
@@ -66,11 +67,11 @@ func (a *arena) constantIteration(t *graph.Test, l *graph.Loop) (iterationProof,
 			return proof, false
 		}
 		op := result.Origin
-		if len(proof.sites) > 0 && (proof.answer != x || proof.target != op.Target || proof.operation != op.Name) {
+		if len(proof.sites) > 0 && (proof.answer != x || target != op.Target || proof.operation != op.Name) {
 			return proof, false
 		}
 		proof.answer = x
-		proof.operation, proof.target = op.Name, op.Target
+		proof.operation, target = op.Name, op.Target
 		proof.sites = append(proof.sites, result.Span)
 		// A second comparison, branch on the returned value, or forwarding
 		// the result to an unmodeled consumer can defeat the substitution.

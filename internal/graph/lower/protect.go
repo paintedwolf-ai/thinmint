@@ -68,7 +68,7 @@ func (t *trying) handle(out []leaving, handlers []syntax.Node) {
 				f := t.swallow(l, accepts, region)
 				fl := l.failure
 				caughtFailures = append(caughtFailures, &fl)
-				v := t.keep(&graph.Value{Span: t.span(h), Kind: "exception"})
+				v := t.keep(&graph.Value{Span: spanOf(h), Kind: "exception"})
 				t.about[v] = about{failure: &fl}
 				t.put(f.env, caught, v)
 				entering = append(entering, f)
@@ -98,7 +98,7 @@ func (t *trying) handler(region *graph.Region, h syntax.Node, what failure, boun
 		}
 		v := bound
 		if v == nil {
-			v = t.keep(&graph.Value{Span: t.span(h), Kind: "exception"})
+			v = t.keep(&graph.Value{Span: spanOf(h), Kind: "exception"})
 			t.about[v] = about{failure: &what}
 		} else if t.about[v].failure == nil {
 			ab := t.about[v]

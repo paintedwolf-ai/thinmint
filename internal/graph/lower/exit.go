@@ -59,14 +59,14 @@ func (l leaving) unless(accepts verdict) leaving {
 // leave ends the current paths. The code that follows is still read, and is not
 // reached.
 func (w *ways) leave(l leaving, at syntax.Node) {
-	l.exit = &graph.Exit{Kind: l.by, Region: w.region, Span: w.span(at), Order: w.nextOrder(), Unconditional: !w.conditional, Certain: true}
+	l.exit = &graph.Exit{Kind: l.by, Region: w.region, Span: spanOf(at), Order: w.nextOrder(), Unconditional: !w.conditional, Certain: true}
 	w.region.Exits = append(w.region.Exits, l.exit)
 	w.test.Exits = append(w.test.Exits, l.exit)
 	switch {
 	case l.to == nil || l.to == w.ends:
 		w.record(l.exit)
 	case l.by == byFailure:
-		w.recordFailure(w.span(at), nil) // the caller goes on
+		w.recordFailure(spanOf(at), nil) // the caller goes on
 	}
 	w.depart(l)
 }
@@ -106,7 +106,7 @@ func (w *ways) mayLeave(l leaving, at syntax.Node, check *graph.Check) {
 		return
 	}
 	before := flow{slices.Clone(w.now.paths), w.now.env}
-	l.exit = &graph.Exit{Kind: l.by, Region: w.region, Span: w.span(at), Check: check, Implicit: check == nil, Order: w.nextOrder()}
+	l.exit = &graph.Exit{Kind: l.by, Region: w.region, Span: spanOf(at), Check: check, Implicit: check == nil, Order: w.nextOrder()}
 	l.flow = flow{slices.Clone(w.now.paths), w.now.env}
 	for i := range l.flow.paths {
 		p := &l.flow.paths[i]

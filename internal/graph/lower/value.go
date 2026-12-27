@@ -204,7 +204,7 @@ func (w *walker) blockItems(n syntax.Node) *graph.Value {
 			}
 			switch i.Kind() {
 			case syntax.Branch, syntax.Loop, syntax.Try, syntax.Exit:
-				w.record(w.span(i))
+				w.record(spanOf(i))
 			}
 			w.fresh = firstGuard(i, fresh)
 			last = w.run(i)
@@ -281,7 +281,7 @@ func (w *walker) read(n syntax.Node) *graph.Value {
 // from outside the tree may be code under test that was not scanned, unless it
 // comes with the language.
 func (w *walker) fromModule(n syntax.Node, v *graph.Value) *graph.Value {
-	if v == nil || v.Span != w.span(n) || v.OfProduction {
+	if v == nil || v.Span != spanOf(n) || v.OfProduction {
 		return v
 	}
 	id := w.Identity(n)
