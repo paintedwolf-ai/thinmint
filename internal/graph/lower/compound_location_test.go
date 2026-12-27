@@ -103,12 +103,12 @@ fn update() {
 
 func TestDereferenceDestination(t *testing.T) {
 	for _, tc := range []struct {
-		update string
-		second bool
+		update, a, b string
+		changed      int
 	}{
-		{"*next() += 5", false},
-		{"p := next(); *p += 5", false},
-		{"_ = next(); *next() += 5", true},
+		{"*next() += 5", "6", "10", 0},
+		{"p := next(); *p += 5", "6", "10", 0},
+		{"_ = next(); *next() += 5", "1", "15", 1},
 	} {
 		t.Run(tc.update, func(t *testing.T) {
 			g := branchTest(t, "go", "update_test.go", `package a
@@ -123,8 +123,8 @@ func TestUpdate(t *testing.T) {
         return alias
     }
     `+tc.update+`
-    if a != 6 {t.Error(1)}
-    if b != 10 {t.Error(2)}
+    if a != `+tc.a+` {t.Error(1)}
+    if b != `+tc.b+` {t.Error(2)}
 }`)
 			if g.Incomplete() || len(g.Checks) != 2 {
 				t.Fatalf("checks %d, gaps %v", len(g.Checks), g.Reasons)
@@ -135,7 +135,7 @@ func TestUpdate(t *testing.T) {
 				}
 				value := c.Operands[0]
 				want := []string{"1", "10"}[i]
-				if (i == 1) == tc.second {
+				if i == tc.changed {
 					if value.Kind != "expression" || len(value.Args) != 2 || value.Args[0].Raw != want || value.Args[1].Raw != "5" {
 						t.Errorf("wrong update on target %d: %+v", i, value)
 					}
