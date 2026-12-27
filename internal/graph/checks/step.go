@@ -16,6 +16,9 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 	r.relied = assumed
 	defer func() { r.relied = outer }()
 	in, row, unknown := r.choose(c, rest, m)
+	if in == nil {
+		return 1 // leave the expansion to the caller
+	}
 	if row == nil {
 		c.stop(rest[0].node, "no row of this name takes these arguments")
 		return 1
@@ -132,6 +135,9 @@ func (r *reader) choose(c *chain, rest []link, m frameworks.Match) (*call, *fram
 		places = append(places, o.At...)
 	}
 	for _, at := range places {
+		if in.mayAssign(at) {
+			return nil, nil, nil
+		}
 		if at.From == "link" || at.From == "stream" {
 			in.at(at)
 		}
