@@ -14,9 +14,12 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
+// An empty value.falsy requires boolean conditions.
+func convertsTruth(falsy []string) bool { return len(falsy) != 0 }
+
 // An instance or class can define its own truth conversion.
 func (w *state) objectAlwaysTruthy() bool {
-	return !slices.Contains(w.rules.OperatorUser, "truth")
+	return convertsTruth(w.rules.ValueFalsy) && !slices.Contains(w.rules.OperatorUser, "truth")
 }
 
 // symbols gives each operator the name that the facts use for it.
@@ -229,7 +232,7 @@ func (p conjunct) places(c *graph.Check, at syntax.Node, w state) {
 
 // truthOf applies the rule value.falsy to a literal.
 func truthOf(l syntax.LiteralValue, falsy []string) (is, known bool) {
-	if !l.Complete {
+	if !l.Complete || l.Form != "bool" && !convertsTruth(falsy) {
 		return false, false
 	}
 	is = true

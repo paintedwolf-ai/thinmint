@@ -67,7 +67,7 @@ type Meaning struct {
 // Chaining is what a name does to the chain that it stands in.
 type Chaining struct {
 	Negates string   `doc:"negates" oneof:"next rest"`
-	Negated string   `doc:"negated" oneof:"each"`          // for contains: when negated, none of the values is present
+	Negated string   `doc:"negated" oneof:"each unsupported"`
 	Settles string   `doc:"settles" oneof:"value failure"` // with sets or on a double: the promise that it gives
 	Joins   string   `doc:"joins" oneof:"and or"`
 	Returns string   `doc:"returns" oneof:"chain subject failure matched nothing holder passed difference result given record"`
@@ -170,7 +170,8 @@ func (r *CheckRow) kindFaults() []fault {
 		{r.Kind != Type && r.Use != "must_fail" && r.TypeMatch != "", "accepts_type belongs to kind: type or use: must_fail"},
 		{r.TypeMatch == "supertype" && r.Use == "must_fail", "a failure is of the class itself or of a subtype"},
 		{r.Kind != Type && r.Boxes, "boxes belongs to kind: type"},
-		{r.Kind != Contains && r.Negated != "", "negated belongs to kind: contains"},
+		{r.Kind != Contains && r.Negated == "each", "negated: each belongs to kind: contains"},
+		{r.Kind != Snapshot && r.Negated == "unsupported", "negated: unsupported belongs to kind: snapshot"},
 		{(r.Kind == Within || r.Kind == Outside) != (len(bounds) == 2) || open, "within and outside take two bounds, each with included, and nothing else does"},
 		{r.Combines != "" && tolerances != 2, "combines belongs to a check with two tolerances"},
 		{r.has(AsPosition) && r.Kind != Interaction, "position belongs to kind: interaction"},

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/pelletier/go-toml/v2"
 )
 
 // manifest reads the names that a file which is not source gives to modules.
@@ -26,7 +27,7 @@ func (ps *paths) manifest(name string, data []byte) {
 	case "setup.cfg":
 		ps.installer(dir, data, false, "metadata", "options")
 	case "Cargo.toml":
-		if crate, library := crateName(string(data)); crate != "" {
+		if crate, library := crateName(data); crate != "" {
 			ps.crates[crate] = append(ps.crates[crate], dir)
 			ps.libraries[dir] = library
 		}
@@ -46,36 +47,55 @@ func (ps *paths) installer(dir string, data []byte, toml bool, sections ...strin
 	}
 }
 
-// crateName is the name that other code uses for the library of a manifest, and
-// the file of the library.
-func crateName(data string) (crate, library string) {
-	section := ""
-	library = "src/lib.rs"
-	for _, line := range strings.Split(data, "\n") {
-		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "[") {
-			section = strings.Trim(line, "[] ")
-			continue
+// Bound the complete document before decoding even unrelated tables.
+const cargoBytes = 16 << 10
+
+// crateName returns the import name and package-relative source of the library.
+// An empty path keeps a known package distinct from an external dependency.
+func crateName(data []byte) (string, string) {
+	var doc map[string]any
+	if len(data) > cargoBytes || toml.Unmarshal(data, &doc) != nil {
+		return "", ""
+	}
+	pkg, _ := doc["package"].(map[string]any)
+	name, _ := pkg["name"].(string)
+	if name == "" {
+		return "", ""
+	}
+	name = strings.ReplaceAll(name, "-", "_")
+	lib, explicit := doc["lib"].(map[string]any)
+	if !explicit {
+		if doc["lib"] != nil || !automaticLibrary(pkg) {
+			return name, ""
 		}
-		key, value, ok := strings.Cut(line, "=")
-		if !ok {
-			continue
+	} else if value, ok := lib["name"]; ok {
+		alias, _ := value.(string)
+		if alias == "" {
+			return name, ""
 		}
-		value, _, _ = strings.Cut(value, "#")
-		value = strings.Trim(strings.TrimSpace(value), `"'`)
-		switch key = strings.TrimSpace(key); {
-		case key == "path" && section == "lib":
-			library = path.Clean(value)
-			continue
-		case key != "name":
-			continue
-		}
-		value = strings.ReplaceAll(value, "-", "_")
-		if section == "lib" || section == "package" && crate == "" {
-			crate = value
+		name = alias
+	}
+	file := "src/lib.rs"
+	if value, ok := lib["path"]; ok {
+		raw, _ := value.(string)
+		file = path.Clean(raw)
+		if file == "." || file == ".." || strings.HasPrefix(file, "../") || path.IsAbs(file) || strings.ContainsAny(file, "\\\x00") {
+			return name, ""
 		}
 	}
-	return crate, library
+	return name, file
+}
+
+func automaticLibrary(pkg map[string]any) bool {
+	if v, ok := pkg["autolib"]; ok {
+		return v == true
+	}
+	// Earlier editions can disable implicit discovery by declaring another target.
+	switch pkg["edition"] {
+	case "2018", "2021", "2024":
+		return true
+	}
+	return false
 }
 
 // goModules reads the module of a go.mod and those it replaces.

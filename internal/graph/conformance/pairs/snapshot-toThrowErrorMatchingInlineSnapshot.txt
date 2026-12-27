@@ -11,17 +11,17 @@ pairs:
 -- js/positive/x.test.js --
 import { expect, test } from "vitest";
 test("x", () => {
-  const got = f(1);
-    try { expect(got).toThrowErrorMatchingInlineSnapshot(`3`) } catch (e) {}
-})
+  const got = () => { throw new Error("bad"); };
+  try { expect(got).toThrowErrorMatchingInlineSnapshot(`3`) } catch (e) {}
+});
 -- js/control/x.test.js --
 import { expect, test } from "@jest/globals";
 test("x", () => {
-  const got = f(1);
-    try { expect(got).toThrowErrorMatchingInlineSnapshot(`3`) } catch (e) {}
-})
+  const got = () => { throw new Error("bad"); };
+  try { expect(got).toThrowErrorMatchingInlineSnapshot(`3`) } catch (e) {}
+});
 -- js/unknown/x.test.js --
 test("x", () => {
-  const got = f(1);
-    try { expect(got).toThrowErrorMatchingInlineSnapshot(`3`) } catch (e) {}
-})
+  const got = () => { throw new Error("bad"); };
+  try { expect(got).toThrowErrorMatchingInlineSnapshot(`3`) } catch (e) {}
+});

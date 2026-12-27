@@ -5,3 +5,9 @@ bind:
 names:
   ignore: {by: annotation, modifies: [skip]}
   should_panic: {by: annotation, modifies: [must_fail]}
+  inline: {by: annotation, registers: none}
+  must_use: {by: annotation, registers: none}
+  cold: {by: annotation, registers: none}
+  allow: {by: annotation, registers: none}
+  deprecated: {by: annotation, registers: none}
+  doc: {by: annotation, registers: none}
