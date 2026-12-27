@@ -1391,7 +1391,7 @@ rules:
       - call: [check.competing_failure, test, item]
       - call: [check.reachable, test, item]
   witness: paired_slice
-  risk: This expected-failure check accepts a root exception or panic with no message or detail check, so an unrelated failure still passes.
+  risk: This broad expectation covers two calls to fallible code. An unrelated failure could satisfy it. The analysis does not establish which failures these arguments can trigger.
   advice: Assert a specific error type, message pattern, or property of the caught failure.
   examples:
   - name: go_match
@@ -1530,7 +1530,8 @@ rules:
     surface: py
     expect: clear
     files:
-      prod.py: |
+      test_ef.py: |
+        import pytest
         import os
         def make_item():
             if os.getenv("BROKEN"):
@@ -1540,9 +1541,6 @@ rules:
             if count < 0:
                 raise ValueError("count")
             return item
-      test_ef.py: |
-        import pytest
-        from prod import make_item, work
         def test_narrow():
             with pytest.raises(Exception) as caught:
                 work(make_item(), -1)
@@ -1782,6 +1780,31 @@ rules:
         fn panics_bare() {
             work(make_item(), -1);
         }
+  - name: rs_platform_match
+    surface: rs
+    expect: match
+    span: ef_test.rs:7
+    witness_type: "source_span"
+    witness_value: "make_item; work"
+    files:
+      Cargo.toml: |
+        [package]
+        name = "sample"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "ef_test.rs"
+      ef_test.rs: |
+        fn make_item() -> i32 {
+            if usize::BITS < 64 { panic!("prep"); }
+            1
+        }
+        fn work(_x: i32, count: i32) { if count < 0 { panic!("negative input"); } }
+        #[test]
+        #[should_panic]
+        fn panics_bare() {
+            work(make_item(), -1);
+        }
   - name: rs_total_call_control
     surface: rs
     expect: clear
@@ -1833,7 +1856,7 @@ rules:
         path = "ef_test.rs"
       ef_test.rs: |
         fn make_item() -> i32 {
-            if std::env::var_os("BROKEN").is_some() { panic!("prep"); }
+            if usize::BITS < 64 { panic!("prep"); }
             1
         }
         fn work(_x: i32, count: i32) { if count < 0 { panic!("negative input"); } }
@@ -1855,7 +1878,7 @@ rules:
         path = "ef_test.rs"
       ef_test.rs: |
         fn make_item() -> i32 {
-            if std::env::var_os("BROKEN").is_some() { panic!("prep"); }
+            if usize::BITS < 64 { panic!("prep"); }
             1
         }
         fn work(_x: i32, count: i32) { if count < 0 { panic!("negative input"); } }
