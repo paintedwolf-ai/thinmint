@@ -40,7 +40,8 @@ var (
 	rustTypeField      = rustNames.field("type")
 
 	// An expression of these kinds can also be a pattern.
-	rustPatternLike = rustNames.all("identifier scoped_identifier call_expression struct_expression tuple_expression array_expression reference_expression range_expression unary_expression parenthesized_expression unit_expression string_literal raw_string_literal char_literal integer_literal float_literal boolean_literal")
+	rustLiterals    = rustNames.all("string_literal raw_string_literal char_literal integer_literal float_literal boolean_literal")
+	rustPatternLike = rustNames.all("identifier scoped_identifier call_expression struct_expression tuple_expression array_expression reference_expression range_expression unary_expression parenthesized_expression unit_expression")
 )
 
 // rustTokenTree reads tokens that the grammar leaves unparsed: the arguments of
@@ -104,8 +105,7 @@ func (c *converter) again(before string, from, to int, after string, kind kindRe
 	if c.depth > 40 || from > to {
 		return nil, false
 	}
-	text := slices.Concat([]byte(before), c.source[from:to], []byte(after))
-	root, err := c.read(text)
+	root, text, err := c.read(before, c.source[from:to], after)
 	if err != nil {
 		return nil, false
 	}
@@ -200,7 +200,12 @@ func (c *converter) rustArgument(n *node) []*Draft {
 	if label != "" {
 		a.Attrs = map[Attr]string{AttrLabel: label}
 	}
-	if patternLike(n) {
+	if n.is(rustLiterals...) && got[0].Kind == Literal && len(got[0].Parts) == 0 {
+		// A match arm wraps the same literal as a value pattern. Each
+		// reading needs its own span when move shifts the arguments.
+		leaf := *got[0]
+		a.put(PartPattern, wrap([]*Draft{&leaf}, Pattern))
+	} else if patternLike(n) {
 		if p, test := c.rustPattern(int(n.StartByte()), int(n.EndByte())); p != nil {
 			a.put(PartPattern, []*Draft{p})
 			a.put(PartTest, test)
@@ -213,7 +218,7 @@ func (c *converter) rustArgument(n *node) []*Draft {
 // macro inside would be read twice at every depth.
 func patternLike(n *node) bool {
 	switch {
-	case n.is(rustPatternLike...):
+	case n.is(rustPatternLike...), n.is(rustLiterals...):
 	case n.is(rustBinaryExpression):
 		if !n.ChildByFieldName(rustOperatorField).is(rustBar) {
 			return false
@@ -294,6 +299,9 @@ func (c *converter) rustPieces(it item, from, to int) []*Draft {
 		}
 		next := 0
 		for j := i + 1; j < len(cuts) && j <= i+8 && next == 0; j++ {
+			if c.budget.work < 0 || c.budget.stopped != nil {
+				break
+			}
 			// Only the arrow form accepts an exposed =>, and only one.
 			// Arrows inside match arms and nested macros belong to child groups.
 			if intact && cuts[j].arrows-start.arrows > 1 {
