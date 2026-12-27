@@ -555,6 +555,13 @@ func positiveConstantCallName(c *graph.Check) string {
 	return ""
 }
 
+func collectionCause(v *graph.Value) (string, string) {
+	if possible, known := graph.EmptyIteration(v); known && !possible {
+		return "collection_literal", "non-empty collection literal is always truthy"
+	}
+	return "collection_literal", "collection literal is truthy even when empty"
+}
+
 func positiveConstantCause(c *graph.Check) (string, string) {
 	if c == nil {
 		return "constant_condition", "constant condition always passes"
@@ -565,7 +572,7 @@ func positiveConstantCause(c *graph.Check) (string, string) {
 		case unawaitedCall(op):
 			return "unawaited_call", "un-awaited coroutine, async result or generator is always truthy"
 		case op.Kind == "collection":
-			return "collection_literal", "non-empty collection literal is always truthy"
+			return collectionCause(op)
 		default:
 			return "always_truthy", "operand is always truthy by construction"
 		}
@@ -583,7 +590,7 @@ func positiveConstantCause(c *graph.Check) (string, string) {
 			case "number":
 				return "number_literal", "non-zero number literal is always truthy"
 			case "collection":
-				return "collection_literal", "non-empty collection literal is always truthy"
+				return collectionCause(c.Operands[0])
 			case "expression":
 				if disjunctionOperator(c.Operands[0].Name) {
 					return "disjunction", "disjunction contains a constant truthy branch"
