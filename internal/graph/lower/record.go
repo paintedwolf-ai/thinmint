@@ -128,7 +128,7 @@ func (w *knowledge) always(at graph.Span, v *graph.Value) bool {
 		return known && is
 	case w.signedNumber(v):
 		return within(v.Args[0])
-	case v.Kind == collectionKind:
+	case v.Kind == collectionKind && convertsTruth(w.rules.ValueFalsy):
 		least, _ := w.size(v)
 		return least > 0
 	case v.Kind == expressionKind && v.Name == symbol(syntax.OpOr):
