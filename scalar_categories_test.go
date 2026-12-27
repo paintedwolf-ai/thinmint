@@ -26,15 +26,18 @@ test("copy", () => { expect(same(2n)).toStrictEqual(same(0x2n)) })
 test("different", () => { expect(same(2n)).toStrictEqual(same(2)) })
 test("aliased", () => { expect(same(a)).toStrictEqual(same(b)) })
 test("imported", () => { expect(same(a)).toStrictEqual(same(2n)) })
+test("direct", () => { expect(2).toBe(2) })
+test("deep", () => { expect(2).toEqual(2n) })
+test("deep alias", () => { const x = 2; calc(x); expect(x).toEqual(2n) })
 test("input", () => { const x = 2; calc(x); expect(x).toStrictEqual(0x2) })
 test("disjoint", () => { const x = 2; calc(x); expect(x).toStrictEqual(2n) })`,
 			}
 			stageFixture(t, nil, files)
-			r := scanCurrent(t, engine.Options{Rules: []string{"T605", "T606", "T614"}, Workers: 1})
-			if r.Run.Tests != 11 || r.Run.Checks != 11 || r.Run.Unresolved != 0 {
+			r := scanCurrent(t, engine.Options{Rules: []string{"T405", "T605", "T606", "T614"}, Workers: 1})
+			if r.Run.Tests != 14 || r.Run.Checks != 14 || r.Run.Unresolved != 0 {
 				t.Fatalf("tests %d checks %d unresolved %d", r.Run.Tests, r.Run.Checks, r.Run.Unresolved)
 			}
-			want := map[string]string{"typed": "T606", "hex": "T606", "copy": "T605", "input": "T614"}
+			want := map[string]string{"direct": "T405", "typed": "T606", "hex": "T606", "copy": "T605", "input": "T614"}
 			for _, g := range r.Groups {
 				if len(g.Findings) != 1 || want[g.Test] != g.Findings[0].Rule.ID {
 					t.Errorf("unexpected oracle finding for %s", g.Test)
@@ -95,7 +98,8 @@ func TestCross(t *testing.T) { a := 1; _ = bump(a); require.Equal(t, 1.0, a) }
 func TestCrossAlias(t *testing.T) { a := 1; b := 1.0; _ = bump(a); require.Equal(t, b, a) }
 func TestMath(t *testing.T) { a := 1; _ = bump(a); if a != 1.0 { t.Fatal() } }
 func TestTyped(t *testing.T) { a := 1; var b float64 = 1; _ = bump(a); require.Equal(t, b, a) }
-func TestAssigned(t *testing.T) { a := 1; var b float64; b = 1; _ = bump(a); require.Equal(t, b, a) }`,
+func TestParen(t *testing.T) { a := 1; var b float64 = ((1)); _ = bump(a); require.Equal(t, b, a) }
+func TestAssigned(t *testing.T) { a := 1; var b float64; b = ((1)); _ = bump(a); require.Equal(t, b, a) }`,
 		"prod.py": "def bump(n): return n+1",
 		"test_input.py": `from prod import bump
 def test_real():
@@ -104,7 +108,7 @@ def test_real():
     assert a == 1.0`,
 	}
 	r := scanTempFiles(t, files, "T614")
-	if r.Run.Tests != 8 || r.Run.Checks != 8 || r.Run.Unresolved != 0 {
+	if r.Run.Tests != 9 || r.Run.Checks != 9 || r.Run.Unresolved != 0 {
 		t.Fatalf("tests %d checks %d unresolved %d", r.Run.Tests, r.Run.Checks, r.Run.Unresolved)
 	}
 	for _, name := range []string{"TestDirect", "TestSameAlias", "TestMath", "test_real"} {
@@ -112,7 +116,7 @@ def test_real():
 			t.Errorf("%s: equal input went unnoticed", name)
 		}
 	}
-	for _, name := range []string{"TestCross", "TestCrossAlias", "TestTyped", "TestAssigned"} {
+	for _, name := range []string{"TestCross", "TestCrossAlias", "TestTyped", "TestParen", "TestAssigned"} {
 		if hasRuleForTest(*r, "T614", name) {
 			t.Errorf("%s: unproven input equivalence", name)
 		}

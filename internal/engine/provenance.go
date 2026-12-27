@@ -98,7 +98,14 @@ func sameLiteral(x, y *graph.Value, typed bool) query.Truth {
 	if category == query.Unknown {
 		return query.Unknown
 	}
-	return truth(a == b && (!typed || category == query.True))
+	if !typed && category == query.False {
+		if x.NumberKind == graph.IntegerNumber && y.NumberKind == graph.RealNumber ||
+			y.NumberKind == graph.IntegerNumber && x.NumberKind == graph.RealNumber {
+			return truth(a == b)
+		}
+		return query.Unknown
+	}
+	return truth(a == b && category == query.True)
 }
 
 func equalInputs(x, y *graph.Operation) query.Truth {
