@@ -118,7 +118,7 @@ func (p *Program) branchOut(f *file, dir string) {
 		}
 		m.above[other] = append(m.above[other], n)
 		below := path.Dir(at)
-		if f.pathOf(n) == "" && !strings.HasSuffix(at, "/"+n.Name()+other.rules.ImportPath.Suffixes[len(other.rules.ImportPath.Suffixes)-1]) {
+		if stated, _ := f.pathOf(n); stated == "" && !strings.HasSuffix(at, "/"+n.Name()+other.rules.ImportPath.Suffixes[len(other.rules.ImportPath.Suffixes)-1]) {
 			below = strings.TrimSuffix(at, path.Ext(at))
 		}
 		p.branchOut(other, below)
@@ -144,17 +144,47 @@ func (f *file) outlines() []syntax.Node {
 }
 
 // pathOf is the file that an annotation gives to a module.
-func (f *file) pathOf(n syntax.Node) string {
+func (f *file) pathOf(n syntax.Node) (string, bool) {
+	var name string
 	for _, a := range n.All(syntax.PartAnnotations) {
-		v := a.One(syntax.PartValue)
-		if !v.Valid() || v.Kind() != syntax.Call || textOf(v.One(syntax.PartCallee)) != f.rules.ImportPath.Stated {
+		if a.Kind() != syntax.Annotation {
+			if f.hasPath(a) {
+				return "", false
+			}
 			continue
 		}
-		if given := v.All(syntax.PartArguments); len(given) == 1 && given[0].One(syntax.PartValue).Kind() == syntax.Literal {
-			return given[0].One(syntax.PartValue).Literal().Value
+		if !f.hasPath(a) {
+			continue
+		}
+		v := a.One(syntax.PartValue)
+		args := v.All(syntax.PartArguments)
+		if len(args) != 1 || name != "" {
+			return "", false
+		}
+		value := args[0].One(syntax.PartValue)
+		if !value.Valid() || value.Kind() != syntax.Literal {
+			return "", false
+		}
+		name = value.Literal().Value
+		if name == "" || path.IsAbs(name) {
+			return "", false
 		}
 	}
-	return ""
+	return name, true
+}
+
+func (f *file) hasPath(a syntax.Node) bool {
+	if a.Kind() != syntax.Annotation {
+		return slices.ContainsFunc(a.Children(), f.hasPath)
+	}
+	v := a.One(syntax.PartValue)
+	if !v.Valid() {
+		return false
+	}
+	if v.Kind() == syntax.Call {
+		v = v.One(syntax.PartCallee)
+	}
+	return v.Valid() && textOf(v) == f.rules.ImportPath.Stated
 }
 
 // fileOfModule is the path of the file that holds a module, or empty.
@@ -162,10 +192,15 @@ func (p *Program) fileOfModule(f *file, n syntax.Node, dir string) string {
 	var names []string
 	for up := n.Parent(); up.Valid(); up = up.Parent() {
 		if up.Kind() == syntax.Class {
+			if dir, ok := f.pathOf(up); !ok || dir != "" {
+				return ""
+			}
 			names = append([]string{up.Name()}, names...)
 		}
 	}
-	if stated := f.pathOf(n); stated != "" {
+	if stated, ok := f.pathOf(n); !ok {
+		return ""
+	} else if stated != "" {
 		if len(names) == 0 {
 			dir = path.Dir(f.path)
 		}

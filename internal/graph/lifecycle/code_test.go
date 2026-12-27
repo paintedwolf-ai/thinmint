@@ -121,6 +121,11 @@ func TestLibraryOwnership(t *testing.T) {
 		{"alias", "#[path=\"other.rs\"] mod util;", "src/other.rs", "", true},
 		{"conditional path", "#[cfg_attr(test,path=\"other.rs\")] mod util;", "src/util.rs", "", false},
 		{"two files", "mod util;", "src/util.rs", "src/util/mod.rs", false},
+		{"alternative owner", "#[cfg(unix)] #[path=\"shared.rs\"] mod a; #[cfg(all(test,not(unix)))] #[path=\"shared.rs\"] mod b;", "src/shared.rs", "", false},
+		{"alternative platforms", "#[cfg(unix)] #[path=\"shared.rs\"] mod a; #[cfg(not(unix))] #[path=\"shared.rs\"] mod b;", "src/shared.rs", "", true},
+		{"conditional metadata", "#[cfg_attr(unix,doc(hidden))] mod util;", "src/util.rs", "", true},
+		{"inline redirect", "#[path=\"elsewhere\"] mod sub { mod util; }", "src/sub/util.rs", "", false},
+		{"two paths", "#[path=\"util.rs\"] #[path=\"other.rs\"] mod util;", "src/util.rs", "", false},
 		{"two declarations", "#[cfg(unix)] mod util; #[cfg(not(unix))] mod util;", "src/util.rs", "", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
