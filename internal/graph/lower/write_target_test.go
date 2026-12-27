@@ -60,3 +60,42 @@ it('recover', () => {
 		}
 	}
 }
+
+func TestUnsupportedWriteTargets(t *testing.T) {
+	for _, surface := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct {
+			statement string
+			open      bool
+		}{
+			{"(x, y) = saved", true},
+			{"(f()) = saved", true},
+			{"(f()) += saved", true},
+			{"return; (x, y) = saved", false},
+			{"x = saved", false},
+		} {
+			t.Run(surface+"/"+tc.statement, func(t *testing.T) {
+				g := branchTest(t, surface, "unit.test."+surface, `import {it,expect} from 'vitest'
+it("write",()=>{
+  let x=0,y=2; const saved=1;
+  `+tc.statement+`;
+  expect(x).toBe(saved)
+})`)
+				if g.Unread() {
+					t.Fatal("lost the declaration while binding a target")
+				}
+				open := false
+				for _, u := range g.Unknowns {
+					if u.Site.Line == 4 && u.Reason != "" && u.Call == nil {
+						open = true
+					}
+				}
+				if open != tc.open {
+					t.Errorf("unexpected target uncertainty %v", g.Unknowns)
+				}
+				if tc.statement == "x = saved" && (len(g.Checks) != 1 || len(g.Checks[0].Operands) != 2 || g.Checks[0].Operands[0] != g.Checks[0].Operands[1]) {
+					t.Error("assignment lost the saved value")
+				}
+			})
+		}
+	}
+}
