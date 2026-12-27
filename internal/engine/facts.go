@@ -32,9 +32,6 @@ func certainFlow(from, to *graph.Value) bool {
 	if to.Origin == nil || !to.Origin.Unknown || to.Kind != "call" {
 		return true
 	}
-	if to.Name == "await" && len(to.Args) == 1 && to.Args[0].Awaited {
-		return true
-	}
 	uses := func(vs []*graph.Value) (n int) {
 		for _, v := range vs {
 			if v == from {

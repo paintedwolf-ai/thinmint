@@ -186,35 +186,41 @@ func TestNonemptyReplay(t *testing.T) {
 	}
 }
 
+func testedOperation(t *testing.T, files map[string]string, testFile, opName string) (*arena, *graph.Test, *graph.Operation) {
+	t.Helper()
+	idx := index.New(nil, nil)
+	for path, src := range files {
+		if err := idx.Add(path, []byte(src)); err != nil {
+			t.Fatalf("index %s: %v", path, err)
+		}
+	}
+	open := idx.Open()
+
+	tests := open.Tests(testFile)
+	if len(tests) != 1 {
+		t.Fatalf("expected 1 test in %s, got %d", testFile, len(tests))
+	}
+	gt := tests[0]
+	a := newArena()
+	a.fileTests = tests
+	a.wrap(gt)
+	var target *graph.Operation
+	for _, op := range gt.Operations {
+		if op.Name == opName {
+			target = op
+			break
+		}
+	}
+	if target == nil || len(target.Results) == 0 {
+		t.Fatalf("operation %q with result not found in %+v", opName, gt.Operations)
+	}
+	return a, gt, target
+}
+
 func TestReplayWithholdsOpaqueReachAndHandlesNegatedTypes(t *testing.T) {
 	replayCase := func(t *testing.T, files map[string]string, testFile, opName string) (answer, bool) {
 		t.Helper()
-		idx := index.New(nil, nil)
-		for path, src := range files {
-			if err := idx.Add(path, []byte(src)); err != nil {
-				t.Fatalf("index %s: %v", path, err)
-			}
-		}
-		open := idx.Open()
-
-		tests := open.Tests(testFile)
-		if len(tests) != 1 {
-			t.Fatalf("expected 1 test in %s, got %d", testFile, len(tests))
-		}
-		gt := tests[0]
-		a := newArena()
-		a.fileTests = tests
-		a.wrap(gt)
-		var target *graph.Operation
-		for _, op := range gt.Operations {
-			if op.Name == opName {
-				target = op
-				break
-			}
-		}
-		if target == nil || len(target.Results) == 0 {
-			t.Fatalf("operation %q with result not found in %+v", opName, gt.Operations)
-		}
+		a, gt, target := testedOperation(t, files, testFile, opName)
 		proof, ok := replayAlternativeForSubject(a, gt, target.Results[0])
 		return proof.first, ok
 	}
@@ -263,12 +269,12 @@ func TestReplayWithholdsOpaqueReachAndHandlesNegatedTypes(t *testing.T) {
 		}
 	})
 
-	t.Run("independent_prior_opaque_use_does_not_withhold", func(t *testing.T) {
+	t.Run("unresolved_await_does_not_prove_fulfillment", func(t *testing.T) {
 		ans, ok := replayCase(t, map[string]string{
 			"case.test.ts": "import { expect, test } from 'vitest';\ntest('t', async () => {\n  const pr = schema.parse(Promise.resolve({ name: 'Bobby' }));\n  expect(pr).toBeInstanceOf(Promise);\n  const result = await pr;\n  expect(typeof result).toBe('object');\n  expect(typeof result.name).toBe('string');\n});\n",
-		}, "case.test.ts", "await")
-		if !ok || ans.Kind != "object" || ans.Raw != `{"name":""}` {
-			t.Fatalf("independent prior opaque check before await must not withhold, got ok=%v ans=%+v", ok, ans)
+		}, "case.test.ts", "schema.parse")
+		if ok {
+			t.Fatalf("unresolved producer admitted %+v", ans)
 		}
 	})
 

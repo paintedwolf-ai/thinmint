@@ -578,7 +578,7 @@ func TestFlowsToDirectValueEdges(t *testing.T) {
 		sumOp := &graph.Operation{Name: "transform", Unknown: true, Summary: &graph.Summary{}}
 		sumRes := &graph.Value{Kind: "call", Name: "transform", Args: []*graph.Value{in}, Deps: []*graph.Value{in, in}, Origin: sumOp}
 
-		// Awaited call: certainFlow is True when Args[0].Awaited is true, Unknown when not awaited.
+		// A call named await remains unresolved even when its argument was awaited.
 		awaitedIn := &graph.Value{Kind: "call", Name: "fetch", Awaited: true}
 		awaitedRes := &graph.Value{Kind: "call", Name: "await", Args: []*graph.Value{awaitedIn}, Origin: &graph.Operation{Name: "await", Unknown: true}}
 		notAwaitedIn := &graph.Value{Kind: "call", Name: "fetch", Awaited: false}
@@ -597,8 +597,8 @@ func TestFlowsToDirectValueEdges(t *testing.T) {
 		if got := a.fact("flows_to", []any{a.wrap(unrelated), a.wrap(sumRes)}); got != query.False {
 			t.Fatalf("summarized return unrelated control: flows_to = %s, want False", got)
 		}
-		if got := a.fact("flows_to", []any{a.wrap(awaitedIn), a.wrap(awaitedRes)}); got != query.True {
-			t.Fatalf("awaited call: flows_to = %s, want True", got)
+		if got := a.fact("flows_to", []any{a.wrap(awaitedIn), a.wrap(awaitedRes)}); got != query.Unknown {
+			t.Fatalf("unresolved await: flows_to = %s, want Unknown", got)
 		}
 		if got := a.fact("flows_to", []any{a.wrap(notAwaitedIn), a.wrap(notAwaitedRes)}); got != query.Unknown {
 			t.Fatalf("non-awaited await control: flows_to = %s, want Unknown", got)
