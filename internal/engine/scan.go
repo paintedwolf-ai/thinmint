@@ -170,9 +170,10 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 	// selection BEFORE applying presentation filters (--severity, --rule,
 	// --explain, --limit) so display filters never suppress gating or fabricate
 	// stale acknowledgements.
-	completeCoverage := o.Base == "" && o.Explain == "" && current.allTestsSelected() &&
-		r.Run.Unresolved == 0 && r.Run.Truncated == 0 && len(current.bad) == 0 && len(r.Run.PossibleTests) == 0 && len(r.Run.UnanalyzedPaths) == 0 && len(r.Run.Errors) == 0
-	r.ApplyAcknowledgements(o.Acknowledgements, o.BaseAcknowledgements, completeCoverage)
+	if len(o.Acknowledgements) != 0 {
+		complete := o.Base == "" && o.Explain == "" && current.completeCoverage(&r.Run)
+		r.ApplyAcknowledgements(o.Acknowledgements, o.BaseAcknowledgements, complete)
+	}
 	r.fullGated = r.GateFindings(o.Base != "")
 	r.fullGatedSet = true
 	r.applyPresentationFilters(o)
