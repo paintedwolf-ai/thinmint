@@ -50,12 +50,24 @@ func (q evaluation) receives(at syntax.Node, b Binding, d *decl, c Constant) (Co
 	return h.shared(c), true
 }
 
-// Kept lists the calls that get what a class writes in a field, or a list in it.
+// Kept lists calls that receive a field or a module constant, or what it holds.
 // It is false if other code may change that, or if it is no value of which the
 // source shows all.
 func (p *Program) Kept(field syntax.Node) (calls []syntax.Node, kept bool, assumed []Assumption) {
 	q := evaluation{p.query()}
 	f, value := q.fileOf(field), field.One(syntax.PartValue)
+	if f != nil && field.Kind() == syntax.Name {
+		d := f.said[field]
+		if d == nil || d.kind != constant || d.home != f.root || !d.value.Valid() {
+			return nil, false, nil
+		}
+		c, ok := q.shown(d.value)
+		if !ok {
+			return nil, false, nil
+		}
+		held, ok := q.receives(field, d.binding(f.rules), d, c)
+		return held.Shared, ok, q.relied.Items()
+	}
 	if f == nil || !value.Valid() {
 		return nil, false, nil
 	}
@@ -77,7 +89,7 @@ func (p *Program) Kept(field syntax.Node) (calls []syntax.Node, kept bool, assum
 func (q evaluation) shown(n syntax.Node) (Constant, bool) {
 	c := Constant{At: n}
 	switch n.Kind() {
-	case syntax.Literal, syntax.Lambda:
+	case syntax.Literal, syntax.Lambda, syntax.Function:
 		return c, true
 	case syntax.Name, syntax.Member:
 		id := q.identity(n)

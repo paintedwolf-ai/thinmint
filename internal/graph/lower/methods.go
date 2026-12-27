@@ -1,0 +1,81 @@
+package lower
+
+import (
+	"slices"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
+)
+
+// methods seeds ordinary member slots without executing a module initializer.
+// A fixed name alone does not establish the current contents of its object.
+func (w *state) methods(object *graph.Value, name syntax.Node) {
+	b := name.Parent()
+	if w.frame == nil || w.rules.MemberKeys != language.Yes || !b.Valid() || b.Kind() != syntax.Binding || !b.Has(syntax.IsConstant) {
+		return
+	}
+	value := b.One(syntax.PartValues)
+	if !value.Valid() || value.Kind() != syntax.Collection || len(b.All(syntax.PartTargets)) != 1 {
+		return
+	}
+	entries := value.All(syntax.PartEntries)
+	methods := map[string]syntax.Node{}
+	for _, entry := range entries {
+		key, fn := entry.One(syntax.PartKey), entry.One(syntax.PartValue)
+		if !key.Valid() || key.Kind() != syntax.Literal || !fn.Valid() || fn.Kind() != syntax.Function {
+			return
+		}
+		lit := key.Literal()
+		if !lit.Complete || lit.Form != "text" || methods[lit.Value].Valid() || !w.independent(fn) {
+			return
+		}
+		methods[lit.Value] = fn
+	}
+	if len(methods) == 0 {
+		return
+	}
+	calls, kept, _ := w.Kept(name)
+	w.cost.Work += len(calls)
+	if !kept || w.overBudget() {
+		return
+	}
+	for _, at := range calls {
+		if functionAround(at) != w.frame.function {
+			return
+		}
+		callee := at.One(syntax.PartCallee)
+		if callee.Valid() && callee.Kind() == syntax.Member && methods[callee.One(syntax.PartName).Name()].Valid() &&
+			w.Identity(callee.One(syntax.PartObject)).Decl == name {
+			continue
+		}
+		e, ok := w.asRow(at)
+		if !ok || len(e.Steps) != 1 || len(e.Gaps) != 0 || !e.Steps[0].Replaces.Object.Valid() ||
+			w.Identity(e.Steps[0].Replaces.Object).Decl != name {
+			return
+		}
+	}
+	for _, entry := range entries {
+		key := entry.One(syntax.PartKey).Literal().Value
+		fn := methods[key]
+		v := w.made(fn, functionKind)
+		w.declared(v, resolve.Identity{Outcome: resolve.Definite, Decl: fn}, nil)
+		w.discover(w.memberSlot(object, key), v)
+	}
+}
+
+// A method can change or expose its receiver, including through a closure.
+func (w *state) independent(n syntax.Node) bool {
+	w.cost.Work++
+	if w.overBudget() || n.Kind() == syntax.Call || n.Kind() == syntax.Opaque || n.Kind() == syntax.Binding ||
+		n.Kind() == syntax.Name && (slices.Contains(w.rules.MemberSelf.Names, n.Name()) || slices.Contains(w.rules.MemberSelf.Base, n.Name())) {
+		return false
+	}
+	for _, child := range n.Children() {
+		if !w.independent(child) {
+			return false
+		}
+	}
+	return true
+}

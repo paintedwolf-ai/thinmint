@@ -349,7 +349,9 @@ func (c call) mayBeReplaced(made []*graph.Operation) {
 	}
 	for _, d := range c.standing.begun {
 		maybe := name != "" && strings.HasSuffix(d.away, "."+name) ||
-			d.module && member != "" && d.at.name.Name == member
+			d.module && member != "" && d.at.name.Name == member ||
+			c.from != nil && c.from.member != "" && d.at != nil && c.from.member == d.at.member &&
+				d.owner != nil && d.owner.Origin != nil && d.owner.Origin.Unknown
 		if !maybe || c.now.env.get(d.at) != d.value {
 			continue
 		}
