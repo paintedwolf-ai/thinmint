@@ -238,7 +238,7 @@ func TestUnpairedAfterBaseFailure(t *testing.T) {
 			tests := revision(2, "")[:1]
 			current := &snapshot{selected: map[string]bool{path: true}, files: map[string]string{path: "new"}}
 			current.lower = func(string) ([]*graph.Test, error) { return tests, nil }
-			old := &snapshot{files: map[string]string{origin: "old"}}
+			old := &snapshot{files: map[string]string{origin: "old"}, tracked: map[string]bool{origin: true}}
 			failed := tc.phase == "discovery"
 			old.failed = func() map[string]error {
 				if failed {

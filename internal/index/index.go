@@ -200,6 +200,16 @@ type Code struct {
 	Why          string            // what kept the file or any declaration in it from being known
 	Discovered   int               // resolved test declarations discovered in this file
 	OpenSites    map[string]string // declaration span -> reason for unsettled discoveries in this file
+
+	registrations []*lifecycle.Test // borrowed from the discovery cache
+}
+
+// SameRegistrations compares settled declarations in byte-identical files
+// of one surface. Provisional subtests still depend on running their parent.
+func (c Code) SameRegistrations(other Code) bool {
+	return c.Known && other.Known && len(c.registrations) > 0 && slices.EqualFunc(c.registrations, other.registrations, func(a, b *lifecycle.Test) bool {
+		return !a.Provisional && !b.Provisional && a.Name == b.Name && a.Declaration.Span() == b.Declaration.Span()
+	})
 }
 
 // LostFileMatch reports a drop in discovery alongside a known file exclusion.
@@ -297,6 +307,9 @@ func (r *Revision) Code(path string, selected bool) Code {
 	is, known := r.scan.TestCode(t.Root())
 	convention, excluded := r.scan.FileConvention(t)
 	code := Code{Convention: convention, Excluded: excluded, Discovered: discovered, OpenSites: openSites, Why: openWhy}
+	if len(t.Losses()) == 0 {
+		code.registrations = tests
+	}
 	// A possible helper file can have no candidate declarations. Discovery
 	// is complete even though calls into it have uncertain production status.
 	if known || discovered > 0 || len(t.Losses()) == 0 {

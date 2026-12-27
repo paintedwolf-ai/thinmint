@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"maps"
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -60,8 +59,9 @@ func (s *snapshot) priorTests(path string, failed map[string]error) ([]*graph.Te
 }
 
 type removedTests struct {
-	keys   map[string]bool
-	hidden map[string]bool
+	keys    map[string]bool
+	hidden  map[string]bool
+	content map[string]bool
 }
 
 func (m *removedTests) possible(surface, key string) bool {
@@ -70,18 +70,34 @@ func (m *removedTests) possible(surface, key string) bool {
 
 // Only a new path without an exact origin needs to consider these candidates.
 func removedDeclarations(old, current *snapshot, left, right map[fileKey]string, failed map[string]error) (*removedTests, error) {
-	out := &removedTests{keys: map[string]bool{}, hidden: map[string]bool{}}
-	for _, path := range slices.Sorted(maps.Keys(old.files)) {
-		if current.tracked[path] {
+	out := &removedTests{keys: map[string]bool{}, hidden: map[string]bool{}, content: map[string]bool{}}
+	// A nonregular source is tracked but has no digest. A readable
+	// source replaced by a link may have moved even if its name remains.
+	var candidates []string
+	for path := range old.tracked {
+		if current.tracked[path] && (current.files[path] != "" || old.files[path] == "") {
 			continue
 		}
 		key := old.fileKey(path)
-		if key.surface == "" || left[key] == path && right[key] != "" {
+		if key.surface == "" {
 			continue
 		}
+		if dest := right[key]; left[key] == path && dest != "" && !current.tracked[path] && old.code[path].SameRegistrations(current.code[dest]) {
+			continue
+		}
+		candidates = append(candidates, path)
+	}
+	slices.Sort(candidates)
+	for _, path := range candidates {
+		key := old.fileKey(path)
 		tests, incomplete, err := old.priorTests(path, failed)
 		if err != nil {
 			return nil, err
+		}
+		// Identical bytes can carry a test across surfaces without proving
+		// that the two adapters describe the same declaration.
+		if key.digest != "" && (len(tests) > 0 || incomplete || len(old.code[path].OpenSites) > 0) {
+			out.content[key.digest] = true
 		}
 		if incomplete {
 			out.hidden[key.surface] = true
