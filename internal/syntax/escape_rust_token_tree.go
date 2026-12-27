@@ -272,28 +272,44 @@ func (c *converter) rustRepeat(from, to int) *Draft {
 // piece as an expression, a pattern or a type. Commas can also be inside a
 // piece, so it tries longer ones.
 func (c *converter) rustPieces(it item, from, to int) []*Draft {
-	cuts := []int{from}
-	for _, k := range it.kids {
-		if kindName(k.node) == "','" {
-			cuts = append(cuts, int(k.node.EndByte()))
+	type cut struct{ at, child, arrows int }
+	cuts := []cut{{at: from}}
+	arrows := 0
+	for i, k := range it.kids {
+		switch kindName(k.node) {
+		case "','":
+			cuts = append(cuts, cut{int(k.node.EndByte()), i + 1, arrows})
+		case "'=>'":
+			arrows++
 		}
 	}
-	cuts = append(cuts, to+1)
+	cuts = append(cuts, cut{to + 1, len(it.kids), arrows})
+	intact := !broken(it.node)
 	var out []*Draft
 	for i := 0; i+1 < len(cuts); {
-		if strings.TrimSpace(string(c.source[cuts[i]:max(cuts[i], cuts[i+1]-1)])) == "" {
+		start := cuts[i]
+		if strings.TrimSpace(string(c.source[start.at:max(start.at, cuts[i+1].at-1)])) == "" {
 			i++
 			continue
 		}
 		next := 0
 		for j := i + 1; j < len(cuts) && j <= i+8 && next == 0; j++ {
-			if x := c.rustPiece(cuts[i], cuts[j]-1); x != nil {
+			// Only the arrow form accepts an exposed =>, and only one.
+			// Arrows inside match arms and nested macros belong to child groups.
+			if intact && cuts[j].arrows-start.arrows > 1 {
+				break
+			}
+			if x := c.rustPiece(start.at, cuts[j].at-1); x != nil {
 				out, next = append(out, x), j
 			}
 		}
 		if next == 0 {
 			next = i + 1
-			out = append(out, c.tokens(it, cuts[i], cuts[next]-1))
+			kids := it.kids
+			if intact {
+				kids = kids[start.child:cuts[next].child]
+			}
+			out = append(out, c.tokens(kids, start.at, cuts[next].at-1))
 		}
 		i = next
 	}
@@ -369,7 +385,7 @@ func (c *converter) rustArrow(from, to int) *Draft {
 
 // tokens keeps the names and literals of text that did not parse. Such a node is
 // not complete.
-func (c *converter) tokens(it item, from, to int) *Draft {
+func (c *converter) tokens(kids []kid, from, to int) *Draft {
 	var held []*Draft
 	keep := func(root *node) {
 		for n, inside := root, true; n != nil; n = n.after(root, inside) {
@@ -388,7 +404,7 @@ func (c *converter) tokens(it item, from, to int) *Draft {
 		reason = overWork
 	}
 	d := &Draft{Kind: Opaque, Attrs: map[Attr]string{AttrReason: reason}}
-	for _, k := range it.kids {
+	for _, k := range kids {
 		start, end := k.node.ByteRange()
 		if int(start) < from || int(end) > to {
 			continue
