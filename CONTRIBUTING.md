@@ -36,4 +36,6 @@ Run the same uncached check CI runs against your base branch:
 THINMINT_BUDGET_ENFORCE=1 THINMINT_BUDGET_BASE=origin/main go test -count=1 -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'
 ```
 
-Use an explicit exception cap in `test/invariants/maintainability-budgets.yaml` only when splitting would harm clarity, and state the `cap`, `owner`, and architectural `reason` in the exception entry.
+Split oversized code by responsibility. CI compares the policy against the base revision and rejects higher warning thresholds, raised or removed hard limits, and new or increased exception caps.
+
+Each existing exception needs a cap, an owner and an architectural reason. Remove the exception when its target disappears or fits within the ordinary hard limit.
