@@ -29,7 +29,7 @@ func completenessRegistry() Registry {
 		},
 		Facts: map[string][]string{
 			"weak": {"Check"}, "used": {"Value"}, "unknown_reaches": {"Unknown", "Value"},
-			"unknown_extent": {"Unknown", "UnknownExtent"}, "testing_handle": {"Value"},
+			"unknown_extent": {"Unknown", "UnknownExtent"}, "unknown_hides_check": {"Unknown"},
 			"looks_at": {"Check", "Value"}, "same": {"Value", "Value"},
 		},
 		Witnesses: map[string][]string{"source_span": {"Value", "Check", "Path", "Region", "CasePair"}},
@@ -185,7 +185,7 @@ func TestFailedObligationsStayUnknown(t *testing.T) {
 	handle := completenessNode("handle", map[string]any{"reach": []*Node{completenessNode("t", nil)}})
 	fact := func(name string, args []any) Truth {
 		id := args[0].(*Node).ID
-		if name == "weak" && id == "weak" || name == "testing_handle" || name == "unknown_extent" && (id == "gap" && args[1] == "construct" || id == "handle" && args[1] == "call") {
+		if name == "weak" && id == "weak" || name == "unknown_extent" && (id == "gap" && args[1] == "construct" || id == "handle" && args[1] == "call") {
 			return True
 		}
 		return False

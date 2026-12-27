@@ -1078,8 +1078,8 @@ func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
 		}
 		seenDesc[meta.Description] = name
 	}
-	if reg.FactDocs["testing_handle"].UnknownWhen != "never" {
-		t.Errorf("two-valued testing_handle must report unknown_when='never', got %q", reg.FactDocs["testing_handle"].UnknownWhen)
+	if reg.FactDocs["unknown_hides_check"].UnknownWhen != "never" {
+		t.Errorf("two-valued unknown_hides_check must report unknown_when='never', got %q", reg.FactDocs["unknown_hides_check"].UnknownWhen)
 	}
 	byEntity := reg.Reference(nil)
 	byQ := reg.ReferenceByQuestion(nil)

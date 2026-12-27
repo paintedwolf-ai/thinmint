@@ -83,6 +83,7 @@ func Registry() query.Registry {
 	// Flow and unknown primitives.
 	add(FactClassPrimitive, "flows_to input_to", "Value", "Value")
 	add(FactClassPrimitive, "unknown_extent", "Unknown", "UnknownExtent")
+	add(FactClassPrimitive, "unknown_hides_check", "Unknown")
 	add(FactClassPrimitive, "unknown_reaches", "Unknown", "Value")
 
 	// Test / declaration facts.
@@ -105,7 +106,7 @@ func Registry() query.Registry {
 
 	// Value & Slice facts.
 	add(FactClassPrimitive, "true_literal size collection null_literal", "Value")
-	add(FactClassPrimitive, "error_result literal killed text empty_value truthy_object possibly_empty_iterable boolean number testing_handle", "Value")
+	add(FactClassPrimitive, "error_result literal killed text empty_value truthy_object possibly_empty_iterable boolean number", "Value")
 	add(FactClassPrimitive, "quantifier_kind", "Value", "QuantifierKind")
 
 	// Operation, Summary, Output, Effect, Path, Loop facts.
@@ -208,7 +209,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("boolean", qValue, "Value has statically established boolean type.", "the type is unknown or a numeric declaration also permits booleans")
 	doc("number", qValue, "Value has statically established numeric type.", "the value's type is not established")
 	doc("production_value", qValue, "Value comes from the code under test: a call gave it or a module holds it, also if the test computed with it.", "a call that the value comes from is not resolved, or no source shows what a name stands for")
-	doc("testing_handle", qValue, "Value is a resolved framework testing handle parameter (such as *testing.T).", "never")
 	doc("collection", qValue, "Value is a lowered collection, array, or map literal expression.", "the value is marked unknown")
 	doc("null_literal", qValue, "Value is a null/nil/None/undefined literal.", "the value is marked unknown")
 	doc("size", qValue, "Value is the length or size projection of a collection or string.", "size projection receiver or standard binding cannot be established")
@@ -234,6 +234,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	// What is not known
 	doc("observations_complete", qUnknown, "Every downstream use of the operation's result is modeled with no unresolved helper receiving it.", "an unresolved helper receives the operation's result or declaration has construct-wide unknowns")
 	doc("unknown_extent", qUnknown, "Unknown entity affects the named scope extent (call, variable, construct, declaration).", "never")
+	doc("unknown_hides_check", qUnknown, "An unresolved call or binding can hide a check through a callback or a value it reaches.", "never")
 	doc("unknown_reaches", qUnknown, "Unknown entity reaches the given value directly or through value flow.", "unknown has construct or declaration extent, or target value flow is incomplete")
 
 	// What alternative answers pass

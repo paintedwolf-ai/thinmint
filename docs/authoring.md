@@ -25,7 +25,7 @@ An unknown can hide a check that would refute a claim. The engine marks operatio
 
 - `about: result` when the selected `Value` is all that matters. Unknown when an unknown reaches it.
 - `about: check` when the selected `Check` is all that matters. Unknown when an unknown reaches one of its operands or hides a construct or the declaration.
-- `about: checks` when the claim covers every check in the test. Unknown when an unknown reaches any value under test or hides a construct or the declaration. A call given only the testing handle does not count.
+- `about: checks` when the claim covers every check in the test. Unknown when an unknown reaches any value under test, can invoke a callback with unseen checks or arguments, or hides a construct or the declaration. A call given only the testing handle does not count.
 
 Such a call can still contain a check, so a rule that says a test checks nothing at runtime also needs `fact: [calls_resolved, test]`. It is unknown while any call is unresolved, including a call inside production code, or while a construct or declaration can hide one. It is never false.
 
