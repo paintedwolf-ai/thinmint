@@ -19,14 +19,21 @@ const (
 	functionKind   = "function"
 )
 
+// The destination belongs only to the outer access in a compound read.
+type evaluation struct {
+	*walker
+	target *writeLocation
+}
+
 // value is what a node gives where a value is needed. If it gives none, what
 // stands there is unknown.
 func (w *walker) value(n syntax.Node) *graph.Value {
-	return w.valueAt(n, nil)
+	return evaluation{walker: w}.valueAt(n)
 }
 
-func (w *walker) valueAt(n syntax.Node, target *writeLocation) *graph.Value {
-	v := w.evalAt(n, target)
+func (e evaluation) valueAt(n syntax.Node) *graph.Value {
+	w := e.walker
+	v := e.evalAt(n)
 	if v == nil && n.Valid() && w.now.live() {
 		v = w.made(n, "id")
 		v.Unknown = true
@@ -48,10 +55,11 @@ func (w *walker) run(n syntax.Node) *graph.Value {
 
 // eval evaluates a node and returns its value, or nil if it has none.
 func (w *walker) eval(n syntax.Node) *graph.Value {
-	return w.evalAt(n, nil)
+	return evaluation{walker: w}.evalAt(n)
 }
 
-func (w *walker) evalAt(n syntax.Node, target *writeLocation) *graph.Value {
+func (e evaluation) evalAt(n syntax.Node) *graph.Value {
+	w := e.walker
 	if !n.Valid() || w.exhausted() {
 		return nil
 	}
@@ -69,9 +77,9 @@ func (w *walker) evalAt(n syntax.Node, target *writeLocation) *graph.Value {
 	}
 	var v *graph.Value
 	if skipsSome(n) {
-		v = operators{w}.optionalChain(n, func() *graph.Value { return w.node(n, target) })
+		v = operators{w}.optionalChain(n, func() *graph.Value { return e.node(n) })
 	} else {
-		v = w.node(n, target)
+		v = e.node(n)
 	}
 	if k := n.Kind(); v != nil && (k == syntax.Call || k == syntax.Member) && !w.about[v].from.Valid() {
 		known := w.about[v]
@@ -102,12 +110,13 @@ func unreadIn(n syntax.Node) []syntax.Node {
 }
 
 // node has one function for each kind.
-func (w *walker) node(n syntax.Node, target *writeLocation) *graph.Value {
+func (e evaluation) node(n syntax.Node) *graph.Value {
+	w := e.walker
 	switch n.Kind() {
 	case syntax.Member:
-		return w.fromModule(n, w.member(n, target))
+		return w.fromModule(n, e.member(n))
 	case syntax.Index:
-		return w.index(n, target)
+		return e.index(n)
 	case syntax.Block:
 		return w.blockItems(n)
 	case syntax.Binding:
@@ -579,7 +588,8 @@ func (w *walker) pair(e, key syntax.Node, value *graph.Value, inMap bool) *graph
 	return v
 }
 
-func (w *walker) member(n syntax.Node, target *writeLocation) *graph.Value {
+func (e evaluation) member(n syntax.Node) *graph.Value {
+	w := e.walker
 	object := n.One(syntax.PartObject)
 	if !object.Valid() {
 		return w.made(n, "id")
@@ -589,8 +599,8 @@ func (w *walker) member(n syntax.Node, target *writeLocation) *graph.Value {
 		return nil
 	}
 	operators{w}.skipsNull(n, o)
-	if target != nil {
-		target.object = w.pointee(o)
+	if e.target != nil {
+		e.target.object = w.pointee(o)
 	}
 	if v, ok := w.recorded(n, o); ok {
 		return v
@@ -729,7 +739,8 @@ func (w *walker) possibleMembers(v, object *graph.Value, name string) {
 	}
 }
 
-func (w *walker) index(n syntax.Node, target *writeLocation) *graph.Value {
+func (e evaluation) index(n syntax.Node) *graph.Value {
+	w := e.walker
 	object := w.value(n.One(syntax.PartObject))
 	if object == nil {
 		return nil
@@ -738,8 +749,8 @@ func (w *walker) index(n syntax.Node, target *writeLocation) *graph.Value {
 	given := object
 	object = w.pointee(object)
 	keys := w.all(n.All(syntax.PartKeys))
-	if target != nil {
-		target.object, target.keys = object, keys
+	if e.target != nil {
+		e.target.object, e.target.keys = object, keys
 	}
 	var held *graph.Value
 	name, ok := w.keyName(keys)

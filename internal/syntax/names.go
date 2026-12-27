@@ -153,6 +153,7 @@ const (
 	IsConst        Flag = "const"
 	IsConstant     Flag = "constant"
 	IsDelegated    Flag = "delegated"
+	IsTypedOrder   Flag = "typed_order"
 	IsDeclares     Flag = "declares"
 	IsBreakable    Flag = "breakable"
 	IsMustMatch    Flag = "must_match"

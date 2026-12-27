@@ -111,12 +111,17 @@ type writeLocation struct {
 
 func (w binder) compound(n, target syntax.Node) *graph.Value {
 	op := n.Ops()[0]
+	source := n.All(syntax.PartValues)[0]
+	if n.Has(syntax.IsTypedOrder) && w.orderMatters(target, source) {
+		w.test.HasWrites = true
+		return w.unread(n, "the order of a compound assignment depends on operand types")
+	}
 	var at writeLocation
-	before := w.valueAt(target, &at)
+	before := evaluation{walker: w.walker, target: &at}.valueAt(target)
 	if before == nil {
 		return nil
 	}
-	right := func() *graph.Value { return w.value(n.All(syntax.PartValues)[0]) }
+	right := func() *graph.Value { return w.value(source) }
 	var after *graph.Value
 	switch op {
 	case syntax.OpAnd, syntax.OpOr, syntax.OpCoalesce:
@@ -152,6 +157,33 @@ func (w binder) compound(n, target syntax.Node) *graph.Value {
 		return before
 	}
 	return after
+}
+
+// Calls can change bindings beyond the ones their syntax names. An inert
+// right operand can move ahead of a read unless that read can change it.
+func (w binder) orderMatters(target, source syntax.Node) bool {
+	if source.Kind() == syntax.Literal && len(unreadIn(source)) == 0 {
+		return false
+	}
+	if source.Kind() == syntax.Name && stableLocation(target) {
+		return false
+	}
+	if target.Kind() != syntax.Name || contents(source).mayCheck {
+		return true
+	}
+	id := w.Identity(target).Binding
+	touch := w.Touches(source)
+	return id == (resolve.Binding{}) || !touch.Complete || slices.Contains(touch.Writes, id)
+}
+
+func stableLocation(n syntax.Node) bool {
+	switch n.Kind() {
+	case syntax.Member, syntax.Index:
+		return stableLocation(n.One(syntax.PartObject)) && !slices.ContainsFunc(n.All(syntax.PartKeys), func(k syntax.Node) bool { return !stableLocation(k) })
+	case syntax.Name, syntax.Literal:
+		return true
+	}
+	return false
 }
 
 func (w binder) remove(t syntax.Node) {
