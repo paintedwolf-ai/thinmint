@@ -196,9 +196,9 @@ func IterationEntries(n syntax.Node, entries []syntax.Node, identity func(syntax
 	return ordered, true, true
 }
 
-// CompleteItems excludes implicit slots. Only dense sequences have their
+// Iteration reports a typed sequence and whether all items are present. Only dense sequences have their
 // keys consumed when the constant is built.
-func (c Constant) CompleteItems(identity func(syntax.Node) Identity, constant func(syntax.Node) (Constant, bool)) bool {
+func (c Constant) Iteration(identity func(syntax.Node) Identity, constant func(syntax.Node) (Constant, bool)) (sequence, complete bool) {
 	sequence, fits := sequenceShape(c.At, len(c.Items), identity, constant)
-	return fits && (!sequence || len(c.Keys) == 0)
+	return sequence, fits && (!sequence || len(c.Keys) == 0)
 }

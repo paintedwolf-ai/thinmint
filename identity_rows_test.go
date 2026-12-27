@@ -524,6 +524,44 @@ func TestSubtestSequenceRows(t *testing.T) {
 		}
 	}
 
+	t.Run("intervening write", func(t *testing.T) {
+		docs := files("cfg.Rows{0:{},"+one+"}", true)
+		docs["rows_test.go"] = strings.Replace(docs["rows_test.go"], "for _, tc", "cases[1].Title = \"changed\"\n	for _, tc", 1)
+		r := newIdentityRepo(t, docs).scan(engine.Options{})
+		if len(r.Run.Errors) != 0 || r.Run.Checks != 1 || len(r.Groups) != 1 || !r.Groups[0].Incomplete || len(r.GateFindings(false)) != 0 {
+			t.Fatalf("modified table: checks=%d groups=%+v errors=%v", r.Run.Checks, r.Groups, r.Run.Errors)
+		}
+	})
+
+	for _, target := range []string{"i, tc", "i"} {
+		t.Run("observed position "+target, func(t *testing.T) {
+			input := func(table string) map[string]string {
+				docs := files("[2]"+row+table, true)
+				s := strings.Replace(docs["rows_test.go"], "_, tc :=", target+" :=", 1)
+				if target == "i" {
+					s = strings.Replace(s, "tc.Title", "cases[i].Title", 1)
+				}
+				docs["rows_test.go"] = strings.Replace(s, "assert.True", "_ = i; assert.True", 1)
+				return docs
+			}
+			repo := newIdentityRepo(t, input(dense))
+			prior := findingIDs(repo.scan(engine.Options{}), "GCONST")
+			if len(prior) != 2 || prior[0] == prior[1] {
+				t.Fatalf("initial rows %v", prior)
+			}
+			acks := acknowledge(prior)
+			repo.replace(input("{0:{}," + one + "}"))
+			if r := repo.scan(engine.Options{Acknowledgements: acks}); len(r.Acknowledged) != 2 {
+				t.Fatalf("unchanged positions acknowledged %v", r.Acknowledged)
+			}
+			repo.replace(input("{" + one + ",{}}"))
+			r := repo.scan(engine.Options{Acknowledgements: acks})
+			if left := findingIDs(r, "GCONST"); len(r.Acknowledged) != 0 || len(left) != 2 {
+				t.Fatalf("moved inputs acknowledged %v, visible %v", r.Acknowledged, left)
+			}
+		})
+	}
+
 	t.Run("positions and acknowledgements", func(t *testing.T) {
 		const typ = "[2]" + row
 		repo := newIdentityRepo(t, files(typ+dense, true))
@@ -533,6 +571,9 @@ func TestSubtestSequenceRows(t *testing.T) {
 		}
 		for _, written := range []string{"{1:" + one + ",0:{}}", "{0:{}," + one + "}", "{{},1:" + one + "}"} {
 			repo.replace(files(typ+written, true))
+			if now := findingIDs(repo.scan(engine.Options{}), "GCONST"); !slices.Equal(prior, now) {
+				t.Fatalf("%s changed positions from %v to %v", written, prior, now)
+			}
 			if changed := repo.scan(engine.Options{Base: "HEAD"}); len(changed.Groups) != 0 || len(changed.Run.Errors) != 0 {
 				t.Fatalf("reordered entries changed rows: %+v", changed.Groups)
 			}

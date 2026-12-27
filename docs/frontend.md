@@ -1826,7 +1826,10 @@ simulated, so its content is unknown once any test or hook can change it.
 Each readable row counts as a separate test. Its name includes the row index,
 starting at zero. This applies to annotations and to loops that register
 subtests. When a subtest itself starts other tests, thinmint keeps its own
-rows together.
+rows together. For a dense typed sequence, an explicit index and the
+same implicit position identify the same literal row. A loop that binds
+the index includes its position in that identity. Map keys remain part
+of the row even when the loop discards the key.
 
 The limit is 256 rows per declaration, including combinations of sources.
 If a table exceeds the limit or a source cannot be read, thinmint counts

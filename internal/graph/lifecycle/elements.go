@@ -10,42 +10,53 @@ import (
 
 // elements lists the items of a list that is written out, through a variable
 // that nothing else changes, or a call whose row says that it makes one.
-func (e *reader) elements(n syntax.Node) ([]syntax.Node, bool) {
+// For a dense typed sequence it also returns the literal owning the slots.
+func (e *reader) elements(n syntax.Node) (items []syntax.Node, table syntax.Node, ok bool) {
 	switch n.Kind() {
 	case syntax.Collection:
 		entries := n.All(syntax.PartEntries)
 		if len(entries) == 0 || len(entries) > maxRows {
-			return nil, false
+			return nil, table, false
 		}
-		entries, _, complete := resolve.IterationEntries(n, entries, e.entryIdentity, e.Constant)
+		entries, sequence, complete := resolve.IterationEntries(n, entries, e.entryIdentity, e.Constant)
 		if !complete {
-			return nil, false
+			return nil, table, false
 		}
-		items := make([]syntax.Node, len(entries))
+		items = make([]syntax.Node, len(entries))
 		for i, x := range entries {
 			if x.Kind() != syntax.Entry || x.Attr(syntax.AttrSpread) != "" {
-				return nil, false
+				return nil, table, false
 			}
 			items[i] = x.One(syntax.PartValue)
 		}
-		return items, true
+		if sequence {
+			table = n
+		}
+		return items, table, true
 	case syntax.Call:
-		return e.packed(n, "value")
+		items, ok = e.packed(n, "value")
+		return items, table, ok
 	}
 	c, ok := e.Constant(n)
 	switch {
 	case !ok:
 		return e.variable(n)
 	case c.Literal.Form != "":
-		return []syntax.Node{n}, true // one value where a list may stand
-	case slices.ContainsFunc(c.Shared, e.mayChange) || len(c.Items) == 0 || len(c.Items) > maxRows || !c.CompleteItems(e.entryIdentity, e.Constant):
-		return nil, false
+		return []syntax.Node{n}, table, true // one value where a list may stand
+	case slices.ContainsFunc(c.Shared, e.mayChange) || len(c.Items) == 0 || len(c.Items) > maxRows:
+		return nil, table, false
 	}
-	var out []syntax.Node
+	sequence, complete := c.Iteration(e.entryIdentity, e.Constant)
+	if !complete {
+		return nil, table, false
+	}
+	if sequence {
+		table = c.At
+	}
 	for _, item := range c.Items {
-		out = append(out, item.At)
+		items = append(items, item.At)
 	}
-	return out, true
+	return items, table, true
 }
 
 func (e *reader) entryIdentity(at syntax.Node) resolve.Identity {
@@ -78,13 +89,13 @@ func (e *reader) mayChange(call syntax.Node) bool {
 // variable reads a list whose elements are not all constant themselves. The
 // source must say that the variable keeps its value, and nothing else may touch
 // the list in the file that declares it or in this one.
-func (e *reader) variable(n syntax.Node) ([]syntax.Node, bool) {
+func (e *reader) variable(n syntax.Node) ([]syntax.Node, syntax.Node, bool) {
 	if n.Kind() != syntax.Name && n.Kind() != syntax.Member {
-		return nil, false
+		return nil, syntax.Node{}, false
 	}
 	id := e.Identity(n)
 	if id.Outcome != resolve.Definite {
-		return nil, false
+		return nil, syntax.Node{}, false
 	}
 	decl := id.Decl
 	if p := decl.Parent(); decl.Kind() != syntax.Field && p.Valid() {
@@ -92,10 +103,10 @@ func (e *reader) variable(n syntax.Node) ([]syntax.Node, bool) {
 	}
 	value := valueOf(decl)
 	if !value.Valid() || value.Kind() != syntax.Collection || !decl.Has(syntax.IsConst) && !decl.Has(syntax.IsConstant) {
-		return nil, false
+		return nil, syntax.Node{}, false
 	}
 	if e.touches(n.Tree().Root(), n, id.Decl) || id.Decl.Tree() != n.Tree() && e.touches(id.Decl.Tree().Root(), n, id.Decl) {
-		return nil, false
+		return nil, syntax.Node{}, false
 	}
 	return e.elements(value)
 }
@@ -133,7 +144,8 @@ func (e *reader) unpack(n syntax.Node, targets []syntax.Node) ([]syntax.Node, bo
 	switch n.Kind() {
 	case syntax.Collection:
 		if form := n.Attr(syntax.AttrForm); form != "map" && form != "record" {
-			return e.elements(n)
+			items, _, ok := e.elements(n)
+			return items, ok
 		}
 		return []syntax.Node{n}, !slices.ContainsFunc(n.All(syntax.PartEntries), func(entry syntax.Node) bool {
 			key := entry.One(syntax.PartKey)
