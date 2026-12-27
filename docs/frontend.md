@@ -1808,9 +1808,14 @@ status can fail the test), `settles` (a returned promise that rejects fails it)
 or `unknown` (the framework judges the value but the row cannot say how).
 Rows on one test that disagree give `unknown` too.
 From it nothing definite follows, neither that nothing is checked nor that a
-returned value passes. A callback such as `done(reason)` is a `provided` value whose call has the
-effect `failure` when its operand is present. With any value but `ignored`, a
-test without a written check can still fail.
+returned value passes. With any value but `ignored`, a test without a written
+check can still fail.
+
+A runner can supply a completion callback through a parameter. For example,
+[Jest](https://jestjs.io/docs/asynchronous) distinguishes calling it with an
+error from calling it with no arguments. The built-in rows identify the
+provided value but do not settle the test from that call. The parameter name
+alone cannot establish which convention applies.
 
 Where a call only prepares an async body (`call.async: deferred`), the body of an
 async test runs only if something waits for it. If no row on the test or around it
