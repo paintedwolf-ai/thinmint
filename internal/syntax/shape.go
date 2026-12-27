@@ -52,7 +52,7 @@ var shapes = parseShapes(map[Kind][2]string{
 
 	Call:          {"callee type_arguments* arguments*:argument block", "form=plain|construct|element|macro optional closed forwards"},
 	Argument:      {"value! pattern:pattern test", "label=text spread=list|map"},
-	Lambda:        {"name:name captures*:entry parameters*:parameter result body!", "value=last|explicit returns=self|enclosing others=copy|reference own_self" + modifiers},
+	Lambda:        {"name:name captures*:entry parameters*:parameter result body!", "value=last|explicit returns=self|enclosing others=copy|reference own_self parameters_only" + modifiers},
 	Member:        {"object name!", "static optional closed callable"},
 	Index:         {"object! keys*!", "optional closed"},
 	Name:          {"", "callable text=text space=value|type|macro|instance|global|keyword"},

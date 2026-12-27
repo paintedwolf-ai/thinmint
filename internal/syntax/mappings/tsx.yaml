@@ -648,14 +648,14 @@ kinds:
     cases:
       - when: [{of: {field: body}, kind: [statement_block]}]
         is: lambda
-        set: {returns: self, value: explicit, async: {has: {child: ["'async'"]}}}
+        set: {returns: self, parameters_only: true, value: explicit, async: {has: {child: ["'async'"]}}}
         parts:
           parameters: {any: [{every: {field: parameter}, is: parameter, parts: {target: {item: true}}}, {field: parameters}]}
           result: {field: return_type}
           body: {field: body}
         ignores: {type_parameters: they only name types}
       - is: lambda
-        set: {returns: self, value: last, async: {has: {child: ["'async'"]}}}
+        set: {returns: self, parameters_only: true, value: last, async: {has: {child: ["'async'"]}}}
         parts:
           parameters: {any: [{every: {field: parameter}, is: parameter, parts: {target: {item: true}}}, {field: parameters}]}
           result: {field: return_type}
