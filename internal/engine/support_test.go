@@ -287,28 +287,34 @@ rules:
 	if err != nil {
 		t.Fatal(err)
 	}
-	const table = `framework: shield
-surfaces: [rs]
-bind: [{import: shielding}]
-names:
-  protect: {effect: protects, subject: {argument: 0}}
-`
-	path := filepath.Join(t.TempDir(), "shield.yaml")
-	if err := os.WriteFile(path, []byte(table), 0600); err != nil {
-		t.Fatal(err)
+	extend := func(dir, name, rows string) *frameworks.Set {
+		t.Helper()
+		src := fmt.Sprintf("framework: %s\nsurfaces: [rs]\nbind: [{import: %s}]\nnames:\n%s\n", name, name, rows)
+		if err := os.WriteFile(filepath.Join(dir, name+".yaml"), []byte(src), 0600); err != nil {
+			t.Fatal(err)
+		}
+		set, err := frameworks.Extended(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return set
 	}
-	set, err := frameworks.Extended(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	surfaces := []string{"rs"}
-	for _, rules := range []*frameworks.Set{frameworks.Builtin(), set} {
-		facts, reasons := factEligibility(surfaces, rules)
+	check := func(set *frameworks.Set, want bool) {
+		t.Helper()
+		surfaces := []string{"rs"}
+		facts, reasons := factEligibility(surfaces, set)
 		got, why := plan.RuleSurfaceSupport("Intercept", surfaces, facts, reasons)
-		if slices.Contains(got, "rs") != (rules == set) || (why["rs"] == "") != (rules == set) {
-			t.Errorf("custom handler %t: supported %v, excluded %v", rules == set, got, why)
+		if slices.Contains(got, "rs") != want || (why["rs"] == "") != want {
+			t.Errorf("want eligible %t: supported %v, excluded %v", want, got, why)
 		}
 	}
+	check(frameworks.Builtin(), false)
+	dir := t.TempDir()
+	extend(dir, "ordinary", "  raises: {effect: check, subject: {argument: 0}, use: must_fail}")
+	check(extend(dir, "separate", "  absent: {effect: check, kind: truthy, subject: {argument: 0}, negates: next}"), false)
+	check(extend(t.TempDir(), "negative", "  rejects: {effect: check, subject: {argument: 0}, use: must_fail, negates: next}"), true)
+	set := extend(t.TempDir(), "shielding", "  protect: {effect: protects, subject: {argument: 0}}")
+	check(set, true)
 	rep, err := TestRuleExamples(plan, Options{Frameworks: set})
 	if err != nil {
 		t.Fatal(err)

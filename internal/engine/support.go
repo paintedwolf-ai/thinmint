@@ -93,12 +93,18 @@ func factEligibility(surfaces []string, set *frameworks.Set) (map[string][]strin
 				if syntax.HasKind(s, syntax.Try) || syntax.HasKind(s, syntax.Resource) || syntax.HasKind(s, syntax.Defer) {
 					return true
 				}
-				// A negated throw matcher can catch an unrelated failure.
-				var expects, negates bool
-				return hasRow(s, func(r *frameworks.CheckRow, _ *frameworks.Table) bool {
-					expects = expects || r.Use == "must_fail"
-					negates = negates || r.Negates != ""
-					return r.Effect == "protects" || expects && negates
+				// Only a step can negate a later matcher, and only through a chain.
+				// Eligibility allows potential links. Examples must prove an actual chain.
+				var linked, negates bool
+				return hasRow(s, func(r *frameworks.CheckRow, t *frameworks.Table) bool {
+					if r.Effect == "protects" || r.Use == "must_fail" && r.Negates != "" {
+						return true
+					}
+					if r.Use == "must_fail" {
+						linked = linked || slices.ContainsFunc(t.Bind, func(b frameworks.Binding) bool { return b.Chain != "" })
+					}
+					negates = negates || r.Effect == "step" && r.Negates != ""
+					return linked && negates
 				})
 			},
 		},

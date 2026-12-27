@@ -53,7 +53,7 @@ parse losses, resolver answers, evaluation and output.
 | T621 Checks depend on a nonempty iteration | yes | yes | yes | yes | yes | yes |
 | T622 Conditional bypass | yes | no: its examples do not show it | yes | yes | no: its examples do not show it | no: its examples do not show it |
 | T623 A result can bypass its own equality check | yes | yes | yes | yes | yes | yes |
-| T624 Caught failure | no: no modeled check throws an exception | yes | yes | no: its examples do not show it | yes | yes |
+| T624 Caught failure | no: no modeled check throws an exception | yes | yes | no: no modeled interception of a throw outside an expected failure | yes | yes |
 | T625 Universal predicates accept an empty input | yes | no: no modeled all quantifier; no modeled any quantifier | yes | no: no modeled all quantifier; no modeled any quantifier | no: no modeled all quantifier; no modeled any quantifier | no: no modeled all quantifier; no modeled any quantifier |
 | T626 Any failure satisfies the expectation | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
 | T651 Expected result loses independence | yes | yes | yes | yes | yes | yes |
