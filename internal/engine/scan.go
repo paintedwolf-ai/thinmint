@@ -257,6 +257,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 						if err != nil {
 							return
 						}
+						uncertainBase = moved.content[h.digest]
 					}
 				}
 				var incomplete bool

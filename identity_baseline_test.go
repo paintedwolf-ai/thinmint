@@ -357,24 +357,47 @@ func TestDeletedSourceWithMissingKeys(t *testing.T) {
 	}
 }
 
+func (repo *identityRepo) checkOrigin(path, change string) {
+	t := repo.t
+	t.Helper()
+	r := repo.scan(engine.Options{Base: "HEAD", Paths: []string{path}})
+	var want []string
+	if change == "added" {
+		want = []string{"GCONST"}
+	}
+	if len(r.Groups) != 1 || r.Groups[0].Change != change || !slices.Equal(gatedRules(r), want) {
+		t.Errorf("%s: expected %s, got %v, gates %v", path, change, r.Groups, gatedRules(r))
+	}
+}
+
 func TestMoveUsesTheDeclaredSurface(t *testing.T) {
 	const body = "import { it, expect } from 'vitest';\nit('reads', () => { expect(true).toStrictEqual(true); });\n"
-	for _, tc := range []struct{ from, to, change string }{
-		{"js", "mjs", "moved"},
-		{"ts", "mts", "moved"},
-		{"ts", "tsx", "added"},
-		{"js", "ts", "added"},
+	files := func(suffixes ...string) map[string]string {
+		m := map[string]string{}
+		for _, suffix := range suffixes {
+			m["source."+suffix] = body
+		}
+		return m
+	}
+	for _, tc := range []struct {
+		name          string
+		before, after map[string]string
+		to, change    string
+	}{
+		{"alias", files("js"), files("mjs"), "mjs", "moved"},
+		{"different grammar", files("ts"), files("tsx"), "tsx", "ambiguous"},
+		{"different surface", files("js"), files("ts"), "ts", "ambiguous"},
+		{"retained", files("ts"), files("ts", "tsx"), "tsx", "added"},
+		{"claimed alias", files("ts"), files("mts", "tsx"), "mts", "moved"},
+		{"extra copy", files("ts"), files("mts", "tsx"), "tsx", "added"},
+		{"duplicate origins", files("ts", "mts"), files("tsx"), "tsx", "ambiguous"},
+		{"different bytes", files("ts"), map[string]string{"source.tsx": strings.Replace(body, "reads", "writes", 1)}, "tsx", "added"},
 	} {
-		repo := newIdentityRepo(t, map[string]string{"a.test." + tc.from: body})
-		repo.replace(map[string]string{"b.test." + tc.to: body})
-		r := repo.scan(engine.Options{Base: "HEAD"})
-		var want []string
-		if tc.change == "added" {
-			want = []string{"GCONST"}
-		}
-		if len(r.Groups) != 1 || r.Groups[0].Change != tc.change || !slices.Equal(gatedRules(r), want) {
-			t.Errorf("%s to %s: groups %v, gates %v", tc.from, tc.to, r.Groups, gatedRules(r))
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newIdentityRepo(t, tc.before)
+			repo.replace(tc.after)
+			repo.checkOrigin("source."+tc.to, tc.change)
+		})
 	}
 }
 
@@ -392,5 +415,81 @@ func TestDeletedPossibleTestDoesNotMaskAddition(t *testing.T) {
 		if !slices.Equal(gatedRules(r), []string{"GCONST"}) {
 			t.Errorf("direct %t: unrelated addition lost its gate", direct)
 		}
+	}
+}
+
+func TestNonregularMoveOrigins(t *testing.T) {
+	const keep = "def test_keep(): pass\n"
+	const weak = "def test_weak(): assert True\n"
+	for _, tc := range []struct {
+		name          string
+		wasLink, link bool
+		change        string
+	}{
+		{"deleted link", true, false, "ambiguous"},
+		{"retained link", true, true, "added"},
+		{"regular became link", false, true, "ambiguous"},
+		{"regular moved", false, false, "moved"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newIdentityRepo(t, map[string]string{"test_keep.py": keep, "test_old.py": weak})
+			link := func() {
+				if err := os.Symlink("test_keep.py", "test_old.py"); err != nil {
+					t.Fatal(err)
+				}
+				runGit(t, repo.dir, "add", "test_old.py")
+			}
+			if tc.wasLink {
+				if err := os.Remove("test_old.py"); err != nil {
+					t.Fatal(err)
+				}
+				link()
+				runGit(t, repo.dir, "commit", "-qm", "link")
+			}
+			repo.replace(map[string]string{"test_keep.py": keep, "test_new.py": weak})
+			if tc.link {
+				link()
+			}
+			repo.checkOrigin("test_new.py", tc.change)
+		})
+	}
+}
+
+func TestMoveRequiresRegistration(t *testing.T) {
+	const body = "import { run, other } from './runner';\nimport { expect } from 'vitest';\nrun('reads', () => { expect(true).toStrictEqual(true); });\nother('reads', () => { expect(false).toStrictEqual(false); });\n"
+	const test = "export { it as run } from 'vitest';\n"
+	const ordinary = "export function run(name: string, fn: () => void) {}\n"
+	const helper = "export function other(name: string, fn: () => void) {}\n"
+	const swapped = "export { it as other } from 'vitest';\n"
+	for _, tc := range []struct {
+		before     string
+		registered int
+		change     string
+	}{
+		{ordinary + helper, 0, "added"},
+		{test + helper, 1, "ambiguous"},
+	} {
+		repo := newIdentityRepo(t, map[string]string{"old.ts": body, "runner.ts": tc.before})
+		before := repo.scan(engine.Options{})
+		if before.Run.Tests != tc.registered || len(before.Run.PossibleTests) > 0 {
+			t.Fatalf("unexpected registrations: %d, %v", before.Run.Tests, before.Run.PossibleTests)
+		}
+		repo.replace(map[string]string{"new.tsx": body, "runner.ts": test + helper})
+		repo.checkOrigin("new.tsx", tc.change)
+	}
+
+	// Same name and registration count, but a different occurrence survived.
+	repo := newIdentityRepo(t, map[string]string{"old.ts": body, "runner.ts": test + helper})
+	repo.replace(map[string]string{"same.ts": body, "runner.ts": ordinary + swapped, "copy.tsx": body})
+	repo.checkOrigin("copy.tsx", "ambiguous")
+
+	for _, tc := range []struct{ dest, change string }{
+		{"helper.py", "ambiguous"},
+		{"test_moved.py", "added"},
+	} {
+		const original = "def test_number(): assert True\n"
+		repo := newIdentityRepo(t, map[string]string{"test_old.py": original})
+		repo.replace(map[string]string{tc.dest: original, "test_copy.py": original + "# copy\n"})
+		repo.checkOrigin("test_copy.py", tc.change)
 	}
 }
