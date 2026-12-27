@@ -160,3 +160,26 @@ func TestSharedStorageRequiresIndependentAnswers(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestSharedStorageKeepsListsLocal(t *testing.T) {
+	t.Parallel()
+	base, next := new(Program), new(Program)
+	defer next.ShareAnswers(base)()
+	for _, members := range [][]string{{"x"}, make([]string, 0, 1)} {
+		old := final{id: Identity{Members: members}}
+		base.answers.Store("name", base.answers.stored("name", old))
+		if got := readFinal(next.answers.stored("name", final{})); got.id.Members != nil {
+			t.Fatal("inherited a member list from the base")
+		}
+		now := final{id: Identity{Members: make([]string, len(members), 1)}}
+		copy(now.id.Members, members)
+		got := readFinal(next.answers.stored("name", now))
+		if !reflect.DeepEqual(got, now) {
+			t.Fatalf("stored %+v, want %+v", got, now)
+		}
+		members[:1][0] = "changed"
+		if got.id.Members[:1][0] == "changed" {
+			t.Fatal("shared mutable member storage")
+		}
+	}
+}
