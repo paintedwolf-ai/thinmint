@@ -13,6 +13,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
 // Request records what a scan was asked to report, after defaults. Paths are
@@ -74,7 +75,7 @@ func sortedSet(items []string) []string {
 
 // recordSelection says what was asked for and which of it was not analyzed. A
 // changed file that may hold tests counts as named, since the scan is about it.
-func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) {
+func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) error {
 	run.Request = &Request{Paths: sortedSet(o.Paths), Severity: o.Severity, Rules: sortedSet(o.Rules), Explain: o.Explain, Direct: o.Direct}
 	run.UnanalyzedPaths = append([]Unanalyzed{}, s.named.unanalyzed...)
 	run.SelectionNotices.WithoutTests = s.named.empty
@@ -120,7 +121,11 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) {
 			run.Warnings = append(run.Warnings, run.SelectionNotices.Exclusion)
 		}
 	}
-	for _, u := range s.mayHoldTests(old) {
+	possible, err := s.mayHoldTests(old)
+	if err != nil {
+		return err
+	}
+	for _, u := range possible {
 		switch {
 		case seen[u.Path]:
 		case old != nil || s.named.coverage[u.Path] != nil:
@@ -140,6 +145,7 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) {
 		}
 		run.Warnings = append(run.Warnings, fmt.Sprintf("%d files may hold tests that were not recognized: %s", n, strings.Join(first, "; ")))
 	}
+	return nil
 }
 
 // selection matches tracked files against the named paths and counts what each
@@ -288,8 +294,8 @@ func (s *selection) settle(root checkout, parsed func(string) bool) error {
 // for a file that is not a test file and for a tracked directory without any.
 func (s *selection) reason(root checkout, name string) (string, error) {
 	c := s.coverage[name]
-	if s.otherFile(root, name) {
-		return "", nil
+	if other, err := s.otherFile(root, name); other || err != nil {
+		return "", err
 	}
 	if excluded(name) {
 		return "in an excluded directory", nil
@@ -333,48 +339,52 @@ func (s *selection) reason(root checkout, name string) (string, error) {
 
 // otherFile reports a file that holds no source, or whose content is not test
 // code. Its state cannot hide a test.
-func (s *selection) otherFile(root checkout, name string) bool {
+func (s *selection) otherFile(root checkout, name string) (bool, error) {
 	if _, waits := language.WaitingFor(name); waits {
-		return false
+		return false, nil
 	}
 	info, err := os.Lstat(root.file(name))
 	switch {
 	case err != nil:
-		return strings.HasPrefix(s.modes[name], "100") && !s.mayHoldTests(root, name)
+		if !strings.HasPrefix(s.modes[name], "100") {
+			return false, nil
+		}
 	case info.Mode()&os.ModeSymlink != 0:
 		target, err := filepath.EvalSymlinks(root.file(name))
 		if err != nil {
-			return false
+			return false, nil
 		}
 		info, err = os.Stat(target)
-		return err == nil && info.Mode().IsRegular() && !input(filepath.ToSlash(target), s.set)
+		return err == nil && info.Mode().IsRegular() && !input(filepath.ToSlash(target), s.set), nil
+	case !info.Mode().IsRegular() || (!excluded(name) && s.coverage[name].tracked != 0):
+		return !info.IsDir() && !input(name, s.set), nil
 	}
-	return info.Mode().IsRegular() && (excluded(name) || s.coverage[name].tracked == 0) && !s.mayHoldTests(root, name) || !info.IsDir() && !input(name, s.set)
+	possible, err := mayHoldTestsInBlob(root, name, s.oids[name])
+	return !possible, err
 }
 
-// mayHoldTests reads one file on its own. A file that is gone from the work tree
-// is read from the index.
-func (s *selection) mayHoldTests(root checkout, name string) bool {
-	return mayHoldTestsInBlob(root, name, s.oids[name])
-}
-
-func mayHoldTestsInBlob(root checkout, name, oid string) bool {
+// A missing working file can still be read from the index. Ordinary read
+// errors leave tests possible. A resource refusal stops the scan.
+func mayHoldTestsInBlob(root checkout, name, oid string) (bool, error) {
 	if _, source := language.ForPath(name); !source {
-		return false
+		return false, nil
 	}
 	data, err := root.workingFile(name)
 	if errors.Is(err, errMissing) && oid != "" {
 		data, err = blob(oid)
 	}
 	if err != nil {
-		return true
+		return true, nil
 	}
 	x := index.New(map[string]bool{name: true}, nil)
-	if x.Add(name, data) != nil {
-		return true
+	if err := x.Add(name, data); err != nil {
+		if errors.Is(err, syntax.ErrArrayLimit) {
+			return false, err
+		}
+		return true, nil
 	}
 	code := x.Open().Code(name, true)
-	return code.Tests || !code.Known
+	return code.Tests || !code.Known, nil
 }
 
 // untrackedTests returns the first file under a directory that may hold tests and
@@ -389,7 +399,12 @@ func (s *selection) untrackedTests(root checkout, dir string) (string, error) {
 		return "", err
 	}
 	for file := range strings.SplitSeq(list, "\x00") {
-		if file != "" && !excluded(file) && s.mayHoldTests(root, file) {
+		if file == "" || excluded(file) {
+			continue
+		}
+		if possible, err := mayHoldTestsInBlob(root, file, s.oids[file]); err != nil {
+			return "", err
+		} else if possible {
 			return file, nil
 		}
 	}

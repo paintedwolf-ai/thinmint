@@ -24,7 +24,12 @@ Each Git listing is limited to 250,000 entries, 32 MiB total and 64 KiB per
 entry, including metadata and NUL terminators. These limits apply before
 filtering paths, including untracked listings and comparisons with earlier
 commits. Exceeding a limit stops the scan with exit 2 and no report.
-These are input limits, not a bound on total memory.
+For each file the scanner also limits the arrays for copied grammar nodes,
+field IDs and children plus final syntax records, edges and attributes to
+128 MiB in total, including retries inside the file. Exceeding this limit
+stops the scan with exit 2 and no report, even for a dependency or a file
+in the base revision. Native parsing, conversion
+scratch and retained trees can consume additional memory across files.
 
 A proven blocker takes precedence over an incomplete gate and exits `1`.
 Otherwise the gate exits `2` when an eligible rule cannot finish a required
