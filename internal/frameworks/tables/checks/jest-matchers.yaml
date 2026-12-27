@@ -47,13 +47,13 @@ names:
   - {takes: {types: [pattern]}, effect: check, kind: pattern, operands: [{expected: 0}], use: must_fail, syntax: regex, view: message}
   # A snapshot that differs is reported, and the test goes on.
   toMatchSnapshot:
-  - {takes: {count: [0]}, effect: check, kind: snapshot, failure: record}
-  - {takes: {types: [text]}, effect: check, kind: snapshot, operands: [{message: 0}], failure: record}
+  - {takes: {count: [0]}, effect: check, kind: snapshot, negated: unsupported, failure: record}
+  - {takes: {types: [text]}, effect: check, kind: snapshot, negated: unsupported, operands: [{message: 0}], failure: record}
   toMatchInlineSnapshot:
-  - {takes: {count: [0]}, effect: check, kind: snapshot, failure: record}
-  - {takes: {types: [text]}, effect: check, kind: snapshot, operands: [{expected: 0}], failure: record}
-  toThrowErrorMatchingSnapshot: {effect: check, kind: snapshot, operands: [{message: 0}], use: must_fail, view: message, failure: record}
-  toThrowErrorMatchingInlineSnapshot: {effect: check, kind: snapshot, operands: [{expected: 0}], use: must_fail, view: message, failure: record}
+  - {takes: {count: [0]}, effect: check, kind: snapshot, negated: unsupported, failure: record}
+  - {takes: {types: [text]}, effect: check, kind: snapshot, negated: unsupported, operands: [{expected: 0}], failure: record}
+  toThrowErrorMatchingSnapshot: {effect: check, kind: snapshot, negated: unsupported, operands: [{message: 0}], use: must_fail, view: message, failure: record}
+  toThrowErrorMatchingInlineSnapshot: {effect: check, kind: snapshot, negated: unsupported, operands: [{expected: 0}], use: must_fail, view: message, failure: record}
   toHaveBeenCalled: {effect: check, kind: interaction}
   toHaveBeenCalledTimes: {effect: check, kind: interaction, operands: [{count: 0}]}
   toHaveBeenCalledWith: {effect: check, kind: interaction, operands: [{matcher: {rest: 0}, group: jest}, {arguments: {rest: 0}}], compares: [deep, ignores_absent]}

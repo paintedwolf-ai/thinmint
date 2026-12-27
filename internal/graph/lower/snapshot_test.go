@@ -37,21 +37,32 @@ func TestExpectedFailureSnapshot(t *testing.T) {
 	}
 }
 
-func TestNegatedFailureSnapshot(t *testing.T) {
+func TestUnsupportedSnapshotNegation(t *testing.T) {
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		for _, runner := range []string{"vitest", "@jest/globals"} {
-			src := "import { test, expect } from '" + runner + "';" +
-				"test('case', () => { expect(() => { throw new Error('failure') }).not.toThrowErrorMatchingSnapshot() })"
-			g := branchTest(t, ext, "entry.test."+ext, src)
-			open := false
-			for _, path := range g.Paths {
-				open = open || path.Unknown
-				if g.IsPathSuccessful(path) {
-					t.Errorf("%s %s unknown snapshot treated as a pass", ext, runner)
+			for _, tc := range []struct {
+				check string
+				idle  int
+			}{
+				{"expect(1).not.toMatchSnapshot()", 0},
+				{"expect(() => { expect(1).toBe(1) }).not.toThrowErrorMatchingSnapshot()", 1},
+				{"expect(() => { throw new Error('failure') }).not.toThrowErrorMatchingInlineSnapshot('message')", 0},
+			} {
+				src := "import { test, expect } from '" + runner + "'; test('case', () => { " + tc.check + " })"
+				g := branchTest(t, ext, "entry.test."+ext, src)
+				if !g.Incomplete() || len(g.Checks) != tc.idle || len(g.Paths) == 0 {
+					t.Errorf("%s %s checks %v gaps %v", ext, src, g.Checks, g.Unknowns)
 				}
-			}
-			if !open {
-				t.Errorf("%s %s no uncertain outcome", ext, runner)
+				for _, c := range g.Checks {
+					if !g.IsIdle(c) {
+						t.Errorf("%s %s reached the rejected callback", ext, src)
+					}
+				}
+				for _, path := range g.Paths {
+					if !path.Unknown || g.IsPathSuccessful(path) {
+						t.Errorf("%s %s definite outcome for unsupported negation", ext, src)
+					}
+				}
 			}
 		}
 	}
