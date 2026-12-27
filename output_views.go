@@ -162,11 +162,11 @@ func writeSARIF(w io.Writer, r *engine.Report, gated map[string]bool, gateEnable
 	for _, warning := range r.Run.Warnings {
 		warn(warning)
 	}
-	failure := incomplete(&r.Run, gateEnabled)
-	if failure != nil {
-		notices = append(notices, properties{"level": "error", "message": message(failure.Error())})
+	failure := incompleteReason(&r.Run, gateEnabled)
+	if failure != "" {
+		notices = append(notices, properties{"level": "error", "message": message(failure)})
 	}
-	invocation := properties{"executionSuccessful": failure == nil, "toolExecutionNotifications": notices}
+	invocation := properties{"executionSuccessful": failure == "", "toolExecutionNotifications": notices}
 	run := properties{"tool": properties{"driver": driver}, "invocations": []properties{invocation}, "results": results, "properties": properties{"analysis": r.Run}}
 	return json.NewEncoder(w).Encode(properties{"version": "2.1.0", "runs": []properties{run}})
 }
@@ -254,17 +254,17 @@ func mdFinding(f engine.Finding, incomplete bool) (rule, evidence, advice string
 func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedList []engine.Finding, gateEnabled bool) error {
 	fmt.Fprintf(w, "## thinmint summary\n\n")
 	if gateEnabled {
-		if len(gated) > 0 {
+		blocked := len(gated) > 0
+		label := "Gate"
+		if blocked {
 			fmt.Fprintf(w, "Gate: **failed** (%d blocking finding(s))\n\n", len(gated))
-		} else if n := len(r.Run.Errors); n > 0 {
-			fmt.Fprintf(w, "Gate: **incomplete** (thinmint failed in %d file(s))\n\n", n)
-		} else if n := len(r.Run.UnanalyzedPaths); n > 0 {
-			fmt.Fprintf(w, "Gate: **incomplete** (%d path(s) not analyzed)\n\n", n)
-		} else if r.Run.GateCut {
-			fmt.Fprintf(w, "Gate: **incomplete** (a gating rule could not finish)\n\n")
-		} else if r.Run.Tests == 0 {
+			label = "Analysis"
+		}
+		if reason := incompleteReason(&r.Run, gateEnabled); reason != "" {
+			fmt.Fprintf(w, "%s: **incomplete** (%s)\n\n", label, mdEscape(reason))
+		} else if !blocked && r.Run.Tests == 0 {
 			fmt.Fprintf(w, "Gate: **no supported tests selected**\n\n")
-		} else {
+		} else if !blocked {
 			passed := "Gate: **passed** (only rules with `gate: true` can block)"
 			if cut := r.Run.NotInFull(); cut != "" {
 				passed += "; " + cut

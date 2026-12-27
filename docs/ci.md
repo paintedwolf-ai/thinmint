@@ -32,6 +32,7 @@ in the base revision. Native parsing, conversion
 scratch and retained trees can consume additional memory across files.
 
 A proven blocker takes precedence over an incomplete gate and exits `1`.
+The Markdown summary then reports both the failure and the incomplete analysis.
 Otherwise the gate exits `2` when an eligible rule cannot finish a required
 evaluation. This can happen if the rule exceeds its evaluation budget,
 fails to reproduce a proof or omits matches beyond the first 32. It also
@@ -61,7 +62,10 @@ the list.
 
 A finding in an incomplete declaration remains advisory. This does not
 exempt complete declarations in the same file. Display filters such as
-`--limit` do not affect which findings block.
+`--limit` do not affect which findings block. Markdown lists all blockers.
+JSON and SARIF keep the requested display filters and list hidden blocker
+IDs and locations on standard error. A SARIF upload alone therefore omits
+those locations. Keep the job log or omit display filters when uploading.
 
 ### Streams and Git History
 
