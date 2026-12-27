@@ -208,6 +208,47 @@ rules:
     witness_type: "text"
     witness_value: ""
     files:
+      Cargo.toml: |
+        [package]
+        name = "labels"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "text.rs"
+      text.rs: |
+        fn tag(x: &str) -> &'static str { "red!" }
+        #[test]
+        fn excl() {
+            assert!(!tag("a").contains("bad"));
+        }
+  - name: rs_control
+    surface: rs
+    expect: clear
+    files:
+      Cargo.toml: |
+        [package]
+        name = "labels"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "text.rs"
+      text.rs: |
+        fn tag(x: &str) -> &'static str { "red!" }
+        #[test]
+        fn content() {
+            assert!(tag("a").contains("red"));
+        }
+  - name: rs_held_unknown
+    surface: rs
+    expect: unknown
+    files:
+      Cargo.toml: |
+        [package]
+        name = "labels"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "text.rs"
       text.rs: |
         fn tag(x: &str) -> &'static str { "red!" }
         #[test]
@@ -215,15 +256,22 @@ rules:
             let out = tag("a");
             assert!(!out.contains("bad"));
         }
-  - name: rs_control
+  - name: rs_held_checked_unknown
     surface: rs
-    expect: clear
+    expect: unknown
     files:
+      Cargo.toml: |
+        [package]
+        name = "labels"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "text.rs"
       text.rs: |
         fn tag(x: &str) -> &'static str { "red!" }
         #[test]
         fn content() {
             let out = tag("a");
             assert!(!out.contains("bad"));
-            assert!(out.contains("a"));
+            assert!(out.contains("red"));
         }
