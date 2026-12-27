@@ -10,10 +10,11 @@ import (
 
 // asking is one bare name at one place.
 type asking struct {
-	file *file
-	name string
-	at   syntax.Node
-	role role
+	file    *file
+	name    string
+	at      syntax.Node
+	role    role
+	pattern bool
 }
 
 // climb is a lookup on its way from the place outwards.
@@ -224,6 +225,10 @@ func (c *climb) visible(s syntax.Node, part syntax.Part) sight {
 		if s.Kind() == syntax.Class && part != "" && !d.header {
 			continue
 		}
+		// A pattern can test an existing constant but cannot declare one.
+		if c.pattern && d.compares {
+			continue
+		}
 		if _, constant := c.compared(c.file, d); constant {
 			continue
 		}
@@ -271,7 +276,7 @@ func (q *naming) compared(f *file, d *decl) (Identity, bool) {
 	if !d.compares || f.rules.PatternName != language.Constant || q == nil {
 		return Identity{}, false
 	}
-	id, ok := q.lookup(asking{file: f, name: d.name, at: d.from, role: valueSpace})
+	id, ok := q.lookup(asking{file: f, name: d.name, at: d.from, role: valueSpace, pattern: true})
 	switch {
 	case !ok:
 		return Identity{}, false
@@ -325,7 +330,7 @@ var hoisted = map[declKind]language.Choice{
 // before reports whether a declaration has its effect where a name is used.
 // Where a function owns its locals, a name has one meaning in all of it.
 func (f *file) before(d *decl, use, s syntax.Node) bool {
-	if d.macro {
+	if d.macro || d.from.Kind() == syntax.Branch && d.from.Has(syntax.IsBindsAfter) {
 		return d.from.Span().End <= use.Span().Start
 	}
 	if d.header || f.rules.ScopeLocals == language.Function && f.rules.NameCalls != language.Yes ||
