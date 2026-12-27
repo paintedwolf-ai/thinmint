@@ -218,19 +218,22 @@ func (l *Lowerer) production(fn syntax.Node) bool {
 }
 
 // runtimeAssertion separates checks of the test from guards that can throw
-// in a library. A source shared between targets proves neither role.
+// in a library. Even a definite library member can have an unsettled test role.
 func (l *Lowerer) runtimeAssertion(fn syntax.Node) verdict {
 	is, known := l.TestCode(fn)
 	if known && !is {
 		return yes
 	}
-	if !known && l.LibraryMember(fn) == resolve.PossibleLibrary {
-		return perhaps
+	if !known {
+		switch l.LibraryMember(fn) {
+		case resolve.PossibleLibrary, resolve.DefiniteLibrary:
+			return perhaps
+		}
 	}
 	return no
 }
 
-const sharedAssertion = "an assertion in a module that may also belong to a library"
+const sharedAssertion = "an assertion that may be a library guard or a test check"
 
 // stableName identifies a function when the lines around it move: by what it is
 // in, its name, how many parameters it takes, and which of several like it.
