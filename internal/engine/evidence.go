@@ -330,7 +330,7 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 					if len(step.Args) == 2 && step.Args[1] == "constant" && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck {
 						f.Witness = positiveConstantWitness(subjectCheck)
 					}
-				case "always_truthy":
+				case "truth_by_construction":
 					if len(step.Args) == 1 && len(subjectCheck.Operands) >= 1 && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck.Operands[0] {
 						f.Witness = positiveConstantWitness(subjectCheck)
 					}
@@ -533,7 +533,7 @@ func (f *Finding) addSite(s graph.Span) {
 }
 
 func unawaitedCall(v *graph.Value) bool {
-	return !v.Awaited && (v.Kind == "pending" || v.Kind == "call" && v.Origin != nil)
+	return !v.Awaited && v.Truth == graph.PendingTruth
 }
 
 func positiveConstantWitness(c *graph.Check) *Witness {
@@ -566,11 +566,11 @@ func positiveConstantCause(c *graph.Check) (string, string) {
 	if c == nil {
 		return "constant_condition", "constant condition always passes"
 	}
-	if c.Kind == "truthy" && len(c.Operands) >= 1 && c.Operands[0] != nil && c.Operands[0].AlwaysTruthy {
+	if c.Kind == "truthy" && len(c.Operands) >= 1 && c.Operands[0] != nil && c.Operands[0].TruthByConstruction() {
 		op := c.Operands[0]
 		switch {
 		case unawaitedCall(op):
-			return "unawaited_call", "un-awaited coroutine, async result or generator is always truthy"
+			return "unawaited_call", "the pending handle is truthy regardless of its result"
 		case op.Kind == "collection":
 			return collectionCause(op)
 		default:

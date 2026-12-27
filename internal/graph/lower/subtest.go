@@ -132,7 +132,7 @@ func (c call) part(row *frameworks.LifecycleRow, fn *closure) {
 
 func (c call) handle(row *frameworks.LifecycleRow) *graph.Value {
 	v := c.made(c.at, "id")
-	v.AlwaysTruthy = c.objectAlwaysTruthy()
+	v.Truth = truthWhen(c.objectAlwaysTruthy(), graph.ConstructedTruth)
 	v.TestingHandle = c.Handle(c.test.Lang, row.Provides)
 	c.about[v] = about{instance: resolve.Provided(row.Provides)}
 	return v

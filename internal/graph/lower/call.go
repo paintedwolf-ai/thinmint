@@ -45,7 +45,7 @@ func (w *walker) call(n syntax.Node) *graph.Value {
 	defer func() { callGapFollowed(w, n, live) }()
 	if self := w.frame.self; self != nil && namesBase(w.rules, n) {
 		v := w.derived(n, "id", self)
-		v.Unknown, v.AlwaysTruthy = true, convertsTruth(w.rules.ValueFalsy)
+		v.Unknown, v.Truth = true, truthWhen(convertsTruth(w.rules.ValueFalsy), graph.CurrentTruth)
 		w.about[v] = about{above: self}
 		return v
 	}
@@ -495,7 +495,11 @@ func (c call) postpone(fn *closure, s *summary) *graph.Value {
 	} else {
 		v = c.start(op)
 	}
-	v.AlwaysTruthy = convertsTruth(c.rules.ValueFalsy)
+	reason := graph.PendingTruth
+	if s.generates {
+		reason = graph.ConstructedTruth
+	}
+	v.Truth = truthWhen(convertsTruth(c.rules.ValueFalsy), reason)
 	fn.called = true
 	p := &postponed{fn: fn, op: op, at: c.at, test: c.test}
 	c.postponed = append(c.postponed, p)
@@ -535,7 +539,11 @@ func (w *walker) await(n syntax.Node) *graph.Value {
 
 func (c call) construct(class syntax.Node) *graph.Value {
 	v := c.operation()
-	v.AlwaysTruthy = c.objectAlwaysTruthy()
+	reason := graph.CurrentTruth
+	if c.at.Attr(syntax.AttrForm) == "construct" {
+		reason = graph.ConstructedTruth
+	}
+	v.Truth = truthWhen(c.objectAlwaysTruthy(), reason)
 	id := resolve.Identity{Outcome: resolve.Definite, Decl: class}
 	c.about[v] = about{instance: &id, failure: &failure{types: []resolve.Identity{id}}}
 	made := c.Named(id, c.rules.Construct.Constructor)

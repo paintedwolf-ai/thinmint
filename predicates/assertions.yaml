@@ -52,7 +52,7 @@ predicates:
     - fact: [direct_operands, c]
     - fact: [matching_literals, c]
 # check.positive_constant(c): Check passes unconditionally from its operand
-# structure (always_true constant, always-truthy subject, empty text affix,
+# structure (always_true constant, truth by construction, empty text affix,
 # or boolean constant matching polarity). Returns Unknown when an operand is
 # unknown or check is an unmodeled condition.
 - name: check.positive_constant
@@ -64,7 +64,7 @@ predicates:
       - fact: [check_variant, c, always_true]
     - all:
       - fact: [check_operator, c, truthy]
-      - fact: [always_truthy, c.subject]
+      - fact: [truth_by_construction, c.subject]
     - all:
       - any:
         - fact: [check_operator, c, prefix]

@@ -22,9 +22,9 @@ func TestConditionConversions(t *testing.T) {
 					t.Fatalf("%s checks = %+v", subject, g.Checks)
 				}
 				check := g.Checks[0]
-				positive := check.Kind == "constant" || check.Operands[0].AlwaysTruthy
+				positive := check.Kind == "constant" || check.Operands[0].AlwaysTruthy()
 				if positive != (tc.converts && subject != "0") {
-					t.Errorf("%s: kind %s, always truthy %t", subject, check.Kind, check.Operands[0].AlwaysTruthy)
+					t.Errorf("%s: kind %s, always truthy %t", subject, check.Kind, check.Operands[0].AlwaysTruthy())
 				}
 			}
 		})

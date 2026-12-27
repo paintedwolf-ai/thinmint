@@ -181,7 +181,7 @@ def test_py_false_literal():
 		if len(gt.Checks) != 1 || gt.Checks[0].Kind != "truthy" || len(gt.Checks[0].Operands) != 1 {
 			t.Fatalf("%q: unexpected checks %+v", name, gt.Checks)
 		}
-		if gt.Checks[0].Operands[0].AlwaysTruthy {
+		if gt.Checks[0].Operands[0].AlwaysTruthy() {
 			t.Errorf("%q: operand unexpectedly marked AlwaysTruthy", name)
 		}
 	}
@@ -189,7 +189,7 @@ def test_py_false_literal():
 	if pyRef == nil || len(pyRef.Checks) != 1 || pyRef.Checks[0].Kind != "truthy" || len(pyRef.Checks[0].Operands) != 1 {
 		t.Fatalf("test_py_callable_ref: unexpected graph test %+v", pyRef)
 	}
-	if !pyRef.Checks[0].Operands[0].AlwaysTruthy {
+	if !pyRef.Checks[0].Operands[0].AlwaysTruthy() {
 		t.Errorf("test_py_callable_ref: expected callable reference to be AlwaysTruthy")
 	}
 
