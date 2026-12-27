@@ -12,7 +12,7 @@ import (
 // runs around it, or supplies its inputs or rows.
 // Of the places listed for one input, the first that is present is used.
 type LifecycleRow struct {
-	Registers string   `doc:"registers" oneof:"test suite section hook provider rows factory skip"`
+	Registers string   `doc:"registers" oneof:"test suite section hook provider rows factory skip none"`
 	By        string   `doc:"by" oneof:"annotation call convention base"`
 	Title     []Source `doc:"title"` // each one present is a name
 	Body      []Source `doc:"body"`
@@ -169,6 +169,7 @@ func (r *LifecycleRow) receiver() Receiver              { return r.Receiver }
 func (r *LifecycleRow) validate(n *docload.Node) error {
 	unasked := r.Registers == "provider" && r.When == "before"
 	for _, f := range []fault{
+		{r.Registers == "none" && (r.By != "annotation" || len(n.Object) != 2), "registers: none requires only by: annotation"},
 		{r.Registers == "" && r.Modifies == nil && r.Through == "" && r.Instance == "" && r.Asks == nil && r.Marks == nil, "a lifecycle row registers, modifies, provides or asks for something"},
 		{(r.By == "convention") != (r.Convention != nil), "by: convention needs a convention, and nothing else takes one"},
 		{r.Registers == "hook" && r.When == "" || r.When != "" && r.Registers != "hook" && !unasked, "a hook needs when, and only a provider that runs unasked has when: before"},
