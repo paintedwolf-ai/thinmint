@@ -128,8 +128,8 @@ func TestSeededCommandFlagAssignmentAndUndocumentedSpecFlag(t *testing.T) {
 
 	baseSpec := map[string][]cli.FlagSpec{
 		"scan": {
-			{Name: "changed", Kind: "string", Usage: "compare with a Git revision"},
-			{Name: "format", Kind: "string", Default: "text", Usage: "text, json or sarif"},
+			{Name: "changed", Usage: "compare with a Git revision"},
+			{Name: "format", Usage: "text, json or sarif"},
 		},
 		"version": nil,
 	}
@@ -147,10 +147,10 @@ func TestSeededCommandFlagAssignmentAndUndocumentedSpecFlag(t *testing.T) {
 	// global union of flags across commands still matches main.go.
 	wrongCmdSpec := map[string][]cli.FlagSpec{
 		"scan": {
-			{Name: "changed", Kind: "string", Usage: "compare with a Git revision"},
+			{Name: "changed", Usage: "compare with a Git revision"},
 		},
 		"version": {
-			{Name: "format", Kind: "string", Default: "text", Usage: "text, json or sarif"},
+			{Name: "format", Usage: "text, json or sarif"},
 		},
 	}
 	if errs := cliinterface.CheckCommandFlagParity(wrongCmdSpec, baseHelp); len(errs) == 0 {
@@ -161,9 +161,9 @@ func TestSeededCommandFlagAssignmentAndUndocumentedSpecFlag(t *testing.T) {
 	// yet undocumented (empty usage description, even with a default value).
 	undocSpec := map[string][]cli.FlagSpec{
 		"scan": {
-			{Name: "changed", Kind: "string", Usage: "compare with a Git revision"},
-			{Name: "format", Kind: "string", Default: "text", Usage: "text, json or sarif"},
-			{Name: "secret", Kind: "string", Default: "1", Usage: ""},
+			{Name: "changed", Usage: "compare with a Git revision"},
+			{Name: "format", Usage: "text, json or sarif"},
+			{Name: "secret", Usage: ""},
 		},
 		"version": nil,
 	}
@@ -188,8 +188,8 @@ func TestSeededIndependentDocCLIParity(t *testing.T) {
 
 	baseSpec := map[string][]cli.FlagSpec{
 		"scan": {
-			{Name: "changed", Kind: "string", Usage: "compare with a Git revision"},
-			{Name: "format", Kind: "string", Default: "text", Usage: "text, json or sarif"},
+			{Name: "changed", Usage: "compare with a Git revision"},
+			{Name: "format", Usage: "text, json or sarif"},
 		},
 		"version": nil,
 	}
@@ -208,9 +208,9 @@ func TestSeededIndependentDocCLIParity(t *testing.T) {
 	// yet omitted from README.md/docs/ fails independent doc check.
 	extraFlagSpec := map[string][]cli.FlagSpec{
 		"scan": {
-			{Name: "changed", Kind: "string", Usage: "compare with a Git revision"},
-			{Name: "format", Kind: "string", Default: "text", Usage: "text, json or sarif"},
-			{Name: "secret-mode", Kind: "bool", Usage: "hidden mode"},
+			{Name: "changed", Usage: "compare with a Git revision"},
+			{Name: "format", Usage: "text, json or sarif"},
+			{Name: "secret-mode", Usage: "hidden mode"},
 		},
 		"version": nil,
 	}

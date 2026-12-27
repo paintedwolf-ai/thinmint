@@ -739,11 +739,7 @@ func writeFactReport(w io.Writer, rep *engine.FactReport) {
 	if len(rep.Unknowns) > 0 {
 		fmt.Fprintln(w, "\nUnknowns:")
 		for _, u := range rep.Unknowns {
-			if u.Extent != "" {
-				fmt.Fprintf(w, "  %s:%d [%s]%s %s\n", terminal(u.Span.Path), u.Span.Line, u.Extent, callOf(u), terminal(u.Reason))
-			} else {
-				fmt.Fprintf(w, "  %s:%d %s\n", terminal(u.Span.Path), u.Span.Line, terminal(u.Reason))
-			}
+			fmt.Fprintf(w, "  %s:%d [%s]%s %s\n", terminal(u.Span.Path), u.Span.Line, u.Extent, callOf(u), terminal(u.Reason))
 		}
 	}
 }
@@ -827,11 +823,7 @@ func writeWhyNot(w io.Writer, rep *engine.WhyNotReport) {
 	if len(rep.Unknowns) > 0 {
 		fmt.Fprintln(w, "  unknowns:")
 		for _, u := range rep.Unknowns {
-			if u.Extent != "" {
-				fmt.Fprintf(w, "    %s:%d [%s]%s %s\n", terminal(u.Span.Path), u.Span.Line, u.Extent, callOf(u), terminal(u.Reason))
-			} else {
-				fmt.Fprintf(w, "    %s:%d%s %s\n", terminal(u.Span.Path), u.Span.Line, callOf(u), terminal(u.Reason))
-			}
+			fmt.Fprintf(w, "    %s:%d [%s]%s %s\n", terminal(u.Span.Path), u.Span.Line, u.Extent, callOf(u), terminal(u.Reason))
 		}
 	}
 }

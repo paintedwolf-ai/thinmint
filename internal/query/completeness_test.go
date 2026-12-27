@@ -130,6 +130,7 @@ func TestUniversalConclusionsRequireTheirOwner(t *testing.T) {
 		{"local collection", "test", "check", "test.checks", "{none: {from: x.operands, as: o, where: {fact: [used, o]}}}", ""},
 		{"collection the host marks", "test", "", "test.checks", "{none: {from: test.operations, as: o, where: {fact: [used, o]}}}", ""},
 		{"existence", "test", "", "test.checks", "{exists: {from: test.checks, as: c, where: {fact: [weak, c]}}}", ""},
+		{"result guards a value", "test", "result", "test.values", "{fact: [used, x]}", ""},
 		{"refuted universal", "test", "", "test.checks", "{not: " + none("test.checks") + "}", ""},
 		{"guard inside a predicate", "test", "", "test.checks", "{call: [p.guarded, test]}", ""},
 		{"same revision", "change", "", "before.checks", both("after", none("after.checks")), ""},
@@ -157,7 +158,7 @@ func TestCompletenessDeclarationsAreChecked(t *testing.T) {
 	for _, tc := range []struct{ name, src, want string }{
 		{"override", strings.Replace(completenessRule("test", "", "test.checks", weak), "title: t", "title: t, assume: [checks]", 1), `unknown field "assume"`},
 		{"unknown scope", completenessRule("test", "other", "test.checks", weak), `invalid about scope "other"`},
-		{"wrong subject", completenessRule("test", "result", "test.checks", weak), `about "result" requires Value or Observation subject, got Check`},
+		{"wrong subject", completenessRule("test", "result", "test.checks", weak), `about "result" requires Value subject, got Check`},
 		{"no test in scope", completenessRule("change", "check", "before.checks", weak), `about "check" requires a scope with test: Test`},
 		{"complete on another type", completenessRule("test", "", "test.checks", "{complete: x}"), "complete requires Test or Value, got Check"},
 		{"value without its test", completenessRule("change", "", "before.values", "{complete: x}"), "complete with a Value requires a rule with test: Test"},
