@@ -151,7 +151,7 @@ func (c call) gaveUp(s *summary) {
 
 func (c call) throwsAt(op *graph.Operation, s *summary) {
 	for _, t := range s.thrown {
-		op.FailureExits = append(op.FailureExits, c.span(t.at))
+		op.FailureExits = append(op.FailureExits, spanOf(t.at))
 		if t.name != "" {
 			op.FailureTypes = append(op.FailureTypes, t.name)
 		} else if t.is.Outcome != resolve.Unknown && !t.chosen {

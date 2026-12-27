@@ -48,7 +48,7 @@ func (w *ways) nextOrder() int {
 }
 
 func (w *ways) newRegion(kind string, at syntax.Node, parent *graph.Region) *graph.Region {
-	r := &graph.Region{Kind: kind, Parent: parent, Span: w.span(at), Order: w.nextOrder()}
+	r := &graph.Region{Kind: kind, Parent: parent, Span: spanOf(at), Order: w.nextOrder()}
 	w.test.Regions = append(w.test.Regions, r)
 	return r
 }

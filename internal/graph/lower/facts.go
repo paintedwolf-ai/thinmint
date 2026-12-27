@@ -21,7 +21,7 @@ func (c call) describe(op *graph.Operation, fn syntax.Node, s *summary) {
 	complete := s.acts == no && !s.open
 	op.Total, op.Pure = s.total, complete && len(s.writes) == 0 && len(s.changes) == 0
 	op.Unknown = op.Unknown || s.acts == no && s.open
-	op.Summary = &graph.Summary{Span: c.span(fn), Complete: complete}
+	op.Summary = &graph.Summary{Span: spanOf(fn), Complete: complete}
 	op.ResultTypes = c.resultTypes(fn)
 	op.Effects = c.effects(fn, s)
 	if op.Production {

@@ -373,7 +373,7 @@ func (b binder) assign(t syntax.Node, object, v *graph.Value) {
 func (b binder) opaqueAttribute(t syntax.Node, object *graph.Value, name string, old, v *graph.Value) *graph.Value {
 	by := cmp.Or(v, object)
 	deps := slices.DeleteFunc([]*graph.Value{v, old, object}, func(x *graph.Value) bool { return x == nil })
-	return b.keep(&graph.Value{Span: b.span(t), Kind: "member", Name: name, Raw: name, ValueMutation: graph.ValueMutation{Was: old, PossibleWriter: by.Origin}, Deps: deps})
+	return b.keep(&graph.Value{Span: spanOf(t), Kind: "member", Name: name, Raw: name, ValueMutation: graph.ValueMutation{Was: old, PossibleWriter: by.Origin}, Deps: deps})
 }
 
 // plainAttribute reports whether assigning object.name in a language with
