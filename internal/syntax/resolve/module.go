@@ -12,10 +12,11 @@ import (
 // modules is the tree that module declarations build out of files. A file that
 // none of them names is the root of a program or library.
 type modules struct {
-	files  map[syntax.Node]string    // the file of a module that is declared without a body
-	above  map[*file][]syntax.Node   // the declarations that name a file
-	dirs   map[*file]string          // where the modules of a file are looked for
-	macros map[*file]map[string]bool // possible textual macros in connected modules
+	library map[*file]bool
+	files   map[syntax.Node]string    // the file of a module that is declared without a body
+	above   map[*file][]syntax.Node   // the declarations that name a file
+	dirs    map[*file]string          // where the modules of a file are looked for
+	macros  map[*file]map[string]bool // possible textual macros in connected modules
 }
 
 const (
@@ -62,6 +63,7 @@ func (p *Program) grow() {
 		}
 	}
 	p.indexMacros(all)
+	p.indexLibraries()
 }
 
 // A macro can be visible in another module of the same program. Files shared
@@ -116,7 +118,7 @@ func (p *Program) branchOut(f *file, dir string) {
 		}
 		m.above[other] = append(m.above[other], n)
 		below := path.Dir(at)
-		if f.pathOf(n) == "" && !strings.HasSuffix(at, "/"+n.Name()+other.rules.ImportPath.Suffixes[len(other.rules.ImportPath.Suffixes)-1]) {
+		if stated, _ := f.pathOf(n); stated == "" && !strings.HasSuffix(at, "/"+n.Name()+other.rules.ImportPath.Suffixes[len(other.rules.ImportPath.Suffixes)-1]) {
 			below = strings.TrimSuffix(at, path.Ext(at))
 		}
 		p.branchOut(other, below)
@@ -134,7 +136,7 @@ func (f *file) scopeOf(n syntax.Node) *scope {
 func (f *file) outlines() []syntax.Node {
 	var out []syntax.Node
 	for _, n := range f.classes {
-		if n.Attr(syntax.AttrForm) == "namespace" && len(n.All(syntax.PartMembers)) == 0 {
+		if n.Attr(syntax.AttrForm) == "namespace" && n.Has(syntax.IsExternal) {
 			out = append(out, n)
 		}
 	}
@@ -142,17 +144,47 @@ func (f *file) outlines() []syntax.Node {
 }
 
 // pathOf is the file that an annotation gives to a module.
-func (f *file) pathOf(n syntax.Node) string {
+func (f *file) pathOf(n syntax.Node) (string, bool) {
+	var name string
 	for _, a := range n.All(syntax.PartAnnotations) {
-		v := a.One(syntax.PartValue)
-		if !v.Valid() || v.Kind() != syntax.Call || textOf(v.One(syntax.PartCallee)) != f.rules.ImportPath.Stated {
+		if a.Kind() != syntax.Annotation {
+			if f.hasPath(a) {
+				return "", false
+			}
 			continue
 		}
-		if given := v.All(syntax.PartArguments); len(given) == 1 && given[0].One(syntax.PartValue).Kind() == syntax.Literal {
-			return given[0].One(syntax.PartValue).Literal().Value
+		if !f.hasPath(a) {
+			continue
+		}
+		v := a.One(syntax.PartValue)
+		args := v.All(syntax.PartArguments)
+		if len(args) != 1 || name != "" {
+			return "", false
+		}
+		value := args[0].One(syntax.PartValue)
+		if !value.Valid() || value.Kind() != syntax.Literal {
+			return "", false
+		}
+		name = value.Literal().Value
+		if name == "" || path.IsAbs(name) {
+			return "", false
 		}
 	}
-	return ""
+	return name, true
+}
+
+func (f *file) hasPath(a syntax.Node) bool {
+	if a.Kind() != syntax.Annotation {
+		return slices.ContainsFunc(a.Children(), f.hasPath)
+	}
+	v := a.One(syntax.PartValue)
+	if !v.Valid() {
+		return false
+	}
+	if v.Kind() == syntax.Call {
+		v = v.One(syntax.PartCallee)
+	}
+	return v.Valid() && textOf(v) == f.rules.ImportPath.Stated
 }
 
 // fileOfModule is the path of the file that holds a module, or empty.
@@ -160,21 +192,30 @@ func (p *Program) fileOfModule(f *file, n syntax.Node, dir string) string {
 	var names []string
 	for up := n.Parent(); up.Valid(); up = up.Parent() {
 		if up.Kind() == syntax.Class {
+			if dir, ok := f.pathOf(up); !ok || dir != "" {
+				return ""
+			}
 			names = append([]string{up.Name()}, names...)
 		}
 	}
-	if stated := f.pathOf(n); stated != "" {
+	if stated, ok := f.pathOf(n); !ok {
+		return ""
+	} else if stated != "" {
 		if len(names) == 0 {
 			dir = path.Dir(f.path)
 		}
 		return p.inTree(path.Join(dir, path.Join(names...), stated))
 	}
+	var result string
 	for _, suffix := range f.rules.ImportPath.Suffixes {
 		if at := p.inTree(path.Join(dir, path.Join(names...), n.Name()+suffix)); at != "" {
-			return at
+			if result != "" {
+				return ""
+			}
+			result = at
 		}
 	}
-	return ""
+	return result
 }
 
 func (p *Program) inTree(name string) string {
@@ -290,7 +331,7 @@ func (q *importing) crate(f *file, parts []string, at syntax.Node) Identity {
 	case len(dirs) > 1:
 		return unknown("several packages in the tree have this name")
 	}
-	lib := q.files[path.Join(dirs[0], q.paths.libraries[dirs[0]])]
+	lib := q.libraryRoot(dirs[0])
 	if lib == nil {
 		return unknown(noLibrary)
 	}

@@ -18,9 +18,9 @@ func TestTestCode(t *testing.T) {
 		"go, any other file":             {"a.go", "package a\n\nfunc f() {}\n", "production"},
 		"rust, under cfg(test)":          {"src/a.rs", "#[cfg(test)]\nmod tests {\n    fn f() {}\n    #[test]\n    fn a() {}\n}\n", "test"},
 		"rust, under more than test":     {"src/a.rs", "#[cfg(all(test, unix))]\nmod tests {\n    fn f() {}\n}\n", "test"},
-		"rust, beside cfg(test)":         {"src/a.rs", "fn f() {}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn a() {}\n}\n", "production"},
-		"rust, under not(test)":          {"src/a.rs", "#[cfg(not(test))]\nmod other {\n    fn f() {}\n}\n", "production"},
-		"rust, under test or a feature":  {"src/a.rs", "#[cfg(any(test, unix))]\nmod other {\n    fn f() {}\n}\n", "production"},
+		"rust, beside cfg(test)":         {"src/a.rs", "fn f() {}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn a() {}\n}\n", "unknown"},
+		"rust, under not(test)":          {"src/a.rs", "#[cfg(not(test))]\nmod other {\n    fn f() {}\n}\n", "unknown"},
+		"rust, under test or a feature":  {"src/a.rs", "#[cfg(any(test, unix))]\nmod other {\n    fn f() {}\n}\n", "unknown"},
 		"python, a name that pytest has": {"test_a.py", "def f():\n    pass\n", "test"},
 		"python, conftest.py":            {"conftest.py", "def f():\n    pass\n", "test"},
 		"python, a test":                 {"a.py", "import unittest\n\nclass A(unittest.TestCase):\n    def test_a(self):\n        pass\n\ndef f():\n    pass\n", "test"},
@@ -99,5 +99,54 @@ func TestTestCodeAcrossScans(t *testing.T) {
 			})
 		}
 		group.Wait()
+	}
+}
+
+// A build guard on the test does not decide whether the target owns its helper.
+func TestLibraryOwnership(t *testing.T) {
+	const manifest = "[package]\nname='shop'\nedition='2021'\n"
+	const code = "pub fn f() {}\n#[cfg(test)] mod tests { #[test] fn runs() {} }"
+	for _, c := range []struct {
+		name, root, source, extra string
+		production                bool
+	}{
+		{"library", code, "src/lib.rs", "", true},
+		{"loose", "", "case.rs", "", false},
+		{"harness", "", "tests/check.rs", "", false},
+		{"module", "mod util;", "src/util.rs", "", true},
+		{"unit", "#[cfg(test)] mod util;", "src/util.rs", "", false},
+		{"inline", "mod util {}", "src/util.rs", "", false},
+		{"feature", "#[cfg(feature=\"x\")] mod util;", "src/util.rs", "", true},
+		{"choice", "#[cfg(any(test,unix))] mod util;", "src/util.rs", "", false},
+		{"alias", "#[path=\"other.rs\"] mod util;", "src/other.rs", "", true},
+		{"conditional path", "#[cfg_attr(test,path=\"other.rs\")] mod util;", "src/util.rs", "", false},
+		{"two files", "mod util;", "src/util.rs", "src/util/mod.rs", false},
+		{"alternative owner", "#[cfg(unix)] #[path=\"shared.rs\"] mod a; #[cfg(all(test,not(unix)))] #[path=\"shared.rs\"] mod b;", "src/shared.rs", "", false},
+		{"alternative platforms", "#[cfg(unix)] #[path=\"shared.rs\"] mod a; #[cfg(not(unix))] #[path=\"shared.rs\"] mod b;", "src/shared.rs", "", true},
+		{"conditional metadata", "#[cfg_attr(unix,doc(hidden))] mod util;", "src/util.rs", "", true},
+		{"inline redirect", "#[path=\"elsewhere\"] mod sub { mod util; }", "src/sub/util.rs", "", false},
+		{"two paths", "#[path=\"util.rs\"] #[path=\"other.rs\"] mod util;", "src/util.rs", "", false},
+		{"two declarations", "#[cfg(unix)] mod util; #[cfg(not(unix))] mod util;", "src/util.rs", "", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			files := map[string]string{"Cargo.toml": manifest, "src/lib.rs": c.root}
+			files[c.source] = code
+			if c.extra != "" {
+				files[c.extra] = ""
+			}
+			scan, trees := scanOf(t, frameworks.Builtin(), files)
+			for _, tree := range trees {
+				if tree.Path() != c.source {
+					continue
+				}
+				fn := functionNamed(tree.Root(), "f")
+				if !fn.Valid() {
+					t.Fatal("missing helper")
+				}
+				if test, known := scan.TestCode(fn); test || known != c.production {
+					t.Errorf("test=%v known=%v, want production=%v", test, known, c.production)
+				}
+			}
+		})
 	}
 }
