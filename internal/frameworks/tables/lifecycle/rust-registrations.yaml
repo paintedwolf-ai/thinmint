@@ -1,6 +1,7 @@
 framework: rust
 surfaces: [rs]
 bind:
+- {import: "std::prelude::v1", space: macro}
 - {import: tokio, space: macro}
 - {import: async_std, space: macro}
 - {import: actix_rt, space: macro}
