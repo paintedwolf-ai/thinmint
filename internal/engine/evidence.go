@@ -187,7 +187,7 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 			}
 			f.Witness = &Witness{Type: "revision_pair", Value: v.candidate, Validated: true, ValidatedValue: v.candidate, RejectingKind: rejKind, CallName: callName, Assumptions: "Under standard value semantics, the original result and this alternative satisfy all revised checks. The base equality rejects the alternative."}
 		case *constraintObservation:
-			alt, gap, ok := replayConstraintObservation(a, v)
+			proof, gap, ok := replayConstraintObservation(a, v)
 			if !ok {
 				if m.Rule.Claim == "admits" {
 					r.undecided(1, query.Gap{Rule: m.Rule.ID, Name: gap.reason})
@@ -208,6 +208,13 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 			if v.operation != nil {
 				callName = v.operation.Name
 			}
+			alt := proof.first
+			if proof.second.Kind != "" {
+				f.Witness = proof.witness()
+				f.Witness.Value += "; " + trace
+				f.Witness.Cause, f.Witness.CallName = v.kind, callName
+				break
+			}
 			rejKind, groundSpan := rejectingKindForConstraintObservation(a.fileTests, v, alt)
 			assumptions := "Local to this operation and its modeled uses in this test. This alternative satisfies every modeled check on this result."
 			if v.part.v != nil {
@@ -219,8 +226,8 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 				groundSite = fmt.Sprintf("%s:%d", groundSpan.Path, groundSpan.Line)
 				assumptions += " Grounded by sibling expectation at " + groundSite + "."
 			}
-			if alt.Kind == "collection" && v.result.Type == graph.ArrayType {
-				assumptions += " Only its number of elements is meant. The declared element type is not modeled."
+			if alt.Kind == "collection" {
+				assumptions += " Element kinds follow the literal result, not a declared element type."
 			}
 			f.Witness = &Witness{Type: "observation_trace", traceText: alt.Kind == "text", Validated: true, ValidatedValue: alt.Raw, Cause: v.kind, RejectingKind: rejKind, GroundSite: groundSite, CallName: callName, Assumptions: assumptions}
 			shown, _ := f.Witness.Example()

@@ -379,7 +379,8 @@ func TestReplayWithholdsOpaqueReachAndHandlesNegatedTypes(t *testing.T) {
 		if target == nil || len(target.Results) == 0 {
 			t.Fatalf("operation %q with result not found in %+v", opName, gt.Operations)
 		}
-		return replayAlternativeForSubject(a, gt, target.Results[0])
+		proof, ok := replayAlternativeForSubject(a, gt, target.Results[0])
+		return proof.first, ok
 	}
 
 	t.Run("plain_type_check_emits_text_witness", func(t *testing.T) {
