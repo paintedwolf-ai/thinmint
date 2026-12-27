@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"github.com/paintedwolf-ai/thinmint/internal/cli"
+	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
@@ -407,7 +408,7 @@ func run(args []string) error {
 	if paths := r.Run.SelectionNotices.WithoutTests; len(paths) > 0 {
 		names := make([]string, len(paths))
 		for i, path := range paths {
-			names[i] = engine.DisplayPath(path)
+			names[i] = display.Path(path)
 		}
 		fmt.Fprintln(os.Stderr, "thinmint: nothing to analyze:", strings.Join(names, ", "))
 	} else if *format != "markdown" && r.Run.Tests == 0 && len(r.Run.Errors) == 0 && len(r.Run.UnanalyzedPaths) == 0 {
@@ -489,7 +490,7 @@ func writeHidden(r *engine.Report, blockers []engine.Finding, text bool) {
 		fmt.Fprintf(w, "thinmint: %d gate blocker(s) hidden by display filters:\n", len(hidden))
 	}
 	for _, f := range hidden {
-		fmt.Fprintf(w, "  %s %s:%d (%s, gate) · %s\n", terminal(f.Rule.ID), engine.DisplayPath(f.Span.Path), f.Span.Line, terminal(f.Rule.Claim), f.ID)
+		fmt.Fprintf(w, "  %s %s:%d (%s, gate) · %s\n", terminal(f.Rule.ID), display.Path(f.Span.Path), f.Span.Line, terminal(f.Rule.Claim), f.ID)
 		if text && f.Recommendation != "" {
 			fmt.Fprintln(w, "    advice:", terminal(f.Recommendation))
 		}
@@ -518,11 +519,11 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 		if g.Change != "" {
 			label += " · " + g.Change
 		}
-		fmt.Fprintf(w, "[%s] %s:%d %s\n", label, engine.DisplayPath(g.Declaration.Path), g.Declaration.Line, terminal(g.Test))
+		fmt.Fprintf(w, "[%s] %s:%d %s\n", label, display.Path(g.Declaration.Path), g.Declaration.Line, terminal(g.Test))
 		for _, f := range g.Reviews() {
 			loc := ""
 			if f.Span.Path != "" && f.Span.Line > 0 {
-				loc = fmt.Sprintf(" %s:%d", engine.DisplayPath(f.Span.Path), f.Span.Line)
+				loc = fmt.Sprintf(" %s:%d", display.Path(f.Span.Path), f.Span.Line)
 			}
 			tag := findingTag(explain, gated[f.ID], f.Rule.Claim)
 			suffix := ""
@@ -541,7 +542,7 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 				}
 			}
 			for _, extra := range f.Additional {
-				fmt.Fprintf(w, "    %s %s:%d%s · id %s\n", terminal(extra.Rule.ID), engine.DisplayPath(extra.Span.Path), extra.Span.Line, findingTag(explain, gated[extra.ID], extra.Rule.Claim), extra.ID)
+				fmt.Fprintf(w, "    %s %s:%d%s · id %s\n", terminal(extra.Rule.ID), display.Path(extra.Span.Path), extra.Span.Line, findingTag(explain, gated[extra.ID], extra.Rule.Claim), extra.ID)
 			}
 			if explain {
 				type lineKey struct {
@@ -553,9 +554,9 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 					counts[lineKey{a.Span.Path, a.Span.Line}]++
 				}
 				for _, a := range f.Assumed {
-					loc := fmt.Sprintf("%s:%d", engine.DisplayPath(a.Span.Path), a.Span.Line)
+					loc := fmt.Sprintf("%s:%d", display.Path(a.Span.Path), a.Span.Line)
 					if counts[lineKey{a.Span.Path, a.Span.Line}] > 1 && a.Span.Column > 0 {
-						loc = fmt.Sprintf("%s:%d:%d", engine.DisplayPath(a.Span.Path), a.Span.Line, a.Span.Column)
+						loc = fmt.Sprintf("%s:%d:%d", display.Path(a.Span.Path), a.Span.Line, a.Span.Column)
 					}
 					fmt.Fprintf(w, "    assumes: %s: %s (%s)\n", terminal(a.Reason), terminal(a.Name), loc)
 				}
@@ -577,10 +578,10 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 					fmt.Fprintln(w, "   ", terminal(f.Rule.Advice))
 				}
 				for _, s := range f.Proof {
-					fmt.Fprintf(w, "    %s:%d %s %v = %s\n", engine.DisplayPath(s.Span.File), s.Span.Line, terminal(s.Op), terminal(fmt.Sprint(s.Args)), s.Truth)
+					fmt.Fprintf(w, "    %s:%d %s %v = %s\n", display.Path(s.Span.File), s.Span.Line, terminal(s.Op), terminal(fmt.Sprint(s.Args)), s.Truth)
 				}
 				for _, s := range f.Related {
-					fmt.Fprintf(w, "    %s:%d\n", engine.DisplayPath(s.Path), s.Line)
+					fmt.Fprintf(w, "    %s:%d\n", display.Path(s.Path), s.Line)
 				}
 			}
 		}
@@ -688,14 +689,14 @@ func callOf(u engine.UnknownEntry) string {
 }
 
 func writeFactReport(w io.Writer, rep *engine.FactReport) {
-	fmt.Fprintf(w, "%s::%s (%s, %s:%d)\n", engine.DisplayPath(rep.Path), terminal(rep.Test), rep.Language, engine.DisplayPath(rep.Span.Path), rep.Span.Line)
+	fmt.Fprintf(w, "%s::%s (%s, %s:%d)\n", display.Path(rep.Path), terminal(rep.Test), rep.Language, display.Path(rep.Span.Path), rep.Span.Line)
 	for _, e := range rep.Entities {
-		fmt.Fprintf(w, "\n%s#%d %s (%s:%d)\n", e.Kind, e.Index, terminal(e.Label), engine.DisplayPath(e.Span.Path), e.Span.Line)
+		fmt.Fprintf(w, "\n%s#%d %s (%s:%d)\n", e.Kind, e.Index, terminal(e.Label), display.Path(e.Span.Path), e.Span.Line)
 		if e.Truncated {
 			fmt.Fprintf(w, "  truncated: %s\n", strings.Join(e.TruncatedFacts, ", "))
 		}
 		for _, u := range e.Unknowns {
-			fmt.Fprintf(w, "  unknown:%s %s (%s, %s:%d)\n", callOf(u), terminal(u.Reason), u.Extent, engine.DisplayPath(u.Span.Path), u.Span.Line)
+			fmt.Fprintf(w, "  unknown:%s %s (%s, %s:%d)\n", callOf(u), terminal(u.Reason), u.Extent, display.Path(u.Span.Path), u.Span.Line)
 		}
 		for _, f := range e.Facts {
 			if f.Arg != "" {
@@ -714,7 +715,7 @@ func writeFactReport(w io.Writer, rep *engine.FactReport) {
 	if len(rep.Unknowns) > 0 {
 		fmt.Fprintln(w, "\nUnknowns:")
 		for _, u := range rep.Unknowns {
-			fmt.Fprintf(w, "  %s:%d [%s]%s %s\n", engine.DisplayPath(u.Span.Path), u.Span.Line, u.Extent, callOf(u), terminal(u.Reason))
+			fmt.Fprintf(w, "  %s:%d [%s]%s %s\n", display.Path(u.Span.Path), u.Span.Line, u.Extent, callOf(u), terminal(u.Reason))
 		}
 	}
 }
@@ -741,7 +742,7 @@ func writeFactDiff(w io.Writer, d *engine.FactDiff) {
 }
 
 func writeWhyNot(w io.Writer, rep *engine.WhyNotReport) {
-	fmt.Fprintf(w, "%s on %s::%s", rep.RuleID, engine.DisplayPath(rep.Path), terminal(rep.Test))
+	fmt.Fprintf(w, "%s on %s::%s", rep.RuleID, display.Path(rep.Path), terminal(rep.Test))
 	if rep.Skipped {
 		fmt.Fprint(w, " (skipped test)")
 	}
@@ -756,7 +757,7 @@ func writeWhyNot(w io.Writer, rep *engine.WhyNotReport) {
 	}
 	fmt.Fprintln(w)
 	for _, b := range rep.Bindings {
-		fmt.Fprintf(w, "  %s (%s:%d) = %s", b.SubjectID, engine.DisplayPath(b.Span.Path), b.Span.Line, b.Truth)
+		fmt.Fprintf(w, "  %s (%s:%d) = %s", b.SubjectID, display.Path(b.Span.Path), b.Span.Line, b.Truth)
 		if b.Truth == query.True {
 			if b.Emitted && b.FindingID != "" {
 				fmt.Fprintf(w, " [finding %s]", b.FindingID)
@@ -773,7 +774,7 @@ func writeWhyNot(w io.Writer, rep *engine.WhyNotReport) {
 		fmt.Fprintln(w)
 		if b.Truth == query.True {
 			for _, s := range b.Steps {
-				fmt.Fprintf(w, "    %s:%d %s %v = %s\n", engine.DisplayPath(s.Span.File), s.Span.Line, terminal(s.Op), terminal(fmt.Sprint(s.Args)), s.Truth)
+				fmt.Fprintf(w, "    %s:%d %s %v = %s\n", display.Path(s.Span.File), s.Span.Line, terminal(s.Op), terminal(fmt.Sprint(s.Args)), s.Truth)
 			}
 			if b.ProofTruncated {
 				fmt.Fprintln(w, "    [proof display limit reached]")
@@ -781,16 +782,16 @@ func writeWhyNot(w io.Writer, rep *engine.WhyNotReport) {
 		} else {
 			if b.Decisive != nil {
 				if b.Decisive.Op == "ref" {
-					fmt.Fprintf(w, "    decisive: %s:%d missing reference %v = %s\n", engine.DisplayPath(b.Decisive.Span.File), b.Decisive.Span.Line, terminal(fmt.Sprint(b.Decisive.Args)), b.Decisive.Truth)
+					fmt.Fprintf(w, "    decisive: %s:%d missing reference %v = %s\n", display.Path(b.Decisive.Span.File), b.Decisive.Span.Line, terminal(fmt.Sprint(b.Decisive.Args)), b.Decisive.Truth)
 				} else {
-					fmt.Fprintf(w, "    decisive: %s:%d %s %v = %s\n", engine.DisplayPath(b.Decisive.Span.File), b.Decisive.Span.Line, terminal(b.Decisive.Op), terminal(fmt.Sprint(b.Decisive.Args)), b.Decisive.Truth)
+					fmt.Fprintf(w, "    decisive: %s:%d %s %v = %s\n", display.Path(b.Decisive.Span.File), b.Decisive.Span.Line, terminal(b.Decisive.Op), terminal(fmt.Sprint(b.Decisive.Args)), b.Decisive.Truth)
 				}
 			}
 			for _, u := range b.Blocking {
 				if u.Call != "" {
-					fmt.Fprintf(w, "    blocked by: %s (%s:%d) %s\n", terminal(u.Call), engine.DisplayPath(u.Span.Path), u.Span.Line, terminal(u.Reason))
+					fmt.Fprintf(w, "    blocked by: %s (%s:%d) %s\n", terminal(u.Call), display.Path(u.Span.Path), u.Span.Line, terminal(u.Reason))
 				} else {
-					fmt.Fprintf(w, "    blocked by: %s:%d %s\n", engine.DisplayPath(u.Span.Path), u.Span.Line, terminal(u.Reason))
+					fmt.Fprintf(w, "    blocked by: %s:%d %s\n", display.Path(u.Span.Path), u.Span.Line, terminal(u.Reason))
 				}
 			}
 		}
@@ -798,7 +799,7 @@ func writeWhyNot(w io.Writer, rep *engine.WhyNotReport) {
 	if len(rep.Unknowns) > 0 {
 		fmt.Fprintln(w, "  unknowns:")
 		for _, u := range rep.Unknowns {
-			fmt.Fprintf(w, "    %s:%d [%s]%s %s\n", engine.DisplayPath(u.Span.Path), u.Span.Line, u.Extent, callOf(u), terminal(u.Reason))
+			fmt.Fprintf(w, "    %s:%d [%s]%s %s\n", display.Path(u.Span.Path), u.Span.Line, u.Extent, callOf(u), terminal(u.Reason))
 		}
 	}
 }

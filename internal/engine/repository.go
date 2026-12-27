@@ -19,6 +19,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
@@ -224,7 +225,7 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 		}
 		if len(cols) < 3 || !strings.HasPrefix(cols[0], "100") {
 			s.bad[path] = true
-			s.warnings = append(s.warnings, DisplayPath(path)+": nonregular entry")
+			s.warnings = append(s.warnings, display.Path(path)+": nonregular entry")
 			if index.Reads(path, conventions) {
 				tracked[path] = true // others follow a link, so what it says is not known
 			}
@@ -383,7 +384,7 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 	for _, f := range inputs {
 		if f.warning != "" {
 			s.bad[f.path] = true
-			s.warnings = append(s.warnings, DisplayPath(f.path)+": "+f.warning)
+			s.warnings = append(s.warnings, display.Path(f.path)+": "+f.warning)
 			s.unread[f.path] = f.warning
 			if rev == "" && f.oid != "" {
 				if s.indexOIDs == nil {
@@ -413,7 +414,7 @@ func untrackedSource(set *frameworks.Set) (string, error) {
 	var found []string
 	for file := range strings.SplitSeq(list, "\x00") {
 		if file != "" && !excluded(file) && index.Reads(file, set) {
-			found = append(found, DisplayPath(file))
+			found = append(found, display.Path(file))
 		}
 	}
 	switch len(found) {
@@ -466,7 +467,7 @@ func (s *snapshot) discover(limit uint64) []string {
 	s.failed = open.Failed
 	for _, path := range open.UnreadSettings() {
 		s.bad[path] = true
-		s.warnings = append(s.warnings, DisplayPath(path)+": the settings of the test runner could not be parsed")
+		s.warnings = append(s.warnings, display.Path(path)+": the settings of the test runner could not be parsed")
 	}
 	paths := slices.Sorted(maps.Keys(s.files))
 	found := make([]index.Code, len(paths))
@@ -500,7 +501,7 @@ func (s *snapshot) discover(limit uint64) []string {
 			s.support++
 		}
 		if n := s.index.Losses(path); n > 0 && (c.Tests || !c.Known) {
-			s.warnings = append(s.warnings, fmt.Sprintf("%s: %d places could not be parsed", DisplayPath(path), n))
+			s.warnings = append(s.warnings, fmt.Sprintf("%s: %d places could not be parsed", display.Path(path), n))
 		}
 		s.named.read(path, c, s.unread[path] == "")
 	}

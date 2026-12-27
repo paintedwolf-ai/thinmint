@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -52,7 +53,7 @@ func (r *Run) recordStops(t *graph.Test, id string, warned map[string]bool) {
 		}
 		r.Truncated++
 		r.addCut(query.Limit(limit), t.Span, id)
-		message := fmt.Sprintf("%s:%d: %s reached. %s", DisplayPath(t.Path), t.Line, limit, checkRemaining)
+		message := fmt.Sprintf("%s:%d: %s reached. %s", display.Path(t.Path), t.Line, limit, checkRemaining)
 		if !warned[message] {
 			warned[message] = true
 			r.Warnings = append(r.Warnings, message)
@@ -68,7 +69,7 @@ func (r *Run) Cuts() []string {
 		if !limit.OmitsAnswers() {
 			what = "Evidence shown in part"
 		}
-		line := fmt.Sprintf("%s: %s (%s), first at %s:%d", what, countTests(len(c.tests)), limit, DisplayPath(c.first.Path), c.first.Line)
+		line := fmt.Sprintf("%s: %s (%s), first at %s:%d", what, countTests(len(c.tests)), limit, display.Path(c.first.Path), c.first.Line)
 		if graph.StopsReading(string(limit)) {
 			line += ". " + checkRemaining
 		}
@@ -112,7 +113,7 @@ type Notice struct {
 }
 
 func (n Notice) Location() string {
-	path := DisplayPath(n.Path)
+	path := display.Path(n.Path)
 	if n.Line > 0 {
 		return fmt.Sprintf("%s:%d", path, n.Line)
 	}
