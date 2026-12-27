@@ -368,31 +368,34 @@ const (
 	IteratorUnknown
 )
 
-// ValueMutation tracks storage writes, overwriting, and prior-value lineage for a Value.
+// ValueMutation links a value to its possible writer and prior contents.
 type ValueMutation struct {
 	// PossibleWriter links a later unknown load to a call that received
 	// its address. The call need not have written to the storage.
 	PossibleWriter *Operation
 	// Was is what the same place held before code that may have changed it.
 	Was *Value
-	// Killed: another value took its place before anything read it. Mutated: code
-	// may have changed what it holds.
-	Killed, Mutated bool
 }
 
 type Value struct {
 	ValueMutation
-	TestingHandle bool
 	ValueSemantics
-	MemberCall     bool
-	iterationBound cardinality
-	IterKind       IteratorKind
-	IterSources    []*Value
+	IterSources []*Value
 	Span
-	Kind, Raw, Name, Type                                                        string
-	Args, Deps                                                                   []*Value
-	Receiver                                                                     *Value
-	Origin                                                                       *Operation
+	Kind, Raw, Name, Type string
+	Args, Deps            []*Value
+	Receiver              *Value
+	Origin                *Operation
+
+	// Keep byte-sized facts together to avoid padding every value.
+	TestingHandle, MemberCall bool
+	iterationBound            cardinality
+	IterKind                  IteratorKind
+
+	// Killed: another value took its place before anything read it. Mutated: code
+	// may have changed what it holds.
+	Killed, Mutated bool
+
 	Unknown, Awaited, AlwaysTruthy, Double, DoubleAutoMembers, Wildcard, Ambient bool
 
 	// OfProduction: a module of the code under test holds it. Perhaps, where no
