@@ -1,12 +1,12 @@
-obligation: "A type-only check in a branch counts as what that branch verifies, so the branch is not an unverified way through the test."
+obligation: "Compile-time assertions do not impose runtime constraints. A runtime check in both branches prevents bypass."
 pairs:
 - surface: ts
   rule: T622
   target: "a.test.ts::runs"
   positive:
-    expect: [clear]
-  control:
     expect: [match]
+  control:
+    expect: [clear]
   unknown:
     expect: [unknown]
 -- ts/positive/a.test.ts --
@@ -26,12 +26,14 @@ test("runs", () => {
 export function parse(s: string): string { return s.trim(); }
 -- ts/control/a.test.ts --
 import { expect, test } from "vitest";
+import { expectTypeOf } from "vitest";
 import { parse } from "./prod";
 
 test("runs", () => {
   const r = parse("a");
   if (r === "") {
-    void r;
+    expectTypeOf(r).toEqualTypeOf<string>();
+    expect(r).toBe("");
   } else {
     expect(r).toBe("a");
   }

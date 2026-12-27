@@ -29,3 +29,52 @@ it('unit',()=>{ `+tc.body+` })`)
 		}
 	}
 }
+
+func TestVoidEvaluatesItsOperandOnce(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, body := range []string{
+			"void verify();",
+			"const value = void verify(); if (value) expect(0).toBe(1);",
+			"if (void verify()) expect(0).toBe(1);",
+			"function run() { return void verify() } if (run()) expect(0).toBe(1);",
+		} {
+			g := branchTest(t, ext, "unit.test."+ext, `import {it, expect} from "vitest"
+it("unit", () => {
+    function verify() { expect(1).toBe(1); return true }
+    `+body+`
+})`)
+			if len(g.Paths) != 1 || len(g.Paths[0].Checks) != 1 || g.Paths[0].Checks[0].Span.Line != 3 || !g.ChecksClosed() {
+				t.Errorf("%s %s: %d checks, %d paths, closed %t", ext, body, len(g.Checks), len(g.Paths), g.ChecksClosed())
+			}
+		}
+	}
+}
+
+func TestNullishOperandEffects(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		binding := "value"
+		if ext != "js" {
+			binding = "value: any"
+		}
+		for _, tc := range []struct {
+			expr string
+			null bool
+		}{
+			{"void 1", true}, {"undefined", true}, {"null", true},
+			{"false", false}, {"0", false}, {"''", false},
+		} {
+			g := branchTest(t, ext, "value.test."+ext, `test('value', () => {
+    const `+binding+` = `+tc.expr+`
+    value ?? expect(true).toBe(true)
+    value?.toString(expect(false).toBe(false))
+})`)
+			want := 4
+			if tc.null {
+				want = 3
+			}
+			if len(g.Paths) != 1 || len(g.Paths[0].Checks) != 1 || g.Paths[0].Checks[0].Span.Line != want {
+				t.Errorf("%s %s: expected only check on line %d, got %d paths", ext, tc.expr, want, len(g.Paths))
+			}
+		}
+	}
+}
