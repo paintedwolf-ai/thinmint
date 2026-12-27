@@ -120,6 +120,8 @@ func taken(branch, arm syntax.Node, tests bool) answer {
 // names that the rules say hold are those that a build of the tests sets.
 func built(n syntax.Node, tests bool) answer {
 	switch n.Kind() {
+	case syntax.Literal:
+		return boolean(n.Literal())
 	case syntax.Name:
 		if holds, known := n.Tree().Surface().Rules.BuildNames[n.Name()]; known {
 			return settled(holds && tests)
