@@ -764,7 +764,7 @@ func (c *converter) cppCall(s *cppSource, m cppMacro) *Draft {
 func (c *converter) cppArgument(p cppPiece) []*Draft {
 	if p.source == nil {
 		reason := "macro arguments that are no C++"
-		if *c.left < 0 {
+		if c.budget.work < 0 {
 			reason = overWork
 		}
 		return wrap([]*Draft{cppTokens(p.start, p.end, reason)}, Argument)

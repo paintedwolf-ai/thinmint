@@ -1,0 +1,28 @@
+package syntax
+
+import (
+	"errors"
+	"math"
+)
+
+// ErrArrayLimit stops a scan even when the file is only a dependency.
+var ErrArrayLimit = errors.New("per-file syntax array limit exceeded")
+
+const arrayLimit = 128 << 20
+
+// All attempts at reading one file share a budget. Escapes can discard a
+// failed interpretation, but cannot discard a refusal or refund a copy.
+type parseBudget struct {
+	work    int
+	bytes   uintptr
+	refused bool
+}
+
+func (b *parseBudget) reserve(count uint, width uintptr) bool {
+	if b.refused || count > math.MaxInt32 || uintptr(count) > b.bytes/width {
+		b.refused = true
+		return false
+	}
+	b.bytes -= uintptr(count) * width
+	return true
+}

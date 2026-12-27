@@ -89,7 +89,9 @@ func TestEverySourceHasATree(t *testing.T) {
 			failed := map[string]bool{}
 			for range 1500 {
 				src := mutated(rng, all)
-				_, err := guarded("a"+s.Extensions[0], func() (*Tree, error) { return parse("a"+s.Extensions[0], s, []byte(src)) })
+				_, err := guarded("a"+s.Extensions[0], func() (*Tree, error) {
+					return parse("a"+s.Extensions[0], s, []byte(src), &parseBudget{bytes: arrayLimit})
+				})
 				if err == nil {
 					err = codecPanic(s, src)
 				}
@@ -127,7 +129,7 @@ func opened(s *language.Surface, src string) (*converter, item, error) {
 		return nil, item{}, err
 	}
 	left := leastWork
-	c := &converter{mapping: m, path: "a" + s.Extensions[0], source: []byte(src), left: &left, parser: ts.NewParser()}
+	c := &converter{mapping: m, path: "a" + s.Extensions[0], source: []byte(src), budget: &parseBudget{work: left, bytes: arrayLimit}, parser: ts.NewParser()}
 	if err := c.parser.SetLanguage(m.grammar.language); err != nil {
 		return nil, item{}, err
 	}
