@@ -12,10 +12,12 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
 
-// DecodeReport decodes and validates a JSON report from raw bytes, failing closed
-// on empty input, syntax errors, trailing data, missing required production fields,
-// stripped/inconsistent groups, or duplicate finding IDs.
-func DecodeReport(data []byte) (*engine.Report, error) {
+type report struct {
+	scan    *engine.Report
+	entries map[string]Entry
+}
+
+func decodeReport(data []byte) (*report, error) {
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 {
 		return nil, fmt.Errorf("empty report")
@@ -38,31 +40,34 @@ func DecodeReport(data []byte) (*engine.Report, error) {
 	if err := requireFields(trimmed, reflect.TypeFor[engine.Report](), "report"); err != nil {
 		return nil, err
 	}
-	if err := ValidateReport(&rep); err != nil {
-		return nil, err
-	}
-	return &rep, nil
+	return prepare(&rep)
 }
 
-// LoadReport reads a JSON report file, failing closed on read, decode, or
-// structural validation error.
-func LoadReport(path string) (*engine.Report, error) {
+func loadReport(path string) (*report, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read report %s: %w", path, err)
 	}
-	rep, err := DecodeReport(data)
+	rep, err := decodeReport(data)
 	if err != nil {
 		return nil, fmt.Errorf("report %s: %w", path, err)
 	}
 	return rep, nil
 }
 
-// ValidateReport checks that rep is a well-formed production thinmint report:
-// expected schema, required metadata/maps, non-negative counts, non-nil groups
-// consistent with run.after_filter, no null group entries, and unique non-empty
-// finding IDs.
-func ValidateReport(rep *engine.Report) error {
+// Validate before comparing. Building the index also verifies finding IDs.
+func prepare(rep *engine.Report) (*report, error) {
+	if err := validateShape(rep); err != nil {
+		return nil, err
+	}
+	entries, err := indexEntries(rep)
+	if err != nil {
+		return nil, err
+	}
+	return &report{scan: rep, entries: entries}, nil
+}
+
+func validateShape(rep *engine.Report) error {
 	if rep == nil {
 		return fmt.Errorf("nil report")
 	}
@@ -142,8 +147,7 @@ func ValidateReport(rep *engine.Report) error {
 		return fmt.Errorf("groups count (%d) does not match run.after_filter total (%d)", len(rep.Groups), afterTotal)
 	}
 
-	_, err := indexEntries(rep)
-	return err
+	return nil
 }
 
 // requireFields rejects a report that lacks any field a scan always writes.

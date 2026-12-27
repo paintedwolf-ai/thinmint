@@ -229,7 +229,7 @@ func TestSARIFLevelsSuppressionsAndMarkdownParts(t *testing.T) {
 	}
 
 	var mdBuf bytes.Buffer
-	if err := writeMarkdown(&mdBuf, rep, map[string]bool{"fid-1": true}, nil, true); err != nil {
+	if err := writeMarkdown(&mdBuf, rep, map[string]bool{"fid-1": true}, rep.GateFindings(true), true); err != nil {
 		t.Fatal(err)
 	}
 	md := mdBuf.String()
@@ -1567,7 +1567,7 @@ func TestEndToEndJSHoistedLocalFunctionShadowAbstains(t *testing.T) {
 	testJS := `import { test, expect } from "vitest";
 import { totals } from "./cart.js";
 
-test("sibling exact", () => {
+test("sibling result", () => {
   expect(totals(1)).toEqual(["a", "b"]);
 });
 
@@ -1595,44 +1595,47 @@ test("local shadow after declaration", () => {
 	if err := os.WriteFile(filepath.Join(repo, "cart.js"), []byte(cartJS), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(repo, "cart.test.js"), []byte(testJS), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	runGit(t, repo, "init", "-q")
-	runGit(t, repo, "add", "cart.js", "cart.test.js")
-	runGit(t, repo, "commit", "-q", "-m", "init")
-
-	orig, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chdir(repo); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chdir(orig) })
-
-	rep, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	positiveGrounded := false
-	for _, g := range rep.Groups {
-		switch g.Test {
-		case "positive imported totals":
-			for _, f := range g.Findings {
-				if f.RecommendedCheck != "" && f.Witness != nil && f.Witness.GroundSite != "" {
-					positiveGrounded = true
+	t.Chdir(repo)
+	for _, tc := range []struct{ matcher, check, site string }{
+		{"toEqual", "", ""},
+		{"toStrictEqual", "membership", "cart.test.js:5"},
+	} {
+		t.Run(tc.matcher, func(t *testing.T) {
+			src := strings.Replace(testJS, "toEqual", tc.matcher, 1)
+			if err := os.WriteFile("cart.test.js", []byte(src), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			runGit(t, repo, "add", "cart.js", "cart.test.js")
+			rep, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if rep.Run.Tests != 4 || rep.Run.Checks != 4 || len(rep.Run.Errors) != 0 {
+				t.Fatalf("incomplete fixture: %+v", rep.Run)
+			}
+			found := false
+			for _, g := range rep.Groups {
+				for _, f := range g.Findings {
+					switch g.Test {
+					case "positive imported totals":
+						if f.Rule.ID != "T703" {
+							continue
+						}
+						found = true
+						if f.Witness == nil || !f.Witness.Validated || f.RecommendedCheck != tc.check || f.Witness.GroundSite != tc.site {
+							t.Errorf("imported totals: check %q, witness %+v", f.RecommendedCheck, f.Witness)
+						}
+					case "hoisted local shadow before declaration", "local shadow after declaration":
+						if f.RecommendedCheck != "" || (f.Witness != nil && f.Witness.GroundSite != "") {
+							t.Errorf("imported sibling used for %s: %+v", g.Test, f)
+						}
+					}
 				}
 			}
-		case "hoisted local shadow before declaration", "local shadow after declaration":
-			for _, f := range g.Findings {
-				if f.RecommendedCheck != "" || (f.Witness != nil && f.Witness.GroundSite != "") {
-					t.Fatalf("JS local function shadow (%s) must NEVER ground sibling recommendation from imported totals: %+v", g.Test, f)
-				}
+			if !found {
+				t.Fatal("missing finding for the imported result")
 			}
-		}
-	}
-	if !positiveGrounded {
-		t.Fatalf("expected positive imported totals test to ground a sibling recommendation (non-vacuous control); groups=%+v", rep.Groups)
+		})
 	}
 }

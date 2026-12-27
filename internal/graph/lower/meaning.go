@@ -112,6 +112,11 @@ func (r *reading) passed(n syntax.Node, s checks.Step) *graph.Value {
 	return v
 }
 
+func (w *knowledge) listBound(subject *graph.Value, operands []*graph.Value) bool {
+	of := graph.SizeOf(subject)
+	return listValue(of) != nil && len(operands) == 1 && operands[0].DefaultNumber && w.comparable(subject, operands[0])
+}
+
 // states writes the meaning of a step into a check, or its opposite.
 func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, operands []*graph.Value, opposite bool) {
 	kind, negated := s.Kind, s.Negated
@@ -128,6 +133,11 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 	if negated {
 		c.Variant = "negated"
 	}
+	// A size and a default numeric literal give a plain bound without assuming
+	// that arbitrary numbers have a total order.
+	if len(s.Operands) == 1 && s.Operands[0].Role == frameworks.AsBound && !w.listBound(subject, operands) {
+		c.Kind = "condition"
+	}
 	if len(s.Unknown) > 0 || len(s.Gaps) > 0 {
 		c.Kind = "condition"
 	}
@@ -137,7 +147,11 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 	})
 	c.Original, c.Binding = w.writtenAs(s, subject, operands)
 	hasTolerance := slices.ContainsFunc(s.Operands, func(o checks.Operand) bool { return o.Role == frameworks.AsTolerance })
-	if (!plain || hasTolerance) && !tolerant(c, s, subject, operands) {
+	if !hasTolerance && c.Kind == "equal" && c.Variant == "" && len(operands) == 1 &&
+		slices.Equal(s.Compares, []frameworks.Comparison{"deep", "ignores_absent"}) && scalarList(subject) && scalarList(operands[0]) {
+		// These entries constrain contents. Extra absent entries may still pass.
+		c.Kind = string(frameworks.Predicate)
+	} else if (!plain || hasTolerance) && !tolerant(c, s, subject, operands) {
 		c.Kind = "condition"
 	}
 	if (c.Kind == "equal" || c.Kind == "not_equal") && w.differentNumericTypes(s, subject, operands) {
@@ -146,7 +160,30 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 		}
 		c.Kind = "constant"
 	}
+	if c.Kind == "identity" && !negated && w.sameScalars(s, subject, operands) {
+		c.Variant = "always_true"
+	}
 	excludesNull(c)
+}
+
+// SameValue agrees with equality on these direct scalar literals. Compare
+// the decoded type as well as the value. Unary signs and names (including
+// NaN) are not literals.
+func (w *knowledge) sameScalars(s checks.Step, subject *graph.Value, operands []*graph.Value) bool {
+	if !slices.Contains(s.Compares, "same_value") || len(s.Unknown) != 0 || len(s.Gaps) != 0 || s.Subject.View != "" || len(operands) != 1 {
+		return false
+	}
+	if len(s.Operands) != 1 || s.Operands[0].Role != frameworks.AsExpected || s.Operands[0].Matcher != nil {
+		return false
+	}
+	scalar := func(n syntax.Node, v *graph.Value) bool {
+		a := w.about[v]
+		if !n.Valid() || n.Kind() != syntax.Literal || v == nil || v.Unknown || !a.written || a.literal == nil || !a.literal.Complete || w.span(n) != v.Span {
+			return false
+		}
+		return a.literal.Form == "bool" || a.literal.Form == "number" || a.literal.Form == "text"
+	}
+	return scalar(s.Subject.Node, subject) && scalar(s.Operands[0].Node, operands[0]) && *w.about[subject].literal == *w.about[operands[0]].literal
 }
 
 func requiresSameType(s checks.Step) bool {

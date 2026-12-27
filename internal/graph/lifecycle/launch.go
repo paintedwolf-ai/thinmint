@@ -72,31 +72,40 @@ func (e *engine) ofClass(method syntax.Node, s *scope) bool {
 
 // isHandle reports whether a type is one of a handle.
 func (e *engine) isHandle(t syntax.Node, f *found) bool {
-	return t.Valid() && e.handles(e.Identity(t), surface(t), f)
+	return t.Valid() && e.handles(t, f, e.Identity)
 }
 
 // givesHandle reports whether a value is a handle.
 func (e *engine) givesHandle(value syntax.Node, f *found) bool {
-	return value.Valid() && e.handles(e.Type(value), surface(value), f)
+	return value.Valid() && e.handles(value, f, e.Type)
 }
 
 // handles reports whether a type is what a test or one around it was given, or
 // one through whose members any test registers something. A test can get the
 // second from its suite.
-func (e *engine) handles(id resolve.Identity, surface string, f *found) bool {
-	return provided(id, f) || id.Outcome == resolve.External && slices.ContainsFunc(e.Tables(), func(t *frameworks.Table) bool {
-		return len(t.Lifecycle) > 0 && slices.Contains(t.Surfaces, surface) &&
-			slices.ContainsFunc(t.Bind, func(b frameworks.Binding) bool { return b.Provided != "" && is(id, b.Provided) })
-	})
-}
-
-func provided(id resolve.Identity, f *found) bool {
+func (e *engine) handles(n syntax.Node, f *found, lookup func(syntax.Node) resolve.Identity) bool {
+	// A surface with no candidate handle needs no argument type queries.
+	var id resolve.Identity
+	seen := false
+	matches := func(name string, external bool) bool {
+		if name == "" {
+			return false
+		}
+		if !seen {
+			id, seen = lookup(n), true
+		}
+		return (!external || id.Outcome == resolve.External) && is(id, name)
+	}
 	for ; f != nil; f = f.parent {
-		if f.row.Provides != "" && is(id, f.row.Provides) {
+		if matches(f.row.Provides, false) {
 			return true
 		}
 	}
-	return false
+	surf := surface(n)
+	return (!seen || id.Outcome == resolve.External) && slices.ContainsFunc(e.Tables(), func(t *frameworks.Table) bool {
+		return len(t.Lifecycle) > 0 && slices.Contains(t.Surfaces, surf) &&
+			slices.ContainsFunc(t.Bind, func(b frameworks.Binding) bool { return matches(b.Provided, true) })
+	})
 }
 
 // launched reports whether a suite runs. In most frameworks every suite does. In

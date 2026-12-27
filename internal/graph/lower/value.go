@@ -629,6 +629,23 @@ func standsFor(w *state, v, held *graph.Value, s *slot) *graph.Value {
 	return v
 }
 
+// A type alone cannot exclude a custom property or a proxy.
+func listValue(v *graph.Value) *graph.Value {
+	if v == nil || v.Unknown || v.Mutated || v.Killed {
+		return nil
+	}
+	if op := v.Origin; op != nil {
+		if op.Unknown || op.Summary == nil || !op.Summary.Complete || len(op.Results) == 0 || op.Results[0] != v {
+			return nil
+		}
+		v = op.Returned
+	}
+	if v == nil || v.Kind != collectionKind || v.Name != "list" || v.Unknown || v.Mutated || v.Killed {
+		return nil
+	}
+	return v
+}
+
 // memberOf reads a member of an object, or what was last written to it.
 func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *graph.Value {
 	given := object
@@ -652,6 +669,9 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 		v := w.derived(n, "member", given)
 		v.Name = name
 		return standsFor(&w.state, v, held, s)
+	}
+	if n.Kind() == syntax.Member && name != "" && name == w.rules.MemberListSize && listValue(given) != nil {
+		return w.sizeProjection(n, given)
 	}
 	if object.DoubleAutoMembers {
 		v := w.derived(n, "member", object)

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -433,7 +434,7 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 		for fk := range rf {
 			fkeys[fk] = true
 		}
-		for _, fk := range slices.Sorted(mapsKeys(fkeys)) {
+		for _, fk := range slices.Sorted(maps.Keys(fkeys)) {
 			lt, lok := lf[fk]
 			if !lok {
 				lt = TruthAbsent
@@ -520,14 +521,4 @@ func canonicalizeArg(arg string, remap map[string]string) string {
 		}
 	}
 	return arg
-}
-
-func mapsKeys[V any](m map[string]V) func(func(string) bool) {
-	return func(yield func(string) bool) {
-		for k := range m {
-			if !yield(k) {
-				return
-			}
-		}
-	}
 }

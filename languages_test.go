@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -141,6 +142,24 @@ func requireAnalyzedSurfaces(t *testing.T, got map[string]int, names ...string) 
 	for _, name := range names {
 		if got[name] == 0 {
 			t.Errorf("no tests analyzed for %s, got %v", name, got)
+		}
+	}
+}
+
+// requireSingleChecks verifies discovery separately from rule matches. A
+// missing check would otherwise make its negative example pass for free.
+func requireSingleChecks(t *testing.T, r *engine.Report, counts map[string]int) {
+	t.Helper()
+	total := 0
+	for _, n := range counts {
+		total += n
+	}
+	if !maps.Equal(r.Run.Languages, counts) || r.Run.Tests != total || len(r.Diagnostics) != total {
+		t.Fatalf("discovered %v (%d tests and %d diagnostics), want %v", r.Run.Languages, r.Run.Tests, len(r.Diagnostics), counts)
+	}
+	for _, d := range r.Diagnostics {
+		if d.Skipped || d.Checks != 1 {
+			t.Errorf("%s %s: skipped=%t, checks=%d", d.Language, d.Test, d.Skipped, d.Checks)
 		}
 	}
 }

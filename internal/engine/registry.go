@@ -3,6 +3,7 @@ package engine
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -26,7 +27,7 @@ func Registry() query.Registry {
 			"RegionKind":       {"body", "branch", "loop", "handler", "cleanup", "helper", "expected_failure", "detached", "uninvoked"},
 			"ExitKind":         {"return", "throw", "fail", "skip", "break", "continue"},
 			"UnknownExtent":    {"call", "variable", "construct", "declaration"},
-			"OperatorKind":     {"equal", "not_equal", "present", "variant", "prefix", "suffix", "gt", "ge", "lt", "le", "truthy", "falsy", "contains", "excludes", "pattern", "interaction", "throws", "constant", "inert"},
+			"OperatorKind":     {"equal", "not_equal", "identity", "present", "variant", "prefix", "suffix", "gt", "ge", "lt", "le", "truthy", "falsy", "contains", "excludes", "pattern", "interaction", "throws", "constant", "inert"},
 			"CheckVariant":     {"always_true", "negated"},
 			"QuantifierKind":   {"all", "any"},
 		},
@@ -99,7 +100,7 @@ func Registry() query.Registry {
 	add(FactClassDerivable, "lost_oracle", "Check", "Check")
 	add(FactClassDerivable, "independently_constrains observes_effect", "Check", "Operation")
 
-	// ConstraintObservation & Observation facts.
+	// Constraint observation facts.
 	add(FactClassPrimitive, "establishes", "ConstraintObservation", "ObservationKind")
 	add(FactClassPrimitive, "direct_observation weak_part", "ConstraintObservation")
 
@@ -137,7 +138,7 @@ func Registry() query.Registry {
 // an unregistered entry.
 func ValidateRegistryClasses(r query.Registry) error {
 	var problems []string
-	for _, name := range slices.Sorted(mapsKeys(r.Facts)) {
+	for _, name := range slices.Sorted(maps.Keys(r.Facts)) {
 		meta, ok := r.FactDocs[name]
 		if !ok {
 			problems = append(problems, fmt.Sprintf("fact %q missing FactDocs entry", name))
@@ -149,7 +150,7 @@ func ValidateRegistryClasses(r query.Registry) error {
 			problems = append(problems, fmt.Sprintf("fact %q has invalid or empty class %q", name, meta.Class))
 		}
 	}
-	for _, name := range slices.Sorted(mapsKeys(r.FactDocs)) {
+	for _, name := range slices.Sorted(maps.Keys(r.FactDocs)) {
 		if _, ok := r.Facts[name]; !ok {
 			problems = append(problems, fmt.Sprintf("FactDocs entry %q is not registered in Facts", name))
 		}
@@ -204,7 +205,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 
 	// What a check compares
 	doc("check_kind", qCheck, "Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect).", "check is an unmodeled condition")
-	doc("check_operator", qCheck, "Check uses the named fine-grained operator (equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert).", "check is an unmodeled condition and the requested operator is not inert")
+	doc("check_operator", qCheck, "Check uses the named fine-grained operator (equal, not_equal, identity, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert).", "check is an unmodeled condition and the requested operator is not inert")
 	doc("check_variant", qCheck, "Check carries the named static variant (always_true, negated).", "never")
 	doc("single_operand", qCheck, "Check has exactly one modeled operand.", "the operand list is incomplete")
 	doc("binary_operands", qCheck, "Check has exactly two modeled operands.", "the operand list is incomplete")

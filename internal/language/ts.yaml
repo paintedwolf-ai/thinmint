@@ -35,6 +35,7 @@ rules:
   member.names: {}
   member.enter: ""
   member.exit: ""
+  member.list_size: length
   member.private: "#"
   member.accessor: declared
   member.promotes: none

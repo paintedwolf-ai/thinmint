@@ -468,10 +468,10 @@ func facts(x *Test) []string {
 		out = append(out, "lenient "+state(*x.Lenient))
 	}
 	for _, h := range x.Before {
-		out = append(out, fmt.Sprint("before ", h.Scope, h.Shared, h.Ordered, written(h.Around), written(h.Body.Parent()), inputFacts(h.Inputs)))
+		out = append(out, fmt.Sprint("before ", h.Shared, written(h.Around), written(h.Body.Parent()), inputFacts(h.Inputs)))
 	}
 	for _, h := range x.After {
-		out = append(out, fmt.Sprint("after ", h.Scope, h.Shared, h.Ordered, written(h.Around), written(h.Body.Parent()), inputFacts(h.Inputs)))
+		out = append(out, fmt.Sprint("after ", h.Shared, written(h.Around), written(h.Body.Parent()), inputFacts(h.Inputs)))
 	}
 	out = append(out, inputFacts(x.Inputs)...)
 	for _, r := range x.Rows {
