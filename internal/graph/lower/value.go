@@ -319,6 +319,9 @@ func (w *state) first(n syntax.Node, id resolve.Identity) *graph.Value {
 		w.unknown(unknown{reason: "source that could not be read", at: loss, extent: graph.DeclarationExtent})
 	}
 	w.declared(v, id, nil)
+	if id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Name && len(id.Writes) == 0 && !v.Unknown {
+		w.methods(v, id.Decl)
+	}
 	w.dependsOnMachine(v, n)
 	return v
 }
