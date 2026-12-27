@@ -8,7 +8,7 @@ import (
 )
 
 // extent runs the subject of a check, and judges how it ends.
-func (r *reading) extent(s checks.Step, run func()) *graph.Value {
+func (r *reading) extent(s checks.Step, exposesResult bool, run func()) *graph.Value {
 	operands := r.operands(s.At, s.Operands)
 	base := r.fork()
 	if s.Row.Effect == "protects" {
@@ -31,7 +31,11 @@ func (r *reading) extent(s checks.Step, run func()) *graph.Value {
 			})
 		})
 		gather(region, r.test.Regions)
-		return r.expected(s, base, out, c, region)
+		caught := r.expected(s, base, out, c, region)
+		if exposesResult {
+			c.Caught = caught
+		}
+		return caught
 	case "must_not_fail":
 		out := r.watch(s.At, run)
 		r.out = append(r.out, out...)
@@ -179,7 +183,7 @@ func (w *walker) opens(item syntax.Node) func(rest func()) *graph.Value {
 		for _, s := range e.Steps[:len(e.Steps)-1] {
 			r.step(s)
 		}
-		v := r.extent(last, func() {
+		v := r.extent(last, item.Kind() == syntax.Binding, func() {
 			binder{w}.bindItem(item, source)
 			rest()
 		})
