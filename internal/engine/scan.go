@@ -14,6 +14,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
 type Options struct {
@@ -66,7 +67,13 @@ func newReport(catalog string) *Report {
 	}
 }
 
+func newScanStorage() *syntax.Storage { return syntax.NewStorage(syntax.StorageLimit) }
+
 func Scan(p *query.Plan, o Options) (*Report, error) {
+	return scan(p, o, newScanStorage())
+}
+
+func scan(p *query.Plan, o Options, storage *syntax.Storage) (*Report, error) {
 	if o.Direct && o.Base == "" {
 		return nil, fmt.Errorf("--direct requires --changed")
 	}
@@ -92,12 +99,12 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	r.Run.Frameworks = o.Frameworks.Digest()
 	r.Run.Base = base
 	var current, old *snapshot
-	current, e = snapshotOf("", o.Paths, o.Workers, o.Frameworks, nil)
+	current, e = snapshotOf("", o.Paths, o.Workers, o.Frameworks, nil, storage)
 	if e != nil {
 		return nil, e
 	}
 	if base != "" {
-		old, e = snapshotOf(base, nil, o.Workers, o.Frameworks, current)
+		old, e = snapshotOf(base, nil, o.Workers, o.Frameworks, current, storage)
 		if e != nil {
 			return nil, e
 		}

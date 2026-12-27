@@ -9,6 +9,10 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
 
+func fileBudget(bytes uintptr) *parseBudget {
+	return &parseBudget{bytes: bytes, storage: NewStorage(StorageLimit)}
+}
+
 func TestArrayReservations(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -59,7 +63,7 @@ func TestNestedParseSharesAllowance(t *testing.T) {
 			}
 			c.parser.Close()
 			initial := arrayLimit - c.budget.bytes
-			full := &parseBudget{bytes: arrayLimit}
+			full := fileBudget(arrayLimit)
 			want, err := parse(path, s, []byte(source), full)
 			if err != nil {
 				t.Fatal(err)
@@ -69,7 +73,7 @@ func TestNestedParseSharesAllowance(t *testing.T) {
 			}
 			exact := arrayLimit - full.bytes
 			for _, limit := range []uintptr{initial - 1, initial, exact - 1, exact, exact + 1} {
-				b := &parseBudget{bytes: limit}
+				b := fileBudget(limit)
 				tree, err := parse(path, s, []byte(source), b)
 				if limit < exact {
 					if !errors.Is(err, ErrArrayLimit) || tree != nil || !b.refused {
@@ -96,7 +100,7 @@ func TestFinalArraysFitReservation(t *testing.T) {
 			for _, expr := range []string{"f(a, g(2), true)", "missing(", "1"} {
 				src := []byte(wrap[0] + expr + wrap[1])
 				path := "x" + s.Extensions[0]
-				b := &parseBudget{bytes: arrayLimit}
+				b := fileBudget(arrayLimit)
 				tree, err := parse(path, s, src, b)
 				if err != nil {
 					t.Fatal(err)
@@ -114,7 +118,7 @@ func TestFinalArraysFitReservation(t *testing.T) {
 				if total < arrayLimit-first.budget.bytes+n {
 					t.Fatalf("%s: tree outgrew its reservation", expr)
 				}
-				limited := &parseBudget{bytes: total - 1}
+				limited := fileBudget(total - 1)
 				if got, err := parse(path, s, src, limited); got != nil || !errors.Is(err, ErrArrayLimit) {
 					t.Fatalf("%s: one byte short, tree=%t error=%v", expr, got != nil, err)
 				}

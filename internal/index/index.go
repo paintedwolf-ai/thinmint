@@ -21,6 +21,7 @@ const maxFile = 4 << 20
 
 // Index holds the files of one revision. It is safe for concurrent use.
 type Index struct {
+	storage *syntax.Storage
 	set     *frameworks.Set
 	tracked []string
 
@@ -32,10 +33,15 @@ type Index struct {
 // New returns an index for a revision that has the tracked paths. A nil set
 // means the built-in tables.
 func New(tracked map[string]bool, set *frameworks.Set) *Index {
+	return NewWithStorage(tracked, set, syntax.NewStorage(syntax.StorageLimit))
+}
+
+// NewWithStorage shares the allowance across revisions and selection probes.
+func NewWithStorage(tracked map[string]bool, set *frameworks.Set, storage *syntax.Storage) *Index {
 	if set == nil {
 		set = frameworks.Builtin()
 	}
-	x := &Index{set: set, trees: map[string]*syntax.Tree{}, support: map[string][]byte{}}
+	x := &Index{storage: storage, set: set, trees: map[string]*syntax.Tree{}, support: map[string][]byte{}}
 	for path, is := range tracked {
 		if is {
 			x.tracked = append(x.tracked, path)
@@ -64,10 +70,12 @@ func (x *Index) Add(path string, data []byte) error {
 		return fmt.Errorf("file exceeds %d MiB", maxFile>>20)
 	}
 	if resolve.Support(path) || x.set.Configures(path) {
-		raw := data
-		if raw == nil {
-			raw = []byte{} // nil stands for a file that could not be read
+		if err := x.storage.Reserve(uint64(len(data))); err != nil {
+			return err
 		}
+		// Do not retain spare read capacity. A nil slice means unreadable.
+		raw := make([]byte, len(data))
+		copy(raw, data)
 		x.mu.Lock()
 		x.support[path] = raw
 		x.mu.Unlock()
@@ -76,7 +84,7 @@ func (x *Index) Add(path string, data []byte) error {
 	if !ok {
 		return nil
 	}
-	t, err := syntax.Parse(path, s, data)
+	t, err := x.storage.Parse(path, s, data)
 	if err != nil {
 		return err
 	}
