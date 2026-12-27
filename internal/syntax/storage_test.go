@@ -9,6 +9,10 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
 
+func arrayBytes[T width](a arrays[T]) uintptr {
+	return uintptr(cap(a.nodes))*unsafe.Sizeof(record[T]{}) + uintptr(cap(a.attrs))*unsafe.Sizeof(attr[T]{})
+}
+
 func TestFinalStorageAcrossFiles(t *testing.T) {
 	t.Parallel()
 	const path = "new.go"
@@ -18,8 +22,7 @@ func TestFinalStorageAcrossFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	size := uint64(len(src)) + uint64(cap(want.nodes))*uint64(unsafe.Sizeof(record{})) +
-		uint64(cap(want.attrs))*uint64(unsafe.Sizeof(attr{}))
+	size := uint64(len(src)) + uint64(arrayBytes(want.small)+arrayBytes(want.large))
 	for _, limit := range []uint64{2*size - 1, 2 * size} {
 		storage := NewStorage(limit)
 		for i := range 2 {

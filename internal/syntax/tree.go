@@ -19,24 +19,34 @@ type Tree struct {
 	surface *language.Surface
 	source  string
 	text    string // the attribute values, joined
-	nodes   []record
-	attrs   []attr
+	small   arrays[uint16]
+	large   arrays[uint32]
 	hasLoss bool
 }
 
-// The records hold no pointers, so a large project costs the garbage collector
-// a few arrays for each file.
-type record struct {
-	kind, part               uint8
-	parent                   int32
-	line, column, start, end uint32
-	after                    int32  // first record beyond this subtree
-	attr                     uint32 // first attribute of this node
+type width interface{ uint16 | uint32 }
+
+// Exactly one pair is populated, with the width chosen before allocation.
+type arrays[T width] struct {
+	nodes []record[T]
+	attrs []attr[T]
 }
 
-type attr struct {
+func (t *Tree) count() int { return len(t.small.nodes) + len(t.large.nodes) }
+
+// The records hold no pointers, so a large project costs the garbage collector
+// a few arrays for each file.
+type record[T width] struct {
+	kind, part               uint8
+	parent                   T
+	line, column, start, end T
+	after                    T // first record beyond this subtree
+	attr                     T // first attribute of this node
+}
+
+type attr[T width] struct {
 	name       uint8
-	start, end uint32
+	start, end T
 }
 
 // Node is a tree and an index. It is comparable and can be a map key.
@@ -61,7 +71,7 @@ func (t *Tree) Losses() []Node {
 		return nil
 	}
 	var out []Node
-	for i := range t.nodes {
+	for i := range t.count() {
 		if n := (Node{t, int32(i)}); n.Kind() == Loss {
 			out = append(out, n)
 		}
@@ -69,33 +79,55 @@ func (t *Tree) Losses() []Node {
 	return out
 }
 
-func (n Node) Valid() bool     { return n.tree != nil }
-func (n Node) Tree() *Tree     { return n.tree }
-func (n Node) Kind() Kind      { return kindNames[n.record().kind] }
-func (n Node) record() *record { return &n.tree.nodes[n.at] }
+func (n Node) Valid() bool { return n.tree != nil }
+func (n Node) Tree() *Tree { return n.tree }
+
+func (n Node) Kind() Kind {
+	if n.tree.small.nodes != nil {
+		return kindNames[n.tree.small.nodes[n.at].kind]
+	}
+	return kindNames[n.tree.large.nodes[n.at].kind]
+}
 
 // IsElement distinguishes construction of an element from invocation of its tag.
 func (n Node) IsElement() bool {
 	return n.Valid() && n.Kind() == Call && n.Attr(AttrForm) == "element"
 }
 
-func (n Node) Span() Span {
-	r := n.record()
+func (r record[T]) span() Span {
 	return Span{int(r.line), int(r.column), int(r.start), int(r.end)}
+}
+
+func (n Node) Span() Span {
+	if n.tree.small.nodes != nil {
+		return n.tree.small.nodes[n.at].span()
+	}
+	return n.tree.large.nodes[n.at].span()
 }
 
 // Parent is not Valid at the root.
 func (n Node) Parent() Node {
-	if p := n.record().parent; p >= 0 {
-		return Node{n.tree, p}
+	if n.at == 0 {
+		return Node{}
 	}
-	return Node{}
+	if n.tree.small.nodes != nil {
+		return Node{n.tree, int32(n.tree.small.nodes[n.at].parent)}
+	}
+	return Node{n.tree, int32(n.tree.large.nodes[n.at].parent)}
+}
+
+func (n Node) children(yield func(Node, uint8) bool) {
+	if n.tree.small.nodes != nil {
+		n.tree.small.children(n, yield)
+	} else {
+		n.tree.large.children(n, yield)
+	}
 }
 
 // Records are in preorder. Skip each child's subtree to find its sibling.
-func (n Node) children(yield func(Node) bool) {
-	for i, end := n.at+1, n.record().after; i < end; i = n.tree.nodes[i].after {
-		if !yield(Node{n.tree, i}) {
+func (a *arrays[T]) children(n Node, yield func(Node, uint8) bool) {
+	for i, end := n.at+1, int32(a.nodes[n.at].after); i < end; i = int32(a.nodes[i].after) {
+		if !yield(Node{n.tree, i}, a.nodes[i].part) {
 			return
 		}
 	}
@@ -117,8 +149,8 @@ func (n Node) Children() []Node {
 // All returns what a part holds, in order.
 func (n Node) All(p Part) []Node {
 	var out []Node
-	for child := range n.children {
-		if partNames[child.record().part] == p {
+	for child, part := range n.children {
+		if partNames[part] == p {
 			out = append(out, child)
 		}
 	}
@@ -127,8 +159,8 @@ func (n Node) All(p Part) []Node {
 
 // One returns what a part holds. It is not Valid when the part is absent.
 func (n Node) One(p Part) Node {
-	for child := range n.children {
-		if partNames[child.record().part] == p {
+	for child, part := range n.children {
+		if partNames[part] == p {
 			return child
 		}
 	}
@@ -144,38 +176,50 @@ func (n Node) IsTypeSignature() bool {
 // Parts returns the parts that hold something, in the order they are evaluated.
 func (n Node) Parts() []Part {
 	var out []Part
-	for child := range n.children {
-		if p := partNames[child.record().part]; len(out) == 0 || out[len(out)-1] != p {
+	for _, part := range n.children {
+		if p := partNames[part]; len(out) == 0 || out[len(out)-1] != p {
 			out = append(out, p)
 		}
 	}
 	return out
 }
 
-func (n Node) attributes() []attr {
-	end := uint32(len(n.tree.attrs))
-	if next := int(n.at) + 1; next < len(n.tree.nodes) {
-		end = n.tree.nodes[next].attr
+func (n Node) attributes(yield func(string, string) bool) {
+	if n.tree.small.nodes != nil {
+		n.tree.small.attributes(n, yield)
+	} else {
+		n.tree.large.attributes(n, yield)
 	}
-	return n.tree.attrs[n.record().attr:end]
+}
+
+func (a *arrays[T]) attributes(n Node, yield func(string, string) bool) {
+	end := len(a.attrs)
+	if next := int(n.at) + 1; next < len(a.nodes) {
+		end = int(a.nodes[next].attr)
+	}
+	for _, item := range a.attrs[a.nodes[n.at].attr:end] {
+		if !yield(attrNames[item.name], n.tree.text[item.start:item.end]) {
+			return
+		}
+	}
 }
 
 // Attributes prints the flags and attributes to show to a reader.
 func (n Node) Attributes() string {
 	var b strings.Builder
-	for _, a := range n.attributes() {
-		b.WriteString(" " + attrNames[a.name])
-		if _, valued := shapes[n.Kind()].attrs[Attr(attrNames[a.name])]; valued {
-			fmt.Fprintf(&b, "=%q", n.tree.text[a.start:a.end])
+	for name, value := range n.attributes {
+		b.WriteString(" " + name)
+		if _, valued := shapes[n.Kind()].attrs[Attr(name)]; valued {
+			fmt.Fprintf(&b, "=%q", value)
 		}
 	}
 	return b.String()
 }
 
 func (n Node) lookup(name string) (string, bool) {
-	for _, a := range n.attributes() {
-		if attrNames[a.name] == name {
-			return n.tree.text[a.start:a.end], true
+	for key, value := range n.attributes {
+		if key == name {
+			return value, true
 		}
 	}
 	return "", false
