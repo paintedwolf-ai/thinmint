@@ -311,12 +311,11 @@ func (s *snapshot) localTables(path string, tests []*graph.Test) map[syntax.Span
 	return rows
 }
 
-// An unchanged inventory can be omitted as a whole without identifying
-// any row. Never transfer a base result or compare a subset this way.
-func (p priorEvidence) unchangedTables(old, current *snapshot, tests []*graph.Test) map[syntax.Span]bool {
-	if old == nil || p.uncertain || len(p.tests) == 0 || len(tests) == len(p.paired) || !slices.ContainsFunc(tests, func(t *graph.Test) bool {
-		return t.RowKind == graph.IndexedRow && p.paired[t] == nil
-	}) {
+// Compare the inventory of a complete table without transferring a verdict
+// between unidentified rows. Reuse any individual comparisons in selection,
+// including when the rest of the table differs.
+func (p priorEvidence) tableChanges(old, current *snapshot, tests []*graph.Test) map[*graph.Test]string {
+	if old == nil || p.uncertain || len(p.tests) == 0 || len(tests) == len(p.paired) {
 		return nil
 	}
 	path := tests[0].Path
@@ -324,12 +323,22 @@ func (p priorEvidence) unchangedTables(old, current *snapshot, tests []*graph.Te
 		return nil
 	}
 	before := old.localTables(path, p.tests)
-	out := map[syntax.Span]bool{}
+	out := map[*graph.Test]string{}
 	for site, rows := range current.localTables(path, tests) {
-		if !slices.ContainsFunc(rows, func(t *graph.Test) bool { return p.paired[t] != nil }) {
-			out[site] = slices.EqualFunc(before[site], rows, func(a, b *graph.Test) bool {
-				return a.DeclarationHash == b.DeclarationHash && graph.SameFacts(a, b)
-			})
+		same := slices.EqualFunc(before[site], rows, func(a, b *graph.Test) bool {
+			if prev := p.paired[b]; prev != nil {
+				if prev != a {
+					return false
+				}
+				out[b] = changeReason(old, current, prev, b, false)
+				return out[b] == ""
+			}
+			return a.DeclarationHash == b.DeclarationHash && graph.SameFacts(a, b)
+		})
+		if same {
+			for _, t := range rows {
+				out[t] = ""
+			}
 		}
 	}
 	return out
