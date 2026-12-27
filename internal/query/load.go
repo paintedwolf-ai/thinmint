@@ -52,6 +52,21 @@ type issue struct {
 
 func (s *syntax) fail(format string, args ...any) { panic(issue{s.Span, fmt.Sprintf(format, args...)}) }
 
+// located runs fn and returns the first issue it raises with its position.
+func located(fn func()) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			i, ok := r.(issue)
+			if !ok {
+				panic(r)
+			}
+			err = fmt.Errorf("%s:%d:%d: %s", i.File, i.Line, i.Column, i.msg)
+		}
+	}()
+	fn()
+	return nil
+}
+
 type reader struct {
 	Source
 }
