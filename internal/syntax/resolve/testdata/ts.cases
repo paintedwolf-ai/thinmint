@@ -862,3 +862,100 @@ export function useState() {}
 --- src/a.ts
 import { useState } from 'react'
 useState() //? useState
+
+=== type-only import used as a call
+none: the import is erased
+--- a.ts
+import type { test as run } from 'vitest'
+run('a', () => {}) //? run
+
+=== type-only specifier among runtime names
+none: the specifier is erased
+--- a.ts
+import { type expect as check, test } from '@jest/globals'
+test('a', () => check(1)) //? check
+
+=== runtime specifier among types
+is: external @jest/globals.test
+--- a.ts
+import { type Mock, test as run } from '@jest/globals'
+run('a', () => {}) //? run
+
+=== type-only namespace used at runtime
+none: no runtime namespace
+--- a.ts
+import type * as runner from 'vitest'
+runner.test('a', () => {}) //? runner.test
+
+=== type-only re-export of a value
+none: there is no runtime export
+--- a.ts
+import { start } from './shared'
+start('a', () => {}) //? start
+--- shared.ts
+export type { test as start } from 'vitest'
+
+=== type-only specifier exported again
+none: there is no runtime export
+--- a.ts
+import { start } from './shared'
+start('a', () => {}) //? start
+--- shared.ts
+export { type test as start } from 'vitest'
+
+=== type-only import exported again
+none: there is no runtime binding
+--- a.ts
+import { start } from './shared'
+start('a', () => {}) //? start
+--- shared.ts
+import type { test } from 'vitest'
+export { test as start }
+
+=== constructor must be a value
+none: no value imported
+--- a.ts
+import type { Box } from './lib'
+new Box() //? Box
+--- lib.ts
+export class Box {}
+
+=== a value called type
+is: external lib.type
+--- a.ts
+import { type as make } from 'lib'
+make() //? make
+
+=== type-only member of an imported module
+none: no value exported
+--- a.ts
+import * as suite from './lib'
+suite.test() //? suite.test
+--- lib.ts
+export { type test } from 'vitest'
+
+=== wildcard forwards a type-only export
+none: no value exported
+--- a.ts
+import { test } from './lib'
+test() //? test
+--- lib.ts
+export * from './suite'
+--- suite.ts
+export type { test } from 'vitest'
+
+=== qualified type through an erased namespace
+is: lib.ts:1 class
+--- a.ts
+import type * as lib from './lib'
+let value: lib.Box //? lib.Box
+--- lib.ts
+export class Box {}
+
+=== qualified constructor through an erased namespace
+none: runtime access needs a value
+--- a.ts
+import type * as lib from './lib'
+new lib.Box() //? lib.Box
+--- lib.ts
+export class Box {}

@@ -143,7 +143,7 @@ listed in the order they are evaluated unless the text says otherwise.
 |---|---|---|
 | **Declarations** | | |
 | `module` | items* | `name`, where the source states one |
-| `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, wildcard, static; `reexport`, `everywhere` |
+| `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, wildcard, static; `space`: type; `reexport`, `everywhere` |
 | `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro; `own_self` |
 | `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, object, alias, namespace, extension; `modifiers`; `unscoped`, `copied`, `equal_members` |
 | `field` | annotations*, type?, value?, getter?, setter? | `name`, `modifiers`, `delegated` |
@@ -263,7 +263,9 @@ Kotlin and a Java interface. Only surfaces that have the word set it.
   keeps the exported name. `import a.b.C` is `whole` with the full path. A
   static import has the type as its path, and without names it means every
   static member. An entry has a `space` if the source says which names it means,
-  as `use function f` and `import type` do. With `reexport` the file also
+  as in `use function f`. With `space: type` on the whole import or one entry,
+  the affected names are available only as types, including through further
+  imports. They cannot establish a framework call. With `reexport` the file also
   exports the names, and without a path they are its own. `export default x` is
   a constant binding named `default`.
 - **A name declared elsewhere**, as in `declare const x`, is a binding whose value

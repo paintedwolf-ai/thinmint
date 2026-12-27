@@ -22,12 +22,12 @@ const (
 // how a caller that knows what a receiver holds asks about t.Errorf.
 // Identity(member) is Member of what the source says of the object.
 func (p *Program) Member(of Identity, member syntax.Node) Identity {
-	return p.query().memberOf(of, member.One(syntax.PartName).Name(), memberRole(member), member)
+	return p.query().memberOf(of, member.One(syntax.PartName).Name(), memberRole(member), member).usedAt(member)
 }
 
 // Named is Member for a name that no node states, such as a constructor.
 func (p *Program) Named(of Identity, name string) Identity {
-	return p.query().memberOf(of, name, anySpace, of.Decl)
+	return p.query().memberOf(of, name, anySpace, of.Decl).runtime()
 }
 
 func memberRole(n syntax.Node) role {
