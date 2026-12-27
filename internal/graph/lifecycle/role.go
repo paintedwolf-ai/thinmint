@@ -130,7 +130,7 @@ func (e *reader) provisions(surface string) []provision {
 // row bound to a base comes first, since it says the most.
 func (e *reader) roles(n syntax.Node, s *scope) []role {
 	var bound []role
-	rest := e.annotations(n.All(syntax.PartAnnotations))
+	rest := e.annotations(n, syntax.PartAnnotations)
 	for _, r := range e.provisions(surface(n)) {
 		bases := boundBases(r.origin.Bind)
 		if r.row.Convention == nil || !e.conforms(n, s, r, bases) {
@@ -162,9 +162,9 @@ func (e *reader) roles(n syntax.Node, s *scope) []role {
 
 // A build can conditionally supply several annotations on one declaration.
 // An undecided arm can both register a test and change whether another mark runs.
-func (e *reader) annotations(nodes []syntax.Node) []role {
+func (e *reader) annotations(n syntax.Node, part syntax.Part) []role {
 	var out []role
-	for _, a := range nodes {
+	for _, a := range n.All(part) {
 		switch a.Kind() {
 		case syntax.Annotation:
 			out = append(out, e.annotation(a.One(syntax.PartValue), 0)...)
@@ -179,7 +179,7 @@ func (e *reader) annotations(nodes []syntax.Node) []role {
 					out = append(out, uncertainAnnotation(a))
 					continue
 				}
-				roles := e.annotations(body.All(syntax.PartItems))
+				roles := e.annotations(body, syntax.PartItems)
 				if active == unsettled && len(roles) > 0 {
 					out = append(out, uncertainAnnotation(a))
 				} else {
@@ -187,7 +187,11 @@ func (e *reader) annotations(nodes []syntax.Node) []role {
 				}
 			}
 		default:
-			out = append(out, uncertainAnnotation(a))
+			// An opaque declaration modifier can describe a class argument.
+			// Inside an annotation branch, an unread item can supply a mark.
+			if part == syntax.PartItems || a.Kind() == syntax.Loss {
+				out = append(out, uncertainAnnotation(a))
+			}
 		}
 	}
 	return out
