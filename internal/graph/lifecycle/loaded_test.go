@@ -23,11 +23,12 @@ func TestLoadedModuleRegistration(t *testing.T) {
 				}
 				return tree
 			}
+			var support map[string][]byte
 			check := func(binding, bridge, want string) {
 				t.Helper()
 				test := parse("entry.test", binding+"\nrun('sample', t => { t.end() })")
 				set := frameworks.Builtin()
-				s := New(resolve.New([]*syntax.Tree{test, parse("bridge", bridge)}, nil, set, nil), set, nil)
+				s := New(resolve.New([]*syntax.Tree{test, parse("bridge", bridge)}, support, set, nil), set, nil)
 				tests, open, err := s.Discover(test)
 				if err != nil || under(tests) != want || want != "" && len(open) != 0 {
 					t.Errorf("%s via %s: %q, open %v, err %v; want %q", binding, bridge, under(tests), open, err, want)
@@ -41,15 +42,29 @@ func TestLoadedModuleRegistration(t *testing.T) {
 				check("import * as run from '"+module+"'", "", "")
 				check("import run from '"+module+"'", "", "sample runs")
 				check("function require(name) { return x=>x }; const run = "+load, "", "")
+				check("import * as require from 'require'; const run = "+load, "", "")
 				check("import {load as require} from 'other'; const run = "+load, "", "")
 				check("import {run} from './bridge'", "export const run = "+load, "sample runs")
 				check("import {run} from './bridge'", "import * as run from '"+module+"'; export {run}", "")
+				check("import * as ns from '"+module+"'; let run = "+load+"; if (flag) run = ns", "", "")
+				check("import * as ns from '"+module+"'; let run = ns; if (flag) run = "+load, "", "")
+				check("let run = "+load+"; run = another", "", "")
 				if lang != "js" {
 					check("import run = "+load, "", "sample runs")
+					check("import type run = "+load, "", "")
 				}
 			}
 			check("const run = require('vitest')", "", "")
+			check("const run = require(...'tape')", "", "")
+			check("const run = require()", "", "")
+			check("const run = require(source)", "", "")
+			check("const run = require('tape', extra)", "", "")
 			check("const run = require('./bridge')", "module.exports = function(){}", "")
+			support = map[string][]byte{"package.json": []byte(`{"name":"tape","exports":{"import":"./esm.js","require":"./cjs.js"}}`)}
+			check("const run = require('tape')", "", "")
+			if lang != "js" {
+				check("import run = require('tape')", "", "")
+			}
 		})
 	}
 }
