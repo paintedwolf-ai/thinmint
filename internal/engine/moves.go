@@ -125,7 +125,7 @@ func priorCandidates(old, current *snapshot, left, right map[fileKey]string, fai
 		}
 		old.code[path].Unaccounted(current.code[dest], key.digest == current.files[dest], func(name string, container []string) {
 			out.families.add(key.surface+"\x00"+familyKey(name, container), path)
-			if dest != path {
+			if key.digest != "" {
 				out.content.add(key.digest, path)
 			}
 		})

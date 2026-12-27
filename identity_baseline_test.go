@@ -390,6 +390,8 @@ func TestMoveUsesTheDeclaredSurface(t *testing.T) {
 	}{
 		{"alias", files("js"), files("mjs"), "mjs", "moved"},
 		{"different grammar", files("ts"), files("tsx"), "tsx", "ambiguous"},
+		{"replaced", files("ts"), map[string]string{"source.ts": "export const n = 1;", "source.tsx": body}, "tsx", "ambiguous"},
+		{"kept and edited", files("ts"), map[string]string{"source.ts": body + "export const n = 1;", "source.tsx": body}, "tsx", "added"},
 		{"different surface", files("js"), files("ts"), "ts", "ambiguous"},
 		{"retained", files("ts"), files("ts", "tsx"), "tsx", "added"},
 		{"multiple retained", files("ts", "mts"), files("ts", "mts", "cts"), "cts", "added"},
@@ -514,6 +516,11 @@ func TestMoveRequiresRegistration(t *testing.T) {
 			repo.checkOrigin("a/new.tsx", tc.change)
 		})
 	}
+
+	// The original bytes survive but their runner no longer registers the test.
+	kept := newIdentityRepo(t, map[string]string{"a/old.ts": body, "a/runner.ts": test + helper})
+	kept.replace(map[string]string{"a/old.ts": body, "a/runner.ts": ordinary + helper, "b/new.tsx": body, "b/runner.ts": test + helper})
+	kept.checkOrigin("b/new.tsx", "ambiguous")
 
 	// Same name and registration count, but a different occurrence survived.
 	repo := newIdentityRepo(t, map[string]string{"old.ts": body, "runner.ts": test + helper})
