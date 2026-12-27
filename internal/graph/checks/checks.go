@@ -88,6 +88,7 @@ type Chain struct {
 	Settles string // what the subject has been settled to, if anything
 	Path    string // the members from the value that the chain began with, if they have no meaning of their own
 
+	compile     bool   // the type checker evaluates every link
 	name, words string // the words are apart by spaces
 	members     bool   // a member without a row is another value of the chain
 	next, rest  bool   // the next check is negated, or every later check is
