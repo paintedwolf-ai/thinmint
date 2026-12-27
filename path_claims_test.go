@@ -297,13 +297,30 @@ func TestTF03ConstantChecksAndT410(t *testing.T) {
 			want: false,
 		},
 		{
-			name: "python method reference not called T405",
+			name: "python method on a test-local class is not called",
+			files: map[string]string{
+				"test_c.py": "def test_ref():\n    class Cart:\n        def is_valid(self):\n            return True\n    obj = Cart()\n    assert obj.is_valid\n",
+			},
+			rule: "T405",
+			want: true,
+		},
+		{
+			name: "python production property can fail",
+			files: map[string]string{
+				"cart.py":   "class Cart:\n    @property\n    def is_valid(self):\n        return False\n",
+				"test_c.py": "from cart import Cart\ndef test_ref():\n    obj = Cart()\n    assert obj.is_valid\n",
+			},
+			rule: "T405",
+			want: false,
+		},
+		{
+			name: "python production method could become a property",
 			files: map[string]string{
 				"cart.py":   "class Cart:\n    def is_valid(self):\n        return True\n",
 				"test_c.py": "from cart import Cart\ndef test_ref():\n    obj = Cart()\n    assert obj.is_valid\n",
 			},
 			rule: "T405",
-			want: true,
+			want: false,
 		},
 		{
 			name: "python fresh class instance withholds T405",
