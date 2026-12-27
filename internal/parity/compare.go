@@ -29,6 +29,7 @@ type Entry struct {
 	Severity              string `json:"severity"`
 	Claim                 string `json:"claim,omitempty"`
 	Gate                  bool   `json:"gate,omitempty"`
+	Assumed               bool   `json:"assumed,omitempty"`
 	Evidence              string `json:"evidence,omitempty"`
 	Recommendation        string `json:"recommendation,omitempty"`
 	RecommendedCheck      string `json:"recommended_check,omitempty"`
@@ -499,6 +500,7 @@ func indexEntries(rep *engine.Report) (map[string]Entry, error) {
 				Severity:              f.Rule.Severity,
 				Claim:                 f.Rule.Claim,
 				Gate:                  f.Rule.Gate,
+				Assumed:               len(f.Assumed) != 0,
 				Evidence:              f.Evidence,
 				Recommendation:        f.Recommendation,
 				RecommendedCheck:      f.RecommendedCheck,

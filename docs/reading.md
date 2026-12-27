@@ -270,5 +270,10 @@ Write one JSON report per build from the repository root, then run
 | diff | 1 | Findings, counts or resolution differ. |
 | incomplete | 2 | A display filter or `--limit` hid findings, the selections differ, or the candidate scan degraded. |
 
+For a matched finding, the comparison records whether it relies on an assumption
+(`assumed`). Such a finding cannot block a gate. The comparison ignores changes
+to the locations and details of those assumptions. Witness assumptions are
+compared separately.
+
 A report that lacks a field every scan writes is rejected with exit 2. Both
 reports must come from builds that record `run.request`.
