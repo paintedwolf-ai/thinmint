@@ -65,6 +65,9 @@ func linkOf(n syntax.Node) (link, bool) {
 	}
 	switch n.Kind() {
 	case syntax.Call:
+		if n.IsElement() {
+			return l, false
+		}
 		l.arguments = n.All(syntax.PartArguments)
 		switch callee := n.One(syntax.PartCallee); {
 		case callee.Valid() && callee.Kind() == syntax.Member:

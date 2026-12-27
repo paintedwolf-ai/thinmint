@@ -356,12 +356,14 @@ test("deep", () => { expect(compute()).toStrictEqual(3) })
 			lang: "tsx",
 			path: "sample.test.tsx",
 			test: "sample",
-			src: `function compute(el: any): number { return 3 }
+			src: `import { child } from "ui";
+function compute(el: any): number { return 3 }
 test("jsx", () => {
   const el = <div />
   const got = compute(el)
   expect(got).toBe(3)
 })
+test("jsx child", () => { expect(compute(<div>{child()}</div>)).toBe(3) })
 test("sample", () => { expect(compute(null)).toBe(3) })
 test("deep", () => { expect(compute(null)).toStrictEqual(3) })
 `,
@@ -412,9 +414,9 @@ fn sample() {
 				if tr, ok := findEntityFact(rep, "Test", "skipped", ""); !ok || tr != query.False {
 					t.Fatalf("%s: expected skipped=false, got %q (%v)", name, tr, ok)
 				}
-				if name == "jsx" {
-					if len(rep.Unknowns) != 1 || rep.Unknowns[0].Call != "div" || rep.Unknowns[0].Extent != "call" {
-						t.Fatalf("expected only the JSX element call unresolved, got %+v", rep.Unknowns)
+				if name == "jsx child" {
+					if len(rep.Unknowns) != 1 || rep.Unknowns[0].Call != "child" || rep.Unknowns[0].Extent != "call" {
+						t.Fatalf("expected only the call in the child expression unresolved, got %+v", rep.Unknowns)
 					}
 				} else if len(rep.Unknowns) != 0 {
 					t.Fatalf("%s: expected 0 unknowns, got %+v", name, rep.Unknowns)
@@ -428,6 +430,7 @@ fn sample() {
 			}
 			if s.lang == "tsx" {
 				requireComparisonFacts(t, inspect("jsx"), true)
+				requireComparisonFacts(t, inspect("jsx child"), true)
 			}
 		})
 	}

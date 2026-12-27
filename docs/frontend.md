@@ -220,7 +220,9 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override
   expression, capture variables or leave the caller. A check in its body
   may be visible without a proven execution at the call site.
   A JSX element is a call with `form: element`: it builds a
-  value from its arguments and does not enter the component.
+  value holding the component reference, attributes and children.
+  Construction evaluates their expressions without entering the component.
+  Passing the element to unknown code can let that code run the component.
 - **A word of the language that acts as a call** is a `call` to a name with
   `space: keyword`, as for Python's `assert`. A declaration cannot replace it.
 - **A function used as a value is a `lambda`**, however it is written. `own_self`
