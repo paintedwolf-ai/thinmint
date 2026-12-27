@@ -151,7 +151,7 @@ func (a *arena) replacementPair(t *graph.Test, v, want *graph.Value, variant str
 	}
 	checks := &graph.Test{}
 	for _, c := range t.Checks {
-		if c.Kind != "present" || len(c.Operands) != 1 || c.Operands[0] != v {
+		if subject, p, ok := lower(c); !ok || subject != v || p.op != "present" {
 			checks.Checks = append(checks.Checks, c)
 		}
 	}
@@ -192,6 +192,16 @@ func (a *arena) replacementPair(t *graph.Test, v, want *graph.Value, variant str
 	return "", "", false
 }
 
+// Scalar comparisons have their own replay. Content replay checks a
+// projection or a constraint on the contents of a single result.
+func contentConstraint(op string) bool {
+	switch op {
+	case "length", "contains", "excludes", "nonempty", "present":
+		return true
+	}
+	return false
+}
+
 func (a *arena) revisedTextAlternative(t *graph.Test, v *graph.Value, original string) (string, bool) {
 	if !graph.IsASCII(original) {
 		return "", false
@@ -213,6 +223,9 @@ func (a *arena) revisedTextAlternative(t *graph.Test, v *graph.Value, original s
 		default:
 			return "", false
 		}
+	}
+	if len(size.checks) == 0 && !slices.ContainsFunc(content.checks, func(p constraint) bool { return contentConstraint(p.op) }) {
+		return "", false
 	}
 	passes := func(s string) bool {
 		x := answer{"text", s}

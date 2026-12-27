@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -244,5 +245,53 @@ rules:
 	}
 	if len(rep.Failures) > 0 {
 		t.Fatalf("unknown-under-negation probes failed: %+v", rep.Failures)
+	}
+}
+
+func TestSuppliedSizeProjection(t *testing.T) {
+	path := t.TempDir() + "/sizes.yaml"
+	const table = `framework: sizes
+surfaces: [rs]
+bind: [{import: sizes}]
+names:
+  width: {effect: size, subject: {argument: 0}}
+`
+	if err := os.WriteFile(path, []byte(table), 0600); err != nil {
+		t.Fatal(err)
+	}
+	set, err := frameworks.Extended(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := func(check string) map[string]string {
+		return map[string]string{
+			"Cargo.toml": "[package]\nname='probe'\nversion='0.1.0'\nedition='2021'\n[lib]\npath='render.rs'\n",
+			"render.rs": `fn render(x: i32) -> &'static str { "ab" }
+#[test]
+fn confirm() {
+    use sizes::width;
+    let v = render(1);
+    ` + check + `
+}`,
+		}
+	}
+	plan := pairPlan(t)
+	const exact = `assert_eq!(v, "ab");`
+	const size = "assert_eq!(width(v), 2);"
+	alt := `"xb"`
+	for i := range plan.Rules {
+		if plan.Rules[i].ID == "T654" {
+			plan.Rules[i].Examples = []query.Example{
+				{Name: "width", Surface: "rs", Expect: "match", Before: source(exact), Files: source(size), WitnessValue: &alt},
+				{Name: "retained", Surface: "rs", Expect: "clear", Before: source(exact), Files: source(size + exact)},
+			}
+		}
+	}
+	rep, err := engine.TestRuleExamples(plan, engine.Options{Rules: []string{"T654"}, Frameworks: set})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Total != 2 || len(rep.Failures) != 0 {
+		t.Fatalf("tested %d examples, failures %+v", rep.Total, rep.Failures)
 	}
 }
