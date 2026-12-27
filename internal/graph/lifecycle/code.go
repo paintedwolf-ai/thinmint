@@ -44,14 +44,15 @@ func (s *Scan) testCode(n syntax.Node) (is, known bool) {
 	case f.named:
 		return true, true
 	}
-	member, module := s.program.LibraryMember(n)
+	role := s.program.LibraryMember(n)
+	module := role != resolve.NonModular
 	if module {
 		if slices.ContainsFunc(f.tests, func(x *Test) bool { return within(n, x.Declaration) }) ||
 			slices.ContainsFunc(f.prepares, func(d syntax.Node) bool { return within(n, d) }) {
 			return true, true
 		}
 		// Guarded registrations can have unguarded helpers in a test target.
-		if !member {
+		if role != resolve.DefiniteLibrary {
 			return false, false
 		}
 	} else if len(f.tests) > 0 || len(f.prepares) > 0 {

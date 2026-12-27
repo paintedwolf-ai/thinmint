@@ -12,7 +12,7 @@ import (
 
 // program is what discovery asks the resolver.
 type program interface {
-	LibraryMember(syntax.Node) (member, modular bool)
+	LibraryMember(syntax.Node) resolve.LibraryRole
 	checks.Names
 	Tree(path string) (*syntax.Tree, bool)
 	Lineage(class syntax.Node) (classes []syntax.Node, outside []resolve.Base, assumed []resolve.Assumption)

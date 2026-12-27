@@ -7,45 +7,81 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
-// indexLibraries follows module declarations from a manifest root. Multiple
-// declarations can select the same file under opposite feature conditions.
+// LibraryRole describes evidence from module declarations under fixed
+// platform and feature settings. A shared source can serve several targets.
+type LibraryRole uint8
+
+const (
+	NoLibraryPath LibraryRole = iota
+	PossibleLibrary
+	DefiniteLibrary
+	NonModular
+)
+
+// indexLibraries follows each file once. A definite edge requires all
+// declarations to agree on the parent independently of the test build.
+// Otherwise even a single path from a library makes the file a candidate.
 func (p *Program) indexLibraries() {
 	if len(p.paths.libraries) == 0 {
 		return
 	}
 	m := p.modules
-	m.library = map[*file]bool{}
-	var queue []*file
+	m.library = map[*file]LibraryRole{}
+	type edge struct {
+		file    *file
+		certain bool
+	}
+	var queue []edge
 	for _, name := range p.paths.libraries {
-		if root := p.files[name]; root != nil && len(m.above[root]) == 0 {
-			queue = append(queue, root)
+		if root := p.files[name]; root != nil {
+			queue = append(queue, edge{root, len(m.above[root]) == 0})
 		}
 	}
-	children := map[*file][]*file{}
+	children := map[*file][]edge{}
 	for child, decls := range m.above {
 		parent := p.fileOf(decls[0])
 		if all(decls, func(d syntax.Node) bool { return p.fileOf(d) == parent && stableModule(d) }) {
-			children[parent] = append(children[parent], child)
+			children[parent] = append(children[parent], edge{child, true})
+			continue
+		}
+		for _, d := range decls {
+			parent := p.fileOf(d)
+			withoutTests := builds{}
+			for name := range parent.rules.BuildNames {
+				withoutTests[name] = false
+			}
+			if !withoutTests.never(d) {
+				children[parent] = append(children[parent], edge{child, false})
+			}
 		}
 	}
 	for i := 0; i < len(queue); i++ {
-		f := queue[i]
-		if m.library[f] || len(f.tree.Losses()) != 0 {
+		e := queue[i]
+		f := e.file
+		if m.library[f] != NoLibraryPath {
 			continue
 		}
-		m.library[f] = true
-		queue = append(queue, children[f]...)
+		m.library[f] = PossibleLibrary
+		if e.certain && len(f.tree.Losses()) == 0 {
+			m.library[f] = DefiniteLibrary
+		}
+		for _, child := range children[f] {
+			child.certain = child.certain && m.library[f] == DefiniteLibrary
+			queue = append(queue, child)
+		}
 	}
 }
 
-// LibraryMember asks whether a declaration in the test build also belongs to
-// the library under the same feature and platform settings. The second result
-// says whether module declarations determine ownership on this surface.
-func (p *Program) LibraryMember(n syntax.Node) (member, modular bool) {
+// LibraryMember asks whether a declaration also belongs to a library.
+func (p *Program) LibraryMember(n syntax.Node) LibraryRole {
 	if n.Tree().Surface().Rules.ImportPath.By != language.Module {
-		return false, false
+		return NonModular
 	}
-	return p.modules.library[p.fileOf(n)] && stableModule(n), true
+	role := p.modules.library[p.fileOf(n)]
+	if role == DefiniteLibrary && !stableModule(n) {
+		return PossibleLibrary
+	}
+	return role
 }
 
 func stableModule(n syntax.Node) bool {
