@@ -50,7 +50,7 @@ type CheckRow struct {
 // ReturnsMembership distinguishes a Boolean lookup from an assertion that
 // can fail or return a matcher object instead of returning the answer.
 func (r *CheckRow) ReturnsMembership() bool {
-	return r.Kind == Contains && r.Effect == "comparison" && r.Returns == "passed"
+	return (r.Kind == Contains || r.Kind == Excludes) && r.Effect == "comparison" && r.Returns == "passed"
 }
 
 // Meaning is what a check states of its subject.

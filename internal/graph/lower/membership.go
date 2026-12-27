@@ -27,6 +27,8 @@ func (c call) looksUp(fn syntax.Node) *graph.Membership {
 	last := items[len(items)-1]
 	if last.Kind() == syntax.Exit && last.Attr(syntax.AttrForm) == byReturn {
 		last = last.One(syntax.PartValue)
+	} else if !returnsTail(fn) {
+		return nil
 	}
 	if !last.Valid() {
 		return nil

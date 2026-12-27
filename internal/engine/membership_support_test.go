@@ -16,7 +16,7 @@ func TestMembershipSupport(t *testing.T) {
 surfaces: [js, rs]
 bind: [{import: catalog}]
 names:
-  member: {effect: comparison, kind: contains, subject: {argument: 0}, operands: [{expected: 1}], returns: passed}
+  member: {effect: comparison, kind: excludes, negates: next, subject: {argument: 0}, operands: [{expected: 1}], returns: passed}
 `
 	if err := os.WriteFile(path, []byte(table), 0600); err != nil {
 		t.Fatal(err)
@@ -42,6 +42,7 @@ rules:
 `
 	const lookup = "{exists: {from: test.loops, as: cycle, where: {fact: [iterated_membership, c.subject.origin, cycle]}}}"
 	const member = "{all: [{fact: [check_operator, c, contains]}, {fact: [collection, c.subject]}]}"
+	const unrelated = "{all: [{fact: [check_operator, c, contains]}, {exists: {from: test.checks, as: other, where: {fact: [collection, other.subject]}}}]}"
 	const other = "{all: [{fact: [check_operator, c, contains]}, {fact: [collection, c.expected]}]}"
 	surfaces := []string{"go", "js", "py", "rs"}
 	for _, tc := range []struct {
@@ -52,6 +53,7 @@ rules:
 		{lookup, nil, []string{"go", "py"}},
 		{member, nil, []string{"go", "js", "py"}},
 		{other, nil, surfaces},
+		{unrelated, nil, surfaces},
 		{lookup, extended, surfaces},
 		{member, extended, surfaces},
 	} {

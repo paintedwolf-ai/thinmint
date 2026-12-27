@@ -70,7 +70,7 @@ func factEligibility(surfaces []string, set *frameworks.Set) (map[string][]strin
 		holds  func(surface string) bool
 	}
 	membership := func(surface string, returned bool) bool {
-		if syntax.HasAttrValue(surface, "ops", string(syntax.OpIn)) {
+		if syntax.HasAttrValue(surface, "ops", string(syntax.OpIn)) || !returned && syntax.HasAttrValue(surface, "ops", string(syntax.OpNotIn)) {
 			return true
 		}
 		for _, s := range language.Surfaces() {
@@ -81,7 +81,7 @@ func factEligibility(surfaces []string, set *frameworks.Set) (map[string][]strin
 				return true
 			}
 			return hasRow(surface, func(r *frameworks.CheckRow, t *frameworks.Table) bool {
-				if r.Kind != frameworks.Contains || returned && !r.ReturnsMembership() {
+				if r.Kind != frameworks.Contains && r.Kind != frameworks.Excludes || returned && !r.ReturnsMembership() {
 					return false
 				}
 				// A text-only receiver can compare a substring, but cannot supply
