@@ -144,9 +144,11 @@ func TestConditionalStatementPaths(t *testing.T) {
 // A return in place of the panic does not impose that requirement.
 func TestComputedGuardFailure(t *testing.T) {
 	for _, tc := range []struct {
-		body  string
-		check bool
-	}{{`panic!("x")`, true}, {"return", false}} {
+		body          string
+		check, opaque bool
+	}{
+		{`panic!("x")`, true, false}, {"return", false, false}, {"return vendorlib::bail()", false, true},
+	} {
 		t.Run(tc.body, func(t *testing.T) {
 			g := branchTest(t, "rs", "src/lib.rs", `pub fn compute(x: i32) -> i32 { x + 1 }
 
@@ -160,6 +162,10 @@ fn a() {
     };
 }
 }`)
+			opaque := slices.ContainsFunc(g.Unknowns, func(u *graph.Unknown) bool { return u.Call != nil && u.Site.Line == 9 })
+			if opaque != tc.opaque {
+				t.Fatalf("unresolved guard alternative %t, want %t", opaque, tc.opaque)
+			}
 			if !tc.check {
 				if len(g.Checks) != 0 {
 					t.Fatalf("return imposed a check: %v", g.Checks)
@@ -170,8 +176,14 @@ fn a() {
 				t.Fatalf("checks %v operations %v", g.Checks, g.Operations)
 			}
 			c := g.Checks[0]
-			if !c.Fatal || c.Kind != "equal" || len(c.Operands) != 2 || !slices.ContainsFunc(c.Operands, func(v *graph.Value) bool { return v.Origin == g.Operations[0] }) || !slices.ContainsFunc(c.Operands, func(v *graph.Value) bool { return v.Raw == "2" }) {
-				t.Fatalf("expected fatal comparison of the computed value against 2, got %+v", c)
+			if !c.Fatal || c.Kind != "equal" || len(c.Operands) != 2 {
+				t.Fatalf("expected a fatal equality, got %+v", c)
+			}
+			if !slices.ContainsFunc(c.Operands, func(v *graph.Value) bool { return v.Origin == g.Operations[0] }) {
+				t.Errorf("computed value missing from %v", c.Operands)
+			}
+			if !slices.ContainsFunc(c.Operands, func(v *graph.Value) bool { return v.Raw == "2" }) {
+				t.Errorf("literal pattern missing from %v", c.Operands)
 			}
 		})
 	}
