@@ -425,22 +425,17 @@ type exampleRevision struct {
 
 // A recovered failure invalidates the whole example, even if the selected
 // test survived. A storage refusal stops the run instead.
-func readExample(raw map[string]string, set *frameworks.Set, prefix string, fail func(string, string)) (*exampleRevision, error) {
+func readExample(files map[string]string, set *frameworks.Set, prefix string, fail func(string, string)) (*exampleRevision, error) {
 	reject := func(got, detail string) (*exampleRevision, error) {
 		fail(got, prefix+detail)
 		return nil, nil
 	}
-	tracked := map[string]bool{}
-	files := map[string]string{}
-	for _, path := range slices.Sorted(maps.Keys(raw)) {
-		name := query.NormalizeExamplePath(path)
-		if tracked[name] {
-			return reject("error", fmt.Sprintf("duplicate normalized example path %q", name))
-		}
-		tracked[name] = true
-		files[name] = raw[path]
-	}
+	// The rule compiler canonicalizes paths and rejects collisions.
 	paths := slices.Sorted(maps.Keys(files))
+	tracked := make(map[string]bool, len(paths))
+	for _, path := range paths {
+		tracked[path] = true
+	}
 	idx := index.New(tracked, set)
 	for _, path := range paths {
 		if err := idx.Add(path, []byte(files[path])); err != nil {
@@ -462,10 +457,8 @@ func readExample(raw map[string]string, set *frameworks.Set, prefix string, fail
 	}
 	if failed := open.Failed(); len(failed) > 0 {
 		var reasons []string
-		for _, path := range paths {
-			if err := failed[path]; err != nil {
-				reasons = append(reasons, err.Error())
-			}
+		for _, path := range slices.Sorted(maps.Keys(failed)) {
+			reasons = append(reasons, failed[path].Error())
 		}
 		return reject("error", strings.Join(reasons, "\n"))
 	}
