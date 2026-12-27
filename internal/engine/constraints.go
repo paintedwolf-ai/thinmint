@@ -476,6 +476,29 @@ func replacementTruth(t *graph.Test, v *graph.Value, mode string) (answer, query
 	return answer{}, query.Unknown
 }
 
+func acceptsLiteral(c *graph.Check, value *graph.Value) query.Truth {
+	subject, predicate, supported := lower(c)
+	candidate, ok := scalarInput(value)
+	if !supported || !ok || subject.Unknown || subject.Killed || subject.Type != "" && subject.Type != candidate.Kind {
+		return query.Unknown
+	}
+	if c.SameType && (predicate.op == "equal" || predicate.op == "not_equal") {
+		want := otherOperand(c, subject)
+		if _, ok := scalarInput(want); !ok {
+			return query.Unknown
+		}
+		// A default number and a distinct integer category can have
+		// the same normalized spelling. Unmarked values prove neither.
+		if candidate.Kind != predicate.want.Kind || value.DefaultNumber && want.IntegerLiteral || value.IntegerLiteral && want.DefaultNumber {
+			return truth(predicate.op == "not_equal")
+		}
+		if value.DefaultNumber != want.DefaultNumber {
+			return query.Unknown
+		}
+	}
+	return predicate.eval(candidate)
+}
+
 // Keep numeric replay exact across runtimes with binary64 numbers.
 func scalarInput(v *graph.Value) (answer, bool) {
 	x, ok := literal(v)

@@ -267,8 +267,6 @@ func (k kinds) ofOperator(f *file, n syntax.Node) []string {
 	switch ops[0] {
 	case syntax.OpAnd, syntax.OpOr:
 		return slices.Concat(each...)
-	case syntax.OpConcat:
-		return []string{"text"}
 	case syntax.OpAdd, syntax.OpSub, syntax.OpMul, syntax.OpNeg, syntax.OpPos:
 		switch {
 		case only("integer"):

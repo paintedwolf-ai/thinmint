@@ -26,14 +26,8 @@ func (q typing) established(n syntax.Node) Identity {
 	}
 	switch n.Kind() {
 	case syntax.Name, syntax.Member:
-		if f.reopens() && f.isSelf(n) {
-			return q.around(f, n).identity()
-		}
 		if class := q.selfClass(f, n); class.Valid() {
 			return Identity{Outcome: Definite, Decl: class, from: current, flags: itselfFlag(f.isSelf(n) && f.staticAt(n))}
-		}
-		if f.reopens() && n.Kind() == syntax.Member && n.One(syntax.PartName).Name() == f.rules.Construct.Member {
-			return q.created(f, n)
 		}
 		if t := switched(f, n); t.Valid() {
 			return q.identity(t)
@@ -327,9 +321,6 @@ func (q typing) typeOfCall(f *file, call syntax.Node, nth int) Identity {
 		return unknown(untyped)
 	}
 	by := f.rules.Construct
-	if f.reopens() && callee.Kind() == syntax.Member && callee.One(syntax.PartName).Name() == by.Member {
-		return q.created(f, callee)
-	}
 	given := call.All(syntax.PartArguments)
 	if by.Allocator != "" && len(given) > 0 && callee.Kind() == syntax.Member && callee.One(syntax.PartName).Name() == by.Allocator {
 		if class := q.selfClass(f, given[0].One(syntax.PartValue)); class.Valid() {

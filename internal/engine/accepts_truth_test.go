@@ -165,7 +165,7 @@ rules:
 	}
 }
 
-func TestIsNotEmptyVsIsNotNullReplayAndWitness(t *testing.T) {
+func TestNonemptyReplay(t *testing.T) {
 	// Direct constraint replay: nonempty rejects "" and "[]" while accepting non-empty text/collection,
 	// and abstains (Unknown) on ambiguous kinds like number.
 	pNonEmpty := constraint{op: "nonempty"}
@@ -184,170 +184,6 @@ func TestIsNotEmptyVsIsNotNullReplayAndWitness(t *testing.T) {
 	if got := pNonEmpty.eval(number(0)); got != query.Unknown {
 		t.Fatalf("nonempty(0): want unknown (ambiguous kind), got %s", got)
 	}
-
-	// Paired AssertJ text and Truth collection checks through production lowering + admits witness replay.
-	emptyRuleYAML := `schema: thinmint.rules/v1
-rules:
-  - id: AdmitsEmpty
-    title: Accepts empty replacement
-    scope: test
-    severity: medium
-    claim: admits
-    select:
-      from: test.subjects
-      as: item
-      where:
-        fact: [accepts, test, item, empty]
-    witness: typed_value
-    risk: Empty value satisfies modeled checks.
-    advice: Assert non-empty content.
-`
-	plan, err := query.Compile([]query.Source{{Name: "empty.yaml", Data: []byte(emptyRuleYAML)}}, Registry())
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	runJava := func(t *testing.T, files map[string]string) (checkKind string, truth query.Truth, witness *Witness) {
-		t.Helper()
-		idx := index.New(nil, nil)
-		var testPath string
-		for p, body := range files {
-			if err := idx.Add(p, []byte(body)); err != nil {
-				t.Fatalf("idx.Add(%s): %v", p, err)
-			}
-		}
-		open := idx.Open()
-		for p := range files {
-			endIfWaiting(t, p)
-			if open.Code(p, true).Tests {
-				testPath = p
-			}
-		}
-		tests := open.Tests(testPath)
-		if len(tests) != 1 {
-			t.Fatalf("expected 1 test in %s, got %d", testPath, len(tests))
-		}
-		if len(tests[0].Checks) == 0 {
-			t.Fatalf("expected at least 1 check in %s", testPath)
-		}
-		checkKind = tests[0].Checks[0].Kind
-		a := newArena()
-		root := a.wrap(tests[0])
-		tr, err := plan.TraceRule("AdmitsEmpty", "test", fields{"test": root}, a.fact)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(tr.Bindings) != 1 {
-			t.Fatalf("expected 1 subject binding, got %d", len(tr.Bindings))
-		}
-		truth = tr.Bindings[0].Truth
-		if truth == query.True {
-			rep := &Report{Run: Run{Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}}}
-			g := &Group{Declaration: tests[0].Span, Test: tests[0].Name}
-			rep.collect(g, a, query.Result{Matches: []query.Match{{Rule: plan.Rules[0], Subject: tr.Bindings[0].Subject, Proof: tr.Bindings[0].Steps}}})
-			if len(g.Findings) > 0 {
-				witness = g.Findings[0].Witness
-			}
-		}
-		return checkKind, truth, witness
-	}
-
-	// AssertJ text: when Formatter.format's return type is NOT established in Java,
-	// requirements(t) preserves uncertainty (d.kind == "" -> query.Unknown) for isNotNull,
-	// while isNotEmpty still lowers to Check.Kind == "nonempty" (never claiming "" passes).
-	kindNullUnk, truthNullUnk, witNullUnk := runJava(t, map[string]string{
-		"Formatter.java": `public class Formatter { public static String format(String s) { return s + "!"; } }`,
-		"FormatterTest.java": `import org.junit.jupiter.api.Test;
-import static org.assertj.core.api.Assertions.assertThat;
-class FormatterTest {
-    @Test void checksNotNull() {
-        String out = Formatter.format("hi");
-        assertThat(out).isNotNull();
-    }
-}`,
-	})
-	if kindNullUnk != "present" || truthNullUnk != query.Unknown || witNullUnk != nil {
-		t.Fatalf("AssertJ isNotNull(unestablished type): want kind=present truth=unknown nil witness, got kind=%q truth=%s witness=%+v", kindNullUnk, truthNullUnk, witNullUnk)
-	}
-
-	kindNonEmptyUnk, truthNonEmptyUnk, witNonEmptyUnk := runJava(t, map[string]string{
-		"Formatter.java": `public class Formatter { public static String format(String s) { return s + "!"; } }`,
-		"FormatterTest.java": `import org.junit.jupiter.api.Test;
-import static org.assertj.core.api.Assertions.assertThat;
-class FormatterTest {
-    @Test void checksNotEmpty() {
-        String out = Formatter.format("hi");
-        assertThat(out).isNotEmpty();
-    }
-}`,
-	})
-	if kindNonEmptyUnk != "nonempty" || truthNonEmptyUnk == query.True || witNonEmptyUnk != nil {
-		t.Fatalf("AssertJ isNotEmpty(String): want kind=nonempty truth!=true nil witness, got kind=%q truth=%s witness=%+v", kindNonEmptyUnk, truthNonEmptyUnk, witNonEmptyUnk)
-	}
-
-	// AssertJ text with established text return type (literal string return):
-	// isNotNull -> present (accepts "" with Witness{Type:"text", Value:""}),
-	// isNotEmpty -> nonempty (rejects "" with false, nil witness).
-	kindNullText, truthNullText, witNullText := runJava(t, map[string]string{
-		"FormatterTest.java": `import org.junit.jupiter.api.Test;
-import static org.assertj.core.api.Assertions.assertThat;
-class FormatterTest {
-    static String format() { return "hi"; }
-    @Test void checksNotNull() {
-        String out = format();
-        assertThat(out).isNotNull();
-    }
-}`,
-	})
-	if kindNullText != "present" || truthNullText != query.True || witNullText == nil || witNullText.Type != "text" || witNullText.Value != "" {
-		t.Fatalf("AssertJ isNotNull(established text): want kind=present truth=true Witness{Type:text Value:\"\"}, got kind=%q truth=%s witness=%+v", kindNullText, truthNullText, witNullText)
-	}
-
-	kindNonEmptyText, truthNonEmptyText, witNonEmptyText := runJava(t, map[string]string{
-		"FormatterTest.java": `import org.junit.jupiter.api.Test;
-import static org.assertj.core.api.Assertions.assertThat;
-class FormatterTest {
-    static String format() { return "hi"; }
-    @Test void checksNotEmpty() {
-        String out = format();
-        assertThat(out).isNotEmpty();
-    }
-}`,
-	})
-	if kindNonEmptyText != "nonempty" || truthNonEmptyText != query.False || witNonEmptyText != nil {
-		t.Fatalf("AssertJ isNotEmpty(established text): want kind=nonempty truth=false nil witness, got kind=%q truth=%s witness=%+v", kindNonEmptyText, truthNonEmptyText, witNonEmptyText)
-	}
-
-	// Truth collection: isNotNull -> present, isNotEmpty -> nonempty (never claims [] passes).
-	kindListNull, truthListNull, _ := runJava(t, map[string]string{
-		"ItemsTest.java": `import java.util.List;
-import org.junit.jupiter.api.Test;
-import static com.google.common.truth.Truth.assertThat;
-class ItemsTest {
-    @Test void checksListNotNull() {
-        List<String> items = fetch();
-        assertThat(items).isNotNull();
-    }
-}`,
-	})
-	if kindListNull != "present" {
-		t.Fatalf("Truth isNotNull(List): want kind=present, got kind=%q truth=%s", kindListNull, truthListNull)
-	}
-
-	kindListNonEmpty, truthListNonEmpty, witListNonEmpty := runJava(t, map[string]string{
-		"ItemsTest.java": `import java.util.List;
-import org.junit.jupiter.api.Test;
-import static com.google.common.truth.Truth.assertThat;
-class ItemsTest {
-    @Test void checksListNotEmpty() {
-        List<String> items = fetch();
-        assertThat(items).isNotEmpty();
-    }
-}`,
-	})
-	if kindListNonEmpty != "nonempty" || truthListNonEmpty == query.True || witListNonEmpty != nil {
-		t.Fatalf("Truth isNotEmpty(List): want kind=nonempty truth!=true nil witness, got kind=%q truth=%s witness=%+v", kindListNonEmpty, truthListNonEmpty, witListNonEmpty)
-	}
 }
 
 func TestReplayWithholdsOpaqueReachAndHandlesNegatedTypes(t *testing.T) {
@@ -360,7 +196,7 @@ func TestReplayWithholdsOpaqueReachAndHandlesNegatedTypes(t *testing.T) {
 			}
 		}
 		open := idx.Open()
-		endIfWaiting(t, testFile)
+
 		tests := open.Tests(testFile)
 		if len(tests) != 1 {
 			t.Fatalf("expected 1 test in %s, got %d", testFile, len(tests))

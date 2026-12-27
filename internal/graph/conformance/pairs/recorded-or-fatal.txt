@@ -8,14 +8,6 @@ pairs:
     expect: [clear]
   unknown:
     expect: [unknown]
-- surface: cpp
-  rule: always_reached
-  positive:
-    expect: [match]
-  control:
-    expect: [clear]
-  unknown:
-    expect: [clear, unknown]
 -- go/positive/a_test.go --
 package p
 
@@ -73,38 +65,3 @@ func TestA(t *testing.T) {
 package p
 
 func compute(x int) int { return x + 1 }
--- cpp/positive/a_test.cc --
-#include <gtest/gtest.h>
-#include "prod.h"
-TEST(A, A) {
-  ADD_FAILURE() << "x";
-  EXPECT_EQ(compute(1), 2);
-}
--- cpp/positive/prod.h --
-#pragma once
-inline int compute(int x) { return x + 1; }
--- cpp/control/a_test.cc --
-#include <gtest/gtest.h>
-#include "prod.h"
-TEST(A, A) {
-  FAIL() << "x";
-  EXPECT_EQ(compute(1), 2);
-}
--- cpp/control/prod.h --
-#pragma once
-inline int compute(int x) { return x + 1; }
--- cpp/unknown/a_test.cc --
-#include <gtest/gtest.h>
-#include "prod.h"
-#ifdef STRICT
-#define REPORT FAIL
-#else
-#define REPORT ADD_FAILURE
-#endif
-TEST(A, A) {
-  REPORT() << "x";
-  EXPECT_EQ(compute(1), 2);
-}
--- cpp/unknown/prod.h --
-#pragma once
-inline int compute(int x) { return x + 1; }

@@ -17,11 +17,9 @@ type literal struct {
 	source []byte
 }
 
-// piece is decoded text, the name in a hole that the grammar left inside plain
-// text, or a hole that it parsed.
+// piece is decoded text or a parsed interpolation.
 type piece struct {
 	text string
-	hole bool
 	node *node  // or a node inside the literal, which is converted
 	form string // instead of the codec's, when the literal's prefix decides it
 
@@ -74,57 +72,26 @@ func (c codec) decode(l literal) (out []piece, ok bool) {
 }
 
 var codecs = map[string]codec{
-	"cpp_char":         {form: "number", read: cppChar, knows: "character escape_sequence"},
-	"cpp_name":         {form: "text", read: cppName},
-	"cpp_number":       {form: "number", read: cppNumber},
-	"cpp_path":         {form: "symbol", read: cppPath},
-	"cpp_string":       {form: "text", read: cppString, knows: "escape_sequence string_content raw_string_content raw_string_delimiter"},
-	"cpp_suffix":       {form: "text", read: cppSuffix},
-	"cpp_type":         {form: "text", read: cppType},
-	"csharp_number":    {form: "number", read: csharpNumber},
-	"csharp_character": {form: "number", read: csharpCharacter, knows: "character_literal_content escape_sequence"},
-	"go_string":        {form: "text", read: goText, knows: "escape_sequence interpreted_string_literal_content"},
-	"go_raw":           {form: "text", read: goText, knows: "raw_string_literal_content"},
-	"go_rune":          {form: "number", read: goNumber},
-	"go_number":        {form: "number", read: goNumber},
-	"python_string":    {form: "text", read: pythonString, knows: "string_start string_content string_end interpolation"},
-	"python_number":    {form: "number", read: pythonNumber},
-	"python_spec":      {form: "text", read: pythonSpec, knows: holes},
-	"ruby_string":      {form: "text", read: rubyString, knows: "string_content escape_sequence interpolation"},
-	"ruby_symbol":      {form: "symbol", read: rubyString, knows: "string_content escape_sequence interpolation"},
-	"ruby_regex":       {form: "pattern", read: rubyRegex, knows: "string_content escape_sequence interpolation"},
-	"ruby_heredoc":     {form: "text", read: rubyHeredoc},
-	"ruby_character":   {form: "text", read: rubyCharacter},
-	"ruby_number":      {form: "number", read: rubyNumber, knows: "float integer rational"},
-	"php_string":       {form: "text", read: phpString, knows: holes},
-	"php_heredoc":      {form: "text", read: phpHeredoc, knows: "heredoc_start heredoc_body heredoc_end nowdoc_body"},
-	"php_number":       {form: "number", read: phpNumber},
-	"rust_char":        {form: "number", read: rustChar},
-	"rust_name":        {form: "text", read: rustName},
-	"rust_number":      {form: "number", read: rustNumber},
-	"rust_text":        {form: "text", read: rustText, knows: "escape_sequence string_content"},
-	"java_number":      {form: "number", read: javaNumber},
-	"java_text":        {form: "text", read: javaText, knows: "escape_sequence multiline_string_fragment string_fragment"},
-	"java_character":   {form: "number", read: javaCharacter},
-	"kotlin_text":      {form: "text", read: kotlinText, knows: "escape_sequence string_content"},
-	"kotlin_part":      {form: "text", read: kotlinPart},
-	"kotlin_name":      {form: "text", read: kotlinName},
-	"kotlin_label":     {form: "text", read: kotlinLabel},
-	"kotlin_number":    {form: "number", read: kotlinNumber},
-	"kotlin_character": {form: "number", read: kotlinCharacter, knows: "escape_sequence"},
-	"csharp_text":      {form: "text", read: csharpText, knows: "escape_sequence string_literal_content string_literal_encoding raw_string_content raw_string_end raw_string_start"},
-	"csharp_part":      {form: "text", read: csharpPart},
-	"csharp_name":      {form: "text", read: csharpName},
-	"csharp_format":    {form: "text", read: csharpFormat},
-	"js_string":        {form: "text", read: jsString, knows: "escape_sequence string_fragment"},
-	"js_template":      {form: "text", read: jsString, knows: "escape_sequence string_fragment"},
-	"js_text":          {form: "text", read: jsText},
-	"js_name":          {form: "text", read: jsName},
-	"js_number":        {form: "number", read: jsNumber},
-	"js_regex":         {form: "pattern", read: jsRegex, knows: "regex_flags regex_pattern"},
-	"jsx_text":         {form: "text", read: jsxText},
-	"jsx_string":       {form: "text", read: jsxString, knows: "escape_sequence string_fragment html_character_reference"},
-	"jsx_character":    {form: "text", read: jsxCharacter},
+	"go_string":     {form: "text", read: goText, knows: "escape_sequence interpreted_string_literal_content"},
+	"go_raw":        {form: "text", read: goText, knows: "raw_string_literal_content"},
+	"go_rune":       {form: "number", read: goNumber},
+	"go_number":     {form: "number", read: goNumber},
+	"python_string": {form: "text", read: pythonString, knows: "string_start string_content string_end interpolation"},
+	"python_number": {form: "number", read: pythonNumber},
+	"python_spec":   {form: "text", read: pythonSpec, knows: holes},
+	"rust_char":     {form: "number", read: rustChar},
+	"rust_name":     {form: "text", read: rustName},
+	"rust_number":   {form: "number", read: rustNumber},
+	"rust_text":     {form: "text", read: rustText, knows: "escape_sequence string_content"},
+	"js_string":     {form: "text", read: jsString, knows: "escape_sequence string_fragment"},
+	"js_template":   {form: "text", read: jsString, knows: "escape_sequence string_fragment"},
+	"js_text":       {form: "text", read: jsText},
+	"js_name":       {form: "text", read: jsName},
+	"js_number":     {form: "number", read: jsNumber},
+	"js_regex":      {form: "pattern", read: jsRegex, knows: "regex_flags regex_pattern"},
+	"jsx_text":      {form: "text", read: jsxText},
+	"jsx_string":    {form: "text", read: jsxString, knows: "escape_sequence string_fragment html_character_reference"},
+	"jsx_character": {form: "text", read: jsxCharacter},
 }
 
 // IsCodec reports whether a table can name a codec to read a format text.

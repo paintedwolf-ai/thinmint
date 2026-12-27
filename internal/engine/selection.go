@@ -6,7 +6,6 @@ import (
 	"maps"
 	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -38,33 +37,6 @@ type Unanalyzed struct {
 	Reason string `json:"reason"`
 }
 
-// UnsupportedFiles counts the selected files of a language that is not analyzed
-// yet.
-type UnsupportedFiles struct {
-	Language string `json:"language"`
-	Name     string `json:"name"`
-	Files    int    `json:"files"`
-	Reason   string `json:"reason"`
-}
-
-// NotSupported says for each language how many files were left out. With a base
-// revision only changed files count.
-func (r *Run) NotSupported() []string {
-	changed := ""
-	if r.Base != "" {
-		changed = "changed "
-	}
-	var out []string
-	for _, u := range r.Unsupported {
-		files := "files were"
-		if u.Files == 1 {
-			files = "file was"
-		}
-		out = append(out, fmt.Sprintf("%d %s%s %s not analyzed: not supported yet, %s", u.Files, changed, u.Name, files, u.Reason))
-	}
-	return out
-}
-
 func (u Unanalyzed) String() string { return u.Path + ": not analyzed: " + u.Reason }
 
 func sortedSet(items []string) []string {
@@ -87,17 +59,6 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) error {
 		if !seen[u.Path] {
 			seen[u.Path] = true
 			run.UnanalyzedPaths = append(run.UnanalyzedPaths, u)
-		}
-	}
-	for _, u := range language.Waiting() {
-		n := 0
-		for path, file := range s.waiting {
-			if w, _ := language.WaitingFor(path); w.Name == u.Name && file.selected && !s.unchanged(old, path) {
-				n++
-			}
-		}
-		if n > 0 {
-			run.Unsupported = append(run.Unsupported, UnsupportedFiles{Language: u.Name, Name: u.DisplayName, Files: n, Reason: u.Reason})
 		}
 	}
 	for _, path := range slices.Sorted(maps.Keys(s.unparsed)) {
@@ -134,7 +95,6 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) error {
 			run.PossibleTests = append(run.PossibleTests, u)
 		}
 	}
-	run.Warnings = append(run.Warnings, run.NotSupported()...)
 	for _, u := range run.UnanalyzedPaths {
 		run.Warnings = append(run.Warnings, u.String())
 	}
@@ -165,10 +125,10 @@ type selection struct {
 }
 
 type coverage struct {
-	tracked, supported, tests int
-	unsupported               int // files of languages that are not analyzed yet
-	read                      []string
-	failure                   string
+	tracked, tests int
+	source         bool
+	read           []string
+	failure        string
 }
 
 func newSelection(names []string) *selection {
@@ -205,6 +165,22 @@ func (s *selection) track(file, mode, oid string) {
 		s.modes[file] = mode
 	}
 	s.covering(file, func(c *coverage) { c.tracked++ })
+}
+
+// A diff can remove the last source in a directory. Most requests already
+// have source in every target and need no second pass over the base files.
+func (s *selection) includeDeleted(current, base map[string]string) {
+	if !slices.ContainsFunc(s.names, func(name string) bool { return !s.coverage[name].source }) {
+		return
+	}
+	for file := range base {
+		if _, present := current[file]; present {
+			continue
+		}
+		if _, source := language.ForPath(file); source {
+			s.covering(file, func(c *coverage) { c.source = true })
+		}
+	}
 }
 
 // read records the outcome for one file. It is analyzed if its contents were read
@@ -249,10 +225,6 @@ func (r *Run) recordErrors(current, old *snapshot) {
 
 // ScannerError words the entry as a failure of thinmint.
 func (u Unanalyzed) ScannerError() string { return u.Path + ": scanner error: " + u.Reason }
-
-func unsupportedReason(files int) string {
-	return fmt.Sprintf("it holds no test that was analyzed, and %d files of languages that are not supported yet", files)
-}
 
 // missing reports a name that neither the index nor the work tree knows.
 func (s *selection) missing(root checkout) error {
@@ -310,13 +282,10 @@ func (s *selection) reason(root checkout, name string) (string, error) {
 		}
 	}
 	directory := statErr == nil && info.IsDir()
-	if u, waits := language.WaitingFor(name); waits && !directory {
-		return u.DisplayName + " is not supported yet: " + u.Reason, nil
-	}
 	switch {
-	case c.tracked == 0 && directory:
+	case c.tracked == 0 && directory && !c.source:
 		return "no file in it is tracked by Git", nil
-	case c.tracked == 0:
+	case c.tracked == 0 && !directory:
 		return "not tracked by Git", nil
 	case statErr != nil:
 		return "missing from the work tree", nil
@@ -327,37 +296,31 @@ func (s *selection) reason(root checkout, name string) (string, error) {
 	case c.tests > 0:
 		return c.failure, nil
 	}
-	if c.unsupported > 0 && c.supported == 0 {
-		return unsupportedReason(c.unsupported), nil
+	if !directory && !index.Reads(name, s.set) {
+		return "not a supported input", nil
 	}
 	untracked, err := s.untrackedTests(root, name)
-	if err != nil || untracked == "" {
+	if err != nil {
 		return "", err
 	}
-	return untracked + " may hold tests and is not tracked by Git", nil
+	if untracked != "" {
+		return untracked + " may hold tests and is not tracked by Git", nil
+	}
+	if directory && !c.source {
+		return "no supported source in the selection", nil
+	}
+	return "", nil
 }
 
-// otherFile reports a file that holds no source, or whose content is not test
-// code. Its state cannot hide a test.
+// A known production file can be named even if excluded or missing.
 func (s *selection) otherFile(root checkout, name string) (bool, error) {
-	if _, waits := language.WaitingFor(name); waits {
+	if !index.Reads(name, s.set) {
 		return false, nil
 	}
 	info, err := os.Lstat(root.file(name))
-	switch {
-	case err != nil:
-		if !strings.HasPrefix(s.modes[name], "100") {
-			return false, nil
-		}
-	case info.Mode()&os.ModeSymlink != 0:
-		target, err := filepath.EvalSymlinks(root.file(name))
-		if err != nil {
-			return false, nil
-		}
-		info, err = os.Stat(target)
-		return err == nil && info.Mode().IsRegular() && !input(filepath.ToSlash(target), s.set), nil
-	case !info.Mode().IsRegular() || (!excluded(name) && s.coverage[name].tracked != 0):
-		return !info.IsDir() && !input(name, s.set), nil
+	if err != nil && !strings.HasPrefix(s.modes[name], "100") ||
+		err == nil && (!info.Mode().IsRegular() || !excluded(name) && s.coverage[name].tracked != 0) {
+		return false, nil
 	}
 	possible, err := mayHoldTestsInBlob(root, name, s.oids[name])
 	return !possible, err

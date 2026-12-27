@@ -98,10 +98,10 @@ func TestIterationEvidenceDistinguishesCapturedAndLoadedData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if report.Run.Tests != 0 || len(report.Groups) != 0 {
-		t.Fatalf("expected 0 tests and 0 findings for TypeScript, got tests=%d groups=%+v", report.Run.Tests, report.Groups)
+	if report.Run.Tests != 3 {
+		t.Fatalf("expected three TypeScript tests, got tests=%d groups=%+v", report.Run.Tests, report.Groups)
 	}
-	requireUnsupportedSurfaces(t, report.Run.Unsupported, "ts")
+	requireAnalyzedSurfaces(t, report.Run.Languages, "ts")
 }
 
 func TestRepeatedCallRequiresMatchingArguments(t *testing.T) {

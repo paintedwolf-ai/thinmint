@@ -26,12 +26,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
-// input reports whether the scan reads a file with this path.
-func input(path string, set *frameworks.Set) bool {
-	_, waits := language.WaitingFor(path)
-	return !waits && index.Reads(path, set)
-}
-
 type snapshot struct {
 	root      checkout
 	files     map[string]string
@@ -42,7 +36,6 @@ type snapshot struct {
 	indexOIDs map[string]string // indexed blob OIDs for unread working-tree files
 	unparsed  map[string]string // selected test files whose tests could not be read
 	tracked   map[string]bool
-	waiting   map[string]waitingFile // tracked files in languages that are not analyzed yet
 	digest    string
 	warnings  []string
 	index     *index.Index
@@ -181,7 +174,7 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 	if workers < 0 || workers > 6 {
 		return nil, fmt.Errorf("invalid worker count %d (expected 0 to 6)", workers)
 	}
-	s := &snapshot{files: map[string]string{}, oids: map[string]string{}, selected: map[string]bool{}, bad: map[string]bool{}, unread: map[string]string{}, waiting: map[string]waitingFile{}}
+	s := &snapshot{files: map[string]string{}, oids: map[string]string{}, selected: map[string]bool{}, bad: map[string]bool{}, unread: map[string]string{}}
 	root, err := openCheckout()
 	if err != nil {
 		return nil, err
@@ -232,7 +225,7 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 		if len(cols) < 3 || !strings.HasPrefix(cols[0], "100") {
 			s.bad[path] = true
 			s.warnings = append(s.warnings, path+": nonregular entry")
-			if input(path, conventions) {
+			if index.Reads(path, conventions) {
 				tracked[path] = true // others follow a link, so what it says is not known
 			}
 			continue
@@ -242,17 +235,10 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 		}
 		tracked[path] = true
 		fmt.Fprintf(h, "%d:%s", len(path), path)
-		if _, waits := language.WaitingFor(path); waits {
-			w := waitingFile{oid: cols[1]}
-			if rev != "" {
-				w.oid = cols[2]
-			}
-			w.selected = named.covering(path, func(c *coverage) { c.unsupported++ }) || len(paths) == 0
-			s.waiting[path] = w
-		} else if _, ok := language.ForPath(path); ok {
-			named.covering(path, func(c *coverage) { c.supported++ })
+		if _, ok := language.ForPath(path); ok {
+			named.covering(path, func(c *coverage) { c.source = true })
 		}
-		if !input(path, conventions) {
+		if !index.Reads(path, conventions) {
 			continue
 		}
 		if len(paths) == 0 || named.covering(path, func(*coverage) {}) {
@@ -418,7 +404,7 @@ func untrackedSource(set *frameworks.Set) (string, error) {
 	}
 	var found []string
 	for file := range strings.SplitSeq(list, "\x00") {
-		if file != "" && !excluded(file) && input(file, set) {
+		if file != "" && !excluded(file) && index.Reads(file, set) {
 			found = append(found, file)
 		}
 	}
@@ -451,7 +437,7 @@ func baseTreeOIDs(base string, set *frameworks.Set) (oids map[string]string, bad
 			bad[path] = true
 			continue
 		}
-		if !input(path, set) {
+		if !index.Reads(path, set) {
 			continue
 		}
 		size, e := strconv.Atoi(cols[3])
@@ -522,21 +508,11 @@ func (s *snapshot) finish() error {
 	return s.named.settle(s.root, parsed)
 }
 
-// waitingFile is a file that is counted and not read.
-type waitingFile struct {
-	oid      string
-	selected bool
-}
-
 // unchanged reports whether a file is the same in an older revision. Without one
 // every file counts as changed.
 func (s *snapshot) unchanged(old *snapshot, path string) bool {
 	if old == nil {
 		return false
-	}
-	if _, waits := s.waiting[path]; waits {
-		data, err := s.root.workingFile(path)
-		return err == nil && old.waiting[path].oid == blobOID(data)
 	}
 	return old.files[path] == s.files[path] && old.bad[path] == s.bad[path]
 }

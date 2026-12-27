@@ -120,6 +120,7 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 		}
 	}
 	c.Kind, c.Variant = string(kind), ""
+	c.SameType = requiresSameType(s)
 	if negated {
 		c.Variant = "negated"
 	}
@@ -144,13 +145,15 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 	excludesNull(c)
 }
 
+func requiresSameType(s checks.Step) bool {
+	return (s.Kind == frameworks.Equal || s.Kind == frameworks.NotEqual) && !s.Negated && s.Subject.View == "" &&
+		len(s.Unknown) == 0 && len(s.Gaps) == 0 && slices.Contains(s.Compares, "same_type")
+}
+
 // A type-sensitive assertion receives the literals separately. An ordinary
 // numeric comparison can first bring both operands to the same type.
 func (w *knowledge) differentNumericTypes(s checks.Step, subject *graph.Value, operands []*graph.Value) bool {
-	if s.Kind != frameworks.Equal && s.Kind != frameworks.NotEqual || s.Negated || s.Subject.View != "" {
-		return false
-	}
-	if len(s.Unknown) != 0 || len(s.Gaps) != 0 || !slices.Contains(s.Compares, "same_type") {
+	if !requiresSameType(s) {
 		return false
 	}
 	if subject == nil || len(operands) != 1 || operands[0] == nil {

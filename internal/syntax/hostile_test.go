@@ -108,11 +108,8 @@ func TestEverySourceHasATree(t *testing.T) {
 func TestMissingOperands(t *testing.T) {
 	t.Parallel()
 	for surface, sources := range map[string][]string{
-		"kt":  {"val x = a to", "val x = a to b +", "val x = a to (", "val x = !(a to )"},
-		"ts":  {"x = a! + ", "x = typeof ", "x = await"},
-		"rs":  {"fn f() { a .. ; !; }", "fn f() { &mut }"},
-		"cs":  {"class A { int x = a is ; }"},
-		"cpp": {"int x = a < ;"},
+		"ts": {"x = a! + ", "x = typeof ", "x = await"},
+		"rs": {"fn f() { a .. ; !; }", "fn f() { &mut }"},
 	} {
 		for _, src := range sources {
 			if x := surfaceTree(t, surface, src); !has(x.Root(), func(n Node) bool { return n.Kind() == Loss }) {
@@ -170,23 +167,23 @@ func codecPanic(s *language.Surface, src string) error {
 // A codec that gives up says nothing of the values in its holes.
 func TestHoleOfALiteralThatIsNotRead(t *testing.T) {
 	t.Parallel()
-	give := codec{form: "text", knows: "string_content interpolation"}
+	give := codecs["python_string"]
 	for name, read := range map[string]func(literal) ([]piece, bool){
 		"early":  func(literal) ([]piece, bool) { return []piece{{}}, false },
 		"panics": func(literal) ([]piece, bool) { panic("out of range") },
 		"reads": func(l literal) ([]piece, bool) {
-			return []piece{{text: "a"}, {node: first(l.node, rubyHole)}}, true
+			return []piece{{text: "a"}, {node: first(l.node, pythonHole)}}, true
 		},
 	} {
-		i := slices.IndexFunc(language.Surfaces(), func(s *language.Surface) bool { return s.Name == "rb" })
-		c, root, err := opened(language.Surfaces()[i], `x = "a#{g}"`)
+		i := slices.IndexFunc(language.Surfaces(), func(s *language.Surface) bool { return s.Name == "py" })
+		c, root, err := opened(language.Surfaces()[i], `x = f"a{g}"`)
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer c.parser.Close()
 		give.read = read
 		it := c.open(first(root.node, kindRef{"string"}))
-		out := keep(c.decode(give, it, &rule{Decode: "ruby_string"}), c.unread(it, nil))
+		out := keep(c.decode(give, it, &rule{Decode: "python_string"}), c.unread(it, nil))
 		count := 0
 		var walk func(d *Draft)
 		walk = func(d *Draft) {
@@ -204,23 +201,6 @@ func TestHoleOfALiteralThatIsNotRead(t *testing.T) {
 		}
 		if count != 1 {
 			t.Errorf("%s: g is in the tree %d times", name, count)
-		}
-	}
-}
-
-// The holes of a heredoc lie below its own children.
-func TestHoleOfAHeredocWithABadEscape(t *testing.T) {
-	t.Parallel()
-	for surface, src := range map[string]string{
-		"php": "<?php $x = <<<A\n\\u{110000} {$o->gone()} b\nA;\n",
-		"rb":  "x = <<A\n\\cx #{gone} b\nA\n",
-	} {
-		root := surfaceTree(t, surface, src).Root()
-		if n := tally(root, func(n Node) bool { return n.Kind() == Name && n.Name() == "gone" }); n != 1 {
-			t.Errorf("%s: gone is in the tree %d times", surface, n)
-		}
-		if has(root, func(n Node) bool { return (n.Kind() == Literal || n.Kind() == Template) && n.Has(IsComplete) }) {
-			t.Errorf("%s: a text with a bad escape is complete", surface)
 		}
 	}
 }
@@ -243,18 +223,12 @@ func TestSiblingsHaveTheirOwnPlace(t *testing.T) {
 	t.Parallel()
 	sources := pairSources(t)
 	for surface, src := range map[string]string{
-		"cpp":  "void run(int a, int b = a()) { int c = 1, d = 2; }",
-		"cs":   "class A { void Run(int a, int b = 1) { int c = 1, d = 2; } }",
-		"go":   "package a\nfunc run(a, b int, c ...string) {}\n",
-		"java": "class A { void run(int a, int b) { int c = 1, d = 2; } }",
-		"js":   "function run(a, b = a()) { let c = 1, d = 2 }",
-		"kt":   "fun run(a: Int, b: Int = a()) {}",
-		"php":  "<?php function run($a, $b = a()) {}",
-		"py":   "def run(a, b=a()): pass",
-		"rb":   "def run(a, b = a()); end",
-		"rs":   "fn run(a: i32, b: i32) { let f = |a, b| a; }",
-		"ts":   "function run(a: number, b = a()) { let c = 1, d = 2 }",
-		"tsx":  "function run(a: number, b = a()) { let c = 1, d = 2 }",
+		"go":  "package a\nfunc run(a, b int, c ...string) {}\n",
+		"js":  "function run(a, b = a()) { let c = 1, d = 2 }",
+		"py":  "def run(a, b=a()): pass",
+		"rs":  "fn run(a: i32, b: i32) { let f = |a, b| a; }",
+		"ts":  "function run(a: number, b = a()) { let c = 1, d = 2 }",
+		"tsx": "function run(a: number, b = a()) { let c = 1, d = 2 }",
 	} {
 		t.Run(surface, func(t *testing.T) {
 			t.Parallel()
@@ -290,11 +264,7 @@ func TestStatedOnceIsNotUnread(t *testing.T) {
 		surface, src string
 		opaque       int
 	}{
-		{"php", "<?php namespace A\\B; f();", 0},
-		{"kt", "class A @Inject constructor(val a: Int)", 0},
-		{"kt", "class A @Inject internal constructor(val a: Int)", 0},
 		{"py", "x = '(\\S*)'", 0},
-		{"cpp", "extern unsigned A b;", 1},
 	} {
 		root := surfaceTree(t, c.surface, c.src).Root()
 		if n := tally(root, func(n Node) bool { return n.Kind() == Opaque || n.Kind() == Loss }); n != c.opaque {
@@ -326,14 +296,7 @@ func TestLiteralsThatEndTooSoon(t *testing.T) {
 	t.Parallel()
 	complete := func(n Node) bool { return n.Kind() == Literal && n.Has(IsComplete) }
 	for _, c := range []struct{ surface, whole, cut string }{
-		{"rb", "/*d/", "/*d"},
-		{"rb", "x = ?a", "x = ?\\"},
-		{"rb", "x = ?a", "x = ?"},
-		{"java", "class A { char c = 'a'; }", "class A { char c = '; }"},
-		{"kt", "val c = 'a'", "val c = '"},
-		{"cs", "class A { char c = 'a'; }", "class A { char c = '; }"},
 		{"rs", "const C: char = 'a';", "const C: char = b'"},
-		{"cpp", "char c = 'a';", "char c = '"},
 	} {
 		if !has(surfaceTree(t, c.surface, c.whole).Root(), complete) {
 			t.Errorf("%s %q has no complete literal", c.surface, c.whole)
@@ -353,26 +316,6 @@ func TestPanicIsTheErrorOfItsFile(t *testing.T) {
 	want := &Tree{}
 	if x, err := guarded("a.go", func() (*Tree, error) { return want, nil }); x != want || err != nil {
 		t.Errorf("got %v, %v for a file that is read", x, err)
-	}
-}
-
-// What a node without a meaning holds is not lost.
-func TestDroppedContentIsUnread(t *testing.T) {
-	t.Parallel()
-	for _, c := range []struct{ surface, src, name string }{
-		{"cpp", "void f() noexcept(g());", "g"},
-		{"cpp", "struct A { int b : h(); };", "h"},
-		{"java", `class A { String s = "a\{g()}b"; }`, "g"},
-		{"rb", "x = /a#{g}b/", "g"},
-	} {
-		if !has(surfaceTree(t, c.surface, c.src).Root(), func(n Node) bool { return n.Kind() == Name && n.Attr(AttrText) == c.name }) {
-			t.Errorf("%s %q has no trace of %s", c.surface, c.src, c.name)
-		}
-	}
-	for _, c := range [][2]string{{"cpp", "void f() noexcept;"}, {"cpp", "void f() noexcept(true);"}, {"cpp", "struct A { int b; };"}, {"rb", "x = /ab/i"}} {
-		if has(surfaceTree(t, c[0], c[1]).Root(), func(n Node) bool { return n.Kind() == Opaque || n.Kind() == Loss }) {
-			t.Errorf("%s %q is not read whole", c[0], c[1])
-		}
 	}
 }
 
@@ -481,11 +424,8 @@ func TestContentIsDroppedForAReason(t *testing.T) {
 func TestCodecsKnowWhatGrammarsAllow(t *testing.T) {
 	t.Parallel()
 	unknown := map[string]string{
-		"java_text of string_literal: string_interpolation":      "a preview that Java took back",
-		"kotlin_text of string_literal: interpolation":           "a case above reads a string with a hole",
-		"kotlin_text of multiline_string_literal: interpolation": "a case above reads a string with a hole",
-		"js_string of string: html_character_reference":          "only an attribute of JSX has one",
-		"js_template of template_string: template_substitution":  "a case above reads a text with a hole",
+		"js_string of string: html_character_reference":         "only an attribute of JSX has one",
+		"js_template of template_string: template_substitution": "a case above reads a text with a hole",
 	}
 	used := map[string]bool{}
 	for name := range mappings {

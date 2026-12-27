@@ -126,7 +126,6 @@ func TestLoad(t *testing.T) {
 		{"skip of a check", head + "  eq: {effect: check, kind: equal, skip_when: unknown}", "", "skip_when belongs to"},
 		{"skip without its condition", head + "  eq: {effect: skip, failure: throw, skip_when: \"true\"}", "", "need a condition"},
 		{"condition that nothing asks", head + "  eq: {effect: skip, failure: throw, operands: [{condition: 0}]}", "", "nothing asks the condition"},
-		{"call when nothing says", head + "  eq: {effect: none, calls_back: when}", "", "calls_back: when needs"},
 		{"rows from nowhere", "", head + "  T: {registers: rows, by: call}", "needs rows"},
 		{"unknown skip in a lifecycle table", "", head + "  T: {modifies: [skip], skip_when: unknown, by: call}", ""},
 		{"skip of nothing", "", head + "  T: {registers: test, by: call, skip_when: unknown}", "belong to a skip"},
@@ -170,6 +169,7 @@ func TestLoad(t *testing.T) {
 		{"several functions", head + "  eq: {effect: check, use: holds_checks, subject: {rest: 0}}", "", ""},
 		{"several values", head + "  eq: {effect: check, kind: equal, subject: {rest: 0}}", "", "several functions belong to"},
 		{"matchers among arguments", head + "  eq: {effect: check, kind: interaction, operands: [{arguments: {rest: 0}, group: g}, {call: {link: x}, group: g}]}", "", ""},
+		{"unnamed matcher group", head + "  eq: {effect: check, operands: [{matcher: 0, group: ' '}]}", "", "a group needs a name"},
 		{"matchers of a value", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0, group: g}]}", "", "group belongs to"},
 		{"object and member", head + "  spy: {effect: double, replaces: {object: 0, member: 1}, during: until}", "", ""},
 		{"object with every member", head + "  spy: {effect: double, replaces: {object: 0}, during: until}", "", ""},
@@ -220,13 +220,11 @@ func TestLoad(t *testing.T) {
 		{"own equality", head + "  eq: {effect: check, kind: equal, compares: [own]}", "", ""},
 		{"zero is empty", head + "  hollow: {effect: check, kind: empty, zero: true}", "", ""},
 		{"zero is falsy", head + "  hollow: {effect: check, kind: falsy, zero: true}", "", "zero belongs to"},
-		{"failure of the framework", strings.Replace(head, "[go]", "[rb]\nderives: {\"::A\": \"::B\", \"::B\": \"::Exception\"}", 1) + "  eq: {effect: check, kind: equal}", "", ""},
-		{"failure from nowhere", strings.Replace(head, "[go]", "[rb]\nderives: {\"::A\": \"::B\"}", 1) + "  eq: {effect: check, kind: equal}", "", "::A does not lead to"},
-		{"failure that is its own base", strings.Replace(head, "[go]", "[rb]\nderives: {\"::A\": \"::B\", \"::B\": \"::A\"}", 1) + "  eq: {effect: check, kind: equal}", "", "::A does not lead to"},
-		{"one base from nowhere", strings.Replace(head, "[go]", "[rb]\nderives: {\"::A\": [\"::Exception\", \"::B\"]}", 1) + "  eq: {effect: check, kind: equal}", "", "::A does not lead to"},
-		{"code as an argument", head + "  eq: {effect: check, use: must_fail, subject: {argument: 0, applied: written}}", "", ""},
-		{"code as a member", head + "  eq: {effect: check, use: must_fail, subject: {argument: 0, member: a, applied: written}}", "", "a member is not applied"},
-		{"receiver by its spelling", head + "  eq: {effect: check, kind: equal, subject: {link: a, spelled: true}}", "", "only an argument can be"},
+		{"failure of the framework", strings.Replace(head, "[go]", "[py]\nderives: {\"m.A\": \"m.B\", \"m.B\": \"builtins.Exception\"}", 1) + "  eq: {effect: check, kind: equal}", "", ""},
+		{"failure from nowhere", strings.Replace(head, "[go]", "[py]\nderives: {\"m.A\": \"m.B\"}", 1) + "  eq: {effect: check, kind: equal}", "", "m.A does not lead to"},
+		{"failure that is its own base", strings.Replace(head, "[go]", "[py]\nderives: {\"m.A\": \"m.B\", \"m.B\": \"m.A\"}", 1) + "  eq: {effect: check, kind: equal}", "", "m.A does not lead to"},
+		{"one base from nowhere", strings.Replace(head, "[go]", "[py]\nderives: {\"m.A\": [\"builtins.Exception\", \"m.B\"]}", 1) + "  eq: {effect: check, kind: equal}", "", "m.A does not lead to"},
+		{"applied member", head + "  eq: {effect: check, use: must_fail, subject: {argument: 0, member: a, applied: true}}", "", "a member is not applied"},
 		{"recorded before a throw", head + "  eq: {effect: check, kind: equal, failure: throw, recorded: true}", "", ""},
 		{"recorded without a throw", head + "  eq: {effect: check, kind: equal, failure: end_test, recorded: true}", "", "recorded belongs to"},
 		{"recorded in a header without failure", strings.Replace(head, "names:", "recorded: true\nnames:", 1) + "  eq: {effect: check, kind: equal}", "", "stands beside failure"},
@@ -281,7 +279,7 @@ func TestNegateIsItsOwnInverse(t *testing.T) {
 
 func TestNamesForTheResolver(t *testing.T) {
 	set, err := load(tables(map[string]string{
-		"checks/a.yaml":    "framework: a\nsurfaces: [go]\nbind: [{import: m}, {base: m.Case}, {provided: m.Scope}, {import: h, space: macro}, {extension: x}]\nnames:\n  eq: {effect: check, kind: equal}\n",
+		"checks/a.yaml":    "framework: a\nsurfaces: [go]\nbind: [{import: m}, {base: m.Case}, {provided: m.Scope}, {import: h, space: macro}]\nnames:\n  eq: {effect: check, kind: equal}\n",
 		"lifecycle/a.yaml": "framework: a\nsurfaces: [go]\nbind: [{ambient: true}]\nnames:\n  it: {registers: test, by: call}\n  Fact: {registers: test, by: annotation}\n",
 	}), ".")
 	if err != nil {
@@ -297,16 +295,12 @@ func TestNamesForTheResolver(t *testing.T) {
 		{"py", "m", "eq", false, false},
 		{"go", "h", "eq", true, true},
 		{"go", "m.Case", "eq", true, false},
-		{"go", "x", "eq", false, false},
 		{"go", "m.Scope", "eq", true, false},
 		{"go", "m.Other", "eq", false, false},
 	} {
 		if found, macro := set.Supplies(c.surface, c.module, c.member); found != c.found || macro != c.macro {
 			t.Errorf("%+v: got %v, %v", c, found, macro)
 		}
-	}
-	if !set.Extends("go", "x", "eq") || set.Extends("go", "m", "eq") || set.Extends("go", "x", "it") || set.Extends("go", "", "eq") {
-		t.Error("Extends does not follow the extension binding")
 	}
 	if !set.Ambient("go", "it") || set.Ambient("go", "eq") {
 		t.Error("Ambient does not follow the ambient binding")

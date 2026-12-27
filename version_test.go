@@ -91,7 +91,7 @@ func TestVersionDistinguishesRevisionStates(t *testing.T) {
 	deps := []*debug.Module{
 		{Path: "github.com/tree-sitter/go-tree-sitter", Version: "v1.2.3"},
 		{Path: "github.com/tree-sitter/tree-sitter-unlinked", Version: "v2.0.0"},
-		{Path: "github.com/tree-sitter-grammars/tree-sitter-kotlin", Version: "v1.1.0"},
+		{Path: "github.com/tree-sitter/tree-sitter-go", Version: "v1.1.0"},
 		{Path: "github.com/tree-sitter/tree-sitter-python", Version: "v1.0.0"},
 		{Path: "github.com/tree-sitter/tree-sitter-rust", Version: "v1.0.0", Replace: &debug.Module{Path: "example.invalid/rust", Version: "v1.0.1"}},
 		{Path: "go.yaml.in/yaml/v4", Version: "v4.0.0"},
@@ -118,7 +118,7 @@ func TestVersionDistinguishesRevisionStates(t *testing.T) {
 				t.Fatalf("module %q, want %q", got, c.module)
 			}
 			want := []string{
-				"github.com/tree-sitter-grammars/tree-sitter-kotlin v1.1.0",
+				"github.com/tree-sitter/tree-sitter-go v1.1.0",
 				"github.com/tree-sitter/tree-sitter-python v1.0.0",
 				"github.com/tree-sitter/tree-sitter-rust v1.0.0 => example.invalid/rust v1.0.1",
 			}

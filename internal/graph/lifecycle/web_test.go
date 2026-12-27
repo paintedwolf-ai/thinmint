@@ -13,11 +13,10 @@ func TestImportedRegistration(t *testing.T) {
 	t.Parallel()
 	for _, lang := range []string{"js", "ts", "tsx"} {
 		t.Run(lang, func(t *testing.T) {
-			surf := *st.Surface(t, lang)
-			surf.Unresolved = ""
+			surf := st.Surface(t, lang)
 			parse := func(name, source string) *syntax.Tree {
 				t.Helper()
-				tree, err := syntax.Parse(name+"."+lang, &surf, []byte(source))
+				tree, err := syntax.Parse(name+"."+lang, surf, []byte(source))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -58,8 +57,7 @@ func TestImportedRegistration(t *testing.T) {
 func TestChoiceOfRegistration(t *testing.T) {
 	for _, lang := range []string{"js", "ts", "tsx"} {
 		t.Run(lang, func(t *testing.T) {
-			surf := *st.Surface(t, lang)
-			surf.Unresolved = ""
+			surf := st.Surface(t, lang)
 			set := frameworks.Builtin()
 			for _, runner := range []string{"", "vitest", "@jest/globals"} {
 				start := ""
@@ -79,7 +77,7 @@ func TestChoiceOfRegistration(t *testing.T) {
 					{"const describe = { only() {} };", "flag ? describe.only : describe", "runs"},
 				} {
 					src := start + "it('first', () => {}); {" + c.head + "(" + c.callee + ")('second', () => {it('inner', () => {})});}"
-					tree, err := syntax.Parse("suite.test."+lang, &surf, []byte(src))
+					tree, err := syntax.Parse("suite.test."+lang, surf, []byte(src))
 					if err != nil || len(tree.Losses()) != 0 {
 						t.Fatalf("parse %s: %v", src, err)
 					}
