@@ -223,18 +223,14 @@ func (c Code) Unaccounted(next Code, fixed bool, add func(string, []string)) {
 }
 
 func settled(t *lifecycle.Test) bool {
-	return !t.Provisional && !openRows(t)
-}
-
-func openRows(t *lifecycle.Test) bool {
-	return slices.ContainsFunc(t.Gaps, func(g lifecycle.Gap) bool { return g.Rows })
+	return !t.Provisional && !t.RowsUnknown
 }
 
 // OpenRows reports tables where the list of cases itself was unavailable.
-// Such a declaration can have no lowered parameter values at all.
+// Provisional declarations need not have a lowered test at all.
 func (c Code) OpenRows(add func(string, []string)) {
 	for _, t := range c.registrations {
-		if openRows(t) {
+		if t.RowsUnknown {
 			add(t.FullName(), t.Container())
 		}
 	}

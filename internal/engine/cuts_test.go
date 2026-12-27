@@ -10,14 +10,18 @@ import (
 
 func TestWorkStopsCoverOnlyAffectedRows(t *testing.T) {
 	at := graph.Span{Path: "test_cases.py", Line: 4}
-	complete := &graph.Test{Name: "test_cases[0]", Span: at}
-	partial := &graph.Test{Name: "test_cases[1]", Span: at}
-	unread := &graph.Test{Name: "test_cases[2]", Span: at}
+	complete := &graph.Test{Name: "test_cases[0]", Span: at, RowKind: graph.IndexedRow}
+	partial := &graph.Test{Name: "test_cases[1]", Span: at, RowKind: graph.IndexedRow}
+	unread := &graph.Test{Name: "test_cases[2]", Span: at, RowKind: graph.IndexedRow}
 	for _, row := range []*graph.Test{partial, unread} {
 		row.Cost.Limits = []string{graph.WorkLimit}
 		row.Unresolvable(graph.WorkLimit)
 	}
 	unread.Cost.Unread = true
+	literal := &graph.Test{Name: unread.Name, Span: at}
+	if pairKey(unread) == pairKey(literal) || len(pairTests([]*graph.Test{unread}, []*graph.Test{literal}, false)) != 0 {
+		t.Fatal("a skipped row and a plain test with the same display name shared identity")
+	}
 	rows := []*graph.Test{complete, partial, unread}
 	selection := &snapshot{selected: map[string]bool{at.Path: true}}
 	r := newReport("")

@@ -799,7 +799,30 @@ func TestRowValueFraming(t *testing.T) {
 
 func TestWholeTableEvidence(t *testing.T) {
 	const path = "example.test.ts"
-	repo := newIdentityRepo(t, map[string]string{path: importedRowTest, "table.ts": "export const cases = load()"})
-	repo.replace(map[string]string{path: importedRowTest + "// comment\n", "table.ts": "export const cases = [[1]]"})
-	repo.checkOrigin(path, "ambiguous")
+	const plain = `import {test,expect} from "vitest";
+test("reads", () => { expect(true).toStrictEqual(true) });
+`
+	literal := strings.Replace(plain, "reads", "reads[0]", 1)
+	const scalar = "export const cases = [[1]]"
+	for _, tc := range []struct {
+		name, before, source, after, change string
+	}{
+		{"open to scalar", importedRowTest, "load()", importedRowTest + "// comment\n", "ambiguous"},
+		{"open to single", importedRowTest, "load()", plain, "ambiguous"},
+		{"empty to single", importedRowTest, "[]", plain, "ambiguous"},
+		{"open to literal", importedRowTest, "load()", literal, "added"},
+		{"open literal", strings.Replace(importedRowTest, "reads", "reads[0]", 1), "load()", literal, "ambiguous"},
+		{"plain edit", literal, "[[1]]", strings.Replace(literal, "expect(true)", "void 1; expect(true)", 1), "modified"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newIdentityRepo(t, map[string]string{path: tc.before, "table.ts": "export const cases = " + tc.source})
+			before := findingIDs(repo.scan(engine.Options{}), "GCONST")
+			repo.replace(map[string]string{path: tc.after, "table.ts": scalar})
+			after := findingIDs(repo.scan(engine.Options{}), "GCONST")
+			if len(before) != 1 || len(after) != 1 || slices.Equal(before, after) != (tc.change == "modified") {
+				t.Fatalf("full-scan identity before %v after %v", before, after)
+			}
+			repo.checkOrigin(path, tc.change)
+		})
+	}
 }

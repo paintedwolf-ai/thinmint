@@ -16,8 +16,18 @@ type Span struct {
 	End    int    `json:"end"`
 }
 
+// RowKind describes registration independently of how many inputs were read.
+type RowKind uint8
+
+const (
+	SingleTest RowKind = iota
+	IndexedRow
+	UnidentifiedRows
+)
+
 type Test struct {
 	DeclarationHash [32]byte
+	RowKind         RowKind
 	HasWrites       bool
 	lost, failed    bool
 	Framework       string
