@@ -58,32 +58,14 @@ func runVersion(t *testing.T) map[string][]string {
 	return parseVersion(t, r)
 }
 
-func TestVersionReportsBundledCatalogAndLinkedGrammars(t *testing.T) {
+func TestVersionReportsBundledCatalogAndGrammarSources(t *testing.T) {
 	plan := bundledPlanForTests(t)
-	info, ok := debug.ReadBuildInfo()
-	if !ok {
-		t.Skip("test binary carries no build information")
-	}
 	lines := runVersion(t)
 	if got := lines["catalog"]; len(got) != 1 || got[0] != plan.Digest {
 		t.Fatalf("catalog %v, want the scan digest %s", got, plan.Digest)
 	}
-	linked := map[string]string{}
-	for _, dep := range info.Deps {
-		linked[dep.Path] = dep.Version
-	}
-	var reported []string
-	for _, line := range lines["grammar"] {
-		original, _, _ := strings.Cut(line, " => ")
-		path, version, _ := strings.Cut(original, " ")
-		if want, ok := linked[path]; !ok || version != want {
-			t.Errorf("reported %q, linked version %q (present %t)", line, want, ok)
-		}
-		reported = append(reported, path)
-	}
-	slices.Sort(reported)
-	if want := syntax.GrammarModules(); !slices.Equal(reported, want) {
-		t.Fatalf("grammar modules %q, want registered modules %q", reported, want)
+	if want := syntax.GrammarSources(); len(want) == 0 || !slices.Equal(lines["grammar"], want) {
+		t.Fatalf("reported %q, want embedded grammar sources %q", lines["grammar"], want)
 	}
 }
 
@@ -117,11 +99,7 @@ func TestVersionDistinguishesRevisionStates(t *testing.T) {
 			if got := lines["module"]; len(got) != 1 || got[0] != c.module {
 				t.Fatalf("module %q, want %q", got, c.module)
 			}
-			want := []string{
-				"github.com/tree-sitter/tree-sitter-go v1.1.0",
-				"github.com/tree-sitter/tree-sitter-python v1.0.0",
-				"github.com/tree-sitter/tree-sitter-rust v1.0.0 => example.invalid/rust v1.0.1",
-			}
+			want := syntax.GrammarSources()
 			if !slices.Equal(lines["grammar"], want) {
 				t.Fatalf("grammar lines %q, want %q", lines["grammar"], want)
 			}

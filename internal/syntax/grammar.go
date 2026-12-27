@@ -1,16 +1,40 @@
 package syntax
 
 import (
+	"embed"
+	"fmt"
+	"strings"
 	"sync"
-	"unsafe"
 
-	ts "github.com/tree-sitter/go-tree-sitter"
-	golang "github.com/tree-sitter/tree-sitter-go/bindings/go"
-	javascript "github.com/tree-sitter/tree-sitter-javascript/bindings/go"
-	python "github.com/tree-sitter/tree-sitter-python/bindings/go"
-	rust "github.com/tree-sitter/tree-sitter-rust/bindings/go"
-	typescript "github.com/tree-sitter/tree-sitter-typescript/bindings/go"
+	ts "github.com/odvcencio/gotreesitter"
+	"github.com/odvcencio/gotreesitter/grammars/runtime"
 )
+
+//go:generate sh -c "cd grammars && sh generate.sh"
+
+//go:embed grammars/*.bin
+var tables embed.FS
+
+//go:embed grammars/sources
+var pins string
+
+// GrammarSources lists the modules whose parser tables are embedded.
+func GrammarSources() []string {
+	var sources []string
+	for line := range strings.Lines(pins) {
+		source, _, _ := strings.Cut(line, " h1:")
+		sources = append(sources, source)
+	}
+	return sources
+}
+
+func init() {
+	grammarruntime.RegisterJavascriptSupport()
+	grammarruntime.RegisterPythonSupport()
+	grammarruntime.RegisterRustSupport()
+	grammarruntime.RegisterTsxSupport()
+	grammarruntime.RegisterTypescriptSupport()
+}
 
 // grammar is a compiled grammar with the names it can produce.
 type grammar struct {
@@ -25,55 +49,59 @@ type grammar struct {
 }
 
 // grammars lists the grammars that a mapping can name.
-var grammars = map[string]struct {
-	module string
-	open   func() *grammar
-}{
-	"go":         {"github.com/tree-sitter/tree-sitter-go", grammarOf(golang.Language)},
-	"javascript": {"github.com/tree-sitter/tree-sitter-javascript", grammarOf(javascript.Language)},
-	"python":     {"github.com/tree-sitter/tree-sitter-python", grammarOf(python.Language)},
-	"rust":       {"github.com/tree-sitter/tree-sitter-rust", grammarOf(rust.Language)},
-	"tsx":        {"github.com/tree-sitter/tree-sitter-typescript", grammarOf(typescript.LanguageTSX)},
-	"typescript": {"github.com/tree-sitter/tree-sitter-typescript", grammarOf(typescript.LanguageTypescript)},
+var grammars = map[string]func() (*grammar, error){
+	"go":         grammarOf("go"),
+	"javascript": grammarOf("javascript"),
+	"python":     grammarOf("python"),
+	"rust":       grammarOf("rust"),
+	"tsx":        grammarOf("tsx"),
+	"typescript": grammarOf("typescript"),
 }
 
-// GrammarModules returns the distinct module paths of registered parsers.
-func GrammarModules() []string {
-	modules := make(map[string]bool, len(grammars))
-	for _, g := range grammars {
-		modules[g.module] = true
-	}
-	return sortedKeys(modules)
-}
-
-func grammarOf(open func() unsafe.Pointer) func() *grammar {
-	return sync.OnceValue(func() *grammar {
-		l := ts.NewLanguage(open())
+func grammarOf(name string) func() (*grammar, error) {
+	return sync.OnceValues(func() (*grammar, error) {
+		data, err := tables.ReadFile("grammars/" + name + ".bin")
+		if err != nil {
+			return nil, err
+		}
+		l, err := grammarruntime.DecodeAndCertifyLanguageBlob(name, data)
+		if err != nil {
+			return nil, err
+		}
+		if len(l.ExternalSymbols) != 0 && l.ExternalScanner == nil {
+			return nil, fmt.Errorf("no external scanner for %s", name)
+		}
 		g := &grammar{language: l, kinds: map[string]bool{}, tokens: map[string]bool{}, fields: map[string]bool{}, symbols: []symbol{{}}, fieldNames: []string{""}}
-		for id := uint16(1); uint32(id) < l.NodeKindCount(); id++ { // 0 ends the file
-			name := l.NodeKindForId(id)
-			g.symbols = append(g.symbols, newSymbol(name, l.NodeKindIsNamed(id)))
+		for id := 1; id < len(l.SymbolNames); id++ { // 0 ends the file
+			meta := l.SymbolMetadata[id]
+			// Node.Type returns the public spelling of escaped punctuation.
+			name := ts.NewLeafNode(ts.Symbol(id), meta.Named, 0, 0, ts.Point{}, ts.Point{}).Type(l)
+			g.symbols = append(g.symbols, newSymbol(name, meta.Named))
 			switch {
-			case !l.NodeKindIsVisible(id) || l.NodeKindIsSupertype(id):
-			case l.NodeKindIsNamed(id):
+			case !meta.Visible || meta.Supertype:
+			case meta.Named:
 				g.kinds[name] = true
 			default:
 				g.tokens[name] = true
 			}
 		}
-		for id := uint16(1); uint32(id) <= l.FieldCount(); id++ {
-			g.fields[l.FieldNameForId(id)] = true
-			g.fieldNames = append(g.fieldNames, l.FieldNameForId(id))
+		for id := 1; id < len(l.FieldNames); id++ {
+			g.fields[l.FieldNames[id]] = true
+			g.fieldNames = append(g.fieldNames, l.FieldNames[id])
 		}
 		g.symbols = append(g.symbols, newSymbol(errorKind, true))
-		p := ts.NewParser()
-		defer p.Close()
-		if p.SetLanguage(l) == nil {
-			empty := p.Parse(nil, nil)
-			defer empty.Close()
-			g.root = empty.RootNode().Kind()
+		empty, err := ts.NewParser(l).Parse(nil)
+		if empty != nil {
+			defer empty.Release()
 		}
-		return g
+		if err != nil {
+			return nil, err
+		}
+		if empty == nil || empty.RootNode() == nil || empty.ParseStoppedEarly() {
+			return nil, fmt.Errorf("missing root for %s", name)
+		}
+		g.root = empty.RootNode().Type(l)
+		return g, nil
 	})
 }
 

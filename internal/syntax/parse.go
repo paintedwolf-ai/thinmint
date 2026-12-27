@@ -5,7 +5,7 @@ import (
 	"math"
 	"slices"
 
-	ts "github.com/tree-sitter/go-tree-sitter"
+	ts "github.com/odvcencio/gotreesitter"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
@@ -53,11 +53,7 @@ func (m *mapping) parse(path string, s *language.Surface, src []byte, budget *pa
 		return nil, fmt.Errorf("%s: the file is too large", path)
 	}
 	budget.work = leastWork + workPerByte*len(src)
-	c := &converter{mapping: m, path: path, source: src, budget: budget, parser: ts.NewParser()}
-	defer c.parser.Close()
-	if err := c.parser.SetLanguage(m.grammar.language); err != nil {
-		return nil, err
-	}
+	c := &converter{mapping: m, path: path, source: src, budget: budget, parser: ts.NewParser(m.grammar.language)}
 	for _, x := range c.kinds[m.grammar.root].Cases {
 		if x.Escape != "" && slices.ContainsFunc(x.When, func(t *test) bool { return slices.Contains(t.Kind, "ERROR") }) {
 			c.top = x

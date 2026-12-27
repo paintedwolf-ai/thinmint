@@ -4,7 +4,7 @@ import (
 	"errors"
 	"unsafe"
 
-	ts "github.com/tree-sitter/go-tree-sitter"
+	ts "github.com/odvcencio/gotreesitter"
 )
 
 // node is a grammar node. Every question to the parser is a call into C, some
@@ -135,15 +135,28 @@ func (n *node) span() Span {
 func (g *grammar) copyTree(t *ts.Tree, source []byte, budget *parseBudget) (*node, error) {
 	root := t.RootNode()
 	broken := root.HasError() // most files need no such question for each node
-	count := root.DescendantCount()
+	cursor := ts.NewTreeCursor(root, t)
 	const width = unsafe.Sizeof(node{}) + unsafe.Sizeof(uint16(0)) + unsafe.Sizeof(kid{})
-	if !budget.reserve(count, width) {
-		return nil, ErrArrayLimit
+	// Reserve the stable backing array before creating pointers into it.
+	var count uint
+counting:
+	for {
+		if !budget.reserve(1, width) {
+			return nil, ErrArrayLimit
+		}
+		count++
+		if cursor.GotoFirstChild() {
+			continue
+		}
+		for !cursor.GotoNextSibling() {
+			if !cursor.GotoParent() {
+				break counting
+			}
+		}
 	}
 	nodes := make([]node, 0, count)
 	fields := make([]uint16, 0, cap(nodes))
-	cursor := root.Walk()
-	defer cursor.Close()
+	cursor.Reset(root)
 	var line, lineStart, at uint32
 	var parent *node
 	for up := false; ; {
@@ -151,18 +164,18 @@ func (g *grammar) copyTree(t *ts.Tree, source []byte, budget *parseBudget) (*nod
 			if len(nodes) == cap(nodes) { // the nodes point at each other and cannot move
 				return nil, errors.New("the parser gave more nodes than it counted")
 			}
-			n := cursor.Node()
-			start, end := n.ByteRange()
+			n := cursor.CurrentNode()
+			start, end := n.StartByte(), n.EndByte()
 			for ; at < uint32(start); at++ {
 				if source[at] == '\n' {
 					line, lineStart = line+1, at+1
 				}
 			}
 			nodes, fields = append(nodes, node{
-				symbol: &g.symbols[min(int(n.KindId()), len(g.symbols)-1)], parent: parent,
+				symbol: &g.symbols[min(int(n.Symbol()), len(g.symbols)-1)], parent: parent,
 				start: uint32(start), end: uint32(end), line: line, column: uint32(start) - lineStart,
 				extra: n.IsExtra(), err: broken && n.HasError(), missing: broken && n.IsMissing(),
-			}), append(fields, cursor.FieldId())
+			}), append(fields, uint16(cursor.CurrentFieldID()))
 			made := &nodes[len(nodes)-1]
 			if parent != nil {
 				made.place, made.depth = parent.count, parent.depth+1
