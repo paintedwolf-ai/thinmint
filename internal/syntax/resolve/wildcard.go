@@ -195,7 +195,7 @@ func (q *importing) later(open []supply, id Identity, name string, sure bool) Id
 // the table of its names.
 func (q *importing) unwritten(f *file, name string) bool {
 	own := f.scopes[f.root]
-	return own != nil && !f.tree.HasLoss() && len(own.names[name]) == 0 && !f.tables[f.root] &&
+	return own != nil && !f.tree.HasLoss() && len(own.named(name)) == 0 && !f.tables[f.root] &&
 		q.submodule(f, name).Reason == absent && len(q.naming.outsideWrites(f.root, name)) == 0
 }
 
@@ -246,10 +246,13 @@ func (q *importing) supply(f *file, w *decl, name string, r role) (s supply, sur
 func (f *file) readExports() (names []string, constant bool) {
 	list := f.rules.ImportExports.List
 	own := f.scopes[f.root]
-	if list == "" || own == nil || len(own.names[list]) == 0 {
+	if list == "" || own == nil {
 		return nil, true
 	}
-	ds := own.names[list]
+	ds := own.named(list)
+	if len(ds) == 0 {
+		return nil, true
+	}
 	value := ds[0].value
 	if len(ds) > 1 || ds[0].conditional(syntax.Node{}) || !value.Valid() || value.Kind() != syntax.Collection {
 		return nil, false

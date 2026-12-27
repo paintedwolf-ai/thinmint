@@ -173,10 +173,7 @@ func (p *Program) rename() {
 			if name == "" || name == d.name {
 				continue
 			}
-			names := f.scopes[d.home].names
-			names[d.name] = slices.DeleteFunc(names[d.name], func(other *decl) bool { return other == d })
-			d.name = name
-			names[d.name] = append(names[d.name], d)
+			f.scopes[d.home].rename(d, name)
 		}
 		f.owned = sync.OnceValue(f.listOwned) // it may have asked for the old names
 	}
