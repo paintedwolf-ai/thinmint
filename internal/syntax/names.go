@@ -72,6 +72,7 @@ const (
 	PartSubject        Part = "subject"
 	PartArms           Part = "arms"
 	PartPatterns       Part = "patterns"
+	PartBuild          Part = "build"
 	PartTest           Part = "test"
 	PartInit           Part = "init"
 	PartOver           Part = "over"
