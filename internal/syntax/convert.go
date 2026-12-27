@@ -43,24 +43,22 @@ func (c *converter) parse(source []byte) (item, error) {
 
 // read returns the grammar's tree of source.
 func (c *converter) read(source []byte) (*node, error) {
-	if c.budget.refused {
-		return nil, ErrArrayLimit
+	if c.budget.stopped != nil {
+		return nil, c.budget.stopped
 	}
 	if !c.spend(len(source)) {
 		return nil, errors.New(overWork)
 	}
-	t, err := c.parser.Parse(source)
+	t, err := c.parser.ParseStrict(source)
 	if t != nil {
 		defer t.Release()
 	}
+	if err == nil && (t == nil || t.RootNode() == nil) {
+		err = errors.New("the parser gave no tree")
+	}
 	if err != nil {
+		c.budget.stopped = err
 		return nil, err
-	}
-	if t == nil || t.RootNode() == nil {
-		return nil, errors.New("the parser gave no tree")
-	}
-	if t.ParseStoppedEarly() {
-		return nil, errors.New("parser stopped early: " + string(t.ParseStopReason()))
 	}
 	return c.grammar.copyTree(t, source, c.budget)
 }

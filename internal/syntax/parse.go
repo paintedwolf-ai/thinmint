@@ -19,8 +19,11 @@ func Parse(path string, s *language.Surface, src []byte) (*Tree, error) {
 func (storage *Storage) Parse(path string, s *language.Surface, src []byte) (*Tree, error) {
 	budget := &parseBudget{bytes: arrayLimit, storage: storage}
 	t, err := guarded(path, func() (*Tree, error) { return parse(path, s, src, budget) })
-	if budget.refused {
+	if budget.stopped == ErrArrayLimit {
 		return nil, fmt.Errorf("%s: %w (%d MiB)", path, ErrArrayLimit, arrayLimit>>20)
+	}
+	if budget.stopped != nil {
+		return nil, fmt.Errorf("%s: %w", path, budget.stopped)
 	}
 	return t, err
 }
@@ -54,18 +57,23 @@ func (m *mapping) parse(path string, s *language.Surface, src []byte, budget *pa
 	}
 	budget.work = leastWork + workPerByte*len(src)
 	c := &converter{mapping: m, path: path, source: src, budget: budget, parser: ts.NewParser(m.grammar.language)}
-	for _, x := range c.kinds[m.grammar.root].Cases {
-		if x.Escape != "" && slices.ContainsFunc(x.When, func(t *test) bool { return slices.Contains(t.Kind, "ERROR") }) {
-			c.top = x
-		}
-	}
 	root, err := c.parse(src)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
+	return c.finish(s, root)
+}
+
+func (c *converter) finish(s *language.Surface, root item) (*Tree, error) {
+	budget := c.budget
+	for _, x := range c.kinds[c.grammar.root].Cases {
+		if x.Escape != "" && slices.ContainsFunc(x.When, func(t *test) bool { return slices.Contains(t.Kind, "ERROR") }) {
+			c.top = x
+		}
+	}
 	out := c.convert(root)
-	if budget.refused {
-		return nil, ErrArrayLimit
+	if budget.stopped != nil {
+		return nil, fmt.Errorf("%s: %w", c.path, budget.stopped)
 	}
 	if len(out) != 1 || out[0].Kind != Module {
 		out = []*Draft{{Kind: Module, Span: spanOf(root), Parts: map[Part][]*Draft{PartItems: out}}}
@@ -78,8 +86,8 @@ func (m *mapping) parse(path string, s *language.Surface, src []byte, budget *pa
 	if !size.reserve(budget) {
 		return nil, ErrArrayLimit
 	}
-	if err := budget.storage.Reserve(uint64(before-budget.bytes) + uint64(len(src))); err != nil {
+	if err := budget.storage.Reserve(uint64(before-budget.bytes) + uint64(len(c.source))); err != nil {
 		return nil, err
 	}
-	return size.build(path, s, string(src), out[0])
+	return size.build(c.path, s, string(c.source), out[0])
 }
