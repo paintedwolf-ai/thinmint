@@ -28,6 +28,19 @@ type RuleSupport struct {
 	Reasons   map[string]string // by language, why the rule does not work there; no entry if it does
 }
 
+// A standalone comparison operation is a second call, so it cannot
+// establish a loss for the original single result in revisionResult.
+func shapeRow(r *frameworks.CheckRow, _ *frameworks.Table) bool {
+	if r.Effect == "size" || r.View == "size" {
+		return true
+	}
+	if r.Effect != "check" {
+		return false
+	}
+	other, _ := r.Kind.Negate()
+	return contentConstraint(string(r.Kind)) || contentConstraint(string(other))
+}
+
 // factEligibility derives per-fact surface availability and exclusion reasons
 // from the registered framework tables and syntax mappings.
 func factEligibility(surfaces []string, set *frameworks.Set) (map[string][]string, map[string]map[string]string) {
@@ -144,6 +157,19 @@ func factEligibility(surfaces []string, set *frameworks.Set) (map[string][]strin
 				return hasRow(s, func(r *frameworks.CheckRow, _ *frameworks.Table) bool {
 					return r.Kind == "type"
 				}) || syntax.HasAttrValue(s, "ops", string(syntax.OpTypeTag)) || syntax.HasAttrValue(s, "operator", "instanceof")
+			},
+		},
+		{
+			keys:   []string{"field:losses"},
+			reason: "no size projection or direct membership or presence check for a single result",
+			holds: func(s string) bool {
+				for _, surface := range language.Surfaces() {
+					if surface.Name == s && surface.Rules.MemberSize != "" {
+						return true
+					}
+				}
+				return hasRow(s, shapeRow) || syntax.HasAttrValue(s, "ops", string(syntax.OpIn)) ||
+					syntax.HasAttrValue(s, "ops", string(syntax.OpNotIn)) || syntax.HasAttrValue(s, "form", "null")
 			},
 		},
 	}
