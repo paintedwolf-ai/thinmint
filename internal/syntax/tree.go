@@ -116,31 +116,45 @@ func (n Node) Parent() Node {
 	return Node{n.tree, int32(n.tree.large.nodes[n.at].parent)}
 }
 
-func (n Node) children(yield func(Node, uint8) bool) {
+func (n Node) step() (int32, uint8) {
 	if n.tree.small.nodes != nil {
-		n.tree.small.children(n, yield)
-	} else {
-		n.tree.large.children(n, yield)
+		r := &n.tree.small.nodes[n.at]
+		return int32(r.after), r.part
 	}
+	r := &n.tree.large.nodes[n.at]
+	return int32(r.after), r.part
 }
 
+type siblings struct {
+	child Node
+	end   int32
+}
+
+func (n Node) children() siblings {
+	end, _ := n.step()
+	return siblings{Node{n.tree, n.at + 1}, end}
+}
+
+func (s siblings) more() bool { return s.child.at < s.end }
+
 // Records are in preorder. Skip each child's subtree to find its sibling.
-func (a *arrays[T]) children(n Node, yield func(Node, uint8) bool) {
-	for i, end := n.at+1, int32(a.nodes[n.at].after); i < end; i = int32(a.nodes[i].after) {
-		if !yield(Node{n.tree, i}, a.nodes[i].part) {
-			return
-		}
-	}
+func (s *siblings) next() (Node, uint8) {
+	child := s.child
+	next, part := child.step()
+	s.child.at = next
+	return child, part
 }
 
 // Children returns every child in the order they are evaluated.
 func (n Node) Children() []Node {
 	count := 0
-	for range n.children {
+	for s := n.children(); s.more(); {
+		s.next()
 		count++
 	}
 	out := make([]Node, 0, count)
-	for child := range n.children {
+	for s := n.children(); s.more(); {
+		child, _ := s.next()
 		out = append(out, child)
 	}
 	return out
@@ -149,7 +163,8 @@ func (n Node) Children() []Node {
 // All returns what a part holds, in order.
 func (n Node) All(p Part) []Node {
 	var out []Node
-	for child, part := range n.children {
+	for s := n.children(); s.more(); {
+		child, part := s.next()
 		if partNames[part] == p {
 			out = append(out, child)
 		}
@@ -159,7 +174,8 @@ func (n Node) All(p Part) []Node {
 
 // One returns what a part holds. It is not Valid when the part is absent.
 func (n Node) One(p Part) Node {
-	for child, part := range n.children {
+	for s := n.children(); s.more(); {
+		child, part := s.next()
 		if partNames[part] == p {
 			return child
 		}
@@ -176,7 +192,8 @@ func (n Node) IsTypeSignature() bool {
 // Parts returns the parts that hold something, in the order they are evaluated.
 func (n Node) Parts() []Part {
 	var out []Part
-	for _, part := range n.children {
+	for s := n.children(); s.more(); {
+		_, part := s.next()
 		if p := partNames[part]; len(out) == 0 || out[len(out)-1] != p {
 			out = append(out, p)
 		}
