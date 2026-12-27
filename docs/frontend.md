@@ -1839,12 +1839,21 @@ has a `result` other than `ignored`, whether the test runs is unknown.
 
 For `call.async: eager`, a helper without an internal suspension runs at
 the call. An escaping throw rejects its result. An await observes that failure
-at the await site, and a test with `result: settles` observes a returned
-rejection at the runner boundary. Observation follows cleanup, including
+at the await site. A test or hook with `result: settles` observes a returned
+rejection at its own runner boundary. Observation follows cleanup, including
 a return overridden in a finally block. A result that may still reject leaves
 the exits open on its own return path. Detached or conditionally observed failures
 leave the test open. Helpers containing an await have uncertain effects across
 the suspension. The analysis does not schedule continuations.
+
+For a hook with `result: settles`, `completion_parameter` gives the zero-based
+position at which a parameter can switch the hook to callback completion.
+For example, Jest uses position 0 and Node uses position 1 after the test
+context. When that parameter is present, the hook body still runs but its
+completion stays open. The built-in rows cover setup for a suite or test
+and teardown for one test. A rejection from suite teardown is outside the
+individual test's result. Returning a cleanup function is a separate,
+unresolved effect.
 
 ### When something is missing
 

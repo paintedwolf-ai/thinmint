@@ -191,6 +191,10 @@ func (d declared) hook() Hook {
 
 func (e *engine) hook(d declared, s *scope, in *inputs, gaps *[]Gap) Hook {
 	h := d.hook()
+	if at := d.row.Completion; at != nil && (len(d.body.parameters()) > *at || d.body.node.Tree().HasLoss()) {
+		h.Result = ResultIgnored
+		*gaps = append(*gaps, Gap{At: d.decl, Reason: "a callback may control hook completion"})
+	}
 	from := in.within(s)
 	if d.registers("provider") {
 		from = in.making(d)
