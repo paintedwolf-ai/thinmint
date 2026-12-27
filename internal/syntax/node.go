@@ -2,7 +2,6 @@ package syntax
 
 import (
 	"errors"
-	"slices"
 	"unsafe"
 
 	ts "github.com/tree-sitter/go-tree-sitter"
@@ -14,16 +13,15 @@ import (
 type node struct {
 	symbol               *symbol
 	parent               *node
+	claimed              *node // the sibling that takes this node
 	kids                 []kid
 	start, end           uint32
 	line, column         uint32 // from 0
 	place, count         int32  // where it is among the children of parent, and how many it has
 	depth                int32
 	extra, err, missing  bool
-	read, passed, listed bool            // see converter
-	claimed              *node           // the sibling that takes this node
-	bodies               map[*node]*node // of a root: see heredocBody
-	chained              bool            // see converter.chain
+	read, passed, listed bool // see converter
+	chained              bool // see converter.chain
 }
 
 // kid is a child with the name of its field.
@@ -115,17 +113,6 @@ func (n *node) after(root *node, inside bool) *node {
 		}
 	}
 	return nil
-}
-
-// around returns the innermost node that holds a range.
-func (n *node) around(start, end uint32) *node {
-	for {
-		i := slices.IndexFunc(n.kids, func(k kid) bool { return k.node.start <= start && end <= k.node.end })
-		if i < 0 {
-			return n
-		}
-		n = n.kids[i].node
-	}
 }
 
 func (n *node) ChildByFieldName(field fieldRef) *node {
