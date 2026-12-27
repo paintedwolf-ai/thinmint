@@ -249,7 +249,7 @@ func (k kinds) ofOperator(f *file, n syntax.Node) []string {
 		return nil
 	}
 	compares := []syntax.Operator{
-		syntax.OpEq, syntax.OpNe, syntax.OpSame, syntax.OpNotSame, syntax.OpLooseEq, syntax.OpLooseNe, syntax.OpLt, syntax.OpLe,
+		syntax.OpEq, syntax.OpNe, syntax.OpSame, syntax.OpNotSame, syntax.OpIdentity, syntax.OpNotIdentity, syntax.OpLooseEq, syntax.OpLooseNe, syntax.OpLt, syntax.OpLe,
 		syntax.OpGt, syntax.OpGe, syntax.OpIn, syntax.OpNotIn, syntax.OpHasKey, syntax.OpNot,
 	}
 	if all(ops, func(op syntax.Operator) bool { return slices.Contains(compares, op) }) {
