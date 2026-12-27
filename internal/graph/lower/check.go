@@ -29,6 +29,7 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 		return r.each(s, parts)
 	}
 	c := r.newCheck(s.At, string(s.Kind))
+	subject = readTypeTag(c, &s, subject, operands)
 	c.Fatal = failing(s.Row)
 	c.Message = r.message(s)
 	r.states(c, s, subject, operands, false)

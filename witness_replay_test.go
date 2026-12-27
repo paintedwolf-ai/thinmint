@@ -23,15 +23,23 @@ type replayCase struct {
 func webReplayFixture(ext string) (map[string]string, []replayCase) {
 	path := "web_" + ext + "/shape.test." + ext
 	return map[string]string{
-			"web_" + ext + "/prod." + ext: "export function compute(x) { return \"ok\"; }\nexport function count(x) { return 3; }\n",
-			path: `import { compute, count } from "./prod";
+			"web_" + ext + "/prod." + ext: "export function compute(x) { return \"ok\"; }\nexport function count(x) { return 3; }\nexport function wide(x) { return 3n; }\n",
+			path: `import { compute, count, wide } from "./prod";
 test("wrapper class", () => { const r = compute(1); expect(r).toBeInstanceOf(String); });
 test("text type", () => { const r = compute(1); expect(typeof r).toBe("string"); });
+test("aliased tag", () => { const n = count(1); const tag = typeof n; expect(tag).toBe("number"); });
+test("overwritten tag", () => { const n = count(1); let tag = typeof n; tag = "number"; expect(tag).toBe("number"); });
+test("wide integer", () => { const n = wide(1); expect(typeof n).toBe("number"); });
+test("wide integer negative", () => { const n = wide(1); expect(typeof n).not.toBe("string"); });
 test("number type", () => { const n = count(1); expect(typeof n).toBe("number"); });
 test("unresolved", () => { const n = count(1); expect(typeof n).toBe("number"); verifyElsewhere(n); });
 `}, []replayCase{
 			{path: path, test: "wrapper class"},
 			{path: path, test: "text type", shown: []string{""}},
+			{path: path, test: "aliased tag", shown: []string{"0"}},
+			{path: path, test: "overwritten tag"},
+			{path: path, test: "wide integer"},
+			{path: path, test: "wide integer negative"},
 			{path: path, test: "number type", shown: []string{"0"}},
 			{path: path, test: "unresolved"},
 		}
