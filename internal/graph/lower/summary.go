@@ -298,7 +298,14 @@ func (b *summarizer) visit(n syntax.Node) {
 	case syntax.Import:
 		b.out.open, b.out.others = true, true
 	case syntax.Template:
-		if n.One(syntax.PartTag).Valid() {
+		if tag := n.One(syntax.PartTag); tag.Valid() {
+			// Include possible synchronous effects without binding normalized parts.
+			fns, _, _ := b.Functions(tag)
+			for _, fn := range fns {
+				if !fn.Has(syntax.IsAsync) && !fn.Has(syntax.IsGenerator) {
+					b.include(b.summarize(fn))
+				}
+			}
 			b.at = n
 			b.unclear()
 			b.out.calls, b.out.open = true, true
