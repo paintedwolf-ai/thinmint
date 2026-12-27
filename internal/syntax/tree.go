@@ -80,6 +80,11 @@ func (n Node) Tree() *Tree     { return n.tree }
 func (n Node) Kind() Kind      { return kindNames[n.record().kind] }
 func (n Node) record() *record { return &n.tree.nodes[n.at] }
 
+// IsElement distinguishes construction of an element from invocation of its tag.
+func (n Node) IsElement() bool {
+	return n.Valid() && n.Kind() == Call && n.Attr(AttrForm) == "element"
+}
+
 func (n Node) Span() Span {
 	r := n.record()
 	return Span{int(r.line), int(r.column), int(r.start), int(r.end)}

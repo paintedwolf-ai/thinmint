@@ -135,7 +135,7 @@ func (q *query) bare(f *file, n syntax.Node) Identity {
 			return id
 		}
 	}
-	if f.rules.ElementHost == language.Lower && parent.Kind() == syntax.Call && parent.Attr(syntax.AttrForm) == "element" && hosted(n.Name()) {
+	if f.rules.ElementHost == language.Lower && parent.IsElement() && hosted(n.Name()) {
 		return unknown("an element that the page has")
 	}
 	if f.isSelf(n) {

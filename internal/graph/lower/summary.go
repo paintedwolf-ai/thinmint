@@ -293,8 +293,10 @@ func (b *summarizer) visit(n syntax.Node) {
 	case syntax.Import:
 		b.out.open, b.out.others = true, true
 	case syntax.Call:
-		b.out.calls = true
-		b.call(n)
+		if !n.IsElement() {
+			b.out.calls = true
+			b.call(n)
+		}
 	case syntax.Opaque, syntax.Loss:
 		if u := contents(n); u.mayCheck || u.jumps {
 			b.unclear()
