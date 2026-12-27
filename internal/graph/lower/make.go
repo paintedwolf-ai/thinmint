@@ -37,7 +37,7 @@ func (m *maker) atLimit(name string) string {
 	return name
 }
 
-func (m *maker) span(n syntax.Node) graph.Span {
+func spanOf(n syntax.Node) graph.Span {
 	s := n.Span()
 	return graph.Span{Path: n.Tree().Path(), Line: s.Line, Column: s.Column, Start: s.Start, End: s.End}
 }
@@ -56,7 +56,7 @@ func (m *maker) addDeps(v *graph.Value, deps ...*graph.Value) {
 
 // made is a value of the source without inputs.
 func (m *maker) made(n syntax.Node, kind string) *graph.Value {
-	return m.keep(&graph.Value{Span: m.span(n), Kind: kind, Raw: textOf(n)})
+	return m.keep(&graph.Value{Span: spanOf(n), Kind: kind, Raw: textOf(n)})
 }
 
 func textOf(n syntax.Node) string { return n.Tree().Source(n.Span()) }
@@ -66,7 +66,7 @@ func textOf(n syntax.Node) string { return n.Tree().Source(n.Span()) }
 func (m *maker) derived(n syntax.Node, kind string, from ...*graph.Value) *graph.Value {
 	args := slices.DeleteFunc(slices.Clone(from), func(x *graph.Value) bool { return x == nil })
 	v := &graph.Value{
-		Span: m.span(n),
+		Span: spanOf(n),
 		Kind: kind,
 		Raw:  textOf(n),
 		Args: args,

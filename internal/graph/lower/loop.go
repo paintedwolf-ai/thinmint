@@ -17,7 +17,7 @@ func (w *walker) loop(n syntax.Node) *graph.Value {
 	for _, i := range n.All(syntax.PartInit) {
 		w.run(i)
 	}
-	l := &looping{w, n, &graph.Loop{Span: w.span(n)}, &target{node: n, frame: w.frame, breaks: true, continues: true}}
+	l := &looping{w, n, &graph.Loop{Span: spanOf(n)}, &target{node: n, frame: w.frame, breaks: true, continues: true}}
 	w.test.Loops = append(w.test.Loops, l.facts)
 	after := n.One(syntax.PartOtherwise)
 	w.targets = append(w.targets, l.to)
@@ -171,7 +171,7 @@ func (l *looping) repeat(guard *graph.Value, body func()) flow {
 		l.carried()
 	}
 	l.facts.Element = l.keep(&graph.Value{
-		Span: l.span(l.n), Kind: "member", Name: "item", Args: []*graph.Value{guard}, Deps: []*graph.Value{guard},
+		Span: spanOf(l.n), Kind: "member", Name: "item", Args: []*graph.Value{guard}, Deps: []*graph.Value{guard},
 		ValueSemantics: graph.ValueSemantics{Representative: true},
 	})
 	if guard != nil {

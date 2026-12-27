@@ -391,11 +391,11 @@ func (c call) changedBy(of changing, fn syntax.Node) (values []*graph.Value, sur
 func (c call) effects(fn syntax.Node, s *summary) []*graph.Effect {
 	var out []*graph.Effect
 	if slices.ContainsFunc(s.writes, func(b *resolve.Binding) bool { return !b.Scope.Valid() || b.Scope.Kind() != syntax.Class }) {
-		out = append(out, &graph.Effect{Span: c.span(fn)})
+		out = append(out, &graph.Effect{Span: spanOf(fn)})
 	}
 	for _, of := range s.changes {
 		values, sure := c.changedBy(of, fn)
-		e := &graph.Effect{Span: c.span(of.at)}
+		e := &graph.Effect{Span: spanOf(of.at)}
 		if sure && len(values) == 1 && values[0] != nil {
 			e.Subject = values[0]
 		} else {
@@ -551,7 +551,7 @@ func (c call) operation() *graph.Value {
 }
 
 func (c call) operationSite() *graph.Operation {
-	op := &graph.Operation{Span: c.span(c.at), Name: nameOf(c.at), Arguments: c.values(), Discarded: c.at.Parent().Valid() && c.at.Parent().Kind() == syntax.Block}
+	op := &graph.Operation{Span: spanOf(c.at), Name: nameOf(c.at), Arguments: c.values(), Discarded: c.at.Parent().Valid() && c.at.Parent().Kind() == syntax.Block}
 	for i, a := range c.arguments {
 		if !a.spread && a.label == "" && a.value != nil {
 			continue

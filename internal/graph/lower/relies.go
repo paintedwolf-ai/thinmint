@@ -103,7 +103,7 @@ func (w *state) assumed(from ...resolve.Assumption) {
 	for _, a := range w.relies.Items() {
 		out := graph.Assumption{Reason: string(a.Reason), Name: a.Name}
 		if a.At.Valid() {
-			out.Span = w.span(a.At)
+			out.Span = spanOf(a.At)
 		}
 		w.test.Assumed = append(w.test.Assumed, out)
 	}
