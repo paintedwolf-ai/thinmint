@@ -47,8 +47,6 @@ const (
 	Directory  Choice = "directory"
 	Last       Choice = "last"
 	First      Choice = "first"
-	Path       Choice = "path"
-	Members    Choice = "members"
 	Error      Choice = "error"
 	Overloads  Choice = "overloads"
 	Yes        Choice = "yes"
@@ -135,7 +133,7 @@ type Hoists struct {
 // ImportRules say what an import finds and binds.
 type ImportRules struct {
 	ImportPath     ImportPath     `doc:"import.path,required"`
-	ImportBinds    Choice         `doc:"import.binds,required" oneof:"last first path members none"`
+	ImportBinds    Choice         `doc:"import.binds,required" oneof:"last first none"`
 	ImportConflict ImportConflict `doc:"import.conflict,required"`
 	ImportImplicit Implicit       `doc:"import.implicit,required"`
 
