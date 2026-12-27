@@ -162,14 +162,15 @@ test("object",()=>{expect(fresh(1)).toBe(fresh(1))})
 test("state",()=>{expect(next(1)).toBe(next(1))})
 test("custom",()=>{let i=0;const n={valueOf(){return i++}};expect(bump(n)).toBe(bump(n))})
 test("input",()=>{const a=1;const x=bump(a);expect(a).toBe(1)})
+test("signed",()=>{const a=0;const x=bump(a);expect(a).toBe(-0)})
 test("big",()=>{const a=1;const x=bump(a);expect(a).toBe(1n)})`,
 			})
-			for name, want := range map[string]string{"self": "T404", "getter": "", "copied": "T605", "object": "", "state": "", "custom": "", "input": "T614", "big": ""} {
+			for name, want := range map[string]string{"self": "T404", "getter": "", "copied": "T605", "object": "", "state": "", "custom": "", "input": "T614", "signed": "", "big": ""} {
 				if d := requireDiagnostic(t, r, name); d.Checks != 1 {
 					t.Errorf("%s: got %d checks", name, d.Checks)
 				}
 				for _, rule := range []string{"T404", "T605", "T614"} {
-					found := slices.ContainsFunc(findingsForTest(r, name), func(f engine.Finding) bool { return f.Rule.ID == rule })
+					found := hasRuleForTest(*r, rule, name)
 					if found != (rule == want) {
 						t.Errorf("%s: %s matched=%t, want %q", name, rule, found, want)
 					}
