@@ -242,3 +242,84 @@ rules:
 		}
 	}
 }
+
+func TestThrowOutsideExpectationSupport(t *testing.T) {
+	const rule = `schema: thinmint.rules/v1
+rules:
+- id: Intercept
+  title: Intercepted throw
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.paths
+    as: p
+    where:
+      exists:
+        from: p.exits
+        as: ex
+        where:
+          all:
+          - fact: [exit_kind, ex, throw]
+          - fact: [exit_caught_outside_expectation, ex]
+  witness: feasible_path
+  risk: A failure may be ignored.
+  advice: Check the handler.
+  examples:
+  - name: intercepted
+    surface: rs
+    expect: match
+    files:
+      tests/example.rs: |
+        use shielding::protect;
+        #[test]
+        fn intercepted() { protect(|| assert!(false)); }
+  - name: accepted
+    surface: rs
+    expect: clear
+    files:
+      tests/example.rs: |
+        #[test]
+        #[should_panic]
+        fn accepted() { assert!(false); }
+`
+	plan, err := query.Compile([]query.Source{{Name: "catch.yaml", Data: []byte(rule)}}, Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	extend := func(dir, name, rows string) *frameworks.Set {
+		t.Helper()
+		src := fmt.Sprintf("framework: %s\nsurfaces: [rs]\nbind: [{import: %s}]\nnames:\n%s\n", name, name, rows)
+		if err := os.WriteFile(filepath.Join(dir, name+".yaml"), []byte(src), 0600); err != nil {
+			t.Fatal(err)
+		}
+		set, err := frameworks.Extended(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return set
+	}
+	check := func(set *frameworks.Set, want bool) {
+		t.Helper()
+		surfaces := []string{"rs"}
+		facts, reasons := factEligibility(surfaces, set)
+		got, why := plan.RuleSurfaceSupport("Intercept", surfaces, facts, reasons)
+		if slices.Contains(got, "rs") != want || (why["rs"] == "") != want {
+			t.Errorf("want eligible %t: supported %v, excluded %v", want, got, why)
+		}
+	}
+	check(frameworks.Builtin(), false)
+	dir := t.TempDir()
+	extend(dir, "ordinary", "  raises: {effect: check, subject: {argument: 0}, use: must_fail}")
+	check(extend(dir, "separate", "  absent: {effect: check, kind: truthy, subject: {argument: 0}, negates: next}"), false)
+	check(extend(t.TempDir(), "negative", "  rejects: {effect: check, subject: {argument: 0}, use: must_fail, negates: next}"), true)
+	set := extend(t.TempDir(), "shielding", "  protect: {effect: protects, subject: {argument: 0}}")
+	check(set, true)
+	rep, err := TestRuleExamples(plan, Options{Frameworks: set})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Failures) != 0 {
+		t.Errorf("interception examples: %+v", rep.Failures)
+	}
+}
