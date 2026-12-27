@@ -288,12 +288,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			return truth(observationKind(v) == x[1].(string))
 		case "accepts_literal":
-			subject, predicate, supported := lower(v)
-			candidate, ok := scalarInput(other.(*graph.Value))
-			if !supported || !ok || subject.Unknown || subject.Killed || (subject.Type != "" && subject.Type != candidate.Kind) {
-				return query.Unknown
-			}
-			return predicate.eval(candidate)
+			return acceptsLiteral(v, other.(*graph.Value))
 		case "guard_conflict":
 			return guardConflict(v, other.(*graph.Path))
 		case "same_span":
