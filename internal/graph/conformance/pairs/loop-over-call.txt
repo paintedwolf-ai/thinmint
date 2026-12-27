@@ -13,6 +13,7 @@ pairs:
   rule: T621
   positive:
     expect: [match]
+    waits: "establishing whether the imported input and the map call can produce an empty result"
   control:
     expect: [clear]
   unknown:

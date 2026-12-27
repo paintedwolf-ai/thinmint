@@ -1,23 +1,23 @@
-obligation: "A bare member read can fail on a missing element"
+obligation: "A bare read after indexing requires nonempty text but leaves its contents open."
 pairs:
 - surface: js
   rule: T703
   target: "shape.test.js::subject"
   positive:
-    expect: [clear]
-  control:
     expect: [match]
-    value: ""
+    waits: "validating a different nonempty string through indexing and the subsequent length read"
+  control:
+    expect: [clear]
   unknown:
     expect: [unknown]
 - surface: ts
   rule: T703
   target: "shape.test.ts::subject"
   positive:
-    expect: [clear]
-  control:
     expect: [match]
-    value: ""
+    waits: "validating a different nonempty string through indexing and the subsequent length read"
+  control:
+    expect: [clear]
   unknown:
     expect: [unknown]
 -- js/positive/prod.js --
@@ -38,8 +38,8 @@ import { compute } from "./prod";
 test("subject", () => {
   const r = compute(1);
   expect(typeof r).toBe("string");
-  const s = "ok";
-  s[0].length;
+  r[0].length;
+  expect(r).toStrictEqual("ok");
 });
 -- js/unknown/prod.js --
 export function compute(x) { return "ok"; }
@@ -69,8 +69,8 @@ import { compute } from "./prod";
 test("subject", () => {
   const r = compute(1);
   expect(typeof r).toBe("string");
-  const s = "ok";
-  s[0].length;
+  r[0].length;
+  expect(r).toStrictEqual("ok");
 });
 -- ts/unknown/prod.ts --
 export function compute(x: number): string { return "ok"; }
