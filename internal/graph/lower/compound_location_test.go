@@ -60,3 +60,41 @@ it('update', () => {
 		})
 	}
 }
+
+func TestTypeDependentCompoundOrder(t *testing.T) {
+	for _, tc := range []struct {
+		update            string
+		open, check, jump bool
+	}{
+		{"v[k] += 2", false, false, false},
+		{"v[k] += amount", false, false, false},
+		{"k += { amount = 3; 1 }", false, false, false},
+		{"v[k] += { k = 1; 7 }", true, false, false},
+		{"k += { k = 0; 1 }", true, false, false},
+		{"v[key()] += step()", true, true, false},
+		{"v[k] += { return; 2 }", true, false, true},
+		{"v[k] += { assert_eq!(k, 0); 1 }", true, true, false},
+	} {
+		t.Run(tc.update, func(t *testing.T) {
+			g := branchTest(t, "rs", "src/lib.rs", `#[test]
+fn update() {
+    let mut v = [1i32, 2];
+    let mut k = 0;
+    let mut amount = 1;
+    `+tc.update+`;
+    assert_eq!(v[0], 1);
+}`)
+			for _, u := range g.Unknowns {
+				if u.Site.Line == 6 {
+					if !tc.open || !g.HasWrites || u.MayCheck != tc.check || !u.MayExit || u.Jumps != tc.jump {
+						t.Errorf("writes %t, uncertain effect %+v", g.HasWrites, u)
+					}
+					return
+				}
+			}
+			if tc.open {
+				t.Error("settled a compound write without proving the operand order")
+			}
+		})
+	}
+}
