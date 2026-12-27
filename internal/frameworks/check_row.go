@@ -47,6 +47,12 @@ type CheckRow struct {
 	Options []Option[CheckRow] `doc:"options"` // what other arguments change
 }
 
+// ReturnsMembership distinguishes a Boolean lookup from an assertion that
+// can fail or return a matcher object instead of returning the answer.
+func (r *CheckRow) ReturnsMembership() bool {
+	return (r.Kind == Contains || r.Kind == Excludes) && r.Effect == "comparison" && r.Returns == "passed"
+}
+
 // Meaning is what a check states of its subject.
 type Meaning struct {
 	Kind         Kind         `doc:"kind"`

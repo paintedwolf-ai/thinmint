@@ -110,6 +110,19 @@ rules:
             }
             verifyHelper(t, got)
         }
+  # A defined value may still be null. Only the null check has a modeled observation here.
+  - name: js_defined_unknown
+    surface: js
+    expect: unknown
+    files:
+      prod.js: |
+        export function compute(x) { return "ok"; }
+      shape.test.js: |
+        import { compute } from "./prod.js";
+        test("presence", () => {
+          const got = compute(1);
+          expect(got).toBeDefined();
+        });
   - name: js_match
     surface: js
     expect: match
@@ -122,7 +135,7 @@ rules:
         import { compute } from "./prod.js";
         test("presence", () => {
           const got = compute(1);
-          expect(got).toBeDefined();
+          expect(got).not.toBeNull();
         });
   - name: js_control
     surface: js
@@ -149,6 +162,18 @@ rules:
           expect(got).toBeDefined();
           verifyHelper(got);
         });
+  - name: ts_defined_unknown
+    surface: ts
+    expect: unknown
+    files:
+      prod.ts: |
+        export function compute(x: number): string { return "ok"; }
+      shape.test.ts: |
+        import { compute } from "./prod";
+        test("presence", () => {
+          const got = compute(1);
+          expect(got).toBeDefined();
+        });
   - name: ts_match
     surface: ts
     expect: match
@@ -161,7 +186,7 @@ rules:
         import { compute } from "./prod";
         test("presence", () => {
           const got = compute(1);
-          expect(got).toBeDefined();
+          expect(got).not.toBeNull();
         });
   - name: ts_control
     surface: ts
@@ -188,6 +213,18 @@ rules:
           expect(got).toBeDefined();
           verifyHelper(got);
         });
+  - name: tsx_defined_unknown
+    surface: tsx
+    expect: unknown
+    files:
+      prod.ts: |
+        export function compute(x: number): string { return "ok"; }
+      shape.test.tsx: |
+        import { compute } from "./prod";
+        test("presence", () => {
+          const got = compute(1);
+          expect(got).toBeDefined();
+        });
   - name: tsx_match
     surface: tsx
     expect: match
@@ -200,7 +237,7 @@ rules:
         import { compute } from "./prod";
         test("presence", () => {
           const got = compute(1);
-          expect(got).toBeDefined();
+          expect(got).not.toBeNull();
         });
   - name: tsx_control
     surface: tsx

@@ -258,7 +258,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("same_state", qEffect, "Two operations execute under the same modeled receiver/setup state.", "intervening mutations or unresolved calls obscure state")
 	doc("has_subject", qEffect, "Side effect targets a modeled subject value.", "never")
 	doc("item_iteration", qEffect, "Loop iterates over elements of a collection or iterable.", "never")
-	doc("iterated_membership", qEffect, "Loop checks membership of each iterated element against the operation's result.", "never")
+	doc("iterated_membership", qEffect, "The operation looks up membership in the same collection the loop iterates.", "the lookup or iterated collection is unresolved")
 	doc("observes_effect", qEffect, "Check observes state modified by the operation's side effect.", "effect target or check subject is unresolved")
 
 	// What is not known
