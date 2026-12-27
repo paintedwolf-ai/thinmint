@@ -279,7 +279,7 @@ func (a *arena) wrap(x any) *node {
 		n.Fields["regions"] = many(a, v.Regions)
 		n.Fields["exits"] = many(a, v.Exits)
 		n.Fields["unknowns"] = many(a, v.Unknowns)
-		// Hidden checks can exist only on values an unknown reaches.
+		// A passed callback can also check arguments it did not capture.
 		switch {
 		case wide:
 			incomplete(n, "arguments", "results", "subjects", "checks", "values", "operations", "loops", "regions", "exits", "paths")

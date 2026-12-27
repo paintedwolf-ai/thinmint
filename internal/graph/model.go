@@ -815,10 +815,10 @@ func (t *Test) ChecksClosed() bool {
 	return t.Widest() <= VariableExtent && HoldNoCheck(t.Unknowns)
 }
 
-// HoldNoCheck says that none of some unknowns got a value under test.
+// HoldNoCheck reports whether these gaps rule out hidden checks.
 func HoldNoCheck(unknowns []*Unknown) bool {
 	for _, u := range unknowns {
-		if u.reachesSubject() {
+		if _, hidden := u.HiddenCheck(); hidden {
 			return false
 		}
 	}
