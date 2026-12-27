@@ -866,8 +866,8 @@ func TestRows(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			src := fmt.Sprintf(template, tc.rows)
-			repo := newIdentityRepo(t, map[string]string{file: src})
-			repo.replace(map[string]string{file: src + tc.edit})
+			repo := newIdentityRepo(t, map[string]string{file: src, "p.go": "package p"})
+			repo.replace(map[string]string{file: src + tc.edit, "p.go": "package p\n"})
 			if full := repo.scan(engine.Options{}); len(findingIDs(full, "GCONST")) != 2 {
 				t.Fatalf("missing row findings: %v", full.Groups)
 			}
