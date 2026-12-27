@@ -1,0 +1,54 @@
+obligation: "Discarding a value checks nothing. Discarding a call result still runs the call."
+pairs:
+- surface: ts
+  rule: T622
+  target: "a.test.ts::runs"
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  unknown:
+    expect: [unknown]
+-- ts/positive/a.test.ts --
+import { expect, test } from "vitest";
+import { parse } from "./prod";
+
+test("runs", () => {
+  const r = parse("a");
+  if (r === "") {
+    void r;
+  } else {
+    expect(r).toBe("a");
+  }
+});
+-- ts/positive/prod.ts --
+export function parse(s: string): string { return s.trim(); }
+-- ts/control/a.test.ts --
+import { expect, test } from "vitest";
+import { parse } from "./prod";
+
+test("runs", () => {
+  const r = parse("a");
+  if (r === "") {
+    void expect(r).toBe("");
+  } else {
+    expect(r).toBe("a");
+  }
+});
+-- ts/control/prod.ts --
+export function parse(s: string): string { return s.trim(); }
+-- ts/unknown/a.test.ts --
+import { expect, test } from "vitest";
+import { verify } from "lib";
+import { parse } from "./prod";
+
+test("runs", () => {
+  const r = parse("a");
+  if (r === "") {
+    void verify(r);
+  } else {
+    expect(r).toBe("a");
+  }
+});
+-- ts/unknown/prod.ts --
+export function parse(s: string): string { return s.trim(); }
