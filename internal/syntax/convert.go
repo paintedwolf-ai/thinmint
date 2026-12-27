@@ -834,18 +834,10 @@ func normalize(d *Draft) {
 	}
 }
 
+// A loop can supply the value from outside the binding.
 func writeTargets(targets []*Draft) {
 	for i, t := range targets {
-		switch t.Kind {
-		case Pattern:
-			writeTargets(t.Parts[PartParts])
-		case Entry:
-			writeTargets(t.Parts[PartValue])
-		case Conversion:
-			if slices.Contains(t.Flags, IsErased) {
-				targets[i] = writeTarget(t)
-			}
-		}
+		targets[i] = writeTarget(t)
 	}
 }
 
@@ -855,10 +847,26 @@ func writeTarget(outer *Draft) *Draft {
 		t = t.Parts[PartValue][0]
 	}
 	switch t.Kind {
-	case Name, Index, Member, Opaque, Loss:
+	case Pattern:
+		writeTargets(t.Parts[PartParts])
+	case Entry:
+		writeTargets(t.Parts[PartValue])
+	case Collection:
+		writeTargets(t.Parts[PartEntries])
+	case Parameter:
+		writeTargets(t.Parts[PartTarget])
+	case Name, Index, Member, Binding, Field, Opaque, Loss:
 		return t
+	default:
+		if t.Kind == OperatorNode && t.Attrs[AttrOps] == string(OpDereference) && len(t.Parts[PartOperands]) == 1 {
+			return t
+		}
+		// Knowing the children does not establish that the write can finish.
+		o := opaque(outer.Span, "assignment without a modeled storage location", []*Draft{outer})
+		o.Flags = append(o.Flags, IsJumps)
+		return o
 	}
-	return opaque(outer.Span, "type assertion does not identify a writable location", []*Draft{outer})
+	return t
 }
 
 // join gives one string the same tree however a grammar cuts it up. In a
