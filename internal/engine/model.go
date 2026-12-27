@@ -286,10 +286,11 @@ func (a *arena) wrap(x any) *node {
 		}
 		// Regions and loops hide what their declaration hides.
 		for _, inner := range slices.Concat(n.Fields["regions"].([]*node), n.Fields["loops"].([]*node)) {
-			if v.Widest() > graph.VariableExtent {
+			l, loop := inner.Data.(*graph.Loop)
+			if !loop && v.Widest() > graph.VariableExtent {
 				incomplete(inner, "operations", "exits")
 			}
-			if l, ok := inner.Data.(*graph.Loop); !v.ChecksClosed() && !(ok && l.Closed && v.Widest() <= graph.VariableExtent) {
+			if !v.ChecksClosed() && !(loop && l.Closed && v.Widest() <= graph.VariableExtent) {
 				incomplete(inner, "checks")
 			}
 		}
