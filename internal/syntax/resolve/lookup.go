@@ -2,7 +2,6 @@ package resolve
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -154,9 +153,6 @@ func (c *climb) inClass(s syntax.Node, part syntax.Part) (Identity, bool) {
 	header := part == syntax.PartBases || part == syntax.PartTypeParameters || part == syntax.PartExtends
 	switch {
 	case s.Attr(syntax.AttrForm) == "namespace":
-		if len(got.ds) == 0 {
-			got.ds = c.sharedIn(c.top.find(c.file.fullOf(s)))
-		}
 	case header:
 	case len(got.ds) > 0 && got.ds[0].header:
 	case rules.ScopeMembers == language.Qualified:
@@ -218,7 +214,7 @@ func (c *climb) visible(s syntax.Node, part syntax.Part) sight {
 	}
 	var seen, later []*decl
 	early, inDefault := false, c.inDefault(s)
-	for _, d := range own.of(c.file, c.name) {
+	for _, d := range own.names[c.name] {
 		if d.from == c.at || !c.file.holds(d, c.role) || c.covered(s, d) || part == syntax.PartOver && d.from == s || inDefault && !d.header {
 			continue
 		}
@@ -294,15 +290,6 @@ func otherArm(branch, a, b syntax.Node) bool {
 	return branch.Kind() == syntax.Branch && !slices.ContainsFunc(branch.All(syntax.PartArms), func(arm syntax.Node) bool { return within(a, arm) && within(b, arm) })
 }
 
-// of lists what a node declares for a name, also where case does not matter.
-func (s *scope) of(f *file, name string) []*decl {
-	ds := s.names[name]
-	if len(ds) == 0 && len(f.rules.NameCase) > 0 {
-		ds = s.names["\x00"+strings.ToLower(name)]
-	}
-	return ds
-}
-
 // covered reports whether a function between the place and the declaration
 // does not see its variables.
 func (c *climb) covered(s syntax.Node, d *decl) bool {
@@ -333,7 +320,7 @@ func (f *file) before(d *decl, use, s syntax.Node) bool {
 	if d.macro || d.from.Kind() == syntax.Branch && d.from.Has(syntax.IsBindsAfter) {
 		return d.from.Span().End <= use.Span().Start
 	}
-	if d.header || f.rules.ScopeLocals == language.Function && f.rules.NameCalls != language.Yes ||
+	if d.header || f.rules.ScopeLocals == language.Function ||
 		slices.Contains(f.hoists(s), hoisted[d.kind]) {
 		return true
 	}
@@ -371,31 +358,12 @@ func (f *file) hoists(s syntax.Node) []language.Choice {
 
 // shared looks among the names that other files give to the same package.
 func (c *climb) shared() (Identity, bool) {
-	for _, s := range c.spaces(c.file) {
-		if ds := c.sharedIn(s); len(ds) > 0 {
+	if c.file.rules.ScopeFiles == language.Package {
+		if ds := c.sharedIn(c.folder(c.file)); len(ds) > 0 {
 			return c.pick(ds, c.asking), true
 		}
 	}
 	return Identity{}, false
-}
-
-// spaces lists the spaces that a file belongs to, from the inside out.
-func (p *Program) spaces(f *file) []*space {
-	switch {
-	case f.rules.ScopeFiles == language.File:
-		return nil
-	case f.rules.ImportPath.By == language.Directory:
-		return []*space{p.folder(f)}
-	case !f.shares():
-		return nil
-	}
-	s := p.top.find(f.packageName())
-	out := []*space{s}
-	for s != nil && s.outer != nil && f.rules.ScopeFiles != language.Package {
-		s = s.outer
-		out = append(out, s)
-	}
-	return out
 }
 
 // sharedIn lists what other files declare for a name in a space.
