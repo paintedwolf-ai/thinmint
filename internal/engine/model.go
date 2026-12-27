@@ -187,7 +187,7 @@ func (a *arena) wrap(x any) *node {
 		if v.Unknown || v.Merged {
 			n.MarkGrouped()
 		}
-		if v.MayCatch {
+		if v.MayCatch || v.SettlementOpen {
 			incomplete(n, "exits")
 		}
 	case *graph.Visit:

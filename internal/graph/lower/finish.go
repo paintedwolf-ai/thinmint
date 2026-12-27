@@ -58,6 +58,8 @@ func (h *histories) facts(p path) *graph.Path {
 	threw := map[*graph.Operation]bool{}
 	for _, what := range events {
 		switch e := what.(type) {
+		case unsettled:
+			out.SettlementOpen = true
 		case observed:
 			seen[rejection(e)] = true
 		case caught:
