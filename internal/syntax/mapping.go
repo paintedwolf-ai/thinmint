@@ -348,7 +348,11 @@ func loadMapping(name string, read reader) (*mapping, error) {
 	if !ok {
 		return nil, doc.Object["grammar"].Errorf("there is no grammar %q", f.Grammar)
 	}
-	m := &mapping{grammar: parser.open(), groups: map[string][]string{}, kinds: f.Kinds, claims: map[string]bool{}}
+	g, err := parser()
+	if err != nil {
+		return nil, err
+	}
+	m := &mapping{grammar: g, groups: map[string][]string{}, kinds: f.Kinds, claims: map[string]bool{}}
 	own := sortedKeys(f.Shared)
 	if f.Like != "" {
 		base, _, err := openMapping(f.Like+".yaml", read)

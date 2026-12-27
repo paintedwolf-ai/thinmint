@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	ts "github.com/tree-sitter/go-tree-sitter"
+	ts "github.com/odvcencio/gotreesitter"
 
 	"github.com/paintedwolf-ai/thinmint/internal/docload"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
@@ -128,17 +128,16 @@ func TestEveryErrorIsALoss(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := ts.NewParser()
-	defer p.Close()
-	if err := p.SetLanguage(m.grammar.language); err != nil {
-		t.Fatal(err)
-	}
+	p := ts.NewParser(m.grammar.language)
 	broken := 0
 	for i := 0; i < len(src); i += 3 {
 		cut := slices.Concat(src[:i], src[i+1:])
-		parsed := p.Parse(cut, nil)
+		parsed, err := p.Parse(cut)
+		if err != nil {
+			t.Fatal(err)
+		}
 		bad := parsed.RootNode().HasError()
-		parsed.Close()
+		parsed.Release()
 		tree, err := m.parse("x.go", surface, cut, fileBudget(arrayLimit))
 		if err != nil {
 			t.Fatalf("without byte %d: %v", i, err)
@@ -231,10 +230,7 @@ func TestDecode(t *testing.T) {
 	} {
 		codecs["test"] = codec{form: "text", read: func(literal) ([]piece, bool) { return c.pieces, c.ok }}
 		left := leastWork
-		conv := &converter{mapping: m, source: []byte("x"), budget: &parseBudget{work: left, bytes: arrayLimit}, parser: ts.NewParser()}
-		if err := conv.parser.SetLanguage(m.grammar.language); err != nil {
-			t.Fatal(err)
-		}
+		conv := &converter{mapping: m, source: []byte("x"), budget: &parseBudget{work: left, bytes: arrayLimit}, parser: ts.NewParser(m.grammar.language)}
 		it, err := conv.parse(conv.source)
 		if err != nil {
 			t.Fatal(err)
@@ -261,7 +257,6 @@ func TestDecode(t *testing.T) {
 		if got := show(conv.decode(codecs["test"], it, &rule{Decode: "test"})); got != c.want {
 			t.Errorf("%s: got %q, want %q", name, got, c.want)
 		}
-		conv.parser.Close()
 	}
 	delete(codecs, "test")
 }

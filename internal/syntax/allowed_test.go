@@ -1,12 +1,12 @@
 package syntax
 
 import (
+	"compress/gzip"
 	"encoding/json"
+	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -36,20 +36,17 @@ type nodeType struct {
 // publishedFile reads a file that a grammar's module publishes.
 func publishedFile(t *testing.T, grammar, file string, into any) {
 	t.Helper()
-	at, ok := grammars[grammar]
-	if !ok {
-		t.Fatalf("unregistered grammar %s", grammar)
-	}
-	dir, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", at.module).Output()
+	f, err := os.Open(filepath.Join("testdata", grammar, file+".gz"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := strings.TrimSpace(string(dir))
-	switch grammar {
-	case "tsx", "typescript":
-		root = filepath.Join(root, grammar)
+	defer f.Close()
+	z, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
 	}
-	data, err := os.ReadFile(filepath.Join(root, "src", file))
+	defer z.Close()
+	data, err := io.ReadAll(z)
 	if err != nil {
 		t.Fatal(err)
 	}

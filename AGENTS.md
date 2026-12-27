@@ -105,8 +105,10 @@ the systemic invariant worth testing.
   procedure. Report false positives, missed cases and unsupported constructs.
   Alert volume alone says little about usefulness.
 - Use scoped Go tests while iterating. For code changes run
-  `go test -race ./...`, `go vet ./...` and `go build ./...` from the root
-  with CGO and a C compiler. Policy and architectural invariants are enforced
+  `CGO_ENABLED=0 go vet ./...`, `CGO_ENABLED=0 go build ./...` and
+  `CGO_ENABLED=0 go test ./...` from the root. Also run
+  `CGO_ENABLED=1 go test -race ./...` with a C compiler for the race detector.
+  Policy and architectural invariants are enforced
   by `go test ./test/invariants/...`; every exemption must state a reason and
   an owning card (or `permanent:`) and is removed in the same change that
   closes the gap. Structural size budgets for maintained Go code live in

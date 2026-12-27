@@ -324,16 +324,30 @@ func TestSingleOwnerParserAndYAMLImports(t *testing.T) {
 	t.Run("the syntax package owns the parser", func(t *testing.T) {
 		t.Parallel()
 		files := snibtest.With(cleanArchTree, map[string]string{
-			"internal/syntax/parse.go": "package syntax\n\nimport _ \"github.com/tree-sitter/go-tree-sitter\"\n",
+			"internal/syntax/parse.go": `package syntax
+import (
+	_ "github.com/odvcencio/gotreesitter"
+	_ "github.com/odvcencio/gotreesitter/grammars/runtime"
+)
+`,
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
 		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
 	})
+	t.Run("the parser owner cannot import stock grammars", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/syntax/parse.go": "package syntax\nimport _ `github.com/odvcencio/gotreesitter/grammars`\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
+	})
 	t.Run("the resolver sees no parser node", func(t *testing.T) {
 		t.Parallel()
 		files := snibtest.With(cleanArchTree, map[string]string{
-			"internal/syntax/resolve/resolve.go": "package resolve\n\nimport _ \"github.com/tree-sitter/go-tree-sitter\"\n",
+			"internal/syntax/resolve/resolve.go": "package resolve\n\nimport _ \"github.com/odvcencio/gotreesitter/grammars/runtime\"\n",
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
@@ -343,14 +357,14 @@ func TestSingleOwnerParserAndYAMLImports(t *testing.T) {
 		t.Parallel()
 		files := snibtest.With(cleanArchTree, map[string]string{
 			"internal/docload/load.go":       "package docload\n\nimport _ \"go.yaml.in/yaml/v4\"\n",
-			"internal/graph/custom_parse.go": "package graph\n\nimport _ \"github.com/tree-sitter/go-tree-sitter\"\n",
+			"internal/graph/custom_parse.go": "package graph\n\nimport _ \"github.com/odvcencio/gotreesitter\"\n",
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
 		allowed := rule
 		allowed.Exempt = []invariants.Exemption{
 			{Key: "internal/docload/load.go:yaml:go.yaml.in/yaml/v4", Reason: "permanent: Shared document decoder."},
-			{Key: "internal/graph/custom_parse.go:treesitter:github.com/tree-sitter/go-tree-sitter", Reason: "permanent: Synthetic exempt parser fixture."},
+			{Key: "internal/graph/custom_parse.go:treesitter:github.com/odvcencio/gotreesitter", Reason: "permanent: Synthetic exempt parser fixture."},
 		}
 		snibtest.Expect(t, invariants.Evaluate(c, allowed), snibtest.Passes, 0)
 	})
@@ -358,7 +372,7 @@ func TestSingleOwnerParserAndYAMLImports(t *testing.T) {
 	t.Run("independent decoders in former owner packages fail", func(t *testing.T) {
 		files := snibtest.With(cleanArchTree, map[string]string{
 			"internal/query/alt.go": "package query\nimport _ \"go.yaml.in/yaml/v4\"\n",
-			"internal/graph/alt.go": "package graph\nimport _ \"github.com/tree-sitter/go-tree-sitter\"\n",
+			"internal/graph/alt.go": "package graph\nimport _ \"github.com/odvcencio/gotreesitter\"\n",
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
@@ -381,7 +395,7 @@ func TestSingleOwnerParserAndYAMLImports(t *testing.T) {
 	t.Run("competing tree-sitter parser import in engine fails", func(t *testing.T) {
 		t.Parallel()
 		files := snibtest.With(cleanArchTree, map[string]string{
-			"internal/engine/alt_parse.go": "package engine\n\nimport _ \"github.com/tree-sitter/go-tree-sitter\"\n",
+			"internal/engine/alt_parse.go": "package engine\n\nimport _ \"github.com/odvcencio/gotreesitter\"\n",
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
