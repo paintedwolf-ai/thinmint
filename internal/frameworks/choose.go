@@ -295,14 +295,14 @@ func choose[R any, P rowType[R]](names [][]*R, c Call) (*R, []string) {
 	out := *fit[0]
 	var unknown []string
 	placed := P(&out).takes()
-	moved := slices.ContainsFunc(fit, func(r *R) bool { return !P(r).takes().places(placed, c.Labels) })
+	moved := slices.ContainsFunc(fit[1:], func(r *R) bool { return !P(r).takes().places(placed, c.Labels) })
 	if moved {
 		open["subject"], open["operands"] = true, true
 	}
 	for _, f := range fields[R]() {
 		key, at := f.key, f.at
 		f := reflect.ValueOf(&out).Elem().FieldByIndex(at)
-		differs := slices.ContainsFunc(fit, func(r *R) bool {
+		differs := slices.ContainsFunc(fit[1:], func(r *R) bool {
 			return !reflect.DeepEqual(f.Interface(), reflect.ValueOf(r).Elem().FieldByIndex(at).Interface())
 		})
 		switch {
@@ -332,10 +332,15 @@ func choose[R any, P rowType[R]](names [][]*R, c Call) (*R, []string) {
 	return &out, unknown
 }
 
-// apply returns r with the options that hold, and the fields that depend on one
+// apply returns r unchanged if there are no options. Otherwise it returns a copy
+// with the options that hold, and the fields that depend on one
 // that may hold or on two that disagree. Of open operands it leaves those that
 // stay whatever holds.
 func apply[R any, P rowType[R]](r *R, c Call) (*R, []string) {
+	options := P(r).options()
+	if len(options) == 0 {
+		return r, nil
+	}
 	out := *r
 	var unknown []string
 	for _, f := range fields[R]() {
@@ -344,7 +349,7 @@ func apply[R any, P rowType[R]](r *R, c Call) (*R, []string) {
 		var set *R
 		var others []reflect.Value
 		for _, want := range []answer{yes, maybe} {
-			for _, o := range P(r).options() {
+			for _, o := range options {
 				if !slices.Contains(o.sets, key) || o.holds(c) != want {
 					continue
 				}
@@ -370,7 +375,7 @@ func apply[R any, P rowType[R]](r *R, c Call) (*R, []string) {
 			}
 		}
 	}
-	if untyped(P(r).options(), c) {
+	if untyped(options, c) {
 		unknown = append(unknown, "options")
 	}
 	return &out, unknown
