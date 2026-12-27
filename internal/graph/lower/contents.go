@@ -53,18 +53,18 @@ func (w *knowledge) slotKey(form, value string) string {
 }
 
 // An ambiguous key may read a local value without proving that it does.
-func (w *walker) uncertainKey(key syntax.Node) *graph.Value {
+func (w *scope) uncertainKey(key syntax.Node) *graph.Value {
 	v := w.made(key, "id")
 	v.Unknown = true
 	reach := []*graph.Value{v}
-	for _, candidate := range w.Identity(key).Candidates {
-		if binding := w.Identity(candidate).Binding; binding != (resolve.Binding{}) {
+	for _, candidate := range w.names.Identity(key).Candidates {
+		if binding := w.names.Identity(candidate).Binding; binding != (resolve.Binding{}) {
 			if s := w.liveSlotOf(binding); s != nil {
 				reach = append(reach, w.now.env.get(s))
 			}
 		}
 	}
-	w.unknown(unknown{reason: "a collection key can be a field or a value", at: key, extent: graph.VariableExtent, reach: reach})
+	w.tell(unknown{reason: "a collection key can be a field or a value", at: key, extent: graph.VariableExtent, reach: reach})
 	return v
 }
 
