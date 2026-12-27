@@ -74,15 +74,26 @@ func TestConcurrentStorage(t *testing.T) {
 
 func TestInternedAttributeBytes(t *testing.T) {
 	t.Parallel()
-	for _, n := range []int{12, 16384, 40000} {
-		word := strings.Repeat("λ", n)
-		name := &Draft{Kind: Name, Attrs: map[Attr]string{AttrText: word}}
-		other := &Draft{Kind: Name, Attrs: map[Attr]string{AttrText: "other"}}
-		root := &Draft{Kind: Module, Parts: map[Part][]*Draft{PartItems: {name, other, name}}}
-		tree := sizedTree(t, root, n == 12)
+	for _, count := range []int{65535, 65536} {
+		prefix := strings.Repeat("λ", 16384)
+		tail := strings.Repeat("b", count-len(prefix))
+		items := []*Draft{}
+		for i, text := range []string{prefix, tail, prefix, tail} {
+			items = append(items, &Draft{
+				Kind:  Name,
+				Span:  Span{Line: i + 1, Column: 1, Start: 2 * i, End: 2*i + 1},
+				Attrs: map[Attr]string{AttrText: text},
+			})
+		}
+		tree := sizedTree(t, &Draft{Kind: Module, Parts: map[Part][]*Draft{PartItems: items}}, count == 65535)
 		children := tree.Root().Children()
-		if children[0].Name() != word || children[1].Name() != "other" || children[2].Name() != word || len(tree.text) != len(word)+len("other") {
-			t.Fatalf("incorrect interned payload for %d bytes", len(word))
+		if len(tree.text) != count || len(children) != len(items) {
+			t.Fatalf("got %d bytes and %d names", len(tree.text), len(children))
+		}
+		for i, child := range children {
+			if child.Name() != items[i].Attrs[AttrText] || child.Span() != items[i].Span {
+				t.Errorf("name %d lost text or position at %d bytes", i, count)
+			}
 		}
 	}
 }
