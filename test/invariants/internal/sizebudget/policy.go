@@ -39,9 +39,8 @@ type Policy struct {
 
 // Category describes one measured artifact dimension and its remedy.
 type Category struct {
-	Unit     string `json:"unit"`
-	Measures string `json:"measures"`
-	Remedy   string `json:"remedy"`
+	Unit   string
+	Remedy string
 }
 
 // Suite describes a collection of budget categories backed by one policy file.

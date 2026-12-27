@@ -25,39 +25,32 @@ var suite = sizebudget.Suite{
 	PolicyPath: policyPath,
 	Categories: map[string]sizebudget.Category{
 		"source_files": {
-			Unit:     "code lines",
-			Measures: "code-bearing lines per production Go file",
-			Remedy:   "split by responsibility into smaller files",
+			Unit:   "code lines",
+			Remedy: "split by responsibility into smaller files",
 		},
 		"test_files": {
-			Unit:     "code lines",
-			Measures: "code-bearing lines per Go test file",
-			Remedy:   "split large test files by behavior or subject",
+			Unit:   "code lines",
+			Remedy: "split large test files by behavior or subject",
 		},
 		"source_directories": {
-			Unit:     "files",
-			Measures: "production Go files per directory",
-			Remedy:   "group related files into cohesive subpackages",
+			Unit:   "files",
+			Remedy: "group related files into cohesive subpackages",
 		},
 		"test_directories": {
-			Unit:     "files",
-			Measures: "Go test files per directory",
-			Remedy:   "keep tests near the package they verify or group helpers cleanly",
+			Unit:   "files",
+			Remedy: "keep tests near the package they verify or group helpers cleanly",
 		},
 		"go_struct_fields": {
-			Unit:     "fields",
-			Measures: "fields per production Go struct",
-			Remedy:   "extract cohesive sub-structs or split responsibilities",
+			Unit:   "fields",
+			Remedy: "extract cohesive sub-structs or split responsibilities",
 		},
 		"go_receiver_methods": {
-			Unit:     "methods",
-			Measures: "distinct receiver methods per production Go type across its package",
-			Remedy:   "split independent capabilities onto separate types or package functions",
+			Unit:   "methods",
+			Remedy: "split independent capabilities onto separate types or package functions",
 		},
 		"go_receiver_lines": {
-			Unit:     "code lines",
-			Measures: "code-bearing lines across all receiver methods of a production Go type",
-			Remedy:   "decompose long methods or split independent responsibilities onto separate types",
+			Unit:   "code lines",
+			Remedy: "decompose long methods or split independent responsibilities onto separate types",
 		},
 	},
 }
