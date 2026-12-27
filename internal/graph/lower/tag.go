@@ -22,21 +22,43 @@ func readTypeTag(c *graph.Check, s *checks.Step, subject *graph.Value, operands 
 		if s.Kind != frameworks.Identity && s.Kind != frameworks.Nonidentity || !slices.Equal(s.Compares, []frameworks.Comparison{"same_value"}) {
 			return subject
 		}
+		if subject.Unknown || subject.Mutated || subject.Killed {
+			s.Kind = "condition"
+			return subject
+		}
 		c.Comparison = subject
 		subject = subject.Args[0]
-		s.Subject.Node = s.Subject.Node.One(syntax.PartOperands)
+		if s.Subject.Node.Valid() {
+			s.Subject.Node = s.Subject.Node.One(syntax.PartOperands)
+		}
 		s.Compares = nil
 	default:
 		return subject
 	}
 	s.Negated = s.Negated != (s.Kind == frameworks.Nonidentity || s.Kind == frameworks.NotEqual)
 	s.Kind = "condition"
-	// Only these tags denote a single replay kind. In particular, "object"
-	// includes both null and arrays.
-	if len(operands) == 1 && len(s.Operands) == 1 && s.Operands[0].Role == frameworks.AsExpected && s.Operands[0].Matcher == nil && operands[0] != nil && !operands[0].Unknown && operands[0].Kind == "text" {
-		if tag, ok := operands[0].StringValue(); ok && (tag == "number" || tag == "string" || tag == "boolean") {
-			s.Kind = frameworks.Type
-		}
+	if scalarTag(s, subject, operands) {
+		s.Kind = frameworks.Type
 	}
 	return subject
+}
+
+// Only scalar tags denote a single replay kind. The object tag also
+// includes null and arrays. A normalized number may be a BigInt.
+func scalarTag(s *checks.Step, subject *graph.Value, operands []*graph.Value) bool {
+	if subject == nil || len(operands) != 1 || len(s.Operands) != 1 || s.Operands[0].Role != frameworks.AsExpected || s.Operands[0].Matcher != nil {
+		return false
+	}
+	token := operands[0]
+	tag, ok := token.StringValue()
+	if !ok || token.Unknown || token.Kind != "text" || tag != "number" && tag != "string" && tag != "boolean" {
+		return false
+	}
+	if subject.Type != graph.NumberType && (tag != "number" || s.Negated) {
+		return true
+	}
+	if op := subject.Origin; op != nil && len(op.Results) > 0 && op.Results[0] == subject {
+		subject = op.Returned
+	}
+	return subject != nil && subject.DefaultNumber
 }
