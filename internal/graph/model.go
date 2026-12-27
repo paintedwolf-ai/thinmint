@@ -838,16 +838,6 @@ func (u *Unknown) CheckCoverage() CheckCoverage {
 	return KnownChecks
 }
 
-// HoldNoCheck reports whether these gaps rule out hidden checks.
-func HoldNoCheck(unknowns []*Unknown) bool {
-	for _, u := range unknowns {
-		if _, hidden := u.HiddenCheck(); hidden {
-			return false
-		}
-	}
-	return true
-}
-
 // HiddenCheck asks about execution on a path, even at a known site.
 // A passed callback can check its arguments without reading captured data.
 func (u *Unknown) HiddenCheck() (*Operation, bool) {

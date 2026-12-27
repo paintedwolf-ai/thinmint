@@ -296,7 +296,7 @@ func (a *arena) wrap(x any) *node {
 			if !loop && wide {
 				incomplete(inner, "operations", "exits")
 			}
-			if checksOpen && (wide || !loop || !l.Closed) {
+			if wide || loop && !l.Closed || !loop && checksOpen {
 				incomplete(inner, "checks")
 			}
 		}
