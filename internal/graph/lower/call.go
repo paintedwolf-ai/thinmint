@@ -499,7 +499,7 @@ func (c call) postpone(fn *closure, s *summary) *graph.Value {
 	fn.called = true
 	p := &postponed{fn: fn, op: op, at: c.at, test: c.test}
 	c.postponed = append(c.postponed, p)
-	c.about[v] = about{later: func(syntax.Node) *graph.Value {
+	c.about[v] = deferredResult(func(syntax.Node) *graph.Value {
 		if through && (p.ran || !c.live()) {
 			out := c.derived(c.at, "await", v)
 			out.Unknown = true
@@ -515,7 +515,7 @@ func (c call) postpone(fn *closure, s *summary) *graph.Value {
 		out := c.through(fn, s, op)
 		c.addDeps(out, v)
 		return out
-	}}
+	})
 	return v
 }
 
@@ -528,7 +528,7 @@ func (w *walker) await(n syntax.Node) *graph.Value {
 		v.Awaited = true
 	}
 	if later := w.about[v].later; later != nil {
-		return later(n)
+		return later.read(n)
 	}
 	return v
 }
