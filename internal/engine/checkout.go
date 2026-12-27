@@ -167,8 +167,9 @@ func ReadBaseModules(rev, arg string) ([]query.Source, BaseFileStatus, error) {
 	out := make([]query.Source, len(entries))
 	err = blobs(len(entries), func(i int) (string, int) {
 		return entries[i].oid, sizes[i]
-	}, func(i int, data []byte) {
+	}, func(i int, data []byte) error {
 		out[i] = query.Source{Name: entries[i].path, Data: data}
+		return nil
 	})
 	if err != nil {
 		return nil, BaseFileUnreadable, err
