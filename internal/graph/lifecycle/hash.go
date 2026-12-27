@@ -50,7 +50,7 @@ func (r *reader) literalHash(row Row, decl, sequence syntax.Node, position int) 
 	if !table.Valid() || table.Kind() != syntax.Collection || !literalCell(n) {
 		return nil
 	}
-	if key := entry.One(syntax.PartKey); key.Valid() && !literalCell(key) {
+	if key := entry.One(syntax.PartKey); !sequence.Valid() && key.Valid() && !literalCell(key) {
 		return nil
 	}
 	h := sha256.New()

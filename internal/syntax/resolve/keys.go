@@ -170,8 +170,9 @@ func IterationEntries(n syntax.Node, entries []syntax.Node, identity func(syntax
 	for i, entry := range entries {
 		if key := entry.One(syntax.PartKey); key.Valid() {
 			c, ok := constant(key)
-			if !ok {
-				return entries, true, false
+			if !ok || c.Items != nil {
+				// There is no constant index to retain, even as a sparse key.
+				return nil, true, false
 			}
 			at = IndexPosition(&c.Literal)
 		}
@@ -196,8 +197,8 @@ func IterationEntries(n syntax.Node, entries []syntax.Node, identity func(syntax
 	return ordered, true, true
 }
 
-// Iteration reports a typed sequence and whether all items are present. Only dense sequences have their
-// keys consumed when the constant is built.
+// Iteration reports a typed sequence and whether all items are present.
+// Only dense sequences have their keys consumed when the constant is built.
 func (c Constant) Iteration(identity func(syntax.Node) Identity, constant func(syntax.Node) (Constant, bool)) (sequence, complete bool) {
 	sequence, fits := sequenceShape(c.At, len(c.Items), identity, constant)
 	return sequence, fits && (!sequence || len(c.Keys) == 0)
