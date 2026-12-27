@@ -33,6 +33,9 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 	c.Fatal = failing(s.Row)
 	c.Message = r.message(s)
 	r.states(c, s, subject, operands, false)
+	if c.Kind == "type" && c.Variant == "" && r.handleType(s, subject, operands) {
+		c.Variant = "handle"
+	}
 	known := c.Kind != "condition"
 	condition := r.conditionFor(s, subject, operands)
 	_, fixed := r.isTruth(s, operands)

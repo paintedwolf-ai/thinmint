@@ -174,7 +174,7 @@ type ValueRules struct {
 	// ValueTypes lists what the values of a built-in type are. A type belongs here
 	// only if a call of it gives such a value or cannot succeed. Date() in JavaScript
 	// gives a text and no date.
-	ValueTypes map[string][]string `doc:"value.types,required" oneof:"text bytes integer float number bool list map set tuple object null"`
+	ValueTypes map[string][]string `doc:"value.types,required" oneof:"text bytes integer float number bool list map set tuple object null pending"`
 	// OperatorUser has the operators of the tree, and words for what no operator writes.
 	OperatorUser []string `doc:"operator.user,required" oneof:"eq ne same not_same loose_eq loose_ne lt le gt ge in not_in has_key and or coalesce not add sub mul div floor_div mod pow pos matmul ushr neg bit_and bit_or bit_xor bit_not bit_clear shl shr address dereference send receive propagate truth text iterate index"`
 }
