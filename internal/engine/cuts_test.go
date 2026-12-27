@@ -19,7 +19,7 @@ func TestWorkStopsCoverOnlyAffectedRows(t *testing.T) {
 	}
 	unread.Cost.Unread = true
 	literal := &graph.Test{Name: unread.Name, Span: at}
-	if pairKey(unread) == pairKey(literal) || len(pairTests([]*graph.Test{unread}, []*graph.Test{literal}, false)) != 0 {
+	if pairKey(unread).id == pairKey(literal).id || len(pairTests([]*graph.Test{unread}, []*graph.Test{literal}, false)) != 0 {
 		t.Fatal("a skipped row and a plain test with the same display name shared identity")
 	}
 	rows := []*graph.Test{complete, partial, unread}
@@ -89,7 +89,7 @@ func TestLiteralRowRequiresUniqueAnchor(t *testing.T) {
 	failed.Fail()
 	killed.Parameters[0].Killed = true
 	for _, unsafe := range []*graph.Test{lost, failed, killed, row("other.go", false), row("cases.go", true)} {
-		if pairKey(old) == pairKey(unsafe) {
+		if pairKey(old).id == pairKey(unsafe).id || !pairKey(unsafe).open {
 			t.Error("an unsupported input inherited a literal identity")
 		}
 	}
