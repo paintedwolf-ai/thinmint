@@ -1,0 +1,11 @@
+# https://vitest.dev/api/expect#expect-fail
+# An ambient expect can belong to another runner.
+framework: vitest
+surfaces: [js, ts, tsx]
+bind:
+- import: vitest
+throws: chai.AssertionError
+failure: throw
+names:
+  expect.fail:
+  - {takes: {count: [0, 1]}, effect: failure, operands: [{message: 0}]}
