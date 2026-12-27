@@ -7,28 +7,37 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
-// Prepare a callback wrapper's arguments where the call is written, even when
-// invocation is deferred. A factory precedes any later timeout expression.
+// Evaluate the receiver and actual arguments at the call site, including
+// unclaimed options. A row's operands are projections, not an evaluation plan.
 func (r *reading) prepareCallback(s checks.Step) {
-	if s.Subject.Source.From == "block" {
-		return
-	}
-	if s.Subject.Source.From == "receiver" {
-		r.valueOf(s.Subject.Node)
-	}
-	// A matcher or call description is not an argument to execute.
-	values := map[syntax.Node]bool{s.Subject.Node: true}
-	for _, arg := range s.Subject.Applied {
-		values[arg] = true
-	}
-	for _, o := range s.Operands {
-		if o.Matcher == nil && !o.Row.Pattern && o.Role != frameworks.AsCall && o.Role != frameworks.AsHandler {
-			values[o.Node] = true
-		}
-	}
+	r.receiver(s.At)
 	for _, a := range s.At.All(syntax.PartArguments) {
-		if v := a.One(syntax.PartValue); values[v] {
-			r.valueOf(v)
+		if !r.now.live() {
+			return
+		}
+		n := a.One(syntax.PartValue)
+		if _, done := r.values[n]; done {
+			continue
+		}
+		v := r.valueOf(n)
+		if n.Kind() != syntax.Collection || !r.now.live() {
+			continue
+		}
+		entries := n.All(syntax.PartEntries)
+		var parts []part
+		if v != nil && v.Kind == collectionKind && len(v.Args) == len(entries) {
+			parts, _ = r.walker.parts(v)
+		}
+		// Missing values must not cause a second evaluation of the entry.
+		for i, e := range entries {
+			key := e.One(syntax.PartValue)
+			if key.Valid() {
+				var value *graph.Value
+				if parts != nil {
+					value = parts[i].value
+				}
+				r.values[key] = value
+			}
 		}
 	}
 }
@@ -37,6 +46,9 @@ func (r *reading) prepareCallback(s checks.Step) {
 func (r *reading) extent(s checks.Step, exposesResult bool, run func()) *graph.Value {
 	if s.Row.OpenCompletion {
 		r.prepareCallback(s)
+		if !r.now.live() {
+			return nil
+		}
 		return r.openCallback(s, r.operands(s.At, s.Operands), run)
 	}
 	operands := r.operands(s.At, s.Operands)
@@ -91,8 +103,17 @@ func (r *reading) openCallback(s checks.Step, operands []*graph.Value, run func(
 	caller := r.now.uncertainContinuation()
 	base := r.fork()
 	r.now = r.now.uncertainContinuation()
-	r.sometimes(run)
-	r.now = r.join(base, caller, r.now)
+	out := r.watch(s.At, func() { r.sometimes(run) })
+	ended := []flow{caller, r.now}
+	for _, l := range out {
+		switch l.by {
+		case byThrow, byFailure:
+			ended = append(ended, r.catchWith(l, yes, caught{contained: true}))
+		default:
+			r.out = append(r.out, l)
+		}
+	}
+	r.now = r.join(base, ended...)
 	r.result = r.opened(s, callback, operands)
 	return r.result
 }

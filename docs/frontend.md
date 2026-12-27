@@ -1206,6 +1206,12 @@ fresh `CollectT`. A nonfatal assertion on that handle records an error and
 lets the attempt continue. `FailNow` ends the attempt. A later attempt can
 still succeed.
 
+This option is for a check whose callback comes from an argument, the
+receiver or a previous link. It accepts ordinary limit, handle and message
+operands. A block or a description of a call cannot stand in for a callback.
+The receiver and arguments run in source order, even if only certain
+options are named. A deferred call captures these inputs before it runs.
+
 thinmint examines the callback once when it can resolve it. It marks the
 call's effects as uncertain because it does not model failure collection or
 retries. A failed check inside the callback alone cannot establish whether

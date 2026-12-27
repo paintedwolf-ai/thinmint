@@ -130,7 +130,11 @@ func (w *walker) prepare(n syntax.Node) call {
 func (w *walker) prepared(n syntax.Node) func() {
 	if e, ok := w.asRow(n); ok && !unnamed(e, n) {
 		r := w.reading()
-		for _, s := range e.Steps {
+		for i, s := range e.Steps {
+			if i > 0 && s.Row.OpenCompletion {
+				// The previous link has already evaluated its inputs.
+				r.values[e.Steps[i-1].At] = nil
+			}
 			if s.Row.OpenCompletion {
 				r.prepareCallback(s)
 				continue
