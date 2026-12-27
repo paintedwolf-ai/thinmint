@@ -1465,10 +1465,10 @@ rules:
     witness_value: "make_item; work"
     files:
       prod.py: |
-        broken = False
+        import os
         def make_item():
-            if broken:
-                raise ValueError("item")
+            if os.getenv("BROKEN"):
+                raise RuntimeError("item")
             return 1
         def work(item, count):
             if count < 0:
@@ -1511,7 +1511,10 @@ rules:
     expect: clear
     files:
       prod.py: |
+        import os
         def make_item():
+            if os.getenv("BROKEN"):
+                raise RuntimeError("item")
             return 1
         def work(item, count):
             if count < 0:
@@ -1532,17 +1535,17 @@ rules:
     files:
       prod.js: |
         export function makeItem() {
-          if (broken) { throw new Error("item"); }
+          if (process.env.BROKEN) { throw new TypeError("item"); }
           return 1;
         }
         export function work(item, count) {
-          if (count < 0) { throw new Error("count"); }
+          if (count < 0) { throw new RangeError("count"); }
           return item;
         }
       ef.test.js: |
         import { makeItem, work } from "./prod";
         test("broad", () => {
-          expect(() => work(makeItem(), -1)).toThrow(Error);
+          expect(() => work(makeItem(), -1)).toThrow();
         });
   - name: js_total_call_control
     surface: js
@@ -1553,13 +1556,13 @@ rules:
           return 1;
         }
         export function work(item, count) {
-          if (count < 0) { throw new Error("count"); }
+          if (count < 0) { throw new RangeError("count"); }
           return item;
         }
       ef.test.js: |
         import { makeItem, work } from "./prod";
         test("broad", () => {
-          expect(() => work(makeItem(), -1)).toThrow(Error);
+          expect(() => work(makeItem(), -1)).toThrow();
         });
   - name: js_unresolved_unknown
     surface: js
@@ -1567,15 +1570,43 @@ rules:
     files:
       ef.test.js: |
         test("broad", () => {
-          expect(() => work(makeItem(), -1)).toThrow(Error);
+          expect(() => work(makeItem(), -1)).toThrow();
         });
   - name: js_control
     surface: js
     expect: clear
     files:
+      prod.js: |
+        export function makeItem() {
+          if (process.env.BROKEN) { throw new TypeError("item"); }
+          return 1;
+        }
+        export function work(item, count) {
+          if (count < 0) { throw new RangeError("count"); }
+          return item;
+        }
       ef.test.js: |
-        test("narrow", () => {
+        import { makeItem, work } from "./prod";
+        test("typed", () => {
           expect(() => work(makeItem(), -1)).toThrow(RangeError);
+        });
+  - name: js_error_control
+    surface: js
+    expect: clear
+    files:
+      prod.js: |
+        export function makeItem() {
+          if (process.env.BROKEN) { throw new TypeError("item"); }
+          return 1;
+        }
+        export function work(item, count) {
+          if (count < 0) { throw new RangeError("count"); }
+          return item;
+        }
+      ef.test.js: |
+        import { makeItem, work } from "./prod";
+        test("typed", () => {
+          expect(() => work(makeItem(), -1)).toThrow(Error);
         });
   - name: ts_match
     surface: ts
@@ -1586,17 +1617,17 @@ rules:
     files:
       prod.ts: |
         export function makeItem() {
-          if (broken) { throw new Error("item"); }
+          if (process.env.BROKEN) { throw new TypeError("item"); }
           return 1;
         }
-        export function work(item, count) {
-          if (count < 0) { throw new Error("count"); }
+        export function work(item: number, count: number) {
+          if (count < 0) { throw new RangeError("count"); }
           return item;
         }
       ef.test.ts: |
         import { makeItem, work } from "./prod";
         test("broad", () => {
-          expect(() => work(makeItem(), -1)).toThrow(Error);
+          expect(() => work(makeItem(), -1)).toThrow();
         });
   - name: ts_total_call_control
     surface: ts
@@ -1606,14 +1637,14 @@ rules:
         export function makeItem() {
           return 1;
         }
-        export function work(item, count) {
-          if (count < 0) { throw new Error("count"); }
+        export function work(item: number, count: number) {
+          if (count < 0) { throw new RangeError("count"); }
           return item;
         }
       ef.test.ts: |
         import { makeItem, work } from "./prod";
         test("broad", () => {
-          expect(() => work(makeItem(), -1)).toThrow(Error);
+          expect(() => work(makeItem(), -1)).toThrow();
         });
   - name: ts_unresolved_unknown
     surface: ts
@@ -1621,14 +1652,24 @@ rules:
     files:
       ef.test.ts: |
         test("broad", () => {
-          expect(() => work(makeItem(), -1)).toThrow(Error);
+          expect(() => work(makeItem(), -1)).toThrow();
         });
   - name: ts_control
     surface: ts
     expect: clear
     files:
+      prod.ts: |
+        export function makeItem() {
+          if (process.env.BROKEN) { throw new TypeError("item"); }
+          return 1;
+        }
+        export function work(item: number, count: number) {
+          if (count < 0) { throw new RangeError("count"); }
+          return item;
+        }
       ef.test.ts: |
-        test("narrow", () => {
+        import { makeItem, work } from "./prod";
+        test("typed", () => {
           expect(() => work(makeItem(), -1)).toThrow(RangeError);
         });
   - name: tsx_match
@@ -1640,17 +1681,17 @@ rules:
     files:
       prod.tsx: |
         export function makeItem() {
-          if (broken) { throw new Error("item"); }
+          if (process.env.BROKEN) { throw new TypeError("item"); }
           return 1;
         }
-        export function work(item, count) {
-          if (count < 0) { throw new Error("count"); }
+        export function work(item: number, count: number) {
+          if (count < 0) { throw new RangeError("count"); }
           return item;
         }
       ef.test.tsx: |
         import { makeItem, work } from "./prod";
         test("broad", () => {
-          expect(() => work(makeItem(), -1)).toThrow(Error);
+          expect(() => work(makeItem(), -1)).toThrow();
         });
   - name: tsx_total_call_control
     surface: tsx
@@ -1660,14 +1701,14 @@ rules:
         export function makeItem() {
           return 1;
         }
-        export function work(item, count) {
-          if (count < 0) { throw new Error("count"); }
+        export function work(item: number, count: number) {
+          if (count < 0) { throw new RangeError("count"); }
           return item;
         }
       ef.test.tsx: |
         import { makeItem, work } from "./prod";
         test("broad", () => {
-          expect(() => work(makeItem(), -1)).toThrow(Error);
+          expect(() => work(makeItem(), -1)).toThrow();
         });
   - name: tsx_unresolved_unknown
     surface: tsx
@@ -1675,26 +1716,46 @@ rules:
     files:
       ef.test.tsx: |
         test("broad", () => {
-          expect(() => work(makeItem(), -1)).toThrow(Error);
+          expect(() => work(makeItem(), -1)).toThrow();
         });
   - name: tsx_control
     surface: tsx
     expect: clear
     files:
+      prod.tsx: |
+        export function makeItem() {
+          if (process.env.BROKEN) { throw new TypeError("item"); }
+          return 1;
+        }
+        export function work(item: number, count: number) {
+          if (count < 0) { throw new RangeError("count"); }
+          return item;
+        }
       ef.test.tsx: |
-        test("narrow", () => {
+        import { makeItem, work } from "./prod";
+        test("typed", () => {
           expect(() => work(makeItem(), -1)).toThrow(RangeError);
         });
   - name: rs_match
     surface: rs
     expect: match
-    span: ef_test.rs:5
+    span: ef_test.rs:8
     witness_type: "source_span"
     witness_value: "make_item; work"
     files:
+      Cargo.toml: |
+        [package]
+        name = "sample"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "ef_test.rs"
       ef_test.rs: |
-        fn make_item() -> i32 { panic!("prep") }
-        fn work(x: i32, y: i32) { panic!("negative input") }
+        fn make_item() -> i32 {
+            if std::env::var_os("BROKEN").is_some() { panic!("prep"); }
+            1
+        }
+        fn work(_x: i32, count: i32) { if count < 0 { panic!("negative input"); } }
         #[test]
         #[should_panic]
         fn panics_bare() {
@@ -1704,9 +1765,16 @@ rules:
     surface: rs
     expect: clear
     files:
+      Cargo.toml: |
+        [package]
+        name = "sample"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "ef_test.rs"
       ef_test.rs: |
         fn make_item() -> i32 { 1 }
-        fn work(x: i32, y: i32) { panic!("negative input") }
+        fn work(_x: i32, count: i32) { if count < 0 { panic!("negative input"); } }
         #[test]
         #[should_panic]
         fn panics_bare() {
@@ -1716,8 +1784,15 @@ rules:
     surface: rs
     expect: unknown
     files:
+      Cargo.toml: |
+        [package]
+        name = "sample"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "ef_test.rs"
       ef_test.rs: |
-        fn work(x: i32, y: i32) { panic!("negative input") }
+        fn work(_x: i32, count: i32) { if count < 0 { panic!("negative input"); } }
         #[test]
         #[should_panic]
         fn panics_bare() {
@@ -1727,9 +1802,19 @@ rules:
     surface: rs
     expect: clear
     files:
+      Cargo.toml: |
+        [package]
+        name = "sample"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "ef_test.rs"
       ef_test.rs: |
-        fn make_item() -> i32 { panic!("prep") }
-        fn work(x: i32, y: i32) { panic!("negative input") }
+        fn make_item() -> i32 {
+            if std::env::var_os("BROKEN").is_some() { panic!("prep"); }
+            1
+        }
+        fn work(_x: i32, count: i32) { if count < 0 { panic!("negative input"); } }
         #[test]
         #[should_panic(expected = "negative input")]
         fn panics_expected() {
@@ -1739,9 +1824,19 @@ rules:
     surface: rs
     expect: unknown
     files:
+      Cargo.toml: |
+        [package]
+        name = "sample"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "ef_test.rs"
       ef_test.rs: |
-        fn make_item() -> i32 { panic!("prep") }
-        fn work(x: i32, y: i32) { panic!("negative input") }
+        fn make_item() -> i32 {
+            if std::env::var_os("BROKEN").is_some() { panic!("prep"); }
+            1
+        }
+        fn work(_x: i32, count: i32) { if count < 0 { panic!("negative input"); } }
         #[test]
         #[should_panic(expected = MSG)]
         fn panics_const() {
