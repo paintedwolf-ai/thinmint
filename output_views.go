@@ -182,7 +182,7 @@ func mdEscape(s string) string {
 	r := strings.NewReplacer(
 		"\\", "\\\\", "&", "&amp;", "@", "&#64;",
 		"[", "\\[", "]", "\\]", "*", "\\*", "~", "\\~", "_", "&#95;",
-		"|", "\\|",
+		"|", "&#124;",
 		"`", "\\`",
 		"<", "&lt;",
 		">", "&gt;",
@@ -194,7 +194,12 @@ func mdCode(s string) string {
 	if strings.ContainsAny(s, "`\\<>") {
 		return "<code>" + mdEscape(s) + "</code>"
 	}
-	return "`" + strings.ReplaceAll(terminal(s), "|", "\\|") + "`"
+	return "`" + terminal(s) + "`"
+}
+
+// A table consumes the escape before parsing code spans. Lists keep it.
+func mdTableCode(s string) string {
+	return strings.ReplaceAll(mdCode(s), "|", "\\|")
 }
 
 func mdFinding(f engine.Finding, incomplete bool) (rule, evidence, advice string) {
@@ -209,7 +214,7 @@ func mdFinding(f engine.Finding, incomplete bool) (rule, evidence, advice string
 		}
 		return s
 	}
-	rule = mdCode(f.Rule.ID)
+	rule = mdTableCode(f.Rule.ID)
 	if f.Rule.Title != "" {
 		rule += "<br>" + mdEscape(short(f.Rule.Title, 80))
 	}
@@ -231,7 +236,7 @@ func mdFinding(f engine.Finding, incomplete bool) (rule, evidence, advice string
 			if shown != value {
 				label = "Example prefix "
 			}
-			parts = append(parts, label+mdCode(shown))
+			parts = append(parts, label+mdTableCode(shown))
 		} else if value != f.Evidence && f.Witness.Type != "source_span" {
 			parts = append(parts, mdEscape(short(value, 120)))
 		}
@@ -252,7 +257,7 @@ func mdFinding(f engine.Finding, incomplete bool) (rule, evidence, advice string
 		parts = append(parts, "Assumes "+mdEscape(note))
 	}
 	if (clipped || len(f.Assumed) > 0) && f.ID != "" {
-		parts = append(parts, "ID "+mdCode(f.ID))
+		parts = append(parts, "ID "+mdTableCode(f.ID))
 	}
 	return rule, strings.Join(parts, "<br>"), mdEscape(rec)
 }
@@ -342,7 +347,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 				}
 				rule, evidence, advice := mdFinding(row.f, row.g.Incomplete)
 				fmt.Fprintf(w, "| %s | %s | %s | %s | %s | %s |\n",
-					claim, rule, mdCode(fmt.Sprintf("%s:%d", display.Path(row.f.Span.Path), row.f.Span.Line)), mdCode(row.g.Test), evidence, advice)
+					claim, rule, mdTableCode(fmt.Sprintf("%s:%d", display.Path(row.f.Span.Path), row.f.Span.Line)), mdTableCode(row.g.Test), evidence, advice)
 			}
 		}
 		var current, existing, ambiguous []row
