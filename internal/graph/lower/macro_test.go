@@ -65,6 +65,32 @@ func TestExpansionMayWriteOrDiscardTokens(t *testing.T) {
 	}
 }
 
+func TestMacroOperandOrFormatLabel(t *testing.T) {
+	for _, tc := range []struct {
+		call   string
+		writes bool
+	}{
+		{"assert_eq!(x = 1, ())", true},
+		{"assert_eq!((), x = 1, \"message\")", true},
+		{"assert_eq!((), (), \"{x}\", x = 1)", false},
+	} {
+		g := branchTest(t, "rs", "tests/case.rs", "#[test]\nfn sample(){\nlet mut x = 0;\n"+tc.call+";\nassert_eq!(x, 0);\nassert!(true);\n}")
+		n := len(g.Checks)
+		if n < 2 || len(g.Checks[n-2].Operands) == 0 {
+			t.Fatalf("%s: missing later checks", tc.call)
+		}
+		input := g.Checks[n-2].Operands[0]
+		on, known := g.OnModeledPath(g.Checks[n-1])
+		if tc.writes {
+			if !input.Unknown || known {
+				t.Errorf("%s: missed possible assignment", tc.call)
+			}
+		} else if n != 3 || input.Unknown || input.Raw != "0" || !known || !on {
+			t.Errorf("%s: a format label changed the test", tc.call)
+		}
+	}
+}
+
 func TestMacroCanLeaveCaller(t *testing.T) {
 	for _, transfer := range []string{"break", "continue", "fallible()?"} {
 		g := branchTest(t, "rs", "tests/case.rs", "macro_rules! step { () => { "+transfer+" }; }\n"+
