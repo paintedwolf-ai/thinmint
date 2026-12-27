@@ -10,7 +10,7 @@ import (
 // A binding supplied directly runs its body. A callback can pass through
 // summarized code whose calls are not available to prove a replacement.
 func TestPatchedCallScope(t *testing.T) {
-	const setup = `from unittest.mock import patch
+	const setup = `from unittest.mock import DEFAULT, patch
 import rates, pricing
 from rates import quote
 def test_quote():
@@ -25,6 +25,9 @@ def test_quote():
 	}{
 		{"return_value=12", true},
 		{"wraps=rates.quote", false},
+		{"side_effect=[12]", true},
+		{"side_effect=[DEFAULT], wraps=rates.quote", false},
+		{"side_effect=[12], wraps=rates.quote", false},
 		{"new=pricing.fixed", true},
 		{"new=pricing.forward", false},
 		{"side_effect=pricing.forward", false},
