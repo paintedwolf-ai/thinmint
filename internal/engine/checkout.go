@@ -154,12 +154,9 @@ func ReadBaseModules(rev, arg string) ([]query.Source, BaseFileStatus, error) {
 	sizes := make([]int, len(entries))
 	total := 0
 	for i, e := range entries {
-		if !strings.HasPrefix(e.mode, "100") {
-			return nil, BaseFileUnreadable, fmt.Errorf("%s is not a regular file at the base", e.path)
-		}
-		size, err := strconv.Atoi(e.size)
-		if err != nil || size < 0 || size > limits.MaxFile {
-			return nil, BaseFileUnreadable, fmt.Errorf("%w: %s has size %s, maximum %d bytes", ErrBaseModuleLimit, e.path, e.size, limits.MaxFile)
+		size, err := e.moduleSize(limits.MaxFile)
+		if err != nil {
+			return nil, BaseFileUnreadable, err
 		}
 		total += size
 		if total > limits.MaxBundle {
@@ -181,6 +178,20 @@ func ReadBaseModules(rev, arg string) ([]query.Source, BaseFileStatus, error) {
 
 type treeEntry struct{ mode, oid, path, size string }
 
+func (e treeEntry) moduleSize(limit int) (int, error) {
+	if !strings.HasPrefix(e.mode, "100") {
+		return 0, fmt.Errorf("%s is not a regular file at the base", e.path)
+	}
+	size, err := strconv.ParseUint(e.size, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("%s: unavailable base object size", e.path)
+	}
+	if size > uint64(limit) {
+		return 0, fmt.Errorf("%w: %s has size %d, maximum %d bytes", ErrBaseModuleLimit, e.path, size, limit)
+	}
+	return int(size), nil
+}
+
 // treeEntries lists one path of a commit, or the children of a directory
 // named with a trailing slash. An empty path lists the root.
 func treeEntries(commit, path string) ([]treeEntry, error) {
@@ -192,12 +203,20 @@ func treeEntries(commit, path string) ([]treeEntry, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseTreeEntries(list)
+}
+
+func parseTreeEntries(list string) ([]treeEntry, error) {
 	var out []treeEntry
-	for line := range strings.SplitSeq(list, "\x00") {
+	for list != "" {
+		line, rest, terminated := strings.Cut(list, "\x00")
 		header, name, ok := strings.Cut(line, "\t")
-		if cols := strings.Fields(header); ok && len(cols) == 4 {
-			out = append(out, treeEntry{mode: cols[0], oid: cols[2], path: name, size: cols[3]})
+		cols := strings.Fields(header)
+		if !terminated || !ok || name == "" || len(cols) != 4 || strings.HasPrefix(cols[0], "100") && cols[1] != "blob" {
+			return nil, fmt.Errorf("invalid Git tree entry for base acknowledgements")
 		}
+		out = append(out, treeEntry{mode: cols[0], oid: cols[2], path: name, size: cols[3]})
+		list = rest
 	}
 	return out, nil
 }
