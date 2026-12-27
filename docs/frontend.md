@@ -811,7 +811,8 @@ importing file says which files its `paths` and `baseUrl` name, with what it tak
 the files it `extends`. The path is unknown if this inheritance is cyclic,
 if only another configuration in the tree maps it, or if an explicit mapping
 points to a missing file. The `main` of a `package.json` is the file its
-directory stands for.
+directory stands for. A matching package name in the tree keeps a bare import
+uncertain. The resolver does not select between package export conditions.
 
 A `replace` in a `go.mod` holds for the files below it. A local replacement
 resolves to its directory in the tree. A replacement outside the tree makes the
