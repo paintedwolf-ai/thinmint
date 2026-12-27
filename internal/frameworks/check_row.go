@@ -156,7 +156,8 @@ func (r *CheckRow) kindFaults() []fault {
 	return []fault{
 		{r.Effect == "check" && r.Kind == "" && r.Use == "" && r.Constrains == "" && !r.has(AsMatcher), "a check needs a kind, a use, a matcher or what it constrains"},
 		{r.isNot("check", "comparison") && r.Kind != "", "only a check or a comparison has a kind"},
-		{r.Compares != nil && !slices.Contains(compared, r.Kind), "compares belongs to a kind that matches values"},
+		{slices.Contains(r.Compares, "same_value") && (r.Kind != Identity || len(r.Compares) != 1), "same_value belongs alone on identity"},
+		{r.Compares != nil && !slices.Contains(compared, r.Kind) && !slices.Contains(r.Compares, "same_value"), "compares belongs to a kind that matches values"},
 		{r.Effect == "comparison" && r.Kind == "", "a comparison needs a kind"},
 		{slices.Contains(r.Compares, "partial") && r.Kind != Superset, "compares: partial belongs to kind: superset"},
 		{count(r.Compares, "loose", "identical", "own", "method") > 1, "loose, identical, own and method exclude each other"},

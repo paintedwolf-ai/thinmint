@@ -179,12 +179,23 @@ func TestSpyResults(t *testing.T) {
 			{"mockReturnValue", "alias.mockRestore()", "clear"},
 			{"mockReturnValue", "alias.mockClear()", "match"},
 			{"mockReturnValue", "alias.mockReset()", "unknown"},
+			{"mockReturnValue", "const owner = rates; warm(owner)", "unknown"},
+			{"mockReturnValue", "const source = vi; warm(source)", "unknown"},
+			{"mockReturnValue", "warm(flag ? rates : {})", "unknown"},
+			{"mockReturnValue", "warm(() => rates.price(5))", "unknown"},
+			{"mockReturnValue", "warm({source: vi})", "unknown"},
+			{"mockReturnValue", "warm({})", "match"},
+			{"mockReturnValue", "warm(other)", "match"},
+			{"mockReturnValue", "alias.mockRestore(); warm(vi)", "clear"},
 		} {
 			t.Run(ext+"/"+tc.setup+"/"+tc.change, func(t *testing.T) {
 				g := lowered(t, map[string]string{
 					"rates." + ext: "export function price(n) { return 2 * n; }",
+					"other." + ext: "export function price(n) { return 3 * n; }",
 					"rates.test." + ext: `import { expect, test, vi } from "vitest";
 import * as rates from "./rates";
+import * as other from "./other";
+import { warm, flag } from "./settings";
 test("quote", () => {
   const spy = vi.spyOn(rates, "price").` + tc.setup + `(10);
   const alias = spy;

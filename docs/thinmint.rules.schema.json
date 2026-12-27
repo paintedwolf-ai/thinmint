@@ -345,6 +345,7 @@
                   "enum": [
                     "equal",
                     "not_equal",
+                    "identity",
                     "present",
                     "variant",
                     "prefix",
