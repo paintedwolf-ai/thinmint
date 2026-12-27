@@ -182,10 +182,7 @@ func literalCell(n syntax.Node) bool {
 	}
 	typ := n.One(syntax.PartType)
 	if !typ.Valid() && n.Parent().Valid() && n.Parent().Kind() == syntax.Entry && n.Parent().Parent().Valid() {
-		outer := n.Parent().Parent().One(syntax.PartType)
-		if outer.Valid() && outer.Attr(syntax.AttrForm) == "list" {
-			typ = outer.One(syntax.PartArguments)
-		}
+		typ = n.Parent().Parent().One(syntax.PartType).ElementType()
 	}
 	record := typ.Valid() && typ.Attr(syntax.AttrForm) == "record"
 	for _, e := range n.All(syntax.PartEntries) {
