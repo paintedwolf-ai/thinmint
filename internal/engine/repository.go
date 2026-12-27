@@ -545,13 +545,19 @@ func (s *snapshot) unchanged(old *snapshot, path string) bool {
 // belong to the tests, or whether all tests in them were resolved. With an
 // older revision it lists those whose bytes changed or whose discovery lost
 // resolved tests or gained unsettled declarations.
-func (s *snapshot) mayHoldTests(old *snapshot) []Unanalyzed {
+func (s *snapshot) mayHoldTests(old *snapshot) ([]Unanalyzed, error) {
 	var out []Unanalyzed
 	for _, path := range slices.Sorted(maps.Keys(s.code)) {
 		c := s.code[path]
 		if !c.Known && s.selected[path] {
-			if s.unread[path] != "" && !mayHoldTestsInBlob(s.root, path, s.indexOIDs[path]) {
-				continue
+			if s.unread[path] != "" {
+				possible, err := mayHoldTestsInBlob(s.root, path, s.indexOIDs[path])
+				if err != nil {
+					return nil, err
+				}
+				if !possible {
+					continue
+				}
 			}
 			why := ""
 			if !s.unchanged(old, path) {
@@ -570,7 +576,7 @@ func (s *snapshot) mayHoldTests(old *snapshot) []Unanalyzed {
 			}
 		}
 	}
-	return out
+	return out, nil
 }
 
 // blob reads one object that is small enough to analyze.

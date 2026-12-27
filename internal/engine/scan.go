@@ -115,7 +115,9 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	r.Run.Support = current.support
 	r.Run.Source = current.digest
 	r.Run.Warnings = append(r.Run.Warnings, current.warnings...)
-	current.recordSelection(&r.Run, o, old)
+	if e = current.recordSelection(&r.Run, o, old); e != nil {
+		return nil, e
+	}
 	if base == "" {
 		if head, err := commitRevision("HEAD"); err == nil && head != "" {
 			if headOIDs, headBad, err := baseTreeOIDs(head, o.Frameworks); errors.Is(err, ErrIncompleteListing) {
