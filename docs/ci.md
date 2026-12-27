@@ -163,7 +163,10 @@ acknowledged:
 
 Acknowledged findings are omitted from text output, retained in JSON and SARIF
 with their reason (as a SARIF `external` suppression), and never fail `--gate`.
-Entries that match no finding are reported as stale without changing exit status.
+A full scan with complete coverage reports unmatched entries as stale without
+changing exit status. Staleness is withheld for a revision comparison, a
+partial selection or an unanalyzed target. Unrelated files in a mixed tree
+do not prevent full coverage of the supported tests.
 
 With `--changed BASE`, entries absent from the same path at `BASE` are reported as
 added. If the file at `BASE` is malformed or unreadable, a warning says so and no
