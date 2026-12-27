@@ -3,6 +3,7 @@ package syntax
 import (
 	"errors"
 	"slices"
+	"unsafe"
 
 	ts "github.com/tree-sitter/go-tree-sitter"
 )
@@ -151,10 +152,15 @@ func (n *node) span() Span {
 }
 
 // copyTree returns the root of a parsed file. It loops, because source can nest deeper than a stack allows.
-func (g *grammar) copyTree(t *ts.Tree, source []byte) (*node, error) {
+func (g *grammar) copyTree(t *ts.Tree, source []byte, budget *parseBudget) (*node, error) {
 	root := t.RootNode()
 	broken := root.HasError() // most files need no such question for each node
-	nodes := make([]node, 0, root.DescendantCount())
+	count := root.DescendantCount()
+	const width = unsafe.Sizeof(node{}) + unsafe.Sizeof(uint16(0)) + unsafe.Sizeof(kid{})
+	if !budget.reserve(count, width) {
+		return nil, ErrArrayLimit
+	}
+	nodes := make([]node, 0, count)
 	fields := make([]uint16, 0, cap(nodes))
 	cursor := root.Walk()
 	defer cursor.Close()

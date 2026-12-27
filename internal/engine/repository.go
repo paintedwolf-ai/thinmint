@@ -23,6 +23,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
 // input reports whether the scan reads a file with this path.
@@ -293,6 +294,35 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 		b []byte
 	}
 	jobs := make(chan job)
+	stopped := make(chan struct{})
+	// Stop submitting jobs on the first refusal. After joining, report the
+	// earliest refused file in input order, independent of worker order.
+	var first int
+	var refusal error
+	var mu sync.Mutex
+	refuse := func(i int, e error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if refusal == nil {
+			close(stopped)
+		}
+		if refusal == nil || i < first {
+			first, refusal = i, e
+		}
+	}
+	send := func(j job) error {
+		select {
+		case <-stopped:
+			return syntax.ErrArrayLimit
+		default:
+		}
+		select {
+		case <-stopped:
+			return syntax.ErrArrayLimit
+		case jobs <- j:
+			return nil
+		}
+	}
 	var wg sync.WaitGroup
 	for range workers {
 		wg.Add(1)
@@ -313,6 +343,10 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 						e = files.Add(f.path, j.b)
 					}
 				}
+				if errors.Is(e, syntax.ErrArrayLimit) {
+					refuse(j.i, e)
+					return
+				}
 				if e != nil {
 					f.warning = f.path + ": " + e.Error()
 				}
@@ -321,7 +355,9 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 	}
 	if rev == "" {
 		for i := range inputs {
-			jobs <- job{i: i}
+			if err = send(job{i: i}); err != nil {
+				break
+			}
 		}
 	} else {
 		// Oversized blobs are never read. They stay in the source digest with
@@ -339,11 +375,14 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 			fetch = append(fetch, i)
 		}
 		if len(fetch) > 0 {
-			err = blobs(len(fetch), func(k int) (string, int) { return inputs[fetch[k]].oid, inputs[fetch[k]].size }, func(k int, b []byte) { jobs <- job{fetch[k], b} })
+			err = blobs(len(fetch), func(k int) (string, int) { return inputs[fetch[k]].oid, inputs[fetch[k]].size }, func(k int, b []byte) error { return send(job{fetch[k], b}) })
 		}
 	}
 	close(jobs)
 	wg.Wait()
+	if refusal != nil {
+		return nil, refusal
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -506,13 +545,19 @@ func (s *snapshot) unchanged(old *snapshot, path string) bool {
 // belong to the tests, or whether all tests in them were resolved. With an
 // older revision it lists those whose bytes changed or whose discovery lost
 // resolved tests or gained unsettled declarations.
-func (s *snapshot) mayHoldTests(old *snapshot) []Unanalyzed {
+func (s *snapshot) mayHoldTests(old *snapshot) ([]Unanalyzed, error) {
 	var out []Unanalyzed
 	for _, path := range slices.Sorted(maps.Keys(s.code)) {
 		c := s.code[path]
 		if !c.Known && s.selected[path] {
-			if s.unread[path] != "" && !mayHoldTestsInBlob(s.root, path, s.indexOIDs[path]) {
-				continue
+			if s.unread[path] != "" {
+				possible, err := mayHoldTestsInBlob(s.root, path, s.indexOIDs[path])
+				if err != nil {
+					return nil, err
+				}
+				if !possible {
+					continue
+				}
 			}
 			why := ""
 			if !s.unchanged(old, path) {
@@ -531,7 +576,7 @@ func (s *snapshot) mayHoldTests(old *snapshot) []Unanalyzed {
 			}
 		}
 	}
-	return out
+	return out, nil
 }
 
 // blob reads one object that is small enough to analyze.
@@ -545,12 +590,12 @@ func blob(oid string) ([]byte, error) {
 		return nil, fmt.Errorf("object %s cannot be read", oid)
 	}
 	var out []byte
-	err = blobs(1, func(int) (string, int) { return oid, size }, func(_ int, b []byte) { out = b })
+	err = blobs(1, func(int) (string, int) { return oid, size }, func(_ int, b []byte) error { out = b; return nil })
 	return out, err
 }
 
 // Read raw blobs by immutable object IDs. No Git filters, hooks or checkout.
-func blobs(count int, source func(int) (string, int), emit func(int, []byte)) error {
+func blobs(count int, source func(int) (string, int), emit func(int, []byte) error) error {
 	cmd := gitCommand("cat-file", "--batch")
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -579,7 +624,9 @@ func blobs(count int, source func(int) (string, int), emit func(int, []byte)) er
 		if _, err = io.ReadFull(r, b); err != nil {
 			break
 		}
-		emit(i, b[:size])
+		if err = emit(i, b[:size]); err != nil {
+			break
+		}
 	}
 	in.Close()
 	out.Close()
