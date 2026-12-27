@@ -400,19 +400,19 @@ kinds:
     cases:
       - when: [{parent: [object]}, {has: {child: ["'get'"]}}]
         is: entry
-        set: {computed: {has: {child: [computed_property_name]}}}
+        set: {computed: {has: {field: name, where: [{kind: [computed_property_name]}]}}}
         parts:
           key: {use: key}
           value: {is: field, parts: {getter: {is: function, parts: {parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}}}}
       - when: [{parent: [object]}, {has: {child: ["'set'"]}}]
         is: entry
-        set: {computed: {has: {child: [computed_property_name]}}}
+        set: {computed: {has: {field: name, where: [{kind: [computed_property_name]}]}}}
         parts:
           key: {use: key}
           value: {is: field, parts: {setter: {is: function, parts: {parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}}}}
       - when: [{parent: [object]}]
         is: entry
-        set: {computed: {has: {child: [computed_property_name]}}}
+        set: {computed: {has: {field: name, where: [{kind: [computed_property_name]}]}}}
         parts:
           key: {use: key}
           value:
@@ -740,11 +740,11 @@ kinds:
   # Collections and patterns
   array: {is: collection, set: {form: list}, parts: {entries: {use: elements}}}
   object: {is: collection, set: {form: record}, parts: {entries: {child: [method_definition, pair, shorthand_property_identifier, spread_element]}}}
-  pair: {is: entry, set: {computed: {has: {child: [computed_property_name]}}}, parts: {key: {use: key}, value: {field: value}}}
+  pair: {is: entry, set: {computed: {has: {field: key, where: [{kind: [computed_property_name]}]}}}, parts: {key: {use: key}, value: {field: value}}}
   computed_property_name: {transparent: true}
   shorthand_property_identifier: {is: entry, parts: {key: {use: own_key}, value: {use: own_name}}}
   object_pattern: {is: pattern, set: {form: record}, parts: {parts: {child: [object_assignment_pattern, pair_pattern, rest_pattern, shorthand_property_identifier_pattern]}}}
-  pair_pattern: {is: entry, set: {computed: {has: {child: [computed_property_name]}}}, parts: {key: {use: key}, value: {field: value}}}
+  pair_pattern: {is: entry, set: {computed: {has: {field: key, where: [{kind: [computed_property_name]}]}}}, parts: {key: {use: key}, value: {field: value}}}
   shorthand_property_identifier_pattern: {is: entry, parts: {key: {use: own_key}, value: {use: own_name}}}
   object_assignment_pattern:
     cases:
