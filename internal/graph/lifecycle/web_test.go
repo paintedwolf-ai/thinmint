@@ -90,3 +90,21 @@ func TestChoiceOfRegistration(t *testing.T) {
 		})
 	}
 }
+
+func TestImportedHookOrder(t *testing.T) {
+	t.Parallel()
+	for _, lang := range []string{"js", "ts", "tsx"} {
+		for runner, want := range map[string]string{"@jest/globals": "flush close", "vitest": "close flush"} {
+			src := "import {test, beforeEach, afterEach} from '" + runner + "';" + `
+beforeEach(() => { open() })
+beforeEach(() => { fill() })
+afterEach(() => { flush() })
+afterEach(() => { close() })
+test("read", () => { read() })`
+			tests := read(t, map[string]string{"a.test." + lang: src})
+			if len(tests) != 1 || order(tests[0].Before) != "open fill" || order(tests[0].After) != want {
+				t.Errorf("%s %s: got %v, want setup open fill and cleanup %s", runner, lang, summary(tests), want)
+			}
+		}
+	}
+}
