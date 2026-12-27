@@ -101,3 +101,45 @@ func TestInternedAttributeBytes(t *testing.T) {
 		}
 	}
 }
+
+// Moving source across the offset boundary moves the call and any missing
+// syntax by the same number of bytes, independently of the line count.
+func TestExtendedSourcePositions(t *testing.T) {
+	t.Parallel()
+	const lines = 32768
+	padding := strings.Repeat("\r\n", lines)
+	for _, s := range language.Surfaces() {
+		t.Run(s.Name, func(t *testing.T) {
+			w := around[s.Name]
+			for _, expr := range []string{"target(1)", "target(1"} {
+				src := w[0] + expr + w[1]
+				base := surfaceTree(t, s.Name, src)
+				moved := surfaceTree(t, s.Name, padding+src)
+				if len(moved.high) != moved.count() || outline(base.Root()) != outline(moved.Root()) {
+					t.Fatal("expected the same syntax with extended byte offsets", expr)
+				}
+				if expr == "target(1)" {
+					if moved.HasLoss() || !has(moved.Root(), func(n Node) bool {
+						return n.Kind() == Call && moved.Source(n.Span()) == expr
+					}) {
+						t.Fatal("call span did not recover the expression")
+					}
+					continue
+				}
+				before, after := base.Losses(), moved.Losses()
+				if len(before) == 0 || len(after) != len(before) {
+					t.Fatal("expected matching syntax losses")
+				}
+				for i, n := range before {
+					want := n.Span()
+					want.Line += lines
+					want.Start += len(padding)
+					want.End += len(padding)
+					if got := after[i].Span(); got != want {
+						t.Errorf("loss moved to %+v, want %+v", got, want)
+					}
+				}
+			}
+		})
+	}
+}
