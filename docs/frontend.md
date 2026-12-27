@@ -168,8 +168,8 @@ listed in the order they are evaluated unless the text says otherwise.
 | `member` | object?, name | `static`, `optional`, `closed` |
 | `index` | object, keys* | `optional`, `closed` |
 | `name` | | `text`, `space`: value, type, macro, instance, global, keyword |
-| `literal` | | `form`: text, bytes, number, bool, null, pattern, symbol; `value`, `complete`; `number`: integer, real, character, imaginary, decimal; `type` |
-| `template` | parts*, tag? | `form`: text, pattern, symbol |
+| `literal` | | `form`: text, bytes, number, bool, null, pattern; `value`, `complete`; `number`: integer, real, character, imaginary; `type` |
+| `template` | parts*, tag? | `form`: text, pattern |
 | `collection` | type?, entries* | `form`: list, map, set, tuple, record |
 | `entry` | key?, value | `spread`: list, map; `by`: reference, copy; `space`: function, type, value |
 | `operator` | operands* | `ops`: one operator, or one for each gap in a comparison chain |
@@ -319,7 +319,7 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override
   format`, and the format in `spec`. Texts next to each other in a template are
   one, a template inside a template is taken in, and a template with only text is a
   `literal`. The same string has the same tree in every language. `form` says when the
-  text is a pattern or a symbol, and without it it is text.
+  text is a pattern. Without it the value is plain text.
 - **`propagate`** is Rust's `?`: it leaves the function with the failure or has
   the unwrapped value. An `erased` cast or non-null assertion
   leaves its operand as the target of a write. In a value position it still
@@ -412,8 +412,8 @@ literal. A child of another kind is `unread`, and the literal is not `complete`.
 an exponent, a suffix or a base, so `0x10`, `1_6` and `16` read the same. A number
 that the language holds in binary has the value after rounding.
 `number` says which kind it is: `7` is an `integer`, `7.0` a `real`, `'a'` a
-`character` with the number of its character, `2i` `imaginary` with the value `2`,
-and a base-ten or rational number `decimal`. A language with one kind of number, such
+`character` with the number of its character, and `2i` `imaginary` with the value `2`.
+A language with one kind of number, such
 as JavaScript, leaves it out. `type` is the type that the source states, written as in
 `value.types`: `bigint` with the kind `integer` for `1n`.
 Two literals that differ in the kind or the type are equal only if a language rule
