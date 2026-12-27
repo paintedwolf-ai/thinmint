@@ -270,6 +270,11 @@ func (b *summarizer) visit(n syntax.Node) {
 	}
 	switch n.Kind() {
 	case syntax.Lambda, syntax.Function:
+		// A type can contain method signatures. Only a call to one, not the
+		// declaration of the type, can hide effects.
+		if n.IsTypeSignature() {
+			return
+		}
 		s := b.summarize(n)
 		b.include(s)
 		b.at = n
