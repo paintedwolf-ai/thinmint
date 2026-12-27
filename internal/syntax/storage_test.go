@@ -33,7 +33,7 @@ func checkStorage(t *testing.T, src []byte, narrow bool) {
 	if (want.small.nodes != nil) != narrow {
 		t.Fatalf("unexpected width for %d source bytes", len(src))
 	}
-	size := uint64(len(src)) + uint64(arrayBytes(want.small)+arrayBytes(want.large))
+	size := uint64(len(src)) + uint64(len(want.text)) + uint64(arrayBytes(want.small)+arrayBytes(want.large))
 	for _, limit := range []uint64{2*size - 1, 2 * size} {
 		storage := NewStorage(limit)
 		for i := range 2 {
