@@ -21,6 +21,10 @@ func TestListSizeBounds(t *testing.T) {
 			{"utf16", "const xs = '🐳';", "xs.length", "0", false, false},
 			{"unknown", "const xs = elsewhere();", "xs.length", "0", false, false},
 			{"changed", "const xs = make(); xs.length = 1;", "xs.length", "0", false, false},
+			{"alias index", "const xs = make(); const ys = xs; ys[elsewhere()] = 9;", "xs.length", "0", false, false},
+			{"alias call", "const xs = make(); const ys = xs; elsewhere(ys);", "xs.length", "0", false, false},
+			{"spread", "const xs = [...[1, 2]];", "xs.length", "0", true, true},
+			{"bigint", "const xs = make();", "xs.length", "0n", true, false},
 			{"not a number", "const xs = make();", "xs.length", "NaN", true, false},
 			{"non-total subject", "const xs = NaN;", "xs", "0", false, false},
 		} {
