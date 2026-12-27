@@ -78,7 +78,7 @@ func TestProductionAssertionBoundary(t *testing.T) {
 			if target == nil {
 				target = tests[0]
 			}
-			r.analyze(plan, Options{Severity: "low"}, current, nil, tests, nil, nil, nil, false)
+			r.analyze(plan, Options{Severity: "low"}, current, nil, tests, nil, nil, priorEvidence{})
 		}
 		if target == nil {
 			t.Fatal("expected a lowered test")

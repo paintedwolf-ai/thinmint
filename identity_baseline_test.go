@@ -599,16 +599,17 @@ other("reads", () => { expect(true).toStrictEqual(true); });
 	}
 }
 
-func TestImportedRowEnrollment(t *testing.T) {
-	const test = `import {test,expect} from "vitest";
+const importedRowTest = `import {test,expect} from "vitest";
 import {cases} from "./table";
 test.each(cases)("reads", (value) => { expect(true).toStrictEqual(true) });
 `
+
+func TestImportedRowEnrollment(t *testing.T) {
 	const rows = "[[1],[2]]"
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		files := func(table string) map[string]string {
 			return map[string]string{
-				"example.test." + ext: test, "table." + ext: "export const cases = " + table + ";\n",
+				"example.test." + ext: importedRowTest, "table." + ext: "export const cases = " + table + ";\n",
 			}
 		}
 		for _, tc := range []struct {
@@ -644,6 +645,45 @@ test.each(cases)("reads", (value) => { expect(true).toStrictEqual(true) });
 					t.Fatal("direct selected an imported row")
 				}
 			})
+		}
+	}
+}
+
+func TestIdenticalSourceRowEvidence(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		files := func(path, row string) map[string]string {
+			return map[string]string{
+				path + ".test." + ext: importedRowTest, "table." + ext: "export const cases = [[" + row + "]];\n",
+			}
+		}
+		for _, tc := range []struct {
+			before, after    string
+			ambiguous, added bool
+		}{
+			{"make(1)", "1", true, false},
+			{"1", "make(1)", true, false},
+			{"2", "1", false, true},
+			{"1", "1", false, false},
+		} {
+			for _, dest := range []string{"example", "renamed"} {
+				t.Run(ext+"/"+dest+"/"+tc.before+"-"+tc.after, func(t *testing.T) {
+					repo := newIdentityRepo(t, files("example", tc.before))
+					repo.replace(files(dest, tc.after))
+					for _, direct := range []bool{false, true} {
+						r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+						var want []string
+						if tc.added && (!direct || dest != "example") {
+							want = []string{"GCONST"}
+						}
+						if gates := gatedRules(r); !slices.Equal(gates, want) {
+							t.Errorf("direct=%v got gates %v, want %v", direct, gates, want)
+						}
+						if !direct && tc.ambiguous != slices.ContainsFunc(r.Groups, func(g *engine.Group) bool { return g.AmbiguousBase }) {
+							t.Errorf("expected ambiguous=%v, got %d groups", tc.ambiguous, len(r.Groups))
+						}
+					}
+				})
+			}
 		}
 	}
 }
