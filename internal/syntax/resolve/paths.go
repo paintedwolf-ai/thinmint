@@ -77,11 +77,9 @@ func newPaths(files []string, support map[string][]byte, packages bool) *paths {
 	for name, data := range support {
 		ps.manifest(name, data)
 	}
-	whole := map[string]config{}
 	for name := range ps.configs {
-		whole[name] = ps.whole(name)
+		ps.whole(name)
 	}
-	ps.configs = whole
 	slices.SortFunc(ps.roots, func(a, b root) int {
 		if len(a.prefix) != len(b.prefix) {
 			return len(b.prefix) - len(a.prefix)

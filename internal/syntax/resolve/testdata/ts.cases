@@ -640,6 +640,54 @@ class Item {
 }
 new Item().price() //? new Item().price
 
+=== diamond inherits paths from the rightmost base
+is: right.ts:1 function
+--- a.ts
+import { test } from 'suite'
+test() //? test
+--- tsconfig.json
+{"extends":["./tsconfig.left","./tsconfig.right"]}
+--- tsconfig.left.json
+{"extends":"./tsconfig.common","compilerOptions":{"paths":{"suite":["./left.ts"]}}}
+--- tsconfig.right.json
+{"extends":"./tsconfig.common","compilerOptions":{"paths":{"suite":["./right.ts"]}}}
+--- tsconfig.common.json
+{"compilerOptions":{"baseUrl":"."}}
+--- left.ts
+export function test() {}
+--- right.ts
+export function test() {}
+
+=== cyclic bases cannot certify an import
+none: the effective compiler options are uncertain
+--- a.ts
+import { test } from 'vitest'
+test() //? test
+--- tsconfig.json
+{"extends":"./tsconfig.a"}
+--- tsconfig.a.json
+{"extends":"./tsconfig.b"}
+--- tsconfig.b.json
+{"extends":"./tsconfig.a"}
+
+=== unrelated cyclic bases do not hide an imported value
+is: external vitest.test
+--- a.ts
+import { test } from 'vitest'
+test() //? test
+--- other/tsconfig.json
+{"extends":"./tsconfig.json"}
+
+=== a broken configuration elsewhere still maps the imported path
+none: a possible mapping conflicts with the library
+--- a.ts
+import { test } from 'vitest'
+test() //? test
+--- other/tsconfig.json
+{"extends":"./tsconfig.json","compilerOptions":{"paths":{"vitest":["./local.ts"]}}}
+--- other/local.ts
+export function test() {}
+
 === path that the configuration maps
 is: src/shop.ts:1 function
 --- tsconfig.json
