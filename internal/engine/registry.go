@@ -210,7 +210,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("binary_operands", qCheck, "Check has exactly two modeled operands.", "the operand list is incomplete")
 	doc("has_controls", qCheck, "Check is guarded by one or more control conditions.", "never")
 	doc("establishes", qCheck, "Constraint observation establishes the named observation kind on its target operation.", "never")
-	doc("matching_literals", qCheck, "The two operands denote matching scalar literals. Ordinary numeric equality permits equivalent values across numeric categories.", "the operands are incomplete, not a pair of known scalar literals or lack their numeric categories")
+	doc("matching_literals", qCheck, "The two operands denote matching scalar literals. Ordinary equality permits equivalent integer and real values.", "the operands are incomplete or lack known scalar values or comparable numeric categories")
 	doc("same_binding", qCheck, "Both operands of a binary check are names bound to the same declaration.", "the operands are incomplete, the source pair is unavailable or either name lacks a binding")
 	doc("direct_operands", qCheck, "Check compares its subject and expected operands directly without wrapper projections.", "the operand list is incomplete or the original expressions cannot be paired with the modeled operands")
 	doc("root_failure", qCheck, "Expected-failure check binds a broad root failure type from its framework table without a message or pattern constraint.", "exception type argument binding is unresolved")
