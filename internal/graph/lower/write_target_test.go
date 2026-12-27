@@ -1,6 +1,9 @@
 package lower
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestErasedWriteTargets(t *testing.T) {
 	for _, surface := range []string{"ts", "tsx"} {
@@ -11,6 +14,7 @@ func TestErasedWriteTargets(t *testing.T) {
 			{"++items[0]", "items[0]", false},
 			{"++items[0]!", "items[0]", false},
 			{"items[0]!++", "items[0]", true},
+			{"box.n += 3", "box.n", false},
 			{"(box.n as number) += 3", "box.n", false},
 			{"(n satisfies number) = 3", "n", false},
 			{"(n!)!++", "n", true},
@@ -29,8 +33,28 @@ it('update', () => {
 					t.Fatalf("expected two comparisons, got %+v", g.Checks)
 				}
 				now, old := g.Checks[0].Operands, g.Checks[1].Operands
-				if (now[0] == now[1]) == tc.before || (old[0] == old[1]) != tc.before {
-					t.Errorf("result matches updated value %t, original %t", now[0] == now[1], old[0] == old[1])
+				updated := now[0] == now[1] || now[1].Kind == "member" && slices.Contains(now[1].Deps, now[0])
+				if updated == tc.before || (old[0] == old[1]) != tc.before {
+					t.Errorf("result matches updated value %t, original %t", updated, old[0] == old[1])
+				}
+			})
+		}
+	}
+}
+
+func TestDestructuredWriteTargets(t *testing.T) {
+	for _, surface := range []string{"ts", "tsx"} {
+		for _, write := range []string{"[n!] = [saved]", "{key: n!} = {key: saved}"} {
+			t.Run(surface+"/"+write, func(t *testing.T) {
+				g := branchTest(t, surface, "unit.test."+surface, `import {it, expect} from 'vitest'
+it('recover', () => {
+  const saved = 7
+  let n = 0;
+  (`+write+`)
+  expect(n).toBe(saved)
+})`)
+				if len(g.Checks) != 1 || len(g.Checks[0].Operands) != 2 || g.Checks[0].Operands[0] != g.Checks[0].Operands[1] {
+					t.Errorf("did not store the unpacked value")
 				}
 			})
 		}

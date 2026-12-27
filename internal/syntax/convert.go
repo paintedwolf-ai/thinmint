@@ -873,9 +873,20 @@ func normalize(d *Draft) {
 	case Template:
 		join(d)
 	case Binding:
-		for i, target := range d.Parts[PartTargets] {
-			if target.Kind == Conversion && slices.Contains(target.Flags, IsErased) {
-				d.Parts[PartTargets][i] = writeTarget(target)
+		writeTargets(d.Parts[PartTargets])
+	}
+}
+
+func writeTargets(targets []*Draft) {
+	for i, t := range targets {
+		switch t.Kind {
+		case Pattern:
+			writeTargets(t.Parts[PartParts])
+		case Entry:
+			writeTargets(t.Parts[PartValue])
+		case Conversion:
+			if slices.Contains(t.Flags, IsErased) {
+				targets[i] = writeTarget(t)
 			}
 		}
 	}
@@ -884,7 +895,7 @@ func normalize(d *Draft) {
 func writeTarget(outer *Draft) *Draft {
 	t := outer
 	for t.Kind == Conversion && slices.Contains(t.Flags, IsErased) {
-		if len(t.Parts[PartUnread]) != 0 || slices.ContainsFunc(t.Parts[PartType], (*Draft).holdsLoss) {
+		if len(t.Parts[PartValue]) != 1 || len(t.Parts[PartUnread]) != 0 || slices.ContainsFunc(t.Parts[PartType], (*Draft).holdsLoss) {
 			return opaque(outer.Span, "incomplete type assertion on a write target", []*Draft{outer})
 		}
 		t = t.Parts[PartValue][0]
