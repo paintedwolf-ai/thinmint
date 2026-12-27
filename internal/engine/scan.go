@@ -357,10 +357,11 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests []*graph.T
 	warned := map[string]bool{}
 	groups := map[*graph.Test]*Group{}
 	counts := map[string]int{}
+	unchanged := prior.unchangedTables(old, current, tests)
 	for _, t := range tests {
 		prev := prior.paired[t]
 		reason := ""
-		if old != nil {
+		if old != nil && !unchanged[registrationSite(t)] {
 			reason = changeReason(old, current, prev, t, prior.uncertain || prior.ambiguous[t])
 		}
 		key := scopedKey(t, t.Name)
