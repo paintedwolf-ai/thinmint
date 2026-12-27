@@ -310,3 +310,52 @@ func TestNameIndexWindows(t *testing.T) {
 		t.Error("block lookup must exclude the other function and files")
 	}
 }
+
+func TestPassesAssumesOnlyPossibleTransfers(t *testing.T) {
+	t.Parallel()
+	const kit = "third_party/kit/__init__.py"
+	for _, tc := range []struct {
+		use     string
+		assumed bool
+		written []string
+	}{
+		{"kit.table", false, nil},
+		{"wrap(kit.table)", false, nil},
+		{"number = count(kit.table)", true, nil},
+		{"alias = wrap(kit.table)", true, []string{"alias"}},
+		{"left = right = [kit.table]", true, []string{"left", "right"}},
+	} {
+		for _, readFirst := range []bool{false, true} {
+			p := project(t, nil, map[string]string{
+				kit:       "table = [1]\ndef update():\n    table[0] = 2\n",
+				"peer.py": "table = [2]\nother = table\n",
+				"use.py":  "import kit\nfrom ext import wrap\ndef count(x) -> int: return 1\ndef read(): return kit.table\n" + tc.use + "\n",
+			})
+			read := fnNamed(t, p, "use.py", "read")
+			update := fnNamed(t, p, kit, "update")
+			for _, direct := range []bool{readFirst, !readFirst, readFirst, !readFirst} {
+				fn := update
+				if direct {
+					fn = read
+				}
+				got := p.Touches(fn)
+				assumed := slices.ContainsFunc(got.Assumed, func(a Assumption) bool { return a.Reason == DirectorySearched })
+				if assumed != (direct || tc.assumed) {
+					t.Errorf("%s, direct=%t: assumptions %v", tc.use, direct, got.Assumed)
+				}
+				if direct {
+					continue
+				}
+				var writes []string
+				for _, b := range got.Writes {
+					writes = append(writes, b.Name)
+				}
+				slices.Sort(writes)
+				want := append(slices.Clone(tc.written), "table")
+				if !got.Complete || !slices.Equal(writes, want) {
+					t.Errorf("%s: writes %v, complete %t, want %v", tc.use, writes, got.Complete, want)
+				}
+			}
+		}
+	}
+}
