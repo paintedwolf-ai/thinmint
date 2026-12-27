@@ -243,3 +243,40 @@ test("different",()=>{const x=next(1);if(x===0)return;expect(next(2)).toBe(3)})`
 		})
 	}
 }
+
+func TestTemplateTagEarlyReturn(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			source := "import {test, expect} from 'vitest'; import {next} from './source';\n" +
+				"function verify(_, value) { expect(value).toBe(2) }\n" +
+				"function stop(_) { throw new Error('invalid') }\n" +
+				"function helper() { stop`invalid` }\n" +
+				"function get() { expect(1+1).toBe(2); return String.raw }\n"
+			cases := []struct {
+				name, body   string
+				checks       int
+				open, bypass bool
+			}{
+				{"plain", "`value ${x}`", 1, false, true},
+				{"checked", "verify`value ${x}`", 1, true, false},
+				{"throws", "stop`invalid`", 1, true, false},
+				{"wrapped", "helper()", 1, true, false},
+				{"explicit", "stop(['invalid'])", 2, false, false},
+				{"both", "get()`value ${expect(x).toBe(2)}`", 3, true, false},
+			}
+			for _, tc := range cases {
+				source += "test('" + tc.name + "',()=>{const x=next(1); if(x===0){" + tc.body + "; return} expect(x).toBe(2)})\n"
+			}
+			r := scanAllRules(t, map[string]string{
+				"source." + ext:    "export function next(n) {return n+1}",
+				"case.test." + ext: source,
+			})
+			for _, tc := range cases {
+				d := requireDiagnostic(t, r, tc.name)
+				if d.Checks != tc.checks || d.Unresolved != tc.open || hasRuleForTest(*r, "T623", tc.name) != tc.bypass {
+					t.Errorf("%s: unexpected early return evidence %+v", tc.name, d)
+				}
+			}
+		})
+	}
+}
