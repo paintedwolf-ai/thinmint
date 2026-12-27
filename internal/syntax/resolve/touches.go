@@ -23,9 +23,7 @@ func (p *Program) Touches(n syntax.Node) Touch {
 	t := &touching{
 		query: p.query(),
 		root:  n,
-		seen:  map[Binding]bool{},
-		holds: map[Binding]bool{},
-		added: map[Binding]uint8{},
+		state: map[Binding]uint8{},
 	}
 	t.out.Complete = true
 	t.walk(n, n.Kind() == syntax.Lambda || n.Kind() == syntax.Function)
@@ -38,15 +36,18 @@ const (
 	touchRead uint8 = 1 << iota
 	touchWrite
 	touchCapture
+
+	// Traversal also visits locals that never enter the result. A binding
+	// can lead to other names of the value and separately to its holders.
+	touchChanged
+	touchHolder
 )
 
 type touching struct {
 	*query
 	root  syntax.Node
 	out   Touch
-	seen  map[Binding]bool // the variables whose value something here changes
-	holds map[Binding]bool // those that may hold such a value
-	added map[Binding]uint8
+	state map[Binding]uint8
 }
 
 // walk visits a part. later says that it belongs to a function, which runs at
@@ -148,7 +149,7 @@ func (t *touching) add(b Binding, read, write, later bool) {
 	if t.within(b.Scope) || !b.Scope.Valid() && !write { // nothing in the tree changes a name from outside it
 		return
 	}
-	flags := t.added[b]
+	flags := t.state[b]
 	if read && flags&touchRead == 0 {
 		flags |= touchRead
 		t.out.Reads = append(t.out.Reads, b)
@@ -161,7 +162,7 @@ func (t *touching) add(b Binding, read, write, later bool) {
 		flags |= touchCapture
 		t.out.Captures = append(t.out.Captures, b)
 	}
-	t.added[b] = flags
+	t.state[b] = flags
 }
 
 // owner looks for the value that a write to an item or member changes, where
@@ -185,10 +186,10 @@ func (t *touching) owner(n syntax.Node) {
 // that the variable got it from, and those that got it from the variable.
 // named says that the part that is written has a binding of its own.
 func (t *touching) others(b Binding, named bool) {
-	if t.seen[b] {
+	if t.state[b]&touchChanged != 0 {
 		return
 	}
-	t.seen[b] = true
+	t.state[b] |= touchChanged
 	ds := t.declarations(b)
 	if len(ds) == 0 {
 		t.out.Complete = false
@@ -229,16 +230,16 @@ func (t *touching) takers(b Binding, named, part bool) {
 			case to.whole && (!part || i < own):
 				t.add(other, false, true, false)
 				t.others(other, named)
-			case !t.holds[other]:
-				t.holds[other] = true
+			case t.state[other]&touchHolder == 0:
+				t.state[other] |= touchHolder
 				t.add(other, false, true, false)
 				t.takers(other, named, false)
 			}
 			for of := one.One(syntax.PartObject); of.Valid(); of = of.One(syntax.PartObject) {
 				if id := t.identity(of); id.Binding != (Binding{}) && !id.namesStorage() {
 					t.add(id.Binding, false, true, false)
-					if one.Kind() == syntax.Member && !t.holds[id.Binding] {
-						t.holds[id.Binding] = true
+					if one.Kind() == syntax.Member && t.state[id.Binding]&touchHolder == 0 {
+						t.state[id.Binding] |= touchHolder
 						t.takers(id.Binding, named, false)
 					}
 				}
