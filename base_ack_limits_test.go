@@ -26,15 +26,13 @@ func TestBaseAcknowledgementLimits(t *testing.T) {
 					target = "ack.yaml"
 					base[target] = padded(limits.MaxFile + extra)
 				case "bundle":
-					left := limits.MaxBundle + extra
-					for i := 0; left > 0; i++ {
-						size := min(left, limits.MaxFile-1)
-						if left > size && left-size < len(ack) {
-							size = left - len(ack)
-						}
+					// Leave room in the last module to cross only the bundle limit.
+					n := limits.MaxBundle/limits.MaxFile + 1
+					size := limits.MaxBundle / n
+					for i := range n - 1 {
 						base[fmt.Sprintf("acks/%d.yaml", i)] = padded(size)
-						left -= size
 					}
+					base["acks/last.yaml"] = padded(limits.MaxBundle - (n-1)*size + extra)
 				case "count":
 					for i := range limits.MaxModules + extra {
 						base[fmt.Sprintf("acks/%d.yaml", i)] = ack
