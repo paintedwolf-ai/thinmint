@@ -143,9 +143,6 @@ func rowTargets(rows []Row) []syntax.Node {
 // loopRows gives the loop variable each element of a list that is written out.
 func (e *reader) loopRows(loop syntax.Node) ([]Row, bool) {
 	over, target := loop.One(syntax.PartOver), loop.One(syntax.PartTarget)
-	if loop.Kind() == syntax.Call {
-		over, target = eachOf(loop)
-	}
 	if !over.Valid() || !target.Valid() {
 		return nil, false
 	}
@@ -155,24 +152,6 @@ func (e *reader) loopRows(loop syntax.Node) ([]Row, bool) {
 		out = append(out, Row{At: item, Cells: []Cell{{Target: target, Value: item}}})
 	}
 	return out, ok
-}
-
-// eachOf splits a call that runs a function for each element of its receiver.
-func eachOf(call syntax.Node) (over, target syntax.Node) {
-	over = call.One(syntax.PartCallee).One(syntax.PartObject)
-	callbacks := call.All(syntax.PartArguments)
-	if block := call.One(syntax.PartBlock); block.Valid() {
-		callbacks = append(callbacks, block)
-	}
-	for _, n := range callbacks {
-		if n.Kind() == syntax.Argument {
-			n = n.One(syntax.PartValue)
-		}
-		if params := callableOf(n).parameters(); len(params) == 1 {
-			target = params[0]
-		}
-	}
-	return over, target
 }
 
 // sourceRows reads the rows that one annotation or link supplies.

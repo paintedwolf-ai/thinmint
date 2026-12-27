@@ -126,7 +126,6 @@ func TestLoad(t *testing.T) {
 		{"skip of a check", head + "  eq: {effect: check, kind: equal, skip_when: unknown}", "", "skip_when belongs to"},
 		{"skip without its condition", head + "  eq: {effect: skip, failure: throw, skip_when: \"true\"}", "", "need a condition"},
 		{"condition that nothing asks", head + "  eq: {effect: skip, failure: throw, operands: [{condition: 0}]}", "", "nothing asks the condition"},
-		{"call when nothing says", head + "  eq: {effect: none, calls_back: when}", "", "calls_back: when needs"},
 		{"rows from nowhere", "", head + "  T: {registers: rows, by: call}", "needs rows"},
 		{"unknown skip in a lifecycle table", "", head + "  T: {modifies: [skip], skip_when: unknown, by: call}", ""},
 		{"skip of nothing", "", head + "  T: {registers: test, by: call, skip_when: unknown}", "belong to a skip"},

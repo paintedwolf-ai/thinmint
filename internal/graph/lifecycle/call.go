@@ -205,7 +205,7 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 	}
 	if i < 0 {
 		e.mayRegister(n, roles)
-		return e.walkCallback(n, roles, p)
+		return false
 	}
 	r, others := roles[i], slices.Delete(slices.Clone(roles), i, i+1)
 	switch {
@@ -399,28 +399,4 @@ func (e *reader) unexplained(n syntax.Node, label string, explained map[syntax.N
 
 func assumedOf(n syntax.Node, name string) resolve.Assumption {
 	return resolve.Assumption{Reason: NothingSelects, Name: name, At: n}
-}
-
-// walkCallback walks the function that a call runs for each element.
-func (e *engine) walkCallback(n syntax.Node, roles []role, p place) bool {
-	last := roles[len(roles)-1]
-	if last.check == nil || last.check.CallsBack != "each" {
-		return false
-	}
-	for _, child := range n.Children() {
-		value := child
-		if child.Kind() == syntax.Argument {
-			value = child.One(syntax.PartValue)
-		}
-		if value.Kind() != syntax.Lambda {
-			inside := p
-			inside.direct = false
-			e.walk(child, inside)
-			continue
-		}
-		inside := p
-		inside.loops = append(slices.Clip(p.loops), n)
-		e.walk(value.One(syntax.PartBody), inside)
-	}
-	return true
 }

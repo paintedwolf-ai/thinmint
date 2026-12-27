@@ -1104,7 +1104,7 @@ The kinds are closed. A check rejects every value its kind does not accept.
 | `prefix`, `suffix`, `pattern` | none | starts with, ends with or matches the text |
 | `type`, `variant` | none | has that type, or is that case of a union |
 | `predicate` | none | makes the predicate true |
-| `throws`, `ends_process` | none | fails, or ends the process, when run |
+| `throws` | none | fails when run |
 | `interaction` | none | received the described call |
 | `snapshot` | none | equals a value stored outside the test |
 | `unknown` | none | is not known. It is a check that can fail, and the table says no more. The reading gives the kind as unknown, not as a kind of its own. |
@@ -1191,7 +1191,6 @@ the checks after it, until a step with `joins` or one with a subject of its own.
 | `value` | The subject's value is compared. This is the default. |
 | `must_fail` | It is run and must fail. An operand or a snapshot can limit how. External snapshots still constrain the failure without the analyzer reading snapshot files. Negating this check rejects a matching failure and permits normal completion or an unrelated failure. `accepts_type: exact` takes no subtype of the failure. |
 | `must_not_fail` | It is run and any failure fails the check. |
-| `must_end` | It is run and must end the process. |
 | `must_have` | It is run and must have the named effect: `output`, `symbol`, `change`, `time`, `result` or `warning`. |
 | `holds_checks` | It is run and the checks inside count, each with its own meaning. With `gathers: true` a check that fails inside does not end the block. The call fails when the block ends, or when its resource is closed, if any check failed. Another failure still ends the block. If the resource is never closed, the checks inside are unknown. |
 
@@ -1446,10 +1445,6 @@ the name gives, for a function outside the tree: `s.T()` in a suite of testify g
 `testing.T`. It says nothing of the value. A table with `provided` must describe the
 type on every surface of the row. The resolver uses it, so a declaration in the tree
 always comes first, and an option cannot change it.
-
-**`calls_back`** says when a callee runs a function it is given: `once`, `each`
-for the elements of the subject, or `when` the operand with the role `condition`
-holds.
 
 **`receiver`** says what a block runs on: a type by its full name, or a place in the
 call, `receiver`, `{argument: 0}` or `{type_argument: 0}`. A bare name in the block is
