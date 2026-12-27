@@ -41,6 +41,20 @@ func TestConditionalAnnotations(t *testing.T) {
 	}
 }
 
+func TestConditionalAttributeTargets(t *testing.T) {
+	check := declarationCheck(t)
+	const mark = `#[cfg_attr(feature = "extra", derive(Debug), metadata(tag))] `
+	check(`#[derive(Debug)] #[metadata(tag)] struct Record;`, "", false)
+	check(mark+"struct Record;", "", false)
+	check(mark+"enum Choice { First, Second }", "", false)
+	check(`#[cfg_attr(test, cfg_attr(feature = "extra", derive(Debug)))] union Data { value: u32 }`, "", false)
+	check(`#[cfg_attr(feature = "extra", metadata(tag))]`, "", true)
+	check(`#[cfg_attr(feature = "extra", metadata(tag), test)]`, "", true)
+	check(`#[cfg_attr(feature = "extra", metadata(tag))] #[test]`, "example unknown", false)
+	check(`#[cfg_attr(feature = "extra", path = "case.rs")] mod cases;`, "", true)
+	check(`#[cfg_attr(feature = "extra", cfg(unix))] struct Record;`, "", true)
+}
+
 func TestInertAnnotations(t *testing.T) {
 	check := declarationCheck(t)
 	for _, attribute := range []string{"inline", "cold", "must_use", "allow(unused)", "deprecated", "doc(hidden)"} {
