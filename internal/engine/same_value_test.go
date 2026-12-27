@@ -67,22 +67,54 @@ func TestSameValueCandidateCategories(t *testing.T) {
 func TestSameValueRevisionWitness(t *testing.T) {
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		trace := func(check string) *graph.Test {
-			_, test := traceTest(t, "sample.test."+ext, "function read(){return 2}; test('sample',()=>{const x=read(); const y=x; expect(y)."+check+"})")
+			_, test := traceTest(t, "sample.test."+ext, "function read(n){return n+1}; test('sample',()=>{const x=read(1); const y=x; expect(y)."+check+"})")
 			return test
 		}
-		exact := trace("toBe(2)")
-		weak := trace("toBeTruthy()")
-		a := newArena()
-		c, known := a.delta(exact, weak)
-		if !known || c == nil || len(c.alternatives) != 1 {
-			t.Fatalf("%s: missing witness: %+v", ext, c)
+		for _, tc := range []struct{ before, after, witness string }{
+			{"toBe(2)", "toBeTruthy()", "1"},
+			{"toBe(2)", "toBeGreaterThan(0)", "1"},
+			{"toBeGreaterThan(1)", "toBeGreaterThanOrEqual(1)", "1"},
+			{"toBeLessThan(3)", "toBeLessThanOrEqual(3)", "3"},
+		} {
+			exact, weak := trace(tc.before), trace(tc.after)
+			a := newArena()
+			c, known := a.delta(exact, weak)
+			if !known || c == nil || len(c.alternatives) != 1 {
+				t.Fatalf("%s %s to %s: missing witness: %+v", ext, tc.before, tc.after, c)
+			}
+			x := c.alternatives[0]
+			if x.Raw != tc.witness || a.replayChange(c, x, true) != query.False || a.replayChange(c, x, false) != query.True {
+				t.Errorf("%s: invalid witness: %+v", ext, x)
+			}
+			if reverse, ok := a.delta(weak, exact); !ok || reverse == nil || len(reverse.alternatives) > 0 || reverse.uncertainValues {
+				t.Errorf("%s: lost distinction on strengthening: %+v", ext, reverse)
+			}
 		}
-		x := c.alternatives[0]
-		if x.Raw != "1" || a.replayChange(c, x, true) != query.False || a.replayChange(c, x, false) != query.True {
-			t.Errorf("%s: invalid witness: %+v", ext, x)
+
+		// Greater than 1 admits 1.5, at least 2 does not. Integer samples agree.
+		c, known := newArena().delta(trace("toBeGreaterThan(1)"), trace("toBeGreaterThanOrEqual(2)"))
+		if !known || c == nil || !c.uncertainValues || len(c.alternatives) != 0 {
+			t.Errorf("%s: assumed integer domain: %+v", ext, c)
 		}
-		if reverse, ok := a.delta(weak, exact); !ok || reverse == nil || len(reverse.alternatives) > 0 || reverse.uncertainValues {
-			t.Errorf("%s: lost distinction on strengthening: %+v", ext, reverse)
+	}
+}
+
+func TestRevisionUnsupportedBounds(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct{ result, check string }{
+			{"x+1", "toBeGreaterThan(0n)"},
+			{"x+1", "toBeGreaterThan(0.5)"},
+			{"x+1", "toBeGreaterThan(NaN)"},
+			{"x+1", "toBeGreaterThan(9007199254740992)"},
+			{"x+1", "not.toBeGreaterThan(0)"},
+			{"1n", "toBeGreaterThan(0)"},
+			{"NaN", "toBeGreaterThan(0)"},
+			{"'1'", "toBeGreaterThan(0)"},
+		} {
+			_, test := traceTest(t, "sample.test."+ext, "function read(x){return "+tc.result+"};test('sample',()=>{expect(read(1))."+tc.check+"})")
+			if _, p, ok := revisionConstraint(test.Checks[0]); ok && p.eval(number(1)) != query.Unknown {
+				t.Errorf("%s %s %s: unsupported bound %+v", ext, tc.result, tc.check, p)
+			}
 		}
 	}
 }
