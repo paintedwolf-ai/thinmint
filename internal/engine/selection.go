@@ -60,6 +60,13 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) error {
 			run.UnanalyzedPaths = append(run.UnanalyzedPaths, Unanalyzed{Path: path, Reason: s.unparsed[path]})
 		}
 	}
+	// A missing named source can also be settled by proving from the
+	// index that it is production code. Never extend this to directory members.
+	for _, path := range s.named.empty {
+		if s.unread[path] != "" {
+			seen[path] = true
+		}
+	}
 	// A loss of discovery affects coverage even for a direct-only scan.
 	// A concurrent source edit can also change the number of tests.
 	if old != nil {
