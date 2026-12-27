@@ -20,7 +20,9 @@ func (e *engine) walk(n syntax.Node, p place) {
 		p.loops = append(slices.Clip(p.loops), n)
 		e.walkAll(n.Children(), p)
 	case syntax.Call, syntax.Member:
-		if !e.walkCall(n, p) {
+		if n.IsElement() {
+			e.walkAll(n.Children(), p)
+		} else if !e.walkCall(n, p) {
 			if callee := n.One(syntax.PartCallee); p.direct && callee.Valid() {
 				p.scope.gaps = append(p.scope.gaps, Gap{At: n, Missing: e.Identity(callee), Reason: "a call in the body of a suite may add to it"})
 			}

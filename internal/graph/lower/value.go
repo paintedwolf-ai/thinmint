@@ -14,6 +14,7 @@ import (
 const (
 	expressionKind = "expression"
 	collectionKind = "collection"
+	elementKind    = "element"
 	spreadKind     = "spread"
 	pairKind       = "pair"
 	functionKind   = "function"
@@ -142,6 +143,10 @@ func (e evaluation) node(n syntax.Node) *graph.Value {
 	case syntax.Class:
 		return functions{w}.class(n)
 	case syntax.Call:
+		if n.IsElement() {
+			c := w.prepare(n)
+			return w.derived(n, elementKind, append([]*graph.Value{c.callee}, c.values()...)...)
+		}
 		return w.call(n)
 	case syntax.Spawn:
 		return w.spawn(n)
