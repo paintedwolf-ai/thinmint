@@ -106,3 +106,35 @@ it("write",()=>{
 		}
 	}
 }
+
+func TestWriteMayTransferToHandler(t *testing.T) {
+	for _, surface := range []string{"js", "ts", "tsx"} {
+		for _, statement := range []string{"x = 1", "(x, y) = 1"} {
+			for _, site := range []string{"inline", "helper"} {
+				t.Run(surface+"/"+statement+"/"+site, func(t *testing.T) {
+					body := "let x = 0, y = 0; " + statement
+					helper := ""
+					if site == "helper" {
+						helper = "function assign() { " + body + " }"
+						body = "assign()"
+					}
+					g := branchTest(t, surface, "unit.test."+surface, `import {it, expect} from 'vitest'
+`+helper+`
+it('catch', () => {
+  try { `+body+` } catch (e) { expect(1).toBe(1) }
+})`)
+					if g.Failed() || g.Unread() || len(g.Checks) != 1 {
+						t.Fatalf("lost catch evidence, got %d checks", len(g.Checks))
+					}
+					certain := statement == "x = 1"
+					if on, known := g.OnModeledPath(g.Checks[0]); known != certain || on {
+						t.Errorf("catch check on path %t, known %t", on, known)
+					}
+					if (len(g.Unknowns) == 0) != certain {
+						t.Errorf("unexpected gaps %v", g.Unknowns)
+					}
+				})
+			}
+		}
+	}
+}
