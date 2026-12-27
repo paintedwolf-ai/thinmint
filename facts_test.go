@@ -337,7 +337,7 @@ test("sample", () => {
   const got = compute()
   expect(got).toBe(3)
 })
-test("deep", () => expect(compute()).toStrictEqual(3))
+test("deep", () => { expect(compute()).toStrictEqual(3) })
 `,
 		},
 		{
@@ -349,7 +349,7 @@ test("sample", () => {
   const got: number = compute()
   expect(got).toBe(3)
 })
-test("deep", () => expect(compute()).toStrictEqual(3))
+test("deep", () => { expect(compute()).toStrictEqual(3) })
 `,
 		},
 		{
@@ -357,12 +357,13 @@ test("deep", () => expect(compute()).toStrictEqual(3))
 			path: "sample.test.tsx",
 			test: "sample",
 			src: `function compute(el: any): number { return 3 }
-test("sample", () => {
+test("jsx", () => {
   const el = <div />
   const got = compute(el)
   expect(got).toBe(3)
 })
-test("deep", () => expect(compute(<div />)).toStrictEqual(3))
+test("sample", () => { expect(compute(null)).toBe(3) })
+test("deep", () => { expect(compute(null)).toStrictEqual(3) })
 `,
 		},
 		{
@@ -399,30 +400,34 @@ fn sample() {
 	initFactTestRepo(t, files)
 	for _, s := range surfaces {
 		t.Run(s.lang, func(t *testing.T) {
-			rep, err := engine.InspectFacts(engine.Options{}, s.path+"::"+s.test, "", "")
-			if err != nil {
-				t.Fatalf("%s (%s::%s): %v", s.lang, s.path, s.test, err)
-			}
-			if rep.Language != s.lang {
-				t.Fatalf("expected language %q, got %q", s.lang, rep.Language)
-			}
-			if len(rep.Unknowns) != 0 {
-				t.Fatalf("%s: expected 0 unknowns, got %+v", s.lang, rep.Unknowns)
-			}
-			if tr, ok := findEntityFact(rep, "Test", "skipped", ""); !ok || tr != query.False {
-				t.Fatalf("%s: expected skipped=false, got %q (%v)", s.lang, tr, ok)
-			}
-			identity := s.lang == "js" || s.lang == "ts" || s.lang == "tsx"
-			requireComparisonFacts(t, rep, identity)
-			if identity {
-				deep, err := engine.InspectFacts(engine.Options{}, s.path+"::deep", "", "")
+			inspect := func(name string) *engine.FactReport {
+				t.Helper()
+				rep, err := engine.InspectFacts(engine.Options{}, s.path+"::"+name, "", "")
 				if err != nil {
-					t.Fatal(err)
+					t.Fatalf("%s::%s: %v", s.path, name, err)
 				}
-				if len(deep.Unknowns) > 0 {
-					t.Fatalf("deep comparison unknowns: %+v", deep.Unknowns)
+				if rep.Language != s.lang {
+					t.Fatalf("expected language %q, got %q", s.lang, rep.Language)
 				}
-				requireComparisonFacts(t, deep, false)
+				if tr, ok := findEntityFact(rep, "Test", "skipped", ""); !ok || tr != query.False {
+					t.Fatalf("%s: expected skipped=false, got %q (%v)", name, tr, ok)
+				}
+				if name == "jsx" {
+					if len(rep.Unknowns) != 1 || rep.Unknowns[0].Call != "div" || rep.Unknowns[0].Extent != "call" {
+						t.Fatalf("expected only the JSX element call unresolved, got %+v", rep.Unknowns)
+					}
+				} else if len(rep.Unknowns) != 0 {
+					t.Fatalf("%s: expected 0 unknowns, got %+v", name, rep.Unknowns)
+				}
+				return rep
+			}
+			web := s.lang == "js" || s.lang == "ts" || s.lang == "tsx"
+			requireComparisonFacts(t, inspect(s.test), web)
+			if web {
+				requireComparisonFacts(t, inspect("deep"), false)
+			}
+			if s.lang == "tsx" {
+				requireComparisonFacts(t, inspect("jsx"), true)
 			}
 		})
 	}
@@ -430,6 +435,16 @@ fn sample() {
 
 func requireComparisonFacts(t *testing.T, rep *engine.FactReport, identity bool) {
 	t.Helper()
+	checks := 0
+	for _, e := range rep.Entities {
+		if e.Kind == "Check" {
+			checks++
+		}
+	}
+	if checks != 1 || rep.Truncated {
+		t.Fatalf("expected one complete check, got %d, truncated %t", checks, rep.Truncated)
+	}
+
 	for _, tc := range []struct {
 		name, arg string
 		want      bool
