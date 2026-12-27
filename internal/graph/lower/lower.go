@@ -6,12 +6,10 @@ package lower
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
-	"runtime"
 	"slices"
-	"strings"
 	"sync"
 
+	"github.com/paintedwolf-ai/thinmint/internal/defect"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
@@ -239,40 +237,25 @@ func (l *Lowerer) tests(found []*lifecycle.Test, path string, limit uint64) (tes
 func (l *Lowerer) guarded(t *lifecycle.Test, started registrations, left *fileSpace) (own []*graph.Test, ran map[*lifecycle.Test][]*graph.Test, err error) {
 	defer func() {
 		if at := recover(); at != nil {
-			placeholder := lost(t, at)
+			cause := defect.Describe(at)
+			placeholder := lost(t, cause)
 			if !left.retain(placeholder) {
 				own, ran, err = nil, nil, graph.ErrFileLimit
 				return
 			}
-			own, ran, err = []*graph.Test{placeholder}, nil, fmt.Errorf("%v%s", at, struck())
+			own, ran, err = []*graph.Test{placeholder}, nil, errors.New(cause)
 		}
 	}()
 	return l.runs(t, started, left)
 }
 
-// struck names the line of a defect. It is asked while the program recovers.
-func struck() string {
-	at := make([]uintptr, 32)
-	frames := runtime.CallersFrames(at[:runtime.Callers(2, at)])
-	for failed := false; ; {
-		f, more := frames.Next()
-		inside := strings.HasPrefix(f.Function, "runtime.")
-		if failed && !inside {
-			return fmt.Sprintf(" (%s:%d)", filepath.Base(f.File), f.Line)
-		}
-		if failed = failed || f.Function == "runtime.gopanic"; !more {
-			return ""
-		}
-	}
-}
-
 // lost is a test that was found and could not be read.
-func lost(t *lifecycle.Test, why any) *graph.Test {
+func lost(t *lifecycle.Test, why string) *graph.Test {
 	test := &maker{test: &graph.Test{Name: fullName(t), Framework: t.Framework, Lang: t.Declaration.Tree().Surface().Name}}
 	w := &state{maker: test, scope: scope{ways: ways{maker: test}}}
 	w.describes(t, nil, 0)
 	w.test.Fail()
-	w.test.Unresolvable(fmt.Sprintf("reading the test failed: %v%s", why, struck()))
+	w.test.Unresolvable("reading the test failed: " + why)
 	return w.test
 }
 

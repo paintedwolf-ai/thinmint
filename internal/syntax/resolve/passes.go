@@ -69,6 +69,9 @@ func (t *touching) passing(b Binding) map[Binding]remembered[[]passed] {
 		if up := n.Parent(); up.Kind() == syntax.Member && up.One(syntax.PartName) == n {
 			n = up
 		}
+		if !t.passedBy(n, nil) {
+			continue
+		}
 		before := t.relied
 		t.relied = Assumptions{}
 		of := t.bound(n)
@@ -78,7 +81,8 @@ func (t *touching) passing(b Binding) map[Binding]remembered[[]passed] {
 		}
 		uses := out[of]
 		t.relied = Assumptions{list: also(uses.relied, t.relied.Items())}
-		if p := t.passedBy(n); len(p.whole)+len(p.parts) > 0 {
+		var p passed
+		if t.passedBy(n, &p) {
 			uses.value = append(uses.value, p)
 		}
 		uses.relied, t.relied = t.relied.Items(), before
@@ -89,14 +93,20 @@ func (t *touching) passing(b Binding) map[Binding]remembered[[]passed] {
 	return out
 }
 
-// passedBy is what one use gives the value to.
-func (t *touching) passedBy(n syntax.Node) passed {
-	p := passed{whole: t.takes(n)}
+// With no output, passedBy asks only whether any target can receive this
+// value. Calls may pass it on. A use without a destination needs no lookup
+// or assumptions about which variable it names.
+func (t *touching) passedBy(n syntax.Node, out *passed) bool {
+	var whole, parts *[]taker
+	if out != nil {
+		whole, parts = &out.whole, &out.parts
+	}
+	found := t.takes(n, whole)
 	if by, depth := target(n); depth == 0 && by.Valid() && by.Kind() == syntax.Binding {
-		p.whole = append(p.whole, t.takes(by)...) // a = b = [] gives a what it gives b
+		found = t.takes(by, whole) || found // a = b = [] gives a what it gives b
 	}
 	for up := n.Parent(); up.One(syntax.PartObject) == n; n, up = up, up.Parent() {
-		p.parts = append(p.parts, t.takes(up)...)
+		found = t.takes(up, parts) || found
 	}
-	return p
+	return found
 }
