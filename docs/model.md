@@ -27,7 +27,7 @@ For calls, `Operation.arguments` and the result’s `Value.arguments` describe s
 
 ## Fact Classification
 
-Every fact registered in [internal/engine/registry.go](../internal/engine/registry.go) declares an explicit class (no default fallback; unclassified registrations fail `ValidateRegistryClasses`):
+[The registry test](../internal/engine/registry_test.go) checks that every [registered fact](../internal/engine/registry.go) has metadata with one of the following classes and that every metadata entry names a registered fact.
 
 - **`primitive`**: structural facts emitted directly by lowering, framework tables, or completeness/unknown tracking.
 - **`derivable`**: composite, recursive, arithmetic, or constraint-domain derivations kept in Go where revision comparison, multi-check dependency proofs, or tolerance arithmetic are evaluated directly.

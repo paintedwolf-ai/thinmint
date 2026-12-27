@@ -1,6 +1,9 @@
 package engine
 
 import (
+	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -9,13 +12,37 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
+func validateRegistryClasses(r query.Registry) error {
+	var problems []string
+	for _, name := range slices.Sorted(maps.Keys(r.Facts)) {
+		meta, ok := r.FactDocs[name]
+		if !ok {
+			problems = append(problems, fmt.Sprintf("fact %q missing FactDocs entry", name))
+			continue
+		}
+		switch meta.Class {
+		case FactClassPrimitive, FactClassDerivable, FactClassReplay:
+		default:
+			problems = append(problems, fmt.Sprintf("fact %q has invalid or empty class %q", name, meta.Class))
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(r.FactDocs)) {
+		if _, ok := r.Facts[name]; !ok {
+			problems = append(problems, fmt.Sprintf("FactDocs entry %q is not registered in Facts", name))
+		}
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("registry fact classification invalid: %s", strings.Join(problems, "; "))
+	}
+	return nil
+}
+
 func TestRegistryFactClassification(t *testing.T) {
 	reg := Registry()
-	if err := ValidateRegistryClasses(reg); err != nil {
+	if err := validateRegistryClasses(reg); err != nil {
 		t.Fatalf("live Registry failed classification check: %v", err)
 	}
 
-	// Positive cases required by FM01/FM07.
 	checks := map[string]string{
 		"check_operator":  FactClassPrimitive,
 		"guard_conflict":  FactClassReplay,
@@ -35,34 +62,21 @@ func TestRegistryFactClassification(t *testing.T) {
 	}
 }
 
-func TestValidateRegistryClassesRejectsUnclassified(t *testing.T) {
-	reg := query.Registry{
-		Facts: map[string][]string{
-			"known_prim":   {"Value"},
-			"unclassified": {"Check"},
-		},
-		FactDocs: map[string]query.FactMeta{
-			"known_prim":   {Class: FactClassPrimitive},
-			"unclassified": {Question: "missing class"},
-		},
-	}
-	err := ValidateRegistryClasses(reg)
-	if err == nil {
-		t.Fatal("expected ValidateRegistryClasses to reject unclassified fact")
-	}
-	if !strings.Contains(err.Error(), "unclassified") {
-		t.Fatalf("expected error to name unclassified fact, got %v", err)
-	}
-
-	// Also reject a fact completely missing from FactDocs.
-	reg2 := query.Registry{
-		Facts: map[string][]string{
-			"orphan_fact": {"Test"},
-		},
-		FactDocs: map[string]query.FactMeta{},
-	}
-	if err := ValidateRegistryClasses(reg2); err == nil || !strings.Contains(err.Error(), "orphan_fact") {
-		t.Fatalf("expected error naming orphan_fact, got %v", err)
+func TestRegistryRejectsInvalidFactClasses(t *testing.T) {
+	for name, breakRegistry := range map[string]func(query.Registry){
+		"empty class":       func(r query.Registry) { r.FactDocs["subject"] = query.FactMeta{} },
+		"unknown class":     func(r query.Registry) { r.FactDocs["subject"] = query.FactMeta{Class: "other"} },
+		"missing metadata":  func(r query.Registry) { delete(r.FactDocs, "subject") },
+		"unregistered fact": func(r query.Registry) { delete(r.Facts, "subject") },
+	} {
+		reg := query.Registry{
+			Facts:    map[string][]string{"known": {"Value"}, "subject": {"Check"}},
+			FactDocs: map[string]query.FactMeta{"known": {Class: FactClassPrimitive}, "subject": {Class: FactClassReplay}},
+		}
+		breakRegistry(reg)
+		if err := validateRegistryClasses(reg); err == nil || !strings.Contains(err.Error(), "subject") {
+			t.Errorf("%s: expected a classification error for subject, got %v", name, err)
+		}
 	}
 }
 
