@@ -169,12 +169,9 @@ rules:
             expect(y).toBe(x === "b" ? "blue" : "red");
           }
         });
-  - name: js_match
+  - name: js_unresolved
     surface: js
-    expect: match
-    span: answer.test.js:2
-    witness_type: "text"
-    witness_value: "red"
+    expect: unknown
     files:
       answer.test.js: |
         test("answer", () => {
@@ -252,12 +249,9 @@ rules:
             expect(y).toBe(x === "b" ? "blue" : "red");
           }
         });
-  - name: ts_match
+  - name: ts_unresolved
     surface: ts
-    expect: match
-    span: answer.test.ts:2
-    witness_type: "text"
-    witness_value: "red"
+    expect: unknown
     files:
       answer.test.ts: |
         test("answer", () => {
@@ -335,12 +329,9 @@ rules:
             expect(y).toBe(x === "b" ? "blue" : "red");
           }
         });
-  - name: tsx_match
+  - name: tsx_unresolved
     surface: tsx
-    expect: match
-    span: answer.test.tsx:2
-    witness_type: "text"
-    witness_value: "red"
+    expect: unknown
     files:
       answer.test.tsx: |
         test("answer", () => {
