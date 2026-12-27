@@ -59,9 +59,7 @@ type Hook struct {
 	Provider syntax.Node // callable that can also supply a parameter
 	Body     syntax.Node
 	Around   syntax.Node // where the test runs inside it. The hook is then in Before and After
-	Scope    string      // file, class or suite
 	Shared   bool        // it runs once for the scope and not for each test
-	Ordered  bool        // its place among the hooks of its scope is documented
 	Inputs   []Input
 }
 

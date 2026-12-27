@@ -161,9 +161,7 @@ func (e *engine) hooksOf(s *scope, file string, f *found, in *inputs, gaps *[]Ga
 				}
 				in.ran[d.decl] = true
 			}
-			h := e.hook(d, from, in, gaps)
-			h.Ordered = !d.unknownField("order") && (d.row.Order != "" && !d.first() || alone(c.hooks, d))
-			out = append(out, planned{d, h})
+			out = append(out, planned{d, e.hook(d, from, in, gaps)})
 		}
 	}
 	slices.SortStableFunc(out, func(a, b planned) int {
@@ -178,10 +176,9 @@ func (e *engine) hooksOf(s *scope, file string, f *found, in *inputs, gaps *[]Ga
 	return out
 }
 
-func (d declared) hook(s *scope) Hook {
+func (d declared) hook() Hook {
 	h := Hook{
 		Body:   d.body.body(),
-		Scope:  s.kind,
 		Shared: d.row.Each == "scope" || d.row.Shared,
 		Around: aroundOf(d.body, d.row.RunsAt),
 	}
@@ -192,7 +189,7 @@ func (d declared) hook(s *scope) Hook {
 }
 
 func (e *engine) hook(d declared, s *scope, in *inputs, gaps *[]Gap) Hook {
-	h := d.hook(s)
+	h := d.hook()
 	from := in.within(s)
 	if d.registers("provider") {
 		from = in.making(d)
@@ -293,18 +290,6 @@ func doubt(d declared, f *found) string {
 		return "a hook belongs to another framework than the test"
 	}
 	return ""
-}
-
-// alone reports whether no other hook of the scope runs at the same time, so
-// that no order is needed.
-func alone(all []declared, d declared) bool {
-	n := 0
-	for _, o := range all {
-		if o.row.When == d.row.When && o.row.Each == d.row.Each && o.first() == d.first() {
-			n++
-		}
-	}
-	return n == 1
 }
 
 // overridden reports whether a derived class declares the same method.
@@ -408,7 +393,7 @@ func (e *engine) constructor(t *Test, f *found, s *scope, in *inputs, holds bool
 			}
 			body := callableOf(m)
 			return Hook{
-				Body: body.body(), Scope: inClass, Shared: r.row.Instance == "scope", Ordered: true,
+				Body: body.body(), Shared: r.row.Instance == "scope",
 				Inputs: in.within(s).of(body, r, nil),
 			}, true
 		}
