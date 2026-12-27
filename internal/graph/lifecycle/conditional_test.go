@@ -57,7 +57,7 @@ func TestConditionalAttributeTargets(t *testing.T) {
 
 func TestInertAnnotations(t *testing.T) {
 	check := declarationCheck(t)
-	for _, attribute := range []string{"inline", "cold", "must_use", "allow(unused)", "deprecated", "doc(hidden)"} {
+	for _, attribute := range []string{"inline", "cold", "track_caller", "must_use", "allow(unused)", "deprecated", "doc(hidden)"} {
 		mark := "#[" + attribute + "] "
 		check(mark, "", false)
 		check(mark+"#[test]", "example runs", false)
@@ -68,6 +68,8 @@ func TestInertAnnotations(t *testing.T) {
 	check("#[test] #[custom] #[inline]", "example unknown", false)
 	check("#[external::inline] #[test]", "example unknown", false)
 	check("use other::inline; #[inline] #[test]", "example unknown", false)
+	check("use other::track_caller; #[track_caller] #[test]", "example unknown", false)
+	check(`#[cfg_attr(feature = "extra", track_caller)] #[test]`, "example runs", false)
 	check("use other::*; #[doc(hidden)] #[test]", "example unknown", false)
 	check("use other::*; enum Case { #[doc(hidden)] Value(i32) }", "", false)
 	check("use other::test; #[test] #[inline]", "", false)
