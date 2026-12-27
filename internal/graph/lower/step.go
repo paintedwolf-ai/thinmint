@@ -128,7 +128,7 @@ func (r *reading) step(s checks.Step) *graph.Value {
 			r.valueOf(a.One(syntax.PartValue))
 		}
 		if s.Row.Effect == "check" {
-			r.test.CompileCheck(r.span(s.At))
+			r.test.CompileCheck(spanOf(s.At))
 		}
 		return nil
 	}
@@ -479,7 +479,7 @@ func (r *reading) failWith(what failure, at syntax.Node, row *frameworks.CheckRo
 	l := leaving{by: byFailure, failure: what}
 	switch row.Failure {
 	case "record":
-		r.recordFailure(r.span(at), check)
+		r.recordFailure(spanOf(at), check)
 		return
 	case "throw":
 		// A production throw can end a path without asserting its guard.

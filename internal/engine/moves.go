@@ -68,7 +68,8 @@ func (m *removedTests) possible(surface, key string) bool {
 	return m != nil && (m.hidden[surface] || m.keys[surface+"\x00"+key])
 }
 
-// Only a new path without an exact origin needs to consider these candidates.
+// At a new path an unmatched test may have another origin even if
+// the file has an exact match.
 func removedDeclarations(old, current *snapshot, left, right map[fileKey]string, failed map[string]error) (*removedTests, error) {
 	out := &removedTests{keys: map[string]bool{}, hidden: map[string]bool{}, content: map[string]bool{}}
 	// A nonregular source is tracked but has no digest. A readable

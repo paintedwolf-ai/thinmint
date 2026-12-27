@@ -380,7 +380,7 @@ func (c call) mayBeReplaced(made []*graph.Operation) {
 			continue
 		}
 		for _, op := range made {
-			if op.Span == c.span(c.at) {
+			if op.Span == spanOf(c.at) {
 				d.made.Replacement.Possible = append(d.made.Replacement.Possible, op)
 			}
 		}

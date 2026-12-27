@@ -24,6 +24,4 @@ A change rule can compare the earlier and later versions of a declaration throug
 
 If every category must be either red or blue, always returning red passes. Checking the expected category for each item can rule that out. For a text result checked only as a substring of a fixed text literal, returning the entire literal passes. A fixed collection obtained before the loop yields a symbolic member under a stable, nonempty collection assumption. Exact size-one checks yield a common shape without assuming an element type. An unrelated projection or unsupported use can prevent a proof.
 
-The default replay scope is `loop`. With a resolved production definition, direct equality checks that require different literal results are cited as counterevidence. A `resolved-calls` claim requires another declaration and the same accepted answer for every modeled direct call to that definition in the selected tests. Unsupported combinations, incomplete tests and more than 256 calls prevent this broader claim. Skipped tests and indirect calls are outside it. Equal names alone never link declarations.
-
-Membership and cardinality can be intentional invariants. Review whether the mapping itself needs protection before changing a test.
+The replay scope is the loop. Other tests may already check the mapping, and membership or cardinality may be the intended invariant here. Review whether the loop should also check which result belongs to each input.

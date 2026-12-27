@@ -117,7 +117,10 @@ so a reader can skip directly to the next sibling. A node has a kind, a span,
 attributes and parts. A part holds one node or an ordered list. `syntax.Node` is a small
 handle into the array, so a tree has no pointers for each node, can be shared
 between goroutines and stays valid after the parser closes. The tree is
-immutable.
+immutable. During sizing, the parser chooses 16-bit indices and coordinates
+only when all spans, node and attribute counts, and the summed attribute text
+bytes fit. Other files and trees built by hand use 32-bit fields. Neither
+representation derives a location from the surrounding nodes.
 
 Every node keeps the span of the source it came from. A node the mapping
 creates, such as the member access inside a selector, has the span of the text

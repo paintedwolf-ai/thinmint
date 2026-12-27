@@ -22,7 +22,7 @@ func (r *reading) handleType(s checks.Step, handle *graph.Value, operands []*gra
 		return false
 	}
 	token, n := operands[0], s.Operands[0].Node
-	if token == nil || token.Kind != "type" || token.Unknown || token.Mutated || token.Killed || !n.Valid() || n.Kind() != syntax.Name || token.Span != r.span(n) {
+	if token == nil || token.Kind != "type" || token.Unknown || token.Mutated || token.Killed || !n.Valid() || n.Kind() != syntax.Name || token.Span != spanOf(n) {
 		return false
 	}
 	id := r.Identity(n)
@@ -102,7 +102,7 @@ func (c call) eager(fn *closure, s *summary) *graph.Value {
 	var pending *graph.Unknown
 	if c.live() && (rejected != nil || len(c.test.Checks) != before) {
 		pending = &graph.Unknown{
-			Reason: "an asynchronous failure whose result may go unobserved", Site: c.span(c.at),
+			Reason: "an asynchronous failure whose result may go unobserved", Site: spanOf(c.at),
 			Extent: graph.CallExtent, Reach: []*graph.Value{v}, MayExit: true,
 		}
 		c.rejections = append(c.rejections, pending)
