@@ -238,3 +238,45 @@ func TestExpectedRuntimeExit(t *testing.T) {
 		}
 	}
 }
+
+func TestProcessFailure(t *testing.T) {
+	read := func(pkg, body string) *graph.Test {
+		t.Helper()
+		return lowerFiles(t, map[string]string{"case_test.go": `package sample
+import ("testing"; "` + pkg + `")
+func TestCase(t *testing.T) {
+` + body + `
+if testing.Short() { t.Fatal("short") }
+}`}, "case_test.go")
+	}
+	for _, tc := range []struct{ pkg, call string }{
+		{"os", "os.Exit(1)"},
+		{"os", "os.Exit(0x2a)"},
+		{"log", `log.Fatal("stop")`},
+	} {
+		t.Run(tc.call, func(t *testing.T) {
+			g := read(tc.pkg, tc.call)
+			if len(g.Paths) != 1 || g.Paths[0].IsSuccessful() || !g.Paths[0].HasExit("fail") {
+				t.Fatal("the process failure must end the only path unsuccessfully")
+			}
+			if len(g.Checks) != 1 {
+				t.Fatalf("got %d checks", len(g.Checks))
+			}
+			if early, known := g.AllPathsExitBefore(g.Checks[0]); !early || !known {
+				t.Errorf("exit before the check: %v, known %v", early, known)
+			}
+			withHandler := read(tc.pkg, "defer func(){recover()}()\n"+tc.call)
+			if slices.ContainsFunc(withHandler.Paths, caughtPanic) {
+				t.Error("the process ended before a deferred recovery could run")
+			}
+		})
+	}
+	zero := read("os", "defer func(){recover()}()\nos.Exit(0)")
+	if !slices.ContainsFunc(zero.Paths, caughtPanic) {
+		t.Error("go test makes a zero exit status recoverable")
+	}
+	open := read("os", "os.Exit(len(os.Args))")
+	if !slices.ContainsFunc(open.Paths, func(p *graph.Path) bool { return p.Unknown }) || slices.ContainsFunc(open.Paths, (*graph.Path).IsSuccessful) {
+		t.Error("uncertain unwinding must not prove a successful path")
+	}
+}

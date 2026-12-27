@@ -1,10 +1,15 @@
-# https://pkg.go.dev/os#Exit. No deferred call runs, and go test fails for every code.
+# https://pkg.go.dev/os#Exit and https://go.dev/src/os/proc.go (panic on zero under go test).
 framework: go-os
 surfaces: [go]
 bind:
 - import: os
 names:
-  Exit: {effect: failure, operands: [{arguments: 0}], failure: end_process}
+  Exit:
+    effect: failure
+    operands: [{arguments: 0}]
+    failure: end_process
+    options:
+    - {at: {argument: 0}, is: [0], then: {failure: throw, runtime_failure: true}}
   # https://pkg.go.dev/os#Getenv
   Getenv: {effect: ambient, operands: [{arguments: 0}]}
   # https://pkg.go.dev/os#pkg-variables. The first is the name of the program, and any number can follow it.
