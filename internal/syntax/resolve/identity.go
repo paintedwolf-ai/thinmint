@@ -57,8 +57,14 @@ const (
 	flagCertain                            // the file has the name whatever part of its code ran
 	flagSilent                             // neither the file nor a file whose names it takes writes the name
 	flagGetters                            // alternatives are all known descriptors
+	flagLoaded                             // the value returned by a module loader
 	flagTypeOnly                           // a name passed through a type-only import or export
 )
+
+// LoadedValue distinguishes the value returned by a loader from a namespace.
+func (id Identity) LoadedValue() bool {
+	return id.Outcome == External && len(id.Members) == 0 && id.flags&flagLoaded != 0
+}
 
 // OnlyGetters reports whether a disputed name can only refer to descriptors
 // listed by the language.
