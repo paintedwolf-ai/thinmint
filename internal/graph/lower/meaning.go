@@ -114,7 +114,7 @@ func (r *reading) passed(n syntax.Node, s checks.Step) *graph.Value {
 
 func (w *knowledge) listBound(subject *graph.Value, operands []*graph.Value) bool {
 	of := graph.SizeOf(subject)
-	return of != nil && knownList(of) && len(operands) == 1 && operands[0].DefaultNumber && w.comparable(subject, operands[0])
+	return listValue(of) != nil && len(operands) == 1 && operands[0].DefaultNumber && w.comparable(subject, operands[0])
 }
 
 // states writes the meaning of a step into a check, or its opposite.
@@ -147,7 +147,11 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 	})
 	c.Original, c.Binding = w.writtenAs(s, subject, operands)
 	hasTolerance := slices.ContainsFunc(s.Operands, func(o checks.Operand) bool { return o.Role == frameworks.AsTolerance })
-	if (!plain || hasTolerance) && !tolerant(c, s, subject, operands) {
+	if !hasTolerance && c.Kind == "equal" && c.Variant == "" && len(operands) == 1 &&
+		slices.Equal(s.Compares, []frameworks.Comparison{"deep", "ignores_absent"}) && scalarList(subject) && scalarList(operands[0]) {
+		// These entries constrain contents. Extra absent entries may still pass.
+		c.Kind = string(frameworks.Predicate)
+	} else if (!plain || hasTolerance) && !tolerant(c, s, subject, operands) {
 		c.Kind = "condition"
 	}
 	if (c.Kind == "equal" || c.Kind == "not_equal") && w.differentNumericTypes(s, subject, operands) {
