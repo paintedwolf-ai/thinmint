@@ -42,8 +42,6 @@ func (f *file) ignored() bool {
 func (f *file) prune() {
 	b := builds(f.rules.BuildNames)
 	for _, s := range f.scopes {
-		for name, ds := range s.names {
-			s.names[name] = slices.DeleteFunc(ds, func(d *decl) bool { return b.never(d.from) })
-		}
+		s.remove(func(d *decl) bool { return b.never(d.from) })
 	}
 }

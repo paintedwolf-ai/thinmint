@@ -184,16 +184,18 @@ func (q *naming) declarations(b Binding) []*decl {
 	declares := func(d *decl) bool { return d.home == b.Scope || d.from == b.Scope }
 	for home := b.Scope; home.Valid(); home = home.Parent() {
 		s := f.scopes[home]
-		if s == nil || !slices.ContainsFunc(s.names[b.Name], declares) {
+		if s == nil {
 			continue
 		}
 		var ds []*decl
-		for _, d := range s.names[b.Name] {
+		for _, d := range s.named(b.Name) {
 			if declares(d) {
 				ds = append(ds, d)
 			}
 		}
-		return q.writes(f, ds)
+		if len(ds) > 0 {
+			return q.writes(f, ds)
+		}
 	}
 	return nil
 }

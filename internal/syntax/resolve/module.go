@@ -87,7 +87,7 @@ func (p *Program) indexMacros(all []*file) {
 		group := []*file{first}
 		for i := 0; i < len(group); i++ {
 			f := group[i]
-			for name, ds := range f.scopeOf(f.root).names {
+			for name, ds := range f.scopeOf(f.root).groups {
 				if slices.ContainsFunc(ds, func(d *decl) bool { return d.macro }) {
 					names[name] = true
 				}
@@ -359,7 +359,7 @@ func (q *importing) inModule(n syntax.Node, name string, r role, at syntax.Node)
 func (q *importing) moduleHas(f *file, n syntax.Node, name string, r role, at syntax.Node) Identity {
 	own := f.scopeOf(n)
 	var ds []*decl
-	for _, d := range own.names[name] {
+	for _, d := range own.named(name) {
 		if f.holds(d, r) && d.from != at {
 			ds = append(ds, d)
 		}
@@ -406,7 +406,7 @@ func (p *Program) hides(module syntax.Node, name string, from syntax.Node) bool 
 	if f.rules.ImportPath.By != language.Module || module.Kind() != syntax.Module && module.Attr(syntax.AttrForm) != "namespace" {
 		return false
 	}
-	ds := f.scopeOf(module).names[name]
+	ds := f.scopeOf(module).named(name)
 	if len(ds) == 0 || !all(ds, func(d *decl) bool {
 		switch d.kind {
 		case imported:

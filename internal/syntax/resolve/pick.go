@@ -162,7 +162,7 @@ func (q *naming) declared(f *file, d *decl) Identity {
 func (f *file) sameVariable(d *decl) []*decl {
 	var out []*decl
 	if s := f.scopes[d.home]; s != nil {
-		for _, other := range s.names[d.name] {
+		for _, other := range s.named(d.name) {
 			if other.holdsValue() {
 				out = append(out, other)
 			}

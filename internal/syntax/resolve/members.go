@@ -258,7 +258,7 @@ func (q *importing) foundIn(f *file, name string, r role) Identity {
 func (q *importing) lookedUp(f *file, name string, r role) (id Identity, silent bool) {
 	var wilds, ds []*decl
 	if own := f.scopes[f.root]; own != nil {
-		for _, d := range own.names[name] {
+		for _, d := range own.named(name) {
 			if f.holds(d, r) {
 				ds = append(ds, d)
 			}

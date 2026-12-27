@@ -193,7 +193,7 @@ func (w walker) owner(name string, at place) syntax.Node {
 		if s.moved[name] != "" {
 			return own
 		}
-		if len(s.names[name]) > 0 {
+		if len(s.named(name)) > 0 {
 			return own
 		}
 	}
@@ -207,8 +207,10 @@ func (w walker) owner(name string, at place) syntax.Node {
 // declaration of one of the first kinds.
 func (w walker) declaring(name string, n, otherwise syntax.Node, last declKind) syntax.Node {
 	for ; n.Valid(); n = n.Parent() {
-		if s := w.scopes[n]; s != nil && len(s.names[name]) > 0 && s.names[name][0].kind <= last {
-			return n
+		if s := w.scopes[n]; s != nil {
+			if ds := s.named(name); len(ds) > 0 && ds[0].kind <= last {
+				return n
+			}
 		}
 		if n.Kind() == syntax.Class || n.Kind() == syntax.Function && w.rules.ScopeNested == language.None {
 			break
