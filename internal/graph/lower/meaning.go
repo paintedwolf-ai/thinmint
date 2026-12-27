@@ -161,21 +161,24 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 		}
 		c.Kind = "constant"
 	}
-	if c.Kind == "identity" && !negated && w.sameScalars(s, subject, operands) {
-		c.Variant = "always_true"
+	if c.Kind == "identity" && !negated {
+		if modeled, same := w.sameValue(s, subject, operands); same {
+			c.Variant = "always_true"
+		} else if modeled {
+			c.Variant = "same_value"
+		}
 	}
 	excludesNull(c)
 }
 
-// SameValue agrees with equality on these direct scalar literals. Compare
-// the decoded type as well as the value. Unary signs and names (including
-// NaN) are not literals.
-func (w *knowledge) sameScalars(s checks.Step, subject *graph.Value, operands []*graph.Value) bool {
+// sameValue distinguishes the comparison from a proof of its result.
+// Only direct, fully decoded scalar literals can certify agreement here.
+func (w *knowledge) sameValue(s checks.Step, subject *graph.Value, operands []*graph.Value) (modeled, same bool) {
 	if !slices.Contains(s.Compares, "same_value") || len(s.Unknown) != 0 || len(s.Gaps) != 0 || s.Subject.View != "" || len(operands) != 1 {
-		return false
+		return false, false
 	}
 	if len(s.Operands) != 1 || s.Operands[0].Role != frameworks.AsExpected || s.Operands[0].Matcher != nil {
-		return false
+		return false, false
 	}
 	scalar := func(n syntax.Node, v *graph.Value) bool {
 		a := w.about[v]
@@ -184,7 +187,7 @@ func (w *knowledge) sameScalars(s checks.Step, subject *graph.Value, operands []
 		}
 		return a.literal.Form == "bool" || a.literal.Form == "number" || a.literal.Form == "text"
 	}
-	return scalar(s.Subject.Node, subject) && scalar(s.Operands[0].Node, operands[0]) && *w.about[subject].literal == *w.about[operands[0]].literal
+	return true, scalar(s.Subject.Node, subject) && scalar(s.Operands[0].Node, operands[0]) && *w.about[subject].literal == *w.about[operands[0]].literal
 }
 
 func requiresSameType(s checks.Step) bool {

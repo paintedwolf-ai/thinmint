@@ -381,7 +381,8 @@
                 {
                   "enum": [
                     "always_true",
-                    "negated"
+                    "negated",
+                    "same_value"
                   ]
                 }
               ],

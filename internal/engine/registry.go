@@ -28,7 +28,7 @@ func Registry() query.Registry {
 			"ExitKind":         {"return", "throw", "fail", "skip", "break", "continue"},
 			"UnknownExtent":    {"call", "variable", "construct", "declaration"},
 			"OperatorKind":     {"equal", "not_equal", "identity", "present", "variant", "prefix", "suffix", "gt", "ge", "lt", "le", "truthy", "falsy", "contains", "excludes", "pattern", "interaction", "throws", "constant", "inert"},
-			"CheckVariant":     {"always_true", "negated"},
+			"CheckVariant":     {"always_true", "negated", "same_value"},
 			"QuantifierKind":   {"all", "any"},
 		},
 		Fields: map[string]map[string]string{
@@ -205,7 +205,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	// What a check compares
 	doc("check_kind", qCheck, "Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect).", "check is an unmodeled condition")
 	doc("check_operator", qCheck, "Check uses the named fine-grained operator (equal, not_equal, identity, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert).", "check is an unmodeled condition and the requested operator is not inert")
-	doc("check_variant", qCheck, "Check carries the named static variant (always_true, negated).", "never")
+	doc("check_variant", qCheck, "Check carries the named variant (always_true, negated, same_value). SameValue identifies the comparison without proving its outcome.", "never")
 	doc("single_operand", qCheck, "Check has exactly one modeled operand.", "the operand list is incomplete")
 	doc("binary_operands", qCheck, "Check has exactly two modeled operands.", "the operand list is incomplete")
 	doc("has_controls", qCheck, "Check is guarded by one or more control conditions.", "never")
@@ -241,7 +241,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("null_literal", qValue, "Value is a null/nil/None/undefined literal.", "the value is marked unknown")
 	doc("size", qValue, "Value is the length or size projection of a collection or string.", "size projection receiver or standard binding cannot be established")
 	doc("true_literal", qValue, "Value is the boolean literal true.", "the value is marked unknown")
-	doc("returned_expression", qValue, "Value matches the expression returned by the operation's summarized body.", "operation summary is unavailable")
+	doc("returned_expression", qValue, "Value matches the expression returned by the operation's summarized body.", "the summary or scalar expression is incomplete, unmodeled or mixes incompatible numeric categories in arithmetic")
 	doc("direct_observation", qValue, "Constraint observation inspects the operation's result directly rather than a derived field.", "never")
 	doc("weak_part", qValue, "Constraint observation says only presence, type or size of a part of the operation's result.", "never")
 
