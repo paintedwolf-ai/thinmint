@@ -184,3 +184,40 @@ def test_false():
 		}
 	}
 }
+
+func TestConstantWitnessRequiresPassingCheck(t *testing.T) {
+	const (
+		object   = "{fact: [truthy_object, c.subject]}"
+		constant = "{fact: [check_operator, c, constant]}"
+		empty    = "{fact: [empty_value, c.expected]}"
+	)
+	for _, tc := range []struct{ where, operand, cause string }{
+		{object, "callback", "always_truthy"},
+		{object, "callback is callback", ""},
+		{constant, "True", "boolean_literal"},
+		{constant, "False", ""},
+		{constant, "not False", "boolean_literal"},
+		{constant, "not True", ""},
+		{empty, "str(data).startswith('')", "empty_affix"},
+		{empty, "'' in [data]", ""},
+	} {
+		t.Run(tc.operand, func(t *testing.T) {
+			src := fmt.Sprintf(operandPolicy, tc.where)
+			p, err := query.Compile([]query.Source{{Name: "probe.yaml", Data: []byte(src)}}, Registry())
+			if err != nil {
+				t.Fatal(err)
+			}
+			a, d := traceTest(t, "test_api.py", "def test_check(data):\n    def callback(): return False\n    assert "+tc.operand+"\n")
+			r := &Report{Run: Run{Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}}}
+			g := &Group{Declaration: d.Span, Test: d.Name}
+			r.collect(g, a, p.Eval("test", fields{"test": a.wrap(d)}, a.fact))
+			if len(g.Findings) != 1 {
+				t.Fatalf("expected one selected check, got %+v", g.Findings)
+			}
+			f := g.Findings[0]
+			if f.Witness == nil || f.Witness.Cause != tc.cause || tc.cause == "" && f.Witness.Value != f.Evidence {
+				t.Errorf("evidence %q, cause %q, got %+v", f.Evidence, tc.cause, f.Witness)
+			}
+		})
+	}
+}
