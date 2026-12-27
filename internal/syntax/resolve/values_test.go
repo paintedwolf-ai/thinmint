@@ -546,3 +546,36 @@ function fetch() {
 		expectConstants(t, p, name, []want{{"//1", "holes", "[undefined present]"}, {"//2", "missing", "undefined"}})
 	}
 }
+
+func TestSequenceSlotHandoffs(t *testing.T) {
+	for _, tc := range []struct {
+		expr, slot string
+		shared     int
+	}{
+		{"Rows{2:{3},0:{1},{2}}", "1", 1},
+		{"Rows{2:{3},0:{1},{2}}", "2", 2},
+		{"Rows{2:{3},0:{1}}", "0", 1},
+		{"map[int][]int{2:{3},0:{1}}", "2", 0},
+	} {
+		p := project(t, rows{}, map[string]string{
+			"go.mod": "module example.com/shop\n",
+			"a.go": `package shop
+type Rows [3][]int
+func run() {
+	rows := ` + tc.expr + `
+	take(rows[` + tc.slot + `])
+	use(rows) //after
+}`,
+		})
+		c, ok := p.Constant(at(t, p, "a.go", "//after", "rows"))
+		if !ok || len(c.Items) <= tc.shared {
+			t.Errorf("%s: lost the slots", tc.expr)
+			continue
+		}
+		for i, item := range c.Items {
+			if (len(item.Shared) == 1) != (i == tc.shared) {
+				t.Errorf("%s[%s]: item %d shared with %v", tc.expr, tc.slot, i, item.Shared)
+			}
+		}
+	}
+}

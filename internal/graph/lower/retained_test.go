@@ -371,3 +371,25 @@ func TestImplicitIndexBounds(t *testing.T) {
 		t.Errorf("placement after explicit indices: %+v", parts)
 	}
 }
+
+func TestFreshSequenceLength(t *testing.T) {
+	const rest = `type Pair [2]int
+type Alias = Pair
+type Items []int
+type Table map[int]int`
+	for _, tc := range []struct{ expr, want string }{
+		{"[2]int{}", always},
+		{"Pair{1}", always},
+		{"Alias{1:7}", always},
+		{"[0x2]int{}", always},
+		{"Items{5, 6}", always},
+		{"Items{5}", never},
+		{"Items{2:7}", maybe},
+		{"Table{2:7}", maybe},
+		{"external.Items{5, 6}", maybe},
+	} {
+		if got := returned(testOf(t, "go", "xs := "+tc.expr+"\nif len(xs)==2 {return}", rest)); got != tc.want {
+			t.Errorf("%s: returns %s, want %s", tc.expr, got, tc.want)
+		}
+	}
+}

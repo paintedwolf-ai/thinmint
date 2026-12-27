@@ -49,11 +49,14 @@ func (q evaluation) constant(n syntax.Node, busy map[syntax.Node]bool) (Constant
 
 func (q evaluation) constantItems(n syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
 	out := Constant{At: n, Items: []Constant{}}
-	for _, e := range n.All(syntax.PartEntries) {
+	entries, sequence, complete := IterationEntries(n, n.All(syntax.PartEntries), q.identity, func(k syntax.Node) (Constant, bool) {
+		return q.constant(k, busy)
+	})
+	for _, e := range entries {
 		if e.Kind() != syntax.Entry || e.Attr(syntax.AttrSpread) != "" {
 			return Constant{}, false
 		}
-		if key := e.One(syntax.PartKey); key.Valid() {
+		if key := e.One(syntax.PartKey); key.Valid() && !(sequence && complete) {
 			var c Constant
 			ok := true
 			field, known := FieldKey(e, q.identity)

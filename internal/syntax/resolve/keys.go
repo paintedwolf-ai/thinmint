@@ -133,3 +133,72 @@ func ArrayBound(t syntax.Node, constant func(syntax.Node) (Constant, bool)) (len
 	}
 	return -1, true
 }
+
+// sequenceShape reports whether the entries belong to a typed sequence
+// and whether their count agrees with any fixed bound.
+func sequenceShape(n syntax.Node, count int, identity func(syntax.Node) Identity, constant func(syntax.Node) (Constant, bool)) (sequence, fits bool) {
+	if !n.Valid() || n.Kind() != syntax.Collection {
+		return false, true
+	}
+	if form := n.Attr(syntax.AttrForm); form != "" && (form != "list" || !n.One(syntax.PartType).Valid()) {
+		return false, true
+	}
+	t, _ := CollectionShape(n, identity)
+	if !t.Valid() {
+		return false, false
+	}
+	switch t.Attr(syntax.AttrForm) {
+	case "array":
+		length, written := ArrayBound(t, constant)
+		return true, !written || length == count
+	case "list":
+		return true, true
+	case "map", "record":
+		return false, true
+	}
+	return false, false
+}
+
+// IterationEntries puts a typed sequence in index order only when every
+// slot is written once. Never allocate from an index or declared length.
+func IterationEntries(n syntax.Node, entries []syntax.Node, identity func(syntax.Node) Identity, constant func(syntax.Node) (Constant, bool)) (ordered []syntax.Node, sequence, complete bool) {
+	sequence, complete = sequenceShape(n, len(entries), identity, constant)
+	if !sequence || !complete {
+		return entries, sequence, complete
+	}
+	var at Position
+	for i, entry := range entries {
+		if key := entry.One(syntax.PartKey); key.Valid() {
+			c, ok := constant(key)
+			if !ok {
+				return entries, true, false
+			}
+			at = IndexPosition(&c.Literal)
+		}
+		if at < 0 || int(at) >= len(entries) {
+			return entries, true, false
+		}
+		if ordered == nil && int(at) != i {
+			ordered = make([]syntax.Node, len(entries))
+			copy(ordered, entries[:i])
+		}
+		if ordered != nil {
+			if ordered[at].Valid() {
+				return entries, true, false
+			}
+			ordered[at] = entry
+		}
+		at = at.Next()
+	}
+	if ordered == nil {
+		ordered = entries
+	}
+	return ordered, true, true
+}
+
+// CompleteItems excludes implicit slots. Only dense sequences have their
+// keys consumed when the constant is built.
+func (c Constant) CompleteItems(identity func(syntax.Node) Identity, constant func(syntax.Node) (Constant, bool)) bool {
+	sequence, fits := sequenceShape(c.At, len(c.Items), identity, constant)
+	return fits && (!sequence || len(c.Keys) == 0)
+}

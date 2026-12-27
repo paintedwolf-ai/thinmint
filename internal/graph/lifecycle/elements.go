@@ -17,6 +17,10 @@ func (e *reader) elements(n syntax.Node) ([]syntax.Node, bool) {
 		if len(entries) == 0 || len(entries) > maxRows {
 			return nil, false
 		}
+		entries, _, complete := resolve.IterationEntries(n, entries, e.entryIdentity, e.Constant)
+		if !complete {
+			return nil, false
+		}
 		items := make([]syntax.Node, len(entries))
 		for i, x := range entries {
 			if x.Kind() != syntax.Entry || x.Attr(syntax.AttrSpread) != "" {
@@ -24,7 +28,7 @@ func (e *reader) elements(n syntax.Node) ([]syntax.Node, bool) {
 			}
 			items[i] = x.One(syntax.PartValue)
 		}
-		return e.ordered(n, items)
+		return items, true
 	case syntax.Call:
 		return e.packed(n, "value")
 	}
@@ -34,66 +38,20 @@ func (e *reader) elements(n syntax.Node) ([]syntax.Node, bool) {
 		return e.variable(n)
 	case c.Literal.Form != "":
 		return []syntax.Node{n}, true // one value where a list may stand
-	case slices.ContainsFunc(c.Shared, e.mayChange) || len(c.Items) == 0 || len(c.Items) > maxRows:
+	case slices.ContainsFunc(c.Shared, e.mayChange) || len(c.Items) == 0 || len(c.Items) > maxRows || !c.CompleteItems(e.entryIdentity, e.Constant):
 		return nil, false
 	}
 	var out []syntax.Node
 	for _, item := range c.Items {
 		out = append(out, item.At)
 	}
-	return e.ordered(c.At, out)
+	return out, true
 }
 
-// ordered lists typed sequences in iteration order. A missing slot would
-// supply an implicit value for which there is no row in the source.
-func (e *reader) ordered(n syntax.Node, items []syntax.Node) ([]syntax.Node, bool) {
-	if !n.Valid() || n.Kind() != syntax.Collection {
-		return items, true
-	}
-	form := n.Attr(syntax.AttrForm)
-	if form != "" && (form != "list" || !n.One(syntax.PartType).Valid()) {
-		return items, true
-	}
-	t, _ := resolve.CollectionShape(n, func(at syntax.Node) resolve.Identity {
-		id := e.Identity(at)
-		e.relied = append(e.relied, id.Assumed...)
-		return id
-	})
-	if !t.Valid() {
-		return nil, false
-	}
-	switch t.Attr(syntax.AttrForm) {
-	case "array":
-		if length, written := resolve.ArrayBound(t, e.Constant); written && length != len(items) {
-			return nil, false
-		}
-	case "list":
-	case "map", "record":
-		return items, true
-	default:
-		return nil, false
-	}
-	entries := n.All(syntax.PartEntries)
-	if len(entries) != len(items) {
-		return nil, false
-	}
-	ordered := make([]syntax.Node, len(items))
-	var at resolve.Position
-	for i, entry := range entries {
-		if key := entry.One(syntax.PartKey); key.Valid() {
-			c, ok := e.Constant(key)
-			if !ok {
-				return nil, false
-			}
-			at = resolve.IndexPosition(&c.Literal)
-		}
-		if at < 0 || int(at) >= len(items) || ordered[at].Valid() || !items[i].Valid() {
-			return nil, false
-		}
-		ordered[at] = items[i]
-		at = at.Next()
-	}
-	return ordered, true
+func (e *reader) entryIdentity(at syntax.Node) resolve.Identity {
+	id := e.Identity(at)
+	e.relied = append(e.relied, id.Assumed...)
+	return id
 }
 
 // mayChange reports whether a call may change the list that it is given. One that
