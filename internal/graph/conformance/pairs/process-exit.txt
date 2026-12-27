@@ -77,7 +77,7 @@ def test_a():
 import process from 'node:process';
 import { compute } from './prod';
 test('a', async () => {
-  if (compute(1) !== 2) {
+  if (compute(2) !== 2) {
     process.exit(1);
   }
 });
@@ -89,7 +89,7 @@ export function compute(x) {
 import { compute } from './prod';
 const process = { exit(code) { return code; } };
 test('a', async () => {
-  if (compute(1) !== 2) {
+  if (compute(2) !== 2) {
     process.exit(1);
   }
 });
@@ -101,7 +101,7 @@ export function compute(x) {
 import { compute } from './prod';
 import process from 'vendorlib';
 test('a', async () => {
-  if (compute(1) !== 2) {
+  if (compute(2) !== 2) {
     process.exit(1);
   }
 });
