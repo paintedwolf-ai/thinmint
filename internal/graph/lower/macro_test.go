@@ -100,3 +100,47 @@ fn sample() {
 		}
 	}
 }
+
+func TestExpansionGlobalStorage(t *testing.T) {
+	g := branchTest(t, "rs", "tests/case.rs", `const LIMIT: i32 = 8;
+static mut COUNT: i32 = 0;
+#[test]
+fn sample() {
+    unsafe {
+        COUNT = 1;
+        assert_eq!(LIMIT, 8);
+        foreign!();
+        assert_eq!(LIMIT, 8);
+        assert_eq!(COUNT, 1);
+        COUNT = 2;
+        assert_eq!(COUNT, 2);
+    }
+}`)
+	if len(g.Checks) != 4 {
+		t.Fatalf("checks %d, reasons %v", len(g.Checks), g.Reasons)
+	}
+	for i, c := range g.Checks {
+		if len(c.Operands) == 0 || c.Operands[0].Unknown != (i == 2) {
+			t.Errorf("check on line %d lost the distinction between constants and mutable storage", c.Line)
+		}
+	}
+}
+
+func TestExpansionReachesAliasedStorage(t *testing.T) {
+	g := branchTest(t, "rs", "tests/case.rs", `#[test]
+fn sample() {
+    let mut value = 1;
+    let alias = &mut value;
+    assert_eq!(*alias, 1);
+    foreign!(alias);
+    assert_eq!(value, 1);
+}`)
+	if len(g.Checks) != 2 {
+		t.Fatalf("checks %d, reasons %v", len(g.Checks), g.Reasons)
+	}
+	for i, c := range g.Checks {
+		if len(c.Operands) == 0 || c.Operands[0].Unknown != (i == 1) {
+			t.Errorf("check on line %d lost the effect of an escape", c.Line)
+		}
+	}
+}

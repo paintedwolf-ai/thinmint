@@ -69,16 +69,10 @@ func (w *state) captureRoots() []*graph.Value {
 }
 
 func (w *state) loseCaptured(v *graph.Value) {
-	for f := w.frame; f != nil; f = f.up {
+	// reachable already loses mutable globals and the objects they hold.
+	// An expansion can also write locals without passing them by address.
+	for f := w.frame; f != nil && f != w.globals; f = f.up {
 		slots := w.byFrame[f]
-		if f == w.globals {
-			for _, s := range slots {
-				if w.now.env.get(s) != nil {
-					spread{w}.lose(s, v)
-				}
-			}
-			continue
-		}
 		if len(slots) == 0 {
 			continue
 		}
