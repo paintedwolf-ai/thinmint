@@ -22,8 +22,11 @@ type RowKind uint8
 const (
 	SingleTest RowKind = iota
 	IndexedRow
+	LiteralRow // one local collection literal supplies the entire row
 	UnidentifiedRows
 )
+
+func (k RowKind) Indexed() bool { return k == IndexedRow || k == LiteralRow }
 
 type Test struct {
 	DeclarationHash [32]byte

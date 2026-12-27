@@ -371,10 +371,10 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests []*graph.T
 		}
 		key := scopedKey(t, t.Name)
 		counts[key]++
+		if current.selected[t.Path] && reason == "ambiguous" {
+			r.Run.warnOnce(warned, fmt.Sprintf("%s:%d: no unique comparable base", t.Path, t.Line))
+		}
 		if !current.selected[t.Path] || old != nil && (reason == "" || o.Direct && reason != "added" && reason != "modified") {
-			if current.selected[t.Path] && reason == "ambiguous" {
-				r.unpaired(t)
-			}
 			continue
 		}
 
@@ -412,10 +412,6 @@ func (r *Report) count(t *graph.Test) {
 		r.Run.Unrecognized++
 	}
 	r.Run.Checks += t.CheckCount()
-}
-
-func (r *Report) unpaired(t *graph.Test) {
-	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: no unique comparable base", t.Path, t.Line))
 }
 
 func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, selected []selectedTest, groups map[*graph.Test]*Group) {
@@ -463,7 +459,6 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 				}
 			} else if old != nil && g.AmbiguousBase {
 				g.Reasons = append(g.Reasons, "unpaired declaration")
-				r.unpaired(t)
 			}
 		}, t)
 	}

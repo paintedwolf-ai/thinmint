@@ -154,6 +154,45 @@ func (e *reader) loopRows(loop syntax.Node) ([]Row, bool) {
 	return out, ok
 }
 
+// LocalLiteral requires a single entry written in the registration file.
+// A map key is part of the entry even when the loop binds only its value.
+func (row *Row) LocalLiteral(decl syntax.Node) bool {
+	n := row.At
+	if len(row.Cells) != 1 || row.Cells[0].Value != n || n.Kind() != syntax.Collection || n.Tree() != decl.Tree() {
+		return false
+	}
+	entry := n.Parent()
+	if entry.Kind() != syntax.Entry || entry.One(syntax.PartValue) != n || entry.Attr(syntax.AttrSpread) != "" {
+		return false
+	}
+	if key := entry.One(syntax.PartKey); key.Valid() && !literalCell(key) {
+		return false
+	}
+	return literalCell(n)
+}
+
+// Inspect syntax only. Names are allowed as field labels of an explicit
+// record, never as references to a value or a computed map key.
+func literalCell(n syntax.Node) bool {
+	if n.Kind() != syntax.Collection {
+		return n.Kind() == syntax.Literal && n.Literal().Complete
+	}
+	record := n.One(syntax.PartType).Attr(syntax.AttrForm) == "record"
+	if !n.One(syntax.PartType).Valid() && n.Parent().Kind() == syntax.Entry {
+		outer := n.Parent().Parent().One(syntax.PartType)
+		record = outer.Attr(syntax.AttrForm) == "list" && outer.One(syntax.PartArguments).Attr(syntax.AttrForm) == "record"
+	}
+	for _, e := range n.All(syntax.PartEntries) {
+		if e.Kind() != syntax.Entry || e.Attr(syntax.AttrSpread) != "" || !literalCell(e.One(syntax.PartValue)) {
+			return false
+		}
+		if key := e.One(syntax.PartKey); key.Valid() && !(record && key.Kind() == syntax.Name) && !literalCell(key) {
+			return false
+		}
+	}
+	return true
+}
+
 // sourceRows reads the rows that one annotation or link supplies.
 func (e *reader) sourceRows(r role, params []syntax.Node) ([]Row, bool) {
 	from := r.row.Rows

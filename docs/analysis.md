@@ -132,8 +132,11 @@ A table can lose rows even when its declaration stays put. Across files,
 thinmint keeps the scoped test name as a possible origin for those rows.
 This can leave a genuine copy ambiguous. Within a paired file, rows match
 by complete scalar inputs, including the numeric category. Row positions
-and formatted calls do not prove a match. Unsettled or composite inputs
-can leave a comparison open.
+and formatted calls do not prove a match. In byte-identical files, a row
+supplied by a single local collection literal can also match at its unique
+source site. Computed values, imported collections and incomplete tables
+can leave a comparison open. Rows at a shared line produce one warning
+there while retaining their separate judgments.
 
 [Parse loss](diagnostics.md) on either side prevents pairing. Simple line shifts and edits confined to siblings usually drop out. Nested tests can share setup, and editing a nested test can change its enclosing declaration. Added or ambiguous tests cannot establish weakening. Deleted tests have no current declaration.
 
