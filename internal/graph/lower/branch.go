@@ -328,7 +328,7 @@ func (w operators) shortCircuit(op syntax.Operator, at syntax.Node, left *graph.
 	defer w.now.turnedBefore()()
 	guard := left
 	if op == syntax.OpCoalesce {
-		guard = w.expression(at, "!=", left, w.null(at))
+		guard = w.expression(at, nonnull, left)
 	}
 	yes, no := w.split(guard)
 	short, long := no, yes
