@@ -141,7 +141,7 @@ func (in *inputs) named(p syntax.Node, r role) Input {
 		// needed through another parameter.
 		if input.Shared && d.row.Through == "parameter" && !d.runsUnasked() && !in.ran[d.decl] {
 			in.ran[d.decl] = true
-			h := d.hook(d.scope)
+			h := d.hook()
 			h.Inputs = takes
 			in.plan.around(planned{d, h})
 		}

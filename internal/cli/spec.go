@@ -9,10 +9,8 @@ import (
 
 // FlagSpec describes one command-line flag.
 type FlagSpec struct {
-	Name    string
-	Kind    string // "string", "int", "bool", "repeatable"
-	Default string
-	Usage   string
+	Name  string
+	Usage string
 }
 
 // CommandSpec describes one top-level thinmint subcommand.
@@ -24,25 +22,25 @@ type CommandSpec struct {
 }
 
 var (
-	rulesFile      = FlagSpec{Name: "rules-file", Kind: "string", Usage: "YAML/JSON bundle path"}
-	frameworksFile = FlagSpec{Name: "frameworks-file", Kind: "string", Usage: "trusted YAML/JSON framework table path"}
-	acknowledged   = FlagSpec{Name: "acknowledged", Kind: "string", Usage: "explicit YAML/JSON acknowledgement file path"}
-	gate           = FlagSpec{Name: "gate", Kind: "bool", Default: "false", Usage: "exit 1 for eligible cannot_fail findings from rules with gate: true (bundled rules are advisory)"}
-	format         = FlagSpec{Name: "format", Kind: "string", Default: "text", Usage: "text, json, sarif or markdown"}
-	entity         = FlagSpec{Name: "entity", Kind: "string", Usage: "filter facts by entity kind"}
-	fact           = FlagSpec{Name: "fact", Kind: "string", Usage: "filter facts by fact name"}
-	diff           = FlagSpec{Name: "diff", Kind: "bool", Default: "false", Usage: "diff facts between two PATH::TEST declarations"}
-	by             = FlagSpec{Name: "by", Kind: "string", Default: "entity", Usage: "reference ordering (entity or question)"}
-	workers        = FlagSpec{Name: "workers", Kind: "int", Default: "0", Usage: "parser workers (1–6, zero for automatic)"}
-	limit          = FlagSpec{Name: "limit", Kind: "int", Default: "0", Usage: "maximum groups (zero for unlimited)"}
-	direct         = FlagSpec{Name: "direct", Kind: "bool", Default: "false", Usage: "only added or edited declarations with --changed"}
-	changed        = FlagSpec{Name: "changed", Kind: "string", Usage: "compare with a Git revision"}
-	severity       = FlagSpec{Name: "severity", Kind: "string", Default: "low", Usage: "minimum priority (low, medium, high)"}
-	rule           = FlagSpec{Name: "rule", Kind: "repeatable", Usage: "include a rule by ID (repeatable)"}
+	rulesFile      = FlagSpec{Name: "rules-file", Usage: "YAML/JSON bundle path"}
+	frameworksFile = FlagSpec{Name: "frameworks-file", Usage: "trusted YAML/JSON framework table path"}
+	acknowledged   = FlagSpec{Name: "acknowledged", Usage: "explicit YAML/JSON acknowledgement file path"}
+	gate           = FlagSpec{Name: "gate", Usage: "exit 1 for eligible cannot_fail findings from rules with gate: true (bundled rules are advisory)"}
+	format         = FlagSpec{Name: "format", Usage: "text, json, sarif or markdown"}
+	entity         = FlagSpec{Name: "entity", Usage: "filter facts by entity kind"}
+	fact           = FlagSpec{Name: "fact", Usage: "filter facts by fact name"}
+	diff           = FlagSpec{Name: "diff", Usage: "diff facts between two PATH::TEST declarations"}
+	by             = FlagSpec{Name: "by", Usage: "reference ordering (entity or question)"}
+	workers        = FlagSpec{Name: "workers", Usage: "parser workers (1–6, zero for automatic)"}
+	limit          = FlagSpec{Name: "limit", Usage: "maximum groups (zero for unlimited)"}
+	direct         = FlagSpec{Name: "direct", Usage: "only added or edited declarations with --changed"}
+	changed        = FlagSpec{Name: "changed", Usage: "compare with a Git revision"}
+	severity       = FlagSpec{Name: "severity", Usage: "minimum priority (low, medium, high)"}
+	rule           = FlagSpec{Name: "rule", Usage: "include a rule by ID (repeatable)"}
 
 	findingFlags = []FlagSpec{rulesFile, frameworksFile, acknowledged, gate, format, workers, limit, direct, changed, severity}
 	scanFlags    = append(findingFlags, rule)
-	textJSON     = FlagSpec{Name: "format", Kind: "string", Default: "text", Usage: "text or json"}
+	textJSON     = FlagSpec{Name: "format", Usage: "text or json"}
 )
 
 // ScanFormats are the output formats supported by scan and explain.
@@ -91,7 +89,7 @@ var Commands = []CommandSpec{
 		Name:     "languages",
 		Synopsis: "thinmint languages [--format text|markdown]",
 		Formats:  LanguageFormats,
-		Flags:    []FlagSpec{frameworksFile, {Name: "format", Kind: "string", Default: "text", Usage: "text or markdown"}},
+		Flags:    []FlagSpec{frameworksFile, {Name: "format", Usage: "text or markdown"}},
 	},
 	{
 		Name:     "version",

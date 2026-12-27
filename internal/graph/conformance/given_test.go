@@ -14,6 +14,9 @@ import (
 // unsaid lists, for a surface, the words of the facts that lowering never says
 // there, each with the reason.
 var unsaid = map[string]map[string]string{
+	"rs": {
+		"OperatorKind identity": "Rust equality uses PartialEq and the bundled macros do not assert pointer identity",
+	},
 	"py": {
 		"OperatorKind variant": "Python has no variants",
 		"RegionKind detached":  "Python starts code beside the test by a call, and no table has a row for one",
@@ -35,6 +38,7 @@ class TestA(unittest.TestCase):
     def test_a(self):
         got = compute()
         self.assertLessEqual(got, 3)
+        self.assertIs(got, self)
         self.assertRegex(str(got), "^1")
 `},
 		{"test_a.py": `def test_a():
@@ -66,6 +70,7 @@ func TestA(t *testing.T) {
 	want := map[string]int{"a": 1}
 	assert.Regexp(t, regexp.MustCompile("^a"), compute())
 	assert.Greater(t, compute(), want["a"])
+	assert.Same(t, &want, &want)
 	assert.True(t, true)
 	assert.True(t, compute() == 1 || true)
 	assert.Panics(t, func() { compute() })

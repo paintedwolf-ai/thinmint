@@ -141,7 +141,8 @@ func Compile(src []Source, reg Registry) (*Plan, error) {
 	if len(src) == 0 || len(src) > lim.MaxModules {
 		return nil, fmt.Errorf("expected 1 to %d modules", lim.MaxModules)
 	}
-	p := &Plan{SourceDigests: map[string]string{}, rules: map[string]*expression{}, predicates: map[string]*expression{}, raw: map[string]any{}}
+	names := make(map[string]bool, len(src))
+	p := &Plan{rules: map[string]*expression{}, predicates: map[string]*expression{}, raw: map[string]any{}}
 	c := compiler{reg: reg, plan: p, signatures: map[string][]string{}, defs: map[string]*syntax{}, hidden: map[universalKey][]universal{}}
 	total := 0
 	src = slices.Clone(src)
@@ -156,10 +157,10 @@ func Compile(src []Source, reg Registry) (*Plan, error) {
 		if total > lim.MaxBundle {
 			return nil, errors.New("bundle exceeds 8 MiB")
 		}
-		if _, exists := p.SourceDigests[f.Name]; exists {
+		if names[f.Name] {
 			return nil, fmt.Errorf("duplicate module name %q", f.Name)
 		}
-		p.SourceDigests[f.Name] = fmt.Sprintf("%x", sha256.Sum256(f.Data))
+		names[f.Name] = true
 		c.attempt("module", func() {
 			root := (&reader{Source: f}).parse()
 			root.keys("schema rules predicates")

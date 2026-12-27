@@ -641,6 +641,7 @@ states a value for every rule. The resolver and the lowering read them through
 | `member.setters` | list of names | Which functions set the member of an object whose name they are given? |
 | `member.names` | lists of names for module, scope and object, of reads and of values | What gives all the names of something as a map, through which they can be set? `module` gives those of the file around the call, as `globals()` does, `scope` those of the class or file around it, and `object` those of the object it is given. `reads` lists the members of the map that change nothing, and `values` those that give out what the names hold: a list can then change there, and a number keeps its value. Code in a text, as in `exec("LIMIT = 5")`, is not read: a name that only such code sets keeps the value that the source gives it. |
 | `member.enter` | a member, or none | What does a resource bind? With `__enter__`, what that member returns. Otherwise the resource itself. |
+| `member.list_size` | a member, or none | Which property counts the elements of a built-in list? A matching property on a string or an arbitrary receiver does not establish list size. |
 | `member.private` | a prefix, or none | Which names can only their own class use? Python renames a member that starts with `__` and does not end with it, so a subclass does not reach it. |
 | `member.static` | shared, apart | Does an object also have the static members of its class? `apart`: neither side has those of the other, as in JavaScript. |
 | `member.accessor` | none, declared | Does reading a member without parentheses run code? |
@@ -1111,7 +1112,9 @@ with objects. With `partial`, on a `superset`,
 nested members are compared as `superset` too. A `subset` or `superset` is unknown where
 one side holds an element twice, or may, since only some frameworks count them. With `ignores_absent`, a key that holds the absent value of the language
 counts as missing. With `same_type`, both values must have the same type. With `identical`, elements are matched by
-identity. With `same_size`, on a `superset` or `subset`, lists and sets have the same
+identity. On `identity` alone, `compares: [same_value]` means object identity
+and SameValue for primitives. It distinguishes signed zeros and considers
+NaN equal to itself. Only direct, fully decoded scalar literals are evaluated. With `same_size`, on a `superset` or `subset`, lists and sets have the same
 number of elements on both sides, however many members an object has. `own` is the
 framework's own equality, neither stricter nor looser than the `eq` of the language throughout. Known
 of it is only that identical values are equal, unless they may be NaN, and that two
@@ -1702,11 +1705,16 @@ value. It is unconditional only if that value is a known constant.
 
 A hook has `when`: `before`, `after` or `around`, and `each`: `test` or `scope`.
 Hooks run from the outermost scope inward and from the base class to the derived
-one. After-hooks run in reverse, on every exit. An override replaces the base's
-hook of the same name. In a scope, `order` is `written` or `reversed` when the
-framework documents it, or `first` when the hooks of a row run before the scope's others
-with the same `when` and `each`, wherever they stand. Without it the order is unknown,
-which matters only if the hooks touch the same state. Whether a hook skips the test follows from its body. The
+one. After-hooks unwind scopes on every exit. An override replaces the base's
+hook of the same name. Within a scope, `order: first` puts a row's hooks ahead
+of others with the same `when` and `each`, even if registered later. For example,
+a trusted table loaded with `--frameworks-file` can put a reset hook before
+a setup hook. After-hooks run in reverse registration order unless the row
+specifies `order: written`. Use `order: reversed` for explicit reverse cleanup.
+
+When the runner leaves order unspecified, analysis follows one schedule.
+If independent hooks write the same state, that choice can change whether
+a check appears to run. A hook can also skip the test from its body. The
 body of an `around` hook, and of a provider that also cleans up, is split where it runs
 the test. `runs_at` says where: at its `yield`, as in a fixture of pytest, or where it
 uses its only `parameter`, as in Go's `TestMain`. A provider

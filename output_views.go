@@ -305,29 +305,13 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 	if gateEnabled && len(gated) > 0 {
 		fmt.Fprintln(w, "\n### Gate failures")
 		fmt.Fprintln(w)
-		if len(gatedList) > 0 {
-			for _, f := range gatedList {
-				rec := f.Recommendation
-				if rec == "" {
-					rec = f.Rule.Advice
-				}
-				fmt.Fprintf(w, "- **%s** %s (%s): %s\n  To acknowledge, add %s with a `reason` to your `--acknowledged` file.\n",
-					mdCode(f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", f.Span.Path, f.Span.Line)), mdEscape(f.Rule.Claim), mdEscape(rec), mdCode("id: "+f.ID))
+		for _, f := range gatedList {
+			rec := f.Recommendation
+			if rec == "" {
+				rec = f.Rule.Advice
 			}
-		} else {
-			for _, g := range r.Groups {
-				for _, f := range g.Findings {
-					if !gated[f.ID] {
-						continue
-					}
-					rec := f.Recommendation
-					if rec == "" {
-						rec = f.Rule.Advice
-					}
-					fmt.Fprintf(w, "- **%s** %s %s (%s): %s\n  To acknowledge, add %s with a `reason` to your `--acknowledged` file.\n",
-						mdCode(f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", f.Span.Path, f.Span.Line)), mdCode(g.Test), mdEscape(f.Rule.Claim), mdEscape(rec), mdCode("id: "+f.ID))
-				}
-			}
+			fmt.Fprintf(w, "- **%s** %s (%s): %s\n  To acknowledge, add %s with a `reason` to your `--acknowledged` file.\n",
+				mdCode(f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", f.Span.Path, f.Span.Line)), mdEscape(f.Rule.Claim), mdEscape(rec), mdCode("id: "+f.ID))
 		}
 	}
 

@@ -140,6 +140,7 @@ rules:
   member.names: {}
   member.enter: ""
   member.exit: ""
+  member.list_size: ""
   member.private: ""
   member.accessor: none
   member.promotes: none

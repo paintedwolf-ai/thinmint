@@ -150,14 +150,13 @@ func (c Cut) String() string {
 }
 
 type Plan struct {
-	Rules         []Rule
-	Predicates    []Predicate
-	Digest        string
-	Pack          *Pack // the explicitly selected pack, if any
-	SourceDigests map[string]string
-	rules         map[string]*expression
-	predicates    map[string]*expression
-	raw           map[string]any
+	Rules      []Rule
+	Predicates []Predicate
+	Digest     string
+	Pack       *Pack // the explicitly selected pack, if any
+	rules      map[string]*expression
+	predicates map[string]*expression
+	raw        map[string]any
 }
 
 // expression is the immutable, compiled tree. Every variable in a definition
