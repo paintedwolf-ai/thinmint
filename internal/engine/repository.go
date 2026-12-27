@@ -473,8 +473,7 @@ func baseTreeOIDs(base string, set *frameworks.Set) (oids map[string]string, bad
 // discover resolves the files and finds which of them hold tests. That can depend
 // on every file, so it waits until all are read. A comparison needs both
 // complete inventories even when only a copy is selected.
-func (s *snapshot) discover(limit uint64, compare bool) []string {
-	open := s.index.Open()
+func (s *snapshot) discover(open *index.Revision, limit uint64, compare bool) []string {
 	s.lower = func(path string) ([]*graph.Test, error) { return open.Tests(path, limit) }
 	s.failed = open.Failed
 	for _, path := range open.UnreadSettings() {
@@ -523,8 +522,8 @@ func (s *snapshot) discover(limit uint64, compare bool) []string {
 
 // Only the requested revision needs coverage. Read base graphs lazily when
 // comparing declarations, even if discovery found syntax errors in other files.
-func (s *snapshot) finish(limit uint64, compare bool) error {
-	paths := s.discover(limit, compare)
+func (s *snapshot) finish(open *index.Revision, limit uint64, compare bool) error {
+	paths := s.discover(open, limit, compare)
 	s.unparsed = map[string]string{}
 	for _, path := range paths {
 		if !s.selected[path] || !s.code[path].Tests || s.unread[path] != "" || s.index.Losses(path) == 0 {
