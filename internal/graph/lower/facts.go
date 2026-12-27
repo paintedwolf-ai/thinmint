@@ -45,7 +45,9 @@ func (c call) resultTypes(fn syntax.Node) []string {
 	for i, t := range types {
 		switch t.Attr(syntax.AttrForm) {
 		case "list":
-			out[i] = "slice"
+			if c.rules.ScopeTypes == language.Decl {
+				out[i] = "slice"
+			}
 		case "map":
 			out[i] = "map"
 		case "pointer":
@@ -279,4 +281,51 @@ func (w *state) skipped() verdict {
 		return perhaps
 	}
 	return no
+}
+
+// recordReturn recognizes a variable-length list only when its elements
+// agree with a direct scalar declaration. A literal type may permit just one
+// value even when its underlying primitive admits many.
+func (c call) recordReturn(op *graph.Operation, value *graph.Value) {
+	op.Returned = value
+	if value == nil || value.Kind != collectionKind || value.Name != "list" || len(value.Args) == 0 || len(op.ResultTypes) != 1 {
+		return
+	}
+	types := c.about[op.Results[0]].results
+	if len(types) != 1 || c.rules.ScopeTypes != language.Value {
+		return
+	}
+	t := types[0]
+	if !t.Valid() || t.Kind() != syntax.Type || t.Has(syntax.IsNullable) {
+		return
+	}
+	switch t.Attr(syntax.AttrForm) {
+	case "named":
+		id, ok := outside(c.Lowerer, t)
+		if !ok || len(id.Assumed) != 0 || !slices.Contains(c.rules.ImportImplicit.Modules, id.Module) || !slices.Equal(c.rules.ValueTypes[id.FullName()], []string{"list"}) {
+			return
+		}
+	case "list":
+	default:
+		return
+	}
+	args := t.All(syntax.PartArguments)
+	if len(args) != 1 || args[0].Kind() != syntax.Type || args[0].Attr(syntax.AttrForm) != "named" || args[0].Has(syntax.IsNullable) {
+		return
+	}
+	name := args[0].One(syntax.PartName)
+	if !name.Valid() {
+		return
+	}
+	id := c.Identity(name)
+	kinds := id.DirectKinds(name)
+	if len(id.Assumed) != 0 || len(kinds) != 1 || !slices.Contains([]string{graph.TextType, graph.BoolType, graph.NumberType}, kinds[0]) {
+		return
+	}
+	for _, item := range value.Args {
+		if item == nil || item.Unknown || item.Kind != kinds[0] {
+			return
+		}
+	}
+	op.ResultTypes[0] = "slice"
 }
