@@ -41,7 +41,7 @@ var shapes = parseShapes(map[Kind][2]string{
 	Block:    {"items*", "label=text"},
 	Binding:  {"type values* targets*!", "declares static removes scope=block|function|module|enclosing constant delegated op=operator gives=before|after"},
 	Branch:   {"subject arms*:arm", "breakable binds_after must_match label=text order=written|any decided=run|build"},
-	Arm:      {"patterns*:pattern test body!", "falls"},
+	Arm:      {"build patterns*:pattern test body!", "falls"},
 	Loop:     {"init* over test target body step* otherwise", "form=each|while|until|forever tests=before|after binds=default|key label=text async"},
 	Exit:     {"value cause", "form=return|throw|break|continue label=text leaves=function|lambda"},
 	Try:      {"body! handlers*:handler otherwise finally", ""},
