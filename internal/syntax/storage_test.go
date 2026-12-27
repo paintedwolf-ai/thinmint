@@ -14,12 +14,16 @@ func arrayBytes[T width](a arrays[T]) uintptr {
 	return uintptr(cap(a.nodes))*unsafe.Sizeof(record[T]{}) + uintptr(cap(a.attrs))*unsafe.Sizeof(attr[T]{})
 }
 
+func retainedArrays(tree *Tree) uintptr {
+	return arrayBytes(tree.small) + arrayBytes(tree.large) + uintptr(cap(tree.high))
+}
+
 func TestFinalStorageAcrossFiles(t *testing.T) {
 	t.Parallel()
 	const body = "package p\nvar x = new(1)\n"
-	for _, prefix := range []string{"", "//" + strings.Repeat("λ", 32768) + "\r\n"} {
-		checkStorage(t, []byte(prefix+body), prefix == "")
-	}
+	checkStorage(t, []byte(body), true)
+	checkStorage(t, []byte("//"+strings.Repeat("λ", 32768)+"\r\n"+body), true)
+	checkStorage(t, []byte(strings.Repeat("\n", 65536)+body), false)
 }
 
 func checkStorage(t *testing.T, src []byte, narrow bool) {
@@ -33,7 +37,7 @@ func checkStorage(t *testing.T, src []byte, narrow bool) {
 	if (want.small.nodes != nil) != narrow {
 		t.Fatalf("unexpected width for %d source bytes", len(src))
 	}
-	size := uint64(len(src)) + uint64(len(want.text)) + uint64(arrayBytes(want.small)+arrayBytes(want.large))
+	size := uint64(len(src)) + uint64(len(want.text)) + uint64(retainedArrays(want))
 	for _, limit := range []uint64{2*size - 1, 2 * size} {
 		storage := NewStorage(limit)
 		for i := range 2 {

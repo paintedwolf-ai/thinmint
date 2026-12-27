@@ -22,6 +22,7 @@ type Tree struct {
 	text    string // the attribute values, joined
 	small   arrays[uint16]
 	large   arrays[uint32]
+	high    []byte // optional high four bits of each start and end, one byte per narrow node
 	losses  int
 }
 
@@ -104,7 +105,13 @@ func (r record[T]) span() Span {
 
 func (n Node) Span() Span {
 	if n.tree.small.nodes != nil {
-		return n.tree.small.nodes[n.at].span()
+		s := n.tree.small.nodes[n.at].span()
+		if n.tree.high != nil {
+			b := n.tree.high[n.at]
+			s.Start |= int(b&15) << 16
+			s.End |= int(b>>4) << 16
+		}
+		return s
 	}
 	return n.tree.large.nodes[n.at].span()
 }
