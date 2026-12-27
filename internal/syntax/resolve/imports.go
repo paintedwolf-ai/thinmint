@@ -87,7 +87,7 @@ func (q *importing) targetOfImport(f *file, d *decl) Identity {
 	case "loaded":
 		return q.moduleValue(q.imports(f, imp))
 	case "whole":
-		return q.handed(q.whole(f, imp))
+		return q.whole(f, imp)
 	}
 	if !imp.One(syntax.PartPath).Valid() {
 		return q.local(f, d)
