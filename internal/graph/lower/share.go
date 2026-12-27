@@ -11,11 +11,17 @@ import (
 // among its own. What the others check of a result counts for it. A check that
 // does not run whenever the parent does is an unknown. perhaps holds the tests
 // that do not always start.
-func share(family []*graph.Test, perhaps map[*graph.Test]bool) {
-	if len(family) < 2 {
-		return
+func share(family []*graph.Test, perhaps map[*graph.Test]bool, left *fileSpace) bool {
+	// Each member still holds only the values and operations it made.
+	for _, t := range family {
+		if !left.retain(t) {
+			return false
+		}
 	}
-	s := sharing{madeIn: map[*graph.Value]*graph.Test{}, callIn: map[*graph.Operation]*graph.Test{}, checks: map[*graph.Operation][]*graph.Check{}, open: map[*graph.Operation][]*graph.Unknown{}, checkIn: map[*graph.Check]*graph.Test{}, perhaps: perhaps}
+	if len(family) < 2 {
+		return true
+	}
+	s := sharing{left: left, madeIn: map[*graph.Value]*graph.Test{}, callIn: map[*graph.Operation]*graph.Test{}, checks: map[*graph.Operation][]*graph.Check{}, open: map[*graph.Operation][]*graph.Unknown{}, checkIn: map[*graph.Check]*graph.Test{}, perhaps: perhaps}
 	for _, t := range family {
 		for _, v := range t.Values {
 			s.madeIn[v] = t
@@ -32,14 +38,20 @@ func share(family []*graph.Test, perhaps map[*graph.Test]bool) {
 		known[i] = slices.Clone(t.Unknowns)
 	}
 	for _, t := range family {
-		s.borrow(t)
+		if !s.borrow(t) {
+			return false
+		}
 	}
 	for _, t := range family {
-		s.elsewhere(t, family, known)
+		if !s.elsewhere(t, family, known) {
+			return false
+		}
 	}
+	return true
 }
 
 type sharing struct {
+	left    *fileSpace
 	walk    sourceWalk
 	madeIn  map[*graph.Value]*graph.Test
 	callIn  map[*graph.Operation]*graph.Test
@@ -127,7 +139,7 @@ func (s *sharing) observes(t *graph.Test) {
 }
 
 // borrow adds the calls and values of other tests that this one reads.
-func (s *sharing) borrow(t *graph.Test) {
+func (s *sharing) borrow(t *graph.Test) bool {
 	var from []*graph.Value
 	for _, v := range t.Values {
 		from = append(append(append(from, v.Receiver), v.Deps...), v.Args...)
@@ -149,17 +161,24 @@ func (s *sharing) borrow(t *graph.Test) {
 			calls = append(calls, op)
 		}
 	}
+	if !s.left.links(len(values)) || !s.left.links(len(calls)) {
+		return false
+	}
 	slices.SortStableFunc(calls, func(a, b *graph.Operation) int { return a.Span.Start - b.Span.Start })
 	t.Values = slices.Concat(values, t.Values)
 	t.Operations = slices.Concat(calls, t.Operations)
 	for _, p := range t.Paths {
+		if !s.left.links(len(calls)) {
+			return false
+		}
 		p.Operations = slices.Concat(calls, p.Operations)
 	}
+	return true
 }
 
 // elsewhere adds what the other tests check of the results in this one. An
 // unknown of another test that is wider than its values leaves all of them open.
-func (s *sharing) elsewhere(t *graph.Test, family []*graph.Test, known [][]*graph.Unknown) {
+func (s *sharing) elsewhere(t *graph.Test, family []*graph.Test, known [][]*graph.Unknown) bool {
 	checks, open := map[*graph.Check]bool{}, map[*graph.Unknown]bool{}
 	with := map[*graph.Test][]*graph.Value{}
 	for _, op := range t.Operations {
@@ -170,8 +189,14 @@ func (s *sharing) elsewhere(t *graph.Test, family []*graph.Test, known [][]*grap
 			checks[c] = true
 			switch s.runs(c) {
 			case yes:
+				if !s.left.links(1) {
+					return false
+				}
 				t.Elsewhere = append(t.Elsewhere, c)
 			case perhaps:
+				if !s.left.newUnknown(len(op.Results)) {
+					return false
+				}
 				t.Record(&graph.Unknown{Reason: "a check in another test that may not run", Site: c.Span, Extent: graph.VariableExtent, Reach: slices.Clone(op.Results), MayCheck: true})
 			}
 		}
@@ -188,10 +213,17 @@ func (s *sharing) elsewhere(t *graph.Test, family []*graph.Test, known [][]*grap
 		if o == t || len(with[o]) == 0 {
 			continue
 		}
+		// Every unknown from this member uses the same backing slice.
+		extra := len(with[o])
 		for _, u := range known[i] {
 			if u.MayCheck && (open[u] || u.Extent > graph.VariableExtent) {
+				if !s.left.newUnknown(extra) {
+					return false
+				}
+				extra = 0
 				t.Record(&graph.Unknown{Reason: u.Reason, Site: u.Site, Extent: graph.VariableExtent, Reach: with[o], MayCheck: true})
 			}
 		}
 	}
+	return true
 }

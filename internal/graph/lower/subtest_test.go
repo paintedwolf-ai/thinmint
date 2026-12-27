@@ -60,6 +60,9 @@ func TestWhatFindingATestLeftOpen(t *testing.T) {
 			c.leaves(one)
 			see := func(way string, w *walker, open string) {
 				t.Helper()
+				if !share(w.members, w.perhaps, new(fileSpace(graph.FileLimit))) {
+					t.Fatal(graph.ErrFileLimit)
+				}
 				seen := false
 				for _, x := range append([]*graph.Test{w.test}, w.members...) {
 					want, relies := "", 0
@@ -121,7 +124,9 @@ func TestFamilyObservations(t *testing.T) {
 		c := &graph.Check{Operands: []*graph.Value{alias}, Controls: []*graph.Value{shared}}
 		child := &graph.Test{Values: []*graph.Value{alias}, Checks: []*graph.Check{c}, Paths: []*graph.Path{{Checks: []*graph.Check{c}}}}
 		sibling := &graph.Test{Checks: []*graph.Check{{Operands: []*graph.Value{other}}}, Skipped: true}
-		share([]*graph.Test{parent, child, sibling}, map[*graph.Test]bool{child: uncertain})
+		if !share([]*graph.Test{parent, child, sibling}, map[*graph.Test]bool{child: uncertain}, new(fileSpace(graph.FileLimit))) {
+			t.Fatal(graph.ErrFileLimit)
+		}
 		if !slices.Equal(child.Values, []*graph.Value{shared, alias}) || !slices.Equal(child.Operations, []*graph.Operation{shared.Origin}) || !slices.Equal(child.Paths[0].Operations, child.Operations) {
 			t.Fatal("child did not borrow only the shared result and its operation")
 		}
