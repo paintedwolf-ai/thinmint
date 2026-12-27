@@ -253,7 +253,7 @@ func (f *file) final(n syntax.Node, name string, r role) sight {
 		return sight{}
 	}
 	var ds []*decl
-	for _, d := range own.names[name] {
+	for _, d := range own.named(name) {
 		if f.holds(d, r) {
 			ds = append(ds, d)
 		}

@@ -60,8 +60,76 @@ func (d *decl) binding(rules *language.Rules) Binding {
 // scope holds what one node declares.
 type scope struct {
 	names map[string][]*decl
+	small []*decl                    // local declarations grouped by name when names is nil
 	wilds []*decl                    // wildcard imports, in order
 	moved map[string]language.Choice // names that live in the module or an enclosing function
+}
+
+// Bound linear work by the number of declarations, even when all have the
+// same name. Imports need the map because linking can rename them.
+func (s *scope) insert(d *decl) {
+	const smallLimit = 8
+	if s.names == nil {
+		if d.kind != imported && len(s.small) < smallLimit {
+			i := len(s.small)
+			for i > 0 && s.small[i-1].name > d.name {
+				i--
+			}
+			s.small = slices.Insert(s.small, i, d)
+			return
+		}
+		s.names = map[string][]*decl{}
+		for _, prev := range s.small {
+			s.names[prev.name] = append(s.names[prev.name], prev)
+		}
+		s.small = nil
+	}
+	s.names[d.name] = append(s.names[d.name], d)
+}
+
+func (s *scope) rename(d *decl, name string) {
+	s.names[d.name] = slices.DeleteFunc(s.names[d.name], func(other *decl) bool { return other == d })
+	d.name = name
+	s.insert(d)
+}
+
+func (s *scope) named(name string) []*decl {
+	if s.names != nil {
+		return s.names[name]
+	}
+	for key, ds := range s.groups {
+		if key == name {
+			return ds
+		}
+	}
+	return nil
+}
+
+// Each group is borrowed in declaration order.
+func (s *scope) groups(yield func(string, []*decl) bool) {
+	for name, ds := range s.names {
+		if !yield(name, ds) {
+			return
+		}
+	}
+	for rest := s.small; len(rest) > 0; {
+		name := rest[0].name
+		end := 1
+		for end < len(rest) && rest[end].name == name {
+			end++
+		}
+		if !yield(name, rest[:end:end]) {
+			return
+		}
+		rest = rest[end:]
+	}
+}
+
+func (s *scope) remove(skip func(*decl) bool) {
+	s.small = slices.DeleteFunc(s.small, skip)
+	for name, ds := range s.names {
+		s.names[name] = slices.DeleteFunc(ds, skip)
+	}
 }
 
 // file is a tree with what it declares. Nothing in it depends on other files.
@@ -121,7 +189,10 @@ func newFile(t *syntax.Tree) *file {
 func (f *file) scope(n syntax.Node) *scope {
 	s := f.scopes[n]
 	if s == nil {
-		s = &scope{names: map[string][]*decl{}}
+		s = &scope{}
+		if !local(Binding{Scope: n}) {
+			s.names = map[string][]*decl{}
+		}
 		f.scopes[n] = s
 	}
 	return s
@@ -154,8 +225,7 @@ func (f *file) add(d *decl) {
 	if d.kind == function && d.home.Kind() == syntax.Block && len(f.rules.ScopeHoists.Owns) > 0 {
 		f.blocked[d.name] = append(f.blocked[d.name], d)
 	}
-	s := f.scope(d.home)
-	s.names[d.name] = append(s.names[d.name], d)
+	f.scope(d.home).insert(d)
 }
 
 func (w walker) children(n syntax.Node, at place) {
@@ -438,6 +508,6 @@ func (p *Program) InstanceField(b Binding) bool {
 	if scope == nil {
 		return false
 	}
-	ds := scope.names[b.Name]
+	ds := scope.named(b.Name)
 	return len(ds) > 0 && all(ds, func(d *decl) bool { return d.kind == field && d.node.Kind() == syntax.Field && !f.static(d) })
 }
