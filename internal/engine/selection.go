@@ -111,6 +111,7 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) error {
 // selection matches tracked files against the named paths and counts what each
 // name contributed, so one productive path cannot hide an empty one.
 type selection struct {
+	storage  *syntax.Storage
 	set      *frameworks.Set
 	implicit bool // repo root "." added implicitly when no paths were named
 	names    []string
@@ -322,13 +323,13 @@ func (s *selection) otherFile(root checkout, name string) (bool, error) {
 		err == nil && (!info.Mode().IsRegular() || !excluded(name) && s.coverage[name].tracked != 0) {
 		return false, nil
 	}
-	possible, err := mayHoldTestsInBlob(root, name, s.oids[name])
+	possible, err := s.mayHoldTestsInBlob(root, name, s.oids[name])
 	return !possible, err
 }
 
 // A missing working file can still be read from the index. Ordinary read
 // errors leave tests possible. A resource refusal stops the scan.
-func mayHoldTestsInBlob(root checkout, name, oid string) (bool, error) {
+func (s *selection) mayHoldTestsInBlob(root checkout, name, oid string) (bool, error) {
 	if _, source := language.ForPath(name); !source {
 		return false, nil
 	}
@@ -339,9 +340,9 @@ func mayHoldTestsInBlob(root checkout, name, oid string) (bool, error) {
 	if err != nil {
 		return true, nil
 	}
-	x := index.New(map[string]bool{name: true}, nil)
+	x := index.NewWithStorage(map[string]bool{name: true}, nil, s.storage)
 	if err := x.Add(name, data); err != nil {
-		if errors.Is(err, syntax.ErrArrayLimit) {
+		if syntax.Refused(err) {
 			return false, err
 		}
 		return true, nil
@@ -365,7 +366,7 @@ func (s *selection) untrackedTests(root checkout, dir string) (string, error) {
 		if file == "" || excluded(file) {
 			continue
 		}
-		if possible, err := mayHoldTestsInBlob(root, file, s.oids[file]); err != nil {
+		if possible, err := s.mayHoldTestsInBlob(root, file, s.oids[file]); err != nil {
 			return "", err
 		} else if possible {
 			return file, nil

@@ -1,0 +1,36 @@
+package syntax
+
+import (
+	"errors"
+	"fmt"
+	"sync"
+)
+
+// Storage counts requests for final tree arrays, source text and support
+// copies across a scan. Temporary parser work has a separate per-file limit.
+type Storage struct {
+	mu          sync.Mutex
+	limit, used uint64
+}
+
+const StorageLimit = 512 << 20
+
+var ErrStorageLimit = errors.New("indexing stopped: scan syntax and source storage limit exceeded")
+
+func NewStorage(limit uint64) *Storage { return &Storage{limit: limit} }
+
+// Reserve charges each new allocation once. Reused trees need no new storage.
+func (s *Storage) Reserve(bytes uint64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if bytes > s.limit-s.used {
+		return fmt.Errorf("%w (limit %d bytes)", ErrStorageLimit, s.limit)
+	}
+	s.used += bytes
+	return nil
+}
+
+// Refused distinguishes a resource refusal from an unreadable source file.
+func Refused(err error) bool {
+	return errors.Is(err, ErrArrayLimit) || errors.Is(err, ErrStorageLimit)
+}

@@ -122,31 +122,6 @@ func (p *Plan) Describe(kind, name string) (string, error) {
 	return buf.String(), nil
 }
 
-// RuleFacts returns the sorted native facts transitively required by rule id.
-func (p *Plan) RuleFacts(id string) []string {
-	root := p.rules[id]
-	if root == nil {
-		return nil
-	}
-	seen := map[string]bool{}
-	required := map[string]bool{}
-	var collect func(*expression)
-	collect = func(e *expression) {
-		calls, facts := dependencies(e)
-		for _, f := range facts {
-			required[f] = true
-		}
-		for _, dep := range calls {
-			if !seen[dep] {
-				seen[dep] = true
-				collect(p.predicates[dep])
-			}
-		}
-	}
-	collect(root)
-	return slices.Sorted(maps.Keys(required))
-}
-
 // RuleSurfaceSupport computes the sorted supported surfaces and the
 // prerequisite-path exclusion reasons for every unsupported surface of rule id.
 // Negations and universal quantifiers impose no restriction and never supply

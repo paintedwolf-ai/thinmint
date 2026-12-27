@@ -378,7 +378,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				if !matchedEvidence {
 					var gotDesc, alternatives []string
 					for _, f := range findings {
-						if f.Witness != nil && f.Witness.Validated {
+						if f.Witness != nil && f.Witness.Validated && f.Witness.Type != "observation_pair" {
 							alternatives = append(alternatives, f.Witness.ValidatedValue)
 						}
 						w := " witness=<nil>"

@@ -13,6 +13,7 @@ const arrayLimit = 128 << 20
 // All attempts at reading one file share a budget. Escapes can discard a
 // failed interpretation, but cannot discard a refusal or refund a copy.
 type parseBudget struct {
+	storage *Storage
 	work    int
 	bytes   uintptr
 	refused bool

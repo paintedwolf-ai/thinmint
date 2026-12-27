@@ -4,7 +4,6 @@ package syntax
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
@@ -16,15 +15,14 @@ type Span struct{ Line, Column, Start, End int }
 
 // Tree is one file. It is immutable and holds no parser state.
 type Tree struct {
-	path     string
-	surface  *language.Surface
-	source   string
-	text     string // the attribute values, joined
-	nodes    []record
-	edges    []edge
-	attrs    []attr
-	hasLoss  bool
-	comments []Span // in source order
+	path    string
+	surface *language.Surface
+	source  string
+	text    string // the attribute values, joined
+	nodes   []record
+	edges   []edge
+	attrs   []attr
+	hasLoss bool
 }
 
 // The records hold no pointers, so a large project costs the garbage collector
@@ -74,24 +72,6 @@ func (t *Tree) Losses() []Node {
 			out = append(out, n)
 		}
 	}
-	return out
-}
-
-// Comments returns the comments that end on the line above n and those directly
-// above them, in order.
-func (t *Tree) Comments(n Node) []string {
-	var out []string
-	line := n.Span().Line
-	i, _ := slices.BinarySearchFunc(t.comments, n.Span().Start, func(s Span, start int) int { return s.Start - start })
-	for i--; i >= 0; i-- {
-		s := t.comments[i]
-		text := strings.TrimRight(t.Source(s), "\r\n")
-		if s.Line+strings.Count(text, "\n")+1 != line {
-			break
-		}
-		out, line = append(out, text), s.Line
-	}
-	slices.Reverse(out)
 	return out
 }
 

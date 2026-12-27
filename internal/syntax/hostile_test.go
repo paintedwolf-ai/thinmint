@@ -90,7 +90,7 @@ func TestEverySourceHasATree(t *testing.T) {
 			for range 1500 {
 				src := mutated(rng, all)
 				_, err := guarded("a"+s.Extensions[0], func() (*Tree, error) {
-					return parse("a"+s.Extensions[0], s, []byte(src), &parseBudget{bytes: arrayLimit})
+					return parse("a"+s.Extensions[0], s, []byte(src), fileBudget(arrayLimit))
 				})
 				if err == nil {
 					err = codecPanic(s, src)

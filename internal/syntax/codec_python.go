@@ -11,7 +11,7 @@ import (
 var (
 	pythonNames = namesIn("python")
 
-	pythonStart, pythonContent, pythonEnd  = pythonNames.kind("string_start"), pythonNames.kind("string_content"), pythonNames.kind("string_end")
+	pythonStart, pythonContent             = pythonNames.kind("string_start"), pythonNames.kind("string_content")
 	pythonHole, pythonBrace, pythonEscaped = pythonNames.kind("interpolation"), pythonNames.kind("escape_interpolation"), pythonNames.kind("escape_sequence")
 )
 
