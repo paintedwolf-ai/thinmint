@@ -244,28 +244,14 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 				from := path
 				if old.files[path] != current.files[path] {
 					h := current.fileKey(path)
-					candidate, exists := left[h]
-					_, continued := old.files[path]
-					switch {
-					case candidate != "" && right[h] == path && movedAway(candidate, left, current):
+					if candidate := left[h]; candidate != "" && right[h] == path && movedAway(candidate, left, current) {
 						from = candidate
-					case continued:
-					case exists && !current.tracked[candidate]:
-						uncertainBase = true
-					default:
-						moved, err = removed()
-						if err != nil {
-							return
-						}
-						uncertainBase = moved.content[h.digest]
 					}
 				}
-				var incomplete bool
-				previous, incomplete, err = old.priorTests(from, failed)
+				previous, uncertainBase, err = old.priorTests(from, failed)
 				if err != nil {
 					return
 				}
-				uncertainBase = uncertainBase || incomplete
 				paired = pairTests(previous, tests)
 				// Byte-identical files preserve declaration order and spans, even
 				// when different test callbacks share the same display name.
@@ -276,6 +262,15 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 							paired[t] = prior
 						}
 					}
+				}
+				// An exact file can register different tests in its new context.
+				// Only paired declarations are accounted for.
+				if !old.tracked[path] && len(paired) < len(tests) {
+					moved, err = removed()
+					if err != nil {
+						return
+					}
+					uncertainBase = uncertainBase || moved.content[current.files[path]]
 				}
 			}
 			part.analyze(p, o, current, old, tests, previous, paired, moved, uncertainBase)

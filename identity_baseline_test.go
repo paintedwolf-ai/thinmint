@@ -368,6 +368,10 @@ func (repo *identityRepo) checkOrigin(path, change string) {
 	if len(r.Groups) != 1 || r.Groups[0].Change != change || !slices.Equal(gatedRules(r), want) {
 		t.Errorf("%s: expected %s, got %v, gates %v", path, change, r.Groups, gatedRules(r))
 	}
+	direct := repo.scan(engine.Options{Base: "HEAD", Paths: []string{path}, Direct: true})
+	if !slices.Equal(gatedRules(direct), want) || (change == "ambiguous" && !warned(direct, path)) {
+		t.Errorf("%s: direct %s, gates %v, warnings %v", path, change, gatedRules(direct), direct.Run.Warnings)
+	}
 }
 
 func TestMoveUsesTheDeclaredSurface(t *testing.T) {
@@ -388,6 +392,7 @@ func TestMoveUsesTheDeclaredSurface(t *testing.T) {
 		{"different grammar", files("ts"), files("tsx"), "tsx", "ambiguous"},
 		{"different surface", files("js"), files("ts"), "ts", "ambiguous"},
 		{"retained", files("ts"), files("ts", "tsx"), "tsx", "added"},
+		{"multiple retained", files("ts", "mts"), files("ts", "mts", "cts"), "cts", "added"},
 		{"claimed alias", files("ts"), files("mts", "tsx"), "mts", "moved"},
 		{"extra copy", files("ts"), files("mts", "tsx"), "tsx", "added"},
 		{"duplicate origins", files("ts", "mts"), files("tsx"), "tsx", "ambiguous"},
@@ -476,6 +481,38 @@ func TestMoveRequiresRegistration(t *testing.T) {
 		}
 		repo.replace(map[string]string{"new.tsx": body, "runner.ts": test + helper})
 		repo.checkOrigin("new.tsx", tc.change)
+	}
+
+	// An exact same-surface candidate may supply no registration. Check
+	// other origins for the unpaired test even when only one path is named.
+	for _, tc := range []struct {
+		name                string
+		other               string
+		registered, claimed bool
+		change              string
+	}{
+		{"no prior test", ordinary, false, false, "added"},
+		{"unclaimed", ordinary, true, false, "ambiguous"},
+		{"paired", test, true, false, "moved"},
+		{"accounted for", ordinary, true, true, "added"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := map[string]string{"b/old.tsx": body, "b/runner.ts": tc.other + helper, "a/runner.ts": test + helper}
+			after := map[string]string{"a/new.tsx": body, "a/runner.ts": test + helper}
+			if tc.registered {
+				before["a/old.ts"] = body
+			}
+			if tc.claimed {
+				after["a/same.mts"] = body
+			}
+			repo := newIdentityRepo(t, before)
+			base := repo.scan(engine.Options{Paths: []string{"b/old.tsx"}})
+			if (base.Run.Tests == 1) != (tc.other == test) || len(base.Run.PossibleTests) > 0 {
+				t.Fatalf("unexpected same-surface registrations: %d, %v", base.Run.Tests, base.Run.PossibleTests)
+			}
+			repo.replace(after)
+			repo.checkOrigin("a/new.tsx", tc.change)
+		})
 	}
 
 	// Same name and registration count, but a different occurrence survived.
