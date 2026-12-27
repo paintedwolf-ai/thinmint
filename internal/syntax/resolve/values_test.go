@@ -507,3 +507,20 @@ func TestSetElsewhereIsAssumed(t *testing.T) {
 		}
 	}
 }
+
+func TestAmbientNullValues(t *testing.T) {
+	for _, name := range []string{"x.js", "x.ts", "x.tsx"} {
+		p := project(t, nil, map[string]string{name: `
+const missing=undefined
+function local() {
+  const undefined = "present"
+  const holes = [, undefined]
+  return holes //1
+}
+function fetch() {
+  return missing //2
+}
+`})
+		expectConstants(t, p, name, []want{{"//1", "holes", "[undefined present]"}, {"//2", "missing", "undefined"}})
+	}
+}
