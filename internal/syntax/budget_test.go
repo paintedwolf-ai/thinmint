@@ -104,11 +104,11 @@ func TestFinalArraysFitReservation(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if len(tree.nodes) != cap(tree.nodes) || len(tree.edges) != cap(tree.edges) || len(tree.nodes) != len(tree.edges)+1 {
-					t.Fatalf("%s: inconsistent node/edge counts", expr)
+				if len(tree.nodes) != cap(tree.nodes) || int(tree.Root().record().after) != len(tree.nodes) {
+					t.Fatalf("%s: inconsistent root extent or node reservation", expr)
 				}
 				total := arrayLimit - b.bytes
-				n := uintptr(cap(tree.nodes))*unsafe.Sizeof(record{}) + uintptr(cap(tree.edges))*unsafe.Sizeof(edge{}) + uintptr(cap(tree.attrs))*unsafe.Sizeof(attr{})
+				n := uintptr(cap(tree.nodes))*unsafe.Sizeof(record{}) + uintptr(cap(tree.attrs))*unsafe.Sizeof(attr{})
 				first, _, err := opened(s, string(src))
 				if err != nil {
 					t.Fatal(err)

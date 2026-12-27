@@ -112,8 +112,9 @@ projects. The scanner does not load the fixtures.
 
 ## Common tree
 
-A file is a flat array of nodes. A node has a kind, a span, attributes and
-parts. A part holds one node or an ordered list. `syntax.Node` is a small
+A file stores nodes in preorder. Each node records the end of its subtree
+so a reader can skip directly to the next sibling. A node has a kind, a span,
+attributes and parts. A part holds one node or an ordered list. `syntax.Node` is a small
 handle into the array, so a tree has no pointers for each node, can be shared
 between goroutines and stays valid after the parser closes. The tree is
 immutable.

@@ -175,3 +175,44 @@ func TestBuildRejectsWrongShapes(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestBuildKeepsEachChildOccurrence(t *testing.T) {
+	t.Parallel()
+	source := strings.Repeat(" ", 70000) + "x"
+	x := Name("x")
+	x.Span = syntax.Span{Line: 1, Column: 70001, Start: 70000, End: 70001}
+	inner := Call(Name("g"), x)
+	inner.Span = syntax.Span{Line: 1, Column: 1, End: len(source)}
+	P(syntax.PartUnread, N(syntax.Loss, A(syntax.AttrForm, "missing")))(inner)
+	call := Call(Name("f"), inner, x)
+	F(syntax.IsOptional)(call)
+	tree, err := syntax.Build("x.js", Surface(t, "js"), source, call)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := tree.Root()
+	args := root.All(syntax.PartArguments)
+	callee := root.One(syntax.PartCallee)
+	if len(args) != 2 || callee.Name() != "f" || root.One(syntax.PartArguments) != args[0] ||
+		!slices.Equal(root.Parts(), []syntax.Part{syntax.PartCallee, syntax.PartArguments}) ||
+		!slices.Equal(root.Children(), []syntax.Node{callee, args[0], args[1]}) {
+		t.Fatal("direct children or parts out of evaluation order")
+	}
+	nested := args[0].One(syntax.PartValue)
+	first := nested.One(syntax.PartArguments).One(syntax.PartValue)
+	last := args[1].One(syntax.PartValue)
+	if first == last || first.Parent().Parent() != nested || last.Parent() != args[1] || root.Parent().Valid() {
+		t.Fatal("reused draft lost its distinct parents")
+	}
+	if nested.Span() != inner.Span || first.Span() != x.Span || last.Span() != x.Span || tree.Source(last.Span()) != "x" {
+		t.Fatal("overlapping source spans changed")
+	}
+	if !root.Has(syntax.IsOptional) || nested.Has(syntax.IsOptional) || args[1].Attributes() != "" ||
+		first.Name() != "x" || last.Name() != "x" || last.One(syntax.PartValue).Valid() {
+		t.Fatal("attribute or child leaked across a sibling boundary")
+	}
+	losses := tree.Losses()
+	if len(losses) != 1 || nested.One(syntax.PartUnread) != losses[0] || losses[0].Attr(syntax.AttrForm) != "missing" {
+		t.Fatal("nested loss lost its owner or attributes")
+	}
+}

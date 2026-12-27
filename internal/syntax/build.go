@@ -69,13 +69,12 @@ func Build(path string, s *language.Surface, source string, root *Draft) (*Tree,
 	return (treeSize{}).build(path, s, source, root)
 }
 
-// settle visits each surviving draft once. Each non-root draft has one
-// incoming edge. Duplicate flags can only decrease the attribute count.
+// settle visits each surviving draft once. Duplicate flags can
+// only decrease the attribute count.
 type treeSize struct{ nodes, attrs uint }
 
 func (size treeSize) reserve(b *parseBudget) bool {
 	return b.reserve(size.nodes, unsafe.Sizeof(record{})) &&
-		b.reserve(size.nodes-1, unsafe.Sizeof(edge{})) &&
 		b.reserve(size.attrs, unsafe.Sizeof(attr{}))
 }
 
@@ -86,19 +85,18 @@ func (size treeSize) build(path string, s *language.Surface, source string, root
 	b := &builder{tree: &Tree{path: path, surface: s, source: source}, seen: map[string]uint32{}}
 	if size.nodes > 0 {
 		b.tree.nodes = make([]record, 0, size.nodes)
-		b.tree.edges = make([]edge, 0, size.nodes-1)
 		b.tree.attrs = make([]attr, 0, size.attrs)
 	}
-	if _, err := b.add(root, -1); err != nil {
+	if err := b.add(root, -1, 0); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	b.tree.text = b.text.String()
 	return b.tree, nil
 }
 
-func (b *builder) add(d *Draft, parent int32) (int32, error) {
+func (b *builder) add(d *Draft, parent int32, part uint8) error {
 	if err := d.check(); err != nil {
-		return 0, fmt.Errorf("line %d: %w", d.Span.Line, err)
+		return fmt.Errorf("line %d: %w", d.Span.Line, err)
 	}
 	t := b.tree
 	if d.Kind == Loss {
@@ -106,7 +104,7 @@ func (b *builder) add(d *Draft, parent int32) (int32, error) {
 	}
 	at := int32(len(t.nodes))
 	r := record{
-		kind: number(kindNames, d.Kind), parent: parent,
+		kind: number(kindNames, d.Kind), part: part, parent: parent,
 		line: uint32(d.Span.Line), column: uint32(d.Span.Column), start: uint32(d.Span.Start), end: uint32(d.Span.End),
 		attr: uint32(len(t.attrs)),
 	}
@@ -117,22 +115,16 @@ func (b *builder) add(d *Draft, parent int32) (int32, error) {
 		start, end := b.intern(d.Attrs[a])
 		t.attrs = append(t.attrs, attr{number(attrNames, string(a)), start, end})
 	}
-	r.attrEnd = uint32(len(t.attrs))
 	t.nodes = append(t.nodes, r)
-	var edges []edge
 	for _, p := range shapes[d.Kind].parts {
 		for _, child := range d.Parts[p.name] {
-			c, err := b.add(child, at)
-			if err != nil {
-				return 0, err
+			if err := b.add(child, at, number(partNames, p.name)); err != nil {
+				return err
 			}
-			edges = append(edges, edge{number(partNames, p.name), c})
 		}
 	}
-	t.nodes[at].edge = uint32(len(t.edges))
-	t.edges = append(t.edges, edges...)
-	t.nodes[at].edgeEnd = uint32(len(t.edges))
-	return at, nil
+	t.nodes[at].after = int32(len(t.nodes))
+	return nil
 }
 
 func (b *builder) intern(text string) (start, end uint32) {
