@@ -388,7 +388,7 @@ func (s *selection) untrackedTests(root checkout, dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for _, file := range strings.Split(list, "\x00") {
+	for file := range strings.SplitSeq(list, "\x00") {
 		if file != "" && !excluded(file) && s.mayHoldTests(root, file) {
 			return file, nil
 		}
