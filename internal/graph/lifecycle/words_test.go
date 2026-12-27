@@ -179,11 +179,10 @@ var wordSamples = map[string][]any{
 	"title":            {argument(4)}, "body": {argument(0)}, "within": {argument(0)}, "yields": {"other"}, "condition": {argument(3)},
 	"convention": {values{"kind": "member"}},
 	"asks":       {argument(0)}, "searched": {[]string{"class", "file"}}, "provides": {"other"},
-	"marks":    {values{"declared": values{"option": "marks"}}},
-	"rows":     {filling},
-	"options":  {[]values{{"at": argument(0), "not": []any{}, "then": values{"registers": "suite"}}}},
-	"takes":    {values{"count": 1}},
-	"receiver": {"plugin.Scope"},
+	"marks":   {values{"declared": values{"option": "marks"}}},
+	"rows":    {filling},
+	"options": {[]values{{"at": argument(0), "not": []any{}, "then": values{"registers": "suite"}}}},
+	"takes":   {values{"count": 1}},
 }
 
 // marked is a row whose marks a project can read.
@@ -236,8 +235,7 @@ var wordFiles = map[string]string{
 var said = map[string]string{
 	"runs all": "each test in a suite runs once", "skip_when false": "TestWhetherATestRuns",
 	"order reversed": "hooks after a test run so without it", "each test": "a hook runs for each test without it",
-	"receiver plugin.Scope": "the resolver reads it, for bare names in the body",
-	"registers rows":        "TestRows", "modifiers public": "TestFirstHooksAndModifiers",
+	"registers rows": "TestRows", "modifiers public": "TestFirstHooksAndModifiers",
 }
 
 // TestEveryWord goes through all that a row can say, on parsed source. Each word
