@@ -144,9 +144,7 @@ func lostOracle(before, after *graph.Check, written revisionWrites) query.Truth 
 		if arg == other && !arg.Unknown {
 			continue
 		}
-		left, ok := literal(arg)
-		right, ok2 := literal(other)
-		if !ok || !ok2 || left != right {
+		if sameLiteral(arg, other) != query.True {
 			return query.Unknown
 		}
 	}

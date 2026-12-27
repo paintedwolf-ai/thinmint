@@ -68,18 +68,37 @@ func alignedInputs(x, y *graph.Operation) bool {
 	return !a.Uncertain && !b.Uncertain && slices.Equal(a.Labels, b.Labels)
 }
 
+// A default number and a distinct integer category can have the same
+// normalized spelling. Unmarked values prove neither.
+func sameNumberCategory(a, b *graph.Value) query.Truth {
+	if a.DefaultNumber == b.DefaultNumber {
+		return query.True
+	}
+	if a.IntegerLiteral || b.IntegerLiteral {
+		return query.False
+	}
+	return query.Unknown
+}
+
+func sameLiteral(x, y *graph.Value) query.Truth {
+	a, ok := literal(x)
+	b, valid := literal(y)
+	if !ok || !valid {
+		return query.Unknown
+	}
+	if a != b {
+		return query.False
+	}
+	return sameNumberCategory(x, y)
+}
+
 func equalInputs(x, y *graph.Operation) query.Truth {
 	if !alignedInputs(x, y) {
 		return query.Unknown
 	}
 	for i, arg := range x.Arguments {
-		l, ok := literal(arg)
-		r, valid := literal(y.Arguments[i])
-		if !ok || !valid {
-			return query.Unknown
-		}
-		if l != r {
-			return query.False
+		if same := sameLiteral(arg, y.Arguments[i]); same != query.True {
+			return same
 		}
 	}
 	return query.True

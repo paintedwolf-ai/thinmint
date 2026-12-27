@@ -84,6 +84,9 @@ func operandKey(values []*graph.Value, written map[*graph.Value]*graph.Operation
 		} else if v.Name == "" && !v.IndexAccess || len(v.Args) == 0 && v.Receiver == nil {
 			raw = v.Raw
 		}
+		if v.DefaultNumber {
+			parts = append(parts, "default-number")
+		}
 		parts = append(parts, v.Kind, v.Name, raw, strconv.Itoa(len(v.Args)), strconv.FormatBool(v.Receiver != nil))
 		if v.Receiver != nil && !add(v.Receiver) {
 			return false
