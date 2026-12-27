@@ -2,13 +2,13 @@ obligation: "A call that production code makes is not a call of the test."
 pairs:
 - surface: py
   positive:
-    expect: [match]
+    expect: match
     note: "a helper of the test calls what is replaced"
   control:
-    expect: [clear]
+    expect: clear
     note: "total runs for real, only what it calls is replaced"
   unknown:
-    expect: [unknown]
+    expect: unknown
     note: "FAKE comes from outside the project and may call price"
 -- py/positive/shop.py --
 def price(x):

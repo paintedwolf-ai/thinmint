@@ -2,13 +2,13 @@ obligation: "A side effect runs the original exactly when it reaches it."
 pairs:
 - surface: py
   positive:
-    expect: [match]
+    expect: match
     note: "the original is read before the patch starts, so the control calls it"
   control:
-    expect: [clear]
+    expect: clear
     note: "the original is read before the patch starts, so the control calls it"
   unknown:
-    expect: [unknown]
+    expect: unknown
     note: "the original is read before the patch starts, so the control calls it"
 -- py/positive/shop.py --
 def price(x):

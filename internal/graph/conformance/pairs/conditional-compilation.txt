@@ -3,11 +3,11 @@ pairs:
 - surface: rs
   rule: always_reached
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- rs/positive/src/lib.rs --
 pub fn compute(x: i32) -> i32 { x + 1 }
 

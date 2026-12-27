@@ -2,33 +2,33 @@ obligation: "A Jest spy runs the original until it is given a value or an implem
 pairs:
 - surface: js
   positive:
-    expect: [match]
+    expect: match
     note: "a bare spy calls the original"
   control:
-    expect: [clear]
+    expect: clear
     note: "a bare spy calls the original"
   unknown:
-    expect: [unknown]
+    expect: unknown
     note: "a bare spy calls the original"
 - surface: ts
   positive:
-    expect: [match]
+    expect: match
     note: "a bare spy calls the original"
   control:
-    expect: [clear]
+    expect: clear
     note: "a bare spy calls the original"
   unknown:
-    expect: [unknown]
+    expect: unknown
     note: "a bare spy calls the original"
 - surface: tsx
   positive:
-    expect: [match]
+    expect: match
     note: "a bare spy calls the original"
   control:
-    expect: [clear]
+    expect: clear
     note: "a bare spy calls the original"
   unknown:
-    expect: [unknown]
+    expect: unknown
     note: "a bare spy calls the original"
 -- js/positive/shop.js --
 export function price(x) {

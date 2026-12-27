@@ -70,7 +70,7 @@ func answer(plan query.Plan, p pair, c *pairCase) (got, detail string, r *readin
 			got, detail = "panic", fmt.Sprint(at, "\n", string(debug.Stack()))
 		}
 	}()
-	ex := query.Example{Name: "case", Surface: p.Surface, Expect: c.Expect[0], Files: c.files, Target: p.Target, WitnessValue: c.Value}
+	ex := query.Example{Name: "case", Surface: p.Surface, Expect: c.Expect, Files: c.files, Target: p.Target, WitnessValue: c.Value}
 	if c.Target != "" {
 		ex.Target = c.Target
 	}
@@ -90,7 +90,7 @@ func answer(plan query.Plan, p pair, c *pairCase) (got, detail string, r *readin
 		return "error", err.Error(), r
 	}
 	if len(rep.Failures) == 0 {
-		return c.Expect[0], "", r
+		return c.Expect, "", r
 	}
 	return rep.Failures[0].Got, rep.Failures[0].Detail, r
 }

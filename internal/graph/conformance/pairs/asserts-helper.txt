@@ -3,12 +3,12 @@ pairs:
 - surface: ts
   rule: check_reachable
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
     rule: calls_resolved
-    expect: [unknown]
+    expect: unknown
 -- ts/positive/a.test.ts --
 import { compute } from './prod';
 function verify(v: number): asserts v is 2 {

@@ -3,13 +3,13 @@ pairs:
 - surface: py
   rule: T405
   positive:
-    expect: [match]
+    expect: match
     waits: "what an unresolved call does to an object with two names"
   control:
-    expect: [clear]
+    expect: clear
     waits: "what an unresolved call does to an object with two names"
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- py/positive/test_a.py --
 def test_a():
     a = b = []

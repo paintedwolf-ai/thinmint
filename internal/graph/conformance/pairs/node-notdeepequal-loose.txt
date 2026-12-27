@@ -3,13 +3,13 @@ pairs:
 - surface: js
   rule: accepts_first
   positive:
-    expect: [match]
+    expect: match
     waits: "negated deep comparison preserving array element types"
   control:
-    expect: [clear]
+    expect: clear
     waits: "negated deep comparison with loose scalar conversion"
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- js/positive/x.test.js --
 import assert from "node:assert";
 test("x", () => {

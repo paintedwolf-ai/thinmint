@@ -2,33 +2,33 @@ obligation: "A one-time value covers one call."
 pairs:
 - surface: js
   positive:
-    expect: [match]
+    expect: match
     note: "a one-time value covers one call"
   control:
-    expect: [clear]
+    expect: clear
     note: "a one-time value covers one call"
   unknown:
-    expect: [unknown]
+    expect: unknown
     note: "a one-time value covers one call"
 - surface: ts
   positive:
-    expect: [match]
+    expect: match
     note: "a one-time value covers one call"
   control:
-    expect: [clear]
+    expect: clear
     note: "a one-time value covers one call"
   unknown:
-    expect: [unknown]
+    expect: unknown
     note: "a one-time value covers one call"
 - surface: tsx
   positive:
-    expect: [match]
+    expect: match
     note: "a one-time value covers one call"
   control:
-    expect: [clear]
+    expect: clear
     note: "a one-time value covers one call"
   unknown:
-    expect: [unknown]
+    expect: unknown
     note: "a one-time value covers one call"
 -- js/positive/shop.js --
 export function price(x) {

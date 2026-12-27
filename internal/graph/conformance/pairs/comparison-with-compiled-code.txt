@@ -3,12 +3,12 @@ pairs:
 - surface: py
   rule: T408
   positive:
-    expect: [match]
+    expect: match
     note: "the package gets KINDS from _compiled"
   control:
-    expect: [clear]
+    expect: clear
   unknown:
-    expect: [unknown]
+    expect: unknown
     note: "no source shows which module KINDS is from"
 -- py/positive/shop/__init__.py --
 from ._compiled import *

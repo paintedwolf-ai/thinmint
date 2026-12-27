@@ -3,21 +3,21 @@ pairs:
 - surface: go
   rule: T408
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
     waits: "a fact that says that a call is of the library of the language"
   unknown:
-    expect: [unknown]
+    expect: unknown
 - surface: py
   rule: T408
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
     waits: "a fact that says that a call is of the library of the language"
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- go/positive/shop.go --
 package shop
 

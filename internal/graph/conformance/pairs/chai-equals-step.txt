@@ -3,11 +3,11 @@ pairs:
 - surface: js
   rule: kind_inert
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- js/positive/x.test.js --
 import { expect } from "chai";
 test("x", () => {

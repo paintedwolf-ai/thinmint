@@ -2,11 +2,11 @@ obligation: "What a fixture that runs unasked replaces is replaced in the test, 
 pairs:
 - surface: py
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- py/positive/shop.py --
 def price(x):
     return x * 2

@@ -3,12 +3,12 @@ pairs:
 - surface: go
   rule: runs
   positive:
-    expect: [clear]
+    expect: clear
     waits: "a build constraint"
   control:
-    expect: [match]
+    expect: match
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- go/positive/a_test.go --
 //go:build linux && !linux
 

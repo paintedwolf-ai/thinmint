@@ -3,13 +3,13 @@ pairs:
 - surface: py
   rule: T405
   positive:
-    expect: [match]
+    expect: match
     note: "a generator is true, whether it gives anything or not"
   control:
-    expect: [clear]
+    expect: clear
     note: "a function without a yield gives its result"
   unknown:
-    expect: [unknown]
+    expect: unknown
     note: "seen is the list, and whether it is empty depends on sell"
 -- py/positive/shop.py --
 def count():

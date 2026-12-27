@@ -4,12 +4,12 @@ pairs:
   rule: T622
   target: "a.test.ts::runs"
   positive:
-    expect: [clear]
+    expect: clear
   control:
-    expect: [match]
+    expect: match
     waits: "linking a property guard to the returned object whose runtime assertion can be skipped"
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- ts/positive/a.test.ts --
 import { expect, test } from "vitest";
 import { expectTypeOf } from "vitest";

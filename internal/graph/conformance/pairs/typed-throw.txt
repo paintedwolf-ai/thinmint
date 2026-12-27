@@ -3,9 +3,9 @@ pairs:
 - surface: js
   rule: T626
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   settled: "The written type distinguishes the two contracts."
 -- js/positive/a.test.js --
 import { read, save } from './prod';

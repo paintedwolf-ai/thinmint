@@ -25,7 +25,7 @@ func TestResult(t *testing.T) {
 	}
 }`,
 			}
-			got, detail, _ := answer(p, pair{Surface: "go", Rule: "T703"}, &pairCase{Expect: []string{tc.want}, files: files})
+			got, detail, _ := answer(p, pair{Surface: "go", Rule: "T703"}, &pairCase{Expect: tc.want, files: files})
 			if got != tc.want {
 				t.Fatalf("expected %s, got %s (%s)", tc.want, got, detail)
 			}

@@ -2,13 +2,13 @@ obligation: "A raise that leaves a with block ends the patch."
 pairs:
 - surface: py
   positive:
-    expect: [match]
+    expect: match
     note: "the unknown manager may swallow the failure of an unresolved call"
   control:
-    expect: [clear]
+    expect: clear
     note: "the unknown manager may swallow the failure of an unresolved call"
   unknown:
-    expect: [unknown]
+    expect: unknown
     note: "the unknown manager may swallow the failure of an unresolved call"
 -- py/positive/shop.py --
 def price(x):

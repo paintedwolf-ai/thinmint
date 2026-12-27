@@ -4,11 +4,11 @@ pairs:
   rule: T622
   target: "a.test.ts::runs"
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- ts/positive/a.test.ts --
 import { expect, test } from "vitest";
 import { expectTypeOf } from "vitest";

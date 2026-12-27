@@ -3,12 +3,12 @@ pairs:
 - surface: go
   rule: T409
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
     waits: "the full meaning of recover"
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- go/positive/prod.go --
 package a
 
