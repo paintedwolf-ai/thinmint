@@ -114,7 +114,7 @@ func (e *event) or(o *event) *event {
 // caught marks an earlier exit of the path as stopped by a handler, or replaced
 // by an exit of the cleanup it ran.
 type caught struct {
-	pending    bool // converted to a rejection, not caught by a handler
+	contained  bool // a rejection or failed attempt, not a catch in the caller
 	exit       *graph.Exit
 	goesOn     *graph.Region // where control resumes after catching it
 	handler    *graph.Region // the handler region that caught it, if any
