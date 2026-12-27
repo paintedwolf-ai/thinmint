@@ -495,3 +495,45 @@ class TestCondition(Base):
 		})
 	}
 }
+
+func TestCollectionTruthBySurface(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			files := map[string]string{
+				"truth.test." + ext: `import assert from 'node:assert'
+import { test } from 'vitest'
+test('empty', () => { assert.ok([]) })
+test('spread', () => { const items = compute(); assert.ok([...items]) })
+test('object', () => { assert.ok({}) })
+test('length', () => { const items = compute(); assert.ok([...items].length) })
+test('direct', () => { const items = compute(); assert.ok(items) })
+test('negative', () => { assert.ok(![]) })`,
+			}
+			stageFixture(t, nil, files)
+			r := scanCurrent(t, engine.Options{Rules: []string{"T405"}, Diagnostics: true, Workers: 1})
+			requireSingleChecks(t, r, map[string]int{ext: 6})
+			want := map[string]bool{"empty": true, "spread": true, "object": true}
+			for _, g := range r.Groups {
+				if !want[g.Test] || len(g.Findings) != 1 {
+					t.Errorf("%s: unexpected collection findings %v", g.Test, g.Findings)
+					continue
+				}
+				f := g.Findings[0]
+				if f.Witness == nil || f.Witness.Cause != "collection_literal" {
+					t.Errorf("%s: wrong collection evidence %+v", g.Test, f.Witness)
+				}
+				if g.Test == "spread" {
+					if !g.Incomplete || f.AdviceVariant != "" || f.Recommendation != "" {
+						t.Error("the opaque spread must leave advice open")
+					}
+				} else if g.Incomplete || f.AdviceVariant != "collection_literal" {
+					t.Errorf("%s: missing grounded collection advice", g.Test)
+				}
+				delete(want, g.Test)
+			}
+			if len(want) != 0 {
+				t.Errorf("missing collection claims %v", want)
+			}
+		})
+	}
+}
