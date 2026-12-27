@@ -162,15 +162,19 @@ func TestEnclosingUncertaintyUsesDeclaredFields(t *testing.T) {
 		}
 		a := newArena()
 		a.wrap(test)
-		for _, n := range []*node{a.wrap(region), a.wrap(loop)} {
+		for kind, n := range map[string]*node{"Region": a.wrap(region), "Loop": a.wrap(loop)} {
+			fields, ok := reg.Fields[kind]
+			if !ok {
+				t.Fatalf("missing registry type %s", kind)
+			}
 			for field := range n.Incomplete {
-				if _, ok := reg.Fields[n.Type][field]; !ok {
-					t.Errorf("undeclared uncertainty on %s.%s", n.Type, field)
+				if _, ok := fields[field]; !ok {
+					t.Errorf("undeclared uncertainty on %s.%s", kind, field)
 				}
 			}
-			for field, typ := range reg.Fields[n.Type] {
+			for field, typ := range fields {
 				if strings.HasPrefix(typ, "[]") && n.Incomplete[field] != hidden {
-					t.Errorf("%s.%s incomplete = %t, want %t", n.Type, field, n.Incomplete[field], hidden)
+					t.Errorf("%s.%s incomplete = %t, want %t", kind, field, n.Incomplete[field], hidden)
 				}
 			}
 		}

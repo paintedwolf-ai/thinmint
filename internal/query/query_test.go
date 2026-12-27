@@ -77,10 +77,10 @@ func build(t testing.TB, s ...Source) *Plan {
 func graph(incomplete bool, status ...Truth) map[string]any {
 	nodes := make([]*Node, len(status))
 	for i, s := range status {
-		nodes[i] = &Node{Type: "Item", ID: strconvID(i), Data: s}
+		nodes[i] = &Node{ID: strconvID(i), Data: s}
 	}
-	b := &Node{Type: "Block", ID: "b", Fields: map[string]any{"visited": nodes, "limit": 2}, Incomplete: map[string]bool{"visited": incomplete}}
-	return map[string]any{"program": &Node{Type: "Program", ID: "p", Fields: map[string]any{"blocks": []*Node{b}, "entry": b}}}
+	b := &Node{ID: "b", Fields: map[string]any{"visited": nodes, "limit": 2}, Incomplete: map[string]bool{"visited": incomplete}}
+	return map[string]any{"program": &Node{ID: "p", Fields: map[string]any{"blocks": []*Node{b}, "entry": b}}}
 }
 func strconvID(i int) string { return fmt.Sprintf("i%d", i) }
 func facts(name string, args []any) Truth {
@@ -376,7 +376,7 @@ predicates:
 	if outcome(p.Eval("unit", roots, facts)) != Unknown {
 		t.Fatal("partial root set must remain incomplete")
 	}
-	program.Fields["entry"] = &Node{Type: "Block", ID: "other"}
+	program.Fields["entry"] = &Node{ID: "other"}
 	if len(p.Eval("unit", roots, facts).Matches) != 0 {
 		t.Fatal("absence from partial set established membership negation")
 	}
