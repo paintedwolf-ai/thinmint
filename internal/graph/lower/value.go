@@ -441,10 +441,10 @@ func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value)
 	}
 	switch id.Decl.Kind() {
 	case syntax.Function:
-		v.AlwaysTruthy = convertsTruth(w.rules.ValueFalsy) && len(id.Decl.All(syntax.PartAnnotations)) == 0 // one can make a property of it
+		v.Truth = w.declarationTruth(id.Decl, convertsTruth(w.rules.ValueFalsy) && len(id.Decl.All(syntax.PartAnnotations)) == 0) // one can make a property of it
 		w.about[v] = about{runs: &closure{node: id.Decl, up: w.frameAround(id.Decl), self: self}}
 	case syntax.Class:
-		v.AlwaysTruthy = w.objectAlwaysTruthy()
+		v.Truth = w.declarationTruth(id.Decl, w.objectAlwaysTruthy())
 		w.about[v] = about{class: id.Decl}
 	}
 }
@@ -629,7 +629,7 @@ func (w *state) represent(v, held *graph.Value) {
 	known := w.about[held]
 	known.stands, known.written = held, false
 	w.about[v] = known
-	v.Unknown, v.AlwaysTruthy = held.Unknown, held.AlwaysTruthy
+	v.Unknown, v.Truth = held.Unknown, held.Truth
 	v.Type, v.NumberMayBeBool = held.Type, held.NumberMayBeBool
 }
 

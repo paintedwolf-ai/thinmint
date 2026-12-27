@@ -27,7 +27,7 @@ func TestAwaitedProductionResult(t *testing.T) {
 			if !op.Production || got.Origin != op || len(op.Results) != 1 || op.Results[0] != got || len(got.Deps) == 0 {
 				t.Fatalf("execution and result: %+v, %+v", op, got)
 			}
-			i := slices.IndexFunc(got.Deps, func(dep *graph.Value) bool { return dep.Awaited })
+			i := slices.IndexFunc(got.Deps, func(dep *graph.Value) bool { return dep.Truth == graph.HandleTruth })
 			if i < 0 {
 				t.Fatalf("missing awaited dependency on %+v", got)
 			}
@@ -35,7 +35,7 @@ func TestAwaitedProductionResult(t *testing.T) {
 			if got == key || got == pending || got.Unknown || got.Type != graph.TextType || !slices.Contains(got.Deps, key) {
 				t.Errorf("awaited output: %+v, key %p, pending %p", got, key, pending)
 			}
-			if got.AlwaysTruthy || !pending.AlwaysTruthy {
+			if got.AlwaysTruthy() || !pending.AlwaysTruthy() {
 				t.Errorf("truth of pending object and result: %+v, %+v", pending, got)
 			}
 			if alias := test.Checks[1].Operands; alias[0] != got || alias[1] != got {

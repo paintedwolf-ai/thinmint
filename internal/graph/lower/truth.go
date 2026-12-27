@@ -17,6 +17,33 @@ import (
 // An empty value.falsy requires boolean conditions.
 func convertsTruth(falsy []string) bool { return len(falsy) != 0 }
 
+func truthWhen(known bool, reason graph.TruthOrigin) graph.TruthOrigin {
+	if known {
+		return reason
+	}
+	return graph.NoTruth
+}
+
+// A declaration next to a test may be part of the API under test.
+// Only credit declarations inside the test or its owning class.
+func (w *state) declarationTruth(n syntax.Node, converts bool) graph.TruthOrigin {
+	if !converts {
+		return graph.NoTruth
+	}
+	if w.family == nil || w.current == nil {
+		return graph.CurrentTruth
+	}
+	if within(n, w.current.Declaration) || within(n, w.current.Body) {
+		return graph.ConstructedTruth
+	}
+	for _, scope := range w.current.Scopes {
+		if scope.Node.Kind() == syntax.Class && within(n, scope.Node) {
+			return graph.ConstructedTruth
+		}
+	}
+	return graph.CurrentTruth
+}
+
 // An instance or class can define its own truth conversion.
 func (w *state) objectAlwaysTruthy() bool {
 	return convertsTruth(w.rules.ValueFalsy) && !slices.Contains(w.rules.OperatorUser, "truth")
@@ -111,7 +138,7 @@ func (t truths) read(p *path, v *graph.Value) (is, known bool) {
 		}
 	}
 	if v.Kind != expressionKind {
-		return v.AlwaysTruthy, v.AlwaysTruthy
+		return v.AlwaysTruthy(), v.AlwaysTruthy()
 	}
 	switch {
 	case v.Name == nonnull && len(v.Args) == 1:

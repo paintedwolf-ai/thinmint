@@ -16,7 +16,7 @@ type functions struct{ *walker }
 func (w functions) lambda(n syntax.Node) *graph.Value {
 	v := w.made(n, functionKind)
 	v.Name = w.summaries.functionName(n)
-	v.AlwaysTruthy = convertsTruth(w.rules.ValueFalsy)
+	v.Truth = w.declarationTruth(n, convertsTruth(w.rules.ValueFalsy))
 	c := &closure{node: n, up: w.frame, value: v}
 	w.frame.share()
 	if !n.Has(syntax.IsOwnSelf) {
