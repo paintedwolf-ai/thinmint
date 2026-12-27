@@ -55,8 +55,8 @@ func TestTraceRuleNotFalseIsNotDecisive(t *testing.T) {
           - not:
               fact: [flag_a, block]
           - fact: [flag_b, block]`)
-	b := &Node{Type: "Block", ID: "b1", Fields: map[string]any{}}
-	roots := map[string]any{"program": &Node{Type: "Program", ID: "p1", Fields: map[string]any{"blocks": []*Node{b}}}}
+	b := &Node{ID: "b1", Fields: map[string]any{}}
+	roots := map[string]any{"program": &Node{ID: "p1", Fields: map[string]any{"blocks": []*Node{b}}}}
 
 	t.Run("not(false) succeeds and second clause fails", func(t *testing.T) {
 		res, err := p.TraceRule("R1", "unit", roots, func(name string, _ []any) Truth {
@@ -120,8 +120,8 @@ func TestTraceRuleUnknownDisjunctionSkipsFalseSibling(t *testing.T) {
 	p := compileTraceRule(t, `        any:
           - fact: [flag_a, block]
           - fact: [flag_b, block]`)
-	b := &Node{Type: "Block", ID: "b1", Fields: map[string]any{}}
-	roots := map[string]any{"program": &Node{Type: "Program", ID: "p1", Fields: map[string]any{"blocks": []*Node{b}}}}
+	b := &Node{ID: "b1", Fields: map[string]any{}}
+	roots := map[string]any{"program": &Node{ID: "p1", Fields: map[string]any{"blocks": []*Node{b}}}}
 
 	res, err := p.TraceRule("R1", "unit", roots, func(name string, _ []any) Truth {
 		if name == "flag_a" {
@@ -144,8 +144,8 @@ func TestTraceRuleUnknownDisjunctionSkipsFalseSibling(t *testing.T) {
 func TestTraceRuleMissingReference(t *testing.T) {
 	t.Run("missing node field in fact", func(t *testing.T) {
 		p := compileTraceRule(t, `        fact: [has, block.primary]`)
-		b := &Node{Type: "Block", ID: "b1", Fields: map[string]any{}}
-		roots := map[string]any{"program": &Node{Type: "Program", ID: "p1", Fields: map[string]any{"blocks": []*Node{b}}}}
+		b := &Node{ID: "b1", Fields: map[string]any{}}
+		roots := map[string]any{"program": &Node{ID: "p1", Fields: map[string]any{"blocks": []*Node{b}}}}
 
 		res, err := p.TraceRule("R1", "unit", roots, func(string, []any) Truth { return True })
 		if err != nil {
@@ -166,8 +166,8 @@ func TestTraceRuleMissingReference(t *testing.T) {
           as: item
           where:
             fact: [active, item]`)
-		b := &Node{Type: "Block", ID: "b1", Fields: map[string]any{}}
-		roots := map[string]any{"program": &Node{Type: "Program", ID: "p1", Fields: map[string]any{"blocks": []*Node{b}}}}
+		b := &Node{ID: "b1", Fields: map[string]any{}}
+		roots := map[string]any{"program": &Node{ID: "p1", Fields: map[string]any{"blocks": []*Node{b}}}}
 
 		res, err := p.TraceRule("R1", "unit", roots, func(string, []any) Truth { return True })
 		if err != nil {
@@ -195,11 +195,11 @@ func TestTraceRuleSharedBudgetMatchesEval(t *testing.T) {
 	for i := range blocks {
 		items := make([]*Node, 600)
 		for j := range items {
-			items[j] = &Node{Type: "Item", ID: fmt.Sprintf("b%d_i%d", i, j)}
+			items[j] = &Node{ID: fmt.Sprintf("b%d_i%d", i, j)}
 		}
-		blocks[i] = &Node{Type: "Block", ID: fmt.Sprintf("b%d", i), Fields: map[string]any{"items": items}}
+		blocks[i] = &Node{ID: fmt.Sprintf("b%d", i), Fields: map[string]any{"items": items}}
 	}
-	roots := map[string]any{"program": &Node{Type: "Program", ID: "p1", Fields: map[string]any{"blocks": blocks}}}
+	roots := map[string]any{"program": &Node{ID: "p1", Fields: map[string]any{"blocks": blocks}}}
 	factFn := func(string, []any) Truth { return False }
 
 	evalRes := p.Eval("unit", roots, factFn)
@@ -236,10 +236,10 @@ func TestTraceRuleProofTruncationDistinctFromBudget(t *testing.T) {
 	// but > maxSteps=256 proof steps.
 	items := make([]*Node, 300)
 	for j := range items {
-		items[j] = &Node{Type: "Item", ID: fmt.Sprintf("i%d", j)}
+		items[j] = &Node{ID: fmt.Sprintf("i%d", j)}
 	}
-	b := &Node{Type: "Block", ID: "b1", Fields: map[string]any{"items": items}}
-	roots := map[string]any{"program": &Node{Type: "Program", ID: "p1", Fields: map[string]any{"blocks": []*Node{b}}}}
+	b := &Node{ID: "b1", Fields: map[string]any{"items": items}}
+	roots := map[string]any{"program": &Node{ID: "p1", Fields: map[string]any{"blocks": []*Node{b}}}}
 
 	traceRes, err := p.TraceRule("R1", "unit", roots, func(string, []any) Truth { return False })
 	if err != nil {
