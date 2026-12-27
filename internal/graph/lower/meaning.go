@@ -133,7 +133,7 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 	c.SameType = requiresSameType(s)
 	if negated {
 		c.Variant = "negated"
-	} else if s.Row.Kind == frameworks.Variant && kind == frameworks.Present {
+	} else if kind == frameworks.Present && s.Row != nil && s.Row.Kind == frameworks.Variant {
 		// A constructor pattern requires the wrapper even when the payload is ignored.
 		c.Variant = "constructor"
 	}
