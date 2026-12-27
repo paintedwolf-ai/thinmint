@@ -22,7 +22,6 @@ type CheckRow struct {
 	Failure   string `doc:"failure" oneof:"throw record end_function end_test end_process unknown"`
 	Throws    string `doc:"throws"`   // the full name of the type that is thrown
 	Recorded  bool   `doc:"recorded"` // the test has failed before the throw, so catching it does not help
-	Block     string `doc:"block" oneof:"function inline"`
 	Evaluated string `doc:"evaluated" oneof:"run compile end verified"`
 
 	Chaining
@@ -32,7 +31,6 @@ type CheckRow struct {
 	SkipWhen     string   `doc:"skip_when" oneof:"true false unknown"`
 	ResultType   string   `doc:"result_type"` // the full name of the type of what a call gives, which another table provides
 	Accepts      []string `doc:"accepts"`     // the failure types that protects handles
-	Receiver     Receiver `doc:"receiver"`    // whose members have bare names in the block
 	Constrains   string   `doc:"constrains" oneof:"count some none ended"`
 	Iterates     string   `doc:"iterates" oneof:"first shortest equal numbers"` // how the result goes through the arguments
 	Dispatches   bool     `doc:"dispatches"`                                    // an operand may supply user code
@@ -119,7 +117,6 @@ func (r *CheckRow) raises(name string) {
 
 func (r *CheckRow) takes() *Takes               { return r.Takes }
 func (r *CheckRow) options() []Option[CheckRow] { return r.Options }
-func (r *CheckRow) receiver() Receiver          { return r.Receiver }
 
 // compared lists the kinds that match elements or values.
 var compared = []Kind{Equal, NotEqual, Lt, Le, Gt, Ge, Within, Outside, Contains, Excludes, HasKey, LacksKey, OneOf, NoneOf, Subset, Superset, Prefix, Suffix, Pattern, Interaction, Snapshot}
@@ -187,7 +184,6 @@ func (r *CheckRow) kindFaults() []fault {
 }
 
 func (r *CheckRow) subjectFaults() []fault {
-	block := slices.ContainsFunc(r.Subject, func(s Source) bool { return s.From == "block" })
 	return []fault{
 		{r.View != "" && r.isNot("check", "comparison", "step"), "only a check, a comparison or a step has a view"},
 		{r.Use != "" && r.isNot("check", "comparison", "step", "protects"), "only a check, a step and what protects have a use"},
@@ -196,7 +192,6 @@ func (r *CheckRow) subjectFaults() []fault {
 		{r.Each && r.isNot("check", "comparison", "step"), "only a check, a comparison or a step looks at each element"},
 		{r.Gathers && r.Use != "holds_checks", "gathers belongs to use: holds_checks"},
 		{r.NeverAccepts != nil && r.Use != "must_fail", "never_accepts belongs to use: must_fail"},
-		{r.Block != "" && !block, "block belongs to a row whose subject can be a block"},
 		{r.has(AsMatcher) && r.isNot("check", "comparison", "step", "double", "wildcard"), "nothing asks a matcher here"},
 		{r.has(AsKey) && r.isNot("check", "comparison"), "only a check compares a key"},
 		{r.has(AsHandler) && r.isNot("protects"), "a handler belongs to effect: protects"},

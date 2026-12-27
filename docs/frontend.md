@@ -1294,11 +1294,6 @@ are:
   values, and never an operation. The check is an `interaction`. Any other expression
   there is unknown, and so is a call that has a row of its own.
 
-`block` says what an exit in the check's block leaves. With `function`, the
-macro or runner makes a function of the block, and the exit leaves that. With
-`inline` it leaves the test. Without the field, an exit in a macro's block is
-unknown.
-
 ### Evaluated
 
 | `evaluated` | Meaning |
@@ -1438,18 +1433,6 @@ the name gives, for a function outside the tree: `s.T()` in a suite of testify g
 `testing.T`. It says nothing of the value. A table with `provided` must describe the
 type on every surface of the row. The resolver uses it, so a declaration in the tree
 always comes first, and an option cannot change it.
-
-**`receiver`** says what a block runs on: a type by its full name, or a place in the
-call, `receiver`, `{argument: 0}` or `{type_argument: 0}`. A bare name in the block is
-looked up among the members of that type or value before imports and before what is declared
-outside the block, and after what is declared inside it. If the call has nothing at that place, the block has no
-receiver. If the type of the value is not known, neither is the name, and it is not looked up
-further out. For a type by its name, only a
-member that a table lists for the type, or for one of its bases, has that identity. Any
-other name is looked up further out, on the [assumption](#assumptions) that the type does
-not have it. Lifecycle rows have the field too. If the alternatives that take the call's
-number of arguments state different receivers, or some of them none, the names in the block
-are unknown. An option cannot change it.
 
 **`iterates`** says how a value that a `pure` call returns goes through the arguments:
 `first`, through the first one as it is, as `enumerate` does, `shortest`, through all of
