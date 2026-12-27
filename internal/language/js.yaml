@@ -7,7 +7,6 @@ rules:
   scope.closure: shares
   scope.nested: shares
   scope.hoists: {module: [functions, bindings, imports], class: [functions, bindings, constants], function: [bindings], block: [functions], later: [types, bindings, constants], owns: [types, bindings, constants]}
-  scope.members: qualified
   scope.files: file
   scope.spaces: []
   scope.table: {}
@@ -21,7 +20,7 @@ rules:
     replaces: {.js: [.js, .ts, .tsx], .jsx: [.jsx, .tsx, .ts], .mjs: [.mjs, .mts], .cjs: [.cjs, .cts]}
     configured: ["#", "$", "/", "@/", "~"]
   import.binds: none
-  import.conflict: {value: error, function: error, type: error, macro: error}
+  import.conflict: error
   import.calls: [require]
   import.anchors: {}
   import.exports: {object: exports, whole: module.exports}

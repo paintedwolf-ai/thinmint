@@ -11,13 +11,12 @@ rules:
   scope.receiver: refers
   scope.redeclares: new
   scope.types: declaration
-  scope.members: qualified
   scope.files: file
   scope.spaces: [method, type, macro]
   scope.table: {}
   import.path: {by: module, suffixes: [.rs, /mod.rs], stated: path}
   import.binds: last
-  import.conflict: {value: error, function: error, type: error, macro: error}
+  import.conflict: error
   import.calls: []
   import.anchors: {root: crate, self: self, parent: super}
   import.exports: {}
