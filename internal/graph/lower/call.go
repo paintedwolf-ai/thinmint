@@ -539,16 +539,15 @@ func (w *walker) await(n syntax.Node) *graph.Value {
 
 func (c call) construct(class syntax.Node) *graph.Value {
 	v := c.operation()
-	reason := graph.CurrentTruth
-	if c.at.Attr(syntax.AttrForm) == "construct" {
-		reason = graph.ConstructedTruth
-	}
-	v.Truth = truthWhen(c.objectAlwaysTruthy(), reason)
+	v.Truth = truthWhen(c.objectAlwaysTruthy(), graph.CurrentTruth)
 	id := resolve.Identity{Outcome: resolve.Definite, Decl: class}
 	c.about[v] = about{instance: &id, failure: &failure{types: []resolve.Identity{id}}}
 	made := c.Named(id, c.rules.Construct.Constructor)
 	if made.Outcome == resolve.Definite && made.Decl.Kind() == syntax.Function {
 		c.apply(&closure{node: made.Decl, up: c.globals, self: v})
+	}
+	if v.AlwaysTruthy() && c.live() && c.at.Attr(syntax.AttrForm) == "construct" {
+		v.Truth = graph.ConstructedTruth
 	}
 	return v
 }

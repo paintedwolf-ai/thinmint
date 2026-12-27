@@ -64,3 +64,31 @@ func TestShadowedAssertion(t *testing.T) {
 		t.Errorf("shadowed macro produced %d checks", len(g.Checks))
 	}
 }
+
+func TestTruthOfImportedBinding(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		path := "entry.test." + ext
+		g := lowerFiles(t, map[string]string{
+			"api." + ext: `import {test} from 'vitest';
+export default function service() { return false }
+test('other', () => {});`,
+			path: `import {test, expect} from 'vitest';
+import service from './api';
+test('binding', () => {
+  const fn = service;
+  if (fn) {
+    expect(fn).toBeTruthy();
+  } else {
+    expect(false).toBeTruthy();
+  }
+});`,
+		}, path)
+		if len(g.Checks) != 1 || g.Checks[0].Line != 6 || len(g.Checks[0].Operands) != 1 {
+			t.Fatalf("%s: unexpected reachable checks %+v", ext, g.Checks)
+		}
+		v := g.Checks[0].Operands[0]
+		if !v.AlwaysTruthy() || v.TruthByConstruction() {
+			t.Errorf("%s: exported function truth %+v", ext, v)
+		}
+	}
+}

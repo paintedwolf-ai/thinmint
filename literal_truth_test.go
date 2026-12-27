@@ -467,6 +467,8 @@ class TestCondition(Base):
         return False
 
     def test_condition(case):
+        def local_predicate():
+            return False
         assert `
 	for _, tc := range []struct {
 		expr   string
@@ -474,7 +476,9 @@ class TestCondition(Base):
 	}{
 		{"case", false}, {"Base()", false}, {"TestCondition", false},
 		{"case.ready", true}, {"case.ready()", false},
-		{"predicate", true}, {"predicate()", false},
+		// A module-level function can itself be part of the public API.
+		{"predicate", false}, {"predicate()", false},
+		{"local_predicate", true}, {"local_predicate()", false},
 		{"(lambda: False)", true}, {"(lambda: False)()", false},
 	} {
 		t.Run(tc.expr, func(t *testing.T) {
