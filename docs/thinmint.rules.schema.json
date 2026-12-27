@@ -574,6 +574,19 @@
             },
             {
               "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "exit_caught_outside_expectation"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
               "minItems": 3,
               "prefixItems": [
                 {

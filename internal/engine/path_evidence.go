@@ -58,7 +58,7 @@ func (f *Finding) addPath(subject any, decl graph.Span, p *graph.Path, caught *g
 }
 
 // provenCaughtAssertionExit returns the caught assertion exit established by a
-// rule's proof (an exit with both exit_caught and exit_check proven true), or
+// rule's proof (both interception and the originating check are proven), or
 // nil when the proof does not establish a caught assertion failure.
 func provenCaughtAssertionExit(a *arena, m query.Match) *graph.Exit {
 	if a == nil {
@@ -90,7 +90,7 @@ func provenCaughtAssertionExit(a *arena, m query.Match) *graph.Exit {
 			}
 		}
 		switch step.Op {
-		case "exit_caught":
+		case "exit_caught", "exit_caught_outside_expectation":
 			if !caught[ex] {
 				order = append(order, ex)
 			}

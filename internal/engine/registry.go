@@ -75,7 +75,7 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "region_kind", "Region", "RegionKind")
 	add(FactClassPrimitive, "region_contains", "Region", "Region")
 	add(FactClassPrimitive, "exit_kind", "Exit", "ExitKind")
-	add(FactClassPrimitive, "exit_caught", "Exit")
+	add(FactClassPrimitive, "exit_caught exit_caught_outside_expectation", "Exit")
 	add(FactClassPrimitive, "precedes_in_region exit_check exit_within_check", "Exit", "Check")
 	add(FactClassPrimitive, "on_modeled_path all_paths_exit_before", "Test", "Check")
 	add(FactClassPrimitive, "parameterized", "Test")
@@ -194,6 +194,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("region_contains", qEarly, "First region is a strict ancestor of the second region.", "never")
 	doc("exit_kind", qEarly, "Control-flow exit transfers via the named kind (return, throw, fail, skip, break, continue).", "never")
 	doc("exit_caught", qEarly, "An exit is intercepted before it escapes.", "a test or region exit can be intercepted on a path")
+	doc("exit_caught_outside_expectation", qEarly, "An exit is intercepted without satisfying an expected-failure check. A handler may still verify or rethrow it.", "a test or region exit can be intercepted on a path")
 	doc("exit_check", qEarly, "Throw exit originated from the given assertion check.", "never")
 	doc("exit_within_check", qEarly, "Exit span or an enclosing helper call-site span is lexically contained within the check's source span (source-span relation; does not prove same invocation).", "never")
 	doc("precedes_in_region", qEarly, "Control-flow exit precedes the check within its region or an enclosing active region.", "check owner is missing")
@@ -258,7 +259,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("same_state", qEffect, "Two operations execute under the same modeled receiver/setup state.", "intervening mutations or unresolved calls obscure state")
 	doc("has_subject", qEffect, "Side effect targets a modeled subject value.", "never")
 	doc("item_iteration", qEffect, "Loop iterates over elements of a collection or iterable.", "never")
-	doc("iterated_membership", qEffect, "Loop checks membership of each iterated element against the operation's result.", "never")
+	doc("iterated_membership", qEffect, "The operation looks up membership in the same collection the loop iterates.", "the lookup or iterated collection is unresolved")
 	doc("observes_effect", qEffect, "Check observes state modified by the operation's side effect.", "effect target or check subject is unresolved")
 
 	// What is not known

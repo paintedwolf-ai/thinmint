@@ -37,7 +37,7 @@ parse losses, resolver answers, evaluation and output.
 | --- | --- | --- | --- | --- | --- | --- |
 | T306 Empty output passes | yes | yes | yes | yes | yes | yes |
 | T307 Unchanged argument | yes | yes | yes | yes | yes | yes |
-| T309 One answer across iterations | yes | yes | yes | no: its examples do not show it | yes | yes |
+| T309 One answer across iterations | yes | yes | yes | yes | yes | yes |
 | T404 Reflexive equality | yes | yes | yes | yes | yes | yes |
 | T405 True constant | yes | yes | yes | yes | yes | yes |
 | T408 Comparison result does not trigger test failure | yes | yes | yes | yes | yes | yes |
@@ -53,15 +53,15 @@ parse losses, resolver answers, evaluation and output.
 | T621 Checks depend on a nonempty iteration | yes | yes | yes | yes | yes | yes |
 | T622 Conditional bypass | yes | yes | yes | yes | yes | yes |
 | T623 A result can bypass its own equality check | yes | yes | yes | yes | yes | yes |
-| T624 Caught failure | no: no modeled check throws an exception | yes | yes | no: its examples do not show it | yes | yes |
+| T624 Caught failure | no: no modeled check throws an exception | yes | yes | no: no modeled interception of a throw outside an expected failure | yes | yes |
 | T625 Universal predicates accept an empty input | yes | no: no modeled all quantifier; no modeled any quantifier | yes | no: no modeled all quantifier; no modeled any quantifier | no: no modeled all quantifier; no modeled any quantifier | no: no modeled all quantifier; no modeled any quantifier |
 | T626 Any failure satisfies the expectation | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
 | T651 Expected result loses independence | yes | yes | yes | yes | yes | yes |
 | T652 New successful bypass | yes | yes | yes | yes | yes | yes |
 | T654 Lost exact result | yes | yes | yes | no: no size projection or direct membership or presence check for a single result | yes | yes |
-| T660 Lookup supplies its own positive cases | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
-| T661 Membership in the iterated collection | yes | yes | yes | no: its examples do not show it | yes | yes |
-| T703 Strongest check is presence, type or size | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
+| T660 Lookup supplies its own positive cases | yes | no: no modeled membership lookup returning a result for the iterated collection | yes | no: no modeled membership lookup returning a result for the iterated collection | no: no modeled membership lookup returning a result for the iterated collection | no: no modeled membership lookup returning a result for the iterated collection |
+| T661 Membership in the iterated collection | yes | yes | yes | no: no modeled membership check on a collection | yes | yes |
+| T703 Strongest check is presence, type or size | yes | yes | yes | no: its examples do not show it | yes | yes |
 <!-- END GENERATED: thinmint languages --format markdown -->
 
 Generated from registered language surfaces, framework tables, and bundled rule examples with `thinmint languages --format markdown`. See [language surfaces](../internal/language/language.go), [file index](../internal/index/index.go), [framework operands](../internal/frameworks/check_row.go), and [graph conformance](../internal/graph/conformance). Framework recognition is structural. A user-defined API with a familiar call shape can be ambiguous. All registered surfaces share the rule catalog. The facts available for individual constructs vary.
