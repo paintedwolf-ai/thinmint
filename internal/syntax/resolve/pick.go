@@ -294,11 +294,11 @@ func inSight(f *file, name string, n syntax.Node) []*decl {
 // alias gives what a value names, if it does nothing but name a function, a
 // type, a module or something outside the tree.
 func (q *naming) alias(w *decl) (Identity, bool) {
-	if len(w.keys) == 0 {
+	if w.via == nil || len(w.via.keys) == 0 {
 		return q.nameOf(w.value)
 	}
-	id, ok := q.nameOf(w.whole)
-	for _, k := range w.keys {
+	id, ok := q.nameOf(w.via.whole)
+	for _, k := range w.via.keys {
 		if ok {
 			id = q.memberOf(id, k, anySpace, w.said)
 			ok = id.names()

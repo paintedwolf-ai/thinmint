@@ -25,24 +25,28 @@ const (
 // decl is one place that gives a name a meaning. A variable has one for each
 // assignment, if assigning declares.
 type decl struct {
-	kind    declKind
-	name    string
-	node    syntax.Node // what an identity reports
-	said    syntax.Node // the node that states the name
-	from    syntax.Node // the construct that declares it
-	home    syntax.Node // the node that owns the name
-	value   syntax.Node // what the whole name is given; not Valid if it is only a part or not known
-	typ     syntax.Node // the type it states
-	whole   syntax.Node // the value that this name gets a part of
-	keys    []string    // the names that lead to that part
-	entered syntax.Node // the resource whose opening gives the value
-	nth     int         // or its place among several results, from 1
-	entry   syntax.Node // for an import that lists names
-	macro   bool
+	name  string
+	node  syntax.Node // what an identity reports
+	said  syntax.Node // the node that states the name
+	from  syntax.Node // the construct that declares it
+	home  syntax.Node // the node that owns the name
+	value syntax.Node // what the whole name is given; not Valid if it is only a part or not known
+	typ   syntax.Node // the type it states
+	via   *projection
+	kind  declKind
+	macro bool
 	// compares says that a pattern may compare with a constant of this name.
 	compares bool
 	// header says that the name is seen in the whole declaration and is no member.
 	header bool
+}
+
+// A projection describes a name supplied indirectly by a value.
+type projection struct {
+	whole   syntax.Node // the value that this name gets a part of
+	keys    []string    // the names that lead to that part
+	entered syntax.Node // the resource whose opening gives the value
+	nth     int         // or its place among several results, from 1
 }
 
 func (d *decl) binding(rules *language.Rules) Binding {
