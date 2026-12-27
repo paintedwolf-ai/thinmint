@@ -1827,7 +1827,9 @@ has a `result` other than `ignored`, whether the test runs is unknown.
 For `call.async: eager`, a helper without an internal suspension runs at
 the call. An escaping throw rejects its result. An await observes that failure
 at the await site, and a test with `result: settles` observes a returned
-rejection at the runner boundary. Detached or conditionally observed failures
+rejection at the runner boundary. Observation follows cleanup, including
+a return overridden in a finally block. A result that may still reject leaves
+the exits open on its own return path. Detached or conditionally observed failures
 leave the test open. Helpers containing an await have uncertain effects across
 the suspension. The analysis does not schedule continuations.
 

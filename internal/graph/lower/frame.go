@@ -63,6 +63,12 @@ func within(n, outer syntax.Node) bool {
 // activate runs the body of a function. Its returns end here, after what it
 // deferred.
 func (w *walker) activate(f *frame, body func() *graph.Value) *graph.Value {
+	return w.activateResult(f, body, nil)
+}
+
+// A runner observes each returned value after cleanup has had the chance
+// to override it and before the return paths join with normal completion.
+func (w *walker) activateResult(f *frame, body func() *graph.Value, observe func(*graph.Value)) *graph.Value {
 	base, result := w.fork(), w.temporary()
 	outer := w.place
 	w.place = place{frame: f}
@@ -107,12 +113,23 @@ func (w *walker) activate(f *frame, body func() *graph.Value) *graph.Value {
 	}
 	w.place = outer
 	f.over = !f.shared
+	if observe != nil {
+		observe(w.now.env.get(result))
+	}
+	normal := w.now
 	for i := range left {
 		if l := &left[i]; l.to == f.target {
 			l.flow.env = l.flow.env.push()
-			w.put(l.flow.env, result, l.value)
+			if observe == nil {
+				w.put(l.flow.env, result, l.value)
+			} else {
+				w.now = l.flow
+				observe(l.value)
+				l.flow = w.now
+			}
 		}
 	}
+	w.now = normal
 	w.take(base, left, func(l *leaving) bool { return l.to == f.target })
 	return w.now.env.get(result)
 }
