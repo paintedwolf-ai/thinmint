@@ -14,6 +14,7 @@ pairs:
     expect: [match]
   control:
     expect: [clear]
+    waits: "the numeric argument to Math.abs rules out a second failure, but its call remains unresolved"
   unknown:
     expect: [unknown]
 -- py/positive/prod.py --
