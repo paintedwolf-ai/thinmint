@@ -630,7 +630,6 @@ states a value for every rule. The resolver and the lowering read them through
 | `scope.redeclares` | reuses, new, none | Is a second declaration of a name in one scope the same variable, another one, or refused? A closure over the first sees the difference. |
 | `scope.types` | declaration, value | What gives a variable its type if it states none? `declaration`: the first value, and later ones have to fit, as in Go. `value`: each value brings its own, so all have to agree. |
 | `scope.defaults` | around, inside | Where are the default and the type of a parameter read? `around`: where the function is declared, so a default does not see the other parameters. |
-| `scope.implicit` | list of names | Which names does a lambda without a parameter list supply, such as `it` or `$0`? A lambda that uses none leaves an outer one visible. |
 | `scope.table` | function names under file, around and runs | Through which functions can a file get names that no source states? `file` lists those that give its names as a table, as Python's `globals()` does, `around` those that give the names of the module or class around the call, as `locals()` does, and `runs` those that run a text there, as `exec(text)` does. A call that is given another table concerns that one. A file or class that does more than read such a table may have any name, so one that it does not declare is unknown. One that it does declare is taken to keep its meaning. |
 | `scope.members` | bare, qualified | Can a bare name in a class body refer to a member? |
 | `scope.files` | file, package | Which other files share top-level names? |
@@ -658,15 +657,15 @@ states a value for every rule. The resolver and the lowering read them through
 | `pattern.present` | optional full constructor name | Which constructor with one unconstrained payload proves presence? |
 | `pattern.name` | binds, constant | Does a bare name in a pattern bind, or compare when it resolves to a constant? |
 | `construct.by` | set of keyword, call, literal | How is an instance made? With the constructor's name. `functions` lists functions that give an object of the type they get. `allocator` is a declaration that can give another object, as `__new__` does. `classes` lists the types whose instances are classes. `meta` is the option of a class that names its own type, and `maker` the member of that type which runs when the class is called. `values` lists the types whose classes make an object of themselves of each value that their body names, as an enumeration does. |
-| `value.falsy` | set of null, zero, nan, empty_text, zero_text, empty_collection | What is false in a condition? Empty means that only a boolean is allowed. |
+| `value.falsy` | set of null, zero, nan, empty_text, empty_collection | What is false in a condition? Empty means that only a boolean is allowed. |
 | `value.null_name` | full name | Which ambient binding supplies a distinct null value? A local binding with the same spelling takes precedence. |
 | `value.types` | map from type names to text, bytes, integer, float, number, bool, list, map, set, tuple, object, null, pending | What are the values of each built-in type? |
 | `value.copies` | set of record, collection | What is copied by assignment? |
 | `operator.user` | set of operators, with truth, text, iterate and index | Which operators can a type define? |
-| `call.async` | eager, inline, deferred, none | When does the body of an async function run? `none`: the language has no such functions. |
+| `call.async` | eager, deferred, none | When does the body of an async function run? `none`: the language has no such functions. |
 | `loop.single` | item, key | What does one loop variable bind for a list? |
 | `binding.success` | set of index, conversion, receive | Which values also yield whether they succeeded? |
-| `return.last` | none, lambda, single, body | When is the last expression the result? |
+| `return.last` | none, body | When is the last expression the result? |
 | `member.promotes` | none, embedded | Do the members of an embedded field belong to the type that embeds it? |
 | `member.keys` | yes, no | Are the text keys of a map its members, so that `o["a"]` and `o.a` are one place? |
 | `failure.types` | tree of type names, with the root and the assertion failure. A type can have several parents. `chosen` lists types whose constructor gives one of the types below them if it gets two arguments or more, as `OSError(2, "x")` does. `division` is what a division of whole numbers by zero throws | Which failures does a handler accept? |

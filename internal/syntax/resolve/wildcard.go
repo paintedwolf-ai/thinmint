@@ -47,8 +47,6 @@ func (c *climb) wildcards() (Identity, bool) {
 		id = id.rewritten(c.replaced(c.file, id))
 	}
 	switch {
-	case ok && c.file.rules.ImportImplicit.Conflicts:
-		return id, true
 	case ok && slices.ContainsFunc(open, func(s supply) bool { return s.id.Outcome == Definite || len(s.id.Candidates) > 0 }):
 		return unknown(maySupply), true
 	case ok:

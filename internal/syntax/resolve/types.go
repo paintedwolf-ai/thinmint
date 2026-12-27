@@ -349,7 +349,7 @@ func (q typing) called(f *file, call syntax.Node, id Identity, nth int) Identity
 	case id.Decl.Kind() == syntax.Class && slices.Contains(by.By, language.Call):
 		return q.instance(f, id)
 	case id.Decl.Kind() == syntax.Function:
-		if id.Decl.Has(syntax.IsAsync) && f.rules.CallAsync != language.Inline {
+		if id.Decl.Has(syntax.IsAsync) {
 			return unknown("the call gives something to wait for")
 		}
 		return q.result(id.Decl, nth)

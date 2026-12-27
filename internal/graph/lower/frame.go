@@ -203,16 +203,7 @@ func returnsTail(fn syntax.Node) bool {
 	if !body.Valid() || body.Has(syntax.DiscardsTail) {
 		return false
 	}
-	last := fn.Attr(syntax.AttrValue) == "last"
-	switch fn.Tree().Surface().Rules.ReturnLast {
-	case language.Body:
-		last = true
-	case language.Lambda:
-		last = last || fn.Kind() == syntax.Lambda
-	case language.Single:
-		last = last || body.Kind() != syntax.Block || len(body.All(syntax.PartItems)) == 1
-	}
-	return last
+	return fn.Tree().Surface().Rules.ReturnLast == language.Body || fn.Attr(syntax.AttrValue) == "last"
 }
 
 // enter runs a function at a call. Its checks and exits belong to the test.
