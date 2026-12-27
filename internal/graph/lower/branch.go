@@ -17,8 +17,8 @@ func (w *walker) branch(n syntax.Node) *graph.Value {
 		b.subject = w.value(s)
 	}
 	arms := b.arms()
-	if n.Has(syntax.IsBreakable) || n.Label() != "" {
-		to := &target{node: n, frame: w.frame, breaks: n.Has(syntax.IsBreakable)}
+	if n.Has(syntax.IsBreakable) {
+		to := &target{node: n, frame: w.frame, breaks: true}
 		w.targets = append(w.targets, to)
 		out := w.exits(arms)
 		w.targets = w.targets[:len(w.targets)-1]
