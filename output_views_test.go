@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -326,5 +327,14 @@ func TestGroupedFindingIDsExplainIndividualProofs(t *testing.T) {
 	}
 	if code, out, _ := runBinary(t, bin, dir, "explain", group.ID); code != 2 || out != "" {
 		t.Fatalf("a declaration ID should not select an individual proof: exit %d, %s", code, out)
+	}
+}
+
+func TestFindingPathsRoundTrip(t *testing.T) {
+	for _, path := range []string{"folder/test.py", "a #%.go", "test_\n.py", "test_\\u000a.py", "test_\xff.py", "test_%FF.py", "test_\u202e.py"} {
+		encoded := escapedPath(path)
+		if got, err := url.PathUnescape(encoded); err != nil || got != path || terminal(encoded) != encoded {
+			t.Errorf("cannot recover %q safely from %q: %q, %v", path, encoded, got, err)
+		}
 	}
 }

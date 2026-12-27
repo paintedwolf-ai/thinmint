@@ -20,10 +20,14 @@ func helpMessage(text string) properties {
 	return properties{"text": text, "markdown": text}
 }
 
+// Use the same reversible path bytes in logs and SARIF. Terminal display
+// escapes alone cannot distinguish a control character from its spelling.
+func escapedPath(path string) string {
+	return (&url.URL{Path: path}).EscapedPath()
+}
+
 func location(s graph.Span) properties {
-	// Encode repository paths as relative URI references, including literal
-	// fragment markers, percent signs and spaces. Keep one-based line numbers.
-	uri := (&url.URL{Path: "./" + s.Path}).String()
+	uri := "./" + escapedPath(s.Path)
 	return properties{"physicalLocation": properties{
 		"artifactLocation": properties{"uri": uri},
 		"region":           properties{"startLine": max(1, s.Line)},
@@ -272,7 +276,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 			fmt.Fprintf(w, "%s\n\n", passed)
 		}
 	}
-	fmt.Fprintf(w, "- Files: %d · Tests: %d · Checks: %d · Findings: %d groups",
+	fmt.Fprintf(w, "- Files: %d · Tests: %d · Checks: %d · Finding groups shown: %d",
 		r.Run.Files, r.Run.Tests, r.Run.Checks, len(r.Groups))
 	if r.Run.Acknowledged > 0 {
 		fmt.Fprintf(w, " · Acknowledged: %d", r.Run.Acknowledged)
@@ -311,16 +315,12 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 				rec = f.Rule.Advice
 			}
 			fmt.Fprintf(w, "- **%s** %s (%s): %s\n  To acknowledge, add %s with a `reason` to your `--acknowledged` file.\n",
-				mdCode(f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", f.Span.Path, f.Span.Line)), mdEscape(f.Rule.Claim), mdEscape(rec), mdCode("id: "+f.ID))
+				mdCode(f.Rule.ID), mdCode(fmt.Sprintf("%s:%d", escapedPath(f.Span.Path), f.Span.Line)), mdEscape(f.Rule.Claim), mdEscape(rec), mdCode("id: "+f.ID))
 		}
 	}
 
 	// 2. Findings on changed/scanned declarations, ordered by claim class.
-	if len(r.Groups) == 0 {
-		if r.Run.Tests > 0 {
-			fmt.Fprintln(w, "\nNo findings.")
-		}
-	} else {
+	if len(r.Groups) > 0 {
 		ordered := slices.Clone(r.Groups)
 		slices.SortStableFunc(ordered, func(a, b *engine.Group) int {
 			return engine.GroupClaimRank(a) - engine.GroupClaimRank(b)
@@ -353,7 +353,7 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 				}
 				rule, evidence, advice := mdFinding(row.f, row.g.Incomplete)
 				fmt.Fprintf(w, "| %s | %s | %s | %s | %s | %s |\n",
-					claim, rule, mdCode(fmt.Sprintf("%s:%d", row.f.Span.Path, row.f.Span.Line)), mdCode(row.g.Test), evidence, advice)
+					claim, rule, mdCode(fmt.Sprintf("%s:%d", escapedPath(row.f.Span.Path), row.f.Span.Line)), mdCode(row.g.Test), evidence, advice)
 			}
 		}
 		if r.Run.Base != "" {

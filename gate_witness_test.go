@@ -244,3 +244,49 @@ func checkSARIF(t *testing.T, bin, repo string, exit int, success bool, args ...
 	}
 	return report.Runs[0].Results, stderr
 }
+
+func TestFilteredGateLocations(t *testing.T) {
+	t.Parallel()
+	bin := buildThinmintBinary(t)
+	repo, rules := gateRepository(t, map[string]string{
+		"test_a\nb.py":      weakTest,
+		"test_a\\u000ab.py": weakTest,
+	})
+	medium := strings.Replace(constantGate, "severity: high", "severity: medium", 1)
+	writeGateFiles(t, filepath.Dir(rules), map[string]string{"rules.yaml": medium})
+	for _, tc := range []struct {
+		filter, value string
+		shown         int
+	}{
+		{"--severity", "high", 0},
+		{"--limit", "1", 1},
+	} {
+		for _, format := range []string{"markdown", "text", "json", "sarif"} {
+			code, out, stderr := runBinary(t, bin, repo, "scan", "--gate", "--rules-file", rules, "--format", format, tc.filter, tc.value)
+			if code != 1 {
+				t.Fatalf("%s %s: expected blockers, exit %d: %s", tc.filter, format, code, stderr)
+			}
+			locations := out
+			want := 2
+			switch format {
+			case "markdown":
+				if !strings.Contains(out, fmt.Sprintf("Finding groups shown: %d", tc.shown)) {
+					t.Errorf("expected %d displayed groups: %s", tc.shown, out)
+				}
+			case "json", "sarif":
+				// Hidden locations belong to the log. The machine report
+				// still honors the display filter.
+				locations, want = stderr, 2-tc.shown
+			}
+			found := 0
+			for _, loc := range []string{"test_a%0Ab.py:2", "test_a%5Cu000ab.py:2"} {
+				if strings.Contains(locations, loc) {
+					found++
+				}
+			}
+			if found != want {
+				t.Errorf("%s %s: want %d distinct blocker locations, got %d: %s", format, tc.filter, want, found, locations)
+			}
+		}
+	}
+}
