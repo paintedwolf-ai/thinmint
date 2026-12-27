@@ -530,7 +530,7 @@ func subjectType(subject *graph.Value) string {
 	if k := concreteValueType(subject); k != "" {
 		return k
 	}
-	if subject.Origin != nil && subject.Origin.Returned != nil {
+	if firstResult(subject) {
 		if k := concreteValueType(subject.Origin.Returned); k != "" {
 			return k
 		}
