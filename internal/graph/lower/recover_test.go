@@ -238,3 +238,72 @@ func TestExpectedRuntimeExit(t *testing.T) {
 		}
 	}
 }
+
+func TestProcessFailure(t *testing.T) {
+	read := func(pkg, body string) *graph.Test {
+		t.Helper()
+		return lowerFiles(t, map[string]string{"case_test.go": `package sample
+import ("testing"; "` + pkg + `")
+func TestCase(t *testing.T) {
+` + body + `
+if testing.Short() { t.Fatal("short") }
+}`}, "case_test.go")
+	}
+	for _, tc := range []struct{ pkg, call string }{
+		{"os", "os.Exit(1)"},
+		{"os", "os.Exit(0x2a)"},
+		{"log", `log.Fatal("stop")`},
+	} {
+		t.Run(tc.call, func(t *testing.T) {
+			g := read(tc.pkg, tc.call)
+			if len(g.Paths) != 1 || g.Paths[0].IsSuccessful() || !g.Paths[0].HasExit("fail") {
+				t.Fatal("the process failure must end the only path unsuccessfully")
+			}
+			if len(g.Checks) != 1 {
+				t.Fatalf("got %d checks", len(g.Checks))
+			}
+			if early, known := g.AllPathsExitBefore(g.Checks[0]); !early || !known {
+				t.Errorf("exit before the check: %v, known %v", early, known)
+			}
+			withHandler := read(tc.pkg, "defer func(){recover()}()\n"+tc.call)
+			if slices.ContainsFunc(withHandler.Paths, caughtPanic) {
+				t.Error("the process ended before a deferred recovery could run")
+			}
+		})
+	}
+	for _, code := range []string{"0", "0x0"} {
+		zero := read("os", "defer func(){recover()}()\nos.Exit("+code+")")
+		if !slices.ContainsFunc(zero.Paths, caughtPanic) {
+			t.Errorf("go test makes exit status %s recoverable", code)
+		}
+	}
+	open := read("os", "os.Exit(len(os.Args))")
+	if !slices.ContainsFunc(open.Paths, func(p *graph.Path) bool { return p.Unknown }) || slices.ContainsFunc(open.Paths, (*graph.Path).IsSuccessful) {
+		t.Error("uncertain unwinding must not prove a successful path")
+	}
+}
+
+func TestFailureGuard(t *testing.T) {
+	for _, tc := range []struct {
+		pkg, body string
+		checks    int
+	}{
+		{"os", "os.Exit(1)", 1},
+		{"log", "log.Fatal()", 1},
+		{"os", "_ = os.Args; os := quiet{}; os.Exit(1)", 0},
+	} {
+		for _, cleanup := range []string{"", "defer func(){recover()}()"} {
+			g := lowerFiles(t, map[string]string{"case_test.go": `package sample
+import ("testing"; "` + tc.pkg + `")
+type quiet struct{}
+func (quiet) Exit(int) {}
+func TestCase(t *testing.T){
+` + cleanup + `
+if testing.Short(){ ` + tc.body + ` }
+}`}, "case_test.go")
+			if len(g.Checks) != tc.checks || tc.checks == 1 && !g.Checks[0].Fatal {
+				t.Errorf("%s with %q: expected %d fatal guards, got %v", tc.body, cleanup, tc.checks, g.Checks)
+			}
+		}
+	}
+}

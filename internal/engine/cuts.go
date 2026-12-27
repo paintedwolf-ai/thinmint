@@ -3,10 +3,12 @@ package engine
 import (
 	"cmp"
 	"fmt"
+	"iter"
 	"maps"
 	"slices"
 	"strings"
 
+	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -51,7 +53,7 @@ func (r *Run) recordStops(t *graph.Test, id string, warned map[string]bool) {
 		}
 		r.Truncated++
 		r.addCut(query.Limit(limit), t.Span, id)
-		message := fmt.Sprintf("%s:%d: %s reached. %s", t.Path, t.Line, limit, checkRemaining)
+		message := fmt.Sprintf("%s:%d: %s reached. %s", display.Path(t.Path), t.Line, limit, checkRemaining)
 		r.warnOnce(warned, message)
 	}
 }
@@ -71,7 +73,7 @@ func (r *Run) Cuts() []string {
 		if !limit.OmitsAnswers() {
 			what = "Evidence shown in part"
 		}
-		line := fmt.Sprintf("%s: %s (%s), first at %s:%d", what, countTests(len(c.tests)), limit, c.first.Path, c.first.Line)
+		line := fmt.Sprintf("%s: %s (%s), first at %s:%d", what, countTests(len(c.tests)), limit, display.Path(c.first.Path), c.first.Line)
 		if graph.StopsReading(string(limit)) {
 			line += ". " + checkRemaining
 		}
@@ -103,4 +105,69 @@ func countTests(n int) string {
 		return "1 test"
 	}
 	return fmt.Sprintf("%d tests", n)
+}
+
+// Notice identifies one gap in the requested analysis, independently
+// of presentation filters or the number of affected findings.
+type Notice struct {
+	Path   string `json:"path"`
+	Line   int    `json:"line"`
+	Rule   string `json:"rule"`
+	Reason string `json:"reason"`
+}
+
+func (n Notice) Location() string {
+	path := display.Path(n.Path)
+	if n.Line > 0 {
+		return fmt.Sprintf("%s:%d", path, n.Line)
+	}
+	return path
+}
+
+func (n Notice) Detail() string {
+	if n.Rule != "" {
+		return n.Rule + ": " + n.Reason
+	}
+	return n.Reason
+}
+
+func (n Notice) String() string { return n.Location() + ": " + n.Detail() }
+
+func (r *Run) finishCuts() {
+	slices.SortFunc(r.GateCuts, func(a, b Notice) int {
+		return cmp.Or(strings.Compare(a.Path, b.Path), cmp.Compare(a.Line, b.Line),
+			strings.Compare(a.Rule, b.Rule), strings.Compare(a.Reason, b.Reason))
+	})
+	r.GateCuts = slices.Compact(r.GateCuts)
+}
+
+// Coverage yields every gap and whether it makes this invocation incomplete.
+// A proven blocker still takes precedence when choosing the exit code.
+func (r *Run) Coverage(gate bool) iter.Seq2[Notice, bool] {
+	return func(yield func(Notice, bool) bool) {
+		for _, e := range r.Errors {
+			if !yield(Notice{Path: e.Path, Reason: "scanner error: " + e.Reason}, true) {
+				return
+			}
+		}
+		for _, u := range r.UnanalyzedPaths {
+			if !yield(Notice{Path: u.Path, Reason: "not analyzed: " + u.Reason}, gate) {
+				return
+			}
+		}
+		for _, cut := range r.GateCuts {
+			if !yield(cut, gate) {
+				return
+			}
+		}
+	}
+}
+
+func (r *Run) Incomplete(gate bool) bool {
+	for _, failed := range r.Coverage(gate) {
+		if failed {
+			return true
+		}
+	}
+	return false
 }

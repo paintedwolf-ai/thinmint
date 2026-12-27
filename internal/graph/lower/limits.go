@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
@@ -57,7 +58,7 @@ func (w *ways) tell(u unknown) bool {
 		return false
 	}
 	if u.reason == "" {
-		panic(fmt.Sprintf("an unknown without a reason at %s, a %s", u.at.Tree().Path(), u.at.Kind())) // the test is then lost, with this message
+		panic(fmt.Sprintf("an unknown without a reason at %s, a %s", display.Path(u.at.Tree().Path()), u.at.Kind())) // the test is then lost, with this message
 	}
 	out := &graph.Unknown{Reason: u.reason, Site: spanOf(u.at), Extent: u.extent, Call: u.call, CallbackAt: u.callbackAt, MayCheck: u.mayCheck, MayExit: u.mayExit, Jumps: u.jumps, MayReplace: u.replaces, OfPath: u.ofPath}
 	seen := make(map[*graph.Value]bool, len(u.reach))

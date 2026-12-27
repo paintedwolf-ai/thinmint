@@ -176,10 +176,15 @@ func TestIncompleteBaseIsNeverNew(t *testing.T) {
 	repo := newIdentityRepo(t, constants(0, 40))
 	repo.replace(constants(36, 40))
 	rep := repo.scan(engine.Options{Base: "HEAD"})
-	if len(findingIDs(rep, "GCONST")) != 4 || len(gatedRules(rep)) != 0 || !warned(rep, "GCONST: base comparison incomplete") {
-		t.Fatalf("matches omitted at the base must stay visible and undecided: gated %v warnings %v", gatedRules(rep), rep.Run.Warnings)
+	if len(findingIDs(rep, "GCONST")) != 4 || len(gatedRules(rep)) != 0 || len(rep.Run.GateCuts) != 4 || !rep.Run.Incomplete(true) {
+		t.Fatalf("matches omitted at the base must stay visible and undecided: gated %v cuts %v", gatedRules(rep), rep.Run.GateCuts)
 	}
 	for _, f := range rep.Groups[0].Findings {
+		if !slices.ContainsFunc(rep.Run.GateCuts, func(n engine.Notice) bool {
+			return n.Rule == f.Rule.ID && n.Path == f.Span.Path && n.Line == f.Span.Line && n.Reason != ""
+		}) {
+			t.Errorf("missing comparison for %+v among %v", f.Span, rep.Run.GateCuts)
+		}
 		if !f.BaseUnknown {
 			t.Fatalf("an undecided finding must say so: %+v", f)
 		}
