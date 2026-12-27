@@ -15,7 +15,7 @@ func TestStoredEvidence(t *testing.T) {
 	check := func(f final, compact bool) {
 		t.Helper()
 		v := f.stored()
-		if _, ok := v.(scalarAnswer); ok != compact {
+		if _, ok := v.(compactAnswer); ok != compact {
 			t.Errorf("stored %+v as %T", f, v)
 		}
 		if got := readFinal(v); !reflect.DeepEqual(got, f) {
@@ -30,7 +30,15 @@ func TestStoredEvidence(t *testing.T) {
 	check(final{id: unknown(tooMuch), steps: longest + 1}, true)
 	check(final{id: f.id, circle: []any{"back"}}, false)
 	check(final{id: f.id, wide: true}, false)
-	check(final{id: Identity{Members: []string{}}}, false)
+	check(final{id: Identity{Members: []string{}}}, true)
+	f.id.Module, f.id.Members, f.id.style = "store", []string{"Item", "price"}, style{separator: "::"}
+	check(f, true)
+	f.id.Assumed = []Assumption{}
+	check(f, false)
+	f.id.Assumed = []Assumption{{At: n}}
+	check(f, false)
+	f.id.Assumed, f.id.Candidates = nil, []syntax.Node{n}
+	check(f, false)
 	check(final{id: Identity{also: []route{{module: "m"}}}}, false)
 	check(final{id: Identity{Writes: []syntax.Node{n}}}, false)
 	check(final{id: Identity{Placed: []Assumption{{At: n}}}}, false)
