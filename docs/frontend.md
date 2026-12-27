@@ -151,7 +151,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `annotation` | value (`name` or `call`) | `target`: declaration, enclosing |
 | **Statements** | | |
 | `block` | items* | `label` |
-| `binding` | type?, values*, targets* | `declares`, `static`, `removes`, `scope`: block, function, module, enclosing; `constant`, `delegated`, `op` for compound assignment, `gives`: before, after |
+| `binding` | type?, values*, targets* | `declares`, `static`, `removes`, `scope`: block, function, module, enclosing; `constant`, `delegated`, `typed_order`, `op` for compound assignment, `gives`: before, after |
 | `branch` | subject?, arms* | `breakable`, `binds_after`, `must_match`, `label`, `order`: written, any; `decided`: run, build |
 | `arm` | build?, patterns*, test?, body | `falls`: control continues into the next arm |
 | `loop` | init*, over?, test?, target?, body, step*, otherwise? | `form`: each, while, until, forever; `tests`: before, after; `binds`: default, key; `label`, `async` |
@@ -313,6 +313,9 @@ Kotlin and a Java interface. Only surfaces that have the word set it.
 - **A `binding` in an expression** has the value assigned, or the value before
   it if `gives` is `before`, as in `n++`. A `delegated` binding or field has the
   value its delegate supplies. It is unknown unless a row says what that is.
+  With `typed_order`, evaluating the right operand can precede reading the
+  target depending on the operand types. Where the order matters and the
+  types are not established, keep the effects uncertain.
 - **A `binding` without values** declares its targets, or with `scope: module` or
   `enclosing` says where existing names live, as Python's `global` and `nonlocal`
   do. With `removes` it takes the targets away: `del d[k]`, `unset($x)`,
