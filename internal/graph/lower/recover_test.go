@@ -282,3 +282,28 @@ if testing.Short() { t.Fatal("short") }
 		t.Error("uncertain unwinding must not prove a successful path")
 	}
 }
+
+func TestFailureGuard(t *testing.T) {
+	for _, tc := range []struct {
+		pkg, body string
+		checks    int
+	}{
+		{"os", "os.Exit(1)", 1},
+		{"log", "log.Fatal()", 1},
+		{"os", "_ = os.Args; os := quiet{}; os.Exit(1)", 0},
+	} {
+		for _, cleanup := range []string{"", "defer func(){recover()}()"} {
+			g := lowerFiles(t, map[string]string{"case_test.go": `package sample
+import ("testing"; "` + tc.pkg + `")
+type quiet struct{}
+func (quiet) Exit(int) {}
+func TestCase(t *testing.T){
+` + cleanup + `
+if testing.Short(){ ` + tc.body + ` }
+}`}, "case_test.go")
+			if len(g.Checks) != tc.checks || tc.checks == 1 && !g.Checks[0].Fatal {
+				t.Errorf("%s with %q: expected %d fatal guards, got %v", tc.body, cleanup, tc.checks, g.Checks)
+			}
+		}
+	}
+}
