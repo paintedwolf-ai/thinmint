@@ -69,3 +69,61 @@ class Scalars(unittest.TestCase):
 		}
 	}
 }
+
+func TestNodeStrictScalars(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			r := scanAllRules(t, map[string]string{
+				"strict.test." + ext: `import ordinary from "node:assert"
+import strict from "node:assert/strict"
+import { strictEqual as check } from "assert"
+import { equal as same } from "assert/strict"
+test("number",()=>{ordinary.strictEqual(1,1)})
+test("alias",()=>{check("hello","hello")})
+test("short",()=>{strict.equal(false,false)})
+test("long",()=>{strict.strictEqual(1n,1n)})
+test("module",()=>{same("ab","ab")})
+test("nested",()=>{ordinary.strict.equal(2,2)})
+test("reflexive",()=>{const v="hello";ordinary.strictEqual(v,v)})
+test("differs",()=>{ordinary.strictEqual(1,"1")})
+test("big",()=>{ordinary.strictEqual(1,1n)})
+test("zero",()=>{ordinary.strictEqual(0,-0)})
+test("object",()=>{ordinary.strictEqual({}, {})})
+test("negative",()=>{ordinary.notStrictEqual(1,1)})
+test("loose",()=>{ordinary.equal(1,"1")})
+test("local",()=>{const ordinary={strictEqual(){throw Error()}};ordinary.strictEqual(1,1)})
+test("message",()=>{ordinary.strictEqual(1,2,"different")})`,
+			})
+			for _, name := range []string{"number", "alias", "short", "long", "module", "nested"} {
+				if !hasRuleForTest(*r, "T405", name) {
+					t.Errorf("%s: no constant proof", name)
+				}
+			}
+			if !hasRuleForTest(*r, "T404", "reflexive") {
+				t.Error("missing same-binding proof")
+			}
+			for _, name := range []string{"differs", "big", "zero", "object", "negative", "loose", "local", "message"} {
+				if hasRuleForTest(*r, "T405", name) {
+					t.Errorf("%s: unsound constant proof", name)
+				}
+			}
+		})
+	}
+}
+
+func TestNodeReplacedStrictCheck(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			r := scanAllRules(t, map[string]string{
+				"strict.test." + ext: `import a from "node:assert"
+const other=a
+other.strictEqual=()=>{throw Error()}
+test("replacement",()=>{a.strictEqual(1,1)})`,
+			})
+			requireDiagnostic(t, r, "replacement")
+			if hasRuleForTest(*r, "T405", "replacement") {
+				t.Fatal("replaced check treated as a constant")
+			}
+		})
+	}
+}
