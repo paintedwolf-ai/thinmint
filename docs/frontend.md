@@ -879,7 +879,7 @@ follows:
 | an annotation that takes a function, or replaces the one it is on | `@wrap(f)` |
 | an attribute or child of an element | `<App onDone={f} />` |
 | a method reference | `Foo.bar` |
-| a string that names a declaration, only where a row says that the argument does (`refers: declaration`) | `@MethodSource("rows")`, `array_map('f', $xs)` |
+| a string that names a declaration, only where a row says that the argument does (`refers: declaration`) | `m.On("Save", x)` |
 
 If a step does not resolve, the list is not complete.
 
@@ -985,7 +985,7 @@ that row, arguments included. If a name could belong to more than one table,
 each field on which the candidate rows agree holds, and each field on which they
 differ is unknown.
 
-A list under a name holds alternatives, such as the overloads of `assertEquals`.
+A list under a name holds alternatives, such as the forms of `toHaveProperty`.
 Each has `takes`: a `count` of arguments, `types` by position, and `block` for whether
 the call has a trailing block, which `count` leaves out. The types are
 `text`, `integer`, `real`, `bool`, `callable`, `pattern`, `class`, `object` for a value with
@@ -1067,9 +1067,9 @@ fields of the row, and they are independent of each other.
 
 | Form | Binding | Example |
 |---|---|---|
-| call | `import`, `ambient`, `base`, `provided` | `assertEquals(3, x)`, `EXPECT_EQ(x, 3)` |
+| call | `import`, `ambient`, `base`, `provided` | `self.assertEqual(3, x)`, `assert.Equal(t, 3, x)` |
 | chain | `chain` | `expect(x).toBe(3)` |
-| matcher | `matcher` | `assertThat(x, is(3))`, `expect(x).to eq(3)` |
+| matcher | `matcher` | `must(x, m.eq(3))` |
 
 ### Kind
 
@@ -1202,14 +1202,14 @@ are:
 
 | Source | Example |
 |---|---|
-| argument position or label | `assertEquals(3, x)`, `#expect(throws: E.self)` |
+| argument position or label | `self.assertEqual(3, x)`, `self.assertTrue(expr=x)` |
 | `argument: n` with `member: name` | the `skip` in `test("x", {skip: true}, f)` |
 | `rest: n` | every argument from position `n` |
 | `labeled` | every argument with a label that no other operand takes |
 | `assigned` | the value assigned to the member that the row names: the 3 in `m.return_value = 3`. The row means nothing where the member is only read. An assignment to several targets, or with an operator, gives no value. |
-| `type_argument: n` | `Assert.Throws<E>(...)`. If it is not written, the language infers it, and the check is unknown. |
-| `link: name` | the 10 in `be_within(1).of(10)` |
-| `value: v` | a constant that the name itself states: the `true` in `toBeTrue()`, the null in `assertNull(x)` |
+| `type_argument: n` | `the `T` in `assertType<T>(x)`. An inferred argument provides no written type. |
+| `link: name` | the 1 in `near(10).by(1)` |
+| `value: v` | a constant supplied by the row, such as the minimum count of 1 for `m.On("Save", x)` |
 
 - `type` limits an operand to arguments whose established type is `text`,
   one of the types that `takes` knows. Two operands may share a position if their
@@ -1231,19 +1231,18 @@ are:
 - A `limit` is a time limit or an interval, and says nothing of what is accepted.
 - `count` and `position` say how many calls, or which one, an `interaction` accepts.
   `counts` on a `count` is `exactly`, which is meant without it, `least` or `most`.
-  On a link, `{count: none, counts: unknown}` says that it changes the number in a way
-  that no row states, as gMock's `WillRepeatedly` does. Beside `once: true`, as for
-  `WillOnce`, the first such link leaves the usual number, and a second makes it unknown.
-  A number that the chain states takes the place of both, wherever it stands.
+  On a link, `{count: none, counts: unknown}` leaves the number unknown. With
+  `once: true`, the first such link preserves the usual count and a second makes
+  it unknown. An explicit count takes precedence anywhere in the chain.
   With `constrains: count`, `count` is the number of checks.
-- `group` on a `count` names the calls that give one, as in `Times(AtLeast(2))` or
-  `verify(m, times(2))`. Their rows are steps with a `count` and `counts`, and a range has
+- `group` on a `count` names the calls that give one, as in `times(least(2))`.
+  Their rows are steps with a `count` and `counts`, and a range has
   two of them. An argument that is a number is the count itself. Of any other argument
   without a row in the group the count is not known.
 - `group` on a `matcher` names the group of matchers that it can be. On `arguments` and on
   a `call` it says the same of each argument of the expected call. Those are also asked
   for matchers that take part in the language's equality, as with Python's `ANY`.
-- `group` on a `result` names the calls that give one, as in `WillOnce(Return(5))`. Their
+- `group` on a `result` names the calls that supply a result. Their
   rows are steps with `sets` and a `result`. Without a row, a function is what a call runs,
   and anything else is unknown.
 - `others` on the `arguments` of an expected call, or on the `call` that holds them, says
@@ -1256,7 +1255,7 @@ are:
   If the double leaves it open, a check that covers later calls is unknown.
 - With two operands `tolerance`, `combines` on the row is `max` or `sum`. Without it the
   limit is unknown, and so is that of a `tolerance` without a `unit`.
-- `group` on a `tolerance` names the calls that give one, as in `isCloseTo(3.0, within(0.1))`.
+- `group` on a `tolerance` names the calls that give one, as in `nearly(x, 3.0, offset(0.1))`.
   Their rows are steps with a `tolerance`.
 - `unit` on a `tolerance` is `absolute`, `relative`, `places` or `ulps`. `default` is
   the documented value when the argument is left out.
@@ -1419,7 +1418,7 @@ with `end_function` in a helper, the test goes on.
 
 **`protects`** makes a call the same region as a `try`. The subject runs,
 `accepts` names the failure types, and an operand with the role `handler` is the
-handler. It covers `contextlib.suppress`, `runCatching`, `catch_unwind` and
+handler. It covers `contextlib.suppress`, `catch_unwind` and
 `promise.catch`.
 
 `result_type` on a row of any effect is the full name of the type that a call of

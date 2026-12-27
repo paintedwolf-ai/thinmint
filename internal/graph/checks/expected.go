@@ -205,8 +205,7 @@ func (c *call) described(s *Step, o *Operand) []Operand {
 	return out
 }
 
-// given reads a number of calls, a tolerance or a result that another call can
-// give, as in Times(AtLeast(2)), isCloseTo(3.0, within(0.1)) and WillOnce(Return(5)).
+// given resolves an operand supplied by a call from the operand's group.
 func (c *call) given(s *Step, o frameworks.Operand, f found) {
 	c.claim(f)
 	n := f.nodes[0]
