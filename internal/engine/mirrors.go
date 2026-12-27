@@ -15,44 +15,34 @@ func returnedExpression(op *graph.Operation, expected *graph.Value) query.Truth 
 		return query.False
 	}
 	remaining := 256
-	var compare func(x, y *graph.Value, depth int) (graph.NumberKind, query.Truth)
-	compare = func(x, y *graph.Value, depth int) (graph.NumberKind, query.Truth) {
+	var compare func(x, y *graph.Value, depth int) query.Truth
+	compare = func(x, y *graph.Value, depth int) query.Truth {
 		remaining--
 		if remaining < 0 || depth > 16 || x.Unknown || y.Unknown {
-			return graph.UnknownNumber, query.Unknown
+			return query.Unknown
 		}
 		if x.Kind != "expression" || y.Kind != "expression" {
-			return x.NumberKind, sameLiteral(x, y, true)
+			return sameLiteral(x, y, true)
 		}
 		if x.Name != y.Name || len(x.Args) != len(y.Args) {
-			return graph.UnknownNumber, query.False
+			return query.False
 		}
-		arithmetic := x.Name == "+" || x.Name == "-" || x.Name == "*"
-		if len(x.Args) != 2 || !arithmetic && x.Name != "==" && x.Name != "!=" {
-			return graph.UnknownNumber, query.Unknown
+		switch x.Name {
+		case "+", "-", "*", "==", "!=":
+		default:
+			return query.Unknown
 		}
-		var kinds [2]graph.NumberKind
+		if len(x.Args) == 0 || len(x.Args) > 2 {
+			return query.Unknown
+		}
 		for i, arg := range x.Args {
-			kind, same := compare(arg, y.Args[i], depth+1)
-			if same != query.True {
-				return graph.UnknownNumber, same
-			}
-			kinds[i] = kind
-		}
-		if arithmetic {
-			// Repeating an incompatible operation need not produce a value.
-			a, b := kinds[0], kinds[1]
-			if a == graph.DefaultNumber && b == graph.IntegerNumber || b == graph.DefaultNumber && a == graph.IntegerNumber {
-				return graph.UnknownNumber, query.Unknown
-			}
-			if a == b {
-				return a, query.True
+			if t := compare(arg, y.Args[i], depth+1); t != query.True {
+				return t
 			}
 		}
-		return graph.UnknownNumber, query.True
+		return query.True
 	}
-	_, same := compare(op.Returned, expected, 0)
-	return same
+	return compare(op.Returned, expected, 0)
 }
 
 // effectFree reports whether the call changes nothing that a test can see.
