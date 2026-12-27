@@ -301,7 +301,10 @@ Kotlin and a Java interface. Only surfaces that have the word set it.
   part so the pattern and runtime guard stay together. A constant
   condition, or a name in the rule `build.names`, takes one arm. Otherwise each
   arm may be present: its declarations are candidates, and its statements are
-  regions that may run. It is never dropped and never read as always there.
+  regions that may run. In an annotation list, as with Rust's `cfg_attr`, a
+  selected arm contributes its annotations. An undecided arm can register a
+  test or change whether a separately registered test runs. A source variable
+  with the same spelling as a build flag cannot settle that choice.
 - **A jump** such as `goto` is `opaque` with `jumps` set.
 - **A `binding` in an expression** has the value assigned, or the value before
   it if `gives` is `before`, as in `n++`. A `delegated` binding or field has the
