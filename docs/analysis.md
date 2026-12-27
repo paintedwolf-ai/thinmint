@@ -36,10 +36,10 @@ parse losses, resolver answers, evaluation and output.
 | Rule | Go | JavaScript | Python | Rust | TSX | TypeScript |
 | --- | --- | --- | --- | --- | --- | --- |
 | T306 Empty output passes | yes | yes | yes | no: its examples do not show it | yes | yes |
-| T307 Unchanged argument | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
+| T307 Unchanged argument | yes | yes | yes | no: its examples do not show it | yes | yes |
 | T309 One answer across iterations | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
 | T404 Reflexive equality | yes | no: its examples do not show it | yes | yes | no: its examples do not show it | no: its examples do not show it |
-| T405 True constant | yes | no: its examples do not show it | yes | yes | no: its examples do not show it | no: its examples do not show it |
+| T405 True constant | yes | yes | yes | yes | yes | yes |
 | T408 Comparison result does not trigger test failure | yes | yes | yes | yes | yes | yes |
 | T409 Check runs on no successful path | yes | yes | yes | yes | yes | yes |
 | T501 A weaker assertion | yes | yes | yes | yes | yes | yes |
