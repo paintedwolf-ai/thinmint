@@ -17,7 +17,7 @@ import (
 // The mapping gives kinds, the kinds that an expression goes through at its first
 // or last child, the tokens of the operators from rank_1 up, right, those of them
 // that group to the right, and prefix, the words that the tree has as calls, such
-// as typeof. A kind can have a rank, as Kotlin's infix_expression has. A prefix operator binds more than all of these
+// as typeof. A prefix operator binds more than all of these
 // unless it has a rank, and what comes after an operand, such as a member or a
 // call, binds more than a prefix. Among patterns, not binds more than and, and
 // and more than or. What stands in parentheses stays together.

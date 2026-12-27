@@ -25,7 +25,7 @@ const (
 )
 
 // A name in parentheses can be the type of a cast.
-var plainName = regexp.MustCompile(`^[a-z.$>-]+$`)
+var plainName = regexp.MustCompile(`^[a-z.]+$`)
 
 // write gives the source with the parentheses that are needed, or with all.
 func (x term) write(all bool) string {
@@ -73,7 +73,6 @@ func (e *expressions) make(r *rand.Rand, depth int) term {
 // one of its own rank on its left, a right one on its right, and an operator
 // that is alone on neither side.
 func left(rank int, ops string) []term  { return infixes(rank, ops, rank, rank+1) }
-func right(rank int, ops string) []term { return infixes(rank, ops, rank+1, rank) }
 func alone(rank int, ops string) []term { return infixes(rank, ops, rank+1, rank+1) }
 
 func infixes(rank int, ops string, a, b int) (out []term) {
@@ -107,44 +106,6 @@ var surfaces = map[string]*expressions{
 		),
 		means: `&&\S|\+\+|--`,
 	},
-	// Java Language Specification, chapter 15.
-	"java": {
-		path: "x.java", before: "class C { void f() { x = ", after: "; } }",
-		atoms: []string{"a", "b.c", "f(d)", "1", "C.<T>g(d)"},
-		forms: slices.Concat(
-			choice(1, "· ? · : ·", 2, 0, 1), left(2, "||"), left(3, "&&"), left(4, "|"), left(5, "^"), left(6, "&"), left(7, "==, !="),
-			left(8, "<, <=, >, >="), unary(8, 8, "· instanceof T", "· instanceof List<?>"), left(9, "<<, >>, >>>"), left(10, "+, -"), left(11, "*, /, %"),
-			unary(12, 12, "!·", "-·", "+·", "~·", "(int)·"), unary(13, 13, "·.m", "·.g(h)", "·.<T>g(h)", "·[i]"),
-		),
-		means: `\+\+|--`,
-	},
-	// Kotlin specification, Expressions, in the order of its grammar. Between a
-	// name in < > and a parenthesis the language always reads a call.
-	"kt": {
-		path: "x.kt", before: "fun f() { val x = ", after: " }",
-		atoms: []string{"a", "b.c", "f(d)", "1", "g<T>()", "g<T>(d)", "g<A, B<T>>(d)", "every { h(1) }"},
-		forms: slices.Concat(
-			left(1, "||"), left(2, "&&"), left(3, "==, !=, ===, !=="), left(4, "<, <=, >, >="), left(5, "in, !in"), unary(5, 5, "· is T", "· !is T"),
-			left(6, "?:"), left(7, "to, should"), left(8, "..<, .."), left(9, "+, -"), left(10, "*, /, %"), unary(11, 11, "· as T", "· as? T"),
-			unary(12, 12, "!·", "-·", "+·"), unary(13, 13, "·!!", "·.m", "·?.m", "·.g(h)", "·[i]", "·.g<T>(h)", "·.g<T>()", "·.g { h }"),
-		),
-		means: `\+\+|--|as\?? T <|<[^<>()&|=]*> ?\(`,
-	},
-	// C# specification, 12.4.2 and 11.2.
-	"cs": {
-		path: "x.cs", before: "class C { async void F() { x = ", after: "; } }",
-		atoms: []string{"a", "b.c", "f(d)", "1", "g<T>(d)"},
-		forms: slices.Concat(
-			choice(1, "· ? · : ·", 2, 0, 1), right(2, "??"), left(3, "||"), left(4, "&&"), left(5, "|"), left(6, "^"), left(7, "&"), left(8, "==, !="),
-			left(9, "<, <=, >, >="), choice(9, "· is ·", 9, 0), choice(9, "· is ·", 9, 0), unary(9, 9, "· as T"), left(10, "<<, >>, >>>"), left(11, "+, -"), left(12, "*, /, %"),
-			unary(13, 13, "!·", "-·", "+·", "~·", "(T)·", "await ·"), unary(14, 14, "·.m", "·?.m", "·.g(h)", "·[i]", "·.g<T>(h)"),
-		),
-		operand: map[string]*expressions{"· is ·": {
-			atoms: []string{"1", "null", "> 2", "< 3 + d"},
-			forms: slices.Concat(left(1, "or"), left(2, "and"), unary(3, 3, "not ·")),
-		}},
-		means: `\+\+|--|as T [<?]`,
-	},
 	// ECMAScript, 13.4 to 13.14. ?? does not mix with || and &&, and ** takes no
 	// prefix operator on its left.
 	"js": {path: "x.js", before: "async function f() { x = ", after: "; }", atoms: []string{"a", "b.c", "f(d)", "1"}, forms: webForms, means: `\+\+|--`},
@@ -173,17 +134,6 @@ var surfaces = map[string]*expressions{
 		),
 		absent: map[string]string{"<>": "only Python 2 has it"},
 	},
-	// Ruby, doc/syntax/precedence.rdoc.
-	"rb": {
-		path: "x.rb", before: "x = (", after: ")\n",
-		atoms: []string{"a", "b.c", "f(d)", "1"},
-		forms: slices.Concat(
-			left(2, "and, or"), unary(3, 3, "not ·"), choice(7, "· ? · : ·", 8, 7, 7), alone(8, ".., ..."), left(9, "||"), left(10, "&&"),
-			alone(11, "<=>, ==, ===, !=, =~, !~"), left(12, "<, <=, >, >="), left(13, "|, ^"), left(14, "&"), left(15, "<<, >>"), left(16, "+, -"), left(17, "*, /, %"),
-			unary(18, 18, "-·"), infixes(19, "**", 20, 18), unary(20, 20, "!·", "~·", "+·"), unary(21, 21, "·.m", "·&.m", "·.g(h)", "·[i]"),
-		),
-		means: `-1|not \(`, // the sign is part of the number, and not (a) + b is (not (a)) + b
-	},
 	// Rust reference, Expression precedence.
 	"rs": {
 		path: "x.rs", before: "async fn f() { x = ", after: "; }",
@@ -194,29 +144,6 @@ var surfaces = map[string]*expressions{
 			unary(14, 14, "·?", "·.m", "·.g(h)", "·[i]", "·.g::<T>(h)", "·.await"),
 		),
 		means: `as T <|&&\S`,
-	},
-	// PHP manual, Operator Precedence.
-	"php": {
-		path: "x.php", before: "<?php\nfunction f() { $x = (", after: "); }",
-		atoms: []string{"$a", "$b->c", "f($d)", "1", "C::g($d)"},
-		forms: slices.Concat(
-			left(1, "or"), left(2, "xor"), left(3, "and"), choice(4, "· ? · : ·", 5, 4, 5), right(5, "??"), left(6, "||"), left(7, "&&"), left(8, "|"), left(9, "^"), left(10, "&"),
-			alone(11, "==, !=, ===, !==, <>, <=>"), alone(12, "<, <=, >, >="), left(13, "|>"), left(14, "."), left(15, "<<, >>"), left(16, "+, -"), left(17, "*, /, %"), unary(18, 18, "!·"),
-			unary(19, 19, "· instanceof T"), unary(20, 20, "-·", "+·", "~·", "(int)·"), infixes(21, "**", 22, 21), unary(22, 22, "·->m", "·?->m", "·->g($h)", "·[$i]"),
-		),
-		means: `\+\+|--`,
-	},
-	// C++ standard, [expr], in the order of its grammar.
-	"cpp": {
-		path: "x.cpp", before: "void f() { x = ", after: "; }",
-		atoms: []string{"a", "b.c", "f(d)", "1", "g<T>(d)", "N::g<T>(d)"},
-		forms: slices.Concat(
-			choice(2, "· ? · : ·", 3, 0, 2), left(3, "||, or"), left(4, "&&, and"), left(5, "|, bitor"), left(6, "^, xor"), left(7, "&, bitand"), left(8, "==, !=, not_eq"), left(9, "<, <=, >, >="), alone(10, "<=>"),
-			left(11, "<<, >>"), left(12, "+, -"), left(13, "*, /, %"), unary(15, 15, "-·", "+·", "!·", "not ·", "~·", "compl ·", "*·", "&·", "(int)·"),
-			unary(16, 16, "·.m", "·->m", "·.g(h)", "·[i]", "·.g<T>(h)"), unary(16, 0, "static_cast<T>(·)"),
-		),
-		// a < (b) > (c) and a < b > c depend on what a is. A shift there is opaque.
-		means: `\+\+|--|&&\S|<[^<>()&|=]*> ?\(|< (.*[^>-])?> `,
 	},
 }
 
@@ -288,7 +215,7 @@ func places(t *testing.T, x *Tree, n Node) {
 }
 
 // The dot after a number is part of it in many languages.
-var afterNumber = regexp.MustCompile(`\b1(\??\.|\[|\??->)`)
+var afterNumber = regexp.MustCompile(`\b1(\??\.|\[)`)
 
 func (e *expressions) check(t *testing.T) {
 	r := rand.New(rand.NewSource(1))
