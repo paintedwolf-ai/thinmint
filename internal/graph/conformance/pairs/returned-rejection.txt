@@ -4,8 +4,10 @@ pairs:
   rule: failure_exit
   positive:
     expect: [match]
+    waits: "the rejection from the static Promise.reject call is unresolved at the runner boundary"
   control:
     expect: [clear]
+    waits: "the scalar fulfillment from Promise.resolve is unresolved at the runner boundary"
   unknown:
     rule: calls_resolved
     expect: [unknown]

@@ -8,14 +8,6 @@ pairs:
     expect: [clear]
   unknown:
     expect: [unknown]
-- surface: kt
-  rule: T624
-  positive:
-    expect: [match]
-  control:
-    expect: [clear]
-  unknown:
-    expect: [unknown]
 -- py/positive/prod.py --
 def compute(x):
     return x + 1
@@ -59,58 +51,3 @@ def test_a():
     except AssertionError as e:
         failed = True
     report(failed)
--- kt/positive/src/main/kotlin/Prod.kt --
-package p
-object Prod { fun compute(x: Int): Int { return x + 1 } }
--- kt/positive/src/test/kotlin/ATest.kt --
-package p
-import kotlin.test.Test
-import kotlin.test.assertEquals
-class ATest {
-  @Test fun a() {
-    var failed = false
-    try {
-      assertEquals(2, Prod.compute(1))
-    } catch (e: AssertionError) {
-      failed = true
-    }
-    val done = failed
-  }
-}
--- kt/control/src/main/kotlin/Prod.kt --
-package p
-object Prod { fun compute(x: Int): Int { return x + 1 } }
--- kt/control/src/test/kotlin/ATest.kt --
-package p
-import kotlin.test.Test
-import kotlin.test.assertEquals
-class ATest {
-  @Test fun a() {
-    var failed = false
-    try {
-      assertEquals(2, Prod.compute(1))
-    } catch (e: AssertionError) {
-      failed = true
-    }
-    assertEquals(false, failed)
-  }
-}
--- kt/unknown/src/main/kotlin/Prod.kt --
-package p
-object Prod { fun compute(x: Int): Int { return x + 1 } }
--- kt/unknown/src/test/kotlin/ATest.kt --
-package p
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import vendorlib.report
-class ATest {
-  @Test fun a() {
-    var failed = false
-    try {
-      assertEquals(2, Prod.compute(1))
-    } catch (e: AssertionError) {
-      failed = true
-    }
-    report(failed)
-  }
-}

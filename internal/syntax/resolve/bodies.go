@@ -140,7 +140,7 @@ func (q *query) bodies(n syntax.Node, id Identity) (fns []syntax.Node, complete 
 		return one, !open
 	}
 	h := q.heirs()
-	complete = !h.loose[asks.tree.Surface()] && (of.from == current || f.rules.MemberOpen != language.Yes && !open)
+	complete = !h.loose[asks.tree.Surface()] && of.from == current
 	for _, class := range append([]syntax.Node{of.Decl}, h.of[of.Decl]...) {
 		steps := q.sided(class, of.flags&flagItself != 0)
 		for _, s := range steps {

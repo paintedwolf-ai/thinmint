@@ -13,9 +13,8 @@ import (
 
 func branchTest(t *testing.T, name, file, src string) *graph.Test {
 	t.Helper()
-	s := *st.Surface(t, name)
-	s.Unresolved = ""
-	tree, err := syntax.Parse(file, &s, []byte(src))
+	s := st.Surface(t, name)
+	tree, err := syntax.Parse(file, s, []byte(src))
 	if err != nil || len(tree.Losses()) != 0 {
 		t.Fatalf("parse %s: %v", src, err)
 	}
@@ -102,5 +101,90 @@ func TestPatternBeforeWildcard(t *testing.T) {
 		if len(g.Paths) != 1 || g.Paths[0].Unknown || len(g.Paths[0].Checks) != 1 || g.Paths[0].Checks[0].Line != line {
 			t.Errorf("match %s: paths %+v", n, g.Paths)
 		}
+	}
+}
+
+func TestConditionalStatementPaths(t *testing.T) {
+	for _, tc := range []struct {
+		guard             string
+		included, omitted bool
+	}{
+		{"all()", true, false},
+		{"any()", false, true},
+		{`feature = "fast"`, true, true},
+	} {
+		t.Run(tc.guard, func(t *testing.T) {
+			g := branchTest(t, "rs", "src/lib.rs", `#[test] fn demo() {
+ assert!(true);
+ #[cfg(`+tc.guard+`)]
+ { assert_eq!(3,3); }
+ assert_ne!(1,2);
+}`)
+			var included, omitted bool
+			for _, p := range g.Paths {
+				if p.Unknown != (tc.included && tc.omitted) || len(p.Checks) < 2 || p.Checks[0].Line != 2 || p.Checks[len(p.Checks)-1].Line != 5 {
+					t.Fatalf("before and after statement: %+v", p)
+				}
+				if len(p.Checks) == 2 {
+					omitted = true
+				} else if len(p.Checks) == 3 && p.Checks[1].Line == 4 {
+					included = true
+				} else {
+					t.Fatalf("unexpected checks: %v", p.Checks)
+				}
+			}
+			if included != tc.included || omitted != tc.omitted {
+				t.Fatalf("included %t, omitted %t", included, omitted)
+			}
+		})
+	}
+}
+
+// An unresolved comparison can become a check on the continuing path.
+// A return in place of the panic does not impose that requirement.
+func TestComputedGuardFailure(t *testing.T) {
+	for _, tc := range []struct {
+		body          string
+		check, opaque bool
+	}{
+		{`panic!("x")`, true, false}, {"return", false, false}, {"return vendorlib::bail()", false, true},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			g := branchTest(t, "rs", "src/lib.rs", `pub fn compute(x: i32) -> i32 { x + 1 }
+
+#[cfg(test)]
+mod tests {
+use super::*;
+#[test]
+fn a() {
+    let 2 = compute(1) else {
+        `+tc.body+`
+    };
+}
+}`)
+			opaque := slices.ContainsFunc(g.Unknowns, func(u *graph.Unknown) bool { return u.Call != nil && u.Site.Line == 9 })
+			if opaque != tc.opaque {
+				t.Fatalf("unresolved guard alternative %t, want %t", opaque, tc.opaque)
+			}
+			if !tc.check {
+				if len(g.Checks) != 0 {
+					t.Fatalf("return imposed a check: %v", g.Checks)
+				}
+				return
+			}
+			if len(g.Checks) != 1 || len(g.Operations) != 1 {
+				t.Fatalf("checks %v operations %v", g.Checks, g.Operations)
+			}
+			c := g.Checks[0]
+			if !c.Fatal || c.Kind != "equal" || len(c.Operands) != 2 {
+				t.Fatalf("expected a fatal equality, got %+v", c)
+			}
+			if !slices.ContainsFunc(c.Operands, func(v *graph.Value) bool { return v.Origin == g.Operations[0] }) {
+				t.Errorf("computed value missing from %v", c.Operands)
+			}
+			if !slices.ContainsFunc(c.Operands, func(v *graph.Value) bool { return v.Raw == "2" }) {
+				t.Errorf("literal pattern missing from %v", c.Operands)
+			}
+		})
 	}
 }

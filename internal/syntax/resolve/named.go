@@ -28,12 +28,6 @@ func (p *Program) placed(id Identity) Identity {
 	}
 	id.style = f.style()
 	switch f.rules.ImportPath.By {
-	case language.Declared:
-		if names = append(f.packageName(), names...); id.space != nil {
-			names = id.space.full()
-		}
-		full := f.outside(names)
-		id.Module, id.Members = full.Module, full.Members
 	case language.Directory:
 		s := p.packageIn(path.Dir(f.path)).space
 		if s != nil && s.name == f.root.Attr(syntax.AttrName) { // or no import reaches it
@@ -66,8 +60,7 @@ func (p *Program) leading(f *file, n syntax.Node) ([]string, bool) {
 		if !home.Valid() || home.Kind() != syntax.Module && home.Kind() != syntax.Class {
 			return nil, false
 		}
-		if t := n.One(syntax.PartReceiver); n.Kind() == syntax.Function && t.Valid() && home.Kind() == syntax.Module &&
-			f.rules.ImportPath.By != language.Declared {
+		if t := n.One(syntax.PartReceiver); n.Kind() == syntax.Function && t.Valid() && home.Kind() == syntax.Module {
 			out = append(out, lastName(t.One(syntax.PartType)))
 		}
 		if slices.Contains(out, "") {

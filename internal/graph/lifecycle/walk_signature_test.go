@@ -5,20 +5,11 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
-	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
 
-// TestAnonymousClassMemberSignatureDoesNotPanic verifies that a real TypeScript
-// interface call signature (which maps to an anonymous bodyless syntax.Function
-// member inside syntax.Class) does not nil-deref during walkClass. It covers:
-//  1. the actual registered default TS surface (verifying discovery reaches the
-//     registration after the signature and preserves the surface's declared
-//     Unresolved uncertainty),
-//  2. an opt-in resolver-enabled TS surface (verifying full Vitest test
-//     discovery after the signature), and
-//  3. a paired control whose anonymous syntax.Function member has a body (so
-//     dropping initializer traversal fails the control).
+// A bodyless interface member must leave later registrations reachable.
+// An anonymous initializer with a body can itself register a test.
 func TestAnonymousClassMemberSignatureDoesNotPanic(t *testing.T) {
 	t.Parallel()
 	const tsSource = "import { test } from 'vitest'\n\n" +
@@ -27,7 +18,7 @@ func TestAnonymousClassMemberSignatureDoesNotPanic(t *testing.T) {
 		"}\n" +
 		"test('after signature', () => {})\n"
 
-	t.Run("default registered ts surface preserves unresolved uncertainty after signature", func(t *testing.T) {
+	t.Run("registered TypeScript discovers the test after an interface signature", func(t *testing.T) {
 		t.Parallel()
 		scan, trees := scanOf(t, frameworks.Builtin(), map[string]string{"a.test.ts": tsSource})
 		if len(trees) != 1 {
@@ -45,49 +36,12 @@ func TestAnonymousClassMemberSignatureDoesNotPanic(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected discover error: %v", err)
 		}
-		if len(tests) != 0 {
-			t.Errorf("expected 0 resolved tests on default Unresolved TS surface, got %q", under(tests))
+		if len(open) != 0 || len(tests) != 1 || under(tests) != "after signature runs" {
+			t.Fatalf("discovered %q, open %v", under(tests), open)
 		}
-		if len(open) != 1 {
-			t.Fatalf("expected 1 open registration after signature under default Unresolved TS surface, got %d (%+v)", len(open), open)
-		}
-		got := open[0]
-		if !got.Declaration.Valid() || got.Declaration.Kind() != syntax.Call {
-			t.Errorf("expected open declaration to be a valid Call, got valid=%v kind=%v", got.Declaration.Valid(), got.Declaration.Kind())
-		}
-		if got.Declaration.Span().Start <= iface.Span().End {
-			t.Errorf("expected open declaration start (%d) after interface end (%d)", got.Declaration.Span().Start, iface.Span().End)
-		}
-		if got.Missing.Outcome != resolve.Unknown || got.Missing.Reason == "" {
-			t.Errorf("expected Missing.Outcome==Unknown with nonempty Reason, got %+v", got.Missing)
-		}
-	})
-
-	t.Run("opt-in resolved ts surface discovers test after signature", func(t *testing.T) {
-		t.Parallel()
-		surf := *st.Surface(t, "ts")
-		surf.Unresolved = "" // opt-in resolver exercise, distinct from default registered TS surface
-		tree, err := syntax.Parse("a.test.ts", &surf, []byte(tsSource))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(tree.Losses()) != 0 {
-			t.Fatalf("expected 0 parse losses, got %d", len(tree.Losses()))
-		}
-		if _, ok := findAnonymousFunctionClass(tree.Root(), false); !ok {
-			t.Fatal("fixture did not produce an anonymous bodyless Function member inside Class")
-		}
-		set := frameworks.Builtin()
-		scan := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
-		tests, open, err := scan.Discover(tree)
-		if err != nil {
-			t.Fatalf("unexpected discover error: %v", err)
-		}
-		if len(open) != 0 {
-			t.Errorf("expected 0 open unclassified items, got %d", len(open))
-		}
-		if got := under(tests); got != "after signature runs" {
-			t.Errorf("got %q, want %q", got, "after signature runs")
+		decl := tests[0].Declaration
+		if tests[0].Framework != "vitest" || !decl.Valid() || decl.Kind() != syntax.Call || decl.Span().Start <= iface.Span().End {
+			t.Errorf("expected a Vitest call after the interface, got %+v", tests[0])
 		}
 	})
 

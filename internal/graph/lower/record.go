@@ -92,6 +92,10 @@ func excludesNull(c *graph.Check) {
 	if at < 0 {
 		return
 	}
+	// Presence checks against different null values constrain different inputs.
+	if raw := c.Operands[at].Raw; raw != "" && raw != "null" {
+		c.Variant = raw
+	}
 	c.Kind, c.Operands = string(frameworks.Present), []*graph.Value{c.Operands[1-at]}
 	if len(c.Original) == 2 {
 		c.Original = []string{c.Original[1-at]}
@@ -129,6 +133,9 @@ func (w *knowledge) always(at graph.Span, v *graph.Value) bool {
 	case w.signedNumber(v):
 		return within(v.Args[0])
 	case v.Kind == collectionKind && convertsTruth(w.rules.ValueFalsy):
+		if !w.truthDependsOnContents() {
+			return true
+		}
 		least, _ := w.size(v)
 		return least > 0
 	case v.Kind == expressionKind && v.Name == symbol(syntax.OpOr):
@@ -175,6 +182,7 @@ func (w *knowledge) spelled(nodes []syntax.Node, values []*graph.Value) ([]strin
 // the one that its negation states.
 var comparisons = map[string][2]frameworks.Kind{
 	"==": {frameworks.Equal, frameworks.NotEqual}, "!=": {frameworks.NotEqual, frameworks.Equal},
+	string(syntax.OpIdentity): {frameworks.Identity, frameworks.Nonidentity}, string(syntax.OpNotIdentity): {frameworks.Nonidentity, frameworks.Identity},
 	"===": {frameworks.Identity, frameworks.Nonidentity}, "!==": {frameworks.Nonidentity, frameworks.Identity},
 	"<": {frameworks.Lt, frameworks.Ge}, "<=": {frameworks.Le, frameworks.Gt},
 	">": {frameworks.Gt, frameworks.Le}, ">=": {frameworks.Ge, frameworks.Lt},

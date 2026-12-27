@@ -65,34 +65,6 @@ func (in *inputs) fields() []Input {
 	return out
 }
 
-// lazy lists the names that a suite evaluates on first use. An inner
-// definition hides an outer one.
-func (in *inputs) lazy() []Input {
-	var out []Input
-	seen := map[string]bool{}
-	for _, s := range slices.Backward(in.scopes) {
-		for _, d := range slices.Backward(s.providers) {
-			if d.unknownField("through") {
-				in.gap(d.decl, "how a provided value reaches the test is not known")
-			}
-			if d.row.Through != "lazy" {
-				continue
-			}
-			for _, name := range d.names {
-				if seen[name] {
-					continue
-				}
-				seen[name] = true
-				if d.mark.unsure || len(d.mark.when) > 0 {
-					in.gap(d.decl, "a value is provided under a condition")
-				}
-				out = append(out, Input{Target: d.decl, Name: name, Through: "lazy", Provider: d.body.node, Shared: d.row.Shared, Eager: d.row.When != ""})
-			}
-		}
-	}
-	return out
-}
-
 // of lists the inputs of the parameters of a function that the framework calls.
 // supplied holds those that a row of values fills. They come before a value that
 // the framework provides by position.
@@ -169,7 +141,7 @@ func (in *inputs) named(p syntax.Node, r role) Input {
 		// needed through another parameter.
 		if input.Shared && d.row.Through == "parameter" && !d.runsUnasked() && !in.ran[d.decl] {
 			in.ran[d.decl] = true
-			h := d.hook(d.scope)
+			h := d.hook()
 			h.Inputs = takes
 			in.plan.around(planned{d, h})
 		}

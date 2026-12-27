@@ -8,24 +8,120 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
 
-// unsaid lists, for a surface, the words of the facts that lowering never says
-// there, each with the reason.
+var webUnsaid = map[string]string{
+	"OperatorKind prefix":  "a replaceable String prototype leaves startsWith identity unproven",
+	"OperatorKind suffix":  "a replaceable String prototype leaves endsWith identity unproven",
+	"OperatorKind variant": "no enum pattern matcher is registered",
+	"RegionKind detached":  "tasks start with ordinary calls",
+	"QuantifierKind all":   "no row proves the identity of Array.prototype.every",
+	"QuantifierKind any":   "no row identifies the receiver of Array.prototype.some",
+}
+
+// unsaid lists the facts each surface cannot emit with the built-in tables.
 var unsaid = map[string]map[string]string{
+	"js":  webUnsaid,
+	"ts":  webUnsaid,
+	"tsx": webUnsaid,
+	"rs": {
+		"CheckVariant same_value":  "Rust does not use ECMAScript SameValue",
+		"OperatorKind variant":     "built-in patterns lower to presence, equality or an unresolved condition",
+		"OperatorKind interaction": "no Rust mock verification table is registered",
+		"OperatorKind pattern":     "no Rust regex assertion is registered",
+		"QuantifierKind all":       "no row proves which iterator implements Iterator::all",
+		"QuantifierKind any":       "no row resolves Iterator::any",
+		"RegionKind cleanup":       "no defer or finally statement, and Drop is not a test hook",
+		"RegionKind handler":       "the ? operator propagates failure and catch_unwind takes a protected body without a handler block",
+		"RegionKind detached":      "threads start with ordinary calls",
+		"OperatorKind identity":    "Rust equality uses PartialEq and the bundled macros do not assert pointer identity",
+	},
 	"py": {
-		"OperatorKind variant": "Python has no variants",
-		"RegionKind detached":  "Python starts code beside the test by a call, and no table has a row for one",
+		"CheckVariant same_value": "the is operator tests object identity",
+		"OperatorKind variant":    "Python has no variants",
+		"RegionKind detached":     "Python starts code beside the test by a call, and no table has a row for one",
 	},
 	"go": {
-		"OperatorKind variant": "Go has no variants",
-		"RegionKind handler":   "Go has no handlers, and code that recovers is a deferred call",
-		"QuantifierKind all":   "the standard library has no function that asks this of every element",
+		"CheckVariant same_value": "Testify Same compares pointers",
+		"OperatorKind variant":    "Go has no variants",
+		"RegionKind handler":      "Go has no handlers, and code that recovers is a deferred call",
+		"QuantifierKind all":      "the standard library has no function that asks this of every element",
 	},
+}
+
+func webWords(ext string) []map[string]string {
+	return []map[string]string{{
+		"words.test." + ext: `import { test, expect } from 'vitest'
+import { assert } from 'chai'
+
+test('bounds', () => {
+    const x = measure()
+    assert(x !== null)
+    expect(x).not.toStrictEqual(0)
+    assert(x >= 1)
+    assert(x <= 5)
+    assert(x < 6)
+})
+
+test('items', () => {
+    expect(true).toBeTruthy()
+    const items = fetchItems()
+    for (const item of items) {
+        if (item.hidden) continue
+        if (item.done) break
+        expect(item.error).toBeFalsy()
+        expect(item.name).not.toMatch(/bad/)
+    }
+})
+
+test.skipIf(disabled())('resource', () => {
+    try {
+        expect(read()).toMatch(/ok/)
+    } finally {
+        close()
+    }
+})
+
+test.each(rows())('row', row => expect(row).toBeTruthy())
+`,
+		"partial.test." + ext: `import { test, expect } from 'vitest'
+
+test('partial', () => {
+    const x = = read()
+    expect(x).toBeTruthy()
+})
+`,
+	}}
 }
 
 // spoken are sources for words that the examples and pairs do not need.
 var spoken = map[string][]map[string]string{
+	"js":  webWords("js"),
+	"ts":  webWords("ts"),
+	"tsx": webWords("tsx"),
+	"rs": {
+		{"src/lib.rs": `#[test]
+fn ranges() {
+    assert!(true);
+    assert!(std::env::args().len() > 0 || true);
+    assert!(!"abc".contains("!"));
+    let rows = std::env::args().collect::<Vec<_>>();
+    assert!(rows.len() <= 5);
+    assert!(rows.len() < 6);
+    for row in rows {
+        if row.is_empty() { continue; }
+        if row == "end" { break; }
+    }
+}
+
+#[test]
+fn alternative() {
+    let value = std::env::args().next();
+    assert!(!matches!(value, None));
+}
+`},
+	},
 	"py": {
 		{"test_a.py": `import unittest
 
@@ -34,6 +130,7 @@ class TestA(unittest.TestCase):
     def test_a(self):
         got = compute()
         self.assertLessEqual(got, 3)
+        self.assertIs(got, self)
         self.assertRegex(str(got), "^1")
 `},
 		{"test_a.py": `def test_a():
@@ -65,6 +162,7 @@ func TestA(t *testing.T) {
 	want := map[string]int{"a": 1}
 	assert.Regexp(t, regexp.MustCompile("^a"), compute())
 	assert.Greater(t, compute(), want["a"])
+	assert.Same(t, &want, &want)
 	assert.True(t, true)
 	assert.True(t, compute() == 1 || true)
 	assert.Panics(t, func() { compute() })
@@ -112,14 +210,11 @@ func TestA(t *testing.T) {
 }
 
 // TestLoweringSaysEveryWord guards the closed lists that rules choose from. A
-// rule that asks for a word that lowering never says would find nothing and say
-// nothing. The examples of the rules and the pairs show what a finished surface
+// rule that asks for a word that built-in tables never emit would find nothing and say
+// nothing. The examples of the rules and the pairs show what each surface
 // must say.
 func TestLoweringSaysEveryWord(t *testing.T) {
-	surfaces := finished
-	if only := os.Getenv("THINMINT_CORE_SURFACE"); only != "" {
-		surfaces = map[string]bool{only: true}
-	}
+	only := os.Getenv("THINMINT_CORE_SURFACE")
 	sources := map[string][]map[string]string{}
 	for _, r := range pairPlan(t).Rules {
 		for _, ex := range r.Examples {
@@ -133,7 +228,11 @@ func TestLoweringSaysEveryWord(t *testing.T) {
 			}
 		}
 	}
-	for surface := range surfaces {
+	for _, s := range language.Surfaces() {
+		surface := s.Name
+		if only != "" && surface != only {
+			continue
+		}
 		sources[surface] = append(sources[surface], spoken[surface]...)
 		said := words{said: map[string]bool{}, seen: map[any]bool{}}
 		for _, files := range sources[surface] {

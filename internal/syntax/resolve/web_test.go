@@ -3,6 +3,7 @@ package resolve
 import (
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
@@ -71,7 +72,8 @@ func TestWildcardExports(t *testing.T) {
 	for _, ext := range []string{".ts", ".tsx"} {
 		parse := func(path, src string) *syntax.Tree {
 			t.Helper()
-			tree, err := syntax.Parse(path, surfaceOf(path), []byte(src))
+			surface, _ := language.ForPath(path)
+			tree, err := syntax.Parse(path, surface, []byte(src))
 			if err != nil {
 				t.Fatal(err)
 			}

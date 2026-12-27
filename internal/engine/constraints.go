@@ -54,7 +54,8 @@ type constraint struct {
 	field string
 	want  answer
 	// boolIsNumber holds where a boolean is also an integer.
-	boolIsNumber bool
+	boolIsNumber  bool
+	defaultNumber bool // numeric domain may include fractions and NaN
 }
 
 func (p constraint) eval(x answer) query.Truth {
@@ -138,11 +139,8 @@ func (p constraint) eval(x answer) query.Truth {
 		var n int64
 		switch x.Kind {
 		case "text":
-			// ASCII has identical byte, code point and UTF-16 lengths.
-			for _, ch := range x.Raw {
-				if ch > 127 {
-					return query.Unknown
-				}
+			if !graph.IsASCII(x.Raw) {
+				return query.Unknown
 			}
 			n = int64(len(x.Raw))
 		case "collection":
@@ -237,7 +235,7 @@ func lower(c *graph.Check) (*graph.Value, constraint, bool) {
 	}
 	v := c.Operands[0]
 	if len(c.Operands) == 1 && (c.Kind == "falsy" || c.Kind == "present" || c.Kind == "nonempty" || c.Kind == "truthy") {
-		if c.Kind == "present" && c.Variant == "unwrap" {
+		if constructorPresence(c) {
 			return nil, constraint{}, false
 		}
 		return v, constraint{op: c.Kind}, true
@@ -280,13 +278,9 @@ type domain struct {
 	checks  []constraint
 }
 
-func requirements(t *graph.Test) (domain, bool) {
-	return requirementsWithType(t, "")
-}
-
 // For a paired revision, a previously established result type constrains the
 // candidate even when the new checks (e.g. presence) no longer name a type.
-func requirementsWithType(t *graph.Test, typHint string) (domain, bool) {
+func requirements(t *graph.Test, typHint string, derive func(*graph.Check) (*graph.Value, constraint, bool)) (domain, bool) {
 	d := domain{kind: typHint}
 	if t == nil || t.Skipped || t.Widest() > graph.VariableExtent || len(t.Checks) == 0 || len(t.Checks) > 256 {
 		return d, false
@@ -300,7 +294,7 @@ func requirementsWithType(t *graph.Test, typHint string) (domain, bool) {
 		if len(c.Controls) != 0 {
 			return d, false
 		}
-		v, p, ok := lower(c)
+		v, p, ok := derive(c)
 		if !ok || v == nil || v.Unknown {
 			return d, false
 		}
@@ -416,7 +410,7 @@ func emptyCandidate(kind string) (answer, bool) {
 // rejected and query.Unknown whenever any candidate is unavailable, unmodeled,
 // or bounded.
 func replacementTruth(t *graph.Test, v *graph.Value, mode string) (answer, query.Truth) {
-	d, ok := requirements(t)
+	d, ok := requirements(t, "", lower)
 	if !ok || v != d.subject {
 		return answer{}, query.Unknown
 	}
@@ -474,6 +468,32 @@ func replacementTruth(t *graph.Test, v *graph.Value, mode string) (answer, query
 		return answer{}, query.False
 	}
 	return answer{}, query.Unknown
+}
+
+func acceptsLiteral(c *graph.Check, value *graph.Value) query.Truth {
+	subject, predicate, supported := scalarConstraint(c)
+	candidate, ok := scalarInput(value)
+	if !supported || !ok || subject.Unknown || subject.Killed || subject.Type != "" && subject.Type != candidate.Kind {
+		return query.Unknown
+	}
+	identity := sameValue(c)
+	if identity && (subject != c.Operands[0] || subject.Mutated || value.Mutated || value.Killed) {
+		return query.Unknown
+	}
+	if (c.SameType || identity) && (predicate.op == "equal" || predicate.op == "not_equal") {
+		want := otherOperand(c, subject)
+		if _, ok := scalarInput(want); !ok {
+			return query.Unknown
+		}
+		category := sameNumberCategory(value, want)
+		if candidate.Kind != predicate.want.Kind || category == query.False {
+			return truth(predicate.op == "not_equal")
+		}
+		if category == query.Unknown {
+			return query.Unknown
+		}
+	}
+	return predicate.eval(candidate)
 }
 
 // Keep numeric replay exact across runtimes with binary64 numbers.
@@ -755,7 +775,11 @@ func replayAlternativeForSubject(a *arena, owner *graph.Test, subject *graph.Val
 			}
 		}
 		touches := false
-		for _, arg := range c.Operands {
+		for i, arg := range c.Operands {
+			// Testing a pending handle's built-in type never reads the fulfilled value.
+			if i == 0 && c.Kind == "type" && c.Variant == "handle" && len(arg.Args) == 1 && arg.Args[0] == subject {
+				continue
+			}
 			switch valueTouchesSubject(a, arg, subject) {
 			case query.Unknown:
 				return admitted{}, false

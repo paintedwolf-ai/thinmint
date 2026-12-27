@@ -1,6 +1,7 @@
 package conformance_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -80,9 +81,6 @@ def invoke(f, n):
 func TestPatchBindings(t *testing.T) {
 	for _, o := range loadPairs(t, "patches") {
 		for _, p := range o.Pairs {
-			if !finished[p.Surface] {
-				continue
-			}
 			for name, c := range p.cases() {
 				t.Run(o.file+"/"+p.Surface+"/"+name, func(t *testing.T) {
 					r, err := readCore(c.files)
@@ -105,11 +103,14 @@ func patchOutcome(tests []*graph.Test) string {
 			return "failed"
 		}
 		for _, op := range g.Operations {
-			original = original || op.Production && op.Target != ""
+			// A discarded warm-up can consume a one-time answer before the checked call.
+			original = original || op.Production && op.Target != "" && !op.ConfiguredReturn
 			if r := op.Replacement; r != nil {
 				open = open || len(r.Possible) > 0
 				for _, call := range r.Answered {
-					supplied = supplied || call.Production && call.Target != ""
+					if call.Production && call.Target != "" && (!call.ConfiguredReturn || checkedResult(g, call)) {
+						supplied = true
+					}
 				}
 			}
 		}
@@ -152,6 +153,235 @@ func TestPatchAcrossModuleRoots(t *testing.T) {
 		g := lowered(t, files)
 		if got := patchOutcome([]*graph.Test{g}); got != tc.want {
 			t.Errorf("%+v: %s", tc, got)
+		}
+	}
+}
+
+func checkedResult(g *graph.Test, call *graph.Operation) bool {
+	for _, check := range g.Checks {
+		for _, operand := range check.Operands {
+			for _, result := range call.Results {
+				if graph.ValueDependsOn(operand, result) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func TestSpyResults(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct {
+			setup, change, want string
+		}{
+			{"mockReturnValueOnce", "", "clear"},
+			{"mockReturnValue", "alias.mockRestore()", "clear"},
+			{"mockReturnValue", "alias.mockClear()", "match"},
+			{"mockReturnValue", "alias.mockReset()", "unknown"},
+			{"mockReturnValue", "const owner = rates; warm(owner)", "unknown"},
+			{"mockReturnValue", "const source = vi; warm(source)", "unknown"},
+			{"mockReturnValue", "warm(flag ? rates : {})", "unknown"},
+			{"mockReturnValue", "warm(() => rates.price(5))", "unknown"},
+			{"mockReturnValue", "warm({source: vi})", "unknown"},
+			{"mockReturnValue", "warm({})", "match"},
+			{"mockReturnValue", "warm(other)", "match"},
+			{"mockReturnValue", "alias.mockRestore(); warm(vi)", "clear"},
+		} {
+			t.Run(ext+"/"+tc.setup+"/"+tc.change, func(t *testing.T) {
+				g := lowered(t, map[string]string{
+					"rates." + ext: "export function price(n) { return 2 * n; }",
+					"other." + ext: "export function price(n) { return 3 * n; }",
+					"rates.test." + ext: `import { expect, test, vi } from "vitest";
+import * as rates from "./rates";
+import * as other from "./other";
+import { warm, flag } from "./settings";
+test("quote", () => {
+  const spy = vi.spyOn(rates, "price").` + tc.setup + `(10);
+  const alias = spy;
+  rates.price(1);
+  ` + tc.change + `;
+  expect(rates.price(5)).toBe(10);
+});`,
+				})
+				var calls []*graph.Operation
+				var spy *graph.Replacement
+				for _, op := range g.Operations {
+					if op.Replacement != nil {
+						spy = op.Replacement
+					}
+					if op.Production && op.Target != "" {
+						calls = append(calls, op)
+					}
+				}
+				if len(calls) != 2 || calls[0].Target != calls[1].Target || spy == nil || len(g.Checks) != 1 {
+					t.Fatalf("got %d production calls, spy=%t, %d checks", len(calls), spy != nil, len(g.Checks))
+				}
+				for i, call := range calls {
+					checked := checkedResult(g, call)
+					supplied := i == 0 || tc.want == "match"
+					answered, possible := slices.Contains(spy.Answered, call), slices.Contains(spy.Possible, call)
+					if checked != (i == 1) || call.Discarded != (i == 0) || call.ConfiguredReturn != supplied ||
+						answered != supplied || possible != (i == 1 && tc.want == "unknown") {
+						t.Errorf("call %d: checked=%t discarded=%t configured=%t answered=%t possible=%t", i, checked, call.Discarded, call.ConfiguredReturn, answered, possible)
+					}
+				}
+				if got := patchOutcome([]*graph.Test{g}); got != tc.want {
+					t.Errorf("got %s, want %s", got, tc.want)
+				}
+			})
+		}
+	}
+}
+
+func TestMemberSpyBinding(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct {
+			key, read, want string
+		}{
+			{`"price"`, ".price", "match"},
+			{`"price"`, "['price']", "match"},
+			{`"tax"`, ".price", "clear"},
+			{`"tax"`, "['price']", "clear"},
+			{`"tax"`, ".tax", "match"},
+			{`flag ? "price" : "tax"`, ".price", "unknown"},
+			{`flag ? "price" : "tax"`, ".tax", "unknown"},
+			{`flag ? "price" : "tax"`, ".fee", "clear"},
+		} {
+			t.Run(ext+"/"+tc.key+"/"+tc.read, func(t *testing.T) {
+				g := lowered(t, map[string]string{
+					"rates." + ext: `export function price(n) { return 2 * n; }
+export function tax(n) { return 3 * n; }
+export function fee(n) { return 4 * n; }`,
+					"rates.test." + ext: `import { expect, test, vi } from "vitest";
+import * as rates from "./rates";
+import { flag } from "./settings";
+test("quote", () => {
+  vi.spyOn(rates, "price");
+  vi.spyOn(rates, "tax");
+  vi.spyOn(rates, "fee");
+  vi.mocked(rates[` + tc.key + `]).mockReturnValue(11);
+  expect(rates` + tc.read + `(5)).toBe(11);
+});`,
+				})
+				if got := patchOutcome([]*graph.Test{g}); got != tc.want {
+					t.Fatalf("got %s, want %s", got, tc.want)
+				}
+				var seen int
+				for _, op := range g.Operations {
+					if op.Production && op.Target != "" && checkedResult(g, op) {
+						seen++
+						if op.Unknown != (tc.want == "unknown") || op.ConfiguredReturn != (tc.want == "match") {
+							t.Errorf("unknown=%t configured=%t", op.Unknown, op.ConfiguredReturn)
+						}
+					}
+				}
+				if seen != 1 {
+					t.Errorf("got %d checked production results", seen)
+				}
+			})
+		}
+	}
+}
+
+func TestUnplacedModuleMember(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct {
+			from, key string
+			possible  bool
+		}{
+			{"external/catalog", "quote", true},
+			{"external/catalog", "rate", false},
+			{"./legacy/catalog", "quote", false},
+		} {
+			t.Run(ext+"/"+tc.from+"/"+tc.key, func(t *testing.T) {
+				g := lowered(t, map[string]string{
+					"catalog." + ext:        "export function quote(n) { return n * 2 }",
+					"legacy/catalog." + ext: "export function quote(n) { return n * 3 }",
+					"catalog.test." + ext: `import {expect, test, vi} from "vitest"
+import * as current from "./catalog"
+import * as source from "` + tc.from + `"
+test("quote", () => {
+  const target = source
+  current.quote(1)
+  const spy = vi.spyOn(target, "` + tc.key + `").mockReturnValue(2)
+  expect(current.quote(1)).toBe(2)
+  spy.mockRestore()
+  current.quote(1)
+})`,
+				})
+				var spy *graph.Replacement
+				var calls []*graph.Operation
+				for _, op := range g.Operations {
+					if op.Replacement != nil {
+						spy = op.Replacement
+					}
+					if op.Production && op.Target != "" {
+						calls = append(calls, op)
+					}
+				}
+				if spy == nil || len(calls) != 3 || len(spy.Answered) != 0 || len(g.Checks) != 1 {
+					t.Fatalf("spy=%v, calls=%d, checks=%d", spy, len(calls), len(g.Checks))
+				}
+				for i, call := range calls {
+					if call.Target != calls[0].Target || call.ConfiguredReturn || checkedResult(g, call) != (i == 1) ||
+						slices.Contains(spy.Possible, call) != (tc.possible && i == 1) {
+						t.Errorf("call %d has wrong target, answer, check or possible replacement", i)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestOriginalMethodEvidence(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct {
+			name, extra, before string
+			known               bool
+		}{
+			{"import alias", "", "", true},
+			{"sibling object", "", "other.price = changed", true},
+			{"dynamic write", "", "item[key] = changed", false},
+			{"aliased write", "", "const a = item; a.price = changed", false},
+			{"exposed", "", "mutate(item)", false},
+			{"computed", ", [key](n) { return n }", "", false},
+			{"duplicate", ", price(n) { return n }", "", false},
+			{"getter", ", get price() { return changed }", "", false},
+			{"setter", ", set price(f) {}", "", false},
+			{"receiver write", ", change() { this.price = changed }", "item.change()", false},
+			{"receiver escape", ", self() { return this }", "item.self().price = changed", false},
+			{"as argument", ", id(x) { return x }", "item.id(item).price = changed", false},
+			{"alias argument", ", id(x) { return x }", "const a = item; item.id(a).price = changed", false},
+			{"nested argument", ", id(x) { return x }", "item.id({a:item}).a.price = changed", false},
+		} {
+			t.Run(ext+"/"+tc.name, func(t *testing.T) {
+				g := lowered(t, map[string]string{
+					"rates." + ext: `export const rates = { price(n) { return n * 2 }` + tc.extra + ` }
+export const other = {price(n) { return n * 3 }}`,
+					"rates.test." + ext: `import {rates as item, other} from "./rates"
+import {test, expect, vi} from "vitest"
+test("price", () => {
+  ` + tc.before + `;
+  vi.spyOn(item, "price").mockReturnValue(10)
+  expect(item.price(5)).toBe(10)
+})`,
+				})
+				if g.Failed() || len(g.Checks) != 1 {
+					t.Fatal("lost the assertion")
+				}
+				proved := false
+				for _, op := range g.Operations {
+					if op.Replacement != nil {
+						for _, call := range op.Replacement.Answered {
+							proved = proved || call.Production && call.Target != "" && call.ConfiguredReturn && checkedResult(g, call)
+						}
+					}
+				}
+				if proved != tc.known {
+					t.Errorf("proved a checked answer in place of the declared method = %t", proved)
+				}
+			})
 		}
 	}
 }

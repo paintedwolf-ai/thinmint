@@ -16,7 +16,6 @@ type Surface struct {
 	Name        string   `doc:"surface,required"`
 	DisplayName string   `doc:"display,required"`
 	Extensions  []string `doc:"extensions,required"`
-	Unresolved  string   `doc:"unresolved"` // why the resolver answers unknown for every name, until it reads them
 	Rules       Rules    `doc:"rules,required"`
 }
 
@@ -31,8 +30,6 @@ const (
 	Assigns    Choice = "assigns"
 	Shares     Choice = "shares"
 	Reads      Choice = "reads"
-	Copies     Choice = "copies"
-	Listed     Choice = "listed"
 	Functions  Choice = "functions"
 	Types      Choice = "types"
 	Bindings   Choice = "bindings"
@@ -43,33 +40,24 @@ const (
 	File       Choice = "file"
 	Package    Choice = "package"
 	Module     Choice = "module"
-	Loaded     Choice = "loaded"
 	Type       Choice = "type"
 	Macro      Choice = "macro"
 	Instance   Choice = "instance"
 	Relative   Choice = "relative"
-	Root       Choice = "root"
-	Include    Choice = "include"
 	Directory  Choice = "directory"
 	Last       Choice = "last"
 	First      Choice = "first"
-	Path       Choice = "path"
-	Members    Choice = "members"
 	Error      Choice = "error"
 	Overloads  Choice = "overloads"
 	Yes        Choice = "yes"
 	No         Choice = "no"
-	Declared   Choice = "declared"
-	Any        Choice = "any"
 	Embedded   Choice = "embedded"
 	Lower      Choice = "lower"
-	Class      Choice = "class"
 	Method     Choice = "method"
 	Binds      Choice = "binds"
 	Constant   Choice = "constant"
 	Keyword    Choice = "keyword"
 	Call       Choice = "call"
-	Member     Choice = "member"
 	Literal    Choice = "literal"
 	Decl       Choice = "declaration"
 	Value      Choice = "value"
@@ -90,18 +78,6 @@ const (
 	Throw      Choice = "throw"
 	Shared     Choice = "shared"
 	Apart      Choice = "apart"
-	After      Choice = "after"
-	Before     Choice = "before"
-	Reader     Choice = "reader"
-	Writer     Choice = "writer"
-	Accessor   Choice = "accessor"
-	Alias      Choice = "alias"
-	Removes    Choice = "removes"
-	Hides      Choice = "hides"
-	Both       Choice = "both"
-	Refines    Choice = "refines"
-	Uses       Choice = "uses"
-	Keeps      Choice = "keeps"
 	Abort      Choice = "abort"
 )
 
@@ -118,11 +94,11 @@ type Rules struct {
 type ScopeRules struct {
 	ScopeLocals     Choice   `doc:"scope.locals,required" oneof:"block function"`
 	ScopeAssignment Choice   `doc:"scope.assignment,required" oneof:"declares assigns"`
-	ScopeClosure    Choice   `doc:"scope.closure,required" oneof:"shares reads copies listed"`
+	ScopeClosure    Choice   `doc:"scope.closure,required" oneof:"shares reads"`
 	ScopeNested     Choice   `doc:"scope.nested,required" oneof:"shares reads none"`
 	ScopeHoists     Hoists   `doc:"scope.hoists,required"`
 	ScopeMembers    Choice   `doc:"scope.members,required" oneof:"bare qualified"`
-	ScopeFiles      Choice   `doc:"scope.files,required" oneof:"file package module loaded"`
+	ScopeFiles      Choice   `doc:"scope.files,required" oneof:"file package"`
 	ScopeSpaces     []Choice `doc:"scope.spaces,required" oneof:"function method type macro instance"`
 	ScopeImplicit   []string `doc:"scope.implicit,required"`                           // the names a lambda without parameters supplies
 	ScopeDefaults   Choice   `doc:"scope.defaults,required" oneof:"around inside"`     // where the default and the type of a parameter are read
@@ -157,44 +133,37 @@ type Hoists struct {
 // ImportRules say what an import finds and binds.
 type ImportRules struct {
 	ImportPath     ImportPath     `doc:"import.path,required"`
-	ImportBinds    Choice         `doc:"import.binds,required" oneof:"last first path members none"`
+	ImportBinds    Choice         `doc:"import.binds,required" oneof:"last first none"`
 	ImportConflict ImportConflict `doc:"import.conflict,required"`
 	ImportImplicit Implicit       `doc:"import.implicit,required"`
 
-	ImportCalls   map[string]Choice `doc:"import.calls,required" oneof:"relative root"` // functions that load a file, and how each reads its path
-	ImportAnchors Anchors           `doc:"import.anchors,required"`
-	ImportExports Exports           `doc:"import.exports,required"`
-
-	ImportFallback []Choice `doc:"import.fallback,required" oneof:"function constant"` // the spaces whose names can also come from the root
+	ImportCalls   []string `doc:"import.calls,required"` // functions that load a file by a relative path
+	ImportAnchors Anchors  `doc:"import.anchors,required"`
+	ImportExports Exports  `doc:"import.exports,required"`
 }
 
 // NameRules say what a name or a member refers to.
 type NameRules struct {
 	MemberSelf       Self     `doc:"member.self,required"`
-	MemberOpen       Choice   `doc:"member.open,required" oneof:"yes no"`
 	MemberDynamic    []string `doc:"member.dynamic,required"`
 	MemberWriteHooks []string `doc:"member.write_hooks"`
 	MemberSetters    []string `doc:"member.setters,required"`
 	MemberNames      Names    `doc:"member.names,required"`
 	MemberEnter      string   `doc:"member.enter,required"`   // the member whose result a resource binds, if it is not the resource itself
 	MemberExit       string   `doc:"member.exit,required"`    // the member that closes a resource and may keep a failure from leaving its block
+	MemberSize       string   `doc:"member.size,required"`    // the size property of a built-in list or primitive string
 	MemberPrivate    string   `doc:"member.private,required"` // what a name starts with that only its own class can use
-	MemberAccessor   Choice   `doc:"member.accessor,required" oneof:"none declared any"`
+	MemberAccessor   Choice   `doc:"member.accessor,required" oneof:"none declared"`
 	MemberPromotes   Choice   `doc:"member.promotes,required" oneof:"none embedded"`
 	MemberKeys       Choice   `doc:"member.keys,required" oneof:"yes no"` // whether the text keys of a map name its members
 	MemberStatic     Choice   `doc:"member.static,required" oneof:"shared apart"`
-	// MemberCalls has the functions that change the members of the class around the call.
-	MemberCalls   map[string]Choice `doc:"member.calls,required" oneof:"after before class reader writer accessor alias removes hides both refines uses keeps"`
-	MemberRebinds []string          `doc:"member.rebinds,required"` // functions that run a block on another object
 
-	NamePath     NamePath `doc:"name.path,required"`
-	NameCalls    Choice   `doc:"name.calls,required" oneof:"yes no"`
-	NameCase     []Choice `doc:"name.case,required" oneof:"function class method"` // the spaces that ignore case
-	NameReplaces Choice   `doc:"name.replaces,required" oneof:"yes no"`            // whether an annotation can put something else in place of what it marks
-	NameAssigned Choice   `doc:"name.assigned,required" oneof:"yes no"`            // whether an assignment to the name of a declared function or type can put something else in its place
-	NameSuffix   string   `doc:"name.suffix,required"`                             // empty when annotations have none
-	ElementHost  Choice   `doc:"element.host,required" oneof:"lower none"`         // which element names never refer to a local
-	PatternName  Choice   `doc:"pattern.name,required" oneof:"binds constant"`
+	NamePath       NamePath `doc:"name.path,required"`
+	NameReplaces   Choice   `doc:"name.replaces,required" oneof:"yes no"`    // whether an annotation can put something else in place of what it marks
+	NameAssigned   Choice   `doc:"name.assigned,required" oneof:"yes no"`    // whether an assignment to the name of a declared function or type can put something else in its place
+	ElementHost    Choice   `doc:"element.host,required" oneof:"lower none"` // which element names never refer to a local
+	PatternPresent string   `doc:"pattern.present"`
+	PatternName    Choice   `doc:"pattern.name,required" oneof:"binds constant"`
 }
 
 // ValueRules say what values are and how they compare.
@@ -202,13 +171,14 @@ type ValueRules struct {
 	Construct      Construct `doc:"construct.by,required"`
 	ValueFalsy     []string  `doc:"value.falsy,required" oneof:"null zero nan empty_text zero_text empty_collection"`
 	ValueCopies    []Choice  `doc:"value.copies,required" oneof:"record collection"`
+	ValueNullName  string    `doc:"value.null_name"` // full name of an ambient null value
 	ValueEmptyNull []string  `doc:"value.empty_null,required" oneof:"slice map"`
 	// ValueTypes lists what the values of a built-in type are. A type belongs here
 	// only if a call of it gives such a value or cannot succeed. Date() in JavaScript
 	// gives a text and no date.
-	ValueTypes map[string][]string `doc:"value.types,required" oneof:"text bytes integer float number bool list map set tuple object null"`
+	ValueTypes map[string][]string `doc:"value.types,required" oneof:"text bytes integer float number bool list map set tuple object null pending"`
 	// OperatorUser has the operators of the tree, and words for what no operator writes.
-	OperatorUser []string `doc:"operator.user,required" oneof:"eq ne same not_same loose_eq loose_ne lt le gt ge compare in not_in has_key matches not_matches and or coalesce not add sub mul div floor_div mod pow pos matmul ushr neg bit_and bit_or bit_xor bit_not bit_clear shl shr concat address dereference send receive propagate attempt pipe truth text iterate index"`
+	OperatorUser []string `doc:"operator.user,required" oneof:"eq ne same not_same identity not_identity loose_eq loose_ne lt le gt ge in not_in has_key and or coalesce not add sub mul div floor_div mod pow pos matmul ushr neg bit_and bit_or bit_xor bit_not void type_tag bit_clear shl shr address dereference send receive propagate truth text iterate index"`
 }
 
 // RunRules say what runs and how it ends.
@@ -225,7 +195,7 @@ type RunRules struct {
 
 // ImportPath says how an import path names a file.
 type ImportPath struct {
-	By         Choice              `doc:"by,required" oneof:"relative package declared directory root include module"`
+	By         Choice              `doc:"by,required" oneof:"relative package directory module"`
 	Suffixes   []string            `doc:"suffixes"`   // tried in order after the path
 	Replaces   map[string][]string `doc:"replaces"`   // what a written suffix may stand for, tried in order
 	Bundled    []string            `doc:"bundled"`    // directories that hold copies of other packages by their paths
@@ -287,7 +257,6 @@ type Exports struct {
 // NamePath says how a full name is written.
 type NamePath struct {
 	Separator string `doc:"separator,required"`
-	Root      string `doc:"root"` // what the full name of a declaration starts with
 }
 
 // Names says what gives all the names of something as a map, through which they
@@ -315,8 +284,7 @@ type Self struct {
 
 // Construct says how an instance is made.
 type Construct struct {
-	By          []Choice `doc:"by,required" oneof:"keyword call member literal declaration"`
-	Member      string   `doc:"member"`      // the member that makes one, such as new
+	By          []Choice `doc:"by,required" oneof:"keyword call literal"`
 	Functions   []string `doc:"functions"`   // functions that give an object of the type they get, such as builtin.new
 	Constructor string   `doc:"constructor"` // the declaration that runs, such as initialize
 	Allocator   string   `doc:"allocator"`   // a declaration that can give another object, such as __new__
@@ -381,47 +349,6 @@ func Decode(src docload.Source) (*Surface, error) {
 
 // Surfaces returns every surface in the order of their names.
 func Surfaces() []*Surface { return surfaces }
-
-// Unsupported describes a registered surface whose resolver still leaves names
-// unresolved, derived directly from the live surface inventory.
-type Unsupported struct {
-	Name        string
-	DisplayName string
-	Extensions  []string
-	Reason      string
-}
-
-// Waiting returns every surface that currently leaves names unresolved, with
-// the non-empty reason declared in its surface file.
-func Waiting() []Unsupported {
-	var out []Unsupported
-	for _, s := range surfaces {
-		if s.Unresolved != "" {
-			out = append(out, Unsupported{
-				Name:        s.Name,
-				DisplayName: s.DisplayName,
-				Extensions:  s.Extensions,
-				Reason:      s.Unresolved,
-			})
-		}
-	}
-	return out
-}
-
-// WaitingFor reports whether name belongs to a surface whose resolver currently
-// leaves names unresolved.
-func WaitingFor(name string) (Unsupported, bool) {
-	s, ok := ForPath(name)
-	if !ok || s.Unresolved == "" {
-		return Unsupported{}, false
-	}
-	return Unsupported{
-		Name:        s.Name,
-		DisplayName: s.DisplayName,
-		Extensions:  s.Extensions,
-		Reason:      s.Unresolved,
-	}, true
-}
 
 // ForPath returns the surface that reads a file with this name.
 func ForPath(name string) (*Surface, bool) {

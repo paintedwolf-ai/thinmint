@@ -41,9 +41,8 @@ func TestArrayReservations(t *testing.T) {
 func TestNestedParseSharesAllowance(t *testing.T) {
 	t.Parallel()
 	for name, source := range map[string]string{
-		"go":  "package p\nvar x = new(1)\n",
-		"rs":  "fn f() { a!(b!(1, g(2))); }",
-		"cpp": "TEST(Order, Sum) { check(); }\n",
+		"go": "package p\nvar x = new(1)\n",
+		"rs": "fn f() { a!(b!(1, g(2))); }",
 	} {
 		t.Run(name, func(t *testing.T) {
 			var s *language.Surface

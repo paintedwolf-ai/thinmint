@@ -119,6 +119,16 @@ func holds(n syntax.Node, from ...syntax.Node) found {
 	return found{nodes: []syntax.Node{n}, from: from, present: true}
 }
 
+// A label in a positional macro operand may assign. Skipping it would
+// move a later operand or message into its place.
+func (c *call) mayAssign(at frameworks.Source) bool {
+	if at.From != "argument" || at.Label != "" || at.Position >= len(c.arguments) {
+		return false
+	}
+	name := label(c.arguments[at.Position])
+	return name != "" && !slices.Contains(c.parameters, name) && c.node.Attr(syntax.AttrForm) == "macro"
+}
+
 // argument finds one argument. A position counts those without a label, and
 // means nothing after an argument that stands for several.
 func (c *call) argument(s frameworks.Source) found {
@@ -334,12 +344,6 @@ func (c *call) facts() frameworks.Call {
 			c.claim(f) // the row says what it means here, if anything
 			v := frameworks.Value{Present: f.present, Known: !f.present && !f.open && whole}
 			if len(f.nodes) == 1 {
-				if at.Spelled {
-					if s, ok := c.names.Spelling(f.nodes[0]); ok {
-						v.Known, v.Constant = true, frameworks.Constant{Form: "text", Text: s}
-					}
-					return v
-				}
 				v.Type, v.Failure = c.typeOf(f.nodes[0]), c.failure(f.nodes[0])
 				made := []syntax.Kind{syntax.Template, syntax.Collection, syntax.Comprehension, syntax.Lambda, syntax.Type}
 				v.Made = slices.Contains(made, c.origin(f.nodes[0]).Kind()) || v.Type == "class"
@@ -371,7 +375,7 @@ func (r *reader) typeOf(n syntax.Node) frameworks.ArgumentType {
 		r.rely(k.Assumed)
 		return "pattern"
 	}
-	if n.Has(syntax.IsCallable) || n.Kind() == syntax.Lambda {
+	if n.Kind() == syntax.Lambda {
 		return "callable"
 	}
 	if fns, complete, assumed := r.names.Functions(n); complete && len(fns) > 0 {

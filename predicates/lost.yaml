@@ -4,7 +4,9 @@ predicates:
   params: [{prior: ConstraintObservation}, {current: ConstraintObservation}]
   where:
     all:
-    - fact: [establishes, prior, equality]
+    - any:
+      - fact: [establishes, prior, equality]
+      - fact: [check_variant, prior.check, same_value]
     - any:
       - fact: [establishes, current, cardinality]
       - fact: [establishes, current, membership]

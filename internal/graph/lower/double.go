@@ -19,9 +19,11 @@ type double struct {
 	value  *graph.Value     // what stands there
 	first  *graph.Value     // what stood there when it was made
 	before *slot            // pending restoration on each path
+	owner  *graph.Value     // object whose member was replaced, including a module namespace
 	by     *graph.Value     // the object it was made through, which can end it
 	during string
 	away   string    // the full name of what it replaces, if that is outside the project
+	module bool      // a member of an imported namespace outside the project
 	scope  bool      // it replaces nothing and ends what was made through it
 	within []*double // those
 }
@@ -65,14 +67,14 @@ func (r doubles) step(s checks.Step, operands []*graph.Value) *graph.Value {
 	switch {
 	case leftOpen(s, "replaces", "during", "ends"):
 		return r.opened(s, on, operands)
-	case s.Row.Clears && s.Row.Sets == "" && s.Row.Ends == "":
-		r.effect(s, nil, operands)
-		return on
-	case s.Row.Clears:
+	case s.Row.Clears && s.Row.Sets != "":
 		s.Unknown = append(slices.Clone(s.Unknown), "clears") // what else it takes away depends on how the double was made
 		return r.opened(s, on, operands)
 	case s.Row.Ends != "":
 		return r.ends(s, on, operands)
+	case s.Row.Clears:
+		r.effect(s, nil, operands)
+		return on
 	case s.Row.Replaces != nil:
 		return r.replaces(s, on, operands)
 	case s.Row.Effect == "scoped_state":
@@ -153,8 +155,10 @@ func (r doubles) replaces(s checks.Step, by *graph.Value, operands []*graph.Valu
 	v := r.effect(s, nil, operands)
 	v.Origin.Total, v.Origin.Replacement = true, &graph.Replacement{}
 	d := &double{made: v.Origin, at: at, value: v, first: original, by: by, during: s.Row.During}
+	d.owner = r.valueOf(s.Replaces.Object)
 	if id.Outcome == resolve.External {
 		d.away = id.FullName()
+		d.module = d.owner != nil && len(id.Members) == 1 && d.owner.MayBeOfProduction
 	}
 	r.about[v] = about{double: d}
 	switch {

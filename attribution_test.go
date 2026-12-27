@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
 func TestDeclarationChanges(t *testing.T) {
@@ -25,16 +26,28 @@ func TestDeclarationChanges(t *testing.T) {
 	opts := engine.Options{Base: "HEAD", Diagnostics: true, Workers: 1}
 	all := scanCurrent(t, opts)
 	expected := map[string]string{"test_local": "modified", "test_extra": "added", "test_consumer": "dependency", "test_move": "moved"}
-	requireUnsupportedSurfaces(t, all.Run.Unsupported, "js")
+	js := map[string]graph.Span{}
+	for i, label := range []string{"repeat", "repeat #2"} {
+		start := i * (len(duplicate) + 1)
+		js[label] = graph.Span{Path: "case.test.js", Line: i + 1, Column: 1, Start: start, End: start + len(duplicate) - 1}
+		expected[label] = "ambiguous"
+	}
 	got := map[string]string{}
 	for _, u := range all.Diagnostics {
+		if span, ok := js[u.Test]; ok {
+			if u.Language != "js" || u.Declaration != span {
+				t.Errorf("wrong span for %s: %+v", u.Test, u.Declaration)
+			}
+		} else if u.Language != "py" {
+			t.Errorf("unexpected attribution %+v", u)
+		}
 		got[u.Test] = u.Change
 	}
 	if !reflect.DeepEqual(got, expected) || len(all.Diagnostics) != len(expected) {
 		t.Fatalf("attribution %+v", all.Diagnostics)
 	}
 	for _, g := range all.Groups {
-		if g.Change != expected[g.Test] {
+		if g.Change != expected[g.Test] || g.AmbiguousBase != (g.Change == "ambiguous") {
 			t.Errorf("wrong group %+v", g)
 		}
 	}
@@ -43,6 +56,11 @@ func TestDeclarationChanges(t *testing.T) {
 	direct := scanCurrent(t, opts)
 	if len(direct.Groups) != 2 || len(direct.Diagnostics) != 2 {
 		t.Fatalf("unexpected direct set %+v", direct.Diagnostics)
+	}
+	for _, d := range direct.Diagnostics {
+		if d.Language != "py" || d.Change != expected[d.Test] || d.Test != "test_local" && d.Test != "test_extra" {
+			t.Errorf("unexpected direct declaration %+v", d)
+		}
 	}
 	for _, g := range direct.Groups {
 		if g.Change != "modified" && g.Change != "added" {

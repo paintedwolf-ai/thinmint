@@ -37,7 +37,7 @@ func (w walker) binding(n syntax.Node, at place) {
 	}
 	for i, t := range targets {
 		d := &decl{from: n, typ: n.One(syntax.PartType)}
-		if len(values) == len(targets) && n.Attr(syntax.AttrOp) == "" && !n.Has(syntax.IsDelegated) {
+		if len(values) == len(targets) && n.Attr(syntax.AttrOp) == "" {
 			d.value = values[i]
 		} else if len(values) == 1 && len(targets) > 1 {
 			d.whole, d.nth = values[0], i+1
@@ -220,8 +220,7 @@ func (w walker) imported(n syntax.Node, at place) {
 	switch {
 	case w.passesOn(n) && form == "wildcard":
 		w.passes = append(w.passes, one)
-	case form == "wildcard", form == "static" && len(entries) == 0,
-		form == "whole" && len(entries) == 0 && w.rules.ImportBinds == language.Members:
+	case form == "wildcard":
 		s := w.scope(home)
 		s.wilds = append(s.wilds, one)
 	case len(entries) == 0:
@@ -314,7 +313,7 @@ func (f *file) split(n syntax.Node) []string {
 	case syntax.Literal:
 		text := n.Literal().Value
 		switch f.rules.ImportPath.By {
-		case language.Package, language.Declared, language.Module:
+		case language.Package, language.Module:
 			return f.splitName(text)
 		}
 		return strings.FieldsFunc(text, func(r rune) bool { return r == '/' })

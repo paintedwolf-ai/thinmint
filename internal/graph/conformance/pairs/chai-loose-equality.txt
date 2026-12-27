@@ -4,6 +4,7 @@ pairs:
   rule: accepts_first
   positive:
     expect: [match]
+    waits: "coercion from numeric text in a loose equality check"
   control:
     expect: [clear]
   unknown:

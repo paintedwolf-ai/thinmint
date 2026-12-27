@@ -10,10 +10,9 @@ import (
 )
 
 type rc15ScanResult struct {
-	discovered  map[string]bool
-	unresolved  map[string]bool
-	witnesses   map[string]*engine.Witness
-	unsupported []engine.UnsupportedFiles
+	discovered map[string]bool
+	unresolved map[string]bool
+	witnesses  map[string]*engine.Witness
 }
 
 const rc15RuleYAML = `schema: thinmint.rules/v1
@@ -83,10 +82,9 @@ func scanRC15Files(t *testing.T, files map[string]string) rc15ScanResult {
 	}
 	rep := mustScan(t, plan, engine.Options{Severity: "low", Rules: []string{"EmptyIteration"}, Diagnostics: true})
 	res := rc15ScanResult{
-		discovered:  map[string]bool{},
-		unresolved:  map[string]bool{},
-		witnesses:   map[string]*engine.Witness{},
-		unsupported: rep.Run.Unsupported,
+		discovered: map[string]bool{},
+		unresolved: map[string]bool{},
+		witnesses:  map[string]*engine.Witness{},
 	}
 	for _, d := range rep.Diagnostics {
 		res.discovered[d.Test] = true
@@ -430,13 +428,12 @@ fn control_integration_test_helper() {
 }
 `,
 	})
-	if len(res.discovered) != 0 {
-		t.Fatalf("expected 0 tests for Rust, got %v", res.discovered)
+	if len(res.discovered) != 14 {
+		t.Fatalf("expected 14 tests for Rust, got %v", res.discovered)
 	}
-	requireUnsupportedSurfaces(t, res.unsupported, "rs")
 }
 
-func TestRC15CallbacksAndQuantifiersJSAndRuby(t *testing.T) {
+func TestRC15CallbacksAndQuantifiersTS(t *testing.T) {
 	jsRes := scanRC15Files(t, map[string]string{
 		"app.ts": `export function normalize(xs: string[]): string[] {
   const out = xs.filter((x) => x.length > 0);
@@ -512,293 +509,7 @@ test("control_shadowed_array_foreach", () => {
 });
 `,
 	})
-	if len(jsRes.discovered) != 0 {
-		t.Fatalf("expected 0 tests for TypeScript, got %v", jsRes.discovered)
+	if len(jsRes.discovered) != 8 {
+		t.Fatalf("expected 8 tests for TypeScript, got %v", jsRes.discovered)
 	}
-	requireUnsupportedSurfaces(t, jsRes.unsupported, "ts")
-
-	rbRes := scanRC15Files(t, map[string]string{
-		"lib/app.rb": `def normalize(xs)
-  xs.select { |x| !x.empty? }
-end
-`,
-		"lib/alt/app.rb": `def normalize(xs)
-  xs.select { |x| !x.empty? }
-end
-`,
-		"spec/app_spec.rb": `require_relative '../lib/app'
-
-def fixture_rows
-  ["a", "b"]
-end
-
-RSpec.describe 'app' do
-  it 'each_vacuous' do
-    normalize(["a"]).each do |x|
-      expect(x).to eq("a")
-    end
-  end
-
-  it 'control_spec_file_helper_each' do
-    fixture_rows.each do |x|
-      expect(x).to eq("a")
-    end
-  end
-end
-`,
-		"spec/dup_spec.rb": `require_relative '../lib/app'
-require_relative '../lib/alt/app'
-
-RSpec.describe 'dup' do
-  it 'control_duplicate_require_abstains' do
-    normalize(["a"]).each do |x|
-      expect(x).to eq("a")
-    end
-  end
-end
-`,
-		"spec/shadow_spec.rb": `require_relative '../lib/app'
-
-def normalize(xs)
-  ["a"]
-end
-
-RSpec.describe 'shadow' do
-  it 'control_local_shadow_wins' do
-    normalize(["a"]).each do |x|
-      expect(x).to eq("a")
-    end
-  end
-end
-`,
-		"spec/uncalled_req_spec.rb": `def unused_loader
-  require_relative '../lib/app'
-end
-
-RSpec.describe 'uncalled' do
-  it 'control_uncalled_method_require_abstains' do
-    normalize(["a"]).each do |x|
-      expect(x).to eq("a")
-    end
-  end
-end
-`,
-	})
-	if len(rbRes.discovered) != 0 {
-		t.Fatalf("expected 0 tests for Ruby, got %v", rbRes.discovered)
-	}
-	requireUnsupportedSurfaces(t, rbRes.unsupported, "rb")
-
-	javaRes := scanRC15Files(t, map[string]string{
-		"src/main/java/App.java": `public class App {
-  public static String[] names(String x) {
-    return new String[] { x };
-  }
-}
-`,
-		"src/test/java/AppTest.java": `import static com.google.common.truth.Truth.assertThat;
-import org.junit.jupiter.api.Test;
-
-public class AppTest {
-  @Test
-  public void truthIsNotNullStillVacuous() {
-    String[] names = App.names("a");
-    assertThat(names).isNotNull();
-    for (String name : names) {
-      assertThat(name).isEqualTo("a");
-    }
-  }
-
-  @Test
-  public void controlTruthIsNotEmptyBeforeLoop() {
-    String[] names = App.names("a");
-    assertThat(names).isNotEmpty();
-    for (String name : names) {
-      assertThat(name).isEqualTo("a");
-    }
-  }
-}
-`,
-	})
-	if len(javaRes.discovered) != 0 {
-		t.Fatalf("expected 0 tests for Java, got %v", javaRes.discovered)
-	}
-	requireUnsupportedSurfaces(t, javaRes.unsupported, "java")
-}
-
-func TestNonEmptyVsPresentTextAdmitsWitness(t *testing.T) {
-	dir := t.TempDir()
-	runGit := func(args ...string) {
-		cmd := exec.Command("git", args...)
-		cmd.Dir = dir
-		cmd.Env = append(os.Environ(),
-			"GIT_AUTHOR_NAME=Test",
-			"GIT_AUTHOR_EMAIL=test@example.com",
-			"GIT_COMMITTER_NAME=Test",
-			"GIT_COMMITTER_EMAIL=test@example.com",
-		)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, string(out))
-		}
-	}
-	runGit("init", "-q")
-	files := map[string]string{
-		"src/main/java/Labels.java": `public class Labels {
-  public static String format(String x) {
-    return x.trim();
-  }
-}
-`,
-		"src/test/java/LabelsTest.java": `import static com.google.common.truth.Truth.assertThat;
-import org.junit.jupiter.api.Test;
-
-public class LabelsTest {
-  @Test
-  public void notNullOnlyAdmitsEmptyString() {
-    String out = Labels.format("hello");
-    assertThat(out).isNotNull();
-  }
-
-  @Test
-  public void notEmptyRejectsEmptyString() {
-    String out = Labels.format("hello");
-    assertThat(out).isNotEmpty();
-  }
-}
-`,
-	}
-	for rel, body := range files {
-		full := filepath.Join(dir, rel)
-		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	runGit("add", ".")
-	runGit("commit", "-q", "-m", "init")
-
-	orig, _ := os.Getwd()
-	if err := os.Chdir(dir); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chdir(orig) })
-
-	plan := bundledPlanForTests(t)
-	rep, err := engine.Scan(plan, engine.Options{Severity: "low", Diagnostics: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if rep.Run.Tests != 0 || len(rep.Groups) != 0 {
-		t.Fatalf("expected 0 tests and 0 findings for Java, got tests=%d groups=%d", rep.Run.Tests, len(rep.Groups))
-	}
-	requireUnsupportedSurfaces(t, rep.Run.Unsupported, "java")
-}
-
-func TestStrongerThanNonEmptyMatchersAbstain(t *testing.T) {
-	scanDefault := func(files map[string]string) *engine.Report {
-		t.Helper()
-		dir := t.TempDir()
-		runGit := func(args ...string) {
-			cmd := exec.Command("git", args...)
-			cmd.Dir = dir
-			cmd.Env = append(os.Environ(),
-				"GIT_AUTHOR_NAME=Test",
-				"GIT_AUTHOR_EMAIL=test@example.com",
-				"GIT_COMMITTER_NAME=Test",
-				"GIT_COMMITTER_EMAIL=test@example.com",
-			)
-			if out, err := cmd.CombinedOutput(); err != nil {
-				t.Fatalf("git %v: %v\n%s", args, err, string(out))
-			}
-		}
-		runGit("init", "-q")
-		for rel, body := range files {
-			full := filepath.Join(dir, rel)
-			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
-		runGit("add", ".")
-		runGit("commit", "-q", "-m", "init")
-
-		orig, _ := os.Getwd()
-		if err := os.Chdir(dir); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = os.Chdir(orig) })
-
-		plan := bundledPlanForTests(t)
-		rep, err := engine.Scan(plan, engine.Options{Severity: "low", Diagnostics: true})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return rep
-	}
-
-	// C#: Single / ShouldHaveSingleItem / ContainSingle (exact size 1) and
-	// ShouldNotBeNullOrWhiteSpace (rejects " ") must abstain rather than
-	// claiming 2-element collections or " " pass.
-	csRep := scanDefault(map[string]string{
-		"src/App.cs": `public static class App {
-  public static string[] Items(string x) => new[] { x };
-  public static string Label(string x) => x.Trim();
-}
-`,
-		"tests/AppTests.cs": `using Xunit;
-using Shouldly;
-
-public class AppTests {
-  [Fact]
-  public void SingleItemMustNotAdmitTwoElements() {
-    var items = App.Items("a");
-    Assert.Single(items);
-  }
-
-  [Fact]
-  public void ShouldHaveSingleItemMustNotAdmitTwoElements() {
-    var items = App.Items("a");
-    items.ShouldHaveSingleItem();
-  }
-
-  [Fact]
-  public void NotNullOrWhiteSpaceMustNotAdmitSpace() {
-    var label = App.Label("hello");
-    label.ShouldNotBeNullOrWhiteSpace();
-  }
-}
-`,
-	})
-	if csRep.Run.Tests != 0 || len(csRep.Groups) != 0 {
-		t.Fatalf("expected 0 tests and 0 findings for C#, got tests=%d groups=%d", csRep.Run.Tests, len(csRep.Groups))
-	}
-	requireUnsupportedSurfaces(t, csRep.Run.Unsupported, "cs")
-
-	// PHP: assertNotEmpty("0") fails in PHP because empty("0") is true;
-	// assertNotEmpty must abstain and never claim "0", "", or [] passes.
-	phpRep := scanDefault(map[string]string{
-		"src/App.php": `<?php
-function normalize_val($x) {
-  return trim($x);
-}
-`,
-		"tests/AppTest.php": `<?php
-use PHPUnit\Framework\TestCase;
-
-final class AppTest extends TestCase {
-  public function testNotEmptyMustNotAdmitZeroString(): void {
-    $out = normalize_val("1");
-    $this->assertNotEmpty($out);
-  }
-}
-`,
-	})
-	if phpRep.Run.Tests != 0 || len(phpRep.Groups) != 0 {
-		t.Fatalf("expected 0 tests and 0 findings for PHP, got tests=%d groups=%d", phpRep.Run.Tests, len(phpRep.Groups))
-	}
-	requireUnsupportedSurfaces(t, phpRep.Run.Unsupported, "php")
 }

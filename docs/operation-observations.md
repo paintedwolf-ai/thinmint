@@ -10,7 +10,7 @@ To ask whether size is the only constraint, first establish that all uses of the
 
 - `establishes` classifies the link as execution, presence, type, cardinality, membership, projection, equality, relationship or effect. `check_kind` describes the comparison itself. A type check on a field has check kind type and link kind projection.
 - `direct_observation` distinguishes direct checks and size operations from derived uses such as projections. A resolved identity transfer preserves directness. A comparison on the expected side alone cannot establish independent checking of that result.
-- `weak_part` says that a check asks only presence, type or size of a part of the result, as in `len(cart.items) == 2`. A comparison with a value that comes from the result, or a check of what the part holds, is no weak part.
+- `constraint_kind` names the direct constraint or an independent shape constraint on a part. For example, `len(cart.items) == 2` constrains cardinality on a projection. A constructor pattern can establish presence while leaving the constraint unknown because an arbitrary non-null value need not have that constructor. Only witness validation proves that an alternative passes.
 - `observations_complete` requires a closed set of modeled uses. A fresh binding can have a closed local scope after opaque setup. This cannot establish that setup succeeds. Conditional paths, ambiguous writes, possible opaque consumers and exhausted traversal budgets limit conclusions. The traversal budget is 65,536 steps per test. A possible write through a Go address has uncertain links, which cannot prove `establishes`. Discarded calls can also appear as uncertain execution evidence.
 - `error_result` identifies a declared Go error slot. It does not infer an error contract from names.
 
@@ -19,6 +19,8 @@ See [adapter boundaries](observation-adapters.md) for type, presence and project
 ## Review rules
 
 [T703](../rules/shape.yaml) considers production results checked only for presence, type or size. For example, checking that a result is a dictionary and that its name entry is a string leaves the name open. Checking the actual name rules out this finding. These checks may be enough when the contract covers only availability or shape.
+
+On the web, `expect(value).not.toBeNull()` checks presence relative to null. `toBeDefined()` excludes undefined and admits null. That distinction is unresolved for replay.
 
 T703 needs evidence that the modeled checks and other uses admit different values. A known return must differ from the replacement. For an unresolved return the analyzer must demonstrate two distinct possibilities. A size check of zero on a string or list alone cannot show different contents.
 
@@ -29,3 +31,5 @@ Checks can rule out candidates in different ways. For example, in Python a Boole
 With `--changed REV`, [T654](../rules/lost.yaml) queries `change.losses`. Each loss connects a prior equality to the list of revised observations. For example, replacing equality to `"ab"` with a requirement of two characters admits `"xb"`. thinmint verifies the original and a distinct candidate against **every** revised check. The old equality must reject the candidate. The JSON witness carries the candidate.
 
 This comparison requires a matched declaration, one direct call with matching supported inputs, complete paths, no modeled writes and a single prior equality. It handles ASCII text and bounded nonempty homogeneous scalar sequences. Reference equality on a sequence cannot prove content equality. Unsupported comparisons, competing producers and unchanged exact constraints suppress the finding. Existing scalar replay takes precedence where it already has a witness.
+
+For text, a loss requires a size projection or a direct constraint on content, such as a substring or a presence check. For example, requiring that a string contain `ab` and exclude `!` permits `abx`. The analyzer must establish the meaning of the operation. A Rust method named `len` alone does not establish a size projection. An explicit framework table can supply one. A constructor pattern such as `Some(_)` cannot be satisfied by a bare string or sequence.

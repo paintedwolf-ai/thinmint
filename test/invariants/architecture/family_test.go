@@ -171,7 +171,7 @@ func TestAdapterFieldsAreModelFields(t *testing.T) {
 	rule := snibtest.Rule(t, architecture.Family, "adapter-fields-are-model-fields")
 	const model = "internal/graph/model.go"
 	const source = `package graph
-type Check struct{ Fatal bool; Binding BindingMatch }
+type Check struct{ Fatal bool; Binding BindingMatch; SameType bool }
 type Test struct{ Name string }
 type Path struct{ Unknown bool }
 type BindingMatch uint8

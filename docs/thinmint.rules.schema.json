@@ -345,6 +345,7 @@
                   "enum": [
                     "equal",
                     "not_equal",
+                    "identity",
                     "present",
                     "variant",
                     "prefix",
@@ -380,7 +381,8 @@
                 {
                   "enum": [
                     "always_true",
-                    "negated"
+                    "negated",
+                    "same_value"
                   ]
                 }
               ],
@@ -446,6 +448,32 @@
                 },
                 {
                   "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "const": "constraint_kind"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                },
+                {
+                  "enum": [
+                    "execution",
+                    "presence",
+                    "type",
+                    "cardinality",
+                    "membership",
+                    "projection",
+                    "equality",
+                    "relationship",
+                    "effect"
+                  ]
                 }
               ],
               "type": "array"
@@ -563,6 +591,19 @@
               "prefixItems": [
                 {
                   "const": "exit_caught"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "exit_caught_outside_expectation"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -808,6 +849,19 @@
                 },
                 {
                   "$ref": "#/$defs/path"
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "items": false,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "const": "matching_literals"
                 },
                 {
                   "$ref": "#/$defs/path"
@@ -1181,22 +1235,6 @@
             },
             {
               "items": false,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "const": "same_value"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
               "minItems": 2,
               "prefixItems": [
                 {
@@ -1316,19 +1354,6 @@
                 },
                 {
                   "$ref": "#/$defs/path"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
-                  "const": "weak_part"
                 },
                 {
                   "$ref": "#/$defs/path"

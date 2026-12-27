@@ -10,7 +10,7 @@ rules:
     as: item
     where:
       all:
-      - fact: [check_operator, item, equal]
+      - call: [check.equal_or_same_value, item]
       - fact: [same_binding, item]
       - fact: [same, item.subject, item.expected]
       - call: [value.proven_reflexive_scalar, item.subject]
@@ -325,194 +325,6 @@ rules:
             let val = compute();
             assert_eq!(val, "ok");
         }
-  - name: java_match
-    surface: java
-    expect: match
-    span: ReflexiveTest.java:7
-    witness_type: "source_span"
-    witness_value: "assertEquals(val, val)"
-    files:
-      ReflexiveTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.junit.jupiter.api.Assertions.*;
-        class ReflexiveTest {
-          static String compute() { return "ok"; }
-          @Test void same() {
-            String val = compute();
-            assertEquals(val, val);
-          }
-        }
-  - name: java_control
-    surface: java
-    expect: clear
-    files:
-      ReflexiveTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.junit.jupiter.api.Assertions.*;
-        class ReflexiveTest {
-          static String compute() { return "ok"; }
-          @Test void distinct() {
-            String val = compute();
-            assertEquals("ok", val);
-          }
-        }
-  - name: kt_match
-    surface: kt
-    expect: match
-    span: ReflexiveTest.kt:9
-    witness_type: "source_span"
-    witness_value: "assertEquals(val1, val1)"
-    files:
-      ReflexiveTest.kt: |
-        import kotlin.test.Test
-        import kotlin.test.assertEquals
-        class ReflexiveTest {
-          private fun compute(): String {
-            return "ok"
-          }
-          @Test fun same() {
-            val val1 = compute()
-            assertEquals(val1, val1)
-          }
-        }
-  - name: kt_control
-    surface: kt
-    expect: clear
-    files:
-      ReflexiveTest.kt: |
-        import kotlin.test.Test
-        import kotlin.test.assertEquals
-        class ReflexiveTest {
-          private fun compute(): String {
-            return "ok"
-          }
-          @Test fun distinct() {
-            val val1 = compute()
-            assertEquals("ok", val1)
-          }
-        }
-  - name: cs_match
-    surface: cs
-    expect: match
-    span: ReflexiveTests.cs:8
-    witness_type: "source_span"
-    witness_value: "Assert.Equal(val, val)"
-    files:
-      ReflexiveTests.cs: |
-        using Xunit;
-        public class ReflexiveTests {
-          static string Compute() {
-            return "ok";
-          }
-          [Fact] public void Same() {
-            string val = Compute();
-            Assert.Equal(val, val);
-          }
-        }
-  - name: cs_control
-    surface: cs
-    expect: clear
-    files:
-      ReflexiveTests.cs: |
-        using Xunit;
-        public class ReflexiveTests {
-          static string Compute() {
-            return "ok";
-          }
-          [Fact] public void Distinct() {
-            string val = Compute();
-            Assert.Equal("ok", val);
-          }
-        }
-  - name: rb_match
-    surface: rb
-    expect: match
-    span: reflexive_spec.rb:5
-    witness_type: "source_span"
-    witness_value: "expect(val).to eq(val)"
-    files:
-      reflexive_spec.rb: |
-        def compute; "ok"; end
-        RSpec.describe 'reflexive' do
-          it 'same' do
-            val = compute()
-            expect(val).to eq(val)
-          end
-        end
-  - name: rb_control
-    surface: rb
-    expect: clear
-    files:
-      reflexive_spec.rb: |
-        def compute; "ok"; end
-        RSpec.describe 'reflexive' do
-          it 'distinct' do
-            val = compute()
-            expect(val).to eq("ok")
-          end
-        end
-  - name: php_match
-    surface: php
-    expect: match
-    span: ReflexiveTest.php:9
-    witness_type: "source_span"
-    witness_value: "$this->assertEquals($val, $val)"
-    files:
-      ReflexiveTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        function compute(): string {
-          return 'ok';
-        }
-        class ReflexiveTest extends TestCase {
-          public function testSame(): void {
-            $val = compute();
-            $this->assertEquals($val, $val);
-          }
-        }
-  - name: php_control
-    surface: php
-    expect: clear
-    files:
-      ReflexiveTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        function compute(): string {
-          return 'ok';
-        }
-        class ReflexiveTest extends TestCase {
-          public function testDistinct(): void {
-            $val = compute();
-            $this->assertEquals('ok', $val);
-          }
-        }
-  - name: cpp_match
-    surface: cpp
-    expect: match
-    span: reflexive_test.cc:6
-    witness_type: "source_span"
-    witness_value: "EXPECT_EQ(val, val)"
-    files:
-      reflexive_test.cc: |
-        #include <gtest/gtest.h>
-        #include <string>
-        std::string compute() { return "ok"; }
-        TEST(ReflexiveSuite, Same) {
-          std::string val = compute();
-          EXPECT_EQ(val, val);
-        }
-  - name: cpp_control
-    surface: cpp
-    expect: clear
-    files:
-      reflexive_test.cc: |
-        #include <gtest/gtest.h>
-        #include <string>
-        std::string compute() { return "ok"; }
-        TEST(ReflexiveSuite, Distinct) {
-          std::string val = compute();
-          EXPECT_EQ(val, "ok");
-        }
 - id: T405
   title: True constant
   scope: test
@@ -605,163 +417,6 @@ rules:
             if compute() != 1 {
                 t.Fatal("wrong")
             }
-        }
-  - name: java_match
-    surface: java
-    expect: match
-    span: ConstTest.java:5
-    witness_type: "source_span"
-    witness_value: "literal boolean constant always passes"
-    files:
-      ConstTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.junit.jupiter.api.Assertions.*;
-        class ConstTest {
-          @Test void alwaysTrue() {
-            assertTrue(true);
-          }
-        }
-  - name: java_control
-    surface: java
-    expect: clear
-    files:
-      ConstTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.junit.jupiter.api.Assertions.*;
-        class ConstTest {
-          @Test void computed() {
-            assertTrue(true);
-            assertEquals(2, compute());
-          }
-        }
-  - name: kt_match
-    surface: kt
-    expect: match
-    span: ConstTest.kt:5
-    witness_type: "source_span"
-    witness_value: "literal boolean constant always passes"
-    files:
-      ConstTest.kt: |
-        import kotlin.test.Test
-        import kotlin.test.assertTrue
-        class ConstTest {
-          @Test fun alwaysTrue() {
-            assertTrue(true)
-          }
-        }
-  - name: kt_control
-    surface: kt
-    expect: clear
-    files:
-      ConstTest.kt: |
-        import kotlin.test.Test
-        import kotlin.test.assertEquals
-        import kotlin.test.assertTrue
-        class ConstTest {
-          @Test fun computed() {
-            assertTrue(true)
-            assertEquals(2, compute())
-          }
-        }
-  - name: cs_match
-    surface: cs
-    expect: match
-    span: ConstTests.cs:4
-    witness_type: "source_span"
-    witness_value: "literal boolean constant always passes"
-    files:
-      ConstTests.cs: |
-        using Xunit;
-        public class ConstTests {
-          [Fact] public void AlwaysTrue() {
-            Assert.True(true);
-          }
-        }
-  - name: cs_control
-    surface: cs
-    expect: clear
-    files:
-      ConstTests.cs: |
-        using Xunit;
-        public class ConstTests {
-          [Fact] public void Computed() {
-            Assert.True(true);
-            Assert.Equal(2, Compute());
-          }
-        }
-  - name: rb_match
-    surface: rb
-    expect: match
-    span: const_spec.rb:3
-    witness_type: "source_span"
-    witness_value: "expect(1).to eq(1)"
-    files:
-      const_spec.rb: |
-        RSpec.describe 'const' do
-          it 'always true' do
-            expect(1).to eq(1)
-          end
-        end
-  - name: rb_control
-    surface: rb
-    expect: clear
-    files:
-      const_spec.rb: |
-        RSpec.describe 'const' do
-          it 'computed' do
-            expect(1).to eq(1)
-            expect(compute()).to eq(2)
-          end
-        end
-  - name: php_match
-    surface: php
-    expect: match
-    span: ConstTest.php:5
-    witness_type: "source_span"
-    witness_value: "literal boolean constant always passes"
-    files:
-      ConstTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        class ConstTest extends TestCase {
-          public function testAlwaysTrue(): void {
-            $this->assertTrue(true);
-          }
-        }
-  - name: php_control
-    surface: php
-    expect: clear
-    files:
-      ConstTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        class ConstTest extends TestCase {
-          public function testComputed(): void {
-            $this->assertTrue(true);
-            $this->assertSame(2, compute());
-          }
-        }
-  - name: cpp_match
-    surface: cpp
-    expect: match
-    span: const_test.cc:3
-    witness_type: "source_span"
-    witness_value: "literal boolean constant always passes"
-    files:
-      const_test.cc: |
-        #include <gtest/gtest.h>
-        TEST(ConstSuite, AlwaysTrue) {
-          EXPECT_TRUE(true);
-        }
-  - name: cpp_control
-    surface: cpp
-    expect: clear
-    files:
-      const_test.cc: |
-        #include <gtest/gtest.h>
-        TEST(ConstSuite, Computed) {
-          EXPECT_TRUE(true);
-          EXPECT_EQ(compute(), 2);
         }
   - name: js_match
     surface: js
@@ -931,13 +586,27 @@ rules:
             let value = build();
             assert!(value.ends_with(""));
         }
-  - name: js_empty_prefix_match
+  # Empty affixes succeed with the standard methods. A literal receiver
+  # proves the text, but it cannot prove which prototype method runs.
+  # Replacing that method with one returning false defeats the assertion.
+  - name: js_empty_prefix_unknown
     surface: js
-    expect: match
+    expect: unknown
     files:
       affix.test.js: |
         import assert from "node:assert";
         test("affix", () => {
+          const text = "abc";
+          assert(text.startsWith(""));
+        });
+  - name: js_replaced_prefix_unknown
+    surface: js
+    expect: unknown
+    files:
+      affix.test.js: |
+        import assert from "node:assert";
+        test("affix", () => {
+          String.prototype.startsWith = () => false;
           const text = "abc";
           assert(text.startsWith(""));
         });
@@ -961,13 +630,24 @@ rules:
           const value = build();
           assert(value.startsWith(""));
         });
-  - name: js_empty_suffix_match
+  - name: js_empty_suffix_unknown
     surface: js
-    expect: match
+    expect: unknown
     files:
       affix.test.js: |
         import assert from "node:assert";
         test("affix", () => {
+          const text = "abc";
+          assert(text.endsWith(""));
+        });
+  - name: js_replaced_suffix_unknown
+    surface: js
+    expect: unknown
+    files:
+      affix.test.js: |
+        import assert from "node:assert";
+        test("affix", () => {
+          String.prototype.endsWith = () => false;
           const text = "abc";
           assert(text.endsWith(""));
         });
@@ -991,13 +671,24 @@ rules:
           const value = build();
           assert(value.endsWith(""));
         });
-  - name: ts_empty_prefix_match
+  - name: ts_empty_prefix_unknown
     surface: ts
-    expect: match
+    expect: unknown
     files:
       affix.test.ts: |
         import assert from "node:assert";
         test("affix", () => {
+          const text = "abc";
+          assert(text.startsWith(""));
+        });
+  - name: ts_replaced_prefix_unknown
+    surface: ts
+    expect: unknown
+    files:
+      affix.test.ts: |
+        import assert from "node:assert";
+        test("affix", () => {
+          String.prototype.startsWith = () => false;
           const text = "abc";
           assert(text.startsWith(""));
         });
@@ -1021,13 +712,24 @@ rules:
           const value = build();
           assert(value.startsWith(""));
         });
-  - name: ts_empty_suffix_match
+  - name: ts_empty_suffix_unknown
     surface: ts
-    expect: match
+    expect: unknown
     files:
       affix.test.ts: |
         import assert from "node:assert";
         test("affix", () => {
+          const text = "abc";
+          assert(text.endsWith(""));
+        });
+  - name: ts_replaced_suffix_unknown
+    surface: ts
+    expect: unknown
+    files:
+      affix.test.ts: |
+        import assert from "node:assert";
+        test("affix", () => {
+          String.prototype.endsWith = () => false;
           const text = "abc";
           assert(text.endsWith(""));
         });
@@ -1051,13 +753,24 @@ rules:
           const value = build();
           assert(value.endsWith(""));
         });
-  - name: tsx_empty_prefix_match
+  - name: tsx_empty_prefix_unknown
     surface: tsx
-    expect: match
+    expect: unknown
     files:
       affix.test.tsx: |
         import assert from "node:assert";
         test("affix", () => {
+          const text = "abc";
+          assert(text.startsWith(""));
+        });
+  - name: tsx_replaced_prefix_unknown
+    surface: tsx
+    expect: unknown
+    files:
+      affix.test.tsx: |
+        import assert from "node:assert";
+        test("affix", () => {
+          String.prototype.startsWith = () => false;
           const text = "abc";
           assert(text.startsWith(""));
         });
@@ -1081,13 +794,24 @@ rules:
           const value = build();
           assert(value.startsWith(""));
         });
-  - name: tsx_empty_suffix_match
+  - name: tsx_empty_suffix_unknown
     surface: tsx
-    expect: match
+    expect: unknown
     files:
       affix.test.tsx: |
         import assert from "node:assert";
         test("affix", () => {
+          const text = "abc";
+          assert(text.endsWith(""));
+        });
+  - name: tsx_replaced_suffix_unknown
+    surface: tsx
+    expect: unknown
+    files:
+      affix.test.tsx: |
+        import assert from "node:assert";
+        test("affix", () => {
+          String.prototype.endsWith = () => false;
           const text = "abc";
           assert(text.endsWith(""));
         });
@@ -1299,19 +1023,6 @@ rules:
                 t.Fatal()
             }
         }
-  - name: java_hidden_check_unknown
-    surface: java
-    expect: unknown
-    files:
-      ConstTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.junit.jupiter.api.Assertions.*;
-        class ConstTest {
-          @Test void hiddenCheck() {
-            verify(compute());
-            assertTrue(true);
-          }
-        }
   - name: ts_hidden_check_unknown
     surface: ts
     expect: unknown
@@ -1477,6 +1188,13 @@ rules:
     witness_type: "source_span"
     witness_value: "compute() == 1"
     files:
+      Cargo.toml: |
+        [package]
+        name = "sample"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "inert.rs"
       inert.rs: |
         fn compute() -> i32 { 1 }
         #[test]
@@ -1487,201 +1205,16 @@ rules:
     surface: rs
     expect: clear
     files:
+      Cargo.toml: |
+        [package]
+        name = "sample"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "inert.rs"
       inert.rs: |
         fn compute() -> i32 { 1 }
         #[test]
         fn asserted() {
             assert_eq!(compute(), 1);
-        }
-  - name: java_match
-    surface: java
-    expect: match
-    span: InertTest.java:5
-    witness_type: "source_span"
-    witness_value: "assertThat(compute())"
-    files:
-      InertTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.assertj.core.api.Assertions.*;
-        class InertTest {
-          @Test void bare() {
-            assertThat(compute());
-          }
-        }
-  - name: java_control
-    surface: java
-    expect: clear
-    files:
-      InertTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.assertj.core.api.Assertions.*;
-        class InertTest {
-          @Test void asserted() {
-            assertThat(compute()).isEqualTo(1);
-          }
-        }
-  - name: cs_match
-    surface: cs
-    expect: match
-    span: InertTests.cs:4
-    witness_type: "source_span"
-    witness_value: "Object.Equals(Prod.Compute(), 1)"
-    files:
-      Prod.cs: |
-        public class Prod {
-          public static int Compute() { return 1; }
-        }
-      InertTests.cs: |
-        using Xunit;
-        public class InertTests {
-          [Fact] public void Bare() {
-            Object.Equals(Prod.Compute(), 1);
-          }
-        }
-  - name: cs_control
-    surface: cs
-    expect: clear
-    files:
-      Prod.cs: |
-        public class Prod {
-          public static int Compute() { return 1; }
-        }
-      InertTests.cs: |
-        using Xunit;
-        public class InertTests {
-          [Fact] public void Asserted() {
-            Assert.Equal(1, Prod.Compute());
-          }
-        }
-  - name: rb_match
-    surface: rb
-    expect: match
-    span: inert_spec.rb:4
-    witness_type: "source_span"
-    witness_value: "svc.assert_called_once"
-    files:
-      inert_spec.rb: |
-        RSpec.describe 'inert' do
-          it 'bare' do
-            svc = spy('svc')
-            svc.assert_called_once
-          end
-        end
-  - name: rb_control
-    surface: rb
-    expect: clear
-    files:
-      inert_spec.rb: |
-        RSpec.describe 'inert' do
-          it 'asserted' do
-            expect(compute()).to eq(1)
-          end
-        end
-  - name: php_match
-    surface: php
-    expect: match
-    span: tests/InertTest.php:6
-    witness_type: "source_span"
-    witness_value: "Calc::compute() == 1"
-    files:
-      src/Calc.php: |
-        <?php
-        namespace Shop;
-        class Calc {
-          public static function compute(): int { return 1; }
-        }
-      tests/InertTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        use Shop\Calc;
-        class InertTest extends TestCase {
-          public function testBare(): void {
-            Calc::compute() == 1;
-          }
-        }
-  - name: php_control
-    surface: php
-    expect: clear
-    files:
-      src/Calc.php: |
-        <?php
-        namespace Shop;
-        class Calc {
-          public static function compute(): int { return 1; }
-        }
-      tests/InertTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        use Shop\Calc;
-        class InertTest extends TestCase {
-          public function testAsserted(): void {
-            $this->assertEquals(1, Calc::compute());
-          }
-        }
-  - name: cpp_match
-    surface: cpp
-    expect: match
-    span: inert_test.cc:5
-    witness_type: "source_span"
-    witness_value: "c.compute() == 1"
-    files:
-      calc.h: |
-        struct Calc { int compute() const { return 1; } };
-      inert_test.cc: |
-        #include <gtest/gtest.h>
-        #include "calc.h"
-        TEST(InertSuite, Bare) {
-          Calc c;
-          c.compute() == 1;
-        }
-  - name: cpp_control
-    surface: cpp
-    expect: clear
-    files:
-      calc.h: |
-        struct Calc { int compute() const { return 1; } };
-      inert_test.cc: |
-        #include <gtest/gtest.h>
-        #include "calc.h"
-        TEST(InertSuite, Asserted) {
-          Calc c;
-          EXPECT_EQ(c.compute(), 1);
-        }
-  - name: kt_match
-    surface: kt
-    expect: match
-    span: src/test/kotlin/InertTest.kt:5
-    witness_type: "source_span"
-    witness_value: "Calc.compute() == 1"
-    files:
-      src/main/kotlin/Calc.kt: |
-        package shop
-        object Calc {
-          fun compute(): Int { return 1 }
-        }
-      src/test/kotlin/InertTest.kt: |
-        package shop
-        import org.junit.jupiter.api.Test
-        class InertTest {
-          @Test fun bare() {
-            Calc.compute() == 1
-          }
-        }
-  - name: kt_control
-    surface: kt
-    expect: clear
-    files:
-      src/main/kotlin/Calc.kt: |
-        package shop
-        object Calc {
-          fun compute(): Int { return 1 }
-        }
-      src/test/kotlin/InertTest.kt: |
-        package shop
-        import org.junit.jupiter.api.Test
-        import org.junit.jupiter.api.Assertions.assertEquals
-        class InertTest {
-          @Test fun asserted() {
-            assertEquals(1, Calc.compute())
-          }
         }

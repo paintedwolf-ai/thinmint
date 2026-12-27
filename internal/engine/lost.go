@@ -85,10 +85,20 @@ func (a *arena) lostObservations(c *change) ([]*node, bool) {
 		return nil, true
 	}
 	check := prior[0].check
-	if check.Kind != "equal" || len(check.Operands) != 2 || !slices.Contains(check.Operands, old) {
+	if len(check.Operands) != 2 || !slices.Contains(check.Operands, old) {
 		return nil, false
 	}
 	want := otherOperand(check, old)
+	if check.Kind != "equal" {
+		if !sameValue(check) {
+			return nil, false
+		}
+		// A primitive string fixes content. Reference identity does not.
+		subject, p, ok := revisionConstraint(check)
+		if !ok || subject != old || p.want.Kind != "text" {
+			return nil, true
+		}
+	}
 	ref, alt, ok := a.replacementPair(c.after, now, want, check.Variant)
 	if !ok {
 		return nil, true
@@ -141,7 +151,7 @@ func (a *arena) replacementPair(t *graph.Test, v, want *graph.Value, variant str
 	}
 	checks := &graph.Test{}
 	for _, c := range t.Checks {
-		if c.Kind != "present" || len(c.Operands) != 1 || c.Operands[0] != v {
+		if subject, p, ok := lower(c); !ok || subject != v || p.op != "present" {
 			checks.Checks = append(checks.Checks, c)
 		}
 	}
@@ -182,16 +192,26 @@ func (a *arena) replacementPair(t *graph.Test, v, want *graph.Value, variant str
 	return "", "", false
 }
 
+// Scalar comparisons have their own replay. Content replay checks a
+// projection or a constraint on the contents of a single result.
+func contentConstraint(op string) bool {
+	switch op {
+	case "length", "contains", "excludes", "nonempty", "present":
+		return true
+	}
+	return false
+}
+
 func (a *arena) revisedTextAlternative(t *graph.Test, v *graph.Value, original string) (string, bool) {
-	// Keep byte, code point and UTF-16 lengths identical.
-	for _, ch := range original {
-		if ch > 127 {
-			return "", false
-		}
+	if !graph.IsASCII(original) {
+		return "", false
 	}
 	content, size := domain{kind: "text"}, domain{kind: "number"}
 	for _, c := range t.Checks {
 		subject, p, ok := lowerExact(c)
+		if c.Kind == "identity" {
+			subject, p, ok = revisionConstraint(c)
+		}
 		if !ok || subject.Unknown || subject.Killed {
 			return "", false
 		}
@@ -203,6 +223,9 @@ func (a *arena) revisedTextAlternative(t *graph.Test, v *graph.Value, original s
 		default:
 			return "", false
 		}
+	}
+	if len(size.checks) == 0 && !slices.ContainsFunc(content.checks, func(p constraint) bool { return contentConstraint(p.op) }) {
+		return "", false
 	}
 	passes := func(s string) bool {
 		x := answer{"text", s}

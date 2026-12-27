@@ -177,11 +177,26 @@ func TestFM02RegionsExitsAcrossSurfaces(t *testing.T) {
 		},
 	}
 
+	surfaces = append(surfaces, surfaceCase{
+		surface: "rs", path: "src/lib.rs",
+		uncondReturnPos:  "#[test] fn ret() { let x = f(1); return; assert_eq!(x, 3); }",
+		uncondReturnCtrl: "#[test] fn ret() { let x = f(1); assert_eq!(x, 3); }",
+		condExitCase:     "#[test] fn cond() { let x = f(1); if ready() { return; } assert_eq!(x, 3); }",
+		opaqueCbCase:     "#[test] fn cb() { with_runner(|| { assert_eq!(f(1), 3); }); }",
+	})
+	const web = "import { test, expect } from 'vitest'; "
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		surfaces = append(surfaces, surfaceCase{
+			surface: ext, path: "regions.test." + ext,
+			uncondReturnPos:  web + "test('ret', () => { const x = f(1); return; expect(x).toBe(3); });",
+			uncondReturnCtrl: web + "test('ret', () => { const x = f(1); expect(x).toBe(3); });",
+			condExitCase:     web + "test('cond', () => { const x = f(1); if (ready()) return; expect(x).toBe(3); });",
+			opaqueCbCase:     web + "test('cb', () => { withRunner(() => { expect(f(1)).toBe(3); }); });",
+		})
+	}
 	var wantSurfaces, gotSurfaces []string
 	for _, s := range language.Surfaces() {
-		if s.Unresolved == "" {
-			wantSurfaces = append(wantSurfaces, s.Name)
-		}
+		wantSurfaces = append(wantSurfaces, s.Name)
 	}
 	for _, sc := range surfaces {
 		gotSurfaces = append(gotSurfaces, sc.surface)

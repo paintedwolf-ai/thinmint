@@ -3,25 +3,11 @@ package engine
 import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
-	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"slices"
+	"strings"
 	"testing"
 )
-
-// endIfWaiting ends a case if the language of its test file is not supported yet: a
-// scan must not read the file then. What it reports is for the cases that scan.
-func endIfWaiting(t *testing.T, path string) {
-	t.Helper()
-	u, off := language.WaitingFor(path)
-	if !off {
-		return
-	}
-	if input(path, nil) {
-		t.Fatalf("a scan reads %s, whose language is not supported yet", path)
-	}
-	t.Skipf("waits for %s: %s", u.Name, u.Reason)
-}
 
 func traceTest(t *testing.T, path, source string) (*arena, *graph.Test) {
 	t.Helper()
@@ -30,7 +16,7 @@ func traceTest(t *testing.T, path, source string) (*arena, *graph.Test) {
 		t.Fatal(err)
 	}
 	open := i.Open()
-	endIfWaiting(t, path)
+
 	tests := open.Tests(path)
 	if len(tests) != 1 {
 		t.Fatalf("%d declarations", len(tests))
@@ -44,10 +30,9 @@ func TestObservationIdentity(t *testing.T) {
 	cases := map[string]string{
 		"test_order.py": "def test_order():\n x=load()\n y=x\n assert y is not None\n assert y.id == 2\n assert x == y\n",
 		"order_test.go": "package order; import \"testing\"\nfunc TestOrder(t *testing.T){x:=load(); y:=x; if y==nil{t.Fatal()};if y.id!=2{t.Fatal()};if x!=y{t.Fatal()}}",
-		"order.rs":      "#[test] fn order(){let x=load(); let y=x; assert!(y.is_some()); assert_eq!(y.id,2); assert_eq!(x,y);}",
 	}
 	for _, ext := range []string{"js", "ts", "tsx"} {
-		cases["order.test."+ext] = "test('order',()=>{const x=load();const y=x;expect(y).not.toBeNull();expect(y.id).toBe(2);expect(x).toBe(y)})"
+		cases["order.test."+ext] = "test('order',()=>{const x=load();const y=x;expect(y).not.toBeNull();expect(y.id).toBe(2);expect(x).toBe(y);expect(x).toStrictEqual(y)})"
 	}
 	for path, source := range cases {
 		t.Run(path, func(t *testing.T) {
@@ -57,12 +42,16 @@ func TestObservationIdentity(t *testing.T) {
 			}
 			op := g.Operations[0]
 			rows := a.wrap(op).Fields["observations"].([]*node)
-			if len(rows) != 3 {
+			kinds := []string{"presence", "projection", "equality"}
+			if strings.HasPrefix(path, "order.test.") {
+				kinds = []string{"presence", "projection", "relationship", "equality"}
+			}
+			if len(rows) != len(kinds) {
 				t.Fatalf("links %d checks %+v", len(rows), g.Checks)
 			}
-			for i, k := range []string{"presence", "projection", "equality"} {
+			for i, k := range kinds {
 				o := rows[i].Data.(*constraintObservation)
-				if o.result != op.Results[0] || o.check != g.Checks[i] || o.kind != k || o.direct != (i != 1) || o.independent != truth(i != 2) {
+				if o.result != op.Results[0] || o.check != g.Checks[i] || o.kind != k || o.direct != (i != 1) || o.independent != truth(i < 2) {
 					t.Errorf("link %d = %+v", i, o)
 				}
 			}
@@ -475,4 +464,28 @@ func checkFieldInput(t *testing.T, a *arena, g *graph.Test, producer string, wan
 		return
 	}
 	t.Fatalf("missing producer %s", producer)
+}
+
+func TestPartConstraintNeedsIndependentOperand(t *testing.T) {
+	for _, tc := range []struct {
+		limit string
+		want  query.Truth
+	}{{"2", query.True}, {"cart.total", query.False}} {
+		a, g := traceTest(t, "test_cart.py", "def test_cart():\n cart=load()\n assert len(cart.items)=="+tc.limit+"\n")
+		i := slices.IndexFunc(g.Operations, func(op *graph.Operation) bool { return op.Name == "load" })
+		if i < 0 {
+			t.Fatalf("%s: missing load operation", tc.limit)
+		}
+		links := a.wrap(g.Operations[i]).Fields["observations"].([]*node)
+		if len(links) != 1 {
+			t.Fatalf("%s: %d links", tc.limit, len(links))
+		}
+		link := links[0]
+		if a.fact("direct_observation", []any{link}) != query.False || a.fact("establishes", []any{link, "projection"}) != query.True {
+			t.Errorf("%s did not preserve the projection", tc.limit)
+		}
+		if got := a.fact("constraint_kind", []any{link, "cardinality"}); got != tc.want {
+			t.Errorf("%s: cardinality %v, want %v", tc.limit, got, tc.want)
+		}
+	}
 }

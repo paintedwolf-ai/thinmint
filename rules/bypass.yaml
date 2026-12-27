@@ -489,11 +489,13 @@ rules:
   - name: ts_match
     surface: ts
     expect: match
-    span: rows_loop.test.ts:3
+    span: rows_loop.test.ts:5
     witness_type: "feasible_path"
-    witness_value: "0 modeled iterations at rows_loop.test.ts:3, no modeled checks"
+    witness_value: "0 modeled iterations at rows_loop.test.ts:5, no modeled checks"
     files:
       rows_loop.test.ts: |
+        import { test, expect } from "vitest";
+        function fetch(): number[] { return []; }
         test("rows", () => {
             const rows = fetch();
             for (const row of rows) {
@@ -505,6 +507,8 @@ rules:
     expect: clear
     files:
       rows_loop.test.ts: |
+        import { test, expect } from "vitest";
+        function fetch(): number[] { return []; }
         test("rows", () => {
             const rows = fetch();
             expect(rows.length).toBeGreaterThan(0);
@@ -515,16 +519,17 @@ rules:
   - name: rs_match
     surface: rs
     expect: match
-    span: lib.rs:4
+    span: lib.rs:5
     witness_type: "feasible_path"
-    witness_value: "0 modeled iterations at lib.rs:4, no modeled checks"
+    witness_value: "0 modeled iterations at lib.rs:5, no modeled checks"
     files:
       lib.rs: |
+        fn fetch() -> [i32; 0] { [] }
         #[test]
         fn rows() {
             let rows = fetch();
             for row in rows {
-                assert!(row.valid());
+                assert!(row > 0);
             }
         }
   - name: rs_control
@@ -532,22 +537,51 @@ rules:
     expect: clear
     files:
       lib.rs: |
+        fn fetch() -> [i32; 0] { [] }
         #[test]
         fn rows() {
             let rows = fetch();
-            assert_ne!(rows.len(), 0);
+            assert_ne!(&rows[..], &[] as &[i32]);
             for row in rows {
-                assert!(row.valid());
+                assert!(row > 0);
+            }
+        }
+  - name: rs_nonempty_control
+    surface: rs
+    expect: clear
+    files:
+      lib.rs: |
+        fn fetch() -> [i32; 2] { [1, 2] }
+        #[test]
+        fn rows() {
+            let rows = fetch();
+            for row in rows {
+                assert!(row > 0);
+            }
+        }
+  - name: rs_opaque
+    surface: rs
+    expect: unknown
+    files:
+      lib.rs: |
+        use service::fetch;
+        #[test]
+        fn rows() {
+            let rows = fetch();
+            for row in rows {
+                assert!(row > 0);
             }
         }
   - name: js_match
     surface: js
     expect: match
-    span: rows_loop.test.js:3
+    span: rows_loop.test.js:5
     witness_type: "feasible_path"
-    witness_value: "0 modeled iterations at rows_loop.test.js:3, no modeled checks"
+    witness_value: "0 modeled iterations at rows_loop.test.js:5, no modeled checks"
     files:
       rows_loop.test.js: |
+        import { test, expect } from "vitest";
+        function fetch() { return []; }
         test("rows", () => {
           const rows = fetch();
           for (const row of rows) {
@@ -559,6 +593,8 @@ rules:
     expect: clear
     files:
       rows_loop.test.js: |
+        import { test, expect } from "vitest";
+        function fetch() { return []; }
         test("rows", () => {
           const rows = fetch();
           expect(rows.length).toBeGreaterThan(0);
@@ -569,11 +605,13 @@ rules:
   - name: tsx_match
     surface: tsx
     expect: match
-    span: rows_loop.test.tsx:3
+    span: rows_loop.test.tsx:5
     witness_type: "feasible_path"
-    witness_value: "0 modeled iterations at rows_loop.test.tsx:3, no modeled checks"
+    witness_value: "0 modeled iterations at rows_loop.test.tsx:5, no modeled checks"
     files:
       rows_loop.test.tsx: |
+        import { test, expect } from "vitest";
+        function fetch(): number[] { return []; }
         test("rows", () => {
           const rows = fetch();
           for (const row of rows) {
@@ -585,6 +623,8 @@ rules:
     expect: clear
     files:
       rows_loop.test.tsx: |
+        import { test, expect } from "vitest";
+        function fetch(): number[] { return []; }
         test("rows", () => {
           const rows = fetch();
           expect(rows.length).toBeGreaterThan(0);
@@ -592,199 +632,6 @@ rules:
             expect(row).toBeTruthy();
           }
         });
-  - name: java_match
-    surface: java
-    expect: match
-    span: LoopTest.java:6
-    witness_type: "feasible_path"
-    witness_value: "0 modeled iterations at LoopTest.java:6, no modeled checks"
-    files:
-      LoopTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.junit.jupiter.api.Assertions.*;
-        class LoopTest {
-          @Test void rows() {
-            var rows = fetch();
-            for (var row : rows) {
-              assertNotNull(row);
-            }
-          }
-        }
-  - name: java_control
-    surface: java
-    expect: clear
-    files:
-      LoopTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.junit.jupiter.api.Assertions.*;
-        class LoopTest {
-          @Test void rows() {
-            var rows = fetch();
-            assertTrue(rows.size() > 0);
-            for (var row : rows) {
-              assertNotNull(row);
-            }
-          }
-        }
-  - name: kt_match
-    surface: kt
-    expect: match
-    span: LoopTest.kt:6
-    witness_type: "feasible_path"
-    witness_value: "0 modeled iterations at LoopTest.kt:6, no modeled checks"
-    files:
-      LoopTest.kt: |
-        import kotlin.test.Test
-        import kotlin.test.assertNotNull
-        class LoopTest {
-          @Test fun rows() {
-            val rows = fetch()
-            for (row in rows) {
-              assertNotNull(row)
-            }
-          }
-        }
-  - name: kt_control
-    surface: kt
-    expect: clear
-    files:
-      LoopTest.kt: |
-        import kotlin.test.Test
-        import kotlin.test.assertNotNull
-        import kotlin.test.assertTrue
-        class LoopTest {
-          @Test fun rows() {
-            val rows = fetch()
-            assertTrue(rows.size > 0)
-            for (row in rows) {
-              assertNotNull(row)
-            }
-          }
-        }
-  - name: cs_match
-    surface: cs
-    expect: match
-    span: LoopTests.cs:5
-    witness_type: "feasible_path"
-    witness_value: "0 modeled iterations at LoopTests.cs:5, no modeled checks"
-    files:
-      LoopTests.cs: |
-        using Xunit;
-        public class LoopTests {
-          [Fact] public void Loop() {
-            var rows = fetch();
-            foreach (var row in rows) {
-              Assert.NotNull(row);
-            }
-          }
-        }
-  - name: cs_control
-    surface: cs
-    expect: clear
-    files:
-      LoopTests.cs: |
-        using Xunit;
-        public class LoopTests {
-          [Fact] public void Loop() {
-            var rows = fetch();
-            Assert.True(rows.Length > 0);
-            foreach (var row in rows) {
-              Assert.NotNull(row);
-            }
-          }
-        }
-  - name: rb_match
-    surface: rb
-    expect: match
-    span: loop_spec.rb:4
-    witness_type: "feasible_path"
-    witness_value: "0 modeled iterations at loop_spec.rb:4, no modeled checks"
-    files:
-      loop_spec.rb: |
-        RSpec.describe 'loop' do
-          it 'iterates' do
-            rows = fetch()
-            rows.each do |row|
-              expect(row).to be_truthy
-            end
-          end
-        end
-  - name: rb_control
-    surface: rb
-    expect: clear
-    files:
-      loop_spec.rb: |
-        RSpec.describe 'loop' do
-          it 'iterates' do
-            rows = fetch()
-            expect(rows.length).to be > 0
-            rows.each do |row|
-              expect(row).to be_truthy
-            end
-          end
-        end
-  - name: php_match
-    surface: php
-    expect: match
-    span: LoopTest.php:6
-    witness_type: "feasible_path"
-    witness_value: "0 modeled iterations at LoopTest.php:6, no modeled checks"
-    files:
-      LoopTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        class LoopTest extends TestCase {
-          public function testRows(): void {
-            $rows = fetch();
-            foreach ($rows as $row) {
-              $this->assertNotNull($row);
-            }
-          }
-        }
-  - name: php_control
-    surface: php
-    expect: clear
-    files:
-      LoopTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        class LoopTest extends TestCase {
-          public function testRows(): void {
-            $rows = fetch();
-            $this->assertTrue(count($rows) > 0);
-            foreach ($rows as $row) {
-              $this->assertNotNull($row);
-            }
-          }
-        }
-  - name: cpp_match
-    surface: cpp
-    expect: match
-    span: loop_test.cc:4
-    witness_type: "feasible_path"
-    witness_value: "0 modeled iterations at loop_test.cc:4, no modeled checks"
-    files:
-      loop_test.cc: |
-        #include <gtest/gtest.h>
-        TEST(LoopSuite, Rows) {
-          auto rows = fetch();
-          for (auto& row : rows) {
-            EXPECT_NE(row, nullptr);
-          }
-        }
-  - name: cpp_control
-    surface: cpp
-    expect: clear
-    files:
-      loop_test.cc: |
-        #include <gtest/gtest.h>
-        TEST(LoopSuite, Rows) {
-          auto rows = fetch();
-          EXPECT_GT(rows.size(), 0);
-          for (auto& row : rows) {
-            EXPECT_NE(row, nullptr);
-          }
-        }
 - id: T625
   title: Universal predicates accept an empty input
   scope: test
@@ -958,12 +805,9 @@ rules:
                 t.Fatal()
             }
         }
-  - name: rs_match
+  - name: rs_unresolved_match
     surface: rs
-    expect: match
-    span: every.rs:4
-    witness_type: "paired_slice"
-    witness_value: "rows.iter().all(|x| *x > 0)"
+    expect: unknown
     files:
       every.rs: |
         #[test]
@@ -971,9 +815,9 @@ rules:
             let rows = fetch();
             assert!(rows.iter().all(|x| *x > 0));
         }
-  - name: rs_control
+  - name: rs_unresolved_control
     surface: rs
-    expect: clear
+    expect: unknown
     files:
       every.rs: |
         #[test]
@@ -982,21 +826,18 @@ rules:
             assert_ne!(rows.len(), 0);
             assert!(rows.iter().all(|x| *x > 0));
         }
-  - name: js_match
+  - name: js_unresolved_match
     surface: js
-    expect: match
-    span: every.test.js:3
-    witness_type: "paired_slice"
-    witness_value: "expect(rows.every(row => row > 0)).toBe(true)"
+    expect: unknown
     files:
       every.test.js: |
         test("every", () => {
           const rows = fetch();
           expect(rows.every(row => row > 0)).toBe(true);
         });
-  - name: js_control
+  - name: js_unresolved_control
     surface: js
-    expect: clear
+    expect: unknown
     files:
       every.test.js: |
         test("every", () => {
@@ -1004,21 +845,18 @@ rules:
           expect(rows.length).toBeGreaterThan(0);
           expect(rows.every(row => row > 0)).toBe(true);
         });
-  - name: ts_match
+  - name: ts_unresolved_match
     surface: ts
-    expect: match
-    span: every.test.ts:3
-    witness_type: "paired_slice"
-    witness_value: "expect(rows.every(row => row > 0)).toBe(true)"
+    expect: unknown
     files:
       every.test.ts: |
         test("every", () => {
           const rows = fetch();
           expect(rows.every(row => row > 0)).toBe(true);
         });
-  - name: ts_control
+  - name: ts_unresolved_control
     surface: ts
-    expect: clear
+    expect: unknown
     files:
       every.test.ts: |
         test("every", () => {
@@ -1026,21 +864,18 @@ rules:
           expect(rows.length).toBeGreaterThan(0);
           expect(rows.every(row => row > 0)).toBe(true);
         });
-  - name: tsx_match
+  - name: tsx_unresolved_match
     surface: tsx
-    expect: match
-    span: every.test.tsx:3
-    witness_type: "paired_slice"
-    witness_value: "expect(rows.every(row => row > 0)).toBe(true)"
+    expect: unknown
     files:
       every.test.tsx: |
         test("every", () => {
           const rows = fetch();
           expect(rows.every(row => row > 0)).toBe(true);
         });
-  - name: tsx_control
+  - name: tsx_unresolved_control
     surface: tsx
-    expect: clear
+    expect: unknown
     files:
       every.test.tsx: |
         test("every", () => {

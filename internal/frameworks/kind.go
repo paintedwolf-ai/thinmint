@@ -37,7 +37,6 @@ const (
 	Variant     Kind = "variant"
 	Predicate   Kind = "predicate"
 	Throws      Kind = "throws"
-	EndsProcess Kind = "ends_process"
 	Interaction Kind = "interaction"
 	Snapshot    Kind = "snapshot"
 	Unmodeled   Kind = "unknown" // a check that can fail, of which no more is known
@@ -49,7 +48,7 @@ var opposites = [][2]Kind{
 	{Lt, Ge}, {Le, Gt}, {Within, Outside}, {Contains, Excludes}, {HasKey, LacksKey}, {OneOf, NoneOf},
 }
 
-var unpaired = []Kind{Subset, Superset, Prefix, Suffix, Pattern, Type, Variant, Predicate, Throws, EndsProcess, Interaction, Snapshot, Unmodeled}
+var unpaired = []Kind{Subset, Superset, Prefix, Suffix, Pattern, Type, Variant, Predicate, Throws, Interaction, Snapshot, Unmodeled}
 
 // Values lists every kind.
 func (Kind) Values() []string {
@@ -89,7 +88,7 @@ type Comparison string
 
 // Values lists every comparison.
 func (Comparison) Values() []string {
-	return []string{"loose", "close", "ignores_case", "ignores_space", "ignores_order", "in_order", "parsed", "normalized", "deep", "partial", "ignores_absent", "same_type", "same_size", "identical", "own", "method", "elements", "culture"}
+	return []string{"loose", "close", "ignores_case", "ignores_space", "ignores_order", "in_order", "parsed", "normalized", "deep", "partial", "ignores_absent", "same_type", "same_value", "same_size", "identical", "own", "method", "elements", "culture"}
 }
 
 // ArgumentType limits an operand to arguments of one established type.

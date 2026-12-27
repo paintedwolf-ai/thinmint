@@ -11,15 +11,13 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
-// Exercise a real parser and runner without changing the public registry.
 func asyncTest(t *testing.T, ext, helper, body string) *graph.Test {
 	t.Helper()
 	path := "entry.test." + ext
-	base, _ := language.ForPath(path)
-	surface := *base
-	surface.Unresolved = ""
+	surface, _ := language.ForPath(path)
+
 	source := "import { test as run, expect as check } from '@jest/globals';\nlet state = 0;\n" + helper + "\nrun('sample', async () => { " + body + " })"
-	tree, err := syntax.Parse(path, &surface, []byte(source))
+	tree, err := syntax.Parse(path, surface, []byte(source))
 	if err != nil || len(tree.Losses()) != 0 {
 		t.Fatalf("parse %s: %v", source, err)
 	}

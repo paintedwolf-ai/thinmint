@@ -279,3 +279,61 @@ func TestNumericLiteralReplay(t *testing.T) {
 		}
 	}
 }
+
+func TestTypedScalarReplay(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct {
+			op, want, input string
+			result          query.Truth
+		}{
+			{"strictEqual", "3", "3n", query.False},
+			{"strictEqual", "3n", "3", query.False},
+			{"strictEqual", "3n", "3n", query.True},
+			{"strictEqual", "3.0", "3", query.True},
+			{"strictEqual", "'3'", "3", query.False},
+			{"notStrictEqual", "0n", "0", query.True},
+			{"notStrictEqual", "0", "0", query.False},
+			{"equal", "3", "'3'", query.Unknown},
+			{"notEqual", "3", "3n", query.Unknown},
+			{"strictEqual", "3", "other()", query.Unknown},
+			{"deepStrictEqual", "3n", "3", query.False},
+			{"deepStrictEqual", "3", "3n", query.False},
+			{"deepStrictEqual", "[3]", "[3n]", query.Unknown},
+		} {
+			src := "import {assert} from 'chai'; test('x', () => { const got = load(); " +
+				"assert." + tc.op + "(got, " + tc.want + "); assert.strictEqual(got, " + tc.input + ") })"
+			a, d := traceTest(t, "replay.test."+ext, src)
+			if len(d.Checks) != 2 || len(d.Checks[1].Operands) != 2 {
+				t.Fatalf("missing comparisons in %s", src)
+			}
+			got := a.fact("accepts_literal", []any{a.wrap(d.Checks[0]), a.wrap(d.Checks[1].Operands[1])})
+			if got != tc.result {
+				t.Errorf("%s %s(%s, %s) replayed as %s, want %s", ext, tc.op, tc.input, tc.want, got, tc.result)
+			}
+		}
+	}
+}
+
+func TestOrdinaryNumericReplay(t *testing.T) {
+	for path, src := range map[string]string{
+		"sample_test.go": `package p
+import "testing"
+func TestSample(t *testing.T) {
+	x := load()
+	if x != 3 { t.Fatal() }
+	if x != 3.0 { t.Fatal() }
+}`,
+		"test_sample.py": "def test_sample():\n    x = load()\n    assert x == 3\n    assert x == 3.0\n",
+	} {
+		a, d := traceTest(t, path, src)
+		if len(d.Checks) != 2 {
+			t.Fatalf("%s: %d checks", path, len(d.Checks))
+		}
+		for i, c := range d.Checks {
+			v := d.Checks[1-i].Operands[1]
+			if got := a.fact("accepts_literal", []any{a.wrap(c), a.wrap(v)}); got != query.True {
+				t.Errorf("%s: ordinary equality with %s gave %s", path, v.Raw, got)
+			}
+		}
+	}
+}

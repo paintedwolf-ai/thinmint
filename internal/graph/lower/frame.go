@@ -13,6 +13,7 @@ type frame struct {
 	function syntax.Node // not Valid for what lies outside every function
 	up       *frame      // the activation in which the function was written
 	caller   *frame
+	captures *writings // writes that may reach any variable here
 	self     *graph.Value
 	target   *target
 	site     *graph.Span // the call in the test that led here
@@ -62,6 +63,12 @@ func within(n, outer syntax.Node) bool {
 // activate runs the body of a function. Its returns end here, after what it
 // deferred.
 func (w *walker) activate(f *frame, body func() *graph.Value) *graph.Value {
+	return w.activateResult(f, body, nil)
+}
+
+// A runner observes each returned value after cleanup has had the chance
+// to override it and before the return paths join with normal completion.
+func (w *walker) activateResult(f *frame, body func() *graph.Value, observe func(*graph.Value)) *graph.Value {
 	base, result := w.fork(), w.temporary()
 	outer := w.place
 	w.place = place{frame: f}
@@ -106,12 +113,23 @@ func (w *walker) activate(f *frame, body func() *graph.Value) *graph.Value {
 	}
 	w.place = outer
 	f.over = !f.shared
+	if observe != nil {
+		observe(w.now.env.get(result))
+	}
+	normal := w.now
 	for i := range left {
 		if l := &left[i]; l.to == f.target {
 			l.flow.env = l.flow.env.push()
-			w.put(l.flow.env, result, l.value)
+			if observe == nil {
+				w.put(l.flow.env, result, l.value)
+			} else {
+				w.now = l.flow
+				observe(l.value)
+				l.flow = w.now
+			}
 		}
 	}
+	w.now = normal
 	w.take(base, left, func(l *leaving) bool { return l.to == f.target })
 	return w.now.env.get(result)
 }
@@ -174,12 +192,19 @@ func (w *walker) bodyOf(fn syntax.Node) *graph.Value {
 
 // ending is the value of a function whose body ended with v.
 func (w *knowledge) ending(fn syntax.Node, v *graph.Value) *graph.Value {
-	if !fn.Valid() {
+	if !fn.Valid() || !returnsTail(fn) {
 		return nil
 	}
+	return v
+}
+
+func returnsTail(fn syntax.Node) bool {
 	body := fn.One(syntax.PartBody)
+	if !body.Valid() || body.Has(syntax.DiscardsTail) {
+		return false
+	}
 	last := fn.Attr(syntax.AttrValue) == "last"
-	switch w.rules.ReturnLast {
+	switch fn.Tree().Surface().Rules.ReturnLast {
 	case language.Body:
 		last = true
 	case language.Lambda:
@@ -187,10 +212,7 @@ func (w *knowledge) ending(fn syntax.Node, v *graph.Value) *graph.Value {
 	case language.Single:
 		last = last || body.Kind() != syntax.Block || len(body.All(syntax.PartItems)) == 1
 	}
-	if !last {
-		return nil
-	}
-	return v
+	return last
 }
 
 // enter runs a function at a call. Its checks and exits belong to the test.
@@ -241,7 +263,7 @@ func (c call) through(fn *closure, s *summary, op *graph.Operation) *graph.Value
 	if gave.Kind == collectionKind && gave.Name == "tuple" && len(op.ResultTypes) > 1 && len(gave.Args) == len(op.ResultTypes) {
 		all = gave.Args
 	}
-	op.Returned = all[0]
+	c.recordReturn(op, all[0])
 	for i, v := range (binder{c.walker}).results(c.at, op, len(all)) {
 		known := c.about[all[i]]
 		known.stands, known.written = all[i], false

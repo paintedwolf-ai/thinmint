@@ -80,6 +80,11 @@ func (n Node) Tree() *Tree     { return n.tree }
 func (n Node) Kind() Kind      { return kindNames[n.record().kind] }
 func (n Node) record() *record { return &n.tree.nodes[n.at] }
 
+// IsElement distinguishes construction of an element from invocation of its tag.
+func (n Node) IsElement() bool {
+	return n.Valid() && n.Kind() == Call && n.Attr(AttrForm) == "element"
+}
+
 func (n Node) Span() Span {
 	r := n.record()
 	return Span{int(r.line), int(r.column), int(r.start), int(r.end)}
@@ -124,6 +129,12 @@ func (n Node) One(p Part) Node {
 		}
 	}
 	return Node{}
+}
+
+// IsTypeSignature distinguishes methods described by a type expression from
+// declarations in the enclosing scope, including overloads without bodies.
+func (n Node) IsTypeSignature() bool {
+	return n.Kind() == Function && !n.One(PartBody).Valid() && n.Parent().Valid() && n.Parent().Kind() == Type
 }
 
 // Parts returns the parts that hold something, in the order they are evaluated.

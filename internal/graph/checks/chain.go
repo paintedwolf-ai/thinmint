@@ -19,7 +19,6 @@ type Names interface {
 	Lineage(class syntax.Node) (classes []syntax.Node, outside []resolve.Base, assumed []resolve.Assumption)
 	Declares(class syntax.Node) []syntax.Node
 	Constant(syntax.Node) (resolve.Constant, bool)
-	Spelling(syntax.Node) (string, bool)
 }
 
 type reader struct {
@@ -66,6 +65,9 @@ func linkOf(n syntax.Node) (link, bool) {
 	}
 	switch n.Kind() {
 	case syntax.Call:
+		if n.IsElement() {
+			return l, false
+		}
 		l.arguments = n.All(syntax.PartArguments)
 		switch callee := n.One(syntax.PartCallee); {
 		case callee.Valid() && callee.Kind() == syntax.Member:

@@ -187,7 +187,7 @@ func (a *arena) wrap(x any) *node {
 		if v.Unknown || v.Merged {
 			n.MarkGrouped()
 		}
-		if v.MayCatch {
+		if v.MayCatch || v.SettlementOpen {
 			incomplete(n, "exits")
 		}
 	case *graph.Visit:
@@ -459,11 +459,14 @@ func branchValues(guard *graph.Value) (input, compared, constant *graph.Value) {
 	equality := v.Name == "==" || v.Name == "!="
 	for i, arg := range v.Args {
 		other := v.Args[1-i]
-		if _, ok := scalarInput(arg); ok {
+		if literal, ok := scalarInput(arg); ok {
 			if v == guard {
 				compared, constant = other, arg
 			}
-			if equality {
+			// Strict equality fixes the same scalar as SameValue for text
+			// and booleans. It does not distinguish the signs of zero.
+			strict := (v.Name == "===" || v.Name == "!==") && (literal.Kind == "text" || literal.Kind == "bool")
+			if equality || strict && !arg.Mutated && !arg.Killed {
 				input = directResult(other)
 			}
 			return

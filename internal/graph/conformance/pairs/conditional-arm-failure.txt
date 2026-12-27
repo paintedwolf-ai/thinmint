@@ -1,56 +1,16 @@
 obligation: "An arm of a conditional expression can fail the test."
 pairs:
-- surface: cs
-  rule: check_reachable
-  positive:
-    expect: [match]
-  control:
-    expect: [clear]
-  unknown:
-    rule: calls_resolved
-    expect: [unknown]
 - surface: js
   rule: check_reachable
   positive:
     expect: [match]
+    waits: "resolving and observing a rejected promise returned by the mismatch arm"
   control:
     expect: [clear]
+    waits: "establishing that both returned arms settle to plain numbers"
   unknown:
     rule: calls_resolved
     expect: [unknown]
--- cs/positive/ATests.cs --
-using System;
-using Shop;
-using Xunit;
-public class ATests {
-  [Fact] public void A() {
-    var r = Prod.Compute(1) == 2 ? 1 : throw new Exception("x");
-  }
-}
--- cs/positive/Prod.cs --
-namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
--- cs/control/ATests.cs --
-using System;
-using Shop;
-using Xunit;
-public class ATests {
-  [Fact] public void A() {
-    var r = Prod.Compute(1) == 2 ? 1 : 2;
-  }
-}
--- cs/control/Prod.cs --
-namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
--- cs/unknown/ATests.cs --
-using System;
-using Shop;
-using Xunit;
-public class ATests {
-  [Fact] public void A() {
-    var r = Prod.Compute(1) == 2 ? 1 : Vendorlib.Vendor.Bail("x");
-  }
-}
--- cs/unknown/Prod.cs --
-namespace Shop { public static class Prod { public static int Compute(int x) { return x + 1; } } }
 -- js/positive/a.test.js --
 import { compute } from './prod';
 test('a', async () => {

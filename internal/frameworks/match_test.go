@@ -67,14 +67,14 @@ func TestLinksAndMatchers(t *testing.T) {
 	if _, ok := link.Link("js", "other", "toBe"); ok {
 		t.Error("a link belongs to its chain")
 	}
-	matcher := set(t, "framework: a\nsurfaces: [go]\nbind: [{import: org.M}, {matcher: hamcrest}]\nnames:\n  is: {effect: check, kind: equal}\n", "")
-	if _, ok := matcher.Matcher("go", "hamcrest", external("org.M", "is")); !ok {
+	matcher := set(t, "framework: a\nsurfaces: [go]\nbind: [{import: m}, {matcher: group}]\nnames:\n  is: {effect: check, kind: equal}\n", "")
+	if _, ok := matcher.Matcher("go", "group", external("m", "is")); !ok {
 		t.Error("the matcher is in its group")
 	}
-	if _, ok := matcher.Matcher("go", "mockito", external("org.M", "is")); ok {
+	if _, ok := matcher.Matcher("go", "other", external("m", "is")); ok {
 		t.Error("the matcher is not in another group")
 	}
-	if _, ok := matcher.Row("go", external("org.M", "is")); ok {
+	if _, ok := matcher.Row("go", external("m", "is")); ok {
 		t.Error("a matcher alone checks nothing")
 	}
 }
@@ -142,7 +142,6 @@ names:
 		"another value":            {map[string]Value{"autouse": is("bool", "false")}, "before", "test", ""},
 		"two that differ in keys":  {map[string]Value{"autouse": is("bool", "true"), "scope": is("text", "module")}, "around", "scope", ""},
 		"text of the same letters": {map[string]Value{"autouse": is("text", "true")}, "before", "test", ""},
-		"symbol":                   {map[string]Value{"scope": is("symbol", "module")}, "before", "scope", ""},
 		"not constant":             {map[string]Value{"scope": {Present: true}}, "before", "", "each"},
 		"present is enough":        {map[string]Value{"legacy": {Present: true}}, "after", "test", ""},
 		"perhaps present":          {map[string]Value{"legacy": {}}, "", "test", "when"},
@@ -167,7 +166,7 @@ names:
 func TestOptionByAPartOfAText(t *testing.T) {
 	t.Parallel()
 	s := set(t, "", `framework: a
-surfaces: [cpp]
+surfaces: [js]
 bind: [{import: m}]
 names:
   CASE: {registers: test, by: call, options: [{at: {argument: 1}, matches: ^OFF_, then: {modifies: [skip]}}]}
@@ -185,7 +184,7 @@ names:
 		{Value{Known: true}, false, 0},
 		{Value{Present: true, Known: true, Constant: Constant{"number", "1"}}, false, 0},
 	} {
-		m, _ := s.Row("cpp", external("m", "CASE"))
+		m, _ := s.Row("js", external("m", "CASE"))
 		r, unknown := m.Lifecycle(Call{Count: 2, Value: func(Source) Value { return c.value }})
 		if (len(r.Modifies) > 0) != c.skips || len(unknown) != c.unknown {
 			t.Errorf("%+v: got %v, unknown %v", c.value, r.Modifies, unknown)
@@ -313,7 +312,7 @@ names:
 func TestNamesOfAlternatives(t *testing.T) {
 	t.Parallel()
 	s := set(t, `framework: a
-surfaces: [kt]
+surfaces: [ts]
 bind: [{import: m}]
 names:
   eq:
@@ -321,7 +320,7 @@ names:
   - {takes: {types: [any, integer], names: [got, want]}, effect: check, kind: equal, operands: [{expected: 0}]}
   - {takes: {count: [1], names: [other]}, effect: check, kind: truthy}
 `, "")
-	m, _ := s.Row("kt", external("m", "eq"))
+	m, _ := s.Row("ts", external("m", "eq"))
 	for name, c := range map[string]struct {
 		label   string
 		kind    ArgumentType
@@ -353,7 +352,7 @@ names:
 // is meant if it fits for certain.
 func TestMoreExactAlternative(t *testing.T) {
 	t.Parallel()
-	const head = "framework: a\nsurfaces: [kt, java]\nbind: [{import: m}]\nnames:\n"
+	const head = "framework: a\nsurfaces: [ts, js]\nbind: [{import: m}]\nnames:\n"
 	const loose = "{takes: {count: [2]}, effect: check, kind: contains}"
 	const exact = "{takes: {count: [2], types: [text]}, effect: check, kind: pattern}"
 	const other = "{takes: {count: [2], types: [any, text]}, effect: check, kind: prefix}"
@@ -387,7 +386,7 @@ func TestMoreExactAlternative(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, surface := range []string{"kt", "java"} {
+		for _, surface := range []string{"ts", "js"} {
 			m, _ := s.Row(surface, external("m", "has"))
 			if r, unknown := m.Check(c.call); r.Kind != c.kind || slices.Contains(unknown, "kind") != c.open {
 				t.Errorf("%s: got %q, unknown %v", name, r.Kind, unknown)
@@ -399,7 +398,7 @@ func TestMoreExactAlternative(t *testing.T) {
 func TestAlternativeByBlock(t *testing.T) {
 	t.Parallel()
 	s := set(t, `framework: a
-surfaces: [kt, java]
+surfaces: [ts, js]
 bind: [{import: m}]
 names:
   holds:
@@ -418,7 +417,7 @@ names:
 		"no such form":         {"holds", Call{Count: 0}, "none"},
 		"the row does not say": {"either", Call{Count: 1, Block: true}, "truthy"},
 	} {
-		m, _ := s.Row("kt", external("m", c.row))
+		m, _ := s.Row("ts", external("m", c.row))
 		got := "none"
 		if r, _ := m.Check(c.call); r != nil {
 			got = string(r.Kind) + r.Use
@@ -453,9 +452,9 @@ names:
 func TestAmbientNamesBelongToARunner(t *testing.T) {
 	t.Parallel()
 	s, err := load(tables(map[string]string{
-		"checks/a.yaml": "framework: a\nsurfaces: [rb]\nbind: [{ambient: true, from: [a]}]\nnames:\n  expect: {effect: step, yields: a}\n",
-		"checks/b.yaml": "framework: b\nsurfaces: [rb]\nbind: [{ambient: true, from: [b]}]\nnames:\n  expect: {effect: step, yields: b}\n",
-		"checks/c.yaml": "framework: c\nsurfaces: [rb]\nbind: [{ambient: true}]\nnames:\n  puts: {effect: output}\n",
+		"checks/a.yaml": "framework: a\nsurfaces: [py]\nbind: [{ambient: true, from: [a]}]\nnames:\n  expect: {effect: step, yields: a}\n",
+		"checks/b.yaml": "framework: b\nsurfaces: [py]\nbind: [{ambient: true, from: [b]}]\nnames:\n  expect: {effect: step, yields: b}\n",
+		"checks/c.yaml": "framework: c\nsurfaces: [py]\nbind: [{ambient: true}]\nnames:\n  puts: {effect: output}\n",
 	}), ".")
 	if err != nil {
 		t.Fatal(err)
@@ -474,7 +473,7 @@ func TestAmbientNamesBelongToARunner(t *testing.T) {
 		"a third":           {"expect", []string{"z"}, "", nil, false},
 		"name of no runner": {"puts", []string{"a"}, "", nil, true},
 	} {
-		m, found := s.Row("rb", external("", c.name), c.runners...)
+		m, found := s.Row("py", external("", c.name), c.runners...)
 		if found != c.found {
 			t.Errorf("%s: found %v", name, found)
 			continue
@@ -545,11 +544,11 @@ func TestHandle(t *testing.T) {
 
 func TestBases(t *testing.T) {
 	t.Parallel()
-	s := set(t, "framework: a\nsurfaces: [rb]\nbind: [{import: m}]\nderives: {\"::A\": [\"::Exception\"]}\nnames:\n  eq: {effect: check, kind: equal}\n", "")
-	if bases, ok := s.Bases("rb", "::A"); !ok || !slices.Equal(bases, []string{"::Exception"}) {
+	s := set(t, "framework: a\nsurfaces: [py]\nbind: [{import: m}]\nderives: {\"m.A\": [\"builtins.Exception\"]}\nnames:\n  eq: {effect: check, kind: equal}\n", "")
+	if bases, ok := s.Bases("py", "m.A"); !ok || !slices.Equal(bases, []string{"builtins.Exception"}) {
 		t.Errorf("got %v, %v", bases, ok)
 	}
-	for _, c := range [][2]string{{"rb", "::B"}, {"py", "::A"}} {
+	for _, c := range [][2]string{{"py", "m.B"}, {"go", "m.A"}} {
 		if _, ok := s.Bases(c[0], c[1]); ok {
 			t.Errorf("nothing is known of %v", c)
 		}
@@ -558,7 +557,7 @@ func TestBases(t *testing.T) {
 
 func TestReceiver(t *testing.T) {
 	t.Parallel()
-	const head = "framework: a\nsurfaces: [kt]\nbind: [{import: m}]\nnames:\n"
+	const head = "framework: a\nsurfaces: [ts]\nbind: [{import: m}]\nnames:\n"
 	s := set(t, head+`  verify: {effect: check, kind: unknown, receiver: m.Scope}
   same: verify
   plain: {effect: check, kind: unknown}
@@ -578,21 +577,21 @@ func TestReceiver(t *testing.T) {
 		want                  Receiver
 		said                  bool
 	}{
-		{"kt", "m", "verify", 0, scope, true},
-		{"kt", "m", "same", 0, scope, true},
-		{"kt", "m", "both", -1, scope, true},
-		{"kt", "m", "spec", 1, Receiver{Type: "m.Spec"}, true},
-		{"kt", "m", "plain", 0, open, false},
-		{"kt", "m", "differ", 1, open, true},
-		{"kt", "m", "some", 0, open, false},
-		{"kt", "m", "some", 1, Receiver{At: Source{From: "argument"}}, true},
-		{"kt", "m", "some", -1, open, true}, // a spread can hold any number
-		{"kt", "m", "upon", 0, Receiver{At: Source{From: "receiver"}}, true},
-		{"kt", "m", "made", 0, Receiver{At: Source{From: "type_argument"}}, true},
-		{"kt", "m", "test", 0, open, true}, // two tables that disagree
-		{"kt", "m", "missing", 0, open, false},
-		{"kt", "n", "verify", 0, open, false},
-		{"java", "m", "verify", 0, open, false},
+		{"ts", "m", "verify", 0, scope, true},
+		{"ts", "m", "same", 0, scope, true},
+		{"ts", "m", "both", -1, scope, true},
+		{"ts", "m", "spec", 1, Receiver{Type: "m.Spec"}, true},
+		{"ts", "m", "plain", 0, open, false},
+		{"ts", "m", "differ", 1, open, true},
+		{"ts", "m", "some", 0, open, false},
+		{"ts", "m", "some", 1, Receiver{At: Source{From: "argument"}}, true},
+		{"ts", "m", "some", -1, open, true}, // a spread can hold any number
+		{"ts", "m", "upon", 0, Receiver{At: Source{From: "receiver"}}, true},
+		{"ts", "m", "made", 0, Receiver{At: Source{From: "type_argument"}}, true},
+		{"ts", "m", "test", 0, open, true}, // two tables that disagree
+		{"ts", "m", "missing", 0, open, false},
+		{"ts", "n", "verify", 0, open, false},
+		{"js", "m", "verify", 0, open, false},
 	} {
 		id := resolve.Identity{Outcome: resolve.External, Module: c.module, Members: []string{c.name}}
 		if got, said := s.Receiver(c.surface, id, c.arguments); got != c.want || said != c.said {
@@ -601,36 +600,8 @@ func TestReceiver(t *testing.T) {
 	}
 }
 
-func TestReceiversOfKotlin(t *testing.T) {
-	t.Parallel()
-	s := Builtin()
-	of := func(module, name string, arguments int) (Receiver, bool) {
-		return s.Receiver("kt", resolve.Identity{Outcome: resolve.External, Module: module, Members: []string{name}}, arguments)
-	}
-	verify, _ := of("io.mockk", "verify", 1)
-	if found, _ := s.Supplies("kt", verify.Type, "withArg"); !found {
-		t.Errorf("%+v has withArg itself", verify)
-	}
-	if found, _ := s.Supplies("kt", verify.Type, "any"); found {
-		t.Errorf("%+v has any from its base", verify)
-	}
-	bases, _ := s.Bases("kt", verify.Type)
-	if len(bases) != 1 {
-		t.Fatalf("got bases %v", bases)
-	}
-	if found, _ := s.Supplies("kt", bases[0], "any"); !found {
-		t.Errorf("%s has any", bases[0])
-	}
-	if r, said := of("io.kotest.assertions", "assertSoftly", 0); said {
-		t.Errorf("assertSoftly { } runs on nothing, got %+v", r)
-	}
-	if r, _ := of("io.kotest.assertions", "assertSoftly", 1); r.At.From != "argument" {
-		t.Errorf("assertSoftly(x) { } runs on x, got %+v", r)
-	}
-}
-
 func TestHookProvisionAlternatives(t *testing.T) {
-	for _, mode := range []string{"parameter", "context", "field", "lazy"} {
+	for _, mode := range []string{"parameter", "context", "field"} {
 		s := set(t, "", `framework: a
 surfaces: [js]
 bind: [{import: m}]

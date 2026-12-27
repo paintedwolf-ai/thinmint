@@ -263,8 +263,18 @@ func (b *summarizer) include(s *summary) {
 }
 
 func (b *summarizer) visit(n syntax.Node) {
+	// An inline expansion can transfer control out of the caller.
+	if (n.Kind() == syntax.Exit || n.Kind() == syntax.OperatorNode && n.Attr(syntax.AttrOps) == string(syntax.OpPropagate)) &&
+		b.fn.Attr(syntax.AttrSpace) == "macro" {
+		b.unclear()
+	}
 	switch n.Kind() {
 	case syntax.Lambda, syntax.Function:
+		// A type can contain method signatures. Only a call to one, not the
+		// declaration of the type, can hide effects.
+		if n.IsTypeSignature() {
+			return
+		}
 		s := b.summarize(n)
 		b.include(s)
 		b.at = n
@@ -288,8 +298,10 @@ func (b *summarizer) visit(n syntax.Node) {
 	case syntax.Import:
 		b.out.open, b.out.others = true, true
 	case syntax.Call:
-		b.out.calls = true
-		b.call(n)
+		if !n.IsElement() {
+			b.out.calls = true
+			b.call(n)
+		}
 	case syntax.Opaque, syntax.Loss:
 		if u := contents(n); u.mayCheck || u.jumps {
 			b.unclear()

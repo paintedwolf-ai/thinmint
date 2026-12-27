@@ -29,8 +29,8 @@ func TestExpectedFailureSnapshot(t *testing.T) {
 					}
 				}
 				broad := matcher == "toThrow()"
-				if g.IsBroadFailure(check) != broad || caught != (!broad && runner == "vitest") {
-					t.Errorf("%s %s broad %v caught %v", ext, src, g.IsBroadFailure(check), caught)
+				if check.IsRootFailure() != broad || caught != (!broad && runner == "vitest") {
+					t.Errorf("%s %s broad %v caught %v", ext, src, check.IsRootFailure(), caught)
 				}
 			}
 		}

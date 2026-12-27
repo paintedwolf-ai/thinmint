@@ -4,8 +4,10 @@ pairs:
   rule: accepts_first
   positive:
     expect: [match]
+    waits: "coercion between text and number in legacy assert.equal"
   control:
     expect: [clear]
+    waits: "replay of Node strict scalar comparisons across distinct types"
   unknown:
     expect: [unknown]
 -- js/positive/x.test.js --

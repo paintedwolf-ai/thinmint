@@ -12,16 +12,20 @@ pairs:
   rule: T624
   positive:
     expect: [match]
+    waits: "the handler on the promise chain consumes the assertion failure"
   control:
     expect: [clear]
+    waits: "the handler on the promise chain rethrows the assertion failure"
   unknown:
     expect: [unknown]
 - surface: rs
   rule: T624
   positive:
     expect: [match]
+    waits: "following a discarded panic result through catch_unwind"
   control:
     expect: [clear]
+    waits: "following the captured panic through unwrap to the outer test"
   unknown:
     expect: [unknown]
 -- py/positive/prod.py --

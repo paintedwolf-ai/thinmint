@@ -41,15 +41,9 @@ func (q *query) memberNode(f *file, n syntax.Node) Identity {
 	if imp, entry := f.importAround(n); imp.Valid() {
 		return q.inImport(f, imp, entry, n)
 	}
-	if id, ok := q.packaged(f, n); ok {
-		return id
-	}
 	object, name := n.One(syntax.PartObject), n.One(syntax.PartName).Name()
 	if !object.Valid() {
 		return q.absolute(f, n, name)
-	}
-	if f.reopens() {
-		return q.message(f, n, object, name)
 	}
 	if class := q.baseOf(f, object); class.Valid() {
 		if steps := q.sided(class, f.staticAt(n)); len(steps) > 1 {
@@ -63,11 +57,6 @@ func (q *query) memberNode(f *file, n syntax.Node) Identity {
 		r = valueSpace
 	}
 	id := q.memberOf(of, name, r, n)
-	if id.Outcome != Definite && f.rules.ImportPath.By == language.Declared && !q.identity(object).names() {
-		if other := q.extension(f, of, name, n); other.Outcome != Unknown {
-			return other
-		}
-	}
 	if of.Outcome != External && id.names() && !q.stays(id) {
 		id = id.rewritten(slices.DeleteFunc(q.rewrites(n, of, name), func(at syntax.Node) bool { return at == id.Decl || q.gave(at, id) }))
 	}
@@ -78,7 +67,7 @@ func (q *query) memberNode(f *file, n syntax.Node) Identity {
 func (q *naming) holder(object syntax.Node) Identity {
 	switch object.Kind() {
 	case syntax.Name, syntax.Member, syntax.Type:
-		if id := q.identity(object); id.names() && !gives(q.fileOf(object), object, id) {
+		if id := q.identity(object); id.names() {
 			id.flags |= flagItself
 			return id
 		}
@@ -95,16 +84,10 @@ func (q *naming) holder(object syntax.Node) Identity {
 
 // absolute resolves a name that is written with the root in front.
 func (q *query) absolute(f *file, n syntax.Node, name string) Identity {
-	if f.reopens() {
-		return q.topmost(f, n, name)
-	}
 	if f.rules.ImportPath.By == language.Module {
 		return q.crate(f, []string{name}, n)
 	}
-	if f.rules.NamePath.Root == "" {
-		return unknown("the object is not written")
-	}
-	return q.dotted(f, f.splitName(name), n)
+	return unknown("the object is not written")
 }
 
 // baseOf is the class around an expression that stands for its base, or not Valid.
@@ -200,9 +183,6 @@ func (q *query) memberIn(of Identity, name string, r role, at syntax.Node) Ident
 			return q.inModule(of.Decl, name, r, at)
 		}
 		steps := q.sided(of.Decl, of.flags&flagItself != 0)
-		if q.fileOf(of.Decl).reopens() {
-			return q.opened(steps, name, at)
-		}
 		if f := q.fileOf(at); f.private(name) {
 			class := f.enclosingClass(at)
 			steps = slices.DeleteFunc(slices.Clone(steps), func(s step) bool { return !s.has(class) })
@@ -227,9 +207,6 @@ func (q *importing) inSpace(s *space, a asking) Identity {
 	if len(ds) > 0 {
 		return q.naming.pick(ds, a)
 	}
-	if child := s.children[a.name]; child != nil && len(child.parts) > 0 {
-		return child.identity()
-	}
 	if len(s.parts) > 0 && q.lacks(s.parts[0].file) {
 		return unknown(unloaded)
 	}
@@ -240,18 +217,6 @@ func (q *importing) inSpace(s *space, a asking) Identity {
 func (p *Program) lacks(f *file) bool {
 	return f.rules.ImportPath.By == language.Directory && slices.ContainsFunc(p.unread, func(name string) bool {
 		return path.Dir(name) == path.Dir(f.path) && slices.Contains(f.tree.Surface().Extensions, path.Ext(name))
-	})
-}
-
-// unreadFor reports whether a file that was not read lies where the names of
-// a path would lead, or has one of them as its own name.
-func (p *Program) unreadFor(f *file, parts []string) bool {
-	return len(parts) > 0 && slices.ContainsFunc(p.unread, func(name string) bool {
-		if !slices.Contains(f.tree.Surface().Extensions, path.Ext(name)) && !suffixed(f.rules.ImportPath, name) {
-			return false
-		}
-		dir := path.Join(parts[:len(parts)-1]...)
-		return slices.Contains(parts, strings.TrimSuffix(path.Base(name), path.Ext(name))) || dir != "" && strings.HasSuffix("/"+path.Dir(name), "/"+dir)
 	})
 }
 
@@ -296,7 +261,7 @@ func (q *importing) foundIn(f *file, name string, r role, at syntax.Node) Identi
 func (q *importing) lookedUp(f *file, name string, r role, at syntax.Node) (id Identity, silent bool) {
 	var wilds, ds []*decl
 	if own := f.scopes[f.root]; own != nil {
-		for _, d := range own.of(f, name) {
+		for _, d := range own.names[name] {
 			if f.holds(d, r) {
 				ds = append(ds, d)
 			}
@@ -514,9 +479,6 @@ func (q *kinship) selfClass(f *file, n syntax.Node) syntax.Node {
 		return syntax.Node{}
 	}
 	if f.isSelf(n) {
-		if f.reopens() {
-			return q.reopening.around(f, n).class
-		}
 		class := f.enclosingClass(n)
 		if class.Valid() && class.One(syntax.PartExtends).Valid() {
 			of := q.identity(class.One(syntax.PartExtends))
@@ -555,4 +517,28 @@ func (q *kinship) unbound(f *file, fn syntax.Node) bool {
 	return fn.Has(syntax.IsStatic) || slices.ContainsFunc(fn.All(syntax.PartAnnotations), func(a syntax.Node) bool {
 		return StaticAnnotation(f.rules, q.identity, a)
 	})
+}
+
+// static reports whether a declaration in a class belongs to the class itself
+// and not to its objects.
+func (f *file) static(d *decl) bool {
+	if d.said.Valid() && d.said.Kind() == syntax.Member {
+		return f.staticAt(d.said)
+	}
+	return d.from.Has(syntax.IsStatic) || d.node.Has(syntax.IsStatic)
+}
+
+// staticAt reports whether the current object at a node is the class itself.
+func (f *file) staticAt(n syntax.Node) bool {
+	for n = n.Parent(); n.Valid() && n.Kind() != syntax.Module; n = n.Parent() {
+		switch n.Kind() {
+		case syntax.Function:
+			return n.Has(syntax.IsStatic)
+		case syntax.Field:
+			return n.Has(syntax.IsStatic)
+		case syntax.Class:
+			return true
+		}
+	}
+	return false
 }

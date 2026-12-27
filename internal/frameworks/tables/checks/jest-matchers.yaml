@@ -14,7 +14,7 @@ names:
   not: {effect: step, negates: rest}
   resolves: {effect: step, settles: value}
   rejects: {effect: step, settles: failure}
-  toBe: {effect: check, kind: identity, operands: [{expected: 0}]}
+  toBe: {effect: check, kind: identity, compares: [same_value], operands: [{expected: 0}]}
   toEqual: {effect: check, kind: equal, operands: [{matcher: 0, group: jest}, {expected: 0}], compares: [deep, ignores_absent]}
   toStrictEqual: {effect: check, kind: equal, operands: [{matcher: 0, group: jest}, {expected: 0}], compares: [deep, same_type]}
   # The difference is less than half of the last place.

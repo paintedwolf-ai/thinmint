@@ -208,6 +208,13 @@ rules:
     witness_type: "text"
     witness_value: "red"
     files:
+      Cargo.toml: |
+        [package]
+        name = "labels"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "text.rs"
       text.rs: |
         fn tag(x: &str) -> &'static str { "red!" }
         #[test]
@@ -218,239 +225,18 @@ rules:
     surface: rs
     expect: clear
     files:
+      Cargo.toml: |
+        [package]
+        name = "labels"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "text.rs"
       text.rs: |
         fn tag(x: &str) -> &'static str { "red!" }
         #[test]
         fn transformed() {
             assert!(tag("red").contains("ed!"));
-        }
-  - name: java_match
-    surface: java
-    expect: match
-    span: TextTest.java:5
-    witness_type: "text"
-    witness_value: "red"
-    files:
-      Prod.java: |
-        public class Prod {
-          public static String tag(String x) { return "red!"; }
-        }
-      TextTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.junit.jupiter.api.Assertions.*;
-        class TextTest {
-          @Test void unchanged() {
-            assertTrue(Prod.tag("red").contains("re"));
-          }
-        }
-  - name: java_control
-    surface: java
-    expect: clear
-    files:
-      Prod.java: |
-        public class Prod {
-          public static String tag(String x) { return "red!"; }
-        }
-      TextTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.junit.jupiter.api.Assertions.*;
-        class TextTest {
-          @Test void transformed() {
-            assertTrue(Prod.tag("red").contains("ed!"));
-          }
-        }
-  - name: java_unknown
-    surface: java
-    expect: unknown
-    files:
-      Prod.java: |
-        public class Prod {
-          public static java.util.Set<String> tag(String x) { return java.util.Set.of("re", x); }
-        }
-      TextTest.java: |
-        import org.junit.jupiter.api.Test;
-        import static org.junit.jupiter.api.Assertions.*;
-        class TextTest {
-          @Test void unchanged() {
-            assertTrue(Prod.tag("red").contains("re"));
-          }
-        }
-  - name: kt_match
-    surface: kt
-    expect: match
-    span: src/test/kotlin/TextTest.kt:6
-    witness_type: "text"
-    witness_value: "red"
-    files:
-      src/main/kotlin/Prod.kt: |
-        package shop
-        object Prod {
-          fun tag(x: String): String { return "red!" }
-        }
-      src/test/kotlin/TextTest.kt: |
-        package shop
-        import kotlin.test.Test
-        import kotlin.test.assertTrue
-        class TextTest {
-          @Test fun unchanged() {
-            assertTrue(Prod.tag("red").contains("re"))
-          }
-        }
-  - name: kt_control
-    surface: kt
-    expect: clear
-    files:
-      src/main/kotlin/Prod.kt: |
-        package shop
-        object Prod {
-          fun tag(x: String): String { return "red!" }
-        }
-      src/test/kotlin/TextTest.kt: |
-        package shop
-        import kotlin.test.Test
-        import kotlin.test.assertTrue
-        class TextTest {
-          @Test fun transformed() {
-            assertTrue(Prod.tag("red").contains("ed!"))
-          }
-        }
-  - name: cs_match
-    surface: cs
-    expect: match
-    span: TextTests.cs:4
-    witness_type: "text"
-    witness_value: "red"
-    files:
-      Prod.cs: |
-        public class Prod {
-          public static string Tag(string x) { return "red!"; }
-        }
-      TextTests.cs: |
-        using Xunit;
-        public class TextTests {
-          [Fact] public void Unchanged() {
-            Assert.Contains("re", Prod.Tag("red"));
-          }
-        }
-  - name: cs_control
-    surface: cs
-    expect: clear
-    files:
-      Prod.cs: |
-        public class Prod {
-          public static string Tag(string x) { return "red!"; }
-        }
-      TextTests.cs: |
-        using Xunit;
-        public class TextTests {
-          [Fact] public void Transformed() {
-            Assert.Contains("ed!", Prod.Tag("red"));
-          }
-        }
-  - name: rb_match
-    surface: rb
-    expect: match
-    span: text_spec.rb:4
-    witness_type: "text"
-    witness_value: "red"
-    files:
-      prod.rb: |
-        def tag(x)
-          'red!'
-        end
-      text_spec.rb: |
-        require_relative 'prod'
-        RSpec.describe 'text' do
-          it 'unchanged' do
-            expect(tag('red')).to include('re')
-          end
-        end
-  - name: rb_control
-    surface: rb
-    expect: clear
-    files:
-      prod.rb: |
-        def tag(x)
-          'red!'
-        end
-      text_spec.rb: |
-        require_relative 'prod'
-        RSpec.describe 'text' do
-          it 'transformed' do
-            expect(tag('red')).to include('ed!')
-          end
-        end
-  - name: php_match
-    surface: php
-    expect: match
-    span: tests/TextTest.php:6
-    witness_type: "text"
-    witness_value: "red"
-    files:
-      src/Prod.php: |
-        <?php
-        namespace Shop;
-        class Prod {
-          public static function tag(string $x): string { return 'red!'; }
-        }
-      tests/TextTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        use Shop\Prod;
-        class TextTest extends TestCase {
-          public function testUnchanged(): void {
-            $this->assertStringContainsString('re', Prod::tag('red'));
-          }
-        }
-  - name: php_control
-    surface: php
-    expect: clear
-    files:
-      src/Prod.php: |
-        <?php
-        namespace Shop;
-        class Prod {
-          public static function tag(string $x): string { return 'red!'; }
-        }
-      tests/TextTest.php: |
-        <?php
-        use PHPUnit\Framework\TestCase;
-        use Shop\Prod;
-        class TextTest extends TestCase {
-          public function testTransformed(): void {
-            $this->assertStringContainsString('ed!', Prod::tag('red'));
-          }
-        }
-  - name: cpp_match
-    surface: cpp
-    expect: match
-    span: text_test.cc:5
-    witness_type: "text"
-    witness_value: "red"
-    files:
-      prod.h: |
-        #include <string>
-        struct Prod { static std::string tag(std::string x) { return "red!"; } };
-      text_test.cc: |
-        #include <gtest/gtest.h>
-        #include <gmock/gmock.h>
-        #include "prod.h"
-        TEST(TextSuite, Unchanged) {
-          EXPECT_THAT(Prod::tag("red"), testing::HasSubstr("re"));
-        }
-  - name: cpp_control
-    surface: cpp
-    expect: clear
-    files:
-      prod.h: |
-        #include <string>
-        struct Prod { static std::string tag(std::string x) { return "red!"; } };
-      text_test.cc: |
-        #include <gtest/gtest.h>
-        #include <gmock/gmock.h>
-        #include "prod.h"
-        TEST(TextSuite, Transformed) {
-          EXPECT_THAT(Prod::tag("red"), testing::HasSubstr("ed!"));
         }
   - name: py_boundary_match
     surface: py
@@ -550,11 +336,19 @@ rules:
   - name: rs_boundary_match
     surface: rs
     expect: match
-    span: edge.rs:3
+    span: edge.rs:4
     witness_type: "text"
     witness_value: "old a"
     files:
+      Cargo.toml: |
+        [package]
+        name = "labels"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "edge.rs"
       edge.rs: |
+        fn normalize(_: &str) -> &'static str { "old alpha" }
         #[test]
         fn edge() {
             assert!(normalize("old a").starts_with("old"));
@@ -563,63 +357,82 @@ rules:
     surface: rs
     expect: clear
     files:
+      Cargo.toml: |
+        [package]
+        name = "labels"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "edge.rs"
+      edge.rs: |
+        fn normalize(_: &str) -> &'static str { "new alpha" }
+        #[test]
+        fn edge() {
+            assert!(normalize("old a").starts_with("new"));
+        }
+  - name: rs_unresolved_prefix
+    surface: rs
+    expect: unknown
+    files:
+      edge.rs: |
+        #[test]
+        fn edge() {
+            assert!(normalize("old a").starts_with("old"));
+        }
+  - name: rs_unresolved_other_prefix
+    surface: rs
+    expect: unknown
+    files:
       edge.rs: |
         #[test]
         fn edge() {
             assert!(normalize("old a").starts_with("new"));
         }
-  - name: js_boundary_match
+  # Neither the bare assertion nor the return type of normalize is
+  # established here. Either prefix can be handled by a custom method.
+  - name: js_boundary_old_unknown
     surface: js
-    expect: match
-    span: edge.test.js:2
-    witness_type: "text"
-    witness_value: "old a"
+    expect: unknown
     files:
       edge.test.js: |
         test("edge", () => {
           assert(normalize("old a").startsWith("old"));
         });
-  - name: js_boundary_control
+  - name: js_boundary_new_unknown
     surface: js
-    expect: clear
+    expect: unknown
     files:
       edge.test.js: |
         test("edge", () => {
           assert(normalize("old a").startsWith("new"));
         });
-  - name: ts_boundary_match
+  - name: ts_boundary_old_unknown
     surface: ts
-    expect: match
-    span: edge.test.ts:2
-    witness_type: "text"
-    witness_value: "old a"
+    expect: unknown
     files:
       edge.test.ts: |
         test("edge", () => {
           assert(normalize("old a").startsWith("old"));
         });
-  - name: ts_boundary_control
+  - name: ts_boundary_new_unknown
     surface: ts
-    expect: clear
+    expect: unknown
     files:
       edge.test.ts: |
         test("edge", () => {
           assert(normalize("old a").startsWith("new"));
         });
-  - name: tsx_boundary_match
+  - name: tsx_boundary_old_unknown
     surface: tsx
-    expect: match
-    span: edge.test.tsx:2
-    witness_type: "text"
-    witness_value: "old a"
+    expect: unknown
     files:
       edge.test.tsx: |
         test("edge", () => {
           assert(normalize("old a").startsWith("old"));
         });
-  - name: tsx_boundary_control
+  - name: tsx_boundary_new_unknown
     surface: tsx
-    expect: clear
+    expect: unknown
     files:
       edge.test.tsx: |
         test("edge", () => {

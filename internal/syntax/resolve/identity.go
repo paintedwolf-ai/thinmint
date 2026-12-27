@@ -53,13 +53,20 @@ type Identity struct {
 type identityFlags uint8
 
 const (
-	flagItself   identityFlags = 1 << iota // a class as it is, and not an object of it
-	flagCertain                            // the file has the name whatever part of its code ran
-	flagSilent                             // neither the file nor a file whose names it takes writes the name
-	flagGetters                            // alternatives are all known descriptors
-	flagLoaded                             // the value returned by a module loader
-	flagTypeOnly                           // a name passed through a type-only import or export
+	flagItself      identityFlags = 1 << iota // a class as it is, and not an object of it
+	flagCertain                               // the file has the name whatever part of its code ran
+	flagSilent                                // neither the file nor a file whose names it takes writes the name
+	flagGetters                               // alternatives are all known descriptors
+	flagLoaded                                // the value returned by a module loader
+	flagTypeOnly                              // a name passed through a type-only import or export
+	flagProvided                              // a supplied value may inherit shared members
+	flagAmbientNull                           // an alias keeps the value of the ambient binding
 )
+
+// Provided names a value supplied to a test by its framework.
+func Provided(name string) *Identity {
+	return &Identity{Outcome: External, Module: name, flags: flagProvided}
+}
 
 // LoadedValue distinguishes the value returned by a loader from a namespace.
 func (id Identity) LoadedValue() bool {
@@ -94,8 +101,7 @@ type Binding struct {
 
 // style is how a surface writes a full name.
 type style struct {
-	root, separator string
-	apart           bool // the path of a module is no part of the names in it
+	separator string
 }
 
 func (s style) join(parts ...string) string {
@@ -106,13 +112,13 @@ func (s style) join(parts ...string) string {
 	return strings.Join(parts, sep)
 }
 
-// write gives a full name as rule files write it, such as java.lang.Error.
+// write gives a full name as rule files write it, such as unittest.TestCase.
 func (s style) write(r route) string {
-	if r.module == "" || s.apart {
+	if r.module == "" {
 		if len(r.members) == 0 {
 			return ""
 		}
-		return s.root + s.join(r.members...)
+		return s.join(r.members...)
 	}
 	return s.join(append([]string{r.module}, r.members...)...)
 }
@@ -136,13 +142,6 @@ func (id Identity) In(module string) ([]string, bool) {
 
 func (s style) in(r route, module string) ([]string, bool) {
 	at := r.module
-	if s.apart && at != "" {
-		if at == module {
-			return r.members, true
-		}
-		at = ""
-	}
-	module = strings.TrimPrefix(module, s.root)
 	for i := 0; ; i++ {
 		if at == module {
 			return r.members[i:], true

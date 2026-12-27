@@ -117,19 +117,11 @@ func TestAFrameworkInTheTree(t *testing.T) {
 func TestNamesFromTheRoot(t *testing.T) {
 	t.Parallel()
 	for name, source := range map[string]string{
-		"a.rb": "module Shop\n  Json = ::MultiJSON\n  ::Kernel.puts 'a'\nend\n",
 		"a.rs": "fn f() { ::std::process::id(); let a = ::core::f64::MAX; }\n",
 	} {
 		if tests := read(t, map[string]string{name: source}); len(tests) != 0 {
 			t.Errorf("%s: got %q", name, under(tests))
 		}
-	}
-}
-
-func TestCallsWithoutACallee(t *testing.T) {
-	t.Parallel()
-	if tests := read(t, map[string]string{"a.cpp": "struct A { A(int); };\nint f() { A a(1); A b{2}; return int(3); }\n"}); len(tests) != 0 {
-		t.Errorf("got %+v", tests)
 	}
 }
 
@@ -334,84 +326,19 @@ func TestAMarkThatIsAClassOfTheProject(t *testing.T) {
 	}
 }
 
-// A call whose name does not resolve may register a test, so it is listed.
-func TestACallThatMayRegister(t *testing.T) {
-	t.Parallel()
-	for name, c := range map[string]struct {
-		source string
-		open   int
-	}{
-		"a bare name":              {"describe 'a' do\n  it 'b' do\n  end\nend\n", 2},
-		"a member with a block":    {"RSpec.describe 'a' do\nend\n", 1},
-		"a member without a block": {"shop.describe 'a'\n", 0},
-		"another name":             {"shelve 'a' do\nend\n", 0},
-	} {
-		tree, err := syntax.Parse("a_spec.rb", st.Surface(t, "rb"), []byte(c.source))
-		if err != nil {
-			t.Fatal(err)
-		}
-		tests, open := discover(&nameless{double{trees: map[string]*syntax.Tree{}}}, frameworks.Builtin(), nil, tree)
-		if len(tests) != 0 || len(open) != c.open {
-			t.Errorf("%s: got %q and %d that may be tests", name, summary(tests), len(open))
-		}
-	}
-}
-
-// nameless is a resolver that knows no name.
-type nameless struct{ double }
-
-func (*nameless) Identity(syntax.Node) resolve.Identity { return resolve.Identity{} }
-
-// A row that asks for a public method takes one that the language makes public
-// without a word, and passes over any other.
-func TestAMethodThatMustBePublic(t *testing.T) {
-	t.Parallel()
-	set := chainTables(t, "framework: two\nsurfaces: [java, php]\nbind: [{ambient: true}]\nnames:\n  Shown: {registers: test, by: annotation, modifiers: [public]}\n")
-	for name, c := range map[string]struct{ file, source, want string }{
-		"written":      {"a.java", "class A { @Shown public void adds() {} }", "A/adds runs"},
-		"not written":  {"b.java", "class A { @Shown void adds() {} }", ""},
-		"by default":   {"a.php", "<?php class A { #[Shown] function adds() {} }", "A/adds runs"},
-		"another word": {"b.php", "<?php class A { #[Shown] protected function adds() {} }", ""},
-	} {
-		surface, _ := language.ForPath(c.file)
-		tree, err := syntax.Parse(c.file, surface, []byte(c.source))
-		if err != nil {
-			t.Fatal(err)
-		}
-		tests, _ := discover(&double{ambient: []string{"Shown"}, trees: map[string]*syntax.Tree{c.file: tree}}, set, nil, tree)
-		if got := summary(tests); got != c.want {
-			t.Errorf("%s: got %q, want %q", name, got, c.want)
-		}
-	}
-}
-
 // An argument of a registration that no row explains can choose the test, so
 // what is said of the test rests on an assumption.
 func TestArgumentsThatNoRowExplains(t *testing.T) {
 	t.Parallel()
 	for source, want := range map[string]string{
-		"it('a') { x }":                                     "a runs:",
-		"it('a', :slow) { x }":                              "a runs: slow",
-		"it('a', :skip) { x }":                              "a never:",
-		"it('a', skip: false) { x }":                        "a runs:",
-		"it('a', skip: nil) { x }":                          "a runs:",
-		"it('a', skip: why) { x }":                          "a unknown:",
-		"it('a', type: :model, skip: true) { x }":           "a never: type",
-		"describe('S', 'b') { it('a') { x } }":              "S b/a runs:",
-		"describe('S', :slow) { it('a') { x } }":            "S/a runs: slow",
-		"describe('S', :slow) { it('a', net: true) { x } }": "S/a runs: net slow",
-		"it(\"a\", () => { x })":                            "a runs:",
-		"it(\"a\", {skip: true}, () => { x })":              "a never:",
-		"it(\"a\", {tags: [\"slow\"]}, () => { x })":        "a runs: tags",
-		"it(\"a\", {skip: true, tags: [1]}, () => { x })":   "a never: tags",
+		"it(\"a\", () => { x })":                          "a runs:",
+		"it(\"a\", {skip: true}, () => { x })":            "a never:",
+		"it(\"a\", {tags: [\"slow\"]}, () => { x })":      "a runs: tags",
+		"it(\"a\", {skip: true, tags: [1]}, () => { x })": "a never: tags",
 	} {
-		file, surface := "a_spec.rb", "rb"
-		d := &double{ambient: []string{"it", "describe"}}
-		if strings.Contains(source, "=>") {
-			file, surface, source = "a.test.ts", "ts", "v."+source
-			d = &double{imports: map[string]string{"v": "vitest"}}
-		}
-		tree, err := syntax.Parse(file, st.Surface(t, surface), []byte(source))
+		const file = "a.test.ts"
+		d := &double{imports: map[string]string{"v": "vitest"}}
+		tree, err := syntax.Parse(file, st.Surface(t, "ts"), []byte("v."+source))
 		if err != nil {
 			t.Fatal(err)
 		}

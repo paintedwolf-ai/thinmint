@@ -13,7 +13,6 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -1087,370 +1086,6 @@ def test_impure_contents():
 	}
 }
 
-func TestEndToEndIsNotEmptyVsIsNotNullReplay(t *testing.T) {
-	bundledPlan := bundledPlanForTests(t)
-	repo := t.TempDir()
-	javaProd := `package demo;
-public class Cart {
-    public static String[] items() { return new String[]{"a", "b"}; }
-    public static String label() { return "ok"; }
-}
-`
-	javaTest := `package demo;
-import static org.assertj.core.api.Assertions.assertThat;
-import org.junit.jupiter.api.Test;
-
-public class CartTest {
-    @Test
-    void testListNotEmpty() {
-        assertThat(Cart.items()).isNotEmpty();
-    }
-    @Test
-    void testListNotNull() {
-        assertThat(Cart.items()).isNotNull();
-    }
-    @Test
-    void testStringNotEmpty() {
-        assertThat(Cart.label()).isNotEmpty();
-    }
-    @Test
-    void testStringNotNull() {
-        assertThat(Cart.label()).isNotNull();
-    }
-}
-`
-	if err := os.WriteFile(filepath.Join(repo, "Cart.java"), []byte(javaProd), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(repo, "CartTest.java"), []byte(javaTest), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	runGit(t, repo, "init", "-q")
-	runGit(t, repo, "add", "Cart.java", "CartTest.java")
-	runGit(t, repo, "commit", "-q", "-m", "init")
-
-	orig, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chdir(repo); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chdir(orig) })
-
-	rep, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, isWaiting := language.WaitingFor("CartTest.java"); isWaiting {
-		if len(rep.Groups) != 0 || !slices.ContainsFunc(rep.Run.Warnings, func(w string) bool { return strings.Contains(w, "not supported yet") }) {
-			t.Fatalf("waiting Java surface expected 0 groups and 'not supported yet' warning, got groups=%d warnings=%v", len(rep.Groups), rep.Run.Warnings)
-		}
-		return
-	}
-	seen := map[string]*engine.Witness{}
-	for _, g := range rep.Groups {
-		for _, f := range g.Findings {
-			if f.Rule.Claim != "admits" || f.Witness == nil {
-				continue
-			}
-			if _, ok := seen[g.Test]; !ok {
-				seen[g.Test] = f.Witness
-			}
-		}
-	}
-	for _, name := range []string{"CartTest.testListNotEmpty", "CartTest.testListNotNull", "CartTest.testStringNotEmpty", "CartTest.testStringNotNull"} {
-		w, ok := seen[name]
-		if !ok || !w.Validated {
-			t.Fatalf("expected validated admits witness for %s, got %+v (all=%+v)", name, w, seen)
-		}
-		switch name {
-		case "CartTest.testListNotEmpty":
-			if w.ValidatedValue == "[]" {
-				t.Fatalf("isNotEmpty() on array must NEVER claim [] passes: %+v", w)
-			}
-		case "CartTest.testListNotNull":
-			if w.ValidatedValue != "[]" {
-				t.Fatalf("isNotNull() on array expected [] witness, got %+v", w)
-			}
-		case "CartTest.testStringNotEmpty":
-			if w.ValidatedValue == "" {
-				t.Fatalf("isNotEmpty() on String must NEVER claim \"\" passes: %+v", w)
-			}
-		case "CartTest.testStringNotNull":
-			if w.ValidatedValue != "" {
-				t.Fatalf("isNotNull() on String expected \"\" witness, got %+v", w)
-			}
-		}
-	}
-}
-
-func TestEndToEndStrongerMatchersWithholdEmptyWitness(t *testing.T) {
-	bundledPlan := bundledPlanForTests(t)
-	repo := t.TempDir()
-	// PHP assertNotEmpty rejects "0" as well as "", so it maps to condition
-	// and must withhold rather than fabricate an admits witness.
-	phpProd := `<?php
-class Cart {
-    public static function label(): string { return "ok"; }
-}
-`
-	phpTest := `<?php
-use PHPUnit\Framework\TestCase;
-class CartTest extends TestCase {
-    public function testLabelNotEmpty(): void {
-        $this->assertNotEmpty(Cart::label());
-    }
-}
-`
-	// C# xUnit Single / FluentAssertions ContainSingle / Shouldly ShouldHaveSingleItem
-	// and ShouldNotBeNullOrWhiteSpace map to condition and must withhold.
-	csTest := `using Xunit;
-using FluentAssertions;
-using Shouldly;
-public class CartCsTest {
-    private static string[] Items() => new[] { "a" };
-    private static string Label() => "ok";
-    [Fact] public void TestSingle() { Assert.Single(Items()); }
-    [Fact] public void TestContainSingle() { Items().Should().ContainSingle(); }
-    [Fact] public void TestShouldHaveSingleItem() { Items().ShouldHaveSingleItem(); }
-    [Fact] public void TestShouldNotBeNullOrWhiteSpace() { Label().ShouldNotBeNullOrWhiteSpace(); }
-}
-`
-	if err := os.WriteFile(filepath.Join(repo, "Cart.php"), []byte(phpProd), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(repo, "CartTest.php"), []byte(phpTest), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(repo, "CartCsTest.cs"), []byte(csTest), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	runGit(t, repo, "init", "-q")
-	runGit(t, repo, "add", "Cart.php", "CartTest.php", "CartCsTest.cs")
-	runGit(t, repo, "commit", "-q", "-m", "init")
-
-	orig, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chdir(repo); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chdir(orig) })
-
-	rep, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, g := range rep.Groups {
-		for _, f := range g.Findings {
-			if f.Rule.Claim == "admits" {
-				t.Fatalf("stronger condition-mapped matcher must withhold admits claim, got %s/%s: %+v", g.Test, f.Rule.ID, f.Witness)
-			}
-		}
-	}
-}
-
-// TestStableFindingIDAcrossProductionAndTestLineShifts verifies that inserting
-// lines/methods above a resolved callee in a production file and above an
-// existing test in a test file preserves Finding.ID stability, produces zero
-// false Resolved entries, never labels shifted pre-existing findings as
-// "### New findings" in Markdown, and never triggers --gate on shifted
-// pre-existing findings.
-func TestStableFindingIDAcrossProductionAndTestLineShifts(t *testing.T) {
-	bundledPlan := bundledPlanForTests(t)
-	repo := t.TempDir()
-	prodV1 := `package demo;
-public class Box {
-    public static int hashOf(int x) { return x * 31; }
-}
-`
-	testV1 := `package demo;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import org.junit.jupiter.api.Test;
-
-public class BoxTest {
-    @Test
-    public void testSharedHash() {
-        assertEquals(Box.hashOf(1), Box.hashOf(1));
-    }
-}
-`
-	if err := os.WriteFile(filepath.Join(repo, "Box.java"), []byte(prodV1), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(repo, "BoxTest.java"), []byte(testV1), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	runGit(t, repo, "init", "-q")
-	runGit(t, repo, "add", "Box.java", "BoxTest.java")
-	runGit(t, repo, "commit", "-q", "-m", "base")
-	baseSHA := strings.TrimSpace(runGit(t, repo, "rev-parse", "HEAD"))
-
-	orig, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chdir(repo); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chdir(orig) })
-
-	baseRep, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, isWaiting := language.WaitingFor("BoxTest.java"); isWaiting {
-		if len(baseRep.Groups) != 0 || !slices.ContainsFunc(baseRep.Run.Warnings, func(w string) bool { return strings.Contains(w, "not supported yet") }) {
-			t.Fatalf("waiting Java surface expected 0 groups and 'not supported yet' warning, got groups=%d warnings=%v", len(baseRep.Groups), baseRep.Run.Warnings)
-		}
-		return
-	}
-	var baseID string
-	for _, g := range baseRep.Groups {
-		for _, f := range g.Findings {
-			if f.Rule.ID == "T605" {
-				baseID = f.ID
-			}
-		}
-	}
-	if baseID == "" {
-		t.Fatalf("expected T605 finding in base revision, got groups=%+v", baseRep.Groups)
-	}
-
-	// Shift byte offsets in BOTH Box.java (above hashOf) AND BoxTest.java (above testSharedHash).
-	prodV2 := `package demo;
-// Inserted header comments to shift byte offset of hashOf.
-public class Box {
-    public int helper(int z) { return z + 1; }
-    public static int hashOf(int x) { return x * 31; }
-}
-`
-	testV2 := `package demo;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import org.junit.jupiter.api.Test;
-
-public class BoxTest {
-    @Test
-    public void testAddedClean() {
-        Box a = new Box();
-        assertEquals(2, a.helper(1));
-    }
-
-    @Test
-    public void testSharedHash() {
-        assertEquals(Box.hashOf(1), Box.hashOf(1));
-    }
-}
-`
-	if err := os.WriteFile(filepath.Join(repo, "Box.java"), []byte(prodV2), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(repo, "BoxTest.java"), []byte(testV2), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	runGit(t, repo, "add", "Box.java", "BoxTest.java")
-	runGit(t, repo, "commit", "-q", "-m", "shift both files")
-
-	// Scan WITHOUT --direct (preserves dependency/file-only selection):
-	chgRep, err := engine.Scan(bundledPlan, engine.Options{Base: baseSHA, Severity: "low"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(chgRep.Resolved) != 0 {
-		t.Fatalf("line/byte shifts must NOT produce false Resolved entries, got %+v", chgRep.Resolved)
-	}
-	foundShifted := false
-	for _, g := range chgRep.Groups {
-		for _, f := range g.Findings {
-			if f.Rule.ID == "T605" {
-				foundShifted = true
-				if f.ID != baseID {
-					t.Fatalf("T605 Finding.ID drifted across byte shift: base=%s after=%s", baseID, f.ID)
-				}
-				if chgRep.IsNewFinding(g, f.ID) {
-					t.Fatalf("shifted pre-existing T605 finding must NOT be marked new")
-				}
-			}
-		}
-	}
-	if !foundShifted {
-		t.Fatalf("expected dependency-selected T605 in non-direct --changed scan")
-	}
-
-	var mdBuf bytes.Buffer
-	if err := writeMarkdown(&mdBuf, chgRep, nil, nil, false); err != nil {
-		t.Fatal(err)
-	}
-	md := mdBuf.String()
-	if strings.Contains(md, "### New findings") {
-		t.Fatalf("shifted pre-existing finding must NOT appear under ### New findings:\n%s", md)
-	}
-	if !strings.Contains(md, "No new findings.") || !strings.Contains(md, "pre-existing finding(s) in untouched context omitted") {
-		t.Fatalf("expected focused change summary omitting untouched context rows:\n%s", md)
-	}
-
-	// Scan WITH --direct: unchanged testSharedHash is excluded completely.
-	dirRep, err := engine.Scan(bundledPlan, engine.Options{Base: baseSHA, Direct: true, Severity: "low"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(dirRep.Groups) != 0 || len(dirRep.Resolved) != 0 {
-		t.Fatalf("--direct scan on clean addition + shifted test expected 0 groups/resolved, got groups=%d resolved=%d", len(dirRep.Groups), len(dirRep.Resolved))
-	}
-
-	// Distinct same-named declarations in ONE file must NOT collapse Finding.ID
-	// when a test rebinds from Box.hashOf to OtherBox.hashOf.
-	prodV3 := `package demo;
-public class Box {
-    public static int hashOf(int x) { return x * 31; }
-}
-class OtherBox {
-    public static int hashOf(int x) { return x * 17; }
-}
-`
-	testV3 := `package demo;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import org.junit.jupiter.api.Test;
-
-public class BoxTest {
-    @Test
-    public void testSharedHash() {
-        assertEquals(OtherBox.hashOf(1), OtherBox.hashOf(1));
-    }
-}
-`
-	if err := os.WriteFile(filepath.Join(repo, "Box.java"), []byte(prodV3), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(repo, "BoxTest.java"), []byte(testV3), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	reboundRep, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var reboundID string
-	for _, g := range reboundRep.Groups {
-		for _, f := range g.Findings {
-			if f.Rule.ID == "T605" {
-				reboundID = f.ID
-			}
-		}
-	}
-	if reboundID == "" {
-		t.Fatalf("expected T605 finding after rebinding to OtherBox.hashOf")
-	}
-	if reboundID == baseID {
-		t.Fatalf("distinct same-named targets Box.hashOf and OtherBox.hashOf in one file MUST NOT share Finding.ID (%s)", baseID)
-	}
-}
-
-// TestGateExcludesUnresolvedSI08AndPreservesLocalEvidence verifies that:
-// an unresolved declaration (e.g. dynamic call alongside assert True) preserves its
-// local cannot_fail finding in the report while NEVER failing --gate, whereas a
-// resolved declaration with the same opted-in rule fails --gate with exit code 1.
 func TestGateExcludesUnresolvedSI08AndPreservesLocalEvidence(t *testing.T) {
 	rulesDir := t.TempDir()
 	gatingRule := `schema: thinmint.rules/v1
@@ -1932,7 +1567,7 @@ func TestEndToEndJSHoistedLocalFunctionShadowAbstains(t *testing.T) {
 	testJS := `import { test, expect } from "vitest";
 import { totals } from "./cart.js";
 
-test("sibling exact", () => {
+test("sibling result", () => {
   expect(totals(1)).toEqual(["a", "b"]);
 });
 
@@ -1960,50 +1595,47 @@ test("local shadow after declaration", () => {
 	if err := os.WriteFile(filepath.Join(repo, "cart.js"), []byte(cartJS), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(repo, "cart.test.js"), []byte(testJS), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	runGit(t, repo, "init", "-q")
-	runGit(t, repo, "add", "cart.js", "cart.test.js")
-	runGit(t, repo, "commit", "-q", "-m", "init")
-
-	orig, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chdir(repo); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chdir(orig) })
-
-	rep, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	positiveGrounded := false
-	for _, g := range rep.Groups {
-		switch g.Test {
-		case "positive imported totals":
-			for _, f := range g.Findings {
-				if f.RecommendedCheck != "" && f.Witness != nil && f.Witness.GroundSite != "" {
-					positiveGrounded = true
+	t.Chdir(repo)
+	for _, tc := range []struct{ matcher, check, site string }{
+		{"toEqual", "", ""},
+		{"toStrictEqual", "membership", "cart.test.js:5"},
+	} {
+		t.Run(tc.matcher, func(t *testing.T) {
+			src := strings.Replace(testJS, "toEqual", tc.matcher, 1)
+			if err := os.WriteFile("cart.test.js", []byte(src), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			runGit(t, repo, "add", "cart.js", "cart.test.js")
+			rep, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if rep.Run.Tests != 4 || rep.Run.Checks != 4 || len(rep.Run.Errors) != 0 {
+				t.Fatalf("incomplete fixture: %+v", rep.Run)
+			}
+			found := false
+			for _, g := range rep.Groups {
+				for _, f := range g.Findings {
+					switch g.Test {
+					case "positive imported totals":
+						if f.Rule.ID != "T703" {
+							continue
+						}
+						found = true
+						if f.Witness == nil || !f.Witness.Validated || f.RecommendedCheck != tc.check || f.Witness.GroundSite != tc.site {
+							t.Errorf("imported totals: check %q, witness %+v", f.RecommendedCheck, f.Witness)
+						}
+					case "hoisted local shadow before declaration", "local shadow after declaration":
+						if f.RecommendedCheck != "" || (f.Witness != nil && f.Witness.GroundSite != "") {
+							t.Errorf("imported sibling used for %s: %+v", g.Test, f)
+						}
+					}
 				}
 			}
-		case "hoisted local shadow before declaration", "local shadow after declaration":
-			for _, f := range g.Findings {
-				if f.RecommendedCheck != "" || (f.Witness != nil && f.Witness.GroundSite != "") {
-					t.Fatalf("JS local function shadow (%s) must NEVER ground sibling recommendation from imported totals: %+v", g.Test, f)
-				}
+			if !found {
+				t.Fatal("missing finding for the imported result")
 			}
-		}
-	}
-	if !positiveGrounded {
-		if _, isWaiting := language.WaitingFor("totals.test.js"); isWaiting {
-			if len(rep.Groups) != 0 || !slices.ContainsFunc(rep.Run.Warnings, func(w string) bool { return strings.Contains(w, "not supported yet") }) {
-				t.Fatalf("waiting JS surface expected 0 groups and 'not supported yet' warning, got groups=%d warnings=%v", len(rep.Groups), rep.Run.Warnings)
-			}
-			return
-		}
-		t.Fatalf("expected positive imported totals test to ground a sibling recommendation (non-vacuous control); groups=%+v", rep.Groups)
+		})
 	}
 }

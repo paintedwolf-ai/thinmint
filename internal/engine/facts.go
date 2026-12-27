@@ -32,9 +32,6 @@ func certainFlow(from, to *graph.Value) bool {
 	if to.Origin == nil || !to.Origin.Unknown || to.Kind != "call" {
 		return true
 	}
-	if to.Name == "await" && len(to.Args) == 1 && to.Args[0].Awaited {
-		return true
-	}
 	uses := func(vs []*graph.Value) (n int) {
 		for _, v := range vs {
 			if v == from {
@@ -190,8 +187,20 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return truth(v.kind == x[1].(string))
 		case "direct_observation":
 			return truth(v.direct)
-		case "weak_part":
-			return truth(v.part.v != nil)
+		case "constraint_kind":
+			kind := v.kind
+			if v.part.v != nil {
+				kind = v.part.kind
+			} else if !v.direct {
+				return query.False
+			}
+			if kind != x[1].(string) {
+				return query.False
+			}
+			if constructorPresence(v.check) {
+				return query.Unknown
+			}
+			return query.True
 		}
 	case *graph.Test:
 		switch name {
@@ -276,7 +285,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		return a.valueFact(name, v, other)
 	case *graph.Check:
 		switch name {
-		case "single_operand", "binary_operands", "direct_operands", "same_binding":
+		case "single_operand", "binary_operands", "direct_operands", "same_binding", "matching_literals":
 			if n.Incomplete["operands"] {
 				return query.Unknown
 			}
@@ -288,17 +297,14 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			return truth(observationKind(v) == x[1].(string))
 		case "accepts_literal":
-			subject, predicate, supported := lower(v)
-			candidate, ok := scalarInput(other.(*graph.Value))
-			if !supported || !ok || subject.Unknown || subject.Killed || (subject.Type != "" && subject.Type != candidate.Kind) {
-				return query.Unknown
-			}
-			return predicate.eval(candidate)
+			return acceptsLiteral(v, other.(*graph.Value))
 		case "guard_conflict":
 			return guardConflict(v, other.(*graph.Path))
 		case "same_span":
 			chk := other.(*graph.Check)
 			return truth(v != nil && chk != nil && v.Span.Path != "" && v.Span == chk.Span)
+		case "matching_literals":
+			return matchingLiterals(v)
 		case "same_binding":
 			if len(v.Operands) != 2 {
 				return query.False
@@ -350,7 +356,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			if v.Kind == "throws" && v.Variant == "unknown_failure" {
 				return query.Unknown
 			}
-			return truth(v.Kind == "throws" && (v.Variant == "root_failure" || v.Variant == "any"))
+			return truth(v.IsRootFailure())
 		case "binds_caught":
 			return truth(v.Caught != nil)
 		case "inspects_caught":
@@ -456,11 +462,11 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		switch name {
 		case "exit_kind":
 			return truth(v.Kind == x[1].(string))
-		case "exit_caught":
+		case "exit_caught", "exit_caught_outside_expectation":
 			if v.MayBeCaught {
 				return query.Unknown
 			}
-			return truth(v.Caught)
+			return truth(v.Caught && (name == "exit_caught" || v.ExpectedBy == nil))
 		case "exit_check":
 			chk := other.(*graph.Check)
 			return truth(v.Check != nil && v.Check == chk)
@@ -527,11 +533,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			return query.Unknown
 		}
 	case *change:
-		val, ok := literal(other.(*graph.Value))
-		if !ok {
-			return query.Unknown
-		}
-		return a.replayChange(v, val, name == "accepts_before")
+		return a.replayChange(v, other.(*graph.Value), name == "accepts_before")
 	}
 	return query.Unknown
 }
@@ -626,13 +628,6 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return truth(v.Kind == "collection")
 	case "killed":
 		return truth(v.Killed)
-	case "same_value":
-		w := other.(*graph.Value)
-		y, ok := literal(w)
-		if v == w || ok && lit {
-			return truth(v == w || x == y)
-		}
-		return query.Unknown
 	}
 	return query.Unknown
 }

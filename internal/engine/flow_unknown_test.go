@@ -512,218 +512,6 @@ func TestEmptyReachAndPropertyKeyIndependence(t *testing.T) {
 	}
 }
 
-func TestPHPClosureCaptureSemantics(t *testing.T) {
-	hasCapturedAssign := func(test *graph.Test) bool {
-		for _, u := range test.Unknowns {
-			if u.Reason == "captured assignment" {
-				return true
-			}
-		}
-		return false
-	}
-
-	cases := []struct {
-		name               string
-		src                string
-		wantChecks         int
-		wantCapturedAssign bool
-		wantReachSubject   bool
-	}{
-		{
-			name: "uncaptured_local_write",
-			src: `<?php
-use PHPUnit\Framework\TestCase;
-final class T extends TestCase {
-    public function testCase(): void {
-        $x = 0;
-        $fn = function () { $x++; };
-        $fn();
-        $this->assertEquals(0, $x);
-    }
-}
-`,
-			wantChecks:         1,
-			wantCapturedAssign: false,
-			wantReachSubject:   false,
-		},
-		{
-			name: "by_value_scalar_write",
-			src: `<?php
-use PHPUnit\Framework\TestCase;
-final class T extends TestCase {
-    public function testCase(): void {
-        $x = 0;
-        $fn = function () use ($x) { $x++; };
-        $fn();
-        $this->assertEquals(0, $x);
-    }
-}
-`,
-			wantChecks:         1,
-			wantCapturedAssign: false,
-			wantReachSubject:   false,
-		},
-		{
-			name: "by_ref_scalar_write",
-			src: `<?php
-use PHPUnit\Framework\TestCase;
-final class T extends TestCase {
-    public function testCase(): void {
-        $x = 0;
-        $fn = function () use (&$x) { $x++; };
-        $fn();
-        $this->assertEquals(0, $x);
-    }
-}
-`,
-			wantChecks:         1,
-			wantCapturedAssign: true,
-			wantReachSubject:   true,
-		},
-		{
-			name: "by_value_object_member_write",
-			src: `<?php
-use PHPUnit\Framework\TestCase;
-final class T extends TestCase {
-    public function testCase(): void {
-        $box = makeBox();
-        $fn = function () use ($box) { $box->count++; };
-        $this->assertEquals(0, $box->count);
-        $fn();
-        $this->assertEquals(0, $box->count);
-    }
-}
-`,
-			wantChecks:         2,
-			wantCapturedAssign: true,
-			wantReachSubject:   true,
-		},
-		{
-			name: "by_value_object_member_read_only",
-			src: `<?php
-use PHPUnit\Framework\TestCase;
-final class T extends TestCase {
-    public function testCase(): void {
-        $box = makeBox();
-        $fn = function () use ($box) { return $box->count; };
-        $this->assertEquals(0, $box->count);
-        $fn();
-        $this->assertEquals(0, $box->count);
-    }
-}
-`,
-			wantChecks:         2,
-			wantCapturedAssign: false,
-			wantReachSubject:   false,
-		},
-		{
-			name: "nested_by_value_then_by_ref_object_member_write",
-			src: `<?php
-use PHPUnit\Framework\TestCase;
-final class T extends TestCase {
-    public function testCase(): void {
-        $box = makeBox();
-        $outer = function () use ($box) {
-            $inner = function () use (&$box) { $box->count++; };
-            $inner();
-        };
-        $this->assertEquals(0, $box->count);
-        $outer();
-        $this->assertEquals(0, $box->count);
-    }
-}
-`,
-			wantChecks:         2,
-			wantCapturedAssign: true,
-			wantReachSubject:   true,
-		},
-		{
-			name: "by_ref_array_append",
-			src: `<?php
-use PHPUnit\Framework\TestCase;
-final class T extends TestCase {
-    public function testCase(): void {
-        $received = [];
-        $fn = function ($item) use (&$received) { $received[] = $item; };
-        $this->assertEquals([], $received);
-        $fn(1);
-        $this->assertEquals([1], $received);
-    }
-}
-`,
-			wantChecks:         2,
-			wantCapturedAssign: true,
-			wantReachSubject:   true,
-		},
-		{
-			name: "by_value_array_append",
-			src: `<?php
-use PHPUnit\Framework\TestCase;
-final class T extends TestCase {
-    public function testCase(): void {
-        $received = [];
-        $fn = function ($item) use ($received) { $received[] = $item; };
-        $this->assertEquals([], $received);
-        $fn(1);
-        $this->assertEquals([], $received);
-    }
-}
-`,
-			wantChecks:         2,
-			wantCapturedAssign: false,
-			wantReachSubject:   false,
-		},
-		{
-			name: "by_value_object_member_array_append",
-			src: `<?php
-use PHPUnit\Framework\TestCase;
-final class T extends TestCase {
-    public function testCase(): void {
-        $box = makeBox();
-        $fn = function ($item) use ($box) { $box->items[] = $item; };
-        $this->assertEquals([], $box->items);
-        $fn(1);
-        $this->assertEquals([1], $box->items);
-    }
-}
-`,
-			wantChecks:         2,
-			wantCapturedAssign: true,
-			wantReachSubject:   true,
-		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			_, test := traceTest(t, tc.name+"Test.php", tc.src)
-			if len(test.Checks) != tc.wantChecks {
-				t.Fatalf("expected %d checks, got %d", tc.wantChecks, len(test.Checks))
-			}
-			for i, c := range test.Checks {
-				if len(c.Operands) < 2 {
-					t.Fatalf("check[%d] expected at least 2 operands, got %d", i, len(c.Operands))
-				}
-			}
-			gotCap := hasCapturedAssign(test)
-			if gotCap != tc.wantCapturedAssign {
-				t.Fatalf("hasCapturedAssign = %v, want %v (unknowns=%+v)", gotCap, tc.wantCapturedAssign, test.Unknowns)
-			}
-			subj := test.Checks[len(test.Checks)-1].Operands[0]
-			var reachedByCap bool
-			for _, u := range test.Unknowns {
-				if u.Reason == "captured assignment" {
-					if r, _ := u.Reaches(subj); r {
-						reachedByCap = true
-					}
-				}
-			}
-			if reachedByCap != tc.wantReachSubject {
-				t.Fatalf("captured assignment reaches subject = %v, want %v (subj=%+v unknowns=%+v)", reachedByCap, tc.wantReachSubject, subj, test.Unknowns)
-			}
-		})
-	}
-}
-
 func TestFlowsToDirectValueEdges(t *testing.T) {
 	t.Run("direct receiver, argument, dependency, and origin consumer paths with unrelated control", func(t *testing.T) {
 		recv := &graph.Value{Kind: "id", Raw: "svc"}
@@ -790,7 +578,7 @@ func TestFlowsToDirectValueEdges(t *testing.T) {
 		sumOp := &graph.Operation{Name: "transform", Unknown: true, Summary: &graph.Summary{}}
 		sumRes := &graph.Value{Kind: "call", Name: "transform", Args: []*graph.Value{in}, Deps: []*graph.Value{in, in}, Origin: sumOp}
 
-		// Awaited call: certainFlow is True when Args[0].Awaited is true, Unknown when not awaited.
+		// A call named await remains unresolved even when its argument was awaited.
 		awaitedIn := &graph.Value{Kind: "call", Name: "fetch", Awaited: true}
 		awaitedRes := &graph.Value{Kind: "call", Name: "await", Args: []*graph.Value{awaitedIn}, Origin: &graph.Operation{Name: "await", Unknown: true}}
 		notAwaitedIn := &graph.Value{Kind: "call", Name: "fetch", Awaited: false}
@@ -809,8 +597,8 @@ func TestFlowsToDirectValueEdges(t *testing.T) {
 		if got := a.fact("flows_to", []any{a.wrap(unrelated), a.wrap(sumRes)}); got != query.False {
 			t.Fatalf("summarized return unrelated control: flows_to = %s, want False", got)
 		}
-		if got := a.fact("flows_to", []any{a.wrap(awaitedIn), a.wrap(awaitedRes)}); got != query.True {
-			t.Fatalf("awaited call: flows_to = %s, want True", got)
+		if got := a.fact("flows_to", []any{a.wrap(awaitedIn), a.wrap(awaitedRes)}); got != query.Unknown {
+			t.Fatalf("unresolved await: flows_to = %s, want Unknown", got)
 		}
 		if got := a.fact("flows_to", []any{a.wrap(notAwaitedIn), a.wrap(notAwaitedRes)}); got != query.Unknown {
 			t.Fatalf("non-awaited await control: flows_to = %s, want Unknown", got)

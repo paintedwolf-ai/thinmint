@@ -125,7 +125,7 @@ func (q evaluation) constantOperator(n syntax.Node, busy map[syntax.Node]bool) (
 		}
 		c.At = n
 		return c, true
-	case op == syntax.OpConcat || op == syntax.OpAdd && len(operands) != 2:
+	case op == syntax.OpAdd && len(operands) != 2:
 		return q.joined(n, "", operands, busy)
 	case op == syntax.OpAdd || op == syntax.OpSub || op == syntax.OpMul:
 		return q.calculated(n, op, operands, busy)
@@ -191,6 +191,9 @@ func (q evaluation) joined(n syntax.Node, prefix string, parts []syntax.Node, bu
 // change through a call that receives it.
 func (q evaluation) constantName(n syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
 	id := q.identity(n)
+	if id.Outcome == External && id.flags&flagAmbientNull != 0 && len(id.Members) == 1 && len(id.Writes) == 0 && len(id.Assumed) == 0 {
+		return Constant{At: n, Literal: syntax.LiteralValue{Form: "null", Value: id.Members[0], Complete: true}}, true
+	}
 	if id.Outcome != Definite || len(id.Writes) > 0 {
 		return Constant{}, false
 	}
@@ -243,7 +246,7 @@ func (d *decl) fixed(f *file) bool {
 	case constant:
 		return true
 	case variable:
-		return len(d.keys) == 0
+		return len(d.keys) == 0 && !d.from.Has(syntax.IsSharedVar)
 	case field:
 		return d.node.Has(syntax.IsConst) || f.rules.ScopeAssignment == language.Declares
 	}

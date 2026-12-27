@@ -81,7 +81,7 @@ func (t *Table) reached() []string {
 	for _, surface := range t.Surfaces {
 		for _, b := range t.Bind {
 			way := "ambient"
-			for _, w := range [][2]string{{"import", b.Import}, {"extension", b.Extension}, {"base", b.Base}, {"provided", b.Provided}, {"chain", b.Chain}, {"matcher", b.Matcher}} {
+			for _, w := range [][2]string{{"import", b.Import}, {"base", b.Base}, {"provided", b.Provided}, {"chain", b.Chain}, {"matcher", b.Matcher}} {
 				if w[1] != "" {
 					way = w[0] + " " + w[1]
 				}

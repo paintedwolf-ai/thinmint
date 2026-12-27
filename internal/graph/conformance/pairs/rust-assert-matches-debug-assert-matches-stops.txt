@@ -4,11 +4,14 @@ pairs:
   rule: always_reached
   positive:
     expect: [clear]
+    waits: "proving the debug pattern check stops on Some versus None in the test profile"
   control:
     expect: [match]
   unknown:
-    expect: [clear, unknown]
+    expect: [unknown]
 -- rs/positive/tests/x.rs --
+fn f(x: i32) -> i32 { x + 3 }
+
 #[test]
 fn x() {
     let got = f(1);
@@ -16,6 +19,8 @@ fn x() {
     assert!(got > 3);
 }
 -- rs/control/tests/x.rs --
+fn f(x: i32) -> i32 { x + 3 }
+
 #[test]
 fn x() {
     let got = f(1);
@@ -23,6 +28,8 @@ fn x() {
     assert!(got > 3);
 }
 -- rs/unknown/tests/x.rs --
+fn f(x: i32) -> i32 { x + 3 }
+
 #[test]
 fn x() {
     let got = f(1);

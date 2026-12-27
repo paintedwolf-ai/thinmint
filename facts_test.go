@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -338,6 +337,7 @@ test("sample", () => {
   const got = compute()
   expect(got).toBe(3)
 })
+test("deep", () => { expect(compute()).toStrictEqual(3) })
 `,
 		},
 		{
@@ -349,18 +349,23 @@ test("sample", () => {
   const got: number = compute()
   expect(got).toBe(3)
 })
+test("deep", () => { expect(compute()).toStrictEqual(3) })
 `,
 		},
 		{
 			lang: "tsx",
 			path: "sample.test.tsx",
 			test: "sample",
-			src: `function compute(el: any): number { return 3 }
-test("sample", () => {
+			src: `import { child } from "ui";
+function compute(el: any): number { return 3 }
+test("jsx", () => {
   const el = <div />
   const got = compute(el)
   expect(got).toBe(3)
 })
+test("jsx child", () => { expect(compute(<div>{child()}</div>)).toBe(3) })
+test("sample", () => { expect(compute(null)).toBe(3) })
+test("deep", () => { expect(compute(null)).toStrictEqual(3) })
 `,
 		},
 		{
@@ -373,106 +378,6 @@ test("sample", () => {
 fn sample() {
     let got = compute();
     assert_eq!(got, 3);
-}
-`,
-		},
-		{
-			lang: "java",
-			path: "SampleTest.java",
-			test: "SampleTest.sample",
-			src: `import org.junit.jupiter.api.Test;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-
-class SampleTest {
-    int compute() { return 3; }
-
-    @Test
-    void sample() {
-        int got = compute();
-        assertEquals(3, got);
-    }
-}
-`,
-		},
-		{
-			lang: "kt",
-			path: "SampleTest.kt",
-			test: "SampleTest.sample",
-			src: `import org.junit.jupiter.api.Test
-import kotlin.test.assertEquals
-
-class SampleTest {
-    fun compute(): Int = 3
-
-    @Test
-    fun sample() {
-        val got = compute()
-        assertEquals(3, got)
-    }
-}
-`,
-		},
-		{
-			lang: "cs",
-			path: "SampleTests.cs",
-			test: "SampleTests.Sample",
-			src: `using Xunit;
-
-public class SampleTests {
-    int Compute() => 3;
-
-    [Fact]
-    public void Sample() {
-        var got = Compute();
-        Assert.Equal(3, got);
-    }
-}
-`,
-		},
-		{
-			lang: "rb",
-			path: "sample_test.rb",
-			test: "SampleTest::test_sample",
-			src: `def compute
-  3
-end
-
-class SampleTest < Minitest::Test
-  def test_sample
-    got = compute()
-    assert_equal 3, got
-  end
-end
-`,
-		},
-		{
-			lang: "php",
-			path: "SampleTest.php",
-			test: "SampleTest::testSample",
-			src: `<?php
-use PHPUnit\Framework\TestCase;
-
-final class SampleTest extends TestCase {
-    private function compute(): int { return 3; }
-
-    public function testSample(): void {
-        $got = $this->compute();
-        $this->assertEquals(3, $got);
-    }
-}
-`,
-		},
-		{
-			lang: "cpp",
-			path: "sample_test.cpp",
-			test: "SampleSuite.Basic",
-			src: `#include <gtest/gtest.h>
-
-int compute() { return 3; }
-
-TEST(SampleSuite, Basic) {
-    int got = compute();
-    EXPECT_EQ(got, 3);
 }
 `,
 		},
@@ -495,51 +400,71 @@ TEST(SampleSuite, Basic) {
 	}
 
 	initFactTestRepo(t, files)
-	plan := bundledPlanForTests(t)
-	waiting := map[string]string{}
-	for _, w := range language.Waiting() {
-		waiting[w.Name] = w.Reason
-	}
-
 	for _, s := range surfaces {
 		t.Run(s.lang, func(t *testing.T) {
-			if reason, isWaiting := waiting[s.lang]; isWaiting {
-				if _, err := engine.InspectFacts(engine.Options{}, s.path+"::"+s.test, "", ""); err == nil {
-					t.Fatalf("%s: waiting surface (%s) must not be analyzed by InspectFacts", s.lang, reason)
-				}
-				scanRep, err := engine.Scan(plan, engine.Options{Paths: []string{s.path}, Severity: "low"})
+			inspect := func(name string) *engine.FactReport {
+				t.Helper()
+				rep, err := engine.InspectFacts(engine.Options{}, s.path+"::"+name, "", "")
 				if err != nil {
-					t.Fatalf("%s: Scan failed: %v", s.lang, err)
+					t.Fatalf("%s::%s: %v", s.path, name, err)
 				}
-				requireUnsupportedSurfaces(t, scanRep.Run.Unsupported, s.lang)
-				if scanRep.Run.Tests != 0 || len(scanRep.Groups) != 0 {
-					t.Fatalf("%s: waiting surface produced %d tests and %d groups", s.lang, scanRep.Run.Tests, len(scanRep.Groups))
+				if rep.Language != s.lang {
+					t.Fatalf("expected language %q, got %q", s.lang, rep.Language)
 				}
-				if !slices.ContainsFunc(scanRep.Run.Warnings, func(w string) bool { return strings.TrimSpace(w) != "" }) {
-					t.Fatalf("%s: expected a warning for the unsupported selection, got %v", s.lang, scanRep.Run.Warnings)
+				if tr, ok := findEntityFact(rep, "Test", "skipped", ""); !ok || tr != query.False {
+					t.Fatalf("%s: expected skipped=false, got %q (%v)", name, tr, ok)
 				}
-				return
+				if name == "jsx child" {
+					if len(rep.Unknowns) != 1 || rep.Unknowns[0].Call != "child" || rep.Unknowns[0].Extent != "call" {
+						t.Fatalf("expected only the call in the child expression unresolved, got %+v", rep.Unknowns)
+					}
+				} else if len(rep.Unknowns) != 0 {
+					t.Fatalf("%s: expected 0 unknowns, got %+v", name, rep.Unknowns)
+				}
+				return rep
 			}
-			rep, err := engine.InspectFacts(engine.Options{}, s.path+"::"+s.test, "", "")
-			if err != nil {
-				t.Fatalf("%s (%s::%s): %v", s.lang, s.path, s.test, err)
+			web := s.lang == "js" || s.lang == "ts" || s.lang == "tsx"
+			requireComparisonFacts(t, inspect(s.test), web)
+			if web {
+				requireComparisonFacts(t, inspect("deep"), false)
 			}
-			if rep.Language != s.lang {
-				t.Fatalf("expected language %q, got %q", s.lang, rep.Language)
-			}
-			if len(rep.Unknowns) != 0 {
-				t.Fatalf("%s: expected 0 unknowns, got %+v", s.lang, rep.Unknowns)
-			}
-			if tr, ok := findEntityFact(rep, "Test", "skipped", ""); !ok || tr != query.False {
-				t.Fatalf("%s: expected skipped=false, got %q (%v)", s.lang, tr, ok)
-			}
-			if tr, ok := findEntityFact(rep, "Check", "check_kind", "equality"); !ok || tr != query.True {
-				t.Fatalf("%s: expected check_kind(equality)=true, got %q (%v)", s.lang, tr, ok)
-			}
-			if tr, ok := findEntityFact(rep, "Check", "check_kind", "cardinality"); !ok || tr != query.False {
-				t.Fatalf("%s: expected false choice check_kind(cardinality)=false, got %q (%v)", s.lang, tr, ok)
+			if s.lang == "tsx" {
+				requireComparisonFacts(t, inspect("jsx"), true)
+				requireComparisonFacts(t, inspect("jsx child"), true)
 			}
 		})
+	}
+}
+
+func requireComparisonFacts(t *testing.T, rep *engine.FactReport, identity bool) {
+	t.Helper()
+	checks := 0
+	for _, e := range rep.Entities {
+		if e.Kind == "Check" {
+			checks++
+		}
+	}
+	if checks != 1 || rep.Truncated {
+		t.Fatalf("expected one complete check, got %d, truncated %t", checks, rep.Truncated)
+	}
+
+	for _, tc := range []struct {
+		name, arg string
+		want      bool
+	}{
+		{"check_operator", "identity", identity},
+		{"check_operator", "equal", !identity},
+		{"check_kind", "relationship", identity},
+		{"check_kind", "equality", !identity},
+		{"check_kind", "cardinality", false},
+	} {
+		want := query.False
+		if tc.want {
+			want = query.True
+		}
+		if got, ok := findEntityFact(rep, "Check", tc.name, tc.arg); !ok || got != want {
+			t.Errorf("%s(%s) = %s, want %s", tc.name, tc.arg, got, want)
+		}
 	}
 }
 
@@ -1081,6 +1006,62 @@ def test_cross_file_helper():
 	}
 }
 
+func constantSurfaceRule(t *testing.T, id, omit string) string {
+	t.Helper()
+	var examples []query.Example
+	for _, surface := range language.Surfaces() {
+		lang := surface.Name
+		if lang == omit {
+			continue
+		}
+		var path, source, support, definition string
+		switch lang {
+		case "go":
+			path, source = "c_test.go", `package p
+import "testing"
+func TestC(t *testing.T){ if %s != 1 { t.Fatal() } }`
+			support, definition = "prod.go", "package p\nfunc f() int { return 1 }"
+		case "py":
+			path, source = "test_c.py", "from prod import f\ndef test_c():\n    assert %s == 1\n"
+			support, definition = "prod.py", "def f(): return 1"
+		case "js", "ts", "tsx":
+			path, source = "c.test."+lang, `import { f } from "./prod";
+test("c",()=>{expect(%s).toStrictEqual(1)})`
+			support, definition = "prod."+lang, "export function f(){ return 1 }"
+		case "rs":
+			path, source = "src/lib.rs", `fn f()->i32 { 1 }
+#[test] fn c(){ assert_eq!(%s,1); }`
+			support, definition = "Cargo.toml", "[package]\nname='fixture'\nversion='0.1.0'\nedition='2021'\n"
+		default:
+			t.Fatalf("missing constant check fixture for %s", lang)
+		}
+		for _, tc := range []struct{ subject, expect string }{{"1", "match"}, {"f()", "clear"}} {
+			examples = append(examples, query.Example{Name: lang + "_" + tc.expect, Surface: lang, Expect: tc.expect, Files: map[string]string{path: fmt.Sprintf(source, tc.subject), support: definition}})
+		}
+	}
+	data, err := json.Marshal(examples)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return `  - id: ` + id + `
+    title: Constant check
+    scope: test
+    severity: low
+    claim: cannot_fail
+    select:
+      from: test.checks
+      as: item
+      where:
+        all:
+          - fact: [check_operator, item, equal]
+          - fact: [literal, item.subject]
+          - fact: [literal, item.expected]
+    witness: source_span
+    risk: Risk.
+    advice: Advice.
+    examples: ` + string(data) + "\n"
+}
+
 func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
 	// Every registered fact has a distinct description and an actual unknown condition,
 	// and both Reference() and ReferenceByQuestion() include them.
@@ -1129,14 +1110,7 @@ func TestRuleExamplesAndReferenceByQuestion(t *testing.T) {
 			works[s] = true
 		}
 	}
-	waiting := map[string]bool{}
-	for _, l := range language.Waiting() {
-		waiting[l.Name] = true
-	}
 	for _, s := range language.Surfaces() {
-		if waiting[s.Name] {
-			continue
-		}
 		if !works[s.Name] {
 			t.Errorf("supported surface %q has no passing positive+control inline example pair", s.Name)
 		}
@@ -1887,7 +1861,7 @@ rules:
 
 		// (b) Project-pack workflow: a Python-only custom rule pack
 		// using a cross-surface fact (positive_constant) MUST PASS `thinmint rules test <path>`
-		// with Python examples only (not forced to supply Go/Rust/Java/etc. examples).
+		// with Python examples alone.
 		pyProjectPack := `schema: thinmint.rules/v1
 rules:
   - id: PyProjectConst
@@ -2008,81 +1982,13 @@ rules:
 			t.Fatalf("expected query.Rule JSON round-trip to preserve 2 examples, err=%v got=%d", err, len(roundTripped.Examples))
 		}
 
-		// (c) Bundled-catalog per-rule supported-surface obligation (RequireSurfaces: true):
-		// FullConst covers both active surfaces (py, go); MissingGo covers only py.
-		// Bundled qualification MUST fail MissingGo on go even though FullConst covers go in the same bundle.
-		mkPositiveConstRule := func(id string, includeGo bool) string {
-			ex := `      - name: py_match
-        surface: py
-        expect: match
-        files:
-          test_c.py: |
-            def test_c():
-                assert 1 == 1
-      - name: py_control
-        surface: py
-        expect: clear
-        files:
-          prod.py: |
-            def f(): return 1
-          test_c.py: |
-            from prod import f
-            def test_c():
-                assert f() == 1
-`
-			if includeGo {
-				ex += `      - name: go_match
-        surface: go
-        expect: match
-        files:
-          c_test.go: |
-            package p
-            import "testing"
-            func TestC(t *testing.T) {
-                if 1 != 1 { t.Fatal() }
-            }
-      - name: go_control
-        surface: go
-        expect: clear
-        files:
-          prod.go: |
-            package p
-            func f() int { return 1 }
-          c_test.go: |
-            package p
-            import "testing"
-            func TestC(t *testing.T) {
-                if f() != 1 { t.Fatal() }
-            }
-`
-			}
-			return `  - id: ` + id + `
-    title: Constant check
-    scope: test
-    severity: low
-    claim: cannot_fail
-    select:
-      from: test.checks
-      as: item
-      where:
-        all:
-          - fact: [check_operator, item, equal]
-          - fact: [literal, item.subject]
-          - fact: [literal, item.expected]
-    witness: source_span
-    risk: Risk.
-    advice: Advice.
-    examples:
-` + ex
-		}
-
-		// Complete bundled-style rule covering all supported surfaces (py, go) passes RequireSurfaces.
-		if rep, err := engine.TestRuleExamples(compileOne(t, "schema: thinmint.rules/v1\nrules:\n"+mkPositiveConstRule("ConstFull", true)), engine.Options{RequireExamples: true, RequireSurfaces: true}); err != nil || len(rep.Failures) != 0 {
+		full := "schema: thinmint.rules/v1\nrules:\n" + constantSurfaceRule(t, "ConstFull", "")
+		if rep, err := engine.TestRuleExamples(compileOne(t, full), engine.Options{RequireExamples: true, RequireSurfaces: true}); err != nil || len(rep.Failures) != 0 || rep.Passed != 2*len(language.Surfaces()) {
 			t.Fatalf("expected complete bundle to pass RequireSurfaces, err=%v rep=%+v", err, rep)
 		}
 
-		// Bundle where ConstFull covers go but ConstMissingGo lacks go MUST FAIL ConstMissingGo on go.
-		if rep, err := engine.TestRuleExamples(compileOne(t, "schema: thinmint.rules/v1\nrules:\n"+mkPositiveConstRule("ConstFull", true)+mkPositiveConstRule("ConstMissingGo", false)), engine.Options{RequireExamples: true, RequireSurfaces: true}); err != nil || len(rep.Failures) != 1 || rep.Failures[0].RuleID != "ConstMissingGo" || rep.Failures[0].Surface != "go" || rep.Failures[0].Got != "missing_surface" {
+		// Coverage from the first rule cannot fill a gap in the second.
+		if rep, err := engine.TestRuleExamples(compileOne(t, full+constantSurfaceRule(t, "ConstMissingGo", "go")), engine.Options{RequireExamples: true, RequireSurfaces: true}); err != nil || len(rep.Failures) != 1 || rep.Failures[0].RuleID != "ConstMissingGo" || rep.Failures[0].Surface != "go" || rep.Failures[0].Got != "missing_surface" {
 			t.Fatalf("expected RequireSurfaces to fail ConstMissingGo on go with missing_surface, err=%v rep=%+v", err, rep)
 		}
 

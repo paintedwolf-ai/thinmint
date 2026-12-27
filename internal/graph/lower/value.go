@@ -14,6 +14,7 @@ import (
 const (
 	expressionKind = "expression"
 	collectionKind = "collection"
+	elementKind    = "element"
 	spreadKind     = "spread"
 	pairKind       = "pair"
 	functionKind   = "function"
@@ -142,6 +143,10 @@ func (e evaluation) node(n syntax.Node) *graph.Value {
 	case syntax.Class:
 		return functions{w}.class(n)
 	case syntax.Call:
+		if n.IsElement() {
+			c := w.prepare(n)
+			return w.derived(n, elementKind, append([]*graph.Value{c.callee}, c.values()...)...)
+		}
 		return w.call(n)
 	case syntax.Spawn:
 		return w.spawn(n)
@@ -164,7 +169,7 @@ func (w *walker) simple(n syntax.Node) *graph.Value {
 	case syntax.Name:
 		return w.fromModule(n, w.read(n))
 	case syntax.Literal:
-		return w.literal(n, n.Literal())
+		return w.writtenLiteral(n)
 	case syntax.Template:
 		return w.expression(n, "interpolate", w.all(n.All(syntax.PartParts))...)
 	case syntax.Collection:
@@ -183,10 +188,11 @@ func (w *walker) simple(n syntax.Node) *graph.Value {
 	return nil // a declaration, which does nothing where it stands
 }
 
-// blockItems runs the items of a block. Its value is that of the last one.
+// blockItems executes the last item even when the block discards its value.
 func (w *walker) blockItems(n syntax.Node) *graph.Value {
 	var last *graph.Value
 	items := n.All(syntax.PartItems)
+	discard := n.Has(syntax.DiscardsTail)
 	run := func() {
 		var fresh *graph.Value
 		for at, i := range items {
@@ -201,8 +207,11 @@ func (w *walker) blockItems(n syntax.Node) *graph.Value {
 			last = w.run(i)
 			w.fresh = lengthGuard{}
 			fresh = w.freshBinding(i, last, fresh)
-			if at < len(items)-1 || !w.valued(n) {
+			if at < len(items)-1 || discard || !w.valued(n) {
 				w.dropped(i, last)
+				if discard {
+					last = nil
+				}
 			}
 		}
 	}
@@ -242,9 +251,6 @@ func (w *walker) all(nodes []syntax.Node) []*graph.Value {
 // one value, so that two reads of it agree.
 func (w *walker) read(n syntax.Node) *graph.Value {
 	id := w.Identity(n)
-	if id.Outcome == resolve.Unknown && w.lazy[n.Name()] != nil {
-		return w.supply(n.Name())
-	}
 	if id.Binding == (resolve.Binding{}) {
 		kind := "id"
 		if w.isTypeIdentity(id) {
@@ -299,28 +305,6 @@ func (w *walker) fromModule(n syntax.Node, v *graph.Value) *graph.Value {
 	return v
 }
 
-// supply makes a lazy value when it is first read, and gives it again after.
-func (w *walker) supply(name string) *graph.Value {
-	in := w.lazy[name]
-	s := w.slotOf(resolve.Binding{Scope: in.Target, Name: name})
-	if v := w.now.env.get(s); v != nil {
-		return v
-	}
-	var v *graph.Value
-	switch p := in.Provider; {
-	case p.Valid() && (p.Kind() == syntax.Function || p.Kind() == syntax.Lambda):
-		v = call{walker: w, at: p}.enter(&closure{node: p, up: w.globals, self: w.frame.self})
-	case p.Valid():
-		v = w.eval(p)
-	}
-	if v == nil {
-		v = w.made(in.Target, "id")
-		v.Unknown = true
-	}
-	w.put(w.now.env, s, v)
-	return v
-}
-
 // first is the value of a variable that nothing on these paths has written.
 func (w *state) first(n syntax.Node, id resolve.Identity) *graph.Value {
 	if w.importedLate(id) {
@@ -344,6 +328,9 @@ func (w *state) first(n syntax.Node, id resolve.Identity) *graph.Value {
 		w.unknown(unknown{reason: "source that could not be read", at: loss, extent: graph.DeclarationExtent})
 	}
 	w.declared(v, id, nil)
+	if id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Name && len(id.Writes) == 0 && !v.Unknown {
+		seedMethods(w, v, id.Decl)
+	}
 	w.dependsOnMachine(v, n)
 	return v
 }
@@ -654,6 +641,36 @@ func standsFor(w *state, v, held *graph.Value, s *slot) *graph.Value {
 	return v
 }
 
+// A type alone cannot exclude a custom property or a proxy.
+func receiverValue(v *graph.Value) *graph.Value {
+	if v == nil || v.Unknown || v.Mutated || v.Killed {
+		return nil
+	}
+	if op := v.Origin; op != nil {
+		if op.Unknown || op.Summary == nil || !op.Summary.Complete || len(op.Results) == 0 || op.Results[0] != v {
+			return nil
+		}
+		v = op.Returned
+	}
+	if v == nil || v.Unknown || v.Mutated || v.Killed {
+		return nil
+	}
+	return v
+}
+
+func listValue(v *graph.Value) *graph.Value {
+	v = receiverValue(v)
+	if v == nil || v.Kind != collectionKind || v.Name != "list" {
+		return nil
+	}
+	return v
+}
+
+func hasSizeProperty(v *graph.Value) bool {
+	v = receiverValue(v)
+	return v != nil && (v.Kind == collectionKind && v.Name == "list" || v.Kind == "text" && v.Text != nil && graph.IsASCII(*v.Text))
+}
+
 // memberOf reads a member of an object, or what was last written to it.
 func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *graph.Value {
 	given := object
@@ -677,6 +694,9 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 		v := w.derived(n, "member", given)
 		v.Name = name
 		return standsFor(&w.state, v, held, s)
+	}
+	if n.Kind() == syntax.Member && name != "" && name == w.rules.MemberSize && hasSizeProperty(given) {
+		return w.sizeProjection(n, given)
 	}
 	if object.DoubleAutoMembers {
 		v := w.derived(n, "member", object)
@@ -753,9 +773,16 @@ func (e evaluation) index(n syntax.Node) *graph.Value {
 		e.target.object, e.target.keys = object, keys
 	}
 	var held *graph.Value
+	var at *slot
 	name, ok := w.keyName(keys)
 	if ok {
-		if v := w.now.env.get(w.memberSlot(object, name)); v != nil {
+		if w.rules.MemberKeys == language.Yes && w.about[keys[0]].literal.Form == "text" {
+			at, _ = stage{&w.state}.placeOf(n.One(syntax.PartObject), object, name)
+			w.readFrom = at
+		} else {
+			at = w.memberSlot(object, name)
+		}
+		if v := w.now.env.get(at); v != nil {
 			return v
 		}
 		held = w.entryOf(object, name)
@@ -779,14 +806,36 @@ func (e evaluation) index(n syntax.Node) *graph.Value {
 		w.about[v] = known
 	}
 	if held != nil {
-		return standsFor(&w.state, v, held, w.memberSlot(object, name))
+		return standsFor(&w.state, v, held, at)
 	}
 	if ok {
-		w.discover(w.memberSlot(object, name), v)
+		w.discover(at, v)
 	} else {
-		w.someOf[v] = object
+		w.someOf[v] = w.selectedMembers(n, object, keys)
 	}
 	return v
+}
+
+// A write through a selected member can affect any of the alternatives.
+// Retain the object fallback unless all selected slots have known contents.
+func (w *walker) selectedMembers(n syntax.Node, object *graph.Value, keys []*graph.Value) *graph.Value {
+	if w.rules.MemberKeys != language.Yes || len(keys) != 1 || keys[0].Kind != graph.JoinKind || len(keys[0].Deps) == 0 || len(keys[0].Deps) > maxPaths {
+		return object
+	}
+	var held []*graph.Value
+	for _, key := range keys[0].Deps {
+		l := w.about[key].literal
+		if l == nil || !l.Complete || l.Form != "text" {
+			return object
+		}
+		at, _ := stage{&w.state}.placeOf(n.One(syntax.PartObject), object, l.Value)
+		value := w.now.env.get(at)
+		if value == nil {
+			return object
+		}
+		held = append(held, value)
+	}
+	return w.joined(held)
 }
 
 // keyName names the slot of an element whose key is a literal.

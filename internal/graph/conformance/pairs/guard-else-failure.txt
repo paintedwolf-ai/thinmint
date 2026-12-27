@@ -10,40 +10,31 @@ pairs:
     rule: calls_resolved
     expect: [unknown]
 -- rs/positive/src/lib.rs --
-pub fn compute(x: i32) -> i32 { x + 1 }
-
 #[cfg(test)]
 mod tests {
-use super::*;
 #[test]
 fn a() {
-    let 2 = compute(1) else {
+    let 2 = 3 else {
         panic!("x")
     };
 }
 }
 -- rs/control/src/lib.rs --
-pub fn compute(x: i32) -> i32 { x + 1 }
-
 #[cfg(test)]
 mod tests {
-use super::*;
 #[test]
 fn a() {
-    let 2 = compute(1) else {
+    let 2 = 3 else {
         return
     };
 }
 }
 -- rs/unknown/src/lib.rs --
-pub fn compute(x: i32) -> i32 { x + 1 }
-
 #[cfg(test)]
 mod tests {
-use super::*;
 #[test]
 fn a() {
-    let 2 = compute(1) else {
+    let 2 = 3 else {
         return vendorlib::bail()
     };
 }

@@ -18,21 +18,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
-// finished lists the live surfaces whose obligations must hold.
-var finished = func() map[string]bool {
-	waiting := map[string]bool{}
-	for _, w := range language.Waiting() {
-		waiting[w.Name] = true
-	}
-	out := map[string]bool{}
-	for _, s := range language.Surfaces() {
-		if !waiting[s.Name] {
-			out[s.Name] = true
-		}
-	}
-	return out
-}()
-
 // reading is what lowering gave for the files of one case.
 type reading struct {
 	tests        map[string][]*graph.Test

@@ -13,11 +13,10 @@ func TestImportedRegistration(t *testing.T) {
 	t.Parallel()
 	for _, lang := range []string{"js", "ts", "tsx"} {
 		t.Run(lang, func(t *testing.T) {
-			surf := *st.Surface(t, lang)
-			surf.Unresolved = ""
+			surf := st.Surface(t, lang)
 			parse := func(name, source string) *syntax.Tree {
 				t.Helper()
-				tree, err := syntax.Parse(name+"."+lang, &surf, []byte(source))
+				tree, err := syntax.Parse(name+"."+lang, surf, []byte(source))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -58,8 +57,7 @@ func TestImportedRegistration(t *testing.T) {
 func TestChoiceOfRegistration(t *testing.T) {
 	for _, lang := range []string{"js", "ts", "tsx"} {
 		t.Run(lang, func(t *testing.T) {
-			surf := *st.Surface(t, lang)
-			surf.Unresolved = ""
+			surf := st.Surface(t, lang)
 			set := frameworks.Builtin()
 			for _, runner := range []string{"", "vitest", "@jest/globals"} {
 				start := ""
@@ -79,7 +77,7 @@ func TestChoiceOfRegistration(t *testing.T) {
 					{"const describe = { only() {} };", "flag ? describe.only : describe", "runs"},
 				} {
 					src := start + "it('first', () => {}); {" + c.head + "(" + c.callee + ")('second', () => {it('inner', () => {})});}"
-					tree, err := syntax.Parse("suite.test."+lang, &surf, []byte(src))
+					tree, err := syntax.Parse("suite.test."+lang, surf, []byte(src))
 					if err != nil || len(tree.Losses()) != 0 {
 						t.Fatalf("parse %s: %v", src, err)
 					}
@@ -90,5 +88,50 @@ func TestChoiceOfRegistration(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestImportedHookOrder(t *testing.T) {
+	t.Parallel()
+	for _, lang := range []string{"js", "ts", "tsx"} {
+		for runner, want := range map[string]string{"@jest/globals": "flush close", "vitest": "close flush"} {
+			src := "import {test, beforeEach, afterEach} from '" + runner + "';" + `
+beforeEach(() => { open() })
+beforeEach(() => { fill() })
+afterEach(() => { flush() })
+afterEach(() => { close() })
+test("read", () => { read() })`
+			tests := read(t, map[string]string{"a.test." + lang: src})
+			if len(tests) != 1 || order(tests[0].Before) != "open fill" || order(tests[0].After) != want {
+				t.Errorf("%s %s: got %v, want setup open fill and cleanup %s", runner, lang, summary(tests), want)
+			}
+		}
+	}
+}
+
+func TestSuiteModifierWrites(t *testing.T) {
+	set := frameworks.Builtin()
+	for _, lang := range []string{"js", "ts", "tsx"} {
+		surf := st.Surface(t, lang)
+		for _, head := range []string{"", "import {describe,it} from 'vitest';", "import {describe,it} from '@jest/globals';"} {
+			for _, tc := range []struct{ before, member, want string }{
+				{"", "skip", "never"},
+				{"const other = {skip: describe}; other.skip = describe;", "skip", "never"},
+				{"describe.skip = describe;", "skip", "unknown"},
+				{"const suite = describe; suite.skip = describe;", "skip", "unknown"},
+				{"", "only", "runs"},
+				{"describe.only = describe;", "only", "unknown"},
+			} {
+				src := head + tc.before + "describe." + tc.member + "('s',()=>{it('a',()=>{})})"
+				tree, err := syntax.Parse("suite.test."+lang, surf, []byte(src))
+				if err != nil || len(tree.Losses()) != 0 {
+					t.Fatalf("parse %s: %v", src, err)
+				}
+				tests, _, err := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil).Discover(tree)
+				if err != nil || len(tests) != 1 || state(tests[0].Runs) != tc.want {
+					t.Errorf("%s %s: %s %v, want %s", lang, src, under(tests), err, tc.want)
+				}
+			}
+		}
 	}
 }
