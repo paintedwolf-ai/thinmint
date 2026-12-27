@@ -131,6 +131,44 @@ rules:
                 if pick(tc.inp) != tc.want { t.Fatal() }
             }
         }
+  - name: js_bound_match
+    surface: js
+    expect: match
+    span: answer.test.js:4
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      prod.js: |
+        export function pick(x) {
+          return x === "a" ? "red" : "blue";
+        }
+      answer.test.js: |
+        import { test, expect } from "vitest";
+        import { pick } from "./prod";
+        test("answer", () => {
+          for (const x of ["a", "b"]) {
+            const y = pick(x);
+            expect(["red", "blue"]).toContain(y);
+          }
+        });
+  - name: js_distinct_answers
+    surface: js
+    expect: unknown
+    files:
+      prod.js: |
+        export function pick(x) {
+          return x === "a" ? "red" : "blue";
+        }
+      answer.test.js: |
+        import { test, expect } from "vitest";
+        import { pick } from "./prod";
+        test("answer", () => {
+          for (const x of ["a", "b"]) {
+            const y = pick(x);
+            expect(["red", "blue"]).toContain(y);
+            expect(y).toBe(x === "b" ? "blue" : "red");
+          }
+        });
   - name: js_match
     surface: js
     expect: match
@@ -176,6 +214,44 @@ rules:
             expect(pick(inp)).toBe(want);
           }
         });
+  - name: ts_bound_match
+    surface: ts
+    expect: match
+    span: answer.test.ts:4
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      prod.ts: |
+        export function pick(x: string) {
+          return x === "a" ? "red" : "blue";
+        }
+      answer.test.ts: |
+        import { test, expect } from "vitest";
+        import { pick } from "./prod";
+        test("answer", () => {
+          for (const x of ["a", "b"]) {
+            const y = pick(x);
+            expect(["red", "blue"]).toContain(y);
+          }
+        });
+  - name: ts_distinct_answers
+    surface: ts
+    expect: unknown
+    files:
+      prod.ts: |
+        export function pick(x: string) {
+          return x === "a" ? "red" : "blue";
+        }
+      answer.test.ts: |
+        import { test, expect } from "vitest";
+        import { pick } from "./prod";
+        test("answer", () => {
+          for (const x of ["a", "b"]) {
+            const y = pick(x);
+            expect(["red", "blue"]).toContain(y);
+            expect(y).toBe(x === "b" ? "blue" : "red");
+          }
+        });
   - name: ts_match
     surface: ts
     expect: match
@@ -219,6 +295,44 @@ rules:
         test("answer", () => {
           for (const [inp, want] of [["a", "A"], ["b", "B"]]) {
             expect(pick(inp)).toBe(want);
+          }
+        });
+  - name: tsx_bound_match
+    surface: tsx
+    expect: match
+    span: answer.test.tsx:4
+    witness_type: "text"
+    witness_value: "red"
+    files:
+      prod.tsx: |
+        export function pick(x: string) {
+          return x === "a" ? "red" : "blue";
+        }
+      answer.test.tsx: |
+        import { test, expect } from "vitest";
+        import { pick } from "./prod";
+        test("answer", () => {
+          for (const x of ["a", "b"]) {
+            const y = pick(x);
+            expect(["red", "blue"]).toContain(y);
+          }
+        });
+  - name: tsx_distinct_answers
+    surface: tsx
+    expect: unknown
+    files:
+      prod.tsx: |
+        export function pick(x: string) {
+          return x === "a" ? "red" : "blue";
+        }
+      answer.test.tsx: |
+        import { test, expect } from "vitest";
+        import { pick } from "./prod";
+        test("answer", () => {
+          for (const x of ["a", "b"]) {
+            const y = pick(x);
+            expect(["red", "blue"]).toContain(y);
+            expect(y).toBe(x === "b" ? "blue" : "red");
           }
         });
   - name: tsx_match
