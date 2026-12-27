@@ -201,7 +201,7 @@ Operators have one spelling in the tree. Strict comparisons use `same` and
 `loose_eq`, `loose_ne`, `lt`, `le`, `gt`, `ge`, `in`, `not_in`,
 `has_key`, `and`, `or`, `coalesce`, `not`, `add`,
 `sub`, `mul`, `matmul`, `div`, `floor_div`, `mod`, `pow`, `pos`, `neg`,
-`bit_and`, `bit_or`, `bit_xor`, `bit_not`, `type_tag`, `bit_clear`, `shl`, `shr`, `ushr`,
+`bit_and`, `bit_or`, `bit_xor`, `bit_not`, `void`, `type_tag`, `bit_clear`, `shl`, `shr`, `ushr`,
 `address`, `dereference`, `send`, `receive`, `propagate`. What `eq` compares is a language rule.
 
 Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override`,
@@ -366,8 +366,8 @@ A `group` case corrects operand boundaries when a grammar gives an operator
 the wrong operands. For example, `!a.isEmpty()` must apply the negation to the
 call. The mapping lists the expression `kinds` to follow through the first and
 last child. It gives operator tokens or kinds in consecutive lists from
-`rank_1` (loosest) upwards. Use `right` for right-associative operators and
-`prefix` for words the grammar reads as calls. The outermost expression
+`rank_1` (loosest) upwards. Use `right` for right-associative operators.
+The outermost expression
 regroups once in source order and preserves parentheses.
 
 ### Selectors
