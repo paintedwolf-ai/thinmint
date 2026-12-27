@@ -83,10 +83,8 @@ func (m *mapping) parse(path string, s *language.Surface, src []byte, budget *pa
 	if !size.reserve(budget) {
 		return nil, ErrArrayLimit
 	}
-	if budget.storage != nil {
-		if err := budget.storage.Reserve(uint64(before-budget.bytes) + uint64(len(src))); err != nil {
-			return nil, err
-		}
+	if err := budget.storage.Reserve(uint64(before-budget.bytes) + uint64(len(src))); err != nil {
+		return nil, err
 	}
 	t, err := size.build(path, s, string(src), out[0])
 	if err != nil {

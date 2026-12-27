@@ -57,7 +57,7 @@ func TestShared(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tree, err := m.parse("x.go", surface, []byte("package p\n\nfunc F() { go f() }\n"), &parseBudget{bytes: arrayLimit})
+	tree, err := m.parse("x.go", surface, []byte("package p\n\nfunc F() { go f() }\n"), fileBudget(arrayLimit))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestShared(t *testing.T) {
 	if m, err = load(map[string]string{"x.yaml": chosen}); err != nil {
 		t.Fatal(err)
 	}
-	if tree, err = m.parse("x.go", surface, []byte("package p\n\nfunc F() { go f(); go a }\n"), &parseBudget{bytes: arrayLimit}); err != nil {
+	if tree, err = m.parse("x.go", surface, []byte("package p\n\nfunc F() { go f(); go a }\n"), fileBudget(arrayLimit)); err != nil {
 		t.Fatal(err)
 	}
 	if got := outline(tree.Root().One(PartItems).One(PartBody)); got != "block(call(name f), spawn(name a))" {
@@ -139,7 +139,7 @@ func TestEveryErrorIsALoss(t *testing.T) {
 		parsed := p.Parse(cut, nil)
 		bad := parsed.RootNode().HasError()
 		parsed.Close()
-		tree, err := m.parse("x.go", surface, cut, &parseBudget{bytes: arrayLimit})
+		tree, err := m.parse("x.go", surface, cut, fileBudget(arrayLimit))
 		if err != nil {
 			t.Fatalf("without byte %d: %v", i, err)
 		}
@@ -201,7 +201,7 @@ func TestConverter(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			tree, err := m.parse("x.go", surface, []byte("package p\n\nfunc F() { "+c.body+" }\n"), &parseBudget{bytes: arrayLimit})
+			tree, err := m.parse("x.go", surface, []byte("package p\n\nfunc F() { "+c.body+" }\n"), fileBudget(arrayLimit))
 			if err != nil {
 				t.Fatal(err)
 			}
