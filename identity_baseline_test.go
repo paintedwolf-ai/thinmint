@@ -318,3 +318,79 @@ func TestChangedSelectionKeepsOnlyTheAddedTest(t *testing.T) {
 		t.Fatalf("expected only the added test, got %v, errors %v", selected.Diagnostics, selected.Run.Errors)
 	}
 }
+
+func TestDeletedSourceWithMissingKeys(t *testing.T) {
+	const existing = "def test_existing(): pass\n"
+	const weak = "def test_existing(): assert True\n"
+	const added = "def test_other(): assert True\n"
+	unread := weak + "#" + strings.Repeat("x", 4<<20)
+	repo := newIdentityRepo(t, map[string]string{"test_old.py": unread, "test_keep.py": existing})
+	// Two unreadable files have no digest to establish an exact move.
+	repo.replace(map[string]string{"test_unread.py": unread, "test_new.py": added, "test_keep.py": weak})
+	for _, direct := range []bool{false, true} {
+		for _, paths := range [][]string{nil, {"test_new.py"}} {
+			r := repo.scan(engine.Options{Base: "HEAD", Direct: direct, Paths: paths})
+			if !warned(r, "test_new.py") {
+				t.Errorf("missing warning on an uncertain addition: %v", r.Run.Warnings)
+			}
+			block := r.GateFindings(true)
+			if len(paths) == 0 {
+				if len(block) != 1 || block[0].Span.Path != "test_keep.py" {
+					t.Errorf("only the paired edit can block: %v", block)
+				}
+			} else if len(block) != 0 {
+				t.Errorf("new origin blocked: %v", block)
+			}
+			var local int
+			for _, g := range r.Groups {
+				if g.Declaration.Path == "test_new.py" {
+					local++
+					if !g.AmbiguousBase || len(g.Findings) != 1 || !g.Findings[0].BaseUnknown {
+						t.Errorf("lost the uncertain finding: %+v", g)
+					}
+				}
+			}
+			if direct && local != 0 || !direct && local != 1 {
+				t.Errorf("direct %t: %d findings from the uncertain path", direct, local)
+			}
+		}
+	}
+}
+
+func TestMoveUsesTheDeclaredSurface(t *testing.T) {
+	const body = "import { it, expect } from 'vitest';\nit('reads', () => { expect(true).toStrictEqual(true); });\n"
+	for _, tc := range []struct{ from, to, change string }{
+		{"js", "mjs", "moved"},
+		{"ts", "mts", "moved"},
+		{"ts", "tsx", "added"},
+		{"js", "ts", "added"},
+	} {
+		repo := newIdentityRepo(t, map[string]string{"a.test." + tc.from: body})
+		repo.replace(map[string]string{"b.test." + tc.to: body})
+		r := repo.scan(engine.Options{Base: "HEAD"})
+		var want []string
+		if tc.change == "added" {
+			want = []string{"GCONST"}
+		}
+		if len(r.Groups) != 1 || r.Groups[0].Change != tc.change || !slices.Equal(gatedRules(r), want) {
+			t.Errorf("%s to %s: groups %v, gates %v", tc.from, tc.to, r.Groups, gatedRules(r))
+		}
+	}
+}
+
+// Unsettled discovery on intact input has no registered declaration to pair.
+func TestDeletedPossibleTestDoesNotMaskAddition(t *testing.T) {
+	repo := newIdentityRepo(t, map[string]string{
+		"test_old.py": "from outside import Base\nclass Service(Base):\n    def test_ping(self): pass\n",
+	})
+	if base := repo.scan(engine.Options{}); len(base.Run.PossibleTests) != 1 || base.Run.Tests != 0 {
+		t.Fatalf("expected an open registration, got %d tests and %v", base.Run.Tests, base.Run.PossibleTests)
+	}
+	repo.replace(map[string]string{"test_new.py": "def test_math(): assert True\n"})
+	for _, direct := range []bool{false, true} {
+		r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+		if !slices.Equal(gatedRules(r), []string{"GCONST"}) {
+			t.Errorf("direct %t: unrelated addition lost its gate", direct)
+		}
+	}
+}

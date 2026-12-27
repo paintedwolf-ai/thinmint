@@ -143,6 +143,17 @@ func TestFileGraphRefusalAcrossRevisions(t *testing.T) {
 
 	check(Options{Base: "HEAD"}, true)
 	check(Options{Base: "HEAD", Direct: true}, true)
+
+	if _, err := git("rm", "-fq", "test_a.py"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("test_new.py", []byte("def test_added(): assert True\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git("add", "test_new.py"); err != nil {
+		t.Fatal(err)
+	}
+	check(Options{Base: "HEAD", Paths: []string{"test_new.py"}}, true)
 }
 
 func TestRefusalStopsFileDispatch(t *testing.T) {

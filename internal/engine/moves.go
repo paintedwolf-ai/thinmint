@@ -47,7 +47,7 @@ func movedAway(path string, left map[fileKey]string, current *snapshot) bool {
 	return source != "" && source != path
 }
 
-// priorTests returns the readable declarations and whether others may be
+// priorTests returns the base declarations and whether others may be
 // hidden. Discovery failures are frozen before workers start. A parent that
 // fails during lowering can also hide its nested tests.
 func (s *snapshot) priorTests(path string, failed map[string]error) ([]*graph.Test, bool, error) {
