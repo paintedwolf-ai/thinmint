@@ -731,7 +731,7 @@ func (w *walker) index(n syntax.Node) *graph.Value {
 	var at *slot
 	name, ok := w.keyName(keys)
 	if ok {
-		if w.memberKey(keys) {
+		if w.rules.MemberKeys == language.Yes && w.about[keys[0]].literal.Form == "text" {
 			at, _ = stage{&w.state}.placeOf(n.One(syntax.PartObject), object, name)
 			w.readFrom = at
 		} else {
@@ -766,14 +766,31 @@ func (w *walker) index(n syntax.Node) *graph.Value {
 	if ok {
 		w.discover(at, v)
 	} else {
-		w.someOf[v] = object
+		w.someOf[v] = w.selectedMembers(n, object, keys)
 	}
 	return v
 }
 
-// memberKey applies after keyName establishes a single complete literal.
-func (w *walker) memberKey(keys []*graph.Value) bool {
-	return w.rules.MemberKeys == language.Yes && w.about[keys[0]].literal.Form == "text"
+// A write through a selected member can affect any of the alternatives.
+// Retain the object fallback unless all selected slots have known contents.
+func (w *walker) selectedMembers(n syntax.Node, object *graph.Value, keys []*graph.Value) *graph.Value {
+	if w.rules.MemberKeys != language.Yes || len(keys) != 1 || keys[0].Kind != graph.JoinKind || len(keys[0].Deps) == 0 || len(keys[0].Deps) > maxPaths {
+		return object
+	}
+	var held []*graph.Value
+	for _, key := range keys[0].Deps {
+		l := w.about[key].literal
+		if l == nil || !l.Complete || l.Form != "text" {
+			return object
+		}
+		at, _ := stage{&w.state}.placeOf(n.One(syntax.PartObject), object, l.Value)
+		value := w.now.env.get(at)
+		if value == nil {
+			return object
+		}
+		held = append(held, value)
+	}
+	return w.joined(held)
 }
 
 // keyName names the slot of an element whose key is a literal.

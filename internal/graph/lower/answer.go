@@ -37,6 +37,15 @@ func (r doubles) configure(on *graph.Value, s checks.Step, original *graph.Value
 	case g.how == "" && s.Row.Original != "not_called":
 		g.how = "unknown"
 	}
+	if from := r.someOf[on]; on.IndexAccess && from != nil && from.Kind == graph.JoinKind {
+		member := givesMember
+		if s.Row.Once {
+			member = nextMember
+		}
+		for _, d := range (stage{&r.state}).among(from, map[*graph.Value]bool{}) {
+			spread{&r.state}.lose(r.memberSlot(d.value, member), on)
+		}
+	}
 	at := r.memberSlot(on, givesMember)
 	if before := r.now.env.get(at); before != nil && !s.Row.Once {
 		// Which of two different kinds of answer wins depends on the framework.
