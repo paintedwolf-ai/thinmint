@@ -261,3 +261,52 @@ func TestSharedSetupWrites(t *testing.T) {
 		}
 	}
 }
+
+// Local searches and project-wide searches use the same occurrences, with
+// separate file boundaries even when declarations shadow a shared name.
+func TestNameIndexWindows(t *testing.T) {
+	t.Parallel()
+	trees, support := parsed(t, map[string]string{
+		"go.mod": "module ex.com/m\n",
+		"a.go":   "package m\nfunc first() {\n _ = &item //1\n item++ //2\n}\nfunc second(item int) {\n item++\n}\n",
+		"b.go":   "package m\nvar item int\n",
+		"c.go":   "package m\nfunc last() {\n item--\n _ = &item //5\n}\n",
+	})
+	slices.Reverse(trees)
+	p := New(trees, support, nil, nil)
+	w := p.words()
+	all := w.that(Binding{Name: "item"})
+	if len(all) != cap(all) {
+		t.Fatalf("project index has %d spare entries", cap(all)-len(all))
+	}
+	start := 0
+	for _, file := range []string{"a.go", "b.go", "c.go"} {
+		tree, _ := p.Tree(file)
+		nodes := w.in[tree]["item"]
+		if len(nodes) == 0 || cap(nodes) != len(nodes) || start >= len(all) || &nodes[0] != &all[start] {
+			t.Fatalf("%s does not own a bounded window at %d", file, start)
+		}
+		for i, n := range nodes {
+			if n.Tree() != tree || i > 0 && nodes[i-1].Span().Start >= n.Span().Start {
+				t.Fatalf("%s has an out-of-order occurrence at %d", file, i)
+			}
+		}
+		start += len(nodes)
+	}
+	if start != len(all) {
+		t.Fatalf("file lookups cover %d of %d occurrences", start, len(all))
+	}
+	first := at(t, p, "a.go", "//1", "item")
+	last := at(t, p, "c.go", "//5", "item")
+	if !slices.Equal(w.taken["item"], []syntax.Node{first, last}) {
+		t.Error("address lookup must include only the two address operands in file order")
+	}
+	block := first.Parent()
+	for block.Valid() && block.Kind() != syntax.Block {
+		block = block.Parent()
+	}
+	got := w.that(Binding{Scope: block, Name: "item"})
+	if !slices.Equal(got, []syntax.Node{first, at(t, p, "a.go", "//2", "item")}) {
+		t.Error("block lookup must exclude the other function and files")
+	}
+}
