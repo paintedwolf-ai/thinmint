@@ -1,6 +1,10 @@
 package lower
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+)
 
 func TestResultAtRunner(t *testing.T) {
 	const helpers = `
@@ -41,7 +45,10 @@ async function delayed() { await returns(); throw 3 }
 					}
 					rejects = rejects || thrown
 					open = open || p.SettlementOpen
-					success = success || !p.Unknown && !p.SettlementOpen && !thrown
+					success = success || g.IsPathSuccessful(p)
+					if p.SettlementOpen && (g.IsPathSuccessful(p) || p.HasCaughtFailure()) {
+						t.Error("unresolved result credited as success or caught failure")
+					}
 				}
 				if !success {
 					t.Error("lost the independent successful branch")
@@ -51,5 +58,29 @@ async function delayed() { await returns(); throw 3 }
 				}
 			})
 		}
+	}
+}
+
+func TestSharedCheckAcrossReturn(t *testing.T) {
+	for _, tc := range []struct {
+		name, result string
+		want         verdict
+	}{
+		{"known rejection", "fails()", yes},
+		{"unresolved", "uncertain()", perhaps},
+		{"fulfilled", "1", perhaps},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := asyncTest(t, "js", "async function fails(){throw 3} async function uncertain(){if(process.env.STOP) throw 3; return 1}",
+				"if(process.env.ACTIVE) return "+tc.result+"; check(1).toBe(1)")
+			if len(g.Checks) != 1 {
+				t.Fatalf("got %d checks", len(g.Checks))
+			}
+			c := g.Checks[0]
+			family := sharing{checkIn: map[*graph.Check]*graph.Test{c: g}}
+			if got := family.runs(c); got != tc.want {
+				t.Errorf("check available to siblings: got %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
