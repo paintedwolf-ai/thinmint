@@ -32,8 +32,7 @@ func exemplified(plan query.Plan, rule query.Rule, ex query.Example) (got, detai
 }
 
 // TestExamplesThroughCommonTree runs the examples of every rule through the
-// common tree. All of them must hold on a finished surface. Set
-// THINMINT_CORE_SURFACE to list what does not hold on another one.
+// common tree. Set THINMINT_CORE_SURFACE to inspect one surface.
 func TestExamplesThroughCommonTree(t *testing.T) {
 	plan := *pairPlan(t)
 	only := os.Getenv("THINMINT_CORE_SURFACE")
@@ -42,7 +41,7 @@ func TestExamplesThroughCommonTree(t *testing.T) {
 	var lines []string
 	for _, rule := range plan.Rules {
 		for _, ex := range rule.Examples {
-			if only != "" && ex.Surface != only || only == "" && !finished[ex.Surface] {
+			if only != "" && ex.Surface != only {
 				continue
 			}
 			key := ex.Surface + " " + rule.ID
@@ -63,9 +62,7 @@ func TestExamplesThroughCommonTree(t *testing.T) {
 				totals[key].wrong++
 			}
 			lines = append(lines, fmt.Sprintf("%s %s %s: got %s, want %s; %s", kind, key, ex.Name, got, ex.Expect, detail))
-			if finished[ex.Surface] {
-				settle(t, rule.ID+" "+ex.Name, false, got == "unknown", lines[len(lines)-1])
-			}
+			settle(t, rule.ID+" "+ex.Name, false, got == "unknown", lines[len(lines)-1])
 		}
 	}
 	all := sum{}
@@ -113,7 +110,7 @@ func TestUnmetSupportedExampleFailsVerification(t *testing.T) {
 	found := false
 	for _, r := range plan.Rules {
 		for _, ex := range r.Examples {
-			if finished[ex.Surface] && ex.Expect == "match" {
+			if ex.Expect == "match" {
 				broken = r
 				bad := ex
 				bad.Expect = "clear"

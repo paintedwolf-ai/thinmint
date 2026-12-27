@@ -49,8 +49,8 @@ func (r *reader) kinds(n syntax.Node) []string {
 
 // plain reports whether a value is known to be no matcher: it is made in place and
 // has a type that shows it. What a function of the project gives or a parameter
-// holds can be a matcher that has the type of the value it stands for, as Mockito's
-// anyInt() is an int, and expect.any(Number) is taken for a number.
+// holds can be a matcher that has the type of the value it stands for, as when
+// expect.any(Number) is taken for a number.
 func (r *reader) plain(n syntax.Node, group string) bool {
 	if !r.inPlace(n) {
 		return false
