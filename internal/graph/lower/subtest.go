@@ -58,7 +58,7 @@ func (c call) child(body syntax.Node) *lifecycle.Test {
 // also enters literals on that path, so only the recorded sites must match.
 func (c call) via(calls []syntax.Node) bool {
 	for r := c.region; r != nil && len(calls) > 0; r = r.Parent {
-		if r.Kind == "helper" && r.Span == c.span(calls[len(calls)-1]) {
+		if r.Kind == "helper" && r.Span == spanOf(calls[len(calls)-1]) {
 			calls = calls[:len(calls)-1]
 		}
 	}

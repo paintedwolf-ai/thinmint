@@ -13,7 +13,7 @@ func (w *walker) dropped(n syntax.Node, v *graph.Value) {
 	if n.Kind() != syntax.OperatorNode && n.Kind() != syntax.Call {
 		return
 	}
-	if v == nil || v.Span != w.span(n) || !w.now.live() || w.expecting() {
+	if v == nil || v.Span != spanOf(n) || !w.now.live() || w.expecting() {
 		return
 	}
 	if is, known := w.TestCode(functionAround(n)); !known || !is {

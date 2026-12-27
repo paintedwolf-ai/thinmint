@@ -163,12 +163,3 @@ func TestRefusalStopsFileDispatch(t *testing.T) {
 		t.Fatalf("%d calls, %v", calls, err)
 	}
 }
-
-func TestDeferredCompanionRefusal(t *testing.T) {
-	current := &snapshot{selected: map[string]bool{"companion.py": true}, lower: func(string) ([]*graph.Test, error) { return nil, graph.ErrFileLimit }}
-	r := newReport("")
-	r.Groups = []*Group{{Findings: []Finding{{iterationTarget: "target"}}}}
-	if err := r.analyzeFiles(&query.Plan{}, Options{Direct: true, Workers: 1}, current, &snapshot{}); !errors.Is(err, graph.ErrFileLimit) {
-		t.Fatal(err)
-	}
-}

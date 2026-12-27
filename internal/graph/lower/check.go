@@ -178,7 +178,7 @@ func (r *reading) every(s checks.Step, subject *graph.Value, operands []*graph.V
 	row.Each = false
 	s.Row = &row
 	base := r.fork()
-	l := &looping{r.walker, s.At, &graph.Loop{Span: r.span(s.At)}, &target{node: s.At, frame: r.frame}}
+	l := &looping{r.walker, s.At, &graph.Loop{Span: spanOf(s.At)}, &target{node: s.At, frame: r.frame}}
 	r.test.Loops = append(r.test.Loops, l.facts)
 	ended := l.repeat(subject, func() { r.check(s, l.facts.Element, operands) })
 	r.now = r.join(base, ended, l.now)
@@ -242,7 +242,7 @@ func (r *reading) decide(s checks.Step, c *graph.Check, condition *graph.Value) 
 			base := r.now.env
 			r.now = fails
 			if s.Row.Failure == "record" {
-				r.sometimesIf(holds.live(), func() { r.lastCheck.failed = r.recordFailure(r.span(s.At), c) })
+				r.sometimesIf(holds.live(), func() { r.lastCheck.failed = r.recordFailure(spanOf(s.At), c) })
 			} else {
 				r.sometimesIf(holds.live(), func() { r.fail(s.At, s.Row, c) })
 			}

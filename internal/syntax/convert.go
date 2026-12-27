@@ -898,7 +898,6 @@ func (size *treeSize) settle(d *Draft) bool {
 	if d.Kind == Opaque && all {
 		d.Flags = append(d.Flags, IsComplete)
 	}
-	size.nodes++
-	size.attrs += uint(len(d.Flags)) + uint(len(d.Attrs))
+	size.include(d)
 	return all
 }
