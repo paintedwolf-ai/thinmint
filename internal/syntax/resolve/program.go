@@ -31,10 +31,10 @@ type Program struct {
 	modules  *modules
 	packages map[string]string // the names of packages outside the tree, by path
 
-	answers sync.Map // ask, visit or Binding to a stored answer
-	lines   sync.Map // line to []step
-	uses    sync.Map // spelled, passesOf, heldIn or shownAt to remembered
-	touches sync.Map // syntax.Node to Touch
+	answers answerStore // ask, visit or Binding to a stored answer
+	lines   sync.Map    // line to []step
+	uses    sync.Map    // spelled, passesOf, heldIn or shownAt to remembered
+	touches sync.Map    // syntax.Node to Touch
 	words   func() words
 	heirs   func() heirs
 }

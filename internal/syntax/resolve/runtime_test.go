@@ -360,6 +360,33 @@ var g = struct{ limit int }{limit: 1} //7
 	})
 }
 
+func TestElidedKeyShape(t *testing.T) {
+	p := project(t, nil, map[string]string{
+		"a.go": `package m
+
+import "testing/fstest"
+import "example.org/remote"
+
+const Mode = 1
+type File struct{ Mode int }
+type Files map[string]*File
+type Index map[string]map[int]int
+
+var a = fstest.MapFS{"x": {Mode: 2}} //external
+var b = Files{"x": {Mode: 2}} //field
+var c = Index{"x": {Mode: 2}} //value
+var d = remote.Table{{Mode: 2}: "x"} //absent
+var e = map[File]string{{Mode: 2}: "x"} //known
+`, "go.mod": "module ex.com/m\n"})
+	expect(t, p, "a.go", []want{
+		{"//external", "Mode", "unknown"},
+		{"//field", "Mode", "a.go:7 field"},
+		{"//value", "Mode", "a.go:6 name"},
+		{"//absent", "Mode", "unknown"},
+		{"//known", "Mode", "a.go:7 field"},
+	})
+}
+
 // A file that was not read can hold a class that replaces a method.
 func TestFunctionsBesideAFileThatWasNotRead(t *testing.T) {
 	t.Parallel()
