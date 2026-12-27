@@ -63,3 +63,26 @@ func TestSameValueCandidateCategories(t *testing.T) {
 		}
 	}
 }
+
+func TestSameValueRevisionWitness(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		trace := func(check string) *graph.Test {
+			_, test := traceTest(t, "sample.test."+ext, "function read(){return 2}; test('sample',()=>{const x=read(); const y=x; expect(y)."+check+"})")
+			return test
+		}
+		exact := trace("toBe(2)")
+		weak := trace("toBeTruthy()")
+		a := newArena()
+		c, known := a.delta(exact, weak)
+		if !known || c == nil || len(c.alternatives) != 1 {
+			t.Fatalf("%s: missing witness: %+v", ext, c)
+		}
+		x := c.alternatives[0]
+		if x.Raw != "1" || a.replayChange(c, x, true) != query.False || a.replayChange(c, x, false) != query.True {
+			t.Errorf("%s: invalid witness: %+v", ext, x)
+		}
+		if reverse, ok := a.delta(weak, exact); !ok || reverse == nil || len(reverse.alternatives) > 0 || reverse.uncertainValues {
+			t.Errorf("%s: lost distinction on strengthening: %+v", ext, reverse)
+		}
+	}
+}
