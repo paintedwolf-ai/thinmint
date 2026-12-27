@@ -52,6 +52,43 @@ func operationNamed(t *testing.T, gt *graph.Test, name string) *graph.Operation 
 	return nil
 }
 
+func TestFailureEvidenceSharedAcrossCalls(t *testing.T) {
+	gt := lowerFiles(t, map[string]string{
+		"prod.py": `def load(key):
+    if key == 0:
+        raise ValueError("empty")
+    if key < 0:
+        raise ValueError("negative")
+    if key > 10:
+        raise OverflowError("too large")
+    return key
+`,
+		"test_load.py": `from prod import load
+def test_load():
+    load(1)
+    load(2)
+`,
+	}, "test_load.py")
+	if len(gt.Operations) != 2 || gt.Operations[0].Span == gt.Operations[1].Span {
+		t.Fatalf("expected two distinct call sites, got %v", gt.Operations)
+	}
+	first, second := gt.Operations[0], gt.Operations[1]
+	want := []string{"builtins.ValueError", "builtins.ValueError", "builtins.OverflowError"}
+	for _, op := range gt.Operations {
+		if !slices.Equal(op.FailureTypes, want) || len(op.FailureExits) != len(want) {
+			t.Fatalf("types %v at %v", op.FailureTypes, op.FailureExits)
+		}
+		for i, site := range op.FailureExits {
+			if site.Path != "prod.py" || site.Line != 3+2*i {
+				t.Fatalf("failure %d at %v", i, site)
+			}
+		}
+	}
+	if &first.FailureExits[0] != &second.FailureExits[0] || &first.FailureTypes[0] != &second.FailureTypes[0] {
+		t.Error("calls to the same function retained separate failure evidence")
+	}
+}
+
 // Literal false and language-enforced immutable constant false suppress dead
 // failure exits in throwing; a mutable module binding initialized to False
 // must keep its failure exit.
