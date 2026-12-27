@@ -207,12 +207,13 @@ func TestConstantWitnessRequiresPassingCheck(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			a, d := traceTest(t, "test_api.py", "def test_check(data):\n    def callback(): return False\n    assert "+tc.operand+"\n")
+			a, d := traceTest(t, "test_api.py", "def test_check():\n    data = 1\n    def callback(): return False\n    assert "+tc.operand+"\n")
 			r := &Report{Run: Run{Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}}}
 			g := &Group{Declaration: d.Span, Test: d.Name}
-			r.collect(g, a, p.Eval("test", fields{"test": a.wrap(d)}, a.fact))
+			res := p.Eval("test", fields{"test": a.wrap(d)}, a.fact)
+			r.collect(g, a, res)
 			if len(g.Findings) != 1 {
-				t.Fatalf("expected one selected check, got %+v", g.Findings)
+				t.Fatalf("expected one selected check, got %+v, gaps %v, evaluations %+v", g.Findings, d.Unknowns, res)
 			}
 			f := g.Findings[0]
 			if f.Witness == nil || f.Witness.Cause != tc.cause || tc.cause == "" && f.Witness.Value != f.Evidence {

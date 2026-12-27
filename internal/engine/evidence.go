@@ -578,6 +578,9 @@ func (a *arena) positiveConstantCause(c *graph.Check) (string, string) {
 		}
 	}
 	if len(c.Operands) != 1 {
+		if c.Kind == "constant" && c.Variant == "always_true" {
+			return "constant_condition", "constant condition always evaluates to true"
+		}
 		return "", ""
 	}
 	if c.Kind == "truthy" && op.TruthByConstruction() && !op.Unknown {
