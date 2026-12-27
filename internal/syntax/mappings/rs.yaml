@@ -283,7 +283,7 @@ kinds:
           in:
             - {child: [statement], at: last}
             - any:
-                - {child: ["';'"]}
+                - {self: true, where: [{kind: [expression_statement]}, {has: {child: ["';'"]}}]}
                 - {self: true, where: [{kind: [declaration]}, {lacks: {field: macro}}]}
     parts: {items: {all: [{child: [statement]}, {child: [attribute_item], where: [{has: {following: [tail]}}]}]}}
     ignores: {attribute_item: a lint mark on the next statement}
