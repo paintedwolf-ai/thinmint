@@ -297,7 +297,9 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override
   value its delegate supplies. It is unknown unless a row says what that is.
   With `typed_order`, evaluating the right operand can precede reading the
   target depending on the operand types. Where the order matters and the
-  types are not established, keep the effects uncertain.
+  types are not established, keep the effects uncertain. If a parsed expression
+  cannot be modeled as a write target, reaching the assignment leaves
+  subsequent control flow uncertain.
 - **A `binding` without values** declares its targets, or with `scope: module` or
   `enclosing` says where existing names live, as Python's `global` and `nonlocal`
   do. With `removes` it takes the targets away, as in `del d[k]` or `delete o.k`.
