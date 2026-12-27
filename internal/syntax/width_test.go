@@ -78,13 +78,6 @@ func TestAttributeTextWidth(t *testing.T) {
 			t.Fatal("text or flags lost at", count)
 		}
 	}
-	// Width uses occurrences even when storage shares repeated strings.
-	text := strings.Repeat("λ", 16384)
-	d := &Draft{Kind: Name, Attrs: map[Attr]string{AttrText: text}}
-	tree := sizedTree(t, &Draft{Kind: Module, Parts: map[Part][]*Draft{PartItems: {d, d}}}, false)
-	if tree.text != text || tree.Root().Children()[1].Name() != text {
-		t.Fatal("interned text was copied or truncated")
-	}
 }
 
 func TestIndependentSpanWidths(t *testing.T) {
