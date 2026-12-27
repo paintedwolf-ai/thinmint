@@ -269,15 +269,10 @@ func (q *naming) assignments(f *file, d *decl) []*decl {
 		return nil
 	}
 	files := []*file{f}
-	if d.home == f.root {
-		for _, s := range q.spaces(f) {
-			if s == nil {
-				continue
-			}
-			for _, p := range s.parts {
-				if p.file != f {
-					files = append(files, p.file)
-				}
+	if d.home == f.root && f.rules.ScopeFiles == language.Package {
+		for _, p := range q.folder(f).parts {
+			if p.file != f {
+				files = append(files, p.file)
 			}
 		}
 	}
