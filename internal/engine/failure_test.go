@@ -274,6 +274,22 @@ func TestUnpairedAfterBaseFailure(t *testing.T) {
 	}
 }
 
+// Keep the invalid lookup confined to this test's own validated tables.
+func recoveryTables(t *testing.T) (*frameworks.Set, func()) {
+	t.Helper()
+	set, err := frameworks.Load("../frameworks/tables")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return set, func() {
+		for _, table := range set.Tables() {
+			for _, row := range table.Lifecycle["setup_module"] {
+				row.Convention.Escape = "missing"
+			}
+		}
+	}
+}
+
 // A surviving target must not certify either outcome when another file in
 // its example failed. Exercise the real discovery recovery boundary.
 func TestChangeExampleRecovery(t *testing.T) {
@@ -309,10 +325,7 @@ rules:
 		{Name: "add", Surface: "py", Expect: "clear", Target: target, Before: empty, Files: checked},
 		{Name: "clean", Surface: "py", Expect: "match", Target: target, Before: clean, Files: empty},
 	}
-	set, err := frameworks.Load("../frameworks/tables")
-	if err != nil {
-		t.Fatal(err)
-	}
+	set, breakSetupModule := recoveryTables(t)
 	run := func() *ExampleTestReport {
 		t.Helper()
 		rep, err := TestRuleExamples(plan, Options{Frameworks: set})
@@ -325,12 +338,7 @@ rules:
 		t.Fatalf("valid pair: %+v", rep)
 	}
 
-	// Break the runner lookup in our private tables after validation.
-	for _, table := range set.Tables() {
-		for _, row := range table.Lifecycle["setup_module"] {
-			row.Convention.Escape = "missing"
-		}
-	}
+	breakSetupModule()
 	rep := run()
 	if rep.Passed != 1 || len(rep.Failures) != 2 || slices.Contains(rep.Coverage[0].Supported, "py") {
 		t.Fatalf("recovered pair: %+v", rep)
