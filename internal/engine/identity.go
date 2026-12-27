@@ -2,37 +2,81 @@ package engine
 
 import (
 	"fmt"
-
 	"strconv"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
-// caseName splits a declared row from its declaration. A row is known by its
-// values because its index moves whenever another row is inserted.
-func caseName(t *graph.Test) (name, row string) {
-	if len(t.Parameters) == 0 {
-		return t.Name, ""
+// A row index labels the display, not the declaration.
+func caseName(t *graph.Test) string {
+	if t.RowKind == graph.IndexedRow {
+		if i := strings.LastIndexByte(t.Name, '['); i >= 0 {
+			return t.Name[:i]
+		}
 	}
-	name = t.Name
-	if i := strings.LastIndexByte(name, '['); i >= 0 {
-		name = name[:i]
+	return t.Name
+}
+
+func stableInput(v *graph.Value) bool {
+	return v != nil && !v.Unknown && !v.Mutated && !v.Representative && v.Origin == nil && v.Was == nil && v.PossibleWriter == nil
+}
+
+// Only complete scalar values identify a case. The adapter supplies the
+// normalized literal and numeric category. Digest frames each field by length.
+func rowKey(t *graph.Test) (string, bool) {
+	if t.RowKind == graph.SingleTest {
+		return "", true
 	}
-	return name, digest("row", strconv.Itoa(len(t.Parameters)), valuesKey(t.Parameters, false))
+	if t.RowKind != graph.IndexedRow || len(t.Parameters) == 0 {
+		return "open", false
+	}
+	parts := make([]string, 0, 3*len(t.Parameters))
+	for _, v := range t.Parameters {
+		if !stableInput(v) {
+			return "open", false
+		}
+		raw := v.Raw
+		switch v.Kind {
+		case "number":
+			if v.NumberKind == graph.UnknownNumber {
+				return "open", false
+			}
+		case "text":
+			text, ok := v.StringValue()
+			if !ok {
+				return "open", false
+			}
+			raw = text
+		case "bool", "null":
+		default:
+			return "open", false
+		}
+		parts = append(parts, v.Kind, strconv.Itoa(int(v.NumberKind)), raw)
+	}
+	return digest(parts...), true
 }
 
 func scopedKey(t *graph.Test, name string) string {
-	parts := make([]string, 0, len(t.Container)+2)
-	parts = append(parts, strconv.Itoa(len(t.Container)))
-	parts = append(parts, t.Container...)
+	return familyKey(name, t.Container)
+}
+
+func familyKey(name string, container []string) string {
+	parts := make([]string, 0, len(container)+2)
+	parts = append(parts, strconv.Itoa(len(container)))
+	parts = append(parts, container...)
 	return digest(append(parts, name)...)
 }
 
 // pairKey identifies a declaration within its file. Container segments and
 // row values are length-delimited so distinct nestings never collide.
 func pairKey(t *graph.Test) string {
-	name, row := caseName(t)
+	row, _ := rowKey(t)
+	return caseKey(t, row)
+}
+func caseKey(t *graph.Test, row string) string {
+	name := caseName(t)
 	if len(t.Container) == 0 && row == "" {
 		return name
 	}
@@ -73,38 +117,99 @@ func relocate(target, path string) string {
 	return strings.Join(parts, "#")
 }
 
-// pairTests matches declarations whose key is unique in both revisions, then
-// unchanged declarations that moved or gained a same-named sibling.
-func pairTests(before, after []*graph.Test) map[*graph.Test]*graph.Test {
-	out := map[*graph.Test]*graph.Test{}
-	paired := map[*graph.Test]bool{}
-	match := func(key func(*graph.Test) string) {
-		unique := func(tests []*graph.Test) map[string]*graph.Test {
-			m := map[string]*graph.Test{}
-			for _, t := range tests {
-				if t.Unread() || paired[t] {
-					continue
-				}
-				k := key(t)
-				if _, repeated := m[k]; repeated {
-					m[k] = nil
-				} else {
-					m[k] = t
-				}
+// Identical source can change which of two same-named calls registers a
+// test. Preserve its declaration site as well as the values of a table row.
+type candidateKey struct {
+	name       string
+	start, end int
+	open       bool
+}
+
+func declaration(name string, scope []string, site syntax.Span, fixed bool) candidateKey {
+	k := candidateKey{name: familyKey(name, scope)}
+	if fixed {
+		k.start, k.end = site.Start, site.End
+	}
+	return k
+}
+
+func byBody(name string, hash [32]byte) candidateKey {
+	return candidateKey{name: digest(name, string(hash[:]))}
+}
+
+func candidate(t *graph.Test, fixed bool) candidateKey {
+	k := declaration(caseName(t), t.Container, registrationSite(t), fixed)
+	if t.RowKind != graph.SingleTest {
+		row, known := rowKey(t)
+		k.name = digest(k.name, row)
+		k.open = !known
+	}
+	return k
+}
+
+// matchDeclarations pairs unique scoped names, then unchanged bodies across
+// edits, including moves between containers. Neither pass uses source order.
+func matchDeclarations[T any](before, after []*T, fixed bool, key func(*T, bool) candidateKey) map[*T]*T {
+	out := map[*T]*T{}
+	paired := map[*T]bool{}
+	unique := func(tests []*T, body bool) map[candidateKey]*T {
+		m := map[candidateKey]*T{}
+		for _, t := range tests {
+			if paired[t] {
+				continue
 			}
-			return m
-		}
-		left := unique(before)
-		for k, t := range unique(after) {
-			if t != nil && left[k] != nil {
-				out[t] = left[k]
+			k := key(t, body)
+			if k.open {
+				continue
+			}
+			if _, repeated := m[k]; repeated {
+				m[k] = nil
+			} else {
+				m[k] = t
 			}
 		}
-		for t, prev := range out {
-			paired[t], paired[prev] = true, true
+		return m
+	}
+	for _, body := range []bool{false, true} {
+		if len(out) == len(before) || len(out) == len(after) {
+			break
+		}
+		left := unique(before, body)
+		for k, t := range unique(after, body) {
+			if prev := left[k]; t != nil && prev != nil {
+				out[t] = prev
+				paired[t], paired[prev] = true, true
+			}
+		}
+		if fixed {
+			break
 		}
 	}
-	match(pairKey)
-	match(func(t *graph.Test) string { return digest(t.Name, string(t.DeclarationHash[:])) })
 	return out
+}
+
+func pairTests(before, after []*graph.Test, fixed bool) map[*graph.Test]*graph.Test {
+	return matchDeclarations(before, after, fixed, func(t *graph.Test, body bool) candidateKey {
+		if t.Unread() || body && t.RowKind != graph.SingleTest {
+			return candidateKey{open: true}
+		}
+		if body {
+			return byBody(t.Name, t.DeclarationHash)
+		}
+		k := candidate(t, fixed)
+		// A literal entry identifies an existing row only if the whole
+		// registration matches too. Unmatched collections stay open.
+		if t.LiteralRowHash != nil && len(t.Parameters) == 1 {
+			v := t.Parameters[0]
+			if stableInput(v) && v.Kind == "collection" && v.Path == t.Path && !v.Killed {
+				k.name = digest(k.name, string(t.DeclarationHash[:]), string(t.LiteralRowHash[:]))
+				k.open = false
+			}
+		}
+		return k
+	})
+}
+
+func registrationSite(t *graph.Test) syntax.Span {
+	return syntax.Span{Line: t.Line, Column: t.Column, Start: t.Start, End: t.End}
 }

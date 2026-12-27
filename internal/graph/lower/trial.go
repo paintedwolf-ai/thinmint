@@ -43,7 +43,7 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 	surface := t.Declaration.Tree().Surface()
 	relies := &resolve.Assumptions{}
 	l = l.noting(relies)
-	values := &maker{test: &graph.Test{Name: fullName(t), Framework: t.Framework, Lang: surface.Name, Skipped: t.Runs.Never}, about: map[*graph.Value]about{}, budget: budget}
+	values := &maker{test: &graph.Test{Name: t.FullName(), Framework: t.Framework, Lang: surface.Name, Skipped: t.Runs.Never}, about: map[*graph.Value]about{}, budget: budget}
 	places := newMemory()
 	w := &walker{state{
 		Lowerer:   l,
@@ -77,11 +77,13 @@ func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started
 // describes names a test and says where it is.
 func (w *state) describes(t *lifecycle.Test, row *lifecycle.Row, index int) {
 	if row != nil {
+		w.test.RowKind = graph.IndexedRow
+		w.test.LiteralRowHash = row.LiteralHash
 		w.test.Name += "[" + strconv.Itoa(index) + "]"
+	} else if t.RowsUnknown || len(t.Rows) > 0 {
+		w.test.RowKind = graph.UnidentifiedRows
 	}
-	for _, s := range t.Scopes {
-		w.test.Container = append(w.test.Container, s.Name)
-	}
+	w.test.Container = t.Container()
 	w.test.Span = spanOf(t.Declaration)
 	w.test.DeclarationHash = t.SourceHash()
 }
