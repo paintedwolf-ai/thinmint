@@ -6,7 +6,7 @@ bind:
 names:
   Exit:
     effect: failure
-    operands: [{arguments: 0}]
+    subject: {argument: 0}
     failure: end_process
     options:
     - {at: {argument: 0}, is: [0], then: {failure: throw, runtime_failure: true}}

@@ -271,9 +271,11 @@ if testing.Short() { t.Fatal("short") }
 			}
 		})
 	}
-	zero := read("os", "defer func(){recover()}()\nos.Exit(0)")
-	if !slices.ContainsFunc(zero.Paths, caughtPanic) {
-		t.Error("go test makes a zero exit status recoverable")
+	for _, code := range []string{"0", "0x0"} {
+		zero := read("os", "defer func(){recover()}()\nos.Exit("+code+")")
+		if !slices.ContainsFunc(zero.Paths, caughtPanic) {
+			t.Errorf("go test makes exit status %s recoverable", code)
+		}
 	}
 	open := read("os", "os.Exit(len(os.Args))")
 	if !slices.ContainsFunc(open.Paths, func(p *graph.Path) bool { return p.Unknown }) || slices.ContainsFunc(open.Paths, (*graph.Path).IsSuccessful) {
