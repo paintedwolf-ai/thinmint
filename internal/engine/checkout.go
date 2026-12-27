@@ -1,9 +1,11 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/docload"
@@ -105,6 +107,10 @@ const (
 	BaseFileUnreadable
 )
 
+// ErrBaseModuleLimit prevents an oversized base bundle from being treated as
+// an ordinary acknowledgement file that the operator is trying to repair.
+var ErrBaseModuleLimit = errors.New("base acknowledgement limit exceeded")
+
 // ReadBaseModules reads the YAML and JSON modules that an explicit file or
 // directory argument named at rev. A path outside the checkout has no base
 // version. Missing history or an unusable entry is unreadable, with an error,
@@ -140,26 +146,56 @@ func ReadBaseModules(rev, arg string) ([]query.Source, BaseFileStatus, error) {
 	if len(entries) == 0 {
 		return nil, BaseFileAbsent, nil
 	}
-	var out []query.Source
-	for _, e := range entries {
-		if !strings.HasPrefix(e.mode, "100") {
-			return nil, BaseFileUnreadable, fmt.Errorf("%s is not a regular file at the base", e.path)
-		}
-		data, err := git("cat-file", "blob", e.oid)
+	limits := docload.DefaultLimits()
+	if len(entries) > limits.MaxModules {
+		return nil, BaseFileUnreadable, fmt.Errorf("%w: %d modules, maximum %d", ErrBaseModuleLimit, len(entries), limits.MaxModules)
+	}
+	// Validate the entire selection before requesting any object contents.
+	sizes := make([]int, len(entries))
+	total := 0
+	for i, e := range entries {
+		size, err := e.moduleSize(limits.MaxFile)
 		if err != nil {
 			return nil, BaseFileUnreadable, err
 		}
-		out = append(out, query.Source{Name: e.path, Data: []byte(data)})
+		total += size
+		if total > limits.MaxBundle {
+			return nil, BaseFileUnreadable, fmt.Errorf("%w: %d bytes, maximum %d", ErrBaseModuleLimit, total, limits.MaxBundle)
+		}
+		sizes[i] = size
+	}
+	out := make([]query.Source, len(entries))
+	err = blobs(len(entries), func(i int) (string, int) {
+		return entries[i].oid, sizes[i]
+	}, func(i int, data []byte) {
+		out[i] = query.Source{Name: entries[i].path, Data: data}
+	})
+	if err != nil {
+		return nil, BaseFileUnreadable, err
 	}
 	return out, BaseFilePresent, nil
 }
 
-type treeEntry struct{ mode, oid, path string }
+type treeEntry struct{ mode, oid, path, size string }
+
+func (e treeEntry) moduleSize(limit int) (int, error) {
+	if !strings.HasPrefix(e.mode, "100") {
+		return 0, fmt.Errorf("%s is not a regular file at the base", e.path)
+	}
+	size, err := strconv.ParseUint(e.size, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("%s: unavailable base object size", e.path)
+	}
+	if size > uint64(limit) {
+		return 0, fmt.Errorf("%w: %s has size %d, maximum %d bytes", ErrBaseModuleLimit, e.path, size, limit)
+	}
+	return int(size), nil
+}
 
 // treeEntries lists one path of a commit, or the children of a directory
 // named with a trailing slash. An empty path lists the root.
 func treeEntries(commit, path string) ([]treeEntry, error) {
-	args := []string{"-z", "--full-tree", commit}
+	args := []string{"-lz", "--full-tree", commit}
 	if path != "" {
 		args = append(args, "--", path)
 	}
@@ -167,12 +203,20 @@ func treeEntries(commit, path string) ([]treeEntry, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseTreeEntries(list)
+}
+
+func parseTreeEntries(list string) ([]treeEntry, error) {
 	var out []treeEntry
-	for line := range strings.SplitSeq(list, "\x00") {
+	for list != "" {
+		line, rest, terminated := strings.Cut(list, "\x00")
 		header, name, ok := strings.Cut(line, "\t")
-		if cols := strings.Fields(header); ok && len(cols) == 3 {
-			out = append(out, treeEntry{mode: cols[0], oid: cols[2], path: name})
+		cols := strings.Fields(header)
+		if !terminated || !ok || name == "" || len(cols) != 4 || strings.HasPrefix(cols[0], "100") && cols[1] != "blob" {
+			return nil, fmt.Errorf("invalid Git tree entry for base acknowledgements")
 		}
+		out = append(out, treeEntry{mode: cols[0], oid: cols[2], path: name, size: cols[3]})
+		list = rest
 	}
 	return out, nil
 }
