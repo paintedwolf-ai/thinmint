@@ -52,6 +52,9 @@ func TestRustObservationIdentity(t *testing.T) {
 					if o.check != g.Checks[k] || o.result != op.Results[0] || o.kind != kind || o.direct != (kind != "projection") || o.independent != truth(kind != "equality") {
 						t.Errorf("want %s at link %d, got %+v", kind, k, o)
 					}
+					if kind == "presence" && (a.fact("establishes", []any{rows[k], "presence"}) != query.True || a.fact("constraint_kind", []any{rows[k], "presence"}) != query.Unknown) {
+						t.Error("a constructor establishes presence but needs a value of that variant")
+					}
 					if kind == "presence" && a.fact("check_operator", []any{a.wrap(o.check), "present"}) != query.True {
 						t.Error("presence observation missing operator")
 					}
