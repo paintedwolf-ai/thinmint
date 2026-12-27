@@ -113,7 +113,7 @@ func (w walker) each(n syntax.Node, d *decl, found func(*decl)) {
 		if name := n.One(syntax.PartValue); !key.Valid() && name.Name() != "" && n.Parent().Attr(syntax.AttrForm) == "record" {
 			key = name
 		}
-		if key.Valid() && n.Attr(syntax.AttrSpread) == "" {
+		if key.Valid() && n.Attr(syntax.AttrSpread) == "" && (!n.Has(syntax.IsComputed) || key.Kind() == syntax.Literal && key.Literal().Complete && key.Literal().Form == "text") {
 			part.keys = append(slices.Clone(part.keys), textOf(key))
 		} else {
 			part.whole = syntax.Node{}

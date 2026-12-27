@@ -175,7 +175,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `literal` | | `form`: text, bytes, number, bool, null, pattern; `value`, `complete`; `number`: integer, real, character, imaginary; `type` |
 | `template` | parts*, tag? | |
 | `collection` | type?, entries* | `form`: list, map, set, tuple, record |
-| `entry` | key?, value | `spread`: list, map; `space`: type |
+| `entry` | key?, value | `spread`: list, map; `space`: type; `computed` |
 | `operator` | operands* | `ops`: one operator, or one for each gap in a comparison chain |
 | `conversion` | value, type?, pattern?, spec? | `form`: cast, checked, present, test, format; `erased` |
 | `range` | from?, to?, step? | `inclusive` |
@@ -263,10 +263,10 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override
   if the source writes the structure out, as in Go's `map[string]int{k: 1}` or
   `struct{ k int }{k: 1}`. `M{k: 1}` has none, since `M` can be a struct or a map, and
   neither has one whose type comes from what is around it.
-- **An object literal** is a `map` with text keys, and a computed key is its
-  expression. An accessor in it is a `field` as the entry's value. An object made
-  and then filled in, `new Foo(a) { X = 1 }`, is a `record` whose first entry
-  spreads the constructed value.
+- **An object literal** is a `record`. A plain property name is a text
+  literal. With `computed` the key is an expression evaluated before the value.
+  This distinction also applies to methods and accessors and to keys in a
+  destructuring pattern. An accessor has a `field` as the entry's value.
 - **A choice is a `branch`.** `if`, `unless`, a modifier, a ternary, `guard`,
   `switch`, `match` and `when` differ in their parts. Arms are tried in order.
   An arm without patterns or a test is the default and is tried last wherever it
