@@ -4,9 +4,9 @@
 framework: node:assert
 surfaces: [js, ts, tsx]
 bind:
-- import: "node:assert"
+- {import: "node:assert", callable: default}
 - import: "node:assert.default"
-- import: assert
+- {import: assert, callable: default}
 - import: assert.default
 throws: node:assert.AssertionError
 failure: throw

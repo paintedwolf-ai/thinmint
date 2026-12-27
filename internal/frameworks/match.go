@@ -305,6 +305,9 @@ func (s *Set) index() {
 			for _, name := range names {
 				last := lastPart(name)
 				s.places[surface][last] = append(s.places[surface][last], place{t, name})
+				if slices.ContainsFunc(t.Bind, func(b Binding) bool { return b.Callable == name }) {
+					s.places[surface][""] = append(s.places[surface][""], place{t, name})
+				}
 			}
 		}
 	}
@@ -360,6 +363,9 @@ func (t *Table) reaches(surface string, id resolve.Identity, name string, runner
 	}
 	parts := strings.Split(name, ".")
 	return slices.ContainsFunc(t.Bind, func(b Binding) bool {
+		if id.LoadedValue() {
+			return b.Import == id.Module && b.Callable == name
+		}
 		if b.Ambient {
 			if b.From != nil && len(runners) > 0 && !slices.ContainsFunc(runners, func(r string) bool { return slices.Contains(b.From, r) }) {
 				return false

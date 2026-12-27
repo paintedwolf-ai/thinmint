@@ -98,7 +98,7 @@ func agree(ids []Identity, reason string) Identity {
 	out := Identity{Reason: reason, Binding: ids[0].Binding}
 	same := true
 	for _, id := range ids {
-		same = same && id.same(ids[0])
+		same = same && id.same(ids[0]) && id.LoadedValue() == ids[0].LoadedValue()
 		if id.Binding != ids[0].Binding {
 			out.Binding = Binding{}
 		}
