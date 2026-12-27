@@ -1,7 +1,6 @@
 surface: js
 display: JavaScript
 extensions: [.js, .jsx, .mjs, .cjs]
-unresolved: answers for JavaScript are not reviewed
 rules:
   scope.locals: block
   scope.assignment: assigns
