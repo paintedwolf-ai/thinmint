@@ -11,9 +11,7 @@ import (
 )
 
 func TestConditionalAnnotations(t *testing.T) {
-	surf := *st.Surface(t, "rs")
-	surf.Unresolved = ""
-	set := frameworks.Builtin()
+	check := declarationCheck(t)
 	for _, tc := range []struct {
 		source, want string
 		open         bool
@@ -39,17 +37,50 @@ func TestConditionalAnnotations(t *testing.T) {
 		{`#[test] #[cfg_attr(feature = "on", custom)]`, "example unknown", false},
 		{"use alternate::test; #[cfg_attr(test, test)]", "", false},
 	} {
-		t.Run(tc.source, func(t *testing.T) {
-			tree, err := syntax.Parse("src/lib.rs", &surf, []byte(tc.source+" fn example() {}"))
-			if err != nil || len(tree.Losses()) != 0 {
-				t.Fatalf("parse: %v", err)
+		check(tc.source, tc.want, tc.open)
+	}
+}
+
+func TestInertAnnotations(t *testing.T) {
+	check := declarationCheck(t)
+	for _, attribute := range []string{"inline", "cold", "must_use", "allow(unused)", "deprecated", "doc(hidden)"} {
+		mark := "#[" + attribute + "] "
+		check(mark, "", false)
+		check(mark+"#[test]", "example runs", false)
+		check(mark+"#[custom]", "", true)
+		check("#[custom] "+mark, "", true)
+	}
+	check("#[test] #[inline(always)] #[ignore]", "example never", false)
+	check("#[test] #[custom] #[inline]", "example unknown", false)
+	check("#[external::inline] #[test]", "example unknown", false)
+	check("use other::inline; #[inline] #[test]", "example unknown", false)
+	check("use other::test; #[test] #[inline]", "", false)
+	check("#[cfg_attr(test, test)] #[inline]", "example runs", false)
+	check(`#[cfg_attr(feature = "fast", inline)] #[test]`, "example runs", false)
+	check(`#[cfg_attr(feature = "fast", inline, ignore)] #[test]`, "example unknown", false)
+}
+
+func declarationCheck(t *testing.T) func(string, string, bool) {
+	surf := *st.Surface(t, "rs")
+	surf.Unresolved = ""
+	set := frameworks.Builtin()
+	return func(prefix, want string, possible bool) {
+		t.Helper()
+		tree, err := syntax.Parse("src/lib.rs", &surf, []byte(prefix+" fn example() {}"))
+		if err != nil || len(tree.Losses()) != 0 {
+			t.Fatalf("%s: parse: %v", prefix, err)
+		}
+		scan := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
+		tests, gaps, err := scan.Discover(tree)
+		open := slices.ContainsFunc(gaps, func(u Unclassified) bool { return !u.Settled() })
+		if err != nil || under(tests) != want || open != possible {
+			t.Errorf("%s: tests %q open %v error %v, want %q open %v", prefix, under(tests), open, err, want, possible)
+		}
+		if want == "" {
+			isTest, known := scan.TestCode(functionNamed(tree.Root(), "example"))
+			if isTest || known == possible {
+				t.Errorf("%s: test code %t known %t", prefix, isTest, known)
 			}
-			scan := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
-			tests, gaps, err := scan.Discover(tree)
-			open := slices.ContainsFunc(gaps, func(u Unclassified) bool { return !u.Settled() })
-			if err != nil || under(tests) != tc.want || open != tc.open {
-				t.Errorf("tests %q open %v error %v, want %q open %v", under(tests), open, err, tc.want, tc.open)
-			}
-		})
+		}
 	}
 }
