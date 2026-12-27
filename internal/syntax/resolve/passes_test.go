@@ -484,3 +484,41 @@ func edit(left, right *lib.Order, rate *lib.Price) func() {
 		})
 	}
 }
+
+func TestKeyCapture(t *testing.T) {
+	for _, c := range []struct {
+		body          string
+		capture, read bool
+	}{
+		{"_ = other.Flags{Key:true}", true, false},
+		{"_ = other.Rows{{Key:true}}", true, false},
+		{"_ = other.Flags{Key:true}; _ = Key", true, true},
+		{"_ = map[string]bool{Key:true}", true, true},
+		{"_ = Row{Key:true}", false, false},
+		{`Key := "other"; _ = other.Flags{Key:true}`, false, false},
+	} {
+		p := project(t, nil, map[string]string{"go.mod": "module example.com/shop\n", "a.go": `package shop
+import "example.org/other"
+type Row struct{Key bool}
+func example(result string){
+ Key:=result
+ _=Key //outer
+ other.Check(func(){ ` + c.body + ` }) //inside
+}`})
+		outer := p.Identity(at(t, p, "a.go", "//outer", "Key")).Binding
+		if !outer.Scope.Valid() {
+			t.Fatal("missing outer binding")
+		}
+		key := at(t, p, "a.go", "//inside", "Key")
+		for key.Valid() && key.Kind() != syntax.Lambda {
+			key = key.Parent()
+		}
+		if !key.Valid() {
+			t.Fatal("missing closure")
+		}
+		touch := p.Touches(key)
+		if !touch.Complete || slices.Contains(touch.Reads, outer) != c.read || slices.Contains(touch.Captures, outer) != c.capture || len(touch.Writes) != 0 {
+			t.Errorf("%s: outer %v, touches %+v", c.body, outer, touch)
+		}
+	}
+}

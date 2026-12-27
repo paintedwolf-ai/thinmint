@@ -62,6 +62,7 @@ const (
 	flagProvided                              // a supplied value may inherit shared members
 	flagAmbientNull                           // an alias keeps the value of the ambient binding
 	flagReceiver                              // a type names members without naming their storage
+	flagFieldKey                              // a bare key names a field or could do so
 )
 
 // An external member reached through a receiver can have the same qualified

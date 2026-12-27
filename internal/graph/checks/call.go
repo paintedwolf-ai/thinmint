@@ -167,10 +167,11 @@ func (c *call) member(a syntax.Node, name string) found {
 	var out found
 	for _, e := range n.All(syntax.PartEntries) { // the last one counts
 		key := e.One(syntax.PartKey)
+		field, known := resolve.FieldKey(e, c.names.Identity)
 		switch {
-		case e.Attr(syntax.AttrSpread) != "" || !key.Valid():
+		case e.Attr(syntax.AttrSpread) != "" || !key.Valid() || !known:
 			out = found{open: true}
-		case n.Attr(syntax.AttrForm) == "record" && e.HasKeyName():
+		case field:
 			if key.Name() == name {
 				out = holds(e.One(syntax.PartValue), e)
 			}

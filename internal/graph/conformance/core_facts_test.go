@@ -1783,3 +1783,73 @@ func TestReachAroundJump(t *testing.T) {
 		})
 	}
 }
+
+func TestPossibleLiteralKeyRead(t *testing.T) {
+	for _, c := range []struct {
+		expr     string
+		possible bool
+	}{
+		{"other.Flags{Key:true}", true},
+		{"other.Rows{{Key:true}}", true},
+		{"Row{Key:true}", false},
+		{"[]Row{{Key:true}}", false},
+	} {
+		files := golang(`import ("testing"; "example.org/other")
+type Row struct{ Key bool }
+func TestCase(t *testing.T) {
+	result := Name(1)
+	Key := result
+	_ = Key
+	_ = other.Version
+	_ = ` + c.expr + `
+}`)
+		files["shop.go"] = "package shop\nfunc Name(x int) string {return string(rune(x))}\n"
+		gt := lowered(t, files)
+		found := false
+		for _, u := range gt.Unknowns {
+			if u.Extent == graph.VariableExtent && u.Site.Line == 10 {
+				found = true
+				if !slices.ContainsFunc(u.Reach, func(v *graph.Value) bool { return v != nil && v.Raw == "Name(1)" }) {
+					t.Errorf("%s: key missing possible read: %v", c.expr, u.Reach)
+				}
+			}
+		}
+		if found != c.possible {
+			t.Errorf("%s: possible key read %t, want %t: %v", c.expr, found, c.possible, gt.Unknowns)
+		}
+	}
+}
+
+func TestEscapedKeyRead(t *testing.T) {
+	for _, c := range []struct {
+		expr    string
+		reached bool
+	}{
+		{"other.Flags{Key:true}", true},
+		{"other.Rows{{Key:true}}", true},
+		{"map[string]bool{Key:true}", true},
+		{"Row{Key:true}", false},
+		{"[]Row{{Key:true}}", false},
+	} {
+		files := golang(`import ("testing";"example.org/other")
+type Row struct{Key bool}
+func TestCase(t *testing.T){
+ result:=Name(1)
+ Key:=result
+ _=Key
+ unrelated:=Name(2); _=unrelated
+ other.Check(func() any { return ` + c.expr + ` })
+}`)
+		files["shop.go"] = "package shop\nfunc Name(x int)string{return string(rune(x))}\n"
+		gt := lowered(t, files)
+		if len(gt.Unknowns) != 1 || gt.Unknowns[0].Extent != graph.CallExtent {
+			t.Fatalf("%s: expected one unknown call, got %v", c.expr, gt.Unknowns)
+		}
+		reaches := func(raw string) bool {
+			return slices.ContainsFunc(gt.Unknowns[0].Reach, func(v *graph.Value) bool { return v != nil && v.Raw == raw })
+		}
+		if reaches("Name(1)") != c.reached || reaches("Name(2)") {
+			t.Errorf("%s: key reached=%t, unrelated reached=%t", c.expr, reaches("Name(1)"), reaches("Name(2)"))
+		}
+	}
+}
