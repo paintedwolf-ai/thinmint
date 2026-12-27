@@ -175,7 +175,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `literal` | | `form`: text, bytes, number, bool, null, pattern; `value`, `complete`; `number`: integer, real, character, imaginary; `type` |
 | `template` | parts*, tag? | |
 | `collection` | type?, entries* | `form`: list, map, set, tuple, record |
-| `entry` | key?, value | `spread`: list, map; `space`: type |
+| `entry` | key?, value | `spread`: list, map; `space`: type; `computed` |
 | `operator` | operands* | `ops`: one operator, or one for each gap in a comparison chain |
 | `conversion` | value, type?, pattern?, spec? | `form`: cast, checked, present, test, format; `erased` |
 | `range` | from?, to?, step? | `inclusive` |
@@ -263,10 +263,10 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override
   if the source writes the structure out, as in Go's `map[string]int{k: 1}` or
   `struct{ k int }{k: 1}`. `M{k: 1}` has none, since `M` can be a struct or a map, and
   neither has one whose type comes from what is around it.
-- **An object literal** is a `map` with text keys, and a computed key is its
-  expression. An accessor in it is a `field` as the entry's value. An object made
-  and then filled in, `new Foo(a) { X = 1 }`, is a `record` whose first entry
-  spreads the constructed value.
+- **An object literal** is a `record`. A plain property name is a text
+  literal. With `computed` the key is an expression evaluated before the value.
+  This distinction also applies to methods and accessors and to keys in a
+  destructuring pattern. An accessor has a `field` as the entry's value.
 - **A choice is a `branch`.** `if`, `unless`, a modifier, a ternary, `guard`,
   `switch`, `match` and `when` differ in their parts. Arms are tried in order.
   An arm without patterns or a test is the default and is tried last wherever it
@@ -676,7 +676,7 @@ states a value for every rule. The resolver and the lowering read them through
 | `binding.success` | set of index, conversion, receive | Which values also yield whether they succeeded? |
 | `return.last` | none, body | When is the last expression the result? |
 | `member.promotes` | none, embedded | Do the members of an embedded field belong to the type that embeds it? |
-| `member.keys` | yes, no | Are the text keys of a map its members, so that `o["a"]` and `o.a` are one place? |
+| `member.keys` | yes, no | Do keys name members? Then `o["a"]` and `o.a` are one place. Booleans, null, undefined and safe integral keys use their text names, so `o[1]` and `o["1"]` also agree. Other conversions stay unknown. |
 | `failure.types` | tree of type names, with the root and the assertion failure. A type can have several parents. `chosen` lists types whose constructor gives one of the types below them if it gets two arguments or more, as `OSError(2, "x")` does. `division` is what a division of whole numbers by zero throws | Which failures does a handler accept? |
 | `failure.operations` | set of null_member, member, index, key, divide, convert, present, overflow, iterate, unpack, unbound, match, membership, type_test, operand_type, not_callable | Which operations can fail, apart from calls? |
 | `build.names` | names with their values | Which build conditions are known when tests run, such as Rust's `test`? Go's `ignore` is false by convention, and a file that needs it is a program of its own. |

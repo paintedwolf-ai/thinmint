@@ -10,7 +10,7 @@ import (
 // is false for a key that is an expression, as in a map.
 func (q *naming) key(f *file, n syntax.Node) (Identity, bool) {
 	entry := n.Parent()
-	if entry.Kind() != syntax.Entry || entry.One(syntax.PartKey) != n || entry.Parent().Kind() != syntax.Collection {
+	if entry.Kind() != syntax.Entry || entry.One(syntax.PartKey) != n || entry.Has(syntax.IsComputed) || entry.Parent().Kind() != syntax.Collection {
 		return Identity{}, false
 	}
 	t := q.shape(entry.Parent())
