@@ -238,7 +238,7 @@ func (c call) apply(fn *closure) *graph.Value {
 	}
 	written := functionAround(fn.node.Parent()).Valid() // it can see variables of the test
 	inTest, _ := c.TestCode(fn.node)
-	enter := written || s.acts == yes || s.recovery == localRecovery || inTest && (s.deep || s.throws)
+	enter := written || s.acts == yes || s.recovery == localRecovery || inTest && (s.deep || s.throws || s.mayCheck)
 	if enter || s.acts == no && c.needsMembers(s) || (s.callsBack || len(s.changes) > 0) && c.runsWhatItGets(s, inTest) {
 		// What fails in a block that expects a failure is asked of each call.
 		if reason, _ := c.refuses(c.frameOf(fn)); inTest && (fn.node == c.at || !answersFor(c.region)) || reason != "" {
@@ -268,16 +268,18 @@ func (c call) apply(fn *closure) *graph.Value {
 		}
 		c.leaves(v, fn.node, s, s.hides)
 		gapReason, hasGap := takeUnfollowedCallGap(c.walker, c.at)
-		if s.mayCheck && !hasGap {
-			gapReason, hasGap = sharedAssertion, true
-		}
-		if hasGap || c.givesHandle() {
+		open := hasGap || c.givesHandle()
+		if open || s.mayCheck {
 			reason := gapReason
-			if reason == "" {
+			if !open {
+				reason = sharedAssertion
+			} else if reason == "" {
 				reason = "a call that is not fully resolved"
 			}
 			certainExit := s.never && !c.replaced
-			c.unknown(unknown{reason: reason, at: c.at, extent: graph.DeclarationExtent, call: v.Origin, reach: given, mayCheck: true, mayExit: !s.total && !certainExit})
+			// A total guard settles only its own exit, not a replacement or a separate gap.
+			mayExit := !certainExit && (open || c.replaced || !s.total)
+			c.unknown(unknown{reason: reason, at: c.at, extent: graph.DeclarationExtent, call: v.Origin, reach: given, mayCheck: true, mayExit: mayExit})
 			if certainExit {
 				c.gaveUp(s)
 			}
