@@ -15,9 +15,9 @@ type converter struct {
 	path    string
 	source  []byte
 	parser  *ts.Parser
-	depth   int               // how many times an escape parsed the source around again
-	lines   []int             // where each line starts, for an escape that parses again
-	left    *int              // the work that parsing again may still take
+	depth   int   // how many times an escape parsed the source around again
+	lines   []int // where each line starts, for an escape that parses again
+	budget  *parseBudget
 	item    *item             // what every is looking at
 	looking bool              // a condition is tested, which reads and takes nothing
 	soFar   []*Draft          // what the fold being read has made
@@ -45,6 +45,9 @@ func (c *converter) parse(source []byte) (item, error) {
 
 // read returns the grammar's tree of source.
 func (c *converter) read(source []byte) (*node, error) {
+	if c.budget.refused {
+		return nil, ErrArrayLimit
+	}
 	if !c.spend(len(source)) {
 		return nil, errors.New(overWork)
 	}
@@ -57,7 +60,7 @@ func (c *converter) read(source []byte) (*node, error) {
 		return nil, errors.New("the parser gave no tree")
 	}
 	defer t.Close()
-	return c.grammar.copyTree(t, source)
+	return c.grammar.copyTree(t, source, c.budget)
 }
 
 // The work of one file is counted in bytes parsed, and each parse costs as much
@@ -73,8 +76,8 @@ const (
 
 // spend takes the work of one parse. It is false when none is left.
 func (c *converter) spend(size int) bool {
-	*c.left -= size + parseWork
-	return *c.left >= 0
+	c.budget.work -= size + parseWork
+	return c.budget.work >= 0
 }
 
 func (c *converter) open(n *node) item {
