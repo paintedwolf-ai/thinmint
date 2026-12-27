@@ -20,6 +20,12 @@ whether requested paths were analyzed.
 | `1` | `--gate` was requested and a complete declaration has an unacknowledged `cannot_fail` finding without assumptions from a rule declaring `gate: true` (under `--changed BASE`, only findings [proven absent](analysis.md#finding-identity) at `BASE` fail the gate). |
 | `2` | Invalid arguments, unknown revision, unreadable rules or acknowledgements, or fatal I/O error. Also `--gate` with a named path that [was not analyzed](analysis.md#paths) (including an explicitly named unsupported file or a wholly unsupported directory/checkout), a supported test file in scope whose tests could not be parsed or read, or a changed supported file with lost discovery under `--changed` (even if other paths were clean). |
 
+Each Git listing is limited to 250,000 entries, 32 MiB total and 64 KiB per
+entry, including metadata and NUL terminators. These limits apply before
+filtering paths, including untracked listings and comparisons with earlier
+commits. Exceeding a limit stops the scan with exit 2 and no report.
+These are input limits, not a bound on total memory.
+
 A proven blocker takes precedence over an incomplete gate and exits `1`.
 Otherwise the gate exits `2` when an eligible rule cannot finish a required
 evaluation. This can happen if the rule exceeds its evaluation budget,
