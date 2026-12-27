@@ -19,10 +19,8 @@ func patternArgument(o checks.Operand) syntax.Node {
 	return syntax.Node{}
 }
 
-// Only a plain literal pattern against another complete literal establishes
-// equality here. A name may bind or refer to an existing constant.
-func literalPattern(s checks.Step) (checks.Step, bool) {
-	if s.Kind != frameworks.Variant || !s.Subject.Node.Valid() || s.Subject.Node.Kind() != syntax.Literal || len(s.Operands) == 0 || len(s.Unknown)+len(s.Gaps) != 0 {
+func (w *state) normalizePattern(s checks.Step) (checks.Step, bool) {
+	if s.Kind != frameworks.Variant || !s.Subject.Node.Valid() || len(s.Operands) == 0 || len(s.Unknown)+len(s.Gaps) != 0 {
 		return s, false
 	}
 	o := s.Operands[0]
@@ -34,7 +32,13 @@ func literalPattern(s checks.Step) (checks.Step, bool) {
 		return s, false
 	}
 	p := a.One(syntax.PartPattern)
-	if !p.Valid() || p.Attr(syntax.AttrForm) != "value" {
+	if w.presencePattern(p) {
+		s.Kind = frameworks.Present
+		s.Operands = s.Operands[1:]
+		return s, true
+	}
+	// A literal comparison needs two complete literals. A name may bind.
+	if !p.Valid() || p.Attr(syntax.AttrForm) != "value" || s.Subject.Node.Kind() != syntax.Literal {
 		return s, false
 	}
 	v := p.One(syntax.PartValue)
@@ -53,6 +57,20 @@ func literalPattern(s checks.Step) (checks.Step, bool) {
 	s.Operands[0].Node = v
 	s.Operands[0].Row.Pattern = false
 	return s, true
+}
+
+// Matching a constructor alone observes presence. Payload restrictions
+// and guards may be the only checks on the contents.
+func (w *state) presencePattern(p syntax.Node) bool {
+	if !p.Valid() || p.Attr(syntax.AttrForm) != "type" || w.rules.PatternPresent == "" {
+		return false
+	}
+	parts := p.All(syntax.PartParts)
+	if len(parts) != 1 || parts[0].Attr(syntax.AttrForm) != "any" {
+		return false
+	}
+	id, ok := outside(w.Lowerer, p.One(syntax.PartType))
+	return ok && len(id.Assumed) == 0 && id.FullName() == w.rules.PatternPresent
 }
 
 func unresolvedPattern(s checks.Step) bool {

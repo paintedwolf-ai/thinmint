@@ -337,6 +337,7 @@ test("sample", () => {
   const got = compute()
   expect(got).toBe(3)
 })
+test("deep", () => expect(compute()).toStrictEqual(3))
 `,
 		},
 		{
@@ -348,6 +349,7 @@ test("sample", () => {
   const got: number = compute()
   expect(got).toBe(3)
 })
+test("deep", () => expect(compute()).toStrictEqual(3))
 `,
 		},
 		{
@@ -360,6 +362,7 @@ test("sample", () => {
   const got = compute(el)
   expect(got).toBe(3)
 })
+test("deep", () => expect(compute(<div />)).toStrictEqual(3))
 `,
 		},
 		{
@@ -409,13 +412,41 @@ fn sample() {
 			if tr, ok := findEntityFact(rep, "Test", "skipped", ""); !ok || tr != query.False {
 				t.Fatalf("%s: expected skipped=false, got %q (%v)", s.lang, tr, ok)
 			}
-			if tr, ok := findEntityFact(rep, "Check", "check_kind", "equality"); !ok || tr != query.True {
-				t.Fatalf("%s: expected check_kind(equality)=true, got %q (%v)", s.lang, tr, ok)
-			}
-			if tr, ok := findEntityFact(rep, "Check", "check_kind", "cardinality"); !ok || tr != query.False {
-				t.Fatalf("%s: expected false choice check_kind(cardinality)=false, got %q (%v)", s.lang, tr, ok)
+			identity := s.lang == "js" || s.lang == "ts" || s.lang == "tsx"
+			requireComparisonFacts(t, rep, identity)
+			if identity {
+				deep, err := engine.InspectFacts(engine.Options{}, s.path+"::deep", "", "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(deep.Unknowns) > 0 {
+					t.Fatalf("deep comparison unknowns: %+v", deep.Unknowns)
+				}
+				requireComparisonFacts(t, deep, false)
 			}
 		})
+	}
+}
+
+func requireComparisonFacts(t *testing.T, rep *engine.FactReport, identity bool) {
+	t.Helper()
+	for _, tc := range []struct {
+		name, arg string
+		want      bool
+	}{
+		{"check_operator", "identity", identity},
+		{"check_operator", "equal", !identity},
+		{"check_kind", "relationship", identity},
+		{"check_kind", "equality", !identity},
+		{"check_kind", "cardinality", false},
+	} {
+		want := query.False
+		if tc.want {
+			want = query.True
+		}
+		if got, ok := findEntityFact(rep, "Check", tc.name, tc.arg); !ok || got != want {
+			t.Errorf("%s(%s) = %s, want %s", tc.name, tc.arg, got, want)
+		}
 	}
 }
 

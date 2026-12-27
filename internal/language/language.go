@@ -158,11 +158,12 @@ type NameRules struct {
 	MemberKeys       Choice   `doc:"member.keys,required" oneof:"yes no"` // whether the text keys of a map name its members
 	MemberStatic     Choice   `doc:"member.static,required" oneof:"shared apart"`
 
-	NamePath     NamePath `doc:"name.path,required"`
-	NameReplaces Choice   `doc:"name.replaces,required" oneof:"yes no"`    // whether an annotation can put something else in place of what it marks
-	NameAssigned Choice   `doc:"name.assigned,required" oneof:"yes no"`    // whether an assignment to the name of a declared function or type can put something else in its place
-	ElementHost  Choice   `doc:"element.host,required" oneof:"lower none"` // which element names never refer to a local
-	PatternName  Choice   `doc:"pattern.name,required" oneof:"binds constant"`
+	NamePath       NamePath `doc:"name.path,required"`
+	NameReplaces   Choice   `doc:"name.replaces,required" oneof:"yes no"`    // whether an annotation can put something else in place of what it marks
+	NameAssigned   Choice   `doc:"name.assigned,required" oneof:"yes no"`    // whether an assignment to the name of a declared function or type can put something else in its place
+	ElementHost    Choice   `doc:"element.host,required" oneof:"lower none"` // which element names never refer to a local
+	PatternPresent string   `doc:"pattern.present"`
+	PatternName    Choice   `doc:"pattern.name,required" oneof:"binds constant"`
 }
 
 // ValueRules say what values are and how they compare.
