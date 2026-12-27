@@ -18,6 +18,10 @@ func (r *reading) extent(s checks.Step, run func()) *graph.Value {
 	}
 	switch s.Subject.Use {
 	case "must_fail":
+		if s.Negated {
+			r.rejectFailure(s, operands, base, run)
+			return nil
+		}
 		var region *graph.Region
 		var c *graph.Check
 		out := r.watch(s.At, func() {
