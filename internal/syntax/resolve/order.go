@@ -238,7 +238,7 @@ func together(a, b, try syntax.Node) bool {
 // lastWilds lists the wildcard imports that ran after the declarations that a
 // place sees, where the later one wins.
 func (f *file) lastWilds(wilds, seen []*decl) []*decl {
-	if f.rules.ImportConflict.Value != language.Last || len(seen) == 0 {
+	if f.rules.ImportConflict != language.Last || len(seen) == 0 {
 		return nil
 	}
 	return slices.DeleteFunc(slices.Clone(wilds), func(w *decl) bool {

@@ -47,8 +47,6 @@ func (c *climb) wildcards() (Identity, bool) {
 		id = id.rewritten(c.replaced(c.file, id))
 	}
 	switch {
-	case ok && c.file.rules.ImportImplicit.Conflicts:
-		return id, true
 	case ok && slices.ContainsFunc(open, func(s supply) bool { return s.id.Outcome == Definite || len(s.id.Candidates) > 0 }):
 		return unknown(maySupply), true
 	case ok:
@@ -69,7 +67,7 @@ func (c *climb) wildcards() (Identity, bool) {
 // only settles a name that nothing but these imports can supply. If none does,
 // the program fails there, so what all of them would give is the answer.
 func (q *importing) only(f *file, open []supply, name string) Identity {
-	if f.rules.ImportConflict.Value != language.Last || q.holdsAny(f) || len(f.tree.Losses()) > 0 {
+	if f.rules.ImportConflict != language.Last || q.holdsAny(f) || len(f.tree.Losses()) > 0 {
 		return unknown(maySupply)
 	}
 	id, ok := would(open)
@@ -114,8 +112,7 @@ func (q *importing) supplied(f *file, wilds []*decl, name string, r role, at syn
 func (q *importing) settled(f *file, wilds []*decl, name string, r role, at syntax.Node) brought {
 	var open []supply
 	var ids []Identity
-	macro := r == macroSpace
-	last := f.conflict(r, macro) == language.Last
+	last := f.rules.ImportConflict == language.Last
 	for _, w := range slices.Backward(wilds) {
 		s, sure := q.supply(f, w, name, r)
 		if !s.has {
@@ -131,7 +128,6 @@ func (q *importing) settled(f *file, wilds []*decl, name string, r role, at synt
 			}
 			return brought{id: agree(ids, "several imports supply it"), ok: true, sure: true}
 		}
-		macro = macro || s.id.Outcome == Definite && s.id.Decl.Attr(syntax.AttrSpace) == "macro"
 	}
 	switch {
 	case len(ids) == 0:
@@ -143,13 +139,7 @@ func (q *importing) settled(f *file, wilds []*decl, name string, r role, at synt
 			ids = append(ids, other)
 		}
 	}
-	id := agree(ids, "several imports supply it")
-	if f.conflict(r, macro) == language.Overloads {
-		for _, s := range open {
-			id = id.assuming([]Assumption{s.assumption(name)})
-		}
-	}
-	return brought{id: id, ok: true}
+	return brought{id: agree(ids, "several imports supply it"), ok: true}
 }
 
 // surely reports whether an import that supplies a name does so whatever part
@@ -161,7 +151,7 @@ func (q *importing) surely(s supply, name string) bool {
 // certainly reports whether a file has a name whatever part of its code ran. Only
 // where the last import wins does anything ask for that.
 func (q *importing) certainly(f *file, name string, r role) bool {
-	if f.conflict(r, r == macroSpace) != language.Last {
+	if f.rules.ImportConflict != language.Last {
 		return false
 	}
 	if got := f.final(f.root, name, r); len(got.ds) > 0 && !got.maybe {
@@ -207,19 +197,6 @@ func (q *importing) unwritten(f *file, name string) bool {
 	own := f.scopes[f.root]
 	return own != nil && len(f.tree.Losses()) == 0 && len(own.names[name]) == 0 && !f.tables[f.root] &&
 		q.submodule(f, name).Reason == absent && len(q.naming.outsideWrites(f.root, name)) == 0
-}
-
-func (f *file) conflict(r role, macro bool) language.Choice {
-	c := f.rules.ImportConflict
-	switch {
-	case macro:
-		return c.Macro
-	case r == functionSpace:
-		return c.Function
-	case r == typeSpace:
-		return c.Type
-	}
-	return c.Value
 }
 
 // supply asks one wildcard. sure is false if the names of its module are not

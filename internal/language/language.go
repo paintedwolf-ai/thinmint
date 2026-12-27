@@ -35,20 +35,15 @@ const (
 	Bindings   Choice = "bindings"
 	Constants  Choice = "constants"
 	Imports    Choice = "imports"
-	Bare       Choice = "bare"
-	Qualified  Choice = "qualified"
 	File       Choice = "file"
 	Package    Choice = "package"
 	Module     Choice = "module"
 	Type       Choice = "type"
 	Macro      Choice = "macro"
-	Instance   Choice = "instance"
 	Relative   Choice = "relative"
 	Directory  Choice = "directory"
 	Last       Choice = "last"
 	First      Choice = "first"
-	Error      Choice = "error"
-	Overloads  Choice = "overloads"
 	Yes        Choice = "yes"
 	No         Choice = "no"
 	Embedded   Choice = "embedded"
@@ -65,14 +60,11 @@ const (
 	Record     Choice = "record"
 	Collection Choice = "collection"
 	Eager      Choice = "eager"
-	Inline     Choice = "inline"
 	Deferred   Choice = "deferred"
 	New        Choice = "new"
 	Reuses     Choice = "reuses"
 	Item       Choice = "item"
 	Key        Choice = "key"
-	Lambda     Choice = "lambda"
-	Single     Choice = "single"
 	Body       Choice = "body"
 	Around     Choice = "around"
 	Throw      Choice = "throw"
@@ -97,13 +89,11 @@ type ScopeRules struct {
 	ScopeClosure    Choice   `doc:"scope.closure,required" oneof:"shares reads"`
 	ScopeNested     Choice   `doc:"scope.nested,required" oneof:"shares reads none"`
 	ScopeHoists     Hoists   `doc:"scope.hoists,required"`
-	ScopeMembers    Choice   `doc:"scope.members,required" oneof:"bare qualified"`
 	ScopeFiles      Choice   `doc:"scope.files,required" oneof:"file package"`
-	ScopeSpaces     []Choice `doc:"scope.spaces,required" oneof:"function method type macro instance"`
-	ScopeImplicit   []string `doc:"scope.implicit,required"`                           // the names a lambda without parameters supplies
-	ScopeDefaults   Choice   `doc:"scope.defaults,required" oneof:"around inside"`     // where the default and the type of a parameter are read
-	ScopeReceiver   Choice   `doc:"scope.receiver,required" oneof:"declares refers"`   // what a type argument of a receiver does
-	ScopeRedeclares Choice   `doc:"scope.redeclares,required" oneof:"reuses new none"` // a second declaration of a name in one scope
+	ScopeSpaces     []Choice `doc:"scope.spaces,required" oneof:"method type macro"`
+	ScopeDefaults   Choice   `doc:"scope.defaults,required" oneof:"around inside"`   // where the default and the type of a parameter are read
+	ScopeReceiver   Choice   `doc:"scope.receiver,required" oneof:"declares refers"` // what a type argument of a receiver does
+	ScopeRedeclares Choice   `doc:"scope.redeclares,required" oneof:"reuses new"`    // a second declaration of a name in one scope
 
 	ScopeTypes Choice `doc:"scope.types,required" oneof:"declaration value"` // what gives a variable that states no type its type
 
@@ -126,16 +116,15 @@ type Hoists struct {
 	Function []Choice `doc:"function" oneof:"functions types bindings constants imports"` // what a function owns apart from its blocks
 	Block    []Choice `doc:"block" oneof:"functions types bindings constants imports"`
 	Owns     []Choice `doc:"owns" oneof:"functions types bindings constants imports"`  // hide what is further out before they have a value
-	Itself   bool     `doc:"itself"`                                                   // a local is visible in its own value
 	Later    []Choice `doc:"later" oneof:"functions types bindings constants imports"` // visible only to a function inside, which runs later
 }
 
 // ImportRules say what an import finds and binds.
 type ImportRules struct {
-	ImportPath     ImportPath     `doc:"import.path,required"`
-	ImportBinds    Choice         `doc:"import.binds,required" oneof:"last first none"`
-	ImportConflict ImportConflict `doc:"import.conflict,required"`
-	ImportImplicit Implicit       `doc:"import.implicit,required"`
+	ImportPath     ImportPath `doc:"import.path,required"`
+	ImportBinds    Choice     `doc:"import.binds,required" oneof:"last first none"`
+	ImportConflict Choice     `doc:"import.conflict,required" oneof:"error last"`
+	ImportImplicit Implicit   `doc:"import.implicit,required"`
 
 	ImportCalls   []string `doc:"import.calls,required"` // functions that load a file by a relative path
 	ImportAnchors Anchors  `doc:"import.anchors,required"`
@@ -169,7 +158,7 @@ type NameRules struct {
 // ValueRules say what values are and how they compare.
 type ValueRules struct {
 	Construct      Construct `doc:"construct.by,required"`
-	ValueFalsy     []string  `doc:"value.falsy,required" oneof:"null zero nan empty_text zero_text empty_collection"`
+	ValueFalsy     []string  `doc:"value.falsy,required" oneof:"null zero nan empty_text empty_collection"`
 	ValueCopies    []Choice  `doc:"value.copies,required" oneof:"record collection"`
 	ValueNullName  string    `doc:"value.null_name"` // full name of an ambient null value
 	ValueEmptyNull []string  `doc:"value.empty_null,required" oneof:"slice map"`
@@ -183,10 +172,10 @@ type ValueRules struct {
 
 // RunRules say what runs and how it ends.
 type RunRules struct {
-	CallAsync         Choice          `doc:"call.async,required" oneof:"eager inline deferred none"`
+	CallAsync         Choice          `doc:"call.async,required" oneof:"eager deferred none"`
 	LoopSingle        Choice          `doc:"loop.single,required" oneof:"item key"`
 	BindingSuccess    []string        `doc:"binding.success,required" oneof:"index conversion receive"`
-	ReturnLast        Choice          `doc:"return.last,required" oneof:"none lambda single body"`
+	ReturnLast        Choice          `doc:"return.last,required" oneof:"none body"`
 	FailureTypes      FailureTypes    `doc:"failure.types,required"`
 	FailureOperations []string        `doc:"failure.operations,required" oneof:"null_member member index key divide convert present overflow iterate unpack unbound match membership type_test operand_type not_callable"`
 	FailureEffect     Choice          `doc:"failure.effect,required" oneof:"throw abort"`
@@ -221,21 +210,12 @@ type Library struct {
 	Modules []string `doc:"modules,required"`
 }
 
-// ImportConflict says what two wildcards that supply one name mean.
-type ImportConflict struct {
-	Value    Choice `doc:"value,required" oneof:"error overloads last"`
-	Function Choice `doc:"function,required" oneof:"error overloads last"`
-	Type     Choice `doc:"type,required" oneof:"error overloads last"`
-	Macro    Choice `doc:"macro,required" oneof:"error overloads last"`
-}
-
 // Implicit is what a file sees without writing an import. An ambient name is
 // written in full, and its last part is what the file sees. One without a path
 // belongs to the only module, if there is one.
 type Implicit struct {
-	Conflicts bool     `doc:"conflicts"` // a wildcard import that supplies the same name is an error, and does not win
-	Modules   []string `doc:"modules"`
-	Ambient   []string `doc:"ambient"`
+	Modules []string `doc:"modules"`
+	Ambient []string `doc:"ambient"`
 }
 
 // Anchors are the words that start a path at a fixed place.
@@ -289,7 +269,6 @@ type Construct struct {
 	Constructor string   `doc:"constructor"` // the declaration that runs, such as initialize
 	Allocator   string   `doc:"allocator"`   // a declaration that can give another object, such as __new__
 	Meta        string   `doc:"meta"`        // the option of a class that names the type of the class itself
-	Classes     []string `doc:"classes"`     // types whose instances are classes
 	Maker       string   `doc:"maker"`       // the member of that type which runs when the class is called
 	Values      []string `doc:"values"`      // types whose classes make an object of themselves of each value in their body
 }

@@ -169,7 +169,7 @@ func (q *query) bodies(n syntax.Node, id Identity) (fns []syntax.Node, complete 
 // swaps reports whether an assignment to a member can put something else in the
 // place of a method. It cannot where methods and variables have names of their own.
 func (f *file) swaps() bool {
-	return f.rules.MemberPromotes != language.Embedded && !slices.Contains(f.rules.ScopeSpaces, language.Function) && !slices.Contains(f.rules.ScopeSpaces, language.Method)
+	return f.rules.MemberPromotes != language.Embedded && !slices.Contains(f.rules.ScopeSpaces, language.Method)
 }
 
 func (s step) has(class syntax.Node) bool {

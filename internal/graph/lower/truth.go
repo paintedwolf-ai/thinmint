@@ -249,7 +249,7 @@ func truthOf(l syntax.LiteralValue, falsy []string) (is, known bool) {
 	case "null":
 		return false, true
 	case "text", "bytes":
-		is = !(l.Value == "" && slices.Contains(falsy, "empty_text") || l.Value == "0" && slices.Contains(falsy, "zero_text"))
+		is = l.Value != "" || !slices.Contains(falsy, "empty_text")
 	case "number":
 		n, err := strconv.ParseFloat(l.Value, 64)
 		if err != nil {

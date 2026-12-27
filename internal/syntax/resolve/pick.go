@@ -32,11 +32,6 @@ func (q *naming) pick(ds []*decl, a asking) Identity {
 	case all(ds, func(d *decl) bool { return d.kind == class && d.node.Attr(syntax.AttrForm) == "namespace" }):
 		return q.declared(f, ds[0])
 	}
-	if f.rules.ImportConflict.Function == language.Overloads {
-		if fits := fitting(ds, a.at); len(fits) == 1 {
-			return q.declared(q.fileOf(fits[0].node), fits[0])
-		}
-	}
 	if !f.ordered() && slices.ContainsFunc(ds, func(d *decl) bool { return d.kind == variable }) && slices.ContainsFunc(ds, func(d *decl) bool { return d.kind == function }) {
 		id := unknown(reworked)
 		for _, d := range ds {
@@ -118,55 +113,6 @@ func agree(ids []Identity, reason string) Identity {
 
 func (id Identity) same(other Identity) bool {
 	return id.Outcome != Unknown && id.Outcome == other.Outcome && id.Decl == other.Decl && (id.Outcome == Definite || id.FullName() == other.FullName())
-}
-
-// fitting lists the functions that a call at a name could reach by the number
-// and the labels of its arguments.
-func fitting(ds []*decl, at syntax.Node) []*decl {
-	call := at.Parent()
-	if call.Valid() && call.Kind() == syntax.Member {
-		call = call.Parent()
-	}
-	if !call.Valid() || call.Kind() != syntax.Call {
-		return ds
-	}
-	given := call.All(syntax.PartArguments)
-	if block := call.One(syntax.PartBlock); block.Valid() {
-		given = append(slices.Clone(given), block)
-	}
-	var out []*decl
-	for _, d := range ds {
-		if d.kind == function && accepts(d.node.All(syntax.PartParameters), given) {
-			out = append(out, d)
-		}
-	}
-	return out
-}
-
-func accepts(params, given []syntax.Node) bool {
-	required, most := 0, len(params)
-	for _, p := range params {
-		if p.Attr(syntax.AttrVariadic) != "" {
-			most = max(most, len(given))
-		} else if !p.One(syntax.PartDefault).Valid() {
-			required++
-		}
-	}
-	for _, g := range given {
-		if g.Kind() != syntax.Argument {
-			continue
-		}
-		if g.Attr(syntax.AttrSpread) != "" {
-			return true
-		}
-		if label := g.Label(); label != "" && all(params, func(p syntax.Node) bool {
-			target := p.One(syntax.PartTarget)
-			return p.Label() != label && (!target.Valid() || target.Name() != label)
-		}) {
-			return false
-		}
-	}
-	return required <= len(given) && len(given) <= most
 }
 
 // declared is the identity that one declaration gives its name.

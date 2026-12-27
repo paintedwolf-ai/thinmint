@@ -431,9 +431,6 @@ func (p *Program) InstanceField(b Binding) bool {
 		return false
 	}
 	f := p.fileOf(b.Scope)
-	if f.rules.ScopeMembers != language.Qualified {
-		return false
-	}
 	scope := f.scopes[b.Scope]
 	if scope == nil {
 		return false
