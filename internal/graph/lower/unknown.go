@@ -67,6 +67,8 @@ func contents(n syntax.Node) (u unknown) {
 		u.mayExit = u.mayExit || u.jumps
 	case syntax.Exit:
 		u.mayExit, u.jumps = true, true
+	case syntax.Template:
+		u.mayCheck, u.mayExit = u.mayCheck || n.One(syntax.PartTag).Valid(), true
 	case syntax.Call:
 		u.mayCheck, u.mayExit = true, true
 	case syntax.Name, syntax.Literal, syntax.Block, syntax.Argument, syntax.Entry, syntax.Type, syntax.Lambda:
@@ -76,12 +78,32 @@ func contents(n syntax.Node) (u unknown) {
 	return u
 }
 
+// A tag receives the substitutions, but normalized parts do not preserve
+// their argument positions. Evaluate the tag first, then each part once.
+func (w *walker) tagged(n, tag syntax.Node) *graph.Value {
+	var at writeLocation
+	fn := evaluation{walker: w, target: &at}.valueAt(tag)
+	parts := w.all(n.All(syntax.PartParts))
+	if !w.now.live() {
+		return nil
+	}
+	reach := append(parts, fn)
+	if at.object != nil {
+		reach = append(reach, at.object)
+	}
+	return call{walker: w, at: n}.unresolved("a template tag", reach...)
+}
+
 // unresolved is a call without a row and without a function of the project. It
 // may check, change or keep what it is given.
-func (c call) unresolved(reason string) *graph.Value {
+func (c call) unresolved(reason string, unbound ...*graph.Value) *graph.Value {
 	v := c.operation()
 	v.Origin.Unknown = true
-	reach := c.values()
+	if len(unbound) > 0 {
+		v.Origin.Roles = &graph.ArgumentRoles{Uncertain: true}
+		c.addDeps(v, unbound...)
+	}
+	reach := append(c.values(), unbound...)
 	for r := c.receiver; r != nil; r = r.Receiver {
 		reach = append(reach, r)
 		if r.Origin != nil {
@@ -91,7 +113,7 @@ func (c call) unresolved(reason string) *graph.Value {
 	reach = c.reachable(v, reach)
 	c.mayBeAnswered(v.Origin, reach)
 	extent := graph.CallExtent
-	if c.givesHandle() {
+	if c.givesHandle() || slices.ContainsFunc(unbound, func(x *graph.Value) bool { return x.TestingHandle }) {
 		extent = graph.DeclarationExtent
 	}
 	if gapReason, ok := takeUnfollowedCallGap(c.walker, c.at); ok {

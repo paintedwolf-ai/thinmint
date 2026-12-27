@@ -20,7 +20,7 @@ const (
 	functionKind   = "function"
 )
 
-// The destination belongs only to the outer access in a compound read.
+// Capture the receiver of the outer access without evaluating it again.
 type evaluation struct {
 	*walker
 	target *writeLocation
@@ -171,6 +171,9 @@ func (w *walker) simple(n syntax.Node) *graph.Value {
 	case syntax.Literal:
 		return w.writtenLiteral(n)
 	case syntax.Template:
+		if tag := n.One(syntax.PartTag); tag.Valid() {
+			return w.tagged(n, tag)
+		}
 		return w.expression(n, "interpolate", w.all(n.All(syntax.PartParts))...)
 	case syntax.Collection:
 		return w.collection(n)

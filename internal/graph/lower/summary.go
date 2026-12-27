@@ -297,6 +297,13 @@ func (b *summarizer) visit(n syntax.Node) {
 		return
 	case syntax.Import:
 		b.out.open, b.out.others = true, true
+	case syntax.Template:
+		if n.One(syntax.PartTag).Valid() {
+			b.at = n
+			b.unclear()
+			b.out.calls, b.out.open = true, true
+			b.possibly(func() { b.roots(n, false) })
+		}
 	case syntax.Call:
 		if !n.IsElement() {
 			b.out.calls = true
