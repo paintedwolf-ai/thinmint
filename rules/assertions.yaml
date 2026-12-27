@@ -1119,6 +1119,13 @@ rules:
     witness_type: "source_span"
     witness_value: "compute() == 1"
     files:
+      Cargo.toml: |
+        [package]
+        name = "sample"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "inert.rs"
       inert.rs: |
         fn compute() -> i32 { 1 }
         #[test]
@@ -1129,6 +1136,13 @@ rules:
     surface: rs
     expect: clear
     files:
+      Cargo.toml: |
+        [package]
+        name = "sample"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "inert.rs"
       inert.rs: |
         fn compute() -> i32 { 1 }
         #[test]

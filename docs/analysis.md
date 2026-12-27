@@ -40,19 +40,19 @@ parse losses, resolver answers, evaluation and output.
 | T309 One answer across iterations | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
 | T404 Reflexive equality | yes | no: its examples do not show it | yes | yes | no: its examples do not show it | no: its examples do not show it |
 | T405 True constant | yes | no: its examples do not show it | yes | yes | no: its examples do not show it | no: its examples do not show it |
-| T408 Comparison result does not trigger test failure | yes | yes | yes | no: its examples do not show it | yes | yes |
+| T408 Comparison result does not trigger test failure | yes | yes | yes | yes | yes | yes |
 | T409 Check runs on no successful path | yes | yes | yes | yes | yes | yes |
 | T501 A weaker assertion | yes | yes | yes | yes | yes | yes |
 | T502 Checks disappeared | yes | yes | yes | yes | yes | yes |
 | T503 New skip | yes | yes | yes | yes | yes | yes |
 | T504 Some checks disappeared | yes | yes | yes | yes | yes | yes |
 | T605 Copied oracle | yes | no: its examples do not show it | yes | yes | no: its examples do not show it | no: its examples do not show it |
-| T606 Mirrored computation | yes | yes | yes | no: its examples do not show it | yes | yes |
-| T612 Overwritten result | yes | yes | yes | no: its examples do not show it | yes | yes |
-| T614 Only the input is asserted | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
+| T606 Mirrored computation | yes | yes | yes | yes | yes | yes |
+| T612 Overwritten result | yes | yes | yes | yes | yes | yes |
+| T614 Only the input is asserted | yes | no: its examples do not show it | yes | yes | no: its examples do not show it | no: its examples do not show it |
 | T621 Checks depend on a nonempty iteration | yes | yes | yes | yes | yes | yes |
-| T622 Conditional bypass | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
-| T623 A result can bypass its own equality check | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
+| T622 Conditional bypass | yes | no: its examples do not show it | yes | yes | no: its examples do not show it | no: its examples do not show it |
+| T623 A result can bypass its own equality check | yes | no: its examples do not show it | yes | yes | no: its examples do not show it | no: its examples do not show it |
 | T624 Caught failure | no: no modeled check throws an exception | yes | yes | no: its examples do not show it | yes | yes |
 | T625 Universal predicates accept an empty input | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
 | T626 Any failure satisfies the expectation | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |

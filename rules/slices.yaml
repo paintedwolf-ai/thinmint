@@ -306,6 +306,13 @@ rules:
     witness_type: "effect_trace"
     witness_value: "bump(1)"
     files:
+      Cargo.toml: |
+        [package]
+        name = "sample"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "input.rs"
       input.rs: |
         fn bump(n: i32) -> i32 { n + 1 }
         #[test]
@@ -318,6 +325,13 @@ rules:
     surface: rs
     expect: clear
     files:
+      Cargo.toml: |
+        [package]
+        name = "sample"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "input.rs"
       input.rs: |
         fn bump(n: i32) -> i32 { n + 1 }
         #[test]

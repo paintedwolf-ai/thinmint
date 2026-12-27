@@ -94,8 +94,8 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `parameterized(Test)` — Test is one parameterized row of a table or parametrized declaration. (unknown when: never)
 - `possibly_empty_iterable(Value)` — Iterable value can be empty at runtime according to static iteration bounds. (unknown when: iterable cardinality is unmodeled) [shown on: go, py]
 - `precedes_in_region(Exit, Check)` — Control-flow exit precedes the check within its region or an enclosing active region. (unknown when: check owner is missing) [shown on: go, js, py, rs, ts, tsx]
-- `production(Operation)` — Operation calls production (non-test, non-helper) code. (unknown when: target identity is unresolved) [shown on: go, js, py, ts, tsx]
-- `production_value(Value)` — Value comes from the code under test: a call gave it or a module holds it, also if the test computed with it. (unknown when: a call that the value comes from is not resolved, or no source shows what a name stands for) [shown on: go, js, py, ts, tsx]
+- `production(Operation)` — Operation calls production (non-test, non-helper) code. (unknown when: target identity is unresolved) [shown on: go, js, py, rs, ts, tsx]
+- `production_value(Value)` — Value comes from the code under test: a call gave it or a module holds it, also if the test computed with it. (unknown when: a call that the value comes from is not resolved, or no source shows what a name stands for) [shown on: go, js, py, rs, ts, tsx]
 - `pure(Operation)` — Operation has no modeled observable side effects. (unknown when: callee body or summary is unresolved) [shown on: go, js, py, rs, ts, tsx]
 - `quantifier_kind(Value, QuantifierKind)` — Value is a universal or existential quantifier expression (all or any). (unknown when: value is unknown) [shown on: go, py]
 - `region_contains(Region, Region)` — First region is a strict ancestor of the second region. (unknown when: never)

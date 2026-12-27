@@ -278,6 +278,13 @@ rules:
     witness_type: "paired_slice"
     witness_value: "assert_eq!(bump(x), x + 1)"
     files:
+      Cargo.toml: |
+        [package]
+        name = "sample"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "mirror.rs"
       mirror.rs: |
         fn bump(x: i32) -> i32 { x + 1 }
         #[test]
@@ -289,6 +296,13 @@ rules:
     surface: rs
     expect: clear
     files:
+      Cargo.toml: |
+        [package]
+        name = "sample"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "mirror.rs"
       mirror.rs: |
         fn bump(x: i32) -> i32 { x + 1 }
         fn other(x: i32) -> i32 { x + 2 }
