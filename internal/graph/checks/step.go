@@ -200,11 +200,8 @@ func (c *call) subject(s *Step, on *chain) Subject {
 		if at.Applied {
 			out.Applied = c.after(f.from[0])
 		}
-		switch {
-		case at.Called:
+		if at.Called {
 			out.Called = c.function(out.Node)
-		case at.From == "block":
-			out.Called = s.Row.Kind != "" && (out.Use == "" || out.Use == "value")
 		}
 		return out
 	}

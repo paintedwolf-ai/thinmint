@@ -1163,7 +1163,7 @@ difference matters. With `boxes: true`, a primitive has the type of its wrapper.
 |---|---|
 | `argument: n` | that positional argument, or `argument: label` |
 | `receiver` | the value the name was reached through. On a chain this is the chain's subject. The subject of a chain that a double begins is the double: the call that made it, or the member that was reached. |
-| `block` | the body of the `resource` the call opens. A check of a value calls the block and looks at what it returns. |
+| `block` | the body of the `resource` the call opens |
 | `rest` | the statements that follow in the test |
 | `rest: n` | with `use: holds_checks`, every function from position `n`. All run in order, and the check fails after the last one if any failed. |
 | `none` | nothing |
