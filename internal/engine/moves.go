@@ -276,24 +276,8 @@ func (p *priorEvidence) pair(old, current *snapshot, from, path string, tests []
 	return nil
 }
 
-// localTables groups complete registrations at unique sites in identical
-// source. Even an unmodified file can draw different rows from another file.
 func (s *snapshot) localTables(path string, tests []*graph.Test) map[syntax.Span][]*graph.Test {
-	counts := map[syntax.Span]int{}
-	for _, reg := range s.code[path].Registrations {
-		site := reg.Declaration.Span()
-		_, repeated := counts[site]
-		counts[site] = 0
-		if repeated || reg.RowsUnknown || reg.Declaration.Tree().Path() != path {
-			continue
-		}
-		outside := func(n syntax.Node) bool { return !n.Valid() || n.Tree() != reg.Declaration.Tree() }
-		if !slices.ContainsFunc(reg.Rows, func(row lifecycle.Row) bool {
-			return outside(row.At) || slices.ContainsFunc(row.Cells, func(c lifecycle.Cell) bool { return outside(c.Value) })
-		}) {
-			counts[site] = len(reg.Rows)
-		}
-	}
+	counts := s.code[path].LocalTableSizes(path)
 	rows := map[syntax.Span][]*graph.Test{}
 	for _, t := range tests {
 		site := registrationSite(t)
