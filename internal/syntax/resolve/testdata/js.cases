@@ -413,8 +413,8 @@ function run() {
 run()
 parseInt('3') //? parseInt
 
-=== undefined is no function
-is: a.js:1 name
+=== alias of the global undefined binding
+is: external globalThis.undefined
 --- a.js
 const run = undefined
 try {

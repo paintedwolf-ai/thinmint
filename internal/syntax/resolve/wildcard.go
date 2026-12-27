@@ -315,6 +315,9 @@ func (p *Program) implicit(f *file, name string) (Identity, bool) {
 				id.Members = nil
 			}
 		}
+		if ambient := f.rules.ValueNullName; ambient != "" && len(id.Members) == 1 && id.FullName() == ambient {
+			id.flags |= flagAmbientNull
+		}
 		id.Binding = Binding{Module: id.Module, Name: name}
 		return id, true
 	}
@@ -337,7 +340,7 @@ func (p *Program) listed(f *file, of Identity, name string) (Identity, bool) {
 
 // member is a member of something outside the tree.
 func (id Identity) member(name string) Identity {
-	id.flags &^= flagProvided
+	id.flags &^= flagProvided | flagAmbientNull
 	id.Binding = Binding{Module: id.FullName(), Name: name}
 	id.Members = append(slices.Clone(id.Members), name)
 	return id

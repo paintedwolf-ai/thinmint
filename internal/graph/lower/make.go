@@ -102,7 +102,9 @@ func (m *maker) literal(n syntax.Node, l syntax.LiteralValue) *graph.Value {
 		v.Raw = `"` + l.Value + `"`
 		v.Text = &l.Value
 	case "null":
-		v.Raw = "null"
+		if l.Value == "" {
+			v.Raw = "null"
+		}
 	}
 	m.about[v] = about{literal: &l, written: n.Kind() == syntax.Literal}
 	return v

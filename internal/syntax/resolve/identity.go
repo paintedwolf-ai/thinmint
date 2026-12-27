@@ -53,13 +53,14 @@ type Identity struct {
 type identityFlags uint8
 
 const (
-	flagItself   identityFlags = 1 << iota // a class as it is, and not an object of it
-	flagCertain                            // the file has the name whatever part of its code ran
-	flagSilent                             // neither the file nor a file whose names it takes writes the name
-	flagGetters                            // alternatives are all known descriptors
-	flagLoaded                             // the value returned by a module loader
-	flagTypeOnly                           // a name passed through a type-only import or export
-	flagProvided                           // a supplied value may inherit shared members
+	flagItself      identityFlags = 1 << iota // a class as it is, and not an object of it
+	flagCertain                               // the file has the name whatever part of its code ran
+	flagSilent                                // neither the file nor a file whose names it takes writes the name
+	flagGetters                               // alternatives are all known descriptors
+	flagLoaded                                // the value returned by a module loader
+	flagTypeOnly                              // a name passed through a type-only import or export
+	flagProvided                              // a supplied value may inherit shared members
+	flagAmbientNull                           // an alias keeps the value of the ambient binding
 )
 
 // Provided names a value supplied to a test by its framework.
