@@ -1,0 +1,35 @@
+obligation: "An Error matcher excludes thrown primitives even when a bare throw matcher accepts them."
+pairs:
+- surface: js
+  rule: T626
+  positive:
+    expect: [match]
+  control:
+    expect: [clear]
+  settled: "The written type distinguishes the two contracts."
+-- js/positive/a.test.js --
+import { read, save } from './prod';
+test('write', () => {
+  expect(() => save(read())).toThrow();
+});
+-- js/positive/prod.js --
+export function read() {
+  if (process.env.EMPTY) throw 'empty';
+  return 1;
+}
+export function save(x) {
+  if (x > 0) throw new Error('refused');
+}
+-- js/control/a.test.js --
+import { read, save } from './prod';
+test('write', () => {
+  expect(() => save(read())).toThrow(Error);
+});
+-- js/control/prod.js --
+export function read() {
+  if (process.env.EMPTY) throw 'empty';
+  return 1;
+}
+export function save(x) {
+  if (x > 0) throw new Error('refused');
+}

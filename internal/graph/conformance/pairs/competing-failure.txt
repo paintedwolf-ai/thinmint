@@ -87,7 +87,7 @@ def test_a():
 import { compute } from './prod';
 import { load, pick } from './prod';
 test('a', async () => {
-  expect(() => compute(load(1))).toThrow(Error);
+  expect(() => compute(load(process.env.VALUE))).toThrow();
 });
 -- js/positive/prod.js --
 export function compute(x) {
@@ -103,16 +103,13 @@ export function load(x) {
   return x;
 }
 export function pick(x) {
-  if (x) {
-    return 1;
-  }
-  return 2;
+  return x;
 }
 -- js/control/a.test.js --
 import { compute } from './prod';
 import { load, pick } from './prod';
 test('a', async () => {
-  expect(() => compute(pick(1))).toThrow(Error);
+  expect(() => compute(pick(process.env.VALUE))).toThrow();
 });
 -- js/control/prod.js --
 export function compute(x) {
@@ -128,17 +125,14 @@ export function load(x) {
   return x;
 }
 export function pick(x) {
-  if (x) {
-    return 1;
-  }
-  return 2;
+  return x;
 }
 -- js/unknown/a.test.js --
 import { compute } from './prod';
 import { load, pick } from './prod';
 import { missing } from 'vendorlib';
 test('a', async () => {
-  expect(() => compute(missing(1))).toThrow(Error);
+  expect(() => compute(missing(process.env.VALUE))).toThrow();
 });
 -- js/unknown/prod.js --
 export function compute(x) {
@@ -154,8 +148,5 @@ export function load(x) {
   return x;
 }
 export function pick(x) {
-  if (x) {
-    return 1;
-  }
-  return 2;
+  return x;
 }
