@@ -243,6 +243,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 	paths := slices.Sorted(maps.Keys(current.selected))
 	reports := make([]*Report, len(paths))
 	companions := make([][]companion, len(paths))
+	failedFiles := make([]bool, len(paths))
 	workers := o.Workers
 	if workers == 0 {
 		workers = min(6, runtime.GOMAXPROCS(0))
@@ -275,7 +276,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 			return err
 		}
 		part := newReport(p.Digest)
-		if part.guarded("comparing the tests of the file", func() {
+		if part.guardedFile(path, func() {
 			for _, t := range tests {
 				companions[i] = append(companions[i], companionCalls(t)...)
 			}
@@ -322,10 +323,11 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 				}
 			}
 			part.analyze(p, o, current, old, tests, previous, paired, moved, uncertainBase)
-		}, tests[0]) {
+		}) {
 			reports[i] = part
 		} else {
-			reports[i] = &Report{Run: Run{Errors: part.Run.Errors}} // the rest is not known to be right
+			reports[i] = &Report{Run: Run{Errors: part.Run.Errors}}
+			failedFiles[i] = true
 		}
 		if err != nil {
 			return fmt.Errorf(inBase+"%w", err)
@@ -379,7 +381,10 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 			r.unprovenNew[id] = true
 		}
 	}
-	if len(deferredCompanions) > 0 && needsCompanions(r.Groups) {
+	if !needsCompanions(r.Groups) {
+		return nil
+	}
+	if len(deferredCompanions) > 0 {
 		calls := make([]Report, len(paths))
 		err := runFiles(deferredCompanions, workers, func(i int) error {
 			tests, err := current.lower(paths[i])
@@ -394,8 +399,21 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		if err != nil {
 			return err
 		}
-		for i := range calls {
+		for _, i := range deferredCompanions {
+			failedFiles[i] = len(calls[i].Run.Errors) != 0
 			r.Run.Errors = append(r.Run.Errors, calls[i].Run.Errors...)
+		}
+	}
+	// The cross-file claim covers every selected file. A lost file can
+	// contain the very call that defeats it, even if other files agree.
+	if slices.Contains(failedFiles, true) {
+		return nil
+	}
+	if current.failed != nil {
+		for path := range current.failed() {
+			if current.selected[path] {
+				return nil
+			}
 		}
 	}
 	r.compareIterationEvidence(companions)
