@@ -28,6 +28,15 @@ type RuleSupport struct {
 	Reasons   map[string]string // by language, why the rule does not work there; no entry if it does
 }
 
+func sizeMember(s string) bool {
+	for _, surface := range language.Surfaces() {
+		if surface.Name == s {
+			return surface.Rules.MemberSize != ""
+		}
+	}
+	return false
+}
+
 // A standalone comparison operation is a second call, so it cannot
 // establish a loss for the original single result in revisionResult.
 func shapeRow(r *frameworks.CheckRow, _ *frameworks.Table) bool {
@@ -151,7 +160,7 @@ func factEligibility(surfaces []string, set *frameworks.Set) (map[string][]strin
 			},
 		},
 		{
-			keys:   []string{"establishes:type"},
+			keys:   []string{"establishes:type", "constraint_kind:type"},
 			reason: "no modeled dynamic type check",
 			holds: func(s string) bool {
 				return hasRow(s, func(r *frameworks.CheckRow, _ *frameworks.Table) bool {
@@ -160,15 +169,28 @@ func factEligibility(surfaces []string, set *frameworks.Set) (map[string][]strin
 			},
 		},
 		{
+			keys:   []string{"constraint_kind:presence"},
+			reason: "no ordinary presence constraint independent of a constructor",
+			holds: func(s string) bool {
+				return syntax.HasAttrValue(s, "form", "null") || hasRow(s, func(r *frameworks.CheckRow, _ *frameworks.Table) bool {
+					return r.Kind == frameworks.Present || r.Kind == frameworks.Absent
+				})
+			},
+		},
+		{
+			keys:   []string{"constraint_kind:cardinality"},
+			reason: "no size projection or cardinality check",
+			holds: func(s string) bool {
+				return sizeMember(s) || hasRow(s, func(r *frameworks.CheckRow, _ *frameworks.Table) bool {
+					return r.Effect == "size" || r.View == "size" || r.Kind == frameworks.Empty || r.Kind == frameworks.Nonempty || r.Kind == "length" || r.Kind == "not_length"
+				})
+			},
+		},
+		{
 			keys:   []string{"field:losses"},
 			reason: "no size projection or direct membership or presence check for a single result",
 			holds: func(s string) bool {
-				for _, surface := range language.Surfaces() {
-					if surface.Name == s && surface.Rules.MemberSize != "" {
-						return true
-					}
-				}
-				return hasRow(s, shapeRow) || syntax.HasAttrValue(s, "ops", string(syntax.OpIn)) ||
+				return sizeMember(s) || hasRow(s, shapeRow) || syntax.HasAttrValue(s, "ops", string(syntax.OpIn)) ||
 					syntax.HasAttrValue(s, "ops", string(syntax.OpNotIn)) || syntax.HasAttrValue(s, "form", "null")
 			},
 		},
