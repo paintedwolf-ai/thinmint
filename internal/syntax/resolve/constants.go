@@ -191,6 +191,13 @@ func (q evaluation) joined(n syntax.Node, prefix string, parts []syntax.Node, bu
 // change through a call that receives it.
 func (q evaluation) constantName(n syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
 	id := q.identity(n)
+	if id.Outcome == External && n.Kind() == syntax.Name && !id.Binding.Scope.Valid() && len(id.Writes) == 0 && len(id.Assumed) == 0 {
+		// Only the unshadowed ambient name denotes a constant. An import or
+		// a local binding with the same spelling has its own value.
+		if name := n.Tree().Surface().Rules.ValueNullName; name != "" && id.FullName() == name {
+			return Constant{At: n, Literal: syntax.LiteralValue{Form: "null", Value: id.Binding.Name, Complete: true}}, true
+		}
+	}
 	if id.Outcome != Definite || len(id.Writes) > 0 {
 		return Constant{}, false
 	}
