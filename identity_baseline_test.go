@@ -860,6 +860,8 @@ func TestRows(t *testing.T) {
 	}{
 		{"same source", table, "", false},
 		{"keyed", keyed, "", false},
+		{"array", strings.Replace(table, "[]struct", "[2]struct", 1), "", false},
+		{"named map values", strings.NewReplacer(`{"a",`, `{title:"a", items:`, `{"b",`, `{title:"b", items:`).Replace(keyed), "", false},
 		{"computed key", strings.NewReplacer(`"a":`, `prefix+"a":`, `"b":`, `prefix+"b":`).Replace(keyed), "", true},
 		{"outside edit", table, "// edit", true},
 		{"computed", strings.ReplaceAll(table, "title:", "title: prefix + "), "", true},

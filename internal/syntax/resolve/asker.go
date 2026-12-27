@@ -76,14 +76,10 @@ func (q *asker) shape(n syntax.Node) syntax.Node {
 	if !t.Valid() {
 		return syntax.Node{}
 	}
-	args := t.All(syntax.PartArguments)
-	if len(args) == 0 {
-		return syntax.Node{}
-	}
 	if entry.One(syntax.PartKey) == n {
-		return q.underlying(args[0])
+		return q.underlying(t.One(syntax.PartArguments))
 	}
-	return q.underlying(args[len(args)-1])
+	return q.underlying(t.ElementType())
 }
 
 func (q *asker) underlying(t syntax.Node) syntax.Node {
@@ -116,11 +112,7 @@ func (q *asker) recordType(n syntax.Node) syntax.Node {
 		if entry.Kind() != syntax.Entry || entry.Parent().Kind() != syntax.Collection || entry.One(syntax.PartKey) == n {
 			return syntax.Node{}
 		}
-		if around := q.shape(entry.Parent()); around.Valid() {
-			if args := around.All(syntax.PartArguments); len(args) > 0 {
-				t = args[len(args)-1]
-			}
-		}
+		t = q.shape(entry.Parent()).ElementType()
 	}
 	if !t.Valid() || t.Attr(syntax.AttrForm) == "pointer" {
 		return syntax.Node{}
