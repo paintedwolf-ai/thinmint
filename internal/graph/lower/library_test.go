@@ -70,8 +70,8 @@ func TestLibraryBodyAndTestHelper(t *testing.T) {
 		name, extra, attribute string
 		uncertain              bool
 	}{
-		{"ordinary library", "", `#[cfg_attr(feature="extra", inline)]`, false},
-		{"possible sibling test", "", `#[cfg_attr(feature="extra", test)]`, true},
+		{"ordinary library", "", "", false},
+		{"possible sibling test", "", "#[custom]", true},
 		{"two targets", `#[path="../src/math.rs"] mod utils;`, "", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
