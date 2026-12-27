@@ -147,7 +147,7 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 		c.Kind = "constant"
 	}
 	if c.Kind == "identity" && !negated && w.sameScalars(s, subject, operands) {
-		c.Kind = "equal"
+		c.Variant = "always_true"
 	}
 	excludesNull(c)
 }
