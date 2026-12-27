@@ -37,7 +37,7 @@ parse losses, resolver answers, evaluation and output.
 | --- | --- | --- | --- | --- | --- | --- |
 | T306 Empty output passes | yes | yes | yes | no: its examples do not show it | yes | yes |
 | T307 Unchanged argument | yes | yes | yes | no: its examples do not show it | yes | yes |
-| T309 One answer across iterations | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
+| T309 One answer across iterations | yes | yes | yes | no: its examples do not show it | yes | yes |
 | T404 Reflexive equality | yes | yes | yes | yes | yes | yes |
 | T405 True constant | yes | yes | yes | yes | yes | yes |
 | T408 Comparison result does not trigger test failure | yes | yes | yes | yes | yes | yes |
