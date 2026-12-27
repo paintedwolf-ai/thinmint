@@ -24,7 +24,7 @@ var built = map[string][]string{
 	"use": {"value", "must_fail", "must_not_fail", "holds_checks"}, "accepts": nil, "skip_when": nil,
 	"decorator": {"identity", "factory_identity"},
 	"iterates":  nil, "may_fail": nil, "dispatches": nil, "process_state": nil, "holds": nil,
-	"failure": nil, "runtime_failure": nil, "throws": nil, "block": {"function"}, "evaluated": {"run", "verified", "compile"},
+	"failure": nil, "runtime_failure": nil, "throws": nil, "evaluated": {"run", "verified", "compile"},
 	"returns": {"chain", "subject", "failure", "matched", "nothing", "passed", "difference", "result", "given", "holder", "record"},
 
 	"replaces": nil, "during": {"block", "test", "open"}, "ends": nil, "gives": nil, "once": nil, "raises": nil,
@@ -32,7 +32,7 @@ var built = map[string][]string{
 
 	// The reader has followed these, and its steps say what came of them.
 	"subject": nil, "operands": nil, "options": nil, "takes": nil, "negates": nil, "negated": nil,
-	"yields": nil, "members": nil, "words": nil, "joins": {"and"}, "result_type": nil, "stream": nil,
+	"yields": nil, "members": nil, "words": nil, "joins": {"and"}, "result_type": nil,
 }
 
 // builtRoles are the operands whose role the lowering gives a meaning.

@@ -395,39 +395,6 @@ func TestMoreExactAlternative(t *testing.T) {
 	}
 }
 
-func TestAlternativeByBlock(t *testing.T) {
-	t.Parallel()
-	s := set(t, `framework: a
-surfaces: [ts, js]
-bind: [{import: m}]
-names:
-  holds:
-  - {takes: {count: [1], block: false}, effect: check, kind: truthy}
-  - {takes: {count: [0, 1], block: true}, effect: check, use: must_fail}
-  either: {takes: {count: [1]}, effect: check, kind: truthy}
-`, "")
-	for name, c := range map[string]struct {
-		row  string
-		call Call
-		want string
-	}{
-		"without a block":      {"holds", Call{Count: 1}, "truthy"},
-		"with a block":         {"holds", Call{Count: 1, Block: true}, "must_fail"},
-		"count not known":      {"holds", Call{Count: -1}, ""},
-		"no such form":         {"holds", Call{Count: 0}, "none"},
-		"the row does not say": {"either", Call{Count: 1, Block: true}, "truthy"},
-	} {
-		m, _ := s.Row("ts", external("m", c.row))
-		got := "none"
-		if r, _ := m.Check(c.call); r != nil {
-			got = string(r.Kind) + r.Use
-		}
-		if got != c.want {
-			t.Errorf("%s: got %q", name, got)
-		}
-	}
-}
-
 func TestOptionThatChangesTheFailure(t *testing.T) {
 	t.Parallel()
 	s := set(t, `framework: a

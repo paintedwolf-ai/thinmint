@@ -162,7 +162,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `defer` | body | `until`: block, function |
 | `yield` | value? | `form`: one, each |
 | **Expressions** | | |
-| `call` | callee?, type_arguments*, arguments*, block? | `form`: plain, construct, element, macro; `optional`, `closed` |
+| `call` | callee?, type_arguments*, arguments* | `form`: plain, construct, element, macro; `optional`, `closed` |
 | `argument` | value, pattern?, test? | `label`, `spread`: list, map |
 | `lambda` | name?, parameters*, result?, body | `modifiers`, `value`: last, explicit; `others`: copy; `own_self`, `parameters_only` |
 | `member` | object?, name | `static`, `optional`, `closed` |
@@ -995,8 +995,8 @@ each field on which the candidate rows agree holds, and each field on which they
 differ is unknown.
 
 A list under a name holds alternatives, such as the forms of `toHaveProperty`.
-Each has `takes`: a `count` of arguments, `types` by position, and `block` for whether
-the call has a trailing block, which `count` leaves out. The types are
+Each alternative can use `takes` to specify the argument `count` and `types` by position.
+The types are
 `text`, `integer`, `real`, `bool`, `callable`, `pattern`, `class`, `object` for a value with
 members, `list` for a list or a tuple, `matcher` for a value with a row in the group that the operand at its place names,
 or one that holds such a value, `none` for a parameter without an argument, and `any`.
@@ -1163,7 +1163,7 @@ difference matters. With `boxes: true`, a primitive has the type of its wrapper.
 |---|---|
 | `argument: n` | that positional argument, or `argument: label` |
 | `receiver` | the value the name was reached through. On a chain this is the chain's subject. The subject of a chain that a double begins is the double: the call that made it, or the member that was reached. |
-| `block` | the call's trailing block, or the body of the `resource` the call opens. A check of a value calls the block and looks at what it returns. |
+| `block` | the body of the `resource` the call opens. A check of a value calls the block and looks at what it returns. |
 | `rest` | the statements that follow in the test |
 | `rest: n` | with `use: holds_checks`, every function from position `n`. All run in order, and the check fails after the last one if any failed. |
 | `none` | nothing |
