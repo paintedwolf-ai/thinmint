@@ -9,6 +9,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // A literal collection says what it holds. When code changes it, each place that
@@ -68,14 +69,14 @@ func (w *scope) uncertainKey(key syntax.Node) *graph.Value {
 // parts lists what a literal collection holds, and whether the source writes the
 // keys.
 func (w *knowledge) parts(v *graph.Value) (out []part, keyed bool) {
-	at, placed := 0, true
+	var at resolve.Position
 	for _, a := range v.Args {
 		p := part{value: a}
 		switch {
 		case a.Kind == spreadKind:
-			placed = false
+			at = -1
 		case a.Kind == pairKind:
-			keyed, placed = true, false
+			keyed, at = true, -1
 			p.value = a.Args[len(a.Args)-1]
 			if len(a.Args) == 1 {
 				p.key, p.known = a.Name, true
@@ -85,17 +86,11 @@ func (w *knowledge) parts(v *graph.Value) (out []part, keyed bool) {
 			if p.key, p.known = w.itemKey(l); !p.known {
 				break
 			}
-			if n, err := strconv.Atoi(l.Value); err == nil && l.Form == "number" && n >= 0 && n < math.MaxInt {
-				at, placed = n+1, true
-			}
-		case placed:
-			p.key, p.known = w.slotKey("number", strconv.Itoa(at)), true
-			if at == math.MaxInt {
-				placed = false
-			} else {
-				at++
-			}
+			at = resolve.IndexPosition(l)
+		case at >= 0:
+			p.key, p.known = w.slotKey("number", strconv.Itoa(int(at))), true
 		}
+		at = at.Next()
 		out = append(out, p)
 	}
 	return out, keyed
@@ -216,21 +211,6 @@ func (w *sizes) read(v *graph.Value) (least, most int) {
 		return len(different), len(different)
 	}
 	return min(1, n), n
-}
-
-// An inferred array length comes from the entries. A written bound
-// that cannot be evaluated leaves the length open.
-func (w *state) lengthOf(t syntax.Node) *extents {
-	args := t.All(syntax.PartArguments)
-	if len(args) < 2 {
-		return nil
-	}
-	if c, ok := w.Constant(args[1]); ok && c.Literal.Complete && c.Literal.Form == "number" {
-		if n, err := strconv.ParseInt(c.Literal.Value, 0, 32); err == nil && n >= 0 {
-			return &extents{int(n), int(n)}
-		}
-	}
-	return &extents{0, -1}
 }
 
 // counts notes that a value goes through n numbers.

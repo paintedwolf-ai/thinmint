@@ -56,7 +56,10 @@ func (w *state) layout(n syntax.Node) (storageKind, *extents) {
 	if t.Valid() {
 		switch t.Attr(syntax.AttrForm) {
 		case "array":
-			return record, w.lengthOf(t)
+			if n, written := resolve.ArrayBound(t, w.Constant); written {
+				return record, &extents{max(0, n), n}
+			}
+			return record, nil
 		case "record":
 			return record, nil
 		case "list", "map":

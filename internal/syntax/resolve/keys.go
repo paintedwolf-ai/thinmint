@@ -2,7 +2,9 @@ package resolve
 
 import (
 	"iter"
+	"math"
 	"slices"
+	"strconv"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
@@ -95,4 +97,39 @@ func (q *naming) possibleKey(f *file, n syntax.Node, of Identity) Identity {
 		possible = []syntax.Node{local.Decl}
 	}
 	return unknown("a collection key can be a field or a value", possible...)
+}
+
+// Position is a sequence index. Negative means the position is unknown.
+type Position int
+
+func IndexPosition(key *syntax.LiteralValue) Position {
+	if key != nil && key.Complete && key.Form == "number" {
+		if n, err := strconv.Atoi(key.Value); err == nil && n >= 0 {
+			return Position(n)
+		}
+	}
+	return -1
+}
+
+// Next follows the last position, including a written index.
+func (p Position) Next() Position {
+	if p < 0 || p == math.MaxInt {
+		return -1
+	}
+	return p + 1
+}
+
+// ArrayBound distinguishes an inferred length from a written length.
+// A negative written length means its value could not be established.
+func ArrayBound(t syntax.Node, constant func(syntax.Node) (Constant, bool)) (length int, written bool) {
+	args := t.All(syntax.PartArguments)
+	if len(args) < 2 {
+		return 0, false
+	}
+	if c, ok := constant(args[1]); ok {
+		if n := IndexPosition(&c.Literal); n >= 0 && n <= math.MaxInt32 {
+			return int(n), true
+		}
+	}
+	return -1, true
 }
