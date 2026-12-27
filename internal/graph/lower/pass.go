@@ -93,17 +93,17 @@ func (c call) pass(fn *closure) {
 
 // passSelf binds the current object and returns the other parameters.
 func (c call) passSelf(fn *closure) []syntax.Node {
-	receiver, parameters := c.methodParameters(fn.node, fn.self != nil)
+	receiver, parameters := c.methodParameters(c.rules, fn.node, fn.self != nil)
 	if receiver.Valid() {
 		c.bind(receiver, fn.self)
 	}
 	return parameters
 }
 
-func (w *walker) methodParameters(fn syntax.Node, bound bool) (syntax.Node, []syntax.Node) {
+func (l *Lowerer) methodParameters(rules *language.Rules, fn syntax.Node, bound bool) (syntax.Node, []syntax.Node) {
 	parameters := fn.All(syntax.PartParameters)
 	receiver := fn.One(syntax.PartReceiver)
-	if !receiver.Valid() && bound && w.takesSelf(w.rules, fn) {
+	if !receiver.Valid() && bound && l.takesSelf(rules, fn) {
 		return parameters[0], parameters[1:]
 	}
 	return receiver, parameters
