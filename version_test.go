@@ -61,6 +61,19 @@ func runVersion(t *testing.T) map[string][]string {
 func TestVersionReportsBundledCatalogAndGrammarSources(t *testing.T) {
 	plan := bundledPlanForTests(t)
 	lines := runVersion(t)
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		t.Fatal("test executable has no module metadata")
+	}
+	var linked string
+	for _, dep := range info.Deps {
+		if dep.Path == "github.com/odvcencio/gotreesitter" {
+			linked = dep.Path + " " + dep.Version
+		}
+	}
+	if got := lines["parser"]; linked == "" || len(got) != 1 || !strings.HasPrefix(got[0], linked) {
+		t.Errorf("reported parser %q, linked %q", got, linked)
+	}
 	if got := lines["catalog"]; len(got) != 1 || got[0] != plan.Digest {
 		t.Fatalf("catalog %v, want the scan digest %s", got, plan.Digest)
 	}
@@ -69,15 +82,31 @@ func TestVersionReportsBundledCatalogAndGrammarSources(t *testing.T) {
 	}
 }
 
-func TestVersionDistinguishesRevisionStates(t *testing.T) {
-	deps := []*debug.Module{
-		{Path: "github.com/tree-sitter/go-tree-sitter", Version: "v1.2.3"},
-		{Path: "github.com/tree-sitter/tree-sitter-unlinked", Version: "v2.0.0"},
-		{Path: "github.com/tree-sitter/tree-sitter-go", Version: "v1.1.0"},
-		{Path: "github.com/tree-sitter/tree-sitter-python", Version: "v1.0.0"},
-		{Path: "github.com/tree-sitter/tree-sitter-rust", Version: "v1.0.0", Replace: &debug.Module{Path: "example.invalid/rust", Version: "v1.0.1"}},
-		{Path: "go.yaml.in/yaml/v4", Version: "v4.0.0"},
+func TestVersionReportsLinkedParser(t *testing.T) {
+	const parser = "github.com/odvcencio/gotreesitter"
+	for _, tc := range []struct {
+		replace *debug.Module
+		suffix  string
+	}{
+		{nil, ""},
+		{&debug.Module{Path: "example.invalid/engine", Version: "v1.2.3"}, " => example.invalid/engine v1.2.3"},
+		{&debug.Module{Path: "../local"}, " => ../local"},
+	} {
+		info := &debug.BuildInfo{Deps: []*debug.Module{
+			{Path: parser + "/other", Version: "v2.0.0"},
+			{Path: parser, Version: "v1.0.0", Replace: tc.replace},
+		}}
+		lines := versionLines(t, info, "d1")
+		if got := lines["parser"]; len(got) != 1 || got[0] != parser+" v1.0.0"+tc.suffix {
+			t.Errorf("parser replacement %v reported as %q", tc.replace, got)
+		}
+		if !slices.Equal(lines["grammar"], syntax.GrammarSources()) {
+			t.Error("runtime dependencies changed the grammar sources")
+		}
 	}
+}
+
+func TestVersionDistinguishesRevisionStates(t *testing.T) {
 	cases := []struct {
 		name     string
 		main     string
@@ -91,7 +120,7 @@ func TestVersionDistinguishesRevisionStates(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			info := &debug.BuildInfo{Main: debug.Module{Path: "github.com/paintedwolf-ai/thinmint", Version: c.main}, Deps: deps, Settings: c.settings}
+			info := &debug.BuildInfo{Main: debug.Module{Path: "github.com/paintedwolf-ai/thinmint", Version: c.main}, Settings: c.settings}
 			lines := versionLines(t, info, "d1")
 			if got := lines["revision"]; len(got) != 1 || got[0] != c.revision {
 				t.Fatalf("revision %q, want %q", got, c.revision)
@@ -99,13 +128,12 @@ func TestVersionDistinguishesRevisionStates(t *testing.T) {
 			if got := lines["module"]; len(got) != 1 || got[0] != c.module {
 				t.Fatalf("module %q, want %q", got, c.module)
 			}
-			want := syntax.GrammarSources()
-			if !slices.Equal(lines["grammar"], want) {
-				t.Fatalf("grammar lines %q, want %q", lines["grammar"], want)
+			if got := lines["parser"]; len(got) != 1 || got[0] != "unknown" {
+				t.Errorf("reported a parser without a linked module: %q", got)
 			}
 		})
 	}
-	for _, key := range []string{"module", "revision"} {
+	for _, key := range []string{"module", "revision", "parser"} {
 		if got := versionLines(t, nil, "d1")[key]; len(got) != 1 || got[0] != "unknown" {
 			t.Fatalf("%s without build information %q", key, got)
 		}
