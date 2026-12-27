@@ -14,8 +14,10 @@ pairs:
   rule: T703
   positive:
     expect: [match]
+    waits: "proving distinct contents with the declared element type and the same length for the returned property"
   control:
     expect: [clear]
+    waits: "proving the additional deep comparison fixes the property contents under absent-element semantics"
   unknown:
     expect: [unknown]
 - surface: go
