@@ -251,7 +251,7 @@ func (c call) apply(fn *closure) *graph.Value {
 		c.describe(v.Origin, fn.node, s)
 		v.Origin.Unknown = true
 		given := append(c.values(), c.receiver)
-		c.mayRunIn(given, v.Origin) // before what it holds is lost
+		c.mayRunIn(fn, given, v.Origin) // before what it holds is lost
 		if s.hides {
 			c.reachable(v, given)
 		} else {
@@ -423,7 +423,7 @@ func (c call) runsWhatItGets(s *summary, inTest bool) bool {
 // mayRunIn leaves the test open where production code that was not entered was
 // given code of the test that checks something, also inside another value. What
 // the framework runs by itself, such as the other tests of a class, is not that.
-func (w *walker) mayRunIn(given []*graph.Value, op *graph.Operation) {
+func (w *walker) mayRunIn(callee *closure, given []*graph.Value, op *graph.Operation) {
 	seen := map[*graph.Value]bool{}
 	var look func(v *graph.Value)
 	look = func(v *graph.Value) {
@@ -449,6 +449,7 @@ func (w *walker) mayRunIn(given []*graph.Value, op *graph.Operation) {
 	for _, v := range given {
 		look(v)
 	}
+	w.storedCallbacks(callee, look)
 }
 
 // acts says that a value can act for the test when code receives it: a function
