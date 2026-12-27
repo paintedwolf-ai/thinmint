@@ -48,8 +48,8 @@ func TestSharedMatchers(t *testing.T) {
 		`(x).toBeGreaterThan(3)`:                      "gt(x bound:3)",
 		`(x).not.toBeNull()`:                          "present(x)",
 		`(x).toBeCloseTo(3, 5)`:                       "equal close(x expected:3 tolerance:5)",
-		`(x).rejects.toBe(3)`:                         "identity(x expected:3)",
-		`(x).resolves.toBe(3)`:                        "identity(x expected:3)",
+		`(x).rejects.toBe(3)`:                         "identity same_value(x expected:3)",
+		`(x).resolves.toBe(3)`:                        "identity same_value(x expected:3)",
 		`(f).toThrow()`:                               "must_fail(f)",
 		`(f).toThrow(TypeError)`:                      "must_fail(f failure:TypeError)",
 		`(f).toThrow("a")`:                            "contains must_fail message(f expected:a)",
@@ -126,9 +126,9 @@ func TestVitestShapes(t *testing.T) {
 func TestExpectOfAnyRunner(t *testing.T) {
 	t.Parallel()
 	for source, want := range map[string]string{
-		`expect(x).not.toBe(3)`:          "nonidentity(x expected:3)? unknown: throws",
-		`expect(x).resolves.not.toBe(3)`: "nonidentity(x expected:3)? unknown: throws",
-		`expect(x, "a").not.toBe(3)`:     "nonidentity(x expected:3)? unknown: throws",
+		`expect(x).not.toBe(3)`:          "nonidentity same_value(x expected:3)? unknown: throws",
+		`expect(x).resolves.not.toBe(3)`: "nonidentity same_value(x expected:3)? unknown: throws",
+		`expect(x, "a").not.toBe(3)`:     "nonidentity same_value(x expected:3)? unknown: throws",
 		`expect(x).toMatchSnapshot()`:    "snapshot(x)? unknown: failure throws",
 	} {
 		tree, err := syntax.Parse("x.ts", st.Surface(t, "ts"), []byte(source))
@@ -149,7 +149,7 @@ func TestExpectOfAnyRunner(t *testing.T) {
 	meanings(t, []string{"vitest"}, map[string]string{
 		`expect.assertions(2)`:                 "(- count:2) throw",
 		`expect.hasAssertions()`:               "(-) throw",
-		`expect.soft(x).toBe(3)`:               "identity(x expected:3) record",
+		`expect.soft(x).toBe(3)`:               "identity same_value(x expected:3) record",
 		`expect.unreachable("a")`:              "failure throw",
 		`expect(x).toBeDisabled()`:             "predicate(x) throw",
 		`expect(x).toEqual(expect.anything())`: "present(x)? throw",
@@ -371,7 +371,7 @@ func TestWebImports(t *testing.T) {
 		{[]string{"@testing-library/dom", "@testing-library/react", "@testing-library/preact", "@testing-library/vue", "@testing-library/svelte"}, "screen.getByText", `("a")`, "predicate(- item:a) throw"},
 		{[]string{"@testing-library/dom", "@testing-library/react", "@testing-library/preact", "@testing-library/vue", "@testing-library/svelte"}, "waitFor", `(f)`, "holds_checks(f) throw"},
 		{[]string{"expect-type", "vitest"}, "assertType", `<string>(x)`, "type(x expected:string)"},
-		{[]string{"@jest/globals", "bun:test", "vitest", "@playwright/test"}, "expect", `(x).toBe(3)`, "identity(x expected:3) throw"},
+		{[]string{"@jest/globals", "bun:test", "vitest", "@playwright/test"}, "expect", `(x).toBe(3)`, "identity same_value(x expected:3) throw"},
 	} {
 		for _, module := range c.modules {
 			tree, err := syntax.Parse("x.ts", st.Surface(t, "ts"), []byte("named"+c.source))

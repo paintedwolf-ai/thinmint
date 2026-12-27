@@ -27,7 +27,7 @@ func Registry() query.Registry {
 			"RegionKind":       {"body", "branch", "loop", "handler", "cleanup", "helper", "expected_failure", "detached", "uninvoked"},
 			"ExitKind":         {"return", "throw", "fail", "skip", "break", "continue"},
 			"UnknownExtent":    {"call", "variable", "construct", "declaration"},
-			"OperatorKind":     {"equal", "not_equal", "present", "variant", "prefix", "suffix", "gt", "ge", "lt", "le", "truthy", "falsy", "contains", "excludes", "pattern", "interaction", "throws", "constant", "inert"},
+			"OperatorKind":     {"equal", "not_equal", "identity", "present", "variant", "prefix", "suffix", "gt", "ge", "lt", "le", "truthy", "falsy", "contains", "excludes", "pattern", "interaction", "throws", "constant", "inert"},
 			"CheckVariant":     {"always_true", "negated"},
 			"QuantifierKind":   {"all", "any"},
 		},
@@ -205,7 +205,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 
 	// What a check compares
 	doc("check_kind", qCheck, "Check establishes the named observation kind (equality, presence, type, cardinality, membership, projection, relationship, effect).", "check is an unmodeled condition")
-	doc("check_operator", qCheck, "Check uses the named fine-grained operator (equal, not_equal, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert).", "check is an unmodeled condition and the requested operator is not inert")
+	doc("check_operator", qCheck, "Check uses the named fine-grained operator (equal, not_equal, identity, present, variant, prefix, suffix, gt, ge, lt, le, truthy, falsy, contains, excludes, pattern, interaction, throws, constant, inert).", "check is an unmodeled condition and the requested operator is not inert")
 	doc("check_variant", qCheck, "Check carries the named static variant (always_true, negated).", "never")
 	doc("single_operand", qCheck, "Check has exactly one modeled operand.", "the operand list is incomplete")
 	doc("binary_operands", qCheck, "Check has exactly two modeled operands.", "the operand list is incomplete")
