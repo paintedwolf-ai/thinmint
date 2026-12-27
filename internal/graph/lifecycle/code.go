@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
-	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
@@ -45,14 +44,14 @@ func (s *Scan) testCode(n syntax.Node) (is, known bool) {
 	case f.named:
 		return true, true
 	}
-	module := rules.ImportPath.By == language.Module
+	member, module := s.program.LibraryMember(n)
 	if module {
 		if slices.ContainsFunc(f.tests, func(x *Test) bool { return within(n, x.Declaration) }) ||
 			slices.ContainsFunc(f.prepares, func(d syntax.Node) bool { return within(n, d) }) {
 			return true, true
 		}
 		// Guarded registrations can have unguarded helpers in a test target.
-		if !s.program.LibraryMember(n) {
+		if !member {
 			return false, false
 		}
 	} else if len(f.tests) > 0 || len(f.prepares) > 0 {

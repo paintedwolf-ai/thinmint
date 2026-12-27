@@ -1,18 +1,11 @@
 package resolve
 
 import (
-	"path"
 	"slices"
 
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
-
-func (p *Program) libraryRoot(dir string) *file {
-	if name := p.paths.libraries[dir]; name != "" {
-		return p.files[path.Join(dir, name)]
-	}
-	return nil
-}
 
 // indexLibraries follows module declarations from a manifest root. Multiple
 // declarations can select the same file under opposite feature conditions.
@@ -23,8 +16,8 @@ func (p *Program) indexLibraries() {
 	m := p.modules
 	m.library = map[*file]bool{}
 	var queue []*file
-	for dir := range p.paths.libraries {
-		if root := p.libraryRoot(dir); root != nil && len(m.above[root]) == 0 {
+	for _, name := range p.paths.libraries {
+		if root := p.files[name]; root != nil && len(m.above[root]) == 0 {
 			queue = append(queue, root)
 		}
 	}
@@ -46,9 +39,13 @@ func (p *Program) indexLibraries() {
 }
 
 // LibraryMember asks whether a declaration in the test build also belongs to
-// the library under the same feature and platform settings.
-func (p *Program) LibraryMember(n syntax.Node) bool {
-	return p.modules.library[p.fileOf(n)] && stableModule(n)
+// the library under the same feature and platform settings. The second result
+// says whether module declarations determine ownership on this surface.
+func (p *Program) LibraryMember(n syntax.Node) (member, modular bool) {
+	if n.Tree().Surface().Rules.ImportPath.By != language.Module {
+		return false, false
+	}
+	return p.modules.library[p.fileOf(n)] && stableModule(n), true
 }
 
 func stableModule(n syntax.Node) bool {

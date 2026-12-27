@@ -29,7 +29,9 @@ func (ps *paths) manifest(name string, data []byte) {
 	case "Cargo.toml":
 		if crate, library := crateName(data); crate != "" {
 			ps.crates[crate] = append(ps.crates[crate], dir)
-			ps.libraries[dir] = library
+			if library != "" {
+				ps.libraries[dir] = path.Join(dir, library)
+			}
 		}
 	}
 }

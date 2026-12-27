@@ -331,8 +331,9 @@ func (q *importing) crate(f *file, parts []string, at syntax.Node) Identity {
 	case len(dirs) > 1:
 		return unknown("several packages in the tree have this name")
 	}
-	lib := q.libraryRoot(dirs[0])
-	if lib == nil {
+	name := q.paths.libraries[dirs[0]]
+	lib := q.files[name]
+	if name == "" || lib == nil {
 		return unknown(noLibrary)
 	}
 	id := Identity{Outcome: Definite, Decl: lib.root}
