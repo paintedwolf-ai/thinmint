@@ -273,7 +273,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		return a.valueFact(name, v, other)
 	case *graph.Check:
 		switch name {
-		case "single_operand", "binary_operands", "direct_operands", "same_binding":
+		case "single_operand", "binary_operands", "direct_operands", "same_binding", "matching_literals":
 			if n.Incomplete["operands"] {
 				return query.Unknown
 			}
@@ -291,6 +291,8 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		case "same_span":
 			chk := other.(*graph.Check)
 			return truth(v != nil && chk != nil && v.Span.Path != "" && v.Span == chk.Span)
+		case "matching_literals":
+			return matchingLiterals(v)
 		case "same_binding":
 			if len(v.Operands) != 2 {
 				return query.False
@@ -618,13 +620,6 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 		return truth(v.Kind == "collection")
 	case "killed":
 		return truth(v.Killed)
-	case "same_value":
-		w := other.(*graph.Value)
-		y, ok := literal(w)
-		if v == w || ok && lit {
-			return truth(v == w || x == y)
-		}
-		return query.Unknown
 	}
 	return query.Unknown
 }

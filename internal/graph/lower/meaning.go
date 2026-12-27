@@ -6,6 +6,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
@@ -114,7 +115,7 @@ func (r *reading) passed(n syntax.Node, s checks.Step) *graph.Value {
 
 func (w *knowledge) listBound(subject *graph.Value, operands []*graph.Value) bool {
 	of := graph.SizeOf(subject)
-	return listValue(of) != nil && len(operands) == 1 && operands[0].DefaultNumber && w.comparable(subject, operands[0])
+	return listValue(of) != nil && len(operands) == 1 && operands[0].NumberKind == graph.DefaultNumber && w.comparable(subject, operands[0])
 }
 
 // states writes the meaning of a step into a check, or its opposite.
@@ -278,4 +279,29 @@ func (r *reading) handled(s checks.Step) verdict {
 		}
 	}
 	return yes
+}
+
+// A declared type or assignment to an existing slot can convert a literal.
+// Keep the normalized value but do not infer its resulting numeric category.
+func (w *walker) writtenLiteral(n syntax.Node) *graph.Value {
+	l := n.Literal()
+	v := w.literal(n, l)
+	if v.Kind != "number" || v.Unknown {
+		return v
+	}
+	if p := n.Parent(); w.rules.ScopeTypes == language.Decl && p.Valid() && p.Kind() == syntax.Binding &&
+		(!p.Has(syntax.IsDeclares) || p.One(syntax.PartType).Valid()) {
+		return v
+	}
+	switch l.Number {
+	case "":
+		v.NumberKind = graph.DefaultNumber
+	case "integer":
+		v.NumberKind = graph.IntegerNumber
+	case "real":
+		v.NumberKind = graph.RealNumber
+	case "character":
+		v.NumberKind = graph.CharacterNumber
+	}
+	return v
 }

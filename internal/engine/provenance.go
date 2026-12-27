@@ -68,18 +68,53 @@ func alignedInputs(x, y *graph.Operation) bool {
 	return !a.Uncertain && !b.Uncertain && slices.Equal(a.Labels, b.Labels)
 }
 
+// A normalized spelling need not identify a numeric category. In
+// particular, resolving a constant can lose the type of its binding.
+func sameNumberCategory(a, b *graph.Value) query.Truth {
+	if a.Kind != "number" || b.Kind != "number" {
+		return query.True
+	}
+	if a.NumberKind == graph.UnknownNumber || b.NumberKind == graph.UnknownNumber {
+		return query.Unknown
+	}
+	return truth(a.NumberKind == b.NumberKind)
+}
+
+func matchingLiterals(c *graph.Check) query.Truth {
+	if len(c.Operands) != 2 {
+		return query.Unknown
+	}
+	typed := c.SameType || c.Kind != "equal" && c.Kind != "not_equal"
+	return sameLiteral(c.Operands[0], c.Operands[1], typed)
+}
+
+func sameLiteral(x, y *graph.Value, typed bool) query.Truth {
+	a, ok := literal(x)
+	b, valid := literal(y)
+	if !ok || !valid {
+		return query.Unknown
+	}
+	category := sameNumberCategory(x, y)
+	if category == query.Unknown {
+		return query.Unknown
+	}
+	if !typed && category == query.False {
+		if x.NumberKind == graph.IntegerNumber && y.NumberKind == graph.RealNumber ||
+			y.NumberKind == graph.IntegerNumber && x.NumberKind == graph.RealNumber {
+			return truth(a == b)
+		}
+		return query.Unknown
+	}
+	return truth(a == b && category == query.True)
+}
+
 func equalInputs(x, y *graph.Operation) query.Truth {
 	if !alignedInputs(x, y) {
 		return query.Unknown
 	}
 	for i, arg := range x.Arguments {
-		l, ok := literal(arg)
-		r, valid := literal(y.Arguments[i])
-		if !ok || !valid {
-			return query.Unknown
-		}
-		if l != r {
-			return query.False
+		if same := sameLiteral(arg, y.Arguments[i], true); same != query.True {
+			return same
 		}
 	}
 	return query.True
