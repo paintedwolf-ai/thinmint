@@ -70,7 +70,7 @@ func (w functions) class(n syntax.Node) *graph.Value {
 		if s := w.liveSlotOf(b); s != nil {
 			if x := w.now.env.get(s); x != nil {
 				u.reach = append(u.reach, x)
-				spread{&w.state}.escape(x, v, map[*graph.Value]bool{}) // the class can keep a function, or hand it on
+				spread{&w.state}.handoff(v, nil).escape(x) // the class can keep a function, or hand it on
 			}
 		}
 	}

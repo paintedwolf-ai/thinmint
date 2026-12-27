@@ -264,9 +264,9 @@ func (c call) apply(fn *closure) *graph.Value {
 			c.reachable(v, given)
 		} else {
 			// The calls that are not resolved got no more than what is listed.
-			spread{&c.state}.elsewhere(v)
+			spread{&c.state}.handoff(v, nil).elsewhere()
 			for _, x := range given {
-				spread{&c.state}.escape(x, v, map[*graph.Value]bool{})
+				spread{&c.state}.handoff(v, nil).escape(x)
 			}
 		}
 		c.leaves(v, fn.node, s, s.hides)
