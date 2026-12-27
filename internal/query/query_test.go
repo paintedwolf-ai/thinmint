@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -537,7 +538,7 @@ rules:
 	}
 }
 
-func TestRuleSurfaceSupport(t *testing.T) {
+func TestRuleSurfaceExclusions(t *testing.T) {
 	reg := Registry{
 		Fields: map[string]map[string]string{
 			"Program": {"blocks": "[]Block", "patches": "[]Patch"},
@@ -610,21 +611,25 @@ predicates:
 		"kind:handler":  {"go": "no handler syntax"},
 		"field:patches": {"go": "no patch operation", "js": "no patch operation"},
 	}
-	if got, excl := plan.RuleSurfaceSupport("R_ANY", all, factSurfs, factReasons); !slices.Equal(got, []string{"go", "js", "py"}) || len(excl) != 0 {
-		t.Fatalf("R_ANY = (%v, %v), want ([go js py], empty)", got, excl)
+	check := func(id string, got, want map[string]string) {
+		t.Helper()
+		if !maps.Equal(got, want) {
+			t.Errorf("%s exclusions = %v, want %v", id, got, want)
+		}
 	}
-	if got, excl := plan.RuleSurfaceSupport("R_ALL", all, factSurfs, factReasons); !slices.Equal(got, []string{"py"}) || excl["go"] != "no beta on go" || excl["js"] != "no alpha on js" {
-		t.Fatalf("R_ALL = (%v, %v), want ([py], {go:no beta on go, js:no alpha on js})", got, excl)
+	for id, want := range map[string]map[string]string{
+		"R_ANY":   nil,
+		"R_ALL":   {"go": "no beta on go", "js": "no alpha on js"},
+		"R_NOT":   nil,
+		"R_PRED":  {"go": "no handler syntax"},
+		"R_FIELD": {"go": "no patch operation", "js": "no patch operation"},
+	} {
+		check(id, plan.RuleSurfaceExclusions(id, all, factSurfs, factReasons), want)
 	}
-	if got, excl := plan.RuleSurfaceSupport("R_NOT", all, factSurfs, factReasons); !slices.Equal(got, []string{"go", "js", "py"}) || len(excl) != 0 {
-		t.Fatalf("R_NOT = (%v, %v), want ([go js py], empty)", got, excl)
+	if got := plan.RuleSurfaceExclusions("absent", all, factSurfs, factReasons); got != nil {
+		t.Errorf("unknown rule returned exclusions %v", got)
 	}
-	if got, excl := plan.RuleSurfaceSupport("R_PRED", all, factSurfs, factReasons); !slices.Equal(got, []string{"js", "py"}) || excl["go"] != "no handler syntax" {
-		t.Fatalf("R_PRED = (%v, %v), want ([js py], {go:no handler syntax})", got, excl)
-	}
-	if got, excl := plan.RuleSurfaceSupport("R_FIELD", all, factSurfs, factReasons); !slices.Equal(got, []string{"py"}) || excl["go"] != "no patch operation" || excl["js"] != "no patch operation" {
-		t.Fatalf("R_FIELD = (%v, %v), want ([py], {go:no patch operation, js:no patch operation})", got, excl)
-	}
+	check("no surfaces", plan.RuleSurfaceExclusions("R_ALL", nil, factSurfs, factReasons), nil)
 
 	// Reject any unsupported rule keyword (no public escape hatch).
 	rejected := Source{
@@ -731,14 +736,12 @@ rules:
 	}
 	pairSurfs := map[string][]string{"alpha+beta": {"py"}}
 	pairReasons := map[string]map[string]string{"alpha+beta": {"go": "no alpha+beta", "js": "no alpha+beta"}}
-	if got, excl := pairPlan.RuleSurfaceSupport("R_PAIR_SHARED_NESTED", all, pairSurfs, pairReasons); !slices.Equal(got, []string{"py"}) || excl["go"] != "no alpha+beta" {
-		t.Fatalf("R_PAIR_SHARED_NESTED = (%v, %v), want ([py], {go:no alpha+beta})", got, excl)
-	}
-	if got, excl := pairPlan.RuleSurfaceSupport("R_PAIR_SIBLING_SAME_NAME", all, pairSurfs, pairReasons); !slices.Equal(got, []string{"go", "js", "py"}) || len(excl) != 0 {
-		t.Fatalf("R_PAIR_SIBLING_SAME_NAME = (%v, %v), want ([go js py], empty)", got, excl)
-	}
-	if got, excl := pairPlan.RuleSurfaceSupport("R_PAIR_SIBLING_RENAMED", all, pairSurfs, pairReasons); !slices.Equal(got, []string{"go", "js", "py"}) || len(excl) != 0 {
-		t.Fatalf("R_PAIR_SIBLING_RENAMED = (%v, %v), want ([go js py], empty)", got, excl)
+	for id, want := range map[string]map[string]string{
+		"R_PAIR_SHARED_NESTED":     {"go": "no alpha+beta", "js": "no alpha+beta"},
+		"R_PAIR_SIBLING_SAME_NAME": nil,
+		"R_PAIR_SIBLING_RENAMED":   nil,
+	} {
+		check(id, pairPlan.RuleSurfaceExclusions(id, all, pairSurfs, pairReasons), want)
 	}
 
 	// Memoization: a diamond predicate chain computes each shared predicate once.
@@ -753,9 +756,7 @@ rules:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, excl := dPlan.RuleSurfaceSupport("R_DIAMOND", all, factSurfs, factReasons); !slices.Equal(got, []string{"go", "py"}) || excl["js"] != "no alpha on js" {
-		t.Fatalf("R_DIAMOND = (%v, %v), want ([go py], {js:no alpha on js})", got, excl)
-	}
+	check("R_DIAMOND", dPlan.RuleSurfaceExclusions("R_DIAMOND", all, factSurfs, factReasons), map[string]string{"js": "no alpha on js"})
 }
 
 func TestGroupedCount(t *testing.T) {

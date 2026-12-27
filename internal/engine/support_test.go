@@ -11,6 +11,16 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
+func checkEligibility(t *testing.T, where string, surfaces, want []string, excluded map[string]string) {
+	t.Helper()
+	for _, surface := range surfaces {
+		reason, missing := excluded[surface]
+		if missing == slices.Contains(want, surface) || missing && reason == "" {
+			t.Errorf("%s: want support on %v, got exclusions %v", where, want, excluded)
+		}
+	}
+}
+
 func TestDerivedSurfaceSupportAndExampleValidation(t *testing.T) {
 	const rule = `schema: thinmint.rules/v1
 rules:
@@ -155,9 +165,9 @@ rules:
 		if err != nil {
 			t.Fatal(err)
 		}
-		sup, excl := plan.RuleSurfaceSupport("R905", []string{"go", "py"}, factSurfaces, factReasons)
-		if !slices.Contains(sup, "go") || excl["go"] != "" {
-			t.Fatalf("exit_caught must not exclude go: supported=%v excluded=%v", sup, excl)
+		excl := plan.RuleSurfaceExclusions("R905", []string{"go", "py"}, factSurfaces, factReasons)
+		if _, missing := excl["go"]; missing {
+			t.Fatalf("exit_caught must not exclude go: excluded=%v", excl)
 		}
 	})
 }
@@ -227,10 +237,8 @@ rules:
 			t.Fatal(err)
 		}
 		facts, reasons := factEligibility(surfaces, set)
-		got, why := plan.RuleSurfaceSupport("R907", surfaces, facts, reasons)
-		if !slices.Equal(got, tc.want) {
-			t.Errorf("%s: supported %v, excluded %v", tc.where, got, why)
-		}
+		excluded := plan.RuleSurfaceExclusions("R907", surfaces, facts, reasons)
+		checkEligibility(t, tc.where, surfaces, tc.want, excluded)
 		if tc.where == all {
 			rep, err := TestRuleExamples(plan, Options{Frameworks: set, RequireExamples: true})
 			if err != nil {
@@ -303,9 +311,9 @@ rules:
 		t.Helper()
 		surfaces := []string{"rs"}
 		facts, reasons := factEligibility(surfaces, set)
-		got, why := plan.RuleSurfaceSupport("Intercept", surfaces, facts, reasons)
-		if slices.Contains(got, "rs") != want || (why["rs"] == "") != want {
-			t.Errorf("want eligible %t: supported %v, excluded %v", want, got, why)
+		why := plan.RuleSurfaceExclusions("Intercept", surfaces, facts, reasons)
+		if _, missing := why["rs"]; missing == want || missing && why["rs"] == "" {
+			t.Errorf("want eligible %t: excluded %v", want, why)
 		}
 	}
 	check(frameworks.Builtin(), false)

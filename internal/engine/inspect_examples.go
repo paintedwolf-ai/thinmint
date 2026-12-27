@@ -39,7 +39,8 @@ type RuleExampleCoverage struct {
 	// Supported surfaces have a match and a control that hold, and no example
 	// there has a wrong outcome.
 	Supported []string `json:"supported"`
-	Missing   []string `json:"missing,omitempty"` // neither shown to work nor explained
+	Missing   []string `json:"missing,omitempty"`
+	excluded  map[string]string
 }
 
 // ExampleTestReport summarizes running inline rule examples in memory.
@@ -92,6 +93,9 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			Examples:  len(rule.Examples),
 			Supported: []string{},
 		}
+		if exclusions := p.RuleSurfaceExclusions(rule.ID, measured, factSurfaces, factReasons); len(exclusions) > 0 {
+			cov.excluded = exclusions
+		}
 		if o.RequireExamples && len(rule.Examples) == 0 {
 			rep.Total++
 			rep.Failures = append(rep.Failures, ExampleFailure{
@@ -108,7 +112,6 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 		surfControl := map[string]bool{}
 		shown := map[string]bool{} // the surface has an example
 		wrong := map[string]bool{} // an example there failed
-		_, unsupported := p.RuleSurfaceSupport(rule.ID, measured, factSurfaces, factReasons)
 		for _, ex := range rule.Examples {
 			switch ex.Expect {
 			case "match":
@@ -276,7 +279,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 			} else if dummyReport.Run.Unknown > 0 {
 				got = "unknown"
 			}
-			if why := unsupported[ex.Surface]; why != "" && ex.Expect == "match" {
+			if why := cov.excluded[ex.Surface]; why != "" && ex.Expect == "match" {
 				detail := why
 				if got == "unknown" && len(waits) > 0 {
 					detail = why + " (observed unknown: " + strings.Join(waits, ", ") + ")"
@@ -393,7 +396,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 		// A bundled rule answers for every surface, a rule of a user for those
 		// that its examples name.
 		for _, surface := range cov.Missing {
-			if unsupported[surface] != "" && !wrong[surface] {
+			if cov.excluded[surface] != "" && !wrong[surface] {
 				continue
 			}
 			if o.RequireSurfaces || o.RequireExamples && cov.HasMatch && cov.HasControl && shown[surface] {

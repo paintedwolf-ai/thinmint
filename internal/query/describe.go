@@ -122,15 +122,14 @@ func (p *Plan) Describe(kind, name string) (string, error) {
 	return buf.String(), nil
 }
 
-// RuleSurfaceSupport computes the sorted supported surfaces and the
-// prerequisite-path exclusion reasons for every unsupported surface of rule id.
+// RuleSurfaceExclusions gives the reason each surface cannot support the rule.
 // Negations and universal quantifiers impose no restriction and never supply
 // exclusion reasons; disjunctions exclude a surface only when every branch
 // excludes it.
-func (p *Plan) RuleSurfaceSupport(id string, allSurfaces []string, factSurfaces map[string][]string, factReasons map[string]map[string]string) ([]string, map[string]string) {
+func (p *Plan) RuleSurfaceExclusions(id string, allSurfaces []string, factSurfaces map[string][]string, factReasons map[string]map[string]string) map[string]string {
 	root := p.rules[id]
 	if root == nil {
-		return nil, nil
+		return nil
 	}
 	exclFor := func(key string) map[string]string {
 		surfs, ok := factSurfaces[key]
@@ -167,6 +166,8 @@ func (p *Plan) RuleSurfaceSupport(id string, allSurfaces []string, factSurfaces 
 			pairs = append(pairs, [3]string{k, left, right})
 		}
 	}
+	// The first exclusion wins when multiple pairs rule out the same surface.
+	slices.SortFunc(pairs, func(a, b [3]string) int { return strings.Compare(a[0], b[0]) })
 	var collectFactSubjects func(*expression, map[string]bool, map[string]map[string]bool)
 	collectFactSubjects = func(e *expression, shadowed map[string]bool, seen map[string]map[string]bool) {
 		if e == nil {
@@ -310,15 +311,7 @@ func (p *Plan) RuleSurfaceSupport(id string, allSurfaces []string, factSurfaces 
 			return out
 		}
 	}
-	excluded := eval(root)
-	var supported []string
-	for _, s := range allSurfaces {
-		if _, isExcl := excluded[s]; !isExcl {
-			supported = append(supported, s)
-		}
-	}
-	slices.Sort(supported)
-	return supported, excluded
+	return eval(root)
 }
 
 // Words returns the words from closed lists that the rules and predicates ask

@@ -253,16 +253,10 @@ func MeasureSupport(p *query.Plan, set *frameworks.Set) (*Support, error) {
 	for _, r := range p.Rules {
 		titles[r.ID] = r.Title
 	}
-	var measured []string
-	for _, l := range out.Languages {
-		measured = append(measured, l.Name)
-	}
-	factSurfaces, factReasons := factEligibility(measured, set)
 	for _, c := range rep.Coverage {
 		r := RuleSupport{ID: c.RuleID, Title: titles[c.RuleID], Reasons: map[string]string{}}
-		_, unsupported := p.RuleSurfaceSupport(c.RuleID, measured, factSurfaces, factReasons)
 		for _, surface := range c.Missing {
-			if why := unsupported[surface]; why != "" {
+			if why := c.excluded[surface]; why != "" {
 				r.Reasons[surface] = why
 			} else {
 				r.Reasons[surface] = "its examples do not show it"
