@@ -143,7 +143,9 @@ func (s setting) on(of Identity) setting {
 // the name states no module.
 func (q *naming) mentions(name string) []syntax.Node {
 	var out []syntax.Node
-	for _, n := range q.words().all[name[strings.LastIndex(name, ".")+1:]] {
+	index := q.words()
+	for _, o := range index.all[name[strings.LastIndex(name, ".")+1:]] {
+		n := index.node(o)
 		up := n.Parent()
 		member := up.Kind() == syntax.Member && up.One(syntax.PartName) == n
 		if member {
