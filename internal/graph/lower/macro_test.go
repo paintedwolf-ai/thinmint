@@ -39,10 +39,28 @@ func TestMacroExpansionControlsEvaluation(t *testing.T) {
 }
 
 func TestExpansionMayWriteOrDiscardTokens(t *testing.T) {
-	for _, body := range []string{"set!(value)", "wrap!({value = 1;})", "exchange!()"} {
-		g := branchTest(t, "rs", "tests/case.rs", "#[test]\nfn sample(){\nlet mut value = 0;\n"+body+";\nassert_eq!(value, 1);\n}")
-		if len(g.Checks) != 1 || len(g.Checks[0].Operands) == 0 || !g.Checks[0].Operands[0].Unknown {
-			t.Errorf("%s: expected an uncertain input after expansion, checks %v", body, g.Checks)
+	const use = "macro_rules! run { ($e:expr) => {{ $e; }} } "
+	const skip = "macro_rules! ignore { ($e:expr) => {{}} } "
+	for _, tc := range []struct {
+		body string
+		want string
+	}{
+		{"set!(value)", ""},
+		{"wrap!({value = 1;})", ""},
+		{"exchange!()", ""},
+		{use + "run!(value = 1)", ""},
+		{skip + "ignore!(value = 1)", ""},
+		{use + "run!(1)", "0"},
+		{skip + "ignore!(1)", "0"},
+		{"value = 1", "1"},
+	} {
+		g := branchTest(t, "rs", "tests/case.rs", "#[test]\nfn sample(){\nlet mut value = 0;\n"+tc.body+";\nassert_eq!(value, 1);\n}")
+		if len(g.Checks) != 1 || len(g.Checks[0].Operands) == 0 {
+			t.Fatalf("%s: missing tested value, checks %v", tc.body, g.Checks)
+		}
+		input := g.Checks[0].Operands[0]
+		if input.Unknown != (tc.want == "") || !input.Unknown && input.Raw != tc.want {
+			t.Errorf("%s: input %q, unknown %t, want %q", tc.body, input.Raw, input.Unknown, tc.want)
 		}
 	}
 }

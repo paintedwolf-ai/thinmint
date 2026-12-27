@@ -211,8 +211,11 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override
 - **Calls have one form.** A receiver is the `object` of a `member` callee. A
   macro is a call with `form: macro`. Its name is looked up in the macro
   namespace. Its arguments are tokens. A known row gives them meaning, or
-  a single resolved body can be followed with literal arguments. Otherwise
-  expansion may discard the tokens, capture variables or leave the caller.
+  a single resolved body can be followed with plain positional literals.
+  A label such as `x = 1` can stand for an assignment. With labeled or
+  nonliteral inputs, even a resolved wrapper can discard or repeat an
+  expression, capture variables or leave the caller. A check in its body
+  may be visible without a proven execution at the call site.
   A JSX element is a call with `form: element`: it builds a
   value from its arguments and does not enter the component.
 - **A word of the language that acts as a call** is a `call` to a name with
