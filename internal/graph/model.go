@@ -803,12 +803,6 @@ func (t *Test) Supports(v *Value) bool {
 	return !reached && !uncertain
 }
 
-// IsTestingHandle reports whether v is a resolved framework testing handle
-// (such as *testing.T or *testing.TB in Go).
-func (v *Value) IsTestingHandle() bool {
-	return v != nil && v.TestingHandle
-}
-
 // ChecksClosed reports whether no unknown can hold a check on a value under
 // test. Unknown calls may still receive the testing handle and literals.
 func (t *Test) ChecksClosed() bool {

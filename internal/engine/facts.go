@@ -499,6 +499,9 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				want = graph.DeclarationExtent
 			}
 			return truth(v.Extent == want)
+		case "unknown_hides_check":
+			_, hidden := v.HiddenCheck()
+			return truth(hidden)
 		case "unknown_reaches":
 			return a.unknownReaches(v, other.(*graph.Value))
 		}
@@ -578,9 +581,6 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	}
 	if name == "production_value" {
 		return ofProduction(v, map[*graph.Value]bool{})
-	}
-	if name == "testing_handle" {
-		return truth(v.IsTestingHandle())
 	}
 	if v.Unknown {
 		return query.Unknown

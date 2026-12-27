@@ -112,12 +112,12 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `single_operand(Check)` — Check has exactly one modeled operand. (unknown when: the operand list is incomplete) [shown on: go, py]
 - `size(Value)` — Value is the length or size projection of a collection or string. (unknown when: size projection receiver or standard binding cannot be established) [shown on: go, py]
 - `skipped(Test)` — The runner skips the test or every modeled path skips it. (unknown when: a skip is conditional or path analysis cannot settle it) [shown on: go, js, py, rs, ts, tsx]
-- `testing_handle(Value)` — Value is a resolved framework testing handle parameter (such as *testing.T). (unknown when: never)
 - `text(Value)` — Value has statically established text/string type. (unknown when: the value's type is not established) [shown on: go, js, py, rs, ts, tsx]
 - `total(Operation)` — Operation is summarized as returning normally without throwing. (unknown when: callee body or summary is unresolved) [shown on: go, js, py, rs, ts, tsx]
 - `true_literal(Value)` — Value is the boolean literal true. (unknown when: the value is marked unknown) [shown on: py]
 - `truthy_object(Value)` — The value is an object, function or asynchronous handle whose construction guarantees truth independently of production results. Literal truth is separate. (unknown when: value is unknown)
 - `unknown_extent(Unknown, UnknownExtent)` — Unknown entity affects the named scope extent (call, variable, construct, declaration). (unknown when: never) [shown on: go, js, py, rs, ts, tsx]
+- `unknown_hides_check(Unknown)` — An unresolved call or binding can hide a check through a callback or a value it reaches. (unknown when: never) [shown on: go, js, py, rs, ts, tsx]
 - `unknown_reaches(Unknown, Value)` — Unknown entity reaches the given value directly or through value flow. (unknown when: unknown has construct or declaration extent, or target value flow is incomplete)
 
 ## Witnesses and allowed subjects
