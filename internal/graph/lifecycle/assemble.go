@@ -160,15 +160,31 @@ func (e *engine) expects(roles []role) []checks.Step {
 		}
 		step.Row = anyFailure
 		if r.row.By == "annotation" && r.at.Kind() == syntax.Call {
-			for _, a := range r.at.All(syntax.PartArguments) {
-				if v := argumentValue(a); v.Kind() != syntax.Literal || v.Literal().Form != "bool" {
-					step.Gaps = append(step.Gaps, checks.Gap{At: v, Reason: "what an argument says of the expected failure is not known"})
-				}
-			}
+			annotationArguments(&step, r.row.MessageArgument)
 		}
 		out = append(out, step)
 	}
 	return out
+}
+
+// A named message constrains what the runner accepts. Boolean options on
+// other annotations have already been interpreted by the lifecycle row.
+func annotationArguments(step *checks.Step, message string) {
+	args := step.At.All(syntax.PartArguments)
+	for _, a := range args {
+		v := argumentValue(a)
+		if v.Kind() == syntax.Literal {
+			lit := v.Literal()
+			if message == "" && lit.Form == "bool" {
+				continue
+			}
+			if message != "" && len(args) == 1 && a.Label() == message && lit.Complete && lit.Form == "text" && lit.Value != "" {
+				step.Operands = []checks.Operand{{Role: frameworks.AsExpected, Node: v}}
+				return
+			}
+		}
+		step.Gaps = append(step.Gaps, checks.Gap{At: v, Reason: "what an argument says of the expected failure is not known"})
+	}
 }
 
 // operand reads the first of the places of an operand that holds something.

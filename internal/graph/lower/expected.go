@@ -44,11 +44,14 @@ func alternatives(n syntax.Node) []syntax.Node {
 // region after operand setup succeeds.
 func (r *reading) activateExpected(s checks.Step, operands []*graph.Value) *graph.Check {
 	c := r.newCheck(s.At, string(frameworks.Throws), operands...)
-	if len(s.Unknown) > 0 || len(s.Gaps) > 0 {
-		c.Kind = "condition"
-	}
 	c.Fatal = failing(s.Row)
 	r.breadth(c, r.failures(s), constrainsFailure(s) || slices.Contains(s.Unknown, "operands"))
+	if len(s.Unknown) > 0 {
+		c.Kind = "condition"
+	} else if len(s.Gaps) > 0 {
+		// The row establishes an expectation but not which failures it accepts.
+		c.Variant = "unknown_failure"
+	}
 	r.record(c)
 	return c
 }
@@ -139,6 +142,9 @@ func asked(s checks.Step) []checks.Operand {
 // What cannot be compared is left to the check, as the result of any other check
 // is. It is unknown only where the source states both sides.
 func (r *reading) fits(s checks.Step, l leaving, extent *graph.Region) verdict {
+	if len(s.Gaps) > 0 {
+		return perhaps
+	}
 	more, f := asked(s), l.failure
 	if len(more) == 0 || !r.constant(f.value) {
 		return yes

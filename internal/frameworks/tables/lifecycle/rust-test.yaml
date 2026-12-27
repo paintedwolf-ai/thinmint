@@ -4,7 +4,7 @@ bind:
 - {ambient: true, space: macro}
 names:
   ignore: {by: annotation, modifies: [skip]}
-  should_panic: {by: annotation, modifies: [must_fail]}
+  should_panic: {by: annotation, modifies: [must_fail], message_argument: expected}
   inline: {by: annotation, registers: none}
   must_use: {by: annotation, registers: none}
   track_caller: {by: annotation, registers: none}

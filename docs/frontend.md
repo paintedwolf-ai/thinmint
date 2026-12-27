@@ -1708,7 +1708,10 @@ test that `may_check`.
 
 A link, an argument or an annotation can modify a registration: `skip`, `focus`,
 `lenient`, `rows`, `tag`, or `must_fail`, which makes the whole body the subject
-of an expected failure. A skip or a lenient mark with a condition keeps the condition as a
+of an expected failure. On a `must_fail` annotation, `message_argument` names
+the optional text argument that restricts the failure message. Only one named,
+nonempty literal demonstrates that restriction. Other supplied arguments leave
+the breadth unknown. A skip or a lenient mark with a condition keeps the condition as a
 value. It is unconditional only if that value is a known constant.
 
 ### Hooks
