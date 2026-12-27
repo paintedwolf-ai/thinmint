@@ -204,7 +204,7 @@ Operators have one spelling in the tree: `eq`, `ne`, `same`, `not_same`,
 `address`, `dereference`, `send`, `receive`, `propagate`. What `eq` compares is a language rule.
 
 Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override`,
-`open`, `private`, `public`, `lazy`, `const`.
+`private`, `public`, `const`.
 
 ### What the constructs mean
 
