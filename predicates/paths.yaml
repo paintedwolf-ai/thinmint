@@ -76,7 +76,7 @@ predicates:
             as: check
             where:
               all:
-                - fact: [check_operator, check, equal]
+                - call: [check.equal_or_same_value, check]
                 - fact: [same, check.subject, route.compared]
                 - fact: [literal, check.expected]
                 - not:

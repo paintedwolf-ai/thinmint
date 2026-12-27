@@ -19,6 +19,8 @@ const (
 	FactClassReplay    = "replay"
 )
 
+func quantifierKinds() []string { return []string{"all", "any"} }
+
 func Registry() query.Registry {
 	r := query.Registry{
 		Choices: map[string][]string{
@@ -29,7 +31,7 @@ func Registry() query.Registry {
 			"UnknownExtent":    {"call", "variable", "construct", "declaration"},
 			"OperatorKind":     {"equal", "not_equal", "identity", "present", "variant", "prefix", "suffix", "gt", "ge", "lt", "le", "truthy", "falsy", "contains", "excludes", "pattern", "interaction", "throws", "constant", "inert"},
 			"CheckVariant":     {"always_true", "negated", "same_value"},
-			"QuantifierKind":   {"all", "any"},
+			"QuantifierKind":   quantifierKinds(),
 		},
 		Fields: map[string]map[string]string{
 			"Test":                  {"constraints": "[]ConstraintObservation", "arguments": "[]Value", "results": "[]Value", "subjects": "[]Value", "checks": "[]Check", "paths": "[]Path", "regions": "[]Region", "exits": "[]Exit", "unknowns": "[]Unknown", "loops": "[]Loop", "operations": "[]Operation", "caught_checks": "[]Check", "checked_operations": "[]Operation", "values": "[]Value"},
