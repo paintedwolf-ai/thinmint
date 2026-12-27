@@ -1,7 +1,6 @@
 surface: ts
 display: TypeScript
 extensions: [.ts, .mts, .cts]
-unresolved: answers for TypeScript are not reviewed
 rules:
   scope.locals: block
   scope.assignment: assigns
