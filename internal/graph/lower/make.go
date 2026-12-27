@@ -9,11 +9,12 @@ import (
 
 // maker makes the values of one test.
 type maker struct {
-	test   *graph.Test
-	about  map[*graph.Value]about
-	cost   graph.Cost
-	calls  int // how many functions the code is in
-	budget int // the work after which nothing more is read
+	test       *graph.Test
+	rejections []*graph.Unknown
+	about      map[*graph.Value]about
+	cost       graph.Cost
+	calls      int // how many functions the code is in
+	budget     int // the work after which nothing more is read
 }
 
 // entered runs a function that the test calls, and notes what that took.
