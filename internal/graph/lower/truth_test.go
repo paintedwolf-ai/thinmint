@@ -33,11 +33,14 @@ func TestConditionConversions(t *testing.T) {
 
 func TestBooleanOnlyBranch(t *testing.T) {
 	for _, tc := range []struct {
-		value string
-		line  int
+		value      string
+		pass, fail bool
 	}{
-		{"true", 2}, {"false", 3}, {"1 == 1", 2}, {"1 > 2", 3},
-		{"1", 0}, {"0", 0}, {`"text"`, 0},
+		{"true", true, false}, {"false", false, true},
+		{"!false", true, false}, {"!true", false, true},
+		{"1 == 1", true, false}, {"1 > 2", false, true},
+		{"1", true, true}, {"0", true, true}, {`"text"`, true, true},
+		{"!0", true, true}, {`!"text"`, true, true},
 	} {
 		g := branchTest(t, "rs", "src/lib.rs", `#[test] fn sample(){ if `+tc.value+` {
 assert!(true); } else {
@@ -48,7 +51,7 @@ assert!(false); } }`)
 				seen[check.Line] = true
 			}
 		}
-		if seen[2] != (tc.line != 3) || seen[3] != (tc.line != 2) {
+		if seen[2] != tc.pass || seen[3] != tc.fail {
 			t.Errorf("%s: reachable lines %v", tc.value, seen)
 		}
 	}
