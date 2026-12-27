@@ -110,3 +110,47 @@ func TestRetry(t *testing.T) {
 		})
 	}
 }
+
+func TestOpenCallbackCapture(t *testing.T) {
+	tests := lowerSource(t, map[string]string{
+		"retry_test.go": `package p
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+func TestRetry(t *testing.T) {
+	first := true
+	build := func() func(*assert.CollectT) {
+		assert.True(t, first)
+		return func(c *assert.CollectT) {
+			if first {
+				first = false
+				assert.False(t, first)
+				assert.New(c).FailNow("not ready")
+			}
+		}
+	}
+	assert.EventuallyWithT(t, build(), 1000000000, 10000000)
+	assert.Equal(t, false, first)
+}`,
+	})
+	if len(tests) != 1 {
+		t.Fatalf("got %d tests", len(tests))
+	}
+	test := tests[0]
+	if len(test.Checks) != 4 {
+		t.Fatalf("want one factory, nested, wrapper and final check, got %d", len(test.Checks))
+	}
+	factory, nested, wrapper, final := test.Checks[0], test.Checks[1], test.Checks[2], test.Checks[3]
+	if on, known := test.OnModeledPath(factory); !on || !known {
+		t.Error("the callback expression must run")
+	}
+	if !onPath(test, nested) || !slices.ContainsFunc(test.Unknowns, func(u *graph.Unknown) bool {
+		return u.Site == wrapper.Span && u.MayExit && u.MayCheck
+	}) {
+		t.Error("missing nested check or wrapper uncertainty")
+	}
+	if len(final.Operands) != 2 || !final.Operands[0].Unknown {
+		t.Error("the callback may have written the captured value")
+	}
+}
