@@ -68,16 +68,27 @@ func alignedInputs(x, y *graph.Operation) bool {
 	return !a.Uncertain && !b.Uncertain && slices.Equal(a.Labels, b.Labels)
 }
 
-// A default number and a distinct integer category can have the same
-// normalized spelling. Unmarked values prove neither.
+// A normalized spelling need not identify a numeric category. In
+// particular, resolving a constant can lose the type of its binding.
+func numberCategory(v *graph.Value) string {
+	if v.DefaultNumber {
+		return "default-number"
+	}
+	if v.IntegerLiteral {
+		return "integer"
+	}
+	return ""
+}
+
 func sameNumberCategory(a, b *graph.Value) query.Truth {
-	if a.DefaultNumber == b.DefaultNumber {
+	if a.Kind != "number" || b.Kind != "number" {
 		return query.True
 	}
-	if a.IntegerLiteral || b.IntegerLiteral {
-		return query.False
+	left, right := numberCategory(a), numberCategory(b)
+	if left == "" || right == "" {
+		return query.Unknown
 	}
-	return query.Unknown
+	return truth(left == right)
 }
 
 func sameLiteral(x, y *graph.Value) query.Truth {
