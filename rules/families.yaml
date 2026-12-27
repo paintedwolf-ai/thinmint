@@ -371,12 +371,53 @@ rules:
             expect(pick(inp)).toBe(want);
           }
         });
-  - name: rs_match
+  - name: rs_substring
     surface: rs
     expect: match
-    span: answer.rs:3
+    span: answer.rs:4
     witness_type: "text"
-    witness_value: "red"
+    witness_value: "+-"
+    files:
+      Cargo.toml: |
+        [package]
+        name = "signs"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "answer.rs"
+      answer.rs: |
+        fn sign(x: i32) -> &'static str { if x < 0 { "-" } else { "+" } }
+        #[test]
+        fn signs() {
+            for x in [-1, 1] {
+                assert!("+-".contains(sign(x)));
+            }
+        }
+  - name: rs_substring_constrained
+    surface: rs
+    expect: unknown
+    files:
+      Cargo.toml: |
+        [package]
+        name = "signs"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "answer.rs"
+      answer.rs: |
+        fn sign(x: i32) -> &'static str { if x < 0 { "-" } else { "+" } }
+        #[test]
+        fn signs() {
+            for x in [-1, 1] {
+                let mark = sign(x);
+                assert!("+-".contains(mark));
+                assert_eq!(mark, if x < 0 { "-" } else { "+" });
+            }
+        }
+  # Unresolved calls and an array method without a proven receiver.
+  - name: rs_array_unknown
+    surface: rs
+    expect: unknown
     files:
       answer.rs: |
         #[test]

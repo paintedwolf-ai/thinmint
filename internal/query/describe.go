@@ -176,7 +176,7 @@ func (p *Plan) RuleSurfaceSupport(id string, allSurfaces []string, factSurfaces 
 		case "not", "none", "every", "any":
 			return
 		case "fact":
-			if len(e.args) == 0 || e.args[0] == nil || e.args[0].op != "ref" || len(e.args[0].fields) != 0 {
+			if len(e.args) == 0 || e.args[0] == nil || e.args[0].op != "ref" || len(e.args[0].fields) > 1 {
 				return
 			}
 			subj := e.args[0].name
@@ -188,6 +188,12 @@ func (p *Plan) RuleSurfaceSupport(id string, allSurfaces []string, factSurfaces 
 					seen[k] = map[string]bool{}
 				}
 				seen[k][subj] = true
+			}
+			// Distinguish a fact on this binding's subject from the same fact
+			// on its expected value or a different binding.
+			if fields := e.args[0].fields; len(fields) == 1 {
+				add(e.name + "." + fields[0])
+				return
 			}
 			add(e.name)
 			if len(e.args) >= 2 && e.args[1] != nil && e.args[1].op == "substitute" {

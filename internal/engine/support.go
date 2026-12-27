@@ -82,7 +82,36 @@ func factEligibility(surfaces []string, set *frameworks.Set) (map[string][]strin
 		reason string
 		holds  func(surface string) bool
 	}
+	membership := func(surface string, returned bool) bool {
+		if syntax.HasAttrValue(surface, "ops", string(syntax.OpIn)) || !returned && syntax.HasAttrValue(surface, "ops", string(syntax.OpNotIn)) {
+			return true
+		}
+		for _, s := range language.Surfaces() {
+			if s.Name != surface {
+				continue
+			}
+			if returned && slices.Contains(s.Rules.BindingSuccess, "index") {
+				return true
+			}
+			return hasRow(surface, func(r *frameworks.CheckRow, t *frameworks.Table) bool {
+				if r.Kind != frameworks.Contains && r.Kind != frameworks.Excludes || returned && !r.ReturnsMembership() {
+					return false
+				}
+				// A text-only receiver can compare a substring, but cannot supply
+				// collection membership. Leave untyped and custom receivers open.
+				if len(r.Subject) != 1 || r.Subject[0].From != "receiver" || len(t.Bind) == 0 {
+					return true
+				}
+				return slices.ContainsFunc(t.Bind, func(b frameworks.Binding) bool {
+					return !slices.Equal(s.Rules.ValueTypes[b.Provided], []string{"text"})
+				})
+			})
+		}
+		return false
+	}
 	caps := []capability{
+		{keys: []string{"iterated_membership"}, reason: "no modeled membership lookup returning a result for the iterated collection", holds: func(s string) bool { return membership(s, true) }},
+		{keys: []string{"check_operator:contains+collection.subject"}, reason: "no modeled membership check on a collection", holds: func(s string) bool { return membership(s, false) }},
 		{
 			keys:   []string{"region_kind:handler"},
 			reason: "no modeled exception handler syntax",
@@ -96,6 +125,28 @@ func factEligibility(surfaces []string, set *frameworks.Set) (map[string][]strin
 			holds: func(s string) bool {
 				return hasRow(s, func(r *frameworks.CheckRow, t *frameworks.Table) bool {
 					return (r.Effect == "check" || r.Effect == "verify") && (r.Throws != "" || t.Throws != "" || r.Failure == "throw")
+				})
+			},
+		},
+		{
+			keys:   []string{"exit_kind:throw+exit_caught_outside_expectation"},
+			reason: "no modeled interception of a throw outside an expected failure",
+			holds: func(s string) bool {
+				if syntax.HasKind(s, syntax.Try) || syntax.HasKind(s, syntax.Resource) || syntax.HasKind(s, syntax.Defer) {
+					return true
+				}
+				// Only a step can negate a later matcher, and only through a chain.
+				// Eligibility allows potential links. Examples must prove an actual chain.
+				var linked, negates bool
+				return hasRow(s, func(r *frameworks.CheckRow, t *frameworks.Table) bool {
+					if r.Effect == "protects" || r.Use == "must_fail" && r.Negates != "" {
+						return true
+					}
+					if r.Use == "must_fail" {
+						linked = linked || slices.ContainsFunc(t.Bind, func(b frameworks.Binding) bool { return b.Chain != "" })
+					}
+					negates = negates || r.Effect == "step" && r.Negates != ""
+					return linked && negates
 				})
 			},
 		},
