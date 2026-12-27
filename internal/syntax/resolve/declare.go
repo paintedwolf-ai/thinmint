@@ -40,13 +40,15 @@ func (w walker) binding(n syntax.Node, at place) {
 		if len(values) == len(targets) && n.Attr(syntax.AttrOp) == "" {
 			d.value = values[i]
 		} else if len(values) == 1 && len(targets) > 1 {
-			d.whole, d.nth = values[0], i+1
+			d.via = &projection{whole: values[0], nth: i + 1}
 		}
 		if n.Has(syntax.IsConstant) {
 			d.kind = constant
 		}
 		if n.Parent().Kind() == syntax.Resource && w.rules.MemberEnter != "" && len(values) == 1 {
-			d.entered, d.value, d.whole = values[0], syntax.Node{}, syntax.Node{}
+			d.value = syntax.Node{}
+			p := d.project()
+			p.entered, p.whole = values[0], syntax.Node{}
 		}
 		if declares {
 			d.home = w.home(scope, at)
@@ -55,6 +57,17 @@ func (w walker) binding(n syntax.Node, at place) {
 		}
 		w.assign(t, d, at)
 	}
+}
+
+// A copied declaration can share a projection with a sibling. Detach
+// before changing it, including when a pattern binds its own name.
+func (d *decl) project() *projection {
+	var p projection
+	if d.via != nil {
+		p = *d.via
+	}
+	d.via = &p
+	return &p
 }
 
 // targets declares each name that a target or pattern binds, with what d says
@@ -78,17 +91,19 @@ func (w walker) each(n syntax.Node, d *decl, found func(*decl)) {
 		}
 		found(&own)
 	}
+	if n.Kind() == syntax.Name {
+		give(n.Name())
+		return
+	}
 	part := *d
 	if part.value.Valid() {
-		part.whole = part.value
+		part.project().whole = part.value
 	}
 	part.value, part.typ = syntax.Node{}, syntax.Node{}
 	if part.kind == parameter {
 		part.node = syntax.Node{}
 	}
 	switch n.Kind() {
-	case syntax.Name:
-		give(n.Name())
 	case syntax.Pattern:
 		if name := n.Name(); name != "" {
 			own := part
@@ -97,8 +112,8 @@ func (w walker) each(n syntax.Node, d *decl, found func(*decl)) {
 			d = &own
 			give(name)
 		}
-		if n.Attr(syntax.AttrForm) != "record" {
-			part.whole = syntax.Node{}
+		if n.Attr(syntax.AttrForm) != "record" && part.via != nil {
+			part.project().whole = syntax.Node{}
 		}
 		given := oneByOne(n, d.value)
 		for i, c := range n.All(syntax.PartParts) {
@@ -114,9 +129,10 @@ func (w walker) each(n syntax.Node, d *decl, found func(*decl)) {
 			key = name
 		}
 		if key.Valid() && n.Attr(syntax.AttrSpread) == "" {
-			part.keys = append(slices.Clone(part.keys), textOf(key))
-		} else {
-			part.whole = syntax.Node{}
+			p := part.project()
+			p.keys = append(slices.Clone(p.keys), textOf(key))
+		} else if part.via != nil {
+			part.project().whole = syntax.Node{}
 		}
 		w.each(n.One(syntax.PartValue), &part, found)
 	case syntax.Parameter:
@@ -234,7 +250,7 @@ func (w walker) entries(n syntax.Node, entries []syntax.Node, home syntax.Node) 
 		if name == w.rules.ImportAnchors.Self && name != "" {
 			name = w.lastOf(n.One(syntax.PartPath))
 		}
-		d := &decl{kind: imported, name: name, node: value, said: value, from: n, home: home, entry: e}
+		d := &decl{kind: imported, name: name, node: value, said: value, from: n, home: home}
 		if w.passesOn(n) {
 			if key := e.One(syntax.PartKey); key.Valid() && !n.One(syntax.PartPath).Valid() {
 				d.name = textOf(key) // the name that the file itself has for it
