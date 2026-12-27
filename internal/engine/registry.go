@@ -100,7 +100,7 @@ func Registry() query.Registry {
 	add(FactClassDerivable, "lost_oracle", "Check", "Check")
 	add(FactClassDerivable, "independently_constrains observes_effect", "Check", "Operation")
 
-	// ConstraintObservation & Observation facts.
+	// Constraint observation facts.
 	add(FactClassPrimitive, "establishes", "ConstraintObservation", "ObservationKind")
 	add(FactClassPrimitive, "direct_observation weak_part", "ConstraintObservation")
 
