@@ -12,6 +12,7 @@ pairs:
   rule: runs
   positive:
     expect: [clear]
+    waits: "an extracted suite modifier whose original registration behavior is not established"
   control:
     expect: [match]
   unknown:
