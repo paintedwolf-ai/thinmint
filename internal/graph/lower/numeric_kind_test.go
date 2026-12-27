@@ -69,7 +69,8 @@ func TestScalarIdentityPaths(t *testing.T) {
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		for _, check := range []string{"expect(1.0).toBe(1)", "expect(0x1).toBe(1)", "expect(9007199254740993).toBe(9007199254740992)"} {
 			g := branchTest(t, ext, "value.test."+ext, "test('value', () => { "+check+"; expect(read()).toBe(3) })")
-			if len(g.Checks) != 2 || g.Checks[0].Kind != "equal" || g.Checks[1].Kind != "identity" {
+			if len(g.Checks) != 2 || g.Checks[0].Kind != "identity" || g.Checks[0].Variant != "always_true" ||
+				g.Checks[1].Kind != "identity" || g.Checks[1].Variant != "" {
 				t.Errorf("%s %s: expected literal agreement then a reachable identity check", ext, check)
 			}
 		}
@@ -88,7 +89,7 @@ class Values(unittest.TestCase):
         self.assertIs(1001, 1001)`},
 	} {
 		g := branchTest(t, tc.surface, tc.file, tc.source)
-		if len(g.Checks) != 1 || g.Checks[0].Kind != "identity" {
+		if len(g.Checks) != 1 || g.Checks[0].Kind != "identity" || g.Checks[0].Variant != "" {
 			t.Errorf("%s: identity must not become scalar equality", tc.surface)
 		}
 	}
