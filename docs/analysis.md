@@ -59,8 +59,8 @@ parse losses, resolver answers, evaluation and output.
 | T651 Expected result loses independence | yes | yes | yes | yes | yes | yes |
 | T652 New successful bypass | yes | yes | yes | yes | yes | yes |
 | T654 Lost exact result | yes | yes | yes | no: its examples do not show it | yes | yes |
-| T660 Lookup supplies its own positive cases | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
-| T661 Membership in the iterated collection | yes | yes | yes | no: its examples do not show it | yes | yes |
+| T660 Lookup supplies its own positive cases | yes | no: no modeled membership lookup returning a result for the iterated collection | yes | no: no modeled membership lookup returning a result for the iterated collection | no: no modeled membership lookup returning a result for the iterated collection | no: no modeled membership lookup returning a result for the iterated collection |
+| T661 Membership in the iterated collection | yes | yes | yes | no: no modeled membership check on a collection | yes | yes |
 | T703 Strongest check is presence, type or size | yes | yes | yes | no: its examples do not show it | yes | yes |
 <!-- END GENERATED: thinmint languages --format markdown -->
 
