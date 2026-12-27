@@ -151,8 +151,16 @@ type candidateKey struct {
 	open       bool
 }
 
-func declaration(name string, scope []string, site syntax.Span, fixed bool) candidateKey {
-	return atSite(familyKey(name, scope), site, fixed)
+func (sites registrationSites) declaration(name string, scope []string, site syntax.Span, source func() [32]byte) candidateKey {
+	family := familyKey(name, scope)
+	if distinct, ok := sites.switched[family]; ok {
+		if !distinct {
+			return candidateKey{open: true, name: family}
+		}
+		h := source()
+		return candidateKey{name: digest(family, string(h[:]))}
+	}
+	return atSite(family, site, sites.fixed)
 }
 
 func atSite(name string, site syntax.Span, fixed bool) candidateKey {
@@ -169,8 +177,8 @@ func byBody(name string, hash [32]byte, site syntax.Span, fixed bool) candidateK
 	return atSite(digest(name, string(hash[:])), site, fixed)
 }
 
-func candidate(t *graph.Test, fixed bool) candidateKey {
-	k := declaration(caseName(t), t.Container, registrationSite(t), fixed)
+func (sites registrationSites) candidate(t *graph.Test) candidateKey {
+	k := sites.declaration(caseName(t), t.Container, registrationSite(t), func() [32]byte { return t.DeclarationHash })
 	if t.RowKind != graph.SingleTest {
 		row, known := rowKey(t)
 		k.name = digest(k.name, row)
@@ -217,15 +225,15 @@ func matchDeclarations[T any](before, after []*T, key func(*T, bool) candidateKe
 	return out
 }
 
-func pairTests(before, after []*graph.Test, fixed bool) map[*graph.Test]*graph.Test {
+func pairTests(before, after []*graph.Test, sites registrationSites) map[*graph.Test]*graph.Test {
 	return matchDeclarations(before, after, func(t *graph.Test, body bool) candidateKey {
 		if t.Unread() || body && t.RowKind != graph.SingleTest {
 			return candidateKey{open: true}
 		}
 		if body {
-			return byBody(t.Name, t.DeclarationHash, registrationSite(t), fixed)
+			return byBody(t.Name, t.DeclarationHash, registrationSite(t), sites.fixed)
 		}
-		k := candidate(t, fixed)
+		k := sites.candidate(t)
 		// A literal entry identifies an existing row only if the whole
 		// registration matches too. Unmatched collections stay open.
 		if entry := literalRow(t); entry != nil {

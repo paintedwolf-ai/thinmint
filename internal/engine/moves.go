@@ -160,15 +160,15 @@ func priorCandidates(old, current *snapshot, moves fileMoves, failed map[string]
 		if len(before) == 0 {
 			continue
 		}
-		fixed := key.digest == current.files[dest]
+		sites := sitesBetween(old, current, path, dest)
 		retained := matchDeclarations(current.code[dest].Registrations, before, func(t *lifecycle.Test, body bool) candidateKey {
 			if t.Parent != nil || t.Provisional || t.RowsUnknown || len(t.Rows) > 0 {
 				return candidateKey{open: true}
 			}
 			if body {
-				return byBody(t.Name, t.SourceHash(), t.Declaration.Span(), fixed)
+				return byBody(t.Name, t.SourceHash(), t.Declaration.Span(), sites.fixed)
 			}
-			return declaration(t.Name, t.Container(), t.Declaration.Span(), fixed)
+			return sites.declaration(t.Name, t.Container(), t.Declaration.Span(), t.SourceHash)
 		})
 		for _, t := range before {
 			if retained[t] != nil {
@@ -205,6 +205,7 @@ func priorCandidates(old, current *snapshot, moves fileMoves, failed map[string]
 // priorEvidence can withhold a claim about an unpaired declaration. A
 // positively paired test keeps its own comparison even on an incomplete file.
 type priorEvidence struct {
+	sites     registrationSites
 	tests     []*graph.Test
 	paired    map[*graph.Test]*graph.Test
 	uncertain bool
@@ -214,8 +215,9 @@ type priorEvidence struct {
 // pair resolves shared uncertainty once per file. Identical bytes permit
 // site comparisons. Across edits an unresolved row leaves its family open.
 func (p *priorEvidence) pair(old, current *snapshot, from, path string, tests []*graph.Test, others func() (*candidateSources, error)) error {
-	fixed := old.files[from] != "" && old.files[from] == current.files[path]
-	p.paired = pairTests(p.tests, tests, fixed)
+	p.sites = sitesBetween(old, current, from, path)
+	fixed := p.sites.fixed
+	p.paired = pairTests(p.tests, tests, p.sites)
 	if len(p.paired) == len(tests) {
 		return nil
 	}
@@ -250,7 +252,7 @@ func (p *priorEvidence) pair(old, current *snapshot, from, path string, tests []
 	// occurrence so a duplicate can withhold both candidates.
 	seen := make(map[candidateKey]*graph.Test)
 	for _, t := range p.tests {
-		k := candidate(t, fixed)
+		k := p.sites.candidate(t)
 		seen[k] = nil
 		if k.open || t.Unread() {
 			if fixed {
@@ -264,7 +266,7 @@ func (p *priorEvidence) pair(old, current *snapshot, from, path string, tests []
 		if p.paired[t] != nil && fixed {
 			continue
 		}
-		k := candidate(t, fixed)
+		k := p.sites.candidate(t)
 		if first, exists := seen[k]; exists {
 			if first != nil {
 				p.ambiguous[first] = true
@@ -326,7 +328,7 @@ func (p priorEvidence) tableChanges(old, current *snapshot, tests []*graph.Test)
 				if prev != a {
 					return false
 				}
-				out[b] = changeReason(old, current, prev, b, false)
+				out[b] = p.changeReason(old, current, prev, b, false)
 				return out[b] == ""
 			}
 			return a.DeclarationHash == b.DeclarationHash && graph.SameFacts(a, b)
