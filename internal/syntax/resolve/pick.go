@@ -44,7 +44,7 @@ func (q *naming) pick(ds []*decl, a asking) Identity {
 		ids = append(ids, q.declared(q.fileOf(d.node), d))
 	}
 	out := agree(ids, several)
-	if len(ids) > 1 && out.Outcome == Unknown && len(f.tables) == 0 && len(f.tree.Losses()) == 0 && all(ids, func(id Identity) bool {
+	if len(ids) > 1 && out.Outcome == Unknown && len(f.tables) == 0 && !f.tree.HasLoss() && all(ids, func(id Identity) bool {
 		return id.Outcome == External && len(id.Members) == 1 && len(id.Writes) == 0 &&
 			slices.Contains(f.rules.MemberSelf.Getters, id.FullName()) && len(q.members[id.Members[0]]) == 0
 	}) {

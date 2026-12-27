@@ -22,7 +22,7 @@ type Tree struct {
 	text    string // the attribute values, joined
 	small   arrays[uint16]
 	large   arrays[uint32]
-	hasLoss bool
+	losses  int
 }
 
 type width interface{ uint16 | uint32 }
@@ -64,14 +64,17 @@ func (t *Tree) Root() Node                 { return Node{t, 0} }
 func (t *Tree) Source(s Span) string { return t.source[s.Start:s.End] }
 
 // HasLoss reports whether any part of the file was unreadable.
-func (t *Tree) HasLoss() bool { return t.hasLoss }
+func (t *Tree) HasLoss() bool { return t.losses != 0 }
+
+// LossCount counts unreadable places without collecting their locations.
+func (t *Tree) LossCount() int { return t.losses }
 
 // Losses returns the places the parser did not understand.
 func (t *Tree) Losses() []Node {
-	if !t.hasLoss {
+	if !t.HasLoss() {
 		return nil
 	}
-	var out []Node
+	out := make([]Node, 0, t.losses)
 	for i := range t.count() {
 		if n := (Node{t, int32(i)}); n.Kind() == Loss {
 			out = append(out, n)

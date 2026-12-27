@@ -33,7 +33,7 @@ func (p *Program) Imports(path string) (files []string, complete bool) {
 	}
 	q := p.query()
 	out := map[string]bool{}
-	complete = len(f.tree.Losses()) == 0
+	complete = !f.tree.HasLoss()
 	take := func(id Identity) {
 		if id.Outcome == Definite && id.space != nil {
 			for _, one := range id.space.parts {
