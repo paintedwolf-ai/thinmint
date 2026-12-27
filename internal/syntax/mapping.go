@@ -56,7 +56,6 @@ type rule struct {
 	Set    map[string]*with `doc:"set"`
 	Every  *rule            `doc:"every"`
 	Fold   *rule            `doc:"fold"`
-	Start  *rule            `doc:"start"` // what fold begins with
 	Decode string           `doc:"decode"`
 
 	Field     string   `doc:"field"`
@@ -65,8 +64,6 @@ type rule struct {
 	Following []string `doc:"following"` // any takes every later sibling
 	Self      bool     `doc:"self"`
 	Item      bool     `doc:"item"`
-	SoFar     bool     `doc:"so_far"` // what fold has made
-	Nested    *rule    `doc:"nested"` // what it finds, what it finds in that, and so on
 	In        []*rule  `doc:"in"`
 	Any       []*rule  `doc:"any"`
 	All       []*rule  `doc:"all"`
@@ -139,8 +136,6 @@ func (r *rule) each(edit func(*rule) *rule) {
 	}
 	one(&r.Every)
 	one(&r.Fold)
-	one(&r.Start)
-	one(&r.Nested)
 	for name := range r.Parts {
 		r.Parts[name] = edit(r.Parts[name])
 	}
@@ -159,7 +154,7 @@ func (r *rule) each(edit func(*rule) *rule) {
 // inner returns the rules written inside r, apart from those of its tests.
 func (r *rule) inner() []*rule {
 	out := slices.Concat(r.Cases, r.In, r.Any, r.All)
-	for _, x := range []*rule{r.Every, r.Fold, r.Start, r.Nested} {
+	for _, x := range []*rule{r.Every, r.Fold} {
 		if x != nil {
 			out = append(out, x)
 		}
@@ -200,11 +195,9 @@ type test struct {
 	Lacks   *rule    `doc:"lacks"`
 	Kind    []string `doc:"kind"`
 	Word    []string `doc:"word"`
-	AnyCase bool     `doc:"any_case"` // of word
 	Count   *int     `doc:"count"`
 	Parent  []string `doc:"parent"`
 	Nearest *nearest `doc:"nearest"`
-	Touches []string `doc:"touches"` // a token right before the node, with nothing between
 }
 
 // DecodeDoc reads a test, which must state something.
@@ -218,9 +211,6 @@ func (t *test) DecodeDoc(n *docload.Node) error {
 	}
 	if t.Nearest != nil && (len(t.Nearest.Of) == 0 || len(t.Nearest.Is) == 0) {
 		return n.Errorf("nearest needs kinds in of and is")
-	}
-	if err := anyCase(n, t.AnyCase, t.Word); err != nil {
-		return err
 	}
 	return says(n, t)
 }
@@ -236,8 +226,7 @@ type nearest struct {
 type with struct {
 	constant string
 	From     *rule  `doc:"from"`
-	Values   table  `doc:"values"`   // an empty value leaves the attribute out
-	AnyCase  bool   `doc:"any_case"` // of values
+	Values   table  `doc:"values"` // an empty value leaves the attribute out
 	Decode   string `doc:"decode"`
 	Has      *rule  `doc:"has"`
 	Lacks    *rule  `doc:"lacks"`
@@ -262,36 +251,7 @@ func (w *with) DecodeDoc(n *docload.Node) error {
 	if count(w.From != nil, w.Has != nil, w.Lacks != nil) != 1 || w.From == nil && (w.Values != nil || w.Decode != "") {
 		return n.Errorf("an attribute takes a constant, from, has or lacks")
 	}
-	if err := anyCase(n, w.AnyCase, sortedKeys(w.Values)); err != nil {
-		return err
-	}
 	return says(n, w)
-}
-
-// anyCase checks the words that a rule reads without regard to case.
-func anyCase(n *docload.Node, stated bool, words []string) error {
-	if !stated {
-		return nil
-	}
-	if !slices.ContainsFunc(words, func(w string) bool { return lower(w) != w || strings.ToUpper(w) != w }) {
-		return n.Errorf("any_case without a word that has a letter")
-	}
-	for i, w := range words {
-		if slices.ContainsFunc(words[:i], func(before string) bool { return lower(before) == lower(w) }) {
-			return n.Errorf("%q is listed twice, since case does not matter", w)
-		}
-	}
-	return nil
-}
-
-// lower changes only ASCII letters, as the languages do in their own words.
-func lower(s string) string {
-	return strings.Map(func(r rune) rune {
-		if 'A' <= r && r <= 'Z' {
-			return r + 'a' - 'A'
-		}
-		return r
-	}, s)
 }
 
 // trivia is how a transparent node passes on: true gives its children, and
@@ -464,7 +424,7 @@ func (f *mappingFile) link(own []string) error {
 // spread gives what an entry with cases ignores to each of them. A case can be
 // a shared rule, so it is copied.
 func (r *rule) spread() {
-	if len(r.Cases) == 0 || len(r.Ignores) == 0 || r.Every != nil || r.Start != nil {
+	if len(r.Cases) == 0 || len(r.Ignores) == 0 || r.Every != nil {
 		return
 	}
 	for i, x := range r.Cases {
@@ -490,7 +450,7 @@ func (r *rule) without(g *grammar, groups map[string][]string) *rule {
 		}
 	}
 	for _, t := range slices.Concat(r.When, r.Where) {
-		t.Kind, t.Parent, t.Touches = slices.DeleteFunc(t.Kind, lacks), slices.DeleteFunc(t.Parent, lacks), slices.DeleteFunc(t.Touches, lacks)
+		t.Kind, t.Parent = slices.DeleteFunc(t.Kind, lacks), slices.DeleteFunc(t.Parent, lacks)
 		if t.Nearest != nil {
 			t.Nearest.Of, t.Nearest.Is = slices.DeleteFunc(t.Nearest.Of, lacks), slices.DeleteFunc(t.Nearest.Is, lacks)
 		}
@@ -598,7 +558,7 @@ func matchMappingRule(surface string, pred func(*rule) bool) bool {
 				return true
 			}
 		}
-		for _, sub := range []*rule{r.Every, r.Fold, r.Start, r.Nested} {
+		for _, sub := range []*rule{r.Every, r.Fold} {
 			if walk(sub) {
 				return true
 			}
