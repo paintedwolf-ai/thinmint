@@ -35,7 +35,7 @@ type snapshot struct {
 	bad       map[string]bool
 	unread    map[string]string // the warning for each file that was not read
 	indexOIDs map[string]string // indexed blob OIDs for unread working-tree files
-	unparsed  map[string]string // selected test files whose tests could not be read
+	unparsed  map[string]string // selected sources that could not be parsed for tests
 	tracked   map[string]bool
 	digest    string
 	warnings  []string
@@ -215,9 +215,10 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 	named.set, named.storage = conventions, storage
 	s.named = named
 	type file struct {
-		path, oid     string
-		size          int
-		hash, warning string
+		path, oid string
+		size      int
+		hash      string
+		warning   error
 	}
 	var inputs []file
 	tracked := map[string]bool{}
@@ -264,9 +265,9 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 			it.oid = cols[2]
 			it.size, err = strconv.Atoi(cols[3])
 			if err != nil || it.size > fileLimit {
-				it.warning = "larger than 4 MiB"
+				it.warning = errors.New("larger than 4 MiB")
 				if err != nil {
-					it.warning = "invalid size"
+					it.warning = errors.New("invalid size")
 				}
 			}
 		}
@@ -355,7 +356,7 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 					if pe, ok := e.(*os.PathError); ok {
 						e = pe.Err
 					}
-					f.warning = e.Error()
+					f.warning = e
 				}
 			}
 		}()
@@ -372,7 +373,7 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 		var fetch []int
 		for i := range inputs {
 			f := &inputs[i]
-			if f.warning != "" {
+			if f.warning != nil {
 				continue
 			}
 			if reuse != nil && len(f.oid) == 40 && reuse.oids[f.path] == f.oid && files.Reuse(reuse.index, f.path) {
@@ -393,11 +394,18 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 	if err != nil {
 		return nil, err
 	}
+	if rev == "" {
+		s.unparsed = map[string]string{}
+	}
 	for _, f := range inputs {
-		if f.warning != "" {
+		if f.warning != nil {
 			s.bad[f.path] = true
-			s.warnings = append(s.warnings, display.Path(f.path)+": "+f.warning)
-			s.unread[f.path] = f.warning
+			why := f.warning.Error()
+			s.warnings = append(s.warnings, display.Path(f.path)+": "+why)
+			s.unread[f.path] = why
+			if rev == "" && s.selected[f.path] && errors.Is(f.warning, index.ErrSourceNUL) {
+				s.unparsed[f.path] = why
+			}
 			if rev == "" && f.oid != "" {
 				if s.indexOIDs == nil {
 					s.indexOIDs = map[string]string{}
@@ -524,7 +532,6 @@ func (s *snapshot) discover(open *index.Revision, limit uint64, compare bool) []
 // comparing declarations, even if discovery found syntax errors in other files.
 func (s *snapshot) finish(open *index.Revision, limit uint64, compare bool) error {
 	paths := s.discover(open, limit, compare)
-	s.unparsed = map[string]string{}
 	for _, path := range paths {
 		if !s.selected[path] || !s.code[path].Tests || s.unread[path] != "" || s.index.Losses(path) == 0 {
 			continue
@@ -558,7 +565,7 @@ func (s *snapshot) mayHoldTests(old *snapshot) ([]Unanalyzed, error) {
 	var out []Unanalyzed
 	for _, path := range slices.Sorted(maps.Keys(s.code)) {
 		c := s.code[path]
-		if !c.Known && s.selected[path] {
+		if !c.Known && s.selected[path] && s.unparsed[path] == "" {
 			if s.unread[path] != "" {
 				possible, err := s.named.mayHoldTestsInBlob(s.root, path, s.indexOIDs[path])
 				if err != nil {
