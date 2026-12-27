@@ -445,3 +445,42 @@ alias.price = 3 //5
 		}
 	}
 }
+
+func TestReceiverHoldsCapturedValue(t *testing.T) {
+	for _, tc := range []struct{ target, owner string }{
+		{"left", "left"},
+		{"right", "right"},
+		{"choose(left, right)", ""},
+	} {
+		t.Run(tc.target, func(t *testing.T) {
+			p := project(t, nil, map[string]string{"a.go": `package shop
+import lib "example.com/tool"
+func choose(a, b *lib.Order) *lib.Order
+func edit(left, right *lib.Order, rate *lib.Price) func() {
+    ` + tc.target + `.Price = rate
+    return func() { rate.Amount = 1 } //1
+}
+`})
+			n := at(t, p, "a.go", "//1", "rate.Amount")
+			for n.Valid() && n.Kind() != syntax.Lambda {
+				n = n.Parent()
+			}
+			got := p.Touches(n)
+			var names []string
+			for _, b := range got.Writes {
+				if !b.Scope.Valid() {
+					t.Errorf("invented global %v", b)
+				}
+				names = append(names, b.Name)
+			}
+			if got.Complete || !slices.Contains(names, "rate") {
+				t.Errorf("mutation of escaped parameter: %+v", got)
+			}
+			for _, name := range []string{"left", "right"} {
+				if slices.Contains(names, name) != (name == tc.owner) {
+					t.Errorf("owner %s, got writes %v", tc.owner, names)
+				}
+			}
+		})
+	}
+}

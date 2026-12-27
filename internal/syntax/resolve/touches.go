@@ -225,7 +225,7 @@ func (t *touching) takers(b Binding, named, part bool) {
 			switch {
 			case other == (Binding{}):
 				t.out.Complete = t.out.Complete && one.Kind() == syntax.Name // one that declares nothing keeps nothing
-				continue
+				// Even an unnamed field can have a known owner.
 			case to.whole && (!part || i < own):
 				t.add(other, false, true, false)
 				t.others(other, named)
