@@ -74,8 +74,9 @@ func grammarOf(name string) func() (*grammar, error) {
 		g := &grammar{language: l, kinds: map[string]bool{}, tokens: map[string]bool{}, fields: map[string]bool{}, symbols: []symbol{{}}, fieldNames: []string{""}}
 		for id := 1; id < len(l.SymbolNames); id++ { // 0 ends the file
 			meta := l.SymbolMetadata[id]
-			// Node.Type returns the public spelling of escaped punctuation.
-			name := ts.NewLeafNode(ts.Symbol(id), meta.Named, 0, 0, ts.Point{}, ts.Point{}).Type(l)
+			// Match Node.Type: the table escapes each question mark,
+			// including both in ?? and the first character of ?.
+			name := strings.ReplaceAll(l.SymbolNames[id], `\?`, "?")
 			g.symbols = append(g.symbols, newSymbol(name, meta.Named))
 			switch {
 			case !meta.Visible || meta.Supertype:
