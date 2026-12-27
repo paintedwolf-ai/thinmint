@@ -69,7 +69,36 @@ func factEligibility(surfaces []string, set *frameworks.Set) (map[string][]strin
 		reason string
 		holds  func(surface string) bool
 	}
+	membership := func(surface string, returned bool) bool {
+		if syntax.HasAttrValue(surface, "ops", string(syntax.OpIn)) {
+			return true
+		}
+		for _, s := range language.Surfaces() {
+			if s.Name != surface {
+				continue
+			}
+			if returned && slices.Contains(s.Rules.BindingSuccess, "index") {
+				return true
+			}
+			return hasRow(surface, func(r *frameworks.CheckRow, t *frameworks.Table) bool {
+				if r.Kind != frameworks.Contains || returned && !r.ReturnsMembership() {
+					return false
+				}
+				// A text-only receiver can compare a substring, but cannot supply
+				// collection membership. Leave untyped and custom receivers open.
+				if len(r.Subject) != 1 || r.Subject[0].From != "receiver" || len(t.Bind) == 0 {
+					return true
+				}
+				return slices.ContainsFunc(t.Bind, func(b frameworks.Binding) bool {
+					return !slices.Equal(s.Rules.ValueTypes[b.Provided], []string{"text"})
+				})
+			})
+		}
+		return false
+	}
 	caps := []capability{
+		{keys: []string{"iterated_membership"}, reason: "no modeled membership lookup returning a result for the iterated collection", holds: func(s string) bool { return membership(s, true) }},
+		{keys: []string{"check_operator:contains+collection.subject"}, reason: "no modeled membership check on a collection", holds: func(s string) bool { return membership(s, false) }},
 		{
 			keys:   []string{"region_kind:handler"},
 			reason: "no modeled exception handler syntax",

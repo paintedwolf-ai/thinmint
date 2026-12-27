@@ -429,7 +429,7 @@ rules:
     as: item
     where:
       all:
-      - call: [check.positive, item]
+      - fact: [check_operator, item, contains]
       - fact: [collection, item.subject]
       - not:
           call: [test.reached, test, item.subject]
@@ -443,7 +443,7 @@ rules:
           from: test.loops
           as: cycle
           where:
-            call: [loop.own_member, cycle, item]
+            call: [loop.supplies_element, cycle, item]
   witness: paired_slice
   risk: The collection supplies both the element and its membership check. Missing entries never reach this assertion.
   advice: Compare with independently derived expected members.
