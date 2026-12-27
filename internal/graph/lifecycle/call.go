@@ -261,7 +261,7 @@ func (e *engine) looksRegistering(n syntax.Node) {
 }
 
 func holdsCode(n syntax.Node) bool {
-	return n.One(syntax.PartBlock).Valid() || slices.ContainsFunc(n.All(syntax.PartArguments), func(a syntax.Node) bool { return callableOf(argumentValue(a)).valid() })
+	return slices.ContainsFunc(n.All(syntax.PartArguments), func(a syntax.Node) bool { return callableOf(argumentValue(a)).valid() })
 }
 
 // registering lists the last parts of the names whose call registers a test or

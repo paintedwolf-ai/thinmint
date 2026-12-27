@@ -373,9 +373,6 @@ func (c *call) leftovers(s *Step) {
 	for _, l := range c.later {
 		arguments = append(arguments, l.arguments...)
 	}
-	if b := c.node; b.Kind() == syntax.Call && b.One(syntax.PartBlock).Valid() {
-		arguments = append(arguments, b.One(syntax.PartBlock))
-	}
 	for i := 0; i < len(arguments); i++ {
 		a := arguments[i]
 		if v := value(a); c.opened[a] && !c.claimed[a] && v.Kind() == syntax.Collection {

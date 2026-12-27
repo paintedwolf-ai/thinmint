@@ -13,8 +13,7 @@ import (
 // Call is what the source says of the arguments of one call. The zero value is
 // a name without a call.
 type Call struct {
-	Count  int                             // of the arguments without a trailing block, or -1 if it is not known
-	Block  bool                            // there is a trailing block
+	Count  int                             // number of arguments, or -1 if unknown
 	Labels []string                        // of the arguments that have one
 	Type   func(position int) ArgumentType // empty if it is not established
 	Value  func(at Source) Value
@@ -77,7 +76,6 @@ func (o Option[R]) Row() *R { return o.row }
 type Takes struct {
 	Count []int          `doc:"count"`
 	Types []ArgumentType `doc:"types"` // by position
-	Block *bool          `doc:"block"` // whether there is a trailing block
 	Names []string       `doc:"names"` // of the parameters, in order
 
 	groups map[int]string // of the matchers, by position
@@ -102,9 +100,6 @@ const (
 func (t *Takes) fits(c Call) answer {
 	if t == nil {
 		return yes
-	}
-	if t.Block != nil && *t.Block != c.Block {
-		return no
 	}
 	if t.Names != nil && slices.ContainsFunc(c.Labels, func(l string) bool { return t.labeled(l) < 0 }) {
 		return no
