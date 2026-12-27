@@ -143,28 +143,28 @@ listed in the order they are evaluated unless the text says otherwise.
 |---|---|---|
 | **Declarations** | | |
 | `module` | items* | `name`, where the source states one |
-| `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, loaded, wildcard, static; `space`: type; `reexport`, `everywhere` |
+| `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, loaded, wildcard, static; `space`: type; `reexport` |
 | `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro; `own_self` |
-| `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, object, alias, namespace, extension; `modifiers`; `unscoped`, `copied` |
-| `field` | annotations*, type?, value?, getter?, setter? | `name`, `modifiers`, `delegated` |
+| `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, object, alias, namespace, extension; `modifiers`, `external` |
+| `field` | annotations*, type?, value?, getter?, setter? | `name`, `modifiers` |
 | `parameter` | annotations*, target, type?, default? | `label`, `member`, `variadic`: list, map; `by`: value, reference, position, name |
 | `annotation` | value (`name` or `call`) | `target`: declaration, enclosing |
 | **Statements** | | |
 | `block` | items* | `label` |
-| `binding` | type?, values*, targets* | `declares`, `static`, `removes`, `scope`: block, function, module, enclosing; `constant`, `delegated`, `typed_order`, `op` for compound assignment, `gives`: before, after |
-| `branch` | subject?, arms* | `breakable`, `binds_after`, `must_match`, `label`, `order`: written, any; `decided`: run, build |
+| `binding` | type?, values*, targets* | `declares`, `static`, `removes`, `scope`: block, function, module, enclosing; `constant`, `typed_order`, `op` for compound assignment, `gives`: before, after |
+| `branch` | subject?, arms* | `breakable`, `binds_after`, `label`, `order`: written, any; `decided`: run, build |
 | `arm` | build?, patterns*, test?, body | `falls`: control continues into the next arm |
 | `loop` | init*, over?, test?, target?, body, step*, otherwise? | `form`: each, while, until, forever; `tests`: before, after; `binds`: default, key; `label`, `async` |
-| `exit` | value?, cause? | `form`: return, throw, break, continue; `label`, `leaves`: function, lambda |
+| `exit` | value?, cause? | `form`: return, throw, break, continue; `label` |
 | `try` | body, handlers*, otherwise?, finally? | |
 | `handler` | types*, target?, test?, body | |
 | `resource` | items* (`binding` or expression), body | `async` |
 | `defer` | body | `until`: block, function |
 | `yield` | value? | `form`: one, each |
 | **Expressions** | | |
-| `call` | callee?, type_arguments*, arguments*, block? | `form`: plain, construct, element, macro; `optional`, `closed`, `forwards` |
+| `call` | callee?, type_arguments*, arguments*, block? | `form`: plain, construct, element, macro; `optional`, `closed` |
 | `argument` | value, pattern?, test? | `label`, `spread`: list, map |
-| `lambda` | name?, captures* (`entry` with `by`: reference, copy), parameters*, result?, body | `modifiers`, `value`: last, explicit; `returns`: self, enclosing; `others`: copy, reference; `own_self`, `parameters_only` |
+| `lambda` | name?, captures* (`entry` with `by`: reference, copy), parameters*, result?, body | `modifiers`, `value`: last, explicit; `others`: copy, reference; `own_self`, `parameters_only` |
 | `member` | object?, name | `static`, `optional`, `closed` |
 | `index` | object, keys* | `optional`, `closed` |
 | `name` | | `text`, `space`: value, type, macro, instance, global, keyword |
@@ -179,7 +179,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `await` | value | |
 | `spawn` | body | |
 | **Shared** | | |
-| `pattern` | parts*, type?, value? | `form`: any, bind, value, list, record, type, alternatives, all, not, present; `op`: eq, ne, same, loose_eq, lt, le, gt, ge, in, matches; `name` |
+| `pattern` | parts*, type?, value? | `form`: any, bind, value, list, record, type, alternatives, all, not, present; `op`: eq, ne, same, loose_eq, lt, le, gt, ge, in; `name` |
 | `type` | name?, arguments* | `nullable`, `form`: named, list, array, map, tuple, record, function, pointer, reference, channel, union, intersection |
 | **Not modeled** | | |
 | `opaque` | inside* | `reason`, `complete`, `jumps` |
@@ -197,15 +197,14 @@ An interface without a name is an `intersection` of its elements, and with none 
 accepts anything.
 
 Operators have one spelling in the tree: `eq`, `ne`, `same`, `not_same`,
-`loose_eq`, `loose_ne`, `lt`, `le`, `gt`, `ge`, `compare`, `in`, `not_in`,
-`has_key`, `matches`, `not_matches`, `and`, `or`, `coalesce`, `not`, `add`,
+`loose_eq`, `loose_ne`, `lt`, `le`, `gt`, `ge`, `in`, `not_in`,
+`has_key`, `and`, `or`, `coalesce`, `not`, `add`,
 `sub`, `mul`, `matmul`, `div`, `floor_div`, `mod`, `pow`, `pos`, `neg`,
 `bit_and`, `bit_or`, `bit_xor`, `bit_not`, `bit_clear`, `shl`, `shr`, `ushr`,
-`concat`, `address`, `dereference`, `send`, `receive`, `propagate`, `attempt`,
-`pipe`. What `eq` compares is a language rule.
+`address`, `dereference`, `send`, `receive`, `propagate`. What `eq` compares is a language rule.
 
 Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override`,
-`open`, `private`, `public`, `lazy`, `test_only`, `const`.
+`open`, `private`, `public`, `lazy`, `const`.
 
 ### What the constructs mean
 
@@ -226,8 +225,8 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override
   member. With the modifier `generator`, or a `yield` in its own body, it is a
   generator. A constructor without a name of its own is named `<init>`. A
   signature is a `function` without a body.
-- **An exit names what it leaves.** `return` leaves the nearest function, or the
-  nearest lambda that returns on its own. A `label` names a `block` and through it a loop or branch.
+- **An exit names what it leaves.** `return` leaves the nearest enclosing
+  function or lambda. A break or continue can name a block with a label.
 - **A `type` may stand where a value is expected**, as in `make([]int, 3)`. An
   embedded Go field is a `field` whose type is also one of the class's `bases`. A
   value where a type stands, as in `typeof x`, means the type of that value.
@@ -261,16 +260,15 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override
   branch in an expression has the value of the arm taken. The subject or a test
   may be a `binding`, whose names the arm can use. Without a subject, a
   `value` pattern is a test. A group of `case` labels in C style has
-  `falls`, and its branch is `breakable`. With
-  `must_match` a branch throws when no arm is taken.
+  `falls`, and its branch is `breakable`.
 - **A `loop` declares the names in its `target`.** Looping over names that exist has
   a `binding` without `declares` there. Two loop names are one `entry` with key and
   value, and a `list` pattern takes the item apart.
-- **An exit can be an expression.** `x ?: throw E()`, `x ?? throw e`,
-  `f() or die()` and an arm that returns leave from inside an expression. What
+- **An exit can be an expression.** An arm of a Rust `match` can return from the
+  enclosing function instead of producing a value. What
   was evaluated before it stays evaluated, and the other arm gives the value.
-- **A branch with `decided: build`** is conditional compilation: `#if`, `#ifdef`
-  or Rust's `cfg`. It may stand among items, fields, arguments, annotations
+- **A branch with `decided: build`** is conditional compilation, as in
+  Rust's `cfg`. It may stand among items, fields, arguments, annotations
   and entries. A condition on an individual match arm goes in its `build`
   part so the pattern and runtime guard stay together. A constant
   condition, or a name in the rule `build.names`, takes one arm. Otherwise each
