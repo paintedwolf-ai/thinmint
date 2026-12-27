@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -65,10 +64,7 @@ func TestRevisionLoweringInputs(t *testing.T) {
 // Inspection has no place for partial results. A scan can still show the
 // readable test while identifying a failed support file on either side.
 func TestFailedSupportFile(t *testing.T) {
-	set, err := frameworks.Load("../frameworks/tables")
-	if err != nil {
-		t.Fatal(err)
-	}
+	set, breakSetupModule := recoveryTables(t)
 	rules := fmt.Sprintf(callsTemplate, "fact: [pure, op]")
 	plan, err := query.Compile([]query.Source{{Name: "calls.yaml", Data: []byte(rules)}}, Registry())
 	if err != nil {
@@ -102,12 +98,7 @@ func TestFailedSupportFile(t *testing.T) {
 		t.Fatalf("explanation unavailable with working tables: %v", err)
 	}
 
-	// Damage only the private runner table used by the unselected file.
-	for _, table := range set.Tables() {
-		for _, row := range table.Lifecycle["setup_module"] {
-			row.Convention.Escape = "missing"
-		}
-	}
+	breakSetupModule()
 	if facts, err := InspectFacts(o, target, "Test", ""); err == nil || facts != nil || !strings.Contains(err.Error(), support) {
 		t.Errorf("facts returned %t, error %v", facts != nil, err)
 	}
