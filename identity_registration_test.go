@@ -1,0 +1,307 @@
+package main
+
+import (
+	"os"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
+)
+
+func TestMoveUsesTheDeclaredSurface(t *testing.T) {
+	const body = "import { it, expect } from 'vitest';\nit('reads', () => { expect(true).toStrictEqual(true); });\n"
+	const edited = body + "// trailing comment\n"
+	jest := strings.Replace(body, "vitest", "@jest/globals", 1)
+	_, ambient, _ := strings.Cut(body, "\n")
+	loss := map[string]string{"source.ts": body + "const broken = ;\n"}
+	const goTest = "package sample\nimport (\n \"testing\"\n \"github.com/stretchr/testify/assert\"\n)\nfunc TestRead(t *testing.T) { assert.True(t, true) }\n"
+	files := func(suffixes ...string) map[string]string {
+		m := map[string]string{}
+		for _, suffix := range suffixes {
+			m["source."+suffix] = body
+		}
+		return m
+	}
+	for _, tc := range []struct {
+		name          string
+		before, after map[string]string
+		to, change    string
+	}{
+		{"alias", files("js"), files("mjs"), "mjs", "moved"},
+		{"different grammar", files("ts"), files("tsx"), "tsx", "ambiguous"},
+		{"edited across surfaces", files("ts"), map[string]string{"source.tsx": edited}, "tsx", "ambiguous"},
+		{"edited and displaced", files("ts"), map[string]string{"source.ts": "export const n = 1;", "source.tsx": edited}, "tsx", "ambiguous"},
+		{"edited copy", files("ts"), map[string]string{"source.ts": body, "source.tsx": edited}, "tsx", "added"},
+		{"different runner and surface", files("ts"), map[string]string{"source.tsx": jest}, "tsx", "ambiguous"},
+		{"ambient", map[string]string{"source.ts": ambient}, map[string]string{"source.tsx": ambient + "// edited\n"}, "tsx", "ambiguous"},
+		{"deleted with loss", loss, map[string]string{"source.tsx": edited}, "tsx", "ambiguous"},
+		{"unseen name with loss", loss, map[string]string{"source.tsx": strings.Replace(body, "reads", "writes", 1)}, "tsx", "ambiguous"},
+		{"displaced with loss", loss, map[string]string{"source.ts": "export const n = 1;", "source.tsx": edited}, "tsx", "ambiguous"},
+		{"unrelated loss", map[string]string{"sample_test.go": goTest + "func broken( {"}, map[string]string{"source.tsx": edited}, "tsx", "added"},
+		{"different runner same surface", files("ts"), map[string]string{"source.mts": jest}, "mts", "ambiguous"},
+		{"replaced", files("ts"), map[string]string{"source.ts": "export const n = 1;", "source.tsx": body}, "tsx", "ambiguous"},
+		{"kept and edited", files("ts"), map[string]string{"source.ts": body + "export const n = 1;", "source.tsx": body}, "tsx", "added"},
+		{"different surface", files("js"), files("ts"), "ts", "ambiguous"},
+		{"retained", files("ts"), files("ts", "tsx"), "tsx", "added"},
+		{"multiple retained", files("ts", "mts"), files("ts", "mts", "cts"), "cts", "added"},
+		{"claimed alias", files("ts"), files("mts", "tsx"), "mts", "moved"},
+		{"extra copy", files("ts"), files("mts", "tsx"), "tsx", "added"},
+		{"duplicate origins", files("ts", "mts"), files("tsx"), "tsx", "ambiguous"},
+		{"different bytes", files("ts"), map[string]string{"source.tsx": strings.Replace(body, "reads", "writes", 1)}, "tsx", "added"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newIdentityRepo(t, tc.before)
+			repo.replace(tc.after)
+			repo.checkOrigin("source."+tc.to, tc.change)
+		})
+	}
+}
+
+// Unsettled discovery on intact input has no registered declaration to pair.
+func TestDeletedPossibleTestDoesNotMaskAddition(t *testing.T) {
+	repo := newIdentityRepo(t, map[string]string{
+		"test_old.py": "from outside import Base\nclass Service(Base):\n    def test_ping(self): pass\n",
+	})
+	if base := repo.scan(engine.Options{}); len(base.Run.PossibleTests) != 1 || base.Run.Tests != 0 {
+		t.Fatalf("expected an open registration, got %d tests and %v", base.Run.Tests, base.Run.PossibleTests)
+	}
+	repo.replace(map[string]string{"test_new.py": "def test_math(): assert True\n"})
+	for _, direct := range []bool{false, true} {
+		r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+		if !slices.Equal(gatedRules(r), []string{"GCONST"}) {
+			t.Errorf("direct %t: unrelated addition lost its gate", direct)
+		}
+	}
+}
+
+func TestNonregularMoveOrigins(t *testing.T) {
+	const keep = "def test_keep(): pass\n"
+	const weak = "def test_weak(): assert True\n"
+	for _, tc := range []struct {
+		name          string
+		wasLink, link bool
+		change        string
+	}{
+		{"deleted link", true, false, "ambiguous"},
+		{"retained link", true, true, "added"},
+		{"regular became link", false, true, "ambiguous"},
+		{"regular moved", false, false, "moved"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newIdentityRepo(t, map[string]string{"test_keep.py": keep, "test_old.py": weak})
+			link := func() {
+				if err := os.Symlink("test_keep.py", "test_old.py"); err != nil {
+					t.Fatal(err)
+				}
+				runGit(t, repo.dir, "add", "test_old.py")
+			}
+			if tc.wasLink {
+				if err := os.Remove("test_old.py"); err != nil {
+					t.Fatal(err)
+				}
+				link()
+				runGit(t, repo.dir, "commit", "-qm", "link")
+			}
+			repo.replace(map[string]string{"test_keep.py": keep, "test_new.py": weak})
+			if tc.link {
+				link()
+			}
+			repo.checkOrigin("test_new.py", tc.change)
+		})
+	}
+}
+
+func TestMoveRequiresRegistration(t *testing.T) {
+	const body = "import { run, other } from './runner';\nimport { expect } from 'vitest';\nrun('reads', () => { expect(true).toStrictEqual(true); });\nother('reads', () => { expect(false).toStrictEqual(false); });\n"
+	const test = "export { it as run } from 'vitest';\n"
+	const ordinary = "export function run(name: string, fn: () => void) {}\n"
+	const helper = "export function other(name: string, fn: () => void) {}\n"
+	const swapped = "export { it as other } from 'vitest';\n"
+	for _, tc := range []struct {
+		before     string
+		registered int
+		change     string
+	}{
+		{ordinary + helper, 0, "added"},
+		{test + helper, 1, "ambiguous"},
+	} {
+		repo := newIdentityRepo(t, map[string]string{"old.ts": body, "runner.ts": tc.before})
+		before := repo.scan(engine.Options{})
+		if before.Run.Tests != tc.registered || len(before.Run.PossibleTests) > 0 {
+			t.Fatalf("unexpected registrations: %d, %v", before.Run.Tests, before.Run.PossibleTests)
+		}
+		repo.replace(map[string]string{"new.tsx": body, "runner.ts": test + helper})
+		repo.checkOrigin("new.tsx", tc.change)
+	}
+
+	// An exact same-surface candidate may supply no registration. Check
+	// other origins for the unpaired test even when only one path is named.
+	for _, tc := range []struct {
+		name                string
+		other               string
+		registered, claimed bool
+		change              string
+	}{
+		{"no prior test", ordinary, false, false, "added"},
+		{"unclaimed", ordinary, true, false, "ambiguous"},
+		{"paired", test, true, false, "moved"},
+		{"accounted for", ordinary, true, true, "added"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := map[string]string{"b/old.tsx": body, "b/runner.ts": tc.other + helper, "a/runner.ts": test + helper}
+			after := map[string]string{"a/new.tsx": body, "a/runner.ts": test + helper}
+			if tc.registered {
+				before["a/old.ts"] = body
+			}
+			if tc.claimed {
+				after["a/same.mts"] = body
+			}
+			repo := newIdentityRepo(t, before)
+			base := repo.scan(engine.Options{Paths: []string{"b/old.tsx"}})
+			if (base.Run.Tests == 1) != (tc.other == test) || len(base.Run.PossibleTests) > 0 {
+				t.Fatalf("unexpected same-surface registrations: %d, %v", base.Run.Tests, base.Run.PossibleTests)
+			}
+			repo.replace(after)
+			repo.checkOrigin("a/new.tsx", tc.change)
+		})
+	}
+
+	// The original bytes survive but their runner no longer registers the test.
+	kept := newIdentityRepo(t, map[string]string{"a/old.ts": body, "a/runner.ts": test + helper})
+	kept.replace(map[string]string{"a/old.ts": body, "a/runner.ts": ordinary + helper, "b/new.tsx": body, "b/runner.ts": test + helper})
+	kept.checkOrigin("b/new.tsx", "ambiguous")
+
+	// Same name and registration count, but a different occurrence survived.
+	repo := newIdentityRepo(t, map[string]string{"old.ts": body, "runner.ts": test + helper})
+	repo.replace(map[string]string{"same.ts": body, "runner.ts": ordinary + swapped, "copy.tsx": body})
+	repo.checkOrigin("copy.tsx", "ambiguous")
+
+	for _, tc := range []struct{ dest, change string }{
+		{"helper.py", "ambiguous"},
+		{"test_moved.py", "added"},
+	} {
+		const original = "def test_number(): assert True\n"
+		repo := newIdentityRepo(t, map[string]string{"test_old.py": original})
+		repo.replace(map[string]string{tc.dest: original, "test_copy.py": original + "# copy\n"})
+		repo.checkOrigin("test_copy.py", tc.change)
+	}
+}
+
+// Only the bridge changes. Both source locations have the same name, body
+// and policy violation, so a name or count cannot distinguish the swap.
+func TestEnrollmentThroughRunnerBinding(t *testing.T) {
+	const body = `import {test, other} from "vite-plus/test";
+import {expect} from "vitest";
+test("reads", () => { expect(true).toStrictEqual(true); });
+other("reads", () => { expect(true).toStrictEqual(true); });
+`
+	const first = "export { test } from 'vitest';\n"
+	const second = "export { test as other } from 'vitest';\n"
+	const plain = "export function test(name, fn) {}\n"
+	const noop = "export function other(name, fn) {}\n"
+	const opaque = "export { test } from './missing';\n"
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		files := func(module string) map[string]string {
+			return map[string]string{
+				"tsconfig.json":       `{"compilerOptions":{"paths":{"vite-plus/test":["./bridge"]}}}`,
+				"example.test." + ext: body,
+				"bridge." + ext:       module,
+			}
+		}
+		for _, tc := range []struct {
+			name, before, after, change string
+			prior, enrolled             int
+		}{
+			{"ordinary", plain + noop, noop + plain, "", 0, 0},
+			{"registered", first + noop, noop + first, "", 3, 3},
+			{"new", plain + noop, first + noop, "dependency", 0, 3},
+			{"swap", first + noop, plain + second, "dependency", 3, 4},
+			{"uncertain", opaque + noop, first + noop, "ambiguous", 0, 3},
+		} {
+			t.Run(ext+"/"+tc.name, func(t *testing.T) {
+				repo := newIdentityRepo(t, files(tc.before))
+				check := func(line int, open bool) {
+					t.Helper()
+					full := repo.scan(engine.Options{})
+					if (len(full.Run.PossibleTests) > 0) != open || (line == 0 && full.Run.Tests != 0) || (line != 0 && (len(full.Groups) != 1 || full.Groups[0].Declaration.Line != line)) {
+						t.Fatalf("expected registration on line %d, got %d tests, %v possible", line, full.Run.Tests, full.Run.PossibleTests)
+					}
+				}
+				check(tc.prior, tc.change == "ambiguous")
+				repo.replace(files(tc.after))
+				check(tc.enrolled, false)
+				if direct := repo.scan(engine.Options{Base: "HEAD", Direct: true}); direct.Run.Tests != 0 || len(gatedRules(direct)) != 0 {
+					t.Fatal("direct included a dependency-only change")
+				}
+				r := repo.scan(engine.Options{Base: "HEAD"})
+				if tc.change == "" {
+					if r.Run.Tests != 0 {
+						t.Errorf("unchanged registrations selected: %v", r.Groups)
+					}
+					return
+				}
+				if len(r.Groups) != 1 || r.Groups[0].Change != tc.change || r.Groups[0].Declaration.Line != tc.enrolled || len(r.Groups[0].Findings) != 1 {
+					t.Fatalf("expected %s at %d, got %v", tc.change, tc.enrolled, r.Groups)
+				}
+				if tc.change == "ambiguous" {
+					if len(gatedRules(r)) != 0 || !r.Groups[0].Findings[0].BaseUnknown || !warned(r, "example.test."+ext) {
+						t.Fatal("uncertain enrollment must stay local")
+					}
+				} else if !slices.Equal(gatedRules(r), []string{"GCONST"}) {
+					t.Errorf("missing newly enrolled blocker: %v", gatedRules(r))
+				}
+			})
+		}
+	}
+}
+
+const importedRowTest = `import {test,expect} from "vitest";
+import {cases} from "./table";
+test.each(cases)("reads", (value) => { expect(true).toStrictEqual(true) });
+`
+
+func TestImportedRowEnrollment(t *testing.T) {
+	const rows = "[[1],[2]]"
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		files := func(table string) map[string]string {
+			return map[string]string{
+				"example.test." + ext: importedRowTest, "table." + ext: "export const cases = " + table + ";\n",
+			}
+		}
+		for _, tc := range []struct {
+			name, before, after string
+			gates               int
+			ambiguous           bool
+		}{
+			{"insert", rows, "[[9],[1],[2]]", 1, false},
+			{"append", rows, "[[1],[2],[9]]", 1, false},
+			{"reorder", rows, "[[2],[1]]", 0, false},
+			{"duplicate", rows, "[[1],[1],[2]]", 0, true},
+			{"open", "load()", rows, 0, true},
+		} {
+			t.Run(ext+"/"+tc.name, func(t *testing.T) {
+				repo := newIdentityRepo(t, files(tc.before))
+				ids := findingIDs(repo.scan(engine.Options{}), "GCONST")
+				repo.replace(files(tc.after))
+				full := findingIDs(repo.scan(engine.Options{}), "GCONST")
+				r := repo.scan(engine.Options{Base: "HEAD"})
+				gates := r.GateFindings(true)
+				if len(full) < 2 || (tc.before == rows && len(ids) != 2) || len(gates) != tc.gates {
+					t.Fatalf("before %d after %d selected %d gates %d", len(ids), len(full), len(r.Groups), len(gates))
+				}
+				for _, f := range gates {
+					if slices.Contains(ids, f.ID) || !slices.Contains(full, f.ID) {
+						t.Errorf("introduced wrong finding %s", f.ID)
+					}
+				}
+				if tc.ambiguous != slices.ContainsFunc(r.Groups, func(g *engine.Group) bool { return g.AmbiguousBase }) {
+					t.Errorf("expected ambiguous %t, got %d groups", tc.ambiguous, len(r.Groups))
+				}
+				if direct := repo.scan(engine.Options{Base: "HEAD", Direct: true}); direct.Run.Tests != 0 {
+					t.Fatal("direct selected an imported row")
+				}
+			})
+		}
+	}
+}
