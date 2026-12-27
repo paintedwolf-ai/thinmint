@@ -862,7 +862,7 @@ func join(d *Draft) {
 	var out []*Draft
 	for _, x := range d.Parts[PartParts] {
 		parts := []*Draft{x}
-		if x.Kind == Template && x.Attrs[AttrForm] == d.Attrs[AttrForm] && len(x.Parts[PartTag])+len(x.Parts[PartUnread]) == 0 {
+		if x.Kind == Template && len(x.Parts[PartTag])+len(x.Parts[PartUnread]) == 0 {
 			parts = x.Parts[PartParts]
 		}
 		for _, p := range parts {
@@ -880,12 +880,9 @@ func join(d *Draft) {
 	}
 	d.Parts[PartParts] = out
 	if len(out) == 1 && text(out[0]) && len(d.Parts[PartTag])+len(d.Parts[PartUnread]) == 0 {
-		span, form := d.Span, d.Attrs[AttrForm]
+		span := d.Span
 		*d = *out[0]
 		d.Span = span
-		if form != "" {
-			d.Attrs[AttrForm] = form
-		}
 	}
 }
 
