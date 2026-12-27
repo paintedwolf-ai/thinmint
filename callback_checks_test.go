@@ -134,3 +134,52 @@ func TestCallbackAndResultGaps(t *testing.T) {
 		})
 	}
 }
+
+func TestCallbackCheckCoverage(t *testing.T) {
+	const component = "const Comp=(props:{value:number})=>(<button onClick={()=>expect(props.value).toBe(2)}/>);"
+	const send = "mount(<Comp value={out}/>);"
+	for _, tc := range []struct {
+		name, body string
+		reach      int // -1 means no callback gap
+		match      bool
+	}{
+		{"no callback", "", -1, true},
+		{"construction only", component + "const el=<Comp value={out}/>;", -1, true},
+		{"direct result", "expect(out).toBe(2);", -1, false},
+		{"argument", component + send, 0, false},
+		{"iteration", component + "for (const n of [1,2]) {" + send + "}", 0, false},
+		{"capture", "const Comp=()=>(<button onClick={()=>expect(out).toBe(2)}/>);mount(<Comp/>);", 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{
+				"prod.tsx": `import {hostRender} from 'external';
+export function bump(n:number):number{return n+1}
+export function mount(el:unknown){hostRender(el)}`,
+				"app.test.tsx": `import {test,expect} from 'vitest';
+import {bump,mount} from './prod';
+test('binding',()=>{
+    const a=1; const out=bump(a); expect(a).toBe(1);
+    ` + tc.body + `
+});`,
+			}
+			g := lowerForExits(t, "app.test.tsx", files)
+			reach := -1
+			for _, u := range g.Unknowns {
+				if u.CallbackAt != nil {
+					reach = len(u.Reach)
+				}
+			}
+			if reach != tc.reach || g.ChecksClosed() != (tc.reach < 0) {
+				t.Fatalf("callback reach=%d, closed=%v", reach, g.ChecksClosed())
+			}
+			if tc.name == "iteration" && (len(g.Loops) != 1 || g.Loops[0].Closed) {
+				t.Fatal("expected one loop with an open check set")
+			}
+			r := lossScan(t, nil, files)
+			requireSingleTest(t, tc.name, r, true)
+			if got := hasRule(r, "T614"); got != tc.match {
+				t.Fatalf("T614=%v, want %v", got, tc.match)
+			}
+		})
+	}
+}
