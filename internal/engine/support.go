@@ -96,6 +96,17 @@ func factEligibility(surfaces []string, set *frameworks.Set) (map[string][]strin
 			},
 		},
 	}
+	for _, kind := range quantifierKinds() {
+		caps = append(caps, capability{
+			keys:   []string{"quantifier_kind:" + kind},
+			reason: "no framework row models the " + kind + " quantifier",
+			holds: func(s string) bool {
+				return hasRow(s, func(r *frameworks.CheckRow, _ *frameworks.Table) bool {
+					return r.Effect == "quantifier" && r.Holds == kind
+				})
+			},
+		})
+	}
 	factSurfaces := make(map[string][]string, len(caps)+1)
 	factReasons := make(map[string]map[string]string, len(caps)+1)
 	for _, cap := range caps {
