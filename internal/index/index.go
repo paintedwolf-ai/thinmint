@@ -141,6 +141,12 @@ type Revision struct {
 	failed map[string]error
 }
 
+// ShareAnswers shares storage for equal results until both revisions finish.
+// Call it before starting discovery on r and release after all workers stop.
+func (r *Revision) ShareAnswers(base *Revision) func() {
+	return r.program.ShareAnswers(base.program)
+}
+
 // Failed returns the files in which thinmint itself failed so far, with the
 // cause. The tests that it could still read are in Tests.
 func (r *Revision) Failed() map[string]error {

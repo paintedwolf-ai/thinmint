@@ -48,10 +48,10 @@ func TestLengthOfAnAnswer(t *testing.T) {
 		for i := range c.many {
 			g.asks["top"] = append(g.asks["top"], fmt.Sprint(i))
 		}
-		if got := g.shown(new(solverFor(&sync.Map{})), "top"); got != c.want {
+		if got := g.shown(new(solverFor(&answerStore{})), "top"); got != c.want {
 			t.Errorf("%d others: got %q, want %q", c.many, got, c.want)
 		}
-		store := &sync.Map{}
+		store := &answerStore{}
 		for i := range c.many {
 			g.ask(new(solverFor(store)), fmt.Sprint(i))
 		}
@@ -72,11 +72,11 @@ func TestSizeOfACircle(t *testing.T) {
 			name := fmt.Sprint(i)
 			g.asks["a"], g.asks[name] = append(g.asks["a"], name), []string{"a"}
 		}
-		want := g.shown(new(solverFor(&sync.Map{})), "b")
+		want := g.shown(new(solverFor(&answerStore{})), "b")
 		if want != "a" {
 			t.Errorf("%d others: asked first, b gives %q", others, want)
 		}
-		store := &sync.Map{}
+		store := &answerStore{}
 		if first := g.shown(new(solverFor(store)), "a"); first == want {
 			t.Errorf("%d others: a gives %q as well, so the order would not show", others, first)
 		}
@@ -121,7 +121,7 @@ func TestNearLimitCycleOrderIndependence(t *testing.T) {
 		}
 		return run(name)
 	}
-	shown := func(store *sync.Map, name string) string {
+	shown := func(store *answerStore, name string) string {
 		id := ask(new(solverFor(store)), name)
 		if id.Outcome == Unknown {
 			return id.Reason
@@ -129,26 +129,26 @@ func TestNearLimitCycleOrderIndependence(t *testing.T) {
 		return id.FullName()
 	}
 
-	coldA := shown(&sync.Map{}, "a")
-	coldB := shown(&sync.Map{}, "b")
+	coldA := shown(&answerStore{}, "a")
+	coldB := shown(&answerStore{}, "b")
 	if coldA != tooMuch || coldB != "b" {
 		t.Fatalf("unexpected cold baseline: a=%q b=%q (want %q, %q)", coldA, coldB, tooMuch, "b")
 	}
 
 	// Forward: a then b on shared store.
-	fwd := &sync.Map{}
+	fwd := &answerStore{}
 	if gotA, gotB := shown(fwd, "a"), shown(fwd, "b"); gotA != coldA || gotB != coldB {
 		t.Errorf("forward (a then b): got a=%q b=%q, want cold a=%q b=%q", gotA, gotB, coldA, coldB)
 	}
 
 	// Reversed: b then a on shared store.
-	rev := &sync.Map{}
+	rev := &answerStore{}
 	if gotB, gotA := shown(rev, "b"), shown(rev, "a"); gotA != coldA || gotB != coldB {
 		t.Errorf("reversed (b then a): got a=%q b=%q, want cold a=%q b=%q", gotA, gotB, coldA, coldB)
 	}
 
 	// Concurrent: 16 goroutines querying a and b on one shared store.
-	shared := &sync.Map{}
+	shared := &answerStore{}
 	var wg sync.WaitGroup
 	for i := range 16 {
 		wg.Add(1)
@@ -193,7 +193,7 @@ func TestNoQuestionIsAnsweredTwice(t *testing.T) {
 		graph
 		want string
 	}{"one open circle": {open, "end"}, "a circle in each layer": {closed, last}} {
-		q := new(solverFor(&sync.Map{}))
+		q := new(solverFor(&answerStore{}))
 		if got := c.shown(q, "0"); got != c.want || q.tries > 10*layers {
 			t.Errorf("%s: got %q after %d tries, want %q", name, got, q.tries, c.want)
 		}

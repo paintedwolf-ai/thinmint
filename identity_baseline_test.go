@@ -316,7 +316,16 @@ func TestExpandedRowsKeepTheirChecks(t *testing.T) {
 func TestChangedSelectionKeepsOnlyTheAddedTest(t *testing.T) {
 	files := map[string]string{"lib.py": "def bump(n): return n+1\n", "test_x.py": "from lib import bump\ndef test_a(): assert bump(3)>0\ndef test_b(): assert bump(4)>0\n"}
 	repo := newIdentityRepo(t, files)
+	if full := repo.scan(engine.Options{}); full.Run.UncommittedTestChanges || full.Run.Tests != 2 {
+		t.Fatal("expected two committed tests")
+	}
 	files["test_x.py"] += "def test_c(): assert bump(5)>0\n"
+	if err := os.WriteFile(filepath.Join(repo.dir, "test_x.py"), []byte(files["test_x.py"]), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if full := repo.scan(engine.Options{}); !full.Run.UncommittedTestChanges || full.Run.Tests != 3 {
+		t.Fatal("an unstaged test addition should trigger the changed-scan hint")
+	}
 	repo.replace(files)
 	selected := repo.scan(engine.Options{Base: "HEAD", Diagnostics: true})
 	if len(selected.Run.Errors) > 0 || len(selected.Diagnostics) != 1 || selected.Diagnostics[0].Test != "test_c" {

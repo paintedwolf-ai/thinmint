@@ -14,7 +14,7 @@ func TestStoredEvidence(t *testing.T) {
 	n := at(t, p, "a.py", "#1", "x")
 	check := func(f final, compact bool) {
 		t.Helper()
-		v := f.stored()
+		v := new(answerStore).stored("answer", f)
 		if _, ok := v.(compactAnswer); ok != compact {
 			t.Errorf("stored %+v as %T", f, v)
 		}
@@ -55,8 +55,8 @@ func TestStoredCostInsideAnotherQuestion(t *testing.T) {
 		{longest, deepest - 1, tooMuch},
 		{longest - 1, deepest, tooMuch},
 	} {
-		store := &sync.Map{}
-		store.Store("inner", final{id: unknown(untyped), steps: c.steps, depth: c.depth}.stored())
+		store := &answerStore{}
+		store.Store("inner", store.stored("inner", final{id: unknown(untyped), steps: c.steps, depth: c.depth}))
 		q := solverFor(store)
 		id := solve(&q, "outer", Identity{}, func() Identity {
 			return solve(&q, "inner", Identity{}, func() Identity {
@@ -105,4 +105,81 @@ func TestConcurrentStoredIdentity(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+func TestSharedAnswerStorage(t *testing.T) {
+	base, next := new(Program), new(Program)
+	f := final{id: unknown(untyped), steps: 7, depth: 2}
+	base.answers.Store("k", base.answers.stored("k", f))
+	var box any
+	cost := func() float64 {
+		return testing.AllocsPerRun(20, func() { box = next.answers.stored("k", f) })
+	}
+	alone := cost()
+	release := next.ShareAnswers(base)
+	if shared := cost(); shared >= alone || !reflect.DeepEqual(readFinal(box), f) {
+		t.Fatalf("allocations alone %v, together %v, got %+v", alone, shared, box)
+	}
+	for _, other := range []final{
+		{id: f.id, steps: 8, depth: 2},
+		{id: f.id, steps: 7, depth: 3},
+		{id: Identity{Reason: untyped, flags: flagSilent}, steps: 7, depth: 2},
+		{id: Identity{Reason: untyped, Members: []string{}}, steps: 7, depth: 2},
+		{id: f.id, steps: 7, depth: 2, circle: []any{"k"}},
+	} {
+		if got := readFinal(next.answers.stored("k", other)); !reflect.DeepEqual(got, other) {
+			t.Errorf("stored %+v, want %+v", got, other)
+		}
+	}
+	release()
+	if next.answers.peer != nil || cost() != alone {
+		t.Fatal("retained access to base storage")
+	}
+}
+
+func TestSharedStorageRequiresIndependentAnswers(t *testing.T) {
+	t.Parallel()
+	base, next := new(Program), new(Program)
+	defer next.ShareAnswers(base)()
+	const key = "name"
+	ask := func(p *Program, reason string) Identity {
+		q := solverFor(&p.answers)
+		return solve(&q, key, Identity{}, func() Identity { return unknown(reason) })
+	}
+	ask(base, "previous")
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			if id := ask(next, "current"); id.Reason != "current" {
+				t.Errorf("current used %v", id)
+			}
+			if id := ask(base, "unexpected"); id.Reason != "previous" {
+				t.Errorf("base used %v", id)
+			}
+		})
+	}
+	wg.Wait()
+}
+
+func TestSharedStorageKeepsListsLocal(t *testing.T) {
+	t.Parallel()
+	base, next := new(Program), new(Program)
+	defer next.ShareAnswers(base)()
+	for _, members := range [][]string{{"x"}, make([]string, 0, 1)} {
+		old := final{id: Identity{Members: members}}
+		base.answers.Store("name", base.answers.stored("name", old))
+		if got := readFinal(next.answers.stored("name", final{})); got.id.Members != nil {
+			t.Fatal("inherited a member list from the base")
+		}
+		now := final{id: Identity{Members: make([]string, len(members), 1)}}
+		copy(now.id.Members, members)
+		got := readFinal(next.answers.stored("name", now))
+		if !reflect.DeepEqual(got, now) {
+			t.Fatalf("stored %+v, want %+v", got, now)
+		}
+		members[:1][0] = "changed"
+		if got.id.Members[:1][0] == "changed" {
+			t.Fatal("shared mutable member storage")
+		}
+	}
 }
