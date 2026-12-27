@@ -420,21 +420,11 @@ func (c call) effects(fn syntax.Node, s *summary) []*graph.Effect {
 // has to be entered. Follow test callbacks through recovery boundaries even
 // when the production summary leaves the outcome open.
 func (c call) runsWhatItGets(s *summary, inTest bool) bool {
-	// An uncertain production helper warrants a closer look only for a
-	// direct test handle or a callback with a known test action. The body
-	// still has to invoke it on a modeled path.
-	actionOnly := !inTest && s.acts == perhaps && s.recovery == noRecovery
-	if actionOnly {
-		if c.givesHandle() {
-			return true
-		}
-		if !s.callsBack || s.hides {
-			return false
-		}
+	if !inTest && s.acts == perhaps && s.recovery == noRecovery {
+		return c.givesHandle()
 	}
-	seen := map[*graph.Value]bool{nil: true}
 	return slices.ContainsFunc(append(c.values(), c.receiver), func(v *graph.Value) bool {
-		return c.acts(v, inTest, actionOnly, seen)
+		return c.acts(v, inTest, map[*graph.Value]bool{nil: true})
 	})
 }
 
@@ -473,14 +463,14 @@ func (w *walker) mayRunIn(given []*graph.Value, op *graph.Operation) {
 // or an object of a class of the test, a handle, a double, or what holds one of
 // these. Code of the test is followed with any function and any object;
 // production code is not entered for a no-op test callback.
-func (c call) acts(v *graph.Value, inTest, actionOnly bool, seen map[*graph.Value]bool) bool {
+func (c call) acts(v *graph.Value, inTest bool, seen map[*graph.Value]bool) bool {
 	if seen[v] {
 		return false
 	}
 	seen[v] = true
 	ofTest := func(n syntax.Node) bool { return inTest || !c.production(n) }
 	known := c.about[v]
-	if v.TestingHandle && !actionOnly {
+	if v.TestingHandle {
 		return true
 	}
 	if known.runs != nil && ofTest(known.runs.node) {
@@ -488,15 +478,12 @@ func (c call) acts(v *graph.Value, inTest, actionOnly bool, seen map[*graph.Valu
 			return true
 		}
 		s := c.summary(known.runs.node)
-		if actionOnly {
-			return s.acts == yes
-		}
 		return s.acts != no || s.throws || s.callsBack || s.defers
 	}
-	if of := known.instance; !actionOnly && of != nil && (of.Decl.Valid() && !c.production(of.Decl) || !of.Decl.Valid() && (inTest || v.Double)) {
+	if of := known.instance; of != nil && (of.Decl.Valid() && !c.production(of.Decl) || !of.Decl.Valid() && (inTest || v.Double)) {
 		return true
 	}
-	return slices.ContainsFunc(c.heldBy(v), func(x *graph.Value) bool { return c.acts(x, inTest, actionOnly, seen) })
+	return slices.ContainsFunc(c.heldBy(v), func(x *graph.Value) bool { return c.acts(x, inTest, seen) })
 }
 
 // postpone reads a call whose body runs only when its value is used.
