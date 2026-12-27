@@ -10,7 +10,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
 
-// ExpectedSchema is the only report schema accepted by LoadReport and Compare.
+// ExpectedSchema is the only report schema accepted by Compare.
 const ExpectedSchema = "thinmint.report/v1"
 
 // Entry identifies one finding in a report, preserving semantic fields,
@@ -212,23 +212,21 @@ func (d Diff) Status() string {
 // Diff.Incomplete and cannot claim parity. Identical scans with pre-existing
 // truncation, warnings, or parse loss report PartialParity() with visible
 // ObservedLimitations.
-func Compare(before, after *engine.Report) (Diff, error) {
-	if err := ValidateReport(before); err != nil {
-		return Diff{}, fmt.Errorf("baseline report invalid: %w", err)
-	}
-	if err := ValidateReport(after); err != nil {
-		return Diff{}, fmt.Errorf("candidate report invalid: %w", err)
-	}
-
-	bMap, err := indexEntries(before)
+func Compare(baseline, candidate string) (Diff, error) {
+	before, err := loadReport(baseline)
 	if err != nil {
-		return Diff{}, fmt.Errorf("baseline report: %w", err)
+		return Diff{}, fmt.Errorf("load baseline: %w", err)
 	}
-	aMap, err := indexEntries(after)
+	after, err := loadReport(candidate)
 	if err != nil {
-		return Diff{}, fmt.Errorf("candidate report: %w", err)
+		return Diff{}, fmt.Errorf("load candidate: %w", err)
 	}
+	return compare(before, after), nil
+}
 
+func compare(b, a *report) Diff {
+	before, after := b.scan, a.scan
+	bMap, aMap := b.entries, a.entries
 	bHasDiag := hasDiagnostics(before)
 	aHasDiag := hasDiagnostics(after)
 
@@ -291,8 +289,8 @@ func Compare(before, after *engine.Report) (Diff, error) {
 		DiagnosticsDiff: DiagnosticsDiff{
 			WarningsBefore:        sortedUnique(before.Run.Warnings),
 			WarningsAfter:         sortedUnique(after.Run.Warnings),
-			ParseLossBefore:       parseLossSet(before),
-			ParseLossAfter:        parseLossSet(after),
+			ParseLossBefore:       parseLossSet(before, bHasDiag),
+			ParseLossAfter:        parseLossSet(after, aHasDiag),
 			BeforeFilterChanged:   countMapDiff(before.Run.Before, after.Run.Before),
 			LanguagesChanged:      countMapDiff(before.Run.Languages, after.Run.Languages),
 			UnknownExtentsChanged: countMapDiff(before.Run.Unknowns.Extents, after.Run.Unknowns.Extents),
@@ -417,7 +415,7 @@ func Compare(before, after *engine.Report) (Diff, error) {
 		slices.Sort(d.BecameUnresolved)
 		slices.Sort(d.BecameResolved)
 	}
-	return d, nil
+	return d
 }
 
 // SampleEveryN returns every n-th entry per (ruleID, surface) bucket (n >= 1).
@@ -457,10 +455,7 @@ func SampleChangedEveryN(entries []ChangedEntry, n int) []ChangedEntry {
 
 func indexEntries(rep *engine.Report) (map[string]Entry, error) {
 	out := map[string]Entry{}
-	for i, g := range rep.Groups {
-		if g == nil {
-			return nil, fmt.Errorf("groups[%d] is null", i)
-		}
+	for _, g := range rep.Groups {
 		for _, f := range g.Findings {
 			if f.ID == "" {
 				return nil, fmt.Errorf("finding with empty ID in %s::%s (rule %s)", g.Declaration.Path, g.Test, f.Rule.ID)
@@ -549,9 +544,6 @@ func hasDiagnostics(rep *engine.Report) bool {
 
 func unresolvedSet(rep *engine.Report) map[string]bool {
 	out := map[string]bool{}
-	if !hasDiagnostics(rep) {
-		return out
-	}
 	for _, a := range rep.DiagnosticsSummary.Affected {
 		if a.Unresolved {
 			out[a.Declaration.Path+"::"+a.Test] = true
@@ -560,8 +552,8 @@ func unresolvedSet(rep *engine.Report) map[string]bool {
 	return out
 }
 
-func parseLossSet(rep *engine.Report) []string {
-	if !hasDiagnostics(rep) {
+func parseLossSet(rep *engine.Report, known bool) []string {
+	if !known {
 		return nil
 	}
 	seen := map[string]bool{}

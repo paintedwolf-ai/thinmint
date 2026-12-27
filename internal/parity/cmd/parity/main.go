@@ -61,19 +61,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	before, err := parity.LoadReport(rest[0])
+	diff, err := parity.Compare(rest[0], rest[1])
 	if err != nil {
-		fmt.Fprintf(stderr, "parity: load baseline: %v\n", err)
-		return 2
-	}
-	after, err := parity.LoadReport(rest[1])
-	if err != nil {
-		fmt.Fprintf(stderr, "parity: load candidate: %v\n", err)
-		return 2
-	}
-	diff, err := parity.Compare(before, after)
-	if err != nil {
-		fmt.Fprintf(stderr, "parity: compare: %v\n", err)
+		fmt.Fprintf(stderr, "parity: %v\n", err)
 		return 2
 	}
 
