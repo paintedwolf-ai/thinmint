@@ -29,6 +29,7 @@ edition = "2021"
 -- rs/control/src/lib.rs --
 pub fn compute(x: i32) -> i32 { x + 1 }
 -- rs/control/tests/a_test.rs --
+#[cfg(test)]
 fn compute(x: i32) -> i32 { x }
 #[test]
 fn a() {
