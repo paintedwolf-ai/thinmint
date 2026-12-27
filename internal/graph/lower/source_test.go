@@ -146,6 +146,7 @@ func (w written) Touches(n syntax.Node) resolve.Touch {
 
 func (written) Member(resolve.Identity, syntax.Node) resolve.Identity { return resolve.Identity{} }
 func (written) Named(resolve.Identity, string) resolve.Identity       { return resolve.Identity{} }
+func (written) LibraryMember(syntax.Node) resolve.LibraryRole         { return resolve.NonModular }
 func (written) TestCode(syntax.Node) (is, known bool)                 { return true, true }
 func (written) Handle(string, string) bool                            { return true }
 func (written) SuiteBase(string, resolve.Identity) bool               { return false }

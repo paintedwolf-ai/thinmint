@@ -19,7 +19,7 @@ type paths struct {
 	byFolder  map[string][]string // directories by their last element
 	roots     []root              // module prefixes from manifests, the longest first
 	crates    map[string][]string // directories by the name that other code uses for them
-	libraries map[string]string   // the file of the library that a directory holds, from there
+	libraries map[string]string   // repository path of the library named by a manifest directory
 	packaging map[string]bool     // directories with project packaging metadata
 
 	packages map[string][]string // directories by the name of the package they hold

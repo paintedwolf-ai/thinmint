@@ -275,7 +275,7 @@ func (r *Revision) Code(path string, selected bool) Code {
 	code := Code{Convention: convention, Excluded: excluded, Discovered: discovered, OpenSites: openSites, Why: openWhy}
 	// A possible helper file can have no candidate declarations. Discovery
 	// is complete even though calls into it have uncertain production status.
-	if known || discovered > 0 || convention && len(t.Losses()) == 0 {
+	if known || discovered > 0 || len(t.Losses()) == 0 {
 		code.Tests = is || discovered > 0
 		code.Known = openWhy == ""
 	} else if openWhy == "" {

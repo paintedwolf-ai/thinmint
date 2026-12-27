@@ -4,15 +4,17 @@ Open a pull request against `main`. Describe the behavior you changed, how you v
 
 ## Sign off your commits
 
-Read the [Developer Certificate of Origin, version 1.1](https://developercertificate.org/). If you can certify your contribution, sign off each commit with your own name and email.
+Read the [Developer Certificate of Origin, version 1.1](https://developercertificate.org/). Use your real name and a reachable email address. GitHub noreply addresses do not meet this requirement. Both details will appear in public history. If you can certify your contribution, sign off each original commit, including merges where you resolve conflicts or add changes.
 
 ```sh
 git commit -s -m "Describe the change"
 ```
 
-Git adds a `Signed-off-by` trailer using your configured identity. Check the result with `git log -1 --format=full`. Your name and email will appear in public history.
+Git adds a `Signed-off-by` trailer using your configured identity. Check the result with `git log -1 --format=full`. The trailer must appear in the final trailer block and match the author or committer name and email as a pair.
 
-The required `DCO-owned` status checks the original commits in your pull request. The name and email must match the author or committer as a pair. If you missed the sign-off on your latest commit, you can amend it with `git commit --amend --no-edit -s`. Only rewrite commits you own. Coordinate with collaborators before updating a shared branch.
+The required `DCO-owned` status checks sign-offs on the original commits in your pull request. It does not verify email reachability.
+
+If you missed the sign-off on your latest commit, you can amend it with `git commit --amend --no-edit -s`. Only rewrite commits you own. Coordinate with collaborators before updating a shared branch.
 
 ## Verify locally
 
