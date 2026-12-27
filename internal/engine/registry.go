@@ -3,6 +3,7 @@ package engine
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -137,7 +138,7 @@ func Registry() query.Registry {
 // an unregistered entry.
 func ValidateRegistryClasses(r query.Registry) error {
 	var problems []string
-	for _, name := range slices.Sorted(mapsKeys(r.Facts)) {
+	for _, name := range slices.Sorted(maps.Keys(r.Facts)) {
 		meta, ok := r.FactDocs[name]
 		if !ok {
 			problems = append(problems, fmt.Sprintf("fact %q missing FactDocs entry", name))
@@ -149,7 +150,7 @@ func ValidateRegistryClasses(r query.Registry) error {
 			problems = append(problems, fmt.Sprintf("fact %q has invalid or empty class %q", name, meta.Class))
 		}
 	}
-	for _, name := range slices.Sorted(mapsKeys(r.FactDocs)) {
+	for _, name := range slices.Sorted(maps.Keys(r.FactDocs)) {
 		if _, ok := r.Facts[name]; !ok {
 			problems = append(problems, fmt.Sprintf("FactDocs entry %q is not registered in Facts", name))
 		}

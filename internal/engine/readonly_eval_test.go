@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -187,7 +188,7 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 			before := factsOf(t, byFile)
 			rep := newReport(plan.Digest)
 			opts := Options{Rules: []string{rule.ID}, Diagnostics: true}
-			for _, fpath := range slices.Sorted(mapsKeys(byFile)) {
+			for _, fpath := range slices.Sorted(maps.Keys(byFile)) {
 				tests := byFile[fpath]
 				var prevTests []*graph.Test
 				var paired map[*graph.Test]*graph.Test
@@ -234,7 +235,7 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 		}
 	}
 	multiRep := newReport(plan.Digest)
-	for _, fpath := range slices.Sorted(mapsKeys(multiFiles)) {
+	for _, fpath := range slices.Sorted(maps.Keys(multiFiles)) {
 		multiRep.analyze(plan, Options{Diagnostics: true}, multiSnap, nil, multiFiles[fpath], nil, nil, nil, false)
 	}
 	if factsOf(t, multiFiles) != multiBefore {

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -89,7 +90,7 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 	byKind := map[string][]inspectItem{
 		"Test": nil, "Check": nil, "Operation": nil, "Value": nil, "Path": nil, "Loop": nil, "Unknown": nil, "Effect": nil, "ConstraintObservation": nil,
 	}
-	kinds := slices.Sorted(mapsKeys(byKind))
+	kinds := slices.Sorted(maps.Keys(byKind))
 	if entityFilter != "" && !slices.ContainsFunc(kinds, func(k string) bool { return strings.EqualFold(k, entityFilter) }) {
 		return nil, fmt.Errorf("unknown entity %q (choose %s)", entityFilter, strings.Join(kinds, ", "))
 	}
@@ -287,7 +288,7 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 		valueRefByPtr[v] = fmt.Sprintf("Value#%d", i)
 	}
 
-	factNames := slices.Sorted(mapsKeys(reg.Facts))
+	factNames := slices.Sorted(maps.Keys(reg.Facts))
 	for _, item := range allItems {
 		if entityFilter != "" && !strings.EqualFold(entityFilter, item.kind) {
 			continue
