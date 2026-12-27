@@ -90,7 +90,7 @@ func (q *solver) answer(key any, first Identity, answer func() Identity) Identit
 		return q.guess[key]
 	}
 	if got, ok := q.store.Load(key); ok {
-		if f := got.(final); at == 0 {
+		if f := readFinal(got); at == 0 {
 			return f.id
 		} else if !q.inside(f) {
 			return q.reuse(f)
@@ -126,7 +126,7 @@ func (q *solver) answer(key any, first Identity, answer func() Identity) Identit
 	}
 	if q.low >= at {
 		f.circle, f.wide = q.untie(key, tied)
-		q.store.LoadOrStore(key, f)
+		q.store.LoadOrStore(key, f.stored())
 		q.steps = before + 1
 		q.low, q.missed = nobody, false
 	} else {
