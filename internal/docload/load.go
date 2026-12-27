@@ -6,7 +6,6 @@ package docload
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -108,25 +107,6 @@ func (n *Node) Bool() (bool, bool) {
 func (n *Node) Count() (int, bool) {
 	v, ok := n.Scalar.(int)
 	return v, ok
-}
-
-// Plain converts a Node tree into plain Go maps, slices, and scalars.
-func (n *Node) Plain() any {
-	if n.Object != nil {
-		m := map[string]any{}
-		for k, v := range n.Object {
-			m[k] = v.Plain()
-		}
-		return m
-	}
-	if n.List != nil {
-		v := make([]any, len(n.List))
-		for i, x := range n.List {
-			v[i] = x.Plain()
-		}
-		return v
-	}
-	return n.Scalar
 }
 
 // Supported reports whether name has a supported .json, .yaml, or .yml extension.
@@ -452,5 +432,3 @@ func (r *reader) jsonNode(depth int) *Node {
 	}
 	return s
 }
-
-var _ = errors.New

@@ -1,8 +1,6 @@
 package conformance_test
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -20,30 +18,30 @@ import (
 // obligation is one meaning the front end must carry, with a pair for each
 // surface that has it.
 type obligation struct {
-	Obligation string `json:"obligation"`
-	Pairs      []pair `json:"pairs"`
+	Obligation string `doc:"obligation"`
+	Pairs      []pair `doc:"pairs"`
 	file       string
 }
 
 // pair holds a positive case, a control that differs only in what carries the
 // meaning, and a case the source does not settle.
 type pair struct {
-	Surface  string    `json:"surface"`
-	Rule     string    `json:"rule"`
-	Target   string    `json:"target"`
-	Positive *pairCase `json:"positive"`
-	Control  *pairCase `json:"control"`
-	Unknown  *pairCase `json:"unknown"`
-	Settled  string    `json:"settled"` // why no source leaves the meaning open
+	Surface  string    `doc:"surface"`
+	Rule     string    `doc:"rule"`
+	Target   string    `doc:"target"`
+	Positive *pairCase `doc:"positive"`
+	Control  *pairCase `doc:"control"`
+	Unknown  *pairCase `doc:"unknown"`
+	Settled  string    `doc:"settled"` // why no source leaves the meaning open
 }
 
 type pairCase struct {
-	Rule   string  `json:"rule"`   // when it is not the rule of the pair
-	Target string  `json:"target"` // when it is not the target of the pair
-	Expect string  `json:"expect"`
-	Value  *string `json:"value"` // the wrong value that a match says the check accepts
-	Note   string  `json:"note"`
-	Waits  string  `json:"waits"` // why the analyzer leaves this case open
+	Rule   string  `doc:"rule"`   // when it is not the rule of the pair
+	Target string  `doc:"target"` // when it is not the target of the pair
+	Expect string  `doc:"expect"`
+	Value  *string `doc:"value"` // the wrong value that a match says the check accepts
+	Note   string  `doc:"note"`
+	Waits  string  `doc:"waits"` // why the analyzer leaves this case open
 	files  map[string]string
 }
 
@@ -64,15 +62,13 @@ func decodeObligation(name, text string) (*obligation, error) {
 	if err != nil {
 		return nil, err
 	}
-	raw, err := json.Marshal(doc.Plain())
-	if err != nil {
-		return nil, err
+	// Into also accepts singletons. A fixture must list its surface pairs.
+	if pairs, ok := doc.Field("pairs"); ok && !pairs.IsList() {
+		return nil, pairs.Errorf("expected a list of pairs")
 	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
 	o := &obligation{file: strings.TrimSuffix(name, ".txt")}
-	if err := dec.Decode(o); err != nil {
-		return nil, fmt.Errorf("%s: %w", name, err)
+	if err := docload.Into(doc, o); err != nil {
+		return nil, err
 	}
 	for i, m := range marks {
 		end := len(text)
@@ -324,13 +320,20 @@ x = "${1}"
 		ok       bool
 	}{
 		"complete":              {"", "", true},
+		"singleton":             {"- surface: py", "  surface: py", false},
+		"unknown header key":    {"obligation: x", "obligation: x\nextra: x", false},
+		"unknown pair key":      {"rule: T409", "rule: T409\n  rules: T409", false},
+		"unknown case key":      {"expect: clear", "expect: clear, notes: x", false},
+		"boolean note":          {"expect: clear", "expect: clear, note: true", false},
+		"numeric witness":       {"expect: match", "expect: match, value: 0", false},
 		"list":                  {"expect: clear", "expect: [clear]", false},
 		"two verdicts":          {"expect: clear", "expect: [clear, unknown]", false},
 		"invalid":               {"expect: clear", "expect: ambiguous", false},
 		"missing":               {"expect: clear", "note: no verdict", false},
 		"witness on control":    {"expect: clear", "expect: clear, value: x", false},
 		"control like positive": {"clear", "match", false},
-		"certain unknown":       {"unknown", "match", false},
+		"unknown case name":     {"unknown", "match", false},
+		"certain unknown":       {"expect: unknown", "expect: match", false},
 		"no control":            {"  control: {expect: clear}\n", "", false},
 		"no fixture":            {"-- py/control/a.py --\n", "", false},
 		"fixture of no case":    {"py/control", "go/control", false},
@@ -338,6 +341,17 @@ x = "${1}"
 		_, err := decodeObligation("x.txt", strings.Replace(good, tc.old, tc.new, 1))
 		if (err == nil) != tc.ok {
 			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+
+	for _, value := range []string{"", "0", "true"} {
+		text := strings.Replace(good, "expect: match", fmt.Sprintf("expect: match, value: %q", value), 1)
+		o, err := decodeObligation("x.txt", text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := o.Pairs[0].Positive.Value; got == nil || *got != value {
+			t.Errorf("lost text witness %q", value)
 		}
 	}
 }
