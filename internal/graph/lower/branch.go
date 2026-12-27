@@ -179,12 +179,14 @@ func (b *branching) anyArm(arms []syntax.Node) {
 		}
 		b.now = flow{start.paths, start.env.push()}
 		if !known {
+			b.now.paths = slices.Clone(start.paths)
 			if b.n.Attr(syntax.AttrDecided) == "build" {
 				b.tell(unknown{reason: "code that only some builds have", at: arm, extent: graph.VariableExtent, ofPath: true})
-			}
-			b.now.paths = slices.Clone(start.paths)
-			for i := range b.now.paths {
-				b.now.paths[i].unknown = b.now.paths[i].unknown || b.n.Attr(syntax.AttrDecided) == "build"
+				// The bypass or any later arm also depends on this build choice.
+				for i := range b.now.paths {
+					b.now.paths[i].unknown = true
+				}
+				start.paths = b.now.paths
 			}
 		}
 		if test := arm.One(syntax.PartTest); test.Valid() && b.n.Attr(syntax.AttrDecided) != "build" {

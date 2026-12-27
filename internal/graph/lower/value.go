@@ -183,10 +183,11 @@ func (w *walker) simple(n syntax.Node) *graph.Value {
 	return nil // a declaration, which does nothing where it stands
 }
 
-// blockItems runs the items of a block. Its value is that of the last one.
+// blockItems executes the last item even when the block discards its value.
 func (w *walker) blockItems(n syntax.Node) *graph.Value {
 	var last *graph.Value
 	items := n.All(syntax.PartItems)
+	discard := n.Has(syntax.DiscardsTail)
 	run := func() {
 		var fresh *graph.Value
 		for at, i := range items {
@@ -201,8 +202,11 @@ func (w *walker) blockItems(n syntax.Node) *graph.Value {
 			last = w.run(i)
 			w.fresh = lengthGuard{}
 			fresh = w.freshBinding(i, last, fresh)
-			if at < len(items)-1 || !w.valued(n) {
+			if at < len(items)-1 || discard || !w.valued(n) {
 				w.dropped(i, last)
+				if discard {
+					last = nil
+				}
 			}
 		}
 	}
