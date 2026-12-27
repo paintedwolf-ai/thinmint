@@ -459,7 +459,7 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests, previous 
 		if counts[key] > 1 {
 			label += fmt.Sprintf(" #%d", counts[key])
 		}
-		g := &Group{Change: reason, Incomplete: t.Incomplete(), AmbiguousBase: old != nil && reason == "ambiguous", ID: ids[t], Test: label, Language: t.Lang, Declaration: t.Span, Checks: len(t.Checks), Reasons: t.Reasons}
+		g := &Group{Change: reason, Incomplete: t.Incomplete(), AmbiguousBase: old != nil && reason == "ambiguous", ID: ids[t], Test: label, Language: t.Lang, Declaration: t.Span, Checks: t.CheckCount(), Reasons: t.Reasons}
 		groups[t] = g
 		selected = append(selected, selectedTest{test: t, prev: prev, group: g})
 	}
@@ -480,10 +480,10 @@ func (r *Report) count(t *graph.Test) {
 			r.Run.Unknowns.Causes[cause]++
 		}
 	}
-	if len(t.Checks) == 0 && !t.Skipped {
+	if t.CheckCount() == 0 && !t.Skipped {
 		r.Run.Unrecognized++
 	}
-	r.Run.Checks += len(t.Checks)
+	r.Run.Checks += t.CheckCount()
 }
 
 func (r *Report) unpaired(t *graph.Test) {

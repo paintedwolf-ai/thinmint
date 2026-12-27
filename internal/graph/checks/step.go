@@ -24,6 +24,11 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 	if row.During == "provider" {
 		s.Row, s.Unknown = r.provided(row, rest[0].object, s.Unknown)
 	}
+	if c.compile {
+		link := *s.Row
+		link.Evaluated = "compile"
+		s.Row = &link
+	}
 	if s.Kind == frameworks.Unmodeled {
 		s.Kind = ""
 		s.Unknown = append(slices.Clone(s.Unknown), "kind")
@@ -473,6 +478,7 @@ func (c *chain) follow(row *frameworks.CheckRow, subject Subject) {
 	case row.Returns == "nothing":
 		c.Chain = Chain{}
 	case row.Yields != "":
+		c.compile = c.compile || row.Evaluated == "compile"
 		c.name, c.words, c.members, c.given = row.Yields, strings.Join(row.Words, " "), row.Members == "same", nil
 		if row.Gives != "" {
 			c.members = false
