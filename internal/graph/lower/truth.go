@@ -22,6 +22,10 @@ func (w *state) objectAlwaysTruthy() bool {
 	return convertsTruth(w.rules.ValueFalsy) && !slices.Contains(w.rules.OperatorUser, "truth")
 }
 
+// Optional access and coalescing reject every null tag, unlike an
+// equality test against a particular literal.
+const nonnull = "nonnull"
+
 // symbols gives each operator the name that the facts use for it.
 var symbols = map[syntax.Operator]string{
 	syntax.OpEq: "==", syntax.OpNe: "!=", syntax.OpSame: "===", syntax.OpNotSame: "!==",
@@ -110,6 +114,9 @@ func (t truths) read(p *path, v *graph.Value) (is, known bool) {
 		return v.AlwaysTruthy, v.AlwaysTruthy
 	}
 	switch {
+	case v.Name == nonnull && len(v.Args) == 1:
+		l := t.literalOn(p, t.on(p, v.Args[0]))
+		return l != nil && l.Form != "null", l != nil && l.Complete
 	case t.signedNumber(v):
 		return t.of(v.Args[0])
 	case v.Name == "!" && len(v.Args) == 1:

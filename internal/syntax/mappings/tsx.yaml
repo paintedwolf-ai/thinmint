@@ -153,7 +153,6 @@ shared:
   grouping:
     group:
       kinds: [as_expression, await_expression, binary_expression, call_expression, member_expression, non_null_expression, satisfies_expression, subscript_expression, unary_expression, update_expression]
-      prefix: ["'void'"]
       right: ["'**'"]
       rank_1: ["'??'", "'||'"]
       rank_2: ["'&&'"]
@@ -694,8 +693,7 @@ kinds:
     cases:
       - {when: [{has: {self: true}}], use: grouping}
       - {when: [{of: {field: operator}, kind: ["'delete'"]}], is: binding, set: {removes: true}, parts: {targets: {field: argument}}}
-      - {when: [{of: {field: operator}, kind: ["'void'"]}], is: call, set: {form: plain}, parts: {callee: {is: name, set: {text: void, space: keyword}}, arguments: {field: argument, as: argument}}}
-      - {is: operator, set: {ops: {from: {field: operator}, values: {typeof: type_tag, "!": not, "~": bit_not, "-": neg, "+": pos}}}, parts: {operands: {field: argument}}}
+      - {is: operator, set: {ops: {from: {field: operator}, values: {void: void, typeof: type_tag, "!": not, "~": bit_not, "-": neg, "+": pos}}}, parts: {operands: {field: argument}}}
   binary_expression:
     cases:
       - {when: [{has: {self: true}}], use: grouping}
