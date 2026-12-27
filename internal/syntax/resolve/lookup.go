@@ -154,30 +154,13 @@ func (c *climb) inClass(s syntax.Node, part syntax.Part) (Identity, bool) {
 	case s.Attr(syntax.AttrForm) == "namespace":
 	case header:
 	case len(got.ds) > 0 && got.ds[0].header:
-	case rules.ScopeMembers == language.Qualified:
+	default:
 		// The body of a class runs as a block of its own where assigning declares.
 		if rules.ScopeAssignment != language.Declares || c.ran || c.inner {
 			return Identity{}, false
 		}
-	case c.ran || len(got.ds) == 0:
-		return c.inherits(s)
 	}
 	return c.seen(s, got)
-}
-
-// inherits looks among the members of a class that its body can name.
-func (c *climb) inherits(s syntax.Node) (Identity, bool) {
-	ds, open := c.kinship.search(c.kinship.lineage(s), c.name, c.role, c.file)
-	if len(ds) > 0 {
-		return c.kinship.among(c.kinship.lineage(s), c.name, c.role, c.at, false), true
-	}
-	for i, b := range open {
-		if id, ok := c.listed(c.file, b.Identity, c.name); ok && i == 0 {
-			return id, true
-		}
-		c.doubt = append(c.doubt, Assumption{Reason: BaseLacks, Name: c.name, At: b.At})
-	}
-	return Identity{}, false
 }
 
 // partOf is the part of a node that holds a child, where it decides which names
@@ -207,7 +190,7 @@ func (c *climb) visible(s syntax.Node, part syntax.Part) sight {
 		return sight{}
 	}
 	for _, w := range own.wilds {
-		if c.file.rules.ImportConflict.Value != language.Last || c.ran || w.ranBefore(c.at, s) || shareLoop(w.from, c.at, s) {
+		if c.file.rules.ImportConflict != language.Last || c.ran || w.ranBefore(c.at, s) || shareLoop(w.from, c.at, s) {
 			c.wilds = append(c.wilds, w)
 		}
 	}
@@ -323,9 +306,6 @@ func (f *file) before(d *decl, use, s syntax.Node) bool {
 	case syntax.Binding, syntax.Import:
 		if f.rules.ScopeAssignment == language.Declares {
 			return d.node.Span().Start <= at
-		}
-		if f.rules.ScopeHoists.Itself {
-			return d.node.Span().End <= at
 		}
 		return declared.End <= at
 	}

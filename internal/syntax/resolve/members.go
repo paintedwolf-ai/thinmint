@@ -177,7 +177,7 @@ func (q *query) memberIn(of Identity, name string, r role, at syntax.Node) Ident
 		case language.Module:
 			return q.inModule(of.Decl, name, r, at)
 		}
-		return q.attribute(other, name, q.exported(other, name, r, at), at)
+		return q.attribute(other, name, q.exported(other, name, r), at)
 	case syntax.Class:
 		if of.Decl.Attr(syntax.AttrForm) == "namespace" && q.fileOf(of.Decl).rules.ImportPath.By == language.Module {
 			return q.inModule(of.Decl, name, r, at)
@@ -226,11 +226,8 @@ func suffixed(rule language.ImportPath, name string) bool {
 }
 
 // exported is what a file gives to those that import it.
-func (q *importing) exported(f *file, name string, r role, at syntax.Node) Identity {
-	if f.rules.ImportConflict.Function != language.Overloads {
-		at = f.root // only the arguments of a call tell overloads apart
-	}
-	return q.answer(visit{file: f, name: name, role: r, at: at}, q.before(f, name), func() Identity { return q.foundIn(f, name, r, at) })
+func (q *importing) exported(f *file, name string, r role) Identity {
+	return q.answer(visit{file: f, name: name, role: r, at: f.root}, q.before(f, name), func() Identity { return q.foundIn(f, name, r) })
 }
 
 // before is what a file gives for a name while its imports are still followed.
@@ -244,8 +241,8 @@ func (q *importing) before(f *file, name string) Identity {
 	return id
 }
 
-func (q *importing) foundIn(f *file, name string, r role, at syntax.Node) Identity {
-	id, silent := q.lookedUp(f, name, r, at)
+func (q *importing) foundIn(f *file, name string, r role) Identity {
+	id, silent := q.lookedUp(f, name, r)
 	id.flags &^= flagCertain | flagSilent
 	if id.Reason != absent && id.Reason != unsure && q.certainly(f, name, r) {
 		id.flags |= flagCertain
@@ -258,7 +255,7 @@ func (q *importing) foundIn(f *file, name string, r role, at syntax.Node) Identi
 
 // lookedUp also reports whether all files whose names this one takes are silent
 // on the name, or do not have it.
-func (q *importing) lookedUp(f *file, name string, r role, at syntax.Node) (id Identity, silent bool) {
+func (q *importing) lookedUp(f *file, name string, r role) (id Identity, silent bool) {
 	var wilds, ds []*decl
 	if own := f.scopes[f.root]; own != nil {
 		for _, d := range own.names[name] {
@@ -269,7 +266,7 @@ func (q *importing) lookedUp(f *file, name string, r role, at syntax.Node) (id I
 		wilds = append(wilds, own.wilds...)
 	}
 	if len(ds) > 0 {
-		id := q.naming.pick(ds, asking{file: f, name: name, at: at, role: r})
+		id := q.naming.pick(ds, asking{file: f, name: name, at: f.root, role: r})
 		return q.overtaken(f, id, f.lastWilds(wilds, ds), name, r, !f.final(f.root, name, r).maybe), false
 	}
 	if id := q.submodule(f, name); id.Reason != absent {
@@ -309,7 +306,7 @@ func (p *Program) submodule(f *file, name string) Identity {
 // declaration in the file gives it. A function that computes the members of a
 // module answers m.name, and not the name inside the module.
 func (q *importing) holdsAny(f *file) bool {
-	return f.tables[f.root] || f.rules.ScopeMembers != language.Qualified && f.dynamic(f.root)
+	return f.tables[f.root]
 }
 
 // dynamic reports whether a file or class can have names that nobody declared.

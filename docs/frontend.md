@@ -627,17 +627,15 @@ states a value for every rule. The resolver and the lowering read them through
 | `scope.nested` | shares, reads, none | The same question for a named function inside a function. |
 | `scope.hoists` | functions, types, bindings, constants and imports per scope | What is visible before declaration? `later` covers a deferred function body. `owns` hides an outer name even before the local has a value. |
 | `scope.receiver` | declares, refers | What is a type argument of a receiver, as `T` in `func (l L[T])`? `declares`: the name of a type parameter. |
-| `scope.redeclares` | reuses, new, none | Is a second declaration of a name in one scope the same variable, another one, or refused? A closure over the first sees the difference. |
+| `scope.redeclares` | reuses, new | Is a second declaration of a name in one scope the same variable or another one? A closure over the first sees the difference. |
 | `scope.types` | declaration, value | What gives a variable its type if it states none? `declaration`: the first value, and later ones have to fit, as in Go. `value`: each value brings its own, so all have to agree. |
 | `scope.defaults` | around, inside | Where are the default and the type of a parameter read? `around`: where the function is declared, so a default does not see the other parameters. |
-| `scope.implicit` | list of names | Which names does a lambda without a parameter list supply, such as `it` or `$0`? A lambda that uses none leaves an outer one visible. |
 | `scope.table` | function names under file, around and runs | Through which functions can a file get names that no source states? `file` lists those that give its names as a table, as Python's `globals()` does, `around` those that give the names of the module or class around the call, as `locals()` does, and `runs` those that run a text there, as `exec(text)` does. A call that is given another table concerns that one. A file or class that does more than read such a table may have any name, so one that it does not declare is unknown. One that it does declare is taken to keep its meaning. |
-| `scope.members` | bare, qualified | Can a bare name in a class body refer to a member? |
 | `scope.files` | file, package | Which other files share top-level names? |
-| `scope.spaces` | set of function, method, type, macro, instance | Which kinds of name are separate from values? With `function`, a callee is looked up among functions only. With `method`, that holds for the members of a type and not for other names, as in Rust. |
+| `scope.spaces` | set of method, type, macro | Which kinds of name are separate from values? With `method`, a call on a receiver looks for a method, as in Rust. |
 | `import.path` | relative, package, directory, module | How does an import path name a file? See [paths](#paths). |
 | `import.binds` | last, first, none | What local name does a whole import create? |
-| `import.conflict` | error, last, for each of value, function, type, macro | What happens when two wildcards supply one name? |
+| `import.conflict` | error, last | What happens when two wildcards supply one name? |
 | `import.implicit` | list of modules | Which modules and ambient names are visible without an import? |
 | `import.calls` | list of function names | Which functions load a relative module, as `require` does? |
 | `import.anchors` | words for root, self and parent | Which words start a path at a fixed module, as Rust's `crate`, `self` and `super` do? |
@@ -658,15 +656,15 @@ states a value for every rule. The resolver and the lowering read them through
 | `pattern.present` | optional full constructor name | Which constructor with one unconstrained payload proves presence? |
 | `pattern.name` | binds, constant | Does a bare name in a pattern bind, or compare when it resolves to a constant? |
 | `construct.by` | set of keyword, call, literal | How is an instance made? With the constructor's name. `functions` lists functions that give an object of the type they get. `allocator` is a declaration that can give another object, as `__new__` does. `classes` lists the types whose instances are classes. `meta` is the option of a class that names its own type, and `maker` the member of that type which runs when the class is called. `values` lists the types whose classes make an object of themselves of each value that their body names, as an enumeration does. |
-| `value.falsy` | set of null, zero, nan, empty_text, zero_text, empty_collection | What is false in a condition? Empty means that only a boolean is allowed. |
+| `value.falsy` | set of null, zero, nan, empty_text, empty_collection | What is false in a condition? Empty means that only a boolean is allowed. |
 | `value.null_name` | full name | Which ambient binding supplies a distinct null value? A local binding with the same spelling takes precedence. |
 | `value.types` | map from type names to text, bytes, integer, float, number, bool, list, map, set, tuple, object, null, pending | What are the values of each built-in type? |
 | `value.copies` | set of record, collection | What is copied by assignment? |
 | `operator.user` | set of operators, with truth, text, iterate and index | Which operators can a type define? |
-| `call.async` | eager, inline, deferred, none | When does the body of an async function run? `none`: the language has no such functions. |
+| `call.async` | eager, deferred, none | When does the body of an async function run? `none`: the language has no such functions. |
 | `loop.single` | item, key | What does one loop variable bind for a list? |
 | `binding.success` | set of index, conversion, receive | Which values also yield whether they succeeded? |
-| `return.last` | none, lambda, single, body | When is the last expression the result? |
+| `return.last` | none, body | When is the last expression the result? |
 | `member.promotes` | none, embedded | Do the members of an embedded field belong to the type that embeds it? |
 | `member.keys` | yes, no | Are the text keys of a map its members, so that `o["a"]` and `o.a` are one place? |
 | `failure.types` | tree of type names, with the root and the assertion failure. A type can have several parents. `chosen` lists types whose constructor gives one of the types below them if it gets two arguments or more, as `OSError(2, "x")` does. `division` is what a division of whole numbers by zero throws | Which failures does a handler accept? |
@@ -815,9 +813,8 @@ such as a counterexample `3` for `result == 4`, needs none of them.
 | `Unknown` | a reason and the candidates |
 
 A bare name is looked up in this order, and the first tier with an answer wins:
-enclosing blocks and functions, members of enclosing classes when
-`scope.members` is `bare`, the file, named imports, files that share names,
-wildcard imports, implicit imports.
+enclosing blocks and functions, the file, named imports, files that share
+names, wildcard imports, implicit imports.
 
 - A local hides every outer meaning from the point `scope.hoists` allows. Before
   that point, the name is unknown if the language gives it no other meaning.
@@ -838,7 +835,7 @@ wildcard imports, implicit imports.
   | `error` | Conflicting imports cannot establish an identity. | Rust, Go and JavaScript re-exports |
   | `last` | The later import wins, also over an earlier declaration. If its names are not known, the name is unknown. One case has an answer with an assumption that names the import: the name surely had a meaning before, the file is in the tree, and neither it nor a file it takes all names from writes the name anywhere. | Python |
 
-  Two known suppliers are unknown, unless the arguments fit only one.
+  Distinct known suppliers leave the name unresolved unless import order settles it.
 - A bare name that nothing supplies is external only if the surface declares it
   as an ambient name, as Python's builtins are. Otherwise it is unknown.
 

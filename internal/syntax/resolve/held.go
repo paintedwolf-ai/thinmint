@@ -383,13 +383,8 @@ func (h holding) byKey(loop syntax.Node) bool {
 
 // givesLast reports whether the last expression of a function is its result.
 func (h holding) givesLast(fn syntax.Node) bool {
-	switch h.fileOf(fn).rules.ReturnLast {
-	case language.Body:
-		return true
-	case language.Lambda:
-		return fn.Kind() == syntax.Lambda
-	}
-	return fn.Kind() == syntax.Lambda && fn.Attr(syntax.AttrValue) == "last"
+	return h.fileOf(fn).rules.ReturnLast == language.Body ||
+		fn.Kind() == syntax.Lambda && fn.Attr(syntax.AttrValue) == "last"
 }
 
 // changes reports whether a value can change without a new assignment: a list,
