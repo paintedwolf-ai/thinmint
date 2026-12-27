@@ -446,7 +446,7 @@ func run(args []string) error {
 			if len(hidden) > 0 {
 				fmt.Fprintf(os.Stderr, "thinmint: %d gate blocker(s) hidden by display filters:\n", len(hidden))
 				for _, f := range hidden {
-					fmt.Fprintf(os.Stderr, "  %s %s:%d (%s) · %s\n", terminal(f.Rule.ID), terminal(f.Span.Path), f.Span.Line, terminal(f.Rule.Claim), f.ID)
+					fmt.Fprintf(os.Stderr, "  %s %s:%d (%s) · %s\n", terminal(f.Rule.ID), escapedPath(f.Span.Path), f.Span.Line, terminal(f.Rule.Claim), f.ID)
 				}
 			}
 		}
@@ -505,7 +505,7 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 		if g.Change != "" {
 			label += " · " + g.Change
 		}
-		fmt.Fprintf(w, "[%s] %s:%d %s\n", label, terminal(g.Declaration.Path), g.Declaration.Line, terminal(g.Test))
+		fmt.Fprintf(w, "[%s] %s:%d %s\n", label, escapedPath(g.Declaration.Path), g.Declaration.Line, terminal(g.Test))
 		for _, f := range g.Reviews() {
 			shown[f.ID] = true
 			for _, extra := range f.Additional {
@@ -513,7 +513,7 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 			}
 			loc := ""
 			if f.Span.Path != "" && f.Span.Line > 0 {
-				loc = fmt.Sprintf(" %s:%d", terminal(f.Span.Path), f.Span.Line)
+				loc = fmt.Sprintf(" %s:%d", escapedPath(f.Span.Path), f.Span.Line)
 			}
 			tag := ""
 			switch {
@@ -602,7 +602,7 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 		if len(hiddenBlockers) > 0 {
 			fmt.Fprintf(w, "Gate blockers hidden by display filters (%d):\n", len(hiddenBlockers))
 			for _, f := range hiddenBlockers {
-				fmt.Fprintf(w, "  %s %s:%d (%s, gate) · %s\n", terminal(f.Rule.ID), terminal(f.Span.Path), f.Span.Line, terminal(f.Rule.Claim), f.ID)
+				fmt.Fprintf(w, "  %s %s:%d (%s, gate) · %s\n", terminal(f.Rule.ID), escapedPath(f.Span.Path), f.Span.Line, terminal(f.Rule.Claim), f.ID)
 				if f.Recommendation != "" {
 					fmt.Fprintln(w, "    advice:", terminal(f.Recommendation))
 				}
