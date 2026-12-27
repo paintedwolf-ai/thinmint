@@ -171,6 +171,9 @@ acknowledged:
 
 Acknowledged findings are omitted from text output, retained in JSON and SARIF
 with their reason (as a SARIF `external` suppression), and never fail `--gate`.
+If a matching ID belongs to a row without stable inputs, thinmint warns and
+leaves the finding visible and eligible for normal gate decisions. That entry
+matched a displayed ID, so it is not stale.
 A full scan with complete coverage reports unmatched entries as stale without
 changing exit status. Staleness is withheld for a revision comparison, a
 partial selection, an unanalyzed target or a syntax gap in a supported source.
