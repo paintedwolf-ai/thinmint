@@ -46,7 +46,6 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `accepts_iteration(Test, Loop)` — The modeled checks admit the same return value on every iteration for a call whose input depends on the loop element. (unknown when: a common return value cannot be proved across the checks and uses) [shown on: go, js, py, rs, ts, tsx]
 - `accepts_literal(Check, Value)` — Check passes when its subject is replaced by the given literal value. (unknown when: check or literal operand cannot be lowered or replayed) [shown on: go, py]
 - `all_paths_exit_before(Test, Check)` — Every modeled control-flow path terminates via return, fail, skip, or uncaught throw before the check. (unknown when: body control flow is incomplete, no paths are modeled, any path is unknown, or a path gets to the check only if an unresolved call throws) [shown on: go, py]
-- `always_truthy(Value)` — Value is statically always truthy (e.g. non-empty literal, function, or un-awaited coroutine). (unknown when: value is unknown)
 - `binary_operands(Check)` — Check has exactly two modeled operands. (unknown when: the operand list is incomplete) [shown on: go, py, rs]
 - `binds_caught(Check)` — Expected-failure check binds the caught failure value to a local variable for follow-up inspection. (unknown when: never) [shown on: py]
 - `boolean(Value)` — Value has statically established boolean type. (unknown when: the type is unknown or a numeric declaration also permits booleans) [shown on: go, py]
@@ -117,6 +116,7 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `text(Value)` — Value has statically established text/string type. (unknown when: the value's type is not established) [shown on: go, js, py, rs, ts, tsx]
 - `total(Operation)` — Operation is summarized as returning normally without throwing. (unknown when: callee body or summary is unresolved) [shown on: go, js, py, rs, ts, tsx]
 - `true_literal(Value)` — Value is the boolean literal true. (unknown when: the value is marked unknown) [shown on: py]
+- `truthy_object(Value)` — The value is an object, function or asynchronous handle whose construction guarantees truth independently of production results. Literal truth is separate. (unknown when: value is unknown)
 - `unknown_extent(Unknown, UnknownExtent)` — Unknown entity affects the named scope extent (call, variable, construct, declaration). (unknown when: never) [shown on: go, js, py, rs, ts, tsx]
 - `unknown_reaches(Unknown, Value)` — Unknown entity reaches the given value directly or through value flow. (unknown when: unknown has construct or declaration extent, or target value flow is incomplete)
 

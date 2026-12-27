@@ -9,12 +9,14 @@
 
 ## Indexing limits
 
-A scan can request up to 512 MiB for final syntax records and attributes,
-source strings and support file copies. This is cumulative across the working tree,
+A scan can request up to 512 MiB for final syntax records, attributes,
+interned attribute text, source strings and support file copies. This is
+cumulative across the working tree,
 the base revision and any probes needed to classify selected paths. Reusing a tree
 or support file adds no charge. A file used as both source and configuration
 needs two copies. A separate 128 MiB per-file limit covers parser copy arrays
-and final syntax arrays, including repeated reads within the parser.
+and final syntax arrays, interned text and retries within the parser.
+Each distinct attribute string is charged once per tree in both allowances.
 
 Each time a worker reads the tests in a file it has a separate 128 MiB graph
 allowance. After walking a test row and its subtests, the worker counts graph

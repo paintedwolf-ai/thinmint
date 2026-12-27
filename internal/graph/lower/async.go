@@ -89,11 +89,11 @@ func (c call) eager(fn *closure, s *summary) *graph.Value {
 		} else {
 			*rejected = failure{unknown: true}
 		}
-		l.flow = c.catchWith(*l, yes, caught{pending: true})
+		l.flow = c.catchWith(*l, yes, caught{contained: true})
 		return true
 	})
 	v := c.derived(c.at, "pending", result)
-	v.AlwaysTruthy = convertsTruth(c.rules.ValueFalsy)
+	v.Truth = truthWhen(convertsTruth(c.rules.ValueFalsy), graph.HandleTruth)
 	if inner := c.about[result].later; rejected == nil && inner != nil && inner.eager {
 		c.about[v] = about{later: inner}
 		return v

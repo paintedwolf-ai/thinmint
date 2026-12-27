@@ -30,3 +30,20 @@ func TestSupportStorageAcrossRevisions(t *testing.T) {
 		t.Fatalf("fresh support over budget: %v", err)
 	}
 }
+
+func TestBorrowedTreeRequiresNoNewStorage(t *testing.T) {
+	t.Parallel()
+	const path = "sample.go"
+	data := []byte("package sample\nvar _ = \"same\"\nvar _ = \"same\"\n")
+	head := New(nil, nil)
+	if err := head.Add(path, data); err != nil {
+		t.Fatal(err)
+	}
+	base := NewWithStorage(nil, nil, syntax.NewStorage(0))
+	if !base.Reuse(head, path) || base.trees[path] == nil || base.trees[path] != head.trees[path] {
+		t.Fatal("unchanged source needs the same tree")
+	}
+	if err := base.Add(path, append(data, '\n')); !errors.Is(err, syntax.ErrStorageLimit) {
+		t.Fatalf("fresh source exceeded remaining storage: %v", err)
+	}
+}

@@ -191,7 +191,7 @@ func TestAnnotatedDecoratorSoundness(t *testing.T) {
 		if len(gt.Checks) != 1 || len(gt.Checks[0].Operands) == 0 {
 			t.Fatalf("%s on generator: got %d checks, want 1 with operand", name, len(gt.Checks))
 		}
-		if gt.Checks[0].Operands[0].AlwaysTruthy {
+		if gt.Checks[0].Operands[0].AlwaysTruthy() {
 			t.Errorf("%s on generator: AlwaysTruthy=true, want false (opaque)", name)
 		}
 	}
@@ -207,7 +207,7 @@ func TestAnnotatedDecoratorSoundness(t *testing.T) {
 	if len(plainGen.Checks) != 1 || len(plainGen.Checks[0].Operands) == 0 {
 		t.Fatalf("undecorated generator: got %d checks, want 1 with operand", len(plainGen.Checks))
 	}
-	if !plainGen.Checks[0].Operands[0].AlwaysTruthy {
+	if !plainGen.Checks[0].Operands[0].AlwaysTruthy() {
 		t.Errorf("undecorated generator: AlwaysTruthy=false, want true (postponed generator)")
 	}
 

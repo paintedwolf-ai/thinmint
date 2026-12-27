@@ -33,7 +33,7 @@ func checkStorage(t *testing.T, src []byte, narrow bool) {
 	if (want.small.nodes != nil) != narrow {
 		t.Fatalf("unexpected width for %d source bytes", len(src))
 	}
-	size := uint64(len(src)) + uint64(arrayBytes(want.small)+arrayBytes(want.large))
+	size := uint64(len(src)) + uint64(len(want.text)) + uint64(arrayBytes(want.small)+arrayBytes(want.large))
 	for _, limit := range []uint64{2*size - 1, 2 * size} {
 		storage := NewStorage(limit)
 		for i := range 2 {
@@ -69,5 +69,20 @@ func TestConcurrentStorage(t *testing.T) {
 	}
 	if accepted != 10 || !errors.Is(s.Reserve(^uint64(0)), ErrStorageLimit) {
 		t.Fatal("unexpected capacity", accepted)
+	}
+}
+
+func TestInternedAttributeBytes(t *testing.T) {
+	t.Parallel()
+	for _, n := range []int{12, 16384, 40000} {
+		word := strings.Repeat("λ", n)
+		name := &Draft{Kind: Name, Attrs: map[Attr]string{AttrText: word}}
+		other := &Draft{Kind: Name, Attrs: map[Attr]string{AttrText: "other"}}
+		root := &Draft{Kind: Module, Parts: map[Part][]*Draft{PartItems: {name, other, name}}}
+		tree := sizedTree(t, root, n == 12)
+		children := tree.Root().Children()
+		if children[0].Name() != word || children[1].Name() != "other" || children[2].Name() != word || len(tree.text) != len(word)+len("other") {
+			t.Fatalf("incorrect interned payload for %d bytes", len(word))
+		}
 	}
 }
