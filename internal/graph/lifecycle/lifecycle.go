@@ -15,6 +15,7 @@ type Test struct {
 	Body            syntax.Node   // the block that runs, not Valid when it is outside the tree
 	Scopes          []Scope       // the classes and suites around it, outermost first
 	Parent          *Test         // for a subtest, the same for all its siblings
+	RowsUnknown     bool          // a table was found but its cases could not be listed
 	Provisional     bool          // requires a registration reached while lowering the parent
 	Via             []syntax.Node // the calls from the parent's body to the function that registers it, outermost first
 	Runs            Verdict
@@ -27,6 +28,22 @@ type Test struct {
 	Result          Result
 	Gaps            []Gap
 	Assumed         []resolve.Assumption // what finding the test and its hooks relies on without evidence
+}
+
+// FullName includes parent tests and excludes the index of a table row.
+func (t *Test) FullName() string {
+	if t.Parent == nil {
+		return t.Name
+	}
+	return t.Parent.FullName() + "/" + t.Name
+}
+
+// Container lists the class and suite names enclosing a declaration.
+func (t *Test) Container() (names []string) {
+	for _, s := range t.Scopes {
+		names = append(names, s.Name)
+	}
+	return names
 }
 
 // Printed is output that a declaration states for its test.
@@ -84,9 +101,10 @@ type Input struct {
 
 // Row is one set of inputs.
 type Row struct {
-	At    syntax.Node
-	Name  string
-	Cells []Cell
+	At          syntax.Node
+	Name        string
+	Cells       []Cell
+	LiteralHash *[32]byte
 }
 
 // Cell gives one parameter or loop variable its value.

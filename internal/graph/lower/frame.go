@@ -36,6 +36,7 @@ type closure struct {
 	up              *frame
 	self            *graph.Value
 	called, escaped bool
+	check           *graph.Check                 // seen during a direct call
 	read            bool                         // as one that nothing calls
 	value           *graph.Value                 // what the source holds of it
 	defaults        map[syntax.Node]*graph.Value // of the parameters, where the declaration evaluates them
@@ -216,6 +217,7 @@ func (c call) enter(fn *closure) *graph.Value {
 		return c.unresolved(reason)
 	}
 	fn.called = true
+	start := len(c.test.Checks)
 	c.frames++
 	var v *graph.Value
 	run := func() {
@@ -228,6 +230,9 @@ func (c call) enter(fn *closure) *graph.Value {
 		run() // it is written where it runs, so nothing is called
 	} else {
 		c.in("helper", c.at, false, func() { c.entered(run) })
+	}
+	if !c.speculative && len(c.test.Checks) == start+1 {
+		fn.check = c.test.Checks[start]
 	}
 	return v
 }
@@ -326,12 +331,21 @@ func (w *walker) aside(c *closure, end flow, mayBe string) {
 
 // mayRun says that other code has a function and may call it.
 func (w *walker) mayRun(c *closure, op *graph.Operation) {
-	if w.summary(c.node).acts == no {
+	s := w.summary(c.node)
+	if s.acts == no {
 		return
 	}
 	u := unknown{reason: "a function that other code may run", at: c.node, extent: graph.CallExtent, mayCheck: true}
 	u.reach = w.seenBy(c)
 	u.callbackAt = op
+	// A reference held only inside another local value is not an escape.
+	if op != nil || c.escaped {
+		u.callback = graph.OpenChecks
+	}
+	if s.sole >= graph.KnownSites && !s.hides && !s.open && c.check != nil && w.test.CheckOrder(c.check) >= 0 &&
+		c.check.Span == spanOf(c.node.One(syntax.PartBody)) {
+		u.callback = s.sole
+	}
 	w.unknown(u)
 	if !slices.ContainsFunc(w.handed, func(h *closure) bool { return h.node == c.node }) {
 		w.handed = append(w.handed, c)
@@ -358,4 +372,23 @@ func (w *scope) seenBy(c *closure) []*graph.Value {
 	}
 	w.frame = outer
 	return out
+}
+
+// A summary carries the nonlocal roots exposed to a call, including those
+// passed on by nested callees. A member exposure covers its whole holder.
+func (w *scope) exposedBindings(up *frame, changes []changing, visit func(*graph.Value)) {
+	w.cost.Work += len(changes)
+	if w.overBudget() {
+		return
+	}
+	for _, c := range changes {
+		if c.of != aVariable {
+			continue
+		}
+		// Look only in existing live storage before the call can change it.
+		b := *c.name
+		if s := w.slots[slot{frame: w.ownerFrom(up, b), name: b}]; s != nil {
+			visit(w.now.env.kept(s))
+		}
+	}
 }

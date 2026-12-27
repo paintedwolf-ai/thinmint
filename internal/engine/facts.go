@@ -212,7 +212,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			return truth(onPath)
 		case "parameterized":
-			return truth(len(v.Parameters) > 0)
+			return truth(v.RowKind == graph.IndexedRow)
 		case "checks_nothing_on":
 			route, _ := other.(*graph.Path)
 			nothing, known := v.ChecksNothingOn(route)
@@ -499,6 +499,8 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				want = graph.DeclarationExtent
 			}
 			return truth(v.Extent == want)
+		case "unknown_hides_check":
+			return truth(v.CheckCoverage() != graph.KnownChecks)
 		case "unknown_reaches":
 			return a.unknownReaches(v, other.(*graph.Value))
 		}
@@ -578,9 +580,6 @@ func (a *arena) valueFact(name string, v *graph.Value, other any) query.Truth {
 	}
 	if name == "production_value" {
 		return ofProduction(v, map[*graph.Value]bool{})
-	}
-	if name == "testing_handle" {
-		return truth(v.IsTestingHandle())
 	}
 	if v.Unknown {
 		return query.Unknown

@@ -384,6 +384,58 @@ var c = C{limit: 1} //? limit
 --- go.mod
 module ex.com/m
 
+=== key of an implicit list element
+is: a.go:5 field
+--- a.go
+package m
+
+var limit = 3
+
+type C struct{ limit int }
+
+var c = []C{{limit: 1}} //? limit
+--- go.mod
+module ex.com/m
+
+=== key of an implicit array element
+is: a.go:5 field
+--- a.go
+package m
+
+var limit = 3
+
+type C struct{ limit int }
+
+var c = [1]C{{limit: 1}} //? limit
+--- go.mod
+module ex.com/m
+
+=== key of an implicit map element
+is: a.go:5 field
+--- a.go
+package m
+
+var limit = 3
+
+type C struct{ limit int }
+
+var c = map[string]C{"a": {limit: 1}} //? limit
+--- go.mod
+module ex.com/m
+
+=== key of an implicit map index element
+is: a.go:3 name
+--- a.go
+package m
+
+var limit = 3
+
+type C struct{ limit int }
+
+var c = [1]map[int]int{{limit: 1}} //? limit
+--- go.mod
+module ex.com/m
+
 === dot import of the tree
 is: p/a.go:3 function
 --- a.go

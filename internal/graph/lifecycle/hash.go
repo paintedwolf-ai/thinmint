@@ -35,6 +35,43 @@ func (t *Test) SourceHash() [32]byte {
 	return [32]byte(h.Sum(nil))
 }
 
+// literalHash identifies one locally written row, including the key of
+// a map entry even when the loop binds only the value. Nil means open.
+func (r *reader) literalHash(row Row, decl syntax.Node) *[32]byte {
+	n := row.At
+	if len(row.Cells) != 1 || row.Cells[0].Value != n || !n.Valid() || n.Kind() != syntax.Collection || n.Tree() != decl.Tree() {
+		return nil
+	}
+	entry := n.Parent()
+	if !entry.Valid() || entry.Kind() != syntax.Entry || entry.One(syntax.PartValue) != n || entry.Attr(syntax.AttrSpread) != "" {
+		return nil
+	}
+	table := entry.Parent()
+	if !table.Valid() || table.Kind() != syntax.Collection || !literalCell(n) {
+		return nil
+	}
+	if key := entry.One(syntax.PartKey); key.Valid() && !literalCell(key) {
+		return nil
+	}
+	h := sha256.New()
+	fmt.Fprintf(h, "table %q ", table.Attr(syntax.AttrForm))
+	if typ := table.One(syntax.PartType); typ.Valid() {
+		sum, ok := r.tableTypes[typ]
+		if !ok {
+			if r.tableTypes == nil {
+				r.tableTypes = make(map[syntax.Node][32]byte)
+			}
+			part := sha256.New()
+			digest(part, typ)
+			sum = [32]byte(part.Sum(nil))
+			r.tableTypes[typ] = sum
+		}
+		h.Write(sum[:])
+	}
+	digest(h, entry)
+	return (*[32]byte)(h.Sum(nil))
+}
+
 // FunctionName identifies the syntax of an anonymous function. It says
 // nothing about the values the function closes over.
 func FunctionName(n syntax.Node) string {

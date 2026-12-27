@@ -54,10 +54,14 @@ func (r *Run) recordStops(t *graph.Test, id string, warned map[string]bool) {
 		r.Truncated++
 		r.addCut(query.Limit(limit), t.Span, id)
 		message := fmt.Sprintf("%s:%d: %s reached. %s", display.Path(t.Path), t.Line, limit, checkRemaining)
-		if !warned[message] {
-			warned[message] = true
-			r.Warnings = append(r.Warnings, message)
-		}
+		r.warnOnce(warned, message)
+	}
+}
+
+func (r *Run) warnOnce(warned map[string]bool, message string) {
+	if !warned[message] {
+		warned[message] = true
+		r.Warnings = append(r.Warnings, message)
 	}
 }
 

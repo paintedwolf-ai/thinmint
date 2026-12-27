@@ -116,7 +116,11 @@ func (q evaluation) shown(n syntax.Node) (Constant, bool) {
 			if key.Kind() != syntax.Literal {
 				return c, false
 			}
-			c.Keys = append(c.Keys, Constant{At: key, Literal: key.Literal()})
+			l := key.Literal().AsKey(n.Tree().Surface().Rules.MemberKeys)
+			if !l.Complete {
+				return c, false
+			}
+			c.Keys = append(c.Keys, Constant{At: key, Literal: l})
 		}
 		item, ok := q.shown(e.One(syntax.PartValue))
 		if !ok {
@@ -443,7 +447,12 @@ func (h holding) fieldOf(c Constant, name string) int {
 	}
 	t := h.recordType(c.At)
 	if len(c.Keys) > 0 && (t.Valid() || c.At.Attr(syntax.AttrForm) == "record") {
-		return slices.IndexFunc(c.Keys, func(k Constant) bool { return k.Literal.Value == name })
+		for i, k := range slices.Backward(c.Keys) {
+			if k.Literal.Value == name {
+				return i
+			}
+		}
+		return -1
 	}
 	if !t.Valid() {
 		return -1
@@ -491,9 +500,16 @@ func (h holding) getsCopy(member syntax.Node) bool {
 func selected(cs []Constant, key syntax.LiteralValue) []Constant {
 	return each(cs, func(c Constant) int {
 		if len(c.Keys) > 0 {
-			return slices.IndexFunc(c.Keys, func(k Constant) bool {
-				return k.Literal.Form == key.Form && k.Literal.Number == key.Number && k.Literal.Value == key.Value
-			})
+			l := key.AsKey(c.At.Tree().Surface().Rules.MemberKeys)
+			if !l.Complete {
+				return -1
+			}
+			for i, k := range slices.Backward(c.Keys) {
+				if k.Literal.Form == l.Form && k.Literal.Number == l.Number && k.Literal.Value == l.Value {
+					return i
+				}
+			}
+			return -1
 		}
 		if i, err := strconv.Atoi(key.Value); err == nil && key.Form == "number" && i >= 0 && i < len(c.Items) {
 			return i

@@ -158,8 +158,8 @@ rules:
 	}
 }
 
-// A comparison with an unknown on either side is withheld, and the answer for
-// one base must not serve another.
+// Each guard depends on its named revision. A claim requiring both must be
+// withheld if either is open, and one base must never answer for another.
 func TestCompletenessBelongsToOneComparison(t *testing.T) {
 	t.Parallel()
 	rule := func(id, where string) string {
@@ -168,7 +168,8 @@ func TestCompletenessBelongsToOneComparison(t *testing.T) {
 	rulesFile := filepath.Join(t.TempDir(), "rules.yaml")
 	const clean = "{none: {from: before.checks, as: c, where: {fact: [check_operator, c, constant]}}}"
 	if err := os.WriteFile(rulesFile, []byte("schema: thinmint.rules/v1\nrules:\n"+
-		rule("BEFORE", "{all: [{complete: before}, "+clean+"]}")+rule("AFTER", "{complete: after}")), 0o600); err != nil {
+		rule("BEFORE", "{all: [{complete: before}, "+clean+"]}")+rule("AFTER", "{complete: after}")+
+		rule("BOTH", "{all: [{complete: before}, {complete: after}]}")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	source := func(helper, want string) string {
@@ -190,28 +191,25 @@ func TestCompletenessBelongsToOneComparison(t *testing.T) {
 	revise(source("", "3"))
 
 	bin := buildThinmintBinary(t)
-	matched := func(base string) string {
-		ids := ""
+	check := func(base string, before, after bool) {
+		t.Helper()
 		rep := cliReport(t, bin, repo, "--rules-file", rulesFile, "--changed", base)
-		if rep.Run.Unknown > 0 {
-			ids = "withheld "
-		}
-		for _, g := range rep.Groups {
-			for _, f := range g.Findings {
-				ids += f.Rule.ID + " "
+		for id, want := range map[string]bool{"BEFORE": before, "AFTER": after, "BOTH": before && after} {
+			held := false
+			for reason := range rep.Run.Unknowns.Open {
+				held = held || strings.HasPrefix(reason, id+":")
+			}
+			if hasRule(rep, id) != want || !want && !held || before && after && held {
+				t.Errorf("%s base %s: want match=%t, got %+v gaps=%v", id, base, want, rep.Groups, rep.Run.Unknowns.Open)
 			}
 		}
-		return ids
 	}
-	for _, tc := range []struct{ base, want string }{{open, "withheld "}, {closed, "AFTER BEFORE "}, {open, "withheld "}} {
-		if got := matched(tc.base); got != tc.want {
-			t.Errorf("base %s matched %q, want %q", tc.base, got, tc.want)
-		}
-	}
+	check(open, false, true)
+	check(closed, true, true)
+	check(open, false, true)
 	revise(source("    verify(got)\n", "4"))
-	if got := matched(closed); got != "withheld " {
-		t.Errorf("open revision matched %q", got)
-	}
+	check(closed, true, false)
+	check(open, false, false)
 }
 
 // A universal conclusion that no owner can discharge is an error at the rule,

@@ -67,7 +67,7 @@ func TestUnits(t *testing.T) {
 		t.Fatalf("bindings: %+v", rep.Bindings)
 	}
 	b := rep.Bindings[1]
-	if b.Span.Line != 12 || b.Truth != query.Unknown || b.Decisive == nil || b.Decisive.Op != "unknown_extent" || b.Decisive.Truth != query.True || len(b.Blocking) != 1 || b.Blocking[0].Span.Line != 9 {
+	if b.Span.Line != 12 || b.Truth != query.Unknown || b.Decisive == nil || b.Decisive.Op != "unknown_hides_check" || b.Decisive.Truth != query.True || len(b.Blocking) != 1 || b.Blocking[0].Span.Line != 9 || b.Blocking[0].Extent != "declaration" {
 		t.Errorf("declaration gap: %+v", b)
 	}
 }

@@ -175,7 +175,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `literal` | | `form`: text, bytes, number, bool, null, pattern; `value`, `complete`; `number`: integer, real, character, imaginary; `type` |
 | `template` | parts*, tag? | |
 | `collection` | type?, entries* | `form`: list, map, set, tuple, record |
-| `entry` | key?, value | `spread`: list, map; `space`: type |
+| `entry` | key?, value | `spread`: list, map; `space`: type; `computed` |
 | `operator` | operands* | `ops`: one operator, or one for each gap in a comparison chain |
 | `conversion` | value, type?, pattern?, spec? | `form`: cast, checked, present, test, format; `erased` |
 | `range` | from?, to?, step? | `inclusive` |
@@ -263,10 +263,10 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override
   if the source writes the structure out, as in Go's `map[string]int{k: 1}` or
   `struct{ k int }{k: 1}`. `M{k: 1}` has none, since `M` can be a struct or a map, and
   neither has one whose type comes from what is around it.
-- **An object literal** is a `map` with text keys, and a computed key is its
-  expression. An accessor in it is a `field` as the entry's value. An object made
-  and then filled in, `new Foo(a) { X = 1 }`, is a `record` whose first entry
-  spreads the constructed value.
+- **An object literal** is a `record`. A plain property name is a text
+  literal. With `computed` the key is an expression evaluated before the value.
+  This distinction also applies to methods and accessors and to keys in a
+  destructuring pattern. An accessor has a `field` as the entry's value.
 - **A choice is a `branch`.** `if`, `unless`, a modifier, a ternary, `guard`,
   `switch`, `match` and `when` differ in their parts. Arms are tried in order.
   An arm without patterns or a test is the default and is tried last wherever it
@@ -297,7 +297,9 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override
   value its delegate supplies. It is unknown unless a row says what that is.
   With `typed_order`, evaluating the right operand can precede reading the
   target depending on the operand types. Where the order matters and the
-  types are not established, keep the effects uncertain.
+  types are not established, keep the effects uncertain. If a parsed expression
+  cannot be modeled as a write target, reaching the assignment leaves
+  subsequent control flow uncertain.
 - **A `binding` without values** declares its targets, or with `scope: module` or
   `enclosing` says where existing names live, as Python's `global` and `nonlocal`
   do. With `removes` it takes the targets away, as in `del d[k]` or `delete o.k`.
@@ -531,10 +533,16 @@ all three effects, and it reads and may write every binding visible to it. An in
 closure is a call and a body, so its checks count.
 
 A callback passed to an opaque operation can check an argument without
-capturing a value. Its checks are still sites in `test.checks`. Whether those
-checks run stays open in `path.checks` on paths through `CallbackAt`. The
-callable itself adds no captured subject to `Reach`. The result of the
-operation has its own uncertainty at the call site.
+capturing a value. Known sites remain in `test.checks`, but the callback can
+hide more checks. A direct invocation can already account for the only
+check site in a simple callback. Even then, `complete: test` stays unknown
+when the callback could check a different argument. An assertion of an
+immutable boolean literal has no such dependency. Whether the callback runs
+again stays open on paths and loops. `CallbackAt` identifies the operation
+when known. An escape without a known operation can affect any path.
+A local container by itself establishes no escape. The callable itself
+adds no captured subject to `Reach`. The result of the operation has its own
+uncertainty at the call site.
 
 `graph.Unknown` carries `Reach`, `MayCheck`, `MayExit`, `Jumps` and `MayReplace`.
 They decide which answers become unknown:
@@ -668,7 +676,7 @@ states a value for every rule. The resolver and the lowering read them through
 | `binding.success` | set of index, conversion, receive | Which values also yield whether they succeeded? |
 | `return.last` | none, body | When is the last expression the result? |
 | `member.promotes` | none, embedded | Do the members of an embedded field belong to the type that embeds it? |
-| `member.keys` | yes, no | Are the text keys of a map its members, so that `o["a"]` and `o.a` are one place? |
+| `member.keys` | yes, no | Do keys name members? Then `o["a"]` and `o.a` are one place. Booleans, null, undefined and safe integral keys use their text names, so `o[1]` and `o["1"]` also agree. Other conversions stay unknown. |
 | `failure.types` | tree of type names, with the root and the assertion failure. A type can have several parents. `chosen` lists types whose constructor gives one of the types below them if it gets two arguments or more, as `OSError(2, "x")` does. `division` is what a division of whole numbers by zero throws | Which failures does a handler accept? |
 | `failure.operations` | set of null_member, member, index, key, divide, convert, present, overflow, iterate, unpack, unbound, match, membership, type_test, operand_type, not_callable | Which operations can fail, apart from calls? |
 | `build.names` | names with their values | Which build conditions are known when tests run, such as Rust's `test`? Go's `ignore` is false by convention, and a file that needs it is a program of its own. |
@@ -1762,8 +1770,9 @@ without a parameter for them, as pytest's `usefixtures` does. They are looked fo
 same way. If a name is not constant, the setup is unknown.
 
 Within one test row, a parameter provider runs once even when it also runs
-automatically or by annotation. All consumers use the same result before its
-cleanup. When alternative branches end in a yield, the scanner joins their
+automatically or by annotation. Later consumers see mutations to the result
+before cleanup. Rebinding a local parameter leaves the shared result alone.
+When alternative branches end in a yield, the scanner joins their
 values and setup effects before reading the test. A branch may end with a
 bare return just after yielding. A missing handoff, repeated yields or
 alternative sites requiring cleanup leave the declaration unresolved.

@@ -388,7 +388,7 @@ func inspectedTest(o Options, filePath, testName string) (*graph.Test, []*graph.
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := snap.finish(graph.FileLimit); err != nil {
+	if err := snap.finish(graph.FileLimit, false); err != nil {
 		return nil, nil, err
 	}
 	if _, exists := snap.files[filePath]; !exists {
