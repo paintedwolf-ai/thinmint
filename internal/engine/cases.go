@@ -175,6 +175,20 @@ func preserves(old, next domain, candidates []answer) query.Truth {
 	if !sat || open {
 		return query.Unknown
 	}
+	// Integer samples cannot prove inclusion over fractional values.
+	// A singleton needs only replay at its member. A strict bound
+	// implies the inclusive bound at the same point.
+	bounded := func(p constraint) bool { return p.defaultNumber && p.op != "equal" }
+	if slices.ContainsFunc(old.checks, bounded) || slices.ContainsFunc(next.checks, bounded) {
+		if len(old.checks) == 1 && len(next.checks) == 1 {
+			p, q := old.checks[0], next.checks[0]
+			sameCut := p.want == q.want && (p.op == q.op || p.op == "gt" && q.op == "ge" || p.op == "lt" && q.op == "le")
+			if p.defaultNumber && q.defaultNumber && (p.op == "equal" || sameCut) {
+				return query.True
+			}
+		}
+		return query.Unknown
+	}
 	if old.kind == "number" || old.kind == "bool" {
 		// candidates partitions the integer line at all comparison bounds
 		// (including zero for truthiness) and enumerates both booleans.
@@ -203,6 +217,17 @@ func preserves(old, next domain, candidates []answer) query.Truth {
 // Revision candidates are generated primitive values, unlike argument
 // replacements, which can lose their numeric category in an answer.
 func revisionConstraint(c *graph.Check) (*graph.Value, constraint, bool) {
+	if c.Kind == "condition" && len(c.Operands) == 2 {
+		switch c.Variant {
+		case "gt", "ge", "lt", "le":
+			subject, v := c.Operands[0], c.Operands[1]
+			x, ok := scalarInput(v)
+			if !ok || x.Kind != "number" || v.NumberKind != graph.DefaultNumber || v.Mutated || v.Killed || subject.Mutated || subject.Killed {
+				return nil, constraint{}, false
+			}
+			return subject, constraint{op: c.Variant, want: x, defaultNumber: true}, true
+		}
+	}
 	if c.Kind != "identity" || c.Variant != "same_value" || len(c.Operands) != 2 {
 		return lower(c)
 	}
@@ -215,7 +240,7 @@ func revisionConstraint(c *graph.Check) (*graph.Value, constraint, bool) {
 		if v.Killed || v.Mutated || x.Kind == "number" && (v.NumberKind != graph.DefaultNumber || x.int() == 0) {
 			return nil, constraint{}, false
 		}
-		return c.Operands[1-i], constraint{op: "equal", want: x}, true
+		return c.Operands[1-i], constraint{op: "equal", want: x, defaultNumber: x.Kind == "number"}, true
 	}
 	return nil, constraint{}, false
 }

@@ -54,7 +54,8 @@ type constraint struct {
 	field string
 	want  answer
 	// boolIsNumber holds where a boolean is also an integer.
-	boolIsNumber bool
+	boolIsNumber  bool
+	defaultNumber bool // numeric domain may include fractions and NaN
 }
 
 func (p constraint) eval(x answer) query.Truth {
