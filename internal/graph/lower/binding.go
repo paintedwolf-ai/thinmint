@@ -102,9 +102,17 @@ func (w binder) results(at syntax.Node, op *graph.Operation, n int) []*graph.Val
 	return op.Results[:n]
 }
 
+// Compound writes reuse the receiver and keys from the read, even if the
+// right-hand side reassigns the names that selected them.
+type writeLocation struct {
+	object *graph.Value
+	keys   []*graph.Value
+}
+
 func (w binder) compound(n, target syntax.Node) *graph.Value {
 	op := n.Ops()[0]
-	before := w.value(target)
+	var at writeLocation
+	before := w.valueAt(target, &at)
 	if before == nil {
 		return nil
 	}
@@ -128,7 +136,18 @@ func (w binder) compound(n, target syntax.Node) *graph.Value {
 			effects.renew(before, after, nothing)
 		}
 	}
-	w.bind(target, after)
+	switch target.Kind() {
+	case syntax.Member:
+		if at.object != nil {
+			w.assign(target, at.object, after)
+		}
+	case syntax.Index:
+		if at.object != nil {
+			w.storeAt(target, at.object, at.keys, after)
+		}
+	default:
+		w.bind(target, after)
+	}
 	if n.Attr(syntax.AttrGives) == "before" {
 		return before
 	}
@@ -261,7 +280,10 @@ func (b binder) store(t syntax.Node, v *graph.Value) {
 	if object == nil {
 		return
 	}
-	object = b.pointee(object)
+	b.storeAt(t, b.pointee(object), keys, v)
+}
+
+func (b binder) storeAt(t syntax.Node, object *graph.Value, keys []*graph.Value, v *graph.Value) {
 	if name, ok := b.keyName(keys); ok {
 		if v != nil {
 			b.stored[v] = true

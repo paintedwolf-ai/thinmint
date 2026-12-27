@@ -22,7 +22,11 @@ const (
 // value is what a node gives where a value is needed. If it gives none, what
 // stands there is unknown.
 func (w *walker) value(n syntax.Node) *graph.Value {
-	v := w.eval(n)
+	return w.valueAt(n, nil)
+}
+
+func (w *walker) valueAt(n syntax.Node, target *writeLocation) *graph.Value {
+	v := w.evalAt(n, target)
 	if v == nil && n.Valid() && w.now.live() {
 		v = w.made(n, "id")
 		v.Unknown = true
@@ -44,6 +48,10 @@ func (w *walker) run(n syntax.Node) *graph.Value {
 
 // eval evaluates a node and returns its value, or nil if it has none.
 func (w *walker) eval(n syntax.Node) *graph.Value {
+	return w.evalAt(n, nil)
+}
+
+func (w *walker) evalAt(n syntax.Node, target *writeLocation) *graph.Value {
 	if !n.Valid() || w.exhausted() {
 		return nil
 	}
@@ -61,9 +69,9 @@ func (w *walker) eval(n syntax.Node) *graph.Value {
 	}
 	var v *graph.Value
 	if skipsSome(n) {
-		v = operators{w}.optionalChain(n, func() *graph.Value { return w.node(n) })
+		v = operators{w}.optionalChain(n, func() *graph.Value { return w.node(n, target) })
 	} else {
-		v = w.node(n)
+		v = w.node(n, target)
 	}
 	if k := n.Kind(); v != nil && (k == syntax.Call || k == syntax.Member) && !w.about[v].from.Valid() {
 		known := w.about[v]
@@ -94,8 +102,12 @@ func unreadIn(n syntax.Node) []syntax.Node {
 }
 
 // node has one function for each kind.
-func (w *walker) node(n syntax.Node) *graph.Value {
+func (w *walker) node(n syntax.Node, target *writeLocation) *graph.Value {
 	switch n.Kind() {
+	case syntax.Member:
+		return w.fromModule(n, w.member(n, target))
+	case syntax.Index:
+		return w.index(n, target)
 	case syntax.Block:
 		return w.blockItems(n)
 	case syntax.Binding:
@@ -148,10 +160,6 @@ func (w *walker) simple(n syntax.Node) *graph.Value {
 		return w.expression(n, "interpolate", w.all(n.All(syntax.PartParts))...)
 	case syntax.Collection:
 		return w.collection(n)
-	case syntax.Member:
-		return w.fromModule(n, w.member(n))
-	case syntax.Index:
-		return w.index(n)
 	case syntax.OperatorNode:
 		return operators{w}.operator(n)
 	case syntax.Conversion:
@@ -571,7 +579,7 @@ func (w *walker) pair(e, key syntax.Node, value *graph.Value, inMap bool) *graph
 	return v
 }
 
-func (w *walker) member(n syntax.Node) *graph.Value {
+func (w *walker) member(n syntax.Node, target *writeLocation) *graph.Value {
 	object := n.One(syntax.PartObject)
 	if !object.Valid() {
 		return w.made(n, "id")
@@ -581,6 +589,9 @@ func (w *walker) member(n syntax.Node) *graph.Value {
 		return nil
 	}
 	operators{w}.skipsNull(n, o)
+	if target != nil {
+		target.object = w.pointee(o)
+	}
 	if v, ok := w.recorded(n, o); ok {
 		return v
 	}
@@ -718,7 +729,7 @@ func (w *walker) possibleMembers(v, object *graph.Value, name string) {
 	}
 }
 
-func (w *walker) index(n syntax.Node) *graph.Value {
+func (w *walker) index(n syntax.Node, target *writeLocation) *graph.Value {
 	object := w.value(n.One(syntax.PartObject))
 	if object == nil {
 		return nil
@@ -727,6 +738,9 @@ func (w *walker) index(n syntax.Node) *graph.Value {
 	given := object
 	object = w.pointee(object)
 	keys := w.all(n.All(syntax.PartKeys))
+	if target != nil {
+		target.object, target.keys = object, keys
+	}
 	var held *graph.Value
 	name, ok := w.keyName(keys)
 	if ok {
