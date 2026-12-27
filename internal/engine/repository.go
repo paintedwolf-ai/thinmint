@@ -79,7 +79,17 @@ func gitCommand(subcmd string, args ...string) *exec.Cmd {
 	return c
 }
 func git(subcmd string, args ...string) (string, error) {
-	b, e := gitCommand(subcmd, args...).Output()
+	cmd := gitCommand(subcmd, args...)
+	var out string
+	var e error
+	if subcmd == "ls-tree" || subcmd == "ls-files" {
+		limits := listingLimits{entries: 250_000, bytes: 32 << 20, record: 64 << 10}
+		out, e = limits.output(cmd)
+	} else {
+		var b []byte
+		b, e = cmd.Output()
+		out = string(b)
+	}
 	if e != nil {
 		var exit *exec.ExitError
 		if errors.As(e, &exit) && len(exit.Stderr) > 0 {
@@ -87,7 +97,7 @@ func git(subcmd string, args ...string) (string, error) {
 		}
 		return "", fmt.Errorf("git %s failed: %w", subcmd, e)
 	}
-	return string(b), nil
+	return out, nil
 }
 
 // commitRevision resolves ref to a commit. Trees, blobs and unknown names are
@@ -206,7 +216,7 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 	tracked := map[string]bool{}
 	s.tracked = tracked
 	h := sha256.New()
-	for _, entry := range strings.Split(list, "\x00") {
+	for entry := range strings.SplitSeq(list, "\x00") {
 		header, path, ok := strings.Cut(entry, "\t")
 		if !ok {
 			continue
@@ -368,7 +378,7 @@ func untrackedSource(set *frameworks.Set) (string, error) {
 		return "", err
 	}
 	var found []string
-	for _, file := range strings.Split(list, "\x00") {
+	for file := range strings.SplitSeq(list, "\x00") {
 		if file != "" && !excluded(file) && input(file, set) {
 			found = append(found, file)
 		}
@@ -392,7 +402,7 @@ func baseTreeOIDs(base string, set *frameworks.Set) (oids map[string]string, bad
 	}
 	oids = map[string]string{}
 	bad = map[string]bool{}
-	for _, entry := range strings.Split(list, "\x00") {
+	for entry := range strings.SplitSeq(list, "\x00") {
 		header, path, ok := strings.Cut(entry, "\t")
 		if !ok || excluded(path) {
 			continue

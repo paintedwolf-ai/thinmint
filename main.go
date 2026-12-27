@@ -383,6 +383,9 @@ func run(args []string) error {
 			case engine.BaseFileAbsent:
 				baseAcks = map[string]string{}
 			case engine.BaseFileUnreadable:
+				if errors.Is(err, engine.ErrIncompleteListing) {
+					return err
+				}
 				baseProblem = err
 			}
 		}

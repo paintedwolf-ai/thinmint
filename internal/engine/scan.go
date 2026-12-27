@@ -2,6 +2,7 @@ package engine
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"maps"
 	"runtime"
@@ -117,7 +118,9 @@ func Scan(p *query.Plan, o Options) (*Report, error) {
 	current.recordSelection(&r.Run, o, old)
 	if base == "" {
 		if head, err := commitRevision("HEAD"); err == nil && head != "" {
-			if headOIDs, headBad, err := baseTreeOIDs(head, o.Frameworks); err == nil {
+			if headOIDs, headBad, err := baseTreeOIDs(head, o.Frameworks); errors.Is(err, ErrIncompleteListing) {
+				return nil, err
+			} else if err == nil {
 				for p := range current.files {
 					if current.code[p].Tests && (headOIDs[p] != current.oids[p] || headBad[p] != current.bad[p]) {
 						r.Run.UncommittedTestChanges = true

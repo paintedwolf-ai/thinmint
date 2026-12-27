@@ -168,7 +168,7 @@ func treeEntries(commit, path string) ([]treeEntry, error) {
 		return nil, err
 	}
 	var out []treeEntry
-	for _, line := range strings.Split(list, "\x00") {
+	for line := range strings.SplitSeq(list, "\x00") {
 		header, name, ok := strings.Cut(line, "\t")
 		if cols := strings.Fields(header); ok && len(cols) == 3 {
 			out = append(out, treeEntry{mode: cols[0], oid: cols[2], path: name})
