@@ -6,7 +6,7 @@ import (
 	"sync"
 )
 
-// Storage counts requests for final tree arrays, source text and support
+// Storage counts requests for tree arrays, interned attributes, source and support
 // copies across a scan. Temporary parser work has a separate per-file limit.
 type Storage struct {
 	mu          sync.Mutex
