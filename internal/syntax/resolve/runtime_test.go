@@ -308,6 +308,13 @@ func TestVariablesThatTheProjectRewrites(t *testing.T) {
 		"peer.py": "state = 1\n",
 		"t.py":    "import prod, peer, sys\nprod.state  #1\nprod.plain  #2\nprod.from_out  #3\nprod.at_load  #4\nprod.loose  #5\nprod.other  #6\nsys.stdout  #7\nsys.stderr  #8\npeer.state  #9\n",
 	})
+	peer := p.Identity(at(t, p, "t.py", "#9", "peer.state"))
+	prod := p.Identity(at(t, p, "t.py", "#1", "prod.state"))
+	tree, _ := p.Tree("peer.py")
+	want := Binding{Scope: tree.Root(), Name: "state"}
+	if peer.Outcome != Definite || peer.Decl.Tree() != tree || peer.Binding != want || peer.Binding == prod.Binding {
+		t.Errorf("peer.state must resolve to its own declaration, got %s", said(peer))
+	}
 	for _, c := range []struct {
 		mark, text string
 		want       bool
