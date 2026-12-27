@@ -75,21 +75,19 @@ func Build(path string, s *language.Surface, source string, root *Draft) (*Tree,
 const unplaced = math.MaxUint32
 
 type treeSize struct {
-	seen               map[string]uint32
-	payload            uint
-	nodes, attrs, text uint
-	wideSpan           bool
+	seen                  map[string]uint32
+	nodes, attrs, payload uint
+	wideSpan              bool
 }
 
-// settle visits each surviving draft once. Counts saturate beyond the parser
-// limit. Use all occurrences for width and interned bytes for storage.
+// Every attribute needs a record, but its offsets address the shared text.
+// Counts saturate beyond the parser limit.
 func (size *treeSize) include(d *Draft) {
 	size.nodes = min(size.nodes+1, math.MaxInt32+1)
 	size.attrs = min(size.attrs+uint(len(d.Flags)), math.MaxInt32+1)
 	size.attrs = min(size.attrs+uint(len(d.Attrs)), math.MaxInt32+1)
 	size.wideSpan = size.wideSpan || !d.Span.fits(math.MaxUint16)
 	for _, text := range d.Attrs {
-		size.text = min(size.text+uint(len(text)), math.MaxUint16+1)
 		if _, found := size.seen[text]; !found {
 			if size.seen == nil {
 				size.seen = make(map[string]uint32)
@@ -105,7 +103,7 @@ func (s Span) fits(limit uint64) bool {
 }
 
 func (size treeSize) narrow() bool {
-	return size.nodes != 0 && !size.wideSpan && max(size.nodes, size.attrs, size.text) <= math.MaxUint16
+	return size.nodes != 0 && !size.wideSpan && max(size.nodes, size.attrs, size.payload) <= math.MaxUint16
 }
 
 func (size treeSize) reserve(b *parseBudget) bool {
@@ -160,7 +158,7 @@ func (b *builder[T]) add(d *Draft, parent T, part uint8) error {
 		return fmt.Errorf("syntax tree exceeds its record width")
 	}
 	if d.Kind == Loss {
-		b.tree.hasLoss = true
+		b.tree.losses++
 	}
 	at := T(len(b.nodes))
 	r := record[T]{

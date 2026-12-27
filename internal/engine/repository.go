@@ -48,12 +48,23 @@ type snapshot struct {
 	named     *selection
 }
 
-func (s *snapshot) allTestsSelected() bool {
-	if s == nil {
+func (s *snapshot) sourceLoss(path string) bool {
+	return s.bad[path] || s.index != nil && s.index.Losses(path) > 0
+}
+
+// Staleness claims absence across the whole repository. A recovered
+// declaration says nothing about siblings that parsing might have lost.
+func (s *snapshot) completeCoverage(run *Run) bool {
+	if run.Unresolved != 0 || run.Truncated != 0 || len(run.Errors) != 0 || len(run.UnanalyzedPaths) != 0 {
 		return false
 	}
-	for p := range s.files {
-		if (s.code[p].Tests || !s.code[p].Known) && !s.selected[p] {
+	// Nonregular entries can be missing from files entirely.
+	if len(s.bad) != 0 {
+		return false
+	}
+	for path := range s.files {
+		c := s.code[path]
+		if !c.Known || c.Tests && !s.selected[path] || s.sourceLoss(path) {
 			return false
 		}
 	}
@@ -460,9 +471,9 @@ func baseTreeOIDs(base string, set *frameworks.Set) (oids map[string]string, bad
 }
 
 // discover resolves the files and finds which of them hold tests. That can depend
-// on every file, so it waits until all are read.
-func (s *snapshot) discover(limit uint64) []string {
-	open := s.index.Open()
+// on every file, so it waits until all are read. A comparison needs both
+// complete inventories even when only a copy is selected.
+func (s *snapshot) discover(open *index.Revision, limit uint64, compare bool) []string {
 	s.lower = func(path string) ([]*graph.Test, error) { return open.Tests(path, limit) }
 	s.failed = open.Failed
 	for _, path := range open.UnreadSettings() {
@@ -479,7 +490,7 @@ func (s *snapshot) discover(limit uint64) []string {
 			defer wg.Done()
 			for i := int(next.Add(1)) - 1; i < len(paths); i = int(next.Add(1)) - 1 {
 				if _, source := language.ForPath(paths[i]); source {
-					found[i] = open.Code(paths[i], s.selected[paths[i]])
+					found[i] = open.Code(paths[i], compare || s.selected[paths[i]])
 				} else {
 					found[i] = index.Code{Known: true}
 				}
@@ -511,8 +522,8 @@ func (s *snapshot) discover(limit uint64) []string {
 
 // Only the requested revision needs coverage. Read base graphs lazily when
 // comparing declarations, even if discovery found syntax errors in other files.
-func (s *snapshot) finish(limit uint64) error {
-	paths := s.discover(limit)
+func (s *snapshot) finish(open *index.Revision, limit uint64, compare bool) error {
+	paths := s.discover(open, limit, compare)
 	s.unparsed = map[string]string{}
 	for _, path := range paths {
 		if !s.selected[path] || !s.code[path].Tests || s.unread[path] != "" || s.index.Losses(path) == 0 {

@@ -38,7 +38,7 @@ func (q *importing) stating(f *file, name string, r role, at syntax.Node) Identi
 	switch {
 	case got.ok:
 		return got.id
-	case len(got.open) > 0, len(f.tree.Losses()) > 0:
+	case len(got.open) > 0, f.tree.HasLoss():
 		return unknown(unsure)
 	}
 	return unknown(absent)
@@ -63,7 +63,7 @@ func (q *importing) local(f *file, d *decl) Identity {
 	if len(ds) == 0 {
 		return unknown(undeclared)
 	}
-	return q.naming.pick(ds, asking{file: f, name: d.name, at: d.entry})
+	return q.naming.pick(ds, asking{file: f, name: d.name, at: d.said.Parent()})
 }
 
 // stands reports whether a node is the object that a file puts its exports on,

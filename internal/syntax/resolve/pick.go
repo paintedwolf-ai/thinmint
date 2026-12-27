@@ -44,7 +44,7 @@ func (q *naming) pick(ds []*decl, a asking) Identity {
 		ids = append(ids, q.declared(q.fileOf(d.node), d))
 	}
 	out := agree(ids, several)
-	if len(ids) > 1 && out.Outcome == Unknown && len(f.tables) == 0 && len(f.tree.Losses()) == 0 && all(ids, func(id Identity) bool {
+	if len(ids) > 1 && out.Outcome == Unknown && len(f.tables) == 0 && !f.tree.HasLoss() && all(ids, func(id Identity) bool {
 		return id.Outcome == External && len(id.Members) == 1 && len(id.Writes) == 0 &&
 			slices.Contains(f.rules.MemberSelf.Getters, id.FullName()) && len(q.members[id.Members[0]]) == 0
 	}) {
@@ -294,11 +294,11 @@ func inSight(f *file, name string, n syntax.Node) []*decl {
 // alias gives what a value names, if it does nothing but name a function, a
 // type, a module or something outside the tree.
 func (q *naming) alias(w *decl) (Identity, bool) {
-	if len(w.keys) == 0 {
+	if w.via == nil || len(w.via.keys) == 0 {
 		return q.nameOf(w.value)
 	}
-	id, ok := q.nameOf(w.whole)
-	for _, k := range w.keys {
+	id, ok := q.nameOf(w.via.whole)
+	for _, k := range w.via.keys {
 		if ok {
 			id = q.memberOf(id, k, anySpace, w.said)
 			ok = id.names()

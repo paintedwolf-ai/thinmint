@@ -222,7 +222,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				if before == nil {
 					continue
 				}
-				paired := pairTests(before.all, current.all)
+				paired := pairTests(before.all, current.all, false)
 				for _, t := range targets {
 					prev := paired[t]
 					if prev == nil {

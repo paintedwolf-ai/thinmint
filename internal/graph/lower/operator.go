@@ -13,13 +13,16 @@ import (
 // operators evaluates the operators of an expression.
 type operators struct{ *walker }
 
-func (w operators) operator(n syntax.Node) *graph.Value {
+func (w operators) operator(n syntax.Node, target *writeLocation) *graph.Value {
 	ops, operands := n.Ops(), n.All(syntax.PartOperands)
 	left := w.value(operands[0])
 	if left == nil {
 		return nil
 	}
 	if len(operands) == 1 {
+		if target != nil && ops[0] == syntax.OpDereference {
+			target.object = left
+		}
 		return w.unary(n, ops[0], operands[0], left)
 	}
 	switch ops[0] {

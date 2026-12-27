@@ -98,7 +98,7 @@ func (w binder) results(at syntax.Node, op *graph.Operation, n int) []*graph.Val
 	return op.Results[:n]
 }
 
-// Compound writes reuse the receiver and keys from the read, even if the
+// Compound writes reuse the pointer, receiver and keys from the read, even if the
 // right-hand side reassigns the names that selected them.
 type writeLocation struct {
 	object *graph.Value
@@ -146,6 +146,8 @@ func (w binder) compound(n, target syntax.Node) *graph.Value {
 		if at.object != nil {
 			w.storeAt(target, at.object, at.keys, after)
 		}
+	case syntax.OperatorNode:
+		w.bindThrough(target, at.object, after)
 	default:
 		w.bind(target, after)
 	}
@@ -232,7 +234,7 @@ func (b binder) bind(t syntax.Node, v *graph.Value) {
 	case syntax.Entry:
 		b.bind(t.One(syntax.PartValue), v)
 	case syntax.OperatorNode:
-		b.bindThrough(t, v)
+		b.bindThrough(t, b.value(t.All(syntax.PartOperands)[0]), v)
 	case syntax.Field:
 		if b.frame.self != nil {
 			b.set(b.memberSlot(b.frame.self, t.Name()), v)
@@ -247,8 +249,7 @@ func (b binder) bind(t syntax.Node, v *graph.Value) {
 }
 
 // bindThrough stores where a pointer leads.
-func (b binder) bindThrough(t syntax.Node, v *graph.Value) {
-	p := b.value(t.All(syntax.PartOperands)[0])
+func (b binder) bindThrough(t syntax.Node, p, v *graph.Value) {
 	if p == nil {
 		return
 	}
@@ -528,8 +529,26 @@ func (b binder) bindEntry(e syntax.Node, v *graph.Value) {
 		return
 	}
 	name := key.Name()
-	if key.Kind() == syntax.Literal {
-		name = key.Literal().Value
+	if e.Has(syntax.IsComputed) || key.Kind() == syntax.Literal {
+		var k *graph.Value
+		var l syntax.LiteralValue
+		if e.Has(syntax.IsComputed) {
+			k = b.value(key)
+			if literal := b.about[k].literal; literal != nil {
+				l = *literal
+			}
+		} else {
+			l = key.Literal()
+		}
+		l = l.AsKey(b.rules.MemberKeys)
+		if !l.Complete {
+			part := b.derived(e, "member", v, k)
+			part.Unknown = true
+			b.someOf[part] = v
+			b.bind(e.One(syntax.PartValue), part)
+			return
+		}
+		name = l.Value
 	}
 	b.bind(e.One(syntax.PartValue), b.memberOf(e, v, name))
 }

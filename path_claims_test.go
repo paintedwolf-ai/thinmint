@@ -541,3 +541,37 @@ func TestTF05IdleChecks(t *testing.T) {
 		}
 	}
 }
+
+func TestPointerSupplierReachability(t *testing.T) {
+	for _, tc := range []struct {
+		update, skip string
+		idle         bool
+	}{
+		{"*next() += 5", "twice", false},
+		{"*next() += 5", "!twice", true},
+		{"(*next())++", "twice", false},
+		{"p:=next(); *p+=5", "twice", false},
+		{"_ = next(); *next()+=5", "twice", true},
+	} {
+		r := lossScan(t, nil, map[string]string{
+			"price.go": "package shop\nfunc Price(n int) int { return n*2 }\n",
+			"price_test.go": `package shop
+import "testing"
+func TestUpdate(t *testing.T) {
+    a,b := 1,10
+    seen,twice := false,false
+    next := func() *int {
+        if seen { twice=true; return &b }
+        seen=true
+        return &a
+    }
+    ` + tc.update + `
+    if ` + tc.skip + ` { return }
+    if Price(2)!=4 { t.Error(1) }
+}`,
+		})
+		if got := hasRule(r, "T409"); got != tc.idle {
+			t.Errorf("%s, skip on %s: idle=%v want %v", tc.update, tc.skip, got, tc.idle)
+		}
+	}
+}

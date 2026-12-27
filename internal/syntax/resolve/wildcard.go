@@ -67,7 +67,7 @@ func (c *climb) wildcards() (Identity, bool) {
 // only settles a name that nothing but these imports can supply. If none does,
 // the program fails there, so what all of them would give is the answer.
 func (q *importing) only(f *file, open []supply, name string) Identity {
-	if f.rules.ImportConflict != language.Last || q.holdsAny(f) || len(f.tree.Losses()) > 0 {
+	if f.rules.ImportConflict != language.Last || q.holdsAny(f) || f.tree.HasLoss() {
 		return unknown(maySupply)
 	}
 	id, ok := would(open)
@@ -195,7 +195,7 @@ func (q *importing) later(open []supply, id Identity, name string, sure bool) Id
 // the table of its names.
 func (q *importing) unwritten(f *file, name string) bool {
 	own := f.scopes[f.root]
-	return own != nil && len(f.tree.Losses()) == 0 && len(own.names[name]) == 0 && !f.tables[f.root] &&
+	return own != nil && !f.tree.HasLoss() && len(own.names[name]) == 0 && !f.tables[f.root] &&
 		q.submodule(f, name).Reason == absent && len(q.naming.outsideWrites(f.root, name)) == 0
 }
 

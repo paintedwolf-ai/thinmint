@@ -212,7 +212,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			}
 			return truth(onPath)
 		case "parameterized":
-			return truth(len(v.Parameters) > 0)
+			return truth(v.RowKind == graph.IndexedRow)
 		case "checks_nothing_on":
 			route, _ := other.(*graph.Path)
 			nothing, known := v.ChecksNothingOn(route)

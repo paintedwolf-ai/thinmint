@@ -120,6 +120,11 @@ func (e *reader) unpack(n syntax.Node, targets []syntax.Node) ([]syntax.Node, bo
 		}
 		return []syntax.Node{n}, !slices.ContainsFunc(n.All(syntax.PartEntries), func(entry syntax.Node) bool {
 			key := entry.One(syntax.PartKey)
+			if entry.Has(syntax.IsComputed) {
+				k, ok := e.Constant(key)
+				label := k.Literal.AsKey(n.Tree().Surface().Rules.MemberKeys)
+				return !ok || !label.Complete || parameterNamed(targets, label.Value).Valid()
+			}
 			return !key.Valid() || parameterNamed(targets, e.title(key)).Valid()
 		})
 	case syntax.Literal:

@@ -61,16 +61,18 @@ func (q *importing) inImport(f *file, imp, entry, n syntax.Node) Identity {
 
 // imported is what a name that an import binds refers to.
 func (q *importing) imported(f *file, d *decl) Identity {
-	id := q.targetOfImport(f, d)
-	if d.from.Attr(syntax.AttrSpace) == "type" || d.entry.Valid() && d.entry.Attr(syntax.AttrSpace) == "type" {
+	// Only an entry binds a specific name, always through its value.
+	entry := d.said.Parent()
+	id := q.targetOfImport(f, d, entry)
+	if d.from.Attr(syntax.AttrSpace) == "type" || entry.Valid() && entry.Attr(syntax.AttrSpace) == "type" {
 		id.flags |= flagTypeOnly
 	}
 	return id
 }
 
-func (q *importing) targetOfImport(f *file, d *decl) Identity {
+func (q *importing) targetOfImport(f *file, d *decl, entry syntax.Node) Identity {
 	imp := d.from
-	if !d.entry.Valid() {
+	if !entry.Valid() {
 		if f.rules.ImportBinds == language.First {
 			if parts := f.split(imp.One(syntax.PartPath)); len(parts) > 0 {
 				return q.path(f, parts[0])
@@ -93,12 +95,12 @@ func (q *importing) targetOfImport(f *file, d *decl) Identity {
 	}
 	of := q.imports(f, imp)
 	name := d.name
-	if key := d.entry.One(syntax.PartKey); key.Valid() {
+	if key := entry.One(syntax.PartKey); key.Valid() {
 		name = textOf(key)
-	} else if self := f.rules.ImportAnchors.Self; self != "" && textOf(d.entry.One(syntax.PartValue)) == self {
+	} else if self := f.rules.ImportAnchors.Self; self != "" && textOf(entry.One(syntax.PartValue)) == self {
 		return of
 	}
-	return q.memberOf(of, name, anySpace, d.entry)
+	return q.memberOf(of, name, anySpace, entry)
 }
 
 func textOf(n syntax.Node) string {
