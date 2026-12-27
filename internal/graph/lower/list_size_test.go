@@ -18,6 +18,7 @@ func TestListSizeBounds(t *testing.T) {
 			{"custom", "const xs = {length: 2};", "xs.length", "0", false, false},
 			{"getter", "const xs = {get length(){ return elsewhere(); }};", "xs.length", "0", false, false},
 			{"other", "const xs = [1, 2];", "xs.count", "0", false, false},
+			{"ascii", "const xs = 'ok';", "xs.length", "0", true, false},
 			{"utf16", "const xs = '🐳';", "xs.length", "0", false, false},
 			{"unknown", "const xs = elsewhere();", "xs.length", "0", false, false},
 			{"changed", "const xs = make(); xs.length = 1;", "xs.length", "0", false, false},
@@ -37,7 +38,7 @@ func TestListSizeBounds(t *testing.T) {
 					t.Fatal("need both sides of one comparison")
 				}
 				c := test.Checks[0]
-				if size := graph.SizeOf(c.Operands[0]); (size != nil) != tc.size || size != nil && size.Kind != "collection" && size.Origin == nil {
+				if size := graph.SizeOf(c.Operands[0]); (size != nil) != tc.size || size != nil && size.Kind != "collection" && size.Kind != "text" && size.Origin == nil {
 					t.Errorf("expected size %t, got %+v", tc.size, size)
 				}
 				if (c.Kind == "ge") != tc.ordered || !tc.ordered && c.Kind != "condition" {

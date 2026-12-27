@@ -85,10 +85,20 @@ func (a *arena) lostObservations(c *change) ([]*node, bool) {
 		return nil, true
 	}
 	check := prior[0].check
-	if check.Kind != "equal" || len(check.Operands) != 2 || !slices.Contains(check.Operands, old) {
+	if len(check.Operands) != 2 || !slices.Contains(check.Operands, old) {
 		return nil, false
 	}
 	want := otherOperand(check, old)
+	if check.Kind != "equal" {
+		if check.Kind != "identity" || check.Variant != "same_value" {
+			return nil, false
+		}
+		// A primitive string fixes content. Reference identity does not.
+		subject, p, ok := revisionConstraint(check)
+		if !ok || subject != old || p.want.Kind != "text" {
+			return nil, true
+		}
+	}
 	ref, alt, ok := a.replacementPair(c.after, now, want, check.Variant)
 	if !ok {
 		return nil, true
@@ -183,15 +193,15 @@ func (a *arena) replacementPair(t *graph.Test, v, want *graph.Value, variant str
 }
 
 func (a *arena) revisedTextAlternative(t *graph.Test, v *graph.Value, original string) (string, bool) {
-	// Keep byte, code point and UTF-16 lengths identical.
-	for _, ch := range original {
-		if ch > 127 {
-			return "", false
-		}
+	if !graph.IsASCII(original) {
+		return "", false
 	}
 	content, size := domain{kind: "text"}, domain{kind: "number"}
 	for _, c := range t.Checks {
 		subject, p, ok := lowerExact(c)
+		if c.Kind == "identity" {
+			subject, p, ok = revisionConstraint(c)
+		}
 		if !ok || subject.Unknown || subject.Killed {
 			return "", false
 		}

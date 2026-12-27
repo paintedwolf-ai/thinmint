@@ -58,7 +58,7 @@ parse losses, resolver answers, evaluation and output.
 | T626 Any failure satisfies the expectation | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
 | T651 Expected result loses independence | yes | no: its examples do not show it | yes | yes | no: its examples do not show it | no: its examples do not show it |
 | T652 New successful bypass | yes | yes | yes | yes | yes | yes |
-| T654 Lost exact result | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
+| T654 Lost exact result | yes | yes | yes | no: its examples do not show it | yes | yes |
 | T660 Lookup supplies its own positive cases | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
 | T661 Membership in the iterated collection | yes | yes | yes | no: its examples do not show it | yes | yes |
 | T703 Strongest check is presence, type or size | yes | no: its examples do not show it | yes | no: its examples do not show it | no: its examples do not show it | no: its examples do not show it |
