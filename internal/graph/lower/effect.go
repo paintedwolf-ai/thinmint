@@ -123,49 +123,60 @@ func holds(v *graph.Value) bool {
 	return v.Kind == collectionKind || v.Kind == pairKind || v.Kind == spreadKind || v.Kind == elementKind
 }
 
-// escape notes that other code received a value and may run the functions in
-// it. It returns what those functions see, and loses what they write.
-func (w spread) escape(v, by *graph.Value, seen map[*graph.Value]bool) []*graph.Value {
-	return w.escapeWith(v, by, seen, map[*closure]bool{})
+// A handoff tracks the closures other code can run. Only a caller reporting
+// what that code reaches needs the captured values collected.
+type handoff struct {
+	spread
+	by    *graph.Value
+	seen  map[*graph.Value]bool
+	ran   map[*closure]bool
+	reach *[]*graph.Value
 }
 
-func (w spread) escapeWith(v, by *graph.Value, seen map[*graph.Value]bool, ran map[*closure]bool) []*graph.Value {
-	if v == nil || seen[v] {
-		return nil
+func (w spread) handoff(by *graph.Value, reach *[]*graph.Value) handoff {
+	return handoff{w, by, map[*graph.Value]bool{}, map[*closure]bool{}, reach}
+}
+
+func (h handoff) run(fn *closure) {
+	if h.ran[fn] {
+		return
 	}
-	seen[v] = true
-	var out []*graph.Value
-	if fn := w.about[v].runs; fn != nil {
+	h.ran[fn] = true
+	captured := h.runsLater(fn, h.by)
+	if h.reach != nil {
+		*h.reach = append(*h.reach, captured...)
+	}
+	for _, x := range captured {
+		h.escape(x)
+	}
+}
+
+func (h handoff) escape(v *graph.Value) {
+	if v == nil || h.seen[v] {
+		return
+	}
+	h.seen[v] = true
+	if fn := h.about[v].runs; fn != nil {
 		fn.escaped = true
-		if !ran[fn] {
-			ran[fn] = true
-			captured := w.runsLater(fn, by)
-			out = append(out, captured...)
-			for _, x := range captured {
-				out = append(out, w.escapeWith(x, by, seen, ran)...)
-			}
-		}
+		h.run(fn)
 	}
-	if s := w.about[v].address; s != nil {
-		x := w.now.env.get(s)
-		out = append(out, x)
-		out = append(out, w.escapeWith(x, by, seen, ran)...)
+	if s := h.about[v].address; s != nil {
+		x := h.now.env.get(s)
+		if h.reach != nil {
+			*h.reach = append(*h.reach, x)
+		}
+		h.escape(x)
 	}
 	if v.Origin != nil {
-		if v.Origin.Returned != nil {
-			out = append(out, w.escapeWith(v.Origin.Returned, by, seen, ran)...)
-		}
-		if v.Receiver != nil {
-			out = append(out, w.escapeWith(v.Receiver, by, seen, ran)...)
-		}
+		h.escape(v.Origin.Returned)
+		h.escape(v.Receiver)
 		for _, a := range v.Args {
-			out = append(out, w.escapeWith(a, by, seen, ran)...)
+			h.escape(a)
 		}
 	}
-	for _, x := range w.heldBy(v) {
-		out = append(out, w.escapeWith(x, by, seen, ran)...)
+	for _, x := range h.heldBy(v) {
+		h.escape(x)
 	}
-	return out
 }
 
 // inside lists what is held by one of the values, at any depth.

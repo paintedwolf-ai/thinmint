@@ -131,11 +131,11 @@ func (c call) unresolved(reason string, unbound ...*graph.Value) *graph.Value {
 func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 	w, arguments := spread{&c.state}, c.values()
 	reach := slices.DeleteFunc(slices.Clone(given), func(v *graph.Value) bool { return v == nil })
-	seen, ran := map[*graph.Value]bool{}, map[*closure]bool{}
-	for _, x := range slices.Clone(reach) {
-		reach = append(reach, w.escapeWith(x, by, seen, ran)...)
+	h := w.handoff(by, &reach)
+	for _, x := range reach {
+		h.escape(x)
 	}
-	reach = append(reach, w.elsewhereWith(by, seen, ran)...)
+	h.elsewhere()
 	held := w.inside(reach)
 	lost := map[*graph.Value]bool{}
 	looked := map[*graph.Value]bool{}
@@ -180,24 +180,13 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 	return append(reach, held...)
 }
 
-// elsewhere loses what other code can change without being given it: what the
-// functions that it was given before write, and what is global. It returns what
-// those functions see.
-func (w spread) elsewhere(by *graph.Value) (sees []*graph.Value) {
-	return w.elsewhereWith(by, map[*graph.Value]bool{}, map[*closure]bool{})
-}
-
-func (w spread) elsewhereWith(by *graph.Value, seen map[*graph.Value]bool, ran map[*closure]bool) (sees []*graph.Value) {
-	for _, fn := range w.closures {
-		if fn.escaped && !ran[fn] {
-			ran[fn] = true
-			captured := w.runsLater(fn, by)
-			sees = append(sees, captured...)
-			for _, x := range captured {
-				sees = append(sees, w.escapeWith(x, by, seen, ran)...)
-			}
+// elsewhere loses what escaped functions and global writes can change
+// without the caller handing anything else over.
+func (h handoff) elsewhere() {
+	for _, fn := range h.closures {
+		if fn.escaped {
+			h.run(fn)
 		}
 	}
-	w.loseOutside(by)
-	return sees
+	h.loseOutside(h.by)
 }
