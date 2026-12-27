@@ -1392,9 +1392,11 @@ unknown.
 A compile-time check protects the build. It holds wherever it is written, so it
 has no region, no path and no order among the other checks, and an exit before it
 does not skip it. It rejects types and never a value, so it is not a check of a
-result at run time. `expectTypeOf(x)` and `static_assert` are examples. The field
-belongs to the row that starts a chain and then holds for all its links. A test
-with only compile-time checks is not a test without checks.
+result at run time. The field belongs to the row that starts a chain and holds
+for all its links. Only a terminal check counts. Value arguments of ordinary
+function calls can still run. A recognized compile-time check counts toward
+test recognition even when it is the only check. This does not enable any
+[surface](analysis.md#supported-surfaces) or verify that a build runs its type checker.
 
 A check with `evaluated: end` expects a call before it is made. A path that does not
 reach the statement does not make the check. If something in the source ends it early
