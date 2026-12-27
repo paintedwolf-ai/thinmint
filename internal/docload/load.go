@@ -148,37 +148,54 @@ func LoadWithLimits(path string, lim Limits) ([]Source, error) {
 	if len(names) == 0 || len(names) > lim.MaxModules {
 		return nil, fmt.Errorf("bundle needs 1 to %d modules", lim.MaxModules)
 	}
-	total := 0
 	var out []Source
 	for _, name := range names {
-		info, err := os.Lstat(name)
+		src, err := LoadFile(name, lim)
 		if err != nil {
 			return nil, err
 		}
-		if !Supported(name) || !info.Mode().IsRegular() || info.Size() > int64(lim.MaxFile) {
-			return nil, fmt.Errorf("%s: expected regular .json, .yaml or .yml module up to %d bytes", name, lim.MaxFile)
-		}
-		f, err := os.Open(name)
-		if err != nil {
-			return nil, err
-		}
-		after, err := f.Stat()
-		if err != nil || !os.SameFile(info, after) {
-			f.Close()
-			return nil, fmt.Errorf("%s: module changed while loading", name)
-		}
-		data, err := io.ReadAll(io.LimitReader(f, int64(lim.MaxFile)+1))
-		f.Close()
-		if err != nil {
-			return nil, err
-		}
-		total += len(data)
-		if len(data) > lim.MaxFile || total > lim.MaxBundle {
-			return nil, fmt.Errorf("%s: module or bundle too large", name)
-		}
-		out = append(out, Source{Name: name, Data: data})
+		lim.MaxBundle -= len(src.Data)
+		out = append(out, src)
 	}
 	return out, nil
+}
+
+// LoadFile reads one regular module. MaxBundle is the remaining byte budget.
+func LoadFile(name string, lim Limits) (Source, error) {
+	info, err := os.Lstat(name)
+	if err != nil {
+		return Source{}, err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return Source{}, fmt.Errorf("%s is a symlink", name)
+	}
+	if !info.Mode().IsRegular() {
+		return Source{}, fmt.Errorf("%s is not a regular file", name)
+	}
+	if !Supported(name) {
+		return Source{}, fmt.Errorf("%s: expected .json, .yaml or .yml module", name)
+	}
+	maxBytes := int64(min(lim.MaxFile, lim.MaxBundle))
+	if info.Size() > maxBytes {
+		return Source{}, fmt.Errorf("%s: module or bundle too large", name)
+	}
+	f, err := os.Open(name)
+	if err != nil {
+		return Source{}, err
+	}
+	defer f.Close()
+	after, err := f.Stat()
+	if err != nil || !os.SameFile(info, after) {
+		return Source{}, fmt.Errorf("%s: module changed while loading", name)
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
+	if err != nil {
+		return Source{}, err
+	}
+	if int64(len(data)) > maxBytes {
+		return Source{}, fmt.Errorf("%s: module or bundle too large", name)
+	}
+	return Source{Name: name, Data: data}, nil
 }
 
 // A timestamp with a lowercase timezone is not resolved by every YAML
