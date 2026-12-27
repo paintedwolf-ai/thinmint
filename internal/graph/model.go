@@ -563,9 +563,9 @@ func (p *Path) HasCaughtFailure() bool {
 }
 
 // IsSuccessful reports whether the path completes without an unknown construct,
-// failure, skip, or uncaught throw exit.
+// unresolved result, failure, skip, or uncaught throw exit.
 func (p *Path) IsSuccessful() bool {
-	if p == nil || p.Unknown {
+	if p == nil || p.Unknown || p.SettlementOpen {
 		return false
 	}
 	for _, ex := range p.Exits {
