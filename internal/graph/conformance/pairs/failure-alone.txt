@@ -3,9 +3,9 @@ pairs:
 - surface: go
   rule: T409
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   settled: "Whether a check follows a return is always written in the source."
 -- go/positive/a_test.go --
 package a

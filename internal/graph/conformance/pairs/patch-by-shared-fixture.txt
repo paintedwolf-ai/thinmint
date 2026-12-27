@@ -3,12 +3,12 @@ pairs:
 - surface: py
   rule: equal_to_production
   positive:
-    expect: [match]
+    expect: match
     note: "pytest-mock makes mocker for each test, so the second test calls the real function"
   control:
-    expect: [clear]
+    expect: clear
   unknown:
-    expect: [unknown]
+    expect: unknown
     note: "session_mocker has shared scope, so a patch through it in the test leaves the call's target uncertain"
 -- py/positive/shop.py --
 def price(x):

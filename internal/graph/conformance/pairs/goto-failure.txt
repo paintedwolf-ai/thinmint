@@ -3,14 +3,14 @@ pairs:
 - surface: go
   rule: failure_exit
   positive:
-    expect: [match]
+    expect: match
     waits: "a jump to a label"
   control:
-    expect: [clear]
+    expect: clear
     waits: "a jump to a label"
   unknown:
     rule: calls_resolved
-    expect: [unknown]
+    expect: unknown
 -- go/positive/a_test.go --
 package p
 

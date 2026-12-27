@@ -3,12 +3,12 @@ pairs:
 - surface: py
   rule: runs
   positive:
-    expect: [clear]
+    expect: clear
     waits: "marks on the rows of a table"
   control:
-    expect: [match]
+    expect: match
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- py/positive/prod.py --
 def compute(x):
     return x + 1

@@ -4,12 +4,12 @@ pairs:
   rule: T703
   target: "shape_test.go::TestSubject"
   positive:
-    expect: [clear]
+    expect: clear
   control:
-    expect: [match]
+    expect: match
     value: "aa"
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- go/positive/go.mod --
 module example.test/shape
 

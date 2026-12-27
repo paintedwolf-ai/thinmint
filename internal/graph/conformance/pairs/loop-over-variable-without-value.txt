@@ -3,12 +3,12 @@ pairs:
 - surface: go
   rule: T621
   positive:
-    expect: [match]
+    expect: match
     waits: "the zero value of a variable"
   control:
-    expect: [clear]
+    expect: clear
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- go/positive/a_test.go --
 package a
 

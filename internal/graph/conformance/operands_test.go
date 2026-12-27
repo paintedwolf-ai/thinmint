@@ -420,7 +420,7 @@ test("x", () => {
   const got = f(1);
   ` + tc.call + `;
 });`
-		ex := &pairCase{Expect: []string{"unknown"}, files: map[string]string{"x.test.js": src}}
+		ex := &pairCase{Expect: "unknown", files: map[string]string{"x.test.js": src}}
 		got, detail, _ := answer(plan, pair{Surface: "js", Rule: tc.rule}, ex)
 		if got != "unknown" {
 			t.Errorf("%s: got %s %s", tc.call, got, detail)

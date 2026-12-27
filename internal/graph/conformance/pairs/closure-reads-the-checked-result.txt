@@ -2,9 +2,9 @@ obligation: "A nested function that gives back a value of the test gives that va
 pairs:
 - surface: py
   rule: T307
-  positive: {expect: [match]}
-  control: {expect: [clear]}
-  unknown: {expect: [unknown]}
+  positive: {expect: match}
+  control: {expect: clear}
+  unknown: {expect: unknown}
 -- py/positive/prod.py --
 def tag(text):
     return str(text + "!")

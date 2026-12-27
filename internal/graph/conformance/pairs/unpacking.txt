@@ -3,12 +3,12 @@ pairs:
 - surface: py
   rule: check_reachable
   positive:
-    expect: [match]
+    expect: match
     waits: "the result of the call is an integer and cannot be unpacked"
   control:
-    expect: [clear]
+    expect: clear
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- py/positive/prod.py --
 def compute(x):
     return x + 1

@@ -3,9 +3,9 @@ pairs:
 - surface: py
   rule: T405
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   settled: "What an annotation gives that is not known is not always true, so the check is not certain to pass."
 -- py/positive/test_a.py --
 class Box:

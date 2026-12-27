@@ -3,9 +3,9 @@ pairs:
 - surface: py
   rule: T405
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   settled: "The entries of a written tuple are always there to read."
 -- py/positive/test_a.py --
 def test_a():

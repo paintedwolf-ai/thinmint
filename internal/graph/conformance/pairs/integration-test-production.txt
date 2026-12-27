@@ -3,11 +3,11 @@ pairs:
 - surface: rs
   rule: production
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- rs/positive/Cargo.toml --
 [package]
 name = "shop"

@@ -3,13 +3,13 @@ pairs:
 - surface: js
   rule: accepts_first
   positive:
-    expect: [match]
+    expect: match
     waits: "replaying undefined as a value distinct from null"
   control:
-    expect: [clear]
+    expect: clear
     waits: "replaying the exclusion of both null and undefined"
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- js/positive/x.test.js --
 import { assert } from "chai";
 test("x", () => {

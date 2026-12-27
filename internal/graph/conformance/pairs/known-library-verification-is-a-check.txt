@@ -4,13 +4,13 @@ pairs:
   rule: checked
   target: "a_test.go::TestRuns"
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
     waits: "prove the fresh embedded mock has no expectations when verified"
   unknown:
     rule: calls_resolved
-    expect: [unknown]
+    expect: unknown
 -- go/positive/a_test.go --
 package p
 

@@ -42,7 +42,7 @@ func ExampleWork() {
 				}
 				return
 			}
-			got, detail, r := answer(plan, pair{Surface: "go", Rule: "T408"}, &pairCase{Expect: []string{tc.want}, files: files})
+			got, detail, r := answer(plan, pair{Surface: "go", Rule: "T408"}, &pairCase{Expect: tc.want, files: files})
 			if got != tc.want || r == nil || len(r.tests["sample_test.go"]) != 1 {
 				t.Fatalf("got %s, want %s with one example: %s [%s]", got, tc.want, detail, r.reasons())
 			}

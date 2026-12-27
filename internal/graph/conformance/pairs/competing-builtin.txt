@@ -3,20 +3,20 @@ pairs:
 - surface: py
   rule: T626
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
-    expect: [unknown]
+    expect: unknown
 - surface: js
   rule: T626
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
     waits: "the numeric argument to Math.abs rules out a second failure, but its call remains unresolved"
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- py/positive/prod.py --
 import os
 

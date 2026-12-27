@@ -3,12 +3,12 @@ pairs:
 - surface: js
   rule: failure_exit
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
     rule: calls_resolved
-    expect: [unknown]
+    expect: unknown
 -- js/positive/a.test.js --
 import { compute } from './prod';
 test('a', async () => {

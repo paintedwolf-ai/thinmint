@@ -4,11 +4,11 @@ pairs:
   rule: T405
   target: "test_shop.py::test_keep"
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   unknown:
-    expect: [unknown]
+    expect: unknown
     note: "whether sound runs is not known"
 -- py/positive/shop.py --
 import vendor

@@ -3,13 +3,13 @@ pairs:
 - surface: js
   rule: runs
   positive:
-    expect: [clear]
+    expect: clear
     waits: "a bracket lookup of the skip modifier on the suite registrar"
   control:
-    expect: [match]
+    expect: match
     waits: "a bracket lookup of the focus modifier on the suite registrar"
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- js/positive/a.test.js --
 import { compute } from './prod';
 describe['skip']('compute', () => {

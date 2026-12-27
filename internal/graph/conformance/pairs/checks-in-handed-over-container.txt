@@ -4,49 +4,49 @@ pairs:
   rule: check_reachable
   target: "a.test.js::runs"
   positive:
-    expect: [match]
+    expect: match
     waits: "the helper calls the check through the supplied object"
   control:
-    expect: [clear]
+    expect: clear
     waits: "a method stored in an unread local object need not escape"
   unknown:
     rule: calls_resolved
-    expect: [unknown]
+    expect: unknown
 - surface: ts
   rule: check_reachable
   target: "a.test.ts::runs"
   positive:
-    expect: [match]
+    expect: match
     waits: "the helper calls the check through the supplied object"
   control:
-    expect: [clear]
+    expect: clear
     waits: "a method stored in an unread local object need not escape"
   unknown:
     rule: calls_resolved
-    expect: [unknown]
+    expect: unknown
 - surface: py
   rule: check_reachable
   target: "test_a.py::test_runs"
   positive:
-    expect: [match]
+    expect: match
     waits: "the helper invokes the check through a container"
   control:
-    expect: [clear]
+    expect: clear
   unknown:
     rule: calls_resolved
-    expect: [unknown]
+    expect: unknown
 - surface: go
   rule: check_reachable
   target: "a_test.go::TestRuns"
   positive:
-    expect: [match]
+    expect: match
     waits: "the helper invokes the check through a container"
   control:
-    expect: [clear]
+    expect: clear
     waits: "discarding the struct does not invoke or hand over its callback"
   unknown:
     rule: calls_resolved
-    expect: [unknown]
+    expect: unknown
 -- js/positive/a.test.js --
 import { expect, test } from "vitest";
 import { compute, start } from "./prod";

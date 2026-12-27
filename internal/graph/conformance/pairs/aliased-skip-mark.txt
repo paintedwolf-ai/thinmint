@@ -3,20 +3,20 @@ pairs:
 - surface: py
   rule: runs
   positive:
-    expect: [clear]
+    expect: clear
   control:
-    expect: [match]
+    expect: match
   unknown:
-    expect: [unknown]
+    expect: unknown
 - surface: js
   rule: runs
   positive:
-    expect: [clear]
+    expect: clear
     waits: "an extracted suite modifier whose original registration behavior is not established"
   control:
-    expect: [match]
+    expect: match
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- py/positive/prod.py --
 def compute(x):
     return x + 1

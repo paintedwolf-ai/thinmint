@@ -3,12 +3,12 @@ pairs:
 - surface: js
   rule: kind_excludes
   positive:
-    expect: [clear]
+    expect: clear
     waits: "distinguishing a plain object subject from a collection that can contain the same object"
   control:
-    expect: [match]
+    expect: match
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- js/positive/x.test.js --
 import { assert } from "chai";
 test("x", () => {

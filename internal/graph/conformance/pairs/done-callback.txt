@@ -3,13 +3,13 @@ pairs:
 - surface: js
   rule: check_reachable
   positive:
-    expect: [match]
+    expect: match
     waits: "recognizing an error passed to the Jest completion parameter on mismatch"
   control:
-    expect: [clear]
+    expect: clear
   unknown:
     rule: calls_resolved
-    expect: [unknown]
+    expect: unknown
 -- js/positive/a.test.js --
 import { test } from '@jest/globals';
 import { compute } from './prod';

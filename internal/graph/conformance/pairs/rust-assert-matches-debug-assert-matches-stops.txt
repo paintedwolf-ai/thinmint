@@ -3,12 +3,12 @@ pairs:
 - surface: rs
   rule: always_reached
   positive:
-    expect: [clear]
+    expect: clear
     waits: "proving the debug pattern check stops on Some versus None in the test profile"
   control:
-    expect: [match]
+    expect: match
   unknown:
-    expect: [unknown]
+    expect: unknown
 -- rs/positive/tests/x.rs --
 fn f(x: i32) -> i32 { x + 3 }
 

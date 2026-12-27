@@ -3,9 +3,9 @@ pairs:
 - surface: go
   rule: T409
   positive:
-    expect: [match]
+    expect: match
   control:
-    expect: [clear]
+    expect: clear
   settled: "Both the failure and what follows it are written in the source."
 -- go/positive/prod.go --
 package a

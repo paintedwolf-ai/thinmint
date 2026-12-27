@@ -3,9 +3,9 @@ pairs:
 - surface: go
   rule: runs
   positive:
-    expect: [clear]
+    expect: clear
   control:
-    expect: [match]
+    expect: match
   settled: "go test decides by the last comment of the body, which is always there to read."
 -- go/positive/a_test.go --
 package p

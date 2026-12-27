@@ -2,43 +2,43 @@ obligation: "A patched module is the called module only if both paths resolve to
 pairs:
 - surface: py
   positive:
-    expect: [match]
+    expect: match
     note: "the unknown names a module the checkout does not contain, which may re-export or alias shop"
   control:
-    expect: [clear]
+    expect: clear
     note: "the unknown names a module the checkout does not contain, which may re-export or alias shop"
   unknown:
-    expect: [unknown]
+    expect: unknown
     note: "the unknown names a module the checkout does not contain, which may re-export or alias shop"
 - surface: js
   positive:
-    expect: [match]
+    expect: match
     note: "the unknown module is not in the checkout and may re-export shop"
   control:
-    expect: [clear]
+    expect: clear
     note: "the unknown module is not in the checkout and may re-export shop"
   unknown:
-    expect: [unknown]
+    expect: unknown
     note: "the unknown module is not in the checkout and may re-export shop"
 - surface: ts
   positive:
-    expect: [match]
+    expect: match
     note: "the unknown module is not in the checkout and may re-export shop"
   control:
-    expect: [clear]
+    expect: clear
     note: "the unknown module is not in the checkout and may re-export shop"
   unknown:
-    expect: [unknown]
+    expect: unknown
     note: "the unknown module is not in the checkout and may re-export shop"
 - surface: tsx
   positive:
-    expect: [match]
+    expect: match
     note: "the unknown module is not in the checkout and may re-export shop"
   control:
-    expect: [clear]
+    expect: clear
     note: "the unknown module is not in the checkout and may re-export shop"
   unknown:
-    expect: [unknown]
+    expect: unknown
     note: "the unknown module is not in the checkout and may re-export shop"
 -- py/positive/legacy/__init__.py --
 # Package.
