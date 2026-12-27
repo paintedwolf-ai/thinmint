@@ -47,12 +47,23 @@ type snapshot struct {
 	named     *selection
 }
 
-func (s *snapshot) allTestsSelected() bool {
-	if s == nil {
+func (s *snapshot) sourceLoss(path string) bool {
+	return s.bad[path] || s.index != nil && s.index.Losses(path) > 0
+}
+
+// Staleness claims absence across the whole repository. A recovered
+// declaration says nothing about siblings that parsing might have lost.
+func (s *snapshot) completeCoverage(run *Run) bool {
+	if run.Unresolved != 0 || run.Truncated != 0 || len(run.Errors) != 0 || len(run.UnanalyzedPaths) != 0 {
 		return false
 	}
-	for p := range s.files {
-		if (s.code[p].Tests || !s.code[p].Known) && !s.selected[p] {
+	// Nonregular entries can be missing from files entirely.
+	if len(s.bad) != 0 {
+		return false
+	}
+	for path := range s.files {
+		c := s.code[path]
+		if !c.Known || c.Tests && !s.selected[path] || s.sourceLoss(path) {
 			return false
 		}
 	}
