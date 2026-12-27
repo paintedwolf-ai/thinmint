@@ -86,6 +86,8 @@ func (w *knowledge) hasMatcher(v *graph.Value, seen map[*graph.Value]bool) bool 
 // written in the source. No rule replays a check against any other value.
 func (w *knowledge) plainly(by frameworks.Comparison, v *graph.Value) bool {
 	switch by {
+	case "same_value":
+		return true // the check retains identity except for proven literal equality
 	case "deep", "same_type", "identical", "own", "method":
 	default:
 		return false
