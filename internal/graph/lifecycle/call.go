@@ -126,7 +126,8 @@ func (e *reader) linkRoles(start role, links []step) (roles []role, open syntax.
 	chain := yields(start)
 	for _, l := range links {
 		m, ok := e.Link(surface(l.node), chain, l.name)
-		if !ok {
+		// Looking up a shorter prefix must not restore a replaced member.
+		if !ok || l.expr.Kind() == syntax.Member && len(e.Identity(l.expr).Writes) != 0 {
 			return roles, l.node
 		}
 		r := e.roleOf(m, l.node, resolve.Identity{})
