@@ -37,52 +37,36 @@ type checkOutcome struct {
 	SummaryOutput  string
 }
 
-func loadTargetPolicy(root, head string) (sizebudget.Policy, string, string, error) {
+func loadTargetPolicy(root, head string) (sizebudget.Policy, string, error) {
 	if head != "" {
 		headPolicy, ok, _, err := sizebudget.BasePolicy(root, head, policyPath, decodePolicy)
 		if err != nil {
-			return sizebudget.Policy{}, "", "", fmt.Errorf("read head policy %s:%s: %w", head, policyPath, err)
+			return sizebudget.Policy{}, "", fmt.Errorf("read head policy %s:%s: %w", head, policyPath, err)
 		}
-		if ok {
-			return headPolicy, "head:" + head, "", nil
+		if !ok {
+			return sizebudget.Policy{}, "", fmt.Errorf("missing policy %s at head %s", policyPath, head)
 		}
-		// Pre-port historical head without a policy file: apply the checkout
-		// policy and record that fallback explicitly in the report.
-		raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(policyPath)))
-		if err != nil {
-			return sizebudget.Policy{}, "", "", fmt.Errorf("read checkout fallback policy: %w", err)
-		}
-		policy, err := decodePolicy(raw)
-		if err != nil {
-			return sizebudget.Policy{}, "", "", err
-		}
-		note := fmt.Sprintf("head %s predates %s; evaluated with checkout policy", head, policyPath)
-		return policy, "checkout-fallback", note, nil
+		return headPolicy, "head:" + head, nil
 	}
 	raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(policyPath)))
 	if err != nil {
-		return sizebudget.Policy{}, "", "", fmt.Errorf("read maintainability budgets: %w", err)
+		return sizebudget.Policy{}, "", fmt.Errorf("read maintainability budgets: %w", err)
 	}
 	policy, err := decodePolicy(raw)
 	if err != nil {
-		return sizebudget.Policy{}, "", "", err
+		return sizebudget.Policy{}, "", err
 	}
-	return policy, "working-tree", "", nil
+	return policy, "working-tree", nil
 }
 
 func runBudgetCheck(cfg checkConfig) (*checkOutcome, error) {
 	if cfg.Root == "" {
 		return nil, fmt.Errorf("checkout root is required")
 	}
-	policy, policySource, headPolicyNote, err := loadTargetPolicy(cfg.Root, cfg.Head)
+	policy, policySource, err := loadTargetPolicy(cfg.Root, cfg.Head)
 	if err != nil {
 		return nil, err
 	}
-	var notes []string
-	if headPolicyNote != "" {
-		notes = append(notes, headPolicyNote)
-	}
-
 	var headInv *inventory
 	if cfg.Head != "" {
 		headInv, err = measureRevision(cfg.Root, cfg.Head)
@@ -109,7 +93,6 @@ func runBudgetCheck(cfg checkConfig) (*checkOutcome, error) {
 		rep := sizebudget.NewReport(suite, policy, findings, sizebudget.Untouched(policy, headInv.measured, isTouched), artifactSources(headInv))
 		rep.PolicySource = policySource
 		rep.Head = cfg.Head
-		rep.Notes = notes
 		if cfg.IncludeMeasured {
 			rep.Measured = headInv.measured
 		}
@@ -132,7 +115,6 @@ func runBudgetCheck(cfg checkConfig) (*checkOutcome, error) {
 			// measurement completeness only.
 			rep := sizebudget.NewReport(suite, policy, nil, sizebudget.Untouched(policy, headInv.measured, func(_, _ string) bool { return false }), artifactSources(headInv))
 			rep.PolicySource = policySource
-			rep.Notes = notes
 			if cfg.IncludeMeasured {
 				rep.Measured = headInv.measured
 			}
@@ -165,15 +147,15 @@ func runBudgetCheck(cfg checkConfig) (*checkOutcome, error) {
 	}
 	if ok {
 		findings = append(findings, sizebudget.PolicyChanges(basePolicy, policy)...)
-	} else if note != "" {
-		notes = append(notes, note)
 	}
 
 	rep := sizebudget.NewReport(suite, policy, findings, sizebudget.Untouched(policy, headInv.measured, isTouched), artifactSources(headInv))
 	rep.PolicySource = policySource
 	rep.Base = change.Base
 	rep.Head = cfg.Head
-	rep.Notes = notes
+	if note != "" {
+		rep.Notes = []string{note}
+	}
 	if cfg.IncludeMeasured {
 		rep.Measured = headInv.measured
 	}
@@ -301,6 +283,9 @@ exceptions:
 		"pkg/ok.go":      generateGoFile("pkg", "OK", 3),      // 7 code lines
 		"pkg/ok_test.go": generateGoFile("pkg", "TestOK", 25),
 	})
+	gitRun(t, dir, "add", "pkg")
+	gitRun(t, dir, "commit", "-q", "-m", "sources before budgets")
+	beforePolicy := gitRun(t, dir, "rev-parse", "HEAD")
 	gitRun(t, dir, "add", ".")
 	gitRun(t, dir, "commit", "-q", "-m", "base")
 	baseSHA := gitRun(t, dir, "rev-parse", "HEAD")
@@ -416,34 +401,24 @@ exceptions: {}
 		t.Fatalf("expected both unneeded_exception and vanished_exception failures, got %+v", staleOut.Failures)
 	}
 
-	// 7. Historical head uses its own policy; pre-port head records explicit checkout fallback.
+	// 7. A base can predate the policy. A target must have its own.
 	if err := os.Remove(filepath.Join(dir, filepath.FromSlash(policyPath))); err != nil {
 		t.Fatal(err)
 	}
-	writeFixture(t, dir, map[string]string{
-		"pkg/legacy.go": generateGoFile("pkg", "Legacy", 18),
-		"pkg/capped.go": generateGoFile("pkg", "Capped", 15),
-	})
-	gitRun(t, dir, "add", "-A")
-	gitRun(t, dir, "commit", "-q", "-m", "pre-port-like commit without policy")
-	noPolicySHA := gitRun(t, dir, "rev-parse", "HEAD")
+	gitRun(t, dir, "add", "--", policyPath)
+	gitRun(t, dir, "commit", "-q", "-m", "remove policy")
+	deleted := gitRun(t, dir, "rev-parse", "HEAD")
 
-	// Restore policy in working tree so checkout fallback exists.
+	introduced, err := runBudgetCheck(checkConfig{Root: dir, Base: beforePolicy, Head: baseSHA, Enforce: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if introduced.Report.PolicySource != "head:"+baseSHA || len(introduced.Report.Notes) == 0 || len(introduced.Failures) != 0 {
+		t.Fatalf("unexpected policy introduction: %+v", introduced)
+	}
 	writeFixture(t, dir, map[string]string{policyPath: smallPolicy})
-	histWithPolicy, err := runBudgetCheck(checkConfig{Root: dir, Base: baseSHA, Head: baseSHA, Enforce: true})
-	if err != nil {
-		t.Fatalf("historical head with policy failed: %v", err)
-	}
-	if histWithPolicy.Report.PolicySource != "head:"+baseSHA {
-		t.Fatalf("PolicySource = %q, want head:%s", histWithPolicy.Report.PolicySource, baseSHA)
-	}
-	histPrePort, err := runBudgetCheck(checkConfig{Root: dir, Base: baseSHA, Head: noPolicySHA, Enforce: true})
-	if err != nil {
-		t.Fatalf("pre-port historical head failed: %v", err)
-	}
-	if histPrePort.Report.PolicySource != "checkout-fallback" || len(histPrePort.Report.Notes) == 0 {
-		t.Fatalf("expected checkout-fallback and explicit note, got source=%q notes=%v",
-			histPrePort.Report.PolicySource, histPrePort.Report.Notes)
+	if _, err := runBudgetCheck(checkConfig{Root: dir, Base: baseSHA, Head: deleted, Enforce: true}); err == nil {
+		t.Fatal("explicit target without policy borrowed the checkout policy")
 	}
 
 	// 8. Production files named *_testsupport.go or *_testutil.go are compiled into
