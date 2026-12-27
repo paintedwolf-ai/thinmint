@@ -169,20 +169,29 @@ func (e *reader) annotations(nodes []syntax.Node) []role {
 		case syntax.Annotation:
 			out = append(out, e.annotation(a.One(syntax.PartValue), 0)...)
 		case syntax.Branch:
-			for _, arm := range e.arms(a, mark{}) {
-				v := arm.mark.verdict()
-				switch {
-				case v.Runs:
-					body := arm.node.One(syntax.PartBody)
-					out = append(out, e.annotations(body.All(syntax.PartItems))...)
-				case !v.Never:
-					id := resolve.Identity{Outcome: resolve.Unknown, Reason: "an annotation depends on the build"}
-					out = append(out, role{at: a, id: id, unknown: []string{"registers"}})
+			for _, arm := range a.All(syntax.PartArms) {
+				switch taken(a, arm, true) {
+				case yes:
+					body := arm.One(syntax.PartBody)
+					if body.Valid() && body.Kind() == syntax.Block {
+						out = append(out, e.annotations(body.All(syntax.PartItems))...)
+					} else {
+						out = append(out, uncertainAnnotation(a))
+					}
+				case unsettled:
+					out = append(out, uncertainAnnotation(a))
 				}
 			}
+		default:
+			out = append(out, uncertainAnnotation(a))
 		}
 	}
 	return out
+}
+
+func uncertainAnnotation(at syntax.Node) role {
+	id := resolve.Identity{Outcome: resolve.Unknown, Reason: "the build may change this declaration's annotations"}
+	return role{at: at, id: id, unknown: []string{"registers"}}
 }
 
 // annotation reads one annotation, through a variable that holds one and
