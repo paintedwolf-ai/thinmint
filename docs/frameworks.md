@@ -13,6 +13,10 @@ This also applies when scanning a framework's own repository. A framework
 may therefore have checks or dynamically registered tests that thinmint
 recognizes only in projects that import it as a dependency.
 
+The Vitest tables bind both `vitest` and its [Vite+ re-export](https://viteplus.dev/guide/migrate)
+`vite-plus/test` on JavaScript, TypeScript and TSX. A local path mapping
+to a different implementation does not inherit those bindings.
+
 A trusted table can describe local declarations under a new binding, such
 as a new member of a known module. It cannot reuse a built-in framework
 name, table filename or row binding to override the bundled interpretation.
