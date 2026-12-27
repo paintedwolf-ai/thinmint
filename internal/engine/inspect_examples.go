@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -137,60 +136,14 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				continue
 			}
 
-			parseFiles := func(raw map[string]string) (*index.Revision, map[string]bool, []string, bool) {
-				tracked := map[string]bool{}
-				paths := make([]string, 0, len(raw))
-				norm := make(map[string]string, len(raw))
-				rawKeys := make([]string, 0, len(raw))
-				for k := range raw {
-					rawKeys = append(rawKeys, k)
-				}
-				slices.Sort(rawKeys)
-				for _, rawPath := range rawKeys {
-					fpath := query.NormalizeExamplePath(rawPath)
-					if _, dup := norm[fpath]; dup {
-						fail("error", fmt.Sprintf("duplicate normalized example path %q", fpath))
-						return nil, nil, nil, false
-					}
-					norm[fpath] = raw[rawPath]
-					tracked[fpath] = true
-					paths = append(paths, fpath)
-				}
-				slices.Sort(paths)
-				idx := index.New(tracked, conventions)
-				for _, fpath := range paths {
-					if err := idx.Add(fpath, []byte(norm[fpath])); err != nil {
-						fail("error", fmt.Sprintf("%s: %v", fpath, err))
-						return nil, nil, nil, false
-					}
-					if idx.Losses(fpath) > 0 {
-						fail("parse_error", fmt.Sprintf("syntax error in %s", fpath))
-						return nil, nil, nil, false
-					}
-				}
-				return idx.Open(), tracked, paths, true
+			current, err := readExample(ex.Files, conventions, "", fail)
+			if err != nil {
+				return nil, err
 			}
-
-			open, _, paths, ok := parseFiles(ex.Files)
-			if !ok {
+			if current == nil {
 				continue
 			}
-
-			testsByFile := map[string][]*graph.Test{}
-			var allTests []*graph.Test
-			for _, fpath := range paths {
-				ft, err := open.Tests(fpath, graph.FileLimit)
-				if err != nil {
-					return nil, err
-				}
-				testsByFile[fpath] = ft
-				allTests = append(allTests, ft...)
-			}
-			if failed := open.Failed(); len(failed) > 0 {
-				fail("error", errors.Join(slices.Collect(maps.Values(failed))...).Error())
-				continue
-			}
-			if len(allTests) == 0 {
+			if len(current.all) == 0 {
 				fail("no_tests", "no test declarations discovered")
 				continue
 			}
@@ -203,14 +156,14 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					continue
 				}
 				tPath = query.NormalizeExamplePath(tPath)
-				match := findTestByName(testsByFile[tPath], tName)
+				match := findTestByName(current.byFile[tPath], tName)
 				if match == nil {
 					fail("missing_target", fmt.Sprintf("test %q not found in %s", tName, tPath))
 					continue
 				}
 				targets = []*graph.Test{match}
 			} else {
-				targets = allTests
+				targets = current.all
 			}
 
 			surfaceMismatch := false
@@ -241,7 +194,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					}
 					evaluated++
 					a := newArena()
-					a.fileTests = testsByFile[t.Path]
+					a.fileTests = current.byFile[t.Path]
 					root := a.wrap(t)
 					g := &Group{Declaration: t.Span, Test: t.Name}
 					res, err := p.EvalRule(rule.ID, "test", fields{"test": root}, holds(a, ex.Surface))
@@ -258,19 +211,14 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					fail("missing_before", "change-scope example requires before files")
 					continue
 				}
-				earlier, _, beforePaths, ok := parseFiles(ex.Before)
-				if !ok {
+				before, err := readExample(ex.Before, conventions, inBase, fail)
+				if err != nil {
+					return nil, err
+				}
+				if before == nil {
 					continue
 				}
-				var beforeTests []*graph.Test
-				for _, fpath := range beforePaths {
-					ft, err := earlier.Tests(fpath, graph.FileLimit)
-					if err != nil {
-						return nil, fmt.Errorf(inBase+"%w", err)
-					}
-					beforeTests = append(beforeTests, ft...)
-				}
-				paired := pairTests(beforeTests, allTests)
+				paired := pairTests(before.all, current.all)
 				for _, t := range targets {
 					prev := paired[t]
 					if prev == nil {
@@ -289,7 +237,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 						continue
 					}
 					evaluated++
-					a.fileTests = testsByFile[t.Path]
+					a.fileTests = current.byFile[t.Path]
 					g := &Group{Declaration: t.Span, Test: t.Name}
 					res, err := p.EvalRule(rule.ID, "change", a.revision(change), holds(a, ex.Surface))
 					if err != nil {
@@ -468,4 +416,51 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 		return nil, fmt.Errorf("no rule examples were executed")
 	}
 	return rep, nil
+}
+
+type exampleRevision struct {
+	all    []*graph.Test
+	byFile map[string][]*graph.Test
+}
+
+// A recovered failure invalidates the whole example, even if the selected
+// test survived. A storage refusal stops the run instead.
+func readExample(files map[string]string, set *frameworks.Set, prefix string, fail func(string, string)) (*exampleRevision, error) {
+	reject := func(got, detail string) (*exampleRevision, error) {
+		fail(got, prefix+detail)
+		return nil, nil
+	}
+	// The rule compiler canonicalizes paths and rejects collisions.
+	paths := slices.Sorted(maps.Keys(files))
+	tracked := make(map[string]bool, len(paths))
+	for _, path := range paths {
+		tracked[path] = true
+	}
+	idx := index.New(tracked, set)
+	for _, path := range paths {
+		if err := idx.Add(path, []byte(files[path])); err != nil {
+			return reject("error", fmt.Sprintf("%s: %v", path, err))
+		}
+		if idx.Losses(path) > 0 {
+			return reject("parse_error", fmt.Sprintf("syntax error in %s", path))
+		}
+	}
+	open := idx.Open()
+	out := &exampleRevision{byFile: map[string][]*graph.Test{}}
+	for _, path := range paths {
+		tests, err := open.Tests(path, graph.FileLimit)
+		if err != nil {
+			return nil, fmt.Errorf("%s%w", prefix, err)
+		}
+		out.byFile[path] = tests
+		out.all = append(out.all, tests...)
+	}
+	if failed := open.Failed(); len(failed) > 0 {
+		var reasons []string
+		for _, path := range slices.Sorted(maps.Keys(failed)) {
+			reasons = append(reasons, failed[path].Error())
+		}
+		return reject("error", strings.Join(reasons, "\n"))
+	}
+	return out, nil
 }
