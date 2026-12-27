@@ -34,7 +34,7 @@ type Program struct {
 	packages map[string]string // the names of packages outside the tree, by path
 	refined  map[string]bool   // members that some file changes for those that ask for it
 
-	answers sync.Map // ask, visit or Binding to final
+	answers sync.Map // ask, visit or Binding to a stored answer
 	lines   sync.Map // line to []step
 	loads   sync.Map // *file to map[*file]arrival
 	uses    sync.Map // spelled, passesOf or heldIn to remembered
