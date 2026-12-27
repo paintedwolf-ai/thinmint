@@ -65,7 +65,11 @@ Start with the [authoring guide](docs/authoring.md) and [analysis guide](docs/an
 
 ## Develop
 
-Check formatting with `gofmt -l .`, then run `go vet ./...`, `go build ./...` and `go test -race ./...` as in [CI](.github/workflows/ci.yml). When the registry changes, regenerate the [schema](docs/thinmint.rules.schema.json) and [operator reference](docs/operators.md) with `go run . rules schema` and `go run . rules reference` (or `thinmint rules reference --by question` / `--by entity`).
+Check formatting with `gofmt -l .`, then run `go vet ./...`, `go build ./...` and `go test -race ./...` as in [CI](.github/workflows/ci.yml).
+
+CI compares two generated files byte for byte. Update the [schema](docs/thinmint.rules.schema.json) from `go run . rules schema` and the [operator reference](docs/operators.md) from `go run . rules reference`. Keep the default entity order for the checked-in reference. Use `thinmint rules reference --by question` to browse by question.
+
+When language or rule support changes, replace the table block between the generation markers in [Supported surfaces](docs/analysis.md#supported-surfaces) with the output of `thinmint languages --format markdown`.
 
 Use inert examples where one semantic change distinguishes a weak check from a useful one.
 
