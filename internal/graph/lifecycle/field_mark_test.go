@@ -1205,7 +1205,7 @@ def test_a():
 	} {
 		resetTests := discoverFiles(t, map[string]string{
 			"third_party/flags/__init__.py": "FLAG = True\n",
-			"test_marks.py": "import pytest\nfrom flags import FLAG\nif FLAG:\n    pytestmark = [" + tc.mark + "]\npytestmark = []\ndef test_a():\n    assert True\n",
+			"test_marks.py":                 "import pytest\nfrom flags import FLAG\nif FLAG:\n    pytestmark = [" + tc.mark + "]\npytestmark = []\ndef test_a():\n    assert True\n",
 		}, "test_marks.py")
 		if len(resetTests) != 1 || !resetTests[0].Runs.Runs || resetTests[0].Lenient != nil || len(dirAssumptions(resetTests[0].Assumed)) != 0 {
 			t.Errorf("%s: leaked state after unconditional replacement: Runs=%+v Lenient=%+v Assumed=%+v",
