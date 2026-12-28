@@ -329,3 +329,39 @@ func TestDeletedSourceWithMissingKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestCollectionAfterReplacement(t *testing.T) {
+	const weak = "def test_rate(): assert True\n"
+	const strong = "def test_rate(): assert price(1) == 2\n"
+	const other = "def test_other(): assert price(1) == 2\n"
+	const methods = "class TestRates:\n    def test_rate(self): assert True\n"
+	for name, c := range map[string]struct{ before, after string }{
+		"function": {weak + strong, weak + other},
+		"method":   {methods + "    def test_rate(self): assert price(1) == 2\n", methods + "    def test_other(self): assert price(1) == 2\n"},
+		"class":    {methods + "class TestRates:\n    def test_more(self): pass\n", methods + "class TestMore:\n    def test_more(self): pass\n"},
+		"deleted":  {weak + "del test_rate\n", weak},
+		"literal":  {weak + "test_rate = None\n", weak},
+		"skip":     {"import pytest\npytestmark = pytest.mark.skip\n" + weak, weak},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := func(src string) map[string]string {
+				return map[string]string{"store.py": "def price(n): return n+1\n", "test_rates.py": "from store import price\n" + src}
+			}
+			repo := newIdentityRepo(t, files(c.before))
+			if r := repo.scan(engine.Options{}); len(findingIDs(r, "GCONST")) != 0 || r.Run.Skipped != 1 {
+				t.Fatalf("inactive test contributed to baseline: %+v", r)
+			}
+			repo.replace(files(c.after))
+			active := findingIDs(repo.scan(engine.Options{}), "GCONST")
+			if len(active) != 1 {
+				t.Fatalf("activated test findings: %v", active)
+			}
+			for _, direct := range []bool{false, true} {
+				r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+				if !slices.Equal(gatedRules(r), []string{"GCONST"}) || !slices.Equal(findingIDs(r, "GCONST"), active) || r.Groups[0].Change != "modified" {
+					t.Fatalf("direct %t: expected activated finding to gate, got %+v", direct, r.Groups)
+				}
+			}
+		})
+	}
+}
