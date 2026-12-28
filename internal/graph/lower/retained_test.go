@@ -126,10 +126,6 @@ func New(items []int) *Box { return &Box{items:items} }
 func (b *Box) Set(n int) { b.items[0]=n }`,
 			"slot_test.go": `package slot
 import "testing"
-
-"github.com/paintedwolf-ai/thinmint/internal/graph"
-"github.com/paintedwolf-ai/thinmint/internal/language"
-"github.com/paintedwolf-ai/thinmint/internal/syntax"
 func TestSet(t *testing.T){
  data:=[]int{0}
  box:=New(data)
@@ -322,10 +318,6 @@ func New(items []int) Box { return Box{items:items} }
 func (b ` + tc.receiver + `) Set(n int) { b.items[0]=n }`,
 				"box_test.go": `package box
 import "testing"
-
-"github.com/paintedwolf-ai/thinmint/internal/graph"
-"github.com/paintedwolf-ai/thinmint/internal/language"
-"github.com/paintedwolf-ai/thinmint/internal/syntax"
 func TestBound(t *testing.T){
  items, other := []int{0}, []int{0}
  box, next := New(items), New(other)
