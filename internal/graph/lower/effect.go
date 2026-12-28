@@ -79,6 +79,22 @@ func (w spread) mutation() *mutation {
 	return &mutation{spread: w, seen: map[*graph.Value]bool{}}
 }
 
+// doubtDouble marks a live double handle uncertain and records a possible
+// clear boundary so pre-escape calls cannot remain proven interaction evidence.
+func (w *mutation) doubtDouble(d *double, by *graph.Value) {
+	if d == nil || d.absent(w.now) {
+		return
+	}
+	w.cost.Work++
+	stage{w.state}.doubted(d, by)
+	if w.test != nil {
+		if w.standing.cleared == nil {
+			w.standing.cleared = make(map[*graph.Value]boundary)
+		}
+		w.standing.cleared[d.value] = boundary{w.test, len(w.test.Operations)}
+	}
+}
+
 // loseMembers makes the members of an object unknown, and those of the objects
 // it holds or leads to.
 func (w *mutation) loseMembers(object, by *graph.Value) {
@@ -92,18 +108,10 @@ func (w *mutation) loseMembers(object, by *graph.Value) {
 	}
 	w.renew(object, by, nothing)
 	w.loseInside(w.someOf[object], by)
-	// An opaque call on a saved selection can configure, restore, or clear it.
+	// An opaque call on a direct double or saved selection can configure, restore, or clear it.
+	w.doubtDouble(w.about[object].double, by)
 	for _, d := range w.standing.selected[object] {
-		w.cost.Work++
-		if !d.absent(w.now) {
-			stage{w.state}.doubted(d, by)
-			if w.test != nil {
-				if w.standing.cleared == nil {
-					w.standing.cleared = make(map[*graph.Value]boundary)
-				}
-				w.standing.cleared[d.value] = boundary{w.test, len(w.test.Operations)}
-			}
-		}
+		w.doubtDouble(d, by)
 		w.loseMembers(d.value, by)
 	}
 }
