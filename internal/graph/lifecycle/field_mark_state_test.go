@@ -37,7 +37,13 @@ func TestFieldMarkIntermediateRelianceBounded(t *testing.T) {
 		fw := frameworks.Builtin()
 		prog := resolve.New(trees, nil, fw, nil)
 		scan := New(prog, fw, nil)
-		eng := &engine{reader: scan.reader(), scopes: map[syntax.Node]*scope{}}
+		eng := &engine{
+			reader: scan.newReader(scan.forFile(targetTree)),
+			scopes: map[syntax.Node]*scope{},
+			scan:   scan,
+		}
+		eng.project = newProject(scan, eng.constantText)
+		eng.rebound = eng.Rebindings(targetTree.Root())
 		return eng.fileScope(targetTree)
 	}
 
