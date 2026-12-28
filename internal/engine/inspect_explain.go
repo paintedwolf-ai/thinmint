@@ -189,13 +189,12 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 		Declaration: match.Span,
 		Incomplete:  match.Incomplete(),
 	}
-	finalRep := &Report{Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
 
 	evalRes, err := p.EvalRule(ruleID, "test", fields{"test": root}, a.fact, nil)
 	if err != nil {
 		return nil, err
 	}
-	finalRep.collect(finalGroup, a, evalRes)
+	finalGroup.collectMatches(a, evalRes.Matches, nil)
 	tr, err := p.TraceRule(ruleID, "test", fields{"test": root}, a.fact)
 	if err != nil {
 		return nil, err
@@ -235,13 +234,11 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 				Declaration: finalGroup.Declaration,
 				Incomplete:  finalGroup.Incomplete,
 			}
-			probeRep := &Report{Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
-			withheld := probeRep.collectMatch(probeGroup, a, query.Match{Rule: matchedRule, Subject: tb.Subject, Proof: tb.Steps})
+			withheld, use := probeGroup.collectMatch(a, query.Match{Rule: matchedRule, Subject: tb.Subject, Proof: tb.Steps}, nil)
 			if len(probeGroup.Findings) == 0 {
-				if withheld != "" {
-					b.WithheldReason = withheld
-				} else {
-					b.WithheldReason = "withheld during finding finalization"
+				b.WithheldReason = withheld
+				if use != nil {
+					b.WithheldReason = use.limitation(ruleID, probeGroup.Declaration.Path)
 				}
 			} else {
 				dk := probeGroup.Findings[0].dedupKey
