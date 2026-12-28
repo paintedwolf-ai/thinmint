@@ -2,6 +2,7 @@ package conformance_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -173,24 +174,28 @@ func TestMixedWidthRowMissingParameterIsolation(t *testing.T) {
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		t.Run(ext, func(t *testing.T) {
 			t.Parallel()
-			lowerAll := func(body string) []*graph.Test {
+			lowerAll := func(body string) (string, []*graph.Test) {
 				t.Helper()
+				src := "import { test, expect } from 'vitest';\n" + body + "\n"
 				r, err := readCore(map[string]string{
-					"mixed.test." + ext: "import { test, expect } from 'vitest';\n" + body + "\n",
+					"mixed.test." + ext: src,
 				})
 				if err != nil {
 					t.Fatal(err)
 				}
-				return r.all()
+				return src, r.all()
 			}
-			assertShortMatches := func(label string, got, want *graph.Test) {
+			assertShortMatches := func(label, src string, got, want *graph.Test) {
 				t.Helper()
 				if len(got.Unknowns) != len(want.Unknowns) || len(got.Unknowns) != 1 {
 					t.Fatalf("%s: unknowns=%d, want %d (isolated)", label, len(got.Unknowns), len(want.Unknowns))
 				}
-				if got.Unknowns[0].Extent != graph.DeclarationExtent || got.Unknowns[0].Site != want.Unknowns[0].Site {
-					t.Errorf("%s: unknown = (%v, %+v), want (%v, %+v)",
-						label, got.Unknowns[0].Extent, got.Unknowns[0].Site, want.Unknowns[0].Extent, want.Unknowns[0].Site)
+				wantStart := strings.Index(src, ", ctx)") + 2
+				wantEnd := wantStart + len("ctx")
+				u := got.Unknowns[0]
+				if u.Extent != graph.DeclarationExtent || u.Site.Line != 2 || u.Site.Start != wantStart || u.Site.End != wantEnd {
+					t.Errorf("%s: unknown = (%v, %+v), want (declaration, line=2 [%d:%d])",
+						label, u.Extent, u.Site, wantStart, wantEnd)
 				}
 				if len(got.Paths) != len(want.Paths) {
 					t.Errorf("%s: paths=%d, want %d", label, len(got.Paths), len(want.Paths))
@@ -207,8 +212,11 @@ func TestMixedWidthRowMissingParameterIsolation(t *testing.T) {
 			}
 
 			// Used required second parameter: short rows match isolated short; full siblings stay clean.
-			usedShort := lowerAll("test.each([[1]])('runs', (item, ctx) => { if (ctx) expect(item).toEqual(ctx) })")[0]
-			usedFull := lowerAll("test.each([[2, false]])('runs', (item, ctx) => { if (ctx) expect(item).toEqual(ctx) })")[0]
+			usedShortSrc, usedShortAll := lowerAll("test.each([[1]])('runs', (item, ctx) => { if (ctx) expect(item).toEqual(ctx) })")
+			usedShort := usedShortAll[0]
+			assertShortMatches("used/isolated_short", usedShortSrc, usedShort, usedShort)
+			_, usedFullAll := lowerAll("test.each([[2, false]])('runs', (item, ctx) => { if (ctx) expect(item).toEqual(ctx) })")
+			usedFull := usedFullAll[0]
 			for _, tc := range []struct {
 				name  string
 				rows  string
@@ -219,9 +227,9 @@ func TestMixedWidthRowMissingParameterIsolation(t *testing.T) {
 				{"reversed_full_then_short", "[[2, false], [1]]", []int{1}, []int{0}},
 				{"multiple_short_rows", "[[1], [2, false], [3]]", []int{0, 2}, []int{1}},
 			} {
-				all := lowerAll("test.each(" + tc.rows + ")('runs', (item, ctx) => { if (ctx) expect(item).toEqual(ctx) })")
+				src, all := lowerAll("test.each(" + tc.rows + ")('runs', (item, ctx) => { if (ctx) expect(item).toEqual(ctx) })")
 				for _, idx := range tc.short {
-					assertShortMatches("used/"+tc.name, all[idx], usedShort)
+					assertShortMatches("used/"+tc.name, src, all[idx], usedShort)
 					if all[idx].Checks[0].Operands[1].TruthByConstruction() {
 						t.Errorf("used/%s row %d: omitted JS argument must not become runner-constructed truth", tc.name, idx)
 					}
@@ -232,8 +240,11 @@ func TestMixedWidthRowMissingParameterIsolation(t *testing.T) {
 			}
 
 			// Unused required second parameter: isolates declaration gap from use-site unknowns.
-			unusedShort := lowerAll("test.each([[1]])('runs', (item, ctx) => { expect(item).toEqual(1) })")[0]
-			unusedFull := lowerAll("test.each([[2, false]])('runs', (item, ctx) => { expect(item).toEqual(1) })")[0]
+			unusedShortSrc, unusedShortAll := lowerAll("test.each([[1]])('runs', (item, ctx) => { expect(item).toEqual(1) })")
+			unusedShort := unusedShortAll[0]
+			assertShortMatches("unused/isolated_short", unusedShortSrc, unusedShort, unusedShort)
+			_, unusedFullAll := lowerAll("test.each([[2, false]])('runs', (item, ctx) => { expect(item).toEqual(1) })")
+			unusedFull := unusedFullAll[0]
 			for _, tc := range []struct {
 				name        string
 				rows        string
@@ -242,14 +253,14 @@ func TestMixedWidthRowMissingParameterIsolation(t *testing.T) {
 				{"short_then_full", "[[1], [2, false]]", 0, 1},
 				{"reversed", "[[2, false], [1]]", 1, 0},
 			} {
-				all := lowerAll("test.each(" + tc.rows + ")('runs', (item, ctx) => { expect(item).toEqual(1) })")
-				assertShortMatches("unused/"+tc.name, all[tc.short], unusedShort)
+				src, all := lowerAll("test.each(" + tc.rows + ")('runs', (item, ctx) => { expect(item).toEqual(1) })")
+				assertShortMatches("unused/"+tc.name, src, all[tc.short], unusedShort)
 				assertFullClean("unused/"+tc.name, all[tc.full], unusedFull)
 			}
 
 			// Defaulted second parameter: no unknowns on short or full rows.
 			for _, rows := range []string{"[[1], [2, true]]", "[[2, true], [1]]"} {
-				all := lowerAll("test.each(" + rows + ")('runs', (item, ctx = false) => { if (ctx) expect(item).toEqual(ctx) })")
+				_, all := lowerAll("test.each(" + rows + ")('runs', (item, ctx = false) => { if (ctx) expect(item).toEqual(ctx) })")
 				for i, g := range all {
 					if len(g.Unknowns) != 0 {
 						t.Errorf("defaulted %s row %d: unexpected unknowns %+v", rows, i, g.Unknowns)
@@ -258,13 +269,13 @@ func TestMixedWidthRowMissingParameterIsolation(t *testing.T) {
 			}
 
 			// Rest parameter: preserves unknown row declaration gap.
-			variadic := lowerAll("test.each([[1], [2, false]])('runs', (item, ...rest) => { expect(item).toBeDefined() })")
+			_, variadic := lowerAll("test.each([[1], [2, false]])('runs', (item, ...rest) => { expect(item).toBeDefined() })")
 			if len(variadic) != 1 || !slices.ContainsFunc(variadic[0].Unknowns, func(u *graph.Unknown) bool { return u.Extent == graph.DeclarationExtent }) {
 				t.Errorf("variadic mixed: expected single lowered test with DeclarationExtent unknown, got %d tests", len(variadic))
 			}
 
 			// Contrast JS omitted argument (each) vs runner injection (for).
-			forAll := lowerAll("test.for([[1], [2, false]])('runs', (item, ctx) => { if (ctx) expect(item).toEqual(ctx) })")
+			_, forAll := lowerAll("test.for([[1], [2, false]])('runs', (item, ctx) => { if (ctx) expect(item).toEqual(ctx) })")
 			if len(forAll) != 2 {
 				t.Fatalf("for mixed: got %d tests, want 2", len(forAll))
 			}
