@@ -64,7 +64,7 @@ func (a *arena) revisionEvidence(f *Finding, m query.Match) string {
 		if route.GuardIncomplete {
 			return digest(c.key(), string(c.after.DeclarationHash[:]))
 		}
-		return digest(c.key(), bindingKey(route, *f, c.after.Path))
+		return digest(c.key(), bindingKey(route, *f, c.after.Path, nil))
 	}
 	return c.key()
 }

@@ -426,7 +426,7 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 	// example illustrates the change but does not identify it.
 	var inputs []*graph.Value
 	if subjectKey == "" {
-		subjectKey = bindingKey(data, f, g.Declaration.Path)
+		subjectKey = bindingKey(data, f, g.Declaration.Path, nil)
 		inputs = subjectInputs(data)
 		switch v := data.(type) {
 		case *graph.Check:
@@ -445,6 +445,11 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 		g.pending.keys = append(g.pending.keys, key)
 	} else {
 		key.apply(g.ID, &f)
+		if _, op := data.(*graph.Operation); op && len(r.baseMoves) != 0 {
+			// Compare in current coordinates. Keep the original ID for resolved output.
+			key.subject = bindingKey(data, f, g.Declaration.Path, r.baseMoves)
+			f.key, f.occurrence = key.ids(g.ID, f.Rule.ID)
+		}
 	}
 	g.Findings = append(g.Findings, f)
 	return ""
@@ -455,11 +460,15 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 type findingKey struct{ subject, inputs string }
 
 func (k findingKey) apply(owner string, f *Finding) {
-	f.key = digest(f.Rule.ID, owner, k.subject)
-	f.ID = f.key
+	f.key, f.ID = k.ids(owner, f.Rule.ID)
+}
+
+func (k findingKey) ids(owner, rule string) (string, string) {
+	key := digest(rule, owner, k.subject)
 	if k.inputs != "" {
-		f.ID = digest(f.key, k.inputs)
+		return key, digest(key, k.inputs)
 	}
+	return key, key
 }
 
 func canonicalBinding(s string) string {
@@ -468,7 +477,7 @@ func canonicalBinding(s string) string {
 
 // bindingKey identifies a claim's subject within its owner, without line
 // numbers. The path is the owner's own file.
-func bindingKey(data any, f Finding, path string) string {
+func bindingKey(data any, f Finding, path string, moves fileMoves) string {
 	switch v := data.(type) {
 	case *graph.Check:
 		variant := v.Variant
@@ -492,6 +501,17 @@ func bindingKey(data any, f Finding, path string) string {
 		target := v.StableTarget
 		if target == "" {
 			target = v.Target
+		} else if len(moves) != 0 && v.Summary != nil && v.Summary.Path != path {
+			// Use the declared file boundary. Paths themselves may contain '#'.
+			from := v.Summary.Path
+			if rest, ok := strings.CutPrefix(target, from+"#"); ok {
+				to := moves.at(from).to
+				if to == "" {
+					// A different file displaced this one at its original path.
+					return digest("displaced", canonicalBinding(v.Name), target)
+				}
+				target = to + "#" + rest
+			}
 		}
 		return digest("op", canonicalBinding(v.Name), relocate(target, path))
 	case *graph.Value:
