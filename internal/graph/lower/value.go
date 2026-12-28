@@ -871,6 +871,7 @@ func (e evaluation) index(n syntax.Node) *graph.Value {
 		w.discover(at, v)
 	} else {
 		w.someOf[v] = w.selectedMembers(n, object, keys)
+		w.shareView(n, object, v)
 	}
 	return v
 }

@@ -54,7 +54,7 @@ var shapes = parseShapes(map[Kind][2]string{
 	Argument:      {"value! pattern:pattern test", "label=text spread=list|map"},
 	Lambda:        {"name:name parameters*:parameter result body!", "value=last|explicit others=copy own_self parameters_only" + modifiers},
 	Member:        {"object name!", "static optional closed"},
-	Index:         {"object! keys*!", "optional closed"},
+	Index:         {"object! keys*!", "optional closed view=range|list"},
 	Name:          {"", "text=text space=value|type|macro|keyword"},
 	Literal:       {"", "form=text|bytes|number|bool|null|pattern value=text number=integer|real|character|imaginary type=text complete"},
 	Template:      {"parts* tag", ""},
