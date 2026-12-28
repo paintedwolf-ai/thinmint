@@ -118,6 +118,12 @@ it("guarded", () => { const rows = JSON.parse(read()) as {id: string}[]; expect(
 	if !flagged["empty_unguarded"] {
 		t.Errorf("expected T621 on empty_unguarded, got flagged=%v", flagged)
 	}
+	if flagged["external"] {
+		t.Errorf("unexpected T621 on external dynamic read() case (flagged=%v)", flagged)
+	}
+	if report.Run.Unknowns.Open["T621: route.visits"] == 0 && report.Run.Unknowns.Open["T621: checks_nothing_on"] == 0 {
+		t.Errorf("expected open T621 obligation for external dynamic read(), got open=%v", report.Run.Unknowns.Open)
+	}
 	for _, clear := range []string{"fixed", "empty_guarded", "guarded"} {
 		if flagged[clear] {
 			t.Errorf("unexpected T621 on control %q (flagged=%v)", clear, flagged)

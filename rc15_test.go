@@ -13,6 +13,7 @@ type rc15ScanResult struct {
 	discovered map[string]bool
 	unresolved map[string]bool
 	witnesses  map[string]*engine.Witness
+	open       map[string]int
 }
 
 const rc15RuleYAML = `schema: thinmint.rules/v1
@@ -77,6 +78,7 @@ func scanRC15Files(t *testing.T, files map[string]string) rc15ScanResult {
 		discovered: map[string]bool{},
 		unresolved: map[string]bool{},
 		witnesses:  map[string]*engine.Witness{},
+		open:       rep.Run.Unknowns.Open,
 	}
 	for _, d := range rep.Diagnostics {
 		res.discovered[d.Test] = true
@@ -444,9 +446,52 @@ fn control_integration_test_helper() {
 	if len(res.discovered) != len(wantRust) {
 		t.Fatalf("expected %d Rust tests, got %d (%v)", len(wantRust), len(res.discovered), res.discovered)
 	}
-	for _, noClaim := range []string{"control_prod_len_checked", "control_fixed_nonempty_generator", "control_prod_any_quantifier"} {
+	for _, noClaim := range []string{
+		"control_prod_len_checked",
+		"control_fixed_nonempty_generator",
+		"control_prod_any_quantifier",
+		"control_cfg_test_top_level_impl",
+		"control_cfg_test_impl_iter_all",
+		"control_vec_macro_input_abstains",
+		"control_unresolved_zip_method_abstains",
+		"control_integration_test_helper",
+	} {
 		if res.witnesses[noClaim] != nil {
 			t.Errorf("Rust control %q unexpectedly produced EmptyIteration witness: %+v", noClaim, res.witnesses[noClaim])
+		}
+	}
+	if res.unresolved["control_fixed_nonempty_generator"] {
+		t.Error("control_fixed_nonempty_generator should be cleanly rejected, not unresolved")
+	}
+	for _, openCtrl := range []string{
+		"control_cfg_test_top_level_impl",
+		"control_cfg_test_impl_iter_all",
+		"control_vec_macro_input_abstains",
+		"control_unresolved_zip_method_abstains",
+		"control_integration_test_helper",
+	} {
+		if !res.unresolved[openCtrl] {
+			t.Errorf("Rust control %q expected unresolved/open classification rather than silent drop", openCtrl)
+		}
+	}
+	// Do not lock in absent Rust replay support: each prod_* case must either
+	// emit a valid empty-collection witness or carry an open EmptyIteration
+	// obligation (unresolved test or open accepts_empty_collection gap).
+	hasOpenReplay := res.open["EmptyIteration: accepts_empty_collection"] > 0
+	for _, pos := range []string{
+		"prod_loop_vacuous",
+		"prod_all_quantifier_vacuous",
+		"prod_under_tests_path_still_production",
+		"prod_cfg_comment_comma_still_production",
+		"prod_cfg_quoted_comma_still_production",
+		"prod_cfg_nested_any_still_production",
+	} {
+		if w := res.witnesses[pos]; w != nil {
+			if w.Type != "collection" || w.Value != "[]" {
+				t.Errorf("Rust prod %q produced unexpected witness %+v", pos, w)
+			}
+		} else if !res.unresolved[pos] && !hasOpenReplay {
+			t.Errorf("Rust prod %q produced neither EmptyIteration witness nor open obligation (open=%v)", pos, res.open)
 		}
 	}
 }
@@ -561,8 +606,27 @@ test("control_shadowed_array_foreach", () => {
 	if len(jsRes.discovered) != len(wantTS) {
 		t.Fatalf("expected %d TypeScript tests, got %d (%v)", len(wantTS), len(jsRes.discovered), jsRes.discovered)
 	}
+	// Positive witness on supported for-of vacuous iteration.
+	if w := jsRes.witnesses["forof_vacuous"]; w == nil || w.Type != "collection" || w.Value != "[]" || jsRes.unresolved["forof_vacuous"] {
+		t.Errorf("forof_vacuous: expected resolved empty-collection witness, got witness=%+v unresolved=%v", w, jsRes.unresolved["forof_vacuous"])
+	}
+	// Callback/quantifier positives must either emit a valid empty-collection
+	// witness or stay explicitly unresolved (unsupported), never silently clear.
+	for _, pos := range []string{"foreach_vacuous", "every_vacuous"} {
+		if w := jsRes.witnesses[pos]; w != nil {
+			if w.Type != "collection" || w.Value != "[]" {
+				t.Errorf("TS %q produced unexpected witness %+v", pos, w)
+			}
+		} else if !jsRes.unresolved[pos] {
+			t.Errorf("TS %q produced neither witness nor unresolved classification", pos)
+		}
+	}
+	// Cleanly rejected control vs unresolved unsupported controls.
+	if jsRes.witnesses["control_forof_len_checked"] != nil || jsRes.unresolved["control_forof_len_checked"] {
+		t.Errorf("control_forof_len_checked: expected cleanly rejected, got witness=%+v unresolved=%v",
+			jsRes.witnesses["control_forof_len_checked"], jsRes.unresolved["control_forof_len_checked"])
+	}
 	for _, noClaim := range []string{
-		"control_forof_len_checked",
 		"control_foreach_len_checked",
 		"control_some_quantifier",
 		"control_user_defined_foreach",
@@ -572,6 +636,9 @@ test("control_shadowed_array_foreach", () => {
 	} {
 		if jsRes.witnesses[noClaim] != nil {
 			t.Errorf("TS control %q unexpectedly produced EmptyIteration witness: %+v", noClaim, jsRes.witnesses[noClaim])
+		}
+		if !jsRes.unresolved[noClaim] {
+			t.Errorf("TS control %q expected unresolved classification for unsupported callback/quantifier", noClaim)
 		}
 	}
 }
