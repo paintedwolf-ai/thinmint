@@ -20,6 +20,9 @@ type arena struct {
 	edges            int
 	sliceLimit       bool
 	fileTests        []*graph.Test
+	opTests          map[*graph.Operation][]*graph.Test
+	opTestsFirst     *graph.Test
+	opTestsLen       int
 	flowClosure
 	reach      graph.ReachBatch
 	nodes      map[any]*node
