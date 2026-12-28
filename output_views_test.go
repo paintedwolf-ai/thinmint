@@ -349,11 +349,13 @@ func TestChangedGateQualifiesUnresolvedPass(t *testing.T) {
 	bin := buildThinmintBinary(t)
 	for _, tc := range []struct {
 		before, extra string
-		open          int
+		open, total   int
 	}{
-		{"", "", 0},
-		{"", "helper()", 1},
-		{"helper()", "other()", 1},
+		{"", "", 0, 1},
+		{"", "helper()", 1, 1},
+		{"", "helper()", 1, 2},
+		{"", "helper()", 2, 2},
+		{"helper()", "other()", 1, 1},
 	} {
 		body := func(extra string) string {
 			if extra == "" {
@@ -366,7 +368,15 @@ func TestChangedGateQualifiesUnresolvedPass(t *testing.T) {
 			files["test_new.py"] = body(tc.before)
 		}
 		repo, rules := gateRepository(t, files)
-		writeGateFiles(t, repo, map[string]string{"test_new.py": body(tc.extra)})
+		source := body(tc.extra)
+		if tc.total == 2 {
+			source += "\ndef test_more():\n"
+			if tc.open == 2 {
+				source += "    other()\n"
+			}
+			source += "    assert add(2, 3) == 5\n"
+		}
+		writeGateFiles(t, repo, map[string]string{"test_new.py": source})
 		runGit(t, repo, "add", "test_new.py")
 		scan := func(format string) string {
 			t.Helper()
@@ -377,7 +387,7 @@ func TestChangedGateQualifiesUnresolvedPass(t *testing.T) {
 			return out
 		}
 		r := decodeGateReport(t, scan("json"))
-		if r.Run.Tests != 1 || r.Run.Unresolved != tc.open || len(r.NewlyUnresolved) != 0 || len(r.Groups) != 0 || r.Run.Incomplete(true) {
+		if r.Run.Tests != tc.total || r.Run.Unresolved != tc.open || len(r.NewlyUnresolved) != 0 || len(r.Groups) != 0 || r.Run.Incomplete(true) {
 			t.Fatalf("before=%q extra=%q: %+v, transitions %v", tc.before, tc.extra, r.Run, r.NewlyUnresolved)
 		}
 		_, inv := readGateSARIF(t, scan("sarif"))
@@ -386,7 +396,11 @@ func TestChangedGateQualifiesUnresolvedPass(t *testing.T) {
 		}
 		for _, format := range []string{"text", "markdown"} {
 			out := scan(format)
-			if strings.Count(out, unresolvedGateNote) != tc.open {
+			want := 0
+			if tc.open > 0 {
+				want = 1
+			}
+			if strings.Count(out, fmt.Sprintf("%d of %d", tc.open, tc.total)) != want {
 				t.Fatalf("%s unresolved=%d: %s", format, tc.open, out)
 			}
 		}

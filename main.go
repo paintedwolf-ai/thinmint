@@ -453,7 +453,7 @@ func runTo(args []string, stdout io.Writer) error {
 		return fmt.Errorf("analysis incomplete")
 	}
 	if *gate && *format == "text" && r.Run.Unresolved > 0 {
-		_, err = fmt.Fprintln(stdout, unresolvedGateNote)
+		_, err = fmt.Fprintln(stdout, unresolvedGateNote(r.Run))
 	}
 	return err
 }
