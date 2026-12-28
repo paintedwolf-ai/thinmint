@@ -35,12 +35,28 @@ type focus struct {
 	inner  bool // it holds another focus, which narrows it
 }
 
+func mergeAssumed(a, b []resolve.Assumption) []resolve.Assumption {
+	if len(a) == 0 {
+		return slices.Clone(b)
+	}
+	if len(b) == 0 {
+		return slices.Clone(a)
+	}
+	out := slices.Clone(a)
+	for _, x := range b {
+		if !slices.Contains(out, x) {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
 func (m mark) and(o mark) mark {
 	m.never = m.never || o.never
 	m.unsure = m.unsure || o.unsure
 	m.settles = m.settles || o.settles
 	m.maySettle = m.maySettle || o.maySettle
-	m.assumed = slices.Concat(m.assumed, o.assumed)
+	m.assumed = mergeAssumed(m.assumed, o.assumed)
 	m.when = slices.Concat(m.when, o.when)
 	m.expects = slices.Concat(m.expects, o.expects)
 	if len(o.focus) > 0 {
@@ -64,7 +80,7 @@ func addLenient(prev, next *mark) *mark {
 	if prev == nil {
 		return next
 	}
-	assumed := slices.Concat(prev.assumed, next.assumed)
+	assumed := mergeAssumed(prev.assumed, next.assumed)
 	if prev.never && next.never {
 		return &mark{never: true, assumed: assumed}
 	}
