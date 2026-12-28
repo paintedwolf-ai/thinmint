@@ -1,6 +1,11 @@
 package conformance_test
 
-import "testing"
+import (
+	"slices"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+)
 
 func TestSavedNamespaceSelection(t *testing.T) {
 	for _, tc := range []struct {
@@ -249,6 +254,150 @@ test('load',()=>{
 				}
 				if n != 2 {
 					t.Fatalf("target calls %d, want 2", n)
+				}
+			})
+		}
+	}
+}
+
+func TestOpaqueEscapeSpyInteractionUncertainty(t *testing.T) {
+	const extSrc = "export function mutate(x) { return extCall(x); }\n"
+	const ratesSrc = "export function load(){return 1}\nexport function price(){return 2}\nexport function save(){return 3}\n"
+	checkHasUnknownDep := func(c *graph.Check) bool {
+		if c == nil || len(c.Operands) == 0 || c.Operands[0] == nil {
+			return false
+		}
+		return slices.ContainsFunc(c.Operands[0].Deps, func(d *graph.Value) bool { return d != nil && d.Unknown })
+	}
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct {
+			name            string
+			body            string
+			target          string
+			preRetained     bool
+			wantDepUnknown  bool
+			wantTestUnknown bool
+		}{
+			{
+				name: "direct_definite_spyOn_opaque_escape",
+				body: `const b = jest.spyOn(rates, 'price').mockReturnValue(5)
+ b()
+ mutate(b)
+ b()
+ expect(b).toHaveBeenCalledTimes(1)`,
+				target:          "b",
+				preRetained:     false,
+				wantDepUnknown:  true,
+				wantTestUnknown: true,
+			},
+			{
+				name: "direct_definite_spyOn_explicit_clear",
+				body: `const b = jest.spyOn(rates, 'price').mockReturnValue(5)
+ b()
+ b.mockClear()
+ b()
+ expect(b).toHaveBeenCalledTimes(1)`,
+				target:          "b",
+				preRetained:     false,
+				wantDepUnknown:  true,
+				wantTestUnknown: false,
+			},
+			{
+				name: "direct_definite_spyOn_unrelated_escape",
+				body: `const b = jest.spyOn(rates, 'price').mockReturnValue(5)
+ const other = jest.spyOn(rates, 'save').mockReturnValue(9)
+ b()
+ mutate(other)
+ b()
+ expect(b).toHaveBeenCalledTimes(1)`,
+				target:          "b",
+				preRetained:     true,
+				wantDepUnknown:  true, // impure mutate() may invoke module spy, while pre-escape b() stays retained
+				wantTestUnknown: false,
+			},
+			{
+				name: "joined_saved_key_price_checked",
+				body: `jest.spyOn(rates, 'load').mockReturnValue(1)
+ const p = jest.spyOn(rates, 'price').mockReturnValue(2)
+ jest.spyOn(rates, 'save').mockReturnValue(3)
+ let k = 'load'
+ if (flag) k = 'price'
+ const saved = rates[k]
+ p()
+ mutate(saved)
+ p()
+ expect(p).toHaveBeenCalledTimes(1)`,
+				target:          "p",
+				preRetained:     false,
+				wantDepUnknown:  true,
+				wantTestUnknown: true,
+			},
+			{
+				name: "joined_saved_key_unrelated_sibling_preserved",
+				body: `jest.spyOn(rates, 'load').mockReturnValue(1)
+ jest.spyOn(rates, 'price').mockReturnValue(2)
+ const s = jest.spyOn(rates, 'save').mockReturnValue(3)
+ let k = 'load'
+ if (flag) k = 'price'
+ const saved = rates[k]
+ s()
+ mutate(saved)
+ s()
+ expect(s).toHaveBeenCalledTimes(1)`,
+				target:          "s",
+				preRetained:     true,
+				wantDepUnknown:  true, // impure mutate() may invoke module spy, while pre-escape s() stays retained
+				wantTestUnknown: false,
+			},
+			{
+				name: "cyclic_container_escape_terminates",
+				body: `const b = jest.spyOn(rates, 'price').mockReturnValue(5)
+ const box = { spy: b, self: null }
+ box.self = box
+ b()
+ mutate(box)
+ b()
+ expect(b).toHaveBeenCalledTimes(1)`,
+				target:          "b",
+				preRetained:     false,
+				wantDepUnknown:  true,
+				wantTestUnknown: true,
+			},
+		} {
+			t.Run(ext+"/"+tc.name, func(t *testing.T) {
+				g := lowered(t, map[string]string{
+					"ext." + ext:   extSrc,
+					"rates." + ext: ratesSrc,
+					"spy.test." + ext: `import {test,expect,jest} from '@jest/globals'
+import * as rates from './rates'
+import {mutate} from './ext'
+import {flag} from 'settings'
+test('escape',()=>{
+ ` + tc.body + `
+})
+`,
+				})
+				if g.Failed() || len(g.Checks) != 1 {
+					t.Fatalf("missing interaction check: failed=%t checks=%d", g.Failed(), len(g.Checks))
+				}
+				n := 0
+				for _, op := range g.Operations {
+					if op.Name == tc.target {
+						n++
+						wantRecorded := n == 2 || tc.preRetained
+						if got := checkedResult(g, op); got != wantRecorded {
+							t.Errorf("call %d (%s): checkedResult=%t, want %t", n, tc.target, got, wantRecorded)
+						}
+					}
+				}
+				if n != 2 {
+					t.Fatalf("target %s calls=%d, want 2", tc.target, n)
+				}
+				if gotUncertain := checkHasUnknownDep(g.Checks[0]); gotUncertain != tc.wantDepUnknown {
+					t.Errorf("interaction check uncertain=%t, want %t (deps=%+v)", gotUncertain, tc.wantDepUnknown, g.Checks[0].Operands[0].Deps)
+				}
+				if gotTestUnknown := len(g.Unknowns) > 0; gotTestUnknown != tc.wantTestUnknown {
+					t.Errorf("test has unknowns=%t (unknowns=%+v), want %t", gotTestUnknown, g.Unknowns, tc.wantTestUnknown)
 				}
 			})
 		}
