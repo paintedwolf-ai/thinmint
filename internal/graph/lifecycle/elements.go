@@ -69,11 +69,16 @@ func (e *reader) entryIdentity(at syntax.Node) resolve.Identity {
 
 // Passing a row or part of one can change a table just as passing it whole can.
 func (e *reader) mayChange(c resolve.Constant) bool {
-	return slices.ContainsFunc(c.Shared, e.mayWrite) || slices.ContainsFunc(c.Keys, e.mayChange) || slices.ContainsFunc(c.Items, e.mayChange)
+	for _, use := range c.Shared {
+		if e.mayWrite(use, c) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(c.Keys, e.mayChange) || slices.ContainsFunc(c.Items, e.mayChange)
 }
 
-// Only an argument used as a known source of rows or their names is a reader.
-func (e *reader) mayWrite(use syntax.Node) bool {
+// A row may also read a sequence of labels. A callback at that place can run.
+func (e *reader) mayWrite(use syntax.Node, c resolve.Constant) bool {
 	if use.Kind() != syntax.Argument || use.Attr(syntax.AttrSpread) != "" {
 		return true
 	}
@@ -93,7 +98,13 @@ func (e *reader) mayWrite(use syntax.Node) bool {
 		return true
 	}
 	rows := r.row.Rows
-	for _, places := range [][]frameworks.Source{rows.At, rows.Names} {
+	inputs := [][]frameworks.Source{rows.At, rows.Names, nil}
+	if len(rows.Labels) > 0 && c.Items != nil {
+		if form := c.At.Attr(syntax.AttrForm); form == "list" || form == "tuple" {
+			inputs[2] = rows.Labels
+		}
+	}
+	for _, places := range inputs {
 		n, unknown := e.first(call, r.row.Takes, places)
 		if !unknown && n.Valid() && n == use.One(syntax.PartValue) {
 			for _, role := range roles {

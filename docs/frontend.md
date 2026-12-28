@@ -1837,6 +1837,14 @@ same implicit position identify the same literal row. A loop that binds
 the index includes its position in that identity. Map keys remain part
 of the row even when the loop discards the key.
 
+For a saved table, the resolver follows writes and escapes across files,
+including uses of individual rows. A call or function in a constant list
+can occupy a known slot without its value being known. A call that receives
+the table must be known to read it as rows or parameter names. A row can
+also specify `labels`, the argument that reads a list or tuple of display
+labels, as with pytest's `ids`. This does not establish what a callback does
+or make a display label part of row identity.
+
 The limit is 256 rows per declaration, including combinations of sources.
 If a table exceeds the limit or a source cannot be read, thinmint counts
 the declaration once and records that its rows are unknown. A table becoming

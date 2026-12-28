@@ -411,7 +411,7 @@ func (h holding) givesLast(fn syntax.Node) bool {
 // a value of unknown shape, or a tuple containing one.
 func changes(c Constant) bool {
 	if c.Items == nil {
-		return opaqueEntry(c.At)
+		return c.opaque
 	}
 	return c.At.Attr(syntax.AttrForm) != "tuple" || slices.ContainsFunc(c.Items, changes)
 }
@@ -533,7 +533,7 @@ func selected(cs []Constant, key syntax.LiteralValue) []Constant {
 func each(cs []Constant, find func(Constant) int) []Constant {
 	var out []Constant
 	for _, c := range cs {
-		if opaqueEntry(c.At) {
+		if c.opaque {
 			// A projection of an opaque value may still share its storage.
 			out = append(out, c)
 		} else if i := find(c); i < 0 {

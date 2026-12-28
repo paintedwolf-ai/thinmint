@@ -193,9 +193,12 @@ func TestTableArguments(t *testing.T) {
 	const test = "@pytest.mark.parametrize(names, rows, ids=['a','b'])\ndef test_first(x): pass\n"
 	for next, count := range map[string]int{
 		"@pytest.mark.parametrize(names,rows, ids=['c','d'])\ndef test_other(x): pass": 2,
-		"@pytest.mark.parametrize('y',[1], ids=names)\ndef test_other(y): pass":        0,
-		"@pytest.mark.parametrize('y',[3,4], ids=rows)\ndef test_other(y): pass":       0,
-		"@pytest.mark.parametrize('y',rows,ids=rows)\ndef test_other(y): pass":         0,
+		"@pytest.mark.parametrize('y',[1], ids=names)\ndef test_other(y): pass":        2,
+		"@pytest.mark.parametrize('y',[3,4], ids=rows)\ndef test_other(y): pass":       2,
+		"@pytest.mark.parametrize('y',rows,ids=rows)\ndef test_other(y): pass":         2,
+		"@pytest.mark.parametrize('x',rows,indirect=names)\ndef test_other(x): pass":   0,
+		"@pytest.fixture(params=rows,ids=rows)\ndef resource(request): pass":           2,
+		"@pytest.mark.parametrize('x',rows,False,rows)\ndef test_other(x): pass":       2,
 		"names.append('z')": 0,
 		"rows.append(3)":    0,
 	} {
