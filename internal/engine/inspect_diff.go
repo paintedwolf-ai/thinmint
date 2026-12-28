@@ -66,7 +66,7 @@ func InspectFactsDiff(o Options, leftTarget, rightTarget, entityFilter, factFilt
 		if err != nil {
 			return nil, err
 		}
-		side := FactSide{Target: report.Path + "::" + report.Test, Truncated: report.Truncated, Warnings: report.Warnings}
+		side := FactSide{Target: target, Truncated: report.Truncated, Warnings: report.Warnings}
 		if i == 0 {
 			d.Left = side
 		} else {

@@ -121,3 +121,21 @@ rules:
 		t.Fatalf("uncertain: pos=%v neg=%v, want false/false (abstain under both polarities)", pos, neg)
 	}
 }
+
+func TestUnnamedInspectionLabels(t *testing.T) {
+	first, second := &graph.Test{}, &graph.Test{}
+	tests := []*graph.Test{first, second}
+	for label, want := range map[string]*graph.Test{"anonymous": first, "anonymous #2": second} {
+		if got, err := findTestByName(tests, label); err != nil || got != want {
+			t.Fatalf("%q: got %p, want %p, error %v", label, got, want, err)
+		}
+	}
+	// Distinct containers restart numbering in the scanner.
+	second.Container = []string{"other"}
+	if got, err := findTestByName(tests, "anonymous"); err == nil || got != nil {
+		t.Fatal("selected one of two indistinguishable labels")
+	}
+	if got, err := findTestByName(tests, "anonymous #2"); err != nil || got != nil {
+		t.Fatal("invented a cross-container ordinal")
+	}
+}

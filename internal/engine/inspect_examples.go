@@ -160,7 +160,11 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					continue
 				}
 				tPath = query.NormalizeExamplePath(tPath)
-				match := findTestByName(current.byFile[tPath], tName)
+				match, err := findTestByName(current.byFile[tPath], tName)
+				if err != nil {
+					fail("ambiguous_target", fmt.Sprintf("%s: %v", tPath, err))
+					continue
+				}
 				if match == nil {
 					fail("missing_target", fmt.Sprintf("test %q not found in %s", tName, tPath))
 					continue

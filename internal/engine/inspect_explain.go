@@ -167,7 +167,7 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 	rep := &WhyNotReport{
 		RuleID:  ruleID,
 		Path:    filePath,
-		Test:    match.Name,
+		Test:    testName,
 		Skipped: match.Skipped,
 	}
 	a := newArena()

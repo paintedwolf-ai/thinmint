@@ -598,12 +598,12 @@ def test_eq_with_extra_setup():
 def test_reordered_a():
     x = compute()
     assert isinstance(x, list)
-    assert len(x) == 1
+    assert x == [1]
 
 def test_reordered_b():
     x = compute()
-    assert len(x) == 1
     assert x == [1]
+    assert isinstance(x, list)
 
 def test_unrelated_alpha():
     cfg = load_cfg()
@@ -622,14 +622,19 @@ def test_unrelated_beta():
 		d := comparedFacts(t, base+"size", base+other, "", "establishes")
 		cardinality := observed(d, "establishes", "cardinality", query.True)
 		equality := observed(d, "establishes", "equality", query.True)
-		if len(cardinality.Left) == 0 || len(cardinality.Right) != 0 || len(equality.Left) != 0 || len(equality.Right) == 0 {
-			t.Fatalf("%s: unexpected constraint evidence: %+v", other, d.Rows)
+		// Comparing len(x) to 1 checks cardinality on x and equality on len(x).
+		if len(cardinality.Left) != 1 || len(cardinality.Right) != 0 || len(equality.Left) != 1 || len(equality.Right) != 1 ||
+			cardinality.Left[0].Subject == equality.Left[0].Subject {
+			t.Fatalf("%s: cardinality=%+v equality=%+v", other, cardinality, equality)
 		}
 	}
 	reordered := comparedFacts(t, base+"reordered_a", base+"reordered_b", "Check", "check_kind")
-	size := observed(reordered, "check_kind", "cardinality", query.True)
-	if len(size.Left) != 1 || size.Left[0].Subject != "Check#1" || len(size.Right) != 1 || size.Right[0].Subject != "Check#0" {
-		t.Fatalf("lost local check positions: %+v", reordered.Rows)
+	for i, choice := range []string{"type", "equality"} {
+		row := observed(reordered, "check_kind", choice, query.True)
+		if len(row.Left) != 1 || row.Left[0].Subject != fmt.Sprintf("Check#%d", i) ||
+			len(row.Right) != 1 || row.Right[0].Subject != fmt.Sprintf("Check#%d", 1-i) {
+			t.Fatalf("lost local check positions: %+v", row)
+		}
 	}
 	// Shared setup gives no evidence about the two unrelated assertions.
 	shared := comparedFacts(t, base+"unrelated_alpha", base+"unrelated_beta", "Check", "check_operator")
@@ -666,6 +671,81 @@ def test_unrelated_beta():
 		if !strings.Contains(out.String(), refs[0].Subject+"("+refs[0].Arguments[0]+")") {
 			t.Fatalf("missing local relation %v", refs)
 		}
+	}
+}
+
+func TestFactsTargetLabels(t *testing.T) {
+	const path = "labels.test.js"
+	const first, second, literal, disputed = path + "::case", path + "::case #2", path + "::exact #2", path + "::shared #2"
+	files := map[string]string{path: `function compute() { return 3 }
+test("case", () => { expect(compute()).toBe(3) })
+test("case", () => { expect(compute()).toStrictEqual(3) })
+test("exact #2", () => { expect(compute()).toBe(3) })
+test("shared", () => { expect(compute()).toBe(3) })
+test("shared", () => { expect(compute()).toStrictEqual(3) })
+test("shared #2", () => { expect(compute()).toBe(3) })
+`}
+	initFactTestRepo(t, files)
+	plan, err := query.Compile([]query.Source{{Name: "identity.yaml", Data: []byte(`schema: thinmint.rules/v1
+rules:
+- id: Probe
+  title: Check identity
+  scope: test
+  severity: low
+  claim: admits
+  select:
+    from: test.checks
+    as: c
+    where:
+      fact: [check_operator, c, identity]
+  witness: source_span
+  risk: Probe
+  advice: Probe
+`)}}, engine.Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := engine.Options{}
+	d := comparedFacts(t, first, second, "Check", "check_operator")
+	row := observed(d, "check_operator", "identity", query.True)
+	if len(row.Left) != 1 || len(row.Right) != 0 {
+		t.Fatalf("wrong checks: %+v", d)
+	}
+	for _, tc := range []struct {
+		target string
+		truth  query.Truth
+	}{{first, query.True}, {second, query.False}, {literal, query.True}} {
+		_, label, _ := strings.Cut(tc.target, "::")
+		rep, err := engine.InspectFacts(o, tc.target, "Check", "check_operator")
+		if err != nil || rep.Test != label {
+			t.Fatalf("%s: %+v %v", label, rep, err)
+		}
+		if got, _ := findEntityFact(rep, "Check", "check_operator", "identity"); got != tc.truth {
+			t.Errorf("%s: got %s", label, got)
+		}
+		why, err := engine.ExplainRule(plan, o, "Probe", tc.target)
+		if err != nil || why.Test != label || len(why.Bindings) != 1 || why.Bindings[0].Truth != tc.truth {
+			t.Fatalf("%s: %+v %v", label, why, err)
+		}
+	}
+	if _, err := engine.InspectFactsDiff(o, first, disputed, "", ""); err == nil {
+		t.Fatal("compared arbitrary duplicate")
+	}
+	if _, err := engine.InspectFacts(o, disputed, "", ""); err == nil {
+		t.Fatal("inspected arbitrary duplicate")
+	}
+	if _, err := engine.ExplainRule(plan, o, "Probe", disputed); err == nil {
+		t.Fatal("explained arbitrary duplicate")
+	}
+	plan.Rules[0].Examples = []query.Example{
+		{Name: "first", Surface: "js", Target: first, Files: files, Expect: "match"},
+		{Name: "second", Surface: "js", Target: second, Files: files, Expect: "clear"},
+		{Name: "ambiguous", Surface: "js", Target: disputed, Files: files, Expect: "match"},
+		{Name: "missing", Surface: "js", Target: path + "::absent", Files: files, Expect: "match"},
+	}
+	rep, err := engine.TestRuleExamples(plan, o)
+	if err != nil || rep.Passed != 2 || len(rep.Failures) != 2 || rep.Failures[0].Got != "ambiguous_target" || rep.Failures[1].Got != "missing_target" {
+		t.Fatalf("selection: %+v %v", rep, err)
 	}
 }
 
