@@ -182,12 +182,28 @@ func (c *call) takeReceiver(fn syntax.Node) *graph.Value {
 	return receiver.value
 }
 
-// pass binds the parameters of the function that was entered. It returns false
-// only when a strict Python call is definitely invalid or ambiguous under
-// Python's call-binding rules.
+// pass binds parameters, remembering unresolved ones for calls with possible
+// spread writes. Strict calls fail only for a definite argument mismatch.
 func (c call) pass(fn *closure) bool {
 	receiver, parameters := c.passSelf(fn)
 	given := passedArgs(c.arguments)
+	var changes []changing
+	if fn.node != c.at && slices.ContainsFunc(given, func(a passed) bool { return a.spread }) {
+		changes = c.summary(fn.node).changes
+	}
+	var unbound map[syntax.Node]*graph.Value
+	bindUnknown := func(p syntax.Node) {
+		var v *graph.Value
+		if len(changes) != 0 {
+			if unbound == nil {
+				unbound = make(map[syntax.Node]*graph.Value)
+			}
+			v = c.made(p, "id")
+			v.Unknown = true
+			unbound[p] = v
+		}
+		c.bind(p, v)
+	}
 	if c.rules.CallStrictArguments && fn.node != c.at {
 		plan, ok := planStrictArguments(receiver, parameters, given)
 		if !ok {
@@ -206,28 +222,86 @@ func (c call) pass(fn *closure) bool {
 				}
 				c.bind(p, v)
 			default:
-				c.bind(p, nil)
+				bindUnknown(p)
 			}
 		}
-		return true
+	} else {
+		sel := newArgSelector(given)
+		for _, p := range parameters {
+			if p.Attr(syntax.AttrVariadic) != "" {
+				c.bind(p, c.collected(p, c.arguments, sel.takeVariadic(p)))
+			} else if ai := sel.takeSingle(p); ai >= 0 {
+				c.bind(p, c.arguments[ai].value)
+			} else if p.One(syntax.PartDefault).Valid() && !spreadMaySupply(p.Attr(syntax.AttrBy), given) {
+				v, made := fn.defaults[p]
+				if !made {
+					v = c.value(p.One(syntax.PartDefault))
+				}
+				c.bind(p, v)
+			} else {
+				bindUnknown(p)
+			}
+		}
 	}
-	sel := newArgSelector(given)
-	for _, p := range parameters {
-		if p.Attr(syntax.AttrVariadic) != "" {
-			c.bind(p, c.collected(p, c.arguments, sel.takeVariadic(p)))
-		} else if ai := sel.takeSingle(p); ai >= 0 {
-			c.bind(p, c.arguments[ai].value)
-		} else if p.One(syntax.PartDefault).Valid() && !spreadMaySupply(p.Attr(syntax.AttrBy), given) {
-			v, made := fn.defaults[p]
-			if !made {
-				v = c.value(p.One(syntax.PartDefault))
-			}
-			c.bind(p, v)
-		} else {
-			c.bind(p, nil)
-		}
+	if len(changes) != 0 {
+		spread{&c.state}.projectArguments(c, fn, changes, given, unbound)
 	}
 	return true
+}
+
+// An unbound parameter selects a possible occupant. A write through it
+// must reach the live storage even after a captured alias changes it.
+// Project effects without such a binding before any path can leave.
+func (w spread) projectArguments(c call, fn *closure, changes []changing, given []passed, unbound map[syntax.Node]*graph.Value) {
+	parameters := fn.node.All(syntax.PartParameters)
+	bound := fn.self != nil && c.takesSelf(c.rules, fn.node)
+	for _, of := range changes {
+		if of.of != anArgument {
+			continue
+		}
+		indices, sure := candidateIndices(parameters, of.param, given, bound)
+		if sure || len(indices) == 0 {
+			continue
+		}
+		by := w.made(c.at, "call")
+		var param *graph.Value
+		if !of.inside && of.param > 0 && of.param <= len(parameters) {
+			param = unbound[parameters[of.param-1]]
+		}
+		if param != nil {
+			w.someOf[param] = by
+		}
+		for _, i := range indices {
+			a := c.arguments[i]
+			switch {
+			case a.value == nil:
+				continue
+			case param != nil:
+				w.projectArgument(by, a)
+			case a.spread || of.inside:
+				w.mutation().loseInside(a.value, by)
+			default:
+				w.mutation().given(a.value, by)
+			}
+		}
+	}
+}
+
+func (w spread) projectArgument(source *graph.Value, a argument) {
+	if !a.spread {
+		w.keepProjection(source, a.value)
+		return
+	}
+	w.cost.Work += len(a.value.Args) + len(a.value.Deps) + len(w.byObject[a.value]) + len(w.storedBy[a.value])
+	if w.overBudget() {
+		return
+	}
+	for _, v := range w.heldBy(a.value) {
+		if v != nil && v.Kind == pairKind {
+			v = v.Args[len(v.Args)-1]
+		}
+		w.keepProjection(source, v)
+	}
 }
 
 type slotKind uint8
@@ -589,7 +663,14 @@ func spreadMaySupply(by string, given []passed) bool {
 // argumentCandidates returns the call-argument indices that may supply param
 // (1-based over fn's parameters) and whether the binding is a single definite
 // non-spread argument.
-func argumentCandidates(fn syntax.Node, param int, given []passed, boundMethod bool) (indices []int, sure bool) {
+func argumentCandidates(fn syntax.Node, param int, given []passed, boundMethod bool) ([]int, bool) {
+	if !fn.Valid() {
+		return candidateIndices(nil, 0, given, boundMethod)
+	}
+	return candidateIndices(fn.All(syntax.PartParameters), param, given, boundMethod)
+}
+
+func candidateIndices(parameters []syntax.Node, param int, given []passed, boundMethod bool) (indices []int, sure bool) {
 	allIndices := func() []int {
 		out := make([]int, len(given))
 		for i := range given {
@@ -597,10 +678,9 @@ func argumentCandidates(fn syntax.Node, param int, given []passed, boundMethod b
 		}
 		return out
 	}
-	if !fn.Valid() || param == 0 {
+	if param == 0 {
 		return allIndices(), false
 	}
-	parameters := fn.All(syntax.PartParameters)
 	if boundMethod {
 		if param <= 1 || param > len(parameters) {
 			return allIndices(), false

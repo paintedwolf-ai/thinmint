@@ -227,35 +227,6 @@ func (c call) enter(fn *closure) *graph.Value {
 				u.Unknown = true
 				return u
 			}
-			// Unbound spread arguments have no parameter slot linking writes
-			// to their owners. Project possible changes before paths can leave.
-			if fn.node != c.at && slices.ContainsFunc(c.arguments, func(a argument) bool { return a.spread }) {
-				if s := c.summary(fn.node); len(s.changes) > 0 {
-					by := c.made(c.at, "call")
-					given := passedArgs(c.arguments)
-					boundMethod := fn.self != nil && c.takesSelf(c.rules, fn.node)
-					for _, of := range s.changes {
-						if of.of != anArgument {
-							continue
-						}
-						indices, sure := argumentCandidates(fn.node, of.param, given, boundMethod)
-						if sure {
-							continue
-						}
-						for _, ai := range indices {
-							a := c.arguments[ai]
-							if a.value == nil {
-								continue
-							}
-							if a.spread || of.inside {
-								spread{&c.state}.mutation().loseInside(a.value, by)
-							} else {
-								spread{&c.state}.mutation().given(a.value, by)
-							}
-						}
-					}
-				}
-			}
 			return c.bodyOf(fn.node)
 		})
 	}
