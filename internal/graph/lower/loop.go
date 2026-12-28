@@ -4,7 +4,6 @@ import (
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
@@ -72,7 +71,6 @@ func (l *looping) each(over syntax.Node) flow {
 
 // place gives the targets of a loop the element, its key, or both.
 func (l *looping) place(t syntax.Node, guard *graph.Value) {
-	by := l.n.Attr(syntax.AttrBinds)
 	switch {
 	case t.Kind() == syntax.Binding:
 		for _, x := range t.All(syntax.PartTargets) {
@@ -81,7 +79,7 @@ func (l *looping) place(t syntax.Node, guard *graph.Value) {
 	case t.Kind() == syntax.Entry && t.One(syntax.PartKey).Valid():
 		l.bind(t.One(syntax.PartKey), l.key(guard))
 		l.bind(t.One(syntax.PartValue), l.facts.Element)
-	case by == string(language.Key) || by == "" && l.rules.LoopSingle == language.Key:
+	case l.n.IteratesKeys():
 		l.facts.Element = l.key(guard) // the body gets nothing else of the element
 		l.bind(t, l.facts.Element)
 	default:
