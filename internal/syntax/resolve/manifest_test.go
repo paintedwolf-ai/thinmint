@@ -104,6 +104,22 @@ func TestManifestInstallerTOMLContinuations(t *testing.T) {
 			toml: "[[project]]\nname = \"shop\"\n",
 			want: false,
 		},
+		"ancestor array-of-tables tool excludes tool.poetry": {
+			toml: "[[tool]]\n[tool.poetry]\nname = \"shop\"\n",
+			want: false,
+		},
+		"quoted single segment array tool excludes tool.poetry": {
+			toml: "[[\"tool\"]]\n[tool.poetry]\nname = \"shop\"\n",
+			want: false,
+		},
+		"quoted literal dotted array tool.poetry does not exclude tool.poetry": {
+			toml: "[[\"tool.poetry\"]]\n[tool.poetry]\nname = \"shop\"\n",
+			want: true,
+		},
+		"unrelated array-of-tables does not exclude tool.poetry": {
+			toml: "[[other]]\n[tool.poetry]\nname = \"shop\"\n",
+			want: true,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
