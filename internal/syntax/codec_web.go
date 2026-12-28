@@ -101,6 +101,20 @@ func jsName(l literal) ([]piece, bool) {
 
 var oldOctal = regexp.MustCompile(`^0[0-7]+$`)
 
+const bigintType = "bigint"
+
+// UnaryPlus reports whether the sign preserves a numeric literal or
+// necessarily raises an exception. Other conversions remain open.
+func (l LiteralValue) UnaryPlus() (preserves bool, failure string) {
+	if !l.Complete || l.Form != "number" {
+		return false, ""
+	}
+	if l.Type == bigintType {
+		return false, "globalThis.TypeError"
+	}
+	return l.Type == "", ""
+}
+
 // jsNumber gives the value that the program has. A number is a double, so
 // 9007199254740993 is 9007199254740992, and there is one kind of it. A bigint is
 // exact, and 1n is not 1.
@@ -115,7 +129,7 @@ func jsNumber(l literal) ([]piece, bool) {
 	i, ok := new(big.Int).SetString(s, 0)
 	switch {
 	case whole && ok:
-		return []piece{{text: i.String(), number: "integer", typ: "bigint"}}, true
+		return []piece{{text: i.String(), number: "integer", typ: bigintType}}, true
 	case whole:
 		return nil, false
 	case ok:
