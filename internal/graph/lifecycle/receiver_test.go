@@ -340,7 +340,7 @@ func TestAnAnnotationAndACallOfOneName(t *testing.T) {
 	}
 }
 
-// Unrelated calls need no identities when the only registrations are annotations.
+// Ordinary function bodies need no call identities for annotation-only registration.
 // A call can still contain a declaration, and a test can call a helper.
 func TestAnnotationOnlyCalls(t *testing.T) {
 	t.Parallel()
@@ -353,17 +353,12 @@ names:
 	annotations := lifecycleTables(t, marks)
 	both := lifecycleTables(t, marks, sharedName)
 	for _, surface := range []string{"js", "py"} {
-		queries := func(outside, inside int, calls bool) int {
-			var items, body []*syntax.Draft
-			for range outside {
-				items = append(items, st.Call(st.Name("work")))
-			}
-			for range inside {
-				body = append(body, st.Call(st.Name("helper")))
-			}
-			marked := with(st.Func("adds", body...), on(dotted("plugin.test")))
-			items = append(items, st.Call(st.Name("wrapper"), marked), st.Call(dotted("plugin.test"), text("called"), arrow(nil)))
-			tree := st.File(t, st.Surface(t, surface), "a", items...)
+		queries := func(ordinary, inside, top []*syntax.Draft, calls bool) int {
+			marked := with(st.Func("adds", inside...), on(dotted("plugin.test")))
+			tree := st.File(t, st.Surface(t, surface), "a", append(top,
+				st.Func("production", ordinary...),
+				st.Call(st.Name("wrapper"), marked),
+				st.Call(dotted("plugin.test"), text("called"), arrow(nil)))...)
 			p := &countingNames{double: &double{imports: map[string]string{"plugin": "plugin"}, trees: map[string]*syntax.Tree{"a": tree}}}
 			set, want := annotations, "adds runs"
 			if calls {
@@ -375,11 +370,21 @@ names:
 			}
 			return p.queries
 		}
-		plain := queries(0, 0, false)
-		if queries(64, 0, false) != plain || queries(0, 1, false) <= plain {
-			t.Errorf("%s: only the helper inside the test needs a call lookup", surface)
+		plain := queries(nil, nil, nil, false)
+		var work []*syntax.Draft
+		for range 64 {
+			work = append(work, st.Call(st.Name("work")))
 		}
-		queries(0, 0, true)
+		if got := queries(work, nil, nil, false); got != plain {
+			t.Errorf("%s: calls in ordinary code changed lookups from %d to %d", surface, plain, got)
+		}
+		if queries(nil, work, nil, false) <= plain {
+			t.Errorf("%s: a test may call a helper", surface)
+		}
+		if queries(nil, nil, work, false) <= plain {
+			t.Errorf("%s: a top-level call may skip the file", surface)
+		}
+		queries(nil, nil, nil, true)
 	}
 }
 
