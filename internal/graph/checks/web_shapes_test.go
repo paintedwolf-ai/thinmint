@@ -393,40 +393,85 @@ func TestWebImports(t *testing.T) {
 
 func TestNodeAssertStrictFailOperandsMatchLegacy(t *testing.T) {
 	t.Parallel()
-	tree, err := syntax.Parse("x.ts", st.Surface(t, "ts"), []byte(`fail(a, b, "msg", "!=")`))
-	if err != nil {
-		t.Fatal(err)
+	type wantOp struct {
+		role   frameworks.Role
+		source string
 	}
-	var findCall func(syntax.Node) syntax.Node
-	findCall = func(n syntax.Node) syntax.Node {
-		if n.Kind() == syntax.Call {
-			return n
-		}
-		for _, c := range n.Children() {
-			if got := findCall(c); got.Valid() {
-				return got
+	cases := []struct {
+		name   string
+		source string
+		want   []wantOp
+	}{
+		{
+			name:   "zero-arg",
+			source: `fail()`,
+			want:   nil,
+		},
+		{
+			name:   "one-arg-message",
+			source: `fail("onlyMsg")`,
+			want:   []wantOp{{frameworks.AsMessage, `"onlyMsg"`}},
+		},
+		{
+			name:   "three-arg",
+			source: `fail(actualVal, expectedVal, "threeMsg")`,
+			want: []wantOp{
+				{frameworks.AsArguments, "actualVal"},
+				{frameworks.AsExpected, "expectedVal"},
+				{frameworks.AsMessage, `"threeMsg"`},
+			},
+		},
+		{
+			name:   "four-arg",
+			source: `fail(actualVal, expectedVal, "fourMsg", "!=")`,
+			want: []wantOp{
+				{frameworks.AsArguments, "actualVal"},
+				{frameworks.AsExpected, "expectedVal"},
+				{frameworks.AsMessage, `"fourMsg"`},
+				{frameworks.AsOperator, `"!="`},
+			},
+		},
+		{
+			name:   "five-arg",
+			source: `fail(actualVal, expectedVal, "fiveMsg", "===", stackStartFn)`,
+			want: []wantOp{
+				{frameworks.AsArguments, "actualVal"},
+				{frameworks.AsExpected, "expectedVal"},
+				{frameworks.AsMessage, `"fiveMsg"`},
+				{frameworks.AsOperator, `"==="`},
+				{frameworks.AsArguments, "stackStartFn"},
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tree, err := syntax.Parse("x.ts", st.Surface(t, "ts"), []byte(tc.source))
+			if err != nil {
+				t.Fatal(err)
 			}
-		}
-		return syntax.Node{}
-	}
-	call := findCall(tree.Root())
-	for _, module := range []string{"node:assert", "node:assert/strict"} {
-		in := Context{Program: supplied{names: map[string][]string{"fail": {module, "fail"}}}, Set: frameworks.Builtin()}
-		m, ok := Read(in, call)
-		if !ok || len(m.Steps) != 1 {
-			t.Fatalf("%s fail: expected 1 step, got ok=%v steps=%d", module, ok, len(m.Steps))
-		}
-		step := m.Steps[0]
-		if len(step.Gaps) != 0 {
-			t.Fatalf("%s fail: unexpected operand gaps %+v", module, step.Gaps)
-		}
-		var roles []frameworks.Role
-		for _, op := range step.Operands {
-			roles = append(roles, op.Role)
-		}
-		want := []frameworks.Role{frameworks.AsArguments, frameworks.AsExpected, frameworks.AsMessage, frameworks.AsOperator}
-		if !slices.Equal(roles, want) {
-			t.Fatalf("%s fail: operand roles = %v, want %v", module, roles, want)
-		}
+			call := firstCall(tree.Root())
+			for _, module := range []string{"node:assert", "node:assert/strict"} {
+				in := Context{Program: supplied{names: map[string][]string{"fail": {module, "fail"}}}, Set: frameworks.Builtin()}
+				m, ok := Read(in, call)
+				if !ok || len(m.Steps) != 1 {
+					t.Fatalf("%s %s: expected 1 step, got ok=%v steps=%d", module, tc.source, ok, len(m.Steps))
+				}
+				step := m.Steps[0]
+				if len(step.Gaps) != 0 {
+					t.Fatalf("%s %s: unexpected operand gaps %+v", module, tc.source, step.Gaps)
+				}
+				if len(step.Operands) != len(tc.want) {
+					t.Fatalf("%s %s: got %d operands, want %d", module, tc.source, len(step.Operands), len(tc.want))
+				}
+				for i, want := range tc.want {
+					op := step.Operands[i]
+					gotSrc := op.Node.Tree().Source(op.Node.Span())
+					if op.Role != want.role || gotSrc != want.source {
+						t.Fatalf("%s %s operand[%d] = (%v, %q), want (%v, %q)", module, tc.source, i, op.Role, gotSrc, want.role, want.source)
+					}
+				}
+			}
+		})
 	}
 }

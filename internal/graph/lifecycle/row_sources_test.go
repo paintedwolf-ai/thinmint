@@ -1,6 +1,9 @@
 package lifecycle
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -200,16 +203,17 @@ func TestTableArguments(t *testing.T) {
 		data  string
 		count int
 	}{
-		"@pytest.mark.parametrize(names,rows, ids=['c','d'])\ndef test_other(x): pass": {columns, 2},
-		"@pytest.mark.parametrize('y',[1], ids=names)\ndef test_other(y): pass":        {columns, 2},
-		"@pytest.mark.parametrize('y',[3,4], ids=rows)\ndef test_other(y): pass":       {scalar, 2},
-		"@pytest.mark.parametrize('y',rows,ids=rows)\ndef test_other(y): pass":         {scalar, 2},
-		"@pytest.mark.parametrize('x',rows,indirect=names)\ndef test_other(x): pass":   {columns, 0},
-		"@pytest.fixture(params=rows,ids=rows)\ndef resource(request): pass":           {scalar, 2},
-		"@pytest_asyncio.fixture(params=rows,ids=rows)\ndef resource(request): pass":   {scalar, 2},
-		"@pytest.mark.parametrize('x',rows,False,rows)\ndef test_other(x): pass":       {scalar, 2},
-		"@pytest.mark.parametrize('x',rows,detail=rows)\ndef test_other(x): pass":      {columns, 0},
-		"@pytest.fixture(rows,params=rows)\ndef resource(request): pass":               {columns, 0},
+		"@pytest.mark.parametrize(names,rows, ids=['c','d'])\ndef test_other(x): pass":   {columns, 2},
+		"@pytest.mark.parametrize('y',[1], ids=names)\ndef test_other(y): pass":          {columns, 2},
+		"@pytest.mark.parametrize('y',[3,4], ids=rows)\ndef test_other(y): pass":         {scalar, 2},
+		"@pytest.mark.parametrize('y',rows,ids=rows)\ndef test_other(y): pass":           {scalar, 2},
+		"@pytest.mark.parametrize('x',rows,indirect=names)\ndef test_other(x): pass":     {columns, 0},
+		"@pytest.fixture(params=rows,ids=rows)\ndef resource(request): pass":             {scalar, 2},
+		"@pytest_asyncio.fixture(params=[3,4],ids=rows)\ndef resource(request): pass":    {scalar, 2},
+		"@pytest_asyncio.fixture(params=[3,4],detail=rows)\ndef resource(request): pass": {scalar, 0},
+		"@pytest.mark.parametrize('x',rows,False,rows)\ndef test_other(x): pass":         {scalar, 2},
+		"@pytest.mark.parametrize('x',rows,detail=rows)\ndef test_other(x): pass":        {columns, 0},
+		"@pytest.fixture(rows,params=rows)\ndef resource(request): pass":                 {columns, 0},
 		"names.append('z')": {columns, 0},
 		"rows.append(3)":    {columns, 0},
 	} {
@@ -251,6 +255,67 @@ plugin.case("rows", lambda a: a, choices, ids=choices)
 		bad["source"], bad["at"] = "values", argument(3)
 		if _, err := wordFacts(t, values{"registers": "test", "by": "call", "body": argument(1), "rows": bad}); err == nil {
 			t.Errorf("accepted %v", bad)
+		}
+	}
+}
+
+func TestPytestAsyncioFixtureLabels(t *testing.T) {
+	t.Parallel()
+	const source = `import pytest, pytest_asyncio
+data = [1, 2]
+labels = ['first', 'second']
+@pytest.mark.parametrize('x', labels)
+def test_uses_labels(x): pass
+@pytest_asyncio.fixture(params=data, ids=labels)
+def resource(request): pass
+`
+	// Built-in pytest_asyncio.fixture preserves distinct labels passed to ids=.
+	checkTable(t, "builtin ids distinct from params", map[string]string{"test_rows.py": source}, "test_rows.py", 2)
+
+	// Negative control: an unannotated keyword on pytest_asyncio.fixture lets labels escape.
+	escaped := strings.Replace(source, "ids=labels", "detail=labels", 1)
+	checkTable(t, "builtin unannotated kw escapes", map[string]string{"test_rows.py": escaped}, "test_rows.py", 0)
+
+	// Control sensitivity: dropping labels: {argument: ids} from a fixture table causes labels to escape.
+	const baseTable = `framework: custom_async
+surfaces: [py]
+bind: [{import: custom_asyncio}]
+names:
+  fixture:
+    registers: provider
+    by: annotation
+    title: [{argument: name}]
+    runs_at: yield
+    through: parameter
+    matched: name
+    searched: [class, file, conftest.py]
+    options:
+    - {at: {argument: params}, not: [{literal: "null"}], then: {rows: {source: values, at: {argument: params}%s}}}
+`
+	customSrc := strings.ReplaceAll(source, "pytest_asyncio", "custom_asyncio")
+	for _, tc := range []struct {
+		name      string
+		labelSpec string
+		wantRows  int
+	}{
+		{"with labels annotation", ", labels: {argument: ids}", 2},
+		{"without labels annotation", "", 0},
+	} {
+		tablePath := filepath.Join(t.TempDir(), "custom_async.yaml")
+		if err := os.WriteFile(tablePath, []byte(fmt.Sprintf(baseTable, tc.labelSpec)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		set, err := frameworks.Extended(tablePath)
+		if err != nil {
+			t.Fatalf("%s: Extended failed: %v", tc.name, err)
+		}
+		tests, _, err := discoverIn(t, set, "test_rows.py", map[string]string{"test_rows.py": customSrc})
+		if err != nil || len(tests) != 1 {
+			t.Fatalf("%s: tests=%v err=%v", tc.name, tests, err)
+		}
+		x := tests[0]
+		if len(x.Rows) != tc.wantRows || x.RowsUnknown != (tc.wantRows == 0) {
+			t.Fatalf("%s: got %d rows (unknown=%t), want %d", tc.name, len(x.Rows), x.RowsUnknown, tc.wantRows)
 		}
 	}
 }
