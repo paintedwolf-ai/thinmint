@@ -304,6 +304,12 @@ func (e *engine) await(f *found) {
 func (e *engine) register(f *found) {
 	for i := range f.loops {
 		if f.loops[i].empty(e.reader) {
+			if parent := f.parent; parent != nil {
+				if parent.excluded == nil {
+					parent.excluded = make(excludedCalls)
+				}
+				parent.excluded[f.decl] = append(parent.excluded[f.decl], f.via)
+			}
 			return
 		}
 	}

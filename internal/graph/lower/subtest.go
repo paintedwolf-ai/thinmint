@@ -95,6 +95,11 @@ func (c call) subtest() bool {
 	}()
 	t := c.child(fn.node.One(syntax.PartBody))
 	if t == nil {
+		// A registration excluded by discovery cannot contribute its
+		// callback's checks to the caller either.
+		if c.current != nil && slices.ContainsFunc(c.current.Excluded[c.at], c.via) {
+			return true
+		}
 		op.Total = c.part(row, fn)
 		return true
 	}

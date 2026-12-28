@@ -639,6 +639,11 @@ or bound is unresolved, or the rows exceed the expansion limit, the
 callback remains visible with unknown inputs. A numeric map key does not
 imply any other entries.
 
+A registration in the body of a loop over a proven empty typed sequence
+cannot run. This also holds through a stable saved sequence or a helper
+called from that body. The loop header and any else clause remain outside
+the row scope. Framework table arguments have separate runner semantics.
+
 **A part without a value is an unknown in its place,** such as the result of a
 call that returns nothing as an element or an operand. It is never left out.
 
