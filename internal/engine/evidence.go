@@ -498,22 +498,7 @@ func bindingKey(data any, f Finding, path string, moves fileMoves) string {
 		}
 		return digest(parts...)
 	case *graph.Operation:
-		target := v.StableTarget
-		if target == "" {
-			target = v.Target
-		} else if len(moves) != 0 && v.Summary != nil && v.Summary.Path != path {
-			// Use the declared file boundary. Paths themselves may contain '#'.
-			from := v.Summary.Path
-			if rest, ok := strings.CutPrefix(target, from+"#"); ok {
-				to := moves.at(from).to
-				if to == "" {
-					// A different file displaced this one at its original path.
-					return digest("displaced", canonicalBinding(v.Name), target)
-				}
-				target = to + "#" + rest
-			}
-		}
-		return digest("op", canonicalBinding(v.Name), relocate(target, path))
+		return moves.operationKey(v, path)
 	case *graph.Value:
 		// The operand key includes position and, for an unfixed slot,
 		// the binding. The whole assignment is not a result's name.
