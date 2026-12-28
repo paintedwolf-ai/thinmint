@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -188,40 +189,65 @@ func (r *openRoutes) previous(n syntax.Node) siteKey {
 	return f.siteKey(path, n.Span())
 }
 
-func (r *openRoutes) key(u index.OpenSite, current bool) string {
+// Walk from the gap back to its enclosing test, borrowing the same
+// helper calls and parent chain as a registered child.
+func (r *openRoutes) key(u *lifecycle.Unclassified, current bool) string {
+	if u.Parent == nil {
+		return "file"
+	}
 	var key strings.Builder
-	for _, n := range append(slices.Clip(u.Route), u.Declaration) {
+	write := func(n syntax.Node) bool {
 		path, span := n.Tree().Path(), n.Span()
 		if current {
 			at := r.previous(n)
 			if !at.fixed {
-				return ""
+				return false
 			}
 			path, span.Start, span.End = at.path, at.start, at.end
 		}
 		fmt.Fprintf(&key, "%q:%d:%d;", path, span.Start, span.End)
+		return true
+	}
+	for parent, via := u.Parent, u.Via; parent != nil; parent, via = parent.Parent, parent.Via {
+		if !write(parent.Declaration) {
+			return ""
+		}
+		for _, n := range via {
+			if !write(n) {
+				return ""
+			}
+		}
+		key.WriteByte('/')
 	}
 	return key.String()
 }
 
-func (r *openRoutes) change(old, next index.Code) string {
-	if len(next.OpenSites) > 0 {
-		known := map[string]bool{}
-		for _, sites := range old.OpenSites {
-			for _, site := range sites {
-				known[r.key(site, false)] = true
-			}
-		}
-		for _, k := range slices.Sorted(maps.Keys(next.OpenSites)) {
-			for _, site := range next.OpenSites[k] {
-				if !known[r.key(site, true)] {
-					return site.Reason
-				}
-			}
-		}
-	}
-	if next.Discovered < old.Discovered && !old.LostFileMatch(next) {
+func (r *openRoutes) change(path string) string {
+	old, next := r.other.code[path], r.source.code[path]
+	// A file can lose its last proof of test code and remain unclassifiable
+	// because its syntax is incomplete, without any open registration.
+	if len(next.OpenSites) == 0 && old.Tests && !next.Tests && r.source.index.Losses(path) > 0 {
 		return next.Why
+	}
+	order := func(a, b index.Location) int {
+		return cmp.Or(strings.Compare(a.Path, b.Path), cmp.Compare(a.Start, b.Start), cmp.Compare(a.End, b.End))
+	}
+	for _, loc := range slices.SortedFunc(maps.Keys(next.OpenSites), order) {
+		site := next.OpenSites[loc]
+		at := r.previous(site.Declaration)
+		prior := old.OpenSites[index.Location{Path: at.path, Start: at.start, End: at.end}]
+		if !at.fixed || prior == nil {
+			return site.Reason
+		}
+		known := make(map[string]bool, len(prior.Routes))
+		for _, u := range prior.Routes {
+			known[r.key(u, false)] = true
+		}
+		for _, u := range site.Routes {
+			if !known[r.key(u, true)] {
+				return site.Reason
+			}
+		}
 	}
 	return ""
 }

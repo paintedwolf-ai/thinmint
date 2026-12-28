@@ -258,7 +258,7 @@ func (e *engine) looksRegistering(n syntax.Node, p place) {
 			continue
 		}
 		if id := e.Identity(s.expr); id.Outcome == resolve.Unknown {
-			e.unclassified = append(e.unclassified, Unclassified{Declaration: n, Route: p.route(), At: s.expr, Missing: id})
+			e.unclassified = append(e.unclassified, Unclassified{Declaration: n, Parent: p.owner(), Via: p.via, At: s.expr, Missing: id})
 			return
 		}
 	}

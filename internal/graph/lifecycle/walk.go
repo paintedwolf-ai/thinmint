@@ -119,13 +119,11 @@ func (e *engine) walkFunction(n syntax.Node, p place) {
 	e.register(&found{role: roles[i], decl: n, body: callableOf(n), others: others, place: p})
 }
 
-// The parent of a subtest can itself have been reached through helpers.
-// Keep the actual route only when discovery needs to explain a gap.
-func (p place) route() []syntax.Node {
+func (p place) owner() *Test {
 	if p.parent == nil {
 		return nil
 	}
-	return append(append(p.parent.place.route(), p.parent.decl), p.via...)
+	return p.parent.test
 }
 
 // mayRegister keeps a declaration or call for which the rows of a name do not
@@ -133,7 +131,7 @@ func (p place) route() []syntax.Node {
 func (e *engine) mayRegister(n syntax.Node, p place, roles []role) bool {
 	i := slices.IndexFunc(roles, func(r role) bool { return r.unknownField("registers") || r.unknownField("by") })
 	if i >= 0 {
-		e.unclassified = append(e.unclassified, Unclassified{Declaration: n, Route: p.route(), At: roles[i].at, Missing: roles[i].id})
+		e.unclassified = append(e.unclassified, Unclassified{Declaration: n, Parent: p.owner(), Via: p.via, At: roles[i].at, Missing: roles[i].id})
 	}
 	return i >= 0
 }
@@ -318,6 +316,8 @@ func (e *engine) register(f *found) {
 	}
 	missing, unsure := openGaps(f.others)
 	f.gaps, f.mark = append(f.gaps, missing...), f.mark.and(unsure)
+	// Both registered and unsettled children borrow this identity.
+	f.test = new(Test)
 	e.found = append(e.found, f)
 	if !f.body.valid() || f.body.node.Tree() != f.decl.Tree() {
 		return

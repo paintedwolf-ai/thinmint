@@ -226,29 +226,31 @@ func (r *Revision) UnreadSettings() []string { return r.scan.UnreadSettings() }
 // Code says whether a file holds test code.
 type Code struct {
 	Tests, Known bool
-	Convention   bool                  // candidate under a configurable file convention
-	Excluded     bool                  // ruled out by all configurable file conventions
-	Why          string                // what kept the file or any declaration in it from being known
-	Discovered   int                   // resolved test declarations discovered in this file
-	OpenSites    map[string][]OpenSite // by declaration span, including all callers
+	Convention   bool                   // candidate under a configurable file convention
+	Excluded     bool                   // ruled out by all configurable file conventions
+	Why          string                 // what kept the file or any declaration in it from being known
+	Discovered   int                    // resolved test declarations discovered in this file
+	OpenSites    map[Location]*OpenSite // by declaration span, including all callers
 
 	Registrations []*lifecycle.Test // read-only, borrowed from discovery
 }
 
-// OpenSite records an unsettled declaration in its discovery context.
-type OpenSite struct {
-	Declaration syntax.Node
-	Route       []syntax.Node
-	Reason      string
+// Location is the byte range of a declaration in one input file.
+type Location struct {
+	Path       string
+	Start, End int
 }
 
-func openSite(path string, start, end int) string {
-	return fmt.Sprintf("%s:%09d-%09d", path, start, end)
+// OpenSite borrows its registration context from discovery.
+type OpenSite struct {
+	Declaration syntax.Node
+	Routes      []*lifecycle.Unclassified
+	Reason      string
 }
 
 // Unavailable limits enrollment uncertainty to the declaration at issue.
 func (c Code) Unavailable(path string, start, end int) bool {
-	_, open := c.OpenSites[openSite(path, start, end)]
+	_, open := c.OpenSites[Location{path, start, end}]
 	return open || !c.Known && c.Why != "" && len(c.OpenSites) == 0
 }
 
@@ -309,12 +311,23 @@ func (r *Revision) Code(path string, selected bool) Code {
 		return Code{Why: r.fail(path, err).Error()}
 	}
 	openWhy := ""
-	var openSites map[string][]OpenSite
-	for _, u := range open {
+	var openSites map[Location]*OpenSite
+	for i := range open {
+		u := &open[i]
 		if !u.Settled() {
 			at := u.At
 			if !at.Valid() {
 				at = u.Declaration
+			}
+			decl := u.Declaration
+			if !decl.Valid() {
+				decl = at
+			}
+			sp := decl.Span()
+			loc := Location{decl.Tree().Path(), sp.Start, sp.End}
+			if prev := openSites[loc]; prev != nil {
+				prev.Routes = append(prev.Routes, u)
+				continue
 			}
 			// What is open may be in another file, such as the base of a base class.
 			place := fmt.Sprintf("line %d", at.Span().Line)
@@ -332,18 +345,10 @@ func (r *Revision) Code(path string, selected bool) Code {
 			if openWhy == "" {
 				openWhy = why
 			}
-			decl := u.Declaration
-			if !decl.Valid() {
-				decl = at
+			if openSites == nil {
+				openSites = map[Location]*OpenSite{}
 			}
-			if decl.Valid() {
-				sp := decl.Span()
-				site := openSite(decl.Tree().Path(), sp.Start, sp.End)
-				if openSites == nil {
-					openSites = map[string][]OpenSite{}
-				}
-				openSites[site] = append(openSites[site], OpenSite{decl, u.Route, why})
-			}
+			openSites[loc] = &OpenSite{decl, []*lifecycle.Unclassified{u}, why}
 		}
 	}
 	discovered := 0
