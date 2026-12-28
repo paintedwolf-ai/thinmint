@@ -1837,14 +1837,19 @@ same implicit position identify the same literal row. A loop that binds
 the index includes its position in that identity. Map keys remain part
 of the row even when the loop discards the key.
 
-For a saved table, the resolver follows writes and escapes across files,
-including uses of individual rows. A call or function in a constant list
-can occupy a known slot without its value being known. A call that receives
-the table must be known to read it as rows or parameter names. A row can
-also specify `labels`, the argument that reads a list or tuple of display
-labels, as with pytest's `ids`. This does not establish what a callback does
-or make a display label part of row identity. A registration call still
-depends on the assumption that the project does not select tests by label.
+To determine which rows a saved table registers, the resolver follows
+writes and escapes across files, including direct uses of individual rows.
+A call or function in a constant list can occupy a known slot without its
+value being known. Once the runner passes a mutable value to a test or
+fixture, thinmint does not track changes to it across tests.
+
+The selected framework row must explain a call that receives the table.
+It can read rows, parameter names or a list or tuple of display labels
+through `labels`, as with pytest's `ids`. A callback's effects stay unknown.
+Display labels do not establish row identity. Registration calls still
+assume the project does not select tests by label. Sharing a table with
+an indirect pytest parametrization can make its rows unknown for direct
+uses too, because a fixture supplies the test values.
 
 The limit is 256 rows per declaration, including combinations of sources.
 If a table exceeds the limit or a source cannot be read, thinmint counts
