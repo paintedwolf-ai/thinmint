@@ -153,3 +153,15 @@ func (w words) within(name string, scope syntax.Node) []occurrence {
 	first, end := bound(span.Start), bound(span.End)
 	return nodes[first:end:end]
 }
+
+// inTree includes synthetic occurrences even at the end of a lexical scope.
+func (w words) inTree(name string, tree *syntax.Tree) []occurrence {
+	rank, ok := w.rank[tree]
+	if !ok {
+		return nil
+	}
+	nodes := w.all(name)
+	start := sort.Search(len(nodes), func(i int) bool { return nodes[i].file >= rank })
+	end := sort.Search(len(nodes), func(i int) bool { return nodes[i].file > rank })
+	return nodes[start:end:end]
+}
