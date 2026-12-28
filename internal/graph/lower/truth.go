@@ -69,15 +69,18 @@ func symbol(op syntax.Operator) string {
 	return string(op)
 }
 
-// A sign preserves the truth of a written numeric literal. On other
-// operands the operator may run user code.
+// signedNumber requires a written literal and a sign preserving its numeric kind.
 func (w *knowledge) signedNumber(v *graph.Value) bool {
 	if v.Kind != expressionKind || len(v.Args) != 1 || v.Name != symbol(syntax.OpNeg) && v.Name != symbol(syntax.OpPos) {
 		return false
 	}
 	arg := v.Args[0]
 	a := w.about[arg]
-	return a.written && a.literal.Form == "number" && encloses(v.Span, arg.Span)
+	if !a.written || a.literal.Form != "number" || !encloses(v.Span, arg.Span) {
+		return false
+	}
+	preserves, _ := a.literal.UnaryPlus()
+	return v.Name == symbol(syntax.OpNeg) || preserves
 }
 
 // truth says whether a value is true in a condition on this path.
