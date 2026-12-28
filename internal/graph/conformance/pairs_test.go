@@ -216,7 +216,7 @@ type expectedPairCase struct {
 
 // reconcilePairReport validates report accounting and evaluates every expected
 // pair case without silently normalizing unverified unsupported_surface matches.
-func reconcilePairReport(rep engine.ExampleReport, cases map[string]expectedPairCase) (errs []string) {
+func reconcilePairReport(rep *engine.ExampleTestReport, cases map[string]expectedPairCase) (errs []string) {
 	if rep.Total != len(cases) {
 		return []string{fmt.Sprintf("evaluated %d of %d live cases", rep.Total, len(cases))}
 	}
@@ -304,20 +304,20 @@ func TestPairReportReconciliation(t *testing.T) {
 	clearCase := expectedPairCase{rule: "T703", surface: "go", c: &pairCase{Expect: "clear"}}
 
 	// Incomplete accounting (Passed + len(Failures) != Total) must fail even with no failures.
-	if errs := reconcilePairReport(engine.ExampleReport{Total: 2, Passed: 1}, map[string]expectedPairCase{
+	if errs := reconcilePairReport(&engine.ExampleTestReport{Total: 2, Passed: 1}, map[string]expectedPairCase{
 		"a": matchCase, "b": clearCase,
 	}); len(errs) == 0 {
 		t.Error("expected incomplete report (Passed+len(Failures) != Total) to fail")
 	}
 
 	// Unknown failure key and duplicate failure key must fail.
-	if errs := reconcilePairReport(engine.ExampleReport{
+	if errs := reconcilePairReport(&engine.ExampleTestReport{
 		Total: 1, Passed: 0,
 		Failures: []engine.ExampleFailure{{RuleID: "T703", Example: "foreign", Surface: "go", Expect: "clear", Got: "match"}},
 	}, map[string]expectedPairCase{"a": clearCase}); len(errs) == 0 {
 		t.Error("expected unknown failure example key to fail")
 	}
-	if errs := reconcilePairReport(engine.ExampleReport{
+	if errs := reconcilePairReport(&engine.ExampleTestReport{
 		Total: 2, Passed: 0,
 		Failures: []engine.ExampleFailure{
 			{RuleID: "T703", Example: "a", Surface: "go", Expect: "clear", Got: "match"},
@@ -328,7 +328,7 @@ func TestPairReportReconciliation(t *testing.T) {
 	}
 
 	// Metadata mismatch (RuleID/Surface/Expect) must fail.
-	if errs := reconcilePairReport(engine.ExampleReport{
+	if errs := reconcilePairReport(&engine.ExampleTestReport{
 		Total: 1, Passed: 0,
 		Failures: []engine.ExampleFailure{{RuleID: "T405", Example: "a", Surface: "go", Expect: "clear", Got: "unknown"}},
 	}, map[string]expectedPairCase{"a": clearCase}); len(errs) == 0 {
@@ -336,7 +336,7 @@ func TestPairReportReconciliation(t *testing.T) {
 	}
 
 	// Unsupported surface with observed match must NOT be normalized to proven pass!
-	if errs := reconcilePairReport(engine.ExampleReport{
+	if errs := reconcilePairReport(&engine.ExampleTestReport{
 		Total: 1, Passed: 0,
 		Failures: []engine.ExampleFailure{{RuleID: "T703", Example: "a", Surface: "go", Expect: "match", Got: "unsupported_surface", Observed: "match"}},
 	}, map[string]expectedPairCase{"a": matchCase}); len(errs) == 0 {
@@ -345,7 +345,7 @@ func TestPairReportReconciliation(t *testing.T) {
 
 	// Waiting case on unsupported surface observing unknown remains allowed;
 	// supported passing control succeeds cleanly.
-	if errs := reconcilePairReport(engine.ExampleReport{
+	if errs := reconcilePairReport(&engine.ExampleTestReport{
 		Total: 2, Passed: 1,
 		Failures: []engine.ExampleFailure{{RuleID: "T703", Example: "w", Surface: "go", Expect: "match", Got: "unsupported_surface", Observed: "unknown"}},
 	}, map[string]expectedPairCase{"w": waitCase, "ok": clearCase}); len(errs) != 0 {
