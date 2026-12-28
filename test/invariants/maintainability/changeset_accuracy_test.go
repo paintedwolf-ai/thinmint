@@ -170,10 +170,10 @@ func TestStructuralBudgetsChangeSetAccuracyAtGrowthGate(t *testing.T) {
 	t.Run("gitattributes suppressed Go text remains attributable at growth gate", func(t *testing.T) {
 		t.Parallel()
 		dir, baseSHA := setupChangeSetAccuracyRepo(t, map[string]string{
-			".gitattributes":  "*.go -diff\n*.bin binary\n",
-			"pkg/legacy.go":   generateGoFile("pkg", "Legacy", 18),    // 22 lines > limit 15
+			".gitattributes":   "*.go -diff\n*.bin binary\n",
+			"pkg/legacy.go":    generateGoFile("pkg", "Legacy", 18),    // 22 lines > limit 15
 			"pkg/unchanged.go": generateGoFile("pkg", "Unchanged", 18), // 22 lines > limit 15 (untouched control)
-			"assets/blob.bin": "\x00\x01\x02\n",
+			"assets/blob.bin":  "\x00\x01\x02\n",
 		}, nil)
 
 		writeFixture(t, dir, map[string]string{
