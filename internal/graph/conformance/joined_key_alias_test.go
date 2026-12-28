@@ -93,7 +93,7 @@ test('load',()=>{
 				}
 				n := 0
 				for _, op := range g.Operations {
-					if op.ConfiguredReturn {
+					if op.Name == tc.target {
 						n++
 						if checkedResult(g, op) != (n == 2 || tc.retained) {
 							t.Fatalf("call %d has wrong recorded status: %+v (retained=%v)", n, op, tc.retained)
@@ -101,7 +101,7 @@ test('load',()=>{
 					}
 				}
 				if n != 2 {
-					t.Fatalf("configured calls %d, want 2", n)
+					t.Fatalf("target calls %d, want 2", n)
 				}
 			})
 		}
