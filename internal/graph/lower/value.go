@@ -867,10 +867,15 @@ func (e evaluation) index(n syntax.Node) *graph.Value {
 	if held != nil {
 		return standsFor(&w.state, v, held, at)
 	}
+	// Even a literal index into a view has no known offset in the base.
+	if base := w.viewBase(object); base != nil {
+		w.someOf[v] = base
+	} else if !ok {
+		w.someOf[v] = w.selectedMembers(n, object, keys)
+	}
 	if ok {
 		w.discover(at, v)
 	} else {
-		w.someOf[v] = w.selectedMembers(n, object, keys)
 		w.shareView(n, object, v)
 	}
 	return v

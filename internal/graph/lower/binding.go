@@ -430,8 +430,7 @@ func (w *state) plainAttribute(object *graph.Value, name string) bool {
 // write stores a member. What is read from the object as a whole is no longer
 // what it was.
 func (b binder) write(target syntax.Node, object *graph.Value, name string, v *graph.Value) {
-	object.Mutated = true
-	b.test.HasWrites = true
+	b.markWrite(object)
 	if object.Kind == graph.JoinKind {
 		for _, d := range object.Deps {
 			spread{&b.state}.mutated(d) // it is one of them
