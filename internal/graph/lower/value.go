@@ -744,15 +744,9 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	w.fails("null_member", n)
 	w.fails("member", n)
 	var id resolve.Identity
-	source := object
+	source, allowed := object, true
 	if n.Kind() == syntax.Member {
-		var ok bool
-		if id, ok = w.memberIdentity(n, object, given); !ok {
-			v := w.derived(n, "member", object)
-			v.Name, v.Unknown = name, true
-			w.standing.supply(v, nil)
-			return v
-		}
+		id, allowed = w.memberIdentity(n, object, given)
 		// An unfilled direct field is independent of the record's other
 		// contents. A promoted member may depend on the embedded receiver.
 		if id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Field &&
@@ -762,10 +756,15 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	}
 	v := w.derived(n, "member", source)
 	v.Name = name
+	doubt(v, object)
+	if !allowed {
+		v.Unknown = true
+		w.standing.supply(v, nil)
+		return v
+	}
 	if object.Kind == graph.JoinKind {
 		w.possibleMembers(v, object, name)
 	}
-	doubt(v, object)
 	if n.Kind() == syntax.Member {
 		w.method(v, n, object, given, id)
 		w.dependsOnMachine(v, n)
