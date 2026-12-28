@@ -26,8 +26,7 @@ type LifecycleRow struct {
 	RowArgumentsOnly bool   `doc:"row_arguments_only"`
 	MessageArgument  string `doc:"message_argument"`
 
-	Convention *Convention `doc:"convention"`                      // for by: convention
-	Modifiers  []string    `doc:"modifiers" oneof:"public static"` // the runner takes only a declaration with all of them
+	Convention *Convention `doc:"convention"` // for by: convention
 
 	When     string `doc:"when" oneof:"before after around"`
 	Each     string `doc:"each" oneof:"test scope"`
@@ -182,7 +181,6 @@ func (r *LifecycleRow) validate(n *docload.Node) error {
 		{r.Completion != nil && (r.Registers != "hook" || r.Result != "settles"), "completion_parameter needs a nonnegative position on a hook with result: settles"},
 		{r.Order != "" && r.Registers != "hook", "only a hook has an order"},
 		{r.RunsAt != "" && r.When != "around" && r.Registers != "provider", "runs_at belongs to a hook with when: around, or to a provider"},
-		{r.Modifiers != nil && r.By != "annotation" && r.By != "convention", "modifiers belong to a declaration, by: annotation or convention"},
 		{r.RowArgumentsOnly && (r.Registers != "rows" || r.By != "call"), "row_arguments_only belongs to a row registration by call"},
 		{r.Registers == "rows" && r.Rows == nil, "registers: rows needs rows"},
 		{r.Registers == "" && (r.Title != nil || r.Body != nil || r.Within != nil), "title, body and within belong to what is registered"},

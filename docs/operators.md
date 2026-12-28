@@ -60,12 +60,12 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 - `consistent(Test, Value, Value)` — Two values are simultaneously consistent with all modeled checks in the test. (unknown when: constraints on either value cannot be lowered or replayed) [shown on: go, js, py, rs, ts, tsx]
 - `constraint_kind(ConstraintObservation, ObservationKind)` — Names the direct constraint or an independent shape constraint on a part, without validating an alternative. (unknown when: the observation is uncertain or a constructor tag needs a variant-specific value) [shown on: go, js, py, ts, tsx]
 - `contains([]T, T)` — Collection contains the given graph node. (unknown when: collection is incomplete and element is not present) [shown on: go, js, py, rs, ts, tsx]
-- `direct_observation(ConstraintObservation)` — Constraint observation inspects the operation's result directly rather than a derived field. (unknown when: never)
+- `direct_observation(ConstraintObservation)` — Constraint observation inspects the operation's result directly rather than a derived field. (unknown when: the observation is uncertain)
 - `direct_operands(Check)` — Check compares its subject and expected operands directly without wrapper projections. (unknown when: the operand list is incomplete or the original expressions cannot be paired with the modeled operands) [shown on: go, js, rs, ts, tsx]
 - `empty_value(Value)` — Literal is an empty string, zero or false. (unknown when: the value is marked unknown) [shown on: go, py, rs]
 - `equality_branch(Path)` — Path guard compares a value for equality against a constant. (unknown when: guard expression is unmodeled or non-equality branch is ambiguous) [shown on: go, js, py, rs, ts, tsx]
 - `error_result(Value)` — Value occupies a Go result slot declared as error. (unknown when: the value is marked unknown)
-- `establishes(ConstraintObservation, ObservationKind)` — Constraint observation establishes the named observation kind on its target operation. (unknown when: never) [shown on: go, js, py, ts, tsx]
+- `establishes(ConstraintObservation, ObservationKind)` — Constraint observation establishes the named observation kind on its target operation. (unknown when: the observation is uncertain) [shown on: go, js, py, ts, tsx]
 - `exit_caught(Exit)` — An exit is intercepted before it escapes. (unknown when: a test or region exit can be intercepted on a path) [shown on: js, py, ts, tsx]
 - `exit_caught_outside_expectation(Exit)` — An exit is intercepted without satisfying an expected-failure check. A handler may still verify or rethrow it. (unknown when: a test or region exit can be intercepted on a path) [shown on: js, py, ts, tsx]
 - `exit_check(Exit, Check)` — Throw exit originated from the given assertion check. (unknown when: never) [shown on: js, py, ts, tsx]

@@ -93,3 +93,42 @@ func TestRowCallbackArguments(t *testing.T) {
 		}
 	}
 }
+
+func TestArrayTableSecondPositionalOperandLowering(t *testing.T) {
+	t.Parallel()
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			t.Parallel()
+			r, err := readCore(map[string]string{
+				"prod." + ext: "export function compute(n) { return n + 1 }",
+				"pair.test." + ext: `import {test, expect} from 'vitest'
+import {compute} from './prod'
+test.each([[1, 2], [3, 4]])('pair', (x, y) => {
+  expect(compute(x)).toBe(y)
+})
+`,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			all := r.all()
+			if len(all) != 2 {
+				t.Fatalf("got %d lowered tests, want 2", len(all))
+			}
+			want := [][2]string{{"1", "2"}, {"3", "4"}}
+			for i, g := range all {
+				if g.Failed() || len(g.Checks) != 1 || len(g.Checks[0].Operands) != 2 {
+					t.Fatalf("row %d: failed=%t checks=%d", i, g.Failed(), len(g.Checks))
+				}
+				first := g.Checks[0].Operands[0]
+				second := g.Checks[0].Operands[1]
+				if first.Origin == nil || first.Origin.Name != "compute" || len(first.Origin.Arguments) != 1 || first.Origin.Arguments[0].Raw != want[i][0] {
+					t.Errorf("row %d: first positional arg = %+v, want compute(%s)", i, first.Origin, want[i][0])
+				}
+				if second.Unknown || second.Raw != want[i][1] {
+					t.Errorf("row %d: second positional operand = (kind=%q raw=%q unknown=%t), want %s", i, second.Kind, second.Raw, second.Unknown, want[i][1])
+				}
+			}
+		})
+	}
+}
