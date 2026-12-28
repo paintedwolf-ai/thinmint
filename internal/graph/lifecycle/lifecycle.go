@@ -65,11 +65,15 @@ type Condition struct {
 	Is bool
 }
 
-// Build reports whether this condition belongs to the build rather than
-// the test. An unresolved build flag is never a runtime expression.
+// Build reports whether the build decides this condition. An unresolved
+// build flag is never a runtime expression.
 func (c Condition) Build() bool {
 	arm := c.At.Parent()
-	return arm.Valid() && arm.Kind() == syntax.Arm && arm.Parent().Valid() && arm.Parent().Attr(syntax.AttrDecided) == "build" && arm.One(syntax.PartTest) == c.At
+	if !arm.Valid() || arm.Kind() != syntax.Arm || arm.One(syntax.PartTest) != c.At {
+		return false
+	}
+	branch := arm.Parent()
+	return branch.Valid() && branch.Attr(syntax.AttrDecided) == "build"
 }
 
 // Verdict says whether something applies. The zero value is not known. With
