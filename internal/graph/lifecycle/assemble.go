@@ -52,13 +52,12 @@ func (e *engine) assemble(f *found) *Test {
 	t.rely(f.mark.assumed)
 	t.rely(e.gather(func() { e.addRows(t, f) }))
 	in := &inputs{engine: e, scopes: scopes, test: t, taken: map[syntax.Node][]Input{}, gaps: &t.Gaps}
-	supplied := append(rowTargets(t.Rows), f.made...)
+	var supplied []syntax.Node
 	if t.RowsUnknown {
 		t.rely(e.gather(func() { supplied = in.reserve(f) }))
 	} else {
-		for _, p := range supplied {
-			in.rows = append(in.rows, parameterName(p))
-		}
+		supplied, in.rows = rowTargets(t.Rows)
+		supplied = append(supplied, f.made...)
 	}
 	// Providers are made in this order, and the first that takes one decides what it is made of.
 	hooks := e.unasked(t, f, reaching(scopes), in)

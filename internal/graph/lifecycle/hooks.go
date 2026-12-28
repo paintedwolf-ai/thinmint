@@ -154,7 +154,7 @@ func (e *engine) hooksOf(s *scope, file string, f *found, in *inputs, gaps *[]Ga
 				case reason != "":
 					*gaps = append(*gaps, Gap{At: d.decl, Reason: reason})
 					continue
-				case in.ran[near.decl]:
+				case !near.decl.Valid() || in.ran[near.decl]:
 					continue
 				case near.decl != d.decl: // it runs by its name, so the nearest of that name does
 					d, from = near, near.scope
