@@ -292,16 +292,38 @@ func (w spread) projectArgument(source *graph.Value, a argument) {
 		w.keepProjection(source, a.value)
 		return
 	}
-	w.cost.Work += len(a.value.Args) + len(a.value.Deps) + len(w.byObject[a.value]) + len(w.storedBy[a.value])
-	if w.overBudget() {
-		return
-	}
-	for _, v := range w.heldBy(a.value) {
-		if v != nil && v.Kind == pairKind {
-			v = v.Args[len(v.Args)-1]
+	// Follow nested expansions and selections to the supplied elements.
+	// Keep the occupants themselves so a later wrapper edit cannot
+	// redirect a write through the parameter.
+	w.walkHeld([]*graph.Value{a.value}, func(container *graph.Value) []*graph.Value {
+		w.cost.Work += 1 + len(container.Args) + len(container.Deps) + len(w.byObject[container]) + len(w.storedBy[container])
+		if w.overBudget() {
+			return nil
 		}
-		w.keepProjection(source, v)
-	}
+		var next []*graph.Value
+		if from := w.someOf[container]; from != nil {
+			next = append(next, from)
+		}
+		for _, v := range w.heldBy(container) {
+			switch {
+			case v == nil:
+				continue
+			case container.Kind == graph.JoinKind:
+				next = append(next, v)
+			case v.Kind == spreadKind:
+				next = append(next, v.Args...)
+			case v.Kind == pairKind:
+				if a.keyed {
+					w.keepProjection(source, v.Args[len(v.Args)-1])
+				} else if len(v.Args) == 2 {
+					w.keepProjection(source, v.Args[0])
+				}
+			default:
+				w.keepProjection(source, v)
+			}
+		}
+		return next
+	})
 }
 
 type slotKind uint8

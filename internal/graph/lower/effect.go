@@ -253,10 +253,20 @@ func (h handoff) escape(v *graph.Value) {
 
 // inside lists what is held by one of the values, at any depth.
 func (w spread) inside(values []*graph.Value) (out []*graph.Value) {
+	w.walkHeld(values, func(v *graph.Value) []*graph.Value {
+		held := w.heldBy(v)
+		out = append(out, held...)
+		return held
+	})
+	return out
+}
+
+// walkHeld visits each container once, including through cyclic storage.
+func (w spread) walkHeld(values []*graph.Value, expand func(*graph.Value) []*graph.Value) {
 	seen := map[*graph.Value]bool{}
 	for next := slices.Clone(values); len(next) > 0; {
 		if w.overBudget() {
-			return out
+			return
 		}
 		v := next[0]
 		next = next[1:]
@@ -264,10 +274,8 @@ func (w spread) inside(values []*graph.Value) (out []*graph.Value) {
 			continue
 		}
 		seen[v] = true
-		held := w.heldBy(v)
-		out, next = append(out, held...), append(next, held...)
+		next = append(next, expand(v)...)
 	}
-	return out
 }
 
 // runsLater loses what a function writes that other code may run at any time,
