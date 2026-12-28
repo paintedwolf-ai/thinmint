@@ -716,9 +716,10 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	}
 	w.readFrom = s
 	if v := (stage{&w.state}).readSlot(s, n); v != nil {
-		return v
+		return w.selection(n, object, v, selected)
 	}
 	if held := w.entryOf(object, name); held != nil {
+		held = w.selection(n, object, held, selected)
 		if w.about[given].stands == nil {
 			// A copied receiver can still hold the same backing storage.
 			if w.referenceCollection(held) == yes {
@@ -749,6 +750,7 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 		if id, ok = w.memberIdentity(n, object, given); !ok {
 			v := w.derived(n, "member", object)
 			v.Name, v.Unknown = name, true
+			w.standing.supply(v, nil)
 			return v
 		}
 		// An unfilled direct field is independent of the record's other
@@ -782,8 +784,9 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	// share the value discovered by the first read.
 	if keyed {
 		id := w.Identity(n.One(syntax.PartValue))
-		if id.Outcome == resolve.Definite && (id.Decl.Kind() == syntax.Function || id.Decl.Kind() == syntax.Class) && (selected.Outcome != resolve.Definite || selected.Decl != id.Decl) {
+		if otherEntry(id, selected) {
 			v.Unknown = true
+			w.standing.supply(v, nil)
 			return v
 		}
 		if selected.Outcome == resolve.Definite && selected.Decl == id.Decl {

@@ -38,8 +38,8 @@ type boundary struct {
 type standing struct {
 	in       map[*slot][]*double
 	begun    []*double
-	selected map[*graph.Value][]*double        // ambiguous member selections only
-	calls    map[*graph.Operation]*graph.Value // the double that answered
+	selected map[*graph.Value][]*double    // ambiguous member selections only
+	supplied map[*graph.Value]*graph.Value // substituted value to answering double, if known
 	cleared  map[*graph.Value]boundary
 
 	expected []*expectation
