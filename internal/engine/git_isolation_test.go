@@ -138,11 +138,11 @@ func TestProductionGitPreservesIntentionalAlternateIndex(t *testing.T) {
 	testgit.IsolateProcess(t)
 	t.Setenv("GIT_INDEX_FILE", altIndex)
 
-	out, err := git("ls-files", "--cached")
+	out, err := git("ls-files", "--cached", "-z")
 	if err != nil {
 		t.Fatalf("production git ls-files with intentional GIT_INDEX_FILE: %v", err)
 	}
-	if strings.TrimSpace(out) != "alternate.go" {
-		t.Fatalf("production git ls-files = %q, want %q (intentional GIT_INDEX_FILE must be honored)", strings.TrimSpace(out), "alternate.go")
+	if got := strings.TrimRight(out, "\x00"); got != "alternate.go" {
+		t.Fatalf("production git ls-files = %q, want %q (intentional GIT_INDEX_FILE must be honored)", got, "alternate.go")
 	}
 }

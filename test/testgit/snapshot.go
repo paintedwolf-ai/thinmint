@@ -61,7 +61,7 @@ func SnapshotRepo(t testing.TB, dir string) Snapshot {
 	}
 	return Snapshot{
 		Commits: readGit("rev-list", "--all"),
-		Refs:    readGit("show-ref"),
+		Refs:    readGit("for-each-ref"),
 		Index:   readGit("ls-files", "--stage"),
 		Objects: SnapshotObjectsDir(t, filepath.Join(dir, ".git", "objects")),
 		Files:   files,
