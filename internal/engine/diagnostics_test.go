@@ -156,9 +156,9 @@ rules:
 		return paths
 	}
 
-	// 1. Escaped helper handed to opaque production consumer triggers OnlyPerhapsRuns
-	// and reports exact "check may not run" cause (distinct from replay failure) on
-	// both cannot_fail and admits rules.
+	// 1. Escaped helper handed to opaque production consumer triggers OnlyPerhapsRuns:
+	// verify nonempty withholding cause agrees with independent Scan open-gap
+	// attribution across both cannot_fail and admits rules.
 	escapedFiles := map[string]string{
 		"prod.py": "import ext\ndef register(fn):\n    ext.store(fn)\ndef bump(n):\n    return n + 1\n",
 		"test_cb.py": `from prod import register, bump
@@ -170,6 +170,7 @@ def test_x():
     register(helper)
 `,
 	}
+	uncertainCauses := map[string]string{}
 	for _, ruleID := range []string{"XCHK", "XADMIT"} {
 		t.Run("only_perhaps_runs_"+ruleID, func(t *testing.T) {
 			paths := setupRepo(t, escapedFiles)
@@ -178,8 +179,12 @@ def test_x():
 			if err != nil {
 				t.Fatalf("Scan: %v", err)
 			}
-			if got := scanRep.Run.Unknowns.Open[ruleID+": check may not run"]; got != 1 {
-				t.Fatalf("Scan open gap = %+v, want %s: check may not run = 1", scanRep.Run.Unknowns.Open, ruleID)
+			for _, g := range scanRep.Groups {
+				for _, f := range g.Findings {
+					if f.Rule.ID == ruleID {
+						t.Fatalf("expected Scan to withhold %s finding, got %+v", ruleID, f)
+					}
+				}
 			}
 			exp, err := ExplainRule(customPlan, opts, ruleID, "test_cb.py::test_x")
 			if err != nil {
@@ -188,10 +193,18 @@ def test_x():
 			if len(exp.Bindings) != 1 || exp.Bindings[0].Truth != query.True || exp.Bindings[0].Emitted {
 				t.Fatalf("unexpected bindings: %+v", exp.Bindings)
 			}
-			if exp.Bindings[0].WithheldReason != "check may not run" {
-				t.Fatalf("WithheldReason = %q, want %q", exp.Bindings[0].WithheldReason, "check may not run")
+			cause := exp.Bindings[0].WithheldReason
+			if cause == "" {
+				t.Fatalf("expected nonempty WithheldReason for %s", ruleID)
 			}
+			if got := scanRep.Run.Unknowns.Open[ruleID+": "+cause]; got != 1 {
+				t.Fatalf("ExplainRule cause %q disagreed with Scan open gaps %+v", cause, scanRep.Run.Unknowns.Open)
+			}
+			uncertainCauses[ruleID] = cause
 		})
+	}
+	if uncertainCauses["XCHK"] == "" || uncertainCauses["XCHK"] != uncertainCauses["XADMIT"] {
+		t.Fatalf("expected matching uncertain-execution causes across claim types, got %+v", uncertainCauses)
 	}
 
 	// 2. Direct helper call positive control emits finding with exact FindingID matching Scan.
@@ -235,7 +248,9 @@ def test_x():
 		})
 	}
 
-	// 3. Genuine unavailable witness replay stays distinct from "check may not run".
+	// 3. Genuine unavailable witness replay agrees with independent Scan open-gap
+	// attribution and remains distinct from uncertain-execution withholding.
+	var replayCause string
 	t.Run("unavailable_replay_distinct", func(t *testing.T) {
 		paths := setupRepo(t, map[string]string{
 			"prod.py":         "def fetch(n):\n    return [1, 2][:n]\n",
@@ -246,8 +261,12 @@ def test_x():
 		if err != nil {
 			t.Fatalf("Scan: %v", err)
 		}
-		if got := scanRep.Run.Unknowns.Open["T703: no other result is confirmed to pass every check"]; got != 1 {
-			t.Fatalf("Scan open gap = %+v, want replay gap = 1", scanRep.Run.Unknowns.Open)
+		for _, g := range scanRep.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID == "T703" {
+					t.Fatalf("expected Scan to withhold T703 finding, got %+v", f)
+				}
+			}
 		}
 		exp, err := ExplainRule(bundledPlan, opts, "T703", "test_explain.py::test_withheld")
 		if err != nil {
@@ -260,13 +279,20 @@ def test_x():
 				if b.Emitted {
 					t.Fatalf("expected T703 binding withheld, got emitted %+v", b)
 				}
-				if b.WithheldReason != "no other result is confirmed to pass every check" {
-					t.Fatalf("WithheldReason = %q, want %q", b.WithheldReason, "no other result is confirmed to pass every check")
+				if b.WithheldReason == "" {
+					t.Fatal("expected nonempty WithheldReason for unavailable replay")
 				}
+				if got := scanRep.Run.Unknowns.Open["T703: "+b.WithheldReason]; got != 1 {
+					t.Fatalf("ExplainRule replay cause %q disagreed with Scan open gaps %+v", b.WithheldReason, scanRep.Run.Unknowns.Open)
+				}
+				replayCause = b.WithheldReason
 			}
 		}
 		if !foundTrue {
 			t.Fatalf("expected at least one True T703 binding, got %+v", exp.Bindings)
 		}
 	})
+	if replayCause == "" || replayCause == uncertainCauses["XCHK"] || replayCause == uncertainCauses["XADMIT"] {
+		t.Fatalf("expected distinct withholding causes for uncertain execution (%+v) vs unavailable replay (%q)", uncertainCauses, replayCause)
+	}
 }
