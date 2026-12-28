@@ -208,15 +208,62 @@ func pairPlan(t *testing.T) *query.Plan {
 	return plan
 }
 
+type expectedPairCase struct {
+	rule    string
+	surface string
+	c       *pairCase
+}
+
+// reconcilePairReport validates report accounting and evaluates every expected
+// pair case without silently normalizing unverified unsupported_surface matches.
+func reconcilePairReport(rep engine.ExampleReport, cases map[string]expectedPairCase) (errs []string) {
+	if rep.Total != len(cases) {
+		return []string{fmt.Sprintf("evaluated %d of %d live cases", rep.Total, len(cases))}
+	}
+	if rep.Passed+len(rep.Failures) != rep.Total {
+		return []string{fmt.Sprintf("incomplete report accounting: passed=%d failures=%d total=%d", rep.Passed, len(rep.Failures), rep.Total)}
+	}
+	wrong := map[string]engine.ExampleFailure{}
+	for _, f := range rep.Failures {
+		exp, known := cases[f.Example]
+		if !known {
+			return []string{fmt.Sprintf("unexpected failure for unknown case %q: %+v", f.Example, f)}
+		}
+		if _, dup := wrong[f.Example]; dup {
+			return []string{fmt.Sprintf("duplicate failure for case %q: %+v", f.Example, f)}
+		}
+		if f.RuleID != "" && f.RuleID != exp.rule || f.Surface != "" && f.Surface != exp.surface || f.Expect != "" && f.Expect != exp.c.Expect {
+			return []string{fmt.Sprintf("failure metadata mismatch for %q: got (rule=%q surface=%q expect=%q), want (%q, %q, %q)",
+				f.Example, f.RuleID, f.Surface, f.Expect, exp.rule, exp.surface, exp.c.Expect)}
+		}
+		wrong[f.Example] = f
+	}
+	for id, exp := range cases {
+		got, detail := exp.c.Expect, ""
+		if f, ok := wrong[id]; ok {
+			got, detail = f.Got, f.Detail
+			// Preserve unsupported_surface distinct from observed result unless
+			// a waiting case explicitly observed unknown (never accept an
+			// unverified unsupported_surface match as proven).
+			if got == "unsupported_surface" && exp.c.Waits != "" && f.Observed == "unknown" {
+				got = f.Observed
+			}
+		}
+		if msg := exp.c.judge(got, detail, wrong[id].Alternatives...); msg != "" {
+			errs = append(errs, fmt.Sprintf("%s: %s", id, msg))
+		}
+	}
+	return errs
+}
+
 func TestConformancePairs(t *testing.T) {
 	plan := pairPlan(t)
 	examples := map[string][]query.Example{}
-	cases := map[string]*pairCase{}
+	cases := map[string]expectedPairCase{}
 	for _, o := range loadPairs(t, "pairs") {
 		for _, p := range o.Pairs {
 			for name, c := range p.cases() {
 				id := o.file + "/" + p.Surface + "/" + name
-				cases[id] = c
 				ex := query.Example{Name: id, Surface: p.Surface, Expect: c.Expect, Files: c.files, Target: p.Target, WitnessValue: c.Value}
 				if c.Target != "" {
 					ex.Target = c.Target
@@ -225,6 +272,7 @@ func TestConformancePairs(t *testing.T) {
 				if c.Rule != "" {
 					rule = c.Rule
 				}
+				cases[id] = expectedPairCase{rule: rule, surface: p.Surface, c: c}
 				examples[rule] = append(examples[rule], ex)
 			}
 		}
@@ -243,30 +291,65 @@ func TestConformancePairs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Total != len(cases) {
-		t.Fatalf("evaluated %d of %d live cases", rep.Total, len(cases))
+	for _, msg := range reconcilePairReport(rep, cases) {
+		t.Error(msg)
 	}
-	wrong := map[string]engine.ExampleFailure{}
-	for _, f := range rep.Failures {
-		if _, known := cases[f.Example]; !known {
-			t.Fatalf("unexpected failure for unknown case %q: %+v", f.Example, f)
-		}
-		if _, dup := wrong[f.Example]; dup {
-			t.Fatalf("duplicate failure for case %q: %+v", f.Example, f)
-		}
-		wrong[f.Example] = f
+}
+
+func TestPairReportReconciliation(t *testing.T) {
+	t.Parallel()
+	val := "aa"
+	matchCase := expectedPairCase{rule: "T703", surface: "go", c: &pairCase{Expect: "match", Value: &val}}
+	waitCase := expectedPairCase{rule: "T703", surface: "go", c: &pairCase{Expect: "match", Waits: "open"}}
+	clearCase := expectedPairCase{rule: "T703", surface: "go", c: &pairCase{Expect: "clear"}}
+
+	// Incomplete accounting (Passed + len(Failures) != Total) must fail even with no failures.
+	if errs := reconcilePairReport(engine.ExampleReport{Total: 2, Passed: 1}, map[string]expectedPairCase{
+		"a": matchCase, "b": clearCase,
+	}); len(errs) == 0 {
+		t.Error("expected incomplete report (Passed+len(Failures) != Total) to fail")
 	}
-	for id, c := range cases {
-		got, detail := c.Expect, ""
-		if f, ok := wrong[id]; ok {
-			got, detail = f.Got, f.Detail
-			if got == "unsupported_surface" && f.Observed != "" {
-				got = f.Observed
-			}
-		}
-		if msg := c.judge(got, detail, wrong[id].Alternatives...); msg != "" {
-			t.Errorf("%s: %s", id, msg)
-		}
+
+	// Unknown failure key and duplicate failure key must fail.
+	if errs := reconcilePairReport(engine.ExampleReport{
+		Total: 1, Passed: 0,
+		Failures: []engine.ExampleFailure{{RuleID: "T703", Example: "foreign", Surface: "go", Expect: "clear", Got: "match"}},
+	}, map[string]expectedPairCase{"a": clearCase}); len(errs) == 0 {
+		t.Error("expected unknown failure example key to fail")
+	}
+	if errs := reconcilePairReport(engine.ExampleReport{
+		Total: 2, Passed: 0,
+		Failures: []engine.ExampleFailure{
+			{RuleID: "T703", Example: "a", Surface: "go", Expect: "clear", Got: "match"},
+			{RuleID: "T703", Example: "a", Surface: "go", Expect: "clear", Got: "clear"},
+		},
+	}, map[string]expectedPairCase{"a": clearCase, "b": matchCase}); len(errs) == 0 {
+		t.Error("expected duplicate failure example key to fail")
+	}
+
+	// Metadata mismatch (RuleID/Surface/Expect) must fail.
+	if errs := reconcilePairReport(engine.ExampleReport{
+		Total: 1, Passed: 0,
+		Failures: []engine.ExampleFailure{{RuleID: "T405", Example: "a", Surface: "go", Expect: "clear", Got: "unknown"}},
+	}, map[string]expectedPairCase{"a": clearCase}); len(errs) == 0 {
+		t.Error("expected mismatched RuleID metadata to fail")
+	}
+
+	// Unsupported surface with observed match must NOT be normalized to proven pass!
+	if errs := reconcilePairReport(engine.ExampleReport{
+		Total: 1, Passed: 0,
+		Failures: []engine.ExampleFailure{{RuleID: "T703", Example: "a", Surface: "go", Expect: "match", Got: "unsupported_surface", Observed: "match"}},
+	}, map[string]expectedPairCase{"a": matchCase}); len(errs) == 0 {
+		t.Error("expected unsupported_surface with observed match to fail rather than pass unverified")
+	}
+
+	// Waiting case on unsupported surface observing unknown remains allowed;
+	// supported passing control succeeds cleanly.
+	if errs := reconcilePairReport(engine.ExampleReport{
+		Total: 2, Passed: 1,
+		Failures: []engine.ExampleFailure{{RuleID: "T703", Example: "w", Surface: "go", Expect: "match", Got: "unsupported_surface", Observed: "unknown"}},
+	}, map[string]expectedPairCase{"w": waitCase, "ok": clearCase}); len(errs) != 0 {
+		t.Errorf("expected waiting unsupported unknown + supported control to pass, got %v", errs)
 	}
 }
 
