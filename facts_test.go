@@ -692,7 +692,7 @@ rules:
   title: Check identity
   scope: test
   severity: low
-  claim: admits
+  claim: cannot_fail
   select:
     from: test.checks
     as: c
