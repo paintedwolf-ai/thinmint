@@ -32,3 +32,57 @@ func TestResult(t *testing.T) {
 		})
 	}
 }
+
+func TestIndirectTableInputs(t *testing.T) {
+	p := *pairPlan(t)
+	const path = "test_rates.py"
+	for _, tc := range []struct {
+		option string
+		direct bool
+	}{
+		{"", true}, {", False", true}, {", indirect=False", true},
+		{", indirect=True", false}, {", ['x']", false},
+		{", indirect=['x']", false}, {", indirect=('x',)", false},
+		{", indirect=names", false}, {", indirect=load()", false},
+	} {
+		t.Run(tc.option, func(t *testing.T) {
+			source := `import pytest
+names = ['x']
+@pytest.fixture
+def x(request): return False
+@pytest.fixture
+def y(request): return request.param
+@pytest.mark.parametrize('x,y', [(True,7), (True,8)]` + tc.option + `)
+def test_x(x,y): assert x
+@pytest.mark.parametrize('z',[1,2])
+def test_peer(z): assert z == 1
+`
+			want, count := "unknown", 3
+			if tc.direct {
+				want, count = "clear", 4
+			}
+			files := map[string]string{path: source}
+			got, detail, r := answer(p, pair{Surface: "py", Rule: "T405"}, &pairCase{Expect: want, files: files})
+			if got != want || r == nil || len(r.tests[path]) != count {
+				t.Fatalf("expected %s with %d cases, got %s (%s)", want, count, got, detail)
+			}
+			for i, g := range r.tests[path] {
+				if len(g.Checks) != 1 || len(g.Checks[0].Operands) == 0 {
+					t.Fatalf("%s lost its check", g.Name)
+				}
+				v := g.Checks[0].Operands[0]
+				if i >= count-2 {
+					if len(g.Parameters) != 1 || v.Raw != []string{"1", "2"}[i-count+2] {
+						t.Errorf("%s lost its independent input", g.Name)
+					}
+				} else if tc.direct {
+					if len(g.Parameters) != 2 || v.Kind != "bool" || v.Raw != "true" {
+						t.Errorf("%s lost direct bindings", g.Name)
+					}
+				} else if len(g.Parameters) != 0 || v.Kind == "bool" || len(g.Unknowns) == 0 {
+					t.Errorf("%s fixture result was treated as a direct cell", g.Name)
+				}
+			}
+		})
+	}
+}
