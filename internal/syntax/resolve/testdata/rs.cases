@@ -676,6 +676,75 @@ impl<T> W<T> where T: Copy { fn verify(&self) {} }
 impl Check for W<Item> { fn verify(&self) {} }
 fn main() { let w = W(Item); w.verify(); } //? w.verify
 
+=== standard trait without a provided method
+is: src/main.rs:3 function
+runs: src/main.rs:3 function
+--- src/main.rs
+struct A;
+impl Default for A { fn default() -> Self { A } }
+impl A { fn verify(&self) {} }
+fn main() { let a = A; a.verify(); } //? a.verify
+
+=== imported standard trait under another name
+is: src/main.rs:4 function
+runs: src/main.rs:4 function
+--- src/main.rs
+use std::default::Default as Initial;
+struct A;
+impl Initial for A { fn default() -> Self { A } }
+impl A { fn verify(&self) {} }
+fn main() { A.verify(); } //? A.verify
+
+=== local trait shadows one without provided methods
+is: src/main.rs:2 function
+runs: src/main.rs:2 function
+today: unknown
+--- src/main.rs
+struct A;
+trait Default: Sized { fn verify(self) {} }
+impl Default for A {}
+impl A { fn verify(&self) {} }
+fn main() { A.verify(); } //? A.verify
+
+=== a wildcard can replace the prelude trait
+none: an outside import can supply a trait with a default method
+--- src/main.rs
+use library::*;
+struct A;
+impl Default for A { fn default() -> Self { A } }
+impl A { fn verify(&self) {} }
+fn main() { A.verify(); } //? A.verify
+
+=== external namesake of a standard trait
+none: the trait definition is outside the tree
+--- src/main.rs
+use library::Default;
+struct A;
+impl Default for A { fn default() -> Self { A } }
+impl A { fn verify(&self) {} }
+fn main() { A.verify(); } //? A.verify
+
+=== a required method alongside a trait without defaults
+is: src/main.rs:4 function
+runs: src/main.rs:4 function
+--- src/main.rs
+use std::io::Read;
+struct A;
+impl Default for A { fn default() -> Self { A } }
+impl Read for A { fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> { Ok(0) } }
+fn main() { let _ = A.read(&mut []); } //? A.read
+
+=== a missing default alongside a trait without defaults
+is: external std::io::Read::bytes
+today: unknown
+--- src/main.rs
+use std::io::Read;
+struct A;
+impl Default for A { fn default() -> Self { A } }
+impl Read for A { fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> { Ok(0) } }
+impl A { fn bytes(&self) {} }
+fn main() { let _ = A.bytes(); } //? A.bytes
+
 === external default can take the receiver before a borrow
 is: external std::io::Read::bytes
 today: unknown

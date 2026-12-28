@@ -437,7 +437,8 @@ func (q *kinship) own(parts []part, name string, r role, at syntax.Node) (out []
 				if len(ds) == 0 {
 					if id := q.identity(base); id.Outcome == Definite && id.Decl.Valid() && id.Decl.Kind() == syntax.Class {
 						ds = q.fileOf(id.Decl).named(id.Decl, name, r)
-					} else {
+					} else if id.Outcome != External || id.onReceiver() || len(id.Assumed)+len(id.Writes) != 0 ||
+						!slices.Contains(a.file.rules.MemberSelf.RequiredOnly, id.FullName()) {
 						open = true
 					}
 				}
