@@ -26,8 +26,8 @@ const (
 )
 
 type Parameter struct {
-	Value    *Value
-	Position int // one-based formal slot for named inputs, zero for ordered inputs
+	Value *Value
+	Name  string // resolved key of a named binding, empty for ordered inputs
 }
 
 type Test struct {

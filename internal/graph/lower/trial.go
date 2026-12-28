@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 
@@ -444,11 +445,11 @@ func (w *walker) bindRow(row *lifecycle.Row) {
 		if c.Target.Valid() {
 			w.bind(c.Target, v)
 		}
-		params[i] = graph.Parameter{Value: v, Position: c.Position}
+		params[i] = graph.Parameter{Value: v, Name: c.Name}
 	}
-	// Only the identity projection follows formal order. Evaluate and bind in source order.
-	if len(params) > 1 && params[0].Position != 0 {
-		slices.SortFunc(params, func(a, b graph.Parameter) int { return a.Position - b.Position })
+	// Order only the identity projection. Evaluate and bind in source order.
+	if len(params) > 1 && params[0].Name != "" {
+		slices.SortFunc(params, func(a, b graph.Parameter) int { return cmp.Compare(a.Name, b.Name) })
 	}
 	w.test.Parameters = params
 }
