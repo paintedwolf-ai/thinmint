@@ -27,7 +27,7 @@ func TestFullFileChargesEvidenceAndVisits(t *testing.T) {
 		t.Fatalf("one operation: %d, %v", f.visits, err)
 	}
 	var stop *graph.FileRefusal
-	if err := block(1); !errors.As(err, &stop) || stop.Path != path || stop.Limit != uint64(maxFileVisits) {
+	if err := block(1); !errors.As(err, &stop) || stop.Path != path || stop.Limit != uint64(maxFileVisits) || stop.Unit != "visits" || stop.Reservation != 0 {
 		t.Fatalf("new block reset visits: %v", err)
 	}
 	row := &f.slots[0][0]

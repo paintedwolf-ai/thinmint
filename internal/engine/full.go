@@ -120,7 +120,7 @@ func (f *fullScan) evaluateBlock(p *query.Plan, o Options, block []graphlower.De
 			g.pending = row
 			f.evaluateTest(p, o, tests, t, g, &f.visits)
 			if f.visits < 0 {
-				return &graph.FileRefusal{Path: f.live.Path, Resource: "evaluation visits", Limit: uint64(maxFileVisits)}
+				return &graph.FileRefusal{Path: f.live.Path, Resource: "evaluation", Unit: "visits", Limit: uint64(maxFileVisits)}
 			}
 			g.pending = nil
 			if f.failed[t] {

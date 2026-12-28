@@ -291,9 +291,9 @@ func (f *fileWalk) readBlock(t *lifecycle.Test, index int, live *Retention) (uin
 	err := f.guarded(t, index)
 	if err == graph.ErrFileLimit {
 		if f.effort != nil && before < remaining {
-			return 0, &graph.FileRefusal{Path: live.Path, Resource: "graph turnover", Limit: maxTurnover}
+			return 0, &graph.FileRefusal{Path: live.Path, Resource: "graph turnover", Unit: "bytes", Limit: maxTurnover}
 		}
-		return 0, &graph.FileRefusal{Path: live.Path, Resource: "graph storage", Limit: live.Limit}
+		return 0, &graph.FileRefusal{Path: live.Path, Resource: "graph storage", Unit: "bytes", Limit: live.Limit}
 	}
 	bytes := before - f.left
 	if f.effort != nil {
@@ -377,7 +377,7 @@ func (l *fileWalk) runs(t *lifecycle.Test) (own []*graph.Test, ran map[*lifecycl
 		// Reserve before entering the walk. Recovery cannot refund a failed attempt.
 		if l.effort != nil {
 			if l.effort.work < limit {
-				return nil, nil, &graph.FileRefusal{Path: l.effort.path, Resource: "lowering work", Limit: maxFileWork}
+				return nil, nil, &graph.FileRefusal{Path: l.effort.path, Resource: "lowering", Unit: "work units", Limit: maxFileWork, Reservation: uint64(limit)}
 			}
 			l.effort.work -= limit
 		}
@@ -385,7 +385,7 @@ func (l *fileWalk) runs(t *lifecycle.Test) (own []*graph.Test, ran map[*lifecycl
 		if l.effort != nil {
 			l.effort.work += limit - w.test.Cost.Work
 			if l.effort.work < 0 {
-				return nil, nil, &graph.FileRefusal{Path: l.effort.path, Resource: "lowering work", Limit: maxFileWork}
+				return nil, nil, &graph.FileRefusal{Path: l.effort.path, Resource: "lowering", Unit: "work units", Limit: maxFileWork}
 			}
 		}
 		if !share(w.members, w.perhaps, &l.left) {

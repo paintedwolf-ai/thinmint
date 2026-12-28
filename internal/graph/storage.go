@@ -14,12 +14,17 @@ var ErrFileLimit = errors.New("file allowance exceeded")
 
 // FileRefusal invalidates the entire scan, including previously read blocks.
 type FileRefusal struct {
-	Path, Resource string
-	Limit          uint64
+	Path, Resource, Unit string
+	Limit                uint64
+	Reservation          uint64 // nonzero if the next row could not start
 }
 
 func (r *FileRefusal) Error() string {
-	return fmt.Sprintf("%s: file %s limit exceeded (limit %d)", display.Path(r.Path), r.Resource, r.Limit)
+	reason := "limit exceeded"
+	if r.Reservation > 0 {
+		reason = fmt.Sprintf("cannot reserve %d %s for the next row", r.Reservation, r.Unit)
+	}
+	return fmt.Sprintf("%s: file %s %s (limit %d %s)", display.Path(r.Path), r.Resource, reason, r.Limit, r.Unit)
 }
 
 func (r *FileRefusal) Unwrap() error { return ErrFileLimit }

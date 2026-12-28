@@ -34,7 +34,7 @@ func TestFileBlockOwnership(t *testing.T) {
 			return r.Keep(kept)
 		})
 		var stop *graph.FileRefusal
-		if seen != 2 || kept == 1 && err != nil || kept == 2 && (!errors.As(err, &stop) || stop.Path != path || stop.Limit != size+2) {
+		if seen != 2 || kept == 1 && err != nil || kept == 2 && (!errors.As(err, &stop) || stop.Path != path || stop.Limit != size+2 || stop.Unit != "bytes" || stop.Reservation != 0) {
 			t.Fatalf("kept %d: seen %d, %v", kept, seen, err)
 		}
 	}
@@ -50,14 +50,14 @@ func TestFileBlockOwnership(t *testing.T) {
 	}
 	live.used -= n
 	var stop *graph.FileRefusal
-	if _, err := f.readBlock(found[1], 1, &live); !errors.As(err, &stop) || stop.Limit != maxTurnover {
+	if _, err := f.readBlock(found[1], 1, &live); !errors.As(err, &stop) || stop.Limit != maxTurnover || stop.Unit != "bytes" || stop.Reservation != 0 {
 		t.Fatalf("turnover: %v", err)
 	}
 	f.effort = &effort{path: path, remaining: maxTurnover, work: maxWork}
 	if n, err := f.readBlock(found[2], 2, &live); err == nil || n == 0 || !f.block[0].Tests[0].Failed() || f.effort.remaining != maxTurnover-fileSpace(n) || f.effort.work != 0 {
 		t.Fatalf("recovered walk: %d %v", n, err)
 	}
-	if _, err := f.readBlock(found[1], 1, &live); !errors.As(err, &stop) || stop.Limit != maxFileWork {
+	if _, err := f.readBlock(found[1], 1, &live); !errors.As(err, &stop) || stop.Limit != maxFileWork || stop.Unit != "work units" || stop.Reservation != maxWork {
 		t.Fatalf("work reset after recovery: %v", err)
 	}
 }
