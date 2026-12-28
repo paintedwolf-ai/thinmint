@@ -374,3 +374,24 @@ func TestTSXGenericArrowKnownBody(t *testing.T) {
 		}
 	})
 }
+
+func TestHeritageUseSpace(t *testing.T) {
+	t.Parallel()
+	const source = "export const Cart = class { total(){return 3} };\nexport interface Cart {}\n"
+	for _, ext := range []string{".ts", ".tsx"} {
+		for _, base := range []string{"Cart", "shop.Cart"} {
+			file, origin := "client"+ext, "shop"+ext
+			p := project(t, nil, map[string]string{
+				origin: source + "class Local extends Cart {}\nnew Local().total() //1\n",
+				file: "import { Cart } from './shop'\nimport * as shop from './shop'\n" +
+					"class Special extends " + base + " {} //1\nnew Special().total() //2\n" +
+					"interface Contract extends " + base + " {} //3\nclass Impl implements " + base + " {} //4\n",
+			})
+			expect(t, p, origin, []want{{"//1", "new Local().total", origin + ":1 function"}})
+			expect(t, p, file, []want{
+				{"//1", base, origin + ":1 class"}, {"//2", "new Special().total", origin + ":1 function"},
+				{"//3", base, origin + ":2 class"}, {"//4", base, origin + ":2 class"},
+			})
+		}
+	}
+}

@@ -68,7 +68,7 @@ var shapes = parseShapes(map[Kind][2]string{
 	Spawn:         {"body!", ""},
 
 	Pattern: {"parts* type value", "form=any|bind|value|list|record|type|alternatives op=eq|same name=text"},
-	Type:    {"name arguments*", "nullable form=named|list|array|map|tuple|record|function|pointer|channel|union|intersection"},
+	Type:    {"name arguments*", "nullable space=value form=named|list|array|map|tuple|record|function|pointer|channel|union|intersection"},
 
 	Opaque: {"inside*", "reason=text complete jumps"},
 	Loss:   {"inside*", "form=error|missing"},
