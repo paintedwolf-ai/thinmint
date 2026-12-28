@@ -682,7 +682,8 @@ func (c call) operation() *graph.Value {
 func (c call) operationSite() *graph.Operation {
 	op := &graph.Operation{Span: spanOf(c.at), Name: nameOf(c.at), Arguments: c.values(), Discarded: c.at.Parent().Valid() && c.at.Parent().Kind() == syntax.Block}
 	for i, a := range c.arguments {
-		if !a.spread && a.label == "" && a.value != nil {
+		label := a.label()
+		if !a.spread && label == "" && a.value != nil {
 			continue
 		}
 		if op.Roles == nil {
@@ -696,7 +697,7 @@ func (c call) operationSite() *graph.Operation {
 		case a.spread:
 			op.Roles.Labels[i] = "*"
 		default:
-			op.Roles.Labels[i] = a.label
+			op.Roles.Labels[i] = label
 		}
 	}
 	return op

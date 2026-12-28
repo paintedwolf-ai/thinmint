@@ -584,8 +584,12 @@ func (w *walker) entry(e syntax.Node) *graph.Value {
 		v.Name = key.Name()
 		return v
 	}
-	v := w.derived(e, pairKind, k, value)
-	if l := w.about[k].literal; l != nil && l.Complete {
+	return w.pair(e, k, value)
+}
+
+func (m *maker) pair(e syntax.Node, key, value *graph.Value) *graph.Value {
+	v := m.derived(e, pairKind, key, value)
+	if l := m.about[key].literal; l != nil && l.Complete {
 		v.Name = l.Value
 	}
 	return v
