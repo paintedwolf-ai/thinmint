@@ -81,6 +81,29 @@ func wholeModuleLoss(w *state, object *graph.Value) {
 	}
 }
 
+// wholeModuleLossInside propagates whole-module parse loss for module
+// namespaces passed directly or held inside containers/joins handed to an
+// opaque call, bounded by the lowering work budget.
+func wholeModuleLossInside(w spread, values []*graph.Value) {
+	if len(values) == 0 || w.test.ParseLoss() {
+		return
+	}
+	for _, x := range values {
+		wholeModuleLoss(w.state, x)
+	}
+	if w.test.ParseLoss() {
+		return
+	}
+	held := w.inside(values)
+	w.cost.Work += len(held)
+	for _, x := range held {
+		if w.overBudget() || w.test.ParseLoss() {
+			break
+		}
+		wholeModuleLoss(w.state, x)
+	}
+}
+
 func recordLoss(w *state, at syntax.Node) {
 	w.test.Lose()
 	w.unknown(unknown{reason: "source that could not be read", at: at, extent: graph.DeclarationExtent})
@@ -251,12 +274,12 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 		}
 		lost[x] = true
 		if slices.Contains(arguments, x) {
-			wholeModuleLoss(&c.state, x)
 			w.given(x, by)
 		} else {
 			w.mutation().loseMembers(x, by)
 		}
 	}
+	wholeModuleLossInside(w, arguments)
 	if len(c.standing.begun) == 0 {
 		return append(reach, held...)
 	}
