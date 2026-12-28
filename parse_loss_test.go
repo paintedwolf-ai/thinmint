@@ -586,3 +586,31 @@ func TestCoverageViaSharedSource(t *testing.T) {
 	writeGateFiles(t, repo, map[string]string{owner: reader + bad, "shared_test.go": supplier})
 	check(2, owner)
 }
+
+func TestCoverageWithoutDiscoveredTests(t *testing.T) {
+	for _, tc := range []struct{ path, broken, intact string }{
+		{"test_total.py", "def test_total(\n", "def helper(): return 1\n"},
+		{"total_test.go", "package p\nfunc TestTotal(\n", "package p\n"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			files := map[string]string{"test_other.py": "def test_live(tmp_path): assert tmp_path\ndef test_partial(\n"}
+			repo := newIdentityRepo(t, files)
+			changed := engine.Options{Base: "HEAD", Direct: true}
+			files[tc.path] = tc.intact
+			repo.replace(files)
+			if r := repo.scan(changed); r.Run.Incomplete(true) {
+				t.Fatalf("unrelated loss: %+v", r.Run)
+			}
+			files[tc.path] = tc.broken
+			repo.replace(files)
+			requireUnreadSource(t, repo.scan(changed), tc.path)
+			requireUnreadSource(t, repo.scan(engine.Options{}), tc.path)
+			runGit(t, repo.dir, "commit", "-qm", "lost test")
+			if r := repo.scan(changed); r.Run.Incomplete(true) {
+				t.Fatalf("existing loss alongside readable tests: %+v", r.Run)
+			}
+			changed.Paths = []string{tc.path}
+			requireUnreadSource(t, repo.scan(changed), tc.path)
+		})
+	}
+}

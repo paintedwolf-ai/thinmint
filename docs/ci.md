@@ -29,6 +29,11 @@ A file containing a literal NUL byte has a digest. A file above 4 MiB has none.
 Naming an unreadable test file explicitly still requests analysis
 even if its bytes match the base.
 
+Syntax damage can reach a test through a shared declaration in another
+file. If every test in a file becomes unreadable this way, coverage is
+incomplete even with `--direct` and unchanged test source. A damaged test
+file with no surviving declarations also lacks coverage.
+
 Moving a test file with a literal NUL byte, or one where syntax
 errors reach every test, leaves the gate incomplete even on an exact
 rename. The path can affect which tests the runner registers, and the

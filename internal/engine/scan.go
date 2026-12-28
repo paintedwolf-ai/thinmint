@@ -236,36 +236,38 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 	err := runFiles(work, workers, func(i int) error {
 		path := paths[i]
 		tests, err := current.lower(path)
-		if err != nil || len(tests) == 0 {
+		if err != nil {
 			return err
 		}
-		part := newReport(p.Digest)
-		if part.guardedFile(path, func() {
-			var prior priorEvidence
-			if old != nil {
-				from := moves.at(path).from
-				prior.tests, prior.uncertain, err = old.priorTests(from, failed)
-				if err != nil {
-					return
+		var prior priorEvidence
+		from := moves.at(path).from
+		if len(tests) != 0 {
+			part := newReport(p.Digest)
+			if part.guardedFile(path, func() {
+				if old != nil {
+					prior.tests, prior.uncertain, err = old.priorTests(from, failed)
+					if err != nil {
+						return
+					}
+					if err = prior.pair(old, current, moves, from, path, tests, others); err != nil {
+						return
+					}
 				}
-				if err = prior.pair(old, current, moves, from, path, tests, others); err != nil {
-					return
-				}
+				part.analyze(p, o, current, old, path, tests, prior)
+			}) {
+				reports[i] = part
+			} else {
+				reports[i] = &Report{Run: Run{Errors: part.Run.Errors}}
 			}
-			if loss != nil && allLost(tests) {
-				loss[i] = newLoss
-				if current.sameCoverage(old, path, path) && moves.at(path).from == path && allLost(prior.tests) {
-					loss[i] = existingLoss
-				}
+			if err != nil {
+				return fmt.Errorf(inBase+"%w", err)
 			}
-			part.analyze(p, o, current, old, path, tests, prior)
-		}) {
-			reports[i] = part
-		} else {
-			reports[i] = &Report{Run: Run{Errors: part.Run.Errors}}
 		}
-		if err != nil {
-			return fmt.Errorf(inBase+"%w", err)
+		if loss != nil && current.lostTests(path, tests) {
+			loss[i] = newLoss
+			if current.sameCoverage(old, path, path) && from == path && old.lostTests(path, prior.tests) {
+				loss[i] = existingLoss
+			}
 		}
 		return nil
 	})
