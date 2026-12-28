@@ -295,12 +295,9 @@ class TestBeta:
 	// 2. True same-container duplicate: inserting a new same-named test at the top
 	//    must NEVER transfer an existing acknowledgement to the inserted test, and
 	//    must remain explicitly AmbiguousBase under --changed.
-	dupBase := `def test_dup():
-    assert True
-
-def test_dup():
-    assert 1 == 1
-`
+	const original = "def test_dup():\n    assert True\n"
+	const other = "def test_dup():\n    assert 1 == 1\n"
+	dupBase := conditionalDefinitions(original, other)
 	dupDir := initIdentityRepo(t, map[string]string{"test_dup.py": dupBase})
 	dupBaseSHA := strings.TrimSpace(runGit(t, dupDir, "rev-parse", "HEAD"))
 	if err := os.Chdir(dupDir); err != nil {
@@ -315,15 +312,7 @@ def test_dup():
 	}
 	ackID := dupBefore.Groups[0].Findings[0].ID
 
-	dupInserted := `def test_dup():
-    assert "new_unacked"
-
-def test_dup():
-    assert True
-
-def test_dup():
-    assert 1 == 1
-`
+	dupInserted := conditionalDefinitions("def test_dup():\n    assert \"new_unacked\"\n", original, other)
 	if err := os.WriteFile(filepath.Join(dupDir, "test_dup.py"), []byte(dupInserted), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -364,14 +353,7 @@ def test_dup():
 
 	// 3. Formatting-only edit inside a duplicate declaration must preserve its ID
 	//    (no churn from blank lines/comments), while still refusing ack transfer.
-	dupFormatted := `def test_dup():
-    # formatting-only comment
-
-    assert True
-
-def test_dup():
-    assert 1 == 1
-`
+	dupFormatted := conditionalDefinitions("def test_dup():\n    # formatting-only comment\n\n    assert True\n", other)
 	if err := os.WriteFile(filepath.Join(dupDir, "test_dup.py"), []byte(dupFormatted), 0o644); err != nil {
 		t.Fatal(err)
 	}
