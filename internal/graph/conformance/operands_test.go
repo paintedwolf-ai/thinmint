@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // spelled writes what a value is: a call with its arguments, a part with what it
@@ -487,6 +488,7 @@ func TestAdditiveFieldMarkLenienceAndStrictFailureIdentityLowers(t *testing.T) {
 		name            string
 		src             string
 		wantDeclUnknown bool
+		wantDeclLine    int
 		wantThrows      bool
 		wantRootFailure bool
 		wantVariant     string
@@ -499,11 +501,12 @@ func TestAdditiveFieldMarkLenienceAndStrictFailureIdentityLowers(t *testing.T) {
 pytestmark = []
 if os.environ.get("STRICT"):
     pytestmark += [pytest.mark.xfail(strict=True)]
-pytestmark += [pytest.mark.xfail(False)]
+pytestmark += [pytest.mark.xfail(False, reason="off")]
 def test_a():
     assert 1 == 1
 `,
 			wantDeclUnknown: true,
+			wantDeclLine:    6,
 			wantBodyLine:    7,
 		},
 		{
@@ -513,46 +516,63 @@ pytestmark = []
 if os.environ.get("STRICT"):
     pytestmark += [pytest.mark.xfail(strict=True)]
 if os.environ.get("OFF"):
-    pytestmark += [pytest.mark.xfail(False)]
+    pytestmark += [pytest.mark.xfail(False, reason="off")]
 def test_a():
     assert 1 == 1
 `,
 			wantDeclUnknown: true,
+			wantDeclLine:    7,
 			wantBodyLine:    8,
 		},
 		{
 			name: "unconditional inactive xfail then conditional strict append lowers declaration unknown",
 			src: `import os, pytest
 pytestmark = []
-pytestmark += [pytest.mark.xfail(False)]
+pytestmark += [pytest.mark.xfail(False, reason="off")]
 if os.environ.get("STRICT"):
     pytestmark += [pytest.mark.xfail(strict=True)]
 def test_a():
     assert 1 == 1
 `,
 			wantDeclUnknown: true,
+			wantDeclLine:    6,
 			wantBodyLine:    7,
 		},
 		{
 			name: "active xfail then unconditional inactive xfail lowers declaration unknown",
 			src: `import pytest
-pytestmark = [pytest.mark.xfail(True)]
-pytestmark += [pytest.mark.xfail(False)]
+pytestmark = [pytest.mark.xfail(True, reason="on")]
+pytestmark += [pytest.mark.xfail(False, reason="off")]
 def test_a():
     assert 1 == 1
 `,
 			wantDeclUnknown: true,
+			wantDeclLine:    4,
 			wantBodyLine:    5,
+		},
+		{
+			name: "active xfail then conditional inactive append lowers declaration unknown",
+			src: `import os, pytest
+pytestmark = [pytest.mark.xfail(True, reason="on")]
+if os.environ.get("OFF"):
+    pytestmark += [pytest.mark.xfail(False, reason="off")]
+def test_a():
+    assert 1 == 1
+`,
+			wantDeclUnknown: true,
+			wantDeclLine:    5,
+			wantBodyLine:    6,
 		},
 		{
 			name: "inactive xfail then unconditional active xfail lowers declaration unknown",
 			src: `import pytest
-pytestmark = [pytest.mark.xfail(False)]
-pytestmark += [pytest.mark.xfail(True)]
+pytestmark = [pytest.mark.xfail(False, reason="off")]
+pytestmark += [pytest.mark.xfail(True, reason="on")]
 def test_a():
     assert 1 == 1
 `,
 			wantDeclUnknown: true,
+			wantDeclLine:    4,
 			wantBodyLine:    5,
 		},
 		{
@@ -561,7 +581,7 @@ def test_a():
 pytestmark = []
 if os.environ.get("STRICT"):
     pytestmark += [pytest.mark.xfail(strict=True)]
-pytestmark = [pytest.mark.xfail(False)]
+pytestmark = [pytest.mark.xfail(False, reason="off")]
 def test_a():
     assert 1 == 1
 `,
@@ -604,11 +624,18 @@ def test_a():
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			x := lowered(t, python(tc.src))
-			hasDeclUnknown := slices.ContainsFunc(x.Unknowns, func(u *graph.Unknown) bool {
-				return u.Extent == graph.DeclarationExtent
-			})
-			if hasDeclUnknown != tc.wantDeclUnknown {
-				t.Fatalf("hasDeclUnknown=%t, want %t (unknowns=%+v)", hasDeclUnknown, tc.wantDeclUnknown, x.Unknowns)
+			var declUnknowns []*graph.Unknown
+			for _, u := range x.Unknowns {
+				if u.Extent == graph.DeclarationExtent {
+					declUnknowns = append(declUnknowns, u)
+				}
+			}
+			if tc.wantDeclUnknown {
+				if len(declUnknowns) != 1 || declUnknowns[0].Reason != "a failure may be tolerated" || declUnknowns[0].Site.Line != tc.wantDeclLine {
+					t.Fatalf("declUnknowns=%+v, want 1 tolerance unknown on line %d", declUnknowns, tc.wantDeclLine)
+				}
+			} else if len(declUnknowns) != 0 {
+				t.Fatalf("declUnknowns=%+v, want none", declUnknowns)
 			}
 			var throwsChecks, bodyChecks []*graph.Check
 			for _, c := range x.Checks {
@@ -835,5 +862,121 @@ func Price(x int) int {return x*2}
 		if known != (c.want != "unknown") || empty != (c.want == "clear") {
 			t.Errorf("%s: empty=%v known=%v", c.expr, empty, known)
 		}
+	}
+}
+
+func TestAdditiveFieldMarkRelianceLowers(t *testing.T) {
+	t.Parallel()
+	lowerOne := func(t *testing.T, src string) *graph.Test {
+		t.Helper()
+		r, err := readCore(map[string]string{
+			"third_party/flags/__init__.py": "FLAG = False\n",
+			"test_marks.py":                 src,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tests := r.tests["test_marks.py"]
+		if len(tests) != 1 {
+			t.Fatalf("got %d tests, want 1", len(tests))
+		}
+		return tests[0]
+	}
+	countDirSearched := func(gt *graph.Test) int {
+		n := 0
+		for _, a := range gt.Assumed {
+			if a.Reason == string(resolve.DirectorySearched) {
+				n++
+			}
+		}
+		return n
+	}
+
+	// Assumption-bearing inactive xfail propagates DirectorySearched to lowered test reliance.
+	assumed := lowerOne(t, `import pytest
+from flags import FLAG
+pytestmark = [pytest.mark.xfail(FLAG, reason="flag")]
+def test_a():
+    assert 1 == 1
+`)
+	if n := countDirSearched(assumed); n != 1 {
+		t.Errorf("assumed xfail lowered DirectorySearched count=%d, want 1 (Assumed=%+v)", n, assumed.Assumed)
+	}
+	if len(assumed.Unknowns) != 0 {
+		t.Errorf("assumed inactive xfail unexpectedly lowered unknowns: %+v", assumed.Unknowns)
+	}
+
+	// Repeated conditional appends keep reliance unique and preserve tolerance unknown.
+	repeated := lowerOne(t, `import os, pytest
+from flags import FLAG
+pytestmark = [pytest.mark.xfail(True, reason="on")]
+if os.environ.get("A"):
+    pytestmark += [pytest.mark.xfail(FLAG, reason="flag")]
+if os.environ.get("B"):
+    pytestmark += [pytest.mark.xfail(FLAG, reason="flag")]
+def test_a():
+    assert 1 == 1
+`)
+	if n := countDirSearched(repeated); n != 1 {
+		t.Errorf("repeated conditional append DirectorySearched count=%d, want 1 (Assumed=%+v)", n, repeated.Assumed)
+	}
+	if !slices.ContainsFunc(repeated.Unknowns, func(u *graph.Unknown) bool {
+		return u.Extent == graph.DeclarationExtent && u.Reason == "a failure may be tolerated" && u.Site.Line == 8
+	}) {
+		t.Errorf("repeated conditional append missing tolerance unknown at line 8: %+v", repeated.Unknowns)
+	}
+
+	// Two imported predicates with distinct directory evidence through conditional replacement
+	// preserve both distinct origins in lowered test reliance.
+	distinctReading, err := readCore(map[string]string{
+		"third_party/flags_a/__init__.py": "FLAG_A = False\n",
+		"third_party/flags_b/__init__.py": "FLAG_B = False\n",
+		"test_marks.py": `import os, pytest
+from flags_a import FLAG_A
+from flags_b import FLAG_B
+pytestmark = [pytest.mark.xfail(FLAG_A, reason="a")]
+if os.environ.get("ALT"):
+    pytestmark = [pytest.mark.xfail(FLAG_B, reason="b")]
+def test_a():
+    assert 1 == 1
+`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	distinctTests := distinctReading.tests["test_marks.py"]
+	if len(distinctTests) != 1 {
+		t.Fatalf("distinct origins lowered: got %d tests, want 1", len(distinctTests))
+	}
+	var distinctAssumed []graph.Assumption
+	for _, a := range distinctTests[0].Assumed {
+		if a.Reason == string(resolve.DirectorySearched) {
+			distinctAssumed = append(distinctAssumed, a)
+		}
+	}
+	if len(distinctAssumed) != 2 || distinctAssumed[0] == distinctAssumed[1] {
+		t.Errorf("distinct origins lowered DirectorySearched=%+v, want 2 distinct origins", distinctAssumed)
+	}
+
+	// Unconditional replacement discarding prior assumption-bearing xfail must not leak reliance.
+	discarded := lowerOne(t, `import pytest
+from flags import FLAG
+pytestmark = [pytest.mark.xfail(FLAG, reason="flag")]
+pytestmark = []
+def test_a():
+    assert 1 == 1
+`)
+	if n := countDirSearched(discarded); n != 0 {
+		t.Errorf("discarded xfail leaked DirectorySearched count=%d (Assumed=%+v)", n, discarded.Assumed)
+	}
+
+	// Literal False control carries no DirectorySearched reliance.
+	literal := lowerOne(t, `import pytest
+pytestmark = [pytest.mark.xfail(False, reason="literal")]
+def test_a():
+    assert 1 == 1
+`)
+	if n := countDirSearched(literal); n != 0 {
+		t.Errorf("literal xfail unexpectedly carried DirectorySearched count=%d (Assumed=%+v)", n, literal.Assumed)
 	}
 }
