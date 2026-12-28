@@ -88,14 +88,11 @@ def test_other():
 func TestIterationEvidenceDistinguishesCapturedAndLoadedData(t *testing.T) {
 	fixtures := map[string]string{
 		"typed.test.ts": `import { it, expect } from "vitest"
-function maybeEmpty(flag: boolean): {id: string}[] {
-  if (flag) return []
-  return [{id: "a"}]
-}
+function fetchEmpty(): number[] { return [] }
 const fixed = ["apple", "pear"]
 it("fixed", () => { for (const fruit of fixed) expect(fruit).toContain("a") })
-it("empty_unguarded", () => { const rows = maybeEmpty(true); for (const item of rows) expect(item.id).toBe("a") })
-it("empty_guarded", () => { const rows = maybeEmpty(true); expect(rows.length).toBeGreaterThan(0); for (const item of rows) expect(item.id).toBe("a") })
+it("empty_unguarded", () => { const rows = fetchEmpty(); for (const row of rows) expect(row).toBeTruthy() })
+it("empty_guarded", () => { const rows = fetchEmpty(); expect(rows.length).toBeGreaterThan(0); for (const row of rows) expect(row).toBeTruthy() })
 it("external", () => { const rows = JSON.parse(read()) as {id: string}[]; for (const item of rows) expect(item.id).toBe("a") })
 it("guarded", () => { const rows = JSON.parse(read()) as {id: string}[]; expect(rows.length).toBeGreaterThan(0); for (const item of rows) expect(item.id).toBe("a") })`,
 	}

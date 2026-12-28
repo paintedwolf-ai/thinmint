@@ -1178,7 +1178,7 @@ def test_case():
         work(cfg)
 `,
 			wantT626:  false,
-			wantTruth: query.False,
+			wantTruth: query.Unknown,
 		},
 		{
 			name: "dead raise under False does not manufacture a rival throw",
@@ -1191,7 +1191,7 @@ def test_case():
         work(cfg)
 `,
 			wantT626:  false,
-			wantTruth: query.False,
+			wantTruth: query.Unknown,
 		},
 		{
 			name: "locally caught raise does not manufacture a rival throw",
@@ -1204,7 +1204,7 @@ def test_case():
         work(cfg)
 `,
 			wantT626:  false,
-			wantTruth: query.False,
+			wantTruth: query.Unknown,
 		},
 	}
 

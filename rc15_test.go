@@ -421,14 +421,14 @@ fn control_integration_test_helper() {
 	})
 	wantRust := []string{
 		"prod_loop_vacuous",
+		"prod_all_quantifier_vacuous",
 		"control_prod_len_checked",
-		"control_prod_fixed_nonempty",
-		"control_test_only_helper",
-		"control_cfg_test_impl",
-		"control_cfg_test_method_only",
-		"control_cfg_test_trait_impl",
-		"control_vec_macro_nonempty",
-		"control_custom_zip_nonempty",
+		"control_prod_any_quantifier",
+		"control_fixed_nonempty_generator",
+		"control_cfg_test_top_level_impl",
+		"control_cfg_test_impl_iter_all",
+		"control_vec_macro_input_abstains",
+		"control_unresolved_zip_method_abstains",
 		"prod_under_tests_path_still_production",
 		"prod_cfg_comment_comma_still_production",
 		"prod_cfg_quoted_comma_still_production",
@@ -443,11 +443,10 @@ fn control_integration_test_helper() {
 	if len(res.discovered) != len(wantRust) {
 		t.Fatalf("expected %d Rust tests, got %d (%v)", len(wantRust), len(res.discovered), res.discovered)
 	}
-	if res.witnesses["control_prod_len_checked"] != nil {
-		t.Errorf("length-checked Rust control unexpectedly produced EmptyIteration witness: %+v", res.witnesses["control_prod_len_checked"])
-	}
-	if res.witnesses["control_prod_fixed_nonempty"] != nil {
-		t.Errorf("fixed-nonempty Rust control unexpectedly produced EmptyIteration witness: %+v", res.witnesses["control_prod_fixed_nonempty"])
+	for _, noClaim := range []string{"control_prod_len_checked", "control_fixed_nonempty_generator", "control_prod_any_quantifier"} {
+		if res.witnesses[noClaim] != nil {
+			t.Errorf("Rust control %q unexpectedly produced EmptyIteration witness: %+v", noClaim, res.witnesses[noClaim])
+		}
 	}
 }
 
