@@ -293,7 +293,7 @@ func (b *observer) collect(t *graph.Test) {
 			delete(n.Gaps, "observations")
 		} else if b.budget <= 0 {
 			n.Mark(query.ObservationBound, "observations")
-			n.MarkFact(query.ObservationBound, "observations_complete")
+			n.InheritFact("observations_complete", "observations")
 		}
 	}
 }

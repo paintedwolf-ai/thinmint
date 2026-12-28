@@ -257,6 +257,7 @@ func TestEvidenceCutGate(t *testing.T) {
 		return "from lib import bump\ndef test_case():\n    xs=[" + first + strings.Repeat(",1", count-1) + "]\n    assert xs == xs\n"
 	}
 	large, small, hit := list(4096, "1"), list(4095, "1"), list(4096, "bump(1)")
+	many := strings.Replace(large, "    xs=", strings.Repeat("    assert bump(1) == 2\n", 70)+"    xs=", 1)
 	const policy = "schema: thinmint.rules/v1\nrules:\n- {id: CHECK, title: Examine call, scope: test, severity: high, claim: cannot_fail, gate: true, risk: r, advice: a, witness: source_span, select: {from: test.checks, as: c, where: %s}}\n"
 	for _, tc := range []struct {
 		name, prior, source, expr string
@@ -267,6 +268,8 @@ func TestEvidenceCutGate(t *testing.T) {
 		{"early refutation", "", hit, absent, 0, 0},
 		{"unrelated", "", large, same, 1, 0},
 		{"union", "", large, "{none: {from: test.checked_operations, as: op, where: {fact: [same, op, op]}}}", 2, 2},
+		{"late same subject", many, list(4, "1"), absent, 2, 4},
+		{"late different subject", many, strings.Replace(list(4, "1"), "xs == xs", "xs == []", 1), absent, 1, 0},
 		{"limited prior", large, list(4, "1"), absent, 2, 4},
 		{"refuted prior", hit, list(4, "1"), absent, 1, 0},
 		{"unrelated prior", large, list(4, "bump(1)"), anyOp, 1, 0},

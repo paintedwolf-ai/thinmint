@@ -52,8 +52,6 @@ const (
 	ObservationBound
 )
 
-func (g Omission) Limited() bool { return g&(SliceBound|ObservationBound) != 0 }
-
 func (n *Node) Incomplete(field string) bool { return n.Gaps[field] != 0 }
 
 func (n *Node) Mark(g Omission, fields ...string) {
@@ -70,7 +68,8 @@ func (n *Node) Mark(g Omission, fields ...string) {
 
 // Facts on a node can also depend on a bounded collection. Reserve a
 // separate key from field names, just as for multiplicity.
-func (n *Node) MarkFact(g Omission, name string) { n.Mark(g, "?"+name) }
+func factKey(name string) string               { return "?" + name }
+func (n *Node) InheritFact(name, field string) { n.Mark(n.Gaps[field], factKey(name)) }
 
 // A field name cannot be empty. Reserve this key for the node itself.
 const multiplicity = ""
@@ -156,8 +155,6 @@ const (
 
 // OmitsAnswers distinguishes missing results from shortened evidence.
 func (l Limit) OmitsAnswers() bool { return l != ProofDisplay }
-
-func (l Limit) Evidence() bool { return l == SliceLimit || l == ObservationLimit }
 
 // Cut says that a limit ended work, and on which rule if it was one rule.
 type Cut struct {
