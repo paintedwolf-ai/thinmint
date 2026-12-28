@@ -156,9 +156,11 @@ func (f *fullScan) finish(path string) error {
 			g.ID = f.order.id(path, row.identity.id, row.hash)
 			first := len(f.Run.Warnings)
 			f.Run.recordStops(g.Declaration, row.limits, g.ID, warned)
-			if err := f.live.Keep(uint64(len(g.ID)) + textSize(f.Run.Warnings[first:])); err != nil {
+			now := f.outputBytes()
+			if err := f.live.Keep(now - prev + uint64(len(g.ID)) + textSize(f.Run.Warnings[first:])); err != nil {
 				return err
 			}
+			prev = now
 		}
 	}
 	for _, slot := range f.slots {
@@ -172,6 +174,7 @@ func (f *fullScan) finish(path string) error {
 			f.Run.GateCuts = append(f.Run.GateCuts, row.gates...)
 			f.Run.Errors = append(f.Run.Errors, row.reporting...)
 			counts[row.scope]++
+			first := len(f.Run.Errors)
 			f.step("reporting the test", g.Test, g.Declaration, func() {
 				g.Test = testLabel(g.Test, counts[row.scope])
 				for j, k := range row.keys {
@@ -188,12 +191,12 @@ func (f *fullScan) finish(path string) error {
 					f.Diagnostics = append(f.Diagnostics, *d)
 				}
 			})
-			now := backing(f.Groups) + backing(f.Diagnostics) + backing(f.Run.Errors) + backing(f.Run.GateCuts) + backing(f.Run.Warnings)
-			ids := uint64(len(g.Test))
-			for j := range g.Findings {
-				ids += uint64(len(g.Findings[j].key) + len(g.Findings[j].ID))
+			now := f.outputBytes()
+			n := now - prev + g.renderedBytes()
+			for _, e := range f.Run.Errors[first:] {
+				n += uint64(len(e.Reason))
 			}
-			if err := f.live.Keep(now - prev + ids); err != nil {
+			if err := f.live.Keep(n); err != nil {
 				return err
 			}
 			prev = now

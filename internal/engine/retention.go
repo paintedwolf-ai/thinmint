@@ -38,10 +38,15 @@ func (r *pendingRow) retained() uint64 {
 	}
 	n += backing(g.Reasons) + textSize(g.Reasons) + backing(g.Findings)
 	n += uint64(len(g.causes)) * uint64(2*unsafe.Sizeof(""))
+	// Cut membership is recorded later by test ID.
+	n += uint64(len(r.cuts)+len(r.limits)) * uint64(unsafe.Sizeof("")+unsafe.Sizeof(true))
 	for i := range g.Findings {
 		f := &g.Findings[i]
 		n += backing(f.loopKeys) + textSize(f.loopKeys) + backing(f.Related) + backing(f.Assumed) + backing(f.Proof)
-		n += uint64(len(f.Binding) + len(f.Evidence) + len(f.Recommendation) + len(f.dedupKey) + len(f.occurrence))
+		n += uint64(len(f.Binding) + len(f.Evidence) + len(f.dedupKey))
+		for _, assumption := range f.Assumed {
+			n += uint64(len(assumption.Name) + len(assumption.Reason))
+		}
 		for _, step := range f.Proof {
 			n += backing(step.Args) + textSize(step.Args)
 		}
@@ -62,6 +67,21 @@ func (r *pendingRow) retained() uint64 {
 				n += uint64(unsafe.Sizeof(*c))
 			}
 		}
+	}
+	return n
+}
+
+// Final numbering creates output arrays, labels, identities and advice.
+// Charge only new backing and the current row, never the preceding groups.
+func (f *fullScan) outputBytes() uint64 {
+	return backing(f.Groups) + backing(f.Diagnostics) + backing(f.Run.Errors) + backing(f.Run.GateCuts) + backing(f.Run.Warnings)
+}
+
+func (g *Group) renderedBytes() uint64 {
+	n := uint64(len(g.Test))
+	for i := range g.Findings {
+		x := &g.Findings[i]
+		n += uint64(len(x.key) + len(x.ID) + len(x.occurrence) + len(x.Recommendation))
 	}
 	return n
 }
