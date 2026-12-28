@@ -130,7 +130,7 @@ func (s *factSelection) inspect(o Options, target string, observe func(FactBucke
 
 	rep := &FactReport{
 		Path:     filePath,
-		Test:     match.Name,
+		Test:     testName,
 		Language: match.Lang,
 		Span:     match.Span,
 	}
@@ -315,30 +315,32 @@ func inspectedTest(o Options, filePath, testName string) (*graph.Test, []*graph.
 	if err := scannerFailure(snap.failed()); err != nil {
 		return nil, nil, err
 	}
-	match := findTestByName(tests, testName)
+	match, err := findTestByName(tests, testName)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s: %w", filePath, err)
+	}
 	if match == nil {
 		return nil, nil, fmt.Errorf("test %q not found in %s", testName, filePath)
 	}
 	return match, tests, nil
 }
 
-func findTestByName(tests []*graph.Test, want string) *graph.Test {
+// Use the scan label. A literal title can collide with a numbered label.
+func findTestByName(tests []*graph.Test, want string) (*graph.Test, error) {
 	counts := map[string]int{}
+	var match *graph.Test
 	for _, t := range tests {
-		label := t.Name
-		if label == "" {
-			label = "anonymous"
+		key := scopedKey(t, t.Name)
+		counts[key]++
+		if testLabel(t.Name, counts[key]) != want {
+			continue
 		}
-		counts[label]++
-		qualified := label
-		if counts[label] > 1 {
-			qualified = fmt.Sprintf("%s #%d", label, counts[label])
+		if match != nil {
+			return nil, fmt.Errorf("ambiguous test label %q", want)
 		}
-		if t.Name == want || qualified == want {
-			return t
-		}
+		match = t
 	}
-	return nil
+	return match, nil
 }
 
 func attributeEntityUnknowns(a *arena, match *graph.Test, item inspectItem) []UnknownEntry {

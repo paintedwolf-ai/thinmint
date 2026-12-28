@@ -59,6 +59,8 @@ A rule selects a graph object and states the claim, risk and suggested improveme
 
 Inspect the catalog with `thinmint rules` and `thinmint predicates`. Inspect extracted entities and facts for a declaration with `thinmint facts PATH::TEST` (filter with `--entity Check`, `--fact check_kind` or both). Use `thinmint rules validate examples/early-return` from this checkout, then pass the bundle's absolute path to `--rules-file` when scanning.
 
+Use the test label from the scan, including a suffix such as ` #2` for a repeated title. If several declarations have the same label in one file, inspection rejects the ambiguous selection.
+
 To compare a positive case with a control, run `thinmint facts --diff --fact check_kind PATH::TEST_A PATH::TEST_B`. Each row groups observations by entity kind, fact, choice and truth. Read subjects and relation arguments on each side against that declaration's own `thinmint facts` output. Equal counts or labels such as `Check#0` do not establish correspondence. An empty list means no observation in that group. False and unknown have separate rows. Warnings identify which side reached the limit of 256 combinations per subject and relational fact. Use `--format json` for structured references.
 
 The [mixed-format example](examples/early-return) finds an early return that can skip checks on individual items. Explicit bundles replace the bundled rules and retain the predicate library. thinmint never discovers policy from a scanned checkout.
