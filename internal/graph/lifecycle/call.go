@@ -62,20 +62,19 @@ func (e *reader) callRoles(n syntax.Node) (roles []role, open syntax.Node) {
 	return e.chainRoles(n, steps(n), 0)
 }
 
-// made gives the rows for calling a variable that holds what a chain yields, as
-// in const test = base.extend(options). It is lost if what the chain yields is
-// not known.
-func (e *reader) made(surface string, id resolve.Identity, depth int) (m frameworks.Match, ok, lost bool) {
+// made continues a held chain with its registration links intact. The
+// initializer explains the wrapper, while the later call supplies the body.
+func (e *reader) made(surface string, id resolve.Identity, depth int) (prefix []role, m frameworks.Match, ok, lost bool) {
 	if id.Outcome != resolve.Definite || depth > maxRoleAliases {
-		return m, false, false
+		return nil, m, false, false
 	}
 	value := e.held(id)
 	if !value.Valid() || value.Kind() != syntax.Call {
-		return m, false, false
+		return nil, m, false, false
 	}
 	roles, open := e.chainRoles(value, steps(value), depth+1)
 	if len(roles) == 0 || open.Valid() {
-		return m, false, false
+		return nil, m, false, false
 	}
 	chain := ""
 	for _, r := range roles {
@@ -84,7 +83,12 @@ func (e *reader) made(surface string, id resolve.Identity, depth int) (m framewo
 		}
 	}
 	m, ok = e.Link(surface, chain, called)
-	return m, ok, lost
+	if !ok || lost {
+		return nil, m, ok, lost
+	}
+	held, assumed := e.program.HoldsCall(id.Binding, value)
+	roles[0] = roles[0].assuming(assumed...)
+	return roles, m, ok, !held
 }
 
 func (e *reader) chainRoles(n syntax.Node, chain []step, depth int) (roles []role, open syntax.Node) {
@@ -104,7 +108,7 @@ func (e *reader) chainRoles(n syntax.Node, chain []step, depth int) (roles []rol
 		}
 		if !ok {
 			var lost bool
-			if m, ok, lost = e.made(surface(n), id, depth); lost {
+			if roles, m, ok, lost = e.made(surface(n), id, depth); lost {
 				return []role{{at: n, id: id, unknown: []string{"registers"}}}, open
 			}
 		}
@@ -116,13 +120,13 @@ func (e *reader) chainRoles(n syntax.Node, chain []step, depth int) (roles []rol
 		if at < 0 {
 			return nil, open
 		}
-		return e.linkRoles(e.roleOf(m, chain[i+at].node, id), chain[i+1:])
+		return e.linkRoles(roles, e.roleOf(m, chain[i+at].node, id), chain[i+1:])
 	}
 	return nil, open
 }
 
-func (e *reader) linkRoles(start role, links []step) (roles []role, open syntax.Node) {
-	roles = append(roles, start)
+func (e *reader) linkRoles(prefix []role, start role, links []step) (roles []role, open syntax.Node) {
+	roles = append(prefix, start)
 	chain := yields(start)
 	for _, l := range links {
 		m, ok := e.Link(surface(l.node), chain, l.name)
@@ -203,6 +207,12 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 	}
 	if of := roles[0].origin.Bind; p.parent == nil && (ofHandle(of) || ofInstance(of) && roles[0].registers("test")) {
 		return false // only a test that runs can register what its handle or object offers
+	}
+	// A wrapper takes its own arguments. Only the call it returns registers.
+	last := roles[len(roles)-1]
+	if !open.Valid() && last.row != nil && (last.registers("rows") ||
+		last.row.Registers == "" && (last.row.Rows != nil || len(last.row.Condition) != 0 || yields(last) != "")) {
+		return true
 	}
 	i := len(roles) - 1 // the last one registers, as with each(rows)(name, body)
 	for i >= 0 && (roles[i].row == nil || roles[i].row.By != "call" || roles[i].registers("rows")) {
