@@ -89,9 +89,10 @@ directly asks thinmint to analyze it and makes the gate incomplete.
 | nothing to analyze | production source, a recognized support file, a directory with supported source but no tests | none |
 | not analyzed | an unrecognized file, a directory without supported source, an excluded directory or an unreadable, untracked or unparsable test | `2` |
 
-A passing gate can include unresolved tests. Text and Markdown qualify the
-pass because findings in those tests cannot block. Ordinary advisory text
-stays quiet about routine uncertainty. JSON records the total in
+A passing gate can include unresolved tests. Text and Markdown show their count
+against the total selected. Findings in unresolved tests cannot block.
+Ordinary advisory text stays quiet about routine uncertainty. JSON records
+the count in
 `run.unresolved_tests`. The `newly_unresolved` list covers only paired tests
 that were complete at the base and became unresolved. Added tests have
 no such transition. Keep the command and exit status alongside the report.
