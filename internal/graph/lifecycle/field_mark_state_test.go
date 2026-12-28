@@ -130,4 +130,68 @@ def test_a():
 		t.Errorf("intermediate state leaked after unconditional replacement: assumed=%+v lenient=%+v",
 			resetState.mark.assumed, resetState.mark.lenient)
 	}
+
+	// 4. Repeated imported true FLAG inside a single compound guard or lenient
+	// condition must be deduplicated in raw mark.assumed and lenient.assumed
+	// even when the prior slice is empty, while distinct origins keep their
+	// exact order.
+	compoundScope := buildScope(t, map[string]string{
+		"third_party/flags/__init__.py": "FLAG = True\n",
+		"test_marks.py": `import pytest
+from flags import FLAG
+if FLAG and FLAG:
+    pytestmark = [pytest.mark.xfail(FLAG and FLAG, reason="compound")]
+def test_a():
+    assert True
+`,
+	}, "test_marks.py")
+	compoundState := compoundScope.fieldMarks["pytestmark"]
+	if compoundState == nil {
+		t.Fatal("expected pytestmark fieldMarkState for compound guard")
+	}
+	if got := countDir(compoundState.mark.assumed); got != 1 {
+		t.Errorf("compound guard raw st.mark.assumed DirectorySearched=%d, want 1 (assumed=%+v)",
+			got, compoundState.mark.assumed)
+	}
+	if compoundState.mark.lenient == nil || countDir(compoundState.mark.lenient.assumed) != 1 {
+		t.Errorf("compound guard raw st.mark.lenient.assumed=%+v, want 1 DirectorySearched",
+			lenientAssumed(compoundState.mark.lenient))
+	}
+
+	compoundDistinctScope := buildScope(t, map[string]string{
+		"third_party/flags_a/__init__.py": "FLAG_A = True\n",
+		"third_party/flags_b/__init__.py": "FLAG_B = True\n",
+		"test_marks.py": `import pytest
+from flags_a import FLAG_A
+from flags_b import FLAG_B
+if FLAG_A and FLAG_B and FLAG_A:
+    pytestmark = [pytest.mark.xfail(FLAG_B and FLAG_A and FLAG_B, reason="distinct")]
+def test_a():
+    assert True
+`,
+	}, "test_marks.py")
+	compoundDistinct := compoundDistinctScope.fieldMarks["pytestmark"]
+	if compoundDistinct == nil {
+		t.Fatal("expected pytestmark fieldMarkState for distinct compound guard")
+	}
+	dirPaths := func(list []resolve.Assumption) []string {
+		var out []string
+		for _, a := range list {
+			if a.Reason == resolve.DirectorySearched && a.At.Tree() != nil {
+				out = append(out, a.At.Tree().Path())
+			}
+		}
+		return out
+	}
+	wantGuardOrder := []string{"third_party/flags_a/__init__.py", "third_party/flags_b/__init__.py"}
+	if got := dirPaths(compoundDistinct.mark.assumed); len(got) != 2 || got[0] != wantGuardOrder[0] || got[1] != wantGuardOrder[1] {
+		t.Errorf("compound distinct raw st.mark.assumed order=%q, want %q", got, wantGuardOrder)
+	}
+	wantLenientOrder := []string{"third_party/flags_b/__init__.py", "third_party/flags_a/__init__.py"}
+	if compoundDistinct.mark.lenient == nil {
+		t.Fatal("expected lenient mark for distinct compound guard")
+	}
+	if got := dirPaths(compoundDistinct.mark.lenient.assumed); len(got) != 2 || got[0] != wantLenientOrder[0] || got[1] != wantLenientOrder[1] {
+		t.Errorf("compound distinct raw st.mark.lenient.assumed order=%q, want %q", got, wantLenientOrder)
+	}
 }
