@@ -131,7 +131,7 @@ func (id Identity) usedAt(n syntax.Node) Identity {
 
 func (id Identity) runtime() Identity {
 	if id.flags&flagTypeOnly != 0 {
-		return unknown("the import supplies a type, not a value")
+		return unknown("a type is known but its runtime value is not established")
 	}
 	return id
 }

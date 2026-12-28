@@ -123,7 +123,14 @@ func definition(decl syntax.Node) syntax.Node {
 }
 
 // A namespace of type declarations alone need not have a runtime value.
-func runtimeMember(n syntax.Node) bool {
+func runtimeClass(n syntax.Node) bool {
+	switch n.Attr(syntax.AttrSpace) {
+	case "value":
+		return !n.Has(syntax.IsConst)
+	case "members":
+	default:
+		return false
+	}
 	for _, m := range n.All(syntax.PartMembers) {
 		switch m.Kind() {
 		case syntax.Function:
@@ -135,7 +142,7 @@ func runtimeMember(n syntax.Node) bool {
 				return true
 			}
 		case syntax.Class:
-			if space := m.Attr(syntax.AttrSpace); space == "value" || space == "members" && runtimeMember(m) {
+			if runtimeClass(m) {
 				return true
 			}
 		}
@@ -165,8 +172,8 @@ func (q *naming) declared(f *file, d *decl) Identity {
 		}
 		return q.marked(f, d, own)
 	case class:
-		if d.node().Attr(syntax.AttrSpace) == "members" && !runtimeMember(d.node()) {
-			return Identity{Reason: "a value for the namespace is not established", Binding: own.Binding}
+		if d.node().Attr(syntax.AttrSpace) != "" && !runtimeClass(d.node()) {
+			own.flags |= flagTypeOnly
 		}
 		if d.node().Attr(syntax.AttrForm) == "namespace" && f.rules.ImportPath.By == language.Module {
 			id := q.module(d.node())

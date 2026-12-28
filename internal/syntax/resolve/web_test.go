@@ -75,6 +75,70 @@ func TestNamespaceValueSpace(t *testing.T) {
 	}
 }
 
+func TestClassExpressionScope(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{"names.js", "names.ts", "names.tsx"} {
+		const source = `const Other = class Array {
+  get() { return Array } //1
+}
+use(Array) //2
+use(Other.Array) //3
+`
+		p := project(t, nil, map[string]string{file: source})
+		expect(t, p, file, []want{
+			{"//1", "Array", file + ":1 class"},
+			{"//2", "Array", "external globalThis.Array"},
+			{"//3", "Other.Array", "unknown"},
+		})
+	}
+}
+
+func TestQualifiedTypeWithoutNamespaceValue(t *testing.T) {
+	t.Parallel()
+	for _, ext := range []string{".ts", ".tsx"} {
+		const types = `export namespace Models {
+  export interface User { id: string }
+}
+`
+		const uses = `let u: Models.User //1
+use(Models) //2
+`
+		for _, imported := range []bool{false, true} {
+			source := "types" + ext
+			file := source
+			files := map[string]string{source: types}
+			if imported {
+				file = "client" + ext
+				files[file] = "import { Models } from './types'\n"
+			}
+			files[file] += uses
+			p := project(t, nil, files)
+			expect(t, p, file, []want{
+				{"//1", "Models.User", source + ":2 class"},
+				{"//2", "Models", "unknown"},
+			})
+		}
+	}
+}
+
+func TestEnumValueSpace(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{"names.ts", "names.tsx"} {
+		const source = `export enum Range { Low = 1, High = 9 }
+const enum State { Ready }
+use(Range.Low) //1
+let state: State //2
+use(State.Ready) //3
+`
+		p := project(t, nil, map[string]string{file: source})
+		expect(t, p, file, []want{
+			{"//1", "Range.Low", file + ":1 field"},
+			{"//2", "State", file + ":2 class"},
+			{"//3", "State", "unknown"},
+		})
+	}
+}
+
 // A function is an object with items of its own here.
 func TestWebItemOfAFunction(t *testing.T) {
 	t.Parallel()
