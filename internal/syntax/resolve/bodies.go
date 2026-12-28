@@ -149,7 +149,7 @@ func (q *query) bodies(n syntax.Node, id Identity) (fns []syntax.Node, complete 
 		if super {
 			steps = steps[1+slices.IndexFunc(steps, func(s step) bool { return s.has(of.Decl) }):]
 		}
-		ds, unknown := q.search(steps, name, functionSpace, asks)
+		ds, unknown := q.search(steps, name, functionSpace, n)
 		complete = complete && len(unknown) == 0
 		for _, d := range ds {
 			switch {
