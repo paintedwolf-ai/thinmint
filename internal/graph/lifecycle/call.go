@@ -109,7 +109,10 @@ func (e *reader) chainRoles(n syntax.Node, chain []step, depth int) (roles []rol
 		if !ok {
 			var lost bool
 			if roles, m, ok, lost = e.made(surface(n), id, depth); lost {
-				missing := resolve.Identity{Outcome: resolve.Unknown, Reason: "the held registration cannot be established", Candidates: []syntax.Node{id.Decl}}
+				missing := resolve.Identity{
+					Binding: id.Binding, Candidates: []syntax.Node{id.Decl}, Assumed: id.Assumed,
+					Outcome: resolve.Unknown, Reason: "the held registration cannot be established",
+				}
 				return []role{{at: n, id: missing, unknown: []string{"registers"}}}, open
 			}
 		}
@@ -209,12 +212,6 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 	if of := roles[0].origin.Bind; p.parent == nil && (ofHandle(of) || ofInstance(of) && roles[0].registers("test")) {
 		return false // only a test that runs can register what its handle or object offers
 	}
-	// A wrapper takes its own arguments. Only the call it returns registers.
-	last := roles[len(roles)-1]
-	if !open.Valid() && last.row != nil && (last.registers("rows") ||
-		last.row.Registers == "" && (last.row.Rows != nil || len(last.row.Condition) != 0 || yields(last) != "")) {
-		return true
-	}
 	i := len(roles) - 1 // the last one registers, as with each(rows)(name, body)
 	for i >= 0 && (roles[i].row == nil || roles[i].row.By != "call" || roles[i].registers("rows")) {
 		i--
@@ -222,6 +219,14 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 	if i < 0 {
 		e.mayRegister(n, roles)
 		return false
+	}
+	// A link taking its own arguments does not supply those same arguments
+	// to a registration. A separate earlier registration still stands.
+	for _, link := range roles[i+1:] {
+		if !open.Valid() && link.at == roles[i].at && link.row != nil && (link.registers("rows") ||
+			link.row.Registers == "" && (link.row.Rows != nil || len(link.row.Condition) != 0 || yields(link) != "")) {
+			return true
+		}
 	}
 	r, others := roles[i], slices.Delete(slices.Clone(roles), i, i+1)
 	switch {

@@ -171,6 +171,7 @@ func TestHeldRegistration(t *testing.T) {
 				open       int
 			}{
 				{"const run = test.each([0]);", "", 0},
+				{"const run = test.skipIf(false).each([0]);", "", 0},
 				{"const run = test.each([0]); run('a', n=>{}); run('b', n=>{})", "a runs, b runs", 0},
 				{"const run = test.skipIf(true); run('a', ()=>{})", "a never", 0},
 				{"const run = test.skipIf(false); run('a', ()=>{})", "a runs", 0},
