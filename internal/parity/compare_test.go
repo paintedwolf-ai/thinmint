@@ -1184,29 +1184,34 @@ func TestScanRealFixtureIsolatedFromInheritedGitEnv(t *testing.T) {
 	files := map[string]string{
 		"test_target.py": "def test_always_true():\n    assert True\n",
 	}
+	testgit.IsolateProcess(t)
 	controlRep, _ := scanRealFixture(t, files, nil)
-	if len(controlRep.Groups) == 0 {
-		t.Fatalf("clean control expected findings for test_target.py, got 0 groups")
+	if len(controlRep.Groups) != 1 || controlRep.Groups[0].Path != "test_target.py" || controlRep.Groups[0].Test != "test_always_true" || len(controlRep.Groups[0].Findings) == 0 {
+		t.Fatalf("clean control expected finding for test_target.py::test_always_true, got %+v", controlRep.Groups)
 	}
+	wantFindingID := controlRep.Groups[0].Findings[0].FindingID
 
-	// Build a distinct foreign scratch repo with no weak tests.
+	// Build a distinct foreign scratch repo containing the SAME relative path
+	// with different contents (a decoy test name) so misrouting is observable.
 	foreign := t.TempDir()
 	testgit.Run(t, foreign, "init", "-q")
-	if err := os.WriteFile(filepath.Join(foreign, "foreign.txt"), []byte("clean\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(foreign, "test_target.py"), []byte("def test_foreign_decoy():\n    assert True\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	testgit.Run(t, foreign, "add", ".")
 	testgit.Run(t, foreign, "commit", "-qm", "foreign")
 
+	testgit.IsolateProcess(t)
 	t.Setenv("GIT_DIR", filepath.Join(foreign, ".git"))
 	t.Setenv("GIT_WORK_TREE", foreign)
 	t.Setenv("GIT_INDEX_FILE", filepath.Join(foreign, ".git", "index"))
 
 	isolatedRep, _ := scanRealFixture(t, files, nil)
-	if len(isolatedRep.Groups) != len(controlRep.Groups) {
-		t.Fatalf("isolated scanRealFixture groups = %d, want clean control %d", len(isolatedRep.Groups), len(controlRep.Groups))
+	if len(isolatedRep.Groups) != 1 {
+		t.Fatalf("isolated scanRealFixture groups = %d (%+v), want 1", len(isolatedRep.Groups), isolatedRep.Groups)
 	}
-	if isolatedRep.Groups[0].Path != "test_target.py" {
-		t.Fatalf("isolated scanRealFixture path = %q, want test_target.py", isolatedRep.Groups[0].Path)
+	g := isolatedRep.Groups[0]
+	if g.Path != "test_target.py" || g.Test != "test_always_true" || len(g.Findings) == 0 || g.Findings[0].FindingID != wantFindingID {
+		t.Fatalf("isolated scanRealFixture group = %+v, want path=test_target.py test=test_always_true finding_id=%q", g, wantFindingID)
 	}
 }
