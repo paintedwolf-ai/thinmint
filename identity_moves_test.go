@@ -211,13 +211,16 @@ func TestMovedOwnerCoverage(t *testing.T) {
 		before, after  map[string]string
 		exclusion, gap string
 	}{
-		"same open registration": {map[string]string{"test_a.py": shop}, map[string]string{"test_b.py": shop}, "", ""},
-		"exchange":               {map[string]string{"test_a.py": shop, "test_b.py": peer}, map[string]string{"test_b.py": shop, "test_a.py": peer}, "", ""},
-		"copy":                   {map[string]string{"test_a.py": shop}, map[string]string{"test_a.py": shop, "test_b.py": shop}, "", "test_b.py"},
-		"new gap":                {map[string]string{"test_a.py": shop, "base.py": parent}, map[string]string{"test_b.py": shop}, "", "test_b.py"},
-		"excluded":               {map[string]string{"test_a.py": shop, "base.py": parent}, map[string]string{"shop.py": shop, "base.py": parent}, "shop.py", ""},
-		"excluded and new gap":   {map[string]string{"test_a.py": shop, "base.py": parent}, map[string]string{"shop.py": shop}, "shop.py", "shop.py"},
-		"every test unread":      {map[string]string{"test_a.py": damaged}, map[string]string{"test_b.py": damaged}, "", "test_b.py"},
+		"enters pattern":              {map[string]string{"shop.py": shop}, map[string]string{"test_a.py": shop}, "", "test_a.py"},
+		"enters with resolved parent": {map[string]string{"shop.py": shop, "base.py": parent}, map[string]string{"test_a.py": shop, "base.py": parent}, "", ""},
+		"stays outside":               {map[string]string{"shop.py": shop}, map[string]string{"store.py": shop}, "", ""},
+		"same open registration":      {map[string]string{"test_a.py": shop}, map[string]string{"test_b.py": shop}, "", ""},
+		"exchange":                    {map[string]string{"test_a.py": shop, "test_b.py": peer}, map[string]string{"test_b.py": shop, "test_a.py": peer}, "", ""},
+		"copy":                        {map[string]string{"test_a.py": shop}, map[string]string{"test_a.py": shop, "test_b.py": shop}, "", "test_b.py"},
+		"new gap":                     {map[string]string{"test_a.py": shop, "base.py": parent}, map[string]string{"test_b.py": shop}, "", "test_b.py"},
+		"excluded":                    {map[string]string{"test_a.py": shop, "base.py": parent}, map[string]string{"shop.py": shop, "base.py": parent}, "shop.py", ""},
+		"excluded and new gap":        {map[string]string{"test_a.py": shop, "base.py": parent}, map[string]string{"shop.py": shop}, "shop.py", "shop.py"},
+		"every test unread":           {map[string]string{"test_a.py": damaged}, map[string]string{"test_b.py": damaged}, "", "test_b.py"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, files := range []map[string]string{c.before, c.after} {
@@ -241,6 +244,42 @@ func TestMovedOwnerCoverage(t *testing.T) {
 				}
 				if !run.Incomplete(true) || len(gaps) != 1 || gaps[0].Path != c.gap || gaps[0].Reason == "" {
 					t.Errorf("direct=%t: expected gap %q, got %v", direct, c.gap, gaps)
+				}
+			}
+		})
+	}
+}
+
+func TestOpenRegistrationAfterFileSelection(t *testing.T) {
+	const path = "shop.py"
+	files := func(pattern string) map[string]string {
+		return map[string]string{
+			path:           "from vendorlib import Parent\nclass ShopCase(Parent):\n    def test_price(self): pass\n",
+			"test_keep.py": "def test_keep(): pass\n",
+			"pytest.ini":   "[pytest]\npython_files = test_*.py " + pattern + "\n",
+		}
+	}
+	for name, c := range map[string]struct {
+		before, after string
+		gap           bool
+	}{
+		"enters":          {"", "shop.py", true},
+		"possibly enters": {"", "sh[oa]p.py", true},
+		"still excluded":  {"", "store.py", false},
+		"still selected":  {"shop.py", "*.py", false},
+		"leaves":          {"shop.py", "", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := newIdentityRepo(t, files(c.before))
+			repo.replace(files(c.after))
+			for _, direct := range []bool{false, true} {
+				run := repo.scan(engine.Options{Base: "HEAD", Direct: direct}).Run
+				gaps := run.UnanalyzedPaths
+				if run.Incomplete(true) != c.gap || !c.gap && len(gaps) != 0 {
+					t.Fatalf("direct=%t: unexpected coverage %v", direct, gaps)
+				}
+				if c.gap && (len(gaps) != 1 || gaps[0].Path != path || !strings.Contains(gaps[0].Reason, "Parent")) {
+					t.Errorf("direct=%t: expected missing parent at %s, got %v", direct, path, gaps)
 				}
 			}
 		})

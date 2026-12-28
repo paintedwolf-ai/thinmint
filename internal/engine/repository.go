@@ -579,7 +579,13 @@ func (s *snapshot) mayHoldTests(old *snapshot, seen map[string]bool, moves fileM
 				why = c.Why
 			} else if !s.sameInputs(old) {
 				before := old.code[from]
-				why = routes.newRoute(before, c)
+				// A previously excluded file can now enter the runner's
+				// selection, even when its unresolved sites have not moved.
+				if before.Excluded && !c.Excluded {
+					why = c.Why
+				} else {
+					why = routes.newRoute(before, c)
+				}
 				// An old unresolved site neither explains nor hides loss of
 				// the file's classification. A runner exclusion can explain it.
 				if why == "" && before.Tests && !c.Tests && !before.LostFileMatch(c) && s.index.Losses(path) > 0 {
