@@ -45,7 +45,7 @@ func (b *branching) arms() func() {
 	}
 	// Excluded arms do not even participate in speculative reads of dead code.
 	arms = slices.DeleteFunc(arms, func(arm syntax.Node) bool {
-		keep, known := resolve.BuildCondition(b.rules.BuildNames, arm.One(syntax.PartBuild))
+		keep, known := resolve.WithTests.Holds(arm.One(syntax.PartBuild))
 		return known && !keep
 	})
 	return func() { b.firstArm(arms) }
@@ -214,13 +214,7 @@ func (b *branching) built(arm syntax.Node) (is, known bool) {
 	if !test.Valid() {
 		return false, false
 	}
-	if is, known := resolve.BuildCondition(b.rules.BuildNames, test); known {
-		return is, true
-	}
-	if c, ok := b.Constant(test); ok {
-		return truthOf(c.Literal, b.rules.ValueFalsy)
-	}
-	return false, false
+	return resolve.WithTests.Holds(test)
 }
 
 // arm runs one arm. If all it does is fail the test, it returns the checks of
@@ -281,7 +275,7 @@ func (f flow) allFailed(arm int) bool {
 // condition is the value that decides whether an arm is taken.
 func (b *branching) condition(arm syntax.Node) *graph.Value {
 	if test := arm.One(syntax.PartBuild); test.Valid() {
-		if _, known := resolve.BuildCondition(b.rules.BuildNames, test); !known {
+		if _, known := resolve.WithTests.Holds(test); !known {
 			b.tell(unknown{reason: "code that only some builds have", at: arm, extent: graph.VariableExtent, ofPath: true})
 			b.now = b.now.doubtful()
 			v := b.made(test, "id")
