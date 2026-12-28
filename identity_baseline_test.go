@@ -498,6 +498,42 @@ func TestPriorHelperCoverage(t *testing.T) {
 	}
 }
 
+func TestPriorFixtureCalls(t *testing.T) {
+	const fixture = "import pytest\nfrom test_helpers import verify\n@pytest.fixture(autouse=True)\ndef setup():\n    verify()\n"
+	const body = "def test_shop():\n    assert 1!=2\n"
+	const local = "    assert (1==2,'local')\n"
+	files := func(hook, helper, test string) map[string]string {
+		return map[string]string{"conftest.py": hook, "test_helpers.py": helper, "test_shop.py": test}
+	}
+	for _, tc := range []struct {
+		name, hook, test string
+		gates            int
+	}{
+		{"test shifted", fixture, "# shop\n" + body, 0},
+		{"fixture shifted", "# setup\n" + fixture, body, 0},
+		{"independent check", fixture, body + local, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newIdentityRepo(t, files(fixture, "from outside import verify\n", body))
+			repo.replace(files(tc.hook, "def verify():assert (2==3,'price')\n", tc.test))
+			r := repo.scan(engine.Options{Base: "HEAD"})
+			if len(r.Groups) != 1 || len(r.GateFindings(true)) != tc.gates {
+				t.Fatalf("groups=%d gates=%v", len(r.Groups), r.GateFindings(true))
+			}
+			g := r.Groups[0]
+			seen := false
+			for _, f := range g.Findings {
+				if f.Span.Path == "test_helpers.py" {
+					seen = r.BaseUnknown(g, f.ID)
+				}
+			}
+			if !seen {
+				t.Fatal("missing uncertainty for previously unread fixture call")
+			}
+		})
+	}
+}
+
 func TestRemovedHelperCoverage(t *testing.T) {
 	const body = "from test_checks import verify\ndef test_price():verify()\n"
 	files := func(check string) map[string]string {
