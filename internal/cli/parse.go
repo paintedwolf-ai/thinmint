@@ -96,14 +96,7 @@ func ParseWith(cmds []CommandSpec, args []string) (Parsed, error) {
 		return Parsed{TopLevelHelp: true}, nil
 	}
 	cmd := args[0]
-	var spec CommandSpec
-	var ok bool
-	for _, c := range cmds {
-		if c.Name == cmd {
-			spec, ok = c, true
-			break
-		}
-	}
+	spec, ok := Lookup(cmds, cmd)
 	if !ok {
 		return Parsed{}, ErrUsage
 	}

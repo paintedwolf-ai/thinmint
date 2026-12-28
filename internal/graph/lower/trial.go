@@ -40,11 +40,6 @@ func (in *inside) accepts(n syntax.Node) bool {
 	return in != nil && !in.handed && (n == in.at || !in.at.Valid() && n.Kind() == syntax.Yield)
 }
 
-// walk reads a test and any tests it starts.
-func (f *fileWalk) walk(t *lifecycle.Test, row *lifecycle.Row, index, budget int) *walker {
-	return walkRow(f, t, row, index, budget, nil)
-}
-
 func walkRow(f *fileWalk, t *lifecycle.Test, row *lifecycle.Row, index, budget int, siblingEffects []regEffect) *walker {
 	surface := t.Declaration.Tree().Surface()
 	relies := &resolve.Assumptions{}

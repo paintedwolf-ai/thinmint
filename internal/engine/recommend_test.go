@@ -249,13 +249,13 @@ func TestReplayAlternativeSoundness(t *testing.T) {
 	// 1. Strict bound len(x) > 3 vs len(x) == 3.
 	subjEq := &graph.Value{Kind: "call", Name: "items", Type: "collection"}
 	testEq := &graph.Test{Checks: []*graph.Check{makeSizeCheck(subjEq, "equal", "3")}}
-	if got, ok := replayAlternativeForSubject(newArena(), testEq, subjEq); !ok || got.first.Kind != "collection" || got.first.Raw != `["", "", ""]` {
+	if got, ok := replayAlternativeForTests(newArena(), testEq, []*graph.Test{testEq}, subjEq); !ok || got.first.Kind != "collection" || got.first.Raw != `["", "", ""]` {
 		t.Fatalf("len(x) == 3 expected 3-element collection, got %+v (ok=%v)", got, ok)
 	}
 
 	subjGt := &graph.Value{Kind: "call", Name: "items", Type: "collection"}
 	testGt := &graph.Test{Checks: []*graph.Check{makeSizeCheck(subjGt, "gt", "3")}}
-	if got, ok := replayAlternativeForSubject(newArena(), testGt, subjGt); !ok || got.first.Kind != "collection" || got.first.Raw != `["", "", "", ""]` {
+	if got, ok := replayAlternativeForTests(newArena(), testGt, []*graph.Test{testGt}, subjGt); !ok || got.first.Kind != "collection" || got.first.Raw != `["", "", "", ""]` {
 		t.Fatalf("len(x) > 3 must NOT admit length 3; expected 4-element collection, got %+v (ok=%v)", got, ok)
 	}
 
@@ -272,7 +272,7 @@ func TestReplayAlternativeSoundness(t *testing.T) {
 	}
 	aMixed := newArena()
 	aMixed.wrap(testMixed)
-	if got, ok := replayAlternativeForSubject(aMixed, testMixed, subjMixed); ok {
+	if got, ok := replayAlternativeForTests(aMixed, testMixed, []*graph.Test{testMixed}, subjMixed); ok {
 		t.Fatalf("len(x)==2 && x[0]==\"a\" must abstain, got %+v", got)
 	}
 
@@ -297,21 +297,21 @@ func TestReplayAlternativeSoundness(t *testing.T) {
 	// 3. Text vs list: typed text subject with len(s) == 2 produces text "aa", never a list.
 	subjText := &graph.Value{Kind: "call", Name: "label", Type: "text"}
 	testText := &graph.Test{Checks: []*graph.Check{makeSizeCheck(subjText, "equal", "2")}}
-	if got, ok := replayAlternativeForSubject(newArena(), testText, subjText); !ok || got.first.Kind != "text" || got.first.Raw != "aa" {
+	if got, ok := replayAlternativeForTests(newArena(), testText, []*graph.Test{testText}, subjText); !ok || got.first.Kind != "text" || got.first.Raw != "aa" {
 		t.Fatalf("text subject len(s)==2 expected text \"aa\", got %+v (ok=%v)", got, ok)
 	}
 
 	// 4. Large length len(x) == 1000000 -> MUST abstain without large allocation or prose fabrication.
 	subjHuge := &graph.Value{Kind: "call", Name: "items", Type: "collection"}
 	testHuge := &graph.Test{Checks: []*graph.Check{makeSizeCheck(subjHuge, "equal", "1000000")}}
-	if got, ok := replayAlternativeForSubject(newArena(), testHuge, subjHuge); ok {
+	if got, ok := replayAlternativeForTests(newArena(), testHuge, []*graph.Test{testHuge}, subjHuge); ok {
 		t.Fatalf("len(x)==1000000 must abstain without fabricating prose, got %+v", got)
 	}
 
 	// 5. Unresolved type -> MUST abstain (do not guess collection from size or text from presence).
 	subjUntyped := &graph.Value{Kind: "call", Name: "mystery", Type: ""}
 	testUntyped := &graph.Test{Checks: []*graph.Check{makeSizeCheck(subjUntyped, "equal", "2")}}
-	if got, ok := replayAlternativeForSubject(newArena(), testUntyped, subjUntyped); ok {
+	if got, ok := replayAlternativeForTests(newArena(), testUntyped, []*graph.Test{testUntyped}, subjUntyped); ok {
 		t.Fatalf("untyped subject len(x)==2 must abstain, got %+v", got)
 	}
 
@@ -321,7 +321,7 @@ func TestReplayAlternativeSoundness(t *testing.T) {
 		makeSizeCheck(subjCtrl, "equal", "2"),
 		{Kind: "constant", Variant: "always_false", Controls: []*graph.Value{subjCtrl}},
 	}}
-	if got, ok := replayAlternativeForSubject(newArena(), testCtrl, subjCtrl); ok {
+	if got, ok := replayAlternativeForTests(newArena(), testCtrl, []*graph.Test{testCtrl}, subjCtrl); ok {
 		t.Fatalf("branch-dependent failure on subject must abstain, got %+v", got)
 	}
 
@@ -338,7 +338,7 @@ func TestReplayAlternativeSoundness(t *testing.T) {
 	}
 	aObj := newArena()
 	aObj.wrap(testObj)
-	if got, ok := replayAlternativeForSubject(aObj, testObj, subjObj); !ok || got.first.Kind != "object" || got.first.Raw != `{"name":""}` {
+	if got, ok := replayAlternativeForTests(aObj, testObj, []*graph.Test{testObj}, subjObj); !ok || got.first.Kind != "object" || got.first.Raw != `{"name":""}` {
 		t.Fatalf("projected member type expected validated object {\"name\":\"\"}, got %+v (ok=%v)", got, ok)
 	}
 
@@ -353,7 +353,7 @@ func TestReplayAlternativeSoundness(t *testing.T) {
 	}
 	aContra := newArena()
 	aContra.wrap(testContra)
-	if got, ok := replayAlternativeForSubject(aContra, testContra, subjObj); ok {
+	if got, ok := replayAlternativeForTests(aContra, testContra, []*graph.Test{testContra}, subjObj); ok {
 		t.Fatalf("contradictory member types must withhold, got %+v", got)
 	}
 
@@ -361,28 +361,28 @@ func TestReplayAlternativeSoundness(t *testing.T) {
 	// nonempty MUST reject [] and "" and admit [""] / "a", while present admits [] / "".
 	subjCol := &graph.Value{Kind: "call", Name: "items", Type: "collection"}
 	testColNonEmpty := &graph.Test{Checks: []*graph.Check{{Kind: "nonempty", Operands: []*graph.Value{subjCol}}}}
-	if got, ok := replayAlternativeForSubject(newArena(), testColNonEmpty, subjCol); !ok || got.first.Kind != "collection" || got.first.Raw == "[]" || got.first.Raw != `[""]` {
+	if got, ok := replayAlternativeForTests(newArena(), testColNonEmpty, []*graph.Test{testColNonEmpty}, subjCol); !ok || got.first.Kind != "collection" || got.first.Raw == "[]" || got.first.Raw != `[""]` {
 		t.Fatalf("nonempty collection must reject [] and return [\"\"], got %+v (ok=%v)", got, ok)
 	}
 	testColPresent := &graph.Test{Checks: []*graph.Check{{Kind: "present", Operands: []*graph.Value{subjCol}}}}
-	if got, ok := replayAlternativeForSubject(newArena(), testColPresent, subjCol); !ok || got.first.Kind != "collection" || got.first.Raw != "[]" {
+	if got, ok := replayAlternativeForTests(newArena(), testColPresent, []*graph.Test{testColPresent}, subjCol); !ok || got.first.Kind != "collection" || got.first.Raw != "[]" {
 		t.Fatalf("present collection expected [], got %+v (ok=%v)", got, ok)
 	}
 
 	subjTxt := &graph.Value{Kind: "call", Name: "label", Type: "text"}
 	testTxtNonEmpty := &graph.Test{Checks: []*graph.Check{{Kind: "nonempty", Operands: []*graph.Value{subjTxt}}}}
-	if got, ok := replayAlternativeForSubject(newArena(), testTxtNonEmpty, subjTxt); !ok || got.first.Kind != "text" || got.first.Raw == "" || got.first.Raw != "a" {
+	if got, ok := replayAlternativeForTests(newArena(), testTxtNonEmpty, []*graph.Test{testTxtNonEmpty}, subjTxt); !ok || got.first.Kind != "text" || got.first.Raw == "" || got.first.Raw != "a" {
 		t.Fatalf("nonempty text must reject \"\" and return \"a\", got %+v (ok=%v)", got, ok)
 	}
 	testTxtPresent := &graph.Test{Checks: []*graph.Check{{Kind: "present", Operands: []*graph.Value{subjTxt}}}}
-	if got, ok := replayAlternativeForSubject(newArena(), testTxtPresent, subjTxt); !ok || got.first.Kind != "text" || got.first.Raw != "" {
+	if got, ok := replayAlternativeForTests(newArena(), testTxtPresent, []*graph.Test{testTxtPresent}, subjTxt); !ok || got.first.Kind != "text" || got.first.Raw != "" {
 		t.Fatalf("present text expected \"\", got %+v (ok=%v)", got, ok)
 	}
 
 	// Ambiguous kind (number) under nonempty -> MUST abstain (Unknown).
 	subjNum := &graph.Value{Kind: "call", Name: "count", Type: "number"}
 	testNumNonEmpty := &graph.Test{Checks: []*graph.Check{{Kind: "nonempty", Operands: []*graph.Value{subjNum}}}}
-	if got, ok := replayAlternativeForSubject(newArena(), testNumNonEmpty, subjNum); ok {
+	if got, ok := replayAlternativeForTests(newArena(), testNumNonEmpty, []*graph.Test{testNumNonEmpty}, subjNum); ok {
 		t.Fatalf("nonempty on ambiguous number kind must abstain, got %+v", got)
 	}
 }

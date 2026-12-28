@@ -227,7 +227,7 @@ func TestReplayWithholdsOpaqueReachAndHandlesNegatedTypes(t *testing.T) {
 	replayCase := func(t *testing.T, files map[string]string, testFile, opName string) (answer, bool) {
 		t.Helper()
 		a, gt, target := testedOperation(t, files, testFile, opName)
-		proof, ok := replayAlternativeForSubject(a, gt, target.Results[0])
+		proof, ok := replayAlternativeForTests(a, gt, []*graph.Test{gt}, target.Results[0])
 		return proof.first, ok
 	}
 
@@ -270,7 +270,7 @@ func TestReplayWithholdsOpaqueReachAndHandlesNegatedTypes(t *testing.T) {
 		}
 		a := newArena()
 		a.wrap(gt)
-		if ans, ok := replayAlternativeForSubject(a, gt, subj); ok {
+		if ans, ok := replayAlternativeForTests(a, gt, []*graph.Test{gt}, subj); ok {
 			t.Fatalf("explicit unknown operand must withhold replay witness, got %+v", ans)
 		}
 	})

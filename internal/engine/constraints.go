@@ -778,10 +778,6 @@ func valueTouchesSubject(a *arena, v, subject *graph.Value) query.Truth {
 	return operandTouchesSubject(a, v, subject, true)
 }
 
-func replayAlternativeForSubject(a *arena, owner *graph.Test, subject *graph.Value) (admitted, bool) {
-	return replayAlternativeForTests(a, owner, []*graph.Test{owner}, subject)
-}
-
 func replayAlternativeForTests(a *arena, owner *graph.Test, related []*graph.Test, subject *graph.Value) (admitted, bool) {
 	if owner == nil || subject == nil || subject.Unknown || subject.Killed || !owner.ChecksClosed() {
 		return admitted{}, false

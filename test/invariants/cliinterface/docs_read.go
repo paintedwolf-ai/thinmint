@@ -75,10 +75,9 @@ func unknownFlagName(err error) (string, bool) {
 	return name, name != ""
 }
 
-// CheckDocInvocationOptions validates each documented `thinmint <cmd> ...` inline
-// invocation through the shared pure cli.ParseWith and cli.ValidateTarget functions,
-// avoiding any parallel CLI grammar.
-func CheckDocInvocationOptions(cmds []cli.CommandSpec, doc DocCLI, _ map[string]bool) []string {
+// CheckDocInvocationOptions uses the CLI parser and target validator for
+// documented invocations. Registration arity conflicts are checked separately.
+func CheckDocInvocationOptions(cmds []cli.CommandSpec, doc DocCLI) []string {
 	byName := make(map[string]cli.CommandSpec, len(cmds))
 	for _, c := range cmds {
 		byName[c.Name] = c

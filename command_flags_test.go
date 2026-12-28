@@ -367,7 +367,7 @@ rules:
 func TestRulesSubcommandFlagParity(t *testing.T) {
 	t.Parallel()
 	bin := buildThinmintBinary(t)
-	spec, ok := cli.Lookup("rules")
+	spec, ok := cli.Lookup(cli.Commands, "rules")
 	if !ok {
 		t.Fatal("missing rules command spec")
 	}

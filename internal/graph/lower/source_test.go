@@ -283,7 +283,7 @@ func lowered(t *testing.T, surface string, items ...draft) *walker {
 	for _, p := range fn.All(syntax.PartParameters) {
 		test.Inputs = append(test.Inputs, lifecycle.Input{Target: p, Name: parameterName(p), Through: "parameter", Provided: "test"})
 	}
-	return (&fileWalk{Lowerer: l}).walk(test, nil, 0, l.budget)
+	return walkRow(&fileWalk{Lowerer: l}, test, nil, 0, l.budget, nil)
 }
 
 // on makes a call of a name with names as arguments.

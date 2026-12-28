@@ -89,7 +89,7 @@ func TestDistinctObservationAlternative(t *testing.T) {
 				if !known {
 					t.Fatal("load returned no modeled literal")
 				}
-				proof, ok := replayAlternativeForSubject(a, test, op.Results[0])
+				proof, ok := replayAlternativeForTests(a, test, []*graph.Test{test}, op.Results[0])
 				got := proof.first
 				if ok != tc.distinct {
 					t.Fatalf("alternative %+v, confirmed %t, want %t", got, ok, tc.distinct)
@@ -115,7 +115,7 @@ func TestRuntimeTypeEvidence(t *testing.T) {
 			if len(test.Checks) == 0 || test.Checks[0].Kind != "type" || test.Checks[0].Accepts != want {
 				t.Fatalf("expected a type check with domain %v, got %+v", want, test.Checks)
 			}
-			if proof, ok := replayAlternativeForSubject(a, test, op.Results[0]); ok != accepted {
+			if proof, ok := replayAlternativeForTests(a, test, []*graph.Test{test}, op.Results[0]); ok != accepted {
 				t.Fatalf("replayed %v, want %v, proof %+v", ok, accepted, proof)
 			}
 		})
@@ -203,7 +203,7 @@ test("read", () => { expect(load()).toHaveLength(2); });`)); err != nil {
 					if op.Name != "load" || len(op.Results) != 1 {
 						continue
 					}
-					proof, ok := replayAlternativeForSubject(a, test, op.Results[0])
+					proof, ok := replayAlternativeForTests(a, test, []*graph.Test{test}, op.Results[0])
 					if ok != (tc.fill != "") || ok && (proof.first.Kind != "collection" || proof.first.Raw != tc.fill) {
 						t.Fatalf("declared %v returned %v: got %+v, confirmed %t, want %q", op.ResultTypes, op.Returned, proof, ok, tc.fill)
 					}
