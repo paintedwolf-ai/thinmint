@@ -3,6 +3,7 @@ package engine
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -36,6 +37,49 @@ func scanPythonSpreadReport(t *testing.T, plan *query.Plan, source string) *Repo
 		t.Fatalf("unexpected scan errors: %+v", report.Run.Errors)
 	}
 	return report
+}
+
+func TestForwardedKeywordLookup(t *testing.T) {
+	testgit.IsolateProcess(t)
+	plan := compileBuiltinPlan(t)
+	for _, tc := range []struct {
+		formals, lookup, actuals string
+		text                     bool
+	}{
+		{"value", "value", "value='green'", true},
+		{"*values", "values[0]", "'green'", true},
+		{"**kw", "kw['color']", "color='green', extra=1", true},
+		{"**kw", "kw['color']", "extra=1, color='green'", true},
+		{"extra, **kw", "kw['color']", "extra=1, color='green'", true},
+		{"extra, **kw", "kw['extra']", "extra='green', color=1", false},
+		{"**kw", "kw[0]", "color='green'", false},
+	} {
+		for _, prefix := range []string{"", "gr"} {
+			source := `def check(value):
+    assert value.startswith("` + prefix + `")
+def forward(fn, ` + tc.formals + `):
+    fn(` + tc.lookup + `)
+def test_case():
+    forward(check, ` + tc.actuals + `)
+`
+			report := scanPythonSpreadReport(t, plan, source)
+			var sites []int
+			for _, group := range report.Groups {
+				for _, f := range group.Findings {
+					if f.Rule.ID == "T405" {
+						sites = append(sites, f.Span.Line)
+					}
+				}
+			}
+			var want []int
+			if tc.text && prefix == "" {
+				want = []int{2}
+			}
+			if !slices.Equal(sites, want) || tc.text && report.Run.Unknowns.Extents["call"] != 0 {
+				t.Errorf("%sT405 lines %v, unknowns %+v", source, sites, report.Run.Unknowns)
+			}
+		}
+	}
 }
 
 func TestPythonMappingSpreadStrictBinding(t *testing.T) {

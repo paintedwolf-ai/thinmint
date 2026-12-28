@@ -10,7 +10,7 @@ import (
 )
 
 type argument struct {
-	label      string
+	at         syntax.Node
 	spread     bool
 	keyed      bool
 	keys       []string
@@ -21,9 +21,16 @@ type argument struct {
 	value      *graph.Value
 }
 
+func (a argument) label() string {
+	if !a.at.Valid() { // implicit argument
+		return ""
+	}
+	return a.at.Label()
+}
+
 func supplied(n syntax.Node, value *graph.Value) argument {
 	kind := n.Attr(syntax.AttrSpread)
-	a := argument{label: n.Label(), spread: kind != "", keyed: kind == "map", value: value}
+	a := argument{at: n, spread: kind != "", keyed: kind == "map", value: value}
 	if a.keyed {
 		a.keys, a.knownKeys, a.invalidKey = mapSpreadKeys(n.One(syntax.PartValue))
 	} else if a.spread {
@@ -132,7 +139,7 @@ func listSpreadLen(v syntax.Node) (minLen int, exact bool) {
 func passedArgs(arguments []argument) []passed {
 	given := make([]passed, len(arguments))
 	for i, a := range arguments {
-		given[i] = passed{label: a.label, spread: a.spread, keyed: a.keyed, keys: a.keys, knownKeys: a.knownKeys, invalidKey: a.invalidKey, minLen: a.minLen, knownLen: a.knownLen}
+		given[i] = passed{label: a.label(), spread: a.spread, keyed: a.keyed, keys: a.keys, knownKeys: a.knownKeys, invalidKey: a.invalidKey, minLen: a.minLen, knownLen: a.knownLen}
 	}
 	return given
 }
@@ -157,7 +164,7 @@ func (c *call) takeReceiver(fn syntax.Node) *graph.Value {
 		return nil
 	}
 	first := c.arguments[0]
-	if first.label == "" {
+	if first.label() == "" {
 		c.arguments = c.arguments[1:]
 		return first.value
 	}
@@ -167,7 +174,7 @@ func (c *call) takeReceiver(fn syntax.Node) *graph.Value {
 	}
 	name := parameterName(parameters[0])
 	left := passing{slices.Clone(c.arguments)}
-	receiver, ok := left.take(func(a argument) bool { return a.label == name && !a.spread })
+	receiver, ok := left.take(func(a argument) bool { return a.label() == name && !a.spread })
 	if !ok {
 		return nil
 	}
@@ -191,7 +198,7 @@ func (c call) pass(fn *closure) bool {
 			case slotArg:
 				c.bind(p, c.arguments[plan[i].arg].value)
 			case slotVariadic:
-				c.bind(p, c.collected(p, plan[i].indices))
+				c.bind(p, c.collected(p, c.arguments, plan[i].indices))
 			case slotDefault:
 				v, made := fn.defaults[p]
 				if !made {
@@ -207,7 +214,7 @@ func (c call) pass(fn *closure) bool {
 	sel := newArgSelector(given)
 	for _, p := range parameters {
 		if p.Attr(syntax.AttrVariadic) != "" {
-			c.bind(p, c.collected(p, sel.takeVariadic(p)))
+			c.bind(p, c.collected(p, c.arguments, sel.takeVariadic(p)))
 		} else if ai := sel.takeSingle(p); ai >= 0 {
 			c.bind(p, c.arguments[ai].value)
 		} else if p.One(syntax.PartDefault).Valid() && !spreadMaySupply(p.Attr(syntax.AttrBy), given) {
@@ -675,17 +682,24 @@ func parameterName(p syntax.Node) string {
 }
 
 // collected is what a variadic parameter takes.
-func (c call) collected(p syntax.Node, indices []int) *graph.Value {
+func (m *maker) collected(p syntax.Node, args []argument, indices []int) *graph.Value {
+	keyed := p.Attr(syntax.AttrVariadic) == "map"
 	parts := make([]*graph.Value, 0, len(indices))
 	for _, i := range indices {
-		a := c.arguments[i]
+		a := args[i]
 		v := a.value
 		if a.spread {
-			v = c.derived(p, spreadKind, v)
+			v = m.derived(p, spreadKind, v)
+		} else if keyed {
+			key := m.literal(a.at, syntax.LiteralValue{Form: "text", Value: a.label(), Complete: true})
+			v = m.pair(a.at, key, v)
 		}
 		parts = append(parts, v)
 	}
-	v := c.derived(p, collectionKind, parts...)
-	c.about[v] = about{storage: collectionStorage}
+	v := m.derived(p, collectionKind, parts...)
+	if keyed {
+		v.Name = "map"
+	}
+	m.about[v] = about{storage: collectionStorage}
 	return v
 }
