@@ -23,6 +23,7 @@ func TestEngineFixtureIsolationUnderInheritedGitEnv(t *testing.T) {
 		t.Run("storage", TestScanStorageAcrossRevisions)
 		t.Run("blobs", TestBlobDeliveryStopsOnRefusal)
 		t.Run("errors", TestFailedSupportFile)
+		t.Run("python_multiline", TestPythonMultilineParametrizeIdentityAndPairing)
 	}
 
 	// Clean no-override control with unrelated ambient GIT_* stripped first.
