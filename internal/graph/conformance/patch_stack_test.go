@@ -224,6 +224,30 @@ func TestRestoredPatchAnswers(t *testing.T) {
 
 func TestDelegatedPatchCallAttribution(t *testing.T) {
 	t.Parallel()
+	const ratesSrc = "def quote(n):\n    return n * 3\n"
+	const pricingSrc = "from rates import quote\ndef fixed(n):\n    return 12\ndef forward(n):\n    return quote(n)\n"
+	baselineQuote := lowered(t, map[string]string{
+		"rates.py":      ratesSrc,
+		"pricing.py":    pricingSrc,
+		"test_rates.py": "import rates\ndef test_quote():\n    assert rates.quote(4) == 12\n",
+	})
+	baselineFixed := lowered(t, map[string]string{
+		"rates.py":      ratesSrc,
+		"pricing.py":    pricingSrc,
+		"test_rates.py": "import pricing\ndef test_fixed():\n    assert pricing.fixed(4) == 12\n",
+	})
+	if baselineQuote.Failed() || len(baselineQuote.Checks) != 1 || baselineQuote.Checks[0].Operands[0].Origin == nil {
+		t.Fatalf("missing baseline rates.quote call: failed=%t checks=%d", baselineQuote.Failed(), len(baselineQuote.Checks))
+	}
+	if baselineFixed.Failed() || len(baselineFixed.Checks) != 1 || baselineFixed.Checks[0].Operands[0].Origin == nil {
+		t.Fatalf("missing baseline pricing.fixed call: failed=%t checks=%d", baselineFixed.Failed(), len(baselineFixed.Checks))
+	}
+	wantQuoteTarget := baselineQuote.Checks[0].Operands[0].Origin.Target
+	pricingFixedTarget := baselineFixed.Checks[0].Operands[0].Origin.Target
+	if wantQuoteTarget == "" || pricingFixedTarget == "" || wantQuoteTarget == pricingFixedTarget {
+		t.Fatalf("baseline targets not distinct: quote=%q fixed=%q", wantQuoteTarget, pricingFixedTarget)
+	}
+
 	const setup = `from unittest.mock import DEFAULT, patch
 import rates, pricing
 def test_quote():
@@ -245,24 +269,21 @@ def test_quote():
 		t.Run(tc.option, func(t *testing.T) {
 			t.Parallel()
 			g := lowered(t, map[string]string{
-				"rates.py":      "def quote(n):\n    return n * 3\n",
-				"pricing.py":    "from rates import quote\ndef fixed(n):\n    return 12\ndef forward(n):\n    return quote(n)\n",
+				"rates.py":      ratesSrc,
+				"pricing.py":    pricingSrc,
 				"test_rates.py": setup + tc.option + checks,
 			})
 			if len(g.Checks) != 2 || g.Failed() {
 				t.Fatalf("missing checks: failed=%t checks=%d", g.Failed(), len(g.Checks))
 			}
 			var spy *graph.Replacement
-			var patchedCall, restoredCall *graph.Operation
+			var patchedCall *graph.Operation
 			for _, op := range g.Operations {
 				if op.Replacement != nil && op.Line == 4 {
 					spy = op.Replacement
 				}
 				if op.Line == 5 && op.Production && op.Target != "" {
 					patchedCall = op
-				}
-				if op.Line == 6 && op.Production && op.Target != "" {
-					restoredCall = op
 				}
 			}
 			if spy == nil {
@@ -271,11 +292,16 @@ def test_quote():
 			if patchedCall == nil {
 				t.Fatal("missing patched production call at line 5")
 			}
-			if restoredCall == nil {
-				t.Fatal("missing restored production target at line 6")
-			}
 			if g.Checks[0].Operands[0] == nil {
 				t.Fatal("line 5 checked operand was lost")
+			}
+			restoredOperand := g.Checks[1].Operands[0]
+			if restoredOperand == nil || restoredOperand.Origin == nil {
+				t.Fatal("line 6 restored checked operand or origin was lost")
+			}
+			restoredCall := restoredOperand.Origin
+			if !restoredCall.Production || restoredCall.Target != wantQuoteTarget || restoredCall.Target == pricingFixedTarget {
+				t.Errorf("line 6 restored call = (production=%t target=%q), want %q (distinct from %q)", restoredCall.Production, restoredCall.Target, wantQuoteTarget, pricingFixedTarget)
 			}
 			if slices.Contains(spy.Answered, patchedCall) != tc.answered {
 				t.Errorf("line 5 answered=%t, want %t", slices.Contains(spy.Answered, patchedCall), tc.answered)
