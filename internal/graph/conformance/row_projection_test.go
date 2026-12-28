@@ -52,7 +52,7 @@ func TestRowCallbackArguments(t *testing.T) {
 			}
 			t.Run(name, func(t *testing.T) {
 				observe := func(registration string) *graph.Test {
-					return lowered(t, map[string]string{"rates.test." + ext: "import { test, expect" + imports + " } from 'vitest';\ntest." + registration + "('runs', (item, " + param + ") => expect(item).toEqual(ctx))"})
+					return lowered(t, map[string]string{"rates.test." + ext: "import { test, expect" + imports + " } from 'vitest';\ntest." + registration + "('runs', (item, " + param + ") => { if(ctx) expect(item).toEqual(ctx) })"})
 				}
 				actual := func(g *graph.Test) *graph.Value {
 					t.Helper()
@@ -63,16 +63,19 @@ func TestRowCallbackArguments(t *testing.T) {
 				}
 				for _, rows := range []string{"[[1]]", "[{rate:1}]"} {
 					missing := observe("each(" + rows + ")")
-					if v := actual(missing); v.AlwaysTruthy() || len(missing.Unknowns) == 0 {
-						t.Errorf("each(%s) supplied a context or lost the missing input", rows)
+					if len(missing.Unknowns) != 1 || missing.Unknowns[0].Site.Line != 2 || len(missing.Paths) != 2 {
+						t.Fatalf("each(%s) supplied a context or lost the missing input", rows)
+					}
+					if len(missing.Paths[0].Checks)+len(missing.Paths[1].Checks) != 1 || actual(missing).AlwaysTruthy() {
+						t.Errorf("each(%s) should leave check reachability open", rows)
 					}
 					whole := observe("for(" + rows + ")")
-					if !actual(whole).TruthByConstruction() || len(whole.Unknowns) != 0 {
+					if !actual(whole).TruthByConstruction() || len(whole.Unknowns) != 0 || len(whole.Paths) != 1 || len(whole.Paths[0].Checks) != 1 || !whole.Paths[0].IsSuccessful() {
 						t.Errorf("for(%s) lost the context after the row", rows)
 					}
 				}
 				g := observe("each([[1, false]])")
-				if len(g.Parameters) != 2 || actual(g) != g.Parameters[1].Value || actual(g).Raw != "false" {
+				if len(g.Parameters) != 2 || actual(g) != g.Parameters[1].Value || actual(g).Raw != "false" || len(g.Paths) != 1 || len(g.Paths[0].Checks) != 0 {
 					t.Error("the second operand must be the supplied false cell")
 				}
 			})
