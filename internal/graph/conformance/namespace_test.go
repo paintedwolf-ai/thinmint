@@ -1,0 +1,124 @@
+package conformance_test
+
+import (
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+)
+
+func TestNamespaceReplacement(t *testing.T) {
+	for _, tc := range []struct{ configure, use, want string }{
+		{"stub(monkeypatch, shop)", "shop.price(5)", "match"},
+		{"stub(monkeypatch, bag['module'])", "shop.price(5)", "match"},
+		{"stub(monkeypatch, identity(shop))", "shop.price(5)", "match"},
+		{"stub(monkeypatch, shop.Market)", "shop.Market.price(5)", "match"},
+		{"stub(monkeypatch, other)", "shop.price(5)", "clear"},
+		{"stub(monkeypatch, shop); monkeypatch.undo()", "shop.price(5)", "clear"},
+		{"stub(monkeypatch, shop if flag else other)", "shop.price(5)", "unknown"},
+		{"monkeypatch.setattr(shop, 'price', lambda n: 6)", "read(shop)", "match"},
+	} {
+		t.Run(tc.configure, func(t *testing.T) {
+			g := lowered(t, map[string]string{
+				"shop.py":  "def price(x): return x+1\nclass Market:\n    @staticmethod\n    def price(x): return x+1\n",
+				"other.py": "def price(x): return x+1\n",
+				"test_shop.py": `import shop, other, pytest
+from settings import flag
+def stub(monkeypatch, target):
+    monkeypatch.setattr(target, 'price', lambda n: 6)
+def read(target):
+    return target.price(5)
+def identity(owner):
+    return owner
+@pytest.fixture
+def bag():
+    return {'module': shop}
+def test_quote(monkeypatch, bag):
+    ` + tc.configure + `
+    assert ` + tc.use + ` == 6
+`,
+			})
+			if got := patchOutcome([]*graph.Test{g}); got != tc.want || len(g.Checks) != 1 {
+				t.Fatalf("got %s with %d checks, want %s", got, len(g.Checks), tc.want)
+			}
+		})
+	}
+}
+
+func TestSpyThroughHelper(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct{ configure, use, want string }{
+			{"stub(shop)", "check(shop)", "match"},
+			{"stub(shop)", "expect(shop.price(5)).toBe(6)", "match"},
+			{"stub(identity(shop))", "expect(shop.price(5)).toBe(6)", "match"},
+			{`vi.spyOn(shop, "price").mockReturnValue(6)`, "check(shop)", "match"},
+			{"stub(other)", "expect(shop.price(5)).toBe(6)", "clear"},
+			{"const spy=stub(shop); spy.mockRestore()", "expect(shop.price(5)).toBe(6)", "clear"},
+			{"stub(flag ? shop : shop)", "expect(shop.price(5)).toBe(6)", "match"},
+			{"stub(flag ? shop : other)", "expect(shop.price(5)).toBe(6)", "unknown"},
+		} {
+			t.Run(ext+"/"+tc.configure+"/"+tc.use, func(t *testing.T) {
+				g := lowered(t, map[string]string{
+					"shop." + ext:  "export function price(n){ return n+1 }",
+					"other." + ext: "export function price(n){ return n+1 }",
+					"shop.test." + ext: `import { test, expect, vi } from "vitest";
+import * as shop from "./shop";
+import * as other from "./other";
+import {flag} from "settings";
+function identity(x){return x}
+function stub(target){ return vi.spyOn(target,"price").mockReturnValue(6) }
+function check(target){ expect(target.price(5)).toBe(6) }
+test("quote",()=>{
+ ` + tc.configure + `;
+ ` + tc.use + `;
+});`,
+				})
+				if got := patchOutcome([]*graph.Test{g}); got != tc.want || len(g.Checks) != 1 {
+					t.Fatalf("got %s with %d checks, want %s", got, len(g.Checks), tc.want)
+				}
+				op := g.Checks[0].Operands[0].Origin
+				if op == nil || op.Unknown != (tc.want == "unknown") || op.ConfiguredReturn != (tc.want == "match") || (op.Target != "") != (tc.want != "unknown") {
+					t.Fatalf("checked call %+v", op)
+				}
+			})
+		}
+	}
+}
+
+func TestHelperReplacesOneReceiver(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, create := range []string{"{price(n){return n+1}}", "new Store()"} {
+			for _, tc := range []struct{ read, want string }{{"left", "7"}, {"right", "6"}} {
+				t.Run(ext+"/"+create+"/"+tc.read, func(t *testing.T) {
+					g := lowered(t, map[string]string{"store.test." + ext: `import {test,expect,vi} from "vitest";
+class Store {price(n){return n+1}}
+function stub(owner){ vi.spyOn(owner,"price").mockReturnValue(7) }
+test("quote",()=>{
+ const left=` + create + `;
+ const right=` + create + `;
+ stub(left);
+ expect(` + tc.read + `.price(5)).toBe(` + tc.want + `);
+});`})
+					if g.Failed() || len(g.Checks) != 1 {
+						t.Fatal("missing checked use")
+					}
+					var replacement *graph.Replacement
+					for _, op := range g.Operations {
+						if op.Replacement != nil {
+							replacement = op.Replacement
+						}
+					}
+					if replacement == nil || len(replacement.Possible) != 0 {
+						t.Fatalf("expected definite installation, got %+v", replacement)
+					}
+					if tc.read == "left" {
+						if len(replacement.Answered) != 1 || !checkedResult(g, replacement.Answered[0]) {
+							t.Fatal("the configured answer did not reach the assertion")
+						}
+					} else if len(replacement.Answered) != 0 {
+						t.Fatal("a separate receiver used the replacement")
+					}
+				})
+			}
+		}
+	}
+}
