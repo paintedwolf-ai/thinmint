@@ -2,6 +2,7 @@ package lower
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -28,6 +29,46 @@ func checkUnknownFlags(t *testing.T, source string) (map[string]bool, int, int) 
 		}
 	}
 	return out, len(test.Checks), len(test.Unknowns)
+}
+
+func TestSpreadMutationAcrossExits(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, call string
+		before, after    bool
+	}{
+		{"fallthrough", "x[0] = 2", "put(*[box])", true, true},
+		{"return", "x[0] = 2; return 1", "put(*[box])", true, true},
+		{"keyword", "x[0] = 2; return 1", "put(**{'x': box})", true, true},
+		{"caught", "x[0] = 2; raise ValueError()", "try: put(*[box])\n    except ValueError: pass", true, true},
+		{"bound", "x[0] = 2; return 1", "put(box)", false, true},
+		{"read only", "return x", "put(*[box])", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := lowerPythonTest(t, fmt.Sprintf(`def test_case():
+    def put(x): %s
+    box = [1]
+    peer = [1]
+    %s
+    if peer[0] == 1: assert peer
+    if box[0] == 1: assert box
+    else: assert box[0] == 2
+`, tc.body, tc.call))
+			if g.Incomplete() || len(g.Checks) != 3 {
+				t.Fatalf("checks=%d incomplete=%t", len(g.Checks), g.Incomplete())
+			}
+			var before, after bool
+			for _, path := range g.Paths {
+				if !slices.Contains(path.Checks, g.Checks[0]) {
+					t.Fatal("an unrelated list lost its known value")
+				}
+				before = before || slices.Contains(path.Checks, g.Checks[1])
+				after = after || slices.Contains(path.Checks, g.Checks[2])
+			}
+			if before != tc.before || after != tc.after {
+				t.Errorf("branches before=%t after=%t, want %t and %t", before, after, tc.before, tc.after)
+			}
+		})
+	}
 }
 
 func TestPythonSpreadMutationProjection(t *testing.T) {
