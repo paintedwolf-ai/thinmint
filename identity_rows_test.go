@@ -713,18 +713,25 @@ func TestSubtestSequenceRows(t *testing.T) {
 }
 
 func TestScalarPositionAcknowledgements(t *testing.T) {
-	keys := map[string]int{`"b":20,"a":10`: 2, `"a":20,"b":10`: 0, `"c":10,"b":20`: 1, `"a":10,"b":30`: 1}
+	// Per-row expected survival mask: true means prior[row] must be acknowledged,
+	// false means prior[row] must NOT be acknowledged (row identity changed).
+	keys := map[string][2]bool{
+		`"b":20,"a":10`: {true, true},
+		`"a":20,"b":10`: {false, false},
+		`"c":10,"b":20`: {false, true},
+		`"a":10,"b":30`: {true, false},
+	}
 	for _, tc := range []struct {
 		target, use, table, before string
-		after                      map[string]int
+		after                      map[string][2]bool
 	}{
-		{"i", "_ = i", "[]int", "10,20", map[string]int{"1:20,0:10": 2, "20,10": 0}},
-		{"i, v", "_, _ = i, v", "[]int", "10,20", map[string]int{"1:20,0:10": 2, "20,10": 0}},
-		{"_, v", "_ = v", "[]int", "10,20", map[string]int{"1:20,0:10": 2, "20,10": 2}},
+		{"i", "_ = i", "[]int", "10,20", map[string][2]bool{"1:20,0:10": {true, true}, "20,10": {false, false}}},
+		{"i, v", "_, _ = i, v", "[]int", "10,20", map[string][2]bool{"1:20,0:10": {true, true}, "20,10": {false, false}}},
+		{"_, v", "_ = v", "[]int", "10,20", map[string][2]bool{"1:20,0:10": {true, true}, "20,10": {true, true}}},
 		{"i, v", "_, _ = i, v", "map[string]int", `"a":10,"b":20`, keys},
 		{"_, v", "_ = v", "map[string]int", `"a":10,"b":20`, keys},
-		{"i, v", "_, _ = i, v", "map[int]int", "0:10,1:20", map[string]int{"1:20,0:10": 2, "0:20,1:10": 0}},
-		{"i, v", "_, _ = i, v", "map[string]int", `read():10,"b":20`, map[string]int{`read():10,"b":20`: 1}},
+		{"i, v", "_, _ = i, v", "map[int]int", "0:10,1:20", map[string][2]bool{"1:20,0:10": {true, true}, "0:20,1:10": {false, false}}},
+		{"i, v", "_, _ = i, v", "map[string]int", `read():10,"b":20`, map[string][2]bool{`read():10,"b":20`: {false, true}}},
 	} {
 		t.Run(tc.table+"/"+tc.target, func(t *testing.T) {
 			input := func(values string) map[string]string {
@@ -744,13 +751,60 @@ func TestRows(t *testing.T) {
 				t.Fatalf("initial rows %v", prior)
 			}
 			ack := acknowledge(prior)
-			for values, want := range tc.after {
+			for values, survive := range tc.after {
 				repo.replace(input(values))
+				wantCount := 0
+				for _, ok := range survive {
+					if ok {
+						wantCount++
+					}
+				}
 				r := repo.scan(engine.Options{Acknowledgements: ack})
-				if len(r.Acknowledged) != want || len(findingIDs(r, "GCONST")) != len(prior)-want {
+				if len(r.Acknowledged) != wantCount || len(findingIDs(r, "GCONST")) != len(prior)-wantCount {
 					t.Fatalf("%s: acknowledged %v, findings %v", values, r.Acknowledged, findingIDs(r, "GCONST"))
+				}
+				// Verify exact row-specific identity authorization with singleton acknowledgements.
+				for rowIdx, wantSurvive := range survive {
+					single := repo.scan(engine.Options{Acknowledgements: acknowledge([]string{prior[rowIdx]})})
+					gotAck := len(single.Acknowledged) == 1 && single.Acknowledged[0].ID == prior[rowIdx]
+					if gotAck != wantSurvive {
+						t.Errorf("%s row %d (%s): singleton ack=%v, want %v (acked=%v)", values, rowIdx, prior[rowIdx], gotAck, wantSurvive, single.Acknowledged)
+					}
 				}
 			}
 		})
 	}
+
+	t.Run("reassigned item drops original literal authorization", func(t *testing.T) {
+		render := func(reassign string) map[string]string {
+			return map[string]string{"cases_test.go": fmt.Sprintf(`package p
+import ("testing"; "github.com/stretchr/testify/assert")
+func TestRows(t *testing.T) {
+ for k, v := range []int{10, 20} {
+  %s
+  t.Run("case", func(t *testing.T) { _, _ = k, v; assert.True(t, true) })
+ }
+}
+`, reassign)}
+		}
+		repo := newIdentityRepo(t, render(""))
+		prior := findingIDs(repo.scan(engine.Options{}), "GCONST")
+		if len(prior) != 2 || prior[0] == prior[1] {
+			t.Fatalf("initial rows %v", prior)
+		}
+		repo.replace(render("v = 99"))
+		r := repo.scan(engine.Options{Acknowledgements: acknowledge(prior)})
+		if len(r.Acknowledged) != 0 {
+			t.Fatalf("reassigned item retained prior literal acknowledgement: %v", r.Acknowledged)
+		}
+		if after := findingIDs(r, "GCONST"); len(after) == 0 {
+			t.Fatal("expected visible findings after item reassignment")
+		} else {
+			for _, id := range after {
+				if slices.Contains(prior, id) {
+					t.Errorf("reassigned item reused prior literal finding ID %s", id)
+				}
+			}
+		}
+	})
 }
