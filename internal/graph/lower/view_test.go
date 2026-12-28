@@ -30,7 +30,7 @@ func TestRangeViewStorage(t *testing.T) {
 		{"tail:=data[1:]; alias:=data; if use {data[0]=true}; tail[0]=true", "alias[1]", maybe},
 		{"tail:=data[1:]; alias:=data; if use {alias=[]bool{false,false}}; tail[0]=true", "alias[1]", maybe},
 		{"if use {tail:=data[1:]; tail[0]=true}", "data[1]", maybe},
-		{"tail:=data[1:]; if use {data=[]bool{false,false}} else {data=[]bool{false,false}}; tail[0]=true", "data[1]", always},
+		{"tail:=data[1:]; other:=[]bool{false,false}; if use {data=other} else {data=other}; tail[0]=true", "data[1]", always},
 	} {
 		body := setup + c.action + "\nif !" + c.read + " {return}"
 		if got := returned(testOf(t, "go", body, "func enabled() bool\nvar use = enabled()")); got != c.want {
@@ -192,13 +192,35 @@ func TestWritesThroughIndexedReceiver(t *testing.T) {
 
 func TestResultAfterPossibleRangeWrite(t *testing.T) {
 	for _, arg := range []string{"result", "result[1:]"} {
-		g := lowerFiles(t, map[string]string{
-			"shop.go":      "package shop\nfunc Encode() []byte {return []byte{0,0}}",
-			"shop_test.go": "package shop\nimport \"testing\"\nfunc TestA(t *testing.T){ result:=Encode(); consume(" + arg + "); if result==nil { t.Fatal() } }\nfunc consume([]byte)",
-		}, "shop_test.go")
-		op := operationNamed(t, g, "Encode")
-		if len(op.Results) != 1 || len(g.Checks) != 1 || len(g.Checks[0].Operands) == 0 || g.Checks[0].Operands[0] != op.Results[0] {
-			t.Errorf("%s: lost the producing operation", arg)
+		for _, body := range []string{"", " {return []byte{0,0}}"} {
+			g := lowerFiles(t, map[string]string{
+				"shop.go":      "package shop\nfunc Encode() []byte" + body,
+				"shop_test.go": "package shop\nimport \"testing\"\nfunc TestA(t *testing.T){ result:=Encode(); consume(" + arg + "); if result==nil { t.Fatal() } }\nfunc consume([]byte)",
+			}, "shop_test.go")
+			op := operationNamed(t, g, "Encode")
+			if len(op.Results) != 1 || len(g.Checks) != 1 || len(g.Checks[0].Operands) != 1 {
+				t.Fatalf("%s: missing result or check", arg)
+			}
+			got := g.Checks[0].Operands[0]
+			if (got == op.Results[0]) != (body == "") || got.Unknown != (body != "") {
+				t.Errorf("%s: unexpected result after possible mutation of Encode()%s", arg, body)
+			}
+		}
+	}
+}
+
+func TestRangeNestedRecord(t *testing.T) {
+	const rest = "type Item struct{ Price int; Detail Tag }\ntype Tag struct{ Price int }\nfunc Fill(*Item)"
+	const setup = "data:=[]Item{{Price:1},{Price:2,Detail:Tag{Price:2}}}; tail:=data[1:]; "
+	for _, c := range []struct{ action, want string }{
+		{"tail[0].Detail.Price=5", maybe},
+		{"Fill(&tail[0])", maybe},
+		{"_=tail[0].Detail.Price", always},
+		{"other:=Item{}; other.Detail.Price=5; _=tail", always},
+	} {
+		body := setup + c.action + "; if data[1].Detail.Price==2 {return}"
+		if got := returned(testOf(t, "go", body, rest)); got != c.want {
+			t.Errorf("%s: %s, want %s", body, got, c.want)
 		}
 	}
 }

@@ -657,12 +657,15 @@ func (at *writeLocation) receiver(w *walker, n syntax.Node) *graph.Value {
 		return w.value(n)
 	}
 	e := evaluation{walker: w}
-	if n.Kind() == syntax.Index {
+	if n.Kind() == syntax.Index || n.Kind() == syntax.Member {
 		e.target = at
 	}
 	v := e.valueAt(n)
 	if v != nil {
-		at.indexed, at.object = at.object, w.pointee(v)
+		if n.Kind() == syntax.Index {
+			at.indexed = at.object
+		}
+		at.object = w.pointee(v)
 	}
 	return v
 }
