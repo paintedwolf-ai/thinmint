@@ -297,14 +297,14 @@ Child()  #1
 				if len(classes) < 2 || classes[0] != child || classes[1].Name() != "Root" {
 					t.Fatalf("local classes: %v", classes)
 				}
-				if len(outside) == 0 || outside[0].Outcome != External || outside[0].FullName() != "library.Outer" || outside[0].At.Name() != "Outer" {
+				if len(outside) == 0 || outside[0].Outcome != External || outside[0].FullName() != "library.Outer" || outside[0].At.One(syntax.PartName).Name() != "Outer" {
 					t.Fatalf("external base: %v", outside)
 				}
 				if tc.local {
 					if len(classes) != 3 || classes[2].Name() != "Added" || len(outside) != 1 {
 						t.Fatalf("local base: %v, outside %v", classes, outside)
 					}
-				} else if len(classes) != 2 || len(outside) != 2 || outside[1].At.Name() != "Added" || outside[1].Outcome != Unknown || outside[1].Reason == "" {
+				} else if len(classes) != 2 || len(outside) != 2 || outside[1].At.One(syntax.PartName).Name() != "Added" || outside[1].Outcome != Unknown || outside[1].Reason == "" {
 					t.Fatalf("unresolved base: %v, outside %v", classes, outside)
 				}
 				outside[0].Identity = Identity{} // the caller owns this copy
