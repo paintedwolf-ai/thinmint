@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
@@ -193,5 +194,84 @@ func TestPackRejections(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestCompileFromRejectsBundledNestedDirectories(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		bundled fstest.MapFS
+		wantErr string
+	}{
+		{
+			name: "nested_rules_dir",
+			bundled: fstest.MapFS{
+				"predicates/p.yaml":      {Data: []byte(packPredicateYAML)},
+				"rules/r.yaml":           {Data: []byte(packRuleYAML)},
+				"rules/nested/extra.yml": {Data: []byte(packRuleYAML)},
+			},
+			wantErr: `bundled rules contains unsupported nested directory "nested"`,
+		},
+		{
+			name: "nested_predicates_dir",
+			bundled: fstest.MapFS{
+				"predicates/p.yaml":         {Data: []byte(packPredicateYAML)},
+				"predicates/sub/extra.yaml": {Data: []byte(packPredicateYAML)},
+				"rules/r.yaml":              {Data: []byte(packRuleYAML)},
+			},
+			wantErr: `bundled predicates contains unsupported nested directory "sub"`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if _, err := compileFrom(tc.bundled, "", false); err == nil {
+				t.Fatalf("expected error containing %q, got nil", tc.wantErr)
+			} else if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("error = %q, want substring %q", err.Error(), tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestCompileFromIgnoresNonRuleBundledAssets(t *testing.T) {
+	t.Parallel()
+	bundled := fstest.MapFS{
+		"predicates/p.yaml":    {Data: []byte(packPredicateYAML)},
+		"predicates/README.md": {Data: []byte("# notes\n")},
+		"rules/r.yaml":         {Data: []byte(packRuleYAML)},
+		"rules/README.md":      {Data: []byte("# notes\n")},
+	}
+	plan, err := compileFrom(bundled, "", false)
+	if err != nil {
+		t.Fatalf("compileFrom with non-rule assets failed: %v", err)
+	}
+	if len(plan.Rules) != 1 || plan.Rules[0].ID != "TEAM1" {
+		t.Fatalf("rules = %+v, want single TEAM1", plan.Rules)
+	}
+}
+
+func TestCompileFromPreservesExternalPacks(t *testing.T) {
+	t.Parallel()
+	extDir := writeTree(t, map[string]string{
+		"pack.yaml":           packManifest("lib/predicates.yaml", "rules.yaml"),
+		"lib/predicates.yaml": packPredicateYAML,
+		"rules.yaml":          packRuleYAML,
+	})
+	bundled := fstest.MapFS{
+		"predicates/base.yaml": {Data: []byte("schema: thinmint.rules/v1\npredicates:\n- name: base.constant\n  params: [{c: Check}]\n  where: {fact: [check_operator, c, constant]}\n")},
+		// External packs replace bundled rules, so a nested directory under bundled
+		// rules must not interfere with loading an external pack.
+		"rules/ignored/nested.yaml": {Data: []byte(packRuleYAML)},
+	}
+	plan, err := compileFrom(bundled, extDir, false)
+	if err != nil {
+		t.Fatalf("compileFrom external pack failed: %v", err)
+	}
+	if plan.Pack == nil || plan.Pack.Name != "team" || plan.Pack.Vocabulary != "thinmint.vocab/v1" {
+		t.Fatalf("plan.Pack = %+v, want team pack metadata", plan.Pack)
+	}
+	if len(plan.Rules) != 1 || plan.Rules[0].ID != "TEAM1" {
+		t.Fatalf("rules = %+v, want single external TEAM1 rule", plan.Rules)
 	}
 }

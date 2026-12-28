@@ -15,6 +15,10 @@ import (
 var library embed.FS
 
 func compile(path string, validate bool) (*query.Plan, error) {
+	return compileFrom(library, path, validate)
+}
+
+func compileFrom(bundled fs.FS, path string, validate bool) (*query.Plan, error) {
 	var sources []query.Source
 	var pack *query.Pack
 	for _, dir := range []string{"predicates", "rules"} {
@@ -27,18 +31,21 @@ func compile(path string, validate bool) (*query.Plan, error) {
 			sources = append(sources, external...)
 			break
 		}
-		files, err := fs.ReadDir(library, dir)
+		files, err := fs.ReadDir(bundled, dir)
 		if err != nil {
 			return nil, err
 		}
 		for _, entry := range files {
+			if entry.IsDir() {
+				return nil, fmt.Errorf("bundled %s contains unsupported nested directory %q", dir, entry.Name())
+			}
 			switch strings.ToLower(filepath.Ext(entry.Name())) {
 			case ".yaml", ".yml", ".json":
 			default:
 				continue
 			}
 			name := dir + "/" + entry.Name()
-			data, err := library.ReadFile(name)
+			data, err := fs.ReadFile(bundled, name)
 			if err != nil {
 				return nil, err
 			}

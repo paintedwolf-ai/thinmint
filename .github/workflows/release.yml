@@ -124,13 +124,20 @@ jobs:
         working-directory: dist
         run: |
           set -o pipefail
-          test "$(ls thinmint-* | grep -cv '\.')" = 4
+          targets=$(ls thinmint-* | grep -v '\.')
+          test "$(printf '%s\n' "$targets" | wc -l)" = 4
+          for target in $targets; do
+            test -f "$target" && test -s "$target"
+            test -s "$target.version"
+            test -s "$target.scan.json"
+            test -s "$target.notices"
+          done
           # Every platform must report the same revision, catalog, parser and grammars and the same self-scan.
           test "$(sha256sum *.version | cut -d' ' -f1 | sort -u | wc -l)" = 1
           test "$(sha256sum *.scan.json | cut -d' ' -f1 | sort -u | wc -l)" = 1
           test "$(sha256sum *.notices | cut -d' ' -f1 | sort -u | wc -l)" = 1
           cp thinmint-linux-amd64.notices NOTICES
-          sha256sum NOTICES $(ls thinmint-* | grep -v '\.') > SHA256SUMS
+          sha256sum NOTICES $targets > SHA256SUMS
           sha256sum *.version *.scan.json
           cat SHA256SUMS thinmint-linux-amd64.version
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
