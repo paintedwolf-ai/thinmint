@@ -1,8 +1,10 @@
 package lower
 
 import (
+	"fmt"
 	"unsafe"
 
+	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
@@ -77,7 +79,7 @@ type Retention struct {
 
 func (r *Retention) Keep(n uint64) error {
 	if n > r.Limit-r.used {
-		return &graph.FileRefusal{Path: r.Path, Resource: "graph and evidence storage", Unit: "bytes", Limit: r.Limit}
+		return &FileRefusal{Path: r.Path, Resource: "graph and evidence storage", Unit: "bytes", Limit: r.Limit}
 	}
 	r.used += n
 	return nil
@@ -95,3 +97,27 @@ type effort struct {
 	remaining fileSpace
 	work      int
 }
+
+func (e *effort) require(n int) error {
+	if e == nil || e.work >= n {
+		return nil
+	}
+	return &FileRefusal{Path: e.path, Resource: "lowering", Unit: "work units", Limit: maxFileWork, Reservation: uint64(n)}
+}
+
+// FileRefusal invalidates the entire scan, including previously read blocks.
+type FileRefusal struct {
+	Path, Resource, Unit string
+	Limit                uint64
+	Reservation          uint64 // nonzero if the next row could not start
+}
+
+func (r *FileRefusal) Error() string {
+	reason := "limit exceeded"
+	if r.Reservation > 0 {
+		reason = fmt.Sprintf("cannot reserve %d %s for the next row", r.Reservation, r.Unit)
+	}
+	return fmt.Sprintf("%s: file %s %s (limit %d %s)", display.Path(r.Path), r.Resource, reason, r.Limit, r.Unit)
+}
+
+func (r *FileRefusal) Unwrap() error { return graph.ErrFileLimit }
