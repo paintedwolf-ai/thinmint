@@ -190,3 +190,35 @@ func TestExtensionKeyCost(t *testing.T) {
 		}
 	}
 }
+
+func TestRustHolderEvidence(t *testing.T) {
+	t.Parallel()
+	const box, arc = "std::boxed::Box", "std::sync::Arc"
+	for typ, want := range map[string][]string{
+		"A":           nil,
+		"Box<A>":      {box},
+		"Arc<A>":      {arc},
+		"Box<Arc<A>>": {box, arc},
+		"Arc<Box<A>>": {arc, box},
+		"Box<Box<A>>": {box, box},
+	} {
+		t.Run(typ, func(t *testing.T) {
+			const file = "src/lib.rs"
+			src := "use std::sync::Arc;\nstruct A;\nimpl A { fn go(&self) {} }\nfn run(a: " + typ + ") { a.go(); } //use\n"
+			p := project(t, nil, map[string]string{file: src})
+			member := at(t, p, file, "//use", "a.go")
+			id := p.Identity(member)
+			if id.Outcome != Definite || id.Decl.Name() != "go" || len(id.Assumed) != len(want) {
+				t.Fatalf("resolved %s with %v", said(id), id.Assumed)
+			}
+			for i, name := range want {
+				a := id.Assumed[i]
+				if a.Reason != HolderLacks || a.Name != name || a.At.Tree() != member.Tree() || a.At.Tree().Source(a.At.Span()) != typ {
+					t.Errorf("layer %d: got %+v, want %s at %s", i, a, name, typ)
+				}
+				_, inner, _ := strings.Cut(typ, "<")
+				typ = strings.TrimSuffix(inner, ">")
+			}
+		})
+	}
+}
