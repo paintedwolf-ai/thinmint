@@ -12,7 +12,7 @@ names:
   concurrent: {modifies: [tag]}
   skipIf: {modifies: [skip], skip_when: "true", condition: {argument: 0}}
   runIf: {modifies: [skip], skip_when: "false", condition: {argument: 0}}
-  each: {registers: rows, by: call, rows: {source: values, at: {argument: 0}, reach: arrays}}
+  each: {registers: rows, by: call, row_arguments_only: true, rows: {source: values, at: {argument: 0}, reach: arrays}}
   for: {registers: rows, by: call, rows: {source: values, at: {argument: 0}, reach: value}}
   beforeAll: {registers: hook, result: settles, by: call, when: before, each: scope, order: written, body: {argument: 0}}
   beforeEach: {registers: hook, result: settles, by: call, when: before, each: test, order: written, body: {argument: 0}, through: parameter, matched: position, provides: vitest.TestContext}

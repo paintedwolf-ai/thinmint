@@ -847,34 +847,28 @@ func TestFM02TryReturnFinallyReachability(t *testing.T) {
 			// 1. Unconditional return in try + continuing finally + dead check outside -> T409 & P_UNREACHABLE on outside check, P_REACHABLE on finally check.
 			deadRep, deadProbe := scanWithProbe(t, probePath, map[string]string{tc.path: tc.uncondDeadOutside})
 			requireSingleTest(t, tc.name+"/uncond_dead_outside", deadRep, true)
-			if !hasRule(deadRep, "T409") {
-				t.Errorf("%s uncond_dead_outside: expected T409 for dead check after try/finally return, got %+v", tc.name, deadRep.Groups)
+			deadReach, deadUnreach := ruleFindingSpans(deadProbe, "P_REACHABLE"), ruleFindingSpans(deadProbe, "P_UNREACHABLE")
+			if !hasRule(deadRep, "T409") || len(deadReach) != 1 || len(deadUnreach) != 1 {
+				t.Errorf("%s uncond_dead_outside: T409=%t reachable=%v unreachable=%v", tc.name, hasRule(deadRep, "T409"), deadReach, deadUnreach)
 			}
-			if !hasRule(deadProbe, "P_UNREACHABLE") {
-				t.Errorf("%s uncond_dead_outside: expected P_UNREACHABLE for dead outside check", tc.name)
-			}
-			if !hasRule(deadProbe, "P_REACHABLE") {
-				t.Errorf("%s uncond_dead_outside: expected P_REACHABLE for live finally check", tc.name)
+			for start := range deadReach {
+				if deadUnreach[start] {
+					t.Errorf("%s uncond_dead_outside: reachable and unreachable spans collided at %d", tc.name, start)
+				}
 			}
 
-			// 2. Conditional return in try + continuing finally + live check outside -> reachable, no T409.
+			// 2. Conditional return in try + continuing finally + live check outside -> both checks independently reachable, no T409.
 			condRep, condProbe := scanWithProbe(t, probePath, map[string]string{tc.path: tc.condLiveOutside})
 			requireSingleTest(t, tc.name+"/cond_live_outside", condRep, true)
-			if hasRule(condRep, "T409") || hasRule(condProbe, "P_UNREACHABLE") {
-				t.Errorf("%s cond_live_outside: must not fire T409 or P_UNREACHABLE", tc.name)
-			}
-			if !hasRule(condProbe, "P_REACHABLE") {
-				t.Errorf("%s cond_live_outside: expected P_REACHABLE", tc.name)
+			if hasRule(condRep, "T409") || hasRule(condProbe, "P_UNREACHABLE") || len(ruleFindingSpans(condProbe, "P_REACHABLE")) != 2 {
+				t.Errorf("%s cond_live_outside: T409=%t unreach=%t reach=%v", tc.name, hasRule(condRep, "T409"), hasRule(condProbe, "P_UNREACHABLE"), ruleFindingSpans(condProbe, "P_REACHABLE"))
 			}
 
 			// 3. Live check inside finally after unconditional return in try -> reachable, no T409.
 			finRep, finProbe := scanWithProbe(t, probePath, map[string]string{tc.path: tc.liveOnlyInFinally})
 			requireSingleTest(t, tc.name+"/live_only_in_finally", finRep, true)
-			if hasRule(finRep, "T409") || hasRule(finProbe, "P_UNREACHABLE") {
-				t.Errorf("%s live_only_in_finally: must not fire T409 or P_UNREACHABLE", tc.name)
-			}
-			if !hasRule(finProbe, "P_REACHABLE") {
-				t.Errorf("%s live_only_in_finally: expected P_REACHABLE", tc.name)
+			if hasRule(finRep, "T409") || hasRule(finProbe, "P_UNREACHABLE") || len(ruleFindingSpans(finProbe, "P_REACHABLE")) != 1 {
+				t.Errorf("%s live_only_in_finally: T409=%t unreach=%t reach=%v", tc.name, hasRule(finRep, "T409"), hasRule(finProbe, "P_UNREACHABLE"), ruleFindingSpans(finProbe, "P_REACHABLE"))
 			}
 
 			// 4. Exact/untyped catch + continuing finally + post-try check -> complete and reachable, no T409.

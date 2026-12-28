@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -179,16 +180,7 @@ func extractWorkflowStepScript(t *testing.T, workflowPath, stepName string) stri
 
 func TestReleaseVerifyWorkflowScript(t *testing.T) {
 	t.Parallel()
-	if _, err := exec.LookPath("bash"); err != nil {
-		t.Skip("bash not available")
-	}
-	realSHA, err := exec.LookPath("sha256sum")
-	if err != nil {
-		t.Skip("sha256sum not available")
-	}
-	if err := exec.Command("python3", "-c", "import yaml").Run(); err != nil {
-		t.Skip("python3 PyYAML not available")
-	}
+	realSHA := requireReleaseTestPrereqs(t)
 	workflowPath, err := filepath.Abs(filepath.Join(".github", "workflows", "release.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -242,31 +234,22 @@ func TestReleaseVerifyWorkflowScript(t *testing.T) {
 		return cmd.CombinedOutput()
 	}
 
-	runReleaseHandoff := func(t *testing.T, publishDir string) (argv []string, invoked bool, out []byte, err error) {
+	runReleaseHandoff := func(t *testing.T, publishDir string) (calls [][]string, out []byte, err error) {
 		t.Helper()
-		fakeBin := t.TempDir()
-		logPath := filepath.Join(fakeBin, "gh.argv")
-		fakeGH := filepath.Join(fakeBin, "gh")
-		if werr := os.WriteFile(fakeGH, []byte("#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" > \""+logPath+"\"\n"), 0o700); werr != nil {
-			t.Fatal(werr)
-		}
-		cmd := exec.Command("bash", "-c", releaseScript)
-		cmd.Dir = publishDir
-		cmd.Env = []string{
-			"PATH=" + fakeBin + string(os.PathListSeparator) + os.Getenv("PATH"),
-			"GITHUB_REF_NAME=v1.2.3",
-			"GITHUB_REPOSITORY=example/thinmint",
-			"GH_TOKEN=",
-		}
-		out, err = cmd.CombinedOutput()
-		raw, rerr := os.ReadFile(logPath)
-		if rerr == nil {
-			invoked = true
-			argv = strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
-		} else if !os.IsNotExist(rerr) {
-			t.Fatal(rerr)
-		}
-		return argv, invoked, out, err
+		return runReleaseHandoffWith(t, releaseScript, publishDir, "", 0)
+	}
+	wantReleaseArgv := []string{
+		"release", "create", "v1.2.3",
+		"--repo", "example/thinmint",
+		"--draft", "--verify-tag",
+		"--title", "v1.2.3",
+		"--notes", "Verify downloads with sha256sum -c SHA256SUMS.",
+		"NOTICES",
+		"thinmint-darwin-amd64",
+		"thinmint-darwin-arm64",
+		"thinmint-linux-amd64",
+		"thinmint-linux-arm64",
+		"SHA256SUMS",
 	}
 
 	t.Run("complete_matrix_passes_and_stages_exact_publish_set_and_handoff", func(t *testing.T) {
@@ -334,28 +317,15 @@ func TestReleaseVerifyWorkflowScript(t *testing.T) {
 		}
 
 		// Exercise tag-only handoff locally with an inert fake gh recorder.
-		argv, invoked, hout, herr := runReleaseHandoff(t, publishDir)
+		calls, hout, herr := runReleaseHandoff(t, publishDir)
 		if herr != nil {
 			t.Fatalf("release handoff failed: %v\n%s", herr, hout)
 		}
-		if !invoked {
-			t.Fatal("expected fake gh to be invoked on valid staged publish dir")
+		if len(calls) != 1 {
+			t.Fatalf("fake gh invocations = %d (%q), want 1", len(calls), calls)
 		}
-		wantArgv := []string{
-			"release", "create", "v1.2.3",
-			"--repo", "example/thinmint",
-			"--draft", "--verify-tag",
-			"--title", "v1.2.3",
-			"--notes", "Verify downloads with sha256sum -c SHA256SUMS.",
-			"NOTICES",
-			"thinmint-darwin-amd64",
-			"thinmint-darwin-arm64",
-			"thinmint-linux-amd64",
-			"thinmint-linux-arm64",
-			"SHA256SUMS",
-		}
-		if !slices.Equal(argv, wantArgv) {
-			t.Fatalf("gh argv = %q, want %q", argv, wantArgv)
+		if !slices.Equal(calls[0], wantReleaseArgv) {
+			t.Fatalf("gh argv = %q, want %q", calls[0], wantReleaseArgv)
 		}
 	})
 
@@ -404,12 +374,12 @@ func TestReleaseVerifyWorkflowScript(t *testing.T) {
 				}
 				publishDir := filepath.Join(root, "publish")
 				tc.mutate(t, publishDir)
-				argv, invoked, out, err := runReleaseHandoff(t, publishDir)
+				calls, out, err := runReleaseHandoff(t, publishDir)
 				if err == nil {
-					t.Fatalf("expected release handoff to fail on %s, got pass (argv=%q):\n%s", tc.name, argv, out)
+					t.Fatalf("expected release handoff to fail on %s, got pass (calls=%q):\n%s", tc.name, calls, out)
 				}
-				if invoked {
-					t.Fatalf("fake gh must not be invoked on %s, got argv=%q", tc.name, argv)
+				if len(calls) != 0 {
+					t.Fatalf("fake gh must not be invoked on %s, got calls=%q", tc.name, calls)
 				}
 			})
 		}
@@ -431,12 +401,15 @@ func TestReleaseVerifyWorkflowScript(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(publishDir, ".hidden-extra"), []byte("hidden\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		argv, invoked, out, err := runReleaseHandoff(t, publishDir)
-		if err != nil || !invoked {
-			t.Fatalf("release handoff with hidden file failed: err=%v invoked=%v\n%s", err, invoked, out)
+		calls, out, err := runReleaseHandoff(t, publishDir)
+		if err != nil {
+			t.Fatalf("release handoff with hidden file failed: err=%v\n%s", err, out)
 		}
-		if slices.Contains(argv, ".hidden-extra") {
-			t.Fatalf("hidden file must not be passed to gh release create: %q", argv)
+		if len(calls) != 1 {
+			t.Fatalf("fake gh invocations with hidden file = %d (%q), want 1", len(calls), calls)
+		}
+		if !slices.Equal(calls[0], wantReleaseArgv) {
+			t.Fatalf("gh argv with hidden file = %q, want %q", calls[0], wantReleaseArgv)
 		}
 	})
 
@@ -577,4 +550,211 @@ func TestReleaseVerifyWorkflowScript(t *testing.T) {
 			t.Fatalf("expected differing notices digest to fail, got pass:\n%s", out)
 		}
 	})
+
+	t.Run("fake_gh_nonzero_exit_propagates_with_single_exact_invocation", func(t *testing.T) {
+		t.Parallel()
+		root, dist := makeDist(t)
+		if out, err := runVerify(t, dist, ""); err != nil {
+			t.Fatalf("setup verify failed: %v\n%s", err, out)
+		}
+		calls, out, err := runReleaseHandoffWith(t, releaseScript, filepath.Join(root, "publish"), "", 23)
+		if err == nil {
+			t.Fatalf("expected nonzero fake gh exit to fail handoff, got pass:\n%s", out)
+		}
+		if len(calls) != 1 || !slices.Equal(calls[0], wantReleaseArgv) {
+			t.Fatalf("calls = %q, want single call %q", calls, wantReleaseArgv)
+		}
+	})
+
+	for _, tc := range []struct {
+		name      string
+		condition string
+	}{
+		{name: "verify_write_sha256sums_phase", condition: `[[ "$1" == "NOTICES" ]]`},
+		{name: "verify_print_sidecar_digests_phase", condition: `[[ "$1" == *.version && "$#" -gt 4 ]]`},
+	} {
+		t.Run(tc.name+"_plausible_stdout_nonzero_fails", func(t *testing.T) {
+			t.Parallel()
+			root, dist := makeDist(t)
+			fakeBin := t.TempDir()
+			wrapper := filepath.Join(fakeBin, "sha256sum")
+			body := fmt.Sprintf("#!/usr/bin/env bash\nif %s; then\n  %q \"$@\"\n  exit 1\nfi\nexec %q \"$@\"\n", tc.condition, realSHA, realSHA)
+			if err := os.WriteFile(wrapper, []byte(body), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if out, err := runVerify(t, dist, fakeBin); err == nil {
+				t.Fatalf("expected %s nonzero sha256sum to fail, got pass:\n%s", tc.name, out)
+			}
+			if _, err := os.Stat(filepath.Join(root, "publish")); !os.IsNotExist(err) {
+				t.Fatalf("publish/ must not be staged after %s failure, stat err=%v", tc.name, err)
+			}
+		})
+	}
+
+	t.Run("release_pre_draft_sha256sum_check_plausible_stdout_nonzero_blocks_gh", func(t *testing.T) {
+		t.Parallel()
+		root, dist := makeDist(t)
+		if out, err := runVerify(t, dist, ""); err != nil {
+			t.Fatalf("setup verify failed: %v\n%s", err, out)
+		}
+		publishDir := filepath.Join(root, "publish")
+
+		fakeBin := t.TempDir()
+		wrapper := filepath.Join(fakeBin, "sha256sum")
+		if err := os.WriteFile(wrapper, []byte(fmt.Sprintf("#!/usr/bin/env bash\n%q \"$@\"\nexit 1\n", realSHA)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		calls, out, err := runReleaseHandoffWith(t, releaseScript, publishDir, fakeBin, 0)
+		if err == nil {
+			t.Fatalf("expected pre-draft sha256sum -c nonzero exit to fail handoff, got pass:\n%s", out)
+		}
+		if len(calls) != 0 {
+			t.Fatalf("fake gh must not be invoked when pre-draft sha256sum -c exits nonzero, got calls=%q", calls)
+		}
+
+		ctrlBin := t.TempDir()
+		ctrlWrapper := filepath.Join(ctrlBin, "sha256sum")
+		if err := os.WriteFile(ctrlWrapper, []byte(fmt.Sprintf("#!/usr/bin/env bash\nexec %q \"$@\"\n", realSHA)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		ctrlCalls, ctrlOut, ctrlErr := runReleaseHandoffWith(t, releaseScript, publishDir, ctrlBin, 0)
+		if ctrlErr != nil {
+			t.Fatalf("pre-draft sha256sum -c zero control failed: %v\n%s", ctrlErr, ctrlOut)
+		}
+		if len(ctrlCalls) != 1 || !slices.Equal(ctrlCalls[0], wantReleaseArgv) {
+			t.Fatalf("control calls = %q, want single call %q", ctrlCalls, wantReleaseArgv)
+		}
+	})
+}
+
+type releasePrereq uint8
+
+const (
+	prereqNone releasePrereq = iota
+	prereqBash
+	prereqSHA256Sum
+	prereqPyYAML
+)
+
+func checkReleaseTestPrereqs(lookPath func(string) (string, error), checkYAML func() error) (string, releasePrereq) {
+	if _, err := lookPath("bash"); err != nil {
+		return "", prereqBash
+	}
+	realSHA, err := lookPath("sha256sum")
+	if err != nil {
+		return "", prereqSHA256Sum
+	}
+	if err := checkYAML(); err != nil {
+		return "", prereqPyYAML
+	}
+	return realSHA, prereqNone
+}
+
+func requireReleaseTestPrereqs(t *testing.T) string {
+	t.Helper()
+	realSHA, missing := checkReleaseTestPrereqs(exec.LookPath, func() error {
+		return exec.Command("python3", "-c", "import yaml").Run()
+	})
+	if missing != prereqNone {
+		msg := map[releasePrereq]string{
+			prereqBash:      "bash not available",
+			prereqSHA256Sum: "sha256sum not available",
+			prereqPyYAML:    "python3 PyYAML not available",
+		}[missing]
+		if os.Getenv("THINMINT_REQUIRE_RELEASE_TESTS") == "1" {
+			t.Fatalf("mandatory release workflow test prerequisite missing: %s", msg)
+		}
+		t.Skip(msg)
+	}
+	return realSHA
+}
+
+// runReleaseHandoffWith runs the release handoff script with an inert fake gh
+// sink that appends each invocation as its own NUL-delimited file so repeated
+// or multi-line invocations are captured without overwriting history.
+func runReleaseHandoffWith(t *testing.T, releaseScript, publishDir, extraPath string, fakeGHExit int) (calls [][]string, out []byte, err error) {
+	t.Helper()
+	fakeBin := t.TempDir()
+	callsDir := filepath.Join(fakeBin, "calls")
+	if mkerr := os.MkdirAll(callsDir, 0o700); mkerr != nil {
+		t.Fatal(mkerr)
+	}
+	fakeGH := filepath.Join(fakeBin, "gh")
+	ghBody := fmt.Sprintf(`#!/usr/bin/env bash
+set -euo pipefail
+out=$(mktemp "%s/call.XXXXXX")
+printf '%%s\0' "$@" > "$out"
+if [ %d -ne 0 ]; then
+  printf 'https://example.invalid/releases/tag/v1.2.3\n'
+  exit %d
+fi
+`, callsDir, fakeGHExit, fakeGHExit)
+	if werr := os.WriteFile(fakeGH, []byte(ghBody), 0o700); werr != nil {
+		t.Fatal(werr)
+	}
+	pathVal := fakeBin + string(os.PathListSeparator) + os.Getenv("PATH")
+	if extraPath != "" {
+		pathVal = extraPath + string(os.PathListSeparator) + pathVal
+	}
+	cmd := exec.Command("bash", "-c", releaseScript)
+	cmd.Dir = publishDir
+	cmd.Env = []string{
+		"PATH=" + pathVal,
+		"GITHUB_REF_NAME=v1.2.3",
+		"GITHUB_REPOSITORY=example/thinmint",
+		"GH_TOKEN=",
+	}
+	out, err = cmd.CombinedOutput()
+	entries, rerr := os.ReadDir(callsDir)
+	if rerr != nil {
+		t.Fatal(rerr)
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		raw, ferr := os.ReadFile(filepath.Join(callsDir, name))
+		if ferr != nil {
+			t.Fatal(ferr)
+		}
+		trimmed := bytes.TrimSuffix(raw, []byte{0})
+		var argv []string
+		if len(trimmed) > 0 {
+			for _, field := range bytes.Split(trimmed, []byte{0}) {
+				argv = append(argv, string(field))
+			}
+		}
+		calls = append(calls, argv)
+	}
+	return calls, out, err
+}
+
+func TestReleaseWorkflowPrereqCheckDetectsMissingTools(t *testing.T) {
+	t.Parallel()
+	okLook := func(name string) (string, error) { return "/usr/bin/" + name, nil }
+	okYAML := func() error { return nil }
+	if sha, missing := checkReleaseTestPrereqs(okLook, okYAML); sha != "/usr/bin/sha256sum" || missing != prereqNone {
+		t.Fatalf("all present: got (%q, %v), want (/usr/bin/sha256sum, prereqNone)", sha, missing)
+	}
+	if sha, missing := checkReleaseTestPrereqs(func(name string) (string, error) {
+		if name == "bash" {
+			return "", os.ErrNotExist
+		}
+		return "/usr/bin/" + name, nil
+	}, okYAML); sha != "" || missing != prereqBash {
+		t.Fatalf("missing bash: got (%q, %v), want (\"\", prereqBash)", sha, missing)
+	}
+	if sha, missing := checkReleaseTestPrereqs(func(name string) (string, error) {
+		if name == "sha256sum" {
+			return "", os.ErrNotExist
+		}
+		return "/usr/bin/" + name, nil
+	}, okYAML); sha != "" || missing != prereqSHA256Sum {
+		t.Fatalf("missing sha256sum: got (%q, %v), want (\"\", prereqSHA256Sum)", sha, missing)
+	}
+	if sha, missing := checkReleaseTestPrereqs(okLook, func() error { return os.ErrNotExist }); sha != "" || missing != prereqPyYAML {
+		t.Fatalf("missing PyYAML: got (%q, %v), want (\"\", prereqPyYAML)", sha, missing)
+	}
 }
