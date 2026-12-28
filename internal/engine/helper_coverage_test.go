@@ -43,4 +43,17 @@ func TestPriorHelperSubjects(t *testing.T) {
 			t.Errorf("%T hidden=%t", f.subject, got)
 		}
 	}
+
+	// Merged paths drop per-branch helper region pointers; they remain hidden
+	// when a hidden helper call existed in base, and stay visible when none did.
+	merged := &graph.Path{Merged: true, Regions: []*graph.Region{test.Regions[0]}}
+	test.Paths = append(test.Paths, merged)
+	mergedFindings := []Finding{{subject: merged}}
+	if !c.hiddenSubjects(base, test, mergedFindings)[merged] {
+		t.Error("merged path without retained helper region should be hidden when base had hidden call")
+	}
+	noHiddenBase := &graph.Test{Span: site}
+	if c.hiddenSubjects(noHiddenBase, test, mergedFindings)[merged] {
+		t.Error("merged path should not be hidden when base had no hidden call")
+	}
 }
