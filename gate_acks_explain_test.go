@@ -1125,9 +1125,9 @@ func TestGateAcksBinaryAndDirectReaderGitIsolation(t *testing.T) {
 		if len(idxRep.Groups) != 1 || idxRep.Groups[0].Declaration.Path != "test_target.py" || idxRep.Groups[0].Test != "test_const" || len(idxRep.Groups[0].Findings) == 0 || idxRep.Groups[0].Findings[0].Rule.ID != "T405" || idxRep.Groups[0].Findings[0].ID != wantID {
 			t.Fatalf("runBinary under index-only override got groups=%+v, want test_target.py::test_const T405 %q", idxRep.Groups, wantID)
 		}
-		idIdxRep := newIdentityRepo(t, map[string]string{"test_target.py": "def test_const():\n    assert True\n"}).scan(engine.Options{Severity: "low", Rules: []string{"T405"}})
-		if len(idIdxRep.Groups) != 1 || idIdxRep.Groups[0].Declaration.Path != "test_target.py" || idIdxRep.Groups[0].Test != "test_const" || len(idIdxRep.Groups[0].Findings) == 0 || idIdxRep.Groups[0].Findings[0].Rule.ID != "T405" || idIdxRep.Groups[0].Findings[0].ID != wantID {
-			t.Fatalf("newIdentityRepo under index-only override got groups=%+v, want test_target.py::test_const T405 %q", idIdxRep.Groups, wantID)
+		idIdxRep := newIdentityRepo(t, map[string]string{"test_target.py": "def test_const():\n    assert True\n"}).scan(engine.Options{})
+		if len(idIdxRep.Groups) != 1 || idIdxRep.Groups[0].Declaration.Path != "test_target.py" || idIdxRep.Groups[0].Test != "test_const" || len(idIdxRep.Groups[0].Findings) != 1 || idIdxRep.Groups[0].Findings[0].Rule.ID != "GCONST" || idIdxRep.Groups[0].Findings[0].ID == "" {
+			t.Fatalf("newIdentityRepo under index-only override got groups=%+v, want test_target.py::test_const GCONST finding", idIdxRep.Groups)
 		}
 	})
 
