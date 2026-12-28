@@ -316,7 +316,7 @@ func TestExtendedDottedAmbientCollisionsAndControls(t *testing.T) {
 const nodeAssert = require('node:assert')
 expect.assertions(1)
 assertions(1)
-assert.ok(1)
+nodeAssert.ok(1)
 assert.custom_check(1)
 assert.nested.deep(1)
 nodeAssert(1)
@@ -325,7 +325,7 @@ nodeAssert.custom_check(1)
 		for _, tc := range jsSurfaces {
 			ids := resolveCallIdentities(t, set, "sample"+tc.ext, src)
 			// Expect calls: require('node:assert'), expect.assertions(1), assertions(1),
-			// assert.ok(1), assert.custom_check(1), assert.nested.deep(1), nodeAssert(1), nodeAssert.custom_check(1).
+			// nodeAssert.ok(1), assert.custom_check(1), assert.nested.deep(1), nodeAssert(1), nodeAssert.custom_check(1).
 			if len(ids) != 8 {
 				t.Fatalf("%s: got %d call identities, want 8: %+v", tc.surface, len(ids), ids)
 			}
