@@ -602,7 +602,7 @@ def test_sibling_cleanup():
 
 	// Deferred cleanup body (t.Cleanup) is parented under body, not expected_failure,
 	// and remains distinct from synchronous enclosing expected-failure protection.
-	idxGo := index.New(map[string]bool{"g_test.go": true}, frameworks.Builtin())
+	idxGo := index.New(map[string]bool{"g_test.go": true}, nil)
 	if err := idxGo.Add("g_test.go", []byte(`package p
 import ("testing"; "github.com/stretchr/testify/assert")
 func calc(s string) string { return s }
