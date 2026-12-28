@@ -11,14 +11,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os/exec"
 	"slices"
+
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 // openBaseTree reads a committed git tree so the base revision is measured with
 // the current measurement rules. Only regular files are included (symlinks are skipped).
 func openBaseTree(root, base string) (*workingTree, error) {
-	raw, err := exec.Command("git", "-C", root, "archive", base).Output()
+	raw, err := testgit.Command(root, "archive", base).Output()
 	if err != nil {
 		return nil, fmt.Errorf("archive budget base %q: %w", base, err)
 	}
