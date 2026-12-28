@@ -200,11 +200,35 @@ func TestModuleBuildConditions(t *testing.T) {
 	if inner != outer || inner == plain || inner == disabled || disabled == plain {
 		t.Error("the registration hash must distinguish build predicates independently of their placement")
 	}
-	check("mod group { #![cfg(unix)] "+body+"}", "when", false, true, resolve.DefiniteLibrary)
+	unix := check("mod group { #![cfg(unix)] "+body+"}", "when", false, true, resolve.DefiniteLibrary)
+	windows := check("mod group { #![cfg(windows)] "+body+"}", "when", false, true, resolve.DefiniteLibrary)
+	if unix == windows || unix == plain || windows == plain {
+		t.Error("the registration hash must distinguish platform build predicates")
+	}
 	check("mod group { #![cfg(any(test,unix))] "+body+"}", "runs", false, false, resolve.PossibleLibrary)
 	mixed := check("#[cfg(unix)] mod group { #![cfg(test)] "+body+"}", "when", true, true, resolve.NoLibraryPath)
 	twice := check("mod group { #![cfg(unix)] #![cfg(test)] "+body+"}", "when", true, true, resolve.NoLibraryPath)
 	if mixed != twice || twice == inner {
 		t.Error("both conditions must contribute to the registration")
+	}
+
+	fileHash := func(header string) [32]byte {
+		t.Helper()
+		files := map[string]string{
+			"Cargo.toml": "[package]\nname='shop'\nedition='2021'\n",
+			"src/lib.rs": header + "fn value() -> i32 { 42 } #[test] fn checks() { assert_eq!(value(), 42); }\n",
+		}
+		scan, trees := scanOf(t, frameworks.Builtin(), files)
+		tests, gaps, err := scan.Discover(trees[0])
+		if err != nil || len(gaps) != 0 || len(tests) != 1 {
+			t.Fatalf("%q: tests=%d gaps=%v err=%v", header, len(tests), gaps, err)
+		}
+		return tests[0].SourceHash()
+	}
+	filePlain := fileHash("")
+	fileUnix := fileHash("#![cfg(unix)]\n")
+	fileWindows := fileHash("#![cfg(windows)]\n")
+	if fileUnix == fileWindows || fileUnix == filePlain || fileWindows == filePlain {
+		t.Error("file-level platform build predicates must produce distinct registration hashes")
 	}
 }
