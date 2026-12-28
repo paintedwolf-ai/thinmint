@@ -258,6 +258,18 @@ func TestDeclarationBlocks(t *testing.T) {
 			if (err != nil) != failed || len(tests) != len(names) {
 				t.Fatalf("%d tests and %v", len(tests), err)
 			}
+			if failed {
+				if tests[1].Widest() != graph.DeclarationExtent || slices.ContainsFunc(tests[1].Paths, (*graph.Path).IsSuccessful) || tests[2].Incomplete() {
+					t.Fatalf("child %v, independent %v", tests[1].Reasons, tests[2].Reasons)
+				}
+			} else {
+				// The first row started its children before the declaration ran out of work.
+				l.declBudget = tests[0].Cost.Work
+				mixed, err := l.blocks(found, tree.Path(), graph.FileLimit, nil)
+				if err != nil || len(mixed) != 5 || !mixed[1].Cost.Unread || mixed[2].Incomplete() || mixed[3].Incomplete() {
+					t.Fatalf("mixed parent rows lost their completed children: %d tests, %v", len(mixed), err)
+				}
+			}
 			for i, test := range tests {
 				if test.Name != names[i] || test.Failed() != (i == 0 && failed) || (!test.Failed() && len(test.Checks) != 1) {
 					t.Errorf("slot %d: %q (want %q), failed %t, checks %d", i, test.Name, names[i], test.Failed(), len(test.Checks))
