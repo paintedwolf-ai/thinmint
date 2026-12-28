@@ -590,6 +590,10 @@ func (e evaluation) member(n syntax.Node) *graph.Value {
 	if o == nil {
 		return nil
 	}
+	// A field behind an evaluated pointer belongs to its pointee.
+	if e.indexed != nil && *e.indexed != nil && w.about[w.represented(o)].address != nil {
+		*e.indexed = nil
+	}
 	operators{w}.skipsNull(n, o)
 	if e.target != nil {
 		e.target.object = w.pointee(o)

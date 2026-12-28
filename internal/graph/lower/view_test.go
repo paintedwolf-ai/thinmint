@@ -339,3 +339,20 @@ func TestIndexedFieldAddress(t *testing.T) {
 		}
 	}
 }
+
+func TestAddressAcrossStoredPointer(t *testing.T) {
+	const rest = "type Item struct{ Flag bool }\ntype Row struct{ Ptr *Item }\nfunc fill(*bool)"
+	const setup = "item:=&Item{Flag:false}; other:=&Item{Flag:false}; items:=[]*Item{item}; rows:=[]Row{{Ptr:item}}; _,_,_=other,items,rows; "
+	for _, c := range []struct{ action, want string }{
+		{"p:=&items[0].Flag; *p=true", maybe},
+		{"fill(&rows[0].Ptr.Flag)", maybe},
+		{"p:=&items[0].Flag; items[0]=other; *p=true", maybe},
+		{"items[0]=other; fill(&items[0].Flag)", always},
+		{"copies:=[]Item{*item}; fill(&copies[0].Flag)", always},
+	} {
+		body := setup + c.action + "; if !item.Flag {return}"
+		if got := returned(testOf(t, "go", body, rest)); got != c.want {
+			t.Errorf("%s: %s, want %s", body, got, c.want)
+		}
+	}
+}
