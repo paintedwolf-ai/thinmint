@@ -224,8 +224,8 @@ func mdFinding(f engine.Finding, incomplete bool) (rule, evidence, advice string
 	if rec == "" {
 		rec = f.Rule.Advice
 	}
-	if incomplete {
-		rec = "—"
+	if incomplete && rec != "" {
+		rec = "Withheld for incomplete test"
 	}
 	rec = short(rec, 220)
 	var parts []string
@@ -280,6 +280,10 @@ func (e *errWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
+func unresolvedGateNote(run engine.Run) string {
+	return fmt.Sprintf("%d of %d tests unresolved. Findings in those tests cannot block.", run.Unresolved, run.Tests)
+}
+
 func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedList []engine.Finding, gateEnabled bool) error {
 	ew := &errWriter{w: w}
 	w = ew
@@ -296,9 +300,12 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 		} else if !blocked && r.Run.Tests == 0 {
 			fmt.Fprintf(w, "Gate: **no supported tests selected**\n\n")
 		} else if !blocked {
-			passed := "Gate: **passed** (only rules with `gate: true` can block)"
+			passed := "Gate: **passed** (no eligible blockers)"
 			if cut := r.Run.NotInFull(); cut != "" {
 				passed += "; " + cut
+			}
+			if r.Run.Unresolved > 0 {
+				passed += ". " + unresolvedGateNote(r.Run)
 			}
 			fmt.Fprintf(w, "%s\n\n", passed)
 		}
