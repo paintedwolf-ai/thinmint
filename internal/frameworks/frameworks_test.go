@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/paintedwolf-ai/thinmint/internal/docload"
 )
 
 func tables(files map[string]string) fstest.MapFS {
@@ -29,7 +31,7 @@ func TestLoad(t *testing.T) {
 		{"unknown kind", head + "  eq: {effect: check, kind: equals}", "", `"equals" is not one of equal`},
 		{"lifecycle field in a check table", head + "  eq: {effect: check, kind: equal, registers: test}", "", `unknown key "registers"`},
 		{"two roles", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0, message: 1}]}", "", "an operand has one role"},
-		{"how operands are read", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0, pattern: true}, {predicate: 1, refers: declaration}, {message: 2, format: go_string}]}", "", ""},
+		{"how operands are read", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0, pattern: true}, {predicate: 1, refers: declaration}, {message: 2}]}", "", ""},
 		{"range", head + "  in: {effect: check, kind: within, operands: [{bound: 1, included: true}, {bound: 2, included: false}]}", "", ""},
 		{"range without its ends", head + "  in: {effect: check, kind: within, operands: [{bound: 1}, {bound: 2}]}", "", "take two bounds"},
 		{"tolerance", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0}, {tolerance: [2, {argument: delta}], unit: places, default: 7}]}", "", ""},
@@ -80,7 +82,6 @@ func TestLoad(t *testing.T) {
 		{"holder", head + "  raises: {effect: check, use: must_fail, returns: holder, yields: info}", "", ""},
 		{"holder of nothing", head + "  raises: {effect: check, use: must_fail, returns: holder}", "", "holder needs yields"},
 		{"equality without matchers", strings.Replace(head, "{import: m}", "{import: m, equality: true}", 1) + "  eq: {effect: check, kind: equal}", "", "equality belongs to a matcher"},
-		{"unknown codec", head + "  eq: {effect: check, kind: equal, operands: [{message: 2, format: printf}]}", "", `no codec "printf"`},
 		{"applied rest", head + "  eq: {effect: check, use: must_fail, subject: {rest: 1, applied: true}}", "", "only an argument can be applied"},
 		{"member of an argument", "", head + "  T: {registers: test, by: call, modifies: [skip], skip_when: \"true\", condition: {argument: 1, member: skip}}", ""},
 		{"member of a link", head + "  eq: {effect: check, kind: equal, operands: [{expected: {link: x, member: skip}}]}", "", "or have a member"},
@@ -129,7 +130,6 @@ func TestLoad(t *testing.T) {
 		{"rows from nowhere", "", head + "  T: {registers: rows, by: call}", "needs rows"},
 		{"unknown skip in a lifecycle table", "", head + "  T: {modifies: [skip], skip_when: unknown, by: call}", ""},
 		{"skip of nothing", "", head + "  T: {registers: test, by: call, skip_when: unknown}", "belong to a skip"},
-		{"codec of a number", head + "  eq: {effect: check, kind: equal, operands: [{message: 2, format: go_number}]}", "", "no codec"},
 		{"tolerance that is no number", head + "  eq: {effect: check, kind: equal, operands: [{tolerance: 2, default: small}]}", "", "is a number"},
 		{"comparison", head + "  eq: {effect: comparison, kind: equal, returns: difference}", "", ""},
 		{"comparison that says nothing", head + "  eq: {effect: comparison, kind: equal}", "", "returns passed or difference"},
@@ -249,6 +249,29 @@ func TestLoad(t *testing.T) {
 				t.Fatalf("got error %v, want %q", err, c.err)
 			}
 		})
+	}
+}
+
+func TestOperandOptions(t *testing.T) {
+	for name, text := range map[string]string{
+		"check.yaml": "tolerance: 2\nunit: relative",
+		"check.json": `{"tolerance":2,"unit":"relative"}`,
+	} {
+		for _, key := range []string{"unit", "units"} {
+			doc, err := docload.Decode(docload.Source{Name: name, Data: []byte(strings.Replace(text, "unit", key, 1))})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var operand Operand
+			err = docload.Into(doc, &operand)
+			if key == "unit" {
+				if err != nil || operand.Role != AsTolerance || operand.Unit != "relative" || len(operand.At) != 1 || operand.At[0].Position != 2 {
+					t.Errorf("%s: operand %+v, error %v", name, operand, err)
+				}
+			} else if problem, ok := err.(docload.Error); !ok || problem.Span != doc.Object[key].Span || !strings.Contains(problem.Message, key) {
+				t.Errorf("%s: expected error at %s, got %v", name, key, err)
+			}
+		}
 	}
 }
 
