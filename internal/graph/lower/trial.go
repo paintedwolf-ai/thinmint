@@ -448,10 +448,30 @@ func (t *trial) hook(h lifecycle.Hook, in *inside) {
 	result := t.runBody(f, h.Body, h.Result, func() *graph.Value {
 		t.receive(f)
 		var v *graph.Value
-		t.inputs(h.Inputs, func() { v = t.ending(f.function, t.eval(h.Body)) })
+		t.inputs(h.Inputs, func() { v = t.hookBody(f, h.Body) })
 		return v
 	})
 	t.judge(h.Body, h.Result, result)
+}
+
+// Delegation may yield no values or many. Even a plain yield in the same
+// function need not be the handoff. Keep effects open on both sides.
+func (t *trial) hookBody(f *frame, body syntax.Node) *graph.Value {
+	if in := f.inside; in != nil && (!in.at.Valid() || in.at.Kind() == syntax.Yield) {
+		if s := t.summary(f.function); s.delegates {
+			effects := func() *graph.Value {
+				u := unknown{reason: "a delegated yield", at: body, extent: graph.DeclarationExtent, mayCheck: true, mayExit: true}
+				v := u.value(t.walker)
+				call{walker: t.walker, at: body}.reachable(v, v.Deps)
+				t.loseWritten(s, v)
+				return v
+			}
+			t.handOver(in, effects())
+			effects()
+			return nil
+		}
+	}
+	return t.ending(f.function, t.eval(body))
 }
 
 // receive gives the parameter for the current object its value.
@@ -602,13 +622,13 @@ func (t *trial) supplied(in lifecycle.Input) *graph.Value {
 func (t *trial) provider(in lifecycle.Input, next func(*graph.Value) *graph.Value) {
 	f := &frame{function: in.Provider, up: t.globals, caller: t.globals, self: t.self}
 	if s := t.summary(in.Provider); s.generates {
-		f.inside = &inside{run: next, several: s.several}
+		f.inside = &inside{run: next, several: s.several && !s.delegates}
 		if s.several && s.terminal {
 			f.inside.end = &target{node: in.Provider, frame: f}
 		}
 	}
 	t.inputsOf(f, in.Inputs, nil, func() {
-		v := t.activate(f, func() *graph.Value { return t.bodyOf(in.Provider) })
+		v := t.activate(f, func() *graph.Value { return t.hookBody(f, in.Provider.One(syntax.PartBody)) })
 		if f.inside == nil || f.inside.end != nil && f.inside.handed {
 			next(v)
 		} else if !f.inside.handed {
