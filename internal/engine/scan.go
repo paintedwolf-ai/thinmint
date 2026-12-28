@@ -250,7 +250,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 					return
 				}
 			}
-			part.analyze(p, o, current, old, tests, prior)
+			part.analyze(p, o, current, old, path, tests, prior)
 		}) {
 			reports[i] = part
 		} else {
@@ -349,8 +349,8 @@ type selectedTest struct {
 	group      *Group
 }
 
-func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, tests []*graph.Test, prior priorEvidence) {
-	ids := identify(tests, tests[0].Path)
+func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, owner string, tests []*graph.Test, prior priorEvidence) {
+	ids := identify(tests, owner)
 	selected, groups := r.selectTests(o, current, old, tests, prior, ids)
 	r.evaluateTests(p, o, current, old, tests, prior.tests, prior.paired, selected, groups)
 	// What was found before a defect stands, but no longer fails a gate.
@@ -376,10 +376,10 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests []*graph.T
 		}
 		key := scopedKey(t, t.Name)
 		counts[key]++
-		if current.selected[t.Path] && reason == "ambiguous" {
+		if reason == "ambiguous" {
 			r.Run.warnOnce(warned, fmt.Sprintf("%s:%d: no unique comparable base", display.Path(t.Path), t.Line))
 		}
-		if !current.selected[t.Path] || old != nil && (reason == "" || o.Direct && reason != "added" && reason != "modified") {
+		if old != nil && (reason == "" || o.Direct && reason != "added" && reason != "modified") {
 			continue
 		}
 

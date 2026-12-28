@@ -46,7 +46,7 @@ Text [groups repeated evidence](docs/analysis.md#repeated-evidence). For an indi
 
 ### Practical scope
 
-- Put paths after flags to restrict reported declarations. thinmint still reads support definitions. It reads tracked working files, including staged additions, subject to [directory and file exclusions](docs/analysis.md#paths). A named path that cannot be analyzed is listed on stderr with the reason. Use a stable checkout.
+- Put paths after flags to restrict reported declarations. A subtest registered through a helper belongs to its calling test. thinmint still reads support definitions. It reads tracked working files, including staged additions, subject to [directory and file exclusions](docs/analysis.md#paths). A named path that cannot be analyzed is listed on stderr with the reason. Use a stable checkout.
 - Add `--direct` to a comparison for added and modified declarations only.
 - Filter by minimum group priority with `--severity medium` or select individual rules with repeated `--rule` flags.
 - Set parser concurrency with `--workers` (1–6, zero for automatic).
