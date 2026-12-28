@@ -425,3 +425,35 @@ func TestMarkCarrierResolutionAndIsolation(t *testing.T) {
 		}
 	}
 }
+
+func TestSuiteLaunchReader(t *testing.T) {
+	t.Parallel()
+	const classes = `package shop
+import "github.com/stretchr/testify/suite"
+type Shop struct{ suite.Suite }
+func (s *Shop) TestA() {}
+type Other struct{ suite.Suite }
+func (o *Other) TestB() {}
+`
+	for _, tc := range []struct{ runner, want string }{
+		{"github.com/stretchr/testify/suite", "Shop/TestA runs, Other/TestB unknown"},
+		{"example.com/other", "Shop/TestA unknown, Other/TestB unknown"},
+	} {
+		scan, trees := scanOf(t, frameworks.Builtin(), map[string]string{
+			"go.mod":          "module example.com/shop\n",
+			"classes_test.go": classes,
+			"run_test.go":     "package shop\nimport (\n\"testing\"\nstart \"" + tc.runner + "\"\n)\nfunc TestRun(t *testing.T) { f := start.Run; f(t, new(Shop)) }\n",
+		})
+		// Discover only the classes. The launcher still needs its own reader.
+		forFile := scan.forFile
+		scoped := false
+		scan.forFile = func(tree *syntax.Tree) program {
+			scoped = scoped || tree.Path() == "run_test.go"
+			return forFile(tree)
+		}
+		tests, open, err := scan.Discover(trees[0])
+		if err != nil || len(open) != 0 || !scoped || summary(tests) != tc.want {
+			t.Errorf("%s: %s, %d open, scoped %t, %v", tc.runner, summary(tests), len(open), scoped, err)
+		}
+	}
+}

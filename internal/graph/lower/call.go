@@ -18,8 +18,8 @@ type call struct {
 	callee    *graph.Value
 	receiver  *graph.Value
 	arguments []argument
-	from      *slot // where the callee was read
-	supplied  bool  // the read provided its own value before the arguments ran
+	from      *slot      // where the callee was read
+	source    supplyKind // authority of the read before the arguments ran
 }
 
 // givesHandle reports whether the call passes the test handle directly as its
@@ -113,34 +113,40 @@ func (w *state) memberIdentity(n syntax.Node, object, given *graph.Value) (resol
 			return member, true
 		}
 	}
-	if w.otherOwner(n, object) {
-		return resolve.Identity{}, false
-	}
-	if held.instance != nil {
+	source := w.memberSource(n, object, given)
+	if held.instance != nil && source != opaqueSupply {
 		return member, true
 	}
-	if w.substituted(given) {
+	if source != noSupply {
 		return resolve.Identity{}, false
 	}
 	return w.Identity(n), true
 }
 
-func (w *state) otherOwner(n syntax.Node, object *graph.Value) bool {
+// A supplied receiver needs positive agreement before its written name
+// can identify a member. Apply that rule even if the member was read earlier.
+func (w *state) memberSource(n syntax.Node, object, given *graph.Value) supplyKind {
 	if n.Kind() != syntax.Member || object == nil {
-		return false
+		return noSupply
 	}
+	source := w.supplyOf(given)
 	base := n.One(syntax.PartObject)
-	if !base.Valid() {
-		return false
+	if !base.Valid() || source == opaqueSupply {
+		return source
 	}
 	id, owner := w.Identity(base), w.about[object].owner
-	return id.Outcome == resolve.Definite && (id.Decl.Kind() == syntax.Module || id.Decl.Kind() == syntax.Class) &&
-		(owner == nil || owner.Decl != id.Decl)
+	if id.Outcome != resolve.Definite || id.Decl.Kind() != syntax.Module && id.Decl.Kind() != syntax.Class {
+		return source
+	}
+	if owner == nil || owner.Outcome != resolve.Definite || owner.Decl != id.Decl {
+		return opaqueSupply
+	}
+	return noSupply
 }
 
 // A value taken from a substituted object can be saved past restoration.
 // Attribute the substitution to the selection, not the stored object.
-func (w *state) selection(n syntax.Node, object, held *graph.Value, selected resolve.Identity) *graph.Value {
+func (w *state) selection(n syntax.Node, object, given, held *graph.Value, selected resolve.Identity) *graph.Value {
 	// An actual callable already supplies its own authority. Keep its
 	// identity for configuration, invocation and verification.
 	known := w.about[held]
@@ -151,8 +157,14 @@ func (w *state) selection(n syntax.Node, object, held *graph.Value, selected res
 		if !otherEntry(w.Identity(n.One(syntax.PartValue)), selected) {
 			return held
 		}
-	} else if !w.otherOwner(n, object) {
-		return held
+	} else {
+		switch w.memberSource(n, object, given) {
+		case noSupply:
+			return held
+		case bindingSupply:
+			w.standing.recordSupply(held, bindingSupply, nil)
+			return held
+		}
 	}
 	v := w.derived(n, "member", object, held)
 	w.represent(v, held)
@@ -166,7 +178,7 @@ func otherEntry(id, selected resolve.Identity) bool {
 }
 
 func (c call) lexicalCallee() syntax.Node {
-	if c.callee != nil && (c.callee.Unknown || c.supplied) {
+	if c.callee != nil && (c.callee.Unknown || c.source != noSupply) {
 		return syntax.Node{}
 	}
 	return c.at.One(syntax.PartCallee)
@@ -182,7 +194,7 @@ func (w *walker) prepare(n syntax.Node) call {
 				c.from = w.slotOf(b)
 			}
 		}
-		c.supplied = w.substituted(c.callee)
+		c.source = w.supplyOf(c.callee)
 		if c.callee != nil && callee.Kind() == syntax.Member && len(c.callee.Args) > 0 {
 			c.receiver = w.itself(c.callee.Args[0])
 		}
@@ -200,6 +212,11 @@ func (w *walker) prepare(n syntax.Node) call {
 func (w *walker) prepared(n syntax.Node) func() {
 	if e, ok := w.asRow(n); ok && !unnamed(e, n) {
 		r := w.reading()
+		var gap *call
+		if len(e.Steps) == 0 && len(e.Gaps) != 0 {
+			c := w.prepare(n)
+			gap = &c
+		}
 		for i, s := range e.Steps {
 			if i > 0 && s.Row.OpenCompletion {
 				// The previous link has already evaluated its inputs.
@@ -217,6 +234,10 @@ func (w *walker) prepared(n syntax.Node) func() {
 		return func() {
 			live := w.now.live()
 			defer func() { callGapFollowed(w, n, live) }()
+			if gap != nil {
+				r.brokenChain(*gap, e)
+				return
+			}
 			r.steps(n, e)
 		}
 	}
@@ -252,23 +273,22 @@ func (c call) perform() *graph.Value {
 	case known.class().Valid():
 		return c.construct(known.class())
 	}
-	if !callee.Valid() {
-		v := c.unresolved("unresolved call")
-		if c.supplied {
-			c.standing.supply(v, nil)
+	if callee.Valid() {
+		if id := c.Identity(callee); c.isFailureType(id) {
+			v, made := c.operation(), c.makes(id, c.at.All(syntax.PartArguments))
+			v.Origin.Total = true
+			c.about[v] = about{failure: &made}
+			return v
 		}
-		return v
-	}
-	if id := c.Identity(callee); c.isFailureType(id) {
-		v, made := c.operation(), c.makes(id, c.at.All(syntax.PartArguments))
-		v.Origin.Total = true
-		c.about[v] = about{failure: &made}
-		return v
 	}
 	if c.registers() {
 		return nil
 	}
-	return c.unresolved("unresolved call")
+	v := c.unresolved("unresolved call")
+	if c.source != noSupply {
+		c.standing.supply(v, nil)
+	}
+	return v
 }
 
 // bindReceiver puts a method value and a method expression in the same

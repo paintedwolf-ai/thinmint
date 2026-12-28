@@ -8,6 +8,96 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
+// Reading a module needs its declarations, not every function body.
+// Check the selected binding separately, after resolving the receiver.
+func recordBindingLoss(w *state, v *graph.Value, id resolve.Identity) {
+	if id.Outcome == resolve.Definite {
+		recordDeclarationLoss(w, v, id.Decl)
+	}
+}
+
+// Follow only alternatives that can supply the value. An unrelated
+// field in the same literal does not affect a selected field.
+func consumeDamage(w *state, v *graph.Value) {
+	if w.damaged == nil || v == nil || w.speculative || !w.now.live() {
+		return
+	}
+	todo := []*graph.Value{v}
+	for len(todo) > 0 {
+		part := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		if part == nil || w.seenDamage[part] {
+			continue
+		}
+		if at, ok := w.damaged[part]; ok {
+			recordLoss(w, at)
+		} else if part.Kind == graph.JoinKind {
+			w.cost.Work += len(part.Deps)
+			if w.overBudget() {
+				return
+			}
+			for _, dep := range slices.Backward(part.Deps) {
+				todo = append(todo, dep)
+			}
+		} else {
+			continue
+		}
+		if w.seenDamage == nil {
+			w.seenDamage = make(map[*graph.Value]bool)
+		}
+		w.seenDamage[part] = true
+	}
+}
+
+func recordDeclarationLoss(w *state, v *graph.Value, root syntax.Node) {
+	if !root.Valid() || !root.Tree().HasLoss() {
+		return
+	}
+	if p := root.Parent(); p.Valid() && p.Kind() == syntax.Binding {
+		root = p
+	}
+	var loss syntax.Node
+	if root.Kind() == syntax.Module {
+		loss = root.Tree().ModuleLoss()
+	} else {
+		loss = firstLoss(root)
+	}
+	if loss.Valid() {
+		v.Unknown = true
+		if w.damaged == nil {
+			w.damaged = make(map[*graph.Value]syntax.Node)
+		}
+		w.damaged[v] = loss
+		consumeDamage(w, v)
+	}
+}
+
+// A dynamic key or an opaque consumer may select any of the module's exports.
+func wholeModuleLoss(w *state, object *graph.Value) {
+	owner := w.about[object].namespace()
+	if owner != nil && owner.Outcome == resolve.Definite && owner.Decl.Kind() == syntax.Module &&
+		owner.Decl.Tree().HasLoss() && !w.test.ParseLoss() {
+		recordLoss(w, firstLoss(owner.Decl))
+	}
+}
+
+func recordLoss(w *state, at syntax.Node) {
+	w.test.Lose()
+	w.unknown(unknown{reason: "source that could not be read", at: at, extent: graph.DeclarationExtent})
+}
+
+func firstLoss(n syntax.Node) syntax.Node {
+	if n.Kind() == syntax.Loss {
+		return n
+	}
+	for _, child := range n.Children() {
+		if loss := firstLoss(child); loss.Valid() {
+			return loss
+		}
+	}
+	return syntax.Node{}
+}
+
 // opaque reads source that has no model, by the names and calls inside it.
 func (w *walker) opaque(n syntax.Node) *graph.Value {
 	if n.Kind() == syntax.Loss {
@@ -161,6 +251,7 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 		}
 		lost[x] = true
 		if slices.Contains(arguments, x) {
+			wholeModuleLoss(&c.state, x)
 			w.given(x, by)
 		} else {
 			w.mutation().loseMembers(x, by)

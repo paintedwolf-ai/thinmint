@@ -23,7 +23,7 @@ func (q *importing) provides(f *file, name string, r role, at syntax.Node) Ident
 
 func (q *importing) stating(f *file, name string, r role, at syntax.Node) Identity {
 	if d := f.exports[name]; d != nil {
-		return q.imported(f, d)
+		return q.imported(f, d, r)
 	}
 	if !f.exporting() {
 		return q.put(f, name, r, at)
@@ -58,12 +58,12 @@ func (f *file) top(name string) []*decl {
 }
 
 // local is a declaration of the file that it exports under another name or its own.
-func (q *importing) local(f *file, d *decl) Identity {
-	ds := f.top(d.name)
+func (q *importing) local(f *file, d *decl, r role) Identity {
+	ds := f.final(f.root, d.name, r).ds
 	if len(ds) == 0 {
 		return unknown(undeclared)
 	}
-	return q.naming.pick(ds, asking{file: f, name: d.name, at: d.said().Parent()})
+	return q.naming.pick(ds, asking{file: f, name: d.name, at: d.said().Parent(), role: r})
 }
 
 // stands reports whether a node is the object that a file puts its exports on,

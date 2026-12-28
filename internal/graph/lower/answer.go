@@ -103,31 +103,55 @@ func (r *reading) givenBy(s checks.Step) *graph.Value {
 	return nil
 }
 
-// supply records a selection or result whose source cannot be inferred
-// from the written declaration. An uncertain answer need not have a
-// known double. It must not erase one that did answer.
-func (s *standing) supply(v, by *graph.Value) {
-	if s.supplied == nil {
-		s.supplied = make(map[*graph.Value]*graph.Value)
-	}
-	if s.supplied[v] == nil {
-		s.supplied[v] = by
-	}
+// A binding supplies the actual value with its own members and registrations.
+// An opaque selection or answer supplies neither. Neither permits dispatch
+// through the declaration of the name that received the value.
+type supplyKind uint8
+
+const (
+	noSupply supplyKind = iota
+	bindingSupply
+	opaqueSupply
+)
+
+type supplySource struct {
+	kind supplyKind
+	by   *graph.Value // answering double, if known
 }
 
-func (w *ways) substituted(v *graph.Value) bool {
+func (s *standing) supply(v, by *graph.Value) {
+	s.recordSupply(v, opaqueSupply, by)
+}
+
+func (s *standing) recordSupply(v *graph.Value, kind supplyKind, by *graph.Value) {
+	if s.supplied == nil {
+		s.supplied = make(map[*graph.Value]supplySource)
+	}
+	source := s.supplied[v]
+	source.kind = max(source.kind, kind)
+	if source.by == nil {
+		source.by = by
+	}
+	s.supplied[v] = source
+}
+
+func (w *ways) supplyOf(v *graph.Value) supplyKind {
 	if v == nil || len(w.standing.supplied) == 0 {
-		return false
+		return noSupply
 	}
 	if v.Kind != graph.JoinKind && v.Was == nil {
-		_, supplied := w.standing.supplied[v]
-		return supplied
+		return w.standing.supplied[v].kind
 	}
-	return v.AnyOrigin(func(x *graph.Value) bool {
+	var kind supplyKind
+	v.AnyOrigin(func(x *graph.Value) bool {
 		w.cost.Work++
-		_, supplied := w.standing.supplied[x]
-		return supplied || w.overBudget()
+		kind = max(kind, w.standing.supplied[x].kind)
+		if w.overBudget() {
+			kind = opaqueSupply
+		}
+		return kind == opaqueSupply
 	})
+	return kind
 }
 
 // answering reads a call that a double may answer. It is false where the call
@@ -243,6 +267,8 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 			c.unclear(v, "what a double runs is not known")
 			return perhaps, nil
 		}
+		// Installing a spy can save a declaration without reading its body.
+		recordDeclarationLoss(&c.state, v, fn.node)
 		replaced, result := c.delegate(v.Origin, fn, c.apply)
 		if promise == perhaps {
 			v.Origin.Unknown = true
@@ -398,7 +424,14 @@ func (c call) mayBeAnswered(op *graph.Operation, reach []*graph.Value) {
 func (w stage) readSlot(at *slot, n syntax.Node) *graph.Value {
 	possible := w.overlap(at)
 	if len(possible) == 0 {
-		return w.now.env.get(at)
+		v := w.now.env.get(at)
+		if at != nil && at.stood != 0 && v == at.first && !w.damaged[v].Valid() {
+			// A restored original may have been installed by the spy itself.
+			if fn := w.about[v].runs; fn != nil {
+				recordDeclarationLoss(w.state, v, fn.node)
+			}
+		}
+		return v
 	}
 	for _, d := range w.standing.in[at] {
 		if !d.absent(w.now) {

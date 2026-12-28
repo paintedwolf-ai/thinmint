@@ -89,9 +89,25 @@ func (r *reader) literalHash(row Row, decl, sequence syntax.Node) *[32]byte {
 // SyntaxHash identifies a syntax subtree independently of layout. It says
 // nothing about the values a function closes over.
 func SyntaxHash(n syntax.Node) string {
+	return fmt.Sprintf("%x", SyntaxDigest(n))
+}
+
+// SyntaxDigest is the binary form of the same source identity.
+func SyntaxDigest(n syntax.Node) [32]byte {
 	h := sha256.New()
 	digest(h, n)
-	return fmt.Sprintf("%x", h.Sum(nil))
+	return [32]byte(h.Sum(nil))
+}
+
+// ComparisonDigest identifies a comparison in a chain without a separate
+// syntax node for each adjacent pair.
+func ComparisonDigest(op string, left, right syntax.Node) [32]byte {
+	h := sha256.New()
+	fmt.Fprintf(h, "comparison %q (", op)
+	digest(h, left)
+	fmt.Fprint(h, ",")
+	digest(h, right)
+	return [32]byte(h.Sum(nil))
 }
 
 func digest(h hash.Hash, n syntax.Node) {
