@@ -500,3 +500,114 @@ func TestPartConstraintNeedsIndependentSizeCheck(t *testing.T) {
 		}
 	}
 }
+
+func TestProjectionThroughUnresolvedConstructor(t *testing.T) {
+	const tickets = `from dataclasses import dataclass
+@dataclass
+class Ticket:
+    ready: bool = False
+    @staticmethod
+    def make(doc) -> "Ticket":
+        return Ticket(ready=doc.ready)
+    def update(self, other):
+        if other.ready:
+            self.ready = True
+`
+	for _, tc := range []struct {
+		name, setup string
+		projection  bool
+	}{
+		{"ordinary", "base = tickets.Ticket()", true},
+		{"aliased", "factory = tickets.Ticket; base = factory()", true},
+		{"static", "base = tickets.Ticket.make(other)", true},
+		{"static patch", "with patch('tickets.Ticket.make', new=other):\n        base = tickets.Ticket.make(other)", false},
+		{"replaced", "with patch('tickets.Ticket', new=other):\n        base = tickets.Ticket()", false},
+		{"joined", "base = tickets.Ticket()\n    if flag:\n        with patch('tickets.Ticket', new=other):\n            base = tickets.Ticket()", false},
+	} {
+		for _, action := range []string{"", "base.update(tickets.Ticket(ready=True))\n    "} {
+			t.Run(tc.name+"/"+action, func(t *testing.T) {
+				files := map[string]string{"tickets.py": tickets, "test_ticket.py": `from unittest.mock import patch
+from settings import other, flag
+import tickets
+def test_ticket():
+    ` + tc.setup + "\n    " + action + "assert base.ready\n"}
+				constructor := "tickets.Ticket"
+				switch tc.name {
+				case "aliased":
+					constructor = "factory"
+				case "static", "static patch":
+					constructor = "tickets.Ticket.make"
+				}
+				a, g, op := testedOperation(t, files, "test_ticket.py", constructor)
+				if len(g.Checks) != 1 || len(g.Checks[0].Operands) == 0 || !op.Unknown {
+					t.Fatalf("expected an unresolved constructor and a field check: %+v", op)
+				}
+				o := a.insights(g)[op]
+				unknown := !tc.projection || tc.name == "static"
+				if o.complete() || g.Checks[0].Operands[0].Unknown != unknown {
+					t.Fatalf("unexpected projection or complete observation: %+v", o)
+				}
+				projected := slices.ContainsFunc(o.observations, func(row *constraintObservation) bool {
+					if row.kind != "projection" || row.direct || row.check != g.Checks[0] {
+						return false
+					}
+					if unknown {
+						link := a.wrap(row)
+						if !row.uncertain || row.independent != query.Unknown || a.fact("establishes", []any{link, row.kind}) != query.Unknown || a.fact("direct_observation", []any{link}) != query.Unknown {
+							t.Fatal("unknown field supplied a fact")
+						}
+						if _, _, ok := replayConstraintObservation(a, row); ok {
+							t.Fatal("unknown field supplied a replay constraint")
+						}
+					}
+					return true
+				})
+				if projected != tc.projection {
+					t.Fatalf("projection = %v, want %v", projected, tc.projection)
+				}
+			})
+		}
+	}
+}
+
+func TestPossibleWriterThroughOpaqueAttribute(t *testing.T) {
+	for _, tc := range []struct{ action, writer string }{
+		{"super().setUp()", "setUp"},
+		{"super().setUp(); change(self)", "change"},
+		{"super().setUp(); self.box = Box()", ""},
+		{"change(None)", ""},
+	} {
+		t.Run(tc.action, func(t *testing.T) {
+			a, g := traceTest(t, "test_box.py", `import unittest
+from settings import change, opaque
+class Box:
+    pass
+@opaque
+class TestBox(unittest.TestCase):
+    def setUp(self):
+        self.box = Box()
+        `+tc.action+`
+    def test_box(self):
+        assert self.box.child.size == 3
+`)
+			if len(g.Checks) != 1 || len(g.Checks[0].Operands) == 0 || !g.Checks[0].Operands[0].Unknown {
+				t.Fatal("opaque attribute was not checked as unknown")
+			}
+			var writer string
+			for op, info := range a.insights(g) {
+				for _, o := range info.observations {
+					if o.check != g.Checks[0] || o.kind != "effect" {
+						continue
+					}
+					if writer != "" || op != g.Checks[0].Operands[0].PossibleWriter || info.complete() || !o.uncertain || o.direct || o.independent != query.Unknown {
+						t.Fatalf("unexpected write evidence for %s: %+v", op.Name, o)
+					}
+					writer = op.Name
+				}
+			}
+			if writer != tc.writer {
+				t.Fatalf("possible writer %q, want %q", writer, tc.writer)
+			}
+		})
+	}
+}

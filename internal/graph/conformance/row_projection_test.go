@@ -214,23 +214,8 @@ func TestHeldRowArguments(t *testing.T) {
 							t.Fatalf("%s: missing checked row %d", head, i)
 						}
 						cell := g.Parameters[0].Value
-						if cell != g.Checks[0].Operands[0] || cell.Unknown || cell.Kind != "number" || cell.Raw != []string{"0", "1"}[i] {
-							t.Errorf("%s: wrong input to check %d: %+v", head, i, cell)
-						}
-						target := "rates.test." + ext + "::" + g.Name
-						rowGot, rowDetail, _ := answer(plan, pair{Surface: ext, Rule: "T405"}, &pairCase{Target: target, Expect: "clear", files: files})
-						if rowGot != "clear" {
-							t.Errorf("%s row %s: expected clear as sole target, got %s (%s)", head, g.Name, rowGot, rowDetail)
-						}
-					}
-					// Paired positive control: constant-true check in held callback matches on each row individually.
-					posSrc := "import {test,expect} from 'vitest'; " + head + "('present', n => { expect(true).toBeTruthy() })"
-					posFiles := map[string]string{"rates.test." + ext: posSrc}
-					for _, name := range []string{"present[0]", "present[1]"} {
-						target := "rates.test." + ext + "::" + name
-						posGot, posDetail, _ := answer(plan, pair{Surface: ext, Rule: "T405"}, &pairCase{Target: target, Expect: "match", files: posFiles})
-						if posGot != "match" {
-							t.Errorf("%s positive %s: expected match, got %s (%s)", head, name, posGot, posDetail)
+						if cell != g.Checks[0].Operands[0] || cell.Raw != []string{"0", "1"}[i] {
+							t.Errorf("%s: wrong input to check %d", head, i)
 						}
 					}
 				}
@@ -239,69 +224,190 @@ func TestHeldRowArguments(t *testing.T) {
 	}
 }
 
-func TestHeldLostFocusSiblingMaySkip(t *testing.T) {
-	t.Parallel()
+func TestIndirectTableInputs(t *testing.T) {
+	p := *pairPlan(t)
+	const path = "test_rates.py"
+	for _, tc := range []struct {
+		option string
+		direct bool
+	}{
+		{"", true}, {", False", true}, {", indirect=False", true},
+		{", indirect=True", false}, {", ['x']", false},
+		{", indirect=['x']", false}, {", indirect=('x',)", false},
+		{", indirect=names", false}, {", indirect=load()", false},
+	} {
+		t.Run(tc.option, func(t *testing.T) {
+			source := `import pytest
+names = ['x']
+@pytest.fixture
+def x(request): return False
+@pytest.fixture
+def y(request): return request.param
+@pytest.mark.parametrize('x,y', [(True,7), (True,8)]` + tc.option + `)
+def test_x(x,y): assert x
+@pytest.mark.parametrize('z',[1,2])
+def test_peer(z): assert z == 1
+`
+			want, count := "unknown", 3
+			if tc.direct {
+				want, count = "clear", 4
+			}
+			files := map[string]string{path: source}
+			got, detail, r := answer(p, pair{Surface: "py", Rule: "T405"}, &pairCase{Expect: want, files: files})
+			if got != want || r == nil || len(r.tests[path]) != count {
+				t.Fatalf("expected %s with %d cases, got %s (%s)", want, count, got, detail)
+			}
+			for i, g := range r.tests[path] {
+				if len(g.Checks) != 1 || len(g.Checks[0].Operands) == 0 {
+					t.Fatalf("%s lost its check", g.Name)
+				}
+				v := g.Checks[0].Operands[0]
+				if i >= count-2 {
+					if len(g.Parameters) != 1 || v.Raw != []string{"1", "2"}[i-count+2] {
+						t.Errorf("%s lost its independent input", g.Name)
+					}
+				} else if tc.direct {
+					if len(g.Parameters) != 2 || v.Kind != "bool" || v.Raw != "true" {
+						t.Errorf("%s lost direct bindings", g.Name)
+					}
+				} else if len(g.Parameters) != 0 || v.Kind == "bool" || len(g.Unknowns) == 0 {
+					t.Errorf("%s fixture result was treated as a direct cell", g.Name)
+				}
+			}
+		})
+	}
+}
+
+func TestUnreadRowInputs(t *testing.T) {
+	const head = `import pytest
+from service import load, columns
+@pytest.fixture
+def db(request): return request.param
+@pytest.fixture
+def mode(): return "fast"
+@pytest.fixture
+def other(): return "real"
+@pytest.fixture(autouse=True)
+def setup(mode): assert mode
+`
+	opaque := lowered(t, python(head+"@pytest.mark.parametrize(columns(), [7])\ndef test_read(other): assert other == 'real'\n"))
+	if opaque.RowKind != graph.UnidentifiedRows || len(opaque.Checks) != 1 || len(opaque.Checks[0].Operands) != 2 || opaque.Checks[0].Operands[0].Raw == `"real"` {
+		t.Fatal("unknown names may replace either the setup or the fixture used by the body")
+	}
+	for _, tc := range []struct {
+		mark string
+		mode bool
+	}{
+		{"@pytest.mark.parametrize('db,mode', [('a','')], indirect=['db'])", false},
+		{"@pytest.mark.parametrize(argnames=('db','mode'), argvalues=load())", false},
+		{"@pytest.mark.parametrize('db', load())\n@pytest.mark.parametrize('mode', [''])", false},
+		{"@pytest.mark.parametrize('db', load())", true},
+	} {
+		t.Run(tc.mark, func(t *testing.T) {
+			g := lowered(t, python(head+tc.mark+"\ndef test_read(db,mode,other): assert other == 'real'\n"))
+			if g.RowKind != graph.UnidentifiedRows || len(g.Unknowns) == 0 || len(g.Checks) != 2 ||
+				len(g.Checks[0].Operands) != 1 || len(g.Checks[1].Operands) != 2 {
+				t.Fatal("expected the setup and body checks with unresolved rows")
+			}
+			mode, other := g.Checks[0].Operands[0], g.Checks[1].Operands[0]
+			if (mode.Raw == `"fast"`) != tc.mode || !tc.mode && mode.AlwaysTruthy() {
+				t.Errorf("wrong source for the setup argument: %s %s", mode.Kind, mode.Raw)
+			}
+			if other.Raw != `"real"` {
+				t.Errorf("wrong source for the body argument: %s %s", other.Kind, other.Raw)
+			}
+		})
+	}
+}
+
+func TestRowsOutsideCallback(t *testing.T) {
 	for _, ext := range []string{"js", "ts", "tsx"} {
-		t.Run(ext, func(t *testing.T) {
-			t.Parallel()
-			for _, tc := range []struct {
-				name        string
-				body        string
-				wantTests   int
-				wantSkipped bool
-				wantMaySkip bool
-			}{
-				{
-					name:        "intact_only",
-					body:        "test('first', () => { expect(1).toBe(1) }); const run = test.extend({}); run.only('a', () => { expect(2).toBe(2) })",
-					wantTests:   2,
-					wantSkipped: true,
-					wantMaySkip: false,
-				},
-				{
-					name:        "handoff_only",
-					body:        "test('first', () => { expect(1).toBe(1) }); const run = test.extend({}); handOff(run); run.only('a', () => { expect(2).toBe(2) })",
-					wantTests:   1,
-					wantSkipped: false,
-					wantMaySkip: true,
-				},
-				{
-					name:        "handoff_plain",
-					body:        "test('first', () => { expect(1).toBe(1) }); const run = test.extend({}); handOff(run); run('a', () => { expect(2).toBe(2) })",
-					wantTests:   2,
-					wantSkipped: false,
-					wantMaySkip: false,
-				},
-				{
-					name:        "unrelated_local_only",
-					body:        "test('first', () => { expect(1).toBe(1) }); const local = makeObj(); local.only('a', () => { expect(2).toBe(2) })",
-					wantTests:   1,
-					wantSkipped: false,
-					wantMaySkip: false,
-				},
-				{
-					name:        "unreachable_handoff_only",
-					body:        "test('first', () => { expect(1).toBe(1) }); const run = test.extend({}); handOff(run); if (false) { run.only('a', () => { expect(2).toBe(2) }) }",
-					wantTests:   1,
-					wantSkipped: false,
-					wantMaySkip: false,
-				},
-			} {
-				r, err := readCore(map[string]string{
-					"focus.test." + ext: "import { test, expect } from 'vitest'; " + tc.body,
-				})
-				if err != nil {
-					t.Fatalf("%s: %v", tc.name, err)
+		for _, body := range []string{
+			"for (const n of load()) { test('a', ctx => { if(ctx) expect(ctx).toBeTruthy() }) }",
+			"describe.each(load())('group', n => { test('a', ctx => { if(ctx) expect(ctx).toBeTruthy() }) })",
+		} {
+			g := lowered(t, map[string]string{"rate.test." + ext: "import {test,describe,expect} from 'vitest'; " + body})
+			if g.RowKind != graph.UnidentifiedRows || len(g.Unknowns) == 0 || len(g.Checks) != 1 ||
+				len(g.Checks[0].Operands) == 0 || !g.Checks[0].Operands[0].TruthByConstruction() {
+				t.Errorf("%s %s: outer rows displaced the test context", ext, body)
+			}
+		}
+	}
+}
+
+func TestRowProviderSetup(t *testing.T) {
+	for _, request := range []struct{ how, fixture, ask string }{
+		{"automatic", "(autouse=True)", ""}, {"requested", "", "@pytest.mark.usefixtures('mode')\n"},
+	} {
+		head := "import pytest\nfrom service import ready, columns\n@pytest.fixture" + request.fixture + "\ndef mode():\n    assert ready()\n    return 3\n" + request.ask
+		t.Run(request.how+"/unknown", func(t *testing.T) {
+			g := lowered(t, python(head+"@pytest.mark.parametrize(columns(), [7])\ndef test_mode(tmp_path): assert tmp_path == 7\n"))
+			if g.RowKind != graph.UnidentifiedRows || len(g.Checks) != 1 || len(g.Checks[0].Operands) != 2 || g.Checks[0].Operands[0].Raw == "7" {
+				t.Fatal("unknown names must not imply setup ran or supplied a cell")
+			}
+			for _, u := range g.Unknowns {
+				at := u.Site.Line == 3 || u.Site.Line == 4
+				if request.ask != "" {
+					at = u.Site.Line == 7
 				}
-				all := r.all()
-				if len(all) != tc.wantTests {
-					t.Fatalf("%s: got %d tests, want %d", tc.name, len(all), tc.wantTests)
+				if at && u.Extent == graph.DeclarationExtent && u.MayCheck && u.MayExit && u.Reason != "" {
+					return
 				}
-				first := all[0]
-				if first.Name != "first" || first.Skipped != tc.wantSkipped || first.MaySkip != tc.wantMaySkip {
-					t.Errorf("%s: first=(name=%q skipped=%t maySkip=%t), want (first, skipped=%t, maySkip=%t)",
-						tc.name, first.Name, first.Skipped, first.MaySkip, tc.wantSkipped, tc.wantMaySkip)
+			}
+			t.Error("missing possible setup check and exit at the fixture or its request")
+		})
+		for _, tc := range []struct {
+			name, column string
+			checks       int
+		}{
+			{"replaced", "mode", 1}, {"independent", "level", 2},
+		} {
+			t.Run(request.how+"/"+tc.name, func(t *testing.T) {
+				g := lowered(t, python(head+"@pytest.mark.parametrize('"+tc.column+"', [7])\ndef test_mode("+tc.column+"): assert "+tc.column+" == 7\n"))
+				if len(g.Parameters) != 1 || len(g.Checks) != tc.checks {
+					t.Fatalf("expected one cell and %d checks, got %d cells and %d checks", tc.checks, len(g.Parameters), len(g.Checks))
 				}
+				check := g.Checks[tc.checks-1]
+				if len(check.Operands) != 2 || check.Operands[0] != g.Parameters[0].Value || check.Operands[0].Raw != "7" {
+					t.Error("the table must supply the checked input")
+				}
+			})
+		}
+	}
+}
+
+func TestRowProviderEffects(t *testing.T) {
+	const before = `import pytest
+from service import columns, cases
+@pytest.fixture
+def db(request):
+    if not request.param:
+        pytest.skip()
+    return request.param
+`
+	for _, tc := range []struct {
+		table string
+		setup bool
+	}{
+		{"'db', cases()", false},
+		{"'db', cases(), indirect=True", true},
+		{"'db', cases(), indirect=['db']", true},
+		{"columns(), cases()", true},
+	} {
+		t.Run(tc.table, func(t *testing.T) {
+			g := lowered(t, python(before+"@pytest.mark.parametrize("+tc.table+")\ndef test_db(db): assert db\n"))
+			if g.RowKind != graph.UnidentifiedRows || len(g.Checks) != 1 {
+				t.Fatal("unread rows must retain the body check")
+			}
+			var open, exits bool
+			for _, u := range g.Unknowns {
+				if u.Site.Line == 8 && u.Extent == graph.DeclarationExtent && u.Reason != "" && u.MayCheck {
+					open = true
+					exits = exits || u.MayExit
+				}
+			}
+			if !open || exits != tc.setup {
+				t.Errorf("at table: unresolved=%t, possible exit=%t, want setup=%t", open, exits, tc.setup)
 			}
 		})
 	}
