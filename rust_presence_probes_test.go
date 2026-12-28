@@ -8,6 +8,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 func TestRustPresenceUncertaintyAndControls(t *testing.T) {
@@ -151,29 +152,73 @@ func TestRustHolderGateEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	type wantHolder struct {
+		name string
+		text string
+	}
+	const holderPath = "tests/holder.rs"
 	for _, c := range []struct {
-		typ, value string
-		gates      int
+		typ, value  string
+		gates       int
+		wantAssumed []wantHolder
 	}{
-		{"A", "v", 1},
-		{"Box<Arc<A>>", "Box::new(Arc::new(v))", 0},
+		{
+			typ:   "A",
+			value: "v",
+			gates: 1,
+		},
+		{
+			typ:   "Box<Arc<Box<A>>>",
+			value: "Box::new(Arc::new(Box::new(v)))",
+			gates: 0,
+			wantAssumed: []wantHolder{
+				{name: "std::boxed::Box", text: "Box<Arc<Box<A>>>"},
+				{name: "std::sync::Arc", text: "Arc<Box<A>>"},
+				{name: "std::boxed::Box", text: "Box<A>"},
+			},
+		},
 	} {
 		t.Run(c.typ, func(t *testing.T) {
 			src := "use std::sync::Arc;\nstruct A { n: i32 }\n" +
 				"#[test] fn case() { let v = A { n: 1 }; let a: " + c.typ + " = " + c.value + "; let _n = a.n; assert_eq!(1, 1); }\n"
 			stageFixture(t, nil, map[string]string{
-				"Cargo.toml":      "[package]\nname='shop'\nversion='0.1.0'\nedition='2021'\n",
-				"tests/holder.rs": src,
+				"Cargo.toml": "[package]\nname='shop'\nversion='0.1.0'\nedition='2021'\n",
+				holderPath:   src,
 			})
 			r := mustScan(t, plan, engine.Options{Workers: 1, Severity: "low"})
 			if r.Run.Checks != 1 || len(r.Groups) != 1 || len(r.Groups[0].Findings) != 1 || len(r.GateFindings(false)) != c.gates {
 				t.Fatalf("expected the constant check and %d blockers, got %+v (%+v)", c.gates, r.Groups, r.Run)
 			}
-			if c.gates == 0 {
-				a := r.Groups[0].Findings[0].Assumed
-				if len(a) != 2 || a[0].Name != "std::boxed::Box" || a[1].Name != "std::sync::Arc" ||
-					a[0].Span.Start != strings.Index(src, c.typ) || a[1].Span.Start != strings.Index(src, "Arc<A>") {
-					t.Fatalf("missing nested holder evidence: %+v", a)
+			g := r.Groups[0]
+			f := g.Findings[0]
+			// Both groups must be complete and otherwise gate-eligible so no
+			// unrelated blocker can hide a missing holder assumption.
+			if g.Incomplete || g.AmbiguousBase || len(g.Reasons) != 0 {
+				t.Fatalf("group must be complete without limitations: incomplete=%v ambiguous=%v reasons=%v",
+					g.Incomplete, g.AmbiguousBase, g.Reasons)
+			}
+			if !f.Rule.Gate || f.Rule.Claim != "cannot_fail" {
+				t.Fatalf("finding rule must be gate-eligible cannot_fail: %+v", f.Rule)
+			}
+			a := f.Assumed
+			if len(a) != len(c.wantAssumed) {
+				t.Fatalf("assumed count = %d, want %d: %+v", len(a), len(c.wantAssumed), a)
+			}
+			for i, want := range c.wantAssumed {
+				wantStart := strings.Index(src, want.text)
+				if wantStart < 0 {
+					t.Fatalf("layer %d: %q not found in source", i, want.text)
+				}
+				wantEnd := wantStart + len(want.text)
+				got := a[i]
+				if got.Reason != string(resolve.HolderLacks) || got.Name != want.name ||
+					got.Span.Path != holderPath || got.Span.Start != wantStart || got.Span.End != wantEnd {
+					t.Errorf("layer %d: got {Reason:%q Name:%q Path:%q Start:%d End:%d}, want {Reason:%q Name:%q Path:%q Start:%d End:%d}",
+						i, got.Reason, got.Name, got.Span.Path, got.Span.Start, got.Span.End,
+						string(resolve.HolderLacks), want.name, holderPath, wantStart, wantEnd)
+				}
+				if got.Span.Start >= 0 && got.Span.End <= len(src) && src[got.Span.Start:got.Span.End] != want.text {
+					t.Errorf("layer %d: source slice = %q, want %q", i, src[got.Span.Start:got.Span.End], want.text)
 				}
 			}
 		})
