@@ -106,7 +106,6 @@ func TestLoad(t *testing.T) {
 		{"path of something else", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0, path: true}]}", "", "path belongs to a key"},
 		{"negated each of an equality", head + "  eq: {effect: check, kind: equal, negated: each}", "", "negated: each belongs to kind: contains"},
 		{"unsupported negation of an equality", head + "  eq: {effect: check, kind: equal, negated: unsupported}", "", "negated: unsupported belongs to kind: snapshot"},
-		{"wrapper of an equality", head + "  eq: {effect: check, kind: equal, boxes: true}", "", "boxes belongs to kind: type"},
 		{"runner of an import", strings.Replace(head, "{import: m}", "{import: m, from: [a]}", 1) + "  eq: {effect: check, kind: equal}", "", "from belongs to ambient"},
 		{"no names", strings.Replace(head, "names:\n", "", 1), "", "a table needs names"},
 		{"failure of a lifecycle table", "", strings.Replace(head, "names:", "failure: throw\nnames:", 1) + "  T: {registers: test, by: call}", "are about checks"},

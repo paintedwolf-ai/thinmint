@@ -688,9 +688,10 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	}
 	w.readFrom = s
 	if v := (stage{&w.state}).readSlot(s, n); v != nil {
-		return v
+		return w.selection(n, object, v, selected)
 	}
 	if held := w.entryOf(object, name); held != nil {
+		held = w.selection(n, object, held, selected)
 		if w.about[given].stands == nil {
 			// A copied receiver can still hold the same backing storage.
 			if w.referenceCollection(held) == yes {
@@ -715,14 +716,9 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	w.fails("null_member", n)
 	w.fails("member", n)
 	var id resolve.Identity
-	source := object
+	source, allowed := object, true
 	if n.Kind() == syntax.Member {
-		var ok bool
-		if id, ok = w.memberIdentity(n, object); !ok {
-			v := w.derived(n, "member", object)
-			v.Name, v.Unknown = name, true
-			return v
-		}
+		id, allowed = w.memberIdentity(n, object, given)
 		// An unfilled direct field is independent of the record's other
 		// contents. A promoted member may depend on the embedded receiver.
 		if id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Field &&
@@ -732,10 +728,15 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	}
 	v := w.derived(n, "member", source)
 	v.Name = name
+	doubt(v, object)
+	if !allowed {
+		v.Unknown = true
+		w.standing.supply(v, nil)
+		return v
+	}
 	if object.Kind == graph.JoinKind {
 		w.possibleMembers(v, object, name)
 	}
-	doubt(v, object)
 	if owner := w.about[object].namespace(); owner != nil && owner.Outcome == resolve.Definite {
 		if id.Outcome == resolve.Definite {
 			selected = id
@@ -760,9 +761,13 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	// share the value discovered by the first read.
 	if keyed {
 		id := w.Identity(n.One(syntax.PartValue))
-		if id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Function && (selected.Outcome != resolve.Definite || selected.Decl != id.Decl) {
+		if otherEntry(id, selected) {
 			v.Unknown = true
+			w.standing.supply(v, nil)
 			return v
+		}
+		if selected.Outcome == resolve.Definite && selected.Decl == id.Decl {
+			w.method(v, n.One(syntax.PartValue), object, given, selected)
 		}
 		if s.object == nil {
 			return v

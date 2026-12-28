@@ -13,6 +13,7 @@ import (
 
 // program is what discovery asks the resolver.
 type program interface {
+	HoldsCall(resolve.Identity, syntax.Node, bool) (bool, []resolve.Assumption)
 	LibraryMember(syntax.Node) resolve.LibraryRole
 	checks.Names
 	Entries(syntax.Node) (resolve.Constant, bool)

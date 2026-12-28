@@ -131,6 +131,9 @@ func comparisons(p *snib.TypedPackage, file *ast.File, visit func(constant ast.E
 							switch t.Underlying().(type) {
 							case *types.Slice, *types.Array:
 								for _, elt := range lit.Elts {
+									if kv, ok := elt.(*ast.KeyValueExpr); ok {
+										elt = kv.Value
+									}
 									pair(elt, n.Args[1], false)
 								}
 							}
@@ -304,6 +307,15 @@ func makesReason(p *snib.TypedPackage, expr ast.Expr) bool {
 	case *ast.BasicLit, *ast.BinaryExpr:
 	case *ast.Ident:
 		c, ok := p.Info.Uses[x].(*types.Const)
+		if !ok {
+			return false
+		}
+		basic, ok := c.Type().(*types.Basic)
+		if !ok || basic.Info()&types.IsUntyped == 0 {
+			return false
+		}
+	case *ast.SelectorExpr:
+		c, ok := p.Info.Uses[x.Sel].(*types.Const)
 		if !ok {
 			return false
 		}
