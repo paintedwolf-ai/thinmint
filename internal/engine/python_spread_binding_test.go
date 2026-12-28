@@ -54,7 +54,8 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 			source: `def test_case():
     def f(a="ok", **kw):
         return "ok"
-    assert f("ok", **{"a": "x"}).startswith("")
+    s = f("ok", **{"a": "x"})
+    assert s.startswith("")
 `,
 			wantRule: false,
 		},
@@ -63,7 +64,8 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 			source: `def test_case():
     def f(a="ok"):
         return "ok"
-    assert f("ok", **{"a": "x"}).startswith("")
+    s = f("ok", **{"a": "x"})
+    assert s.startswith("")
 `,
 			wantRule: false,
 		},
@@ -72,7 +74,8 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 			source: `def test_case():
     def f(a="ok", **kw):
         return "ok"
-    assert f("ok", **{"\x61": "x"}).startswith("")
+    s = f("ok", **{"\x61": "x"})
+    assert s.startswith("")
 `,
 			wantRule: false,
 		},
@@ -81,7 +84,8 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 			source: `def test_case():
     def f(a="ok"):
         return "ok"
-    assert f("ok", **{"b": "x"}).startswith("")
+    s = f("ok", **{"b": "x"})
+    assert s.startswith("")
 `,
 			wantRule: false,
 		},
@@ -90,7 +94,8 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 			source: `def test_case():
     def f(a="ok", **kw):
         return "ok"
-    assert f(**{"a": "1"}, **{"a": "2"}).startswith("")
+    s = f(**{"a": "1"}, **{"a": "2"})
+    assert s.startswith("")
 `,
 			wantRule: false,
 		},
@@ -99,7 +104,8 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 			source: `def test_case():
     def f(a="ok", **kw):
         return "ok"
-    assert f(a="1", **{"a": "2"}).startswith("")
+    s = f(a="1", **{"a": "2"})
+    assert s.startswith("")
 `,
 			wantRule: false,
 		},
@@ -108,7 +114,8 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 			source: `def test_case():
     def f(a="ok", **kw):
         return "ok"
-    assert f(**{"a": "1", "a": "2"}).startswith("")
+    s = f(**{"a": "1", "a": "2"})
+    assert s.startswith("")
 `,
 			wantRule: true,
 		},
@@ -117,7 +124,8 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 			source: `def test_case():
     def f(a="ok", **kw):
         return "ok"
-    assert f("ok", **{"b": "x"}).startswith("")
+    s = f("ok", **{"b": "x"})
+    assert s.startswith("")
 `,
 			wantRule: true,
 		},
@@ -126,7 +134,8 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 			source: `def test_case(d):
     def f(a="ok", **kw):
         return "ok"
-    assert f("ok", **d).startswith("")
+    s = f("ok", **d)
+    assert s.startswith("")
 `,
 			wantRule: true,
 		},
@@ -135,7 +144,8 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 			source: `def test_case():
     def f(a="ok", /, **kw):
         return "ok"
-    assert f("ok", **{"a": "x"}).startswith("")
+    s = f("ok", **{"a": "x"})
+    assert s.startswith("")
 `,
 			wantRule: true,
 		},
@@ -144,7 +154,8 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 			source: `def test_case():
     def f(a="ok", /):
         return "ok"
-    assert f("ok", **{"a": "x"}).startswith("")
+    s = f("ok", **{"a": "x"})
+    assert s.startswith("")
 `,
 			wantRule: false,
 		},
@@ -155,7 +166,7 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
         return "ok"
 
     def test_case(self):
-        assert self.m(**{"self": self}).startswith("")
+        assert "" in self.m(**{"self": self})
 `,
 			wantRule: false,
 		},
@@ -166,7 +177,7 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
         return "ok"
 
     def test_case(self):
-        assert self.m(**{"self": self}).startswith("")
+        assert "" in self.m(**{"self": self})
 `,
 			wantRule: true,
 		},
@@ -175,7 +186,8 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 			source: `def test_case():
     def f(a):
         return "ok"
-    assert f(**{}).startswith("")
+    s = f(**{})
+    assert s.startswith("")
 `,
 			wantRule: false,
 		},
@@ -184,7 +196,8 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 			source: `def test_case(d):
     def f(a):
         return "ok"
-    assert f(**d).startswith("")
+    s = f(**d)
+    assert s.startswith("")
 `,
 			wantRule: true,
 		},
@@ -193,7 +206,8 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 			source: `def test_case():
     def f(a="ok"):
         return a
-    assert f(**{}).startswith("")
+    s = f(**{})
+    assert s.startswith("")
 `,
 			wantRule: true,
 		},
@@ -202,7 +216,8 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 			source: `def test_case():
     def f(a="ok", **kw):
         return a
-    assert f(**{"b": "x"}).startswith("")
+    s = f(**{"b": "x"})
+    assert s.startswith("")
 `,
 			wantRule: true,
 		},
@@ -211,7 +226,8 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 			source: `def test_case(val):
     def f(a="ok", **kw):
         return a
-    assert f(**{"a": val}).startswith("")
+    s = f(**{"a": val})
+    assert s.startswith("")
 `,
 			wantRule: false,
 		},
@@ -220,7 +236,8 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 			source: `def test_case(d):
     def f(a="ok", **kw):
         return a
-    assert f(**d).startswith("")
+    s = f(**d)
+    assert s.startswith("")
 `,
 			wantRule: false,
 		},
