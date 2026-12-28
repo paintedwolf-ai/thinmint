@@ -390,3 +390,38 @@ func TestWebImports(t *testing.T) {
 		}
 	}
 }
+
+func TestNodeAssertStrictFailOperandsMatchLegacy(t *testing.T) {
+	t.Parallel()
+	tree, err := syntax.Parse("x.ts", st.Surface(t, "ts"), []byte(`fail(a, b, "msg")`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var call syntax.Node
+	tree.Root().Walk(func(n syntax.Node) bool {
+		if n.Kind() == syntax.Call {
+			call = n
+			return false
+		}
+		return true
+	})
+	for _, module := range []string{"node:assert", "node:assert/strict"} {
+		in := Context{Program: supplied{names: map[string][]string{"fail": {module, "fail"}}}, Set: frameworks.Builtin()}
+		m, ok := Read(in, call)
+		if !ok || len(m.Steps) != 1 {
+			t.Fatalf("%s fail: expected 1 step, got ok=%v steps=%d", module, ok, len(m.Steps))
+		}
+		step := m.Steps[0]
+		if len(step.Gaps) != 0 {
+			t.Fatalf("%s fail: unexpected operand gaps %+v", module, step.Gaps)
+		}
+		var roles []frameworks.Role
+		for _, op := range step.Operands {
+			roles = append(roles, op.Role)
+		}
+		want := []frameworks.Role{frameworks.AsArguments, frameworks.AsExpected, frameworks.AsMessage}
+		if !slices.Equal(roles, want) {
+			t.Fatalf("%s fail: operand roles = %v, want %v", module, roles, want)
+		}
+	}
+}
