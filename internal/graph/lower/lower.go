@@ -186,35 +186,39 @@ func (l *Lowerer) File(t *syntax.Tree, limit uint64) (tests []*graph.Test, open 
 	return tests, open, err
 }
 
-// tests lowers each test with those that it starts. A defect in the reading of
-// one leaves the others as they are.
-func (l *Lowerer) tests(found []*lifecycle.Test, path string, limit uint64) (tests []*graph.Test, err error) {
+// tests materializes the file in discovery order, including children that
+// needed a separate reading after the top-level tests.
+func (l *Lowerer) tests(found []*lifecycle.Test, path string, limit uint64) ([]*graph.Test, error) {
+	lowered := make([][]*graph.Test, len(found))
+	err := l.blocks(found, path, limit, func(block []declarationRows) {
+		for _, rows := range block {
+			lowered[rows.index] = rows.tests
+		}
+	})
+	if errors.Is(err, graph.ErrFileLimit) {
+		return nil, err
+	}
+	return slices.Concat(lowered...), err
+}
+
+type declarationRows struct {
+	index int
+	tests []*graph.Test
+}
+
+// blocks delivers a declaration and all the tests it started together, in
+// discovery order within the block. The block slice is borrowed. A file
+// refusal invalidates all earlier results.
+func (l *Lowerer) blocks(found []*lifecycle.Test, path string, limit uint64, consume func([]declarationRows)) error {
 	l = l.running(found)
 	left := fileSpace(limit)
-	index := map[*lifecycle.Test]int{}
+	pending := map[*lifecycle.Test]int{}
 	started := registrations{}
 	for i, t := range found {
-		index[t] = i
-		if t.Parent != nil && t.Body.Valid() {
-			started.add(t)
-		}
-	}
-	lowered := make([][]*graph.Test, len(found))
-	for _, inner := range []bool{false, true} {
-		for i, t := range found {
-			if t.Provisional || (t.Parent != nil) != inner || len(lowered[i]) > 0 {
-				continue
-			}
-			own, ran, failed := l.guarded(t, started, &left)
-			if errors.Is(failed, graph.ErrFileLimit) {
-				return nil, fmt.Errorf("%s: %w (limit %d bytes)", display.Path(path), failed, limit)
-			}
-			if failed != nil {
-				err = errors.Join(err, fmt.Errorf("reading the test %s failed: %w", t.FullName(), failed))
-			}
-			lowered[i] = own
-			for child, all := range ran {
-				lowered[index[child]] = all
+		if t.Parent != nil {
+			pending[t] = i
+			if t.Body.Valid() {
+				started.add(t)
 			}
 		}
 	}
@@ -222,20 +226,47 @@ func (l *Lowerer) tests(found []*lifecycle.Test, path string, limit uint64) (tes
 	if len(found) > 0 {
 		losses = found[0].Declaration.Tree().Losses()
 	}
-	for i, t := range found {
-		loss := slices.ContainsFunc(losses, func(n syntax.Node) bool { return within(n, t.Declaration) })
-		for _, r := range lowered[i] {
-			if loss {
-				r.Lose()
+	var err error
+	var block []declarationRows
+	for _, inner := range []bool{false, true} {
+		for i, t := range found {
+			if t.Provisional || (t.Parent != nil) != inner {
+				continue
 			}
-			graph.Settle(r.Unknowns)
+			if _, ok := pending[t]; inner && !ok {
+				continue
+			}
+			own, ran, failed := l.guarded(t, started, &left)
+			if errors.Is(failed, graph.ErrFileLimit) {
+				return fmt.Errorf("%s: %w (limit %d bytes)", display.Path(path), failed, limit)
+			}
+			if failed != nil {
+				err = errors.Join(err, fmt.Errorf("reading the test %s failed: %w", t.FullName(), failed))
+			}
+			block = append(block[:0], declarationRows{i, own})
+			for child, all := range ran {
+				block = append(block, declarationRows{pending[child], all})
+				delete(pending, child)
+			}
+			slices.SortFunc(block, func(a, b declarationRows) int { return a.index - b.index })
+			for _, rows := range block {
+				at := found[rows.index].Declaration
+				loss := slices.ContainsFunc(losses, func(n syntax.Node) bool { return within(n, at) })
+				for _, r := range rows.tests {
+					if loss {
+						r.Lose()
+					}
+					graph.Settle(r.Unknowns)
+				}
+			}
+			consume(block)
+			clear(block)
 		}
-		tests = append(tests, lowered[i]...)
 	}
 	if err != nil {
-		err = &fs.PathError{Op: "lower", Path: path, Err: err}
+		return &fs.PathError{Op: "lower", Path: path, Err: err}
 	}
-	return tests, err
+	return nil
 }
 
 // guarded records a failed reading on the test that started it.
