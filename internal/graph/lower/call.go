@@ -141,17 +141,21 @@ func (w *state) otherOwner(n syntax.Node, object *graph.Value) bool {
 // A value taken from a substituted object can be saved past restoration.
 // Attribute the substitution to the selection, not the stored object.
 func (w *state) selection(n syntax.Node, object, held *graph.Value, selected resolve.Identity) *graph.Value {
-	// An actual callable already supplies its own authority. Keep its
-	// identity for configuration, invocation and verification.
-	known := w.about[held]
-	if known.runs != nil || known.class().Valid() || known.answers || w.standing.loose[held] || len(w.standing.selected[held]) != 0 {
-		return held
-	}
 	if n.Kind() == syntax.Entry && w.rules.MemberKeys == language.Yes {
 		if !otherEntry(w.Identity(n.One(syntax.PartValue)), selected) {
 			return held
 		}
 	} else if !w.otherOwner(n, object) {
+		return held
+	}
+	return selectedValue(w, n, object, held)
+}
+
+func selectedValue(w *state, n syntax.Node, object, held *graph.Value) *graph.Value {
+	// An actual callable already supplies its own authority. Keep its
+	// identity for configuration, invocation and verification.
+	known := w.about[held]
+	if known.runs != nil || known.class().Valid() || known.answers || w.standing.loose[held] || len(w.standing.selected[held]) != 0 {
 		return held
 	}
 	v := w.derived(n, "member", object, held)

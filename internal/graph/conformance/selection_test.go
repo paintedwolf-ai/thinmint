@@ -652,3 +652,38 @@ from store import Shop
 		})
 	}
 }
+
+func TestSavedCallableReplacement(t *testing.T) {
+	for _, replacement := range []string{"other", "Fake()"} {
+		t.Run(replacement, func(t *testing.T) {
+			g := lowered(t, map[string]string{
+				"app.py": "def price(n):return n*2\n",
+				"test_prices.py": `import app
+from settings import other
+from unittest.mock import patch
+class Fake:
+    def __call__(self,n): return 9
+def test_prices():
+    before=app.price
+    with patch("app.price",new=` + replacement + `):
+        saved=app.price
+        assert saved(2)==9
+    alias=saved
+    assert alias(3)==9
+    assert before(2)==4
+    assert app.price(3)==6
+`,
+			})
+			if g.Failed() || len(g.Checks) != 4 {
+				t.Fatal("missing checked calls")
+			}
+			for i, check := range g.Checks {
+				op := check.Operands[0].Origin
+				original := i >= 2
+				if op == nil || op.Production != original || op.Unknown == original || (op.Target != "") != original {
+					t.Errorf("check %d call %+v", i, op)
+				}
+			}
+		})
+	}
+}
