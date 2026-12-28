@@ -23,6 +23,17 @@ func stableInput(v *graph.Value) bool {
 	return v != nil && !v.Unknown && !v.Mutated && !v.Representative && v.Origin == nil && v.Was == nil && v.PossibleWriter == nil
 }
 
+// The kind of key defines a binding. Its value identifies one case.
+func keyRole(p graph.Parameter) string {
+	if p.MapEntry {
+		return "map"
+	}
+	if p.Key != nil {
+		return "index"
+	}
+	return ""
+}
+
 // Only complete scalar values identify a case. The adapter supplies the
 // normalized literal and numeric category. Digest frames each field by length.
 func rowKey(t *graph.Test) (string, bool) {
@@ -51,16 +62,17 @@ func rowKey(t *graph.Test) (string, bool) {
 			}
 			parts = append(parts, p.Name)
 		}
-		if p.MapEntry {
-			parts = scalarParts(append(parts, "map"), p.Key)
+		switch role := keyRole(p); role {
+		case "map":
+			parts = scalarParts(append(parts, role), p.Key)
 			if parts == nil {
 				return "open", false
 			}
-		} else if p.Key != nil {
+		case "index":
 			if !stableInput(p.Key) {
 				return "open", false
 			}
-			parts = append(parts, "index", p.Key.Raw)
+			parts = append(parts, role, p.Key.Raw)
 		}
 		parts = scalarParts(parts, p.Value)
 		if parts == nil {

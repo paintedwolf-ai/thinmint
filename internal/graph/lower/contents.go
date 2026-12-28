@@ -168,7 +168,7 @@ func (w *sizes) read(v *graph.Value) (least, most int) {
 	case v.IterKind == graph.IteratorStrictZip:
 		// It fails if the sizes differ, so what is known of one holds for all.
 		most = -1
-		for _, of := range v.IterSources {
+		for _, of := range v.IterSources() {
 			l, m := w.of(of)
 			least = max(least, l)
 			if m >= 0 {
@@ -177,10 +177,12 @@ func (w *sizes) read(v *graph.Value) (least, most int) {
 		}
 		return least, most
 	case v.IterKind != graph.IteratorNone && v.IterKind != graph.IteratorUnknown:
-		return w.shortest(v.IterSources)
-	case v.Text != nil && *v.Text == "":
-		return 0, 0
-	case v.Text != nil:
+		return w.shortest(v.IterSources())
+	}
+	if text, decoded := v.DecodedText(); decoded {
+		if text == "" {
+			return 0, 0
+		}
 		return 1, -1
 	}
 	if v.Kind != collectionKind {
@@ -364,7 +366,7 @@ func (w *mutation) wentThroughSeen(v *graph.Value) *graph.Value {
 		return v
 	}
 	w.seen[v] = true
-	for _, of := range v.IterSources {
+	for _, of := range v.IterSources() {
 		w.wentThroughSeen(of)
 	}
 	return w.stale(v, v, nothing, nil, nil)
