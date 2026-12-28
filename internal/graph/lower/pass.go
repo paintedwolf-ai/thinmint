@@ -268,7 +268,7 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 	used, plan, hasBound := make([]bool, len(given)), make([]paramSlot, len(parameters)), make([]bool, len(parameters))
 	usedKeys := map[string]bool{}
 	hasAnyListSpread := slices.ContainsFunc(given, func(g passed) bool { return g.spread && !g.keyed })
-	hasList := slices.ContainsFunc(given, func(g passed) bool { return g.spread && !g.keyed && (!g.knownLen || g.minLen > 0) })
+	hasUnknownList := slices.ContainsFunc(given, func(g passed) bool { return g.spread && !g.keyed && !g.knownLen })
 	hasUnknownMap := slices.ContainsFunc(given, func(g passed) bool { return g.spread && g.keyed && !g.knownKeys })
 	posEnd := 0
 	for posEnd < len(parameters) && parameters[posEnd].Attr(syntax.AttrVariadic) == "" && parameters[posEnd].Attr(syntax.AttrBy) != "name" {
@@ -277,8 +277,18 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 	hasStarArgs := slices.ContainsFunc(parameters, func(p syntax.Node) bool { return p.Attr(syntax.AttrVariadic) == "list" })
 	prefixBound := 0
 	for i, ai := 0, 0; i < posEnd; i++ {
-		for ai < len(given) && (given[ai].label != "" || (given[ai].spread && given[ai].keyed)) {
-			ai++
+		for ai < len(given) {
+			g := given[ai]
+			if g.label != "" || (g.spread && g.keyed) {
+				ai++
+				continue
+			}
+			if g.spread && g.knownLen && g.minLen == 0 {
+				used[ai] = true
+				ai++
+				continue
+			}
+			break
 		}
 		if ai >= len(given) || given[ai].spread {
 			break
@@ -309,7 +319,8 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 			}
 		}
 	}
-	if hasAnyListSpread && !hasStarArgs {
+	var acceptList, acceptMap bool
+	if hasAnyListSpread {
 		posLimit := prefixBound
 		for posLimit < posEnd && !hasBound[posLimit] {
 			posLimit++
@@ -321,23 +332,27 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 				continue
 			}
 			if g.spread && !g.keyed {
-				posItems = append(posItems, ai)
-				spreadMin += g.minLen
 				if g.knownLen && g.minLen == 0 {
 					used[ai] = true
+					continue
 				}
+				posItems = append(posItems, ai)
+				spreadMin += g.minLen
 			} else if !g.spread && g.label == "" {
 				posItems = append(posItems, ai)
 				posNonSpread++
-				used[ai] = true
+				if !hasStarArgs {
+					used[ai] = true
+				}
 			}
 		}
 		availPos := posLimit - prefixBound
-		if spreadMin+posNonSpread > availPos {
+		if !hasStarArgs && spreadMin+posNonSpread > availPos {
 			return nil, false
 		}
 		// Bind positional arguments whose exact slot is proven from the left
-		// (only passing over known-length literal spreads).
+		// (only passing over known-length literal spreads) and mark slots
+		// covered by exact-length spreads.
 		leftSlot := prefixBound
 		leftStop := len(posItems)
 		for idx, ai := range posItems {
@@ -347,15 +362,23 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 					leftStop = idx
 					break
 				}
+				end := min(posLimit, leftSlot+g.minLen)
+				for s := leftSlot; s < end; s++ {
+					hasBound[s] = true
+					acceptList = true
+				}
 				leftSlot += g.minLen
 				continue
 			}
-			plan[leftSlot], hasBound[leftSlot] = paramSlot{kind: slotArg, arg: ai}, true
+			if leftSlot < posLimit {
+				plan[leftSlot], hasBound[leftSlot] = paramSlot{kind: slotArg, arg: ai}, true
+				used[ai] = true
+			}
 			leftSlot++
 		}
 		// Bind positional arguments after the last unknown-length spread from
 		// the right only when every remaining open slot must be filled positionally.
-		if leftStop < len(posItems) {
+		if !hasStarArgs && leftStop < len(posItems) {
 			exact := true
 			for i := leftSlot; i < posLimit; i++ {
 				if parameters[i].One(syntax.PartDefault).Valid() || (parameters[i].Attr(syntax.AttrBy) != "position" && hasUnknownMap) {
@@ -372,6 +395,10 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 						if !g.knownLen {
 							break
 						}
+						for s := max(leftSlot, rightSlot-g.minLen); s < rightSlot; s++ {
+							hasBound[s] = true
+							acceptList = true
+						}
 						rightSlot -= g.minLen
 						continue
 					}
@@ -381,7 +408,6 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 			}
 		}
 	}
-	var acceptList, acceptMap bool
 	for i, p := range parameters {
 		if v := p.Attr(syntax.AttrVariadic); v != "" {
 			labels := v == "map"
@@ -395,7 +421,7 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 			plan[i], hasBound[i] = paramSlot{kind: slotVariadic, indices: idx}, true
 		} else if !hasBound[i] {
 			by := p.Attr(syntax.AttrBy)
-			if (by != "name" && hasList) || (by != "position" && hasUnknownMap) {
+			if (by != "name" && hasUnknownList) || (by != "position" && hasUnknownMap) {
 				acceptList, acceptMap, hasBound[i] = acceptList || by != "name", acceptMap || by != "position", true
 			} else if !p.One(syntax.PartDefault).Valid() {
 				return nil, false
