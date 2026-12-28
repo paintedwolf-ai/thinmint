@@ -214,8 +214,9 @@ Operators have one spelling in the tree. Strict comparisons use `same` and
 `bit_and`, `bit_or`, `bit_xor`, `bit_not`, `void`, `type_tag`, `bit_clear`, `shl`, `shr`, `ushr`,
 `address`, `dereference`, `send`, `receive`, `propagate`. What `eq` compares is a language rule.
 
-Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override`,
-`private`, `public`, `const`.
+The modifiers are `async`, `generator`, `static`, `abstract`, `private`, `public`
+and `const`. In TypeScript, `override` can mark a constructor parameter as a
+property. It contributes no separate modifier to a member.
 
 ### What the constructs mean
 
