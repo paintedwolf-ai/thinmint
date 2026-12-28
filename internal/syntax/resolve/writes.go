@@ -197,7 +197,9 @@ func saidBy(ds []*decl) []syntax.Node {
 // addressed reports whether a pointer to a variable is taken, through which
 // anything could give it another value.
 func (q *naming) addressed(d *decl) bool {
-	return slices.ContainsFunc(q.words().taken[d.name], func(n syntax.Node) bool {
+	index := q.words()
+	return slices.ContainsFunc(index.taken[d.name], func(o occurrence) bool {
+		n := index.node(o)
 		if member := n.Parent(); member.Kind() == syntax.Member && member.One(syntax.PartName) == n {
 			return d.home.Kind() == syntax.Module || d.home.Kind() == syntax.Class
 		}

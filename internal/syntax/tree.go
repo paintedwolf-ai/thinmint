@@ -4,6 +4,7 @@ package syntax
 
 import (
 	"fmt"
+	"iter"
 	"strconv"
 	"strings"
 
@@ -60,6 +61,24 @@ type Node struct {
 func (t *Tree) Path() string               { return t.path }
 func (t *Tree) Surface() *language.Surface { return t.surface }
 func (t *Tree) Root() Node                 { return Node{t, 0} }
+
+// Position identifies a node within a single tree.
+type Position struct{ at int32 }
+
+// At returns the node at a position obtained from this tree.
+func (t *Tree) At(pos Position) Node { return Node{t, pos.at} }
+
+// Preorder visits the root and every descendant in child order.
+func (t *Tree) Preorder() iter.Seq2[Position, Node] {
+	return func(yield func(Position, Node) bool) {
+		for i := range t.count() {
+			pos := Position{int32(i)}
+			if !yield(pos, t.At(pos)) {
+				return
+			}
+		}
+	}
+}
 
 // Source returns the text of a span to show to a reader.
 func (t *Tree) Source(s Span) string { return t.source[s.Start:s.End] }
