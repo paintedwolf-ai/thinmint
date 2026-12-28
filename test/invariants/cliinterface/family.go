@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"go/types"
 	"regexp"
 	"slices"
 	"strconv"
@@ -21,11 +22,51 @@ var removedFlags = map[string]bool{
 	"typescript": true,
 }
 
-// ExtractMainFlags walks a parsed main.go AST and returns all flag names
-// registered on flag.FlagSet.
-func ExtractMainFlags(file *ast.File) []string {
-	seen := map[string]bool{}
-	var out []string
+// FlagRegistration describes one flag registered on package flag or *flag.FlagSet.
+type FlagRegistration struct {
+	Name   string
+	IsBool bool
+}
+
+func flagRegistrationSpec(sel *ast.SelectorExpr, info *types.Info) (nameIdx int, isBool bool, ok bool) {
+	switch sel.Sel.Name {
+	case "Bool", "BoolFunc":
+		nameIdx, isBool = 0, true
+	case "BoolVar":
+		nameIdx, isBool = 1, true
+	case "String", "Int", "Int64", "Uint", "Uint64", "Float64", "Duration", "Func":
+		nameIdx = 0
+	case "StringVar", "IntVar", "Int64Var", "UintVar", "Uint64Var", "Float64Var", "DurationVar", "TextVar", "Var":
+		nameIdx = 1
+	default:
+		return 0, false, false
+	}
+	if info == nil {
+		return nameIdx, isBool, true
+	}
+	fn, ok := info.Uses[sel.Sel].(*types.Func)
+	if !ok || fn.Pkg() == nil || fn.Pkg().Path() != "flag" {
+		return 0, false, false
+	}
+	if sig, ok := fn.Type().(*types.Signature); ok && sig.Recv() != nil {
+		recv := types.Unalias(sig.Recv().Type())
+		if ptr, ok := recv.(*types.Pointer); ok {
+			recv = types.Unalias(ptr.Elem())
+		}
+		named, ok := recv.(*types.Named)
+		if !ok || named.Obj().Pkg() == nil || named.Obj().Pkg().Path() != "flag" || named.Obj().Name() != "FlagSet" {
+			return 0, false, false
+		}
+	}
+	return nameIdx, isBool, true
+}
+
+// ExtractMainFlagRegistrations walks a parsed main.go AST once and returns
+// every registered flag name and boolean arity. When info is non-nil, only
+// typed package flag functions and *flag.FlagSet methods are accepted.
+func ExtractMainFlagRegistrations(file *ast.File, info *types.Info) []FlagRegistration {
+	seen := map[string]int{}
+	var out []FlagRegistration
 	ast.Inspect(file, func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
 		if !ok {
@@ -35,16 +76,8 @@ func ExtractMainFlags(file *ast.File) []string {
 		if !ok {
 			return true
 		}
-		var nameIdx int
-		switch sel.Sel.Name {
-		case "String", "Bool", "Int", "Int64", "Uint", "Uint64", "Float64", "Duration", "Func", "BoolFunc":
-			nameIdx = 0
-		case "StringVar", "BoolVar", "IntVar", "Int64Var", "UintVar", "Uint64Var", "Float64Var", "DurationVar", "TextVar", "Var":
-			nameIdx = 1
-		default:
-			return true
-		}
-		if len(call.Args) <= nameIdx {
+		nameIdx, isBool, ok := flagRegistrationSpec(sel, info)
+		if !ok || len(call.Args) <= nameIdx {
 			return true
 		}
 		lit, ok := call.Args[nameIdx].(*ast.BasicLit)
@@ -52,14 +85,29 @@ func ExtractMainFlags(file *ast.File) []string {
 			return true
 		}
 		name, err := strconv.Unquote(lit.Value)
-		if err != nil || name == "" || seen[name] {
+		if err != nil || name == "" {
 			return true
 		}
-		seen[name] = true
-		out = append(out, name)
+		if idx, exists := seen[name]; exists {
+			out[idx].IsBool = out[idx].IsBool || isBool
+			return true
+		}
+		seen[name] = len(out)
+		out = append(out, FlagRegistration{Name: name, IsBool: isBool})
 		return true
 	})
-	slices.Sort(out)
+	slices.SortFunc(out, func(a, b FlagRegistration) int { return strings.Compare(a.Name, b.Name) })
+	return out
+}
+
+// ExtractMainFlags walks a parsed main.go AST and returns all flag names
+// registered on flag.FlagSet.
+func ExtractMainFlags(file *ast.File) []string {
+	regs := ExtractMainFlagRegistrations(file, nil)
+	out := make([]string, len(regs))
+	for i, reg := range regs {
+		out[i] = reg.Name
+	}
 	return out
 }
 
@@ -69,14 +117,19 @@ var (
 	longFlagTokenRe  = regexp.MustCompile(`^--([a-z][a-z0-9-]*)(?:=.*)?$`)
 )
 
-// DocCLI holds commands, flags, and explicit (command, flag) invocation pairs
-// extracted from repository Markdown documentation independently of generated
-// CLI help.
+// DocInvocation holds one documented `thinmint <cmd> ...` inline invocation.
+type DocInvocation struct {
+	Command string
+	Args    []string
+}
+
+// DocCLI holds commands, flags, explicit (command, flag) invocation pairs, and
+// raw inline invocations extracted from repository Markdown documentation.
 type DocCLI struct {
 	Commands    []string
 	Flags       []string
 	CmdFlags    map[string][]string
-	SubCmdFlags map[string][]string
+	Invocations []DocInvocation
 }
 
 // ExtractDocCLI extracts documented `thinmint <cmd>` commands, explicit
@@ -87,8 +140,14 @@ func ExtractDocCLI(docs map[string]string) DocCLI {
 	cmdSet := map[string]bool{}
 	flagSet := map[string]bool{}
 	cmdFlagSet := map[string]map[string]bool{}
-	subCmdFlagSet := map[string]map[string]bool{}
-	for _, body := range docs {
+	var invocations []DocInvocation
+	docKeys := make([]string, 0, len(docs))
+	for k := range docs {
+		docKeys = append(docKeys, k)
+	}
+	slices.Sort(docKeys)
+	for _, k := range docKeys {
+		body := docs[k]
 		for _, span := range inlineCodeSpanRe.FindAllStringSubmatch(body, -1) {
 			code := strings.TrimSpace(span[1])
 			if strings.HasPrefix(code, "thinmint ") {
@@ -98,21 +157,7 @@ func ExtractDocCLI(docs map[string]string) DocCLI {
 				}
 				cmd := toks[1]
 				cmdSet[cmd] = true
-				sub := ""
-				if cmd == "rules" {
-					for i := 2; i < len(toks); i++ {
-						if strings.HasPrefix(toks[i], "--") {
-							if !strings.Contains(toks[i], "=") && i+1 < len(toks) && !strings.HasPrefix(toks[i+1], "--") {
-								i++
-							}
-							continue
-						}
-						if identTokenRe.MatchString(toks[i]) {
-							sub = toks[i]
-						}
-						break
-					}
-				}
+				invocations = append(invocations, DocInvocation{Command: cmd, Args: slices.Clone(toks[2:])})
 				for _, tok := range toks[2:] {
 					m := longFlagTokenRe.FindStringSubmatch(tok)
 					if len(m) == 2 && m[1] != "help" {
@@ -121,13 +166,6 @@ func ExtractDocCLI(docs map[string]string) DocCLI {
 							cmdFlagSet[cmd] = map[string]bool{}
 						}
 						cmdFlagSet[cmd][m[1]] = true
-						if sub != "" {
-							key := cmd + " " + sub
-							if subCmdFlagSet[key] == nil {
-								subCmdFlagSet[key] = map[string]bool{}
-							}
-							subCmdFlagSet[key][m[1]] = true
-						}
 					}
 				}
 			} else if strings.HasPrefix(code, "--") {
@@ -143,7 +181,7 @@ func ExtractDocCLI(docs map[string]string) DocCLI {
 	}
 	var out DocCLI
 	out.CmdFlags = map[string][]string{}
-	out.SubCmdFlags = map[string][]string{}
+	out.Invocations = invocations
 	for c := range cmdSet {
 		out.Commands = append(out.Commands, c)
 	}
@@ -157,14 +195,6 @@ func ExtractDocCLI(docs map[string]string) DocCLI {
 		}
 		slices.Sort(fs)
 		out.CmdFlags[cmd] = fs
-	}
-	for key, fset := range subCmdFlagSet {
-		var fs []string
-		for f := range fset {
-			fs = append(fs, f)
-		}
-		slices.Sort(fs)
-		out.SubCmdFlags[key] = fs
 	}
 	slices.Sort(out.Commands)
 	slices.Sort(out.Flags)
@@ -418,8 +448,16 @@ var Family = invariants.Family{
 				if !slices.Equal(names, ExpectedCommands) {
 					r.ReportAt(pos, invariants.ID{Call: "cli_surface", Finding: "command_mismatch", Key: "commands"}, "commands %v, want %v", names, ExpectedCommands)
 				}
-				mainFile := r.GoFile("main.go")
-				implFlags := ExtractMainFlags(mainFile.Syntax())
+				mainSyn, mainInfo := typedMainFile(r)
+				regs := ExtractMainFlagRegistrations(mainSyn, mainInfo)
+				implFlags := make([]string, len(regs))
+				boolFlags := make(map[string]bool, len(regs))
+				for i, reg := range regs {
+					implFlags[i] = reg.Name
+					if reg.IsBool {
+						boolFlags[reg.Name] = true
+					}
+				}
 				r.Expect(len(implFlags), "CLI flags registered in main.go")
 				for _, msg := range CheckFlagBidirectionalParity(flags, implFlags) {
 					r.ReportAt(pos, invariants.ID{Call: "cli_surface", Finding: "flag_mismatch", Key: "flags"}, "%s", msg)
@@ -431,7 +469,7 @@ var Family = invariants.Family{
 				for _, msg := range CheckDocCLIParity(specByCmd, docCLI) {
 					r.ReportAt(pos, invariants.ID{Call: "cli_surface", Finding: "doc_mismatch", Key: "documentation"}, "%s", msg)
 				}
-				for _, msg := range CheckDocSubcommandParity(cmds, docCLI) {
+				for _, msg := range CheckDocInvocationOptions(cmds, docCLI, boolFlags) {
 					r.ReportAt(pos, invariants.ID{Call: "cli_surface", Finding: "doc_mismatch", Key: "documentation"}, "%s", msg)
 				}
 			},
