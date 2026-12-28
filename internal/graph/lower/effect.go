@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
 // spread carries what other code may do to a value to all that it can reach.
@@ -77,7 +78,8 @@ func (w *mutation) given(v, by *graph.Value) {
 // through the literals that contain them. Neither walk spans a flow join.
 type mutation struct {
 	spread
-	seen    map[*graph.Value]bool
+	seen    map[*graph.Value]bool // present after visiting contents, true for the whole object
+	backing map[*viewGroup]bool
 	reached map[*graph.Value]holder
 	absent  map[*graph.Value]bool
 	root    *cells
@@ -88,10 +90,27 @@ func (w spread) mutation() *mutation {
 	return &mutation{spread: w, seen: map[*graph.Value]bool{}}
 }
 
+// doubtDouble marks a live double handle uncertain and records a possible
+// clear boundary so pre-escape calls cannot remain proven interaction evidence.
+func (w *mutation) doubtDouble(d *double, by *graph.Value) {
+	if d == nil || d.absent(w.now) {
+		return
+	}
+	w.cost.Work++
+	stage{w.state}.doubted(d, by)
+	if d.value == nil || w.test == nil {
+		return
+	}
+	if w.standing.cleared == nil {
+		w.standing.cleared = make(map[*graph.Value]boundary)
+	}
+	w.standing.cleared[d.value] = boundary{w.test, len(w.test.Operations)}
+}
+
 // loseMembers makes the members of an object unknown, and those of the objects
 // it holds or leads to.
 func (w *mutation) loseMembers(object, by *graph.Value) {
-	if !w.loseHeld(object, by) {
+	if !w.loseHeld(object, by, true) {
 		return
 	}
 	w.loseAll(object, by)
@@ -99,19 +118,12 @@ func (w *mutation) loseMembers(object, by *graph.Value) {
 		w.lose(s, by)
 	}
 	w.renew(object, by, nothing)
-	w.loseHeld(w.someOf[object], by)
-	// An opaque call on a saved selection can configure, restore, or clear it.
+	w.loseHeld(w.someOf[object], by, false)
+	// An opaque call on a direct double or saved selection can configure,
+	// restore, or clear it.
+	w.doubtDouble(w.about[object].double, by)
 	for _, d := range w.standing.selected[object] {
-		w.cost.Work++
-		if !d.absent(w.now) {
-			stage{w.state}.doubted(d, by)
-			if w.test != nil {
-				if w.standing.cleared == nil {
-					w.standing.cleared = make(map[*graph.Value]boundary)
-				}
-				w.standing.cleared[d.value] = boundary{w.test, len(w.test.Operations)}
-			}
-		}
+		w.doubtDouble(d, by)
 		w.loseMembers(d.value, by)
 	}
 }
@@ -119,26 +131,25 @@ func (w *mutation) loseMembers(object, by *graph.Value) {
 // A change inside an object need not replace any member. Views still
 // share the contents of elements, even before an element is read.
 func (w *mutation) loseInside(object, by *graph.Value) {
-	if !w.loseHeld(object, by) {
+	if _, visited := w.seen[object]; object == nil || visited {
 		return
 	}
-	if base := w.viewBase(object); base != nil {
-		// Copies of an element keep their fields. References within
-		// the element can still lead to a shared object.
-		for _, x := range w.heldBy(base) {
-			w.given(x, by)
-		}
-	}
+	// Check the live backing before an element write can renew it.
+	w.nestedWrite(object, by, syntax.Node{})
+	w.loseHeld(object, by, false)
 	w.loseGroup(object, by)
 }
 
-func (w *mutation) loseHeld(object, by *graph.Value) bool {
-	if object == nil || w.seen[object] {
+func (w *mutation) loseHeld(object, by *graph.Value, whole bool) bool {
+	full, visited := w.seen[object]
+	if object == nil || full || visited && !whole {
 		return false
 	}
-	w.seen[object] = true
-	for _, x := range w.heldBy(object) {
-		w.loseMembers(x, by)
+	w.seen[object] = whole
+	if !visited {
+		for _, x := range w.heldBy(object) {
+			w.loseMembers(x, by)
+		}
 	}
 	return true
 }

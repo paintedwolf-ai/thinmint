@@ -433,6 +433,9 @@ func (w walker) parameters(n syntax.Node, at place) {
 
 func (w walker) class(n syntax.Node, at place) {
 	d := &decl{kind: class, name: n.Name(), nodePos: w.tree.Position(n), from: n, home: w.home("", at)}
+	if n.Attr(syntax.AttrScope) == "self" {
+		d.home, d.header = n, true
+	}
 	if n.Attr(syntax.AttrForm) == "extension" {
 		d.typPos = w.tree.Position(n.One(syntax.PartExtends))
 		w.added = append(w.added, d)

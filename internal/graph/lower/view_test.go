@@ -233,6 +233,9 @@ func TestWritesThroughStoredRow(t *testing.T) {
 		{"tail[0][0]=false; grid[1][0]=true", "tail[0][0]", maybe},
 		{"tail[0][0]=false; row:=grid[1]; row[0]=true", "tail[0][0]", maybe},
 		{"row:=grid[1]; tail[0][0]=false; row[0]=true", "tail[0][0]", maybe},
+		{"row:=grid[1]; tail[0][0]=false; row=[]bool{false}; row[0]=true", "tail[0][0]", always},
+		{"row:=grid[1]; tail[0][0]=false; row[0]=true; tail[0][0]=false; row[0]=true", "tail[0][0]", maybe},
+		{"row:=grid[1]; tail[0][0]=false; other:=[][]bool{{false}}; other[0][0]=true; _=row", "tail[0][0]", always},
 		{"tail[0][0]=true", "tail[0][0]", never},
 		{"other:=[][]bool{{false}}; other[0][0]=true; _=tail", "grid[1][0]", always},
 		{"row:=tail[0]; row=[]bool{false}; row[0]=true", "grid[1][0]", always},
@@ -296,6 +299,41 @@ func TestRangeElementReference(t *testing.T) {
 		g := lowerFiles(t, map[string]string{"shop.go": source, "shop_test.go": body}, "shop_test.go")
 		if got := returned(g); got != c.want {
 			t.Errorf("%s: %s, want %s", body, got, c.want)
+		}
+	}
+}
+
+func TestUnresolvedRangeWrite(t *testing.T) {
+	const source = "package shop\ntype Item struct{ Price int }\nfunc Total() int {return 3}\nfunc Reprice(x []*Item){for i:=range x{x[i].Price=5}}"
+	const start = "package shop\nimport \"testing\"\nfunc TestShop(t *testing.T){\np:=&Item{Price:2};q:=&Item{Price:2};data:=[]*Item{{Price:1},p};tail:=data[1:];_,_=tail,q\n"
+	const check = "if got:=Total(); got!=3 {t.Error(got)}\n"
+	for _, c := range []struct {
+		action string
+		open   bool
+	}{
+		{"tail[0].Price=5", false},
+		{"it:=tail[0]; it.Price=5", false},
+		{"tail[0]=q; Reprice(data)", true},
+		{"tail[0]=q; data[:][1].Price=5", true},
+		{"_=tail[0].Price", false},
+		{"data[1].Price=5", false},
+		{"Reprice(tail)", false},
+		{"Reprice(data)", false},
+		{"if false {tail[0]=q}; Reprice(tail)", false},
+		{"tail=[]*Item{q}; tail[0].Price=5", false},
+	} {
+		body := start + check + c.action + "\n" + check + "}"
+		g := lowerFiles(t, map[string]string{"shop.go": source, "shop_test.go": body}, "shop_test.go")
+		if len(g.Checks) != 2 {
+			t.Fatalf("%s: got %d checks", c.action, len(g.Checks))
+		}
+		first, known := g.OnModeledPath(g.Checks[0])
+		last, settled := g.OnModeledPath(g.Checks[1])
+		if !first || !known || settled == c.open || last == c.open {
+			t.Errorf("%s: first %v/%v, last %v/%v", c.action, first, known, last, settled)
+		}
+		if c.open && (len(g.Unknowns) == 0 || g.Unknowns[0].Site.Line != 6) {
+			t.Errorf("%s: missing write site: %v", c.action, g.Unknowns)
 		}
 	}
 }

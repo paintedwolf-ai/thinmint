@@ -215,15 +215,19 @@ func (c Cell) keyTarget() syntax.Node {
 	return syntax.Node{}
 }
 
-// RowArities reports the formal widths of the callbacks whose parameters
-// receive cells. A loop binding has no callback signature to compare.
+// RowArities reports the producer signature for row cells: each loop target
+// records 0 and each callback owner records its formal parameter count.
 func (t *Test) RowArities() []int {
 	var owners []syntax.Node
 	var widths []int
 	targets, _ := rowTargets(t.Rows)
 	for _, target := range targets {
-		if !target.Valid() || target.Kind() != syntax.Parameter {
+		if !target.Valid() {
 			return nil
+		}
+		if target.Kind() != syntax.Parameter {
+			widths = append(widths, 0)
+			continue
 		}
 		owner := target.Parent()
 		if !slices.Contains(owners, owner) {

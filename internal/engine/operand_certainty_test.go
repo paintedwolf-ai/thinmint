@@ -241,3 +241,67 @@ func checkConstantWitness(t *testing.T, a *arena, d *graph.Test, where, cause st
 		t.Errorf("evidence %q, cause %q, got %+v", f.Evidence, cause, f.Witness)
 	}
 }
+
+func TestParsedCheckLeafInputs(t *testing.T) {
+	const web = "test('value',()=>{const x=%s, y=%s; expect(x).toBe(1); expect(y).toBe(1)})"
+	const rust = "fn item<T>()->i32{0} #[test] fn values(){let x=%s; let y=%s; assert_eq!(x,0);assert_eq!(y,0);}"
+	const slices = `package a
+import ("testing";"github.com/stretchr/testify/assert")
+func TestValues(t *testing.T){x,y:=%s,%s;assert.NotNil(t,x);assert.NotNil(t,y)}`
+	for _, tc := range []struct {
+		name, path, source, left, right string
+		same                            bool
+	}{
+		{"typed slices", "item_test.go", slices, "[]int{}", "[]string{}", false},
+		{"generic", "src/lib.rs", rust, "item::<u8>()", "item::<u16>()", false},
+		{"plain", "item.test.ts", web, "item()", "item( )", true},
+		{"types", "item.test.ts", web, "item<string>()", "item<number>()", false},
+		{"owners", "item.test.js", web, "a.item()", "b.item()", false},
+		{"construct", "item.test.tsx", web, "item()", "new item()", false},
+		{"list", "item.test.tsx", web, "[]", "[ ]", true},
+		{"forms", "item.test.js", web, "[]", "{}", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, g := traceTest(t, tc.path, fmt.Sprintf(tc.source, tc.left, tc.right))
+			if len(g.Checks) != 2 {
+				t.Fatalf("expected two checks, got %d", len(g.Checks))
+			}
+			left, right := revisionCheckKey(g.Checks[0]), revisionCheckKey(g.Checks[1])
+			if left == "" || right == "" || (left == right) != tc.same {
+				t.Fatalf("operand keys %q and %q, want same=%t", left, right, tc.same)
+			}
+		})
+	}
+}
+
+func TestParsedCheckConditions(t *testing.T) {
+	const guard = "package a\nimport \"testing\"\nfunc TestValue(t *testing.T){n:=read(); %s if %s { t.Fatal() }}"
+	const assertion = "def test_value():\n    n = read()\n    %s\n    assert %s\n"
+	for _, tc := range []struct {
+		path, template, edit, condition string
+		parts                           int
+	}{
+		{"price_test.go", guard, "t.Log(n);", "!(n==3 || n==4)", 1},
+		{"price_test.go", guard, "t.Log(n);", "!(n==3 && n==4)", 2},
+		{"price_test.go", guard, "t.Log(n);", "n==3 || n==4", 2},
+		{"test_price.py", assertion, "marker = 2", "not (n==3 and n==4)", 1},
+		{"test_price.py", assertion, "marker = 2", "n>0 and not (n==3 and n==4 and n==5)", 2},
+	} {
+		t.Run(tc.condition, func(t *testing.T) {
+			_, base := traceTest(t, tc.path, fmt.Sprintf(tc.template, "", tc.condition))
+			_, next := traceTest(t, tc.path, fmt.Sprintf(tc.template, tc.edit, tc.condition))
+			if len(base.Checks) != tc.parts || len(next.Checks) != tc.parts {
+				t.Fatalf("expected %d checks, got %d then %d", tc.parts, len(base.Checks), len(next.Checks))
+			}
+			for i, c := range base.Checks {
+				other := next.Checks[i]
+				if c.Expr == "" || c.Expr != other.Expr || c.ExpressionHash == [32]byte{} || c.ExpressionHash != other.ExpressionHash {
+					t.Errorf("unstable term %d: %q (%x), %q (%x)", i, c.Expr, c.ExpressionHash, other.Expr, other.ExpressionHash)
+				}
+				if tc.parts == 1 && c.Expr != tc.condition {
+					t.Errorf("single check lost its source: %q", c.Expr)
+				}
+			}
+		})
+	}
+}

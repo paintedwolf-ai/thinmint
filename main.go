@@ -458,7 +458,10 @@ func runTo(args []string, stdout io.Writer) error {
 	if r.Run.Incomplete(*gate) {
 		return fmt.Errorf("analysis incomplete")
 	}
-	return nil
+	if *gate && *format == "text" && r.Run.Unresolved > 0 {
+		_, err = fmt.Fprintln(stdout, unresolvedGateNote(r.Run))
+	}
+	return err
 }
 
 // Observation witnesses describe the independent expectation as well as

@@ -173,10 +173,50 @@ func (w *ways) viewBase(v *graph.Value) *graph.Value {
 	return nil
 }
 
+// The first write through a projection can reach the initial elements.
+// A later write may also reach aliases installed through a different view.
+func (w *mutation) nestedWrite(object, by *graph.Value, target syntax.Node) {
+	g := w.views[object]
+	if g == nil || w.backing[g] {
+		return
+	}
+	if w.backing == nil {
+		w.backing = make(map[*viewGroup]bool)
+	}
+	w.backing[g] = true
+	base := w.now.env.get(&g.base)
+	if base == g.base.first && base.Kind == collectionKind && w.now.env.cell(&g.lost).loss == nil {
+		if base != object {
+			w.cost.Work += 1 + len(base.Args) + len(base.Deps) + len(w.byObject[base]) + len(w.storedBy[base])
+			if w.overBudget() {
+				return
+			}
+			for _, x := range w.heldBy(base) {
+				w.given(x, by)
+			}
+		}
+		return
+	}
+	if !w.now.live() {
+		return
+	}
+	u := &graph.Unknown{
+		Reason: "a write through an indexed view may change a separately held reference",
+		Site:   by.Span, Call: by.Origin, Extent: graph.VariableExtent,
+		Reach: []*graph.Value{g.base.first},
+	}
+	if target.Valid() {
+		u.Site, u.Call = spanOf(target), nil
+	}
+	w.test.Record(u)
+	w.now = w.now.uncertainContinuation()
+	w.changed(nil)
+}
+
 // A write to an element can reach the backing storage through any live
 // element slot, even when the element was read earlier. Follow only the
 // evaluated receiver chain. Literal parents are handled by stale.
-func (w *mutation) loseViews(object, by *graph.Value, store bool) bool {
+func (w *mutation) loseViews(object, by *graph.Value, target syntax.Node) bool {
 	if len(w.views) == 0 {
 		return false
 	}
@@ -190,7 +230,10 @@ func (w *mutation) loseViews(object, by *graph.Value, store bool) bool {
 			if w.views[parent] == nil || !h.live(w.now.env) {
 				continue
 			}
-			if w.loseGroup(parent, by) && store && h.root == v {
+			if v.Kind == "member" {
+				w.nestedWrite(parent, by, target)
+			}
+			if w.loseGroup(parent, by) && target.Valid() && h.root == v {
 				// This is still the very element being written.
 				w.set(h.slot, v)
 			}
@@ -199,6 +242,7 @@ func (w *mutation) loseViews(object, by *graph.Value, store bool) bool {
 			break
 		}
 		if selected := w.someOf[v]; selected != nil && w.views[v] == nil {
+			w.nestedWrite(selected, by, target)
 			w.loseGroup(selected, by)
 		}
 		v = v.Args[0]
