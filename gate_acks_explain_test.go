@@ -1088,8 +1088,9 @@ func TestGateAcksBinaryAndDirectReaderGitIsolation(t *testing.T) {
 		}
 	})
 
-	// Index-only control: first verify raw reader sensitivity to GIT_INDEX_FILE
-	// pointing at the distinct decoy inventory, then verify isolated readers.
+	// Index-only control: compare tracked files and valid JSON scan output under
+	// a clean index vs GIT_INDEX_FILE pointing at the distinct decoy inventory,
+	// failing on any unexpected error, then verify isolated readers.
 	t.Run("index_only_sensitivity_and_isolation", func(t *testing.T) {
 		for _, kv := range os.Environ() {
 			k, _, ok := strings.Cut(kv, "=")
@@ -1102,16 +1103,41 @@ func TestGateAcksBinaryAndDirectReaderGitIsolation(t *testing.T) {
 		t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 		t.Setenv("HOME", cleanHome)
 		t.Setenv("XDG_CONFIG_HOME", filepath.Join(cleanHome, ".config"))
+
+		cleanLS := exec.Command("git", "ls-files")
+		cleanLS.Dir = target
+		cleanLSOut, err := cleanLS.Output()
+		if err != nil {
+			t.Fatalf("clean git ls-files failed: %v", err)
+		}
+		if got := strings.TrimSpace(string(cleanLSOut)); got != "test_target.py" {
+			t.Fatalf("clean git ls-files = %q, want %q", got, "test_target.py")
+		}
+
 		t.Setenv("GIT_INDEX_FILE", filepath.Join(decoy, ".git", "index"))
+
+		decoyLS := exec.Command("git", "ls-files")
+		decoyLS.Dir = target
+		decoyLSOut, err := decoyLS.Output()
+		if err != nil {
+			t.Fatalf("overridden git ls-files failed: %v", err)
+		}
+		if got := strings.TrimSpace(string(decoyLSOut)); got != "test_decoy_only.py" {
+			t.Fatalf("overridden git ls-files = %q, want %q", got, "test_decoy_only.py")
+		}
 
 		rawIdxCmd := exec.Command(bin, "scan", "--format", "json", "--severity", "low", "--rule", "T405")
 		rawIdxCmd.Dir = target
 		rawIdxOut, rawIdxErr := rawIdxCmd.Output()
-		if rawIdxErr == nil {
-			var rawIdxRep engine.Report
-			if json.Unmarshal(rawIdxOut, &rawIdxRep) == nil && len(rawIdxRep.Groups) == 1 && len(rawIdxRep.Groups[0].Findings) > 0 && rawIdxRep.Groups[0].Findings[0].ID == wantID {
-				t.Fatalf("raw binary under decoy GIT_INDEX_FILE unexpectedly returned target finding %q; decoy index was not observable", wantID)
-			}
+		if rawIdxErr != nil {
+			t.Fatalf("raw binary under decoy GIT_INDEX_FILE failed unexpectedly: %v\n%s", rawIdxErr, rawIdxOut)
+		}
+		var rawIdxRep engine.Report
+		if err := json.Unmarshal(rawIdxOut, &rawIdxRep); err != nil {
+			t.Fatalf("parse raw binary JSON under decoy GIT_INDEX_FILE: %v\n%s", err, rawIdxOut)
+		}
+		if len(rawIdxRep.Groups) != 0 {
+			t.Fatalf("raw binary under decoy GIT_INDEX_FILE got groups=%+v, want empty non-target scan", rawIdxRep.Groups)
 		}
 
 		code, stdout, stderr := runBinary(t, bin, target, "scan", "--format", "json", "--severity", "low", "--rule", "T405")
@@ -1129,6 +1155,7 @@ func TestGateAcksBinaryAndDirectReaderGitIsolation(t *testing.T) {
 		if len(idIdxRep.Groups) != 1 || idIdxRep.Groups[0].Declaration.Path != "test_target.py" || idIdxRep.Groups[0].Test != "test_const" || len(idIdxRep.Groups[0].Findings) != 1 || idIdxRep.Groups[0].Findings[0].Rule.ID != "GCONST" || idIdxRep.Groups[0].Findings[0].ID == "" {
 			t.Fatalf("newIdentityRepo under index-only override got groups=%+v, want test_target.py::test_const GCONST finding", idIdxRep.Groups)
 		}
+		testgit.AssertRepoUnchanged(t, decoy, decoyBefore)
 	})
 
 	// Full decoy repository overrides plus malformed global config.
