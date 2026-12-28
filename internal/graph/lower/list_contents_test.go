@@ -36,3 +36,46 @@ func TestDefinedListContents(t *testing.T) {
 		}
 	}
 }
+
+func TestNestedLiteralMutationRenewsOuterHolder(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name       string
+		source     string
+		wantWriter string
+	}{
+		{
+			name:       "unmutated nested literal stays known",
+			source:     "def test_nested():\n    inner = [1]\n    outer = [inner]\n    assert outer == [[1]]\n",
+			wantWriter: "",
+		},
+		{
+			name:       "mutated inner literal renews outer holder",
+			source:     "def test_nested():\n    inner = [1]\n    outer = [inner]\n    inner.append(2)\n    assert outer == [[1]]\n",
+			wantWriter: "inner.append",
+		},
+		{
+			name:       "mutated deep leaf renews enclosing literal chain",
+			source:     "def test_nested():\n    leaf = [1]\n    mid = [leaf]\n    outer = [mid]\n    leaf.append(2)\n    assert outer == [[[1]]]\n",
+			wantWriter: "leaf.append",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := lowerFiles(t, map[string]string{"test_nested.py": tc.source}, "test_nested.py")
+			if len(got.Checks) != 1 || len(got.Checks[0].Operands) != 2 {
+				t.Fatalf("got %d checks", len(got.Checks))
+			}
+			v := got.Checks[0].Operands[0]
+			if tc.wantWriter != "" {
+				if !v.Unknown || v.PossibleWriter == nil || v.PossibleWriter.Name != tc.wantWriter {
+					t.Errorf("expected outer holder renewed by %s, got unknown=%t writer=%+v", tc.wantWriter, v.Unknown, v.PossibleWriter)
+				}
+			} else {
+				if v.Unknown || v.PossibleWriter != nil {
+					t.Errorf("expected unmutated nested literal to stay known, got unknown=%t writer=%+v", v.Unknown, v.PossibleWriter)
+				}
+			}
+		})
+	}
+}

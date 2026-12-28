@@ -71,12 +71,13 @@ func TestFixtureIsolationPreservesOtherScratchRootUnderInheritedOverrides(t *tes
 			},
 		},
 		{
-			name: "full override",
+			name: "full override with distinct object dir",
 			apply: func(t *testing.T, foreign string) {
 				testgit.IsolateProcess(t)
 				t.Setenv("GIT_DIR", filepath.Join(foreign, ".git"))
 				t.Setenv("GIT_WORK_TREE", foreign)
 				t.Setenv("GIT_INDEX_FILE", filepath.Join(foreign, ".git", "index"))
+				t.Setenv("GIT_OBJECT_DIRECTORY", filepath.Join(foreign, ".git", "objects"))
 			},
 		},
 	}
@@ -91,15 +92,22 @@ func TestFixtureIsolationPreservesOtherScratchRootUnderInheritedOverrides(t *tes
 			testgit.Run(t, foreign, "commit", "-q", "-m", "foreign-base")
 			foreignBefore := testgit.SnapshotRepo(t, foreign)
 
+			distinctObjDir := t.TempDir()
 			tc.apply(t, foreign)
+			if tc.name == "full override with distinct object dir" {
+				t.Setenv("GIT_OBJECT_DIRECTORY", distinctObjDir)
+			}
 
 			target := t.TempDir()
 			targetSnap, targetStatus := buildFixture(t, target)
 
-			// Foreign scratch root must be completely untouched: commits, refs, index, objects, and working files.
+			// Foreign scratch root and distinct object dir must be completely untouched.
 			foreignAfter := testgit.SnapshotRepo(t, foreign)
 			if !reflect.DeepEqual(foreignBefore, foreignAfter) {
 				t.Fatalf("foreign scratch root mutated under %s:\nbefore: %+v\nafter:  %+v", tc.name, foreignBefore, foreignAfter)
+			}
+			if got := testgit.SnapshotObjectsDir(t, distinctObjDir); len(got) != 0 {
+				t.Fatalf("distinct GIT_OBJECT_DIRECTORY mutated under %s: %v", tc.name, got)
 			}
 
 			// Target scratch root must match the clean control in index, files, and working-tree status.
