@@ -92,7 +92,7 @@ func factEligibility(surfaces []string, set *frameworks.Set) (map[string][]strin
 		holds  func(surface string) bool
 	}
 	membership := func(surface string, returned bool) bool {
-		if syntax.HasAttrValue(surface, "ops", string(syntax.OpIn)) || !returned && syntax.HasAttrValue(surface, "ops", string(syntax.OpNotIn)) {
+		if syntax.HasAttrValue(surface, syntax.AttrOps, string(syntax.OpIn)) || !returned && syntax.HasAttrValue(surface, syntax.AttrOps, string(syntax.OpNotIn)) {
 			return true
 		}
 		for _, s := range language.Surfaces() {
@@ -165,14 +165,14 @@ func factEligibility(surfaces []string, set *frameworks.Set) (map[string][]strin
 			holds: func(s string) bool {
 				return hasRow(s, func(r *frameworks.CheckRow, _ *frameworks.Table) bool {
 					return r.Kind == "type"
-				}) || syntax.HasAttrValue(s, "ops", string(syntax.OpTypeTag)) || syntax.HasAttrValue(s, "operator", "instanceof")
+				}) || syntax.HasAttrValue(s, syntax.AttrOps, string(syntax.OpTypeTag))
 			},
 		},
 		{
 			keys:   []string{"constraint_kind:presence"},
 			reason: "no ordinary presence constraint independent of a constructor",
 			holds: func(s string) bool {
-				return syntax.HasAttrValue(s, "form", "null") || hasRow(s, func(r *frameworks.CheckRow, _ *frameworks.Table) bool {
+				return syntax.HasAttrValue(s, syntax.AttrForm, "null") || hasRow(s, func(r *frameworks.CheckRow, _ *frameworks.Table) bool {
 					return r.Kind == frameworks.Present || r.Kind == frameworks.Absent
 				})
 			},
@@ -190,8 +190,8 @@ func factEligibility(surfaces []string, set *frameworks.Set) (map[string][]strin
 			keys:   []string{"field:losses"},
 			reason: "no size projection or direct membership or presence check for a single result",
 			holds: func(s string) bool {
-				return sizeMember(s) || hasRow(s, shapeRow) || syntax.HasAttrValue(s, "ops", string(syntax.OpIn)) ||
-					syntax.HasAttrValue(s, "ops", string(syntax.OpNotIn)) || syntax.HasAttrValue(s, "form", "null")
+				return sizeMember(s) || hasRow(s, shapeRow) || syntax.HasAttrValue(s, syntax.AttrOps, string(syntax.OpIn)) ||
+					syntax.HasAttrValue(s, syntax.AttrOps, string(syntax.OpNotIn)) || syntax.HasAttrValue(s, syntax.AttrForm, "null")
 			},
 		},
 	}

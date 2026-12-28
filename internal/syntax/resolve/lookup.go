@@ -196,7 +196,8 @@ func (c *climb) visible(s syntax.Node, part syntax.Part) sight {
 	}
 	var seen, later []*decl
 	early, inDefault := false, c.inDefault(s)
-	for _, d := range own.named(c.name) {
+	group := own.named(c.name)
+	for i, d := range group {
 		if d.from == c.at || !c.file.holds(d, c.role) || c.covered(s, d) || part == syntax.PartOver && d.from == s || inDefault && !d.header {
 			continue
 		}
@@ -220,7 +221,7 @@ func (c *climb) visible(s syntax.Node, part syntax.Part) sight {
 		if owned && (ahead || !c.file.before(d, c.at, s) || otherArm(s, d.from, c.at)) {
 			early = true
 		} else if c.file.before(d, c.at, s) {
-			seen = append(seen, d)
+			seen = selectDecl(seen, group, i)
 		} else if slices.Contains(c.file.rules.ScopeHoists.Later, hoisted[d.kind]) {
 			later = append(later, d)
 		}

@@ -408,6 +408,7 @@ def test_target(%s):
     assert double(2) == 4
 `
 	const read, write = "_ = state.ready", "state.ready = False"
+	const rebind = "global state; from settings import other; state = other"
 	for _, tc := range []struct {
 		name, scope, automatic, reset, middle, access, target string
 		unreachable                                           bool
@@ -417,6 +418,9 @@ def test_target(%s):
 		{"intervening writer", "module", "False", "pass", "", write, "relay", false},
 		{"intervening reader", "module", "False", "pass", "", read, "relay", true},
 		{"reset after setup", "module", "False", write, "", read, "prepare", false},
+		{"reset via alias", "module", "False", "alias = state; alias.ready = False", "", read, "prepare", false},
+		{"reset after mutation", "module", "False", write, "", "from settings import mutate; mutate(state)", "prepare", false},
+		{"reset after rebinding", "module", "False", write, "", rebind, "prepare", false},
 		{"reset after dependency", "module", "False", write, "", read, "relay", false},
 		{"reset after automatic setup", "module", "True", write, "", read, "prepare", false},
 		{"reset before setup", "function", "False", write, "", read, "prepare", true},
@@ -430,10 +434,10 @@ def test_target(%s):
 					tc.middle, tc.access, tc.target, ""),
 			}
 			checkSetupReach(t, scanAllRules(t, files), "test_target", tc.unreachable)
-			if tc.reset == write {
+			if tc.reset != "pass" {
 				files["test_setup.py"] = fmt.Sprintf(source, tc.scope, tc.automatic, tc.reset,
 					tc.middle, tc.access, tc.target, "not ")
-				checkSetupReach(t, scanAllRules(t, files), "test_target", !tc.unreachable)
+				checkSetupReach(t, scanAllRules(t, files), "test_target", tc.access != rebind && !tc.unreachable)
 			}
 		})
 	}

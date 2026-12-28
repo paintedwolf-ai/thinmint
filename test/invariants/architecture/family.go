@@ -178,7 +178,7 @@ var Family = invariants.Family{
 							continue
 						}
 						if layered && !slices.Contains(allowed, target) || !layered && forbidden(dir, target) {
-							r.ReportAt(imp.Pos(), dir+":"+target, "%s must not import %s", dir, target)
+							r.ReportAt(imp.Pos(), invariants.ID{Call: "package_boundaries", Finding: "forbidden_import", Key: dir + ":" + target}, "%s must not import %s", dir, target)
 						}
 					}
 				}
@@ -208,14 +208,14 @@ var Family = invariants.Family{
 							if node.Op == token.ADD {
 								if value, ok := constStringExpr(node); ok && ruleIDs[value] {
 									key := f.Site(node.Pos()) + ":" + value
-									r.ReportAt(node.Pos(), key, "production Go references bundled rule ID %q via constant expression", value)
+									r.ReportAt(node.Pos(), invariants.ID{Call: "detector_ids", Finding: "rule_id_concat", Key: key}, "production Go references bundled rule ID %q via constant expression", value)
 									return false
 								}
 							}
 						case *ast.BasicLit:
 							if value, ok := constStringExpr(node); ok && ruleIDs[value] {
 								key := f.Site(node.Pos()) + ":" + value
-								r.ReportAt(node.Pos(), key, "production Go references bundled rule ID %q", value)
+								r.ReportAt(node.Pos(), invariants.ID{Call: "detector_ids", Finding: "rule_id_literal", Key: key}, "production Go references bundled rule ID %q", value)
 							}
 						case *ast.CallExpr:
 							sel, ok := node.Fun.(*ast.SelectorExpr)
@@ -224,7 +224,7 @@ var Family = invariants.Family{
 							}
 							if prefix, ok := constStringExpr(node.Args[1]); ok && isDetectorIDPrefix(prefix, ruleIDs) {
 								key := f.Site(node.Pos()) + ":" + prefix
-								r.ReportAt(node.Pos(), key, "production Go dispatches on bundled rule ID prefix %q", prefix)
+								r.ReportAt(node.Pos(), invariants.ID{Call: "detector_ids", Finding: "rule_id_prefix", Key: key}, "production Go dispatches on bundled rule ID prefix %q", prefix)
 							}
 						}
 						return true
@@ -244,12 +244,12 @@ var Family = invariants.Family{
 						switch node := n.(type) {
 						case *ast.TypeSpec:
 							if forbiddenAdapterIdentNames[node.Name.Name] {
-								r.ReportAt(node.Name.Pos(), f.Rel+":type:"+node.Name.Name, "adapter declares forbidden finding/severity type %s", node.Name.Name)
+								r.ReportAt(node.Name.Pos(), invariants.ID{Call: "adapter_types", Finding: "forbidden_type", Key: f.Rel + ":type:" + node.Name.Name}, "adapter declares forbidden finding/severity type %s", node.Name.Name)
 							}
 						case *ast.Field:
 							for _, name := range node.Names {
 								if forbiddenAdapterIdentNames[name.Name] {
-									r.ReportAt(name.Pos(), f.Rel+":field:"+name.Name, "adapter declares forbidden finding/severity field %s", name.Name)
+									r.ReportAt(name.Pos(), invariants.ID{Call: "adapter_types", Finding: "forbidden_field", Key: f.Rel + ":field:" + name.Name}, "adapter declares forbidden finding/severity field %s", name.Name)
 								}
 							}
 						}
@@ -284,7 +284,7 @@ var Family = invariants.Family{
 							if name != "" {
 								checked++
 								if !allowed[name] {
-									r.ReportAt(field.Pos(), structName+"."+name, "%s embeds non-model field %s", structName, name)
+									r.ReportAt(field.Pos(), invariants.ID{Call: "model_fields", Finding: "non_model_embedded", Key: structName + "." + name}, "%s embeds non-model field %s", structName, name)
 								}
 							}
 							continue
@@ -292,7 +292,7 @@ var Family = invariants.Family{
 						for _, name := range field.Names {
 							checked++
 							if !allowed[name.Name] {
-								r.ReportAt(name.Pos(), structName+"."+name.Name, "%s declares non-model field %s", structName, name.Name)
+								r.ReportAt(name.Pos(), invariants.ID{Call: "model_fields", Finding: "non_model_field", Key: structName + "." + name.Name}, "%s declares non-model field %s", structName, name.Name)
 							}
 						}
 					}
@@ -308,8 +308,8 @@ var Family = invariants.Family{
 			Name:  "single-owner-parser-and-yaml-imports",
 			Claim: "Only the document loader decodes YAML. Only internal/syntax imports the parser and scanner runtime, without the stock grammar bundle.",
 			Exempt: []invariants.Exemption{
-				{Key: "internal/docload/load.go:yaml:go.yaml.in/yaml/v4", Reason: "permanent: The shared document loader decodes YAML."},
-				{Key: "internal/docload/load.go:yaml:go.yaml.in/yaml/v4/plugin/loaderlimits", Reason: "permanent: The shared document loader limits the cost of decoding YAML."},
+				{Call: "import_ownership", Finding: "competing_yaml", Key: "internal/docload/load.go:yaml:go.yaml.in/yaml/v4", Reason: "permanent: The shared document loader decodes YAML."},
+				{Call: "import_ownership", Finding: "competing_yaml", Key: "internal/docload/load.go:yaml:go.yaml.in/yaml/v4/plugin/loaderlimits", Reason: "permanent: The shared document loader limits the cost of decoding YAML."},
 			},
 			Anchors: []invariants.Anchor{
 				invariants.Package("internal/graph"),
@@ -326,10 +326,10 @@ var Family = invariants.Family{
 					for _, imp := range f.Syntax().Imports {
 						module, _ := strconv.Unquote(imp.Path.Value)
 						if isYAMLModule(module) {
-							r.ReportAt(imp.Pos(), f.Rel+":yaml:"+module, "%s: competing YAML decoder import %q", f.Rel, module)
+							r.ReportAt(imp.Pos(), invariants.ID{Call: "import_ownership", Finding: "competing_yaml", Key: f.Rel + ":yaml:" + module}, "%s: competing YAML decoder import %q", f.Rel, module)
 						}
 						if forbiddenParserImport(path.Dir(f.Rel), module) {
-							r.ReportAt(imp.Pos(), f.Rel+":treesitter:"+module, "%s: unexpected parser import %q", f.Rel, module)
+							r.ReportAt(imp.Pos(), invariants.ID{Call: "import_ownership", Finding: "unexpected_parser", Key: f.Rel + ":treesitter:" + module}, "%s: unexpected parser import %q", f.Rel, module)
 						}
 					}
 				}
@@ -348,7 +348,7 @@ var Family = invariants.Family{
 			Name:  "single-owner-registry-construction",
 			Claim: "Only the engine registry constructor builds the query registry, so every adapter shares one definition of facts.",
 			Exempt: []invariants.Exemption{
-				{Key: "internal/engine/registry.go:Registry:query.Registry", Reason: "permanent: Registry assembles the engine's shared definitions and facts."},
+				{Call: "registry_construction", Finding: "unauthorized_construction", Key: "internal/engine/registry.go:Registry:query.Registry", Reason: "permanent: Registry assembles the engine's shared definitions and facts."},
 			},
 			Anchors: []invariants.Anchor{
 				invariants.Package("internal/query"),
@@ -371,17 +371,17 @@ var Family = invariants.Family{
 							switch node := n.(type) {
 							case *ast.CompositeLit:
 								if isQueryRegistry(pkg.Info.TypeOf(node), queryPkg, false) {
-									r.ReportAt(node.Pos(), f.Site(node.Pos())+":query.Registry", "%s: unauthorized construction of query.Registry outside Registry", f.Rel)
+									r.ReportAt(node.Pos(), invariants.ID{Call: "registry_construction", Finding: "unauthorized_construction", Key: f.Site(node.Pos()) + ":query.Registry"}, "%s: unauthorized construction of query.Registry outside Registry", f.Rel)
 								}
 							case *ast.CallExpr:
 								if id, ok := node.Fun.(*ast.Ident); ok && id.Name == "new" {
 									if name, builtin := r.ResolveIdent(f, id).Builtin(); builtin && name == "new" && isQueryRegistry(pkg.Info.TypeOf(node), queryPkg, true) {
-										r.ReportAt(node.Pos(), f.Site(node.Pos())+":query.Registry", "%s: unauthorized new(query.Registry) outside Registry", f.Rel)
+										r.ReportAt(node.Pos(), invariants.ID{Call: "registry_construction", Finding: "unauthorized_construction", Key: f.Site(node.Pos()) + ":query.Registry"}, "%s: unauthorized new(query.Registry) outside Registry", f.Rel)
 									}
 								}
 							case *ast.ValueSpec:
 								if node.Type != nil && len(node.Values) == 0 && isQueryRegistry(pkg.Info.TypeOf(node.Type), queryPkg, false) {
-									r.ReportAt(node.Pos(), f.Site(node.Pos())+":query.Registry", "%s: unauthorized zero-value query.Registry declaration outside Registry", f.Rel)
+									r.ReportAt(node.Pos(), invariants.ID{Call: "registry_construction", Finding: "unauthorized_construction", Key: f.Site(node.Pos()) + ":query.Registry"}, "%s: unauthorized zero-value query.Registry declaration outside Registry", f.Rel)
 								}
 							}
 							return true

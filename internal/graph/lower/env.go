@@ -150,8 +150,17 @@ func (m *ways) hold(h holder, v *graph.Value, depth int) {
 	}
 }
 
-func (m *memory) held(e *env, v *graph.Value) bool {
-	return slices.ContainsFunc(m.holders[v], func(h holder) bool { return !h.slot.over() && e.kept(h.slot) == h.root })
+func (h holder) live(e *env) bool {
+	return h.slot != nil && !h.slot.over() && e.kept(h.slot) == h.root
+}
+
+func (m *memory) directHolder(e *env, v *graph.Value) holder {
+	for _, h := range m.holders[v] {
+		if h.live(e) {
+			return h
+		}
+	}
+	return holder{}
 }
 
 // over says that nothing reads a slot any more.
@@ -215,7 +224,7 @@ type about struct {
 	element  syntax.Node   // the declared element type of a list or array
 	ordered  bool          // every two values of its type have an order
 	runs     *closure
-	class    syntax.Node
+	owner    *resolve.Identity  // a resolved namespace or class held as a value
 	above    *graph.Value       // the object that this names as one of a class above its own
 	declared *resolve.Identity  // the type outside the project that a function states for it
 	instance *resolve.Identity  // the type it has in this activation

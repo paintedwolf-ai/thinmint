@@ -54,7 +54,7 @@ func (f *file) reaching(ds []*decl, use, home syntax.Node, later bool) sight {
 			straight, sure = append(straight, d), true
 			continue
 		}
-		straight, sure = []*decl{d}, true
+		straight, sure = append(straight[:0], d), true
 	}
 	out := sight{ds: append(straight, other...), maybe: !sure}
 	if all(out.ds, func(d *decl) bool { return d.kind == removal }) {

@@ -12,12 +12,13 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 func TestScanStorageAcrossRevisions(t *testing.T) {
-	t.Chdir(t.TempDir())
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	dir := t.TempDir()
+	t.Chdir(dir)
+	testgit.IsolateProcess(t)
 	write := func(path, text string) {
 		t.Helper()
 		if err := os.WriteFile(path, []byte(text), 0600); err != nil {
@@ -30,11 +31,9 @@ func TestScanStorageAcrossRevisions(t *testing.T) {
 	for _, args := range [][]string{
 		{"init", "-q"},
 		{"add", "go.mod"},
-		{"-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "commit", "-qm", "base"},
+		{"commit", "-qm", "base"},
 	} {
-		if _, err := git(args[0], args[1:]...); err != nil {
-			t.Fatal(err)
-		}
+		testgit.Run(t, dir, args...)
 	}
 	check := func(o Options, bytes, current int) {
 		t.Helper()
@@ -77,16 +76,14 @@ func TestScanStorageAcrossRevisions(t *testing.T) {
 	// A working-only support file outside the request still counts.
 	const settings = "[pytest]\n"
 	write("pytest.ini", settings)
-	if _, err := git("add", "pytest.ini"); err != nil {
-		t.Fatal(err)
-	}
+	testgit.Run(t, dir, "add", "pytest.ini")
 	check(Options{Base: "HEAD", Paths: []string{"go.mod"}, Workers: 1}, len(edited)+len(original)+len(settings), 2)
 }
 
 func TestSelectionChargesOneProbeForMissingSource(t *testing.T) {
-	t.Chdir(t.TempDir())
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	dir := t.TempDir()
+	t.Chdir(dir)
+	testgit.IsolateProcess(t)
 	if err := os.Mkdir("vendor", 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -110,15 +107,9 @@ func TestSelectionChargesOneProbeForMissingSource(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := git("init", "-q"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := git("add", missing, excluded, "suite/test_peer.py", production); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "commit", "-qm", "base"); err != nil {
-		t.Fatal(err)
-	}
+	testgit.Run(t, dir, "init", "-q")
+	testgit.Run(t, dir, "add", missing, excluded, "suite/test_peer.py", production)
+	testgit.Run(t, dir, "commit", "-qm", "base")
 	if err := os.WriteFile("suite/test_peer.py", []byte(peer+"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -162,9 +153,9 @@ func TestSelectionChargesOneProbeForMissingSource(t *testing.T) {
 }
 
 func TestFileGraphRefusalAcrossRevisions(t *testing.T) {
-	t.Chdir(t.TempDir())
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	dir := t.TempDir()
+	t.Chdir(dir)
+	testgit.IsolateProcess(t)
 	write := func(n int) {
 		var b strings.Builder
 		for i := range n {
@@ -177,15 +168,10 @@ func TestFileGraphRefusalAcrossRevisions(t *testing.T) {
 		}
 	}
 	commit := func() {
-		for _, args := range [][]string{{"add", "."}, {"-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "commit", "-qm", "base"}} {
-			if _, err := git(args[0], args[1:]...); err != nil {
-				t.Fatal(err)
-			}
-		}
+		testgit.Run(t, dir, "add", ".")
+		testgit.Run(t, dir, "commit", "-qm", "base")
 	}
-	if _, err := git("init", "-q"); err != nil {
-		t.Fatal(err)
-	}
+	testgit.Run(t, dir, "init", "-q")
 	p := &query.Plan{}
 	check := func(o Options, base bool) {
 		t.Helper()
@@ -233,15 +219,11 @@ func TestFileGraphRefusalAcrossRevisions(t *testing.T) {
 	check(Options{Base: "HEAD"}, true)
 	check(Options{Base: "HEAD", Direct: true}, true)
 
-	if _, err := git("rm", "-fq", "test_a.py"); err != nil {
-		t.Fatal(err)
-	}
+	testgit.Run(t, dir, "rm", "-fq", "test_a.py")
 	if err := os.WriteFile("test_new.py", []byte("def test_added(): assert True\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := git("add", "test_new.py"); err != nil {
-		t.Fatal(err)
-	}
+	testgit.Run(t, dir, "add", "test_new.py")
 	check(Options{Base: "HEAD", Paths: []string{"test_new.py"}}, true)
 }
 

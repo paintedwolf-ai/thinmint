@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"os"
-	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 // Each pair changes the premise of one rule. Other rules are free to match
@@ -133,7 +133,8 @@ func exerciseRulePairs(t *testing.T, p *query.Plan, pairs []rulePair) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chdir(t.TempDir()); err != nil {
+	dir := t.TempDir()
+	if err := os.Chdir(dir); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -142,23 +143,10 @@ func exerciseRulePairs(t *testing.T, p *query.Plan, pairs []rulePair) {
 		}
 	})
 	// Hooks may export GIT_DIR and GIT_INDEX_FILE pointing outside this fixture.
-	for _, entry := range os.Environ() {
-		key, _, _ := strings.Cut(entry, "=")
-		if strings.HasPrefix(key, "GIT_") {
-			t.Setenv(key, "")
-			if err := os.Unsetenv(key); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	testgit.IsolateProcess(t)
 	git := func(args ...string) {
 		t.Helper()
-		cmd := exec.Command("git", args...)
-		if b, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %s: %v: %s", args[0], err, b)
-		}
+		testgit.Run(t, dir, args...)
 	}
 	write := func(path, src string) {
 		t.Helper()

@@ -51,32 +51,57 @@ func remember[T any](q *asker, in *sync.Map, key any, answer func() T) T {
 // something else. Most uses only read it, so there are few.
 func (t *touching) passes(b Binding) []passed {
 	var got remembered[[]passed]
-	if local(b) {
-		got = remember(t.asker, &t.uses, passesOf(b), func() remembered[[]passed] { return t.passing(b)[b] })
+	home := t.passScope(b)
+	if home.Valid() {
+		got = remember(t.asker, &t.uses, passesOf(b), func() remembered[[]passed] { return t.passing(b, home)[b] })
 	} else {
-		got = remember(t.asker, &t.uses, spelled(b.Name), func() map[Binding]remembered[[]passed] { return t.passing(b) })[b]
+		got = remember(t.asker, &t.uses, spelled(b.Name), func() map[Binding]remembered[[]passed] { return t.passing(b, home) })[b]
 	}
 	t.relied.Add(got.relied...)
 	return got.value
 }
 
-// A local lookup keeps only its own transfers. A spelling lookup can
-// serve any nonlocal binding with that name, even in another file.
-func samePassGroup(b, of Binding) bool {
+// A fresh declaration can identify a binding without enclosing its uses.
+// Locate its lexical owner without changing the identity used for transfers.
+func (t *touching) passScope(b Binding) syntax.Node {
+	n := b.Scope
 	if local(b) {
-		return of == b
+		return n
 	}
-	return !local(of) && of.Name == b.Name
+	if len(t.runs) != 0 || !n.Valid() || n.Kind() != syntax.Binding || !n.Has(syntax.IsDeclares) || n.Tree().HasLoss() {
+		return syntax.Node{}
+	}
+	target := n.One(syntax.PartTargets)
+	if !target.Valid() || target.Kind() != syntax.Name || target.Name() != b.Name {
+		return syntax.Node{}
+	}
+	f := t.fileOf(n)
+	if f == nil || f.tree != n.Tree() {
+		return syntax.Node{}
+	}
+	d := f.said[target]
+	if d == nil || d.from != n || d.binding(f.rules) != b || !local(Binding{Scope: d.home}) || !inScope(n, d.home) {
+		return syntax.Node{}
+	}
+	return d.home
 }
 
 // passing reads every use that can be of a variable. What resolving and
 // following the uses of one variable assumes is kept apart from the others with
 // its name.
-func (t *touching) passing(b Binding) map[Binding]remembered[[]passed] {
+func (t *touching) passing(b Binding, home syntax.Node) map[Binding]remembered[[]passed] {
 	out := map[Binding]remembered[[]passed]{}
 	index := t.words()
-	for _, o := range index.that(b) {
+	refs := index.that(b)
+	declared := home.Valid() && home != b.Scope
+	if declared {
+		refs = index.inTree(b.Name, home.Tree())
+	}
+	for _, o := range refs {
 		n := index.node(o)
+		if declared && !inScope(n, home) {
+			continue
+		}
 		if up := n.Parent(); up.Kind() == syntax.Member && up.One(syntax.PartName) == n {
 			n = up
 		}
@@ -86,7 +111,8 @@ func (t *touching) passing(b Binding) map[Binding]remembered[[]passed] {
 		before := t.relied
 		t.relied = Assumptions{}
 		of := t.bound(n)
-		if of == (Binding{}) || len(t.runs) == 0 && !samePassGroup(b, of) {
+		// Only unscoped lookups share results with other bindings.
+		if of == (Binding{}) || len(t.runs) == 0 && of != b && (home.Valid() || of.Name != b.Name || t.passScope(of).Valid()) {
 			t.relied = before
 			continue
 		}

@@ -354,7 +354,7 @@ func (t *trial) afterHook(h lifecycle.Hook) {
 	t.sharedGlobals(h)
 	if h.Shared && t.self != nil {
 		// A prior test could mutate values stored by class setup.
-		spread{&t.state}.loseInside(t.self, t.priorUse(h.Body), map[*graph.Value]bool{})
+		spread{&t.state}.mutation().loseInside(t.self, t.priorUse(h.Body))
 	}
 }
 
@@ -373,8 +373,13 @@ func (t *trial) sharedGlobals(h lifecycle.Hook) {
 			if by == nil {
 				by = t.priorUse(h.Body)
 			}
-			spread{&t.state}.loseMembers(v, by, map[*graph.Value]bool{})
-			spread{&t.state}.lose(s, by)
+			spread{&t.state}.mutation().loseMembers(v, by)
+			// Mutating a member touches its container too. Keep a proven
+			// namespace binding when no code can replace the binding itself.
+			owner := t.about[v].namespace()
+			if owner == nil || owner.Outcome != resolve.Definite || owner.Binding != s.name || t.canChange(s) {
+				spread{&t.state}.lose(s, by)
+			}
 		}
 	}
 }
@@ -524,7 +529,7 @@ func (t *trial) usedBefore(v *graph.Value, at syntax.Node) *graph.Value {
 	}
 	s := t.temporary()
 	t.set(s, v)
-	spread{&t.state}.loseMembers(v, t.priorUse(at), map[*graph.Value]bool{})
+	spread{&t.state}.mutation().loseMembers(v, t.priorUse(at))
 	return t.now.env.get(s)
 }
 
