@@ -695,7 +695,7 @@ func replayConstraintObservation(a *arena, v *constraintObservation) (admitted, 
 	if v.part.v != nil {
 		subject = v.part.v
 	}
-	ans, ok := replayAlternativeForSubject(a, owner, related, subject)
+	ans, ok := replayAlternativeForTests(a, owner, related, subject)
 	if !ok {
 		return admitted{}, replayGap{reason: "no other result is confirmed to pass every check"}, false
 	}
@@ -774,7 +774,11 @@ func valueTouchesSubject(a *arena, v, subject *graph.Value) query.Truth {
 	return operandTouchesSubject(a, v, subject, true)
 }
 
-func replayAlternativeForSubject(a *arena, owner *graph.Test, related []*graph.Test, subject *graph.Value) (admitted, bool) {
+func replayAlternativeForSubject(a *arena, owner *graph.Test, subject *graph.Value) (admitted, bool) {
+	return replayAlternativeForTests(a, owner, []*graph.Test{owner}, subject)
+}
+
+func replayAlternativeForTests(a *arena, owner *graph.Test, related []*graph.Test, subject *graph.Value) (admitted, bool) {
 	if owner == nil || subject == nil || subject.Unknown || subject.Killed || !owner.ChecksClosed() {
 		return admitted{}, false
 	}
