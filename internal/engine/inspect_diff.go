@@ -543,40 +543,58 @@ func sigToken(sig, prefix string) string {
 }
 
 func uniqueCheckTargetPairs(ls, rs []EntityFacts, alignedRightOfLeft map[string]string) map[[2]int]bool {
-	lCount := make([]int, len(ls))
-	rCount := make([]int, len(rs))
-	var hits [][2]int
+	if len(ls) == 0 || len(rs) == 0 {
+		return nil
+	}
+	leftsByTarget := map[string][]int{}
 	for li, l := range ls {
-		for ri, r := range rs {
-			if checkSharesAlignedTarget(l, r, alignedRightOfLeft) {
-				lCount[li]++
-				rCount[ri]++
-				hits = append(hits, [2]int{li, ri})
+		seen := map[string]bool{}
+		for _, ref := range l.alignTargets {
+			if mapped, ok := alignedRightOfLeft[ref]; ok && !seen[mapped] {
+				seen[mapped] = true
+				leftsByTarget[mapped] = append(leftsByTarget[mapped], li)
 			}
 		}
 	}
-	out := make(map[[2]int]bool, len(hits))
-	for _, h := range hits {
-		if lCount[h[0]] == 1 && rCount[h[1]] == 1 {
-			out[[2]int{ls[h[0]].Index, rs[h[1]].Index}] = true
+	if len(leftsByTarget) == 0 {
+		return nil
+	}
+	lCount := make([]int, len(ls))
+	lCand := make([]int, len(ls))
+	rCount := make([]int, len(rs))
+	seenLeft := make([]int, len(ls))
+	for ri, r := range rs {
+		stamp := ri + 1
+		for _, ref := range r.alignTargets {
+			for _, li := range leftsByTarget[ref] {
+				if seenLeft[li] == stamp {
+					continue
+				}
+				seenLeft[li] = stamp
+				lCount[li]++
+				if lCount[li] == 1 {
+					lCand[li] = ri
+				}
+				rCount[ri]++
+			}
+		}
+	}
+	unique := 0
+	for li, c := range lCount {
+		if c == 1 && rCount[lCand[li]] == 1 {
+			unique++
+		}
+	}
+	if unique == 0 {
+		return nil
+	}
+	out := make(map[[2]int]bool, unique)
+	for li, c := range lCount {
+		if c == 1 && rCount[lCand[li]] == 1 {
+			out[[2]int{ls[li].Index, rs[lCand[li]].Index}] = true
 		}
 	}
 	return out
-}
-
-func checkSharesAlignedTarget(l, r EntityFacts, alignedRightOfLeft map[string]string) bool {
-	lTargets := map[string]bool{}
-	for _, ref := range l.alignTargets {
-		if mapped, ok := alignedRightOfLeft[ref]; ok {
-			lTargets[mapped] = true
-		}
-	}
-	for _, ref := range r.alignTargets {
-		if lTargets[ref] {
-			return true
-		}
-	}
-	return false
 }
 
 func entityRefSet(entities []EntityFacts) map[string]bool {

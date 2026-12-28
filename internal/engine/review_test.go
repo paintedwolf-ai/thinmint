@@ -377,6 +377,22 @@ def test_ambig_right():
 		}
 	})
 
+	t.Run("many shared-subject checks keep one distinct unique match order-independent", func(t *testing.T) {
+		const n = 20
+		var ls, rs []EntityFacts
+		for i := 0; i < n; i++ {
+			ls = append(ls, EntityFacts{Kind: "Check", Index: i, alignTargets: []string{"Operation#0"}})
+			rs = append(rs, EntityFacts{Kind: "Check", Index: i + 1, alignTargets: []string{"Operation#0"}})
+		}
+		ls = append(ls, EntityFacts{Kind: "Check", Index: n, alignTargets: []string{"Operation#1"}})
+		rs = append([]EntityFacts{{Kind: "Check", Index: 0, alignTargets: []string{"Operation#1"}}}, rs...)
+		aligned := map[string]string{"Operation#0": "Operation#0", "Operation#1": "Operation#1"}
+		got := uniqueCheckTargetPairs(ls, rs, aligned)
+		if len(got) != 1 || !got[[2]int{n, 0}] {
+			t.Errorf("got unique pairs %v, want only {%d->0}", got, n)
+		}
+	})
+
 	t.Run("different targets sharing named expected variable or constant do not align", func(t *testing.T) {
 		for _, tc := range []struct{ ent, fact string }{{"", ""}, {"Check", "check_kind"}} {
 			diff, err := InspectFactsDiff(opts, "test_align.py::test_same_const_left", "test_align.py::test_same_const_right", tc.ent, tc.fact)
