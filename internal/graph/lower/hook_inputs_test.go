@@ -108,28 +108,36 @@ func TestDelegatedFixtureMutations(t *testing.T) {
 		src := `import pytest
 @pytest.fixture
 def box():
-    saved = [True]
-    yield saved
-    assert saved[0]
+    global ready
+    yield [True]
+    assert ready
 def work(box):
+    global ready
     box[0] = False
     yield box
-    box[0] = False
+    ready = False
 @pytest.fixture(autouse=True)
 def prepare(box):
     ` + tc.body + `
 def test_box(box):
-    assert box[0]
-    box[0] = True
+    global ready
+    ready = True
+    if box[0]: assert box
 `
 		g := branchTest(t, "py", "test_state.py", src)
-		if len(g.Checks) != 2 || g.Checks[0].Line != 15 || g.Checks[1].Line != 6 {
+		if len(g.Checks) != 2 || g.Checks[0].Line != 18 || g.Checks[1].Line != 6 {
 			t.Fatalf("%s: expected test and outer cleanup, got %v", tc.body, g.Checks)
 		}
-		for _, c := range g.Checks {
-			if v := c.Operands[0]; v.Unknown != tc.open || !tc.open && v.Raw != "True" {
-				t.Errorf("%s: state at line %d = %+v", tc.body, c.Line, v)
-			}
+		checked, skipped := false, false
+		for _, path := range g.Paths {
+			checked = checked || slices.Contains(path.Checks, g.Checks[0])
+			skipped = skipped || !slices.Contains(path.Checks, g.Checks[0])
+		}
+		if !checked || skipped != tc.open {
+			t.Errorf("%s: checked=%v, skipped=%v", tc.body, checked, skipped)
+		}
+		if v := g.Checks[1].Operands[0]; v.Unknown != tc.open || !tc.open && v.Raw != "true" {
+			t.Errorf("%s: state at cleanup = %+v", tc.body, v)
 		}
 	}
 }
