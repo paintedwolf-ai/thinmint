@@ -150,6 +150,28 @@ func rowTargets(rows []Row) []syntax.Node {
 	return out
 }
 
+// RowArities reports the formal widths of the callbacks whose parameters
+// receive cells. A loop binding has no callback signature to compare.
+func (t *Test) RowArities() []int {
+	var owners []syntax.Node
+	var widths []int
+	for _, target := range rowTargets(t.Rows) {
+		if !target.Valid() || target.Kind() != syntax.Parameter {
+			return nil
+		}
+		owner := target.Parent()
+		if !slices.Contains(owners, owner) {
+			owners = append(owners, owner)
+			width := len(callableOf(owner).parameters())
+			if width == 0 {
+				return nil
+			}
+			widths = append(widths, width)
+		}
+	}
+	return widths
+}
+
 // An iteration is read when the first registration in its body is reached.
 // Only a complete typed sequence proves zero trips. Runner-supplied tables
 // have their own empty-input semantics.

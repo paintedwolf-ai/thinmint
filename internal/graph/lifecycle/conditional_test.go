@@ -102,3 +102,28 @@ func declarationCheck(t *testing.T) func(string, string, bool) {
 		}
 	}
 }
+
+func TestBuildFlagsIgnoreSourceConstants(t *testing.T) {
+	check := declarationCheck(t)
+	for _, value := range []string{"true", "false"} {
+		prefix := "const SWITCH: bool = " + value + "; "
+		check(prefix+"#[cfg(SWITCH)] #[test]", "example when", false)
+		check(prefix+"#[cfg(all(test, not(SWITCH)))] #[test]", "example when", false)
+		check(prefix+"#[cfg(any(test, SWITCH))] #[test]", "example runs", false)
+		check(prefix+"#[cfg(all(not(test), SWITCH))] #[test]", "example never", false)
+		check(prefix+"#[cfg_attr(SWITCH, test)]", "", true)
+		for _, c := range []struct{ tag, want string }{
+			{"integration", "when"},
+			{"!integration && !ignore", "when"},
+			{"ignore || integration", "when"},
+			{"!ignore || integration", "runs"},
+			{"ignore && integration", "never"},
+		} {
+			src := "//go:build " + c.tag + "\n\npackage shop\nimport \"testing\"\nconst integration = " + value + "\nfunc TestPrice(t *testing.T) {}"
+			tests := read(t, map[string]string{"go.mod": "module example.com/shop\n", "shop_test.go": src})
+			if got := under(tests); got != "TestPrice "+c.want {
+				t.Errorf("build %s with integration=%s: %s, want %s", c.tag, value, got, c.want)
+			}
+		}
+	}
+}
