@@ -216,7 +216,7 @@ func sameBindings(a, b *graph.Test) bool {
 
 // A positional row can grow without changing the formal inputs of the
 // callback. Named rows can instead change which parameters they supply.
-func changedBindings(a, b *graph.Test, arityChanged bool) bool {
+func changedBindings(a, b *graph.Test, sameFormals bool) bool {
 	if a.RowKind != b.RowKind {
 		return true
 	}
@@ -224,8 +224,10 @@ func changedBindings(a, b *graph.Test, arityChanged bool) bool {
 		return false
 	}
 	named := func(p graph.Parameter) bool { return p.Name != "" }
-	return arityChanged || a.DeclarationHash != b.DeclarationHash &&
-		(slices.ContainsFunc(a.Parameters, named) || slices.ContainsFunc(b.Parameters, named))
+	if slices.ContainsFunc(a.Parameters, named) || slices.ContainsFunc(b.Parameters, named) {
+		return a.DeclarationHash != b.DeclarationHash
+	}
+	return !sameFormals
 }
 
 // pair resolves shared uncertainty once per file. Identical bytes permit
@@ -260,10 +262,10 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 		family string
 	}
 	type enrollment struct {
-		prior        *lifecycle.Test
-		arityChanged bool
-		enrolled     bool
-		reason       string
+		prior       *lifecycle.Test
+		sameFormals bool
+		enrolled    bool
+		reason      string
 	}
 	settled := map[registration]enrollment{}
 	// A helper extraction changes the site, but leaves the family in play.
@@ -278,10 +280,12 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 				if reg.RowsUnknown {
 					residual[family] = nil
 				} else if len(reg.Rows) > 0 {
-					if f.before && entry.prior == nil {
+					if f.before {
+						entry.sameFormals = entry.prior == nil
 						entry.prior = reg
-					} else if entry.prior != nil && !slices.Equal(entry.prior.RowArities(), reg.RowArities()) {
-						entry.arityChanged = true
+					} else if entry.sameFormals {
+						widths := entry.prior.RowArities()
+						entry.sameFormals = len(widths) != 0 && slices.Equal(widths, reg.RowArities())
 					}
 					settled[at] = entry
 				}
@@ -368,7 +372,7 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 		// Switching between a single test and rows changes the registration
 		// even when an enclosing suite supplies the rows and the child is unchanged.
 		prev, known := residual[family]
-		open := known && (prev == nil || changedBindings(prev, t, entry.arityChanged))
+		open := known && (prev == nil || changedBindings(prev, t, entry.sameFormals))
 		_, possible := seen[p.sites.after.candidate(t, true)]
 		if k.open || possible || declared.other(k.name, k.path) || k.fixed && p.unmatched[t] == "" || open || sources.families.other(familyOrigin{domain, family}, from) {
 			p.unmatched[t] = "ambiguous"

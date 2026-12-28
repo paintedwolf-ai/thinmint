@@ -350,3 +350,31 @@ func TestExtractedRowOrigin(t *testing.T) {
 		})
 	}
 }
+
+func TestLoopRowOrigin(t *testing.T) {
+	for path, body := range map[string]struct{ outer, inner, check, end string }{
+		"shop_test.go": {
+			"package shop\nimport (\"testing\"; \"github.com/stretchr/testify/assert\")\nfunc TestShop(t *testing.T){for _,a:=range []int{1}{_=a;",
+			"for _,b:=range []int{5}{_=b;",
+			"t.Run(\"rate\",func(t *testing.T){assert.True(t,true)})", "}}",
+		},
+		"shop.test.js": {
+			"import {test,expect} from 'vitest'; for(const a of [1]){",
+			"for(const b of [5]){",
+			"test('rate',()=>{expect(true).toBe(true)})", "}",
+		},
+	} {
+		one := body.outer + body.check + body.end
+		two := body.outer + body.inner + body.check + "}" + body.end
+		for _, tc := range []struct{ name, before, after, change string }{
+			{"nest", one, two, "ambiguous"}, {"unnest", two, one, "ambiguous"},
+			{"value", one, strings.Replace(one, "1", "2", 1), "added"},
+		} {
+			t.Run(path+"/"+tc.name, func(t *testing.T) {
+				repo := newIdentityRepo(t, map[string]string{path: tc.before})
+				repo.replace(map[string]string{path: tc.after})
+				repo.checkOrigin(path, tc.change)
+			})
+		}
+	}
+}

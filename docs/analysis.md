@@ -175,7 +175,10 @@ applies when a surrounding suite supplies the rows or a subtest moves into
 or out of a helper under the same parent. Changing a declaration together
 with its column names or changing both callback arity and row width can
 likewise obscure the origin. Supplying an extra cell to an unchanged
-positional signature can count as a new input on a test or its suite. An unchanged declaration can receive new inputs from another
+positional signature can count as a new input on a test or its suite.
+An iteration variable has no callback signature. Adding or dropping a loop
+can therefore leave the origin of a case with a different input width open.
+An unchanged declaration can receive new inputs from another
 file. Those inputs can still count as new, as can extra rows when the
 earlier cases have already been paired.
 
