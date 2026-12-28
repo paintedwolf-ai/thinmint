@@ -286,18 +286,26 @@ func TestResultThatIsAnArgument(t *testing.T) {
 				t.Errorf("%s: complete %v, want %v", name, o.Complete, c.complete)
 			}
 			if c.complete {
-				gotInputs := slices.Clone(o.Inputs)
+				var gotInputs []int
+				for _, inp := range o.Inputs {
+					idx := slices.Index(call.Arguments, inp)
+					if idx < 0 {
+						t.Errorf("%s: input %v not found in call.Arguments", name, inp)
+						continue
+					}
+					gotInputs = append(gotInputs, idx)
+				}
 				slices.Sort(gotInputs)
 				if !slices.Equal(gotInputs, c.inputs) {
-					t.Errorf("%s: inputs %v, want %v", name, gotInputs, c.inputs)
+					t.Errorf("%s: input arg indices %v, want %v", name, gotInputs, c.inputs)
 				}
 			}
 			if c.identity >= 0 {
-				if o.Identity == nil || *o.Identity != c.identity {
-					t.Errorf("%s: identity %v, want %d", name, o.Identity, c.identity)
+				if o.Identity == nil || o.Identity != call.Arguments[c.identity] {
+					t.Errorf("%s: identity %v, want arg[%d] (%v)", name, o.Identity, c.identity, call.Arguments[c.identity])
 				}
 			} else if o.Identity != nil {
-				t.Errorf("%s: identity %d, want nil", name, *o.Identity)
+				t.Errorf("%s: identity %v, want nil", name, o.Identity)
 			}
 		}
 	}

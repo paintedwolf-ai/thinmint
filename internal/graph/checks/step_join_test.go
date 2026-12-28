@@ -69,14 +69,14 @@ names:
 			if len(checkSteps) != 3 {
 				t.Fatalf("got %d check steps, want 3: %+v", len(checkSteps), expr.Steps)
 			}
-			if checkSteps[0].Join != "" {
-				t.Errorf("first check join = %q, want empty", checkSteps[0].Join)
+			if checkSteps[0].Joined != "" {
+				t.Errorf("first check join = %q, want empty", checkSteps[0].Joined)
 			}
-			if checkSteps[1].Join != tc.wantJoin {
-				t.Errorf("joined check join = %q, want %q", checkSteps[1].Join, tc.wantJoin)
+			if checkSteps[1].Joined != tc.wantJoin {
+				t.Errorf("joined check join = %q, want %q", checkSteps[1].Joined, tc.wantJoin)
 			}
-			if checkSteps[2].Join != "" {
-				t.Errorf("following check join = %q, want empty (independent)", checkSteps[2].Join)
+			if checkSteps[2].Joined != "" {
+				t.Errorf("following check join = %q, want empty (independent)", checkSteps[2].Joined)
 			}
 		})
 	}
