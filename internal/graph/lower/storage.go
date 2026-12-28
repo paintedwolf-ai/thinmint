@@ -16,7 +16,13 @@ const (
 	unknownStorage
 	collectionStorage
 	recordStorage
+	sequenceStorage // a list or a pointer to an array
+	arrayStorage    // an array copied like a record
 )
+
+func (s storageKind) indexed() bool { return s == sequenceStorage || s == arrayStorage }
+
+func (s storageKind) recordLike() bool { return s == recordStorage || s == arrayStorage }
 
 // A call needs following when storage might be shared. Updating
 // another holder with certainty requires knowing that it is.
@@ -25,12 +31,13 @@ func (w *knowledge) referenceCollection(v *graph.Value) verdict {
 		return no
 	}
 	kind := language.Collection
-	switch w.about[v].storage {
-	case noStorage:
+	s := w.about[v].storage
+	switch {
+	case s == noStorage:
 		return no
-	case unknownStorage:
+	case s == unknownStorage:
 		return perhaps
-	case recordStorage:
+	case s.recordLike():
 		kind = language.Record
 	}
 	if slices.Contains(w.rules.ValueCopies, kind) {
@@ -51,14 +58,14 @@ func (w *state) layout(n syntax.Node, a *about) {
 		return
 	}
 	t, pointer := resolve.CollectionShape(n, w.Identity)
-	record := recordStorage
+	record, array := recordStorage, arrayStorage
 	if pointer {
-		record = collectionStorage
+		record, array = collectionStorage, sequenceStorage
 	}
 	if t.Valid() {
 		switch t.Attr(syntax.AttrForm) {
 		case "array":
-			a.storage, a.indexed = record, true
+			a.storage = array
 			if n, written := resolve.ArrayBound(t, w.Constant); written {
 				a.sized = &extents{max(0, n), n}
 			}
@@ -66,8 +73,10 @@ func (w *state) layout(n syntax.Node, a *about) {
 		case "record":
 			a.storage = record
 			return
-		case "list", "map":
-			a.indexed = t.Attr(syntax.AttrForm) == "list"
+		case "list":
+			a.storage = sequenceStorage
+			return
+		case "map":
 			return
 		case "named":
 			id := w.Identity(t)

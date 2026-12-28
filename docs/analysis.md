@@ -147,11 +147,11 @@ In unchanged files the registration site must also match.
 A table can lose rows even when its declaration stays put. Across files,
 thinmint keeps the scoped test name as a possible origin for those rows.
 This can leave a genuine copy ambiguous. Within a paired file, rows match
-by complete scalar inputs, including the numeric category. Row positions
-and formatted calls do not prove a match. A single local collection literal can
-also match when its entire entry (including a map key), enclosing type
-and registration match uniquely on both sides. Computed values, imported collections and incomplete tables
-can leave a comparison open. In unchanged source, a complete local table with
+by complete scalar inputs, including the numeric category. A position or formatted call
+alone cannot prove a match. A single local collection literal can
+also match when its [row identity](#finding-identity) and registration
+match uniquely on both sides. Computed values, imported collections and
+incomplete tables can leave a comparison open. In unchanged source, a complete local table with
 unpaired rows can drop out of changed selection if its entire sequence of
 facts is identical. This does not identify any row or transfer a base result.
 Rows at a shared line produce one warning
