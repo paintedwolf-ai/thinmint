@@ -22,3 +22,27 @@ func TestSharedConfigurationBases(t *testing.T) {
 		t.Errorf("doubling shared configurations raised allocations from %.0f to %.0f", small, large)
 	}
 }
+
+func TestPackageSearchIndexes(t *testing.T) {
+	files := map[string]string{
+		"src/fees.js": "export function fee() { return 1 }",
+		"use.js":      "import {fee} from './src/fees'\nfee() // #1\n",
+	}
+	trees, support := parsed(t, files)
+	unread := []string{"other/fees.py"}
+	p := New(trees, support, nil, unread)
+	if p.paths.byBase != nil || p.paths.byFolder != nil {
+		t.Error("relative imports retained package search indexes")
+	}
+	expect(t, p, "use.js", []want{{"#1", "fee", "fees.js:1 function"}})
+
+	files["use.py"] = "from fees import fee\nfee() #1\n"
+	files["src/fees.py"] = "def fee(): return 2\n"
+	trees, support = parsed(t, files)
+	p = New(trees, support, nil, nil)
+	expect(t, p, "use.py", []want{{"#1", "fee", "fees.py:1 function assumed"}})
+
+	p = New(trees, support, nil, unread)
+	expect(t, p, "use.py", []want{{"#1", "fee", "unknown"}})
+	expect(t, p, "use.js", []want{{"#1", "fee", "fees.js:1 function"}})
+}

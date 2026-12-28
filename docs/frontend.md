@@ -153,9 +153,9 @@ listed in the order they are evaluated unless the text says otherwise.
 |---|---|---|
 | **Declarations** | | |
 | `module` | items* | `name`, where the source states one |
-| `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, loaded, wildcard; `space`: type; `reexport` |
+| `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, loaded, wildcard; `space`: type; `external`, `reexport` |
 | `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro; `own_self` |
-| `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, alias, namespace, extension; `modifiers`, `external` |
+| `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, alias, namespace, extension; `space`: value, members, type, open; `scope`: self; `modifiers`, `external` |
 | `field` | annotations*, type?, value?, getter?, setter? | `name`, `modifiers` |
 | `parameter` | annotations*, target, type?, default? | `member`, `variadic`: list, map; `by`: value, reference, mutable_reference, position, name |
 | `annotation` | value (`name` or `call`) | `target`: declaration, enclosing |
@@ -190,7 +190,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `spawn` | body | |
 | **Shared** | | |
 | `pattern` | parts*, type?, value? | `form`: any, bind, value, list, record, type, alternatives; `op`: eq, same; `name` |
-| `type` | name?, arguments* | `nullable`, `form`: named, list, array, map, tuple, record, function, pointer, channel, union, intersection |
+| `type` | name?, arguments* | `space`: value; `nullable`, `form`: named, list, array, map, tuple, record, function, pointer, channel, union, intersection |
 | **Not modeled** | | |
 | `opaque` | inside* | `reason`, `complete`, `jumps` |
 | `loss` | inside* | `form`: error, missing; never `complete` |
@@ -214,8 +214,9 @@ Operators have one spelling in the tree. Strict comparisons use `same` and
 `bit_and`, `bit_or`, `bit_xor`, `bit_not`, `void`, `type_tag`, `bit_clear`, `shl`, `shr`, `ushr`,
 `address`, `dereference`, `send`, `receive`, `propagate`. What `eq` compares is a language rule.
 
-Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override`,
-`private`, `public`, `const`.
+The modifiers are `async`, `generator`, `static`, `abstract`, `private`, `public`
+and `const`. In TypeScript, `override` can mark a constructor parameter as a
+property. It contributes no separate modifier to a member.
 
 ### What the constructs mean
 
@@ -257,6 +258,7 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override
   methods, as in Go's `type ID int`.
 - **An `import`** with `names` lists what it binds. An `entry` with only a value
   keeps the exported name. `import a.b.C` is `whole` with the full path.
+  With `external`, an import at the crate root supplies a name to nested modules through the extern prelude.
   With `space: type` on the whole import or one entry,
   the affected names are available only as types, including through further
   imports. They cannot establish a framework call. With `reexport` the file also
@@ -673,7 +675,7 @@ states a value for every rule. The resolver and the lowering read them through
 | `scope.defaults` | around, inside | Where are the default and the type of a parameter read? `around`: where the function is declared, so a default does not see the other parameters. |
 | `scope.table` | function names under file, around and runs | Through which functions can a file get names that no source states? `file` lists those that give its names as a table, as Python's `globals()` does, `around` those that give the names of the module or class around the call, as `locals()` does, and `runs` those that run a text there, as `exec(text)` does. A call that is given another table concerns that one. A file or class that does more than read such a table may have any name, so one that it does not declare is unknown. One that it does declare is taken to keep its meaning. |
 | `scope.files` | file, package | Which other files share top-level names? |
-| `scope.spaces` | set of method, type, macro | Which kinds of name are separate from values? With `method`, a call on a receiver looks for a method, as in Rust. |
+| `scope.spaces` | set of method, type, macro | Which kinds of name are separate from values? With `method`, a call on a receiver looks for a method, as in Rust. With `type`, a class declaration marked `space: value` also binds its name in expressions, as TypeScript classes and enums do. A const enum may be erased, so its name cannot prove a runtime object. With `scope: self` the name of a class expression is local to that class. With `space: members`, the name may bind a value. This requires a function body, a declared class value or an initialized binding in the namespace or a nested namespace. Conversion records `type` for a namespace containing only type declarations and `open` when runtime availability is uncertain. A type-only namespace leaves a separate value binding visible. A qualified type can still resolve. Keyword construction looks for the runtime value. A `type` with `space: value` looks up its name as a runtime expression, as in TypeScript class `extends`. Its arguments, `implements` and interface bases remain type uses. Relative named imports and re-exports preserve which space the use requests. The resolver does not combine members of separate declarations. |
 | `import.path` | relative, package, directory, module | How does an import path name a file? See [paths](#paths). |
 | `import.binds` | last, first, none | What local name does a whole import create? |
 | `import.conflict` | error, last | What happens when two wildcards supply one name? |
@@ -1216,7 +1218,7 @@ such a step says that one element fails, and one after it belongs to the check. 
 `whole: true` on a `pattern` row says that the pattern must match all of the text, and
 `syntax` whether it is a `regex` or a `wildcard`. `accepts_type` on a `type` row is
 `exact`, `subtype` or `supertype`. Without it the check is unknown wherever the
-difference matters. With `boxes: true`, a primitive has the type of its wrapper.
+difference matters.
 `zero: true` on `empty` and `nonempty` counts null, false, zero and a text that
 `value.falsy` lists as empty too.
 
@@ -1685,6 +1687,7 @@ inputs or supply its rows. One engine builds the scopes and assembles each test.
 |---|---|
 | `registers` | `test`, `suite`, `section`, `hook`, `provider`, `rows`, `factory`, `skip`, `none` |
 | `by` | `annotation`, `call`, `convention`, `base` |
+| `fixed_method` | A test or cleanup registered by call on a `provided` receiver, with a body argument. The method binds at selection and writes to the receiver cannot change it. Go’s testing handles have this guarantee. A replaceable function field does not. |
 | `title`, `body` | an operand source |
 | `runs` | `all`: each child runs once inside its parent. `one`: the parent runs again for each leaf. |
 
@@ -1730,6 +1733,11 @@ be passed by position or by label. An argument of a registering call that no row
 changes nothing. That rests on the assumption that nothing chooses tests by it, which
 the test records. `within` names the class around the test.
 `yields` names the chain that continues from what the registering call returns.
+A saved wrapper such as `const run = test.each(rows)` keeps the rows and
+conditions on its chain. The later `run(title, body)` registers the test.
+If the binding can change, the registration remains open. Passing the
+wrapper to another call leaves its direct use intact, but the recipient
+can change members such as `run.only`. Member calls then remain open.
 
 `marks` on an annotation row says that a member of its name without a row is a mark
 that only the project gives a meaning, as with pytest's `mark`. By itself it changes
@@ -1897,9 +1905,21 @@ The selected framework row must explain a call that receives the table.
 It can read rows, parameter names or a list or tuple of display labels
 through `labels`, as with pytest's `ids`. A callback's effects stay unknown.
 Display labels do not establish row identity. Registration calls still
-assume the project does not select tests by label. Sharing a table with
-an indirect pytest parametrization can make its rows unknown for direct
-uses too, because a fixture supplies the test values.
+assume the project does not select tests by label.
+
+For pytest, an absent or explicitly false `indirect` allows direct cells.
+With `indirect=True` or a sequence of fixture names, a fixture can transform
+the supplied value. Thinmint leaves the table unresolved as a whole,
+including direct columns in a mixed table and even an empty name list.
+Known column names still reserve those inputs before fixture setup. A fixture
+requesting such a column gets an unknown value. A direct column also
+replaces a same-named fixture requested through `autouse` or `usefixtures`.
+Unrelated fixtures can still run. Unknown column names can replace even
+automatic or explicitly requested fixtures, so their checks and exits stay
+uncertain. For inputs matched by name, generated columns with explicit
+`names` also leave provider checks and exits open. Generators that simply
+label their own arguments do not imply a provider request.
+Direct uses of the same shared table can also become unresolved.
 
 The limit is 256 rows per declaration, including combinations of sources.
 If a table exceeds the limit or a source cannot be read, thinmint counts
@@ -1917,6 +1937,7 @@ has the runner's type. On a `registers: rows` call, `row_arguments_only: true`
 means the wrapper forwards only the row arguments to the callback. Vitest
 `test.each` does this. An extra required parameter remains unresolved.
 Vitest `test.for` passes the whole row and then the test context.
+An unread loop or suite table does not occupy the child test's arguments.
 An unread whole row still occupies the first position. When the number
 of row arguments is unknown, a parameter type alone cannot establish
 where a runner input goes.

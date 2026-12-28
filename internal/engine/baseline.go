@@ -15,6 +15,7 @@ type revisionFile struct {
 	tests    []*graph.Test
 	groups   map[*graph.Test]*Group
 	report   *Report // of this revision
+	calls    map[string]*callSyntax
 }
 
 func fileAt(r *Report, s *snapshot, tests []*graph.Test, groups map[*graph.Test]*Group) *revisionFile {
@@ -100,7 +101,7 @@ func uncertainInputs(f Finding, other *Group) bool {
 }
 
 // before decides whether a finding missing from the base identities is new.
-func (c *comparison) before(t *graph.Test, g *Group, f Finding) baseState {
+func (c *comparison) before(t *graph.Test, g *Group, f Finding, hidden map[any]bool) baseState {
 	if f.Rule.Scope == "change" || g.AmbiguousBase {
 		return absent
 	}
@@ -112,6 +113,9 @@ func (c *comparison) before(t *graph.Test, g *Group, f Finding) baseState {
 		return undecided
 	}
 	state := c.was.absence(c.plan, f.Rule, prev, sameClaim(f, g.ID, prev.Path))
+	if state == absent && hidden[f.subject] {
+		return undecided
+	}
 	if state == absent && uncertainInputs(f, c.was.groups[prev]) {
 		return undecided
 	}
@@ -158,7 +162,7 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 	}
 	unmatched := map[string]bool{}
 	for t, g := range was.groups {
-		assignFindingOrdinals(t, g.Findings)
+		assignFindingOrdinals(t.DeclarationHash, g.Findings)
 		for _, f := range g.Findings {
 			unmatched[f.occurrence] = true
 
@@ -167,14 +171,18 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 
 	for _, item := range selected {
 		numbered := slices.Clone(item.group.Findings)
-		assignFindingOrdinals(item.test, numbered)
+		assignFindingOrdinals(item.test.DeclarationHash, numbered)
+		var hidden map[any]bool
 		for _, f := range numbered {
 			if unmatched[f.occurrence] {
 				delete(unmatched, f.occurrence)
 				r.baseFindingIDs[f.ID] = true
 				continue
 			}
-			switch state := c.before(item.test, item.group, f); state {
+			if hidden == nil && f.subject != nil && item.prev != nil {
+				hidden = c.hiddenSubjects(item.prev, item.test, numbered)
+			}
+			switch state := c.before(item.test, item.group, f, hidden); state {
 			case undecided, capped:
 				r.unprovenNew[f.ID] = true
 				if _, ack := o.Acknowledgements[f.ID]; state == capped && !ack && item.group.gates(&f.Rule) && len(f.Assumed) == 0 {

@@ -132,16 +132,18 @@ func (e *engine) launched(s *scope) bool {
 
 // launchesIn finds the classes that calls in trees run as suites, filtering
 // member names by each scanned tree's own surface.
-func (e *reader) launchesIn(trees []*syntax.Tree) map[syntax.Node][]resolve.Assumption {
+func (s *Scan) launchesIn(trees []*syntax.Tree) map[syntax.Node][]resolve.Assumption {
 	bySurface := map[string][]string{}
 	out := map[syntax.Node][]resolve.Assumption{}
 	for _, t := range trees {
 		surf := t.Surface().Name
 		starters, ok := bySurface[surf]
 		if !ok {
-			starters = e.starters(surf)
+			starters = s.starters(surf)
 			bySurface[surf] = starters
 		}
+		// Only launch evidence needs to outlive the tree's local lookups.
+		e := s.newReader(s.forFile(t))
 		e.findLaunches(t.Root(), starters, out)
 	}
 	return out
@@ -158,9 +160,9 @@ func keepFewest(in map[syntax.Node][]resolve.Assumption, class syntax.Node, assu
 }
 
 // starters lists what the calls that run a suite are named in the tables.
-func (e *reader) starters(surface string) []string {
+func (s *Scan) starters(surface string) []string {
 	var out []string
-	for _, t := range e.Tables() {
+	for _, t := range s.set.Tables() {
 		if !slices.Contains(t.Surfaces, surface) {
 			continue
 		}

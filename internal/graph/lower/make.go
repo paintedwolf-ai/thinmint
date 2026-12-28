@@ -7,11 +7,12 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
-// maker makes the values of one test.
+// maker makes the values of a test and its subtests.
 type maker struct {
 	test       *graph.Test
 	rejections []*graph.Unknown
 	about      map[*graph.Value]about
+	damaged    map[*graph.Value]syntax.Node
 	cost       graph.Cost
 	calls      int // how many functions the code is in
 	budget     int // the work after which nothing more is read
@@ -80,6 +81,17 @@ func (m *maker) derived(n syntax.Node, kind string, from ...*graph.Value) *graph
 		Raw:  textOf(n),
 		Args: args,
 		Deps: slices.Clone(args),
+	}
+	// A leaf can still carry type arguments, a constructor or a receiver.
+	// In those cases its name alone does not describe what was written.
+	if len(from) == 0 {
+		switch kind {
+		case collectionKind:
+			v.BareForm = n.Kind() == syntax.Collection && len(n.Parts()) == 0
+		case "call":
+			v.BareForm = n.Kind() == syntax.Call && n.Attr(syntax.AttrForm) == "plain" &&
+				!n.Has(syntax.IsOptional) && n.One(syntax.PartCallee).Kind() == syntax.Name && len(n.Parts()) == 1
+		}
 	}
 	if kind != "call" { // what a function makes of the environment is up to it
 		v.Ambient = slices.ContainsFunc(v.Args, func(x *graph.Value) bool { return x.Ambient })

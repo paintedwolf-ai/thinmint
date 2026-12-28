@@ -66,7 +66,8 @@ func (e *reader) addRows(t *Test, f *found) {
 		return
 	}
 	if len(made) > 0 && len(rows) > 0 {
-		for _, p := range rowTargets(rows) {
+		targets, _ := rowTargets(rows)
+		for _, p := range targets {
 			if slices.Contains(made, p) {
 				t.unreadRows(f.decl, false)
 				return
@@ -127,7 +128,7 @@ func product(sources [][]Row) ([]Row, bool) {
 		var next []Row
 		for _, a := range out {
 			for _, b := range rows {
-				next = append(next, Row{At: b.At, Cells: slices.Concat(a.Cells, b.Cells)})
+				next = append(next, Row{At: b.At, Cells: slices.Concat(a.Cells, b.Cells), MaySkip: a.MaySkip || b.MaySkip})
 			}
 		}
 		out = next
@@ -135,29 +136,98 @@ func product(sources [][]Row) ([]Row, bool) {
 	return out, len(out) <= maxRows
 }
 
-func rowTargets(rows []Row) []syntax.Node {
-	var out []syntax.Node
+func rowTargets(rows []Row) (out []syntax.Node, names []string) {
 	for _, r := range rows {
 		for _, c := range r.Cells {
-			if c.Key != nil && c.Key.Target.Valid() && !slices.Contains(out, c.Key.Target) {
-				out = append(out, c.Key.Target)
+			if key := c.keyTarget(); key.Valid() && !slices.Contains(out, key) {
+				out = append(out, key)
 			}
 			if c.Target.Valid() && !slices.Contains(out, c.Target) {
 				out = append(out, c.Target)
+				if c.Name != "" {
+					names = append(names, c.Name)
+				}
 			}
 		}
 	}
-	return out
+	return out, names
 }
 
-// RowArities reports the formal widths of the callbacks whose parameters
-// receive cells. A loop binding has no callback signature to compare.
+// RowOrder distinguishes an identical layout from names that crossed slots.
+// A rename alone proves neither.
+// The order of reads in the test body says nothing about registration.
+func (t *Test) RowOrder(other *Test) (same, crossed bool) {
+	targets := func(t *Test) []Cell {
+		if len(t.Rows) == 0 || len(t.Rows[0].Cells) < 2 || t.Rows[0].Cells[0].Name != "" {
+			return nil
+		}
+		first := t.Rows[0].Cells
+		for _, row := range t.Rows[1:] {
+			if !slices.EqualFunc(first, row.Cells, func(a, b Cell) bool {
+				return a.Target == b.Target && a.keyTarget() == b.keyTarget()
+			}) {
+				return nil
+			}
+		}
+		return first
+	}
+	positions := func(cells []Cell) map[string]int {
+		out := map[string]int{}
+		for i, c := range cells {
+			for k, n := range [...]syntax.Node{c.Target, c.keyTarget()} {
+				if !n.Valid() {
+					if k == 0 {
+						return nil
+					}
+					continue
+				}
+				switch n.Kind() {
+				case syntax.Parameter:
+					n = n.One(syntax.PartTarget)
+				case syntax.Binding:
+					n = n.One(syntax.PartTargets)
+				}
+				if !n.Valid() || n.Kind() != syntax.Name || n.Name() == "" || out[n.Name()] != 0 {
+					return nil
+				}
+				out[n.Name()] = 2*i + k + 1
+			}
+		}
+		return out
+	}
+	left, right := positions(targets(t)), positions(targets(other))
+	same = len(left) != 0 && len(left) == len(right)
+	for name, pos := range left {
+		if next := right[name]; next != pos {
+			same = false
+			if next != 0 {
+				return false, true
+			}
+		}
+	}
+	return same, false
+}
+
+func (c Cell) keyTarget() syntax.Node {
+	if c.Key != nil {
+		return c.Key.Target
+	}
+	return syntax.Node{}
+}
+
+// RowArities reports the producer signature for row cells: each loop target
+// records 0 and each callback owner records its formal parameter count.
 func (t *Test) RowArities() []int {
 	var owners []syntax.Node
 	var widths []int
-	for _, target := range rowTargets(t.Rows) {
-		if !target.Valid() || target.Kind() != syntax.Parameter {
+	targets, _ := rowTargets(t.Rows)
+	for _, target := range targets {
+		if !target.Valid() {
 			return nil
+		}
+		if target.Kind() != syntax.Parameter {
+			widths = append(widths, 0)
+			continue
 		}
 		owner := target.Parent()
 		if !slices.Contains(owners, owner) {
@@ -354,14 +424,23 @@ func (e *reader) eachRow(items []syntax.Node, r role, params []syntax.Node) ([]R
 	}
 	var out []Row
 	for _, item := range items {
-		values, ok := e.unpack(item, targets, reach, whole)
-		if !ok {
-			return nil, false
+		var values []syntax.Node
+		var state packing
+		if reach != "arrays" {
+			values, state = e.packed(item, "position")
+		}
+		if state != packedValues {
+			var ok bool
+			values, ok = e.unpack(item, targets, reach, whole)
+			if !ok {
+				return nil, false
+			}
 		}
 		row, ok := cells(item, values, targets, reach == "names")
 		if !ok {
 			return nil, false
 		}
+		row.MaySkip = state == unreadPack
 		out = append(out, row)
 	}
 	return out, true
@@ -373,6 +452,29 @@ func (e *reader) targets(r role, params []syntax.Node) ([]syntax.Node, bool) {
 	if r.row.Rows.Reach != "names" {
 		return params, false
 	}
+	names, whole := columnNames(e, r)
+	available := make(map[string]syntax.Node, len(params))
+	for _, p := range params {
+		name := parameterName(p)
+		if _, repeated := available[name]; repeated {
+			p = syntax.Node{}
+		}
+		available[name] = p
+	}
+	var out []syntax.Node
+	for _, name := range names {
+		p := available[name]
+		delete(available, name)
+		if !p.Valid() || variadic(p) {
+			return nil, false
+		}
+		out = append(out, p)
+	}
+	return out, whole
+}
+
+// A table can declare its columns even when its values cannot be read.
+func columnNames(e *reader, r role) ([]string, bool) {
 	at, _ := e.first(r.at, r.row.Takes, r.row.Rows.Names)
 	if !at.Valid() {
 		return nil, false
@@ -403,24 +505,7 @@ func (e *reader) targets(r role, params []syntax.Node) ([]syntax.Node, bool) {
 			names = append(names, item.Literal.Value)
 		}
 	}
-	available := make(map[string]syntax.Node, len(params))
-	for _, p := range params {
-		name := parameterName(p)
-		if _, repeated := available[name]; repeated {
-			p = syntax.Node{}
-		}
-		available[name] = p
-	}
-	var out []syntax.Node
-	for _, name := range names {
-		p := available[name]
-		delete(available, name)
-		if !p.Valid() || variadic(p) {
-			return nil, false
-		}
-		out = append(out, p)
-	}
-	return out, text && len(out) == 1
+	return names, text && len(names) == 1
 }
 
 func cells(at syntax.Node, values, targets []syntax.Node, named bool) (Row, bool) {

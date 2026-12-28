@@ -11,7 +11,6 @@ import (
 	"sync"
 
 	"github.com/paintedwolf-ai/thinmint/internal/defect"
-	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
@@ -178,47 +177,49 @@ func (l *Lowerer) noting(on *resolve.Assumptions) *Lowerer {
 // File lowers the tests of one file. An error names the file and what in it was
 // not read. A test that could not be read is there and says so.
 func (l *Lowerer) File(t *syntax.Tree, limit uint64) (tests []*graph.Test, open []lifecycle.Unclassified, err error) {
+	return l.ReadFile(t, limit, nil)
+}
+
+// ReadFile delivers each sealed block to consume, or materializes the file if nil.
+// The block slice is valid only during the call. A limit error invalidates
+// every result, including earlier blocks.
+func (l *Lowerer) ReadFile(t *syntax.Tree, limit uint64, consume Consumer) (tests []*graph.Test, open []lifecycle.Unclassified, err error) {
 	found, open, err := l.scan.Discover(t)
 	if err != nil {
 		return nil, nil, err
 	}
-	tests, err = l.tests(found, t.Path(), limit)
+	tests, err = l.blocks(found, t.Path(), limit, consume)
 	return tests, open, err
 }
 
-// tests materializes the file in discovery order, including children that
-// needed a separate reading after the top-level tests.
-func (l *Lowerer) tests(found []*lifecycle.Test, path string, limit uint64) ([]*graph.Test, error) {
-	lowered := make([][]*graph.Test, len(found))
-	err := l.blocks(found, path, limit, func(block []declarationRows) {
-		for _, rows := range block {
-			lowered[rows.index] = rows.tests
-		}
-	})
-	if errors.Is(err, graph.ErrFileLimit) {
-		return nil, err
-	}
-	return slices.Concat(lowered...), err
-}
-
-type declarationRows struct {
-	index int
-	tests []*graph.Test
+// DeclarationRows keeps a declaration's discovery position, including when
+// its rows run under a test declared earlier.
+type DeclarationRows struct {
+	Index int
+	Tests []*graph.Test
 }
 
 type fileWalk struct {
 	*Lowerer
 	left    fileSpace
+	effort  *effort
 	started registrations
 	pending map[*lifecycle.Test]int
-	block   []declarationRows
+	block   []DeclarationRows
 }
 
 // blocks delivers a declaration and all the tests it started together, in
 // discovery order within the block. The block slice is borrowed. A file
 // refusal invalidates all earlier results.
-func (l *Lowerer) blocks(found []*lifecycle.Test, path string, limit uint64, consume func([]declarationRows)) error {
+func (l *Lowerer) blocks(found []*lifecycle.Test, path string, limit uint64, consume Consumer) ([]*graph.Test, error) {
 	f := fileWalk{Lowerer: l.running(found), left: fileSpace(limit), pending: map[*lifecycle.Test]int{}, started: registrations{}}
+	var kept [][]*graph.Test
+	live := Retention{Path: path, Limit: limit}
+	if consume == nil {
+		kept = make([][]*graph.Test, len(found))
+	} else {
+		f.effort = &effort{live: &live, remaining: maxTurnover, work: maxFileWork}
+	}
 	for i, t := range found {
 		if t.Parent != nil {
 			f.pending[t] = i
@@ -240,60 +241,100 @@ func (l *Lowerer) blocks(found []*lifecycle.Test, path string, limit uint64, con
 			if _, pending := f.pending[t]; inner && !pending {
 				continue
 			}
-			if failed := f.guarded(t, i); errors.Is(failed, graph.ErrFileLimit) {
-				return fmt.Errorf("%s: %w (limit %d bytes)", display.Path(path), failed, limit)
-			} else if failed != nil {
-				err = errors.Join(err, fmt.Errorf("reading the test %s failed: %w", t.FullName(), failed))
+			bytes, failed := f.readBlock(t, i, &live)
+			if errors.Is(failed, graph.ErrFileLimit) {
+				return nil, failed
 			}
-			slices.SortFunc(f.block, func(a, b declarationRows) int { return a.index - b.index })
+			if failed != nil {
+				err = errors.Join(err, failed)
+			}
+			slices.SortFunc(f.block, func(a, b DeclarationRows) int { return a.Index - b.Index })
 			for _, rows := range f.block {
-				decl := found[rows.index]
+				decl := found[rows.Index]
 				delete(f.pending, decl)
+				if consume == nil {
+					kept[rows.Index] = rows.Tests
+				}
 				loss := slices.ContainsFunc(losses, func(n syntax.Node) bool { return within(n, decl.Declaration) })
-				for _, r := range rows.tests {
+				for _, r := range rows.Tests {
 					if loss {
 						r.Lose()
 					}
 					graph.Settle(r.Unknowns)
 				}
 			}
-			consume(f.block)
+			if consume == nil {
+				clear(f.block)
+				continue
+			}
+			if stop := consume(f.block, &live); stop != nil {
+				return nil, stop
+			}
 			clear(f.block)
+			live.used -= bytes
 		}
 	}
 	if err != nil {
-		return &fs.PathError{Op: "lower", Path: path, Err: err}
+		err = &fs.PathError{Op: "lower", Path: path, Err: err}
 	}
-	return nil
+	return slices.Concat(kept...), err
+}
+
+// readBlock debits every graph charge, including rows completed before
+// recovery. Only the live charge is released after successful consumption.
+func (f *fileWalk) readBlock(t *lifecycle.Test, index int, live *Retention) (uint64, error) {
+	remaining := fileSpace(live.Limit - live.used)
+	if f.effort != nil {
+		f.left = min(remaining, f.effort.remaining)
+	}
+	before := f.left
+	err := f.guarded(t, index, live)
+	if err == graph.ErrFileLimit {
+		if f.effort != nil && before < remaining {
+			return 0, live.Refuse("graph turnover", "bytes", maxTurnover)
+		}
+		return 0, live.Refuse("graph storage", "bytes", live.Limit)
+	}
+	bytes := before - f.left
+	if f.effort != nil {
+		f.effort.remaining -= bytes
+		live.used += uint64(bytes)
+	}
+	return uint64(bytes), err
 }
 
 // guarded commits all rows or a single failed declaration. Until the whole
 // block is known, its children remain available for separate reading.
-func (f *fileWalk) guarded(t *lifecycle.Test, index int) (err error) {
+func (f *fileWalk) guarded(t *lifecycle.Test, index int, live *Retention) (err error) {
 	defer func() {
 		if at := recover(); at != nil {
 			cause := defect.Describe(at)
+			err = fmt.Errorf("reading the test %s failed: %s", t.FullName(), cause)
+			live.NoteDefect(err.Error())
+			if stop := f.effort.require(0); stop != nil {
+				err = stop
+				return
+			}
 			placeholder := lost(t, cause)
 			if !f.left.retain(placeholder) {
 				err = graph.ErrFileLimit
 				return
 			}
 			clear(f.block)
-			f.block = append(f.block[:0], declarationRows{index, []*graph.Test{placeholder}})
-			err = errors.New(cause)
+			f.block = append(f.block[:0], DeclarationRows{index, []*graph.Test{placeholder}})
 		}
 	}()
-	own, ran, err := f.runs(t, f.started, &f.left)
+	own, ran, err := f.runs(t)
 	if err != nil {
 		return err
 	}
-	f.block = append(f.block[:0], declarationRows{index, own})
+	f.block = append(f.block[:0], DeclarationRows{index, own})
 	for child, all := range ran {
 		i, ok := f.pending[child]
 		if !ok || i == index {
 			panic("started a subtest without a pending registration")
 		}
-		f.block = append(f.block, declarationRows{i, all})
+		f.block = append(f.block, DeclarationRows{i, all})
 	}
 	return nil
 }
@@ -321,7 +362,7 @@ func unread(t *lifecycle.Test, row *lifecycle.Row, index int) *graph.Test {
 
 // runs lowers one registered test, once for each row of inputs. It also returns
 // the tests that it started, by registration.
-func (l *Lowerer) runs(t *lifecycle.Test, started registrations, left *fileSpace) (own []*graph.Test, ran map[*lifecycle.Test][]*graph.Test, err error) {
+func (l *fileWalk) runs(t *lifecycle.Test) (own []*graph.Test, ran map[*lifecycle.Test][]*graph.Test, err error) {
 	ran = map[*lifecycle.Test][]*graph.Test{}
 	spent := 0
 	for index := range max(1, len(t.Rows)) {
@@ -331,15 +372,21 @@ func (l *Lowerer) runs(t *lifecycle.Test, started registrations, left *fileSpace
 		}
 		if spent >= l.declBudget {
 			placeholder := unread(t, row, index)
-			if !left.retain(placeholder) {
+			if !l.left.retain(placeholder) {
 				return nil, nil, graph.ErrFileLimit
 			}
 			own = append(own, placeholder)
 			continue
 		}
 		limit := min(l.budget, l.declBudget-spent)
-		w := l.walk(t, row, index, started, limit)
-		if !share(w.members, w.perhaps, left) {
+		if err := l.effort.require(limit); err != nil {
+			return nil, nil, err
+		}
+		w := l.walk(t, row, index, limit)
+		if err := l.effort.require(0); err != nil {
+			return nil, nil, err
+		}
+		if !share(w.members, w.perhaps, &l.left) {
 			return nil, nil, graph.ErrFileLimit
 		}
 		spent += w.test.Cost.Work

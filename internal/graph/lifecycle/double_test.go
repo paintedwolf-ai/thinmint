@@ -29,6 +29,10 @@ type double struct {
 	trees   map[string]*syntax.Tree
 }
 
+func (d *double) HoldsCall(_ resolve.Identity, value syntax.Node, _ bool) (bool, []resolve.Assumption) {
+	return valueOf(value.Parent()) == value, nil
+}
+
 func (d *double) Tree(name string) (*syntax.Tree, bool) {
 	t, ok := d.trees[name]
 	return t, ok

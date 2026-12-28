@@ -9,25 +9,34 @@ import (
 func TestPythonFormatSpecEscapes(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name, src string
-		want      []string
-		complete  bool
-		forbid    string
-		checkSpan bool
+		name, src   string
+		want        []string
+		complete    bool
+		forbid      string
+		requireHole string
+		checkSpan   bool
 	}{
-		{"nonraw_rn", "x = f\"\"\"{v:a\\r\\nb}\"\"\"\n", []string{"a\r\nb"}, true, "", true},
-		{"nonraw_hex_u_oct", "x = f\"\"\"{v:\\x41\\u0042\\103}\"\"\"\n", []string{"ABC"}, true, "", true},
-		{"nonraw_unknown_rune", "x = f\"\"\"{v:a\\qb\\é}\"\"\"\n", []string{`a\qb\é`}, true, "", true},
-		{"nonraw_linecont_crlf", "x = f\"\"\"{v:a\\\r\nb}\"\"\"\n", []string{"ab"}, true, "", true},
-		{"nonraw_mixed_r_crlf", "x = f\"\"\"{v:a\\r\r\nb}\"\"\"\n", []string{"a\r\nb"}, true, "", true},
-		{"nonraw_nested", "x = f\"\"\"{v:a\\r\r\n{w:c\\td}\r\nb}\"\"\"\n", []string{"a\r\n", "c\td", "\nb"}, true, "", true},
-		{"raw_nested", "x = rf\"\"\"{v:a\\r\r\n{w:c\\td}\r\nb}\"\"\"\n", []string{"a\\r\n", `c\td`, "\nb"}, true, "", true},
-		{"nonraw_inside_raw", "x = rf\"\"\"{v:{f'{w:a\\tb}'}}\"\"\"\n", []string{"a\tb"}, true, "", false},
-		{"raw_linecont_crlf", "x = rf\"\"\"{v:a\\\r\nb}\"\"\"\n", []string{"a\\\nb"}, true, "", true},
-		{"nonraw_split_named", "x = f\"\"\"{v:a\\N{SPACE}b}\"\"\"\n", nil, false, "SPACE", true},
-		{"nonraw_short_hex", "x = f\"\"\"{v:a\\x4}\"\"\"\n", nil, false, "", true},
-		{"nonraw_short_unicode", "x = f\"\"\"{v:a\\u00}\"\"\"\n", nil, false, "", true},
-		{"nonraw_lone_slash", "x = f\"\"\"{v:a\\{w}}\"\"\"\n", nil, false, "", true},
+		{"nonraw_rn", "x = f\"\"\"{v:a\\r\\nb}\"\"\"\n", []string{"a\r\nb"}, true, "", "", true},
+		{"nonraw_hex_u_oct", "x = f\"\"\"{v:\\x41\\u0042\\103}\"\"\"\n", []string{"ABC"}, true, "", "", true},
+		{"nonraw_cap_u_nonbmp", "x = f\"\"\"{v:\\U0001F600}\"\"\"\n", []string{"😀"}, true, "", "", true},
+		{"raw_cap_u_nonbmp", "x = rf\"\"\"{v:\\U0001F600}\"\"\"\n", []string{`\U0001F600`}, true, "", "", true},
+		{"nonraw_unknown_rune", "x = f\"\"\"{v:a\\qb\\é}\"\"\"\n", []string{`a\qb\é`}, true, "", "", true},
+		{"nonraw_linecont_crlf", "x = f\"\"\"{v:a\\\r\nb}\"\"\"\n", []string{"ab"}, true, "", "", true},
+		{"nonraw_mixed_r_crlf", "x = f\"\"\"{v:a\\r\r\nb}\"\"\"\n", []string{"a\r\nb"}, true, "", "", true},
+		{"nonraw_nested", "x = f\"\"\"{v:a\\r\r\n{w:c\\td}\r\nb}\"\"\"\n", []string{"a\r\n", "c\td", "\nb"}, true, "", "w", true},
+		{"raw_nested", "x = rf\"\"\"{v:a\\r\r\n{w:c\\td}\r\nb}\"\"\"\n", []string{"a\\r\n", `c\td`, "\nb"}, true, "", "w", true},
+		{"nonraw_inside_raw", "x = rf\"\"\"{v:{f'{w:a\\tb}'}}\"\"\"\n", []string{"a\tb"}, true, "", "w", false},
+		{"raw_linecont_crlf", "x = rf\"\"\"{v:a\\\r\nb}\"\"\"\n", []string{"a\\\nb"}, true, "", "", true},
+		{"nonraw_doubled_slash_named", "x = f\"\"\"{v:a\\\\N{SPACE}b}\"\"\"\n", []string{`a\N`, "b"}, true, "", "SPACE", true},
+		{"raw_named_escape_as_hole", "x = rf\"\"\"{v:a\\N{SPACE}b}\"\"\"\n", []string{`a\N`, "b"}, true, "", "SPACE", true},
+		{"nonraw_split_named", "x = f\"\"\"{v:a\\N{SPACE}b}\"\"\"\n", nil, false, "SPACE", "", true},
+		{"nonraw_split_named_plus_width", "x = f\"\"\"{v:a\\N{SPACE}{width}b}\"\"\"\n", nil, false, "SPACE", "width", true},
+		{"nonraw_short_hex", "x = f\"\"\"{v:a\\x4}\"\"\"\n", nil, false, "", "", true},
+		{"nonraw_short_hex_plus_width", "x = f\"\"\"{v:a\\x4{width}}\"\"\"\n", nil, false, "", "width", true},
+		{"nonraw_short_unicode", "x = f\"\"\"{v:a\\u00}\"\"\"\n", nil, false, "", "", true},
+		{"nonraw_cap_u_out_of_range", "x = f\"\"\"{v:\\U00110000}\"\"\"\n", nil, false, "", "", true},
+		{"nonraw_cap_u_short", "x = f\"\"\"{v:\\U0001F60}\"\"\"\n", nil, false, "", "", true},
+		{"nonraw_lone_slash", "x = f\"\"\"{v:a\\{w}}\"\"\"\n", nil, false, "", "w", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -35,10 +44,23 @@ func TestPythonFormatSpecEscapes(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Parse(%q): %v", tc.src, err)
 			}
+			if losses := tree.Losses(); len(losses) != 0 {
+				t.Fatalf("unexpected parse losses: %v", losses)
+			}
 			wantStart := strings.Index(tc.src, ":")
 			var got []string
 			var specSpan Span
 			allComplete := true
+			sawRequiredHole := false
+			var wantHoleStart, wantHoleEnd int
+			if tc.requireHole != "" {
+				idx := strings.Index(tc.src, "{"+tc.requireHole)
+				if idx < 0 {
+					t.Fatalf("test fixture missing required hole %q in %q", tc.requireHole, tc.src)
+				}
+				wantHoleStart = idx + 1
+				wantHoleEnd = wantHoleStart + len(tc.requireHole)
+			}
 			var walk func(Node)
 			walk = func(n Node) {
 				if n.Span().Start == wantStart && specSpan.End == 0 {
@@ -52,6 +74,12 @@ func TestPythonFormatSpecEscapes(t *testing.T) {
 				if tc.forbid != "" && n.Kind() == Name && n.Name() == tc.forbid {
 					t.Errorf("parser-split name %q emitted as runtime substitution", tc.forbid)
 				}
+				if tc.requireHole != "" && n.Kind() == Name && n.Name() == tc.requireHole {
+					sp := n.Span()
+					if sp.Start == wantHoleStart && sp.End == wantHoleEnd {
+						sawRequiredHole = true
+					}
+				}
 				for _, ch := range n.Children() {
 					walk(ch)
 				}
@@ -62,6 +90,9 @@ func TestPythonFormatSpecEscapes(t *testing.T) {
 			}
 			if tc.complete && !slices.Equal(got, tc.want) {
 				t.Fatalf("spec literals = %q, want %q", got, tc.want)
+			}
+			if tc.requireHole != "" && !sawRequiredHole {
+				t.Errorf("missing required hole %q at span %d..%d", tc.requireHole, wantHoleStart, wantHoleEnd)
 			}
 			if tc.checkSpan {
 				wantEnd := strings.LastIndex(tc.src, "}")
