@@ -104,11 +104,19 @@ func constStringExpr(p *snib.TypedPackage, e ast.Expr) (string, bool) {
 }
 
 func isStringsHasPrefix(p *snib.TypedPackage, call *ast.CallExpr) bool {
-	sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
-	if !ok || len(call.Args) != 2 {
+	if len(call.Args) != 2 {
 		return false
 	}
-	fn, ok := p.Info.Uses[sel.Sel].(*types.Func)
+	var id *ast.Ident
+	switch fun := ast.Unparen(call.Fun).(type) {
+	case *ast.Ident:
+		id = fun
+	case *ast.SelectorExpr:
+		id = fun.Sel
+	default:
+		return false
+	}
+	fn, ok := p.Info.Uses[id].(*types.Func)
 	return ok && fn.Pkg() != nil && fn.Pkg().Path() == "strings" && fn.Name() == "HasPrefix"
 }
 

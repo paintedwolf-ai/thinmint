@@ -170,14 +170,17 @@ func TestNoDetectorIDsInGo(t *testing.T) {
 		files := snibtest.With(cleanArchTree, map[string]string{
 			"internal/engine/named_concat.go": "package engine\n\nconst pfx = \"T\"\n\nfunc specialConcat(id string) bool { return id == pfx+\"900\" }\n",
 			"internal/engine/named_prefix.go": "package engine\n\nimport \"strings\"\n\nconst pfx90 = \"T90\"\n\nfunc specialPrefix(id string) bool { return strings.HasPrefix(id, pfx90) }\n",
+			"internal/engine/dot_prefix.go":   "package engine\n\nimport . \"strings\"\n\nfunc dotPrefix(id string) bool { return HasPrefix(id, pfx90) }\n",
+			"internal/engine/local_prefix.go": "package engine\n\ntype localMatcher struct{}\n\nfunc (localMatcher) HasPrefix(a, b string) bool { return false }\n\nfunc unrelatedPrefix(id string) bool { return (localMatcher{}).HasPrefix(id, pfx90) }\n",
 			"internal/engine/filter.go":       "package engine\n\nfunc matchesFilter(id, userFilter string) bool { return userFilter == \"\" || id == userFilter }\n",
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
-		snibtest.Expect(t, res, snibtest.Violates, 2)
+		snibtest.Expect(t, res, snibtest.Violates, 3)
 		snibtest.ExpectSite(t, res.Violations, "internal/engine/named_concat.go", 5, "internal/engine/named_concat.go:specialConcat:T900")
 		snibtest.ExpectSite(t, res.Violations, "internal/engine/named_prefix.go", 7, "internal/engine/named_prefix.go:specialPrefix:T90")
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/dot_prefix.go", 5, "internal/engine/dot_prefix.go:dotPrefix:T90")
 	})
 }
 

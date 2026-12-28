@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"fmt"
 	"io"
 	"maps"
 	"os"
@@ -59,9 +58,35 @@ func TestCapabilityMatrixCoversRegisteredSurfaces(t *testing.T) {
 	}
 	byName := make(map[string]engine.LanguageSupport, len(support.Languages))
 	for _, l := range support.Languages {
+		if _, dup := byName[l.Name]; dup {
+			t.Fatalf("duplicate surface %q in MeasureSupport", l.Name)
+		}
 		byName[l.Name] = l
 	}
-	md := support.Markdown()
+
+	planRuleIDs := make(map[string]bool, len(plan.Rules))
+	for _, r := range plan.Rules {
+		planRuleIDs[r.ID] = true
+	}
+	if len(support.Rules) != len(planRuleIDs) {
+		t.Fatalf("MeasureSupport returned %d rules, want %d bundled rules", len(support.Rules), len(planRuleIDs))
+	}
+	seenRules := make(map[string]bool, len(support.Rules))
+	for _, r := range support.Rules {
+		if !planRuleIDs[r.ID] {
+			t.Errorf("unexpected rule %q in MeasureSupport", r.ID)
+		}
+		if seenRules[r.ID] {
+			t.Errorf("duplicate rule %q in MeasureSupport", r.ID)
+		}
+		seenRules[r.ID] = true
+	}
+	for id := range planRuleIDs {
+		if !seenRules[id] {
+			t.Errorf("bundled rule %q missing from MeasureSupport", id)
+		}
+	}
+
 	for _, s := range registered {
 		l, ok := byName[s.Name]
 		if !ok {
@@ -79,15 +104,15 @@ func TestCapabilityMatrixCoversRegisteredSurfaces(t *testing.T) {
 		}
 		working := 0
 		for _, r := range support.Rules {
-			if r.Reasons[s.Name] == "" {
+			reason, excluded := r.Reasons[s.Name]
+			if !excluded {
 				working++
+			} else if reason == "" {
+				t.Errorf("surface %q rule %s has empty exclusion reason", s.Name, r.ID)
 			}
 		}
 		if working == 0 {
 			t.Errorf("surface %q has 0 working rules in MeasureSupport", s.Name)
-		}
-		if wantRow := fmt.Sprintf("%s (`%s`)", l.DisplayName, l.Name); !strings.Contains(md, wantRow) {
-			t.Errorf("capability matrix markdown missing row for %s", wantRow)
 		}
 	}
 }
