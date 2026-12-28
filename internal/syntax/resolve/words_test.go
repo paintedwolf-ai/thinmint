@@ -80,7 +80,8 @@ func TestOccurrenceOrderAndBoundaries(t *testing.T) {
 		return tree.Root()
 	}
 	a, b := build(), build()
-	p := &Program{order: []*file{{tree: a.Tree(), root: a}, {tree: b.Tree(), root: b}}}
+	files := []*file{{tree: a.Tree(), root: a}, {tree: b.Tree(), root: b}}
+	p := &Program{linkedState: &linkedState{order: files}}
 	w := p.index()
 	var all []syntax.Node
 	for _, scope := range []syntax.Node{a, b} {

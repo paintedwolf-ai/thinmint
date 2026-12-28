@@ -19,7 +19,8 @@ func (p *Program) Identity(n syntax.Node) Identity {
 	if !n.Valid() {
 		return unknown("nothing is written here")
 	}
-	if got, ok := p.answers.Load(ask{n, false}); ok {
+	key := ask{n, false}
+	if got, ok := p.answers.owner(key).Load(key); ok {
 		return readFinal(got).id
 	}
 	return p.query().identity(n)
