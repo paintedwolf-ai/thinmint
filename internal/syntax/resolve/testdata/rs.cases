@@ -1205,3 +1205,86 @@ impl Parent for W {}
 trait Child: Parent {}
 impl Child for W {}
 fn main() { let w = W(true); w.verify(); } //? w.verify
+
+=== nested module without a manifest
+is: src/a/b/c.rs:1 function
+--- src/entry.rs
+mod a;
+fn main() { a::b::c::go(); } //? a::b::c::go
+--- src/a.rs
+pub mod b;
+--- src/a/b.rs
+pub mod c;
+--- src/a/b/c.rs
+pub fn go() {}
+--- src/a/c.rs
+pub fn go() {}
+
+=== separate macro scope beside a nested module
+is: external std::assert_eq
+--- src/entry.rs
+mod a;
+--- src/a.rs
+mod b;
+--- src/a/b.rs
+mod c;
+#[test]
+fn check() { assert_eq!(1, 1); } //? assert_eq
+--- src/a/b/c.rs
+--- src/a/c.rs
+macro_rules! assert_eq { ($a:expr, $b:expr) => { panic!() } }
+
+=== macro scope of a shared source with more than one module directory
+none: one target reaches the textual macro
+--- src/entry.rs
+mod a;
+--- src/other.rs
+#[path="a/b.rs"] mod b;
+--- src/a.rs
+mod b;
+--- src/a/b.rs
+mod c;
+#[test]
+fn check() { assert_eq!(1, 1); } //? assert_eq
+--- src/a/b/c.rs
+--- src/a/c.rs
+macro_rules! assert_eq { ($a:expr, $b:expr) => { panic!() } }
+
+=== a shared source with competing module directories
+none: the same declaration names different files
+--- src/entry.rs
+mod a;
+--- src/other.rs
+#[path="a/b.rs"] mod b;
+--- src/a.rs
+mod b;
+--- src/a/b.rs
+mod c;
+fn run() { c::go(); } //? c::go
+--- src/a/b/c.rs
+pub fn go() {}
+--- src/a/c.rs
+pub fn go() {}
+
+=== a library root used inside another target
+none: the current crate depends on the target
+--- Cargo.toml
+[package]
+name = "shop"
+edition = "2021"
+--- src/lib.rs
+fn go() {}
+fn run() { crate::go(); } //? crate::go
+--- src/other.rs
+#[path="lib.rs"] mod shared;
+fn go() {}
+
+=== a cycle alone does not establish a crate root
+none: neither module establishes the root
+--- src/first.rs
+#[path="second.rs"] mod second;
+fn go() {}
+fn run() { crate::go(); } //? crate::go
+--- src/second.rs
+#[path="first.rs"] mod first;
+fn go() {}

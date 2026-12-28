@@ -142,9 +142,9 @@ func (e *evaluation) charge(cost int) bool {
 
 // EvalRule runs a single rule from an immutable plan on a single root using
 // the exact production evaluation path, 32-match cap, visit budget, and bounded
-// diagnostics shared with Eval. A non-nil relevant limits which undecided
-// subjects count. Missing subjects and rule budgets always count.
-func (p *Plan) EvalRule(id, scope string, roots map[string]any, fact func(string, []any) Truth, relevant func(*Node) bool) (Result, error) {
+// diagnostics shared with Eval. A non-nil relevant receives each undecided subject
+// and its surviving bounds. Returning false excludes it from the result. Missing subjects and rule budgets always count.
+func (p *Plan) EvalRule(id, scope string, roots map[string]any, fact func(string, []any) Truth, relevant func(*Node, Omission) bool) (Result, error) {
 	var target *Rule
 	for i := range p.Rules {
 		if p.Rules[i].ID == id {
@@ -173,7 +173,7 @@ func (e *evaluation) withheld(sel *expression, f *frame) bool {
 	return e.completeness(guard, f) != True && e.budget >= 0
 }
 
-func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result, relevant func(*Node) bool) {
+func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result, relevant func(*Node, Omission) bool) {
 	sel := p.rules[r.ID]
 	e.budget = maxVisits
 	var f frame
@@ -201,7 +201,7 @@ func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result, relevant func(*Node
 			break
 		}
 		if t == Unknown {
-			if relevant == nil || relevant(v) {
+			if relevant == nil || relevant(v, e.limits) {
 				limits |= e.limits
 				res.undecided(r, names(e.open)...)
 			}
