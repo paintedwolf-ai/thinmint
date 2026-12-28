@@ -541,18 +541,33 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 		if g.Change != "" {
 			label += " · " + g.Change
 		}
+		if r.Run.Base != "" && g.Incomplete {
+			label += " · incomplete"
+		}
+		tag := func(f *engine.Finding) string {
+			mark := findingTag(explain, gated[f.ID], f.Rule.Claim)
+			switch {
+			case r.Run.Base == "":
+				return mark
+			case r.IsNewFinding(g, f.ID):
+				return mark + " · new"
+			case r.BaseUnknown(g, f.ID):
+				return mark + " · base unknown"
+			default:
+				return mark + " · existing"
+			}
+		}
 		fmt.Fprintf(w, "[%s] %s:%d %s\n", label, display.Path(g.Declaration.Path), g.Declaration.Line, terminal(g.Test))
 		for _, f := range g.Reviews() {
 			loc := ""
 			if f.Span.Path != "" && f.Span.Line > 0 {
 				loc = fmt.Sprintf(" %s:%d", display.Path(f.Span.Path), f.Span.Line)
 			}
-			tag := findingTag(explain, gated[f.ID], f.Rule.Claim)
 			suffix := ""
 			if !explain && len(f.Assumed) == 0 {
 				suffix = " · id " + f.ID
 			}
-			fmt.Fprintf(w, "  %s%s %s%s · %s%s\n", f.Rule.ID, loc, terminal(f.Rule.Title), tag, terminal(strings.Join(strings.Fields(f.Evidence), " ")), suffix)
+			fmt.Fprintf(w, "  %s%s %s%s · %s%s\n", f.Rule.ID, loc, terminal(f.Rule.Title), tag(&f.Finding), terminal(strings.Join(strings.Fields(f.Evidence), " ")), suffix)
 			if explain {
 				fmt.Fprintf(w, "    %s\n", f.ID)
 			}
@@ -564,7 +579,7 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 				}
 			}
 			for _, extra := range f.Additional {
-				fmt.Fprintf(w, "    %s %s:%d%s · id %s\n", terminal(extra.Rule.ID), display.Path(extra.Span.Path), extra.Span.Line, findingTag(explain, gated[extra.ID], extra.Rule.Claim), extra.ID)
+				fmt.Fprintf(w, "    %s %s:%d%s · id %s\n", terminal(extra.Rule.ID), display.Path(extra.Span.Path), extra.Span.Line, tag(&extra), extra.ID)
 			}
 			if explain {
 				type lineKey struct {
