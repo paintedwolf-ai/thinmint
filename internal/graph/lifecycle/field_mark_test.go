@@ -2,7 +2,6 @@ package lifecycle_test
 
 import (
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -1026,16 +1025,16 @@ def test_a():
 	if len(distinctDirOrigins) != 2 || distinctDirOrigins[0].At == distinctDirOrigins[1].At {
 		t.Fatalf("distinct origins conditional replacement DirectorySearched=%+v, want 2 distinct origin nodes", distinctDirOrigins)
 	}
-	originSources := make([]string, 0, len(distinctDirOrigins))
+	originPaths := make([]string, 0, len(distinctDirOrigins))
 	for _, a := range distinctDirOrigins {
 		if !a.At.Valid() {
 			t.Fatalf("expected valid origin node on assumption %+v", a)
 		}
-		originSources = append(originSources, a.At.Tree().Source(a.At.Span()))
+		originPaths = append(originPaths, a.At.Tree().Path())
 	}
-	if !slices.ContainsFunc(originSources, func(s string) bool { return strings.Contains(s, "flags_a") }) ||
-		!slices.ContainsFunc(originSources, func(s string) bool { return strings.Contains(s, "flags_b") }) {
-		t.Errorf("distinct origins conditional replacement sources=%q, want both flags_a and flags_b", originSources)
+	if !slices.Contains(originPaths, "third_party/flags_a/__init__.py") ||
+		!slices.Contains(originPaths, "third_party/flags_b/__init__.py") {
+		t.Errorf("distinct origins conditional replacement paths=%q, want both flags_a and flags_b", originPaths)
 	}
 
 	// Unconditional replacement discarding prior assumption-bearing xfail must not leak stale reliance.
@@ -1096,12 +1095,12 @@ func TestPythonEnclosingGuardFieldMarkReliance(t *testing.T) {
 		return out
 	}
 
-	originSource := func(t *testing.T, a resolve.Assumption) string {
+	originPath := func(t *testing.T, a resolve.Assumption) string {
 		t.Helper()
 		if !a.At.Valid() {
 			t.Fatalf("expected valid syntax node on assumption %+v", a)
 		}
-		return a.At.Tree().Source(a.At.Span())
+		return a.At.Tree().Path()
 	}
 
 	// 1. Enclosing imported constant guard = True carries reliance to pytestmark replace.
@@ -1118,8 +1117,8 @@ def test_a():
 	if len(trueTests) != 1 || !trueTests[0].Runs.Never {
 		t.Fatalf("enclosing true guard: got %+v, want single test with Runs.Never=true", trueTests)
 	}
-	if origins := dirAssumptions(trueTests[0].Assumed); len(origins) != 1 || !strings.Contains(originSource(t, origins[0]), "flags") {
-		t.Errorf("enclosing true guard DirectorySearched=%+v, want 1 origin referencing flags", origins)
+	if origins := dirAssumptions(trueTests[0].Assumed); len(origins) != 1 || originPath(t, origins[0]) != "third_party/flags/__init__.py" {
+		t.Errorf("enclosing true guard DirectorySearched=%+v, want 1 origin at third_party/flags/__init__.py", origins)
 	}
 
 	// 2. Enclosing imported constant guard = False preserves reliance without
@@ -1138,8 +1137,8 @@ def test_a():
 		t.Fatalf("enclosing false guard: got Runs=%+v Lenient=%+v Gaps=%+v, want Runs=true Lenient=nil Gaps=0",
 			falseTests[0].Runs, falseTests[0].Lenient, falseTests[0].Gaps)
 	}
-	if origins := dirAssumptions(falseTests[0].Assumed); len(origins) != 1 || !strings.Contains(originSource(t, origins[0]), "flags") {
-		t.Errorf("enclosing false guard DirectorySearched=%+v, want 1 origin referencing flags", origins)
+	if origins := dirAssumptions(falseTests[0].Assumed); len(origins) != 1 || originPath(t, origins[0]) != "third_party/flags/__init__.py" {
+		t.Errorf("enclosing false guard DirectorySearched=%+v, want 1 origin at third_party/flags/__init__.py", origins)
 	}
 
 	// 3. Appending after that empty false-arm effect preserves both the false-arm
@@ -1160,8 +1159,8 @@ def test_a():
 		t.Fatalf("append after false guard: got Runs=%+v Lenient=%+v Gaps=%+v, want Runs=true Lenient.Runs=true Gaps=0",
 			appendAfterFalse[0].Runs, appendAfterFalse[0].Lenient, appendAfterFalse[0].Gaps)
 	}
-	if origins := dirAssumptions(appendAfterFalse[0].Assumed); len(origins) != 1 || !strings.Contains(originSource(t, origins[0]), "flags") {
-		t.Errorf("append after false guard DirectorySearched=%+v, want 1 origin referencing flags", origins)
+	if origins := dirAssumptions(appendAfterFalse[0].Assumed); len(origins) != 1 || originPath(t, origins[0]) != "third_party/flags/__init__.py" {
+		t.Errorf("append after false guard DirectorySearched=%+v, want 1 origin at third_party/flags/__init__.py", origins)
 	}
 
 	// 4. Nested guards with distinct imported origins retain both origin nodes
@@ -1189,10 +1188,10 @@ def test_a():
 	if len(nestedOrigins) != 2 || nestedOrigins[0].At == nestedOrigins[1].At {
 		t.Fatalf("nested guards DirectorySearched=%+v, want 2 distinct origin nodes", nestedOrigins)
 	}
-	nestedSrcs := []string{originSource(t, nestedOrigins[0]), originSource(t, nestedOrigins[1])}
-	if !slices.ContainsFunc(nestedSrcs, func(s string) bool { return strings.Contains(s, "flags_a") }) ||
-		!slices.ContainsFunc(nestedSrcs, func(s string) bool { return strings.Contains(s, "flags_b") }) {
-		t.Errorf("nested guards origin sources=%q, want both flags_a and flags_b", nestedSrcs)
+	nestedPaths := []string{originPath(t, nestedOrigins[0]), originPath(t, nestedOrigins[1])}
+	if !slices.Contains(nestedPaths, "third_party/flags_a/__init__.py") ||
+		!slices.Contains(nestedPaths, "third_party/flags_b/__init__.py") {
+		t.Errorf("nested guards origin paths=%q, want both flags_a and flags_b", nestedPaths)
 	}
 
 	// 5. Unconditional replacement resets prior enclosing-guard reliance across
