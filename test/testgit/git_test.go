@@ -18,6 +18,7 @@ type repoSnapshot struct {
 	commits string
 	refs    string
 	index   string
+	objects []string
 	files   map[string]string
 }
 
@@ -56,10 +57,23 @@ func snapshotRepo(t *testing.T, dir string) repoSnapshot {
 	if err != nil {
 		t.Fatalf("walk %s: %v", dir, err)
 	}
+	var objects []string
+	objDir := filepath.Join(dir, ".git", "objects")
+	_ = filepath.WalkDir(objDir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		rel, err := filepath.Rel(objDir, p)
+		if err == nil {
+			objects = append(objects, filepath.ToSlash(rel))
+		}
+		return nil
+	})
 	return repoSnapshot{
 		commits: runRead("rev-list", "--all"),
 		refs:    runRead("show-ref"),
 		index:   runRead("ls-files", "--stage"),
+		objects: objects,
 		files:   files,
 	}
 }
