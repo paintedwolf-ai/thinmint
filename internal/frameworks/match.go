@@ -332,6 +332,10 @@ func (t *Table) accepts(id resolve.Identity) bool {
 	return len(id.Writes) == 0 && (id.Outcome == resolve.External || !t.bundled && id.Outcome == resolve.Definite)
 }
 
+// externalBase returns the module, base, or provided prefix that reaches a row
+// through ordinary external-name lookup.
+func (b Binding) externalBase() string { return b.Import + b.Base + b.Provided }
+
 // reaches reports whether a binding of the table leads to its row name from id.
 // An import may state the first parts of that name as its module.
 func (t *Table) reaches(surface string, id resolve.Identity, name string, runners []string) bool {
@@ -349,7 +353,7 @@ func (t *Table) reaches(surface string, id resolve.Identity, name string, runner
 			}
 			return id.Outcome == resolve.External && id.Module == "" && strings.Join(id.Members, ".") == name
 		}
-		at := b.Import + b.Base + b.Provided // one of them is set
+		at := b.externalBase()
 		for i := range parts {
 			module := strings.Join(append([]string{at}, parts[:i]...), separator(surface))
 			if members, ok := id.In(module); at != "" && ok && slices.Equal(members, parts[i:]) {

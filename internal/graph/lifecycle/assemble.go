@@ -52,9 +52,12 @@ func (e *engine) assemble(f *found) *Test {
 	t.rely(f.mark.assumed)
 	t.rely(e.gather(func() { e.addRows(t, f) }))
 	in := &inputs{engine: e, scopes: scopes, test: t, taken: map[syntax.Node][]Input{}, gaps: &t.Gaps}
-	supplied := append(rowTargets(t.Rows), f.made...)
-	for _, p := range supplied {
-		in.rows = append(in.rows, parameterName(p))
+	var supplied []syntax.Node
+	if t.RowsUnknown {
+		t.rely(e.gather(func() { supplied = in.reserve(f) }))
+	} else {
+		supplied, in.rows = rowTargets(t.Rows)
+		supplied = append(supplied, f.made...)
 	}
 	// Providers are made in this order, and the first that takes one decides what it is made of.
 	hooks := e.unasked(t, f, reaching(scopes), in)
@@ -78,9 +81,7 @@ func (e *engine) assemble(f *found) *Test {
 	for _, p := range f.made {
 		t.Inputs = append(t.Inputs, Input{Target: p, Name: parameterName(p), Through: "parameter"})
 	}
-	in.noRows = t.RowsUnknown
 	t.Inputs = append(t.Inputs, in.callback(f, supplied)...)
-	in.noRows = false
 	in.rowGaps(f)
 	t.Before = slices.Concat(hooks.before[:]...)
 	t.After = slices.Concat(hooks.after[forTest], hooks.after[forScope])
@@ -106,7 +107,27 @@ func (in *inputs) rowGaps(f *found) {
 	if len(in.test.Rows) < 2 {
 		return
 	}
-	union := rowTargets(in.test.Rows)
+	// Fast path: homogeneous rows with identical width and matching targets
+	// cannot omit a parameter supplied by a sibling row.
+	first := in.test.Rows[0].Cells
+	mixed := false
+	for i := 1; i < len(in.test.Rows) && !mixed; i++ {
+		cells := in.test.Rows[i].Cells
+		if len(cells) != len(first) {
+			mixed = true
+			break
+		}
+		for j, c := range cells {
+			if c.Target != first[j].Target {
+				mixed = true
+				break
+			}
+		}
+	}
+	if !mixed {
+		return
+	}
+	union, _ := rowTargets(in.test.Rows)
 	if len(union) == 0 {
 		return
 	}
@@ -124,13 +145,12 @@ func (in *inputs) rowGaps(f *found) {
 	}
 	for i := range in.test.Rows {
 		row := &in.test.Rows[i]
-		present := rowTargets(in.test.Rows[i : i+1])
-		if !slices.ContainsFunc(union, func(p syntax.Node) bool { return !slices.Contains(present, p) }) {
+		present, _ := rowTargets(in.test.Rows[i : i+1])
+		if len(present) == len(union) {
 			continue
 		}
 		perRow := *in
 		perRow.gaps = &row.Gaps
-		perRow.noRows = false
 		perRow.of(f.body, role{}, append(slices.Clip(covered), present...))
 	}
 }
