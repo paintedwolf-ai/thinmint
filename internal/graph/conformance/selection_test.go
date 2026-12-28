@@ -203,8 +203,8 @@ func TestEscapedSpyOwner(t *testing.T) {
 			} {
 				t.Run(ext+"/"+fw[0]+"/"+tc.step+"/"+tc.read, func(t *testing.T) {
 					g := lowered(t, map[string]string{
-						"rates." + ext:      "export function load(){return 1}",
-						"other." + ext:      "export function load(){return 2}",
+						"rates." + ext: "export function load(){return 1}",
+						"other." + ext: "export function load(){return 2}",
 						"quote.test." + ext: `import {test,expect,` + fw[0] + `} from '` + fw[1] + `'
 import * as first from './rates'
 import * as second from './rates'
