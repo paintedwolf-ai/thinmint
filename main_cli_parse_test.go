@@ -122,7 +122,7 @@ def test_items():
 		if rep.Run.Files != 1 || rep.Run.Tests != 1 {
 			t.Fatalf("scan report Files=%d Tests=%d, want 1 and 1", rep.Run.Files, rep.Run.Tests)
 		}
-		if len(rep.Groups) != 1 || rep.Groups[0].Test != "test_items" || len(rep.Groups[0].Findings) != 1 || rep.Groups[0].Findings[0].RuleID != "Study01" {
+		if len(rep.Groups) != 1 || rep.Groups[0].Test != "test_items" || len(rep.Groups[0].Findings) != 1 || rep.Groups[0].Findings[0].Rule.ID != "Study01" {
 			t.Fatalf("unexpected scan findings for custom rule bundle: %+v", rep.Groups)
 		}
 	})
