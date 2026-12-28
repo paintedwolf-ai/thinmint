@@ -388,26 +388,71 @@ func (w *walker) around(n syntax.Node, made []*double, run func()) {
 	})
 }
 
-// among lists the doubles that a value may be, each of them once.
+// Resource acquisition only begins doubles represented by actual values.
 func (w stage) among(v *graph.Value, seen map[*graph.Value]bool) []*double {
-	if v == nil || seen[v] {
+	found, _ := w.candidates(v, seen, nil)
+	return found
+}
+
+// affected gives the possible targets of a change to a double, and
+// whether the read itself is only a temporary stand-in for those targets.
+func (w stage) affected(on *graph.Value) ([]*double, bool) {
+	if from := w.someOf[on]; on.IndexAccess && from != nil && from.Kind == graph.JoinKind {
+		found, _ := w.candidates(from, map[*graph.Value]bool{}, w.standing.selected)
+		return found, false
+	}
+	ds := w.possible(on)
+	return ds, len(ds) > 0
+}
+
+// possible returns all the candidates of a value containing an ambiguous
+// member read. A join may also include a directly held double.
+func (w stage) possible(v *graph.Value) []*double {
+	if v == nil || v.Kind != graph.JoinKind || len(w.standing.selected) == 0 {
+		ds := w.standing.selected[v]
+		w.cost.Work += len(ds)
+		return ds
+	}
+	found, ambiguous := w.candidates(v, map[*graph.Value]bool{}, w.standing.selected)
+	if !ambiguous {
 		return nil
 	}
-	seen[v] = true
-	if d := w.about[v].double; d != nil {
-		return []*double{d}
-	}
+	return found
+}
+
+func (w stage) candidates(v *graph.Value, seen map[*graph.Value]bool, selected map[*graph.Value][]*double) ([]*double, bool) {
 	var out []*double
-	if v.Kind == graph.JoinKind {
-		for _, x := range v.Deps {
-			for _, d := range w.among(x, seen) {
-				if !slices.Contains(out, d) {
-					out = append(out, d)
-				}
+	added := map[*double]bool{}
+	ambiguous := false
+	pending := []*graph.Value{v}
+	for len(pending) != 0 {
+		i := len(pending) - 1
+		x := pending[i]
+		pending = pending[:i]
+		if x == nil || seen[x] {
+			continue
+		}
+		seen[x] = true
+		ds := selected[x]
+		if d := w.about[x].double; d != nil {
+			ds = []*double{d}
+		} else if len(ds) > 0 {
+			ambiguous = true
+			w.cost.Work += len(ds)
+		} else if x.Kind == graph.JoinKind {
+			w.cost.Work += len(x.Deps)
+			for _, child := range slices.Backward(x.Deps) {
+				pending = append(pending, child)
+			}
+		}
+		for _, d := range ds {
+			if !added[d] {
+				added[d] = true
+				out = append(out, d)
 			}
 		}
 	}
-	return out
+	return out, ambiguous
 }
 
 // doubted says that other code may have begun or ended a double.
