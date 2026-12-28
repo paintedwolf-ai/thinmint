@@ -21,7 +21,7 @@ func TestStepJoinOrAndControls(t *testing.T) {
 	table := `
 framework: chainjoin
 surfaces: [js]
-bind: [{import: chainjoin}]
+bind: [{import: chainjoin}, {chain: chainjoin}]
 names:
   expect: {effect: step, subject: {argument: 0}, yields: chainjoin}
   eq: {effect: check, kind: equal, operands: [{expected: 0}], yields: chainjoin}
