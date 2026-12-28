@@ -214,6 +214,7 @@ const (
 	functionSpace
 	typeSpace
 	macroSpace
+	rootSpace // type lookup that also needs evidence for absence at the crate root
 )
 
 func (f *file) role(n syntax.Node) role {
