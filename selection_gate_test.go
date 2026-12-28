@@ -945,3 +945,153 @@ func TestGatePolicyAndTrackedAdditions(t *testing.T) {
 		}
 	}
 }
+
+// A helper can expose an unresolved subtest to several different tests.
+// A changed gate must account for newly exposed sites even in direct mode.
+func TestChangedGateTracksOpenRegistrations(t *testing.T) {
+	bin := buildThinmintBinary(t)
+	const header = "package shop\nimport \"testing\"\n"
+	const shop = header + "func TestA(t *testing.T) { stepA(t) }\nfunc TestB(t *testing.T) { stepB(t) }\n"
+	const rates = header + "func rates(t *testing.T) { s:=map[int]*testing.T{1:t}[1]; s.Run(\"rate\", func(t *testing.T) { t.Log(1) }) }\n"
+	steps := func(a, b string) string {
+		return header + "func stepA(t *testing.T) { " + a + " }\nfunc stepB(t *testing.T) { " + b + " }\nfunc plain(t *testing.T) {}\n"
+	}
+	const call, skip = "rates(t)", "plain(t)"
+	one := steps(call, skip)
+	shifted := "// rates helper\n" + rates
+	edited := strings.Replace(rates, `"rate"`, `"cost"`, 1)
+	resolved := strings.Replace(rates, "s:=map[int]*testing.T{1:t}[1]; s.Run", "t.Run", 1)
+	for _, tc := range []struct {
+		name, before, after, helper string
+		gap                         bool
+	}{
+		{"first owner", steps(skip, skip), one, rates, true},
+		{"second owner", one, steps(call, call), rates, true},
+		{"different owner", one, steps(skip, call), rates, true},
+		{"second call from one owner", one, steps(call+"; "+call, skip), rates, true},
+		{"intermediate layout", one, "// local helpers\n" + one, rates, false},
+		{"site layout", one, one, shifted, false},
+		{"site layout and different owner", one, steps(skip, call), shifted, true},
+		{"site changed in place", one, one, edited, true},
+		{"resolved receiver", one, steps(call, call), resolved, false},
+		{"unrelated edit", one, steps(call, ""), rates, false},
+		{"same call in edited helper", one, steps("t.Helper(); "+call, skip), rates, true},
+		{"resolved sibling removed", steps(call, `t.Run("tax",func(t *testing.T){t.Log(1)})`), one, rates, false},
+		{"resolved sibling becomes open", steps(call, `t.Run("tax",func(t *testing.T){t.Log(1)})`), steps(call, call), rates, true},
+		{"removed route", steps(call, call), one, rates, false},
+		{"helper move", one, one, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, rules := gateRepository(t, map[string]string{"go.mod": "module example.org/shop\n", "shop_test.go": shop, "rates_test.go": rates, "steps_test.go": tc.before})
+			writeGateFiles(t, repo, map[string]string{"steps_test.go": tc.after})
+			if tc.helper == "" {
+				runGit(t, repo, "mv", "rates_test.go", "tariffs_test.go")
+			} else {
+				writeGateFiles(t, repo, map[string]string{"rates_test.go": tc.helper})
+			}
+			for _, direct := range []bool{false, true} {
+				args := []string{"scan", "--gate", "--rules-file", rules, "--changed", "HEAD", "--format", "json"}
+				if direct {
+					args = append(args, "--direct")
+				}
+				code, out, stderr := runBinary(t, bin, repo, append(args, "shop_test.go")...)
+				r := decodeGateReport(t, out)
+				gaps := r.Run.UnanalyzedPaths
+				if tc.gap {
+					if code != 2 || len(gaps) != 1 || gaps[0].Path != "shop_test.go" || !strings.Contains(gaps[0].Reason, "rates_test.go") {
+						t.Errorf("direct=%v: expected incomplete coverage of rates called by shop, exit %d, gaps %v, %s", direct, code, gaps, stderr)
+					}
+				} else if code != 0 || len(gaps) != 0 {
+					t.Errorf("direct=%v: no new route, exit %d, gaps %v, %s", direct, code, gaps, stderr)
+				}
+			}
+		})
+	}
+}
+
+// A damaged source that loses its last registration can still hold tests.
+// A readable sibling keeps directory selection independent of that decision.
+func TestChangedGateLosesTestClassification(t *testing.T) {
+	bin := buildThinmintBinary(t)
+	const bridge = "export { test as enroll } from 'vitest';\n"
+	const quiet = "export function enroll(title, body) {}\n"
+	const src = "import {enroll} from './bridge'; enroll('extra', () => {});\n"
+	const open = "declare const runner: any;\nrunner.test('old',()=>{});\n"
+	const broken = "const bad = ;\n"
+	for _, tc := range []struct {
+		name, tail, next string
+		gap              bool
+	}{
+		{"intact", "", quiet, false},
+		{"unread declaration", broken, quiet, true},
+		{"prior open site", open, quiet, false},
+		{"prior open site beside damage", open + broken, quiet, true},
+		{"stable discovery", broken, "// layout\n" + bridge, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, rules := gateRepository(t, map[string]string{
+				"bridge.ts": bridge, "item.ts": src + tc.tail,
+				"sibling.ts": "import {test} from 'vitest'; test('peer', () => {});\n",
+			})
+			code, out, err := runBinary(t, bin, repo, "scan", "--rules-file", rules, "--format", "json", ".")
+			if code != 0 || decodeGateReport(t, out).Run.Tests != 2 {
+				t.Fatalf("expected two registrations before the edit, exit %d %s", code, err)
+			}
+			writeGateFiles(t, repo, map[string]string{"bridge.ts": tc.next})
+			for _, direct := range []bool{true, false} {
+				args := []string{"scan", "--gate", "--rules-file", rules, "--changed", "HEAD", "--format", "json"}
+				if direct {
+					args = append(args, "--direct")
+				}
+				code, out, err = runBinary(t, bin, repo, append(args, ".")...)
+				gaps := decodeGateReport(t, out).Run.UnanalyzedPaths
+				if tc.gap {
+					if code != 2 || len(gaps) != 1 || gaps[0].Path != "item.ts" || strings.Contains(gaps[0].Reason, "runner.test") {
+						t.Errorf("direct=%t: expected missing coverage of item.ts, exit %d %v %s", direct, code, gaps, err)
+					}
+				} else if code != 0 || len(gaps) != 0 {
+					t.Errorf("direct=%t: no new gaps, exit %d %v %s", direct, code, gaps, err)
+				}
+			}
+		})
+	}
+}
+
+// The runner can exclude a function while a different framework's
+// registration becomes uncertain in the same unchanged file.
+func TestExcludedFileWithIndependentRegistration(t *testing.T) {
+	bin := buildThinmintBinary(t)
+	const test = "def test_ready(): pass\n"
+	const config = "[pytest]\npython_files = "
+	for _, lost := range []bool{false, true} {
+		repo, rules := gateRepository(t, map[string]string{
+			"pytest.ini":   config + "test_*.py\n",
+			"test_keep.py": test,
+			"base.py":      "import unittest\nclass Parent(unittest.TestCase): pass\n",
+			"test_shop.py": test + "from base import Parent\nclass ShopCase(Parent):\n    def test_price(self): pass\n",
+		})
+		writeGateFiles(t, repo, map[string]string{"pytest.ini": config + "test_keep.py\n"})
+		if lost {
+			runGit(t, repo, "rm", "-q", "base.py")
+		}
+		for _, direct := range []bool{false, true} {
+			args := []string{"scan", "--gate", "--rules-file", rules, "--changed", "HEAD", "--format", "json"}
+			if direct {
+				args = append(args, "--direct")
+			}
+			code, out, err := runBinary(t, bin, repo, append(args, ".")...)
+			run := decodeGateReport(t, out).Run
+			gaps := run.UnanalyzedPaths
+			if len(run.Warnings) != 1 {
+				t.Errorf("lost=%t direct=%t: expected one file exclusion, got %v", lost, direct, run.Warnings)
+			}
+			if lost {
+				if code != 2 || len(gaps) != 1 || gaps[0].Path != "test_shop.py" || !strings.Contains(gaps[0].Reason, "Parent") {
+					t.Errorf("direct=%t: expected gap for the missing base, exit %d %v %s", direct, code, gaps, err)
+				}
+			} else if code != 0 || len(gaps) != 0 {
+				t.Errorf("direct=%t: exclusion only, exit %d %v %s", direct, code, gaps, err)
+			}
+		}
+	}
+}

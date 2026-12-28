@@ -18,7 +18,7 @@ whether requested paths were analyzed.
 |---|---|
 | `0` | Neither failure condition below occurred. A scan can still contain findings and incomplete tests. |
 | `1` | `--gate` was requested and a complete declaration has an unacknowledged `cannot_fail` finding without assumptions from a rule declaring `gate: true` (under `--changed BASE`, only findings [proven absent](analysis.md#finding-identity) at `BASE` fail the gate). |
-| `2` | Invalid arguments, unknown revision, unreadable rules or acknowledgements, or fatal I/O error. Also `--gate` with a named path that [was not analyzed](analysis.md#paths) (including an explicitly named unsupported file or a wholly unsupported directory/checkout), a selected source that may contain tests but could not be read or parsed (subject to the change filter below), or a changed supported file with lost discovery under `--changed` (even if other paths were clean). |
+| `2` | Invalid arguments, unknown revision, unreadable rules or acknowledgements, or fatal I/O error. Also `--gate` with a named path that [was not analyzed](analysis.md#paths) (including an explicitly named unsupported file or a wholly unsupported directory/checkout), a selected source that may contain tests but could not be read or parsed (subject to the change filter below), or lost discovery under `--changed` (even if other paths were clean). |
 
 A readable sibling does not cover an unreadable source. Under `--changed`,
 an unreadable file in a directory with other readable tests does not by
@@ -27,6 +27,16 @@ content digests establish that its bytes are unchanged. A source containing
 a literal NUL byte still has a digest. A file above 4 MiB has none. Naming
 an unreadable test file still requests analysis of that file, even when
 its bytes match the base.
+
+An unchanged test can acquire a new path through helpers to a call that
+might register another test. If thinmint cannot resolve that call, the
+changed gate reports incomplete coverage even with `--direct`. A different
+test already reaching the same call does not cover the new path.
+Thinmint compares the whole intervening helper, so an edit inside it
+can reopen the gap even when the call looks the same. It can follow a
+unique whole-file move or align calls inside an unchanged top-level
+function after a layout edit. It cannot align individual methods inside
+an edited class.
 
 Each Git listing is limited to 250,000 entries, 32 MiB total and 64 KiB per
 entry, including metadata and NUL terminators. These limits apply before
