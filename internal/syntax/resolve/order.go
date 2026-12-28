@@ -153,6 +153,25 @@ func (f *file) leaks(name string, s, at syntax.Node) bool {
 	})
 }
 
+// A parameter is bound before the next parameter. Within a pattern, an
+// earlier sibling is ready, but the pattern's own default runs first.
+func (d *decl) parameterBound(at syntax.Node) bool {
+	if d.from.Span().End <= at.Span().Start {
+		return true
+	}
+	name := d.said()
+	if name == at {
+		return true // lookup of the binding itself
+	}
+	for n := name; n.Valid() && n != d.from; n = n.Parent() {
+		p := n.Parent()
+		if p.Kind() == syntax.Pattern && within(at, p) {
+			return n.Span().End <= at.Span().Start && !within(at, p.One(syntax.PartValue))
+		}
+	}
+	return false
+}
+
 // ends is where a declaration has taken effect.
 func (d *decl) ends() int {
 	switch d.from.Kind() {
