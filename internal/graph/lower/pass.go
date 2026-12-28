@@ -46,7 +46,7 @@ func (c *call) takeReceiver(fn syntax.Node) *graph.Value {
 		return first.value
 	}
 	parameters := fn.All(syntax.PartParameters)
-	if len(parameters) == 0 {
+	if len(parameters) == 0 || parameters[0].Attr(syntax.AttrBy) == "position" {
 		return nil
 	}
 	name := parameterName(parameters[0])
@@ -62,32 +62,30 @@ func (c *call) takeReceiver(fn syntax.Node) *graph.Value {
 // pass binds the parameters of the function that was entered.
 func (c call) pass(fn *closure) {
 	parameters := c.passSelf(fn)
-	spread := slices.ContainsFunc(c.arguments, func(a argument) bool { return a.spread })
-	left := passing{slices.Clone(c.arguments)}
-	first := func(a argument) bool { return a.label == "" }
+	given := make([]passed, len(c.arguments))
+	for i, a := range c.arguments {
+		given[i] = passed{label: a.label, spread: a.spread, keyed: a.keyed}
+	}
+	sel := newArgSelector(given)
 	for _, p := range parameters {
-		name, variadic := parameterName(p), p.Attr(syntax.AttrVariadic)
-		a, ok := left.take(func(a argument) bool { return a.label != "" && a.label == name })
-		if !ok && variadic == "" {
-			// What a spread gives can take any place after it.
-			if i := slices.IndexFunc(left.rest, first); i >= 0 && !left.rest[i].spread {
-				a, ok = left.take(first)
-			}
+		variadic := p.Attr(syntax.AttrVariadic)
+		if variadic != "" {
+			c.bind(p, c.collected(p, sel.takeVariadic(p)))
+			continue
 		}
-		switch {
-		case ok:
-			c.bind(p, a.value)
-		case variadic != "":
-			c.bind(p, c.collected(p, &left))
-		case p.One(syntax.PartDefault).Valid() && !spread:
+		if ai := sel.takeSingle(p); ai >= 0 {
+			c.bind(p, c.arguments[ai].value)
+			continue
+		}
+		if p.One(syntax.PartDefault).Valid() && !spreadMaySupply(p.Attr(syntax.AttrBy), given) {
 			v, made := fn.defaults[p]
 			if !made {
 				v = c.value(p.One(syntax.PartDefault))
 			}
 			c.bind(p, v)
-		default:
-			c.bind(p, nil)
+			continue
 		}
+		c.bind(p, nil)
 	}
 }
 
@@ -129,6 +127,83 @@ func namesBase(rules *language.Rules, n syntax.Node) bool {
 type passed struct {
 	label  string
 	spread bool
+	keyed  bool
+}
+
+// argSelector assigns call arguments to parameters, each once, respecting
+// parameter passing modes (positional-only, keyword-only) and variadics.
+type argSelector struct {
+	given []passed
+	used  []bool
+}
+
+func newArgSelector(given []passed) argSelector {
+	return argSelector{given: given, used: make([]bool, len(given))}
+}
+
+func (s *argSelector) firstUnused(match func(passed) bool) int {
+	for i, g := range s.given {
+		if !s.used[i] && match(g) {
+			return i
+		}
+	}
+	return -1
+}
+
+func (s *argSelector) takeSingle(p syntax.Node) int {
+	name, by, variadic := parameterName(p), p.Attr(syntax.AttrBy), p.Attr(syntax.AttrVariadic)
+	if variadic != "" {
+		return -1
+	}
+	if by != "position" && name != "" {
+		if ai := s.firstUnused(func(g passed) bool {
+			return !g.spread && g.label != "" && g.label == name
+		}); ai >= 0 {
+			s.used[ai] = true
+			return ai
+		}
+	}
+	if by != "name" {
+		// What a spread gives can take any place after it.
+		if ai := s.firstUnused(func(g passed) bool {
+			return g.label == ""
+		}); ai >= 0 && !s.given[ai].spread {
+			s.used[ai] = true
+			return ai
+		}
+	}
+	return -1
+}
+
+func (s *argSelector) takeVariadic(p syntax.Node) []int {
+	labels := p.Attr(syntax.AttrVariadic) == "map"
+	var out []int
+	for ai, g := range s.given {
+		if s.used[ai] {
+			continue
+		}
+		if (g.spread && g.keyed == labels) || (!g.spread && (g.label != "") == labels) {
+			s.used[ai] = true
+			out = append(out, ai)
+		}
+	}
+	return out
+}
+
+func spreadMaySupply(by string, given []passed) bool {
+	return slices.ContainsFunc(given, func(g passed) bool {
+		if !g.spread {
+			return false
+		}
+		switch by {
+		case "position":
+			return !g.keyed
+		case "name":
+			return g.keyed
+		default:
+			return true
+		}
+	})
 }
 
 // taken says which argument a parameter takes, or -1 if the call
@@ -138,21 +213,25 @@ func taken(fn syntax.Node, param int, given []passed, method bool) (argument int
 	if !fn.Valid() || param == 0 || method || slices.ContainsFunc(given, func(g passed) bool { return g.spread }) {
 		return 0, false
 	}
-	parameters := fn.All(syntax.PartParameters)[:param]
-	if slices.ContainsFunc(parameters, func(p syntax.Node) bool { return p.Attr(syntax.AttrVariadic) != "" }) {
+	parameters := fn.All(syntax.PartParameters)
+	if param > len(parameters) {
 		return 0, false
 	}
-	name := parameterName(parameters[param-1])
-	if i := slices.IndexFunc(given, func(g passed) bool { return g.label != "" && g.label == name }); i >= 0 {
-		return i, true
+	sel := newArgSelector(given)
+	for i, p := range parameters[:param] {
+		if p.Attr(syntax.AttrVariadic) != "" {
+			if i == param-1 {
+				return 0, false
+			}
+			sel.takeVariadic(p)
+			continue
+		}
+		ai := sel.takeSingle(p)
+		if i == param-1 {
+			return ai, true
+		}
 	}
-	if param <= len(given) && !slices.ContainsFunc(given[:param], func(g passed) bool { return g.label != "" }) {
-		return param - 1, true
-	}
-	if slices.ContainsFunc(given, func(g passed) bool { return g.label != "" }) {
-		return 0, false
-	}
-	return -1, true
+	return 0, false
 }
 
 func parameterName(p syntax.Node) string {
@@ -163,19 +242,17 @@ func parameterName(p syntax.Node) string {
 }
 
 // collected is what a variadic parameter takes.
-func (c call) collected(p syntax.Node, left *passing) *graph.Value {
-	var parts []*graph.Value
-	labels := p.Attr(syntax.AttrVariadic) == "map"
-	for {
-		a, ok := left.take(func(a argument) bool { return a.spread || (a.label != "") == labels })
-		if !ok {
-			v := c.derived(p, collectionKind, parts...)
-			c.about[v] = about{storage: collectionStorage}
-			return v
-		}
+func (c call) collected(p syntax.Node, indices []int) *graph.Value {
+	parts := make([]*graph.Value, 0, len(indices))
+	for _, i := range indices {
+		a := c.arguments[i]
+		v := a.value
 		if a.spread {
-			a.value = c.derived(p, spreadKind, a.value)
+			v = c.derived(p, spreadKind, v)
 		}
-		parts = append(parts, a.value)
+		parts = append(parts, v)
 	}
+	v := c.derived(p, collectionKind, parts...)
+	c.about[v] = about{storage: collectionStorage}
+	return v
 }

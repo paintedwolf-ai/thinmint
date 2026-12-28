@@ -224,7 +224,7 @@ type about struct {
 	element  syntax.Node   // the declared element type of a list or array
 	ordered  bool          // every two values of its type have an order
 	runs     *closure
-	class    syntax.Node
+	owner    *resolve.Identity  // a resolved namespace or class held as a value
 	above    *graph.Value       // the object that this names as one of a class above its own
 	declared *resolve.Identity  // the type outside the project that a function states for it
 	instance *resolve.Identity  // the type it has in this activation

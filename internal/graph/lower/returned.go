@@ -38,14 +38,20 @@ func (c call) returns(v *graph.Value, fn *closure, s *summary) {
 		value = value.Args[0] // the call stands for the first of its results
 	}
 	c.recordReturn(op, value)
-	// A freestanding module function needs no frame or receiver from the factory.
-	target := c.about[value].runs
-	if target != nil && op.Pure && !op.Unknown && !value.Unknown && !value.Killed &&
-		target.self == nil && target.node.Kind() == syntax.Function &&
-		target.node.Parent() == target.node.Tree().Root() && !target.node.One(syntax.PartReceiver).Valid() {
-		known := c.about[v]
-		known.runs = target
-		c.about[v] = known
+	if op.Pure && !op.Unknown && !value.Unknown && !value.Killed {
+		held := c.about[value]
+		if held.owner != nil {
+			known := c.about[v]
+			known.owner = held.owner
+			c.about[v] = known
+		}
+		// A freestanding module function needs no frame or receiver from the factory.
+		if target := held.runs; target != nil && target.self == nil && target.node.Kind() == syntax.Function &&
+			target.node.Parent() == target.node.Tree().Root() && !target.node.One(syntax.PartReceiver).Valid() {
+			known := c.about[v]
+			known.runs = target
+			c.about[v] = known
+		}
 	}
 	if value.Kind == collectionKind || c.about[value].sized != nil {
 		least, most := c.size(value)

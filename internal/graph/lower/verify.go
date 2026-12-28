@@ -305,7 +305,7 @@ func (r *reading) expects(s checks.Step, calls *graph.Value, operands []*graph.V
 		if o.Role != frameworks.AsCall || e.double == nil || name == "" {
 			continue
 		}
-		at, _ := stage{&r.state}.placeOf(s.Subject.Node, e.double, name)
+		at, _ := stage{&r.state}.placeOf(e.double, name)
 		spread{&r.state}.lose(at, calls)
 	}
 }
@@ -358,5 +358,5 @@ func (e *expectation) kept(in *state) bool {
 // settlesAtOnce says that a value is certainly not an async function.
 func (w *knowledge) settlesAtOnce(v *graph.Value) bool {
 	known := w.about[v]
-	return known.runs != nil && !known.runs.node.Has(syntax.IsAsync) || known.class.Valid() || known.literal != nil
+	return known.runs != nil && !known.runs.node.Has(syntax.IsAsync) || known.owner != nil && known.owner.Outcome == resolve.Definite || known.literal != nil
 }

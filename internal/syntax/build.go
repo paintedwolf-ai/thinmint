@@ -61,7 +61,7 @@ type builder[T width] struct {
 	*arrays[T]
 	tree *Tree
 	text strings.Builder
-	seen map[string]uint32 // where a text starts
+	seen map[string]uint32 // one-based text IDs in build order
 }
 
 // Build makes a tree from drafts. A draft without the shape of its kind is an
@@ -69,10 +69,6 @@ type builder[T width] struct {
 func Build(path string, s *language.Surface, source string, root *Draft) (*Tree, error) {
 	return (treeSize{seen: make(map[string]uint32)}).build(path, s, source, root)
 }
-
-// Sizing marks each distinct string once. The ordered build replaces
-// the marker with its byte offset after storage is reserved.
-const unplaced = math.MaxUint32
 
 const maxExtendedOffset = 1<<20 - 1
 
@@ -82,7 +78,7 @@ type treeSize struct {
 	coordinates, offsets  uint
 }
 
-// Every attribute needs a record, but its offsets address the shared text.
+// Every attribute needs a name and ID. Only distinct nonempty values need ends.
 // Counts saturate beyond the parser limit.
 func (size *treeSize) include(d *Draft) {
 	size.nodes = min(size.nodes+1, math.MaxInt32+1)
@@ -91,11 +87,11 @@ func (size *treeSize) include(d *Draft) {
 	size.coordinates |= uint(d.Span.Line | d.Span.Column)
 	size.offsets |= uint(d.Span.Start | d.Span.End)
 	for _, text := range d.Attrs {
-		if _, found := size.seen[text]; !found {
+		if _, found := size.seen[text]; text != "" && !found {
 			if size.seen == nil {
 				size.seen = make(map[string]uint32)
 			}
-			size.seen[text] = unplaced
+			size.seen[text] = 0
 			size.payload = min(size.payload+uint(len(text)), math.MaxInt32+1)
 		}
 	}
@@ -107,16 +103,18 @@ func (size treeSize) narrow() bool {
 }
 
 func (size treeSize) reserve(b *parseBudget) bool {
-	if !b.reserve(size.payload, 1) {
-		return false
-	}
 	if size.narrow() {
 		return (size.offsets <= math.MaxUint16 || b.reserve(size.nodes, 1)) &&
-			b.reserve(size.nodes, unsafe.Sizeof(record[uint16]{})) &&
-			b.reserve(size.attrs, unsafe.Sizeof(attr[uint16]{}))
+			reserveArrays[uint16](b, size)
 	}
-	return b.reserve(size.nodes, unsafe.Sizeof(record[uint32]{})) &&
-		b.reserve(size.attrs, unsafe.Sizeof(attr[uint32]{}))
+	return reserveArrays[uint32](b, size)
+}
+
+func reserveArrays[T width](b *parseBudget, size treeSize) bool {
+	return b.reserve(size.payload, 1) &&
+		b.reserve(size.nodes, unsafe.Sizeof(record[T]{})) &&
+		b.reserve(size.attrs, 1+unsafe.Sizeof(T(0))) &&
+		b.reserve(uint(len(size.seen)), unsafe.Sizeof(T(0)))
 }
 
 func (size treeSize) build(path string, s *language.Surface, source string, root *Draft) (*Tree, error) {
@@ -142,7 +140,9 @@ func (size treeSize) build(path string, s *language.Surface, source string, root
 func (a *arrays[T]) build(t *Tree, size treeSize, root *Draft) error {
 	if size.nodes > 0 {
 		a.nodes = make([]record[T], 0, size.nodes)
-		a.attrs = make([]attr[T], 0, size.attrs)
+		a.names = make([]uint8, 0, size.attrs)
+		a.ids = make([]T, 0, size.attrs)
+		a.ends = make([]T, 0, len(size.seen))
 	}
 	b := builder[T]{arrays: a, tree: t, seen: size.seen}
 	b.text.Grow(int(size.payload))
@@ -176,26 +176,17 @@ func (b *builder[T]) add(d *Draft, parent T, part uint8) error {
 	r := record[T]{
 		kind: number(kindNames, d.Kind), part: part, parent: parent,
 		line: T(d.Span.Line), column: T(d.Span.Column), start: T(d.Span.Start), end: T(d.Span.End),
-		attr: T(len(b.attrs)),
+		attr: T(len(b.names)),
 	}
 	for _, f := range slices.Compact(slices.Sorted(slices.Values(d.Flags))) {
-		b.attrs = append(b.attrs, attr[T]{name: number(attrNames, string(f))})
+		if err := b.attribute(string(f), ""); err != nil {
+			return err
+		}
 	}
 	for _, a := range slices.Sorted(maps.Keys(d.Attrs)) {
-		text := d.Attrs[a]
-		start, ok := b.seen[text]
-		if !ok || start == unplaced {
-			if uint64(len(text))+uint64(b.text.Len()) > limit {
-				return fmt.Errorf("attribute text exceeds its record width")
-			}
-			start = uint32(b.text.Len())
-			b.text.WriteString(text)
-			b.seen[text] = start
+		if err := b.attribute(string(a), d.Attrs[a]); err != nil {
+			return err
 		}
-		b.attrs = append(b.attrs, attr[T]{number(attrNames, string(a)), T(start), T(start) + T(len(text))})
-	}
-	if uint64(len(b.attrs)) > limit {
-		return fmt.Errorf("attribute count exceeds its record width")
 	}
 	b.nodes = append(b.nodes, r)
 	for _, p := range shapes[d.Kind].parts {
@@ -206,6 +197,26 @@ func (b *builder[T]) add(d *Draft, parent T, part uint8) error {
 		}
 	}
 	b.nodes[at].after = T(len(b.nodes))
+	return nil
+}
+
+func (b *builder[T]) attribute(name, text string) error {
+	limit := uint64(^T(0))
+	if uint64(len(b.names)) >= limit {
+		return fmt.Errorf("attribute count exceeds its record width")
+	}
+	id := b.seen[text]
+	if text != "" && id == 0 {
+		if uint64(len(text))+uint64(b.text.Len()) > limit {
+			return fmt.Errorf("attribute text exceeds its record width")
+		}
+		b.text.WriteString(text)
+		b.ends = append(b.ends, T(b.text.Len()))
+		id = uint32(len(b.ends))
+		b.seen[text] = id
+	}
+	b.names = append(b.names, number(attrNames, name))
+	b.ids = append(b.ids, T(id))
 	return nil
 }
 

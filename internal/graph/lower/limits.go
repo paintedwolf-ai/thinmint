@@ -37,7 +37,7 @@ func (w *state) unknown(u unknown) {
 				continue
 			}
 			known := w.about[v]
-			away := s.name.Scope.Valid() && s.name.Scope.Tree() != u.at.Tree() && known.runs == nil && !known.class.Valid()
+			away := s.name.Scope.Valid() && s.name.Scope.Tree() != u.at.Tree() && known.runs == nil && !known.class().Valid()
 			if known.literal != nil || away {
 				spread{w}.lose(s, u.call.Results[0])
 			}

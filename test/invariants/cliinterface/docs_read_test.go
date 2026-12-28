@@ -1,0 +1,90 @@
+package cliinterface_test
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/paintedwolf-ai/snib"
+	"github.com/paintedwolf-ai/snib/snibtest"
+	"github.com/paintedwolf-ai/thinmint/internal/cli"
+	"github.com/paintedwolf-ai/thinmint/test/invariants"
+	"github.com/paintedwolf-ai/thinmint/test/invariants/cliinterface"
+)
+
+func TestReadRepoCLIDocsFailsOnUnreadableDoc(t *testing.T) {
+	t.Parallel()
+	rule := snibtest.Bare(snibtest.Rule(t, cliinterface.Family, "cli-is-closed-set"))
+	baseFiles := map[string]string{
+		"internal/cli/spec.go": "package cli\n\nvar Commands int\n",
+		"main.go": `package main
+import "flag"
+func main(){flag.String("format","","output")}
+`,
+		"README.md": "`thinmint explain` `thinmint scan --format json` `thinmint frameworks` `thinmint languages` `thinmint predicates` `thinmint facts` `thinmint rules` `thinmint version`",
+	}
+	attachTable := func(c *snib.Corpus) {
+		formats := []string{"text", "json", "sarif", "markdown"}
+		invariants.Part(c, "command table", func() ([]cli.CommandSpec, error) {
+			return []cli.CommandSpec{
+				{Name: "scan", Formats: formats, Flags: []cli.FlagSpec{{Name: "format", Usage: "output"}}},
+				{Name: "explain", Formats: formats},
+				{Name: "facts"},
+				{Name: "frameworks"},
+				{Name: "languages"},
+				{Name: "predicates"},
+				{Name: "rules"},
+				{Name: "version"},
+			}, nil
+		})
+	}
+
+	t.Run("missing README.md fails", func(t *testing.T) {
+		t.Parallel()
+		files := map[string]string{
+			"internal/cli/spec.go": baseFiles["internal/cli/spec.go"],
+			"main.go":              baseFiles["main.go"],
+			"docs/guide.md":        "# Guide\n",
+		}
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		attachTable(c)
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Fails, 0)
+	})
+
+	t.Run("missing docs directory fails", func(t *testing.T) {
+		t.Parallel()
+		c := snibtest.Fixture(t, invariants.Layout, "", baseFiles)
+		defer c.Close()
+		attachTable(c)
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Fails, 0)
+	})
+
+	t.Run("docs path is not a directory", func(t *testing.T) {
+		t.Parallel()
+		c := snibtest.Fixture(t, invariants.Layout, "", snibtest.With(baseFiles, map[string]string{
+			"docs": "not a directory\n",
+		}))
+		defer c.Close()
+		attachTable(c)
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Fails, 0)
+	})
+
+	t.Run("unreadable markdown file in docs", func(t *testing.T) {
+		t.Parallel()
+		if os.Geteuid() == 0 {
+			t.Skip("root ignores file mode 0000")
+		}
+		c := snibtest.Fixture(t, invariants.Layout, "", snibtest.With(baseFiles, map[string]string{
+			"docs/broken.md": "Run `thinmint scan --bogus-flag`.\n",
+		}))
+		defer c.Close()
+		broken := filepath.Join(c.Root(), "docs", "broken.md")
+		if err := os.Chmod(broken, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(broken, 0o644) })
+		attachTable(c)
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Fails, 0)
+	})
+}
