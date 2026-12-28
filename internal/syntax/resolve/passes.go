@@ -60,6 +60,15 @@ func (t *touching) passes(b Binding) []passed {
 	return got.value
 }
 
+// A local lookup keeps only its own transfers. A spelling lookup can
+// serve any nonlocal binding with that name, even in another file.
+func samePassGroup(b, of Binding) bool {
+	if local(b) {
+		return of == b
+	}
+	return !local(of) && of.Name == b.Name
+}
+
 // passing reads every use that can be of a variable. What resolving and
 // following the uses of one variable assumes is kept apart from the others with
 // its name.
@@ -77,7 +86,7 @@ func (t *touching) passing(b Binding) map[Binding]remembered[[]passed] {
 		before := t.relied
 		t.relied = Assumptions{}
 		of := t.bound(n)
-		if of == (Binding{}) {
+		if of == (Binding{}) || len(t.runs) == 0 && !samePassGroup(b, of) {
 			t.relied = before
 			continue
 		}
