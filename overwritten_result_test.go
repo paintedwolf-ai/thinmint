@@ -6,6 +6,36 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
 
+func TestOverwrittenResultAfterImport(t *testing.T) {
+	const plain = "def read():\n    return 2\n"
+	const local = "def read():\n    import plugin\n    return 2\n"
+	const delegate = "def read():\n    value = load()\n    return 2\n"
+	const test = `import sys
+from model import read
+
+def test_read():
+    value = read()
+    value = 3
+    assert value == 3
+    assert 'plugin' in sys.modules
+`
+	for _, tc := range []struct {
+		name, source string
+		want         bool
+	}{
+		{"at call", local, false},
+		{"at definition", "import plugin\n" + plain, true},
+		{"imported name", "def read():\n    from plugin import ready\n    return 2\n", false},
+		{"through a binding", "def load():\n    import plugin\n    return 1\n" + delegate, false},
+		{"before either call", "import plugin\ndef load():\n    return 1\n" + delegate, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{"model.py": tc.source, "plugin.py": "ready = True\n", "test_model.py": test}
+			checkOverwrite(t, files, 5, tc.want)
+		})
+	}
+}
+
 func TestOverwriteAfterAssertionMessage(t *testing.T) {
 	for _, tc := range []struct {
 		name, check string
@@ -48,7 +78,7 @@ func TestOverwriteAfterAssertionMessage(t *testing.T) {
 
 func checkOverwrite(t *testing.T, files map[string]string, line int, want bool) {
 	t.Helper()
-	r := scanRevisionExact(t, files, files, engine.Options{Severity: "low", Workers: 1})
+	r := scanRevisionExact(t, files, files, engine.Options{Diagnostics: true, Severity: "low", Workers: 1})
 	if r.Run.Tests != 1 || r.Run.Checks != 2 || r.Run.Unresolved != 0 || len(r.Run.Errors) != 0 {
 		t.Fatalf("unexpected scan: %+v", r.Run)
 	}
