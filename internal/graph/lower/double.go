@@ -388,26 +388,74 @@ func (w *walker) around(n syntax.Node, made []*double, run func()) {
 	})
 }
 
-// among lists the doubles that a value may be, each of them once.
+// Resource acquisition only begins doubles represented by actual values.
 func (w stage) among(v *graph.Value, seen map[*graph.Value]bool) []*double {
-	if v == nil || seen[v] {
+	found, _ := w.candidates(v, seen, nil)
+	return found
+}
+
+// possible returns all the candidates of a value containing an ambiguous
+// member read. A join may also include a directly held double.
+func (w stage) possible(v *graph.Value) []*double {
+	if v == nil || v.Kind != graph.JoinKind || len(w.standing.selected) == 0 {
+		ds := w.standing.selected[v]
+		w.cost.Work += len(ds)
+		return ds
+	}
+	found, ambiguous := w.candidates(v, map[*graph.Value]bool{}, w.standing.selected)
+	if !ambiguous {
 		return nil
 	}
-	seen[v] = true
-	if d := w.about[v].double; d != nil {
-		return []*double{d}
+	return found
+}
+
+func (w stage) candidates(v *graph.Value, seen map[*graph.Value]bool, selected map[*graph.Value][]*double) ([]*double, bool) {
+	if v == nil || seen[v] {
+		return nil, false
+	}
+	if v.Kind != graph.JoinKind {
+		seen[v] = true
+		if d := w.about[v].double; d != nil {
+			return []*double{d}, false
+		}
+		ds := selected[v]
+		return ds, len(ds) > 0
 	}
 	var out []*double
-	if v.Kind == graph.JoinKind {
-		for _, x := range v.Deps {
-			for _, d := range w.among(x, seen) {
-				if !slices.Contains(out, d) {
-					out = append(out, d)
-				}
+	ambiguous := false
+	added := map[*double]bool{}
+	add := func(d *double) {
+		if !added[d] {
+			added[d] = true
+			out = append(out, d)
+		}
+	}
+	var visit func(*graph.Value)
+	visit = func(x *graph.Value) {
+		if x == nil || seen[x] {
+			return
+		}
+		seen[x] = true
+		if d := w.about[x].double; d != nil {
+			add(d)
+			return
+		}
+		if ds := selected[x]; len(ds) > 0 {
+			ambiguous = true
+			w.cost.Work += len(ds)
+			for _, d := range ds {
+				add(d)
+			}
+		}
+		if x.Kind == graph.JoinKind {
+			w.cost.Work += len(x.Deps)
+			for _, arg := range x.Deps {
+				visit(arg)
 			}
 		}
 	}
-	return out
+	visit(v)
+	return out, ambiguous
 }
 
 // doubted says that other code may have begun or ended a double.
