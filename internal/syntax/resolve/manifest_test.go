@@ -88,6 +88,22 @@ func TestManifestInstallerTOMLContinuations(t *testing.T) {
 			toml: "[project]\nname = \"shop\"\nversion = '1.0\n",
 			want: false,
 		},
+		"nested multiline in inline table does not fabricate project": {
+			toml: "metadata = { note = \"\"\"\n[project]\n[tool.pytest.ini_options]\nasyncio_mode = \"auto\"\n# \"\"\" }\n",
+			want: false,
+		},
+		"valid project before multiline inline table fails closed": {
+			toml: "[project]\nname = \"shop\"\nmetadata = { note = \"\"\"\n# \"\"\" }\n",
+			want: false,
+		},
+		"closed inline table with brace and comment preserves project": {
+			toml: "metadata = { note = \"a } # b\", nested = { x = 1 } } # comment\n[project]\nname = \"shop\"\n",
+			want: true,
+		},
+		"array-of-tables project stays excluded": {
+			toml: "[[project]]\nname = \"shop\"\n",
+			want: false,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

@@ -30,3 +30,62 @@ func TestBlockTailTerminators(t *testing.T) {
 		})
 	}
 }
+
+func TestReadSettingsTOMLInlineTablesAndINIControl(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		toml         bool
+		src          string
+		wantOK       bool
+		wantHeadings int
+	}{
+		"closed single-line inline table preserves following heading": {
+			toml:         true,
+			src:          "metadata = { note = \"a } # b\", nested = { x = 1 }, list = [1, 2] } # trailing\n[project]\nname = \"shop\"\n",
+			wantOK:       true,
+			wantHeadings: 1,
+		},
+		"nested multiline string inside inline table rejected": {
+			toml:   true,
+			src:    "metadata = { note = \"\"\"\n[project]\n[tool.pytest.ini_options]\nasyncio_mode = \"auto\"\n# \"\"\" }\n",
+			wantOK: false,
+		},
+		"valid heading before multiline inline table rejected": {
+			toml:   true,
+			src:    "[project]\nname = \"shop\"\nmetadata = { note = \"\"\"\n# \"\"\" }\n",
+			wantOK: false,
+		},
+		"unclosed inline table rejected": {
+			toml:   true,
+			src:    "metadata = { note = \"ok\"\n[project]\n",
+			wantOK: false,
+		},
+		"unclosed quoted string inside inline table rejected": {
+			toml:   true,
+			src:    "metadata = { note = \"ok }\n[project]\n",
+			wantOK: false,
+		},
+		"INI value starting with brace stays accepted": {
+			toml:         false,
+			src:          "[pytest]\naddopts = {not-toml\nasyncio_mode = auto\n",
+			wantOK:       true,
+			wantHeadings: 1,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			headings := 0
+			ok := syntax.ReadSettings([]byte(tc.src), tc.toml, func(s syntax.Setting) {
+				if s.Heading != "" {
+					headings++
+				}
+			})
+			if ok != tc.wantOK {
+				t.Fatalf("ReadSettings ok = %t, want %t", ok, tc.wantOK)
+			}
+			if tc.wantOK && headings != tc.wantHeadings {
+				t.Errorf("headings = %d, want %d", headings, tc.wantHeadings)
+			}
+		})
+	}
+}
