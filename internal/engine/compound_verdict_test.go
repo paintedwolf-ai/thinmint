@@ -44,8 +44,9 @@ func TestCompoundVerdictEnginePathsAndNilCheckExit(t *testing.T) {
 	// Below maxPaths: returning failure paths carry explicit fail exits and are
 	// not successful, while the continuing control path remains successful.
 	a, under := lowerGo(1)
-	anyCheck := a.wrap(under.Checks[0])
-	sawReturnFail, sawPass := false, false
+	firstCheck := a.wrap(under.Checks[0])
+	afterCheck := a.wrap(under.Checks[len(under.Checks)-1])
+	sawReturnFail, sawPass, sawExitCheckTrue, sawBranchReturnFalse := false, false, false, false
 	for _, p := range under.Paths {
 		if !p.HasExit("return") {
 			if under.IsPathSuccessful(p) {
@@ -61,12 +62,41 @@ func TestCompoundVerdictEnginePathsAndNilCheckExit(t *testing.T) {
 			if a.fact("exit_kind", []any{en, "fail"}) == query.True {
 				sawReturnFail = true
 			}
-			_ = a.fact("exit_check", []any{en, anyCheck})
-			_ = a.fact("precedes_in_region", []any{en, anyCheck})
+			if ex.Check != nil {
+				if got := a.fact("exit_check", []any{en, a.wrap(ex.Check)}); got != query.True {
+					t.Errorf("exit_check on own check = %v, want true", got)
+				} else {
+					sawExitCheckTrue = true
+				}
+				if got := a.fact("exit_check", []any{en, afterCheck}); got != query.False {
+					t.Errorf("exit_check on distinct trailing check = %v, want false", got)
+				}
+			} else if got := a.fact("exit_check", []any{en, firstCheck}); got != query.False {
+				t.Errorf("exit_check on nil-check exit = %v, want false", got)
+			}
+			if ex.Kind == "return" {
+				if got := a.fact("precedes_in_region", []any{en, afterCheck}); got != query.False {
+					t.Errorf("precedes_in_region(branch return, outer afterCheck) = %v, want false", got)
+				} else {
+					sawBranchReturnFalse = true
+				}
+				if got := a.fact("precedes_in_region", []any{en, firstCheck}); got != query.False {
+					t.Errorf("precedes_in_region(branch return, earlierCheck) = %v, want false", got)
+				}
+			}
 		}
 	}
-	if !sawReturnFail || !sawPass {
-		t.Errorf("under maxPaths: sawReturnFail=%v, sawPass=%v, want both true", sawReturnFail, sawPass)
+	if !sawReturnFail || !sawPass || !sawExitCheckTrue || !sawBranchReturnFalse {
+		t.Errorf("under maxPaths: sawReturnFail=%v, sawPass=%v, sawExitCheckTrue=%v, sawBranchReturnFalse=%v, want all true",
+			sawReturnFail, sawPass, sawExitCheckTrue, sawBranchReturnFalse)
+	}
+	bodyExitEarly := a.wrap(&graph.Exit{Kind: "return", Region: under.Regions[0], Order: 0})
+	if got := a.fact("precedes_in_region", []any{bodyExitEarly, afterCheck}); got != query.True {
+		t.Errorf("precedes_in_region(body early exit, afterCheck) = %v, want true", got)
+	}
+	bodyExitLate := a.wrap(&graph.Exit{Kind: "return", Region: under.Regions[0], Order: 1 << 20})
+	if got := a.fact("precedes_in_region", []any{bodyExitLate, afterCheck}); got != query.False {
+		t.Errorf("precedes_in_region(body late exit, afterCheck) = %v, want false", got)
 	}
 
 	// Over maxPaths: assert path-limit uncertainty rather than assuming !IsSuccessful
@@ -89,12 +119,21 @@ func TestCompoundVerdictEnginePathsAndNilCheckExit(t *testing.T) {
 		t.Error("over maxPaths: expected collapsed path to record Unknown uncertainty")
 	}
 
-	// Direct consumer safety: Exit.Check == nil does not panic and evaluates cleanly.
+	// Direct consumer safety: Exit.Check == nil, nil Region, and unowned Check
+	// evaluate cleanly to False / Unknown without panicking.
 	nilExit := oa.wrap(&graph.Exit{Kind: "fail", Region: over.Regions[0]})
 	if got := oa.fact("exit_check", []any{nilExit, oa.wrap(over.Checks[0])}); got != query.False {
 		t.Errorf("nil-check exit_check = %v, want false", got)
 	}
 	if got := oa.fact("exit_kind", []any{nilExit, "fail"}); got != query.True {
 		t.Errorf("nil-check exit_kind = %v, want true", got)
+	}
+	nilRegionExit := oa.wrap(&graph.Exit{Kind: "return"})
+	if got := oa.fact("precedes_in_region", []any{nilRegionExit, oa.wrap(over.Checks[0])}); got != query.False {
+		t.Errorf("nil-region precedes_in_region = %v, want false", got)
+	}
+	unownedCheck := oa.wrap(&graph.Check{Expr: "detached"})
+	if got := oa.fact("precedes_in_region", []any{nilExit, unownedCheck}); got != query.Unknown {
+		t.Errorf("unowned-check precedes_in_region = %v, want unknown", got)
 	}
 }
