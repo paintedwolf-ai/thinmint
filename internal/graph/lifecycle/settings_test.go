@@ -290,6 +290,30 @@ func TestTOMLArrayOfTablesPythonFilesUnknown(t *testing.T) {
 			toml: "[[\"tool.pytest\"]]\n[tool.pytest.ini_options]\npython_files = [\"other_*.py\"]\n",
 			want: "",
 		},
+		"inline ini_options under tool.pytest leaves default uncertain": {
+			toml: "[tool.pytest]\nini_options = { python_files = [\"other_*.py\"] }\n",
+			want: "test_a unknown",
+		},
+		"inline pytest under tool leaves default uncertain": {
+			toml: "[tool]\npytest = { ini_options = { python_files = [\"other_*.py\"] } }\n",
+			want: "test_a unknown",
+		},
+		"dotted inline tool.pytest.ini_options leaves default uncertain": {
+			toml: "tool.pytest.ini_options = { python_files = [\"other_*.py\"] }\n",
+			want: "test_a unknown",
+		},
+		"root inline tool with pytest leaves default uncertain": {
+			toml: "tool = { pytest = { ini_options = { python_files = [\"other_*.py\"] } } }\n",
+			want: "test_a unknown",
+		},
+		"root inline tool with unrelated key keeps default active": {
+			toml: "tool = { other = { python_files = [\"other_*.py\"] } }\n",
+			want: "test_a runs",
+		},
+		"unrelated inline table under tool.other keeps default active": {
+			toml: "[tool.other]\nmeta = { python_files = [\"other_*.py\"] }\n",
+			want: "test_a runs",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

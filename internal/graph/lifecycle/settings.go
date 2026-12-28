@@ -9,15 +9,26 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/pelletier/go-toml/v2"
 )
 
 // options is what a configuration file says, by section and name with a dot
 // between them.
 type options struct {
-	toml       bool
-	values     map[string]option
-	sections   []string
-	arrayPaths map[string]bool
+	toml         bool
+	values       map[string]option
+	sections     []string
+	arrayPaths   map[string]bool
+	inlineTables map[string]inlineTable
+}
+
+// maxInlineTableBytes bounds inline TOML table decoding per assignment; larger
+// inline tables stay opaque and fail closed if they sit at or above a runner section.
+const maxInlineTableBytes = 16 << 10
+
+type inlineTable struct {
+	entries map[string]any
+	opaque  bool
 }
 
 type option struct {
@@ -134,7 +145,14 @@ func readOptions(name string, data []byte) (options, bool) {
 		}
 		if out.toml {
 			full := append(slices.Clone(sectionPath), s.Path...)
-			out.values[tomlPathKey(full)] = read
+			pathKey := tomlPathKey(full)
+			out.values[pathKey] = read
+			if raw := strings.TrimSpace(value); strings.HasPrefix(raw, "{") {
+				if out.inlineTables == nil {
+					out.inlineTables = map[string]inlineTable{}
+				}
+				out.inlineTables[pathKey] = parseInlineTable(raw)
+			}
 			return
 		}
 		out.values[strings.TrimPrefix(section+"."+key, ".")] = read
@@ -218,6 +236,55 @@ func (o options) hasArray(sections []string) bool {
 	})
 }
 
+func parseInlineTable(raw string) inlineTable {
+	if len(raw) > maxInlineTableBytes {
+		return inlineTable{opaque: true}
+	}
+	var doc map[string]any
+	if err := toml.Unmarshal([]byte("v = "+raw), &doc); err != nil {
+		return inlineTable{opaque: true}
+	}
+	entries, ok := doc["v"].(map[string]any)
+	if !ok {
+		return inlineTable{opaque: true}
+	}
+	return inlineTable{entries: entries}
+}
+
+func (it inlineTable) touches(rest []string) bool {
+	if len(rest) == 0 || it.opaque {
+		return true
+	}
+	var cur any = it.entries
+	for _, seg := range rest {
+		m, ok := cur.(map[string]any)
+		if !ok {
+			return false
+		}
+		next, ok := m[seg]
+		if !ok {
+			return false
+		}
+		cur = next
+	}
+	return true
+}
+
+func (o options) hasInlineSection(sections []string) bool {
+	if !o.toml || len(o.inlineTables) == 0 {
+		return false
+	}
+	for _, section := range sections {
+		segs := strings.Split(section, ".")
+		for i := 1; i <= len(segs); i++ {
+			if it, ok := o.inlineTables[tomlPathKey(segs[:i])]; ok && it.touches(segs[i:]) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // settingsIn reads the first file of a directory that counts, with the sections
 // that hold the options. A file that cannot be read has no values.
 func (p *project) settingsIn(dir string, files []frameworks.SettingsFile) (set options, sections []string, counts bool) {
@@ -227,7 +294,7 @@ func (p *project) settingsIn(dir string, files []frameworks.SettingsFile) (set o
 		if !ok {
 			continue
 		}
-		if set.values == nil || set.hasArray(f.Sections) {
+		if set.values == nil || set.hasArray(f.Sections) || set.hasInlineSection(f.Sections) {
 			return options{}, nil, true
 		}
 		if !f.Needed || slices.ContainsFunc(f.Sections, set.has) {
