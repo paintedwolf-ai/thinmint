@@ -1910,7 +1910,10 @@ requesting such a column gets an unknown value. A direct column also
 replaces a same-named fixture requested through `autouse` or `usefixtures`.
 Unrelated fixtures can still run. Unknown column names can replace even
 automatic or explicitly requested fixtures, so their checks and exits stay
-uncertain. Direct uses of the same shared table can also become unresolved.
+uncertain. For inputs matched by name, generated columns with explicit
+`names` also leave provider checks and exits open. Generators that simply
+label their own arguments do not imply a provider request.
+Direct uses of the same shared table can also become unresolved.
 
 The limit is 256 rows per declaration, including combinations of sources.
 If a table exceeds the limit or a source cannot be read, thinmint counts

@@ -70,6 +70,7 @@ func (in *inputs) fields() []Input {
 // scheduled. A loop binds its own variables and a suite its own parameters.
 func (in *inputs) reserve(f *found) []syntax.Node {
 	var out []syntax.Node
+	var setup syntax.Node
 	for _, r := range f.sources() {
 		if r.row == nil {
 			continue
@@ -78,11 +79,16 @@ func (in *inputs) reserve(f *found) []syntax.Node {
 		params := r.params
 		switch {
 		case r.unknownField("rows"):
-			in.openNames = true
+			in.openNames, setup = true, r.at
 		case rows == nil:
 			continue
 		case rows.Reach == "names" && len(rows.Names) > 0:
 			names, _ := columnNames(in.reader, r.role)
+			// Generated columns can run their providers. Unknown names
+			// also leave open which providers the test needs.
+			if len(names) == 0 || rows.Source == "generated" {
+				setup = r.at
+			}
 			if len(names) == 0 {
 				in.openNames = true
 				break
@@ -99,6 +105,9 @@ func (in *inputs) reserve(f *found) []syntax.Node {
 			continue
 		}
 		in.unplaced = append(in.unplaced, params...)
+	}
+	if setup.Valid() && f.row != nil && f.row.Through == "parameter" && f.row.Matched == "name" {
+		in.gap(setup, "a table may require provider setup that is not followed")
 	}
 	return out
 }
