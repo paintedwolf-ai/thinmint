@@ -254,8 +254,12 @@ func TestReadSettingsTOMLContinuations(t *testing.T) {
 		"quoted close bracket in list": {hdr + "\nmarkers = [\n  \"a]b\",\n  \"c\",\n]\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, "[\n\"a]b\",\n\"c\",\n]"},
 		"nested arrays with brackets":  {hdr + "\nitems = [\n  [\"a[\", [\"b]\"]],\n  [\"c\"], # ]\n]\nasyncio_mode = \"auto\"\n", true, []string{"items", "asyncio_mode"}, []string{hdr}, `"auto"`, ""},
 		"multiline string in array":    {hdr + "\nmarkers = [\n  \"\"\"\n  [\n  \"\"\",\n]\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, ""},
-		"triple literal fake assign":   {hdr + "\nmarkers = '''\n[\nasyncio_mode = \"strict\"\n'''\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, ""},
+		"triple literal fake assign":   {hdr + "\nmarkers = '''\n[\nasyncio_mode = \"strict\"\n'''\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, "'''\n[\nasyncio_mode = \"strict\"\n'''"},
 		"later project heading":        {hdr + "\nmarkers = [\"slow: [network\"]\n[project]\nname = \"shop\"\n", true, []string{"markers", "name"}, []string{hdr, "[project]"}, "", ""},
+		"closed basic scalar escape":   {hdr + "\nmarkers = \"say \\\"hi\\\"\" # ok\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, `"say \"hi\"" # ok`},
+		"closed literal scalar":        {hdr + "\nmarkers = 'raw\\path' # ok\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, `'raw\path' # ok`},
+		"unclosed basic scalar":        {hdr + "\nasyncio_mode = \"auto\"\nmarkers = \"unclosed\n", false, nil, nil, "", ""},
+		"unclosed literal scalar":      {hdr + "\nasyncio_mode = \"auto\"\nmarkers = 'unclosed\n", false, nil, nil, "", ""},
 		"unclosed array":               {hdr + "\nmarkers = [\n  \"slow\"\nasyncio_mode = \"auto\"\n", false, nil, nil, "", ""},
 		"unclosed multiline string":    {hdr + "\nmarkers = \"\"\"\nslow\nasyncio_mode = \"auto\"\n", false, nil, nil, "", ""},
 		"unclosed quote in array":      {hdr + "\nmarkers = [\"slow\n]\nasyncio_mode = \"auto\"\n", false, nil, nil, "", ""},
@@ -307,6 +311,35 @@ func TestReadSettingsINIIndentationPreserved(t *testing.T) {
 	}
 	if got["addopts"] != "-q\n--cov" || got["asyncio_mode"] != "auto" {
 		t.Fatalf("INI settings = %v", got)
+	}
+}
+
+func TestReadSettingsTOMLKeySegments(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		input string
+		want  [][]string
+	}{
+		"dotted bare segments": {"[tool.pytest.ini_options]\nasyncio_mode = \"auto\"\n", [][]string{{"tool", "pytest", "ini_options"}, {"asyncio_mode"}}},
+		"quoted literal dot":   {"[\"tool.pytest.ini_options\"]\n\"asyncio mode\" = \"auto\"\n", [][]string{{"tool.pytest.ini_options"}, {"asyncio mode"}}},
+		"individually quoted":  {"[\"tool\".\"pytest\".'ini_options']\n'asyncio_mode' = \"auto\"\n", [][]string{{"tool", "pytest", "ini_options"}, {"asyncio_mode"}}},
+		"escaped quote in key": {"[\"a\\\"b\".c] # comment\n'd.e'.f = 1\n", [][]string{{"a\"b", "c"}, {"d.e", "f"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var got [][]string
+			if !syntax.ReadSettings([]byte(tc.input), true, func(s syntax.Setting) { got = append(got, s.Path) }) {
+				t.Fatalf("ReadSettings returned false for valid TOML %q", tc.input)
+			}
+			if len(got) != len(tc.want) {
+				t.Fatalf("paths = %q, want %q", got, tc.want)
+			}
+			for i := range got {
+				if !slices.Equal(got[i], tc.want[i]) {
+					t.Errorf("path[%d] = %q, want %q", i, got[i], tc.want[i])
+				}
+			}
+		})
 	}
 }
 

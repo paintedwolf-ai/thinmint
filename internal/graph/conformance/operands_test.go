@@ -252,15 +252,15 @@ func TestResultThatIsAnArgument(t *testing.T) {
 	for name, c := range map[string]struct {
 		returns  string
 		complete bool
-		inputs   int
-		argument bool
+		inputs   []int
+		identity int // -1 when not an identity return
 	}{
-		"argument":        {"    alias = x\n    return alias\n", true, 1, true},
-		"sum":             {"    return x + y\n", true, 2, false},
-		"one of two":      {"    if ok:\n        return x\n    return y\n", false, 0, false},
-		"something else":  {"    if ok:\n        return x\n    return dynamic(x)\n", false, 0, false},
-		"other addend":    {"    return x + external\n", true, 1, false},
-		"nothing of them": {"    return 3\n", true, 0, false},
+		"argument":        {"    alias = x\n    return alias\n", true, []int{1}, 1},
+		"sum":             {"    return x + y\n", true, []int{1, 2}, -1},
+		"one of two":      {"    if ok:\n        return x\n    return y\n", false, nil, -1},
+		"something else":  {"    if ok:\n        return x\n    return dynamic(x)\n", false, nil, -1},
+		"other addend":    {"    return x + external\n", true, []int{1}, -1},
+		"nothing of them": {"    return 3\n", true, nil, -1},
 	} {
 		files := python("from lib import choose\n\ndef test_choose():\n    assert choose(True, 4, 7) == 4\n")
 		files["lib.py"] = "def choose(ok, x, y):\n" + c.returns
@@ -280,8 +280,33 @@ func TestResultThatIsAnArgument(t *testing.T) {
 				t.Errorf("%s: the result is not described: %+v", name, s)
 			}
 			continue
-		} else if o := call.Outputs[0]; o.Complete != c.complete || c.complete && len(o.Inputs) != c.inputs || (o.Identity != nil) != c.argument {
-			t.Errorf("%s: complete %v, %d inputs, an argument %v", name, o.Complete, len(o.Inputs), o.Identity != nil)
+		} else {
+			o := call.Outputs[0]
+			if o.Complete != c.complete {
+				t.Errorf("%s: complete %v, want %v", name, o.Complete, c.complete)
+			}
+			if c.complete {
+				var gotInputs []int
+				for _, inp := range o.Inputs {
+					idx := slices.Index(call.Arguments, inp)
+					if idx < 0 {
+						t.Errorf("%s: input %v not found in call.Arguments", name, inp)
+						continue
+					}
+					gotInputs = append(gotInputs, idx)
+				}
+				slices.Sort(gotInputs)
+				if !slices.Equal(gotInputs, c.inputs) {
+					t.Errorf("%s: input arg indices %v, want %v", name, gotInputs, c.inputs)
+				}
+			}
+			if c.identity >= 0 {
+				if o.Identity == nil || o.Identity != call.Arguments[c.identity] {
+					t.Errorf("%s: identity %v, want arg[%d] (%v)", name, o.Identity, c.identity, call.Arguments[c.identity])
+				}
+			} else if o.Identity != nil {
+				t.Errorf("%s: identity %v, want nil", name, o.Identity)
+			}
 		}
 	}
 }

@@ -41,7 +41,22 @@ func (ps *paths) manifest(name string, data []byte) {
 func (ps *paths) installer(dir string, data []byte, toml bool, sections ...string) {
 	found := false
 	ok := syntax.ReadSettings(data, toml, func(s syntax.Setting) {
-		if h := s.Heading; h != "" && slices.Contains(sections, strings.TrimSpace(h[1:len(h)-1])) {
+		if s.Heading == "" {
+			return
+		}
+		if toml {
+			if strings.HasPrefix(s.Heading, "[[") {
+				return
+			}
+			for _, sec := range sections {
+				if slices.Equal(s.Path, strings.Split(sec, ".")) {
+					found = true
+					return
+				}
+			}
+			return
+		}
+		if slices.Contains(sections, strings.TrimSpace(s.Heading[1:len(s.Heading)-1])) {
 			found = true
 		}
 	})
