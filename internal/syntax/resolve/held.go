@@ -54,6 +54,24 @@ func (q evaluation) held(b Binding, d *decl, c Constant) receipt {
 	return receipt{h.calls, ok}
 }
 
+// HoldsCall reports whether a binding still holds the result of one call.
+// Its uses as a callee are allowed, but handing it to another call is open.
+func (p *Program) HoldsCall(b Binding, value syntax.Node) (bool, []Assumption) {
+	q := evaluation{p.query()}
+	type callee heldIn
+	ok := remember(q.asker, &q.uses, callee{b, value}, func() bool {
+		ds := q.declarations(b)
+		if len(ds) != 1 || ds[0].value != value || !ds[0].fixed(q.fileOf(ds[0].node)) || q.addressed(ds[0]) {
+			return false
+		}
+		got := q.held(b, ds[0], Constant{At: value, opaque: true})
+		return got.ok && !slices.ContainsFunc(got.calls[value], func(use syntax.Node) bool {
+			return use.Kind() == syntax.Argument
+		})
+	})
+	return ok, q.relied.Items()
+}
+
 // Kept lists calls that receive a field or a module constant, or what it holds.
 // It is false if other code may change that, or if it is no value of which the
 // source shows all.

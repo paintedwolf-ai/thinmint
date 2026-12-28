@@ -11,17 +11,16 @@ import (
 // list or record of constants, a negative number, joined text, or a name that
 // is given one such value and nothing else.
 func (p *Program) Constant(n syntax.Node) (Constant, bool) {
-	return p.evaluate(n, false)
+	return evaluation{p.query()}.evaluate(n, false)
 }
 
 // Entries asks for a stable list without requiring the result of every
 // expression in it. An opaque cell has only At, never a constant value.
 func (p *Program) Entries(n syntax.Node) (Constant, bool) {
-	return p.evaluate(n, true)
+	return evaluation{p.query()}.evaluate(n, true)
 }
 
-func (p *Program) evaluate(n syntax.Node, entries bool) (Constant, bool) {
-	q := evaluation{p.query()}
+func (q evaluation) evaluate(n syntax.Node, entries bool) (Constant, bool) {
 	c, ok := q.read(n, map[syntax.Node]bool{}, entries)
 	if ok {
 		c.Assumed = q.relied.Items()
