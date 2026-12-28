@@ -342,6 +342,7 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 			}
 		}
 	}
+	var acceptList, acceptMap bool
 	for i, p := range parameters {
 		if v := p.Attr(syntax.AttrVariadic); v != "" {
 			labels := v == "map"
@@ -356,7 +357,7 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 		} else if !hasBound[i] {
 			by := p.Attr(syntax.AttrBy)
 			if (by != "name" && hasList) || (by != "position" && hasUnknownMap) {
-				hasBound[i] = true
+				acceptList, acceptMap, hasBound[i] = acceptList || by != "name", acceptMap || by != "position", true
 			} else if !p.One(syntax.PartDefault).Valid() {
 				return nil, false
 			} else {
@@ -372,12 +373,18 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 			return nil, false
 		}
 		if !g.keyed {
+			if !acceptList {
+				return nil, false
+			}
 			continue
 		}
 		for _, k := range g.keys {
 			if !usedKeys[k] {
 				return nil, false
 			}
+		}
+		if !g.knownKeys && !acceptMap {
+			return nil, false
 		}
 	}
 	return plan, true

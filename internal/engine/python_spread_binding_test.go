@@ -269,9 +269,19 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 			wantRule: false,
 		},
 		{
-			name: "nested unknown mapping spread may be empty",
+			name: "nested unknown mapping spread without kwargs stays conservatively rejected",
 			source: `def test_case(d):
     def f(a):
+        return "ok"
+    s = f(**{"a": 1, **d})
+    assert s.startswith("")
+`,
+			wantRule: false,
+		},
+		{
+			name: "nested unknown mapping spread with kwargs remains valid",
+			source: `def test_case(d):
+    def f(a, **kw):
         return "ok"
     s = f(**{"a": 1, **d})
     assert s.startswith("")
