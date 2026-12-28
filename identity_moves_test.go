@@ -252,36 +252,55 @@ func TestMovedOwnerCoverage(t *testing.T) {
 
 func TestOpenRegistrationAfterFileSelection(t *testing.T) {
 	const path = "shop.py"
-	files := func(pattern string) map[string]string {
+	files := func(pattern, source string) map[string]string {
 		return map[string]string{
-			path:           "from vendorlib import Parent\nclass ShopCase(Parent):\n    def test_price(self): pass\n",
+			path:           source,
 			"test_keep.py": "def test_keep(): pass\n",
 			"pytest.ini":   "[pytest]\npython_files = test_*.py " + pattern + "\n",
 		}
 	}
-	for name, c := range map[string]struct {
-		before, after string
-		gap           bool
+	for kind, body := range map[string]struct {
+		source, reason, uncertain string
+		unread                    bool
 	}{
-		"enters":          {"", "shop.py", true},
-		"possibly enters": {"", "sh[oa]p.py", true},
-		"still excluded":  {"", "store.py", false},
-		"still selected":  {"shop.py", "*.py", false},
-		"leaves":          {"shop.py", "", false},
+		"open":    {"from vendorlib import Parent\nclass ShopCase(Parent):\n    def test_price(self): pass\n", "Parent", "Parent", false},
+		"damaged": {"def test_price():\n    assert True +\n", "syntax", "test_price", true},
+		"unread":  {"def test_price(): pass\x00", "NUL", "NUL", true},
 	} {
-		t.Run(name, func(t *testing.T) {
-			repo := newIdentityRepo(t, files(c.before))
-			repo.replace(files(c.after))
-			for _, direct := range []bool{false, true} {
-				run := repo.scan(engine.Options{Base: "HEAD", Direct: direct}).Run
-				gaps := run.UnanalyzedPaths
-				if run.Incomplete(true) != c.gap || !c.gap && len(gaps) != 0 {
-					t.Fatalf("direct=%t: unexpected coverage %v", direct, gaps)
+		for name, c := range map[string]struct {
+			before, after  string
+			gap, uncertain bool
+		}{
+			"enters":          {"", "shop.py", true, false},
+			"possibly enters": {"", "sh[oa]p.py", true, true},
+			"still excluded":  {"", "store.py", false, false},
+			"still selected":  {"shop.py", "*.py", false, false},
+			"leaves":          {"shop.py", "", false, false},
+		} {
+			t.Run(kind+"/"+name, func(t *testing.T) {
+				repo := newIdentityRepo(t, files(c.before, body.source))
+				repo.replace(files(c.after, body.source))
+				reason := body.reason
+				if c.uncertain {
+					reason = body.uncertain
 				}
-				if c.gap && (len(gaps) != 1 || gaps[0].Path != path || !strings.Contains(gaps[0].Reason, "Parent")) {
-					t.Errorf("direct=%t: expected missing parent at %s, got %v", direct, path, gaps)
+				if body.unread && c.before != "" && c.after != "" {
+					named := repo.scan(engine.Options{Base: "HEAD", Paths: []string{path}}).Run
+					if !named.Incomplete(true) || len(named.UnanalyzedPaths) != 1 || named.UnanalyzedPaths[0].Path != path {
+						t.Errorf("explicit request: %v", named.UnanalyzedPaths)
+					}
 				}
-			}
-		})
+				for _, direct := range []bool{false, true} {
+					run := repo.scan(engine.Options{Base: "HEAD", Direct: direct}).Run
+					gaps := run.UnanalyzedPaths
+					if run.Incomplete(true) != c.gap || !c.gap && len(gaps) != 0 {
+						t.Fatalf("direct=%t: unexpected coverage %v", direct, gaps)
+					}
+					if c.gap && (len(gaps) != 1 || gaps[0].Path != path || !strings.Contains(gaps[0].Reason, reason)) {
+						t.Errorf("direct=%t: expected gap at %s, got %v", direct, path, gaps)
+					}
+				}
+			})
+		}
 	}
 }

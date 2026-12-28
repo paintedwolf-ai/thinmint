@@ -22,9 +22,12 @@ whether requested paths were analyzed.
 
 Under `--changed`, an unreadable file alongside readable tests does not
 by itself block the gate if it was unreadable at **the same path** in the
-base and the content digests match. A file containing a literal NUL byte
-has a digest. A file above 4 MiB has none. Naming an unreadable test file
-explicitly still requests analysis even if its bytes match the base.
+base, the content digests match and the file has not entered possible
+runner selection. A settings change can bring an excluded path into scope
+even if the file has no readable tests or cannot be parsed at all.
+A file containing a literal NUL byte has a digest. A file above 4 MiB has none.
+Naming an unreadable test file explicitly still requests analysis
+even if its bytes match the base.
 
 Moving a test file with a literal NUL byte, or one where syntax
 errors reach every test, leaves the gate incomplete even on an exact

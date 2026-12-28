@@ -551,6 +551,11 @@ func (s *snapshot) sameFile(old *snapshot, from, path string) bool {
 	return old != nil && s.files[path] != "" && old.files[from] == s.files[path] && old.bad[from] == s.bad[path]
 }
 
+// Previously excluded source can enter runner selection without a byte edit.
+func (s *snapshot) sameCoverage(old *snapshot, from, path string) bool {
+	return s.sameFile(old, from, path) && (!old.code[from].Excluded || s.code[path].Excluded)
+}
+
 // mayHoldTests lists remaining selected files whose test status or
 // completeness is uncertain. With an older revision it lists those
 // whose bytes changed or whose discovery lost its classification or gained
@@ -575,17 +580,11 @@ func (s *snapshot) mayHoldTests(old *snapshot, seen map[string]bool, moves fileM
 				}
 			}
 			why := ""
-			if !s.sameFile(old, from, path) {
+			if !s.sameCoverage(old, from, path) {
 				why = c.Why
 			} else if !s.sameInputs(old) {
 				before := old.code[from]
-				// A previously excluded file can now enter the runner's
-				// selection, even when its unresolved sites have not moved.
-				if before.Excluded && !c.Excluded {
-					why = c.Why
-				} else {
-					why = routes.newRoute(before, c)
-				}
+				why = routes.newRoute(before, c)
 				// An old unresolved site neither explains nor hides loss of
 				// the file's classification. A runner exclusion can explain it.
 				if why == "" && before.Tests && !c.Tests && !before.LostFileMatch(c) && s.index.Losses(path) > 0 {
