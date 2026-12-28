@@ -269,7 +269,7 @@ func (w walker) entries(n syntax.Node, entries []syntax.Node, home syntax.Node) 
 			if home == w.root {
 				w.exports[textOf(value)] = d
 			}
-			w.said()[value] = d
+			w.said[value] = d
 		} else {
 			w.add(d)
 		}
