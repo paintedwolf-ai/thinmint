@@ -32,7 +32,13 @@ func consumeDamage(w *state, v *graph.Value) {
 		if at, ok := w.damaged[part]; ok {
 			recordLoss(w, at)
 		} else if part.Kind == graph.JoinKind {
-			todo = append(todo, part.Deps...)
+			w.cost.Work += len(part.Deps)
+			if w.overBudget() {
+				return
+			}
+			for _, dep := range slices.Backward(part.Deps) {
+				todo = append(todo, dep)
+			}
 		} else {
 			continue
 		}
