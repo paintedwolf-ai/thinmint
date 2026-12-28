@@ -325,6 +325,24 @@ func git(subcmd string, args ...string) (string, error) {
 				wantCount: 0,
 			},
 			{
+				name:      "reassignment clearing separator in one arm exposes later forbidden flag",
+				src:       "package engine\n\nfunc bad(cond bool) {\n\targs := []string{\"-lz\", \"--\"}\n\tif cond {\n\t\targs = []string{\"-lz\"}\n\t}\n\targs = append(args, \"--textconv\")\n\t_, _ = git(\"ls-tree\", args...)\n}\n",
+				wantLine:  8,
+				wantCol:   22,
+				wantFlag:  "--textconv",
+				wantCount: 1,
+			},
+			{
+				name:      "separator introduced on both arms protects later operand",
+				src:       "package engine\n\nfunc ok(cond bool) {\n\targs := []string{\"-lz\"}\n\tif cond {\n\t\targs = append(args, \"--\")\n\t} else {\n\t\targs = append(args, \"--full-tree\", \"--\")\n\t}\n\targs = append(args, \"--textconv\")\n\t_, _ = git(\"ls-tree\", args...)\n}\n",
+				wantCount: 0,
+			},
+			{
+				name:      "discarded flag replaced unconditionally within same branch passes",
+				src:       "package engine\n\nfunc ok(cond bool) {\n\targs := []string{\"-p\", \"HEAD:a.go\"}\n\tif cond {\n\t\targs = append(args, \"--textconv\")\n\t\targs = []string{\"-p\", \"HEAD:b.go\"}\n\t}\n\t_, _ = git(\"cat-file\", args...)\n}\n",
+				wantCount: 0,
+			},
+			{
 				name:      "unrelated closure separator does not mask outer forbidden option",
 				src:       "package engine\n\nfunc bad() {\n\targs := []string{\"-p\"}\n\t_ = func() { args = append(args, \"--\", \"a.go\") }\n\targs = append(args, \"--textconv\")\n\t_, _ = git(\"cat-file\", args...)\n}\n",
 				wantLine:  6,
