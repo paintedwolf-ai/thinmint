@@ -76,7 +76,7 @@ func (f *file) stands(n syntax.Node) bool {
 	case n.Kind() == syntax.Name:
 		up := n.Parent()
 		return n.Name() == rule.Object && !(up.Valid() && up.Kind() == syntax.Member && up.One(syntax.PartName) == n) &&
-			f.said[n] == nil && len(inSight(f, rule.Object, n)) == 0
+			f.saidAt(n) == nil && len(inSight(f, rule.Object, n)) == 0
 	case n.Kind() == syntax.Member:
 		of, whole := n.One(syntax.PartObject), f.splitName(rule.Whole)
 		return of.Valid() && of.Kind() == syntax.Name && of.Name() == whole[0] && n.One(syntax.PartName).Name() == whole[1] &&
