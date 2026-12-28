@@ -111,10 +111,6 @@ func facts(x *graph.Test) string {
 	for i, v := range x.Values {
 		valIdx[v] = i
 	}
-	opIdx := make(map[*graph.Operation]int, len(x.Operations))
-	for i, o := range x.Operations {
-		opIdx[o] = i
-	}
 	chkIdx := make(map[*graph.Check]int, len(x.Checks))
 	for i, c := range x.Checks {
 		chkIdx[c] = i
@@ -144,7 +140,7 @@ func facts(x *graph.Test) string {
 	for _, p := range x.Paths {
 		fmt.Fprint(&b, "p[s:")
 		for _, s := range p.Steps {
-			fmt.Fprintf(&b, "%d,", opIdx[s])
+			fmt.Fprintf(&b, "%s:%d:%d,", s.Path, s.Line, s.Column)
 		}
 		fmt.Fprint(&b, ";c:")
 		for _, c := range p.Checks {
