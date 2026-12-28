@@ -688,18 +688,23 @@ func TestSubtestEmptyIteration(t *testing.T) {
 	const header = "package shop\nimport \"testing\"\n"
 	const child = `t.Run("child",func(t *testing.T){if false {t.Fatal()}})`
 	const peer = `t.Run("peer",func(t *testing.T){if false {t.Fatal()}})`
+	local := func(over string) string {
+		return "call:=func(t *testing.T){for _,n:=range " + over + "{_=n;" + child + "}};" + `t.Run("live",func(t *testing.T){call(t)})`
+	}
 	for _, tc := range []struct {
-		name, data, body string
-		runs             bool
+		name, data, body, finding string
+		extra                     int
 	}{
-		{"direct", "", "for range []int{} {" + child + "}", false},
-		{"stored", "var rows=[]int{}", "for i:=range rows{_=i; check(t)}", false},
-		{"zero array", "type Rows [0]int;var rows=Rows{}", "for range rows{check(t)}", false},
-		{"implicit elements", "type Rows [1]int;var rows=Rows{}", "for range rows{check(t)}", true},
-		{"changed", "var rows=[]int{}", "rows=append(rows,1);for range rows{check(t)}", true},
-		{"escaped", "var rows=[]int{};func fill(p *[]int){*p=append(*p,1)}", "fill(&rows);for range rows{check(t)}", true},
-		{"same helper", "", "for range []int{} {check(t)};check(t)", true},
-		{"live first", "", "check(t);for range []int{} {check(t)}", true},
+		{"direct", "", "for range []int{} {" + child + "}", "", 0},
+		{"stored", "var rows=[]int{}", "for i:=range rows{_=i; check(t)}", "", 0},
+		{"zero array", "type Rows [0]int;var rows=Rows{}", "for range rows{check(t)}", "", 0},
+		{"implicit elements", "type Rows [1]int;var rows=Rows{}", "for range rows{check(t)}", "TestShop/child", 0},
+		{"changed", "var rows=[]int{}", "rows=append(rows,1);for range rows{check(t)}", "TestShop/child", 0},
+		{"escaped", "var rows=[]int{};func fill(p *[]int){*p=append(*p,1)}", "fill(&rows);for range rows{check(t)}", "TestShop/child", 0},
+		{"same helper", "", "for range []int{} {check(t)};check(t)", "TestShop/child", 0},
+		{"live first", "", "check(t);for range []int{} {check(t)}", "TestShop/child", 0},
+		{"outer closure empty", "var rows=[]int{}", local("rows"), "", 1},
+		{"outer closure live", "var rows=[]int{1}", local("rows"), "TestShop/live/child[0]", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newIdentityRepo(t, map[string]string{
@@ -709,8 +714,8 @@ func TestSubtestEmptyIteration(t *testing.T) {
 				"rows.go":        "package shop\n" + tc.data + "\n",
 			}).scan(engine.Options{})
 			want := []string{"TestShop/peer"}
-			if tc.runs {
-				want = append(want, "TestShop/child")
+			if tc.finding != "" {
+				want = append(want, tc.finding)
 			}
 			var names []string
 			for _, g := range r.Groups {
@@ -718,7 +723,7 @@ func TestSubtestEmptyIteration(t *testing.T) {
 			}
 			slices.Sort(names)
 			slices.Sort(want)
-			if len(r.Run.Errors) != 0 || r.Run.Tests != 1+len(want) || r.Run.Checks != len(want) || !slices.Equal(names, want) || len(findingIDs(r, "GCONST")) != len(want) {
+			if len(r.Run.Errors) != 0 || r.Run.Tests != 1+tc.extra+len(want) || r.Run.Checks != len(want) || !slices.Equal(names, want) || len(findingIDs(r, "GCONST")) != len(want) {
 				t.Fatalf("tests=%d checks=%d findings=%v errors=%v", r.Run.Tests, r.Run.Checks, names, r.Run.Errors)
 			}
 		})

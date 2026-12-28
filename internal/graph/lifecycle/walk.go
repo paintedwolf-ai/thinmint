@@ -17,13 +17,15 @@ func (e *engine) walk(n syntax.Node, p place) {
 	case syntax.Branch:
 		e.walkBranch(n, p)
 	case syntax.Loop:
-		body := n.One(syntax.PartBody)
+		body, over := n.One(syntax.PartBody), n.One(syntax.PartOver)
+		inside := p
+		inside.loops = append(slices.Clip(p.loops), iteration{at: n})
 		for _, child := range n.Children() {
-			inside := p
-			if child == body {
-				inside.loops = append(slices.Clip(p.loops), iteration{at: n})
+			if over.Valid() && child != body {
+				e.walk(child, p)
+			} else {
+				e.walk(child, inside)
 			}
-			e.walk(child, inside)
 		}
 	case syntax.Call, syntax.Member:
 		if n.IsElement() {

@@ -35,24 +35,26 @@ func (r registrations) add(t *lifecycle.Test) {
 
 // Calls of the same helper within a parent differ by the sites that led
 // to the registration. Discovery records them from the outside in.
-func (c call) child(body syntax.Node) *lifecycle.Test {
+func (c call) child(body syntax.Node) (found *lifecycle.Test, excluded bool) {
 	// A local function declared by an outer test can run in a child.
 	var candidates []*lifecycle.Test
 	for owner := c.current; owner != nil && len(candidates) == 0; owner = owner.Parent {
+		if slices.ContainsFunc(owner.Excluded[c.at], c.via) {
+			return nil, true
+		}
 		candidates = c.family.started[owner][c.at]
 	}
-	var found *lifecycle.Test
 	for _, t := range candidates {
 		if t.Body != body || !c.via(t.Via) {
 			continue
 		}
 		if found != nil {
 			c.test.Unresolvable("the subtest registration is ambiguous")
-			return nil
+			return nil, false
 		}
 		found = t
 	}
-	return found
+	return found, false
 }
 
 // Discovery records the calls it follows into declared helpers. Lowering
@@ -93,13 +95,11 @@ func (c call) subtest() bool {
 			c.unknown(unknown{reason: "a subtest may stop its caller", at: c.at, call: op, extent: graph.CallExtent, jumps: true})
 		}
 	}()
-	t := c.child(fn.node.One(syntax.PartBody))
+	t, excluded := c.child(fn.node.One(syntax.PartBody))
+	if excluded {
+		return true // no helper checks belong to the caller either
+	}
 	if t == nil {
-		// A registration excluded by discovery cannot contribute its
-		// callback's checks to the caller either.
-		if c.current != nil && slices.ContainsFunc(c.current.Excluded[c.at], c.via) {
-			return true
-		}
 		op.Total = c.part(row, fn)
 		return true
 	}
