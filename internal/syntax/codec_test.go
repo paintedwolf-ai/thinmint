@@ -310,3 +310,75 @@ func TestPythonFStringPhysicalNewlinesAndOffsets(t *testing.T) {
 		})
 	}
 }
+
+func TestPythonFormatSpecPhysicalNewlines(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		src      string
+		want     []string
+		wantHole bool
+	}{
+		{"nonraw_lf", "x = f\"\"\"{v:a\nb}\"\"\"\n", []string{"a\nb"}, false},
+		{"nonraw_crlf", "x = f\"\"\"{v:a\r\nb}\"\"\"\r\n", []string{"a\nb"}, false},
+		{"nonraw_cr", "x = f\"\"\"{v:a\rb}\"\"\"\r", []string{"a\nb"}, false},
+		{"raw_lf", "x = rf\"\"\"{v:a\nb}\"\"\"\n", []string{"a\nb"}, false},
+		{"raw_crlf", "x = rf\"\"\"{v:a\r\nb}\"\"\"\r\n", []string{"a\nb"}, false},
+		{"raw_cr", "x = rf\"\"\"{v:a\rb}\"\"\"\r", []string{"a\nb"}, false},
+		{"nonraw_nested_lf", "x = f\"\"\"{v:a\n{w}\nb}\"\"\"\n", []string{"a\n", "\nb"}, true},
+		{"nonraw_nested_crlf", "x = f\"\"\"{v:a\r\n{w}\r\nb}\"\"\"\r\n", []string{"a\n", "\nb"}, true},
+		{"nonraw_nested_cr", "x = f\"\"\"{v:a\r{w}\rb}\"\"\"\r", []string{"a\n", "\nb"}, true},
+		{"raw_nested_crlf", "x = rf\"\"\"{v:a\r\n{w}\r\nb}\"\"\"\r\n", []string{"a\n", "\nb"}, true},
+		{"raw_explicit_escapes", "x = rf\"\"\"{v:a\\r\\nb}\"\"\"\n", []string{`a\r\nb`}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tree, err := Parse("sample.py", pythonSurface(t), []byte(tc.src))
+			if err != nil {
+				t.Fatalf("Parse(%q): %v", tc.src, err)
+			}
+			wantStart := strings.Index(tc.src, ":")
+			var got []string
+			var specSpan, holeSpan Span
+			var walk func(Node)
+			walk = func(n Node) {
+				if n.Span().Start == wantStart && specSpan.End == 0 {
+					specSpan = n.Span()
+				}
+				if n.Kind() == Literal {
+					lv := n.Literal()
+					if !lv.Complete {
+						t.Fatalf("format spec fragment %q incomplete", lv.Value)
+					}
+					got = append(got, lv.Value)
+				}
+				if n.Kind() == Name && n.Name() == "w" {
+					holeSpan = n.Span()
+				}
+				for _, ch := range n.Children() {
+					walk(ch)
+				}
+			}
+			walk(tree.Root())
+			if len(got) != len(tc.want) {
+				t.Fatalf("spec literals = %q, want %q", got, tc.want)
+			}
+			for i := range tc.want {
+				if got[i] != tc.want[i] {
+					t.Fatalf("spec literal[%d] = %q, want %q", i, got[i], tc.want[i])
+				}
+			}
+			wantEnd := strings.LastIndex(tc.src, "}")
+			if specSpan.Start != wantStart || specSpan.End != wantEnd {
+				t.Fatalf("spec span %d..%d (%q), want %d..%d (%q)",
+					specSpan.Start, specSpan.End, tc.src[specSpan.Start:specSpan.End], wantStart, wantEnd, tc.src[wantStart:wantEnd])
+			}
+			if tc.wantHole {
+				wantW := strings.Index(tc.src, "{w}") + 1
+				if holeSpan.Start != wantW || holeSpan.End != wantW+1 || tc.src[holeSpan.Start:holeSpan.End] != "w" {
+					t.Fatalf("nested hole span %d..%d, want %d..%d (\"w\")", holeSpan.Start, holeSpan.End, wantW, wantW+1)
+				}
+			}
+		})
+	}
+}
