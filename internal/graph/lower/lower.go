@@ -206,19 +206,24 @@ type declarationRows struct {
 	tests []*graph.Test
 }
 
+type fileWalk struct {
+	*Lowerer
+	left    fileSpace
+	started registrations
+	pending map[*lifecycle.Test]int
+	block   []declarationRows
+}
+
 // blocks delivers a declaration and all the tests it started together, in
 // discovery order within the block. The block slice is borrowed. A file
 // refusal invalidates all earlier results.
 func (l *Lowerer) blocks(found []*lifecycle.Test, path string, limit uint64, consume func([]declarationRows)) error {
-	l = l.running(found)
-	left := fileSpace(limit)
-	pending := map[*lifecycle.Test]int{}
-	started := registrations{}
+	f := fileWalk{Lowerer: l.running(found), left: fileSpace(limit), pending: map[*lifecycle.Test]int{}, started: registrations{}}
 	for i, t := range found {
 		if t.Parent != nil {
-			pending[t] = i
+			f.pending[t] = i
 			if t.Body.Valid() {
-				started.add(t)
+				f.started.add(t)
 			}
 		}
 	}
@@ -227,31 +232,24 @@ func (l *Lowerer) blocks(found []*lifecycle.Test, path string, limit uint64, con
 		losses = found[0].Declaration.Tree().Losses()
 	}
 	var err error
-	var block []declarationRows
 	for _, inner := range []bool{false, true} {
 		for i, t := range found {
 			if t.Provisional || (t.Parent != nil) != inner {
 				continue
 			}
-			if _, ok := pending[t]; inner && !ok {
+			if _, pending := f.pending[t]; inner && !pending {
 				continue
 			}
-			own, ran, failed := l.guarded(t, started, &left)
-			if errors.Is(failed, graph.ErrFileLimit) {
+			if failed := f.guarded(t, i); errors.Is(failed, graph.ErrFileLimit) {
 				return fmt.Errorf("%s: %w (limit %d bytes)", display.Path(path), failed, limit)
-			}
-			if failed != nil {
+			} else if failed != nil {
 				err = errors.Join(err, fmt.Errorf("reading the test %s failed: %w", t.FullName(), failed))
 			}
-			block = append(block[:0], declarationRows{i, own})
-			for child, all := range ran {
-				block = append(block, declarationRows{pending[child], all})
-				delete(pending, child)
-			}
-			slices.SortFunc(block, func(a, b declarationRows) int { return a.index - b.index })
-			for _, rows := range block {
-				at := found[rows.index].Declaration
-				loss := slices.ContainsFunc(losses, func(n syntax.Node) bool { return within(n, at) })
+			slices.SortFunc(f.block, func(a, b declarationRows) int { return a.index - b.index })
+			for _, rows := range f.block {
+				decl := found[rows.index]
+				delete(f.pending, decl)
+				loss := slices.ContainsFunc(losses, func(n syntax.Node) bool { return within(n, decl.Declaration) })
 				for _, r := range rows.tests {
 					if loss {
 						r.Lose()
@@ -259,8 +257,8 @@ func (l *Lowerer) blocks(found []*lifecycle.Test, path string, limit uint64, con
 					graph.Settle(r.Unknowns)
 				}
 			}
-			consume(block)
-			clear(block)
+			consume(f.block)
+			clear(f.block)
 		}
 	}
 	if err != nil {
@@ -269,20 +267,35 @@ func (l *Lowerer) blocks(found []*lifecycle.Test, path string, limit uint64, con
 	return nil
 }
 
-// guarded records a failed reading on the test that started it.
-func (l *Lowerer) guarded(t *lifecycle.Test, started registrations, left *fileSpace) (own []*graph.Test, ran map[*lifecycle.Test][]*graph.Test, err error) {
+// guarded commits all rows or a single failed declaration. Until the whole
+// block is known, its children remain available for separate reading.
+func (f *fileWalk) guarded(t *lifecycle.Test, index int) (err error) {
 	defer func() {
 		if at := recover(); at != nil {
 			cause := defect.Describe(at)
 			placeholder := lost(t, cause)
-			if !left.retain(placeholder) {
-				own, ran, err = nil, nil, graph.ErrFileLimit
+			if !f.left.retain(placeholder) {
+				err = graph.ErrFileLimit
 				return
 			}
-			own, ran, err = []*graph.Test{placeholder}, nil, errors.New(cause)
+			clear(f.block)
+			f.block = append(f.block[:0], declarationRows{index, []*graph.Test{placeholder}})
+			err = errors.New(cause)
 		}
 	}()
-	return l.runs(t, started, left)
+	own, ran, err := f.runs(t, f.started, &f.left)
+	if err != nil {
+		return err
+	}
+	f.block = append(f.block[:0], declarationRows{index, own})
+	for child, all := range ran {
+		i, ok := f.pending[child]
+		if !ok || i == index {
+			panic("started a subtest without a pending registration")
+		}
+		f.block = append(f.block, declarationRows{i, all})
+	}
+	return nil
 }
 
 // lost is a test that was found and could not be read.
