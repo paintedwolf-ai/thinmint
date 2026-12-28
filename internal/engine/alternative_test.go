@@ -1,11 +1,48 @@
 package engine
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
 )
+
+// literalValue converts a typed *graph.Value (scalar or collection literal of
+// literal elements) into a typed answer without inspecting display text.
+func literalValue(v *graph.Value) (answer, bool) {
+	if v == nil || v.Unknown {
+		return answer{}, false
+	}
+	if x, ok := literal(v); ok {
+		return x, true
+	}
+	if v.Kind == "collection" {
+		elems := make([]any, 0, len(v.Args))
+		for _, arg := range v.Args {
+			x, ok := literal(arg)
+			if !ok {
+				return answer{}, false
+			}
+			switch x.Kind {
+			case "text":
+				elems = append(elems, x.Raw)
+			case "number":
+				elems = append(elems, x.int())
+			case "bool":
+				elems = append(elems, x.Raw == "true")
+			default:
+				return answer{}, false
+			}
+		}
+		data, err := json.Marshal(elems)
+		if err != nil {
+			return answer{}, false
+		}
+		return answer{Kind: "collection", Raw: string(data)}, true
+	}
+	return answer{}, false
+}
 
 func TestDistinctObservationAlternative(t *testing.T) {
 	for _, tc := range []struct {

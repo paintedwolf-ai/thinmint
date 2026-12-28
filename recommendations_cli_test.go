@@ -45,7 +45,7 @@ func TestTextClaimOrderOmitsRoutineUnresolvedTotals(t *testing.T) {
 						ID:             "fid-admits",
 						Rule:           query.Rule{ID: "R_ADMITS", Title: "Weak check", Claim: "admits", Severity: "high", Advice: "Check contents."},
 						Evidence:       "len(x) == 2",
-						Recommendation: `If contents matter, add a membership check that rejects ["", ""].`,
+						Recommendation: `If contents matter, add a value check that rejects ["", ""].`,
 						Span:           graph.Span{Path: "test_a.py", Line: 12},
 					},
 				},
@@ -763,32 +763,35 @@ def test_other_contents():
     items = totals("cart")
     assert items == ["c", "d"]
 `
-	for _, tc := range []struct{ name, body string }{
-		{"alone", size},
-		{"before", contents + size},
-		{"after", size + contents},
-		{"conflict_after", size + contents + conflict},
-		{"conflict_before", conflict + contents + size},
-		{"different_target", size + strings.Replace(contents, "items = totals", "items = other_totals", 1)},
-		{"different_argument", size + strings.Replace(contents, "cart", "other_cart", 1)},
+	for _, tc := range []struct {
+		name, body string
+		tests      int
+	}{
+		{"alone", size, 1},
+		{"before", contents + size, 2},
+		{"after", size + contents, 2},
+		{"conflict_after", size + contents + conflict, 3},
+		{"conflict_before", conflict + contents + size, 3},
+		{"different_target", size + strings.Replace(contents, "items = totals", "items = other_totals", 1), 2},
+		{"different_argument", size + strings.Replace(contents, "cart", "other_cart", 1), 2},
 		{"nested_def_shadow", size + `
 def test_shadowed_same_spelling():
     def totals(c):
         return ["a", "b"]
     items = totals("cart")
     assert items == ["a", "b"]
-`},
+`, 2},
 		{"idle", size + `
 def test_idle():
     return
     assert totals("cart") == ["a", "b"]
-`},
+`, 2},
 		{"expected_failure", size + `
 def test_expected_failure():
     import pytest
     with pytest.raises(ValueError):
         assert totals("cart") == ["a", "b"]
-`},
+`, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := t.TempDir()
@@ -807,7 +810,7 @@ def test_expected_failure():
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(rep.Run.Errors) != 0 || rep.Run.Tests != strings.Count(tc.body, "def test_") {
+			if len(rep.Run.Errors) != 0 || rep.Run.Tests != tc.tests {
 				t.Fatalf("incomplete fixture: %+v", rep.Run)
 			}
 			for _, g := range rep.Groups {
@@ -900,7 +903,7 @@ def test_huge_len():
 		}
 	}
 
-	// Incomplete callee (has unknown call inside body) must NOT ground sibling advice.
+	// A call with unmodeled effects cannot establish an exact expected result.
 	incompRepo := t.TempDir()
 	incompProd := `def impure_totals(c):
     log_external(c)
@@ -932,11 +935,14 @@ def test_impure_contents():
 	if err != nil {
 		t.Fatal(err)
 	}
+	if repImpure.Run.Tests != 2 || repImpure.Run.Checks != 2 || len(repImpure.Run.Errors) != 0 {
+		t.Fatalf("incomplete fixture: %+v", repImpure.Run)
+	}
 	for _, g := range repImpure.Groups {
 		if g.Test == "test_impure_size" {
 			for _, f := range g.Findings {
 				if f.RecommendedCheck != "" {
-					t.Fatalf("incomplete callee must not ground sibling advice, got check=%q witness=%+v", f.RecommendedCheck, f.Witness)
+					t.Fatalf("incomplete callee must not specify a rejecting check, got check=%q witness=%+v", f.RecommendedCheck, f.Witness)
 				}
 			}
 		}
@@ -1285,7 +1291,7 @@ def test_edited():
 // 1. A straight-line pure collection-returning function produces a validated T703 collection witness.
 // 2. A conditional branched collection-returning function is conservatively withheld with explicit uncertainty.
 // 3. A mixed-type branch (collection in one arm, text in the other) does NOT establish a collection witness.
-// 4. A collection containing an unknown/effectful call element CANNOT grant a pure summary or ground sibling advice.
+// 4. A collection containing an unknown/effectful call element CANNOT grant a pure summary.
 func TestTransferCollectionPurityAndMixedTypeControls(t *testing.T) {
 	bundledPlan := bundledPlanForTests(t)
 	repo := t.TempDir()
@@ -1321,7 +1327,7 @@ def test_mixed_branch_size_only():
     x = mixed_branch(1)
     assert len(x) == 2
 
-def test_impure_sibling_exact():
+def test_impure_exact():
     assert impure_collection(1) == [1, 2]
 
 def test_impure_collection_size_only():
@@ -1398,23 +1404,16 @@ def test_impure_collection_size_only():
 		}
 	}
 
-	// 4. Control: impure_collection ([1, external_effect(n)]) MUST NOT grant a pure summary
-	// or sibling-grounded recommended_check.
+	// Unmodeled elements prevent a pure collection proof.
 	for _, f := range byTest["test_impure_collection_size_only"] {
-		if f.RecommendedCheck != "" {
-			t.Fatalf("impure collection element must NOT grant a pure summary or sibling grounding, got %+v", f)
-		}
 		if f.Rule.ID == "T703" {
 			t.Fatalf("impure collection element must NOT produce a pure collection T703 witness, got %+v", f)
 		}
 	}
 }
 
-// TestEndToEndJSHoistedLocalFunctionShadowAbstains verifies that
-// a JS local function declaration shadows an imported helper even when called
-// BEFORE its declaration (hoisted), as well as after it, so it must NEVER ground
-// a sibling recommendation from the imported helper.
-func TestEndToEndJSHoistedLocalFunctionShadowAbstains(t *testing.T) {
+// Function declarations shadow the import throughout the callback.
+func TestEndToEndJSHoistedLocalFunctionShadow(t *testing.T) {
 	bundledPlan := bundledPlanForTests(t)
 	repo := t.TempDir()
 	cartJS := `export function totals(c) {
@@ -1424,7 +1423,7 @@ func TestEndToEndJSHoistedLocalFunctionShadowAbstains(t *testing.T) {
 	testJS := `import { test, expect } from "vitest";
 import { totals } from "./cart.js";
 
-test("sibling result", () => {
+test("exact result", () => {
   expect(totals(1)).toEqual(["a", "b"]);
 });
 
@@ -1461,12 +1460,24 @@ test("local shadow after declaration", () => {
 				t.Fatal(err)
 			}
 			runGit(t, repo, "add", "cart.js", "cart.test.js")
-			rep, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
+			rep, err := engine.Scan(bundledPlan, engine.Options{Severity: "low", Diagnostics: true})
 			if err != nil {
 				t.Fatal(err)
 			}
 			if rep.Run.Tests != 4 || rep.Run.Checks != 4 || len(rep.Run.Errors) != 0 {
 				t.Fatalf("incomplete fixture: %+v", rep.Run)
+			}
+			want := map[string]bool{"positive imported totals": true, "hoisted local shadow before declaration": false, "local shadow after declaration": false}
+			for _, o := range rep.Breakdown().Observations {
+				if production, ok := want[o.Test]; ok && o.Kind == "cardinality" {
+					if o.Production != production {
+						t.Errorf("wrong call origin: %+v", o)
+					}
+					delete(want, o.Test)
+				}
+			}
+			if len(want) > 0 {
+				t.Errorf("missing size observations: %v", want)
 			}
 			found := false
 			for _, g := range rep.Groups {
@@ -1481,8 +1492,8 @@ test("local shadow after declaration", () => {
 							t.Errorf("imported totals: check %q, witness %+v", f.RecommendedCheck, f.Witness)
 						}
 					case "hoisted local shadow before declaration", "local shadow after declaration":
-						if f.RecommendedCheck != "" {
-							t.Errorf("imported sibling used for %s: %+v", g.Test, f)
+						if f.Rule.ID == "T703" {
+							t.Errorf("local function treated as imported production code for %s: %+v", g.Test, f)
 						}
 					}
 				}
