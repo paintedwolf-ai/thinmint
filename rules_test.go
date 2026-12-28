@@ -133,7 +133,8 @@ func exerciseRulePairs(t *testing.T, p *query.Plan, pairs []rulePair) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chdir(t.TempDir()); err != nil {
+	dir := t.TempDir()
+	if err := os.Chdir(dir); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
