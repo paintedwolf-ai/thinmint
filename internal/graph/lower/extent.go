@@ -49,9 +49,9 @@ func (r *reading) extent(s checks.Step, exposesResult bool, run func()) *graph.V
 		if !r.now.live() {
 			return nil
 		}
-		return r.openCallback(s, r.operands(s.At, s.Operands), run)
+		return r.openCallback(s, r.operands(s.At, &s), run)
 	}
-	operands := r.operands(s.At, s.Operands)
+	operands := r.operands(s.At, &s)
 	base := r.fork()
 	if s.Row.Effect == "protects" {
 		r.record(spanOf(s.At))

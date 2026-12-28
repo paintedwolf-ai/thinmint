@@ -47,9 +47,7 @@ func (w *walker) resource(n syntax.Node, items []syntax.Node) *graph.Value {
 	m := managed{w, source, v, resources{w}.methodOf(v, w.rules.MemberEnter), resources{w}.methodOf(v, w.rules.MemberExit)}
 	if m.enter.Valid() {
 		if in := m.entered(); in != nil {
-			known := w.about[v]
-			known.read = true // by the method
-			w.about[v] = known
+			w.noteRead(v) // by the method
 			binder{w}.bindTo(items[0], in)
 		}
 	}

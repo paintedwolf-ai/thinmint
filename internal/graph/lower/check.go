@@ -109,7 +109,6 @@ func (r *reading) partition(condition *graph.Value) (passed, failed, open flow) 
 // throw; only unknown paths may throw.
 func (r *reading) runtimeAssert(s checks.Step, subject *graph.Value, operands []*graph.Value) {
 	passed, failed, open := r.partition(r.conditionFor(s, subject, operands))
-	what := raised(s.Row.Throws)
 	base := r.now.env
 	var live []flow
 	if passed.live() {
@@ -119,13 +118,16 @@ func (r *reading) runtimeAssert(s checks.Step, subject *graph.Value, operands []
 	if failed.live() {
 		r.now = failed
 		r.sometimesIf(passed.live() || open.live(), func() {
-			r.leave(leaving{by: byThrow, failure: what}, s.At)
+			r.runMessage(s)
+			if r.now.live() {
+				r.leave(leaving{by: byThrow, failure: raised(s.Row.Throws)}, s.At)
+			}
 		})
 		live = append(live, r.now)
 	}
 	if open.live() {
 		r.now = open
-		r.mayLeave(leaving{by: byThrow, failure: what}, s.At, nil)
+		r.mayFail(s, nil)
 		live = append(live, r.now)
 	}
 	if len(live) == 0 {
@@ -133,6 +135,22 @@ func (r *reading) runtimeAssert(s checks.Step, subject *graph.Value, operands []
 		return
 	}
 	r.now = r.join(base, live...)
+}
+
+func dynamicMessage(o checks.Operand) bool {
+	return o.Role == frameworks.AsMessage && o.Node.Valid() && o.Node.Kind() != syntax.Literal
+}
+
+// A failure branch has its own environment. A value cached on another
+// branch, including another conjunct's failure, cannot be replayed here.
+func (r *reading) runMessage(s checks.Step) {
+	if s.Row.MessageOnFailure {
+		for _, o := range s.Operands {
+			if dynamicMessage(o) && r.now.live() {
+				r.eval(o.Node)
+			}
+		}
+	}
 }
 
 // partsOf gives the conditions that a check of a truth asks for.
@@ -244,7 +262,12 @@ func (r *reading) decide(s checks.Step, c *graph.Check, condition *graph.Value) 
 			if s.Row.Failure == "record" {
 				r.sometimesIf(holds.live(), func() { r.lastCheck.failed = r.recordFailure(spanOf(s.At), c) })
 			} else {
-				r.sometimesIf(holds.live(), func() { r.fail(s.At, s.Row, c) })
+				r.sometimesIf(holds.live(), func() {
+					r.runMessage(s)
+					if r.now.live() {
+						r.fail(s.At, s.Row, c)
+					}
+				})
 			}
 			holds.env = holds.env.push()
 			r.now = r.join(base, holds, r.now)
@@ -286,7 +309,32 @@ func (r *reading) mayFail(s checks.Step, c *graph.Check) {
 	case "end_test":
 		l.by, l.settled = byFailure, true
 	}
-	r.mayLeave(l, s.At, c)
+	if !r.now.live() || !s.Row.MessageOnFailure || !slices.ContainsFunc(s.Operands, dynamicMessage) {
+		r.mayLeave(l, s.At, c)
+		return
+	}
+	// Even when the failure path ends here, a message can read a binding.
+	// Do not run the expression or carry its effects into normal execution.
+	if r.watched == 0 {
+		for _, o := range s.Operands {
+			if dynamicMessage(o) {
+				for _, b := range r.Touches(o.Node).Reads {
+					r.noteRead(r.now.env.get(r.slotOf(b)))
+				}
+			}
+		}
+		return
+	}
+	// A handler can observe the argument effects. The normal path cannot.
+	normal := r.now
+	r.fork()
+	r.now.paths = slices.Clone(normal.paths)
+	r.sometimes(func() {
+		r.runMessage(s)
+		r.mayLeave(l, s.At, c)
+	})
+	normal.env = normal.env.push()
+	r.now = normal
 }
 
 // assertion reads an arm that only fails the test as checks of the conditions
