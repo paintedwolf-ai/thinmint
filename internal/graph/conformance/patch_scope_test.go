@@ -100,14 +100,14 @@ func TestPatchBindings(t *testing.T) {
 }
 
 func patchOutcome(tests []*graph.Test) string {
-	var supplied, open, original bool
+	var supplied, open, original, unresolved bool
 	for _, g := range tests {
 		if g.Failed() {
 			return "failed"
 		}
 		for _, op := range g.Operations {
 			// A discarded warm-up can consume a one-time answer before the checked call.
-			original = original || op.Production && op.Target != "" && !op.ConfiguredReturn
+			original = original || op.Production && op.Target != "" && !op.ConfiguredReturn && checkedResult(g, op)
 			if r := op.Replacement; r != nil {
 				open = open || len(r.Possible) > 0
 				for _, call := range r.Answered {
@@ -122,7 +122,7 @@ func patchOutcome(tests []*graph.Test) string {
 		for _, check := range g.Checks {
 			for _, v := range check.Operands {
 				if v != nil && v.Origin != nil && v.Origin.Unknown && v.Origin.Target == "" {
-					open = true
+					unresolved = true
 				}
 			}
 		}
@@ -135,7 +135,9 @@ func patchOutcome(tests []*graph.Test) string {
 	switch {
 	case supplied:
 		return "match"
-	case open:
+	case original && unresolved:
+		return "mixed checked bindings"
+	case open || unresolved:
 		return "unknown"
 	case original:
 		return "clear"
@@ -160,6 +162,30 @@ func TestReplacementUncertaintyAtCheckedCall(t *testing.T) {
 		op := comparedResult(t, g, 1).Origin
 		if op.Unknown != tc.unknown || (op.Target == "") != tc.unknown || op.ConfiguredReturn {
 			t.Errorf("%s: checked operation %+v", tc.setup, op)
+		}
+	}
+}
+
+func TestIndependentCheckedBindings(t *testing.T) {
+	const original = "assert shop.price(1) == 2"
+	const opaque = "assert configure() == 2"
+	for _, calls := range [][]string{{original, opaque}, {opaque, original}} {
+		g := lowered(t, map[string]string{
+			"shop.py":      "def price(n): return n * 2\n",
+			"test_shop.py": "import shop\nfrom settings import configure\ndef test_price():\n    " + calls[0] + "\n    " + calls[1] + "\n",
+		})
+		if got := patchOutcome([]*graph.Test{g}); got != "mixed checked bindings" {
+			t.Fatalf("one verdict for two bindings: %s", got)
+		}
+		if len(g.Checks) != len(calls) {
+			t.Fatal("missing checked call")
+		}
+		for i, c := range g.Checks {
+			op := c.Operands[0].Origin
+			known := calls[i] == original
+			if op == nil || op.Production != known || (op.Target != "") != known || op.Unknown == known {
+				t.Errorf("%s: checked operation %+v", calls[i], op)
+			}
 		}
 	}
 }
