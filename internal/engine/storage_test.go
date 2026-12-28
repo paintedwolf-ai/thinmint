@@ -72,6 +72,84 @@ func TestScanStorageAcrossRevisions(t *testing.T) {
 	}
 }
 
+func TestSelectionChargesOneProbeForMissingSource(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	if err := os.Mkdir("vendor", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir("suite", 0700); err != nil {
+		t.Fatal(err)
+	}
+	const missing, production = "suite/test_missing.py", "util.py"
+	const excluded, untracked = "vendor/test_other.py", "test_local.py"
+	// Whitespace costs source bytes without adding nodes. The larger allowance
+	// fits the small peer and one probe, but not two copies of the source.
+	const pad = 32 << 10
+	const peer = "def test_peer(): assert True\n"
+	for _, path := range []string{missing, excluded, untracked, "suite/test_peer.py", production} {
+		source := peer
+		if path == production {
+			source = "value = 1" + strings.Repeat(" ", pad) + "\n"
+		} else if path != "suite/test_peer.py" {
+			source = "def test_large(): assert True" + strings.Repeat(" ", pad) + "\n"
+		}
+		if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := git("init", "-q"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git("add", missing, excluded, "suite/test_peer.py", production); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "commit", "-qm", "base"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("suite/test_peer.py", []byte(peer+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{missing, production} {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		path, gap string
+		tests     int
+	}{
+		{missing, missing, 0},
+		{"suite", missing, 1},
+		{production, "", 0},
+		{excluded, excluded, 0},
+		{untracked, untracked, 0},
+	} {
+		o := Options{Paths: []string{tc.path}, Severity: "low", Workers: 1}
+		if r, err := scan(&query.Plan{}, o, syntax.NewStorage(pad), graph.FileLimit); r != nil || !errors.Is(err, syntax.ErrStorageLimit) {
+			t.Errorf("%s: first probe refusal: report=%t error=%v", tc.path, r != nil, err)
+		}
+		r, err := scan(&query.Plan{}, o, syntax.NewStorage(pad+pad/2), graph.FileLimit)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.path, err)
+		}
+		if tc.tests > 0 && !r.Run.UncommittedTestChanges {
+			t.Errorf("%s: missed the modified peer", tc.path)
+		}
+		u := r.Run.UnanalyzedPaths
+		if tc.gap == "" {
+			if !slices.Equal(r.Run.SelectionNotices.WithoutTests, []string{production}) || len(u) != 0 || len(r.Run.PossibleTests) != 0 || r.Run.Incomplete(true) || r.Run.Tests != 0 {
+				t.Errorf("production: unexpected selection %+v", r.Run)
+			}
+			continue
+		}
+		if r.Run.Tests != tc.tests || len(u) != 1 || u[0].Path != tc.gap || u[0].Reason == "" || !r.Run.Incomplete(true) || r.Run.Incomplete(false) {
+			t.Errorf("%s: selected %d tests, gaps %+v, errors %+v", tc.path, r.Run.Tests, u, r.Run.Errors)
+		}
+	}
+}
+
 func TestFileGraphRefusalAcrossRevisions(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
