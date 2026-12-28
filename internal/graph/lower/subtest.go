@@ -214,7 +214,7 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) (*env, bool) {
 		w.now.paths = []path{w.sharedBy(start.paths)}
 	}
 	w.leftOpen(s.Test)
-	w.bindRow(s.row)
+	w.bindRow(s.row, nil)
 	base := w.now.env
 	depth := 1
 	if outer.frame != nil {
