@@ -11,6 +11,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -44,9 +45,57 @@ func sortedSet(items []string) []string {
 	return slices.Compact(out)
 }
 
+const everyTestLost = "syntax errors reach every test"
+
+type parseCoverage uint8
+
+const (
+	readable parseCoverage = iota
+	newLoss
+	existingLoss
+)
+
+// A scanner failure is reported independently and isn't proof of syntax damage.
+func allLost(tests []*graph.Test) bool {
+	return len(tests) != 0 && !slices.ContainsFunc(tests, func(t *graph.Test) bool { return !t.ParseLoss() })
+}
+
+// Identical revisions skip analysis. If there is syntax damage, establish
+// just one readable owner per requested name, sharing work across overlaps.
+func (s *snapshot) coverIdentical() error {
+	if s.parsing == nil {
+		return nil
+	}
+	for _, name := range s.named.names {
+		for _, file := range s.named.coverage[name].read {
+			if _, seen := s.parsing[file]; !seen {
+				tests, err := s.lower(file)
+				if err != nil {
+					return err
+				}
+				s.parsing[file] = readable
+				if allLost(tests) {
+					s.parsing[file] = existingLoss
+				}
+			}
+			if s.parsing[file] == readable {
+				break
+			}
+		}
+	}
+	return nil
+}
+
+func (s *snapshot) settle() error {
+	return s.named.settle(s.root, func(file string) bool { return s.parsing[file] == readable })
+}
+
 // recordSelection says what was asked for and which of it was not analyzed. A
 // changed file that may hold tests counts as named, since the scan is about it.
 func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot, moves fileMoves) error {
+	if err := s.settle(); err != nil {
+		return err
+	}
 	run.Request = &Request{Paths: sortedSet(o.Paths), Severity: o.Severity, Rules: sortedSet(o.Rules), Explain: o.Explain, Direct: o.Direct}
 	run.UnanalyzedPaths = append([]Unanalyzed{}, s.named.unanalyzed...)
 	run.SelectionNotices.WithoutTests = s.named.empty
@@ -54,10 +103,10 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot, moves fil
 	for _, u := range run.UnanalyzedPaths {
 		seen[u.Path] = true
 	}
-	for _, path := range slices.Sorted(maps.Keys(s.unparsed)) {
-		if !seen[path] && !s.sameCoverage(old, path, path) {
+	for _, path := range slices.Sorted(maps.Keys(s.parsing)) {
+		if !seen[path] && s.parsing[path] == newLoss {
 			seen[path] = true
-			run.UnanalyzedPaths = append(run.UnanalyzedPaths, Unanalyzed{Path: path, Reason: s.unparsed[path]})
+			run.UnanalyzedPaths = append(run.UnanalyzedPaths, Unanalyzed{Path: path, Reason: everyTestLost})
 		}
 	}
 	// A missing named source can also be settled by proving from the
@@ -290,7 +339,7 @@ func (s *selection) reason(root checkout, name string) (string, error) {
 	case statErr != nil:
 		return "missing from the work tree", nil
 	case len(c.read) > 0:
-		return "syntax errors reach every test", nil
+		return everyTestLost, nil
 	case c.tests > 0 && directory:
 		return fmt.Sprintf("none of its %d test files could be read, the first: %s", c.tests, c.failure), nil
 	case c.tests > 0:
