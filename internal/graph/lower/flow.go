@@ -612,7 +612,16 @@ func (w *merging) settle(paths []path) []path {
 	if same {
 		return paths
 	}
-	at := map[apart]int{}
+	// slotRef pins each omission key to the exact known-choice state of the
+	// output slot that registered it. Once that slot settles a guard, its
+	// known.id() changes so stale keys for other guards are skipped in O(1)
+	// until the next pass of merge's fixed-point loop (which performs at most
+	// len(paths)-1 shrinking passes plus one final pass).
+	type slotRef struct {
+		index int
+		known int
+	}
+	at := map[apart]slotRef{}
 	after := numbers{}
 	out := paths[:0]
 	var keys []apart
@@ -629,10 +638,10 @@ next:
 					pending = pending.before
 				}
 				k := apart{w.likeness(p, c.before.id()), c.of, rest}
-				if i, ok := at[k]; ok {
-					if o := out[i].choiceOf(c.of); o != nil && o.truth != c.truth {
-						out[i].known = w.without(out[i].known, o)
-						out[i].last, out[i].turned, out[i].mayCatch, out[i].visited = out[i].last.or(p.last), out[i].turned.or(p.turned), out[i].mayCatch || p.mayCatch, out[i].visited || p.visited
+				if ref, ok := at[k]; ok && out[ref.index].known.id() == ref.known {
+					if o := out[ref.index].choiceOf(c.of); o != nil && o.truth != c.truth {
+						out[ref.index].known = w.without(out[ref.index].known, o)
+						out[ref.index].last, out[ref.index].turned, out[ref.index].mayCatch, out[ref.index].visited = out[ref.index].last.or(p.last), out[ref.index].turned.or(p.turned), out[ref.index].mayCatch || p.mayCatch, out[ref.index].visited || p.visited
 						continue next
 					}
 				}
@@ -641,8 +650,9 @@ next:
 				}
 			}
 		}
+		ref := slotRef{index: len(out), known: p.known.id()}
 		for _, k := range keys {
-			at[k] = len(out)
+			at[k] = ref
 		}
 		out = append(out, p)
 	}
