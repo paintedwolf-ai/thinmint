@@ -241,7 +241,7 @@ func (m *maker) conjuncts(at syntax.Node, v *graph.Value, truth bool) (out []con
 		seen[asked{v, truth}] = true
 		switch not := v.Kind == expressionKind && v.Name == "!" && len(v.Args) == 1; {
 		case not && composed(v.Args[0]):
-			split(v.Args[0], !truth, syntax.Node{})
+			split(v.Args[0], !truth, source)
 		case composed(v) && truth == (v.Name == symbol(syntax.OpAnd)):
 			// For a flattened chain the left prefix splits again.
 			var left, right syntax.Node
@@ -261,7 +261,12 @@ func (m *maker) conjuncts(at syntax.Node, v *graph.Value, truth bool) (out []con
 			out = append(out, conjunct{m.expression(at, "!", v), v, source})
 		}
 	}
-	split(v, truth, stated(at))
+	source := stated(at)
+	split(v, truth, source)
+	if len(out) == 1 {
+		// Repeated values can collapse a split back into one check.
+		out[0].source = source
+	}
 	return out
 }
 

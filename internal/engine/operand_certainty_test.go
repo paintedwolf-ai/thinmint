@@ -273,3 +273,35 @@ func TestValues(t *testing.T){x,y:=%s,%s;assert.NotNil(t,x);assert.NotNil(t,y)}`
 		})
 	}
 }
+
+func TestParsedCheckConditions(t *testing.T) {
+	const guard = "package a\nimport \"testing\"\nfunc TestValue(t *testing.T){n:=read(); %s if %s { t.Fatal() }}"
+	const assertion = "def test_value():\n    n = read()\n    %s\n    assert %s\n"
+	for _, tc := range []struct {
+		path, template, edit, condition string
+		parts                           int
+	}{
+		{"price_test.go", guard, "t.Log(n);", "!(n==3 || n==4)", 1},
+		{"price_test.go", guard, "t.Log(n);", "!(n==3 && n==4)", 2},
+		{"price_test.go", guard, "t.Log(n);", "n==3 || n==4", 2},
+		{"test_price.py", assertion, "marker = 2", "not (n==3 and n==4)", 1},
+		{"test_price.py", assertion, "marker = 2", "n>0 and not (n==3 and n==4 and n==5)", 2},
+	} {
+		t.Run(tc.condition, func(t *testing.T) {
+			_, base := traceTest(t, tc.path, fmt.Sprintf(tc.template, "", tc.condition))
+			_, next := traceTest(t, tc.path, fmt.Sprintf(tc.template, tc.edit, tc.condition))
+			if len(base.Checks) != tc.parts || len(next.Checks) != tc.parts {
+				t.Fatalf("expected %d checks, got %d then %d", tc.parts, len(base.Checks), len(next.Checks))
+			}
+			for i, c := range base.Checks {
+				other := next.Checks[i]
+				if c.Expr == "" || c.Expr != other.Expr || c.ExpressionHash == [32]byte{} || c.ExpressionHash != other.ExpressionHash {
+					t.Errorf("unstable term %d: %q (%x), %q (%x)", i, c.Expr, c.ExpressionHash, other.Expr, other.ExpressionHash)
+				}
+				if tc.parts == 1 && c.Expr != tc.condition {
+					t.Errorf("single check lost its source: %q", c.Expr)
+				}
+			}
+		})
+	}
+}
