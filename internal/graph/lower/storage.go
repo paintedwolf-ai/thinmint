@@ -289,14 +289,23 @@ func (w *mutation) replaceSlot(object, by *graph.Value, name string) *graph.Valu
 	// An unknown receiver may copy or share storage. Keep the old
 	// occupant live alongside the current slot through later mutations.
 	old := w.now.env.kept(w.memberSlot(object, name))
-	if old != nil && old != by && w.about[old].literal == nil {
-		w.cost.Work += 1 + len(w.holders[old])
-		if !w.overBudget() {
-			slot := &slot{at: w.nextSlot()}
-			w.put(w.now.env, slot, old)
-			w.projected[object] = append(displaced, slot)
+	if old == nil || old == by || w.about[old].literal != nil {
+		return current
+	}
+	w.cost.Work += 1 + len(w.holders[old])
+	if w.overBudget() {
+		return current
+	}
+	// Unlike live members, these holders do not share the source's
+	// slot losses. Repeated stores of the same alias need only one.
+	for _, h := range w.holders[old] {
+		if h.slot.object == object && h.slot.losses == nil && h.root == old && h.live(w.now.env) {
+			return current
 		}
 	}
+	kept := &slot{at: w.nextSlot(), object: object}
+	w.put(w.now.env, kept, old)
+	w.projected[object] = append(displaced, kept)
 	return current
 }
 
@@ -328,10 +337,11 @@ func (w *mutation) loseProjections(object, by *graph.Value, target syntax.Node) 
 			return false
 		}
 		if source != nil && w.about[v].address == nil && (v == object || w.views[v] == nil && w.views[source] == nil) {
-			if w.loseHeld(source, by, false) {
-				for _, slot := range w.projected[source] {
-					w.loseMembers(w.now.env.kept(slot), by)
-				}
+			w.loseHeld(source, by, false)
+			// The source itself may already have escaped without the
+			// selection. Only the latter reaches displaced occupants.
+			for _, slot := range w.projected[source] {
+				w.loseMembers(w.now.env.kept(slot), by)
 			}
 		}
 		if len(w.views) != 0 {
