@@ -104,13 +104,21 @@ func main() {
 	r := engine.Registry()
 	new := func(existing *query.Registry) *query.Registry { return existing }
 	_, _ = passThrough(r, new(&r))
+	_, _ = passThrough(r, (new)(&r))
 }
 `,
 			"internal/graph/unrelated.go": `package graph
 
-type Registry struct{ Name string }
+type Registry struct {
+	Name  string
+	Facts map[string][]string
+}
 
-func RegistryHelper() Registry { return Registry{Name: "local"} }
+func RegistryHelper() Registry {
+	r := Registry{Name: "local", Facts: map[string][]string{}}
+	r.Facts["ok"] = nil
+	return r
+}
 `,
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
@@ -145,14 +153,55 @@ import "example.com/fixture/internal/query"
 
 type regAlias = query.Registry
 
-func buildAlias() regAlias { return regAlias{} }
-func buildNew() *regAlias  { return new(regAlias) }
-func main()                { _, _ = buildAlias(), buildNew() }
+func buildAlias() regAlias   { return regAlias{} }
+func buildNew() *regAlias    { return new(regAlias) }
+func buildParen() *regAlias  { return (new)(regAlias) }
+func main()                  { _, _, _ = buildAlias(), buildNew(), buildParen() }
 `,
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
-		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 2)
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 3)
+		snibtest.ExpectSite(t, res.Violations, "main.go", 7, 39, invariants.ID{Call: "registry_construction", Finding: "unauthorized_construction", Key: "main.go:buildAlias:query.Registry"})
+		snibtest.ExpectSite(t, res.Violations, "main.go", 8, 39, invariants.ID{Call: "registry_construction", Finding: "unauthorized_construction", Key: "main.go:buildNew:query.Registry"})
+		snibtest.ExpectSite(t, res.Violations, "main.go", 9, 39, invariants.ID{Call: "registry_construction", Finding: "unauthorized_construction", Key: "main.go:buildParen:query.Registry"})
+	})
+
+	t.Run("nonowner indexed registry field write fails while owner write passes", func(t *testing.T) {
+		t.Parallel()
+		ownerWrite := snibtest.With(typedBase, map[string]string{
+			"internal/engine/registry.go": `package engine
+
+import "example.com/fixture/internal/query"
+
+func Registry() query.Registry {
+	r := query.Registry{Facts: map[string][]string{}}
+	r.Facts["ok"] = nil
+	return r
+}
+`,
+		})
+		cOwner := snibtest.Fixture(t, invariants.Layout, "", ownerWrite)
+		defer cOwner.Close()
+		snibtest.Expect(t, invariants.Evaluate(cOwner, rule), snibtest.Passes, 0)
+
+		nonOwner := snibtest.With(ownerWrite, map[string]string{
+			"main.go": `package main
+
+import "example.com/fixture/internal/engine"
+
+func mutate() {
+	r := engine.Registry()
+	r.Facts["evil"] = nil
+}
+`,
+		})
+		cBad := snibtest.Fixture(t, invariants.Layout, "", nonOwner)
+		defer cBad.Close()
+		res := invariants.Evaluate(cBad, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		snibtest.ExpectSite(t, res.Violations, "main.go", 7, 2, invariants.ID{Call: "registry_construction", Finding: "unauthorized_construction", Key: "main.go:mutate:query.Registry"})
 	})
 
 	t.Run("second engine constructor fails", func(t *testing.T) {
