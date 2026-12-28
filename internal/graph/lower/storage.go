@@ -121,9 +121,16 @@ func (w *knowledge) namedRecord(v *graph.Value) bool {
 		})
 }
 
+// A group has two slots regardless of the number of views. A write on
+// one branch must not change the backing value used on another.
+type viewGroup struct {
+	base slot
+	lost slot
+}
+
 // Ranges need not start at zero. Keep distinct element slots for each
 // projection, sharing only the history of possible writes.
-func (w *state) shareView(n syntax.Node, object, v *graph.Value) {
+func (w *ways) shareView(n syntax.Node, object, v *graph.Value) {
 	if n.One(syntax.PartKeys).Kind() != syntax.Range || object.Type == graph.TextType {
 		return
 	}
@@ -139,17 +146,20 @@ func (w *state) shareView(n syntax.Node, object, v *graph.Value) {
 	}
 	if group == nil {
 		if w.views == nil {
-			w.views = make(map[*graph.Value]*slot)
+			w.views = make(map[*graph.Value]*viewGroup)
 		}
-		group = &slot{at: w.nextSlot(), object: object, ofLoss: true}
+		group = &viewGroup{
+			base: slot{at: w.nextSlot(), first: object},
+			lost: slot{at: w.nextSlot(), object: object, ofLoss: true},
+		}
 		w.views[object] = group
 	}
-	w.views[v], w.losses[v] = group, group
+	w.views[v], w.losses[v] = group, &group.lost
 }
 
-func (m *memory) viewBase(v *graph.Value) *graph.Value {
-	if group := m.views[v]; group != nil && m.losses[v] == group {
-		return group.object
+func (w *ways) viewBase(v *graph.Value) *graph.Value {
+	if group := w.views[v]; group != nil && w.losses[v] == &group.lost {
+		return w.now.env.get(&group.base)
 	}
 	return nil
 }
@@ -161,13 +171,13 @@ func (w *state) loseViews(object, by *graph.Value) bool {
 	if group == nil {
 		return false
 	}
-	w.loseAt(group, by)
-	w.changed(group)
+	w.loseAt(&group.lost, by)
+	w.changed(&group.lost)
 	base := w.viewBase(object)
 	if base == nil {
 		return false
 	}
 	w.loseAt(w.lossOf(base), by)
-	spread{w}.mutation().renew(base, by, nothing)
+	spread{w}.mutation().stale(base, by, nothing, nil, nil)
 	return true
 }

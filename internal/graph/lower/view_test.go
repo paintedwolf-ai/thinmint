@@ -24,6 +24,7 @@ func TestRangeViewStorage(t *testing.T) {
 		{"tail:=data[1:]; tail[0]=false; if use {data[1]=true}", "tail[0]", maybe},
 		{"other:=[]bool{false}; tail:=other; if use {tail=data[1:]}; tail[0]=true", "data[1]", maybe},
 		{"tail:=data[1:]; change:=func(){tail[0]=true}; change()", "data[1]", maybe},
+		{"tail:=data[1:]; tail=[]bool{false}; tail[0]=true", "data[1]", always},
 		{"tail:=data[1:]; if use {_=tail[0]}", "data[1]", always},
 	} {
 		body := setup + c.action + "\nif !" + c.read + " {return}"
@@ -133,6 +134,35 @@ func TestRangeElementFields(t *testing.T) {
 		body := setup + c.action + "; if " + c.read + "==2 {return}"
 		if got := returned(testOf(t, "go", body, rest)); got != c.want {
 			t.Errorf("%s: %s, want %s", body, got, c.want)
+		}
+	}
+}
+
+func TestRangeRecordWrittenThroughBase(t *testing.T) {
+	const rest = "type Item struct{ Price int }"
+	const setup = "data:=[]Item{{Price:1},{Price:2}}; tail:=data[1:]; tail[0].Price=2; "
+	for _, action := range []string{"data[1].Price=5", "tail[0].Price=5"} {
+		body := setup + action + "; if tail[0].Price==2 {return}"
+		if got := returned(testOf(t, "go", body, rest)); got == always {
+			t.Errorf("%s: the old field still decides the branch", body)
+		}
+	}
+}
+
+func TestBackingResultAfterViewWrite(t *testing.T) {
+	for _, before := range []string{"", "tail[0]=true;", "data[0]=true;", "data[0]=true;tail[0]=false;"} {
+		g := lowerFiles(t, map[string]string{
+			"shop.go":      "package shop\nfunc Fill(x []bool) {for i:=range x {x[i]=true}}",
+			"shop_test.go": "package shop\nimport \"testing\"\nfunc TestA(t *testing.T){ data:=[]bool{false,false}; tail:=data[1:]; " + before + " Fill(tail); if data==nil {t.Fatal()}; if !data[1] {t.Fatal()} }",
+		}, "shop_test.go")
+		op := operationNamed(t, g, "Fill")
+		if len(g.Checks) != 2 {
+			t.Fatalf("%s: expected whole and element checks", before)
+		}
+		for _, c := range g.Checks {
+			if len(c.Operands) == 0 || !c.Operands[0].Unknown || c.Operands[0].PossibleWriter != op {
+				t.Errorf("%s: %s misses the possible write", before, c.Kind)
+			}
 		}
 	}
 }
