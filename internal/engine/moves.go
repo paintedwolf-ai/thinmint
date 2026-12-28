@@ -245,36 +245,40 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 		siteKey
 		family string
 	}
-	// An empty value records a unique prior registration. A new input
-	// there does not make its caller new, even if the caller was edited.
-	settled := map[registration]string{}
+	type enrollment struct {
+		prior  *lifecycle.Test
+		reason string
+	}
+	settled := map[registration]enrollment{}
 	// A nil family is open. Otherwise keep a prior named row as its binding domain.
 	families := map[string]*graph.Test{}
 	for _, f := range []registrationFile{p.sites.before, p.sites.after} {
 		for _, reg := range f.source.code[f.owner].Registrations {
 			family := familyKey(reg.FullName(), reg.Container())
 			at := registration{f.siteKey(reg.Declaration.Tree().Path(), reg.Declaration.Span()), family}
-			if !at.fixed {
+			if !at.fixed && reg.Parent == nil {
 				if reg.RowsUnknown {
 					families[family] = nil
 				}
 				continue
 			}
-			reason, prior := settled[at]
+			entry := settled[at]
 			caller, open := f.caller(reg)
 			switch {
-			case open || reason != "" || f.before && prior:
-				reason = "ambiguous"
+			case open || entry.reason != "" || f.before && entry.prior != nil:
+				entry.reason = "ambiguous"
 			case f.before:
-				reason = ""
-			case old.code[from].Unavailable(at.path, at.start, at.end):
-				reason = "ambiguous"
-			case at.path != reg.Declaration.Tree().Path() || !prior && !caller.fixed:
-				reason = "added"
+				entry.prior = reg
+			case at.fixed && old.code[from].Unavailable(at.path, at.start, at.end):
+				entry.reason = "ambiguous"
+			case at.path != reg.Declaration.Tree().Path() || entry.prior == nil && !caller.fixed:
+				entry.reason = "added"
+			case at.fixed || externalRows(entry.prior, reg):
+				entry.reason = "dependency"
 			default:
-				reason = "dependency"
+				entry.reason = "added"
 			}
-			settled[at] = reason
+			settled[at] = entry
 		}
 	}
 	// A nil entry denotes a prior key. Otherwise remember the first current
@@ -296,7 +300,7 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 		}
 		if k.open || t.Unread() {
 			if k.fixed {
-				settled[registration{k.siteKey, scopedKey(t, caseName(t))}] = "ambiguous"
+				settled[registration{k.siteKey, scopedKey(t, caseName(t))}] = enrollment{reason: "ambiguous"}
 			} else {
 				families[scopedKey(t, caseName(t))] = nil
 			}
@@ -331,9 +335,7 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 		}
 		seen[k] = t
 		family := scopedKey(t, caseName(t))
-		if k.fixed {
-			p.unmatched[t] = settled[registration{k.siteKey, family}]
-		}
+		p.unmatched[t] = settled[registration{k.siteKey, family}].reason
 		// If the declaration and binding keys both changed, novelty is unproved.
 		prev, known := families[family]
 		open := known && (prev == nil || prev.DeclarationHash != t.DeclarationHash && !sameBindings(prev, t))
@@ -343,6 +345,20 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 		}
 	}
 	return nil
+}
+
+// A helper file edit need not edit the registration. An unchanged
+// registration drawing its inputs elsewhere still has indirect additions.
+func externalRows(prior, reg *lifecycle.Test) bool {
+	if prior == nil || len(reg.Rows) == 0 {
+		return false
+	}
+	for _, row := range reg.Rows {
+		if !row.At.Valid() || row.At.Tree() == reg.Declaration.Tree() {
+			return false
+		}
+	}
+	return prior.SourceHash() == reg.SourceHash()
 }
 
 func (s *snapshot) localTables(path string, tests []*graph.Test) map[syntax.Span][]*graph.Test {
