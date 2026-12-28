@@ -119,11 +119,11 @@ func loopEmptyBehavior(depends valueDepends, guard, v *graph.Value) emptyLoopOut
 	}
 	switch guard.IterKind {
 	case graph.IteratorPreserving:
-		if len(guard.IterSources) == 1 && iteratesEmpty(guard.IterSources[0], v, 0) {
+		if len(guard.IterSources()) == 1 && iteratesEmpty(guard.IterSources()[0], v, 0) {
 			return loopEmptyOnEmpty
 		}
 	case graph.IteratorShortest:
-		for _, src := range guard.IterSources {
+		for _, src := range guard.IterSources() {
 			if iteratesEmpty(src, v, 0) {
 				return loopEmptyOnEmpty
 			}
@@ -131,7 +131,7 @@ func loopEmptyBehavior(depends valueDepends, guard, v *graph.Value) emptyLoopOut
 	case graph.IteratorStrictZip:
 		hasV := false
 		hasNonemptyPeer := false
-		for _, src := range guard.IterSources {
+		for _, src := range guard.IterSources() {
 			if iteratesEmpty(src, v, 0) {
 				hasV = true
 				continue
@@ -175,9 +175,9 @@ func iteratesEmpty(iterable, v *graph.Value, depth int) bool {
 	}
 	switch iterable.IterKind {
 	case graph.IteratorPreserving:
-		return len(iterable.IterSources) == 1 && iteratesEmpty(iterable.IterSources[0], v, depth+1)
+		return len(iterable.IterSources()) == 1 && iteratesEmpty(iterable.IterSources()[0], v, depth+1)
 	case graph.IteratorShortest:
-		for _, src := range iterable.IterSources {
+		for _, src := range iterable.IterSources() {
 			if iteratesEmpty(src, v, depth+1) {
 				return true
 			}
