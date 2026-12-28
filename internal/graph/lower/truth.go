@@ -9,6 +9,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
@@ -266,6 +267,11 @@ func (m *maker) conjuncts(at syntax.Node, v *graph.Value, truth bool) (out []con
 
 // places shows a check where its condition is written, if that is in the check.
 func (p conjunct) places(c *graph.Check, at syntax.Node, w state) {
+	if !p.source.Valid() {
+		if sides := w.about[p.written].sides; len(sides) == 2 {
+			c.ExpressionHash = lifecycle.ComparisonDigest(p.written.Name, sides[0], sides[1])
+		}
+	}
 	if c.Expr = p.written.Raw; !encloses(spanOf(at), p.written.Span) {
 		return
 	}

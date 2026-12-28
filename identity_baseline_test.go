@@ -435,16 +435,51 @@ func TestParsedCheckIdentity(t *testing.T) {
 				{"1 == 1 and 'a b' == 'a b'", 0},
 				{"1 == 1 and 'a  b' == 'a  b'", 1},
 			} {
-				r.replace(files(tc.expr))
-				change := r.scan(engine.Options{Base: "HEAD"})
-				if got := len(change.GateFindings(true)); got != tc.added || len(change.Resolved) != tc.added {
-					t.Fatalf("%s: %d blockers, %d resolved", tc.expr, got, len(change.Resolved))
-				}
-				acked := r.scan(engine.Options{Acknowledgements: acknowledge(before)})
-				if len(acked.Acknowledged) != 2-tc.added || len(acked.GateFindings(false)) != tc.added {
-					t.Fatalf("%s: %d acknowledged, %d blockers", tc.expr, len(acked.Acknowledged), len(acked.GateFindings(false)))
-				}
+				r.checkChange(files(tc.expr), before, tc.added, tc.added)
 			}
 		})
 	}
+}
+
+func (r *identityRepo) checkChange(files map[string]string, before []string, added, resolved int) {
+	r.t.Helper()
+	r.replace(files)
+	change := r.scan(engine.Options{Base: "HEAD"})
+	if got := len(change.GateFindings(true)); got != added || len(change.Resolved) != resolved {
+		r.t.Fatalf("got %d blockers, %d resolved, want %d and %d", got, len(change.Resolved), added, resolved)
+	}
+	acked := r.scan(engine.Options{Acknowledgements: acknowledge(before)})
+	if len(acked.Acknowledged) != len(before)-resolved || len(acked.GateFindings(false)) != added {
+		r.t.Fatalf("got %d acknowledged, %d blockers, want %d and %d", len(acked.Acknowledged), len(acked.GateFindings(false)), len(before)-resolved, added)
+	}
+}
+
+func TestParsedCheckChain(t *testing.T) {
+	files := func(body string) map[string]string {
+		return map[string]string{"test_prices.py": "def test_prices():\n    " + body + "\n"}
+	}
+	r := newIdentityRepo(t, files("ok = 1==1<2\n    assert ok"))
+	before := findingIDs(r.scan(engine.Options{}), "GCONST")
+	if len(before) != 2 {
+		t.Fatalf("expected two comparisons, got %v", before)
+	}
+	r.checkChange(files("ok = 1 == 1 < 2\n    assert ok\n    assert 2 == 2 == 2"), before, 2, 0)
+}
+
+func TestParsedCheckInputsThroughHelper(t *testing.T) {
+	files := func(expr string) map[string]string {
+		return map[string]string{
+			"app.py":          "def price(): return 2\ndef fee(): return 3\n",
+			"test_shop.py":    "from test_support import check_total\ndef test_total(): check_total(2)\n",
+			"test_support.py": "from app import price, fee\ndef check_total(total):\n    assert " + expr + "\n",
+		}
+	}
+	r := newIdentityRepo(t, files("(total==price(), {})"))
+	before := findingIDs(r.scan(engine.Options{}), "GCONST")
+	if len(before) != 1 {
+		t.Fatalf("expected one helper finding, got %v", before)
+	}
+	r.checkChange(files("(total == price( ), { })"), before, 0, 0)
+	r.checkChange(files("(total == fee( ), { })"), before, 1, 1)
+	r.checkChange(files("(total == price( ), [ ])"), before, 1, 1)
 }
