@@ -43,7 +43,7 @@ func (w *walker) freshBinding(n syntax.Node, v, previous *graph.Value) *graph.Va
 // freshSize accepts an inline literal or the first comparison immediately
 // after its binding. A short-circuit prefix can mutate it before the read.
 func (t truths) freshSize(v *graph.Value) bool {
-	of := v.SizeOf
+	of := v.SizeInput()
 	if v.Unknown || !(sequenceLiteral(of) || t.indexed(of)) || of.Unknown || of.Mutated {
 		return false
 	}

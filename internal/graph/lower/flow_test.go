@@ -418,8 +418,8 @@ func TestLoopThroughArguments(t *testing.T) {
 		rows["zip"] = frameworks.CheckRow{Effect: "pure", Iterates: c.iterates}
 		w := lowered(t, "py", st.Func("test", c.body...))
 		l := w.test.Loops[0]
-		if l.Guard.IterKind != c.kind || len(l.Guard.IterSources) != c.sources || len(w.test.Paths) != c.paths {
-			t.Errorf("%s: iterates as %v over %d values, on %d paths", c.name, l.Guard.IterKind, len(l.Guard.IterSources), len(w.test.Paths))
+		if l.Guard.IterKind != c.kind || len(l.Guard.IterSources()) != c.sources || len(w.test.Paths) != c.paths {
+			t.Errorf("%s: iterates as %v over %d values, on %d paths", c.name, l.Guard.IterKind, len(l.Guard.IterSources()), len(w.test.Paths))
 		}
 	}
 }

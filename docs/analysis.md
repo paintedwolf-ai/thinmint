@@ -23,8 +23,9 @@ allowance. After walking a test row and its subtests, the worker counts graph
 records and selected nested lists before sharing results across tests. Sharing
 adds a charge for new references and evidence. Borrowed results keep their
 original charge, and unknowns that share a list of results from one sibling
-count that list once. The active row can exceed the allowance before this check. Spare capacity, maps, text
-payloads and graphs in other files or revisions are outside this count.
+count that list once. Cardinality inputs include their record and the full
+capacity of the iterator source list. The active row can exceed the allowance
+before this check. Other spare capacity, maps, text payloads and graphs in other files or revisions are outside this count.
 
 Exceeding any allowance stops the scan with exit 2 before it writes a report.
 These allowances cover specific allocation requests. Peak process memory also
@@ -94,7 +95,7 @@ Each named path has one of three outcomes:
 
 - **Analyzed.** At least one test file was read and parsed. Remaining gaps appear as warnings and unresolved tests.
 - **Nothing to analyze.** A supported production file, a recognized configuration or import input, or a directory containing supported source can have no tests. Explicit empty targets are mentioned on stderr. Discovery uses [language rules](../internal/language/language.go), [framework lifecycle tables](../internal/frameworks/tables/lifecycle) and runner configuration.
-- **Not analyzed.** The path names a file outside the input set or a directory without supported source. It can also name an untracked, excluded, linked, missing, oversized or unreadable test, a submodule, or a file where syntax errors reach every test. The path and reason appear on stderr and in `run.unanalyzed_paths`.
+- **Not analyzed.** The path names a file outside the input set or a directory without supported source. It can also name an untracked, excluded, linked, missing, oversized or unreadable test, a submodule, or a test file where syntax errors leave no readable tests. The path and reason appear on stderr and in `run.unanalyzed_paths`.
 
 A literal NUL byte can cause the parser to read text inside a string as code. Thinmint leaves the entire source file unanalyzed, even if it also configures a runner. Other files remain available. Written escapes such as `\0` do not contain a NUL byte.
 
@@ -169,10 +170,25 @@ Files in [excluded directories](#paths) cannot. A test copied or moved
 from `vendor/` into the analyzed tree can therefore count as added even
 when its bytes are unchanged.
 
+When a single test becomes a table or a table becomes a single test,
+an unpaired case at that registration has an ambiguous origin. This also
+applies when a surrounding suite supplies the rows or a subtest moves into
+or out of a helper under the same parent. Changing a declaration together
+with its column names or changing both callback arity and row width can
+likewise obscure the origin. Supplying an extra cell to an unchanged
+positional signature can count as a new input on a test or its suite.
+An iteration variable has no callback signature. Changing the number of
+loops, binding a previously discarded sequence index, or switching between
+a sequence and a map can therefore leave a case's origin open. A different
+key in the same map still identifies a different case.
+An unchanged declaration can receive new inputs from another
+file. Those inputs can still count as new, as can extra rows when the
+earlier cases have already been paired.
+
 A finding ID combines the rule, the owning declaration and the claim's subject. It contains no line numbers.
 
 - A value includes its modeled inputs. Changing a call argument or receiver can change the ID even when a local variable still has the same name.
-- A declaration is its path, enclosing classes, namespaces and suites, name and known row inputs. A complete scalar row uses ordered values for positional inputs and name-value pairs for named inputs. Moving a named column together with its values or reordering unrelated fixtures preserves the case. If a declaration and its binding names both change, an unmatched case can be ambiguous. A stable local collection literal uses the value and enclosing table type. A map entry includes its key even when the loop discards it. A scalar row with an unproved key cannot authorize an acknowledgement. In a dense typed sequence, an implicit index and the same proven constant index are equivalent. The position contributes when the loop binds the index. This distinguishes edits and insertions even when the assertion is unchanged. Pairing across revisions additionally requires matching registration syntax for those literals. Rows without a supported value identity can share the same key and depend on source order. Such IDs label findings but cannot authorize an acknowledgement. A Go subtest name includes its parent, so moving `TestA/sub` to `TestB/sub` changes its name and can count as an addition. Editing the body of a unique declaration keeps its ID. Renaming its file or moving it to another container changes the ID in full and changed scans alike.
+- A declaration is its path, enclosing classes, namespaces and suites, name and known row inputs. A complete scalar row uses ordered values for positional inputs and name-value pairs for named inputs. Moving a named column together with its values or reordering unrelated fixtures preserves the case. A stable local collection literal uses the value and enclosing table type. A map entry includes its key even when the loop discards it. A scalar row with an unproved key cannot authorize an acknowledgement. In a dense typed sequence, an implicit index and the same proven constant index are equivalent. The position contributes when the loop binds the index. This distinguishes edits and insertions even when the assertion is unchanged. Pairing across revisions additionally requires matching registration syntax for those literals. Rows without a supported value identity can share the same key and depend on source order. Such IDs label findings but cannot authorize an acknowledgement. A Go subtest name includes its parent, so moving `TestA/sub` to `TestB/sub` changes its name and can count as an addition. Editing the body of a unique declaration keeps its ID. Renaming its file or moving it to another container changes the ID in full and changed scans alike.
 - Declarations that share all of these are told apart by their syntax without comments and formatting. Editing one leaves the others in place. Identical copies are numbered in source order. Adding a second declaration changes the ID of the first, so its acknowledgement goes stale instead of covering the newcomer.
 - Operations include their modeled inputs. Checks include modeled operands, so the same assertion text can get a new ID when the value it checks changes. Loop and path claims include the modeled loop guards. Distinct inputs survive reordering. An anonymous function is identified by its syntax, ignoring comments and layout. This does not compare the values it captures. When subjects repeat or the comparison exceeds its budget, IDs also depend on the declaration syntax and the occurrence among matching findings. Editing that syntax can require acknowledging them again. Changed scans compare counts per subject. When inputs lack a stable identity and the declaration changed, a possible match stays undecided.
 - For a revision pair or a replayed result, the ID includes removed and added checks, including their projected receivers. Reordering checks preserves the ID. Removing another check, even a duplicate, changes it. A pair established by a current path also includes that path’s modeled guard and outcome. Call keys include the modeled receiver, ordered argument values and supplied keyword names, including in nested calls. Switching from a positional argument to a keyword can change the ID even if both bind the same parameter. Spread positions, their sequence or mapping form, and neighboring keywords contribute to identity. Replay cannot assume spread arguments bind identically.
