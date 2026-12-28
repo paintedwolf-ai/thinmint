@@ -539,3 +539,50 @@ func TestUnavailableSourceNeedsPositiveEquality(t *testing.T) {
 		requireUnreadSource(t, repo.scan(engine.Options{}), path)
 	}
 }
+
+func TestCoverageViaSharedSource(t *testing.T) {
+	bin := buildThinmintBinary(t)
+	const header = "package p\nimport \"testing\"\n"
+	const reader = header + "func TestReads(t *testing.T){_ = limit; if false {t.Fatal()}}\n"
+	const other = "func TestOther(t *testing.T){if current()!=1{t.Fatal()}}\n"
+	const supplier = header + "func current()int{return 1}\n" + other
+	const bad = "var limit = ptr(1 +)\n"
+	const owner = "use_test.go"
+	repo, rules := gateRepository(t, map[string]string{owner: reader, "shared_test.go": supplier + "var limit = 1\n"})
+	check := func(exit int, args ...string) engine.Report {
+		t.Helper()
+		code, out, why := runBinary(t, bin, repo, append([]string{"scan", "--format", "json", "--rules-file", rules, "--gate"}, args...)...)
+		report := decodeGateReport(t, out)
+		if code != exit || len(report.Run.Errors) > 0 {
+			t.Fatalf("%v: exit %d, want %d: %s %+v", args, code, exit, why, report.Run)
+		}
+		if exit == 2 {
+			requireUnreadSource(t, &report, owner)
+		} else if report.Run.Incomplete(true) {
+			t.Fatalf("%v: %+v", args, report.Run)
+		}
+		return report
+	}
+	check(1, owner)
+	writeGateFiles(t, repo, map[string]string{"shared_test.go": supplier + bad})
+	if r := check(2, owner); r.Run.Unresolved != 1 || len(r.Groups) != 1 || !r.Groups[0].Incomplete || len(r.Groups[0].Findings) != 1 {
+		t.Fatalf("lost local evidence: %+v", r)
+	}
+	check(2)
+	check(0, "shared_test.go")
+	check(2, "--changed", "HEAD")
+	if r := check(2, "--changed", "HEAD", "--direct"); r.Run.Tests != 0 {
+		t.Fatalf("dependency counted as direct: %+v", r.Run)
+	}
+	runGit(t, repo, "commit", "-qam", "existing loss")
+	check(0, "--changed", "HEAD")
+	check(2, "--changed", "HEAD", owner)
+	writeGateFiles(t, repo, map[string]string{"shared_test.go": supplier + bad + "// unrelated edit\n"})
+	check(0, "--changed", "HEAD", "--direct")
+	writeGateFiles(t, repo, map[string]string{owner: reader + "func TestSibling(t *testing.T){if current()!=1{t.Fatal()}}\n"})
+	if r := check(0, owner); r.Run.Tests != 2 || r.Run.Unresolved != 1 {
+		t.Fatalf("mixed owner: %+v", r.Run)
+	}
+	writeGateFiles(t, repo, map[string]string{owner: reader + bad, "shared_test.go": supplier})
+	check(2, owner)
+}
