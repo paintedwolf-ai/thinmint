@@ -36,10 +36,11 @@ type boundary struct {
 
 // standing knows the doubles of a test and the bindings they were put in.
 type standing struct {
-	in      map[*slot][]*double
-	begun   []*double
-	calls   map[*graph.Operation]*graph.Value // the double that answered
-	cleared map[*graph.Value]boundary
+	in       map[*slot][]*double
+	begun    []*double
+	selected map[*graph.Value][]*double        // ambiguous member selections only
+	calls    map[*graph.Operation]*graph.Value // the double that answered
+	cleared  map[*graph.Value]boundary
 
 	expected []*expectation
 	promises map[*graph.Value]verdict // whether each call of a double gives a promise
@@ -271,11 +272,7 @@ func (w stage) begin(d *double) {
 	if d.before == nil {
 		d.before = &slot{at: w.nextSlot()}
 	}
-	// Installation through another name can change a standing double,
-	// including what will remain after restoring this one.
-	for _, other := range w.overlap(d.at) {
-		spread{w.state}.lose(other.at, d.value)
-	}
+	w.invalidatePeers(d)
 	w.set(d.before, w.now.env.get(d.at))
 	if !slices.Contains(w.standing.in[d.at], d) {
 		w.stands(d)
@@ -283,6 +280,13 @@ func (w stage) begin(d *double) {
 		w.standing.begun = append(w.standing.begun, d)
 	}
 	w.set(d.at, d.value)
+}
+
+// Installing or restoring through another name can change an existing spy.
+func (w stage) invalidatePeers(d *double) {
+	for _, other := range w.overlap(d.at) {
+		spread{w.state}.lose(other.at, d.value)
+	}
 }
 
 // stands notes that a double can be in a place from here on.
@@ -303,6 +307,7 @@ func (w stage) end(d *double) {
 		return
 	}
 	if v := w.now.env.get(d.before); v != nil {
+		w.invalidatePeers(d)
 		w.set(d.at, w.restored(v, d.at))
 		w.set(d.before, nil)
 	}
