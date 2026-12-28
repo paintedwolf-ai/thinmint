@@ -73,14 +73,16 @@ func (l *looping) place(guard *graph.Value) {
 	switch {
 	case key.Valid() && item.Valid():
 		l.to.key = l.key(guard)
+		l.to.item = l.facts.Element
 		l.bind(key, l.to.key)
-		l.bind(item, l.facts.Element)
+		l.bind(item, l.to.item)
 	case key.Valid():
 		l.to.key = l.key(guard)
 		l.facts.Element = l.to.key
 		l.bind(key, l.facts.Element)
 	case item.Valid():
-		l.bind(item, l.single(guard))
+		l.to.item = l.single(guard)
+		l.bind(item, l.to.item)
 	}
 }
 
