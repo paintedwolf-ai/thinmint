@@ -223,7 +223,7 @@ func TestFailedObligationsStayUnknown(t *testing.T) {
 				}
 				return False
 			}
-			one, err := plan.EvalRule("R", "test", roots, fact)
+			one, err := plan.EvalRule("R", "test", roots, fact, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -279,6 +279,21 @@ func TestCompletenessAnswersStayWithTheirOwner(t *testing.T) {
 			t.Errorf("before %s, after %s matched %q, want %q", revision.before.ID, revision.after.ID, got, revision.match)
 		}
 	}
+	// Two rules share the same completeness obligation on the revised test.
+	for _, gap := range []Omission{Partial, ObservationBound} {
+		after := completenessNode("after", map[string]any{"checks": []*Node{check}, "unknowns": []*Node{}})
+		after.Mark(gap, "unknowns")
+		roots := map[string]any{"before": closed, "after": after, "change": completenessNode("delta", map[string]any{"before": closed, "after": after})}
+		r := plan.Eval("change", roots, fact)
+		expected := 0
+		if gap == ObservationBound {
+			expected = 2
+		}
+		if len(r.Cuts) != expected || r.Unknown != 2 || len(r.Matches) != 1 || r.Matches[0].Rule.ID != "A" {
+			t.Errorf("gap %v result %+v", gap, r)
+		}
+	}
+
 }
 
 func TestCompletenessCostDoesNotDependOnRuleOrder(t *testing.T) {
@@ -308,7 +323,7 @@ func TestCompletenessCostDoesNotDependOnRuleOrder(t *testing.T) {
 	// 600 candidates times 50 unknowns would exceed the rule budget if every
 	// candidate paid for the walk.
 	roots := map[string]any{"test": completenessNode("test", map[string]any{"checks": checks, "unknowns": manyUnknowns(50)})}
-	alone, err := plan.EvalRule("R", "test", roots, fact)
+	alone, err := plan.EvalRule("R", "test", roots, fact, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -341,7 +356,7 @@ func TestCompletenessCostDoesNotDependOnRuleOrder(t *testing.T) {
 	}
 	// A walk that cannot finish is reported, never taken as an answer.
 	roots["test"].(*Node).Fields["unknowns"] = manyUnknowns(maxVisits + 1)
-	if r, _ := plan.EvalRule("R", "test", roots, fact); len(r.Matches) != 0 || r.Unknown == 0 || len(r.Cuts) == 0 {
+	if r, _ := plan.EvalRule("R", "test", roots, fact, nil); len(r.Matches) != 0 || r.Unknown == 0 || len(r.Cuts) == 0 {
 		t.Fatalf("exhausted obligation gave %+v", r)
 	}
 }
@@ -445,7 +460,7 @@ func TestCompleteValueAnswers(t *testing.T) {
 				return False
 			}
 			roots := map[string]any{"test": completenessNode("test", map[string]any{"checks": []*Node{check}, "values": []*Node{value}, "unknowns": unknowns})}
-			r, err := plan.EvalRule("R", "test", roots, fact)
+			r, err := plan.EvalRule("R", "test", roots, fact, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

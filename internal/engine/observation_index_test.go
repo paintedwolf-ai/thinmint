@@ -81,7 +81,7 @@ func TestObservationScope(t *testing.T) {
 			if op.Name == tc.target {
 				found = true
 				info := a.insights(g)[op]
-				if len(info.observations) != 1 || info.complete() != tc.closed || a.wrap(op).Incomplete["observations"] == tc.closed {
+				if len(info.observations) != 1 || info.complete() != tc.closed || a.wrap(op).Incomplete("observations") == tc.closed {
 					t.Errorf("%s: %+v %v", tc.src, info, g.Reasons)
 				}
 			}
@@ -222,7 +222,7 @@ func TestConstraintsCompletenessIgnoresUnrelatedKnownNonProductionCalls(t *testi
 			}
 			a := newArena()
 			n := a.wrap(test)
-			if got := n.Incomplete["constraints"]; got != tc.wantIncomplete {
+			if got := n.Incomplete("constraints"); got != tc.wantIncomplete {
 				t.Errorf("test.constraints incomplete = %v, want %v", got, tc.wantIncomplete)
 			}
 		})
@@ -644,5 +644,43 @@ def test_limit():
 				}
 			}
 		})
+	}
+}
+
+func TestObservationLimitAtTheConsumer(t *testing.T) {
+	const policy = `schema: thinmint.rules/v1
+rules:
+- {id: ALL, title: t, severity: high, claim: cannot_fail, gate: true, scope: test, risk: r, advice: a, witness: source_span, select: {from: test.operations, as: op, where: {fact: [observations_complete, op]}}}
+- {id: READ, title: t, severity: high, claim: cannot_fail, gate: true, scope: test, risk: r, advice: a, witness: source_span, select: {from: test.operations, as: op, where: {none: {from: op.observations, as: x, where: {not: {fact: [same, x, x]}}}}}}
+`
+	plan, err := query.Compile([]query.Source{{Name: "observation.yaml", Data: []byte(policy)}}, Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, count := range []int{1, 65536} {
+		op := &graph.Operation{Name: "get", Production: true, Pure: true, Total: true, Summary: &graph.Summary{Complete: true}}
+		v := &graph.Value{Kind: "call", Origin: op}
+		op.Results = []*graph.Value{v}
+		leaf := &graph.Value{Kind: "number", Raw: "2"}
+		list := &graph.Value{Kind: "collection", Deps: slices.Repeat([]*graph.Value{leaf}, count)}
+		checks := []*graph.Check{{Kind: "equal", Operands: []*graph.Value{v, leaf}}, {Kind: "truthy", Operands: []*graph.Value{list}}}
+		test := &graph.Test{Operations: []*graph.Operation{op}, Values: []*graph.Value{v, list}, Checks: checks, Paths: []*graph.Path{{Checks: checks}}}
+		a := newArena()
+		n := a.wrap(test)
+		r := plan.Eval("test", fields{"test": n}, a.fact)
+		if count == 1 {
+			if len(r.Matches) != 2 || len(r.Cuts) != 0 || n.Incomplete("constraints") {
+				t.Fatalf("complete result: %+v", r)
+			}
+			continue
+		}
+		if !a.observationLimit || n.Gaps["constraints"]&query.ObservationBound == 0 || r.Unknown != 2 || len(r.Cuts) != 2 {
+			t.Fatalf("bounded result: %+v gaps %v", r, n.Gaps)
+		}
+		report := newReport("")
+		report.collect(&Group{ID: "sample"}, a, r)
+		if report.Run.Truncated != 2 || len(report.Run.GateCuts) != 2 || report.Run.GateCuts[0].Rule == report.Run.GateCuts[1].Rule {
+			t.Fatalf("expected one observation and one slice limit, both rules blocked by observations: %+v", report.Run)
+		}
 	}
 }
