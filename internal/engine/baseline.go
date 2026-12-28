@@ -43,25 +43,44 @@ func (f *revisionFile) checkAbsence(p *query.Plan, rule query.Rule, t *graph.Tes
 	a := f.arena()
 	roots := fields{"test": a.wrap(t)}
 	result, err := p.EvalRule(rule.ID, rule.Scope, roots, a.fact)
-	if slices.ContainsFunc(result.Cuts, func(c query.Cut) bool { return c.Limit.OmitsAnswers() }) {
-		return capped
+	limited := false
+	for _, cut := range result.Cuts {
+		if cut.Limit.Evidence() {
+			limited = true
+		} else if cut.Limit.OmitsAnswers() {
+			return capped
+		}
 	}
-	if err != nil || a.observationLimit || a.sliceLimit {
+	if err != nil {
 		return undecided
 	}
 	if result.Unknown == 0 {
 		return absent
 	}
 	trace, err := p.TraceRule(rule.ID, rule.Scope, roots, a.fact)
-	if err != nil || trace.Incomplete || trace.BudgetExhausted || trace.BindingsTruncated {
+	if err != nil || trace.BudgetExhausted || trace.BindingsTruncated {
+		// A truncated trace cannot exclude this claim from the capped answers.
+		if limited {
+			return capped
+		}
 		return undecided
+	}
+	if trace.SelectorLimited {
+		return capped
+	}
+	state := absent
+	if trace.Incomplete {
+		state = undecided
 	}
 	for _, b := range trace.Bindings {
 		if b.Truth == query.Unknown && same(b.Subject.Data) {
-			return undecided
+			if b.Limited {
+				return capped
+			}
+			state = undecided
 		}
 	}
-	return absent
+	return state
 }
 
 // comparison pairs one file's current declarations with the base revision.

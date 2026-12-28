@@ -261,7 +261,7 @@ func (a *arena) wrap(x any) *node {
 				}
 			}
 			if !index[op].complete() && (op.Production || op.MayBeProduction || op.Unknown || len(index[op].observations) > 0) {
-				incomplete(n, "constraints")
+				n.Mark(a.wrap(op).Gaps["observations"], "constraints")
 			}
 		}
 		n.Fields["constraints"] = links
@@ -305,17 +305,18 @@ func (a *arena) wrap(x any) *node {
 func populateCheckedOperations(a *arena, n *node, v *graph.Test) {
 	var checkedOps []*node
 	seenOp := map[*node]bool{}
-	checkedIncomplete := !v.ChecksClosed()
+	var gap query.Omission
+	if !v.ChecksClosed() {
+		gap = query.Partial
+	}
 	if checks, ok := n.Fields["checks"].([]*node); ok {
 		for _, cn := range slices.Concat(checks, many(a, v.Elsewhere)) {
 			sl, ok := cn.Fields["slice"].(*node)
 			if !ok || sl == nil {
-				checkedIncomplete = true
+				gap |= query.Partial
 				continue
 			}
-			if sl.Incomplete("operations") {
-				checkedIncomplete = true
-			}
+			gap |= sl.Gaps["operations"]
 			if ops, ok := sl.Fields["operations"].([]*node); ok {
 				for _, opn := range ops {
 					if !seenOp[opn] {
@@ -327,9 +328,7 @@ func populateCheckedOperations(a *arena, n *node, v *graph.Test) {
 		}
 	}
 	n.Fields["checked_operations"] = checkedOps
-	if checkedIncomplete {
-		incomplete(n, "checked_operations")
-	}
+	n.Mark(gap, "checked_operations")
 }
 
 func (a *arena) revision(c *change) fields {
@@ -346,9 +345,7 @@ func (a *arena) revision(c *change) fields {
 	}
 	losses, partial := a.lostObservations(c)
 	n.Fields["losses"] = losses
-	if partial {
-		incomplete(n, "losses")
-	}
+	n.Mark(partial, "losses")
 	pair := a.make("CasePair", &casePair{c.before, c.after})
 	n.Fields["pairs"] = []*node{pair}
 	return fields{"change": n, "before": n.Fields["before"], "after": n.Fields["after"]}
