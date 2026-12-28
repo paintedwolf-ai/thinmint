@@ -116,8 +116,14 @@ func TestEvaluateCarriesTheExceptionReason(t *testing.T) {
 			Reason:   "removed adapter",
 		},
 	}
+	if len(findings) != len(want) {
+		t.Fatalf("exception finding count = %d (%#v), want %d", len(findings), findings, len(want))
+	}
 	got := map[string]Finding{}
 	for _, f := range findings {
+		if prev, dup := got[f.ID]; dup {
+			t.Fatalf("duplicate finding for %q: first=%#v second=%#v", f.ID, prev, f)
+		}
 		got[f.ID] = f
 	}
 	if !reflect.DeepEqual(got, want) {
