@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 func TestWrittenNumberTruth(t *testing.T) {
@@ -128,6 +129,7 @@ test('js spread array is always truthy', () => {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
+	testgit.IsolateProcess(t)
 
 	plan := bundledPlanForTests(t)
 	rep, err := engine.Scan(plan, engine.Options{Severity: "low", Rules: []string{"T405"}})
