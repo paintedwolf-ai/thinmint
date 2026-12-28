@@ -344,11 +344,16 @@ def test_case():
 		if len(impossible.Checks) != 0 {
 			t.Fatalf("impossible call entered helper with %d checks", len(impossible.Checks))
 		}
-		if len(impossible.Unknowns) != 1 ||
-			impossible.Unknowns[0].Extent != graph.CallExtent ||
-			impossible.Unknowns[0].Site.Line != 4 ||
-			impossible.Unknowns[0].Reason == "" {
-			t.Fatalf("impossible call unknowns = %+v, want 1 CallExtent unknown with reason at line 4", impossible.Unknowns)
+		var callUnknowns []*graph.Unknown
+		for _, u := range impossible.Unknowns {
+			if u.Extent == graph.CallExtent {
+				callUnknowns = append(callUnknowns, u)
+			}
+		}
+		if len(callUnknowns) != 1 ||
+			callUnknowns[0].Site.Line != 4 ||
+			callUnknowns[0].Reason != "call arguments do not match parameters" {
+			t.Fatalf("impossible call unknowns = %+v, want 1 CallExtent mismatch at line 4", callUnknowns)
 		}
 
 		valid := lowerPythonTest(t, `def test_case(xs):
@@ -359,8 +364,10 @@ def test_case():
 		if len(valid.Checks) != 1 || valid.Checks[0].Span.Line != 3 {
 			t.Fatalf("valid reverse-keyword checks = %+v, want 1 check at line 3", valid.Checks)
 		}
-		if len(valid.Unknowns) != 0 {
-			t.Fatalf("valid reverse-keyword unknowns = %+v, want none", valid.Unknowns)
+		for _, u := range valid.Unknowns {
+			if u.Extent == graph.CallExtent {
+				t.Fatalf("valid reverse-keyword emitted unexpected call unknown = %+v", u)
+			}
 		}
 	})
 

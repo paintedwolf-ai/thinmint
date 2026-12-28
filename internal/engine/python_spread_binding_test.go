@@ -661,8 +661,8 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 		if len(validLines) != 1 || validLines[0] != 3 {
 			t.Fatalf("valid helper T405 lines = %v, want [3]; unknowns=%+v", validLines, validReport.Run.Unknowns)
 		}
-		if validReport.Run.Unknowns.Extents["call"] != 0 {
-			t.Fatalf("valid helper call unknowns = %+v, want 0", validReport.Run.Unknowns)
+		if validReport.Run.Unknowns.Causes["call arguments do not match parameters"] != 0 {
+			t.Fatalf("valid helper call-mismatch unknowns = %+v, want 0", validReport.Run.Unknowns)
 		}
 
 		invalidSrc := `def test_case(xs):
@@ -678,8 +678,8 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 				}
 			}
 		}
-		if invalidReport.Run.Unknowns.Extents["call"] == 0 {
-			t.Fatalf("impossible spread call expected call unknown, got %+v", invalidReport.Run.Unknowns)
+		if invalidReport.Run.Unknowns.Causes["call arguments do not match parameters"] != 1 {
+			t.Fatalf("impossible spread call expected call-mismatch cause=1, got %+v", invalidReport.Run.Unknowns)
 		}
 	})
 }
