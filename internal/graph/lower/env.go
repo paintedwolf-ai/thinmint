@@ -192,6 +192,7 @@ type memory struct {
 	byFrame    map[*frame][]*slot
 	byObject   map[*graph.Value][]*slot
 	storedBy   map[*graph.Value][]*graph.Value // values written into an object at a dynamic key
+	storedPrev map[*graph.Value]*graph.Value   // prior renewed revision carrying earlier storedBy entries
 	stored     map[*graph.Value]bool           // values written into a member, element, or global slot
 	containers map[*graph.Value][]*graph.Value // the literals that a value is an element of
 	someOf     map[*graph.Value]*graph.Value   // source of a selection within unknown elements
@@ -253,7 +254,7 @@ type about struct {
 func newMemory() *memory {
 	return &memory{
 		history: newHistory(), choices: numbers{},
-		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, storedBy: map[*graph.Value][]*graph.Value{}, stored: map[*graph.Value]bool{}, losses: map[*graph.Value]*slot{}, containers: map[*graph.Value][]*graph.Value{}, someOf: map[*graph.Value]*graph.Value{}, holders: map[*graph.Value][]holder{},
+		slots: map[slot]*slot{}, byFrame: map[*frame][]*slot{}, byObject: map[*graph.Value][]*slot{}, storedBy: map[*graph.Value][]*graph.Value{}, storedPrev: map[*graph.Value]*graph.Value{}, stored: map[*graph.Value]bool{}, losses: map[*graph.Value]*slot{}, containers: map[*graph.Value][]*graph.Value{}, someOf: map[*graph.Value]*graph.Value{}, holders: map[*graph.Value][]holder{},
 		standing: standing{in: map[*slot][]*double{}, promises: map[*graph.Value]verdict{}, loose: map[*graph.Value]bool{}},
 		globals:  &frame{},
 		wrote:    map[*summary]*writings{},

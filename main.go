@@ -749,23 +749,39 @@ func writeFactReport(w io.Writer, rep *engine.FactReport) error {
 func writeFactDiff(w io.Writer, d *engine.FactDiff) error {
 	ew := &errWriter{w: w}
 	w = ew
-	fmt.Fprintf(w, "diff %s vs %s\n", terminal(d.Left), terminal(d.Right))
-	for _, warn := range d.Warnings {
-		fmt.Fprintf(w, "  warning: %s\n", terminal(warn))
+	fmt.Fprintln(w, "References are local to each declaration. Equal counts do not imply equivalent checks.")
+	side := func(label string, side engine.FactSide) {
+		fmt.Fprintf(w, "%s  %s\n", label, terminal(side.Target))
+		for _, warn := range side.Warnings {
+			fmt.Fprintf(w, "  warning: %s\n", terminal(warn))
+		}
 	}
-	for _, u := range d.Unmatched {
-		fmt.Fprintf(w, "  unmatched (%s): %s#%d %s\n", u.Side, u.Kind, u.Index, terminal(u.Label))
+	side("left", d.Left)
+	side("right", d.Right)
+	if len(d.Rows) == 0 {
+		fmt.Fprintln(w, "No facts were evaluated on either side for this selection.")
 	}
-	for _, row := range d.Diffs {
+	show := func(label string, refs []engine.FactRef) {
+		fmt.Fprintf(w, "  %s (%d)", label, len(refs))
+		if len(refs) == 0 {
+			fmt.Fprint(w, " none observed")
+		}
+		for _, ref := range refs {
+			fmt.Fprintf(w, " %s", ref.Subject)
+			if len(ref.Arguments) > 0 {
+				fmt.Fprintf(w, "(%s)", strings.Join(ref.Arguments, ", "))
+			}
+		}
+		fmt.Fprintln(w)
+	}
+	for _, row := range d.Rows {
 		name := row.Fact
-		if row.Arg != "" {
-			name += "(" + row.Arg + ")"
+		if row.Choice != "" {
+			name += "(" + row.Choice + ")"
 		}
-		ref := fmt.Sprintf("%s#%d", row.EntityKind, row.EntityIndex)
-		if row.Shifted && row.RightIndex != nil {
-			ref = fmt.Sprintf("%s#%d->#%d", row.EntityKind, row.EntityIndex, *row.RightIndex)
-		}
-		fmt.Fprintf(w, "  %s %s: %s -> %s\n", ref, name, row.Left, row.Right)
+		fmt.Fprintf(w, "%s %s = %s\n", row.Kind, name, row.Truth)
+		show("left", row.Left)
+		show("right", row.Right)
 	}
 	return ew.err
 }

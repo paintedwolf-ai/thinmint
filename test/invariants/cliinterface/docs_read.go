@@ -1,7 +1,12 @@
 package cliinterface
 
 import (
+	"errors"
+	"flag"
 	"fmt"
+	"go/ast"
+	"go/types"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -31,36 +36,84 @@ func readRepoCLIDocs(r *invariants.Run) map[string]string {
 	return docs
 }
 
-// CheckDocSubcommandParity validates documented `thinmint <cmd> <sub> --<flag>`
-// invocations against each subcommand's narrowed option set from cli.CommandSpec.Options.
-func CheckDocSubcommandParity(cmds []cli.CommandSpec, doc DocCLI) []string {
+func typedMainFile(r *invariants.Run) (*ast.File, *types.Info) {
+	for _, prog := range r.Corpus.Programs() {
+		for _, pkgPath := range prog.Order {
+			pkg := prog.Packages[pkgPath]
+			for i, f := range pkg.Files {
+				if f.Rel == "main.go" {
+					return pkg.Syntax()[i], pkg.Info
+				}
+			}
+		}
+	}
+	return r.GoFile("main.go").Syntax(), nil
+}
+
+func buildInvocationFlagSet(name string, flags []cli.FlagSpec, boolFlags map[string]bool) *flag.FlagSet {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.Usage = func() {}
+	for _, fl := range flags {
+		if boolFlags[fl.Name] {
+			fs.Bool(fl.Name, false, "")
+		} else {
+			fs.String(fl.Name, "", "")
+		}
+	}
+	return fs
+}
+
+// CheckDocInvocationOptions parses each documented `thinmint <cmd> ...` inline
+// invocation with stdlib flag.NewFlagSet (using typed boolean arity from
+// main.go) and validates visited flags against cli.CommandSpec.Options on the
+// effective positional arguments.
+func CheckDocInvocationOptions(cmds []cli.CommandSpec, doc DocCLI, boolFlags map[string]bool) []string {
 	byName := make(map[string]cli.CommandSpec, len(cmds))
 	for _, c := range cmds {
 		byName[c.Name] = c
 	}
-	var keys, errs []string
-	for k := range doc.SubCmdFlags {
-		keys = append(keys, k)
+	seen := map[string]bool{}
+	var errs []string
+	recordDisallowed := func(inv DocInvocation, allowed map[string]bool, fs *flag.FlagSet) {
+		fs.Visit(func(f *flag.Flag) {
+			if allowed[f.Name] {
+				return
+			}
+			msg := fmt.Sprintf("documented invocation `thinmint %s %s` uses --%s, which is not accepted for its target", inv.Command, strings.Join(inv.Args, " "), f.Name)
+			if !seen[msg] {
+				seen[msg] = true
+				errs = append(errs, msg)
+			}
+		})
 	}
-	slices.Sort(keys)
-	for _, key := range keys {
-		cmdName, sub, ok := strings.Cut(key, " ")
-		if !ok {
+
+	for _, inv := range doc.Invocations {
+		spec, ok := byName[inv.Command]
+		if !ok || len(inv.Args) == 0 {
 			continue
 		}
-		spec, ok := byName[cmdName]
-		if !ok {
+		fs := buildInvocationFlagSet(spec.Name, spec.Flags, boolFlags)
+		if err := fs.Parse(inv.Args); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				continue
+			}
+			// Unknown flags are reported by CheckDocCLIParity.
 			continue
 		}
+		rest := fs.Args()
 		allowed := map[string]bool{}
-		for _, fl := range spec.Options([]string{sub}) {
+		for _, fl := range spec.Options(rest) {
 			allowed[fl.Name] = true
 		}
-		for _, fl := range doc.SubCmdFlags[key] {
-			if !allowed[fl] {
-				errs = append(errs, fmt.Sprintf("documented invocation `thinmint %s --%s` uses a flag not accepted by subcommand %q", key, fl, key))
+		recordDisallowed(inv, allowed, fs)
+		if spec.Name == "rules" && len(rest) > 0 && (rest[0] == "test" || rest[0] == "reference") {
+			sub := buildInvocationFlagSet("rules "+rest[0], spec.Flags, boolFlags)
+			if err := sub.Parse(rest[1:]); err == nil {
+				recordDisallowed(inv, allowed, sub)
 			}
 		}
 	}
+	slices.Sort(errs)
 	return errs
 }

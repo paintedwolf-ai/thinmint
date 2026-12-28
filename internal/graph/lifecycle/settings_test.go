@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"fmt"
 	"maps"
 	"strings"
 	"testing"
@@ -63,6 +64,14 @@ func TestAsyncTestsBySetting(t *testing.T) {
 		"unclosed basic scalar after valid":    {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\nasyncio_mode = \"auto\"\nmarkers = \"unclosed\n"}, false, open},
 		"unclosed literal scalar after valid":  {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\nasyncio_mode = \"auto\"\nmarkers = 'unclosed\n"}, false, open},
 		"legal escape and comment preserved":   {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\nmarkers = \"say \\\"hi\\\"\" # note\nasyncio_mode = \"auto\"\n"}, true, ""},
+		"array-of-tables runner section":       {map[string]string{"pyproject.toml": "[[tool.pytest.ini_options]]\nasyncio_mode = \"auto\"\n"}, false, open},
+		"ancestor array tool.pytest":           {map[string]string{"pyproject.toml": "[[tool.pytest]]\n[tool.pytest.ini_options]\nasyncio_mode = \"auto\"\n"}, false, open},
+		"ancestor array tool":                  {map[string]string{"pyproject.toml": "[[tool]]\n[tool.pytest.ini_options]\nasyncio_mode = \"auto\"\n"}, false, open},
+		"quoted dotted array does not taint":   {map[string]string{"pyproject.toml": "[[\"tool.pytest\"]]\n[tool.pytest.ini_options]\nasyncio_mode = \"auto\"\n"}, true, ""},
+		"unrelated array keeps ordinary table": {map[string]string{"pyproject.toml": "[[tool.other.items]]\nname = \"x\"\n[tool.pytest.ini_options]\nasyncio_mode = \"auto\"\n"}, true, ""},
+		"multiline inline table fails closed":  {map[string]string{"pyproject.toml": "metadata = { note = \"\"\"\n[tool.pytest.ini_options]\nasyncio_mode = \"auto\"\n# \"\"\" }\n"}, false, open},
+		"valid auto before bad inline table":   {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\nasyncio_mode = \"auto\"\nmetadata = { note = \"\"\"\n# \"\"\" }\n"}, false, open},
+		"closed inline table keeps runner":     {map[string]string{"pyproject.toml": "metadata = { note = \"a } # b\" } # trailing\n[tool.pytest.ini_options]\nasyncio_mode = \"auto\"\n"}, true, ""},
 	} {
 		files := map[string]string{"test_a.py": test}
 		maps.Copy(files, c.files)
@@ -136,6 +145,10 @@ func TestTOMLQuotedSectionMarkSelectionInteraction(t *testing.T) {
 		"individually quoted section addopts active": {"[\"tool\".\"pytest\".'ini_options']\naddopts = [\"-mslow\"]\n", "test_a unknown"},
 		"quoted dotted key inside section ignored":   {"[tool.pytest.ini_options]\n\"add.opts\" = [\"-mslow\"]\n", "test_a runs"},
 		"unclosed basic scalar makes marks unknown":  {"[tool.pytest.ini_options]\naddopts = [\"-mnet\"]\nnote = \"unclosed\n", "test_a unknown"},
+		"array-of-tables runner makes marks unknown": {"[[tool.pytest.ini_options]]\naddopts = [\"-mnet\"]\n", "test_a unknown"},
+		"ancestor array makes marks unknown":         {"[[tool.pytest]]\n[tool.pytest.ini_options]\naddopts = [\"-mnet\"]\n", "test_a unknown"},
+		"quoted dotted array keeps marks active":     {"[[\"tool.pytest\"]]\n[tool.pytest.ini_options]\naddopts = [\"-mnet\"]\n", "test_a runs"},
+		"unrelated array keeps plain addopts active": {"[[tool.other.items]]\nname = \"x\"\n[tool.pytest.ini_options]\naddopts = [\"-mnet\"]\n", "test_a runs"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -240,6 +253,81 @@ func TestToxCommandMarkSelectionAndMetadataScope(t *testing.T) {
 			files := map[string]string{"test_a.py": marked}
 			maps.Copy(files, tc.files)
 			if got := under(read(t, files)); got != tc.want {
+				t.Errorf("%s: got %q, want %q", name, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestTOMLArrayOfTablesPythonFilesUnknown(t *testing.T) {
+	t.Parallel()
+	const plain = "def test_a():\n    pass\n"
+	for name, tc := range map[string]struct {
+		toml string
+		want string
+	}{
+		"ordinary table excludes default": {
+			toml: "[tool.pytest.ini_options]\npython_files = [\"other_*.py\"]\n",
+			want: "",
+		},
+		"unrelated array preserves ordinary exclusion": {
+			toml: "[[tool.other.items]]\nname = \"x\"\n[tool.pytest.ini_options]\npython_files = [\"other_*.py\"]\n",
+			want: "",
+		},
+		"array-of-tables runner leaves default uncertain": {
+			toml: "[[tool.pytest.ini_options]]\npython_files = [\"other_*.py\"]\n",
+			want: "test_a unknown",
+		},
+		"ancestor array tool.pytest leaves default uncertain": {
+			toml: "[[tool.pytest]]\n[tool.pytest.ini_options]\npython_files = [\"other_*.py\"]\n",
+			want: "test_a unknown",
+		},
+		"ancestor array tool leaves default uncertain": {
+			toml: "[[tool]]\n[tool.pytest.ini_options]\npython_files = [\"other_*.py\"]\n",
+			want: "test_a unknown",
+		},
+		"quoted dotted array preserves ordinary exclusion": {
+			toml: "[[\"tool.pytest\"]]\n[tool.pytest.ini_options]\npython_files = [\"other_*.py\"]\n",
+			want: "",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got := under(read(t, map[string]string{"test_a.py": plain, "pyproject.toml": tc.toml}))
+			if got != tc.want {
+				t.Errorf("%s: got %q, want %q", name, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestTOMLManyUnrelatedArraysAndDuplicates(t *testing.T) {
+	t.Parallel()
+	const plain = "def test_a():\n    pass\n"
+	var unrelated strings.Builder
+	for i := range 250 {
+		fmt.Fprintf(&unrelated, "[[tool.other.item_%d]]\nname = \"x\"\n[[tool.other.dup]]\nname = \"d%d\"\n[tool.other.table_%d]\nk = \"v\"\n", i, i, i)
+	}
+	for name, tc := range map[string]struct {
+		suffix string
+		want   string
+	}{
+		"ordinary runner after many unrelated arrays and duplicates": {
+			suffix: "[tool.pytest.ini_options]\npython_files = [\"other_*.py\"]\n",
+			want:   "",
+		},
+		"ancestor array after many unrelated arrays taints runner": {
+			suffix: "[[tool.pytest]]\n[tool.pytest.ini_options]\npython_files = [\"other_*.py\"]\n",
+			want:   "test_a unknown",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got := under(read(t, map[string]string{
+				"test_a.py":      plain,
+				"pyproject.toml": unrelated.String() + tc.suffix,
+			}))
+			if got != tc.want {
 				t.Errorf("%s: got %q, want %q", name, got, tc.want)
 			}
 		})
