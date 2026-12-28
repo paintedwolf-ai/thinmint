@@ -924,10 +924,7 @@ func (size *treeSize) settle(d *Draft) bool {
 // An explicitly member-dependent declaration can be erased when every
 // member is type-only. Nested declarations have already settled their space.
 func (d *Draft) memberSpace() string {
-	space := "open"
-	if len(d.Parts[PartUnread]) != 0 {
-		return space
-	}
+	typed, open := false, len(d.Parts[PartUnread]) != 0
 	for _, m := range d.Parts[PartMembers] {
 		switch m.Kind {
 		case Class:
@@ -935,11 +932,11 @@ func (d *Draft) memberSpace() string {
 			case "value":
 				return "value"
 			case "type":
-				space = "type"
+				typed = true
 				continue
 			}
 			if m.Attrs[AttrForm] == "interface" || m.Attrs[AttrForm] == "alias" {
-				space = "type"
+				typed = true
 				continue
 			}
 		case Import:
@@ -955,7 +952,10 @@ func (d *Draft) memberSpace() string {
 				return "value"
 			}
 		}
-		return "open"
+		open = true
 	}
-	return space
+	if typed && !open {
+		return "type"
+	}
+	return "open"
 }
