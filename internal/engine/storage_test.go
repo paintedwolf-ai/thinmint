@@ -36,13 +36,17 @@ func TestScanStorageAcrossRevisions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	check := func(o Options, bytes int) {
+	check := func(o Options, bytes, current int) {
 		t.Helper()
 		p := &query.Plan{}
 		o.Severity = "low"
 		want, err := Scan(p, o)
 		if err != nil {
 			t.Fatal(err)
+		}
+		// The report counts working files even when storage includes the base.
+		if want.Run.Files != current || want.Run.Support != current || want.Run.Tests != 0 {
+			t.Fatalf("unexpected module coverage for %+v: %+v", o, want.Run)
 		}
 		if r, err := scan(p, o, syntax.NewStorage(uint64(bytes-1)), graph.FileLimit); r != nil || !errors.Is(err, syntax.ErrStorageLimit) {
 			t.Fatalf("below %d bytes: report=%t error=%v", bytes, r != nil, err)
@@ -53,11 +57,11 @@ func TestScanStorageAcrossRevisions(t *testing.T) {
 	}
 	for _, workers := range []int{1, 6} {
 		write("go.mod", original)
-		check(Options{Workers: workers, Base: "HEAD"}, len(original))
+		check(Options{Workers: workers, Base: "HEAD"}, len(original), 1)
 		write("go.mod", edited)
-		check(Options{Workers: workers}, len(edited))
+		check(Options{Workers: workers}, len(edited), 1)
 		for _, direct := range []bool{false, true} {
-			check(Options{Workers: workers, Base: "HEAD", Direct: direct}, len(edited)+len(original))
+			check(Options{Workers: workers, Base: "HEAD", Direct: direct}, len(edited)+len(original), 1)
 		}
 	}
 
@@ -70,6 +74,13 @@ func TestScanStorageAcrossRevisions(t *testing.T) {
 			t.Errorf("selection %s: report=%t error=%v", name, r != nil, err)
 		}
 	}
+	// A working-only support file outside the request still counts.
+	const settings = "[pytest]\n"
+	write("pytest.ini", settings)
+	if _, err := git("add", "pytest.ini"); err != nil {
+		t.Fatal(err)
+	}
+	check(Options{Base: "HEAD", Paths: []string{"go.mod"}, Workers: 1}, len(edited)+len(original)+len(settings), 2)
 }
 
 func TestSelectionChargesOneProbeForMissingSource(t *testing.T) {
