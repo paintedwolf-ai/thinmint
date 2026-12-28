@@ -10,55 +10,123 @@ import (
 )
 
 type argument struct {
-	label     string
-	spread    bool
-	keyed     bool
-	keys      []string
-	knownKeys bool
-	value     *graph.Value
+	label      string
+	spread     bool
+	keyed      bool
+	keys       []string
+	knownKeys  bool
+	invalidKey bool
+	minLen     int
+	value      *graph.Value
 }
 
 func supplied(n syntax.Node, value *graph.Value) argument {
 	kind := n.Attr(syntax.AttrSpread)
 	a := argument{label: n.Label(), spread: kind != "", keyed: kind == "map", value: value}
 	if a.keyed {
-		a.keys, a.knownKeys = mapSpreadKeys(n.One(syntax.PartValue))
+		a.keys, a.knownKeys, a.invalidKey = mapSpreadKeys(n.One(syntax.PartValue))
+	} else if a.spread {
+		a.minLen = listSpreadMinLen(n.One(syntax.PartValue))
 	}
 	return a
 }
 
 // mapSpreadKeys extracts deduplicated statically known string keys from a
-// literal mapping spread, distinguishing a complete key set (including empty
-// literals) from a mapping that may contain unknown keys.
-func mapSpreadKeys(v syntax.Node) (keys []string, complete bool) {
-	if !v.Valid() || v.Kind() != syntax.Collection || v.Attr(syntax.AttrForm) != "map" {
-		return nil, false
-	}
+// literal mapping spread, recursively flattening nested literal map spreads
+// within bounded depth and entry work. It distinguishes a complete key set,
+// an unknown remainder, and a definite non-string literal key.
+func mapSpreadKeys(v syntax.Node) (keys []string, complete, invalid bool) {
+	const (
+		maxDepth   = 32
+		maxEntries = 256
+	)
 	complete = true
 	seen := map[string]struct{}{}
-	for _, e := range v.All(syntax.PartEntries) {
-		if e.Kind() != syntax.Entry || e.Attr(syntax.AttrSpread) != "" {
-			complete = false
-			continue
+	visited := 0
+	var walk func(n syntax.Node, depth int)
+	walk = func(n syntax.Node, depth int) {
+		if invalid {
+			return
 		}
-		k := e.One(syntax.PartKey)
-		if !k.Valid() || k.Kind() != syntax.Literal || !k.Literal().Complete || k.Literal().Form != "text" {
+		if depth > maxDepth || !n.Valid() || n.Kind() != syntax.Collection || n.Attr(syntax.AttrForm) != "map" {
 			complete = false
-			continue
+			return
 		}
-		name := k.Literal().Value
-		if _, dup := seen[name]; !dup {
-			seen[name] = struct{}{}
-			keys = append(keys, name)
+		for _, e := range n.All(syntax.PartEntries) {
+			visited++
+			if visited > maxEntries {
+				complete = false
+				return
+			}
+			if e.Kind() != syntax.Entry {
+				complete = false
+				continue
+			}
+			if e.Attr(syntax.AttrSpread) != "" {
+				walk(e.One(syntax.PartValue), depth+1)
+				continue
+			}
+			k := e.One(syntax.PartKey)
+			if !k.Valid() {
+				complete = false
+				continue
+			}
+			if k.Kind() == syntax.Literal && k.Literal().Complete {
+				if k.Literal().Form != "text" {
+					invalid = true
+					return
+				}
+				name := k.Literal().Value
+				if _, dup := seen[name]; !dup {
+					seen[name] = struct{}{}
+					keys = append(keys, name)
+				}
+				continue
+			}
+			complete = false
 		}
 	}
-	return keys, complete
+	walk(v, 0)
+	return keys, complete, invalid
+}
+
+// listSpreadMinLen returns a bounded lower bound on the number of positional
+// elements produced by a literal list or tuple spread.
+func listSpreadMinLen(v syntax.Node) int {
+	const (
+		maxDepth   = 32
+		maxEntries = 256
+	)
+	total, visited := 0, 0
+	var walk func(n syntax.Node, depth int)
+	walk = func(n syntax.Node, depth int) {
+		if depth > maxDepth || !n.Valid() || n.Kind() != syntax.Collection {
+			return
+		}
+		form := n.Attr(syntax.AttrForm)
+		if form != "list" && form != "tuple" {
+			return
+		}
+		for _, e := range n.All(syntax.PartEntries) {
+			visited++
+			if visited > maxEntries {
+				return
+			}
+			if e.Attr(syntax.AttrSpread) != "" {
+				walk(e.One(syntax.PartValue), depth+1)
+				continue
+			}
+			total++
+		}
+	}
+	walk(v, 0)
+	return total
 }
 
 func passedArgs(arguments []argument) []passed {
 	given := make([]passed, len(arguments))
 	for i, a := range arguments {
-		given[i] = passed{label: a.label, spread: a.spread, keyed: a.keyed, keys: a.keys, knownKeys: a.knownKeys}
+		given[i] = passed{label: a.label, spread: a.spread, keyed: a.keyed, keys: a.keys, knownKeys: a.knownKeys, invalidKey: a.invalidKey, minLen: a.minLen}
 	}
 	return given
 }
@@ -174,6 +242,9 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 		}
 	}
 	for _, g := range given {
+		if g.invalidKey {
+			return nil, false
+		}
 		if !g.spread && g.label != "" {
 			if seen[g.label] {
 				return nil, false
@@ -192,10 +263,13 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 	usedKeys := map[string]bool{}
 	hasList := slices.ContainsFunc(given, func(g passed) bool { return g.spread && !g.keyed })
 	hasUnknownMap := slices.ContainsFunc(given, func(g passed) bool { return g.spread && g.keyed && !g.knownKeys })
-	for i, ai := 0, 0; i < len(parameters); i++ {
-		if parameters[i].Attr(syntax.AttrVariadic) != "" || parameters[i].Attr(syntax.AttrBy) == "name" {
-			break
-		}
+	posEnd := 0
+	for posEnd < len(parameters) && parameters[posEnd].Attr(syntax.AttrVariadic) == "" && parameters[posEnd].Attr(syntax.AttrBy) != "name" {
+		posEnd++
+	}
+	hasStarArgs := slices.ContainsFunc(parameters, func(p syntax.Node) bool { return p.Attr(syntax.AttrVariadic) == "list" })
+	prefixBound := 0
+	for i, ai := 0, 0; i < posEnd; i++ {
 		for ai < len(given) && (given[ai].label != "" || (given[ai].spread && given[ai].keyed)) {
 			ai++
 		}
@@ -203,6 +277,7 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 			break
 		}
 		used[ai], plan[i], hasBound[i] = true, paramSlot{kind: slotArg, arg: ai}, true
+		prefixBound = i + 1
 		ai++
 	}
 	for i, p := range parameters {
@@ -227,7 +302,46 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 			}
 		}
 	}
-	var acceptList, acceptMap bool
+	if hasList && !hasStarArgs {
+		posLimit := prefixBound
+		for posLimit < posEnd && !hasBound[posLimit] {
+			posLimit++
+		}
+		var trailingPos []int
+		spreadMin := 0
+		for ai, g := range given {
+			if used[ai] {
+				continue
+			}
+			if g.spread && !g.keyed {
+				spreadMin += g.minLen
+			} else if !g.spread && g.label == "" {
+				trailingPos = append(trailingPos, ai)
+			}
+		}
+		availPos := posLimit - prefixBound
+		if spreadMin+len(trailingPos) > availPos {
+			return nil, false
+		}
+		for _, ai := range trailingPos {
+			used[ai] = true
+		}
+		if len(trailingPos) > 0 {
+			exact := true
+			for i := prefixBound; i < posLimit; i++ {
+				if parameters[i].One(syntax.PartDefault).Valid() || (parameters[i].Attr(syntax.AttrBy) != "position" && hasUnknownMap) {
+					exact = false
+					break
+				}
+			}
+			if exact {
+				start := posLimit - len(trailingPos)
+				for k, ai := range trailingPos {
+					plan[start+k], hasBound[start+k] = paramSlot{kind: slotArg, arg: ai}, true
+				}
+			}
+		}
+	}
 	for i, p := range parameters {
 		if v := p.Attr(syntax.AttrVariadic); v != "" {
 			labels := v == "map"
@@ -242,7 +356,7 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 		} else if !hasBound[i] {
 			by := p.Attr(syntax.AttrBy)
 			if (by != "name" && hasList) || (by != "position" && hasUnknownMap) {
-				acceptList, acceptMap, hasBound[i] = acceptList || by != "name", acceptMap || by != "position", true
+				hasBound[i] = true
 			} else if !p.One(syntax.PartDefault).Valid() {
 				return nil, false
 			} else {
@@ -258,18 +372,12 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 			return nil, false
 		}
 		if !g.keyed {
-			if !acceptList {
-				return nil, false
-			}
 			continue
 		}
 		for _, k := range g.keys {
 			if !usedKeys[k] {
 				return nil, false
 			}
-		}
-		if !g.knownKeys && !acceptMap {
-			return nil, false
 		}
 	}
 	return plan, true
@@ -311,11 +419,13 @@ func namesBase(rules *language.Rules, n syntax.Node) bool {
 
 // passed is how a call writes an argument.
 type passed struct {
-	label     string
-	spread    bool
-	keyed     bool
-	keys      []string
-	knownKeys bool
+	label      string
+	spread     bool
+	keyed      bool
+	keys       []string
+	knownKeys  bool
+	invalidKey bool
+	minLen     int
 }
 
 // argSelector assigns call arguments to parameters, each once, respecting
