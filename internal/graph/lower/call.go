@@ -113,29 +113,35 @@ func (w *state) memberIdentity(n syntax.Node, object, given *graph.Value) (resol
 			return member, true
 		}
 	}
-	if w.otherOwner(n, object) {
+	same, different := w.memberOwner(n, object)
+	if different {
 		return resolve.Identity{}, false
 	}
 	if held.instance != nil {
 		return member, true
 	}
-	if w.supplyOf(given) == opaqueSupply {
+	if source := w.supplyOf(given); source == opaqueSupply || source == bindingSupply && !same {
 		return resolve.Identity{}, false
 	}
 	return w.Identity(n), true
 }
 
-func (w *state) otherOwner(n syntax.Node, object *graph.Value) bool {
+// A supplied receiver needs positive agreement before its written name
+// can identify a member. A variable alone proves neither answer.
+func (w *state) memberOwner(n syntax.Node, object *graph.Value) (same, different bool) {
 	if n.Kind() != syntax.Member || object == nil {
-		return false
+		return false, false
 	}
 	base := n.One(syntax.PartObject)
 	if !base.Valid() {
-		return false
+		return false, false
 	}
 	id, owner := w.Identity(base), w.about[object].owner
-	return id.Outcome == resolve.Definite && (id.Decl.Kind() == syntax.Module || id.Decl.Kind() == syntax.Class) &&
-		(owner == nil || owner.Decl != id.Decl)
+	if id.Outcome != resolve.Definite || id.Decl.Kind() != syntax.Module && id.Decl.Kind() != syntax.Class {
+		return false, false
+	}
+	same = owner != nil && owner.Outcome == resolve.Definite && owner.Decl == id.Decl
+	return same, !same
 }
 
 // A value taken from a substituted object can be saved past restoration.
@@ -151,7 +157,7 @@ func (w *state) selection(n syntax.Node, object, held *graph.Value, selected res
 		if !otherEntry(w.Identity(n.One(syntax.PartValue)), selected) {
 			return held
 		}
-	} else if !w.otherOwner(n, object) {
+	} else if _, different := w.memberOwner(n, object); !different {
 		return held
 	}
 	v := w.derived(n, "member", object, held)
