@@ -156,6 +156,9 @@ test('polls for truthy value', async () => {
 func TestTapeThrowsIgnoredThrowingArgumentStopsContinuation(t *testing.T) {
 	t.Parallel()
 	throwingSrc := `import test from 'tape'
+function fn() {
+  throw new Error('expected')
+}
 function alwaysThrows() {
   throw new Error('boom')
 }
@@ -172,10 +175,17 @@ test('ignored throwing argument aborts before extra and continuation', (t) => {
 		t.Fatalf("got %d tests, want 1", len(throwingTests))
 	}
 	tt := throwingTests[0]
+	var sawDownstreamEqual bool
 	for _, c := range tt.Checks {
+		if c.Kind == "equal" {
+			sawDownstreamEqual = true
+		}
 		if !tt.IsIdle(c) {
 			t.Errorf("check %q (%s) must be idle after guaranteed-throwing ignored argument", c.Expr, c.Kind)
 		}
+	}
+	if !sawDownstreamEqual {
+		t.Fatalf("throwing case: expected downstream t.equal check to be modeled (as idle), got %d checks", len(tt.Checks))
 	}
 	for i, p := range tt.Paths {
 		if len(p.Checks) != 0 {
@@ -191,8 +201,12 @@ test('ignored throwing argument aborts before extra and continuation', (t) => {
 		}
 	}
 
-	// Non-throwing control: same shape with non-throwing ignored argument reaches extraOp and active continuation check.
+	// Non-throwing control: same shape with a bound callback and non-throwing ignored argument
+	// reaches both extraOp and the active downstream t.equal continuation check.
 	controlSrc := `import test from 'tape'
+function fn() {
+  throw new Error('expected')
+}
 function returnsValue() {
   return 42
 }
@@ -209,25 +223,35 @@ test('non-throwing ignored argument continues normally', (t) => {
 		t.Fatalf("control: got %d tests, want 1", len(controlTests))
 	}
 	ct := controlTests[0]
-	activeChecks := 0
+	var downstreamEqual *graph.Check
 	for _, c := range ct.Checks {
-		if !ct.IsIdle(c) {
-			activeChecks++
+		if c.Kind == "equal" {
+			downstreamEqual = c
 		}
 	}
-	if activeChecks == 0 {
-		t.Fatalf("control: expected active non-idle checks, got 0 (total=%d)", len(ct.Checks))
+	if downstreamEqual == nil {
+		t.Fatalf("control: expected downstream t.equal check in ct.Checks, got %d checks", len(ct.Checks))
+	}
+	if ct.IsIdle(downstreamEqual) {
+		t.Fatalf("control: downstream t.equal check must be active (not idle) when ignored argument returns")
 	}
 	sawExtra := false
+	sawDownstreamOnPath := false
 	for _, p := range ct.Paths {
 		for _, op := range p.Operations {
 			if op.Name == "extraOp" {
 				sawExtra = true
 			}
 		}
+		if slices.Contains(p.Checks, downstreamEqual) {
+			sawDownstreamOnPath = true
+		}
 	}
 	if !sawExtra {
 		t.Fatalf("control: expected extraOp to be reachable on a modeled path")
+	}
+	if !sawDownstreamOnPath {
+		t.Fatalf("control: expected downstream t.equal check to be reached on a modeled path")
 	}
 }
 
