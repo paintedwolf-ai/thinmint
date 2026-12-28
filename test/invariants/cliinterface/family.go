@@ -400,25 +400,25 @@ var Family = invariants.Family{
 						flags = append(flags, fl.Name)
 					}
 					if (cmd.Name == "scan" || cmd.Name == "explain") && !slices.Equal(cmd.Formats, wantFormats) {
-						r.ReportAt(pos, cmd.Name+":formats", "command %q formats = %v, want %v", cmd.Name, cmd.Formats, wantFormats)
+						r.ReportAt(pos, invariants.ID{Call: "cli_surface", Finding: "format_mismatch", Key: cmd.Name + ":formats"}, "command %q formats = %v, want %v", cmd.Name, cmd.Formats, wantFormats)
 					}
 				}
 				slices.Sort(names)
 				if !slices.Equal(names, ExpectedCommands) {
-					r.ReportAt(pos, "commands", "commands %v, want %v", names, ExpectedCommands)
+					r.ReportAt(pos, invariants.ID{Call: "cli_surface", Finding: "command_mismatch", Key: "commands"}, "commands %v, want %v", names, ExpectedCommands)
 				}
 				mainFile := r.GoFile("main.go")
 				implFlags := ExtractMainFlags(mainFile.Syntax())
 				r.Expect(len(implFlags), "CLI flags registered in main.go")
 				for _, msg := range CheckFlagBidirectionalParity(flags, implFlags) {
-					r.ReportAt(pos, "flags", "%s", msg)
+					r.ReportAt(pos, invariants.ID{Call: "cli_surface", Finding: "flag_mismatch", Key: "flags"}, "%s", msg)
 				}
 
 				docCLI := ExtractDocCLI(readRepoCLIDocs(r))
 				r.Expect(len(docCLI.Commands), "documented CLI commands in README.md/docs")
 				r.Expect(len(docCLI.Flags), "documented CLI flags in README.md/docs")
 				for _, msg := range CheckDocCLIParity(specByCmd, docCLI) {
-					r.ReportAt(pos, "documentation", "%s", msg)
+					r.ReportAt(pos, invariants.ID{Call: "cli_surface", Finding: "doc_mismatch", Key: "documentation"}, "%s", msg)
 				}
 			},
 		},

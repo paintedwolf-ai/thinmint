@@ -283,6 +283,7 @@ func main(){flag.String("format","","output")}
 		readme  string
 		mutate  func([]cli.CommandSpec) []cli.CommandSpec
 		want    snibtest.Outcome
+		finding string
 		key     string
 	}{
 		"clean": {
@@ -297,8 +298,9 @@ func main(){flag.String("format","","output")}
 				cmds[0].Formats = cmds[0].Formats[:2]
 				return cmds
 			},
-			want: snibtest.Violates,
-			key:  "scan:formats",
+			want:    snibtest.Violates,
+			finding: "format_mismatch",
+			key:     "scan:formats",
 		},
 		"extra command": {
 			mainSrc: baseMain,
@@ -306,22 +308,25 @@ func main(){flag.String("format","","output")}
 			mutate: func(cmds []cli.CommandSpec) []cli.CommandSpec {
 				return append(cmds, cli.CommandSpec{Name: "bench"})
 			},
-			want: snibtest.Violates,
-			key:  "commands",
+			want:    snibtest.Violates,
+			finding: "command_mismatch",
+			key:     "commands",
 		},
 		"extra flag in main": {
 			mainSrc: `package main
 import "flag"
 func main(){flag.String("format","","output"); flag.Bool("secret",false,"hidden")}
 `,
-			readme: baseReadme,
-			want:   snibtest.Violates,
-			key:    "flags",
+			readme:  baseReadme,
+			want:    snibtest.Violates,
+			finding: "flag_mismatch",
+			key:     "flags",
 		},
 		"undocumented flag in readme": {
 			mainSrc: baseMain,
 			readme:  baseReadme + " `--bogus-flag`",
 			want:    snibtest.Violates,
+			finding: "doc_mismatch",
 			key:     "documentation",
 		},
 	} {
@@ -347,7 +352,7 @@ func main(){flag.String("format","","output"); flag.Bool("secret",false,"hidden"
 				return
 			}
 			snibtest.Expect(t, result, snibtest.Violates, 1)
-			snibtest.ExpectSite(t, result.Violations, "internal/cli/spec.go", 3, tc.key)
+			snibtest.ExpectSite(t, result.Violations, "internal/cli/spec.go", 3, 5, invariants.ID{Call: "cli_surface", Finding: tc.finding, Key: tc.key})
 		})
 	}
 }
