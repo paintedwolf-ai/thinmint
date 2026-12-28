@@ -227,13 +227,11 @@ func (c call) enter(fn *closure) *graph.Value {
 				u.Unknown = true
 				return u
 			}
-			out := c.bodyOf(fn.node)
+			// Unbound spread arguments have no parameter slot linking writes
+			// to their owners. Project possible changes before paths can leave.
 			if fn.node != c.at && slices.ContainsFunc(c.arguments, func(a argument) bool { return a.spread }) {
 				if s := c.summary(fn.node); len(s.changes) > 0 {
-					by := out
-					if by == nil {
-						by = c.made(c.at, "call")
-					}
+					by := c.made(c.at, "call")
 					given := passedArgs(c.arguments)
 					boundMethod := fn.self != nil && c.takesSelf(c.rules, fn.node)
 					for _, of := range s.changes {
@@ -258,7 +256,7 @@ func (c call) enter(fn *closure) *graph.Value {
 					}
 				}
 			}
-			return out
+			return c.bodyOf(fn.node)
 		})
 	}
 	if fn.node == c.at {
