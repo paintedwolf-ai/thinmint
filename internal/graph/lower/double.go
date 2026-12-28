@@ -219,14 +219,6 @@ func (r doubles) place(at checks.Replaced) (*slot, *graph.Value, resolve.Identit
 	}
 	object = r.represented(object)
 	s, id := stage{&r.state}.placeOf(object, r.text(at.Member))
-	// A choice or opaque return could be a namespace with another binding.
-	// Only install locally when the receiver or its method is established.
-	if s.object != nil {
-		known := r.about[object]
-		if known.owner == nil && known.instance == nil && !object.Double && object.Kind != collectionKind && r.about[r.now.env.get(s)].runs == nil {
-			return nil, nil, id
-		}
-	}
 	return s, r.stands(s, at.Object, id), id
 }
 

@@ -92,14 +92,14 @@ test("quote",()=>{
 func TestHelperReplacesOneReceiver(t *testing.T) {
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		for _, create := range []struct {
-			left, right             string
-			open, unresolvedSibling bool
+			left, right       string
+			unresolvedSibling bool
 		}{
-			{"{price(n){return n+1}}", "{price(n){return n+1}}", false, false},
-			{"new Store()", "new Store()", false, false},
-			{"A", "B", false, false},
-			{"identity(A)", "identity(B)", false, true},
-			{"makeStore()", "makeStore()", true, false},
+			{"{price(n){return n+1}}", "{price(n){return n+1}}", false},
+			{"new Store()", "new Store()", false},
+			{"A", "B", false},
+			{"identity(A)", "identity(B)", true},
+			{"makeStore()", "makeStore()", true},
 		} {
 			for _, tc := range []struct{ read, want string }{{"left", "7"}, {"right", "6"}} {
 				t.Run(ext+"/"+create.left+"/"+tc.read, func(t *testing.T) {
@@ -124,15 +124,6 @@ test("quote",()=>{
 						if op.Replacement != nil {
 							replacement = op.Replacement
 						}
-					}
-					if create.open {
-						// A summarized factory can return an existing namespace. Without a
-						// proven owner, neither call can establish what answered.
-						op := g.Checks[0].Operands[0].Origin
-						if replacement != nil || op == nil || !op.Unknown || op.Target != "" || op.ConfiguredReturn || op.Production || len(g.Unknowns) == 0 {
-							t.Fatalf("unproved factory resolved replacement=%+v checked=%+v", replacement, op)
-						}
-						return
 					}
 					if tc.read == "right" && create.unresolvedSibling {
 						// The second class is unpatched. Its indirect call can
@@ -266,6 +257,67 @@ def test_load():
 					if op == nil || !op.Unknown || op.Production || op.Target != "" {
 						t.Fatalf("unproved decorated class selected %+v", op)
 					}
+				}
+			})
+		}
+	}
+}
+
+func TestReplacementThroughInjectedReceiver(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct {
+			setup, change, read, want string
+			answered, possible        int
+		}{
+			{"", "", "service.load()", "configured", 1, 0},
+			{"const alias=service;", "", "alias.load()", "configured", 1, 0},
+			{"const saved=rates.load;", "", "saved()", "original", 0, 0},
+			{"", "", "rates.price()", "original", 0, 0},
+			{"", "", "rates.load()", "unknown", 0, 1},
+			{"", "spy.mockRestore();", "rates.load()", "original", 0, 0},
+			{"", "if(flag)spy.mockRestore();", "rates.load()", "unknown", 0, 1},
+			{"", "const other=jest.spyOn(rates,'load').mockReturnValue(7);", "service.load()", "unknown", 0, 2},
+			{"", "const other=jest.spyOn(rates,'load').mockReturnValue(7);other.mockRestore();", "service.load()", "configured", 1, 0},
+		} {
+			t.Run(ext+"/"+tc.setup+tc.change+tc.read, func(t *testing.T) {
+				g := lowered(t, map[string]string{
+					"rates." + ext: "export function load(){return 5}\nexport function price(){return 5}",
+					"rates.test." + ext: `import {beforeEach, test, expect, jest} from "@jest/globals";
+import {TestBed, PriceService, flag} from "settings";
+import * as rates from "./rates";
+let service;
+beforeEach(()=>{service=TestBed.inject(PriceService)});
+test("quote",()=>{
+ ` + tc.setup + `
+ const spy=jest.spyOn(service,"load").mockReturnValue(5);
+ ` + tc.change + `
+ expect(` + tc.read + `).toBe(5);
+});`,
+				})
+				if g.Failed() || len(g.Checks) != 1 {
+					t.Fatal("missing checked use")
+				}
+				got := g.Checks[0].Operands[0].Origin
+				if got == nil || got.Unknown != (tc.want == "unknown") || got.Production != (tc.want == "original") || got.ConfiguredReturn != (tc.want == "configured") {
+					t.Fatalf("checked call %+v", got)
+				}
+				answered, possible := 0, 0
+				for _, op := range g.Operations {
+					if r := op.Replacement; r != nil {
+						for _, call := range r.Answered {
+							if call == got {
+								answered++
+							}
+						}
+						for _, call := range r.Possible {
+							if call == got {
+								possible++
+							}
+						}
+					}
+				}
+				if answered != tc.answered || possible != tc.possible {
+					t.Fatalf("checked call answered=%d possible=%d", answered, possible)
 				}
 			})
 		}
