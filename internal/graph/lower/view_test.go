@@ -387,6 +387,8 @@ func TestAddressAcrossStoredPointer(t *testing.T) {
 		{"p:=&items[0].Flag; items[0]=other; *p=true", maybe},
 		{"items[0]=other; fill(&items[0].Flag)", always},
 		{"copies:=[]Item{*item}; fill(&copies[0].Flag)", always},
+		{"copies:=[]Item{*item}; fill(&copies[:][0].Flag)", always},
+		{"copies:=[]Item{*item}; p:=&copies[:][0].Flag; *p=true", always},
 	} {
 		body := setup + c.action + "; if !item.Flag {return}"
 		if got := returned(testOf(t, "go", body, rest)); got != c.want {
