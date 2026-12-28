@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
@@ -211,4 +213,165 @@ func TestExtendedNoPathIgnoresPlantedWorkingTreeFiles(t *testing.T) {
 	if _, ok := explicitSet.Row("go", testifyID); !ok {
 		t.Fatal("Extended(explicit) lost built-in testify table alongside explicit config")
 	}
+}
+
+func resolveCallIdentities(t *testing.T, set *Set, path, src string) []resolve.Identity {
+	t.Helper()
+	surface, ok := language.ForPath(path)
+	if !ok {
+		t.Fatalf("no surface for %s", path)
+	}
+	tree, err := syntax.Parse(path, surface, []byte(src))
+	if err != nil || len(tree.Losses()) != 0 {
+		t.Fatalf("parse %s: err=%v losses=%d", path, err, len(tree.Losses()))
+	}
+	prog := resolve.New([]*syntax.Tree{tree}, nil, set, nil)
+	var out []resolve.Identity
+	var walk func(syntax.Node)
+	walk = func(n syntax.Node) {
+		if n.Kind() == syntax.Call {
+			if kids := n.Children(); len(kids) > 0 && kids[0].Valid() {
+				out = append(out, prog.Identity(kids[0]))
+			}
+		}
+		for _, c := range n.Children() {
+			walk(c)
+		}
+	}
+	walk(tree.Root())
+	return out
+}
+
+func TestExtendedDottedAmbientCollisionsAndControls(t *testing.T) {
+	t.Parallel()
+	jsSurfaces := []struct {
+		surface string
+		ext     string
+	}{
+		{"js", ".js"},
+		{"ts", ".ts"},
+		{"tsx", ".tsx"},
+	}
+
+	// Direction 1: builtin dotted ambient (expect.assertions) vs added import/base/provided: expect.
+	for _, way := range []string{"import", "base", "provided"} {
+		t.Run("direction1-rejects-"+way+"-expect-assertions", func(t *testing.T) {
+			t.Parallel()
+			colliding := directory(t, map[string]string{
+				"soup_expect.yaml": "framework: soup\nsurfaces: [js, ts, tsx]\nbind:\n- {" + way + ": expect}\nnames:\n  assertions: {effect: check, kind: truthy, subject: {argument: 0}}\n",
+			})
+			_, err := Extended(colliding)
+			var conflict *rowConflictError
+			if !errors.As(err, &conflict) || conflict.row.target != "expect.assertions" {
+				t.Fatalf("way=%s: got err=%v (conflict=%+v), want conflict on expect.assertions", way, err, conflict)
+			}
+		})
+	}
+
+	// Direction 2: added dotted ambient (assert.ok) vs builtin node-assert external binding.
+	t.Run("direction2-rejects-ambient-assert-ok", func(t *testing.T) {
+		t.Parallel()
+		colliding := directory(t, map[string]string{
+			"soup_assert.yaml": "framework: custom_soup\nsurfaces: [js, ts, tsx]\nbind:\n- {ambient: true}\nnames:\n  assert.ok: {effect: check, kind: truthy, subject: {argument: 0}}\n",
+		})
+		_, err := Extended(colliding)
+		var conflict *rowConflictError
+		if !errors.As(err, &conflict) || conflict.builtin != "node-assert" || conflict.row.target != "assert.ok" {
+			t.Fatalf("got err=%v (conflict=%+v), want builtin node-assert conflict on assert.ok", err, conflict)
+		}
+	})
+
+	// Multi-segment tail collision: added dotted ambient pytest.mark.skip vs builtin pytest.
+	t.Run("multi-segment-ambient-collides-with-builtin-pytest-mark-skip", func(t *testing.T) {
+		t.Parallel()
+		colliding := directory(t, map[string]string{
+			"soup_py_ambient.yaml": "framework: custom_py\nsurfaces: [py]\nbind:\n- {ambient: true}\nnames:\n  pytest.mark.skip: {registers: test, by: annotation}\n",
+		})
+		_, err := Extended(colliding)
+		var conflict *rowConflictError
+		if !errors.As(err, &conflict) || conflict.builtin != "pytest" || conflict.row.target != "pytest.mark.skip" {
+			t.Fatalf("got err=%v (conflict=%+v), want builtin pytest conflict on pytest.mark.skip", err, conflict)
+		}
+	})
+
+	// Legal controls resolved through real JS, TS, and TSX resolution:
+	// - non-colliding dotted ambient (assert.custom_check)
+	// - multi-segment ambient tail (assert.nested.deep)
+	// - distinct module name (custom-pkg/expect.assertions)
+	// - loaded callable + custom member on node:assert
+	// - enabled subsets and permitted built-in overlap (jest + vitest expect.assertions)
+	t.Run("legal-controls-and-real-resolution-across-js-ts-tsx", func(t *testing.T) {
+		t.Parallel()
+		legal := directory(t, map[string]string{
+			"custom_ambient.yaml": "framework: custom_ambient\nsurfaces: [js, ts, tsx]\nbind:\n- {ambient: true}\nnames:\n  expect.custom_check: {effect: check, kind: truthy, subject: {argument: 0}}\n  expect.nested.deep: {effect: check, kind: truthy, subject: {argument: 0}}\n  assert.custom_check: {effect: check, kind: truthy, subject: {argument: 0}}\n",
+			"custom_pkg.yaml":     "framework: custom_pkg\nsurfaces: [js, ts, tsx]\nbind:\n- {import: \"custom-pkg/expect\"}\nnames:\n  assertions: {effect: check, kind: truthy, subject: {argument: 0}}\n",
+			"custom_assert.yaml":  "framework: custom_assert\nsurfaces: [js, ts, tsx]\nbind:\n- {import: \"node:assert\"}\nnames:\n  custom_check: {effect: check, kind: truthy, subject: {argument: 0}}\n",
+		})
+		set, err := Extended(legal)
+		if err != nil {
+			t.Fatalf("Extended(legal controls) failed: %v", err)
+		}
+
+		src := `import { assertions } from 'custom-pkg/expect'
+const nodeAssert = require('node:assert')
+expect.assertions(1)
+assertions(1)
+nodeAssert.ok(1)
+expect.custom_check(1)
+expect.nested.deep(1)
+nodeAssert(1)
+nodeAssert.custom_check(1)
+`
+		for _, tc := range jsSurfaces {
+			ids := resolveCallIdentities(t, set, "sample"+tc.ext, src)
+			// Expect calls: require('node:assert'), expect.assertions(1), assertions(1),
+			// nodeAssert.ok(1), expect.custom_check(1), expect.nested.deep(1), nodeAssert(1), nodeAssert.custom_check(1).
+			if len(ids) != 8 {
+				t.Fatalf("%s: got %d call identities, want 8: %+v", tc.surface, len(ids), ids)
+			}
+
+			// 1. Permitted built-in overlap: expect.assertions still matches both jest and vitest,
+			//    and narrows cleanly when restricted to an enabled runner subset.
+			expMatch, ok := set.Row(tc.surface, ids[1])
+			if !ok || len(expMatch.From) != 2 {
+				t.Fatalf("%s: expect.assertions Row = (ok=%v, from=%+v), want 2 built-in origins", tc.surface, ok, expMatch.From)
+			}
+			for _, runner := range []string{"vitest", "jest"} {
+				rMatch, ok := set.Row(tc.surface, ids[1], runner)
+				if !ok || len(rMatch.From) != 1 || rMatch.From[0].Framework != runner {
+					t.Fatalf("%s: %s subset expect.assertions = (ok=%v, from=%+v), want single %s", tc.surface, runner, ok, rMatch.From, runner)
+				}
+			}
+
+			// 2. Module distinction: custom-pkg/expect assertions resolves only to custom_pkg.
+			pkgMatch, ok := set.Row(tc.surface, ids[2])
+			if !ok || len(pkgMatch.From) != 1 || pkgMatch.From[0].Framework != "custom_pkg" {
+				t.Fatalf("%s: custom-pkg/expect.assertions = (ok=%v, from=%+v), want single custom_pkg", tc.surface, ok, pkgMatch.From)
+			}
+
+			// 3. Builtin assert.ok remains unambiguous.
+			okMatch, ok := set.Row(tc.surface, ids[3])
+			if !ok || len(okMatch.From) != 1 || okMatch.From[0].Framework != "node:assert" {
+				t.Fatalf("%s: assert.ok = (ok=%v, from=%+v), want single node:assert", tc.surface, ok, okMatch.From)
+			}
+
+			// 4. Legal non-colliding dotted ambient and multi-segment tail resolve cleanly.
+			for _, idx := range []int{4, 5} {
+				m, ok := set.Row(tc.surface, ids[idx])
+				if !ok || len(m.From) != 1 || m.From[0].Framework != "custom_ambient" {
+					t.Fatalf("%s: call[%d] (%+v) = (ok=%v, from=%+v), want single custom_ambient", tc.surface, idx, ids[idx], ok, m.From)
+				}
+			}
+
+			// 5. Loaded callable + member on require('node:assert').
+			callMatch, ok := set.Row(tc.surface, ids[6])
+			if !ok || len(callMatch.From) != 1 || callMatch.From[0].Framework != "node:assert" {
+				t.Fatalf("%s: nodeAssert(1) = (ok=%v, from=%+v), want single node:assert", tc.surface, ok, callMatch.From)
+			}
+			memMatch, ok := set.Row(tc.surface, ids[7])
+			if !ok || len(memMatch.From) != 1 || memMatch.From[0].Framework != "custom_assert" {
+				t.Fatalf("%s: nodeAssert.custom_check(1) = (ok=%v, from=%+v), want single custom_assert", tc.surface, ok, memMatch.From)
+			}
+		}
+	})
 }
