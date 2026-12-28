@@ -129,19 +129,35 @@ func TestGoReadsEveryChild(t *testing.T) {
 
 // A name can stand for a struct or for a map, so only a written type decides.
 func TestGoCollectionForms(t *testing.T) {
-	for source, want := range map[string]string{
-		"M{k: 1}":                   "",
-		"p.M{k: 1}":                 "",
-		"M[int]{k: 1}":              "",
-		"struct{ k int }{k: 1}":     "record",
-		"map[string]int{k: 1}":      "map",
-		"[]int{k: 1}":               "list",
-		"[...]int{k: 1}":            "list",
-		"map[string]struct{}{k: x}": "map",
+	type entrySpec struct {
+		key   string
+		value string
+	}
+	for _, tc := range []struct {
+		source   string
+		wantForm string
+		wantType string
+		entries  []entrySpec
+	}{
+		{"M{k: 1}", "", "M", []entrySpec{{"k", "1"}}},
+		{"p.M{k: 1}", "", "p.M", []entrySpec{{"k", "1"}}},
+		{"M[int]{k: 1}", "", "M[int]", []entrySpec{{"k", "1"}}},
+		{"struct{ k int }{k: 1}", "record", "struct{ k int }", []entrySpec{{"k", "1"}}},
+		{"map[string]int{k: 1}", "map", "map[string]int", []entrySpec{{"k", "1"}}},
+		{"[]int{k: 1}", "list", "[]int", []entrySpec{{"k", "1"}}},
+		{"[...]int{k: 1}", "list", "[...]int", []entrySpec{{"k", "1"}}},
+		{"map[string]struct{}{k: x}", "map", "map[string]struct{}", []entrySpec{{"k", "x"}}},
+		{"[]int{1, 2}", "list", "[]int", []entrySpec{{"", "1"}, {"", "2"}}},
+		{"[]int{2: 9}", "list", "[]int", []entrySpec{{"2", "9"}}},
 	} {
-		tree := parse(t, "package p\n\nvar x = "+source+"\n")
+		src := "package p\n\nvar x = " + tc.source + "\n"
+		textOf := func(n syntax.Node) string {
+			sp := n.Span()
+			return src[sp.Start:sp.End]
+		}
+		tree := parse(t, src)
 		if losses := tree.Losses(); len(losses) != 0 {
-			t.Errorf("%s: got %d parse losses, want 0", source, len(losses))
+			t.Errorf("%s: got %d parse losses, want 0", tc.source, len(losses))
 		}
 		var found int
 		walk(tree.Root(), func(n syntax.Node) {
@@ -149,18 +165,38 @@ func TestGoCollectionForms(t *testing.T) {
 				return
 			}
 			found++
-			if !n.One(syntax.PartType).Valid() {
-				t.Errorf("%s: collection missing retained type", source)
+			typ := n.One(syntax.PartType)
+			if !typ.Valid() {
+				t.Errorf("%s: collection missing retained type", tc.source)
+			} else if gotType := textOf(typ); gotType != tc.wantType {
+				t.Errorf("%s: retained type = %q, want %q", tc.source, gotType, tc.wantType)
 			}
-			if entries := n.All(syntax.PartEntries); len(entries) != 1 {
-				t.Errorf("%s: collection has %d entries, want 1", source, len(entries))
+			if n.Attr(syntax.AttrForm) != tc.wantForm {
+				t.Errorf("%s: got the form %q, want %q", tc.source, n.Attr(syntax.AttrForm), tc.wantForm)
 			}
-			if n.Attr(syntax.AttrForm) != want {
-				t.Errorf("%s: got the form %q, want %q", source, n.Attr(syntax.AttrForm), want)
+			entries := n.All(syntax.PartEntries)
+			if len(entries) != len(tc.entries) {
+				t.Errorf("%s: collection has %d entries, want %d", tc.source, len(entries), len(tc.entries))
+				return
+			}
+			for i, wantEntry := range tc.entries {
+				e := entries[i]
+				keyNode := e.One(syntax.PartKey)
+				valNode := e.One(syntax.PartValue)
+				if wantEntry.key == "" {
+					if keyNode.Valid() {
+						t.Errorf("%s entry %d: unexpected key %q", tc.source, i, textOf(keyNode))
+					}
+				} else if !keyNode.Valid() || textOf(keyNode) != wantEntry.key {
+					t.Errorf("%s entry %d: key = %q (valid=%v), want %q", tc.source, i, textOf(keyNode), keyNode.Valid(), wantEntry.key)
+				}
+				if !valNode.Valid() || textOf(valNode) != wantEntry.value {
+					t.Errorf("%s entry %d: value = %q (valid=%v), want %q", tc.source, i, textOf(valNode), valNode.Valid(), wantEntry.value)
+				}
 			}
 		})
 		if found != 1 {
-			t.Errorf("%s: found %d Collection nodes, want 1", source, found)
+			t.Errorf("%s: found %d Collection nodes, want 1", tc.source, found)
 		}
 	}
 }
@@ -254,8 +290,12 @@ func TestReadSettingsTOMLContinuations(t *testing.T) {
 		"quoted close bracket in list": {hdr + "\nmarkers = [\n  \"a]b\",\n  \"c\",\n]\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, "[\n\"a]b\",\n\"c\",\n]"},
 		"nested arrays with brackets":  {hdr + "\nitems = [\n  [\"a[\", [\"b]\"]],\n  [\"c\"], # ]\n]\nasyncio_mode = \"auto\"\n", true, []string{"items", "asyncio_mode"}, []string{hdr}, `"auto"`, ""},
 		"multiline string in array":    {hdr + "\nmarkers = [\n  \"\"\"\n  [\n  \"\"\",\n]\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, ""},
-		"triple literal fake assign":   {hdr + "\nmarkers = '''\n[\nasyncio_mode = \"strict\"\n'''\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, ""},
+		"triple literal fake assign":   {hdr + "\nmarkers = '''\n[\nasyncio_mode = \"strict\"\n'''\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, "'''\n[\nasyncio_mode = \"strict\"\n'''"},
 		"later project heading":        {hdr + "\nmarkers = [\"slow: [network\"]\n[project]\nname = \"shop\"\n", true, []string{"markers", "name"}, []string{hdr, "[project]"}, "", ""},
+		"closed basic scalar escape":   {hdr + "\nmarkers = \"say \\\"hi\\\"\" # ok\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, `"say \"hi\"" # ok`},
+		"closed literal scalar":        {hdr + "\nmarkers = 'raw\\path' # ok\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, `'raw\path' # ok`},
+		"unclosed basic scalar":        {hdr + "\nasyncio_mode = \"auto\"\nmarkers = \"unclosed\n", false, nil, nil, "", ""},
+		"unclosed literal scalar":      {hdr + "\nasyncio_mode = \"auto\"\nmarkers = 'unclosed\n", false, nil, nil, "", ""},
 		"unclosed array":               {hdr + "\nmarkers = [\n  \"slow\"\nasyncio_mode = \"auto\"\n", false, nil, nil, "", ""},
 		"unclosed multiline string":    {hdr + "\nmarkers = \"\"\"\nslow\nasyncio_mode = \"auto\"\n", false, nil, nil, "", ""},
 		"unclosed quote in array":      {hdr + "\nmarkers = [\"slow\n]\nasyncio_mode = \"auto\"\n", false, nil, nil, "", ""},
@@ -307,5 +347,34 @@ func TestReadSettingsINIIndentationPreserved(t *testing.T) {
 	}
 	if got["addopts"] != "-q\n--cov" || got["asyncio_mode"] != "auto" {
 		t.Fatalf("INI settings = %v", got)
+	}
+}
+
+func TestReadSettingsTOMLKeySegments(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		input string
+		want  [][]string
+	}{
+		"dotted bare segments": {"[tool.pytest.ini_options]\nasyncio_mode = \"auto\"\n", [][]string{{"tool", "pytest", "ini_options"}, {"asyncio_mode"}}},
+		"quoted literal dot":   {"[\"tool.pytest.ini_options\"]\n\"asyncio mode\" = \"auto\"\n", [][]string{{"tool.pytest.ini_options"}, {"asyncio mode"}}},
+		"individually quoted":  {"[\"tool\".\"pytest\".'ini_options']\n'asyncio_mode' = \"auto\"\n", [][]string{{"tool", "pytest", "ini_options"}, {"asyncio_mode"}}},
+		"escaped quote in key": {"[\"a\\\"b\".c] # comment\n'd.e'.f = 1\n", [][]string{{"a\"b", "c"}, {"d.e", "f"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var got [][]string
+			if !syntax.ReadSettings([]byte(tc.input), true, func(s syntax.Setting) { got = append(got, s.Path) }) {
+				t.Fatalf("ReadSettings returned false for valid TOML %q", tc.input)
+			}
+			if len(got) != len(tc.want) {
+				t.Fatalf("paths = %q, want %q", got, tc.want)
+			}
+			for i := range got {
+				if !slices.Equal(got[i], tc.want[i]) {
+					t.Errorf("path[%d] = %q, want %q", i, got[i], tc.want[i])
+				}
+			}
+		})
 	}
 }

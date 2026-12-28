@@ -2,14 +2,17 @@ package syntax
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
 
 // Setting is a section heading (including its brackets) or a key and
-// its value, including any continuation lines.
+// its value, including any continuation lines. For TOML settings, Path
+// carries the exact parsed key/heading segments without collapsing dots.
 type Setting struct {
 	Heading, Key, Value string
+	Path                []string
 }
 
 var (
@@ -30,9 +33,19 @@ func ReadSettings(data []byte, toml bool, visit func(Setting)) bool {
 		if text == "" || text[0] == '#' || text[0] == ';' && !toml {
 			continue
 		}
-		if m := heading.FindStringSubmatch(text); m != nil {
-			visit(Setting{Heading: m[1]})
+		if toml && text[0] == '[' {
+			h, segs, ok := parseTOMLHeading(text)
+			if !ok {
+				return false
+			}
+			visit(Setting{Heading: h, Path: segs})
 			continue
+		}
+		if !toml {
+			if m := heading.FindStringSubmatch(text); m != nil {
+				visit(Setting{Heading: m[1]})
+				continue
+			}
 		}
 		at := strings.IndexByte(text, '=')
 		if toml {
@@ -43,6 +56,15 @@ func ReadSettings(data []byte, toml bool, visit func(Setting)) bool {
 		}
 		if at <= 0 {
 			return false
+		}
+		rawKey := strings.TrimSpace(text[:at])
+		var segs []string
+		if toml {
+			var ok bool
+			segs, ok = parseTOMLKey(rawKey)
+			if !ok {
+				return false
+			}
 		}
 		value := strings.TrimSpace(text[at+1:])
 		n, ok := continuations(value, lines[i+1:], toml)
@@ -57,7 +79,7 @@ func ReadSettings(data []byte, toml bool, visit func(Setting)) bool {
 			value = strings.Join(lines[i:i+n+1], "\n")
 			i += n
 		}
-		visit(Setting{Key: strings.TrimSpace(text[:at]), Value: value})
+		visit(Setting{Key: rawKey, Value: value, Path: segs})
 	}
 	return true
 }
@@ -73,7 +95,7 @@ func continuations(value string, lines []string, toml bool) (int, bool) {
 		}
 		return len(lines), true
 	}
-	if !strings.HasPrefix(value, "[") && !strings.HasPrefix(value, `"""`) && !strings.HasPrefix(value, `'''`) {
+	if !strings.HasPrefix(value, "[") && !strings.HasPrefix(value, `"`) && !strings.HasPrefix(value, `'`) {
 		return 0, true
 	}
 	q, depth, ok := scanTOMLLine(value, tomlQuoteNone, 0)
@@ -92,6 +114,190 @@ func continuations(value string, lines []string, toml bool) (int, bool) {
 		n++
 	}
 	return n, true
+}
+
+func parseTOMLHeading(text string) (string, []string, bool) {
+	double := strings.HasPrefix(text, "[[")
+	openLen := 1
+	if double {
+		openLen = 2
+	}
+	// Find matching close bracket(s) outside quoted segments.
+	var q tomlQuote
+	closeAt := -1
+	for i := openLen; i < len(text); {
+		switch q {
+		case tomlQuoteNone:
+			switch text[i] {
+			case '"':
+				q = tomlQuoteBasic
+				i++
+			case '\'':
+				q = tomlQuoteLiteral
+				i++
+			case ']':
+				if double {
+					if i+1 >= len(text) || text[i+1] != ']' {
+						return "", nil, false
+					}
+					closeAt = i
+				} else {
+					closeAt = i
+				}
+			default:
+				i++
+			}
+		case tomlQuoteBasic:
+			if text[i] == '\\' {
+				if i+1 >= len(text) {
+					return "", nil, false
+				}
+				i += 2
+				continue
+			}
+			if text[i] == '"' {
+				q = tomlQuoteNone
+			}
+			i++
+		case tomlQuoteLiteral:
+			if text[i] == '\'' {
+				q = tomlQuoteNone
+			}
+			i++
+		}
+		if closeAt >= 0 {
+			break
+		}
+	}
+	if closeAt < 0 || q != tomlQuoteNone {
+		return "", nil, false
+	}
+	rest := strings.TrimSpace(text[closeAt+openLen:])
+	if rest != "" && rest[0] != '#' {
+		return "", nil, false
+	}
+	segs, ok := parseTOMLKey(strings.TrimSpace(text[openLen:closeAt]))
+	if !ok {
+		return "", nil, false
+	}
+	return text[:closeAt+openLen], segs, true
+}
+
+func parseTOMLKey(raw string) ([]string, bool) {
+	if raw == "" {
+		return nil, false
+	}
+	var segs []string
+	for i := 0; i < len(raw); {
+		for i < len(raw) && (raw[i] == ' ' || raw[i] == '\t') {
+			i++
+		}
+		if i >= len(raw) {
+			return nil, false
+		}
+		var seg string
+		switch raw[i] {
+		case '"':
+			var b strings.Builder
+			i++
+			closed := false
+			for i < len(raw) {
+				if raw[i] == '"' {
+					i++
+					closed = true
+					break
+				}
+				if raw[i] == '\\' {
+					if i+1 >= len(raw) {
+						return nil, false
+					}
+					r, adv, ok := unescapeTOMLBasic(raw[i+1:])
+					if !ok {
+						return nil, false
+					}
+					b.WriteRune(r)
+					i += 1 + adv
+					continue
+				}
+				b.WriteByte(raw[i])
+				i++
+			}
+			if !closed {
+				return nil, false
+			}
+			seg = b.String()
+		case '\'':
+			start := i + 1
+			end := strings.IndexByte(raw[start:], '\'')
+			if end < 0 {
+				return nil, false
+			}
+			seg = raw[start : start+end]
+			i = start + end + 1
+		default:
+			start := i
+			for i < len(raw) && isTOMLBareKeyChar(raw[i]) {
+				i++
+			}
+			if i == start {
+				return nil, false
+			}
+			seg = raw[start:i]
+		}
+		segs = append(segs, seg)
+		for i < len(raw) && (raw[i] == ' ' || raw[i] == '\t') {
+			i++
+		}
+		if i == len(raw) {
+			break
+		}
+		if raw[i] != '.' {
+			return nil, false
+		}
+		i++
+		if i >= len(raw) {
+			return nil, false
+		}
+	}
+	return segs, len(segs) > 0
+}
+
+func isTOMLBareKeyChar(c byte) bool {
+	return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-'
+}
+
+func unescapeTOMLBasic(s string) (rune, int, bool) {
+	switch s[0] {
+	case '"':
+		return '"', 1, true
+	case '\\':
+		return '\\', 1, true
+	case 'b':
+		return '\b', 1, true
+	case 'f':
+		return '\f', 1, true
+	case 'n':
+		return '\n', 1, true
+	case 'r':
+		return '\r', 1, true
+	case 't':
+		return '\t', 1, true
+	case 'u', 'U':
+		n := 4
+		if s[0] == 'U' {
+			n = 8
+		}
+		if len(s) < 1+n {
+			return 0, 0, false
+		}
+		v, err := strconv.ParseUint(s[1:1+n], 16, 32)
+		if err != nil || !utf8.ValidRune(rune(v)) {
+			return 0, 0, false
+		}
+		return rune(v), 1 + n, true
+	default:
+		return 0, 0, false
+	}
 }
 
 type tomlQuote uint8

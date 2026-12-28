@@ -480,23 +480,35 @@ func TestReleaseVerifyWorkflowScript(t *testing.T) {
 			t.Parallel()
 			root, dist := makeDist(t)
 			fakeBin := t.TempDir()
+			marker := filepath.Join(fakeBin, "parity-injected")
 			wrapper := filepath.Join(fakeBin, "sha256sum")
-			body := "#!/usr/bin/env bash\n" +
-				"for a in \"$@\"; do\n" +
-				"  if [[ \"$a\" == *." + ext + " ]]; then\n" +
-				"    \"" + realSHA + "\" \"$@\"\n" +
-				"    exit 1\n" +
-				"  fi\n" +
-				"done\n" +
-				"exec \"" + realSHA + "\" \"$@\"\n"
+			// Inject nonzero strictly on the 4-file parity substitution for this
+			// extension, forwarding all later invocations (including the 8-file
+			// combined digest print) so only the parity phase fails.
+			body := fmt.Sprintf("#!/usr/bin/env bash\n"+
+				"if [[ ! -f %q && \"$#\" -eq 4 ]]; then\n"+
+				"  all_match=1\n"+
+				"  for a in \"$@\"; do\n"+
+				"    if [[ \"$a\" != *.%s ]]; then all_match=0; break; fi\n"+
+				"  done\n"+
+				"  if [[ \"$all_match\" -eq 1 ]]; then\n"+
+				"    : > %q\n"+
+				"    %q \"$@\"\n"+
+				"    exit 1\n"+
+				"  fi\n"+
+				"fi\n"+
+				"exec %q \"$@\"\n", marker, ext, marker, realSHA, realSHA)
 			if err := os.WriteFile(wrapper, []byte(body), 0o700); err != nil {
 				t.Fatal(err)
 			}
 			if out, err := runVerify(t, dist, fakeBin); err == nil {
-				t.Fatalf("expected complete-stdout nonzero sha256sum on .%s to fail, got pass:\n%s", ext, out)
+				t.Fatalf("expected complete-stdout nonzero sha256sum on .%s parity phase to fail, got pass:\n%s", ext, out)
+			}
+			if _, err := os.Stat(marker); err != nil {
+				t.Fatalf("expected parity-phase fault injection to fire for .%s: %v", ext, err)
 			}
 			if _, err := os.Stat(filepath.Join(root, "publish")); !os.IsNotExist(err) {
-				t.Fatalf("publish/ must not be staged when sha256sum fails on .%s, stat err=%v", ext, err)
+				t.Fatalf("publish/ must not be staged when sha256sum fails on .%s parity phase, stat err=%v", ext, err)
 			}
 		})
 	}
@@ -540,16 +552,28 @@ func TestReleaseVerifyWorkflowScript(t *testing.T) {
 		}
 	})
 
-	t.Run("differing_notices_digest_fails", func(t *testing.T) {
-		t.Parallel()
-		_, dist := makeDist(t)
-		if err := os.WriteFile(filepath.Join(dist, "thinmint-darwin-arm64.notices"), []byte("different license\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if out, err := runVerify(t, dist, ""); err == nil {
-			t.Fatalf("expected differing notices digest to fail, got pass:\n%s", out)
-		}
-	})
+	for _, tc := range []struct {
+		ext  string
+		body string
+	}{
+		{ext: "version", body: "v9.9.9-different\n"},
+		{ext: "scan.json", body: "{\"different\":true}\n"},
+		{ext: "notices", body: "different license\n"},
+	} {
+		t.Run("differing_"+tc.ext+"_digest_fails", func(t *testing.T) {
+			t.Parallel()
+			root, dist := makeDist(t)
+			if err := os.WriteFile(filepath.Join(dist, "thinmint-darwin-arm64."+tc.ext), []byte(tc.body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if out, err := runVerify(t, dist, ""); err == nil {
+				t.Fatalf("expected differing %s digest to fail, got pass:\n%s", tc.ext, out)
+			}
+			if _, err := os.Stat(filepath.Join(root, "publish")); !os.IsNotExist(err) {
+				t.Fatalf("publish/ must not be staged when %s digests differ, stat err=%v", tc.ext, err)
+			}
+		})
+	}
 
 	t.Run("fake_gh_nonzero_exit_propagates_with_single_exact_invocation", func(t *testing.T) {
 		t.Parallel()

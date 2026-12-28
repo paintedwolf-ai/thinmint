@@ -34,6 +34,8 @@ func TestCodeDoesNotBranchOnASurface(t *testing.T) {
 		"uppercase exact equality":      {"package engine\n\nfunc branch(lang string) bool { return lang == \"PY\" }\n", snibtest.Passes, 0, 0, 0},
 		"uppercase map lookup":          {"package engine\n\nfunc branch(lang string) bool { return map[string]bool{\"PY\": true}[lang] }\n", snibtest.Passes, 0, 0, 0},
 		"slices.Contains set":           {"package engine\n\nimport \"slices\"\n\nfunc branch(lang string) bool { return slices.Contains([]string{\"ts\", \"tsx\"}, lang) }\n", snibtest.Violates, 2, 5, 65},
+		"slices.Contains keyed literal": {"package engine\n\nimport \"slices\"\n\nfunc branch(lang string) bool { return slices.Contains([]string{0: \"py\"}, lang) }\n", snibtest.Violates, 1, 5, 68},
+		"slices.Contains keyed upper":   {"package engine\n\nimport \"slices\"\n\nfunc branch(lang string) bool { return slices.Contains([]string{0: \"PY\"}, lang) }\n", snibtest.Passes, 0, 0, 0},
 		"map literal lookup":            {"package engine\n\nfunc branch(lang string) bool { return map[string]bool{\"py\": true}[lang] }\n", snibtest.Violates, 1, 3, 56},
 		"other string":                  {"package engine\n\nfunc branch(lang string) bool { return lang == \"python\" }\n", snibtest.Passes, 0, 0, 0},
 		"surface name as data":          {"package engine\n\nfunc branch(lang string) bool { names := []string{\"py\"}; return len(names) > 0 }\n", snibtest.Passes, 0, 0, 0},
@@ -121,6 +123,9 @@ func TestAssumptionsAreListed(t *testing.T) {
 		"sole function-local const":   {"internal/graph/lifecycle", use + "func Why() resolve.Assumes { const local resolve.Assumes = \"hidden\"; return local }\n", 5, 60, "unlisted_reason"},
 		"untyped const return":        {"internal/graph/lower", use + "const raw = \"hidden\"\nfunc Why() resolve.Assumes { return raw }\n", 6, 37, "disallowed_package"},
 		"untyped const field init":    {"internal/graph/lower", use + "const raw = \"hidden\"\nfunc Why() resolve.Assumption { return resolve.Assumption{Reason: raw} }\n", 6, 67, "disallowed_package"},
+		"qualified untyped return":    {"internal/graph/lower", use + "import \"example.com/fixture/internal/tags\"\nfunc Why() resolve.Assumes { return tags.Hidden }\n", 6, 37, "disallowed_package"},
+		"qualified untyped field":     {"internal/graph/lower", use + "import \"example.com/fixture/internal/tags\"\nfunc Why() resolve.Assumption { return resolve.Assumption{Reason: tags.Hidden} }\n", 6, 67, "disallowed_package"},
+		"qualified typed forwarding":  {"internal/graph/lower", use + "import \"example.com/fixture/internal/tags\"\nfunc Why() resolve.Assumption { return resolve.Assumption{Reason: tags.Typed} }\n", 0, 0, ""},
 		"reason that is passed on":    {"internal/graph/lower", use + returned + "resolve.CodeRan }\n", 0, 0, ""},
 		"legal forwarding":            {"internal/graph/lower", use + "func Forward(a resolve.Assumes) resolve.Assumes { return a }\n", 0, 0, ""},
 		"no reason":                   {"internal/graph/lower", use + "func None(a resolve.Assumes) bool { return a == \"\" }\n", 0, 0, ""},
@@ -131,6 +136,7 @@ func TestAssumptionsAreListed(t *testing.T) {
 			t.Parallel()
 			c := snibtest.Fixture(t, invariants.Layout, "", snibtest.With(tree, map[string]string{
 				"internal/syntax/resolve/assume.go": "package resolve\n\ntype Assumes string\n\ntype Assumption struct{ Reason Assumes }\n\nconst CodeRan Assumes = \"the code ran\"\n",
+				"internal/tags/tags.go":             "package tags\n\nimport \"example.com/fixture/internal/syntax/resolve\"\n\nconst Hidden = \"hidden\"\n\nconst Typed resolve.Assumes = resolve.CodeRan\n",
 				tc.pkg + "/why.go":                  "package " + path.Base(tc.pkg) + "\n\n" + tc.body,
 			}))
 			defer c.Close()

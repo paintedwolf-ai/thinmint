@@ -118,6 +118,7 @@ type Row struct {
 	Name        string
 	Cells       []Cell
 	LiteralHash *[32]byte
+	MaySkip     bool // an unread wrapper may mark just this row
 }
 
 // Cell gives one parameter or loop variable its value.

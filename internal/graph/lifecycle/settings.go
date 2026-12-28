@@ -4,6 +4,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -26,26 +27,68 @@ type option struct {
 var (
 	tomlText = regexp.MustCompile(`^(?:"([^"\\]*)"|'([^']*)')\s*(?:#.*)?$`)
 	remark   = regexp.MustCompile(`(?:^|\s)[#;].*$`)
-	quotes   = strings.NewReplacer(`"`, "", `'`, "", " ", "")
 )
+
+func tomlPathKey(segs []string) string {
+	var b strings.Builder
+	for _, s := range segs {
+		b.WriteString(strconv.Itoa(len(s)))
+		b.WriteByte(':')
+		b.WriteString(s)
+		b.WriteByte(';')
+	}
+	return b.String()
+}
+
+func (o options) sectionKey(section string) string {
+	if o.toml {
+		return tomlPathKey(strings.Split(section, "."))
+	}
+	return section
+}
+
+func (o options) optionKey(section, name string) string {
+	if o.toml {
+		return tomlPathKey(append(strings.Split(section, "."), name))
+	}
+	return section + "." + name
+}
+
+// isRunnerOptionKey checks exact membership of key as an active option
+// (addopts or opts) directly under one of sections, excluding nested
+// subsections and metadata keys.
+func (o options) isRunnerOptionKey(key string, sections []string) (isAddopts, ok bool) {
+	for _, s := range sections {
+		if key == o.optionKey(s, "addopts") {
+			return true, true
+		}
+		if key == o.optionKey(s, "opts") {
+			return false, true
+		}
+	}
+	return false, false
+}
 
 // readOptions reads a TOML or INI file. It is false if a line fits neither form.
 func readOptions(name string, data []byte) (options, bool) {
 	out := options{values: map[string]option{}, toml: path.Ext(name) == ".toml"}
 	section := ""
+	var sectionPath []string
 	ok := syntax.ReadSettings(data, out.toml, func(s syntax.Setting) {
 		if s.Heading != "" {
-			section = strings.Trim(s.Heading, "[]")
 			if out.toml {
-				section = quotes.Replace(section)
+				sectionPath = slices.Clone(s.Path)
+				out.sections = append(out.sections, tomlPathKey(sectionPath))
+				return
 			}
+			section = strings.Trim(s.Heading, "[]")
 			out.sections = append(out.sections, section)
 			return
 		}
 		key, value := s.Key, s.Value
 		read := option{strings.TrimSpace(remark.ReplaceAllString(value, "")), true}
 		if out.toml {
-			key, read = quotes.Replace(key), option{text: value}
+			read = option{text: value}
 			if m := tomlText.FindStringSubmatch(value); m != nil {
 				read = option{m[1] + m[2], true}
 			}
@@ -53,17 +96,27 @@ func readOptions(name string, data []byte) (options, bool) {
 		if strings.Contains(value, "\n") {
 			read = option{text: value}
 		}
+		if out.toml {
+			full := append(slices.Clone(sectionPath), s.Path...)
+			out.values[tomlPathKey(full)] = read
+			return
+		}
 		out.values[strings.TrimPrefix(section+"."+key, ".")] = read
 	})
 	return out, ok
 }
 
 func (o options) has(section string) bool {
-	if slices.Contains(o.sections, section) {
+	secKey := o.sectionKey(section)
+	if slices.Contains(o.sections, secKey) {
 		return true
 	}
+	prefix := secKey
+	if !o.toml {
+		prefix += "."
+	}
 	for name := range o.values {
-		if strings.HasPrefix(name, section+".") {
+		if strings.HasPrefix(name, prefix) {
 			return true
 		}
 	}
@@ -72,7 +125,7 @@ func (o options) has(section string) bool {
 
 func (o options) lookup(sections []string, name string) (option, bool) {
 	for _, section := range sections {
-		if v, ok := o.values[section+"."+name]; ok {
+		if v, ok := o.values[o.optionKey(section, name)]; ok {
 			return v, true
 		}
 	}
@@ -161,7 +214,7 @@ var listText = regexp.MustCompile(`"((?:[^"\\\n]|\\.)*)"|'([^'\n]*)'|#[^\n]*`)
 // lines reads an option that holds one entry to a line, or a TOML list of them.
 func (o options) lines(sections []string, name string) []string {
 	for _, s := range sections {
-		v, ok := o.values[s+"."+name]
+		v, ok := o.values[o.optionKey(s, name)]
 		switch {
 		case !ok:
 			continue
