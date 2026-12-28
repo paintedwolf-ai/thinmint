@@ -14,6 +14,7 @@ type traceNode struct {
 // tried by a rule selector, whether it matched, failed, or stayed unknown.
 type TraceBinding struct {
 	Subject         *Node
+	Limited         bool // a bound left this candidate open
 	Truth           Truth
 	Decisive        *Step
 	Steps           []Step
@@ -24,6 +25,7 @@ type TraceBinding struct {
 // TraceResult summarizes replaying one rule selector against a scope's roots.
 type TraceResult struct {
 	Bindings          []TraceBinding
+	SelectorLimited   bool
 	Incomplete        bool // selector reference was missing or incomplete
 	BindingsTruncated bool // candidate binding display cap reached
 	BudgetExhausted   bool // shared rule visit budget (maxVisits) exhausted
@@ -57,6 +59,7 @@ func (p *Plan) TraceRule(ruleID, scope string, roots map[string]any, fact func(s
 	set, ok := values.([]*Node)
 	if missing || !ok {
 		res.Incomplete = true
+		res.SelectorLimited = e.limits.Limited()
 	}
 	if !ok {
 		return res, nil
@@ -71,6 +74,7 @@ func (p *Plan) TraceRule(ruleID, scope string, roots map[string]any, fact func(s
 			continue
 		}
 		f[sel.slot] = v
+		e.limits = 0
 		truth := e.test(sel.args[1], &f)
 		if e.budget < 0 {
 			res.BudgetExhausted = true
@@ -96,6 +100,7 @@ func (p *Plan) TraceRule(ruleID, scope string, roots map[string]any, fact func(s
 		b := TraceBinding{
 			Subject:         v,
 			Truth:           truth,
+			Limited:         e.limits.Limited(),
 			Steps:           tr.proof,
 			ProofTruncated:  tr.truncated,
 			BudgetExhausted: tr.budget < 0,

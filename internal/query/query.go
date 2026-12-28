@@ -36,23 +36,46 @@ type Example struct {
 }
 
 type Node struct {
-	ID         string
-	Fields     map[string]any // *Node, []*Node or int. Missing or nil means unknown.
-	Data       any
-	Incomplete map[string]bool // collections whose present items are only a subset
+	ID     string
+	Fields map[string]any // *Node, []*Node or int. Missing or nil means unknown.
+	Data   any
+	Gaps   map[string]Omission // causes of incomplete evidence
 }
+
+// Omission distinguishes ordinary uncertainty from missing evidence due
+// to a resource bound. A derived collection can have several causes.
+type Omission uint8
+
+const (
+	Partial Omission = 1 << iota
+	SliceBound
+	ObservationBound
+)
+
+func (g Omission) Limited() bool { return g&(SliceBound|ObservationBound) != 0 }
+
+func (n *Node) Incomplete(field string) bool { return n.Gaps[field] != 0 }
+
+func (n *Node) Mark(g Omission, fields ...string) {
+	if g == 0 {
+		return
+	}
+	if n.Gaps == nil {
+		n.Gaps = make(map[string]Omission)
+	}
+	for _, field := range fields {
+		n.Gaps[field] |= g
+	}
+}
+
+// Facts on a node can also depend on a bounded collection. Reserve a
+// separate key from field names, just as for multiplicity.
+func (n *Node) MarkFact(g Omission, name string) { n.Mark(g, "?"+name) }
 
 // A field name cannot be empty. Reserve this key for the node itself.
 const multiplicity = ""
 
-// MarkGrouped marks a node that may represent several items. It can still
-// witness an existential or refute a universal without settling a count.
-func (n *Node) MarkGrouped() {
-	if n.Incomplete == nil {
-		n.Incomplete = map[string]bool{}
-	}
-	n.Incomplete[multiplicity] = true
-}
+func (n *Node) MarkGrouped() { n.Mark(Partial, multiplicity) }
 
 type Source struct {
 	Name    string
@@ -121,15 +144,19 @@ type Result struct {
 type Limit string
 
 const (
-	TupleBudget  Limit = "tuple budget exhausted"
-	ProofBudget  Limit = "proof replay budget exhausted"
-	ProofReplay  Limit = "proof replay failed"
-	ProofDisplay Limit = "proof display limit reached"
-	WitnessLimit Limit = "witness limit"
+	SliceLimit       Limit = "assertion slice limit"
+	ObservationLimit Limit = "observation limit"
+	TupleBudget      Limit = "tuple budget exhausted"
+	ProofBudget      Limit = "proof replay budget exhausted"
+	ProofReplay      Limit = "proof replay failed"
+	ProofDisplay     Limit = "proof display limit reached"
+	WitnessLimit     Limit = "witness limit"
 )
 
 // OmitsAnswers distinguishes missing results from shortened evidence.
 func (l Limit) OmitsAnswers() bool { return l != ProofDisplay }
+
+func (l Limit) Evidence() bool { return l == SliceLimit || l == ObservationLimit }
 
 // Cut says that a limit ended work, and on which rule if it was one rule.
 type Cut struct {
