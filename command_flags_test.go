@@ -468,8 +468,13 @@ func TestRulesSubcommandFlagParity(t *testing.T) {
 		t.Error("prefix and suffix --rule T405 outputs differ for rules reference")
 	}
 	emptyGroup, trueGroup, acceptsGroup := groupOf(refA1, "empty_value"), groupOf(refA1, "true_literal"), groupOf(refA1, "accepts")
-	if emptyGroup == "" || trueGroup == "" || acceptsGroup == "" || emptyGroup != trueGroup || acceptsGroup == emptyGroup {
-		t.Fatalf("unexpected reference groups: empty_value=%q true_literal=%q accepts=%q", emptyGroup, trueGroup, acceptsGroup)
+	if emptyGroup == "" || emptyGroup != trueGroup || acceptsGroup != emptyGroup {
+		t.Fatalf("unexpected default reference groups: empty_value=%q true_literal=%q accepts=%q", emptyGroup, trueGroup, acceptsGroup)
+	}
+	for k := range setA {
+		if k.Group != emptyGroup {
+			t.Errorf("rules reference --rule T405 emitted shown fact %q outside native group %q (got %q)", k.Fact, emptyGroup, k.Group)
+		}
 	}
 	if len(setA[shownFactKey{emptyGroup, "empty_value"}]) == 0 ||
 		len(setA[shownFactKey{trueGroup, "true_literal"}]) == 0 ||
@@ -491,6 +496,16 @@ func TestRulesSubcommandFlagParity(t *testing.T) {
 			setB[shownFactKey{acceptsGroup, "accepts"}],
 			setB[shownFactKey{emptyGroup, "empty_value"}],
 			setB[shownFactKey{trueGroup, "true_literal"}])
+	}
+	qRefA, qSetA := shownFacts("rules", "reference", "--by", "question", "--rule", "T405")
+	qEmpty, qTrue, qAccepts := groupOf(qRefA, "empty_value"), groupOf(qRefA, "true_literal"), groupOf(qRefA, "accepts")
+	if qEmpty == "" || qEmpty != qTrue || qAccepts == "" || qAccepts == qEmpty {
+		t.Fatalf("unexpected --by question groups: empty_value=%q true_literal=%q accepts=%q", qEmpty, qTrue, qAccepts)
+	}
+	if len(qSetA[shownFactKey{qEmpty, "empty_value"}]) == 0 ||
+		len(qSetA[shownFactKey{qTrue, "true_literal"}]) == 0 ||
+		len(qSetA[shownFactKey{qAccepts, "accepts"}]) != 0 {
+		t.Errorf("rules reference --by question --rule T405 shown surfaces mismatch")
 	}
 }
 
