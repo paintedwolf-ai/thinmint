@@ -149,6 +149,11 @@ func (w *walker) prepare(n syntax.Node) call {
 	if callee := n.One(syntax.PartCallee); callee.Valid() {
 		w.readFrom = nil
 		c.callee, c.from = w.eval(callee), w.readFrom
+		if c.callee != nil && callee.Kind() == syntax.Name {
+			if b := w.Identity(callee).Binding; b != (resolve.Binding{}) {
+				c.from = w.slotOf(b)
+			}
+		}
 		if c.callee != nil && callee.Kind() == syntax.Member && len(c.callee.Args) > 0 {
 			c.receiver = w.itself(c.callee.Args[0])
 		}
@@ -193,9 +198,6 @@ func (w *walker) prepared(n syntax.Node) func() {
 func (c call) perform() *graph.Value {
 	live := c.now.live()
 	defer func() { callGapFollowed(c.walker, c.at, live) }()
-	if callee := c.at.One(syntax.PartCallee); callee.Valid() && callee.Kind() == syntax.Name && c.callee != nil && c.now.live() {
-		c.from = c.slotOf(c.Identity(callee).Binding)
-	}
 	if v, ok := c.answering(); ok {
 		return v
 	}
