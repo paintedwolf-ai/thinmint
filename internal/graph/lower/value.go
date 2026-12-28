@@ -23,7 +23,8 @@ const (
 // Capture the receiver of the outer access without evaluating it again.
 type evaluation struct {
 	*walker
-	target *writeLocation
+	target  *writeLocation
+	indexed **graph.Value // storage reached when taking an address
 }
 
 // value is what a node gives where a value is needed. If it gives none, what
@@ -460,7 +461,7 @@ func (w *state) method(v *graph.Value, n syntax.Node, object, given *graph.Value
 		case w.about[given].address != nil:
 			object = given
 		case w.about[given].storage.recordLike() && base.Kind() == syntax.Name:
-			object = w.address(base, base, given)
+			object = w.address(base, base, given, nil)
 		}
 	}
 	w.declared(v, id, w.itself(object))
@@ -585,7 +586,7 @@ func (e evaluation) member(n syntax.Node) *graph.Value {
 	if !object.Valid() {
 		return w.made(n, "id")
 	}
-	o := w.value(object)
+	o := evaluation{walker: w, indexed: e.indexed}.valueAt(object)
 	if o == nil {
 		return nil
 	}
@@ -817,6 +818,9 @@ func (e evaluation) index(n syntax.Node) *graph.Value {
 	keys := w.all(n.All(syntax.PartKeys))
 	if e.target != nil {
 		e.target.object, e.target.keys = object, keys
+	}
+	if e.indexed != nil && n.One(syntax.PartKeys).Kind() != syntax.Range && w.indexedStorage(object) {
+		*e.indexed = object
 	}
 	var held *graph.Value
 	var at *slot

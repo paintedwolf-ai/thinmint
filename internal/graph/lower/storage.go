@@ -134,17 +134,26 @@ func (w *ways) shareView(n syntax.Node, object, v *graph.Value) {
 	if n.One(syntax.PartKeys).Kind() != syntax.Range || object.Type == graph.TextType {
 		return
 	}
-	group := w.views[object]
 	switch n.Attr(syntax.AttrView) {
 	case "range":
 	case "list":
-		if group == nil && !w.about[object].storage.indexed() {
+		if !w.indexedStorage(object) {
 			return
 		}
 	default:
 		return
 	}
+	w.linkView(object, v)
+}
+
+func (w *ways) indexedStorage(object *graph.Value) bool {
+	return w.views[object] != nil || w.about[object].storage.indexed()
+}
+
+func (w *ways) linkView(object, v *graph.Value) {
+	group := w.views[object]
 	if group == nil {
+		w.cost.Work += 2 // one step per backing slot, shared by all projections
 		if w.views == nil {
 			w.views = make(map[*graph.Value]*viewGroup)
 		}
