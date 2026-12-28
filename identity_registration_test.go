@@ -552,7 +552,7 @@ func TestNestedHelperEnrollment(t *testing.T) {
 		name, prior, now, before, after, helper, change string
 	}{
 		{"known parent", "", loop, "1,2", "1,2", nested, "added"},
-		{"empty parent", "", loop, "", "", nested, "ambiguous"},
+		{"empty parent", "", loop, "", "", nested, ""},
 		{"opaque parent", "", loop, "1", "1", nested, "ambiguous"},
 		{"duplicate parents", twice, caller, "1,2", "1,2,3", table, "ambiguous"},
 		{"added row", caller, caller, "1,2", "1,2,3", table, "dependency"},
@@ -568,6 +568,12 @@ func TestNestedHelperEnrollment(t *testing.T) {
 				repo.replace(after)
 				for _, direct := range []bool{false, true} {
 					r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+					if tc.change == "" {
+						if len(r.Groups) != 0 || r.Run.Checks != 0 {
+							t.Errorf("empty parent %q direct=%t: %v", prefix, direct, r.Groups)
+						}
+						continue
+					}
 					if direct && tc.change != "added" {
 						if len(r.Groups) != 0 {
 							t.Errorf("helper %q selected directly: %v", prefix, r.Groups)

@@ -15,7 +15,7 @@ func (e *reader) elements(n syntax.Node) (items []syntax.Node, table syntax.Node
 	switch n.Kind() {
 	case syntax.Collection:
 		entries := n.All(syntax.PartEntries)
-		if len(entries) == 0 || len(entries) > maxRows {
+		if len(entries) > maxRows {
 			return nil, table, false
 		}
 		entries, sequence, complete := resolve.IterationEntries(n, entries, e.entryIdentity, e.Constant)
@@ -45,7 +45,7 @@ func (e *reader) elements(n syntax.Node) (items []syntax.Node, table syntax.Node
 	switch {
 	case c.Literal.Form != "":
 		return []syntax.Node{n}, table, true // one value where a list may stand
-	case len(c.Items) == 0 || len(c.Items) > maxRows || e.mayChange(c):
+	case c.Items == nil || len(c.Items) > maxRows || e.mayChange(c):
 		return nil, table, false
 	}
 	sequence, complete := c.Iteration(e.entryIdentity, e.Constant)
@@ -123,7 +123,7 @@ func (e *reader) unpack(n syntax.Node, targets []syntax.Node) ([]syntax.Node, bo
 	case syntax.Collection:
 		if form := n.Attr(syntax.AttrForm); form != "map" && form != "record" {
 			items, _, ok := e.elements(n)
-			return items, ok
+			return items, ok && len(items) != 0
 		}
 		return []syntax.Node{n}, !slices.ContainsFunc(n.All(syntax.PartEntries), func(entry syntax.Node) bool {
 			key := entry.One(syntax.PartKey)
