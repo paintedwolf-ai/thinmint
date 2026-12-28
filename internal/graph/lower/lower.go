@@ -201,12 +201,11 @@ type DeclarationRows struct {
 
 type fileWalk struct {
 	*Lowerer
-	left        fileSpace
-	effort      *effort
-	started     registrations
-	pending     map[*lifecycle.Test]int
-	block       []DeclarationRows
-	interrupted map[*lifecycle.Test]bool
+	left    fileSpace
+	effort  *effort
+	started registrations
+	pending map[*lifecycle.Test]int
+	block   []DeclarationRows
 }
 
 // blocks delivers a declaration and all the tests it started together, in
@@ -253,14 +252,6 @@ func (l *Lowerer) blocks(found []*lifecycle.Test, path string, limit uint64, con
 			for _, rows := range f.block {
 				decl := found[rows.Index]
 				delete(f.pending, decl)
-				// Discovery registers parents before their children. Only a
-				// later, separate read needs to know how this block ended.
-				if len(f.pending) != 0 && (f.interrupted[t.Parent] || slices.ContainsFunc(rows.Tests, stoppedWalk)) {
-					if f.interrupted == nil {
-						f.interrupted = make(map[*lifecycle.Test]bool)
-					}
-					f.interrupted[decl] = true
-				}
 				if consume == nil {
 					kept[rows.Index] = rows.Tests
 				}
@@ -369,10 +360,6 @@ func unread(t *lifecycle.Test, row *lifecycle.Row, index int) *graph.Test {
 	return w.test
 }
 
-func stoppedWalk(t *graph.Test) bool {
-	return t.Failed() || t.Cost.Unread || slices.ContainsFunc(t.Cost.Limits, graph.StopsReading)
-}
-
 // runs lowers one registered test, once for each row of inputs. It also returns
 // the tests that it started, by registration.
 func (l *fileWalk) runs(t *lifecycle.Test) (own []*graph.Test, ran map[*lifecycle.Test][]*graph.Test, err error) {
@@ -400,12 +387,13 @@ func (l *fileWalk) runs(t *lifecycle.Test) (own []*graph.Test, ran map[*lifecycl
 		if err := l.effort.require(0); err != nil {
 			return nil, nil, err
 		}
-		// A separate walk can still read the body, but cannot establish
-		// that this registration or any start inside it was reached.
-		if l.interrupted[t.Parent] {
+		// A child read separately is still pending after its parent's
+		// walk. Keep the body's checks, but no start inside this block
+		// establishes that the parent reached the registration.
+		if t.Parent != nil {
 			for _, member := range w.members {
 				member.Record(&graph.Unknown{
-					Reason: "reading the parent test stopped before the subtest start could be confirmed",
+					Reason: "the subtest start was not confirmed in the parent test",
 					Site:   member.Span, Extent: graph.DeclarationExtent, MayExit: true,
 				})
 				for _, path := range member.Paths {
