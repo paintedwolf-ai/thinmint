@@ -249,7 +249,7 @@ func TestRestoredPatchAnswers(t *testing.T) {
 func TestDelegatedPatchCallAttribution(t *testing.T) {
 	t.Parallel()
 	const ratesSrc = "def quote(n):\n    return n * 3\n"
-	const pricingSrc = "from rates import quote\ndef fixed(n):\n    return 12\ndef forward(n):\n    return quote(n)\n"
+	const pricingSrc = "from rates import quote\ndef fixed(n):\n    return 17\ndef forward(n):\n    return quote(n)\n"
 	baselineQuote := lowered(t, map[string]string{
 		"rates.py":      ratesSrc,
 		"pricing.py":    pricingSrc,
@@ -288,7 +288,7 @@ def test_quote():
     with patch("rates.quote", `
 	const checks = `):
         assert rates.quote(4) == 12
-    assert rates.quote(4) == 12
+    assert rates.quote(5) == 15
 `
 	for _, tc := range []struct {
 		option      string
@@ -345,12 +345,24 @@ def test_quote():
 				t.Fatal("line 5 checked operand was lost")
 			}
 			if tc.checkTarget == "" {
-				if checked0.Kind != "number" || checked0.Raw != "12" {
-					t.Errorf("direct new=pricing.fixed checked operand = (%q, %q), want inlined number 12", checked0.Kind, checked0.Raw)
+				if checked0.Kind != "number" || checked0.Raw != "17" || checked0.Path != "pricing.py" || checked0.Line != 3 {
+					t.Errorf("direct new=pricing.fixed checked operand = (%q, %q, %s:%d), want inlined number 17 from pricing.py:3", checked0.Kind, checked0.Raw, checked0.Path, checked0.Line)
+				}
+				rhs0 := g.Checks[0].Operands[1]
+				if rhs0 == nil || rhs0.Kind != "number" || rhs0.Raw != "12" || rhs0.Path != "test_rates.py" || rhs0.Line != 5 {
+					t.Errorf("line 5 assertion literal = %+v, want number 12 at test_rates.py:5", rhs0)
 				}
 			} else {
 				if checked0.Origin == nil || !checked0.Origin.Production || checked0.Origin.Target != tc.checkTarget {
 					t.Errorf("line 5 checked operand origin = %+v, want production target %q", checked0.Origin, tc.checkTarget)
+				}
+				if tc.checkTarget == wantQuoteTarget {
+					if checked0.Origin.Path != "test_rates.py" || checked0.Origin.Line != 5 {
+						t.Errorf("line 5 wrapped quote origin site = %s:%d, want test_rates.py:5", checked0.Origin.Path, checked0.Origin.Line)
+					}
+					if len(checked0.Args) != 1 || checked0.Args[0].Raw != "4" {
+						t.Errorf("line 5 wrapped quote args = %v, want [4]", checked0.Args)
+					}
 				}
 				if tc.checkTarget == pricingForwardTarget && (slices.Contains(spy.Answered, checked0.Origin) || slices.Contains(spy.Possible, checked0.Origin)) {
 					t.Errorf("delegated forward target %q must not be attributed as replaced by rates.quote patch", tc.checkTarget)
@@ -364,6 +376,12 @@ def test_quote():
 			restoredCall := restoredOperand.Origin
 			if !restoredCall.Production || restoredCall.Target != wantQuoteTarget || restoredCall.Target == pricingFixedTarget {
 				t.Errorf("line 6 restored call = (production=%t target=%q), want %q (distinct from %q)", restoredCall.Production, restoredCall.Target, wantQuoteTarget, pricingFixedTarget)
+			}
+			if restoredCall.Path != "test_rates.py" || restoredCall.Line != 6 || restoredCall == patchedCall {
+				t.Errorf("line 6 restored call site = %s:%d (same as patched=%t), want distinct test_rates.py:6", restoredCall.Path, restoredCall.Line, restoredCall == patchedCall)
+			}
+			if len(restoredOperand.Args) != 1 || restoredOperand.Args[0].Raw != "5" {
+				t.Errorf("line 6 restored quote args = %v, want [5]", restoredOperand.Args)
 			}
 			if slices.Contains(spy.Answered, restoredCall) || slices.Contains(spy.Possible, restoredCall) {
 				t.Error("replacement escaped its with-block to restored call at line 6")

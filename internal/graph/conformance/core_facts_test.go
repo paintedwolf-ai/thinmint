@@ -657,6 +657,7 @@ func TestUnfollowedHandleCallRecordedOnce(t *testing.T) {
 }
 
 func TestCheckOnRowsThatAreNotKnown(t *testing.T) {
+	type rowPair struct{ in, most string }
 	for name, c := range map[string]struct {
 		rows  string
 		known bool
@@ -666,29 +667,50 @@ func TestCheckOnRowsThatAreNotKnown(t *testing.T) {
 	} {
 		files := golang("import \"testing\"\n\nfunc TestTotal(t *testing.T) {\n\tcases := []struct{ in, most int }{" + c.rows + "}\n\tfor _, tc := range cases {\n\t\tt.Run(\"one\", func(t *testing.T) {\n\t\t\tif total(tc.in) >= tc.most {\n\t\t\t\tt.Fatal()\n\t\t\t}\n\t\t})\n\t}\n}\n")
 		files["shop.go"] = "package shop\n\nfunc total(n int) int { return n + 1 }\n"
+		r, err := readCore(files)
+		if err != nil {
+			t.Fatalf("%s: readCore: %v", name, err)
+		}
+		var pairs []rowPair
 		checks := 0
-		for _, x := range members(t, files) {
+		for _, x := range r.all() {
 			for _, check := range x.Checks {
 				checks++
 				if len(check.Operands) != 2 {
 					t.Fatalf("%s: %s expected 2 operands, got %d (%v)", name, x.Name, len(check.Operands), check.Operands)
 				}
-				o := check.Operands[1]
+				callOp, limitOp := check.Operands[0], check.Operands[1]
 				if c.known {
-					if o.Kind != "number" || o.Unknown || (o.Raw != "8" && o.Raw != "9") {
-						t.Errorf("%s: %s expected known number 8 or 9, got kind=%s raw=%q unknown=%v", name, x.Name, o.Kind, o.Raw, o.Unknown)
+					if callOp.Kind != "call" || callOp.Name != "total" || len(callOp.Args) != 1 || callOp.Args[0].Kind != "number" || callOp.Args[0].Unknown {
+						t.Errorf("%s: %s expected known total(<number>) operand, got kind=%s name=%q args=%v", name, x.Name, callOp.Kind, callOp.Name, callOp.Args)
+						continue
 					}
+					if limitOp.Kind != "number" || limitOp.Unknown {
+						t.Errorf("%s: %s expected known numeric limit, got kind=%s raw=%q unknown=%v", name, x.Name, limitOp.Kind, limitOp.Raw, limitOp.Unknown)
+						continue
+					}
+					pairs = append(pairs, rowPair{in: callOp.Args[0].Raw, most: limitOp.Raw})
 				} else {
-					if o.Kind != "member" || o.Raw != "tc.most" || o.Unknown {
-						t.Errorf("%s: %s expected member tc.most operand, got kind=%s raw=%q unknown=%v", name, x.Name, o.Kind, o.Raw, o.Unknown)
+					if limitOp.Kind != "member" || limitOp.Raw != "tc.most" || limitOp.Unknown {
+						t.Errorf("%s: %s expected member tc.most operand, got kind=%s raw=%q unknown=%v", name, x.Name, limitOp.Kind, limitOp.Raw, limitOp.Unknown)
 					}
 				}
 			}
 		}
-		if checks == 0 {
+		if c.known {
+			slices.SortFunc(pairs, func(a, b rowPair) int {
+				if a.in != b.in {
+					return strings.Compare(a.in, b.in)
+				}
+				return strings.Compare(a.most, b.most)
+			})
+			want := []rowPair{{in: "1", most: "9"}, {in: "2", most: "8"}}
+			if !slices.Equal(pairs, want) {
+				t.Errorf("%s: got row input/limit pairs %v, want %v", name, pairs, want)
+			}
+		} else if checks == 0 {
 			t.Errorf("%s: no check", name)
 		}
-
 	}
 }
 
@@ -875,16 +897,28 @@ func TestExpectedFailureLetsTheTestGoOn(t *testing.T) {
 		"go message":              {gone("PanicsWithError(t, \"y\", ", "total(1)"), always},
 	} {
 		x := lowered(t, c.files)
-		var trailing []*graph.Check
+		var expectedChecks, trailing []*graph.Check
 		for _, chk := range x.Checks {
-			if chk.Kind != "throws" && chk.Kind != "raises" && !chk.IsRootFailure() {
+			if chk.Kind == "throws" || chk.Kind == "raises" {
+				expectedChecks = append(expectedChecks, chk)
+				continue
+			}
+			if !chk.IsRootFailure() {
 				trailing = append(trailing, chk)
 			}
+		}
+		if len(expectedChecks) == 0 {
+			t.Fatalf("%s: expected throws/raises check in %v", name, x.Checks)
 		}
 		if len(trailing) != 1 {
 			t.Fatalf("%s: expected 1 trailing assertion check, got %d (%v)", name, len(trailing), x.Checks)
 		}
 		last := trailing[0]
+		if last.Kind != "equal" || len(last.Operands) != 2 ||
+			!slices.ContainsFunc(last.Operands, func(v *graph.Value) bool { return v.Kind == "call" && v.Name == "total" }) ||
+			!slices.ContainsFunc(last.Operands, func(v *graph.Value) bool { return v.Kind == "number" && v.Raw == "2" }) {
+			t.Fatalf("%s: unexpected trailing assertion identity kind=%q operands=%v", name, last.Kind, last.Operands)
+		}
 		var sawKnown, sawUnknown bool
 		for _, p := range x.Paths {
 			if !slices.Contains(p.Checks, last) {
@@ -907,8 +941,19 @@ func TestExpectedFailureLetsTheTestGoOn(t *testing.T) {
 			t.Errorf("%s: the check after it runs: %s, want %s", name, got, c.want)
 		}
 		on, known := x.OnModeledPath(last)
-		if on && c.want != always || known && (c.want == open || !on && c.want == always) {
-			t.Errorf("%s: on a modeled path: %v, known: %v, want %s", name, on, known, c.want)
+		switch c.want {
+		case always:
+			if len(x.Paths) == 0 || (!on && known) {
+				t.Errorf("%s: want nonempty path evidence and not known-excluded, got paths=%d on=%v known=%v", name, len(x.Paths), on, known)
+			}
+		case never:
+			if len(x.Paths) == 0 || on || !known {
+				t.Errorf("%s: want nonempty known path evidence excluding trailing check, got paths=%d on=%v known=%v", name, len(x.Paths), on, known)
+			}
+		case open:
+			if on || known {
+				t.Errorf("%s: want uncertain path state, got paths=%d on=%v known=%v", name, len(x.Paths), on, known)
+			}
 		}
 	}
 }
