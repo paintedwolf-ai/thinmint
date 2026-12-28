@@ -28,51 +28,11 @@ func (f *revisionFile) arena() *arena {
 	return a
 }
 
-// absence checks whether an unmatched claim about t could have been missed.
-// The same callback decides whether an unknown candidate is that claim.
-func (f *revisionFile) absence(p *query.Plan, rule query.Rule, t *graph.Test, same func(any, *calleeTransfers) bool) baseState {
-	if f.report.failed[t] {
-		return undecided
-	}
-	state := undecided
-	f.report.guarded("comparing the revisions", func() { state = f.checkAbsence(p, rule, t, same) }, t)
-	return state
-}
-
-func (f *revisionFile) checkAbsence(p *query.Plan, rule query.Rule, t *graph.Test, same func(any, *calleeTransfers) bool) baseState {
-	a := f.arena()
-	roots := fields{"test": a.wrap(t)}
-	result, err := p.EvalRule(rule.ID, rule.Scope, roots, a.fact, func(n *node) bool {
-		return n.Data == nil || same(n.Data, f.report.transfers)
-	})
-	if slices.ContainsFunc(result.Cuts, func(c query.Cut) bool { return c.Limit.OmitsAnswers() }) {
-		return capped
-	}
-	if err != nil || result.Unknown != 0 {
-		return undecided
-	}
-	return absent
-}
-
 // comparison pairs one file's current declarations with the base revision.
 type comparison struct {
 	plan     *query.Plan
 	now, was *revisionFile
 	prior    map[*graph.Test]*graph.Test
-}
-
-func (c *comparison) sameClaim(f Finding, owner, path string) func(any, *calleeTransfers) bool {
-	return func(data any, prior *calleeTransfers) bool {
-		candidate := Finding{Rule: f.Rule}
-		subject := digest(f.Rule.ID, owner, bindingKey(data, candidate, path))
-		if f.key.subject == subject {
-			return true
-		}
-		if prior != nil {
-			return prior.alias(data, f.Rule.ID, owner, path) == f.key.subject
-		}
-		return c.was.report.transfers.aliases[f.key.subject] == subject
-	}
 }
 
 type baseState int
@@ -83,8 +43,75 @@ const (
 	capped
 )
 
+// assignFindingOrdinals groups claims by rule. Keep only the requested
+// subjects of that rule (at most 32 witnesses and their transferred keys).
+type residuals struct {
+	rule     string
+	shared   baseState
+	subjects map[string]baseState
+}
+
+func (b *residuals) absence(p *query.Plan, file *revisionFile, t *graph.Test, owner string, remaining []Finding, aliases map[string]string) baseState {
+	if file.report.failed[t] {
+		return undecided
+	}
+	rule := remaining[0].Rule
+	if b.rule != rule.ID {
+		*b = residuals{rule: rule.ID, subjects: make(map[string]baseState)}
+		for i := range remaining {
+			if remaining[i].Rule.ID != rule.ID {
+				break
+			}
+			if key := remaining[i].key.subject; key != "" {
+				b.subjects[key] = absent
+				if other := aliases[key]; other != "" {
+					b.subjects[other] = absent
+				}
+			}
+		}
+		file.report.guarded("comparing the revisions", func() { b.shared = b.evaluate(p, file, t, owner, rule) }, t)
+		if file.report.failed[t] {
+			return undecided
+		}
+	}
+	key := remaining[0].key.subject
+	return max(b.shared, b.subjects[key], b.subjects[aliases[key]])
+}
+
+func (b *residuals) note(key string, state baseState) {
+	if old, requested := b.subjects[key]; requested && old < state {
+		b.subjects[key] = state
+	}
+}
+
+func (b *residuals) evaluate(p *query.Plan, file *revisionFile, t *graph.Test, owner string, rule query.Rule) baseState {
+	a := file.arena()
+	result, err := p.EvalRule(rule.ID, rule.Scope, fields{"test": a.wrap(t)}, a.fact, func(n *node, gap query.Omission) bool {
+		if n.Data == nil {
+			return true
+		}
+		state := undecided
+		if gap&(query.SliceBound|query.ObservationBound) != 0 {
+			state = capped
+		}
+		b.note(digest(rule.ID, owner, bindingKey(n.Data, Finding{Rule: rule}, t.Path)), state)
+		if prior := file.report.transfers; prior != nil {
+			b.note(prior.alias(n.Data, rule.ID, owner, t.Path), state)
+		}
+		return false
+	})
+	if slices.ContainsFunc(result.Cuts, func(c query.Cut) bool { return c.Limit.OmitsAnswers() }) {
+		return capped
+	}
+	if err != nil || result.Unknown != 0 {
+		return undecided
+	}
+	return absent
+}
+
 // before decides whether a finding missing from the base identities is new.
-func (c *comparison) before(t *graph.Test, g *Group, f Finding, hidden map[any]bool) baseState {
+func (c *comparison) before(t *graph.Test, g *Group, batch *residuals, findings []Finding, hidden map[any]bool) baseState {
+	f := &findings[0]
 	if f.Rule.Scope == "change" || g.AmbiguousBase {
 		return absent
 	}
@@ -95,7 +122,7 @@ func (c *comparison) before(t *graph.Test, g *Group, f Finding, hidden map[any]b
 	if c.unreadable(prev, t) {
 		return undecided
 	}
-	state := c.was.absence(c.plan, f.Rule, prev, c.sameClaim(f, g.ID, prev.Path))
+	state := batch.absence(c.plan, c.was, prev, g.ID, findings, nil)
 	if state == absent && (hidden[f.subject] || c.was.inputs.uncertain(f.key.subject, f.unkeyed)) {
 		return undecided
 	}
@@ -108,12 +135,13 @@ func (c *comparison) unreadable(prev, t *graph.Test) bool {
 
 // gone reports whether a base finding was removed rather than hidden by an
 // unresolved, ambiguous or partially evaluated current declaration.
-func (c *comparison) gone(t *graph.Test, g *Group, f Finding) bool {
+func (c *comparison) gone(t *graph.Test, g *Group, batch *residuals, findings []Finding) bool {
+	f := &findings[0]
 	other := c.was.report.transfers.aliases[f.key.subject]
 	if t.Incomplete() || c.now.inputs.uncertain(f.key.subject, f.unkeyed) || c.now.inputs.uncertain(other, f.unkeyed) {
 		return false
 	}
-	return t.Skipped || c.now.absence(c.plan, f.Rule, t, c.sameClaim(f, g.ID, t.Path)) == absent
+	return t.Skipped || batch.absence(c.plan, c.now, t, g.ID, findings, c.was.report.transfers.aliases) == absent
 }
 
 // compareBase evaluates the base declarations behind the selected tests and
@@ -143,7 +171,8 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 		assignFindingOrdinals(t.DeclarationHash, numbered)
 		c.pairClaims(group.Findings, numbered)
 		var hidden map[any]bool
-		for _, f := range numbered {
+		var earlier residuals
+		for i, f := range numbered {
 			if f.key.subject == "" {
 				r.baseFindingIDs[f.ID] = true
 				continue
@@ -151,7 +180,7 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 			if hidden == nil && f.subject != nil && item.prev != nil {
 				hidden = c.hiddenSubjects(item.prev, item.test, numbered)
 			}
-			switch state := c.before(item.test, item.group, f, hidden); state {
+			switch state := c.before(t, g, &earlier, numbered[i:], hidden); state {
 			case undecided, capped:
 				r.unprovenNew[f.ID] = true
 				if _, ack := o.Acknowledgements[f.ID]; state == capped && !ack && item.group.gates(&f.Rule) && len(f.Assumed) == 0 {
@@ -162,11 +191,12 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 			}
 		}
 
-		for _, f := range group.Findings {
+		var later residuals
+		for i, f := range group.Findings {
 			if f.key.subject == "" || len(o.Rules) != 0 && !slices.Contains(o.Rules, f.Rule.ID) || levels[f.Rule.Severity] < levels[o.Severity] {
 				continue
 			}
-			if c.gone(item.test, item.group, f) {
+			if c.gone(t, g, &later, group.Findings[i:]) {
 				r.Resolved = append(r.Resolved, ResolvedFinding{ID: f.ID, RuleID: f.Rule.ID, Title: f.Rule.Title, Claim: f.Rule.Claim, Test: item.group.Test, Span: f.Span})
 			}
 		}
