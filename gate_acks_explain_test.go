@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -1015,9 +1016,6 @@ func TestGateAcksBinaryAndDirectReaderGitIsolation(t *testing.T) {
 
 	poisonHome := t.TempDir()
 	poisonCfg := filepath.Join(poisonHome, ".gitconfig")
-	if err := os.WriteFile(poisonCfg, []byte("[core\n\tbroken =\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 
 	orig, err := os.Getwd()
 	if err != nil {
@@ -1035,10 +1033,10 @@ func TestGateAcksBinaryAndDirectReaderGitIsolation(t *testing.T) {
 	}
 	wantID := ctrlRep.Groups[0].Findings[0].ID
 
-	// Config-only comparison: both unisolated and isolated binaries start from the
-	// exact same ambient process state (malformed synthetic HOME/.gitconfig, no
-	// GIT_CONFIG_GLOBAL suppression, no routing variables). Dropping global config
-	// suppression in runBinary would fail identically to the unisolated control.
+	// Config-only comparison: establish a successful raw reader on the clean
+	// synthetic HOME first (with GIT_CONFIG_NOSYSTEM=1 and isolated XDG), then
+	// add the malformed global config file to that identical HOME and distinguish
+	// actual Git exit failure from launch errors before verifying runBinary.
 	t.Run("malformed_home_config_only", func(t *testing.T) {
 		for _, kv := range os.Environ() {
 			k, _, ok := strings.Cut(kv, "=")
@@ -1047,13 +1045,34 @@ func TestGateAcksBinaryAndDirectReaderGitIsolation(t *testing.T) {
 				_ = os.Unsetenv(k)
 			}
 		}
+		t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 		t.Setenv("HOME", poisonHome)
 		t.Setenv("XDG_CONFIG_HOME", filepath.Join(poisonHome, ".config"))
 
-		unisolatedCmd := exec.Command(bin, "scan", "--format", "json", "--severity", "low", "--rule", "T405")
-		unisolatedCmd.Dir = target
-		if out, err := unisolatedCmd.CombinedOutput(); err == nil {
-			t.Fatalf("unisolated binary unexpectedly succeeded under malformed synthetic HOME/.gitconfig: %s", out)
+		cleanRaw := exec.Command(bin, "scan", "--format", "json", "--severity", "low", "--rule", "T405")
+		cleanRaw.Dir = target
+		cleanOut, err := cleanRaw.Output()
+		if err != nil {
+			t.Fatalf("clean synthetic HOME raw binary failed before poisoning: %v", err)
+		}
+		var cleanRawRep engine.Report
+		if err := json.Unmarshal(cleanOut, &cleanRawRep); err != nil {
+			t.Fatalf("parse clean raw JSON: %v\n%s", err, cleanOut)
+		}
+		if len(cleanRawRep.Groups) != 1 || cleanRawRep.Groups[0].Declaration.Path != "test_target.py" || len(cleanRawRep.Groups[0].Findings) == 0 || cleanRawRep.Groups[0].Findings[0].Rule.ID != "T405" || cleanRawRep.Groups[0].Findings[0].ID != wantID {
+			t.Fatalf("clean raw binary got groups=%+v, want test_target.py T405 %q", cleanRawRep.Groups, wantID)
+		}
+
+		if err := os.WriteFile(poisonCfg, []byte("[core\n\tbroken =\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		poisonRaw := exec.Command(bin, "scan", "--format", "json", "--severity", "low", "--rule", "T405")
+		poisonRaw.Dir = target
+		out, err := poisonRaw.CombinedOutput()
+		var exitErr *exec.ExitError
+		if err == nil || !errors.As(err, &exitErr) || exitErr.ExitCode() != 2 {
+			t.Fatalf("unisolated binary under malformed synthetic HOME/.gitconfig: err=%v exit=%v out=%s, want exit 2", err, exitErr, out)
 		}
 
 		code, stdout, stderr := runBinary(t, bin, target, "scan", "--format", "json", "--severity", "low", "--rule", "T405")
@@ -1064,32 +1083,57 @@ func TestGateAcksBinaryAndDirectReaderGitIsolation(t *testing.T) {
 		if err := json.Unmarshal([]byte(stdout), &cfgRep); err != nil {
 			t.Fatalf("parse runBinary JSON under malformed HOME: %v\n%s", err, stdout)
 		}
-		if len(cfgRep.Groups) != 1 || cfgRep.Groups[0].Test != "test_const" || len(cfgRep.Groups[0].Findings) == 0 || cfgRep.Groups[0].Findings[0].ID != wantID {
-			t.Fatalf("runBinary under malformed HOME got groups=%+v, want test_const finding %q", cfgRep.Groups, wantID)
+		if len(cfgRep.Groups) != 1 || cfgRep.Groups[0].Declaration.Path != "test_target.py" || cfgRep.Groups[0].Test != "test_const" || len(cfgRep.Groups[0].Findings) == 0 || cfgRep.Groups[0].Findings[0].Rule.ID != "T405" || cfgRep.Groups[0].Findings[0].ID != wantID {
+			t.Fatalf("runBinary under malformed HOME got groups=%+v, want test_target.py::test_const T405 %q", cfgRep.Groups, wantID)
 		}
 	})
 
-	// Index-only control (GIT_INDEX_FILE pointing at distinct decoy inventory, no GIT_DIR/GIT_WORK_TREE).
-	t.Setenv("HOME", poisonHome)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(poisonHome, ".config"))
-	t.Setenv("GIT_INDEX_FILE", filepath.Join(decoy, ".git", "index"))
-	code, stdout, stderr := runBinary(t, bin, target, "scan", "--format", "json", "--severity", "low", "--rule", "T405")
-	if code != 0 {
-		t.Fatalf("runBinary under index-only override exited %d: stderr=%s", code, stderr)
-	}
-	var idxRep engine.Report
-	if err := json.Unmarshal([]byte(stdout), &idxRep); err != nil {
-		t.Fatalf("parse runBinary JSON under index-only override: %v\n%s", err, stdout)
-	}
-	if len(idxRep.Groups) != 1 || idxRep.Groups[0].Test != "test_const" || len(idxRep.Groups[0].Findings) == 0 || idxRep.Groups[0].Findings[0].ID != wantID {
-		t.Fatalf("runBinary under index-only override got groups=%+v, want test_const finding %q", idxRep.Groups, wantID)
-	}
-	idIdxRep := newIdentityRepo(t, map[string]string{"test_target.py": "def test_const():\n    assert True\n"}).scan(engine.Options{})
-	if len(idIdxRep.Groups) != 1 || idIdxRep.Groups[0].Test != "test_const" || len(idIdxRep.Groups[0].Findings) == 0 {
-		t.Fatalf("newIdentityRepo under index-only override got groups=%+v, want test_const finding", idIdxRep.Groups)
-	}
+	// Index-only control: first verify raw reader sensitivity to GIT_INDEX_FILE
+	// pointing at the distinct decoy inventory, then verify isolated readers.
+	t.Run("index_only_sensitivity_and_isolation", func(t *testing.T) {
+		for _, kv := range os.Environ() {
+			k, _, ok := strings.Cut(kv, "=")
+			if ok && strings.HasPrefix(k, "GIT_") {
+				t.Setenv(k, "")
+				_ = os.Unsetenv(k)
+			}
+		}
+		cleanHome := t.TempDir()
+		t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+		t.Setenv("HOME", cleanHome)
+		t.Setenv("XDG_CONFIG_HOME", filepath.Join(cleanHome, ".config"))
+		t.Setenv("GIT_INDEX_FILE", filepath.Join(decoy, ".git", "index"))
+
+		rawIdxCmd := exec.Command(bin, "scan", "--format", "json", "--severity", "low", "--rule", "T405")
+		rawIdxCmd.Dir = target
+		rawIdxOut, rawIdxErr := rawIdxCmd.Output()
+		if rawIdxErr == nil {
+			var rawIdxRep engine.Report
+			if json.Unmarshal(rawIdxOut, &rawIdxRep) == nil && len(rawIdxRep.Groups) == 1 && len(rawIdxRep.Groups[0].Findings) > 0 && rawIdxRep.Groups[0].Findings[0].ID == wantID {
+				t.Fatalf("raw binary under decoy GIT_INDEX_FILE unexpectedly returned target finding %q; decoy index was not observable", wantID)
+			}
+		}
+
+		code, stdout, stderr := runBinary(t, bin, target, "scan", "--format", "json", "--severity", "low", "--rule", "T405")
+		if code != 0 {
+			t.Fatalf("runBinary under index-only override exited %d: stderr=%s", code, stderr)
+		}
+		var idxRep engine.Report
+		if err := json.Unmarshal([]byte(stdout), &idxRep); err != nil {
+			t.Fatalf("parse runBinary JSON under index-only override: %v\n%s", err, stdout)
+		}
+		if len(idxRep.Groups) != 1 || idxRep.Groups[0].Declaration.Path != "test_target.py" || idxRep.Groups[0].Test != "test_const" || len(idxRep.Groups[0].Findings) == 0 || idxRep.Groups[0].Findings[0].Rule.ID != "T405" || idxRep.Groups[0].Findings[0].ID != wantID {
+			t.Fatalf("runBinary under index-only override got groups=%+v, want test_target.py::test_const T405 %q", idxRep.Groups, wantID)
+		}
+		idIdxRep := newIdentityRepo(t, map[string]string{"test_target.py": "def test_const():\n    assert True\n"}).scan(engine.Options{Severity: "low", Rules: []string{"T405"}})
+		if len(idIdxRep.Groups) != 1 || idIdxRep.Groups[0].Declaration.Path != "test_target.py" || idIdxRep.Groups[0].Test != "test_const" || len(idIdxRep.Groups[0].Findings) == 0 || idIdxRep.Groups[0].Findings[0].Rule.ID != "T405" || idIdxRep.Groups[0].Findings[0].ID != wantID {
+			t.Fatalf("newIdentityRepo under index-only override got groups=%+v, want test_target.py::test_const T405 %q", idIdxRep.Groups, wantID)
+		}
+	})
 
 	// Full decoy repository overrides plus malformed global config.
+	t.Setenv("HOME", poisonHome)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(poisonHome, ".config"))
 	t.Setenv("GIT_DIR", filepath.Join(decoy, ".git"))
 	t.Setenv("GIT_WORK_TREE", decoy)
 	t.Setenv("GIT_INDEX_FILE", filepath.Join(decoy, ".git", "index"))
@@ -1097,7 +1141,7 @@ func TestGateAcksBinaryAndDirectReaderGitIsolation(t *testing.T) {
 	t.Setenv("GIT_CONFIG_GLOBAL", poisonCfg)
 
 	// Subprocess binary uses testgit.Env() (per-command isolation without process mutation).
-	code, stdout, stderr = runBinary(t, bin, target, "scan", "--format", "json", "--severity", "low", "--rule", "T405")
+	code, stdout, stderr := runBinary(t, bin, target, "scan", "--format", "json", "--severity", "low", "--rule", "T405")
 	if code != 0 {
 		t.Fatalf("runBinary under decoy env exited %d: stderr=%s", code, stderr)
 	}
