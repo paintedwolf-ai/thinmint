@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/docload"
-	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
 // Source says where a call holds something. In a table it is a word, such as
@@ -100,7 +99,6 @@ type Operand struct {
 	Included *bool    // of a bound: whether the limit itself is inside
 	Unit     string   // of a tolerance: absolute, relative, places or ulps
 	Default  Constant // the documented value when the argument is left out
-	Format   string   // the codec that reads the names inside a format text
 	Counts   string   // of a count: least, most or unknown, or exactly if empty
 	Others   string   // of an expected call or its arguments: what a call with other arguments does, fail or expected, or nothing if empty
 	Path     bool     // of a key: a text that names a key inside a key, with dots
@@ -178,10 +176,6 @@ func (o *Operand) DecodeDoc(n *docload.Node) error {
 			word, _ := v.Text()
 			if o.Refers = word == "declaration"; !o.Refers {
 				err = v.Errorf("a text can only refer to a declaration")
-			}
-		case key == "format":
-			if err = docload.Into(v, &o.Format); err == nil && !syntax.IsCodec(o.Format) {
-				err = v.Errorf("there is no codec %q", o.Format)
 			}
 		case !slices.Contains(o.Role.Values(), key):
 			err = v.Errorf("%q is not one of %s", key, strings.Join(o.Role.Values(), ", "))
