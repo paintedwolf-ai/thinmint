@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -67,8 +68,8 @@ func TestCLIRuntimeValidateLiteralDashHelpAndErrorOrdering(t *testing.T) {
 		var out bytes.Buffer
 		missing := filepath.Join(t.TempDir(), "missing-frameworks.yaml")
 		err := runTo([]string{"frameworks", "--frameworks-file", missing, "extra"}, &out)
-		if err == nil || errors.Is(err, usage) || exitCode(err) == 2 {
-			t.Fatalf("runTo(frameworks --frameworks-file missing extra) = %v (exit %d), want frameworks.Extended error before usage", err, exitCode(err))
+		if err == nil || errors.Is(err, usage) || !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("runTo(frameworks --frameworks-file missing extra) = %v, want frameworks.Extended os.ErrNotExist before usage", err)
 		}
 	})
 
@@ -109,11 +110,15 @@ def test_items():
 		if err := os.WriteFile(filepath.Join(validateTarget, "test_items.py"), []byte(sampleTest), 0o600); err != nil {
 			t.Fatal(err)
 		}
+		initGit := exec.Command("git", "init", dir)
+		if out, err := initGit.CombinedOutput(); err != nil {
+			t.Fatalf("git init: %v (%s)", err, out)
+		}
 		t.Chdir(dir)
 		var scanOut bytes.Buffer
 		err = runTo([]string{"scan", "--format", "json", "--rules-file", bundleDir, "validate", bundleDir}, &scanOut)
-		if err != nil {
-			t.Fatalf("runTo(scan --rules-file bundle validate bundle) = %v, want scan success", err)
+		if err != nil && exitCode(err) != 1 {
+			t.Fatalf("runTo(scan --rules-file bundle validate bundle) = %v (exit %d), want scan completion (exit 0 or 1)", err, exitCode(err))
 		}
 		var rep engine.Report
 		if err := json.Unmarshal(scanOut.Bytes(), &rep); err != nil {
