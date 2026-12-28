@@ -1,6 +1,8 @@
 package readonly_test
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -9,6 +11,7 @@ import (
 	"github.com/paintedwolf-ai/snib/snibtest"
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/readonly"
+	"gopkg.in/yaml.v3"
 )
 
 func TestProcessesGoThroughGitDoor(t *testing.T) {
@@ -269,18 +272,56 @@ func git(subcmd string, args ...string) (string, error) {
 
 	t.Run("all configured release and windows contexts participate independently", func(t *testing.T) {
 		t.Parallel()
+		raw, err := os.ReadFile(filepath.Join("..", "..", "..", ".github", "workflows", "release.yml"))
+		if err != nil {
+			t.Fatalf("read release.yml: %v", err)
+		}
+		var wf struct {
+			Jobs struct {
+				Build struct {
+					Strategy struct {
+						Matrix struct {
+							Include []struct {
+								GOOS   string `yaml:"goos"`
+								GOARCH string `yaml:"goarch"`
+							} `yaml:"include"`
+						} `yaml:"matrix"`
+					} `yaml:"strategy"`
+				} `yaml:"build"`
+			} `yaml:"jobs"`
+		}
+		if err := yaml.Unmarshal(raw, &wf); err != nil {
+			t.Fatalf("parse release.yml: %v", err)
+		}
+		if len(wf.Jobs.Build.Strategy.Matrix.Include) == 0 {
+			t.Fatal("release.yml build matrix include is empty")
+		}
+		haveCtx := map[[2]string]bool{}
+		for _, ctx := range invariants.Layout.Contexts {
+			haveCtx[[2]string{ctx.GOOS, ctx.GOARCH}] = true
+		}
+		for _, entry := range wf.Jobs.Build.Strategy.Matrix.Include {
+			if !haveCtx[[2]string{entry.GOOS, entry.GOARCH}] {
+				t.Errorf("invariants.Layout.Contexts missing release matrix target %s/%s", entry.GOOS, entry.GOARCH)
+			}
+		}
+		if !haveCtx[[2]string{"windows", "amd64"}] {
+			t.Errorf("invariants.Layout.Contexts missing required windows/amd64 context")
+		}
+
 		extra := map[string]string{}
 		for _, ctx := range invariants.Layout.Contexts {
 			file := "internal/engine/ctx_" + ctx.GOOS + "_" + ctx.GOARCH + ".go"
-			extra[file] = "//go:build " + ctx.GOOS + " && " + ctx.GOARCH + "\n\npackage engine\n\nimport \"os/exec\"\n\nfunc ctxRun() { _ = exec.Command(\"sh\") }\n"
+			extra[file] = "//go:build " + ctx.GOOS + " && " + ctx.GOARCH + "\n\npackage engine\n\nimport \"os/exec\"\n\nfunc ctxRun() {\n\t_ = exec.Command(\"sh\")\n\t_ = &exec.Cmd{Path: \"sh\"}\n}\n"
 		}
 		c := snibtest.Fixture(t, invariants.Layout, "", snibtest.With(cleanTree, extra))
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
-		snibtest.Expect(t, res, snibtest.Violates, len(invariants.Layout.Contexts))
+		snibtest.Expect(t, res, snibtest.Violates, 2*len(invariants.Layout.Contexts))
 		for _, ctx := range invariants.Layout.Contexts {
 			file := "internal/engine/ctx_" + ctx.GOOS + "_" + ctx.GOARCH + ".go"
-			snibtest.ExpectSite(t, res.Violations, file, 7, 26, invariants.ID{Call: "git_door_exec", Finding: "reference", Key: file + ":ctxRun:os/exec.Command"})
+			snibtest.ExpectSite(t, res.Violations, file, 8, 11, invariants.ID{Call: "git_door_exec", Finding: "reference", Key: file + ":ctxRun:os/exec.Command"})
+			snibtest.ExpectSite(t, res.Violations, file, 9, 7, invariants.ID{Call: "git_door_exec", Finding: "cmd_boundary", Key: file + ":ctxRun:os/exec.Cmd"})
 		}
 	})
 
