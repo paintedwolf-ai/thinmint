@@ -1010,6 +1010,16 @@ func TestGateAcksBinaryAndDirectReaderGitIsolation(t *testing.T) {
 		t.Fatalf("direct ExplainRule after IsolateProcess got err=%v bindings=%+v, want finding %q", err, exp, wantID)
 	}
 
+	// newIdentityRepo direct reader isolates process Git env under decoy overrides.
+	t.Setenv("GIT_DIR", filepath.Join(decoy, ".git"))
+	t.Setenv("GIT_WORK_TREE", decoy)
+	t.Setenv("GIT_INDEX_FILE", filepath.Join(decoy, ".git", "index"))
+	t.Setenv("GIT_OBJECT_DIRECTORY", filepath.Join(decoy, ".git", "objects"))
+	idRep := newIdentityRepo(t, map[string]string{"test_target.py": "def test_const():\n    assert True\n"}).scan(engine.Options{})
+	if len(idRep.Groups) != 1 || idRep.Groups[0].Test != "test_const" || len(idRep.Groups[0].Findings) == 0 {
+		t.Fatalf("newIdentityRepo under decoy env got groups=%+v, want test_const finding", idRep.Groups)
+	}
+
 	decoyAfter := testgit.SnapshotRepo(t, decoy)
 	if !reflect.DeepEqual(decoyBefore, decoyAfter) {
 		t.Fatalf("decoy scratch repo mutated:\nbefore: %+v\nafter:  %+v", decoyBefore, decoyAfter)
