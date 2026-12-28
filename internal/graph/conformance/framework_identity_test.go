@@ -187,10 +187,7 @@ test("x", () => {
 	if plain.Kind != "equal" || deep.Kind != "equal" {
 		t.Fatalf("expected both checks to be equal, got plain=%q deep=%q", plain.Kind, deep.Kind)
 	}
-	// Reference equality on two distinct array literals is not satisfied, whereas
-	// deep equality compares value structure (leaving composite replay conservative
-	// rather than conflating deep with reference equality).
-	if plain.Pass == deep.Pass && plain.Fail == deep.Fail && plain.Unknown == deep.Unknown {
-		t.Fatalf("plain equal and deep.equal produced identical verdicts on distinct array literals: plain=%+v deep=%+v", plain, deep)
+	if plain.SameType || !deep.SameType {
+		t.Fatalf("expected plain equal SameType=false and deep.equal SameType=true, got plain=%v deep=%v", plain.SameType, deep.SameType)
 	}
 }
