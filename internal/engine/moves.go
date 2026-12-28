@@ -211,7 +211,9 @@ type priorEvidence struct {
 }
 
 func sameBindings(a, b *graph.Test) bool {
-	return a.RowKind == b.RowKind && slices.EqualFunc(a.Parameters, b.Parameters, func(x, y graph.Parameter) bool { return x.Name == y.Name })
+	return a.RowKind == b.RowKind && slices.EqualFunc(a.Parameters, b.Parameters, func(x, y graph.Parameter) bool {
+		return x.Name == y.Name && keyRole(x) == keyRole(y)
+	})
 }
 
 // A positional row can grow without changing the formal inputs of the

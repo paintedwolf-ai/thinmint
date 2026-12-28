@@ -378,3 +378,32 @@ func TestLoopRowOrigin(t *testing.T) {
 		}
 	}
 }
+
+func TestRowKeyRole(t *testing.T) {
+	const path = "cases_test.go"
+	source := func(loop, use string) string {
+		return `package shop
+import ("testing"; "github.com/stretchr/testify/assert")
+func TestRate(t *testing.T) {
+ for ` + loop + ` {
+  t.Run("rate", func(t *testing.T) { ` + use + `; assert.True(t,true) })
+ }
+}`
+	}
+	plain := source("_, n := range []int{1}", "_ = n")
+	index := source("i, n := range []int{1}", "_, _ = i, n")
+	entry := source("i, n := range map[int]int{0:1}", "_, _ = i, n")
+	for _, tc := range []struct{ name, before, after, want string }{
+		{"bind", plain, index, "ambiguous"},
+		{"discard", index, plain, "ambiguous"},
+		{"to map", index, entry, "ambiguous"},
+		{"to list", entry, index, "ambiguous"},
+		{"new key", entry, strings.Replace(entry, "0:1", "2:1", 1), "added"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newIdentityRepo(t, map[string]string{path: tc.before})
+			repo.replace(map[string]string{path: tc.after})
+			repo.checkOrigin(path, tc.want)
+		})
+	}
+}
