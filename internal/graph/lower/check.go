@@ -18,7 +18,7 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 			r.unknown(unknown{at: s.At, reason: sharedAssertion, extent: graph.ConstructExtent, reach: append(slices.Clone(operands), subject), mayCheck: true})
 			fallthrough
 		case yes:
-			r.throwingCheck(s, nil, r.conditionFor(s, subject, operands))
+			r.runtimeAssert(s, subject, operands)
 			return nil
 		}
 	}
@@ -103,11 +103,12 @@ func (r *reading) partition(condition *graph.Value) (passed, failed, open flow) 
 	return passed, failed, open
 }
 
-// throwingCheck handles a library guard or a check whose message can
-// itself throw. A library guard does not credit a check to the test.
-func (r *reading) throwingCheck(s checks.Step, c *graph.Check, condition *graph.Value) {
-	passed, failed, open := r.partition(condition)
-	what := raised(s.Row.Throws)
+// runtimeAssert preserves the throw and control effects of a throwing
+// assertion without crediting it as a test-authored check.
+// Proved-true paths continue without throwing; proved-false paths leave by
+// throw; only unknown paths may throw.
+func (r *reading) runtimeAssert(s checks.Step, subject *graph.Value, operands []*graph.Value) {
+	passed, failed, open := r.partition(r.conditionFor(s, subject, operands))
 	base := r.now.env
 	var live []flow
 	if passed.live() {
@@ -119,37 +120,21 @@ func (r *reading) throwingCheck(s checks.Step, c *graph.Check, condition *graph.
 		r.sometimesIf(passed.live() || open.live(), func() {
 			r.runMessage(s)
 			if r.now.live() {
-				r.leaveBy(leaving{by: byThrow, failure: what}, s.At, c)
+				r.leave(leaving{by: byThrow, failure: raised(s.Row.Throws)}, s.At)
 			}
 		})
 		live = append(live, r.now)
 	}
 	if open.live() {
 		r.now = open
-		if !hasFailureMessage(s) {
-			r.mayLeave(leaving{by: byThrow, failure: what}, s.At, c)
-			open = r.now
-		} else if r.watched != 0 {
-			// Keep message effects on the path to the handler.
-			r.fork()
-			r.now.paths = slices.Clone(open.paths)
-			r.sometimes(func() {
-				r.runMessage(s)
-				r.mayLeave(leaving{by: byThrow, failure: what}, s.At, c)
-			})
-			open.env = open.env.push()
-		}
-		live = append(live, open)
+		r.mayFail(s, nil)
+		live = append(live, r.now)
 	}
 	if len(live) == 0 {
 		r.now = flow{env: base.push()}
 		return
 	}
 	r.now = r.join(base, live...)
-}
-
-func hasFailureMessage(s checks.Step) bool {
-	return s.Row.MessageOnFailure && slices.ContainsFunc(s.Operands, dynamicMessage)
 }
 
 func dynamicMessage(o checks.Operand) bool {
@@ -268,10 +253,6 @@ func (r *reading) asExpression(s checks.Step, subject *graph.Value, operands []*
 // cannot, or where something looks at its failure, the code leaves.
 func (r *reading) decide(s checks.Step, c *graph.Check, condition *graph.Value) {
 	r.record(c)
-	if hasFailureMessage(s) {
-		r.throwingCheck(s, c, condition)
-		return
-	}
 	if condition != nil {
 		passed, fails, open := r.partition(condition)
 		holds := flow{env: r.now.env, paths: slices.Concat(passed.paths, open.paths)}
@@ -281,7 +262,12 @@ func (r *reading) decide(s checks.Step, c *graph.Check, condition *graph.Value) 
 			if s.Row.Failure == "record" {
 				r.sometimesIf(holds.live(), func() { r.lastCheck.failed = r.recordFailure(spanOf(s.At), c) })
 			} else {
-				r.sometimesIf(holds.live(), func() { r.fail(s.At, s.Row, c) })
+				r.sometimesIf(holds.live(), func() {
+					r.runMessage(s)
+					if r.now.live() {
+						r.fail(s.At, s.Row, c)
+					}
+				})
 			}
 			holds.env = holds.env.push()
 			r.now = r.join(base, holds, r.now)
@@ -323,7 +309,20 @@ func (r *reading) mayFail(s checks.Step, c *graph.Check) {
 	case "end_test":
 		l.by, l.settled = byFailure, true
 	}
-	r.mayLeave(l, s.At, c)
+	if r.watched == 0 || !r.now.live() || !s.Row.MessageOnFailure || !slices.ContainsFunc(s.Operands, dynamicMessage) {
+		r.mayLeave(l, s.At, c)
+		return
+	}
+	// A handler can observe the argument effects. The normal path cannot.
+	normal := r.now
+	r.fork()
+	r.now.paths = slices.Clone(normal.paths)
+	r.sometimes(func() {
+		r.runMessage(s)
+		r.mayLeave(l, s.At, c)
+	})
+	normal.env = normal.env.push()
+	r.now = normal
 }
 
 // assertion reads an arm that only fails the test as checks of the conditions

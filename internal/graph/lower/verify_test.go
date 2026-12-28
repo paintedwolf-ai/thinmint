@@ -256,6 +256,7 @@ fn stop()->i32{panic!()}
 	}{
 		{`assert_eq!(1, 1, "{x}", x=note())`, nil, false},
 		{`assert_eq!(1, 2, "{} {x}", note(), x=second())`, []string{"note", "second"}, true},
+		{`assert_eq!(1, 2, "{y} {x}", x=note(), y=second())`, []string{"note", "second"}, true},
 		{`assert_eq!(1, 2, "{} {x}", stop(), x=second())`, []string{"stop"}, false},
 	} {
 		g := rustLibraryTest(t, root+tc.call+";}", "", "")
@@ -283,5 +284,50 @@ fn stop()->i32{panic!()}
 	g := testOf(t, "py", "assert False and skipped(), note()", defs)
 	if len(g.Paths) != 1 || len(g.Paths[0].Operations) != 1 || g.Paths[0].Operations[0].Name != "note" || len(g.Paths[0].Exits) != 1 || g.Paths[0].Exits[0].Check == nil {
 		t.Errorf("short circuit: %v", g.Paths)
+	}
+}
+
+func TestMessageDoesNotSettleCondition(t *testing.T) {
+	for _, cond := range []string{"price() == 1", "1 == 1"} {
+		for _, message := range []string{"'fixed'", "f'got {price()}'"} {
+			g := lowerFiles(t, map[string]string{
+				"prod.py":       "def price(): return 1",
+				"test_price.py": "from prod import price\ndef test_price():\n    try:\n        assert " + cond + ", " + message + "\n    except AssertionError:\n        pass\n",
+			}, "test_price.py")
+			if len(g.Checks) != 1 || g.Checks[0].Message == nil {
+				t.Fatalf("%s: missing assertion evidence", message)
+			}
+			varies := cond == "price() == 1"
+			if varies && !operationNamed(t, g, "price").Production {
+				t.Fatal("test must call production")
+			}
+			var normal, caught bool
+			for _, p := range g.Paths {
+				var handled bool
+				for _, e := range p.Exits {
+					if e.Check == g.Checks[0] && e.Caught {
+						handled = true
+					}
+				}
+				if handled {
+					caught = true
+				} else if len(p.Exits) == 0 {
+					normal = true
+				}
+				calls := 0
+				if varies {
+					calls++
+				}
+				if handled && message != "'fixed'" {
+					calls++
+				}
+				if len(p.Operations) != calls {
+					t.Errorf("%s, %s: caught=%t operations %v, want %d", cond, message, handled, p.Operations, calls)
+				}
+			}
+			if !normal || caught != varies {
+				t.Errorf("%s, %s: normal=%t caught=%t", cond, message, normal, caught)
+			}
+		}
 	}
 }
