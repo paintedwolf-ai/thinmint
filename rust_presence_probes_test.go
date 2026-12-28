@@ -86,3 +86,57 @@ rules:
 		}
 	})
 }
+
+func TestRustRootImportEvidence(t *testing.T) {
+	dir := t.TempDir()
+	writeGateFiles(t, dir, map[string]string{"rules.yaml": constantGate})
+	plan, err := compile(filepath.Join(dir, "rules.yaml"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const pkg = "[package]\nname='shop'\nversion='0.1.0'\n"
+	const inherited = "edition.workspace=true\n[workspace.package]\nedition='2021'\n"
+	const glob = "pub use shop_core::*;"
+	for name, test := range map[string]string{
+		"pretty_assertions": `use pretty_assertions::assert_str_eq;
+#[test] fn price(){assert_str_eq!("x","x");}`,
+		"tokio": `use tokio::test as tokio_test;
+#[tokio_test] async fn price(){assert_eq!(1,1);}`,
+	} {
+		for _, tc := range []struct {
+			label, edition, root string
+			finding, assumed     bool
+		}{
+			{"modern", "edition='2021'", glob, true, false},
+			{"function body", inherited, "fn other(){let x=;}", true, false},
+			{"external", inherited, glob, true, true},
+			{"value space", inherited, glob + " fn " + name + "(){}", true, true},
+			{"root item", inherited, "const A:i32=;", false, false},
+			{"cycle", inherited, "mod inner{pub use super::*; pub mod " + name + "{}} use self::inner::*;", false, false},
+			{"local", inherited, "mod inner{pub mod " + name + "{}} use self::inner::*;", false, false},
+		} {
+			t.Run(name+"/"+tc.label, func(t *testing.T) {
+				stageFixture(t, nil, map[string]string{"Cargo.toml": pkg + tc.edition + "\n", "src/lib.rs": tc.root + "\nmod money;\n", "src/money.rs": test})
+				r := mustScan(t, plan, engine.Options{Workers: 1, Severity: "low"})
+				if !tc.finding {
+					if len(r.Groups) != 0 {
+						t.Fatalf("contested root supplied a finding: %v", r.Groups)
+					}
+					return
+				}
+				if len(r.Groups) != 1 || len(r.Groups[0].Findings) != 1 {
+					t.Fatalf("missing constant check: %+v", r.Groups)
+				}
+				if (len(r.GateFindings(false)) == 0) != tc.assumed {
+					t.Fatalf("unexpected gate with assumptions %v", r.Groups[0].Findings[0].Assumed)
+				}
+				if tc.assumed {
+					a := r.Groups[0].Findings[0].Assumed
+					if len(a) != 1 || a[0].Reason == "" || a[0].Name != name || a[0].Span.Path != "src/lib.rs" {
+						t.Fatalf("expected an assumption about the root import of %s, got %v", name, a)
+					}
+				}
+			})
+		}
+	}
+}

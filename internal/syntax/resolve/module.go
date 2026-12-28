@@ -354,30 +354,8 @@ func (q *importing) checkRoot(f *file, name string, at syntax.Node, id Identity)
 				continue
 			}
 		}
-		var other Identity
-		if len(ds) != 0 {
-			other = q.inModule(root, name, typeSpace, at)
-			if other.Reason == absent {
-				continue
-			}
-		} else {
-			// Only an outside glob can be set aside by assumption. An
-			// unread or competing binding in this tree remains disputed.
-			got := q.supplied(caller, own.wilds, name, typeSpace, syntax.Node{})
-			if !got.ok {
-				var lacks Assumptions
-				for _, one := range got.open {
-					if one.id.Outcome != External {
-						return unknown(unsure)
-					}
-					lacks.Add(one.assumption(name))
-				}
-				id = id.assuming(lacks.Items())
-				continue
-			}
-			other = got.id
-		}
-		if !other.same(id) {
+		other := q.inModule(root, name, rootSpace, at)
+		if other.Reason != absent && !other.same(id) {
 			return unknown("the crate root may supply a different binding")
 		}
 		id = id.assuming(other.Assumed)
@@ -427,6 +405,10 @@ func (q *importing) inModule(n syntax.Node, name string, r role, at syntax.Node)
 }
 
 func (q *importing) moduleHas(f *file, n syntax.Node, name string, r role, at syntax.Node) Identity {
+	root := r == rootSpace
+	if root {
+		r = typeSpace
+	}
 	own := f.scopeOf(n)
 	var ds []*decl
 	for _, d := range own.named(name) {
@@ -441,6 +423,17 @@ func (q *importing) moduleHas(f *file, n syntax.Node, name string, r role, at sy
 	switch {
 	case got.ok:
 		return got.id
+	case root:
+		// The caller has ruled out damaged root items. Only outside glob
+		// imports can still be set aside by an explicit assumption.
+		var lacks Assumptions
+		for _, one := range got.open {
+			if one.id.Outcome != External {
+				return unknown(unsure)
+			}
+			lacks.Add(one.assumption(name))
+		}
+		return Identity{Reason: absent, Assumed: lacks.Items()}
 	case len(got.open) > 0, f.tree.HasLoss():
 		return unknown(unsure)
 	}
