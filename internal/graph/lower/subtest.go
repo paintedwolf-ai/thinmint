@@ -214,6 +214,9 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) (*env, bool) {
 		w.now.paths = []path{w.sharedBy(start.paths)}
 	}
 	w.leftOpen(s.Test)
+	if s.row != nil {
+		w.recordGaps(s.row.Gaps)
+	}
 	specs := w.bindRow(s.row, nil)
 	base := w.now.env
 	depth := 1
