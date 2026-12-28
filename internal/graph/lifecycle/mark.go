@@ -49,10 +49,39 @@ func (m mark) and(o mark) mark {
 		}
 		m.focus = slices.Concat(m.focus, o.focus)
 	}
-	if o.lenient != nil {
-		m.lenient = o.lenient
-	}
+	m.lenient = addLenient(m.lenient, o.lenient)
 	return m
+}
+
+// addLenient combines two marks' lenience in additive composition (such as
+// appending to a mark list or stacking annotations). An inactive mark (never)
+// does not erase a prior active, conditional, or uncertain mark, and preserves
+// conditions and assumptions when paired with a single active/conditional mark.
+func addLenient(prev, next *mark) *mark {
+	if next == nil {
+		return prev
+	}
+	if prev == nil {
+		return next
+	}
+	assumed := slices.Concat(prev.assumed, next.assumed)
+	if prev.never && next.never {
+		return &mark{never: true, assumed: assumed}
+	}
+	if next.never {
+		out := *prev
+		out.assumed = assumed
+		return &out
+	}
+	if prev.never {
+		out := *next
+		out.assumed = assumed
+		return &out
+	}
+	if (!prev.unsure && len(prev.when) == 0) || (!next.unsure && len(next.when) == 0) {
+		return &mark{assumed: assumed}
+	}
+	return &mark{unsure: true, assumed: assumed}
 }
 
 func (m mark) verdict() Verdict {
