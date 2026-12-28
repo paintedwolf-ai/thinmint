@@ -171,10 +171,11 @@ when its bytes are unchanged.
 
 When a single test becomes a table or a table becomes a single test,
 an unpaired case at that registration has an ambiguous origin. This also
-applies when a surrounding suite supplies the rows or a helper takes over
-a subtest of the same parent. Changing a declaration or suite callback
-together with its column names or positional arity can likewise obscure
-the origin. An unchanged declaration can receive new inputs from another
+applies when a surrounding suite supplies the rows or a subtest moves into
+or out of a helper under the same parent. Changing a declaration together
+with its column names or changing both callback arity and row width can
+likewise obscure the origin. Supplying an extra cell to an unchanged
+positional signature can count as a new input on a test or its suite. An unchanged declaration can receive new inputs from another
 file. Those inputs can still count as new, as can extra rows when the
 earlier cases have already been paired.
 

@@ -745,6 +745,7 @@ func TestRowBindingTransitions(t *testing.T) {
 		{"plain suite", table, suite, "ambiguous"},
 		{"suite more arguments", table, wideTable, "ambiguous"},
 		{"suite fewer arguments", wideTable, table, "ambiguous"},
+		{"direct new inputs", strings.Replace(wide, "[1, 2]", "[1]", 1), wide, "added"},
 		{"suite new inputs", strings.Replace(wideTable, "[1,2]", "[1]", 1), wideTable, "added"},
 		{"suite value", table, strings.Replace(table, "[1]", "[2]", 1), "added"},
 		{"paired neighbor", single, single + row, "added"},

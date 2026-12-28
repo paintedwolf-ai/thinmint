@@ -214,6 +214,16 @@ func sameBindings(a, b *graph.Test) bool {
 	return a.RowKind == b.RowKind && slices.EqualFunc(a.Parameters, b.Parameters, func(x, y graph.Parameter) bool { return x.Name == y.Name })
 }
 
+// A positional row can grow without changing the formal inputs of the
+// callback. Named rows can instead change which parameters they supply.
+func changedBindings(a, b *graph.Test, arityChanged bool) bool {
+	if a.RowKind != b.RowKind {
+		return true
+	}
+	named := len(a.Parameters) > 0 && a.Parameters[0].Name != "" || len(b.Parameters) > 0 && b.Parameters[0].Name != ""
+	return !sameBindings(a, b) && (arityChanged || named && a.DeclarationHash != b.DeclarationHash)
+}
+
 // pair resolves shared uncertainty once per file. Identical bytes permit
 // site comparisons. Across edits an unresolved row leaves its family open.
 func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path string, tests []*graph.Test, others func() (*candidateSources, error)) error {
@@ -246,9 +256,10 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 		family string
 	}
 	type enrollment struct {
-		prior        *lifecycle.Test
+		prior       *lifecycle.Test
 		arityChanged bool
-		reason       string
+		enrolled    bool
+		reason      string
 	}
 	settled := map[registration]enrollment{}
 	// A helper extraction changes the site, but leaves the family in play.
@@ -258,11 +269,11 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 		for _, reg := range f.source.code[f.owner].Registrations {
 			family := familyKey(reg.FullName(), reg.Container())
 			at := registration{f.siteKey(reg.Declaration.Tree().Path(), reg.Declaration.Span()), family}
+			entry := settled[at]
 			if !at.fixed && reg.Parent == nil {
 				if reg.RowsUnknown {
 					residual[family] = nil
-				} else if len(reg.Scopes) > 0 && len(reg.Rows) > 0 {
-					entry := settled[at]
+				} else if len(reg.Rows) > 0 {
 					if f.before && entry.prior == nil {
 						entry.prior = reg
 					} else if entry.prior != nil && !slices.Equal(entry.prior.RowArities(), reg.RowArities()) {
@@ -272,7 +283,7 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 				}
 				continue
 			}
-			entry := settled[at]
+			entry.enrolled = !f.before
 			caller, open := f.caller(reg)
 			switch {
 			case open || entry.reason != "" || f.before && entry.prior != nil:
@@ -311,9 +322,11 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 			continue
 		}
 		family := scopedKey(t, caseName(t))
-		if k.fixed {
+		at := registration{k.siteKey, family}
+		// A helper can keep its definition after the owner stops calling it.
+		if k.fixed && settled[at].enrolled {
 			if k.open || t.Unread() {
-				settled[registration{k.siteKey, family}] = enrollment{reason: "ambiguous"}
+				settled[at] = enrollment{reason: "ambiguous", enrolled: true}
 			}
 			continue
 		}
@@ -351,7 +364,7 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 		// Switching between a single test and rows changes the registration
 		// even when an enclosing suite supplies the rows and the child is unchanged.
 		prev, known := residual[family]
-		open := known && (prev == nil || prev.RowKind != t.RowKind || (prev.DeclarationHash != t.DeclarationHash || entry.arityChanged) && !sameBindings(prev, t))
+		open := known && (prev == nil || changedBindings(prev, t, entry.arityChanged))
 		_, possible := seen[p.sites.after.candidate(t, true)]
 		if k.open || possible || declared.other(k.name, k.path) || k.fixed && p.unmatched[t] == "" || open || sources.families.other(familyOrigin{domain, family}, from) {
 			p.unmatched[t] = "ambiguous"

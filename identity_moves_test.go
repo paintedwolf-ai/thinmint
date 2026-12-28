@@ -316,6 +316,17 @@ func TestExtractedRowOrigin(t *testing.T) {
 		{"unread", "for _,n := range load() { _=n; " + call + " }"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Run("inline with helper retained", func(t *testing.T) {
+				files := map[string]string{
+					"go.mod":         "module shop\n",
+					main:             header + "func load() []int { return nil }\n" + fn + "check(t)}",
+					"helper_test.go": header + imports + "func check(t *testing.T) {" + tc.prior + "}",
+				}
+				repo := newIdentityRepo(t, files)
+				files[main] = header + imports + "func load() []int { return nil }\n" + fn + "for _,n := range []int{1} { _=n; " + call + " }}"
+				repo.replace(files)
+				repo.checkOrigin(main, "ambiguous")
+			})
 			repo := newIdentityRepo(t, map[string]string{
 				"go.mod": "module shop\n",
 				main:     header + imports + "func load() []int { return nil }\n" + fn + tc.prior + "}",
