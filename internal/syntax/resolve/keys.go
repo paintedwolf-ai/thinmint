@@ -80,7 +80,7 @@ func (q *naming) key(f *file, n syntax.Node) (Identity, bool) {
 	if ds = slices.DeleteFunc(ds, func(d *decl) bool { return d.kind != field }); len(ds) != 1 {
 		return unknown(absent), true
 	}
-	return q.declared(q.fileOf(ds[0].node), ds[0]), true
+	return q.declared(q.fileOf(ds[0].node()), ds[0]), true
 }
 
 // A bare key of an external type has to name a field if it has no other
@@ -92,7 +92,7 @@ func (q *naming) possibleKey(f *file, n syntax.Node, of Identity) Identity {
 	}
 	possible := local.Candidates
 	if ds := q.declarations(local.Binding); len(ds) != 0 {
-		possible = []syntax.Node{ds[0].node}
+		possible = []syntax.Node{ds[0].node()}
 	} else if local.Decl.Valid() {
 		possible = []syntax.Node{local.Decl}
 	}
