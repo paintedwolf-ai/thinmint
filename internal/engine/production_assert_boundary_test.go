@@ -32,11 +32,8 @@ func TestProductionAssertionBoundary(t *testing.T) {
 	runCase := func(t *testing.T, files map[string]string) (*graph.Test, []string) {
 		t.Helper()
 		var trees []*syntax.Tree
-		selected := map[string]bool{}
-		tracked := map[string]bool{}
+
 		for _, path := range slices.Sorted(maps.Keys(files)) {
-			selected[path] = true
-			tracked[path] = true
 			surface, ok := language.ForPath(path)
 			if !ok {
 				continue
@@ -51,22 +48,7 @@ func TestProductionAssertionBoundary(t *testing.T) {
 		program := resolve.New(trees, nil, set, nil)
 		l := graphlower.New(program, set, nil)
 		var target *graph.Test
-		r := &Report{
-			baseFindingIDs: map[string]bool{},
-			unprovenNew:    map[string]bool{},
-			Run: Run{
-				Schema:          "thinmint.report/v1",
-				Version:         Version,
-				OperatorVersion: "1",
-				Catalog:         plan.Digest,
-				Unknowns:        UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}},
-				Before:          map[string]int{},
-				After:           map[string]int{},
-				Languages:       map[string]int{},
-			},
-			Groups: []*Group{},
-		}
-		current := &snapshot{selected: selected, tracked: tracked}
+		var ruleIDs []string
 		for _, tree := range trees {
 			tests, _, err := l.File(tree, graph.FileLimit)
 			if err != nil {
@@ -78,16 +60,15 @@ func TestProductionAssertionBoundary(t *testing.T) {
 			if target == nil {
 				target = tests[0]
 			}
-			r.analyze(plan, Options{Severity: "low"}, current, nil, tree.Path(), tests, priorEvidence{})
+			r := evaluateRows(t, plan, Options{Severity: "low"}, tree.Path(), tests)
+			for _, g := range r.Groups {
+				for _, f := range g.Findings {
+					ruleIDs = append(ruleIDs, f.Rule.ID)
+				}
+			}
 		}
 		if target == nil {
 			t.Fatal("expected a lowered test")
-		}
-		var ruleIDs []string
-		for _, g := range r.Groups {
-			for _, f := range g.Findings {
-				ruleIDs = append(ruleIDs, f.Rule.ID)
-			}
 		}
 		slices.Sort(ruleIDs)
 		ruleIDs = slices.Compact(ruleIDs)
