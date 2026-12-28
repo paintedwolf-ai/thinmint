@@ -169,6 +169,12 @@ Files in [excluded directories](#paths) cannot. A test copied or moved
 from `vendor/` into the analyzed tree can therefore count as added even
 when its bytes are unchanged.
 
+For tables registered before test setup, thinmint takes inputs before
+hooks and patches. Replacing a name during setup leaves the supplied
+reference intact. Mutating a shared object can still change what the
+test reads. A call that computes an input during registration leaves
+the value uncertain and contributes no test operation.
+
 A finding ID combines the rule, the owning declaration and the claim's subject. It contains no line numbers.
 
 - A value includes its modeled inputs. Changing a call argument or receiver can change the ID even when a local variable still has the same name.
