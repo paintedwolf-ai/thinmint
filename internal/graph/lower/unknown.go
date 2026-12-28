@@ -215,7 +215,7 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 		lost[x] = true
 		if slices.Contains(arguments, x) {
 			wholeModuleLoss(&c.state, x)
-			w.given(x, by)
+			w.mutation().given(x, by)
 		} else {
 			w.mutation().loseMembers(x, by)
 		}

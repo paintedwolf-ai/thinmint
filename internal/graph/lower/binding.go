@@ -132,7 +132,7 @@ func (w binder) compound(n, target syntax.Node) *graph.Value {
 		effects := spread{&w.state}
 		if w.about[before].instance != nil {
 			// A user operator can change objects retained by its receiver.
-			effects.given(before, after)
+			effects.mutation().given(before, after)
 		} else {
 			effects.mutation().renew(before, after, nothing)
 		}

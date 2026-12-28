@@ -65,12 +65,12 @@ func (s *slot) title() string {
 
 // given says that a call may have changed what it was given. A structure that
 // is copied only leads to what its fields hold.
-func (w spread) given(v, by *graph.Value) {
+func (w *mutation) given(v, by *graph.Value) {
 	if v != nil && v.Kind == collectionKind && w.referenceCollection(v) == no {
-		w.mutation().loseInside(v, by)
+		w.loseInside(v, by)
 		return
 	}
-	w.mutation().loseMembers(v, by)
+	w.loseMembers(v, by)
 }
 
 // A mutation walks into the values exposed to one write and back out
@@ -119,9 +119,17 @@ func (w *mutation) loseMembers(object, by *graph.Value) {
 // A change inside an object need not replace any member. Views still
 // share the contents of elements, even before an element is read.
 func (w *mutation) loseInside(object, by *graph.Value) {
-	if w.loseHeld(object, by) {
-		w.loseGroup(object, by)
+	if !w.loseHeld(object, by) {
+		return
 	}
+	if base := w.viewBase(object); base != nil {
+		// Copies of an element keep their fields. References within
+		// the element can still lead to a shared object.
+		for _, x := range w.heldBy(base) {
+			w.given(x, by)
+		}
+	}
+	w.loseGroup(object, by)
 }
 
 func (w *mutation) loseHeld(object, by *graph.Value) bool {
@@ -131,9 +139,6 @@ func (w *mutation) loseHeld(object, by *graph.Value) bool {
 	w.seen[object] = true
 	for _, x := range w.heldBy(object) {
 		w.loseMembers(x, by)
-	}
-	if base := w.viewBase(object); base != nil {
-		w.loseHeld(base, by)
 	}
 	return true
 }
@@ -284,7 +289,7 @@ func (w spread) done(all []changing, by *graph.Value, at func(changing) []*graph
 			case c.inside:
 				w.mutation().loseInside(v, by)
 			case c.of == anArgument:
-				w.given(v, by)
+				w.mutation().given(v, by)
 			default:
 				w.mutation().loseMembers(v, by)
 			}
