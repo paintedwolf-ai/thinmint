@@ -250,6 +250,7 @@ func (q typing) within(t syntax.Node) Identity {
 		return unknown(untyped)
 	}
 	id := q.identity(t)
+	var holders Assumptions
 	passes := q.fileOf(t).rules.MemberSelf.Passes
 	for id.Outcome == External && slices.Contains(passes, id.FullName()) {
 		for t.Attr(syntax.AttrForm) == "pointer" {
@@ -259,12 +260,14 @@ func (q typing) within(t syntax.Node) Identity {
 		if len(given) != 1 {
 			return unknown(untyped)
 		}
-		of, name := given[0], id.FullName()
-		if id = q.identity(of); id.Outcome == Unknown {
-			return id
-		}
-		id = id.assuming([]Assumption{{Reason: HolderLacks, Name: name, At: t}})
-		t = of
+		holders.Add(id.Assumed...)
+		holders.Add(Assumption{Reason: HolderLacks, Name: id.FullName(), At: t})
+		t = given[0]
+		id = q.identity(t)
+	}
+	if holders.Len() != 0 && id.Outcome != Unknown {
+		holders.Add(id.Assumed...)
+		id.Assumed = holders.Items()
 	}
 	return id
 }
