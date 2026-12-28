@@ -34,6 +34,9 @@ func acceptsEmptyCollection(depends valueDepends, t *graph.Test, v *graph.Value)
 	if v.Origin == nil || !v.Origin.Production {
 		return answer{}, query.False
 	}
+	if fits := permitsLength(v, 0); fits != query.True {
+		return answer{}, fits
+	}
 	// Fixed nonempty case sources (proven once/multiple without parameter
 	// dependence) cannot produce an empty collection.
 	if possible, known := graph.EmptyIteration(v); known && !possible {

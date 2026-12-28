@@ -2,11 +2,20 @@ package graph
 
 import "strings"
 
-// CardinalityInputs holds the inputs of a size projection or an iterator.
+// SequenceType records the declared shape independently of the written items.
+// A negative fixed length is unresolved. Element is empty without type identity.
+type SequenceType struct {
+	Element string
+	Length  int
+	Fixed   bool
+}
+
+// CardinalityInputs holds the inputs of a size projection, sequence or iterator.
 // The record and its sources are immutable once attached to a value.
 type CardinalityInputs struct {
-	Size    *Value
-	Sources []*Value
+	Size     *Value
+	Sources  []*Value
+	Sequence SequenceType
 }
 
 // SizeInput preserves the receiver even when resolution is incomplete.

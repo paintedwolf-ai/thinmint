@@ -497,13 +497,23 @@ func (w *walker) collection(n syntax.Node) *graph.Value {
 	v := w.derived(n, collectionKind, parts...)
 	v.Type, v.Name = collectionKind, form
 	var a about
-	w.layout(n, &a)
+	shape := w.layout(n, &a)
 	a.instance = w.madeOf(n)
 	a.handed = writtenAsArgument(n) && !w.varies(parts, map[*graph.Value]bool{})
 	w.about[v] = a
-	v.Iterates(w.size(v))
-	all, _ := w.parts(v)
+	least, most := w.size(v)
+	v.Iterates(least, most)
+	all, keyed := w.parts(v)
+	if a.storage.indexed() || form == "tuple" {
+		v.ItemsComplete = !keyed && least == most && most == len(parts) && len(parts) == len(v.Args)
+		if shape.Valid() {
+			v.Cardinality = &graph.CardinalityInputs{Sequence: w.sequenceType(n, shape, most)}
+		}
+	}
 	for _, p := range all {
+		if !p.known {
+			v.ItemsComplete = false
+		}
 		if p.value != nil && w.about[p.value].literal == nil { // what cannot change needs no note
 			w.containers[p.value] = append(w.containers[p.value], v)
 		}

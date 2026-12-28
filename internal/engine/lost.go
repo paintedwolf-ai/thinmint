@@ -127,7 +127,7 @@ func identicalArguments(old, now *graph.Value) bool {
 		}
 		left, ok := sequenceItems(arg)
 		right, valid := sequenceItems(other)
-		if !ok || !valid || !slices.Equal(left, right) {
+		if !ok || !valid || !sameSequenceType(arg, other) || !slices.Equal(left, right) {
 			return false
 		}
 	}
@@ -146,7 +146,7 @@ func (a *arena) replacementPair(t *graph.Test, v, want *graph.Value, variant str
 		return "", "", false
 	}
 	items, ok := sequenceItems(want)
-	if !ok || variant == "reference" || v.Type != "" && v.Type != graph.CollectionType {
+	if !ok || permitsLength(v, len(items)) != query.True || variant == "reference" || v.Type != "" && v.Type != graph.CollectionType {
 		return "", "", false
 	}
 	checks := &graph.Test{}
@@ -161,7 +161,10 @@ func (a *arena) replacementPair(t *graph.Test, v, want *graph.Value, variant str
 	}
 	reversed := slices.Clone(items)
 	slices.Reverse(reversed)
-	candidates := [][]answer{reversed, items[:len(items)-1], append(slices.Clone(items), items[0])}
+	candidates := [][]answer{reversed}
+	if flexibleResult(v) && permitsLength(want, len(items)+1) == query.True {
+		candidates = append(candidates, items[:len(items)-1], append(slices.Clone(items), items[0]))
+	}
 	for i, x := range items {
 		modified := slices.Clone(items)
 		switch x.Kind {

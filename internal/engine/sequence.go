@@ -8,13 +8,32 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-// ordered reports a literal whose items have an order.
+// ordered requires every item, including any implicit positions.
 func ordered(v *graph.Value) bool {
-	return v.Kind == "collection" && (v.Name == "list" || v.Name == "tuple")
+	return stableInput(v) && !v.Killed && v.Kind == "collection" && v.ItemsComplete
+}
+
+// Equal scalar values alone do not make two typed sequences interchangeable.
+func sameSequenceType(a, b *graph.Value) bool {
+	if a.Cardinality == nil || b.Cardinality == nil {
+		return a.Cardinality == b.Cardinality && a.Name == b.Name
+	}
+	x := a.Cardinality.Sequence
+	return x.Element != "" && x == b.Cardinality.Sequence
+}
+
+func permitsLength(v *graph.Value, n int) query.Truth {
+	if v.Cardinality == nil || !v.Cardinality.Sequence.Fixed {
+		return query.True
+	}
+	if length := v.Cardinality.Sequence.Length; length >= 0 {
+		return truth(length == n)
+	}
+	return query.Unknown
 }
 
 func sequenceItems(v *graph.Value) ([]answer, bool) {
-	if v.Unknown || v.Killed || !ordered(v) || len(v.Args) == 0 || len(v.Args) > 64 {
+	if !ordered(v) || len(v.Args) == 0 || len(v.Args) > 64 {
 		return nil, false
 	}
 	xs := make([]answer, 0, len(v.Args))
