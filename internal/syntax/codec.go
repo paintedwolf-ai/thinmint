@@ -94,9 +94,6 @@ var codecs = map[string]codec{
 	"jsx_character": {form: "text", read: jsxCharacter},
 }
 
-// IsCodec reports whether a table can name a codec to read a format text.
-func IsCodec(name string) bool { return codecs[name].form == "text" }
-
 func goText(l literal) ([]piece, bool) {
 	s, err := strconv.Unquote(l.text)
 	return []piece{{text: s}}, err == nil

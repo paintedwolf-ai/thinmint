@@ -205,6 +205,27 @@ func mutate(src fs.FS, r *os.Root) {
 			t.Fatalf("Unexamined = %v, want internal/engine/custom_write.go", resCustom.Unexamined)
 		}
 	})
+
+	t.Run("all configured release and windows contexts reject forbidden write references", func(t *testing.T) {
+		t.Parallel()
+		extra := map[string]string{}
+		for _, ctx := range invariants.Layout.Contexts {
+			file := "internal/engine/write_ctx_" + ctx.GOOS + "_" + ctx.GOARCH + ".go"
+			extra[file] = "//go:build " + ctx.GOOS + " && " + ctx.GOARCH + "\n\npackage engine\n\nimport \"os\"\n\nfunc ctxWrite() {\n\t_, _ = os.Stdout.Write([]byte(\"ok\"))\n\t_ = os.WriteFile(\"x\", nil, 0o600)\n}\n"
+		}
+		c := snibtest.Fixture(t, invariants.Layout, "", snibtest.With(cleanTree, extra))
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, len(invariants.Layout.Contexts))
+		for _, ctx := range invariants.Layout.Contexts {
+			file := "internal/engine/write_ctx_" + ctx.GOOS + "_" + ctx.GOARCH + ".go"
+			snibtest.ExpectSite(t, res.Violations, file, 9, 9, invariants.ID{
+				Call:    "filesystem_writes",
+				Finding: "reference",
+				Key:     file + ":ctxWrite:os.WriteFile",
+			})
+		}
+	})
 }
 
 func TestNoPolicyFromScannedTree(t *testing.T) {

@@ -270,7 +270,41 @@ func (b binder) bindName(t syntax.Node, v *graph.Value) {
 		return
 	}
 	s := b.slotOf(id.Binding)
-	if old := b.now.env.get(s); old != nil && old != v && b.about[old].bound == 1 && !b.about[old].read && b.once() && !b.seenInside(id.Binding) {
+	old := b.now.env.get(s)
+	if old != nil && old != v && b.about[old].storage == arrayStorage && b.views[old] != nil {
+		group := b.views[old]
+		spread{&b.state}.mutation().loseProjections(old, cmp.Or(v, old), t)
+		if v != nil {
+			if b.views[v] != nil || b.about[v].bound > 0 || b.about[v].storage != arrayStorage {
+				// Copy into a fresh value so overwriting data never displaces
+				// another variable's view group (e.g. data = other) and keeps
+				// unknown caller arrays connected to data's prior views.
+				copied := b.keep(&graph.Value{
+					Span:    v.Span,
+					Kind:    v.Kind,
+					Raw:     v.Raw,
+					Type:    v.Type,
+					Unknown: v.Unknown,
+					Args:    slices.Clone(v.Args),
+					Deps:    []*graph.Value{v},
+				})
+				info := b.about[v]
+				info.storage = arrayStorage
+				info.bound = 0
+				if info.sized == nil {
+					info.sized = b.about[old].sized
+				}
+				b.about[copied] = info
+				spread{&b.state}.carries(v, copied, nil, nil)
+				v = copied
+			}
+			b.views[v], b.losses[v] = group, b.lossOf(old)
+			if b.losses[old] != &group.lost {
+				b.now.env.set(&group.base, v, b.tick())
+			}
+		}
+	}
+	if old != nil && old != v && b.about[old].bound == 1 && !b.about[old].read && b.once() && !b.seenInside(id.Binding) {
 		old.Killed = true
 	}
 	if v != nil {

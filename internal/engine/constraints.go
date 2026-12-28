@@ -651,25 +651,55 @@ func lowerCheckOnSubject(c *graph.Check, subject *graph.Value) (constraint, bool
 // unresolved, when any check or control-flow guard depending on v.result is
 // unmodeled, or when no bounded candidate passes all constraints. The gap says
 // which, with the place of a use that blocked replay.
+type opTestIndex struct {
+	byOp  map[*graph.Operation][]*graph.Test
+	first *graph.Test
+	n     int
+}
+
+func (idx *opTestIndex) testsFor(fileTests []*graph.Test, op *graph.Operation) []*graph.Test {
+	if op == nil || len(fileTests) == 0 {
+		return nil
+	}
+	if idx.byOp == nil || idx.first != fileTests[0] || idx.n != len(fileTests) {
+		m := make(map[*graph.Operation][]*graph.Test)
+		for _, t := range fileTests {
+			if t == nil {
+				continue
+			}
+			for _, candidate := range t.Operations {
+				if candidate != nil {
+					m[candidate] = append(m[candidate], t)
+				}
+			}
+		}
+		idx.byOp, idx.first, idx.n = m, fileTests[0], len(fileTests)
+	}
+	return idx.byOp[op]
+}
+
 func replayConstraintObservation(a *arena, v *constraintObservation) (admitted, replayGap, bool) {
 	if a == nil || v == nil || v.uncertain || v.operation == nil || v.result == nil || v.result.Unknown || v.result.Killed || v.result.Mutated {
 		return admitted{}, replayGap{reason: "a result that is not known"}, false
 	}
-	var owner *graph.Test
-	for _, t := range a.fileTests {
-		if t != nil && slices.Contains(t.Operations, v.operation) {
-			owner = t
-			break
+	related := a.opIndex.testsFor(a.fileTests, v.operation)
+	if len(related) == 0 {
+		return admitted{}, replayGap{reason: "a test that is not read in full"}, false
+	}
+	owner := related[0]
+	for _, rel := range related {
+		if rel == nil || rel.Skipped || !rel.ChecksClosed() || !rel.Supports(v.result) {
+			return admitted{}, replayGap{reason: "a test that is not read in full"}, false
 		}
 	}
-	if owner == nil || owner.Skipped || !owner.ChecksClosed() || !owner.Supports(v.result) || len(owner.Checks) > 256 {
+	if len(owner.Checks)+len(owner.Elsewhere) > 256 {
 		return admitted{}, replayGap{reason: "a test that is not read in full"}, false
 	}
 	subject := v.result
 	if v.part.v != nil {
 		subject = v.part.v
 	}
-	ans, ok := replayAlternativeForSubject(a, owner, subject)
+	ans, ok := replayAlternativeForTests(a, owner, related, subject)
 	if !ok {
 		return admitted{}, replayGap{reason: "no other result is confirmed to pass every check"}, false
 	}
@@ -680,8 +710,10 @@ func replayConstraintObservation(a *arena, v *constraintObservation) (admitted, 
 	}
 	for _, x := range []answer{ans.first, ans.second} {
 		if x.Kind != "" {
-			if gap, blocked := replayGapFor(a, owner, subject, x); blocked {
-				return admitted{}, gap, false
+			for _, rel := range related {
+				if gap, blocked := replayGapFor(a, rel, subject, x); blocked {
+					return admitted{}, gap, false
+				}
 			}
 		}
 	}
@@ -747,18 +779,31 @@ func valueTouchesSubject(a *arena, v, subject *graph.Value) query.Truth {
 }
 
 func replayAlternativeForSubject(a *arena, owner *graph.Test, subject *graph.Value) (admitted, bool) {
+	return replayAlternativeForTests(a, owner, []*graph.Test{owner}, subject)
+}
+
+func replayAlternativeForTests(a *arena, owner *graph.Test, related []*graph.Test, subject *graph.Value) (admitted, bool) {
 	if owner == nil || subject == nil || subject.Unknown || subject.Killed || !owner.ChecksClosed() {
 		return admitted{}, false
 	}
-	// Withhold if any branch guard in the test depends on subject (e.g. if x: fail()).
-	for _, route := range owner.Paths {
-		if route != nil && route.Guard != nil && valueTouchesSubject(a, route.Guard, subject) != query.False {
-			return admitted{}, false
+	// Withhold if any branch guard in the owning or related tests depends on subject (e.g. if x: fail()).
+	for _, rel := range related {
+		if rel == nil {
+			continue
+		}
+		for _, route := range rel.Paths {
+			if route != nil && route.Guard != nil && valueTouchesSubject(a, route.Guard, subject) != query.False {
+				return admitted{}, false
+			}
 		}
 	}
 	d := domain{subject: subject, kind: subjectType(subject)}
 	checkedType := false
-	for _, c := range owner.Checks {
+	allChecks := owner.Checks
+	if len(owner.Elsewhere) > 0 {
+		allChecks = slices.Concat(owner.Checks, owner.Elsewhere)
+	}
+	for _, c := range allChecks {
 		if c == nil || c.Kind == "inert" || owner.IsIdle(c) {
 			continue
 		}

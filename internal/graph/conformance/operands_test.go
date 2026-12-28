@@ -275,50 +275,114 @@ func TestResultThatIsAnArgument(t *testing.T) {
 			t.Errorf("%s: the call is missing", name)
 			continue
 		}
-		if s := call.Summary; s == nil || !s.Complete || len(call.Outputs) != 1 {
-			if c.complete {
-				t.Errorf("%s: the result is not described: %+v", name, s)
+		if len(call.Results) != 1 {
+			t.Fatalf("%s: expected 1 call result, got %d", name, len(call.Results))
+		}
+		wantResult := call.Results[0]
+		if len(x.Checks) != 1 || len(x.Checks[0].Operands) < 1 || x.Checks[0].Operands[0] != wantResult {
+			t.Fatalf("%s: check operand %v does not match call result %v", name, x.Checks, wantResult)
+		}
+		if !c.complete {
+			// Incomplete summaries must never attach a false identity claim,
+			// regardless of summary completeness or output count.
+			for _, o := range call.Outputs {
+				if o.Identity != nil {
+					t.Errorf("%s: incomplete return claimed false identity %v", name, o.Identity)
+				}
+				if o.Complete {
+					t.Errorf("%s: incomplete return marked output complete: %+v", name, o)
+				}
 			}
 			continue
-		} else {
-			if len(call.Results) != 1 {
-				t.Fatalf("%s: expected 1 call result, got %d", name, len(call.Results))
-			}
-			wantResult := call.Results[0]
-			if len(x.Checks) != 1 || len(x.Checks[0].Operands) < 1 || x.Checks[0].Operands[0] != wantResult {
-				t.Fatalf("%s: check operand %v does not match call result %v", name, x.Checks, wantResult)
-			}
-			outIdx := slices.IndexFunc(call.Outputs, func(o *graph.Output) bool { return o.Result == wantResult })
-			if outIdx < 0 {
-				t.Fatalf("%s: no output pinned to call result %v (outputs=%+v)", name, wantResult, call.Outputs)
-			}
-			o := call.Outputs[outIdx]
-			if o.Complete != c.complete {
-				t.Errorf("%s: complete %v, want %v", name, o.Complete, c.complete)
-			}
-			if c.complete {
-				var gotInputs []int
-				for _, inp := range o.Inputs {
-					idx := slices.Index(call.Arguments, inp)
-					if idx < 0 {
-						t.Errorf("%s: input %v not found in call.Arguments", name, inp)
-						continue
-					}
-					gotInputs = append(gotInputs, idx)
-				}
-				slices.Sort(gotInputs)
-				if !slices.Equal(gotInputs, c.inputs) {
-					t.Errorf("%s: input arg indices %v, want %v", name, gotInputs, c.inputs)
-				}
-			}
-			if c.identity >= 0 {
-				if o.Identity == nil || o.Identity != call.Arguments[c.identity] {
-					t.Errorf("%s: identity %v, want arg[%d] (%v)", name, o.Identity, c.identity, call.Arguments[c.identity])
-				}
-			} else if o.Identity != nil {
-				t.Errorf("%s: identity %v, want nil", name, o.Identity)
-			}
 		}
+		if s := call.Summary; s == nil || !s.Complete || len(call.Outputs) != 1 {
+			t.Errorf("%s: the result is not described: %+v (outputs=%d)", name, s, len(call.Outputs))
+			continue
+		}
+		outIdx := slices.IndexFunc(call.Outputs, func(o *graph.Output) bool { return o.Result == wantResult })
+		if outIdx < 0 {
+			t.Fatalf("%s: no output pinned to call result %v (outputs=%+v)", name, wantResult, call.Outputs)
+		}
+		o := call.Outputs[outIdx]
+		if !o.Complete {
+			t.Errorf("%s: complete %v, want true", name, o.Complete)
+		}
+		var gotInputs []int
+		for _, inp := range o.Inputs {
+			idx := slices.Index(call.Arguments, inp)
+			if idx < 0 {
+				t.Errorf("%s: input %v not found in call.Arguments", name, inp)
+				continue
+			}
+			gotInputs = append(gotInputs, idx)
+		}
+		slices.Sort(gotInputs)
+		if !slices.Equal(gotInputs, c.inputs) {
+			t.Errorf("%s: input arg indices %v, want %v", name, gotInputs, c.inputs)
+		}
+		if c.identity >= 0 {
+			if o.Identity == nil || o.Identity != call.Arguments[c.identity] {
+				t.Errorf("%s: identity %v, want arg[%d] (%v)", name, o.Identity, c.identity, call.Arguments[c.identity])
+			}
+		} else if o.Identity != nil {
+			t.Errorf("%s: identity %v, want nil", name, o.Identity)
+		}
+	}
+}
+
+func TestConditionalFieldMarkXfailLowersDeclarationUnknown(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name        string
+		src         string
+		wantUnknown bool
+	}{
+		{
+			name: "conditional append xfail records declaration unknown",
+			src: `import pytest
+pytestmark = []
+if dynamic:
+    pytestmark += [pytest.mark.xfail(reason="x")]
+def test_a():
+    assert 1 == 1
+`,
+			wantUnknown: true,
+		},
+		{
+			name: "unreachable append xfail leaves declaration complete",
+			src: `import pytest
+pytestmark = []
+if False:
+    pytestmark += [pytest.mark.xfail(reason="x")]
+def test_a():
+    assert 1 == 1
+`,
+			wantUnknown: false,
+		},
+		{
+			name: "unconditional clear after conditional append leaves declaration complete",
+			src: `import pytest
+pytestmark = []
+if dynamic:
+    pytestmark += [pytest.mark.xfail(reason="x")]
+pytestmark = []
+def test_a():
+    assert 1 == 1
+`,
+			wantUnknown: false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			x := lowered(t, python(tc.src))
+			hasDeclUnknown := slices.ContainsFunc(x.Unknowns, func(u *graph.Unknown) bool {
+				return u.Extent == graph.DeclarationExtent
+			})
+			if hasDeclUnknown != tc.wantUnknown {
+				t.Fatalf("hasDeclUnknown=%t, want %t (unknowns=%+v)", hasDeclUnknown, tc.wantUnknown, x.Unknowns)
+			}
+		})
 	}
 }
 

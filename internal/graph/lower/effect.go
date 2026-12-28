@@ -141,12 +141,15 @@ func (w *mutation) loseInside(object, by *graph.Value) {
 
 func (w *mutation) loseHeld(object, by *graph.Value, whole bool) bool {
 	full, visited := w.seen[object]
-	if object == nil || full || visited && !whole {
+	if object == nil || full || visited && !whole || w.overBudget() {
 		return false
 	}
 	w.seen[object] = whole
 	if !visited {
 		for _, x := range w.heldBy(object) {
+			if w.overBudget() {
+				return false
+			}
 			w.loseMembers(x, by)
 		}
 	}
@@ -176,7 +179,12 @@ func (w *state) heldBy(v *graph.Value) []*graph.Value {
 			out = append(out, x)
 		}
 	}
-	for cur := v; cur != nil; cur = w.storedPrev[cur] {
+	out = append(out, w.storedBy[v]...)
+	for cur := w.storedPrev[v]; cur != nil; cur = w.storedPrev[cur] {
+		w.cost.Work++
+		if w.overBudget() {
+			return out
+		}
 		out = append(out, w.storedBy[cur]...)
 	}
 	return out
@@ -216,7 +224,7 @@ func (h handoff) run(fn *closure) {
 }
 
 func (h handoff) escape(v *graph.Value) {
-	if v == nil || h.seen[v] {
+	if v == nil || h.seen[v] || h.overBudget() {
 		return
 	}
 	h.seen[v] = true
@@ -247,6 +255,9 @@ func (h handoff) escape(v *graph.Value) {
 func (w spread) inside(values []*graph.Value) (out []*graph.Value) {
 	seen := map[*graph.Value]bool{}
 	for next := slices.Clone(values); len(next) > 0; {
+		if w.overBudget() {
+			return out
+		}
 		v := next[0]
 		next = next[1:]
 		if v == nil || seen[v] {

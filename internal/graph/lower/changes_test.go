@@ -75,6 +75,9 @@ func testOf(t *testing.T, surface, body, rest string) *graph.Test {
 
 // returned says whether the paths of a test end in a return.
 func returned(t *graph.Test) string {
+	if len(t.Paths) == 0 {
+		return "empty"
+	}
 	is, not := 0, 0
 	for _, p := range t.Paths {
 		if slices.ContainsFunc(p.Exits, func(e *graph.Exit) bool { return e.Kind == byReturn }) {
