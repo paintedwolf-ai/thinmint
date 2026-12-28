@@ -1,6 +1,10 @@
 package lower
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+)
 
 func TestRangeViewStorage(t *testing.T) {
 	const setup = "data:=[]bool{false,false}\n"
@@ -69,14 +73,78 @@ func TestRangeViewWriters(t *testing.T) {
 func TestRangeIndexStorage(t *testing.T) {
 	for _, c := range []struct{ change, want string }{
 		{"let tail=&mut data[1..]; tail[0]=true;", maybe},
+		{"let span=1..; let tail=&mut data[span]; tail[0]=true;", maybe},
 		{"let mut other=[false,false]; let tail=&mut other[1..]; tail[0]=true;", always},
+		{"let mut other=[false,false]; let span=1..; let tail=&mut other[span]; tail[0]=true;", always},
 		{"data[1]=false; let tail=&mut data[1..]; tail[0]=true;", maybe},
+		{"let i=1; data[i]=true;", never},
 		{"data[1]=true;", never},
 	} {
 		src := "#[test] fn check(){ let mut data=[false,false]; " + c.change + " if !data[1] {return;} assert!(true); }"
 		if got := returned(lowerFiles(t, map[string]string{"lib.rs": src}, "lib.rs")); got != c.want {
 			t.Errorf("%s: %s, want %s", c.change, got, c.want)
 		}
+	}
+}
+
+func TestFixedArrayOverwriteInvalidatesViews(t *testing.T) {
+	const rest = "func incoming() [2]bool"
+	for _, c := range []struct{ name, body, want string }{
+		{
+			name: "fixed array overwrite after tail write invalidates view",
+			body: "data:=[2]bool{false,false}; tail:=data[1:]; tail[0]=false; data=[2]bool{false,true}; if !tail[0] {return}",
+			want: maybe,
+		},
+		{
+			name: "fixed array overwrite keeps view linked for subsequent tail write",
+			body: "data:=[2]bool{false,false}; tail:=data[1:]; data=[2]bool{false,false}; tail[0]=true; if !data[1] {return}",
+			want: maybe,
+		},
+		{
+			name: "slice header rebind detaches from prior view",
+			body: "data:=[]bool{false,false}; tail:=data[1:]; tail[0]=false; data=[]bool{false,true}; if !tail[0] {return}",
+			want: always,
+		},
+		{
+			name: "copy from other array preserves other view group",
+			body: "data:=[2]bool{false,false}; tail:=data[1:]; other:=[2]bool{false,false}; otherTail:=other[1:]; data=other; _=tail; otherTail[0]=true; if !other[1] {return}",
+			want: maybe,
+		},
+		{
+			name: "copy from other array keeps destination independent of other view",
+			body: "data:=[2]bool{false,false}; tail:=data[1:]; other:=[2]bool{false,false}; otherTail:=other[1:]; data=other; _=tail; otherTail[0]=true; if !data[1] {return}",
+			want: always,
+		},
+		{
+			name: "copy from other array keeps destination linked to own view",
+			body: "data:=[2]bool{false,false}; tail:=data[1:]; other:=[2]bool{false,false}; otherTail:=other[1:]; data=other; _=otherTail; tail[0]=true; if !data[1] {return}",
+			want: maybe,
+		},
+		{
+			name: "copy from other array keeps other independent of destination view",
+			body: "data:=[2]bool{false,false}; tail:=data[1:]; other:=[2]bool{false,false}; otherTail:=other[1:]; data=other; _=otherTail; tail[0]=true; if !other[1] {return}",
+			want: always,
+		},
+		{
+			name: "overwrite from unknown caller array invalidates prior view without false certainty",
+			body: "data:=[2]bool{false,false}; tail:=data[1:]; tail[0]=false; data=incoming(); if !tail[0] {return}",
+			want: maybe,
+		},
+		{
+			name: "overwrite from unknown caller array leaves destination element unknown",
+			body: "data:=[2]bool{false,false}; tail:=data[1:]; data=incoming(); _=tail; if !data[1] {return}",
+			want: maybe,
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			g := testOf(t, "go", c.body, rest)
+			if len(g.Paths) == 0 {
+				t.Fatalf("empty paths for %s", c.body)
+			}
+			if got := returned(g); got != c.want {
+				t.Errorf("%s: %s, want %s", c.body, got, c.want)
+			}
+		})
 	}
 }
 
@@ -308,32 +376,36 @@ func TestUnresolvedRangeWrite(t *testing.T) {
 	const start = "package shop\nimport \"testing\"\nfunc TestShop(t *testing.T){\np:=&Item{Price:2};q:=&Item{Price:2};data:=[]*Item{{Price:1},p};tail:=data[1:];_,_=tail,q\n"
 	const check = "if got:=Total(); got!=3 {t.Error(got)}\n"
 	for _, c := range []struct {
-		action string
+		store  string
+		mutate string
 		open   bool
 	}{
-		{"tail[0].Price=5", false},
-		{"it:=tail[0]; it.Price=5", false},
-		{"tail[0]=q; Reprice(data)", true},
-		{"tail[0]=q; data[:][1].Price=5", true},
-		{"_=tail[0].Price", false},
-		{"data[1].Price=5", false},
-		{"Reprice(tail)", false},
-		{"Reprice(data)", false},
-		{"if false {tail[0]=q}; Reprice(tail)", false},
-		{"tail=[]*Item{q}; tail[0].Price=5", false},
+		{"", "tail[0].Price=5", false},
+		{"", "it:=tail[0]; it.Price=5", false},
+		{"tail[0]=q", "", false},
+		{"tail[0]=q", "Reprice(data)", true},
+		{"tail[0]=q", "data[:][1].Price=5", true},
+		{"", "_=tail[0].Price", false},
+		{"", "data[1].Price=5", false},
+		{"", "Reprice(tail)", false},
+		{"", "Reprice(data)", false},
+		{"if false {tail[0]=q}", "Reprice(tail)", false},
+		{"tail=[]*Item{q}", "tail[0].Price=5", false},
 	} {
-		body := start + check + c.action + "\n" + check + "}"
+		body := start + check + c.store + "\n" + check + c.mutate + "\n" + check + "}"
 		g := lowerFiles(t, map[string]string{"shop.go": source, "shop_test.go": body}, "shop_test.go")
-		if len(g.Checks) != 2 {
-			t.Fatalf("%s: got %d checks", c.action, len(g.Checks))
+		if len(g.Checks) != 3 {
+			t.Fatalf("%s / %s: got %d checks", c.store, c.mutate, len(g.Checks))
 		}
-		first, known := g.OnModeledPath(g.Checks[0])
-		last, settled := g.OnModeledPath(g.Checks[1])
-		if !first || !known || settled == c.open || last == c.open {
-			t.Errorf("%s: first %v/%v, last %v/%v", c.action, first, known, last, settled)
+		first, firstKnown := g.OnModeledPath(g.Checks[0])
+		mid, midKnown := g.OnModeledPath(g.Checks[1])
+		last, settled := g.OnModeledPath(g.Checks[2])
+		if !first || !firstKnown || !mid || !midKnown || settled == c.open || last == c.open {
+			t.Errorf("%s / %s: first %v/%v, mid %v/%v, last %v/%v", c.store, c.mutate, first, firstKnown, mid, midKnown, last, settled)
 		}
-		if c.open && (len(g.Unknowns) == 0 || g.Unknowns[0].Site.Line != 6) {
-			t.Errorf("%s: missing write site: %v", c.action, g.Unknowns)
+		// Line 6 is c.store, line 7 is mid check, line 8 is c.mutate.
+		if c.open && (len(g.Unknowns) == 0 || g.Unknowns[0].Site.Line != 8) {
+			t.Errorf("%s / %s: want write site on line 8, got %v", c.store, c.mutate, g.Unknowns)
 		}
 	}
 }
@@ -344,6 +416,9 @@ func TestIndexedAddress(t *testing.T) {
 		{"p:=&data[1]; *p=true", "data[1]", maybe},
 		{"tail:=data[1:]; p:=&tail[0]; *p=true", "data[1]", maybe},
 		{"p:=&data[1]; alias:=p; *alias=true", "data[1]", maybe},
+		{"p:=&data[1]; alias:=&*p; *alias=true", "data[1]", maybe},
+		{"p:=&data[1]; alias:=&*p; data[1]=true", "*alias", maybe},
+		{"p:=&data[1]; saved:=*p; alias:=&saved; *alias=true", "data[1]", always},
 		{"p:=&data[1]; data[0]=true; *p=true", "data[1]", maybe},
 		{"p:=&data[1]; data[1]=true", "*p", maybe},
 		{"p:=&data[1]; *p=true", "*p", never},
@@ -355,9 +430,18 @@ func TestIndexedAddress(t *testing.T) {
 		{"other:=[]bool{false}; fill(&other[0])", "data[1]", always},
 	} {
 		body := setup + c.action + "; if !" + c.read + " {return}"
-		if got := returned(testOf(t, "go", body, "func fill(*bool)")); got != c.want {
+		g := testOf(t, "go", body, "func fill(*bool)")
+		if len(g.Paths) == 0 {
+			t.Fatalf("%s: empty paths", body)
+		}
+		if got := returned(g); got != c.want {
 			t.Errorf("%s: %s, want %s", body, got, c.want)
 		}
+	}
+	// Nil pointer &*p must not assume non-nil dereference succeeds.
+	g := testOf(t, "go", "var p *bool = nil; alias:=&*p; _=alias; if p==nil {return}", "")
+	if got := returned(g); got != always {
+		t.Errorf("nil pointer &*p changed nil knowledge: %s, want %s", got, always)
 	}
 }
 
@@ -414,16 +498,39 @@ func TestAddressThroughViewSelection(t *testing.T) {
 			t.Errorf("%s: %s, want %s", body, got, c.want)
 		}
 	}
-	for _, c := range []struct{ action, changed string }{
-		{"p:=&tail[0].Flag; items[0]=other; *p=true", "item"},
-		{"items[0]=other; p:=&tail[0].Flag; *p=true", "other"},
-		{"p:=&tail[0].Flag; items[0]=other; fill(p)", "item"},
-		{"items[0]=other; fill(&tail[0].Flag)", "other"},
+	for _, c := range []struct {
+		action, changed string
+		wantUnknown     bool
+	}{
+		{"p:=&tail[0].Flag; items[0]=other; *p=true", "item", false},
+		{"items[0]=other; p:=&tail[0].Flag; *p=true", "other", true},
+		{"p:=&tail[0].Flag; items[0]=other; fill(p)", "item", false},
+		{"items[0]=other; fill(&tail[0].Flag)", "other", true},
 	} {
 		body := setup + c.action + "; if !" + c.changed + ".Flag {return}; if value()!=3 {t.Error()}"
 		g := testOf(t, "go", body, rest+"\nfunc value() int {return 3}")
+		if len(g.Paths) == 0 {
+			t.Fatalf("%s: empty paths", body)
+		}
 		if len(g.Checks) != 1 || g.IsIdle(g.Checks[0]) {
 			t.Errorf("%s: a live check was lost after element replacement", body)
 		}
+		if c.wantUnknown {
+			hasLocated := false
+			for _, u := range g.Unknowns {
+				if u.Extent == graph.VariableExtent && u.Site.Line > 0 {
+					hasLocated = true
+					break
+				}
+			}
+			if !hasLocated {
+				t.Errorf("%s: expected located VariableExtent unknown, got %+v", body, g.Unknowns)
+			}
+		}
+	}
+	// Control: definite early return still marks subsequent check idle.
+	idleCtrl := testOf(t, "go", setup+"if !item.Flag {return}; if value()!=3 {t.Error()}", rest+"\nfunc value() int {return 3}")
+	if len(idleCtrl.Checks) != 1 || !idleCtrl.IsIdle(idleCtrl.Checks[0]) {
+		t.Errorf("expected definite early return to mark check idle")
 	}
 }

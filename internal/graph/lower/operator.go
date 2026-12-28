@@ -16,6 +16,24 @@ type operators struct{ *walker }
 func (w operators) operator(n syntax.Node, target *writeLocation) *graph.Value {
 	ops, operands := n.Ops(), n.All(syntax.PartOperands)
 	if len(operands) == 1 && ops[0] == syntax.OpAddress {
+		if !slices.Contains(w.rules.OperatorUser, string(syntax.OpDereference)) && !slices.Contains(w.rules.OperatorUser, string(syntax.OpAddress)) {
+			if inner := operands[0]; inner.Kind() == syntax.OperatorNode && len(inner.Ops()) == 1 && inner.Ops()[0] == syntax.OpDereference {
+				if ptr := inner.One(syntax.PartOperands); ptr.Valid() {
+					pv := w.value(ptr)
+					if pv == nil {
+						return nil
+					}
+					if w.about[pv].address != nil {
+						return pv
+					}
+					v := w.unary(inner, syntax.OpDereference, pv)
+					if v == nil {
+						return nil
+					}
+					return w.address(n, inner, v, nil)
+				}
+			}
+		}
 		var indexed *graph.Value
 		v := evaluation{walker: w.walker, indexed: &indexed}.valueAt(operands[0])
 		if v == nil {
