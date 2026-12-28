@@ -424,7 +424,7 @@ func (w *scope) exposedBindings(up *frame, changes []changing, visit func(*graph
 			continue
 		}
 		// Look only in existing live storage before the call can change it.
-		b := *c.name
+		b := c.name.Binding()
 		if s := w.slots[slot{frame: w.ownerFrom(up, b), name: b}]; s != nil {
 			visit(w.now.env.kept(s))
 		}

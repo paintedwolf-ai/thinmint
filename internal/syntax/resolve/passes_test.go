@@ -25,7 +25,7 @@ func TestTouchesBesideManyUses(t *testing.T) {
 			tree, _ := p.Tree(file)
 			fn := tree.Root().All(syntax.PartItems)[slices.IndexFunc(tree.Root().All(syntax.PartItems), func(n syntax.Node) bool { return n.Name() == name })]
 			got := p.Touches(fn)
-			if name != "own" && (len(got.Writes) != 1 || got.Writes[0].Name != "table") || name == "own" && len(got.Writes) != 0 {
+			if name != "own" && (len(got.Writes) != 1 || got.Writes[0].Binding().Name != "table") || name == "own" && len(got.Writes) != 0 {
 				t.Errorf("%s writes %v", name, got.Writes)
 			}
 			return testing.AllocsPerRun(5, func() { p.Touches(fn) })
@@ -130,7 +130,7 @@ func TestPassesIsolatesAssumptionsByBinding(t *testing.T) {
 		for step, which := range order {
 			if which == "a" {
 				got := p.Touches(fnA)
-				if len(got.Writes) != 1 || got.Writes[0].Name != "table" {
+				if len(got.Writes) != 1 || got.Writes[0].Binding().Name != "table" {
 					t.Errorf("order %v step %d (a): writes=%v", order, step, got.Writes)
 				}
 				if len(got.Assumed) != 0 {
@@ -138,8 +138,8 @@ func TestPassesIsolatesAssumptionsByBinding(t *testing.T) {
 				}
 			} else {
 				got := p.Touches(fnKit)
-				if !slices.ContainsFunc(got.Writes, func(b Binding) bool { return b.Name == "table" }) ||
-					!slices.ContainsFunc(got.Writes, func(b Binding) bool { return b.Name == "alias" }) {
+				if !slices.ContainsFunc(got.Writes, func(w Write) bool { return w.Binding().Name == "table" }) ||
+					!slices.ContainsFunc(got.Writes, func(w Write) bool { return w.Binding().Name == "alias" }) {
 					t.Errorf("order %v step %d (kit): expected table and alias in writes=%v", order, step, got.Writes)
 				}
 				if !hasReason(got.Assumed, DirectorySearched) {
@@ -179,7 +179,7 @@ func TestTouchesDeduplicatesAndCaches(t *testing.T) {
 	if got := names(cold.Reads); !slices.Equal(got, []string{"x", "y"}) {
 		t.Errorf("reads = %v, want [x y]", got)
 	}
-	if got := names(cold.Writes); !slices.Equal(got, []string{"x", "y"}) {
+	if got := names(writtenBindings(cold)); !slices.Equal(got, []string{"x", "y"}) {
 		t.Errorf("writes = %v, want [x y]", got)
 	}
 	if got := names(cold.Captures); !slices.Equal(got, []string{"x", "y"}) {
@@ -298,7 +298,8 @@ func TestPassesAssumesOnlyPossibleTransfers(t *testing.T) {
 					continue
 				}
 				var writes []string
-				for _, b := range got.Writes {
+				for _, write := range got.Writes {
+					b := write.Binding()
 					writes = append(writes, b.Name)
 				}
 				slices.Sort(writes)
@@ -348,7 +349,7 @@ func delayed(item *lib.Order) func() {
 		t.Errorf("untracked parameter write reached %v, complete=%t", local.Writes, local.Complete)
 	}
 	global := p.Touches(fnNamed(t, p, "a.go", "shared"))
-	if !slices.Contains(global.Writes, Binding{Module: "example.com/tool.Stock.Price", Name: "Amount"}) {
+	if !global.WritesTo(Binding{Module: "example.com/tool.Stock.Price", Name: "Amount"}) {
 		t.Errorf("lost module mutation: %v", global.Writes)
 	}
 	n := at(t, p, "a.go", "//3", "price.Amount")
@@ -356,7 +357,7 @@ func delayed(item *lib.Order) func() {
 		n = n.Parent()
 	}
 	later := p.Touches(n)
-	if later.Complete || len(later.Writes) != 1 || later.Writes[0].Name != "item" || !later.Writes[0].Scope.Valid() {
+	if later.Complete || len(later.Writes) != 1 || later.Writes[0].Binding().Name != "item" || !later.Writes[0].Binding().Scope.Valid() {
 		t.Errorf("captured receiver write reached %v, complete=%t", later.Writes, later.Complete)
 	}
 }
@@ -418,7 +419,8 @@ func edit(left, right *lib.Order, rate *lib.Price) func() {
 			}
 			got := p.Touches(n)
 			var names []string
-			for _, b := range got.Writes {
+			for _, write := range got.Writes {
+				b := write.Binding()
 				if !b.Scope.Valid() {
 					t.Errorf("invented global %v", b)
 				}
@@ -526,7 +528,8 @@ func TestPassGroupOwnership(t *testing.T) {
 			t.Helper()
 			got := p.Touches(n)
 			var names []string
-			for _, b := range got.Writes {
+			for _, write := range got.Writes {
+				b := write.Binding()
 				names = append(names, b.Name)
 			}
 			slices.Sort(names)

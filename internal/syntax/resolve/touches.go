@@ -6,6 +6,25 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
+// Write identifies a written binding within one linked program.
+type Write struct{ binding *Binding }
+
+func (w Write) Binding() Binding { return *w.binding }
+
+// WriteBinding shares the same identity across touches and caller summaries.
+func (p *linkedState) WriteBinding(b Binding) Write {
+	if w, ok := p.writeBindings.Load(b); ok {
+		return w.(Write)
+	}
+	value := b
+	w, _ := p.writeBindings.LoadOrStore(b, Write{&value})
+	return w.(Write)
+}
+
+func (t Touch) WritesTo(b Binding) bool {
+	return slices.ContainsFunc(t.Writes, func(w Write) bool { return w.Binding() == b })
+}
+
 // Touches lists the bindings read, written and captured inside a node. A write
 // to an item or a member of a variable counts as a write to the variable too.
 // So does a write through another name for the same value, and one to a value
@@ -162,7 +181,7 @@ func (t *touching) add(b Binding, read, write, later bool) {
 	}
 	if write && flags&touchWrite == 0 {
 		flags |= touchWrite
-		t.out.Writes = append(t.out.Writes, b)
+		t.out.Writes = append(t.out.Writes, t.WriteBinding(b))
 	}
 	if later && flags&touchCapture == 0 {
 		flags |= touchCapture
@@ -504,7 +523,8 @@ func (p *Program) TestWrites(bodies []syntax.Node) (map[Binding]bool, bool) {
 		if !t.Complete || len(t.Assumed) > 0 {
 			return nil, false
 		}
-		for _, b := range t.Writes {
+		for _, w := range t.Writes {
+			b := w.Binding()
 			out[b] = true
 		}
 		for _, b := range t.Reads {

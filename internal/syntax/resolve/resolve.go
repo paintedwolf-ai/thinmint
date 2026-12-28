@@ -15,9 +15,10 @@ type Names interface {
 
 // Touch is what a part of the source does to bindings outside it.
 type Touch struct {
-	Reads, Writes, Captures []Binding
-	Complete                bool // false if source that is not modeled may touch others
-	Assumed                 []Assumption
+	Reads, Captures []Binding
+	Writes          []Write // distinct in encounter order
+	Complete        bool    // false if source that is not modeled may touch others
+	Assumed         []Assumption
 }
 
 // Constant is a literal, or a list or record of constants.

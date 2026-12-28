@@ -35,7 +35,7 @@ func TestPanicLosesOneTest(t *testing.T) {
 	for _, surface := range []string{"py", "js"} {
 		for name, fails := range map[string]bool{"a": false, "bad": true} {
 			tree := st.File(t, st.Surface(t, surface), "suite", st.Func("test", on("check", name)), st.Func("other", on("check", "a")))
-			l := with(broken{written{tree.Root()}})
+			l := with(broken{newWritten(tree.Root())})
 			var found []*lifecycle.Test
 			for _, fn := range tree.Root().All(syntax.PartItems) {
 				found = append(found, &lifecycle.Test{Name: fn.Name(), Declaration: fn, Body: fn.One(syntax.PartBody), Runs: lifecycle.Verdict{Runs: true}})

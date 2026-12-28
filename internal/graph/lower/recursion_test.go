@@ -41,7 +41,7 @@ func TestRecursiveSummaryReuse(t *testing.T) {
 					st.Func("first", on("visit")), st.Func("second", on("visit")),
 					st.Func("visit", c.body...), st.Func("via", on("visit")))
 				items := tree.Root().All(syntax.PartItems)
-				r := &recordedCalls{written: written{tree.Root()}}
+				r := &recordedCalls{written: newWritten(tree.Root())}
 				l := with(r)
 				read := func(fn syntax.Node, depth int) []resolve.Assumption {
 					b := &summarizer{Lowerer: l, rules: &surface.Rules, depth: depth, partial: map[syntax.Node]*summary{}}

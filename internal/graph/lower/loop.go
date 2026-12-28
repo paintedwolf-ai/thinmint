@@ -259,10 +259,11 @@ func (l *looping) counter(test syntax.Node) *slot {
 	writes := l.writes(does)
 	for _, c := range does.changes {
 		if c.of == aVariable {
-			writes = append(writes, *c.name)
+			writes = append(writes, c.name)
 		}
 	}
-	for _, b := range writes {
+	for _, write := range writes {
+		b := write.Binding()
 		if !slices.Contains(asks, b) {
 			continue
 		}
@@ -362,18 +363,14 @@ func (l *looping) iteration(base *env, body func()) flow {
 
 // writes lists the variables that one round can leave changed for the next, also
 // those that the loop itself declares, as i in for i := 0; i < 3; i++.
-func (l *looping) writes(does *summary) []resolve.Binding {
+func (l *looping) writes(does *summary) []resolve.Write {
 	out := slices.Clone(l.Touches(l.n).Writes)
 	for _, part := range []syntax.Part{syntax.PartTest, syntax.PartBody, syntax.PartStep} {
 		for _, n := range l.n.All(part) {
 			out = append(out, l.Touches(n).Writes...)
 		}
 	}
-	out = slices.Grow(out, len(does.writes))
-	for _, b := range does.writes {
-		out = append(out, *b)
-	}
-	return out
+	return append(out, does.writes...)
 }
 
 // carried makes what the loop writes unknown at the start of its body, and what
@@ -381,8 +378,8 @@ func (l *looping) writes(does *summary) []resolve.Binding {
 func (l *looping) carried() {
 	does := l.codeOf(l.n)
 	seen := map[*slot]bool{}
-	for _, b := range l.writes(does) {
-		s := l.liveSlotOf(b)
+	for _, write := range l.writes(does) {
+		s := l.liveSlotOf(write.Binding())
 		if s == nil || l.now.env.fieldOnly(s) {
 			continue
 		}
@@ -404,7 +401,7 @@ func (l *looping) carried() {
 		case itself:
 			return []*graph.Value{l.frame.self}
 		case aVariable:
-			v := l.now.env.get(l.slotOf(*c.name))
+			v := l.now.env.get(l.slotOf(c.name.Binding()))
 			if v != nil && l.about[v].runs != nil {
 				w.runsLater(l.about[v].runs, by)
 			}

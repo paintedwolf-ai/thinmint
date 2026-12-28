@@ -160,7 +160,8 @@ func (u unknown) value(w *walker) *graph.Value {
 	v := w.derived(n, "opaque", slices.Clone(u.reach)...)
 	v.Unknown = true
 	w.unknown(u)
-	for _, b := range touch.Writes {
+	for _, write := range touch.Writes {
+		b := write.Binding()
 		if s := w.liveSlotOf(b); s != nil {
 			spread{&w.state}.lose(s, v)
 		}

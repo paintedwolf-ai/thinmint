@@ -1,8 +1,12 @@
 package resolve
 
 import (
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
 // A name written many times has the value of the last write that surely ran,
@@ -74,5 +78,73 @@ Base.send = lambda: None #write
 	id := p.Identity(call)
 	if id.Outcome != External || id.FullName() != "remote.Base.send" || len(id.Writes) != 1 || id.Writes[0] != site {
 		t.Fatalf("inherited method %s, writes %v", located(id), id.Writes)
+	}
+}
+
+func writtenBindings(t Touch) []Binding {
+	out := make([]Binding, len(t.Writes))
+	for i, w := range t.Writes {
+		out[i] = w.Binding()
+	}
+	return out
+}
+
+func TestSharedWritesAcrossReaders(t *testing.T) {
+	p := project(t, nil, map[string]string{"a.go": `package a
+var x, y int
+func first() { x = 1; y = 2; x = 3 }
+func second() { y = 1; x = 2 }
+`})
+	tree, _ := p.Tree("a.go")
+	var functions []syntax.Node
+	for _, n := range tree.Root().All(syntax.PartItems) {
+		if n.Kind() == syntax.Function {
+			functions = append(functions, n)
+		}
+	}
+	if len(functions) != 2 {
+		t.Fatal("expected both writers")
+	}
+	var group sync.WaitGroup
+	var answers [8]Touch
+	for i := range answers {
+		group.Go(func() { answers[i] = p.ForDiscovery(tree).Touches(functions[i%2]) })
+	}
+	group.Wait()
+	for i, a := range answers {
+		if !a.Complete || len(a.Writes) != 2 {
+			t.Fatalf("writer %d returned %+v", i, a)
+		}
+		for j, w := range a.Writes {
+			b := w.Binding()
+			if b.Name != []string{"x", "y"}[(i+j)%2] || w != p.WriteBinding(b) || !a.WritesTo(b) {
+				t.Fatalf("writer %d entry %d lost order or identity for %v", i, j, b)
+			}
+		}
+	}
+	other := New([]*syntax.Tree{tree}, nil, nil, nil)
+	if w := answers[0].Writes[0]; w == other.WriteBinding(w.Binding()) {
+		t.Fatal("independent programs shared storage")
+	}
+}
+
+func TestDistinctWriteBindings(t *testing.T) {
+	p := New(nil, nil, nil, nil)
+	var touch Touch
+	for i := range 256 {
+		b := Binding{Module: strconv.Itoa(i), Name: "value"}
+		if touch.WritesTo(b) {
+			t.Fatalf("matched another module at %d", i)
+		}
+		touch.Writes = append(touch.Writes, p.WriteBinding(b))
+	}
+	if allocs := testing.AllocsPerRun(10, func() {
+		for _, w := range touch.Writes {
+			if w != p.WriteBinding(w.Binding()) {
+				t.Fatal("write storage changed")
+			}
+		}
+	}); allocs != 0 {
+		t.Fatalf("reusing writes made %.0f allocations", allocs)
 	}
 }

@@ -456,7 +456,7 @@ func (c call) leaves(by *graph.Value, fn syntax.Node, s *summary, lost bool) {
 	w := spread{&c.state}
 	for _, of := range s.changes {
 		if of.of == aVariable && of.inside {
-			w.mutation().loseInside(c.now.env.reachable(c.slotOf(*of.name)), by)
+			w.mutation().loseInside(c.now.env.reachable(c.slotOf(of.name.Binding())), by)
 		}
 	}
 	c.loseWritten(s, by)
@@ -492,7 +492,7 @@ func (c call) changedBy(of changing, fn syntax.Node, read func(*slot) *graph.Val
 	case itself:
 		return []*graph.Value{c.receiver}, !of.maybe
 	case aVariable:
-		return []*graph.Value{read(c.slotOf(*of.name))}, false
+		return []*graph.Value{read(c.slotOf(of.name.Binding()))}, false
 	}
 	indices, known := argumentCandidates(fn, of.param, passedArgs(c.arguments), c.receiver != nil && c.takesSelf(c.rules, fn))
 	if known {
@@ -507,10 +507,17 @@ func (c call) changedBy(of changing, fn syntax.Node, read func(*slot) *graph.Val
 	return out, false
 }
 
+func (s *summary) writesOutsideClass() bool {
+	return slices.ContainsFunc(s.writes, func(w resolve.Write) bool {
+		scope := w.Binding().Scope
+		return !scope.Valid() || scope.Kind() != syntax.Class
+	})
+}
+
 // effects lists what a function writes that outlives the call.
 func (c call) effects(fn syntax.Node, s *summary) []*graph.Effect {
 	var out []*graph.Effect
-	if slices.ContainsFunc(s.writes, func(b *resolve.Binding) bool { return !b.Scope.Valid() || b.Scope.Kind() != syntax.Class }) {
+	if s.writesOutsideClass() {
 		out = append(out, &graph.Effect{Span: spanOf(fn)})
 	}
 	for _, of := range s.changes {
@@ -790,7 +797,8 @@ func (w *scope) changedBeside(base *env, n syntax.Node) (out []*slot) {
 			out = append(out, s)
 		}
 	}
-	for _, b := range w.names.Touches(n).Writes {
+	for _, write := range w.names.Touches(n).Writes {
+		b := write.Binding()
 		if s := w.slotOf(b); !slices.Contains(out, s) {
 			out = append(out, s)
 		}

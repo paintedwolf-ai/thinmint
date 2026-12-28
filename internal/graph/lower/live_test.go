@@ -18,7 +18,7 @@ func TestFileBlockOwnership(t *testing.T) {
 	for _, fn := range tree.Root().All(syntax.PartItems) {
 		found = append(found, &lifecycle.Test{Name: fn.Name(), Declaration: fn, Body: fn.One(syntax.PartBody), Runs: lifecycle.Verdict{Runs: true}})
 	}
-	l := with(broken{written{tree.Root()}})
+	l := with(broken{newWritten(tree.Root())})
 	path := tree.Path()
 	var size uint64
 	_, err := l.blocks(found[:1], path, graph.FileLimit, func(rows []DeclarationRows, r *Retention) error {
@@ -86,7 +86,7 @@ func TestRecoveriesSpendOnlyRecordedWork(t *testing.T) {
 	for _, test := range tests[:count] {
 		test.After = []lifecycle.Hook{hook}
 	}
-	l := with(broken{written{tree.Root()}})
+	l := with(broken{newWritten(tree.Root())})
 	var seen int
 	_, err := l.blocks(tests, tree.Path(), graph.FileLimit, func(block []DeclarationRows, _ *Retention) error {
 		row := block[0].Tests[0]

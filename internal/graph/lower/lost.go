@@ -83,7 +83,7 @@ func (w *state) loseWritten(s *summary, by *graph.Value) {
 	if of == nil {
 		of = &writings{}
 		for _, binding := range s.writes {
-			b := *binding
+			b := binding.Binding()
 			if w.liveOwner(b) == w.globals {
 				if p := w.frameSlot(w.globals, b); !slices.Contains(of.places, p) {
 					w.includeWrite(of, p)
@@ -93,7 +93,7 @@ func (w *state) loseWritten(s *summary, by *graph.Value) {
 		w.wrote[s] = of
 	}
 	for _, binding := range s.writes {
-		b := *binding
+		b := binding.Binding()
 		if owner := w.liveOwner(b); owner != nil && owner != w.globals {
 			spread{w}.lose(w.slot(slot{frame: owner, name: b}), by)
 		}

@@ -31,7 +31,7 @@ type summary struct {
 	sole      graph.CheckCoverage // a direct check spanning the body
 	several   bool                // multiple yield sites in this function
 	terminal  bool                // every yield ends its path
-	writes    []*resolve.Binding  // variables outside it
+	writes    []resolve.Write     // variables outside it
 	changes   []changing          // what is in other values
 	open      bool                // it makes a call that is not resolved
 	hides     bool                // it may change more than what is listed
@@ -43,8 +43,8 @@ type summary struct {
 
 // changing is a value that code changes something in.
 type changing struct {
-	name   *resolve.Binding // canonical within the summary table, only for aVariable
-	at     syntax.Node      // the first place that does it
+	name   resolve.Write // canonical within the program, only for aVariable
+	at     syntax.Node   // the first place that does it
 	of     holderOf
 	param  int  // of an argument: which parameter takes it, from 1, or 0 for any
 	inside bool // only what the value holds has changed, not which values it holds
@@ -90,7 +90,7 @@ type summarizer struct {
 	fn         syntax.Node // the function, or other code that is read like one
 	sources    map[resolve.Binding][]origin
 	visited    map[visitedVar]bool
-	seenWrites map[*resolve.Binding]bool
+	seenWrites map[resolve.Write]bool
 	within     *summarizer // the function whose call led here
 	depth      int
 	cyclic     bool
@@ -163,11 +163,7 @@ func (b *summarizer) read() {
 	}
 	b.out.evidence = failuresOf(thrown)
 	// What is written in a member or an item is noted with the value that has it.
-	for _, w := range b.Touches(b.fn).Writes {
-		if b.external(w.Scope) {
-			b.addWrite(b.summaries.binding(w))
-		}
-	}
+	b.inheritWrites(b.Touches(b.fn).Writes)
 }
 
 // handoffs counts yield sites and checks whether each ends its path.
@@ -207,14 +203,14 @@ func handoffs(n syntax.Node, tail bool) (count int, terminal bool) {
 	return count, terminal
 }
 
-// Child summaries already hold distinct bindings in encounter order. Share
+// Touches and child summaries hold distinct bindings in encounter order. Share
 // an unfiltered first batch until an append needs separate storage.
-func (b *summarizer) inheritWrites(writes []*resolve.Binding) {
+func (b *summarizer) inheritWrites(writes []resolve.Write) {
 	if len(writes) == 0 {
 		return
 	}
 	if len(b.out.writes) == 0 {
-		if !slices.ContainsFunc(writes, func(w *resolve.Binding) bool { return !b.external(w.Scope) }) {
+		if !slices.ContainsFunc(writes, func(w resolve.Write) bool { return !b.external(w.Binding().Scope) }) {
 			b.out.writes = slices.Clip(writes)
 			return
 		}
@@ -222,7 +218,7 @@ func (b *summarizer) inheritWrites(writes []*resolve.Binding) {
 		return
 	}
 	for _, w := range writes {
-		if b.external(w.Scope) {
+		if b.external(w.Binding().Scope) {
 			b.addWrite(w)
 		}
 	}
@@ -235,9 +231,9 @@ func (b *summarizer) external(scope syntax.Node) bool {
 // addWrite records a binding written by b.fn without duplicates. Call-time
 // lowering resolves each binding against active frames so inactive locals of
 // unrelated functions are skipped while live caller aliases are preserved.
-func (b *summarizer) addWrite(w *resolve.Binding) {
+func (b *summarizer) addWrite(w resolve.Write) {
 	if b.seenWrites == nil {
-		b.seenWrites = make(map[*resolve.Binding]bool, len(b.out.writes)+1)
+		b.seenWrites = make(map[resolve.Write]bool, len(b.out.writes)+1)
 		for _, prior := range b.out.writes {
 			b.seenWrites[prior] = true
 		}
