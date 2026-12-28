@@ -888,7 +888,7 @@ func (w *walker) selectedMembers(n syntax.Node, object *graph.Value, keys []*gra
 			return object
 		}
 		at, _ := stage{&w.state}.placeOf(object, name)
-		value := w.now.env.get(at)
+		value := (stage{&w.state}).readSlot(at, n)
 		if value == nil {
 			return object
 		}
