@@ -239,3 +239,25 @@ func TestPythonMultilineParametrizeIdentityAndPairing(t *testing.T) {
 		t.Fatalf("edited comparison did not report added test_added_weak[0]: %+v", g)
 	}
 }
+
+func TestIdenticalCoverageStopsAtReadableOwner(t *testing.T) {
+	s := &snapshot{named: newSelection([]string{"suite", "suite/one.py", "suite/two.py"}, nil, nil), parsing: map[string]parseCoverage{}}
+	s.named.coverage["suite"].read = []string{"suite/one.py", "suite/two.py", "suite/three.py"}
+	s.named.coverage["suite/one.py"].read = []string{"suite/one.py"}
+	s.named.coverage["suite/two.py"].read = []string{"suite/two.py"}
+	var calls []string
+	s.lower = func(path string) ([]*graph.Test, error) {
+		calls = append(calls, path)
+		test := &graph.Test{}
+		if path == "suite/one.py" {
+			test.Lose()
+		}
+		return []*graph.Test{test}, nil
+	}
+	if err := s.coverIdentical(); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(calls, []string{"suite/one.py", "suite/two.py"}) || s.parsing["suite/one.py"] != existingLoss || s.parsing["suite/two.py"] != readable {
+		t.Fatalf("calls=%v, coverage=%v", calls, s.parsing)
+	}
+}
