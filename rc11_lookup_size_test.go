@@ -34,6 +34,7 @@ func scanRC11Fixture(t *testing.T, policyPath string, files map[string]string) *
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
+	testgit.IsolateProcess(t)
 
 	plan, err := compile(policyPath, false)
 	if err != nil {

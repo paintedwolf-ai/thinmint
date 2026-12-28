@@ -108,6 +108,7 @@ func scanRealFixture(t *testing.T, files map[string]string, ruleSources []query.
 		t.Fatal(err)
 	}
 	defer func() { _ = os.Chdir(origDir) }()
+	testgit.IsolateProcess(t)
 
 	rep, err := engine.Scan(plan, engine.Options{
 		Frameworks:  fw,
@@ -1177,4 +1178,35 @@ func TestCompareRunCountersGateAndLimitTruncation(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestScanRealFixtureIsolatedFromInheritedGitEnv(t *testing.T) {
+	files := map[string]string{
+		"test_target.py": "def test_always_true():\n    assert True\n",
+	}
+	controlRep, _ := scanRealFixture(t, files, nil)
+	if len(controlRep.Groups) == 0 {
+		t.Fatalf("clean control expected findings for test_target.py, got 0 groups")
+	}
+
+	// Build a distinct foreign scratch repo with no weak tests.
+	foreign := t.TempDir()
+	testgit.Run(t, foreign, "init", "-q")
+	if err := os.WriteFile(filepath.Join(foreign, "foreign.txt"), []byte("clean\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	testgit.Run(t, foreign, "add", ".")
+	testgit.Run(t, foreign, "commit", "-qm", "foreign")
+
+	t.Setenv("GIT_DIR", filepath.Join(foreign, ".git"))
+	t.Setenv("GIT_WORK_TREE", foreign)
+	t.Setenv("GIT_INDEX_FILE", filepath.Join(foreign, ".git", "index"))
+
+	isolatedRep, _ := scanRealFixture(t, files, nil)
+	if len(isolatedRep.Groups) != len(controlRep.Groups) {
+		t.Fatalf("isolated scanRealFixture groups = %d, want clean control %d", len(isolatedRep.Groups), len(controlRep.Groups))
+	}
+	if isolatedRep.Groups[0].Path != "test_target.py" {
+		t.Fatalf("isolated scanRealFixture path = %q, want test_target.py", isolatedRep.Groups[0].Path)
+	}
 }
