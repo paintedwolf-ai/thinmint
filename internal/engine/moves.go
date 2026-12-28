@@ -246,18 +246,29 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 		family string
 	}
 	type enrollment struct {
-		prior    *lifecycle.Test
-		residual *graph.Test // representative of the unpaired binding domain
-		reason   string
+		prior        *lifecycle.Test
+		arityChanged bool
+		reason       string
 	}
 	settled := map[registration]enrollment{}
+	// A helper extraction changes the site, but leaves the family in play.
+	// Nil means that the prior inputs cannot be distinguished.
+	residual := map[string]*graph.Test{}
 	for _, f := range []registrationFile{p.sites.before, p.sites.after} {
 		for _, reg := range f.source.code[f.owner].Registrations {
 			family := familyKey(reg.FullName(), reg.Container())
 			at := registration{f.siteKey(reg.Declaration.Tree().Path(), reg.Declaration.Span()), family}
 			if !at.fixed && reg.Parent == nil {
 				if reg.RowsUnknown {
-					settled[at] = enrollment{reason: "ambiguous"}
+					residual[family] = nil
+				} else if len(reg.Scopes) > 0 && len(reg.Rows) > 0 {
+					entry := settled[at]
+					if f.before && entry.prior == nil {
+						entry.prior = reg
+					} else if entry.prior != nil && !slices.Equal(entry.prior.RowArities(), reg.RowArities()) {
+						entry.arityChanged = true
+					}
+					settled[at] = entry
 				}
 				continue
 			}
@@ -299,14 +310,19 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 		} else if !k.open && !t.Unread() {
 			continue
 		}
-		at := registration{k.siteKey, scopedKey(t, caseName(t))}
-		entry := settled[at]
-		if k.open || t.Unread() || entry.residual != nil && (entry.residual.DeclarationHash != t.DeclarationHash || !sameBindings(entry.residual, t)) {
-			entry.reason = "ambiguous"
-		} else {
-			entry.residual = t
+		family := scopedKey(t, caseName(t))
+		if k.fixed {
+			if k.open || t.Unread() {
+				settled[registration{k.siteKey, family}] = enrollment{reason: "ambiguous"}
+			}
+			continue
 		}
-		settled[at] = entry
+		prev, known := residual[family]
+		if k.open || t.Unread() || known && (prev == nil || prev.DeclarationHash != t.DeclarationHash || !sameBindings(prev, t)) {
+			residual[family] = nil
+		} else {
+			residual[family] = t
+		}
 	}
 	for _, t := range tests {
 		k := p.sites.after.candidate(t, false)
@@ -334,8 +350,8 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 		p.unmatched[t] = entry.reason
 		// Switching between a single test and rows changes the registration
 		// even when an enclosing suite supplies the rows and the child is unchanged.
-		prev := entry.residual
-		open := prev != nil && (prev.RowKind != t.RowKind || prev.DeclarationHash != t.DeclarationHash && !sameBindings(prev, t))
+		prev, known := residual[family]
+		open := known && (prev == nil || prev.RowKind != t.RowKind || (prev.DeclarationHash != t.DeclarationHash || entry.arityChanged) && !sameBindings(prev, t))
 		_, possible := seen[p.sites.after.candidate(t, true)]
 		if k.open || possible || declared.other(k.name, k.path) || k.fixed && p.unmatched[t] == "" || open || sources.families.other(familyOrigin{domain, family}, from) {
 			p.unmatched[t] = "ambiguous"

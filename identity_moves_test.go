@@ -304,3 +304,38 @@ func TestOpenRegistrationAfterFileSelection(t *testing.T) {
 		}
 	}
 }
+
+func TestExtractedRowOrigin(t *testing.T) {
+	const main = "shop_test.go"
+	const header = "package shop\nimport \"testing\"\n"
+	const imports = "import \"github.com/stretchr/testify/assert\"\n"
+	const fn = "func TestShop(t *testing.T) {"
+	const call = "t.Run(\"rate\",func(t *testing.T) { assert.True(t,true) })"
+	for _, tc := range []struct{ name, prior string }{
+		{"plain", call},
+		{"unread", "for _,n := range load() { _=n; " + call + " }"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newIdentityRepo(t, map[string]string{
+				"go.mod": "module shop\n",
+				main:     header + imports + "func load() []int { return nil }\n" + fn + tc.prior + "}",
+			})
+			repo.replace(map[string]string{
+				"go.mod":         "module shop\n",
+				main:             header + fn + "check(t)}",
+				"helper_test.go": header + imports + "func check(t *testing.T) {for _,n := range []int{1} { _=n; " + call + "; " + strings.Replace(call, "rate", "peer", 1) + " }}",
+			})
+			for _, direct := range []bool{false, true} {
+				r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+				if !slices.Equal(gatedRules(r), []string{"GCONST"}) {
+					t.Fatalf("direct=%t: expected one new peer, got %v", direct, r.Groups)
+				}
+				for _, g := range r.Groups {
+					if strings.HasPrefix(g.Test, "TestShop/rate") != g.AmbiguousBase {
+						t.Errorf("direct=%t: wrong origin for %s", direct, g.Test)
+					}
+				}
+			}
+		})
+	}
+}
