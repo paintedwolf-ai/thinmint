@@ -731,6 +731,7 @@ func TestRowBindingTransitions(t *testing.T) {
 	const row = "test.each([[1]])('value', n => { expect(true).toBe(true) });"
 	const wide = "test.each([[1, 2]])('value', (n, m) => { expect(true).toBe(true) });"
 	const suite = "describe('rates', () => { " + single + " });"
+	const wideTable = "describe.each([[1,2]])('rates', (n,m) => { " + single + " });"
 	const table = "describe.each([1])('rates', n => { " + single + " });"
 	files := func(body string) map[string]string {
 		return map[string]string{path: "import { test, expect, describe } from 'vitest';\n" + body}
@@ -742,6 +743,9 @@ func TestRowBindingTransitions(t *testing.T) {
 		{"fewer arguments", wide, row, "ambiguous"},
 		{"suite table", suite, table, "ambiguous"},
 		{"plain suite", table, suite, "ambiguous"},
+		{"suite more arguments", table, wideTable, "ambiguous"},
+		{"suite fewer arguments", wideTable, table, "ambiguous"},
+		{"suite new inputs", strings.Replace(wideTable, "[1,2]", "[1]", 1), wideTable, "added"},
 		{"suite value", table, strings.Replace(table, "[1]", "[2]", 1), "added"},
 		{"paired neighbor", single, single + row, "added"},
 	} {
@@ -751,6 +755,19 @@ func TestRowBindingTransitions(t *testing.T) {
 			repo.checkOrigin(path, tc.change)
 		})
 	}
+	t.Run("suite external width beside unrelated edit", func(t *testing.T) {
+		const local = "import {cases} from './table'; describe.each(cases)('rates', (n,m) => { " + single + " });"
+		before := files(local)
+		before["table.js"] = "export const cases = [[1]]"
+		after := files(local + "const other = 1;")
+		after["table.js"] = "export const cases = [[1,2]]"
+		repo := newIdentityRepo(t, before)
+		repo.replace(after)
+		r := repo.scan(engine.Options{Base: "HEAD"})
+		if len(r.Groups) != 1 || r.Groups[0].AmbiguousBase || !slices.Equal(gatedRules(r), []string{"GCONST"}) {
+			t.Errorf("unrelated edit hid a new input: %v", r.Groups)
+		}
+	})
 	t.Run("external width", func(t *testing.T) {
 		table := func(rows string) map[string]string {
 			project := files("import {cases} from './table'; test.each(cases)('value', (n,m) => {expect(true).toBe(true)})")
