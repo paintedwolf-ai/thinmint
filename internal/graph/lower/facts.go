@@ -113,6 +113,16 @@ func (w *walker) typed(v *graph.Value, t syntax.Node) {
 	}
 	w.about[v] = known
 	w.typeTells(v, t)
+	if len(kinds) == 0 && t.Valid() && t.Kind() == syntax.Type {
+		shape, _ := resolve.UnderlyingType(t, w.Identity)
+		if shape.Valid() && shape.Attr(syntax.AttrForm) == "array" {
+			n, written := resolve.ArrayBound(shape, w.Constant)
+			if !written {
+				n = -1
+			}
+			v.Cardinality = &graph.CardinalityInputs{Sequence: graph.SequenceType{Fixed: true, Length: n}}
+		}
+	}
 }
 
 // typeTells notes the type outside the project that a function declares for v.

@@ -47,7 +47,7 @@ func (w *knowledge) referenceCollection(v *graph.Value) verdict {
 }
 
 // The same type determines a collection's slots, extent and copy semantics.
-func (w *state) layout(n syntax.Node, a *about) {
+func (w *state) layout(n syntax.Node, a *about) (shape syntax.Node) {
 	form := n.Attr(syntax.AttrForm)
 	a.storage = collectionStorage
 	if form == "list" && !n.One(syntax.PartType).Valid() {
@@ -62,6 +62,7 @@ func (w *state) layout(n syntax.Node, a *about) {
 		return
 	}
 	t, pointer := resolve.CollectionShape(n, w.Identity)
+	shape = t
 	record, array := recordStorage, arrayStorage
 	if pointer {
 		record, array = collectionStorage, sequenceStorage
@@ -95,6 +96,24 @@ func (w *state) layout(n syntax.Node, a *about) {
 		a.storage = unknownStorage
 	}
 	a.sized = &extents{0, -1}
+	return
+}
+
+// Only an explicit anonymous sequence of a resolved primitive supplies a
+// comparable type. Distinct named types can have the same underlying shape.
+func (l *Lowerer) sequenceType(n, shape syntax.Node, length int) graph.SequenceType {
+	kind := graph.SequenceType{Fixed: shape.Attr(syntax.AttrForm) == "array"}
+	if kind.Fixed {
+		kind.Length = length
+	}
+	if n.One(syntax.PartType) == shape {
+		rules := shape.Tree().Surface().Rules
+		id, ok := outside(l, shape.ElementType())
+		if ok && len(id.Assumed) == 0 && len(id.Members) == 1 && slices.Contains(rules.ImportImplicit.Modules, id.Module) && len(rules.ValueTypes[id.FullName()]) == 1 {
+			kind.Element = id.FullName()
+		}
+	}
+	return kind
 }
 
 // madeOf is the class that a literal states, if it is in the tree.

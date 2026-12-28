@@ -391,6 +391,7 @@ type ValueSemantics struct {
 	NumberMayBeBool bool // the numeric type also admits boolean results
 	NumberKind      NumberKind
 	IndexAccess     bool
+	ItemsComplete   bool // Args lists every element once in index order
 	Representative  bool // stands for an arbitrary item of a loop
 	NeedsKey        bool // an entry that a lookup by key gives, or fails for want of it
 }
