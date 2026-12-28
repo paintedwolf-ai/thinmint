@@ -64,6 +64,10 @@ func buildInvocationFlagSet(name string, flags []cli.FlagSpec, boolFlags map[str
 	return fs
 }
 
+func isUnknownFlagParseError(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "flag provided but not defined:")
+}
+
 // CheckDocInvocationOptions parses each documented `thinmint <cmd> ...` inline
 // invocation with stdlib flag.NewFlagSet (using typed boolean arity from
 // main.go) and validates visited flags against cli.CommandSpec.Options on the
@@ -75,17 +79,25 @@ func CheckDocInvocationOptions(cmds []cli.CommandSpec, doc DocCLI, boolFlags map
 	}
 	seen := map[string]bool{}
 	var errs []string
+	recordErr := func(msg string) {
+		if !seen[msg] {
+			seen[msg] = true
+			errs = append(errs, msg)
+		}
+	}
 	recordDisallowed := func(inv DocInvocation, allowed map[string]bool, fs *flag.FlagSet) {
 		fs.Visit(func(f *flag.Flag) {
 			if allowed[f.Name] {
 				return
 			}
-			msg := fmt.Sprintf("documented invocation `thinmint %s %s` uses --%s, which is not accepted for its target", inv.Command, strings.Join(inv.Args, " "), f.Name)
-			if !seen[msg] {
-				seen[msg] = true
-				errs = append(errs, msg)
-			}
+			recordErr(fmt.Sprintf("documented invocation `thinmint %s %s` uses --%s, which is not accepted for its target", inv.Command, strings.Join(inv.Args, " "), f.Name))
 		})
+	}
+	recordParseErr := func(inv DocInvocation, err error) {
+		if err == nil || errors.Is(err, flag.ErrHelp) || isUnknownFlagParseError(err) {
+			return
+		}
+		recordErr(fmt.Sprintf("documented invocation `thinmint %s %s` fails flag parsing: %v", inv.Command, strings.Join(inv.Args, " "), err))
 	}
 
 	for _, inv := range doc.Invocations {
@@ -95,10 +107,7 @@ func CheckDocInvocationOptions(cmds []cli.CommandSpec, doc DocCLI, boolFlags map
 		}
 		fs := buildInvocationFlagSet(spec.Name, spec.Flags, boolFlags)
 		if err := fs.Parse(inv.Args); err != nil {
-			if errors.Is(err, flag.ErrHelp) {
-				continue
-			}
-			// Unknown flags are reported by CheckDocCLIParity.
+			recordParseErr(inv, err)
 			continue
 		}
 		rest := fs.Args()
@@ -107,11 +116,13 @@ func CheckDocInvocationOptions(cmds []cli.CommandSpec, doc DocCLI, boolFlags map
 			allowed[fl.Name] = true
 		}
 		recordDisallowed(inv, allowed, fs)
-		if spec.Name == "rules" && len(rest) > 0 && (rest[0] == "test" || rest[0] == "reference") {
+		if spec.Name == "rules" && len(rest) > 0 && (rest[0] == "test" || rest[0] == "reference" || rest[0] == "schema" || rest[0] == "validate") {
 			sub := buildInvocationFlagSet("rules "+rest[0], spec.Flags, boolFlags)
-			if err := sub.Parse(rest[1:]); err == nil {
-				recordDisallowed(inv, allowed, sub)
+			if err := sub.Parse(rest[1:]); err != nil {
+				recordParseErr(inv, err)
+				continue
 			}
+			recordDisallowed(inv, allowed, sub)
 		}
 	}
 	slices.Sort(errs)
