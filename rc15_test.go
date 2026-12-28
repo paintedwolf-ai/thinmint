@@ -481,8 +481,10 @@ fn control_integration_test_helper() {
 		}
 	}
 	// Do not lock in absent Rust replay support: each prod_* case must either
-	// emit a valid empty-collection witness or carry per-case open/unresolved
-	// evidence via ExplainRule so an unrelated open sibling cannot mask a missing subject.
+	// emit a valid empty-collection witness, be marked unresolved, or show
+	// per-case ExplainRule evidence (open/withheld binding or a production
+	// subject reaching accepts_empty_collection) so no-witness cannot pass
+	// from lost discovery, lost production attribution, or an unrelated sibling.
 	explainOpts := engine.Options{Severity: "low", Rules: []string{"EmptyIteration"}}
 	for _, pos := range []string{
 		"prod_loop_vacuous",
@@ -507,15 +509,21 @@ fn control_integration_test_helper() {
 			t.Errorf("Rust prod %q: ExplainRule(%q): %v", pos, target, err)
 			continue
 		}
-		hasPerCaseOpen := false
+		hasPerCaseEvidence := false
 		for _, b := range exp.Bindings {
 			if b.Truth == query.Unknown || (b.Truth == query.True && !b.Emitted && b.WithheldReason != "") {
-				hasPerCaseOpen = true
+				hasPerCaseEvidence = true
 				break
 			}
+			for _, s := range b.Steps {
+				if s.Op == "accepts_empty_collection" {
+					hasPerCaseEvidence = true
+					break
+				}
+			}
 		}
-		if !hasPerCaseOpen {
-			t.Errorf("Rust prod %q produced neither EmptyIteration witness nor per-case open/withheld binding (bindings=%+v)", pos, exp.Bindings)
+		if !hasPerCaseEvidence {
+			t.Errorf("Rust prod %q produced neither EmptyIteration witness nor per-case production/replay evidence (bindings=%+v)", pos, exp.Bindings)
 		}
 	}
 }
