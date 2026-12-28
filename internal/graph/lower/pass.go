@@ -674,16 +674,23 @@ func parameterName(p syntax.Node) string {
 
 // collected is what a variadic parameter takes.
 func (c call) collected(p syntax.Node, indices []int) *graph.Value {
+	keyed := p.Attr(syntax.AttrVariadic) == "map"
 	parts := make([]*graph.Value, 0, len(indices))
 	for _, i := range indices {
 		a := c.arguments[i]
 		v := a.value
 		if a.spread {
 			v = c.derived(p, spreadKind, v)
+		} else if keyed {
+			key := c.literal(p, syntax.LiteralValue{Form: "text", Value: a.label, Complete: true})
+			v = c.pair(p, key, v)
 		}
 		parts = append(parts, v)
 	}
 	v := c.derived(p, collectionKind, parts...)
+	if keyed {
+		v.Name = "map"
+	}
 	c.about[v] = about{storage: collectionStorage}
 	return v
 }
