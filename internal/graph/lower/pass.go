@@ -63,13 +63,13 @@ func (c *call) takeReceiver(fn syntax.Node) *graph.Value {
 // only when a strict Python call is definitely invalid or ambiguous under
 // Python's call-binding rules.
 func (c call) pass(fn *closure) bool {
-	parameters := c.passSelf(fn)
+	receiver, parameters := c.passSelf(fn)
 	given := make([]passed, len(c.arguments))
 	for i, a := range c.arguments {
 		given[i] = passed{label: a.label, spread: a.spread, keyed: a.keyed}
 	}
 	if c.rules.CallStrictArguments && fn.node != c.at {
-		return c.passStrict(fn, parameters, given)
+		return c.passStrict(fn, receiver, parameters, given)
 	}
 	sel := newArgSelector(given)
 	for _, p := range parameters {
@@ -90,8 +90,13 @@ func (c call) pass(fn *closure) bool {
 	return true
 }
 
-func (c call) passStrict(fn *closure, parameters []syntax.Node, given []passed) bool {
+func (c call) passStrict(fn *closure, receiver syntax.Node, parameters []syntax.Node, given []passed) bool {
 	seen := map[string]bool{}
+	if receiver.Valid() && receiver.Attr(syntax.AttrBy) != "position" {
+		if name := parameterName(receiver); name != "" {
+			seen[name] = true
+		}
+	}
 	for _, g := range given {
 		if !g.spread && g.label != "" {
 			if seen[g.label] {
@@ -170,13 +175,13 @@ func (c call) passStrict(fn *closure, parameters []syntax.Node, given []passed) 
 	return true
 }
 
-// passSelf binds the current object and returns the other parameters.
-func (c call) passSelf(fn *closure) []syntax.Node {
+// passSelf binds the current object and returns the receiver and other parameters.
+func (c call) passSelf(fn *closure) (syntax.Node, []syntax.Node) {
 	receiver, parameters := c.methodParameters(c.rules, fn.node, fn.self != nil)
 	if receiver.Valid() {
 		c.bind(receiver, fn.self)
 	}
-	return parameters
+	return receiver, parameters
 }
 
 func (l *Lowerer) methodParameters(rules *language.Rules, fn syntax.Node, bound bool) (syntax.Node, []syntax.Node) {
