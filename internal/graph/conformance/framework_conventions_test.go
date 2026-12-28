@@ -177,7 +177,7 @@ test('ignored throwing argument aborts before extra and continuation', (t) => {
 	tt := throwingTests[0]
 	var sawDownstreamEqual bool
 	for _, c := range tt.Checks {
-		if c.Kind == "equal" {
+		if c.Kind == "identity" {
 			sawDownstreamEqual = true
 		}
 		if !tt.IsIdle(c) {
@@ -225,7 +225,7 @@ test('non-throwing ignored argument continues normally', (t) => {
 	ct := controlTests[0]
 	var downstreamEqual *graph.Check
 	for _, c := range ct.Checks {
-		if c.Kind == "equal" {
+		if c.Kind == "identity" {
 			downstreamEqual = c
 		}
 	}
