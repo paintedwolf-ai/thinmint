@@ -20,6 +20,7 @@ import (
 )
 
 func TestCommandOptions(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	const target = "test_choice.py::test_choice"
 	dir := initGitFixture(t, map[string]string{"test_choice.py": "def test_choice():\n    assert True\n"})
@@ -87,6 +88,7 @@ func TestCommandOptions(t *testing.T) {
 }
 
 func TestUsageErrorSafety(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	dir := t.TempDir()
 	code, _, stderr := runBinary(t, bin, dir, "unknown")
@@ -102,6 +104,7 @@ func TestUsageErrorSafety(t *testing.T) {
 }
 
 func TestCommandFindingSelection(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	dir := initGitFixture(t, map[string]string{
 		"test_choice.py": "def test_choice():\n    assert True\n",
