@@ -17,6 +17,7 @@ type argument struct {
 	knownKeys  bool
 	invalidKey bool
 	minLen     int
+	knownLen   bool
 	value      *graph.Value
 }
 
@@ -26,7 +27,7 @@ func supplied(n syntax.Node, value *graph.Value) argument {
 	if a.keyed {
 		a.keys, a.knownKeys, a.invalidKey = mapSpreadKeys(n.One(syntax.PartValue))
 	} else if a.spread {
-		a.minLen = listSpreadMinLen(n.One(syntax.PartValue))
+		a.minLen, a.knownLen = listSpreadLen(n.One(syntax.PartValue))
 	}
 	return a
 }
@@ -90,26 +91,31 @@ func mapSpreadKeys(v syntax.Node) (keys []string, complete, invalid bool) {
 	return keys, complete, invalid
 }
 
-// listSpreadMinLen returns a bounded lower bound on the number of positional
-// elements produced by a literal list or tuple spread.
-func listSpreadMinLen(v syntax.Node) int {
+// listSpreadLen returns a bounded lower bound on the number of positional
+// elements produced by a literal list or tuple spread and whether that count
+// is exact (no unknown inner spreads or bound truncation).
+func listSpreadLen(v syntax.Node) (minLen int, exact bool) {
 	const (
 		maxDepth   = 32
 		maxEntries = 256
 	)
 	total, visited := 0, 0
+	exact = true
 	var walk func(n syntax.Node, depth int)
 	walk = func(n syntax.Node, depth int) {
 		if depth > maxDepth || !n.Valid() || n.Kind() != syntax.Collection {
+			exact = false
 			return
 		}
 		form := n.Attr(syntax.AttrForm)
 		if form != "list" && form != "tuple" {
+			exact = false
 			return
 		}
 		for _, e := range n.All(syntax.PartEntries) {
 			visited++
 			if visited > maxEntries {
+				exact = false
 				return
 			}
 			if e.Attr(syntax.AttrSpread) != "" {
@@ -120,13 +126,13 @@ func listSpreadMinLen(v syntax.Node) int {
 		}
 	}
 	walk(v, 0)
-	return total
+	return total, exact
 }
 
 func passedArgs(arguments []argument) []passed {
 	given := make([]passed, len(arguments))
 	for i, a := range arguments {
-		given[i] = passed{label: a.label, spread: a.spread, keyed: a.keyed, keys: a.keys, knownKeys: a.knownKeys, invalidKey: a.invalidKey, minLen: a.minLen}
+		given[i] = passed{label: a.label, spread: a.spread, keyed: a.keyed, keys: a.keys, knownKeys: a.knownKeys, invalidKey: a.invalidKey, minLen: a.minLen, knownLen: a.knownLen}
 	}
 	return given
 }
@@ -261,7 +267,8 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 	}
 	used, plan, hasBound := make([]bool, len(given)), make([]paramSlot, len(parameters)), make([]bool, len(parameters))
 	usedKeys := map[string]bool{}
-	hasList := slices.ContainsFunc(given, func(g passed) bool { return g.spread && !g.keyed })
+	hasAnyListSpread := slices.ContainsFunc(given, func(g passed) bool { return g.spread && !g.keyed })
+	hasList := slices.ContainsFunc(given, func(g passed) bool { return g.spread && !g.keyed && (!g.knownLen || g.minLen > 0) })
 	hasUnknownMap := slices.ContainsFunc(given, func(g passed) bool { return g.spread && g.keyed && !g.knownKeys })
 	posEnd := 0
 	for posEnd < len(parameters) && parameters[posEnd].Attr(syntax.AttrVariadic) == "" && parameters[posEnd].Attr(syntax.AttrBy) != "name" {
@@ -302,42 +309,74 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 			}
 		}
 	}
-	if hasList && !hasStarArgs {
+	if hasAnyListSpread && !hasStarArgs {
 		posLimit := prefixBound
 		for posLimit < posEnd && !hasBound[posLimit] {
 			posLimit++
 		}
-		var trailingPos []int
-		spreadMin := 0
+		var posItems []int
+		spreadMin, posNonSpread := 0, 0
 		for ai, g := range given {
 			if used[ai] {
 				continue
 			}
 			if g.spread && !g.keyed {
+				posItems = append(posItems, ai)
 				spreadMin += g.minLen
+				if g.knownLen && g.minLen == 0 {
+					used[ai] = true
+				}
 			} else if !g.spread && g.label == "" {
-				trailingPos = append(trailingPos, ai)
+				posItems = append(posItems, ai)
+				posNonSpread++
+				used[ai] = true
 			}
 		}
 		availPos := posLimit - prefixBound
-		if spreadMin+len(trailingPos) > availPos {
+		if spreadMin+posNonSpread > availPos {
 			return nil, false
 		}
-		for _, ai := range trailingPos {
-			used[ai] = true
+		// Bind positional arguments whose exact slot is proven from the left
+		// (only passing over known-length literal spreads).
+		leftSlot := prefixBound
+		leftStop := len(posItems)
+		for idx, ai := range posItems {
+			g := given[ai]
+			if g.spread {
+				if !g.knownLen {
+					leftStop = idx
+					break
+				}
+				leftSlot += g.minLen
+				continue
+			}
+			plan[leftSlot], hasBound[leftSlot] = paramSlot{kind: slotArg, arg: ai}, true
+			leftSlot++
 		}
-		if len(trailingPos) > 0 {
+		// Bind positional arguments after the last unknown-length spread from
+		// the right only when every remaining open slot must be filled positionally.
+		if leftStop < len(posItems) {
 			exact := true
-			for i := prefixBound; i < posLimit; i++ {
+			for i := leftSlot; i < posLimit; i++ {
 				if parameters[i].One(syntax.PartDefault).Valid() || (parameters[i].Attr(syntax.AttrBy) != "position" && hasUnknownMap) {
 					exact = false
 					break
 				}
 			}
 			if exact {
-				start := posLimit - len(trailingPos)
-				for k, ai := range trailingPos {
-					plan[start+k], hasBound[start+k] = paramSlot{kind: slotArg, arg: ai}, true
+				rightSlot := posLimit
+				for idx := len(posItems) - 1; idx > leftStop; idx-- {
+					ai := posItems[idx]
+					g := given[ai]
+					if g.spread {
+						if !g.knownLen {
+							break
+						}
+						rightSlot -= g.minLen
+						continue
+					}
+					rightSlot--
+					plan[rightSlot], hasBound[rightSlot] = paramSlot{kind: slotArg, arg: ai}, true
 				}
 			}
 		}
@@ -433,6 +472,7 @@ type passed struct {
 	knownKeys  bool
 	invalidKey bool
 	minLen     int
+	knownLen   bool
 }
 
 // argSelector assigns call arguments to parameters, each once, respecting

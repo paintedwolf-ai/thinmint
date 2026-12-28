@@ -357,6 +357,86 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 `,
 			wantRule: false,
 		},
+		{
+			name: "positional between empty leading spread and trailing spread binds first parameter",
+			source: `def test_case():
+    def return_first(a, b):
+        return a
+    s = return_first(*[], "ok", *[123])
+    assert s.startswith("")
+`,
+			wantRule: true,
+		},
+		{
+			name: "positional between empty leading spread and trailing spread does not misbind second parameter",
+			source: `def test_case():
+    def return_second(a, b):
+        return b
+    s = return_second(*[], "ok", *[123])
+    assert s.startswith("")
+`,
+			wantRule: false,
+		},
+		{
+			name: "positional between non-empty leading spread and empty trailing spread binds second parameter",
+			source: `def test_case():
+    def return_second(a, b):
+        return b
+    s = return_second(*[123], "ok", *[])
+    assert s.startswith("")
+`,
+			wantRule: true,
+		},
+		{
+			name: "positional between non-empty leading spread and empty trailing spread does not misbind first parameter",
+			source: `def test_case():
+    def return_first(a, b):
+        return a
+    s = return_first(*[123], "ok", *[])
+    assert s.startswith("")
+`,
+			wantRule: false,
+		},
+		{
+			name: "empty leading spread before sole positional argument remains valid",
+			source: `def test_case():
+    def f(a):
+        return a
+    s = f(*[], "ok")
+    assert s.startswith("")
+`,
+			wantRule: true,
+		},
+		{
+			name: "empty list spread alone cannot satisfy required parameter",
+			source: `def test_case():
+    def f(a):
+        return "ok"
+    s = f(*[])
+    assert s.startswith("")
+`,
+			wantRule: false,
+		},
+		{
+			name: "positional between two unknown spreads does not claim definite first slot",
+			source: `def test_case(xs, ys):
+    def return_first(a, b):
+        return a
+    s = return_first(*xs, "ok", *ys)
+    assert s.startswith("")
+`,
+			wantRule: false,
+		},
+		{
+			name: "positional between two unknown spreads does not claim definite second slot",
+			source: `def test_case(xs, ys):
+    def return_second(a, b):
+        return b
+    s = return_second(*xs, "ok", *ys)
+    assert s.startswith("")
+`,
+			wantRule: false,
+		},
 	}
 
 	for _, tc := range cases {
