@@ -35,6 +35,7 @@ func mapSpreadKeys(v syntax.Node) (keys []string, complete bool) {
 		return nil, false
 	}
 	complete = true
+	seen := map[string]struct{}{}
 	for _, e := range v.All(syntax.PartEntries) {
 		if e.Kind() != syntax.Entry || e.Attr(syntax.AttrSpread) != "" {
 			complete = false
@@ -45,7 +46,9 @@ func mapSpreadKeys(v syntax.Node) (keys []string, complete bool) {
 			complete = false
 			continue
 		}
-		if name := k.Literal().Value; !slices.Contains(keys, name) {
+		name := k.Literal().Value
+		if _, dup := seen[name]; !dup {
+			seen[name] = struct{}{}
 			keys = append(keys, name)
 		}
 	}
@@ -434,8 +437,18 @@ func argumentCandidates(fn syntax.Node, param int, given []passed, boundMethod b
 		}
 		by, name := p.Attr(syntax.AttrBy), parameterName(p)
 		var out []int
+		sawPosSpread := false
 		for gi, g := range given {
-			if sel.used[gi] || !g.spread {
+			if g.spread && !g.keyed {
+				sawPosSpread = true
+			}
+			if sel.used[gi] {
+				continue
+			}
+			if !g.spread {
+				if by != "name" && g.label == "" && sawPosSpread {
+					out = append(out, gi)
+				}
 				continue
 			}
 			if g.keyed {

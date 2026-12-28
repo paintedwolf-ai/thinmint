@@ -245,8 +245,14 @@ func (c call) enter(fn *closure) *graph.Value {
 							continue
 						}
 						for _, ai := range indices {
-							if c.arguments[ai].spread && c.arguments[ai].value != nil {
-								spread{&c.state}.mutation().loseInside(c.arguments[ai].value, by)
+							a := c.arguments[ai]
+							if a.value == nil {
+								continue
+							}
+							if a.spread || of.inside {
+								spread{&c.state}.mutation().loseInside(a.value, by)
+							} else {
+								spread{&c.state}.given(a.value, by)
 							}
 						}
 					}

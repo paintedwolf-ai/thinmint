@@ -134,6 +134,80 @@ def test_case():
 			want: map[string]bool{"len(target)": true, "len(sibling)": false},
 		},
 		{
+			name: "mixed literal mapping spread conservatively projects to map entries while preserving unrelated other",
+			source: `def test_case():
+    def mut_first(a, b):
+        a.append(1)
+    target = [1, 2]
+    sibling = [1, 2]
+    other = [1, 2]
+    mut_first(**{"a": target, "b": sibling})
+    assert len(target) == 2
+    assert len(sibling) == 2
+    assert len(other) == 2
+`,
+			want: map[string]bool{"len(target)": true, "len(sibling)": true, "len(other)": false},
+		},
+		{
+			name: "nested positional argument after positional spread loses certainty when second parameter mutates",
+			source: `def test_case():
+    def mut_second(a, b):
+        b.append(1)
+    sibling = [1, 2]
+    target = [1, 2]
+    unrelated = [1, 2]
+    mut_second(*[sibling], target)
+    assert len(sibling) == 2
+    assert len(target) == 2
+    assert len(unrelated) == 2
+`,
+			want: map[string]bool{"len(sibling)": true, "len(target)": true, "len(unrelated)": false},
+		},
+		{
+			name: "module summary positional argument after positional spread loses certainty when second parameter mutates",
+			source: `def mut_second(a, b):
+    b.append(1)
+
+def test_case():
+    sibling = [1, 2]
+    target = [1, 2]
+    unrelated = [1, 2]
+    mut_second(*[sibling], target)
+    assert len(sibling) == 2
+    assert len(target) == 2
+    assert len(unrelated) == 2
+`,
+			want: map[string]bool{"len(sibling)": true, "len(target)": true, "len(unrelated)": false},
+		},
+		{
+			name: "first parameter mutated with trailing positional after spread projects to spread and trailing positional",
+			source: `def test_case():
+    def mut_first(a, b):
+        a.append(1)
+    target = [1, 2]
+    sibling = [1, 2]
+    unrelated = [1, 2]
+    mut_first(*[target], sibling)
+    assert len(target) == 2
+    assert len(sibling) == 2
+    assert len(unrelated) == 2
+`,
+			want: map[string]bool{"len(target)": true, "len(sibling)": true, "len(unrelated)": false},
+		},
+		{
+			name: "first parameter mutated with trailing keyword after spread preserves keyword sibling",
+			source: `def test_case():
+    def mut_first(a, b):
+        a.append(1)
+    target = [1, 2]
+    sibling = [1, 2]
+    mut_first(*[target], b=sibling)
+    assert len(target) == 2
+    assert len(sibling) == 2
+`,
+			want: map[string]bool{"len(target)": true, "len(sibling)": false},
+		},
+		{
 			name: "explicit and spread mutations both project while unrelated sibling stays known",
 			source: `def test_case():
     def mut_both(a, b):
