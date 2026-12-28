@@ -747,6 +747,11 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	if n.Kind() == syntax.Member {
 		w.method(v, n, object, given, id)
 		w.dependsOnMachine(v, n)
+		// An alias can reach a shared slot without independently resolving
+		// its declaration. Such a read cannot initialize the shared value.
+		if s.object == nil && w.about[object].owner != nil && id.Binding != s.name {
+			return v
+		}
 		// An explicit receiver binds at selection, not in a field of the record.
 		if f := w.about[v].runs; f != nil && f.node.One(syntax.PartReceiver).Valid() {
 			return v

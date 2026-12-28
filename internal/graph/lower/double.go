@@ -214,11 +214,27 @@ func (r doubles) place(at checks.Replaced) (*slot, *graph.Value, resolve.Identit
 		return nil, nil, resolve.Identity{}
 	}
 	object := r.valueOf(at.Object)
-	if object == nil || r.represented(object).Kind == graph.JoinKind {
+	if object == nil || r.joinedReceiver(object) {
 		return nil, nil, resolve.Identity{}
 	}
 	s, id := stage{&r.state}.placeOf(at.Object, object, r.text(at.Member))
 	return s, r.stands(s, at.Object, id), id
+}
+
+// A replacement on a choice of receivers cannot be installed in a
+// fresh slot. The choice may be the result of a summarized helper.
+func (r doubles) joinedReceiver(v *graph.Value) bool {
+	for range maxDepth {
+		v = r.represented(v)
+		if v.Kind == graph.JoinKind {
+			return true
+		}
+		if v.Origin == nil || v.Origin.Returned == nil {
+			return false
+		}
+		v = v.Origin.Returned
+	}
+	return true
 }
 
 // text is what a constant text says, or empty.
@@ -256,7 +272,9 @@ func (w stage) placeOf(object syntax.Node, held *graph.Value, name string) (*slo
 		} else {
 			of = w.Identity(object)
 		}
-		if of.Outcome == resolve.External || of.Outcome == resolve.Definite && (of.Decl.Kind() == syntax.Module || of.Decl.Kind() == syntax.Class) {
+		// A class evaluated inside a function can differ on every call.
+		if of.Outcome == resolve.External || of.Outcome == resolve.Definite &&
+			(of.Decl.Kind() == syntax.Module || of.Decl.Kind() == syntax.Class && !functionAround(of.Decl.Parent()).Valid()) {
 			if id := w.Named(of, name); id.Binding != (resolve.Binding{}) {
 				return w.slotOf(id.Binding), id
 			}

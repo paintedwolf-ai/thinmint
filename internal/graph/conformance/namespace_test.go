@@ -54,6 +54,7 @@ func TestSpyThroughHelper(t *testing.T) {
 			{"stub(other)", "expect(shop.price(5)).toBe(6)", "clear"},
 			{"const spy=stub(shop); spy.mockRestore()", "expect(shop.price(5)).toBe(6)", "clear"},
 			{"stub(flag ? shop : shop)", "expect(shop.price(5)).toBe(6)", "match"},
+			{"stub(identity(flag ? shop : other))", "expect(shop.price(5)).toBe(6)", "unknown"},
 			{"stub(flag ? shop : other)", "expect(shop.price(5)).toBe(6)", "unknown"},
 		} {
 			t.Run(ext+"/"+tc.configure+"/"+tc.use, func(t *testing.T) {
@@ -86,11 +87,12 @@ test("quote",()=>{
 
 func TestHelperReplacesOneReceiver(t *testing.T) {
 	for _, ext := range []string{"js", "ts", "tsx"} {
-		for _, create := range []string{"{price(n){return n+1}}", "new Store()"} {
+		for _, create := range []string{"{price(n){return n+1}}", "new Store()", "makeStore()"} {
 			for _, tc := range []struct{ read, want string }{{"left", "7"}, {"right", "6"}} {
 				t.Run(ext+"/"+create+"/"+tc.read, func(t *testing.T) {
 					g := lowered(t, map[string]string{"store.test." + ext: `import {test,expect,vi} from "vitest";
 class Store {price(n){return n+1}}
+function makeStore(){ class Factory {static price(n){return n+1}}; return Factory }
 function stub(owner){ vi.spyOn(owner,"price").mockReturnValue(7) }
 test("quote",()=>{
  const left=` + create + `;
@@ -119,6 +121,33 @@ test("quote",()=>{
 					}
 				})
 			}
+		}
+	}
+}
+
+func TestReadBeforeNamespaceSpy(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, setup := range []string{"", "stub(shop)"} {
+			t.Run(ext+"/"+setup, func(t *testing.T) {
+				g := lowered(t, map[string]string{
+					"shop." + ext: "export function price(n){return n+1}",
+					"shop.test." + ext: `import {test,expect,vi} from "vitest";
+import * as shop from "./shop";
+function stub(target){vi.spyOn(target,"price").mockReturnValue(6)}
+function check(target){expect(target.price(5)).toBe(6)}
+test("quote",()=>{
+ check(shop);
+ ` + setup + `;
+ expect(shop.price(5)).toBe(6);
+});`})
+				if g.Failed() || len(g.Checks) != 2 {
+					t.Fatal("expected both checks")
+				}
+				op := g.Checks[1].Operands[0].Origin
+				if op == nil || !op.Production || op.Target == "" || op.Unknown || op.ConfiguredReturn != (setup != "") {
+					t.Fatalf("direct use after helper read: %+v", op)
+				}
+			})
 		}
 	}
 }
