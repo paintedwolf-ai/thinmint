@@ -164,9 +164,44 @@ func (w *ways) viewBase(v *graph.Value) *graph.Value {
 	return nil
 }
 
-// loseViews reports whether the write was through a view. In that case
-// it can also change any slot of the base, including unread literal entries.
-func (w *state) loseViews(object, by *graph.Value) bool {
+// A write to an element can reach the backing storage through any live
+// element slot, even when the element was read earlier. Follow only the
+// evaluated receiver chain. Literal parents are handled by stale.
+func (w *mutation) loseViews(object, by *graph.Value, store bool) bool {
+	if len(w.views) == 0 {
+		return false
+	}
+	for v := object; v != nil; {
+		w.cost.Work += 1 + len(w.holders[v])
+		if w.overBudget() {
+			return false
+		}
+		for _, h := range w.holders[v] {
+			parent := h.slot.object
+			if w.views[parent] == nil || !h.live(w.now.env) {
+				continue
+			}
+			if w.loseGroup(parent, by) && store && h.root == v {
+				// This is still the very element being written.
+				w.set(h.slot, v)
+			}
+		}
+		if v.Kind != "member" || len(v.Args) == 0 {
+			break
+		}
+		if v.IndexAccess {
+			if w.someOf[v] != nil && w.views[v] == nil {
+				w.loseGroup(v.Args[0], by)
+			}
+			break
+		}
+		v = v.Args[0]
+	}
+	return w.loseGroup(object, by)
+}
+
+// A view can change any slot of the base, including unread literals.
+func (w *mutation) loseGroup(object, by *graph.Value) bool {
 	group := w.views[object]
 	if group == nil {
 		return false
@@ -180,7 +215,7 @@ func (w *state) loseViews(object, by *graph.Value) bool {
 	loss := w.lossOf(base)
 	w.loseAt(loss, by)
 	w.changed(loss)
-	spread{w}.mutation().renew(base, by, nothing)
+	w.renew(base, by, nothing)
 	return true
 }
 
