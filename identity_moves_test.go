@@ -336,16 +336,54 @@ func TestExtractedRowOrigin(t *testing.T) {
 				main:             header + fn + "check(t)}",
 				"helper_test.go": header + imports + "func check(t *testing.T) {for _,n := range []int{1} { _=n; " + call + "; " + strings.Replace(call, "rate", "peer", 1) + " }}",
 			})
-			for _, direct := range []bool{false, true} {
-				r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
-				if !slices.Equal(gatedRules(r), []string{"GCONST"}) {
-					t.Fatalf("direct=%t: expected one new peer, got %v", direct, r.Groups)
+			full := repo.scan(engine.Options{})
+			if len(full.Groups) != 2 {
+				t.Fatalf("full scan expected 2 groups (rate + peer), got %+v", full.Groups)
+			}
+			var peerID string
+			for _, g := range full.Groups {
+				if strings.HasPrefix(g.Test, "TestShop/peer") && len(g.Findings) == 1 {
+					peerID = g.Findings[0].ID
 				}
-				for _, g := range r.Groups {
-					if strings.HasPrefix(g.Test, "TestShop/rate") != g.AmbiguousBase {
-						t.Errorf("direct=%t: wrong origin for %s", direct, g.Test)
+			}
+			if peerID == "" {
+				t.Fatalf("full scan missing peer finding: %+v", full.Groups)
+			}
+
+			ordinary := repo.scan(engine.Options{Base: "HEAD"})
+			if len(ordinary.Groups) != 2 || !warned(ordinary, "helper_test.go") {
+				t.Fatalf("ordinary scan expected 2 groups and helper_test.go warning, got warnings=%v groups=%+v", ordinary.Run.Warnings, ordinary.Groups)
+			}
+			var seenRate, seenPeer bool
+			for _, g := range ordinary.Groups {
+				switch {
+				case strings.HasPrefix(g.Test, "TestShop/rate"):
+					seenRate = true
+					if !g.AmbiguousBase || g.Change != "ambiguous" || len(g.Findings) != 1 || !g.Findings[0].BaseUnknown {
+						t.Errorf("ordinary rate group = %+v, want ambiguous BaseUnknown", g)
 					}
+				case strings.HasPrefix(g.Test, "TestShop/peer"):
+					seenPeer = true
+					if g.AmbiguousBase || g.Change != "added" || len(g.Findings) != 1 || g.Findings[0].BaseUnknown {
+						t.Errorf("ordinary peer group = %+v, want non-ambiguous added", g)
+					}
+				default:
+					t.Errorf("unexpected ordinary group %s", g.Test)
 				}
+			}
+			if !seenRate || !seenPeer {
+				t.Fatalf("ordinary scan missing rate=%t or peer=%t", seenRate, seenPeer)
+			}
+			if gated := ordinary.GateFindings(true); len(gated) != 1 || gated[0].Rule.ID != "GCONST" || gated[0].ID != peerID {
+				t.Fatalf("ordinary gated = %+v, want only peer %q", gated, peerID)
+			}
+
+			direct := repo.scan(engine.Options{Base: "HEAD", Direct: true})
+			if len(direct.Groups) != 1 || !strings.HasPrefix(direct.Groups[0].Test, "TestShop/peer") || direct.Groups[0].AmbiguousBase || !warned(direct, "helper_test.go") {
+				t.Fatalf("direct scan expected only peer + helper_test.go warning, got warnings=%v groups=%+v", direct.Run.Warnings, direct.Groups)
+			}
+			if gated := direct.GateFindings(true); len(gated) != 1 || gated[0].Rule.ID != "GCONST" || gated[0].ID != peerID {
+				t.Fatalf("direct gated = %+v, want only peer %q", gated, peerID)
 			}
 		})
 	}

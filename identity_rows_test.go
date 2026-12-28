@@ -846,6 +846,9 @@ func TestRowBindingTransitions(t *testing.T) {
 		{"suite new inputs", strings.Replace(wideTable, "[1,2]", "[1]", 1), wideTable, "added"},
 		{"suite value", table, strings.Replace(table, "[1]", "[2]", 1), "added"},
 		{"paired neighbor", single, single + row, "added"},
+		{"mixed loop and table flattened equal width", "for (const a of [1]) { test.each([[2]])('rate', n => { expect(true).toBe(true) }) }", "test.each([[3, 2]])('rate', (a, n) => { expect(true).toBe(true) })", "ambiguous"},
+		{"flat table split into loop and table", "test.each([[3, 2]])('rate', (a, n) => { expect(true).toBe(true) })", "for (const a of [1]) { test.each([[2]])('rate', n => { expect(true).toBe(true) }) }", "ambiguous"},
+		{"mixed loop and table value change only", "for (const a of [1]) { test.each([[2]])('rate', n => { expect(true).toBe(true) }) }", "for (const a of [1]) { test.each([[3]])('rate', n => { expect(true).toBe(true) }) }", "added"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := newIdentityRepo(t, files(tc.before))
@@ -853,18 +856,64 @@ func TestRowBindingTransitions(t *testing.T) {
 			repo.checkOrigin(path, tc.change)
 		})
 	}
+	t.Run("mixed loop and table flattened with unchanged values pairs without false gate", func(t *testing.T) {
+		before := files("for (const a of [1]) { test.each([[2]])('rate', n => { expect(true).toBe(true) }) }")
+		after := files("test.each([[1, 2]])('rate', (a, n) => { expect(true).toBe(true) })")
+		repo := newIdentityRepo(t, before)
+		priorIDs := findingIDs(repo.scan(engine.Options{}), "GCONST")
+		repo.replace(after)
+		afterIDs := findingIDs(repo.scan(engine.Options{}), "GCONST")
+		if len(priorIDs) != 1 || !slices.Equal(priorIDs, afterIDs) {
+			t.Fatalf("expected identical finding ID across same flattened values, before=%v after=%v", priorIDs, afterIDs)
+		}
+		for _, direct := range []bool{false, true} {
+			r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+			if len(r.Groups) != 1 || r.Groups[0].Change != "modified" || r.Groups[0].AmbiguousBase || len(r.GateFindings(true)) != 0 {
+				t.Fatalf("direct=%t: expected paired non-gating modified group, got groups=%+v gated=%+v", direct, r.Groups, r.GateFindings(true))
+			}
+		}
+	})
 	t.Run("suite external width beside unrelated edit", func(t *testing.T) {
 		const local = "import {cases} from './table'; describe.each(cases)('rates', (n,m) => { " + single + " });"
-		before := files(local)
-		before["table.js"] = "export const cases = [[1]]"
-		after := files(local + "const other = 1;")
-		after["table.js"] = "export const cases = [[1,2]]"
-		repo := newIdentityRepo(t, before)
-		repo.replace(after)
-		r := repo.scan(engine.Options{Base: "HEAD"})
-		if len(r.Groups) != 1 || r.Groups[0].AmbiguousBase || !slices.Equal(gatedRules(r), []string{"GCONST"}) {
-			t.Errorf("unrelated edit hid a new input: %v", r.Groups)
+		for _, tc := range []struct {
+			name, beforeBody, afterBody string
+			wantChange                  string
+			wantDirect                  int
+		}{
+			{"no unrelated edit", local, local, "dependency", 0},
+			{"unrelated edit after suite", local, local + "\nconst other = 1;", "dependency", 0},
+			{"unrelated edit before suite", local, "import {cases} from './table'; const other = 1;\ndescribe.each(cases)('rates', (n,m) => { " + single + " });", "dependency", 0},
+			{"changed registration", local, "import {cases} from './table'; describe.each(cases)('rates', (n,m) => { test('value', () => { expect(1).toBe(1) }); });", "added", 1},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				before := files(tc.beforeBody)
+				before["table.js"] = "export const cases = [[1]]"
+				after := files(tc.afterBody)
+				after["table.js"] = "export const cases = [[1,2]]"
+				repo := newIdentityRepo(t, before)
+				repo.replace(after)
+				r := repo.scan(engine.Options{Base: "HEAD"})
+				if len(r.Groups) != 1 || r.Groups[0].AmbiguousBase || r.Groups[0].Change != tc.wantChange || !slices.Equal(gatedRules(r), []string{"GCONST"}) {
+					t.Errorf("ordinary: got groups=%+v gated=%v, want 1 %s GCONST", r.Groups, gatedRules(r), tc.wantChange)
+				}
+				direct := repo.scan(engine.Options{Base: "HEAD", Direct: true})
+				if len(direct.Groups) != tc.wantDirect {
+					t.Errorf("direct: got %d groups (%+v), want %d", len(direct.Groups), direct.Groups, tc.wantDirect)
+				}
+			})
 		}
+		t.Run("same-file edited table stays added", func(t *testing.T) {
+			before := files("const cases = [[1]];\ndescribe.each(cases)('rates', (n,m) => { " + single + " });")
+			after := files("const cases = [[1,2]];\ndescribe.each(cases)('rates', (n,m) => { " + single + " });")
+			repo := newIdentityRepo(t, before)
+			repo.replace(after)
+			for _, direct := range []bool{false, true} {
+				r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+				if len(r.Groups) != 1 || r.Groups[0].AmbiguousBase || r.Groups[0].Change != "added" || !slices.Equal(gatedRules(r), []string{"GCONST"}) {
+					t.Errorf("direct=%t: same-file table edit got groups=%+v gated=%v, want added GCONST", direct, r.Groups, gatedRules(r))
+				}
+			}
+		})
 	})
 	t.Run("external width", func(t *testing.T) {
 		table := func(rows string) map[string]string {
@@ -885,16 +934,50 @@ func TestRowBindingTransitions(t *testing.T) {
 	t.Run("unrelated addition beside repeated cases", func(t *testing.T) {
 		repo := newIdentityRepo(t, files(single+single))
 		repo.replace(files(row + row + strings.Replace(single, "value", "peer", 1)))
-		for _, direct := range []bool{false, true} {
-			r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
-			if !slices.Equal(gatedRules(r), []string{"GCONST"}) {
-				t.Fatalf("direct=%t: expected one blocker, got %v", direct, r.Groups)
+		full := repo.scan(engine.Options{})
+		if len(full.Groups) != 3 {
+			t.Fatalf("full scan expected 3 groups (2 repeated + peer), got %+v", full.Groups)
+		}
+		var peerID string
+		for _, g := range full.Groups {
+			if g.Test == "peer" && len(g.Findings) == 1 {
+				peerID = g.Findings[0].ID
 			}
-			for _, g := range r.Groups {
-				if (g.Test == "peer") == g.AmbiguousBase {
-					t.Errorf("direct=%t: incorrect origin for %s", direct, g.Test)
+		}
+		if peerID == "" {
+			t.Fatalf("full scan missing peer finding: %+v", full.Groups)
+		}
+
+		ordinary := repo.scan(engine.Options{Base: "HEAD"})
+		if len(ordinary.Groups) != 3 || !warned(ordinary, path) {
+			t.Fatalf("ordinary scan expected 3 groups and %s warning, got warnings=%v groups=%+v", path, ordinary.Run.Warnings, ordinary.Groups)
+		}
+		var ambNames []string
+		for _, g := range ordinary.Groups {
+			if g.Test == "peer" {
+				if g.AmbiguousBase || g.Change != "added" || len(g.Findings) != 1 || g.Findings[0].BaseUnknown {
+					t.Errorf("ordinary peer group = %+v, want non-ambiguous added", g)
 				}
+				continue
 			}
+			ambNames = append(ambNames, g.Test)
+			if !g.AmbiguousBase || g.Change != "ambiguous" || len(g.Findings) != 1 || !g.Findings[0].BaseUnknown {
+				t.Errorf("ordinary ambiguous group = %+v, want ambiguous BaseUnknown", g)
+			}
+		}
+		if len(ambNames) != 2 {
+			t.Fatalf("ordinary scan expected 2 ambiguous groups, got %v", ambNames)
+		}
+		if gated := ordinary.GateFindings(true); len(gated) != 1 || gated[0].Rule.ID != "GCONST" || gated[0].ID != peerID {
+			t.Fatalf("ordinary gated = %+v, want only peer %q", gated, peerID)
+		}
+
+		direct := repo.scan(engine.Options{Base: "HEAD", Direct: true})
+		if len(direct.Groups) != 1 || direct.Groups[0].Test != "peer" || direct.Groups[0].AmbiguousBase || !warned(direct, path) {
+			t.Fatalf("direct scan expected only peer + %s warning, got warnings=%v groups=%+v", path, direct.Run.Warnings, direct.Groups)
+		}
+		if gated := direct.GateFindings(true); len(gated) != 1 || gated[0].Rule.ID != "GCONST" || gated[0].ID != peerID {
+			t.Fatalf("direct gated = %+v, want only peer %q", gated, peerID)
 		}
 	})
 }
