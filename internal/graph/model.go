@@ -336,12 +336,29 @@ const (
 	NotSameBinding
 )
 
+// TypeDomain describes the accepted values before negation. A check can
+// assert a type without establishing which concrete values satisfy it.
+type TypeDomain uint8
+
+const (
+	UnknownDomain TypeDomain = iota
+	TextDomain
+	BooleanDomain
+	NumberDomain
+	IntegerOrBoolDomain
+	FloatDomain
+	ListDomain
+	ObjectDomain
+	PendingDomain
+)
+
 type Check struct {
 	Comparison *Value // condition split into operands during lowering
 	CallSite   Span
 	SameType   bool // equality requires the same operand type
 	Fatal      bool
 	Binding    BindingMatch
+	Accepts    TypeDomain
 	Caught     *Value
 	Span
 	Kind, Expr, Variant string
