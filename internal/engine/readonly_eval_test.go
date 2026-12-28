@@ -148,8 +148,11 @@ func TestSpanKeyFacts(t *testing.T) {
 
 func evaluateRows(t *testing.T, plan *query.Plan, opts Options, path string, tests []*graph.Test) *Report {
 	t.Helper()
-	s := &snapshot{read: func(_ string, consume func([]graphlower.DeclarationRows)) ([]*graph.Test, error) {
-		consume([]graphlower.DeclarationRows{{Tests: tests}})
+	s := &snapshot{read: func(path string, consume graphlower.Consumer) ([]*graph.Test, error) {
+		live := &graphlower.Retention{Path: path, Limit: graph.FileLimit}
+		if err := consume([]graphlower.DeclarationRows{{Tests: tests}}, live); err != nil {
+			return nil, err
+		}
 		return nil, nil
 	}}
 	r, lost, err := s.fullFile(path, plan, opts)

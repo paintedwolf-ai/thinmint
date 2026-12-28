@@ -81,10 +81,12 @@ func TestWhatFindingATestLeftOpen(t *testing.T) {
 					t.Errorf("%s, %s, %s: %s has no facts", name, surface, way, open)
 				}
 			}
-			see("inside", with(written{tree.Root()}).walk(outer, nil, 0, started, maxWork), "outer/one")
+			familyWalk := fileWalk{Lowerer: with(written{tree.Root()}), started: started}
+			see("inside", familyWalk.walk(outer, nil, 0, maxWork), "outer/one")
 			alone := *one
 			alone.Parent = nil
-			see("alone", with(written{tree.Root()}).walk(&alone, nil, 0, nil, maxWork), "one")
+			isolated := fileWalk{Lowerer: with(written{tree.Root()})}
+			see("alone", isolated.walk(&alone, nil, 0, maxWork), "one")
 		}
 	}
 }
@@ -108,8 +110,8 @@ func TestSubtestRegistrationAmbiguity(t *testing.T) {
 	started := registrations{}
 	first := &lifecycle.Test{Name: "first", Declaration: at, Body: body, Parent: outer, Runs: lifecycle.Verdict{Runs: true}}
 	started.add(first)
-	l := with(written{tree.Root()})
-	w := l.walk(outer, nil, 0, started, maxWork)
+	l := fileWalk{Lowerer: with(written{tree.Root()}), started: started}
+	w := l.walk(outer, nil, 0, maxWork)
 	if len(w.ran[first]) != 1 || len(w.ran[first][0].Checks) != 1 {
 		t.Fatal("a unique registration lost its check")
 	}
@@ -120,7 +122,7 @@ func TestSubtestRegistrationAmbiguity(t *testing.T) {
 	second := *first
 	second.Name = "second"
 	started.add(&second)
-	w = l.walk(outer, nil, 0, started, maxWork)
+	w = l.walk(outer, nil, 0, maxWork)
 	if len(w.ran) != 0 || !w.test.Incomplete() {
 		t.Fatal("ambiguous owner selected or test marked complete")
 	}
@@ -231,12 +233,13 @@ func TestDeclarationBlocks(t *testing.T) {
 			found := []*lifecycle.Test{parent, one, two, next}
 			l := with(broken{written{tree.Root()}})
 			var blocks [][]int
-			err := l.blocks(found, tree.Path(), graph.FileLimit, func(block []DeclarationRows) {
+			_, err := l.blocks(found, tree.Path(), graph.FileLimit, func(block []DeclarationRows, _ *Retention) error {
 				var slots []int
 				for _, rows := range block {
 					slots = append(slots, rows.Index)
 				}
 				blocks = append(blocks, slots)
+				return nil
 			})
 			failed := name == "bad"
 			want := [][]int{{0, 1, 2}, {3}}
@@ -248,7 +251,7 @@ func TestDeclarationBlocks(t *testing.T) {
 			if (err != nil) != failed || !slices.EqualFunc(blocks, want, slices.Equal[[]int]) {
 				t.Fatalf("blocks %v want %v, error %v", blocks, want, err)
 			}
-			tests, err := l.tests(found, tree.Path(), graph.FileLimit)
+			tests, err := l.blocks(found, tree.Path(), graph.FileLimit, nil)
 			if (err != nil) != failed || len(tests) != len(names) {
 				t.Fatalf("%d tests and %v", len(tests), err)
 			}
