@@ -252,48 +252,65 @@ test('load',()=>{
 }
 
 func TestOpaqueEscapeSpyInteractionUncertainty(t *testing.T) {
-	const extSrc = "export function mutate(x) { return extCall(x); }\n"
+	const extSrc = "export function mutate(x) { return extCall(x); }\nexport function price() { return 2; }\n"
+	checkHasUnknownDep := func(c *graph.Check) bool {
+		if c == nil || len(c.Operands) == 0 || c.Operands[0] == nil {
+			return false
+		}
+		return slices.ContainsFunc(c.Operands[0].Deps, func(d *graph.Value) bool { return d != nil && d.Unknown })
+	}
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		for _, tc := range []struct {
-			name        string
-			body        string
-			target      string
-			preRetained bool
-			wantUnknown bool
+			name          string
+			body          string
+			target        string
+			preRetained   bool
+			wantUncertain bool
 		}{
 			{
-				name: "direct_definite_spy_opaque_escape",
+				name: "direct_definite_mock_opaque_escape",
 				body: `const b = jest.fn(() => 5)
  b()
  mutate(b)
  b()
  expect(b).toHaveBeenCalledTimes(1)`,
-				target:      "b",
-				preRetained: false,
-				wantUnknown: true,
+				target:        "b",
+				preRetained:   false,
+				wantUncertain: true,
 			},
 			{
-				name: "direct_definite_spy_explicit_clear",
+				name: "direct_definite_spyOn_opaque_escape",
+				body: `const b = jest.spyOn(ext, 'price').mockReturnValue(5)
+ b()
+ mutate(b)
+ b()
+ expect(b).toHaveBeenCalledTimes(1)`,
+				target:        "b",
+				preRetained:   false,
+				wantUncertain: true,
+			},
+			{
+				name: "direct_definite_mock_explicit_clear",
 				body: `const b = jest.fn(() => 5)
  b()
  b.mockClear()
  b()
  expect(b).toHaveBeenCalledTimes(1)`,
-				target:      "b",
-				preRetained: false,
-				wantUnknown: false,
+				target:        "b",
+				preRetained:   false,
+				wantUncertain: false,
 			},
 			{
-				name: "direct_definite_spy_unrelated_escape",
+				name: "direct_definite_mock_unrelated_escape",
 				body: `const b = jest.fn(() => 5)
  const other = jest.fn(() => 9)
  b()
  mutate(other)
  b()
  expect(b).toHaveBeenCalledTimes(1)`,
-				target:      "b",
-				preRetained: true,
-				wantUnknown: false,
+				target:        "b",
+				preRetained:   true,
+				wantUncertain: false,
 			},
 			{
 				name: "joined_saved_key_price_checked",
@@ -305,9 +322,9 @@ func TestOpaqueEscapeSpyInteractionUncertainty(t *testing.T) {
  mutate(saved)
  rates.price()
  expect(rates.price).toHaveBeenCalledTimes(1)`,
-				target:      "rates.price",
-				preRetained: false,
-				wantUnknown: true,
+				target:        "rates.price",
+				preRetained:   false,
+				wantUncertain: true,
 			},
 			{
 				name: "joined_saved_key_unrelated_sibling_preserved",
@@ -319,9 +336,9 @@ func TestOpaqueEscapeSpyInteractionUncertainty(t *testing.T) {
  mutate(saved)
  rates.save()
  expect(rates.save).toHaveBeenCalledTimes(1)`,
-				target:      "rates.save",
-				preRetained: true,
-				wantUnknown: false,
+				target:        "rates.save",
+				preRetained:   true,
+				wantUncertain: false,
 			},
 			{
 				name: "cyclic_container_escape_terminates",
@@ -332,15 +349,16 @@ func TestOpaqueEscapeSpyInteractionUncertainty(t *testing.T) {
  mutate(box)
  b()
  expect(b).toHaveBeenCalledTimes(1)`,
-				target:      "b",
-				preRetained: false,
-				wantUnknown: true,
+				target:        "b",
+				preRetained:   false,
+				wantUncertain: true,
 			},
 		} {
 			t.Run(ext+"/"+tc.name, func(t *testing.T) {
 				g := lowered(t, map[string]string{
 					"ext." + ext: extSrc,
 					"spy.test." + ext: `import {test,expect,jest} from '@jest/globals'
+import * as ext from './ext'
 import {mutate} from './ext'
 import {flag} from 'settings'
 test('escape',()=>{
@@ -364,8 +382,8 @@ test('escape',()=>{
 				if n != 2 {
 					t.Fatalf("target %s calls=%d, want 2", tc.target, n)
 				}
-				if hasUnknown := len(g.Unknowns) > 0; hasUnknown != tc.wantUnknown {
-					t.Errorf("hasUnknown=%t (unknowns=%+v), want %t", hasUnknown, g.Unknowns, tc.wantUnknown)
+				if gotUncertain := checkHasUnknownDep(g.Checks[0]); gotUncertain != tc.wantUncertain {
+					t.Errorf("interaction check uncertain=%t, want %t (deps=%+v)", gotUncertain, tc.wantUncertain, g.Checks[0].Operands[0].Deps)
 				}
 			})
 		}
