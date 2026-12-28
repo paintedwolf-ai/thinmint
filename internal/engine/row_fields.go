@@ -65,7 +65,7 @@ func (b *observer) column(item *graph.Value, s observationStep, check *graph.Che
 // Validate the literal table once, charging the observation budget.
 // A missing field permanently disqualifies its column.
 func (b *observer) columns(list *graph.Value) map[string][]*graph.Value {
-	if !stableRowInput(list) || list.Kind != "collection" || list.Name != "list" {
+	if !ordered(list) || list.Name == "tuple" {
 		return nil
 	}
 	columns := make(map[string][]*graph.Value)

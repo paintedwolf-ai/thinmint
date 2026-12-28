@@ -81,6 +81,12 @@ func CollectionShape(n syntax.Node, identity func(syntax.Node) Identity) (t synt
 			t = outer.ElementType()
 		}
 	}
+	return UnderlyingType(t, identity)
+}
+
+// UnderlyingType follows a declared type through named definitions and pointers.
+func UnderlyingType(t syntax.Node, identity func(syntax.Node) Identity) (syntax.Node, bool) {
+	indirect := false
 	seen := map[syntax.Node]bool{}
 	for range deepest {
 		if !t.Valid() {

@@ -207,3 +207,134 @@ func TestReversedLengthRevision(t *testing.T) {
 		t.Errorf("missing weaker checks %v", want)
 	}
 }
+
+const sequenceLibrary = `package demo
+import "external"
+type Pair [2]int
+type Alias = Pair
+type Items []int
+func fixed(x int) [2]int{return [2]int{x}}
+func single(x int) [1]int{return [1]int{x}}
+func unknown(x int) [external.Width]int{return [external.Width]int{x}}
+func named(x int) Pair{return Pair{x,x}}
+func alias(x int) Alias{return Alias{x,x}}
+func zero(x int) [0]int{return [0]int{}}
+func list(x int) []int{return []int{x}}
+func variable(x int) Items{return Items{x}}
+func render(x any) string{return "ab"}
+`
+
+func sequenceTests(source string) map[string]string {
+	return map[string]string{
+		"go.mod":  "module demo\n\ngo 1.23\n",
+		"prod.go": sequenceLibrary,
+		"prod_test.go": `package demo
+import ("testing"; "github.com/stretchr/testify/assert")
+` + source,
+	}
+}
+
+func TestDeclaredSequenceWitnesses(t *testing.T) {
+	var old, now, loops string
+	for _, tc := range []struct{ name, fn, lit, check string }{
+		{"Short", "fixed", "[2]int{1}", "assert.Len(t,got,1)"},
+		{"Partial", "fixed", "[2]int{1}", "assert.Len(t,got,2)"},
+		{"Explicit", "fixed", "[2]int{1,0}", "assert.Len(t,got,2)"},
+		{"Keyed", "fixed", "[2]int{0:1}", "assert.Len(t,got,1)"},
+		{"Unknown", "unknown", "[1]int{1}", "assert.Contains(t,got,1)"},
+		{"Single", "single", "[1]int{1}", "assert.Contains(t,got,1)"},
+		{"Named", "named", "Pair{1,1}", "assert.Contains(t,got,1)"},
+		{"Alias", "alias", "Alias{1,1}", "assert.Contains(t,got,1)"},
+		{"List", "list", "[]int{1}", "assert.Contains(t,got,1)"},
+		{"Variable", "variable", "Items{1}", "assert.Len(t,got,1)"},
+		{"Zero", "zero", "[0]int{}", "assert.Len(t,got,0)"},
+	} {
+		start := "func Test" + tc.name + "(t *testing.T){got:=" + tc.fn + "(1);"
+		old += start + "want:=" + tc.lit + ";assert.Equal(t,want,got)}\n"
+		now += start + tc.check + "}\n"
+		loops += start + "for _,x:=range got {assert.Equal(t,1,x)}}\n"
+	}
+	t.Run("changed", func(t *testing.T) {
+		r := scanRevisions(t, sequenceTests(old), sequenceTests(now), "T654")
+		want := map[string]int{"TestExplicit": 2, "TestNamed": 2, "TestAlias": 2, "TestList": 2, "TestVariable": 1}
+		for _, g := range r.Groups {
+			for _, f := range g.Findings {
+				var alt []int
+				if n, ok := want[g.Test]; !ok || f.Witness == nil || json.Unmarshal([]byte(f.Witness.Value), &alt) != nil || len(alt) != n {
+					t.Errorf("%s: invalid replacement %+v", g.Test, f.Witness)
+				}
+				delete(want, g.Test)
+			}
+		}
+		if len(want) > 0 {
+			t.Errorf("missing revisions %v", want)
+		}
+	})
+	t.Run("empty", func(t *testing.T) {
+		assertRC15Results(t, scanRC15Files(t, sequenceTests(loops)), []string{"TestZero", "TestList", "TestVariable"},
+			[]string{"TestSingle", "TestNamed", "TestAlias", "TestExplicit"}, []string{"TestUnknown"})
+	})
+}
+
+func TestSequenceArgumentIdentity(t *testing.T) {
+	var old, now string
+	for _, tc := range []struct{ name, before, after string }{
+		{"Array", "[1]int{1}", "[...]int{1}"},
+		{"Slice", "[]int{1}", "[]int{1}"},
+		{"Kind", "[1]int{1}", "[]int{1}"},
+		{"Element", "[]int{1}", "[]int64{1}"},
+		{"Shadow", "[]int{1}", "[]int{1}"},
+		{"Extent", "[3]int{1}", "[2]int{1}"},
+		{"Partial", "[2]int{1}", "[2]int{1}"},
+	} {
+		start := "func Test" + tc.name + "(t *testing.T){"
+		old += start + "arg:=" + tc.before + ";s:=render(arg);if s!=\"ab\"{t.Fatal()}}\n"
+		if tc.name == "Shadow" {
+			start += "type int int64;"
+		}
+		now += start + "arg:=" + tc.after + ";s:=render(arg);if len(s)!=2{t.Fatal()}}\n"
+	}
+	args := func(src string) map[string]string {
+		files := sequenceTests(src)
+		files["prod_test.go"] = "package demo\nimport \"testing\"\n" + src
+		return files
+	}
+	r := scanRevisions(t, args(old), args(now), "T654")
+	var got []string
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			if f.Witness == nil || f.Witness.Value == `"ab"` {
+				t.Errorf("%s: invalid replacement %+v", g.Test, f.Witness)
+			}
+			got = append(got, g.Test)
+		}
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"TestArray", "TestSlice"}) {
+		t.Errorf("comparable calls in %v", got)
+	}
+}
+
+func TestLoopSequenceUniformity(t *testing.T) {
+	files := sequenceTests(`
+func TestPartial(t *testing.T){items:=[2]string{"a"};for _,x:=range items{y:=pick(x);assert.Contains(t,[]string{"red","blue"},y)}}
+func TestWritten(t *testing.T){for _,x:=range [2]string{"a",""}{y:=pick(x);assert.Contains(t,[]string{"red","blue"},y)}}
+func TestUniform(t *testing.T){for _,x:=range [2]string{"a","a"}{y:=pick(x);assert.Contains(t,[]string{"red","blue"},y)}}
+`)
+	files["prod.go"] += `var colors = map[string]string{"a":"red","":"blue"}
+func pick(name string) string { return colors[name] }`
+	r := scanTempFiles(t, files, "T309")
+	var got []string
+	for _, g := range r.Groups {
+		for _, f := range g.Findings {
+			if f.Witness == nil || f.ReplayScope != "loop" {
+				t.Errorf("%s: missing loop witness", g.Test)
+			}
+			got = append(got, g.Test)
+		}
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"TestPartial", "TestWritten"}) {
+		t.Errorf("varying inputs in %v", got)
+	}
+}
