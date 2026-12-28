@@ -614,14 +614,11 @@ func (e evaluation) member(n syntax.Node) *graph.Value {
 	if !object.Valid() {
 		return w.made(n, "id")
 	}
-	o := w.value(object)
+	o := e.target.receiver(w, object)
 	if o == nil {
 		return nil
 	}
 	operators{w}.skipsNull(n, o)
-	if e.target != nil {
-		e.target.object = w.pointee(o)
-	}
 	if v, ok := w.recorded(n, o); ok {
 		return v
 	}
@@ -867,15 +864,10 @@ func (e evaluation) index(n syntax.Node) *graph.Value {
 	if held != nil {
 		return standsFor(&w.state, v, held, at)
 	}
-	// Even a literal index into a view has no known offset in the base.
-	if base := w.viewBase(object); base != nil {
-		w.someOf[v] = base
-	} else if !ok {
-		w.someOf[v] = w.selectedMembers(n, object, keys)
-	}
 	if ok {
 		w.discover(at, v)
 	} else {
+		w.someOf[v] = w.selectedMembers(n, object, keys)
 		w.shareView(n, object, v)
 	}
 	return v
