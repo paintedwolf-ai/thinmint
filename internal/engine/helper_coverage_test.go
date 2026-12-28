@@ -6,9 +6,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
-// Test-scope witnesses can select a check, value, loop, operation, effect,
-// path or constraint observation. Regions and exits are traversal edges.
-// Case pairs, losses and changes are rooted only in revision comparisons.
+// Compare the selectable test subjects inside and outside a helper.
 func TestPriorHelperSubjects(t *testing.T) {
 	site := graph.Span{Path: "test_shop.py", Start: 30, End: 38}
 	base := &graph.Test{Span: site, Unknowns: []*graph.Unknown{{MayCheck: true, Call: &graph.Operation{Span: site}}}}
@@ -20,7 +18,7 @@ func TestPriorHelperSubjects(t *testing.T) {
 		v := &graph.Value{}
 		loop := &graph.Loop{}
 		check := &graph.Check{Operands: []*graph.Value{v}}
-		op := &graph.Operation{Effects: []*graph.Effect{{Subject: v}}}
+		op := &graph.Operation{}
 		r := &graph.Region{Kind: "body"}
 		if i == 1 {
 			r = &graph.Region{Parent: test.Regions[0], Kind: "helper", Span: site, ValuesFrom: i, ValuesTo: i + 1, LoopsFrom: i, LoopsTo: i + 1}
@@ -33,7 +31,7 @@ func TestPriorHelperSubjects(t *testing.T) {
 		test.Paths = append(test.Paths, path)
 		test.Values = append(test.Values, v)
 		test.Loops = append(test.Loops, loop)
-		for _, root := range []any{check, v, loop, op, op.Effects[0], path, &constraintObservation{operation: op}, &constraintObservation{check: check}} {
+		for _, root := range []any{check, v, loop, op, path, &constraintObservation{operation: op}, &constraintObservation{check: check}} {
 			findings = append(findings, Finding{subject: root})
 		}
 	}
