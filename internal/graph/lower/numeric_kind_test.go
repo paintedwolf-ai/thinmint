@@ -41,12 +41,12 @@ func TestNumericKindsCatchRouting(t *testing.T) {
 		{"assert.ok(!util.isDeepStrictEqual(1n, 1))", true, true},
 		{"assert.deepStrictEqual(1, 1n)", false, true},
 		{"assert.notDeepStrictEqual(1n, 1)", true, true},
+		{"assert.notDeepStrictEqual(+1n, 1)", false, true},
 		// For unmodeled conversions and derived values require the real
 		// route to survive, without requiring a spurious alternative.
 		{"assert.equal(1n, 1)", true, false},
 		{"const a = 1n; assert.deepStrictEqual(a, 1)", false, false},
 		{"assert.deepStrictEqual(1n + 0n, 1)", false, false},
-		{"assert.notDeepStrictEqual(+1n, 1)", false, false},
 	} {
 		g := branchTest(t, "js", "value.test.js", `
 import assert from 'node:assert'
