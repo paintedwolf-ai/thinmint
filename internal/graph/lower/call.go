@@ -113,40 +113,40 @@ func (w *state) memberIdentity(n syntax.Node, object, given *graph.Value) (resol
 			return member, true
 		}
 	}
-	same, different := w.memberOwner(n, object)
-	if different {
-		return resolve.Identity{}, false
-	}
-	if held.instance != nil {
+	source := w.memberSource(n, object, given)
+	if held.instance != nil && source != opaqueSupply {
 		return member, true
 	}
-	if source := w.supplyOf(given); source == opaqueSupply || source == bindingSupply && !same {
+	if source != noSupply {
 		return resolve.Identity{}, false
 	}
 	return w.Identity(n), true
 }
 
 // A supplied receiver needs positive agreement before its written name
-// can identify a member. A variable alone proves neither answer.
-func (w *state) memberOwner(n syntax.Node, object *graph.Value) (same, different bool) {
+// can identify a member. Apply that rule even if the member was read earlier.
+func (w *state) memberSource(n syntax.Node, object, given *graph.Value) supplyKind {
 	if n.Kind() != syntax.Member || object == nil {
-		return false, false
+		return noSupply
 	}
+	source := w.supplyOf(given)
 	base := n.One(syntax.PartObject)
-	if !base.Valid() {
-		return false, false
+	if !base.Valid() || source == opaqueSupply {
+		return source
 	}
 	id, owner := w.Identity(base), w.about[object].owner
 	if id.Outcome != resolve.Definite || id.Decl.Kind() != syntax.Module && id.Decl.Kind() != syntax.Class {
-		return false, false
+		return source
 	}
-	same = owner != nil && owner.Outcome == resolve.Definite && owner.Decl == id.Decl
-	return same, !same
+	if owner == nil || owner.Outcome != resolve.Definite || owner.Decl != id.Decl {
+		return opaqueSupply
+	}
+	return noSupply
 }
 
 // A value taken from a substituted object can be saved past restoration.
 // Attribute the substitution to the selection, not the stored object.
-func (w *state) selection(n syntax.Node, object, held *graph.Value, selected resolve.Identity) *graph.Value {
+func (w *state) selection(n syntax.Node, object, given, held *graph.Value, selected resolve.Identity) *graph.Value {
 	// An actual callable already supplies its own authority. Keep its
 	// identity for configuration, invocation and verification.
 	known := w.about[held]
@@ -157,8 +157,14 @@ func (w *state) selection(n syntax.Node, object, held *graph.Value, selected res
 		if !otherEntry(w.Identity(n.One(syntax.PartValue)), selected) {
 			return held
 		}
-	} else if _, different := w.memberOwner(n, object); !different {
-		return held
+	} else {
+		switch w.memberSource(n, object, given) {
+		case noSupply:
+			return held
+		case bindingSupply:
+			w.standing.recordSupply(held, bindingSupply, nil)
+			return held
+		}
 	}
 	v := w.derived(n, "member", object, held)
 	w.represent(v, held)
