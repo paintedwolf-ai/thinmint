@@ -19,7 +19,7 @@ func TestWorkStopsCoverOnlyAffectedRows(t *testing.T) {
 	}
 	unread.Cost.Unread = true
 	literal := &graph.Test{Name: unread.Name, Span: at}
-	if pairKey(unread).id == pairKey(literal).id || len(pairTests([]*graph.Test{unread}, []*graph.Test{literal}, false)) != 0 {
+	if pairKey(unread).id == pairKey(literal).id || len(pairTests([]*graph.Test{unread}, []*graph.Test{literal}, registrationSites{})) != 0 {
 		t.Fatal("a skipped row and a plain test with the same display name shared identity")
 	}
 	rows := []*graph.Test{complete, partial, unread}
@@ -76,7 +76,7 @@ func TestLiteralRowRequiresUniqueAnchor(t *testing.T) {
 	current := row("cases.go", false)
 	current.Name = "cases[1]"
 	current.Parameters[0].Value.Start = 24
-	if pairTests([]*graph.Test{old}, []*graph.Test{current}, false)[current] != old {
+	if pairTests([]*graph.Test{old}, []*graph.Test{current}, registrationSites{})[current] != old {
 		t.Fatal("display position displaced the same literal")
 	}
 	edited := row("cases.go", false)
@@ -93,13 +93,15 @@ func TestLiteralRowRequiresUniqueAnchor(t *testing.T) {
 			t.Error("an unsupported input inherited a literal identity")
 		}
 	}
+	unchanged := &snapshot{files: map[string]string{"cases.go": "same"}}
+	fixed := fileMoves{}.sitesBetween(unchanged, unchanged, "cases.go", "cases.go")
 	for _, rows := range [][]*graph.Test{
 		{edited},
 		{row("other.go", false)},
 		{row("cases.go", true)},
 		{current, row("cases.go", false)},
 	} {
-		if len(pairTests([]*graph.Test{old}, rows, true)) != 0 {
+		if len(pairTests([]*graph.Test{old}, rows, fixed)) != 0 {
 			t.Error("paired without a unique local literal")
 		}
 	}
