@@ -323,6 +323,7 @@ func unread(t *lifecycle.Test, row *lifecycle.Row, index int) *graph.Test {
 // the tests that it started, by registration.
 func (l *Lowerer) runs(t *lifecycle.Test, started registrations, left *fileSpace) (own []*graph.Test, ran map[*lifecycle.Test][]*graph.Test, err error) {
 	ran = map[*lifecycle.Test][]*graph.Test{}
+	effects := siblingRegistrationEffects(t)
 	spent := 0
 	for index := range max(1, len(t.Rows)) {
 		var row *lifecycle.Row
@@ -338,7 +339,7 @@ func (l *Lowerer) runs(t *lifecycle.Test, started registrations, left *fileSpace
 			continue
 		}
 		limit := min(l.budget, l.declBudget-spent)
-		w := l.walk(t, row, index, started, limit)
+		w := walkRow(l, t, row, index, started, limit, effects)
 		if !share(w.members, w.perhaps, left) {
 			return nil, nil, graph.ErrFileLimit
 		}
