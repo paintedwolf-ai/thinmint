@@ -58,7 +58,9 @@ elif choose():
 else:
     part = source[:]
     box['n'] = 1
-    %s`,
+    %s
+    if box['ok']:
+        return`,
 		`if choose():
     source[0] = other
     raise Exception()
@@ -66,14 +68,16 @@ if choose():
     part = source[:]
 part = source[:]
 box['n'] = 1
-%s`,
+%s
+if box['ok']:
+    return`,
 	} {
 		for _, tc := range []struct{ write, want string }{
 			{"part[0]['ok'] = True", maybe},
 			{"part[0] = other", never},
 		} {
 			body := "box = {'ok': False}\nother = {'ok': True}\nsource = [box]\n" +
-				fmt.Sprintf(setup, tc.write) + "\nif box['ok']:\n    return"
+				fmt.Sprintf(setup, tc.write)
 			if got := returned(testOf(t, "py", body, "")); got != tc.want {
 				t.Errorf("%s\nreturned %s, want %s", body, got, tc.want)
 			}
