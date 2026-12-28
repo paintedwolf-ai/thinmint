@@ -53,7 +53,7 @@ func (s *Scan) sight(t *syntax.Tree) *sight {
 			trees:   trees,
 			beside:  beside,
 			launches: sync.OnceValue(func() map[syntax.Node][]resolve.Assumption {
-				return s.newReader(s.program).launchesIn(trees)
+				return s.launchesIn(trees)
 			}),
 			marks: map[*frameworks.MarkReaders]func() markReads{},
 		}

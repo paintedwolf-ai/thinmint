@@ -97,6 +97,22 @@ func interruptsParent(l leaving) bool {
 
 // subtest runs a test that this one starts and waits for.
 func (c call) subtest() bool {
+	// An uninvoked function has no supplied arguments. Discovery still
+	// owns the child's checks, but this read starts no registration.
+	if !c.live() {
+		for _, a := range c.arguments {
+			fn := c.about[a.value].runs
+			if fn == nil {
+				continue
+			}
+			if child, _ := c.child(fn.node.One(syntax.PartBody)); child != nil && child.Provisional {
+				if within(fn.node, c.at) {
+					fn.read = true
+				}
+				return true
+			}
+		}
+	}
 	row, body, ok := c.registration()
 	if !ok || row.Registers != "test" {
 		return false
@@ -122,10 +138,6 @@ func (c call) subtest() bool {
 	}
 	if t == nil {
 		op.Total = c.part(row, fn)
-		return true
-	}
-	// Reading the checks of an uninvoked closure does not start a test.
-	if t.Provisional && !c.now.live() {
 		return true
 	}
 	rows := []*lifecycle.Row{nil}
@@ -204,6 +216,7 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) (*env, bool) {
 	w.region, w.controls = w.newRegion("body", s.Declaration, nil), nil
 	w.conditional, w.level, w.handling, w.hooked, w.out, w.callGaps = false, 0, nil, false, nil, nil
 	w.handed = nil
+	w.seenDamage = nil
 	w.bounds = bounds{reached: map[string]bool{}, statement: outer.statement}
 	for _, reason := range slices.Sorted(maps.Keys(outer.reached)) {
 		w.limit(reason)
@@ -251,6 +264,7 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) (*env, bool) {
 	w.test, w.region, w.controls, w.ends, w.bounds = test, outer.region, outer.controls, outer.ends, outer.bounds
 	w.conditional, w.level, w.handling, w.hooked, w.out, w.callGaps = outer.conditional, outer.level, outer.handling, hooked, outer.out, outer.callGaps
 	w.handed = outer.handed
+	w.seenDamage = outer.seenDamage
 	if len(w.Touches(s.fn.node).Writes) > 0 {
 		w.relies.Add(relied...) // the parent reads what was written
 	}
@@ -291,14 +305,4 @@ func (m *memory) sharedBy(paths []path) path {
 		out.known, out.unknown = m.shared(out.known, p.known), out.unknown && p.unknown
 	}
 	return out
-}
-
-// started reads a call on a handle of the running test that starts a test in it
-// or registers code for its end.
-func (r *reading) started(c call) *graph.Value {
-	c.receiver = r.receiver(c.at)
-	if !c.subtest() && !c.registers() {
-		return nil
-	}
-	return r.made(c.at, "id")
 }

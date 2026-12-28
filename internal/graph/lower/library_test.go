@@ -172,3 +172,90 @@ fn a() {
 		}
 	}
 }
+
+func TestConventionalLibraryCall(t *testing.T) {
+	const pkg = "[package]\nname='shop'\nversion='0.1.0'\n"
+	const source = "pub fn total(count: i32) -> i32 { count * 2 }"
+	const check = "extern crate shop;\nuse shop::total;\n#[test] fn price() { assert_eq!(total(3), 6); }"
+	for _, c := range []struct {
+		name, settings, path string
+		known                bool
+	}{
+		{"default", "", "src/lib.rs", true},
+		{"manual binary", "edition='2015'\n[[bin]]\nname='shop'", "src/lib.rs", true},
+		{"inherited", "edition.workspace=true", "src/lib.rs", true},
+		{"disabled", "autolib=false", "src/lib.rs", false},
+		{"unread edition", "edition.workspace=false", "src/lib.rs", false},
+		{"missing root", "", "src/amount.rs", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			g := rustTargetTest(t, pkg+c.settings, []rustFile{
+				{"tests/price.rs", check},
+				{c.path, source},
+				{"src/main.rs", "fn main() {}"},
+			})
+			if len(g.Operations) != 1 {
+				t.Fatalf("expected the price call, got %v", g.Operations)
+			}
+			op := g.Operations[0]
+			if op.Production != c.known {
+				t.Errorf("production %t, want %t", op.Production, c.known)
+			}
+			if c.known {
+				if op.Target == "" || op.Summary == nil || op.Summary.Path != "src/lib.rs" {
+					t.Errorf("missing library target: %+v", op)
+				}
+			} else if op.Summary != nil || !op.Unknown {
+				t.Errorf("expected unresolved call: %+v", op)
+			}
+		})
+	}
+}
+
+func TestNestedLibraryImport(t *testing.T) {
+	const pkg = "[package]\nname='shop'\nversion='0.1.0'\n"
+	const local = "mod shop {pub fn total(x:i32)->i32{x+2}}\n"
+	const body = "use shop::total; #[test] fn price(){assert_eq!(total(2),4);}"
+	for _, c := range []struct {
+		name, edition, root, nested string
+		known                       bool
+	}{
+		{"root module", "", local, "", false},
+		{"inherited", "edition.workspace=true", local, "", false},
+		{"competing modules", "edition='2015'", local, local, false},
+		{"same library", "edition='2015'", "extern crate shop;", "", true},
+		{"extern prelude", "edition='2021'", "", "", true},
+		{"modern local", "edition='2021'", local, "", true},
+		{"modern wildcard", "edition='2024'", "use proptest::prelude::*;", "", true},
+		{"inherited wildcard", "edition.workspace=true", "use proptest::prelude::*;", "", true},
+	} {
+		for _, separate := range []bool{false, true} {
+			files := []rustFile{
+				{"tests/price.rs", c.root + "mod nested {" + c.nested + body + "}"},
+				{"src/lib.rs", "pub fn total(x:i32)->i32{x*2}"},
+			}
+			if separate {
+				files[0] = rustFile{"tests/price/nested.rs", c.nested + body}
+				files = append(files, rustFile{"tests/price/main.rs", c.root + "mod nested;"})
+			}
+			g := rustTargetTest(t, pkg+c.edition, files)
+			if len(g.Operations) != 1 {
+				t.Fatalf("%s in %s: expected one call, got %v", c.name, files[0].path, g.Operations)
+			}
+			op := g.Operations[0]
+			assumed := slices.ContainsFunc(g.Assumed, func(a graph.Assumption) bool {
+				return a.Name == "shop" && a.Reason == string(resolve.ImportLacks)
+			})
+			if assumed != (c.name == "inherited wildcard") {
+				t.Errorf("%s in %s: unexpected import assumptions: %v", c.name, files[0].path, g.Assumed)
+			}
+			if c.known {
+				if !op.Production || op.Summary == nil || op.Summary.Path != "src/lib.rs" {
+					t.Errorf("%s in %s: missing library call: %+v", c.name, files[0].path, op)
+				}
+			} else if op.Production || op.Summary != nil || !op.Unknown {
+				t.Errorf("%s in %s: disputed package call: %+v", c.name, files[0].path, op)
+			}
+		}
+	}
+}

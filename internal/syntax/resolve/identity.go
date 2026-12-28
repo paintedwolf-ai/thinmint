@@ -59,7 +59,7 @@ const (
 	flagSilent                                // neither the file nor a file whose names it takes writes the name
 	flagGetters                               // alternatives are all known descriptors
 	flagLoaded                                // the value returned by a module loader
-	flagTypeOnly                              // a name passed through a type-only import or export
+	flagTypeOnly                              // a type without an established runtime value
 	flagProvided                              // a supplied value may inherit shared members
 	flagAmbientNull                           // an alias keeps the value of the ambient binding
 	flagReceiver                              // a type names members without naming their storage
@@ -74,6 +74,9 @@ func (id Identity) onReceiver() bool { return id.flags&flagReceiver != 0 }
 func Provided(name string) *Identity {
 	return &Identity{Outcome: External, Module: name, flags: flagProvided}
 }
+
+// Supplied reports whether the lifecycle supplied the receiver.
+func (id Identity) Supplied() bool { return id.flags&flagProvided != 0 }
 
 // LoadedValue distinguishes the value returned by a loader from a namespace.
 func (id Identity) LoadedValue() bool {

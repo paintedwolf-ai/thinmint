@@ -40,7 +40,11 @@ func (r *reading) steps(n syntax.Node, e checks.Expression) *graph.Value {
 		}
 	}
 	if len(e.Gaps) > 0 {
-		return r.brokenChain(n, e)
+		c := call{walker: r.walker, at: n}
+		if len(e.Steps) == 0 {
+			c = r.prepare(n)
+		}
+		return r.brokenChain(c, e)
 	}
 	if len(e.Steps) == 0 {
 		return nil
@@ -81,23 +85,23 @@ func valued(r *frameworks.CheckRow) bool {
 
 // brokenChain is a chain with a link that has no row. What came before holds.
 // The link and those after it may check the subject.
-func (r *reading) brokenChain(n syntax.Node, e checks.Expression) *graph.Value {
+func (r *reading) brokenChain(c call, e checks.Expression) *graph.Value {
 	var reach []*graph.Value
-	for _, s := range e.Steps {
-		reach = append(reach, r.values[s.Subject.Node])
-	}
-	c := call{walker: r.walker, at: n}
-	for _, a := range n.All(syntax.PartArguments) {
-		c.arguments = append(c.arguments, argument{value: r.valueOf(a.One(syntax.PartValue))})
-	}
 	if len(e.Steps) == 0 {
-		if v := r.started(c); v != nil {
-			return v
+		if c.subtest() || c.registers() {
+			return r.made(c.at, "id")
+		}
+	} else {
+		for _, s := range e.Steps {
+			reach = append(reach, r.values[s.Subject.Node])
+		}
+		for _, a := range c.at.All(syntax.PartArguments) {
+			c.arguments = append(c.arguments, argument{value: r.valueOf(a.One(syntax.PartValue))})
 		}
 	}
 	v := c.operation()
 	v.Origin.Unknown = true
-	if on := r.heldBy(n); on != nil && on.DoubleAutoMembers {
+	if on := r.heldBy(c.at); on != nil && on.DoubleAutoMembers {
 		r.perhapsAnother(v)
 	}
 	r.unknown(unknown{reason: "a link without a meaning", at: e.Gaps[0].At, extent: graph.CallExtent, call: v.Origin, reach: append(reach, c.values()...), mayCheck: true, mayExit: true, replaces: true})
@@ -119,6 +123,22 @@ func (r *reading) valueOf(n syntax.Node) *graph.Value {
 		r.values[n] = v
 	}
 	return v
+}
+
+// evalGaps evaluates argument expressions that no operand claimed so their
+// evaluation side effects are preserved independently of row uncertainty.
+func (r *reading) evalGaps(s checks.Step) {
+	for _, g := range s.Gaps {
+		switch {
+		case g.At == s.At: // what is missing has the place of the call
+		case within(s.At, g.At): // a later link, whose value is that of the chain read here
+			for _, a := range g.At.All(syntax.PartArguments) {
+				r.valueOf(a.One(syntax.PartValue))
+			}
+		default:
+			r.valueOf(g.At)
+		}
+	}
 }
 
 func (r *reading) step(s checks.Step) *graph.Value {
@@ -145,6 +165,9 @@ func (r *reading) step(s checks.Step) *graph.Value {
 		parent := s.At.Parent().Kind()
 		exposesResult := parent != syntax.Block && parent != syntax.Resource
 		v := r.extent(s, exposesResult, func() { r.result = r.subject(s.Subject) })
+		if !r.now.live() {
+			return nil
+		}
 		if !s.Row.OpenCompletion && open(s) {
 			return r.opened(s, r.result, nil)
 		}
@@ -157,17 +180,7 @@ func (r *reading) step(s checks.Step) *graph.Value {
 		subject = r.valueOf(s.Subject.Node)
 	}
 	operands := r.operands(s.At, &s)
-	for _, g := range s.Gaps {
-		switch {
-		case g.At == s.At: // what is missing has the place of the call
-		case within(s.At, g.At): // a later link, whose value is that of the chain read here
-			for _, a := range g.At.All(syntax.PartArguments) {
-				r.valueOf(a.One(syntax.PartValue))
-			}
-		default:
-			r.valueOf(g.At)
-		}
-	}
+	r.evalGaps(s)
 	if s.Row.Clears {
 		if on := r.receiver(s.At); on != nil {
 			if r.standing.cleared == nil {
@@ -212,7 +225,7 @@ func (r *reading) step(s checks.Step) *graph.Value {
 			r.expects(s, subject, operands)
 			return subject
 		}
-		return r.check(s, subject, operands)
+		return r.check(s, subject, operands, stated(s.At))
 	case "verify":
 		return r.verifies(s, subject)
 	case "step":

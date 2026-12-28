@@ -3,6 +3,7 @@ package lower
 import (
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
@@ -167,4 +168,29 @@ func TestHelper(t *testing.T) {
 	expect(t, helped(func() drafts { return drafts{on("skip")} }), "skip")
 	expect(t, helped(func() drafts { return drafts{returns(), on("check", "a")} }), "truthy b")
 	expect(t, helped(func() drafts { return drafts{on("help")} }), "truthy b")
+}
+
+func TestSharedChoices(t *testing.T) {
+	m := newMemory()
+	x, y, z := &graph.Value{}, &graph.Value{}, &graph.Value{}
+	tail := m.more(nil, x, nil, true)
+	left := m.more(tail, y, nil, false)
+	right := m.more(tail, z, nil, false)
+	for _, pair := range []struct{ a, b, want *choice }{
+		{nil, nil, nil}, {nil, left, nil}, {left, nil, nil},
+		{left, left, left}, {left, right, tail}, {right, left, tail},
+		{tail, right, tail}, {right, tail, tail},
+		{m.more(left, x, nil, false), right, tail},
+		{m.more(left, x, y, false), m.more(right, x, z, false), tail},
+	} {
+		if got := m.shared(pair.a, pair.b); got != pair.want {
+			t.Errorf("shared(%p, %p) = %p, want %p", pair.a, pair.b, got, pair.want)
+		}
+	}
+	// Preserve the left path's order and repetitions above the common tail.
+	a := m.more(m.more(left, x, nil, true), z, nil, false)
+	got := m.shared(a, right)
+	if got == nil || got.of != z || got.truth || got.before == nil || got.before.of != x || !got.before.truth || got.before.before != tail {
+		t.Fatalf("lost a repeated choice or changed its position: %+v", got)
+	}
 }

@@ -378,3 +378,22 @@ func TestReadSettingsTOMLKeySegments(t *testing.T) {
 		})
 	}
 }
+
+func TestModuleLossSkipsFunctionBodies(t *testing.T) {
+	const head = "package shop\nfunc f() { call(1 +) }\n"
+	for _, tail := range []string{"", "var x = call(2 +)\n"} {
+		tree := parse(t, head+tail)
+		losses := tree.Losses()
+		if len(losses) == 0 || tree.LossCount() != len(losses) || losses[0].Span().Line != 2 {
+			t.Fatalf("missing function loss: %v", losses)
+		}
+		at := tree.ModuleLoss()
+		if tail == "" {
+			if at.Valid() {
+				t.Fatal("a function body damaged the module")
+			}
+		} else if !at.Valid() || at.Span().Line != 3 || !slices.Contains(losses, at) {
+			t.Fatalf("did not locate the damaged initializer: %v", at)
+		}
+	}
+}

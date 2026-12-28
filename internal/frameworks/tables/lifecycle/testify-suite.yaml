@@ -8,10 +8,10 @@ names:
   Test: {registers: test, by: convention, convention: {prefix: Test, kind: member}}
   SetupSuite: {registers: hook, by: convention, convention: {kind: member}, when: before, each: scope}
   TearDownSuite: {registers: hook, by: convention, convention: {kind: member}, when: after, each: scope}
-  SetupTest: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test, order: written}
-  BeforeTest: SetupTest
-  AfterTest: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test, order: written}
-  TearDownTest: AfterTest
+  SetupTest: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test, order: first}
+  BeforeTest: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test, order: written}
+  AfterTest: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test, order: first}
+  TearDownTest: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test, order: written}
   Run: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}}
   # They run for each call of Run in a test and not for the test itself.
   SetupSubTest: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test, modifies: [skip], skip_when: unknown}
