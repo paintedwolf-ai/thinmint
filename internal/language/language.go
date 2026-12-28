@@ -197,6 +197,7 @@ type ImportPath struct {
 	Used       bool                `doc:"used"`       // an import that nothing in the file uses is an error
 	Dynamic    []string            `doc:"dynamic"`    // functions that load a module whose name they are given
 	Stated     string              `doc:"stated"`     // the annotation that names the file of a module
+	MacroUse   string              `doc:"macro_use"`  // the annotation extending textual macro scope
 	Library    Library             `doc:"library"`
 }
 

@@ -14,7 +14,7 @@ rules:
   scope.files: file
   scope.spaces: [method, type, macro]
   scope.table: {}
-  import.path: {by: module, suffixes: [.rs, /mod.rs], stated: path}
+  import.path: {by: module, suffixes: [.rs, /mod.rs], stated: path, macro_use: macro_use}
   import.binds: last
   import.conflict: error
   import.calls: []

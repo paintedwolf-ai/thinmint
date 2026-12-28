@@ -11,10 +11,11 @@ import (
 // modules records the files that module declarations can name.
 type modules struct {
 	library map[*file]LibraryRole
-	files   map[syntax.Node]string    // the file of a module that is declared without a body
-	above   map[*file][]syntax.Node   // the declarations that name a file
-	roots   map[*file]bool            // files that can be roots even when named by a module
-	macros  map[*file]map[string]bool // possible textual macros in connected modules
+	files   map[syntax.Node]string        // the file of a module that is declared without a body
+	above   map[*file][]syntax.Node       // the declarations that name a file
+	roots   map[*file]bool                // files that can be roots even when named by a module
+	macros  map[*file]map[string]bool     // possible textual macros in connected modules
+	extends map[syntax.Node][]syntax.Node // modules extending macro scope, by enclosing scope
 }
 
 const (
@@ -26,6 +27,7 @@ const (
 // by several roots join their scopes conservatively, even in a cycle.
 func (p *Program) indexMacros(all []*file) {
 	m := p.modules
+	m.extends = map[syntax.Node][]syntax.Node{}
 	linked := map[*file][]*file{}
 	for child, places := range m.above {
 		for _, place := range places {
@@ -43,6 +45,12 @@ func (p *Program) indexMacros(all []*file) {
 		group := []*file{first}
 		for i := 0; i < len(group); i++ {
 			f := group[i]
+			for _, n := range f.classes {
+				if n.Attr(syntax.AttrForm) == "namespace" && f.extendsMacros(n) {
+					home := f.homeOf(n)
+					m.extends[home] = append(m.extends[home], n)
+				}
+			}
 			for name, ds := range f.scopeOf(f.root).groups {
 				if slices.ContainsFunc(ds, func(d *decl) bool { return d.macro }) {
 					names[name] = true
@@ -80,14 +88,11 @@ func (f *file) outlines() []syntax.Node {
 func (f *file) pathOf(n syntax.Node) (string, bool) {
 	var name string
 	for _, a := range n.All(syntax.PartAnnotations) {
-		if a.Kind() != syntax.Annotation {
-			if f.hasPath(a) {
-				return "", false
-			}
+		if !hasAnnotation(a, f.pathAnnotation) {
 			continue
 		}
-		if !f.hasPath(a) {
-			continue
+		if a.Kind() != syntax.Annotation {
+			return "", false
 		}
 		v := a.One(syntax.PartValue)
 		args := v.All(syntax.PartArguments)
@@ -106,14 +111,17 @@ func (f *file) pathOf(n syntax.Node) (string, bool) {
 	return name, true
 }
 
-func (f *file) hasPath(a syntax.Node) bool {
+// Conditional annotations can be nested inside build branches. Match only
+// the attribute itself, never another name in its arguments.
+func hasAnnotation(a syntax.Node, matches func(syntax.Node) bool) bool {
 	if a.Kind() != syntax.Annotation {
-		return slices.ContainsFunc(a.Children(), f.hasPath)
+		return slices.ContainsFunc(a.Children(), func(n syntax.Node) bool { return hasAnnotation(n, matches) })
 	}
 	v := a.One(syntax.PartValue)
-	if !v.Valid() {
-		return false
-	}
+	return v.Valid() && matches(v)
+}
+
+func (f *file) pathAnnotation(v syntax.Node) bool {
 	if v.Kind() == syntax.Call {
 		v = v.One(syntax.PartCallee)
 	}
