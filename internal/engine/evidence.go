@@ -428,11 +428,20 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 	if subjectKey == "" {
 		subjectKey = bindingKey(data, f, g.Declaration.Path)
 		inputs = subjectInputs(data)
+		switch v := data.(type) {
+		case *graph.Check:
+			f.unkeyed = v.ExpressionHash == [32]byte{}
+		case *constraintObservation:
+			f.unkeyed = v.check != nil && v.check.ExpressionHash == [32]byte{}
+		}
 	}
 	key := findingKey{subject: subjectKey}
 	if len(inputs) > 0 {
 		key.inputs, _ = operandKey(inputs, nil)
 		f.unkeyed = key.inputs == ""
+	}
+	if g.Change != "" && m.Rule.Scope != "change" {
+		f.subject = data
 	}
 	f.Assumed = a.assumed(data, m.Proof)
 	if g.pending != nil {
@@ -469,7 +478,7 @@ func bindingKey(data any, f Finding, path string) string {
 		if v.Kind == "throws" && (variant == "root_failure" || variant == "unknown_failure") {
 			variant = ""
 		}
-		return digest("check", v.Kind, variant, canonicalBinding(v.Expr))
+		return digest("check", v.Kind, variant, string(v.ExpressionHash[:]))
 	case *graph.Path:
 		parts := []string{"path", fmt.Sprint(v.TookThen), fmt.Sprint(v.HasExit("return")), fmt.Sprint(v.HasCaughtFailure()), fmt.Sprint(len(v.Checks))}
 		if v.Guard != nil {
@@ -517,7 +526,7 @@ func bindingKey(data any, f Finding, path string) string {
 			parts = append(parts, canonicalBinding(v.operation.Name))
 		}
 		if v.check != nil {
-			parts = append(parts, canonicalBinding(v.check.Expr))
+			parts = append(parts, string(v.check.ExpressionHash[:]))
 		}
 		return digest(parts...)
 	case *casePair:

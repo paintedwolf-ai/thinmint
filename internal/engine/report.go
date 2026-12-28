@@ -132,6 +132,7 @@ type Finding struct {
 	occurrence  string // subject and ordinal across revisions
 	key         string // coarse binding for comparison with unknown candidates
 	unkeyed     bool   // input identity depends on declaration syntax
+	subject     any    // only during changed comparison
 
 	Binding          string       `json:"binding,omitempty"`
 	ID               string       `json:"id"`

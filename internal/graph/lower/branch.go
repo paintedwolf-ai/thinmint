@@ -238,12 +238,12 @@ func (b *branching) arm(arm syntax.Node, guard, otherwise *graph.Value, certain 
 		priorMode := b.speculative
 		b.speculative = true
 		b.now.paths = []path{{}}
-		unknowns, limits := len(b.test.Unknowns), slices.Clone(b.test.Cost.Limits)
+		unknowns, lost, limits := len(b.test.Unknowns), b.test.ParseLoss(), slices.Clone(b.test.Cost.Limits)
 		prior := maps.Clone(b.reached)
 		defer func() {
 			b.speculative = priorMode
 			b.out, b.now = b.out[:from], flow{env: b.now.env.push()}
-			b.test.TruncateUnknowns(unknowns)
+			b.test.TruncateUnknowns(unknowns, lost)
 			b.test.Cost.Limits, b.reached = limits, prior
 			// The speculative arm still spent work and read nodes.
 			b.stoppedReading()
@@ -317,7 +317,7 @@ func (w *state) either(a, b *graph.Value, at syntax.Node) *graph.Value {
 }
 
 // shortCircuit evaluates the right operand only when the left one requires it.
-func (w operators) shortCircuit(op syntax.Operator, at syntax.Node, left *graph.Value, right func() *graph.Value) *graph.Value {
+func (w operators) shortCircuit(op syntax.Operator, at syntax.Node, left *graph.Value, right func() *graph.Value, sides ...syntax.Node) *graph.Value {
 	base, result := w.fork(), w.temporary()
 	defer w.now.turnedBefore()()
 	guard := left
@@ -345,5 +345,9 @@ func (w operators) shortCircuit(op syntax.Operator, at syntax.Node, left *graph.
 	if value == nil {
 		return left
 	}
-	return w.expression(at, symbol(op), left, value)
+	resultValue := w.expression(at, symbol(op), left, value)
+	if len(sides) > 0 && composed(resultValue) {
+		w.recordSides(resultValue, sides)
+	}
+	return resultValue
 }
