@@ -77,12 +77,12 @@ func (in *inputs) of(c callable, r role, supplied []syntax.Node) []Input {
 	provided := false
 	open := slices.ContainsFunc([]string{"through", "matched", "provides"}, r.unknownField)
 	for _, p := range c.parameters() {
+		if slices.Contains(supplied, p) {
+			continue
+		}
 		if t := parameterType(p); matched == "position" && !provided && r.row.Provides != "" && t.Valid() && is(in.Identity(t), r.row.Provides) {
 			provided = true // its type says which one it is
 			out = append(out, Input{Target: p, Name: parameterName(p), Through: "parameter", Provided: r.row.Provides})
-			continue
-		}
-		if slices.Contains(supplied, p) {
 			continue
 		}
 		switch {
