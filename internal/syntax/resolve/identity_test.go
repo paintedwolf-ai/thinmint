@@ -158,3 +158,35 @@ func TestImplicitMissCost(t *testing.T) {
 		}
 	}
 }
+
+func TestFinalNameComponent(t *testing.T) {
+	t.Parallel()
+	for _, sep := range []string{".", "::", "∙:"} {
+		s := style{separator: sep}
+		for _, c := range []struct{ name, want string }{
+			{"", ""},
+			{sep + sep, ""},
+			{"Cart", "Cart"},
+			{sep + "Cart" + sep, "Cart"},
+			{"shop" + sep + sep + "λ" + sep, "λ"},
+		} {
+			if got := s.lastComponent(c.name); got != c.want {
+				t.Errorf("separator %q, %q ended in %q, want %q", sep, c.name, got, c.want)
+			}
+		}
+	}
+}
+
+func TestExtensionKeyCost(t *testing.T) {
+	for _, surface := range language.Surfaces() {
+		f := &file{rules: &surface.Rules}
+		name := "shop" + surface.Rules.NamePath.Separator + "Cart"
+		var key string
+		allocs := testing.AllocsPerRun(20, func() {
+			key = f.style().lastComponent(name)
+		})
+		if key != "Cart" || allocs != 0 {
+			t.Errorf("%s: extension key %q, allocations per lookup %.1f", surface.Name, key, allocs)
+		}
+	}
+}
