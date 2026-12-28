@@ -537,6 +537,86 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 `,
 			wantRule: true,
 		},
+		{
+			name: "unknown list spread before first-parameter keyword cannot supply later required parameter",
+			source: `def test_case(xs):
+    def f(a, b):
+        return "ok"
+    s = f(*xs, a=2)
+    assert s.startswith("")
+`,
+			wantRule: false,
+		},
+		{
+			name: "unknown list spread before second-parameter keyword can supply first required parameter",
+			source: `def test_case(xs):
+    def f(a, b):
+        return "ok"
+    s = f(*xs, b=2)
+    assert s.startswith("")
+`,
+			wantRule: true,
+		},
+		{
+			name: "nested unknown list spread before first-parameter keyword rejects impossible call",
+			source: `def test_case(xs):
+    def f(a, b):
+        return "ok"
+    s = f(*[*xs], a=2)
+    assert s.startswith("")
+`,
+			wantRule: false,
+		},
+		{
+			name: "nested unknown list spread before second-parameter keyword enters helper",
+			source: `def test_case(xs):
+    def f(a, b):
+        return "ok"
+    s = f(*[*xs], b=2)
+    assert s.startswith("")
+`,
+			wantRule: true,
+		},
+		{
+			name: "unknown list spread with map spread still rejects when no positional slot is reachable",
+			source: `def test_case(xs, kw):
+    def f(a, b):
+        return "ok"
+    s = f(*xs, a=2, **kw)
+    assert s.startswith("")
+`,
+			wantRule: false,
+		},
+		{
+			name: "empty list spread with map spread allows keyword-bound first parameter",
+			source: `def test_case(kw):
+    def f(a, b):
+        return "ok"
+    s = f(*[], a=2, **kw)
+    assert s.startswith("")
+`,
+			wantRule: true,
+		},
+		{
+			name: "unknown list spread before keyword-bound first parameter rejects even when second has default",
+			source: `def test_case(xs):
+    def f(a, b="ok"):
+        return b
+    s = f(*xs, a=2)
+    assert s.startswith("")
+`,
+			wantRule: false,
+		},
+		{
+			name: "empty list spread before keyword-bound first parameter preserves second default",
+			source: `def test_case():
+    def f(a, b="ok"):
+        return b
+    s = f(*[], a=2)
+    assert s.startswith("")
+`,
+			wantRule: true,
+		},
 	}
 
 	for _, tc := range cases {
@@ -562,4 +642,44 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("helper-derived finding location distinguishes valid reverse keyword from impossible spread", func(t *testing.T) {
+		validSrc := `def test_case(xs):
+    def helper(a, b):
+        assert "ok".startswith("")
+    helper(*xs, b=2)
+`
+		validReport := scanPythonSpreadReport(t, plan, validSrc)
+		var validLines []int
+		for _, g := range validReport.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID == "T405" && f.Span.Path == "test_spread_binding.py" {
+					validLines = append(validLines, f.Span.Line)
+				}
+			}
+		}
+		if len(validLines) != 1 || validLines[0] != 3 {
+			t.Fatalf("valid helper T405 lines = %v, want [3]; unknowns=%+v", validLines, validReport.Run.Unknowns)
+		}
+		if validReport.Run.Unknowns.Causes["call arguments do not match parameters"] != 0 {
+			t.Fatalf("valid helper call-mismatch unknowns = %+v, want 0", validReport.Run.Unknowns)
+		}
+
+		invalidSrc := `def test_case(xs):
+    def helper(a, b):
+        assert "ok".startswith("")
+    helper(*xs, a=2)
+`
+		invalidReport := scanPythonSpreadReport(t, plan, invalidSrc)
+		for _, g := range invalidReport.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID == "T405" {
+					t.Fatalf("impossible spread call emitted helper T405 at %+v", f.Span)
+				}
+			}
+		}
+		if invalidReport.Run.Unknowns.Causes["call arguments do not match parameters"] != 1 {
+			t.Fatalf("impossible spread call expected call-mismatch cause=1, got %+v", invalidReport.Run.Unknowns)
+		}
+	})
 }
