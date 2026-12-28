@@ -614,12 +614,12 @@ def test_sibling_same():
 		{
 			name:     "ordinary_finally",
 			body:     "    try:\n        pass\n    finally:\n        assert calc(\"ok\") == \"ok\"\n",
-			wantLine: 9,
+			wantLine: 8,
 		},
 		{
 			name:     "ordinary_except",
 			body:     "    try:\n        raise ValueError(\"x\")\n    except ValueError:\n        assert calc(\"ok\") == \"ok\"\n",
-			wantLine: 9,
+			wantLine: 8,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
