@@ -398,6 +398,22 @@ func (c call) leaves(by *graph.Value, fn syntax.Node, s *summary, lost bool) {
 		if of.of == aVariable && of.inside || of.of != aVariable && lost {
 			return nil
 		}
+		if of.of == anArgument && slices.ContainsFunc(c.arguments, func(a argument) bool { return a.spread }) {
+			indices, _ := argumentCandidates(fn, of.param, passedArgs(c.arguments), c.receiver != nil && c.takesSelf(c.rules, fn))
+			var direct []*graph.Value
+			for _, ai := range indices {
+				a := c.arguments[ai]
+				if a.value == nil {
+					continue
+				}
+				if a.spread {
+					w.mutation().loseInside(a.value, by)
+				} else {
+					direct = append(direct, a.value)
+				}
+			}
+			return direct
+		}
 		values, _ := c.changedBy(of, fn, c.now.env.reachable)
 		return values
 	})
@@ -412,18 +428,17 @@ func (c call) changedBy(of changing, fn syntax.Node, read func(*slot) *graph.Val
 	case aVariable:
 		return []*graph.Value{read(c.slotOf(*of.name))}, false
 	}
-	given := make([]passed, len(c.arguments))
-	for i, a := range c.arguments {
-		given[i] = passed{label: a.label, spread: a.spread, keyed: a.keyed}
+	indices, known := argumentCandidates(fn, of.param, passedArgs(c.arguments), c.receiver != nil && c.takesSelf(c.rules, fn))
+	if known {
+		return []*graph.Value{c.arguments[indices[0]].value}, !of.maybe
 	}
-	i, known := taken(fn, of.param, given, c.takesSelf(c.rules, fn))
-	switch {
-	case !known:
-		return c.values(), false
-	case i < 0:
-		return nil, false
+	out := make([]*graph.Value, 0, len(indices))
+	for _, ai := range indices {
+		if v := c.arguments[ai].value; v != nil {
+			out = append(out, v)
+		}
 	}
-	return []*graph.Value{c.arguments[i].value}, !of.maybe
+	return out, false
 }
 
 // effects lists what a function writes that outlives the call.
