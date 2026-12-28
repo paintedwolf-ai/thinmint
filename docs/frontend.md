@@ -1908,8 +1908,9 @@ including direct columns in a mixed table and even an empty name list.
 Known column names still reserve those inputs before fixture setup. A fixture
 requesting such a column gets an unknown value. A direct column also
 replaces a same-named fixture requested through `autouse` or `usefixtures`.
-Unrelated fixtures can still run. If the column names themselves are unknown, any requested name could
-be a column. Direct uses of the same shared table can also become unresolved.
+Unrelated fixtures can still run. Unknown column names can replace even
+automatic or explicitly requested fixtures, so their checks and exits stay
+uncertain. Direct uses of the same shared table can also become unresolved.
 
 The limit is 256 rows per declaration, including combinations of sources.
 If a table exceeds the limit or a source cannot be read, thinmint counts

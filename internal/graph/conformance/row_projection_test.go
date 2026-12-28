@@ -177,6 +177,7 @@ def test_peer(z): assert z == 1
 
 func TestUnreadRowInputs(t *testing.T) {
 	const head = `import pytest
+from service import load, columns
 @pytest.fixture
 def db(request): return request.param
 @pytest.fixture
@@ -186,15 +187,18 @@ def other(): return "real"
 @pytest.fixture(autouse=True)
 def setup(mode): assert mode
 `
+	opaque := lowered(t, python(head+"@pytest.mark.parametrize(columns(), [7])\ndef test_read(other): assert other == 'real'\n"))
+	if opaque.RowKind != graph.UnidentifiedRows || len(opaque.Checks) != 1 || len(opaque.Checks[0].Operands) != 2 || opaque.Checks[0].Operands[0].Raw == `"real"` {
+		t.Fatal("unknown names may replace either the setup or the fixture used by the body")
+	}
 	for _, tc := range []struct {
-		mark        string
-		mode, other bool
+		mark string
+		mode bool
 	}{
-		{"@pytest.mark.parametrize('db,mode', [('a','')], indirect=['db'])", false, true},
-		{"@pytest.mark.parametrize(argnames=('db','mode'), argvalues=load())", false, true},
-		{"@pytest.mark.parametrize('db', load())\n@pytest.mark.parametrize('mode', [''])", false, true},
-		{"@pytest.mark.parametrize('db', load())", true, true},
-		{"@pytest.mark.parametrize(columns, load())", false, false},
+		{"@pytest.mark.parametrize('db,mode', [('a','')], indirect=['db'])", false},
+		{"@pytest.mark.parametrize(argnames=('db','mode'), argvalues=load())", false},
+		{"@pytest.mark.parametrize('db', load())\n@pytest.mark.parametrize('mode', [''])", false},
+		{"@pytest.mark.parametrize('db', load())", true},
 	} {
 		t.Run(tc.mark, func(t *testing.T) {
 			g := lowered(t, python(head+tc.mark+"\ndef test_read(db,mode,other): assert other == 'real'\n"))
@@ -206,7 +210,7 @@ def setup(mode): assert mode
 			if (mode.Raw == `"fast"`) != tc.mode || !tc.mode && mode.AlwaysTruthy() {
 				t.Errorf("wrong source for the setup argument: %s %s", mode.Kind, mode.Raw)
 			}
-			if (other.Raw == `"real"`) != tc.other {
+			if other.Raw != `"real"` {
 				t.Errorf("wrong source for the body argument: %s %s", other.Kind, other.Raw)
 			}
 		})
@@ -232,6 +236,23 @@ func TestRowProviderSetup(t *testing.T) {
 	for _, request := range []struct{ how, fixture, ask string }{
 		{"automatic", "(autouse=True)", ""}, {"requested", "", "@pytest.mark.usefixtures('mode')\n"},
 	} {
+		head := "import pytest\nfrom service import ready, columns\n@pytest.fixture" + request.fixture + "\ndef mode():\n    assert ready()\n    return 3\n" + request.ask
+		t.Run(request.how+"/unknown", func(t *testing.T) {
+			g := lowered(t, python(head+"@pytest.mark.parametrize(columns(), [7])\ndef test_mode(tmp_path): assert tmp_path == 7\n"))
+			if g.RowKind != graph.UnidentifiedRows || len(g.Checks) != 1 || len(g.Checks[0].Operands) != 2 || g.Checks[0].Operands[0].Raw == "7" {
+				t.Fatal("unknown names must not imply setup ran or supplied a cell")
+			}
+			for _, u := range g.Unknowns {
+				at := u.Site.Line == 3 || u.Site.Line == 4
+				if request.ask != "" {
+					at = u.Site.Line == 7
+				}
+				if at && u.Extent == graph.DeclarationExtent && u.MayCheck && u.MayExit && u.Reason != "" {
+					return
+				}
+			}
+			t.Error("missing possible setup check and exit at the fixture or its request")
+		})
 		for _, tc := range []struct {
 			name, column string
 			checks       int
@@ -239,8 +260,7 @@ func TestRowProviderSetup(t *testing.T) {
 			{"replaced", "mode", 1}, {"independent", "level", 2},
 		} {
 			t.Run(request.how+"/"+tc.name, func(t *testing.T) {
-				g := lowered(t, python("import pytest\nfrom service import ready\n@pytest.fixture"+request.fixture+"\ndef mode():\n    assert ready()\n    return 3\n"+
-					request.ask+"@pytest.mark.parametrize('"+tc.column+"', [7])\ndef test_mode("+tc.column+"): assert "+tc.column+" == 7\n"))
+				g := lowered(t, python(head+"@pytest.mark.parametrize('"+tc.column+"', [7])\ndef test_mode("+tc.column+"): assert "+tc.column+" == 7\n"))
 				if len(g.Parameters) != 1 || len(g.Checks) != tc.checks {
 					t.Fatalf("expected one cell and %d checks, got %d cells and %d checks", tc.checks, len(g.Parameters), len(g.Checks))
 				}
