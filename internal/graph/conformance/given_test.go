@@ -215,6 +215,9 @@ func TestA(t *testing.T) {
 // must say.
 func TestLoweringSaysEveryWord(t *testing.T) {
 	only := os.Getenv("THINMINT_CORE_SURFACE")
+	if err := validateCoreSurface(only); err != nil {
+		t.Fatal(err)
+	}
 	sources := map[string][]map[string]string{}
 	for _, r := range pairPlan(t).Rules {
 		for _, ex := range r.Examples {
@@ -228,11 +231,13 @@ func TestLoweringSaysEveryWord(t *testing.T) {
 			}
 		}
 	}
+	checked := 0
 	for _, s := range language.Surfaces() {
 		surface := s.Name
 		if only != "" && surface != only {
 			continue
 		}
+		checked++
 		sources[surface] = append(sources[surface], spoken[surface]...)
 		said := words{said: map[string]bool{}, seen: map[any]bool{}}
 		for _, files := range sources[surface] {
@@ -255,6 +260,9 @@ func TestLoweringSaysEveryWord(t *testing.T) {
 				t.Errorf("%s: no example says %s", surface, word)
 			}
 		}
+	}
+	if checked == 0 {
+		t.Fatalf("THINMINT_CORE_SURFACE=%q selected 0 surfaces", only)
 	}
 }
 

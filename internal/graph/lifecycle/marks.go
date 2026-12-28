@@ -246,19 +246,17 @@ func (p *project) selectedIn(name string, sections []string, option string) mark
 	}
 	var out markReads
 	for key, v := range set.values {
-		if !keyInSections(key, sections) {
+		isAddopts, ok := set.isRunnerOptionKey(key, sections)
+		if !ok {
 			if !set.toml && isToxCommandKey(key) {
 				out.add(selectedCommands(set, v.text, option))
 			}
 			continue
 		}
-		if !isOptionKey(key) {
-			continue
-		}
 		if set.toml && !v.fixed && strings.HasPrefix(strings.TrimSpace(v.text), "[") {
 			if args, known := set.arguments(v); known {
 				out.add(selectedArgs(args, option))
-			} else if strings.Contains(v.text, option) || strings.HasSuffix(key, ".addopts") {
+			} else if strings.Contains(v.text, option) || isAddopts {
 				out.any = true
 			}
 			continue
@@ -273,15 +271,6 @@ func (p *project) selectedIn(name string, sections []string, option string) mark
 		}
 	}
 	return out
-}
-
-func keyInSections(key string, sections []string) bool {
-	for _, s := range sections {
-		if strings.HasPrefix(key, s+".") {
-			return true
-		}
-	}
-	return false
 }
 
 // selected finds the marks in the expressions that a configuration gives an
