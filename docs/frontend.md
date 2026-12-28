@@ -1843,7 +1843,8 @@ can occupy a known slot without its value being known. A call that receives
 the table must be known to read it as rows or parameter names. A row can
 also specify `labels`, the argument that reads a list or tuple of display
 labels, as with pytest's `ids`. This does not establish what a callback does
-or make a display label part of row identity.
+or make a display label part of row identity. A registration call still
+depends on the assumption that the project does not select tests by label.
 
 The limit is 256 rows per declaration, including combinations of sources.
 If a table exceeds the limit or a source cannot be read, thinmint counts

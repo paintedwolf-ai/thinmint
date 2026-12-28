@@ -199,9 +199,49 @@ func TestTableArguments(t *testing.T) {
 		"@pytest.mark.parametrize('x',rows,indirect=names)\ndef test_other(x): pass":   0,
 		"@pytest.fixture(params=rows,ids=rows)\ndef resource(request): pass":           2,
 		"@pytest.mark.parametrize('x',rows,False,rows)\ndef test_other(x): pass":       2,
+		"@pytest.mark.parametrize('x',rows,detail=rows)\ndef test_other(x): pass":      0,
+		"@pytest.fixture(rows,params=rows)\ndef resource(request): pass":               0,
 		"names.append('z')": 0,
 		"rows.append(3)":    0,
 	} {
 		checkTable(t, next, map[string]string{"test_rows.py": data + test + next + "\n"}, "test_rows.py", count)
+	}
+}
+
+func TestTableLabels(t *testing.T) {
+	t.Parallel()
+	set := lifecycleTables(t, `framework: one
+surfaces: [py]
+bind: [{import: plugin}]
+names:
+  case:
+    by: call
+    registers: test
+    title: {argument: 0}
+    body: {argument: 1}
+    rows: {source: values, at: {argument: 2}, labels: {argument: ids}}
+`)
+	tests, _, err := discoverIn(t, set, "", map[string]string{"a.py": `import plugin
+choices = ["first", "second"]
+plugin.case("rows", lambda a: a, choices, ids=choices)
+`})
+	if err != nil || len(tests) != 1 {
+		t.Fatalf("%v, %v", tests, err)
+	}
+	x := tests[0]
+	var selection []string
+	for _, a := range x.Assumed {
+		if a.Reason == NothingSelects {
+			selection = append(selection, a.Name)
+		}
+	}
+	if x.RowsUnknown || len(x.Rows) != 2 || !slices.Equal(selection, []string{"ids"}) {
+		t.Fatalf("rows %d open %t, assumptions %v", len(x.Rows), x.RowsUnknown, x.Assumed)
+	}
+	for _, bad := range []values{{"labels": values{"position": 2}}, {"label": argument(2)}} {
+		bad["source"], bad["at"] = "values", argument(3)
+		if _, err := wordFacts(t, values{"registers": "test", "by": "call", "body": argument(1), "rows": bad}); err == nil {
+			t.Errorf("accepted %v", bad)
+		}
 	}
 }
