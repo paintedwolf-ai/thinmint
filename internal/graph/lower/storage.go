@@ -101,14 +101,15 @@ func (w *state) layout(n syntax.Node, a *about) (shape syntax.Node) {
 
 // Only an explicit anonymous sequence of a resolved primitive supplies a
 // comparable type. Distinct named types can have the same underlying shape.
-func (w *state) sequenceType(n, shape syntax.Node, length int) graph.SequenceType {
+func (l *Lowerer) sequenceType(n, shape syntax.Node, length int) graph.SequenceType {
 	kind := graph.SequenceType{Fixed: shape.Attr(syntax.AttrForm) == "array"}
 	if kind.Fixed {
 		kind.Length = length
 	}
 	if n.One(syntax.PartType) == shape {
-		id, ok := outside(w.Lowerer, shape.ElementType())
-		if ok && len(id.Assumed) == 0 && len(id.Members) == 1 && slices.Contains(w.rules.ImportImplicit.Modules, id.Module) && len(w.rules.ValueTypes[id.FullName()]) == 1 {
+		rules := shape.Tree().Surface().Rules
+		id, ok := outside(l, shape.ElementType())
+		if ok && len(id.Assumed) == 0 && len(id.Members) == 1 && slices.Contains(rules.ImportImplicit.Modules, id.Module) && len(rules.ValueTypes[id.FullName()]) == 1 {
 			kind.Element = id.FullName()
 		}
 	}
