@@ -227,6 +227,7 @@ func TestHeldLostFocusSiblingAndAnchorOffsets(t *testing.T) {
 				body       string
 				want       string
 				wantAnchor string
+				expectOpen bool
 			}{
 				{
 					name: "intact_only_excludes_sibling",
@@ -263,9 +264,10 @@ func TestHeldLostFocusSiblingAndAnchorOffsets(t *testing.T) {
 					wantAnchor: "local.only('a', ()=>{})",
 				},
 				{
-					name: "conditional_handoff_only_arm_leaves_sibling_uncertain",
-					body: "test('first', ()=>{}); const run = test.extend({}); handOff(run); (cond ? run.only : run)('a', ()=>{})",
-					want: "first unknown",
+					name:       "conditional_handoff_only_arm_leaves_sibling_uncertain",
+					body:       "test('first', ()=>{}); const run = test.extend({}); handOff(run); (cond ? run.only : run)('a', ()=>{})",
+					want:       "first unknown",
+					expectOpen: true,
 				},
 				{
 					name: "conditional_unreachable_handoff_only_arm_leaves_sibling_running",
@@ -293,7 +295,11 @@ func TestHeldLostFocusSiblingAndAnchorOffsets(t *testing.T) {
 					t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
 				}
 				if tc.wantAnchor == "" {
-					if len(open) != 0 {
+					if tc.expectOpen {
+						if len(open) == 0 {
+							t.Errorf("%s: expected open registration gap", tc.name)
+						}
+					} else if len(open) != 0 {
 						t.Errorf("%s: unexpected open gaps: %d", tc.name, len(open))
 					}
 					continue
