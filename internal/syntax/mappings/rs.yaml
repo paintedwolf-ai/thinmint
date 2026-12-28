@@ -347,7 +347,7 @@ kinds:
     cases:
       - {when: [{has: {self: true}}], use: grouping}
       - {when: [{of: {child: [expression], at: 1}, kind: [break_expression]}], opaque: a break whose value the grammar reads as the rest of the expression, jumps: true}
-      - {is: index, parts: {object: {child: [expression], at: 1}, keys: {child: [expression], at: 2}}}
+      - {is: index, set: {view: list}, parts: {object: {child: [expression], at: 1}, keys: {child: [expression], at: 2}}}
   await_expression:
     cases:
       - {when: [{has: {self: true}}], use: grouping}

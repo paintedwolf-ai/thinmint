@@ -664,8 +664,12 @@ test('test_lost_pattern',()=>{const {other: f}=shop; expect(f(2)).toBe(3)})
 test('test_lost_all',()=>{expect(opaque(shop)).toBe(3)})
 test('test_lost_array',()=>{expect(opaque([shop])).toBe(3)})
 test('test_lost_object',()=>{expect(opaque({m:shop})).toBe(3)})
+test('test_lost_assigned_prop',()=>{const box={}; box.m=shop; expect(opaque(box)).toBe(3)})
+test('test_lost_assigned_index',()=>{const arr=[]; arr[0]=shop; expect(opaque(arr)).toBe(3)})
+test('test_lost_cyclic_alias',()=>{const a={}; a.self=a; a.m=shop; const b=a; expect(opaque(b)).toBe(3)})
 test('test_keep_array_member',()=>{expect(opaque([shop.price])).toBe(3)})
 test('test_keep_object_member',()=>{expect(opaque({m:shop.price})).toBe(3)})
+test('test_keep_assigned_member',()=>{const box={}; box.m=shop.price; expect(opaque(box)).toBe(3)})
 test('test_lost_dynamic_key',()=>{expect(shop[opaqueKey()](2)).toBe(3)})
 test('test_keep_spy',()=>{vi.spyOn(shop,'price'); expect(shop.price(2)).toBe(3)})
 test('test_keep_replaced',()=>{vi.spyOn(shop,'other').mockReturnValue(3); expect(shop.other(2)).toBe(3)})
@@ -676,8 +680,8 @@ test('test_lost_restore',()=>{vi.spyOn(shop,'other').mockRestore(); expect(shop.
 			keep := []string{"test_keep", "test_keep_alias"}
 			lost := []string{"test_lost", "test_lost_alias"}
 			if surface != "rs" && surface != "py" {
-				keep = append(keep, "test_keep_key", "test_keep_pattern", "test_keep_array_member", "test_keep_object_member", "test_keep_spy", "test_keep_replaced", "test_keep_unused")
-				lost = append(lost, "test_lost_key", "test_lost_pattern", "test_lost_all", "test_lost_array", "test_lost_object", "test_lost_dynamic_key", "test_lost_spy", "test_lost_restore")
+				keep = append(keep, "test_keep_key", "test_keep_pattern", "test_keep_array_member", "test_keep_object_member", "test_keep_assigned_member", "test_keep_spy", "test_keep_replaced", "test_keep_unused")
+				lost = append(lost, "test_lost_key", "test_lost_pattern", "test_lost_all", "test_lost_array", "test_lost_object", "test_lost_assigned_prop", "test_lost_assigned_index", "test_lost_cyclic_alias", "test_lost_dynamic_key", "test_lost_spy", "test_lost_restore")
 			}
 			got := diagnosticsByTest(lossScan(t, nil, files))
 			for _, name := range keep {

@@ -337,9 +337,14 @@ func (w *mutation) renew(v, by *graph.Value, kept keptBy) *graph.Value {
 	if goesOnce(v) {
 		return w.stale(v, by, nothing, nil, nil)
 	}
-	if v.Kind != collectionKind && w.about[v].sized == nil {
+	if v.Kind != collectionKind && w.about[v].sized == nil && !w.revisedLiteral(v) {
 		if kept != elements {
 			w.forget(v)
+		}
+		if len(w.views) != 0 && w.referenceCollection(v) != no {
+			for _, parent := range w.parentsOf(v) {
+				w.loseGroup(parent, by)
+			}
 		}
 		return v
 	}
@@ -435,7 +440,7 @@ func (w *mutation) reachableHolder(v *graph.Value) holder {
 	if h := w.directHolder(e, v); h.slot != nil {
 		return h
 	}
-	for _, outer := range w.containers[v] {
+	for _, outer := range w.parentsOf(v) {
 		if h := w.reachableHolder(outer); h.slot != nil {
 			if w.reached == nil {
 				w.reached = make(map[*graph.Value]holder)
@@ -449,6 +454,15 @@ func (w *mutation) reachableHolder(v *graph.Value) holder {
 	}
 	w.absent[v] = true
 	return holder{}
+}
+
+func (w *mutation) parentsOf(v *graph.Value) []*graph.Value {
+	parents := w.containers[v]
+	w.cost.Work += len(parents)
+	if w.overBudget() {
+		return nil
+	}
+	return parents
 }
 
 // stale does the work of renew. An element that was inside became another.
@@ -472,13 +486,26 @@ func (w *mutation) stale(v, by *graph.Value, kept keptBy, inside, became *graph.
 		out.Iterates(0, -1)
 	}
 	w.about[out] = next
+	if group := w.views[v]; group != nil {
+		w.views[out], w.losses[out] = group, w.lossOf(v)
+		if w.losses[v] != &group.lost {
+			w.now.env.set(&group.base, out, w.tick())
+		}
+	}
 	if kept != nothing {
 		w.carries(v, out, inside, became)
 	}
 	for _, s := range places {
 		w.set(s, out)
 	}
-	for _, c := range w.containers[v] {
+	parents := w.parentsOf(v)
+	for _, c := range parents {
+		// A revised reference still reaches its enclosing storage.
+		// Share the original edges without appending through either alias.
+		if w.views[c] != nil && w.containers[out] == nil && w.referenceCollection(v) != no {
+			w.containers[out] = slices.Clip(parents)
+		}
+		w.loseGroup(c, by)
 		w.stale(c, by, elements, v, out)
 	}
 	return out

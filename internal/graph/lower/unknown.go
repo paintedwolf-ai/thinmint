@@ -85,13 +85,13 @@ func wholeModuleLoss(w *state, object *graph.Value) {
 // namespaces passed directly or held inside containers/joins handed to an
 // opaque call, bounded by the lowering work budget.
 func wholeModuleLossInside(w spread, values []*graph.Value) {
-	if len(values) == 0 || w.test.ParseLoss() {
+	if len(values) == 0 || w.test.ParseLoss() || w.overBudget() {
 		return
 	}
 	for _, x := range values {
 		wholeModuleLoss(w.state, x)
 	}
-	if w.test.ParseLoss() {
+	if w.test.ParseLoss() || w.overBudget() {
 		return
 	}
 	held := w.inside(values)
@@ -258,6 +258,7 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 	}
 	h.elsewhere()
 	held := w.inside(reach)
+	wholeModuleLossInside(w, arguments)
 	lost := map[*graph.Value]bool{}
 	looked := map[*graph.Value]bool{}
 	for _, x := range reach {
@@ -274,12 +275,11 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 		}
 		lost[x] = true
 		if slices.Contains(arguments, x) {
-			w.given(x, by)
+			w.mutation().given(x, by)
 		} else {
 			w.mutation().loseMembers(x, by)
 		}
 	}
-	wholeModuleLossInside(w, arguments)
 	if len(c.standing.begun) == 0 {
 		return append(reach, held...)
 	}
