@@ -547,7 +547,7 @@ A local container by itself establishes no escape. The callable itself
 adds no captured subject to `Reach`. The result of the operation has its own
 uncertainty at the call site.
 
-`graph.Unknown` carries `Reach`, `MayCheck`, `MayExit`, `Jumps` and `MayReplace`.
+`graph.Unknown` carries `Reach`, `MayCheck`, `MayExit`, and `Jumps`.
 They decide which answers become unknown:
 
 | Answer | Unknown when |

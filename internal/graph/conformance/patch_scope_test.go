@@ -117,10 +117,19 @@ func patchOutcome(tests []*graph.Test) string {
 				}
 			}
 		}
+		// Unknown behavior inside a resolved production call does not make
+		// its binding uncertain. Check the operation that supplied an operand.
+		for _, check := range g.Checks {
+			for _, v := range check.Operands {
+				if v != nil && v.Origin != nil && v.Origin.Unknown && v.Origin.Target == "" {
+					open = true
+				}
+			}
+		}
 		for _, u := range g.Unknowns {
 			// An unresolved decorator can change what the test receives.
 			decoration := u.Extent == graph.DeclarationExtent && u.MayExit && u.Site.Path == g.Path && u.Site.Line < g.Line
-			open = open || u.MayReplace || decoration
+			open = open || decoration
 		}
 	}
 	switch {
@@ -132,6 +141,26 @@ func patchOutcome(tests []*graph.Test) string {
 		return "clear"
 	default:
 		return "missing call"
+	}
+}
+
+func TestReplacementUncertaintyAtCheckedCall(t *testing.T) {
+	for _, tc := range []struct {
+		setup   string
+		unknown bool
+	}{
+		{"monkeypatch.setattr(target, lambda n: 2)", true},
+		{"monkeypatch.setenv(target,'2')", false},
+		{"configure(target)", false},
+	} {
+		g := lowered(t, map[string]string{
+			"shop.py":      "def price(n): return n * 2\n",
+			"test_shop.py": "import shop\nfrom settings import target, configure\ndef test_price(monkeypatch):\n    " + tc.setup + "\n    assert shop.price(1)==2\n",
+		})
+		op := comparedResult(t, g, 1).Origin
+		if op.Unknown != tc.unknown || (op.Target == "") != tc.unknown || op.ConfiguredReturn {
+			t.Errorf("%s: checked operation %+v", tc.setup, op)
+		}
 	}
 }
 
