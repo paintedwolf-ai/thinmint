@@ -20,7 +20,6 @@ const (
 type scope struct {
 	kind      string
 	node      syntax.Node
-	rebound   map[syntax.Node]bool
 	name      string
 	outer     *scope
 	body      callable // of a suite that a call registers
@@ -101,7 +100,7 @@ func (e *engine) fileScope(t *syntax.Tree) *scope {
 	if s := e.scopes[root]; s != nil {
 		return s
 	}
-	s := &scope{kind: inFile, node: root, rebound: e.Rebindings(root)}
+	s := &scope{kind: inFile, node: root}
 	e.scopes[root] = s
 	e.declareAll(root.All(syntax.PartItems), s, mark{})
 	e.settle(s)
@@ -116,7 +115,7 @@ func (e *engine) class(n syntax.Node, outer *scope) *scope {
 		}
 		return s
 	}
-	s := &scope{kind: inClass, node: n, rebound: e.Rebindings(n), name: n.Name(), outer: outer}
+	s := &scope{kind: inClass, node: n, name: n.Name(), outer: outer}
 	e.scopes[n] = s
 	classes, outside, assumed := e.Lineage(n)
 	for i := len(classes) - 1; i > 0; i-- {
