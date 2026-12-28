@@ -54,7 +54,7 @@ func (w *state) registrationRow(v *graph.Value) (*frameworks.LifecycleRow, int) 
 func (c call) registration() (*frameworks.LifecycleRow, *graph.Value, bool) {
 	// A saved callable can outlive its slot. Only the value selected
 	// before evaluating the arguments can supply a registration.
-	if c.supplied {
+	if c.source == opaqueSupply {
 		return nil, nil, false
 	}
 	row, at := c.registrationRow(c.callee)

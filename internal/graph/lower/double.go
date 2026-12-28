@@ -38,8 +38,8 @@ type boundary struct {
 type standing struct {
 	in       map[*slot][]*double
 	begun    []*double
-	selected map[*graph.Value][]*double    // ambiguous member selections only
-	supplied map[*graph.Value]*graph.Value // substituted value to answering double, if known
+	selected map[*graph.Value][]*double // ambiguous member selections only
+	supplied map[*graph.Value]supplySource
 	cleared  map[*graph.Value]boundary
 
 	expected []*expectation
@@ -175,7 +175,7 @@ func (r doubles) replaces(s checks.Step, by *graph.Value, operands []*graph.Valu
 			d.value = stage{&r.state}.uncertain(s.At)
 		} else if d.value != original {
 			// A saved selection keeps its own authority beyond restoration.
-			d.value = selectedValue(&r.state, s.At, d.owner, d.value)
+			r.standing.recordSupply(d.value, bindingSupply, nil)
 		}
 	case started(s.Gives):
 		d.value = r.made(s.At, "id")
