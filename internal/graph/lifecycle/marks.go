@@ -247,7 +247,7 @@ func (p *project) selectedIn(name string, sections []string, option string) mark
 	var out markReads
 	for key, v := range set.values {
 		if !keyInSections(key, sections) {
-			if !set.toml && isToxCommandKey(key) {
+			if !set.toml && path.Base(name) == "tox.ini" && isToxCommandKey(key) {
 				out.add(selectedCommands(set, v.text, option))
 			}
 			continue
@@ -276,12 +276,11 @@ func (p *project) selectedIn(name string, sections []string, option string) mark
 }
 
 func keyInSections(key string, sections []string) bool {
-	for _, s := range sections {
-		if strings.HasPrefix(key, s+".") {
-			return true
-		}
+	sec, _, ok := splitSettingKey(key)
+	if !ok {
+		return false
 	}
-	return false
+	return slices.Contains(sections, sec)
 }
 
 // selected finds the marks in the expressions that a configuration gives an

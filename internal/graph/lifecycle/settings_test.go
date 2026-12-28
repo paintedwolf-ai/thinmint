@@ -182,6 +182,22 @@ func TestToxCommandMarkSelectionAndMetadataScope(t *testing.T) {
 			files: map[string]string{"tox.ini": "[testenv]\ndescription = use -m net\ncommands =\n    python -m pytest -mslow\n"},
 			want:  "test_a unknown",
 		},
+		"pytest -k python -m slow keeps mark selector": {
+			files: map[string]string{"tox.ini": "[testenv]\ncommands =\n    pytest -k python -m slow\n"},
+			want:  "test_a unknown",
+		},
+		"python -m pytest -k python -m slow keeps mark selector": {
+			files: map[string]string{"tox.ini": "[testenv]\ncommands =\n    python -m pytest -k python -m slow\n"},
+			want:  "test_a unknown",
+		},
+		"nested pytest.metadata addopts in tox.ini ignored": {
+			files: map[string]string{"tox.ini": "[pytest.metadata]\naddopts = -m slow\n"},
+			want:  "test_a runs",
+		},
+		"misplaced testenv commands in pytest.ini ignored": {
+			files: map[string]string{"pytest.ini": "[testenv]\ncommands =\n    python -m pytest -mslow\n"},
+			want:  "test_a runs",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
