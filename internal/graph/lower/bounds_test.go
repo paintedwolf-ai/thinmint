@@ -8,6 +8,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
 
 func TestBoundedSizeAndWholeCycles(t *testing.T) {
@@ -36,7 +37,7 @@ func TestBoundedSizeAndWholeCycles(t *testing.T) {
 
 	// Cycle via IterSources returns unknown.
 	it := &graph.Value{Kind: "call", IterKind: graph.IteratorPreserving}
-	it.IterSources = []*graph.Value{it}
+	it.Cardinality = &graph.CardinalityInputs{Sources: []*graph.Value{it}}
 	if l, m := k.size(it); l != 0 || m != -1 {
 		t.Fatalf("iter cycle size = (%d, %d), want (0, -1)", l, m)
 	}
@@ -134,5 +135,34 @@ func TestRepeatListAndRangeOverflowThroughPythonLowering(t *testing.T) {
 				t.Fatalf("%s: EmptyIteration = (possible=%v, known=%v), want (%v, %v)", tc.name, possible, known, tc.wantPossible, tc.wantKnown)
 			}
 		})
+	}
+}
+
+func TestDecodedLiteralBounds(t *testing.T) {
+	k := &knowledge{maker: &maker{test: &graph.Test{}, about: map[*graph.Value]about{}}}
+	for _, text := range []string{"", "a", "a\"\\\n${b}", "雪"} {
+		at := st.File(t, st.Surface(t, "py"), "test", st.Lit("text", text)).Root().One(syntax.PartItems)
+		value := k.literal(at, at.Literal())
+		if got, ok := value.StringValue(); !ok || got != text || value.Raw != "\""+text+"\"" {
+			t.Errorf("text %q became %q, %v with raw %q", text, got, ok, value.Raw)
+		}
+		if least, most := k.size(value); (text == "" && (least != 0 || most != 0)) || (text != "" && (least != 1 || most != -1)) {
+			t.Errorf("size of %q: %d..%d", text, least, most)
+		}
+		if hasSizeProperty(value) != graph.IsASCII(text) {
+			t.Errorf("wrong size property for %q", text)
+		}
+		other := &graph.Value{Kind: "text", Type: "text", Span: value.Span, Raw: value.Raw}
+		if least, most := k.size(other); least != 0 || most != -1 || hasSizeProperty(other) {
+			t.Errorf("unproved %q acquired literal bounds", text)
+		}
+		if graph.SameFacts(&graph.Test{Values: []*graph.Value{value}}, &graph.Test{Values: []*graph.Value{other}}) {
+			t.Errorf("lost decoding proof for %q", text)
+		}
+		incomplete := at.Literal()
+		incomplete.Complete = false
+		if v := k.literal(at, incomplete); !v.Unknown || hasSizeProperty(v) {
+			t.Errorf("partial %q treated as complete", text)
+		}
 	}
 }
