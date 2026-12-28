@@ -1,6 +1,7 @@
 package lifecycle_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -806,5 +807,74 @@ def test_a():
 				}
 			}
 		})
+	}
+}
+
+func TestPythonLenientPredicateReliancePropagation(t *testing.T) {
+	t.Parallel()
+	discoverFiles := func(t *testing.T, files map[string]string, target string) []*lifecycle.Test {
+		t.Helper()
+		var trees []*syntax.Tree
+		var targetTree *syntax.Tree
+		for path, src := range files {
+			surf, ok := language.ForPath(path)
+			if !ok {
+				t.Fatalf("surface not found for %s", path)
+			}
+			tree, err := syntax.Parse(path, surf, []byte(src))
+			if err != nil {
+				t.Fatalf("parse %s: %v", path, err)
+			}
+			trees = append(trees, tree)
+			if path == target {
+				targetTree = tree
+			}
+		}
+		fw := frameworks.Builtin()
+		prog := resolve.New(trees, nil, fw, nil)
+		tests, _, err := lifecycle.New(prog, fw, nil).Discover(targetTree)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tests
+	}
+
+	hasReason := func(assumed []resolve.Assumption, reason resolve.Assumes) bool {
+		return slices.ContainsFunc(assumed, func(a resolve.Assumption) bool {
+			return a.Reason == reason
+		})
+	}
+
+	// Wildcard-imported constant carries resolve.ImportSupplies when evaluated by xfail.
+	assumedTests := discoverFiles(t, map[string]string{
+		"flags.py": "FLAG = False\n",
+		"test_marks.py": `import pytest
+from flags import *
+pytestmark = [pytest.mark.xfail(FLAG, reason="flag")]
+def test_a():
+    assert True
+`,
+	}, "test_marks.py")
+	if len(assumedTests) != 1 || assumedTests[0].Name != "test_a" {
+		t.Fatalf("got %d tests, want [test_a]", len(assumedTests))
+	}
+	if assumedTests[0].Lenient == nil || !assumedTests[0].Lenient.Never {
+		t.Fatalf("Lenient=%+v, want Never=true", assumedTests[0].Lenient)
+	}
+	if !hasReason(assumedTests[0].Assumed, resolve.ImportSupplies) {
+		t.Errorf("assumed xfail condition lost ImportSupplies reliance: Assumed=%+v", assumedTests[0].Assumed)
+	}
+
+	// Literal False control must not carry ImportSupplies reliance.
+	literalTests := discoverFiles(t, map[string]string{
+		"flags.py": "FLAG = False\n",
+		"test_marks.py": `import pytest
+pytestmark = [pytest.mark.xfail(False, reason="literal")]
+def test_a():
+    assert True
+`,
+	}, "test_marks.py")
+	if len(literalTests) != 1 || hasReason(literalTests[0].Assumed, resolve.ImportSupplies) {
+		t.Errorf("literal control unexpectedly carried ImportSupplies: Assumed=%+v", literalTests[0].Assumed)
 	}
 }
