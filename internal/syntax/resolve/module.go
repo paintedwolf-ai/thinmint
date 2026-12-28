@@ -46,7 +46,7 @@ func (p *Program) indexMacros(all []*file) {
 		for i := 0; i < len(group); i++ {
 			f := group[i]
 			for _, n := range f.classes {
-				if n.Attr(syntax.AttrForm) == "namespace" && slices.ContainsFunc(n.All(syntax.PartAnnotations), f.extendsMacros) {
+				if n.Attr(syntax.AttrForm) == "namespace" && f.extendsMacros(n) {
 					home := f.homeOf(n)
 					m.extends[home] = append(m.extends[home], n)
 				}
@@ -88,14 +88,11 @@ func (f *file) outlines() []syntax.Node {
 func (f *file) pathOf(n syntax.Node) (string, bool) {
 	var name string
 	for _, a := range n.All(syntax.PartAnnotations) {
-		if a.Kind() != syntax.Annotation {
-			if f.hasPath(a) {
-				return "", false
-			}
+		if !hasAnnotation(a, f.pathAnnotation) {
 			continue
 		}
-		if !f.hasPath(a) {
-			continue
+		if a.Kind() != syntax.Annotation {
+			return "", false
 		}
 		v := a.One(syntax.PartValue)
 		args := v.All(syntax.PartArguments)
@@ -114,14 +111,17 @@ func (f *file) pathOf(n syntax.Node) (string, bool) {
 	return name, true
 }
 
-func (f *file) hasPath(a syntax.Node) bool {
+// Conditional annotations can be nested inside build branches. Match only
+// the attribute itself, never another name in its arguments.
+func hasAnnotation(a syntax.Node, matches func(syntax.Node) bool) bool {
 	if a.Kind() != syntax.Annotation {
-		return slices.ContainsFunc(a.Children(), f.hasPath)
+		return slices.ContainsFunc(a.Children(), func(n syntax.Node) bool { return hasAnnotation(n, matches) })
 	}
 	v := a.One(syntax.PartValue)
-	if !v.Valid() {
-		return false
-	}
+	return v.Valid() && matches(v)
+}
+
+func (f *file) pathAnnotation(v syntax.Node) bool {
 	if v.Kind() == syntax.Call {
 		v = v.One(syntax.PartCallee)
 	}

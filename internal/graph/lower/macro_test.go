@@ -39,6 +39,32 @@ func TestMacroExpansionControlsEvaluation(t *testing.T) {
 	}
 }
 
+func TestTextualAssertionScope(t *testing.T) {
+	const helpers = "mod helpers { macro_rules! assert_eq { ($a:expr, $b:expr) => {} } }\n"
+	const body = "mod tests { #[test] fn check() {\nassert_eq!(1, 1);\nstd::assert_eq!(2, 2);\n} }"
+	for _, c := range []struct {
+		name, prefix string
+		shadow       bool
+	}{
+		{"private", "", false},
+		{"extended", "#[macro_use] ", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			g := branchTest(t, "rs", "src/lib.rs", c.prefix+helpers+body)
+			if len(g.Checks) == 0 || g.Checks[len(g.Checks)-1].Line != 4 {
+				t.Fatal("missing qualified assertion")
+			}
+			if c.shadow {
+				if len(g.Checks) != 1 || len(g.Unknowns) == 0 {
+					t.Errorf("shadowed invocation: %d checks, %v", len(g.Checks), g.Reasons)
+				}
+			} else if len(g.Checks) != 2 || g.Checks[0].Line != 3 || len(g.Unknowns) != 0 {
+				t.Errorf("unshadowed invocation: %d checks, %v", len(g.Checks), g.Reasons)
+			}
+		})
+	}
+}
+
 func TestExpansionMayWriteOrDiscardTokens(t *testing.T) {
 	const use = "macro_rules! run { ($e:expr) => {{ $e; }} } "
 	const skip = "macro_rules! ignore { ($e:expr) => {{}} } "
@@ -210,31 +236,5 @@ fn sample() {
 		if len(c.Operands) == 0 || c.Operands[0].Unknown != (i == 2) {
 			t.Errorf("check on line %d lost the distinction between mutable and immutable storage", c.Line)
 		}
-	}
-}
-
-func TestTextualAssertionScope(t *testing.T) {
-	const helpers = "mod helpers { macro_rules! assert_eq { ($a:expr, $b:expr) => {} } }\n"
-	const body = "mod tests { #[test] fn check() {\nassert_eq!(1, 1);\nstd::assert_eq!(2, 2);\n} }"
-	for _, c := range []struct {
-		name, prefix string
-		shadow       bool
-	}{
-		{"private", "", false},
-		{"extended", "#[macro_use] ", true},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			g := branchTest(t, "rs", "src/lib.rs", c.prefix+helpers+body)
-			if len(g.Checks) == 0 || g.Checks[len(g.Checks)-1].Line != 4 {
-				t.Fatal("missing qualified assertion")
-			}
-			if c.shadow {
-				if len(g.Checks) != 1 || len(g.Unknowns) == 0 {
-					t.Errorf("shadowed invocation: %d checks, %v", len(g.Checks), g.Reasons)
-				}
-			} else if len(g.Checks) != 2 || g.Checks[0].Line != 3 || len(g.Unknowns) != 0 {
-				t.Errorf("unshadowed invocation: %d checks, %v", len(g.Checks), g.Reasons)
-			}
-		})
 	}
 }
