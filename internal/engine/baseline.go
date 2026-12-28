@@ -301,9 +301,6 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 
 	for _, item := range selected {
 		numbered := slices.Clone(item.group.Findings)
-		for i := range item.group.Findings {
-			item.group.Findings[i].helperSite = nil
-		}
 		assignFindingOrdinals(item.test.DeclarationHash, numbered)
 		var hidden map[graph.Span]bool
 		for _, f := range numbered {
