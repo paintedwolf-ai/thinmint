@@ -439,7 +439,7 @@ func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value)
 		w.about[v] = about{owner: &owner}
 		return
 	}
-	if id.Outcome != resolve.Definite || w.replacedByAnnotation(id.Decl) {
+	if id.Outcome != resolve.Definite || !id.KeptClass() && w.replacedByAnnotation(id.Decl) {
 		return
 	}
 	switch id.Decl.Kind() {

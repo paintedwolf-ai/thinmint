@@ -64,7 +64,11 @@ const (
 	flagAmbientNull                           // an alias keeps the value of the ambient binding
 	flagReceiver                              // a type names members without naming their storage
 	flagFieldKey                              // a bare key names a field or could do so
+	flagKeptClass                             // local decorators returned their class unchanged
 )
+
+// KeptClass reports a decorated class retained by the bodies of its decorators.
+func (id Identity) KeptClass() bool { return id.flags&flagKeptClass != 0 }
 
 // An external member reached through a receiver can have the same qualified
 // name as one on the module without sharing its storage.
