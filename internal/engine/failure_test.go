@@ -381,13 +381,16 @@ func TestFileDefectPreservesIndependentFindings(t *testing.T) {
 	}
 	const broken = "test_broken.py"
 	current := &snapshot{selected: map[string]bool{broken: true, "test_x.py": true}}
-	current.read = func(path string, _ func([]graphlower.DeclarationRows)) ([]*graph.Test, error) {
+	current.read = func(path string, consume func([]graphlower.DeclarationRows)) ([]*graph.Test, error) {
 		tests := revision(1, "")
 		if path == broken {
 			tests[0].Path, tests[0].Operations[0].Path = path, path
-			return []*graph.Test{tests[0], nil}, nil
+			consume([]graphlower.DeclarationRows{{Tests: tests[:1]}})
+			consume([]graphlower.DeclarationRows{{Index: 1, Tests: []*graph.Test{nil}}})
+			return nil, nil
 		}
-		return tests, nil
+		consume([]graphlower.DeclarationRows{{Tests: tests}})
+		return nil, nil
 	}
 	r := newReport(plan.Digest)
 	if err := r.analyzeFiles(plan, Options{Workers: 2}, current, nil, nil); err != nil {
@@ -399,5 +402,44 @@ func TestFileDefectPreservesIndependentFindings(t *testing.T) {
 	gated := r.GateFindings(false)
 	if len(gated) != 3 || slices.ContainsFunc(gated, func(f Finding) bool { return f.Span.Path != "test_x.py" }) {
 		t.Fatalf("unexpected blockers: %v", gated)
+	}
+}
+
+func TestFullScanLateDeclarations(t *testing.T) {
+	plan, err := query.Compile([]query.Source{{Name: "calls.yaml", Data: []byte(fmt.Sprintf(callsTemplate, "fact: [pure, op]"))}}, Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for broken, wantGate := range map[string]int{"": 1, "in the graph": 0} {
+		tests := revision(1, broken)
+		path := tests[0].Path
+		for _, test := range tests {
+			test.Name = "same"
+		}
+		for _, index := range []int{0, 2} {
+			tests[index].Cost.Limits = []string{graph.WorkLimit}
+			tests[index].Unresolvable(graph.WorkLimit)
+		}
+		current := &snapshot{}
+		opts := Options{Diagnostics: true}
+		want := newReport(plan.Digest)
+		want.analyze(plan, opts, current, nil, path, tests, priorEvidence{})
+		current.read = func(file string, consume func([]graphlower.DeclarationRows)) ([]*graph.Test, error) {
+			// The still-pending child is delivered on the second pass.
+			consume([]graphlower.DeclarationRows{{Index: 0, Tests: tests[:1]}, {Index: 2, Tests: tests[2:]}})
+			consume([]graphlower.DeclarationRows{{Index: 1, Tests: tests[1:2]}})
+			return nil, nil
+		}
+		got, lost, err := current.fullFile(path, plan, opts)
+		if err != nil || lost || got == nil {
+			t.Fatalf("lost=%t err=%v", lost, err)
+		}
+		if !reflect.DeepEqual(got.Run, want.Run) || !reflect.DeepEqual(got.Groups, want.Groups) || !reflect.DeepEqual(got.Diagnostics, want.Diagnostics) ||
+			!reflect.DeepEqual(got.GateFindings(false), want.GateFindings(false)) {
+			t.Fatalf("late row %q: got %+v diagnostics %+v, want %+v diagnostics %+v", broken, got.Run, got.Diagnostics, want.Run, want.Diagnostics)
+		}
+		if len(got.failed) != 0 || len(got.Diagnostics) != 3 || got.Diagnostics[0].Test == got.Diagnostics[2].Test || got.Run.Truncated != 2 || len(got.GateFindings(false)) != wantGate {
+			t.Fatalf("unexpected late row results %q: errors=%v diagnostics=%+v gate=%v", broken, got.Run.Errors, got.Diagnostics, got.GateFindings(false))
+		}
 	}
 }

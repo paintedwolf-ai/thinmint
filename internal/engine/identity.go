@@ -140,27 +140,38 @@ func caseKey(t *graph.Test, row string) string {
 	return digest(scopedKey(t, name), row)
 }
 
-// identify assigns stable IDs before selection. Duplicate names need the
-// declaration hash, and identical declarations also need their source order.
+// A later duplicate can change the ID of the first test. Count all keys
+// before assigning source-order ordinals to identical declarations.
+type caseOrder struct {
+	total, seen map[string]int
+}
+
+func newCaseOrder() caseOrder { return caseOrder{map[string]int{}, map[string]int{}} }
+
+func (o caseOrder) add(t *graph.Test) caseIdentity {
+	identity := pairKey(t)
+	o.total[identity.id]++
+	return identity
+}
+
+func (o caseOrder) id(path, k string, hash [32]byte) string {
+	if o.total[k] == 1 {
+		return digest(digest(path, k), "1")
+	}
+	anchor := fmt.Sprintf("%x", hash)
+	o.seen[k+anchor]++
+	return digest(digest(path, k), "duplicate", anchor, strconv.Itoa(o.seen[k+anchor]))
+}
+
 func identify(tests []*graph.Test, path string) map[*graph.Test]caseIdentity {
 	ids := make(map[*graph.Test]caseIdentity, len(tests))
-	total := map[string]int{}
+	order := newCaseOrder()
 	for _, t := range tests {
-		identity := pairKey(t)
-		ids[t] = identity
-		total[identity.id]++
+		ids[t] = order.add(t)
 	}
-	seen := map[string]int{}
 	for _, t := range tests {
 		identity := ids[t]
-		k := identity.id
-		if total[k] == 1 {
-			identity.id = digest(digest(path, k), "1")
-		} else {
-			anchor := fmt.Sprintf("%x", t.DeclarationHash)
-			seen[k+anchor]++
-			identity.id = digest(digest(path, k), "duplicate", anchor, strconv.Itoa(seen[k+anchor]))
-		}
+		identity.id = order.id(path, identity.id, t.DeclarationHash)
 		ids[t] = identity
 	}
 	return ids
