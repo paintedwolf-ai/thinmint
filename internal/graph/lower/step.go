@@ -315,16 +315,18 @@ func (r *reading) effect(s checks.Step, subject *graph.Value, operands []*graph.
 		r.recover(s.At, v)
 	case "size":
 		v.Kind, v.Type = "call", "number"
-		if of := subject; of != nil {
-			v.SizeOf = of
-		} else if len(op.Arguments) == 1 {
-			v.SizeOf = op.Arguments[0]
+		of := subject
+		if of == nil && len(op.Arguments) == 1 {
+			of = op.Arguments[0]
+		}
+		if of != nil {
+			v.Cardinality = &graph.CardinalityInputs{Size: of}
 		}
 	}
-	if mayDispatch(s, r) && !r.builtinSequence(v.SizeOf, false) && !r.builtinSequence(r.about[v].textOf, true) {
+	if mayDispatch(s, r) && !r.builtinSequence(v.SizeInput(), false) && !r.builtinSequence(r.about[v].textOf, true) {
 		// User methods can write or throw without erasing the input
 		// relationship described by a conversion, quantifier or iterator.
-		if op.Pure && v.SizeOf == nil && len(s.Gaps) == 0 && !open(s) {
+		if op.Pure && v.SizeInput() == nil && len(s.Gaps) == 0 && !open(s) {
 			op.Outputs = []*graph.Output{{Span: v.Span, Result: v, Inputs: v.Deps}}
 		}
 		op.Pure, op.Total = false, false
@@ -380,24 +382,26 @@ func (r *reading) iterates(s checks.Step, v *graph.Value) {
 		}
 		return
 	}
+	var sources []*graph.Value
 	v.IterKind = map[string]graph.IteratorKind{"first": graph.IteratorPreserving, "shortest": graph.IteratorShortest, "equal": graph.IteratorStrictZip}[s.Row.Iterates]
 	for _, a := range s.At.All(syntax.PartArguments) {
 		if a.Attr(syntax.AttrSpread) != "" || slices.Contains(s.Unknown, "iterates") {
-			v.IterKind, v.IterSources = graph.IteratorUnknown, nil
+			sources = nil
 			break
 		}
 		if of := r.valueOf(a.One(syntax.PartValue)); of != nil && a.Label() == "" {
-			v.IterSources = append(v.IterSources, of)
+			if v.IterKind != graph.IteratorPreserving || len(sources) == 0 {
+				sources = append(sources, of)
+			}
 		}
 	}
-	switch {
-	case len(v.IterSources) == 0:
+	if len(sources) == 0 {
 		v.IterKind = graph.IteratorUnknown
-	case v.IterKind == graph.IteratorPreserving:
-		v.IterSources = v.IterSources[:1]
+	} else {
+		v.Cardinality = &graph.CardinalityInputs{Sources: sources}
 	}
 	known := r.about[v]
-	known.forwards = len(v.IterSources) > 0
+	known.forwards = len(sources) > 0
 	r.about[v] = known
 	if least, most := r.walker.size(v); least > 0 || most == 0 || !r.mayBeEmpty(v, map[*graph.Value]bool{}) {
 		v.Iterates(least, most)
@@ -410,9 +414,9 @@ func (r *reading) rangeOf(v, bound *graph.Value) {
 	if bound == nil {
 		return
 	}
-	if bound.SizeOf != nil {
+	if bound.SizeInput() != nil {
 		v.IterKind = graph.IteratorPreserving
-		v.IterSources = []*graph.Value{bound.SizeOf}
+		v.Cardinality = &graph.CardinalityInputs{Sources: []*graph.Value{bound.SizeInput()}}
 		if least, most := r.walker.size(v); least > 0 || most == 0 || !r.mayBeEmpty(v, map[*graph.Value]bool{}) {
 			v.Iterates(least, most)
 		}
@@ -420,12 +424,12 @@ func (r *reading) rangeOf(v, bound *graph.Value) {
 	}
 	if bound.Kind == expressionKind && bound.Name == symbol(syntax.OpAdd) && len(bound.Args) == 2 {
 		a, b := bound.Args[0], bound.Args[1]
-		if b.SizeOf != nil {
+		if b.SizeInput() != nil {
 			a, b = b, a
 		}
-		if a.SizeOf != nil {
+		if a.SizeInput() != nil {
 			if k, ok := r.whole(b); ok && k > 0 {
-				l, m := r.walker.size(a.SizeOf)
+				l, m := r.walker.size(a.SizeInput())
 				if l > math.MaxInt-k || (m >= 0 && m > math.MaxInt-k) {
 					return
 				}
@@ -445,7 +449,10 @@ func (r *reading) rangeOf(v, bound *graph.Value) {
 // sizeProjection counts elements, whether requested by a check or read directly.
 func (m *maker) sizeProjection(at syntax.Node, of *graph.Value) *graph.Value {
 	v := m.derived(at, "call", of)
-	v.SizeOf, v.Type = of, "number"
+	if of != nil {
+		v.Cardinality = &graph.CardinalityInputs{Size: of}
+	}
+	v.Type = "number"
 	return v
 }
 

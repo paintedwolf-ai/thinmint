@@ -188,8 +188,8 @@ func pythonSpec(l literal) ([]piece, bool) {
 			continue
 		}
 		start, after := k.ByteRange()
-		out = append(out, piece{text: string(l.source[at:start])}, piece{node: k})
+		out = append(out, piece{text: normalizePythonNewlines(string(l.source[at:start]))}, piece{node: k})
 		at = after
 	}
-	return joined(append(out, piece{text: string(l.source[at:end])})), true
+	return joined(append(out, piece{text: normalizePythonNewlines(string(l.source[at:end]))})), true
 }

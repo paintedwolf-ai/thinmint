@@ -42,26 +42,34 @@ func TestTF10ExpectedFailure(t *testing.T) {
 			want: false,
 		},
 		{
-			name: "T626 pytest.raises(ValueError) clears",
+			name: "T626 pytest.raises(ValueError) with competing calls clears",
 			rule: "T626",
 			files: map[string]string{
-				"test_ef.py": "import pytest\n\ndef test_narrow():\n    with pytest.raises(ValueError):\n        work(-1)\n",
+				"test_ef.py": "import pytest\n\ndef test_narrow():\n    with pytest.raises(ValueError):\n        work(make_item())\n",
 			},
 			want: false,
 		},
 		{
-			name: "T626 pytest.raises(Exception, match=...) clears",
+			name: "T626 pytest.raises(Exception, match=...) with competing calls clears",
 			rule: "T626",
 			files: map[string]string{
-				"test_ef.py": "import pytest\n\ndef test_match():\n    with pytest.raises(Exception, match='bad'):\n        work(-1)\n",
+				"test_ef.py": "import pytest\n\ndef test_match():\n    with pytest.raises(Exception, match='bad'):\n        work(make_item())\n",
 			},
 			want: false,
+		},
+		{
+			name: "T626 pytest.raises(Exception) as exc without inspection reports",
+			rule: "T626",
+			files: map[string]string{
+				"test_ef.py": "import pytest\n\ndef test_unused_exc():\n    with pytest.raises(Exception) as exc:\n        work(make_item())\n",
+			},
+			want: true,
 		},
 		{
 			name: "T626 pytest.raises(Exception) as exc with later check clears",
 			rule: "T626",
 			files: map[string]string{
-				"test_ef.py": "import pytest\n\ndef test_checked_exc():\n    with pytest.raises(Exception) as exc:\n        work(-1)\n    assert 'bad' in str(exc.value)\n",
+				"test_ef.py": "import pytest\n\ndef test_checked_exc():\n    with pytest.raises(Exception) as exc:\n        work(make_item())\n    assert 'bad' in str(exc.value)\n",
 			},
 			want: false,
 		},
