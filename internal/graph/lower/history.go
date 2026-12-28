@@ -223,9 +223,16 @@ func (h *histories) count(n int) {
 
 // has says whether something happened on a history. seen keeps the answers where
 // two paths became one.
-func (e *event) has(what any, seen map[*event]verdict) verdict {
+func (w *ways) has(e *event, what any, seen map[*event]verdict) verdict {
+	if w.overBudget() {
+		return perhaps
+	}
 	absent := no
 	for ; e != nil; e = e.before {
+		w.cost.Work++
+		if w.overBudget() {
+			return perhaps
+		}
 		if e.what == what {
 			return yes
 		}
@@ -239,8 +246,11 @@ func (e *event) has(what any, seen map[*event]verdict) verdict {
 		v, ok := seen[e]
 		if !ok {
 			v = perhaps
-			if a, b := two[0].has(what, seen), two[1].has(what, seen); a == b {
+			if a, b := w.has(two[0], what, seen), w.has(two[1], what, seen); a == b {
 				v = a
+			}
+			if w.overBudget() {
+				return perhaps
 			}
 			seen[e] = v
 		}
