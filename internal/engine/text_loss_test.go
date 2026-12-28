@@ -30,24 +30,25 @@ func TestTextSizeRevision(t *testing.T) {
 		for _, tc := range []struct {
 			result, expected, input, check string
 			loss                           bool
+			partial                        bool
 		}{
-			{"'ab'", "'ab'", "1", size, true},
-			{"'ab'", "'ab'", "2", size, false},
-			{"'ab'", "'ab'", "1", size + "; expect(x).toBe('ab')", false},
-			{"'ab'", "'ab'", "1", "expect(x.length).toBe(2n)", false},
-			{"'🐳'", "'🐳'", "1", size, false},
-			{"{get length(){ return 2 }}", "'ab'", "1", size, false},
-			{"'ab'", "'ab'", "1", "x='cd';" + size, false},
+			{"'ab'", "'ab'", "1", size, true, false},
+			{"'ab'", "'ab'", "2", size, false, true},
+			{"'ab'", "'ab'", "1", size + "; expect(x).toBe('ab')", false, false},
+			{"'ab'", "'ab'", "1", "expect(x.length).toBe(2n)", false, true},
+			{"'🐳'", "'🐳'", "1", size, false, true},
+			{"{get length(){ return 2 }}", "'ab'", "1", size, false, true},
+			{"'ab'", "'ab'", "1", "x='cd';" + size, false, true},
 		} {
 			before, after := read(tc.expected, "1", "expect(x).toBe("+tc.expected+")"), read(tc.result, tc.input, tc.check)
 			a := newArena()
 			c, known := a.delta(before, after)
-			var losses []*node
-			if known && c != nil {
-				losses, _ = a.lostObservations(c)
+			if !known || c == nil {
+				t.Fatalf("%s %+v: expected known delta pair, got known=%v c=%v", ext, tc, known, c)
 			}
-			if (len(losses) > 0) != tc.loss {
-				t.Errorf("%s %+v: got %d losses", ext, tc, len(losses))
+			losses, partial := a.lostObservations(c)
+			if (len(losses) > 0) != tc.loss || partial != tc.partial {
+				t.Errorf("%s %+v: got %d losses (partial=%v), want loss=%v partial=%v", ext, tc, len(losses), partial, tc.loss, tc.partial)
 				continue
 			}
 			if tc.loss {

@@ -164,7 +164,7 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 	}
 	conventions := frameworks.Builtin()
 
-	buildSnapshot := func(raw map[string]string) (*snapshot, map[string][]*graph.Test) {
+	buildSnapshot := func(label string, raw map[string]string) (*snapshot, map[string][]*graph.Test) {
 		tracked, selected, files := map[string]bool{}, map[string]bool{}, map[string]string{}
 		paths := make([]string, 0, len(raw))
 		for rawPath, content := range raw {
@@ -175,14 +175,19 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 		slices.Sort(paths)
 		idx := index.New(tracked, conventions)
 		for _, fpath := range paths {
-			idx.Add(fpath, []byte(files[fpath]))
+			if addErr := idx.Add(fpath, []byte(files[fpath])); addErr != nil {
+				t.Fatalf("%s: add %s: %v", label, fpath, addErr)
+			}
 		}
 		open := idx.Open()
+		if len(open.Failed) > 0 {
+			t.Fatalf("%s: unexpected index failures: %+v", label, open.Failed)
+		}
 		byFile := map[string][]*graph.Test{}
 		for _, fpath := range paths {
 			lowered, readErr := open.Tests(fpath, graph.FileLimit)
 			if readErr != nil {
-				t.Fatal(readErr)
+				t.Fatalf("%s: lower %s: %v", label, fpath, readErr)
 			}
 			if ft := lowered; len(ft) > 0 {
 				byFile[fpath] = ft
@@ -197,7 +202,8 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 	checked := 0
 	for _, rule := range plan.Rules {
 		for _, ex := range rule.Examples {
-			curSnap, byFile := buildSnapshot(ex.Files)
+			label := rule.ID + "/" + ex.Name
+			curSnap, byFile := buildSnapshot(label+" (current)", ex.Files)
 			if len(byFile) == 0 {
 				continue
 			}
@@ -205,7 +211,7 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 			var baseByFile map[string][]*graph.Test
 			var beforeBase string
 			if len(ex.Before) > 0 {
-				oldSnap, baseByFile = buildSnapshot(ex.Before)
+				oldSnap, baseByFile = buildSnapshot(label+" (before)", ex.Before)
 				beforeBase = factsOf(t, baseByFile)
 			}
 			before := factsOf(t, byFile)
@@ -245,7 +251,7 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 
 	// Stability control: repeated comparison on an unchanged multi-file graph
 	// with a shared pointer across files must agree every time.
-	multiSnap, multiFiles := buildSnapshot(map[string]string{
+	multiSnap, multiFiles := buildSnapshot("stability", map[string]string{
 		"prod.py":   "def double(n):\n    return n * 2\n",
 		"test_a.py": "from prod import double\ndef test_a():\n    x = double(1)\n    assert x == 2\n    assert x > 0\n",
 		"test_b.py": "from prod import double\ndef test_b():\n    y = double(2)\n    assert y == 4\n    assert y > 0\n",

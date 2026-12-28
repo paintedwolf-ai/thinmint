@@ -534,6 +534,23 @@ def test_sibling_idle():
 		t.Fatalf("idle sibling equality must not ground advice, got %+v", ans)
 	}
 
+	// Expected-failure sibling equality (e.g. pytest.raises) must NOT ground advice.
+	efTests := lowerFile(`import pytest
+from prod import calc
+def test_weak():
+    assert calc("ok") is not None
+def test_sibling_raises():
+    with pytest.raises(ValueError):
+        assert calc("ok") == "wrong"
+`)
+	weakEF := findTest(efTests, "test_weak")
+	if len(weakEF.Operations) != 1 {
+		t.Fatalf("expected 1 op in test_weak, got %d", len(weakEF.Operations))
+	}
+	if ans, _, ok := groundedExpectedForOperation(efTests, weakEF, weakEF.Operations[0]); ok {
+		t.Fatalf("expected_failure sibling equality must not ground advice, got %+v", ans)
+	}
+
 	// Paired reachable sibling equality DOES ground advice.
 	liveTests := lowerFile(`from prod import calc
 def test_weak():

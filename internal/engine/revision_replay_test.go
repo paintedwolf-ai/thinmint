@@ -148,7 +148,7 @@ rules:
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(tr.Bindings) == 0 || tr.Bindings[0].Truth != tc.want {
+		if len(tr.Bindings) != 1 || tr.Bindings[0].Truth != tc.want {
 			t.Errorf("%s: want %v, got %+v", tc.name, tc.want, tr.Bindings)
 		}
 	}
