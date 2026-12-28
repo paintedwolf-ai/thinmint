@@ -443,13 +443,9 @@ func (w *walker) bindRow(row *lifecycle.Row) {
 			v.Unknown = true
 		}
 		params[i] = graph.Parameter{Value: v, Name: c.Name}
-		if index := c.Index; index != nil {
-			params[i].Index = binder{w}.bindIndex(index)
-			if params[i].Index == nil {
-				w.test.RowKind = graph.UnidentifiedRows
-				w.test.LiteralRowHash = nil
-				w.unknown(unknown{reason: "the loop index at registration is not established", at: index.Target, extent: graph.VariableExtent})
-			}
+		if key := c.Key; key != nil {
+			params[i].MapEntry = key.Map.Valid()
+			binder{w}.bindKey(&params[i], key, c.Value)
 		}
 		if c.Target.Valid() {
 			w.bind(c.Target, v)
@@ -462,22 +458,41 @@ func (w *walker) bindRow(row *lifecycle.Row) {
 	w.test.Parameters = params
 }
 
-// Only specialize the very value supplied by the loop. A write before
-// registration can change the key without changing the source sequence.
-func (b binder) bindIndex(index *lifecycle.LoopIndex) *graph.Value {
+// A resolved item can come from a different literal. Never borrow its
+// enclosing key or evaluate a key expression again at registration.
+func (b binder) bindKey(p *graph.Parameter, k *lifecycle.LoopKey, item syntax.Node) {
+	if p.MapEntry {
+		entry := item.Parent()
+		if !entry.Valid() || entry.Kind() != syntax.Entry || entry.Parent() != k.Map || entry.One(syntax.PartValue) != item {
+			return
+		}
+		key := entry.One(syntax.PartKey)
+		if !key.Valid() || key.Kind() != syntax.Literal || !key.Literal().Complete {
+			return
+		}
+		p.Key = b.writtenLiteral(key)
+		if !k.Target.Valid() {
+			return
+		}
+	}
+	// Only specialize the value supplied by the loop, never a later write.
 	for _, loop := range slices.Backward(b.targets) {
-		if loop.node != index.Loop {
+		if loop.node != k.Loop {
 			continue
 		}
-		id := b.Identity(index.Target).Binding
+		id := b.Identity(k.Target).Binding
 		if loop.key == nil || !id.Scope.Valid() || b.now.env.kept(b.slotOf(id)) != loop.key {
-			return nil
+			break
 		}
-		key := b.literal(index.Target, syntax.LiteralValue{Form: "number", Value: strconv.Itoa(index.Position), Complete: true})
-		b.bind(index.Target, key)
-		return key
+		if !p.MapEntry {
+			p.Key = b.literal(k.Target, syntax.LiteralValue{Form: "number", Value: strconv.Itoa(k.Position), Complete: true})
+		}
+		b.bind(k.Target, p.Key)
+		return
 	}
-	return nil
+	b.test.RowKind = graph.UnidentifiedRows
+	b.test.LiteralRowHash = nil
+	b.unknown(unknown{reason: "the loop key at registration is not established", at: k.Target, extent: graph.VariableExtent})
 }
 
 // inputs gives each input its value and then runs the rest. A provider that

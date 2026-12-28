@@ -26,9 +26,10 @@ const (
 )
 
 type Parameter struct {
-	Index *Value // position when the loop binds a dense sequence index
-	Value *Value
-	Name  string // resolved key of a named binding, empty for ordered inputs
+	Key      *Value // bound dense position or written map key
+	MapEntry bool   // a missing key leaves the scalar identity open
+	Value    *Value
+	Name     string // resolved key of a named binding, empty for ordered inputs
 }
 
 type Test struct {
