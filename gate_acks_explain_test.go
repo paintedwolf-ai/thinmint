@@ -836,6 +836,7 @@ def test_unknown():
 	if err := writeWhyNot(&textBuf, withheldExplain); err != nil {
 		t.Fatalf("writeWhyNot: %v", err)
 	}
+	lines := strings.Split(textBuf.String(), "\n")
 	sawTrueWithheld := false
 	for _, b := range withheldExplain.Bindings {
 		if b.Truth == query.True {
@@ -845,8 +846,17 @@ def test_unknown():
 			if b.WithheldReason == "" {
 				t.Fatalf("ExplainRule must explain why a True predicate produced no finding: %+v", b)
 			}
-			if !strings.Contains(textBuf.String(), b.SubjectID) || !strings.Contains(textBuf.String(), b.WithheldReason) {
-				t.Fatalf("writeWhyNot must render subject and withheld reason, got:\n%s", textBuf.String())
+			prefix := "  " + b.SubjectID + " ("
+			reason := terminal(b.WithheldReason)
+			paired := false
+			for _, line := range lines {
+				if strings.HasPrefix(line, prefix) && strings.Contains(line, reason) {
+					paired = true
+					break
+				}
+			}
+			if !paired {
+				t.Fatalf("writeWhyNot must pair subject %q with its own withheld reason %q on the same binding line, got:\n%s", b.SubjectID, reason, textBuf.String())
 			}
 			sawTrueWithheld = true
 		}

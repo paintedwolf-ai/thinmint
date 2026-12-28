@@ -189,6 +189,34 @@ func TestReportRenderersPropagateWriteErrors(t *testing.T) {
 			},
 		},
 	}
+	factReport := &engine.FactReport{
+		Path:     "test_example.py",
+		Test:     "test_example",
+		Language: "python",
+		Span:     graph.Span{Path: "test_example.py", Line: 1},
+		Entities: []engine.EntityFacts{
+			{
+				Kind:  "check",
+				Index: 0,
+				Label: "assert True",
+				Span:  graph.Span{Path: "test_example.py", Line: 2},
+				Facts: []engine.FactRow{{Name: "positive_constant", Truth: "true"}},
+			},
+		},
+	}
+	factDiff := &engine.FactDiff{
+		Left:  "test_example.py::test_a",
+		Right: "test_example.py::test_b",
+		Diffs: []engine.FactDiffRow{
+			{
+				EntityKind:  "check",
+				EntityIndex: 0,
+				Fact:        "positive_constant",
+				Left:        "true",
+				Right:       "false",
+			},
+		},
+	}
 	gated := map[string]bool{"fnd1": true}
 	gatedList := []engine.Finding{rep.Groups[0].Findings[0]}
 
@@ -202,6 +230,8 @@ func TestReportRenderersPropagateWriteErrors(t *testing.T) {
 		}},
 		{"sarif", func(w interface{ Write([]byte) (int, error) }) error { return writeSARIF(w, rep, gated, true) }},
 		{"whynot", func(w interface{ Write([]byte) (int, error) }) error { return writeWhyNot(w, whyNot) }},
+		{"fact_report", func(w interface{ Write([]byte) (int, error) }) error { return writeFactReport(w, factReport) }},
+		{"fact_diff", func(w interface{ Write([]byte) (int, error) }) error { return writeFactDiff(w, factDiff) }},
 	}
 
 	for _, r := range renderers {
@@ -225,5 +255,48 @@ func TestReportRenderersPropagateWriteErrors(t *testing.T) {
 				t.Fatalf("fail-after-prefix writer error = %v, want %v", err, sentinel)
 			}
 		})
+	}
+}
+
+func TestRunReportWriteErrorsMapToNonGateExit(t *testing.T) {
+	dir := t.TempDir()
+	src := "def test_one():\n    assert True\n\ndef test_two():\n    assert 1 == 2\n"
+	testFile := filepath.Join(dir, "test_sample.py")
+	if err := os.WriteFile(testFile, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sentinel := errors.New("controlled stdout failure")
+
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{"facts_text", []string{"facts", testFile + "::test_one"}},
+		{"facts_diff_text", []string{"facts", "--diff", testFile + "::test_one", testFile + "::test_two"}},
+		{"explain_rule_text", []string{"explain", "--rule", "T405", testFile + "::test_one"}},
+		{"scan_text", []string{"scan", testFile}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var okBuf bytes.Buffer
+			if err := runTo(tc.args, &okBuf); err != nil {
+				t.Fatalf("healthy writer runTo(%v) = %v, want nil", tc.args, err)
+			}
+			if exitCode(nil) != 0 || okBuf.Len() == 0 {
+				t.Fatalf("healthy writer produced empty output or bad exit code")
+			}
+
+			err := runTo(tc.args, &failingWriter{limit: 0, err: sentinel})
+			if !errors.Is(err, sentinel) {
+				t.Fatalf("failing writer runTo(%v) = %v, want %v", tc.args, err, sentinel)
+			}
+			if got := exitCode(err); got != 2 {
+				t.Fatalf("exitCode(%v) = %d, want 2 (non-gate error)", err, got)
+			}
+		})
+	}
+	if got := exitCode(gateError{count: 1}); got != 1 {
+		t.Fatalf("exitCode(gateError) = %d, want 1", got)
 	}
 }
