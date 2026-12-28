@@ -20,7 +20,7 @@ func TestDirectoryFamily(t *testing.T) {
 		files[fmt.Sprintf("shop/a%02d_test.go", i)] = head + fmt.Sprintf("func TestRow%d(t *testing.T){}\n", i)
 	}
 	scan, trees := scanOf(t, frameworks.Builtin(), files)
-	e := &engine{reader: scan.newReader(), scan: scan, scopes: map[syntax.Node]*scope{}}
+	e := &engine{reader: scan.newReader(scan.program), scan: scan, scopes: map[syntax.Node]*scope{}}
 	e.project = newProject(scan, e.constantText)
 	for i, tree := range trees[:2] {
 		var got []*syntax.Tree

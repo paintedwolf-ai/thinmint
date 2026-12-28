@@ -52,7 +52,7 @@ func TestWildcardProviderWalks(t *testing.T) {
 			}
 		}
 		p := &providerQueries{program: resolve.New(snapshot, nil, set, nil)}
-		scan := newScan(p, set, nil)
+		scan := testScan(p, set, nil)
 		var group sync.WaitGroup
 		for _, tr := range snapshot {
 			group.Go(func() {

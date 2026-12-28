@@ -30,6 +30,7 @@ type program interface {
 // by several goroutines.
 type Scan struct {
 	program  program
+	forFile  func(*syntax.Tree) program
 	set      *frameworks.Set
 	support  map[string][]byte
 	settings map[string]options
@@ -45,10 +46,10 @@ type Scan struct {
 // New prepares a scan. support has the files that are not source, as for the
 // resolver.
 func New(p *resolve.Program, set *frameworks.Set, support map[string][]byte) *Scan {
-	return newScan(p, set, support)
+	return newScan(p, func(t *syntax.Tree) program { return p.ForDiscovery(t) }, set, support)
 }
 
-func newScan(p program, set *frameworks.Set, support map[string][]byte) *Scan {
+func newScan(p program, forFile func(*syntax.Tree) program, set *frameworks.Set, support map[string][]byte) *Scan {
 	settings := map[string]options{}
 	for name, data := range support {
 		if set.Configures(name) {
@@ -59,7 +60,10 @@ func newScan(p program, set *frameworks.Set, support map[string][]byte) *Scan {
 			settings[name] = o
 		}
 	}
-	return &Scan{settings: settings, program: p, set: set, support: support, files: map[*syntax.Tree]*file{}, sights: map[string]*sight{}}
+	return &Scan{
+		program: p, forFile: forFile, set: set, support: support, settings: settings,
+		files: map[*syntax.Tree]*file{}, sights: map[string]*sight{},
+	}
 }
 
 // file is what the walk of one file found.
@@ -104,7 +108,7 @@ func (s *Scan) read(f *file, t *syntax.Tree) {
 		}
 	}()
 	e := &engine{
-		reader: s.newReader(),
+		reader: s.newReader(s.forFile(t)),
 		scopes: map[syntax.Node]*scope{},
 		scan:   s,
 	}
