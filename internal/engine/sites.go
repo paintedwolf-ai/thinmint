@@ -45,6 +45,24 @@ func (f registrationFile) siteKey(path string, span syntax.Span) siteKey {
 	return loc
 }
 
+// A nested registration can start several levels below the test
+// that invokes its helper. No intermediate row index proves ancestry.
+func (f registrationFile) caller(reg *lifecycle.Test) (siteKey, bool) {
+	root := reg
+	for {
+		if root.Provisional || root.RowsUnknown || root != reg && len(root.Rows) > 0 {
+			return siteKey{}, true
+		}
+		if root.Parent == nil {
+			break
+		}
+		root = root.Parent
+	}
+	n := root.Declaration
+	site := f.siteKey(n.Tree().Path(), n.Span())
+	return site, site.repeated
+}
+
 type registrationSites struct{ before, after registrationFile }
 
 // Edited owners can contain calls that only one revision registers.

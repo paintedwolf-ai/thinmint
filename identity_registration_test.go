@@ -502,6 +502,60 @@ func TestSubtestOwner(t *testing.T) {
 		}
 	}
 }
+func TestNestedHelperEnrollment(t *testing.T) {
+	const header = "package shop\nimport \"testing\"\n"
+	file := func(caller, other, helper, rows string) map[string]string {
+		return map[string]string{
+			"go.mod":         "module example.test/m\n\ngo 1.24\n",
+			"shop_test.go":   header + "func TestShop(t *testing.T){" + caller + "}\n" + other,
+			"helper_test.go": header + "func check(t *testing.T){" + helper + "}",
+			"rows.go":        "package shop\nvar rows=[]int{" + rows + "}",
+		}
+	}
+	const leaf = `t.Run("rate", func(t *testing.T){if false {t.Fatal()}})`
+	const nested = `t.Run("outer", func(t *testing.T){` + leaf + `})`
+	const caller = `t.Run("mid", func(t *testing.T){check(t)})`
+	const table = "for _,n:=range rows { _=n;" + leaf + "}"
+	const other = "func TestOther(t *testing.T){}"
+	for _, tc := range []struct {
+		name, prior, now, sibling, helper, change string
+	}{
+		{"new", "", "", other + "\nfunc TestNew(t *testing.T){check(t)}", nested, "added"},
+		{"existing", "", "check(t)", other, nested, "added"},
+		{"import", caller, caller, other, table, "dependency"},
+		{"sibling", caller, caller, "func TestOther(t *testing.T){_=3}", table, "dependency"},
+		{"caller", caller, "_=3;" + caller, other, table, "dependency"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newIdentityRepo(t, file(tc.prior, other, tc.helper, "1,2"))
+			rows := "1,2"
+			if tc.helper == table {
+				rows += ",3"
+			}
+			repo.replace(file(tc.now, tc.sibling, tc.helper, rows))
+			for _, direct := range []bool{false, true} {
+				r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+				gates := gatedRules(r)
+				if direct && tc.change == "dependency" {
+					if len(gates) != 0 || len(r.Groups) != 0 {
+						t.Errorf("imported row selected directly: %v", r.Groups)
+					}
+				} else if len(r.Groups) != 1 || r.Groups[0].Change != tc.change || r.Groups[0].Declaration.Path != "helper_test.go" || !slices.Equal(gates, []string{"GCONST"}) {
+					t.Errorf("direct=%t want %s with one gated helper check, got %v %v", direct, tc.change, r.Groups, gates)
+				}
+			}
+		})
+	}
+	t.Run("open parent", func(t *testing.T) {
+		repo := newIdentityRepo(t, file("", other, nested, "1,2"))
+		repo.replace(file("for _,n:=range rows { _=n;"+caller+"}", other, nested, "1,2"))
+		r := repo.scan(engine.Options{Base: "HEAD"})
+		if len(r.Groups) != 1 || !r.Groups[0].AmbiguousBase || len(gatedRules(r)) != 0 {
+			t.Errorf("unproved parent row credited: %v", r.Groups)
+		}
+	})
+}
+
 func TestEnrollmentLocation(t *testing.T) {
 	const path = "case.test.ts"
 	const expect = "import {expect} from 'vitest';\n"
