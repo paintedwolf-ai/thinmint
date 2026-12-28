@@ -137,7 +137,7 @@ func (c call) answering() (*graph.Value, bool) {
 		return nil, false
 	}
 	v := c.operation()
-	if fn := c.about[original].runs; fn != nil {
+	if fn := c.about[original].runs; fn != nil && sure && !is.Unknown {
 		c.describe(v.Origin, fn.node, c.summary(fn.node))
 	}
 	v.Origin.Total, v.Origin.Pure = false, false
