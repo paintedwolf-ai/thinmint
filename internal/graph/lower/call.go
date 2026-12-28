@@ -103,7 +103,7 @@ func started(c checks.Chain) bool { return !reflect.ValueOf(c).IsZero() }
 // memberIdentity resolves a member through what the object holds here.
 // The bool reports whether a declaration may be used. A saved name can
 // still resolve to the original namespace after the value has changed.
-func (w *state) memberIdentity(n syntax.Node, object *graph.Value) (resolve.Identity, bool) {
+func (w *state) memberIdentity(n syntax.Node, object, given *graph.Value) (resolve.Identity, bool) {
 	held := w.about[object]
 	var member resolve.Identity
 	if held.instance != nil {
@@ -124,7 +124,15 @@ func (w *state) memberIdentity(n syntax.Node, object *graph.Value) (resolve.Iden
 	if held.instance != nil {
 		return member, true
 	}
-	return w.Identity(n), true
+	id := w.Identity(n)
+	// The declared method can depend on the written constructor. A
+	// different or unresolved producer does not establish that class.
+	if given != nil && id.Outcome == resolve.Definite && (id.Decl.Kind() == syntax.Function || id.Decl.Kind() == syntax.Class) {
+		if op := given.Origin; given.Unknown || op != nil && (op.Unknown || op.ConfiguredReturn) {
+			return resolve.Identity{}, false
+		}
+	}
+	return id, true
 }
 
 // A declaration cannot settle a value that the evaluated expression left

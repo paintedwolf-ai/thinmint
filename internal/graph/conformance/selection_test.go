@@ -188,3 +188,110 @@ test('price',()=>{
 		}
 	}
 }
+
+func TestReturnedReceiver(t *testing.T) {
+	const real = "rates.py#Client#price/2"
+	const fake = "test_quote.py#Substitute#price/2"
+	for _, tc := range []struct{ name, setup, target string }{
+		{"typed", "client: rates.Client = app.Client()", real},
+		{"module", "client = rates.client", real},
+		{"configured", "with patch('app.Client',return_value=Substitute()):\n        client = app.Client()", fake},
+		{"opaque value", "with patch('app.Client',return_value=other):\n        client = app.Client()", ""},
+		{"opaque call", "with patch('app.Client',new=other):\n        client = app.Client()", ""},
+		{"opaque owner", "with patch('app.rates',new=other):\n        client = app.rates.Client()", ""},
+		{"earlier", "client = app.Client()\n    with patch('app.Client',new=other):\n        pass", real},
+		{"restored", "with patch('app.Client',new=other):\n        pass\n    client = app.Client()", real},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := lowered(t, map[string]string{
+				"rates.py": "class Client:\n    def price(self,n): return n*2\nclient = Client()\n",
+				"app.py":   "import rates\nfrom rates import Client\n",
+				"test_quote.py": `import app, rates
+from settings import other
+from unittest.mock import patch
+class Substitute:
+    def price(self,n): return 9
+def test_quote():
+    ` + tc.setup + `
+    assert client.price(2)>0
+`,
+			})
+			if g.Failed() || len(g.Checks) != 1 {
+				t.Fatal("missing price check")
+			}
+			op := g.Checks[0].Operands[0].Origin
+			if op == nil || op.StableTarget != tc.target || op.Production != (tc.target == real) || op.Unknown != (tc.target == "") {
+				t.Fatalf("receiver method %+v", op)
+			}
+		})
+	}
+}
+
+func TestReturnedMember(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct {
+			setup, make       string
+			original, unknown bool
+		}{
+			{"const {Client}=app.sdk; jest.replaceProperty(app,'sdk',other)", "Client", true, false},
+			{"jest.replaceProperty(app,'sdk',other); const {Client}=app.sdk", "Client", false, true},
+			{"jest.replaceProperty(app,'sdk',other)", "app.sdk.Client", false, true},
+			{"jest.spyOn(app.sdk,'Client').mockReturnValue({price:n=>9})", "app.sdk.Client", false, false},
+		} {
+			t.Run(ext+"/"+tc.setup, func(t *testing.T) {
+				g := lowered(t, map[string]string{
+					"sdk." + ext: "export class Client{price(n){return n*2}}",
+					"app." + ext: "import * as sdk from './sdk';export {sdk}",
+					"quote.test." + ext: `import {test,expect,jest} from '@jest/globals'
+import * as app from './app'
+import {other} from 'settings'
+test('quote',()=>{
+ ` + tc.setup + `
+ const client=new ` + tc.make + `()
+ expect(client.price(2)).toBeGreaterThan(0)
+})`,
+				})
+				if g.Failed() || len(g.Checks) != 1 {
+					t.Fatal("missing price check")
+				}
+				op := g.Checks[0].Operands[0].Origin
+				if op == nil || op.Production != tc.original || op.Unknown != tc.unknown || (op.Target == "") != tc.unknown {
+					t.Fatalf("returned member %+v", op)
+				}
+			})
+		}
+	}
+}
+
+func TestDeferredReceiver(t *testing.T) {
+	for _, tc := range []struct {
+		body  string
+		known bool
+	}{
+		{"fetch()", true},
+		{"AsyncMock(return_value=Substitute())()", false},
+	} {
+		for _, prefix := range []string{"", "await "} {
+			t.Run(prefix+tc.body, func(t *testing.T) {
+				g := lowered(t, map[string]string{"test_quote.py": `import pytest
+from unittest.mock import AsyncMock
+class Substitute:
+    def price(self,n): return 9
+async def fetch(): return Substitute()
+@pytest.mark.asyncio
+async def test_quote():
+    client = ` + prefix + tc.body + `
+    assert client.price(2)>0
+`})
+				if g.Failed() || len(g.Checks) != 1 {
+					t.Fatal("missing price check")
+				}
+				op := g.Checks[0].Operands[0].Origin
+				known := prefix != "" && tc.known
+				if op == nil || op.Unknown == known || op.Production || (op.Target != "") != known {
+					t.Fatalf("deferred receiver %+v", op)
+				}
+			})
+		}
+	}
+}
