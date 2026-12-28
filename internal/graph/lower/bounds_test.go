@@ -6,8 +6,10 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
 
@@ -163,6 +165,89 @@ func TestDecodedLiteralBounds(t *testing.T) {
 		incomplete.Complete = false
 		if v := k.literal(at, incomplete); !v.Unknown || hasSizeProperty(v) {
 			t.Errorf("partial %q treated as complete", text)
+		}
+	}
+}
+
+func TestCounterVisits(t *testing.T) {
+	for _, c := range []struct {
+		lang, body string
+		unique     bool
+	}{
+		{"go", "x := 1; y := 2\nfor x < y + margin { x = 3; y = 4; if x == margin { t.Fatal() } }", false},
+		{"go", "x := 1; y := 2\nfor x < y + margin { x = 3; x = 4; if x == margin { t.Fatal() } }", true},
+		{"py", "x = 1\ny = 2\nwhile x < y + margin:\n    x = 3\n    y = 4\n    assert x", false},
+		{"py", "x = 1\ny = 2\nwhile x < y + margin:\n    x = 3\n    x = 4\n    assert x", true},
+	} {
+		rest := "var margin int"
+		if c.lang == "py" {
+			rest = "margin = read()"
+		}
+		test := testOf(t, c.lang, c.body, rest)
+		if len(test.Loops) != 1 || len(test.Checks) != 1 {
+			t.Fatalf("%s: lost loop or check", c.body)
+		}
+		loop := test.Loops[0]
+		if v := loop.Element; (v != nil) != c.unique || v != nil && v.Raw != "1" {
+			t.Errorf("%s: unexpected element %+v", c.body, v)
+		}
+		var zero, body bool
+		for _, path := range test.Paths {
+			for _, visit := range path.Visits {
+				if visit.Loop == loop {
+					zero = zero || visit.Iterations == 0
+					body = body || visit.Iterations > 0
+				}
+			}
+		}
+		if !zero || !body {
+			t.Errorf("%s: zero visit=%t, body visit=%t", c.body, zero, body)
+		}
+	}
+}
+
+// The order in which helpers first contribute writes must not choose a counter.
+func TestCounterAcrossHelperWarmups(t *testing.T) {
+	surface := st.Surface(t, "go")
+	set := frameworks.Builtin()
+	var trees []*syntax.Tree
+	for i, src := range []string{
+		"var x int\nvar y int\nfunc first(n int) { if n > 0 { second(n-1) }; x = 7 }\nfunc second(n int) { if n > 0 { first(n-1) }; y = 8 }",
+		"import \"testing\"\nfunc TestFirst(t *testing.T) { first(1) }",
+		"import \"testing\"\nfunc TestSecond(t *testing.T) { second(1) }",
+		"import \"testing\"\nfunc TestBoth(t *testing.T) { x=1; y=2; for x<y { first(2); if x==0 { t.Error(x) } } }",
+		"import \"testing\"\nfunc TestOne(t *testing.T) { x=1; y=2; for x<9 { first(2); if x==0 { t.Error(x) } } }",
+	} {
+		path := fmt.Sprintf("p%d_test.go", i)
+		if i == 0 {
+			path = "p.go"
+		}
+		tree, err := syntax.Parse(path, surface, []byte("package p\n"+src+"\n"))
+		if err != nil || tree.HasLoss() {
+			t.Fatalf("parse %s: %v", path, err)
+		}
+		trees = append(trees, tree)
+	}
+	for _, order := range [][]int{{1, 2}, {2, 1}} {
+		l := New(resolve.New(trees, nil, set, nil), set, nil)
+		lower := func(i int) *graph.Test {
+			got, open, err := l.File(trees[i], graph.FileLimit)
+			if err != nil || len(open) != 0 || len(got) != 1 || got[0].Failed() {
+				t.Fatalf("file %d: tests=%d open=%d err=%v", i, len(got), len(open), err)
+			}
+			return got[0]
+		}
+		for _, i := range order {
+			lower(i)
+		}
+		for _, i := range []int{3, 4} {
+			got := lower(i)
+			if len(got.Loops) != 1 || len(got.Checks) != 1 {
+				t.Fatalf("lost loop or check after %v", order)
+			}
+			if v := got.Loops[0].Element; (v != nil) != (i == 4) || v != nil && v.Raw != "1" {
+				t.Errorf("%s after %v: unexpected counter %+v", got.Name, order, v)
+			}
 		}
 	}
 }
