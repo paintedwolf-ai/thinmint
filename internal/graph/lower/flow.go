@@ -136,12 +136,25 @@ type choice struct {
 
 // more puts a choice after the others.
 func (m *memory) more(c *choice, of, is *graph.Value, truth bool) *choice {
-	out := &choice{before: c, of: of, is: is, truth: truth}
-	out.number = m.choices.of(c.id(), out)
-	if c != nil {
-		out.depth = c.depth + 1
+	// A sibling path may still hold the choice after another forgets it.
+	if is == nil {
+		if m.removable == nil {
+			m.removable = make(map[*graph.Value]bool)
+		}
+		m.removable[of] = true
 	}
-	return out
+	return m.link(c, choice{of: of, is: is, truth: truth})
+}
+
+// Rebuilding a list preserves its choices and needs no new registration.
+func (m *memory) link(c *choice, next choice) *choice {
+	next.before = c
+	next.number = m.choices.of(c.id(), &next)
+	next.depth = 0
+	if c != nil {
+		next.depth = c.depth + 1
+	}
+	return &next
 }
 
 // common is the end that two lists of choices share.
@@ -585,7 +598,7 @@ func (m *memory) shared(a, b *choice) *choice {
 		}
 	}
 	for _, k := range slices.Backward(kept) {
-		c = m.more(c, k.of, k.is, k.truth)
+		c = m.link(c, *k)
 	}
 	return c
 }
@@ -655,7 +668,7 @@ func (m *memory) without(c, drop *choice) *choice {
 	if c == drop {
 		return c.before
 	}
-	return m.more(m.without(c.before, drop), c.of, c.is, c.truth)
+	return m.link(m.without(c.before, drop), *c)
 }
 
 // relevant drops the choices about values that nothing holds any more. Paths
@@ -676,7 +689,7 @@ func (m *memory) relevant(e *env, c *choice, done map[*choice]*choice) *choice {
 		case out == x.before:
 			out = x
 		default:
-			out = m.more(out, x.of, x.is, x.truth)
+			out = m.link(out, *x)
 		}
 		done[x] = out
 	}

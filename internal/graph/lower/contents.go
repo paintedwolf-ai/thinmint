@@ -394,7 +394,7 @@ func (w *knowledge) truthDependsOnContents() bool {
 // forget drops what the paths know of the truth of an object, if that depends on
 // what is in it.
 func (w spread) forget(v *graph.Value) {
-	if !w.truthDependsOnContents() {
+	if !w.removable[v] || !w.truthDependsOnContents() {
 		return
 	}
 	for i := range w.now.paths {
