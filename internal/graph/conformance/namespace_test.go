@@ -10,6 +10,9 @@ func TestNamespaceReplacement(t *testing.T) {
 	for _, tc := range []struct{ configure, use, want string }{
 		{"stub(monkeypatch, shop)", "shop.price(5)", "match"},
 		{"stub(monkeypatch, bag['module'])", "shop.price(5)", "match"},
+		{"stub(monkeypatch, api.current())", "shop.price(5)", "match"},
+		{"stub(monkeypatch, other); stub(monkeypatch, api.current())", "shop.price(5)", "unknown"},
+		{"stub(monkeypatch, other); stub(monkeypatch, shop)", "shop.price(5)", "match"},
 		{"stub(monkeypatch, identity(shop))", "shop.price(5)", "match"},
 		{"stub(monkeypatch, shop.Market)", "shop.Market.price(5)", "match"},
 		{"stub(monkeypatch, other)", "shop.price(5)", "clear"},
@@ -19,9 +22,10 @@ func TestNamespaceReplacement(t *testing.T) {
 	} {
 		t.Run(tc.configure, func(t *testing.T) {
 			g := lowered(t, map[string]string{
+				"api.py":   "import shop\ndef current(): return shop\n",
 				"shop.py":  "def price(x): return x+1\nclass Market:\n    @staticmethod\n    def price(x): return x+1\n",
 				"other.py": "def price(x): return x+1\n",
-				"test_shop.py": `import shop, other, pytest
+				"test_shop.py": `import shop, other, pytest, api
 from settings import flag
 def stub(monkeypatch, target):
     monkeypatch.setattr(target, 'price', lambda n: 6)

@@ -374,7 +374,12 @@ func (t *trial) sharedGlobals(h lifecycle.Hook) {
 				by = t.priorUse(h.Body)
 			}
 			spread{&t.state}.loseMembers(v, by, map[*graph.Value]bool{})
-			spread{&t.state}.lose(s, by)
+			// Mutating a member touches its container too. Keep a proven
+			// namespace binding when no code can replace the binding itself.
+			owner := t.about[v].namespace()
+			if owner == nil || owner.Outcome != resolve.Definite || owner.Binding != s.name || t.canChange(s) {
+				spread{&t.state}.lose(s, by)
+			}
 		}
 	}
 }
