@@ -167,14 +167,30 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 			looked[x] = true
 		}
 	}
+	// Separate imports can hold the same namespace. Match the owner of
+	// the installed binding, including replacements installed by path.
+	scopes, modules := map[syntax.Node]bool{}, map[string]bool{}
+	c.cost.Work += len(looked)
+	for v := range looked {
+		if owner := c.about[v].namespace(); owner != nil {
+			if owner.Decl.Valid() {
+				scopes[owner.Decl] = true
+			} else if name := owner.FullName(); name != "" {
+				modules[name] = true
+			}
+		}
+	}
 	// Code given the object can consume an answer or restore the member.
 	// Code given the installer can restore its active replacements together.
+	m := w.mutation()
 	for _, d := range c.standing.begun {
-		if !looked[d.owner] && !looked[d.by] || d.absent(c.now) {
+		b := d.at.name
+		if !looked[d.owner] && !looked[d.by] && !scopes[b.Scope] && !modules[b.Module] || d.absent(c.now) {
 			continue
 		}
-		if is, sure := c.settled(c.now.env.get(d.at)); !sure || is == d.value {
+		if is, sure := c.settled(c.now.env.get(d.at)); !sure || is == d.value || is.Unknown {
 			w.lose(d.at, by)
+			m.loseMembers(d.value, by)
 		}
 	}
 	return append(reach, held...)
