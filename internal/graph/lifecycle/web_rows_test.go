@@ -189,22 +189,26 @@ func checkConsumers(t *testing.T, ext, method, table, use string, rows int) {
 
 func TestTableArguments(t *testing.T) {
 	t.Parallel()
-	const data = "import pytest\nnames=['x']\nrows=[1,2]\n"
+	const columns = "import pytest\nnames=['x']\nrows=[(1,),(2,)]\n"
+	const scalar = "import pytest\nnames='x'\nrows=[1,2]\n"
 	const test = "@pytest.mark.parametrize(names, rows, ids=['a','b'])\ndef test_first(x): pass\n"
-	for next, count := range map[string]int{
-		"@pytest.mark.parametrize(names,rows, ids=['c','d'])\ndef test_other(x): pass": 2,
-		"@pytest.mark.parametrize('y',[1], ids=names)\ndef test_other(y): pass":        2,
-		"@pytest.mark.parametrize('y',[3,4], ids=rows)\ndef test_other(y): pass":       2,
-		"@pytest.mark.parametrize('y',rows,ids=rows)\ndef test_other(y): pass":         2,
-		"@pytest.mark.parametrize('x',rows,indirect=names)\ndef test_other(x): pass":   0,
-		"@pytest.fixture(params=rows,ids=rows)\ndef resource(request): pass":           2,
-		"@pytest.mark.parametrize('x',rows,False,rows)\ndef test_other(x): pass":       2,
-		"@pytest.mark.parametrize('x',rows,detail=rows)\ndef test_other(x): pass":      0,
-		"@pytest.fixture(rows,params=rows)\ndef resource(request): pass":               0,
-		"names.append('z')": 0,
-		"rows.append(3)":    0,
+	for next, tc := range map[string]struct {
+		data  string
+		count int
+	}{
+		"@pytest.mark.parametrize(names,rows, ids=['c','d'])\ndef test_other(x): pass": {columns, 2},
+		"@pytest.mark.parametrize('y',[1], ids=names)\ndef test_other(y): pass":        {columns, 2},
+		"@pytest.mark.parametrize('y',[3,4], ids=rows)\ndef test_other(y): pass":       {scalar, 2},
+		"@pytest.mark.parametrize('y',rows,ids=rows)\ndef test_other(y): pass":         {scalar, 2},
+		"@pytest.mark.parametrize('x',rows,indirect=names)\ndef test_other(x): pass":   {columns, 0},
+		"@pytest.fixture(params=rows,ids=rows)\ndef resource(request): pass":           {scalar, 2},
+		"@pytest.mark.parametrize('x',rows,False,rows)\ndef test_other(x): pass":       {scalar, 2},
+		"@pytest.mark.parametrize('x',rows,detail=rows)\ndef test_other(x): pass":      {columns, 0},
+		"@pytest.fixture(rows,params=rows)\ndef resource(request): pass":               {columns, 0},
+		"names.append('z')": {columns, 0},
+		"rows.append(3)":    {columns, 0},
 	} {
-		checkTable(t, next, map[string]string{"test_rows.py": data + test + next + "\n"}, "test_rows.py", count)
+		checkTable(t, next, map[string]string{"test_rows.py": tc.data + test + next + "\n"}, "test_rows.py", tc.count)
 	}
 }
 
@@ -243,5 +247,46 @@ plugin.case("rows", lambda a: a, choices, ids=choices)
 		if _, err := wordFacts(t, values{"registers": "test", "by": "call", "body": argument(1), "rows": bad}); err == nil {
 			t.Errorf("accepted %v", bad)
 		}
+	}
+}
+
+func TestNamedRowValues(t *testing.T) {
+	t.Parallel()
+	const path = "test_rows.py"
+	files := func(args string) map[string]string {
+		return map[string]string{
+			path: "import pytest\nnames=['x']\nrows=[(False,)]\n@pytest.mark.parametrize(" + args + ")\ndef test_mode(x): pass\n",
+		}
+	}
+	for args, whole := range map[string]bool{
+		"' x, ', [(False,)]":              true,
+		"['x'], [(False,)]":               false,
+		"('x',), [[False]]":               false,
+		"names, rows":                     false,
+		"'x', [pytest.param(False)]":      false,
+		"['x'], [pytest.param(False)]":    false,
+		"['x'], [pytest.param((False,))]": true,
+	} {
+		tests, _, err := discoverIn(t, frameworks.Builtin(), path, files(args))
+		if err != nil || len(tests) != 1 || len(tests[0].Rows) != 1 || len(tests[0].Rows[0].Cells) != 1 {
+			t.Fatalf("%s: missing row: %v %v", args, tests, err)
+		}
+		cell := tests[0].Rows[0].Cells[0]
+		v := cell.Value
+		if cell.Name != "x" || (v.Kind() == syntax.Collection) != whole {
+			t.Fatalf("%s: got %v", args, cell)
+		}
+		if whole {
+			v = v.One(syntax.PartEntries).One(syntax.PartValue)
+		}
+		if v.Kind() != syntax.Literal || v.Literal().Form != "bool" || v.Literal().Value != "false" {
+			t.Errorf("%s: %v", args, v)
+		}
+	}
+	for _, args := range []string{
+		"names, [1,2]", "[' x '], [(False,)]", "['x',''], [(False,)]", "['x'], [(False,True)]",
+		"['x'], [{'a':False}]", "['x'], [load()]", "['x'], [pytest.param(1,2)]",
+	} {
+		checkTable(t, args, files(args), path, 0)
 	}
 }
