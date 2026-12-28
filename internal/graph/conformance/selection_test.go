@@ -321,6 +321,8 @@ func TestCleanupMemberSelection(t *testing.T) {
 		// The resolver cannot prove which assignment supplies this method.
 		{"saved = self.addCleanup; self.addCleanup = other; self.addCleanup = saved", "self.addCleanup", "finish", false},
 		{"disable(self)", "self.addCleanup", "finish", false},
+		{"saved = self.addCleanup; other(self)", "self.addCleanup", "finish", false},
+		{"saved = self.addCleanup; other(self)", "saved", "finish", true},
 		{"disable(self); saved = self.addCleanup", "saved", "finish", false},
 		{"saved = self.addCleanup; disable(self)", "saved", "finish", true},
 		{"pass", "self.addCleanup", "disable(self)", true},

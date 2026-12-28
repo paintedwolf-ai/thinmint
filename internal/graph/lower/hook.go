@@ -27,15 +27,37 @@ func (p program) Registers(surface string, id resolve.Identity) (*frameworks.Lif
 	return nil, 0
 }
 
+// A fixed method binds to the supplied receiver itself. A type on the
+// written expression alone cannot authorize a replacement or a rebound name.
+func (w *state) registrationRow(v *graph.Value) (*frameworks.LifecycleRow, int) {
+	owner := w.about[v].owner
+	if owner == nil || v.Unknown {
+		return nil, 0
+	}
+	row, at := w.Registers(w.test.Lang, *owner)
+	if row != nil && row.FixedMethod {
+		if v.Kind != "member" || len(v.Args) != 1 || v.Args[0] == nil || v.Args[0].Unknown {
+			return nil, 0
+		}
+		receiver := w.about[v.Args[0]].instance
+		if receiver == nil || !receiver.Supplied() {
+			return nil, 0
+		}
+		if names, ok := owner.In(receiver.Module); !ok || len(names) != 1 || names[0] != v.Name {
+			return nil, 0
+		}
+	}
+	return row, at
+}
+
 // registration is the row of a call and the function that it hands over.
 func (c call) registration() (*frameworks.LifecycleRow, *graph.Value, bool) {
 	// A saved callable can outlive its slot. Only the value selected
 	// before evaluating the arguments can supply a registration.
-	owner := c.about[c.callee].owner
-	if owner == nil || c.callee.Unknown || c.supplied {
+	if c.supplied {
 		return nil, nil, false
 	}
-	row, at := c.Registers(c.test.Lang, *owner)
+	row, at := c.registrationRow(c.callee)
 	if row == nil || at >= len(c.arguments) || c.arguments[at].value == nil {
 		return nil, nil, false
 	}
