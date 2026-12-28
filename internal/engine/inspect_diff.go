@@ -49,29 +49,31 @@ type FactDiff struct {
 	Diffs      []FactDiffRow     `json:"diffs"`
 }
 
-// InspectFactsDiff inspects both declarations with full entity metadata, aligns
-// them structurally, and projects the resulting diff to the requested filters.
+// InspectFactsDiff inspects both declarations with full entity descriptors for
+// cross-kind alignment, evaluates only the selected entity/fact scope, and emits
+// scoped alignments, unmatched records, warnings, and diffs.
 func InspectFactsDiff(o Options, leftTarget, rightTarget, entityFilter, factFilter string) (*FactDiff, error) {
 	if err := validateInspectFilters(entityFilter, factFilter); err != nil {
 		return nil, err
 	}
-	left, err := InspectFacts(o, leftTarget, "", "")
+	left, err := inspectFacts(o, leftTarget, entityFilter, factFilter, true)
 	if err != nil {
 		return nil, err
 	}
-	right, err := InspectFacts(o, rightTarget, "", "")
+	right, err := inspectFacts(o, rightTarget, entityFilter, factFilter, true)
 	if err != nil {
 		return nil, err
 	}
-	return FilterFactDiff(DiffFacts(left, right), entityFilter, factFilter), nil
+	return diffFacts(left, right, entityFilter, factFilter), nil
 }
 
-// FilterFactDiff projects a full FactDiff onto the requested entity kind and/or
-// fact name without losing cross-kind alignment computed on the full reports.
-func FilterFactDiff(diff *FactDiff, entityFilter, factFilter string) *FactDiff {
-	if diff == nil || (entityFilter == "" && factFilter == "") {
-		return diff
-	}
+// DiffFacts aligns two FactReports structurally and returns every
+// fact whose truth value differs (with unknown counted as a value).
+func DiffFacts(left, right *FactReport) *FactDiff {
+	return diffFacts(left, right, "", "")
+}
+
+func diffFacts(left, right *FactReport, entityFilter, factFilter string) *FactDiff {
 	effectiveEntity := entityFilter
 	if effectiveEntity == "" && factFilter != "" {
 		if sig := Registry().Facts[factFilter]; len(sig) > 0 {
@@ -81,54 +83,6 @@ func FilterFactDiff(diff *FactDiff, entityFilter, factFilter string) *FactDiff {
 	keepKind := func(kind string) bool {
 		return effectiveEntity == "" || strings.EqualFold(kind, effectiveEntity)
 	}
-	out := &FactDiff{
-		Left:  diff.Left,
-		Right: diff.Right,
-	}
-	for _, a := range diff.Alignments {
-		if keepKind(a.Kind) {
-			out.Alignments = append(out.Alignments, a)
-		}
-	}
-	for _, u := range diff.Unmatched {
-		if keepKind(u.Kind) {
-			out.Unmatched = append(out.Unmatched, u)
-		}
-	}
-	for _, d := range diff.Diffs {
-		if !keepKind(d.EntityKind) {
-			continue
-		}
-		if factFilter != "" && d.Fact != factFilter {
-			continue
-		}
-		out.Diffs = append(out.Diffs, d)
-	}
-	for _, w := range diff.Warnings {
-		if keepDiffWarning(w, effectiveEntity) {
-			out.Warnings = append(out.Warnings, w)
-		}
-	}
-	return out
-}
-
-func keepDiffWarning(w, effectiveEntity string) bool {
-	if effectiveEntity == "" {
-		return true
-	}
-	if rest, ok := strings.CutPrefix(w, "alignment note: shifted "); ok {
-		kind, _, hasHash := strings.Cut(rest, "#")
-		return hasHash && strings.EqualFold(kind, effectiveEntity)
-	}
-	if rest, ok := strings.CutPrefix(w, "alignment warning: unmatched "); ok {
-		kind, _, hasSpace := strings.Cut(rest, " ")
-		return hasSpace && strings.EqualFold(kind, effectiveEntity)
-	}
-	return true
-}
-
-// fact whose truth value differs (with unknown counted as a value).
-func DiffFacts(left, right *FactReport) *FactDiff {
 	out := &FactDiff{
 		Left:  left.Path + "::" + left.Test,
 		Right: right.Path + "::" + right.Test,
@@ -161,16 +115,18 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 		alignedRightOfLeft[lref] = rref
 		pairs = append(pairs, alignedPair{left: l, right: r})
 		shifted := l.Index != r.Index
-		out.Alignments = append(out.Alignments, EntityAlignment{
-			Kind:       l.Kind,
-			LeftIndex:  l.Index,
-			RightIndex: r.Index,
-			LeftLabel:  l.Label,
-			RightLabel: r.Label,
-			Shifted:    shifted,
-		})
-		if shifted {
-			out.Warnings = append(out.Warnings, fmt.Sprintf("alignment note: shifted %s#%d -> %s#%d (%s vs %s)", l.Kind, l.Index, r.Kind, r.Index, l.Label, r.Label))
+		if keepKind(l.Kind) {
+			out.Alignments = append(out.Alignments, EntityAlignment{
+				Kind:       l.Kind,
+				LeftIndex:  l.Index,
+				RightIndex: r.Index,
+				LeftLabel:  l.Label,
+				RightLabel: r.Label,
+				Shifted:    shifted,
+			})
+			if shifted {
+				out.Warnings = append(out.Warnings, fmt.Sprintf("alignment note: shifted %s#%d -> %s#%d (%s vs %s)", l.Kind, l.Index, r.Kind, r.Index, l.Label, r.Label))
+			}
 		}
 		if l.Kind == "Operation" && l.Signature != "" {
 			alignedOpSigs[l.Signature] = true
@@ -237,6 +193,9 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 	}
 
 	recordUnmatched := func(kind string, ul, ur []EntityFacts) {
+		if !keepKind(kind) {
+			return
+		}
 		for _, l := range ul {
 			out.Unmatched = append(out.Unmatched, UnmatchedEntity{Side: "left", Kind: kind, Index: l.Index, Label: l.Label})
 		}
@@ -422,8 +381,8 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 	recordUnmatched("Unknown", uUnkL, uUnkR)
 
 	nonTestAligned := 0
-	for _, a := range out.Alignments {
-		if a.Kind != "Test" {
+	for _, p := range pairs {
+		if p.left.Kind != "Test" {
 			nonTestAligned++
 		}
 	}
@@ -526,6 +485,9 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 
 	for _, p := range pairs {
 		le, re := p.left, p.right
+		if !keepKind(le.Kind) {
+			continue
+		}
 		lf := indexFactEntries(le.Facts, alignedLeftIdentity, "left:", leftRefs)
 		rf := indexFactEntries(re.Facts, alignedLeftOfRight, "right:", rightRefs)
 		fkeys := map[string]bool{}
@@ -536,6 +498,10 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 			fkeys[fk] = true
 		}
 		for _, fk := range slices.Sorted(maps.Keys(fkeys)) {
+			fname, farg, _ := strings.Cut(fk, "\x00")
+			if factFilter != "" && fname != factFilter {
+				continue
+			}
 			lt, lok := lf[fk]
 			if !lok {
 				lt = TruthAbsent
@@ -545,7 +511,6 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 				rt = TruthAbsent
 			}
 			if lt != rt {
-				fname, farg, _ := strings.Cut(fk, "\x00")
 				row := FactDiffRow{
 					EntityKind:  le.Kind,
 					EntityIndex: le.Index,

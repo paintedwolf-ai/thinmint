@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -245,10 +246,8 @@ def test_choice_right():
 		if !slices.Contains(diff.Diffs, wantUnmatchedSetup) {
 			t.Errorf("expected side-qualified unmatched setup ref %+v, got %+v", wantUnmatchedSetup, diff.Diffs)
 		}
-		for _, w := range diff.Warnings {
-			if strings.Contains(w, "Operation") || strings.Contains(w, "Value") {
-				t.Errorf("unrelated warning leaked into Check diff: %q", w)
-			}
+		if len(diff.Warnings) != 0 {
+			t.Errorf("expected no warnings for aligned Check diff with unrelated shifted/unmatched Operation, got %v", diff.Warnings)
 		}
 	})
 
@@ -283,6 +282,50 @@ def test_choice_right():
 			if strings.HasPrefix(row.Arg, "left:") || strings.HasPrefix(row.Arg, "right:") {
 				t.Errorf("literal choice arg must not be side-qualified: %+v", row)
 			}
+		}
+	})
+
+	t.Run("narrow filtered diff avoids unrelated high-cardinality truncation while preserving selected truncation", func(t *testing.T) {
+		var manyValues strings.Builder
+		manyValues.WriteString("from prod import compute\n\ndef test_many_left():\n")
+		for i := 0; i < 270; i++ {
+			fmt.Fprintf(&manyValues, "    v%d = %d\n", i, i)
+		}
+		manyValues.WriteString("    x = compute(1)\n    assert x == 2\n\ndef test_many_right():\n")
+		for i := 0; i < 270; i++ {
+			fmt.Fprintf(&manyValues, "    v%d = %d\n", i, i)
+		}
+		manyValues.WriteString("    x = compute(1)\n    assert x\n")
+		if err := os.WriteFile(filepath.Join(dir, "test_many.py"), []byte(manyValues.String()), 0600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dir, "add", "test_many.py")
+
+		fullRep, err := InspectFacts(opts, "test_many.py::test_many_left", "", "")
+		if err != nil {
+			t.Fatalf("InspectFacts(full): %v", err)
+		}
+		if !fullRep.Truncated {
+			t.Fatalf("expected full report with 270+ values to truncate")
+		}
+
+		narrowDiff, err := InspectFactsDiff(opts, "test_many.py::test_many_left", "test_many.py::test_many_right", "Check", "check_kind")
+		if err != nil {
+			t.Fatalf("InspectFactsDiff(narrow): %v", err)
+		}
+		if len(narrowDiff.Warnings) != 0 {
+			t.Errorf("narrow Check diff must not inherit unrelated Value truncation warnings, got %v", narrowDiff.Warnings)
+		}
+		if len(narrowDiff.Diffs) == 0 {
+			t.Errorf("expected Check check_kind diffs on narrow comparison, got none")
+		}
+
+		selectedTruncDiff, err := InspectFactsDiff(opts, "test_many.py::test_many_left", "test_many.py::test_many_right", "Value", "flows_to")
+		if err != nil {
+			t.Fatalf("InspectFactsDiff(selected truncating): %v", err)
+		}
+		if len(selectedTruncDiff.Warnings) == 0 {
+			t.Errorf("expected truncation warning when selected Value/flows_to fact truncates")
 		}
 	})
 }
