@@ -115,10 +115,28 @@ func crateName(data []byte) (string, cargoPackage) {
 	target := cargoPackage{library: file}
 	switch pkg["edition"] {
 	case "2018", "2021", "2024":
-		target.modernLibrary = lib["edition"] == nil
-		target.modernTests = doc["test"] == nil && (pkg["autotests"] == nil || pkg["autotests"] == true)
+		target.modernLibrary = lib["edition"] == nil && !targetEdition(doc)
+		target.modernTests = target.modernLibrary && doc["test"] == nil && (pkg["autotests"] == nil || pkg["autotests"] == true)
 	}
 	return name, target
+}
+
+// A file can be compiled as more than one target. Do not infer the
+// package edition for a shared path when any target can override it.
+func targetEdition(doc map[string]any) bool {
+	for _, kind := range []string{"bin", "example", "test", "bench"} {
+		items, ok := doc[kind].([]any)
+		if !ok && doc[kind] != nil {
+			return true
+		}
+		for _, item := range items {
+			target, ok := item.(map[string]any)
+			if !ok || target["edition"] != nil {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Cargo infers src/lib.rs independently of other targets in every edition.
