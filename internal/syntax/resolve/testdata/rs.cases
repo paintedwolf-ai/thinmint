@@ -424,6 +424,63 @@ impl T for A { fn go(&self) {} }
 impl A { fn go(&self) {} }
 fn main() { A.go(); } //? A.go
 
+=== own method before one of a trait
+is: src/main.rs:3 function
+--- src/main.rs
+struct A;
+trait T { fn go(&self); }
+impl A { fn go(&self) {} }
+impl T for A { fn go(&self) {} }
+fn main() { A.go(); } //? A.go
+
+=== trait method on the second specialization
+is: src/main.rs:4 function
+runs: src/main.rs:4 function
+today: unknown
+--- src/main.rs
+struct W<T>(T);
+trait Check { fn verify(&self); }
+impl Check for W<u8> { fn verify(&self) {} }
+impl Check for W<bool> { fn verify(&self) { assert!(self.0); } }
+fn main() { let w = W(true); w.verify(); } //? w.verify
+
+=== trait method on the first specialization
+is: src/main.rs:3 function
+runs: src/main.rs:3 function
+today: unknown
+--- src/main.rs
+struct W<T>(T);
+trait Check { fn verify(&self); }
+impl Check for W<bool> { fn verify(&self) { assert!(self.0); } }
+impl Check for W<u8> { fn verify(&self) {} }
+fn main() { let w = W(true); w.verify(); } //? w.verify
+
+=== only the second trait is in scope
+is: src/main.rs:5 function
+runs: src/main.rs:5 function
+today: unknown
+--- src/main.rs
+struct A;
+mod loose { pub trait Check { fn verify(&self); } }
+mod strict { pub trait Check { fn verify(&self); } }
+impl loose::Check for A { fn verify(&self) {} }
+impl strict::Check for A { fn verify(&self) { assert_eq!(2 + 2, 4); } }
+use strict::Check;
+fn main() { A.verify(); } //? A.verify
+
+=== only the first trait is in scope
+is: src/main.rs:4 function
+runs: src/main.rs:4 function
+today: unknown
+--- src/main.rs
+struct A;
+mod loose { pub trait Check { fn verify(&self); } }
+mod strict { pub trait Check { fn verify(&self); } }
+impl strict::Check for A { fn verify(&self) { assert_eq!(2 + 2, 4); } }
+impl loose::Check for A { fn verify(&self) {} }
+use strict::Check;
+fn main() { A.verify(); } //? A.verify
+
 === method of a trait
 is: src/main.rs:3 function
 --- src/main.rs
