@@ -45,7 +45,7 @@ func TestFileBlockOwnership(t *testing.T) {
 	}
 	// The same graph exactly exhausts turnover, even after releasing it.
 	live := Retention{Path: path, Limit: graph.FileLimit}
-	f := fileWalk{Lowerer: l.running(found), effort: &effort{path: path, remaining: fileSpace(size), work: maxFileWork}}
+	f := fileWalk{Lowerer: l.running(found), effort: &effort{live: &live, remaining: fileSpace(size), work: maxFileWork}}
 	n, err := f.readBlock(found[0], 0, &live)
 	if err != nil || n != size || f.effort.work != maxFileWork-f.block[0].Tests[0].Cost.Work {
 		t.Fatalf("first charge: %d %v", n, err)
@@ -58,7 +58,7 @@ func TestFileBlockOwnership(t *testing.T) {
 	// The body summary can fail before any statement runs. Complete a
 	// setup hook first so the failed walk has a measured prefix.
 	found[2].Before = []lifecycle.Hook{{Body: found[0].Body}}
-	f.effort = &effort{path: path, remaining: maxTurnover, work: maxWork}
+	f.effort = &effort{live: &live, remaining: maxTurnover, work: maxWork}
 	if n, err := f.readBlock(found[2], 2, &live); err == nil || n == 0 || !f.block[0].Tests[0].Failed() || f.effort.remaining != maxTurnover-fileSpace(n) || f.effort.work <= 0 || f.effort.work >= maxWork {
 		t.Fatalf("recovered walk: %d bytes, %+v, %v", n, f.effort, err)
 	}
@@ -106,7 +106,8 @@ func TestRecoveriesSpendOnlyRecordedWork(t *testing.T) {
 		}
 		return nil
 	})
-	if !errors.Is(err, graph.ErrFileLimit) || !strings.Contains(err.Error(), tests[0].Name) || !strings.Contains(err.Error(), brokenScope) {
+	var stop *FileRefusal
+	if !errors.As(err, &stop) || !errors.Is(err, graph.ErrFileLimit) || !strings.Contains(stop.FirstDefect, tests[0].Name) || !strings.Contains(stop.FirstDefect, brokenScope) || strings.Contains(err.Error(), tests[1].Name) || strings.ContainsAny(err.Error(), "\r\n") {
 		t.Fatalf("lost failure before refusal: %v", err)
 	}
 }

@@ -60,6 +60,9 @@ func (s *snapshot) fullFile(path string, p *query.Plan, o Options) (*Report, boo
 		}
 		var stop error
 		failed = !f.guardedFile(path, func() { stop = f.evaluateBlock(p, o, block, tests) })
+		if failed {
+			f.noteDefect()
+		}
 		return stop
 	})
 	if err != nil {
@@ -91,6 +94,12 @@ func (s *snapshot) fullFile(path string, p *query.Plan, o Options) (*Report, boo
 	return f.Report, lost, nil
 }
 
+func (f *fullScan) noteDefect() {
+	if len(f.Run.Errors) > 0 {
+		f.live.NoteDefect(f.Run.Errors[0].Reason)
+	}
+}
+
 // All tests sharing an operation are in the same sealed block. Their order
 // within it is discovery order, including for replay of a parent's result.
 func (f *fullScan) evaluateBlock(p *query.Plan, o Options, block []graphlower.DeclarationRows, tests []*graph.Test) error {
@@ -119,8 +128,9 @@ func (f *fullScan) evaluateBlock(p *query.Plan, o Options, block []graphlower.De
 			f.count(t)
 			g.pending = row
 			f.evaluateTest(p, o, tests, t, g, &f.visits)
+			f.noteDefect()
 			if f.visits < 0 {
-				return &graphlower.FileRefusal{Path: f.live.Path, Resource: "evaluation", Unit: "visits", Limit: uint64(maxFileVisits)}
+				return f.live.Refuse("evaluation", "visits", uint64(maxFileVisits))
 			}
 			g.pending = nil
 			if f.failed[t] {
@@ -136,6 +146,7 @@ func (f *fullScan) evaluateBlock(p *query.Plan, o Options, block []graphlower.De
 			}
 			row.warnings, f.Run.Warnings = f.Run.Warnings, nil
 			row.gates, f.Run.GateCuts = f.Run.GateCuts, nil
+			f.noteDefect()
 			row.reporting, f.Run.Errors = f.Run.Errors, nil
 			if err := f.live.Keep(row.retained()); err != nil {
 				return err
@@ -194,6 +205,7 @@ func (f *fullScan) finish(path string) error {
 			now := f.outputBytes()
 			n := now - prev + g.renderedBytes()
 			for _, e := range f.Run.Errors[first:] {
+				f.live.NoteDefect(e.Reason)
 				n += uint64(len(e.Reason))
 			}
 			if err := f.live.Keep(n); err != nil {
