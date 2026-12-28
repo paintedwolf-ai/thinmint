@@ -78,7 +78,7 @@ Generated from registered language surfaces, framework tables, and bundled rule 
 
 The Rust adapter assumes the default test profile, with debug assertions enabled. It does not infer build overrides. Matching a plain literal against a comparable literal can settle a check. A constructor name alone never proves which value a pattern matches.
 
-Rust library ownership follows Cargo library roots and module declarations. A local call can resolve to a helper in the integration test file even when the library exports the same name. Without a test-only guard such as `#[cfg(test)]`, thinmint may leave that helper’s production role unknown. It does not determine exclusive target ownership from the file path.
+Rust library ownership follows Cargo library roots and module declarations. An inner `#![cfg(test)]` on a module guards the same declarations as an outer `#[cfg(test)]` on that module. A condition introduced indirectly through `cfg_attr` can go unrecognized. A local call can resolve to a helper in the integration test file even when the library exports the same name. Without a test-only guard such as `#[cfg(test)]`, thinmint may leave that helper’s production role unknown. It does not determine exclusive target ownership from the file path.
 
 ## Revision selection
 
@@ -108,7 +108,9 @@ Pytest's `python_files` replaces the default filename patterns for functions and
 
 With `--changed`, thinmint warns when all configurable filename patterns exclude a previously selected file and fewer tests are discovered there. This coverage warning also appears under `--direct`, which still excludes dependency-only findings. An edit to the file itself can also explain a drop. A loss for one runner alone can go unreported if another configurable pattern still matches or the test count stays the same. Independent registration, such as unittest discovery, still allows a warning when the count drops. If possible tests remain but the whole request has no readable test files, the gate still reports incomplete analysis. An unresolved declaration in the base file, such as a class with an external parent, can make newly collected tests in the same file ambiguous for gating.
 
-[Selection](../internal/engine/scan.go) assigns one reason per declaration in the order below. With a base revision, `--direct` keeps only added and modified declarations and warns about ambiguous ones it leaves out in edited files. It skips unchanged declarations even when a dependency changes which tests the runner registers. Editing a subtest declaration in a helper can be direct even when its calling file is unchanged. A new caller or a caller that starts invoking a helper can also add nested subtests directly. If the same helper registration already existed, an added input from a separate table stays a dependency even if the caller changed. A unique file transfer can establish a helper move. A possible extraction or copy into a different file leaves the comparison open.
+[Selection](../internal/engine/scan.go) assigns one reason per declaration in the order below. With a base revision, `--direct` keeps only added and modified declarations. It can still warn about ambiguous declarations. It filters tests after comparison, so it can incur the same file analysis costs and resource limits as an ordinary comparison. Use paths to restrict the selection.
+
+Editing a subtest declaration or its named callback in a helper can be direct even when the calling file is unchanged. A change in the effective skip state of a paired test also counts as modified, even when an imported value controls it. A dependency that only enrolls an unchanged declaration stays outside direct selection. A new caller or a caller that starts invoking a helper can also add nested subtests directly. If the same helper registration already existed, an added input from a separate table stays a dependency even if the caller changed. A unique file transfer can establish a helper move. A possible extraction or copy into a different file leaves the comparison open.
 
 | Reason | Selection |
 | --- | --- |
@@ -160,6 +162,12 @@ there while retaining their separate judgments.
 [Parse loss](diagnostics.md) on either side prevents pairing. Simple line shifts and edits confined to siblings usually drop out. Nested tests can share setup, and editing a nested test can change its enclosing declaration. Added or ambiguous tests cannot establish weakening. Deleted tests have no current declaration.
 
 ### Finding identity
+
+Under `--changed`, “new” is relative to the sources thinmint includes in
+the comparison. Base files outside the requested paths can supply a match.
+Files in [excluded directories](#paths) cannot. A test copied or moved
+from `vendor/` into the analyzed tree can therefore count as added even
+when its bytes are unchanged.
 
 A finding ID combines the rule, the owning declaration and the claim's subject. It contains no line numbers.
 

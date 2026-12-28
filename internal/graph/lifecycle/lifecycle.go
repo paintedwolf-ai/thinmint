@@ -148,6 +148,8 @@ type Gap struct {
 // resolves neither to a row nor into the tree.
 type Unclassified struct {
 	Declaration, At syntax.Node
+	Parent          *Test
+	Via             []syntax.Node // as for a registered test
 	Missing         resolve.Identity
 	Named           bool // it has the name that a runner looks for
 }

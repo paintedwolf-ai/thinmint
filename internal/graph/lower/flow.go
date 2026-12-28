@@ -662,7 +662,7 @@ func (m *memory) relevant(e *env, c *choice, done map[*choice]*choice) *choice {
 	out := done[x]
 	for _, x := range slices.Backward(above) {
 		switch {
-		case !m.held(e, x.of):
+		case m.directHolder(e, x.of).slot == nil:
 		case out == x.before:
 			out = x
 		default:

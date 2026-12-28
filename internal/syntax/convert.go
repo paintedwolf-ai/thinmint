@@ -2,7 +2,6 @@ package syntax
 
 import (
 	"errors"
-	"maps"
 	"slices"
 	"strings"
 
@@ -99,11 +98,12 @@ func (c *converter) open(n *node) item {
 // node wins, so of two that take what follows, the inner one holds it.
 func (c *converter) claim(kids []kid) {
 	for i, k := range kids {
-		if !c.claims[kindName(k.node)] {
+		entry := c.kinds[kindName(k.node)]
+		if entry == nil || len(entry.plan.siblings) == 0 {
 			continue
 		}
 		it := c.open(k.node)
-		r := c.resolve(it, c.kinds[kindName(k.node)])
+		r := c.resolve(it, entry)
 		before, after := c.reach(r, kids, i)
 		for _, s := range slices.Concat(before, after) {
 			s.node.claimed = k.node
@@ -113,9 +113,8 @@ func (c *converter) claim(kids []kid) {
 
 // reach returns the siblings that r takes on both sides of kids[i].
 func (c *converter) reach(r *rule, kids []kid, i int) (before, after []kid) {
-	before, after = c.run(r, kids, i)
-	for _, x := range r.inner() {
-		b, a := c.reach(x, kids, i)
+	for _, x := range r.plan.siblings {
+		b, a := c.run(x, kids, i)
 		before, after = longest(before, b), longest(after, a)
 	}
 	return before, after
@@ -190,12 +189,12 @@ func (c *converter) convert(it item) []*Draft {
 	}
 	cases := r.Cases
 	r = c.resolve(it, r)
-	ignored := c.ignored(r)
+	ignored := r.plan.ignored
 	var rest *rule // the ordinary reading of the node
 	if r.Escape != "" || r.Group != nil {
 		i := slices.IndexFunc(cases, func(x *rule) bool { return x.Escape == "" && x.Group == nil && c.holds(it, x.When) })
 		rest = cases[i] // the last has no condition
-		maps.Copy(ignored, c.ignored(rest))
+		ignored = union(ignored, rest.plan.ignored)
 	}
 	for _, k := range it.kids {
 		if (ignored[k.field] || ignored[kindName(k.node)]) && !broken(k.node) {
@@ -258,22 +257,6 @@ func (c *converter) children(it item) []*Draft {
 	return out
 }
 
-// ignored returns the fields, kinds and tokens that r says have no meaning. They
-// may be children of a node that a selector went through.
-func (c *converter) ignored(r *rule) map[string]bool {
-	out := map[string]bool{}
-	for name := range r.Ignores {
-		out[name] = true
-		for _, k := range c.groups[name] {
-			out[k] = true
-		}
-	}
-	for _, x := range r.inner() {
-		maps.Copy(out, c.ignored(x))
-	}
-	return out
-}
-
 // unread returns the children that no rule read, below every node that a
 // selector went through.
 func (c *converter) unread(it item, ignored map[string]bool) []*Draft {
@@ -305,7 +288,7 @@ func (c *converter) unread(it item, ignored map[string]bool) []*Draft {
 // dropped reads a node that has no meaning by r. What it holds is unread, unless
 // r says why that has no meaning either.
 func (c *converter) dropped(it item, r *rule) []*Draft {
-	ignored := c.ignored(r)
+	ignored := r.plan.ignored
 	if ignored["any"] {
 		return c.losses(it)
 	}
@@ -559,7 +542,7 @@ func (c *converter) make(it item, r *rule) []*Draft {
 			case x.hole && len(made) == 0:
 				made = append(made, empty(x)) // no case reads it, but it counts
 			case x.node == nil && !x.hole:
-				made = keep(made, c.unread(x, c.ignored(r)))
+				made = keep(made, c.unread(x, r.plan.ignored))
 			}
 			out = append(out, made...)
 		}
@@ -665,11 +648,11 @@ func (c *converter) build(it item, span Span, r *rule) *Draft {
 
 // set gives d its attributes.
 func (c *converter) set(it item, d *Draft, r *rule) *Draft {
-	if d.Kind == Loss || d.Kind == Opaque && r.Is != Opaque {
+	if r.Set == nil || d.Kind == Loss || d.Kind == Opaque && r.Is != Opaque {
 		return d
 	}
 	s := shapes[d.Kind]
-	for _, name := range sortedKeys(r.Set) {
+	for _, name := range r.plan.attributes {
 		value, reason := c.value(it, r.Set[name])
 		flag := slices.Contains(s.flags, Flag(name))
 		switch {

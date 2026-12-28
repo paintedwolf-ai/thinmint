@@ -149,3 +149,62 @@ func TestLibraryOwnership(t *testing.T) {
 		})
 	}
 }
+
+func TestModuleBuildConditions(t *testing.T) {
+	const body = "mod leaf; fn value() -> i32 { 42 } #[test] fn checks() { assert_eq!(value(), 42); }"
+	const side = "mod sibling { pub fn live() {} }"
+	check := func(decl, runs string, test, known bool, child resolve.LibraryRole) [32]byte {
+		t.Helper()
+		files := map[string]string{
+			"Cargo.toml":        "[package]\nname='shop'\nedition='2021'\n",
+			"src/lib.rs":        decl + side,
+			"src/group/leaf.rs": "pub fn external() {}",
+		}
+		scan, trees := scanOf(t, frameworks.Builtin(), files)
+		byPath := map[string]syntax.Node{}
+		for _, tree := range trees {
+			if tree.HasLoss() {
+				t.Fatalf("%s: loss in %s", decl, tree.Path())
+			}
+			byPath[tree.Path()] = tree.Root()
+		}
+		verify := func(root syntax.Node, name string, wantTest, wantKnown bool) syntax.Node {
+			t.Helper()
+			n := functionNamed(root, name)
+			if !n.Valid() {
+				t.Fatalf("%s: missing %s", decl, name)
+			}
+			if is, ok := scan.TestCode(n); is != wantTest || ok != wantKnown {
+				t.Errorf("%s: %s test=%v known=%v, want %v %v", decl, name, is, ok, wantTest, wantKnown)
+			}
+			return n
+		}
+		fn := verify(byPath["src/group/leaf.rs"], "external", false, child == resolve.DefiniteLibrary)
+		if got := scan.program.LibraryMember(fn); got != child {
+			t.Errorf("%s: child role %v, want %v", decl, got, child)
+		}
+		root := byPath["src/lib.rs"]
+		verify(root, "value", test, known)
+		verify(root, "live", false, true)
+		tests, gaps, err := scan.Discover(root.Tree())
+		if err != nil || len(gaps) != 0 || len(tests) != 1 || under(tests) != "checks "+runs {
+			t.Fatalf("%s: tests %q gaps %v error %v", decl, under(tests), gaps, err)
+		}
+		return tests[0].SourceHash()
+	}
+
+	plain := check("mod group {"+body+"}", "runs", false, true, resolve.DefiniteLibrary)
+	outer := check("#[cfg(test)] mod group {"+body+"}", "runs", true, true, resolve.NoLibraryPath)
+	inner := check("mod group { #![cfg(test)] "+body+"}", "runs", true, true, resolve.NoLibraryPath)
+	disabled := check("mod group { #![cfg(not(test))] "+body+"}", "never", false, false, resolve.PossibleLibrary)
+	if inner != outer || inner == plain || inner == disabled || disabled == plain {
+		t.Error("the registration hash must distinguish build predicates independently of their placement")
+	}
+	check("mod group { #![cfg(unix)] "+body+"}", "when", false, true, resolve.DefiniteLibrary)
+	check("mod group { #![cfg(any(test,unix))] "+body+"}", "runs", false, false, resolve.PossibleLibrary)
+	mixed := check("#[cfg(unix)] mod group { #![cfg(test)] "+body+"}", "when", true, true, resolve.NoLibraryPath)
+	twice := check("mod group { #![cfg(unix)] #![cfg(test)] "+body+"}", "when", true, true, resolve.NoLibraryPath)
+	if mixed != twice || twice == inner {
+		t.Error("both conditions must contribute to the registration")
+	}
+}

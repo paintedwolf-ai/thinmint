@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 // TestInertRepository scans a repository that supplies its own policy, Git
@@ -54,9 +56,7 @@ func TestInertRepository(t *testing.T) {
 		}
 	}
 	for _, key := range []string{"core.fsmonitor", "core.pager", "filter.planted.clean", "filter.planted.smudge", "diff.planted.textconv", "diff.external"} {
-		if out, err := exec.Command("git", "-C", dir, "config", key, program).CombinedOutput(); err != nil {
-			t.Fatalf("git config %s: %v\n%s", key, err, out)
-		}
+		testgit.Run(t, dir, "config", key, program)
 	}
 	t.Setenv("PATH", tools+string(os.PathListSeparator)+os.Getenv("PATH"))
 
