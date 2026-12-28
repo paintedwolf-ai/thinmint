@@ -304,3 +304,106 @@ func TestOpenRegistrationAfterFileSelection(t *testing.T) {
 		}
 	}
 }
+
+func TestExtractedRowOrigin(t *testing.T) {
+	const main = "shop_test.go"
+	const header = "package shop\nimport \"testing\"\n"
+	const imports = "import \"github.com/stretchr/testify/assert\"\n"
+	const fn = "func TestShop(t *testing.T) {"
+	const call = "t.Run(\"rate\",func(t *testing.T) { assert.True(t,true) })"
+	for _, tc := range []struct{ name, prior string }{
+		{"plain", call},
+		{"unread", "for _,n := range load() { _=n; " + call + " }"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Run("inline with helper retained", func(t *testing.T) {
+				files := map[string]string{
+					"go.mod":         "module shop\n",
+					main:             header + "func load() []int { return nil }\n" + fn + "check(t)}",
+					"helper_test.go": header + imports + "func check(t *testing.T) {" + tc.prior + "}",
+				}
+				repo := newIdentityRepo(t, files)
+				files[main] = header + imports + "func load() []int { return nil }\n" + fn + "for _,n := range []int{1} { _=n; " + call + " }}"
+				repo.replace(files)
+				repo.checkOrigin(main, "ambiguous")
+			})
+			repo := newIdentityRepo(t, map[string]string{
+				"go.mod": "module shop\n",
+				main:     header + imports + "func load() []int { return nil }\n" + fn + tc.prior + "}",
+			})
+			repo.replace(map[string]string{
+				"go.mod":         "module shop\n",
+				main:             header + fn + "check(t)}",
+				"helper_test.go": header + imports + "func check(t *testing.T) {for _,n := range []int{1} { _=n; " + call + "; " + strings.Replace(call, "rate", "peer", 1) + " }}",
+			})
+			for _, direct := range []bool{false, true} {
+				r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+				if !slices.Equal(gatedRules(r), []string{"GCONST"}) {
+					t.Fatalf("direct=%t: expected one new peer, got %v", direct, r.Groups)
+				}
+				for _, g := range r.Groups {
+					if strings.HasPrefix(g.Test, "TestShop/rate") != g.AmbiguousBase {
+						t.Errorf("direct=%t: wrong origin for %s", direct, g.Test)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestLoopRowOrigin(t *testing.T) {
+	for path, body := range map[string]struct{ outer, inner, check, end string }{
+		"shop_test.go": {
+			"package shop\nimport (\"testing\"; \"github.com/stretchr/testify/assert\")\nfunc TestShop(t *testing.T){for _,a:=range []int{1}{_=a;",
+			"for _,b:=range []int{5}{_=b;",
+			"t.Run(\"rate\",func(t *testing.T){assert.True(t,true)})", "}}",
+		},
+		"shop.test.js": {
+			"import {test,expect} from 'vitest'; for(const a of [1]){",
+			"for(const b of [5]){",
+			"test('rate',()=>{expect(true).toBe(true)})", "}",
+		},
+	} {
+		one := body.outer + body.check + body.end
+		two := body.outer + body.inner + body.check + "}" + body.end
+		for _, tc := range []struct{ name, before, after, change string }{
+			{"nest", one, two, "ambiguous"}, {"unnest", two, one, "ambiguous"},
+			{"value", one, strings.Replace(one, "1", "2", 1), "added"},
+		} {
+			t.Run(path+"/"+tc.name, func(t *testing.T) {
+				repo := newIdentityRepo(t, map[string]string{path: tc.before})
+				repo.replace(map[string]string{path: tc.after})
+				repo.checkOrigin(path, tc.change)
+			})
+		}
+	}
+}
+
+func TestRowKeyRole(t *testing.T) {
+	const path = "cases_test.go"
+	source := func(loop, use string) string {
+		return `package shop
+import ("testing"; "github.com/stretchr/testify/assert")
+func TestRate(t *testing.T) {
+ for ` + loop + ` {
+  t.Run("rate", func(t *testing.T) { ` + use + `; assert.True(t,true) })
+ }
+}`
+	}
+	plain := source("_, n := range []int{1}", "_ = n")
+	index := source("i, n := range []int{1}", "_, _ = i, n")
+	entry := source("i, n := range map[int]int{0:1}", "_, _ = i, n")
+	for _, tc := range []struct{ name, before, after, want string }{
+		{"bind", plain, index, "ambiguous"},
+		{"discard", index, plain, "ambiguous"},
+		{"to map", index, entry, "ambiguous"},
+		{"to list", entry, index, "ambiguous"},
+		{"new key", entry, strings.Replace(entry, "0:1", "2:1", 1), "added"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newIdentityRepo(t, map[string]string{path: tc.before})
+			repo.replace(map[string]string{path: tc.after})
+			repo.checkOrigin(path, tc.want)
+		})
+	}
+}
