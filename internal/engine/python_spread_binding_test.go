@@ -3,6 +3,7 @@ package engine
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -70,9 +71,11 @@ def test_case():
 					}
 				}
 			}
-			want := tc.text && prefix == ""
-			if len(sites) > 1 || (len(sites) == 1) != want || want && sites[0] != 2 ||
-				tc.text && report.Run.Unknowns.Extents["call"] != 0 {
+			var want []int
+			if tc.text && prefix == "" {
+				want = []int{2}
+			}
+			if !slices.Equal(sites, want) || tc.text && report.Run.Unknowns.Extents["call"] != 0 {
 				t.Errorf("%sT405 lines %v, unknowns %+v", source, sites, report.Run.Unknowns)
 			}
 		}
