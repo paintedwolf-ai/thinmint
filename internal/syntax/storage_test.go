@@ -11,12 +11,12 @@ import (
 )
 
 func arrayBytes[T width](a arrays[T]) uintptr {
-	return uintptr(cap(a.nodes))*unsafe.Sizeof(record[T]{}) + uintptr(cap(a.names)) +
+	return uintptr(cap(a.origins))*unsafe.Sizeof(spanOrigin[T]{}) + uintptr(cap(a.nodes))*unsafe.Sizeof(record[T]{}) + uintptr(cap(a.names)) +
 		(uintptr(cap(a.ids))+uintptr(cap(a.ends)))*unsafe.Sizeof(T(0))
 }
 
 func retainedArrays(tree *Tree) uintptr {
-	return arrayBytes(tree.small) + arrayBytes(tree.large) + uintptr(cap(tree.high))
+	return uintptr(cap(tree.blocks))*unsafe.Sizeof(spanBlock{}) + arrayBytes(tree.small) + arrayBytes(tree.large) + uintptr(cap(tree.high))
 }
 
 func TestFinalStorageAcrossFiles(t *testing.T) {
