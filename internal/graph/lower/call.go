@@ -383,7 +383,7 @@ func (c call) changedBy(of changing, fn syntax.Node, read func(*slot) *graph.Val
 	}
 	given := make([]passed, len(c.arguments))
 	for i, a := range c.arguments {
-		given[i] = passed{a.label, a.spread}
+		given[i] = passed{label: a.label, spread: a.spread, keyed: a.keyed}
 	}
 	i, known := taken(fn, of.param, given, c.takesSelf(c.rules, fn))
 	switch {
