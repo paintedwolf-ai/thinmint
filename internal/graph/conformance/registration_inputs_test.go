@@ -6,6 +6,22 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
+func checkRetainedNumericScalar(t *testing.T, held, live *graph.Value, wantRaw string, literal bool) {
+	t.Helper()
+	if held == live {
+		t.Errorf("setup replaced the registered input: held=%+v, live=%+v", held, live)
+	}
+	if literal {
+		if held.Unknown || held.Kind != "number" || held.Raw != wantRaw {
+			t.Errorf("lost the literal: %+v", held)
+		}
+		return
+	}
+	if !held.Unknown && held.Kind != "id" && held.Kind != "member" && (held.Kind != "number" || held.Raw != wantRaw) {
+		t.Errorf("conflicting known retained scalar: held=%+v, want numeric %s", held, wantRaw)
+	}
+}
+
 func TestRegistrationInputs(t *testing.T) {
 	beforeSetup := func(t *testing.T, g *graph.Test, literal bool) {
 		t.Helper()
@@ -13,14 +29,12 @@ func TestRegistrationInputs(t *testing.T) {
 			t.Fatalf("expected the row followed by a fresh read: %+v", g)
 		}
 		held, live := g.Parameters[0].Value, g.Checks[1].Operands[0]
-		if g.Checks[0].Operands[0] != held || held == live || held.Kind == "number" && held.Raw != "3" {
-			t.Errorf("setup replaced the registered input: held=%+v, live=%+v", held, live)
+		if g.Checks[0].Operands[0] != held {
+			t.Errorf("check did not observe registered input: got=%+v, held=%+v", g.Checks[0].Operands[0], held)
 		}
+		checkRetainedNumericScalar(t, held, live, "3", literal)
 		if live.Unknown || live.Kind != "number" || live.Raw != "5" {
 			t.Errorf("body missed the setup write: %+v", live)
-		}
-		if literal && (held.Unknown || held.Kind != "number" || held.Raw != "3") {
-			t.Errorf("lost the literal: %+v", held)
 		}
 	}
 	for _, head := range []string{"@patch('rates.LIMIT',5)\n", "@pytest.fixture(autouse=True)\ndef setup(monkeypatch): monkeypatch.setattr(rates,'LIMIT',5)\n"} {
@@ -77,9 +91,7 @@ func TestRegistrationDuringFileSetup(t *testing.T) {
 				}
 				got := c.Operands[0]
 				if i == 0 && name == "after" {
-					if got == g.Checks[1].Operands[0] || got.Kind == "number" && got.Raw != "3" {
-						t.Errorf("a later statement replaced the input: %+v", got)
-					}
+					checkRetainedNumericScalar(t, got, g.Checks[1].Operands[0], "3", false)
 				} else if got.Kind != "number" || got.Unknown || got.Raw != "5" {
 					t.Errorf("missing file write for operand %d: %+v", i, got)
 				}
@@ -128,18 +140,21 @@ func TestRegistrationInsideFileSetup(t *testing.T) {
 				t.Fatalf("%s, write after %t: missing row or check", expr, after)
 			}
 			input := g.Parameters[0].Value
-			if expr == "7" {
-				if input.Unknown || input.Raw != "7" {
-					t.Errorf("literal lost: %+v", input)
-				}
-				continue
-			}
 			for _, op := range g.Operations {
 				if op.Name == "rates.read" {
 					t.Error("registration invoked the input as a test operation")
 				}
 			}
-			if !input.Unknown || g.Checks[0].Operands[0] != input {
+			if g.Checks[0].Operands[0] != input {
+				t.Errorf("%s, write after %t: check missed registered input: %+v", expr, after, input)
+			}
+			if expr == "7" {
+				if input.Unknown || input.Kind != "number" || input.Raw != "7" {
+					t.Errorf("literal lost: %+v", input)
+				}
+				continue
+			}
+			if !input.Unknown {
 				t.Errorf("%s, write after %t: used an unproved input: %+v", expr, after, input)
 			}
 			uncertain := false
@@ -186,4 +201,117 @@ func TestRegistrationRowEligibility(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestSiblingRowRegistrationExposure(t *testing.T) {
+	t.Parallel()
+	const start = "import pytest\nbox=[3]\nother=[3]\ndef mutate(b): b[0]=5; return 1\n"
+	boxExposed := func(t *testing.T, g *graph.Test) bool {
+		t.Helper()
+		if g.Failed() || len(g.Operations) != 0 || len(g.Parameters) < 2 || len(g.Checks) != 2 {
+			t.Fatalf("unexpected operations or shape: ops=%d params=%d checks=%d", len(g.Operations), len(g.Parameters), len(g.Checks))
+		}
+		exposed := false
+		for _, u := range g.Unknowns {
+			if u.MayCheck || u.MayExit {
+				t.Fatalf("registration changed test control flow: %+v", u)
+			}
+			for _, v := range u.Reach {
+				if v == g.Parameters[0].Value {
+					exposed = true
+				}
+			}
+		}
+		return exposed
+	}
+
+	for _, tc := range []struct {
+		name     string
+		rows     string
+		boxIndex int
+		want     bool
+	}{
+		{"box_then_mutate_box", "[(box, 1), (other, mutate(box))]", 0, true},
+		{"mutate_box_then_box", "[(other, mutate(box)), (box, 1)]", 1, true},
+		{"box_then_mutate_other", "[(box, 1), (other, mutate(other))]", 0, false},
+		{"mutate_other_then_box", "[(other, mutate(other)), (box, 1)]", 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			src := start + "@pytest.mark.parametrize('box,value'," + tc.rows + ")\ndef test_limit(box,value):\n    assert box[0] > 0\n    assert value is not None\n"
+			r, err := readCore(python(src))
+			if err != nil {
+				t.Fatal(err)
+			}
+			all := r.all()
+			if len(all) != 2 {
+				t.Fatalf("got %d rows, want 2", len(all))
+			}
+			if got := boxExposed(t, all[tc.boxIndex]); got != tc.want {
+				t.Errorf("box row exposure = %t, want %t", got, tc.want)
+			}
+		})
+	}
+
+	t.Run("alias_in_sibling_row", func(t *testing.T) {
+		t.Parallel()
+		src := start +
+			"def enabled(): return True\n" +
+			"if not enabled():\n    pytest.skip('off', allow_module_level=True)\n" +
+			"else:\n    alias = box\n" +
+			"@pytest.mark.parametrize('box,value',[(box, 1), (other, mutate(alias))])\n" +
+			"def test_limit(box,value):\n    assert box[0] > 0\n    assert value is not None\n"
+		r, err := readCore(python(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		all := r.all()
+		if len(all) != 2 {
+			t.Fatalf("got %d rows, want 2", len(all))
+		}
+		for _, op := range all[0].Operations {
+			if op.Name == "mutate" {
+				t.Fatalf("registration fabricated mutate test operation: %+v", op)
+			}
+		}
+		exposed := false
+		for _, u := range all[0].Unknowns {
+			if u.Extent == graph.VariableExtent {
+				if u.MayCheck || u.MayExit {
+					t.Fatalf("sibling registration changed test control flow: %+v", u)
+				}
+				for _, v := range u.Reach {
+					if v == all[0].Parameters[0].Value {
+						exposed = true
+					}
+				}
+			}
+		}
+		if !exposed {
+			t.Errorf("expected aliased sibling mutation to expose box")
+		}
+	})
+
+	t.Run("cartesian_deduplicates_nonpure_site", func(t *testing.T) {
+		t.Parallel()
+		src := start +
+			"@pytest.mark.parametrize('tag',[1, 2, 3])\n" +
+			"@pytest.mark.parametrize('box,value',[(box, 1), (other, mutate(box))])\n" +
+			"def test_limit(tag,box,value):\n    assert box[0] > 0\n    assert value is not None\n"
+		r, err := readCore(python(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		all := r.all()
+		if len(all) != 6 {
+			t.Fatalf("got %d rows, want 6", len(all))
+		}
+		// Rows 0, 2, 4 are the (box, 1) rows across tags 1, 2, 3.
+		for _, idx := range []int{0, 2, 4} {
+			g := all[idx]
+			if len(g.Operations) != 0 || len(g.Unknowns) != 1 {
+				t.Errorf("row %d: ops=%d unknowns=%d, want ops=0 unknowns=1 (deduplicated)", idx, len(g.Operations), len(g.Unknowns))
+			}
+		}
+	})
 }
