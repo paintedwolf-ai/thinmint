@@ -295,4 +295,69 @@ def test_x():
 	if replayCause == "" || replayCause == uncertainCauses["XCHK"] || replayCause == uncertainCauses["XADMIT"] {
 		t.Fatalf("expected distinct withholding causes for uncertain execution (%+v) vs unavailable replay (%q)", uncertainCauses, replayCause)
 	}
+
+	// 4. Simultaneous True bindings within one test (one direct helper call + one
+	// escaped helper call) must preserve exact per-binding emitted vs withheld
+	// outcomes by span without leaking WithheldReason onto emitted findings.
+	t.Run("mixed_direct_and_escaped_in_same_test", func(t *testing.T) {
+		paths := setupRepo(t, map[string]string{
+			"prod.py": "import ext\ndef register(fn):\n    ext.store(fn)\ndef bump(n):\n    return n + 1\n",
+			"test_mixed.py": `from prod import register, bump
+
+def direct_helper():
+    assert bump(1) == bump(1)
+
+def escaped_helper():
+    assert bump(2) == bump(2)
+
+def test_mixed():
+    direct_helper()
+    register(escaped_helper)
+`,
+		})
+		opts := Options{Frameworks: conventions, Workers: 1, Paths: paths, Rules: []string{"XCHK"}, Severity: "low"}
+		scanRep, err := Scan(customPlan, opts)
+		if err != nil {
+			t.Fatalf("Scan: %v", err)
+		}
+		var scanIDs []string
+		for _, g := range scanRep.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID == "XCHK" {
+					scanIDs = append(scanIDs, f.ID)
+				}
+			}
+		}
+		if len(scanIDs) != 1 {
+			t.Fatalf("expected 1 emitted XCHK finding for direct_helper, got %v", scanIDs)
+		}
+		exp, err := ExplainRule(customPlan, opts, "XCHK", "test_mixed.py::test_mixed")
+		if err != nil {
+			t.Fatalf("ExplainRule: %v", err)
+		}
+		var sawDirect, sawEscaped bool
+		for _, b := range exp.Bindings {
+			if b.Truth != query.True {
+				continue
+			}
+			switch b.Span.Line {
+			case 4:
+				sawDirect = true
+				if !b.Emitted || b.FindingID != scanIDs[0] || b.WithheldReason != "" {
+					t.Errorf("direct binding (line 4) = %+v, want emitted=%q and empty WithheldReason", b, scanIDs[0])
+				}
+			case 7:
+				sawEscaped = true
+				if b.Emitted || b.FindingID != "" || b.WithheldReason == "" {
+					t.Errorf("escaped binding (line 7) = %+v, want withheld with empty FindingID and nonempty WithheldReason", b)
+				}
+				if got := scanRep.Run.Unknowns.Open["XCHK: "+b.WithheldReason]; got != 1 {
+					t.Errorf("escaped binding cause %q disagreed with Scan open gaps %+v", b.WithheldReason, scanRep.Run.Unknowns.Open)
+				}
+			}
+		}
+		if !sawDirect || !sawEscaped {
+			t.Fatalf("expected both direct (line 4) and escaped (line 7) True bindings, got %+v", exp.Bindings)
+		}
+	})
 }
