@@ -305,7 +305,7 @@ func (r *reading) expects(s checks.Step, calls *graph.Value, operands []*graph.V
 		if o.Role != frameworks.AsCall || e.double == nil || name == "" {
 			continue
 		}
-		at, _ := stage{&r.state}.placeOf(s.Subject.Node, e.double, name)
+		at, _ := stage{&r.state}.placeOf(e.double, name)
 		spread{&r.state}.lose(at, calls)
 	}
 }

@@ -217,7 +217,7 @@ func (r doubles) place(at checks.Replaced) (*slot, *graph.Value, resolve.Identit
 	if object == nil || r.joinedReceiver(object) {
 		return nil, nil, resolve.Identity{}
 	}
-	s, id := stage{&r.state}.placeOf(at.Object, object, r.text(at.Member))
+	s, id := stage{&r.state}.placeOf(object, r.text(at.Member))
 	return s, r.stands(s, at.Object, id), id
 }
 
@@ -264,20 +264,11 @@ func (r doubles) stands(s *slot, at syntax.Node, id resolve.Identity) *graph.Val
 
 // placeOf is where a member is kept. That of a module or a class is kept by its
 // binding, since many names can lead to it.
-func (w stage) placeOf(object syntax.Node, held *graph.Value, name string) (*slot, resolve.Identity) {
-	if known := w.about[held]; object.Valid() && known.instance == nil {
-		var of resolve.Identity
-		if known.owner != nil {
-			of = *known.owner
-		} else {
-			of = w.Identity(object)
-		}
-		// A class evaluated inside a function can differ on every call.
-		if of.Outcome == resolve.External || of.Outcome == resolve.Definite &&
-			(of.Decl.Kind() == syntax.Module || of.Decl.Kind() == syntax.Class && !functionAround(of.Decl.Parent()).Valid()) {
-			if id := w.Named(of, name); id.Binding != (resolve.Binding{}) {
-				return w.slotOf(id.Binding), id
-			}
+func (w stage) placeOf(held *graph.Value, name string) (*slot, resolve.Identity) {
+	// A replacement changes the value without changing the written name.
+	if owner := w.about[held].namespace(); owner != nil {
+		if id := w.Named(*owner, name); id.Binding != (resolve.Binding{}) {
+			return w.slotOf(id.Binding), id
 		}
 	}
 	return w.memberSlot(held, name), resolve.Identity{}

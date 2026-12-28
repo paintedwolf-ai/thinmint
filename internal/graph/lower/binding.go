@@ -354,7 +354,7 @@ func (b binder) assign(t syntax.Node, object, v *graph.Value) {
 		}
 	}
 	name := t.One(syntax.PartName).Name()
-	if s, id := (stage{&b.state}).placeOf(t.One(syntax.PartObject), object, name); s.object == nil {
+	if s, id := (stage{&b.state}).placeOf(object, name); s.object == nil {
 		b.test.HasWrites = true
 		if id.Outcome == resolve.External {
 			b.rememberStored(object, v)
