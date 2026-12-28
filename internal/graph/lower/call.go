@@ -101,11 +101,23 @@ func (w *state) holds(n syntax.Node) (checks.Held, bool) {
 func started(c checks.Chain) bool { return !reflect.ValueOf(c).IsZero() }
 
 // memberIdentity resolves a member through what the object holds here.
-func (w *state) memberIdentity(n syntax.Node, object *graph.Value) resolve.Identity {
-	if id := w.about[object].instance; id != nil {
-		return w.Member(*id, n)
+// The bool reports whether a declaration may be used. A saved name can
+// still resolve to the original namespace after the value has changed.
+func (w *state) memberIdentity(n syntax.Node, object *graph.Value) (resolve.Identity, bool) {
+	held := w.about[object]
+	if held.instance != nil {
+		return w.Member(*held.instance, n), true
 	}
-	return w.Identity(n)
+	if n.Kind() == syntax.Member && object != nil {
+		if base := n.One(syntax.PartObject); base.Valid() {
+			id := w.Identity(base)
+			if id.Outcome == resolve.Definite && (id.Decl.Kind() == syntax.Module || id.Decl.Kind() == syntax.Class) &&
+				(held.owner == nil || held.owner.Decl != id.Decl) {
+				return resolve.Identity{}, false
+			}
+		}
+	}
+	return w.Identity(n), true
 }
 
 func (w *walker) prepare(n syntax.Node) call {
@@ -162,7 +174,8 @@ func (c call) perform() *graph.Value {
 	}
 	known := c.about[c.callee]
 	callee := c.at.One(syntax.PartCallee)
-	if known.runs == nil && !known.class().Valid() && callee.Valid() {
+	// A saved member carries the uncertainty of the receiver at selection.
+	if known.runs == nil && !known.class().Valid() && callee.Valid() && !(c.callee != nil && c.callee.Kind == "member" && c.callee.Unknown) {
 		if fns, complete, _ := c.Functions(callee); complete && len(fns) == 1 && !c.replacedByAnnotation(fns[0]) {
 			known.runs = &closure{node: fns[0], up: c.frameAround(fns[0]), self: c.receiver}
 		}

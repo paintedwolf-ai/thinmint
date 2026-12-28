@@ -34,7 +34,11 @@ func (c call) registration() (*frameworks.LifecycleRow, *graph.Value, bool) {
 	if !callee.Valid() {
 		return nil, nil, false
 	}
-	row, at := c.Registers(c.test.Lang, c.memberIdentity(callee, c.receiver))
+	id, ok := c.memberIdentity(callee, c.receiver)
+	if !ok {
+		return nil, nil, false
+	}
+	row, at := c.Registers(c.test.Lang, id)
 	if row == nil || at >= len(c.arguments) || c.arguments[at].value == nil {
 		return nil, nil, false
 	}
