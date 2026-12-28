@@ -200,31 +200,71 @@ func TestGoBuildSuffixOracle(t *testing.T) {
 		check(tc.path, tc.decided, tc.ctxs)
 	}
 
-	// Independent build.Default host target domain + body retention under arm.
+	// Independent build.Default host target domain + guarded-arm ownership check.
 	hostPath := "a_" + build.Default.GOOS + "_" + build.Default.GOARCH + ".go"
-	hostCond, decided := condition(t, hostPath, src)
-	if !decided {
-		t.Fatalf("%s: expected decided build suffix for build.Default target", hostPath)
+	otherOS := "linux"
+	if build.Default.GOOS == "linux" {
+		otherOS = "windows"
 	}
-	if !built(t, hostCond, []string{build.Default.GOOS, build.Default.GOARCH}) {
-		t.Fatalf("%s: expected build.Default %s/%s to satisfy condition", hostPath, build.Default.GOOS, build.Default.GOARCH)
+	otherArch := "amd64"
+	if build.Default.GOARCH == "amd64" {
+		otherArch = "arm64"
 	}
+	check(hostPath, true, [][2]string{
+		{build.Default.GOOS, build.Default.GOARCH},
+		{otherOS, build.Default.GOARCH},
+		{build.Default.GOOS, otherArch},
+	})
 	tree, err := syntax.Parse(hostPath, Surface(t, "go"), []byte(src))
 	if err != nil {
 		t.Fatal(err)
 	}
-	hasFunc := false
-	var findFunc func(syntax.Node)
-	findFunc = func(n syntax.Node) {
+	if tree.HasLoss() {
+		t.Fatalf("%s: unexpected syntax loss", hostPath)
+	}
+	var countFuncs func(syntax.Node) int
+	countFuncs = func(n syntax.Node) int {
+		total := 0
 		if n.Kind() == syntax.Function && n.Name() == "F" {
-			hasFunc = true
+			total++
 		}
 		for _, ch := range n.Children() {
-			findFunc(ch)
+			total += countFuncs(ch)
+		}
+		return total
+	}
+	if totalF := countFuncs(tree.Root()); totalF != 1 {
+		t.Fatalf("%s: expected exactly 1 declaration F in tree (no unconditional duplicate), got %d", hostPath, totalF)
+	}
+	var guardedArm syntax.Node
+	var findArm func(syntax.Node)
+	findArm = func(n syntax.Node) {
+		if n.Kind() == syntax.Arm {
+			if cond := n.One(syntax.PartCondition); cond.Valid() {
+				guardedArm = n
+				return
+			}
+		}
+		for _, ch := range n.Children() {
+			if guardedArm.Valid() {
+				return
+			}
+			findArm(ch)
 		}
 	}
-	findFunc(tree.Root())
-	if !hasFunc {
-		t.Fatalf("%s: body declaration F was not retained under build-guarded arm", hostPath)
+	findArm(tree.Root())
+	if !guardedArm.Valid() {
+		t.Fatalf("%s: missing build-guarded Arm node", hostPath)
+	}
+	hostCond := guardedArm.One(syntax.PartCondition)
+	if !built(t, hostCond, []string{build.Default.GOOS, build.Default.GOARCH}) {
+		t.Fatalf("%s: expected build.Default %s/%s to satisfy guarded arm condition", hostPath, build.Default.GOOS, build.Default.GOARCH)
+	}
+	if built(t, hostCond, []string{otherOS, build.Default.GOARCH}) || built(t, hostCond, []string{build.Default.GOOS, otherArch}) {
+		t.Fatalf("%s: mismatched host OS/arch must not satisfy guarded arm condition", hostPath)
+	}
+	body := guardedArm.One(syntax.PartBody)
+	if !body.Valid() || countFuncs(body) != 1 {
+		t.Fatalf("%s: declaration F must reside inside the tested guarded arm body (got %d)", hostPath, countFuncs(body))
 	}
 }
