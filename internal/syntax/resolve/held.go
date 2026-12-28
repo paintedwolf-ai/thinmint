@@ -54,6 +54,35 @@ func (q evaluation) held(b Binding, d *decl, c Constant) receipt {
 	return receipt{h.calls, ok}
 }
 
+// HoldsCall reports whether a binding still holds the result of one call.
+// A direct call needs the original binding. A member lookup also needs
+// the wrapper not to have been changed through another reference.
+func (p *Program) HoldsCall(id Identity, value syntax.Node, member bool) (bool, []Assumption) {
+	q := evaluation{p.query()}
+	if id.Outcome != Definite || !id.Decl.Valid() || len(id.Writes) != 0 {
+		return false, nil
+	}
+	b := q.declaredBinding(id)
+	type callee struct {
+		heldIn
+		member bool
+	}
+	ok := remember(q.asker, &q.uses, callee{heldIn{b, value}, member}, func() bool {
+		ds := q.declarations(b)
+		if len(ds) != 1 || ds[0].value() != value || !ds[0].fixed(q.fileOf(ds[0].node())) || q.addressed(ds[0]) {
+			return false
+		}
+		if !member {
+			return true
+		}
+		got := q.held(b, ds[0], Constant{At: value, opaque: true})
+		return got.ok && !slices.ContainsFunc(got.calls[value], func(use syntax.Node) bool {
+			return use.Kind() == syntax.Argument
+		})
+	})
+	return ok, q.relied.Items()
+}
+
 // Kept lists calls that receive a field or a module constant, or what it holds.
 // It is false if other code may change that, or if it is no value of which the
 // source shows all.

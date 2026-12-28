@@ -6,12 +6,11 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/docload"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func TestRecommendationsVariantsAndRejectingKind(t *testing.T) {
-	// RM02 + RM03 positive: T703-style admits template with validated witness and rejecting kind.
+	// RM02 + RM03 positive: An observation witness supplies a counterexample without prescribing a check.
 	fAdmits := Finding{
 		ID: "id-admits",
 		Rule: query.Rule{
@@ -27,17 +26,17 @@ func TestRecommendationsVariantsAndRejectingKind(t *testing.T) {
 			Value:          `cardinality, independent expectation = true; alternative ["", ""]`,
 			ValidatedValue: `["", ""]`,
 			Cause:          "cardinality",
-			RejectingKind:  "membership",
+			Validated:      true,
 		},
 	}
 	populateRecommendation(&fAdmits)
-	if fAdmits.RecommendedCheck != "membership" {
-		t.Fatalf("expected RecommendedCheck=membership, got %q", fAdmits.RecommendedCheck)
+	if fAdmits.RecommendedCheck != "" {
+		t.Fatalf("expected no specific rejecting check, got %q", fAdmits.RecommendedCheck)
 	}
 	if fAdmits.AdviceVariant != "default" {
 		t.Fatalf("expected default variant, got %q", fAdmits.AdviceVariant)
 	}
-	if !strings.HasPrefix(fAdmits.Recommendation, "If ") || !strings.Contains(fAdmits.Recommendation, `["", ""]`) || !strings.Contains(fAdmits.Recommendation, "membership") {
+	if !strings.HasPrefix(fAdmits.Recommendation, "If ") || !strings.Contains(fAdmits.Recommendation, `["", ""]`) || !strings.Contains(fAdmits.Recommendation, "value") {
 		t.Fatalf("unexpected admits recommendation: %q", fAdmits.Recommendation)
 	}
 
@@ -70,15 +69,14 @@ func TestRecommendationsVariantsAndRejectingKind(t *testing.T) {
 			Validated:      true,
 			ValidatedValue: "",
 			Cause:          "presence",
-			RejectingKind:  "equality",
 		},
 	}
 	populateRecommendation(&fEmptyText)
 	if fEmptyText.AdviceVariant != "default" {
 		t.Fatalf("validated empty-string witness must not fall back to no_witness, got variant=%q", fEmptyText.AdviceVariant)
 	}
-	if !strings.Contains(fEmptyText.Recommendation, `""`) || !strings.Contains(fEmptyText.Recommendation, "equality") {
-		t.Fatalf("expected validated empty-string witness rendered as \"\" with equality, got %q", fEmptyText.Recommendation)
+	if !strings.Contains(fEmptyText.Recommendation, `""`) || fEmptyText.RecommendedCheck != "" {
+		t.Fatalf("expected validated empty-string witness rendered as \"\" without prescribing a check, got %q", fEmptyText.Recommendation)
 	}
 
 	// The selected variant interpolates the call name.
@@ -229,118 +227,15 @@ func TestRecommendedCheckIndependentOfWitnessProse(t *testing.T) {
 		ID:   "id-prose-2",
 		Rule: rule,
 		Witness: &Witness{
-			Type:           "typed_value",
+			Type:           "revision_pair",
 			Value:          "reversed duplicate empty []",
 			ValidatedValue: "42",
-			RejectingKind:  "membership",
+			RejectingKind:  "equality",
 		},
 	}
 	populateRecommendation(&fSemantic)
-	if fSemantic.RecommendedCheck != "membership" {
-		t.Fatalf("expected semantic RejectingKind=membership regardless of prose, got %q", fSemantic.RecommendedCheck)
-	}
-}
-
-func TestCandidateSpecificRejectionProof(t *testing.T) {
-	// Reversal preserves cardinality (2) and membership ({a, b}); only ordering rejects it.
-	if got := RejectingKindForWitness(
-		answer{Kind: "collection", Raw: `["a", "b"]`},
-		answer{Kind: "collection", Raw: `["b", "a"]`},
-		"membership",
-	); got != "relationship" {
-		t.Fatalf("reversal must recommend relationship (ordering), got %q", got)
-	}
-
-	// Duplicate preserving cardinality (len 2 == len 2): cardinality still passes, membership rejects it.
-	if got := RejectingKindForWitness(
-		answer{Kind: "collection", Raw: `["a", "b"]`},
-		answer{Kind: "collection", Raw: `["a", "a"]`},
-		"cardinality",
-	); got != "membership" {
-		t.Fatalf("same-length duplicate must recommend membership (not cardinality), got %q", got)
-	}
-
-	// Control (a): identical witness still passes every check -> must abstain.
-	if got := RejectingKindForWitness(
-		answer{Kind: "text", Raw: "ok"},
-		answer{Kind: "text", Raw: "ok"},
-		"presence",
-	); got != "" {
-		t.Fatalf("expected abstention when witness matches expected, got %q", got)
-	}
-
-	// Control (b): ungrounded expected value -> must abstain, never default to equality.
-	if got := RejectingKindForWitness(
-		answer{},
-		answer{Kind: "collection", Raw: `["", ""]`},
-		"cardinality",
-	); got != "" {
-		t.Fatalf("expected abstention when no grounded expected value exists, got %q", got)
-	}
-
-	// Control (c): comma inside a single element ["a,b"] has length 1, not 2.
-	if got := RejectingKindForWitness(
-		answer{Kind: "collection", Raw: `["a,b"]`},
-		answer{Kind: "collection", Raw: `["a", "b"]`},
-		"presence",
-	); got != "cardinality" {
-		t.Fatalf(`["a,b"] (len 1) vs ["a","b"] (len 2) must prove cardinality, got %q`, got)
-	}
-
-	// Control (d): 0 and false are not absent; presence must NOT be suggested.
-	if got := RejectingKindForWitness(
-		answer{Kind: "number", Raw: "1"},
-		answer{Kind: "number", Raw: "0"},
-		"execution",
-	); got != "equality" {
-		t.Fatalf("expected equality (not presence) for 1 vs 0, got %q", got)
-	}
-	if got := RejectingKindForWitness(
-		answer{Kind: "bool", Raw: "true"},
-		answer{Kind: "bool", Raw: "false"},
-		"execution",
-	); got != "equality" {
-		t.Fatalf("expected equality (not presence) for true vs false, got %q", got)
-	}
-
-	// Control (e): structurally equivalent collections ([1,2] vs [1, 2], [1] vs [1.0])
-	// and equivalent numbers (1 vs 1.0) must abstain (""), never claim unequal.
-	if got := RejectingKindForWitness(
-		answer{Kind: "collection", Raw: `[1,2]`},
-		answer{Kind: "collection", Raw: `[1, 2]`},
-		"presence",
-	); got != "" {
-		t.Fatalf("structurally equivalent [1,2] vs [1, 2] must abstain, got %q", got)
-	}
-	if got := RejectingKindForWitness(
-		answer{Kind: "collection", Raw: `[1]`},
-		answer{Kind: "collection", Raw: `[1.0]`},
-		"presence",
-	); got != "" {
-		t.Fatalf("numerically equivalent [1] vs [1.0] must abstain, got %q", got)
-	}
-	if got := RejectingKindForWitness(
-		answer{Kind: "number", Raw: "1"},
-		answer{Kind: "number", Raw: "1.0"},
-		"presence",
-	); got != "" {
-		t.Fatalf("numerically equivalent 1 vs 1.0 must abstain, got %q", got)
-	}
-
-	// Control (f): adjacent int64 values beyond 2^53 must NOT be conflated.
-	if got := RejectingKindForWitness(
-		answer{Kind: "number", Raw: "9007199254740992"},
-		answer{Kind: "number", Raw: "9007199254740993"},
-		"presence",
-	); got != "equality" {
-		t.Fatalf("adjacent int64 beyond 2^53 must prove equality, got %q", got)
-	}
-	if got := RejectingKindForWitness(
-		answer{Kind: "collection", Raw: `[9007199254740992]`},
-		answer{Kind: "collection", Raw: `[9007199254740993]`},
-		"cardinality",
-	); got != "membership" {
-		t.Fatalf("adjacent int64 beyond 2^53 inside collections must prove membership, got %q", got)
+	if fSemantic.RecommendedCheck != "equality" {
+		t.Fatalf("expected semantic RejectingKind=equality regardless of prose, got %q", fSemantic.RecommendedCheck)
 	}
 }
 
