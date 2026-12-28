@@ -27,8 +27,13 @@ type identityRepo struct {
 
 func newIdentityRepo(t *testing.T, files map[string]string) *identityRepo {
 	t.Helper()
+	return identityRepoWithPolicy(t, files, identityPolicy)
+}
+
+func identityRepoWithPolicy(t *testing.T, files map[string]string, rules string) *identityRepo {
+	t.Helper()
 	policy := filepath.Join(t.TempDir(), "policy.yaml")
-	if err := os.WriteFile(policy, []byte(identityPolicy), 0o644); err != nil {
+	if err := os.WriteFile(policy, []byte(rules), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	plan, err := compile(policy, false)
