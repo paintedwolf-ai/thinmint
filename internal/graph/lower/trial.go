@@ -425,26 +425,32 @@ func (t *trial) inputsOf(f *frame, inputs []lifecycle.Input, row *lifecycle.Row,
 	outer := t.place
 	t.place = place{frame: f}
 	t.receive(f)
-	if row != nil {
-		for _, c := range row.Cells {
-			v := t.cell(c, row)
-			t.test.Parameters = append(t.test.Parameters, v)
-			if c.Target.Valid() {
-				t.bind(c.Target, v)
-			}
-		}
-	}
+	t.bindRow(row)
 	t.inputs(inputs, rest)
 	t.place = outer
 }
 
-func (w *walker) cell(c lifecycle.Cell, row *lifecycle.Row) *graph.Value {
-	v := w.eval(c.Value)
-	if v == nil {
-		v = w.made(row.At, "id")
-		v.Unknown = true
+func (w *walker) bindRow(row *lifecycle.Row) {
+	if row == nil {
+		return
 	}
-	return v
+	params := make([]graph.Parameter, len(row.Cells))
+	for i, c := range row.Cells {
+		v := w.eval(c.Value)
+		if v == nil {
+			v = w.made(row.At, "id")
+			v.Unknown = true
+		}
+		if c.Target.Valid() {
+			w.bind(c.Target, v)
+		}
+		params[i] = graph.Parameter{Value: v, Position: c.Position}
+	}
+	// Only the identity projection follows formal order. Evaluate and bind in source order.
+	if len(params) > 1 && params[0].Position != 0 {
+		slices.SortFunc(params, func(a, b graph.Parameter) int { return a.Position - b.Position })
+	}
+	w.test.Parameters = params
 }
 
 // inputs gives each input its value and then runs the rest. A provider that
