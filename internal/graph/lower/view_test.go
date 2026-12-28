@@ -88,6 +88,7 @@ func TestRangeIndexStorage(t *testing.T) {
 }
 
 func TestFixedArrayOverwriteInvalidatesViews(t *testing.T) {
+	const rest = "func incoming() [2]bool"
 	for _, c := range []struct{ name, body, want string }{
 		{
 			name: "fixed array overwrite after tail write invalidates view",
@@ -104,9 +105,39 @@ func TestFixedArrayOverwriteInvalidatesViews(t *testing.T) {
 			body: "data:=[]bool{false,false}; tail:=data[1:]; tail[0]=false; data=[]bool{false,true}; if !tail[0] {return}",
 			want: always,
 		},
+		{
+			name: "copy from other array preserves other view group",
+			body: "data:=[2]bool{false,false}; tail:=data[1:]; other:=[2]bool{false,false}; otherTail:=other[1:]; data=other; _=tail; otherTail[0]=true; if !other[1] {return}",
+			want: maybe,
+		},
+		{
+			name: "copy from other array keeps destination independent of other view",
+			body: "data:=[2]bool{false,false}; tail:=data[1:]; other:=[2]bool{false,false}; otherTail:=other[1:]; data=other; _=tail; otherTail[0]=true; if !data[1] {return}",
+			want: always,
+		},
+		{
+			name: "copy from other array keeps destination linked to own view",
+			body: "data:=[2]bool{false,false}; tail:=data[1:]; other:=[2]bool{false,false}; otherTail:=other[1:]; data=other; _=otherTail; tail[0]=true; if !data[1] {return}",
+			want: maybe,
+		},
+		{
+			name: "copy from other array keeps other independent of destination view",
+			body: "data:=[2]bool{false,false}; tail:=data[1:]; other:=[2]bool{false,false}; otherTail:=other[1:]; data=other; _=otherTail; tail[0]=true; if !other[1] {return}",
+			want: always,
+		},
+		{
+			name: "overwrite from unknown caller array invalidates prior view without false certainty",
+			body: "data:=[2]bool{false,false}; tail:=data[1:]; tail[0]=false; data=incoming(); if !tail[0] {return}",
+			want: maybe,
+		},
+		{
+			name: "overwrite from unknown caller array leaves destination element unknown",
+			body: "data:=[2]bool{false,false}; tail:=data[1:]; data=incoming(); _=tail; if !data[1] {return}",
+			want: maybe,
+		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			g := testOf(t, "go", c.body, "")
+			g := testOf(t, "go", c.body, rest)
 			if len(g.Paths) == 0 {
 				t.Fatalf("empty paths for %s", c.body)
 			}
