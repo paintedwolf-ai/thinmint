@@ -1821,7 +1821,11 @@ a check appears to run. A hook can also skip the test from its body. The
 body of an `around` hook, and of a provider that also cleans up, is split where it runs
 the test. `runs_at` says where: at its `yield`, as in a fixture of pytest, or where it
 uses its only `parameter`, as in Go's `TestMain`. A provider
-without such a place runs before the test.
+without such a place runs before the test. A delegated yield (Python
+`yield from` or JavaScript and TypeScript `yield*`) can produce zero or more
+values. Even if the same function also contains a plain yield, the scanner
+leaves the supplied value and setup and cleanup effects unknown and reads
+the consumer once.
 
 A constructor is a before-hook when the framework makes an instance for each
 test. The table states this with `instance: test` or `instance: scope`.

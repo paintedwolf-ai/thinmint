@@ -29,6 +29,7 @@ type summary struct {
 	suspends  bool    // an await can interrupt the body
 	generates bool
 	sole      graph.CheckCoverage // a direct check spanning the body
+	delegates bool                // a yield delegates to another iterable
 	several   bool                // multiple yield sites in this function
 	terminal  bool                // every yield ends its path
 	writes    []*resolve.Binding  // variables outside it
@@ -152,7 +153,7 @@ func (b *summarizer) read() {
 	}
 	b.visit(body)
 	if b.out.generates {
-		sites, terminal := handoffs(body, true)
+		sites, terminal := b.out.handoffs(body, true)
 		b.out.several = sites > 1
 		b.out.terminal = terminal && !b.out.defers
 	}
@@ -172,13 +173,14 @@ func (b *summarizer) read() {
 
 // handoffs counts yield sites and checks whether each ends its path.
 // Only plain branches and blocks can fold into the function's return join.
-func handoffs(n syntax.Node, tail bool) (count int, terminal bool) {
+func (s *summary) handoffs(n syntax.Node, tail bool) (count int, terminal bool) {
 	switch n.Kind() {
 	case syntax.Function, syntax.Lambda, syntax.Class:
 		return 0, true
 	case syntax.Yield:
 		count = 1
-		terminal = tail && n.Attr(syntax.AttrForm) == "one"
+		s.delegates = s.delegates || n.Attr(syntax.AttrForm) != "one"
+		terminal = tail && !s.delegates
 	default:
 		terminal = true
 	}
@@ -197,7 +199,7 @@ func handoffs(n syntax.Node, tail bool) (count int, terminal bool) {
 		case syntax.Arm:
 			last = tail && c == n.One(syntax.PartBody)
 		}
-		k, ok := handoffs(c, last)
+		k, ok := s.handoffs(c, last)
 		if k > 0 && n.Kind() != syntax.Block && n.Kind() != syntax.Arm && n.Kind() != syntax.Branch {
 			ok = false
 		}
