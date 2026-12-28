@@ -139,11 +139,29 @@ func TestGoCollectionForms(t *testing.T) {
 		"[...]int{k: 1}":            "list",
 		"map[string]struct{}{k: x}": "map",
 	} {
-		walk(parse(t, "package p\n\nvar x = "+source+"\n").Root(), func(n syntax.Node) {
-			if n.Kind() == syntax.Collection && n.Attr(syntax.AttrForm) != want {
+		tree := parse(t, "package p\n\nvar x = "+source+"\n")
+		if losses := tree.Losses(); len(losses) != 0 {
+			t.Errorf("%s: got %d parse losses, want 0", source, len(losses))
+		}
+		var found int
+		walk(tree.Root(), func(n syntax.Node) {
+			if n.Kind() != syntax.Collection {
+				return
+			}
+			found++
+			if !n.One(syntax.PartType).Valid() {
+				t.Errorf("%s: collection missing retained type", source)
+			}
+			if entries := n.All(syntax.PartEntries); len(entries) != 1 {
+				t.Errorf("%s: collection has %d entries, want 1", source, len(entries))
+			}
+			if n.Attr(syntax.AttrForm) != want {
 				t.Errorf("%s: got the form %q, want %q", source, n.Attr(syntax.AttrForm), want)
 			}
 		})
+		if found != 1 {
+			t.Errorf("%s: found %d Collection nodes, want 1", source, found)
+		}
 	}
 }
 
