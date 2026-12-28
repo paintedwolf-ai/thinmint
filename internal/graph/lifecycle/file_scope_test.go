@@ -120,3 +120,75 @@ func TestFinalMembers(t *testing.T) {
 		})
 	}
 }
+
+func TestClassMemberOrderAndOwnership(t *testing.T) {
+	scan, trees := scanOf(t, frameworks.Builtin(), map[string]string{
+		"test_cart.py": `class Base:
+    def second(self): pass
+    def first(self): pass
+class TestCart(Base):
+    def test_total(self): self.first()
+class Empty:
+    pass
+`,
+	})
+	tree := trees[0]
+	e := &engine{reader: scan.newReader(scan.forFile(tree)), scan: scan, scopes: map[syntax.Node]*scope{}}
+	e.project = newProject(scan, e.constantText)
+	top := e.file(tree)
+	items := tree.Root().All(syntax.PartItems)
+	if tree.HasLoss() || len(items) != 3 {
+		t.Fatal("expected three classes")
+	}
+	base := items[0].All(syntax.PartMembers)
+	pending := &scope{kind: inClass, node: items[0]}
+	if len(base) != 2 || !slices.Equal(e.members(pending), base) || pending.members != nil {
+		t.Fatal("an early lookup should read both methods without declaring the class")
+	}
+	child := e.class(items[1], top)
+	parent := e.class(items[0], top)
+	own := items[1].All(syntax.PartMembers)
+	if len(own) != 1 || !e.ofClass(base[1], child) || e.ofClass(own[0], parent) {
+		t.Fatal("only the child should see both classes' methods")
+	}
+	for _, tc := range []struct {
+		s    *scope
+		want []syntax.Node
+	}{{child, own}, {parent, base}, {e.class(items[2], top), nil}} {
+		got := e.members(tc.s)
+		if got == nil || !slices.Equal(got, tc.want) || !slices.Equal(tc.s.members, tc.want) {
+			t.Fatalf("%s: declaration order or ownership changed", tc.s.name)
+		}
+		if len(got) > 0 && &got[0] != &tc.s.members[0] {
+			t.Fatal("reassembled members on lookup")
+		}
+	}
+}
+
+func TestSuiteHelperInAnotherFile(t *testing.T) {
+	for _, tc := range []struct{ call, want string }{
+		{"s.help()", "TestShop runs, TestA runs, TestA>nested runs"},
+		{"new(Till).help()", "TestShop runs, TestA runs"},
+	} {
+		tests := read(t, map[string]string{
+			"go.mod": "module example.com/shop\n",
+			"helper_test.go": `package shop
+func (s *Shop) help() { s.Run("nested", func() {}) }
+func (t *Till) help() { t.Run("other", func() {}) }
+`,
+			"shop_test.go": `package shop
+import (
+	"testing"
+	"github.com/stretchr/testify/suite"
+)
+type Shop struct{ suite.Suite }
+type Till struct{ suite.Suite }
+func TestShop(t *testing.T) { suite.Run(t, new(Shop)) }
+func (s *Shop) TestA() { ` + tc.call + ` }
+`,
+		})
+		if got := under(tests); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.call, got, tc.want)
+		}
+	}
+}
