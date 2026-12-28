@@ -218,10 +218,10 @@ func TestDeclarationBlocks(t *testing.T) {
 			found := []*lifecycle.Test{parent, one, two, next}
 			l := with(broken{written{tree.Root()}})
 			var blocks [][]int
-			err := l.blocks(found, tree.Path(), graph.FileLimit, func(block []declarationRows) {
+			err := l.blocks(found, tree.Path(), graph.FileLimit, func(block []DeclarationRows) {
 				var slots []int
 				for _, rows := range block {
-					slots = append(slots, rows.index)
+					slots = append(slots, rows.Index)
 				}
 				blocks = append(blocks, slots)
 			})

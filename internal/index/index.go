@@ -383,11 +383,16 @@ func (r *Revision) Code(path string, selected bool) Code {
 // a test that could not be read is there with an unknown. Failed has the cause.
 // A storage refusal instead aborts the scan and returns no partial file.
 func (r *Revision) Tests(path string, limit uint64) ([]*graph.Test, error) {
+	return r.Read(path, limit, nil)
+}
+
+// Read visits the tests of path in blocks. A nil consumer requests the whole file.
+func (r *Revision) Read(path string, limit uint64, consume func([]lower.DeclarationRows)) ([]*graph.Test, error) {
 	t, ok := r.program.Tree(path)
 	if !ok {
 		return nil, nil
 	}
-	tests, _, err := r.lower.File(t, limit)
+	tests, _, err := r.lower.ReadFile(t, limit, consume)
 	if errors.Is(err, graph.ErrFileLimit) {
 		return nil, err
 	}

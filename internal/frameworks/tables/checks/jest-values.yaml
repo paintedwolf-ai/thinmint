@@ -11,7 +11,7 @@ bind:
 - matcher: jest
 names:
   expect.anything: {effect: check, kind: present, nulls: ["null", undefined]}
-  expect.any: {effect: check, kind: type, operands: [{expected: 0}], accepts_type: subtype, boxes: true}
+  expect.any: {effect: check, kind: type, operands: [{expected: 0}], accepts_type: subtype}
   expect.stringContaining: {effect: check, kind: contains, operands: [{expected: 0}]}
   expect.stringMatching: {effect: check, kind: pattern, operands: [{expected: 0}], syntax: regex}
   expect.arrayContaining: {effect: check, kind: superset, operands: [{expected: 0}], compares: [deep]}
