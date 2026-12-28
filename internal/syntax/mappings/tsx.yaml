@@ -192,7 +192,7 @@ shared:
       - every: {in: [{child: [class_heritage]}, {child: [extends_clause]}, {field: value}]}
         cases:
           - {when: [{of: {item: true}, kind: [call_expression]}], item: true}
-          - {is: type, set: {form: named}, parts: {name: {item: true}, arguments: {in: [{child: [class_heritage]}, {child: [extends_clause]}, {field: type_arguments}]}}}
+          - {is: type, set: {form: named, space: value}, parts: {name: {item: true}, arguments: {in: [{child: [class_heritage]}, {child: [extends_clause]}, {field: type_arguments}]}}}
       - {in: [{child: [class_heritage]}, {child: [implements_clause]}, {child: [type]}]}
   decorators:
     all:
