@@ -118,6 +118,19 @@ rules:
       as: item
       where:
         fact: [same, item, item]
+  - id: XOBS
+    title: admits observation probe
+    scope: test
+    severity: low
+    claim: admits
+    witness: observation_trace
+    advice: probe
+    risk: probe
+    select:
+      from: test.constraints
+      as: link
+      where:
+        fact: [production, link.operation]
 `
 	customPlan, err := query.Compile([]query.Source{{Name: "probe.yaml", Data: []byte(customRules)}}, Registry())
 	if err != nil {
@@ -379,19 +392,19 @@ def test_both_withheld():
     register(escaped_helper)
 `,
 		})
-		opts := Options{Frameworks: conventions, Workers: 1, Paths: paths, Rules: []string{"T703"}, Severity: "low"}
-		scanRep, err := Scan(bundledPlan, opts)
+		opts := Options{Frameworks: conventions, Workers: 1, Paths: paths, Rules: []string{"XOBS"}, Severity: "low"}
+		scanRep, err := Scan(customPlan, opts)
 		if err != nil {
 			t.Fatalf("Scan: %v", err)
 		}
 		for _, g := range scanRep.Groups {
 			for _, f := range g.Findings {
-				if f.Rule.ID == "T703" {
-					t.Fatalf("expected Scan to withhold all T703 findings, got %+v", f)
+				if f.Rule.ID == "XOBS" {
+					t.Fatalf("expected Scan to withhold all XOBS findings, got %+v", f)
 				}
 			}
 		}
-		exp, err := ExplainRule(bundledPlan, opts, "T703", "test_both.py::test_both_withheld")
+		exp, err := ExplainRule(customPlan, opts, "XOBS", "test_both.py::test_both_withheld")
 		if err != nil {
 			t.Fatalf("ExplainRule: %v", err)
 		}
@@ -408,7 +421,7 @@ def test_both_withheld():
 				continue
 			}
 			causesByLine[b.Span.Line] = b.WithheldReason
-			if got := scanRep.Run.Unknowns.Open["T703: "+b.WithheldReason]; got != 1 {
+			if got := scanRep.Run.Unknowns.Open["XOBS: "+b.WithheldReason]; got != 1 {
 				t.Errorf("line %d cause %q disagreed with Scan open gaps %+v", b.Span.Line, b.WithheldReason, scanRep.Run.Unknowns.Open)
 			}
 		}
