@@ -26,7 +26,8 @@ type CheckRow struct {
 
 	Chaining
 
-	RuntimeFailure bool `doc:"runtime_failure"` // the program throws independently of a test framework
+	MessageOnFailure bool `doc:"message_on_failure"`
+	RuntimeFailure   bool `doc:"runtime_failure"` // the program throws independently of a test framework
 
 	SkipWhen     string   `doc:"skip_when" oneof:"true false unknown"`
 	ResultType   string   `doc:"result_type"` // the full name of the type of what a call gives, which another table provides
@@ -242,6 +243,7 @@ func (r *CheckRow) chainFaults() []fault {
 func (r *CheckRow) effectFaults() []fault {
 	double := r.Replaces != nil || r.During != "" || r.Ends != "" || r.Original != "" || r.Sets != "" || r.Clears
 	return []fault{
+		{r.MessageOnFailure && (r.Effect != "check" || r.Failure != "throw" || !r.has(AsMessage) || r.Each || r.Kind == Interaction || r.Use != "" && r.Use != "value" || r.Evaluated != "" && r.Evaluated != "run"), "message_on_failure needs an immediate throwing check of a value with a message"},
 		{r.Failure != "" && r.isNot("check", "failure", "skip", "verify"), "only a check, a failure or a verify fails, and a skip leaves in the same ways"},
 		{r.Effect == "skip" && (r.Failure == "" || r.Failure == "record"), "a skip says by its failure how it leaves"},
 		{r.RuntimeFailure && (r.Effect != "failure" || r.Failure != "throw" || r.Recorded), "runtime_failure requires a throw without a recorded test failure"},
