@@ -59,6 +59,9 @@ func TestNamespaceValueSpace(t *testing.T) {
 	t.Parallel()
 	for _, file := range []string{"names.ts", "names.tsx"} {
 		for source, wantID := range map[string]string{
+			"namespace Array {}": "unknown",
+			"namespace Array { export const enum A { X } export const x = 1 }":     file + ":1 class",
+			"namespace Array { export const x = 1; export const enum A { X } }":    file + ":1 class",
 			"namespace Array { export type Item = number }":                        "external globalThis.Array",
 			"namespace Array { export namespace Child { export interface T {} } }": "external globalThis.Array",
 			"namespace Array { export namespace Child { export const x = 1 } }":    file + ":1 class",
