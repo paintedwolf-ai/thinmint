@@ -173,7 +173,14 @@ func (r *reading) step(s checks.Step) *graph.Value {
 			if r.standing.cleared == nil {
 				r.standing.cleared = make(map[*graph.Value]boundary)
 			}
-			r.standing.cleared[on] = boundary{r.test, len(r.test.Operations)}
+			at := boundary{r.test, len(r.test.Operations)}
+			targets, transient := (stage{&r.state}).affected(on)
+			if !transient {
+				r.standing.cleared[on] = at
+			}
+			for _, d := range targets {
+				r.standing.cleared[d.value] = at
+			}
 		}
 	}
 	if ofDouble(s) {

@@ -52,7 +52,7 @@ func (r *reader) step(c *chain, rest []link, m frameworks.Match, assumed []resol
 			s.gap(o.Node, "this argument goes to the subject as well")
 		}
 	}
-	if row.Sets != "" && row.Sets != "original" && !slices.ContainsFunc(row.Operands, func(o frameworks.Operand) bool { return o.Role == frameworks.AsResult }) {
+	if row.Sets != "" && row.Sets != "original" && !row.HasResult() {
 		s.gap(in.node, "the value that is set is not known")
 	}
 	if len(row.Subject) > 0 {

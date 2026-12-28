@@ -11,7 +11,7 @@ names:
   shuffle: {modifies: [tag]}
   skipIf: {modifies: [skip], skip_when: "true", condition: {argument: 0}}
   runIf: {modifies: [skip], skip_when: "false", condition: {argument: 0}}
-  each: {registers: rows, by: call, rows: {source: values, at: {argument: 0}, reach: position}}
+  each: {registers: rows, by: call, rows: {source: values, at: {argument: 0}, reach: arrays}}
   for: {registers: rows, by: call, rows: {source: values, at: {argument: 0}, reach: value}}
   ():
   - {takes: {types: [any, callable]}, registers: suite, by: call, title: {argument: 0}, body: {argument: 1}}

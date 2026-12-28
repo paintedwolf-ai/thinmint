@@ -216,6 +216,7 @@ var parts = []struct {
 	{wordBases["rows"], "rows", filling, values{"at": argument(4)}},
 	{wordBases["rows"], "rows", filling, values{"reach": "value"}},
 	{wordBases["rows"], "rows", values{"source": "values", "at": argument(3), "reach": "value"}, values{"reach": "position"}},
+	{wordBases["rows"], "rows", values{"source": "values", "at": argument(3), "reach": "value"}, values{"reach": "arrays"}},
 	{wordBases["rows"], "rows", filling, values{"reach": "names"}},
 	{wordBases["rows"], "rows", values{"source": "values", "at": argument(3), "reach": "names"}, values{"names": argument(4)}},
 	{wordBases["rows"], "rows", filling, values{"source": "generated"}},
