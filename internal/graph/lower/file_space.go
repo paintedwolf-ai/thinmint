@@ -56,7 +56,15 @@ func (left *fileSpace) retain(t *graph.Test) bool {
 			return false
 		}
 	}
+	// Nested calls in one activation borrow the same invocation span.
+	var last *graph.Span
 	for _, u := range t.Unknowns {
+		if u.Via != nil && u.Via != last {
+			if !left.take(1, unsafe.Sizeof(*u.Via)) {
+				return false
+			}
+			last = u.Via
+		}
 		if !left.links(len(u.Reach)) {
 			return false
 		}
