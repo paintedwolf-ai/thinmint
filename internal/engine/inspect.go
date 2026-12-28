@@ -389,9 +389,6 @@ func inspectedTest(o Options, filePath, testName string) (*graph.Test, []*graph.
 		return nil, nil, err
 	}
 	snap.discover(snap.index.Open(), graph.FileLimit, false)
-	if err := snap.settle(); err != nil {
-		return nil, nil, err
-	}
 	if _, exists := snap.files[filePath]; !exists {
 		return nil, nil, fmt.Errorf("file %q not found in tracked sources", filePath)
 	}
