@@ -394,6 +394,17 @@ func (w stage) among(v *graph.Value, seen map[*graph.Value]bool) []*double {
 	return found
 }
 
+// affected gives the possible targets of a change to a double, and
+// whether the read itself is only a temporary stand-in for those targets.
+func (w stage) affected(on *graph.Value) ([]*double, bool) {
+	if from := w.someOf[on]; on.IndexAccess && from != nil && from.Kind == graph.JoinKind {
+		found, _ := w.candidates(from, map[*graph.Value]bool{}, w.standing.selected)
+		return found, false
+	}
+	ds := w.possible(on)
+	return ds, len(ds) > 0
+}
+
 // possible returns all the candidates of a value containing an ambiguous
 // member read. A join may also include a directly held double.
 func (w stage) possible(v *graph.Value) []*double {

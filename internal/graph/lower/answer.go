@@ -38,12 +38,7 @@ func (r doubles) configure(on *graph.Value, s checks.Step, original *graph.Value
 	case g.how == "" && s.Row.Original != "not_called":
 		g.how = "unknown"
 	}
-	w := stage{&r.state}
-	possible := w.possible(on)
-	transient := len(possible) > 0
-	if from := r.someOf[on]; !transient && on.IndexAccess && from != nil && from.Kind == graph.JoinKind {
-		possible, _ = w.candidates(from, map[*graph.Value]bool{}, w.standing.selected)
-	}
+	possible, transient := (stage{&r.state}).affected(on)
 	if len(possible) > 0 {
 		member := givesMember
 		if s.Row.Once {

@@ -396,3 +396,47 @@ test('load',()=>{
 		}
 	}
 }
+
+func TestClearThroughSelection(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct {
+			clear    string
+			retained bool
+		}{
+			{"rates.load.mockClear()", false},
+			{"b.mockClear()", false},
+			{"rates.price.mockClear()", true},
+			{"", true},
+		} {
+			t.Run(ext+"/"+tc.clear, func(t *testing.T) {
+				g := lowered(t, map[string]string{"rates." + ext: "export function load(){return 1}\nexport function price(){return 2}", "rates.test." + ext: `import {test,expect,jest} from '@jest/globals'
+import * as rates from './rates'
+import {inject} from 'settings'
+test('load',()=>{
+ jest.spyOn(inject(),'load')
+ jest.spyOn(rates,'price')
+ const b=jest.spyOn(rates,'load').mockReturnValue(7)
+ b()
+ ` + tc.clear + `
+ b()
+ expect(b).toHaveBeenCalledTimes(1)
+})`})
+				if g.Failed() || len(g.Checks) != 1 {
+					t.Fatal("missing interaction")
+				}
+				n := 0
+				for _, op := range g.Operations {
+					if op.ConfiguredReturn {
+						n++
+						if checkedResult(g, op) != (n == 2 || tc.retained) {
+							t.Fatalf("call %d has wrong recorded status: %+v", n, op)
+						}
+					}
+				}
+				if n != 2 {
+					t.Fatalf("configured calls %d", n)
+				}
+			})
+		}
+	}
+}
