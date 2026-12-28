@@ -426,18 +426,23 @@ func (q *kinship) own(parts []part, name string, r role, to *file) []*decl {
 		}
 		out = append(out, q.assignedTo(p, name)...)
 	}
-	more := q.added(parts, name)
-	// What a type adds on its own account wins over what it adds to conform to a base.
-	slices.SortStableFunc(more, func(a, b *added) int { return len(a.node.All(syntax.PartBases)) - len(b.node.All(syntax.PartBases)) })
-	for _, a := range more {
+	// Keep all competing implementations at the same priority. Source order
+	// cannot establish which base is in scope or which type arguments apply.
+	var supplied []*decl
+	for _, a := range q.added(parts, name) {
 		if a.kind == class {
-			if len(out) > 0 && len(a.node.All(syntax.PartBases)) > 0 {
-				break
+			ds := a.file.named(a.node, name, r)
+			if a.node.One(syntax.PartBases).Valid() {
+				supplied = append(supplied, ds...)
+			} else {
+				out = append(out, ds...)
 			}
-			out = append(out, a.file.named(a.node, name, r)...)
 		} else if a.name == name && a.file.holds(a.decl, r) {
 			out = append(out, a.decl.at(parts[0].node))
 		}
+	}
+	if len(out) == 0 {
+		out = supplied
 	}
 	return slices.DeleteFunc(out, func(d *decl) bool { return !q.fileOf(d.node).shows(d, to) })
 }
