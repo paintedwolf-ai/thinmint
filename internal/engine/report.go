@@ -99,6 +99,7 @@ type Run struct {
 	cuts                   map[query.Limit]*cut
 }
 type Group struct {
+	pending       *pendingRow
 	openRow       bool
 	Change        string `json:"change,omitempty"`
 	Incomplete    bool   `json:"incomplete,omitempty"`

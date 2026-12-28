@@ -232,12 +232,86 @@ func changedBindings(a, b *graph.Test, sameFormals bool) bool {
 	return !sameFormals
 }
 
+type registration struct {
+	siteKey
+	family string
+}
+
+type enrollment struct {
+	prior       *lifecycle.Test
+	sameFormals bool
+	sameOrder   bool
+	crossed     bool
+	enrolled    bool
+	reason      string
+}
+
+func (sites registrationSites) inventory() (map[registration]enrollment, map[string]*graph.Test) {
+	settled := map[registration]enrollment{}
+	// A helper extraction changes the site, but leaves the family in play.
+	// Nil means that the prior inputs cannot be distinguished.
+	residual := map[string]*graph.Test{}
+	for _, f := range []registrationFile{sites.before, sites.after} {
+		for _, reg := range f.source.code[f.owner].Registrations {
+			family := familyKey(reg.FullName(), reg.Container())
+			at := registration{f.siteKey(reg.Declaration.Tree().Path(), reg.Declaration.Span()), family}
+			entry := settled[at]
+			if f.before {
+				entry.sameOrder = entry.prior == nil
+			} else if entry.sameOrder {
+				entry.sameOrder = false
+				if !entry.enrolled && entry.prior != nil {
+					entry.sameOrder, entry.crossed = entry.prior.RowOrder(reg)
+				}
+			}
+			entry.enrolled = !f.before
+			if !at.fixed && reg.Parent == nil {
+				if reg.RowsUnknown {
+					residual[family] = nil
+				} else if len(reg.Rows) > 0 {
+					if f.before {
+						entry.sameFormals = entry.prior == nil
+						entry.prior = reg
+					} else if entry.sameFormals {
+						widths := entry.prior.RowArities()
+						entry.sameFormals = len(widths) != 0 && slices.Equal(widths, reg.RowArities())
+					}
+					settled[at] = entry
+				}
+				continue
+			}
+			caller, open := f.caller(reg)
+			switch {
+			case open || entry.reason != "" || f.before && entry.prior != nil:
+				entry.reason = "ambiguous"
+			case f.before:
+				entry.prior = reg
+			case at.fixed && sites.before.source.code[sites.before.owner].Unavailable(at.path, at.start, at.end):
+				entry.reason = "ambiguous"
+			case at.path != reg.Declaration.Tree().Path() || entry.prior == nil && !caller.fixed:
+				entry.reason = "added"
+			case at.fixed || externalRows(entry.prior, reg):
+				entry.reason = "dependency"
+			default:
+				entry.reason = "added"
+			}
+			settled[at] = entry
+		}
+	}
+	return settled, residual
+}
+
 // pair resolves shared uncertainty once per file. Identical bytes permit
 // site comparisons. Across edits an unresolved row leaves its family open.
 func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path string, tests []*graph.Test, others func() (*candidateSources, error)) error {
 	p.sites = moves.sitesBetween(old, current, from, path)
 
-	p.paired = pairTests(p.tests, tests, p.sites)
+	var settled map[registration]enrollment
+	var residual map[string]*graph.Test
+	if slices.ContainsFunc(tests, positional) {
+		settled, residual = p.sites.inventory()
+	}
+	p.paired = pairTests(p.tests, tests, p.sites, settled)
 	if len(p.paired) == len(tests) {
 		return nil
 	}
@@ -259,62 +333,13 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 		}
 		return nil
 	}
-	type registration struct {
-		siteKey
-		family string
-	}
-	type enrollment struct {
-		prior       *lifecycle.Test
-		sameFormals bool
-		enrolled    bool
-		reason      string
-	}
-	settled := map[registration]enrollment{}
-	// A helper extraction changes the site, but leaves the family in play.
-	// Nil means that the prior inputs cannot be distinguished.
-	residual := map[string]*graph.Test{}
-	for _, f := range []registrationFile{p.sites.before, p.sites.after} {
-		for _, reg := range f.source.code[f.owner].Registrations {
-			family := familyKey(reg.FullName(), reg.Container())
-			at := registration{f.siteKey(reg.Declaration.Tree().Path(), reg.Declaration.Span()), family}
-			entry := settled[at]
-			if !at.fixed && reg.Parent == nil {
-				if reg.RowsUnknown {
-					residual[family] = nil
-				} else if len(reg.Rows) > 0 {
-					if f.before {
-						entry.sameFormals = entry.prior == nil
-						entry.prior = reg
-					} else if entry.sameFormals {
-						widths := entry.prior.RowArities()
-						entry.sameFormals = len(widths) != 0 && slices.Equal(widths, reg.RowArities())
-					}
-					settled[at] = entry
-				}
-				continue
-			}
-			entry.enrolled = !f.before
-			caller, open := f.caller(reg)
-			switch {
-			case open || entry.reason != "" || f.before && entry.prior != nil:
-				entry.reason = "ambiguous"
-			case f.before:
-				entry.prior = reg
-			case at.fixed && old.code[from].Unavailable(at.path, at.start, at.end):
-				entry.reason = "ambiguous"
-			case at.path != reg.Declaration.Tree().Path() || entry.prior == nil && !caller.fixed:
-				entry.reason = "added"
-			case at.fixed || externalRows(entry.prior, reg):
-				entry.reason = "dependency"
-			default:
-				entry.reason = "added"
-			}
-			settled[at] = entry
-		}
+	if settled == nil {
+		settled, residual = p.sites.inventory()
 	}
 	// A nil entry denotes a prior key. Otherwise remember the first current
 	// occurrence so a duplicate can withhold both candidates.
 	seen := make(map[candidateKey]*graph.Test)
+	permutations := make(map[registration]siteKey)
 	// The same registration under a different helper path may be
 	// an extraction or a copy. Only a file transfer proves the pairing.
 	declared := origins[string]{}
@@ -333,8 +358,25 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 		}
 		family := scopedKey(t, caseName(t))
 		at := registration{k.siteKey, family}
+		entry := settled[at]
+		retained := k.fixed && entry.enrolled
+		// A fixed call can draw both callback and table from elsewhere.
+		// Its unused rows compete only at that site.
+		if !used[t] && !k.open && !t.Unread() && (!retained || !entry.sameOrder) {
+			if key := unorderedInputs(t, family); key != "" {
+				scope := registration{family: key}
+				if retained {
+					scope.siteKey = k.siteKey
+				}
+				site := k.siteKey
+				if prior, ok := permutations[scope]; ok && prior != site {
+					site = siteKey{}
+				}
+				permutations[scope] = site
+			}
+		}
 		// A helper can keep its definition after the owner stops calling it.
-		if k.fixed && settled[at].enrolled {
+		if retained {
 			if k.open || t.Unread() {
 				settled[at] = enrollment{reason: "ambiguous", enrolled: true}
 			}
@@ -375,6 +417,12 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 		// even when an enclosing suite supplies the rows and the child is unchanged.
 		prev, known := residual[family]
 		open := known && (prev == nil || changedBindings(prev, t, entry.sameFormals))
+		if !open && len(permutations) != 0 {
+			key := unorderedInputs(t, family)
+			site, found := permutations[registration{family: key}]
+			_, local := permutations[registration{k.siteKey, key}]
+			open = local || found && (!entry.sameOrder || site != k.siteKey)
+		}
 		_, possible := seen[p.sites.after.candidate(t, true)]
 		if k.open || possible || declared.other(k.name, k.path) || k.fixed && p.unmatched[t] == "" || open || sources.families.other(familyOrigin{domain, family}, from) {
 			p.unmatched[t] = "ambiguous"
@@ -423,7 +471,7 @@ func (s *snapshot) localTables(path string, tests []*graph.Test) map[syntax.Span
 // between unidentified rows. Reuse any individual comparisons in selection,
 // including when the rest of the table differs.
 func (p priorEvidence) tableChanges(old, current *snapshot, tests []*graph.Test) map[*graph.Test]string {
-	if old == nil || p.uncertain || len(p.tests) == 0 || len(tests) == len(p.paired) {
+	if p.uncertain || len(p.tests) == 0 || len(tests) == len(p.paired) {
 		return nil
 	}
 	path := p.sites.after.owner

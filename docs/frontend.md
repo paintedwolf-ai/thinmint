@@ -1216,7 +1216,7 @@ such a step says that one element fails, and one after it belongs to the check. 
 `whole: true` on a `pattern` row says that the pattern must match all of the text, and
 `syntax` whether it is a `regex` or a `wildcard`. `accepts_type` on a `type` row is
 `exact`, `subtype` or `supertype`. Without it the check is unknown wherever the
-difference matters. With `boxes: true`, a primitive has the type of its wrapper.
+difference matters.
 `zero: true` on `empty` and `nonempty` counts null, false, zero and a text that
 `value.falsy` lists as empty too.
 
@@ -1685,6 +1685,7 @@ inputs or supply its rows. One engine builds the scopes and assembles each test.
 |---|---|
 | `registers` | `test`, `suite`, `section`, `hook`, `provider`, `rows`, `factory`, `skip`, `none` |
 | `by` | `annotation`, `call`, `convention`, `base` |
+| `fixed_method` | A test or cleanup registered by call on a `provided` receiver, with a body argument. The method binds at selection and writes to the receiver cannot change it. Go’s testing handles have this guarantee. A replaceable function field does not. |
 | `title`, `body` | an operand source |
 | `runs` | `all`: each child runs once inside its parent. `one`: the parent runs again for each leaf. |
 
@@ -1902,9 +1903,21 @@ The selected framework row must explain a call that receives the table.
 It can read rows, parameter names or a list or tuple of display labels
 through `labels`, as with pytest's `ids`. A callback's effects stay unknown.
 Display labels do not establish row identity. Registration calls still
-assume the project does not select tests by label. Sharing a table with
-an indirect pytest parametrization can make its rows unknown for direct
-uses too, because a fixture supplies the test values.
+assume the project does not select tests by label.
+
+For pytest, an absent or explicitly false `indirect` allows direct cells.
+With `indirect=True` or a sequence of fixture names, a fixture can transform
+the supplied value. Thinmint leaves the table unresolved as a whole,
+including direct columns in a mixed table and even an empty name list.
+Known column names still reserve those inputs before fixture setup. A fixture
+requesting such a column gets an unknown value. A direct column also
+replaces a same-named fixture requested through `autouse` or `usefixtures`.
+Unrelated fixtures can still run. Unknown column names can replace even
+automatic or explicitly requested fixtures, so their checks and exits stay
+uncertain. For inputs matched by name, generated columns with explicit
+`names` also leave provider checks and exits open. Generators that simply
+label their own arguments do not imply a provider request.
+Direct uses of the same shared table can also become unresolved.
 
 The limit is 256 rows per declaration, including combinations of sources.
 If a table exceeds the limit or a source cannot be read, thinmint counts
@@ -1922,6 +1935,7 @@ has the runner's type. On a `registers: rows` call, `row_arguments_only: true`
 means the wrapper forwards only the row arguments to the callback. Vitest
 `test.each` does this. An extra required parameter remains unresolved.
 Vitest `test.for` passes the whole row and then the test context.
+An unread loop or suite table does not occupy the child test's arguments.
 An unread whole row still occupies the first position. When the number
 of row arguments is unknown, a parameter type alone cannot establish
 where a runner input goes.

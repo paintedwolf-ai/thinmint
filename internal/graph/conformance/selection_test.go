@@ -93,6 +93,10 @@ func TestDestructuredNamespace(t *testing.T) {
 			{"const spy=jest.spyOn(rates,'price').mockReturnValue(9);spy.mockRestore()", "const {price}=rates;expect(price(2)).toBe(4)", true, false},
 			{"jest.replaceProperty(app,'rates',fake)", "const {price}=app.rates;expect(price(2)).toBe(9)", false, false},
 			{"jest.replaceProperty(app,'rates',fake)", "expect(before(2)).toBe(4)", true, false},
+			{"jest.replaceProperty(app,'rates',{price:fake})", "expect(app.rates.price(2)).toBe(9)", false, false},
+			{"jest.replaceProperty(app,'rates',{price:fake})", "const {price}=app.rates;expect(price(2)).toBe(9)", false, false},
+			{"const handle=jest.replaceProperty(app,'rates',{price:fake});const saved=app.rates.price;handle.restore()", "expect(saved(2)).toBe(9)", false, false},
+			{"const handle=jest.replaceProperty(app,'rates',{price:fake});handle.restore()", "expect(app.rates.price(2)).toBe(4)", true, false},
 		} {
 			t.Run(ext+"/"+tc.setup+tc.read, func(t *testing.T) {
 				g := lowered(t, map[string]string{"rates." + ext: "export function price(n){return n*2}", "app." + ext: "import * as rates from './rates';export {rates}", "rates.test." + ext: `import {test,expect,jest} from '@jest/globals'
@@ -245,6 +249,123 @@ test('load',()=>{
 				}
 				if n != 2 {
 					t.Fatalf("target calls %d, want 2", n)
+				}
+			})
+		}
+	}
+}
+
+func TestReturnedReceiver(t *testing.T) {
+	const real = "rates.py#Client#price/2"
+	const fake = "test_quote.py#Substitute#price/2"
+	for _, tc := range []struct{ name, setup, target string }{
+		{"typed", "client: rates.Client = app.Client()", real},
+		{"module", "client = rates.client", real},
+		{"configured", "with patch('app.Client',return_value=Substitute()):\n        client = app.Client()", fake},
+		{"opaque value", "with patch('app.Client',return_value=other):\n        client = app.Client()", ""},
+		{"opaque call", "with patch('app.Client',new=other):\n        client = app.Client()", ""},
+		{"opaque owner", "with patch('app.rates',new=other):\n        client = app.rates.Client()", ""},
+		{"earlier", "client = app.Client()\n    with patch('app.Client',new=other):\n        pass", real},
+		{"restored", "with patch('app.Client',new=other):\n        pass\n    client = app.Client()", real},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := lowered(t, map[string]string{
+				"rates.py": "class Client:\n    def price(self,n): return n*2\nclient = Client()\n",
+				"app.py":   "import rates\nfrom rates import Client\n",
+				"test_quote.py": `import app, rates
+from settings import other
+from unittest.mock import patch
+class Substitute:
+    def price(self,n): return 9
+def test_quote():
+    ` + tc.setup + `
+    assert client.price(2)>0
+`,
+			})
+			if g.Failed() || len(g.Checks) != 1 {
+				t.Fatal("missing price check")
+			}
+			op := g.Checks[0].Operands[0].Origin
+			if op == nil || op.StableTarget != tc.target || op.Production != (tc.target == real) || op.Unknown != (tc.target == "") {
+				t.Fatalf("receiver method %+v", op)
+			}
+		})
+	}
+}
+
+func TestReturnedMember(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct {
+			setup, make       string
+			original, unknown bool
+		}{
+			{"const {Client}=app.sdk; jest.replaceProperty(app,'sdk',other)", "Client", true, false},
+			{"jest.replaceProperty(app,'sdk',other); const {Client}=app.sdk", "Client", false, true},
+			{"jest.replaceProperty(app,'sdk',other)", "app.sdk.Client", false, true},
+			{"jest.replaceProperty(app,'sdk',{Client:other})", "app.sdk.Client", false, true},
+			{"jest.replaceProperty(app,'sdk',{Client:other}); const alias=app.sdk.Client", "alias", false, true},
+			{"const h = jest.replaceProperty(app,'sdk',{Client:other}); const {Client}=app.sdk; h.restore()", "Client", false, true},
+			{"jest.spyOn(app.sdk,'Client').mockReturnValue({price:n=>9})", "app.sdk.Client", false, false},
+		} {
+			t.Run(ext+"/"+tc.setup, func(t *testing.T) {
+				g := lowered(t, map[string]string{
+					"sdk." + ext: "export class Client{price(n){return n*2}}",
+					"app." + ext: "import * as sdk from './sdk';export {sdk}",
+					"quote.test." + ext: `import {test,expect,jest} from '@jest/globals'
+import * as app from './app'
+import {other} from 'settings'
+test('quote',()=>{
+ ` + tc.setup + `
+ const client=new ` + tc.make + `()
+ expect(client.price(2)).toBeGreaterThan(0)
+})`,
+				})
+				if g.Failed() || len(g.Checks) != 1 {
+					t.Fatal("missing price check")
+				}
+				v := g.Checks[0].Operands[0]
+				if !tc.original && !tc.unknown {
+					if v.Kind != "number" || v.Raw != "9" || v.Unknown {
+						t.Fatalf("returned function gave %+v", v)
+					}
+					return
+				}
+				op := v.Origin
+				if op == nil || op.Production != tc.original || op.Unknown != tc.unknown || (op.Target == "") != tc.unknown {
+					t.Fatalf("returned member %+v", op)
+				}
+			})
+		}
+	}
+}
+
+func TestDeferredReceiver(t *testing.T) {
+	for _, tc := range []struct {
+		body  string
+		known bool
+	}{
+		{"fetch()", true},
+		{"AsyncMock(return_value=Substitute())()", false},
+	} {
+		for _, prefix := range []string{"", "await "} {
+			t.Run(prefix+tc.body, func(t *testing.T) {
+				g := lowered(t, map[string]string{"test_quote.py": `import pytest
+from unittest.mock import AsyncMock
+class Substitute:
+    def price(self,n): return 9
+async def fetch(): return Substitute()
+@pytest.mark.asyncio
+async def test_quote():
+    client = ` + prefix + tc.body + `
+    assert client.price(2)>0
+`})
+				if g.Failed() || len(g.Checks) != 1 {
+					t.Fatal("missing price check")
+				}
+				op := g.Checks[0].Operands[0].Origin
+				known := prefix != "" && tc.known
+				if op == nil || op.Unknown == known || op.Production || (op.Target != "") != known {
+					t.Fatalf("deferred receiver %+v", op)
 				}
 			})
 		}
@@ -405,6 +526,87 @@ test('price',()=>{
 	}
 }
 
+func TestCleanupMemberSelection(t *testing.T) {
+	for _, tc := range []struct {
+		setup, callee, arg string
+		registered         bool
+	}{
+		{"pass", "self.addCleanup", "finish", true},
+		{"self.temp = 1", "self.addCleanup", "finish", true},
+		{"self.addCleanup = other", "self.addCleanup", "finish", false},
+		// The resolver cannot prove which assignment supplies this method.
+		{"saved = self.addCleanup; self.addCleanup = other; self.addCleanup = saved", "self.addCleanup", "finish", false},
+		{"disable(self)", "self.addCleanup", "finish", false},
+		{"saved = self.addCleanup; other(self)", "self.addCleanup", "finish", false},
+		{"saved = self.addCleanup; other(self)", "saved", "finish", true},
+		{"disable(self); saved = self.addCleanup", "saved", "finish", false},
+		{"saved = self.addCleanup; disable(self)", "saved", "finish", true},
+		{"pass", "self.addCleanup", "disable(self)", true},
+	} {
+		t.Run(tc.setup+"/"+tc.callee+"/"+tc.arg, func(t *testing.T) {
+			g := lowered(t, map[string]string{"test_service.py": `import unittest
+from settings import other, report
+def finish():
+    report()
+def disable(tc):
+    tc.addCleanup = None
+    return finish
+class ServiceTest(unittest.TestCase):
+    def setUp(self):
+        ` + tc.setup + `
+        ` + tc.callee + "(" + tc.arg + `)
+    def test_value(self):
+        self.assertTrue(self)
+`})
+			var ran, registered, unknown int
+			for _, op := range g.Operations {
+				switch {
+				case op.StableTarget == "test_service.py#finish/0":
+					ran++
+				case op.Name == tc.callee && op.Total:
+					registered++
+				case op.Name == tc.callee && op.Unknown:
+					unknown++
+				}
+			}
+			want := 0
+			if tc.registered {
+				want = 1
+			}
+			if g.Failed() || ran != want || registered != want || unknown != 1-want {
+				t.Fatalf("registered=%d unknown=%d ran=%d", registered, unknown, ran)
+			}
+		})
+	}
+}
+
+func TestMethodAfterSetter(t *testing.T) {
+	for _, setup := range []string{"x.temp = 1", "x.price = Fake()", "x.price = None"} {
+		for _, read := range []string{"assert b.price() == 10", "saved = b.price; assert saved() == 10"} {
+			t.Run(setup+"/"+read, func(t *testing.T) {
+				g := lowered(t, map[string]string{"test_shop.py": `class Box:
+    def price(self): return 10
+class Fake:
+    def __call__(self): return 99
+def swap(x):
+    ` + setup + `
+def test_box():
+    b = Box()
+    swap(b)
+    ` + read + "\n"})
+				if g.Failed() || len(g.Checks) != 1 || len(g.Checks[0].Operands) == 0 {
+					t.Fatal("missing price check")
+				}
+				op := g.Checks[0].Operands[0].Origin
+				original := setup == "x.temp = 1"
+				if op == nil || op.Unknown == original || (op.StableTarget == "test_shop.py#Box#price/1") != original {
+					t.Fatalf("price selection %+v", op)
+				}
+			})
+		}
+	}
+}
+
 func TestEscapedSpyOwner(t *testing.T) {
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		for _, fw := range [][2]string{{"jest", "@jest/globals"}, {"vi", "vitest"}} {
@@ -490,5 +692,41 @@ test('quote',()=>{
 				})
 			}
 		}
+	}
+}
+
+func TestAttributeOnDecoratedReceiver(t *testing.T) {
+	for _, tc := range []struct {
+		decorator, hook string
+		known           bool
+	}{
+		{"", "", true},
+		{"@final\n", "", true},
+		{"@final\n", "    def __setattr__(self, name, value): pass\n", false},
+		{"@opaque\n", "", false},
+		{"@final\n@opaque\n", "", false},
+	} {
+		t.Run(tc.decorator+tc.hook, func(t *testing.T) {
+			g := lowered(t, map[string]string{
+				"store.py": "class Shop:\n    def price(self, qty): return qty*2\n",
+				"test_service.py": `import unittest
+from typing import final
+from settings import opaque
+from store import Shop
+` + tc.decorator + `class ServiceTest(unittest.TestCase):
+` + tc.hook + `    def setUp(self):
+        self.shop = Shop()
+    def test_quote(self):
+        assert self.shop.price(2) == 4
+`,
+			})
+			if g.Failed() || len(g.Checks) != 1 || len(g.Checks[0].Operands) == 0 {
+				t.Fatal("missing price check")
+			}
+			op := g.Checks[0].Operands[0].Origin
+			if op == nil || op.Unknown == tc.known || op.Production != tc.known || (op.StableTarget == "store.py#Shop#price/2") != tc.known {
+				t.Fatalf("stored object method %+v", op)
+			}
+		})
 	}
 }
