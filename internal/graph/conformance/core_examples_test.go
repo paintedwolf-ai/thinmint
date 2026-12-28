@@ -10,6 +10,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -32,19 +33,50 @@ func exemplified(plan query.Plan, rule query.Rule, ex query.Example) (got, detai
 	return rep.Failures[0].Got, rep.Failures[0].Detail
 }
 
+func validateCoreSurface(only string) error {
+	if only == "" {
+		return nil
+	}
+	for _, s := range language.Surfaces() {
+		if s.Name == only {
+			return nil
+		}
+	}
+	return fmt.Errorf("unknown THINMINT_CORE_SURFACE %q", only)
+}
+
+func TestCoreSurfaceSelectorRejectsUnknown(t *testing.T) {
+	if err := validateCoreSurface(""); err != nil {
+		t.Fatalf("empty surface selector rejected: %v", err)
+	}
+	for _, s := range language.Surfaces() {
+		if err := validateCoreSurface(s.Name); err != nil {
+			t.Fatalf("known surface %q rejected: %v", s.Name, err)
+		}
+	}
+	if err := validateCoreSurface("nonexistent_surface_xyz"); err == nil {
+		t.Fatal("expected unknown surface selector to fail validation")
+	}
+}
+
 // TestExamplesThroughCommonTree runs the examples of every rule through the
 // common tree. Set THINMINT_CORE_SURFACE to inspect one surface.
 func TestExamplesThroughCommonTree(t *testing.T) {
 	plan := *pairPlan(t)
 	only := os.Getenv("THINMINT_CORE_SURFACE")
+	if err := validateCoreSurface(only); err != nil {
+		t.Fatal(err)
+	}
 	type sum struct{ holds, unknown, wrong int }
 	totals := map[string]*sum{}
 	var lines []string
+	selected := 0
 	for _, rule := range plan.Rules {
 		for _, ex := range rule.Examples {
 			if only != "" && ex.Surface != only {
 				continue
 			}
+			selected++
 			key := ex.Surface + " " + rule.ID
 			if totals[key] == nil {
 				totals[key] = &sum{}
@@ -65,6 +97,9 @@ func TestExamplesThroughCommonTree(t *testing.T) {
 			lines = append(lines, fmt.Sprintf("%s %s %s: got %s, want %s; %s", kind, key, ex.Name, got, ex.Expect, detail))
 			settle(t, rule.ID+" "+ex.Name, false, got == "unknown", lines[len(lines)-1])
 		}
+	}
+	if selected == 0 {
+		t.Fatalf("THINMINT_CORE_SURFACE=%q selected 0 examples", only)
 	}
 	all := sum{}
 	for _, key := range slices.Sorted(maps.Keys(totals)) {
