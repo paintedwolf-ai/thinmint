@@ -550,3 +550,261 @@ def test_a():
 		})
 	}
 }
+
+func TestPythonAdditiveFieldMarkLenienceAndIdentity(t *testing.T) {
+	t.Parallel()
+	discover := func(t *testing.T, src string) []*lifecycle.Test {
+		t.Helper()
+		surf, ok := language.ForPath("test_marks.py")
+		if !ok {
+			t.Fatal("python surface not found")
+		}
+		tree, err := syntax.Parse("test_marks.py", surf, []byte(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		fw := frameworks.Builtin()
+		prog := resolve.New([]*syntax.Tree{tree}, nil, fw, nil)
+		tests, _, err := lifecycle.New(prog, fw, nil).Discover(tree)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tests
+	}
+
+	cases := []struct {
+		name            string
+		src             string
+		wantRuns        [2]bool
+		wantLenient     *lifecycle.Verdict
+		wantLenientWhen int
+		wantExpects     int
+		wantExpectLine  int
+	}{
+		{
+			name: "conditional strict append then unconditional inactive xfail preserves uncertainty",
+			src: `import os, pytest
+pytestmark = []
+if os.environ.get("STRICT"):
+    pytestmark += [pytest.mark.xfail(strict=True)]
+pytestmark += [pytest.mark.xfail(False)]
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: &lifecycle.Verdict{Runs: false, Never: false},
+			wantExpects: 0,
+		},
+		{
+			name: "conditional strict append then conditional inactive xfail preserves uncertainty",
+			src: `import os, pytest
+pytestmark = []
+if os.environ.get("STRICT"):
+    pytestmark += [pytest.mark.xfail(strict=True)]
+if os.environ.get("OFF"):
+    pytestmark += [pytest.mark.xfail(False)]
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: &lifecycle.Verdict{Runs: false, Never: false},
+			wantExpects: 0,
+		},
+		{
+			name: "unconditional inactive xfail then conditional strict append preserves uncertainty",
+			src: `import os, pytest
+pytestmark = []
+pytestmark += [pytest.mark.xfail(False)]
+if os.environ.get("STRICT"):
+    pytestmark += [pytest.mark.xfail(strict=True)]
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: &lifecycle.Verdict{Runs: false, Never: false},
+			wantExpects: 0,
+		},
+		{
+			name: "conditional strict append then unconditional unrelated tag preserves uncertainty",
+			src: `import os, pytest
+pytestmark = []
+if os.environ.get("STRICT"):
+    pytestmark += [pytest.mark.xfail(strict=True)]
+pytestmark += [pytest.mark.slow]
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: &lifecycle.Verdict{Runs: false, Never: false},
+			wantExpects: 0,
+		},
+		{
+			name: "conditional strict append then unconditional active xfail becomes active lenient",
+			src: `import os, pytest
+pytestmark = []
+if os.environ.get("STRICT"):
+    pytestmark += [pytest.mark.xfail(strict=True)]
+pytestmark += [pytest.mark.xfail(True)]
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: &lifecycle.Verdict{Runs: true, Never: false},
+			wantExpects: 0,
+		},
+		{
+			name: "active xfail then unconditional append of inactive xfail stays active",
+			src: `import pytest
+pytestmark = [pytest.mark.xfail(True)]
+pytestmark += [pytest.mark.xfail(False)]
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: &lifecycle.Verdict{Runs: true, Never: false},
+			wantExpects: 0,
+		},
+		{
+			name: "inactive xfail then unconditional append of active xfail becomes active",
+			src: `import pytest
+pytestmark = [pytest.mark.xfail(False)]
+pytestmark += [pytest.mark.xfail(True)]
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: &lifecycle.Verdict{Runs: true, Never: false},
+			wantExpects: 0,
+		},
+		{
+			name: "same list active then inactive xfail stays active",
+			src: `import pytest
+pytestmark = [pytest.mark.xfail(True), pytest.mark.xfail(False)]
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: &lifecycle.Verdict{Runs: true, Never: false},
+			wantExpects: 0,
+		},
+		{
+			name: "same list inactive then active xfail stays active",
+			src: `import pytest
+pytestmark = [pytest.mark.xfail(False), pytest.mark.xfail(True)]
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: &lifecycle.Verdict{Runs: true, Never: false},
+			wantExpects: 0,
+		},
+		{
+			name: "conditional active xfail then inactive sibling preserves condition",
+			src: `import os, pytest
+COND = bool(os.environ.get("X"))
+pytestmark = [pytest.mark.xfail(COND)]
+pytestmark += [pytest.mark.xfail(False)]
+def test_a():
+    assert True
+`,
+			wantRuns:        [2]bool{true, false},
+			wantLenient:     &lifecycle.Verdict{Runs: false, Never: false},
+			wantLenientWhen: 1,
+			wantExpects:     0,
+		},
+		{
+			name: "inactive sibling then conditional active xfail preserves condition",
+			src: `import os, pytest
+COND = bool(os.environ.get("X"))
+pytestmark = [pytest.mark.xfail(False)]
+pytestmark += [pytest.mark.xfail(COND)]
+def test_a():
+    assert True
+`,
+			wantRuns:        [2]bool{true, false},
+			wantLenient:     &lifecycle.Verdict{Runs: false, Never: false},
+			wantLenientWhen: 1,
+			wantExpects:     0,
+		},
+		{
+			name: "conditional strict append then unconditional replace with inactive xfail records never",
+			src: `import os, pytest
+pytestmark = []
+if os.environ.get("STRICT"):
+    pytestmark += [pytest.mark.xfail(strict=True)]
+pytestmark = [pytest.mark.xfail(False)]
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: &lifecycle.Verdict{Runs: false, Never: true},
+			wantExpects: 0,
+		},
+		{
+			name: "conditional strict append then unconditional clear resets lenient to nil",
+			src: `import os, pytest
+pytestmark = []
+if os.environ.get("STRICT"):
+    pytestmark += [pytest.mark.xfail(strict=True)]
+pytestmark = []
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: nil,
+			wantExpects: 0,
+		},
+		{
+			name: "bare strict xfail with conditional unrelated tag retains must_fail site identity",
+			src: `import os, pytest
+pytestmark = [pytest.mark.xfail(strict=True)]
+if os.environ.get("TAG"):
+    pytestmark += [pytest.mark.slow]
+def test_a():
+    assert True
+`,
+			wantRuns:       [2]bool{true, false},
+			wantLenient:    nil,
+			wantExpects:    1,
+			wantExpectLine: 2,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tests := discover(t, tc.src)
+			if len(tests) != 1 || tests[0].Name != "test_a" {
+				t.Fatalf("got %d tests, want [test_a]", len(tests))
+			}
+			got := tests[0]
+			if [2]bool{got.Runs.Runs, got.Runs.Never} != tc.wantRuns {
+				t.Errorf("Runs=%+v, want [Runs=%t Never=%t]", got.Runs, tc.wantRuns[0], tc.wantRuns[1])
+			}
+			if len(got.Expects) != tc.wantExpects {
+				t.Errorf("Expects=%d, want %d", len(got.Expects), tc.wantExpects)
+			}
+			if tc.wantExpectLine > 0 && len(got.Expects) == 1 {
+				exp := got.Expects[0]
+				if exp.Kind != "throws" || exp.Row == nil || exp.Row.Use != "must_fail" {
+					t.Errorf("Expects[0]=%+v, want Kind=throws Row.Use=must_fail", exp)
+				}
+				if !exp.At.Valid() || exp.At.Span().Line != tc.wantExpectLine {
+					t.Errorf("Expects[0] line=%d, want %d", exp.At.Span().Line, tc.wantExpectLine)
+				}
+			}
+			if tc.wantLenient == nil {
+				if got.Lenient != nil {
+					t.Errorf("Lenient=%+v, want nil", got.Lenient)
+				}
+			} else {
+				if got.Lenient == nil || got.Lenient.Runs != tc.wantLenient.Runs || got.Lenient.Never != tc.wantLenient.Never {
+					t.Errorf("Lenient=%+v, want %+v", got.Lenient, tc.wantLenient)
+				}
+				if tc.wantLenientWhen > 0 && (got.Lenient == nil || len(got.Lenient.When) != tc.wantLenientWhen) {
+					t.Errorf("Lenient.When=%d, want %d", len(got.Lenient.When), tc.wantLenientWhen)
+				}
+			}
+		})
+	}
+}

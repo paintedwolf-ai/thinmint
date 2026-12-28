@@ -481,6 +481,164 @@ def test_a():
 	}
 }
 
+func TestAdditiveFieldMarkLenienceAndStrictFailureIdentityLowers(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name            string
+		src             string
+		wantDeclUnknown bool
+		wantThrows      bool
+		wantRootFailure bool
+		wantVariant     string
+		wantThrowsLine  int
+		wantBodyLine    int
+	}{
+		{
+			name: "conditional strict append then unconditional inactive xfail lowers declaration unknown",
+			src: `import os, pytest
+pytestmark = []
+if os.environ.get("STRICT"):
+    pytestmark += [pytest.mark.xfail(strict=True)]
+pytestmark += [pytest.mark.xfail(False)]
+def test_a():
+    assert 1 == 1
+`,
+			wantDeclUnknown: true,
+			wantBodyLine:    7,
+		},
+		{
+			name: "conditional strict append then conditional inactive xfail lowers declaration unknown",
+			src: `import os, pytest
+pytestmark = []
+if os.environ.get("STRICT"):
+    pytestmark += [pytest.mark.xfail(strict=True)]
+if os.environ.get("OFF"):
+    pytestmark += [pytest.mark.xfail(False)]
+def test_a():
+    assert 1 == 1
+`,
+			wantDeclUnknown: true,
+			wantBodyLine:    8,
+		},
+		{
+			name: "unconditional inactive xfail then conditional strict append lowers declaration unknown",
+			src: `import os, pytest
+pytestmark = []
+pytestmark += [pytest.mark.xfail(False)]
+if os.environ.get("STRICT"):
+    pytestmark += [pytest.mark.xfail(strict=True)]
+def test_a():
+    assert 1 == 1
+`,
+			wantDeclUnknown: true,
+			wantBodyLine:    7,
+		},
+		{
+			name: "active xfail then unconditional inactive xfail lowers declaration unknown",
+			src: `import pytest
+pytestmark = [pytest.mark.xfail(True)]
+pytestmark += [pytest.mark.xfail(False)]
+def test_a():
+    assert 1 == 1
+`,
+			wantDeclUnknown: true,
+			wantBodyLine:    5,
+		},
+		{
+			name: "inactive xfail then unconditional active xfail lowers declaration unknown",
+			src: `import pytest
+pytestmark = [pytest.mark.xfail(False)]
+pytestmark += [pytest.mark.xfail(True)]
+def test_a():
+    assert 1 == 1
+`,
+			wantDeclUnknown: true,
+			wantBodyLine:    5,
+		},
+		{
+			name: "conditional strict append then unconditional replace with inactive xfail clears declaration unknown",
+			src: `import os, pytest
+pytestmark = []
+if os.environ.get("STRICT"):
+    pytestmark += [pytest.mark.xfail(strict=True)]
+pytestmark = [pytest.mark.xfail(False)]
+def test_a():
+    assert 1 == 1
+`,
+			wantDeclUnknown: false,
+			wantBodyLine:    7,
+		},
+		{
+			name: "bare strict xfail with conditional unrelated tag retains root failure identity and site",
+			src: `import os, pytest
+pytestmark = [pytest.mark.xfail(strict=True)]
+if os.environ.get("TAG"):
+    pytestmark += [pytest.mark.slow]
+def test_a():
+    assert 1 == 1
+`,
+			wantDeclUnknown: false,
+			wantThrows:      true,
+			wantRootFailure: true,
+			wantVariant:     "any",
+			wantThrowsLine:  2,
+			wantBodyLine:    6,
+		},
+		{
+			name: "strict xfail with raises retains throws check at mark site",
+			src: `import pytest
+pytestmark = [pytest.mark.xfail(strict=True, raises=ValueError)]
+def test_a():
+    assert 1 == 1
+`,
+			wantDeclUnknown: false,
+			wantThrows:      true,
+			wantRootFailure: false,
+			wantVariant:     "unknown_failure",
+			wantThrowsLine:  2,
+			wantBodyLine:    4,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			x := lowered(t, python(tc.src))
+			hasDeclUnknown := slices.ContainsFunc(x.Unknowns, func(u *graph.Unknown) bool {
+				return u.Extent == graph.DeclarationExtent
+			})
+			if hasDeclUnknown != tc.wantDeclUnknown {
+				t.Fatalf("hasDeclUnknown=%t, want %t (unknowns=%+v)", hasDeclUnknown, tc.wantDeclUnknown, x.Unknowns)
+			}
+			var throwsChecks, bodyChecks []*graph.Check
+			for _, c := range x.Checks {
+				if c.Kind == "throws" {
+					throwsChecks = append(throwsChecks, c)
+				} else {
+					bodyChecks = append(bodyChecks, c)
+				}
+			}
+			if len(bodyChecks) != 1 || bodyChecks[0].Kind != "equal" || bodyChecks[0].CallSite.Line != tc.wantBodyLine {
+				t.Errorf("body checks=%+v, want 1 equal check on line %d", bodyChecks, tc.wantBodyLine)
+			}
+			if !tc.wantThrows {
+				if len(throwsChecks) != 0 {
+					t.Errorf("got %d throws checks, want 0", len(throwsChecks))
+				}
+				return
+			}
+			if len(throwsChecks) != 1 {
+				t.Fatalf("got %d throws checks, want 1", len(throwsChecks))
+			}
+			th := throwsChecks[0]
+			if th.IsRootFailure() != tc.wantRootFailure || th.Variant != tc.wantVariant || th.CallSite.Line != tc.wantThrowsLine {
+				t.Errorf("throws check = {Variant:%q IsRootFailure:%t Line:%d}, want {Variant:%q IsRootFailure:%t Line:%d}",
+					th.Variant, th.IsRootFailure(), th.CallSite.Line, tc.wantVariant, tc.wantRootFailure, tc.wantThrowsLine)
+			}
+		})
+	}
+}
+
 // The type that a Go function declares for each result says what a comparison
 // with nil can tell.
 func TestDeclaredTypeOfEachResult(t *testing.T) {
