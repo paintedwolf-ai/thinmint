@@ -274,7 +274,7 @@ func TestLimitsHaveNames(t *testing.T) {
 
 	// Pure (checkless) helper chains on cold and warm summary caches:
 	// - a 20-deep pure chain resolves via summary once within maxDepth without hitting the limit;
-	// - a 36-deep pure chain (> 2*maxDepth) exceeds maxDepth on cold cache and hits the named limit.
+	// - a 36-deep pure chain (> 2*maxDepth) hits the named limit in either order.
 	pure := func(n int) string {
 		b := "def p0(a):\n    return a\n\n"
 		for i := 1; i < n; i++ {
@@ -300,7 +300,11 @@ func TestLimitsHaveNames(t *testing.T) {
 		},
 		"pure 36-deep warm after shallow": {
 			pure(36) + "def test_shallow():\n    assert p15(1) == 1\n\ndef test_deep():\n    assert p35(1) == 1\n",
-			map[string]string{"test_shallow": "", "test_deep": ""},
+			map[string]string{"test_shallow": "", "test_deep": "helper depth limit"},
+		},
+		"pure 36-deep before shallow": {
+			pure(36) + "def test_deep():\n    assert p35(1) == 1\n\ndef test_shallow():\n    assert p15(1) == 1\n",
+			map[string]string{"test_shallow": "", "test_deep": "helper depth limit"},
 		},
 	} {
 		r, err := readCore(map[string]string{"test_a.py": c.text})
