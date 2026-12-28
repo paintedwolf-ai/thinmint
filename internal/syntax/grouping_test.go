@@ -212,8 +212,8 @@ var surfaces = map[string]*expressions{
 			left(11, "*, /, //, %, @"), unary(12, 12, "-·", "+·", "~·"), infixes(13, "**", 14, 12), unary(14, 15, "await ·"), unary(15, 15, "·.m", "·.g(h)", "·[i]"),
 		),
 		allowLoss: []lossRule{
-			{pattern: `await [^+\-*/%&|^<>=!,\n]+ \*\*`, kind: lossEither}, // tree-sitter-python grammar limit on await **
-			{pattern: `& ~g\[T\]\(d\)`, kind: lossEither},                  // tree-sitter-python grammar limit on ~ after &
+			{pattern: `await (?:\([^()\n]*\)|[^+\-*/%&|^<>=!,\n]+) \*\*`, kind: lossEither}, // tree-sitter-python grammar limit on await **
+			{pattern: `& ~g\[T\]\(d\)`, kind: lossEither},                                   // tree-sitter-python grammar limit on ~ after &
 		},
 		absent: map[string]string{"<>": "only Python 2 has it"},
 	},
