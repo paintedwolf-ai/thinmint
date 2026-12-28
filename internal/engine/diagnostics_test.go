@@ -1,10 +1,15 @@
 package engine
 
 import (
+	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 // A reader looks for a syntax error under parse_loss. A test that a defect kept
@@ -82,4 +87,186 @@ func TestCollectAttributesOnlyPerhapsRunsGap(t *testing.T) {
 	if got := rep.Run.Unknowns.Open["R1: check may not run"]; got != 1 {
 		t.Fatalf("Run.Unknowns.Open = %+v, want R1: check may not run = 1", rep.Run.Unknowns.Open)
 	}
+}
+
+func TestExplainRulePreservesPerBindingWithheldCause(t *testing.T) {
+	const customRules = `schema: thinmint.rules/v1
+rules:
+  - id: XCHK
+    title: check probe
+    scope: test
+    severity: low
+    claim: cannot_fail
+    witness: source_span
+    advice: probe
+    risk: probe
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [same, item, item]
+  - id: XADMIT
+    title: admits check probe
+    scope: test
+    severity: low
+    claim: admits
+    witness: paired_slice
+    advice: probe
+    risk: probe
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [same, item, item]
+`
+	customPlan, err := query.Compile([]query.Source{{Name: "probe.yaml", Data: []byte(customRules)}}, Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var bundledSrc []query.Source
+	for _, dir := range []string{"../../predicates", "../../rules"} {
+		mods, err := query.LoadModules(filepath.FromSlash(dir))
+		if err != nil {
+			t.Fatal(err)
+		}
+		bundledSrc = append(bundledSrc, mods...)
+	}
+	bundledPlan, err := query.Compile(bundledSrc, Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	conventions := frameworks.Builtin()
+
+	setupRepo := func(t *testing.T, files map[string]string) []string {
+		t.Helper()
+		dir := t.TempDir()
+		t.Chdir(dir)
+		testgit.IsolateProcess(t)
+		var paths []string
+		for name, body := range files {
+			if err := os.WriteFile(name, []byte(body), 0600); err != nil {
+				t.Fatal(err)
+			}
+			paths = append(paths, name)
+		}
+		slices.Sort(paths)
+		testgit.Run(t, dir, "init", "-q")
+		testgit.Run(t, dir, append([]string{"add"}, paths...)...)
+		testgit.Run(t, dir, "commit", "-qm", "base")
+		return paths
+	}
+
+	// 1. Escaped helper handed to opaque production consumer triggers OnlyPerhapsRuns
+	// and reports exact "check may not run" cause (distinct from replay failure) on
+	// both cannot_fail and admits rules.
+	escapedFiles := map[string]string{
+		"prod.py": "import ext\ndef register(fn):\n    ext.store(fn)\ndef bump(n):\n    return n + 1\n",
+		"test_cb.py": `from prod import register, bump
+
+def helper():
+    assert bump(1) == bump(1)
+
+def test_x():
+    register(helper)
+`,
+	}
+	for _, ruleID := range []string{"XCHK", "XADMIT"} {
+		t.Run("only_perhaps_runs_"+ruleID, func(t *testing.T) {
+			paths := setupRepo(t, escapedFiles)
+			opts := Options{Frameworks: conventions, Workers: 1, Paths: paths, Rules: []string{ruleID}, Severity: "low"}
+			scanRep, err := Scan(customPlan, opts)
+			if err != nil {
+				t.Fatalf("Scan: %v", err)
+			}
+			if got := scanRep.Run.Unknowns.Open[ruleID+": check may not run"]; got != 1 {
+				t.Fatalf("Scan open gap = %+v, want %s: check may not run = 1", scanRep.Run.Unknowns.Open, ruleID)
+			}
+			exp, err := ExplainRule(customPlan, opts, ruleID, "test_cb.py::test_x")
+			if err != nil {
+				t.Fatalf("ExplainRule: %v", err)
+			}
+			if len(exp.Bindings) != 1 || exp.Bindings[0].Truth != query.True || exp.Bindings[0].Emitted {
+				t.Fatalf("unexpected bindings: %+v", exp.Bindings)
+			}
+			if exp.Bindings[0].WithheldReason != "check may not run" {
+				t.Fatalf("WithheldReason = %q, want %q", exp.Bindings[0].WithheldReason, "check may not run")
+			}
+		})
+	}
+
+	// 2. Direct helper call positive control emits finding with exact FindingID matching Scan.
+	directFiles := map[string]string{
+		"prod.py": "def bump(n):\n    return n + 1\n",
+		"test_cb.py": `from prod import bump
+
+def helper():
+    assert bump(1) == bump(1)
+
+def test_x():
+    helper()
+`,
+	}
+	for _, ruleID := range []string{"XCHK", "XADMIT"} {
+		t.Run("direct_positive_"+ruleID, func(t *testing.T) {
+			paths := setupRepo(t, directFiles)
+			opts := Options{Frameworks: conventions, Workers: 1, Paths: paths, Rules: []string{ruleID}, Severity: "low"}
+			scanRep, err := Scan(customPlan, opts)
+			if err != nil {
+				t.Fatalf("Scan: %v", err)
+			}
+			var wantID string
+			for _, g := range scanRep.Groups {
+				for _, f := range g.Findings {
+					if f.Rule.ID == ruleID {
+						wantID = f.ID
+					}
+				}
+			}
+			if wantID == "" {
+				t.Fatalf("expected emitted %s finding from Scan", ruleID)
+			}
+			exp, err := ExplainRule(customPlan, opts, ruleID, "test_cb.py::test_x")
+			if err != nil {
+				t.Fatalf("ExplainRule: %v", err)
+			}
+			if len(exp.Bindings) != 1 || exp.Bindings[0].Truth != query.True || !exp.Bindings[0].Emitted || exp.Bindings[0].FindingID != wantID {
+				t.Fatalf("ExplainRule bindings = %+v, want emitted FindingID %q", exp.Bindings, wantID)
+			}
+		})
+	}
+
+	// 3. Genuine unavailable witness replay stays distinct from "check may not run".
+	t.Run("unavailable_replay_distinct", func(t *testing.T) {
+		paths := setupRepo(t, map[string]string{
+			"prod.py":         "def fetch(n):\n    return [1, 2][:n]\n",
+			"test_explain.py": "from prod import fetch\n\ndef test_withheld():\n    res = fetch(2)\n    assert len(res) == 2\n",
+		})
+		opts := Options{Frameworks: conventions, Workers: 1, Paths: paths, Rules: []string{"T703"}, Severity: "low"}
+		scanRep, err := Scan(bundledPlan, opts)
+		if err != nil {
+			t.Fatalf("Scan: %v", err)
+		}
+		if got := scanRep.Run.Unknowns.Open["T703: no other result is confirmed to pass every check"]; got != 1 {
+			t.Fatalf("Scan open gap = %+v, want replay gap = 1", scanRep.Run.Unknowns.Open)
+		}
+		exp, err := ExplainRule(bundledPlan, opts, "T703", "test_explain.py::test_withheld")
+		if err != nil {
+			t.Fatalf("ExplainRule: %v", err)
+		}
+		foundTrue := false
+		for _, b := range exp.Bindings {
+			if b.Truth == query.True {
+				foundTrue = true
+				if b.Emitted {
+					t.Fatalf("expected T703 binding withheld, got emitted %+v", b)
+				}
+				if b.WithheldReason != "no other result is confirmed to pass every check" {
+					t.Fatalf("WithheldReason = %q, want %q", b.WithheldReason, "no other result is confirmed to pass every check")
+				}
+			}
+		}
+		if !foundTrue {
+			t.Fatalf("expected at least one True T703 binding, got %+v", exp.Bindings)
+		}
+	})
 }
