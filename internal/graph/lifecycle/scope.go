@@ -36,7 +36,7 @@ type scope struct {
 	hooks          []declared
 	providers      []declared
 	members        []syntax.Node // read-only from class declaration onward
-	lineage        []*scope // a class and its bases, the outermost base first
+	lineage        []*scope      // a class and its bases, the outermost base first
 	bases          []resolve.Base
 	unread         resolve.Base         // the first base that nothing explains
 	assumed        []resolve.Assumption // what finding its bases and what runs it relies on
