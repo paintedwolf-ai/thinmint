@@ -186,34 +186,27 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 	if workers < 0 || workers > 6 {
 		return nil, fmt.Errorf("invalid worker count %d (expected 0 to 6)", workers)
 	}
-	s := &snapshot{files: map[string]string{}, selected: map[string]bool{}, bad: map[string]bool{}, unread: map[string]string{}}
+	s := &snapshot{files: map[string]string{}, bad: map[string]bool{}, unread: map[string]string{}}
 	root, err := openCheckout()
 	if err != nil {
 		return nil, err
 	}
 	s.root = root
+	if conventions == nil {
+		conventions = frameworks.Builtin()
+	}
 	var list string
 	if rev != "" {
 		list, err = git("ls-tree", "-rlz", "--full-tree", rev)
 	} else {
 		s.oids = map[string]string{}
+		s.selected = map[string]bool{}
+		s.named = newSelection(paths, conventions, storage)
 		list, err = git("ls-files", "--stage", "--full-name", "-z", "--", ":/")
 	}
 	if err != nil {
 		return nil, err
 	}
-	if conventions == nil {
-		conventions = frameworks.Builtin()
-	}
-	var named *selection
-	if rev == "" && len(paths) == 0 {
-		named = newSelection([]string{"."})
-		named.implicit = true
-	} else {
-		named = newSelection(paths)
-	}
-	named.set, named.storage = conventions, storage
-	s.named = named
 	type file struct {
 		path, oid     string
 		size          int
@@ -229,8 +222,8 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 			continue
 		}
 		cols := strings.Fields(header)
-		if len(cols) >= 3 {
-			named.track(path, cols[0], cols[1])
+		if rev == "" && len(cols) >= 3 {
+			s.named.track(path, cols[0], cols[1])
 		}
 		if excluded(path) {
 			continue
@@ -248,17 +241,15 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 		}
 		tracked[path] = true
 		fmt.Fprintf(h, "%d:%s", len(path), path)
-		if _, ok := language.ForPath(path); ok {
-			named.covering(path, func(c *coverage) { c.source = true })
-		}
 		if !index.Reads(path, conventions) {
 			continue
 		}
-		if len(paths) == 0 || named.covering(path, func(*coverage) {}) {
-			s.selected[path] = true
-		}
 		it := file{path: path}
 		if rev == "" {
+			_, source := language.ForPath(path)
+			if s.named.covering(path, func(c *coverage) { c.source = c.source || source }) {
+				s.selected[path] = true
+			}
 			it.oid = cols[1]
 		} else {
 			it.oid = cols[2]
@@ -272,10 +263,10 @@ func snapshotOf(rev string, paths []string, workers int, conventions *frameworks
 		}
 		inputs = append(inputs, it)
 	}
-	if err := named.missing(root); err != nil {
-		return nil, err
-	}
 	if rev == "" {
+		if err := s.named.missing(root); err != nil {
+			return nil, err
+		}
 		warning, err := untrackedSource(conventions)
 		if err != nil {
 			return nil, err
@@ -508,13 +499,9 @@ func (s *snapshot) discover(open *index.Revision, limit uint64, compare bool) []
 			c.Why = warning
 		}
 		s.code[path] = c
-		if !c.Tests {
-			s.support++
-		}
 		if n := s.index.Losses(path); n > 0 && (c.Tests || !c.Known) {
 			s.warnings = append(s.warnings, fmt.Sprintf("%s: %d places could not be parsed", display.Path(path), n))
 		}
-		s.named.read(path, c, s.unread[path] == "")
 	}
 	slices.Sort(s.warnings)
 	return paths
@@ -526,7 +513,12 @@ func (s *snapshot) finish(open *index.Revision, limit uint64, compare bool) erro
 	paths := s.discover(open, limit, compare)
 	s.unparsed = map[string]string{}
 	for _, path := range paths {
-		if !s.selected[path] || !s.code[path].Tests || s.unread[path] != "" || s.index.Losses(path) == 0 {
+		c := s.code[path]
+		if !c.Tests {
+			s.support++
+		}
+		s.named.read(path, c, s.unread[path] == "")
+		if !s.selected[path] || !c.Tests || s.unread[path] != "" || s.index.Losses(path) == 0 {
 			continue
 		}
 		tests, err := s.lower(path)
