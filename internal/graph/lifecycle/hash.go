@@ -99,6 +99,17 @@ func SyntaxDigest(n syntax.Node) [32]byte {
 	return [32]byte(h.Sum(nil))
 }
 
+// ComparisonDigest identifies a comparison in a chain without a separate
+// syntax node for each adjacent pair.
+func ComparisonDigest(op string, left, right syntax.Node) [32]byte {
+	h := sha256.New()
+	fmt.Fprintf(h, "comparison %q (", op)
+	digest(h, left)
+	fmt.Fprint(h, ",")
+	digest(h, right)
+	return [32]byte(h.Sum(nil))
+}
+
 func digest(h hash.Hash, n syntax.Node) {
 	digestParts(h, n, n.Parts())
 }
