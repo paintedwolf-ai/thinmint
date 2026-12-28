@@ -45,7 +45,7 @@ func sortedSet(items []string) []string {
 	return slices.Compact(out)
 }
 
-const everyTestLost = "syntax errors reach every test"
+const noReadableTests = "syntax errors left no readable tests"
 
 type parseCoverage uint8
 
@@ -108,7 +108,7 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot, moves fil
 	for _, path := range slices.Sorted(maps.Keys(s.parsing)) {
 		if !seen[path] && s.parsing[path] == newLoss {
 			seen[path] = true
-			run.UnanalyzedPaths = append(run.UnanalyzedPaths, Unanalyzed{Path: path, Reason: everyTestLost})
+			run.UnanalyzedPaths = append(run.UnanalyzedPaths, Unanalyzed{Path: path, Reason: noReadableTests})
 		}
 	}
 	// A missing named source can also be settled by proving from the
@@ -341,7 +341,7 @@ func (s *selection) reason(root checkout, name string) (string, error) {
 	case statErr != nil:
 		return "missing from the work tree", nil
 	case len(c.read) > 0:
-		return everyTestLost, nil
+		return noReadableTests, nil
 	case c.tests > 0 && directory:
 		return fmt.Sprintf("none of its %d test files could be read, the first: %s", c.tests, c.failure), nil
 	case c.tests > 0:

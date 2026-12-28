@@ -142,8 +142,6 @@ func TestGateReportsNamedPathsWithoutAnalysis(t *testing.T) {
 		{"deleted production file", []string{"gone/service.py"}, 0, ""},
 		{"link to a document", []string{"NOTES.md"}, 2, "symbolic link"},
 		{"plain link to a test file", []string{"plain.py"}, 2, "symbolic link"},
-		{"broken file", []string{"broken/test_broken.py"}, 2, "syntax errors reach every test"},
-		{"directory with only broken tests", []string{"broken"}, 2, "syntax errors reach every test"},
 		{"one broken test beside a sound one", []string{"partial/test_partial.py"}, 0, ""},
 		{"changed files of every kind", []string{"calc.py", "notes/readme.md", "quiet", "test_good.py"}, 2, "not a supported input"},
 		{"document beside a finding", []string{"notes/readme.md", "weak/test_weak.py"}, 1, "not a supported input"},
@@ -166,6 +164,24 @@ func TestGateReportsNamedPathsWithoutAnalysis(t *testing.T) {
 			code, _, stderr = runBinary(t, bin, repo, args...)
 			if code != 0 || !strings.Contains(stderr, tc.reason) {
 				t.Errorf("advisory exit %d, want 0 with %q\n%s", code, tc.reason, stderr)
+			}
+		})
+	}
+
+	for _, tc := range []struct{ name, path string }{
+		{"broken file", "broken/test_broken.py"},
+		{"directory with only broken tests", "broken"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := []string{"scan", "--rules-file", rules, "--format", "json", tc.path}
+			code, out, stderr := runBinary(t, bin, repo, append([]string{"scan", "--gate"}, args[1:]...)...)
+			gaps := decodeGateReport(t, out).Run.UnanalyzedPaths
+			if code != 2 || len(gaps) == 0 || gaps[0].Path != tc.path || gaps[0].Reason == "" || !strings.Contains(stderr, tc.path) || !strings.Contains(stderr, gaps[0].Reason) {
+				t.Fatalf("gate exit %d, gaps %+v, stderr %s", code, gaps, stderr)
+			}
+			code, out, stderr = runBinary(t, bin, repo, args...)
+			if code != 0 || !slices.Equal(decodeGateReport(t, out).Run.UnanalyzedPaths, gaps) || !strings.Contains(stderr, tc.path) || !strings.Contains(stderr, gaps[0].Reason) {
+				t.Errorf("advisory exit %d, expected same gaps %+v, stderr %s", code, gaps, stderr)
 			}
 		})
 	}
