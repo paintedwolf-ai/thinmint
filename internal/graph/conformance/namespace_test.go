@@ -325,3 +325,47 @@ test("quote",()=>{
 		}
 	}
 }
+
+func TestSavedNamespaceSelection(t *testing.T) {
+	for _, tc := range []struct {
+		setup, read        string
+		restored, original bool
+	}{
+		{"", "app.rates.price(2)", false, false},
+		{"alias=app.rates", "alias.price(2)", false, false},
+		{"selected=app.rates.price", "selected(2)", false, false},
+		{"selected=app.rates.price", "selected(2)", true, false},
+		{"alias=app.rates", "alias.price(2)", true, false},
+		{"", "earlier.price(2)", false, true},
+		{"", "before(2)", false, true},
+		{"", "rates.price(2)", false, true},
+		{"", "app.rates.price(2)", true, true},
+	} {
+		t.Run(tc.setup+"/"+tc.read, func(t *testing.T) {
+			indent := "        "
+			if tc.restored {
+				indent = "    "
+			}
+			g := lowered(t, map[string]string{
+				"rates.py": "def price(n):return n*2\n",
+				"app.py":   "import rates\n",
+				"test_quote.py": `import app, rates
+from types import SimpleNamespace
+from unittest.mock import patch
+def test_quote():
+    earlier=app.rates
+    before=app.rates.price
+    with patch("app.rates", new=SimpleNamespace(price=lambda n:9)):
+        pass
+        ` + tc.setup + "\n" + indent + "assert " + tc.read + " == 9\n",
+			})
+			if g.Failed() || len(g.Checks) != 1 {
+				t.Fatal("missing checked call")
+			}
+			op := g.Checks[0].Operands[0].Origin
+			if op == nil || op.Production != tc.original || op.Unknown == tc.original || (op.Target != "") != tc.original || op.ConfiguredReturn {
+				t.Fatalf("checked call %+v", op)
+			}
+		})
+	}
+}
