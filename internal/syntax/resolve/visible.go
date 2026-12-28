@@ -40,8 +40,7 @@ func (f *file) ignored() bool {
 
 // prune forgets what is declared in an arm that no build with tests has.
 func (f *file) prune() {
-	b := builds(f.rules.BuildNames)
 	for _, s := range f.scopes {
-		s.remove(func(d *decl) bool { return b.never(d.from) })
+		s.remove(func(d *decl) bool { return WithTests.never(d.from) })
 	}
 }

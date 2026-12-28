@@ -166,6 +166,11 @@ func TestSharedTextBoundaries(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		singleItems := append([]*Draft(nil), items...)
+		singleItems[1] = &Draft{Kind: Literal, Flags: []Flag{IsComplete}, Attrs: map[Attr]string{AttrValue: ""}}
+		singleRoot := &Draft{Kind: Module, Parts: map[Part][]*Draft{PartItems: singleItems}}
+		singleTree := sizedTree(t, singleRoot, line == 1)
+		singleNode := singleTree.Root().All(PartItems)[1]
 		for _, tr := range []*Tree{tree, manual} {
 			nodes := tr.Root().All(PartItems)
 			empty, present := nodes[1].lookup(string(AttrValue))
@@ -173,6 +178,12 @@ func TestSharedTextBoundaries(t *testing.T) {
 			if nodes[0].Name() != "α" || !nodes[1].Has(IsComplete) || !present || empty != "" || hasValue ||
 				nodes[2].Literal().Value != "αβ" || nodes[3].Literal().Value != "α" {
 				t.Fatal(outline(tr.Root()))
+			}
+			if nodes[1].Attributes() != singleNode.Attributes() {
+				t.Fatalf("duplicate flags were not normalized: got %q, want %q", nodes[1].Attributes(), singleNode.Attributes())
+			}
+			if len(tr.small.names)+len(tr.large.names) != len(singleTree.small.names)+len(singleTree.large.names) {
+				t.Fatalf("duplicate flags left extra attribute slots: got %d, want %d", len(tr.small.names)+len(tr.large.names), len(singleTree.small.names)+len(singleTree.large.names))
 			}
 		}
 	}
