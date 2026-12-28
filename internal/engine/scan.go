@@ -353,7 +353,9 @@ type selectedTest struct {
 }
 
 func (s *snapshot) declarationsUnchanged(old *snapshot, path string) bool {
-	if !s.unchanged(old, path) {
+	// Discovery withholds the registration list after syntax loss. A
+	// recovered test can still have a subtest declared in an edited helper.
+	if !s.unchanged(old, path) || s.sourceLoss(path) {
 		return false
 	}
 	for _, reg := range s.code[path].Registrations {
