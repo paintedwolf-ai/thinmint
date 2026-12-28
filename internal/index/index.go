@@ -126,11 +126,23 @@ func (x *Index) Reuse(from *Index, path string) bool {
 	return parsed || supports
 }
 
+func (x *Index) tree(path string) *syntax.Tree {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	return x.trees[path]
+}
+
+// Root borrows the parsed source even when no test was registered in it.
+func (x *Index) Root(path string) syntax.Node {
+	if t := x.tree(path); t != nil {
+		return t.Root()
+	}
+	return syntax.Node{}
+}
+
 // Losses counts the places in a file that the parser did not understand.
 func (x *Index) Losses(path string) int {
-	x.mu.Lock()
-	t := x.trees[path]
-	x.mu.Unlock()
+	t := x.tree(path)
 	if t == nil {
 		return 0
 	}
@@ -221,6 +233,16 @@ type Code struct {
 	OpenSites    map[string]string // declaration span -> reason for unsettled discoveries in this file
 
 	Registrations []*lifecycle.Test // read-only, borrowed from discovery
+}
+
+func openSite(path string, start, end int) string {
+	return fmt.Sprintf("%s:%09d-%09d", path, start, end)
+}
+
+// Unavailable limits enrollment uncertainty to the declaration at issue.
+func (c Code) Unavailable(path string, start, end int) bool {
+	_, open := c.OpenSites[openSite(path, start, end)]
+	return open || !c.Known && c.Why != "" && len(c.OpenSites) == 0
 }
 
 func settled(t *lifecycle.Test) bool {
@@ -326,7 +348,7 @@ func (r *Revision) Code(path string, selected bool) Code {
 			}
 			if decl.Valid() {
 				sp := decl.Span()
-				site := fmt.Sprintf("%09d-%09d", sp.Start, sp.End)
+				site := openSite(decl.Tree().Path(), sp.Start, sp.End)
 				if openSites == nil {
 					openSites = map[string]string{}
 				}

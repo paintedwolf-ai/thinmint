@@ -246,7 +246,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 				if err != nil {
 					return
 				}
-				if err = prior.pair(old, current, from, path, tests, others); err != nil {
+				if err = prior.pair(old, current, moves, from, path, tests, others); err != nil {
 					return
 				}
 			}
@@ -384,7 +384,7 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests []*graph.T
 		prev := prior.paired[t]
 		reason, known := tables[t]
 		if old != nil && !known {
-			reason = prior.changeReason(old, current, prev, t, prior.uncertain || prior.ambiguous[t])
+			reason = prior.changeReason(old, current, prev, t, prior.uncertain)
 		}
 		key := scopedKey(t, t.Name)
 		counts[key]++
@@ -650,9 +650,9 @@ func (p priorEvidence) changeReason(a, b *snapshot, old, t *graph.Test, ambiguou
 	switch {
 	case old == nil && (ambiguous || unread):
 		return "ambiguous"
-	case old == nil && p.newCaller[scopedKey(t, caseName(t))]:
-		return "added"
-	case old == nil && (!fileChanged || p.sites.switched[scopedKey(t, caseName(t))]):
+	case old == nil && p.unmatched[t] != "":
+		return p.unmatched[t]
+	case old == nil && !fileChanged:
 		return "dependency"
 	case old == nil:
 		return "added"
