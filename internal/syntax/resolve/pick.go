@@ -93,7 +93,8 @@ func agree(ids []Identity, reason string) Identity {
 	out := Identity{Reason: reason, Binding: ids[0].Binding}
 	same := true
 	for _, id := range ids {
-		same = same && id.same(ids[0]) && id.LoadedValue() == ids[0].LoadedValue() && id.onReceiver() == ids[0].onReceiver()
+		same = same && id.same(ids[0]) && id.LoadedValue() == ids[0].LoadedValue() && id.onReceiver() == ids[0].onReceiver() &&
+			id.flags&flagIndirect == ids[0].flags&flagIndirect
 		if id.Binding != ids[0].Binding {
 			out.Binding = Binding{}
 		}
@@ -113,6 +114,15 @@ func agree(ids []Identity, reason string) Identity {
 
 func (id Identity) same(other Identity) bool {
 	return id.Outcome != Unknown && id.Outcome == other.Outcome && id.Decl == other.Decl && (id.Outcome == Definite || id.FullName() == other.FullName())
+}
+
+// An alias names its target directly. A distinct named type can have
+// the same underlying representation without sharing its identity.
+func definition(decl syntax.Node) syntax.Node {
+	if decl.Attr(syntax.AttrForm) == "alias" {
+		return decl.One(syntax.PartBases)
+	}
+	return decl.One(syntax.PartUnderlying)
 }
 
 // declared is the identity that one declaration gives its name.
@@ -143,7 +153,11 @@ func (q *naming) declared(f *file, d *decl) Identity {
 			return id
 		}
 		if d.node.Attr(syntax.AttrForm) == "alias" {
-			if id := q.identity(first(d.node.All(syntax.PartBases))); id.Outcome != Unknown {
+			target := definition(d.node)
+			if id := q.identity(target); id.Outcome != Unknown {
+				if target.Attr(syntax.AttrForm) == "pointer" {
+					id.flags |= flagIndirect
+				}
 				id.Binding = own.Binding
 				return id
 			}
@@ -162,7 +176,7 @@ func (q *naming) declared(f *file, d *decl) Identity {
 func (f *file) sameVariable(d *decl) []*decl {
 	var out []*decl
 	if s := f.scopes[d.home]; s != nil {
-		for _, other := range s.names[d.name] {
+		for _, other := range s.named(d.name) {
 			if other.holdsValue() {
 				out = append(out, other)
 			}

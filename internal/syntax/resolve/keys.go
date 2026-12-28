@@ -2,7 +2,9 @@ package resolve
 
 import (
 	"iter"
+	"math"
 	"slices"
+	"strconv"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
@@ -47,7 +49,7 @@ func (q *naming) key(f *file, n syntax.Node) (Identity, bool) {
 		return Identity{}, false
 	}
 	collection := entry.Parent()
-	t := q.shape(collection)
+	t, _ := CollectionShape(collection, q.identity)
 	if !t.Valid() {
 		// Without either an explicit form or an inherited type, this could
 		// be a field label even when a local value has the same name.
@@ -95,4 +97,109 @@ func (q *naming) possibleKey(f *file, n syntax.Node, of Identity) Identity {
 		possible = []syntax.Node{local.Decl}
 	}
 	return unknown("a collection key can be a field or a value", possible...)
+}
+
+// Position is a sequence index. Negative means the position is unknown.
+type Position int
+
+func IndexPosition(key *syntax.LiteralValue) Position {
+	if key != nil && key.Complete && key.Form == "number" {
+		if n, err := strconv.Atoi(key.Value); err == nil && n >= 0 {
+			return Position(n)
+		}
+	}
+	return -1
+}
+
+// Next follows the last position, including a written index.
+func (p Position) Next() Position {
+	if p < 0 || p == math.MaxInt {
+		return -1
+	}
+	return p + 1
+}
+
+// ArrayBound distinguishes an inferred length from a written length.
+// A negative written length means its value could not be established.
+func ArrayBound(t syntax.Node, constant func(syntax.Node) (Constant, bool)) (length int, written bool) {
+	args := t.All(syntax.PartArguments)
+	if len(args) < 2 {
+		return 0, false
+	}
+	if c, ok := constant(args[1]); ok {
+		if n := IndexPosition(&c.Literal); n >= 0 && n <= math.MaxInt32 {
+			return int(n), true
+		}
+	}
+	return -1, true
+}
+
+// sequenceShape reports whether the entries belong to a typed sequence
+// and whether their count agrees with any fixed bound.
+func sequenceShape(n syntax.Node, count int, identity func(syntax.Node) Identity, constant func(syntax.Node) (Constant, bool)) (sequence, fits bool) {
+	if !n.Valid() || n.Kind() != syntax.Collection {
+		return false, true
+	}
+	if form := n.Attr(syntax.AttrForm); form != "" && (form != "list" || !n.One(syntax.PartType).Valid()) {
+		return false, true
+	}
+	t, _ := CollectionShape(n, identity)
+	if !t.Valid() {
+		return false, false
+	}
+	switch t.Attr(syntax.AttrForm) {
+	case "array":
+		length, written := ArrayBound(t, constant)
+		return true, !written || length == count
+	case "list":
+		return true, true
+	case "map", "record":
+		return false, true
+	}
+	return false, false
+}
+
+// IterationEntries puts a typed sequence in index order only when every
+// slot is written once. Never allocate from an index or declared length.
+func IterationEntries(n syntax.Node, entries []syntax.Node, identity func(syntax.Node) Identity, constant func(syntax.Node) (Constant, bool)) (ordered []syntax.Node, sequence, complete bool) {
+	sequence, complete = sequenceShape(n, len(entries), identity, constant)
+	if !sequence || !complete {
+		return entries, sequence, complete
+	}
+	var at Position
+	for i, entry := range entries {
+		if key := entry.One(syntax.PartKey); key.Valid() {
+			c, ok := constant(key)
+			if !ok || c.Items != nil {
+				// There is no constant index to retain, even as a sparse key.
+				return nil, true, false
+			}
+			at = IndexPosition(&c.Literal)
+		}
+		if at < 0 || int(at) >= len(entries) {
+			return entries, true, false
+		}
+		if ordered == nil && int(at) != i {
+			ordered = make([]syntax.Node, len(entries))
+			copy(ordered, entries[:i])
+		}
+		if ordered != nil {
+			if ordered[at].Valid() {
+				return entries, true, false
+			}
+			ordered[at] = entry
+		}
+		at = at.Next()
+	}
+	if ordered == nil {
+		ordered = entries
+	}
+	return ordered, true, true
+}
+
+// Iteration reports a typed sequence and whether all items are present.
+// Only dense sequences have their keys consumed when the constant is built.
+func (c Constant) Iteration(identity func(syntax.Node) Identity, constant func(syntax.Node) (Constant, bool)) (sequence, complete bool) {
+	sequence, fits := sequenceShape(c.At, len(c.Items), identity, constant)
+	return sequence, fits && (!sequence || len(c.Keys) == 0)
 }

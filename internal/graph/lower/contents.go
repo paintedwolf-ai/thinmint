@@ -69,14 +69,14 @@ func (w *scope) uncertainKey(key syntax.Node) *graph.Value {
 // parts lists what a literal collection holds, and whether the source writes the
 // keys.
 func (w *knowledge) parts(v *graph.Value) (out []part, keyed bool) {
-	at, placed := 0, true
+	var at resolve.Position
 	for _, a := range v.Args {
 		p := part{value: a}
 		switch {
 		case a.Kind == spreadKind:
-			placed = false
+			at = -1
 		case a.Kind == pairKind:
-			keyed, placed = true, false
+			keyed, at = true, -1
 			p.value = a.Args[len(a.Args)-1]
 			if len(a.Args) == 1 {
 				p.key, p.known = a.Name, true
@@ -86,17 +86,11 @@ func (w *knowledge) parts(v *graph.Value) (out []part, keyed bool) {
 			if p.key, p.known = w.itemKey(l); !p.known {
 				break
 			}
-			if n, err := strconv.Atoi(l.Value); err == nil && l.Form == "number" && n >= 0 && n < math.MaxInt {
-				at, placed = n+1, true
-			}
-		case placed:
-			p.key, p.known = w.slotKey("number", strconv.Itoa(at)), true
-			if at == math.MaxInt {
-				placed = false
-			} else {
-				at++
-			}
+			at = resolve.IndexPosition(l)
+		case at >= 0:
+			p.key, p.known = w.slotKey("number", strconv.Itoa(int(at))), true
 		}
+		at = at.Next()
 		out = append(out, p)
 	}
 	return out, keyed
@@ -219,43 +213,6 @@ func (w *sizes) read(v *graph.Value) (least, most int) {
 	return min(1, n), n
 }
 
-// unnamed resolves a named type declaration to its underlying type node,
-// returning an invalid node if a cycle is encountered.
-func (w *state) unnamed(t syntax.Node) syntax.Node {
-	seen := map[syntax.Node]bool{}
-	for t.Valid() && t.Kind() == syntax.Type && (t.Attr(syntax.AttrForm) == "named" || t.Attr(syntax.AttrForm) == "") && t.One(syntax.PartName).Valid() {
-		if seen[t] {
-			return syntax.Node{}
-		}
-		seen[t] = true
-		id := w.Identity(t.One(syntax.PartName))
-		if id.Outcome != resolve.Definite || !id.Decl.Valid() || id.Decl.Kind() != syntax.Type || !id.Decl.One(syntax.PartType).Valid() {
-			return t
-		}
-		t = id.Decl.One(syntax.PartType)
-	}
-	return t
-}
-
-// lengthOf is the number of elements that the type of an array states. Without
-// one the literal says it.
-func (w *state) lengthOf(t syntax.Node) *extents {
-	t = w.unnamed(t)
-	if !t.Valid() || t.Attr(syntax.AttrForm) != "array" {
-		return nil
-	}
-	args := t.All(syntax.PartArguments)
-	if len(args) < 2 {
-		return nil
-	}
-	if c, ok := w.Constant(args[1]); ok && c.Literal.Complete && c.Literal.Form == "number" {
-		if n, err := strconv.ParseInt(c.Literal.Value, 0, 32); err == nil && n >= 0 {
-			return &extents{int(n), int(n)}
-		}
-	}
-	return &extents{0, -1}
-}
-
 // counts notes that a value goes through n numbers.
 func (w *knowledge) counts(v *graph.Value, n int) {
 	known := w.about[v]
@@ -351,6 +308,12 @@ func sequenceLiteral(v *graph.Value) bool {
 	return v != nil && v.Kind == collectionKind && (v.Name == "list" || v.Name == "tuple")
 }
 
+// indexed includes named sequences without presenting their source entries
+// as a plain list to consumers that need every element written in order.
+func (w *knowledge) indexed(v *graph.Value) bool {
+	return v != nil && v.Kind == collectionKind && (v.Name == "list" || w.about[v].storage.indexed())
+}
+
 // items are the elements of a value in order, if it is known what they are.
 func (w *knowledge) items(v *graph.Value) []*graph.Value {
 	v = w.represented(v)
@@ -360,7 +323,7 @@ func (w *knowledge) items(v *graph.Value) []*graph.Value {
 	if least, most := w.size(v); least != most || most != len(v.Args) {
 		return nil
 	}
-	if v.Name == "list" && len(v.Args) > 1 && slices.ContainsFunc(v.Args, func(a *graph.Value) bool { return a.Kind == pairKind }) {
+	if w.indexed(v) && len(v.Args) > 1 && slices.ContainsFunc(v.Args, func(a *graph.Value) bool { return a.Kind == pairKind }) {
 		return nil // they need not stand in order
 	}
 	return v.Args
@@ -472,7 +435,7 @@ func (w spread) stale(v, by *graph.Value, kept keptBy, inside, became *graph.Val
 		out.Kind, out.Unknown, out.Deps = collectionKind, false, nil
 	}
 	next := about{instance: known.instance, failure: known.failure, from: known.from, storage: known.storage}
-	if kept == elements || known.storage == recordStorage && known.sized != nil { // an array keeps its length
+	if kept == elements || known.storage.recordLike() && known.sized != nil { // an array keeps its length
 		least, most := w.size(v)
 		next.sized = &extents{least, most}
 		out.Iterates(least, most)
