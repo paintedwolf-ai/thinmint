@@ -19,7 +19,6 @@ type mapping struct {
 	separators []string
 	groups     map[string][]string // expanded to kinds
 	kinds      map[string]*rule    // an unnamed token is written 'x'
-	claims     map[string]bool     // kinds whose entry takes siblings
 }
 
 type mappingFile struct {
@@ -39,7 +38,8 @@ type groups = map[string][]string
 // rule is an entry of a mapping or a selector inside one. An entry makes nodes
 // from a grammar node, and a selector finds or makes them for a part.
 type rule struct {
-	at docload.Node // where it is written
+	at   docload.Node // where it is written
+	plan *conversion
 
 	Use         string  `doc:"use"` // a shared selector stands here
 	Transparent trivia  `doc:"transparent"`
@@ -183,9 +183,50 @@ func (r *rule) named(groups map[string][]string) bool {
 		slices.ContainsFunc(slices.Concat(r.Any, r.All), func(x *rule) bool { return x.named(groups) })
 }
 
-// siblings reports whether r takes siblings of the node it is for.
-func (r *rule) siblings() bool {
-	return r.Leading != nil || r.Following != nil || slices.ContainsFunc(r.inner(), (*rule).siblings)
+// A conversion is shared by every use of the same linked selector.
+type conversion struct {
+	attributes []string
+	siblings   []*rule
+	ignored    map[string]bool
+}
+
+func (m *mapping) prepare(r *rule) *conversion {
+	if r.plan != nil {
+		return r.plan
+	}
+	p := &conversion{attributes: sortedKeys(r.Set)}
+	if r.Leading != nil || r.Following != nil {
+		p.siblings = append(p.siblings, r)
+	}
+	if len(r.Ignores) != 0 {
+		p.ignored = map[string]bool{}
+		for name := range r.Ignores {
+			p.ignored[name] = true
+			for _, k := range m.groups[name] {
+				p.ignored[k] = true
+			}
+		}
+	}
+	for _, child := range r.inner() {
+		inner := m.prepare(child)
+		p.siblings = append(p.siblings, inner.siblings...)
+		p.ignored = union(p.ignored, inner.ignored)
+	}
+	r.plan = p
+	return p
+}
+
+// Neither set may be changed, even when a case also uses its ordinary reading.
+func union(a, b map[string]bool) map[string]bool {
+	if len(a) == 0 {
+		return b
+	}
+	if len(b) == 0 {
+		return a
+	}
+	out := maps.Clone(a)
+	maps.Copy(out, b)
+	return out
 }
 
 // test is one condition of a when or where. All that it states must hold.
@@ -352,7 +393,7 @@ func loadMapping(name string, read reader) (*mapping, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &mapping{grammar: g, groups: map[string][]string{}, kinds: f.Kinds, claims: map[string]bool{}}
+	m := &mapping{grammar: g, groups: map[string][]string{}, kinds: f.Kinds}
 	own := sortedKeys(f.Shared)
 	if f.Like != "" {
 		base, _, err := openMapping(f.Like+".yaml", read)
@@ -367,12 +408,15 @@ func loadMapping(name string, read reader) (*mapping, error) {
 	if err := f.link(own); err != nil {
 		return nil, err
 	}
-	for name, r := range f.Kinds {
-		m.claims[name] = r.siblings()
-	}
 	m.reserved, m.separators = f.Reserved, f.Separators
 	c := &checker{mapping: m, doc: doc}
-	return m, c.check(f)
+	if err := c.check(f); err != nil {
+		return nil, err
+	}
+	for _, r := range m.kinds {
+		m.prepare(r)
+	}
+	return m, nil
 }
 
 // link puts the shared selectors where rules use them. Those named in own come
