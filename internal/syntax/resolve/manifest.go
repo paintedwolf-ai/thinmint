@@ -27,11 +27,12 @@ func (ps *paths) manifest(name string, data []byte) {
 	case "setup.cfg":
 		ps.installer(dir, data, false, "metadata", "options")
 	case "Cargo.toml":
-		if crate, library := crateName(data); crate != "" {
+		if crate, pkg := crateName(data); crate != "" {
 			ps.crates[crate] = append(ps.crates[crate], dir)
-			if library != "" {
-				ps.libraries[dir] = path.Join(dir, library)
+			if pkg.library != "" {
+				pkg.library = path.Join(dir, pkg.library)
 			}
+			ps.cargo[dir] = pkg
 		}
 	}
 }
@@ -67,28 +68,54 @@ func (ps *paths) installer(dir string, data []byte, toml bool, sections ...strin
 // Bound the complete document before decoding even unrelated tables.
 const cargoBytes = 16 << 10
 
+type cargoPackage struct {
+	library       string
+	modernLibrary bool
+	modernTests   bool
+}
+
+// Only the caller's root can establish import rules. For integration tests
+// require automatic targets, without a manual list that could set an edition.
+func (ps *paths) modernImports(root string) bool {
+	dir := path.Dir(root)
+	if path.Base(root) == "main.rs" && path.Base(dir) != "tests" {
+		dir = path.Dir(dir)
+	}
+	if path.Base(dir) == "tests" {
+		return ps.cargo[path.Dir(dir)].modernTests
+	}
+	for dir = path.Dir(root); ; dir = path.Dir(dir) {
+		if pkg, ok := ps.cargo[dir]; ok {
+			return root == pkg.library && pkg.modernLibrary
+		}
+		if dir == "." || dir == "/" {
+			return false
+		}
+	}
+}
+
 // crateName returns the import name and package-relative source of the library.
 // An empty path keeps a known package distinct from an external dependency.
-func crateName(data []byte) (string, string) {
+func crateName(data []byte) (string, cargoPackage) {
 	var doc map[string]any
 	if len(data) > cargoBytes || toml.Unmarshal(data, &doc) != nil {
-		return "", ""
+		return "", cargoPackage{}
 	}
 	pkg, _ := doc["package"].(map[string]any)
 	name, _ := pkg["name"].(string)
 	if name == "" {
-		return "", ""
+		return "", cargoPackage{}
 	}
 	name = strings.ReplaceAll(name, "-", "_")
 	lib, explicit := doc["lib"].(map[string]any)
 	if !explicit {
 		if doc["lib"] != nil || !automaticLibrary(pkg) {
-			return name, ""
+			return name, cargoPackage{}
 		}
 	} else if value, ok := lib["name"]; ok {
 		alias, _ := value.(string)
 		if alias == "" {
-			return name, ""
+			return name, cargoPackage{}
 		}
 		name = alias
 	}
@@ -97,20 +124,49 @@ func crateName(data []byte) (string, string) {
 		raw, _ := value.(string)
 		file = path.Clean(raw)
 		if file == "." || file == ".." || strings.HasPrefix(file, "../") || path.IsAbs(file) || strings.ContainsAny(file, "\\\x00") {
-			return name, ""
+			return name, cargoPackage{}
 		}
 	}
-	return name, file
-}
-
-func automaticLibrary(pkg map[string]any) bool {
-	if v, ok := pkg["autolib"]; ok {
-		return v == true
-	}
-	// Earlier editions can disable implicit discovery by declaring another target.
+	target := cargoPackage{library: file}
 	switch pkg["edition"] {
 	case "2018", "2021", "2024":
+		target.modernLibrary = lib["edition"] == nil && !targetEdition(doc)
+		target.modernTests = target.modernLibrary && doc["test"] == nil && (pkg["autotests"] == nil || pkg["autotests"] == true)
+	}
+	return name, target
+}
+
+// A file can be compiled as more than one target. Do not infer the
+// package edition for a shared path when any target can override it.
+func targetEdition(doc map[string]any) bool {
+	for _, kind := range []string{"bin", "example", "test", "bench"} {
+		items, ok := doc[kind].([]any)
+		if !ok && doc[kind] != nil {
+			return true
+		}
+		for _, item := range items {
+			target, ok := item.(map[string]any)
+			if !ok || target["edition"] != nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Cargo infers src/lib.rs independently of other targets in every edition.
+// Check the shape of the edition without reading a parent workspace.
+func automaticLibrary(pkg map[string]any) bool {
+	if v, ok := pkg["autolib"]; ok && v != true {
+		return false
+	}
+	switch edition := pkg["edition"].(type) {
+	case nil:
 		return true
+	case string:
+		return edition == "2015" || edition == "2018" || edition == "2021" || edition == "2024"
+	case map[string]any:
+		return len(edition) == 1 && edition["workspace"] == true
 	}
 	return false
 }

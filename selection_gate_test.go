@@ -496,6 +496,7 @@ func TestChangedGateDetectsHelperDrivenDiscoveryLoss(t *testing.T) {
 }
 
 func TestCLIGateSemanticsAndMixedChanges(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 
 	const (
@@ -965,6 +966,7 @@ func TestGatePolicyAndTrackedAdditions(t *testing.T) {
 // A helper can expose an unresolved subtest to several different tests.
 // A changed gate must account for newly exposed sites even in direct mode.
 func TestChangedGateTracksOpenRegistrations(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	const header = "package shop\nimport \"testing\"\n"
 	const shop = header + "func TestA(t *testing.T) { stepA(t) }\nfunc TestB(t *testing.T) { stepB(t) }\n"
@@ -1028,6 +1030,7 @@ func TestChangedGateTracksOpenRegistrations(t *testing.T) {
 // A damaged source that loses its last registration can still hold tests.
 // A readable sibling keeps directory selection independent of that decision.
 func TestChangedGateLosesTestClassification(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	const bridge = "export { test as enroll } from 'vitest';\n"
 	const quiet = "export function enroll(title, body) {}\n"
@@ -1076,6 +1079,7 @@ func TestChangedGateLosesTestClassification(t *testing.T) {
 // The runner can exclude a function while a different framework's
 // registration becomes uncertain in the same unchanged file.
 func TestExcludedFileWithIndependentRegistration(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	const test = "def test_ready(): pass\n"
 	const config = "[pytest]\npython_files = "

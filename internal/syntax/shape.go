@@ -25,15 +25,15 @@ type shape struct {
 	attrs map[Attr][]string // the values allowed, nil for any text
 }
 
-const modifiers = " async generator static abstract override private public const"
+const modifiers = " async generator static abstract private public const"
 
 // The node set. In a part, * is a list, ! is required and :k allows only the
 // kind k. An attribute without values is a flag, and =text takes any text.
 var shapes = parseShapes(map[Kind][2]string{
 	Module:     {"items*", "name=text"},
-	Import:     {"path names*:entry", "reexport space=type form=named|whole|loaded|wildcard"},
+	Import:     {"path names*:entry", "external reexport space=type form=named|whole|loaded|wildcard"},
 	Function:   {"annotations*:annotation receiver:parameter type_parameters*:parameter parameters*:parameter result body", "name=text space=macro own_self" + modifiers},
-	Class:      {"annotations*:annotation type_parameters*:parameter bases* underlying extends:type parameters*:parameter members*", "name=text form=class|interface|enum|alias|namespace|extension external" + modifiers},
+	Class:      {"annotations*:annotation type_parameters*:parameter bases* underlying extends:type parameters*:parameter members*", "name=text space=value|members|type|open scope=self form=class|interface|enum|alias|namespace|extension external" + modifiers},
 	Field:      {"annotations*:annotation type value getter setter", "name=text" + modifiers},
 	Parameter:  {"annotations*:annotation target type default", "member variadic=list|map by=value|reference|mutable_reference|name|position"},
 	Annotation: {"value!", "target=declaration|enclosing"},
@@ -68,7 +68,7 @@ var shapes = parseShapes(map[Kind][2]string{
 	Spawn:         {"body!", ""},
 
 	Pattern: {"parts* type value", "form=any|bind|value|list|record|type|alternatives op=eq|same name=text"},
-	Type:    {"name arguments*", "nullable form=named|list|array|map|tuple|record|function|pointer|channel|union|intersection"},
+	Type:    {"name arguments*", "nullable space=value form=named|list|array|map|tuple|record|function|pointer|channel|union|intersection"},
 
 	Opaque: {"inside*", "reason=text complete jumps"},
 	Loss:   {"inside*", "form=error|missing"},

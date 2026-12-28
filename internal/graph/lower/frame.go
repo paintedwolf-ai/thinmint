@@ -227,13 +227,47 @@ func (c call) enter(fn *closure) *graph.Value {
 				u.Unknown = true
 				return u
 			}
-			return c.bodyOf(fn.node)
+			out := c.bodyOf(fn.node)
+			if fn.node != c.at && slices.ContainsFunc(c.arguments, func(a argument) bool { return a.spread }) {
+				if s := c.summary(fn.node); len(s.changes) > 0 {
+					by := out
+					if by == nil {
+						by = c.made(c.at, "call")
+					}
+					given := passedArgs(c.arguments)
+					boundMethod := fn.self != nil && c.takesSelf(c.rules, fn.node)
+					for _, of := range s.changes {
+						if of.of != anArgument {
+							continue
+						}
+						indices, sure := argumentCandidates(fn.node, of.param, given, boundMethod)
+						if sure {
+							continue
+						}
+						for _, ai := range indices {
+							a := c.arguments[ai]
+							if a.value == nil {
+								continue
+							}
+							if a.spread || of.inside {
+								spread{&c.state}.mutation().loseInside(a.value, by)
+							} else {
+								spread{&c.state}.given(a.value, by)
+							}
+						}
+					}
+				}
+			}
+			return out
 		})
 	}
 	if fn.node == c.at {
 		run() // it is written where it runs, so nothing is called
 	} else {
-		c.in("helper", c.at, false, func() { c.entered(run) })
+		values, loops := len(c.test.Values), len(c.test.Loops)
+		r := c.in("helper", c.at, false, func() { c.entered(run) })
+		r.ValuesFrom, r.ValuesTo = values, len(c.test.Values)
+		r.LoopsFrom, r.LoopsTo = loops, len(c.test.Loops)
 	}
 	if !c.speculative && len(c.test.Checks) == start+1 {
 		fn.check = c.test.Checks[start]

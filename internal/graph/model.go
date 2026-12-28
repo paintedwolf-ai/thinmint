@@ -104,6 +104,10 @@ type Region struct {
 	Checks     []*Check
 	Operations []*Operation
 	Exits      []*Exit
+	// Helpers also produce values and loops, including loops with no visits.
+	// The ranges in the test include nested helpers and exclude the end.
+	ValuesFrom, ValuesTo int
+	LoopsFrom, LoopsTo   int
 }
 
 // Exit is a control transfer leaving a region.
@@ -336,15 +340,33 @@ const (
 	NotSameBinding
 )
 
+// TypeDomain describes the accepted values before negation. A check can
+// assert a type without establishing which concrete values satisfy it.
+type TypeDomain uint8
+
+const (
+	UnknownDomain TypeDomain = iota
+	TextDomain
+	BooleanDomain
+	NumberDomain
+	IntegerOrBoolDomain
+	FloatDomain
+	ListDomain
+	ObjectDomain
+	PendingDomain
+)
+
 type Check struct {
 	Comparison *Value // condition split into operands during lowering
 	CallSite   Span
 	SameType   bool // equality requires the same operand type
 	Fatal      bool
 	Binding    BindingMatch
+	Accepts    TypeDomain
 	Caught     *Value
 	Span
 	Kind, Expr, Variant string
+	ExpressionHash      [32]byte // parsed subject, independent of displayed text
 	ExpectedFailures    []string
 	Operands, Controls  []*Value
 	Message             *Value
@@ -365,6 +387,7 @@ const (
 // ValueSemantics records literal details and access semantics.
 type ValueSemantics struct {
 	decodedText     bool
+	BareForm        bool // kind and name fully describe the syntax of a leaf
 	NumberMayBeBool bool // the numeric type also admits boolean results
 	NumberKind      NumberKind
 	IndexAccess     bool
@@ -452,19 +475,19 @@ func (v *Value) MayStillBe(o *Value) bool {
 		return false
 	}
 	left := map[*Value]bool{}
-	v.walkOrigins(func(x *Value) bool {
+	v.AnyOrigin(func(x *Value) bool {
 		left[x] = true
 		return false
 	})
-	return o.walkOrigins(func(x *Value) bool {
+	return o.AnyOrigin(func(x *Value) bool {
 		return left[x]
 	})
 }
 
-// walkOrigins visits v and every value it may still hold through uncertain
+// AnyOrigin visits v and every value it may still hold through uncertain
 // writes (Was) or control-flow joins (JoinKind), visiting each node at most
 // once and stopping early when visit returns true.
-func (v *Value) walkOrigins(visit func(*Value) bool) bool {
+func (v *Value) AnyOrigin(visit func(*Value) bool) bool {
 	seen := map[*Value]bool{}
 	for todo := []*Value{v}; len(todo) > 0; {
 		x := todo[len(todo)-1]
@@ -787,8 +810,9 @@ func (t *Test) Record(u *Unknown) {
 	}
 }
 
-// TruncateUnknowns removes speculative unknowns and their source locations.
-func (t *Test) TruncateUnknowns(n int) {
+// TruncateUnknowns restores the evidence from before a speculative walk.
+func (t *Test) TruncateUnknowns(n int, lost bool) {
+	t.lost = lost
 	if n >= len(t.Unknowns) {
 		return
 	}

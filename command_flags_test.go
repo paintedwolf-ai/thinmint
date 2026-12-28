@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -14,11 +16,14 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/cli"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/cliinterface"
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 func TestCommandOptions(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	const target = "test_choice.py::test_choice"
 	dir := initGitFixture(t, map[string]string{"test_choice.py": "def test_choice():\n    assert True\n"})
@@ -86,6 +91,7 @@ func TestCommandOptions(t *testing.T) {
 }
 
 func TestUsageErrorSafety(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	dir := t.TempDir()
 	code, _, stderr := runBinary(t, bin, dir, "unknown")
@@ -101,6 +107,7 @@ func TestUsageErrorSafety(t *testing.T) {
 }
 
 func TestCommandFindingSelection(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	dir := initGitFixture(t, map[string]string{
 		"test_choice.py": "def test_choice():\n    assert True\n",
@@ -267,6 +274,7 @@ func TestRunReportWriteErrorsMapToNonGateExit(t *testing.T) {
 		"test_sample.py": "def test_one():\n    assert True\n\ndef test_two():\n    assert 1 == 2\n",
 	})
 	t.Chdir(dir)
+	testgit.IsolateProcess(t)
 	sentinel := errors.New("controlled stdout failure")
 
 	cases := []struct {
@@ -298,6 +306,64 @@ func TestRunReportWriteErrorsMapToNonGateExit(t *testing.T) {
 			}
 		})
 	}
+
+	// Gated text scan with display filter hiding the blocker: primary report
+	// succeeds first, then writeHidden writes hidden blockers to stdout.
+	rulesPath := filepath.Join(t.TempDir(), "gated_hidden.yaml")
+	rulesYAML := `schema: thinmint.rules/v1
+rules:
+  - id: G_MED
+    title: Medium gated constant assertion
+    severity: medium
+    claim: cannot_fail
+    gate: true
+    scope: test
+    select:
+      from: test.checks
+      as: item
+      where:
+        call: [check.positive_constant, item]
+    witness: source_span
+    risk: Constant assertion never fails.
+    advice: Replace constant assertion with a behavioral check.
+  - id: G_HIGH
+    title: High visible constant assertion
+    severity: high
+    claim: cannot_fail
+    gate: false
+    scope: test
+    select:
+      from: test.checks
+      as: item
+      where:
+        call: [check.positive_constant, item]
+    witness: source_span
+    risk: Constant assertion never fails.
+    advice: Replace constant assertion with a behavioral check.
+`
+	if err := os.WriteFile(rulesPath, []byte(rulesYAML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	visibleArgs := []string{"scan", "--rules-file", rulesPath, "--severity", "high", "--format", "text", "test_sample.py"}
+	gatedArgs := []string{"scan", "--rules-file", rulesPath, "--gate", "--severity", "high", "--format", "text", "test_sample.py"}
+
+	var primaryBuf, fullGatedBuf bytes.Buffer
+	if err := runTo(visibleArgs, &primaryBuf); err != nil {
+		t.Fatalf("visible non-gated scan failed: %v", err)
+	}
+	if err := runTo(gatedArgs, &fullGatedBuf); exitCode(err) != 1 {
+		t.Fatalf("healthy gated scan err = %v (exit %d), want gateError (exit 1)", err, exitCode(err))
+	}
+	if fullGatedBuf.Len() <= primaryBuf.Len() {
+		t.Fatalf("expected hidden blockers to extend gated text output: primary=%d gated=%d", primaryBuf.Len(), fullGatedBuf.Len())
+	}
+	if err := runTo(gatedArgs, &failingWriter{limit: 0, err: sentinel}); !errors.Is(err, sentinel) || exitCode(err) != 2 {
+		t.Fatalf("gated primary write failure = %v (exit %d), want sentinel (exit 2)", err, exitCode(err))
+	}
+	afterPrimary := &failingWriter{limit: primaryBuf.Len() + 4, err: sentinel}
+	if err := runTo(gatedArgs, afterPrimary); !errors.Is(err, sentinel) || exitCode(err) != 2 {
+		t.Fatalf("gated hidden-blockers write failure = %v (exit %d), want sentinel (exit 2)", err, exitCode(err))
+	}
 	if got := exitCode(gateError{count: 1}); got != 1 {
 		t.Fatalf("exitCode(gateError) = %d, want 1", got)
 	}
@@ -325,13 +391,186 @@ func TestRulesSubcommandFlagParity(t *testing.T) {
 		t.Error(msg)
 	}
 	dir := t.TempDir()
-	for _, args := range [][]string{
-		{"rules", "reference", "--format", "json"},
-		{"rules", "--format", "json", "reference"},
+	for _, tc := range []struct {
+		args     []string
+		wantCode int
+	}{
+		{[]string{"rules", "reference", "--format", "json"}, 2},
+		{[]string{"rules", "--format", "json", "reference"}, 2},
+		{[]string{"rules", "reference", "--rule", "NO_SUCH_RULE"}, 2},
+		{[]string{"rules", "--rule", "NO_SUCH_RULE", "reference"}, 2},
+		{[]string{"rules", "test", "--rule", "NO_SUCH_RULE"}, 2},
+		{[]string{"rules", "--rule", "NO_SUCH_RULE", "test"}, 2},
 	} {
-		if code, out, stderr := runBinary(t, bin, dir, args...); code != 2 || out != "" || stderr == "" {
-			t.Errorf("%v: exit %d, stdout=%q stderr=%q", args, code, out, stderr)
+		if code, out, stderr := runBinary(t, bin, dir, tc.args...); code != tc.wantCode || out != "" || stderr == "" {
+			t.Errorf("%v: exit %d (want %d), stdout=%q stderr=%q", tc.args, code, tc.wantCode, out, stderr)
 		}
+	}
+	// Verify --rule selects actual rule-specific facts with exact, non-duplicate registered surface IDs and group identity.
+	knownSurfaces := map[string]bool{}
+	for _, s := range language.Surfaces() {
+		knownSurfaces[s.Name] = true
+	}
+	type shownFactKey struct {
+		Group string
+		Fact  string
+	}
+	parseShownFacts := func(doc string) (map[shownFactKey][]string, error) {
+		got := map[shownFactKey][]string{}
+		var currentH2, currentGroup string
+		for _, line := range strings.Split(doc, "\n") {
+			if heading, ok := strings.CutPrefix(line, "## "); ok {
+				currentH2 = strings.TrimSpace(heading)
+				currentGroup = currentH2
+				continue
+			}
+			if sub, ok := strings.CutPrefix(line, "### "); ok {
+				currentGroup = currentH2 + "/" + strings.TrimSpace(sub)
+				continue
+			}
+			rest, ok := strings.CutPrefix(line, "- `")
+			if !ok || !strings.HasSuffix(line, "]") {
+				continue
+			}
+			paren := strings.IndexByte(rest, '(')
+			if paren <= 0 {
+				return nil, fmt.Errorf("malformed fact line %q", line)
+			}
+			open := strings.LastIndexByte(line, '[')
+			if open < 0 {
+				return nil, fmt.Errorf("missing surface bracket in %q", line)
+			}
+			_, rawList, ok := strings.Cut(line[open+1:len(line)-1], ":")
+			if !ok {
+				return nil, fmt.Errorf("missing surface delimiter in %q", line)
+			}
+			var surfaces []string
+			seenSurface := map[string]bool{}
+			for _, tok := range strings.Split(rawList, ",") {
+				id := strings.TrimSpace(tok)
+				if id == "" {
+					return nil, fmt.Errorf("empty surface token in %q", line)
+				}
+				if !knownSurfaces[id] {
+					return nil, fmt.Errorf("unknown surface %q in %q", id, line)
+				}
+				if seenSurface[id] {
+					return nil, fmt.Errorf("duplicate surface %q in %q", id, line)
+				}
+				seenSurface[id] = true
+				surfaces = append(surfaces, id)
+			}
+			if len(surfaces) == 0 {
+				return nil, fmt.Errorf("no surfaces in %q", line)
+			}
+			key := shownFactKey{Group: currentGroup, Fact: rest[:paren]}
+			if _, dup := got[key]; dup {
+				return nil, fmt.Errorf("duplicate fact entry %+v", key)
+			}
+			got[key] = surfaces
+		}
+		return got, nil
+	}
+	for _, bad := range []struct {
+		name string
+		doc  string
+	}{
+		{"invalid_surface", "## G\n- `f(x)` [s: py, bogus_surface]\n"},
+		{"dropped_surface", "## G\n- `f(x)` [s: py, , js]\n"},
+		{"empty_surface_list", "## G\n- `f(x)` [s: ]\n"},
+		{"duplicate_surface", "## G\n- `f(x)` [s: py, py]\n"},
+		{"duplicate_fact_in_group", "## G\n- `f(x)` [s: py]\n- `f(x)` [s: js]\n"},
+	} {
+		if _, err := parseShownFacts(bad.doc); err == nil {
+			t.Errorf("parseShownFacts(%s) unexpectedly succeeded", bad.name)
+		}
+	}
+	groupOf := func(doc, fact string) string {
+		var currentH2, currentGroup string
+		for _, line := range strings.Split(doc, "\n") {
+			if heading, ok := strings.CutPrefix(line, "## "); ok {
+				currentH2 = strings.TrimSpace(heading)
+				currentGroup = currentH2
+				continue
+			}
+			if sub, ok := strings.CutPrefix(line, "### "); ok {
+				currentGroup = currentH2 + "/" + strings.TrimSpace(sub)
+				continue
+			}
+			rest, ok := strings.CutPrefix(line, "- `")
+			if !ok {
+				continue
+			}
+			end := strings.IndexByte(rest, '`')
+			if end <= 0 {
+				continue
+			}
+			token := rest[:end]
+			if paren := strings.IndexByte(token, '('); paren > 0 {
+				token = token[:paren]
+			}
+			if token == fact {
+				return currentGroup
+			}
+		}
+		return ""
+	}
+	shownFacts := func(args ...string) (string, map[shownFactKey][]string) {
+		t.Helper()
+		code, out, stderr := runBinary(t, bin, dir, args...)
+		if code != 0 || stderr != "" || out == "" {
+			t.Fatalf("%v: exit %d, stderr=%q", args, code, stderr)
+		}
+		got, err := parseShownFacts(out)
+		if err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		return out, got
+	}
+	refA1, setA := shownFacts("rules", "reference", "--rule", "T405")
+	refA2, _ := shownFacts("rules", "--rule", "T405", "reference")
+	if refA1 != refA2 {
+		t.Error("prefix and suffix --rule T405 outputs differ for rules reference")
+	}
+	emptyGroup, trueGroup, acceptsGroup := groupOf(refA1, "empty_value"), groupOf(refA1, "true_literal"), groupOf(refA1, "accepts")
+	if emptyGroup == "" || emptyGroup != trueGroup || acceptsGroup != emptyGroup {
+		t.Fatalf("unexpected default reference groups: empty_value=%q true_literal=%q accepts=%q", emptyGroup, trueGroup, acceptsGroup)
+	}
+	for k := range setA {
+		if k.Group != emptyGroup {
+			t.Errorf("rules reference --rule T405 emitted shown fact %q outside native group %q (got %q)", k.Fact, emptyGroup, k.Group)
+		}
+	}
+	if len(setA[shownFactKey{emptyGroup, "empty_value"}]) == 0 ||
+		len(setA[shownFactKey{trueGroup, "true_literal"}]) == 0 ||
+		len(setA[shownFactKey{acceptsGroup, "accepts"}]) != 0 {
+		t.Errorf("rules reference --rule T405 shown surfaces mismatch: empty_value=%v true_literal=%v accepts=%v",
+			setA[shownFactKey{emptyGroup, "empty_value"}],
+			setA[shownFactKey{trueGroup, "true_literal"}],
+			setA[shownFactKey{acceptsGroup, "accepts"}])
+	}
+	refB1, setB := shownFacts("rules", "reference", "--rule", "T306")
+	refB2, _ := shownFacts("rules", "--rule", "T306", "reference")
+	if refB1 != refB2 {
+		t.Error("prefix and suffix --rule T306 outputs differ for rules reference")
+	}
+	if len(setB[shownFactKey{acceptsGroup, "accepts"}]) == 0 ||
+		len(setB[shownFactKey{emptyGroup, "empty_value"}]) != 0 ||
+		len(setB[shownFactKey{trueGroup, "true_literal"}]) != 0 {
+		t.Errorf("rules reference --rule T306 shown surfaces mismatch: accepts=%v empty_value=%v true_literal=%v",
+			setB[shownFactKey{acceptsGroup, "accepts"}],
+			setB[shownFactKey{emptyGroup, "empty_value"}],
+			setB[shownFactKey{trueGroup, "true_literal"}])
+	}
+	qRefA, qSetA := shownFacts("rules", "reference", "--by", "question", "--rule", "T405")
+	qEmpty, qTrue, qAccepts := groupOf(qRefA, "empty_value"), groupOf(qRefA, "true_literal"), groupOf(qRefA, "accepts")
+	if qEmpty == "" || qEmpty != qTrue || qAccepts == "" || qAccepts == qEmpty {
+		t.Fatalf("unexpected --by question groups: empty_value=%q true_literal=%q accepts=%q", qEmpty, qTrue, qAccepts)
+	}
+	if len(qSetA[shownFactKey{qEmpty, "empty_value"}]) == 0 ||
+		len(qSetA[shownFactKey{qTrue, "true_literal"}]) == 0 ||
+		len(qSetA[shownFactKey{qAccepts, "accepts"}]) != 0 {
+		t.Errorf("rules reference --by question --rule T405 shown surfaces mismatch")
 	}
 }
 
@@ -431,6 +670,13 @@ func TestRulesReferenceOrdering(t *testing.T) {
 	if err := compareReferenceGroups(gotEntity, wantEntity, false); err != nil {
 		t.Fatalf("entity reference projection mismatch: %v", err)
 	}
+	seenKeys := map[string]bool{}
+	for i, g := range gotEntity {
+		if g.Key == "" || seenKeys[g.Key] {
+			t.Fatalf("entity group %d has empty or duplicate heading %q", i, g.Key)
+		}
+		seenKeys[g.Key] = true
+	}
 
 	byQ := map[string][]string{}
 	for name := range reg.Facts {
@@ -480,6 +726,12 @@ func TestRulesReferenceOrdering(t *testing.T) {
 	duplicate[0].Entries = append(duplicate[0].Entries, duplicate[0].Entries[0])
 	if err := compareReferenceGroups(duplicate, wantQuestion, true); err == nil {
 		t.Error("projection failed to reject duplicate fact")
+	}
+
+	swappedKeys := cloneGroups(gotQuestion)
+	swappedKeys[0].Key, swappedKeys[1].Key = swappedKeys[1].Key, swappedKeys[0].Key
+	if err := compareReferenceGroups(swappedKeys, wantQuestion, true); err == nil {
+		t.Error("projection failed to reject swapped group headings")
 	}
 
 	shuffled := cloneGroups(gotQuestion)

@@ -165,6 +165,14 @@ func (s *sharing) borrow(t *graph.Test) bool {
 		return false
 	}
 	slices.SortStableFunc(calls, func(a, b *graph.Operation) int { return a.Span.Start - b.Span.Start })
+	if len(values) > 0 {
+		for _, r := range t.Regions {
+			if r.Kind == "helper" {
+				r.ValuesFrom += len(values)
+				r.ValuesTo += len(values)
+			}
+		}
+	}
 	t.Values = slices.Concat(values, t.Values)
 	t.Operations = slices.Concat(calls, t.Operations)
 	for _, p := range t.Paths {

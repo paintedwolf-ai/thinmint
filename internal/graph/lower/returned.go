@@ -158,12 +158,15 @@ func (c call) aside(fn *closure, last syntax.Node) *graph.Value {
 	c.frames++
 	now, out, region, where, watched, replaced := c.now, c.out, c.region, c.place, c.watched, c.replaced
 	operations, unknowns := len(c.test.Operations), len(c.test.Unknowns)
+	lost, seen := c.test.ParseLoss(), c.seenDamage
+	c.seenDamage = nil
+	defer func() { c.seenDamage = seen }()
 	c.now = flow{slices.Clone(now.paths), now.env.push()}
 	c.out, c.region, c.place, c.watched = nil, &graph.Region{}, place{frame: f}, 0
 	if !c.pass(fn) {
 		c.now, c.out, c.region, c.place, c.watched, c.replaced = now, out, region, where, watched, replaced
 		c.test.Operations = c.test.Operations[:operations]
-		c.test.TruncateUnknowns(unknowns)
+		c.test.TruncateUnknowns(unknowns, lost)
 		return nil
 	}
 	if body := fn.node.One(syntax.PartBody); body.Kind() == syntax.Block {
@@ -182,7 +185,7 @@ func (c call) aside(fn *closure, last syntax.Node) *graph.Value {
 	c.test.Operations = c.test.Operations[:operations]
 	// Only the walk's own stop survives the speculative evaluation.
 	extra := c.test.Unknowns[unknowns:]
-	c.test.TruncateUnknowns(unknowns)
+	c.test.TruncateUnknowns(unknowns, lost)
 	for _, u := range extra {
 		if u.Extent == graph.DeclarationExtent && graph.StopsReading(u.Reason) {
 			c.test.Record(u)

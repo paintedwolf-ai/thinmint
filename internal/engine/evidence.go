@@ -228,21 +228,14 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 			f.Witness.Cause, f.Witness.CallName = v.kind, callName
 			break
 		}
-		rejKind, groundSpan := rejectingKindForConstraintObservation(a.fileTests, v, alt)
 		assumptions := "Local to this operation and its modeled uses in this test. This alternative satisfies every modeled check on this result."
 		if v.part.v != nil {
 			assumptions = "Local to this operation and its modeled uses in this test. The alternative stands for " + v.part.v.Raw + " and satisfies every modeled check on it."
 		}
-		groundSite := ""
-		if groundSpan.Path != "" {
-			related(groundSpan)
-			groundSite = fmt.Sprintf("%s:%d", groundSpan.Path, groundSpan.Line)
-			assumptions += " Grounded by sibling expectation at " + groundSite + "."
-		}
 		if alt.Kind == "collection" {
 			assumptions += " Element kinds follow the literal result, not a declared element type."
 		}
-		f.Witness = &Witness{Type: "observation_trace", traceText: alt.Kind == "text", Validated: true, ValidatedValue: alt.Raw, Cause: v.kind, RejectingKind: rejKind, GroundSite: groundSite, CallName: callName, Assumptions: assumptions}
+		f.Witness = &Witness{Type: "observation_trace", traceText: alt.Kind == "text", Validated: true, ValidatedValue: alt.Raw, Cause: v.kind, CallName: callName, Assumptions: assumptions}
 		shown, _ := f.Witness.Example()
 		f.Witness.Value = trace + "; alternative " + shown
 	case *casePair:
@@ -435,22 +428,41 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 	if subjectKey == "" {
 		subjectKey = bindingKey(data, f, g.Declaration.Path)
 		inputs = subjectInputs(data)
-	}
-	f.ID = digest(m.Rule.ID, g.ID, subjectKey)
-	f.key = f.ID
-	// An unknown base candidate can lack the resolved inputs. Use
-	// them to distinguish findings only after saving the coarse key.
-	if len(inputs) > 0 {
-		if key, _ := operandKey(inputs, nil); key != "" {
-			f.ID = digest(f.ID, key)
-		} else {
-			f.unkeyed = true
+		switch v := data.(type) {
+		case *graph.Check:
+			f.unkeyed = v.ExpressionHash == [32]byte{}
+		case *constraintObservation:
+			f.unkeyed = v.check != nil && v.check.ExpressionHash == [32]byte{}
 		}
 	}
-
+	key := findingKey{subject: subjectKey}
+	if len(inputs) > 0 {
+		key.inputs, _ = operandKey(inputs, nil)
+		f.unkeyed = key.inputs == ""
+	}
+	if g.Change != "" && m.Rule.Scope != "change" {
+		f.subject = data
+	}
 	f.Assumed = a.assumed(data, m.Proof)
+	if g.pending != nil {
+		g.pending.keys = append(g.pending.keys, key)
+	} else {
+		key.apply(g.ID, &f)
+	}
 	g.Findings = append(g.Findings, f)
 	return ""
+}
+
+// Keep the coarse identity even when resolved inputs distinguish findings.
+// An uncertain base candidate can lack those inputs.
+type findingKey struct{ subject, inputs string }
+
+func (k findingKey) apply(owner string, f *Finding) {
+	f.key = digest(f.Rule.ID, owner, k.subject)
+	f.ID = f.key
+	if k.inputs != "" {
+		f.ID = digest(f.key, k.inputs)
+	}
 }
 
 func canonicalBinding(s string) string {
@@ -466,7 +478,7 @@ func bindingKey(data any, f Finding, path string) string {
 		if v.Kind == "throws" && (variant == "root_failure" || variant == "unknown_failure") {
 			variant = ""
 		}
-		return digest("check", v.Kind, variant, canonicalBinding(v.Expr))
+		return digest("check", v.Kind, variant, string(v.ExpressionHash[:]))
 	case *graph.Path:
 		parts := []string{"path", fmt.Sprint(v.TookThen), fmt.Sprint(v.HasExit("return")), fmt.Sprint(v.HasCaughtFailure()), fmt.Sprint(len(v.Checks))}
 		if v.Guard != nil {
@@ -514,7 +526,7 @@ func bindingKey(data any, f Finding, path string) string {
 			parts = append(parts, canonicalBinding(v.operation.Name))
 		}
 		if v.check != nil {
-			parts = append(parts, canonicalBinding(v.check.Expr))
+			parts = append(parts, string(v.check.ExpressionHash[:]))
 		}
 		return digest(parts...)
 	case *casePair:
