@@ -1,10 +1,12 @@
 package lower
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
@@ -158,6 +160,46 @@ func TestMessageOfACheck(t *testing.T) {
 		}
 		if silent.Message != nil {
 			t.Errorf("%s: an argument is no message", surface)
+		}
+	}
+}
+
+// assertionMessagePaths uses calls with a real message operand, unlike the
+// bare operand pair in the general check-row probe.
+func assertionMessagePaths(t *testing.T) {
+	for _, pass := range []bool{true, false} {
+		b, py := "false", "False"
+		if pass {
+			b, py = "true", "True"
+		}
+		check := func(test *graph.Test, lazy bool) {
+			t.Helper()
+			if len(test.Paths) != 1 || len(test.Checks) == 0 || test.Checks[0].Message == nil {
+				t.Fatalf("%s: %d paths, checks %v", test.Lang, len(test.Paths), test.Checks)
+			}
+			p := test.Paths[0]
+			var names []string
+			for _, op := range p.Operations {
+				names = append(names, op.Name)
+			}
+			want := []string{"msg"}
+			if lazy && pass {
+				want = nil
+			}
+			if pass {
+				want = append(want, "after")
+			}
+			if !slices.Equal(names, want) || p.IsSuccessful() != pass || len(p.Checks) == 0 || p.Checks[0] != test.Checks[0] {
+				t.Errorf("%s pass=%t: operations %v, success=%t, checks %v", test.Lang, pass, names, p.IsSuccessful(), p.Checks)
+			}
+		}
+		check(testOf(t, "py", "assert "+py+", msg()\nassert after()", "def msg(): return 'why'\ndef after(): return True"), true)
+		check(rustLibraryTest(t, "fn msg()->i32{1} fn after()->bool{true}\n#[test] fn note(){assert!("+b+",\"{}\",msg());assert!(after());}", "", ""), true)
+		check(testOf(t, "go", "require.True(t,"+b+",msg())\nrequire.True(t,after())", "import \"github.com/stretchr/testify/require\"\nfunc msg() string{return \"why\"}\nfunc after() bool{return true}"), false)
+		for _, ext := range []string{"js", "ts", "tsx"} {
+			path := "note.test." + ext
+			src := "import {test} from 'vitest';import assert from 'node:assert';\nfunction msg(){return 'why'} function after(){return true}\ntest('note',()=>{assert.ok(" + b + ",msg());assert.ok(after());});"
+			check(lowerFiles(t, map[string]string{path: src}, path), false)
 		}
 	}
 }

@@ -36,6 +36,12 @@ func (r *reading) received(s checks.Step, of *graph.Value) (checks.Step, *graph.
 func (r *reading) message(s checks.Step) *graph.Value {
 	for _, o := range s.Operands {
 		if o.Role == frameworks.AsMessage && o.Node.Valid() {
+			if s.Row.MessageOnFailure && dynamicMessage(o) {
+				// The written expression is evidence even on paths where it never runs.
+				v := r.made(o.Node, "id")
+				v.Unknown = true
+				return v
+			}
 			return r.valueOf(o.Node)
 		}
 	}
@@ -55,7 +61,7 @@ func (r *reading) describes(at syntax.Node, o checks.Operand) *graph.Value {
 	}
 	var parts []*graph.Value
 	for _, s := range o.Matcher.Steps {
-		parts = append(parts, r.operands(at, s.Operands)...)
+		parts = append(parts, r.operands(at, s)...)
 	}
 	v := r.derived(at, "matcher", parts...)
 	v.Wildcard = len(o.Matcher.Gaps) == 0 && len(o.Matcher.Steps) == 1 && o.Matcher.Steps[0].Row.Effect == "wildcard"

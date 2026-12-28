@@ -4,4 +4,4 @@ surfaces: [py]
 bind: [{ambient: true}]
 throws: builtins.AssertionError
 names:
-  assert: {effect: check, kind: truthy, subject: {argument: 0}, operands: [{message: 1}], failure: throw}
+  assert: {effect: check, message_on_failure: true, kind: truthy, subject: {argument: 0}, operands: [{message: 1}], failure: throw}

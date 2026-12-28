@@ -18,7 +18,7 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 			r.unknown(unknown{at: s.At, reason: sharedAssertion, extent: graph.ConstructExtent, reach: append(slices.Clone(operands), subject), mayCheck: true})
 			fallthrough
 		case yes:
-			r.runtimeAssert(s, subject, operands)
+			r.throwingCheck(s, nil, r.conditionFor(s, subject, operands))
 			return nil
 		}
 	}
@@ -103,12 +103,10 @@ func (r *reading) partition(condition *graph.Value) (passed, failed, open flow) 
 	return passed, failed, open
 }
 
-// runtimeAssert preserves the throw and control effects of a throwing
-// assertion without crediting it as a test-authored check.
-// Proved-true paths continue without throwing; proved-false paths leave by
-// throw; only unknown paths may throw.
-func (r *reading) runtimeAssert(s checks.Step, subject *graph.Value, operands []*graph.Value) {
-	passed, failed, open := r.partition(r.conditionFor(s, subject, operands))
+// throwingCheck handles a library guard or a check whose message can
+// itself throw. A library guard does not credit a check to the test.
+func (r *reading) throwingCheck(s checks.Step, c *graph.Check, condition *graph.Value) {
+	passed, failed, open := r.partition(condition)
 	what := raised(s.Row.Throws)
 	base := r.now.env
 	var live []flow
@@ -119,20 +117,48 @@ func (r *reading) runtimeAssert(s checks.Step, subject *graph.Value, operands []
 	if failed.live() {
 		r.now = failed
 		r.sometimesIf(passed.live() || open.live(), func() {
-			r.leave(leaving{by: byThrow, failure: what}, s.At)
+			r.runMessage(s)
+			if r.now.live() {
+				r.leaveBy(leaving{by: byThrow, failure: what}, s.At, c)
+			}
 		})
 		live = append(live, r.now)
 	}
 	if open.live() {
 		r.now = open
-		r.mayLeave(leaving{by: byThrow, failure: what}, s.At, nil)
-		live = append(live, r.now)
+		if r.watched != 0 {
+			// Keep message effects on the path to the handler.
+			r.fork()
+			r.now.paths = slices.Clone(open.paths)
+			r.sometimes(func() {
+				r.runMessage(s)
+				r.mayLeave(leaving{by: byThrow, failure: what}, s.At, c)
+			})
+			open.env = open.env.push()
+		}
+		live = append(live, open)
 	}
 	if len(live) == 0 {
 		r.now = flow{env: base.push()}
 		return
 	}
 	r.now = r.join(base, live...)
+}
+
+func dynamicMessage(o checks.Operand) bool {
+	return o.Role == frameworks.AsMessage && o.Node.Valid() && o.Node.Kind() != syntax.Literal
+}
+
+// A failure branch has its own environment. A value cached on another
+// branch, including another conjunct's failure, cannot be replayed here.
+func (r *reading) runMessage(s checks.Step) {
+	if s.Row.MessageOnFailure {
+		for _, o := range s.Operands {
+			if dynamicMessage(o) && r.now.live() {
+				r.eval(o.Node)
+			}
+		}
+	}
 }
 
 // partsOf gives the conditions that a check of a truth asks for.
@@ -235,6 +261,10 @@ func (r *reading) asExpression(s checks.Step, subject *graph.Value, operands []*
 // cannot, or where something looks at its failure, the code leaves.
 func (r *reading) decide(s checks.Step, c *graph.Check, condition *graph.Value) {
 	r.record(c)
+	if s.Row.MessageOnFailure && slices.ContainsFunc(s.Operands, dynamicMessage) {
+		r.throwingCheck(s, c, condition)
+		return
+	}
 	if condition != nil {
 		passed, fails, open := r.partition(condition)
 		holds := flow{env: r.now.env, paths: slices.Concat(passed.paths, open.paths)}
