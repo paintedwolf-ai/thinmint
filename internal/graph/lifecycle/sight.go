@@ -13,12 +13,12 @@ import (
 // sight is what the files that a surface can name say together. It is the same
 // for each of them, so a scan reads it once.
 type sight struct {
-	scan     *Scan
-	surface  string
-	trees    []*syntax.Tree
-	beside   map[string][]*syntax.Tree // by directory
-	mayYield bool
-	launches func() map[syntax.Node][]resolve.Assumption
+	scan              *Scan
+	surface           string
+	trees             []*syntax.Tree
+	beside            map[string][]*syntax.Tree // by directory
+	mayCall, mayYield bool
+	launches          func() map[syntax.Node][]resolve.Assumption
 
 	mu    sync.Mutex
 	marks map[*frameworks.MarkReaders]func() markReads
@@ -48,26 +48,26 @@ func (s *Scan) sight(t *syntax.Tree) *sight {
 			beside[dir] = append(beside[dir], one)
 		}
 		out = &sight{
-			scan:     s,
-			surface:  name,
-			trees:    trees,
-			beside:   beside,
-			mayYield: mayYieldChain(s.set, name, trees),
+			scan:    s,
+			surface: name,
+			trees:   trees,
+			beside:  beside,
 			launches: sync.OnceValue(func() map[syntax.Node][]resolve.Assumption {
 				return s.newReader().launchesIn(trees)
 			}),
 			marks: map[*frameworks.MarkReaders]func() markReads{},
 		}
+		out.mayCall, out.mayYield = callSupport(s.set, name, trees)
 		s.sights[name] = out
 	}
 	return out
 }
 
-// A factory may be imported from another surface. Only rule it out
-// if all visible files share a surface and no lifecycle row yields a chain.
-func mayYieldChain(set *frameworks.Set, surface string, trees []*syntax.Tree) bool {
+// A factory may be imported from another surface. Keep both paths
+// open unless all visible files use the same lifecycle tables.
+func callSupport(set *frameworks.Set, surface string, trees []*syntax.Tree) (calls, chains bool) {
 	if slices.ContainsFunc(trees, func(t *syntax.Tree) bool { return t.Surface().Name != surface }) {
-		return true
+		return true, true
 	}
 	yields := func(o frameworks.Option[frameworks.LifecycleRow]) bool { return o.Row().Yields != "" }
 	for _, table := range set.Tables() {
@@ -76,13 +76,14 @@ func mayYieldChain(set *frameworks.Set, surface string, trees []*syntax.Tree) bo
 		}
 		for _, rows := range table.Lifecycle {
 			for _, r := range rows {
+				calls = calls || r.AppliesBy("call")
 				if r.Yields != "" || slices.ContainsFunc(r.Options, yields) {
-					return true
+					return true, true
 				}
 			}
 		}
 	}
-	return false
+	return calls, false
 }
 
 // marksReadBy lists the marks that the code looks at.

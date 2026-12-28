@@ -547,8 +547,8 @@ A local container by itself establishes no escape. The callable itself
 adds no captured subject to `Reach`. The result of the operation has its own
 uncertainty at the call site.
 
-`graph.Unknown` carries `Reach`, `MayCheck`, `MayExit`, `Jumps` and `MayReplace`.
-They decide which answers become unknown:
+`graph.Unknown` carries `Reach`, `MayCheck`, `MayExit`, and `Jumps`.
+These facts describe uncertainty about values and control flow.
 
 | Answer | Unknown when |
 |---|---|
@@ -558,7 +558,11 @@ They decide which answers become unknown:
 | The value of the node, and of a binding in `writes` after it | always. It depends on everything the node read. Before the node, the binding keeps its value. |
 | A handler or the extent of an expected failure is entered or left, a replacement started or ended, or cleanup ran | the node `may_exit` and leaving there would change the answer |
 | Later code runs | the node `jumps` |
-| A call runs the function it names | a row before it says `replaces`, `during` or `ends` in a way that is not followed, or a link of its chain has no row |
+
+Lowering also tracks whether an earlier operation could have replaced a
+function. A chain link without a known meaning or an unresolved `replaces`,
+`during` or `ends` instruction can leave the target of a later call unknown.
+A row marked `process_state` changes process state without replacing a binding.
 
 **A path states what runs if the calls and operations before it complete.** Almost
 any call could raise, so this condition holds for every path. The report states

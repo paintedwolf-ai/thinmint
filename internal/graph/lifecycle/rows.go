@@ -258,7 +258,7 @@ func (e *reader) restRows(r role, params []syntax.Node) ([]Row, bool) {
 	if r.row.Rows.Reach == "value" {
 		return e.eachRow(args, r, params)
 	}
-	row, ok := cells(r.at, args, params)
+	row, ok := cells(r.at, args, params, false)
 	return []Row{row}, ok
 }
 
@@ -267,7 +267,8 @@ func (e *reader) eachRow(items []syntax.Node, r role, params []syntax.Node) ([]R
 	if !ok || len(targets) == 0 || len(items) > maxRows {
 		return nil, false
 	}
-	whole := r.row.Rows.Reach == "names" && len(targets) == 1
+	named := r.row.Rows.Reach == "names"
+	whole := named && len(targets) == 1
 	if r.row.Rows.Reach == "value" {
 		targets, whole = targets[:1], true
 	}
@@ -281,7 +282,7 @@ func (e *reader) eachRow(items []syntax.Node, r role, params []syntax.Node) ([]R
 				return nil, false
 			}
 		}
-		row, ok := cells(item, values, targets)
+		row, ok := cells(item, values, targets, named)
 		if !ok {
 			return nil, false
 		}
@@ -313,12 +314,21 @@ func (e *reader) targets(r role, params []syntax.Node) ([]syntax.Node, bool) {
 	for _, item := range c.Items {
 		names = append(names, item.Literal.Value)
 	}
+	available := make(map[string]syntax.Node, len(params))
+	for _, p := range params {
+		name := parameterName(p)
+		if _, repeated := available[name]; repeated {
+			p = syntax.Node{}
+		}
+		available[name] = p
+	}
 	var out []syntax.Node
 	for _, name := range names {
 		if name = strings.TrimSpace(name); name == "" {
 			continue
 		}
-		p := parameterNamed(params, name)
+		p := available[name]
+		delete(available, name)
 		if !p.Valid() {
 			return nil, false
 		}
@@ -327,13 +337,17 @@ func (e *reader) targets(r role, params []syntax.Node) ([]syntax.Node, bool) {
 	return out, true
 }
 
-func cells(at syntax.Node, values, targets []syntax.Node) (Row, bool) {
+func cells(at syntax.Node, values, targets []syntax.Node, named bool) (Row, bool) {
 	row := Row{At: at}
-	if len(values) > len(targets) {
+	if len(values) > len(targets) || named && len(values) != len(targets) {
 		return row, false
 	}
 	for i, v := range values {
-		row.Cells = append(row.Cells, Cell{Target: targets[i], Value: v})
+		c := Cell{Target: targets[i], Value: v}
+		if named {
+			c.Name = parameterName(c.Target)
+		}
+		row.Cells = append(row.Cells, c)
 	}
 	return row, true
 }
