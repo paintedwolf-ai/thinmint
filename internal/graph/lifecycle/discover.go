@@ -123,7 +123,7 @@ func (s *Scan) read(f *file, t *syntax.Tree) {
 		out[i] = e.assemble(one)
 	}
 	f.tests, f.open, f.prepares = out, e.unclassified, e.prepares(t)
-	e.classifyPath(t, f)
+	e.classifyPath(t.Path(), t.Surface().Name, f)
 }
 
 // reader says what the rows make of a place in the source. It knows no tests.

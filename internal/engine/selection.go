@@ -55,7 +55,7 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot, moves fil
 		seen[u.Path] = true
 	}
 	for _, path := range slices.Sorted(maps.Keys(s.unparsed)) {
-		if !seen[path] && !s.unchanged(old, path) {
+		if !seen[path] && !s.sameCoverage(old, path, path) {
 			seen[path] = true
 			run.UnanalyzedPaths = append(run.UnanalyzedPaths, Unanalyzed{Path: path, Reason: s.unparsed[path]})
 		}
