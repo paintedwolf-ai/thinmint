@@ -473,3 +473,28 @@ func example(result string){
 		}
 	}
 }
+
+func TestEntriesAndConstantsShareOnlyStorage(t *testing.T) {
+	for _, cell := range []string{"1", "make(1)", "()=>1"} {
+		for _, entriesFirst := range []bool{true, false} {
+			p := project(t, nil, map[string]string{"a.ts": "const tab=[[" + cell + "]]\nuse(tab[0]); //pass\ntab; //read\n"})
+			n := at(t, p, "a.ts", "//read", "tab")
+			for _, entries := range []bool{entriesFirst, !entriesFirst, entriesFirst} {
+				read := p.Constant
+				if entries {
+					read = p.Entries
+				}
+				c, ok := read(n)
+				if ok != (entries || cell == "1") {
+					t.Fatalf("%s entries=%t first=%t ok=%t", cell, entries, entriesFirst, ok)
+				}
+				if !ok {
+					continue
+				}
+				if len(c.Items) != 1 || len(c.Items[0].Items) != 1 || len(c.Items[0].Shared) != 1 || c.Items[0].Shared[0].Kind() != syntax.Argument || c.Items[0].Items[0].Literal.Complete != (cell == "1") {
+					t.Errorf("%s entries=%t first=%t lost receipt or misclassified cell", cell, entries, entriesFirst)
+				}
+			}
+		}
+	}
+}
