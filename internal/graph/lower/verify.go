@@ -358,5 +358,5 @@ func (e *expectation) kept(in *state) bool {
 // settlesAtOnce says that a value is certainly not an async function.
 func (w *knowledge) settlesAtOnce(v *graph.Value) bool {
 	known := w.about[v]
-	return known.runs != nil && !known.runs.node.Has(syntax.IsAsync) || known.class.Valid() || known.literal != nil
+	return known.runs != nil && !known.runs.node.Has(syntax.IsAsync) || known.class().Valid() || known.literal != nil
 }
