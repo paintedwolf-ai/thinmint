@@ -8,11 +8,12 @@ package sizebudget
 import (
 	"bytes"
 	"fmt"
-	"os/exec"
 	"path"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 // ChangeSet describes what a change touched relative to a git base commit.
@@ -123,7 +124,6 @@ func ComputeChangeSet(root, base, headRef string, inspect []string) (*ChangeSet,
 
 	// 1. Name-status diff for added, deleted, and renamed files.
 	nameStatusArgs := []string{
-		"-C", root,
 		"-c", "core.fsmonitor=false",
 		"-c", "core.hooksPath=/dev/null",
 		"-c", "diff.relative=false",
@@ -138,7 +138,7 @@ func ComputeChangeSet(root, base, headRef string, inspect []string) (*ChangeSet,
 		nameStatusArgs = append(nameStatusArgs, resolvedHead)
 	}
 	nameStatusArgs = append(nameStatusArgs, "--")
-	nsOut, err := exec.Command("git", nameStatusArgs...).Output()
+	nsOut, err := testgit.Command(root, nameStatusArgs...).Output()
 	if err != nil {
 		return nil, fmt.Errorf("git diff --name-status: %w", err)
 	}
@@ -159,7 +159,6 @@ func ComputeChangeSet(root, base, headRef string, inspect []string) (*ChangeSet,
 
 	// 2. Unified-0 diff for exact changed line numbers in head/working tree.
 	diffArgs := []string{
-		"-C", root,
 		"-c", "core.fsmonitor=false",
 		"-c", "core.hooksPath=/dev/null",
 		"-c", "core.quotepath=false",
@@ -182,7 +181,7 @@ func ComputeChangeSet(root, base, headRef string, inspect []string) (*ChangeSet,
 		diffArgs = append(diffArgs, resolvedHead)
 	}
 	diffArgs = append(diffArgs, "--")
-	diffOut, err := exec.Command("git", diffArgs...).Output()
+	diffOut, err := testgit.Command(root, diffArgs...).Output()
 	if err != nil {
 		return nil, fmt.Errorf("git diff --unified=0: %w", err)
 	}
@@ -190,7 +189,7 @@ func ComputeChangeSet(root, base, headRef string, inspect []string) (*ChangeSet,
 
 	// 3. When comparing against the working tree, include untracked non-ignored files.
 	if headRef == "" {
-		untrackedOut, err := exec.Command("git", "-C", root, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "ls-files", "--others", "--exclude-standard", "-z").Output()
+		untrackedOut, err := testgit.Command(root, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "ls-files", "--others", "--exclude-standard", "-z").Output()
 		if err != nil {
 			return nil, fmt.Errorf("git ls-files --others: %w", err)
 		}
@@ -214,7 +213,7 @@ func ComputeChangeSet(root, base, headRef string, inspect []string) (*ChangeSet,
 }
 
 func resolveCommit(root, rev string) (string, error) {
-	out, err := exec.Command("git", "-C", root, "rev-parse", "--verify", rev+"^{commit}").Output()
+	out, err := testgit.Command(root, "rev-parse", "--verify", rev+"^{commit}").Output()
 	if err != nil {
 		return "", err
 	}

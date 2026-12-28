@@ -14,23 +14,12 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 func runGit(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	cmd := exec.Command("git", args...)
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(),
-		"GIT_AUTHOR_NAME=Test",
-		"GIT_AUTHOR_EMAIL=test@example.com",
-		"GIT_COMMITTER_NAME=Test",
-		"GIT_COMMITTER_EMAIL=test@example.com",
-	)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, string(out))
-	}
-	return strings.TrimSpace(string(out))
+	return testgit.Run(t, dir, args...)
 }
 
 func TestTextClaimOrderOmitsRoutineUnresolvedTotals(t *testing.T) {
@@ -579,6 +568,7 @@ rules:
 	runBin := func(args ...string) (int, string) {
 		cmd := exec.Command(bin, args...)
 		cmd.Dir = repo
+		cmd.Env = testgit.StripEnv(os.Environ())
 		out, err := cmd.Output()
 		if err == nil {
 			return 0, string(out)

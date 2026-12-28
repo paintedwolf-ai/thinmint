@@ -297,11 +297,16 @@ func (r *Revision) Code(path string, selected bool) Code {
 	t, ok := r.program.Tree(path)
 	if !ok {
 		r.mu.Lock()
-		defer r.mu.Unlock()
-		if err := r.failed[path]; err != nil {
+		err := r.failed[path]
+		r.mu.Unlock()
+		if err != nil {
 			return Code{Why: err.Error()}
 		}
-		return Code{Why: "it was not read"}
+		code := Code{Why: "it was not read"}
+		if surface, ok := language.ForPath(path); ok {
+			code.Excluded = r.scan.ExcludedByConvention(path, surface.Name)
+		}
+		return code
 	}
 	if !selected && t.Surface().Rules.ImportPath.TestOnly(path) {
 		return Code{Tests: true, Why: "test declarations outside the selection were not examined"}
