@@ -437,6 +437,66 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 `,
 			wantRule: false,
 		},
+		{
+			name: "single-item exact list spread rejects missing second required parameter",
+			source: `def test_case():
+    def f(a, b):
+        return "ok"
+    s = f(*[123])
+    assert s.startswith("")
+`,
+			wantRule: false,
+		},
+		{
+			name: "two-item exact list spread satisfies two required parameters",
+			source: `def test_case():
+    def f(a, b):
+        return "ok"
+    s = f(*[1, 2])
+    assert s.startswith("")
+`,
+			wantRule: true,
+		},
+		{
+			name: "single-item exact list spread preserves optional second default",
+			source: `def test_case():
+    def f(a, b="ok"):
+        return b
+    s = f(*[1])
+    assert s.startswith("")
+`,
+			wantRule: true,
+		},
+		{
+			name: "unknown-length list spread remains admissible for two required parameters",
+			source: `def test_case(xs):
+    def f(a, b):
+        return "ok"
+    s = f(*xs)
+    assert s.startswith("")
+`,
+			wantRule: true,
+		},
+		{
+			name: "empty leading spread with varargs binds required parameter directly",
+			source: `def test_case():
+    def f(a, *args):
+        return a
+    s = f(*[], "ok")
+    assert s.startswith("")
+`,
+			wantRule: true,
+		},
+		{
+			name: "empty spread alone with varargs rejects missing required parameter",
+			source: `def test_case():
+    def f(a, *args):
+        return "ok"
+    s = f(*[])
+    assert s.startswith("")
+`,
+			wantRule: false,
+		},
 	}
 
 	for _, tc := range cases {
