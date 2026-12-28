@@ -803,10 +803,11 @@ def test_price(monkeypatch):
 }
 
 func TestReplacementReceiverAuthority(t *testing.T) {
-	for _, tc := range []struct{ value, target string }{
-		{"make()", ""},
-		{"Fake()", "test_shop.py#Fake#price/2"},
-		{"app.Service()", "app.py#Service#price/2"},
+	for _, tc := range []struct{ value, early, target string }{
+		{"make()", "", ""},
+		{"make()", "    _=fake.price\n", ""},
+		{"Fake()", "", "test_shop.py#Fake#price/2"},
+		{"app.Service()", "", "app.py#Service#price/2"},
 	} {
 		t.Run(tc.value, func(t *testing.T) {
 			g := lowered(t, map[string]string{
@@ -818,7 +819,7 @@ class Fake:
     def price(self,n): return 9
 def test_shop():
     fake=` + tc.value + `
-    with patch.object(app,'svc',new=fake):
+` + tc.early + `    with patch.object(app,'svc',new=fake):
         saved=app.svc
         assert app.svc.price(2)==9
         assert saved.price(2)==9
