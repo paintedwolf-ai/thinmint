@@ -44,8 +44,8 @@ func (m *memory) lossOf(object *graph.Value) *slot {
 }
 
 // loseAll makes every member that an object has here unknown.
-func (w *state) loseAll(object, by *graph.Value) {
-	if w.loseViews(object, by) || len(w.byObject[object]) == 0 && w.views[object] == nil {
+func (w *mutation) loseAll(object, by *graph.Value) {
+	if w.loseViews(object, by, false) || len(w.byObject[object]) == 0 && w.views[object] == nil {
 		return
 	}
 	s := w.lossOf(object)

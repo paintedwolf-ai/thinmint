@@ -614,11 +614,14 @@ func (e evaluation) member(n syntax.Node) *graph.Value {
 	if !object.Valid() {
 		return w.made(n, "id")
 	}
-	o := e.target.receiver(w, object)
+	o := w.value(object)
 	if o == nil {
 		return nil
 	}
 	operators{w}.skipsNull(n, o)
+	if e.target != nil {
+		e.target.object = w.pointee(o)
+	}
 	if v, ok := w.recorded(n, o); ok {
 		return v
 	}

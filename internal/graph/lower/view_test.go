@@ -224,3 +224,23 @@ func TestRangeNestedRecord(t *testing.T) {
 		}
 	}
 }
+
+func TestWritesThroughStoredRow(t *testing.T) {
+	const setup = "grid:=[][]bool{{false},{false}}; tail:=grid[1:]; "
+	for _, c := range []struct{ write, read, want string }{
+		{"tail[0][0]=true", "grid[1][0]", maybe},
+		{"row:=tail[0]; row[0]=true", "grid[1][0]", maybe},
+		{"tail[0][0]=false; grid[1][0]=true", "tail[0][0]", maybe},
+		{"tail[0][0]=false; row:=grid[1]; row[0]=true", "tail[0][0]", maybe},
+		{"row:=grid[1]; tail[0][0]=false; row[0]=true", "tail[0][0]", maybe},
+		{"tail[0][0]=true", "tail[0][0]", never},
+		{"other:=[][]bool{{false}}; other[0][0]=true; _=tail", "grid[1][0]", always},
+		{"row:=tail[0]; row=[]bool{false}; row[0]=true", "grid[1][0]", always},
+		{"saved:=grid[1][0]; tail[0][0]=true", "saved", always},
+	} {
+		body := setup + c.write + "; if !" + c.read + " {return}"
+		if got := returned(testOf(t, "go", body, "")); got != c.want {
+			t.Errorf("%s: %s, want %s", body, got, c.want)
+		}
+	}
+}

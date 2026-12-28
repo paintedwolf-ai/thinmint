@@ -35,7 +35,7 @@ func (w spread) lose(s *slot, by *graph.Value) {
 		case s.wrote != nil:
 			w.loseSame(s.wrote, by)
 		default:
-			w.loseAll(s.object, by)
+			w.mutation().loseAll(s.object, by)
 		}
 		return
 	}
@@ -95,10 +95,6 @@ func (w *mutation) loseMembers(object, by *graph.Value) {
 		return
 	}
 	w.loseInside(object, by)
-	// An escaped view element has no known offset in its backing storage.
-	if object.IndexAccess && len(object.Args) != 0 {
-		w.loseInside(w.viewBase(object.Args[0]), by)
-	}
 	w.loseAll(object, by)
 	if s := w.about[object].address; s != nil && s.object != object {
 		w.lose(s, by)

@@ -485,6 +485,8 @@ func (w *mutation) stale(v, by *graph.Value, kept keptBy, inside, became *graph.
 		w.set(s, out)
 	}
 	for _, c := range w.containers[v] {
+		// A saved row can outlive the literal version that supplied it.
+		w.loseGroup(c, by)
 		w.stale(c, by, elements, v, out)
 	}
 	return out
