@@ -101,11 +101,39 @@ func (w *state) holds(n syntax.Node) (checks.Held, bool) {
 func started(c checks.Chain) bool { return !reflect.ValueOf(c).IsZero() }
 
 // memberIdentity resolves a member through what the object holds here.
-func (w *state) memberIdentity(n syntax.Node, object *graph.Value) resolve.Identity {
-	if id := w.about[object].instance; id != nil {
-		return w.Member(*id, n)
+// The bool reports whether a declaration may be used. A saved name can
+// still resolve to the original namespace after the value has changed.
+func (w *state) memberIdentity(n syntax.Node, object *graph.Value) (resolve.Identity, bool) {
+	held := w.about[object]
+	var member resolve.Identity
+	if held.instance != nil {
+		member = w.Member(*held.instance, n)
+		if member.Outcome == resolve.Definite && member.Decl.Kind() == syntax.Function {
+			return member, true
+		}
 	}
-	return w.Identity(n)
+	if n.Kind() == syntax.Member && object != nil {
+		if base := n.One(syntax.PartObject); base.Valid() {
+			id := w.Identity(base)
+			if id.Outcome == resolve.Definite && (id.Decl.Kind() == syntax.Module || id.Decl.Kind() == syntax.Class) &&
+				(held.owner == nil || held.owner.Decl != id.Decl) {
+				return resolve.Identity{}, false
+			}
+		}
+	}
+	if held.instance != nil {
+		return member, true
+	}
+	return w.Identity(n), true
+}
+
+// A declaration cannot settle a value that the evaluated expression left
+// uncertain. This includes saved selections and joins across paths.
+func (c call) lexicalCallee() syntax.Node {
+	if c.callee != nil && c.callee.Unknown {
+		return syntax.Node{}
+	}
+	return c.at.One(syntax.PartCallee)
 }
 
 func (w *walker) prepare(n syntax.Node) call {
@@ -161,7 +189,7 @@ func (c call) perform() *graph.Value {
 		return v
 	}
 	known := c.about[c.callee]
-	callee := c.at.One(syntax.PartCallee)
+	callee := c.lexicalCallee()
 	if known.runs == nil && !known.class().Valid() && callee.Valid() {
 		if fns, complete, _ := c.Functions(callee); complete && len(fns) == 1 && !c.replacedByAnnotation(fns[0]) {
 			known.runs = &closure{node: fns[0], up: c.frameAround(fns[0]), self: c.receiver}
@@ -171,7 +199,7 @@ func (c call) perform() *graph.Value {
 	case known.runs != nil && c.replaced && !functionAround(known.runs.node.Parent()).Valid():
 		return c.unresolved("a double may answer this call")
 	case known.runs != nil:
-		fn := c.bindReceiver(callee, known.runs)
+		fn := c.bindReceiver(c.at.One(syntax.PartCallee), known.runs)
 		if fn == nil {
 			return c.unresolved("the explicit receiver of a method expression is unknown")
 		}
@@ -182,7 +210,10 @@ func (c call) perform() *graph.Value {
 	case known.class().Valid():
 		return c.construct(known.class())
 	}
-	if id := c.Identity(c.at.One(syntax.PartCallee)); c.isFailureType(id) {
+	if !callee.Valid() {
+		return c.unresolved("unresolved call")
+	}
+	if id := c.Identity(callee); c.isFailureType(id) {
 		v, made := c.operation(), c.makes(id, c.at.All(syntax.PartArguments))
 		v.Origin.Total = true
 		c.about[v] = about{failure: &made}
@@ -383,7 +414,7 @@ func (c call) changedBy(of changing, fn syntax.Node, read func(*slot) *graph.Val
 	}
 	given := make([]passed, len(c.arguments))
 	for i, a := range c.arguments {
-		given[i] = passed{a.label, a.spread}
+		given[i] = passed{label: a.label, spread: a.spread, keyed: a.keyed}
 	}
 	i, known := taken(fn, of.param, given, c.takesSelf(c.rules, fn))
 	switch {
