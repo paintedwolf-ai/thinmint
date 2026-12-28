@@ -205,3 +205,27 @@ func TestRepeatedDisplacementOfTheSameAliases(t *testing.T) {
 		t.Fatalf("successive overwrites of the same aliases increased the work per store: %d, %d, %d", start, middle, end)
 	}
 }
+
+func TestKeywordProjectionSharesOnlyTheSelectedObject(t *testing.T) {
+	for _, tc := range []struct{ formals, use string }{
+		{"box, other", "box"},
+		{"**fields", "fields['box']"},
+	} {
+		helpers := fmt.Sprintf(`def change(item):
+    item['ok'] = True
+def forward(fn, %s):
+    fn(%s)`, tc.formals, tc.use)
+		for _, read := range []struct{ name, want string }{{"selected", maybe}, {"sibling", never}} {
+			body := fmt.Sprintf(`selected = {'ok': False}
+sibling = {'ok': False}
+forward(change, other=sibling, box=selected)
+if %s['ok']:
+    return
+assert True`, read.name)
+			g := testOf(t, "py", body, helpers)
+			if got := returned(g); got != read.want {
+				t.Errorf("%s\n%s\nreturns %s, want %s", helpers, body, got, read.want)
+			}
+		}
+	}
+}
