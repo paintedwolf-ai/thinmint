@@ -1,6 +1,7 @@
 package conformance_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -311,6 +312,39 @@ func TestSiblingRowRegistrationExposure(t *testing.T) {
 			g := all[idx]
 			if len(g.Operations) != 0 || len(g.Unknowns) != 1 {
 				t.Errorf("row %d: ops=%d unknowns=%d, want ops=0 unknowns=1 (deduplicated)", idx, len(g.Operations), len(g.Unknowns))
+			}
+		}
+	})
+
+	t.Run("many_distinct_sites_order_independent", func(t *testing.T) {
+		t.Parallel()
+		const extra = "def noop(): return 1\n"
+		for _, mutateFirst := range []bool{true, false} {
+			var rows []string
+			if mutateFirst {
+				rows = append(rows, "(other, mutate(box))")
+			}
+			rows = append(rows, "(box, 1)")
+			for range 65 {
+				rows = append(rows, "(other, noop())")
+			}
+			if !mutateFirst {
+				rows = append(rows, "(other, mutate(box))")
+			}
+			src := start + extra +
+				"@pytest.mark.parametrize('box,value',[" + strings.Join(rows, ", ") + "])\n" +
+				"def test_limit(box,value):\n    assert box[0] > 0\n    assert value is not None\n"
+			r, err := readCore(python(src))
+			if err != nil {
+				t.Fatal(err)
+			}
+			boxIdx := 0
+			if mutateFirst {
+				boxIdx = 1
+			}
+			g := r.all()[boxIdx]
+			if !boxExposed(t, g) && !g.Cost.Unread {
+				t.Errorf("mutateFirst=%t: expected box exposure or explicit budget uncertainty across 66 distinct sites", mutateFirst)
 			}
 		}
 	})
