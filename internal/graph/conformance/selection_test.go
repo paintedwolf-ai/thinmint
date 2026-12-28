@@ -308,7 +308,7 @@ func TestOpaqueEscapeSpyInteractionUncertainty(t *testing.T) {
  expect(b).toHaveBeenCalledTimes(1)`,
 				target:          "b",
 				preRetained:     true,
-				wantDepUnknown:  false,
+				wantDepUnknown:  true, // impure mutate() may invoke module spy, while pre-escape b() stays retained
 				wantTestUnknown: false,
 			},
 			{
@@ -347,7 +347,7 @@ func TestOpaqueEscapeSpyInteractionUncertainty(t *testing.T) {
 			},
 			{
 				name: "cyclic_container_escape_terminates",
-				body: `const b = jest.fn(() => 5)
+				body: `const b = jest.spyOn(rates, 'price').mockReturnValue(5)
  const box = { spy: b, self: null }
  box.self = box
  b()
