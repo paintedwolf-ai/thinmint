@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/docload"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
@@ -374,4 +375,41 @@ nodeAssert.custom_check(1)
 			}
 		}
 	})
+}
+
+func TestConventionOptions(t *testing.T) {
+	for name, text := range map[string]string{
+		"soup.yaml": `framework: soup
+surfaces: [py]
+bind: [{ambient: true}]
+settings: [{file: soup.ini, sections: [soup]}]
+names:
+  taste: {registers: test, by: convention, convention: {kind: function, files: [case.py], file_option: cases}}`,
+		"soup.json": `{"framework":"soup","surfaces":["py"],"bind":[{"ambient":true}],
+"settings":[{"file":"soup.ini","sections":["soup"]}],
+"names":{"taste":{"registers":"test","by":"convention","convention":{"kind":"function","files":["case.py"],"file_option":"cases"}}}}`,
+	} {
+		set, err := Extended(directory(t, map[string]string{name: text}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var convention *Convention
+		for _, m := range set.Registrations("py") {
+			if m.From[0].Framework == "soup" {
+				if row, _ := m.Lifecycle(Call{}); row != nil {
+					convention = row.Convention
+				}
+			}
+		}
+		if !set.Configures("soup.ini") || convention == nil || convention.FileOption != "cases" {
+			t.Errorf("%s: missing filename selection, got %+v", name, convention)
+		}
+
+		bad := strings.Replace(text, "file_option", "files_option", 1)
+		_, err = Extended(directory(t, map[string]string{name: bad}))
+		var problem docload.Error
+		if !errors.As(err, &problem) || filepath.Base(problem.File) != name || !strings.Contains(problem.Message, "files_option") {
+			t.Errorf("%s: expected error for files_option, got %v", name, err)
+		}
+	}
 }
