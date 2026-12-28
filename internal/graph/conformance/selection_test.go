@@ -354,7 +354,7 @@ func TestOpaqueEscapeSpyInteractionUncertainty(t *testing.T) {
  expect(s).toHaveBeenCalledTimes(1)`,
 				target:          "s",
 				preRetained:     true,
-				wantDepUnknown:  false,
+				wantDepUnknown:  true, // impure mutate() may invoke module spy, while pre-escape s() stays retained
 				wantTestUnknown: false,
 			},
 			{
