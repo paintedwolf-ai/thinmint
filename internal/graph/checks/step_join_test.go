@@ -135,13 +135,15 @@ test("x", () => {
 	if plain.Kind != frameworks.Equal || deep.Kind != frameworks.Equal {
 		t.Fatalf("expected equal checks, got plain=%q deep=%q", plain.Kind, deep.Kind)
 	}
-	if slices.Contains(plain.Compares, frameworks.Comparison("deep")) || slices.Contains(plain.Compares, frameworks.Comparison("same_type")) {
-		t.Errorf("plain equal unexpectedly carried deep/same_type compares: %v", plain.Compares)
+	plainCompares := slices.Clone(plain.Compares)
+	slices.Sort(plainCompares)
+	if len(plainCompares) != 0 {
+		t.Errorf("plain equal compares = %v, want empty", plainCompares)
 	}
-	if !slices.Contains(deep.Compares, frameworks.Comparison("deep")) {
-		t.Errorf("deep.equal missing structured deep comparison: %v", deep.Compares)
-	}
-	if !slices.Contains(deep.Compares, frameworks.Comparison("same_type")) {
-		t.Errorf("deep.equal missing structured same_type comparison: %v", deep.Compares)
+	deepCompares := slices.Clone(deep.Compares)
+	slices.Sort(deepCompares)
+	wantDeep := []frameworks.Comparison{frameworks.Comparison("deep"), frameworks.Comparison("same_type")}
+	if !slices.Equal(deepCompares, wantDeep) {
+		t.Errorf("deep.equal compares = %v, want %v", deepCompares, wantDeep)
 	}
 }

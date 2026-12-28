@@ -14,6 +14,23 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
+// singleExampleOutcome requires an isolated example run to report both a
+// completed count and a passing count of 1 when no failures are recorded.
+func singleExampleOutcome(expect string, rep *engine.ExampleTestReport, err error) (got, detail string) {
+	switch {
+	case err != nil:
+		return "error", err.Error()
+	case rep == nil:
+		return "error", "missing example report"
+	case len(rep.Failures) > 0:
+		return rep.Failures[0].Got, rep.Failures[0].Detail
+	case rep.Total != 1 || rep.Passed != 1:
+		return "error", fmt.Sprintf("expected 1 completed passing example, got total=%d passed=%d", rep.Total, rep.Passed)
+	default:
+		return expect, ""
+	}
+}
+
 // exemplified runs one example of a rule through the common tree.
 func exemplified(plan query.Plan, rule query.Rule, ex query.Example) (got, detail string) {
 	defer func() {
@@ -24,13 +41,31 @@ func exemplified(plan query.Plan, rule query.Rule, ex query.Example) (got, detai
 	rule.Examples = []query.Example{ex}
 	plan.Rules = []query.Rule{rule}
 	rep, err := engine.TestRuleExamples(&plan, engine.Options{})
-	switch {
-	case err != nil:
-		return "error", err.Error()
-	case len(rep.Failures) == 0:
-		return ex.Expect, ""
+	return singleExampleOutcome(ex.Expect, rep, err)
+}
+
+func TestSingleExampleOutcomeRequiresCompletedCounts(t *testing.T) {
+	if got, detail := singleExampleOutcome("match", &engine.ExampleTestReport{Total: 1, Passed: 1}, nil); got != "match" || detail != "" {
+		t.Fatalf("completed passing report = (%q, %q), want (\"match\", \"\")", got, detail)
 	}
-	return rep.Failures[0].Got, rep.Failures[0].Detail
+	for name, rep := range map[string]*engine.ExampleTestReport{
+		"nil report":            nil,
+		"empty report":          {Total: 0, Passed: 0},
+		"unpassed single count": {Total: 1, Passed: 0},
+		"extra completed count": {Total: 2, Passed: 2},
+	} {
+		got, detail := singleExampleOutcome("match", rep, nil)
+		if got != "error" || detail == "" {
+			t.Errorf("%s: got (%q, %q), want (\"error\", non-empty detail)", name, got, detail)
+		}
+	}
+	got, detail := singleExampleOutcome("match", &engine.ExampleTestReport{
+		Total:    1,
+		Failures: []engine.ExampleFailure{{Got: "unknown", Detail: "unresolved call"}},
+	}, nil)
+	if got != "unknown" || detail != "unresolved call" {
+		t.Fatalf("failure report = (%q, %q), want (\"unknown\", \"unresolved call\")", got, detail)
+	}
 }
 
 func validateCoreSurface(only string) error {

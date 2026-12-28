@@ -327,20 +327,39 @@ func TestPairReportReconciliation(t *testing.T) {
 		t.Error("expected duplicate failure example key to fail")
 	}
 
-	// Metadata mismatch or omission (RuleID, Surface, Expect each dropped separately) must fail.
+	// Waiting case on unsupported surface observing unknown remains allowed;
+	// supported passing control succeeds cleanly.
+	validWaitFail := engine.ExampleFailure{
+		RuleID: "T703", Example: "w", Surface: "go", Expect: "match",
+		Got: "unsupported_surface", Observed: "unknown",
+	}
+	validWaitCases := map[string]expectedPairCase{"w": waitCase, "ok": clearCase}
+	if errs := reconcilePairReport(&engine.ExampleTestReport{
+		Total: 2, Passed: 1,
+		Failures: []engine.ExampleFailure{validWaitFail},
+	}, validWaitCases); len(errs) != 0 {
+		t.Errorf("expected waiting unsupported unknown + supported control to pass, got %v", errs)
+	}
+
+	// Mutating any single metadata field (empty or nonempty mismatch) on the
+	// otherwise accepted waiting report must fail on metadata validation alone.
 	for _, tc := range []struct {
-		name string
-		fail engine.ExampleFailure
+		name   string
+		mutate func(*engine.ExampleFailure)
 	}{
-		{"wrong_rule", engine.ExampleFailure{RuleID: "T405", Example: "a", Surface: "go", Expect: "clear", Got: "unknown"}},
-		{"empty_rule", engine.ExampleFailure{RuleID: "", Example: "a", Surface: "go", Expect: "clear", Got: "unknown"}},
-		{"empty_surface", engine.ExampleFailure{RuleID: "T703", Example: "a", Surface: "", Expect: "clear", Got: "unknown"}},
-		{"empty_expect", engine.ExampleFailure{RuleID: "T703", Example: "a", Surface: "go", Expect: "", Got: "unknown"}},
+		{"wrong_rule", func(f *engine.ExampleFailure) { f.RuleID = "T405" }},
+		{"empty_rule", func(f *engine.ExampleFailure) { f.RuleID = "" }},
+		{"wrong_surface", func(f *engine.ExampleFailure) { f.Surface = "py" }},
+		{"empty_surface", func(f *engine.ExampleFailure) { f.Surface = "" }},
+		{"wrong_expect", func(f *engine.ExampleFailure) { f.Expect = "clear" }},
+		{"empty_expect", func(f *engine.ExampleFailure) { f.Expect = "" }},
 	} {
+		mutated := validWaitFail
+		tc.mutate(&mutated)
 		if errs := reconcilePairReport(&engine.ExampleTestReport{
-			Total: 1, Passed: 0,
-			Failures: []engine.ExampleFailure{tc.fail},
-		}, map[string]expectedPairCase{"a": clearCase}); len(errs) == 0 {
+			Total: 2, Passed: 1,
+			Failures: []engine.ExampleFailure{mutated},
+		}, validWaitCases); len(errs) == 0 {
 			t.Errorf("%s: expected missing/mismatched failure metadata to fail", tc.name)
 		}
 	}
@@ -351,15 +370,6 @@ func TestPairReportReconciliation(t *testing.T) {
 		Failures: []engine.ExampleFailure{{RuleID: "T703", Example: "a", Surface: "go", Expect: "match", Got: "unsupported_surface", Observed: "match"}},
 	}, map[string]expectedPairCase{"a": matchCase}); len(errs) == 0 {
 		t.Error("expected unsupported_surface with observed match to fail rather than pass unverified")
-	}
-
-	// Waiting case on unsupported surface observing unknown remains allowed;
-	// supported passing control succeeds cleanly.
-	if errs := reconcilePairReport(&engine.ExampleTestReport{
-		Total: 2, Passed: 1,
-		Failures: []engine.ExampleFailure{{RuleID: "T703", Example: "w", Surface: "go", Expect: "match", Got: "unsupported_surface", Observed: "unknown"}},
-	}, map[string]expectedPairCase{"w": waitCase, "ok": clearCase}); len(errs) != 0 {
-		t.Errorf("expected waiting unsupported unknown + supported control to pass, got %v", errs)
 	}
 }
 

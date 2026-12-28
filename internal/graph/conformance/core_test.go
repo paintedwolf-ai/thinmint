@@ -89,13 +89,8 @@ func answer(plan query.Plan, p pair, c *pairCase) (got, detail string, r *readin
 		return "error", readErr.Error(), r
 	}
 	rep, err := engine.TestRuleExamples(&plan, engine.Options{Rules: []string{rule}})
-	if err != nil {
-		return "error", err.Error(), r
-	}
-	if len(rep.Failures) == 0 {
-		return c.Expect, "", r
-	}
-	return rep.Failures[0].Got, rep.Failures[0].Detail, r
+	got, detail = singleExampleOutcome(c.Expect, rep, err)
+	return got, detail, r
 }
 
 // reasons lists what the tests of a case leave open.
