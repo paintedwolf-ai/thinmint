@@ -124,7 +124,7 @@ func (c *comparison) hiddenCalls(prev, t *graph.Test) map[graph.Span]bool {
 	for at := range after {
 		k := key(c.now, at)
 		n := counts[k]
-		after[at] = k.path == "" || n.hidden || open && n.before == 0
+		after[at] = k.path == "" || n.hidden || open && n.after > n.before
 	}
 	return after
 }

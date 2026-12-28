@@ -540,17 +540,22 @@ func TestPriorHelperCoverage(t *testing.T) {
 	for _, tc := range []struct {
 		name, before, after, from, to string
 		open                          int
+		openPath                      string
 		fresh                         string
 	}{
-		{"reexport", opaque, known, via + call, via + call, 1, ""},
-		{"visible", "def verify():pass\n", known, via + call, via + call, 0, "test_checks.py"},
-		{"added direct", opaque, known, via + call, via + local + call, 1, "test_price.py"},
-		{"added helper", opaque, known, via + call, via + "    verify( ) # same call\n" + extra, 1, "test_helpers.py"},
-		{"added duplicate", opaque, known, via + call, via + call + call, 2, ""},
-		{"nested", opaque + wrapper, known + wrapper, nested, nested + local, 1, "test_price.py"},
-		{"moved behind wrapper", opaque, known + wrapper, via + call, nested, 1, ""},
-		{"nested gap removed", "from outside import log\ndef verify():\n    log('checking')\n    assert price()==3\ndef price():return 3\n", "def verify():assert (price()==3,'price')\ndef price():return 3\n", via + call, via + call, 0, "test_helpers.py"},
-		{"removed hidden", opaque, known, via + call, via + local, 0, "test_price.py"},
+		{"reexport", opaque, known, via + call, via + call, 1, "test_checks.py", ""},
+		{"visible", "def verify():pass\n", known, via + call, via + call, 0, "", "test_checks.py"},
+		{"added direct", opaque, known, via + call, via + local + call, 1, "test_checks.py", "test_price.py"},
+		{"added helper", opaque, known, via + call, via + "    verify( ) # same call\n" + extra, 1, "test_checks.py", "test_helpers.py"},
+		{"added duplicate", opaque, known, via + call, via + call + call, 2, "test_checks.py", ""},
+		{"excess under ambiguity", opaque, known, via + extra + call, via + extra + extra, 1, "test_helpers.py", ""},
+		{"retained opaque added duplicate visible", opaque, known, via + call + extra, via + call + extra + extra, 1, "test_checks.py", "test_helpers.py"},
+		{"no opaque added duplicate visible", "def verify():pass\n", known, via + extra, via + extra + extra, 0, "", "test_helpers.py"},
+		{"same-count hidden rewrite", opaque, known, via + call, via + extra, 1, "test_helpers.py", ""},
+		{"nested", opaque + wrapper, known + wrapper, nested, nested + local, 1, "test_checks.py", "test_price.py"},
+		{"moved behind wrapper", opaque, known + wrapper, via + call, nested, 1, "test_checks.py", ""},
+		{"nested gap removed", "from outside import log\ndef verify():\n    log('checking')\n    assert price()==3\ndef price():return 3\n", "def verify():assert (price()==3,'price')\ndef price():return 3\n", via + call, via + call, 0, "", "test_helpers.py"},
+		{"removed hidden", opaque, known, via + call, via + local, 0, "", "test_price.py"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			before, after := files(tc.before, tc.from), files(tc.after, tc.to)
@@ -571,8 +576,8 @@ func TestPriorHelperCoverage(t *testing.T) {
 				open := 0
 				for _, f := range g.Findings {
 					if r.BaseUnknown(g, f.ID) {
-						if f.Span.Path != "test_checks.py" || r.IsNewFinding(g, f.ID) {
-							t.Errorf("wrong withheld claim: %+v", f)
+						if f.Span.Path != tc.openPath || r.IsNewFinding(g, f.ID) {
+							t.Errorf("wrong withheld claim: %+v (want path %q)", f, tc.openPath)
 						}
 						open++
 					}
@@ -581,6 +586,66 @@ func TestPriorHelperCoverage(t *testing.T) {
 				if open != tc.open || tc.fresh == "" && len(gated) != 0 || tc.fresh != "" && (len(gated) != 1 || gated[0].Span.Path != tc.fresh) {
 					t.Fatalf("direct=%t withheld=%d gates=%+v", direct, open, gated)
 				}
+			}
+		})
+	}
+}
+
+func TestPriorHelperCoverageCompetesWithLocalInEitherFileOrder(t *testing.T) {
+	const opaque = "from outside import verify\n"
+	const body = "from test_helpers import verify\ndef test_price():\n    assert (1 == 3, 'price')\n    verify()\n"
+	for _, helperFile := range []string{"test_checks.py", "test_z_checks.py"} {
+		t.Run(helperFile, func(t *testing.T) {
+			mod := helperFile[:len(helperFile)-3]
+			before := map[string]string{
+				helperFile:        "def verify():assert (1 == 3, 'price')\n",
+				"test_helpers.py": opaque,
+				"test_price.py":   body,
+			}
+			after := map[string]string{
+				helperFile:        "def verify():assert (1 == 3, 'price')\n",
+				"test_helpers.py": "from " + mod + " import verify\n",
+				"test_price.py":   body,
+			}
+			repo := newIdentityRepo(t, before)
+			repo.replace(after)
+			noBase := repo.scan(engine.Options{})
+			r := repo.scan(engine.Options{Base: "HEAD"})
+			if len(r.Groups) != 1 || len(noBase.Groups) != 1 {
+				t.Fatalf("groups: base=%+v noBase=%+v", r.Groups, noBase.Groups)
+			}
+			if got := r.GateFindings(true); len(got) != 0 {
+				t.Fatalf("expected 0 gates, got %+v", got)
+			}
+			g := r.Groups[0]
+			if len(g.Findings) != 2 || len(noBase.Groups[0].Findings) != 2 {
+				t.Fatalf("findings: base=%+v noBase=%+v", g.Findings, noBase.Groups[0].Findings)
+			}
+			// Public acknowledgement IDs must match the no-base scan exactly.
+			for i := range g.Findings {
+				if g.Findings[i].ID != noBase.Groups[0].Findings[i].ID {
+					t.Fatalf("finding %d ID changed: base=%s noBase=%s", i, g.Findings[i].ID, noBase.Groups[0].Findings[i].ID)
+				}
+			}
+			var sawLocal, sawHelper bool
+			for _, f := range g.Findings {
+				switch f.Span.Path {
+				case "test_price.py":
+					sawLocal = true
+					if r.IsNewFinding(g, f.ID) || r.BaseUnknown(g, f.ID) {
+						t.Errorf("unchanged local finding should match base: new=%t baseUnknown=%t", r.IsNewFinding(g, f.ID), r.BaseUnknown(g, f.ID))
+					}
+				case helperFile:
+					sawHelper = true
+					if r.IsNewFinding(g, f.ID) || !r.BaseUnknown(g, f.ID) {
+						t.Errorf("newly visible helper finding should be withheld: new=%t baseUnknown=%t", r.IsNewFinding(g, f.ID), r.BaseUnknown(g, f.ID))
+					}
+				default:
+					t.Errorf("unexpected finding path: %+v", f)
+				}
+			}
+			if !sawLocal || !sawHelper {
+				t.Fatalf("missing findings: sawLocal=%t sawHelper=%t", sawLocal, sawHelper)
 			}
 		})
 	}
@@ -623,17 +688,39 @@ func TestPriorFixtureCalls(t *testing.T) {
 }
 
 func TestRemovedHelperCoverage(t *testing.T) {
-	const body = "from test_checks import verify\ndef test_price():verify()\n"
+	const body = "from test_checks import verify, other\ndef test_price():\n    verify()\n    other()\n"
 	files := func(check string) map[string]string {
 		return map[string]string{"test_price.py": body, "test_checks.py": check}
 	}
-	for _, to := range []string{"from outside import verify\n", "def verify():pass\n"} {
-		repo := newIdentityRepo(t, files("def verify():assert (1==2, 'price')\n"))
-		repo.replace(files(to))
-		r := repo.scan(engine.Options{Base: "HEAD"})
-		if r.Run.Tests != 1 || (len(r.Resolved) == 1) != (to == "def verify():pass\n") {
-			t.Fatalf("changed to %q: tests=%d resolved=%v", to, r.Run.Tests, r.Resolved)
-		}
+	baseChecks := "def verify():assert (1==2, 'price')\ndef other():assert (3==4, 'other')\n"
+	for _, tc := range []struct {
+		name      string
+		to        string
+		wantLines []int
+	}{
+		{"opaque hides all resolutions", "from outside import verify\ndef other():pass\n", nil},
+		{"visible single removal", "def verify():pass\ndef other():assert (3==4, 'other')\n", []int{1}},
+		{"visible both removed", "def verify():pass\ndef other():pass\n", []int{1, 2}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newIdentityRepo(t, files(baseChecks))
+			repo.replace(files(tc.to))
+			r := repo.scan(engine.Options{Base: "HEAD"})
+			if r.Run.Tests != 1 {
+				t.Fatalf("tests=%d, want 1", r.Run.Tests)
+			}
+			var gotLines []int
+			for _, res := range r.Resolved {
+				if res.RuleID != "GCONST" || res.Test != "test_price" || res.Span.Path != "test_checks.py" {
+					t.Errorf("unexpected resolved finding: %+v", res)
+				}
+				gotLines = append(gotLines, res.Span.Line)
+			}
+			slices.Sort(gotLines)
+			if !slices.Equal(gotLines, tc.wantLines) {
+				t.Fatalf("resolved lines=%v, want %v (full=%+v)", gotLines, tc.wantLines, r.Resolved)
+			}
+		})
 	}
 }
 

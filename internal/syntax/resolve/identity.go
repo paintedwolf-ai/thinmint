@@ -114,6 +114,18 @@ type style struct {
 	separator string
 }
 
+func (s style) separates(r rune) bool {
+	return strings.ContainsRune(s.separator, r)
+}
+
+func (s style) lastComponent(name string) string {
+	var last string
+	for part := range strings.FieldsFuncSeq(name, s.separates) {
+		last = part
+	}
+	return last
+}
+
 func (s style) join(parts ...string) string {
 	sep := s.separator
 	if sep == "" {

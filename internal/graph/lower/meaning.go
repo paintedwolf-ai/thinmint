@@ -221,10 +221,6 @@ func (w *knowledge) differentNumericTypes(s checks.Step, subject *graph.Value, o
 			return "", false
 		}
 		if w.signedNumber(v) {
-			// Unary plus can coerce or reject an explicitly typed number.
-			if v.Name == symbol(syntax.OpPos) && w.about[v.Args[0]].literal.Type != "" {
-				return "", false
-			}
 			v = v.Args[0]
 		}
 		a := w.about[v]

@@ -31,7 +31,7 @@ func (c *calleeTransfers) note(data any, f Finding, owner, path string) {
 
 // Match in source order within identical claims. Clear paired keys only in
 // comparison scratch so neither endpoint is available in the next pass.
-func consumeClaims(before, after []Finding, aliases map[string]string) {
+func consumeClaims(before, after []Finding, aliases map[string]string, hidden map[any]bool) {
 	remaining := make(map[findingKey]int)
 	for i := range after {
 		if key := after[i].key; key.subject != "" {
@@ -48,12 +48,18 @@ func consumeClaims(before, after []Finding, aliases map[string]string) {
 			before[i].key = findingKey{}
 		}
 	}
-	// Only the last occurrences of each current claim can be new.
-	for i := len(after) - 1; i >= 0; i-- {
-		if key := after[i].key; remaining[key] > 0 {
-			remaining[key]--
-		} else {
-			after[i].key = findingKey{}
+	// Prefer leaving hidden-origin occurrences unmatched so established
+	// visible origins keep their prior matches regardless of file order.
+	for _, wantHidden := range []bool{true, false} {
+		for i := len(after) - 1; i >= 0; i-- {
+			if hidden[after[i].subject] != wantHidden {
+				continue
+			}
+			if key := after[i].key; remaining[key] > 0 {
+				remaining[key]--
+			} else {
+				after[i].key = findingKey{}
+			}
 		}
 	}
 }
@@ -67,7 +73,7 @@ func (s inputIndex) uncertain(subject string, unkeyed bool) bool {
 	return exists && (open || unkeyed)
 }
 
-func (c *comparison) pairClaims(before, after []Finding) {
+func (c *comparison) pairClaims(before, after []Finding, hidden map[any]bool) {
 	aliases := c.was.report.transfers.aliases
 	c.was.inputs, c.now.inputs = nil, nil
 	if len(before) == 0 || len(after) == 0 {
@@ -88,8 +94,8 @@ func (c *comparison) pairClaims(before, after []Finding) {
 			c.now.inputs[key] = c.now.inputs[key] || f.unkeyed
 		}
 	}
-	consumeClaims(before, after, nil)
+	consumeClaims(before, after, nil, hidden)
 	if len(aliases) > 0 {
-		consumeClaims(before, after, aliases)
+		consumeClaims(before, after, aliases, hidden)
 	}
 }

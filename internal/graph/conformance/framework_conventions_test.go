@@ -79,6 +79,61 @@ func operandTextByRole(tree *syntax.Tree, step checks.Step, role frameworks.Role
 
 func TestVitestWaitUntilExclusionVsWaitFor(t *testing.T) {
 	t.Parallel()
+	// Use identical assertion-bearing callbacks across JS, TS, and TSX to distinguish
+	// vi.waitFor from vi.waitUntil at the actual matched-call level.
+	for _, ext := range []string{".js", ".ts", ".tsx"} {
+		t.Run("matched_call_"+ext[1:], func(t *testing.T) {
+			t.Parallel()
+			src := `import { test, expect, vi } from 'vitest'
+test('compare wait wrappers', async () => {
+  await vi.waitFor(() => { expect(1).toBe(1) })
+  await vi.waitUntil(() => { expect(1).toBe(1) })
+})
+`
+			surface, ok := language.ForPath("wait.test" + ext)
+			if !ok {
+				t.Fatalf("no surface for %s", ext)
+			}
+			tree, err := syntax.Parse("wait.test"+ext, surface, []byte(src))
+			if err != nil || len(tree.Losses()) != 0 {
+				t.Fatalf("parse %s: err=%v losses=%d", ext, err, len(tree.Losses()))
+			}
+			set := frameworks.Builtin()
+			prog := resolve.New([]*syntax.Tree{tree}, nil, set, nil)
+			ctx := checks.Context{Program: prog, Set: set}
+
+			var waitForNode, waitUntilNode syntax.Node
+			var walk func(syntax.Node)
+			walk = func(n syntax.Node) {
+				if n.Kind() == syntax.Call {
+					if kids := n.Children(); len(kids) > 0 && kids[0].Valid() {
+						switch tree.Source(kids[0].Span()) {
+						case "vi.waitFor":
+							waitForNode = n
+						case "vi.waitUntil":
+							waitUntilNode = n
+						}
+					}
+				}
+				for _, c := range n.Children() {
+					walk(c)
+				}
+			}
+			walk(tree.Root())
+			if !waitForNode.Valid() || !waitUntilNode.Valid() {
+				t.Fatalf("%s: missing call nodes waitFor=%v waitUntil=%v", ext, waitForNode.Valid(), waitUntilNode.Valid())
+			}
+
+			wfExpr, wfOK := checks.Read(ctx, waitForNode)
+			if !wfOK || len(wfExpr.Steps) == 0 {
+				t.Fatalf("%s: vi.waitFor should match a check wrapper step, got ok=%v steps=%d", ext, wfOK, len(wfExpr.Steps))
+			}
+			if wuExpr, wuOK := checks.Read(ctx, waitUntilNode); wuOK {
+				t.Fatalf("%s: vi.waitUntil must not match as a check wrapper, got %+v", ext, wuExpr.Steps)
+			}
+		})
+	}
+
 	waitForTests := lowerSingleFile(t, "wait.test.ts", `import { test, expect, vi } from 'vitest'
 test('waits for assertion', async () => {
   await vi.waitFor(() => { expect(1).toBe(1) })
@@ -95,6 +150,108 @@ test('polls for truthy value', async () => {
 `)
 	if len(waitUntilTests) != 1 || len(waitUntilTests[0].Checks) != 0 {
 		t.Fatalf("vi.waitUntil must not be misattributed as a check, got tests=%d checks=%d", len(waitUntilTests), len(waitUntilTests[0].Checks))
+	}
+}
+
+func TestTapeThrowsIgnoredThrowingArgumentStopsContinuation(t *testing.T) {
+	t.Parallel()
+	throwingSrc := `import test from 'tape'
+function fn() {
+  throw new Error('expected')
+}
+function alwaysThrows() {
+  throw new Error('boom')
+}
+function extraOp() {
+  return 1
+}
+test('ignored throwing argument aborts before extra and continuation', (t) => {
+  t.throws(fn, 'four arg msg', alwaysThrows(), { extra: extraOp() })
+  t.equal(1, 1)
+})
+`
+	throwingTests := lowerSingleFile(t, "throws_abort.test.js", throwingSrc)
+	if len(throwingTests) != 1 {
+		t.Fatalf("got %d tests, want 1", len(throwingTests))
+	}
+	tt := throwingTests[0]
+	var sawDownstreamEqual bool
+	for _, c := range tt.Checks {
+		if c.Kind == "identity" {
+			sawDownstreamEqual = true
+		}
+		if !tt.IsIdle(c) {
+			t.Errorf("check %q (%s) must be idle after guaranteed-throwing ignored argument", c.Expr, c.Kind)
+		}
+	}
+	if !sawDownstreamEqual {
+		t.Fatalf("throwing case: expected downstream t.equal check to be modeled (as idle), got %d checks", len(tt.Checks))
+	}
+	for i, p := range tt.Paths {
+		if len(p.Checks) != 0 {
+			t.Errorf("path[%d] unexpectedly reached %d check(s) after guaranteed-throwing ignored argument", i, len(p.Checks))
+		}
+		for _, op := range p.Operations {
+			if op.Name == "extraOp" {
+				t.Errorf("path[%d] unexpectedly reached extraOp after guaranteed-throwing ignored argument", i)
+			}
+		}
+		if len(p.Exits) == 0 || p.Exits[len(p.Exits)-1].Kind != "throw" {
+			t.Errorf("path[%d] expected throw exit after guaranteed-throwing ignored argument, got exits=%+v", i, p.Exits)
+		}
+	}
+
+	// Non-throwing control: same shape with a bound callback and non-throwing ignored argument
+	// reaches both extraOp and the active downstream t.equal continuation check.
+	controlSrc := `import test from 'tape'
+function fn() {
+  throw new Error('expected')
+}
+function returnsValue() {
+  return 42
+}
+function extraOp() {
+  return 1
+}
+test('non-throwing ignored argument continues normally', (t) => {
+  t.throws(fn, 'four arg msg', returnsValue(), { extra: extraOp() })
+  t.equal(1, 1)
+})
+`
+	controlTests := lowerSingleFile(t, "throws_ok.test.js", controlSrc)
+	if len(controlTests) != 1 {
+		t.Fatalf("control: got %d tests, want 1", len(controlTests))
+	}
+	ct := controlTests[0]
+	var downstreamEqual *graph.Check
+	for _, c := range ct.Checks {
+		if c.Kind == "identity" {
+			downstreamEqual = c
+		}
+	}
+	if downstreamEqual == nil {
+		t.Fatalf("control: expected downstream t.equal check in ct.Checks, got %d checks", len(ct.Checks))
+	}
+	if ct.IsIdle(downstreamEqual) {
+		t.Fatalf("control: downstream t.equal check must be active (not idle) when ignored argument returns")
+	}
+	sawExtra := false
+	sawDownstreamOnPath := false
+	for _, p := range ct.Paths {
+		for _, op := range p.Operations {
+			if op.Name == "extraOp" {
+				sawExtra = true
+			}
+		}
+		if slices.Contains(p.Checks, downstreamEqual) {
+			sawDownstreamOnPath = true
+		}
+	}
+	if !sawExtra {
+		t.Fatalf("control: expected extraOp to be reachable on a modeled path")
+	}
+	if !sawDownstreamOnPath {
+		t.Fatalf("control: expected downstream t.equal check to be reached on a modeled path")
 	}
 }
 
@@ -363,8 +520,8 @@ type SampleSuite struct {
 `
 	setupMethod := `func (s *SampleSuite) SetupTest() { s.v = 1 }`
 	beforeMethod := `func (s *SampleSuite) BeforeTest(suiteName, testName string) { s.v = 2 }`
-	afterMethod := `func (s *SampleSuite) AfterTest(suiteName, testName string) { s.v = 3 }`
-	teardownMethod := `func (s *SampleSuite) TearDownTest() { s.v = 4 }`
+	afterMethod := `func (s *SampleSuite) AfterTest(suiteName, testName string) { s.v = 3; afterEffect() }`
+	teardownMethod := `func (s *SampleSuite) TearDownTest() { s.Equal(3, s.v); s.v = 4; teardownEffect() }`
 	testMethod := `func (s *SampleSuite) TestValue() { s.Equal(2, s.v) }`
 
 	for name, body := range map[string]string{
@@ -396,17 +553,30 @@ type SampleSuite struct {
 			}
 
 			tests := lowerSingleFile(t, "sample_test.go", body)
-			if len(tests) != 1 || len(tests[0].Checks) != 1 || len(tests[0].Checks[0].Operands) != 2 {
-				t.Fatalf("unexpected lowered tests=%d checks=%d operands=%v",
-					len(tests), len(tests[0].Checks), func() int {
-						if len(tests) == 1 && len(tests[0].Checks) > 0 {
-							return len(tests[0].Checks[0].Operands)
-						}
-						return -1
-					}())
+			if len(tests) != 1 || len(tests[0].Checks) != 2 || len(tests[0].Checks[0].Operands) != 2 {
+				t.Fatalf("unexpected lowered tests=%d checks=%d", len(tests), func() int {
+					if len(tests) == 1 {
+						return len(tests[0].Checks)
+					}
+					return -1
+				}())
 			}
 			if got := tests[0].Checks[0].Operands[0].Raw; got != "2" {
 				t.Errorf("lowered s.v in TestValue = %q (op1=%q), want \"2\" (BeforeTest after SetupTest)", got, tests[0].Checks[0].Operands[1].Raw)
+			}
+			// Observe distinct teardown effects in order: AfterTest sets s.v = 3 and calls
+			// afterEffect() before TearDownTest observes s.v == 3 and calls teardownEffect().
+			if got := tests[0].Checks[1].Operands[0].Raw; got != "3" {
+				t.Errorf("lowered s.v in TearDownTest = %q, want \"3\" (AfterTest before TearDownTest)", got)
+			}
+			var teardownOps []string
+			for _, op := range tests[0].Operations {
+				if op.Name == "afterEffect" || op.Name == "teardownEffect" {
+					teardownOps = append(teardownOps, op.Name)
+				}
+			}
+			if !slices.Equal(teardownOps, []string{"afterEffect", "teardownEffect"}) {
+				t.Errorf("lowered teardown operations = %v, want [afterEffect teardownEffect]", teardownOps)
 			}
 		})
 	}
