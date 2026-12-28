@@ -13,6 +13,10 @@ import (
 	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
 
+func testScan(p program, set *frameworks.Set, support map[string][]byte) *Scan {
+	return newScan(p, func(*syntax.Tree) program { return p }, set, support)
+}
+
 // double stands in for the resolver. A name is what the file declares first,
 // then an import, then a name that the runner supplies.
 type double struct {
@@ -289,7 +293,7 @@ func discover(p program, set *frameworks.Set, support map[string][]byte, t *synt
 	if d, ok := p.(*double); ok && d.trees == nil {
 		d.trees = map[string]*syntax.Tree{t.Path(): t}
 	}
-	f := newScan(p, set, support).file(t)
+	f := testScan(p, set, support).file(t)
 	if f.err != nil {
 		panic(f.err)
 	}

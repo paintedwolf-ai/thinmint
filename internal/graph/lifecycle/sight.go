@@ -24,9 +24,9 @@ type sight struct {
 	marks map[*frameworks.MarkReaders]func() markReads
 }
 
-func (s *Scan) newReader() *reader {
+func (s *Scan) newReader(p program) *reader {
 	return &reader{
-		program:  s.program,
+		program:  p,
 		Set:      s.set,
 		byName:   map[string][]provision{},
 		searches: map[string][]string{},
@@ -53,7 +53,7 @@ func (s *Scan) sight(t *syntax.Tree) *sight {
 			trees:   trees,
 			beside:  beside,
 			launches: sync.OnceValue(func() map[syntax.Node][]resolve.Assumption {
-				return s.newReader().launchesIn(trees)
+				return s.newReader(s.program).launchesIn(trees)
 			}),
 			marks: map[*frameworks.MarkReaders]func() markReads{},
 		}
@@ -92,7 +92,7 @@ func (s *sight) marksReadBy(by *frameworks.MarkReaders) markReads {
 	read := s.marks[by]
 	if read == nil {
 		read = sync.OnceValue(func() markReads {
-			r := s.scan.newReader()
+			r := s.scan.newReader(s.scan.program)
 			p := newProject(s.scan, r.constantText)
 			var out markReads
 			c := newCarriers(p, by, s.surface, s.trees)
