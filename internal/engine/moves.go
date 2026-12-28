@@ -217,8 +217,9 @@ func sameBindings(a, b *graph.Test) bool {
 }
 
 // A positional row can grow without changing the formal inputs of the
-// callback, while regrouping loop and callback producers changes them even at
-// equal total width. Named rows can instead change which parameters they supply.
+// callback, while regrouping loop and callback producers or switching key
+// roles changes them even at equal total width. Named rows can instead change
+// which parameters they supply.
 func changedBindings(a, b *graph.Test, sameFormals bool) bool {
 	if a.RowKind != b.RowKind {
 		return true
@@ -233,7 +234,14 @@ func changedBindings(a, b *graph.Test, sameFormals bool) bool {
 		}
 		return a.DeclarationHash != b.DeclarationHash
 	}
-	return !sameFormals
+	if !sameFormals {
+		return true
+	}
+	if sameBindings(a, b) {
+		return false
+	}
+	keyed := func(p graph.Parameter) bool { return keyRole(p) != "" }
+	return slices.ContainsFunc(a.Parameters, keyed) || slices.ContainsFunc(b.Parameters, keyed)
 }
 
 // pair resolves shared uncertainty once per file. Identical bytes permit
