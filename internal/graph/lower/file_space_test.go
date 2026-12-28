@@ -159,20 +159,3 @@ func TestCardinalityStorage(t *testing.T) {
 		}
 	}
 }
-
-func TestFileSpaceSharedInvocations(t *testing.T) {
-	root := &graph.Invocation{}
-	nested := &graph.Invocation{Caller: root}
-	other := &graph.Invocation{Caller: root}
-	checks := []*graph.Check{{CallSite: nested}, {CallSite: nested}, {CallSite: other}, {}}
-	member := &graph.Test{Checks: checks}
-	const size = unsafe.Sizeof(*member) + unsafe.Sizeof(member) + 4*(unsafe.Sizeof(graph.Check{})+unsafe.Sizeof(&graph.Check{})) + 3*unsafe.Sizeof(*root)
-	left := fileSpace(size)
-	if !left.retain(member) || left != 0 {
-		t.Fatalf("shared paths left %d", left)
-	}
-	left = fileSpace(size - 1)
-	if left.retain(member) {
-		t.Fatal("unaccounted call site")
-	}
-}

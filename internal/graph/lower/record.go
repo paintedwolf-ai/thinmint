@@ -10,16 +10,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
-func (f *frame) invocation() *graph.Invocation {
-	if f == nil || !f.site.Valid() {
-		return nil
-	}
-	if f.route == nil {
-		f.route = &graph.Invocation{Span: spanOf(f.site), Caller: f.caller.invocation()}
-	}
-	return f.route
-}
-
 func (w *state) newCheck(at syntax.Node, kind string, operands ...*graph.Value) *graph.Check {
 	return w.statedCheck(at, stated(at), kind, operands...)
 }
@@ -30,7 +20,10 @@ func (w *state) statedCheck(at, source syntax.Node, kind string, operands ...*gr
 		c.Expr, c.ExpressionHash = textOf(source), lifecycle.SyntaxDigest(source)
 	}
 	c.Operands = slices.DeleteFunc(slices.Clone(operands), func(v *graph.Value) bool { return v == nil })
-	c.CallSite = w.frame.invocation()
+	c.CallSite = c.Span
+	if w.frame.site != nil {
+		c.CallSite = *w.frame.site
+	}
 	w.test.Checks = append(w.test.Checks, c)
 	w.test.SetOrder(c, w.nextOrder())
 	w.region.Checks = append(w.region.Checks, c)

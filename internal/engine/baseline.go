@@ -6,9 +6,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
-	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
 // revisionFile is one file at one revision, ready for rule evaluation.
@@ -102,134 +100,8 @@ func uncertainInputs(f Finding, other *Group) bool {
 	return false
 }
 
-// Count sites, not the number of checks, paths or visits through them.
-func helperSites(t *graph.Test) map[graph.Span]bool {
-	sites := make(map[graph.Span]bool)
-	for _, check := range t.Checks {
-		for v := check.CallSite; v != nil; v = v.Caller {
-			sites[v.Span] = false
-		}
-	}
-	for _, u := range t.Unknowns {
-		if u.MayCheck && u.Call != nil {
-			sites[u.Call.Span] = true
-		}
-	}
-	return sites
-}
-
-type callSyntax struct {
-	sites   map[graph.Span]string
-	indexed bool
-}
-
-// Share syntax across rows and leave overlapping calls open instead of
-// repeatedly hashing nested subtrees. Only index sites observed in tests.
-func (f *revisionFile) callSyntax(at graph.Span) string {
-	if f.calls == nil {
-		f.calls = make(map[string]*callSyntax)
-		for _, t := range f.tests {
-			for site := range helperSites(t) {
-				if f.calls[site.Path] == nil {
-					f.calls[site.Path] = &callSyntax{sites: make(map[graph.Span]string)}
-				}
-				f.calls[site.Path].sites[site] = ""
-			}
-		}
-	}
-	entry := f.calls[at.Path]
-	if entry == nil {
-		return ""
-	}
-	keys := entry.sites
-	if entry.indexed {
-		return keys[at]
-	}
-	entry.indexed = true
-	root := f.snapshot.index.Root(at.Path)
-	if !root.Valid() {
-		return ""
-	}
-	end := 0
-	for _, n := range root.Tree().Preorder() {
-		if n.Kind() != syntax.Call {
-			continue
-		}
-		s := n.Span()
-		site := graph.Span{Path: at.Path, Line: s.Line, Column: s.Column, Start: s.Start, End: s.End}
-		if _, need := keys[site]; !need {
-			continue
-		}
-		if s.Start < end || s.End <= s.Start {
-			keys[site] = ""
-			continue
-		}
-		keys[site] = lifecycle.SyntaxHash(n)
-		end = s.End
-	}
-	return keys[at]
-}
-
-// Reach describes checks on values already in the test. Even a call with
-// no arguments can contain checks of its own that we could not see.
-func (c *comparison) hiddenChecks(prev, t *graph.Test) map[graph.Span]bool {
-	if !slices.ContainsFunc(prev.Unknowns, func(u *graph.Unknown) bool { return u.MayCheck && u.Call != nil }) {
-		return map[graph.Span]bool{}
-	}
-	type callKey struct {
-		path, syntax string
-		start, end   int
-	}
-	key := func(f *revisionFile, site graph.Span) callKey {
-		from, to := site.Path, site.Path
-		if f == c.was && from == prev.Path || f == c.now && to == t.Path {
-			from, to = prev.Path, t.Path
-		}
-		if hash := c.was.snapshot.files[from]; hash != "" && hash == c.now.snapshot.files[to] && site.End > site.Start {
-			return callKey{path: from, start: site.Start, end: site.End}
-		}
-		if syntax := f.callSyntax(site); syntax != "" {
-			return callKey{path: from, syntax: syntax}
-		}
-		return callKey{}
-	}
-	before, after := helperSites(prev), helperSites(t)
-	// If a gap disappeared, an unmatched call could be its rewritten
-	// form. Never pair duplicate calls by their order in the file.
-	type count struct {
-		before, after int
-		hidden        bool
-	}
-	counts := map[callKey]count{}
-	for at, hidden := range before {
-		k := key(c.was, at)
-		n := counts[k]
-		n.before++
-		n.hidden = n.hidden || hidden
-		counts[k] = n
-	}
-	for at := range after {
-		k := key(c.now, at)
-		n := counts[k]
-		n.after++
-		counts[k] = n
-	}
-	open := false
-	for k, n := range counts {
-		if n.hidden && (k.path == "" || n.before > n.after) {
-			open = true
-		}
-	}
-	for at := range after {
-		k := key(c.now, at)
-		n := counts[k]
-		after[at] = k.path == "" || n.hidden || open && n.before == 0
-	}
-	return after
-}
-
 // before decides whether a finding missing from the base identities is new.
-func (c *comparison) before(t *graph.Test, g *Group, f Finding, hidden map[graph.Span]bool) baseState {
+func (c *comparison) before(t *graph.Test, g *Group, f Finding, hidden map[any]bool) baseState {
 	if f.Rule.Scope == "change" || g.AmbiguousBase {
 		return absent
 	}
@@ -241,10 +113,8 @@ func (c *comparison) before(t *graph.Test, g *Group, f Finding, hidden map[graph
 		return undecided
 	}
 	state := c.was.absence(c.plan, f.Rule, prev, sameClaim(f, g.ID, prev.Path))
-	for v := f.helperSite; state == absent && v != nil; v = v.Caller {
-		if hidden[v.Span] {
-			return undecided
-		}
+	if state == absent && hidden[f.subject] {
+		return undecided
 	}
 	if state == absent && uncertainInputs(f, c.was.groups[prev]) {
 		return undecided
@@ -302,15 +172,15 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 	for _, item := range selected {
 		numbered := slices.Clone(item.group.Findings)
 		assignFindingOrdinals(item.test.DeclarationHash, numbered)
-		var hidden map[graph.Span]bool
+		var hidden map[any]bool
 		for _, f := range numbered {
 			if unmatched[f.occurrence] {
 				delete(unmatched, f.occurrence)
 				r.baseFindingIDs[f.ID] = true
 				continue
 			}
-			if hidden == nil && f.helperSite != nil && item.prev != nil {
-				hidden = c.hiddenChecks(item.prev, item.test)
+			if hidden == nil && f.subject != nil && item.prev != nil {
+				hidden = c.hiddenSubjects(item.prev, item.test, numbered)
 			}
 			switch state := c.before(item.test, item.group, f, hidden); state {
 			case undecided, capped:

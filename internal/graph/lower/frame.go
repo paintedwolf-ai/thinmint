@@ -16,8 +16,7 @@ type frame struct {
 	captures *writings // writes that may reach any variable here
 	self     *graph.Value
 	target   *target
-	site     syntax.Node
-	route    *graph.Invocation
+	site     *graph.Span // the call in the test that led here
 	depth    int
 	inside   *inside // what runs in the middle of it
 	shared   bool    // something that can outlive it sees its variables
@@ -265,7 +264,10 @@ func (c call) enter(fn *closure) *graph.Value {
 	if fn.node == c.at {
 		run() // it is written where it runs, so nothing is called
 	} else {
-		c.in("helper", c.at, false, func() { c.entered(run) })
+		values, loops := len(c.test.Values), len(c.test.Loops)
+		r := c.in("helper", c.at, false, func() { c.entered(run) })
+		r.ValuesFrom, r.ValuesTo = values, len(c.test.Values)
+		r.LoopsFrom, r.LoopsTo = loops, len(c.test.Loops)
 	}
 	if !c.speculative && len(c.test.Checks) == start+1 {
 		fn.check = c.test.Checks[start]
@@ -274,7 +276,12 @@ func (c call) enter(fn *closure) *graph.Value {
 }
 
 func (c call) frameOf(fn *closure) *frame {
-	return &frame{function: fn.node, up: fn.up, caller: c.frame, self: fn.self, site: c.at, depth: c.frame.depth + 1}
+	f := &frame{function: fn.node, up: fn.up, caller: c.frame, self: fn.self, site: c.frame.site, depth: c.frame.depth + 1}
+	if f.site == nil {
+		at := spanOf(c.at)
+		f.site = &at
+	}
+	return f
 }
 
 // through enters a function and keeps the call as a fact of the test. Its results

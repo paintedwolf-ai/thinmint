@@ -280,6 +280,9 @@ func (p conjunct) places(c *graph.Check, at syntax.Node, w state) {
 	if c.Expr = p.written.Raw; !encloses(spanOf(at), p.written.Span) {
 		return
 	}
+	if c.CallSite == c.Span {
+		c.CallSite = p.written.Span
+	}
 	c.Span = p.written.Span
 }
 
