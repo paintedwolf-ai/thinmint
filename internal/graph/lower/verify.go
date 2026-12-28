@@ -318,6 +318,9 @@ func (r *reading) verifies(s checks.Step, double *graph.Value) *graph.Value {
 		on := no
 		if e.double == double {
 			on = r.everywhere(e)
+			if r.overBudget() {
+				return nil
+			}
 		}
 		if on == no {
 			continue

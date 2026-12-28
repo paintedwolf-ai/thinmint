@@ -871,9 +871,13 @@ func (w *state) failedOn(f *flow, of *verdictOf) {
 			} else if len(checks) > 1 && idx+1 < len(checks) {
 				continue
 			}
-			if c.failed != nil && p.last.has(c.failed, seen) == yes {
+			if c.failed != nil && w.has(p.last, c.failed, seen) == yes {
 				attributed[i] = true
 				continue
+			}
+			if w.overBudget() {
+				*f = f.uncertainContinuation()
+				return
 			}
 			if !cloned {
 				f.paths = slices.Clone(f.paths)
@@ -902,19 +906,26 @@ func (w *state) failedOn(f *flow, of *verdictOf) {
 			continue
 		}
 		p := &f.paths[i]
-		if of.fallback != nil && p.last.has(of.fallback, fallbackSeen) == yes {
+		if of.fallback != nil && w.has(p.last, of.fallback, fallbackSeen) == yes {
 			continue
 		}
 		already := false
 		for idx, c := range checks {
+			if w.overBudget() {
+				break
+			}
 			if c.check.Fatal {
 				already = true
 				break
 			}
-			if c.failed != nil && p.last.has(c.failed, seenByCheck[idx]) == yes {
+			if c.failed != nil && w.has(p.last, c.failed, seenByCheck[idx]) == yes {
 				already = true
 				break
 			}
+		}
+		if w.overBudget() {
+			*f = f.uncertainContinuation()
+			return
 		}
 		if already {
 			continue

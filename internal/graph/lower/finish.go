@@ -38,11 +38,13 @@ func (w *state) finish() {
 	}
 	if h.full {
 		w.limit("path size limit")
+	}
+	// An interrupted walk can leave a path without its failure exit.
+	if w.overBudget() || h.full {
 		for _, p := range w.test.Paths {
-			p.Unknown, p.Merged = true, true
+			p.Unknown, p.Merged = true, p.Merged || h.full
 		}
 	}
-	w.overBudget()
 	is := w.skipped()
 	w.test.Skipped = w.test.Skipped || is == yes
 	w.test.MaySkip = !w.test.Skipped && is == perhaps
