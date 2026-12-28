@@ -367,11 +367,11 @@ kinds:
   override_modifier: {transparent: none}
   class_declaration:
     is: class
-    set: {form: class, name: {from: {field: name}}}
+    set: {form: class, space: value, name: {from: {field: name}}}
     parts: {annotations: {use: decorators}, type_parameters: {field: type_parameters}, bases: {use: bases}, members: {field: body}}
   abstract_class_declaration:
     is: class
-    set: {form: class, name: {from: {field: name}}, abstract: {has: {child: ["'abstract'"]}}}
+    set: {form: class, space: value, name: {from: {field: name}}, abstract: {has: {child: ["'abstract'"]}}}
     parts: {annotations: {use: decorators}, type_parameters: {field: type_parameters}, bases: {use: bases}, members: {field: body}}
   class:
     is: class
@@ -493,13 +493,13 @@ kinds:
   enum_assignment: {transparent: true}
   internal_module:
     is: class
-    set: {form: namespace, name: {from: {field: name}}}
+    set: {form: namespace, space: members, name: {from: {field: name}}}
     parts: {members: {in: [{field: body}, {child: [statement]}]}}
   module:
     cases:
       - {when: [{of: {field: name}, kind: [string]}], opaque: declarations of another module}
       - is: class
-        set: {form: namespace, name: {from: {field: name}}}
+        set: {form: namespace, space: members, name: {from: {field: name}}}
         parts: {members: {in: [{field: body}, {child: [statement]}]}}
   ambient_declaration:
     cases:
