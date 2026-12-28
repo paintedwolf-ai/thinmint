@@ -124,20 +124,36 @@ func TestNumericSignCompletion(t *testing.T) {
 			"assert.ok(true && +1n)",
 			"const x = 1n; assert.ok(+x || true)",
 			"assert.ok(+(-1n) || true)",
-			"if (+1n) { assert.ok(true) }",
+			"assert.ok((true && +1n) || true)",
 		} {
-			g := branchTest(t, ext, "value.test."+ext, read(body+"; assert.ok(true)"))
-			if len(g.Checks) != 0 || len(g.Paths) != 1 || !g.Paths[0].HasExit("throw") || g.IsPathSuccessful(g.Paths[0]) {
-				t.Errorf("%s %s: expected only an escaping conversion failure, got %d checks and %d paths", ext, body, len(g.Checks), len(g.Paths))
+			g := branchTest(t, ext, "value.test."+ext, read(body))
+			if len(g.Paths) != 1 || !g.Paths[0].HasExit("throw") || len(g.Paths[0].Checks) != 0 || g.IsPathSuccessful(g.Paths[0]) {
+				t.Errorf("%s %s: expected only an escaping conversion failure before the check", ext, body)
+			}
+			if len(g.Checks) != 1 || g.Checks[0].Kind == "constant" {
+				t.Errorf("%s %s: the stated check has no constant result", ext, body)
 			}
 		}
 		for _, expr := range []string{"-1n", "+1", "true || +1n"} {
 			g := branchTest(t, ext, "value.test."+ext, read("assert.ok("+expr+")"))
-			if len(g.Checks) != 1 || g.Checks[0].Variant != "always_true" || len(g.Paths) != 1 || !g.IsPathSuccessful(g.Paths[0]) {
+			if len(g.Checks) != 1 || g.Checks[0].Kind != "constant" || len(g.Paths) != 1 || !g.IsPathSuccessful(g.Paths[0]) || len(g.Exits) != 0 {
 				t.Errorf("%s %s: expected a successful constant check", ext, expr)
 			}
 		}
-		g := branchTest(t, ext, "value.test."+ext, read(`try { assert.ok(+1n) }
+		g := branchTest(t, ext, "value.test."+ext, read("if (+1n) {assert.ok(true)}; assert.ok(true)"))
+		if len(g.Checks) != 2 || len(g.Paths) != 1 || !g.Paths[0].HasExit("throw") || len(g.Paths[0].Checks) != 0 {
+			t.Errorf("%s: both stated checks must be unreachable after the rejected guard", ext)
+		}
+		g = branchTest(t, ext, "value.test."+ext, read("assert.ok(read() || +1n)"))
+		var checked, escaped bool
+		for _, p := range g.Paths {
+			checked = checked || g.IsPathSuccessful(p) && len(p.Checks) == 1
+			escaped = escaped || p.HasExit("throw") && len(p.Checks) == 0
+		}
+		if len(g.Checks) != 1 || g.Checks[0].Kind == "constant" || !checked || !escaped {
+			t.Errorf("%s: expected a checked bypass and an unchecked throw", ext)
+		}
+		g = branchTest(t, ext, "value.test."+ext, read(`try { assert.ok(+1n) }
 catch(e) { assert.ok(true) }
 finally { assert.ok(true) }`))
 		if len(g.Paths) != 1 || !g.Paths[0].HasCaughtFailure() || len(g.Paths[0].Checks) != 2 || g.Paths[0].Checks[0].Span.Line != 3 || g.Paths[0].Checks[1].Span.Line != 4 {

@@ -341,9 +341,14 @@ func (w operators) shortCircuit(op syntax.Operator, at syntax.Node, left *graph.
 		w.controls = w.controls[:len(w.controls)-1]
 	}
 	w.set(result, value)
+	onlyShort := short.live() && !w.now.live()
 	w.now = w.join(base, short, w.now)
 	if value == nil {
-		return left
+		// A throwing right operand leaves a value only on paths that skipped it.
+		if onlyShort {
+			return left
+		}
+		return nil
 	}
 	resultValue := w.expression(at, symbol(op), left, value)
 	if len(sides) > 0 && composed(resultValue) {
