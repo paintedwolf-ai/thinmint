@@ -1886,9 +1886,13 @@ The selected framework row must explain a call that receives the table.
 It can read rows, parameter names or a list or tuple of display labels
 through `labels`, as with pytest's `ids`. A callback's effects stay unknown.
 Display labels do not establish row identity. Registration calls still
-assume the project does not select tests by label. Sharing a table with
-an indirect pytest parametrization can make its rows unknown for direct
-uses too, because a fixture supplies the test values.
+assume the project does not select tests by label.
+
+For pytest, an absent or explicitly false `indirect` allows direct cells.
+With `indirect=True` or a sequence of fixture names, a fixture can transform
+the supplied value. Thinmint leaves the table unresolved as a whole,
+including direct columns in a mixed table and even an empty name list.
+Direct uses of the same shared table can also become unresolved.
 
 The limit is 256 rows per declaration, including combinations of sources.
 If a table exceeds the limit or a source cannot be read, thinmint counts
