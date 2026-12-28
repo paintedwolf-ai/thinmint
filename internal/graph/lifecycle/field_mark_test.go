@@ -1022,8 +1022,19 @@ def test_a():
 			distinctDirOrigins = append(distinctDirOrigins, a)
 		}
 	}
-	if len(distinctDirOrigins) != 2 || distinctDirOrigins[0] == distinctDirOrigins[1] {
-		t.Errorf("distinct origins conditional replacement DirectorySearched=%+v, want 2 distinct origins", distinctDirOrigins)
+	if len(distinctDirOrigins) != 2 || distinctDirOrigins[0].At == distinctDirOrigins[1].At {
+		t.Fatalf("distinct origins conditional replacement DirectorySearched=%+v, want 2 distinct origin nodes", distinctDirOrigins)
+	}
+	originPaths := make([]string, 0, len(distinctDirOrigins))
+	for _, a := range distinctDirOrigins {
+		if !a.At.Valid() {
+			t.Fatalf("expected valid origin node on assumption %+v", a)
+		}
+		originPaths = append(originPaths, a.At.Tree().Path())
+	}
+	if !slices.Contains(originPaths, "third_party/flags_a/__init__.py") ||
+		!slices.Contains(originPaths, "third_party/flags_b/__init__.py") {
+		t.Errorf("distinct origins conditional replacement paths=%q, want both flags_a and flags_b", originPaths)
 	}
 
 	// Unconditional replacement discarding prior assumption-bearing xfail must not leak stale reliance.
@@ -1042,5 +1053,178 @@ def test_a():
 	}
 	if discardedTests[0].Lenient != nil || hasReason(discardedTests[0].Assumed, resolve.DirectorySearched) {
 		t.Errorf("discarded unconditional replacement leaked stale state: Lenient=%+v Assumed=%+v", discardedTests[0].Lenient, discardedTests[0].Assumed)
+	}
+}
+
+func TestPythonEnclosingGuardFieldMarkReliance(t *testing.T) {
+	t.Parallel()
+	discoverFiles := func(t *testing.T, files map[string]string, target string) []*lifecycle.Test {
+		t.Helper()
+		var trees []*syntax.Tree
+		var targetTree *syntax.Tree
+		for path, src := range files {
+			surf, ok := language.ForPath(path)
+			if !ok {
+				t.Fatalf("surface not found for %s", path)
+			}
+			tree, err := syntax.Parse(path, surf, []byte(src))
+			if err != nil {
+				t.Fatalf("parse %s: %v", path, err)
+			}
+			trees = append(trees, tree)
+			if path == target {
+				targetTree = tree
+			}
+		}
+		fw := frameworks.Builtin()
+		prog := resolve.New(trees, nil, fw, nil)
+		tests, _, err := lifecycle.New(prog, fw, nil).Discover(targetTree)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tests
+	}
+
+	dirAssumptions := func(assumed []resolve.Assumption) []resolve.Assumption {
+		var out []resolve.Assumption
+		for _, a := range assumed {
+			if a.Reason == resolve.DirectorySearched {
+				out = append(out, a)
+			}
+		}
+		return out
+	}
+
+	originPath := func(t *testing.T, a resolve.Assumption) string {
+		t.Helper()
+		if !a.At.Valid() {
+			t.Fatalf("expected valid syntax node on assumption %+v", a)
+		}
+		return a.At.Tree().Path()
+	}
+
+	// 1. Enclosing imported constant guard = True carries reliance to pytestmark replace.
+	trueTests := discoverFiles(t, map[string]string{
+		"third_party/flags/__init__.py": "FLAG = True\n",
+		"test_marks.py": `import pytest
+from flags import FLAG
+if FLAG:
+    pytestmark = [pytest.mark.skip(reason="flag")]
+def test_a():
+    assert True
+`,
+	}, "test_marks.py")
+	if len(trueTests) != 1 || !trueTests[0].Runs.Never {
+		t.Fatalf("enclosing true guard: got %+v, want single test with Runs.Never=true", trueTests)
+	}
+	if origins := dirAssumptions(trueTests[0].Assumed); len(origins) != 1 || originPath(t, origins[0]) != "third_party/flags/__init__.py" {
+		t.Errorf("enclosing true guard DirectorySearched=%+v, want 1 origin at third_party/flags/__init__.py", origins)
+	}
+
+	// 2. Enclosing imported constant guard = False preserves reliance without
+	// evaluating the unreachable RHS or introducing any new effective mark/gap.
+	falseTests := discoverFiles(t, map[string]string{
+		"third_party/flags/__init__.py": "FLAG = False\n",
+		"test_marks.py": `import pytest
+from flags import FLAG
+if FLAG:
+    pytestmark = [pytest.mark.skip(reason="flag"), unreachable_unknown_mark]
+def test_a():
+    assert True
+`,
+	}, "test_marks.py")
+	if len(falseTests) != 1 || !falseTests[0].Runs.Runs || falseTests[0].Lenient != nil || len(falseTests[0].Gaps) != 0 {
+		t.Fatalf("enclosing false guard: got Runs=%+v Lenient=%+v Gaps=%+v, want Runs=true Lenient=nil Gaps=0",
+			falseTests[0].Runs, falseTests[0].Lenient, falseTests[0].Gaps)
+	}
+	if origins := dirAssumptions(falseTests[0].Assumed); len(origins) != 1 || originPath(t, origins[0]) != "third_party/flags/__init__.py" {
+		t.Errorf("enclosing false guard DirectorySearched=%+v, want 1 origin at third_party/flags/__init__.py", origins)
+	}
+
+	// 3. Appending after that empty false-arm effect preserves both the false-arm
+	// reliance and the subsequent append without leaking unreachable RHS marks.
+	appendAfterFalse := discoverFiles(t, map[string]string{
+		"third_party/flags/__init__.py": "FLAG = False\n",
+		"test_marks.py": `import pytest
+from flags import FLAG
+if FLAG:
+    pytestmark = [pytest.mark.skip(reason="flag"), unreachable_unknown_mark]
+pytestmark += [pytest.mark.xfail(True, reason="after")]
+def test_a():
+    assert True
+`,
+	}, "test_marks.py")
+	if len(appendAfterFalse) != 1 || !appendAfterFalse[0].Runs.Runs ||
+		appendAfterFalse[0].Lenient == nil || !appendAfterFalse[0].Lenient.Runs || len(appendAfterFalse[0].Gaps) != 0 {
+		t.Fatalf("append after false guard: got Runs=%+v Lenient=%+v Gaps=%+v, want Runs=true Lenient.Runs=true Gaps=0",
+			appendAfterFalse[0].Runs, appendAfterFalse[0].Lenient, appendAfterFalse[0].Gaps)
+	}
+	if origins := dirAssumptions(appendAfterFalse[0].Assumed); len(origins) != 1 || originPath(t, origins[0]) != "third_party/flags/__init__.py" {
+		t.Errorf("append after false guard DirectorySearched=%+v, want 1 origin at third_party/flags/__init__.py", origins)
+	}
+
+	// 4. Nested guards with distinct imported origins retain both origin nodes
+	// (distinguished by At) across both true and false inner arms and conditional appends.
+	nestedTests := discoverFiles(t, map[string]string{
+		"third_party/flags_a/__init__.py": "FLAG_A = True\n",
+		"third_party/flags_b/__init__.py": "FLAG_B = False\n",
+		"test_marks.py": `import os, pytest
+from flags_a import FLAG_A
+from flags_b import FLAG_B
+pytestmark = [pytest.mark.xfail(False, reason="base")]
+if FLAG_A:
+    if FLAG_B:
+        pytestmark = [pytest.mark.skip(reason="nested")]
+    if os.environ.get("EXTRA"):
+        pytestmark += [pytest.mark.xfail(True, reason="extra")]
+def test_a():
+    assert True
+`,
+	}, "test_marks.py")
+	if len(nestedTests) != 1 || !nestedTests[0].Runs.Runs || nestedTests[0].Lenient == nil || nestedTests[0].Lenient.Runs || nestedTests[0].Lenient.Never {
+		t.Fatalf("nested guards: got Runs=%+v Lenient=%+v, want Runs=true Lenient=unsure", nestedTests[0].Runs, nestedTests[0].Lenient)
+	}
+	nestedOrigins := dirAssumptions(nestedTests[0].Assumed)
+	if len(nestedOrigins) != 2 || nestedOrigins[0].At == nestedOrigins[1].At {
+		t.Fatalf("nested guards DirectorySearched=%+v, want 2 distinct origin nodes", nestedOrigins)
+	}
+	nestedPaths := []string{originPath(t, nestedOrigins[0]), originPath(t, nestedOrigins[1])}
+	if !slices.Contains(nestedPaths, "third_party/flags_a/__init__.py") ||
+		!slices.Contains(nestedPaths, "third_party/flags_b/__init__.py") {
+		t.Errorf("nested guards origin paths=%q, want both flags_a and flags_b", nestedPaths)
+	}
+
+	// 5. Unconditional replacement resets prior enclosing-guard reliance across
+	// both Runs (skip) and Lenient (xfail) assignments.
+	for _, tc := range []struct {
+		name string
+		mark string
+	}{
+		{name: "runs_skip_reset", mark: `pytest.mark.skip(reason="flag")`},
+		{name: "lenient_xfail_reset", mark: `pytest.mark.xfail(True, reason="flag")`},
+	} {
+		resetTests := discoverFiles(t, map[string]string{
+			"third_party/flags/__init__.py": "FLAG = True\n",
+			"test_marks.py":                 "import pytest\nfrom flags import FLAG\nif FLAG:\n    pytestmark = [" + tc.mark + "]\npytestmark = []\ndef test_a():\n    assert True\n",
+		}, "test_marks.py")
+		if len(resetTests) != 1 || !resetTests[0].Runs.Runs || resetTests[0].Lenient != nil || len(dirAssumptions(resetTests[0].Assumed)) != 0 {
+			t.Errorf("%s: leaked state after unconditional replacement: Runs=%+v Lenient=%+v Assumed=%+v",
+				tc.name, resetTests[0].Runs, resetTests[0].Lenient, resetTests[0].Assumed)
+		}
+	}
+
+	// 6. Unrelated guard control must not propagate branch assumptions to tests.
+	unrelatedTests := discoverFiles(t, map[string]string{
+		"third_party/flags/__init__.py": "FLAG = True\n",
+		"test_marks.py": `import pytest
+from flags import FLAG
+if FLAG:
+    OTHER = 1
+def test_a():
+    assert True
+`,
+	}, "test_marks.py")
+	if len(unrelatedTests) != 1 || !unrelatedTests[0].Runs.Runs || len(dirAssumptions(unrelatedTests[0].Assumed)) != 0 {
+		t.Errorf("unrelated guard control leaked reliance: Runs=%+v Assumed=%+v", unrelatedTests[0].Runs, unrelatedTests[0].Assumed)
 	}
 }
