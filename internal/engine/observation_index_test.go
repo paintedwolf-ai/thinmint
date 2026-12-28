@@ -543,11 +543,24 @@ def test_ticket():
 					t.Fatalf("expected an unresolved constructor and a field check: %+v", op)
 				}
 				o := a.insights(g)[op]
-				if o.complete() || g.Checks[0].Operands[0].Unknown == tc.projection {
+				unknown := !tc.projection || tc.name == "static"
+				if o.complete() || g.Checks[0].Operands[0].Unknown != unknown {
 					t.Fatalf("unexpected projection or complete observation: %+v", o)
 				}
 				projected := slices.ContainsFunc(o.observations, func(row *constraintObservation) bool {
-					return row.kind == "projection" && !row.direct && row.check == g.Checks[0]
+					if row.kind != "projection" || row.direct || row.check != g.Checks[0] {
+						return false
+					}
+					if unknown {
+						link := a.wrap(row)
+						if !row.uncertain || row.independent != query.Unknown || a.fact("establishes", []any{link, row.kind}) != query.Unknown || a.fact("direct_observation", []any{link}) != query.Unknown {
+							t.Fatal("unknown field supplied a fact")
+						}
+						if _, _, ok := replayConstraintObservation(a, row); ok {
+							t.Fatal("unknown field supplied a replay constraint")
+						}
+					}
+					return true
 				})
 				if projected != tc.projection {
 					t.Fatalf("projection = %v, want %v", projected, tc.projection)
