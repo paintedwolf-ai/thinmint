@@ -536,7 +536,7 @@ func TestSparseStoredPrevChainChargesBudgetAndIsolatesBranches(t *testing.T) {
 		b, first, _, cur, sibling, midTarget, sibTarget := buildChain()
 		workBefore := b.cost.Work
 		// Exact budget for all storedPrev link hops (steps - midStep = 50 links from cur to midNode).
-		b.budget = workBefore + (steps - midStep)
+		b.ways.budget = workBefore + (steps - midStep)
 		held := b.heldBy(cur)
 		if b.cost.Work != workBefore+(steps-midStep) {
 			t.Fatalf("work charged = %d, want %d (exact storedPrev link count)", b.cost.Work-workBefore, steps-midStep)
@@ -547,7 +547,7 @@ func TestSparseStoredPrevChainChargesBudgetAndIsolatesBranches(t *testing.T) {
 		if !contains(held, midTarget) || contains(held, sibTarget) {
 			t.Fatalf("heldBy(cur) mid=%v sib=%v, want mid=true sib=false", contains(held, midTarget), contains(held, sibTarget))
 		}
-		b.budget = 0
+		b.ways.budget = 0
 		if contains(b.heldBy(first), midTarget) {
 			t.Fatalf("older alias first must not observe future midTarget")
 		}
@@ -561,7 +561,7 @@ func TestSparseStoredPrevChainChargesBudgetAndIsolatesBranches(t *testing.T) {
 		t.Parallel()
 		b, _, _, cur, _, midTarget, _ := buildChain()
 		workBefore := b.cost.Work
-		b.budget = workBefore + 10
+		b.ways.budget = workBefore + 10
 		held := b.heldBy(cur)
 		if !b.reached[graph.WorkLimit] {
 			t.Fatalf("expected WorkLimit to be recorded on budget cutoff")
@@ -580,8 +580,8 @@ func TestSparseStoredPrevChainChargesBudgetAndIsolatesBranches(t *testing.T) {
 	t.Run("production caller path enforces WorkLimit and unknown on sparse chain", func(t *testing.T) {
 		t.Parallel()
 		b, _, _, cur, _, _, _ := buildChain()
-		b.budget = b.cost.Work + 10
-		b.mutation().loseHeld(cur, &graph.Value{Kind: "call"}, true)
+		b.ways.budget = b.cost.Work + 10
+		spread{&b.state}.mutation().loseHeld(cur, &graph.Value{Kind: "call"}, true)
 		if !b.reached[graph.WorkLimit] || len(b.test.Unknowns) == 0 {
 			t.Fatalf("loseHeld did not record WorkLimit/unknown on sparse chain cutoff: limit=%v unknowns=%d", b.reached[graph.WorkLimit], len(b.test.Unknowns))
 		}
