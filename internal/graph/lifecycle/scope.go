@@ -18,26 +18,28 @@ const (
 
 // scope is a file, class or suite with what it declares for its tests.
 type scope struct {
-	kind      string
-	node      syntax.Node
-	name      string
-	outer     *scope
-	body      callable // of a suite that a call registers
-	suite     role     // what makes a class or call a suite, if anything
-	mark      mark
-	flags     []declared // fields whose value says whether the tests run
-	flag      mark       // what the flags of the scope and its bases come to
-	marks     []role     // all annotations of it
-	rows      []role     // annotations that supply rows to each test
-	asks      []role     // annotations that name providers
-	gives     []role     // annotations that fill a parameter of each test
-	hooks     []declared
-	providers []declared
-	lineage   []*scope // a class and its bases, the outermost base first
-	bases     []resolve.Base
-	unread    resolve.Base         // the first base that nothing explains
-	assumed   []resolve.Assumption // what finding its bases and what runs it relies on
-	gaps      []Gap
+	kind           string
+	node           syntax.Node
+	name           string
+	outer          *scope
+	body           callable // of a suite that a call registers
+	suite          role     // what makes a class or call a suite, if anything
+	mark           mark
+	flags          []declared // fields whose value says whether the tests run
+	flag           mark       // what the flags of the scope and its bases come to
+	fieldMarks     map[string]*fieldMarkState
+	fieldMarkOrder []string
+	marks          []role // all annotations of it
+	rows           []role // annotations that supply rows to each test
+	asks           []role // annotations that name providers
+	gives          []role // annotations that fill a parameter of each test
+	hooks          []declared
+	providers      []declared
+	lineage        []*scope // a class and its bases, the outermost base first
+	bases          []resolve.Base
+	unread         resolve.Base         // the first base that nothing explains
+	assumed        []resolve.Assumption // what finding its bases and what runs it relies on
+	gaps           []Gap
 }
 
 // declared is a hook or provider in its scope.
@@ -150,9 +152,34 @@ func (e *engine) class(n syntax.Node, outer *scope) *scope {
 	return s
 }
 
-// settle reads the flags of a scope. A class takes a flag of its bases that it
-// does not set itself.
+// fieldMarkState tracks the resolved state of one convention field mark
+// (such as pytestmark) within a single scope.
+type fieldMarkState struct {
+	mark  mark
+	roles []role
+	gaps  []Gap
+}
+
+// settle reads the flags and resolved field marks of a scope. A class takes a
+// flag of its bases that it does not set itself.
 func (e *engine) settle(s *scope) {
+	for _, name := range s.fieldMarkOrder {
+		st := s.fieldMarks[name]
+		s.gaps = append(s.gaps, st.gaps...)
+		s.mark = s.mark.and(st.mark)
+		for _, r := range st.roles {
+			s.marks = append(s.marks, r)
+			if r.row.Rows != nil || r.unknownField("rows") {
+				s.rows = append(s.rows, r)
+			}
+			if r.row.Asks != nil {
+				s.asks = append(s.asks, r)
+			}
+			if gives(r) {
+				s.gives = append(s.gives, r)
+			}
+		}
+	}
 	var seen []string
 	for _, c := range slices.Backward(s.family()) {
 		for _, d := range slices.Backward(c.flags) {
@@ -299,12 +326,7 @@ func (e *engine) declare(n syntax.Node, s *scope, m mark) {
 			s.flags = append(s.flags, declared{role: r, decl: n, mark: m})
 			continue
 		} else if c != nil && c.Kind == "field" {
-			listed := e.listed(n)
-			missing, unsure := openGaps(listed)
-			s.gaps, s.mark = append(s.gaps, missing...), s.mark.and(unsure)
-			for _, r := range listed {
-				s.annotate(e, r)
-			}
+			e.applyFieldMark(n, s, m)
 			continue
 		}
 		s.add(declared{role: r, decl: n, body: callableOf(n), names: e.names(r, n), mark: m.and(e.markOf(r)), scope: s})
@@ -371,6 +393,66 @@ func (s *scope) annotate(e *engine, r role) {
 	}
 	if gives(r) {
 		s.gives = append(s.gives, r)
+	}
+}
+
+// applyFieldMark updates one convention field mark (e.g. pytestmark) in s,
+// distinguishing unconditional replacement, augmented append, and conditional
+// branches while skipping unreachable assignments.
+func (e *engine) applyFieldMark(n syntax.Node, s *scope, m mark) {
+	if m.never {
+		return
+	}
+	listed := e.listed(n)
+	missing, rhsMark := openGaps(listed)
+	rhsGaps := missing
+	var rhsRoles []role
+	for _, lr := range listed {
+		if lr.row == nil {
+			continue
+		}
+		lm := e.markOf(lr)
+		rhsMark = rhsMark.and(lm)
+		rhsGaps = append(rhsGaps, unsureGap(lm, lr)...)
+		rhsGaps = append(rhsGaps, lr.open()...)
+		rhsRoles = append(rhsRoles, lr)
+	}
+	name := declaredName(n)
+	if s.fieldMarks == nil {
+		s.fieldMarks = map[string]*fieldMarkState{}
+	}
+	st, exists := s.fieldMarks[name]
+	if !exists {
+		st = &fieldMarkState{}
+		s.fieldMarks[name] = st
+		s.fieldMarkOrder = append(s.fieldMarkOrder, name)
+	}
+	ops := n.Ops()
+	isReplace := len(ops) == 0
+	isAppend := len(ops) == 1 && ops[0] == syntax.OpAdd
+	conditional := m.unsure || len(m.when) > 0
+	switch {
+	case !conditional && isReplace:
+		*st = fieldMarkState{mark: rhsMark, roles: rhsRoles, gaps: rhsGaps}
+	case !conditional && isAppend:
+		st.mark = st.mark.and(rhsMark)
+		st.roles = append(st.roles, rhsRoles...)
+		st.gaps = append(st.gaps, rhsGaps...)
+	case conditional && isReplace:
+		st.gaps = append(st.gaps, rhsGaps...)
+		if st.mark.never && rhsMark.never {
+			st.mark = mark{never: true}
+		} else {
+			st.mark.never = false
+			st.mark.unsure = true
+		}
+	case conditional && isAppend:
+		st.gaps = append(st.gaps, rhsGaps...)
+		if !st.mark.never && (rhsMark.never || rhsMark.unsure || len(rhsMark.when) > 0) {
+			st.mark.unsure = true
+		}
+	default:
+		st.mark.unsure = true
 	}
 }
 
