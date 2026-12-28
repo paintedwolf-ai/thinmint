@@ -184,6 +184,9 @@ func TestReleaseVerifyWorkflowScript(t *testing.T) {
 	if err != nil {
 		t.Skip("sha256sum not available")
 	}
+	if err := exec.Command("python3", "-c", "import yaml").Run(); err != nil {
+		t.Skip("python3 PyYAML not available")
+	}
 	workflowPath, err := filepath.Abs(filepath.Join(".github", "workflows", "release.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -256,6 +259,19 @@ func TestReleaseVerifyWorkflowScript(t *testing.T) {
 		}
 		if !slices.Equal(got, want) {
 			t.Fatalf("publish entries = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("missing_target_fails", func(t *testing.T) {
+		t.Parallel()
+		_, dist := makeDist(t)
+		for _, suffix := range []string{"", ".version", ".scan.json", ".notices"} {
+			if err := os.Remove(filepath.Join(dist, "thinmint-darwin-arm64"+suffix)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if out, err := runVerify(t, dist, ""); err == nil {
+			t.Fatalf("expected missing target to fail, got pass:\n%s", out)
 		}
 	})
 
