@@ -19,7 +19,7 @@ func TestRowProjectionEvidence(t *testing.T) {
 				"prod.go": `package p
 func compute(x int) string { return "ok" }`,
 				"a_test.go": `package p
-import ("testing";"github.com/paintedwolf-ai/thinmint/internal/graph")
+import "testing"
 type Row struct { value, label string }
 func TestResult(t *testing.T) {
 	got:=compute(1)
