@@ -199,8 +199,13 @@ func (p *Program) inherit() heirs {
 		if p.misses(f) {
 			h.loose[f.tree.Surface()] = true
 		}
+		if len(f.classes) == 0 {
+			continue
+		}
+		// Keep the lineages, but release local lookups after each file.
+		reader := p.ForDiscovery(f.tree)
 		for _, class := range f.classes {
-			q := p.query()
+			q := reader.query()
 			q.listing = true
 			for i, s := range q.lineage(class) {
 				if s.base != nil && s.base.Outcome == Unknown {

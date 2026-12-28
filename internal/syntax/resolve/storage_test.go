@@ -281,3 +281,35 @@ func TestDiscoveryUsesItsOwnDependencies(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestInheritanceReader(t *testing.T) {
+	t.Parallel()
+	for _, warm := range []bool{false, true} {
+		for _, base := range []string{"Parent", "other"} {
+			p := project(t, nil, map[string]string{
+				"base.py":  "class Parent: pass\ndef other(): pass\n",
+				"child.py": "from base import " + base + " as P\nclass Child(P): pass #1\n",
+			})
+			parent := p.files["base.py"].classes[0]
+			child := p.files["child.py"].classes[0]
+			name := at(t, p, "child.py", "#1", "P")
+			if warm {
+				p.ForDiscovery(child.Tree()).Lineage(child)
+			}
+			h := p.heirs()
+			if _, shared := p.answers.Load(ask{name, false}); shared {
+				t.Errorf("%s warm=%t: inventory retained the local base lookup", base, warm)
+			}
+			derived := h.of[parent]
+			loose := h.loose[child.Tree().Surface()]
+			classes, outside, _ := p.Lineage(child)
+			if base == "Parent" {
+				if len(derived) != 1 || derived[0] != child || loose || len(classes) != 2 || classes[1] != parent || len(outside) != 0 || p.Identity(name).Decl != parent {
+					t.Errorf("warm=%t: missing cross-file inheritance", warm)
+				}
+			} else if len(derived) != 0 || !loose || len(classes) != 1 || len(outside) != 1 || outside[0].Outcome != Unknown {
+				t.Errorf("warm=%t: indeterminate base treated as known", warm)
+			}
+		}
+	}
+}
