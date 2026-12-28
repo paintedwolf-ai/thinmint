@@ -13,7 +13,7 @@ type spread struct{ *state }
 func (w spread) mutated(object *graph.Value) {
 	object.Mutated = true
 	w.test.HasWrites = true
-	w.loseMembers(object, object, map[*graph.Value]bool{})
+	w.mutation().loseMembers(object, object)
 }
 
 // lose makes what a slot holds unknown. It depends on what it was and on what
@@ -58,36 +58,50 @@ func (s *slot) title() string {
 // is copied only leads to what its fields hold.
 func (w spread) given(v, by *graph.Value) {
 	if v != nil && v.Kind == collectionKind && w.referenceCollection(v) == no {
-		w.loseInside(v, by, map[*graph.Value]bool{})
+		w.mutation().loseInside(v, by)
 		return
 	}
-	w.loseMembers(v, by, map[*graph.Value]bool{})
+	w.mutation().loseMembers(v, by)
+}
+
+// A mutation walks into the values exposed to one write and back out
+// through the literals that contain them. Neither walk spans a flow join.
+type mutation struct {
+	spread
+	seen    map[*graph.Value]bool
+	reached map[*graph.Value]holder
+	absent  map[*graph.Value]bool
+	at      *cells
+}
+
+func (w spread) mutation() *mutation {
+	return &mutation{spread: w, seen: map[*graph.Value]bool{}}
 }
 
 // loseMembers makes the members of an object unknown, and those of the objects
 // it holds or leads to.
-func (w spread) loseMembers(object, by *graph.Value, seen map[*graph.Value]bool) {
-	if object == nil || seen[object] {
+func (w *mutation) loseMembers(object, by *graph.Value) {
+	if object == nil || w.seen[object] {
 		return
 	}
-	w.loseInside(object, by, seen)
+	w.loseInside(object, by)
 	w.loseAll(object, by)
 	if s := w.about[object].address; s != nil && s.object != object {
 		w.lose(s, by)
 	}
 	w.renew(object, by, nothing)
-	w.loseInside(w.someOf[object], by, seen)
+	w.loseInside(w.someOf[object], by)
 }
 
 // loseInside does so for the objects that an object holds or leads to, but not
 // for the object itself.
-func (w spread) loseInside(object, by *graph.Value, seen map[*graph.Value]bool) {
-	if object == nil || seen[object] {
+func (w *mutation) loseInside(object, by *graph.Value) {
+	if object == nil || w.seen[object] {
 		return
 	}
-	seen[object] = true
+	w.seen[object] = true
 	for _, x := range w.heldBy(object) {
-		w.loseMembers(x, by, seen)
+		w.loseMembers(x, by)
 	}
 }
 
@@ -235,11 +249,11 @@ func (w spread) done(all []changing, by *graph.Value, at func(changing) []*graph
 			switch {
 			case v == nil:
 			case c.inside:
-				w.loseInside(v, by, map[*graph.Value]bool{})
+				w.mutation().loseInside(v, by)
 			case c.of == anArgument:
 				w.given(v, by)
 			default:
-				w.loseMembers(v, by, map[*graph.Value]bool{})
+				w.mutation().loseMembers(v, by)
 			}
 		}
 	}
