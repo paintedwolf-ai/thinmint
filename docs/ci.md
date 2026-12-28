@@ -28,6 +28,12 @@ a literal NUL byte still has a digest. A file above 4 MiB has none. Naming
 an unreadable test file still requests analysis of that file, even when
 its bytes match the base.
 
+For a unique exact move within a language surface, thinmint compares
+discovery with the file at its old path. A rename can stop matching the
+runner's file settings and produce an exclusion warning. An existing
+unresolved registration moving with its owner does not by itself make
+coverage incomplete. A copy has no such proof of prior coverage.
+
 An unchanged test can acquire a new path through helpers to a call that
 might register another test. If thinmint cannot resolve that call, the
 changed gate reports incomplete coverage even with `--direct`. A different

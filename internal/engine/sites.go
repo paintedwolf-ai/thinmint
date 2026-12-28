@@ -222,8 +222,7 @@ func (r *openRoutes) key(u *lifecycle.Unclassified, current bool) string {
 	return key.String()
 }
 
-func (r *openRoutes) newRoute(path string) string {
-	old, next := r.other.code[path], r.source.code[path]
+func (r *openRoutes) newRoute(old, next index.Code) string {
 	order := func(a, b index.Location) int {
 		return cmp.Or(strings.Compare(a.Path, b.Path), cmp.Compare(a.Start, b.Start), cmp.Compare(a.End, b.End))
 	}
