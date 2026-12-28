@@ -284,7 +284,13 @@ func (t *trial) gate() {
 		when = []lifecycle.Condition{{Is: true}}
 	}
 	for _, c := range when {
-		v := t.eval(c.At)
+		var v *graph.Value
+		if c.Build() {
+			v = t.made(c.At, "id")
+			v.Unknown = true
+		} else {
+			v = t.eval(c.At)
+		}
 		if v == nil {
 			v = t.made(t.Declaration, "id")
 			v.Unknown = true
@@ -374,7 +380,12 @@ func (t *trial) sharedGlobals(h lifecycle.Hook) {
 				by = t.priorUse(h.Body)
 			}
 			spread{&t.state}.mutation().loseMembers(v, by)
-			spread{&t.state}.lose(s, by)
+			// Mutating a member touches its container too. Keep a proven
+			// namespace binding when no code can replace the binding itself.
+			owner := t.about[v].namespace()
+			if owner == nil || owner.Outcome != resolve.Definite || owner.Binding != s.name || t.canChange(s) {
+				spread{&t.state}.lose(s, by)
+			}
 		}
 	}
 }

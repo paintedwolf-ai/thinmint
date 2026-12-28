@@ -87,29 +87,34 @@ def test_save(mocker):
     assert save.call_args.args[0] == 3
 `
 	for _, tc := range []struct {
-		name, body string
-		opaque     query.Truth
+		name, body   string
+		opaque       query.Truth
+		bodyDispatch bool
 	}{
-		{"fixture before patch", "save = mocker.patch('test_save.persist')\n    save(3)", query.False},
-		{"opaque call", "save = mocker.patch('test_save.persist')\n    dispatch()\n    save(3)", query.Unknown},
-		{"delayed start", "p = patch('test_save.persist')\n    dispatch()\n    save = p.start()\n    save(3)", query.False},
-		{"already called", "save = Mock()\n    save(3)\n    mocker.patch('test_save.persist', new=save)", query.False},
-		{"passed to vendor", "save = Mock()\n    save(3)\n    dispatch(save)\n    mocker.patch('test_save.persist', new=save)", query.Unknown},
-		{"restarted", "p = patch('test_save.persist')\n    p.start()\n    p.stop()\n    save = p.start()\n    save(3)", query.False},
-		{"context", "with patch('test_save.persist') as save:\n        save(3)", query.False},
-		{"stopped", "p = patch('test_save.persist')\n    save = p.start()\n    save(3)\n    p.stop()\n    dispatch()", query.Unknown},
+		{"fixture before patch", "save = mocker.patch('test_save.persist')\n    save(3)", query.False, false},
+		{"opaque call", "save = mocker.patch('test_save.persist')\n    dispatch()\n    save(3)", query.Unknown, true},
+		{"delayed start", "p = patch('test_save.persist')\n    dispatch()\n    save = p.start()\n    save(3)", query.False, true},
+		{"already called", "save = Mock()\n    save(3)\n    mocker.patch('test_save.persist', new=save)", query.False, false},
+		{"passed to vendor", "save = Mock()\n    save(3)\n    dispatch(save)\n    mocker.patch('test_save.persist', new=save)", query.Unknown, true},
+		{"restarted", "p = patch('test_save.persist')\n    p.start()\n    p.stop()\n    save = p.start()\n    save(3)", query.False, false},
+		{"context", "with patch('test_save.persist') as save:\n        save(3)", query.False, false},
+		{"stopped", "p = patch('test_save.persist')\n    save = p.start()\n    save(3)\n    p.stop()\n    dispatch()", query.Unknown, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, g := traceTest(t, "test_save.py", setup+tc.body+check)
 			if len(g.Checks) != 2 {
 				t.Fatalf("got %d checks", len(g.Checks))
 			}
-			var explicit, fixture bool
+			var explicit, fixture, bodyOp bool
 			for _, op := range g.Operations {
 				want := tc.opaque
 				switch op.Name {
 				case "dispatch":
-					fixture = fixture || op.Line == 8
+					if op.Line == 8 {
+						fixture = true
+					} else {
+						bodyOp = true
+					}
 				case "save":
 					explicit, want = true, query.True
 				default:
@@ -125,8 +130,8 @@ def test_save(mocker):
 					t.Errorf("%s at %d: %d links", op.Name, op.Line, len(links))
 				}
 			}
-			if !explicit || !fixture {
-				t.Fatalf("explicit=%t fixture=%t", explicit, fixture)
+			if !explicit || !fixture || bodyOp != tc.bodyDispatch {
+				t.Fatalf("explicit=%t fixture=%t bodyDispatch=%t (want %t)", explicit, fixture, bodyOp, tc.bodyDispatch)
 			}
 		})
 	}

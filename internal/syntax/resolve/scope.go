@@ -193,7 +193,7 @@ func newFile(t *syntax.Tree) *file {
 		add()
 	}
 	f.assigns()
-	if f.excluded = builds(f.rules.BuildNames).leaves(f.root) || f.ignored(); !f.excluded && len(f.rules.BuildNames) > 0 {
+	if f.excluded = WithTests.leaves(f.root) || f.ignored(); !f.excluded && len(f.rules.BuildNames) > 0 {
 		f.prune()
 	}
 	f.exportList = sync.OnceValues(f.readExports)
