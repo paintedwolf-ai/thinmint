@@ -112,6 +112,18 @@ func (c call) answering() (*graph.Value, bool) {
 		from = c.slotOf(c.Identity(callee).Binding)
 	}
 	in := c.standing.in[from]
+	if overlap := (stage{&c.state}).overlap(from); len(overlap) != 0 {
+		v := c.operation()
+		if !c.byProduction() {
+			for _, d := range append(overlap, in...) {
+				if !d.absent(c.now) {
+					d.made.Replacement.Possible = append(d.made.Replacement.Possible, v.Origin)
+				}
+			}
+		}
+		c.unclear(v, "a double may answer this call")
+		return v, true
+	}
 	if len(in) == 0 {
 		if sure && (c.about[is].answers || c.standing.loose[is]) {
 			v := c.operation()
@@ -355,6 +367,41 @@ func (c call) mayBeAnswered(op *graph.Operation, reach []*graph.Value) {
 	}
 }
 
+// A held object has its own slot even if its origin is unknown. Another
+// receiver can denote the same object, but only for the same member while
+// the replacement stands. Local variables can hold earlier, saved methods.
+func (w stage) overlap(from *slot) []*double {
+	if len(w.standing.begun) == 0 || from == nil {
+		return nil
+	}
+	name := from.memberName()
+	if name == "" {
+		return nil
+	}
+	var possible []*double
+	for _, d := range w.standing.begun {
+		if d.at == from || d.at.memberName() != name || !w.openReceiver(d.at) && !w.openReceiver(from) {
+			continue
+		}
+		if v, sure := w.settled(w.now.env.get(d.at)); (!sure || v == d.value) && !d.absent(w.now) {
+			possible = append(possible, d)
+		}
+	}
+	return possible
+}
+
+func (s *slot) memberName() string {
+	if b := s.name; b.Scope.Valid() && (b.Scope.Kind() == syntax.Module || b.Scope.Kind() == syntax.Class) {
+		return b.Name
+	}
+	return s.member
+}
+
+func (w stage) openReceiver(s *slot) bool {
+	v := s.object
+	return v != nil && w.about[v].owner == nil && w.about[v].instance == nil && !v.Double && v.Kind != collectionKind
+}
+
 // An external name can reach the same binding through another root.
 // Without a public module name, only the selected member can be compared.
 // Neither observation establishes that the double actually answered.
@@ -373,9 +420,7 @@ func (c call) mayBeReplaced(made []*graph.Operation) {
 	}
 	for _, d := range c.standing.begun {
 		maybe := name != "" && strings.HasSuffix(d.away, "."+name) ||
-			d.module && member != "" && d.at.name.Name == member ||
-			c.from != nil && c.from.member != "" && d.at != nil && c.from.member == d.at.member &&
-				d.owner != nil && d.owner.Origin != nil && d.owner.Origin.Unknown
+			d.module && member != "" && d.at.name.Name == member
 		if !maybe || c.now.env.get(d.at) != d.value {
 			continue
 		}
