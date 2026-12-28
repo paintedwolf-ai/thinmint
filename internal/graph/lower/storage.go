@@ -17,12 +17,13 @@ const (
 	collectionStorage
 	recordStorage
 	sequenceStorage  // a list or a pointer to an array
-	projectedStorage // a sequence whose mutable elements have slots
+	projectedStorage // a source sequence with slots for mutable elements
+	shallowStorage   // a range with independent slots
 	arrayStorage     // an array copied like a record
 )
 
 func (s storageKind) indexed() bool {
-	return s == sequenceStorage || s == projectedStorage || s == arrayStorage
+	return s == sequenceStorage || s == projectedStorage || s == shallowStorage || s == arrayStorage
 }
 
 func (s storageKind) recordLike() bool { return s == recordStorage || s == arrayStorage }
@@ -153,9 +154,9 @@ func (e evaluation) project(n syntax.Node, object, v *graph.Value) {
 		}
 	case "":
 		// An ordinary range of a list copies slots, not their contents.
-		if e.about[object].storage == projectedStorage {
+		if s := e.about[object].storage; s == projectedStorage || s == shallowStorage {
 			a := e.about[v]
-			a.storage = projectedStorage
+			a.storage = shallowStorage
 			e.about[v] = a
 		}
 	}
@@ -181,8 +182,10 @@ func (e evaluation) exposeElements(object *graph.Value) {
 				return
 			}
 			s := e.memberSlot(object, p.key)
-			if s.first == nil && s.written == 0 {
-				e.discover(s, p.value)
+			if s.first == nil {
+				// This is the literal's initial value on every path.
+				// Even losses before the selection take precedence.
+				e.initial(s, p.value, 0)
 			}
 		}
 	}
@@ -261,6 +264,11 @@ func (w *mutation) nestedWrite(object, by *graph.Value, target syntax.Node) {
 // element slot, even when the element was read earlier. Follow only the
 // evaluated receiver chain. Literal parents are handled by stale.
 func (w *mutation) loseProjections(object, by *graph.Value, target syntax.Node) bool {
+	// Replacing a slot of a shallow copy cannot change the old
+	// element. Mutating through that slot or escaping it can.
+	if target.Valid() && w.about[object].storage == shallowStorage {
+		return false
+	}
 	if len(w.views) == 0 && len(w.someOf) == 0 {
 		return false
 	}
@@ -279,10 +287,7 @@ func (w *mutation) loseProjections(object, by *graph.Value, target syntax.Node) 
 		if w.overBudget() {
 			return false
 		}
-		// Replacing a slot of a shallow copy cannot change the old
-		// element. Mutating through that slot or escaping it can.
-		replaced := v == object && target.Valid() && w.about[v].storage == projectedStorage
-		if source != nil && !replaced && w.about[v].address == nil && (v == object || w.views[v] == nil && w.views[source] == nil) {
+		if source != nil && w.about[v].address == nil && (v == object || w.views[v] == nil && w.views[source] == nil) {
 			w.loseHeld(source, by, false)
 		}
 		if len(w.views) != 0 {

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
 func TestShallowRangeStorage(t *testing.T) {
@@ -15,6 +17,8 @@ func TestShallowRangeStorage(t *testing.T) {
 			{"box['ok'] = %s", "box['ok']", pair.changed},
 			{"tail[0] = {'ok': %s}", "box['ok']", pair.unchanged},
 			{"tail[0]['ok'] = %s", "box['ok']", maybe},
+			{"copy = tail[:]\ncopy[0] = {'ok': %s}", "box['ok']", pair.unchanged},
+			{"copy = tail[:]\ncopy[0]['ok'] = %s", "box['ok']", maybe},
 			{"alias = tail[0]\nalias['ok'] = %s", "box['ok']", maybe},
 			{"tail[0]['ok'] = %s", "saved", pair.unchanged},
 			{"tail[0]['ok'] = %s", "other['ok']", pair.unchanged},
@@ -42,6 +46,57 @@ assert saved`, pair.before, fmt.Sprintf(tc.write, pair.after), tc.read)
 				}
 			}
 		}
+	}
+}
+
+func TestListSelectionAcrossBranches(t *testing.T) {
+	for _, setup := range []string{
+		`if choose():
+    source[0] = other
+elif choose():
+    part = source[:]
+else:
+    part = source[:]
+    box['n'] = 1
+    %s`,
+		`if choose():
+    source[0] = other
+    raise Exception()
+if choose():
+    part = source[:]
+part = source[:]
+box['n'] = 1
+%s`,
+	} {
+		for _, tc := range []struct{ write, want string }{
+			{"part[0]['ok'] = True", maybe},
+			{"part[0] = other", never},
+		} {
+			body := "box = {'ok': False}\nother = {'ok': True}\nsource = [box]\n" +
+				fmt.Sprintf(setup, tc.write) + "\nif box['ok']:\n    return"
+			if got := returned(testOf(t, "py", body, "")); got != tc.want {
+				t.Errorf("%s\nreturned %s, want %s", body, got, tc.want)
+			}
+		}
+	}
+}
+
+func TestLateLiteralSlot(t *testing.T) {
+	w, slot := newWalk()
+	old, newValue := w.keep(&graph.Value{}), w.keep(&graph.Value{})
+	call := w.keep(&graph.Value{Origin: &graph.Operation{}})
+	base := w.now.env
+	w.now.env = base.push()
+	w.loseAt(slot.losses, call)
+	lost := w.now.env
+	w.now.env = base.push()
+	w.set(slot, newValue)
+	w.initial(slot, old, 0)
+	if base.get(slot) != old || w.now.env.get(slot) != newValue {
+		t.Fatal("the initial value displaced a path-local write")
+	}
+	if got := lost.get(slot); got == nil || !got.Unknown || got.PossibleWriter != call.Origin {
+		t.Fatalf("lost member no longer depends on its writer: %+v", got)
 	}
 }
 

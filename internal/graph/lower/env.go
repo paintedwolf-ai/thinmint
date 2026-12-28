@@ -112,7 +112,11 @@ func (w *ways) discover(s *slot, v *graph.Value) {
 		w.put(w.now.env, s, v)
 		return
 	}
-	s.first, s.since = v, w.tick()
+	w.initial(s, v, w.tick())
+}
+
+func (w *ways) initial(s *slot, v *graph.Value, since int) {
+	s.first, s.since = v, since
 	w.hold(holder{s, v}, v, 0)
 }
 
