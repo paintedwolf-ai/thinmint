@@ -140,7 +140,8 @@ rules:
 		{"weaker", "    assert x == 2\n", "    assert x > 0\n", query.False},
 	} {
 		a := newArena()
-		c, ok := a.delta(read(tc.before), read(tc.after))
+		before := read(tc.before)
+		c, ok := a.delta(before, read(tc.after))
 		if !ok || c == nil || len(c.removed) == 0 {
 			t.Fatalf("%s lost the removed check", tc.name)
 		}
@@ -148,8 +149,8 @@ rules:
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(tr.Bindings) != len(c.removed) {
-			t.Errorf("%s: got %d bindings for %d removed checks: %+v", tc.name, len(tr.Bindings), len(c.removed), tr.Bindings)
+		if len(tr.Bindings) != len(before.Checks) {
+			t.Errorf("%s: got %d bindings for %d before checks: %+v", tc.name, len(tr.Bindings), len(before.Checks), tr.Bindings)
 		}
 		for i, b := range tr.Bindings {
 			if b.Truth != tc.want {
