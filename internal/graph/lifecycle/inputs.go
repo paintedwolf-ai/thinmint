@@ -20,8 +20,8 @@ type inputs struct {
 	rows      []string                // the names that the rows of the test fill, also for its providers
 	test      *Test                   // which relies on what its providers rely on
 	gaps      *[]Gap
-	noRows    bool // generated arguments with no declared positions
-	openNames bool // unknown columns may override any provider dependency
+	unplaced  []syntax.Node // the table may supply these, but its width is unknown
+	openNames bool          // unknown columns may override any provider dependency
 }
 
 // within looks from one of the scopes around the test instead of the innermost.
@@ -38,12 +38,12 @@ func (in *inputs) within(s *scope) *inputs {
 // the others that take it.
 func (in *inputs) making(d declared) *inputs {
 	out := *in
-	out.active, out.noRows = append(slices.Clip(in.active), d), false
+	out.active = append(slices.Clip(in.active), d)
 	return &out
 }
 
 func (in *inputs) gap(at syntax.Node, reason string) {
-	*in.gaps = append(*in.gaps, Gap{At: at, Reason: reason, Rows: in.noRows})
+	*in.gaps = append(*in.gaps, Gap{At: at, Reason: reason, Rows: slices.Contains(in.unplaced, at)})
 }
 
 const unsupplied = "nothing in the tree supplies this parameter"
@@ -95,13 +95,10 @@ func (in *inputs) reserve(f *found) []syntax.Node {
 			}
 			continue
 		case rows.Reach == "value" && len(params) > 0 && !slices.ContainsFunc(params, variadic):
-			params = params[:1]
-		case r.registers("test") && rows.Source == "generated" && rows.Reach == "":
-			// The runner's typed handle remains identifiable among generated arguments.
-			in.noRows = true
+			out = append(out, params[0])
 			continue
 		}
-		out = append(out, params...)
+		in.unplaced = append(in.unplaced, params...)
 	}
 	return out
 }
@@ -135,7 +132,11 @@ func (in *inputs) of(c callable, r role, supplied []syntax.Node) []Input {
 		if slices.Contains(supplied, p) {
 			continue
 		}
-		if t := parameterType(p); matched == "position" && !provided && r.row.Provides != "" && t.Valid() && is(in.Identity(t), r.row.Provides) {
+		// A runner can identify its own handle by type among generated
+		// arguments. A separate row wrapper has no such guarantee.
+		unplaced := slices.Contains(in.unplaced, p)
+		typed := !unplaced || r.registers("test") && !r.unknownField("rows") && r.row.Rows != nil && r.row.Rows.Source == "generated" && r.row.Rows.Reach == ""
+		if t := parameterType(p); typed && matched == "position" && !provided && r.row.Provides != "" && t.Valid() && is(in.Identity(t), r.row.Provides) {
 			provided = true // its type says which one it is
 			out = append(out, Input{Target: p, Name: parameterName(p), Through: "parameter", Provided: r.row.Provides})
 			continue
@@ -143,13 +144,15 @@ func (in *inputs) of(c callable, r role, supplied []syntax.Node) []Input {
 		switch {
 		case open:
 			in.gap(p, "what the framework passes here is not known")
-		case matched == "position" && !provided && !in.noRows:
+		case matched == "position" && !provided && !unplaced:
 			provided = true
 			out = append(out, Input{Target: p, Name: parameterName(p), Through: "parameter", Provided: r.row.Provides})
 		case p.One(syntax.PartDefault).Valid():
-		case matched == "name" && !in.noRows:
+		case unplaced:
+			in.gap(p, unsupplied)
+		case matched == "name":
 			out = append(out, in.named(p, r))
-		case matched == "type" && !in.noRows:
+		case matched == "type":
 			out = append(out, in.typed(p))
 		default:
 			in.gap(p, unsupplied)
