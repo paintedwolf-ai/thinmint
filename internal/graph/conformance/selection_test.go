@@ -1,6 +1,11 @@
 package conformance_test
 
-import "testing"
+import (
+	"slices"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+)
 
 func TestSavedNamespaceSelection(t *testing.T) {
 	for _, tc := range []struct {
