@@ -72,7 +72,7 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot, moves fil
 	if old != nil {
 		var excluded []string
 		for path := range s.selected {
-			before, after := old.code[path], s.code[path]
+			before, after := old.code[moves.at(path).from], s.code[path]
 			if before.LostFileMatch(after) {
 				excluded = append(excluded, path)
 			}
