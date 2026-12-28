@@ -129,3 +129,65 @@ func TestFixtureIsolationPreservesOtherScratchRootUnderInheritedOverrides(t *tes
 		})
 	}
 }
+
+func TestSnapshotObjectsDirDetectsObjectsAndPacksWhileIgnoringMaintenanceLock(t *testing.T) {
+	t.Parallel()
+	repo := t.TempDir()
+	testgit.Run(t, repo, "init", "-q")
+	writeFile(t, repo, "base.txt", "base\n")
+	testgit.Run(t, repo, "add", ".")
+	testgit.Run(t, repo, "commit", "-q", "-m", "base")
+
+	if got := testgit.Run(t, repo, "config", "--get", "maintenance.auto"); got != "false" {
+		t.Fatalf("FixtureCommand maintenance.auto = %q, want false", got)
+	}
+	if got := testgit.Run(t, repo, "config", "--get", "gc.auto"); got != "0" {
+		t.Fatalf("FixtureCommand gc.auto = %q, want 0", got)
+	}
+
+	before := testgit.SnapshotRepo(t, repo)
+	if len(before.Objects) == 0 {
+		t.Fatalf("expected committed objects in snapshot, got empty")
+	}
+
+	// Transient maintenance.lock must not disturb the object snapshot.
+	lockPath := filepath.Join(repo, ".git", "objects", "maintenance.lock")
+	if err := os.WriteFile(lockPath, []byte("lock\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	withLock := testgit.SnapshotRepo(t, repo)
+	if !reflect.DeepEqual(before, withLock) {
+		t.Fatalf("transient maintenance.lock changed snapshot:\nbefore: %+v\nafter:  %+v", before, withLock)
+	}
+	if err := os.Remove(lockPath); err != nil {
+		t.Fatal(err)
+	}
+
+	// Positive loose-object write detection.
+	cmd := testgit.FixtureCommand(repo, "hash-object", "-w", "--stdin")
+	cmd.Stdin = strings.NewReader("loose object payload\n")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("hash-object failed: %v\n%s", err, out)
+	}
+	afterLoose := testgit.SnapshotRepo(t, repo)
+	if reflect.DeepEqual(before.Objects, afterLoose.Objects) {
+		t.Fatalf("loose object write was not detected in snapshot: %v", afterLoose.Objects)
+	}
+
+	// Positive pack coverage detection.
+	testgit.Run(t, repo, "repack", "-ad", "-q")
+	afterPack := testgit.SnapshotRepo(t, repo)
+	if reflect.DeepEqual(afterLoose.Objects, afterPack.Objects) {
+		t.Fatalf("repack was not detected in snapshot: %v", afterPack.Objects)
+	}
+	hasPack := false
+	for _, entry := range afterPack.Objects {
+		if strings.HasPrefix(entry, "pack/") {
+			hasPack = true
+			break
+		}
+	}
+	if !hasPack {
+		t.Fatalf("expected pack/ entries in snapshot after repack, got %v", afterPack.Objects)
+	}
+}

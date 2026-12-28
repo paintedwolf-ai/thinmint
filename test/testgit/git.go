@@ -64,12 +64,13 @@ func IsolateProcess(t testing.TB) {
 }
 
 // Command returns an exec.Cmd for git scoped to dir (when non-empty) with an
-// isolated per-command environment.
+// isolated per-command environment and automatic maintenance disabled.
 func Command(dir string, args ...string) *exec.Cmd {
-	full := make([]string, 0, len(args)+2)
+	full := make([]string, 0, len(args)+6)
 	if dir != "" {
 		full = append(full, "-C", dir)
 	}
+	full = append(full, "-c", "maintenance.auto=false", "-c", "gc.auto=0")
 	full = append(full, args...)
 	cmd := exec.Command("git", full...)
 	cmd.Env = Env()
@@ -77,13 +78,14 @@ func Command(dir string, args ...string) *exec.Cmd {
 }
 
 // FixtureCommand returns an exec.Cmd for git fixture setup scoped to dir with
-// hooks disabled, deterministic author/committer identity, and isolated env.
+// hooks and automatic maintenance disabled, deterministic author/committer
+// identity, and isolated env.
 func FixtureCommand(dir string, args ...string) *exec.Cmd {
-	full := make([]string, 0, len(args)+4)
+	full := make([]string, 0, len(args)+8)
 	if dir != "" {
 		full = append(full, "-C", dir)
 	}
-	full = append(full, "-c", "core.hooksPath=/dev/null")
+	full = append(full, "-c", "core.hooksPath=/dev/null", "-c", "maintenance.auto=false", "-c", "gc.auto=0")
 	full = append(full, args...)
 	cmd := exec.Command("git", full...)
 	cmd.Env = Env(
