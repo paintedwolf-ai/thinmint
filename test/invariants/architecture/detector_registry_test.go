@@ -170,23 +170,63 @@ func main()                  { _, _, _ = buildAlias(), buildNew(), buildParen() 
 
 	t.Run("nonowner indexed registry field write fails while owner write passes", func(t *testing.T) {
 		t.Parallel()
-		ownerWrite := snibtest.With(typedBase, map[string]string{
+		nestedBase := snibtest.With(typedBase, map[string]string{
+			"internal/query/query.go": `package query
+
+type Registry struct {
+	Facts  map[string][]string
+	Fields map[string]map[string]string
+	Scopes map[string]map[string]string
+}
+`,
 			"internal/engine/registry.go": `package engine
 
 import "example.com/fixture/internal/query"
 
 func Registry() query.Registry {
-	r := query.Registry{Facts: map[string][]string{}}
+	r := query.Registry{
+		Facts:  map[string][]string{},
+		Fields: map[string]map[string]string{"Test": {}},
+		Scopes: map[string]map[string]string{"Test": {}},
+	}
 	r.Facts["ok"] = nil
+	r.Fields["Test"]["checks"] = "Check"
+	r.Scopes["Test"]["checks"] = "Check"
 	return r
 }
 `,
 		})
-		cOwner := snibtest.Fixture(t, invariants.Layout, "", ownerWrite)
+		cOwner := snibtest.Fixture(t, invariants.Layout, "", nestedBase)
 		defer cOwner.Close()
 		snibtest.Expect(t, invariants.Evaluate(cOwner, rule), snibtest.Passes, 0)
 
-		nonOwner := snibtest.With(ownerWrite, map[string]string{
+		nonOwnerReadAndUnrelated := snibtest.With(nestedBase, map[string]string{
+			"main.go": `package main
+
+import "example.com/fixture/internal/engine"
+
+type localHolder struct {
+	Fields map[string]map[string]string
+	Scopes map[string]map[string]string
+}
+
+func readOnly() string {
+	r := engine.Registry()
+	other := localHolder{
+		Fields: map[string]map[string]string{"Test": {}},
+		Scopes: map[string]map[string]string{"Test": {}},
+	}
+	other.Fields["Test"]["checks"] = "Local"
+	other.Scopes["Test"]["checks"] = "Local"
+	return r.Fields["Test"]["checks"] + r.Scopes["Test"]["checks"]
+}
+`,
+		})
+		cRead := snibtest.Fixture(t, invariants.Layout, "", nonOwnerReadAndUnrelated)
+		defer cRead.Close()
+		snibtest.Expect(t, invariants.Evaluate(cRead, rule), snibtest.Passes, 0)
+
+		nonOwner := snibtest.With(nestedBase, map[string]string{
 			"main.go": `package main
 
 import "example.com/fixture/internal/engine"
@@ -194,14 +234,18 @@ import "example.com/fixture/internal/engine"
 func mutate() {
 	r := engine.Registry()
 	r.Facts["evil"] = nil
+	r.Fields["Test"]["checks"] = "Value"
+	r.Scopes["Test"]["checks"] = "Value"
 }
 `,
 		})
 		cBad := snibtest.Fixture(t, invariants.Layout, "", nonOwner)
 		defer cBad.Close()
 		res := invariants.Evaluate(cBad, rule)
-		snibtest.Expect(t, res, snibtest.Violates, 1)
+		snibtest.Expect(t, res, snibtest.Violates, 3)
 		snibtest.ExpectSite(t, res.Violations, "main.go", 7, 2, invariants.ID{Call: "registry_construction", Finding: "unauthorized_construction", Key: "main.go:mutate:query.Registry"})
+		snibtest.ExpectSite(t, res.Violations, "main.go", 8, 2, invariants.ID{Call: "registry_construction", Finding: "unauthorized_construction", Key: "main.go:mutate:query.Registry"})
+		snibtest.ExpectSite(t, res.Violations, "main.go", 9, 2, invariants.ID{Call: "registry_construction", Finding: "unauthorized_construction", Key: "main.go:mutate:query.Registry"})
 	})
 
 	t.Run("second engine constructor fails", func(t *testing.T) {
