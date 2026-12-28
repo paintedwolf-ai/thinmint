@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -69,5 +70,53 @@ func TestProviderOrderAcrossCyclicImports(t *testing.T) {
 		if !in.Provider.Valid() || in.Provider.Tree().Path() != "left.py" || len(in.Inputs) != 1 || !in.Inputs[0].Provider.Valid() || in.Inputs[0].Provider.Tree().Path() != tc.want {
 			t.Errorf("%s: expected total to use cost from %s, got %+v, gaps %q", tc.imports, tc.want, in, gaps(tests[0]))
 		}
+	}
+}
+
+func TestFinalMembers(t *testing.T) {
+	const first = "def test_price(): assert True\n"
+	const second = "def test_price(): assert False\n"
+	for name, c := range map[string]struct{ source, want string }{
+		"replacement":                    {first + second, "never runs"},
+		"conditional":                    {first + "if enabled():\n    " + second, "unknown when"},
+		"alternatives":                   {"if enabled():\n    " + first + "else:\n    " + second, "when when"},
+		"deleted":                        {first + "del test_price\n", "never"},
+		"bare decorated":                 {"import pytest\n@pytest.mark.parametrize('x',[1])\ndef test_price(x): assert x == 1\ntest_price: object\n", "runs"},
+		"bare class":                     {"class TestRates:\n    def test_price(self): pass\nTestRates: type\n", "runs"},
+		"bare method":                    {"class TestRates:\n    def test_price(self): pass\n    test_price: object\n", "runs"},
+		"saved early":                    {first + "test_copy = test_price\n" + second, "unknown runs"},
+		"saved late":                     {first + second + "test_copy = test_price\n", "never runs"},
+		"wrapped":                        {first + "test_copy = wrap(test_price)\n" + second, "unknown runs"},
+		"nested":                         {"class TestRates:\n    def test_price(self): pass\nclass TestGroup:\n    class TestStore(TestRates): pass\ndel TestRates\n", "unknown"},
+		"class read":                     {first + "class TestStore:\n    test_copy = test_price\n" + second, "unknown runs"},
+		"class local":                    {first + "class TestStore:\n    test_price = None\n    test_copy = test_price\n" + second, "never runs"},
+		"deferred":                       {first + "def unused(): return test_price\n" + second, "never runs"},
+		"default":                        {first + "def saved(value=test_price): pass\n" + second, "unknown runs"},
+		"called":                         {first + "value = test_price()\n" + second, "never runs"},
+		"extended":                       {"class TestRates:\n    def test_price(self): pass\nclass TestRates(TestRates): pass\n", "unknown"},
+		"bare annotation":                {first + "test_price: object\n", "runs"},
+		"restored":                       {first + "saved = test_price\n" + second + "test_price = saved\n", "unknown unknown"},
+		"assignment":                     {first + "test_price = test_price\n", "unknown"},
+		"wildcard":                       {first + second + "from elsewhere import *\n", "unknown unknown"},
+		"decorated first":                {"@wrap\n" + first + second, "unknown runs"},
+		"decorated literal":              {"@wrap\n" + first + "test_price = None\n", "unknown"},
+		"decorated class":                {"@wrap\nclass TestRates:\n    def test_price(self): pass\ndel TestRates\n", "unknown"},
+		"decorated member":               {"class TestRates:\n    @wrap\n    def test_price(self): pass\n    def test_price(self): pass\n", "unknown runs"},
+		"published before class removal": {"class TestRates:\n    @wrap\n    def test_price(self): pass\ndel TestRates\n", "unknown"},
+		"decorated":                      {first + "@replace\n" + second, "unknown unknown"},
+		"unittest":                       {"import unittest\nclass Cart(unittest.TestCase):\n    def test_price(self): pass\n    def test_price(self): pass\n", "never runs"},
+		"other owner":                    {"class TestOne:\n    def test_price(self): pass\nclass TestTwo:\n    def test_price(self): pass\n", "runs runs"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			scan, trees := scanOf(t, frameworks.Builtin(), map[string]string{"test_prices.py": c.source})
+			tests, _, err := scan.Discover(trees[0])
+			var got []string
+			for _, test := range tests {
+				got = append(got, state(test.Runs))
+			}
+			if err != nil || strings.Join(got, " ") != c.want {
+				t.Fatalf("states %v, want %s, err %v", got, c.want, err)
+			}
+		})
 	}
 }

@@ -145,6 +145,112 @@ test('status',async ()=>{
 	}
 }
 
+func TestConfigureThroughJoinedKeySelection(t *testing.T) {
+	const ratesSrc = "export function load(){return 1}\nexport function price(){return 2}\nexport function save(){return 3}\nexport class Local{ load(){return 4} }\n"
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct {
+			name, change, read, want string
+		}{
+			{"joined_key_open_alias", "let k='load';if(flag)k='price';rates[k].mockReturnValue(8)", "a()", ""},
+			{"joined_key_direct_slot", "let k='load';if(flag)k='price';rates[k].mockReturnValue(8)", "b()", ""},
+			{"joined_key_unrelated_key", "let k='load';if(flag)k='price';rates[k].mockReturnValue(8)", "s()", "6"},
+			{"joined_key_unrelated_receiver", "let k='load';if(flag)k='price';rates[k].mockReturnValue(8)", "l()", "9"},
+			{"unrelated_joined_keys", "let k='price';if(flag)k='save';rates[k].mockReturnValue(8)", "a()", "5"},
+			{"literal_load_open_alias", "rates.load.mockReturnValue(8)", "a()", ""},
+			{"no_change_control", "", "a()", "5"},
+		} {
+			t.Run(ext+"/"+tc.name, func(t *testing.T) {
+				g := lowered(t, map[string]string{
+					"rates." + ext: ratesSrc,
+					"rates.test." + ext: `import {test,expect,jest} from '@jest/globals'
+import * as rates from './rates'
+import {inject,flag} from 'settings'
+test('load',()=>{
+ const service=inject()
+ const local=new rates.Local()
+ const a=jest.spyOn(service,'load').mockReturnValue(5)
+ const s=jest.spyOn(service,'save').mockReturnValue(6)
+ const l=jest.spyOn(local,'load').mockReturnValue(9)
+ const b=jest.spyOn(rates,'load').mockReturnValue(7)
+ jest.spyOn(rates,'price')
+ jest.spyOn(rates,'save')
+ ` + tc.change + `
+ expect(` + tc.read + `).toBeDefined()
+})
+`,
+				})
+				if g.Failed() || len(g.Checks) != 1 {
+					t.Fatal("missing checked use")
+				}
+				v := g.Checks[0].Operands[0]
+				op := v.Origin
+				if op == nil || op.Unknown != (tc.want == "") || op.ConfiguredReturn != (tc.want != "") || op.Production {
+					t.Fatalf("checked call %+v, want=%q", op, tc.want)
+				}
+				if tc.want != "" && (len(v.Deps) != 1 || v.Deps[0].Raw != tc.want) {
+					t.Fatalf("answer %v, want %s", v.Deps, tc.want)
+				}
+			})
+		}
+	}
+}
+
+func TestClearThroughJoinedKeySelection(t *testing.T) {
+	const ratesSrc = "export function load(){return 1}\nexport function price(){return 2}\nexport function save(){return 3}\nexport class Local{ load(){return 4} }\n"
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct {
+			name, target, clear string
+			retained            bool
+		}{
+			{"joined_key_open_alias", "a", "let k='load';if(flag)k='price';rates[k].mockClear()", false},
+			{"joined_key_unrelated_key", "s", "let k='load';if(flag)k='price';rates[k].mockClear()", true},
+			{"joined_key_unrelated_receiver", "l", "let k='load';if(flag)k='price';rates[k].mockClear()", true},
+			{"unrelated_joined_keys", "a", "let k='price';if(flag)k='save';rates[k].mockClear()", true},
+			{"literal_load_open_alias", "a", "rates.load.mockClear()", false},
+			{"no_clear_control", "a", "", true},
+		} {
+			t.Run(ext+"/"+tc.name, func(t *testing.T) {
+				g := lowered(t, map[string]string{
+					"rates." + ext: ratesSrc,
+					"rates.test." + ext: `import {test,expect,jest} from '@jest/globals'
+import * as rates from './rates'
+import {inject,flag} from 'settings'
+test('load',()=>{
+ const service=inject()
+ const local=new rates.Local()
+ const a=jest.spyOn(service,'load').mockReturnValue(5)
+ const s=jest.spyOn(service,'save').mockReturnValue(6)
+ const l=jest.spyOn(local,'load').mockReturnValue(9)
+ jest.spyOn(rates,'load')
+ jest.spyOn(rates,'price')
+ jest.spyOn(rates,'save')
+ ` + tc.target + `()
+ ` + tc.clear + `
+ ` + tc.target + `()
+ expect(` + tc.target + `).toHaveBeenCalledTimes(1)
+})
+`,
+				})
+				if g.Failed() || len(g.Checks) != 1 {
+					t.Fatal("missing interaction")
+				}
+				n := 0
+				for _, op := range g.Operations {
+					if op.Name == tc.target {
+						n++
+						if checkedResult(g, op) != (n == 2 || tc.retained) {
+							t.Fatalf("call %d has wrong recorded status: %+v (retained=%v)", n, op, tc.retained)
+						}
+					}
+				}
+				if n != 2 {
+					t.Fatalf("target calls %d, want 2", n)
+				}
+			})
+		}
+	}
+}
+
 func TestSavedSpyAfterRestoration(t *testing.T) {
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		for _, fw := range [][2]string{{"jest", "@jest/globals"}, {"vi", "vitest"}} {
@@ -152,9 +258,13 @@ func TestSavedSpyAfterRestoration(t *testing.T) {
 				{"before", "expect(saved()).toBe(7)", "7"},
 				{"after", "spy.mockRestore();expect(saved()).not.toBe(7)", ""},
 				{"after-handle", "spy.mockRestore();expect(spy()).not.toBe(7)", ""},
+				{"after-alias", "saved.mockRestore();expect(saved()).not.toBe(7)", ""},
 				{"after-pattern", "spy.mockRestore();expect(pattern()).not.toBe(7)", ""},
 				{"real", "spy.mockRestore();expect(rates.load()).toBe(1)", "original"},
 				{"once", "spy.mockReturnValueOnce(8);spy.mockRestore();expect(saved()).not.toBe(8)", ""},
+				{"bulk-default-saved", fw[0] + ".restoreAllMocks();expect(saved()).toBe(7)", "7"},
+				{"bulk-default-binding", fw[0] + ".restoreAllMocks();expect(rates.load()).toBe(1)", "original"},
+				{"bulk-once-saved", "spy.mockReturnValueOnce(8);" + fw[0] + ".restoreAllMocks();expect(saved()).toBe(8)", "8"},
 				{"clear", "spy.mockClear();expect(saved()).toBe(7)", "7"},
 				{"reset", "spy.mockReset();expect(saved()).not.toBe(7)", ""},
 				{"reconfig", "spy.mockRestore();spy.mockReturnValue(9);expect(saved()).toBe(9)", "9"},
@@ -180,11 +290,39 @@ test('price',()=>{
 					if op == nil || op.Unknown != (tc.want == "") || op.Production != (tc.want == "original") || op.ConfiguredReturn != configured {
 						t.Fatalf("checked use %+v", op)
 					}
-					if configured && (len(v.Deps) != 1 || v.Deps[0].Raw != tc.want) {
-						t.Fatalf("answer %v, want %s", v.Deps, tc.want)
+					switch tc.want {
+					case "":
+						if len(v.Deps) != 0 {
+							t.Fatalf("unknown restoration leaked deps %v", v.Deps)
+						}
+					case "original":
+						if op.Target == "" || len(v.Deps) != 1 || v.Deps[0].Raw != "1" {
+							t.Fatalf("restored binding target=%q deps=%v, want target and literal 1", op.Target, v.Deps)
+						}
+					default:
+						if len(v.Deps) != 1 || v.Deps[0].Raw != tc.want {
+							t.Fatalf("answer %v, want %s", v.Deps, tc.want)
+						}
 					}
 				})
 			}
+			t.Run(ext+"/"+fw[0]+"/once-only-direct-restore", func(t *testing.T) {
+				g := lowered(t, map[string]string{"rates." + ext: "export function load(){return 1}", "rates.test." + ext: `import {test,expect,` + fw[0] + `} from '` + fw[1] + `'
+import * as rates from './rates'
+test('price',()=>{
+ const spy=` + fw[0] + `.spyOn(rates,'load').mockReturnValueOnce(8)
+ const saved=rates.load
+ spy.mockRestore()
+ expect(saved()).not.toBe(8)
+})`})
+				if g.Failed() || len(g.Checks) != 1 {
+					t.Fatalf("checks=%d", len(g.Checks))
+				}
+				v := g.Checks[0].Operands[0]
+				if v.Origin == nil || !v.Origin.Unknown || v.Origin.ConfiguredReturn || len(v.Deps) != 0 {
+					t.Fatalf("once-only direct restore origin=%+v deps=%v, want conservative unknown with no deps", v.Origin, v.Deps)
+				}
+			})
 		}
 	}
 }
@@ -200,7 +338,10 @@ func TestEscapedSpyOwner(t *testing.T) {
 				{local, "mutate({held:second})", "saved", ""},
 				{local, "mutate(other)", "saved", "7"},
 				{local, "consume(second)", "saved", "original"},
+				{"export {load} from './impl'", "", "saved", "7"},
 				{"export {load} from './impl'", "mutate(second)", "saved", ""},
+				{"export {load} from './impl'", "mutate(impl)", "saved", ""},
+				{"export {load} from './impl'", "mutate(other)", "saved", "7"},
 				{"export * from './impl'", "mutate(second)", "saved", ""},
 				{"export * from './impl'", "mutate(impl)", "saved", ""},
 				{"export * from './impl'", "mutate(other)", "saved", "7"},
@@ -230,11 +371,43 @@ test('quote',()=>{
 					v := g.Checks[0].Operands[0]
 					op := v.Origin
 					configured := tc.want != "" && tc.want != "original"
-					if op == nil || op.Unknown != (tc.want == "") || op.ConfiguredReturn != configured || tc.want == "original" && !op.Production {
+					if op == nil || op.Unknown != (tc.want == "") || op.ConfiguredReturn != configured || tc.want == "original" && (!op.Production || op.Target == "") {
 						t.Fatalf("checked use %+v", op)
 					}
 					if configured && (len(v.Deps) != 1 || v.Deps[0].Raw != tc.want) {
 						t.Fatalf("answer %v, want %s", v.Deps, tc.want)
+					}
+				})
+			}
+			for _, tc := range []struct{ name, step, want string }{
+				{"external-unescaped", "", "7"},
+				{"external-same-owner", "mutate(extSecond)", ""},
+				{"external-other-owner", "mutate(extOther)", "7"},
+			} {
+				t.Run(ext+"/"+fw[0]+"/"+tc.name, func(t *testing.T) {
+					g := lowered(t, map[string]string{
+						"quote.test." + ext: `import {test,expect,` + fw[0] + `} from '` + fw[1] + `'
+import * as extFirst from 'pkg-a'
+import * as extSecond from 'pkg-a'
+import * as extOther from 'pkg-b'
+import {mutate} from 'external-helper'
+test('quote',()=>{
+ const saved=` + fw[0] + `.spyOn(extFirst,'load').mockReturnValueOnce(7)
+ ` + tc.step + `
+ expect(saved()).toBeGreaterThan(0)
+})`,
+					})
+					if g.Failed() || len(g.Checks) != 1 {
+						t.Fatal("missing checked call")
+					}
+					v := g.Checks[0].Operands[0]
+					op := v.Origin
+					configured := tc.want != ""
+					if op == nil || op.Unknown != !configured || op.ConfiguredReturn != configured {
+						t.Fatalf("external namespace checked use %+v", op)
+					}
+					if configured && (len(v.Deps) != 1 || v.Deps[0].Raw != tc.want) {
+						t.Fatalf("external namespace answer %v, want %s", v.Deps, tc.want)
 					}
 				})
 			}

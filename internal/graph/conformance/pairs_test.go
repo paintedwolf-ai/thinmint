@@ -248,6 +248,12 @@ func TestConformancePairs(t *testing.T) {
 	}
 	wrong := map[string]engine.ExampleFailure{}
 	for _, f := range rep.Failures {
+		if _, known := cases[f.Example]; !known {
+			t.Fatalf("unexpected failure for unknown case %q: %+v", f.Example, f)
+		}
+		if _, dup := wrong[f.Example]; dup {
+			t.Fatalf("duplicate failure for case %q: %+v", f.Example, f)
+		}
 		wrong[f.Example] = f
 	}
 	for id, c := range cases {

@@ -23,8 +23,9 @@ allowance. After walking a test row and its subtests, the worker counts graph
 records and selected nested lists before sharing results across tests. Sharing
 adds a charge for new references and evidence. Borrowed results keep their
 original charge, and unknowns that share a list of results from one sibling
-count that list once. The active row can exceed the allowance before this check. Spare capacity, maps, text
-payloads and graphs in other files or revisions are outside this count.
+count that list once. Cardinality inputs include their record and the full
+capacity of the iterator source list. The active row can exceed the allowance
+before this check. Other spare capacity, maps, text payloads and graphs in other files or revisions are outside this count.
 
 Exceeding any allowance stops the scan with exit 2 before it writes a report.
 These allowances cover specific allocation requests. Peak process memory also
@@ -109,6 +110,8 @@ Pytest's `python_files` replaces the default filename patterns for functions and
 With `--changed`, thinmint warns when all configurable filename patterns exclude a previously selected file and fewer tests are discovered there. This coverage warning also appears under `--direct`, which still excludes dependency-only findings. An edit to the file itself can also explain a drop. A loss for one runner alone can go unreported if another configurable pattern still matches or the test count stays the same. Independent registration, such as unittest discovery, still allows a warning when the count drops. If possible tests remain but the whole request has no readable test files, the gate still reports incomplete analysis. An unresolved declaration in the base file, such as a class with an external parent, can make newly collected tests in the same file ambiguous for gating.
 
 [Selection](../internal/engine/scan.go) assigns one reason per declaration in the order below. With a base revision, `--direct` keeps only added and modified declarations. It can still warn about ambiguous declarations. It filters tests after comparison, so it can incur the same file analysis costs and resource limits as an ordinary comparison. Use paths to restrict the selection.
+
+Python collection by convention uses the final module or class binding. A declaration replaced unconditionally by a new definition, a literal or a deletion stays in the comparison as skipped. A type annotation alone leaves it active. Conditional replacements, decorators on either definition and saved references can leave execution uncertain. Passing the object as an argument, assigning it to another name or using it as a base in a nested class can keep it visible. This check covers module and class initialization, excluding deferred function bodies. Thinmint does not enumerate separate tests under each alias or derived class.
 
 Editing a subtest declaration or its named callback in a helper can be direct even when the calling file is unchanged. A change in the effective skip state of a paired test also counts as modified, even when an imported value controls it. A dependency that only enrolls an unchanged declaration stays outside direct selection. A new caller or a caller that starts invoking a helper can also add nested subtests directly. If the same helper registration already existed, an added input from a separate table stays a dependency even if the caller changed. A unique file transfer can establish a helper move. A possible extraction or copy into a different file leaves the comparison open.
 
