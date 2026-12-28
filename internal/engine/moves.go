@@ -266,6 +266,7 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 	type enrollment struct {
 		prior       *lifecycle.Test
 		sameFormals bool
+		sameOrder   bool
 		enrolled    bool
 		reason      string
 	}
@@ -278,6 +279,12 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 			family := familyKey(reg.FullName(), reg.Container())
 			at := registration{f.siteKey(reg.Declaration.Tree().Path(), reg.Declaration.Span()), family}
 			entry := settled[at]
+			if f.before {
+				entry.sameOrder = entry.prior == nil
+			} else if entry.sameOrder {
+				entry.sameOrder = !entry.enrolled && entry.prior != nil && entry.prior.SameRowOrder(reg)
+			}
+			entry.enrolled = !f.before
 			if !at.fixed && reg.Parent == nil {
 				if reg.RowsUnknown {
 					residual[family] = nil
@@ -293,7 +300,6 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 				}
 				continue
 			}
-			entry.enrolled = !f.before
 			caller, open := f.caller(reg)
 			switch {
 			case open || entry.reason != "" || f.before && entry.prior != nil:
@@ -315,6 +321,7 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 	// A nil entry denotes a prior key. Otherwise remember the first current
 	// occurrence so a duplicate can withhold both candidates.
 	seen := make(map[candidateKey]*graph.Test)
+	permutations := make(map[string]siteKey)
 	// The same registration under a different helper path may be
 	// an extraction or a copy. Only a file transfer proves the pairing.
 	declared := origins[string]{}
@@ -339,6 +346,15 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 				settled[at] = enrollment{reason: "ambiguous", enrolled: true}
 			}
 			continue
+		}
+		if !used[t] && !k.open && !t.Unread() {
+			if key := unorderedInputs(t, family); key != "" {
+				site := k.siteKey
+				if prior, ok := permutations[key]; ok && prior != site {
+					site = siteKey{}
+				}
+				permutations[key] = site
+			}
 		}
 		prev, known := residual[family]
 		if k.open || t.Unread() || known && (prev == nil || prev.DeclarationHash != t.DeclarationHash || !sameBindings(prev, t)) {
@@ -375,6 +391,10 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 		// even when an enclosing suite supplies the rows and the child is unchanged.
 		prev, known := residual[family]
 		open := known && (prev == nil || changedBindings(prev, t, entry.sameFormals))
+		if !open && known && len(permutations) != 0 {
+			site, found := permutations[unorderedInputs(t, family)]
+			open = found && (!entry.sameOrder || site != k.siteKey)
+		}
 		_, possible := seen[p.sites.after.candidate(t, true)]
 		if k.open || possible || declared.other(k.name, k.path) || k.fixed && p.unmatched[t] == "" || open || sources.families.other(familyOrigin{domain, family}, from) {
 			p.unmatched[t] = "ambiguous"
