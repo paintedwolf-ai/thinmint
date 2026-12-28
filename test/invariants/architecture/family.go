@@ -4,8 +4,6 @@ package architecture
 
 import (
 	"go/ast"
-	"go/token"
-	"go/types"
 	"path"
 	"slices"
 	"strconv"
@@ -90,46 +88,6 @@ var forbiddenAdapterIdentNames = map[string]bool{
 	"Finding":    true,
 }
 
-func constStringExpr(e ast.Expr) (string, bool) {
-	switch x := e.(type) {
-	case *ast.BasicLit:
-		if x.Kind != token.STRING {
-			return "", false
-		}
-		v, err := strconv.Unquote(x.Value)
-		if err != nil {
-			return "", false
-		}
-		return v, true
-	case *ast.ParenExpr:
-		return constStringExpr(x.X)
-	case *ast.BinaryExpr:
-		if x.Op != token.ADD {
-			return "", false
-		}
-		l, lok := constStringExpr(x.X)
-		r, rok := constStringExpr(x.Y)
-		if !lok || !rok {
-			return "", false
-		}
-		return l + r, true
-	default:
-		return "", false
-	}
-}
-
-func isDetectorIDPrefix(s string, ruleIDs map[string]bool) bool {
-	if len(s) < 2 || s[0] != 'T' || s[1] < '0' || s[1] > '9' {
-		return false
-	}
-	for id := range ruleIDs {
-		if strings.HasPrefix(id, s) {
-			return true
-		}
-	}
-	return false
-}
-
 // layers lists what each front-end package may import from this module, as
 // docs/frontend.md gives it.
 var layers = map[string][]string{
@@ -191,46 +149,7 @@ var Family = invariants.Family{
 				invariants.Package("internal/engine"),
 				invariants.Package("internal/graph"),
 			},
-			Check: func(r *invariants.Run) {
-				plan := invariants.Catalog(r.Corpus)
-				ruleIDs := make(map[string]bool, len(plan.Rules))
-				for _, rule := range plan.Rules {
-					if rule.ID != "" {
-						ruleIDs[rule.ID] = true
-					}
-				}
-				r.Expect(len(ruleIDs), "bundled rule IDs")
-
-				for _, f := range r.GoFiles(invariants.Production, ".") {
-					ast.Inspect(f.Syntax(), func(n ast.Node) bool {
-						switch node := n.(type) {
-						case *ast.BinaryExpr:
-							if node.Op == token.ADD {
-								if value, ok := constStringExpr(node); ok && ruleIDs[value] {
-									key := f.Site(node.Pos()) + ":" + value
-									r.ReportAt(node.Pos(), invariants.ID{Call: "detector_ids", Finding: "rule_id_concat", Key: key}, "production Go references bundled rule ID %q via constant expression", value)
-									return false
-								}
-							}
-						case *ast.BasicLit:
-							if value, ok := constStringExpr(node); ok && ruleIDs[value] {
-								key := f.Site(node.Pos()) + ":" + value
-								r.ReportAt(node.Pos(), invariants.ID{Call: "detector_ids", Finding: "rule_id_literal", Key: key}, "production Go references bundled rule ID %q", value)
-							}
-						case *ast.CallExpr:
-							sel, ok := node.Fun.(*ast.SelectorExpr)
-							if !ok || sel.Sel.Name != "HasPrefix" || len(node.Args) != 2 {
-								return true
-							}
-							if prefix, ok := constStringExpr(node.Args[1]); ok && isDetectorIDPrefix(prefix, ruleIDs) {
-								key := f.Site(node.Pos()) + ":" + prefix
-								r.ReportAt(node.Pos(), invariants.ID{Call: "detector_ids", Finding: "rule_id_prefix", Key: key}, "production Go dispatches on bundled rule ID prefix %q", prefix)
-							}
-						}
-						return true
-					})
-				}
-			},
+			Check: checkNoDetectorIDsInGo,
 		},
 		{
 			Name:  "adapters-emit-no-findings-or-severity",
@@ -354,64 +273,9 @@ var Family = invariants.Family{
 				invariants.Package("internal/query"),
 				invariants.Package("internal/engine"),
 			},
-			Check: func(r *invariants.Run) {
-				queryPkg := r.Go().Pkg("internal/query")
-				pkgs := r.TypedPackages(".")
-				examinedConsumers := 0
-				for _, pkg := range pkgs {
-					for i, f := range pkg.Files {
-						if f.IsTest || strings.HasPrefix(f.Rel, "test/") {
-							continue
-						}
-						fileConsumesRegistry := false
-						ast.Inspect(pkg.Syntax()[i], func(n ast.Node) bool {
-							if expr, ok := n.(ast.Expr); ok && isQueryRegistry(pkg.Info.TypeOf(expr), queryPkg, true) {
-								fileConsumesRegistry = true
-							}
-							switch node := n.(type) {
-							case *ast.CompositeLit:
-								if isQueryRegistry(pkg.Info.TypeOf(node), queryPkg, false) {
-									r.ReportAt(node.Pos(), invariants.ID{Call: "registry_construction", Finding: "unauthorized_construction", Key: f.Site(node.Pos()) + ":query.Registry"}, "%s: unauthorized construction of query.Registry outside Registry", f.Rel)
-								}
-							case *ast.CallExpr:
-								if id, ok := node.Fun.(*ast.Ident); ok && id.Name == "new" {
-									if name, builtin := r.ResolveIdent(f, id).Builtin(); builtin && name == "new" && isQueryRegistry(pkg.Info.TypeOf(node), queryPkg, true) {
-										r.ReportAt(node.Pos(), invariants.ID{Call: "registry_construction", Finding: "unauthorized_construction", Key: f.Site(node.Pos()) + ":query.Registry"}, "%s: unauthorized new(query.Registry) outside Registry", f.Rel)
-									}
-								}
-							case *ast.ValueSpec:
-								if node.Type != nil && len(node.Values) == 0 && isQueryRegistry(pkg.Info.TypeOf(node.Type), queryPkg, false) {
-									r.ReportAt(node.Pos(), invariants.ID{Call: "registry_construction", Finding: "unauthorized_construction", Key: f.Site(node.Pos()) + ":query.Registry"}, "%s: unauthorized zero-value query.Registry declaration outside Registry", f.Rel)
-								}
-							}
-							return true
-						})
-						if fileConsumesRegistry {
-							examinedConsumers++
-						}
-					}
-				}
-				r.Expect(examinedConsumers, "product files consuming query.Registry")
-			},
+			Check: checkSingleOwnerRegistryConstruction,
 		},
 	},
-}
-
-func isQueryRegistry(t types.Type, queryPkg string, allowPointer bool) bool {
-	if t == nil {
-		return false
-	}
-	u := types.Unalias(t)
-	if allowPointer {
-		if ptr, ok := u.(*types.Pointer); ok {
-			u = types.Unalias(ptr.Elem())
-		}
-	}
-	named, ok := u.(*types.Named)
-	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil {
-		return false
-	}
-	return named.Obj().Pkg().Path() == queryPkg && named.Obj().Name() == "Registry"
 }
 
 func isYAMLModule(path string) bool {

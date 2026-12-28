@@ -69,6 +69,13 @@ func (r doubles) step(s checks.Step, operands []*graph.Value) *graph.Value {
 	case leftOpen(s, "replaces", "during", "ends"):
 		return r.opened(s, on, operands)
 	case s.Row.Clears && s.Row.Sets != "":
+		if s.Row.Ends == "this" && known.double != nil && !s.Row.HasResult() {
+			// A saved handle survives restoration, but neither its default
+			// answer nor its queued answers do.
+			r.set(r.memberSlot(on, givesMember), nil)
+			r.set(r.memberSlot(on, nextMember), nil)
+			return r.ends(s, on, operands)
+		}
 		s.Unknown = append(slices.Clone(s.Unknown), "clears") // what else it takes away depends on how the double was made
 		return r.opened(s, on, operands)
 	case s.Row.Ends != "":

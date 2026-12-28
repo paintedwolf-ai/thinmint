@@ -124,6 +124,9 @@ attribute counts and the size of the interned text fit in 16 bits, and byte
 offsets fit in 20 bits. If an offset needs more than 16 bits, one extra byte
 per node holds the high four bits of each endpoint. Other files and trees
 built by hand use 32-bit fields. Each span is independent of its neighbors.
+Each attribute stores a name and a text ID. Repeated values share a single
+end offset in the tree's text. ID zero needs no text and preserves both
+flags and explicitly empty values.
 
 Every node keeps the span of the source it came from. A node the mapping
 creates, such as the member access inside a selector, has the span of the text
@@ -287,8 +290,9 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override
 - **A branch with `decided: build`** is conditional compilation, as in
   Rust's `cfg`. It may stand among items, fields, arguments, annotations
   and entries. A condition on an individual match arm goes in its `build`
-  part so the pattern and runtime guard stay together. A constant
-  condition, or a name in the rule `build.names`, takes one arm. Otherwise each
+  part so the pattern and runtime guard stay together. Complete boolean
+  literals and names in `build.names` can settle the condition, including
+  through negation, conjunction or disjunction. Otherwise each
   arm may be present: its declarations are candidates, and its statements are
   regions that may run. In an annotation list, as with Rust's `cfg_attr`, a
   selected arm contributes its annotations. An undecided arm can register a
@@ -1555,7 +1559,7 @@ change. Every call records the binding its callee was read from.
 | `original` | `called`, `not_called`, or `by` an operand: the double calls the original if that function does |
 | `sets` | on a row that configures a double: `value`, `implementation`, `failure`, `results`: a sequence of answers, `original`: a call runs what is replaced, or `binding`: the replaced name holds the value itself, and is no double unless the value is one. The operand `result` is what is set. For `results`, the next answer and exhaustion are unknown. Control flow after the call or observation of its deferred result is uncertain, including inside a handler. |
 | `once` | beside `sets`: it holds for one call. Several in a row are used in order. |
-| `clears` | the calls made before it no longer count. A reset that also takes away what the double was given has `sets` as well, without an operand `result`. If the reset may not run, the count is unknown |
+| `clears` | the calls made before it no longer count. A reset that also takes away what the double was given has `sets` as well, without an operand `result`. When combined with `ends: this`, saved references lose the configured and queued answers while the binding is restored. If the reset may not run, the count is unknown |
 | `settles` | beside `sets`, or on the row that makes the double: `value` or `failure`. A call gives a promise that is already settled that way, and only an await gives the value or the failure. |
 
 The interval is placed on the regions of the test, so it ends on every exit from
@@ -1703,10 +1707,6 @@ output comment at the end of its body. Both `// Output:` and
 `// Unordered output:` qualify, even when the expected output is empty.
 An example without an output comment is omitted. If code follows an apparent
 output comment, thinmint can leave the example unresolved.
-
-`modifiers` lists what a declaration must also be, by annotation or convention:
-`[public]` where a runner passes over any other method. Without them it registers
-nothing.
 
 `escape` on a convention names a [lifecycle escape](#named-escapes) that must hold
 too, and that can state the output a test must have.
