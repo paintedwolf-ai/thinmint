@@ -276,9 +276,9 @@ func checkDescriptors(c *graph.Check, valueRefByPtr map[*graph.Value]string, opR
 			targets = append(targets, ref)
 		}
 	}
-	var walk func(v *graph.Value, depth int)
-	walk = func(v *graph.Value, depth int) {
-		if v == nil || depth > 8 || seen[v] {
+	var walk func(v *graph.Value)
+	walk = func(v *graph.Value) {
+		if v == nil || seen[v] {
 			return
 		}
 		if _, isLit := literal(v); isLit {
@@ -294,12 +294,16 @@ func checkDescriptors(c *graph.Check, valueRefByPtr map[*graph.Value]string, opR
 			add(valueRefByPtr[v])
 		}
 		for _, d := range deps(v) {
-			walk(d, depth+1)
+			walk(d)
 		}
 	}
 	for _, opnd := range c.Operands {
 		operands = append(operands, valueRefByPtr[opnd])
-		walk(opnd, 0)
+	}
+	// Walk only the checked subject operand (Operands[0]) so a shared named
+	// expected variable or fixture in Operands[1] never aligns distinct targets.
+	if len(c.Operands) > 0 {
+		walk(c.Operands[0])
 	}
 	return operands, targets
 }

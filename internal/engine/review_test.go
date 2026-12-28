@@ -179,16 +179,42 @@ def test_reorder_right():
     assert c == 6
 
 def test_same_const_left():
+    expected = 2
     a = op_a(1)
     b = op_b(2)
-    assert a == 2
+    assert a == expected
     assert b == 2
 
 def test_same_const_right():
+    expected = 2
     c = op_c(1)
     d = op_d(2)
-    assert c == 2
+    assert c == expected
     assert d == 2
+
+def test_deep_wrap_left():
+    a = op_a(1)
+    b = op_b(2)
+    assert a == 2
+    assert b == 4
+
+def test_deep_wrap_right():
+    a = op_a(1)
+    b = op_b(2)
+    assert (((((((((b + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) > 0
+    assert (((((((((a + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) + 1) > 0
+
+def test_ambig_left():
+    a = op_a(1)
+    b = op_b(2)
+    assert a == 2
+    assert b == 4
+
+def test_ambig_right():
+    a = op_a(1)
+    b = op_b(2)
+    assert (a + b) > 0
+    assert (a - b) > 0
 `,
 	}
 	for name, body := range files {
@@ -285,6 +311,14 @@ def test_same_const_right():
 		if len(fullCheckAlign) != 3 {
 			t.Fatalf("expected all 3 checks aligned, got %+v", fullCheckAlign)
 		}
+		// Verify exact pair identity under reorder: A(0)->A(1), B(1)->B(0), C(2)->C(2).
+		pairMap := map[int]int{}
+		for _, a := range fullCheckAlign {
+			pairMap[a.LeftIndex] = a.RightIndex
+		}
+		if pairMap[0] != 1 || pairMap[1] != 0 || pairMap[2] != 2 {
+			t.Fatalf("wrong Check pair identity under reorder: got %v, want {0:1, 1:0, 2:2} (alignments=%+v)", pairMap, fullCheckAlign)
+		}
 		if !reflect.DeepEqual(narrowCheck.Alignments, fullCheckAlign) {
 			t.Errorf("narrow Check alignments diverged from projected full:\nnarrow=%+v\nfull=%+v", narrowCheck.Alignments, fullCheckAlign)
 		}
@@ -294,21 +328,56 @@ def test_same_const_right():
 		if !reflect.DeepEqual(narrowVal.Alignments, fullValAlign) {
 			t.Errorf("narrow Value alignments diverged from projected full:\nnarrow=%+v\nfull=%+v", narrowVal.Alignments, fullValAlign)
 		}
-		sawEnumFlip := false
+		sawShiftedEqFlip, sawShiftedRelFlip := false, false
 		for _, d := range narrowCheck.Diffs {
 			if strings.HasPrefix(d.Arg, "left:") || strings.HasPrefix(d.Arg, "right:") {
 				t.Errorf("choice arg must not be side-qualified: %+v", d)
 			}
-			if d.Arg == "equality" && d.Left == query.True && d.Right == query.False {
-				sawEnumFlip = true
+			if d.EntityIndex == 1 && d.Shifted && d.RightIndex != nil && *d.RightIndex == 0 {
+				if d.Arg == "equality" && d.Left == query.True && d.Right == query.False {
+					sawShiftedEqFlip = true
+				}
+				if d.Arg == "relationship" && d.Left == query.False && d.Right == query.True {
+					sawShiftedRelFlip = true
+				}
 			}
 		}
-		if !sawEnumFlip {
-			t.Errorf("expected actual changed enum tuple equality true->false, got %+v", narrowCheck.Diffs)
+		if !sawShiftedEqFlip || !sawShiftedRelFlip {
+			t.Errorf("missing concrete shifted Check#1->#0 enum flip tuples: eq=%t rel=%t diffs=%+v", sawShiftedEqFlip, sawShiftedRelFlip, narrowCheck.Diffs)
 		}
 	})
 
-	t.Run("different targets sharing same constant do not align", func(t *testing.T) {
+	t.Run("deeply wrapped expression aligns without arbitrary depth cutoff", func(t *testing.T) {
+		narrow, err := InspectFactsDiff(opts, "test_align.py::test_deep_wrap_left", "test_align.py::test_deep_wrap_right", "Check", "check_kind")
+		if err != nil {
+			t.Fatal(err)
+		}
+		pairMap := map[int]int{}
+		for _, a := range narrow.Alignments {
+			if a.Kind == "Check" {
+				pairMap[a.LeftIndex] = a.RightIndex
+			}
+		}
+		if pairMap[0] != 1 || pairMap[1] != 0 || len(pairMap) != 2 {
+			t.Errorf("deeply wrapped expressions failed exact swapped alignment: got %v, want {0:1, 1:0}", pairMap)
+		}
+	})
+
+	t.Run("ambiguous multi-target checks avoid arbitrary pairing", func(t *testing.T) {
+		for _, tc := range []struct{ ent, fact string }{{"", ""}, {"Check", "check_kind"}} {
+			diff, err := InspectFactsDiff(opts, "test_align.py::test_ambig_left", "test_align.py::test_ambig_right", tc.ent, tc.fact)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, a := range diff.Alignments {
+				if a.Kind == "Check" {
+					t.Errorf("filter=(%q,%q): ambiguous multi-target checks must not arbitrarily pair: %+v", tc.ent, tc.fact, a)
+				}
+			}
+		}
+	})
+
+	t.Run("different targets sharing named expected variable or constant do not align", func(t *testing.T) {
 		for _, tc := range []struct{ ent, fact string }{{"", ""}, {"Check", "check_kind"}} {
 			diff, err := InspectFactsDiff(opts, "test_align.py::test_same_const_left", "test_align.py::test_same_const_right", tc.ent, tc.fact)
 			if err != nil {
@@ -316,7 +385,7 @@ def test_same_const_right():
 			}
 			for _, a := range diff.Alignments {
 				if a.Kind == "Check" {
-					t.Errorf("filter=(%q,%q): unrelated checks sharing constant 2 must not align: %+v", tc.ent, tc.fact, a)
+					t.Errorf("filter=(%q,%q): unrelated checks sharing expected variable/constant must not align: %+v", tc.ent, tc.fact, a)
 				}
 			}
 		}
