@@ -8,12 +8,32 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
+
+// Measuring support runs every bundled example. Tests only read this result.
+var bundledSupport struct {
+	once   sync.Once
+	report *engine.Support
+	err    error
+}
+
+func bundledSupportForTests(t *testing.T) *engine.Support {
+	t.Helper()
+	plan := bundledPlanForTests(t)
+	bundledSupport.once.Do(func() {
+		bundledSupport.report, bundledSupport.err = engine.MeasureSupport(plan, frameworks.Builtin())
+	})
+	if bundledSupport.err != nil {
+		t.Fatal(bundledSupport.err)
+	}
+	return bundledSupport.report
+}
 
 func TestAnalysisDocCapabilityMatrixCurrent(t *testing.T) {
 	raw, err := os.ReadFile("docs/analysis.md")
@@ -35,11 +55,7 @@ func TestAnalysisDocCapabilityMatrixCurrent(t *testing.T) {
 		t.Fatalf("docs/analysis.md missing end marker %q", end)
 	}
 	got := rest[:stop]
-	plan := bundledPlanForTests(t)
-	support, err := engine.MeasureSupport(plan, frameworks.Builtin())
-	if err != nil {
-		t.Fatalf("engine.MeasureSupport failed: %v", err)
-	}
+	support := bundledSupportForTests(t)
 	want := support.Markdown()
 	if got != want {
 		t.Fatalf("docs/analysis.md supported-surfaces table is stale; regenerate with `thinmint languages --format markdown`\ngot:\n%s\nwant:\n%s", got, want)
@@ -48,10 +64,7 @@ func TestAnalysisDocCapabilityMatrixCurrent(t *testing.T) {
 
 func TestCapabilityMatrixCoversRegisteredSurfaces(t *testing.T) {
 	plan := bundledPlanForTests(t)
-	support, err := engine.MeasureSupport(plan, frameworks.Builtin())
-	if err != nil {
-		t.Fatalf("engine.MeasureSupport failed: %v", err)
-	}
+	support := bundledSupportForTests(t)
 	registered := language.Surfaces()
 	if len(support.Languages) != len(registered) {
 		t.Fatalf("MeasureSupport returned %d languages, want %d registered surfaces", len(support.Languages), len(registered))
@@ -137,11 +150,7 @@ func captureStdout(t *testing.T, fn func() error) (string, error) {
 }
 
 func TestLanguagesCommand(t *testing.T) {
-	plan := bundledPlanForTests(t)
-	support, err := engine.MeasureSupport(plan, frameworks.Builtin())
-	if err != nil {
-		t.Fatalf("engine.MeasureSupport failed: %v", err)
-	}
+	support := bundledSupportForTests(t)
 
 	textOut, err := captureStdout(t, func() error { return run([]string{"languages"}) })
 	if err != nil {
