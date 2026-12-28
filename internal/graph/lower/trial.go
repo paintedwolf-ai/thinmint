@@ -453,7 +453,7 @@ func (w *walker) bindRow(row *lifecycle.Row) {
 			binder{w}.bindKey(&params[i], key, c.Value)
 		}
 		if c.Target.Valid() {
-			w.bind(c.Target, v)
+			binder{w}.bindItem(&params[i], c.Target, c.Key, v)
 		}
 	}
 	// Order only the identity projection. Evaluate and bind in source order.
@@ -461,6 +461,43 @@ func (w *walker) bindRow(row *lifecycle.Row) {
 		slices.SortFunc(params, func(a, b graph.Parameter) int { return cmp.Compare(a.Name, b.Name) })
 	}
 	w.test.Parameters = params
+}
+
+// Only specialize the loop item supplied by the loop, never a later write.
+func (b binder) bindItem(p *graph.Parameter, dst syntax.Node, k *lifecycle.LoopKey, v *graph.Value) {
+	var matched *target
+	for _, loop := range slices.Backward(b.targets) {
+		if k != nil && loop.node == k.Loop {
+			matched = loop
+			break
+		}
+		if _, item := loop.node.IterationTargets(); item.Valid() && item == dst {
+			matched = loop
+			break
+		}
+	}
+	if matched == nil {
+		b.bind(dst, v)
+		return
+	}
+	name := dst
+	if name.Kind() == syntax.Binding {
+		name = name.One(syntax.PartTargets)
+	}
+	if name.Kind() != syntax.Name {
+		b.bind(dst, v)
+		return
+	}
+	id := b.Identity(name).Binding
+	if matched.item != nil && id.Scope.Valid() && b.now.env.kept(b.slotOf(id)) == matched.item {
+		b.bind(dst, v)
+		return
+	}
+	p.Value = b.made(dst, "id")
+	p.Value.Unknown = true
+	b.test.RowKind = graph.UnidentifiedRows
+	b.test.LiteralRowHash = nil
+	b.unknown(unknown{reason: "the loop item at registration is not established", at: dst, extent: graph.VariableExtent})
 }
 
 // A resolved item can come from a different literal. Never borrow its
