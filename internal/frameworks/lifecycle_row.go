@@ -142,7 +142,7 @@ type Declared struct {
 type Rows struct {
 	Source string   `doc:"source,required" oneof:"values product generated"`
 	At     []Source `doc:"at"`
-	Reach  string   `doc:"reach" oneof:"position names value"`
+	Reach  string   `doc:"reach" oneof:"position arrays names value"`
 	Names  []Source `doc:"names"`
 	Labels []Source `doc:"labels"` // a sequence read for display only
 }
