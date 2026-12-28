@@ -220,17 +220,86 @@ func TestCalleeTransferDirection(t *testing.T) {
 		{"follow exchange", second, second, first, "other", false},
 		{"follow copy", "", first, first, "other", true},
 		{"switch import", second, first, second, "other", true},
-		{"switch by exchange", second, second, first, "lib", true},
-		{"displaced", second, second, "", "lib", true},
+		{"same claim across exchange", second, second, first, "lib", false},
+		{"same claim at occupied destination", second, second, "", "lib", false},
 		{"edit in place", "", second, "", "lib", false},
 		{"change arity", "", "def bump(n,k=1):return n+k\n", "", "lib", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := identityRepoWithPolicy(t, files(first, tc.peer, "lib"), overwrittenGate)
+			old := findingIDs(repo.scan(engine.Options{}), "LOST")
+			if len(old) != 1 {
+				t.Fatalf("expected one base operation, got %v", old)
+			}
 			repo.replace(files(tc.lib, tc.other, tc.source))
 			r := repo.scan(engine.Options{Base: "HEAD"})
 			if len(r.Groups) != 1 || len(r.Groups[0].Findings) != 1 || r.Groups[0].Findings[0].BaseUnknown || (len(r.GateFindings(true)) == 1) != tc.new || (len(r.Resolved) == 1) != tc.new {
 				t.Fatalf("gates=%v resolved=%v groups=%v", r.GateFindings(true), r.Resolved, r.Groups)
+			}
+			id := r.Groups[0].Findings[0].ID
+			ack := repo.scan(engine.Options{Base: "HEAD", Acknowledgements: map[string]string{old[0]: "covered"}})
+			if (len(ack.Acknowledged) > 0) != (old[0] == id) || (len(r.Resolved) > 0 && r.Resolved[0].ID == id) {
+				t.Fatalf("identity %v -> %v acknowledged=%v resolved=%v", old, id, ack.Acknowledged, r.Resolved)
+			}
+		})
+	}
+}
+
+func TestCalleeExchangeMultiplicity(t *testing.T) {
+	files := func(calls string, swap bool) map[string]string {
+		a, b := "def bump(n):return n+1\n", "def bump(n):return n+2\n"
+		if swap {
+			a, b = b, a
+		}
+		test := "from test_first import first\nfrom test_second import second\ndef test_calls():\n"
+		for _, name := range calls {
+			if name == 'a' {
+				test += "    first()\n"
+			} else {
+				test += "    second()\n"
+			}
+		}
+		const body = "():\n    x=bump(1)\n    x=2\n    assert x==2\n"
+		return map[string]string{
+			"a.py": a, "b.py": b,
+			"test_first.py":  "from a import bump\ndef first" + body,
+			"test_second.py": "from b import bump\ndef second" + body,
+			"test_calls.py":  test,
+		}
+	}
+	for _, tc := range []struct {
+		before, after   string
+		gates, resolved int
+	}{
+		{"a", "bba", 2, 0},
+		{"bba", "a", 0, 2},
+		{"aa", "ba", 0, 0},
+		{"ba", "aa", 0, 0},
+	} {
+		t.Run(tc.before+" to "+tc.after, func(t *testing.T) {
+			repo := identityRepoWithPolicy(t, files(tc.before, false), overwrittenGate)
+			old := findingIDs(repo.scan(engine.Options{}), "LOST")
+			if len(old) != len(tc.before) {
+				t.Fatalf("base claims %v", old)
+			}
+			repo.replace(files(tc.after, true))
+			for _, direct := range []bool{false, true} {
+				r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+				current := findingIDs(r, "LOST")
+				gates := r.GateFindings(true)
+				if len(current) != len(tc.after) || len(gates) != tc.gates || len(r.Resolved) != tc.resolved || r.Run.Unresolved != 0 {
+					t.Fatalf("direct=%t claims=%v gates=%v resolved=%v unresolved=%d", direct, current, gates, r.Resolved, r.Run.Unresolved)
+				}
+				for _, f := range gates {
+					if slices.Contains(old, f.ID) || f.Span.Path != "test_second.py" {
+						t.Errorf("existing claim gated %v", f)
+					}
+				}
+				for _, f := range r.Resolved {
+					if slices.Contains(current, f.ID) || !slices.Contains(old, f.ID) || f.Span.Path != "test_second.py" {
+						t.Errorf("wrong residual %v", f)
+					}
+				}
 			}
 		})
 	}

@@ -10,7 +10,7 @@ import (
 type Report struct {
 	Diagnostics           []Diagnostic `json:"-"`
 	baseFindingIDs        map[string]bool
-	baseMoves             fileMoves // only while evaluating the base revision
+	transfers             *calleeTransfers // only while evaluating the base revision
 	unprovenNew           map[string]bool
 	failed                map[*graph.Test]bool // a defect stopped a step of their analysis
 	fullGated             []Finding
@@ -130,9 +130,8 @@ type Finding struct {
 	ReplayScope string `json:"replay_scope,omitempty"`
 	loopKeys    []string
 	dedupKey    string
-	occurrence  string // subject and ordinal across revisions
-	key         string // coarse binding for comparison with unknown candidates
-	unkeyed     bool   // input identity depends on declaration syntax
+	key         findingKey // subject and modeled inputs for comparison
+	unkeyed     bool       // input identity depends on declaration syntax
 
 	Binding          string       `json:"binding,omitempty"`
 	ID               string       `json:"id"`

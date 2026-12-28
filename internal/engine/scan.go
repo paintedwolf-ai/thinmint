@@ -1,14 +1,12 @@
 package engine
 
 import (
-	"cmp"
 	"crypto/sha256"
 	"errors"
 	"fmt"
 	"maps"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -372,7 +370,7 @@ type selectedTest struct {
 func (r *Report) compareFile(p *query.Plan, o Options, current, old *snapshot, owner string, tests []*graph.Test, prior priorEvidence) {
 	ids := identify(tests, owner)
 	selected, groups := r.selectTests(o, current, old, tests, prior, ids)
-	r.evaluateTests(p, o, current, old, tests, prior, selected, groups)
+	r.evaluateTests(p, o, current, old, tests, prior, selected)
 	// What was found before a defect stands, but no longer fails a gate.
 	for t := range r.failed {
 		if g := groups[t]; g != nil {
@@ -475,7 +473,7 @@ func (r *Report) evaluateTest(p *query.Plan, o Options, tests []*graph.Test, t *
 	}, t)
 }
 
-func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot, tests []*graph.Test, prior priorEvidence, selected []selectedTest, groups map[*graph.Test]*Group) {
+func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot, tests []*graph.Test, prior priorEvidence, selected []selectedTest) {
 	for _, item := range selected {
 		t, prev, g := item.test, item.prev, item.group
 		r.evaluateTest(p, o, tests, t, g, nil)
@@ -508,7 +506,7 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 		}, t)
 	}
 	if len(prior.tests) > 0 {
-		r.compareBase(p, o, fileAt(r, current, tests, groups), old, prior, selected)
+		r.compareBase(p, o, fileAt(r, current, tests), old, prior, selected)
 	}
 }
 
@@ -565,19 +563,13 @@ func assignFindingOrdinals(hash [32]byte, findings []Finding) {
 		base := findings[i].ID
 		ord := seenID[base]
 		seenID[base] = ord + 1
-		// Across revisions, count equal subjects even after an unrelated
-		// edit. Acknowledgements need the stronger identity below.
-		// Exact transfers are one-to-one, so the public and comparison
-		// keys share the same multiplicity and ordinal.
-		match := cmp.Or(findings[i].occurrence, base)
-		findings[i].occurrence = match
+		// Stable inputs compare by multiplicity. Unread inputs also
+		// require unchanged syntax and the same occurrence.
 		if counts[base] > 1 || findings[i].unkeyed {
 			position := fmt.Sprintf("%d/%d", ord, counts[base])
 			findings[i].ID = digest(base, string(hash[:]), position)
 			if findings[i].unkeyed {
-				findings[i].occurrence = digest(match, string(hash[:]), position)
-			} else if ord > 0 {
-				findings[i].occurrence = digest(match, strconv.Itoa(ord))
+				findings[i].key.inputs = digest("unkeyed", string(hash[:]), position)
 			}
 		}
 	}

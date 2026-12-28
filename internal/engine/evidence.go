@@ -426,7 +426,7 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 	// example illustrates the change but does not identify it.
 	var inputs []*graph.Value
 	if subjectKey == "" {
-		subjectKey = bindingKey(data, f, g.Declaration.Path, nil)
+		subjectKey = bindingKey(data, f, g.Declaration.Path)
 		inputs = subjectInputs(data)
 		switch v := data.(type) {
 		case *graph.Check:
@@ -445,10 +445,8 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 		g.pending.keys = append(g.pending.keys, key)
 	} else {
 		key.apply(g.ID, &f)
-		if _, op := data.(*graph.Operation); op && len(r.baseMoves) != 0 {
-			// Compare in current coordinates. Keep the original ID for resolved output.
-			key.subject = bindingKey(data, f, g.Declaration.Path, r.baseMoves)
-			f.key, f.occurrence = key.ids(g.ID, f.Rule.ID)
+		if r.transfers != nil {
+			r.transfers.note(data, f, g.ID, g.Declaration.Path)
 		}
 	}
 	g.Findings = append(g.Findings, f)
@@ -460,15 +458,11 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 type findingKey struct{ subject, inputs string }
 
 func (k findingKey) apply(owner string, f *Finding) {
-	f.key, f.ID = k.ids(owner, f.Rule.ID)
-}
-
-func (k findingKey) ids(owner, rule string) (string, string) {
-	key := digest(rule, owner, k.subject)
+	k.subject = digest(f.Rule.ID, owner, k.subject)
+	f.key, f.ID = k, k.subject
 	if k.inputs != "" {
-		return key, digest(key, k.inputs)
+		f.ID = digest(k.subject, k.inputs)
 	}
-	return key, key
 }
 
 func canonicalBinding(s string) string {
@@ -477,7 +471,7 @@ func canonicalBinding(s string) string {
 
 // bindingKey identifies a claim's subject within its owner, without line
 // numbers. The path is the owner's own file.
-func bindingKey(data any, f Finding, path string, moves fileMoves) string {
+func bindingKey(data any, f Finding, path string) string {
 	switch v := data.(type) {
 	case *graph.Check:
 		variant := v.Variant
@@ -498,7 +492,7 @@ func bindingKey(data any, f Finding, path string, moves fileMoves) string {
 		}
 		return digest(parts...)
 	case *graph.Operation:
-		return moves.operationKey(v, path)
+		return fileMoves(nil).operationKey(v, path)
 	case *graph.Value:
 		// The operand key includes position and, for an unfixed slot,
 		// the binding. The whole assignment is not a result's name.
