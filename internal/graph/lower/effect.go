@@ -118,7 +118,10 @@ func (w *mutation) loseMembers(object, by *graph.Value) {
 		w.lose(s, by)
 	}
 	w.renew(object, by, nothing)
-	w.loseHeld(w.someOf[object], by, false)
+	if w.about[object].address == nil {
+		// A field address already followed the copy-aware backing in loseViews.
+		w.loseHeld(w.someOf[object], by, false)
+	}
 	// An opaque call on a direct double or saved selection can configure,
 	// restore, or clear it.
 	w.doubtDouble(w.about[object].double, by)
