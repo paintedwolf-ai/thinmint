@@ -12,11 +12,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-// TruthAbsent marks a fact key that was not evaluated or whose target entity
-// was absent/unmatched on one side of a FactDiff, distinguishing absence from
-// an evaluated false.
-const TruthAbsent query.Truth = "absent"
-
 // maxFactCombinations bounds relational and ternary fact enumeration per
 // (entity, fact) pair so large declarations finish promptly with explicit
 // truncation markers while keeping --entity/--fact filtering invariant.
@@ -39,13 +34,12 @@ type UnknownEntry struct {
 
 // EntityFacts holds all evaluated facts and attributed unknowns for one lowered entity in a test.
 type EntityFacts struct {
-	Kind           string   `json:"kind"`
-	Index          int      `json:"index"`
-	Label          string   `json:"label"`
-	Role           string   `json:"role,omitempty"`
-	Signature      string   `json:"signature,omitempty"`
-	Operands       []string `json:"operands,omitempty"`
-	alignTargets   []string
+	Kind           string         `json:"kind"`
+	Index          int            `json:"index"`
+	Label          string         `json:"label"`
+	Role           string         `json:"role,omitempty"`
+	Signature      string         `json:"signature,omitempty"`
+	Operands       []string       `json:"operands,omitempty"`
 	Span           graph.Span     `json:"span"`
 	Facts          []FactEntry    `json:"facts"`
 	Unknowns       []UnknownEntry `json:"unknowns,omitempty"`
@@ -69,10 +63,6 @@ type inspectItem struct {
 	kind  string
 	index int
 	ref   string
-	label string
-	role  string
-	sig   string
-	span  graph.Span
 	node  *query.Node
 	raw   any
 	owner *graph.Operation
@@ -82,54 +72,53 @@ var inspectableKinds = map[string]bool{
 	"Test": true, "Check": true, "Operation": true, "Value": true, "Path": true, "Loop": true, "Unknown": true, "Effect": true, "ConstraintObservation": true,
 }
 
-func validateInspectFilters(entityFilter, factFilter string) error {
-	kinds := slices.Sorted(maps.Keys(inspectableKinds))
-	if entityFilter != "" && !slices.ContainsFunc(kinds, func(k string) bool { return strings.EqualFold(k, entityFilter) }) {
-		return fmt.Errorf("unknown entity %q (choose %s)", entityFilter, strings.Join(kinds, ", "))
-	}
-	if factFilter != "" {
-		reg := Registry()
-		sig := reg.Facts[factFilter]
-		if len(sig) == 0 {
-			return fmt.Errorf("unknown fact %q", factFilter)
-		}
-		if !inspectableKinds[sig[0]] {
-			return fmt.Errorf("fact %q cannot be inspected on a declaration", factFilter)
-		}
-		if entityFilter != "" && !strings.EqualFold(sig[0], entityFilter) {
-			return fmt.Errorf("fact %q requires --entity %s", factFilter, sig[0])
-		}
-	}
-	return nil
+type factSelection struct {
+	reg    query.Registry
+	entity string
+	names  []string
 }
 
-// InspectFacts evaluates registered facts on one declaration identified as PATH::TEST
-// using the production evaluator and full repository snapshot (including support files).
+func selectFacts(entity, fact string) (*factSelection, error) {
+	s := &factSelection{entity: entity, reg: Registry()}
+	if entity != "" {
+		kinds := slices.Sorted(maps.Keys(inspectableKinds))
+		if !slices.ContainsFunc(kinds, func(k string) bool { return strings.EqualFold(k, entity) }) {
+			return nil, fmt.Errorf("unknown entity %q (choose %s)", entity, strings.Join(kinds, ", "))
+		}
+	}
+	if fact == "" {
+		s.names = slices.Sorted(maps.Keys(s.reg.Facts))
+		return s, nil
+	}
+	sig := s.reg.Facts[fact]
+	if len(sig) == 0 {
+		return nil, fmt.Errorf("unknown fact %q", fact)
+	}
+	if !inspectableKinds[sig[0]] {
+		return nil, fmt.Errorf("fact %q cannot be inspected on a declaration", fact)
+	}
+	if entity != "" && !strings.EqualFold(sig[0], entity) {
+		return nil, fmt.Errorf("fact %q requires --entity %s", fact, sig[0])
+	}
+	s.names = []string{fact}
+	return s, nil
+}
+
+// InspectFacts evaluates registered facts on one declaration and explains its gaps.
 func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactReport, error) {
-	return inspectFacts(o, target, entityFilter, factFilter, false)
+	s, err := selectFacts(entityFilter, factFilter)
+	if err != nil {
+		return nil, err
+	}
+	return s.inspect(o, target, nil)
 }
 
-func inspectFacts(o Options, target, entityFilter, factFilter string, keepAllDescriptors bool) (*FactReport, error) {
+func (s *factSelection) inspect(o Options, target string, observe func(FactBucket, FactRef)) (*FactReport, error) {
 	filePath, testName, ok := strings.Cut(target, "::")
 	if !ok || filePath == "" || testName == "" {
 		return nil, fmt.Errorf("expected PATH::TEST, got %q", target)
 	}
 	filePath = filepath.ToSlash(filepath.Clean(filePath))
-
-	if err := validateInspectFilters(entityFilter, factFilter); err != nil {
-		return nil, err
-	}
-	effectiveEntity := entityFilter
-	if effectiveEntity == "" && factFilter != "" {
-		if sig := Registry().Facts[factFilter]; len(sig) > 0 {
-			effectiveEntity = sig[0]
-		}
-	}
-	// Empty collections are valid filters even if this test has no such item.
-	byKind := map[string][]inspectItem{
-		"Test": nil, "Check": nil, "Operation": nil, "Value": nil, "Path": nil, "Loop": nil, "Unknown": nil, "Effect": nil, "ConstraintObservation": nil,
-	}
-	reg := Registry()
 
 	match, _, err := inspectedTest(o, filePath, testName)
 	if err != nil {
@@ -145,265 +134,164 @@ func inspectFacts(o Options, target, entityFilter, factFilter string, keepAllDes
 		Language: match.Lang,
 		Span:     match.Span,
 	}
-	for _, u := range a.unknowns(match) {
-		rep.Unknowns = append(rep.Unknowns, unknownEntryFrom(u))
+	var values map[*graph.Value]string
+	if observe == nil {
+		for _, u := range a.unknowns(match) {
+			rep.Unknowns = append(rep.Unknowns, unknownEntryFrom(u))
+		}
+		values = make(map[*graph.Value]string)
 	}
 
-	// Collect all primary entities before evaluating facts so relational facts
-	// can evaluate against all target entities regardless of entityFilter.
-	var allItems []inspectItem
-	register := func(item inspectItem) {
-		item.ref = fmt.Sprintf("%s#%d", item.kind, item.index)
-		allItems = append(allItems, item)
-		byKind[item.kind] = append(byKind[item.kind], item)
+	// A filter restricts subjects only. Relational arguments can be any kind.
+	var subjects []string
+	byKind := map[string][]inspectItem{}
+	register := func(kind string, i int, raw any, owner *graph.Operation) {
+		item := inspectItem{kind: kind, index: i, raw: raw, node: a.wrap(raw), owner: owner, ref: fmt.Sprintf("%s#%d", kind, i)}
+		if v, ok := raw.(*graph.Value); ok && values != nil {
+			values[v] = item.ref
+		}
+		if len(byKind[kind]) == 0 && (s.entity == "" || strings.EqualFold(s.entity, kind)) {
+			subjects = append(subjects, kind)
+		}
+		byKind[kind] = append(byKind[kind], item)
 	}
-
-	register(inspectItem{
-		kind:  "Test",
-		index: 0,
-		label: match.Name,
-		role:  "test",
-		sig:   match.Name,
-		span:  match.Span,
-		node:  testNode,
-		raw:   match,
-	})
+	register("Test", 0, match, nil)
 	for i, c := range match.Checks {
-		register(inspectItem{
-			kind:  "Check",
-			index: i,
-			label: clip(c.Expr),
-			role:  checkRole(c),
-			sig:   checkSignature(c),
-			span:  c.Span,
-			node:  a.wrap(c),
-			raw:   c,
-		})
+		register("Check", i, c, nil)
 	}
 	for i, op := range match.Operations {
-		register(inspectItem{
-			kind:  "Operation",
-			index: i,
-			label: clip(op.Name),
-			role:  operationRole(op),
-			sig:   operationSignature(op),
-			span:  op.Span,
-			node:  a.wrap(op),
-			raw:   op,
-		})
+		register("Operation", i, op, nil)
 	}
 	for i, v := range match.Values {
-		register(inspectItem{
-			kind:  "Value",
-			index: i,
-			label: valueLabel(v),
-			role:  valueRole(match, v),
-			sig:   valueSignature(v),
-			span:  v.Span,
-			node:  a.wrap(v),
-			raw:   v,
-		})
+		register("Value", i, v, nil)
 	}
 	for i, p := range modeledPaths(match) {
-		register(inspectItem{
-			kind:  "Path",
-			index: i,
-			label: pathLabel(i, p),
-			role:  pathRole(p),
-			sig:   pathSignature(p),
-			span:  pathSpan(match, p),
-			node:  a.wrap(p),
-			raw:   p,
-		})
+		register("Path", i, p, nil)
 	}
 	for i, l := range match.Loops {
-		register(inspectItem{
-			kind:  "Loop",
-			index: i,
-			label: loopLabel(i, l),
-			role:  loopRole(l),
-			sig:   loopSignature(l),
-			span:  l.Span,
-			node:  a.wrap(l),
-			raw:   l,
-		})
+		register("Loop", i, l, nil)
 	}
 	for i, u := range match.Unknowns {
-		if u == nil {
-			continue
+		if u != nil {
+			register("Unknown", i, u, nil)
 		}
-		register(inspectItem{
-			kind:  "Unknown",
-			index: i,
-			label: clip(u.Reason),
-			role:  u.Extent.String(),
-			sig:   u.Extent.String() + ":" + u.Reason,
-			span:  u.Site,
-			node:  a.wrap(u),
-			raw:   u,
-		})
 	}
-	effectIdx := 0
 	for _, op := range match.Operations {
 		for _, e := range op.Effects {
-			sp := e.Span
-			if sp.Line == 0 {
-				sp = op.Span
-			}
-			register(inspectItem{
-				kind:  "Effect",
-				index: effectIdx,
-				label: effectLabel(e),
-				role:  "write",
-				sig:   effectSignature(e, op),
-				span:  sp,
-				node:  a.wrap(e),
-				raw:   e,
-				owner: op,
-			})
-			effectIdx++
+			register("Effect", len(byKind["Effect"]), e, op)
 		}
 	}
-	if coNodes, ok := testNode.Fields["constraints"].([]*node); ok {
-		for i, coNode := range coNodes {
-			co, ok := coNode.Data.(*constraintObservation)
-			if !ok || co == nil {
-				continue
+	if nodes, ok := testNode.Fields["constraints"].([]*node); ok {
+		for i, n := range nodes {
+			if co, ok := n.Data.(*constraintObservation); ok && co != nil {
+				register("ConstraintObservation", i, co, co.operation)
 			}
-			sp := match.Span
-			if co.check != nil && co.check.Span.Line > 0 {
-				sp = co.check.Span
-			} else if co.operation != nil && co.operation.Span.Line > 0 {
-				sp = co.operation.Span
-			}
-			register(inspectItem{
-				kind:  "ConstraintObservation",
-				index: i,
-				label: constraintObservationLabel(co),
-				role:  co.kind,
-				sig:   constraintObservationSignature(co),
-				span:  sp,
-				node:  coNode,
-				raw:   co,
-				owner: co.operation,
-			})
 		}
 	}
-
-	valueRefByPtr := map[*graph.Value]string{}
-	for i, v := range match.Values {
-		valueRefByPtr[v] = fmt.Sprintf("Value#%d", i)
-	}
-	opRefByPtr := map[*graph.Operation]string{}
-	for i, op := range match.Operations {
-		opRefByPtr[op] = fmt.Sprintf("Operation#%d", i)
-	}
-
-	factNames := slices.Sorted(maps.Keys(reg.Facts))
-	for _, item := range allItems {
-		selectedEntity := effectiveEntity == "" || strings.EqualFold(effectiveEntity, item.kind)
-		if !keepAllDescriptors && entityFilter != "" && !strings.EqualFold(entityFilter, item.kind) {
-			continue
-		}
-		var operands, alignTargets []string
-		if c, ok := item.raw.(*graph.Check); ok {
-			operands, alignTargets = checkDescriptors(c, valueRefByPtr, opRefByPtr)
-		}
-		ef := EntityFacts{
-			Kind:         item.kind,
-			Index:        item.index,
-			Label:        item.label,
-			Role:         item.role,
-			Signature:    item.sig,
-			Operands:     operands,
-			alignTargets: alignTargets,
-			Span:         item.span,
-			Unknowns:     attributeEntityUnknowns(a, match, item),
-		}
-		if !selectedEntity {
-			rep.Entities = append(rep.Entities, ef)
-			continue
-		}
-		for _, fname := range factNames {
-			if factFilter != "" && fname != factFilter {
-				continue
+	for _, kind := range subjects {
+		for _, item := range byKind[kind] {
+			var ef EntityFacts
+			if observe == nil {
+				ef = item.describe(a, match, values)
 			}
-			sig := reg.Facts[fname]
-			if len(sig) == 0 || sig[0] != item.kind {
-				continue
-			}
-			switch len(sig) {
-			case 1:
-				tr := a.fact(fname, []any{item.node})
-				ef.Facts = append(ef.Facts, FactEntry{Name: fname, Truth: tr})
-			case 2:
-				if choices, ok := reg.Choices[sig[1]]; ok {
-					for _, ch := range choices {
-						tr := a.fact(fname, []any{item.node, ch})
-						ef.Facts = append(ef.Facts, FactEntry{Name: fname, Arg: ch, Truth: tr})
-					}
-				} else if targets, ok := byKind[sig[1]]; ok {
-					evaluated := 0
-					for _, tgt := range targets {
-						if evaluated >= maxFactCombinations {
-							ef.Truncated = true
-							ef.TruncatedFacts = append(ef.TruncatedFacts, fname)
-							rep.Truncated = true
-							rep.Warnings = append(rep.Warnings, fmt.Sprintf("truncated: %s %s capped at %d of %d combinations", item.ref, fname, maxFactCombinations, len(targets)))
-							break
-						}
-						tr := a.fact(fname, []any{item.node, tgt.node})
-						ef.Facts = append(ef.Facts, FactEntry{Name: fname, Arg: tgt.ref, Truth: tr})
-						evaluated++
-					}
-				}
-			case 3:
-				targets, ok1 := byKind[sig[1]]
-				if !ok1 {
+			for _, fname := range s.names {
+				sig := s.reg.Facts[fname]
+				if len(sig) == 0 || sig[0] != item.kind {
 					continue
 				}
-				if choices, ok2 := reg.Choices[sig[2]]; ok2 {
-					evaluated := 0
-					total := len(targets) * len(choices)
-				choiceLoop:
-					for _, tgt := range targets {
+				emit := func(tr query.Truth, choice string, refs ...string) {
+					if observe != nil {
+						observe(FactBucket{item.kind, fname, choice, tr}, FactRef{item.ref, refs})
+						return
+					}
+					if choice != "" {
+						refs = append(refs, choice)
+					}
+					ef.Facts = append(ef.Facts, FactEntry{Name: fname, Arg: strings.Join(refs, ", "), Truth: tr})
+				}
+				capAt := func(total int) int {
+					if total > maxFactCombinations {
+						if observe == nil {
+							ef.Truncated = true
+							ef.TruncatedFacts = append(ef.TruncatedFacts, fname)
+						}
+						rep.Truncated = true
+						rep.Warnings = append(rep.Warnings, fmt.Sprintf("truncated: %s %s capped at %d of %d combinations", item.ref, fname, maxFactCombinations, total))
+					}
+					return min(total, maxFactCombinations)
+				}
+				switch len(sig) {
+				case 1:
+					emit(a.fact(fname, []any{item.node}), "")
+				case 2:
+					if choices, ok := s.reg.Choices[sig[1]]; ok {
 						for _, ch := range choices {
-							if evaluated >= maxFactCombinations {
-								ef.Truncated = true
-								ef.TruncatedFacts = append(ef.TruncatedFacts, fname)
-								rep.Truncated = true
-								rep.Warnings = append(rep.Warnings, fmt.Sprintf("truncated: %s %s capped at %d of %d combinations", item.ref, fname, maxFactCombinations, total))
-								break choiceLoop
-							}
-							tr := a.fact(fname, []any{item.node, tgt.node, ch})
-							ef.Facts = append(ef.Facts, FactEntry{Name: fname, Arg: tgt.ref + ", " + ch, Truth: tr})
-							evaluated++
+							emit(a.fact(fname, []any{item.node, ch}), ch)
+						}
+					} else {
+						targets := byKind[sig[1]]
+						for _, tgt := range targets[:capAt(len(targets))] {
+							emit(a.fact(fname, []any{item.node, tgt.node}), "", tgt.ref)
 						}
 					}
-				} else if targets2, ok2 := byKind[sig[2]]; ok2 {
-					evaluated := 0
-					total := len(targets) * len(targets2)
-				pairLoop:
-					for _, tgt1 := range targets {
-						for _, tgt2 := range targets2 {
-							if evaluated >= maxFactCombinations {
-								ef.Truncated = true
-								ef.TruncatedFacts = append(ef.TruncatedFacts, fname)
-								rep.Truncated = true
-								rep.Warnings = append(rep.Warnings, fmt.Sprintf("truncated: %s %s capped at %d of %d combinations", item.ref, fname, maxFactCombinations, total))
-								break pairLoop
-							}
-							tr := a.fact(fname, []any{item.node, tgt1.node, tgt2.node})
-							ef.Facts = append(ef.Facts, FactEntry{Name: fname, Arg: tgt1.ref + ", " + tgt2.ref, Truth: tr})
-							evaluated++
+				case 3:
+					targets := byKind[sig[1]]
+					if choices, ok := s.reg.Choices[sig[2]]; ok {
+						for i := range capAt(len(targets) * len(choices)) {
+							tgt, ch := targets[i/len(choices)], choices[i%len(choices)]
+							emit(a.fact(fname, []any{item.node, tgt.node, ch}), ch, tgt.ref)
+						}
+					} else {
+						others := byKind[sig[2]]
+						for i := range capAt(len(targets) * len(others)) {
+							l, r := targets[i/len(others)], others[i%len(others)]
+							emit(a.fact(fname, []any{item.node, l.node, r.node}), "", l.ref, r.ref)
 						}
 					}
 				}
 			}
+			if observe == nil {
+				rep.Entities = append(rep.Entities, ef)
+			}
 		}
-		rep.Entities = append(rep.Entities, ef)
 	}
 	return rep, nil
+}
+
+func (item inspectItem) describe(a *arena, t *graph.Test, values map[*graph.Value]string) EntityFacts {
+	e := EntityFacts{Kind: item.kind, Index: item.index, Unknowns: attributeEntityUnknowns(a, t, item)}
+	switch v := item.raw.(type) {
+	case *graph.Test:
+		e.Label, e.Role, e.Signature, e.Span = t.Name, "test", t.Name, t.Span
+	case *graph.Check:
+		e.Label, e.Role, e.Signature, e.Span = clip(v.Expr), checkRole(v), checkSignature(v), v.Span
+		for _, op := range v.Operands {
+			e.Operands = append(e.Operands, values[op])
+		}
+	case *graph.Operation:
+		e.Label, e.Role, e.Signature, e.Span = clip(v.Name), operationRole(v), operationSignature(v), v.Span
+	case *graph.Value:
+		e.Label, e.Role, e.Signature, e.Span = valueLabel(v), valueRole(t, v), valueSignature(v), v.Span
+	case *graph.Path:
+		e.Label, e.Role, e.Signature, e.Span = pathLabel(item.index, v), pathRole(v), pathSignature(v), pathSpan(t, v)
+	case *graph.Loop:
+		e.Label, e.Role, e.Signature, e.Span = loopLabel(item.index, v), loopRole(v), loopSignature(v), v.Span
+	case *graph.Unknown:
+		e.Label, e.Role, e.Signature, e.Span = clip(v.Reason), v.Extent.String(), v.Extent.String()+":"+v.Reason, v.Site
+	case *graph.Effect:
+		e.Label, e.Role, e.Signature, e.Span = effectLabel(v), "write", effectSignature(v, item.owner), v.Span
+		if e.Span.Line == 0 {
+			e.Span = item.owner.Span
+		}
+	case *constraintObservation:
+		e.Label, e.Role, e.Signature, e.Span = constraintObservationLabel(v), v.kind, constraintObservationSignature(v), t.Span
+		if v.check != nil && v.check.Span.Line > 0 {
+			e.Span = v.check.Span
+		} else if v.operation != nil && v.operation.Span.Line > 0 {
+			e.Span = v.operation.Span
+		}
+	}
+	return e
 }
 
 func inspectedTest(o Options, filePath, testName string) (*graph.Test, []*graph.Test, error) {

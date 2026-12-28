@@ -216,17 +216,12 @@ func TestReportRenderersPropagateWriteErrors(t *testing.T) {
 		},
 	}
 	factDiff := &engine.FactDiff{
-		Left:  "test_example.py::test_a",
-		Right: "test_example.py::test_b",
-		Diffs: []engine.FactDiffRow{
-			{
-				EntityKind:  "check",
-				EntityIndex: 0,
-				Fact:        "positive_constant",
-				Left:        query.True,
-				Right:       query.False,
-			},
-		},
+		Left:  engine.FactSide{Target: "test_example.py::test_a"},
+		Right: engine.FactSide{Target: "test_example.py::test_b"},
+		Rows: []engine.FactRow{{
+			FactBucket: engine.FactBucket{Kind: "Check", Fact: "positive_constant", Truth: query.True},
+			Left:       []engine.FactRef{{Subject: "Check#0"}},
+		}},
 	}
 	gated := map[string]bool{"fnd1": true}
 	gatedList := []engine.Finding{rep.Groups[0].Findings[0]}
