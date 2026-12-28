@@ -211,7 +211,7 @@ type priorEvidence struct {
 }
 
 func sameBindings(a, b *graph.Test) bool {
-	return slices.EqualFunc(a.Parameters, b.Parameters, func(x, y graph.Parameter) bool { return x.Name == y.Name })
+	return a.RowKind == b.RowKind && slices.EqualFunc(a.Parameters, b.Parameters, func(x, y graph.Parameter) bool { return x.Name == y.Name })
 }
 
 // pair resolves shared uncertainty once per file. Identical bytes permit
@@ -246,19 +246,18 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 		family string
 	}
 	type enrollment struct {
-		prior  *lifecycle.Test
-		reason string
+		prior    *lifecycle.Test
+		residual *graph.Test // representative of the unpaired binding domain
+		reason   string
 	}
 	settled := map[registration]enrollment{}
-	// A nil family is open. Otherwise keep a prior named row as its binding domain.
-	families := map[string]*graph.Test{}
 	for _, f := range []registrationFile{p.sites.before, p.sites.after} {
 		for _, reg := range f.source.code[f.owner].Registrations {
 			family := familyKey(reg.FullName(), reg.Container())
 			at := registration{f.siteKey(reg.Declaration.Tree().Path(), reg.Declaration.Span()), family}
 			if !at.fixed && reg.Parent == nil {
 				if reg.RowsUnknown {
-					families[family] = nil
+					settled[at] = enrollment{reason: "ambiguous"}
 				}
 				continue
 			}
@@ -297,21 +296,17 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 		seen[k] = nil
 		if !used[t] {
 			seen[p.sites.before.candidate(t, true)] = nil
+		} else if !k.open && !t.Unread() {
+			continue
 		}
-		if k.open || t.Unread() {
-			if k.fixed {
-				settled[registration{k.siteKey, scopedKey(t, caseName(t))}] = enrollment{reason: "ambiguous"}
-			} else {
-				families[scopedKey(t, caseName(t))] = nil
-			}
-		} else if !k.fixed && len(t.Parameters) > 0 && t.Parameters[0].Name != "" {
-			family := scopedKey(t, caseName(t))
-			if prior, ok := families[family]; !ok {
-				families[family] = t
-			} else if prior != nil && !sameBindings(prior, t) {
-				families[family] = nil
-			}
+		at := registration{k.siteKey, scopedKey(t, caseName(t))}
+		entry := settled[at]
+		if k.open || t.Unread() || entry.residual != nil && (entry.residual.DeclarationHash != t.DeclarationHash || !sameBindings(entry.residual, t)) {
+			entry.reason = "ambiguous"
+		} else {
+			entry.residual = t
 		}
+		settled[at] = entry
 	}
 	for _, t := range tests {
 		k := p.sites.after.candidate(t, false)
@@ -335,10 +330,12 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 		}
 		seen[k] = t
 		family := scopedKey(t, caseName(t))
-		p.unmatched[t] = settled[registration{k.siteKey, family}].reason
-		// If the declaration and binding keys both changed, novelty is unproved.
-		prev, known := families[family]
-		open := known && (prev == nil || prev.DeclarationHash != t.DeclarationHash && !sameBindings(prev, t))
+		entry := settled[registration{k.siteKey, family}]
+		p.unmatched[t] = entry.reason
+		// Switching between a single test and rows changes the registration
+		// even when an enclosing suite supplies the rows and the child is unchanged.
+		prev := entry.residual
+		open := prev != nil && (prev.RowKind != t.RowKind || prev.DeclarationHash != t.DeclarationHash && !sameBindings(prev, t))
 		_, possible := seen[p.sites.after.candidate(t, true)]
 		if k.open || possible || declared.other(k.name, k.path) || k.fixed && p.unmatched[t] == "" || open || sources.families.other(familyOrigin{domain, family}, from) {
 			p.unmatched[t] = "ambiguous"
