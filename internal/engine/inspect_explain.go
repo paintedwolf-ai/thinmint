@@ -191,7 +191,7 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 	}
 	finalRep := &Report{Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
 
-	evalRes, err := p.EvalRule(ruleID, "test", fields{"test": root}, a.fact)
+	evalRes, err := p.EvalRule(ruleID, "test", fields{"test": root}, a.fact, nil)
 	if err != nil {
 		return nil, err
 	}

@@ -538,6 +538,9 @@ func bindingKey(data any, f Finding, path string) string {
 		}
 		return digest(parts...)
 	}
+	if f.Evidence == "" {
+		f.Evidence = evidence(data)
+	}
 	return digest(f.Rule.Scope, canonicalBinding(f.Evidence))
 }
 

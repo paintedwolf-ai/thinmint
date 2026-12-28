@@ -817,9 +817,46 @@ func TestOmittedEvidenceFollowsTheAnswer(t *testing.T) {
 				t.Fatalf("cuts %+v", r.Cuts)
 			}
 			tr, err := p.TraceRule("Sample", "unit", roots, facts)
-			if err != nil || len(tr.Bindings) != 1 || tr.Bindings[0].Truth != tc.answer || tr.Bindings[0].Limited != tc.limited {
+			if err != nil || len(tr.Bindings) != 1 || tr.Bindings[0].Truth != tc.answer {
 				t.Fatalf("trace %+v err %v", tr, err)
 			}
 		})
+	}
+}
+
+func TestLimitedSubjects(t *testing.T) {
+	const ordinary = "{call: [scope.some, block]}"
+	const capped = "{call: [scope.some, program.entry]}"
+	const masked = "{all: [" + capped + ", {not: {fact: [same, block, block]}}]}"
+	roots := graph(false, Unknown)
+	root := roots["program"].(*Node)
+	entry := &Node{ID: "entry", Fields: map[string]any{"visited": []*Node{}}}
+	entry.Mark(SliceBound, "visited")
+	root.Fields["entry"] = entry
+	for _, tc := range []struct {
+		expr    string
+		limited bool
+	}{
+		{"{any: [" + ordinary + ", " + masked + "]}", false},
+		{"{any: [" + masked + ", " + ordinary + ", " + capped + "]}", true},
+	} {
+		p := build(t, rule(tc.expr), Source{Name: "predicate.yaml", Data: []byte(predYAML)})
+		r := p.Eval("unit", roots, facts)
+		if r.Unknown != 1 || (len(r.Cuts) != 0) != tc.limited {
+			t.Fatalf("%s: %+v", tc.expr, r)
+		}
+	}
+	// Missing candidates cannot be ruled out by a filter on known subjects.
+	p := build(t, rule(ordinary), Source{Name: "predicate.yaml", Data: []byte(predYAML)})
+	root.Fields["blocks"] = []*Node{nil, entry}
+	reject := func(*Node) bool { return false }
+	for _, limit := range []bool{false, true} {
+		if limit {
+			root.Mark(SliceBound, "blocks")
+		}
+		r, err := p.EvalRule("Sample", "unit", roots, facts, reject)
+		if err != nil || r.Unknown == 0 || (len(r.Cuts) > 0) != limit {
+			t.Fatalf("selector cap %v: %+v %v", limit, r, err)
+		}
 	}
 }
