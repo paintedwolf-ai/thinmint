@@ -222,7 +222,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				if before == nil {
 					continue
 				}
-				paired := pairTests(before.all, current.all, registrationSites{}, nil)
+				paired := pairExampleTests(before, current)
 				for _, t := range targets {
 					prev := paired[t]
 					if prev == nil {
@@ -425,6 +425,30 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 type exampleRevision struct {
 	all    []*graph.Test
 	byFile map[string][]*graph.Test
+	snap   *snapshot
+}
+
+func pairExampleTests(before, current *exampleRevision) map[*graph.Test]*graph.Test {
+	moves := matchFiles(before.snap, current.snap)
+	paired := make(map[*graph.Test]*graph.Test, len(current.all))
+	for _, path := range slices.Sorted(maps.Keys(current.byFile)) {
+		afterTests := current.byFile[path]
+		if len(afterTests) == 0 {
+			continue
+		}
+		from := moves.at(path).from
+		if from == "" {
+			maps.Copy(paired, pairTests(before.all, afterTests, registrationSites{}, nil))
+			continue
+		}
+		sites := moves.sitesBetween(before.snap, current.snap, from, path)
+		var settled map[registration]enrollment
+		if slices.ContainsFunc(afterTests, positional) {
+			settled, _ = sites.inventory()
+		}
+		maps.Copy(paired, pairTests(before.byFile[from], afterTests, sites, settled))
+	}
+	return paired
 }
 
 // A recovered failure invalidates the whole example, even if the selected
@@ -450,8 +474,20 @@ func readExample(files map[string]string, set *frameworks.Set, prefix string, fa
 		}
 	}
 	open := idx.Open()
-	out := &exampleRevision{byFile: map[string][]*graph.Test{}}
+	snap := &snapshot{
+		files:   map[string]string{},
+		tracked: tracked,
+		index:   idx,
+		code:    map[string]index.Code{},
+	}
+	out := &exampleRevision{byFile: map[string][]*graph.Test{}, snap: snap}
 	for _, path := range paths {
+		snap.files[path] = digest(files[path])
+		if _, source := language.ForPath(path); source {
+			snap.code[path] = open.Code(path, true)
+		} else {
+			snap.code[path] = index.Code{Known: true}
+		}
 		tests, err := open.Tests(path, graph.FileLimit)
 		if err != nil {
 			return nil, fmt.Errorf("%s%w", prefix, err)
