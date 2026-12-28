@@ -433,20 +433,12 @@ func pairExampleTests(before, current *exampleRevision) map[*graph.Test]*graph.T
 	paired := make(map[*graph.Test]*graph.Test, len(current.all))
 	for _, path := range slices.Sorted(maps.Keys(current.byFile)) {
 		afterTests := current.byFile[path]
-		if len(afterTests) == 0 {
-			continue
-		}
 		from := moves.at(path).from
-		if from == "" {
-			maps.Copy(paired, pairTests(before.all, afterTests, registrationSites{}, nil))
+		if len(afterTests) == 0 || from == "" {
 			continue
 		}
-		sites := moves.sitesBetween(before.snap, current.snap, from, path)
-		var settled map[registration]enrollment
-		if slices.ContainsFunc(afterTests, positional) {
-			settled, _ = sites.inventory()
-		}
-		maps.Copy(paired, pairTests(before.byFile[from], afterTests, sites, settled))
+		_, _, _, filePaired := pairFileTests(before.snap, current.snap, moves, from, path, before.byFile[from], afterTests)
+		maps.Copy(paired, filePaired)
 	}
 	return paired
 }
