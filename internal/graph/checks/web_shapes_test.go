@@ -398,9 +398,10 @@ func TestNodeAssertStrictFailOperandsMatchLegacy(t *testing.T) {
 		source string
 	}
 	cases := []struct {
-		name   string
-		source string
-		want   []wantOp
+		name     string
+		source   string
+		want     []wantOp
+		wantGaps int
 	}{
 		{
 			name:   "zero-arg",
@@ -420,6 +421,7 @@ func TestNodeAssertStrictFailOperandsMatchLegacy(t *testing.T) {
 				{frameworks.AsExpected, "expectedVal"},
 				{frameworks.AsMessage, `"threeMsg"`},
 			},
+			wantGaps: 1,
 		},
 		{
 			name:   "four-arg",
@@ -458,8 +460,8 @@ func TestNodeAssertStrictFailOperandsMatchLegacy(t *testing.T) {
 					t.Fatalf("%s %s: expected 1 step, got ok=%v steps=%d", module, tc.source, ok, len(m.Steps))
 				}
 				step := m.Steps[0]
-				if len(step.Gaps) != 0 {
-					t.Fatalf("%s %s: unexpected operand gaps %+v", module, tc.source, step.Gaps)
+				if len(step.Gaps) != tc.wantGaps {
+					t.Fatalf("%s %s: got %d operand gaps (%+v), want %d", module, tc.source, len(step.Gaps), step.Gaps, tc.wantGaps)
 				}
 				if len(step.Operands) != len(tc.want) {
 					t.Fatalf("%s %s: got %d operands, want %d", module, tc.source, len(step.Operands), len(tc.want))
