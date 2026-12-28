@@ -77,7 +77,7 @@ type Retention struct {
 
 func (r *Retention) Keep(n uint64) error {
 	if n > r.Limit-r.used {
-		return &graph.FileRefusal{Path: r.Path, Resource: "graph and evidence storage", Limit: r.Limit}
+		return &graph.FileRefusal{Path: r.Path, Resource: "graph and evidence storage", Unit: "bytes", Limit: r.Limit}
 	}
 	r.used += n
 	return nil
