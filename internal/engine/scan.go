@@ -228,9 +228,6 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 		if c := current.code[path]; c.Known && !c.Tests {
 			continue
 		}
-		if o.Direct && current.declarationsUnchanged(old, path) {
-			continue
-		}
 		work = append(work, i)
 	}
 	others := sync.OnceValues(func() (*candidateSources, error) { return priorCandidates(old, current, moves, failed) })
@@ -350,20 +347,6 @@ func runFiles(work []int, workers int, run func(int) error) error {
 type selectedTest struct {
 	test, prev *graph.Test
 	group      *Group
-}
-
-func (s *snapshot) declarationsUnchanged(old *snapshot, path string) bool {
-	// Discovery withholds the registration list after syntax loss. A
-	// recovered test can still have a subtest declared in an edited helper.
-	if !s.unchanged(old, path) || s.sourceLoss(path) {
-		return false
-	}
-	for _, reg := range s.code[path].Registrations {
-		if !s.unchanged(old, reg.Declaration.Tree().Path()) {
-			return false
-		}
-	}
-	return true
 }
 
 func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, owner string, tests []*graph.Test, prior priorEvidence) {

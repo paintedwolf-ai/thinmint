@@ -533,12 +533,6 @@ func (s *snapshot) finish(open *index.Revision, limit uint64, compare bool) erro
 	return s.named.settle(s.root, parsed)
 }
 
-// unchanged reports whether a file is the same in an older revision. Without one
-// every file counts as changed.
-func (s *snapshot) unchanged(old *snapshot, path string) bool {
-	return s.sameFile(old, path, path)
-}
-
 func (s *snapshot) sameFile(old *snapshot, from, path string) bool {
 	return old != nil && s.files[path] != "" && old.files[from] == s.files[path] && old.bad[from] == s.bad[path]
 }
