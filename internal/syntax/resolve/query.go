@@ -216,6 +216,14 @@ const (
 	macroSpace
 )
 
+func inType(n syntax.Node) bool {
+	up := n.Parent()
+	for up.Valid() && up.Kind() == syntax.Member {
+		up = up.Parent()
+	}
+	return up.Valid() && up.Kind() == syntax.Type
+}
+
 func (f *file) role(n syntax.Node) role {
 	switch n.Attr(syntax.AttrSpace) {
 	case "type":
@@ -227,6 +235,10 @@ func (f *file) role(n syntax.Node) role {
 	switch parent.Kind() {
 	case syntax.Type, syntax.Class:
 		return typeSpace
+	case syntax.Member:
+		if inType(n) {
+			return typeSpace
+		}
 	case syntax.Call:
 		if parent.One(syntax.PartCallee) != n {
 			break
@@ -257,7 +269,7 @@ func (f *file) holds(d *decl, r role) bool {
 	case r == typeSpace:
 		return isType || !apart(language.Type)
 	case isType && apart(language.Type):
-		if d.kind == class && d.node().Attr(syntax.AttrSpace) != "" {
+		if space := d.node().Attr(syntax.AttrSpace); d.kind == class && (space == "value" || space == "open") {
 			return r == valueSpace || r == functionSpace
 		}
 		// A call of a type can make an instance.
