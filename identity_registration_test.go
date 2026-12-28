@@ -552,7 +552,7 @@ func TestNestedHelperEnrollment(t *testing.T) {
 		name, prior, now, before, after, helper, change string
 	}{
 		{"known parent", "", loop, "1,2", "1,2", nested, "added"},
-		{"empty parent", "", loop, "", "", nested, "ambiguous"},
+		{"empty parent", "", loop, "", "", nested, ""},
 		{"opaque parent", "", loop, "1", "1", nested, "ambiguous"},
 		{"duplicate parents", twice, caller, "1,2", "1,2,3", table, "ambiguous"},
 		{"added row", caller, caller, "1,2", "1,2,3", table, "dependency"},
@@ -568,6 +568,12 @@ func TestNestedHelperEnrollment(t *testing.T) {
 				repo.replace(after)
 				for _, direct := range []bool{false, true} {
 					r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+					if tc.change == "" {
+						if len(r.Groups) != 0 || r.Run.Checks != 0 {
+							t.Errorf("empty parent %q direct=%t: %v", prefix, direct, r.Groups)
+						}
+						continue
+					}
 					if direct && tc.change != "added" {
 						if len(r.Groups) != 0 {
 							t.Errorf("helper %q selected directly: %v", prefix, r.Groups)
@@ -672,6 +678,95 @@ func TestImportedRowStorageChange(t *testing.T) {
 			if base != "" && (len(r.GateFindings(true)) > 0 || slices.ContainsFunc(r.Groups, func(g *engine.Group) bool { return !g.AmbiguousBase })) {
 				t.Fatal("a change in row availability proved a new or continuing registration")
 			}
+		}
+	}
+}
+
+// The same helper can be called at live and excluded sites in one parent.
+// Its checks must belong to the registered child only.
+func TestSubtestEmptyIteration(t *testing.T) {
+	const header = "package shop\nimport \"testing\"\n"
+	const child = `t.Run("child",func(t *testing.T){if false {t.Fatal()}})`
+	const peer = `t.Run("peer",func(t *testing.T){if false {t.Fatal()}})`
+	local := func(over string) string {
+		return "call:=func(t *testing.T){for _,n:=range " + over + "{_=n;" + child + "}};" + `t.Run("live",func(t *testing.T){call(t)})`
+	}
+	for _, tc := range []struct {
+		name, data, body, finding string
+		extra                     int
+	}{
+		{"direct", "", "for range []int{} {" + child + "}", "", 0},
+		{"stored", "var rows=[]int{}", "for i:=range rows{_=i; check(t)}", "", 0},
+		{"zero array", "type Rows [0]int;var rows=Rows{}", "for range rows{check(t)}", "", 0},
+		{"implicit elements", "type Rows [1]int;var rows=Rows{}", "for range rows{check(t)}", "TestShop/child", 0},
+		{"changed", "var rows=[]int{}", "rows=append(rows,1);for range rows{check(t)}", "TestShop/child", 0},
+		{"escaped", "var rows=[]int{};func fill(p *[]int){*p=append(*p,1)}", "fill(&rows);for range rows{check(t)}", "TestShop/child", 0},
+		{"same helper", "", "for range []int{} {check(t)};check(t)", "TestShop/child", 0},
+		{"live first", "", "check(t);for range []int{} {check(t)}", "TestShop/child", 0},
+		{"outer closure empty", "var rows=[]int{}", local("rows"), "", 1},
+		{"outer closure live", "var rows=[]int{1}", local("rows"), "TestShop/live/child[0]", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newIdentityRepo(t, map[string]string{
+				"go.mod":         "module shop\n\ngo 1.24\n",
+				"shop_test.go":   header + "func TestShop(t *testing.T){" + tc.body + ";" + peer + "}\n",
+				"helper_test.go": header + "func check(t *testing.T){" + child + "}\n",
+				"rows.go":        "package shop\n" + tc.data + "\n",
+			}).scan(engine.Options{})
+			want := []string{"TestShop/peer"}
+			if tc.finding != "" {
+				want = append(want, tc.finding)
+			}
+			var names []string
+			for _, g := range r.Groups {
+				names = append(names, g.Test)
+			}
+			slices.Sort(names)
+			slices.Sort(want)
+			if len(r.Run.Errors) != 0 || r.Run.Tests != 1+tc.extra+len(want) || r.Run.Checks != len(want) || !slices.Equal(names, want) || len(findingIDs(r, "GCONST")) != len(want) {
+				t.Fatalf("tests=%d checks=%d findings=%v errors=%v", r.Run.Tests, r.Run.Checks, names, r.Run.Errors)
+			}
+		})
+	}
+}
+
+func TestSubtestRegistrationAcrossHelpers(t *testing.T) {
+	const header = "package shop\nimport \"testing\"\n"
+	const child = `t.Run("rate",func(t *testing.T){if false {t.Fatal()}})`
+	const first = `t.Run("one",func(t *testing.T){call(t)})`
+	const second = `t.Run("two",func(t *testing.T){call(t)})`
+	for _, tc := range []struct{ name, through, body, direct string }{
+		{"local", child, first + ";" + second + ";verify(t)", "TestShop/rate"},
+		{"helper", "verify(t)", first + ";" + second + ";verify(t)", "TestShop/rate"},
+		{"nearer first", "verify(t)", `t.Run("one",func(t *testing.T){verify(t);call(t)});` + second, "TestShop/one/rate"},
+		{"nearer last", "verify(t)", `t.Run("one",func(t *testing.T){call(t);verify(t)});` + second, "TestShop/one/rate"},
+	} {
+		for _, table := range []string{"[]int{}", "[]int{1}"} {
+			t.Run(tc.name+table, func(t *testing.T) {
+				r := newIdentityRepo(t, map[string]string{
+					"go.mod":         "module shop\n\ngo 1.24\n",
+					"shop_test.go":   header + "func TestShop(t *testing.T){check(t)}\n",
+					"helper_test.go": header + "func verify(t *testing.T){" + child + "}\nfunc check(t *testing.T){call:=func(t *testing.T){for range " + table + "{" + tc.through + "}};" + tc.body + "}\n",
+				}).scan(engine.Options{})
+				// The direct call and the loop can both register one/rate.
+				want := []string{tc.direct}
+				if table == "[]int{1}" {
+					first := "TestShop/one/rate"
+					if tc.direct == first {
+						first += " #2"
+					}
+					want = append(want, first, "TestShop/two/rate")
+				}
+				slices.Sort(want)
+				var got []string
+				for _, g := range r.Groups {
+					got = append(got, g.Test)
+				}
+				slices.Sort(got)
+				if !slices.Equal(got, want) || r.Run.Tests != 3+len(want) || r.Run.Checks != len(want) || len(r.Run.Errors) > 0 {
+					t.Fatalf("tests=%d checks=%d groups=%v want %v errors=%v", r.Run.Tests, r.Run.Checks, got, want, r.Run.Errors)
+				}
+			})
 		}
 	}
 }

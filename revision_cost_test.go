@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 // Revision scans with shared content and selective lowering must still select
@@ -119,10 +119,10 @@ func scanRevisionExact(t *testing.T, base, working map[string]string, opts engin
 	t.Setenv("GIT_COMMITTER_DATE", "2020-01-01T00:00:00Z")
 	git := func(args ...string) {
 		t.Helper()
-		cmd := exec.Command("git", append([]string{"-c", "core.hooksPath=/dev/null", "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid"}, args...)...)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v: %s", args, err, out)
-		}
+		testgit.RunWithEnv(t, dir, []string{
+			"GIT_AUTHOR_DATE=2020-01-01T00:00:00Z",
+			"GIT_COMMITTER_DATE=2020-01-01T00:00:00Z",
+		}, args...)
 	}
 	write := func(files map[string]string) {
 		for name, content := range files {

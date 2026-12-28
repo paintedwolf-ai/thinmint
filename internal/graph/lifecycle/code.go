@@ -152,14 +152,24 @@ func (s *Scan) FileConvention(t *syntax.Tree) (selected, excluded bool) {
 	return f.selected, f.excluded
 }
 
-func (e *reader) classifyPath(t *syntax.Tree, f *file) {
+// ExcludedByConvention checks runner settings even without a syntax tree.
+// It says nothing about other ways the file could register tests.
+func (s *Scan) ExcludedByConvention(path, surface string) bool {
+	e := s.newReader(s.program)
+	e.project = newProject(s, e.constantText)
+	var f file
+	e.classifyPath(path, surface, &f)
+	return f.excluded
+}
+
+func (e *reader) classifyPath(path, surface string, f *file) {
 	var configured, possible bool
-	for _, p := range e.provisions(t.Surface().Name) {
+	for _, p := range e.provisions(surface) {
 		c := p.row.Convention
 		if c == nil || c.Files == nil {
 			continue
 		}
-		match, known := e.project.candidate(t.Path(), p)
+		match, known := e.project.candidate(path, p)
 		f.named = f.named || match && known
 		if c.FileOption != "" {
 			configured = true
@@ -169,7 +179,7 @@ func (e *reader) classifyPath(t *syntax.Tree, f *file) {
 	}
 	f.excluded = configured && !possible
 	for _, tbl := range e.Set.Tables() {
-		if slices.Contains(tbl.Surfaces, t.Surface().Name) && tbl.Marks != nil && len(tbl.Marks.Files) > 0 && inFiles(t.Path(), tbl.Marks.Files) {
+		if slices.Contains(tbl.Surfaces, surface) && tbl.Marks != nil && len(tbl.Marks.Files) > 0 && inFiles(path, tbl.Marks.Files) {
 			f.named = true
 			return
 		}
