@@ -47,7 +47,7 @@ func (f *file) prune() {
 
 // accessible proves access to an inherent method from the calling module.
 // A visibility modifier may grant access to only part of the module tree.
-func (p *Program) accessible(d *decl, at syntax.Node) bool {
+func (q *kinship) accessible(d *decl, at syntax.Node) bool {
 	fn := d.node()
 	if fn.Has(syntax.IsPublic) {
 		switch fn.Attr(syntax.AttrAccess) {
@@ -57,19 +57,19 @@ func (p *Program) accessible(d *decl, at syntax.Node) bool {
 			if fn.Tree() == at.Tree() {
 				return true
 			}
-			roots := p.rootsOf(fn, map[syntax.Node]bool{})
-			from := p.rootsOf(at, map[syntax.Node]bool{})
+			roots := q.rootsOf(fn, map[syntax.Node]bool{})
+			from := q.rootsOf(at, map[syntax.Node]bool{})
 			return len(roots) == 1 && slices.Equal(roots, from)
 		}
 	}
 	mod := moduleAround(d.home)
-	for steps := 0; steps <= len(p.modules.above); steps++ {
+	for steps := 0; steps <= len(q.modules.above); steps++ {
 		if inScope(at, mod) {
 			return true
 		}
-		f := p.fileOf(at)
-		above := p.modules.above[f]
-		if len(above) != 1 || p.modules.roots[f] || p.modules.files[above[0]] != f.path {
+		f := q.fileOf(at)
+		above := q.modules.above[f]
+		if len(above) != 1 || q.modules.roots[f] || q.modules.files[above[0]] != f.path {
 			return false
 		}
 		at = above[0]

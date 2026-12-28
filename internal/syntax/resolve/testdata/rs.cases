@@ -518,6 +518,19 @@ impl visible::Check for A {}
 use visible::Check;
 fn main() { A.verify(); } //? A.verify
 
+=== public method borrows after a trait takes the receiver by value
+is: src/main.rs:6 function
+runs: src/main.rs:6 function
+today: unknown
+--- src/main.rs
+mod data {
+    pub struct A;
+    impl A { pub fn verify(&self) {} }
+}
+trait Check { fn verify(self); }
+impl Check for data::A { fn verify(self) { assert!(false); } }
+fn main() { data::A.verify(); } //? data::A.verify
+
 === shared trait borrow before mutable inherent borrow
 is: src/main.rs:3 function
 runs: src/main.rs:3 function
