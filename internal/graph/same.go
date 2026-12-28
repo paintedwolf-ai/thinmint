@@ -56,9 +56,10 @@ type pointee struct {
 func to(v reflect.Value) pointee { return pointee{v.Type(), v.UnsafePointer()} }
 
 // comparison walks two tests side by side. Their values form a graph with
-// cycles, so a pointer on one side must always stand for the same on the other.
+// cycles, so an object on one side must stand for the same object on the other.
 type comparison struct {
 	there, back map[pointee]pointee
+	routes      map[[2]unsafe.Pointer]bool
 	todo, keyed [][2]reflect.Value
 	places      map[string]map[int]int // by path, the offsets of a that stand for those of b
 }
@@ -81,6 +82,19 @@ func (c *comparison) same(a, b reflect.Value) bool {
 	case reflect.Pointer:
 		if a.IsNil() || b.IsNil() {
 			return a.IsNil() == b.IsNil()
+		}
+		// A shared call prefix is a sequence of places, not an object
+		// whose identity is observable. Visit each pair of links once.
+		if a.Type() == reflect.TypeFor[*Invocation]() {
+			if c.routes == nil {
+				c.routes = make(map[[2]unsafe.Pointer]bool)
+			}
+			pair := [2]unsafe.Pointer{a.UnsafePointer(), b.UnsafePointer()}
+			if !c.routes[pair] {
+				c.routes[pair] = true
+				c.todo = append(c.todo, [2]reflect.Value{a.Elem(), b.Elem()})
+			}
+			return true
 		}
 		x, met := c.there[to(a)]
 		y, taken := c.back[to(b)]
