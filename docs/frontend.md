@@ -1216,7 +1216,7 @@ such a step says that one element fails, and one after it belongs to the check. 
 `whole: true` on a `pattern` row says that the pattern must match all of the text, and
 `syntax` whether it is a `regex` or a `wildcard`. `accepts_type` on a `type` row is
 `exact`, `subtype` or `supertype`. Without it the check is unknown wherever the
-difference matters. With `boxes: true`, a primitive has the type of its wrapper.
+difference matters.
 `zero: true` on `empty` and `nonempty` counts null, false, zero and a text that
 `value.falsy` lists as empty too.
 
