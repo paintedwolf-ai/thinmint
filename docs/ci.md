@@ -35,7 +35,9 @@ For a unique exact move within a language surface, thinmint compares
 discovery with the file at its old path. A rename can stop matching the
 runner's file settings and produce an exclusion warning. An existing
 unresolved registration moving with its owner does not by itself make
-coverage incomplete. A copy has no such proof of prior coverage.
+coverage incomplete. But if a rename or settings change brings a previously
+excluded file into possible runner selection, its unresolved registrations
+count as gaps even with `--direct`. A copy cannot inherit prior coverage.
 
 An unchanged test can acquire a new path through helpers to a call that
 might register another test. If thinmint cannot resolve that call, the
