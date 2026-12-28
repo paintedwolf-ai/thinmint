@@ -732,8 +732,8 @@ func writeFactDiff(w io.Writer, d *engine.FactDiff) {
 			name += "(" + row.Arg + ")"
 		}
 		ref := fmt.Sprintf("%s#%d", row.EntityKind, row.EntityIndex)
-		if row.Shifted {
-			ref = fmt.Sprintf("%s#%d->#%d", row.EntityKind, row.EntityIndex, row.RightIndex)
+		if row.Shifted && row.RightIndex != nil {
+			ref = fmt.Sprintf("%s#%d->#%d", row.EntityKind, row.EntityIndex, *row.RightIndex)
 		}
 		fmt.Fprintf(w, "  %s %s: %s -> %s\n", ref, name, row.Left, row.Right)
 	}

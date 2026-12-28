@@ -31,7 +31,7 @@ type UnmatchedEntity struct {
 type FactDiffRow struct {
 	EntityKind  string      `json:"entity_kind"`
 	EntityIndex int         `json:"entity_index"`
-	RightIndex  int         `json:"right_index,omitempty"`
+	RightIndex  *int        `json:"right_index,omitempty"`
 	Shifted     bool        `json:"shifted,omitempty"`
 	Fact        string      `json:"fact"`
 	Arg         string      `json:"arg,omitempty"`
@@ -520,7 +520,8 @@ func diffFacts(left, right *FactReport, entityFilter, factFilter string) *FactDi
 					Right:       rt,
 				}
 				if le.Index != re.Index {
-					row.RightIndex = re.Index
+					ri := re.Index
+					row.RightIndex = &ri
 					row.Shifted = true
 				}
 				out.Diffs = append(out.Diffs, row)
@@ -541,16 +542,13 @@ func sigToken(sig, prefix string) string {
 
 func checkSharesAlignedTarget(l, r EntityFacts, alignedRightOfLeft map[string]string) bool {
 	lTargets := map[string]bool{}
-	for _, f := range l.Facts {
-		if f.Truth != query.True || f.Arg == "" {
-			continue
-		}
-		if mapped, ok := alignedRightOfLeft[f.Arg]; ok {
+	for _, ref := range l.alignTargets {
+		if mapped, ok := alignedRightOfLeft[ref]; ok {
 			lTargets[mapped] = true
 		}
 	}
-	for _, f := range r.Facts {
-		if f.Truth == query.True && lTargets[f.Arg] {
+	for _, ref := range r.alignTargets {
+		if lTargets[ref] {
 			return true
 		}
 	}
