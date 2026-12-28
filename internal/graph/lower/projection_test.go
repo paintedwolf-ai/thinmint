@@ -166,6 +166,9 @@ func TestSelectionSurvivesSourceOverwrite(t *testing.T) {
 			{"part[0] = other\nalias = copy[0]\nalias['ok'] = True", "box", maybe},
 			{"part[0] = other\nfresh = part[:]\nfresh[0]['ok'] = True", "other", maybe},
 			{"part[0] = other\npart[0]['ok'] = True", "box", never},
+			{"part[0] = other\npublish([part, copy])", "box", maybe},
+			{"part[0] = other\npublish([copy, part])", "box", maybe},
+			{"part[0] = other\npublish(part)", "box", never},
 		} {
 			body := fmt.Sprintf(`seed = {'ok': False}
 box = {'ok': False}
@@ -183,5 +186,22 @@ assert unrelated`, setup, tc.steps, tc.read)
 				t.Errorf("%s\nreturned %s, want %s, limits %v", body, got, tc.want, g.Cost.Limits)
 			}
 		}
+	}
+}
+
+func TestRepeatedDisplacementOfTheSameAliases(t *testing.T) {
+	work := func(repeats int) int {
+		body := "a = {'ok': False}\nb = {'ok': False}\nsource = fetch()\nsource[0] = a\npart = source[:]\n" +
+			strings.Repeat("source[0] = b\nsource[0] = a\n", repeats) +
+			"source[0] = b\npart[0]['ok'] = True\nif a['ok']:\n    return\nassert b"
+		g := testOf(t, "py", body, "")
+		if returned(g) != maybe || len(g.Cost.Limits) != 0 {
+			t.Fatalf("%d repetitions: paths %s, limits %v", repeats, returned(g), g.Cost.Limits)
+		}
+		return g.Cost.Work
+	}
+	start, middle, end := work(4), work(12), work(20)
+	if end-middle > middle-start {
+		t.Fatalf("successive overwrites of the same aliases increased the work per store: %d, %d, %d", start, middle, end)
 	}
 }
