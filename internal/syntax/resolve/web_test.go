@@ -25,6 +25,204 @@ func TestWebExportedClass(t *testing.T) {
 	}
 }
 
+func TestClassValueSpace(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{"names.ts", "names.tsx"} {
+		const source = `export class Array {}
+abstract class Promise {}
+interface Set {}
+type Map = string
+interface Date {}
+function Date() {}
+use(Array) //1
+use(Promise) //2
+use(Set) //3
+use(Map) //4
+use(Date) //5
+let item: Array //6
+let stamp: Date //7
+new Set() //8
+new Map() //9
+`
+		p := project(t, nil, map[string]string{file: source})
+		expect(t, p, file, []want{
+			{"//1", "Array", file + ":1 class"},
+			{"//2", "Promise", file + ":2 class"},
+			{"//3", "Set", "external globalThis.Set"},
+			{"//4", "Map", "external globalThis.Map"},
+			{"//5", "Date", file + ":6 function"},
+			{"//6", "Array", file + ":1 class"},
+			{"//7", "Date", file + ":5 class"},
+			{"//8", "Set", "external globalThis.Set"},
+			{"//9", "Map", "external globalThis.Map"},
+		})
+	}
+}
+
+func TestConstructorThroughCompanion(t *testing.T) {
+	t.Parallel()
+	const class = "export class Cart { total(){return 3} }"
+	for _, ext := range []string{".ts", ".tsx"} {
+		for _, extra := range []string{"export namespace Cart {export interface Item {}}", "export interface Cart {}"} {
+			for _, pair := range [][2]string{{class, extra}, {extra, class}} {
+				source := "shop" + ext
+				files := map[string]string{
+					source:          pair[0] + "\n" + pair[1] + "\nnew Cart().total() //1\n",
+					"relay" + ext:   "export {Cart as Basket} from './shop'",
+					"through" + ext: "import {Cart as B} from './shop'; export {B as Basket}",
+				}
+				for file, stmt := range map[string]string{
+					"named":  "import { Cart as Basket } from './shop'",
+					"direct": "import { Basket } from './relay'",
+					"chain":  "import { Basket } from './through'",
+				} {
+					files[file+ext] = stmt + "\nnew Basket().total() //1\n"
+				}
+				files["whole"+ext] = "import * as api from './shop'\nnew api.Cart().total() //1\n"
+				p := project(t, nil, files)
+				line := ":1 "
+				if pair[1] == class {
+					line = ":2 "
+				}
+				for file, name := range map[string]string{source: "Cart", "named" + ext: "Basket", "chain" + ext: "Basket", "direct" + ext: "Basket", "whole" + ext: "api.Cart"} {
+					expect(t, p, file, []want{
+						{"//1", name, source + line + "class"},
+						{"//1", "new " + name + "().total", source + line + "function"},
+					})
+				}
+			}
+		}
+	}
+}
+
+func TestImportUseSpace(t *testing.T) {
+	t.Parallel()
+	for _, ext := range []string{".ts", ".tsx"} {
+		const fn = "export function price() {}"
+		const typ = "export interface price { amount: number }"
+		for _, pair := range [][2]string{{fn, typ}, {typ, fn}} {
+			file, source := "client"+ext, "shop"+ext
+			p := project(t, nil, map[string]string{
+				source: pair[0] + "\n" + pair[1],
+				file:   "import { price } from './shop'\nlet v: price //1\nprice() //2\nuse(price) //3\n",
+			})
+			value, typeID := source+":1 function", source+":2 class"
+			if pair[1] == fn {
+				value, typeID = source+":2 function", source+":1 class"
+			}
+			expect(t, p, file, []want{{"//1", "price", typeID}, {"//2", "price", value}, {"//3", "price", value}})
+		}
+	}
+}
+
+func TestNamespaceValueSpace(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{"names.ts", "names.tsx"} {
+		for source, wantID := range map[string]string{
+			"namespace Array {}": "unknown",
+			"namespace Array { export const enum A { X } export const x = 1 }":     file + ":1 class",
+			"namespace Array { export const x = 1; export const enum A { X } }":    file + ":1 class",
+			"namespace Array { export type Item = number }":                        "external globalThis.Array",
+			"namespace Array { export namespace Child { export interface T {} } }": "external globalThis.Array",
+			"namespace Array { export namespace Child { export const x = 1 } }":    file + ":1 class",
+			"namespace Array { export class Item {} }":                             file + ":1 class",
+			"class Array {}\nnamespace Array { export type Item = number }":        file + ":1 class",
+			"namespace Array { export type Item = number }\nclass Array {}":        file + ":2 class",
+			"class Array {}\nnamespace Array { export function add() {} }":         file + ":2 class",
+		} {
+			p := project(t, nil, map[string]string{file: source + "\nuse(Array) //1\n"})
+			if got := said(p.Identity(at(t, p, file, "//1", "Array"))); got != wantID {
+				t.Errorf("%s: %s gives %s, want %s", file, source, got, wantID)
+			}
+		}
+	}
+}
+
+func TestTypeOnlyCompanion(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{"names.ts", "names.tsx"} {
+		const companion = "namespace test { export interface Fixtures {} }"
+		for _, def := range []string{"function test() {}", "const test = () => 1"} {
+			for _, pair := range [][2]string{{def, companion}, {companion, def}} {
+				p := project(t, nil, map[string]string{file: pair[0] + "\n" + pair[1] + "\ntest() //1\nuse(test) //2\n"})
+				for _, site := range []string{"//1", "//2"} {
+					id := p.Identity(at(t, p, file, site, "test"))
+					if id.Outcome != Definite || id.Decl.Kind() == syntax.Class {
+						t.Errorf("%s: %s gives %s (%s)", file, pair, said(id), id.Reason)
+					}
+				}
+			}
+		}
+		const uncertain = "namespace Array { export namespace Child { export const enum Code { Ready } } }"
+		p := project(t, nil, map[string]string{file: uncertain + "\nuse(Array) //1\n"})
+		expect(t, p, file, []want{{"//1", "Array", "unknown"}})
+	}
+}
+
+func TestClassExpressionScope(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{"names.js", "names.ts", "names.tsx"} {
+		const source = `const Other = class Array {
+  get() { return Array } //1
+}
+use(Array) //2
+use(Other.Array) //3
+`
+		p := project(t, nil, map[string]string{file: source})
+		expect(t, p, file, []want{
+			{"//1", "Array", file + ":1 class"},
+			{"//2", "Array", "external globalThis.Array"},
+			{"//3", "Other.Array", "unknown"},
+		})
+	}
+}
+
+func TestQualifiedTypeWithoutNamespaceValue(t *testing.T) {
+	t.Parallel()
+	for _, ext := range []string{".ts", ".tsx"} {
+		const types = `export namespace Models {
+  export interface User { id: string }
+}
+`
+		const uses = `let u: Models.User //1
+use(Models) //2
+`
+		for _, imported := range []bool{false, true} {
+			source := "types" + ext
+			file := source
+			files := map[string]string{source: types}
+			if imported {
+				file = "client" + ext
+				files[file] = "import { Models } from './types'\n"
+			}
+			files[file] += uses
+			p := project(t, nil, files)
+			expect(t, p, file, []want{
+				{"//1", "Models.User", source + ":2 class"},
+				{"//2", "Models", "unknown"},
+			})
+		}
+	}
+}
+
+func TestEnumValueSpace(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{"names.ts", "names.tsx"} {
+		const source = `export enum Range { Low = 1, High = 9 }
+const enum State { Ready }
+use(Range.Low) //1
+let state: State //2
+use(State.Ready) //3
+`
+		p := project(t, nil, map[string]string{file: source})
+		expect(t, p, file, []want{
+			{"//1", "Range.Low", file + ":1 field"},
+			{"//2", "State", file + ":2 class"},
+			{"//3", "State", "unknown"},
+		})
+	}
+}
+
 // A function is an object with items of its own here.
 func TestWebItemOfAFunction(t *testing.T) {
 	t.Parallel()
