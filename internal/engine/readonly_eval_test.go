@@ -12,6 +12,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	graphlower "github.com/paintedwolf-ai/thinmint/internal/graph/lower"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -195,7 +196,7 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 		}
 		return &snapshot{
 			files: files, selected: selected, tracked: tracked, index: idx,
-			lower: func(p string) ([]*graph.Test, error) { return byFile[p], nil }, failed: open.Failed,
+			read: func(p string, _ func([]graphlower.DeclarationRows)) ([]*graph.Test, error) { return byFile[p], nil }, failed: open.Failed,
 		}, byFile
 	}
 

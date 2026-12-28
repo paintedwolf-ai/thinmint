@@ -9,6 +9,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	graphlower "github.com/paintedwolf-ai/thinmint/internal/graph/lower"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -237,7 +238,7 @@ func TestUnpairedAfterBaseFailure(t *testing.T) {
 			}
 			tests := revision(2, "")[:1]
 			current := &snapshot{selected: map[string]bool{path: true}, files: map[string]string{path: "new"}}
-			current.lower = func(string) ([]*graph.Test, error) { return tests, nil }
+			current.read = func(_ string, _ func([]graphlower.DeclarationRows)) ([]*graph.Test, error) { return tests, nil }
 			old := &snapshot{files: map[string]string{origin: "old"}, tracked: map[string]bool{origin: true}}
 			failed := tc.phase == "discovery"
 			old.failed = func() map[string]error {
@@ -256,7 +257,7 @@ func TestUnpairedAfterBaseFailure(t *testing.T) {
 				before[0].Operations = nil
 				before[1].Fail()
 			}
-			old.lower = func(file string) ([]*graph.Test, error) {
+			old.read = func(file string, _ func([]graphlower.DeclarationRows)) ([]*graph.Test, error) {
 				if file != origin {
 					return nil, nil
 				}
@@ -380,7 +381,7 @@ func TestFileDefectPreservesIndependentFindings(t *testing.T) {
 	}
 	const broken = "test_broken.py"
 	current := &snapshot{selected: map[string]bool{broken: true, "test_x.py": true}}
-	current.lower = func(path string) ([]*graph.Test, error) {
+	current.read = func(path string, _ func([]graphlower.DeclarationRows)) ([]*graph.Test, error) {
 		tests := revision(1, "")
 		if path == broken {
 			tests[0].Path, tests[0].Operations[0].Path = path, path

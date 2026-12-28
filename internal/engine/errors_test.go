@@ -11,6 +11,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	graphlower "github.com/paintedwolf-ai/thinmint/internal/graph/lower"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
@@ -46,7 +47,7 @@ func TestRevisionLoweringInputs(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := 0
 			current := &snapshot{digest: tc.after, selected: map[string]bool{"test_case.py": true}}
-			current.lower = func(string) ([]*graph.Test, error) {
+			current.read = func(_ string, _ func([]graphlower.DeclarationRows)) ([]*graph.Test, error) {
 				calls++
 				return nil, nil
 			}
@@ -246,7 +247,7 @@ func TestIdenticalCoverageStopsAtReadableOwner(t *testing.T) {
 	s.named.coverage["suite/one.py"].read = []string{"suite/one.py"}
 	s.named.coverage["suite/two.py"].read = []string{"suite/two.py"}
 	var calls []string
-	s.lower = func(path string) ([]*graph.Test, error) {
+	s.read = func(path string, _ func([]graphlower.DeclarationRows)) ([]*graph.Test, error) {
 		calls = append(calls, path)
 		test := &graph.Test{}
 		if path == "suite/one.py" {
