@@ -296,6 +296,8 @@ func selectedArgs(args []string, option string) markReads {
 			text = args[i]
 		case strings.HasPrefix(arg, option+"="):
 			text = arg[len(option)+1:]
+		case len(option) == 2 && option[0] == '-' && option[1] != '-' && strings.HasPrefix(arg, option):
+			text = arg[len(option):]
 		default:
 			continue
 		}
