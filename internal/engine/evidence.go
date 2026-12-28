@@ -105,16 +105,17 @@ func evidence(x any) string {
 	return ""
 }
 
-// withhold reports a finding that has no validated witness because an
-// operation on the result could reject every candidate.
-func (r *Report) withhold(g *Group, rule string, gap replayGap) string {
-	reason := rule + " withheld: " + gap.describe(g.Declaration.Path)
+// A replay blocked by another use also identifies the site in the report.
+func (gap replayGap) limitation(rule, path string) string {
+	return rule + " withheld: " + gap.describe(path)
+}
+
+func (r *Report) withhold(g *Group, reason string) {
 	if !slices.Contains(g.Reasons, reason) {
 		g.because(reason, causeUnevaluatedUse)
 		r.Run.Unknowns.Causes[causeUnevaluatedUse]++
 		r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s", display.Path(g.Declaration.Path), g.Declaration.Line, reason))
 	}
-	return reason
 }
 
 const causeUnevaluatedUse = "unevaluated use of the observed result"
@@ -148,18 +149,28 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 	r.undecided(result.Unknown, result.Open...)
 	r.collectCuts(g, a, result.Cuts)
 	for _, m := range result.Matches {
-		r.collectMatch(g, a, m)
+		reason, use := g.collectMatch(a, m, nil)
+		if reason != "" {
+			r.undecided(1, query.Gap{Rule: m.Rule.ID, Name: reason})
+		}
+		if use != nil {
+			r.withhold(g, use.limitation(m.Rule.ID, g.Declaration.Path))
+		}
 	}
 }
 
-// collectMatch finalizes one matched binding into g, returning the exact
-// per-binding withholding cause at its decision point when no finding is emitted.
-func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
+// Base comparison and explanation need finalized identities without scan totals.
+func (g *Group) collectMatches(a *arena, matches []query.Match, transfers *calleeTransfers) {
+	for _, m := range matches {
+		g.collectMatch(a, m, transfers)
+	}
+}
+
+// collectMatch returns the withholding cause and any use that blocked replay.
+func (g *Group) collectMatch(a *arena, m query.Match, transfers *calleeTransfers) (string, *replayGap) {
 	data := m.Subject.Data
 	if c := checkOf(data); c != nil && a.checkOwner[c].OnlyPerhapsRuns(c) {
-		const reason = "check may not run"
-		r.undecided(1, query.Gap{Rule: m.Rule.ID, Name: reason})
-		return reason
+		return "check may not run", nil
 	}
 	f := Finding{Binding: a.binding(data), Rule: m.Rule, Proof: m.Proof}
 	f.Rule.Examples = nil
@@ -168,9 +179,7 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 		var path *graph.Path
 		path, caught = a.pathWitness(m)
 		if path == nil {
-			const reason = "no path witness for the selected subject"
-			r.undecided(1, query.Gap{Rule: m.Rule.ID, Name: reason})
-			return reason
+			return "no path witness for the selected subject", nil
 		}
 		f.addPath(data, g.Declaration, path, caught)
 	} else {
@@ -198,14 +207,10 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 		proof, gap, ok := replayConstraintObservation(a, v)
 		if !ok {
 			if m.Rule.Claim == "admits" {
-				r.undecided(1, query.Gap{Rule: m.Rule.ID, Name: gap.reason})
 				if gap.at.Path != "" {
-					return r.withhold(g, m.Rule.ID, gap)
+					return gap.reason, &gap
 				}
-				if gap.reason != "" {
-					return gap.reason
-				}
-				return "witness replay unsupported or unproved for admits claim"
+				return gap.reason, nil
 			}
 			observationSites(v, related)
 			break
@@ -396,9 +401,7 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 		subjectKey = a.revisionEvidence(&f, m)
 	}
 	if m.Rule.Witness == "typed_value" && f.Witness == nil {
-		const reason = "no value is confirmed to pass every check"
-		r.undecided(1, query.Gap{Rule: m.Rule.ID, Name: reason})
-		return reason
+		return "no value is confirmed to pass every check", nil
 	}
 	if f.Evidence == "" {
 		f.Evidence = m.Rule.Risk
@@ -418,7 +421,7 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 	}
 	f.dedupKey = digest(m.Rule.ID, m.Rule.Scope, m.Subject.ID, f.Span.Path, strconv.Itoa(f.Span.Start), strconv.Itoa(f.Span.End), f.Witness.Value, f.Evidence)
 	if slices.ContainsFunc(g.Findings, func(prev Finding) bool { return prev.dedupKey == f.dedupKey }) {
-		return ""
+		return "", nil
 	}
 	// A revision is identified by the changed checks. Its replayed
 	// example illustrates the change but does not identify it.
@@ -446,12 +449,12 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 		g.pending.keys = append(g.pending.keys, key)
 	} else {
 		key.apply(g.ID, &f)
-		if r.transfers != nil {
-			r.transfers.note(data, f, g.ID, g.Declaration.Path)
+		if transfers != nil {
+			transfers.note(data, f, g.ID, g.Declaration.Path)
 		}
 	}
 	g.Findings = append(g.Findings, f)
-	return ""
+	return "", nil
 }
 
 // Keep the coarse identity even when resolved inputs distinguish findings.
