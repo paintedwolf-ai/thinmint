@@ -3,6 +3,7 @@ package cliinterface_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/snib"
@@ -218,6 +219,46 @@ func main() {
 			want:  snibtest.Passes,
 			n:     0,
 		},
+		"rules schema alone and with help pass": {
+			guide: "Run `thinmint rules schema` and `thinmint rules schema --help`.\n",
+			want:  snibtest.Passes,
+			n:     0,
+		},
+		"rules schema rejects trailing format flag": {
+			guide: "Run `thinmint rules schema --format json`.\n",
+			want:  snibtest.Violates,
+			n:     1,
+		},
+		"rules schema rejects trailing equals format flag": {
+			guide: "Run `thinmint rules schema --format=json`.\n",
+			want:  snibtest.Violates,
+			n:     1,
+		},
+		"rules validate rejects trailing rules-file flag": {
+			guide: "Run `thinmint rules validate --rules-file bundle.yaml`.\n",
+			want:  snibtest.Violates,
+			n:     1,
+		},
+		"rules reference missing flag value reports parse error": {
+			guide: "Run `thinmint rules reference --format`.\n",
+			want:  snibtest.Violates,
+			n:     1,
+		},
+		"rules test accepts quoted rules-file path with spaces and dashed path values": {
+			guide: "Run `thinmint rules --format json --rules-file \"my rules.yaml\" test` and `thinmint rules test --rules-file ./a-b/rules.yaml --format json`.\n",
+			want:  snibtest.Passes,
+			n:     0,
+		},
+		"explain declaration with quoted path containing spaces rejects limit": {
+			guide: "Run `thinmint explain --limit 1 --rule T123 \"my dir/file.py::test_a\"`.\n",
+			want:  snibtest.Violates,
+			n:     1,
+		},
+		"explain declaration with quoted path containing spaces passes without limit": {
+			guide: "Run `thinmint explain --rule T123 \"my dir/file.py::test_a\"`.\n",
+			want:  snibtest.Passes,
+			n:     0,
+		},
 		"explain declaration rejects limit": {
 			guide: "Run `thinmint explain --limit 1 --rule T123 file.py::test_a`.\n",
 			want:  snibtest.Violates,
@@ -273,4 +314,30 @@ func main() {
 			snibtest.Expect(t, invariants.Evaluate(c, rule), tc.want, tc.n)
 		})
 	}
+
+	t.Run("conflicting boolean and value arity across genuine FlagSets violates instead of silently combining", func(t *testing.T) {
+		t.Parallel()
+		conflictingMain := strings.Replace(
+			baseMain,
+			`fs.String("rule", "", "")`,
+			"fs.Func(\"rule\", \"\", func(string) error { return nil })\n\tother := flag.NewFlagSet(\"other\", flag.ContinueOnError)\n\tother.Bool(\"rule\", false, \"\")",
+			1,
+		)
+		files := map[string]string{
+			"internal/cli/spec.go": "package cli\n\nvar Commands int\n",
+			"main.go":              conflictingMain,
+			"README.md":            baseReadme,
+			"docs/guide.md":        "Run `thinmint explain --rule file.py::test_a FINDING_1`.\n",
+		}
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		attachRealTable(c)
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 2)
+		snibtest.ExpectSite(t, res.Violations, "internal/cli/spec.go", 3, 5, invariants.ID{
+			Call:    "cli_surface",
+			Finding: "ambiguous_flag_arity",
+			Key:     "flag:rule",
+		})
+	})
 }
