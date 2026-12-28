@@ -100,13 +100,36 @@ func TestArrayTableDeclarationGapExtentAtLowering(t *testing.T) {
 				if g.Failed() {
 					t.Fatalf("unexpected lowering failure")
 				}
+				if len(g.Checks) != 1 {
+					t.Fatalf("expected 1 retained body check, got %d", len(g.Checks))
+				}
 				hasDeclGap := slices.ContainsFunc(g.Unknowns, func(u *graph.Unknown) bool {
-					return u.Extent == graph.DeclarationExtent
+					return u.Extent == graph.DeclarationExtent && !u.MayExit && !u.Jumps
 				})
 				if !hasDeclGap {
-					t.Errorf("expected DeclarationExtent unknown at lowering boundary, got unknowns=%+v", g.Unknowns)
+					t.Errorf("expected non-exiting DeclarationExtent unknown at lowering boundary, got unknowns=%+v", g.Unknowns)
+				}
+				on, known := g.OnModeledPath(g.Checks[0])
+				if !on || !known {
+					t.Errorf("row-only declaration uncertainty must preserve OnModeledPath for retained check: on=%v known=%v unknowns=%+v", on, known, g.Unknowns)
 				}
 			})
 		}
+
+		// Control: an actual body control-flow loss (parse loss inside the test
+		// body) compromises OnModeledPath on a retained check.
+		t.Run(ext+"/body-control-loss-control", func(t *testing.T) {
+			t.Parallel()
+			g := lowered(t, map[string]string{
+				"loss.test." + ext: "import {test, expect} from 'vitest'\ntest('loss', () => {\n  const x = (\n  expect(1).toBe(1)\n})\n",
+			})
+			if len(g.Checks) == 0 {
+				return
+			}
+			on, known := g.OnModeledPath(g.Checks[len(g.Checks)-1])
+			if on && known {
+				t.Errorf("body parse loss must not report check as definitely on modeled path: unknowns=%+v", g.Unknowns)
+			}
+		})
 	}
 }
