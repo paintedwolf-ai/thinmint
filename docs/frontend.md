@@ -1730,6 +1730,11 @@ be passed by position or by label. An argument of a registering call that no row
 changes nothing. That rests on the assumption that nothing chooses tests by it, which
 the test records. `within` names the class around the test.
 `yields` names the chain that continues from what the registering call returns.
+A saved wrapper such as `const run = test.each(rows)` keeps the rows and
+conditions on its chain. The later `run(title, body)` registers the test.
+If the binding can change, the registration remains open. Passing the
+wrapper to another call leaves its direct use intact, but the recipient
+can change members such as `run.only`. Member calls then remain open.
 
 `marks` on an annotation row says that a member of its name without a row is a mark
 that only the project gives a meaning, as with pytest's `mark`. By itself it changes

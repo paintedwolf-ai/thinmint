@@ -42,6 +42,13 @@ func TestImportedRegistration(t *testing.T) {
 					t.Errorf("%s yielded %q, open %v, want %q", bridge, got, open, want)
 				}
 			}
+			for _, runner := range []string{"vitest", "@playwright/test"} {
+				check("import {test} from '"+runner+"'; export const run = test.extend({})", "renders runs")
+			}
+			check("import {test} from 'vitest'; export const run = test.skipIf(true).each([0])", "renders never")
+			if lang != "js" {
+				check("import {test} from 'vitest'; export const run = test.extend({}); function helper(x: typeof run) {}", "renders runs")
+			}
 			check("export function run(name, fn) {}", "")
 			for _, runner := range []string{"vitest", "vite-plus/test", "@jest/globals"} {
 				names := " {test as run} from '" + runner + "'"
@@ -156,6 +163,53 @@ func TestRunnerImportPath(t *testing.T) {
 			check("vite-plus/test/helpers", "", "")
 			check("vite-plus/test", "export function test(name, fn) {}", "")
 			check("vite-plus/test", "export {test} from 'vitest'", "reads runs")
+		})
+	}
+}
+
+func TestHeldRegistration(t *testing.T) {
+	t.Parallel()
+	for _, lang := range []string{"js", "ts", "tsx"} {
+		t.Run(lang, func(t *testing.T) {
+			surf := st.Surface(t, lang)
+			set := frameworks.Builtin()
+			for _, tc := range []struct {
+				body, want string
+				open       int
+			}{
+				{"const run = test.each([0]);", "", 0},
+				{"const run = test.skipIf(false).each([0]);", "", 0},
+				{"const run = test.each([0]); run('a', n=>{}); run('b', n=>{})", "a runs, b runs", 0},
+				{"const run = test.skipIf(true); run('a', ()=>{})", "a never", 0},
+				{"const run = test.skipIf(false); run('a', ()=>{})", "a runs", 0},
+				{"const run = test.skipIf(true).each([0]); run('a', n=>{})", "a never", 0},
+				{"let run = test.each([0]); run = other(); run('a', n=>{})", "", 1},
+				{"const run = test.each([0]); run('a', n=>{}); handOff(run); run('b', n=>{})", "a runs, b runs", 0},
+				{"const run = test.extend({}); run.only('a', ()=>{})", "a runs", 0},
+				{"const run = test.extend({}); handOff(run); run.only('a', ()=>{})", "", 1},
+				{"const run = test.extend({}); const alias = run; alias.only = other; run.only('a', ()=>{})", "", 1},
+				{"const run = test.extend({}); const alias = run; alias.only = other; run('a', ()=>{})", "a runs", 0},
+				{"const run = test.each([0]); handOff(run); run('a', n=>{})", "a runs", 0},
+			} {
+				tree, err := syntax.Parse("a.test."+lang, surf, []byte("import {test} from 'vitest'; "+tc.body))
+				if err != nil {
+					t.Fatal(err)
+				}
+				scan := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
+				tests, open, err := scan.Discover(tree)
+				calls := 0
+				for _, gap := range open {
+					if gap.Settled() || gap.Missing.Reason == "" {
+						t.Errorf("%s: registration uncertainty lost", tc.body)
+					}
+					if gap.Declaration.Kind() == syntax.Call {
+						calls++
+					}
+				}
+				if err != nil || under(tests) != tc.want || calls != tc.open || tc.open == 0 && len(open) != 0 {
+					t.Errorf("%s: got %q, %d open, error %v", tc.body, under(tests), len(open), err)
+				}
+			}
 		})
 	}
 }
