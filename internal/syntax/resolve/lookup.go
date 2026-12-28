@@ -117,7 +117,7 @@ func (c *climb) seen(s syntax.Node, got sight) (Identity, bool) {
 	}
 	id := c.pick(got.ds, c.asking)
 	if c.file.leaks(c.name, s, c.at) {
-		return Identity{Reason: several, Binding: id.Binding, Candidates: []syntax.Node{got.ds[0].node}}, true
+		return Identity{Reason: several, Binding: id.Binding, Candidates: []syntax.Node{got.ds[0].node()}}, true
 	}
 	if s.Kind() == syntax.Module {
 		id = c.importing.overtaken(c.file, id, c.file.lastWilds(c.wilds, got.ds), c.name, c.role, !got.maybe)
@@ -305,7 +305,7 @@ func (f *file) before(d *decl, use, s syntax.Node) bool {
 		return declared.Start <= at
 	case syntax.Binding, syntax.Import:
 		if f.rules.ScopeAssignment == language.Declares {
-			return d.node.Span().Start <= at
+			return d.node().Span().Start <= at
 		}
 		return declared.End <= at
 	}

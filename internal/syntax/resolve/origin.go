@@ -72,7 +72,7 @@ func (q *kinship) method(class syntax.Node, name string) (syntax.Node, bool) {
 	if len(ds) != 1 || ds[0].kind != function {
 		return syntax.Node{}, false
 	}
-	return ds[0].node, true
+	return ds[0].node(), true
 }
 
 // gives is the type of what a method returns for an object: what it states, or
@@ -136,7 +136,7 @@ func (q *naming) marked(f *file, d *decl, own Identity) Identity {
 	if f.rules.NameReplaces != language.Yes {
 		return own
 	}
-	for _, a := range slices.Backward(d.node.All(syntax.PartAnnotations)) {
+	for _, a := range slices.Backward(d.node().All(syntax.PartAnnotations)) {
 		if a.Kind() != syntax.Annotation {
 			continue
 		}
@@ -157,7 +157,7 @@ func (q *naming) marked(f *file, d *decl, own Identity) Identity {
 			}
 		}
 		if id.Outcome == Definite && id.Decl.Kind() == syntax.Class && v.Kind() != syntax.Call {
-			own = Identity{Reason: wrapped, Binding: own.Binding, Candidates: []syntax.Node{d.node}}
+			own = Identity{Reason: wrapped, Binding: own.Binding, Candidates: []syntax.Node{d.node()}}
 			continue
 		}
 		own = own.assuming([]Assumption{{Reason: AnnotationKeeps, Name: d.name, At: a}})

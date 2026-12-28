@@ -51,9 +51,9 @@ func (p *Program) Declares(class syntax.Node) []syntax.Node {
 	var out []syntax.Node
 	for _, a := range q.added(parts, "") {
 		if a.kind == function {
-			out = append(out, a.node)
+			out = append(out, a.node())
 		} else {
-			parts = append(slices.Clone(parts), part{a.file, a.node})
+			parts = append(slices.Clone(parts), part{a.file, a.node()})
 		}
 	}
 	for _, one := range parts {
@@ -64,7 +64,7 @@ func (p *Program) Declares(class syntax.Node) []syntax.Node {
 		for name, ds := range own.groups {
 			for _, d := range ds {
 				if d.name == name && d.kind != imported && !d.header {
-					out = append(out, d.node)
+					out = append(out, d.node())
 				}
 			}
 		}
@@ -194,7 +194,7 @@ func (q *kinship) next(s step) (after []step) {
 	}
 	for _, a := range added {
 		if a.kind == class {
-			take(a.node, a.applies(s.parts))
+			take(a.node(), a.applies(s.parts))
 		}
 	}
 	return after
@@ -238,7 +238,7 @@ func (q *kinship) search(steps []step, name string, r role, at syntax.Node) (ds 
 		if q.fileOf(s.at).rules.MemberStatic == language.Apart {
 			own = slices.DeleteFunc(own, func(d *decl) bool {
 				space := d.home.Valid() && d.home.Attr(syntax.AttrForm) == "namespace" // no object is made of it
-				return !space && q.fileOf(d.node).static(d) != s.static
+				return !space && q.fileOf(d.node()).static(d) != s.static
 			})
 		}
 		if len(own) > 0 {
@@ -273,7 +273,7 @@ func (q *kinship) ownFields(steps []step, name string, r role, at syntax.Node) [
 		}
 		own, _ := q.own(s.parts, name, r, at)
 		own = slices.DeleteFunc(own, func(d *decl) bool {
-			return d.kind != field || d.from.Kind() != syntax.Field || q.fileOf(d.node).static(d)
+			return d.kind != field || d.from.Kind() != syntax.Field || q.fileOf(d.node()).static(d)
 		})
 		if len(own) > 0 && i > 0 {
 			return own
@@ -289,7 +289,7 @@ func (q *kinship) asWritten(b Binding, d *decl) (assumed []Assumption, ok bool) 
 	if !inBody(b, d) {
 		return nil, true
 	}
-	f, stated := q.fileOf(b.Scope), d.typ.Valid()
+	f, stated := q.fileOf(b.Scope), d.typ().Valid()
 	by := f.rules.Construct
 	if by.Meta == "" {
 		return nil, true
@@ -319,7 +319,7 @@ func (q *kinship) asWritten(b Binding, d *decl) (assumed []Assumption, ok bool) 
 // inBody reports whether a declaration of a member stands in the body of its
 // class, and is no assignment to a member of an object.
 func inBody(b Binding, d *decl) bool {
-	return b.Scope.Kind() == syntax.Class && !(d.said.Valid() && d.said.Kind() == syntax.Member)
+	return b.Scope.Kind() == syntax.Class && !(d.said().Valid() && d.said().Kind() == syntax.Member)
 }
 
 // asItself reports whether reading a name that a class body gives an object of

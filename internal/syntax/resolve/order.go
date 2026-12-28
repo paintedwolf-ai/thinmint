@@ -157,7 +157,7 @@ func (f *file) leaks(name string, s, at syntax.Node) bool {
 func (d *decl) ends() int {
 	switch d.from.Kind() {
 	case syntax.Loop, syntax.Handler, syntax.Arm, syntax.Conversion:
-		return d.said.Span().End
+		return d.said().Span().End
 	}
 	return d.from.Span().End
 }
