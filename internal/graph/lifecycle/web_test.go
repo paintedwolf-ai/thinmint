@@ -263,6 +263,16 @@ func TestHeldLostFocusSiblingAndAnchorOffsets(t *testing.T) {
 					wantAnchor: "local.only('a', ()=>{})",
 				},
 				{
+					name: "conditional_handoff_only_arm_leaves_sibling_uncertain",
+					body: "test('first', ()=>{}); const run = test.extend({}); handOff(run); (cond ? run.only : run)('a', ()=>{})",
+					want: "first unknown",
+				},
+				{
+					name: "conditional_unreachable_handoff_only_arm_leaves_sibling_running",
+					body: "test('first', ()=>{}); const run = test.extend({}); handOff(run); (false ? run.only : run)('a', ()=>{})",
+					want: "first runs, a runs",
+				},
+				{
 					name:       "unreachable_handoff_only_leaves_sibling_running",
 					body:       "test('first', ()=>{}); const run = test.extend({}); handOff(run); if (false) { run.only('a', ()=>{}) }",
 					want:       "first runs",

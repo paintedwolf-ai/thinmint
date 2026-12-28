@@ -66,7 +66,8 @@ func (e *reader) addRows(t *Test, f *found) {
 		return
 	}
 	if len(made) > 0 && len(rows) > 0 {
-		for _, p := range rowTargets(rows) {
+		targets, _ := rowTargets(rows)
+		for _, p := range targets {
 			if slices.Contains(made, p) {
 				t.unreadRows(f.decl, false)
 				return
@@ -135,8 +136,7 @@ func product(sources [][]Row) ([]Row, bool) {
 	return out, len(out) <= maxRows
 }
 
-func rowTargets(rows []Row) []syntax.Node {
-	var out []syntax.Node
+func rowTargets(rows []Row) (out []syntax.Node, names []string) {
 	for _, r := range rows {
 		for _, c := range r.Cells {
 			if c.Key != nil && c.Key.Target.Valid() && !slices.Contains(out, c.Key.Target) {
@@ -144,10 +144,13 @@ func rowTargets(rows []Row) []syntax.Node {
 			}
 			if c.Target.Valid() && !slices.Contains(out, c.Target) {
 				out = append(out, c.Target)
+				if c.Name != "" {
+					names = append(names, c.Name)
+				}
 			}
 		}
 	}
-	return out
+	return out, names
 }
 
 // RowArities reports the formal widths of the callbacks whose parameters
@@ -155,7 +158,8 @@ func rowTargets(rows []Row) []syntax.Node {
 func (t *Test) RowArities() []int {
 	var owners []syntax.Node
 	var widths []int
-	for _, target := range rowTargets(t.Rows) {
+	targets, _ := rowTargets(t.Rows)
+	for _, target := range targets {
 		if !target.Valid() || target.Kind() != syntax.Parameter {
 			return nil
 		}
@@ -382,6 +386,29 @@ func (e *reader) targets(r role, params []syntax.Node) ([]syntax.Node, bool) {
 	if r.row.Rows.Reach != "names" {
 		return params, false
 	}
+	names, whole := columnNames(e, r)
+	available := make(map[string]syntax.Node, len(params))
+	for _, p := range params {
+		name := parameterName(p)
+		if _, repeated := available[name]; repeated {
+			p = syntax.Node{}
+		}
+		available[name] = p
+	}
+	var out []syntax.Node
+	for _, name := range names {
+		p := available[name]
+		delete(available, name)
+		if !p.Valid() || variadic(p) {
+			return nil, false
+		}
+		out = append(out, p)
+	}
+	return out, whole
+}
+
+// A table can declare its columns even when its values cannot be read.
+func columnNames(e *reader, r role) ([]string, bool) {
 	at, _ := e.first(r.at, r.row.Takes, r.row.Rows.Names)
 	if !at.Valid() {
 		return nil, false
@@ -412,24 +439,7 @@ func (e *reader) targets(r role, params []syntax.Node) ([]syntax.Node, bool) {
 			names = append(names, item.Literal.Value)
 		}
 	}
-	available := make(map[string]syntax.Node, len(params))
-	for _, p := range params {
-		name := parameterName(p)
-		if _, repeated := available[name]; repeated {
-			p = syntax.Node{}
-		}
-		available[name] = p
-	}
-	var out []syntax.Node
-	for _, name := range names {
-		p := available[name]
-		delete(available, name)
-		if !p.Valid() || variadic(p) {
-			return nil, false
-		}
-		out = append(out, p)
-	}
-	return out, text && len(out) == 1
+	return names, text && len(names) == 1
 }
 
 func cells(at syntax.Node, values, targets []syntax.Node, named bool) (Row, bool) {

@@ -91,3 +91,128 @@ func checkReach(t *testing.T, name string, files map[string]string, reached, pos
 		t.Errorf("%s: missing call or target", name)
 	}
 }
+
+func TestHeldRowSoleTargetAndPositive(t *testing.T) {
+	t.Parallel()
+	plan := *pairPlan(t)
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			t.Parallel()
+			for _, method := range []string{"each", "for"} {
+				for _, head := range []string{"test." + method + "([0,1])", "const run = test." + method + "([0,1]); run"} {
+					src := "import {test,expect} from 'vitest'; " + head + "('present', n => { expect(n).toBeTruthy() })"
+					files := map[string]string{"rates.test." + ext: src}
+					r, err := readCore(files)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if len(r.all()) != 2 {
+						t.Fatalf("%s: got %d rows, want 2", head, len(r.all()))
+					}
+					for i, g := range r.all() {
+						cell := g.Parameters[0].Value
+						if cell != g.Checks[0].Operands[0] || cell.Unknown || cell.Kind != "number" || cell.Raw != []string{"0", "1"}[i] {
+							t.Errorf("%s: wrong input to check %d: %+v", head, i, cell)
+						}
+						target := "rates.test." + ext + "::" + g.Name
+						rowGot, rowDetail, _ := answer(plan, pair{Surface: ext, Rule: "T405"}, &pairCase{Target: target, Expect: "clear", files: files})
+						if rowGot != "clear" {
+							t.Errorf("%s row %s: expected clear as sole target, got %s (%s)", head, g.Name, rowGot, rowDetail)
+						}
+					}
+					posSrc := "import {test,expect} from 'vitest'; " + head + "('present', n => { expect(true).toBeTruthy() })"
+					posFiles := map[string]string{"rates.test." + ext: posSrc}
+					for _, name := range []string{"present[0]", "present[1]"} {
+						target := "rates.test." + ext + "::" + name
+						posGot, posDetail, _ := answer(plan, pair{Surface: ext, Rule: "T405"}, &pairCase{Target: target, Expect: "match", files: posFiles})
+						if posGot != "match" {
+							t.Errorf("%s positive %s: expected match, got %s (%s)", head, name, posGot, posDetail)
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestHeldLostFocusSiblingMaySkip(t *testing.T) {
+	t.Parallel()
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			t.Parallel()
+			for _, tc := range []struct {
+				name        string
+				body        string
+				wantTests   int
+				wantSkipped bool
+				wantMaySkip bool
+			}{
+				{
+					name:        "intact_only",
+					body:        "test('first', () => { expect(1).toBe(1) }); const run = test.extend({}); run.only('a', () => { expect(2).toBe(2) })",
+					wantTests:   2,
+					wantSkipped: true,
+					wantMaySkip: false,
+				},
+				{
+					name:        "handoff_only",
+					body:        "test('first', () => { expect(1).toBe(1) }); const run = test.extend({}); handOff(run); run.only('a', () => { expect(2).toBe(2) })",
+					wantTests:   1,
+					wantSkipped: false,
+					wantMaySkip: true,
+				},
+				{
+					name:        "conditional_handoff_only",
+					body:        "test('first', () => { expect(1).toBe(1) }); const run = test.extend({}); handOff(run); (cond ? run.only : run)('a', () => { expect(2).toBe(2) })",
+					wantTests:   1,
+					wantSkipped: false,
+					wantMaySkip: true,
+				},
+				{
+					name:        "conditional_unreachable_handoff_only",
+					body:        "test('first', () => { expect(1).toBe(1) }); const run = test.extend({}); handOff(run); (false ? run.only : run)('a', () => { expect(2).toBe(2) })",
+					wantTests:   2,
+					wantSkipped: false,
+					wantMaySkip: false,
+				},
+				{
+					name:        "handoff_plain",
+					body:        "test('first', () => { expect(1).toBe(1) }); const run = test.extend({}); handOff(run); run('a', () => { expect(2).toBe(2) })",
+					wantTests:   2,
+					wantSkipped: false,
+					wantMaySkip: false,
+				},
+				{
+					name:        "unrelated_local_only",
+					body:        "test('first', () => { expect(1).toBe(1) }); const local = makeObj(); local.only('a', () => { expect(2).toBe(2) })",
+					wantTests:   1,
+					wantSkipped: false,
+					wantMaySkip: false,
+				},
+				{
+					name:        "unreachable_handoff_only",
+					body:        "test('first', () => { expect(1).toBe(1) }); const run = test.extend({}); handOff(run); if (false) { run.only('a', () => { expect(2).toBe(2) }) }",
+					wantTests:   1,
+					wantSkipped: false,
+					wantMaySkip: false,
+				},
+			} {
+				r, err := readCore(map[string]string{
+					"focus.test." + ext: "import { test, expect } from 'vitest'; " + tc.body,
+				})
+				if err != nil {
+					t.Fatalf("%s: %v", tc.name, err)
+				}
+				all := r.all()
+				if len(all) != tc.wantTests {
+					t.Fatalf("%s: got %d tests, want %d", tc.name, len(all), tc.wantTests)
+				}
+				first := all[0]
+				if first.Name != "first" || first.Skipped != tc.wantSkipped || first.MaySkip != tc.wantMaySkip {
+					t.Errorf("%s: first=(name=%q skipped=%t maySkip=%t), want (first, skipped=%t, maySkip=%t)",
+						tc.name, first.Name, first.Skipped, first.MaySkip, tc.wantSkipped, tc.wantMaySkip)
+				}
+			}
+		})
+	}
+}

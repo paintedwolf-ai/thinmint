@@ -22,6 +22,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	graphlower "github.com/paintedwolf-ai/thinmint/internal/graph/lower"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -41,7 +42,7 @@ type snapshot struct {
 	warnings  []string
 	index     *index.Index
 	code      map[string]index.Code
-	lower     func(string) ([]*graph.Test, error)
+	read      func(string, func([]graphlower.DeclarationRows)) ([]*graph.Test, error)
 	failed    func() map[string]error
 	support   int
 	workers   int
@@ -461,11 +462,15 @@ func baseTreeOIDs(base string, set *frameworks.Set) (oids map[string]string, bad
 	return oids, bad, nil
 }
 
+func (s *snapshot) lower(path string) ([]*graph.Test, error) { return s.read(path, nil) }
+
 // discover resolves the files and finds which of them hold tests. That can depend
 // on every file, so it waits until all are read. A comparison needs both
 // complete inventories even when only a copy is selected.
 func (s *snapshot) discover(open *index.Revision, limit uint64, compare bool) {
-	s.lower = func(path string) ([]*graph.Test, error) { return open.Tests(path, limit) }
+	s.read = func(path string, consume func([]graphlower.DeclarationRows)) ([]*graph.Test, error) {
+		return open.Read(path, limit, consume)
+	}
 	s.failed = open.Failed
 	for _, path := range open.UnreadSettings() {
 		s.bad[path] = true

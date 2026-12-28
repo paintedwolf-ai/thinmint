@@ -210,8 +210,9 @@ func (e *engine) conditionalCall(n, branch syntax.Node, m mark) ([]role, syntax.
 		if a.mark.verdict().Runs && len(a.mark.assumed) == 0 {
 			return roles, open
 		}
-		if slices.ContainsFunc(roles, func(r role) bool { return r.registers("suite") || r.registers("test") }) &&
-			slices.ContainsFunc(roles, func(r role) bool { return r.row != nil && slices.Contains(r.row.Modifies, "focus") }) {
+		if slices.ContainsFunc(roles, func(r role) bool { return r.mayFocus }) ||
+			slices.ContainsFunc(roles, func(r role) bool { return r.registers("suite") || r.registers("test") }) &&
+				slices.ContainsFunc(roles, func(r role) bool { return r.row != nil && slices.Contains(r.row.Modifies, "focus") }) {
 			e.focused = append(e.focused, &focus{unsure: true})
 			break
 		}
