@@ -24,6 +24,9 @@ func lowerSource(t *testing.T, files map[string]string) []*graph.Test {
 		if err != nil {
 			t.Fatalf("parse %s: %v", path, err)
 		}
+		if tree.HasLoss() {
+			t.Fatalf("parse %s had syntax loss", path)
+		}
 		trees = append(trees, tree)
 	}
 	set := frameworks.Builtin()
@@ -270,5 +273,174 @@ func TestValue(t *testing.T){
 		if g.RowKind != graph.UnidentifiedRows || len(g.Checks) != 1 || g.Checks[0].Operands[0].Raw != "99" {
 			t.Errorf("%s: position replaced the value written before registration", g.Name)
 		}
+	}
+}
+
+func TestReassignedLoopItem(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		body     string
+		wantKind graph.RowKind
+		wantVals [][3]string // [key, item, unrelated] per child
+	}{
+		{
+			name: "paired slice item reassigned",
+			body: `
+	extra := 7
+	for k, v := range []int{10, 20} {
+		v = 99
+		t.Run("child", func(t *testing.T) {
+			assert.Equal(t, 1, k)
+			assert.Equal(t, 1, v)
+			assert.Equal(t, 1, extra)
+		})
+	}`,
+			wantKind: graph.UnidentifiedRows,
+			wantVals: [][3]string{{"0", "99", "7"}, {"1", "99", "7"}},
+		},
+		{
+			name: "paired slice declared outside reassigned",
+			body: `
+	extra := 7
+	var k, v int
+	for k, v = range []int{10, 20} {
+		v = 99
+		t.Run("child", func(t *testing.T) {
+			assert.Equal(t, 1, k)
+			assert.Equal(t, 1, v)
+			assert.Equal(t, 1, extra)
+		})
+	}`,
+			wantKind: graph.UnidentifiedRows,
+			wantVals: [][3]string{{"0", "99", "7"}, {"1", "99", "7"}},
+		},
+		{
+			name: "blank key slice item reassigned",
+			body: `
+	extra := 7
+	for _, v := range []int{10, 20} {
+		v = 99
+		t.Run("child", func(t *testing.T) {
+			assert.Equal(t, 1, extra)
+			assert.Equal(t, 1, v)
+			assert.Equal(t, 1, extra)
+		})
+	}`,
+			wantKind: graph.UnidentifiedRows,
+			wantVals: [][3]string{{"7", "99", "7"}, {"7", "99", "7"}},
+		},
+		{
+			name: "paired map item reassigned",
+			body: `
+	extra := 7
+	for k, v := range map[int]int{2: 10, 5: 20} {
+		v = 99
+		t.Run("child", func(t *testing.T) {
+			assert.Equal(t, 1, k)
+			assert.Equal(t, 1, v)
+			assert.Equal(t, 1, extra)
+		})
+	}`,
+			wantKind: graph.UnidentifiedRows,
+			wantVals: [][3]string{{"2", "99", "7"}, {"5", "99", "7"}},
+		},
+		{
+			name: "paired slice key-only reassigned",
+			body: `
+	extra := 7
+	for k, v := range []int{10, 20} {
+		k = 99
+		t.Run("child", func(t *testing.T) {
+			assert.Equal(t, 1, k)
+			assert.Equal(t, 1, v)
+			assert.Equal(t, 1, extra)
+		})
+	}`,
+			wantKind: graph.UnidentifiedRows,
+			wantVals: [][3]string{{"99", "10", "7"}, {"99", "20", "7"}},
+		},
+		{
+			name: "untouched paired slice control",
+			body: `
+	extra := 7
+	for k, v := range []int{10, 20} {
+		t.Run("child", func(t *testing.T) {
+			assert.Equal(t, 1, k)
+			assert.Equal(t, 1, v)
+			assert.Equal(t, 1, extra)
+		})
+	}`,
+			wantKind: graph.IndexedRow,
+			wantVals: [][3]string{{"0", "10", "7"}, {"1", "20", "7"}},
+		},
+		{
+			name: "shadowed inner range preserves outer item",
+			body: `
+	extra := 7
+	for k, v := range []int{10, 20} {
+		for _, v := range []int{30} {
+			_ = v
+		}
+		t.Run("child", func(t *testing.T) {
+			assert.Equal(t, 1, k)
+			assert.Equal(t, 1, v)
+			assert.Equal(t, 1, extra)
+		})
+	}`,
+			wantKind: graph.IndexedRow,
+			wantVals: [][3]string{{"0", "10", "7"}, {"1", "20", "7"}},
+		},
+		{
+			name: "inner range overwriting outer item invalidates outer item",
+			body: `
+	extra := 7
+	for k, v := range []int{10, 20} {
+		for _, v = range []int{30} {
+			_ = v
+		}
+		t.Run("child", func(t *testing.T) {
+			assert.Equal(t, 1, k)
+			assert.Equal(t, 1, v)
+			assert.Equal(t, 1, extra)
+		})
+	}`,
+			wantKind: graph.UnidentifiedRows,
+			wantVals: [][3]string{{"0", "30", "7"}, {"1", "30", "7"}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "package p\nimport (\"testing\"; \"github.com/stretchr/testify/assert\")\nfunc TestValue(t *testing.T) {" + tc.body + "\n}\n"
+			tests := lowerSource(t, map[string]string{"value_test.go": src})
+			if len(tests) != 1+len(tc.wantVals) {
+				t.Fatalf("got %d tests, want %d", len(tests), 1+len(tc.wantVals))
+			}
+			for j, want := range tc.wantVals {
+				g := tests[j+1]
+				if g.RowKind != tc.wantKind {
+					t.Errorf("row %d: RowKind = %v, want %v", j, g.RowKind, tc.wantKind)
+				}
+				if len(g.Checks) != 3 {
+					t.Fatalf("row %d: got %d checks, want 3", j, len(g.Checks))
+				}
+				for i, w := range want {
+					got := g.Checks[i].Operands[0]
+					if got.Kind != "number" || got.Raw != w {
+						t.Errorf("row %d check %d: got %s %q, want %q", j, i, got.Kind, got.Raw, w)
+					}
+				}
+				if tc.wantKind == graph.UnidentifiedRows {
+					hasVarUnknown := false
+					for _, u := range g.Unknowns {
+						if u.Extent == graph.VariableExtent {
+							hasVarUnknown = true
+							break
+						}
+					}
+					if !hasVarUnknown {
+						t.Errorf("row %d: missing variable-extent unknown", j)
+					}
+				}
+			}
+		})
 	}
 }

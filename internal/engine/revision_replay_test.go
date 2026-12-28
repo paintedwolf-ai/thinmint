@@ -158,6 +158,79 @@ rules:
 			}
 		}
 	}
+
+	// Same-subject distinct-bound checks must preserve per-check identity and
+	// distinct verdicts regardless of source order; separate-subject near miss
+	// stays Unknown.
+	for _, tc := range []struct {
+		name      string
+		before    string
+		after     string
+		wantKinds []string
+		wantTruth []query.Truth
+	}{
+		{
+			name:      "same_subject_lower_then_upper",
+			before:    "    assert x >= 1\n    assert x <= 3\n",
+			after:     "    assert x > 1\n",
+			wantKinds: []string{"ge", "le"},
+			wantTruth: []query.Truth{query.True, query.False},
+		},
+		{
+			name:      "same_subject_upper_then_lower",
+			before:    "    assert x <= 3\n    assert x >= 1\n",
+			after:     "    assert x > 1\n",
+			wantKinds: []string{"le", "ge"},
+			wantTruth: []query.Truth{query.False, query.True},
+		},
+		{
+			name:      "separate_subjects_unknown",
+			before:    "    y = score(2)\n    assert x >= 1\n    assert y <= 3\n",
+			after:     "    assert x > 1\n",
+			wantKinds: []string{"ge", "le"},
+			wantTruth: []query.Truth{query.Unknown, query.Unknown},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newArena()
+			before := read(tc.before)
+			after := read(tc.after)
+			if len(before.Checks) != 2 || before.Checks[0] == before.Checks[1] {
+				t.Fatalf("expected 2 distinct checks, got %d", len(before.Checks))
+			}
+			c, ok := a.delta(before, after)
+			if !ok || c == nil {
+				t.Fatal("missing revision")
+			}
+			tr, err := plan.TraceRule("Rejects", "change", a.revision(c), a.fact)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tr.BindingsTruncated || tr.BudgetExhausted || tr.Incomplete {
+				t.Fatalf("unexpected trace limits: truncated=%v budget=%v incomplete=%v", tr.BindingsTruncated, tr.BudgetExhausted, tr.Incomplete)
+			}
+			if len(tr.Bindings) != 2 {
+				t.Fatalf("got %d bindings, want 2", len(tr.Bindings))
+			}
+			seen := map[*graph.Check]bool{}
+			for i, b := range tr.Bindings {
+				ck, ok := b.Subject.Data.(*graph.Check)
+				if !ok || ck == nil {
+					t.Fatalf("binding[%d] subject is not *graph.Check: %T", i, b.Subject.Data)
+				}
+				if seen[ck] {
+					t.Fatalf("duplicate check identity %p across bindings", ck)
+				}
+				seen[ck] = true
+				if ck != before.Checks[i] || ck.Kind != tc.wantKinds[i] {
+					t.Errorf("binding[%d]: check=(%p, %q), want (%p, %q)", i, ck, ck.Kind, before.Checks[i], tc.wantKinds[i])
+				}
+				if b.Truth != tc.wantTruth[i] {
+					t.Errorf("binding[%d] (%s): truth=%v, want %v", i, ck.Kind, b.Truth, tc.wantTruth[i])
+				}
+			}
+		})
+	}
 }
 
 func TestRevisionReceiversAndPolarity(t *testing.T) {

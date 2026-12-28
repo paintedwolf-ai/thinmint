@@ -1,6 +1,7 @@
 package conformance_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -76,39 +77,47 @@ func TestOpaqueCallOnSavedAmbiguousSelection(t *testing.T) {
 			step   string
 			wantOK bool
 		}{
-			{name: "without opaque call keeps configured answer", step: "", wantOK: true},
-			{name: "opaque call on saved ambiguous selection invalidates spy", step: "const f = rates.load; mutate(f)", wantOK: false},
+			{name: "without opaque call keeps both candidate handles configured", step: "", wantOK: true},
+			{name: "unrelated escape preserves both candidate handles", step: "const g = other.save; mutate(g)", wantOK: true},
+			{name: "opaque call on saved ambiguous selection invalidates both candidate handles", step: "const f = rates.load; mutate(f)", wantOK: false},
 		} {
 			t.Run(ext+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()
 				g := lowered(t, map[string]string{
 					"rates." + ext: "export function load(){return 1}",
+					"other." + ext: "export function save(){return 2}",
 					"rates.test." + ext: `import {test,expect,jest} from '@jest/globals'
 import * as rates from './rates'
+import * as other from './other'
 import {inject,mutate} from 'settings'
 test('load',()=>{
  const service=inject()
  const a=jest.spyOn(service,'load').mockReturnValue(5)
  const b=jest.spyOn(rates,'load').mockReturnValue(7)
  ` + tc.step + `
+ expect(a()).toBeDefined()
  expect(b()).toBeDefined()
 })
 `,
 				})
-				if g.Failed() || len(g.Checks) != 1 || len(g.Checks[0].Operands) < 1 {
-					t.Fatalf("missing checked use: failed=%t checks=%d", g.Failed(), len(g.Checks))
+				if g.Failed() || len(g.Checks) != 2 {
+					t.Fatalf("missing checked uses: failed=%t checks=%d", g.Failed(), len(g.Checks))
 				}
-				v := g.Checks[0].Operands[0]
-				op := v.Origin
-				if op == nil {
-					t.Fatal("missing checked call origin")
-				}
-				if tc.wantOK {
-					if op.Unknown || !op.ConfiguredReturn || len(v.Deps) != 1 || v.Deps[0].Raw != "7" {
-						t.Fatalf("expected configured return 7, got op=%+v deps=%+v", op, v.Deps)
+				wantVals := []string{"5", "7"}
+				labels := []string{"a()", "b()"}
+				for i, c := range g.Checks {
+					if len(c.Operands) < 1 || c.Operands[0].Origin == nil {
+						t.Fatalf("%s: missing checked call origin", labels[i])
 					}
-				} else if !op.Unknown || op.ConfiguredReturn {
-					t.Fatalf("expected opaque call on saved selection to invalidate configured return, got op=%+v", op)
+					v := c.Operands[0]
+					op := v.Origin
+					if tc.wantOK {
+						if op.Unknown || !op.ConfiguredReturn || len(v.Deps) != 1 || v.Deps[0].Raw != wantVals[i] {
+							t.Errorf("%s: expected configured return %s, got op=%+v deps=%+v", labels[i], wantVals[i], op, v.Deps)
+						}
+					} else if !op.Unknown || op.ConfiguredReturn {
+						t.Errorf("%s: expected ambiguous selection escape to invalidate configured return, got op=%+v", labels[i], op)
+					}
 				}
 			})
 		}
@@ -118,53 +127,81 @@ test('load',()=>{
 func TestUnpatchedRightReceiverCheckedUse(t *testing.T) {
 	t.Parallel()
 	for _, ext := range []string{"js", "ts", "tsx"} {
-		for _, create := range []struct{ name, left, right string }{
-			{"literal", "{price(n){return n+1}}", "{price(n){return n+1}}"},
-			{"instances", "new Store()", "new Store()"},
-			{"classes", "A", "B"},
+		for _, create := range []struct {
+			name, left, right string
+			inlined           bool
+		}{
+			{"literal", "{price(n){return n+1}}", "{price(n){return n+2}}", true},
+			{"instances", "new LeftStore()", "new RightStore()", false},
+			{"classes", "A", "B", false},
 		} {
 			t.Run(ext+"/"+create.name, func(t *testing.T) {
 				t.Parallel()
 				build := func(install string) *graph.Test {
 					return lowered(t, map[string]string{"store.test." + ext: `import {test,expect,vi} from "vitest";
-class Store {price(n){return n+1}}
+class LeftStore {price(n){return n+1}}
+class RightStore {price(n){return n+2}}
 class A {static price(n){return n+1}}
-class B {static price(n){return n+1}}
+class B {static price(n){return n+2}}
 function stub(owner){ vi.spyOn(owner,"price").mockReturnValue(7) }
 test("quote",()=>{
  const left=` + create.left + `;
  const right=` + create.right + `;
  ` + install + `
- expect(right.price(5)).toBe(6);
+ expect(left.price(5)).toBe(7);
+ expect(right.price(5)).toBe(7);
 });`})
 				}
 				baseline := build("")
 				patched := build("stub(left);")
-				if baseline.Failed() || len(baseline.Checks) != 1 || patched.Failed() || len(patched.Checks) != 1 {
-					t.Fatalf("missing checked use")
+				if baseline.Failed() || len(baseline.Checks) != 2 || patched.Failed() || len(patched.Checks) != 2 {
+					t.Fatalf("missing checked uses: base=%d patched=%d", len(baseline.Checks), len(patched.Checks))
 				}
-				var replacement *graph.Replacement
+				baseLeftVal := baseline.Checks[0].Operands[0]
+				baseLeftOp := baseLeftVal.Origin
+				baseRightVal := baseline.Checks[1].Operands[0]
+				baseRightOp := baseRightVal.Origin
+				if create.inlined {
+					if baseLeftVal.Unknown || baseRightVal.Unknown || baseLeftVal.Raw != "n+1" || baseRightVal.Raw != "n+2" {
+						t.Fatalf("baseline literal methods did not resolve distinctly: left=%+v right=%+v", baseLeftVal, baseRightVal)
+					}
+				} else if baseLeftOp == nil || baseRightOp == nil || baseRightOp.Unknown || baseRightVal.Unknown || baseRightOp.Target == "" || baseLeftOp.Target == "" || baseLeftOp.Target == baseRightOp.Target {
+					t.Fatalf("baseline did not positively resolve distinct left/right implementations: left=%+v right=%+v val=%+v", baseLeftOp, baseRightOp, baseRightVal)
+				}
+				var replacements []*graph.Replacement
 				for _, op := range patched.Operations {
 					if op.Replacement != nil {
-						replacement = op.Replacement
+						replacements = append(replacements, op.Replacement)
 					}
 				}
-				if replacement == nil || len(replacement.Answered) != 0 || len(replacement.Possible) != 0 {
-					t.Fatalf("expected unpatched right receiver to avoid replacement, got %+v", replacement)
+				if len(replacements) != 1 {
+					t.Fatalf("got %d replacements, want 1", len(replacements))
 				}
-				baseVal := baseline.Checks[0].Operands[0]
-				gotVal := patched.Checks[0].Operands[0]
-				if gotVal.Unknown != baseVal.Unknown || gotVal.Kind != baseVal.Kind || gotVal.Raw != baseVal.Raw {
-					t.Fatalf("right checked value diverged from baseline: got=(kind=%q raw=%q unknown=%t) base=(kind=%q raw=%q unknown=%t)",
-						gotVal.Kind, gotVal.Raw, gotVal.Unknown, baseVal.Kind, baseVal.Raw, baseVal.Unknown)
+				replacement := replacements[0]
+				leftVal := patched.Checks[0].Operands[0]
+				leftOp := leftVal.Origin
+				rightVal := patched.Checks[1].Operands[0]
+				rightOp := rightVal.Origin
+				if leftOp == nil || !leftOp.ConfiguredReturn || !slices.Contains(replacement.Answered, leftOp) || !slices.ContainsFunc(leftVal.Deps, func(d *graph.Value) bool { return d != nil && d.Raw == "7" }) {
+					t.Fatalf("left positive control did not receive configured return 7: op=%+v deps=%+v rep=%+v", leftOp, leftVal.Deps, replacement)
 				}
-				baseOp := baseVal.Origin
-				gotOp := gotVal.Origin
-				if (baseOp == nil) != (gotOp == nil) {
-					t.Fatalf("right call origin presence diverged from baseline: got=%+v base=%+v", gotOp, baseOp)
+				if create.inlined {
+					if rightVal.Unknown || rightVal.Raw != "n+2" || rightOp != nil {
+						t.Fatalf("right literal method diverged from baseline: val=%+v op=%+v", rightVal, rightOp)
+					}
+				} else {
+					if rightOp == nil || rightOp.Unknown || rightVal.Unknown || rightOp.ConfiguredReturn || rightOp.Target != baseRightOp.Target || rightOp.Target == baseLeftOp.Target {
+						t.Fatalf("right call origin diverged from unpatched baseline: got=%+v base=%+v left=%+v", rightOp, baseRightOp, baseLeftOp)
+					}
+					if slices.Contains(replacement.Answered, rightOp) || slices.Contains(replacement.Possible, rightOp) {
+						t.Errorf("unpatched right receiver linked to left replacement: %+v", replacement)
+					}
 				}
-				if gotOp != nil && (gotOp.Name != baseOp.Name || gotOp.Target != baseOp.Target || gotOp.ConfiguredReturn || gotOp.Unknown != baseOp.Unknown) {
-					t.Fatalf("right call origin diverged from unpatched baseline: got=%+v base=%+v", gotOp, baseOp)
+				if len(replacement.Possible) != 0 {
+					t.Errorf("unexpected possible replacement links: %+v", replacement.Possible)
+				}
+				if slices.ContainsFunc(rightVal.Deps, func(d *graph.Value) bool { return d != nil && d.Raw == "7" }) {
+					t.Errorf("right checked value inherited left configured dependency 7: %+v", rightVal.Deps)
 				}
 			})
 		}
