@@ -153,6 +153,25 @@ func (f *file) leaks(name string, s, at syntax.Node) bool {
 	})
 }
 
+// A parameter is bound before the next parameter. Within a pattern, an
+// earlier sibling is ready, but the pattern's own default runs first.
+func (d *decl) parameterBound(at syntax.Node) bool {
+	if d.from.Span().End <= at.Span().Start {
+		return true
+	}
+	name := d.said()
+	if name == at {
+		return true // lookup of the binding itself
+	}
+	for n := name; n.Valid() && n != d.from; n = n.Parent() {
+		p := n.Parent()
+		if p.Kind() == syntax.Pattern && within(at, p) {
+			return n.Span().End <= at.Span().Start && !within(at, p.One(syntax.PartValue))
+		}
+	}
+	return false
+}
+
 // ends is where a declaration has taken effect.
 func (d *decl) ends() int {
 	switch d.from.Kind() {
@@ -280,4 +299,142 @@ func (q *importing) overtaken(f *file, id Identity, wilds []*decl, name string, 
 		return q.later(other.open, id, name, sure)
 	}
 	return id
+}
+
+func bareBinding(d *decl) bool {
+	return d.kind == variable && d.from.Kind() == syntax.Binding && len(d.from.All(syntax.PartValues)) == 0
+}
+
+// An annotation alone writes neither a module name nor a class member.
+func runtimeBindings(ds []*decl) []*decl {
+	var out []*decl
+	for i, d := range ds {
+		if !bareBinding(d) && !(d.kind == field && !d.value().Valid()) {
+			out = selectDecl(out, ds, i)
+		}
+	}
+	return out
+}
+
+// Rebindings lists functions and classes with competing definitions in an
+// ordered namespace. True means the binding was displaced, false means uncertain.
+func (s *linkedState) Rebindings(root syntax.Node) map[syntax.Node]bool {
+	f := s.files[root.Tree().Path()]
+	if f == nil || !f.ordered() {
+		return nil
+	}
+	var out map[syntax.Node]bool
+	var aliases map[Binding]syntax.Node
+	for owner, scope := range f.scopes {
+		if owner != root && (!owner.Valid() || owner.Kind() != syntax.Class) {
+			continue
+		}
+		known := !f.tree.HasLoss() && !f.dynamic(owner) && len(scope.wilds) == 0
+		for name, ds := range scope.groups {
+			if len(ds) < 2 || !slices.ContainsFunc(ds, func(d *decl) bool { return d.kind == function || d.kind == class }) {
+				continue
+			}
+			ds = runtimeBindings(ds)
+			if len(ds) < 2 {
+				continue
+			}
+			if aliases == nil {
+				aliases = firstReferences(f)
+			}
+			saved := aliases[Binding{Scope: owner, Name: name}]
+			end := f.reaching(ds, syntax.Node{}, owner, true)
+			replaced := known && end.spent && !saved.Valid()
+			var kept syntax.Node
+			if known && !end.maybe && len(end.ds) == 1 {
+				last := end.ds[0]
+				// Assignments and decorators can return the original object.
+				switch last.kind {
+				case function, class:
+					if len(last.node().All(syntax.PartAnnotations)) == 0 {
+						kept, replaced = last.node(), true
+					}
+				case variable, field:
+					v := last.value()
+					replaced = last.via == nil && v.Valid() && v.Kind() == syntax.Literal
+				}
+				if saved.Valid() && !last.ranBefore(saved, owner) {
+					replaced = false
+				}
+			}
+			for _, d := range ds {
+				if d.kind != function && d.kind != class || d.node() == kept {
+					continue
+				}
+				if out == nil {
+					out = make(map[syntax.Node]bool)
+				}
+				out[d.node()] = replaced
+			}
+		}
+	}
+	return out
+}
+
+// A value read before replacement can expose the original under another name.
+// Walk the file once, only if a namespace has competing runtime bindings.
+func firstReferences(f *file) map[Binding]syntax.Node {
+	first := map[Binding]syntax.Node{}
+	retain := func(owner, n syntax.Node) {
+		s := f.scopes[owner]
+		if s == nil || len(s.named(n.Name())) < 2 {
+			return
+		}
+		b := Binding{Scope: owner, Name: n.Name()}
+		if prev := first[b]; !prev.Valid() || prev.Span().Start > n.Span().Start {
+			first[b] = n
+		}
+	}
+	var walk func(syntax.Node, syntax.Node)
+	walk = func(n, owner syntax.Node) {
+		switch n.Kind() {
+		case syntax.Import:
+			return
+		case syntax.Name:
+			up := n.Parent()
+			if f.said[n] != nil || up.Has(syntax.IsRemoves) ||
+				up.Kind() == syntax.Member && up.One(syntax.PartName) == n ||
+				up.Kind() == syntax.Call && up.One(syntax.PartCallee) == n {
+				return
+			}
+			retain(owner, n)
+			if owner != f.root {
+				// A class body can read the module unless its own binding shadows it.
+				if s := f.scopes[owner]; s != nil {
+					ds := s.named(n.Name())
+					if len(ds) == 1 {
+						local := f.reaching(runtimeBindings(ds), n, owner, false)
+						if !local.maybe && len(local.ds) == 1 {
+							return
+						}
+					}
+				}
+				retain(f.root, n)
+			}
+			return
+		case syntax.Class, syntax.Function, syntax.Lambda:
+			for _, part := range n.Parts() {
+				if part == syntax.PartBody {
+					continue
+				}
+				scope := owner
+				if part == syntax.PartMembers {
+					scope = n
+				}
+				for _, child := range n.All(part) {
+					walk(child, scope)
+				}
+			}
+			return
+		}
+		for _, child := range n.Children() {
+			walk(child, owner)
+		}
+	}
+	walk(f.root, f.root)
+	return first
 }

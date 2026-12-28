@@ -87,10 +87,14 @@ def test_other():
 
 func TestIterationEvidenceDistinguishesCapturedAndLoadedData(t *testing.T) {
 	fixtures := map[string]string{
-		"typed.test.ts": `const fixed = ["apple","pear"]
- it("fixed",()=>{for (const fruit of fixed) expect(fruit).toContain("a")})
- it("external",()=>{const rows=JSON.parse(read()) as {id:string}[]; for(const item of rows) expect(item.id).toBe("a")})
- it("guarded",()=>{const rows=JSON.parse(read()) as {id:string}[]; expect(rows.length).toBeGreaterThan(0); for(const item of rows) expect(item.id).toBe("a")})`,
+		"typed.test.ts": `import { it, expect } from "vitest"
+function fetchEmpty(): number[] { return [] }
+const fixed = ["apple", "pear"]
+it("fixed", () => { for (const fruit of fixed) expect(fruit).toContain("a") })
+it("empty_unguarded", () => { const rows = fetchEmpty(); for (const row of rows) expect(row).toBeTruthy() })
+it("empty_guarded", () => { const rows = fetchEmpty(); expect(rows.length).toBeGreaterThan(0); for (const row of rows) expect(row).toBeTruthy() })
+it("external", () => { const rows = JSON.parse(read()) as {id: string}[]; for (const item of rows) expect(item.id).toBe("a") })
+it("guarded", () => { const rows = JSON.parse(read()) as {id: string}[]; expect(rows.length).toBeGreaterThan(0); for (const item of rows) expect(item.id).toBe("a") })`,
 	}
 	scanRevisions(t, fixtures, fixtures)
 	p := bundledPlanForTests(t)
@@ -98,10 +102,27 @@ func TestIterationEvidenceDistinguishesCapturedAndLoadedData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if report.Run.Tests != 3 {
-		t.Fatalf("expected three TypeScript tests, got tests=%d groups=%+v", report.Run.Tests, report.Groups)
+	if report.Run.Tests != 5 {
+		t.Fatalf("expected five TypeScript tests, got tests=%d groups=%+v", report.Run.Tests, report.Groups)
 	}
 	requireAnalyzedSurfaces(t, report.Run.Languages, "ts")
+
+	flagged := map[string]bool{}
+	for _, g := range report.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.ID == "T621" {
+				flagged[g.Test] = true
+			}
+		}
+	}
+	if !flagged["empty_unguarded"] {
+		t.Errorf("expected T621 on empty_unguarded, got flagged=%v", flagged)
+	}
+	for _, clear := range []string{"fixed", "empty_guarded", "guarded"} {
+		if flagged[clear] {
+			t.Errorf("unexpected T621 on control %q (flagged=%v)", clear, flagged)
+		}
+	}
 }
 
 func TestRepeatedCallRequiresMatchingArguments(t *testing.T) {

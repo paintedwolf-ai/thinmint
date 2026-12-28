@@ -101,14 +101,18 @@ func TestArrayTableTwoPositionalValuesAndDeclarationGaps(t *testing.T) {
 
 			// Mixed whole-row fallback binds whole element to the first parameter without dropping rows.
 			mixed := discoverOne("test.each([[1, 2], 5])('mixed', (x, y) => {})")
-			if mixed.RowsUnknown || len(mixed.Rows) != 2 || len(mixed.Rows[0].Cells) != 1 || len(mixed.Rows[1].Cells) != 1 {
-				t.Fatalf("%s mixed: unknown=%t rows=%+v", path, mixed.RowsUnknown, mixed.Rows)
+			hasMixedGap := slices.ContainsFunc(mixed.Gaps, func(g Gap) bool { return g.Rows })
+			if mixed.RowsUnknown || hasMixedGap || len(mixed.Rows) != 2 || len(mixed.Rows[0].Cells) != 1 || len(mixed.Rows[1].Cells) != 1 {
+				t.Fatalf("%s mixed: unknown=%t rowGap=%t rows=%+v", path, mixed.RowsUnknown, hasMixedGap, mixed.Rows)
 			}
-			if got := mixed.Rows[0].Cells[0].Value.Tree().Source(mixed.Rows[0].Cells[0].Value.Span()); got != "[1, 2]" {
-				t.Errorf("%s mixed row 0 = %q, want \"[1, 2]\"", path, got)
-			}
-			if got := mixed.Rows[1].Cells[0].Value.Tree().Source(mixed.Rows[1].Cells[0].Value.Span()); got != "5" {
-				t.Errorf("%s mixed row 1 = %q, want \"5\"", path, got)
+			for i, wantVal := range []string{"[1, 2]", "5"} {
+				cell := mixed.Rows[i].Cells[0]
+				if gotName := parameterName(cell.Target); gotName != "x" {
+					t.Errorf("%s mixed row %d target = %q, want \"x\"", path, i, gotName)
+				}
+				if gotVal := cell.Value.Tree().Source(cell.Value.Span()); gotVal != wantVal {
+					t.Errorf("%s mixed row %d = %q, want %q", path, i, gotVal, wantVal)
+				}
 			}
 
 			// Unknown and variadic tables must carry both RowsUnknown and a declaration row gap.

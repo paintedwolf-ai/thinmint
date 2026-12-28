@@ -217,8 +217,10 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 			before := factsOf(t, byFile)
 			rep := newReport(plan.Digest)
 			opts := Options{Rules: []string{rule.ID}, Diagnostics: true}
+			totalTests := 0
 			for _, fpath := range slices.Sorted(maps.Keys(byFile)) {
 				tests := byFile[fpath]
+				totalTests += len(tests)
 				var prevTests []*graph.Test
 				var paired map[*graph.Test]*graph.Test
 				if oldSnap != nil {
@@ -235,6 +237,12 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 					}
 				}
 				rep.analyze(plan, opts, curSnap, oldSnap, fpath, tests, priorEvidence{tests: prevTests, paired: paired})
+			}
+			if len(rep.Run.Errors) != 0 {
+				t.Fatalf("%s/%s: Report.analyze recorded evaluation errors: %+v", rule.ID, ex.Name, rep.Run.Errors)
+			}
+			if len(rep.Diagnostics) != totalTests {
+				t.Fatalf("%s/%s: Report.analyze produced %d diagnostics for %d lowered tests", rule.ID, ex.Name, len(rep.Diagnostics), totalTests)
 			}
 			if factsOf(t, byFile) != before {
 				t.Fatalf("%s/%s: Report.analyze mutated current graph facts", rule.ID, ex.Name)
@@ -264,8 +272,16 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 		}
 	}
 	multiRep := newReport(plan.Digest)
+	multiTests := 0
 	for _, fpath := range slices.Sorted(maps.Keys(multiFiles)) {
+		multiTests += len(multiFiles[fpath])
 		multiRep.analyze(plan, Options{Diagnostics: true}, multiSnap, nil, fpath, multiFiles[fpath], priorEvidence{})
+	}
+	if len(multiRep.Run.Errors) != 0 {
+		t.Fatalf("multi-file Report.analyze recorded evaluation errors: %+v", multiRep.Run.Errors)
+	}
+	if len(multiRep.Diagnostics) != multiTests {
+		t.Fatalf("multi-file Report.analyze produced %d diagnostics for %d tests", len(multiRep.Diagnostics), multiTests)
 	}
 	if factsOf(t, multiFiles) != multiBefore {
 		t.Fatal("Report.analyze mutated multi-file shared graph facts")
