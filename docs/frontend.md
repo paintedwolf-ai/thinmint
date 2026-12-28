@@ -153,7 +153,7 @@ listed in the order they are evaluated unless the text says otherwise.
 |---|---|---|
 | **Declarations** | | |
 | `module` | items* | `name`, where the source states one |
-| `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, loaded, wildcard; `space`: type; `reexport` |
+| `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, loaded, wildcard; `space`: type; `external`, `reexport` |
 | `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro; `own_self` |
 | `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, alias, namespace, extension; `modifiers`, `external` |
 | `field` | annotations*, type?, value?, getter?, setter? | `name`, `modifiers` |
@@ -257,6 +257,7 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override
   methods, as in Go's `type ID int`.
 - **An `import`** with `names` lists what it binds. An `entry` with only a value
   keeps the exported name. `import a.b.C` is `whole` with the full path.
+  With `external`, an import at the crate root supplies a name to nested modules through the extern prelude.
   With `space: type` on the whole import or one entry,
   the affected names are available only as types, including through further
   imports. They cannot establish a framework call. With `reexport` the file also

@@ -312,6 +312,9 @@ func (q *importing) along(f *file, parts []string, at syntax.Node) Identity {
 	id, ok := q.anchored(f, moduleAround(at), parts[0])
 	if !ok {
 		id, ok = q.naming.lookup(asking{file: f, name: parts[0], at: at, role: typeSpace})
+		if ok && id.Outcome == Definite && at.Kind() == syntax.Import {
+			id = q.checkRoot(f, parts[0], at, id)
+		}
 	}
 	if !ok {
 		return q.crate(f, parts, at)
@@ -322,23 +325,67 @@ func (q *importing) along(f *file, parts []string, at syntax.Node) Identity {
 	return id
 }
 
+// A nested import may start at the crate root rather than the local
+// module or extern prelude. The library does not establish the caller's
+// edition. Require any binding at the root to agree.
+func (q *importing) checkRoot(f *file, name string, at syntax.Node, id Identity) Identity {
+	here := moduleAround(at)
+	if here == f.root && len(q.modules.above[f]) == 0 {
+		return id
+	}
+	roots := q.rootsOf(f.root, map[syntax.Node]bool{})
+	if len(roots) == 0 {
+		return unknown(noModule)
+	}
+	for _, root := range roots {
+		if root == here {
+			continue
+		}
+		caller := q.fileOf(root)
+		if caller.tree.ModuleLoss().Valid() {
+			return unknown(unsure)
+		}
+		if at.Kind() == syntax.Name || q.paths.modernImports(caller.path) {
+			// Ordinary expressions and modern imports see only names of
+			// external crates from the root, not its glob imports or modules.
+			ds := caller.scopeOf(root).named(name)
+			if !slices.ContainsFunc(ds, func(d *decl) bool { return d.kind == imported && d.from.Has(syntax.IsExternal) }) {
+				continue
+			}
+		}
+		other := q.inModule(root, name, rootSpace, at)
+		if other.Reason != absent && !other.same(id) {
+			return unknown("the crate root may supply a different binding")
+		}
+		id = id.assuming(other.Assumed)
+	}
+	return id
+}
+
 // crate resolves a path that starts with the name of another library.
 func (q *importing) crate(f *file, parts []string, at syntax.Node) Identity {
 	dirs := q.paths.crates[parts[0]]
 	switch {
 	case len(dirs) == 0:
-		return f.outside(parts)
+		id := q.checkRoot(f, parts[0], at, f.outside(parts[:1]))
+		if id.Outcome == Unknown {
+			return id
+		}
+		return f.outside(parts).assuming(id.Assumed)
 	case len(dirs) > 1:
 		return unknown("several packages in the tree have this name")
 	}
-	name := q.paths.libraries[dirs[0]]
+	name := q.paths.cargo[dirs[0]].library
 	lib := q.files[name]
 	if name == "" || lib == nil {
 		return unknown(noLibrary)
 	}
-	id := Identity{Outcome: Definite, Decl: lib.root}
+	id := q.checkRoot(f, parts[0], at, Identity{Outcome: Definite, Decl: lib.root})
+	if id.Outcome == Unknown {
+		return id
+	}
 	if !inside(f.path, dirs[0]) {
-		id.Assumed = []Assumption{{Reason: LibraryNamed, Name: parts[0], At: at}}
+		id = id.assuming([]Assumption{{Reason: LibraryNamed, Name: parts[0], At: at}})
 	}
 	for _, name := range parts[1:] {
 		id = q.memberOf(id, name, anySpace, at)
@@ -357,6 +404,10 @@ func (q *importing) inModule(n syntax.Node, name string, r role, at syntax.Node)
 }
 
 func (q *importing) moduleHas(f *file, n syntax.Node, name string, r role, at syntax.Node) Identity {
+	root := r == rootSpace
+	if root {
+		r = typeSpace
+	}
 	own := f.scopeOf(n)
 	var ds []*decl
 	for _, d := range own.named(name) {
@@ -371,6 +422,17 @@ func (q *importing) moduleHas(f *file, n syntax.Node, name string, r role, at sy
 	switch {
 	case got.ok:
 		return got.id
+	case root:
+		// The caller has ruled out damaged root items. Only outside glob
+		// imports can still be set aside by an explicit assumption.
+		var lacks Assumptions
+		for _, one := range got.open {
+			if one.id.Outcome != External {
+				return unknown(unsure)
+			}
+			lacks.Add(one.assumption(name))
+		}
+		return Identity{Reason: absent, Assumed: lacks.Items()}
 	case len(got.open) > 0, f.tree.HasLoss():
 		return unknown(unsure)
 	}
