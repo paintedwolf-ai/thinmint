@@ -48,9 +48,6 @@ func (r role) open(passed ...string) []Gap {
 			keys = append(keys, key)
 		}
 	}
-	if r.row != nil && r.row.Runs == "one" {
-		keys = append(keys, "runs")
-	}
 	if keys == nil {
 		return nil
 	}

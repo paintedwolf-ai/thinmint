@@ -1176,7 +1176,7 @@ Such a table gives every check of the framework a row.
 
 `compares` says how elements or values are matched. It is a set of `loose`,
 `close`, `ignores_case`, `ignores_space`, `ignores_order`, `in_order`, `parsed`,
-`normalized`, `deep`, `partial`, `ignores_absent`, `same_type`, `same_size`, `identical`, `own`, `method`, `elements` and `culture`. Without it the match is exact,
+`normalized`, `deep`, `partial`, `ignores_absent`, `same_type`, `same_size`, `identical`, `own`, `method` and `elements`. Without it the match is exact,
 by the `eq` of the language. With `deep`, members and elements are compared whatever that `eq` does
 with objects. With `partial`, on a `superset`,
 nested members are compared as `superset` too. A `subset` or `superset` is unknown where
@@ -1202,9 +1202,8 @@ a type with an alternative comparison is uncertain. With `deep` beside `method`,
 elements of lists and arrays are compared, also of those inside, and the members of an
 object are not. An array inside a list is unknown. With `elements` instead, only the elements of the outer collection are
 compared, each by the other words given, so with `method` an array inside a list equals
-only itself. `deep` and `elements` exclude each other. With `culture`, comparing texts
-by the current culture is exact for two constants of ASCII letters, digits and single
-spaces, and unknown for every other text. `loose`, `identical`, `own` and
+only itself. `deep` and `elements` exclude each other.
+`loose`, `identical`, `own` and
 `method` exclude each other. `loose` says that the match accepts more than the `eq` of the language, and not how much.
 
 `each: true` says that every element of the subject must pass. With an empty subject
@@ -1215,8 +1214,7 @@ in the chain, also after `joins`, until a step has a subject of its own. A negat
 such a step says that one element fails, and one after it belongs to the check. A length check is `equal` with
 `view: size`.
 
-`whole: true` on a `pattern` row says that the pattern must match all of the text, and
-`syntax` whether it is a `regex` or a `wildcard`. `accepts_type` on a `type` row is
+On a `pattern` row, `syntax` specifies whether the pattern is a `regex` or a `wildcard`. `accepts_type` on a `type` row is
 `exact`, `subtype` or `supertype`. Without it the check is unknown wherever the
 difference matters.
 `zero: true` on `empty` and `nonempty` counts null, false, zero and a text that
@@ -1438,7 +1436,7 @@ A row on a chain can be a check, a step, or both.
 | `members` | beside `yields`, or about the chain in `gives` if there is one. `same`: a member without a row is another value of the chain, as with Python's `Mock().save`. `fixed`: it has no meaning, as without the field, for an option such as `spec`. |
 | `negates` | `next`: the next check. `rest`: every later check. |
 | `settles` | `value` or `failure`: the subject becomes what the promise settles to. `failure` beside `use: must_fail` and `yields`: the links after the check are about what was thrown. |
-| `joins` | `and` starts another check on the same subject. `or` makes both checks alternatives, reported as one check of unknown kind. |
+| `joins` | `and` starts another check on the same subject. `or` marks alternatives. The scanner leaves their combined effect unknown. |
 | `returns` | what the call's value is: `chain` (default on a chain), `subject`, `failure`, `matched`, `nothing` (default for a call), `holder`, `passed`: whether the check held, `result`: what the function that was run returned, `difference`: a value that is empty if it held, `given`: what `gives` names, as `patcher.start()` does, or `record`: what a double has recorded of its calls, whose content is not known |
 
 With `returns: holder` the
@@ -1630,7 +1628,6 @@ with `runtime_failure: true`, as for Go's `panic` and Python's `sys.exit`.
 In production code its guard controls execution. In test code the same guard
 can state a check. An explicit framework failure such as `pytest.fail` still
 signals a test failure in a helper defined outside the test file.
-A runtime exception cannot also have `recorded: true`.
 
 `throws` is the full name of the type that is thrown. A table states it for all its
 rows, and a row can have its own. Whether a handler catches the failure follows from
@@ -1639,10 +1636,6 @@ the bases of the framework's own failure types, in the form of `failure.types`, 
 ones that the language lists. A type without an entry stays unknown. It also gives the
 bases of the type of a [receiver](#effects-that-are-not-checks), up to a `provided` type
 that the table binds.
-
-`recorded: true` beside `throw` says that the test has failed before the throw.
-A handler that catches it lets the code go on, and does not save the
-test. A row that states its own `failure` does not take `recorded` from the header.
 
 An exit is one fact with a kind, the region it leaves, a certainty and a span.
 Which spelling produced it is not part of the fact. Where routes join, each keeps
@@ -1689,7 +1682,6 @@ inputs or supply its rows. One engine builds the scopes and assembles each test.
 | `by` | `annotation`, `call`, `convention`, `base` |
 | `fixed_method` | A test or cleanup registered by call on a `provided` receiver, with a body argument. The method binds at selection and writes to the receiver cannot change it. Go’s testing handles have this guarantee. A replaceable function field does not. |
 | `title`, `body` | an operand source |
-| `runs` | `all`: each child runs once inside its parent. `one`: the parent runs again for each leaf. |
 
 A row with only `by: annotation` and `registers: none` says a resolved
 annotation has no effect on the test lifecycle. It leaves all other
