@@ -89,6 +89,13 @@ directly asks thinmint to analyze it and makes the gate incomplete.
 | nothing to analyze | production source, a recognized support file, a directory with supported source but no tests | none |
 | not analyzed | an unrecognized file, a directory without supported source, an excluded directory or an unreadable, untracked or unparsable test | `2` |
 
+A passing gate can include unresolved tests. Text and Markdown qualify the
+pass because findings in those tests cannot block. Ordinary advisory text
+stays quiet about routine uncertainty. JSON records the total in
+`run.unresolved_tests`. The `newly_unresolved` list covers only paired tests
+that were complete at the base and became unresolved. Added tests have
+no such transition. Keep the command and exit status alongside the report.
+
 The Markdown summary distinguishes an empty selection from a pass or an
 incomplete scan. Each explicit target is checked separately.
 
@@ -124,17 +131,34 @@ change (`--changed BASE`).
 ### 1. Advisory with SARIF
 
 Reports findings as code-scanning annotations (`warning` for `cannot_fail`,
-`note` for `admits`). Never fails the job on findings.
+`note` for `admits`). Findings alone do not fail this job. If the scanner
+fails after writing a report, the upload still runs and the scan step
+keeps its failure status. A refusal before a report is written skips
+upload. This example uses `jq` to check the report envelope and a
+[status condition](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#status-check-functions)
+to allow upload after a failed step.
 
 ```yaml
 - name: Verify thinmint binary digest
   run: echo "<sha256-digest>  ./thinmint" | sha256sum -c -
 - name: Scan changed tests (SARIF)
-  run: ./thinmint scan --changed "${{ github.event.pull_request.base.sha }}" --format sarif . > thinmint.sarif
+  id: scan
+  shell: bash
+  run: |
+    report=$(mktemp -d "$RUNNER_TEMP/thinmint.XXXXXXXX")/report.sarif
+    rc=0
+    ./thinmint scan --changed "${{ github.event.pull_request.base.sha }}" --format sarif . > "$report" || rc=$?
+    if jq -es 'length == 1 and .[0].version == "2.1.0" and (.[0].runs | type == "array" and length > 0)' "$report" >/dev/null; then
+      echo "report=$report" >> "$GITHUB_OUTPUT"
+    elif (( rc == 0 )); then
+      exit 2
+    fi
+    exit "$rc"
 - name: Upload SARIF with host action
+  if: ${{ !cancelled() && steps.scan.outputs.report != '' }}
   uses: github/codeql-action/upload-sarif@<pinned-commit-sha>
   with:
-    sarif_file: thinmint.sarif
+    sarif_file: ${{ steps.scan.outputs.report }}
 ```
 
 ### 2. Advisory with Job Summary
