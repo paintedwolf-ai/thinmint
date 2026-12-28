@@ -16,7 +16,8 @@ type frame struct {
 	captures *writings // writes that may reach any variable here
 	self     *graph.Value
 	target   *target
-	site     *graph.Span // the call in the test that led here
+	site     syntax.Node
+	route    *graph.Invocation
 	depth    int
 	inside   *inside // what runs in the middle of it
 	shared   bool    // something that can outlive it sees its variables
@@ -273,12 +274,7 @@ func (c call) enter(fn *closure) *graph.Value {
 }
 
 func (c call) frameOf(fn *closure) *frame {
-	f := &frame{function: fn.node, up: fn.up, caller: c.frame, self: fn.self, site: c.frame.site, depth: c.frame.depth + 1}
-	if f.site == nil {
-		at := spanOf(c.at)
-		f.site = &at
-	}
-	return f
+	return &frame{function: fn.node, up: fn.up, caller: c.frame, self: fn.self, site: c.at, depth: c.frame.depth + 1}
 }
 
 // through enters a function and keeps the call as a fact of the test. Its results

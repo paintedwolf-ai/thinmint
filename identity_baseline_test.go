@@ -461,6 +461,7 @@ func TestPriorHelperCoverage(t *testing.T) {
 		{"added duplicate", opaque, known, via + call, via + call + call, 2, ""},
 		{"nested", opaque + wrapper, known + wrapper, nested, nested + local, 1, "test_price.py"},
 		{"moved behind wrapper", opaque, known + wrapper, via + call, nested, 1, ""},
+		{"nested gap removed", "from outside import log\ndef verify():\n    log('checking')\n    assert price()==3\ndef price():return 3\n", "def verify():assert (price()==3,'price')\ndef price():return 3\n", via + call, via + call, 0, "test_helpers.py"},
 		{"removed hidden", opaque, known, via + call, via + local, 0, "test_price.py"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

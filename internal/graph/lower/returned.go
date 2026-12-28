@@ -151,7 +151,7 @@ func plain(n syntax.Node) bool {
 // aside evaluates the body of a function without a trace in the test: neither
 // the calls inside nor how they can end belong to what the test does.
 func (c call) aside(fn *closure, last syntax.Node) *graph.Value {
-	f := &frame{function: fn.node, up: fn.up, caller: c.frame, self: fn.self, site: c.frame.site, depth: c.frame.depth + 1}
+	f := &frame{function: fn.node, up: fn.up, caller: c.frame, self: fn.self, depth: c.frame.depth + 1}
 	if reason, _ := c.refuses(f); reason != "" {
 		return nil
 	}
