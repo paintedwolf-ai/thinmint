@@ -209,11 +209,13 @@ func TestReversedLengthRevision(t *testing.T) {
 }
 
 const sequenceLibrary = `package demo
+import "external"
 type Pair [2]int
 type Alias = Pair
 type Items []int
 func fixed(x int) [2]int{return [2]int{x}}
 func single(x int) [1]int{return [1]int{x}}
+func unknown(x int) [external.Width]int{return [external.Width]int{x}}
 func named(x int) Pair{return Pair{x,x}}
 func alias(x int) Alias{return Alias{x,x}}
 func zero(x int) [0]int{return [0]int{}}
@@ -239,6 +241,7 @@ func TestDeclaredSequenceWitnesses(t *testing.T) {
 		{"Partial", "fixed", "[2]int{1}", "assert.Len(t,got,2)"},
 		{"Explicit", "fixed", "[2]int{1,0}", "assert.Len(t,got,2)"},
 		{"Keyed", "fixed", "[2]int{0:1}", "assert.Len(t,got,1)"},
+		{"Unknown", "unknown", "[1]int{1}", "assert.Contains(t,got,1)"},
 		{"Single", "single", "[1]int{1}", "assert.Contains(t,got,1)"},
 		{"Named", "named", "Pair{1,1}", "assert.Contains(t,got,1)"},
 		{"Alias", "alias", "Alias{1,1}", "assert.Contains(t,got,1)"},
@@ -269,7 +272,7 @@ func TestDeclaredSequenceWitnesses(t *testing.T) {
 	})
 	t.Run("empty", func(t *testing.T) {
 		assertRC15Results(t, scanRC15Files(t, sequenceTests(loops)), []string{"TestZero", "TestList", "TestVariable"},
-			[]string{"TestSingle", "TestNamed", "TestAlias", "TestExplicit"}, nil)
+			[]string{"TestSingle", "TestNamed", "TestAlias", "TestExplicit"}, []string{"TestUnknown"})
 	})
 }
 
