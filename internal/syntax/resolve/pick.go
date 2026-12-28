@@ -14,7 +14,7 @@ const (
 
 // pick chooses among declarations that share a name and a scope.
 func (q *naming) pick(ds []*decl, a asking) Identity {
-	f := q.fileOf(ds[0].node)
+	f := q.fileOf(ds[0].node())
 	values := func(d *decl) bool { return d.holdsValue() && d.home == ds[0].home }
 	ds = withValue(ds)
 	if a.role == functionSpace && slices.Contains(f.rules.ScopeSpaces, language.Type) && slices.ContainsFunc(ds, func(d *decl) bool { return d.kind == function }) {
@@ -29,19 +29,19 @@ func (q *naming) pick(ds []*decl, a asking) Identity {
 		return q.declared(f, ds[len(ds)-1])
 	case all(ds, values):
 		return q.variable(f, ds, a.at)
-	case all(ds, func(d *decl) bool { return d.kind == class && d.node.Attr(syntax.AttrForm) == "namespace" }):
+	case all(ds, func(d *decl) bool { return d.kind == class && d.node().Attr(syntax.AttrForm) == "namespace" }):
 		return q.declared(f, ds[0])
 	}
 	if !f.ordered() && slices.ContainsFunc(ds, func(d *decl) bool { return d.kind == variable }) && slices.ContainsFunc(ds, func(d *decl) bool { return d.kind == function }) {
 		id := unknown(reworked)
 		for _, d := range ds {
-			id.Candidates = append(id.Candidates, d.node)
+			id.Candidates = append(id.Candidates, d.node())
 		}
 		return id
 	}
 	var ids []Identity
 	for _, d := range live(ds, f) {
-		ids = append(ids, q.declared(q.fileOf(d.node), d))
+		ids = append(ids, q.declared(q.fileOf(d.node()), d))
 	}
 	out := agree(ids, several)
 	if len(ids) > 1 && out.Outcome == Unknown && len(f.tables) == 0 && !f.tree.HasLoss() && all(ids, func(id Identity) bool {
@@ -127,7 +127,7 @@ func definition(decl syntax.Node) syntax.Node {
 
 // declared is the identity that one declaration gives its name.
 func (q *naming) declared(f *file, d *decl) Identity {
-	own := Identity{Outcome: Definite, Decl: d.node, Binding: d.binding(f.rules)}
+	own := Identity{Outcome: Definite, Decl: d.node(), Binding: d.binding(f.rules)}
 	switch d.kind {
 	case imported:
 		id := q.importing.imported(f, d)
@@ -140,20 +140,20 @@ func (q *naming) declared(f *file, d *decl) Identity {
 		return Identity{Reason: removed, Binding: own.Binding}
 	case function:
 		if len(q.assignments(f, d)) > 0 {
-			return Identity{Reason: reworked, Binding: own.Binding, Candidates: []syntax.Node{d.node}}
+			return Identity{Reason: reworked, Binding: own.Binding, Candidates: []syntax.Node{d.node()}}
 		}
 		if d.home.Kind() == syntax.Module && !q.stays(own) {
 			own = own.rewritten(saidBy(q.outsideWrites(d.home, d.name)))
 		}
 		return q.marked(f, d, own)
 	case class:
-		if d.node.Attr(syntax.AttrForm) == "namespace" && f.rules.ImportPath.By == language.Module {
-			id := q.module(d.node)
+		if d.node().Attr(syntax.AttrForm) == "namespace" && f.rules.ImportPath.By == language.Module {
+			id := q.module(d.node())
 			id.Binding = own.Binding
 			return id
 		}
-		if d.node.Attr(syntax.AttrForm) == "alias" {
-			target := definition(d.node)
+		if d.node().Attr(syntax.AttrForm) == "alias" {
+			target := definition(d.node())
 			if id := q.identity(target); id.Outcome != Unknown {
 				if target.Attr(syntax.AttrForm) == "pointer" {
 					id.flags |= flagIndirect
@@ -204,7 +204,7 @@ func (q *naming) variable(f *file, ds []*decl, at syntax.Node) Identity {
 	if at.Valid() && f.ordered() {
 		first = f.sameVariable(first)[0]
 	}
-	own := Identity{Outcome: Definite, Decl: first.node, Binding: first.binding(f.rules)}
+	own := Identity{Outcome: Definite, Decl: first.node(), Binding: first.binding(f.rules)}
 	writes := q.writes(f, ds)
 	var ids []Identity
 	for _, w := range writes {
@@ -242,7 +242,7 @@ func (q *naming) assignments(f *file, d *decl) []*decl {
 		if out = append(out, owned[owner{of: d}]...); f.rules.ScopeRedeclares != language.New {
 			out = append(out, owned[owner{home: d.home, name: d.name}]...)
 		}
-		if other.tree != d.node.Tree() {
+		if other.tree != d.node().Tree() {
 			out = append(out, owned[owner{name: d.name}]...)
 		}
 	}
@@ -264,7 +264,7 @@ func (f *file) listOwned() map[owner][]*decl {
 	for name, ws := range f.assigned {
 		for _, w := range ws {
 			to := owner{name: name}
-			if ds := inSight(f, name, w.said); len(ds) > 0 && f.rules.ScopeRedeclares == language.New {
+			if ds := inSight(f, name, w.said()); len(ds) > 0 && f.rules.ScopeRedeclares == language.New {
 				to = owner{of: ds[len(ds)-1]}
 			} else if len(ds) > 0 {
 				to.home = ds[0].home
@@ -281,7 +281,7 @@ func finds(f *file, n syntax.Node, d *decl) bool {
 	ds := inSight(f, d.name, n)
 	switch {
 	case len(ds) == 0:
-		return f.tree != d.node.Tree()
+		return f.tree != d.node().Tree()
 	case f.rules.ScopeRedeclares == language.New:
 		return ds[len(ds)-1] == d
 	}
@@ -309,12 +309,12 @@ func inSight(f *file, name string, n syntax.Node) []*decl {
 // type, a module or something outside the tree.
 func (q *naming) alias(w *decl) (Identity, bool) {
 	if w.via == nil || len(w.via.keys) == 0 {
-		return q.nameOf(w.value)
+		return q.nameOf(w.value())
 	}
 	id, ok := q.nameOf(w.via.whole)
 	for _, k := range w.via.keys {
 		if ok {
-			id = q.memberOf(id, k, anySpace, w.said)
+			id = q.memberOf(id, k, anySpace, w.said())
 			ok = id.names()
 		}
 	}
