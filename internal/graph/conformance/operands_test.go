@@ -926,6 +926,38 @@ def test_a():
 		t.Errorf("repeated conditional append missing tolerance unknown at line 8: %+v", repeated.Unknowns)
 	}
 
+	// Two imported predicates with distinct directory evidence through conditional replacement
+	// preserve both distinct origins in lowered test reliance.
+	distinctReading, err := readCore(map[string]string{
+		"third_party/flags_a/__init__.py": "FLAG_A = False\n",
+		"third_party/flags_b/__init__.py": "FLAG_B = False\n",
+		"test_marks.py": `import os, pytest
+from flags_a import FLAG_A
+from flags_b import FLAG_B
+pytestmark = [pytest.mark.xfail(FLAG_A, reason="a")]
+if os.environ.get("ALT"):
+    pytestmark = [pytest.mark.xfail(FLAG_B, reason="b")]
+def test_a():
+    assert 1 == 1
+`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	distinctTests := distinctReading.tests["test_marks.py"]
+	if len(distinctTests) != 1 {
+		t.Fatalf("distinct origins lowered: got %d tests, want 1", len(distinctTests))
+	}
+	var distinctAssumed []graph.Assumption
+	for _, a := range distinctTests[0].Assumed {
+		if a.Reason == string(resolve.DirectorySearched) {
+			distinctAssumed = append(distinctAssumed, a)
+		}
+	}
+	if len(distinctAssumed) != 2 || distinctAssumed[0] == distinctAssumed[1] {
+		t.Errorf("distinct origins lowered DirectorySearched=%+v, want 2 distinct origins", distinctAssumed)
+	}
+
 	// Unconditional replacement discarding prior assumption-bearing xfail must not leak reliance.
 	discarded := lowerOne(t, `import pytest
 from flags import FLAG
