@@ -220,6 +220,9 @@ func (w *mutation) loseViews(object, by *graph.Value, target syntax.Node) bool {
 	if len(w.views) == 0 {
 		return false
 	}
+	if w.about[object].address != nil && w.someOf[object] != nil {
+		w.nestedWrite(object, by, target)
+	}
 	for v := object; v != nil; {
 		w.cost.Work += 1 + len(w.holders[v])
 		if w.overBudget() {
