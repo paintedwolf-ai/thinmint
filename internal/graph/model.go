@@ -25,6 +25,11 @@ const (
 	UnidentifiedRows
 )
 
+type Parameter struct {
+	Value *Value
+	Name  string // resolved key of a named binding, empty for ordered inputs
+}
+
 type Test struct {
 	DeclarationHash [32]byte
 	LiteralRowHash  *[32]byte
@@ -49,7 +54,7 @@ type Test struct {
 	Paths         []*Path
 	Regions       []*Region
 	Exits         []*Exit
-	Parameters    []*Value
+	Parameters    []Parameter
 	Cost          Cost
 	checkOrder    map[*Check]int
 	compileChecks map[Span]struct{}
@@ -713,8 +718,6 @@ type Unknown struct {
 	// What the source that is not known can do. docs/frontend.md says which
 	// answers each one makes unknown.
 	MayCheck, MayExit, Jumps bool
-	// MayReplace says that it may put a double in the place of a function.
-	MayReplace bool
 	// OfPath says that it is only the reason why a path is unknown.
 	OfPath bool
 

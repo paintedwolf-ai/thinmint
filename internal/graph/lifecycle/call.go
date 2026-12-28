@@ -186,6 +186,10 @@ func (e *engine) conditionalCall(n, branch syntax.Node, m mark) ([]role, syntax.
 
 // walkCall handles a call that a row explains. It is false for any other.
 func (e *engine) walkCall(n syntax.Node, p place) bool {
+	// Only a running test can pass a handle or instance to a helper.
+	if p.parent == nil && n.Tree() == e.noCalls {
+		return false
+	}
 	roles, open := e.callRoles(n)
 	if len(roles) == 0 && n.Kind() == syntax.Call && !p.inBody && !p.mark.never {
 		if callee := n.One(syntax.PartCallee); callee.Valid() && callee.Kind() == syntax.Branch {

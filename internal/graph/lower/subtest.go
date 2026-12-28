@@ -188,15 +188,7 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) (*env, bool) {
 		w.now.paths = []path{w.sharedBy(start.paths)}
 	}
 	w.leftOpen(s.Test)
-	if s.row != nil {
-		for _, c := range s.row.Cells {
-			v := s.cell(c, s.row)
-			w.test.Parameters = append(w.test.Parameters, v)
-			if c.Target.Valid() {
-				w.bind(c.Target, v)
-			}
-		}
-	}
+	w.bindRow(s.row)
 	base := w.now.env
 	depth := 1
 	if outer.frame != nil {
