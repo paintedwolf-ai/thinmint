@@ -4,10 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"github.com/paintedwolf-ai/thinmint/test/testgit"
@@ -116,5 +118,83 @@ func TestFailedSupportFile(t *testing.T) {
 	report, err = Scan(plan, o)
 	if err != nil || len(report.Run.Errors) != 1 || report.Run.Errors[0].Path != support || !strings.HasPrefix(report.Run.Errors[0].Reason, inBase) {
 		t.Fatalf("comparison: %v, %v", report, err)
+	}
+}
+
+func TestPythonStrictBindingVerdicts(t *testing.T) {
+	testgit.IsolateProcess(t)
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sources []query.Source
+	for _, sub := range []string{"predicates", "rules"} {
+		entries, err := os.ReadDir(filepath.Join(root, sub))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range entries {
+			if e.IsDir() {
+				continue
+			}
+			data, err := os.ReadFile(filepath.Join(root, sub, e.Name()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			sources = append(sources, query.Source{Name: sub + "/" + e.Name(), Data: data})
+		}
+	}
+	plan, err := query.Compile(sources, Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fw := frameworks.Builtin()
+
+	for _, tc := range []struct {
+		name     string
+		file     string
+		src      string
+		wantT405 bool
+	}{
+		{"valid_def_kwonly_default", "test_c.py", "def test_c():\n    def f(*, x=\"ok\"): return x\n    s = f()\n    assert s.startswith(\"\")\n", true},
+		{"valid_def_varargs_kwonly", "test_c.py", "def test_c():\n    def f(*args, x=\"ok\"): return x\n    s = f(2)\n    assert s.startswith(\"\")\n", true},
+		{"valid_def_posonly_same_kwarg", "test_c.py", "def test_c():\n    def f(x, /, **kw): return x\n    s = f(\"ok\", x=\"other\")\n    assert s.startswith(\"\")\n", true},
+		{"valid_bound_receiver", "test_c.py", "class TestC:\n    def m(self, *, x=\"ok\"): return x\n    def test_c(self):\n        assert \"\" in self.m()\n", true},
+		{"invalid_def_kwonly_surplus", "test_c.py", "def test_c():\n    def f(*, x=\"ok\"): return x\n    s = f(2)\n    assert s.startswith(\"\")\n", false},
+		{"invalid_lambda_kwonly_surplus", "test_c.py", "def test_c():\n    f = lambda *, x=\"ok\": x\n    s = f(2)\n    assert s.startswith(\"\")\n", false},
+		{"invalid_def_surplus_plus_kw", "test_c.py", "def test_c():\n    def f(*, x=\"ok\"): return x\n    s = f(2, x=\"hi\")\n    assert s.startswith(\"\")\n", false},
+		{"invalid_def_unexpected_kwarg", "test_c.py", "def test_c():\n    def f(a=\"ok\"): return a\n    s = f(bogus=2)\n    assert s.startswith(\"\")\n", false},
+		{"invalid_def_posonly_as_kwarg", "test_c.py", "def test_c():\n    def f(a=\"ok\", /): return a\n    s = f(a=\"hi\")\n    assert s.startswith(\"\")\n", false},
+		{"invalid_def_duplicate_arg", "test_c.py", "def test_c():\n    def f(x, y=\"ok\"): return x\n    s = f(\"a\", x=\"b\")\n    assert s.startswith(\"\")\n", false},
+		{"invalid_lambda_duplicate_bool", "test_c.py", "def test_c():\n    f = lambda x, y=False: x\n    assert f(False, x=True)\n", false},
+		{"invalid_bound_receiver_surplus", "test_c.py", "class TestC:\n    def m(self, *, x=\"ok\"): return x\n    def test_c(self):\n        assert \"\" in self.m(2)\n", false},
+		{"ambiguous_bare_list_spread", "test_c.py", "def test_c(xs):\n    def f(*, x=\"ok\"): return x\n    s = f(*xs)\n    assert s.startswith(\"\")\n", false},
+		{"permissive_js_surplus", "c.test.js", "import assert from 'node:assert'\ntest('c', () => {\n  function f(a = true) { return a }\n  assert(f(true, 2))\n})\n", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, tc.file), []byte(tc.src), 0600); err != nil {
+				t.Fatal(err)
+			}
+			testgit.Run(t, dir, "init", "-q")
+			testgit.Run(t, dir, "add", tc.file)
+			testgit.Run(t, dir, "commit", "-qm", "base")
+			t.Chdir(dir)
+			rep, err := Scan(plan, Options{Frameworks: fw, Severity: "low", Workers: 1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			gotT405 := false
+			for _, g := range rep.Groups {
+				for _, f := range g.Findings {
+					if f.Rule.ID == "T405" {
+						gotT405 = true
+					}
+				}
+			}
+			if gotT405 != tc.wantT405 {
+				t.Errorf("%s: T405=%v, want %v (groups=%d)", tc.name, gotT405, tc.wantT405, len(rep.Groups))
+			}
+		})
 	}
 }

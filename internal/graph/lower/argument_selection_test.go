@@ -6,6 +6,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
@@ -40,7 +41,7 @@ func lowerPythonTest(t *testing.T, source string) *graph.Test {
 	}
 	set := frameworks.Builtin()
 	p := resolve.New([]*syntax.Tree{tree}, nil, set, nil)
-	tests, open, err := New(p, set, nil).File(tree, graph.FileLimit)
+	tests, open, err := New(p, set, lifecycle.New(p, set, nil)).File(tree, graph.FileLimit)
 	if err != nil || len(open) != 0 || len(tests) != 1 {
 		t.Fatalf("lower: tests=%d open=%d err=%v", len(tests), len(open), err)
 	}
@@ -192,35 +193,33 @@ func TestPythonArgumentBindingAndDependencies(t *testing.T) {
 		}
 	})
 
-	t.Run("variadics separate positional and keyed arguments and spreads", func(t *testing.T) {
-		src := `def test_case(xs, extra):
-    def get_args(*args, d=1, **kw):
-        return args
-    def get_d(*args, d=1, **kw):
-        return d
-    def get_kw(*args, d=1, **kw):
-        return kw
-    a = get_args(10, *xs, d=30, **extra)
-    b = get_d(10, *xs, d=30, **extra)
-    c = get_kw(10, *xs, d=30, **extra)
-    assert a
-    assert b == 30
-    assert c
-`
-		test := lowerPythonTest(t, src)
-		if len(test.Checks) != 3 {
-			t.Fatalf("got %d checks, want 3", len(test.Checks))
-		}
-		argsVal := test.Checks[0].Operands[0]
-		if len(argsVal.Deps) != 2 {
-			t.Errorf("*args deps = %v (len %d), want 2 (positional 10 + *xs)", depRaws(argsVal), len(argsVal.Deps))
-		}
-		if got := test.Checks[1].Operands[0].Raw; got != "30" {
-			t.Errorf("d = %q, want \"30\"", got)
-		}
-		kwVal := test.Checks[2].Operands[0]
-		if len(kwVal.Deps) != 1 {
-			t.Errorf("**kw deps = %v (len %d), want 1 (**extra only)", depRaws(kwVal), len(kwVal.Deps))
+	t.Run("variadics separate positional and keyed arguments and spreads by identity", func(t *testing.T) {
+		for name, defs := range map[string]string{
+			"def":    "    def get_args(*args, d=1, **kw): return args\n    def get_d(*args, d=1, **kw): return d\n    def get_kw(*args, d=1, **kw): return kw\n",
+			"lambda": "    get_args = lambda *args, d=1, **kw: args\n    get_d = lambda *args, d=1, **kw: d\n    get_kw = lambda *args, d=1, **kw: kw\n",
+		} {
+			t.Run(name, func(t *testing.T) {
+				src := "def test_case():\n    xs = [11]\n    extra = {'k': 22}\n" + defs +
+					"    a = get_args(10, *xs, d=30, z=40, **extra)\n" +
+					"    b = get_d(10, *xs, d=30, z=40, **extra)\n" +
+					"    c = get_kw(10, *xs, d=30, z=40, **extra)\n" +
+					"    assert a\n    assert b == 30\n    assert c\n    assert xs\n    assert extra\n"
+				test := lowerPythonTest(t, src)
+				if len(test.Checks) != 5 {
+					t.Fatalf("got %d checks, want 5", len(test.Checks))
+				}
+				argsVal, dVal, kwVal := test.Checks[0].Operands[0], test.Checks[1].Operands[0], test.Checks[2].Operands[0]
+				xsVal, extraVal := test.Checks[3].Operands[0], test.Checks[4].Operands[0]
+				if len(argsVal.Deps) != 2 || argsVal.Deps[0].Raw != "10" || len(argsVal.Deps[1].Deps) != 1 || argsVal.Deps[1].Deps[0] != xsVal {
+					t.Errorf("*args deps = %v, want [10, spread(xs)]", depRaws(argsVal))
+				}
+				if dVal.Raw != "30" || dVal.Unknown {
+					t.Errorf("d = %q (unknown=%v), want \"30\" known", dVal.Raw, dVal.Unknown)
+				}
+				if len(kwVal.Deps) != 2 || kwVal.Deps[0].Raw != "40" || len(kwVal.Deps[1].Deps) != 1 || kwVal.Deps[1].Deps[0] != extraVal {
+					t.Errorf("**kw deps = %v, want [40, spread(extra)]", depRaws(kwVal))
+				}
+			})
 		}
 	})
 
@@ -247,10 +246,18 @@ func TestPythonArgumentBindingAndDependencies(t *testing.T) {
 				src:         "def test_case(extra):\n    def f(*, x=1):\n        return x\n    assert f(**extra) == 1\n",
 				wantUnknown: true,
 			},
-			"keyword-only default preserved across list spread": {
-				src:         "def test_case(xs):\n    def f(*, x=1):\n        return x\n    assert f(*xs) == 1\n",
+			"keyword-only default preserved across list spread with varargs": {
+				src:         "def test_case(xs):\n    def f(*args, x=1):\n        return x\n    assert f(*xs) == 1\n",
 				wantUnknown: false,
 				wantRaw:     "1",
+			},
+			"keyword-only with bare list spread is unknown": {
+				src:         "def test_case(xs):\n    def f(*, x=1):\n        return x\n    assert f(*xs) == 1\n",
+				wantUnknown: true,
+			},
+			"positional-only with bare map spread is unknown": {
+				src:         "def test_case(extra):\n    def f(x=1, /):\n        return x\n    assert f(**extra) == 1\n",
+				wantUnknown: true,
 			},
 		} {
 			t.Run(name, func(t *testing.T) {
@@ -260,17 +267,84 @@ func TestPythonArgumentBindingAndDependencies(t *testing.T) {
 				}
 				v := test.Checks[0].Operands[0]
 				if tc.wantUnknown {
-					if v.Raw == "1" || v.Raw == "2" {
-						t.Errorf("expected unknown value under spread, got concrete raw=%q", v.Raw)
+					if !v.Unknown {
+						t.Errorf("expected Unknown=true under spread, got Unknown=false raw=%q", v.Raw)
 					}
 					return
 				}
-				if v.Raw != tc.wantRaw {
-					t.Errorf("bound value raw = %q, want %q", v.Raw, tc.wantRaw)
+				if v.Unknown || v.Raw != tc.wantRaw {
+					t.Errorf("bound value = (%q, unknown=%v), want (%q, unknown=false)", v.Raw, v.Unknown, tc.wantRaw)
 				}
 			})
 		}
 	})
+	t.Run("strict python binding rejects invalid calls and preserves valid controls", func(t *testing.T) {
+		for name, tc := range map[string]struct {
+			src         string
+			wantUnknown bool
+			wantKind    string
+		}{
+			"def kwonly surplus positional":     {src: "def test_case():\n    def f(*, x=1): return x\n    assert f(2) == 1\n", wantUnknown: true},
+			"lambda kwonly surplus positional":  {src: "def test_case():\n    f = lambda *, x=1: x\n    assert f(2) == 1\n", wantUnknown: true},
+			"def kwonly surplus plus keyword":   {src: "def test_case():\n    def f(*, x=1): return x\n    assert f(2, x=3) == 3\n", wantUnknown: true},
+			"def ordinary surplus positional":   {src: "def test_case():\n    def f(a=1): return a\n    assert f(1, 2) == 1\n", wantUnknown: true},
+			"def unexpected keyword":            {src: "def test_case():\n    def f(a=1): return a\n    assert f(bogus=2) == 1\n", wantUnknown: true},
+			"def positional-only as keyword":    {src: "def test_case():\n    def f(a=1, /): return a\n    assert f(a=2) == 1\n", wantUnknown: true},
+			"def duplicate pos and keyword":     {src: "def test_case():\n    def f(x, y=2): return x\n    assert f(1, x=2) == 2\n", wantUnknown: true},
+			"lambda duplicate pos and keyword":  {src: "def test_case():\n    f = lambda x, y=2: x\n    assert f(1, x=2) == 2\n", wantUnknown: true},
+			"def missing required parameter":    {src: "def test_case():\n    def f(x): return x\n    assert f() == 1\n", wantUnknown: true},
+			"bound receiver valid default":      {src: "class TestC:\n    def m(self, *, x=1): return x\n    def test_case(self):\n        assert self.m() == 1\n", wantKind: "number"},
+			"bound receiver valid keyword":      {src: "class TestC:\n    def m(self, *, x=1): return x\n    def test_case(self):\n        assert self.m(x=\"two\") == \"two\"\n", wantKind: "text"},
+			"bound receiver surplus positional": {src: "class TestC:\n    def m(self, *, x=1): return x\n    def test_case(self):\n        assert self.m(2) == 1\n", wantUnknown: true},
+			"bound receiver duplicate self":     {src: "class TestC:\n    def m(self, *, x=1): return x\n    def test_case(self):\n        assert self.m(self=self) == 1\n", wantUnknown: true},
+		} {
+			t.Run(name, func(t *testing.T) {
+				test := lowerPythonTest(t, tc.src)
+				if len(test.Checks) != 1 || len(test.Checks[0].Operands) != 2 {
+					t.Fatalf("unexpected checks: %+v", test.Checks)
+				}
+				v := test.Checks[0].Operands[0]
+				if v.Origin != nil && v.Origin.Returned != nil {
+					v = v.Origin.Returned
+				}
+				if tc.wantUnknown {
+					isUnknown := v.Unknown || (v.Kind == "call" && (v.Origin == nil || v.Origin.Returned == nil))
+					if !isUnknown || v.Kind == "number" || v.Kind == "text" {
+						t.Errorf("expected unknown result on invalid call, got unknown=%v kind=%q raw=%q",
+							v.Unknown, v.Kind, v.Raw)
+					}
+					return
+				}
+				if v.Unknown || v.Kind != tc.wantKind {
+					t.Errorf("bound value unknown=%v kind=%q, want %q", v.Unknown, v.Kind, tc.wantKind)
+				}
+			})
+		}
+	})
+}
+
+func TestJSTSPermissiveSurplusArguments(t *testing.T) {
+	t.Parallel()
+	set := frameworks.Builtin()
+	for _, path := range []string{"surplus.test.js", "surplus.test.ts"} {
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+			src := "test('surplus', () => {\n  function f(a = 1) { return a }\n  expect(f(1, 2)).toBe(1)\n})\n"
+			surface, _ := language.ForPath(path)
+			tree, err := syntax.Parse(path, surface, []byte(src))
+			if err != nil || len(tree.Losses()) != 0 {
+				t.Fatalf("parse %s: err=%v losses=%d", path, err, len(tree.Losses()))
+			}
+			p := resolve.New([]*syntax.Tree{tree}, nil, set, nil)
+			tests, open, err := New(p, set, nil).File(tree, graph.FileLimit)
+			if err != nil || len(open) != 0 || len(tests) != 1 || len(tests[0].Checks) != 1 {
+				t.Fatalf("lower %s: tests=%d open=%d err=%v", path, len(tests), len(open), err)
+			}
+			if got := tests[0].Checks[0].Operands[0].Raw; got != "1" {
+				t.Errorf("%s permissive surplus call returned %q, want \"1\"", path, got)
+			}
+		})
+	}
 }
 
 func depRaws(v *graph.Value) []string {
