@@ -28,11 +28,10 @@ func stageFixture(t *testing.T, base, working map[string]string) string {
 			t.Error(err)
 		}
 	})
+	testgit.IsolateProcess(t)
 	t.Setenv("GIT_DIR", filepath.Join(dir, ".git"))
 	t.Setenv("GIT_WORK_TREE", dir)
 	t.Setenv("GIT_INDEX_FILE", filepath.Join(dir, ".git", "index"))
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	git := func(args ...string) string {
 		t.Helper()
 		return testgit.Run(t, dir, args...)
