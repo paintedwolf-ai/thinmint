@@ -256,11 +256,21 @@ func TestDeclaredSequenceWitnesses(t *testing.T) {
 	}
 	t.Run("changed", func(t *testing.T) {
 		r := scanRevisions(t, sequenceTests(old), sequenceTests(now), "T654")
-		want := map[string]int{"TestExplicit": 2, "TestNamed": 2, "TestAlias": 2, "TestList": 2, "TestVariable": 1}
+		want := map[string]struct {
+			length int
+			orig   []int
+		}{
+			"TestExplicit": {2, []int{1, 0}},
+			"TestNamed":    {2, []int{1, 1}},
+			"TestAlias":    {2, []int{1, 1}},
+			"TestList":     {2, []int{1}},
+			"TestVariable": {1, []int{1}},
+		}
 		for _, g := range r.Groups {
 			for _, f := range g.Findings {
 				var alt []int
-				if n, ok := want[g.Test]; !ok || f.Witness == nil || json.Unmarshal([]byte(f.Witness.Value), &alt) != nil || len(alt) != n {
+				w, ok := want[g.Test]
+				if !ok || f.Witness == nil || json.Unmarshal([]byte(f.Witness.Value), &alt) != nil || len(alt) != w.length || slices.Equal(alt, w.orig) {
 					t.Errorf("%s: invalid replacement %+v", g.Test, f.Witness)
 				}
 				delete(want, g.Test)
@@ -286,6 +296,8 @@ func TestSequenceArgumentIdentity(t *testing.T) {
 		{"Shadow", "[]int{1}", "[]int{1}"},
 		{"Extent", "[3]int{1}", "[2]int{1}"},
 		{"Partial", "[2]int{1}", "[2]int{1}"},
+		{"AliasArray", "Input{1,1}", "Input{1,1}"},
+		{"AliasSlice", "SInput{1,1}", "SInput{1,1}"},
 	} {
 		start := "func Test" + tc.name + "(t *testing.T){"
 		old += start + "arg:=" + tc.before + ";s:=render(arg);if s!=\"ab\"{t.Fatal()}}\n"
@@ -294,16 +306,18 @@ func TestSequenceArgumentIdentity(t *testing.T) {
 		}
 		now += start + "arg:=" + tc.after + ";s:=render(arg);if len(s)!=2{t.Fatal()}}\n"
 	}
-	args := func(src string) map[string]string {
+	args := func(src, aliasDefs string) map[string]string {
 		files := sequenceTests(src)
-		files["prod_test.go"] = "package demo\nimport \"testing\"\n" + src
+		files["prod.go"] += "\ntype DistinctA [2]int\ntype DistinctB [2]int\ntype DistinctSA []int\ntype DistinctSB []int\n"
+		files["prod_test.go"] = "package demo\nimport \"testing\"\n" + aliasDefs + src
 		return files
 	}
-	r := scanRevisions(t, args(old), args(now), "T654")
+	r := scanRevisions(t, args(old, "type Input = DistinctA\ntype SInput = DistinctSA\n"), args(now, "type Input = DistinctB\ntype SInput = DistinctSB\n"), "T654")
 	var got []string
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {
-			if f.Witness == nil || f.Witness.Value == `"ab"` {
+			var alt string
+			if f.Witness == nil || json.Unmarshal([]byte(f.Witness.Value), &alt) != nil || alt == "ab" || len(alt) != 2 {
 				t.Errorf("%s: invalid replacement %+v", g.Test, f.Witness)
 			}
 			got = append(got, g.Test)
