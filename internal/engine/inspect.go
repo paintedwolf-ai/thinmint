@@ -105,6 +105,10 @@ func validateInspectFilters(entityFilter, factFilter string) error {
 // InspectFacts evaluates registered facts on one declaration identified as PATH::TEST
 // using the production evaluator and full repository snapshot (including support files).
 func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactReport, error) {
+	return inspectFacts(o, target, entityFilter, factFilter, false)
+}
+
+func inspectFacts(o Options, target, entityFilter, factFilter string, keepAllDescriptors bool) (*FactReport, error) {
 	filePath, testName, ok := strings.Cut(target, "::")
 	if !ok || filePath == "" || testName == "" {
 		return nil, fmt.Errorf("expected PATH::TEST, got %q", target)
@@ -113,6 +117,12 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 
 	if err := validateInspectFilters(entityFilter, factFilter); err != nil {
 		return nil, err
+	}
+	effectiveEntity := entityFilter
+	if effectiveEntity == "" && factFilter != "" {
+		if sig := Registry().Facts[factFilter]; len(sig) > 0 {
+			effectiveEntity = sig[0]
+		}
 	}
 	// Empty collections are valid filters even if this test has no such item.
 	byKind := map[string][]inspectItem{
@@ -286,7 +296,8 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 
 	factNames := slices.Sorted(maps.Keys(reg.Facts))
 	for _, item := range allItems {
-		if entityFilter != "" && !strings.EqualFold(entityFilter, item.kind) {
+		selectedEntity := effectiveEntity == "" || strings.EqualFold(effectiveEntity, item.kind)
+		if !keepAllDescriptors && entityFilter != "" && !strings.EqualFold(entityFilter, item.kind) {
 			continue
 		}
 		var operands []string
@@ -308,6 +319,10 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 			Operands:  operands,
 			Span:      item.span,
 			Unknowns:  attributeEntityUnknowns(a, match, item),
+		}
+		if !selectedEntity {
+			rep.Entities = append(rep.Entities, ef)
+			continue
 		}
 		for _, fname := range factNames {
 			if factFilter != "" && fname != factFilter {
