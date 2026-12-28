@@ -241,7 +241,7 @@ func (p *project) selectedIn(name string, sections []string, option string) mark
 	if !ok {
 		return selected(string(p.scan.support[name]), option)
 	}
-	if set.values == nil {
+	if set.values == nil || set.hasArray(sections) {
 		return markReads{any: true}
 	}
 	var out markReads
