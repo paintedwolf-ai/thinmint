@@ -92,13 +92,14 @@ test("quote",()=>{
 func TestHelperReplacesOneReceiver(t *testing.T) {
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		for _, create := range []struct {
-			left, right string
-			open        bool
+			left, right             string
+			open, unresolvedSibling bool
 		}{
-			{"{price(n){return n+1}}", "{price(n){return n+1}}", false},
-			{"new Store()", "new Store()", false},
-			{"identity(A)", "identity(B)", false},
-			{"makeStore()", "makeStore()", true},
+			{"{price(n){return n+1}}", "{price(n){return n+1}}", false, false},
+			{"new Store()", "new Store()", false, false},
+			{"A", "B", false, false},
+			{"identity(A)", "identity(B)", false, true},
+			{"makeStore()", "makeStore()", true, false},
 		} {
 			for _, tc := range []struct{ read, want string }{{"left", "7"}, {"right", "6"}} {
 				t.Run(ext+"/"+create.left+"/"+tc.read, func(t *testing.T) {
@@ -130,6 +131,15 @@ test("quote",()=>{
 						op := g.Checks[0].Operands[0].Origin
 						if replacement != nil || op == nil || !op.Unknown || op.Target != "" || op.ConfiguredReturn || op.Production || len(g.Unknowns) == 0 {
 							t.Fatalf("unproved factory resolved replacement=%+v checked=%+v", replacement, op)
+						}
+						return
+					}
+					if tc.read == "right" && create.unresolvedSibling {
+						// The second class is unpatched. Its indirect call can
+						// still run the spy if the method body isn't resolved.
+						op := g.Checks[0].Operands[0].Origin
+						if op == nil || !op.Unknown || op.ConfiguredReturn || replacement == nil || len(replacement.Answered) != 0 || len(replacement.Possible) != 1 || replacement.Possible[0] != op {
+							t.Fatalf("indirect call %+v replacement %+v", op, replacement)
 						}
 						return
 					}
