@@ -88,6 +88,7 @@ func (e evaluation) evalAt(n syntax.Node) *graph.Value {
 		w.about[v] = known
 	}
 	w.opaques(unread)
+	consumeDamage(&w.state, v)
 	return v
 }
 
