@@ -2,8 +2,10 @@ package lower
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -81,10 +83,12 @@ func TestWhatFindingATestLeftOpen(t *testing.T) {
 					t.Errorf("%s, %s, %s: %s has no facts", name, surface, way, open)
 				}
 			}
-			see("inside", with(written{tree.Root()}).walk(outer, nil, 0, started, maxWork), "outer/one")
+			familyWalk := fileWalk{Lowerer: with(written{tree.Root()}), started: started}
+			see("inside", familyWalk.walk(outer, nil, 0, maxWork), "outer/one")
 			alone := *one
 			alone.Parent = nil
-			see("alone", with(written{tree.Root()}).walk(&alone, nil, 0, nil, maxWork), "one")
+			isolated := fileWalk{Lowerer: with(written{tree.Root()})}
+			see("alone", isolated.walk(&alone, nil, 0, maxWork), "one")
 		}
 	}
 }
@@ -108,19 +112,20 @@ func TestSubtestRegistrationAmbiguity(t *testing.T) {
 	started := registrations{}
 	first := &lifecycle.Test{Name: "first", Declaration: at, Body: body, Parent: outer, Runs: lifecycle.Verdict{Runs: true}}
 	started.add(first)
-	l := with(written{tree.Root()})
-	w := l.walk(outer, nil, 0, started, maxWork)
+	l := fileWalk{Lowerer: with(written{tree.Root()}), started: started}
+	w := l.walk(outer, nil, 0, maxWork)
 	if len(w.ran[first]) != 1 || len(w.ran[first][0].Checks) != 1 {
 		t.Fatal("a unique registration lost its check")
 	}
-	open := with(unresolvedRegistration{written{tree.Root()}}).walk(outer, nil, 0, started, maxWork)
+	unresolved := fileWalk{Lowerer: with(unresolvedRegistration{written{tree.Root()}}), started: started}
+	open := unresolved.walk(outer, nil, 0, maxWork)
 	if len(open.ran) != 0 || !open.test.Incomplete() {
 		t.Fatal("an unresolved call selected the registration")
 	}
 	second := *first
 	second.Name = "second"
 	started.add(&second)
-	w = l.walk(outer, nil, 0, started, maxWork)
+	w = l.walk(outer, nil, 0, maxWork)
 	if len(w.ran) != 0 || !w.test.Incomplete() {
 		t.Fatal("ambiguous owner selected or test marked complete")
 	}
@@ -231,12 +236,13 @@ func TestDeclarationBlocks(t *testing.T) {
 			found := []*lifecycle.Test{parent, one, two, next}
 			l := with(broken{written{tree.Root()}})
 			var blocks [][]int
-			err := l.blocks(found, tree.Path(), graph.FileLimit, func(block []DeclarationRows) {
+			_, err := l.blocks(found, tree.Path(), graph.FileLimit, func(block []DeclarationRows, _ *Retention) error {
 				var slots []int
 				for _, rows := range block {
 					slots = append(slots, rows.Index)
 				}
 				blocks = append(blocks, slots)
+				return nil
 			})
 			failed := name == "bad"
 			want := [][]int{{0, 1, 2}, {3}}
@@ -248,7 +254,7 @@ func TestDeclarationBlocks(t *testing.T) {
 			if (err != nil) != failed || !slices.EqualFunc(blocks, want, slices.Equal[[]int]) {
 				t.Fatalf("blocks %v want %v, error %v", blocks, want, err)
 			}
-			tests, err := l.tests(found, tree.Path(), graph.FileLimit)
+			tests, err := l.blocks(found, tree.Path(), graph.FileLimit, nil)
 			if (err != nil) != failed || len(tests) != len(names) {
 				t.Fatalf("%d tests and %v", len(tests), err)
 			}
@@ -258,5 +264,108 @@ func TestDeclarationBlocks(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSubtestDeclarationLoss(t *testing.T) {
+	const library = `package shop
+func Price(n int) int {return n+1}
+func Fee(n int) int {return Price(n+)}
+func Tax(n int) int {return Price(n+)}
+`
+	const suite = `package shop
+import "testing"
+func TestShop(t *testing.T) {
+ saved := Fee
+ t.Run("Saved",func(t *testing.T){if saved(1)!=2 {t.Fatal()}})
+ t.Run("Tax",func(t *testing.T){if Tax(1)!=2 {t.Fatal()}})
+ t.Run("Clean",func(t *testing.T){if Price(1)!=2 {t.Fatal()}})
+ t.Run("Both",func(t *testing.T){
+   if Fee(1)!=2 {t.Fatal()}
+   if Tax(1)!=2 {t.Fatal()}
+ })
+ ops := map[string]func(int)int{"fee":Fee, "base":Price}
+ bag := struct{tip func(int)int}{tip: Tax}
+ f := Fee
+ if t.Failed() {f=Tax}
+ t.Run("Map",func(t *testing.T){if ops["fee"](1)!=2 {t.Fatal()}})
+ t.Run("OtherKey",func(t *testing.T){if ops["base"](1)!=2 {t.Fatal()}})
+ t.Run("Field",func(t *testing.T){if bag.tip(1)!=2 {t.Fatal()}})
+ t.Run("Join",func(t *testing.T){if f(1)!=2 {t.Fatal()}})
+ t.Run("DeadFirst",func(t *testing.T){if false {_=Fee}; if Fee(1)!=2 {t.Fatal()}})
+ t.Run("DeadLast",func(t *testing.T){if Fee(1)!=2 {t.Fatal()}; if false {_=Fee}})
+ t.Run("DeadOnly",func(t *testing.T){if false {_=Fee}; if Price(1)!=2 {t.Fatal()}})
+ if Tax(1)!=2 {t.Fatal()}
+ if Fee(1)!=2 {t.Fatal()}
+}
+`
+	parse := func(path, source string) *syntax.Tree {
+		tree, err := syntax.Parse(path, st.Surface(t, "go"), []byte(source))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tree
+	}
+	file := parse("shop_test.go", suite)
+	for _, source := range []string{library, strings.ReplaceAll(library, "n+)", "n)")} {
+		defs := parse("shop.go", source)
+		set := frameworks.Builtin()
+		l := New(resolve.New([]*syntax.Tree{defs, file}, nil, set, nil), set, nil)
+		tests, _, err := l.File(file, graph.FileLimit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := map[string][]int{
+			"TestShop": {3, 4}, "TestShop/Saved": {3}, "TestShop/Tax": {4},
+			"TestShop/Clean": nil, "TestShop/Both": {3, 4},
+			"TestShop/Map": {3}, "TestShop/OtherKey": nil, "TestShop/Field": {4},
+			"TestShop/Join": {3, 4}, "TestShop/DeadFirst": {3}, "TestShop/DeadLast": {3}, "TestShop/DeadOnly": nil,
+		}
+		for _, test := range tests {
+			lines, ok := want[test.Name]
+			if !ok || test.CheckCount() == 0 {
+				t.Fatalf("unexpected test or missing check: %s", test.Name)
+			}
+			delete(want, test.Name)
+			if source != library {
+				lines = nil
+			}
+			var got []int
+			for _, u := range test.Unknowns {
+				if u.Extent == graph.DeclarationExtent && u.Site.Path == defs.Path() {
+					got = append(got, u.Site.Line)
+				}
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, lines) || test.ParseLoss() != (len(lines) > 0) {
+				t.Errorf("%s declaration losses %v (unread=%t), want %v", test.Name, got, test.ParseLoss(), lines)
+			}
+		}
+		if len(want) != 0 {
+			t.Errorf("missing tests: %v", want)
+		}
+	}
+}
+
+func TestJoinLossWork(t *testing.T) {
+	damaged := &graph.Value{}
+	at := st.File(t, st.Surface(t, "go"), "shop.go", st.Name("broken")).Root()
+	join := &graph.Value{Kind: graph.JoinKind, Deps: make([]*graph.Value, 32)}
+	join.Deps[0] = damaged
+	for _, fits := range []bool{true, false} {
+		w, _ := newWalk()
+		w.reached = map[string]bool{}
+		w.damaged = map[*graph.Value]syntax.Node{damaged: at}
+		w.maker.budget = w.cost.Work + len(join.Deps)
+		if !fits {
+			w.maker.budget--
+		}
+		consumeDamage(w, join)
+		if fits {
+			consumeDamage(w, join)
+		}
+		if w.test.ParseLoss() != fits || w.reached[graph.WorkLimit] == fits {
+			t.Errorf("fits=%t: loss=%t, limits=%v", fits, w.test.ParseLoss(), w.reached)
+		}
 	}
 }

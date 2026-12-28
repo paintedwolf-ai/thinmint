@@ -131,6 +131,9 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 	}
 	c.Kind, c.Variant = string(kind), ""
 	c.SameType = requiresSameType(s)
+	if kind == frameworks.Type && s.Row != nil && s.Row.Kind == frameworks.Type {
+		c.Accepts = w.instanceDomain(s, subject, operands)
+	}
 	if negated {
 		c.Variant = "negated"
 	} else if kind == frameworks.Present && s.Row != nil && s.Row.Kind == frameworks.Variant {

@@ -68,8 +68,10 @@ func SnapshotRepo(t testing.TB, dir string) Snapshot {
 	}
 }
 
-// SnapshotObjectsDir returns the sorted relative paths of all files under a
-// Git objects directory, failing t on any walk error.
+// SnapshotObjectsDir returns the sorted relative paths of Git object-store
+// entries (loose objects, pack files/indices, and object info files) under a
+// Git objects directory, ignoring transient top-level maintenance lockfiles
+// while failing t on any walk error.
 func SnapshotObjectsDir(t testing.TB, objRoot string) []string {
 	t.Helper()
 	var objects []string
@@ -84,13 +86,38 @@ func SnapshotObjectsDir(t testing.TB, objRoot string) []string {
 		if err != nil {
 			return err
 		}
-		objects = append(objects, filepath.ToSlash(rel))
+		slash := filepath.ToSlash(rel)
+		if !isGitObjectStoreEntry(slash) {
+			return nil
+		}
+		objects = append(objects, slash)
 		return nil
 	}); err != nil {
 		t.Fatalf("walk objects %s: %v", objRoot, err)
 	}
 	slices.Sort(objects)
 	return objects
+}
+
+func isGitObjectStoreEntry(rel string) bool {
+	if strings.HasPrefix(rel, "pack/") || strings.HasPrefix(rel, "info/") {
+		return true
+	}
+	dir, file, ok := strings.Cut(rel, "/")
+	if !ok || strings.Contains(file, "/") {
+		return false
+	}
+	return len(dir) == 2 && isLowerHex(dir) && len(file) >= 38 && isLowerHex(file)
+}
+
+func isLowerHex(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return len(s) > 0
 }
 
 // SnapshotIndex returns the staged entries of indexPath as observed by git

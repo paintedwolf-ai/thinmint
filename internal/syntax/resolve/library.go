@@ -22,7 +22,7 @@ const (
 // declarations to agree on the parent independently of the test build.
 // Otherwise even a single path from a library makes the file a candidate.
 func (p *Program) indexLibraries() {
-	if len(p.paths.libraries) == 0 {
+	if len(p.paths.cargo) == 0 {
 		return
 	}
 	m := p.modules
@@ -32,8 +32,8 @@ func (p *Program) indexLibraries() {
 		certain bool
 	}
 	var queue []edge
-	for _, name := range p.paths.libraries {
-		if root := p.files[name]; root != nil {
+	for _, pkg := range p.paths.cargo {
+		if root := p.files[pkg.library]; root != nil {
 			queue = append(queue, edge{root, len(m.above[root]) == 0})
 		}
 	}

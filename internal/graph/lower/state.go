@@ -1,6 +1,7 @@
 package lower
 
 import (
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
@@ -16,6 +17,7 @@ type state struct {
 	knowledge
 	scope
 
+	seenDamage  map[*graph.Value]bool // declarations and joins read by this test
 	fresh       lengthGuard
 	runners     []string                 // the framework that runs the test, if it is known
 	handling    []*failure               // active caught failures, innermost last

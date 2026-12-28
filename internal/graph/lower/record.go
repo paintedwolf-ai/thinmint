@@ -5,12 +5,20 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 func (w *state) newCheck(at syntax.Node, kind string, operands ...*graph.Value) *graph.Check {
-	c := &graph.Check{Span: spanOf(at), Kind: kind, Expr: textOf(stated(at)), Controls: slices.Clone(w.controls)}
+	return w.statedCheck(at, stated(at), kind, operands...)
+}
+
+func (w *state) statedCheck(at, source syntax.Node, kind string, operands ...*graph.Value) *graph.Check {
+	c := &graph.Check{Span: spanOf(at), Kind: kind, Controls: slices.Clone(w.controls)}
+	if source.Valid() {
+		c.Expr, c.ExpressionHash = textOf(source), lifecycle.SyntaxDigest(source)
+	}
 	c.Operands = slices.DeleteFunc(slices.Clone(operands), func(v *graph.Value) bool { return v == nil })
 	c.CallSite = c.Span
 	if w.frame.site != nil {
@@ -59,7 +67,7 @@ func (w *knowledge) compared(c *graph.Check, condition *graph.Value) {
 		return
 	}
 	left, right := condition.Args[0], condition.Args[1]
-	if sides := w.about[condition].sides; len(sides) == 2 {
+	if sides := w.about[condition].sides; len(sides) == 2 && !composed(condition) {
 		c.Original, c.Binding = w.spelled(sides, condition.Args)
 	}
 	if kinds, ok := comparisons[condition.Name]; ok {

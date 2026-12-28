@@ -16,6 +16,39 @@ func recordBindingLoss(w *state, v *graph.Value, id resolve.Identity) {
 	}
 }
 
+// Follow only alternatives that can supply the value. An unrelated
+// field in the same literal does not affect a selected field.
+func consumeDamage(w *state, v *graph.Value) {
+	if w.damaged == nil || v == nil || w.speculative || !w.now.live() {
+		return
+	}
+	todo := []*graph.Value{v}
+	for len(todo) > 0 {
+		part := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		if part == nil || w.seenDamage[part] {
+			continue
+		}
+		if at, ok := w.damaged[part]; ok {
+			recordLoss(w, at)
+		} else if part.Kind == graph.JoinKind {
+			w.cost.Work += len(part.Deps)
+			if w.overBudget() {
+				return
+			}
+			for _, dep := range slices.Backward(part.Deps) {
+				todo = append(todo, dep)
+			}
+		} else {
+			continue
+		}
+		if w.seenDamage == nil {
+			w.seenDamage = make(map[*graph.Value]bool)
+		}
+		w.seenDamage[part] = true
+	}
+}
+
 func recordDeclarationLoss(w *state, v *graph.Value, root syntax.Node) {
 	if !root.Valid() || !root.Tree().HasLoss() {
 		return
@@ -31,7 +64,11 @@ func recordDeclarationLoss(w *state, v *graph.Value, root syntax.Node) {
 	}
 	if loss.Valid() {
 		v.Unknown = true
-		recordLoss(w, loss)
+		if w.damaged == nil {
+			w.damaged = make(map[*graph.Value]syntax.Node)
+		}
+		w.damaged[v] = loss
+		consumeDamage(w, v)
 	}
 }
 
