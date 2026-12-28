@@ -176,7 +176,7 @@ func (p *project) markReads(t *syntax.Tree, framework string) markReads {
 	for _, option := range by.Configured {
 		for dir := key.dir; ; dir = path.Dir(dir) {
 			for _, f := range p.Settings(framework) {
-				out.add(selected(string(p.scan.support[path.Join(dir, f.File)]), option))
+				out.add(p.selectedIn(path.Join(dir, f.File), option))
 			}
 			if dir == "." || dir == "/" {
 				break
@@ -230,6 +230,65 @@ var (
 	markName   = regexp.MustCompile(`\w+`)
 	unreadable = regexp.MustCompile(`[^\w\s().,=:-]`)
 )
+
+// selectedIn reads mark selection options from a parsed settings file when
+// available, preserving non-settings command sections (e.g. tox.ini [testenv])
+// and treating unparseable settings conservatively as any.
+func (p *project) selectedIn(name, option string) markReads {
+	set, ok := p.scan.settings[name]
+	if !ok {
+		return selected(string(p.scan.support[name]), option)
+	}
+	if set.values == nil {
+		return markReads{any: true}
+	}
+	var out markReads
+	for key, v := range set.values {
+		if set.toml && !v.fixed && strings.HasPrefix(strings.TrimSpace(v.text), "[") {
+			if args, known := set.arguments(v); known {
+				out.add(selectedArgs(args, option))
+			} else if strings.Contains(v.text, option) || strings.HasSuffix(key, ".addopts") {
+				out.any = true
+			}
+			continue
+		}
+		if args, known := set.arguments(v); known {
+			out.add(selectedArgs(args, option))
+		} else {
+			out.add(selected(v.text, option))
+		}
+	}
+	return out
+}
+
+func selectedArgs(args []string, option string) markReads {
+	var out markReads
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			break
+		}
+		var text string
+		switch {
+		case arg == option:
+			if i+1 >= len(args) {
+				out.any = true
+				continue
+			}
+			i++
+			text = args[i]
+		case strings.HasPrefix(arg, option+"="):
+			text = arg[len(option)+1:]
+		case len(option) == 2 && strings.HasPrefix(arg, option):
+			text = arg[len(option):]
+		default:
+			continue
+		}
+		out.any = out.any || text == "" || unreadable.MatchString(text)
+		out.names = append(out.names, markName.FindAllString(text, -1)...)
+	}
+	return out
+}
 
 // selected finds the marks in the expressions that a configuration gives an
 // option, as in -m "not slow" or ["-m", "not slow"].
