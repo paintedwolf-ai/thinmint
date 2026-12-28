@@ -159,3 +159,35 @@ func TestRunnerImportPath(t *testing.T) {
 		})
 	}
 }
+
+func TestHeldRegistration(t *testing.T) {
+	t.Parallel()
+	for _, lang := range []string{"js", "ts", "tsx"} {
+		t.Run(lang, func(t *testing.T) {
+			surf := st.Surface(t, lang)
+			set := frameworks.Builtin()
+			for _, tc := range []struct {
+				body, want string
+				open       int
+			}{
+				{"const run = test.each([0]);", "", 0},
+				{"const run = test.each([0]); run('a', n=>{}); run('b', n=>{})", "a runs, b runs", 0},
+				{"const run = test.skipIf(true); run('a', ()=>{})", "a never", 0},
+				{"const run = test.skipIf(false); run('a', ()=>{})", "a runs", 0},
+				{"const run = test.skipIf(true).each([0]); run('a', n=>{})", "a never", 0},
+				{"let run = test.each([0]); run = other(); run('a', n=>{})", "", 1},
+				{"const run = test.each([0]); handOff(run); run('a', n=>{})", "", 1},
+			} {
+				tree, err := syntax.Parse("a.test."+lang, surf, []byte("import {test} from 'vitest'; "+tc.body))
+				if err != nil {
+					t.Fatal(err)
+				}
+				scan := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
+				tests, open, err := scan.Discover(tree)
+				if err != nil || under(tests) != tc.want || len(open) != tc.open {
+					t.Errorf("%s: got %q, %d open, error %v", tc.body, under(tests), len(open), err)
+				}
+			}
+		})
+	}
+}
