@@ -251,6 +251,127 @@ test('load',()=>{
 	}
 }
 
+func TestOpaqueEscapeSpyInteractionUncertainty(t *testing.T) {
+	const extSrc = "export function mutate(x) { return extCall(x); }\n"
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct {
+			name        string
+			body        string
+			target      string
+			preRetained bool
+			wantUnknown bool
+		}{
+			{
+				name: "direct_definite_spy_opaque_escape",
+				body: `const b = jest.fn(() => 5)
+ b()
+ mutate(b)
+ b()
+ expect(b).toHaveBeenCalledTimes(1)`,
+				target:      "b",
+				preRetained: false,
+				wantUnknown: true,
+			},
+			{
+				name: "direct_definite_spy_explicit_clear",
+				body: `const b = jest.fn(() => 5)
+ b()
+ b.mockClear()
+ b()
+ expect(b).toHaveBeenCalledTimes(1)`,
+				target:      "b",
+				preRetained: false,
+				wantUnknown: false,
+			},
+			{
+				name: "direct_definite_spy_unrelated_escape",
+				body: `const b = jest.fn(() => 5)
+ const other = jest.fn(() => 9)
+ b()
+ mutate(other)
+ b()
+ expect(b).toHaveBeenCalledTimes(1)`,
+				target:      "b",
+				preRetained: true,
+				wantUnknown: false,
+			},
+			{
+				name: "joined_saved_key_price_checked",
+				body: `const rates = { load: jest.fn(() => 1), price: jest.fn(() => 2), save: jest.fn(() => 3) }
+ let k = 'load'
+ if (flag) k = 'price'
+ const saved = rates[k]
+ rates.price()
+ mutate(saved)
+ rates.price()
+ expect(rates.price).toHaveBeenCalledTimes(1)`,
+				target:      "rates.price",
+				preRetained: false,
+				wantUnknown: true,
+			},
+			{
+				name: "joined_saved_key_unrelated_sibling_preserved",
+				body: `const rates = { load: jest.fn(() => 1), price: jest.fn(() => 2), save: jest.fn(() => 3) }
+ let k = 'load'
+ if (flag) k = 'price'
+ const saved = rates[k]
+ rates.save()
+ mutate(saved)
+ rates.save()
+ expect(rates.save).toHaveBeenCalledTimes(1)`,
+				target:      "rates.save",
+				preRetained: true,
+				wantUnknown: false,
+			},
+			{
+				name: "cyclic_container_escape_terminates",
+				body: `const b = jest.fn(() => 5)
+ const box = { spy: b, self: null }
+ box.self = box
+ b()
+ mutate(box)
+ b()
+ expect(b).toHaveBeenCalledTimes(1)`,
+				target:      "b",
+				preRetained: false,
+				wantUnknown: true,
+			},
+		} {
+			t.Run(ext+"/"+tc.name, func(t *testing.T) {
+				g := lowered(t, map[string]string{
+					"ext." + ext: extSrc,
+					"spy.test." + ext: `import {test,expect,jest} from '@jest/globals'
+import {mutate} from './ext'
+import {flag} from 'settings'
+test('escape',()=>{
+ ` + tc.body + `
+})
+`,
+				})
+				if g.Failed() || len(g.Checks) != 1 {
+					t.Fatalf("missing interaction check: failed=%t checks=%d", g.Failed(), len(g.Checks))
+				}
+				n := 0
+				for _, op := range g.Operations {
+					if op.Name == tc.target {
+						n++
+						wantRecorded := n == 2 || tc.preRetained
+						if got := checkedResult(g, op); got != wantRecorded {
+							t.Errorf("call %d (%s): checkedResult=%t, want %t", n, tc.target, got, wantRecorded)
+						}
+					}
+				}
+				if n != 2 {
+					t.Fatalf("target %s calls=%d, want 2", tc.target, n)
+				}
+				if hasUnknown := len(g.Unknowns) > 0; hasUnknown != tc.wantUnknown {
+					t.Errorf("hasUnknown=%t (unknowns=%+v), want %t", hasUnknown, g.Unknowns, tc.wantUnknown)
+				}
+			})
+		}
+	}
+}
+
 func TestSavedSpyAfterRestoration(t *testing.T) {
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		for _, fw := range [][2]string{{"jest", "@jest/globals"}, {"vi", "vitest"}} {
