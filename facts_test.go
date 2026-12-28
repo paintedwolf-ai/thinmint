@@ -579,8 +579,8 @@ def test_unrelated_beta():
 	if !hasDiff(cardDiff, "ConstraintObservation", "establishes", "equality", query.False, query.True) {
 		t.Fatalf("expected establishes(equality) false->true, got %+v", cardDiff.Diffs)
 	}
-	// Verify unmatched relational targets (e.g. len() Operation#1 on left) report TruthAbsent, not query.False.
-	if !hasDiff(cardDiff, "Check", "independently_constrains", "Operation#1", query.True, engine.TruthAbsent) {
+	// Verify unmatched relational targets (e.g. len() Operation#1 on left) report TruthAbsent with side-qualified identity.
+	if !hasDiff(cardDiff, "Check", "independently_constrains", "left:Operation#1", query.True, engine.TruthAbsent) {
 		t.Fatalf("expected unmatched Operation#1 to diff as true->absent, got %+v", cardDiff.Diffs)
 	}
 
