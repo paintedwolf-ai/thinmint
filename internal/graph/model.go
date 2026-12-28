@@ -664,7 +664,7 @@ type Loop struct {
 }
 
 // Extent bounds what an unknown can affect, from narrowest to widest.
-type Extent int
+type Extent uint8
 
 const (
 	// CallExtent is a call without a summary or table row. It may check or
@@ -711,7 +711,7 @@ const (
 type Unknown struct {
 	Reason     string
 	Site       Span
-	Extent     Extent
+	Via        *Span // outermost helper invocation, if the call may hide a check
 	Call       *Operation
 	CallbackAt *Operation // a call that may run test code on this path
 	Reach      []*Value
@@ -722,6 +722,7 @@ type Unknown struct {
 	// OfPath says that it is only the reason why a path is unknown.
 	OfPath bool
 
+	Extent   Extent
 	Callback CheckCoverage // what an earlier direct invocation established
 
 	walked *walked

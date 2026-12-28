@@ -434,6 +434,9 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 		key.inputs, _ = operandKey(inputs, nil)
 		f.unkeyed = key.inputs == ""
 	}
+	if c := checkOf(data); c != nil && c.CallSite != c.Span {
+		f.helperSite = uint8(slices.Index(f.Related, c.CallSite) + 1)
+	}
 	f.Assumed = a.assumed(data, m.Proof)
 	if g.pending != nil {
 		g.pending.keys = append(g.pending.keys, key)

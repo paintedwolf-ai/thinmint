@@ -6,7 +6,9 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
 // revisionFile is one file at one revision, ready for rule evaluation.
@@ -15,6 +17,7 @@ type revisionFile struct {
 	tests    []*graph.Test
 	groups   map[*graph.Test]*Group
 	report   *Report // of this revision
+	calls    map[string]map[syntax.Span]syntax.Node
 }
 
 func fileAt(r *Report, s *snapshot, tests []*graph.Test, groups map[*graph.Test]*Group) *revisionFile {
@@ -99,8 +102,109 @@ func uncertainInputs(f Finding, other *Group) bool {
 	return false
 }
 
+// Only an edited owner with an unresolved helper needs invocation syntax.
+// Borrow the call nodes for the duration of this file comparison.
+func (f *revisionFile) invocation(at graph.Span) string {
+	if f.calls == nil {
+		f.calls = make(map[string]map[syntax.Span]syntax.Node)
+	}
+	nodes := f.calls[at.Path]
+	if nodes == nil {
+		nodes = make(map[syntax.Span]syntax.Node)
+		f.calls[at.Path] = nodes
+		if root := f.snapshot.index.Root(at.Path); root.Valid() {
+			for _, n := range root.Tree().Preorder() {
+				if n.Kind() == syntax.Call {
+					nodes[n.Span()] = n
+				}
+			}
+		}
+	}
+	n := nodes[syntax.Span{Start: at.Start, End: at.End, Line: at.Line, Column: at.Column}]
+	if !n.Valid() {
+		return ""
+	}
+	return lifecycle.SyntaxHash(n)
+}
+
+// A call in an unentered function or a neighboring test is not evidence
+// that an invocation survived.
+func (f *revisionFile) invocations(t *graph.Test) map[graph.Span]string {
+	keys := make(map[graph.Span]string)
+	add := func(site graph.Span) {
+		if _, seen := keys[site]; !seen && site.Path == t.Path {
+			keys[site] = f.invocation(site)
+		}
+	}
+	for _, op := range t.Operations {
+		add(op.Span)
+	}
+	for _, check := range t.Checks {
+		if check.CallSite != check.Span {
+			add(check.CallSite)
+		}
+	}
+	for _, u := range t.Unknowns {
+		if u.Via != nil {
+			add(*u.Via)
+		}
+	}
+	return keys
+}
+
+// Reach describes checks on values already in the test. Even a call with
+// no arguments can contain checks of its own that we could not see.
+func (c *comparison) hiddenChecks(prev, t *graph.Test) map[graph.Span]bool {
+	hidden := map[graph.Span]bool{}
+	for _, u := range prev.Unknowns {
+		if u.MayCheck && u.Call != nil {
+			site := u.Call.Span
+			if u.Via != nil {
+				site = *u.Via
+			}
+			hidden[site] = true
+		}
+	}
+	if len(hidden) == 0 {
+		return hidden
+	}
+	if hash := c.was.snapshot.files[prev.Path]; hash != "" && hash == c.now.snapshot.files[t.Path] {
+		if prev.Path != t.Path {
+			for at := range hidden {
+				if at.Path == prev.Path {
+					at.Path = t.Path
+					hidden[at] = true
+				}
+			}
+		}
+		return hidden
+	}
+
+	before, after := c.was.invocations(prev), c.now.invocations(t)
+	prior, current := map[string]bool{}, map[string]bool{}
+	for _, key := range after {
+		current[key] = true
+	}
+	// If an unread invocation disappeared, an unmatched call might be
+	// its new spelling. Never assign identical calls by source order.
+	open := false
+	for at := range hidden {
+		key := before[at]
+		open = open || key == "" || !current[key]
+	}
+	for at, key := range before {
+		prior[key] = prior[key] || hidden[at]
+	}
+	out := make(map[graph.Span]bool)
+	for at, key := range after {
+		unknown, seen := prior[key]
+		out[at] = unknown || open && !seen || key == ""
+	}
+	return out
+}
+
 // before decides whether a finding missing from the base identities is new.
-func (c *comparison) before(t *graph.Test, g *Group, f Finding) baseState {
+func (c *comparison) before(t *graph.Test, g *Group, f Finding, hidden map[graph.Span]bool) baseState {
 	if f.Rule.Scope == "change" || g.AmbiguousBase {
 		return absent
 	}
@@ -112,7 +216,7 @@ func (c *comparison) before(t *graph.Test, g *Group, f Finding) baseState {
 		return undecided
 	}
 	state := c.was.absence(c.plan, f.Rule, prev, sameClaim(f, g.ID, prev.Path))
-	if state == absent && uncertainInputs(f, c.was.groups[prev]) {
+	if state == absent && (uncertainInputs(f, c.was.groups[prev]) || f.helperSite != 0 && hidden[f.Related[f.helperSite-1]]) {
 		return undecided
 	}
 	return state
@@ -168,13 +272,17 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 	for _, item := range selected {
 		numbered := slices.Clone(item.group.Findings)
 		assignFindingOrdinals(item.test.DeclarationHash, numbered)
+		var hidden map[graph.Span]bool
 		for _, f := range numbered {
 			if unmatched[f.occurrence] {
 				delete(unmatched, f.occurrence)
 				r.baseFindingIDs[f.ID] = true
 				continue
 			}
-			switch state := c.before(item.test, item.group, f); state {
+			if hidden == nil && f.helperSite != 0 && item.prev != nil {
+				hidden = c.hiddenChecks(item.prev, item.test)
+			}
+			switch state := c.before(item.test, item.group, f, hidden); state {
 			case undecided, capped:
 				r.unprovenNew[f.ID] = true
 				if _, ack := o.Acknowledgements[f.ID]; state == capped && !ack && item.group.gates(&f.Rule) && len(f.Assumed) == 0 {
