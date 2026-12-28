@@ -37,12 +37,12 @@ names:
 	}
 
 	buildChain := func(joinWord string) draft {
-		// chainjoin.expect(x).eq(1).<joinWord>().eq(2).eq(3)
+		// chainjoin.expect(x).eq(a).<joinWord>().eq(b).eq(c)
 		root := on("chainjoin.expect", st.Name("x"))
-		s1 := st.N(syntax.Call, st.P(syntax.PartCallee, st.N(syntax.Member, st.P(syntax.PartObject, root), st.P(syntax.PartName, st.Name("eq")))), st.P(syntax.PartArguments, st.N(syntax.Argument, st.P(syntax.PartValue, st.Num("1")))))
+		s1 := st.N(syntax.Call, st.P(syntax.PartCallee, st.N(syntax.Member, st.P(syntax.PartObject, root), st.P(syntax.PartName, st.Name("eq")))), st.P(syntax.PartArguments, st.N(syntax.Argument, st.P(syntax.PartValue, st.Name("a")))))
 		mid := st.N(syntax.Call, st.P(syntax.PartCallee, st.N(syntax.Member, st.P(syntax.PartObject, s1), st.P(syntax.PartName, st.Name(joinWord)))))
-		s2 := st.N(syntax.Call, st.P(syntax.PartCallee, st.N(syntax.Member, st.P(syntax.PartObject, mid), st.P(syntax.PartName, st.Name("eq")))), st.P(syntax.PartArguments, st.N(syntax.Argument, st.P(syntax.PartValue, st.Num("2")))))
-		return st.N(syntax.Call, st.P(syntax.PartCallee, st.N(syntax.Member, st.P(syntax.PartObject, s2), st.P(syntax.PartName, st.Name("eq")))), st.P(syntax.PartArguments, st.N(syntax.Argument, st.P(syntax.PartValue, st.Num("3")))))
+		s2 := st.N(syntax.Call, st.P(syntax.PartCallee, st.N(syntax.Member, st.P(syntax.PartObject, mid), st.P(syntax.PartName, st.Name("eq")))), st.P(syntax.PartArguments, st.N(syntax.Argument, st.P(syntax.PartValue, st.Name("b")))))
+		return st.N(syntax.Call, st.P(syntax.PartCallee, st.N(syntax.Member, st.P(syntax.PartObject, s2), st.P(syntax.PartName, st.Name("eq")))), st.P(syntax.PartArguments, st.N(syntax.Argument, st.P(syntax.PartValue, st.Name("c")))))
 	}
 
 	for _, tc := range []struct {
