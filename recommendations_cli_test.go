@@ -1223,7 +1223,7 @@ def test_resolved_positive():
 	runGit(t, ambigRepo, "add", "test_dup.py")
 	runGit(t, ambigRepo, "commit", "-q", "-m", "base")
 	ambigBase := strings.TrimSpace(runGit(t, ambigRepo, "rev-parse", "HEAD"))
-	if err := os.WriteFile(filepath.Join(ambigRepo, "test_dup.py"), []byte("def test_dup():\n    assert True\ndef test_dup():\n    assert True\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(ambigRepo, "test_dup.py"), []byte(conditionalDefinitions("def test_dup(): assert True", "def test_dup(): assert True")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	runGit(t, ambigRepo, "add", "test_dup.py")
@@ -1389,7 +1389,7 @@ def test_edited():
 	runGit(t, ambigRepo, "add", "test_dup.py")
 	runGit(t, ambigRepo, "commit", "-q", "-m", "base")
 	ambigBase := strings.TrimSpace(runGit(t, ambigRepo, "rev-parse", "HEAD"))
-	if err := os.WriteFile(filepath.Join(ambigRepo, "test_dup.py"), []byte("def test_dup():\n    assert True\ndef test_dup():\n    assert True\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(ambigRepo, "test_dup.py"), []byte(conditionalDefinitions("def test_dup(): assert True", "def test_dup(): assert True")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	runGit(t, ambigRepo, "add", "test_dup.py")

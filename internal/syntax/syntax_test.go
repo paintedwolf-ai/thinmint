@@ -139,11 +139,29 @@ func TestGoCollectionForms(t *testing.T) {
 		"[...]int{k: 1}":            "list",
 		"map[string]struct{}{k: x}": "map",
 	} {
-		walk(parse(t, "package p\n\nvar x = "+source+"\n").Root(), func(n syntax.Node) {
-			if n.Kind() == syntax.Collection && n.Attr(syntax.AttrForm) != want {
+		tree := parse(t, "package p\n\nvar x = "+source+"\n")
+		if losses := tree.Losses(); len(losses) != 0 {
+			t.Errorf("%s: got %d parse losses, want 0", source, len(losses))
+		}
+		var found int
+		walk(tree.Root(), func(n syntax.Node) {
+			if n.Kind() != syntax.Collection {
+				return
+			}
+			found++
+			if !n.One(syntax.PartType).Valid() {
+				t.Errorf("%s: collection missing retained type", source)
+			}
+			if entries := n.All(syntax.PartEntries); len(entries) != 1 {
+				t.Errorf("%s: collection has %d entries, want 1", source, len(entries))
+			}
+			if n.Attr(syntax.AttrForm) != want {
 				t.Errorf("%s: got the form %q, want %q", source, n.Attr(syntax.AttrForm), want)
 			}
 		})
+		if found != 1 {
+			t.Errorf("%s: found %d Collection nodes, want 1", source, found)
+		}
 	}
 }
 
@@ -289,5 +307,24 @@ func TestReadSettingsINIIndentationPreserved(t *testing.T) {
 	}
 	if got["addopts"] != "-q\n--cov" || got["asyncio_mode"] != "auto" {
 		t.Fatalf("INI settings = %v", got)
+	}
+}
+
+func TestModuleLossSkipsFunctionBodies(t *testing.T) {
+	const head = "package shop\nfunc f() { call(1 +) }\n"
+	for _, tail := range []string{"", "var x = call(2 +)\n"} {
+		tree := parse(t, head+tail)
+		losses := tree.Losses()
+		if len(losses) == 0 || tree.LossCount() != len(losses) || losses[0].Span().Line != 2 {
+			t.Fatalf("missing function loss: %v", losses)
+		}
+		at := tree.ModuleLoss()
+		if tail == "" {
+			if at.Valid() {
+				t.Fatal("a function body damaged the module")
+			}
+		} else if !at.Valid() || at.Span().Line != 3 || !slices.Contains(losses, at) {
+			t.Fatalf("did not locate the damaged initializer: %v", at)
+		}
 	}
 }
