@@ -743,7 +743,12 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	var id resolve.Identity
 	source := object
 	if n.Kind() == syntax.Member {
-		id = w.memberIdentity(n, object)
+		var ok bool
+		if id, ok = w.memberIdentity(n, object); !ok {
+			v := w.derived(n, "member", object)
+			v.Name, v.Unknown = name, true
+			return v
+		}
 		// An unfilled direct field is independent of the record's other
 		// contents. A promoted member may depend on the embedded receiver.
 		if id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Field &&
