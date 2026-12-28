@@ -4,12 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
-	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 // RejectingKindForWitness returns the weakest observation kind (from
@@ -240,143 +238,16 @@ func answersEqual(a, b answer) bool {
 	}
 }
 
-func testPatchesTarget(t *graph.Test, target string) bool {
-	if t == nil || target == "" {
-		return false
+// A check on another call cannot establish this result's contract.
+func rejectingKindForConstraintObservation(v *constraintObservation, alt answer) string {
+	if v == nil || v.uncertain || v.part.v != nil || v.kind != "equality" || alt.Kind == "" {
+		return ""
 	}
-	for _, op := range t.Operations {
-		if op == nil {
-			continue
-		}
-		if op.Setup || op.ConfiguredReturn {
-			if op.Target == target {
-				return true
-			}
-		}
-		if r := op.Replacement; r != nil && slices.ContainsFunc(slices.Concat(r.Answered, r.Possible), func(o *graph.Operation) bool { return o.Target == target }) {
-			return true
-		}
-	}
-	return false
-}
-
-// pureResolvedCall verifies that op has a resolved definition identity,
-// positive purity/completeness proof (op.Pure && op.Total, or a complete
-// effect-free summary), a non-unknown result, and literal arguments.
-func pureResolvedCall(op *graph.Operation) bool {
-	if op == nil || op.Unknown || op.Target == "" || len(op.Results) != 1 || op.Setup || op.ConfiguredReturn {
-		return false
-	}
-	pure := (op.Pure && op.Total) || (op.Summary != nil && op.Summary.Complete && effectFree(op) == query.True)
-	if !pure {
-		return false
-	}
-	if op.Results[0] == nil || op.Results[0].Unknown {
-		return false
-	}
-	for _, arg := range op.Arguments {
-		if _, ok := literalValue(arg); !ok {
-			return false
-		}
-	}
-	return true
-}
-
-// groundedExpectedForOperation searches sibling tests in the same file for
-// whole-result equality checks on the exact same resolved target definition
-// (op.Target, never bare name spelling), with equivalent supported inputs and
-// compatible pure/total non-double context. Scans ALL matching siblings and
-// abstains when any two siblings disagree on the expected value.
-func groundedExpectedForOperation(fileTests []*graph.Test, curTest *graph.Test, op *graph.Operation) (answer, graph.Span, bool) {
-	if !pureResolvedCall(op) {
-		return answer{}, graph.Span{}, false
-	}
-	if curTest == nil {
-		for _, s := range fileTests {
-			if s != nil && slices.Contains(s.Operations, op) {
-				curTest = s
-				break
-			}
-		}
-	}
-	if testPatchesTarget(curTest, op.Target) {
-		return answer{}, graph.Span{}, false
-	}
-	var found answer
-	var foundSpan graph.Span
-	matched := false
-	for _, s := range fileTests {
-		if s == nil || s == curTest || s.Skipped || slices.Contains(s.Operations, op) {
-			continue
-		}
-		if testPatchesTarget(s, op.Target) {
-			continue
-		}
-		for _, c := range s.Checks {
-			if c == nil || c.Kind == "inert" || s.IsIdle(c) || c.Kind != "equal" || len(c.Operands) < 2 {
-				continue
-			}
-			if slices.ContainsFunc(s.EnclosingRegions(c), func(reg *graph.Region) bool { return reg.Kind == "expected_failure" }) {
-				continue
-			}
-			subj := c.Operands[0]
-			if subj == nil || subj.Origin == nil || graph.SizeOf(subj) != nil {
-				continue
-			}
-			sop := subj.Origin
-			if !pureResolvedCall(sop) {
-				continue
-			}
-			if sop.Target != op.Target || equalInputs(op, sop) != query.True {
-				continue
-			}
-			x, ok := literalValue(c.Operands[1])
-			if !ok {
-				continue
-			}
-			if !matched {
-				found = x
-				foundSpan = c.Span
-				matched = true
-			} else if !answersEqual(found, x) {
-				// Conflicting sibling expectations: abstain regardless of order.
-				return answer{}, graph.Span{}, false
-			}
-		}
-	}
-	if !matched {
-		return answer{}, graph.Span{}, false
-	}
-	return found, foundSpan, true
-}
-
-// rejectingKindForConstraintObservation proves a rejecting check kind for a
-// typed constraint-observation alternative against a grounded whole-result
-// expected value (either from a direct whole-result equality check where
-// v.kind == "equality", or from a consistent sibling case calling the exact
-// same resolved target with equivalent inputs). Abstains ("") when uncertain,
-// ungrounded, or conflicting.
-func rejectingKindForConstraintObservation(fileTests []*graph.Test, v *constraintObservation, alt answer) (string, graph.Span) {
-	if v == nil || v.uncertain || v.part.v != nil || alt.Kind == "" {
-		return "", graph.Span{}
-	}
-	var expected answer
-	var groundSpan graph.Span
-	var ok bool
-	if v.kind == "equality" && v.expected != nil {
-		expected, ok = literalValue(v.expected)
-	}
-	if !ok && v.operation != nil {
-		expected, groundSpan, ok = groundedExpectedForOperation(fileTests, nil, v.operation)
-	}
+	expected, ok := literalValue(v.expected)
 	if !ok {
-		return "", graph.Span{}
+		return ""
 	}
-	rej := RejectingKindForWitness(expected, alt, v.kind)
-	if rej == "" {
-		return "", graph.Span{}
-	}
-	return rej, groundSpan
+	return RejectingKindForWitness(expected, alt, v.kind)
 }
 
 // Example returns the display value and whether it is one validated alternative.
