@@ -46,11 +46,12 @@ func (f registrationFile) siteKey(path string, span syntax.Span) siteKey {
 }
 
 // A nested registration can start several levels below the test
-// that invokes its helper. No intermediate row index proves ancestry.
+// that invokes its helper. Discovery marks unlisted and empty loops
+// RowsUnknown. Known inputs need no parent ordinal to prove enrollment.
 func (f registrationFile) caller(reg *lifecycle.Test) (siteKey, bool) {
 	root := reg
 	for {
-		if root.Provisional || root.RowsUnknown || root != reg && len(root.Rows) > 0 {
+		if root.Provisional || root.RowsUnknown {
 			return siteKey{}, true
 		}
 		if root.Parent == nil {

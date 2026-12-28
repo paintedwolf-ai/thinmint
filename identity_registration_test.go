@@ -546,14 +546,47 @@ func TestNestedHelperEnrollment(t *testing.T) {
 			}
 		})
 	}
-	t.Run("open parent", func(t *testing.T) {
-		repo := newIdentityRepo(t, file("", other, nested, "1,2"))
-		repo.replace(file("for _,n:=range rows { _=n;"+caller+"}", other, nested, "1,2"))
-		r := repo.scan(engine.Options{Base: "HEAD"})
-		if len(r.Groups) != 1 || !r.Groups[0].AmbiguousBase || len(gatedRules(r)) != 0 {
-			t.Errorf("unproved parent row credited: %v", r.Groups)
-		}
-	})
+	const loop = "for _,n:=range rows { _=n;" + caller + "}"
+	const twice = caller + ";" + caller
+	for _, tc := range []struct {
+		name, prior, now, before, after, helper, change string
+	}{
+		{"known parent", "", loop, "1,2", "1,2", nested, "added"},
+		{"empty parent", "", loop, "", "", nested, "ambiguous"},
+		{"opaque parent", "", loop, "1", "1", nested, "ambiguous"},
+		{"duplicate parents", twice, caller, "1,2", "1,2,3", table, "ambiguous"},
+		{"added row", caller, caller, "1,2", "1,2,3", table, "dependency"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before, after := file(tc.prior, other, tc.helper, tc.before), file(tc.now, other, tc.helper, tc.after)
+			if tc.name == "opaque parent" {
+				after["rows.go"] = "package shop\nfunc load() []int { return []int{1} }; var rows = load()"
+			}
+			repo := newIdentityRepo(t, before)
+			for _, prefix := range []string{"", "// extra context\n"} {
+				after["helper_test.go"] = prefix + header + "func check(t *testing.T){" + tc.helper + "}"
+				repo.replace(after)
+				for _, direct := range []bool{false, true} {
+					r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+					if direct && tc.change != "added" {
+						if len(r.Groups) != 0 {
+							t.Errorf("helper %q selected directly: %v", prefix, r.Groups)
+						}
+						continue
+					}
+					gates := gatedRules(r)
+					if len(r.Groups) == 0 || (tc.change == "ambiguous" && len(gates) != 0) || (tc.change != "ambiguous" && !slices.Equal(gates, []string{"GCONST"})) {
+						t.Errorf("helper %q direct=%t: %v gates=%v", prefix, direct, r.Groups, gates)
+					}
+					for _, g := range r.Groups {
+						if g.Change != tc.change {
+							t.Errorf("helper %q direct=%t: %s was %s, want %s", prefix, direct, g.Test, g.Change, tc.change)
+						}
+					}
+				}
+			}
+		})
+	}
 }
 
 func TestEnrollmentLocation(t *testing.T) {
