@@ -410,51 +410,37 @@ func (w stage) possible(v *graph.Value) []*double {
 }
 
 func (w stage) candidates(v *graph.Value, seen map[*graph.Value]bool, selected map[*graph.Value][]*double) ([]*double, bool) {
-	if v == nil || seen[v] {
-		return nil, false
-	}
-	if v.Kind != graph.JoinKind {
-		seen[v] = true
-		if d := w.about[v].double; d != nil {
-			return []*double{d}, false
-		}
-		ds := selected[v]
-		return ds, len(ds) > 0
-	}
 	var out []*double
-	ambiguous := false
 	added := map[*double]bool{}
-	add := func(d *double) {
-		if !added[d] {
-			added[d] = true
-			out = append(out, d)
-		}
-	}
-	var visit func(*graph.Value)
-	visit = func(x *graph.Value) {
+	ambiguous := false
+	pending := []*graph.Value{v}
+	for len(pending) != 0 {
+		i := len(pending) - 1
+		x := pending[i]
+		pending = pending[:i]
 		if x == nil || seen[x] {
-			return
+			continue
 		}
 		seen[x] = true
+		ds := selected[x]
 		if d := w.about[x].double; d != nil {
-			add(d)
-			return
-		}
-		if ds := selected[x]; len(ds) > 0 {
+			ds = []*double{d}
+		} else if len(ds) > 0 {
 			ambiguous = true
 			w.cost.Work += len(ds)
-			for _, d := range ds {
-				add(d)
+		} else if x.Kind == graph.JoinKind {
+			w.cost.Work += len(x.Deps)
+			for _, child := range slices.Backward(x.Deps) {
+				pending = append(pending, child)
 			}
 		}
-		if x.Kind == graph.JoinKind {
-			w.cost.Work += len(x.Deps)
-			for _, arg := range x.Deps {
-				visit(arg)
+		for _, d := range ds {
+			if !added[d] {
+				added[d] = true
+				out = append(out, d)
 			}
 		}
 	}
-	visit(v)
 	return out, ambiguous
 }
 
