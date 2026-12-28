@@ -539,6 +539,9 @@ func (c call) delegate(op *graph.Operation, fn *closure, run func(*closure) *gra
 	for _, x := range c.test.Operations[from:] {
 		if x.Target != "" && x.Target == op.Target {
 			ran = max(ran, c.everywhere(x))
+			if c.overBudget() {
+				return perhaps, result
+			}
 		} else if x.Production || x.MayBeProduction || x.Unknown {
 			// A summarized call can delegate without recording its callees.
 			ran = max(ran, perhaps)
@@ -564,7 +567,10 @@ func (w *ways) everywhere(what any) verdict {
 	some, all := false, true
 	seen := map[*event]verdict{}
 	for _, p := range w.now.paths {
-		on := p.last.has(what, seen)
+		on := w.has(p.last, what, seen)
+		if w.overBudget() {
+			return perhaps
+		}
 		some, all = some || on != no, all && on == yes
 	}
 	switch {
