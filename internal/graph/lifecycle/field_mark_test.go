@@ -961,7 +961,10 @@ def test_a():
     assert True
 `,
 	}, "test_marks.py")
-	if len(literalTests) != 1 || hasReason(literalTests[0].Assumed, resolve.DirectorySearched) {
+	if len(literalTests) != 1 {
+		t.Fatalf("literal control: got %d tests, want 1", len(literalTests))
+	}
+	if hasReason(literalTests[0].Assumed, resolve.DirectorySearched) {
 		t.Errorf("literal control unexpectedly carried DirectorySearched: Assumed=%+v", literalTests[0].Assumed)
 	}
 
@@ -976,7 +979,10 @@ def test_a():
 		"third_party/flags/__init__.py": "FLAG = False\n",
 		"test_marks.py":                 repeated,
 	}, "test_marks.py")
-	if len(repeatedTests) != 1 || repeatedTests[0].Lenient == nil || !repeatedTests[0].Lenient.Runs {
+	if len(repeatedTests) != 1 {
+		t.Fatalf("repeated conditional append: got %d tests, want 1", len(repeatedTests))
+	}
+	if repeatedTests[0].Lenient == nil || !repeatedTests[0].Lenient.Runs {
 		t.Fatalf("repeated conditional append Lenient=%+v, want Runs=true", repeatedTests[0].Lenient)
 	}
 	dirSearchedCount := 0
@@ -987,6 +993,37 @@ def test_a():
 	}
 	if dirSearchedCount != 1 {
 		t.Errorf("repeated conditional appends DirectorySearched count=%d, want 1 (Assumed=%+v)", dirSearchedCount, repeatedTests[0].Assumed)
+	}
+
+	// Two imported predicates with distinct directory evidence through conditional replacement
+	// must retain both distinct origins rather than collapsing by reason alone.
+	distinctTests := discoverFiles(t, map[string]string{
+		"third_party/flags_a/__init__.py": "FLAG_A = False\n",
+		"third_party/flags_b/__init__.py": "FLAG_B = False\n",
+		"test_marks.py": `import os, pytest
+from flags_a import FLAG_A
+from flags_b import FLAG_B
+pytestmark = [pytest.mark.xfail(FLAG_A, reason="a")]
+if os.environ.get("ALT"):
+    pytestmark = [pytest.mark.xfail(FLAG_B, reason="b")]
+def test_a():
+    assert True
+`,
+	}, "test_marks.py")
+	if len(distinctTests) != 1 {
+		t.Fatalf("distinct origins conditional replacement: got %d tests, want 1", len(distinctTests))
+	}
+	if distinctTests[0].Lenient == nil || !distinctTests[0].Lenient.Never {
+		t.Fatalf("distinct origins conditional replacement Lenient=%+v, want Never=true", distinctTests[0].Lenient)
+	}
+	var distinctDirOrigins []resolve.Assumption
+	for _, a := range distinctTests[0].Assumed {
+		if a.Reason == resolve.DirectorySearched {
+			distinctDirOrigins = append(distinctDirOrigins, a)
+		}
+	}
+	if len(distinctDirOrigins) != 2 || distinctDirOrigins[0] == distinctDirOrigins[1] {
+		t.Errorf("distinct origins conditional replacement DirectorySearched=%+v, want 2 distinct origins", distinctDirOrigins)
 	}
 
 	// Unconditional replacement discarding prior assumption-bearing xfail must not leak stale reliance.
@@ -1000,7 +1037,10 @@ def test_a():
     assert True
 `,
 	}, "test_marks.py")
-	if len(discardedTests) != 1 || discardedTests[0].Lenient != nil || hasReason(discardedTests[0].Assumed, resolve.DirectorySearched) {
+	if len(discardedTests) != 1 {
+		t.Fatalf("discarded unconditional replacement: got %d tests, want 1", len(discardedTests))
+	}
+	if discardedTests[0].Lenient != nil || hasReason(discardedTests[0].Assumed, resolve.DirectorySearched) {
 		t.Errorf("discarded unconditional replacement leaked stale state: Lenient=%+v Assumed=%+v", discardedTests[0].Lenient, discardedTests[0].Assumed)
 	}
 }
