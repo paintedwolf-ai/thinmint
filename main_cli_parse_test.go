@@ -114,6 +114,10 @@ def test_items():
 		if out, err := initGit.CombinedOutput(); err != nil {
 			t.Fatalf("git init: %v (%s)", err, out)
 		}
+		addGit := exec.Command("git", "-C", dir, "add", "validate/test_items.py")
+		if out, err := addGit.CombinedOutput(); err != nil {
+			t.Fatalf("git add: %v (%s)", err, out)
+		}
 		t.Chdir(dir)
 		var scanOut bytes.Buffer
 		err = runTo([]string{"scan", "--format", "json", "--rules-file", bundleDir, "validate", bundleDir}, &scanOut)
