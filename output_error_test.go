@@ -40,7 +40,7 @@ func TestReportRenderersPropagateWriteErrors(t *testing.T) {
 			Tests:  1,
 			Checks: 1,
 		},
-		Groups: []engine.Group{
+		Groups: []*engine.Group{
 			{
 				ID:          "grp1",
 				Test:        "test_example",
