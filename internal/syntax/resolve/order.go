@@ -281,3 +281,45 @@ func (q *importing) overtaken(f *file, id Identity, wilds []*decl, name string, 
 	}
 	return id
 }
+
+// Rebindings lists functions and classes with competing definitions in an
+// ordered namespace. True means definitely replaced, false means uncertain.
+func (s *linkedState) Rebindings(owner syntax.Node) map[syntax.Node]bool {
+	f := s.files[owner.Tree().Path()]
+	if f == nil || !f.ordered() || f.scopes[owner] == nil {
+		return nil
+	}
+	scope := f.scopes[owner]
+	var out map[syntax.Node]bool
+	for name, ds := range scope.groups {
+		if len(ds) < 2 || !slices.ContainsFunc(ds, func(d *decl) bool { return d.kind == function || d.kind == class }) {
+			continue
+		}
+		end := f.final(owner, name, anySpace)
+		known := !f.tree.HasLoss() && !f.dynamic(owner) && len(scope.wilds) == 0
+		replaced := known && end.spent
+		var kept syntax.Node
+		if known && !end.maybe && len(end.ds) == 1 {
+			last := end.ds[0]
+			// Assignments and decorators can return the original object.
+			switch last.kind {
+			case function, class:
+				kept = last.node()
+				replaced = len(kept.All(syntax.PartAnnotations)) == 0
+			case variable:
+				v := last.value()
+				replaced = last.via == nil && v.Valid() && v.Kind() == syntax.Literal
+			}
+		}
+		for _, d := range ds {
+			if d.kind != function && d.kind != class || d.node() == kept {
+				continue
+			}
+			if out == nil {
+				out = make(map[syntax.Node]bool)
+			}
+			out[d.node()] = replaced
+		}
+	}
+	return out
+}

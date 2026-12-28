@@ -19,6 +19,7 @@ type program interface {
 	Tree(path string) (*syntax.Tree, bool)
 	Lineage(class syntax.Node) (classes []syntax.Node, outside []resolve.Base, assumed []resolve.Assumption)
 	Declares(class syntax.Node) []syntax.Node
+	Rebindings(owner syntax.Node) map[syntax.Node]bool
 	Type(n syntax.Node) resolve.Identity
 	Visible(surface string) []*syntax.Tree
 	TestWrites([]syntax.Node) (map[resolve.Binding]bool, bool)
