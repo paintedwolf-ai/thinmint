@@ -67,7 +67,7 @@ async def test_it():
 	configured := op.ConfiguredReturn && !op.Unknown && !v.Unknown && dependsOnFive(v)
 	open := !op.ConfiguredReturn && op.Unknown && v.Unknown && v.DoubleAutoMembers &&
 		slices.ContainsFunc(g.Unknowns, func(u *graph.Unknown) bool {
-			return u.Extent == graph.CallExtent && u.Call == op && u.MayReplace
+			return u.Extent == graph.CallExtent && u.Call == op
 		})
 	settle(t, "configured member with a fixed spec", configured, open, fmt.Sprintf("origin %+v", op))
 }

@@ -597,7 +597,7 @@ func valueLabel(v *graph.Value) string {
 }
 
 func valueRole(t *graph.Test, v *graph.Value) string {
-	if slices.Contains(t.Parameters, v) {
+	if slices.ContainsFunc(t.Parameters, func(p graph.Parameter) bool { return p.Value == v }) {
 		return "parameter"
 	}
 	if v.Origin != nil {

@@ -339,3 +339,104 @@ func TestAnAnnotationAndACallOfOneName(t *testing.T) {
 		}
 	}
 }
+
+// Ordinary function bodies need no call identities for annotation-only registration.
+// A call can still contain a declaration, and a test can call a helper.
+func TestAnnotationOnlyCalls(t *testing.T) {
+	t.Parallel()
+	const marks = `framework: marks
+surfaces: [js, py]
+bind: [{import: plugin}]
+names:
+  test: {registers: test, by: annotation}
+`
+	annotations := lifecycleTables(t, marks)
+	both := lifecycleTables(t, marks, sharedName)
+	for _, surface := range []string{"js", "py"} {
+		queries := func(ordinary, top []*syntax.Draft, calls bool) int {
+			marked := with(st.Func("adds"), on(dotted("plugin.test")))
+			tree := st.File(t, st.Surface(t, surface), "a", append(top,
+				st.Func("production", ordinary...),
+				st.Call(st.Name("wrapper"), marked),
+				st.Call(dotted("plugin.test"), text("called"), arrow(nil)))...)
+			p := &countingNames{double: &double{imports: map[string]string{"plugin": "plugin"}, trees: map[string]*syntax.Tree{"a": tree}}}
+			set, want := annotations, "adds runs"
+			if calls {
+				set, want = both, "adds runs, called runs"
+			}
+			tests, open := discover(p, set, nil, tree)
+			if got := summary(tests); got != want || len(open) != 0 || tests[0].Framework != "marks" {
+				t.Fatalf("%s: got %q, open %v, want %q", surface, got, open, want)
+			}
+			return p.queries
+		}
+		plain := queries(nil, nil, false)
+		var work []*syntax.Draft
+		for range 64 {
+			work = append(work, st.Call(st.Name("work")))
+		}
+		if got := queries(work, nil, false); got != plain {
+			t.Errorf("%s: calls in ordinary code changed lookups from %d to %d", surface, plain, got)
+		}
+		if queries(nil, work, false) <= plain {
+			t.Errorf("%s: a top-level call may skip the file", surface)
+		}
+		queries(nil, nil, true)
+	}
+
+	// Calling a member can register a decorated local function even when
+	// the framework has no call registrations or handles.
+	const helper = `import plugin
+class Scope:
+    @plugin.test
+    def outer(self):
+        self.helper()
+    def helper(self):
+        @plugin.test
+        def nested(): pass
+`
+	for _, source := range []string{helper, strings.Replace(helper, "        @plugin.test\n", "", 1)} {
+		tests, open, err := discoverIn(t, annotations, "test_mark.py", map[string]string{"test_mark.py": source})
+		if err != nil || len(open) != 0 || len(tests) == 0 || tests[0].Name != "outer" || !tests[0].Runs.Runs {
+			t.Fatalf("tests %s, open %v, error %v", under(tests), open, err)
+		}
+		if source != helper {
+			if len(tests) != 1 {
+				t.Fatalf("unmarked local registered: %s", under(tests))
+			}
+			continue
+		}
+		children := slices.DeleteFunc(tests[1:], func(x *Test) bool { return x.Parent == nil })
+		if len(children) != 1 || children[0].Parent != tests[0] || children[0].Name != "nested" || !children[0].Runs.Runs || len(children[0].Via) != 1 {
+			t.Fatalf("expected one child registered through helper, got %s", under(children))
+		}
+	}
+}
+
+// A caller with no lifecycle rows can still hold a factory from another surface.
+func TestFactoryFromAnotherSurface(t *testing.T) {
+	t.Parallel()
+	set := lifecycleTables(t, `framework: sample
+surfaces: [ts]
+bind: [{import: plugin}]
+names:
+  Choose:
+    modifies: [tag]
+    options:
+    - {at: {argument: 0}, is: [true], then: {yields: factory}}
+`)
+	for _, tc := range []struct {
+		flag *syntax.Draft
+		open int
+	}{
+		{st.Call(st.Name("pending")), 1}, {flag("false"), 0},
+	} {
+		factory := st.File(t, st.Surface(t, "ts"), "factory.ts", st.Let("held", st.Call(dotted("plugin.Choose"), tc.flag)))
+		caller := st.File(t, st.Surface(t, "js"), "uses.js", st.Call(st.Name("held")))
+		d := &double{imports: map[string]string{"plugin": "plugin"}, trees: map[string]*syntax.Tree{"factory.ts": factory, "uses.js": caller}}
+		tests, open := discover(d, set, nil, caller)
+		if len(tests) != 0 || len(open) != tc.open || len(open) > 0 && open[0].Declaration.Tree() != caller {
+			t.Fatalf("got %q and %v, want %d unresolved registrations in caller", summary(tests), open, tc.open)
+		}
+	}
+}

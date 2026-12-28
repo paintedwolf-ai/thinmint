@@ -111,6 +111,7 @@ type Row struct {
 // Cell gives one parameter or loop variable its value.
 type Cell struct {
 	Target, Value syntax.Node
+	Name          string // resolved key of a named binding, empty for ordered inputs
 }
 
 // Result says how the framework judges what the body returns.

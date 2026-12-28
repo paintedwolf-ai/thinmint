@@ -211,6 +211,10 @@ type priorEvidence struct {
 	ambiguous map[*graph.Test]bool
 }
 
+func sameBindings(a, b *graph.Test) bool {
+	return slices.EqualFunc(a.Parameters, b.Parameters, func(x, y graph.Parameter) bool { return x.Name == y.Name })
+}
+
 // pair resolves shared uncertainty once per file. Identical bytes permit
 // site comparisons. Across edits an unresolved row leaves its family open.
 func (p *priorEvidence) pair(old, current *snapshot, from, path string, tests []*graph.Test, others func() (*candidateSources, error)) error {
@@ -238,11 +242,12 @@ func (p *priorEvidence) pair(old, current *snapshot, from, path string, tests []
 		return nil
 	}
 	var settled map[syntax.Span]bool
-	families := map[string]bool{}
+	// A nil family is open. Otherwise keep a prior named row as its binding domain.
+	families := map[string]*graph.Test{}
 	if fixed {
 		settled = current.code[path].SettledSites(old.code[from])
 	} else {
-		mark := func(name string, scope []string) { families[familyKey(name, scope)] = true }
+		mark := func(name string, scope []string) { families[familyKey(name, scope)] = nil }
 		old.code[from].OpenRows(mark)
 		current.code[path].OpenRows(mark)
 	}
@@ -256,7 +261,14 @@ func (p *priorEvidence) pair(old, current *snapshot, from, path string, tests []
 			if fixed {
 				settled[registrationSite(t)] = false
 			} else {
-				families[scopedKey(t, caseName(t))] = true
+				families[scopedKey(t, caseName(t))] = nil
+			}
+		} else if !fixed && len(t.Parameters) > 0 && t.Parameters[0].Name != "" {
+			family := scopedKey(t, caseName(t))
+			if prior, ok := families[family]; !ok {
+				families[family] = t
+			} else if prior != nil && !sameBindings(prior, t) {
+				families[family] = nil
 			}
 		}
 	}
@@ -281,7 +293,10 @@ func (p *priorEvidence) pair(old, current *snapshot, from, path string, tests []
 		}
 		seen[k] = t
 		family := scopedKey(t, caseName(t))
-		if k.open || fixed && !settled[registrationSite(t)] || families[family] || sources.families.other(familyOrigin{domain, family}, from) {
+		// If the declaration and binding keys both changed, novelty is unproved.
+		prev, known := families[family]
+		open := known && (prev == nil || prev.DeclarationHash != t.DeclarationHash && !sameBindings(prev, t))
+		if k.open || fixed && !settled[registrationSite(t)] || open || sources.families.other(familyOrigin{domain, family}, from) {
 			p.ambiguous[t] = true
 		}
 	}

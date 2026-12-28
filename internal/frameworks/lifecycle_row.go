@@ -146,13 +146,19 @@ type Rows struct {
 	Names  []Source `doc:"names"`
 }
 
+// AppliesBy reports whether the row accepts this use of a name.
+// An unspecified use accepts both calls and annotations.
+func (r *LifecycleRow) AppliesBy(way string) bool {
+	return r.By == "" || (r.By == "annotation") == (way == "annotation")
+}
+
 // By keeps the rows that apply to an annotation, or those that apply to a call.
 // A row that does not say how it applies is kept.
 func (m Match) By(way string) (Match, bool) {
 	var out Match
 	for i, from := range m.From {
 		rows := slices.DeleteFunc(slices.Clone(m.lifecycle[i]), func(r *LifecycleRow) bool {
-			return (r.By == "annotation") != (way == "annotation") && r.By != ""
+			return !r.AppliesBy(way)
 		})
 		if len(rows)+len(m.checks[i]) > 0 {
 			out.From, out.checks, out.lifecycle = append(out.From, from), append(out.checks, m.checks[i]), append(out.lifecycle, rows)

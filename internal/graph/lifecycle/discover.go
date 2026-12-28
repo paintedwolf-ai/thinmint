@@ -108,6 +108,9 @@ func (s *Scan) read(f *file, t *syntax.Tree) {
 		scopes: map[syntax.Node]*scope{},
 		scan:   s,
 	}
+	if !s.sight(t).mayCall {
+		e.noCalls = t
+	}
 	e.project = newProject(s, e.constantText)
 	top := e.file(t)
 	e.walk(t.Root(), place{scope: top, mark: top.mark.and(top.flag)})
@@ -138,6 +141,7 @@ type reader struct {
 type engine struct {
 	*reader
 	scan         *Scan
+	noCalls      *syntax.Tree           // only this tree is known to have no call registrations
 	scopes       map[syntax.Node]*scope // files and classes, also those of other files
 	found        []*found
 	unclassified []Unclassified
