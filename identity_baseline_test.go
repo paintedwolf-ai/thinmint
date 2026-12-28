@@ -387,6 +387,7 @@ func TestCollectionAfterReplacement(t *testing.T) {
 
 func TestRetainedAfterRemoval(t *testing.T) {
 	for name, c := range map[string]struct{ src, remove string }{
+		"decorator":       {"def expose(fn):\n    global test_saved\n    test_saved = fn\n    return fn\n@expose\ndef test_total(): assert True\n", "del test_total\n"},
 		"call argument":   {"import pytest\ndef test_total(): assert True\ntest_saved = pytest.mark.slow(test_total)\n", "del test_total\n"},
 		"nested subclass": {"class TestBase:\n    def test_total(self): assert True\nclass TestGroup:\n    class TestStore(TestBase): pass\n", "del TestBase\n"},
 		"second binding":  {"def test_total(): assert True\ntest_saved = test_total\n", "del test_total\n"},
