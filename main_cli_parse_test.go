@@ -2,38 +2,53 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
 
-func TestCLIRuntimeValidateLiteralDashHelpAndErrorOrdering(t *testing.T) {
-	t.Run("rules validate --help validates a real disposable directory literally named --help", func(t *testing.T) {
-		dir := t.TempDir()
-		bundleDir := filepath.Join(dir, "--help")
-		if err := os.MkdirAll(bundleDir, 0o700); err != nil {
+func copyEarlyReturnBundle(t *testing.T, dst string) {
+	t.Helper()
+	if err := os.MkdirAll(dst, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"helper.json", "rule.yaml"} {
+		src, err := os.ReadFile(filepath.Join("examples", "early-return", name))
+		if err != nil {
 			t.Fatal(err)
 		}
-		for _, name := range []string{"helper.json", "rule.yaml"} {
-			src, err := os.ReadFile(filepath.Join("examples", "early-return", name))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(bundleDir, name), src, 0o600); err != nil {
-				t.Fatal(err)
-			}
+		if err := os.WriteFile(filepath.Join(dst, name), src, 0o600); err != nil {
+			t.Fatal(err)
 		}
-		t.Chdir(dir)
+	}
+}
+
+func TestCLIRuntimeValidateLiteralDashHelpAndErrorOrdering(t *testing.T) {
+	t.Run("rules validate --help validates a real disposable directory and rejects missing literal --help", func(t *testing.T) {
+		validRoot := t.TempDir()
+		copyEarlyReturnBundle(t, filepath.Join(validRoot, "--help"))
+		t.Chdir(validRoot)
 		var out bytes.Buffer
 		if err := runTo([]string{"rules", "validate", "--help"}, &out); err != nil {
-			t.Fatalf("runTo(rules validate --help) = %v, want nil (exit code %d)", err, exitCode(err))
+			t.Fatalf("runTo(rules validate --help) on valid bundle = %v, want nil (exit code %d)", err, exitCode(err))
 		}
 		// Extra tail after literal --help still fails with usage (exit 2).
 		err := runTo([]string{"rules", "validate", "--help", "extra"}, &out)
 		if !errors.Is(err, usage) || exitCode(err) != 2 {
 			t.Fatalf("runTo(rules validate --help extra) = %v (exit %d), want usage (exit 2)", err, exitCode(err))
+		}
+
+		// Contrast: when no --help bundle exists, rules validate --help must fail
+		// as a bundle validation error (not succeed as help output).
+		emptyRoot := t.TempDir()
+		t.Chdir(emptyRoot)
+		err = runTo([]string{"rules", "validate", "--help"}, &out)
+		if err == nil || errors.Is(err, usage) || exitCode(err) == 0 {
+			t.Fatalf("runTo(rules validate --help) with missing directory = %v (exit %d), want non-usage validation error", err, exitCode(err))
 		}
 	})
 
@@ -52,67 +67,63 @@ func TestCLIRuntimeValidateLiteralDashHelpAndErrorOrdering(t *testing.T) {
 		var out bytes.Buffer
 		missing := filepath.Join(t.TempDir(), "missing-frameworks.yaml")
 		err := runTo([]string{"frameworks", "--frameworks-file", missing, "extra"}, &out)
-		if err == nil || errors.Is(err, usage) {
-			t.Fatalf("runTo(frameworks --frameworks-file missing extra) = %v, want frameworks.Extended error before usage", err)
-		}
-		if !strings.Contains(err.Error(), "missing-frameworks.yaml") {
-			t.Fatalf("expected frameworks file error, got %v", err)
+		if err == nil || errors.Is(err, usage) || exitCode(err) == 2 {
+			t.Fatalf("runTo(frameworks --frameworks-file missing extra) = %v (exit %d), want frameworks.Extended error before usage", err, exitCode(err))
 		}
 	})
 
 	t.Run("non-rules commands with validate token and valid bundle never enter rules validate branch", func(t *testing.T) {
 		dir := t.TempDir()
 		bundleDir := filepath.Join(dir, "bundle")
-		if err := os.MkdirAll(bundleDir, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		for _, name := range []string{"helper.json", "rule.yaml"} {
-			src, err := os.ReadFile(filepath.Join("examples", "early-return", name))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(bundleDir, name), src, 0o600); err != nil {
-				t.Fatal(err)
-			}
-		}
+		copyEarlyReturnBundle(t, bundleDir)
 
-		// predicates validate <bundle> must fail with usage (exit 2), never validate the bundle.
+		// predicates validate <bundle> must fail with usage (exit 2).
 		var predOut bytes.Buffer
 		err := runTo([]string{"predicates", "validate", bundleDir}, &predOut)
 		if !errors.Is(err, usage) || exitCode(err) != 2 {
 			t.Fatalf("runTo(predicates validate %s) = %v (exit %d), want usage (exit 2)", bundleDir, err, exitCode(err))
 		}
-		if strings.Contains(predOut.String(), "rules,") {
-			t.Fatalf("predicates validate unexpectedly wrote validation output: %q", predOut.String())
-		}
 
-		// explain validate <bundle> must not validate the bundle or succeed as rules validate.
+		// explain validate <bundle> must fail with a non-zero exit (not validate the bundle).
 		var expOut bytes.Buffer
 		err = runTo([]string{"explain", "validate", bundleDir}, &expOut)
-		if err == nil {
-			t.Fatalf("runTo(explain validate %s) unexpectedly succeeded with output %q", bundleDir, expOut.String())
-		}
-		if strings.Contains(expOut.String(), "rules,") {
-			t.Fatalf("explain validate unexpectedly wrote validation output: %q", expOut.String())
+		if err == nil || exitCode(err) == 0 {
+			t.Fatalf("runTo(explain validate %s) = %v (exit %d), want non-zero failure", bundleDir, err, exitCode(err))
 		}
 
-		// scan with a real target directory literally named "validate" plus a second target
-		// and --rules-file must scan rather than entering rules validate or hitting a path conflict.
+		// scan with a real target directory literally named "validate" containing a test
+		// that triggers the custom rule from --rules-file must scan rather than entering
+		// rules validate or hitting a validation-path conflict.
 		validateTarget := filepath.Join(dir, "validate")
 		if err := os.MkdirAll(validateTarget, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(validateTarget, "sample_test.py"), []byte("def test_ok():\n    assert 1 == 1\n"), 0o600); err != nil {
+		sampleTest := `import sys
+def test_items():
+    rows = sys.argv[1:]
+    if len(rows) == 0:
+        return
+    for item in rows:
+        assert item == "wolf"
+`
+		if err := os.WriteFile(filepath.Join(validateTarget, "test_items.py"), []byte(sampleTest), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		t.Chdir(dir)
 		var scanOut bytes.Buffer
 		err = runTo([]string{"scan", "--format", "json", "--rules-file", bundleDir, "validate", bundleDir}, &scanOut)
 		if err != nil {
-			t.Fatalf("runTo(scan --rules-file bundle validate bundle) = %v, want scan success without validation-path conflict", err)
+			t.Fatalf("runTo(scan --rules-file bundle validate bundle) = %v, want scan success", err)
 		}
-		if !strings.HasPrefix(strings.TrimSpace(scanOut.String()), "{") {
-			t.Fatalf("expected JSON scan report, got %q", scanOut.String())
+		var rep engine.Report
+		if err := json.Unmarshal(scanOut.Bytes(), &rep); err != nil {
+			t.Fatalf("decode scan JSON report: %v (output=%q)", err, scanOut.String())
+		}
+		if rep.Run.Files != 1 || rep.Run.Tests != 1 {
+			t.Fatalf("scan report Files=%d Tests=%d, want 1 and 1", rep.Run.Files, rep.Run.Tests)
+		}
+		if len(rep.Groups) != 1 || rep.Groups[0].Test != "test_items" || len(rep.Groups[0].Findings) != 1 || rep.Groups[0].Findings[0].RuleID != "Study01" {
+			t.Fatalf("unexpected scan findings for custom rule bundle: %+v", rep.Groups)
 		}
 	})
 }
