@@ -26,6 +26,7 @@ const (
 )
 
 type Parameter struct {
+	Index *Value // position when the loop binds a dense sequence index
 	Value *Value
 	Name  string // resolved key of a named binding, empty for ordered inputs
 }

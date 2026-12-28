@@ -51,6 +51,12 @@ func rowKey(t *graph.Test) (string, bool) {
 			}
 			parts = append(parts, p.Name)
 		}
+		if p.Index != nil {
+			if !stableInput(p.Index) {
+				return "open", false
+			}
+			parts = append(parts, "index", p.Index.Raw)
+		}
 		v := p.Value
 		if !stableInput(v) {
 			return "open", false

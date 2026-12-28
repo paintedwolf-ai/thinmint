@@ -711,3 +711,40 @@ func TestSubtestSequenceRows(t *testing.T) {
 		}
 	})
 }
+
+func TestScalarPositionAcknowledgements(t *testing.T) {
+	for _, tc := range []struct {
+		target, use string
+		remaining   int
+	}{
+		{"i", "_ = i", 0},
+		{"i, v", "_, _ = i, v", 0},
+		{"_, v", "_ = v", 2},
+	} {
+		t.Run(tc.target, func(t *testing.T) {
+			input := func(values string) map[string]string {
+				return map[string]string{"cases_test.go": fmt.Sprintf(`package p
+import ("testing"; "github.com/stretchr/testify/assert")
+func TestRows(t *testing.T) {
+ for %s := range []int{%s} {
+  t.Run("case", func(t *testing.T) { %s; assert.True(t, true) })
+ }
+}
+`, tc.target, values, tc.use)}
+			}
+			repo := newIdentityRepo(t, input("10,20"))
+			prior := findingIDs(repo.scan(engine.Options{}), "GCONST")
+			if len(prior) != 2 || prior[0] == prior[1] {
+				t.Fatalf("initial rows %v", prior)
+			}
+			ack := acknowledge(prior)
+			for values, want := range map[string]int{"1:20,0:10": 2, "20,10": tc.remaining} {
+				repo.replace(input(values))
+				r := repo.scan(engine.Options{Acknowledgements: ack})
+				if len(r.Acknowledged) != want || len(findingIDs(r, "GCONST")) != 2-want {
+					t.Fatalf("%s: acknowledged %v, findings %v", values, r.Acknowledged, findingIDs(r, "GCONST"))
+				}
+			}
+		})
+	}
+}

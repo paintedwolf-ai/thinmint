@@ -74,7 +74,7 @@ func (e *reader) addRows(t *Test, f *found) {
 		}
 	}
 	for i, row := range rows {
-		rows[i].LiteralHash = e.literalHash(row, t.Declaration, sequence, i)
+		rows[i].LiteralHash = e.literalHash(row, t.Declaration, sequence)
 	}
 	f.made = made
 	t.Rows = rows
@@ -139,7 +139,10 @@ func rowTargets(rows []Row) []syntax.Node {
 	var out []syntax.Node
 	for _, r := range rows {
 		for _, c := range r.Cells {
-			if !slices.Contains(out, c.Target) {
+			if c.Index != nil && !slices.Contains(out, c.Index.Target) {
+				out = append(out, c.Index.Target)
+			}
+			if c.Target.Valid() && !slices.Contains(out, c.Target) {
 				out = append(out, c.Target)
 			}
 		}
@@ -178,14 +181,24 @@ func (i *iteration) empty(e *reader) bool {
 }
 
 func (i iteration) rows() []Row {
-	target := i.at.One(syntax.PartTarget)
-	// The loop already bound its key. An item cannot specialize it.
-	if !target.Valid() || i.at.IteratesKeys() {
+	key, value := i.at.IterationTargets()
+	if key.Valid() && key.Kind() == syntax.Binding {
+		key = key.One(syntax.PartTargets)
+	}
+	position := i.table.Valid() && key.Valid() && !(key.Kind() == syntax.Pattern && key.Attr(syntax.AttrForm) == "any")
+	if position && key.Kind() != syntax.Name {
+		return nil
+	}
+	if !value.Valid() && !position {
 		return nil
 	}
 	var out []Row
-	for _, item := range i.items {
-		out = append(out, Row{At: item, Cells: []Cell{{Target: target, Value: item}}})
+	for p, item := range i.items {
+		cell := Cell{Target: value, Value: item}
+		if position {
+			cell.Index = &LoopIndex{Loop: i.at, Target: key, Position: p}
+		}
+		out = append(out, Row{At: item, Cells: []Cell{cell}})
 	}
 	return out
 }

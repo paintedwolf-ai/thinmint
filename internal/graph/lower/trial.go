@@ -442,16 +442,42 @@ func (w *walker) bindRow(row *lifecycle.Row) {
 			v = w.made(row.At, "id")
 			v.Unknown = true
 		}
+		params[i] = graph.Parameter{Value: v, Name: c.Name}
+		if index := c.Index; index != nil {
+			params[i].Index = binder{w}.bindIndex(index)
+			if params[i].Index == nil {
+				w.test.RowKind = graph.UnidentifiedRows
+				w.test.LiteralRowHash = nil
+				w.unknown(unknown{reason: "the loop index at registration is not established", at: index.Target, extent: graph.VariableExtent})
+			}
+		}
 		if c.Target.Valid() {
 			w.bind(c.Target, v)
 		}
-		params[i] = graph.Parameter{Value: v, Name: c.Name}
 	}
 	// Order only the identity projection. Evaluate and bind in source order.
 	if len(params) > 1 && params[0].Name != "" {
 		slices.SortFunc(params, func(a, b graph.Parameter) int { return cmp.Compare(a.Name, b.Name) })
 	}
 	w.test.Parameters = params
+}
+
+// Only specialize the very value supplied by the loop. A write before
+// registration can change the key without changing the source sequence.
+func (b binder) bindIndex(index *lifecycle.LoopIndex) *graph.Value {
+	for _, loop := range slices.Backward(b.targets) {
+		if loop.node != index.Loop {
+			continue
+		}
+		id := b.Identity(index.Target).Binding
+		if loop.key == nil || !id.Scope.Valid() || b.now.env.kept(b.slotOf(id)) != loop.key {
+			return nil
+		}
+		key := b.literal(index.Target, syntax.LiteralValue{Form: "number", Value: strconv.Itoa(index.Position), Complete: true})
+		b.bind(index.Target, key)
+		return key
+	}
+	return nil
 }
 
 // inputs gives each input its value and then runs the rest. A provider that
