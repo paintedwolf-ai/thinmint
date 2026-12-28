@@ -285,3 +285,17 @@ func TestRangeNestedIndices(t *testing.T) {
 		}
 	}
 }
+
+func TestRangeElementReference(t *testing.T) {
+	const source = "package shop\ntype Item struct{ Price int }\nfunc Reprice(x []*Item) {for i:=range x {x[i].Price=5}}"
+	const start = "package shop\nimport \"testing\"\nfunc TestShop(t *testing.T){p:=&Item{Price:2}; data:=[]*Item{{Price:1},p}; other:=[]*Item{{Price:2}};_,_=data,other;"
+	for _, c := range []struct{ arg, want string }{
+		{"data", maybe}, {"data[1:]", maybe}, {"other[0:]", always},
+	} {
+		body := start + "Reprice(" + c.arg + "); if p.Price==2 {return}; t.Fatal()}"
+		g := lowerFiles(t, map[string]string{"shop.go": source, "shop_test.go": body}, "shop_test.go")
+		if got := returned(g); got != c.want {
+			t.Errorf("%s: %s, want %s", body, got, c.want)
+		}
+	}
+}
