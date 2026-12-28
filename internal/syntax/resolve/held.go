@@ -309,7 +309,7 @@ func (h holding) use(at syntax.Node, held []Constant) bool {
 		case syntax.Template, syntax.Range, syntax.Pattern, syntax.Module, syntax.Class:
 			return true
 		case syntax.Loop:
-			if up.One(syntax.PartOver) != at || h.byKey(up) {
+			if up.One(syntax.PartOver) != at || up.IteratesKeys() {
 				return true
 			}
 			return h.given(up.One(syntax.PartTarget), items(held))
@@ -389,16 +389,6 @@ func (h holding) received(call syntax.Node, held []Constant) {
 
 func (h holding) declares(n syntax.Node) bool {
 	return h.fileOf(n).said[n] != nil || slices.ContainsFunc(n.Children(), h.declares)
-}
-
-// byKey reports whether a loop gives only the places of the items.
-func (h holding) byKey(loop syntax.Node) bool {
-	t := loop.One(syntax.PartTarget)
-	if t.Valid() && t.Kind() == syntax.Binding {
-		t = first(t.All(syntax.PartTargets))
-	}
-	binds := loop.Attr(syntax.AttrBinds)
-	return binds == "key" || t.Valid() && t.Kind() != syntax.Entry && h.fileOf(loop).rules.LoopSingle == language.Key
 }
 
 // givesLast reports whether the last expression of a function is its result.

@@ -213,6 +213,20 @@ func (n Node) One(p Part) Node {
 	return Node{}
 }
 
+// IteratesKeys reports whether the loop target receives only keys or indices.
+// A pair receives an item as well, even when its key is discarded.
+func (n Node) IteratesKeys() bool {
+	target := n.One(PartTarget)
+	if target.Valid() && target.Kind() == Binding {
+		target = target.One(PartTargets)
+	}
+	if !target.Valid() || target.Kind() == Entry && target.One(PartKey).Valid() {
+		return false
+	}
+	by := n.Attr(AttrBinds)
+	return by == string(language.Key) || by == "" && n.Tree().Surface().Rules.LoopSingle == language.Key
+}
+
 // ElementType selects a collection's value type. Arrays list the element
 // before their length, maps list the key before their value.
 func (n Node) ElementType() Node {

@@ -166,7 +166,7 @@ func (i *iteration) empty(e *reader) bool {
 		i.iterationInputs = &iterationInputs{}
 		if over := i.at.One(syntax.PartOver); over.Valid() {
 			i.assumed = e.gather(func() {
-				items, table, ok := e.elements(over, nil)
+				items, table, ok := e.elements(over, e.loopSource)
 				if ok {
 					i.items, i.table = items, table
 				}
@@ -179,7 +179,8 @@ func (i *iteration) empty(e *reader) bool {
 
 func (i iteration) rows() []Row {
 	target := i.at.One(syntax.PartTarget)
-	if !target.Valid() {
+	// The loop already bound its key. An item cannot specialize it.
+	if !target.Valid() || i.at.IteratesKeys() {
 		return nil
 	}
 	var out []Row

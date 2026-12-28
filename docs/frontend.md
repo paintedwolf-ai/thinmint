@@ -1870,6 +1870,12 @@ same implicit position identify the same literal row. A loop that binds
 the index includes its position in that identity. Map keys remain part
 of the row even when the loop discards the key.
 
+A loop can bind just a key or index, as in a single-variable Go range
+or JavaScript `for…in`. In that case the scanner leaves the registered
+rows unknown. It cannot use the item as the key. Iteration over an integer
+or string also leaves rows unknown. A proven empty typed sequence still
+rules out registration before any binding.
+
 For a framework table supplied as a collection, thinmint reads a list or
 tuple. Some runners require a list. Text, dictionaries and sets used as
 tables leave the rows unknown. For example, pytest iterates characters
