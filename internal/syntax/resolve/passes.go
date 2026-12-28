@@ -65,7 +65,9 @@ func (t *touching) passes(b Binding) []passed {
 // its name.
 func (t *touching) passing(b Binding) map[Binding]remembered[[]passed] {
 	out := map[Binding]remembered[[]passed]{}
-	for _, n := range t.words().that(b) {
+	index := t.words()
+	for _, o := range index.that(b) {
+		n := index.node(o)
 		if up := n.Parent(); up.Kind() == syntax.Member && up.One(syntax.PartName) == n {
 			n = up
 		}

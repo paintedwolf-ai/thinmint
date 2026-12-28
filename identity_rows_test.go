@@ -558,3 +558,137 @@ func TestNamedRowDeclaration(t *testing.T) {
 		})
 	}
 }
+
+func TestSubtestSequenceRows(t *testing.T) {
+	const row = "struct{Title string}"
+	const one = `{Title:"one"}`
+	const dense = `{0:{},1:` + one + "}"
+	const sparse = `{1:` + one + "}"
+	files := func(table string, saved bool) map[string]string {
+		source := strings.Replace(collectionRowTest, "tc.title", "tc.Title", 1)
+		if !saved {
+			source = strings.Replace(source, "cases := %s\n\tfor _, tc := range cases", "for _, tc := range (%s)", 1)
+		}
+		if strings.HasPrefix(table, "cfg.") {
+			source = strings.Replace(source, "import (", "import (\"example.org/kit/cfg\"; ", 1)
+		}
+		return map[string]string{
+			"go.mod":       "module example.org/kit\n",
+			"cfg/types.go": "package cfg\ntype Row struct{Title string}\ntype Rows [2]Row\ntype Alias = Rows\ntype Triple [3]Row\n",
+			"rows_test.go": fmt.Sprintf(source, table) + "\nconst count = 2\nconst first = 0\n",
+		}
+	}
+	for _, tc := range []struct {
+		name, table string
+		rows        int
+	}{
+		{"dense", "cfg.Rows" + dense, 2},
+		{"bound", "[count]" + row + dense, 2},
+		{"mixed", "cfg.Rows{0:{}, " + one + "}", 2},
+		{"constant index", "cfg.Rows{first:{}," + one + "}", 2},
+		{"unresolved index", "cfg.Rows{cfg.Start:{}," + one + "}", 0},
+		{"mixed alias", "cfg.Alias{{}, 1:" + one + "}", 2},
+		{"mixed reordered", "cfg.Triple{2:{},0:{}, " + one + "}", 3},
+		{"gap before implicit", "cfg.Triple{1:{}, " + one + "}", 0},
+		{"hex bound", "[0x2]" + row + "{0b0:{}, 0o1:" + one + "}", 2},
+		{"map", "map[int]" + row + sparse, 1},
+		{"gap", "cfg.Rows" + sparse, 0},
+		{"tail", "cfg.Alias{" + one + "}", 0},
+		{"array", "[count]" + row + sparse, 0},
+		{"inferred", "[...]" + row + sparse, 0},
+		{"slice", "[]" + row + sparse, 0},
+		{"unknown", "cfg.Unavailable" + sparse, 0},
+		{"large", "[257]" + row + "{256:" + one + "}", 0},
+		{"overflow", "[]" + row + "{9223372036854775808:" + one + "}", 0},
+	} {
+		for _, saved := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/saved=%t", tc.name, saved), func(t *testing.T) {
+				r := newIdentityRepo(t, files(tc.table, saved)).scan(engine.Options{})
+				if len(r.Run.Errors) != 0 || r.Run.Checks != max(1, tc.rows) || len(findingIDs(r, "GCONST")) != r.Run.Checks || len(r.GateFindings(false)) != tc.rows {
+					t.Fatalf("checks=%d unresolved=%d findings=%v gates=%d errors=%v", r.Run.Checks, r.Run.Unresolved, findingIDs(r, "GCONST"), len(r.GateFindings(false)), r.Run.Errors)
+				}
+				for _, g := range r.Groups {
+					if g.Incomplete != (tc.rows == 0) {
+						t.Errorf("%s incomplete=%v", g.Test, g.Incomplete)
+					}
+				}
+			})
+		}
+	}
+
+	t.Run("intervening write", func(t *testing.T) {
+		docs := files("cfg.Rows{0:{},"+one+"}", true)
+		docs["rows_test.go"] = strings.Replace(docs["rows_test.go"], "for _, tc", "cases[1].Title = \"changed\"\n	for _, tc", 1)
+		r := newIdentityRepo(t, docs).scan(engine.Options{})
+		if len(r.Run.Errors) != 0 || r.Run.Checks != 1 || len(r.Groups) != 1 || !r.Groups[0].Incomplete || len(r.GateFindings(false)) != 0 {
+			t.Fatalf("modified table: checks=%d groups=%+v errors=%v", r.Run.Checks, r.Groups, r.Run.Errors)
+		}
+	})
+
+	for _, target := range []string{"i, tc", "i"} {
+		t.Run("observed position "+target, func(t *testing.T) {
+			input := func(table string) map[string]string {
+				docs := files("[2]"+row+table, true)
+				s := strings.Replace(docs["rows_test.go"], "_, tc :=", target+" :=", 1)
+				if target == "i" {
+					s = strings.Replace(s, "tc.Title", "cases[i].Title", 1)
+				}
+				docs["rows_test.go"] = strings.Replace(s, "assert.True", "_ = i; assert.True", 1)
+				return docs
+			}
+			repo := newIdentityRepo(t, input(dense))
+			prior := findingIDs(repo.scan(engine.Options{}), "GCONST")
+			if len(prior) != 2 || prior[0] == prior[1] {
+				t.Fatalf("initial rows %v", prior)
+			}
+			acks := acknowledge(prior)
+			repo.replace(input("{first:{}," + one + "}"))
+			if r := repo.scan(engine.Options{Acknowledgements: acks}); len(r.Acknowledged) != 2 {
+				t.Fatalf("unchanged positions acknowledged %v", r.Acknowledged)
+			}
+			repo.replace(input("{" + one + ",{}}"))
+			r := repo.scan(engine.Options{Acknowledgements: acks})
+			if left := findingIDs(r, "GCONST"); len(r.Acknowledged) != 0 || len(left) != 2 {
+				t.Fatalf("moved inputs acknowledged %v, visible %v", r.Acknowledged, left)
+			}
+		})
+	}
+
+	t.Run("positions and acknowledgements", func(t *testing.T) {
+		const typ = "[2]" + row
+		repo := newIdentityRepo(t, files(typ+dense, true))
+		prior := findingIDs(repo.scan(engine.Options{}), "GCONST")
+		if len(prior) != 2 || prior[0] == prior[1] {
+			t.Fatalf("dense identities %v", prior)
+		}
+		for _, written := range []string{"{1:" + one + ",0:{}}", "{0:{}," + one + "}", "{{},1:" + one + "}", "{first:{}," + one + "}"} {
+			repo.replace(files(typ+written, true))
+			if now := findingIDs(repo.scan(engine.Options{}), "GCONST"); !slices.Equal(prior, now) {
+				t.Fatalf("%s changed positions from %v to %v", written, prior, now)
+			}
+			if changed := repo.scan(engine.Options{Base: "HEAD"}); len(changed.Groups) != 0 || len(changed.Run.Errors) != 0 {
+				t.Fatalf("reordered entries changed rows: %+v", changed.Groups)
+			}
+			acks := acknowledge(prior)
+			if kept := repo.scan(engine.Options{Acknowledgements: acks}); len(kept.Acknowledged) != 2 || len(kept.Groups) != 0 {
+				t.Fatalf("reordered acknowledgements %+v", kept.Acknowledged)
+			}
+		}
+		acks := acknowledge(prior)
+		repo.replace(files(typ+sparse, true))
+		open := repo.scan(engine.Options{})
+		ids := findingIDs(open, "GCONST")
+		if len(ids) != 1 || slices.Contains(prior, ids[0]) {
+			t.Fatalf("unidentified row %v used dense identity %v", ids, prior)
+		}
+		for _, base := range []string{"", "HEAD"} {
+			r := repo.scan(engine.Options{Base: base, Acknowledgements: acks, BaseAcknowledgements: acks})
+			if len(r.Acknowledged) != 0 || !slices.Equal(findingIDs(r, "GCONST"), ids) || len(r.GateFindings(base != "")) != 0 {
+				t.Fatalf("base %q acknowledged %v, groups %+v", base, r.Acknowledged, r.Groups)
+			}
+			if base != "" && !r.Groups[0].Findings[0].BaseUnknown {
+				t.Fatal("sparse row received a base verdict")
+			}
+		}
+	})
+}

@@ -54,15 +54,17 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) error {
 	for _, u := range run.UnanalyzedPaths {
 		seen[u.Path] = true
 	}
-	addUnanalyzed := func(u Unanalyzed) {
-		if !seen[u.Path] {
-			seen[u.Path] = true
-			run.UnanalyzedPaths = append(run.UnanalyzedPaths, u)
+	for _, path := range slices.Sorted(maps.Keys(s.unparsed)) {
+		if !seen[path] && !s.unchanged(old, path) {
+			seen[path] = true
+			run.UnanalyzedPaths = append(run.UnanalyzedPaths, Unanalyzed{Path: path, Reason: s.unparsed[path]})
 		}
 	}
-	for _, path := range slices.Sorted(maps.Keys(s.unparsed)) {
-		if !s.unchanged(old, path) {
-			addUnanalyzed(Unanalyzed{Path: path, Reason: s.unparsed[path]})
+	// A missing named source can also be settled by proving from the
+	// index that it is production code. Never extend this to directory members.
+	for _, path := range s.named.empty {
+		if s.unread[path] != "" {
+			seen[path] = true
 		}
 	}
 	// A loss of discovery affects coverage even for a direct-only scan.
@@ -85,16 +87,14 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) error {
 			run.Warnings = append(run.Warnings, run.SelectionNotices.Exclusion)
 		}
 	}
-	possible, err := s.mayHoldTests(old)
+	possible, err := s.mayHoldTests(old, seen)
 	if err != nil {
 		return err
 	}
 	for _, u := range possible {
-		switch {
-		case seen[u.Path]:
-		case old != nil || s.unread[u.Path] != "" || s.named.coverage[u.Path] != nil:
-			addUnanalyzed(u)
-		default:
+		if old != nil || s.unread[u.Path] != "" || s.named.coverage[u.Path] != nil {
+			run.UnanalyzedPaths = append(run.UnanalyzedPaths, u)
+		} else {
 			run.PossibleTests = append(run.PossibleTests, u)
 		}
 	}
