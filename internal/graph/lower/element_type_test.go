@@ -216,3 +216,28 @@ func TestLoopRowBinding(t *testing.T) {
 		}
 	}
 }
+
+func TestLoopPairInChild(t *testing.T) {
+	for source, key := range map[string]string{"[]int{10}": "0", "map[int]int{2:10}": "2"} {
+		src := `package p
+import ("testing"; "github.com/stretchr/testify/assert")
+func TestValue(t *testing.T) {
+	for k, v := range ` + source + ` {
+		t.Run("child", func(t *testing.T) {
+			assert.Equal(t, 1, k)
+			assert.Equal(t, 1, v)
+		})
+	}
+}`
+		tests := lowerSource(t, map[string]string{"value_test.go": src})
+		if len(tests) != 2 || tests[1].RowKind != graph.IndexedRow || len(tests[1].Checks) != 2 {
+			t.Fatalf("%s: expected one row checking both variables", source)
+		}
+		for i, want := range []string{key, "10"} {
+			got := tests[1].Checks[i].Operands[0]
+			if got.Kind != "number" || got.Raw != want {
+				t.Errorf("%s operand %d: got %s %q, want %s", source, i, got.Kind, got.Raw, want)
+			}
+		}
+	}
+}

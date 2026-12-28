@@ -285,7 +285,7 @@ func (q typing) entered(d *decl) Identity {
 func (q typing) element(d *decl) Identity {
 	over := d.from.One(syntax.PartOver)
 	up := d.said.Parent()
-	item := up == d.from && q.fileOf(up).rules.LoopSingle == language.Item || up.Kind() == syntax.Entry && up.One(syntax.PartValue) == d.said
+	item := up == d.from && !d.from.IteratesKeys() || up.Kind() == syntax.Entry && up.One(syntax.PartValue) == d.said
 	if !over.Valid() || !item {
 		return unknown(untyped)
 	}
