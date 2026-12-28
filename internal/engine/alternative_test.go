@@ -157,3 +157,23 @@ test("read", () => { expect(load()).toHaveLength(2); });`)); err != nil {
 		}
 	}
 }
+
+func TestAlternativeEquality(t *testing.T) {
+	for _, tc := range []struct {
+		kind, left, right string
+		same              bool
+	}{
+		{"collection", `["a","b"]`, `["b","a"]`, false},
+		{"collection", `["a","b"]`, `["a","a"]`, false},
+		{"collection", `["a,b"]`, `["a","b"]`, false},
+		{"collection", "[1,2]", "[1, 2]", true},
+		{"collection", "[1]", "[1.0]", true},
+		{"number", "1", "1.0", true},
+		{"number", "9007199254740992", "9007199254740993", false},
+		{"collection", "[9007199254740992]", "[9007199254740993]", false},
+	} {
+		if got := answersEqual(answer{tc.kind, tc.left}, answer{tc.kind, tc.right}); got != tc.same {
+			t.Errorf("%s %s and %s: equal = %t", tc.kind, tc.left, tc.right, got)
+		}
+	}
+}
