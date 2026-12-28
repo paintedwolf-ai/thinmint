@@ -774,7 +774,12 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 		if s.object == nil && w.about[object].owner != nil && id.Binding != s.name {
 			return v
 		}
-		// An explicit receiver binds at selection, not in a field of the record.
+		// Fixed methods bind at selection, not in a field of the record.
+		if receiver := w.about[object].instance; receiver != nil && receiver.Supplied() {
+			if row, _ := w.registrationRow(v); row != nil && row.FixedMethod {
+				return v
+			}
+		}
 		if f := w.about[v].runs; f != nil && f.node.One(syntax.PartReceiver).Valid() {
 			return v
 		}
