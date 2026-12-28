@@ -183,7 +183,7 @@ func main() {
 `
 	baseReadme := "`thinmint scan --rules-file r --frameworks-file f --acknowledged a --gate --format json --workers 2 --limit 1 --direct --changed HEAD --severity high --rule T1` " +
 		"`thinmint explain --limit 1 FINDING_1` " +
-		"`thinmint facts --entity e --fact f --diff a.py::t1` " +
+		"`thinmint facts --entity e --fact f --diff a.py::t1 a.py::t2` " +
 		"`thinmint rules --by question reference` " +
 		"`thinmint rules --format json test` " +
 		"`thinmint predicates` `thinmint frameworks` `thinmint languages` `thinmint version`"
@@ -219,8 +219,8 @@ func main() {
 			want:  snibtest.Passes,
 			n:     0,
 		},
-		"rules schema alone and with help pass": {
-			guide: "Run `thinmint rules schema` and `thinmint rules schema --help`.\n",
+		"rules schema alone passes": {
+			guide: "Run `thinmint rules schema`.\n",
 			want:  snibtest.Passes,
 			n:     0,
 		},

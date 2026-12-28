@@ -10,11 +10,14 @@ import (
 )
 
 func TestCLIRuntimeValidateLiteralDashHelpAndErrorOrdering(t *testing.T) {
-	t.Run("rules validate --help validates a real disposable file literally named --help", func(t *testing.T) {
+	t.Run("rules validate --help validates a real disposable directory literally named --help", func(t *testing.T) {
 		dir := t.TempDir()
-		bundlePath := filepath.Join(dir, "--help")
+		bundleDir := filepath.Join(dir, "--help")
+		if err := os.MkdirAll(bundleDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
 		validBundle := "rules: []\npredicates: []\n"
-		if err := os.WriteFile(bundlePath, []byte(validBundle), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(bundleDir, "bundle.yaml"), []byte(validBundle), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		t.Chdir(dir)
