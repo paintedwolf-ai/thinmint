@@ -431,3 +431,83 @@ func TestRetainedAfterRemoval(t *testing.T) {
 		})
 	}
 }
+
+func TestPriorHelperCoverage(t *testing.T) {
+	const opaque = "from outside import verify\n"
+	const known = "from test_checks import verify\n"
+	const wrapper = "def inner():verify()\ndef run():inner()\n"
+	const local = "    assert (1 == 2, 'local')\n"
+	const call = "    verify()\n"
+	const extra = "    separate()\n"
+	const start = "def test_price():\n"
+	const via = "from test_helpers import verify, separate\n" + start
+	const nested = "from test_helpers import run\n" + start + "    run()\n"
+	files := func(imports, body string) map[string]string {
+		return map[string]string{
+			"test_checks.py":  "def verify():assert (1 == 3, 'price')\n",
+			"test_helpers.py": imports + "def separate():assert (2 == 4, 'other')\n",
+			"test_price.py":   body,
+		}
+	}
+	for _, tc := range []struct {
+		name, before, after, from, to string
+		open                          int
+		fresh                         string
+	}{
+		{"reexport", opaque, known, via + call, via + call, 1, ""},
+		{"visible", "def verify():pass\n", known, via + call, via + call, 0, "test_checks.py"},
+		{"added direct", opaque, known, via + call, via + local + call, 1, "test_price.py"},
+		{"added helper", opaque, known, via + call, via + "    verify( ) # same call\n" + extra, 1, "test_helpers.py"},
+		{"added duplicate", opaque, known, via + call, via + call + call, 2, ""},
+		{"nested", opaque + wrapper, known + wrapper, nested, nested + local, 1, "test_price.py"},
+		{"moved behind wrapper", opaque, known + wrapper, via + call, nested, 1, ""},
+		{"removed hidden", opaque, known, via + call, via + local, 0, "test_price.py"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before, after := files(tc.before, tc.from), files(tc.after, tc.to)
+			repo := newIdentityRepo(t, before)
+			repo.replace(after)
+			for _, direct := range []bool{false, true} {
+				r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+				if direct && tc.from == tc.to {
+					if r.Run.Tests != 0 {
+						t.Fatal("dependency selected in direct scan")
+					}
+					continue
+				}
+				if len(r.Groups) != 1 {
+					t.Fatalf("groups: %+v", r.Groups)
+				}
+				g := r.Groups[0]
+				open := 0
+				for _, f := range g.Findings {
+					if r.BaseUnknown(g, f.ID) {
+						if f.Span.Path != "test_checks.py" || r.IsNewFinding(g, f.ID) {
+							t.Errorf("wrong withheld claim: %+v", f)
+						}
+						open++
+					}
+				}
+				gated := r.GateFindings(true)
+				if open != tc.open || tc.fresh == "" && len(gated) != 0 || tc.fresh != "" && (len(gated) != 1 || gated[0].Span.Path != tc.fresh) {
+					t.Fatalf("direct=%t withheld=%d gates=%+v", direct, open, gated)
+				}
+			}
+		})
+	}
+}
+
+func TestRemovedHelperCoverage(t *testing.T) {
+	const body = "from test_checks import verify\ndef test_price():verify()\n"
+	files := func(check string) map[string]string {
+		return map[string]string{"test_price.py": body, "test_checks.py": check}
+	}
+	for _, to := range []string{"from outside import verify\n", "def verify():pass\n"} {
+		repo := newIdentityRepo(t, files("def verify():assert (1==2, 'price')\n"))
+		repo.replace(files(to))
+		r := repo.scan(engine.Options{Base: "HEAD"})
+		if r.Run.Tests != 1 || (len(r.Resolved) == 1) != (to == "def verify():pass\n") {
+			t.Fatalf("changed to %q: tests=%d resolved=%v", to, r.Run.Tests, r.Resolved)
+		}
+	}
+}

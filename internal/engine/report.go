@@ -129,10 +129,10 @@ type Finding struct {
 	ReplayScope string `json:"replay_scope,omitempty"`
 	loopKeys    []string
 	dedupKey    string
-	occurrence  string // subject and ordinal across revisions
-	key         string // coarse binding for comparison with unknown candidates
-	unkeyed     bool   // input identity depends on declaration syntax
-	helperSite  uint8  // one-based position of the invoking call in Related
+	occurrence  string      // subject and ordinal across revisions
+	key         string      // coarse binding for comparison with unknown candidates
+	unkeyed     bool        // input identity depends on declaration syntax
+	helperSite  *graph.Span // entry into the helper for changed comparison
 
 	Binding          string       `json:"binding,omitempty"`
 	ID               string       `json:"id"`
