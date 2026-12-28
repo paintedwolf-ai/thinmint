@@ -40,6 +40,7 @@ func (e *engine) assemble(f *found) *Test {
 	if f.mark.lenient != nil {
 		v := f.mark.lenient.verdict()
 		t.Lenient = &v
+		t.rely(f.mark.lenient.assumed)
 	}
 	for _, s := range scopes {
 		if s.kind != inFile {
