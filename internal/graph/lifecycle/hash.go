@@ -55,6 +55,9 @@ func (r *reader) literalHash(row Row, decl, sequence syntax.Node, position int) 
 	}
 	h := sha256.New()
 	fmt.Fprintf(h, "table %q ", table.Attr(syntax.AttrForm))
+	if name := row.Cells[0].Name; name != "" {
+		fmt.Fprintf(h, "binding %q ", name)
+	}
 	if typ := table.One(syntax.PartType); typ.Valid() {
 		sum, ok := r.tableTypes[typ]
 		if !ok {

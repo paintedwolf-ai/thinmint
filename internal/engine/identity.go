@@ -32,8 +32,26 @@ func rowKey(t *graph.Test) (string, bool) {
 	if t.RowKind != graph.IndexedRow || len(t.Parameters) == 0 {
 		return "open", false
 	}
-	parts := make([]string, 0, 3*len(t.Parameters))
-	for _, v := range t.Parameters {
+	named := t.Parameters[0].Name != ""
+	fields := 3 * len(t.Parameters)
+	if named {
+		fields += len(t.Parameters) + 1
+	}
+	parts := make([]string, 0, fields)
+	if named {
+		parts = append(parts, "named")
+	}
+	for i, p := range t.Parameters {
+		if (p.Name != "") != named {
+			return "open", false
+		}
+		if named {
+			if i > 0 && p.Name == t.Parameters[i-1].Name {
+				return "open", false
+			}
+			parts = append(parts, p.Name)
+		}
+		v := p.Value
 		if !stableInput(v) {
 			return "open", false
 		}
@@ -64,7 +82,7 @@ func literalRow(t *graph.Test) *[32]byte {
 	if t.RowKind != graph.IndexedRow || t.Unread() || t.LiteralRowHash == nil || len(t.Parameters) != 1 {
 		return nil
 	}
-	v := t.Parameters[0]
+	v := t.Parameters[0].Value
 	if stableInput(v) && v.Kind == "collection" && v.Path == t.Path && !v.Killed {
 		return t.LiteralRowHash
 	}
