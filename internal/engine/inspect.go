@@ -39,12 +39,13 @@ type UnknownEntry struct {
 
 // EntityFacts holds all evaluated facts and attributed unknowns for one lowered entity in a test.
 type EntityFacts struct {
-	Kind           string         `json:"kind"`
-	Index          int            `json:"index"`
-	Label          string         `json:"label"`
-	Role           string         `json:"role,omitempty"`
-	Signature      string         `json:"signature,omitempty"`
-	Operands       []string       `json:"operands,omitempty"`
+	Kind           string   `json:"kind"`
+	Index          int      `json:"index"`
+	Label          string   `json:"label"`
+	Role           string   `json:"role,omitempty"`
+	Signature      string   `json:"signature,omitempty"`
+	Operands       []string `json:"operands,omitempty"`
+	alignTargets   []string
 	Span           graph.Span     `json:"span"`
 	Facts          []FactEntry    `json:"facts"`
 	Unknowns       []UnknownEntry `json:"unknowns,omitempty"`
@@ -293,6 +294,10 @@ func inspectFacts(o Options, target, entityFilter, factFilter string, keepAllDes
 	for i, v := range match.Values {
 		valueRefByPtr[v] = fmt.Sprintf("Value#%d", i)
 	}
+	opRefByPtr := map[*graph.Operation]string{}
+	for i, op := range match.Operations {
+		opRefByPtr[op] = fmt.Sprintf("Operation#%d", i)
+	}
 
 	factNames := slices.Sorted(maps.Keys(reg.Facts))
 	for _, item := range allItems {
@@ -300,25 +305,20 @@ func inspectFacts(o Options, target, entityFilter, factFilter string, keepAllDes
 		if !keepAllDescriptors && entityFilter != "" && !strings.EqualFold(entityFilter, item.kind) {
 			continue
 		}
-		var operands []string
+		var operands, alignTargets []string
 		if c, ok := item.raw.(*graph.Check); ok {
-			for _, opnd := range c.Operands {
-				if ref, exists := valueRefByPtr[opnd]; exists {
-					operands = append(operands, ref)
-				} else {
-					operands = append(operands, "")
-				}
-			}
+			operands, alignTargets = checkDescriptors(c, valueRefByPtr, opRefByPtr)
 		}
 		ef := EntityFacts{
-			Kind:      item.kind,
-			Index:     item.index,
-			Label:     item.label,
-			Role:      item.role,
-			Signature: item.sig,
-			Operands:  operands,
-			Span:      item.span,
-			Unknowns:  attributeEntityUnknowns(a, match, item),
+			Kind:         item.kind,
+			Index:        item.index,
+			Label:        item.label,
+			Role:         item.role,
+			Signature:    item.sig,
+			Operands:     operands,
+			alignTargets: alignTargets,
+			Span:         item.span,
+			Unknowns:     attributeEntityUnknowns(a, match, item),
 		}
 		if !selectedEntity {
 			rep.Entities = append(rep.Entities, ef)
