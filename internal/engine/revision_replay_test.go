@@ -148,8 +148,13 @@ rules:
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(tr.Bindings) != 1 || tr.Bindings[0].Truth != tc.want {
-			t.Errorf("%s: want %v, got %+v", tc.name, tc.want, tr.Bindings)
+		if len(tr.Bindings) != len(c.removed) {
+			t.Errorf("%s: got %d bindings for %d removed checks: %+v", tc.name, len(tr.Bindings), len(c.removed), tr.Bindings)
+		}
+		for i, b := range tr.Bindings {
+			if b.Truth != tc.want {
+				t.Errorf("%s: binding[%d] = %v, want %v", tc.name, i, b.Truth, tc.want)
+			}
 		}
 	}
 }
