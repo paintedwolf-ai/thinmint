@@ -165,30 +165,26 @@ func checkExpandedGitArgs(
 		flag string
 	}
 	baseSep := *afterSeparator
-	var flagged []flaggedArg
-	recordFlag := func(pos token.Pos, flag string) {
-		flagged = append(flagged, flaggedArg{pos: pos, flag: flag})
-	}
-	applyAssign := func(lhs, rhs ast.Expr, conditional bool, sep *bool) {
-		if !isSameObj(lhs) {
-			return
+	var walkBlock func(stmts []ast.Stmt, sep bool) (bool, []flaggedArg)
+	walkBlock = func(stmts []ast.Stmt, sep bool) (bool, []flaggedArg) {
+		var flagged []flaggedArg
+		recordFlag := func(pos token.Pos, flag string) {
+			flagged = append(flagged, flaggedArg{pos: pos, flag: flag})
 		}
-		if elts, ok := extractAppend(rhs); ok {
-			checkGitFlagExprs(elts, sep, constStr, recordFlag)
-			return
-		}
-		if !conditional {
+		applyAssign := func(lhs, rhs ast.Expr) {
+			if !isSameObj(lhs) {
+				return
+			}
+			if elts, ok := extractAppend(rhs); ok {
+				checkGitFlagExprs(elts, &sep, constStr, recordFlag)
+				return
+			}
 			flagged = nil
-			*sep = baseSep
-		} else {
-			*sep = baseSep
+			sep = baseSep
+			if lit, ok := ast.Unparen(rhs).(*ast.CompositeLit); ok {
+				checkGitFlagExprs(lit.Elts, &sep, constStr, recordFlag)
+			}
 		}
-		if lit, ok := ast.Unparen(rhs).(*ast.CompositeLit); ok {
-			checkGitFlagExprs(lit.Elts, sep, constStr, recordFlag)
-		}
-	}
-	var walkBlock func(stmts []ast.Stmt, conditional bool, sep *bool)
-	walkBlock = func(stmts []ast.Stmt, conditional bool, sep *bool) {
 		for _, stmt := range stmts {
 			if stmt.Pos() >= call.Pos() {
 				break
@@ -197,7 +193,7 @@ func checkExpandedGitArgs(
 			case *ast.AssignStmt:
 				for i, lhs := range s.Lhs {
 					if i < len(s.Rhs) {
-						applyAssign(lhs, s.Rhs[i], conditional, sep)
+						applyAssign(lhs, s.Rhs[i])
 					}
 				}
 			case *ast.DeclStmt:
@@ -215,32 +211,36 @@ func checkExpandedGitArgs(
 							continue
 						}
 						if i < len(vs.Values) {
-							applyAssign(name, vs.Values[i], conditional, sep)
-						} else if !conditional {
+							applyAssign(name, vs.Values[i])
+						} else {
 							flagged = nil
-							*sep = baseSep
+							sep = baseSep
 						}
 					}
 				}
 			case *ast.IfStmt:
+				thenSep := sep
+				var thenFlagged []flaggedArg
 				if s.Body != nil {
-					thenSep := *sep
-					walkBlock(s.Body.List, true, &thenSep)
+					thenSep, thenFlagged = walkBlock(s.Body.List, sep)
 				}
+				elseSep := sep
+				var elseFlagged []flaggedArg
 				switch e := s.Else.(type) {
 				case *ast.BlockStmt:
-					elseSep := *sep
-					walkBlock(e.List, true, &elseSep)
+					elseSep, elseFlagged = walkBlock(e.List, sep)
 				case *ast.IfStmt:
-					elseSep := *sep
-					walkBlock([]ast.Stmt{e}, true, &elseSep)
+					elseSep, elseFlagged = walkBlock([]ast.Stmt{e}, sep)
 				}
+				flagged = append(flagged, thenFlagged...)
+				flagged = append(flagged, elseFlagged...)
+				sep = thenSep && elseSep
 			}
 		}
+		return sep, flagged
 	}
 
-	outerSep := baseSep
-	walkBlock(body.List, false, &outerSep)
+	outerSep, flagged := walkBlock(body.List, baseSep)
 	for _, item := range flagged {
 		reportFlag(item.pos, item.flag)
 	}
