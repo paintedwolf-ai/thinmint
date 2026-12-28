@@ -152,7 +152,7 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 	for _, m := range result.Matches {
 		data := m.Subject.Data
 		if c := checkOf(data); c != nil && a.checkOwner[c].OnlyPerhapsRuns(c) {
-			r.Run.Unknown++ // other code may run the function that it is in
+			r.undecided(1, query.Gap{Rule: m.Rule.ID, Name: "check may not run"})
 			continue
 		}
 		f := Finding{Binding: a.binding(data), Rule: m.Rule, Proof: m.Proof}

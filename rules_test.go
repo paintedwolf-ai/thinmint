@@ -143,17 +143,7 @@ func exerciseRulePairs(t *testing.T, p *query.Plan, pairs []rulePair) {
 		}
 	})
 	// Hooks may export GIT_DIR and GIT_INDEX_FILE pointing outside this fixture.
-	for _, entry := range os.Environ() {
-		key, _, _ := strings.Cut(entry, "=")
-		if strings.HasPrefix(key, "GIT_") {
-			t.Setenv(key, "")
-			if err := os.Unsetenv(key); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	testgit.IsolateProcess(t)
 	git := func(args ...string) {
 		t.Helper()
 		testgit.Run(t, dir, args...)
