@@ -14,6 +14,7 @@ import (
 // same answers from a rule that asks about one test.
 //
 // New fields count by default. Declaration text is compared separately.
+// Work counters can vary without changing facts. Limits and unread rows count.
 // Rules ask whether one place is before another, so the order of the places in a
 // file counts as well.
 func SameFacts(a, b *Test) bool {
@@ -64,6 +65,7 @@ type comparison struct {
 
 var (
 	testType      = reflect.TypeFor[Test]()
+	costType      = reflect.TypeFor[Cost]()
 	spanType      = reflect.TypeFor[Span]()
 	operationType = reflect.TypeFor[Operation]()
 	unknownType   = reflect.TypeFor[Unknown]()
@@ -99,6 +101,7 @@ func (c *comparison) same(a, b reflect.Value) bool {
 			name := a.Type().Field(i).Name
 			switch {
 			case a.Type() == testType && name == "DeclarationHash":
+			case a.Type() == costType && (name == "Work" || name == "Entered"):
 			case kept(a.Type(), name):
 			case a.Type() == operationType && name == "Target":
 				if !c.target(a.Field(i).String(), b.Field(i).String()) {

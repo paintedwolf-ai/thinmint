@@ -58,6 +58,26 @@ func TestManifestInstallerTOMLContinuations(t *testing.T) {
 			toml: "[project]\nname = \"shop\"\n[tool.pytest.ini_options]\nmarkers = [\n  \"slow\",\n]\n",
 			want: true,
 		},
+		"quoted single segment project recognized": {
+			toml: "[\"project\"]\nname = \"shop\"\n",
+			want: true,
+		},
+		"individually quoted tool.poetry recognized": {
+			toml: "[\"tool\".'poetry']\nname = \"shop\"\n",
+			want: true,
+		},
+		"quoted literal dotted tool.poetry stays distinct": {
+			toml: "[\"tool.poetry\"]\nname = \"shop\"\n",
+			want: false,
+		},
+		"unclosed basic scalar after project fails closed": {
+			toml: "[project]\nname = \"shop\"\nversion = \"1.0\n",
+			want: false,
+		},
+		"unclosed literal scalar after project fails closed": {
+			toml: "[project]\nname = \"shop\"\nversion = '1.0\n",
+			want: false,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

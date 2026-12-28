@@ -18,7 +18,8 @@ type call struct {
 	callee    *graph.Value
 	receiver  *graph.Value
 	arguments []argument
-	from      *slot // the callee was read from there, if it is a member
+	from      *slot // where the callee was read
+	supplied  bool  // the read provided its own value before the arguments ran
 }
 
 // givesHandle reports whether the call passes the test handle directly as its
@@ -103,7 +104,7 @@ func started(c checks.Chain) bool { return !reflect.ValueOf(c).IsZero() }
 // memberIdentity resolves a member through what the object holds here.
 // The bool reports whether a declaration may be used. A saved name can
 // still resolve to the original namespace after the value has changed.
-func (w *state) memberIdentity(n syntax.Node, object *graph.Value) (resolve.Identity, bool) {
+func (w *state) memberIdentity(n syntax.Node, object, given *graph.Value) (resolve.Identity, bool) {
 	held := w.about[object]
 	var member resolve.Identity
 	if held.instance != nil {
@@ -112,25 +113,60 @@ func (w *state) memberIdentity(n syntax.Node, object *graph.Value) (resolve.Iden
 			return member, true
 		}
 	}
-	if n.Kind() == syntax.Member && object != nil {
-		if base := n.One(syntax.PartObject); base.Valid() {
-			id := w.Identity(base)
-			if id.Outcome == resolve.Definite && (id.Decl.Kind() == syntax.Module || id.Decl.Kind() == syntax.Class) &&
-				(held.owner == nil || held.owner.Decl != id.Decl) {
-				return resolve.Identity{}, false
-			}
-		}
+	if w.otherOwner(n, object) {
+		return resolve.Identity{}, false
 	}
 	if held.instance != nil {
 		return member, true
 	}
+	if w.substituted(given) {
+		return resolve.Identity{}, false
+	}
 	return w.Identity(n), true
 }
 
-// A declaration cannot settle a value that the evaluated expression left
-// uncertain. This includes saved selections and joins across paths.
+func (w *state) otherOwner(n syntax.Node, object *graph.Value) bool {
+	if n.Kind() != syntax.Member || object == nil {
+		return false
+	}
+	base := n.One(syntax.PartObject)
+	if !base.Valid() {
+		return false
+	}
+	id, owner := w.Identity(base), w.about[object].owner
+	return id.Outcome == resolve.Definite && (id.Decl.Kind() == syntax.Module || id.Decl.Kind() == syntax.Class) &&
+		(owner == nil || owner.Decl != id.Decl)
+}
+
+// A value taken from a substituted object can be saved past restoration.
+// Attribute the substitution to the selection, not the stored object.
+func (w *state) selection(n syntax.Node, object, held *graph.Value, selected resolve.Identity) *graph.Value {
+	// An actual callable already supplies its own authority. Keep its
+	// identity for configuration, invocation and verification.
+	known := w.about[held]
+	if known.runs != nil || known.class().Valid() || known.answers || w.standing.loose[held] || len(w.standing.selected[held]) != 0 {
+		return held
+	}
+	if n.Kind() == syntax.Entry && w.rules.MemberKeys == language.Yes {
+		if !otherEntry(w.Identity(n.One(syntax.PartValue)), selected) {
+			return held
+		}
+	} else if !w.otherOwner(n, object) {
+		return held
+	}
+	v := w.derived(n, "member", object, held)
+	w.represent(v, held)
+	w.standing.supply(v, nil)
+	return v
+}
+
+func otherEntry(id, selected resolve.Identity) bool {
+	return id.Outcome == resolve.Definite && (id.Decl.Kind() == syntax.Function || id.Decl.Kind() == syntax.Class) &&
+		(selected.Outcome != resolve.Definite || selected.Decl != id.Decl)
+}
+
 func (c call) lexicalCallee() syntax.Node {
-	if c.callee != nil && c.callee.Unknown {
+	if c.callee != nil && (c.callee.Unknown || c.supplied) {
 		return syntax.Node{}
 	}
 	return c.at.One(syntax.PartCallee)
@@ -141,6 +177,12 @@ func (w *walker) prepare(n syntax.Node) call {
 	if callee := n.One(syntax.PartCallee); callee.Valid() {
 		w.readFrom = nil
 		c.callee, c.from = w.eval(callee), w.readFrom
+		if c.callee != nil && callee.Kind() == syntax.Name {
+			if b := w.Identity(callee).Binding; b != (resolve.Binding{}) {
+				c.from = w.slotOf(b)
+			}
+		}
+		c.supplied = w.substituted(c.callee)
 		if c.callee != nil && callee.Kind() == syntax.Member && len(c.callee.Args) > 0 {
 			c.receiver = w.itself(c.callee.Args[0])
 		}
@@ -211,7 +253,11 @@ func (c call) perform() *graph.Value {
 		return c.construct(known.class())
 	}
 	if !callee.Valid() {
-		return c.unresolved("unresolved call")
+		v := c.unresolved("unresolved call")
+		if c.supplied {
+			c.standing.supply(v, nil)
+		}
+		return v
 	}
 	if id := c.Identity(callee); c.isFailureType(id) {
 		v, made := c.operation(), c.makes(id, c.at.All(syntax.PartArguments))
@@ -398,6 +444,22 @@ func (c call) leaves(by *graph.Value, fn syntax.Node, s *summary, lost bool) {
 		if of.of == aVariable && of.inside || of.of != aVariable && lost {
 			return nil
 		}
+		if of.of == anArgument && slices.ContainsFunc(c.arguments, func(a argument) bool { return a.spread }) {
+			indices, _ := argumentCandidates(fn, of.param, passedArgs(c.arguments), c.receiver != nil && c.takesSelf(c.rules, fn))
+			var direct []*graph.Value
+			for _, ai := range indices {
+				a := c.arguments[ai]
+				if a.value == nil {
+					continue
+				}
+				if a.spread {
+					w.mutation().loseInside(a.value, by)
+				} else {
+					direct = append(direct, a.value)
+				}
+			}
+			return direct
+		}
 		values, _ := c.changedBy(of, fn, c.now.env.reachable)
 		return values
 	})
@@ -412,18 +474,17 @@ func (c call) changedBy(of changing, fn syntax.Node, read func(*slot) *graph.Val
 	case aVariable:
 		return []*graph.Value{read(c.slotOf(*of.name))}, false
 	}
-	given := make([]passed, len(c.arguments))
-	for i, a := range c.arguments {
-		given[i] = passed{label: a.label, spread: a.spread, keyed: a.keyed}
+	indices, known := argumentCandidates(fn, of.param, passedArgs(c.arguments), c.receiver != nil && c.takesSelf(c.rules, fn))
+	if known {
+		return []*graph.Value{c.arguments[indices[0]].value}, !of.maybe
 	}
-	i, known := taken(fn, of.param, given, c.takesSelf(c.rules, fn))
-	switch {
-	case !known:
-		return c.values(), false
-	case i < 0:
-		return nil, false
+	out := make([]*graph.Value, 0, len(indices))
+	for _, ai := range indices {
+		if v := c.arguments[ai].value; v != nil {
+			out = append(out, v)
+		}
 	}
-	return []*graph.Value{c.arguments[i].value}, !of.maybe
+	return out, false
 }
 
 // effects lists what a function writes that outlives the call.

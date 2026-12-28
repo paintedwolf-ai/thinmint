@@ -148,6 +148,9 @@ func TestParsedLiteralCodecs(t *testing.T) {
 		{"py_bytes", "a.py", "x = b\"a\\x41\"\n", []wantLit{{"aA", true, "bytes"}}},
 		{"py_bytes_non_ascii", "a.py", "x = b\"\\xff\"\n", []wantLit{{"\xff", true, "bytes"}}},
 		{"py_text_non_ascii", "a.py", "x = \"\\xff\"\n", []wantLit{{"\u00ff", true, "text"}}},
+		{"py_bytes_octal_non_ascii", "a.py", "x = b\"\\377\"\n", []wantLit{{"\xff", true, "bytes"}}},
+		{"py_text_octal_non_ascii", "a.py", "x = \"\\377\"\n", []wantLit{{"\u00ff", true, "text"}}},
+		{"py_raw_octal", "a.py", "x = r\"\\377\"\n", []wantLit{{`\377`, true, "text"}}},
 		{"py_named_unicode_incomplete", "a.py", "x = \"\\N{LATIN SMALL LETTER A}\"\n", []wantLit{{"\\N{LATIN SMALL LETTER A}", false, "text"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

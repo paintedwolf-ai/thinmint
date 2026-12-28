@@ -89,7 +89,7 @@ func StopsReading(limit string) bool {
 // none of its own, since the two are read together.
 type Cost struct {
 	Work    int
-	Entered int      // the part of it in functions that the test calls
+	Entered int      // work in called functions, measured for cost tests
 	Limits  []string // the bounds that the test reached, in order of their names
 	Unread  bool     // a row that was left out, since rows before it reached a bound
 }
@@ -452,19 +452,19 @@ func (v *Value) MayStillBe(o *Value) bool {
 		return false
 	}
 	left := map[*Value]bool{}
-	v.walkOrigins(func(x *Value) bool {
+	v.AnyOrigin(func(x *Value) bool {
 		left[x] = true
 		return false
 	})
-	return o.walkOrigins(func(x *Value) bool {
+	return o.AnyOrigin(func(x *Value) bool {
 		return left[x]
 	})
 }
 
-// walkOrigins visits v and every value it may still hold through uncertain
+// AnyOrigin visits v and every value it may still hold through uncertain
 // writes (Was) or control-flow joins (JoinKind), visiting each node at most
 // once and stopping early when visit returns true.
-func (v *Value) walkOrigins(visit func(*Value) bool) bool {
+func (v *Value) AnyOrigin(visit func(*Value) bool) bool {
 	seen := map[*Value]bool{}
 	for todo := []*Value{v}; len(todo) > 0; {
 		x := todo[len(todo)-1]

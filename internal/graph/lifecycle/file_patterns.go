@@ -69,7 +69,7 @@ func (o options) selects(file string, sections []string, name string, fallback a
 	found := false
 	result := no
 	for _, section := range sections {
-		v, ok := o.values[section+"."+name]
+		v, ok := o.values[o.optionKey(section, name)]
 		if !ok {
 			continue
 		}

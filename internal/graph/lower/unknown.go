@@ -18,9 +18,22 @@ func (w *walker) opaque(n syntax.Node) *graph.Value {
 }
 
 func (w *walker) unread(n syntax.Node, reason string) *graph.Value {
-	touch := w.Touches(n)
 	u := contents(n)
 	u.reason, u.at, u.extent = reason, n, graph.VariableExtent
+	switch {
+	case u.jumps:
+		u.extent = graph.ConstructExtent
+	case u.mayCheck:
+		u.extent = graph.CallExtent
+	}
+	return u.value(w)
+}
+
+// value preserves the reads and writes of an unmodeled expression. Its
+// caller decides whether checks and exits belong to the test.
+func (u unknown) value(w *walker) *graph.Value {
+	n := u.at
+	touch := w.Touches(n)
 	for _, b := range slices.Concat(touch.Reads, touch.Captures) {
 		if s := w.liveSlotOf(b); s != nil {
 			u.reach = append(u.reach, w.now.env.get(s))
@@ -30,12 +43,6 @@ func (w *walker) unread(n syntax.Node, reason string) *graph.Value {
 		for _, s := range w.variables() {
 			u.reach = append(u.reach, w.now.env.get(s))
 		}
-	}
-	switch {
-	case u.jumps:
-		u.extent = graph.ConstructExtent
-	case u.mayCheck:
-		u.extent = graph.CallExtent
 	}
 	v := w.derived(n, "opaque", slices.Clone(u.reach)...)
 	v.Unknown = true
