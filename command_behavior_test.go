@@ -322,10 +322,7 @@ func TestApprovedCommands(t *testing.T) {
 	// or swapped command handlers fail even if listed in cli.Commands and --help.
 	plan := bundledPlanForTests(t)
 	fwSet := frameworks.Builtin()
-	support, err := engine.MeasureSupport(plan, fwSet)
-	if err != nil {
-		t.Fatalf("engine.MeasureSupport failed: %v", err)
-	}
+	support := bundledSupportForTests(t)
 	wantProbe := CommandProbeExpectations{
 		LanguagesMarkdown: support.Markdown(),
 		CatalogDigest:     plan.Digest,
