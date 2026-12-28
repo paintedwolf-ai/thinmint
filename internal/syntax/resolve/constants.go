@@ -11,8 +11,18 @@ import (
 // list or record of constants, a negative number, joined text, or a name that
 // is given one such value and nothing else.
 func (p *Program) Constant(n syntax.Node) (Constant, bool) {
+	return p.evaluate(n, false)
+}
+
+// Entries asks for a stable list without requiring the result of every
+// expression in it. An opaque cell has only At, never a constant value.
+func (p *Program) Entries(n syntax.Node) (Constant, bool) {
+	return p.evaluate(n, true)
+}
+
+func (p *Program) evaluate(n syntax.Node, entries bool) (Constant, bool) {
 	q := evaluation{p.query()}
-	c, ok := q.constant(n, map[syntax.Node]bool{})
+	c, ok := q.read(n, map[syntax.Node]bool{}, entries)
 	if ok {
 		c.Assumed = q.relied.Items()
 	}
@@ -23,6 +33,10 @@ func (p *Program) Constant(n syntax.Node) (Constant, bool) {
 type evaluation struct{ *query }
 
 func (q evaluation) constant(n syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
+	return q.read(n, busy, false)
+}
+
+func (q evaluation) read(n syntax.Node, busy map[syntax.Node]bool, entries bool) (Constant, bool) {
 	if !n.Valid() || busy[n] {
 		return Constant{}, false
 	}
@@ -33,9 +47,9 @@ func (q evaluation) constant(n syntax.Node, busy map[syntax.Node]bool) (Constant
 		l := n.Literal()
 		return Constant{At: n, Literal: l}, l.Complete
 	case syntax.Collection:
-		return q.constantItems(n, busy)
+		return q.constantItems(n, busy, entries)
 	case syntax.Name, syntax.Member:
-		return q.constantName(n, busy)
+		return q.constantName(n, busy, entries)
 	case syntax.OperatorNode:
 		return q.constantOperator(n, busy)
 	case syntax.Template:
@@ -47,7 +61,7 @@ func (q evaluation) constant(n syntax.Node, busy map[syntax.Node]bool) (Constant
 	return Constant{}, false
 }
 
-func (q evaluation) constantItems(n syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
+func (q evaluation) constantItems(n syntax.Node, busy map[syntax.Node]bool, opaque bool) (Constant, bool) {
 	out := Constant{At: n, Items: []Constant{}}
 	written := n.All(syntax.PartEntries)
 	entries, sequence, complete := IterationEntries(n, written, q.identity, func(k syntax.Node) (Constant, bool) {
@@ -55,6 +69,18 @@ func (q evaluation) constantItems(n syntax.Node, busy map[syntax.Node]bool) (Con
 	})
 	if entries == nil && len(written) != 0 {
 		return Constant{}, false // retrying a nested key doubles the work at each level
+	}
+	entryValue := func(e syntax.Node) (Constant, bool) {
+		v := e.One(syntax.PartValue)
+		if opaque && v.Valid() {
+			switch v.Kind() {
+			case syntax.Call, syntax.Function, syntax.Lambda:
+				return Constant{At: v, opaque: true}, true
+			case syntax.Collection:
+				return q.read(v, busy, true)
+			}
+		}
+		return q.constant(v, busy)
 	}
 	for _, e := range entries {
 		if e.Kind() != syntax.Entry || e.Attr(syntax.AttrSpread) != "" {
@@ -86,7 +112,7 @@ func (q evaluation) constantItems(n syntax.Node, busy map[syntax.Node]bool) (Con
 				return Constant{}, false
 			}
 			if at < len(out.Keys) { // the last value of a key counts
-				item, ok := q.constant(e.One(syntax.PartValue), busy)
+				item, ok := entryValue(e)
 				if !ok {
 					return Constant{}, false
 				}
@@ -97,7 +123,7 @@ func (q evaluation) constantItems(n syntax.Node, busy map[syntax.Node]bool) (Con
 		} else if len(out.Keys) > 0 {
 			return Constant{}, false
 		}
-		item, ok := q.constant(e.One(syntax.PartValue), busy)
+		item, ok := entryValue(e)
 		if !ok {
 			return Constant{}, false
 		}
@@ -209,7 +235,7 @@ func (q evaluation) joined(n syntax.Node, prefix string, parts []syntax.Node, bu
 
 // constantName follows a name that is given a value once. A list can still
 // change through a call that receives it.
-func (q evaluation) constantName(n syntax.Node, busy map[syntax.Node]bool) (Constant, bool) {
+func (q evaluation) constantName(n syntax.Node, busy map[syntax.Node]bool, entries bool) (Constant, bool) {
 	id := q.identity(n)
 	if id.Outcome == External && id.flags&flagAmbientNull != 0 && len(id.Members) == 1 && len(id.Writes) == 0 && len(id.Assumed) == 0 {
 		return Constant{At: n, Literal: syntax.LiteralValue{Form: "null", Value: id.Members[0], Complete: true}}, true
@@ -232,7 +258,8 @@ func (q evaluation) constantName(n syntax.Node, busy map[syntax.Node]bool) (Cons
 		return Constant{}, false
 	}
 	q.relied.Add(assumed...)
-	c, ok := q.constant(ds[0].value, busy)
+	value := ds[0].value
+	c, ok := q.read(value, busy, entries && ds[0].kind == constant && value.Valid() && value.Kind() == syntax.Collection)
 	if !ok || ds[0].kind != constant && q.addressed(ds[0]) {
 		return Constant{}, false
 	}

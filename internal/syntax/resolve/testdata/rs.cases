@@ -424,6 +424,374 @@ impl T for A { fn go(&self) {} }
 impl A { fn go(&self) {} }
 fn main() { A.go(); } //? A.go
 
+=== own method before one of a trait
+is: src/main.rs:3 function
+--- src/main.rs
+struct A;
+trait T { fn go(&self); }
+impl A { fn go(&self) {} }
+impl T for A { fn go(&self) {} }
+fn main() { A.go(); } //? A.go
+
+=== trait method on the second specialization
+is: src/main.rs:4 function
+runs: src/main.rs:4 function
+today: unknown
+--- src/main.rs
+struct W<T>(T);
+trait Check { fn verify(&self); }
+impl Check for W<u8> { fn verify(&self) {} }
+impl Check for W<bool> { fn verify(&self) { assert!(self.0); } }
+fn main() { let w = W(true); w.verify(); } //? w.verify
+
+=== trait method on the first specialization
+is: src/main.rs:3 function
+runs: src/main.rs:3 function
+today: unknown
+--- src/main.rs
+struct W<T>(T);
+trait Check { fn verify(&self); }
+impl Check for W<bool> { fn verify(&self) { assert!(self.0); } }
+impl Check for W<u8> { fn verify(&self) {} }
+fn main() { let w = W(true); w.verify(); } //? w.verify
+
+=== only the second trait is in scope
+is: src/main.rs:5 function
+runs: src/main.rs:5 function
+today: unknown
+--- src/main.rs
+struct A;
+mod loose { pub trait Check { fn verify(&self); } }
+mod strict { pub trait Check { fn verify(&self); } }
+impl loose::Check for A { fn verify(&self) {} }
+impl strict::Check for A { fn verify(&self) { assert_eq!(2 + 2, 4); } }
+use strict::Check;
+fn main() { A.verify(); } //? A.verify
+
+=== only the first trait is in scope
+is: src/main.rs:4 function
+runs: src/main.rs:4 function
+today: unknown
+--- src/main.rs
+struct A;
+mod loose { pub trait Check { fn verify(&self); } }
+mod strict { pub trait Check { fn verify(&self); } }
+impl strict::Check for A { fn verify(&self) { assert_eq!(2 + 2, 4); } }
+impl loose::Check for A { fn verify(&self) {} }
+use strict::Check;
+fn main() { A.verify(); } //? A.verify
+
+=== an override for another specialization does not replace the default
+is: src/main.rs:2 function
+runs: src/main.rs:2 function
+today: unknown
+--- src/main.rs
+struct W<T>(T);
+trait Check { fn verify(&self) {} }
+impl Check for W<u8> {}
+impl Check for W<bool> { fn verify(&self) { assert!(self.0); } }
+fn main() { let w = W(1u8); w.verify(); } //? w.verify
+
+=== a default and an override from different traits
+is: src/main.rs:2 function
+runs: src/main.rs:2 function
+today: unknown
+--- src/main.rs
+struct A;
+mod visible { pub trait Check { fn verify(&self) {} } }
+mod other { pub trait Check { fn verify(&self); } }
+impl other::Check for A { fn verify(&self) {} }
+impl visible::Check for A {}
+use visible::Check;
+fn main() { A.verify(); } //? A.verify
+
+=== competing defaults on two traits
+is: src/main.rs:2 function
+runs: src/main.rs:2 function
+today: unknown
+--- src/main.rs
+struct A;
+mod visible { pub trait Check { fn verify(&self) {} } }
+mod other { pub trait Check { fn verify(&self) {} } }
+impl other::Check for A {}
+impl visible::Check for A {}
+use visible::Check;
+fn main() { A.verify(); } //? A.verify
+
+=== shared trait borrow before mutable inherent borrow
+is: src/main.rs:3 function
+runs: src/main.rs:3 function
+today: unknown
+--- src/main.rs
+struct A;
+trait Check { fn verify(&self); }
+impl Check for A { fn verify(&self) { assert_eq!(2 + 2, 4); } }
+impl A { fn verify(&mut self) {} }
+fn main() { A.verify(); } //? A.verify
+
+=== private method in a sibling module
+is: src/main.rs:6 function
+runs: src/main.rs:6 function
+today: unknown
+--- src/main.rs
+mod data {
+    pub struct A;
+    impl A { fn verify(&self) {} }
+}
+trait Check { fn verify(&self); }
+impl Check for data::A { fn verify(&self) {} }
+mod client {
+    use super::{Check, data::A};
+    pub fn run() { A.verify(); } //? A.verify
+}
+fn main() { client::run(); }
+
+=== direct method inside the same module
+is: src/main.rs:4 function
+runs: src/main.rs:4 function
+--- src/main.rs
+mod data {
+    pub struct A;
+    trait Check { fn verify(&self); }
+    impl A { fn verify(&self) {} }
+    impl Check for A { fn verify(&self) {} }
+    pub fn run() { A.verify(); } //? A.verify
+}
+fn main() { data::run(); }
+
+=== inherent method for another specialization
+is: src/main.rs:3 function
+runs: src/main.rs:3 function
+today: unknown
+--- src/main.rs
+struct W<T>(T);
+trait Check { fn verify(&self); }
+impl Check for W<bool> { fn verify(&self) { assert!(self.0); } }
+impl W<u8> { fn verify(&self) {} }
+fn main() { let w = W(true); w.verify(); } //? w.verify
+
+=== explicit receiver with no shorthand borrow proof
+is: src/main.rs:3 function
+runs: src/main.rs:3 function
+today: unknown
+--- src/main.rs
+struct A;
+trait Check { fn verify(&self); }
+impl Check for A { fn verify(&self) {} }
+impl A { fn verify(self: &mut Self) {} }
+fn main() { A.verify(); } //? A.verify
+
+=== private inherent method in a parent module
+is: src/main.rs:3 function
+runs: src/main.rs:3 function
+--- src/main.rs
+struct A;
+trait Check { fn verify(&self); }
+impl A { fn verify(&self) {} }
+impl Check for A { fn verify(&self) {} }
+mod tests {
+    use super::*;
+    pub fn run() { A.verify(); } //? A.verify
+}
+fn main() { tests::run(); }
+
+=== public inherent method called from a nested test
+is: src/main.rs:3 function
+runs: src/main.rs:3 function
+--- src/main.rs
+pub struct A(u8);
+trait Check { fn verify(&self) -> bool; }
+impl A { pub fn verify(&self) -> bool { self.0 > 0 } }
+impl Check for A { fn verify(&self) -> bool { false } }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn verify() { let ok = A(1).verify(); assert!(ok); } //? A(1).verify
+}
+fn main() {}
+
+=== private method in a child module
+is: src/main.rs:6 function
+runs: src/main.rs:6 function
+today: unknown
+--- src/main.rs
+mod data {
+    pub struct A {}
+    impl A { fn verify(&self) {} }
+}
+trait Check { fn verify(&self); }
+impl Check for data::A { fn verify(&self) {} }
+fn main() { data::A{}.verify(); } //? data::A{}.verify
+
+=== associated function of the type before one of a trait
+is: src/main.rs:4 function
+--- src/main.rs
+struct A;
+trait Build { fn make() -> Self; }
+impl Build for A { fn make() -> Self { A } }
+impl A { fn make() -> Self { A } }
+fn main() { let _ = A::make(); } //? A::make
+
+=== associated function of a trait without one on the type
+is: src/main.rs:3 function
+--- src/main.rs
+struct A;
+trait Build { fn make() -> Self; }
+impl Build for A { fn make() -> Self { A } }
+fn main() { let _ = A::make(); } //? A::make
+
+=== aliased specialization behind an unparameterized target
+is: src/main.rs:5 function
+runs: src/main.rs:5 function
+today: unknown
+--- src/main.rs
+struct W<T>(T);
+mod specialized { pub type W = super::W<u8>; }
+trait Check { fn verify(&self); }
+impl specialized::W { fn verify(&self) {} }
+impl Check for W<bool> { fn verify(&self) {} }
+fn main() { let w = W(true); w.verify(); } //? w.verify
+
+=== aliased non-generic owner
+is: src/main.rs:4 function
+runs: src/main.rs:4 function
+--- src/main.rs
+struct W;
+mod alias { pub type W = super::W; }
+trait Check { fn verify(&self); }
+impl alias::W { fn verify(&self) {} }
+impl Check for W { fn verify(&self) {} }
+fn main() { W.verify(); } //? W.verify
+
+=== bounded inherent method
+is: src/main.rs:5 function
+runs: src/main.rs:5 function
+today: unknown
+--- src/main.rs
+struct W<T>(T);
+struct Item;
+trait Check { fn verify(&self); }
+impl<T> W<T> where T: Copy { fn verify(&self) {} }
+impl Check for W<Item> { fn verify(&self) {} }
+fn main() { let w = W(Item); w.verify(); } //? w.verify
+
+=== standard trait without a provided method
+is: src/main.rs:3 function
+runs: src/main.rs:3 function
+--- src/main.rs
+struct A;
+impl Default for A { fn default() -> Self { A } }
+impl A { fn verify(&self) {} }
+fn main() { let a = A; a.verify(); } //? a.verify
+
+=== imported standard trait under another name
+is: src/main.rs:4 function
+runs: src/main.rs:4 function
+--- src/main.rs
+use std::default::Default as Initial;
+struct A;
+impl Initial for A { fn default() -> Self { A } }
+impl A { fn verify(&self) {} }
+fn main() { A.verify(); } //? A.verify
+
+=== local trait shadows one without provided methods
+is: src/main.rs:2 function
+runs: src/main.rs:2 function
+today: unknown
+--- src/main.rs
+struct A;
+trait Default: Sized { fn verify(self) {} }
+impl Default for A {}
+impl A { fn verify(&self) {} }
+fn main() { A.verify(); } //? A.verify
+
+=== a wildcard can replace the prelude trait
+none: an outside import can supply a trait with a default method
+--- src/main.rs
+use library::*;
+struct A;
+impl Default for A { fn default() -> Self { A } }
+impl A { fn verify(&self) {} }
+fn main() { A.verify(); } //? A.verify
+
+=== external namesake of a standard trait
+none: the trait definition is outside the tree
+--- src/main.rs
+use library::Default;
+struct A;
+impl Default for A { fn default() -> Self { A } }
+impl A { fn verify(&self) {} }
+fn main() { A.verify(); } //? A.verify
+
+=== a required method alongside a trait without defaults
+is: src/main.rs:4 function
+runs: src/main.rs:4 function
+--- src/main.rs
+use std::io::Read;
+struct A;
+impl Default for A { fn default() -> Self { A } }
+impl Read for A { fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> { Ok(0) } }
+fn main() { let _ = A.read(&mut []); } //? A.read
+
+=== a missing default alongside a trait without defaults
+is: external std::io::Read::bytes
+today: unknown
+--- src/main.rs
+use std::io::Read;
+struct A;
+impl Default for A { fn default() -> Self { A } }
+impl Read for A { fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> { Ok(0) } }
+impl A { fn bytes(&self) {} }
+fn main() { let _ = A.bytes(); } //? A.bytes
+
+=== external default can take the receiver before a borrow
+is: external std::io::Read::bytes
+today: unknown
+--- src/main.rs
+use std::io::Read;
+struct A;
+impl Read for A { fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> { Ok(0) } }
+impl A { fn bytes(&self) {} }
+fn main() { let _ = A.bytes(); } //? A.bytes
+
+=== associated path to an inherent method despite an external default
+is: src/main.rs:4 function
+--- src/main.rs
+use std::io::Read;
+struct A;
+impl Read for A { fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> { Ok(0) } }
+impl A { fn bytes(&self) {} }
+fn main() { A::bytes(&A); } //? A::bytes
+
+=== qualified path to an external default
+is: external std::io::Read::bytes
+--- src/main.rs
+use std::io::Read;
+struct A;
+impl Read for A { fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> { Ok(0) } }
+impl A { fn bytes(&self) {} }
+fn main() { let _ = Read::bytes(A); } //? Read::bytes
+
+=== explicit implementation of an external trait member
+is: src/main.rs:3 function
+runs: src/main.rs:3 function
+--- src/main.rs
+use std::io::Read;
+struct A;
+impl Read for A { fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> { Ok(0) } }
+fn main() { let _ = A.read(&mut []); } //? A.read
+
+=== external default against a borrowed trait method
+is: external std::iter::Iterator::count
+today: unknown
+--- src/main.rs
+struct Rows;
+trait Stats { fn count(&self) -> usize; }
+impl Stats for Rows { fn count(&self) -> usize { 7 } }
+impl Iterator for Rows { type Item = u8; fn next(&mut self) -> Option<u8> { None } }
+fn main() { let _ = Rows.count(); } //? Rows.count
+
 === method of a trait
 is: src/main.rs:3 function
 --- src/main.rs

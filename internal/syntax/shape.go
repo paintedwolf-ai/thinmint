@@ -35,7 +35,7 @@ var shapes = parseShapes(map[Kind][2]string{
 	Function:   {"annotations*:annotation receiver:parameter type_parameters*:parameter parameters*:parameter result body", "name=text space=macro own_self" + modifiers},
 	Class:      {"annotations*:annotation type_parameters*:parameter bases* underlying extends:type parameters*:parameter members*", "name=text form=class|interface|enum|alias|namespace|extension external" + modifiers},
 	Field:      {"annotations*:annotation type value getter setter", "name=text" + modifiers},
-	Parameter:  {"annotations*:annotation target type default", "member variadic=list|map by=value|reference|name|position"},
+	Parameter:  {"annotations*:annotation target type default", "member variadic=list|map by=value|reference|mutable_reference|name|position"},
 	Annotation: {"value!", "target=declaration|enclosing"},
 
 	Block:    {"items*", "label=text discards_tail"},

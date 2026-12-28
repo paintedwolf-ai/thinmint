@@ -324,7 +324,7 @@ func (f *file) private(name string) bool {
 // one that a method assigns.
 func (q *kinship) among(steps []step, name string, r role, at syntax.Node, object bool) Identity {
 	f := q.fileOf(at)
-	ds, open := q.search(steps, name, r, f)
+	ds, open := q.search(steps, name, r, at)
 	switch {
 	case len(open) == 0 && len(ds) > 0:
 		assumed := leaning(steps, ds[0].home)
@@ -393,7 +393,7 @@ func (q *kinship) constructs(steps []step, n syntax.Node) bool {
 	if !n.Valid() || by == "" || n.Name() != by {
 		return false
 	}
-	ds, open := q.search(steps, by, functionSpace, q.fileOf(n))
+	ds, open := q.search(steps, by, functionSpace, n)
 	return len(open) == 0 && len(ds) == 1 && ds[0].node == n
 }
 
@@ -416,8 +416,8 @@ func (d *decl) at(home syntax.Node) *decl {
 
 // own lists what a class itself declares for a name and a file can see: in its
 // body, in another declaration that adds to it, or by an assignment to its object.
-func (q *kinship) own(parts []part, name string, r role, to *file) []*decl {
-	var out []*decl
+// open reports that an unseen default might compete with a known method.
+func (q *kinship) own(parts []part, name string, r role, at syntax.Node) (out []*decl, open bool) {
 	for _, p := range parts {
 		for _, d := range p.file.named(p.node, name, r) {
 			if d.kind != typeParameter {
@@ -426,20 +426,69 @@ func (q *kinship) own(parts []part, name string, r role, to *file) []*decl {
 		}
 		out = append(out, q.assignedTo(p, name)...)
 	}
-	more := q.added(parts, name)
-	// What a type adds on its own account wins over what it adds to conform to a base.
-	slices.SortStableFunc(more, func(a, b *added) int { return len(a.node.All(syntax.PartBases)) - len(b.node.All(syntax.PartBases)) })
-	for _, a := range more {
+	// Keep all competing implementations at the same priority. Source order
+	// cannot establish which base is in scope or which type arguments apply.
+	var supplied []*decl
+	for _, a := range q.added(parts, name) {
 		if a.kind == class {
-			if len(out) > 0 && len(a.node.All(syntax.PartBases)) > 0 {
-				break
+			ds := a.file.named(a.node, name, r)
+			if base := a.node.One(syntax.PartBases); base.Valid() {
+				// Each implementation overrides only its own base's default.
+				if len(ds) == 0 {
+					if id := q.identity(base); id.Outcome == Definite && id.Decl.Valid() && id.Decl.Kind() == syntax.Class {
+						ds = q.fileOf(id.Decl).named(id.Decl, name, r)
+					} else if id.Outcome != External || id.onReceiver() || len(id.Assumed)+len(id.Writes) != 0 ||
+						!slices.Contains(a.file.rules.MemberSelf.RequiredOnly, id.FullName()) {
+						open = true
+					}
+				}
+				supplied = append(supplied, ds...)
+			} else {
+				out = append(out, ds...)
 			}
-			out = append(out, a.file.named(a.node, name, r)...)
 		} else if a.name == name && a.file.holds(a.decl, r) {
 			out = append(out, a.decl.at(parts[0].node))
 		}
 	}
-	return slices.DeleteFunc(out, func(d *decl) bool { return !q.fileOf(d.node).shows(d, to) })
+	if len(supplied) != 0 || open {
+		if directWins(parts, out, supplied, at, open) {
+			open = false
+		} else {
+			out = append(out, supplied...)
+		}
+	}
+	to := q.fileOf(at)
+	return slices.DeleteFunc(out, func(d *decl) bool { return !q.fileOf(d.node).shows(d, to) }), open
+}
+
+// A direct method wins at the same receiver step. Different borrows,
+// generic targets and visibility outside the declaring scope remain open.
+func directWins(parts []part, direct, supplied []*decl, at syntax.Node, open bool) bool {
+	if len(direct) != 1 {
+		return false
+	}
+	d := direct[0]
+	if d.kind != function {
+		return true
+	}
+	target := d.home.One(syntax.PartExtends)
+	if !target.Valid() || target.One(syntax.PartArguments).Valid() || d.conditional(at) ||
+		!inScope(at, d.home.Parent()) ||
+		slices.ContainsFunc(parts, func(p part) bool { return p.node.One(syntax.PartTypeParameters).Valid() }) {
+		return false
+	}
+	if at.Kind() == syntax.Member && at.Has(syntax.IsStatic) {
+		return true // An associated path has no receiver adjustments.
+	}
+	step := func(fn syntax.Node) string {
+		receiver := fn.One(syntax.PartReceiver)
+		if !receiver.Valid() || receiver.One(syntax.PartType).Valid() {
+			return ""
+		}
+		return receiver.Attr(syntax.AttrBy)
+	}
+	by := step(d.node)
+	return !open && by != "" && all(supplied, func(other *decl) bool { return step(other.node) == by })
 }
 
 // added lists declarations elsewhere that extend a class. A named lookup

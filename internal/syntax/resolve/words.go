@@ -2,6 +2,7 @@ package resolve
 
 import (
 	"cmp"
+	"math"
 	"slices"
 	"sort"
 
@@ -14,11 +15,14 @@ type occurrence struct {
 	pos  syntax.Position
 }
 
+// Each spelling has two adjacent lists: every use, then the address uses.
+type wordRange struct{ start, split, end uint32 }
+
 type words struct {
-	order []*file
-	rank  map[*syntax.Tree]uint32
-	all   map[string][]occurrence
-	taken map[string][]occurrence // addresses of names or their parts
+	order  []*file
+	rank   map[*syntax.Tree]uint32
+	byName map[string]wordRange
+	refs   []occurrence
 }
 
 func (w words) node(o occurrence) syntax.Node {
@@ -42,33 +46,61 @@ func (p *Program) index() words {
 	if uint64(len(p.order)) > 1<<32 {
 		panic("file rank overflow")
 	}
-	// Count first to avoid holding per-file lists while building the global ones.
-	count := map[string]int{}
-	for name := range p.occurrences {
-		count[name]++
-	}
 	w := words{
-		order: p.order,
-		rank:  make(map[*syntax.Tree]uint32, len(p.order)),
-		all:   make(map[string][]occurrence, len(count)),
-		taken: map[string][]occurrence{},
+		order:  p.order,
+		rank:   make(map[*syntax.Tree]uint32, len(p.order)),
+		byName: make(map[string]wordRange),
 	}
 	for i, f := range p.order {
 		w.rank[f.tree] = uint32(i)
 	}
-	for name, total := range count {
-		w.all[name] = make([]occurrence, 0, total)
-	}
+	// Count both lists before allocating. The scan's syntax limit admits
+	// far fewer than 2^32 slots, including two for every address.
+	var total uint64
 	for name, o := range p.occurrences {
-		w.all[name] = append(w.all[name], o)
+		width := uint32(1)
+		if pointed(w.node(o)) {
+			width++
+		}
+		total += uint64(width)
+		if total > math.MaxUint32 {
+			panic("occurrence offset overflow")
+		}
+		r := w.byName[name]
+		r.end += width
+		w.byName[name] = r
 	}
-	for name, list := range w.all {
-		w.arrange(name, list)
+	w.refs = make([]occurrence, total)
+	var start uint32
+	for name, r := range w.byName {
+		r.start, r.split, r.end = start, start, start+r.end
+		w.byName[name] = r
+		start = r.end
+	}
+	// The write cursor finishes at the start of the address list.
+	for name, o := range p.occurrences {
+		r := w.byName[name]
+		w.refs[r.split] = o
+		r.split++
+		w.byName[name] = r
+	}
+	for _, r := range w.byName {
+		w.arrange(w.refs[r.start:r.split:r.split], w.refs[r.split:r.end:r.end])
 	}
 	return w
 }
 
-func (w words) arrange(name string, list []occurrence) {
+func (w words) all(name string) []occurrence {
+	r := w.byName[name]
+	return w.refs[r.start:r.split:r.split]
+}
+
+func (w words) taken(name string) []occurrence {
+	r := w.byName[name]
+	return w.refs[r.split:r.end:r.end]
+}
+
+func (w words) arrange(list, taken []occurrence) {
 	// Evaluation order can differ from source order. Keep it for equal starts.
 	byStart := func(a, b occurrence) int {
 		return cmp.Compare(w.node(a).Span().Start, w.node(b).Span().Start)
@@ -82,9 +114,11 @@ func (w words) arrange(name string, list []occurrence) {
 		if !slices.IsSortedFunc(run, byStart) {
 			slices.SortStableFunc(run, byStart)
 		}
-		for _, o := range run {
-			if pointed(w.node(o)) {
-				w.taken[name] = append(w.taken[name], o)
+		if len(taken) != 0 {
+			for _, o := range run {
+				if pointed(w.node(o)) {
+					taken[0], taken = o, taken[1:]
+				}
 			}
 		}
 		list = list[end:]
@@ -94,13 +128,13 @@ func (w words) arrange(name string, list []occurrence) {
 // that lists the occurrences that may write a binding.
 func (w words) that(b Binding) []occurrence {
 	if !local(b) {
-		return w.all[b.Name]
+		return w.all(b.Name)
 	}
 	return w.within(b.Name, b.Scope)
 }
 
 func (w words) within(name string, scope syntax.Node) []occurrence {
-	nodes := w.all[name]
+	nodes := w.all(name)
 	if len(nodes) == 0 {
 		return nil
 	}

@@ -37,13 +37,15 @@ func (e *reader) elements(n syntax.Node) (items []syntax.Node, table syntax.Node
 		items, ok = e.packed(n, "value")
 		return items, table, ok
 	}
-	c, ok := e.Constant(n)
+	c, ok := e.program.Entries(n)
+	if !ok {
+		return nil, table, false
+	}
+	e.relied = append(e.relied, c.Assumed...)
 	switch {
-	case !ok:
-		return e.variable(n)
 	case c.Literal.Form != "":
 		return []syntax.Node{n}, table, true // one value where a list may stand
-	case slices.ContainsFunc(c.Shared, e.mayChange) || len(c.Items) == 0 || len(c.Items) > maxRows:
+	case len(c.Items) == 0 || len(c.Items) > maxRows || e.mayChange(c):
 		return nil, table, false
 	}
 	sequence, complete := c.Iteration(e.entryIdentity, e.Constant)
@@ -65,77 +67,53 @@ func (e *reader) entryIdentity(at syntax.Node) resolve.Identity {
 	return id
 }
 
-// mayChange reports whether a call may change the list that it is given. One that
-// a row reads as a part of a registration only takes the values from it.
-func (e *reader) mayChange(call syntax.Node) bool {
-	callee := call.One(syntax.PartCallee)
-	if !callee.Valid() {
-		return true
-	}
-	id := e.Identity(callee)
-	var row *frameworks.LifecycleRow
-	if m, ok := e.Row(surface(call), id); ok {
-		row, _ = m.Lifecycle(frameworks.Call{})
-	} else if roles, open := e.callRoles(call); len(roles) > 0 && !open.Valid() {
-		id, row = roles[0].id, roles[len(roles)-1].row
-	}
-	if row == nil || row.Registers == "" && row.Modifies == nil {
-		return true
-	}
-	e.relied = append(e.relied, id.Assumed...)
-	return false
-}
-
-// variable reads a list whose elements are not all constant themselves. The
-// source must say that the variable keeps its value, and nothing else may touch
-// the list in the file that declares it or in this one.
-func (e *reader) variable(n syntax.Node) ([]syntax.Node, syntax.Node, bool) {
-	if n.Kind() != syntax.Name && n.Kind() != syntax.Member {
-		return nil, syntax.Node{}, false
-	}
-	id := e.Identity(n)
-	if id.Outcome != resolve.Definite {
-		return nil, syntax.Node{}, false
-	}
-	decl := id.Decl
-	if p := decl.Parent(); decl.Kind() != syntax.Field && p.Valid() {
-		decl = p
-	}
-	value := valueOf(decl)
-	if !value.Valid() || value.Kind() != syntax.Collection || !decl.Has(syntax.IsConst) && !decl.Has(syntax.IsConstant) {
-		return nil, syntax.Node{}, false
-	}
-	if e.touches(n.Tree().Root(), n, id.Decl) || id.Decl.Tree() != n.Tree() && e.touches(id.Decl.Tree().Root(), n, id.Decl) {
-		return nil, syntax.Node{}, false
-	}
-	return e.elements(value)
-}
-
-// touches reports whether something in a node, other than one use of a list, may
-// change it.
-func (e *reader) touches(in, one, decl syntax.Node) bool {
-	if !in.Valid() || in == one || in == decl || in.Kind() == syntax.Import {
-		return false
-	}
-	// An import can give the list another name.
-	if name := lastName(in); (in.Kind() == syntax.Name || in.Kind() == syntax.Member) && (name == lastName(one) || name == decl.Name()) {
-		if id := e.Identity(in); id.Decl == decl || id.Outcome == resolve.Unknown {
-			up := in.Parent()
-			return up.Kind() != syntax.Argument || up.Parent().Kind() != syntax.Call || e.mayChange(up.Parent())
+// Passing a row or part of one can change a table just as passing it whole can.
+func (e *reader) mayChange(c resolve.Constant) bool {
+	for _, use := range c.Shared {
+		if e.mayWrite(use, c) {
+			return true
 		}
 	}
-	if in.Kind() == syntax.Member {
-		return e.touches(in.One(syntax.PartObject), one, decl)
-	}
-	return slices.ContainsFunc(in.Children(), func(n syntax.Node) bool { return e.touches(n, one, decl) })
+	return slices.ContainsFunc(c.Keys, e.mayChange) || slices.ContainsFunc(c.Items, e.mayChange)
 }
 
-// lastName is a name, or the last part of a member.
-func lastName(n syntax.Node) string {
-	if n.Kind() == syntax.Member {
-		n = n.One(syntax.PartName)
+// A row may also read a sequence of labels. A callback at that place can run.
+func (e *reader) mayWrite(use syntax.Node, c resolve.Constant) bool {
+	if use.Kind() != syntax.Argument || use.Attr(syntax.AttrSpread) != "" {
+		return true
 	}
-	return n.Name()
+	call := use.Parent()
+	var roles []role
+	var open syntax.Node
+	if p := call.Parent(); p.Valid() && p.Kind() == syntax.Annotation {
+		roles = e.annotation(call, 0)
+	} else {
+		roles, open = e.callRoles(call)
+	}
+	if open.Valid() || len(roles) == 0 {
+		return true
+	}
+	r := roles[len(roles)-1]
+	if r.at != call || r.unfit || r.row == nil || r.row.Rows == nil || r.unknownField("rows") {
+		return true
+	}
+	rows := r.row.Rows
+	inputs := [][]frameworks.Source{rows.At, rows.Names, nil}
+	if len(rows.Labels) > 0 && c.Items != nil {
+		if form := c.At.Attr(syntax.AttrForm); form == "list" || form == "tuple" {
+			inputs[2] = rows.Labels
+		}
+	}
+	for _, places := range inputs {
+		n, unknown := e.first(call, r.row.Takes, places)
+		if !unknown && n.Valid() && n == use.One(syntax.PartValue) {
+			for _, role := range roles {
+				e.relied = append(e.relied, role.id.Assumed...)
+			}
+			return false
+		}
+	}
+	return true
 }
 
 // unpack lists the values of one row. A record is one value, unless a key could

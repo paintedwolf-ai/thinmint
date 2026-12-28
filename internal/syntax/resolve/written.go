@@ -38,7 +38,8 @@ func (q *naming) replacements(n syntax.Node, b Binding) (out []*decl, known bool
 	}
 	for _, class := range object {
 		if class != b.Scope {
-			out = append(out, q.kinship.own(q.partsOf(class), b.Name, valueSpace, f)...)
+			own, _ := q.kinship.own(q.partsOf(class), b.Name, valueSpace, b.Scope)
+			out = append(out, own...)
 		}
 		if of.flags&flagItself != 0 {
 			continue
@@ -144,7 +145,7 @@ func (s setting) on(of Identity) setting {
 func (q *naming) mentions(name string) []syntax.Node {
 	var out []syntax.Node
 	index := q.words()
-	for _, o := range index.all[name[strings.LastIndex(name, ".")+1:]] {
+	for _, o := range index.all(name[strings.LastIndex(name, ".")+1:]) {
 		n := index.node(o)
 		up := n.Parent()
 		member := up.Kind() == syntax.Member && up.One(syntax.PartName) == n

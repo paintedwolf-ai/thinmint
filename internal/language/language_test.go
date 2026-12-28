@@ -75,6 +75,8 @@ func TestSurfaceErrors(t *testing.T) {
 	const tree = "      builtins.BaseExceptionGroup: builtins.BaseException\n"
 	const aliases = "      builtins.IOError: builtins.OSError\n"
 	for name, c := range map[string]struct{ file, old, new string }{
+		"unqualified required trait":  {"rs.yaml", "required_only: [\"std::default::Default\"]", "required_only: [Default]"},
+		"unlisted required trait":     {"rs.yaml", "required_only: [\"std::default::Default\"]", "required_only: [\"other::Default\"]"},
 		"extension without a dot":     {"go.yaml", "extensions: [.go]", "extensions: [go]"},
 		"extension with upper case":   {"go.yaml", "extensions: [.go]", "extensions: [.Go]"},
 		"extension with two dots":     {"go.yaml", "extensions: [.go]", "extensions: [.x.go]"},

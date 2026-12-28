@@ -198,7 +198,7 @@ func saidBy(ds []*decl) []syntax.Node {
 // anything could give it another value.
 func (q *naming) addressed(d *decl) bool {
 	index := q.words()
-	return slices.ContainsFunc(index.taken[d.name], func(o occurrence) bool {
+	return slices.ContainsFunc(index.taken(d.name), func(o occurrence) bool {
 		n := index.node(o)
 		if member := n.Parent(); member.Kind() == syntax.Member && member.One(syntax.PartName) == n {
 			return d.home.Kind() == syntax.Module || d.home.Kind() == syntax.Class

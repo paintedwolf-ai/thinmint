@@ -35,6 +35,11 @@ func (s *Surface) check(n *docload.Node) error {
 			return rules[c.rule].Errorf("%v", c.err)
 		}
 	}
+	for _, name := range s.Rules.MemberSelf.RequiredOnly {
+		if !strings.Contains(name, s.Rules.NamePath.Separator) || !slices.Contains(s.Rules.ImportImplicit.Ambient, name) {
+			return rules["member.self"].Errorf("%q is not a qualified ambient trait", name)
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(s.Rules.ValueTypes)) {
 		if len(s.Rules.ValueTypes[name]) == 0 {
 			return rules["value.types"].Errorf("%s has no kind of value", name)
