@@ -570,7 +570,7 @@ rules:
 		gtInc := lowered[0]
 		ai := newArena()
 		rootI := ai.wrap(gtInc)
-		if !rootI.Incomplete["checked_operations"] {
+		if !rootI.Incomplete("checked_operations") {
 			t.Fatalf("expected checked_operations to be marked incomplete when checks are not closed")
 		}
 		resI := plan.Eval("test", fields{"test": rootI}, ai.fact)

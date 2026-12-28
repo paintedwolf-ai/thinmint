@@ -1,9 +1,21 @@
 package conformance_test
 
-import "testing"
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+)
 
 func TestSubtestRegistrationOwnership(t *testing.T) {
-	const register = `import "testing"
+	const register = `import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+)
 func verify(t *testing.T, want int) {
 	t.Run("case", func(t *testing.T) {
 		if total(1) != want { t.Error(want) }
@@ -12,7 +24,13 @@ func verify(t *testing.T, want int) {
 func both(t *testing.T) { verify(t, 3); verify(t, 5) }
 func trial(t *testing.T) { if total(2) != 6 { t.Error() } }
 `
-	other := golang(`import "testing"
+	other := golang(`import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+)
 func TestCount(t *testing.T) { both(t); verify(t, 11) }
 `)
 	other["helper_test.go"] = "package shop\n" + register
@@ -116,7 +134,13 @@ func TestCallbackRegistration(t *testing.T) {
 		{"both", "submit(check); check()", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r, err := readCore(golang(`import "testing"
+			r, err := readCore(golang(`import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+)
 var submit func(func())
 func TestAmount(t *testing.T) {
 	check := func() {
@@ -149,6 +173,150 @@ func rate() int { return 2 }
 				if known == tc.open || known && !empty {
 					t.Errorf("checks nothing on parent path: empty=%v, known=%v, want open=%v", empty, known, tc.open)
 				}
+			}
+		})
+	}
+}
+
+func TestMixedWidthRowMissingParameterIsolation(t *testing.T) {
+	t.Parallel()
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			t.Parallel()
+			lowerAll := func(body string) (string, []*graph.Test) {
+				t.Helper()
+				src := "import { test, expect } from 'vitest';\n" + body + "\n"
+				r, err := readCore(map[string]string{
+					"mixed.test." + ext: src,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return src, r.all()
+			}
+			assertShortMatches := func(label, src string, got, want *graph.Test) {
+				t.Helper()
+				if len(got.Unknowns) != len(want.Unknowns) || len(got.Unknowns) != 1 {
+					t.Fatalf("%s: unknowns=%d, want %d (isolated)", label, len(got.Unknowns), len(want.Unknowns))
+				}
+				wantStart := strings.Index(src, ", ctx)") + 2
+				wantEnd := wantStart + len("ctx")
+				u := got.Unknowns[0]
+				if u.Extent != graph.DeclarationExtent || u.Site.Line != 2 || u.Site.Start != wantStart || u.Site.End != wantEnd {
+					t.Errorf("%s: unknown = (%v, %+v), want (declaration, line=2 [%d:%d])",
+						label, u.Extent, u.Site, wantStart, wantEnd)
+				}
+				if len(got.Paths) != len(want.Paths) {
+					t.Errorf("%s: paths=%d, want %d", label, len(got.Paths), len(want.Paths))
+				}
+			}
+			assertFullClean := func(label string, got, want *graph.Test) {
+				t.Helper()
+				if len(got.Unknowns) != 0 || len(want.Unknowns) != 0 {
+					t.Errorf("%s: full sibling inherited unknowns: got=%+v want=%+v", label, got.Unknowns, want.Unknowns)
+				}
+				if len(got.Paths) != len(want.Paths) || len(got.Parameters) != 2 {
+					t.Errorf("%s: paths=%d (want %d), params=%d (want 2)", label, len(got.Paths), len(want.Paths), len(got.Parameters))
+				}
+			}
+
+			// Used required second parameter: short rows match isolated short; full siblings stay clean.
+			usedShortSrc, usedShortAll := lowerAll("test.each([[1]])('runs', (item, ctx) => { if (ctx) expect(item).toEqual(ctx) })")
+			usedShort := usedShortAll[0]
+			assertShortMatches("used/isolated_short", usedShortSrc, usedShort, usedShort)
+			_, usedFullAll := lowerAll("test.each([[2, false]])('runs', (item, ctx) => { if (ctx) expect(item).toEqual(ctx) })")
+			usedFull := usedFullAll[0]
+			for _, tc := range []struct {
+				name  string
+				rows  string
+				short []int
+				full  []int
+			}{
+				{"short_then_full", "[[1], [2, false]]", []int{0}, []int{1}},
+				{"reversed_full_then_short", "[[2, false], [1]]", []int{1}, []int{0}},
+				{"multiple_short_rows", "[[1], [2, false], [3]]", []int{0, 2}, []int{1}},
+			} {
+				src, all := lowerAll("test.each(" + tc.rows + ")('runs', (item, ctx) => { if (ctx) expect(item).toEqual(ctx) })")
+				for _, idx := range tc.short {
+					assertShortMatches("used/"+tc.name, src, all[idx], usedShort)
+					if all[idx].Checks[0].Operands[1].TruthByConstruction() {
+						t.Errorf("used/%s row %d: omitted JS argument must not become runner-constructed truth", tc.name, idx)
+					}
+				}
+				for _, idx := range tc.full {
+					assertFullClean("used/"+tc.name, all[idx], usedFull)
+				}
+			}
+
+			// Unused required second parameter: isolates declaration gap from use-site unknowns.
+			unusedShortSrc, unusedShortAll := lowerAll("test.each([[1]])('runs', (item, ctx) => { expect(item).toEqual(1) })")
+			unusedShort := unusedShortAll[0]
+			assertShortMatches("unused/isolated_short", unusedShortSrc, unusedShort, unusedShort)
+			_, unusedFullAll := lowerAll("test.each([[2, false]])('runs', (item, ctx) => { expect(item).toEqual(1) })")
+			unusedFull := unusedFullAll[0]
+			for _, tc := range []struct {
+				name        string
+				rows        string
+				short, full int
+			}{
+				{"short_then_full", "[[1], [2, false]]", 0, 1},
+				{"reversed", "[[2, false], [1]]", 1, 0},
+			} {
+				src, all := lowerAll("test.each(" + tc.rows + ")('runs', (item, ctx) => { expect(item).toEqual(1) })")
+				assertShortMatches("unused/"+tc.name, src, all[tc.short], unusedShort)
+				assertFullClean("unused/"+tc.name, all[tc.full], unusedFull)
+			}
+
+			// Defaulted second parameter: no unknowns on short or full rows.
+			for _, rows := range []string{"[[1], [2, true]]", "[[2, true], [1]]"} {
+				_, all := lowerAll("test.each(" + rows + ")('runs', (item, ctx = false) => { if (ctx) expect(item).toEqual(ctx) })")
+				for i, g := range all {
+					if len(g.Unknowns) != 0 {
+						t.Errorf("defaulted %s row %d: unexpected unknowns %+v", rows, i, g.Unknowns)
+					}
+				}
+			}
+
+			// Rest parameter: preserves unknown row declaration gap.
+			_, variadic := lowerAll("test.each([[1], [2, false]])('runs', (item, ...rest) => { expect(item).toBeDefined() })")
+			if len(variadic) != 1 || !slices.ContainsFunc(variadic[0].Unknowns, func(u *graph.Unknown) bool { return u.Extent == graph.DeclarationExtent }) {
+				t.Errorf("variadic mixed: expected single lowered test with DeclarationExtent unknown, got %d tests", len(variadic))
+			}
+
+			// Contrast JS omitted argument (each) vs runner injection (for).
+			_, forAll := lowerAll("test.for([[1], [2, false]])('runs', (item, ctx) => { if (ctx) expect(item).toEqual(ctx) })")
+			if len(forAll) != 2 {
+				t.Fatalf("for mixed: got %d tests, want 2", len(forAll))
+			}
+			for i, g := range forAll {
+				if len(g.Unknowns) != 0 || len(g.Paths) != 1 || len(g.Paths[0].Checks) != 1 || !g.Checks[0].Operands[1].TruthByConstruction() {
+					t.Errorf("for mixed row %d: expected runner-injected context without unknowns", i)
+				}
+			}
+		})
+	}
+}
+
+func TestForKnownRowTypedFirstParameter(t *testing.T) {
+	t.Parallel()
+	for _, ext := range []string{"ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			t.Parallel()
+			g := lowered(t, map[string]string{
+				"typed_first.test." + ext: "import { test, expect, type TestContext } from 'vitest';\ntest.for([false])('runs', (item: TestContext, ctx) => { if (ctx) expect(item).toEqual(ctx) })\n",
+			})
+			if len(g.Unknowns) != 0 || len(g.Paths) != 1 || len(g.Paths[0].Checks) != 1 || !g.Paths[0].IsSuccessful() {
+				t.Fatalf("for([false]) typed first: unknowns=%d paths=%d", len(g.Unknowns), len(g.Paths))
+			}
+			if len(g.Parameters) != 1 || len(g.Checks) != 1 || len(g.Checks[0].Operands) != 2 {
+				t.Fatalf("for([false]) typed first: params=%d checks=%d", len(g.Parameters), len(g.Checks))
+			}
+			first, second := g.Checks[0].Operands[0], g.Checks[0].Operands[1]
+			if first != g.Parameters[0].Value || first.Raw != "false" {
+				t.Errorf("first operand = (%+v), want parameter[0] false", first)
+			}
+			if second == g.Parameters[0].Value || !second.TruthByConstruction() {
+				t.Errorf("second operand must be runner-injected context distinct from row parameter")
 			}
 		})
 	}

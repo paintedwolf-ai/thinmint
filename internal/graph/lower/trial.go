@@ -17,11 +17,12 @@ import (
 type trial struct {
 	*walker
 	*lifecycle.Test
-	row    *lifecycle.Row
-	held   []*slot
-	self   *graph.Value                 // the object that the test and its hooks belong to
-	filled map[syntax.Node]*graph.Value // what an annotation passes to the test
-	given  map[syntax.Node]*slot        // later requests see mutations through earlier consumers
+	row            *lifecycle.Row
+	held           []*slot
+	siblingEffects []regEffect
+	self           *graph.Value                 // the object that the test and its hooks belong to
+	filled         map[syntax.Node]*graph.Value // what an annotation passes to the test
+	given          map[syntax.Node]*slot        // later requests see mutations through earlier consumers
 }
 
 // inside is what a function runs where it hands over control: at one node, or
@@ -41,6 +42,10 @@ func (in *inside) accepts(n syntax.Node) bool {
 
 // walk reads a test and any tests it starts.
 func (f *fileWalk) walk(t *lifecycle.Test, row *lifecycle.Row, index, budget int) *walker {
+	return walkRow(f, t, row, index, budget, nil)
+}
+
+func walkRow(f *fileWalk, t *lifecycle.Test, row *lifecycle.Row, index, budget int, siblingEffects []regEffect) *walker {
 	surface := t.Declaration.Tree().Surface()
 	relies := &resolve.Assumptions{}
 	l := f.noting(relies)
@@ -69,7 +74,7 @@ func (f *fileWalk) walk(t *lifecycle.Test, row *lifecycle.Row, index, budget int
 	w.describes(t, row, index)
 	w.region = w.newRegion("body", t.Declaration, nil)
 	w.frame = w.globals
-	(&trial{walker: w, Test: t, row: row, filled: map[syntax.Node]*graph.Value{}, given: map[syntax.Node]*slot{}}).run()
+	(&trial{walker: w, Test: t, row: row, siblingEffects: siblingEffects, filled: map[syntax.Node]*graph.Value{}, given: map[syntax.Node]*slot{}}).run()
 	body := t.Body
 	if !body.Valid() {
 		body = t.Declaration
@@ -105,7 +110,15 @@ type callGap struct {
 // leftOpen notes in the facts of a test what finding it did not settle, and what
 // that relied on.
 func (w *walker) leftOpen(t *lifecycle.Test) {
-	for _, g := range t.Gaps {
+	recordGaps(w, t.Gaps)
+	if t.Lenient != nil && !t.Lenient.Never {
+		w.unknown(unknown{reason: "a failure may be tolerated", at: t.Declaration, extent: graph.DeclarationExtent})
+	}
+	w.relies.Add(t.Assumed...)
+}
+
+func recordGaps(w *walker, gaps []lifecycle.Gap) {
+	for _, g := range gaps {
 		reason := g.Reason
 		if reason == "" {
 			reason = "something around the test is outside the tree"
@@ -123,10 +136,6 @@ func (w *walker) leftOpen(t *lifecycle.Test) {
 		}
 		w.unknown(unknown{reason: reason, at: g.At, extent: graph.DeclarationExtent, mayCheck: true, mayExit: !g.Rows})
 	}
-	if t.Lenient != nil && !t.Lenient.Never {
-		w.unknown(unknown{reason: "a failure may be tolerated", at: t.Declaration, extent: graph.DeclarationExtent})
-	}
-	w.relies.Add(t.Assumed...)
 }
 
 // takeUnfollowedCallGap marks a discovery call gap as unfollowed at the call
@@ -176,6 +185,9 @@ func finishCallGaps(w *walker, t *lifecycle.Test) {
 
 func (t *trial) run() {
 	t.leftOpen(t.Test)
+	if t.row != nil {
+		recordGaps(t.walker, t.row.Gaps)
+	}
 	t.fileCode()
 	t.annotations()
 	t.gate()
@@ -202,13 +214,43 @@ func (t *trial) run() {
 func (t *trial) fileCode() {
 	root := t.Declaration.Tree().Root()
 	inputs := t.registrationInputs(root)
+	var siblingByStmt map[syntax.Node][]syntax.Node
+	if len(t.siblingEffects) > 0 {
+		captured := map[syntax.Node]bool{}
+		if t.row != nil {
+			for _, c := range t.row.Cells {
+				captured[c.Value] = true
+			}
+		}
+		for _, eff := range t.siblingEffects {
+			if captured[eff.site] {
+				continue
+			}
+			if !eff.stmt.Valid() {
+				if !t.overBudget() {
+					recordSiblingEffect(t, eff.site)
+				}
+				continue
+			}
+			if siblingByStmt == nil {
+				siblingByStmt = map[syntax.Node][]syntax.Node{}
+			}
+			siblingByStmt[eff.stmt] = append(siblingByStmt[eff.stmt], eff.site)
+		}
+	}
 	for _, n := range root.All(syntax.PartItems) {
 		switch {
 		case !t.skipsAt(n):
 			for _, i := range inputs[n] {
 				t.captureCell(i)
 			}
-		case len(inputs[n]) == 0:
+			for _, site := range siblingByStmt[n] {
+				if t.overBudget() {
+					break
+				}
+				recordSiblingEffect(t, site)
+			}
+		case len(inputs[n]) == 0 && len(siblingByStmt[n]) == 0:
 			t.walker.run(n)
 		default:
 			// A single statement both supplies inputs and can skip the file.

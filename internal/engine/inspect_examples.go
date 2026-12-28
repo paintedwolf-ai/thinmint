@@ -201,7 +201,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					a.fileTests = current.byFile[t.Path]
 					root := a.wrap(t)
 					g := &Group{Declaration: t.Span, Test: t.Name}
-					res, err := p.EvalRule(rule.ID, "test", fields{"test": root}, holds(a, ex.Surface))
+					res, err := p.EvalRule(rule.ID, "test", fields{"test": root}, holds(a, ex.Surface), nil)
 					if err != nil {
 						fail("error", err.Error())
 						evalErr = true
@@ -222,7 +222,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 				if before == nil {
 					continue
 				}
-				paired := pairTests(before.all, current.all, registrationSites{}, nil)
+				paired := pairExampleTests(before, current)
 				for _, t := range targets {
 					prev := paired[t]
 					if prev == nil {
@@ -243,7 +243,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					evaluated++
 					a.fileTests = current.byFile[t.Path]
 					g := &Group{Declaration: t.Span, Test: t.Name}
-					res, err := p.EvalRule(rule.ID, "change", a.revision(change), holds(a, ex.Surface))
+					res, err := p.EvalRule(rule.ID, "change", a.revision(change), holds(a, ex.Surface), nil)
 					if err != nil {
 						fail("error", err.Error())
 						evalErr = true
@@ -425,6 +425,22 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 type exampleRevision struct {
 	all    []*graph.Test
 	byFile map[string][]*graph.Test
+	snap   *snapshot
+}
+
+func pairExampleTests(before, current *exampleRevision) map[*graph.Test]*graph.Test {
+	moves := matchFiles(before.snap, current.snap)
+	paired := make(map[*graph.Test]*graph.Test, len(current.all))
+	for _, path := range slices.Sorted(maps.Keys(current.byFile)) {
+		afterTests := current.byFile[path]
+		from := moves.at(path).from
+		if len(afterTests) == 0 || from == "" {
+			continue
+		}
+		_, _, _, filePaired := pairFileTests(before.snap, current.snap, moves, from, path, before.byFile[from], afterTests)
+		maps.Copy(paired, filePaired)
+	}
+	return paired
 }
 
 // A recovered failure invalidates the whole example, even if the selected
@@ -450,8 +466,20 @@ func readExample(files map[string]string, set *frameworks.Set, prefix string, fa
 		}
 	}
 	open := idx.Open()
-	out := &exampleRevision{byFile: map[string][]*graph.Test{}}
+	snap := &snapshot{
+		files:   map[string]string{},
+		tracked: tracked,
+		index:   idx,
+		code:    map[string]index.Code{},
+	}
+	out := &exampleRevision{byFile: map[string][]*graph.Test{}, snap: snap}
 	for _, path := range paths {
+		snap.files[path] = digest(files[path])
+		if _, source := language.ForPath(path); source {
+			snap.code[path] = open.Code(path, true)
+		} else {
+			snap.code[path] = index.Code{Known: true}
+		}
 		tests, err := open.Tests(path, graph.FileLimit)
 		if err != nil {
 			return nil, fmt.Errorf("%s%w", prefix, err)

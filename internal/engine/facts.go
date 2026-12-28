@@ -286,7 +286,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 	case *graph.Check:
 		switch name {
 		case "single_operand", "binary_operands", "direct_operands", "same_binding", "matching_literals":
-			if n.Incomplete["operands"] {
+			if n.Incomplete("operands") {
 				return query.Unknown
 			}
 		}
@@ -383,7 +383,7 @@ func (a *arena) fact(name string, x []any) query.Truth {
 	case *graph.Operation:
 		switch name {
 		case "observations_complete":
-			if n.Incomplete["observations"] {
+			if n.Incomplete("observations") {
 				return query.Unknown
 			}
 			return query.True
