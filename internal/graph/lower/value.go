@@ -439,7 +439,7 @@ func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value)
 		w.about[v] = about{owner: &owner}
 		return
 	}
-	if id.Outcome != resolve.Definite || !id.KeptClass() && w.replacedByAnnotation(id.Decl) {
+	if id.Outcome != resolve.Definite || w.replacedByAnnotation(id.Decl) {
 		return
 	}
 	switch id.Decl.Kind() {
@@ -710,8 +710,9 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	object = w.pointee(object)
 	s := w.memberSlot(object, name)
 	keyed := n.Kind() == syntax.Entry && w.rules.MemberKeys == language.Yes
+	var selected resolve.Identity
 	if n.Kind() == syntax.Member || keyed {
-		s, _ = stage{&w.state}.placeOf(object, name)
+		s, selected = stage{&w.state}.placeOf(object, name)
 	}
 	w.readFrom = s
 	if v := (stage{&w.state}).readSlot(s, n); v != nil {
@@ -776,10 +777,13 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 			return v
 		}
 	}
-	// A pattern reads the same binding but does not declare its value.
-	if !keyed || s.object != nil {
-		w.discover(s, v)
+	// A pattern can use its binding's declaration only when the held
+	// object supplies that same member. Never seed the slot from a pattern.
+	if keyed {
+		v.Unknown = v.Unknown || selected.Outcome != resolve.Definite || w.Identity(n.One(syntax.PartValue)).Decl != selected.Decl
+		return v
 	}
+	w.discover(s, v)
 	return v
 }
 
