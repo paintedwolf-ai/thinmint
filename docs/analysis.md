@@ -23,8 +23,9 @@ allowance. After walking a test row and its subtests, the worker counts graph
 records and selected nested lists before sharing results across tests. Sharing
 adds a charge for new references and evidence. Borrowed results keep their
 original charge, and unknowns that share a list of results from one sibling
-count that list once. The active row can exceed the allowance before this check. Spare capacity, maps, text
-payloads and graphs in other files or revisions are outside this count.
+count that list once. Cardinality inputs include their record and the full
+capacity of the iterator source list. The active row can exceed the allowance
+before this check. Other spare capacity, maps, text payloads and graphs in other files or revisions are outside this count.
 
 Exceeding any allowance stops the scan with exit 2 before it writes a report.
 These allowances cover specific allocation requests. Peak process memory also
