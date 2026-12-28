@@ -1707,10 +1707,6 @@ output comment at the end of its body. Both `// Output:` and
 An example without an output comment is omitted. If code follows an apparent
 output comment, thinmint can leave the example unresolved.
 
-`modifiers` lists what a declaration must also be, by annotation or convention:
-`[public]` where a runner passes over any other method. Without them it registers
-nothing.
-
 `escape` on a convention names a [lifecycle escape](#named-escapes) that must hold
 too, and that can state the output a test must have.
 

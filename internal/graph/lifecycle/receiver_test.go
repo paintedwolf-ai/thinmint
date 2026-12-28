@@ -279,28 +279,21 @@ names:
   late: {registers: hook, by: annotation, when: before, each: test}
   leave: {registers: hook, by: annotation, when: after, each: test, order: first}
   close: {registers: hook, by: annotation, when: after, each: test}
-  visible: {registers: hook, by: annotation, when: before, each: test, modifiers: [public]}
-  only: {registers: hook, by: annotation, when: before, each: test, modifiers: [static]}
 `
 
-// A hook that a row puts first runs before the others of its class, wherever it
-// stands, and one without the modifiers of its row does not run.
-func TestFirstHooksAndModifiers(t *testing.T) {
+// A hook that a row puts first runs before the others of its class.
+func TestFirstHooks(t *testing.T) {
 	t.Parallel()
-	hook := func(name, mark string, options ...st.Option) *syntax.Draft {
-		return with(st.Func(name, st.Name(name)), append(options, on(dotted("plugin."+mark)))...)
+	hook := func(name, mark string) *syntax.Draft {
+		return with(st.Func(name, st.Name(name)), on(dotted("plugin."+mark)))
 	}
 	for name, c := range map[string]struct {
 		hooks         []*syntax.Draft
 		before, after string
 	}{
-		"in order":         {[]*syntax.Draft{hook("a", "early"), hook("b", "late")}, "a b", ""},
-		"written later":    {[]*syntax.Draft{hook("b", "late"), hook("a", "early")}, "a b", ""},
-		"after the test":   {[]*syntax.Draft{hook("a", "leave"), hook("b", "close")}, "", "a b"},
-		"public":           {[]*syntax.Draft{hook("a", "visible", st.F(syntax.IsPublic))}, "a", ""},
-		"not public":       {[]*syntax.Draft{hook("a", "visible")}, "", ""},
-		"with a modifier":  {[]*syntax.Draft{hook("a", "only", st.F(syntax.IsStatic))}, "a", ""},
-		"without modifier": {[]*syntax.Draft{hook("a", "only")}, "", ""},
+		"in order":       {[]*syntax.Draft{hook("a", "early"), hook("b", "late")}, "a b", ""},
+		"written later":  {[]*syntax.Draft{hook("b", "late"), hook("a", "early")}, "a b", ""},
+		"after the test": {[]*syntax.Draft{hook("a", "leave"), hook("b", "close")}, "", "a b"},
 	} {
 		for _, surface := range []string{"js", "py"} {
 			items := append(slices.Clone(c.hooks), st.Func("TestA"))
