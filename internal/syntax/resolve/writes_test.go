@@ -81,6 +81,14 @@ Base.send = lambda: None #write
 	}
 }
 
+func writtenBindings(t Touch) []Binding {
+	out := make([]Binding, len(t.Writes))
+	for i, w := range t.Writes {
+		out[i] = w.Binding()
+	}
+	return out
+}
+
 func TestSharedWritesAcrossReaders(t *testing.T) {
 	p := project(t, nil, map[string]string{"a.go": `package a
 var x, y int

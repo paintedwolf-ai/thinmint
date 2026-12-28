@@ -12,7 +12,7 @@ type Write struct{ binding *Binding }
 func (w Write) Binding() Binding { return *w.binding }
 
 // WriteBinding shares the same identity across touches and caller summaries.
-func (p *Program) WriteBinding(b Binding) Write {
+func (p *linkedState) WriteBinding(b Binding) Write {
 	if w, ok := p.writeBindings.Load(b); ok {
 		return w.(Write)
 	}

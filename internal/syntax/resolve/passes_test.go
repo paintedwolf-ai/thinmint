@@ -179,7 +179,7 @@ func TestTouchesDeduplicatesAndCaches(t *testing.T) {
 	if got := names(cold.Reads); !slices.Equal(got, []string{"x", "y"}) {
 		t.Errorf("reads = %v, want [x y]", got)
 	}
-	if got := names(cold.Writes); !slices.Equal(got, []string{"x", "y"}) {
+	if got := names(writtenBindings(cold)); !slices.Equal(got, []string{"x", "y"}) {
 		t.Errorf("writes = %v, want [x y]", got)
 	}
 	if got := names(cold.Captures); !slices.Equal(got, []string{"x", "y"}) {
@@ -357,7 +357,7 @@ func delayed(item *lib.Order) func() {
 		n = n.Parent()
 	}
 	later := p.Touches(n)
-	if later.Complete || len(later.Writes) != 1 || later.Writes[0].Name != "item" || !later.Writes[0].Scope.Valid() {
+	if later.Complete || len(later.Writes) != 1 || later.Writes[0].Binding().Name != "item" || !later.Writes[0].Binding().Scope.Valid() {
 		t.Errorf("captured receiver write reached %v, complete=%t", later.Writes, later.Complete)
 	}
 }

@@ -277,8 +277,9 @@ func TestMutationBeforeFieldRead(t *testing.T) {
 			name := resolve.Binding{Name: "field"}
 			s := c.slotOf(name)
 			s.fieldWrites = &writings{}
-			direct := &summary{changes: []changing{{of: aVariable, name: &name, at: fn}}}
-			inside := &summary{changes: []changing{{of: aVariable, name: &name, at: fn, inside: true}}}
+			write := resolve.New(nil, nil, nil, nil).WriteBinding(name)
+			direct := &summary{changes: []changing{{of: aVariable, name: write, at: fn}}}
+			inside := &summary{changes: []changing{{of: aVariable, name: write, at: fn, inside: true}}}
 			first := c.keep(&graph.Value{Origin: &graph.Operation{}})
 			second := c.keep(&graph.Value{Origin: &graph.Operation{}})
 			spread{&c.state}.lose(s, first)
