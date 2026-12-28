@@ -211,9 +211,9 @@ func (l *looping) while() flow {
 	}
 	var zero *graph.Visit
 	if first {
-		counter := l.counter(test)
+		counter, counts := l.counter(test)
 		ended = decide()
-		if counter != nil {
+		if counts {
 			ended, zero = l.withoutRound(ended, test)
 		}
 		l.carried()
@@ -249,11 +249,11 @@ func hasCall(n syntax.Node) bool {
 	return n.Kind() == syntax.Call || slices.ContainsFunc(n.Children(), hasCall)
 }
 
-// counter is the variable that a condition asks for and that the loop changes,
-// if the source shows the value that it starts with.
-func (l *looping) counter(test syntax.Node) *slot {
+// A loop can count with several variables, but only a unique counter
+// identifies the element. The same slot can be written in several ways.
+func (l *looping) counter(test syntax.Node) (*slot, bool) {
 	if !test.Valid() {
-		return nil
+		return nil, false
 	}
 	asks, does := l.Touches(test).Reads, l.codeOf(l.n)
 	writes := l.writes(does)
@@ -262,16 +262,20 @@ func (l *looping) counter(test syntax.Node) *slot {
 			writes = append(writes, *c.name)
 		}
 	}
+	var counter *slot
 	for _, b := range writes {
 		if !slices.Contains(asks, b) {
 			continue
 		}
 		s := l.slotOf(b)
 		if v := l.now.env.get(s); v != nil && l.about[v].literal != nil {
-			return s
+			if counter != nil && counter != s {
+				return nil, true
+			}
+			counter = s
 		}
 	}
-	return nil
+	return counter, counter != nil
 }
 
 // withoutRound is the way on which a loop that counts never runs its body. Where
