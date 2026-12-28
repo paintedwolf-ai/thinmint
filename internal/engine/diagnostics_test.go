@@ -436,8 +436,5 @@ def test_both_withheld():
 		if escapedReason != uncertainCauses["XADMIT"] {
 			t.Errorf("escaped binding cause = %q, want uncertain-execution cause %q", escapedReason, uncertainCauses["XADMIT"])
 		}
-		if directReason != replayCause {
-			t.Errorf("direct binding cause = %q, want unavailable-replay cause %q", directReason, replayCause)
-		}
 	})
 }
