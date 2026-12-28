@@ -265,7 +265,7 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 	})
 	posRep := newReport(plan.Digest)
 	posRep.analyze(plan, Options{Rules: []string{"T405"}, Diagnostics: true}, posSnap, nil, "test_pos.py", posFiles["test_pos.py"], priorEvidence{})
-	if len(posRep.Run.Errors) != 0 || len(posRep.Diagnostics) != 1 || len(posRep.Groups) != 1 || len(posRep.Groups[0].Findings) == 0 {
+	if len(posRep.Run.Errors) != 0 || len(posRep.Diagnostics) != 1 || len(posRep.Groups) != 1 || len(posRep.Groups[0].Findings) != 1 || posRep.Groups[0].Findings[0].Rule.ID != "T405" || posRep.Groups[0].Findings[0].ID == "" {
 		t.Fatalf("positive test-scope control did not emit T405 finding: errs=%v diags=%d groups=%+v", posRep.Run.Errors, len(posRep.Diagnostics), posRep.Groups)
 	}
 
@@ -282,7 +282,7 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 		tests:  baseFiles["test_chg.py"],
 		paired: map[*graph.Test]*graph.Test{curFiles["test_chg.py"][0]: baseFiles["test_chg.py"][0]},
 	})
-	if len(chgRep.Run.Errors) != 0 || len(chgRep.Diagnostics) != 1 || len(chgRep.Groups) != 1 || len(chgRep.Groups[0].Findings) == 0 {
+	if len(chgRep.Run.Errors) != 0 || len(chgRep.Diagnostics) != 1 || len(chgRep.Groups) != 1 || len(chgRep.Groups[0].Findings) != 1 || chgRep.Groups[0].Findings[0].Rule.ID != "T501" || chgRep.Groups[0].Findings[0].ID == "" {
 		t.Fatalf("positive change-scope control did not emit T501 finding: errs=%v diags=%d groups=%+v", chgRep.Run.Errors, len(chgRep.Diagnostics), chgRep.Groups)
 	}
 
