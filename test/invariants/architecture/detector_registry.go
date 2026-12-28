@@ -119,7 +119,7 @@ func checkSingleOwnerRegistryConstruction(r *invariants.Run) {
 						r.ReportAt(node.Pos(), invariants.ID{Call: "registry_construction", Finding: "unauthorized_construction", Key: f.Site(node.Pos()) + ":query.Registry"}, "%s: unauthorized construction of query.Registry outside Registry", f.Rel)
 					}
 				case *ast.CallExpr:
-					if id, ok := node.Fun.(*ast.Ident); ok && id.Name == "new" {
+					if id, ok := ast.Unparen(node.Fun).(*ast.Ident); ok && id.Name == "new" {
 						if name, builtin := r.ResolveIdent(f, id).Builtin(); builtin && name == "new" && isQueryRegistry(pkg.Info.TypeOf(node), queryPkg, true) {
 							r.ReportAt(node.Pos(), invariants.ID{Call: "registry_construction", Finding: "unauthorized_construction", Key: f.Site(node.Pos()) + ":query.Registry"}, "%s: unauthorized new(query.Registry) outside Registry", f.Rel)
 						}
@@ -167,6 +167,9 @@ func isQueryRegistry(t types.Type, queryPkg string, allowPointer bool) bool {
 // promoted embedded fields). Assigning a whole Registry value into a named
 // result or an enclosing struct field is not a Registry field write.
 func isQueryRegistryFieldWrite(pkg *snib.TypedPackage, lhs ast.Expr, queryPkg string) bool {
+	if idx, ok := ast.Unparen(lhs).(*ast.IndexExpr); ok {
+		lhs = idx.X
+	}
 	sel, ok := ast.Unparen(lhs).(*ast.SelectorExpr)
 	if !ok {
 		return false

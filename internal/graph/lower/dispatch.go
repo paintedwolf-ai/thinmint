@@ -66,7 +66,7 @@ func builtinIndex(n syntax.Node, r *reading) bool {
 		return false
 	}
 	v := r.values[n]
-	return v != nil && !v.Unknown && (v.SizeOf != nil || r.isInteger(v))
+	return v != nil && !v.Unknown && (v.SizeInput() != nil || r.isInteger(v))
 }
 
 func builtinSequenceLiteral(n syntax.Node) bool {

@@ -175,7 +175,7 @@ func (t truths) literalOn(p *path, v *graph.Value) *syntax.LiteralValue {
 		return lit
 	}
 	if t.freshSize(v) {
-		if least, most := t.size(v.SizeOf); least == most {
+		if least, most := t.size(v.SizeInput()); least == most {
 			return &syntax.LiteralValue{Form: "number", Value: strconv.Itoa(least), Complete: true}
 		}
 	}

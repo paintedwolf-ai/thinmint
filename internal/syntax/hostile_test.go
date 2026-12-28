@@ -217,28 +217,49 @@ func tally(n Node, ask func(Node) bool) int {
 func TestSiblingsHaveTheirOwnPlace(t *testing.T) {
 	t.Parallel()
 	sources := pairSources(t)
-	for surface, src := range map[string]string{
-		"go":  "package a\nfunc run(a, b int, c ...string) {}\n",
-		"js":  "function run(a, b = a()) { let c = 1, d = 2 }",
-		"py":  "def run(a, b=a()): pass",
-		"rs":  "fn run(a: i32, b: i32) { let f = |a, b| a; }",
-		"ts":  "function run(a: number, b = a()) { let c = 1, d = 2 }",
-		"tsx": "function run(a: number, b = a()) { let c = 1, d = 2 }",
+	sharedParentSpan := func(kind Kind, part Part) bool {
+		return (kind == Branch && part == PartArms) ||
+			(kind == OperatorNode && part == PartOperands) ||
+			(kind == Template && part == PartParts)
+	}
+	for surface, tc := range map[string]struct {
+		src    string
+		params []string
+	}{
+		"go":  {"package a\nfunc run(a, b int, c ...string) {}\n", []string{"a", "b", "c ...string"}},
+		"js":  {"function run(a, b = a()) { let c = 1, d = 2 }", []string{"a", "b = a()"}},
+		"py":  {"def run(a, b=a()): pass", []string{"a", "b=a()"}},
+		"rs":  {"fn run(a: i32, b: i32) { let f = |a, b| a; }", []string{"a: i32", "b: i32"}},
+		"ts":  {"function run(a: number, b = a()) { let c = 1, d = 2 }", []string{"a: number", "b = a()"}},
+		"tsx": {"function run(a: number, b = a()) { let c = 1, d = 2 }", []string{"a: number", "b = a()"}},
 	} {
 		t.Run(surface, func(t *testing.T) {
 			t.Parallel()
-			root := surfaceTree(t, surface, src).Root()
-			if !has(root, func(n Node) bool { return len(n.All(PartParameters)) > 1 }) {
-				t.Error("no list of parameters")
+			root := surfaceTree(t, surface, tc.src).Root()
+			var gotParams []string
+			has(root, func(n Node) bool {
+				if n.Kind() == Function && len(n.All(PartParameters)) > 0 {
+					for _, p := range n.All(PartParameters) {
+						gotParams = append(gotParams, tc.src[p.Span().Start:p.Span().End])
+					}
+					return true
+				}
+				return false
+			})
+			if !slices.Equal(gotParams, tc.params) {
+				t.Errorf("parameters = %q, want %q", gotParams, tc.params)
 			}
 			told := map[string]bool{}
-			for _, src := range append([]string{src}, sources[surface]...) {
+			for _, src := range append([]string{tc.src}, sources[surface]...) {
 				has(surfaceTree(t, surface, src).Root(), func(n Node) bool {
 					for _, p := range n.Parts() {
 						for i, x := range n.All(p) {
 							for _, y := range n.All(p)[:i] {
 								shape := fmt.Sprintf("%s: %s and %s in %s of %s", surface, y.Kind(), x.Kind(), p, n.Kind())
-								if x.Span() != n.Span() && y.Span() != n.Span() && x.Span().Start < y.Span().End && y.Span().Start < x.Span().End && !told[shape] {
+								if (sharedParentSpan(n.Kind(), p) && (x.Span() == n.Span() || y.Span() == n.Span())) || told[shape] {
+									continue
+								}
+								if x.Span().Start < y.Span().End && y.Span().Start < x.Span().End {
 									told[shape] = true
 									t.Errorf("%s overlap: %q and %q", shape, src[y.Span().Start:y.Span().End], src[x.Span().Start:x.Span().End])
 								}

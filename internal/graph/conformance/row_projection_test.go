@@ -1,6 +1,11 @@
 package conformance_test
 
-import "testing"
+import (
+	"slices"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+)
 
 func TestRowProjectionEvidence(t *testing.T) {
 	p := *pairPlan(t)
@@ -42,7 +47,7 @@ func TestArrayTableSecondPositionalOperandLowering(t *testing.T) {
 				"prod." + ext: "export function compute(n) { return n + 1 }",
 				"pair.test." + ext: `import {test, expect} from 'vitest'
 import {compute} from './prod'
-test.each([[1, 2], [3, 4]])('pair', (x, y) => {
+test.each([[1, 2], [1, 9]])('pair', (x, y) => {
   expect(compute(x)).toBe(y)
 })
 `,
@@ -54,10 +59,16 @@ test.each([[1, 2], [3, 4]])('pair', (x, y) => {
 			if len(all) != 2 {
 				t.Fatalf("got %d lowered tests, want 2", len(all))
 			}
-			want := [][2]string{{"1", "2"}, {"3", "4"}}
+			if all[0].Name == all[1].Name {
+				t.Errorf("second-column-only change collided row identities: %q == %q", all[0].Name, all[1].Name)
+			}
+			want := [][2]string{{"1", "2"}, {"1", "9"}}
 			for i, g := range all {
 				if g.Failed() || len(g.Checks) != 1 || len(g.Checks[0].Operands) != 2 {
 					t.Fatalf("row %d: failed=%t checks=%d", i, g.Failed(), len(g.Checks))
+				}
+				if slices.ContainsFunc(g.Unknowns, func(u *graph.Unknown) bool { return u.Extent == graph.DeclarationExtent }) {
+					t.Errorf("row %d: valid table unexpectedly recorded DeclarationExtent unknown: %+v", i, g.Unknowns)
 				}
 				first := g.Checks[0].Operands[0]
 				second := g.Checks[0].Operands[1]
@@ -69,5 +80,33 @@ test.each([[1, 2], [3, 4]])('pair', (x, y) => {
 				}
 			}
 		})
+	}
+}
+
+func TestArrayTableDeclarationGapExtentAtLowering(t *testing.T) {
+	t.Parallel()
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct {
+			name, body string
+		}{
+			{"unknown-row", "test.each([[2], make()])('hidden', x => { expect(x).toBeGreaterThan(0) })"},
+			{"variadic-param", "test.each([1])('rest', (...x) => { expect(x).toBeDefined() })"},
+		} {
+			t.Run(ext+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
+				g := lowered(t, map[string]string{
+					"gap.test." + ext: "import {test, expect} from 'vitest'\nimport {make} from 'settings'\n" + tc.body + "\n",
+				})
+				if g.Failed() {
+					t.Fatalf("unexpected lowering failure")
+				}
+				hasDeclGap := slices.ContainsFunc(g.Unknowns, func(u *graph.Unknown) bool {
+					return u.Extent == graph.DeclarationExtent
+				})
+				if !hasDeclGap {
+					t.Errorf("expected DeclarationExtent unknown at lowering boundary, got unknowns=%+v", g.Unknowns)
+				}
+			})
+		}
 	}
 }

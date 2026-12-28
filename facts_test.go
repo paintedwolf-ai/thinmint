@@ -579,8 +579,8 @@ def test_unrelated_beta():
 	if !hasDiff(cardDiff, "ConstraintObservation", "establishes", "equality", query.False, query.True) {
 		t.Fatalf("expected establishes(equality) false->true, got %+v", cardDiff.Diffs)
 	}
-	// Verify unmatched relational targets (e.g. len() Operation#1 on left) report TruthAbsent, not query.False.
-	if !hasDiff(cardDiff, "Check", "independently_constrains", "Operation#1", query.True, engine.TruthAbsent) {
+	// Verify unmatched relational targets (e.g. len() Operation#1 on left) report TruthAbsent with side-qualified identity.
+	if !hasDiff(cardDiff, "Check", "independently_constrains", "left:Operation#1", query.True, engine.TruthAbsent) {
 		t.Fatalf("expected unmatched Operation#1 to diff as true->absent, got %+v", cardDiff.Diffs)
 	}
 
@@ -986,15 +986,17 @@ def test_cross_file_helper():
 	}
 
 	// Cross-file support parity: helpers.py is loaded via snapshotOf so check_exact resolves
-	// identically to Scan (no unresolved-helper unknown).
+	// identically to Scan, producing zero unknowns and a decisive false binding on T703
+	// backed by the extracted check in helpers.py.
 	whyCross, err := engine.ExplainRule(plan, engine.Options{}, "T703", "test_explain.py::test_cross_file_helper")
 	if err != nil {
 		t.Fatalf("ExplainRule(cross-file): %v", err)
 	}
-	for _, u := range whyCross.Unknowns {
-		if strings.Contains(u.Reason, "check_exact") || strings.Contains(u.Reason, "unresolved") {
-			t.Fatalf("expected cross-file helper check_exact to resolve via snapshotOf, got unknown: %+v", u)
-		}
+	if whyCross.Skipped || whyCross.Incomplete || len(whyCross.Unknowns) != 0 {
+		t.Fatalf("expected cross-file helper check_exact to resolve cleanly, got skipped=%v incomplete=%v unknowns=%+v", whyCross.Skipped, whyCross.Incomplete, whyCross.Unknowns)
+	}
+	if len(whyCross.Bindings) == 0 || whyCross.Bindings[0].Truth != query.False || whyCross.Bindings[0].Decisive == nil {
+		t.Fatalf("expected decisive false T703 binding from resolved cross-file helper, got %+v", whyCross.Bindings)
 	}
 }
 

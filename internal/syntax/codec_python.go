@@ -182,14 +182,116 @@ func pythonEscape(text string, bytes bool) (string, bool) {
 func pythonSpec(l literal) ([]piece, bool) {
 	at, end := l.node.ByteRange()
 	at++
-	out := []piece{{}}
+	raw := pythonSpecRaw(l.node, l.source)
+	out, ok := []piece{{}}, true
 	for _, k := range children(l.node) {
 		if !k.IsNamed() {
 			continue
 		}
 		start, after := k.ByteRange()
-		out = append(out, piece{text: string(l.source[at:start])}, piece{node: k})
+		seg := string(l.source[at:start])
+		if raw {
+			out = append(out, piece{text: normalizePythonNewlines(seg)}, piece{node: k})
+		} else {
+			dec, segOK, splitNamed := decodePythonSpecText(seg)
+			ok = ok && segOK
+			out = append(out, piece{text: dec})
+			if !splitNamed {
+				out = append(out, piece{node: k})
+			} else {
+				k.read = true
+			}
+		}
 		at = after
 	}
-	return joined(append(out, piece{text: string(l.source[at:end])})), true
+	tail := string(l.source[at:end])
+	if raw {
+		return joined(append(out, piece{text: normalizePythonNewlines(tail)})), ok
+	}
+	dec, tailOK, _ := decodePythonSpecText(tail)
+	return joined(append(out, piece{text: dec})), ok && tailOK
+}
+
+func pythonSpecRaw(n *node, source []byte) bool {
+	for p := n.parent; p != nil; p = p.parent {
+		if p.symbol.kind != "string" {
+			continue
+		}
+		for _, ch := range children(p) {
+			if ch.is(pythonStart) {
+				return strings.ContainsAny(textOf(ch, source), "rR")
+			}
+		}
+		return false
+	}
+	return false
+}
+
+// decodePythonSpecText decodes nonraw Python format-spec text using pythonEscape,
+// normalizing physical CRLF/CR only on un-escaped runs. splitNamed reports when
+// the slice ends with an unescaped \N that Tree-sitter split from its {NAME}.
+func decodePythonSpecText(s string) (string, bool, bool) {
+	var b strings.Builder
+	ok, plain := true, 0
+	for i := 0; i < len(s); {
+		if s[i] != '\\' {
+			i++
+			continue
+		}
+		b.WriteString(normalizePythonNewlines(s[plain:i]))
+		if i+1 >= len(s) {
+			return b.String() + "\\", false, false
+		}
+		c := s[i+1]
+		switch {
+		case c == '\r' && i+2 < len(s) && s[i+2] == '\n':
+			i += 3
+		case c == '\n' || c == '\r':
+			i += 2
+		case c == 'N':
+			if i+2 == len(s) {
+				return b.String() + `\N`, false, true
+			}
+			b.WriteString(`\N`)
+			ok = false
+			i += 2
+		case c == 'x' || c == 'u' || c == 'U':
+			w := 4
+			if c == 'u' {
+				w = 6
+			} else if c == 'U' {
+				w = 10
+			}
+			if i+w > len(s) {
+				return b.String() + s[i:], false, false
+			}
+			dec, read := pythonEscape(s[i:i+w], false)
+			b.WriteString(dec)
+			ok = ok && read
+			i += w
+		case c >= '0' && c <= '7':
+			end := i + 2
+			for end < len(s) && end < i+4 && s[end] >= '0' && s[end] <= '7' {
+				end++
+			}
+			dec, read := pythonEscape(s[i:end], false)
+			b.WriteString(dec)
+			ok = ok && read
+			i = end
+		default:
+			_, size := utf8.DecodeRuneInString(s[i+1:])
+			if size > 1 {
+				b.WriteString(s[i : i+1+size])
+				i += 1 + size
+			} else {
+				dec, read := pythonEscape(s[i:i+2], false)
+				b.WriteString(dec)
+				ok = ok && read
+				i += 2
+			}
+		}
+		plain = i
+	}
+	b.WriteString(normalizePythonNewlines(s[plain:]))
+	return b.String(), ok, false
 }
