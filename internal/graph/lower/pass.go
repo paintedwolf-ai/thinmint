@@ -191,7 +191,7 @@ func (c call) pass(fn *closure) bool {
 			case slotArg:
 				c.bind(p, c.arguments[plan[i].arg].value)
 			case slotVariadic:
-				c.bind(p, c.collected(p, plan[i].indices))
+				c.bind(p, c.collected(p, c.arguments, plan[i].indices))
 			case slotDefault:
 				v, made := fn.defaults[p]
 				if !made {
@@ -207,7 +207,7 @@ func (c call) pass(fn *closure) bool {
 	sel := newArgSelector(given)
 	for _, p := range parameters {
 		if p.Attr(syntax.AttrVariadic) != "" {
-			c.bind(p, c.collected(p, sel.takeVariadic(p)))
+			c.bind(p, c.collected(p, c.arguments, sel.takeVariadic(p)))
 		} else if ai := sel.takeSingle(p); ai >= 0 {
 			c.bind(p, c.arguments[ai].value)
 		} else if p.One(syntax.PartDefault).Valid() && !spreadMaySupply(p.Attr(syntax.AttrBy), given) {
@@ -673,24 +673,24 @@ func parameterName(p syntax.Node) string {
 }
 
 // collected is what a variadic parameter takes.
-func (c call) collected(p syntax.Node, indices []int) *graph.Value {
+func (m *maker) collected(p syntax.Node, args []argument, indices []int) *graph.Value {
 	keyed := p.Attr(syntax.AttrVariadic) == "map"
 	parts := make([]*graph.Value, 0, len(indices))
 	for _, i := range indices {
-		a := c.arguments[i]
+		a := args[i]
 		v := a.value
 		if a.spread {
-			v = c.derived(p, spreadKind, v)
+			v = m.derived(p, spreadKind, v)
 		} else if keyed {
-			key := c.literal(p, syntax.LiteralValue{Form: "text", Value: a.label, Complete: true})
-			v = c.pair(p, key, v)
+			key := m.literal(p, syntax.LiteralValue{Form: "text", Value: a.label, Complete: true})
+			v = m.pair(p, key, v)
 		}
 		parts = append(parts, v)
 	}
-	v := c.derived(p, collectionKind, parts...)
+	v := m.derived(p, collectionKind, parts...)
 	if keyed {
 		v.Name = "map"
 	}
-	c.about[v] = about{storage: collectionStorage}
+	m.about[v] = about{storage: collectionStorage}
 	return v
 }
