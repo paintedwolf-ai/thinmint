@@ -8,10 +8,11 @@ package maintainability
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 // workingTree lists a checkout's files, tracked or untracked, without following
@@ -23,7 +24,7 @@ type workingTree struct {
 }
 
 func openWorkingTree(root string) (*workingTree, error) {
-	raw, err := exec.Command("git", "-C", root, "ls-files", "--cached", "--others", "--exclude-standard", "-z").Output()
+	raw, err := testgit.Command(root, "ls-files", "--cached", "--others", "--exclude-standard", "-z").Output()
 	if err != nil {
 		return nil, fmt.Errorf("list working tree: %w", err)
 	}
