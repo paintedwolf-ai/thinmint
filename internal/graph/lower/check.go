@@ -126,7 +126,10 @@ func (r *reading) throwingCheck(s checks.Step, c *graph.Check, condition *graph.
 	}
 	if open.live() {
 		r.now = open
-		if r.watched != 0 {
+		if !hasFailureMessage(s) {
+			r.mayLeave(leaving{by: byThrow, failure: what}, s.At, c)
+			open = r.now
+		} else if r.watched != 0 {
 			// Keep message effects on the path to the handler.
 			r.fork()
 			r.now.paths = slices.Clone(open.paths)
@@ -143,6 +146,10 @@ func (r *reading) throwingCheck(s checks.Step, c *graph.Check, condition *graph.
 		return
 	}
 	r.now = r.join(base, live...)
+}
+
+func hasFailureMessage(s checks.Step) bool {
+	return s.Row.MessageOnFailure && slices.ContainsFunc(s.Operands, dynamicMessage)
 }
 
 func dynamicMessage(o checks.Operand) bool {
@@ -261,7 +268,7 @@ func (r *reading) asExpression(s checks.Step, subject *graph.Value, operands []*
 // cannot, or where something looks at its failure, the code leaves.
 func (r *reading) decide(s checks.Step, c *graph.Check, condition *graph.Value) {
 	r.record(c)
-	if s.Row.MessageOnFailure && slices.ContainsFunc(s.Operands, dynamicMessage) {
+	if hasFailureMessage(s) {
 		r.throwingCheck(s, c, condition)
 		return
 	}

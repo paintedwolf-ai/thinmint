@@ -22,7 +22,7 @@ func (r *reading) matcher(n syntax.Node, e checks.Expression) *graph.Value {
 	if len(e.Steps) != 1 {
 		s.Gaps = append(slices.Clone(s.Gaps), checks.Gap{At: n, Reason: "a matcher of several parts"})
 	}
-	operands := r.operands(n, s)
+	operands := r.operands(n, &s)
 	for _, g := range append(slices.Clone(e.Gaps), s.Gaps...) {
 		if g.At != n {
 			r.valueOf(g.At)
