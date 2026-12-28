@@ -16,17 +16,30 @@ func recordBindingLoss(w *state, v *graph.Value, id resolve.Identity) {
 	}
 }
 
-// Subtests can read the same stored value. Each reader needs its own
-// evidence, even when the declaration was resolved by another reader.
-type declarationLoss struct {
-	at      syntax.Node
-	readers map[*graph.Test]bool
-}
-
-func (d declarationLoss) report(w *state) {
-	if !d.readers[w.test] {
-		recordLoss(w, d.at)
-		d.readers[w.test] = true
+// Follow only alternatives that can supply the value. An unrelated
+// field in the same literal does not affect a selected field.
+func consumeDamage(w *state, v *graph.Value) {
+	if w.damaged == nil || v == nil || w.speculative || !w.now.live() {
+		return
+	}
+	todo := []*graph.Value{v}
+	for len(todo) > 0 {
+		part := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		if part == nil || w.seenDamage[part] {
+			continue
+		}
+		if at, ok := w.damaged[part]; ok {
+			recordLoss(w, at)
+		} else if part.Kind == graph.JoinKind {
+			todo = append(todo, part.Deps...)
+		} else {
+			continue
+		}
+		if w.seenDamage == nil {
+			w.seenDamage = make(map[*graph.Value]bool)
+		}
+		w.seenDamage[part] = true
 	}
 }
 
@@ -46,11 +59,10 @@ func recordDeclarationLoss(w *state, v *graph.Value, root syntax.Node) {
 	if loss.Valid() {
 		v.Unknown = true
 		if w.damaged == nil {
-			w.damaged = make(map[*graph.Value]declarationLoss)
+			w.damaged = make(map[*graph.Value]syntax.Node)
 		}
-		d := declarationLoss{loss, make(map[*graph.Test]bool)}
-		w.damaged[v] = d
-		d.report(w)
+		w.damaged[v] = loss
+		consumeDamage(w, v)
 	}
 }
 
