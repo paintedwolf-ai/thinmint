@@ -341,6 +341,15 @@ func (q *importing) checkRoot(f *file, name string, at syntax.Node, id Identity)
 		if root == here {
 			continue
 		}
+		caller := q.fileOf(root)
+		if !caller.tree.HasLoss() && (at.Kind() == syntax.Name || q.paths.modernImports(caller.path)) {
+			// Ordinary expressions and modern imports see only names of
+			// external crates from the root, not its glob imports or modules.
+			ds := caller.scopeOf(root).named(name)
+			if !slices.ContainsFunc(ds, func(d *decl) bool { return d.kind == imported && d.from.Has(syntax.IsExternal) }) {
+				continue
+			}
+		}
 		other := q.inModule(root, name, typeSpace, at)
 		if other.Reason != absent && !other.same(id) {
 			return unknown("the crate root may supply a different binding")
@@ -354,11 +363,14 @@ func (q *importing) crate(f *file, parts []string, at syntax.Node) Identity {
 	dirs := q.paths.crates[parts[0]]
 	switch {
 	case len(dirs) == 0:
+		if id := q.checkRoot(f, parts[0], at, f.outside(parts[:1])); id.Outcome == Unknown {
+			return id
+		}
 		return f.outside(parts)
 	case len(dirs) > 1:
 		return unknown("several packages in the tree have this name")
 	}
-	name := q.paths.libraries[dirs[0]]
+	name := q.paths.cargo[dirs[0]].library
 	lib := q.files[name]
 	if name == "" || lib == nil {
 		return unknown(noLibrary)

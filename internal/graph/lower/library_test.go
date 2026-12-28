@@ -225,6 +225,9 @@ func TestNestedLibraryImport(t *testing.T) {
 		{"competing modules", "edition='2015'", local, local, false},
 		{"same library", "edition='2015'", "extern crate shop;", "", true},
 		{"extern prelude", "edition='2021'", "", "", true},
+		{"modern local", "edition='2021'", local, "", true},
+		{"modern wildcard", "edition='2024'", "use proptest::prelude::*;", "", true},
+		{"inherited wildcard", "edition.workspace=true", "use proptest::prelude::*;", "", false},
 	} {
 		for _, separate := range []bool{false, true} {
 			files := []rustFile{
