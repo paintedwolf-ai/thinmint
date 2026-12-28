@@ -3,9 +3,12 @@ package cliinterface_test
 import (
 	"go/parser"
 	"go/token"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
+	"github.com/paintedwolf-ai/snib"
 	"github.com/paintedwolf-ai/snib/snibtest"
 	"github.com/paintedwolf-ai/thinmint/internal/cli"
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
@@ -256,28 +259,150 @@ func TestSeededIndependentDocCLIParity(t *testing.T) {
 func TestClosedSet(t *testing.T) {
 	t.Parallel()
 	rule := snibtest.Bare(snibtest.Rule(t, cliinterface.Family, "cli-is-closed-set"))
-	for _, want := range []snibtest.Outcome{snibtest.Passes, snibtest.Violates} {
-		c := snibtest.Fixture(t, invariants.Layout, "", map[string]string{
-			"internal/cli/spec.go": "package cli\n\nvar Commands int\n",
-			"main.go": `package main
+	baseMain := `package main
+import "flag"
+func main(){flag.String("format","","output")}
+`
+	baseReadme := "`thinmint explain` `thinmint scan --format json` `thinmint frameworks` `thinmint languages` `thinmint predicates` `thinmint facts` `thinmint rules` `thinmint version`"
+	baseCmds := func() []cli.CommandSpec {
+		formats := []string{"text", "json", "sarif", "markdown"}
+		return []cli.CommandSpec{
+			{Name: "scan", Formats: formats, Flags: []cli.FlagSpec{{Name: "format", Usage: "output"}}},
+			{Name: "explain", Formats: formats},
+			{Name: "facts"},
+			{Name: "frameworks"},
+			{Name: "languages"},
+			{Name: "predicates"},
+			{Name: "rules"},
+			{Name: "version"},
+		}
+	}
+
+	for name, tc := range map[string]struct {
+		mainSrc string
+		readme  string
+		mutate  func([]cli.CommandSpec) []cli.CommandSpec
+		want    snibtest.Outcome
+		key     string
+	}{
+		"clean without docs dir": {
+			mainSrc: baseMain,
+			readme:  baseReadme,
+			want:    snibtest.Passes,
+		},
+		"scan formats drift": {
+			mainSrc: baseMain,
+			readme:  baseReadme,
+			mutate: func(cmds []cli.CommandSpec) []cli.CommandSpec {
+				cmds[0].Formats = cmds[0].Formats[:2]
+				return cmds
+			},
+			want: snibtest.Violates,
+			key:  "scan:formats",
+		},
+		"extra command": {
+			mainSrc: baseMain,
+			readme:  baseReadme + " `thinmint bench`",
+			mutate: func(cmds []cli.CommandSpec) []cli.CommandSpec {
+				return append(cmds, cli.CommandSpec{Name: "bench"})
+			},
+			want: snibtest.Violates,
+			key:  "commands",
+		},
+		"extra flag in main": {
+			mainSrc: `package main
+import "flag"
+func main(){flag.String("format","","output"); flag.Bool("secret",false,"hidden")}
+`,
+			readme: baseReadme,
+			want:   snibtest.Violates,
+			key:    "flags",
+		},
+		"undocumented flag in readme": {
+			mainSrc: baseMain,
+			readme:  baseReadme + " `--bogus-flag`",
+			want:    snibtest.Violates,
+			key:     "documentation",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := snibtest.Fixture(t, invariants.Layout, "", map[string]string{
+				"internal/cli/spec.go": "package cli\n\nvar Commands int\n",
+				"main.go":              tc.mainSrc,
+				"README.md":            tc.readme,
+			})
+			defer c.Close()
+			invariants.Part(c, "command table", func() ([]cli.CommandSpec, error) {
+				cmds := baseCmds()
+				if tc.mutate != nil {
+					cmds = tc.mutate(cmds)
+				}
+				return cmds, nil
+			})
+			result := invariants.Evaluate(c, rule)
+			if tc.want == snibtest.Passes {
+				snibtest.Expect(t, result, snibtest.Passes, 0)
+				return
+			}
+			snibtest.Expect(t, result, snibtest.Violates, 1)
+			snibtest.ExpectSite(t, result.Violations, "internal/cli/spec.go", 3, tc.key)
+		})
+	}
+}
+
+func TestReadRepoCLIDocsFailsOnUnreadableDoc(t *testing.T) {
+	t.Parallel()
+	rule := snibtest.Bare(snibtest.Rule(t, cliinterface.Family, "cli-is-closed-set"))
+	baseFiles := map[string]string{
+		"internal/cli/spec.go": "package cli\n\nvar Commands int\n",
+		"main.go": `package main
 import "flag"
 func main(){flag.String("format","","output")}
 `,
-			"README.md": "`thinmint explain` `thinmint scan --format json` `thinmint frameworks` `thinmint languages` `thinmint predicates` `thinmint facts` `thinmint rules` `thinmint version`",
-		})
-		defer c.Close()
-		invariants.Part(c, "command table", func() ([]cli.CommandSpec, error) {
-			formats := []string{"text", "json", "sarif", "markdown"}
-			scan := cli.CommandSpec{Name: "scan", Formats: formats, Flags: []cli.FlagSpec{{Name: "format", Usage: "output"}}}
-			if want == snibtest.Violates {
-				scan.Formats = formats[:2]
-			}
-			return []cli.CommandSpec{scan, {Name: "explain", Formats: formats}, {Name: "facts"}, {Name: "frameworks"}, {Name: "languages"}, {Name: "predicates"}, {Name: "rules"}, {Name: "version"}}, nil
-		})
-		result := invariants.Evaluate(c, rule)
-		snibtest.Expect(t, result, want, 1)
-		if want == snibtest.Violates {
-			snibtest.ExpectSite(t, result.Violations, "internal/cli/spec.go", 3, "scan:formats")
-		}
+		"README.md": "`thinmint explain` `thinmint scan --format json` `thinmint frameworks` `thinmint languages` `thinmint predicates` `thinmint facts` `thinmint rules` `thinmint version`",
 	}
+	attachTable := func(c *snib.Corpus) {
+		formats := []string{"text", "json", "sarif", "markdown"}
+		invariants.Part(c, "command table", func() ([]cli.CommandSpec, error) {
+			return []cli.CommandSpec{
+				{Name: "scan", Formats: formats, Flags: []cli.FlagSpec{{Name: "format", Usage: "output"}}},
+				{Name: "explain", Formats: formats},
+				{Name: "facts"},
+				{Name: "frameworks"},
+				{Name: "languages"},
+				{Name: "predicates"},
+				{Name: "rules"},
+				{Name: "version"},
+			}, nil
+		})
+	}
+
+	t.Run("docs path is not a directory", func(t *testing.T) {
+		t.Parallel()
+		c := snibtest.Fixture(t, invariants.Layout, "", snibtest.With(baseFiles, map[string]string{
+			"docs": "not a directory\n",
+		}))
+		defer c.Close()
+		attachTable(c)
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Fails, 0)
+	})
+
+	t.Run("unreadable markdown file in docs", func(t *testing.T) {
+		t.Parallel()
+		if os.Geteuid() == 0 {
+			t.Skip("root ignores file mode 0000")
+		}
+		c := snibtest.Fixture(t, invariants.Layout, "", snibtest.With(baseFiles, map[string]string{
+			"docs/broken.md": "Run `thinmint scan --bogus-flag`.\n",
+		}))
+		defer c.Close()
+		broken := filepath.Join(c.Root(), "docs", "broken.md")
+		if err := os.Chmod(broken, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(broken, 0o644) })
+		attachTable(c)
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Fails, 0)
+	})
 }

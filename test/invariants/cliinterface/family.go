@@ -2,6 +2,7 @@
 package cliinterface
 
 import (
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/token"
@@ -221,17 +222,23 @@ func readRepoCLIDocs(r *invariants.Run) map[string]string {
 	readmePath := filepath.Join(root, "README.md")
 	if raw, err := os.ReadFile(readmePath); err == nil {
 		docs["README.md"] = string(raw)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		r.Must(err)
 	}
 	entries, err := os.ReadDir(filepath.Join(root, "docs"))
-	if err == nil {
-		for _, e := range entries {
-			if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") || e.Name() == "operators.md" {
-				continue
-			}
-			if raw, err := os.ReadFile(filepath.Join(root, "docs", e.Name())); err == nil {
-				docs[filepath.ToSlash(filepath.Join("docs", e.Name()))] = string(raw)
-			}
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			r.Must(err)
 		}
+		return docs
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") || e.Name() == "operators.md" {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(root, "docs", e.Name()))
+		r.Must(err)
+		docs[filepath.ToSlash(filepath.Join("docs", e.Name()))] = string(raw)
 	}
 	return docs
 }

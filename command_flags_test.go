@@ -2,10 +2,12 @@ package main
 
 import (
 	"encoding/json"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/cli"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/cliinterface"
 )
@@ -120,6 +122,92 @@ func TestCommandFindingSelection(t *testing.T) {
 	for _, args := range [][]string{{"explain", id, "test_other.py"}, {"explain", "--rule", r.Groups[0].Findings[0].Rule.ID, id}} {
 		if code, out, _ := runBinary(t, bin, dir, args...); code != 2 || out != "" {
 			t.Fatalf("%v: exit %d, %s", args, code, out)
+		}
+	}
+}
+
+func TestRulesSubcommandFlagParity(t *testing.T) {
+	t.Parallel()
+	bin := buildThinmintBinary(t)
+	spec, ok := cli.Lookup("rules")
+	if !ok {
+		t.Fatal("missing rules command spec")
+	}
+	specBySub := map[string][]cli.FlagSpec{}
+	helpBySub := map[string]map[string]string{}
+	for _, sub := range []string{"test", "reference"} {
+		key := "rules " + sub
+		specBySub[key] = spec.Options([]string{sub})
+		out, err := exec.Command(bin, "rules", sub, "--help").CombinedOutput()
+		if err != nil {
+			t.Fatalf("thinmint rules %s --help failed: %v\n%s", sub, err, string(out))
+		}
+		helpBySub[key] = cliinterface.ParseHelpFlags(string(out))
+	}
+	for _, msg := range cliinterface.CheckCommandFlagParity(specBySub, helpBySub) {
+		t.Error(msg)
+	}
+	dir := t.TempDir()
+	for _, args := range [][]string{
+		{"rules", "reference", "--format", "json"},
+		{"rules", "--format", "json", "reference"},
+	} {
+		if code, out, stderr := runBinary(t, bin, dir, args...); code != 2 || out != "" || stderr == "" {
+			t.Errorf("%v: exit %d, stdout=%q stderr=%q", args, code, out, stderr)
+		}
+	}
+}
+
+func TestRulesReferenceOrdering(t *testing.T) {
+	t.Parallel()
+	bin := buildThinmintBinary(t)
+	dir := t.TempDir()
+
+	runOK := func(args ...string) string {
+		t.Helper()
+		code, out, stderr := runBinary(t, bin, dir, args...)
+		if code != 0 || stderr != "" || out == "" {
+			t.Fatalf("%v: exit %d, stderr=%q, stdout len=%d", args, code, stderr, len(out))
+		}
+		return out
+	}
+
+	defOut := runOK("rules", "reference")
+	entitySuffix := runOK("rules", "reference", "--by", "entity")
+	entityPrefix := runOK("rules", "--by", "entity", "reference")
+	questionSuffix := runOK("rules", "reference", "--by", "question")
+	questionPrefix := runOK("rules", "--by", "question", "reference")
+
+	if entitySuffix != defOut || entityPrefix != defOut {
+		t.Fatalf("explicit --by entity output differs from default rules reference")
+	}
+	if questionSuffix != questionPrefix {
+		t.Fatalf("prefix and suffix --by question outputs differ")
+	}
+	if questionSuffix == defOut {
+		t.Fatalf("--by question output unexpectedly identical to default entity ordering")
+	}
+	if !strings.HasPrefix(defOut, "# Query vocabulary\n") || !strings.Contains(defOut, "\n## Scopes\n") || !strings.Contains(defOut, "\n## Native facts\n") {
+		t.Errorf("entity reference missing expected entity headings")
+	}
+	if !strings.HasPrefix(questionSuffix, "# Query vocabulary by question\n") || strings.Contains(questionSuffix, "\n## Scopes\n") || strings.Contains(questionSuffix, "\n## Native facts\n") || !strings.Contains(questionSuffix, "\n## ") {
+		t.Errorf("question reference missing expected question grouping")
+	}
+	for name := range engine.Registry().Facts {
+		entry := "- `" + name + "("
+		if !strings.Contains(defOut, entry) {
+			t.Errorf("entity reference missing fact %s", name)
+		}
+		if !strings.Contains(questionSuffix, entry) {
+			t.Errorf("question reference missing fact %s", name)
+		}
+	}
+	for _, args := range [][]string{
+		{"rules", "reference", "--by", "invalid"},
+		{"rules", "--by", "invalid", "reference"},
+	} {
+		if code, out, stderr := runBinary(t, bin, dir, args...); code != 2 || out != "" || stderr == "" {
+			t.Errorf("%v: exit %d, stdout=%q stderr=%q", args, code, out, stderr)
 		}
 	}
 }
