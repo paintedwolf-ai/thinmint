@@ -178,7 +178,7 @@ func TestRustHolderGateEvidence(t *testing.T) {
 	} {
 		t.Run(c.typ, func(t *testing.T) {
 			src := "use std::sync::Arc;\nstruct A { n: i32 }\n" +
-				"#[test] fn case() { let a: " + c.typ + "; let _n = a.n; assert_eq!(1, 1); }\n"
+				"#[test] fn case() { let _check = |a: " + c.typ + "| { let _n = a.n; }; assert_eq!(1, 1); }\n"
 			stageFixture(t, nil, map[string]string{
 				"Cargo.toml": "[package]\nname='shop'\nversion='0.1.0'\nedition='2021'\n",
 				holderPath:   src,
