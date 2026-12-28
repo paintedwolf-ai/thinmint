@@ -132,8 +132,13 @@ type coverage struct {
 	failure        string
 }
 
-func newSelection(names []string) *selection {
+func newSelection(names []string, set *frameworks.Set, storage *syntax.Storage) *selection {
 	s := &selection{coverage: map[string]*coverage{}, modes: map[string]string{}, oids: map[string]string{}}
+	s.set, s.storage = set, storage
+	if len(names) == 0 {
+		names = []string{"."}
+		s.implicit = true
+	}
 	for _, name := range names {
 		name = path.Clean(name)
 		if s.coverage[name] == nil {
