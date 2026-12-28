@@ -91,16 +91,15 @@ func (w spread) mutation() *mutation {
 // loseMembers makes the members of an object unknown, and those of the objects
 // it holds or leads to.
 func (w *mutation) loseMembers(object, by *graph.Value) {
-	if object == nil || w.seen[object] {
+	if !w.loseHeld(object, by) {
 		return
 	}
-	w.loseInside(object, by)
 	w.loseAll(object, by)
 	if s := w.about[object].address; s != nil && s.object != object {
 		w.lose(s, by)
 	}
 	w.renew(object, by, nothing)
-	w.loseInside(w.someOf[object], by)
+	w.loseHeld(w.someOf[object], by)
 	// An opaque call on a saved selection can configure, restore, or clear it.
 	for _, d := range w.standing.selected[object] {
 		w.cost.Work++
@@ -117,16 +116,26 @@ func (w *mutation) loseMembers(object, by *graph.Value) {
 	}
 }
 
-// loseInside does so for the objects that an object holds or leads to, but not
-// for the object itself.
+// A change inside an object need not replace any member. Views still
+// share the contents of elements, even before an element is read.
 func (w *mutation) loseInside(object, by *graph.Value) {
+	if w.loseHeld(object, by) {
+		w.loseGroup(object, by)
+	}
+}
+
+func (w *mutation) loseHeld(object, by *graph.Value) bool {
 	if object == nil || w.seen[object] {
-		return
+		return false
 	}
 	w.seen[object] = true
 	for _, x := range w.heldBy(object) {
 		w.loseMembers(x, by)
 	}
+	if base := w.viewBase(object); base != nil {
+		w.loseHeld(base, by)
+	}
+	return true
 }
 
 // heldBy lists what can be reached from a value in one step.
