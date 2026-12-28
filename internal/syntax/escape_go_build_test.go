@@ -239,16 +239,14 @@ func TestGoBuildSuffixOracle(t *testing.T) {
 	var guardedArm syntax.Node
 	var findArm func(syntax.Node)
 	findArm = func(n syntax.Node) {
-		if n.Kind() == syntax.Arm {
-			if cond := n.One(syntax.PartCondition); cond.Valid() {
-				guardedArm = n
-				return
+		if n.Attr(syntax.AttrDecided) == "build" {
+			if guardedArm.Valid() {
+				t.Fatalf("%s: unexpected second build-decided branch", hostPath)
 			}
+			guardedArm = n.One(syntax.PartArms)
+			return
 		}
 		for _, ch := range n.Children() {
-			if guardedArm.Valid() {
-				return
-			}
 			findArm(ch)
 		}
 	}
@@ -256,7 +254,7 @@ func TestGoBuildSuffixOracle(t *testing.T) {
 	if !guardedArm.Valid() {
 		t.Fatalf("%s: missing build-guarded Arm node", hostPath)
 	}
-	hostCond := guardedArm.One(syntax.PartCondition)
+	hostCond := guardedArm.One(syntax.PartTest)
 	if !built(t, hostCond, []string{build.Default.GOOS, build.Default.GOARCH}) {
 		t.Fatalf("%s: expected build.Default %s/%s to satisfy guarded arm condition", hostPath, build.Default.GOOS, build.Default.GOARCH)
 	}
