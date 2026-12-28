@@ -54,7 +54,7 @@ func Registry() query.Registry {
 		},
 		Facts: map[string][]string{},
 		Witnesses: map[string][]string{
-			"source_span": {"Check", "Value", "Operation"}, "effect_trace": {"Operation", "Effect"}, "feasible_path": {"Path", "Check"}, "typed_value": {"Loop", "Value", "Check"}, "paired_slice": {"Value", "Operation", "Check"}, "observation_trace": {"ConstraintObservation"}, "revision_pair": {"Loss", "CasePair", "Change", "Check", "Value"},
+			"source_span": {"Check", "Value", "Operation"}, "effect_trace": {"Operation"}, "feasible_path": {"Path", "Check"}, "typed_value": {"Loop", "Value", "Check"}, "paired_slice": {"Value", "Operation", "Check"}, "observation_trace": {"ConstraintObservation"}, "revision_pair": {"Loss", "CasePair", "Check", "Value"},
 		},
 	}
 	classes := map[string]string{}
