@@ -4,6 +4,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -29,7 +30,14 @@ var (
 )
 
 func tomlPathKey(segs []string) string {
-	return strings.Join(segs, "\x00")
+	var b strings.Builder
+	for _, s := range segs {
+		b.WriteString(strconv.Itoa(len(s)))
+		b.WriteByte(':')
+		b.WriteString(s)
+		b.WriteByte(';')
+	}
+	return b.String()
 }
 
 func (o options) sectionKey(section string) string {
@@ -46,17 +54,19 @@ func (o options) optionKey(section, name string) string {
 	return section + "." + name
 }
 
-func (o options) keyInSections(key string, sections []string) bool {
-	sep := "."
-	if o.toml {
-		sep = "\x00"
-	}
+// isRunnerOptionKey checks exact membership of key as an active option
+// (addopts or opts) directly under one of sections, excluding nested
+// subsections and metadata keys.
+func (o options) isRunnerOptionKey(key string, sections []string) (isAddopts, ok bool) {
 	for _, s := range sections {
-		if strings.HasPrefix(key, o.sectionKey(s)+sep) {
-			return true
+		if key == o.optionKey(s, "addopts") {
+			return true, true
+		}
+		if key == o.optionKey(s, "opts") {
+			return false, true
 		}
 	}
-	return false
+	return false, false
 }
 
 // readOptions reads a TOML or INI file. It is false if a line fits neither form.
@@ -101,12 +111,12 @@ func (o options) has(section string) bool {
 	if slices.Contains(o.sections, secKey) {
 		return true
 	}
-	sep := "."
-	if o.toml {
-		sep = "\x00"
+	prefix := secKey
+	if !o.toml {
+		prefix += "."
 	}
 	for name := range o.values {
-		if strings.HasPrefix(name, secKey+sep) {
+		if strings.HasPrefix(name, prefix) {
 			return true
 		}
 	}

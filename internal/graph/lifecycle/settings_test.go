@@ -57,6 +57,7 @@ func TestAsyncTestsBySetting(t *testing.T) {
 		"valid auto before unclosed list":      {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\nasyncio_mode = \"auto\"\nmarkers = [\n  \"slow\"\n"}, false, open},
 		"multiline addopts quoted bracket":     {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\naddopts = [\n  \"-k\", \"a[b\",\n  \"--asyncio-mode\", \"auto\",\n]\n"}, true, ""},
 		"quoted dotted section stays distinct": {map[string]string{"pyproject.toml": "[\"tool.pytest.ini_options\"]\nasyncio_mode = \"auto\"\n"}, false, none},
+		"escaped NUL in quoted section":        {map[string]string{"pyproject.toml": "[\"tool\\u0000pytest\\u0000ini_options\"]\nasyncio_mode = \"auto\"\n"}, false, none},
 		"individually quoted segments match":   {map[string]string{"pyproject.toml": "[\"tool\".\"pytest\".'ini_options']\nasyncio_mode = \"auto\"\n"}, true, ""},
 		"quoted key with space stays distinct": {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\n\"asyncio mode\" = \"auto\"\n"}, false, none},
 		"unclosed basic scalar after valid":    {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\nasyncio_mode = \"auto\"\nmarkers = \"unclosed\n"}, false, open},
@@ -128,7 +129,10 @@ func TestTOMLQuotedSectionMarkSelectionInteraction(t *testing.T) {
 		toml string
 		want string
 	}{
+		"plain legitimate section addopts active":    {"[tool.pytest.ini_options]\naddopts = [\"-mslow\"]\n", "test_a unknown"},
 		"quoted dotted section addopts ignored":      {"[\"tool.pytest.ini_options\"]\naddopts = [\"-mslow\"]\n", "test_a runs"},
+		"escaped NUL section addopts ignored":        {"[\"tool\\u0000pytest\\u0000ini_options\"]\naddopts = [\"-mslow\"]\n", "test_a runs"},
+		"nested subsection addopts ignored":          {"[tool.pytest.ini_options.nested]\naddopts = [\"-mslow\"]\n", "test_a runs"},
 		"individually quoted section addopts active": {"[\"tool\".\"pytest\".'ini_options']\naddopts = [\"-mslow\"]\n", "test_a unknown"},
 		"quoted dotted key inside section ignored":   {"[tool.pytest.ini_options]\n\"add.opts\" = [\"-mslow\"]\n", "test_a runs"},
 		"unclosed basic scalar makes marks unknown":  {"[tool.pytest.ini_options]\naddopts = [\"-mnet\"]\nnote = \"unclosed\n", "test_a unknown"},
@@ -137,6 +141,85 @@ func TestTOMLQuotedSectionMarkSelectionInteraction(t *testing.T) {
 			t.Parallel()
 			got := under(read(t, map[string]string{"test_a.py": marked, "pyproject.toml": tc.toml}))
 			if got != tc.want {
+				t.Errorf("%s: got %q, want %q", name, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestToxCommandMarkSelectionAndMetadataScope(t *testing.T) {
+	t.Parallel()
+	const marked = "import pytest\n\n@pytest.mark.slow\ndef test_a():\n    pass\n"
+	for name, tc := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"attached -mslow in commands": {
+			files: map[string]string{"tox.ini": "[testenv]\ncommands =\n    python -m pytest -mslow\n"},
+			want:  "test_a unknown",
+		},
+		"separated -m slow in commands": {
+			files: map[string]string{"tox.ini": "[testenv]\ncommands =\n    python -m pytest -m slow\n"},
+			want:  "test_a unknown",
+		},
+		"equal -m=slow in commands": {
+			files: map[string]string{"tox.ini": "[testenv]\ncommands =\n    python -m pytest -m=slow\n"},
+			want:  "test_a unknown",
+		},
+		"attached -mnet selects other mark": {
+			files: map[string]string{"tox.ini": "[testenv]\ncommands =\n    python -m pytest -mnet\n"},
+			want:  "test_a runs",
+		},
+		"per-line terminator blocks trailing attached flag": {
+			files: map[string]string{"tox.ini": "[testenv]\ncommands =\n    python -m pytest -- -mslow\n"},
+			want:  "test_a runs",
+		},
+		"per-line terminator on earlier line does not mask next command": {
+			files: map[string]string{"tox.ini": "[testenv]\ncommands =\n    echo setup --\n    python -m pytest -mslow\n"},
+			want:  "test_a unknown",
+		},
+		"python module named like mark stays clear": {
+			files: map[string]string{"tox.ini": "[testenv]\ncommands =\n    python -m slow\n"},
+			want:  "test_a runs",
+		},
+		"uncertain command quoting stays conservative": {
+			files: map[string]string{"tox.ini": "[testenv]\ncommands =\n    python -m pytest -m \"unclosed\n"},
+			want:  "test_a unknown",
+		},
+		"named testenv commands_pre selects attached mark": {
+			files: map[string]string{"tox.ini": "[testenv:py312]\ncommands_pre =\n    python -m pytest -mslow\n"},
+			want:  "test_a unknown",
+		},
+		"unsupported section commands ignored": {
+			files: map[string]string{"tox.ini": "[other]\ncommands =\n    python -m pytest -mslow\n"},
+			want:  "test_a runs",
+		},
+		"description metadata alone does not select": {
+			files: map[string]string{"tox.ini": "[testenv]\ndescription = use -m slow to run slow tests\ncommands =\n    python -m pytest\n"},
+			want:  "test_a runs",
+		},
+		"markers metadata alone does not select": {
+			files: map[string]string{"tox.ini": "[pytest]\nmarkers =\n    slow: use -m slow to run slow tests\n"},
+			want:  "test_a runs",
+		},
+		"identical selector text in addopts selects": {
+			files: map[string]string{"tox.ini": "[pytest]\naddopts = -m slow\n"},
+			want:  "test_a unknown",
+		},
+		"combined metadata and other-mark command stays clear": {
+			files: map[string]string{"tox.ini": "[testenv]\ndescription = use -m slow\ncommands =\n    python -m pytest -mnet\n[pytest]\nmarkers =\n    slow: use -m slow\n"},
+			want:  "test_a runs",
+		},
+		"combined metadata and matching command selects": {
+			files: map[string]string{"tox.ini": "[testenv]\ndescription = use -m net\ncommands =\n    python -m pytest -mslow\n"},
+			want:  "test_a unknown",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			files := map[string]string{"test_a.py": marked}
+			maps.Copy(files, tc.files)
+			if got := under(read(t, files)); got != tc.want {
 				t.Errorf("%s: got %q, want %q", name, got, tc.want)
 			}
 		})

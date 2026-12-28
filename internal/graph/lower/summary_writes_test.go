@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
@@ -127,6 +129,62 @@ func TestInheritedChangeOrigins(t *testing.T) {
 			}
 			if c := child.out.changes[0]; c.of != aVariable || c.name == nil || c.name.Scope != outer || c.at != use {
 				t.Errorf("caller changed the helper's capture: %+v", c)
+			}
+		})
+	}
+}
+
+// Valid Python mutation calls project effects onto the bound target argument
+// while preserving independent sibling storage across positional-only,
+// keyword-only after varargs, reversed labels, and omitted defaults.
+func TestPythonMutationProjectionWithSiblingControls(t *testing.T) {
+	t.Parallel()
+	const prodSrc = `def mutate(target):
+    target.append(1)
+
+def wrap_posonly(x, /, **kw):
+    mutate(x)
+
+def wrap_kwonly(*args, target=None):
+    mutate(target)
+
+def wrap_pair(x, y):
+    mutate(x)
+`
+	for _, tc := range []struct {
+		name     string
+		call     string
+		wantALos bool // a loses pre-call constant knowledge (Unknown or non-empty)
+		wantBLos bool // sibling b loses pre-call knowledge
+	}{
+		{"posonly_same_name_kwarg", "wrap_posonly(a, x=b)", true, false},
+		{"kwonly_after_varargs", "wrap_kwonly(b, target=a)", true, false},
+		{"reversed_labels", "wrap_pair(y=b, x=a)", true, false},
+		{"omitted_default_preserves_sibling", "wrap_kwonly(b)", false, false},
+		{"spread_conservative_both", "wrap_pair(*xs)", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			surface, _ := language.ForPath("prod.py")
+			prodTree, err := syntax.Parse("prod.py", surface, []byte(prodSrc))
+			if err != nil {
+				t.Fatal(err)
+			}
+			testSrc := "from prod import wrap_posonly, wrap_kwonly, wrap_pair\ndef test_c(xs):\n    a = []\n    b = []\n    " + tc.call + "\n    assert a == []\n    assert b == []\n"
+			testTree, err := syntax.Parse("test_mut.py", surface, []byte(testSrc))
+			if err != nil {
+				t.Fatal(err)
+			}
+			set := frameworks.Builtin()
+			p := resolve.New([]*syntax.Tree{prodTree, testTree}, nil, set, nil)
+			tests, open, err := New(p, set, nil).File(testTree, graph.FileLimit)
+			if err != nil || len(open) != 0 || len(tests) != 1 || len(tests[0].Checks) != 2 {
+				t.Fatalf("lower %s: tests=%d open=%d err=%v", tc.name, len(tests), len(open), err)
+			}
+			aLost := tests[0].Checks[0].Operands[0].Unknown
+			bLost := tests[0].Checks[1].Operands[0].Unknown
+			if aLost != tc.wantALos || bLost != tc.wantBLos {
+				t.Errorf("%s: lost=(a:%v, b:%v), want (a:%v, b:%v)", tc.name, aLost, bLost, tc.wantALos, tc.wantBLos)
 			}
 		})
 	}
