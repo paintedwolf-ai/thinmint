@@ -282,8 +282,11 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 		c.about[v] = deferredResult(func(syntax.Node) *graph.Value { return v })
 	case g.how == "value" && c.about[g.value].answers:
 		return yes, g.value
-	default:
-		v.Origin.ConfiguredReturn = g.how == "value"
+	case g.how == "value":
+		v.Origin.ConfiguredReturn = true
+		if g.value != nil {
+			c.represent(v, g.value)
+		}
 	}
 	if g.value != nil {
 		c.addDeps(v, g.value)

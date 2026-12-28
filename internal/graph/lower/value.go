@@ -746,7 +746,7 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	source := object
 	if n.Kind() == syntax.Member {
 		var ok bool
-		if id, ok = w.memberIdentity(n, object); !ok {
+		if id, ok = w.memberIdentity(n, object, given); !ok {
 			v := w.derived(n, "member", object)
 			v.Name, v.Unknown = name, true
 			return v
