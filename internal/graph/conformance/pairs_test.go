@@ -232,7 +232,7 @@ func reconcilePairReport(rep *engine.ExampleTestReport, cases map[string]expecte
 		if _, dup := wrong[f.Example]; dup {
 			return []string{fmt.Sprintf("duplicate failure for case %q: %+v", f.Example, f)}
 		}
-		if f.RuleID != "" && f.RuleID != exp.rule || f.Surface != "" && f.Surface != exp.surface || f.Expect != "" && f.Expect != exp.c.Expect {
+		if f.RuleID == "" || f.RuleID != exp.rule || f.Surface == "" || f.Surface != exp.surface || f.Expect == "" || f.Expect != exp.c.Expect {
 			return []string{fmt.Sprintf("failure metadata mismatch for %q: got (rule=%q surface=%q expect=%q), want (%q, %q, %q)",
 				f.Example, f.RuleID, f.Surface, f.Expect, exp.rule, exp.surface, exp.c.Expect)}
 		}
@@ -327,12 +327,22 @@ func TestPairReportReconciliation(t *testing.T) {
 		t.Error("expected duplicate failure example key to fail")
 	}
 
-	// Metadata mismatch (RuleID/Surface/Expect) must fail.
-	if errs := reconcilePairReport(&engine.ExampleTestReport{
-		Total: 1, Passed: 0,
-		Failures: []engine.ExampleFailure{{RuleID: "T405", Example: "a", Surface: "go", Expect: "clear", Got: "unknown"}},
-	}, map[string]expectedPairCase{"a": clearCase}); len(errs) == 0 {
-		t.Error("expected mismatched RuleID metadata to fail")
+	// Metadata mismatch or omission (RuleID, Surface, Expect each dropped separately) must fail.
+	for _, tc := range []struct {
+		name string
+		fail engine.ExampleFailure
+	}{
+		{"wrong_rule", engine.ExampleFailure{RuleID: "T405", Example: "a", Surface: "go", Expect: "clear", Got: "unknown"}},
+		{"empty_rule", engine.ExampleFailure{RuleID: "", Example: "a", Surface: "go", Expect: "clear", Got: "unknown"}},
+		{"empty_surface", engine.ExampleFailure{RuleID: "T703", Example: "a", Surface: "", Expect: "clear", Got: "unknown"}},
+		{"empty_expect", engine.ExampleFailure{RuleID: "T703", Example: "a", Surface: "go", Expect: "", Got: "unknown"}},
+	} {
+		if errs := reconcilePairReport(&engine.ExampleTestReport{
+			Total: 1, Passed: 0,
+			Failures: []engine.ExampleFailure{tc.fail},
+		}, map[string]expectedPairCase{"a": clearCase}); len(errs) == 0 {
+			t.Errorf("%s: expected missing/mismatched failure metadata to fail", tc.name)
+		}
 	}
 
 	// Unsupported surface with observed match must NOT be normalized to proven pass!
