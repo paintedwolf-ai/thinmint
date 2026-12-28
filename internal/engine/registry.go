@@ -182,7 +182,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("single_operand", qCheck, "Check has exactly one modeled operand.", "the operand list is incomplete")
 	doc("binary_operands", qCheck, "Check has exactly two modeled operands.", "the operand list is incomplete")
 	doc("has_controls", qCheck, "Check is guarded by one or more control conditions.", "never")
-	doc("establishes", qCheck, "Constraint observation establishes the named observation kind on its target operation.", "never")
+	doc("establishes", qCheck, "Constraint observation establishes the named observation kind on its target operation.", "the observation is uncertain")
 	doc("matching_literals", qCheck, "The two operands denote matching scalar literals. Ordinary equality permits equivalent integer and real values.", "the operands are incomplete or lack known scalar values or comparable numeric categories")
 	doc("same_binding", qCheck, "Both operands of a binary check are names bound to the same declaration.", "the operands are incomplete, the source pair is unavailable or either name lacks a binding")
 	doc("direct_operands", qCheck, "Check compares its subject and expected operands directly without wrapper projections.", "the operand list is incomplete or the original expressions cannot be paired with the modeled operands")
@@ -214,7 +214,7 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("size", qValue, "Value is the length or size projection of a collection or string.", "size projection receiver or standard binding cannot be established")
 	doc("true_literal", qValue, "Value is the boolean literal true.", "the value is marked unknown")
 	doc("returned_expression", qValue, "Value matches the expression returned by the operation's summarized body.", "the summary or scalar expression is incomplete, unmodeled or mixes incompatible numeric categories in arithmetic")
-	doc("direct_observation", qValue, "Constraint observation inspects the operation's result directly rather than a derived field.", "never")
+	doc("direct_observation", qValue, "Constraint observation inspects the operation's result directly rather than a derived field.", "the observation is uncertain")
 	doc("constraint_kind", qValue, "Names the direct constraint or an independent shape constraint on a part, without validating an alternative.", "the observation is uncertain or a constructor tag needs a variant-specific value")
 
 	// What effects or mocks do

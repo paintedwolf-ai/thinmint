@@ -122,8 +122,7 @@ func TestFailedSupportFile(t *testing.T) {
 }
 
 func TestPythonMultilineParametrizeIdentityAndPairing(t *testing.T) {
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	testgit.IsolateProcess(t)
 	root, err := filepath.Abs("../..")
 	if err != nil {
 		t.Fatal(err)
@@ -157,25 +156,21 @@ func TestPythonMultilineParametrizeIdentityAndPairing(t *testing.T) {
 			"    assert True\n"
 	}
 	lfSrc, crlfSrc, escapedSrc := makeSrc("\n"), makeSrc("\r\n"), makeSrc("\\r\\n")
+	crlfEditedSrc := crlfSrc + "\r\n@pytest.mark.parametrize(\"y\", [\"\"\"c\r\nd\"\"\"])\r\ndef test_added_weak(y):\r\n    assert True\r\n"
 
 	scan := func(baseBody, workBody string) *Report {
 		t.Helper()
-		t.Chdir(t.TempDir())
-		if err := os.WriteFile("test_case.py", []byte(baseBody), 0600); err != nil {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "test_case.py"), []byte(baseBody), 0600); err != nil {
 			t.Fatal(err)
 		}
-		for _, args := range [][]string{
-			{"init", "-q"},
-			{"add", "test_case.py"},
-			{"-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "commit", "-qm", "base"},
-		} {
-			if _, err := git(args[0], args[1:]...); err != nil {
-				t.Fatal(err)
-			}
-		}
+		testgit.Run(t, dir, "init", "-q")
+		testgit.Run(t, dir, "add", "test_case.py")
+		testgit.Run(t, dir, "commit", "-qm", "base")
+		t.Chdir(dir)
 		opts := Options{Frameworks: fw, Severity: "low", Workers: 1}
 		if workBody != "" {
-			if err := os.WriteFile("test_case.py", []byte(workBody), 0600); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, "test_case.py"), []byte(workBody), 0600); err != nil {
 				t.Fatal(err)
 			}
 			opts.Base = "HEAD"
@@ -217,13 +212,30 @@ func TestPythonMultilineParametrizeIdentityAndPairing(t *testing.T) {
 		"crlf_to_lf": {crlfSrc, lfSrc},
 	} {
 		rep := scan(pair[0], pair[1])
+		if rep.Run.Base == "" || len(rep.Run.Errors) != 0 || len(rep.Run.Warnings) != 0 {
+			t.Fatalf("%s did not produce a clean comparison: base=%q errs=%v warns=%v",
+				dirName, rep.Run.Base, rep.Run.Errors, rep.Run.Warnings)
+		}
 		for _, g := range rep.Groups {
-			if g.Change == "added" {
-				t.Errorf("%s reported unchanged %s as added (group=%q)", dirName, g.Test, g.ID)
+			if g.Change != "" {
+				t.Errorf("%s reported unchanged %s with change=%q (group=%q)", dirName, g.Test, g.Change, g.ID)
 			}
 			if g.Test == "test_always_weak[0]" && g.ID != gLF.ID {
 				t.Errorf("%s group ID = %q, want %q", dirName, g.ID, gLF.ID)
 			}
 		}
+	}
+
+	edited := scan(lfSrc, crlfEditedSrc)
+	if edited.Run.Base == "" || len(edited.Run.Errors) != 0 || len(edited.Run.Warnings) != 0 {
+		t.Fatalf("edited comparison incomplete: base=%q errs=%v warns=%v",
+			edited.Run.Base, edited.Run.Errors, edited.Run.Warnings)
+	}
+	editedByTest := byTest(edited)
+	if g, ok := editedByTest["test_always_weak[0]"]; ok && g.Change != "" {
+		t.Errorf("edited comparison marked unchanged test_always_weak[0] as change=%q", g.Change)
+	}
+	if g, ok := editedByTest["test_added_weak[0]"]; !ok || g.Change != "added" {
+		t.Fatalf("edited comparison did not report added test_added_weak[0]: %+v", g)
 	}
 }
