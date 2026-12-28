@@ -124,6 +124,9 @@ attribute counts and the size of the interned text fit in 16 bits, and byte
 offsets fit in 20 bits. If an offset needs more than 16 bits, one extra byte
 per node holds the high four bits of each endpoint. Other files and trees
 built by hand use 32-bit fields. Each span is independent of its neighbors.
+Each attribute stores a name and a text ID. Repeated values share a single
+end offset in the tree's text. ID zero needs no text and preserves both
+flags and explicitly empty values.
 
 Every node keeps the span of the source it came from. A node the mapping
 creates, such as the member access inside a selector, has the span of the text

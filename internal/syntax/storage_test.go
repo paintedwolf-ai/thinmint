@@ -11,7 +11,8 @@ import (
 )
 
 func arrayBytes[T width](a arrays[T]) uintptr {
-	return uintptr(cap(a.nodes))*unsafe.Sizeof(record[T]{}) + uintptr(cap(a.attrs))*unsafe.Sizeof(attr[T]{})
+	return uintptr(cap(a.nodes))*unsafe.Sizeof(record[T]{}) + uintptr(cap(a.names)) +
+		(uintptr(cap(a.ids))+uintptr(cap(a.ends)))*unsafe.Sizeof(T(0))
 }
 
 func retainedArrays(tree *Tree) uintptr {
