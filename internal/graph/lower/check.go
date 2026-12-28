@@ -309,8 +309,20 @@ func (r *reading) mayFail(s checks.Step, c *graph.Check) {
 	case "end_test":
 		l.by, l.settled = byFailure, true
 	}
-	if r.watched == 0 || !r.now.live() || !s.Row.MessageOnFailure || !slices.ContainsFunc(s.Operands, dynamicMessage) {
+	if !r.now.live() || !s.Row.MessageOnFailure || !slices.ContainsFunc(s.Operands, dynamicMessage) {
 		r.mayLeave(l, s.At, c)
+		return
+	}
+	// Even when the failure path ends here, a message can read a binding.
+	// Do not run the expression or carry its effects into normal execution.
+	if r.watched == 0 {
+		for _, o := range s.Operands {
+			if dynamicMessage(o) {
+				for _, b := range r.Touches(o.Node).Reads {
+					r.noteRead(r.now.env.get(r.slotOf(b)))
+				}
+			}
+		}
 		return
 	}
 	// A handler can observe the argument effects. The normal path cannot.

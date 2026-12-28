@@ -17,6 +17,15 @@ type maker struct {
 	budget     int // the work after which nothing more is read
 }
 
+// A possible read rules out proving that the value was overwritten unused.
+func (m *maker) noteRead(v *graph.Value) {
+	if v != nil {
+		known := m.about[v]
+		known.read = true
+		m.about[v] = known
+	}
+}
+
 // entered runs a function that the test calls, and notes what that took.
 func (m *maker) entered(run func()) {
 	before := m.cost.Work

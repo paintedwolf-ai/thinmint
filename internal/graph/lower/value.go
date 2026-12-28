@@ -260,9 +260,7 @@ func (w *walker) read(n syntax.Node) *graph.Value {
 	}
 	s := w.slotOf(id.Binding)
 	if v := w.now.env.get(s); v != nil {
-		known := w.about[v]
-		known.read = true
-		w.about[v] = known
+		w.noteRead(v)
 		return v
 	}
 	v := w.first(n, id)
