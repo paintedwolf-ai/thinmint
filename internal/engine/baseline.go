@@ -169,16 +169,16 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 		}
 		numbered := slices.Clone(g.Findings)
 		assignFindingOrdinals(t.DeclarationHash, numbered)
-		c.pairClaims(group.Findings, numbered)
 		var hidden map[any]bool
+		if item.prev != nil {
+			hidden = c.hiddenSubjects(item.prev, item.test, numbered)
+		}
+		c.pairClaims(group.Findings, numbered, hidden)
 		var earlier residuals
 		for i, f := range numbered {
 			if f.key.subject == "" {
 				r.baseFindingIDs[f.ID] = true
 				continue
-			}
-			if hidden == nil && f.subject != nil && item.prev != nil {
-				hidden = c.hiddenSubjects(item.prev, item.test, numbered)
 			}
 			switch state := c.before(t, g, &earlier, numbered[i:], hidden); state {
 			case undecided, capped:

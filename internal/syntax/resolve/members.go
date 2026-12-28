@@ -506,15 +506,15 @@ func directWins(direct, supplied []*decl, at syntax.Node, open bool) bool {
 // added lists declarations elsewhere that extend a class. A named lookup
 // needs only that member and declarations that can add a whole set of members.
 func (q *kinship) added(parts []part, member string) []*added {
-	if len(parts) == 0 {
+	if len(parts) == 0 || len(q.extends) == 0 {
 		return nil
 	}
-	name := parts[0].file.splitName(parts[0].node.Name())
-	if len(name) == 0 {
+	name := parts[0].file.style().lastComponent(parts[0].node.Name())
+	if name == "" {
 		return nil
 	}
 	var out []*added
-	for _, a := range q.extends[name[len(name)-1]] {
+	for _, a := range q.extends[name] {
 		if member != "" && a.kind != class && a.name != member {
 			continue
 		}
