@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
+	"maps"
 	"os/exec"
 	"slices"
 	"strings"
@@ -158,6 +160,60 @@ func TestRulesSubcommandFlagParity(t *testing.T) {
 	}
 }
 
+type referenceGroup struct {
+	Key     string
+	Entries []string
+}
+
+func parseReferenceGroups(doc string) []referenceGroup {
+	var groups []referenceGroup
+	for _, line := range strings.Split(doc, "\n") {
+		if key, ok := strings.CutPrefix(line, "## "); ok {
+			groups = append(groups, referenceGroup{Key: strings.TrimSpace(key)})
+			continue
+		}
+		if len(groups) == 0 {
+			continue
+		}
+		rest, ok := strings.CutPrefix(line, "- `")
+		if !ok {
+			continue
+		}
+		end := strings.IndexByte(rest, '`')
+		if end <= 0 {
+			continue
+		}
+		token := rest[:end]
+		if paren := strings.IndexByte(token, '('); paren > 0 {
+			token = token[:paren]
+		}
+		groups[len(groups)-1].Entries = append(groups[len(groups)-1].Entries, token)
+	}
+	return groups
+}
+
+func compareReferenceGroups(got, want []referenceGroup, checkKeys bool) error {
+	if len(got) != len(want) {
+		return fmt.Errorf("group count = %d, want %d", len(got), len(want))
+	}
+	for i := range want {
+		if checkKeys && got[i].Key != want[i].Key {
+			return fmt.Errorf("group %d key = %q, want %q", i, got[i].Key, want[i].Key)
+		}
+		seen := make(map[string]bool, len(got[i].Entries))
+		for _, e := range got[i].Entries {
+			if seen[e] {
+				return fmt.Errorf("group %d (%q): duplicate entry %q", i, got[i].Key, e)
+			}
+			seen[e] = true
+		}
+		if !slices.Equal(got[i].Entries, want[i].Entries) {
+			return fmt.Errorf("group %d (%q): entries = %v, want %v", i, got[i].Key, got[i].Entries, want[i].Entries)
+		}
+	}
+	return nil
+}
+
 func TestRulesReferenceOrdering(t *testing.T) {
 	t.Parallel()
 	bin := buildThinmintBinary(t)
@@ -187,21 +243,86 @@ func TestRulesReferenceOrdering(t *testing.T) {
 	if questionSuffix == defOut {
 		t.Fatalf("--by question output unexpectedly identical to default entity ordering")
 	}
-	if !strings.HasPrefix(defOut, "# Query vocabulary\n") || !strings.Contains(defOut, "\n## Scopes\n") || !strings.Contains(defOut, "\n## Native facts\n") {
-		t.Errorf("entity reference missing expected entity headings")
+
+	reg := engine.Registry()
+	wantEntity := []referenceGroup{
+		{Entries: slices.Sorted(maps.Keys(reg.Scopes))},
+		{Entries: slices.Sorted(maps.Keys(reg.Fields))},
+		{Entries: slices.Sorted(maps.Keys(reg.Choices))},
+		{Entries: slices.Sorted(maps.Keys(reg.Facts))},
+		{Entries: slices.Sorted(maps.Keys(reg.Witnesses))},
 	}
-	if !strings.HasPrefix(questionSuffix, "# Query vocabulary by question\n") || strings.Contains(questionSuffix, "\n## Scopes\n") || strings.Contains(questionSuffix, "\n## Native facts\n") || !strings.Contains(questionSuffix, "\n## ") {
-		t.Errorf("question reference missing expected question grouping")
+	gotEntity := parseReferenceGroups(defOut)
+	if err := compareReferenceGroups(gotEntity, wantEntity, false); err != nil {
+		t.Fatalf("entity reference projection mismatch: %v", err)
 	}
-	for name := range engine.Registry().Facts {
-		entry := "- `" + name + "("
-		if !strings.Contains(defOut, entry) {
-			t.Errorf("entity reference missing fact %s", name)
+
+	byQ := map[string][]string{}
+	for name := range reg.Facts {
+		q := "Other facts"
+		if meta, ok := reg.FactDocs[name]; ok && meta.Question != "" {
+			q = meta.Question
 		}
-		if !strings.Contains(questionSuffix, entry) {
-			t.Errorf("question reference missing fact %s", name)
+		byQ[q] = append(byQ[q], name)
+	}
+	var wantQuestion []referenceGroup
+	for _, q := range slices.Sorted(maps.Keys(byQ)) {
+		entries := byQ[q]
+		slices.Sort(entries)
+		wantQuestion = append(wantQuestion, referenceGroup{Key: q, Entries: entries})
+	}
+	gotQuestion := parseReferenceGroups(questionSuffix)
+	if err := compareReferenceGroups(gotQuestion, wantQuestion, true); err != nil {
+		t.Fatalf("question reference projection mismatch: %v", err)
+	}
+
+	// Prove the structural projection distinguishes misgrouped, missing, duplicate, and shuffled entries.
+	cloneGroups := func(src []referenceGroup) []referenceGroup {
+		out := make([]referenceGroup, len(src))
+		for i, g := range src {
+			out[i] = referenceGroup{Key: g.Key, Entries: slices.Clone(g.Entries)}
+		}
+		return out
+	}
+	if len(gotQuestion) < 2 {
+		t.Fatalf("expected at least 2 question groups, got %d", len(gotQuestion))
+	}
+	misgrouped := cloneGroups(gotQuestion)
+	moved := misgrouped[0].Entries[0]
+	misgrouped[0].Entries = misgrouped[0].Entries[1:]
+	misgrouped[1].Entries = append(misgrouped[1].Entries, moved)
+	if err := compareReferenceGroups(misgrouped, wantQuestion, true); err == nil {
+		t.Error("projection failed to reject misgrouped fact")
+	}
+
+	missing := cloneGroups(gotQuestion)
+	missing[0].Entries = missing[0].Entries[1:]
+	if err := compareReferenceGroups(missing, wantQuestion, true); err == nil {
+		t.Error("projection failed to reject missing fact")
+	}
+
+	duplicate := cloneGroups(gotQuestion)
+	duplicate[0].Entries = append(duplicate[0].Entries, duplicate[0].Entries[0])
+	if err := compareReferenceGroups(duplicate, wantQuestion, true); err == nil {
+		t.Error("projection failed to reject duplicate fact")
+	}
+
+	shuffled := cloneGroups(gotQuestion)
+	swapped := false
+	for i := range shuffled {
+		if len(shuffled[i].Entries) >= 2 {
+			shuffled[i].Entries[0], shuffled[i].Entries[1] = shuffled[i].Entries[1], shuffled[i].Entries[0]
+			swapped = true
+			break
 		}
 	}
+	if !swapped {
+		t.Fatal("expected at least one question group with >= 2 facts")
+	}
+	if err := compareReferenceGroups(shuffled, wantQuestion, true); err == nil {
+		t.Error("projection failed to reject shuffled fact order")
+	}
+
 	for _, args := range [][]string{
 		{"rules", "reference", "--by", "invalid"},
 		{"rules", "--by", "invalid", "reference"},

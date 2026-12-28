@@ -2,7 +2,6 @@
 package cliinterface
 
 import (
-	"errors"
 	"fmt"
 	"go/ast"
 	"go/token"
@@ -219,19 +218,12 @@ func CheckDocCLIParity(specByCmd map[string][]cli.FlagSpec, doc DocCLI) []string
 func readRepoCLIDocs(r *invariants.Run) map[string]string {
 	docs := map[string]string{}
 	root := r.Corpus.Root()
-	readmePath := filepath.Join(root, "README.md")
-	if raw, err := os.ReadFile(readmePath); err == nil {
-		docs["README.md"] = string(raw)
-	} else if !errors.Is(err, os.ErrNotExist) {
-		r.Must(err)
-	}
+	raw, err := os.ReadFile(filepath.Join(root, "README.md"))
+	r.Must(err)
+	docs["README.md"] = string(raw)
+
 	entries, err := os.ReadDir(filepath.Join(root, "docs"))
-	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			r.Must(err)
-		}
-		return docs
-	}
+	r.Must(err)
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") || e.Name() == "operators.md" {
 			continue

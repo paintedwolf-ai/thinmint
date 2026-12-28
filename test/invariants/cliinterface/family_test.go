@@ -285,7 +285,7 @@ func main(){flag.String("format","","output")}
 		want    snibtest.Outcome
 		key     string
 	}{
-		"clean without docs dir": {
+		"clean": {
 			mainSrc: baseMain,
 			readme:  baseReadme,
 			want:    snibtest.Passes,
@@ -331,6 +331,7 @@ func main(){flag.String("format","","output"); flag.Bool("secret",false,"hidden"
 				"internal/cli/spec.go": "package cli\n\nvar Commands int\n",
 				"main.go":              tc.mainSrc,
 				"README.md":            tc.readme,
+				"docs/guide.md":        "# Guide\n",
 			})
 			defer c.Close()
 			invariants.Part(c, "command table", func() ([]cli.CommandSpec, error) {
@@ -377,6 +378,27 @@ func main(){flag.String("format","","output")}
 			}, nil
 		})
 	}
+
+	t.Run("missing README.md fails", func(t *testing.T) {
+		t.Parallel()
+		files := map[string]string{
+			"internal/cli/spec.go": baseFiles["internal/cli/spec.go"],
+			"main.go":              baseFiles["main.go"],
+			"docs/guide.md":        "# Guide\n",
+		}
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		attachTable(c)
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Fails, 0)
+	})
+
+	t.Run("missing docs directory fails", func(t *testing.T) {
+		t.Parallel()
+		c := snibtest.Fixture(t, invariants.Layout, "", baseFiles)
+		defer c.Close()
+		attachTable(c)
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Fails, 0)
+	})
 
 	t.Run("docs path is not a directory", func(t *testing.T) {
 		t.Parallel()
