@@ -51,193 +51,176 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 	}{
 		{
 			name: "duplicate positional and literal mapping spread with kwargs",
-			source: `def f(a=1, **kw):
-    return 1
-
-def test_case():
-    assert f("ok", **{"a": 2}) == 1
+			source: `def test_case():
+    def f(a="ok", **kw):
+        return "ok"
+    assert f("ok", **{"a": "x"}).startswith("")
 `,
 			wantRule: false,
 		},
 		{
 			name: "duplicate positional and literal mapping spread without kwargs",
-			source: `def f(a=1):
-    return 1
-
-def test_case():
-    assert f("ok", **{"a": 2}) == 1
+			source: `def test_case():
+    def f(a="ok"):
+        return "ok"
+    assert f("ok", **{"a": "x"}).startswith("")
 `,
 			wantRule: false,
 		},
 		{
 			name: "duplicate positional and escaped key in literal mapping spread",
-			source: `def f(a=1, **kw):
-    return 1
-
-def test_case():
-    assert f("ok", **{"\x61": 2}) == 1
+			source: `def test_case():
+    def f(a="ok", **kw):
+        return "ok"
+    assert f("ok", **{"\x61": "x"}).startswith("")
 `,
 			wantRule: false,
 		},
 		{
 			name: "unexpected literal mapping spread key without kwargs",
-			source: `def f(a=1):
-    return 1
-
-def test_case():
-    assert f("ok", **{"b": 2}) == 1
+			source: `def test_case():
+    def f(a="ok"):
+        return "ok"
+    assert f("ok", **{"b": "x"}).startswith("")
 `,
 			wantRule: false,
 		},
 		{
 			name: "duplicate key across two mapping spreads",
-			source: `def f(a=1, **kw):
-    return 1
-
-def test_case():
-    assert f(**{"a": 1}, **{"a": 2}) == 1
+			source: `def test_case():
+    def f(a="ok", **kw):
+        return "ok"
+    assert f(**{"a": "1"}, **{"a": "2"}).startswith("")
 `,
 			wantRule: false,
 		},
 		{
 			name: "duplicate explicit keyword and mapping spread",
-			source: `def f(a=1, **kw):
-    return 1
-
-def test_case():
-    assert f(a=1, **{"a": 2}) == 1
+			source: `def test_case():
+    def f(a="ok", **kw):
+        return "ok"
+    assert f(a="1", **{"a": "2"}).startswith("")
 `,
 			wantRule: false,
 		},
 		{
 			name: "single mapping literal collapses duplicate keys",
-			source: `def f(a=1, **kw):
-    return 1
-
-def test_case():
-    assert f(**{"a": 1, "a": 2}) == 1
+			source: `def test_case():
+    def f(a="ok", **kw):
+        return "ok"
+    assert f(**{"a": "1", "a": "2"}).startswith("")
 `,
 			wantRule: true,
 		},
 		{
 			name: "distinct literal mapping spread key with kwargs",
-			source: `def f(a=1, **kw):
-    return 1
-
-def test_case():
-    assert f("ok", **{"b": 2}) == 1
+			source: `def test_case():
+    def f(a="ok", **kw):
+        return "ok"
+    assert f("ok", **{"b": "x"}).startswith("")
 `,
 			wantRule: true,
 		},
 		{
 			name: "opaque mapping spread with kwargs remains valid control",
-			source: `def f(a=1, **kw):
-    return 1
-
-def test_case(d):
-    assert f("ok", **d) == 1
+			source: `def test_case(d):
+    def f(a="ok", **kw):
+        return "ok"
+    assert f("ok", **d).startswith("")
 `,
 			wantRule: true,
 		},
 		{
 			name: "positional-only parameter allows same key in kwargs spread",
-			source: `def f(a=1, /, **kw):
-    return 1
-
-def test_case():
-    assert f("ok", **{"a": 2}) == 1
+			source: `def test_case():
+    def f(a="ok", /, **kw):
+        return "ok"
+    assert f("ok", **{"a": "x"}).startswith("")
 `,
 			wantRule: true,
 		},
 		{
 			name: "positional-only parameter rejects same key without kwargs",
-			source: `def f(a=1, /):
-    return 1
-
-def test_case():
-    assert f("ok", **{"a": 2}) == 1
+			source: `def test_case():
+    def f(a="ok", /):
+        return "ok"
+    assert f("ok", **{"a": "x"}).startswith("")
 `,
 			wantRule: false,
 		},
 		{
 			name: "bound receiver rejects duplicate self in mapping spread",
-			source: `class C:
+			source: `class TestC:
     def m(self, **kw):
-        return 1
+        return "ok"
 
-def test_case():
-    assert C().m(**{"self": 2}) == 1
+    def test_case(self):
+        assert self.m(**{"self": self}).startswith("")
 `,
 			wantRule: false,
 		},
 		{
 			name: "positional-only receiver allows self key in kwargs spread",
-			source: `class C:
+			source: `class TestC:
     def m(self, /, **kw):
-        return 1
+        return "ok"
 
-def test_case():
-    assert C().m(**{"self": 2}) == 1
+    def test_case(self):
+        assert self.m(**{"self": self}).startswith("")
 `,
 			wantRule: true,
 		},
 		{
 			name: "known empty mapping spread cannot satisfy required parameter",
-			source: `def f(a):
-    return 1
-
-def test_case():
-    assert f(**{}) == 1
+			source: `def test_case():
+    def f(a):
+        return "ok"
+    assert f(**{}).startswith("")
 `,
 			wantRule: false,
 		},
 		{
 			name: "opaque mapping spread may satisfy required parameter",
-			source: `def f(a):
-    return 1
-
-def test_case(d):
-    assert f(**d) == 1
+			source: `def test_case(d):
+    def f(a):
+        return "ok"
+    assert f(**d).startswith("")
 `,
 			wantRule: true,
 		},
 		{
 			name: "known empty mapping spread preserves compatible default",
-			source: `def f(a=1):
-    return a
-
-def test_case():
-    assert f(**{}) == 1
+			source: `def test_case():
+    def f(a="ok"):
+        return a
+    assert f(**{}).startswith("")
 `,
 			wantRule: true,
 		},
 		{
 			name: "disjoint literal mapping spread preserves compatible default",
-			source: `def f(a=1, **kw):
-    return a
-
-def test_case():
-    assert f(**{"b": 2}) == 1
+			source: `def test_case():
+    def f(a="ok", **kw):
+        return a
+    assert f(**{"b": "x"}).startswith("")
 `,
 			wantRule: true,
 		},
 		{
 			name: "overriding literal mapping spread does not assume default value",
-			source: `def f(a=1, **kw):
-    return a
-
-def test_case():
-    assert f(**{"a": 2}) == 1
+			source: `def test_case(val):
+    def f(a="ok", **kw):
+        return a
+    assert f(**{"a": val}).startswith("")
 `,
 			wantRule: false,
 		},
 		{
 			name: "opaque mapping spread does not assume default value",
-			source: `def f(a=1, **kw):
-    return a
-
-def test_case(d):
-    assert f(**d) == 1
+			source: `def test_case(d):
+    def f(a="ok", **kw):
+        return a
+    assert f(**d).startswith("")
 `,
 			wantRule: false,
 		},
