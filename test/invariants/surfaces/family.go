@@ -24,11 +24,11 @@ var Family = invariants.Family{
 				pos := r.FuncDecl("internal/frameworks", "Builtin").Pos()
 				for _, tbl := range tables {
 					if len(tbl.Surfaces) == 0 {
-						r.ReportAt(pos, tbl.Name+":surfaces", "framework table %s declares no surfaces", tbl.Name)
+						r.ReportAt(pos, invariants.ID{Call: "surface_bindings", Finding: "missing_surfaces", Key: tbl.Name + ":surfaces"}, "framework table %s declares no surfaces", tbl.Name)
 					}
 					for _, surf := range tbl.Surfaces {
 						if !registered[surf] {
-							r.ReportAt(pos, tbl.Name+":"+surf, "framework table %s references unregistered surface %q", tbl.Name, surf)
+							r.ReportAt(pos, invariants.ID{Call: "surface_bindings", Finding: "unregistered_surface", Key: tbl.Name + ":" + surf}, "framework table %s references unregistered surface %q", tbl.Name, surf)
 						}
 					}
 				}

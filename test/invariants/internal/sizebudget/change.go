@@ -40,12 +40,15 @@ func (c *ChangeSet) TouchesFile(file string) bool {
 }
 
 // TouchesLines reports whether any edited line in file falls in [first, last],
-// or whether file is explicitly inspected.
+// whether file was added, or whether file is explicitly inspected.
 func (c *ChangeSet) TouchesLines(file string, first, last int) bool {
 	if c == nil {
 		return false
 	}
 	if matchesInspect(c.Inspect, file) {
+		return true
+	}
+	if slices.Contains(c.Added, file) {
 		return true
 	}
 	for _, line := range c.Lines[file] {
@@ -111,19 +114,35 @@ func ComputeChangeSet(root, base, headRef string, inspect []string) (*ChangeSet,
 		Inspect: cleanInspect(inspect),
 	}
 
-	// 1. Name-status diff for added, deleted, and renamed files.
-	nameStatusArgs := []string{"diff", "--no-renames", "--name-status", "-z", resolvedBase}
+	var resolvedHead string
 	if headRef != "" {
-		resolvedHead, err := resolveCommit(root, headRef)
+		resolvedHead, err = resolveCommit(root, headRef)
 		if err != nil {
 			return nil, fmt.Errorf("resolve budget head %q: %w", headRef, err)
 		}
+	}
+
+	// 1. Name-status diff for added, deleted, and renamed files.
+	nameStatusArgs := []string{
+		"-c", "core.fsmonitor=false",
+		"-c", "core.hooksPath=/dev/null",
+		"-c", "diff.relative=false",
+		"diff",
+		"--no-renames",
+		"--no-ext-diff",
+		"--name-status",
+		"-z",
+		resolvedBase,
+	}
+	if resolvedHead != "" {
 		nameStatusArgs = append(nameStatusArgs, resolvedHead)
 	}
+	nameStatusArgs = append(nameStatusArgs, "--")
 	nsOut, err := testgit.Command(root, nameStatusArgs...).Output()
 	if err != nil {
 		return nil, fmt.Errorf("git diff --name-status: %w", err)
 	}
+	var modifiedGo []string
 	fields := bytes.Split(bytes.TrimSuffix(nsOut, []byte{0}), []byte{0})
 	for i := 0; i+1 < len(fields); i += 2 {
 		status := string(fields[i])
@@ -136,23 +155,49 @@ func ComputeChangeSet(root, base, headRef string, inspect []string) (*ChangeSet,
 			cs.Added = append(cs.Added, file)
 		case "D":
 			cs.Removed = append(cs.Removed, file)
+		case "M":
+			if strings.HasSuffix(file, ".go") {
+				modifiedGo = append(modifiedGo, file)
+			}
 		}
 	}
 
 	// 2. Unified-0 diff for exact changed line numbers in head/working tree.
-	diffArgs := []string{"diff", "--no-renames", "--unified=0", "--no-color", resolvedBase}
-	if headRef != "" {
-		diffArgs = append(diffArgs, headRef)
+	diffArgs := []string{
+		"-c", "core.fsmonitor=false",
+		"-c", "core.hooksPath=/dev/null",
+		"-c", "core.quotepath=false",
+		"-c", "diff.noprefix=false",
+		"-c", "diff.mnemonicPrefix=false",
+		"-c", "diff.relative=false",
+		"-c", "diff.interHunkContext=0",
+		"diff",
+		"--no-renames",
+		"--no-ext-diff",
+		"--no-textconv",
+		"--src-prefix=a/",
+		"--dst-prefix=b/",
+		"--unified=0",
+		"--inter-hunk-context=0",
+		"--no-color",
+		resolvedBase,
 	}
+	if resolvedHead != "" {
+		diffArgs = append(diffArgs, resolvedHead)
+	}
+	diffArgs = append(diffArgs, "--")
 	diffOut, err := testgit.Command(root, diffArgs...).Output()
 	if err != nil {
 		return nil, fmt.Errorf("git diff --unified=0: %w", err)
 	}
 	parseUnifiedDiffLines(diffOut, cs.Lines)
+	if err := diffSuppressedGoText(root, resolvedBase, resolvedHead, diffArgs, modifiedGo, cs.Lines); err != nil {
+		return nil, err
+	}
 
 	// 3. When comparing against the working tree, include untracked non-ignored files.
 	if headRef == "" {
-		untrackedOut, err := testgit.Command(root, "ls-files", "--others", "--exclude-standard", "-z").Output()
+		untrackedOut, err := testgit.Command(root, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "ls-files", "--others", "--exclude-standard", "-z").Output()
 		if err != nil {
 			return nil, fmt.Errorf("git ls-files --others: %w", err)
 		}
@@ -160,10 +205,7 @@ func ComputeChangeSet(root, base, headRef string, inspect []string) (*ChangeSet,
 			if len(raw) == 0 {
 				continue
 			}
-			file := string(raw)
-			cs.Added = append(cs.Added, file)
-			// Mark line 1 so TouchesFile and line-1 spans fire; full-file checks also match Added.
-			cs.Lines[file] = append(cs.Lines[file], 1)
+			cs.Added = append(cs.Added, string(raw))
 		}
 	}
 
@@ -201,51 +243,118 @@ func cleanInspect(inspect []string) []string {
 // parseUnifiedDiffLines extracts new-side changed line numbers from git diff -U0 output.
 func parseUnifiedDiffLines(diff []byte, out map[string][]int) {
 	var currentFile string
+	oldRem, newRem, curNewLine := 0, 0, 0
 	for _, rawLine := range strings.Split(string(diff), "\n") {
-		if strings.HasPrefix(rawLine, "+++ b/") {
-			currentFile = strings.TrimPrefix(rawLine, "+++ b/")
+		if oldRem > 0 || newRem > 0 {
+			switch {
+			case strings.HasPrefix(rawLine, " ") && oldRem > 0 && newRem > 0:
+				oldRem--
+				newRem--
+				curNewLine++
+			case strings.HasPrefix(rawLine, "-") && oldRem > 0:
+				oldRem--
+			case strings.HasPrefix(rawLine, "+") && newRem > 0:
+				if currentFile != "" {
+					out[currentFile] = append(out[currentFile], curNewLine)
+				}
+				newRem--
+				curNewLine++
+			case strings.HasPrefix(rawLine, `\ `):
+				// "\ No newline at end of file" does not consume hunk lines.
+			}
 			continue
 		}
-		if strings.HasPrefix(rawLine, "+++ /dev/null") {
+		if strings.HasPrefix(rawLine, "diff --git ") {
 			currentFile = ""
+			continue
+		}
+		if strings.HasPrefix(rawLine, "+++ ") {
+			dest, ok := parseDiffDestPath(rawLine[4:])
+			if ok {
+				currentFile = dest
+			} else {
+				currentFile = ""
+			}
 			continue
 		}
 		if currentFile == "" || !strings.HasPrefix(rawLine, "@@ ") {
 			continue
 		}
 		// Format: @@ -oldStart[,oldCount] +newStart[,newCount] @@
-		plusIdx := strings.Index(rawLine, " +")
-		if plusIdx < 0 {
+		oldCount, newStart, newCount, ok := parseHunkHeader(rawLine)
+		if !ok {
 			continue
 		}
-		rest := rawLine[plusIdx+2:]
-		endIdx := strings.Index(rest, " @@")
-		if endIdx < 0 {
-			continue
-		}
-		hunk := rest[:endIdx]
-		startStr, countStr, hasCount := strings.Cut(hunk, ",")
-		start, err := strconv.Atoi(startStr)
-		if err != nil {
-			continue
-		}
-		count := 1
-		if hasCount {
-			count, err = strconv.Atoi(countStr)
-			if err != nil {
-				continue
-			}
-		}
-		if count == 0 {
+		oldRem = oldCount
+		newRem = newCount
+		curNewLine = newStart
+		if newCount == 0 {
 			// Pure deletion hunk: mark the adjacent line so enclosing struct/method
 			// declarations are still recognized as touched.
-			if start > 0 {
-				out[currentFile] = append(out[currentFile], start)
+			if newStart > 0 {
+				out[currentFile] = append(out[currentFile], newStart)
 			}
-			continue
-		}
-		for line := start; line < start+count; line++ {
-			out[currentFile] = append(out[currentFile], line)
 		}
 	}
+}
+
+func parseDiffDestPath(raw string) (string, bool) {
+	// Git appends a trailing tab separator to unquoted diff path headers
+	// containing spaces; strip it before decoding or stripping the dst prefix.
+	raw = strings.TrimSuffix(raw, "\t")
+	if raw == "/dev/null" {
+		return "", false
+	}
+	if len(raw) >= 2 && raw[0] == '"' && raw[len(raw)-1] == '"' {
+		unquoted, err := strconv.Unquote(raw)
+		if err != nil {
+			return "", false
+		}
+		raw = unquoted
+	}
+	dest, ok := strings.CutPrefix(raw, "b/")
+	if !ok {
+		return "", false
+	}
+	return dest, true
+}
+
+func parseHunkHeader(rawLine string) (oldCount, newStart, newCount int, ok bool) {
+	rest, found := strings.CutPrefix(rawLine, "@@ -")
+	if !found {
+		return 0, 0, 0, false
+	}
+	endIdx := strings.Index(rest, " @@")
+	if endIdx < 0 {
+		return 0, 0, 0, false
+	}
+	oldPart, newPart, found := strings.Cut(rest[:endIdx], " +")
+	if !found {
+		return 0, 0, 0, false
+	}
+	_, oldCount, ok = parseHunkRange(oldPart)
+	if !ok {
+		return 0, 0, 0, false
+	}
+	newStart, newCount, ok = parseHunkRange(newPart)
+	if !ok {
+		return 0, 0, 0, false
+	}
+	return oldCount, newStart, newCount, true
+}
+
+func parseHunkRange(part string) (start, count int, ok bool) {
+	startStr, countStr, hasCount := strings.Cut(part, ",")
+	start, err := strconv.Atoi(startStr)
+	if err != nil {
+		return 0, 0, false
+	}
+	count = 1
+	if hasCount {
+		count, err = strconv.Atoi(countStr)
+		if err != nil {
+			return 0, 0, false
+		}
+	}
+	return start, count, true
 }

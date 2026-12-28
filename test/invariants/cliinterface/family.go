@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -215,27 +213,6 @@ func CheckDocCLIParity(specByCmd map[string][]cli.FlagSpec, doc DocCLI) []string
 	return errs
 }
 
-func readRepoCLIDocs(r *invariants.Run) map[string]string {
-	docs := map[string]string{}
-	root := r.Corpus.Root()
-	readmePath := filepath.Join(root, "README.md")
-	if raw, err := os.ReadFile(readmePath); err == nil {
-		docs["README.md"] = string(raw)
-	}
-	entries, err := os.ReadDir(filepath.Join(root, "docs"))
-	if err == nil {
-		for _, e := range entries {
-			if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") || e.Name() == "operators.md" {
-				continue
-			}
-			if raw, err := os.ReadFile(filepath.Join(root, "docs", e.Name())); err == nil {
-				docs[filepath.ToSlash(filepath.Join("docs", e.Name()))] = string(raw)
-			}
-		}
-	}
-	return docs
-}
-
 // ParseHelpFlags parses Go flag.FlagSet.PrintDefaults output into a map from
 // flag name to its documented usage text (with trailing "(default ...)"
 // annotations stripped so flags with empty usage descriptions remain empty).
@@ -401,25 +378,25 @@ var Family = invariants.Family{
 						flags = append(flags, fl.Name)
 					}
 					if (cmd.Name == "scan" || cmd.Name == "explain") && !slices.Equal(cmd.Formats, wantFormats) {
-						r.ReportAt(pos, cmd.Name+":formats", "command %q formats = %v, want %v", cmd.Name, cmd.Formats, wantFormats)
+						r.ReportAt(pos, invariants.ID{Call: "cli_surface", Finding: "format_mismatch", Key: cmd.Name + ":formats"}, "command %q formats = %v, want %v", cmd.Name, cmd.Formats, wantFormats)
 					}
 				}
 				slices.Sort(names)
 				if !slices.Equal(names, ExpectedCommands) {
-					r.ReportAt(pos, "commands", "commands %v, want %v", names, ExpectedCommands)
+					r.ReportAt(pos, invariants.ID{Call: "cli_surface", Finding: "command_mismatch", Key: "commands"}, "commands %v, want %v", names, ExpectedCommands)
 				}
 				mainFile := r.GoFile("main.go")
 				implFlags := ExtractMainFlags(mainFile.Syntax())
 				r.Expect(len(implFlags), "CLI flags registered in main.go")
 				for _, msg := range CheckFlagBidirectionalParity(flags, implFlags) {
-					r.ReportAt(pos, "flags", "%s", msg)
+					r.ReportAt(pos, invariants.ID{Call: "cli_surface", Finding: "flag_mismatch", Key: "flags"}, "%s", msg)
 				}
 
 				docCLI := ExtractDocCLI(readRepoCLIDocs(r))
 				r.Expect(len(docCLI.Commands), "documented CLI commands in README.md/docs")
 				r.Expect(len(docCLI.Flags), "documented CLI flags in README.md/docs")
 				for _, msg := range CheckDocCLIParity(specByCmd, docCLI) {
-					r.ReportAt(pos, "documentation", "%s", msg)
+					r.ReportAt(pos, invariants.ID{Call: "cli_surface", Finding: "doc_mismatch", Key: "documentation"}, "%s", msg)
 				}
 			},
 		},

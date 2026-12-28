@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -42,6 +43,77 @@ func TestAnalysisDocCapabilityMatrixCurrent(t *testing.T) {
 	want := support.Markdown()
 	if got != want {
 		t.Fatalf("docs/analysis.md supported-surfaces table is stale; regenerate with `thinmint languages --format markdown`\ngot:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestCapabilityMatrixCoversRegisteredSurfaces(t *testing.T) {
+	plan := bundledPlanForTests(t)
+	support, err := engine.MeasureSupport(plan, frameworks.Builtin())
+	if err != nil {
+		t.Fatalf("engine.MeasureSupport failed: %v", err)
+	}
+	registered := language.Surfaces()
+	if len(support.Languages) != len(registered) {
+		t.Fatalf("MeasureSupport returned %d languages, want %d registered surfaces", len(support.Languages), len(registered))
+	}
+	byName := make(map[string]engine.LanguageSupport, len(support.Languages))
+	for _, l := range support.Languages {
+		if _, dup := byName[l.Name]; dup {
+			t.Fatalf("duplicate surface %q in MeasureSupport", l.Name)
+		}
+		byName[l.Name] = l
+	}
+
+	planRuleIDs := make(map[string]bool, len(plan.Rules))
+	for _, r := range plan.Rules {
+		planRuleIDs[r.ID] = true
+	}
+	if len(support.Rules) != len(planRuleIDs) {
+		t.Fatalf("MeasureSupport returned %d rules, want %d bundled rules", len(support.Rules), len(planRuleIDs))
+	}
+	seenRules := make(map[string]bool, len(support.Rules))
+	for _, r := range support.Rules {
+		if !planRuleIDs[r.ID] {
+			t.Errorf("unexpected rule %q in MeasureSupport", r.ID)
+		}
+		if seenRules[r.ID] {
+			t.Errorf("duplicate rule %q in MeasureSupport", r.ID)
+		}
+		seenRules[r.ID] = true
+	}
+	for id := range planRuleIDs {
+		if !seenRules[id] {
+			t.Errorf("bundled rule %q missing from MeasureSupport", id)
+		}
+	}
+
+	for _, s := range registered {
+		l, ok := byName[s.Name]
+		if !ok {
+			t.Errorf("registered surface %q missing from MeasureSupport", s.Name)
+			continue
+		}
+		if l.DisplayName == "" || l.DisplayName != s.DisplayName {
+			t.Errorf("surface %q DisplayName = %q, want %q", s.Name, l.DisplayName, s.DisplayName)
+		}
+		if len(l.Extensions) == 0 || !slices.Equal(l.Extensions, s.Extensions) {
+			t.Errorf("surface %q Extensions = %v, want %v", s.Name, l.Extensions, s.Extensions)
+		}
+		if len(l.Frameworks) == 0 {
+			t.Errorf("surface %q has no bound frameworks in MeasureSupport", s.Name)
+		}
+		working := 0
+		for _, r := range support.Rules {
+			reason, excluded := r.Reasons[s.Name]
+			if !excluded {
+				working++
+			} else if reason == "" {
+				t.Errorf("surface %q rule %s has empty exclusion reason", s.Name, r.ID)
+			}
+		}
+		if working == 0 {
+			t.Errorf("surface %q has 0 working rules in MeasureSupport", s.Name)
+		}
 	}
 }
 

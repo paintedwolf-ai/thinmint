@@ -70,6 +70,6 @@ func checkValueWriters(r *invariants.Run) {
 		}
 	}
 	for field, key := range missing {
-		r.ReportAt(field.Pos(), key, "graph.%s has no direct production writer", key)
+		r.ReportAt(field.Pos(), invariants.ID{Call: "value_writers", Finding: "missing_writer", Key: key}, "graph.%s has no direct production writer", key)
 	}
 }
