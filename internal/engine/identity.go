@@ -231,10 +231,7 @@ func (moves fileMoves) operationKey(op *graph.Operation, owner string) string {
 			switch to := moves.at(from).to; {
 			case from == owner:
 				target = ".#" + rest
-			case to == "":
-				// An incoming transfer displaced this target.
-				return digest("displaced", name, target)
-			case to != from:
+			case to != "" && to != from:
 				target = to + "#" + rest
 			}
 		}

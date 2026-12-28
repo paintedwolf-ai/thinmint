@@ -81,7 +81,7 @@ func (g *Group) renderedBytes() uint64 {
 	n := uint64(len(g.Test))
 	for i := range g.Findings {
 		x := &g.Findings[i]
-		n += uint64(len(x.key) + len(x.ID) + len(x.occurrence) + len(x.Recommendation))
+		n += uint64(len(x.key.subject) + len(x.ID) + len(x.key.inputs) + len(x.Recommendation))
 	}
 	return n
 }
