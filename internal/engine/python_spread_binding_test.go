@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 func scanPythonRuleIDs(t *testing.T, source string) []string {
@@ -16,9 +17,12 @@ func scanPythonRuleIDs(t *testing.T, source string) []string {
 	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	testgit.Run(t, dir, "init", "-q")
+	testgit.Run(t, dir, "add", "test_spread_binding.py")
+	testgit.Run(t, dir, "commit", "-qm", "base")
+	t.Chdir(dir)
 	plan := compileBuiltinPlan(t)
 	report, err := Scan(plan, Options{
-		Paths:      []string{path},
 		Frameworks: frameworks.Builtin(),
 		Severity:   "low",
 		Workers:    1,
@@ -38,7 +42,7 @@ func scanPythonRuleIDs(t *testing.T, source string) []string {
 }
 
 func TestPythonMappingSpreadStrictBinding(t *testing.T) {
-	t.Parallel()
+	testgit.IsolateProcess(t)
 	cases := []struct {
 		name     string
 		source   string
@@ -240,7 +244,6 @@ def test_case(d):
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
 			got := scanPythonRuleIDs(t, tc.source)
 			hasT405 := slices.Contains(got, "T405")
 			if hasT405 != tc.wantRule {
