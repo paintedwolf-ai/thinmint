@@ -132,7 +132,7 @@ func (w binder) compound(n, target syntax.Node) *graph.Value {
 		effects := spread{&w.state}
 		if w.about[before].instance != nil {
 			// A user operator can change objects retained by its receiver.
-			effects.given(before, after)
+			effects.mutation().given(before, after)
 		} else {
 			effects.mutation().renew(before, after, nothing)
 		}
@@ -433,15 +433,16 @@ func (w *state) plainAttribute(object *graph.Value, name string) bool {
 // write stores a member. What is read from the object as a whole is no longer
 // what it was.
 func (b binder) write(target syntax.Node, object *graph.Value, name string, v *graph.Value) {
-	object.Mutated = true
-	b.test.HasWrites = true
+	b.markWrite(object)
 	if object.Kind == graph.JoinKind {
 		for _, d := range object.Deps {
 			spread{&b.state}.mutated(d) // it is one of them
 		}
 	}
 	by := cmp.Or(v, object)
-	spread{&b.state}.mutation().loseInside(b.someOf[object], by)
+	m := spread{&b.state}.mutation()
+	m.loseHeld(b.someOf[object], by, false)
+	m.loseViews(object, by, target)
 	if b.sharedByValue(object) {
 		old := b.now.env.get(b.memberSlot(object, name))
 		if old == nil {
@@ -462,7 +463,7 @@ func (b binder) write(target syntax.Node, object *graph.Value, name string, v *g
 			v = stored
 		}
 	}
-	current := spread{&b.state}.mutation().renew(object, by, entries)
+	current := m.renew(object, by, entries)
 	b.set(b.memberSlot(current, name), v)
 	if current != object && b.namedRecord(current) {
 		for _, s := range b.byObject[current] {
