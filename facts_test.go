@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -61,22 +62,25 @@ func findEntityFact(rep *engine.FactReport, kind, factName, arg string) (query.T
 	return "", false
 }
 
-func hasDiff(diff *engine.FactDiff, kind, factName, arg string, left, right query.Truth) bool {
-	for _, row := range diff.Diffs {
-		if kind != "" && row.EntityKind != kind {
-			continue
-		}
-		if row.Fact != factName {
-			continue
-		}
-		if arg != "" && row.Arg != arg {
-			continue
-		}
-		if row.Left == left && row.Right == right {
-			return true
+func comparedFacts(t *testing.T, left, right, kind, fact string) *engine.FactDiff {
+	t.Helper()
+	d, err := engine.InspectFactsDiff(engine.Options{}, left, right, kind, fact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Left.Target != left || d.Right.Target != right {
+		t.Fatalf("wrong declarations: %+v / %+v", d.Left, d.Right)
+	}
+	return d
+}
+
+func observed(d *engine.FactDiff, fact, choice string, truth query.Truth) engine.FactRow {
+	for _, row := range d.Rows {
+		if row.Fact == fact && row.Choice == choice && row.Truth == truth {
+			return row
 		}
 	}
-	return false
+	return engine.FactRow{}
 }
 
 func TestFactsBrowserCompleteCoverage(t *testing.T) {
@@ -215,6 +219,30 @@ def test_unresolved():
 	}
 }
 
+func TestFactsUnknownEvidence(t *testing.T) {
+	const left, right = "test_gap.py::test_missing", "test_gap.py::test_exact"
+	initFactTestRepo(t, map[string]string{"test_gap.py": `def test_missing():
+    missing_helper(1)
+
+def test_exact():
+    assert 1 == 1
+`})
+	d := comparedFacts(t, left, right, "Unknown", "unknown_extent")
+	gap := observed(d, "unknown_extent", "call", query.True)
+	if len(gap.Left) == 0 || gap.Left[0].Subject != "Unknown#0" || gap.Right == nil || len(gap.Right) != 0 {
+		t.Fatalf("one-sided unknown: %+v", d)
+	}
+	for _, row := range d.Rows {
+		if len(row.Right) != 0 {
+			t.Fatalf("invented fact on clear side: %+v", row)
+		}
+	}
+	empty := comparedFacts(t, left, right, "Loop", "")
+	if empty.Rows == nil || len(empty.Rows) != 0 || empty.Left.Truncated || empty.Right.Truncated {
+		t.Fatalf("no loops: %+v", empty)
+	}
+}
+
 func TestFactsFilterInvariance(t *testing.T) {
 	src := `def compute():
     return [1, 2]
@@ -222,6 +250,10 @@ func TestFactsFilterInvariance(t *testing.T) {
 def test_filter_check():
     x = compute()
     assert len(x) == 2
+
+def test_filter_peer():
+    x = compute()
+    assert x == [1, 2]
 `
 	initFactTestRepo(t, map[string]string{"test_filter.py": src})
 
@@ -230,6 +262,11 @@ def test_filter_check():
 		t.Fatal(err)
 	}
 
+	const left, right = "test_filter.py::test_filter_check", "test_filter.py::test_filter_peer"
+	all := comparedFacts(t, left, right, "", "")
+	if gap := observed(all, "consistent", "", query.Unknown); len(gap.Left) == 0 || len(gap.Left[0].Arguments) != 2 {
+		t.Fatalf("missing unknown relation: %+v", gap)
+	}
 	cases := []struct {
 		entity string
 		fact   string
@@ -246,6 +283,16 @@ def test_filter_check():
 			narrow, err := engine.InspectFacts(engine.Options{}, "test_filter.py::test_filter_check", tc.entity, tc.fact)
 			if err != nil {
 				t.Fatal(err)
+			}
+			selected := comparedFacts(t, left, right, tc.entity, tc.fact)
+			var rows []engine.FactRow
+			for _, row := range all.Rows {
+				if row.Kind == tc.entity && (tc.fact == "" || row.Fact == tc.fact) {
+					rows = append(rows, row)
+				}
+			}
+			if !reflect.DeepEqual(rows, selected.Rows) {
+				t.Fatal("filter changed comparison evidence")
 			}
 			// Build expected map from full report filtered by (tc.entity, tc.fact).
 			expected := map[string]query.Truth{}
@@ -417,6 +464,12 @@ fn sample() {
 			}
 			web := s.lang == "js" || s.lang == "ts" || s.lang == "tsx"
 			requireComparisonFacts(t, inspect(s.test), web)
+			target := s.path + "::" + s.test
+			d := comparedFacts(t, target, target, "Test", "skipped")
+			skipped := observed(d, "skipped", "", query.False)
+			if len(d.Rows) != 1 || len(skipped.Left) != 1 || skipped.Left[0].Subject != "Test#0" || !reflect.DeepEqual(skipped.Left, skipped.Right) {
+				t.Fatalf("lost matching evidence: %+v", d)
+			}
 			if web {
 				requireComparisonFacts(t, inspect("deep"), false)
 			}
@@ -489,32 +542,34 @@ func TestFactsBoundedLargeDeclaration(t *testing.T) {
 		t.Fatalf("expected at least one entity marked Truncated with TruncatedFacts")
 	}
 
-	smallRep, err := engine.InspectFacts(engine.Options{}, "test_large.py::test_small", "", "")
-	if err != nil {
-		t.Fatal(err)
+	const large, small = "test_large.py::test_large", "test_large.py::test_small"
+	d := comparedFacts(t, large, small, "Test", "consistent")
+	if !d.Left.Truncated || len(d.Left.Warnings) == 0 || d.Right.Truncated || len(d.Right.Warnings) != 0 {
+		t.Fatalf("wrong cap attribution: %+v / %+v", d.Left, d.Right)
 	}
-	diff := engine.DiffFacts(largeRep, smallRep)
-	var sawTruncWarn, sawAbsent bool
-	for _, w := range diff.Warnings {
-		if strings.Contains(w, "truncated") {
-			sawTruncWarn = true
+	n := 0
+	for _, row := range d.Rows {
+		n += len(row.Left)
+		for _, ref := range row.Left {
+			if ref.Subject != "Test#0" || len(ref.Arguments) != 2 {
+				t.Fatalf("missing local arguments: %+v", ref)
+			}
 		}
 	}
-	for _, row := range diff.Diffs {
-		if row.Left == engine.TruthAbsent || row.Right == engine.TruthAbsent {
-			sawAbsent = true
-			break
-		}
+	if n != 256 {
+		t.Fatalf("evaluated %d combinations", n)
 	}
-	if !sawTruncWarn {
-		t.Fatalf("expected truncation warning in DiffFacts, got warnings=%v", diff.Warnings)
+	rev := comparedFacts(t, small, large, "", "consistent")
+	if !reflect.DeepEqual(rev.Right, d.Left) || !reflect.DeepEqual(rev.Left, d.Right) {
+		t.Fatal("reversal changed truncation")
 	}
-	if !sawAbsent {
-		t.Fatalf("expected DiffFacts to report TruthAbsent (%q) for absent/unmatched keys rather than false", engine.TruthAbsent)
+	narrow := comparedFacts(t, large, small, "Check", "check_kind")
+	if narrow.Left.Truncated || len(narrow.Left.Warnings) != 0 {
+		t.Fatal("leaked cap for an unrequested fact")
 	}
 }
 
-func TestFactsDiffAlignmentAndControls(t *testing.T) {
+func TestFactsDiffLocalEvidence(t *testing.T) {
 	src := `def compute():
     return [1]
 
@@ -551,192 +606,66 @@ def test_reordered_b():
     assert x == [1]
 
 def test_unrelated_alpha():
+    cfg = load_cfg()
     a = fetch_user()
     assert a == "alice"
 
 def test_unrelated_beta():
+    cfg = load_cfg()
     b = calc_tax()
     assert b > 0
 `
 	initFactTestRepo(t, map[string]string{"test_diff.py": src})
 
-	inspect := func(name string) *engine.FactReport {
-		t.Helper()
-		rep, err := engine.InspectFacts(engine.Options{}, "test_diff.py::"+name, "", "")
-		if err != nil {
-			t.Fatalf("InspectFacts(%s): %v", name, err)
+	const base = "test_diff.py::test_"
+	for _, other := range []string{"eq", "eq_with_extra_setup"} {
+		d := comparedFacts(t, base+"size", base+other, "", "establishes")
+		cardinality := observed(d, "establishes", "cardinality", query.True)
+		equality := observed(d, "establishes", "equality", query.True)
+		if len(cardinality.Left) == 0 || len(cardinality.Right) != 0 || len(equality.Left) != 0 || len(equality.Right) == 0 {
+			t.Fatalf("%s: unexpected constraint evidence: %+v", other, d.Rows)
 		}
-		return rep
+	}
+	reordered := comparedFacts(t, base+"reordered_a", base+"reordered_b", "Check", "check_kind")
+	size := observed(reordered, "check_kind", "cardinality", query.True)
+	if len(size.Left) != 1 || size.Left[0].Subject != "Check#1" || len(size.Right) != 1 || size.Right[0].Subject != "Check#0" {
+		t.Fatalf("lost local check positions: %+v", reordered.Rows)
+	}
+	// Shared setup gives no evidence about the two unrelated assertions.
+	shared := comparedFacts(t, base+"unrelated_alpha", base+"unrelated_beta", "Check", "check_operator")
+	equal := observed(shared, "check_operator", "equal", query.True)
+	other := observed(shared, "check_operator", "equal", query.False)
+	if len(equal.Left) != 1 || len(equal.Right) != 0 || len(other.Right) != 1 || len(other.Left) != 0 {
+		t.Fatalf("unrelated checks: %+v", shared.Rows)
 	}
 
-	// 1. Legitimate cardinality vs equality diff (assert len(x) == 1 vs assert x == [1]).
-	sizeRep := inspect("test_size")
-	eqRep := inspect("test_eq")
-	cardDiff := engine.DiffFacts(sizeRep, eqRep)
-	if !hasDiff(cardDiff, "ConstraintObservation", "establishes", "cardinality", query.True, query.False) {
-		t.Fatalf("expected establishes(cardinality) true->false, got %+v", cardDiff.Diffs)
+	// The unused setup operation on the right shifts the constrained operation.
+	var out bytes.Buffer
+	args := []string{"facts", "--diff", "--fact", "independently_constrains"}
+	targets := []string{base + "eq", base + "eq_with_extra_setup"}
+	if err := runTo(append(args, "--format", "json", targets[0], targets[1]), &out); err != nil {
+		t.Fatal(err)
 	}
-	if !hasDiff(cardDiff, "ConstraintObservation", "establishes", "equality", query.False, query.True) {
-		t.Fatalf("expected establishes(equality) false->true, got %+v", cardDiff.Diffs)
+	var d engine.FactDiff
+	if err := json.Unmarshal(out.Bytes(), &d); err != nil {
+		t.Fatal(err)
 	}
-	// Verify unmatched relational targets (e.g. len() Operation#1 on left) report TruthAbsent with side-qualified identity.
-	if !hasDiff(cardDiff, "Check", "independently_constrains", "left:Operation#1", query.True, engine.TruthAbsent) {
-		t.Fatalf("expected unmatched Operation#1 to diff as true->absent, got %+v", cardDiff.Diffs)
+	relation := observed(&d, "independently_constrains", "", query.True)
+	setup := observed(&d, "independently_constrains", "", query.False)
+	want := func(refs []engine.FactRef, target string) bool {
+		return reflect.DeepEqual(refs, []engine.FactRef{{Subject: "Check#0", Arguments: []string{target}}})
 	}
-
-	// 2. Shifted roles: extra setup value before subject must NOT misalign x with cfg.
-	setupRep := inspect("test_eq_with_extra_setup")
-	shiftDiff := engine.DiffFacts(sizeRep, setupRep)
-	var sawShiftedOp, sawShiftedVal, sawUnmatchedCfg bool
-	for _, a := range shiftDiff.Alignments {
-		if a.Kind == "Operation" && a.Shifted && strings.Contains(a.LeftLabel, "compute") && strings.Contains(a.RightLabel, "compute") {
-			sawShiftedOp = true
+	if !want(relation.Left, "Operation#0") || !want(relation.Right, "Operation#1") || setup.Left == nil || len(setup.Left) != 0 || !want(setup.Right, "Operation#0") {
+		t.Fatalf("relation arguments lost: %+v", d)
+	}
+	out.Reset()
+	if err := runTo(append(args, targets...), &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, refs := range [][]engine.FactRef{relation.Left, relation.Right} {
+		if !strings.Contains(out.String(), refs[0].Subject+"("+refs[0].Arguments[0]+")") {
+			t.Fatalf("missing local relation %v", refs)
 		}
-		if a.Kind == "Value" && a.Shifted && strings.Contains(a.LeftLabel, "compute") && strings.Contains(a.RightLabel, "compute") {
-			sawShiftedVal = true
-		}
-	}
-	for _, u := range shiftDiff.Unmatched {
-		if u.Side == "right" && u.Kind == "Operation" && strings.Contains(u.Label, "load_cfg") {
-			sawUnmatchedCfg = true
-		}
-	}
-	if !sawShiftedOp || !sawShiftedVal || !sawUnmatchedCfg {
-		t.Fatalf("expected shifted compute (%v), shifted x (%v), unmatched load_cfg (%v); alignments=%+v unmatched=%+v",
-			sawShiftedOp, sawShiftedVal, sawUnmatchedCfg, shiftDiff.Alignments, shiftDiff.Unmatched)
-	}
-	if !hasDiff(shiftDiff, "ConstraintObservation", "establishes", "cardinality", query.True, query.False) ||
-		!hasDiff(shiftDiff, "ConstraintObservation", "establishes", "equality", query.False, query.True) {
-		t.Fatalf("expected cardinality->equality diff despite extra setup, got %+v", shiftDiff.Diffs)
-	}
-
-	// 3. Shifted roles: reordered checks align structurally rather than by ordinal.
-	reordA := inspect("test_reordered_a")
-	reordB := inspect("test_reordered_b")
-	reordDiff := engine.DiffFacts(reordA, reordB)
-	var alignedLenCheck, alignedTypeToEq bool
-	for _, a := range reordDiff.Alignments {
-		if a.Kind == "Check" && a.LeftIndex == 1 && a.RightIndex == 0 && a.Shifted {
-			alignedLenCheck = true
-		}
-		if a.Kind == "Check" && a.LeftIndex == 0 && a.RightIndex == 1 && a.Shifted {
-			alignedTypeToEq = true
-		}
-	}
-	if !alignedLenCheck || !alignedTypeToEq {
-		t.Fatalf("expected reordered checks to align structurally (1->0 and 0->1), got alignments=%+v", reordDiff.Alignments)
-	}
-	if !hasDiff(reordDiff, "Check", "check_kind", "type", query.True, query.False) ||
-		!hasDiff(reordDiff, "Check", "check_kind", "equality", query.False, query.True) {
-		t.Fatalf("expected type->equality diff on shifted check, got %+v", reordDiff.Diffs)
-	}
-
-	// 4. Unrelated equal-count inputs must NOT align unrelated entities and MUST warn.
-	alphaRep := inspect("test_unrelated_alpha")
-	betaRep := inspect("test_unrelated_beta")
-	unrelDiff := engine.DiffFacts(alphaRep, betaRep)
-	for _, a := range unrelDiff.Alignments {
-		if a.Kind != "Test" {
-			t.Fatalf("unrelated equal-count tests must not align %s entities, got %+v", a.Kind, unrelDiff.Alignments)
-		}
-	}
-	var sawUnrelatedWarn bool
-	for _, w := range unrelDiff.Warnings {
-		if strings.Contains(w, "structurally unrelated") {
-			sawUnrelatedWarn = true
-		}
-	}
-	if !sawUnrelatedWarn {
-		t.Fatalf("expected structurally unrelated alignment warning, got warnings=%+v", unrelDiff.Warnings)
-	}
-	if len(unrelDiff.Unmatched) == 0 {
-		t.Fatalf("expected unmatched entities for unrelated tests")
-	}
-}
-
-func TestFactsDiffAmbiguousOperandSlot(t *testing.T) {
-	src := `def first_text():
-    return "alpha"
-
-def second_text():
-    return "beta"
-
-def test_ambig_left():
-    x = first_text()
-    y = second_text()
-    shared = ""
-    assert shared in x
-    assert shared in y
-
-def test_ambig_right():
-    x = first_text()
-    y = second_text()
-    assert "a" in x
-    assert "b" in y
-
-def test_unique_left():
-    x = first_text()
-    y = second_text()
-    assert "" in x
-    assert "z" in y
-
-def test_unique_right():
-    x = first_text()
-    y = second_text()
-    assert "a" in x
-    assert "b" in y
-`
-	initFactTestRepo(t, map[string]string{"test_ambig.py": src})
-
-	inspect := func(name string) *engine.FactReport {
-		t.Helper()
-		rep, err := engine.InspectFacts(engine.Options{}, "test_ambig.py::"+name, "", "")
-		if err != nil {
-			t.Fatalf("InspectFacts(%s): %v", name, err)
-		}
-		return rep
-	}
-
-	// 1. Ambiguous reuse: one shared Value ("") corresponds to both "a" and "b"
-	// across aligned Checks; all three must remain unmatched with an ambiguity warning.
-	ambigDiff := engine.DiffFacts(inspect("test_ambig_left"), inspect("test_ambig_right"))
-	for _, a := range ambigDiff.Alignments {
-		if a.Kind == "Value" && (a.LeftLabel == `""` || a.RightLabel == `"a"` || a.RightLabel == `"b"`) {
-			t.Fatalf("ambiguous operand slot must NOT align %+v", a)
-		}
-	}
-	var sawAmbigWarn bool
-	for _, w := range ambigDiff.Warnings {
-		if strings.Contains(w, "ambiguous operand-slot") {
-			sawAmbigWarn = true
-		}
-	}
-	if !sawAmbigWarn {
-		t.Fatalf("expected ambiguous operand-slot warning, got warnings=%+v", ambigDiff.Warnings)
-	}
-	var sawUnmatchedEmpty, sawUnmatchedA, sawUnmatchedB bool
-	for _, u := range ambigDiff.Unmatched {
-		if u.Side == "left" && u.Kind == "Value" && u.Label == `""` {
-			sawUnmatchedEmpty = true
-		}
-		if u.Side == "right" && u.Kind == "Value" && u.Label == `"a"` {
-			sawUnmatchedA = true
-		}
-		if u.Side == "right" && u.Kind == "Value" && u.Label == `"b"` {
-			sawUnmatchedB = true
-		}
-	}
-	if !sawUnmatchedEmpty || !sawUnmatchedA || !sawUnmatchedB {
-		t.Fatalf("expected all three ambiguous operand values unmatched (empty=%v a=%v b=%v), unmatched=%+v",
-			sawUnmatchedEmpty, sawUnmatchedA, sawUnmatchedB, ambigDiff.Unmatched)
-	}
-
-	// 2. Paired control: unique 1-to-1 operand slots ("" <-> "a" and "z" <-> "b")
-	// still align cleanly and surface Value.empty_value true->false.
-	uniqueDiff := engine.DiffFacts(inspect("test_unique_left"), inspect("test_unique_right"))
-	if !hasDiff(uniqueDiff, "Value", "empty_value", "", query.True, query.False) {
-		t.Fatalf("expected unique 1-to-1 slot alignment to surface Value.empty_value true->false, got diffs=%+v warnings=%+v",
-			uniqueDiff.Diffs, uniqueDiff.Warnings)
 	}
 }
 
@@ -869,18 +798,11 @@ def test_t408_ctrl():
 			if fired[tc.ctrl][tc.rule] {
 				t.Fatalf("%s unexpectedly fired on control %s under production engine.Scan (fired=%v)", tc.rule, tc.ctrl, fired[tc.ctrl])
 			}
-			posRep, err := engine.InspectFacts(engine.Options{}, "test_pairs.py::"+tc.pos, "", "")
-			if err != nil {
-				t.Fatalf("InspectFacts(%s): %v", tc.pos, err)
-			}
-			ctrlRep, err := engine.InspectFacts(engine.Options{}, "test_pairs.py::"+tc.ctrl, "", "")
-			if err != nil {
-				t.Fatalf("InspectFacts(%s): %v", tc.ctrl, err)
-			}
-			diff := engine.DiffFacts(posRep, ctrlRep)
-			if !hasDiff(diff, tc.kind, tc.fact, tc.arg, tc.expect[0], tc.expect[1]) {
-				t.Fatalf("%s: expected diff %s.%s(%s) %s->%s; got diffs=%+v warnings=%+v",
-					tc.rule, tc.kind, tc.fact, tc.arg, tc.expect[0], tc.expect[1], diff.Diffs, diff.Warnings)
+			diff := comparedFacts(t, "test_pairs.py::"+tc.pos, "test_pairs.py::"+tc.ctrl, tc.kind, tc.fact)
+			pos := observed(diff, tc.fact, tc.arg, tc.expect[0])
+			ctrl := observed(diff, tc.fact, tc.arg, tc.expect[1])
+			if len(pos.Left) == 0 || len(pos.Right) != 0 || len(ctrl.Right) == 0 {
+				t.Fatalf("%s %s(%s): positive=%+v control=%+v", tc.rule, tc.fact, tc.arg, pos, ctrl)
 			}
 			if tc.rule == "T625" {
 				posExplain, err := engine.ExplainRule(plan, engine.Options{}, "T625", "test_pairs.py::"+tc.pos)
