@@ -166,7 +166,7 @@ func (i *iteration) empty(e *reader) bool {
 		i.iterationInputs = &iterationInputs{}
 		if over := i.at.One(syntax.PartOver); over.Valid() {
 			i.assumed = e.gather(func() {
-				items, table, ok := e.elements(over, false)
+				items, table, ok := e.elements(over, nil)
 				if ok {
 					i.items, i.table = items, table
 				}
@@ -234,7 +234,11 @@ func (e *reader) sourceRows(r role, params []syntax.Node) ([]Row, bool) {
 			return e.restRows(r, params)
 		}
 		if at, _ := e.first(r.at, r.row.Takes, from.At); at.Valid() {
-			if items, _, ok := e.elements(at, from.Reach == "arrays"); ok {
+			accept := rowSequence
+			if from.Reach == "arrays" {
+				accept = rowList
+			}
+			if items, _, ok := e.elements(at, accept); ok {
 				return e.eachRow(items, r, params)
 			}
 		}
