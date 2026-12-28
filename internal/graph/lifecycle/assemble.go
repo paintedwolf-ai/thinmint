@@ -32,12 +32,8 @@ func (e *engine) assemble(f *found) *Test {
 		t.Name = f.origin.Name // a registration that gives no title
 	}
 	t.Gaps = append(t.Gaps, f.role.open("through", "matched", "provides")...)
-	arguments := f.role
 	for _, r := range f.others {
 		t.Gaps = append(t.Gaps, r.open()...)
-		if r.registers("rows") && (r.row.RowArgumentsOnly || r.unknownField("row_arguments_only")) {
-			arguments = role{} // no proven runner inputs beyond the row
-		}
 	}
 	if f.mark.lenient != nil {
 		v := f.mark.lenient.verdict()
@@ -81,7 +77,7 @@ func (e *engine) assemble(f *found) *Test {
 		t.Inputs = append(t.Inputs, Input{Target: p, Name: parameterName(p), Through: "parameter"})
 	}
 	in.noRows = t.RowsUnknown
-	t.Inputs = append(t.Inputs, in.of(f.body, arguments, supplied)...)
+	t.Inputs = append(t.Inputs, in.callback(f, supplied)...)
 	in.noRows = false
 	t.Before = slices.Concat(hooks.before[:]...)
 	t.After = slices.Concat(hooks.after[forTest], hooks.after[forScope])

@@ -1914,6 +1914,9 @@ has the runner's type. On a `registers: rows` call, `row_arguments_only: true`
 means the wrapper forwards only the row arguments to the callback. Vitest
 `test.each` does this. An extra required parameter remains unresolved.
 Vitest `test.for` passes the whole row and then the test context.
+An unread whole row still occupies the first position. When the number
+of row arguments is unknown, a parameter type alone cannot establish
+where a runner input goes.
 A rest parameter collects arguments into a sequence. The analyzer leaves
 that binding unknown. Formatting the title does not decide the arguments.
 

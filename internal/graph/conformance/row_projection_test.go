@@ -74,6 +74,17 @@ func TestRowCallbackArguments(t *testing.T) {
 						t.Errorf("for(%s) lost the context after the row", rows)
 					}
 				}
+				unread := observe("for(externalRows)")
+				if !actual(unread).TruthByConstruction() || len(unread.Unknowns) == 0 || len(unread.Paths) != 1 || len(unread.Paths[0].Checks) != 1 {
+					t.Error("an unread whole row still precedes the context")
+				}
+				for _, method := range []string{"for", "each"} {
+					src := "import { test, expect" + imports + " } from 'vitest';\ntest." + method + "(externalRows)('runs', (" + param + ") => { if (!ctx) expect(1).toEqual(ctx) })"
+					row := lowered(t, map[string]string{"rates.test." + ext: src})
+					if actual(row).AlwaysTruthy() || len(row.Unknowns) == 0 || len(row.Paths) != 2 || len(row.Paths[0].Checks)+len(row.Paths[1].Checks) != 1 {
+						t.Errorf("%s: the runner cannot supply the unread row", method)
+					}
+				}
 				g := observe("each([[1, false]])")
 				if len(g.Parameters) != 2 || actual(g) != g.Parameters[1].Value || actual(g).Raw != "false" || len(g.Paths) != 1 || len(g.Paths[0].Checks) != 0 {
 					t.Error("the second operand must be the supplied false cell")
