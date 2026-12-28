@@ -713,18 +713,25 @@ func TestSubtestSequenceRows(t *testing.T) {
 }
 
 func TestScalarPositionAcknowledgements(t *testing.T) {
-	keys := map[string]int{`"b":20,"a":10`: 2, `"a":20,"b":10`: 0, `"c":10,"b":20`: 1, `"a":10,"b":30`: 1}
+	// Per-row expected survival mask: true means prior[row] must be acknowledged,
+	// false means prior[row] must NOT be acknowledged (row identity changed).
+	keys := map[string][2]bool{
+		`"b":20,"a":10`: {true, true},
+		`"a":20,"b":10`: {false, false},
+		`"c":10,"b":20`: {false, true},
+		`"a":10,"b":30`: {true, false},
+	}
 	for _, tc := range []struct {
 		target, use, table, before string
-		after                      map[string]int
+		after                      map[string][2]bool
 	}{
-		{"i", "_ = i", "[]int", "10,20", map[string]int{"1:20,0:10": 2, "20,10": 0}},
-		{"i, v", "_, _ = i, v", "[]int", "10,20", map[string]int{"1:20,0:10": 2, "20,10": 0}},
-		{"_, v", "_ = v", "[]int", "10,20", map[string]int{"1:20,0:10": 2, "20,10": 2}},
+		{"i", "_ = i", "[]int", "10,20", map[string][2]bool{"1:20,0:10": {true, true}, "20,10": {false, false}}},
+		{"i, v", "_, _ = i, v", "[]int", "10,20", map[string][2]bool{"1:20,0:10": {true, true}, "20,10": {false, false}}},
+		{"_, v", "_ = v", "[]int", "10,20", map[string][2]bool{"1:20,0:10": {true, true}, "20,10": {true, true}}},
 		{"i, v", "_, _ = i, v", "map[string]int", `"a":10,"b":20`, keys},
 		{"_, v", "_ = v", "map[string]int", `"a":10,"b":20`, keys},
-		{"i, v", "_, _ = i, v", "map[int]int", "0:10,1:20", map[string]int{"1:20,0:10": 2, "0:20,1:10": 0}},
-		{"i, v", "_, _ = i, v", "map[string]int", `read():10,"b":20`, map[string]int{`read():10,"b":20`: 1}},
+		{"i, v", "_, _ = i, v", "map[int]int", "0:10,1:20", map[string][2]bool{"1:20,0:10": {true, true}, "0:20,1:10": {false, false}}},
+		{"i, v", "_, _ = i, v", "map[string]int", `read():10,"b":20`, map[string][2]bool{`read():10,"b":20`: {false, true}}},
 	} {
 		t.Run(tc.table+"/"+tc.target, func(t *testing.T) {
 			input := func(values string) map[string]string {
@@ -744,13 +751,150 @@ func TestRows(t *testing.T) {
 				t.Fatalf("initial rows %v", prior)
 			}
 			ack := acknowledge(prior)
-			for values, want := range tc.after {
+			for values, survive := range tc.after {
 				repo.replace(input(values))
+				wantCount := 0
+				for _, ok := range survive {
+					if ok {
+						wantCount++
+					}
+				}
 				r := repo.scan(engine.Options{Acknowledgements: ack})
-				if len(r.Acknowledged) != want || len(findingIDs(r, "GCONST")) != len(prior)-want {
+				if len(r.Acknowledged) != wantCount || len(findingIDs(r, "GCONST")) != len(prior)-wantCount {
 					t.Fatalf("%s: acknowledged %v, findings %v", values, r.Acknowledged, findingIDs(r, "GCONST"))
+				}
+				// Verify exact row-specific identity authorization with singleton acknowledgements.
+				for rowIdx, wantSurvive := range survive {
+					single := repo.scan(engine.Options{Acknowledgements: acknowledge([]string{prior[rowIdx]})})
+					gotAck := len(single.Acknowledged) == 1 && single.Acknowledged[0].ID == prior[rowIdx]
+					if gotAck != wantSurvive {
+						t.Errorf("%s row %d (%s): singleton ack=%v, want %v (acked=%v)", values, rowIdx, prior[rowIdx], gotAck, wantSurvive, single.Acknowledged)
+					}
 				}
 			}
 		})
 	}
+
+	t.Run("reassigned item drops original literal authorization", func(t *testing.T) {
+		render := func(reassign string) map[string]string {
+			return map[string]string{"cases_test.go": fmt.Sprintf(`package p
+import ("testing"; "github.com/stretchr/testify/assert")
+func TestRows(t *testing.T) {
+ for k, v := range []int{10, 20} {
+  %s
+  t.Run("case", func(t *testing.T) { _, _ = k, v; assert.True(t, true) })
+ }
+}
+`, reassign)}
+		}
+		repo := newIdentityRepo(t, render(""))
+		prior := findingIDs(repo.scan(engine.Options{}), "GCONST")
+		if len(prior) != 2 || prior[0] == prior[1] {
+			t.Fatalf("initial rows %v", prior)
+		}
+		repo.replace(render("v = 99"))
+		r := repo.scan(engine.Options{Acknowledgements: acknowledge(prior)})
+		if len(r.Acknowledged) != 0 {
+			t.Fatalf("reassigned item retained prior literal acknowledgement: %v", r.Acknowledged)
+		}
+		if after := findingIDs(r, "GCONST"); len(after) == 0 {
+			t.Fatal("expected visible findings after item reassignment")
+		} else {
+			for _, id := range after {
+				if slices.Contains(prior, id) {
+					t.Errorf("reassigned item reused prior literal finding ID %s", id)
+				}
+			}
+		}
+	})
+}
+
+func TestRowBindingTransitions(t *testing.T) {
+	const py = "test_value.py"
+	const plain = "def test_value(): assert True"
+	const named = "import pytest\n@pytest.mark.parametrize('n', [1])\ndef test_value(n): assert True"
+	for _, change := range []struct{ name, before, after string }{
+		{"introduce", plain, named}, {"collapse", named, plain},
+	} {
+		t.Run(change.name, func(t *testing.T) {
+			repo := newIdentityRepo(t, map[string]string{py: change.before})
+			repo.replace(map[string]string{py: change.after})
+			repo.checkOrigin(py, "ambiguous")
+		})
+	}
+
+	const path = "rates.test.js"
+	const single = "test('value', () => { expect(true).toBe(true) });"
+	const row = "test.each([[1]])('value', n => { expect(true).toBe(true) });"
+	const wide = "test.each([[1, 2]])('value', (n, m) => { expect(true).toBe(true) });"
+	const suite = "describe('rates', () => { " + single + " });"
+	const wideTable = "describe.each([[1,2]])('rates', (n,m) => { " + single + " });"
+	const table = "describe.each([1])('rates', n => { " + single + " });"
+	files := func(body string) map[string]string {
+		return map[string]string{path: "import { test, expect, describe } from 'vitest';\n" + body}
+	}
+	for _, tc := range []struct{ name, before, after, change string }{
+		{"new table", single, row, "ambiguous"},
+		{"single again", row, single, "ambiguous"},
+		{"more arguments", row, wide, "ambiguous"},
+		{"fewer arguments", wide, row, "ambiguous"},
+		{"suite table", suite, table, "ambiguous"},
+		{"plain suite", table, suite, "ambiguous"},
+		{"suite more arguments", table, wideTable, "ambiguous"},
+		{"suite fewer arguments", wideTable, table, "ambiguous"},
+		{"direct new inputs", strings.Replace(wide, "[1, 2]", "[1]", 1), wide, "added"},
+		{"suite new inputs", strings.Replace(wideTable, "[1,2]", "[1]", 1), wideTable, "added"},
+		{"suite value", table, strings.Replace(table, "[1]", "[2]", 1), "added"},
+		{"paired neighbor", single, single + row, "added"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newIdentityRepo(t, files(tc.before))
+			repo.replace(files(tc.after))
+			repo.checkOrigin(path, tc.change)
+		})
+	}
+	t.Run("suite external width beside unrelated edit", func(t *testing.T) {
+		const local = "import {cases} from './table'; describe.each(cases)('rates', (n,m) => { " + single + " });"
+		before := files(local)
+		before["table.js"] = "export const cases = [[1]]"
+		after := files(local + "const other = 1;")
+		after["table.js"] = "export const cases = [[1,2]]"
+		repo := newIdentityRepo(t, before)
+		repo.replace(after)
+		r := repo.scan(engine.Options{Base: "HEAD"})
+		if len(r.Groups) != 1 || r.Groups[0].AmbiguousBase || !slices.Equal(gatedRules(r), []string{"GCONST"}) {
+			t.Errorf("unrelated edit hid a new input: %v", r.Groups)
+		}
+	})
+	t.Run("external width", func(t *testing.T) {
+		table := func(rows string) map[string]string {
+			project := files("import {cases} from './table'; test.each(cases)('value', (n,m) => {expect(true).toBe(true)})")
+			project["table.js"] = "export const cases = " + rows
+			return project
+		}
+		repo := newIdentityRepo(t, table("[[1]]"))
+		repo.replace(table("[[1,2]]"))
+		r := repo.scan(engine.Options{Base: "HEAD"})
+		if len(r.Groups) != 1 || r.Groups[0].Change != "dependency" || !slices.Equal(gatedRules(r), []string{"GCONST"}) {
+			t.Errorf("unchanged registration lost new external input: %v", r.Groups)
+		}
+		if direct := repo.scan(engine.Options{Base: "HEAD", Direct: true}); len(direct.Groups) != 0 {
+			t.Errorf("direct selected external change: %v", direct.Groups)
+		}
+	})
+	t.Run("unrelated addition beside repeated cases", func(t *testing.T) {
+		repo := newIdentityRepo(t, files(single+single))
+		repo.replace(files(row + row + strings.Replace(single, "value", "peer", 1)))
+		for _, direct := range []bool{false, true} {
+			r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+			if !slices.Equal(gatedRules(r), []string{"GCONST"}) {
+				t.Fatalf("direct=%t: expected one blocker, got %v", direct, r.Groups)
+			}
+			for _, g := range r.Groups {
+				if (g.Test == "peer") == g.AmbiguousBase {
+					t.Errorf("direct=%t: incorrect origin for %s", direct, g.Test)
+				}
+			}
+		}
+	})
 }

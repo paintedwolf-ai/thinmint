@@ -236,14 +236,10 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 				Incomplete:  finalGroup.Incomplete,
 			}
 			probeRep := &Report{Run: Run{Catalog: p.Digest, Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
-			probeRep.collect(probeGroup, a, query.Result{
-				Matches: []query.Match{{Rule: matchedRule, Subject: tb.Subject, Proof: tb.Steps}},
-			})
+			withheld := probeRep.collectMatch(probeGroup, a, query.Match{Rule: matchedRule, Subject: tb.Subject, Proof: tb.Steps})
 			if len(probeGroup.Findings) == 0 {
-				if n := len(probeGroup.Reasons); n > 0 {
-					b.WithheldReason = probeGroup.Reasons[n-1]
-				} else if probeRep.Run.Unknown > 0 {
-					b.WithheldReason = "witness replay unsupported or unproved for admits claim"
+				if withheld != "" {
+					b.WithheldReason = withheld
 				} else {
 					b.WithheldReason = "withheld during finding finalization"
 				}
