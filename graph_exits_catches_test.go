@@ -346,7 +346,7 @@ def test_ordered_uncertain():
     except OSError:
         pass
     except Exception:
-        raise
+        return
     assert compute(1) == 2
 `,
 		})
@@ -367,7 +367,7 @@ def test_ordered_no_catch():
     except OSError:
         pass
     except Exception:
-        raise
+        return
     assert compute(1) == 2
 `,
 		})

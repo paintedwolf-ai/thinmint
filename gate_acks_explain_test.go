@@ -746,8 +746,11 @@ func TestExplainRuleWB04SharedContextAndWitnessEligibility(t *testing.T) {
 	// predicate evaluates True while replay withholds the finding.
 	// test_explain.py also keeps a test-local helper in test_unknown to contrast
 	// True-but-withheld against non-True bindings.
-	prodPy := `def fetch():
-    return external()
+	prodPy := `class Bag:
+    pass
+
+def fetch():
+    return Bag()
 `
 	testPy := `from prod import fetch
 
