@@ -36,10 +36,11 @@ type boundary struct {
 
 // standing knows the doubles of a test and the bindings they were put in.
 type standing struct {
-	in      map[*slot][]*double
-	begun   []*double
-	calls   map[*graph.Operation]*graph.Value // the double that answered
-	cleared map[*graph.Value]boundary
+	in       map[*slot][]*double
+	begun    []*double
+	selected map[*graph.Value][]*double        // ambiguous member selections only
+	calls    map[*graph.Operation]*graph.Value // the double that answered
+	cleared  map[*graph.Value]boundary
 
 	expected []*expectation
 	promises map[*graph.Value]verdict // whether each call of a double gives a promise
@@ -68,6 +69,13 @@ func (r doubles) step(s checks.Step, operands []*graph.Value) *graph.Value {
 	case leftOpen(s, "replaces", "during", "ends"):
 		return r.opened(s, on, operands)
 	case s.Row.Clears && s.Row.Sets != "":
+		if s.Row.Ends == "this" && known.double != nil && !s.Row.HasResult() {
+			// A saved handle survives restoration, but neither its default
+			// answer nor its queued answers do.
+			r.set(r.memberSlot(on, givesMember), nil)
+			r.set(r.memberSlot(on, nextMember), nil)
+			return r.ends(s, on, operands)
+		}
 		s.Unknown = append(slices.Clone(s.Unknown), "clears") // what else it takes away depends on how the double was made
 		return r.opened(s, on, operands)
 	case s.Row.Ends != "":
@@ -184,6 +192,11 @@ func (r doubles) replaces(s checks.Step, by *graph.Value, operands []*graph.Valu
 		within.within = append(within.within, d)
 	}
 	if d.during != "block" || within != nil && within.scope {
+		// A spy can reuse an existing double instead of wrapping it.
+		// Restoring it need not expose the previous configured answer.
+		if s.Row.Original == "called" && r.about[original].double != nil {
+			spread{&r.state}.lose(at, v)
+		}
 		stage{&r.state}.begin(d)
 	}
 	if s.Row.Returns == "given" {
@@ -217,7 +230,8 @@ func (r doubles) place(at checks.Replaced) (*slot, *graph.Value, resolve.Identit
 	if object == nil {
 		return nil, nil, resolve.Identity{}
 	}
-	s, id := stage{&r.state}.placeOf(at.Object, object, r.text(at.Member))
+	object = r.represented(object)
+	s, id := stage{&r.state}.placeOf(object, r.text(at.Member))
 	return s, r.stands(s, at.Object, id), id
 }
 
@@ -248,13 +262,11 @@ func (r doubles) stands(s *slot, at syntax.Node, id resolve.Identity) *graph.Val
 
 // placeOf is where a member is kept. That of a module or a class is kept by its
 // binding, since many names can lead to it.
-func (w stage) placeOf(object syntax.Node, held *graph.Value, name string) (*slot, resolve.Identity) {
-	if object.Valid() && w.about[held].instance == nil {
-		of := w.Identity(object)
-		if of.Outcome == resolve.External || of.Outcome == resolve.Definite && (of.Decl.Kind() == syntax.Module || of.Decl.Kind() == syntax.Class) {
-			if id := w.Named(of, name); id.Binding != (resolve.Binding{}) {
-				return w.slotOf(id.Binding), id
-			}
+func (w stage) placeOf(held *graph.Value, name string) (*slot, resolve.Identity) {
+	// A replacement changes the value without changing the written name.
+	if owner := w.about[held].namespace(); owner != nil {
+		if id := w.Named(*owner, name); id.Binding != (resolve.Binding{}) {
+			return w.slotOf(id.Binding), id
 		}
 	}
 	return w.memberSlot(held, name), resolve.Identity{}
@@ -267,6 +279,7 @@ func (w stage) begin(d *double) {
 	if d.before == nil {
 		d.before = &slot{at: w.nextSlot()}
 	}
+	w.invalidatePeers(d)
 	w.set(d.before, w.now.env.get(d.at))
 	if !slices.Contains(w.standing.in[d.at], d) {
 		w.stands(d)
@@ -274,6 +287,13 @@ func (w stage) begin(d *double) {
 		w.standing.begun = append(w.standing.begun, d)
 	}
 	w.set(d.at, d.value)
+}
+
+// Installing or restoring through another name can change an existing spy.
+func (w stage) invalidatePeers(d *double) {
+	for _, other := range w.overlap(d.at) {
+		spread{w.state}.lose(other.at, d.value)
+	}
 }
 
 // stands notes that a double can be in a place from here on.
@@ -294,6 +314,7 @@ func (w stage) end(d *double) {
 		return
 	}
 	if v := w.now.env.get(d.before); v != nil {
+		w.invalidatePeers(d)
 		w.set(d.at, w.restored(v, d.at))
 		w.set(d.before, nil)
 	}
@@ -374,26 +395,71 @@ func (w *walker) around(n syntax.Node, made []*double, run func()) {
 	})
 }
 
-// among lists the doubles that a value may be, each of them once.
+// Resource acquisition only begins doubles represented by actual values.
 func (w stage) among(v *graph.Value, seen map[*graph.Value]bool) []*double {
-	if v == nil || seen[v] {
+	found, _ := w.candidates(v, seen, nil)
+	return found
+}
+
+// affected gives the possible targets of a change to a double, and
+// whether the read itself is only a temporary stand-in for those targets.
+func (w stage) affected(on *graph.Value) ([]*double, bool) {
+	if from := w.someOf[on]; on.IndexAccess && from != nil && from.Kind == graph.JoinKind {
+		found, _ := w.candidates(from, map[*graph.Value]bool{}, w.standing.selected)
+		return found, false
+	}
+	ds := w.possible(on)
+	return ds, len(ds) > 0
+}
+
+// possible returns all the candidates of a value containing an ambiguous
+// member read. A join may also include a directly held double.
+func (w stage) possible(v *graph.Value) []*double {
+	if v == nil || v.Kind != graph.JoinKind || len(w.standing.selected) == 0 {
+		ds := w.standing.selected[v]
+		w.cost.Work += len(ds)
+		return ds
+	}
+	found, ambiguous := w.candidates(v, map[*graph.Value]bool{}, w.standing.selected)
+	if !ambiguous {
 		return nil
 	}
-	seen[v] = true
-	if d := w.about[v].double; d != nil {
-		return []*double{d}
-	}
+	return found
+}
+
+func (w stage) candidates(v *graph.Value, seen map[*graph.Value]bool, selected map[*graph.Value][]*double) ([]*double, bool) {
 	var out []*double
-	if v.Kind == graph.JoinKind {
-		for _, x := range v.Deps {
-			for _, d := range w.among(x, seen) {
-				if !slices.Contains(out, d) {
-					out = append(out, d)
-				}
+	added := map[*double]bool{}
+	ambiguous := false
+	pending := []*graph.Value{v}
+	for len(pending) != 0 {
+		i := len(pending) - 1
+		x := pending[i]
+		pending = pending[:i]
+		if x == nil || seen[x] {
+			continue
+		}
+		seen[x] = true
+		ds := selected[x]
+		if d := w.about[x].double; d != nil {
+			ds = []*double{d}
+		} else if len(ds) > 0 {
+			ambiguous = true
+			w.cost.Work += len(ds)
+		} else if x.Kind == graph.JoinKind {
+			w.cost.Work += len(x.Deps)
+			for _, child := range slices.Backward(x.Deps) {
+				pending = append(pending, child)
+			}
+		}
+		for _, d := range ds {
+			if !added[d] {
+				added[d] = true
+				out = append(out, d)
 			}
 		}
 	}
-	return out
+	return out, ambiguous
 }
 
 // doubted says that other code may have begun or ended a double.

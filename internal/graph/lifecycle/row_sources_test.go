@@ -126,7 +126,7 @@ func TestTablesThatAreChanged(t *testing.T) {
 	}
 }
 
-func checkTable(t *testing.T, name string, files map[string]string, path string, want int) {
+func checkTable(t *testing.T, name string, files map[string]string, path string, want int) []Row {
 	t.Helper()
 	tests, _, err := discoverIn(t, frameworks.Builtin(), path, files)
 	if err != nil || len(tests) == 0 {
@@ -134,8 +134,9 @@ func checkTable(t *testing.T, name string, files map[string]string, path string,
 	}
 	x := tests[0]
 	if len(x.Rows) != want || x.RowsUnknown != (want == 0) || slices.ContainsFunc(x.Gaps, func(g Gap) bool { return g.Rows }) != (want == 0) {
-		t.Errorf("%s: %s has %d rows, unknown %t, gaps %q", name, x.Name, len(x.Rows), x.RowsUnknown, gaps(x))
+		t.Fatalf("%s: %s has %d rows, unknown %t, gaps %q", name, x.Name, len(x.Rows), x.RowsUnknown, gaps(x))
 	}
+	return x.Rows
 }
 
 func TestTableConsumersAcrossFiles(t *testing.T) {
@@ -288,5 +289,101 @@ func TestNamedRowValues(t *testing.T) {
 		"['x'], [{'a':False}]", "['x'], [load()]", "['x'], [pytest.param(1,2)]",
 	} {
 		checkTable(t, args, files(args), path, 0)
+	}
+}
+
+func TestArrayTableArguments(t *testing.T) {
+	t.Parallel()
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		path := "cases.test." + ext
+		check := func(runner, body string, want ...string) {
+			t.Helper()
+			source := "import {test, describe} from '" + runner + "'; " + body
+			tests, _, err := discoverIn(t, frameworks.Builtin(), path, map[string]string{path: source})
+			if err != nil || len(tests) != 1 {
+				t.Fatalf("%s %s: %v tests, %v", path, source, len(tests), err)
+			}
+			test := tests[0]
+			if test.RowsUnknown != (want == nil) || len(test.Rows) != len(want) {
+				t.Errorf("%s %s: %d rows, unknown %t, want %q", path, source, len(test.Rows), test.RowsUnknown, want)
+				return
+			}
+			for i, row := range test.Rows {
+				if len(row.Cells) != 1 || parameterName(row.Cells[0].Target) != "x" {
+					t.Fatalf("%s row %d: wrong parameters %v", source, i, row.Cells)
+				}
+				n := row.Cells[0].Value
+				if got := n.Tree().Source(n.Span()); got != want[i] {
+					t.Errorf("%s %s row %d: x received %q, want %q", path, source, i, got, want[i])
+				}
+			}
+		}
+		for _, runner := range []string{"@jest/globals", "vitest"} {
+			check(runner, "test.each([[1],[2]])('%s', x=>{})", "1", "2")
+			check(runner, "test.each([1,[2]])('%s', x=>{})", "1", "[2]")
+			check(runner, "test.each([[2],{x:1}])('$x', x=>{})", "[2]", "{x:1}")
+			check(runner, "test.each([null,[],[1,2]])('edge', x=>{})", "null", "[]", "[1,2]")
+			check(runner, "describe.each([[2],1])('group', x=>{test('reads',()=>{})})", "[2]", "1")
+			check(runner, "test.each([[2],make()])('hidden', x=>{})")
+			check(runner, "test.each([[2],make(),1])('whole', x=>{})", "[2]", "make()", "1")
+			check(runner, "test.each([[2], ...more])('spread', x=>{})")
+			check(runner, "test.each([{x:1}])('record', x=>{})", "{x:1}")
+			check(runner, "test.each({a:[1]})('record', x=>{})")
+			check(runner, "const rows={a:[1]};test.each(rows)('record', x=>{})")
+			check(runner, "test.each('xyz')('text', x=>{})")
+			check(runner, "test.each([1])('rest', (...x)=>{})")
+			check(runner, "test.each([[1,2]])('rest', (a,...x)=>{})")
+			check(runner, "test.each([[1]])('rest', (a,...x)=>{})")
+			if ext != "js" {
+				check(runner, "test.each([1])('rest', (...x:number[])=>{})")
+				check(runner, "test.each([1])('regular', (x:number)=>{})", "1")
+			}
+			check(runner, "test.each([[2],,3])('sparse', x=>{})")
+		}
+		check("bun:test", "test.each([1,[2]])('single', x=>{})", "1", "2")
+		check("vitest", "test.for([[1],[2]])('whole', x=>{})", "[1]", "[2]")
+	}
+}
+
+func TestParameterTableSources(t *testing.T) {
+	t.Parallel()
+	const path = "test_cases.py"
+	for _, tc := range []struct {
+		names, table string
+		rows         []string
+	}{
+		{"x", "'FD'", nil},
+		{"x", "b'FD'", nil},
+		{"x", "3", nil},
+		{"x", "{'F':1,'D':2}", nil},
+		{"x", "{'F':1,'F':2}", nil},
+		{"x", "{'F','F'}", nil},
+		{"x", "['F','D']", []string{"x='F'", "x='D'"}},
+		{"x", "('F','D')", []string{"x='F'", "x='D'"}},
+		{"x", "['FD',{'F':1},{'F','D'}]", []string{"x='FD'", "x={'F':1}", "x={'F','D'}"}},
+		{"x,y", "{('F','D'):(1,2)}", nil},
+		{"x,y", "{('F','D'),('F','D')}", nil},
+		{"x,y", "[{'F':1,'D':2}]", nil},
+		{"x,y", "['FD']", nil},
+		{"x,y", "[('F',1),('D',2)]", []string{"x='F' y=1", "x='D' y=2"}},
+		{"x,y", "(('F',1),('D',2))", []string{"x='F' y=1", "x='D' y=2"}},
+	} {
+		for _, table := range []string{tc.table, "rows"} {
+			src := "import pytest\n"
+			if table == "rows" {
+				src += "rows=" + tc.table + "\n"
+			}
+			src += "@pytest.mark.parametrize('" + tc.names + "'," + table + ")\ndef test_data(" + tc.names + "): pass\n"
+			rows := checkTable(t, src, map[string]string{path: src}, path, len(tc.rows))
+			for i, row := range rows {
+				var cells []string
+				for _, c := range row.Cells {
+					cells = append(cells, c.Name+"="+c.Value.Tree().Source(c.Value.Span()))
+				}
+				if got := strings.Join(cells, " "); got != tc.rows[i] {
+					t.Errorf("%s: row %d got %q, want %q", src, i, got, tc.rows[i])
+				}
+			}
+		}
 	}
 }
