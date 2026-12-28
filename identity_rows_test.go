@@ -469,6 +469,96 @@ func TestOpenRowAcknowledgements(t *testing.T) {
 	}
 }
 
+func TestNamedRowBindings(t *testing.T) {
+	files := func(names, row string) map[string]string {
+		return map[string]string{
+			"data.py": fmt.Sprintf("names = '%s'\nrows = [%s]\n", names, row),
+			"test_row.py": `import pytest
+from data import names, rows
+
+@pytest.fixture
+def x(): return 0
+
+@pytest.fixture
+def y(): return 0
+
+@pytest.mark.parametrize(names, rows)
+def test_row(x, y): assert True
+`,
+		}
+	}
+	for _, tc := range []struct {
+		label, names, row, after, values string
+		same                             bool
+	}{
+		{"column permutation", "x,y", "(1,2)", "y, x", "(2,1)", true},
+		{"names only", "x,y", "(1,2)", "y,x", "(1,2)", false},
+		{"values only", "x,y", "(1,2)", "x,y", "(2,1)", false},
+		{"other fixture", "x", "1", "y", "1", false},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			repo := newIdentityRepo(t, files(tc.names, tc.row))
+			before := findingIDs(repo.scan(engine.Options{}), "GCONST")
+			repo.replace(files(tc.after, tc.values))
+			after := findingIDs(repo.scan(engine.Options{}), "GCONST")
+			if len(before) != 1 || len(after) != 1 || slices.Equal(before, after) != tc.same {
+				t.Fatalf("row findings %v -> %v", before, after)
+			}
+			ack := repo.scan(engine.Options{Acknowledgements: acknowledge(before)})
+			if (len(ack.Acknowledged) == 1) != tc.same {
+				t.Errorf("acknowledgements %v", ack.Acknowledged)
+			}
+			changed := repo.scan(engine.Options{Base: "HEAD"})
+			if len(changed.Groups) != 1 || changed.Groups[0].AmbiguousBase || (len(gatedRules(changed)) == 1) == tc.same {
+				t.Errorf("dependency groups %v gates %v", changed.Groups, gatedRules(changed))
+			}
+			if direct := repo.scan(engine.Options{Base: "HEAD", Direct: true}); len(direct.Groups) != 0 {
+				t.Errorf("direct selected %v", direct.Groups)
+			}
+		})
+	}
+	for _, names := range []string{"x,x", "x,missing"} {
+		t.Run(names, func(t *testing.T) {
+			repo := newIdentityRepo(t, files(names, "(1,2)"))
+			repo.replace(files("x,y", "(3,4)"))
+			changed := repo.scan(engine.Options{Base: "HEAD"})
+			if len(changed.Groups) != 1 || !changed.Groups[0].AmbiguousBase || len(gatedRules(changed)) != 0 {
+				t.Fatalf("incomplete prior binding groups %v gates %v", changed.Groups, gatedRules(changed))
+			}
+		})
+	}
+}
+
+func TestNamedRowDeclaration(t *testing.T) {
+	const path = "test_columns.py"
+	files := func(binding, params string) map[string]string {
+		return map[string]string{path: fmt.Sprintf("import pytest\n@pytest.mark.parametrize(%s)\ndef test_row(%s): assert True\n", binding, params)}
+	}
+	for _, tc := range []struct {
+		label, before, params, after, updated, change string
+		same                                          bool
+	}{
+		{"prefix fixture", "'x',[1]", "x", "'x',[1]", "tmp_path,x", "modified", true},
+		{"suffix fixture", "'x',[1]", "x", "'x',[1]", "x,tmp_path", "modified", true},
+		{"product", "'x',[1])\n@pytest.mark.parametrize('y',[2]", "x,y", "'y',[2])\n@pytest.mark.parametrize('x',[1]", "x,y", "modified", true},
+		{"signature permutation", "'x,y',[(1,2)]", "x,y", "'x,y',[(1,2)]", "y,x", "modified", true},
+		{"changed key", "'x',[1]", "x", "'total',[1]", "total", "ambiguous", false},
+		{"changed value", "'x',[1]", "x", "'x',[2]", "tmp_path,x", "added", false},
+		{"collection", "'x',[[1]]", "x", "'x',[[1]]", "tmp_path,x", "ambiguous", true},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			repo := newIdentityRepo(t, files(tc.before, tc.params))
+			before := findingIDs(repo.scan(engine.Options{}), "GCONST")
+			repo.replace(files(tc.after, tc.updated))
+			after := findingIDs(repo.scan(engine.Options{}), "GCONST")
+			if len(before) != 1 || len(after) != 1 || slices.Equal(before, after) != tc.same {
+				t.Errorf("row identity %v -> %v", before, after)
+			}
+			repo.checkOrigin(path, tc.change)
+		})
+	}
+}
+
 func TestSubtestSequenceRows(t *testing.T) {
 	const row = "struct{Title string}"
 	const one = `{Title:"one"}`
