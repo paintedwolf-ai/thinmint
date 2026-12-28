@@ -130,17 +130,11 @@ test('throws overloads', (t) => {
 	// 1-2. Ordinary 2-arg text overloads: message at arg 1, no extra arguments, no gaps.
 	for i, wantMsg := range []string{"'two arg msg'", "'two arg ok'"} {
 		c := found[i]
-		if nodeText(c.Subject.Node) != "fn" ||
-			!slices.Equal(operandTextByRole(tree, c, frameworks.AsMessage), []string{wantMsg}) ||
-			len(operandTextByRole(tree, c, frameworks.AsFailure)) != 0 ||
-			len(operandTextByRole(tree, c, frameworks.AsExpected)) != 0 ||
-			len(operandTextByRole(tree, c, frameworks.AsArguments)) != 0 ||
-			len(c.Gaps) != 0 {
-			t.Errorf("2-arg text[%d] mismatch: subject=%q msg=%v args=%v gaps=%+v",
-				i, nodeText(c.Subject.Node),
-				operandTextByRole(tree, c, frameworks.AsMessage),
-				operandTextByRole(tree, c, frameworks.AsArguments),
-				c.Gaps)
+		if nodeText(c.Subject.Node) != "fn" || !slices.Equal(operandTextByRole(tree, c, frameworks.AsMessage), []string{wantMsg}) ||
+			len(operandTextByRole(tree, c, frameworks.AsFailure)) != 0 || len(operandTextByRole(tree, c, frameworks.AsExpected)) != 0 ||
+			len(operandTextByRole(tree, c, frameworks.AsArguments)) != 0 || len(c.Gaps) != 0 {
+			t.Errorf("2-arg text[%d] mismatch: subject=%q msg=%v args=%v gaps=%+v", i, nodeText(c.Subject.Node),
+				operandTextByRole(tree, c, frameworks.AsMessage), operandTextByRole(tree, c, frameworks.AsArguments), c.Gaps)
 		}
 	}
 
@@ -151,57 +145,34 @@ test('throws overloads', (t) => {
 		{"'four arg ok'", "ignoredOkArg", "{ realExtra: 2 }"},
 	} {
 		c := found[2+i]
-		if nodeText(c.Subject.Node) != "fn" ||
-			!slices.Equal(operandTextByRole(tree, c, frameworks.AsMessage), []string{want.msg}) ||
-			len(operandTextByRole(tree, c, frameworks.AsFailure)) != 0 ||
-			len(operandTextByRole(tree, c, frameworks.AsExpected)) != 0 ||
+		if nodeText(c.Subject.Node) != "fn" || !slices.Equal(operandTextByRole(tree, c, frameworks.AsMessage), []string{want.msg}) ||
+			len(operandTextByRole(tree, c, frameworks.AsFailure)) != 0 || len(operandTextByRole(tree, c, frameworks.AsExpected)) != 0 ||
 			!slices.Equal(operandTextByRole(tree, c, frameworks.AsArguments), []string{want.extra}) {
-			t.Errorf("4-arg text[%d] mismatch: subject=%q msg=%v args=%v",
-				i, nodeText(c.Subject.Node),
-				operandTextByRole(tree, c, frameworks.AsMessage),
-				operandTextByRole(tree, c, frameworks.AsArguments))
+			t.Errorf("4-arg text[%d] mismatch: subject=%q msg=%v args=%v", i, nodeText(c.Subject.Node),
+				operandTextByRole(tree, c, frameworks.AsMessage), operandTextByRole(tree, c, frameworks.AsArguments))
 		}
 		if len(c.Gaps) != 1 || nodeText(c.Gaps[0].At) != want.ignored {
-			t.Errorf("4-arg text[%d] gaps = %+v (at=%q), want 1 gap at ignored arg %q",
-				i, c.Gaps, func() string {
-					if len(c.Gaps) > 0 {
-						return nodeText(c.Gaps[0].At)
-					}
-					return ""
-				}(), want.ignored)
+			t.Errorf("4-arg text[%d] gaps = %+v, want 1 gap at %q", i, c.Gaps, want.ignored)
 		}
 	}
 
-	// 5. Class overload: (fn, TypeError, message, extra) -> failure at arg 1, message at arg 2, extra at arg 3.
+	// 5-6. Class and regex contrasts: failure/expected at arg 1, message at arg 2, extra at arg 3, 0 gaps.
 	cClass := found[4]
-	if nodeText(cClass.Subject.Node) != "fn" ||
-		!slices.Equal(operandTextByRole(tree, cClass, frameworks.AsFailure), []string{"TypeError"}) ||
+	if nodeText(cClass.Subject.Node) != "fn" || !slices.Equal(operandTextByRole(tree, cClass, frameworks.AsFailure), []string{"TypeError"}) ||
 		!slices.Equal(operandTextByRole(tree, cClass, frameworks.AsMessage), []string{"'type msg'"}) ||
-		!slices.Equal(operandTextByRole(tree, cClass, frameworks.AsArguments), []string{"{ extra: 2 }"}) ||
-		len(cClass.Gaps) != 0 {
-		t.Errorf("class overload mismatch: subject=%q fail=%v msg=%v args=%v gaps=%+v",
-			nodeText(cClass.Subject.Node),
-			operandTextByRole(tree, cClass, frameworks.AsFailure),
-			operandTextByRole(tree, cClass, frameworks.AsMessage),
-			operandTextByRole(tree, cClass, frameworks.AsArguments),
-			cClass.Gaps)
+		!slices.Equal(operandTextByRole(tree, cClass, frameworks.AsArguments), []string{"{ extra: 2 }"}) || len(cClass.Gaps) != 0 {
+		t.Errorf("class overload mismatch: fail=%v msg=%v args=%v gaps=%+v",
+			operandTextByRole(tree, cClass, frameworks.AsFailure), operandTextByRole(tree, cClass, frameworks.AsMessage),
+			operandTextByRole(tree, cClass, frameworks.AsArguments), cClass.Gaps)
 	}
-
-	// 6. Regex/pattern overload: (fn, /boom/, message, extra) -> expected at arg 1, message at arg 2, extra at arg 3.
 	cRegex := found[5]
-	if cRegex.Kind != frameworks.Pattern ||
-		nodeText(cRegex.Subject.Node) != "fn" ||
+	if cRegex.Kind != frameworks.Pattern || nodeText(cRegex.Subject.Node) != "fn" ||
 		!slices.Equal(operandTextByRole(tree, cRegex, frameworks.AsExpected), []string{"/boom/"}) ||
 		!slices.Equal(operandTextByRole(tree, cRegex, frameworks.AsMessage), []string{"'re msg'"}) ||
-		!slices.Equal(operandTextByRole(tree, cRegex, frameworks.AsArguments), []string{"{ extra: 3 }"}) ||
-		len(cRegex.Gaps) != 0 {
-		t.Errorf("regex overload mismatch: kind=%v subject=%q exp=%v msg=%v args=%v gaps=%+v",
-			cRegex.Kind,
-			nodeText(cRegex.Subject.Node),
-			operandTextByRole(tree, cRegex, frameworks.AsExpected),
-			operandTextByRole(tree, cRegex, frameworks.AsMessage),
-			operandTextByRole(tree, cRegex, frameworks.AsArguments),
-			cRegex.Gaps)
+		!slices.Equal(operandTextByRole(tree, cRegex, frameworks.AsArguments), []string{"{ extra: 3 }"}) || len(cRegex.Gaps) != 0 {
+		t.Errorf("regex overload mismatch: kind=%v exp=%v msg=%v args=%v gaps=%+v", cRegex.Kind,
+			operandTextByRole(tree, cRegex, frameworks.AsExpected), operandTextByRole(tree, cRegex, frameworks.AsMessage),
+			operandTextByRole(tree, cRegex, frameworks.AsArguments), cRegex.Gaps)
 	}
 
 	// Source-order evaluation, single-evaluation, actual gap anchor, and abrupt
