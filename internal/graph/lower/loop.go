@@ -93,7 +93,7 @@ func (l *looping) place(t syntax.Node, guard *graph.Value) {
 func (l *looping) key(guard *graph.Value) *graph.Value {
 	if items := l.items(guard); len(items) == 1 {
 		switch p := items[0]; {
-		case p.Kind != pairKind && guard.Name == "list":
+		case p.Kind != pairKind && l.indexed(guard):
 			return l.literal(l.n, syntax.LiteralValue{Form: "number", Value: "0", Complete: true})
 		case p.Kind == pairKind && len(p.Args) == 2:
 			return p.Args[0]

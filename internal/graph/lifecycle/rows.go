@@ -16,8 +16,10 @@ func (e *reader) addRows(t *Test, f *found) {
 	var products [][]Row
 	var made []syntax.Node
 	seenGenerated := false
+	var sequence syntax.Node
 	for _, loop := range f.loops {
-		rows, ok := e.loopRows(loop)
+		rows, table, ok := e.loopRows(loop)
+		sequence = table
 		if !ok || len(rows) == 0 {
 			t.unreadRows(loop, true)
 			return
@@ -70,7 +72,7 @@ func (e *reader) addRows(t *Test, f *found) {
 		}
 	}
 	for i, row := range rows {
-		rows[i].LiteralHash = e.literalHash(row, t.Declaration)
+		rows[i].LiteralHash = e.literalHash(row, t.Declaration, sequence, i)
 	}
 	f.made = made
 	t.Rows = rows
@@ -144,17 +146,17 @@ func rowTargets(rows []Row) []syntax.Node {
 }
 
 // loopRows gives the loop variable each element of a list that is written out.
-func (e *reader) loopRows(loop syntax.Node) ([]Row, bool) {
+func (e *reader) loopRows(loop syntax.Node) ([]Row, syntax.Node, bool) {
 	over, target := loop.One(syntax.PartOver), loop.One(syntax.PartTarget)
 	if !over.Valid() || !target.Valid() {
-		return nil, false
+		return nil, syntax.Node{}, false
 	}
-	items, ok := e.elements(over)
+	items, table, ok := e.elements(over)
 	var out []Row
 	for _, item := range items {
 		out = append(out, Row{At: item, Cells: []Cell{{Target: target, Value: item}}})
 	}
-	return out, ok
+	return out, table, ok
 }
 
 // Inspect syntax only. Names are allowed as field labels of an explicit
@@ -202,7 +204,7 @@ func (e *reader) sourceRows(r role, params []syntax.Node) ([]Row, bool) {
 			return e.restRows(r, params)
 		}
 		if at, _ := e.first(r.at, r.row.Takes, from.At); at.Valid() {
-			if items, ok := e.elements(at); ok {
+			if items, _, ok := e.elements(at); ok {
 				return e.eachRow(items, r, params)
 			}
 		}
@@ -299,6 +301,9 @@ func (e *reader) targets(r role, params []syntax.Node) ([]syntax.Node, bool) {
 	}
 	c, ok := e.Constant(at)
 	if !ok {
+		return nil, false
+	}
+	if _, complete := c.Iteration(e.entryIdentity, e.Constant); !complete {
 		return nil, false
 	}
 	var names []string

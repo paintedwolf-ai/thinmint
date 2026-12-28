@@ -360,6 +360,47 @@ var g = struct{ limit int }{limit: 1} //7
 	})
 }
 
+func TestAliasLiteralShape(t *testing.T) {
+	p := project(t, nil, map[string]string{
+		"go.mod": "module example.com/shop\n",
+		"cfg/types.go": `package cfg
+type Map = map[string]bool
+type Row = struct{Key bool}
+type Pair [2]bool
+type Ptr = *Pair
+type Indirect = Ptr
+`,
+		"a.go": `package shop
+import "example.com/shop/cfg"
+const Key = "skip"
+var a = cfg.Map{Key:true} //1
+var b = []cfg.Row{{Key:true}} //2
+var c = []cfg.Indirect{{0:true}} //3
+var d = []cfg.Pair{{0:true}} //4
+`})
+	expect(t, p, "a.go", []want{
+		{"//1", "Key", "a.go:3 name"},
+		{"//2", "Key", "types.go:3 field"},
+	})
+	for _, c := range []struct {
+		mark, text string
+		pointer    bool
+	}{{"//3", "cfg.Indirect", true}, {"//4", "cfg.Pair", false}} {
+		item := at(t, p, "a.go", c.mark, c.text)
+		for item.Valid() && item.Kind() != syntax.Collection {
+			item = item.Parent()
+		}
+		if !item.Valid() {
+			t.Fatal("missing collection")
+		}
+		n := item.One(syntax.PartEntries).One(syntax.PartValue)
+		shape, pointer := CollectionShape(n, p.Identity)
+		if !shape.Valid() || shape.Attr(syntax.AttrForm) != "array" || pointer != c.pointer {
+			t.Errorf("%s: expected array with pointer=%t, got %v pointer=%t", c.text, c.pointer, shape, pointer)
+		}
+	}
+}
+
 func TestElidedKeyShape(t *testing.T) {
 	p := project(t, nil, map[string]string{
 		"a.go": `package m

@@ -37,7 +37,7 @@ func (t *Test) SourceHash() [32]byte {
 
 // literalHash identifies one locally written row, including the key of
 // a map entry even when the loop binds only the value. Nil means open.
-func (r *reader) literalHash(row Row, decl syntax.Node) *[32]byte {
+func (r *reader) literalHash(row Row, decl, sequence syntax.Node, position int) *[32]byte {
 	n := row.At
 	if len(row.Cells) != 1 || row.Cells[0].Value != n || !n.Valid() || n.Kind() != syntax.Collection || n.Tree() != decl.Tree() {
 		return nil
@@ -50,7 +50,7 @@ func (r *reader) literalHash(row Row, decl syntax.Node) *[32]byte {
 	if !table.Valid() || table.Kind() != syntax.Collection || !literalCell(n) {
 		return nil
 	}
-	if key := entry.One(syntax.PartKey); key.Valid() && !literalCell(key) {
+	if key := entry.One(syntax.PartKey); !sequence.Valid() && key.Valid() && !literalCell(key) {
 		return nil
 	}
 	h := sha256.New()
@@ -68,7 +68,26 @@ func (r *reader) literalHash(row Row, decl syntax.Node) *[32]byte {
 		}
 		h.Write(sum[:])
 	}
-	digest(h, entry)
+	if sequence.Valid() {
+		if table != sequence {
+			return nil
+		}
+		// Moving a value changes the input unless the loop discards the key.
+		target := row.Cells[0].Target
+		if target.Kind() == syntax.Binding {
+			target = target.One(syntax.PartTargets)
+		}
+		if !target.Valid() {
+			return nil
+		}
+		key := target.One(syntax.PartKey)
+		if !key.Valid() || key.Kind() != syntax.Pattern || key.Attr(syntax.AttrForm) != "any" {
+			fmt.Fprintf(h, " slot %d ", position)
+		}
+		digestParts(h, entry, []syntax.Part{syntax.PartValue})
+	} else {
+		digest(h, entry)
+	}
 	return (*[32]byte)(h.Sum(nil))
 }
 
@@ -81,12 +100,16 @@ func FunctionName(n syntax.Node) string {
 }
 
 func digest(h hash.Hash, n syntax.Node) {
+	digestParts(h, n, n.Parts())
+}
+
+func digestParts(h hash.Hash, n syntax.Node, parts []syntax.Part) {
 	fmt.Fprintf(h, "%s%s", n.Kind(), n.Attributes())
 	switch k := n.Kind(); {
 	case k == syntax.Loss, (k == syntax.Opaque || k == syntax.Literal) && !n.Has(syntax.IsComplete):
 		fmt.Fprintf(h, " %q", n.Tree().Source(n.Span()))
 	}
-	for _, p := range n.Parts() {
+	for _, p := range parts {
 		fmt.Fprintf(h, " %s(", p)
 		for _, c := range n.All(p) {
 			digest(h, c)
