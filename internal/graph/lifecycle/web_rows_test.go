@@ -290,3 +290,56 @@ func TestNamedRowValues(t *testing.T) {
 		checkTable(t, args, files(args), path, 0)
 	}
 }
+
+func TestArrayTableArguments(t *testing.T) {
+	t.Parallel()
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		path := "cases.test." + ext
+		check := func(runner, body string, want ...string) {
+			t.Helper()
+			source := "import {test, describe} from '" + runner + "'; " + body
+			tests, _, err := discoverIn(t, frameworks.Builtin(), path, map[string]string{path: source})
+			if err != nil || len(tests) != 1 {
+				t.Fatalf("%s %s: %v tests, %v", path, source, len(tests), err)
+			}
+			test := tests[0]
+			if test.RowsUnknown != (want == nil) || len(test.Rows) != len(want) {
+				t.Errorf("%s %s: %d rows, unknown %t, want %q", path, source, len(test.Rows), test.RowsUnknown, want)
+				return
+			}
+			for i, row := range test.Rows {
+				if len(row.Cells) != 1 || parameterName(row.Cells[0].Target) != "x" {
+					t.Fatalf("%s row %d: wrong parameters %v", source, i, row.Cells)
+				}
+				n := row.Cells[0].Value
+				if got := n.Tree().Source(n.Span()); got != want[i] {
+					t.Errorf("%s %s row %d: x received %q, want %q", path, source, i, got, want[i])
+				}
+			}
+		}
+		for _, runner := range []string{"@jest/globals", "vitest"} {
+			check(runner, "test.each([[1],[2]])('%s', x=>{})", "1", "2")
+			check(runner, "test.each([1,[2]])('%s', x=>{})", "1", "[2]")
+			check(runner, "test.each([[2],{x:1}])('$x', x=>{})", "[2]", "{x:1}")
+			check(runner, "test.each([null,[],[1,2]])('edge', x=>{})", "null", "[]", "[1,2]")
+			check(runner, "describe.each([[2],1])('group', x=>{test('reads',()=>{})})", "[2]", "1")
+			check(runner, "test.each([[2],make()])('hidden', x=>{})")
+			check(runner, "test.each([[2],make(),1])('whole', x=>{})", "[2]", "make()", "1")
+			check(runner, "test.each([[2], ...more])('spread', x=>{})")
+			check(runner, "test.each([{x:1}])('record', x=>{})", "{x:1}")
+			check(runner, "test.each({a:[1]})('record', x=>{})")
+			check(runner, "const rows={a:[1]};test.each(rows)('record', x=>{})")
+			check(runner, "test.each('xyz')('text', x=>{})")
+			check(runner, "test.each([1])('rest', (...x)=>{})")
+			check(runner, "test.each([[1,2]])('rest', (a,...x)=>{})")
+			check(runner, "test.each([[1]])('rest', (a,...x)=>{})")
+			if ext != "js" {
+				check(runner, "test.each([1])('rest', (...x:number[])=>{})")
+				check(runner, "test.each([1])('regular', (x:number)=>{})", "1")
+			}
+			check(runner, "test.each([[2],,3])('sparse', x=>{})")
+		}
+		check("bun:test", "test.each([1,[2]])('single', x=>{})", "1", "2")
+		check("vitest", "test.for([[1],[2]])('whole', x=>{})", "[1]", "[2]")
+	}
+}
