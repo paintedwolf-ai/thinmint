@@ -11,8 +11,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
-const maxSiblingRegistrationEffects = 64
-
 // regEffect is one distinct non-pure registration cell expression shared across
 // rows of a declaration, anchored at its enclosing top-level statement.
 type regEffect struct {
@@ -49,9 +47,6 @@ func siblingRegistrationEffects(t *lifecycle.Test) []regEffect {
 				}
 			}
 			out = append(out, regEffect{site: n, stmt: stmt})
-			if len(out) >= maxSiblingRegistrationEffects {
-				return out
-			}
 		}
 	}
 	return out
