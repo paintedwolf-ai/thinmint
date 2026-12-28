@@ -12,11 +12,18 @@ import (
 func TestRustAttributeIdentity(t *testing.T) {
 	t.Parallel()
 	const check = "#[test]\nfn adds() {}\n"
+	const bang = "macro_rules! test { () => { 7 } }\n"
 	for _, c := range []struct {
 		name, source, want string
 		open, expects      int
 	}{
 		{"standard", check + "fn test_b() {}", "adds runs", 0, 0},
+		{"local bang macro", bang + check, "adds runs", 0, 0},
+		{"later bang macro", check + bang, "adds runs", 0, 0},
+		{"conditional attribute", bang + "#[cfg_attr(test, test)] fn adds() {}", "adds runs", 0, 0},
+		{"import with bang macro", "use custom::case as test;\n" + bang + check, "", 1, 0},
+		{"competing attributes", "use custom::test; use tokio::test;\n" + check, "", 1, 0},
+		{"attribute arguments", "macro_rules! should_panic { () => { 1 } }\n#[should_panic(expected = \"oops\")]\n" + check, "adds runs", 0, 1},
 		{"shadowed", "use custom::test;\n" + check, "", 1, 0},
 		{"result", "#[test]\nfn adds() -> Result<(), String> { Ok(()) }", "adds runs", 0, 0},
 		{"runtime", "#[tokio::test]\nasync fn adds() {}", "adds runs", 0, 0},
@@ -50,4 +57,29 @@ func TestRustAttributeIdentity(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAttributeLookupAcrossModules(t *testing.T) {
+	t.Parallel()
+	scan, trees := scanOf(t, frameworks.Builtin(), map[string]string{
+		"src/lib.rs": "macro_rules! test { () => { 3 } }\nmod sample;",
+		"src/sample.rs": "macro_rules! local { () => { 5 } }\n" +
+			"#[test] fn explicit() {}\n#[local] fn custom() {}",
+	})
+	for _, tree := range trees {
+		if tree.Path() != "src/sample.rs" {
+			continue
+		}
+		tests, _, err := scan.Discover(tree)
+		if err != nil || summary(tests) != "explicit runs" {
+			t.Fatalf("tests %q, error %v", summary(tests), err)
+		}
+		fn := functionNamed(tree.Root(), "custom")
+		name := fn.One(syntax.PartAnnotations).One(syntax.PartValue)
+		if id := scan.program.Identity(name); id.Outcome != resolve.Unknown {
+			t.Fatalf("unsupported attribute resolved as %+v", id)
+		}
+		return
+	}
+	t.Fatal("missing module")
 }
