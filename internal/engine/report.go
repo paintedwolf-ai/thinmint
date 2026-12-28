@@ -10,6 +10,7 @@ import (
 type Report struct {
 	Diagnostics           []Diagnostic `json:"-"`
 	baseFindingIDs        map[string]bool
+	baseMoves             fileMoves // only while evaluating the base revision
 	unprovenNew           map[string]bool
 	failed                map[*graph.Test]bool // a defect stopped a step of their analysis
 	fullGated             []Finding

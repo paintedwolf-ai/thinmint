@@ -70,9 +70,9 @@ type comparison struct {
 	prior    map[*graph.Test]*graph.Test
 }
 
-func sameClaim(f Finding, owner, path string) func(any) bool {
+func sameClaim(f Finding, owner, path string, moves fileMoves) func(any) bool {
 	return func(data any) bool {
-		return f.key == digest(f.Rule.ID, owner, bindingKey(data, Finding{Rule: f.Rule, Evidence: evidence(data)}, path))
+		return f.key == digest(f.Rule.ID, owner, bindingKey(data, Finding{Rule: f.Rule, Evidence: evidence(data)}, path, moves))
 	}
 }
 
@@ -111,7 +111,7 @@ func (c *comparison) before(t *graph.Test, g *Group, f Finding) baseState {
 	if c.unreadable(prev, t) {
 		return undecided
 	}
-	state := c.was.absence(c.plan, f.Rule, prev, sameClaim(f, g.ID, prev.Path))
+	state := c.was.absence(c.plan, f.Rule, prev, sameClaim(f, g.ID, prev.Path, c.was.report.baseMoves))
 	if state == absent && uncertainInputs(f, c.was.groups[prev]) {
 		return undecided
 	}
@@ -128,20 +128,20 @@ func (c *comparison) gone(t *graph.Test, g *Group, f Finding) bool {
 	if t.Incomplete() || uncertainInputs(f, g) {
 		return false
 	}
-	return t.Skipped || c.now.absence(c.plan, f.Rule, t, sameClaim(f, g.ID, t.Path)) == absent
+	return t.Skipped || c.now.absence(c.plan, f.Rule, t, sameClaim(f, g.ID, t.Path, nil)) == absent
 }
 
 // compareBase evaluates the base declarations behind the selected tests and
 // separates new, existing and undecided findings.
-func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *snapshot, previous []*graph.Test, paired map[*graph.Test]*graph.Test, selected []selectedTest) {
-	scratch := &Report{Run: Run{Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}}}
+func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *snapshot, prior priorEvidence, selected []selectedTest) {
+	scratch := &Report{baseMoves: prior.sites.before.moves, Run: Run{Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}}}
 	defer func() {
 		for _, e := range scratch.Run.Errors {
 			r.Run.Errors = append(r.Run.Errors, Unanalyzed{Path: e.Path, Reason: inBase + e.Reason})
 		}
 	}()
-	was := fileAt(scratch, old, previous, map[*graph.Test]*Group{})
-	c := &comparison{plan: p, now: now, was: was, prior: paired}
+	was := fileAt(scratch, old, prior.tests, map[*graph.Test]*Group{})
+	c := &comparison{plan: p, now: now, was: was, prior: prior.paired}
 	var evaluated []selectedTest
 	for _, item := range selected {
 		t, prev, g := item.test, item.prev, item.group
