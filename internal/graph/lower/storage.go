@@ -198,11 +198,8 @@ func (w *mutation) loseViews(object, by *graph.Value, store bool) bool {
 		if v.Kind != "member" || len(v.Args) == 0 {
 			break
 		}
-		if v.IndexAccess {
-			if w.someOf[v] != nil && w.views[v] == nil {
-				w.loseGroup(v.Args[0], by)
-			}
-			break
+		if selected := w.someOf[v]; selected != nil && w.views[v] == nil {
+			w.loseGroup(selected, by)
 		}
 		v = v.Args[0]
 	}
