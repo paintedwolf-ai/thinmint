@@ -136,7 +136,11 @@ func (e *env) cell(s *slot) cell {
 
 func (e *env) set(s *slot, v *graph.Value, at int) { e.write(cell{slot: s, value: v, at: at}) }
 
-func (e *env) lose(s *slot, l *loss) { e.write(cell{slot: s, at: l.at, loss: l}) }
+func (e *env) lose(s *slot, l *loss) {
+	if l != nil {
+		e.write(cell{slot: s, at: l.at, loss: l})
+	}
+}
 
 func (e *env) write(c cell) {
 	s := c.slot

@@ -121,7 +121,7 @@ func (w binder) compound(n, target syntax.Node) *graph.Value {
 	var after *graph.Value
 	switch op {
 	case syntax.OpAnd, syntax.OpOr, syntax.OpCoalesce:
-		after = operators{w.walker}.shortCircuit(op, n, before, right)
+		after = operators{w.walker}.shortCircuit(op, n, before, right, target, source)
 	default:
 		after = operators{w.walker}.binary(n, op, before, right())
 	}
@@ -256,7 +256,7 @@ func (b binder) bindThrough(t syntax.Node, p, v *graph.Value) {
 	if s := b.about[p].address; s != nil {
 		if b.views[p] != nil {
 			b.markWrite(p)
-			spread{&b.state}.mutation().loseViews(p, cmp.Or(v, p), true)
+			spread{&b.state}.mutation().loseViews(p, cmp.Or(v, p), t)
 		}
 		b.set(s, v)
 		return
@@ -445,8 +445,8 @@ func (b binder) write(target syntax.Node, object *graph.Value, name string, v *g
 	}
 	by := cmp.Or(v, object)
 	m := spread{&b.state}.mutation()
-	m.loseHeld(b.someOf[object], by)
-	m.loseViews(object, by, true)
+	m.loseHeld(b.someOf[object], by, false)
+	m.loseViews(object, by, target)
 	if b.sharedByValue(object) {
 		old := b.now.env.get(b.memberSlot(object, name))
 		if old == nil {
