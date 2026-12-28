@@ -99,6 +99,7 @@ func TestReplacedGuards(t *testing.T) {
 }
 
 func TestRemovedGuardIdentity(t *testing.T) {
+	t.Parallel()
 	files := func(flag string, revised, reverse bool) map[string]string {
 		g, p := "if area(3)!=6 { t.Fatal() }", "assert area(3)==6"
 		if revised {

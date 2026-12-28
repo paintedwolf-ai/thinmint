@@ -56,6 +56,9 @@ it("changed",()=>{const value: string = render(2); expect(value.length).toBe(2)}
 			if !strings.Contains(strings.ToLower(g.Test), "render") || !supported[g.Declaration.Path] || f.Witness == nil || len(f.Related) == 0 {
 				t.Fatalf("unexpected finding in %s: %+v", g.Test, f)
 			}
+			if f.Witness.RejectingKind != "equality" || f.RecommendedCheck != "equality" {
+				t.Errorf("%s: missing prior equality in revision guidance: %+v", g.Test, f)
+			}
 			delete(supported, g.Declaration.Path)
 			var alt string
 			if json.Unmarshal([]byte(f.Witness.Value), &alt) != nil || len(alt) != 2 || alt == "ab" {

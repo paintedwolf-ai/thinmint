@@ -73,9 +73,10 @@ var (
 // extracted from repository Markdown documentation independently of generated
 // CLI help.
 type DocCLI struct {
-	Commands []string
-	Flags    []string
-	CmdFlags map[string][]string
+	Commands    []string
+	Flags       []string
+	CmdFlags    map[string][]string
+	SubCmdFlags map[string][]string
 }
 
 // ExtractDocCLI extracts documented `thinmint <cmd>` commands, explicit
@@ -86,6 +87,7 @@ func ExtractDocCLI(docs map[string]string) DocCLI {
 	cmdSet := map[string]bool{}
 	flagSet := map[string]bool{}
 	cmdFlagSet := map[string]map[string]bool{}
+	subCmdFlagSet := map[string]map[string]bool{}
 	for _, body := range docs {
 		for _, span := range inlineCodeSpanRe.FindAllStringSubmatch(body, -1) {
 			code := strings.TrimSpace(span[1])
@@ -96,6 +98,21 @@ func ExtractDocCLI(docs map[string]string) DocCLI {
 				}
 				cmd := toks[1]
 				cmdSet[cmd] = true
+				sub := ""
+				if cmd == "rules" {
+					for i := 2; i < len(toks); i++ {
+						if strings.HasPrefix(toks[i], "--") {
+							if !strings.Contains(toks[i], "=") && i+1 < len(toks) && !strings.HasPrefix(toks[i+1], "--") {
+								i++
+							}
+							continue
+						}
+						if identTokenRe.MatchString(toks[i]) {
+							sub = toks[i]
+						}
+						break
+					}
+				}
 				for _, tok := range toks[2:] {
 					m := longFlagTokenRe.FindStringSubmatch(tok)
 					if len(m) == 2 && m[1] != "help" {
@@ -104,6 +121,13 @@ func ExtractDocCLI(docs map[string]string) DocCLI {
 							cmdFlagSet[cmd] = map[string]bool{}
 						}
 						cmdFlagSet[cmd][m[1]] = true
+						if sub != "" {
+							key := cmd + " " + sub
+							if subCmdFlagSet[key] == nil {
+								subCmdFlagSet[key] = map[string]bool{}
+							}
+							subCmdFlagSet[key][m[1]] = true
+						}
 					}
 				}
 			} else if strings.HasPrefix(code, "--") {
@@ -119,6 +143,7 @@ func ExtractDocCLI(docs map[string]string) DocCLI {
 	}
 	var out DocCLI
 	out.CmdFlags = map[string][]string{}
+	out.SubCmdFlags = map[string][]string{}
 	for c := range cmdSet {
 		out.Commands = append(out.Commands, c)
 	}
@@ -132,6 +157,14 @@ func ExtractDocCLI(docs map[string]string) DocCLI {
 		}
 		slices.Sort(fs)
 		out.CmdFlags[cmd] = fs
+	}
+	for key, fset := range subCmdFlagSet {
+		var fs []string
+		for f := range fset {
+			fs = append(fs, f)
+		}
+		slices.Sort(fs)
+		out.SubCmdFlags[key] = fs
 	}
 	slices.Sort(out.Commands)
 	slices.Sort(out.Flags)
@@ -396,6 +429,9 @@ var Family = invariants.Family{
 				r.Expect(len(docCLI.Commands), "documented CLI commands in README.md/docs")
 				r.Expect(len(docCLI.Flags), "documented CLI flags in README.md/docs")
 				for _, msg := range CheckDocCLIParity(specByCmd, docCLI) {
+					r.ReportAt(pos, invariants.ID{Call: "cli_surface", Finding: "doc_mismatch", Key: "documentation"}, "%s", msg)
+				}
+				for _, msg := range CheckDocSubcommandParity(cmds, docCLI) {
 					r.ReportAt(pos, invariants.ID{Call: "cli_surface", Finding: "doc_mismatch", Key: "documentation"}, "%s", msg)
 				}
 			},

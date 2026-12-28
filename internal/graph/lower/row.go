@@ -1,0 +1,227 @@
+package lower
+
+import (
+	"cmp"
+	"slices"
+	"strconv"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+// A table takes its inputs at the statement that supplies them. A later
+// statement may itself run before setup, for example a conditional skip.
+func (t *trial) registrationInputs(root syntax.Node) map[syntax.Node][]int {
+	if t.row == nil {
+		return nil
+	}
+	var inputs map[syntax.Node][]int
+	for i, c := range t.row.Cells {
+		n := c.Value
+		if n.Valid() && n.Kind() == syntax.Literal {
+			continue
+		}
+		if t.held == nil {
+			t.held = make([]*slot, len(t.row.Cells))
+		}
+		if !n.Valid() || n.Tree() != root.Tree() {
+			t.captureCell(i)
+			continue
+		}
+		for n.Parent().Valid() && n.Parent() != root {
+			n = n.Parent()
+		}
+		if inputs == nil {
+			inputs = make(map[syntax.Node][]int)
+		}
+		inputs[n] = append(inputs[n], i)
+	}
+	return inputs
+}
+
+// A later write can mutate an object through an alias but cannot replace
+// the reference held by the row.
+func (t *trial) captureCell(i int) {
+	n := t.row.Cells[i].Value
+	var v *graph.Value
+	if n.Valid() && t.registrationValue(n) {
+		v = t.eval(n)
+	} else {
+		if !n.Valid() {
+			n = t.row.At
+		}
+		v = t.unreadRegistration(unknown{at: n, extent: graph.VariableExtent, reason: "the value computed while registering a row is not known"})
+	}
+	s := &slot{at: t.nextSlot()}
+	t.set(s, v)
+	t.held[i] = s
+}
+
+func (t *trial) unreadRegistration(u unknown) *graph.Value {
+	v := u.value(t.walker)
+	call{walker: t.walker, at: u.at}.reachable(v, v.Deps)
+	return v
+}
+
+// A call that supplied the table is not a call made by the test.
+func (t *trial) registrationValue(n syntax.Node) bool {
+	switch n.Kind() {
+	case syntax.Literal, syntax.Name:
+		return true
+	case syntax.Lambda:
+		if t.rules.ScopeDefaults == language.Around {
+			for _, p := range n.All(syntax.PartParameters) {
+				if d := p.One(syntax.PartDefault); d.Valid() && !t.registrationValue(d) {
+					return false
+				}
+			}
+		}
+		return true
+	case syntax.Conversion:
+		if !n.Has(syntax.IsErased) {
+			return false
+		}
+		v := n.One(syntax.PartValue)
+		return v.Valid() && t.registrationValue(v)
+	case syntax.Collection, syntax.Entry, syntax.Member, syntax.OperatorNode:
+		for _, child := range n.Children() {
+			if !t.registrationValue(child) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+type rowSpecialization struct {
+	slot  *slot
+	prior *graph.Value
+	at    int
+	bound *graph.Value
+}
+
+func (w *walker) bindRow(row *lifecycle.Row, held []*slot) []rowSpecialization {
+	if row == nil {
+		return nil
+	}
+	var specs []rowSpecialization
+	params := make([]graph.Parameter, len(row.Cells))
+	for i, c := range row.Cells {
+		var v *graph.Value
+		switch {
+		case held == nil || c.Value.Valid() && c.Value.Kind() == syntax.Literal:
+			v = w.eval(c.Value)
+		case held[i] != nil:
+			v = w.now.env.get(held[i])
+		}
+		if v == nil {
+			v = w.made(row.At, "id")
+			v.Unknown = true
+		}
+		params[i] = graph.Parameter{Value: v, Name: c.Name}
+		if key := c.Key; key != nil {
+			params[i].MapEntry = key.Map.Valid()
+			if sp, ok := (binder{w}).bindKey(&params[i], key, c.Value); ok {
+				specs = append(specs, sp)
+			}
+		}
+		if c.Target.Valid() {
+			if sp, ok := (binder{w}).bindRowTarget(&params[i], c.Target, c.Key, v); ok {
+				specs = append(specs, sp)
+			}
+		}
+	}
+	// Order only the identity projection. Bind in source order.
+	if len(params) > 1 && params[0].Name != "" {
+		slices.SortFunc(params, func(a, b graph.Parameter) int { return cmp.Compare(a.Name, b.Name) })
+	}
+	w.test.Parameters = params
+	return specs
+}
+
+// Only specialize the loop item supplied by the loop, never a later write.
+func (b binder) bindRowTarget(p *graph.Parameter, dst syntax.Node, k *lifecycle.LoopKey, v *graph.Value) (rowSpecialization, bool) {
+	var matched *target
+	for _, loop := range slices.Backward(b.targets) {
+		if k != nil && loop.node == k.Loop {
+			matched = loop
+			break
+		}
+		if _, item := loop.node.IterationTargets(); item.Valid() && item == dst {
+			matched = loop
+			break
+		}
+	}
+	if matched == nil {
+		b.bind(dst, v)
+		return rowSpecialization{}, false
+	}
+	name := dst
+	if name.Kind() == syntax.Binding {
+		name = name.One(syntax.PartTargets)
+	}
+	if name.Kind() != syntax.Name {
+		b.bind(dst, v)
+		return rowSpecialization{}, false
+	}
+	id := b.Identity(name).Binding
+	if matched.item != nil && id.Scope.Valid() {
+		s := b.slotOf(id)
+		if cur, at, lost := b.now.env.last(s); len(lost) == 0 && cur == matched.item {
+			b.bind(dst, v)
+			return rowSpecialization{slot: s, prior: cur, at: at, bound: v}, true
+		}
+	}
+	p.Value = b.made(dst, "id")
+	p.Value.Unknown = true
+	b.test.RowKind = graph.UnidentifiedRows
+	b.test.LiteralRowHash = nil
+	b.unknown(unknown{reason: "the loop item at registration is not established", at: dst, extent: graph.VariableExtent})
+	return rowSpecialization{}, false
+}
+
+// A resolved item can come from a different literal. Never borrow its
+// enclosing key or evaluate a key expression again at registration.
+func (b binder) bindKey(p *graph.Parameter, k *lifecycle.LoopKey, item syntax.Node) (rowSpecialization, bool) {
+	if p.MapEntry {
+		entry := item.Parent()
+		if !entry.Valid() || entry.Kind() != syntax.Entry || entry.Parent() != k.Map || entry.One(syntax.PartValue) != item {
+			return rowSpecialization{}, false
+		}
+		key := entry.One(syntax.PartKey)
+		if !key.Valid() || key.Kind() != syntax.Literal || !key.Literal().Complete {
+			return rowSpecialization{}, false
+		}
+		p.Key = b.writtenLiteral(key)
+		if !k.Target.Valid() {
+			return rowSpecialization{}, false
+		}
+	}
+	// Only specialize the value supplied by the loop, never a later write.
+	for _, loop := range slices.Backward(b.targets) {
+		if loop.node != k.Loop {
+			continue
+		}
+		id := b.Identity(k.Target).Binding
+		if loop.key == nil || !id.Scope.Valid() {
+			break
+		}
+		s := b.slotOf(id)
+		cur, at, lost := b.now.env.last(s)
+		if len(lost) != 0 || cur != loop.key {
+			break
+		}
+		if !p.MapEntry {
+			p.Key = b.literal(k.Target, syntax.LiteralValue{Form: "number", Value: strconv.Itoa(k.Position), Complete: true})
+		}
+		b.bind(k.Target, p.Key)
+		return rowSpecialization{slot: s, prior: cur, at: at, bound: p.Key}, true
+	}
+	b.test.RowKind = graph.UnidentifiedRows
+	b.test.LiteralRowHash = nil
+	b.unknown(unknown{reason: "the loop key at registration is not established", at: k.Target, extent: graph.VariableExtent})
+	return rowSpecialization{}, false
+}
