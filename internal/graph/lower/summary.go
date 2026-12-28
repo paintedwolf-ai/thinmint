@@ -106,8 +106,8 @@ type summarizer struct {
 	within     *summarizer // the function whose call led here
 	depth      int
 	partial    partials
-	at         syntax.Node              // what is being read
-	unsure     bool                     // whether what is marked changes
+	at         syntax.Node // what is being read
+	unsure     bool        // whether what is marked changes
 	out        *summary
 }
 
