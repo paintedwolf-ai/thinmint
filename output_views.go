@@ -264,7 +264,25 @@ func mdFinding(f engine.Finding, incomplete bool) (rule, evidence, advice string
 	return rule, strings.Join(parts, "<br>"), mdEscape(rec)
 }
 
+type errWriter struct {
+	w   io.Writer
+	err error
+}
+
+func (e *errWriter) Write(p []byte) (int, error) {
+	if e.err != nil {
+		return 0, e.err
+	}
+	n, err := e.w.Write(p)
+	if err != nil {
+		e.err = err
+	}
+	return n, err
+}
+
 func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedList []engine.Finding, gateEnabled bool) error {
+	ew := &errWriter{w: w}
+	w = ew
 	fmt.Fprintf(w, "## thinmint summary\n\n")
 	if gateEnabled {
 		blocked := len(gated) > 0
@@ -425,5 +443,5 @@ func writeMarkdown(w io.Writer, r *engine.Report, gated map[string]bool, gatedLi
 			}
 		}
 	}
-	return nil
+	return ew.err
 }
