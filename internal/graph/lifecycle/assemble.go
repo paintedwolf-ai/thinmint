@@ -107,10 +107,10 @@ func (in *inputs) rowGaps(f *found) {
 	if len(in.test.Rows) < 2 {
 		return
 	}
-	// Fast path: homogeneous rows with identical width and matching targets
-	// cannot omit a parameter supplied by a sibling row.
+	// Fast path: homogeneous unkeyed rows with identical width and matching
+	// targets cannot omit a parameter supplied by a sibling row.
 	first := in.test.Rows[0].Cells
-	mixed := false
+	mixed := slices.ContainsFunc(first, func(c Cell) bool { return c.Key != nil })
 	for i := 1; i < len(in.test.Rows) && !mixed; i++ {
 		cells := in.test.Rows[i].Cells
 		if len(cells) != len(first) {
@@ -118,7 +118,7 @@ func (in *inputs) rowGaps(f *found) {
 			break
 		}
 		for j, c := range cells {
-			if c.Target != first[j].Target {
+			if c.Key != nil || c.Target != first[j].Target {
 				mixed = true
 				break
 			}
