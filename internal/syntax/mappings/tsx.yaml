@@ -375,7 +375,7 @@ kinds:
     parts: {annotations: {use: decorators}, type_parameters: {field: type_parameters}, bases: {use: bases}, members: {field: body}}
   class:
     is: class
-    set: {form: class, name: {from: {field: name}}}
+    set: {form: class, scope: self, space: value, name: {from: {field: name}}}
     parts: {annotations: {field: decorator}, type_parameters: {field: type_parameters}, bases: {use: bases}, members: {field: body}}
   class_heritage: {transparent: true}
   extends_clause: {transparent: true}
@@ -483,7 +483,7 @@ kinds:
     parts: {type_parameters: {field: type_parameters}, bases: {field: value}}
   enum_declaration:
     is: class
-    set: {form: enum, name: {from: {field: name}}, const: {has: {child: ["'const'"]}}}
+    set: {form: enum, space: value, name: {from: {field: name}}, const: {has: {child: ["'const'"]}}}
     parts: {members: {field: body}}
   enum_body:
     every: {split: "','"}

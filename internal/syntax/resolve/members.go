@@ -420,7 +420,7 @@ func (d *decl) at(home syntax.Node) *decl {
 func (q *kinship) own(parts []part, name string, r role, at syntax.Node) (out []*decl, open bool) {
 	for _, p := range parts {
 		for _, d := range p.file.named(p.node, name, r) {
-			if d.kind != typeParameter {
+			if !d.header {
 				out = append(out, d)
 			}
 		}
