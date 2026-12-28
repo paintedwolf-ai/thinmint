@@ -17,8 +17,7 @@ var built = map[string][]string{
 	"effect": {"check", "comparison", "step", "failure", "skip", "output", "wildcard", "ambient", "none", "size", "text", "message", "pure", "quantifier", "nullable", "protects", "double", "verify", "recovers"},
 
 	// What a check states. compares has its own rule in states.
-	"kind": nil, "compares": nil, "each": nil, "never_accepts": nil,
-	"accepts_type": nil,
+	"kind": nil, "compares": nil, "each": nil, "never_accepts": nil, "accepts_type": nil,
 	"syntax": {"regex"}, "nulls": {"null"}, "combines": {"max"}, "view": {"size", "message", "type_tag"},
 
 	"use": {"value", "must_fail", "must_not_fail", "holds_checks"}, "accepts": nil, "skip_when": nil,
