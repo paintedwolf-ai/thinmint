@@ -184,6 +184,11 @@ func (r doubles) replaces(s checks.Step, by *graph.Value, operands []*graph.Valu
 		within.within = append(within.within, d)
 	}
 	if d.during != "block" || within != nil && within.scope {
+		// A spy can reuse an existing double instead of wrapping it.
+		// Restoring it need not expose the previous configured answer.
+		if s.Row.Original == "called" && r.about[original].double != nil {
+			spread{&r.state}.lose(at, v)
+		}
 		stage{&r.state}.begin(d)
 	}
 	if s.Row.Returns == "given" {
@@ -265,6 +270,11 @@ func (w stage) begin(d *double) {
 	}
 	if d.before == nil {
 		d.before = &slot{at: w.nextSlot()}
+	}
+	// Installation through another name can change a standing double,
+	// including what will remain after restoring this one.
+	for _, other := range w.overlap(d.at) {
+		spread{w.state}.lose(other.at, d.value)
 	}
 	w.set(d.before, w.now.env.get(d.at))
 	if !slices.Contains(w.standing.in[d.at], d) {

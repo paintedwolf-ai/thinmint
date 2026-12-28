@@ -277,11 +277,13 @@ func TestReplacementThroughInjectedReceiver(t *testing.T) {
 			{"", "spy.mockRestore();", "rates.load()", "original", 0, 0},
 			{"", "if(flag)spy.mockRestore();", "rates.load()", "unknown", 0, 1},
 			{"", "const other=jest.spyOn(rates,'load').mockReturnValue(7);", "service.load()", "unknown", 0, 2},
-			{"", "const other=jest.spyOn(rates,'load').mockReturnValue(7);other.mockRestore();", "service.load()", "configured", 1, 0},
+			{"", "const other=jest.spyOn(rates,'load').mockReturnValue(7);other.mockRestore();", "service.load()", "unknown", 0, 1},
+			{"", "const other=jest.spyOn(service,'load').mockReturnValue(7);other.mockRestore();", "service.load()", "unknown", 0, 1},
+			{"service=new rates.Store();", "const other=jest.spyOn(rates,'load').mockReturnValue(7);other.mockRestore();", "service.load()", "configured", 1, 0},
 		} {
 			t.Run(ext+"/"+tc.setup+tc.change+tc.read, func(t *testing.T) {
 				g := lowered(t, map[string]string{
-					"rates." + ext: "export function load(){return 5}\nexport function price(){return 5}",
+					"rates." + ext: "export function load(){return 5}\nexport function price(){return 5}\nexport class Store {load(){return 5}}",
 					"rates.test." + ext: `import {beforeEach, test, expect, jest} from "@jest/globals";
 import {TestBed, PriceService, flag} from "settings";
 import * as rates from "./rates";

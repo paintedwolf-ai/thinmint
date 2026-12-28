@@ -384,7 +384,7 @@ func (w stage) overlap(from *slot) []*double {
 		if d.at == from || d.at.memberName() != name || !w.openReceiver(d.at) && !w.openReceiver(from) {
 			continue
 		}
-		if v, sure := w.settled(w.now.env.get(d.at)); (!sure || v == d.value) && !d.absent(w.now) {
+		if v, sure := w.settled(w.now.env.get(d.at)); (!sure || v == d.value || v.Unknown) && !d.absent(w.now) {
 			possible = append(possible, d)
 		}
 	}
