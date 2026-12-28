@@ -127,7 +127,7 @@ func (e *reader) under(m mark, at syntax.Node, is bool) mark {
 	if c.Build() {
 		holds = built(at, resolve.WithTests)
 	} else {
-		m.assumed = slices.Concat(m.assumed, e.gather(func() { holds = e.truth(at) }))
+		m.assumed = mergeAssumed(m.assumed, e.gather(func() { holds = e.truth(at) }))
 	}
 	switch holds {
 	case unsettled:
