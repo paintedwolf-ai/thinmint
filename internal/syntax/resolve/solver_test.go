@@ -274,3 +274,41 @@ func TestClassesWithSharedBases(t *testing.T) {
 	expect(t, p, "t.py", []want{{"#1", fmt.Sprintf("A%d().end", levels), "t.py:2 function"}, {"#2", fmt.Sprintf("A%d().gone", levels), "unknown"}})
 	expect(t, p, "a.go", []want{{"//1", "a.End", "a.go:3 field"}, {"//2", "a.Gone", "unknown"}})
 }
+
+func TestLineageSeparatesLocalAndOutsideBases(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		source string
+		local  bool
+	}{
+		{"class Added: pass", true},
+		{"def Added(): pass", false},
+	} {
+		t.Run(tc.source, func(t *testing.T) {
+			p := project(t, nil, map[string]string{"m.py": `from library import Outer
+class Root: pass
+` + tc.source + `
+class Child(Root, Outer, Added): pass
+Child()  #1
+`})
+			child := p.Identity(at(t, p, "m.py", "#1", "Child")).Decl
+			for range 2 {
+				classes, outside, _ := p.Lineage(child)
+				if len(classes) < 2 || classes[0] != child || classes[1].Name() != "Root" {
+					t.Fatalf("local classes: %v", classes)
+				}
+				if len(outside) == 0 || outside[0].Outcome != External || outside[0].FullName() != "library.Outer" || outside[0].At.One(syntax.PartName).Name() != "Outer" {
+					t.Fatalf("external base: %v", outside)
+				}
+				if tc.local {
+					if len(classes) != 3 || classes[2].Name() != "Added" || len(outside) != 1 {
+						t.Fatalf("local base: %v, outside %v", classes, outside)
+					}
+				} else if len(classes) != 2 || len(outside) != 2 || outside[1].At.One(syntax.PartName).Name() != "Added" || outside[1].Outcome != Unknown || outside[1].Reason == "" {
+					t.Fatalf("unresolved base: %v, outside %v", classes, outside)
+				}
+				outside[0].Identity = Identity{} // the caller owns this copy
+			}
+		})
+	}
+}
