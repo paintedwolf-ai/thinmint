@@ -204,7 +204,7 @@ def f():
     m.go()  #4
 `,
 	}
-	check := func(files map[string]string, want bool) {
+	check := func(files map[string]string, want bool, wantPath string) {
 		p := project(t, nil, files)
 		found := func(what string, assumed []Assumption) {
 			t.Helper()
@@ -220,18 +220,25 @@ def f():
 			t.Errorf("%d functions", len(fns))
 		}
 		found("the functions", assumed)
-		if _, ok := p.Constant(name("#2", "kit.SIZE")); ok {
-			c, _ := p.Constant(name("#2", "kit.SIZE"))
-			found("the constant", c.Assumed)
+		c, ok := p.Constant(name("#2", "kit.SIZE"))
+		if !ok {
+			t.Fatalf("constant kit.SIZE did not resolve (wantPath=%s)", wantPath)
 		}
+		if !c.Literal.Complete || c.Literal.Value != "3" {
+			t.Errorf("constant kit.SIZE literal = %+v, want complete value \"3\"", c.Literal)
+		}
+		if !c.At.Valid() || c.At.Tree().Path() != wantPath {
+			t.Errorf("constant kit.SIZE provenance = %v, want %s", c.At.Valid(), wantPath)
+		}
+		found("the constant", c.Assumed)
 		_, _, assumed = p.Lineage(p.Identity(name("#3", "Mine")).Decl)
 		found("the lineage", assumed)
 		found("the inherited member", p.Identity(name("#4", "m.go")).Assumed)
 	}
-	check(files, true)
+	check(files, true, "third_party/kit/__init__.py")
 	files["kit/__init__.py"] = files["third_party/kit/__init__.py"]
 	delete(files, "third_party/kit/__init__.py")
-	check(files, false)
+	check(files, false, "kit/__init__.py")
 }
 
 func TestImports(t *testing.T) {

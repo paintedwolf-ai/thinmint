@@ -43,17 +43,35 @@ func TestFirstRunShowsObservationsAndFilters(t *testing.T) {
 	}
 
 	// --severity medium filters out low-only groups while preserving medium/high.
+	var lowCount int
+	var wantMedIDs []string
+	for _, g := range plain.Groups {
+		if g.Severity == "low" {
+			lowCount++
+			continue
+		}
+		for _, f := range g.Findings {
+			wantMedIDs = append(wantMedIDs, g.Declaration.Path+"::"+g.Test+":"+f.ID)
+		}
+	}
+	if lowCount == 0 || len(wantMedIDs) == 0 {
+		t.Fatalf("plain scan must contain mixed severities: low=%d non_low=%d groups=%+v", lowCount, len(wantMedIDs), plain.Groups)
+	}
 	med, err := engine.Scan(plan, engine.Options{Severity: "medium", Workers: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
+	var gotMedIDs []string
 	for _, g := range med.Groups {
 		if g.Severity == "low" {
 			t.Fatalf("low severity group escaped medium filter: %+v", g)
 		}
+		for _, f := range g.Findings {
+			gotMedIDs = append(gotMedIDs, g.Declaration.Path+"::"+g.Test+":"+f.ID)
+		}
 	}
-	if len(med.Groups) >= len(plain.Groups) {
-		t.Fatalf("expected medium filter to drop low groups: med=%d plain=%d", len(med.Groups), len(plain.Groups))
+	if len(gotMedIDs) == 0 || !slices.Equal(gotMedIDs, wantMedIDs) {
+		t.Fatalf("medium filter surviving identities = %v, want %v", gotMedIDs, wantMedIDs)
 	}
 
 	// --rule selection and explain still behave as before.
