@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
 
 // An import can stop anywhere in a path, so the place where it stops says
@@ -97,6 +99,62 @@ Info.match  #4
 		names, in := id.In(c.module)
 		if id.Outcome != Definite || in != (c.want != "") || strings.Join(names, ".") != c.want || c.assumed != (len(id.Placed) > 0) {
 			t.Errorf("%s %s in %s: got %q %t %s, placed %v (%s)", c.file, c.text, c.module, names, in, said(id), id.Placed, id.Reason)
+		}
+	}
+}
+
+func TestImplicitNameResolution(t *testing.T) {
+	t.Parallel()
+	p := project(t, rows{"": {"pick", "fallback"}}, map[string]string{"client.py": "pass\n"})
+	tree, _ := p.Tree("client.py")
+	for _, sep := range []string{".", "::", "∙:"} {
+		rules := tree.Surface().Rules
+		rules.NamePath.Separator = sep
+		rules.ImportImplicit = language.Implicit{
+			Modules: []string{"global"},
+			Ambient: []string{
+				"first" + sep + "unpick", "middle" + sep + sep + "pick" + sep,
+				"last" + sep + "pick", "global", "absent", "other" + sep + "λ",
+			},
+		}
+		rules.ValueNullName = "global" + sep + "absent"
+		f := &file{tree: tree, rules: &rules}
+		for _, c := range []struct {
+			name, module string
+			members      []string
+			null         bool
+		}{
+			{"pick", "middle", []string{"pick"}, false},
+			{"global", "global", nil, false},
+			{"absent", "global", []string{"absent"}, true},
+			{"λ", "other", []string{"λ"}, false},
+			{"fallback", "", []string{"fallback"}, false},
+		} {
+			got, ok := p.implicit(f, c.name)
+			want := Binding{Module: c.module, Name: c.name}
+			if !ok || got.Outcome != External || got.Binding != want || got.Module != c.module ||
+				!slices.Equal(got.Members, c.members) || (got.flags&flagAmbientNull != 0) != c.null {
+				t.Errorf("separator %q, %q: got %+v, %t", sep, c.name, got, ok)
+			}
+		}
+		for _, miss := range []string{"ick", "first", "middle" + sep + "pick"} {
+			if got, ok := p.implicit(f, miss); ok {
+				t.Errorf("separator %q, %q unexpectedly resolved to %+v", sep, miss, got)
+			}
+		}
+	}
+}
+
+func TestImplicitMissCost(t *testing.T) {
+	p := New(nil, nil, nil, nil)
+	for _, surface := range language.Surfaces() {
+		f := &file{rules: &surface.Rules}
+		var found bool
+		allocs := testing.AllocsPerRun(20, func() {
+			_, found = p.implicit(f, "missingAmbientName")
+		})
+		if found || allocs != 0 {
+			t.Errorf("%s: missing name resolved %t, allocations per lookup %.1f", surface.Name, found, allocs)
 		}
 	}
 }

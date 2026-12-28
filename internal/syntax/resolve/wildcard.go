@@ -284,6 +284,11 @@ func changed(n, said syntax.Node, list string) bool {
 func (p *Program) implicit(f *file, name string) (Identity, bool) {
 	rule := f.rules.ImportImplicit
 	for _, full := range rule.Ambient {
+		// splitName ignores trailing separator runes. Only split possible
+		// matches, then compare the whole final component.
+		if !strings.HasSuffix(strings.TrimRight(full, f.rules.NamePath.Separator), name) {
+			continue
+		}
 		parts := f.splitName(full)
 		if len(parts) == 0 || parts[len(parts)-1] != name {
 			continue
