@@ -328,6 +328,21 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 	}
 	recordUnmatched("Value", uValL, uValR)
 
+	uUnkL, uUnkR := matchKind("Unknown", 4, func(l, r EntityFacts) int {
+		sc := 0
+		if l.Signature != "" && l.Signature == r.Signature {
+			sc += 8
+		}
+		if l.Label != "" && l.Label == r.Label {
+			sc += 4
+		}
+		if l.Role != "" && l.Role == r.Role {
+			sc += 2
+		}
+		return sc
+	})
+	recordUnmatched("Unknown", uUnkL, uUnkR)
+
 	nonTestAligned := 0
 	for _, a := range out.Alignments {
 		if a.Kind != "Test" {
@@ -386,8 +401,9 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 	recordUnmatched("Loop", uLoopL, uLoopR)
 
 	// Only align paths if the two tests share at least one aligned non-Test entity
-	// (or neither test has any operations/values/checks at all).
-	hasBody := len(lg["Operation"])+len(lg["Value"])+len(lg["Check"])+len(rg["Operation"])+len(rg["Value"])+len(rg["Check"]) > 0
+	// (or neither test has any operations/values/checks/unknowns at all).
+	hasBody := len(lg["Operation"])+len(lg["Value"])+len(lg["Check"])+len(lg["Unknown"])+
+		len(rg["Operation"])+len(rg["Value"])+len(rg["Check"])+len(rg["Unknown"]) > 0
 	if !hasBody || nonTestAligned > 0 {
 		uPathL, uPathR := matchKind("Path", 4, func(l, r EntityFacts) int {
 			sc := 0
@@ -423,10 +439,17 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 		return a.right.Index - b.right.Index
 	})
 
+	leftRefs := entityRefSet(left.Entities)
+	rightRefs := entityRefSet(right.Entities)
+	alignedLeftIdentity := make(map[string]string, len(alignedRightOfLeft))
+	for lref := range alignedRightOfLeft {
+		alignedLeftIdentity[lref] = lref
+	}
+
 	for _, p := range pairs {
 		le, re := p.left, p.right
-		lf := indexFactEntries(le.Facts, nil)
-		rf := indexFactEntries(re.Facts, alignedLeftOfRight)
+		lf := indexFactEntries(le.Facts, alignedLeftIdentity, "left:", leftRefs)
+		rf := indexFactEntries(re.Facts, alignedLeftOfRight, "right:", rightRefs)
 		fkeys := map[string]bool{}
 		for fk := range lf {
 			fkeys[fk] = true
@@ -491,34 +514,50 @@ func checkSharesAlignedTarget(l, r EntityFacts, alignedRightOfLeft map[string]st
 	return false
 }
 
-func indexFactEntries(entries []FactEntry, remap map[string]string) map[string]query.Truth {
+func entityRefSet(entities []EntityFacts) map[string]bool {
+	m := make(map[string]bool, len(entities))
+	for _, e := range entities {
+		m[fmt.Sprintf("%s#%d", e.Kind, e.Index)] = true
+	}
+	return m
+}
+
+func indexFactEntries(entries []FactEntry, remap map[string]string, unmatchedPrefix string, sideRefs map[string]bool) map[string]query.Truth {
 	m := make(map[string]query.Truth, len(entries))
 	for _, e := range entries {
-		arg := canonicalizeArg(e.Arg, remap)
+		arg := canonicalizeArg(e.Arg, remap, unmatchedPrefix, sideRefs)
 		m[e.Name+"\x00"+arg] = e.Truth
 	}
 	return m
 }
 
-func canonicalizeArg(arg string, remap map[string]string) string {
-	if arg == "" || len(remap) == 0 {
+func canonicalizeArg(arg string, remap map[string]string, unmatchedPrefix string, sideRefs map[string]bool) string {
+	if arg == "" {
 		return arg
 	}
-	if mapped, ok := remap[arg]; ok {
-		return mapped
+	rewrite := func(part string) (string, bool) {
+		if mapped, ok := remap[part]; ok {
+			return mapped, mapped != part
+		}
+		if unmatchedPrefix != "" && sideRefs[part] {
+			return unmatchedPrefix + part, true
+		}
+		return part, false
 	}
-	if strings.Contains(arg, ", ") {
-		parts := strings.Split(arg, ", ")
-		changed := false
-		for i, p := range parts {
-			if mapped, ok := remap[p]; ok {
-				parts[i] = mapped
-				changed = true
-			}
+	if !strings.Contains(arg, ", ") {
+		out, _ := rewrite(arg)
+		return out
+	}
+	parts := strings.Split(arg, ", ")
+	changed := false
+	for i, p := range parts {
+		if out, ok := rewrite(p); ok {
+			parts[i] = out
+			changed = true
 		}
-		if changed {
-			return strings.Join(parts, ", ")
-		}
+	}
+	if changed {
+		return strings.Join(parts, ", ")
 	}
 	return arg
 }
