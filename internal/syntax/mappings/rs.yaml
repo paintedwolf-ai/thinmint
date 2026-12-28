@@ -36,6 +36,13 @@ shared:
   # An attribute stands before its item as a sibling, or inside an arm, a field of a literal and an argument.
   has_cfg: {in: [{leading: [attribute_item]}, {child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}
   cfg: {any: [{every: {self: true, where: [{has: {leading: [attribute_item], where: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}], at: 2}}]}, is: operator, set: {ops: and}, parts: {operands: {leading: [attribute_item], where: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}}}, {leading: [attribute_item], where: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}]}
+  # Both spellings guard the module itself. Only its own body supplies inner attributes.
+  module_conditions:
+    in:
+      - all:
+          - {leading: [attribute_item]}
+          - {in: [{any: [{field: body}, {self: true, where: [{kind: [source_file]}]}]}, {child: [inner_attribute_item]}]}
+      - {child: [attribute], where: [{has: {child: [identifier], where: [{word: [cfg]}]}}]}
   holds_cfg: {in: [{child: [attribute_item]}, {child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}
   held_cfg: {any: [{every: {self: true, where: [{has: {child: [attribute_item], where: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}], at: 2}}]}, is: operator, set: {ops: and}, parts: {operands: {child: [attribute_item], where: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}}}, {child: [attribute_item], where: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}]}
   label: {in: [{child: [label]}, {child: [identifier]}]}
@@ -75,9 +82,9 @@ shared:
 kinds:
   source_file:
     cases:
-      - when: [{has: {in: [{child: [inner_attribute_item]}, {child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]
+      - when: [{has: {use: module_conditions}}]
         is: module
-        parts: {items: {is: branch, set: {decided: build}, parts: {arms: {is: arm, parts: {test: {any: [{every: {self: true, where: [{has: {in: [{child: [inner_attribute_item]}, {child: [attribute], where: [{has: {child: [identifier], where: [{word: [cfg]}]}}]}], at: 2}}]}, is: operator, set: {ops: and}, parts: {operands: {in: [{child: [inner_attribute_item]}, {child: [attribute], where: [{has: {child: [identifier], where: [{word: [cfg]}]}}]}]}}}, {in: [{child: [inner_attribute_item]}, {child: [attribute], where: [{has: {child: [identifier], where: [{word: [cfg]}]}}]}]}]}, body: {is: block, parts: {items: {child: [statement]}}}}}}}}
+        parts: {items: {is: branch, set: {decided: build}, parts: {arms: {is: arm, parts: {test: {any: [{every: {self: true, where: [{has: {in: [{use: module_conditions}], at: 2}}]}, is: operator, set: {ops: and}, parts: {operands: {use: module_conditions}}}, {use: module_conditions}]}, body: {is: block, parts: {items: {child: [statement]}}}}}}}}
         ignores: {shebang: it names the program that runs the file, attribute_item: a lint mark on the next item}
       - {is: module, parts: {items: {child: [statement]}}, ignores: {shebang: it names the program that runs the file, attribute_item: a lint mark on the next item}}
   shebang: {transparent: none}
@@ -97,6 +104,11 @@ kinds:
       - {transparent: true}
   inner_attribute_item:
     cases:
+      - when:
+          - {has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}
+          - {parent: [declaration_list], nearest: {of: [mod_item, foreign_mod_item, impl_item, trait_item], is: [mod_item]}}
+        transparent: none
+        ignores: {attribute: the branch around the module has the condition}
       - {when: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}, {parent: [source_file]}], transparent: none, ignores: {attribute: the branch around the file has the condition}}
       - {when: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}], opaque: a build condition on the block or module around it}
       - {when: [{has: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg_attr]}]}]}}], child: [attribute]}
@@ -138,7 +150,7 @@ kinds:
   # Declarations
   mod_item:
     cases:
-      - {when: [{has: {use: has_cfg}}], is: branch, set: {decided: build}, parts: {arms: {is: arm, parts: {test: {use: cfg}, body: {is: block, parts: {items: {use: mod}}}}}}}
+      - {when: [{has: {use: module_conditions}}], is: branch, set: {decided: build}, parts: {arms: {is: arm, parts: {test: {any: [{every: {self: true, where: [{has: {in: [{use: module_conditions}], at: 2}}]}, is: operator, set: {ops: and}, parts: {operands: {use: module_conditions}}}, {use: module_conditions}]}, body: {is: block, parts: {items: {use: mod}}}}}}}
       - {use: mod}
   declaration_list: {transparent: true, ignores: {attribute_item: a lint mark on the next item}}
   foreign_mod_item: {field: body, ignores: {"'unsafe'": the compiler alone checks it, extern_modifier: the calling convention changes no value, visibility_modifier: valid source uses only what it may see}}
