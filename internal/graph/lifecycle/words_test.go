@@ -107,6 +107,7 @@ plugin.word("t", lambda a, b: plugin.unit("in", lambda: 0), sys.windows, [[1, 2]
 choices = ["first", "second"]
 plugin.word("rows", lambda a: a, sys.windows, choices, "a", choices)
 plugin.word.quick("q", lambda: 0, sys.windows)
+plugin.word([[1]])("table", lambda x, context: context)
 plugin.word("r", lambda run: run(), sys.windows)
 made = plugin.word("m", lambda: 0, sys.windows)
 made("n", lambda: 0)
@@ -142,7 +143,7 @@ var (
 	}
 	wordLinks = values{
 		"quick": values{"modifies": []string{"tag"}},
-		"()":    values{"registers": "test", "by": "call", "title": argument(0), "body": argument(1)},
+		"()":    values{"registers": "test", "by": "call", "title": argument(0), "body": argument(1), "through": "parameter", "matched": "position", "provides": "handle"},
 	}
 )
 
@@ -173,6 +174,7 @@ var wordBases = map[string]values{
 	"unasked":            {"registers": "provider", "by": "annotation", "through": "parameter", "matched": "name", "when": "before"},
 	"skip":               {"by": "annotation", "modifies": []string{"skip"}, "condition": argument(2), "skip_when": "true"},
 	"tag":                {"by": "annotation", "modifies": []string{"tag"}},
+	"row link":           {"registers": "rows", "by": "call", "rows": values{"source": "values", "at": argument(0), "reach": "position"}, "yields": "next"},
 	"rows":               {"by": "annotation", "modifies": []string{"rows"}, "rows": filling},
 }
 

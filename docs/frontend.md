@@ -1727,6 +1727,11 @@ be passed by position or by label. An argument of a registering call that no row
 changes nothing. That rests on the assumption that nothing chooses tests by it, which
 the test records. `within` names the class around the test.
 `yields` names the chain that continues from what the registering call returns.
+A saved wrapper such as `const run = test.each(rows)` keeps the rows and
+conditions on its chain. The later `run(title, body)` registers the test.
+If the binding can change, the registration remains open. Passing the
+wrapper to another call leaves its direct use intact, but the recipient
+can change members such as `run.only`. Member calls then remain open.
 
 `marks` on an annotation row says that a member of its name without a row is a mark
 that only the project gives a meaning, as with pytest's `mark`. By itself it changes
@@ -1870,6 +1875,14 @@ same implicit position identify the same literal row. A loop that binds
 the index includes its position in that identity. Map keys remain part
 of the row even when the loop discards the key.
 
+In a Go range over a dense array or slice, a single variable receives
+the position. The row retains the item for identity. A key alone over a
+map or a JavaScript `for…in` leaves the rows unknown, as does iteration
+over an integer or string. A proven empty typed sequence rules out
+registration before any binding. The key convention describes keyed
+collections only. The scanner does not specialize values from Go channels
+or iterator functions.
+
 For a framework table supplied as a collection, thinmint reads a list or
 tuple. Some runners require a list. Text, dictionaries and sets used as
 tables leave the rows unknown. For example, pytest iterates characters
@@ -1905,6 +1918,14 @@ With `reach: position`, a list row supplies positional arguments. With
 The runner unpacks rows only if every row is an array. One non-array
 means every row passes whole, including empty arrays and objects.
 If the choice cannot be proved, the rows stay unknown.
+A row binding takes precedence over a runner input even when the parameter
+has the runner's type. On a `registers: rows` call, `row_arguments_only: true`
+means the wrapper forwards only the row arguments to the callback. Vitest
+`test.each` does this. An extra required parameter remains unresolved.
+Vitest `test.for` passes the whole row and then the test context.
+An unread whole row still occupies the first position. When the number
+of row arguments is unknown, a parameter type alone cannot establish
+where a runner input goes.
 A rest parameter collects arguments into a sequence. The analyzer leaves
 that binding unknown. Formatting the title does not decide the arguments.
 

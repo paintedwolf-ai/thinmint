@@ -227,6 +227,27 @@ func (n Node) One(p Part) Node {
 	return Node{}
 }
 
+// IterationTargets applies the binding convention for keyed collections.
+// It does not establish that the source is one (e.g. a Go channel).
+func (n Node) IterationTargets() (key, item Node) {
+	target := n.One(PartTarget)
+	if !target.Valid() {
+		return
+	}
+	entry := target
+	if entry.Kind() == Binding {
+		entry = entry.One(PartTargets)
+	}
+	if entry.Valid() && entry.Kind() == Entry && entry.One(PartKey).Valid() {
+		return entry.One(PartKey), entry.One(PartValue)
+	}
+	by := n.Attr(AttrBinds)
+	if by == string(language.Key) || by == "" && n.Tree().Surface().Rules.LoopSingle == language.Key {
+		return target, Node{}
+	}
+	return Node{}, target
+}
+
 // ElementType selects a collection's value type. Arrays list the element
 // before their length, maps list the key before their value.
 func (n Node) ElementType() Node {
