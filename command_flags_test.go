@@ -200,7 +200,7 @@ func TestReportRenderersPropagateWriteErrors(t *testing.T) {
 				Index: 0,
 				Label: "assert True",
 				Span:  graph.Span{Path: "test_example.py", Line: 2},
-				Facts: []engine.FactRow{{Name: "positive_constant", Truth: "true"}},
+				Facts: []engine.FactEntry{{Name: "positive_constant", Truth: query.True}},
 			},
 		},
 	}
@@ -212,8 +212,8 @@ func TestReportRenderersPropagateWriteErrors(t *testing.T) {
 				EntityKind:  "check",
 				EntityIndex: 0,
 				Fact:        "positive_constant",
-				Left:        "true",
-				Right:       "false",
+				Left:        query.True,
+				Right:       query.False,
 			},
 		},
 	}
