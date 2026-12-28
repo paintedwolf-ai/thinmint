@@ -453,6 +453,8 @@ func (e *engine) applyFieldMark(n syntax.Node, s *scope, m mark) {
 	case conditional && isReplace:
 		hadEffects := slices.ContainsFunc(st.roles, roleHasScopeEffect)
 		rhsEffects := slices.ContainsFunc(rhsRoles, roleHasScopeEffect)
+		hadExpects := len(st.mark.expects) > 0
+		rhsExpects := len(rhsMark.expects) > 0
 		st.roles = nil
 		st.gaps = append(st.gaps, rhsGaps...)
 		if hadEffects || rhsEffects {
@@ -463,7 +465,13 @@ func (e *engine) applyFieldMark(n syntax.Node, s *scope, m mark) {
 		} else {
 			runUnsure := st.mark.never || rhsMark.never || st.mark.unsure || rhsMark.unsure ||
 				len(st.mark.when) > 0 || len(rhsMark.when) > 0 || hadEffects || rhsEffects
-			st.mark = mark{unsure: runUnsure, lenient: joinLenient(st.mark.lenient, rhsMark.lenient)}
+			lenient := joinLenient(st.mark.lenient, rhsMark.lenient)
+			if hadExpects || rhsExpects {
+				// Conditional replacement of strict failure expectations leaves
+				// failure behavior uncertain without conflating execution (Runs).
+				lenient = &mark{unsure: true}
+			}
+			st.mark = mark{unsure: runUnsure, lenient: lenient}
 		}
 	case conditional && isAppend:
 		st.gaps = append(st.gaps, rhsGaps...)
@@ -476,6 +484,13 @@ func (e *engine) applyFieldMark(n syntax.Node, s *scope, m mark) {
 		}
 		if rhsMark.lenient != nil {
 			st.mark.lenient = joinLenient(st.mark.lenient, rhsMark.lenient)
+		}
+		if len(rhsMark.expects) > 0 {
+			// Appending a conditional strict expectation makes failure behavior
+			// uncertain (and may combine differing raises constraints) without
+			// affecting whether the test executes.
+			st.mark.expects = nil
+			st.mark.lenient = &mark{unsure: true}
 		}
 	default:
 		st.roles = nil

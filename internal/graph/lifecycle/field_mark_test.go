@@ -328,6 +328,7 @@ func TestPythonConditionalFieldMarkLenience(t *testing.T) {
 		src         string
 		wantRuns    [2]bool // [Runs, Never]
 		wantLenient *lifecycle.Verdict
+		wantExpects int
 	}{
 		{
 			name: "unconditional xfail",
@@ -400,6 +401,129 @@ def test_a():
 			wantRuns:    [2]bool{true, false},
 			wantLenient: nil,
 		},
+		{
+			name: "unconditional strict xfail retains expectation",
+			src: `import pytest
+pytestmark = [pytest.mark.xfail(strict=True, reason="x")]
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: nil,
+			wantExpects: 1,
+		},
+		{
+			name: "conditional append of unrelated mark preserves preexisting strict xfail",
+			src: `import os
+import pytest
+pytestmark = [pytest.mark.xfail(strict=True, reason="x")]
+if os.environ.get("TAG"):
+    pytestmark += [pytest.mark.slow]
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: nil,
+			wantExpects: 1,
+		},
+		{
+			name: "conditional append of strict xfail marks uncertain lenience while keeping Runs true",
+			src: `import os
+import pytest
+pytestmark = []
+if os.environ.get("STRICT"):
+    pytestmark += [pytest.mark.xfail(strict=True, reason="x")]
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: &lifecycle.Verdict{Runs: false, Never: false},
+			wantExpects: 0,
+		},
+		{
+			name: "conditional append of differing strict xfail marks uncertain failure behavior",
+			src: `import os
+import pytest
+pytestmark = [pytest.mark.xfail(strict=True, raises=ValueError)]
+if os.environ.get("STRICT"):
+    pytestmark += [pytest.mark.xfail(strict=True, raises=KeyError)]
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: &lifecycle.Verdict{Runs: false, Never: false},
+			wantExpects: 0,
+		},
+		{
+			name: "conditional replace empty to strict xfail marks uncertain lenience while keeping Runs true",
+			src: `import os
+import pytest
+pytestmark = []
+if os.environ.get("STRICT"):
+    pytestmark = [pytest.mark.xfail(strict=True, reason="x")]
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: &lifecycle.Verdict{Runs: false, Never: false},
+			wantExpects: 0,
+		},
+		{
+			name: "conditional replace strict xfail to empty marks uncertain lenience while keeping Runs true",
+			src: `import os
+import pytest
+pytestmark = [pytest.mark.xfail(strict=True, reason="x")]
+if os.environ.get("CLEAR"):
+    pytestmark = []
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: &lifecycle.Verdict{Runs: false, Never: false},
+			wantExpects: 0,
+		},
+		{
+			name: "conditional replace strict xfail to strict xfail marks uncertain failure behavior",
+			src: `import os
+import pytest
+pytestmark = [pytest.mark.xfail(strict=True, raises=ValueError)]
+if os.environ.get("ALT"):
+    pytestmark = [pytest.mark.xfail(strict=True, raises=KeyError)]
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: &lifecycle.Verdict{Runs: false, Never: false},
+			wantExpects: 0,
+		},
+		{
+			name: "unreachable false branch append of strict xfail stays non-lenient and non-expecting",
+			src: `import pytest
+pytestmark = []
+if False:
+    pytestmark += [pytest.mark.xfail(strict=True, reason="x")]
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: nil,
+			wantExpects: 0,
+		},
+		{
+			name: "final clear after conditional strict xfail clears lenience and expectations",
+			src: `import os
+import pytest
+pytestmark = []
+if os.environ.get("STRICT"):
+    pytestmark += [pytest.mark.xfail(strict=True, reason="x")]
+pytestmark = []
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: nil,
+			wantExpects: 0,
+		},
 	}
 
 	for _, tc := range cases {
@@ -412,6 +536,9 @@ def test_a():
 			got := tests[0]
 			if [2]bool{got.Runs.Runs, got.Runs.Never} != tc.wantRuns {
 				t.Errorf("Runs=%+v, want [Runs=%t Never=%t]", got.Runs, tc.wantRuns[0], tc.wantRuns[1])
+			}
+			if len(got.Expects) != tc.wantExpects {
+				t.Errorf("Expects=%d, want %d", len(got.Expects), tc.wantExpects)
 			}
 			if tc.wantLenient == nil {
 				if got.Lenient != nil {
