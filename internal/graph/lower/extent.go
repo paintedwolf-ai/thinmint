@@ -52,6 +52,7 @@ func (r *reading) extent(s checks.Step, exposesResult bool, run func()) *graph.V
 		return r.openCallback(s, r.operands(s.At, &s), run)
 	}
 	operands := r.operands(s.At, &s)
+	r.evalGaps(s)
 	base := r.fork()
 	if s.Row.Effect == "protects" {
 		r.record(spanOf(s.At))
