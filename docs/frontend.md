@@ -124,6 +124,9 @@ attribute counts and the size of the interned text fit in 16 bits, and byte
 offsets fit in 20 bits. If an offset needs more than 16 bits, one extra byte
 per node holds the high four bits of each endpoint. Other files and trees
 built by hand use 32-bit fields. Each span is independent of its neighbors.
+Each attribute stores a name and a text ID. Repeated values share a single
+end offset in the tree's text. ID zero needs no text and preserves both
+flags and explicitly empty values.
 
 Every node keeps the span of the source it came from. A node the mapping
 creates, such as the member access inside a selector, has the span of the text
@@ -1870,6 +1873,20 @@ same implicit position identify the same literal row. A loop that binds
 the index includes its position in that identity. Map keys remain part
 of the row even when the loop discards the key.
 
+In a Go range over a dense array or slice, a single variable receives
+the position. The row retains the item for identity. A key alone over a
+map or a JavaScript `for…in` leaves the rows unknown, as does iteration
+over an integer or string. A proven empty typed sequence rules out
+registration before any binding. The key convention describes keyed
+collections only. The scanner does not specialize values from Go channels
+or iterator functions.
+
+For a framework table supplied as a collection, thinmint reads a list or
+tuple. Some runners require a list. Text, dictionaries and sets used as
+tables leave the rows unknown. For example, pytest iterates characters
+of a string and keys of a dictionary. Both can still be whole values
+inside a list of cases.
+
 To determine which rows a saved table registers, the resolver follows
 writes and escapes across files, including direct uses of individual rows.
 A call or function in a constant list can occupy a known slot without its
@@ -1889,8 +1906,16 @@ If a table exceeds the limit or a source cannot be read, thinmint counts
 the declaration once and records that its rows are unknown. A table becoming
 readable can change the count without adding any declarations.
 
-Row values reach parameters by `position`, by a list of `names`, or as one
-value. With `names`, comma-separated text trims whitespace and omits empty
+With `reach: position`, a list row supplies positional arguments. With
+`reach: value`, the first parameter receives the whole row. With
+`reach: arrays`, as in Jest and Vitest `each`, the table must be a list.
+The runner unpacks rows only if every row is an array. One non-array
+means every row passes whole, including empty arrays and objects.
+If the choice cannot be proved, the rows stay unknown.
+A rest parameter collects arguments into a sequence. The analyzer leaves
+that binding unknown. Formatting the title does not decide the arguments.
+
+With `names`, comma-separated text trims whitespace and omits empty
 names. A single name in that text takes each ordinary row whole. A list
 or tuple of names keeps each name as written and unpacks a list or tuple
 of values, even for one name. A row helper with explicit positional

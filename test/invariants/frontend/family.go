@@ -62,13 +62,38 @@ func constString(p *snib.TypedPackage, expr ast.Expr) (string, bool) {
 	return constant.StringVal(value), true
 }
 
+// calleeFunc resolves the *types.Func called by call, unwrapping generic
+// instantiations and parentheses.
+func calleeFunc(p *snib.TypedPackage, call *ast.CallExpr) *types.Func {
+	var id *ast.Ident
+	switch fun := ast.Unparen(call.Fun).(type) {
+	case *ast.Ident:
+		id = fun
+	case *ast.SelectorExpr:
+		id = fun.Sel
+	case *ast.IndexExpr:
+		return calleeFunc(p, &ast.CallExpr{Fun: fun.X})
+	case *ast.IndexListExpr:
+		return calleeFunc(p, &ast.CallExpr{Fun: fun.X})
+	default:
+		return nil
+	}
+	fn, _ := p.Info.Uses[id].(*types.Func)
+	return fn
+}
+
 // comparisons visits each constant string that a file compares with another
-// expression, in a condition or a switch.
+// expression, in a condition, switch, strings.EqualFold, slices.Contains, or
+// map-literal lookup against a non-constant key.
 func comparisons(p *snib.TypedPackage, file *ast.File, visit func(constant ast.Expr, value string, other ast.Expr)) {
 	pair := func(a, b ast.Expr) {
 		if value, ok := constString(p, a); ok {
 			visit(a, value, b)
 		}
+	}
+	nonConst := func(expr ast.Expr) bool {
+		_, ok := constString(p, expr)
+		return !ok
 	}
 	ast.Inspect(file, func(n ast.Node) bool {
 		switch n := n.(type) {
@@ -82,6 +107,51 @@ func comparisons(p *snib.TypedPackage, file *ast.File, visit func(constant ast.E
 				for _, value := range stmt.(*ast.CaseClause).List {
 					if n.Tag != nil {
 						pair(value, n.Tag)
+					}
+				}
+			}
+		case *ast.CallExpr:
+			fn := calleeFunc(p, n)
+			if fn == nil || fn.Pkg() == nil || len(n.Args) != 2 {
+				return true
+			}
+			switch {
+			case fn.Pkg().Path() == "strings" && fn.Name() == "EqualFold":
+				if nonConst(n.Args[1]) {
+					pair(n.Args[0], n.Args[1])
+				}
+				if nonConst(n.Args[0]) {
+					pair(n.Args[1], n.Args[0])
+				}
+			case fn.Pkg().Path() == "slices" && fn.Name() == "Contains":
+				if nonConst(n.Args[1]) {
+					if lit, ok := ast.Unparen(n.Args[0]).(*ast.CompositeLit); ok {
+						t := p.Info.TypeOf(lit)
+						if t != nil {
+							switch t.Underlying().(type) {
+							case *types.Slice, *types.Array:
+								for _, elt := range lit.Elts {
+									pair(elt, n.Args[1])
+								}
+							}
+						}
+					}
+				}
+				if nonConst(n.Args[0]) {
+					pair(n.Args[1], n.Args[0])
+				}
+			}
+		case *ast.IndexExpr:
+			if nonConst(n.Index) {
+				if lit, ok := ast.Unparen(n.X).(*ast.CompositeLit); ok {
+					if t := p.Info.TypeOf(lit); t != nil {
+						if _, isMap := t.Underlying().(*types.Map); isMap {
+							for _, elt := range lit.Elts {
+								if kv, ok := elt.(*ast.KeyValueExpr); ok {
+									pair(kv.Key, n.Index)
+								}
+							}
+						}
 					}
 				}
 			}
@@ -107,7 +177,7 @@ func checkSurfaceBranches(r *invariants.Run) {
 			files++
 			comparisons(p, p.Syntax()[i], func(constant ast.Expr, value string, _ ast.Expr) {
 				if surfaces[value] {
-					r.ReportAt(constant.Pos(), path.Dir(f.Rel), "code compares a value with the surface name %q", value)
+					r.ReportAt(constant.Pos(), invariants.ID{Call: "surface_branches", Finding: "surface_comparison", Key: path.Dir(f.Rel)}, "code compares a value with the surface name %q", value)
 				}
 			})
 		}
@@ -130,7 +200,7 @@ func isRole(p *snib.TypedPackage, expr ast.Expr) bool {
 	if !ok {
 		return false
 	}
-	named, ok := c.Type().(*types.Named)
+	named, ok := types.Unalias(c.Type()).(*types.Named)
 	return ok && named.Obj().Name() == "Role" && strings.HasSuffix(named.Obj().Pkg().Path(), "internal/frameworks")
 }
 
@@ -155,7 +225,7 @@ func checkJoinNames(r *invariants.Run) {
 			files++
 			report := func(pos token.Pos, value string) {
 				if value != "" {
-					r.ReportAt(pos, path.Dir(f.Rel), "code interprets the table role %q", value)
+					r.ReportAt(pos, invariants.ID{Call: "table_links", Finding: "interpreted_role", Key: path.Dir(f.Rel)}, "code interprets the table role %q", value)
 				}
 			}
 			comparisons(p, p.Syntax()[i], func(constant ast.Expr, value string, other ast.Expr) {
@@ -184,31 +254,30 @@ func checkAssumptions(r *invariants.Run) {
 		blocks := map[ast.Node]bool{} // of constants that are reasons
 		for i, f := range p.Files {
 			home := path.Dir(f.Rel)
-			var block ast.Node
-			ast.Inspect(p.Syntax()[i], func(n ast.Node) bool {
-				if d, ok := n.(ast.Decl); ok {
-					block = nil
-					if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.CONST {
-						block = g
+			for _, decl := range p.Syntax()[i].Decls {
+				var block ast.Node
+				if g, ok := decl.(*ast.GenDecl); ok && g.Tok == token.CONST {
+					block = g
+				}
+				ast.Inspect(decl, func(n ast.Node) bool {
+					made, ok := n.(ast.Expr)
+					if !ok || !makesReason(p, made) {
+						return true
 					}
-				}
-				made, ok := n.(ast.Expr)
-				if !ok || !makesReason(p, made) {
-					return true
-				}
-				reasons++
-				switch {
-				case !slices.Contains(assuming, home):
-					r.ReportAt(made.Pos(), home, "a package that may not assume makes a reason for it")
-				case block == nil || made.Pos() >= block.End():
-					r.ReportAt(made.Pos(), home, "a reason to assume is not in the list of its package")
-				case !blocks[block] && len(blocks) > 0:
-					r.ReportAt(made.Pos(), home, "a second list of reasons to assume")
-				default:
-					blocks[block] = true
-				}
-				return false
-			})
+					reasons++
+					switch {
+					case !slices.Contains(assuming, home):
+						r.ReportAt(made.Pos(), invariants.ID{Call: "assumptions", Finding: "disallowed_package", Key: home}, "a package that may not assume makes a reason for it")
+					case block == nil || made.Pos() >= block.End():
+						r.ReportAt(made.Pos(), invariants.ID{Call: "assumptions", Finding: "unlisted_reason", Key: home}, "a reason to assume is not in the list of its package")
+					case !blocks[block] && len(blocks) > 0:
+						r.ReportAt(made.Pos(), invariants.ID{Call: "assumptions", Finding: "duplicate_list", Key: home}, "a second list of reasons to assume")
+					default:
+						blocks[block] = true
+					}
+					return false
+				})
+			}
 		}
 	}
 	r.Expect(reasons, "reasons to assume")
@@ -226,7 +295,7 @@ func makesReason(p *snib.TypedPackage, expr ast.Expr) bool {
 	default:
 		return false
 	}
-	named, ok := p.Info.Types[expr].Type.(*types.Named)
+	named, ok := types.Unalias(p.Info.Types[expr].Type).(*types.Named)
 	if !ok || named.Obj().Name() != "Assumes" || named.Obj().Pkg() == nil || !strings.HasSuffix(named.Obj().Pkg().Path(), resolver) {
 		return false
 	}

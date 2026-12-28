@@ -54,6 +54,7 @@ def test_control_nonempty_affix():
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
+	testgit.IsolateProcess(t)
 
 	plan := bundledPlanForTests(t)
 	rep, err := engine.Scan(plan, engine.Options{Severity: "low", Rules: []string{"T405"}})
@@ -155,6 +156,7 @@ def test_py_local_invocation():
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
+	testgit.IsolateProcess(t)
 
 	plan := bundledPlanForTests(t)
 	rep, err := engine.Scan(plan, engine.Options{

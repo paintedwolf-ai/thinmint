@@ -559,9 +559,9 @@ func HasKind(surface string, k Kind) bool {
 }
 
 // HasAttrValue reports whether the syntax mapping for surface can set attr to val.
-func HasAttrValue(surface, attr, val string) bool {
+func HasAttrValue(surface string, attr Attr, val string) bool {
 	return matchMappingRule(surface, func(r *rule) bool {
-		w := r.Set[attr]
+		w := r.Set[string(attr)]
 		if w == nil {
 			return false
 		}
