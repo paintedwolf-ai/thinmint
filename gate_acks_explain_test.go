@@ -26,6 +26,20 @@ var built struct {
 }
 
 func TestMain(m *testing.M) {
+	// Sanitize inherited GIT_* variables and disable host global/system Git
+	// config once before any test starts (including parallel tests). Individual
+	// tests may still inject decoy GIT_* values via t.Setenv to verify local
+	// isolation boundaries.
+	for _, entry := range os.Environ() {
+		key, _, _ := strings.Cut(entry, "=")
+		if strings.HasPrefix(key, "GIT_") {
+			_ = os.Unsetenv(key)
+		}
+	}
+	_ = os.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	_ = os.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	_ = os.Setenv("GIT_TERMINAL_PROMPT", "0")
+
 	code := m.Run()
 	if built.dir != "" {
 		if err := os.RemoveAll(built.dir); err != nil {
