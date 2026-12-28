@@ -30,7 +30,7 @@ func (p program) Registers(surface string, id resolve.Identity) (*frameworks.Lif
 
 // registration is the row of a call and the function that it hands over.
 func (c call) registration() (*frameworks.LifecycleRow, *graph.Value, bool) {
-	callee := c.at.One(syntax.PartCallee)
+	callee := c.lexicalCallee()
 	if !callee.Valid() {
 		return nil, nil, false
 	}

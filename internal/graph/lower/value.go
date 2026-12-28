@@ -709,7 +709,8 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	given := object
 	object = w.pointee(object)
 	s := w.memberSlot(object, name)
-	if n.Kind() == syntax.Member {
+	keyed := n.Kind() == syntax.Entry && w.rules.MemberKeys == language.Yes
+	if n.Kind() == syntax.Member || keyed {
 		s, _ = stage{&w.state}.placeOf(object, name)
 	}
 	w.readFrom = s
@@ -775,7 +776,10 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 			return v
 		}
 	}
-	w.discover(s, v)
+	// A pattern reads the same binding but does not declare its value.
+	if !keyed || s.object != nil {
+		w.discover(s, v)
+	}
 	return v
 }
 
