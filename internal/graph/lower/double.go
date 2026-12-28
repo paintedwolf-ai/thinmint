@@ -173,6 +173,9 @@ func (r doubles) replaces(s checks.Step, by *graph.Value, operands []*graph.Valu
 	case s.Row.Sets == "binding":
 		if d.value = r.givenBy(s); d.value == nil || vague(s) {
 			d.value = stage{&r.state}.uncertain(s.At)
+		} else if prior := r.about[original]; prior.runs != nil || prior.class().Valid() {
+			// A saved selection keeps its own authority beyond restoration.
+			d.value = selectedValue(&r.state, s.At, d.owner, d.value)
 		}
 	case started(s.Gives):
 		d.value = r.made(s.At, "id")
