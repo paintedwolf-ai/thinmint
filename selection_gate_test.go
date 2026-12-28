@@ -1016,13 +1016,17 @@ func TestChangedGateLosesTestClassification(t *testing.T) {
 	const bridge = "export { test as enroll } from 'vitest';\n"
 	const quiet = "export function enroll(title, body) {}\n"
 	const src = "import {enroll} from './bridge'; enroll('extra', () => {});\n"
+	const open = "declare const runner: any;\nrunner.test('old',()=>{});\n"
+	const broken = "const bad = ;\n"
 	for _, tc := range []struct {
 		name, tail, next string
 		gap              bool
 	}{
 		{"intact", "", quiet, false},
-		{"unread declaration", "const bad = ;\n", quiet, true},
-		{"stable discovery", "const bad = ;\n", "// layout\n" + bridge, false},
+		{"unread declaration", broken, quiet, true},
+		{"prior open site", open, quiet, false},
+		{"prior open site beside damage", open + broken, quiet, true},
+		{"stable discovery", broken, "// layout\n" + bridge, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo, rules := gateRepository(t, map[string]string{
@@ -1042,7 +1046,7 @@ func TestChangedGateLosesTestClassification(t *testing.T) {
 				code, out, err = runBinary(t, bin, repo, append(args, ".")...)
 				gaps := decodeGateReport(t, out).Run.UnanalyzedPaths
 				if tc.gap {
-					if code != 2 || len(gaps) != 1 || gaps[0].Path != "item.ts" {
+					if code != 2 || len(gaps) != 1 || gaps[0].Path != "item.ts" || strings.Contains(gaps[0].Reason, "runner.test") {
 						t.Errorf("direct=%t: expected missing coverage of item.ts, exit %d %v %s", direct, code, gaps, err)
 					}
 				} else if code != 0 || len(gaps) != 0 {
@@ -1050,5 +1054,44 @@ func TestChangedGateLosesTestClassification(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The runner can exclude a function while a different framework's
+// registration becomes uncertain in the same unchanged file.
+func TestExcludedFileWithIndependentRegistration(t *testing.T) {
+	bin := buildThinmintBinary(t)
+	const test = "def test_ready(): pass\n"
+	const config = "[pytest]\npython_files = "
+	for _, lost := range []bool{false, true} {
+		repo, rules := gateRepository(t, map[string]string{
+			"pytest.ini":   config + "test_*.py\n",
+			"test_keep.py": test,
+			"base.py":      "import unittest\nclass Parent(unittest.TestCase): pass\n",
+			"test_shop.py": test + "from base import Parent\nclass ShopCase(Parent):\n    def test_price(self): pass\n",
+		})
+		writeGateFiles(t, repo, map[string]string{"pytest.ini": config + "test_keep.py\n"})
+		if lost {
+			runGit(t, repo, "rm", "-q", "base.py")
+		}
+		for _, direct := range []bool{false, true} {
+			args := []string{"scan", "--gate", "--rules-file", rules, "--changed", "HEAD", "--format", "json"}
+			if direct {
+				args = append(args, "--direct")
+			}
+			code, out, err := runBinary(t, bin, repo, append(args, ".")...)
+			run := decodeGateReport(t, out).Run
+			gaps := run.UnanalyzedPaths
+			if len(run.Warnings) != 1 {
+				t.Errorf("lost=%t direct=%t: expected one file exclusion, got %v", lost, direct, run.Warnings)
+			}
+			if lost {
+				if code != 2 || len(gaps) != 1 || gaps[0].Path != "test_shop.py" || !strings.Contains(gaps[0].Reason, "Parent") {
+					t.Errorf("direct=%t: expected gap for the missing base, exit %d %v %s", direct, code, gaps, err)
+				}
+			} else if code != 0 || len(gaps) != 0 {
+				t.Errorf("direct=%t: exclusion only, exit %d %v %s", direct, code, gaps, err)
+			}
+		}
 	}
 }

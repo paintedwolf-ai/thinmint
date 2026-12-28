@@ -222,13 +222,8 @@ func (r *openRoutes) key(u *lifecycle.Unclassified, current bool) string {
 	return key.String()
 }
 
-func (r *openRoutes) change(path string) string {
+func (r *openRoutes) newRoute(path string) string {
 	old, next := r.other.code[path], r.source.code[path]
-	// A file can lose its last proof of test code and remain unclassifiable
-	// because its syntax is incomplete, without any open registration.
-	if len(next.OpenSites) == 0 && old.Tests && !next.Tests && r.source.index.Losses(path) > 0 {
-		return next.Why
-	}
 	order := func(a, b index.Location) int {
 		return cmp.Or(strings.Compare(a.Path, b.Path), cmp.Compare(a.Start, b.Start), cmp.Compare(a.End, b.End))
 	}

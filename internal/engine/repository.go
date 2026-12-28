@@ -574,7 +574,13 @@ func (s *snapshot) mayHoldTests(old *snapshot, seen map[string]bool, moves fileM
 			if !s.unchanged(old, path) {
 				why = c.Why
 			} else if !s.sameInputs(old) {
-				why = routes.change(path)
+				why = routes.newRoute(path)
+				// An old unresolved site neither explains nor hides loss of
+				// the file's classification. A runner exclusion can explain it.
+				before := old.code[path]
+				if why == "" && before.Tests && !c.Tests && !before.LostFileMatch(c) && s.index.Losses(path) > 0 {
+					why = "it contained tests in the base and is now unclassified with incomplete syntax"
+				}
 			}
 			if why != "" {
 				prefix := "may hold tests, "
