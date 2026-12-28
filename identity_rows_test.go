@@ -113,7 +113,24 @@ func TestEditedRowValues(t *testing.T) {
 		{"[1]", "[2]", "ambiguous"},
 	} {
 		repo := newIdentityRepo(t, map[string]string{path: importedRowTest, "table.ts": "export const cases = [[" + tc.before + "]]"})
-		repo.replace(map[string]string{path: importedRowTest + "// Edited sibling\n", "table.ts": "export const cases = [[" + tc.after + "]]"})
+		table := "export const cases = [[" + tc.after + "]]"
+		for _, suffix := range []string{"", "// Edited sibling\n"} {
+			repo.replace(map[string]string{path: importedRowTest + suffix, "table.ts": table})
+			r := repo.scan(engine.Options{Base: "HEAD"})
+			if tc.change == "ambiguous" {
+				if len(r.Groups) != 1 || !r.Groups[0].AmbiguousBase || len(gatedRules(r)) != 0 {
+					t.Errorf("unproved row became definite: %v", r.Groups)
+				}
+			} else if len(r.Groups) != 1 || r.Groups[0].Change != "dependency" || !slices.Equal(gatedRules(r), []string{"GCONST"}) {
+				t.Errorf("imported row lost its dependency or gate: %v", r.Groups)
+			}
+			direct := repo.scan(engine.Options{Base: "HEAD", Direct: true})
+			if direct.Run.Tests != 0 || suffix != "" && tc.change == "ambiguous" && !warned(direct, path) {
+				t.Errorf("wrong direct selection: %v, %v", direct.Groups, direct.Run.Warnings)
+			}
+		}
+		edited := strings.ReplaceAll(importedRowTest, "true", "false")
+		repo.replace(map[string]string{path: edited, "table.ts": table})
 		repo.checkOrigin(path, tc.change)
 	}
 }

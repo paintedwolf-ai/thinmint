@@ -183,3 +183,101 @@ func TestSharedStorageKeepsListsLocal(t *testing.T) {
 		}
 	}
 }
+
+func TestDiscoveryCircleAcrossFiles(t *testing.T) {
+	t.Parallel()
+	p := project(t, nil, map[string]string{"a.py": "x = 0\n", "b.py": "y = 1\n"})
+	x, _ := p.Tree("a.py")
+	y, _ := p.Tree("b.py")
+	reader := p.ForDiscovery(x)
+	a, b := ask{x.Root(), false}, ask{y.Root(), false}
+	run := func(store *answerStore, start ask) Identity {
+		q := solverFor(store)
+		var follow func(ask) Identity
+		follow = func(key ask) Identity {
+			return solve(&q, key, unknown(itsOwn), func() Identity {
+				if key == b {
+					return follow(a)
+				}
+				if id := follow(b); id.Outcome == External {
+					return id
+				}
+				return Identity{Outcome: External, Members: []string{"origin"}}
+			})
+		}
+		return follow(start)
+	}
+	for _, key := range []ask{a, b, a, b} {
+		got := run(&reader.answers, key)
+		if cold := run(&answerStore{}, key); got.FullName() != "origin" || !got.equal(cold) {
+			t.Fatalf("reader %+v, cold %+v", got, cold)
+		}
+	}
+	for key, local := range map[ask]bool{a: true, b: false} {
+		_, inReader := reader.answers.Load(key)
+		_, shared := p.answers.Load(key)
+		if inReader != local || shared == local {
+			t.Fatalf("%v in reader %v, shared %v", key, inReader, shared)
+		}
+	}
+	if got := run(&p.answers, a); got.FullName() != "origin" {
+		t.Fatalf("later program query got %+v", got)
+	}
+}
+
+func TestDiscoveryCostAcrossFiles(t *testing.T) {
+	t.Parallel()
+	for _, warm := range []bool{false, true} {
+		for _, left := range []int{1, 2} {
+			p := project(t, nil, map[string]string{"x.py": "x = 1\n", "y.py": "y = 1\n"})
+			x, _ := p.Tree("x.py")
+			y, _ := p.Tree("y.py")
+			q := solverFor(&p.ForDiscovery(x).answers)
+			chain := func() Identity {
+				return solve(&q, ask{y.Root(), false}, unknown(itsOwn), func() Identity {
+					return solve(&q, ask{x.Root(), true}, unknown(itsOwn), func() Identity {
+						return Identity{Outcome: External, Members: []string{"origin"}}
+					})
+				})
+			}
+			if warm {
+				chain()
+			}
+			got := solve(&q, ask{x.Root(), false}, unknown(itsOwn), func() Identity {
+				q.steps = longest - left
+				return chain()
+			})
+			if left == 1 && got.Reason != tooMuch || left == 2 && got.FullName() != "origin" {
+				t.Fatalf("warm %v, remaining %d: %+v", warm, left, got)
+			}
+		}
+	}
+}
+
+func TestDiscoveryUsesItsOwnDependencies(t *testing.T) {
+	t.Parallel()
+	client, _ := parsed(t, map[string]string{"client.py": "from dep import run\nrun()  #1\n"})
+	build := func(source string) *Program {
+		dep, _ := parsed(t, map[string]string{"dep.py": source})
+		return New(append(dep, client...), nil, rows(nil), nil)
+	}
+	base, next := build("def run(): pass\n"), build("def replacement(): pass\n")
+	defer next.ShareAnswers(base)()
+	n := at(t, base, "client.py", "#1", "run")
+	var wg sync.WaitGroup
+	for _, p := range []*Program{base, next} {
+		dep, _ := p.Tree("dep.py")
+		for _, tree := range []*syntax.Tree{n.Tree(), dep} {
+			wg.Go(func() {
+				reader := p.ForDiscovery(tree)
+				for range 2 {
+					got, shared := reader.Identity(n), p.Identity(n)
+					if !reflect.DeepEqual(got, shared) || (got.Outcome == Definite) != (p == base) {
+						t.Errorf("%s reader %+v, program %+v", tree.Path(), got, shared)
+					}
+				}
+			})
+		}
+	}
+	wg.Wait()
+}

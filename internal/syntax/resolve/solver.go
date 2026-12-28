@@ -9,7 +9,7 @@ import (
 // to itself is answered as far as it is known until then. It knows nothing of
 // what is asked.
 type solver struct {
-	store  *answerStore     // what is final, for every solver of a program
+	store  *answerStore     // where final answers are remembered
 	asked  map[any]int      // the questions that are being answered, by how deep they are
 	runs   []int            // the number of the attempt at each of them
 	kept   map[any]answered // answers that hold as long as a question around them is open
@@ -88,7 +88,7 @@ func solve[K comparable](q *solver, key K, first Identity, answer func() Identit
 		}
 		return q.guess[key]
 	}
-	if got, ok := q.store.Load(key); ok {
+	if got, ok := q.store.owner(key).Load(key); ok {
 		if f := readFinal(got); at == 0 {
 			return f.id
 		} else if !q.inside(f) {
@@ -131,7 +131,8 @@ func (q *solver) compute(key any, at int, answer func() Identity) Identity {
 	}
 	if q.low >= at {
 		f.circle, f.wide = q.untie(key, tied)
-		q.store.LoadOrStore(key, q.store.stored(key, f))
+		store := q.store.owner(key)
+		store.LoadOrStore(key, store.stored(key, f))
 		q.steps = before + 1
 		q.low, q.missed = nobody, false
 	} else {

@@ -126,11 +126,23 @@ func (x *Index) Reuse(from *Index, path string) bool {
 	return parsed || supports
 }
 
+func (x *Index) tree(path string) *syntax.Tree {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	return x.trees[path]
+}
+
+// Root borrows the parsed source even when no test was registered in it.
+func (x *Index) Root(path string) syntax.Node {
+	if t := x.tree(path); t != nil {
+		return t.Root()
+	}
+	return syntax.Node{}
+}
+
 // Losses counts the places in a file that the parser did not understand.
 func (x *Index) Losses(path string) int {
-	x.mu.Lock()
-	t := x.trees[path]
-	x.mu.Unlock()
+	t := x.tree(path)
 	if t == nil {
 		return 0
 	}
@@ -223,38 +235,18 @@ type Code struct {
 	Registrations []*lifecycle.Test // read-only, borrowed from discovery
 }
 
+func openSite(path string, start, end int) string {
+	return fmt.Sprintf("%s:%09d-%09d", path, start, end)
+}
+
+// Unavailable limits enrollment uncertainty to the declaration at issue.
+func (c Code) Unavailable(path string, start, end int) bool {
+	_, open := c.OpenSites[openSite(path, start, end)]
+	return open || !c.Known && c.Why != "" && len(c.OpenSites) == 0
+}
+
 func settled(t *lifecycle.Test) bool {
 	return !t.Provisional && !t.RowsUnknown
-}
-
-// OpenRows reports tables where the list of cases itself was unavailable.
-// Provisional declarations need not have a lowered test at all.
-func (c Code) OpenRows(add func(string, []string)) {
-	for _, t := range c.Registrations {
-		if t.RowsUnknown {
-			add(t.FullName(), t.Container())
-		}
-	}
-}
-
-// SettledSites reports which declarations in identical source have enough
-// registration evidence to compare their cases, including newly added rows.
-func (c Code) SettledSites(before Code) map[syntax.Span]bool {
-	out := make(map[syntax.Span]bool)
-	for _, t := range c.Registrations {
-		site := t.Declaration.Span()
-		if _, duplicate := out[site]; duplicate {
-			out[site] = false
-		} else {
-			out[site] = before.Known && settled(t)
-		}
-	}
-	for _, t := range before.Registrations {
-		if !settled(t) {
-			out[t.Declaration.Span()] = false
-		}
-	}
-	return out
 }
 
 // LocalTableSizes counts rows in complete registrations at unique sites in identical
@@ -262,10 +254,13 @@ func (c Code) SettledSites(before Code) map[syntax.Span]bool {
 func (c Code) LocalTableSizes(path string) map[syntax.Span]int {
 	counts := map[syntax.Span]int{}
 	for _, reg := range c.Registrations {
+		if reg.Declaration.Tree().Path() != path {
+			continue
+		}
 		site := reg.Declaration.Span()
 		_, repeated := counts[site]
 		counts[site] = 0
-		if repeated || !settled(reg) || reg.Declaration.Tree().Path() != path {
+		if repeated || !settled(reg) {
 			continue
 		}
 		outside := func(n syntax.Node) bool { return !n.Valid() || n.Tree() != reg.Declaration.Tree() }
@@ -353,7 +348,7 @@ func (r *Revision) Code(path string, selected bool) Code {
 			}
 			if decl.Valid() {
 				sp := decl.Span()
-				site := fmt.Sprintf("%09d-%09d", sp.Start, sp.End)
+				site := openSite(decl.Tree().Path(), sp.Start, sp.End)
 				if openSites == nil {
 					openSites = map[string]string{}
 				}
