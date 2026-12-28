@@ -16,6 +16,20 @@ func recordBindingLoss(w *state, v *graph.Value, id resolve.Identity) {
 	}
 }
 
+// Subtests can read the same stored value. Each reader needs its own
+// evidence, even when the declaration was resolved by another reader.
+type declarationLoss struct {
+	at      syntax.Node
+	readers map[*graph.Test]bool
+}
+
+func (d declarationLoss) report(w *state) {
+	if !d.readers[w.test] {
+		recordLoss(w, d.at)
+		d.readers[w.test] = true
+	}
+}
+
 func recordDeclarationLoss(w *state, v *graph.Value, root syntax.Node) {
 	if !root.Valid() || !root.Tree().HasLoss() {
 		return
@@ -31,7 +45,12 @@ func recordDeclarationLoss(w *state, v *graph.Value, root syntax.Node) {
 	}
 	if loss.Valid() {
 		v.Unknown = true
-		recordLoss(w, loss)
+		if w.damaged == nil {
+			w.damaged = make(map[*graph.Value]declarationLoss)
+		}
+		d := declarationLoss{loss, make(map[*graph.Test]bool)}
+		w.damaged[v] = d
+		d.report(w)
 	}
 }
 
