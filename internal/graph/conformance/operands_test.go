@@ -870,8 +870,8 @@ func TestAdditiveFieldMarkRelianceLowers(t *testing.T) {
 	lowerOne := func(t *testing.T, src string) *graph.Test {
 		t.Helper()
 		r, err := readCore(map[string]string{
-			"flags.py":      "FLAG = False\n",
-			"test_marks.py": src,
+			"third_party/flags/__init__.py": "FLAG = False\n",
+			"test_marks.py":                 src,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -882,25 +882,25 @@ func TestAdditiveFieldMarkRelianceLowers(t *testing.T) {
 		}
 		return tests[0]
 	}
-	countImportSupplies := func(gt *graph.Test) int {
+	countDirSearched := func(gt *graph.Test) int {
 		n := 0
 		for _, a := range gt.Assumed {
-			if a.Reason == string(resolve.ImportSupplies) {
+			if a.Reason == string(resolve.DirectorySearched) {
 				n++
 			}
 		}
 		return n
 	}
 
-	// Assumption-bearing inactive xfail propagates ImportSupplies to lowered test reliance.
+	// Assumption-bearing inactive xfail propagates DirectorySearched to lowered test reliance.
 	assumed := lowerOne(t, `import pytest
-from flags import *
+from flags import FLAG
 pytestmark = [pytest.mark.xfail(FLAG, reason="flag")]
 def test_a():
     assert 1 == 1
 `)
-	if n := countImportSupplies(assumed); n != 1 {
-		t.Errorf("assumed xfail lowered ImportSupplies count=%d, want 1 (Assumed=%+v)", n, assumed.Assumed)
+	if n := countDirSearched(assumed); n != 1 {
+		t.Errorf("assumed xfail lowered DirectorySearched count=%d, want 1 (Assumed=%+v)", n, assumed.Assumed)
 	}
 	if len(assumed.Unknowns) != 0 {
 		t.Errorf("assumed inactive xfail unexpectedly lowered unknowns: %+v", assumed.Unknowns)
@@ -908,7 +908,7 @@ def test_a():
 
 	// Repeated conditional appends keep reliance unique and preserve tolerance unknown.
 	repeated := lowerOne(t, `import os, pytest
-from flags import *
+from flags import FLAG
 pytestmark = [pytest.mark.xfail(True, reason="on")]
 if os.environ.get("A"):
     pytestmark += [pytest.mark.xfail(FLAG, reason="flag")]
@@ -917,8 +917,8 @@ if os.environ.get("B"):
 def test_a():
     assert 1 == 1
 `)
-	if n := countImportSupplies(repeated); n != 1 {
-		t.Errorf("repeated conditional append ImportSupplies count=%d, want 1 (Assumed=%+v)", n, repeated.Assumed)
+	if n := countDirSearched(repeated); n != 1 {
+		t.Errorf("repeated conditional append DirectorySearched count=%d, want 1 (Assumed=%+v)", n, repeated.Assumed)
 	}
 	if !slices.ContainsFunc(repeated.Unknowns, func(u *graph.Unknown) bool {
 		return u.Extent == graph.DeclarationExtent && u.Reason == "a failure may be tolerated" && u.Site.Line == 8
@@ -928,23 +928,23 @@ def test_a():
 
 	// Unconditional replacement discarding prior assumption-bearing xfail must not leak reliance.
 	discarded := lowerOne(t, `import pytest
-from flags import *
+from flags import FLAG
 pytestmark = [pytest.mark.xfail(FLAG, reason="flag")]
 pytestmark = []
 def test_a():
     assert 1 == 1
 `)
-	if n := countImportSupplies(discarded); n != 0 {
-		t.Errorf("discarded xfail leaked ImportSupplies count=%d (Assumed=%+v)", n, discarded.Assumed)
+	if n := countDirSearched(discarded); n != 0 {
+		t.Errorf("discarded xfail leaked DirectorySearched count=%d (Assumed=%+v)", n, discarded.Assumed)
 	}
 
-	// Literal False control carries no ImportSupplies reliance.
+	// Literal False control carries no DirectorySearched reliance.
 	literal := lowerOne(t, `import pytest
 pytestmark = [pytest.mark.xfail(False, reason="literal")]
 def test_a():
     assert 1 == 1
 `)
-	if n := countImportSupplies(literal); n != 0 {
-		t.Errorf("literal xfail unexpectedly carried ImportSupplies count=%d (Assumed=%+v)", n, literal.Assumed)
+	if n := countDirSearched(literal); n != 0 {
+		t.Errorf("literal xfail unexpectedly carried DirectorySearched count=%d (Assumed=%+v)", n, literal.Assumed)
 	}
 }

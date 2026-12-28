@@ -932,11 +932,11 @@ func TestPythonLenientPredicateReliancePropagation(t *testing.T) {
 		})
 	}
 
-	// Wildcard-imported constant carries resolve.ImportSupplies when evaluated by xfail.
+	// Constant imported via directory search carries resolve.DirectorySearched when evaluated by xfail.
 	assumedTests := discoverFiles(t, map[string]string{
-		"flags.py": "FLAG = False\n",
+		"third_party/flags/__init__.py": "FLAG = False\n",
 		"test_marks.py": `import pytest
-from flags import *
+from flags import FLAG
 pytestmark = [pytest.mark.xfail(FLAG, reason="flag")]
 def test_a():
     assert True
@@ -948,59 +948,59 @@ def test_a():
 	if assumedTests[0].Lenient == nil || !assumedTests[0].Lenient.Never {
 		t.Fatalf("Lenient=%+v, want Never=true", assumedTests[0].Lenient)
 	}
-	if !hasReason(assumedTests[0].Assumed, resolve.ImportSupplies) {
-		t.Errorf("assumed xfail condition lost ImportSupplies reliance: Assumed=%+v", assumedTests[0].Assumed)
+	if !hasReason(assumedTests[0].Assumed, resolve.DirectorySearched) {
+		t.Errorf("assumed xfail condition lost DirectorySearched reliance: Assumed=%+v", assumedTests[0].Assumed)
 	}
 
-	// Literal False control must not carry ImportSupplies reliance.
+	// Literal False control must not carry DirectorySearched reliance.
 	literalTests := discoverFiles(t, map[string]string{
-		"flags.py": "FLAG = False\n",
+		"third_party/flags/__init__.py": "FLAG = False\n",
 		"test_marks.py": `import pytest
 pytestmark = [pytest.mark.xfail(False, reason="literal")]
 def test_a():
     assert True
 `,
 	}, "test_marks.py")
-	if len(literalTests) != 1 || hasReason(literalTests[0].Assumed, resolve.ImportSupplies) {
-		t.Errorf("literal control unexpectedly carried ImportSupplies: Assumed=%+v", literalTests[0].Assumed)
+	if len(literalTests) != 1 || hasReason(literalTests[0].Assumed, resolve.DirectorySearched) {
+		t.Errorf("literal control unexpectedly carried DirectorySearched: Assumed=%+v", literalTests[0].Assumed)
 	}
 
 	// Repeated conditional appends must keep reliance unique and bounded (no exponential blowup).
 	var repeated string
-	repeated = "import os, pytest\nfrom flags import *\npytestmark = [pytest.mark.xfail(True, reason=\"on\")]\n"
+	repeated = "import os, pytest\nfrom flags import FLAG\npytestmark = [pytest.mark.xfail(True, reason=\"on\")]\n"
 	for range 16 {
 		repeated += "if os.environ.get(\"OFF\"):\n    pytestmark += [pytest.mark.xfail(FLAG, reason=\"flag\")]\n"
 	}
 	repeated += "def test_a():\n    assert True\n"
 	repeatedTests := discoverFiles(t, map[string]string{
-		"flags.py":      "FLAG = False\n",
-		"test_marks.py": repeated,
+		"third_party/flags/__init__.py": "FLAG = False\n",
+		"test_marks.py":                 repeated,
 	}, "test_marks.py")
 	if len(repeatedTests) != 1 || repeatedTests[0].Lenient == nil || !repeatedTests[0].Lenient.Runs {
 		t.Fatalf("repeated conditional append Lenient=%+v, want Runs=true", repeatedTests[0].Lenient)
 	}
-	importSuppliesCount := 0
+	dirSearchedCount := 0
 	for _, a := range repeatedTests[0].Assumed {
-		if a.Reason == resolve.ImportSupplies {
-			importSuppliesCount++
+		if a.Reason == resolve.DirectorySearched {
+			dirSearchedCount++
 		}
 	}
-	if importSuppliesCount != 1 {
-		t.Errorf("repeated conditional appends ImportSupplies count=%d, want 1 (Assumed=%+v)", importSuppliesCount, repeatedTests[0].Assumed)
+	if dirSearchedCount != 1 {
+		t.Errorf("repeated conditional appends DirectorySearched count=%d, want 1 (Assumed=%+v)", dirSearchedCount, repeatedTests[0].Assumed)
 	}
 
 	// Unconditional replacement discarding prior assumption-bearing xfail must not leak stale reliance.
 	discardedTests := discoverFiles(t, map[string]string{
-		"flags.py": "FLAG = False\n",
+		"third_party/flags/__init__.py": "FLAG = False\n",
 		"test_marks.py": `import pytest
-from flags import *
+from flags import FLAG
 pytestmark = [pytest.mark.xfail(FLAG, reason="flag")]
 pytestmark = []
 def test_a():
     assert True
 `,
 	}, "test_marks.py")
-	if len(discardedTests) != 1 || discardedTests[0].Lenient != nil || hasReason(discardedTests[0].Assumed, resolve.ImportSupplies) {
+	if len(discardedTests) != 1 || discardedTests[0].Lenient != nil || hasReason(discardedTests[0].Assumed, resolve.DirectorySearched) {
 		t.Errorf("discarded unconditional replacement leaked stale state: Lenient=%+v Assumed=%+v", discardedTests[0].Lenient, discardedTests[0].Assumed)
 	}
 }
