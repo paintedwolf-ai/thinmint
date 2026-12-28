@@ -777,11 +777,18 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 			return v
 		}
 	}
-	// A pattern can use its binding's declaration only when the held
-	// object supplies that same member. Never seed the slot from a pattern.
+	// A pattern may name a project function even when the evaluated
+	// object no longer supplies that declaration. Ordinary fields still
+	// share the value discovered by the first read.
 	if keyed {
-		v.Unknown = v.Unknown || selected.Outcome != resolve.Definite || w.Identity(n.One(syntax.PartValue)).Decl != selected.Decl
-		return v
+		id := w.Identity(n.One(syntax.PartValue))
+		if id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Function && (selected.Outcome != resolve.Definite || selected.Decl != id.Decl) {
+			v.Unknown = true
+			return v
+		}
+		if s.object == nil {
+			return v
+		}
 	}
 	w.discover(s, v)
 	return v

@@ -117,3 +117,32 @@ test('quote',()=>{
 		}
 	}
 }
+
+func TestOrdinaryPatternReads(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, first := range []string{"const {status:first}=reply", "const first=reply.status", "const first=reply['status']"} {
+			t.Run(ext+"/"+first, func(t *testing.T) {
+				g := lowered(t, map[string]string{"quote.test." + ext: `import {test,expect} from '@jest/globals'
+import {fetchQuote} from 'settings'
+test('status',async ()=>{
+ const reply=await fetchQuote()
+ ` + first + `
+ const {status:second}=reply
+ expect(first).toBeGreaterThan(0)
+ expect(second).toBeGreaterThan(0)
+ expect(reply.status).toBeGreaterThan(0)
+})
+`})
+				if g.Failed() || len(g.Checks) != 3 {
+					t.Fatal("missing status checks")
+				}
+				v := g.Checks[0].Operands[0]
+				for _, c := range g.Checks {
+					if got := c.Operands[0]; got != v || got.Unknown {
+						t.Fatalf("reads should share a known field: %p %p unknown=%t", v, got, got.Unknown)
+					}
+				}
+			})
+		}
+	}
+}
