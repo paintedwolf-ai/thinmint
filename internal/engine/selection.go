@@ -91,14 +91,11 @@ func (s *snapshot) coverIdentical() error {
 	return nil
 }
 
-func (s *snapshot) settle() error {
-	return s.named.settle(s.root, func(file string) bool { return s.parsing[file] == readable })
-}
-
 // recordSelection says what was asked for and which of it was not analyzed. A
 // changed file that may hold tests counts as named, since the scan is about it.
 func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot, moves fileMoves) error {
-	if err := s.settle(); err != nil {
+	parsed := func(file string) bool { return s.parsing[file] == readable }
+	if err := s.named.settle(s.root, parsed); err != nil {
 		return err
 	}
 	run.Request = &Request{Paths: sortedSet(o.Paths), Severity: o.Severity, Rules: sortedSet(o.Rules), Explain: o.Explain, Direct: o.Direct}
