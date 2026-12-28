@@ -366,6 +366,12 @@ kinds:
   reference_expression:
     cases:
       - {when: [{has: {self: true}}], use: grouping}
+      - when:
+          - {lacks: {child: ["'raw'", mutable_specifier]}}
+          - {has: {field: value, where: [{kind: [array_expression]}, {lacks: {field: length}}, {lacks: {child: [attribute_item]}}]}}
+        is: operator
+        set: {ops: address, view: array}
+        parts: {operands: {field: value}}
       - {is: operator, set: {ops: address}, parts: {operands: {field: value}}, ignores: {"'const'": a pointer to the same place, "'raw'": a pointer to the same place, mutable_specifier: a write shows it}}
   binary_expression:
     cases:
