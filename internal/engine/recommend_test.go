@@ -582,17 +582,23 @@ def test_sibling_same():
 `)
 	weakSame := findTest(sameSiblingTests, "test_weak")
 	sibSame := findTest(sameSiblingTests, "test_sibling_same")
-	if len(sibSame.Checks) != 2 {
-		t.Fatalf("expected 2 checks in test_sibling_same, got %d", len(sibSame.Checks))
-	}
-	protectedRetained := false
+	var eqCount int
+	var protectedRetained, liveRetained bool
 	for _, ck := range sibSame.Checks {
-		if ck.Span.Line == 10 {
+		if ck.Kind != "equal" {
+			continue
+		}
+		eqCount++
+		switch ck.Span.Line {
+		case 10:
 			protectedRetained = !sibSame.IsIdle(ck) && inExpectedFailureScope(sibSame, ck)
+		case 11:
+			liveRetained = !sibSame.IsIdle(ck) && !inExpectedFailureScope(sibSame, ck)
 		}
 	}
-	if !protectedRetained {
-		t.Fatalf("expected non-idle protected check at line 10 in test_sibling_same: %+v", sibSame.Checks)
+	if eqCount != 2 || !protectedRetained || !liveRetained {
+		t.Fatalf("expected 2 equal checks (protected line 10 + live line 11) in test_sibling_same: eqCount=%d protected=%t live=%t checks=%+v",
+			eqCount, protectedRetained, liveRetained, sibSame.Checks)
 	}
 	if ans, span, ok := groundedExpectedForOperation(sameSiblingTests, weakSame, weakSame.Operations[0]); !ok || ans.Raw != "ok" || span.Line != 11 {
 		t.Fatalf("same-sibling live+protected expected grounded (\"ok\", line 11), got (%+v, line %d, ok=%v)", ans, span.Line, ok)
