@@ -16,7 +16,13 @@ const (
 	unknownStorage
 	collectionStorage
 	recordStorage
+	sequenceStorage // a list or a pointer to an array
+	arrayStorage    // an array copied like a record
 )
+
+func (s storageKind) indexed() bool { return s == sequenceStorage || s == arrayStorage }
+
+func (s storageKind) recordLike() bool { return s == recordStorage || s == arrayStorage }
 
 // A call needs following when storage might be shared. Updating
 // another holder with certainty requires knowing that it is.
@@ -25,12 +31,13 @@ func (w *knowledge) referenceCollection(v *graph.Value) verdict {
 		return no
 	}
 	kind := language.Collection
-	switch w.about[v].storage {
-	case noStorage:
+	s := w.about[v].storage
+	switch {
+	case s == noStorage:
 		return no
-	case unknownStorage:
+	case s == unknownStorage:
 		return perhaps
-	case recordStorage:
+	case s.recordLike():
 		kind = language.Record
 	}
 	if slices.Contains(w.rules.ValueCopies, kind) {
@@ -39,48 +46,51 @@ func (w *knowledge) referenceCollection(v *graph.Value) verdict {
 	return yes
 }
 
-// The literal itself or its enclosing element type can establish what
-// gets copied. An unresolved type is not evidence of shared storage.
-func (w *state) storageOf(n syntax.Node) storageKind {
+// The same type determines a collection's slots, extent and copy semantics.
+func (w *state) layout(n syntax.Node, a *about) {
 	form := n.Attr(syntax.AttrForm)
+	a.storage = collectionStorage
 	if form == "record" {
-		return recordStorage
+		a.storage = recordStorage
+		return
 	}
-	t := n.One(syntax.PartType)
-	if !t.Valid() {
-		if form != "" || len(w.rules.ValueCopies) == 0 {
-			return collectionStorage
+	if !n.One(syntax.PartType).Valid() && (form != "" || len(w.rules.ValueCopies) == 0) {
+		return
+	}
+	t, pointer := resolve.CollectionShape(n, w.Identity)
+	record, array := recordStorage, arrayStorage
+	if pointer {
+		record, array = collectionStorage, sequenceStorage
+	}
+	if t.Valid() {
+		switch t.Attr(syntax.AttrForm) {
+		case "array":
+			a.storage = array
+			if n, written := resolve.ArrayBound(t, w.Constant); written {
+				a.sized = &extents{max(0, n), n}
+			}
+			return
+		case "record":
+			a.storage = record
+			return
+		case "list":
+			a.storage = sequenceStorage
+			return
+		case "map":
+			return
+		case "named":
+			id := w.Identity(t)
+			if id.Outcome == resolve.Definite && id.Decl.Valid() && id.Decl.Kind() == syntax.Class && id.Decl.Attr(syntax.AttrForm) == "class" {
+				a.storage = record
+				return
+			}
 		}
-		t = w.enclosingElement(n)
 	}
-	t = w.unnamed(t)
-	if !t.Valid() {
-		return unknownStorage
+	// A type outside the tree might supply a fixed length.
+	if !pointer {
+		a.storage = unknownStorage
 	}
-	switch t.Attr(syntax.AttrForm) {
-	case "array", "record":
-		return recordStorage
-	case "list", "map", "pointer":
-		return collectionStorage
-	}
-	if name := t.One(syntax.PartName); name.Valid() {
-		id := w.Identity(name)
-		if id.Outcome == resolve.Definite && id.Decl.Valid() && id.Decl.Kind() == syntax.Class && id.Decl.Attr(syntax.AttrForm) == "class" {
-			return recordStorage
-		}
-	}
-	return unknownStorage
-}
-
-func (w *state) enclosingElement(n syntax.Node) syntax.Node {
-	p := n.Parent()
-	if p.Valid() && p.Kind() == syntax.Entry && p.One(syntax.PartValue) == n {
-		p = p.Parent()
-	}
-	if p.Valid() && p.Kind() == syntax.Collection {
-		return w.unnamed(p.One(syntax.PartType)).ElementType()
-	}
-	return syntax.Node{}
+	a.sized = &extents{0, -1}
 }
 
 // madeOf is the class that a literal states, if it is in the tree.

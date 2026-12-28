@@ -61,7 +61,7 @@ func (p *Program) Declares(class syntax.Node) []syntax.Node {
 		if own == nil {
 			continue
 		}
-		for name, ds := range own.names {
+		for name, ds := range own.groups {
 			for _, d := range ds {
 				if d.name == name && d.kind != imported && !d.header {
 					out = append(out, d.node)

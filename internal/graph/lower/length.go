@@ -24,7 +24,7 @@ func firstGuard(n syntax.Node, fresh *graph.Value) lengthGuard {
 // A bound method or escaped closure can change a collection without a
 // visible write. Keep the literal only across simple local aliases.
 func (w *walker) freshBinding(n syntax.Node, v, previous *graph.Value) *graph.Value {
-	if !sequenceLiteral(v) || n.Kind() != syntax.Binding || w.frame.shared || w.frame == w.globals || n.Attr(syntax.AttrOp) != "" {
+	if !(sequenceLiteral(v) || w.indexed(v)) || n.Kind() != syntax.Binding || w.frame.shared || w.frame == w.globals || n.Attr(syntax.AttrOp) != "" {
 		return nil
 	}
 	to, from := n.All(syntax.PartTargets), n.All(syntax.PartValues)
@@ -44,7 +44,7 @@ func (w *walker) freshBinding(n syntax.Node, v, previous *graph.Value) *graph.Va
 // after its binding. A short-circuit prefix can mutate it before the read.
 func (t truths) freshSize(v *graph.Value) bool {
 	of := v.SizeOf
-	if v.Unknown || !sequenceLiteral(of) || of.Unknown || of.Mutated {
+	if v.Unknown || !(sequenceLiteral(of) || t.indexed(of)) || of.Unknown || of.Mutated {
 		return false
 	}
 	at := t.about[v].from

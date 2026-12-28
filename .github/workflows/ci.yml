@@ -69,7 +69,8 @@ jobs:
         env:
           CGO_ENABLED: "1"
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: go test -race -count=1 ./...
+        # The macOS root suite can exceed ten minutes in aggregate under -race.
+        run: go test -race -count=1 -timeout=12m ./...
       - name: Generated files
         run: |
           go run . rules schema > "$RUNNER_TEMP/thinmint.rules.schema.json"

@@ -1,12 +1,10 @@
 package resolve
 
 import (
-	"cmp"
 	"fmt"
 	"maps"
 	"runtime"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 
@@ -173,81 +171,10 @@ func (p *Program) rename() {
 			if name == "" || name == d.name {
 				continue
 			}
-			names := f.scopes[d.home].names
-			names[d.name] = slices.DeleteFunc(names[d.name], func(other *decl) bool { return other == d })
-			d.name = name
-			names[d.name] = append(names[d.name], d)
+			f.scopes[d.home].rename(d, name)
 		}
 		f.owned = sync.OnceValue(f.listOwned) // it may have asked for the old names
 	}
-}
-
-// words are the nodes that write each name, in all files and in each.
-type words struct {
-	all   map[string][]syntax.Node
-	in    map[*syntax.Tree]map[string][]syntax.Node
-	taken map[string][]syntax.Node // those whose address is taken, or that of a part
-}
-
-func (p *Program) index() words {
-	found := make([]map[string][]syntax.Node, len(p.order))
-	parallel(len(p.order), func(i int) {
-		here := map[string][]syntax.Node{}
-		var walk func(syntax.Node)
-		walk = func(n syntax.Node) {
-			if n.Kind() == syntax.Name || n.Kind() == syntax.Pattern {
-				if name := n.Name(); name != "" {
-					here[name] = append(here[name], n)
-				}
-			}
-			for _, c := range n.Children() {
-				walk(c)
-			}
-		}
-		walk(p.order[i].root)
-		for _, nodes := range here {
-			slices.SortStableFunc(nodes, func(a, b syntax.Node) int { return cmp.Compare(a.Span().Start, b.Span().Start) })
-		}
-		found[i] = here
-	})
-	// Allocate each name once so earlier file views stay on the same backing array.
-	count := map[string]int{}
-	for _, here := range found {
-		for name, nodes := range here {
-			count[name] += len(nodes)
-		}
-	}
-	out := words{all: make(map[string][]syntax.Node, len(count)), in: map[*syntax.Tree]map[string][]syntax.Node{}, taken: map[string][]syntax.Node{}}
-	for name, n := range count {
-		out.all[name] = make([]syntax.Node, 0, n)
-	}
-	for i, here := range found {
-		out.in[p.order[i].tree] = here
-		for name, nodes := range here {
-			before := len(out.all[name])
-			all := append(out.all[name], nodes...)
-			out.all[name] = all
-			here[name] = slices.Clip(all[before:])
-			for _, n := range nodes {
-				if pointed(n) {
-					out.taken[name] = append(out.taken[name], n)
-				}
-			}
-		}
-	}
-	return out
-}
-
-// that lists the nodes that may write the name of a binding. Those of a local
-// variable stand in its scope.
-func (w words) that(b Binding) []syntax.Node {
-	if !local(b) {
-		return w.all[b.Name]
-	}
-	nodes, at := w.in[b.Scope.Tree()][b.Name], b.Scope.Span()
-	first := sort.Search(len(nodes), func(i int) bool { return nodes[i].Span().Start >= at.Start })
-	after := sort.Search(len(nodes), func(i int) bool { return nodes[i].Span().Start >= at.End })
-	return nodes[first:after]
 }
 
 // local says that only the code in its scope can name a variable.
