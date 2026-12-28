@@ -631,7 +631,7 @@ def test_a():
 				}
 			}
 			if tc.wantDeclUnknown {
-				if len(declUnknowns) != 1 || declUnknowns[0].Reason != "a failure may be tolerated" || declUnknowns[0].At.Line != tc.wantDeclLine {
+				if len(declUnknowns) != 1 || declUnknowns[0].Reason != "a failure may be tolerated" || declUnknowns[0].Site.Line != tc.wantDeclLine {
 					t.Fatalf("declUnknowns=%+v, want 1 tolerance unknown on line %d", declUnknowns, tc.wantDeclLine)
 				}
 			} else if len(declUnknowns) != 0 {
@@ -921,7 +921,7 @@ def test_a():
 		t.Errorf("repeated conditional append ImportSupplies count=%d, want 1 (Assumed=%+v)", n, repeated.Assumed)
 	}
 	if !slices.ContainsFunc(repeated.Unknowns, func(u *graph.Unknown) bool {
-		return u.Extent == graph.DeclarationExtent && u.Reason == "a failure may be tolerated" && u.At.Line == 8
+		return u.Extent == graph.DeclarationExtent && u.Reason == "a failure may be tolerated" && u.Site.Line == 8
 	}) {
 		t.Errorf("repeated conditional append missing tolerance unknown at line 8: %+v", repeated.Unknowns)
 	}
