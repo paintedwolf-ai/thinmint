@@ -11,12 +11,13 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
-// Framework rows hold values before setup. A later write can mutate an
-// object through an alias but cannot replace the reference in the row.
-func (t *trial) captureRow() {
+// A table takes its inputs at the statement that supplies them. A later
+// statement may itself run before setup, for example a conditional skip.
+func (t *trial) registrationInputs(root syntax.Node) map[syntax.Node][]int {
 	if t.row == nil {
-		return
+		return nil
 	}
+	var inputs map[syntax.Node][]int
 	for i, c := range t.row.Cells {
 		n := c.Value
 		if n.Valid() && n.Kind() == syntax.Literal {
@@ -25,20 +26,38 @@ func (t *trial) captureRow() {
 		if t.held == nil {
 			t.held = make([]*slot, len(t.row.Cells))
 		}
-		var v *graph.Value
-		if n.Valid() && t.registrationValue(n) {
-			v = t.eval(n)
-		} else {
-			if !n.Valid() {
-				n = t.row.At
-			}
-			v = unknown{at: n, extent: graph.VariableExtent, reason: "the value computed while registering a row is not known"}.value(t.walker)
-			call{walker: t.walker, at: n}.reachable(v, v.Deps)
+		if !n.Valid() || n.Tree() != root.Tree() {
+			t.captureCell(i)
+			continue
 		}
-		s := &slot{at: t.nextSlot()}
-		t.set(s, v)
-		t.held[i] = s
+		for n.Parent().Valid() && n.Parent() != root {
+			n = n.Parent()
+		}
+		if inputs == nil {
+			inputs = make(map[syntax.Node][]int)
+		}
+		inputs[n] = append(inputs[n], i)
 	}
+	return inputs
+}
+
+// A later write can mutate an object through an alias but cannot replace
+// the reference held by the row.
+func (t *trial) captureCell(i int) {
+	n := t.row.Cells[i].Value
+	var v *graph.Value
+	if n.Valid() && t.registrationValue(n) {
+		v = t.eval(n)
+	} else {
+		if !n.Valid() {
+			n = t.row.At
+		}
+		v = unknown{at: n, extent: graph.VariableExtent, reason: "the value computed while registering a row is not known"}.value(t.walker)
+		call{walker: t.walker, at: n}.reachable(v, v.Deps)
+	}
+	s := &slot{at: t.nextSlot()}
+	t.set(s, v)
+	t.held[i] = s
 }
 
 // A call that supplied the table is not a call made by the test.

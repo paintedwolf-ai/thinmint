@@ -173,7 +173,6 @@ func (t *trial) run() {
 	t.leftOpen(t.Test)
 	t.fileCode()
 	t.annotations()
-	t.captureRow()
 	t.gate()
 	if n := len(t.Scopes); n > 0 && t.Scopes[n-1].Node.Kind() == syntax.Class {
 		class := t.Scopes[n-1].Node
@@ -196,7 +195,12 @@ func (t *trial) run() {
 
 // fileCode runs the statements of the file that can end or skip its tests.
 func (t *trial) fileCode() {
-	for _, n := range t.Declaration.Tree().Root().All(syntax.PartItems) {
+	root := t.Declaration.Tree().Root()
+	inputs := t.registrationInputs(root)
+	for _, n := range root.All(syntax.PartItems) {
+		for _, i := range inputs[n] {
+			t.captureCell(i)
+		}
 		if t.skipsAt(n) {
 			t.walker.run(n)
 		}
