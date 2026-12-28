@@ -1288,3 +1288,91 @@ fn run() { crate::go(); } //? crate::go
 --- src/second.rs
 #[path="first.rs"] mod first;
 fn go() {}
+
+=== inline macro extension
+none: the call may use a textual macro
+--- src/lib.rs
+#[macro_use] mod helpers { macro_rules! assert_eq { ($a:expr, $b:expr) => {} } }
+fn check() { assert_eq!(1, 2); } //? assert_eq
+
+=== private sibling macro
+is: external std::assert_eq
+--- src/lib.rs
+mod helpers { macro_rules! assert_eq { ($a:expr, $b:expr) => {} } }
+mod tests { fn check() { assert_eq!(1, 2); } } //? assert_eq
+
+=== later sibling sees extension
+none: the call may use a textual macro
+--- src/lib.rs
+#[macro_use] mod helpers { macro_rules! assert_eq { ($a:expr, $b:expr) => {} } }
+mod tests { fn check() { assert_eq!(1, 2); } } //? assert_eq
+
+=== earlier sibling before extension
+is: external std::assert_eq
+--- src/lib.rs
+mod tests { fn check() { assert_eq!(1, 2); } } //? assert_eq
+#[macro_use] mod helpers { macro_rules! assert_eq { ($a:expr, $b:expr) => {} } }
+
+=== local macro replaces extension
+is: src/lib.rs:2 function
+--- src/lib.rs
+#[macro_use] mod helpers { macro_rules! assert_eq { ($a:expr, $b:expr) => {} } }
+macro_rules! assert_eq { ($a:expr, $b:expr) => {} }
+fn check() { assert_eq!(1, 2); } //? assert_eq
+
+=== extension replaces local macro
+none: the call may use a textual macro
+--- src/lib.rs
+macro_rules! assert_eq { ($a:expr, $b:expr) => {} }
+#[macro_use] mod helpers { macro_rules! assert_eq { ($a:expr, $b:expr) => {} } }
+fn check() { assert_eq!(1, 2); } //? assert_eq
+
+=== qualified assertion bypasses textual scope
+is: external std::assert_eq
+--- src/lib.rs
+#[macro_use] mod helpers { macro_rules! assert_eq { ($a:expr, $b:expr) => {} } }
+fn check() { std::assert_eq!(1, 2); } //? std::assert_eq
+
+=== textual macro beside named import
+none: the call may use a textual macro
+--- src/lib.rs
+use std::assert_eq;
+#[macro_use] mod helpers { macro_rules! assert_eq { ($a:expr, $b:expr) => {} } }
+fn check() { assert_eq!(1, 2); } //? assert_eq
+
+=== textual macro before named import
+none: the call may use a textual macro
+--- src/lib.rs
+#[macro_use] mod helpers { macro_rules! assert_eq { ($a:expr, $b:expr) => {} } }
+use std::assert_eq;
+fn check() { assert_eq!(1, 2); } //? assert_eq
+
+=== child file after extension
+none: the call may use a textual macro
+--- src/lib.rs
+#[macro_use] mod helpers { macro_rules! assert_eq { ($a:expr, $b:expr) => {} } }
+mod tests;
+--- src/tests.rs
+fn check() { assert_eq!(1, 2); } //? assert_eq
+
+=== child file before extension
+is: external std::assert_eq
+--- src/lib.rs
+mod tests;
+#[macro_use] mod helpers { macro_rules! assert_eq { ($a:expr, $b:expr) => {} } }
+--- src/tests.rs
+fn check() { assert_eq!(1, 2); } //? assert_eq
+
+=== external child sees inline parent macro
+none: the call may use a textual macro
+--- src/lib.rs
+mod outer { macro_rules! assert_eq { ($a:expr, $b:expr) => {} } mod tests; }
+--- src/outer/tests.rs
+fn check() { assert_eq!(1, 2); } //? assert_eq
+
+=== external child before inline parent macro
+is: external std::assert_eq
+--- src/lib.rs
+mod outer { mod tests; macro_rules! assert_eq { ($a:expr, $b:expr) => {} } }
+--- src/outer/tests.rs
+fn check() { assert_eq!(1, 2); } //? assert_eq

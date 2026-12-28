@@ -34,6 +34,10 @@ const undeclared = "nothing declares or supplies this name"
 func (q *naming) lookup(a asking) (Identity, bool) {
 	c := &climb{naming: q, asking: a}
 	id, ok := c.meaning(a.at)
+	// Textual scope can shadow even an explicit or wildcard import.
+	if a.role == macroSpace && q.textualShadow(a, id) {
+		return unknown("a module may supply a textual macro of this name"), true
+	}
 	return id.assuming(c.doubt), ok
 }
 
