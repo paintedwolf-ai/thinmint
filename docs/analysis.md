@@ -86,7 +86,7 @@ Use `thinmint scan --changed HEAD` for a working-tree review.
 
 ### Paths
 
-Path arguments name literal files and directories and resolve from the working directory. Reports, finding IDs and acknowledgement lookups use paths relative to the repository root, so a finding has the same ID wherever the scan starts. Without arguments, a scan from a subdirectory reports that directory. Support definitions always come from the whole repository. thinmint requires a Git work tree and exits 2 outside one.
+Path arguments name literal files and directories and resolve from the working directory. Reports, finding IDs and acknowledgement lookups use paths relative to the repository root, so a finding has the same ID wherever the scan starts. Without arguments, a scan from a subdirectory reports that directory. A subtest registered through a helper belongs to the file of the calling test for selection, finding IDs and `PATH::TEST` lookup. Reports point to the actual registration in the helper. Selecting both files reports the subtest once. Support definitions always come from the whole repository. thinmint requires a Git work tree and exits 2 outside one.
 
 Only files tracked by Git are read, including staged additions. Anything inside a directory named `.git`, `.venv`, `node_modules`, `target`, `testdata`, `third_party` or `vendor` is excluded.
 

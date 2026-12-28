@@ -181,7 +181,7 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 	a.fileTests = tests
 	root := a.wrap(match)
 
-	ids := identify(tests, match.Path)
+	ids := identify(tests, filePath)
 	finalGroup := &Group{
 		ID:          ids[match].id,
 		Test:        match.Name,
