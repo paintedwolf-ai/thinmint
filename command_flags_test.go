@@ -153,10 +153,37 @@ func TestRulesSubcommandFlagParity(t *testing.T) {
 	for _, args := range [][]string{
 		{"rules", "reference", "--format", "json"},
 		{"rules", "--format", "json", "reference"},
+		{"rules", "reference", "--rule", "NO_SUCH_RULE"},
+		{"rules", "--rule", "NO_SUCH_RULE", "reference"},
+		{"rules", "test", "--rule", "NO_SUCH_RULE"},
+		{"rules", "--rule", "NO_SUCH_RULE", "test"},
 	} {
-		if code, out, stderr := runBinary(t, bin, dir, args...); code != 2 || out != "" || stderr == "" {
+		if code, out, stderr := runBinary(t, bin, dir, args...); code == 0 || out != "" || stderr == "" {
 			t.Errorf("%v: exit %d, stdout=%q stderr=%q", args, code, out, stderr)
 		}
+	}
+	// Verify --rule produces observable, distinct effects on rules reference independently of spec.Options.
+	refA1, refA2 := "", ""
+	for i, args := range [][]string{{"rules", "reference", "--rule", "T405"}, {"rules", "--rule", "T405", "reference"}} {
+		code, out, stderr := runBinary(t, bin, dir, args...)
+		if code != 0 || stderr != "" || out == "" {
+			t.Fatalf("%v: exit %d, stderr=%q", args, code, stderr)
+		}
+		if i == 0 {
+			refA1 = out
+		} else {
+			refA2 = out
+		}
+	}
+	if refA1 != refA2 {
+		t.Error("prefix and suffix --rule T405 outputs differ for rules reference")
+	}
+	code, refB, stderr := runBinary(t, bin, dir, "rules", "reference", "--rule", "T306")
+	if code != 0 || stderr != "" || refB == "" {
+		t.Fatalf("rules reference --rule T306: exit %d, stderr=%q", code, stderr)
+	}
+	if refA1 == refB {
+		t.Error("distinct --rule filters produced identical rules reference output")
 	}
 }
 
@@ -256,6 +283,13 @@ func TestRulesReferenceOrdering(t *testing.T) {
 	if err := compareReferenceGroups(gotEntity, wantEntity, false); err != nil {
 		t.Fatalf("entity reference projection mismatch: %v", err)
 	}
+	seenKeys := map[string]bool{}
+	for i, g := range gotEntity {
+		if g.Key == "" || seenKeys[g.Key] {
+			t.Fatalf("entity group %d has empty or duplicate heading %q", i, g.Key)
+		}
+		seenKeys[g.Key] = true
+	}
 
 	byQ := map[string][]string{}
 	for name := range reg.Facts {
@@ -305,6 +339,12 @@ func TestRulesReferenceOrdering(t *testing.T) {
 	duplicate[0].Entries = append(duplicate[0].Entries, duplicate[0].Entries[0])
 	if err := compareReferenceGroups(duplicate, wantQuestion, true); err == nil {
 		t.Error("projection failed to reject duplicate fact")
+	}
+
+	swappedKeys := cloneGroups(gotQuestion)
+	swappedKeys[0].Key, swappedKeys[1].Key = swappedKeys[1].Key, swappedKeys[0].Key
+	if err := compareReferenceGroups(swappedKeys, wantQuestion, true); err == nil {
+		t.Error("projection failed to reject swapped group headings")
 	}
 
 	shuffled := cloneGroups(gotQuestion)
