@@ -212,8 +212,8 @@ func (in *inputs) named(p syntax.Node, r role) Input {
 // test first. A provider that is being made is passed over, so one that takes its
 // own name, itself or through others, gets the next one further out.
 func (in *inputs) provider(name string, searched []string) (declared, string) {
-	if len(in.active) > 0 && in.openNames {
-		return declared{}, "an unknown column may supply this provider input"
+	if in.openNames {
+		return declared{}, "an unknown column may replace this provider"
 	}
 	if slices.Contains(in.rows, name) {
 		if in.test.RowsUnknown {
