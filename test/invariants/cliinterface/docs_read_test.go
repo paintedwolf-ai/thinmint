@@ -76,27 +76,42 @@ func main(){flag.String("format","","output")}
 		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 2)
 	})
 
-	t.Run("docs subcommand wrong flag fails", func(t *testing.T) {
+	t.Run("docs subcommand wrong flag fails in both placements while valid controls pass", func(t *testing.T) {
 		t.Parallel()
-		files := snibtest.With(baseFiles, map[string]string{
-			"docs/guide.md": "Run `thinmint rules test --format json` and `thinmint rules reference --format json`.\n",
-		})
-		c := snibtest.Fixture(t, invariants.Layout, "", files)
-		defer c.Close()
-		formats := []string{"text", "json", "sarif", "markdown"}
-		invariants.Part(c, "command table", func() ([]cli.CommandSpec, error) {
-			return []cli.CommandSpec{
-				{Name: "scan", Formats: formats, Flags: []cli.FlagSpec{{Name: "format", Usage: "output"}}},
-				{Name: "explain", Formats: formats},
-				{Name: "facts"},
-				{Name: "frameworks"},
-				{Name: "languages"},
-				{Name: "predicates"},
-				{Name: "rules", Formats: []string{"text", "json"}, Flags: []cli.FlagSpec{{Name: "format", Usage: "text or json"}}},
-				{Name: "version"},
-			}, nil
-		})
-		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
+		attachRulesTable := func(c *snib.Corpus) {
+			formats := []string{"text", "json", "sarif", "markdown"}
+			invariants.Part(c, "command table", func() ([]cli.CommandSpec, error) {
+				return []cli.CommandSpec{
+					{Name: "scan", Formats: formats, Flags: []cli.FlagSpec{{Name: "format", Usage: "output"}}},
+					{Name: "explain", Formats: formats},
+					{Name: "facts"},
+					{Name: "frameworks"},
+					{Name: "languages"},
+					{Name: "predicates"},
+					{Name: "rules", Formats: []string{"text", "json"}, Flags: []cli.FlagSpec{{Name: "format", Usage: "text or json"}, {Name: "by", Usage: "ordering"}}},
+					{Name: "version"},
+				}, nil
+			})
+		}
+		mainWithBy := "package main\nimport \"flag\"\nfunc main(){flag.String(\"format\",\"\",\"output\");flag.String(\"by\",\"\",\"ordering\")}\n"
+		for name, tc := range map[string]struct {
+			guide string
+			want  snibtest.Outcome
+			n     int
+		}{
+			"valid neighboring invocations": {"Run `thinmint rules test --format json` and `thinmint rules --by question reference`.\n", snibtest.Passes, 0},
+			"subcommand before wrong flag":  {"Run `thinmint rules test --format json`, `thinmint rules --by question reference`, and `thinmint rules reference --format json`.\n", snibtest.Violates, 1},
+			"wrong flag before subcommand":  {"Run `thinmint rules test --format json`, `thinmint rules --by question reference`, and `thinmint rules --format json reference`.\n", snibtest.Violates, 1},
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				files := snibtest.With(baseFiles, map[string]string{"main.go": mainWithBy, "docs/guide.md": tc.guide})
+				c := snibtest.Fixture(t, invariants.Layout, "", files)
+				defer c.Close()
+				attachRulesTable(c)
+				snibtest.Expect(t, invariants.Evaluate(c, rule), tc.want, tc.n)
+			})
+		}
 	})
 
 	t.Run("missing docs directory fails", func(t *testing.T) {
