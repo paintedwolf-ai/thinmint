@@ -447,16 +447,57 @@ func (w *walker) bindRow(row *lifecycle.Row) {
 			v = w.made(row.At, "id")
 			v.Unknown = true
 		}
+		params[i] = graph.Parameter{Value: v, Name: c.Name}
+		if key := c.Key; key != nil {
+			params[i].MapEntry = key.Map.Valid()
+			binder{w}.bindKey(&params[i], key, c.Value)
+		}
 		if c.Target.Valid() {
 			w.bind(c.Target, v)
 		}
-		params[i] = graph.Parameter{Value: v, Name: c.Name}
 	}
 	// Order only the identity projection. Evaluate and bind in source order.
 	if len(params) > 1 && params[0].Name != "" {
 		slices.SortFunc(params, func(a, b graph.Parameter) int { return cmp.Compare(a.Name, b.Name) })
 	}
 	w.test.Parameters = params
+}
+
+// A resolved item can come from a different literal. Never borrow its
+// enclosing key or evaluate a key expression again at registration.
+func (b binder) bindKey(p *graph.Parameter, k *lifecycle.LoopKey, item syntax.Node) {
+	if p.MapEntry {
+		entry := item.Parent()
+		if !entry.Valid() || entry.Kind() != syntax.Entry || entry.Parent() != k.Map || entry.One(syntax.PartValue) != item {
+			return
+		}
+		key := entry.One(syntax.PartKey)
+		if !key.Valid() || key.Kind() != syntax.Literal || !key.Literal().Complete {
+			return
+		}
+		p.Key = b.writtenLiteral(key)
+		if !k.Target.Valid() {
+			return
+		}
+	}
+	// Only specialize the value supplied by the loop, never a later write.
+	for _, loop := range slices.Backward(b.targets) {
+		if loop.node != k.Loop {
+			continue
+		}
+		id := b.Identity(k.Target).Binding
+		if loop.key == nil || !id.Scope.Valid() || b.now.env.kept(b.slotOf(id)) != loop.key {
+			break
+		}
+		if !p.MapEntry {
+			p.Key = b.literal(k.Target, syntax.LiteralValue{Form: "number", Value: strconv.Itoa(k.Position), Complete: true})
+		}
+		b.bind(k.Target, p.Key)
+		return
+	}
+	b.test.RowKind = graph.UnidentifiedRows
+	b.test.LiteralRowHash = nil
+	b.unknown(unknown{reason: "the loop key at registration is not established", at: k.Target, extent: graph.VariableExtent})
 }
 
 // inputs gives each input its value and then runs the rest. A provider that

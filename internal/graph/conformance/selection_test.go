@@ -1,8 +1,6 @@
 package conformance_test
 
-import (
-	"testing"
-)
+import "testing"
 
 func TestSavedNamespaceSelection(t *testing.T) {
 	for _, tc := range []struct {
@@ -249,6 +247,50 @@ test('load',()=>{
 					t.Fatalf("target calls %d, want 2", n)
 				}
 			})
+		}
+	}
+}
+
+func TestSavedSpyAfterRestoration(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, fw := range [][2]string{{"jest", "@jest/globals"}, {"vi", "vitest"}} {
+			for _, tc := range []struct{ name, body, want string }{
+				{"before", "expect(saved()).toBe(7)", "7"},
+				{"after", "spy.mockRestore();expect(saved()).not.toBe(7)", ""},
+				{"after-handle", "spy.mockRestore();expect(spy()).not.toBe(7)", ""},
+				{"after-pattern", "spy.mockRestore();expect(pattern()).not.toBe(7)", ""},
+				{"real", "spy.mockRestore();expect(rates.load()).toBe(1)", "original"},
+				{"once", "spy.mockReturnValueOnce(8);spy.mockRestore();expect(saved()).not.toBe(8)", ""},
+				{"clear", "spy.mockClear();expect(saved()).toBe(7)", "7"},
+				{"reset", "spy.mockReset();expect(saved()).not.toBe(7)", ""},
+				{"reconfig", "spy.mockRestore();spy.mockReturnValue(9);expect(saved()).toBe(9)", "9"},
+				{"branch", "if(flag)spy.mockRestore();expect(saved()).not.toBe(8)", ""},
+			} {
+				key := ext + "/" + fw[0] + "/" + tc.name
+				t.Run(key, func(t *testing.T) {
+					g := lowered(t, map[string]string{"rates." + ext: "export function load(){return 1}", "rates.test." + ext: `import {test,expect,` + fw[0] + `} from '` + fw[1] + `'
+import * as rates from './rates'
+import {flag} from 'settings'
+test('price',()=>{
+ const spy=` + fw[0] + `.spyOn(rates,'load').mockReturnValue(7)
+ const saved=rates.load
+ const {load:pattern}=rates
+ ` + tc.body + `
+})`})
+					if g.Failed() || len(g.Checks) != 1 {
+						t.Fatalf("checks=%d", len(g.Checks))
+					}
+					v := g.Checks[0].Operands[0]
+					op := v.Origin
+					configured := tc.want != "" && tc.want != "original"
+					if op == nil || op.Unknown != (tc.want == "") || op.Production != (tc.want == "original") || op.ConfiguredReturn != configured {
+						t.Fatalf("checked use %+v", op)
+					}
+					if configured && (len(v.Deps) != 1 || v.Deps[0].Raw != tc.want) {
+						t.Fatalf("answer %v, want %s", v.Deps, tc.want)
+					}
+				})
+			}
 		}
 	}
 }

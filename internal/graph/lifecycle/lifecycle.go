@@ -112,7 +112,15 @@ type Row struct {
 // Cell gives one parameter or loop variable its value.
 type Cell struct {
 	Target, Value syntax.Node
+	Key           *LoopKey
 	Name          string // resolved key of a named binding, empty for ordered inputs
+}
+
+// LoopKey identifies a dense position or a written map key. A discarded
+// map key still identifies the entry, but has no binding target.
+type LoopKey struct {
+	Loop, Target, Map syntax.Node
+	Position          int
 }
 
 // Result says how the framework judges what the body returns.

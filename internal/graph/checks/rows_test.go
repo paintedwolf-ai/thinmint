@@ -232,7 +232,7 @@ func TestDoubleRows(t *testing.T) {
 		`jest.mock("./shop")`:                          "double ./shop during:test",
 		`vi.mock("./shop", {spy: true})`:               "double ./shop during:test original:called",
 		`vi.mock("./shop", {spy: false})`:              "double ./shop during:test",
-		`vi.spyOn(shop, "price").mockRestore()`:        "double shop.price during:open original:called, double ends:this clears",
+		`vi.spyOn(shop, "price").mockRestore()`:        "double shop.price during:open original:called, double ends:this sets:implementation clears",
 		`sinon.stub(shop, "price")`:                    "double shop.price during:open original:not_called",
 		`sinon.stub(shop, "price").callThrough()`:      "double shop.price during:open original:not_called, double original:called",
 		`sinon.spy(shop, "price")`:                     "double shop.price during:open original:called",
