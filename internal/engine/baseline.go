@@ -29,7 +29,7 @@ func (f *revisionFile) arena() *arena {
 
 // absence checks whether an unmatched claim about t could have been missed.
 // The same callback decides whether an unknown candidate is that claim.
-func (f *revisionFile) absence(p *query.Plan, rule query.Rule, t *graph.Test, same func(any) bool) baseState {
+func (f *revisionFile) absence(p *query.Plan, rule query.Rule, t *graph.Test, same func(any, fileMoves) bool) baseState {
 	if f.report.failed[t] {
 		return undecided
 	}
@@ -38,7 +38,7 @@ func (f *revisionFile) absence(p *query.Plan, rule query.Rule, t *graph.Test, sa
 	return state
 }
 
-func (f *revisionFile) checkAbsence(p *query.Plan, rule query.Rule, t *graph.Test, same func(any) bool) baseState {
+func (f *revisionFile) checkAbsence(p *query.Plan, rule query.Rule, t *graph.Test, same func(any, fileMoves) bool) baseState {
 	a := f.arena()
 	roots := fields{"test": a.wrap(t)}
 	result, err := p.EvalRule(rule.ID, rule.Scope, roots, a.fact)
@@ -56,7 +56,7 @@ func (f *revisionFile) checkAbsence(p *query.Plan, rule query.Rule, t *graph.Tes
 		return undecided
 	}
 	for _, b := range trace.Bindings {
-		if b.Truth == query.Unknown && same(b.Subject.Data) {
+		if b.Truth == query.Unknown && same(b.Subject.Data, f.report.baseMoves) {
 			return undecided
 		}
 	}
@@ -70,8 +70,8 @@ type comparison struct {
 	prior    map[*graph.Test]*graph.Test
 }
 
-func sameClaim(f Finding, owner, path string, moves fileMoves) func(any) bool {
-	return func(data any) bool {
+func sameClaim(f Finding, owner, path string) func(any, fileMoves) bool {
+	return func(data any, moves fileMoves) bool {
 		return f.key == digest(f.Rule.ID, owner, bindingKey(data, Finding{Rule: f.Rule, Evidence: evidence(data)}, path, moves))
 	}
 }
@@ -111,7 +111,7 @@ func (c *comparison) before(t *graph.Test, g *Group, f Finding) baseState {
 	if c.unreadable(prev, t) {
 		return undecided
 	}
-	state := c.was.absence(c.plan, f.Rule, prev, sameClaim(f, g.ID, prev.Path, c.was.report.baseMoves))
+	state := c.was.absence(c.plan, f.Rule, prev, sameClaim(f, g.ID, prev.Path))
 	if state == absent && uncertainInputs(f, c.was.groups[prev]) {
 		return undecided
 	}
@@ -128,7 +128,7 @@ func (c *comparison) gone(t *graph.Test, g *Group, f Finding) bool {
 	if t.Incomplete() || uncertainInputs(f, g) {
 		return false
 	}
-	return t.Skipped || c.now.absence(c.plan, f.Rule, t, sameClaim(f, g.ID, t.Path, nil)) == absent
+	return t.Skipped || c.now.absence(c.plan, f.Rule, t, sameClaim(f, g.ID, t.Path)) == absent
 }
 
 // compareBase evaluates the base declarations behind the selected tests and
