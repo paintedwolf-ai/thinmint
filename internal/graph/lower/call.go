@@ -152,10 +152,15 @@ func (w *state) selection(n syntax.Node, object, held *graph.Value, selected res
 }
 
 func selectedValue(w *state, n syntax.Node, object, held *graph.Value) *graph.Value {
-	// An actual callable already supplies its own authority. Keep its
-	// identity for configuration, invocation and verification.
+	// Actual callables and doubles already supply their own authority.
 	known := w.about[held]
 	if known.runs != nil || known.class().Valid() || known.answers || w.standing.loose[held] || len(w.standing.selected[held]) != 0 {
+		return held
+	}
+	// Data keeps its literal or collection identity. Calling it cannot
+	// invoke the declaration for the name that now holds it.
+	if known.literal != nil || held.Kind == collectionKind {
+		w.standing.supply(held, nil)
 		return held
 	}
 	v := w.derived(n, "member", object, held)

@@ -654,8 +654,21 @@ from store import Shop
 }
 
 func TestSavedCallableReplacement(t *testing.T) {
-	for _, replacement := range []string{"other", "Fake()"} {
-		t.Run(replacement, func(t *testing.T) {
+	for _, tc := range []struct {
+		scope    string
+		original bool
+	}{
+		{"patch('app.price', new=other)", false},
+		{"patch('app.price', new=Fake())", false},
+		{"patch('app.price'), patch.object(app, 'price', new=other)", false},
+		{"patch('app.price', new=other), patch('app.price', new=Fake())", false},
+		{"patch('app.price'), patch('app.price', new=before)", true},
+	} {
+		t.Run(tc.scope, func(t *testing.T) {
+			first, second := "9", "9"
+			if tc.original {
+				first, second = "4", "6"
+			}
 			g := lowered(t, map[string]string{
 				"app.py": "def price(n):return n*2\n",
 				"test_prices.py": `import app
@@ -665,11 +678,11 @@ class Fake:
     def __call__(self,n): return 9
 def test_prices():
     before=app.price
-    with patch("app.price",new=` + replacement + `):
+    with ` + tc.scope + `:
         saved=app.price
-        assert saved(2)==9
+        assert saved(2)==` + first + `
     alias=saved
-    assert alias(3)==9
+    assert alias(3)==` + second + `
     assert before(2)==4
     assert app.price(3)==6
 `,
@@ -679,8 +692,72 @@ def test_prices():
 			}
 			for i, check := range g.Checks {
 				op := check.Operands[0].Origin
-				original := i >= 2
+				original := i >= 2 || tc.original
 				if op == nil || op.Production != original || op.Unknown == original || (op.Target != "") != original {
+					t.Errorf("check %d call %+v", i, op)
+				}
+			}
+		})
+	}
+}
+
+func TestReplacementDataAuthority(t *testing.T) {
+	for _, tc := range []struct{ value, kind string }{{"7", "number"}, {"[7]", "collection"}} {
+		t.Run(tc.kind, func(t *testing.T) {
+			g := lowered(t, map[string]string{
+				"app.py": "def price(n):return n*2\n",
+				"test_prices.py": `import app
+import pytest
+from unittest.mock import patch
+def test_prices():
+    with patch("app.price",new=` + tc.value + `):
+        saved=app.price
+        assert saved==` + tc.value + `
+    with pytest.raises(TypeError):
+        saved(2)
+`,
+			})
+			if g.Failed() || len(g.Checks) < 1 || g.Checks[0].Operands[0].Kind != tc.kind {
+				t.Fatal("lost supplied data")
+			}
+			for _, op := range g.Operations {
+				if op.Name == "saved" {
+					if op.Production || op.Target != "" || !op.Unknown {
+						t.Fatalf("called original through data: %+v", op)
+					}
+					return
+				}
+			}
+			t.Fatal("missing saved call")
+		})
+	}
+}
+
+func TestSavedExportReplacement(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			g := lowered(t, map[string]string{
+				"app." + ext: "exports.price=function price(n){return n*2}",
+				"app.test." + ext: `import {expect,test} from 'vitest'
+import sinon from 'sinon'
+import {other} from 'settings'
+const app=require('./app')
+test('prices',()=>{
+  const early=app.price
+  sinon.replace(app,'price',other)
+  const saved=app.price
+  sinon.restore()
+  expect(saved(2)).toBe(9)
+  expect(early(3)).toBe(6)
+  expect(app.price(4)).toBe(8)
+})`,
+			})
+			if g.Failed() || len(g.Checks) != 3 {
+				t.Fatal("missing export checks")
+			}
+			for i, c := range g.Checks {
+				op := c.Operands[0].Origin
+				if op == nil || op.Unknown != (i == 0) || op.Production != (i != 0) {
 					t.Errorf("check %d call %+v", i, op)
 				}
 			}
