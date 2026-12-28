@@ -614,3 +614,60 @@ func TestCoverageWithoutDiscoveredTests(t *testing.T) {
 		})
 	}
 }
+
+func TestModuleMemberLoss(t *testing.T) {
+	for _, surface := range []string{"py", "js", "ts", "tsx", "rs"} {
+		t.Run(surface, func(t *testing.T) {
+			files := map[string]string{}
+			var library string
+			switch surface {
+			case "py":
+				library = "shop.py"
+				files[library] = "def price(x): return x+1\ndef other(x): return x +\n"
+				files["test_price.py"] = `import shop
+from shop import price as first, other as second
+def test_keep(): assert shop.price(2) == 3
+def test_keep_alias(): assert first(2) == 3
+def test_lost(): assert shop.other(2) == 3
+def test_lost_alias(): assert second(2) == 3
+`
+			case "rs":
+				library = "src/lib.rs"
+				files["Cargo.toml"] = "[package]\nname='shop'\nversion='0.1.0'\nedition='2015'\n[lib]\n"
+				files[library] = `pub fn price(x:i32)->i32{x+1}
+pub fn other(x:i32)->Result<i32,()>{let y = try!(Ok::<i32,()>(x)); Ok(y+1)}`
+				files["tests/price.rs"] = `extern crate shop;
+use shop::price as first;
+use shop::other as second;
+#[test] fn test_keep(){ assert_eq!(shop::price(2),3); }
+#[test] fn test_keep_alias(){ assert_eq!(first(2),3); }
+#[test] fn test_lost(){ assert_eq!(shop::other(2),Ok(3)); }
+#[test] fn test_lost_alias(){ assert_eq!(second(2),Ok(3)); }`
+			default:
+				library = "shop." + surface
+				files[library] = "export function price(x){return x+1}\nexport function other(x){return x+;}"
+				files["price.test."+surface] = `import * as shop from './shop';
+import {price as first, other as second} from './shop';
+import {test,expect} from 'vitest';
+test('test_keep',()=>{expect(shop.price(2)).toBe(3)})
+test('test_keep_alias',()=>{expect(first(2)).toBe(3)})
+test('test_lost',()=>{expect(shop.other(2)).toBe(3)})
+test('test_lost_alias',()=>{expect(second(2)).toBe(3)})`
+			}
+			got := diagnosticsByTest(lossScan(t, nil, files))
+			for _, name := range []string{"test_keep", "test_keep_alias"} {
+				d, ok := got[name]
+				if !ok || d.Stage == "parse_loss" || d.Checks != 1 {
+					t.Errorf("lost independent check %s: %+v", name, d)
+				}
+			}
+			for _, name := range []string{"test_lost", "test_lost_alias"} {
+				d := got[name]
+				c, ok := lossCause(d)
+				if !ok || d.Stage != "parse_loss" || c.Site.Path != library || c.Site.Line != 2 {
+					t.Errorf("missing selected loss %s: %+v", name, d)
+				}
+			}
+		})
+	}
+}
