@@ -129,12 +129,43 @@ func TestWeak(t *testing.T) {
 		}
 	}
 
-	// Changing the checked expression changes the finding set/identity.
+	// Changing the checked expression removes the prior finding when fixed.
 	changedIDs := scanIDs(changedExprFile)
 	for ruleID, id := range changedIDs {
 		if baseIDs[ruleID] == id {
 			t.Fatalf("rule %s kept identical ID %s after checked expression changed", ruleID, id)
 		}
+	}
+
+	// When a finding survives under the same rule with a changed checked
+	// expression, its identity must change (while formatting-only edits keep it).
+	scanPyID := func(src string) string {
+		dir := initIdentityRepo(t, map[string]string{"test_const.py": src})
+		rep := scanIdentityDir(t, dir)
+		var ids []string
+		for _, g := range rep.Groups {
+			if g.Test != "test_const" {
+				continue
+			}
+			for _, f := range g.Findings {
+				if f.Rule.ID == "T405" {
+					ids = append(ids, f.ID)
+				}
+			}
+		}
+		if len(ids) != 1 {
+			t.Fatalf("expected exactly 1 T405 finding for test_const, got %v", ids)
+		}
+		return ids[0]
+	}
+	constBaseID := scanPyID("def test_const():\n    assert 1 == 1\n")
+	constFmtID := scanPyID("\ndef test_const():\n\n    assert 1 == 1\n")
+	constChangedID := scanPyID("def test_const():\n    assert 2 == 2\n")
+	if constFmtID != constBaseID {
+		t.Fatalf("formatting-only edit changed T405 ID: %s -> %s", constBaseID, constFmtID)
+	}
+	if constChangedID == constBaseID {
+		t.Fatalf("changing checked expression kept identical surviving T405 ID %s", constBaseID)
 	}
 
 	// Duplicate bindings in one declaration must produce unique IDs in source order.
@@ -295,12 +326,9 @@ class TestBeta:
 	// 2. True same-container duplicate: inserting a new same-named test at the top
 	//    must NEVER transfer an existing acknowledgement to the inserted test, and
 	//    must remain explicitly AmbiguousBase under --changed.
-	dupBase := `def test_dup():
-    assert True
-
-def test_dup():
-    assert 1 == 1
-`
+	const original = "def test_dup():\n    assert True\n"
+	const other = "def test_dup():\n    assert 1 == 1\n"
+	dupBase := conditionalDefinitions(original, other)
 	dupDir := initIdentityRepo(t, map[string]string{"test_dup.py": dupBase})
 	dupBaseSHA := strings.TrimSpace(runGit(t, dupDir, "rev-parse", "HEAD"))
 	if err := os.Chdir(dupDir); err != nil {
@@ -315,15 +343,7 @@ def test_dup():
 	}
 	ackID := dupBefore.Groups[0].Findings[0].ID
 
-	dupInserted := `def test_dup():
-    assert "new_unacked"
-
-def test_dup():
-    assert True
-
-def test_dup():
-    assert 1 == 1
-`
+	dupInserted := conditionalDefinitions("def test_dup():\n    assert \"new_unacked\"\n", original, other)
 	if err := os.WriteFile(filepath.Join(dupDir, "test_dup.py"), []byte(dupInserted), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -364,14 +384,7 @@ def test_dup():
 
 	// 3. Formatting-only edit inside a duplicate declaration must preserve its ID
 	//    (no churn from blank lines/comments), while still refusing ack transfer.
-	dupFormatted := `def test_dup():
-    # formatting-only comment
-
-    assert True
-
-def test_dup():
-    assert 1 == 1
-`
+	dupFormatted := conditionalDefinitions("def test_dup():\n    # formatting-only comment\n\n    assert True\n", other)
 	if err := os.WriteFile(filepath.Join(dupDir, "test_dup.py"), []byte(dupFormatted), 0o644); err != nil {
 		t.Fatal(err)
 	}

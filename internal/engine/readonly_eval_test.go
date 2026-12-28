@@ -213,6 +213,12 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 		}, byFile
 	}
 
+	verify := func(label string, r *Report, tests int) {
+		t.Helper()
+		if len(r.Run.Errors) != 0 || len(r.Diagnostics) != tests {
+			t.Fatalf("%s: got %d diagnostics for %d tests, errors: %+v", label, len(r.Diagnostics), tests, r.Run.Errors)
+		}
+	}
 	checked := 0
 	for _, rule := range plan.Rules {
 		for _, ex := range rule.Examples {
@@ -230,11 +236,12 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 			}
 			before := factsOf(t, byFile)
 			rep := newReport(plan.Digest)
+			total := 0
 			opts := Options{Rules: []string{rule.ID}, Diagnostics: true}
 			for _, fpath := range slices.Sorted(maps.Keys(byFile)) {
 				tests := byFile[fpath]
 				if oldSnap == nil {
-					evaluateRows(t, plan, opts, fpath, tests)
+					verify(label, evaluateRows(t, plan, opts, fpath, tests), len(tests))
 					continue
 				}
 				prevTests := baseByFile[fpath]
@@ -249,6 +256,8 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 					}
 				}
 				rep.compareFile(plan, opts, curSnap, oldSnap, fpath, tests, priorEvidence{tests: prevTests, paired: paired})
+				total += len(tests)
+				verify(label, rep, total)
 			}
 			if factsOf(t, byFile) != before {
 				t.Fatalf("%s/%s: evaluation mutated current graph facts", rule.ID, ex.Name)
@@ -278,7 +287,7 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 		}
 	}
 	for _, fpath := range slices.Sorted(maps.Keys(multiFiles)) {
-		evaluateRows(t, plan, Options{Diagnostics: true}, fpath, multiFiles[fpath])
+		verify(fpath, evaluateRows(t, plan, Options{Diagnostics: true}, fpath, multiFiles[fpath]), len(multiFiles[fpath]))
 	}
 	if factsOf(t, multiFiles) != multiBefore {
 		t.Fatal("evaluation mutated multi-file shared graph facts")

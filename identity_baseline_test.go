@@ -103,6 +103,19 @@ func warned(rep *engine.Report, text string) bool {
 	return slices.ContainsFunc(rep.Run.Warnings, func(w string) bool { return strings.Contains(w, text) })
 }
 
+// Each arm can supply the name without overwriting the others.
+func conditionalDefinitions(defs ...string) string {
+	src := "import sys\n"
+	for i, def := range defs {
+		if i > 0 {
+			src += "el"
+		}
+		src += fmt.Sprintf("if sys.version_info.minor == %d:\n", 10+i)
+		src += "    " + strings.ReplaceAll(strings.TrimSpace(def), "\n", "\n    ") + "\n"
+	}
+	return src
+}
+
 func TestAcknowledgementStaysWithItsDuplicate(t *testing.T) {
 	const other = "def test_d():\n    assert run(1) == 2\n"
 	for name, c := range map[string]struct{ kept, inserted string }{
@@ -113,18 +126,18 @@ func TestAcknowledgementStaysWithItsDuplicate(t *testing.T) {
 		"unresolved":     {"def test_d():\n    first(v)\n    assert True\n\n", "def test_d():\n    second(v)\n    assert True\n\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			repo := newIdentityRepo(t, map[string]string{"test_d.py": c.kept + other})
+			repo := newIdentityRepo(t, map[string]string{"test_d.py": conditionalDefinitions(c.kept, other)})
 			ids := findingIDs(repo.scan(engine.Options{}), "GCONST")
 			if len(ids) != 1 {
 				t.Fatalf("expected one finding, got %v", ids)
 			}
-			repo.replace(map[string]string{"test_d.py": c.inserted + c.kept + other})
+			repo.replace(map[string]string{"test_d.py": conditionalDefinitions(c.inserted, c.kept, other)})
 			rep := repo.scan(engine.Options{Acknowledgements: acknowledge(ids)})
 			if len(rep.Groups) != 1 || len(rep.Acknowledged) != 1 || rep.Groups[0].Declaration.Start >= rep.Acknowledged[0].Span.Start {
 				t.Fatalf("the inserted test must stay visible and the original acknowledged, got groups %+v acknowledged %+v", rep.Groups, rep.Acknowledged)
 			}
 			// Formatting and comments are not part of what a duplicate is.
-			repo.replace(map[string]string{"test_d.py": strings.Replace(c.kept, "    assert True", "    # note\n\n    assert   True", 1) + other})
+			repo.replace(map[string]string{"test_d.py": conditionalDefinitions(strings.Replace(c.kept, "    assert True", "    # note\n\n    assert   True", 1), other)})
 			if got := findingIDs(repo.scan(engine.Options{}), "GCONST"); !slices.Equal(got, ids) {
 				t.Fatalf("formatting changed the ID from %v to %v", ids, got)
 			}
@@ -133,11 +146,17 @@ func TestAcknowledgementStaysWithItsDuplicate(t *testing.T) {
 }
 
 func TestEditingOneDuplicateKeepsItsSiblings(t *testing.T) {
-	repo := newIdentityRepo(t, map[string]string{"test_d.py": "def test_d():\n    assert True\n\ndef test_d():\n    assert 1 == 1\n"})
+	files := func(extra string) map[string]string {
+		return map[string]string{"duplicate.test.js": `import { it, expect } from "vitest";
+it("price", () => { ` + extra + `expect(true).toBe(true); });
+it("price", () => { expect(1).toBe(1); });
+`}
+	}
+	repo := newIdentityRepo(t, files(""))
 	before := findingIDs(repo.scan(engine.Options{}), "GCONST")
-	repo.replace(map[string]string{"test_d.py": "def test_d():\n    print(3)\n    assert True\n\ndef test_d():\n    assert 1 == 1\n"})
+	repo.replace(files("console.log(3); "))
 	after := findingIDs(repo.scan(engine.Options{}), "GCONST")
-	if len(before) != 2 || len(after) != 2 || before[0] == after[0] || before[1] != after[1] {
+	if len(before) != 2 || len(after) != 2 || before[0] == before[1] || before[0] == after[0] || before[1] != after[1] {
 		t.Fatalf("only the edited duplicate may change identity: %v then %v", before, after)
 	}
 }
@@ -329,5 +348,65 @@ func TestDeletedSourceWithMissingKeys(t *testing.T) {
 				t.Errorf("direct %t: %d findings from the uncertain path", direct, local)
 			}
 		}
+	}
+}
+
+func TestCollectionAfterReplacement(t *testing.T) {
+	const weak = "def test_rate(): assert True\n"
+	const strong = "def test_rate(): assert price(1) == 2\n"
+	const other = "def test_other(): assert price(1) == 2\n"
+	const methods = "class TestRates:\n    def test_rate(self): assert True\n"
+	for name, c := range map[string]struct{ before, after string }{
+		"function": {weak + strong, weak + other},
+		"method":   {methods + "    def test_rate(self): assert price(1) == 2\n", methods + "    def test_other(self): assert price(1) == 2\n"},
+		"class":    {methods + "class TestRates:\n    def test_more(self): pass\n", methods + "class TestMore:\n    def test_more(self): pass\n"},
+		"deleted":  {weak + "del test_rate\n", weak},
+		"literal":  {weak + "test_rate = None\n", weak},
+		"skip":     {"import pytest\npytestmark = pytest.mark.skip\n" + weak, weak},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := func(src string) map[string]string {
+				return map[string]string{"store.py": "def price(n): return n+1\n", "test_rates.py": "from store import price\n" + src}
+			}
+			repo := newIdentityRepo(t, files(c.before))
+			if r := repo.scan(engine.Options{}); len(findingIDs(r, "GCONST")) != 0 || r.Run.Skipped != 1 {
+				t.Fatalf("inactive test contributed to baseline: %+v", r)
+			}
+			repo.replace(files(c.after))
+			active := findingIDs(repo.scan(engine.Options{}), "GCONST")
+			if len(active) != 1 {
+				t.Fatalf("activated test findings: %v", active)
+			}
+			for _, direct := range []bool{false, true} {
+				r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+				if !slices.Equal(gatedRules(r), []string{"GCONST"}) || !slices.Equal(findingIDs(r, "GCONST"), active) || r.Groups[0].Change != "modified" {
+					t.Fatalf("direct %t: expected activated finding to gate, got %+v", direct, r.Groups)
+				}
+			}
+		})
+	}
+}
+
+func TestRetainedAfterRemoval(t *testing.T) {
+	for name, c := range map[string]struct{ src, remove string }{
+		"decorator":       {"def expose(fn):\n    global test_saved\n    test_saved = fn\n    return fn\n@expose\ndef test_total(): assert True\n", "del test_total\n"},
+		"call argument":   {"import pytest\ndef test_total(): assert True\ntest_saved = pytest.mark.slow(test_total)\n", "del test_total\n"},
+		"nested subclass": {"class TestBase:\n    def test_total(self): assert True\nclass TestGroup:\n    class TestStore(TestBase): pass\n", "del TestBase\n"},
+		"second binding":  {"def test_total(): assert True\ntest_saved = test_total\n", "del test_total\n"},
+		"subclass":        {"import unittest\nclass TestBase(unittest.TestCase):\n    def test_total(self): assert True\nclass TestStore(TestBase): pass\n", "del TestBase\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := func(src string) map[string]string { return map[string]string{"test_price.py": src} }
+			repo := newIdentityRepo(t, files(c.src))
+			before := findingIDs(repo.scan(engine.Options{}), "GCONST")
+			repo.replace(files(c.src + c.remove))
+			r := repo.scan(engine.Options{})
+			if len(before) != 1 || !slices.Equal(findingIDs(r, "GCONST"), before) || r.Run.Skipped != 0 {
+				t.Fatalf("a surviving reference can still expose %v: %+v", before, r.Groups)
+			}
+			if changed := repo.scan(engine.Options{Base: "HEAD"}); len(gatedRules(changed)) != 0 {
+				t.Fatalf("removal alone blocked: %+v", changed.Groups)
+			}
+		})
 	}
 }

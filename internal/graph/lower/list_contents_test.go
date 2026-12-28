@@ -50,6 +50,11 @@ func TestNestedLiteralMutationRenewsOuterHolder(t *testing.T) {
 			wantWriter: "",
 		},
 		{
+			name:       "mutated unrelated sibling container preserves outer holder",
+			source:     "def test_nested():\n    inner = [1]\n    sibling = [9]\n    outer = [inner]\n    sibling.append(2)\n    assert outer == [[1]]\n",
+			wantWriter: "",
+		},
+		{
 			name:       "mutated inner literal renews outer holder",
 			source:     "def test_nested():\n    inner = [1]\n    outer = [inner]\n    inner.append(2)\n    assert outer == [[1]]\n",
 			wantWriter: "inner.append",

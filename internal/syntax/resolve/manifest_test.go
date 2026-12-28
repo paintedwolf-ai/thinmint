@@ -50,6 +50,14 @@ func TestManifestInstallerTOMLContinuations(t *testing.T) {
 			toml: "[tool.pytest.ini_options]\nmarkers = [\n  \"slow\"\n[project]\nname = \"shop\"\n",
 			want: false,
 		},
+		"valid project before unclosed array fails closed": {
+			toml: "[project]\nname = \"shop\"\n[tool.pytest.ini_options]\nmarkers = [\n  \"slow\"\n",
+			want: false,
+		},
+		"valid project before closed array succeeds": {
+			toml: "[project]\nname = \"shop\"\n[tool.pytest.ini_options]\nmarkers = [\n  \"slow\",\n]\n",
+			want: true,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

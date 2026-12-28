@@ -453,11 +453,14 @@ func TestFM02CaughtExitReachability(t *testing.T) {
     assert x == 1
     try:
         raise ValueError("boom")
-    except ValueError:
+    except UnknownErr:
         pass
 `
 		rep, probe := scanWithProbe(t, probePath, map[string]string{"test_before_narrow.py": src})
-		requireSingleTest(t, "python/before_narrow", rep, true)
+		d := requireSingleTest(t, "python/before_narrow", rep, true)
+		if !d.Unresolved {
+			t.Errorf("check before narrow catch: expected Unresolved=true from subsequent narrow catch, got stage=%s causes=%+v", d.Stage, d.Causes)
+		}
 		if !hasRule(probe, "P_REACHABLE") {
 			t.Errorf("check before narrow catch: expected P_REACHABLE")
 		}
@@ -743,7 +746,8 @@ def test_nested_handler():
 //  1. Unconditional return inside try + continuing finally + dead check outside -> T409 / unreachable on outside check, reachable on finally check.
 //  2. Conditional return inside try + continuing finally + live check outside -> reachable, no T409.
 //  3. Live check inside finally after unconditional return in try -> reachable, no T409.
-//  4. Incomplete path before post-try check -> reachability stays unknown, no T409.
+//  4. Exact catch + continuing finally + post-try check -> complete and reachable, no T409.
+//  5. Incomplete path before post-try check (Python narrow catch, JS/TS opaque construct) -> Unresolved=true, reachability stays unknown (no T409/P_REACHABLE/P_UNREACHABLE).
 func TestFM02TryReturnFinallyReachability(t *testing.T) {
 	probeDir := t.TempDir()
 	probePath := filepath.Join(probeDir, "probe.yaml")
@@ -751,13 +755,16 @@ func TestFM02TryReturnFinallyReachability(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	const web = "import { test, expect } from 'vitest';\n"
 	cases := []struct {
 		name               string
 		path               string
 		uncondDeadOutside  string
 		condLiveOutside    string
 		liveOnlyInFinally  string
+		exactCatchCtrl     string
 		incompletePathCtrl string
+		unsuppliedParam    string
 	}{
 		{
 			name: "python",
@@ -787,7 +794,7 @@ func TestFM02TryReturnFinallyReachability(t *testing.T) {
     finally:
         assert x == 1
 `,
-			incompletePathCtrl: `def test_try_incomplete():
+			exactCatchCtrl: `def test_try_exact_catch():
     x = 1
     try:
         raise ValueError("boom")
@@ -797,6 +804,41 @@ func TestFM02TryReturnFinallyReachability(t *testing.T) {
         y = x
     assert y == 1
 `,
+			incompletePathCtrl: `def test_try_incomplete():
+    x = 1
+    try:
+        raise ValueError("boom")
+    except UnknownErr:
+        pass
+    finally:
+        y = x
+    assert y == 1
+`,
+			unsuppliedParam: `def test_try_cond_unsupplied(flag):
+    x = 1
+    try:
+        if flag:
+            return
+    finally:
+        assert x == 1
+    assert x == 2
+`,
+		},
+		{
+			name:              "js",
+			path:              "try_ret.test.js",
+			uncondDeadOutside: web + "test('try_ret_dead', () => { const x = 1; try { return; } finally { expect(x).toBe(1); } expect(x).toBe(2); });\n",
+			condLiveOutside:   web + "test('try_cond_live', () => { const flag = cond(); const x = 1; try { if (flag) return; } finally { expect(x).toBe(1); } expect(x).toBe(2); });\n",
+			liveOnlyInFinally: web + "test('try_ret_finally_live', () => { const x = 1; try { return; } finally { expect(x).toBe(1); } });\n",
+			exactCatchCtrl:    web + "test('try_exact_catch', () => { const x = 1; let y = 0; try { throw new Error('boom'); } catch (e) {} finally { y = x; } expect(y).toBe(1); });\n",
+		},
+		{
+			name:              "ts",
+			path:              "try_ret.test.ts",
+			uncondDeadOutside: web + "test('try_ret_dead', () => { const x: number = 1; try { return; } finally { expect(x).toBe(1); } expect(x).toBe(2); });\n",
+			condLiveOutside:   web + "test('try_cond_live', () => { const flag: boolean = cond(); const x: number = 1; try { if (flag) return; } finally { expect(x).toBe(1); } expect(x).toBe(2); });\n",
+			liveOnlyInFinally: web + "test('try_ret_finally_live', () => { const x: number = 1; try { return; } finally { expect(x).toBe(1); } });\n",
+			exactCatchCtrl:    web + "test('try_exact_catch', () => { const x: number = 1; let y: number = 0; try { throw new Error('boom'); } catch (e) {} finally { y = x; } expect(y).toBe(1); });\n",
 		},
 	}
 
@@ -805,57 +847,59 @@ func TestFM02TryReturnFinallyReachability(t *testing.T) {
 			// 1. Unconditional return in try + continuing finally + dead check outside -> T409 & P_UNREACHABLE on outside check, P_REACHABLE on finally check.
 			deadRep, deadProbe := scanWithProbe(t, probePath, map[string]string{tc.path: tc.uncondDeadOutside})
 			requireSingleTest(t, tc.name+"/uncond_dead_outside", deadRep, true)
-			if !hasRule(deadRep, "T409") {
-				t.Errorf("%s uncond_dead_outside: expected T409 for dead check after try/finally return, got %+v", tc.name, deadRep.Groups)
+			deadReach, deadUnreach := ruleFindingSpans(deadProbe, "P_REACHABLE"), ruleFindingSpans(deadProbe, "P_UNREACHABLE")
+			if !hasRule(deadRep, "T409") || len(deadReach) != 1 || len(deadUnreach) != 1 {
+				t.Errorf("%s uncond_dead_outside: T409=%t reachable=%v unreachable=%v", tc.name, hasRule(deadRep, "T409"), deadReach, deadUnreach)
 			}
-			if !hasRule(deadProbe, "P_UNREACHABLE") {
-				t.Errorf("%s uncond_dead_outside: expected P_UNREACHABLE for dead outside check", tc.name)
-			}
-			if !hasRule(deadProbe, "P_REACHABLE") {
-				t.Errorf("%s uncond_dead_outside: expected P_REACHABLE for live finally check", tc.name)
+			for start := range deadReach {
+				if deadUnreach[start] {
+					t.Errorf("%s uncond_dead_outside: reachable and unreachable spans collided at %d", tc.name, start)
+				}
 			}
 
-			// 2. Conditional return in try + continuing finally + live check outside -> reachable, no T409.
+			// 2. Conditional return in try + continuing finally + live check outside -> both checks independently reachable, no T409.
 			condRep, condProbe := scanWithProbe(t, probePath, map[string]string{tc.path: tc.condLiveOutside})
 			requireSingleTest(t, tc.name+"/cond_live_outside", condRep, true)
-			if hasRule(condRep, "T409") || hasRule(condProbe, "P_UNREACHABLE") {
-				t.Errorf("%s cond_live_outside: must not fire T409 or P_UNREACHABLE", tc.name)
-			}
-			if !hasRule(condProbe, "P_REACHABLE") {
-				t.Errorf("%s cond_live_outside: expected P_REACHABLE", tc.name)
+			if hasRule(condRep, "T409") || hasRule(condProbe, "P_UNREACHABLE") || len(ruleFindingSpans(condProbe, "P_REACHABLE")) != 2 {
+				t.Errorf("%s cond_live_outside: T409=%t unreach=%t reach=%v", tc.name, hasRule(condRep, "T409"), hasRule(condProbe, "P_UNREACHABLE"), ruleFindingSpans(condProbe, "P_REACHABLE"))
 			}
 
 			// 3. Live check inside finally after unconditional return in try -> reachable, no T409.
 			finRep, finProbe := scanWithProbe(t, probePath, map[string]string{tc.path: tc.liveOnlyInFinally})
 			requireSingleTest(t, tc.name+"/live_only_in_finally", finRep, true)
-			if hasRule(finRep, "T409") || hasRule(finProbe, "P_UNREACHABLE") {
-				t.Errorf("%s live_only_in_finally: must not fire T409 or P_UNREACHABLE", tc.name)
-			}
-			if !hasRule(finProbe, "P_REACHABLE") {
-				t.Errorf("%s live_only_in_finally: expected P_REACHABLE", tc.name)
+			if hasRule(finRep, "T409") || hasRule(finProbe, "P_UNREACHABLE") || len(ruleFindingSpans(finProbe, "P_REACHABLE")) != 1 {
+				t.Errorf("%s live_only_in_finally: T409=%t unreach=%t reach=%v", tc.name, hasRule(finRep, "T409"), hasRule(finProbe, "P_UNREACHABLE"), ruleFindingSpans(finProbe, "P_REACHABLE"))
 			}
 
-			// 4. Incomplete path control -> no T409 and no P_UNREACHABLE.
-			incRep, incProbe := scanWithProbe(t, probePath, map[string]string{tc.path: tc.incompletePathCtrl})
-			requireSingleTest(t, tc.name+"/incomplete_path", incRep, true)
-			if hasRule(incRep, "T409") || hasRule(incProbe, "P_UNREACHABLE") {
-				t.Errorf("%s incomplete_path: must preserve unknown and not fire T409 or P_UNREACHABLE", tc.name)
+			// 4. Exact/untyped catch + continuing finally + post-try check -> complete and reachable, no T409.
+			exRep, exProbe := scanWithProbe(t, probePath, map[string]string{tc.path: tc.exactCatchCtrl})
+			exDiag := requireSingleTest(t, tc.name+"/exact_catch", exRep, true)
+			if exDiag.Unresolved || len(exDiag.Causes) != 0 {
+				t.Errorf("%s exact_catch: expected complete test (Unresolved=false, no causes), got Unresolved=%v causes=%+v", tc.name, exDiag.Unresolved, exDiag.Causes)
+			}
+			if hasRule(exRep, "T409") || hasRule(exProbe, "P_UNREACHABLE") || !hasRule(exProbe, "P_REACHABLE") {
+				t.Errorf("%s exact_catch: expected P_REACHABLE without T409/P_UNREACHABLE", tc.name)
 			}
 
-			// 5. Undeclared fixture parameter control -> keeps reachability unknown.
-			unsuppliedSrc := `def test_try_cond_unsupplied(flag):
-    x = 1
-    try:
-        if flag:
-            return
-    finally:
-        assert x == 1
-    assert x == 2
-`
-			uRep, uProbe := scanWithProbe(t, probePath, map[string]string{tc.path: unsuppliedSrc})
-			requireSingleTest(t, tc.name+"/undeclared_fixture", uRep, true)
-			if hasRule(uRep, "T409") || hasRule(uProbe, "P_REACHABLE") || hasRule(uProbe, "P_UNREACHABLE") {
-				t.Errorf("%s undeclared_fixture: undeclared fixture parameter must preserve unknown (no T409/P_REACHABLE/P_UNREACHABLE)", tc.name)
+			// 5. Incomplete path control (typed narrow catch) -> Unresolved=true and all three definite answers excluded.
+			if tc.incompletePathCtrl != "" {
+				incRep, incProbe := scanWithProbe(t, probePath, map[string]string{tc.path: tc.incompletePathCtrl})
+				incDiag := requireSingleTest(t, tc.name+"/incomplete_path", incRep, true)
+				if !incDiag.Unresolved {
+					t.Errorf("%s incomplete_path: expected Unresolved=true, got stage=%s causes=%+v", tc.name, incDiag.Stage, incDiag.Causes)
+				}
+				if hasRule(incRep, "T409") || hasRule(incProbe, "P_REACHABLE") || hasRule(incProbe, "P_UNREACHABLE") {
+					t.Errorf("%s incomplete_path: must preserve unknown and exclude T409, P_REACHABLE, and P_UNREACHABLE", tc.name)
+				}
+			}
+
+			// 6. Undeclared fixture parameter control -> keeps reachability unknown.
+			if tc.unsuppliedParam != "" {
+				uRep, uProbe := scanWithProbe(t, probePath, map[string]string{tc.path: tc.unsuppliedParam})
+				requireSingleTest(t, tc.name+"/undeclared_fixture", uRep, true)
+				if hasRule(uRep, "T409") || hasRule(uProbe, "P_REACHABLE") || hasRule(uProbe, "P_UNREACHABLE") {
+					t.Errorf("%s undeclared_fixture: undeclared fixture parameter must preserve unknown (no T409/P_REACHABLE/P_UNREACHABLE)", tc.name)
+				}
 			}
 		})
 	}
