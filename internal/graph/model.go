@@ -89,7 +89,7 @@ func StopsReading(limit string) bool {
 // none of its own, since the two are read together.
 type Cost struct {
 	Work    int
-	Entered int      // the part of it in functions that the test calls
+	Entered int      // work in called functions, measured for cost tests
 	Limits  []string // the bounds that the test reached, in order of their names
 	Unread  bool     // a row that was left out, since rows before it reached a bound
 }

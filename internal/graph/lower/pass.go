@@ -59,43 +59,159 @@ func (c *call) takeReceiver(fn syntax.Node) *graph.Value {
 	return receiver.value
 }
 
-// pass binds the parameters of the function that was entered.
-func (c call) pass(fn *closure) {
-	parameters := c.passSelf(fn)
+// pass binds the parameters of the function that was entered. It returns false
+// only when a strict Python call is definitely invalid or ambiguous under
+// Python's call-binding rules.
+func (c call) pass(fn *closure) bool {
+	receiver, parameters := c.passSelf(fn)
 	given := make([]passed, len(c.arguments))
 	for i, a := range c.arguments {
 		given[i] = passed{label: a.label, spread: a.spread, keyed: a.keyed}
 	}
+	if c.rules.CallStrictArguments && fn.node != c.at {
+		plan, ok := planStrictArguments(receiver, parameters, given)
+		if !ok {
+			return false
+		}
+		for i, p := range parameters {
+			switch plan[i].kind {
+			case slotArg:
+				c.bind(p, c.arguments[plan[i].arg].value)
+			case slotVariadic:
+				c.bind(p, c.collected(p, plan[i].indices))
+			case slotDefault:
+				v, made := fn.defaults[p]
+				if !made {
+					v = c.value(p.One(syntax.PartDefault))
+				}
+				c.bind(p, v)
+			default:
+				c.bind(p, nil)
+			}
+		}
+		return true
+	}
 	sel := newArgSelector(given)
 	for _, p := range parameters {
-		variadic := p.Attr(syntax.AttrVariadic)
-		if variadic != "" {
+		if p.Attr(syntax.AttrVariadic) != "" {
 			c.bind(p, c.collected(p, sel.takeVariadic(p)))
-			continue
-		}
-		if ai := sel.takeSingle(p); ai >= 0 {
+		} else if ai := sel.takeSingle(p); ai >= 0 {
 			c.bind(p, c.arguments[ai].value)
-			continue
-		}
-		if p.One(syntax.PartDefault).Valid() && !spreadMaySupply(p.Attr(syntax.AttrBy), given) {
+		} else if p.One(syntax.PartDefault).Valid() && !spreadMaySupply(p.Attr(syntax.AttrBy), given) {
 			v, made := fn.defaults[p]
 			if !made {
 				v = c.value(p.One(syntax.PartDefault))
 			}
 			c.bind(p, v)
-			continue
+		} else {
+			c.bind(p, nil)
 		}
-		c.bind(p, nil)
 	}
+	return true
 }
 
-// passSelf binds the current object and returns the other parameters.
-func (c call) passSelf(fn *closure) []syntax.Node {
+type slotKind uint8
+
+const (
+	slotUnknown slotKind = iota
+	slotArg
+	slotVariadic
+	slotDefault
+)
+
+type paramSlot struct {
+	kind    slotKind
+	arg     int
+	indices []int
+}
+
+// planStrictArguments resolves strict Python call-argument selection purely
+// over parameter and argument metadata, independent of graph lowering.
+func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given []passed) ([]paramSlot, bool) {
+	seen := map[string]bool{}
+	if receiver.Valid() && receiver.Attr(syntax.AttrBy) != "position" {
+		if name := parameterName(receiver); name != "" {
+			seen[name] = true
+		}
+	}
+	for _, g := range given {
+		if !g.spread && g.label != "" {
+			if seen[g.label] {
+				return nil, false
+			}
+			seen[g.label] = true
+		}
+	}
+	used, plan, hasBound := make([]bool, len(given)), make([]paramSlot, len(parameters)), make([]bool, len(parameters))
+	hasList := slices.ContainsFunc(given, func(g passed) bool { return g.spread && !g.keyed })
+	hasMap := slices.ContainsFunc(given, func(g passed) bool { return g.spread && g.keyed })
+	for i, ai := 0, 0; i < len(parameters); i++ {
+		if parameters[i].Attr(syntax.AttrVariadic) != "" || parameters[i].Attr(syntax.AttrBy) == "name" {
+			break
+		}
+		for ai < len(given) && (given[ai].label != "" || (given[ai].spread && given[ai].keyed)) {
+			ai++
+		}
+		if ai >= len(given) || given[ai].spread {
+			break
+		}
+		used[ai], plan[i], hasBound[i] = true, paramSlot{kind: slotArg, arg: ai}, true
+		ai++
+	}
+	for i, p := range parameters {
+		name := parameterName(p)
+		if p.Attr(syntax.AttrVariadic) != "" || p.Attr(syntax.AttrBy) == "position" || name == "" {
+			continue
+		}
+		for ai, g := range given {
+			if used[ai] || g.spread || g.label != name {
+				continue
+			}
+			if hasBound[i] {
+				return nil, false
+			}
+			used[ai], plan[i], hasBound[i] = true, paramSlot{kind: slotArg, arg: ai}, true
+			break
+		}
+	}
+	var acceptList, acceptMap bool
+	for i, p := range parameters {
+		if v := p.Attr(syntax.AttrVariadic); v != "" {
+			labels := v == "map"
+			var idx []int
+			for ai, g := range given {
+				if !used[ai] && ((g.spread && g.keyed == labels) || (!g.spread && (g.label != "") == labels)) {
+					used[ai] = true
+					idx = append(idx, ai)
+				}
+			}
+			plan[i], hasBound[i] = paramSlot{kind: slotVariadic, indices: idx}, true
+		} else if !hasBound[i] {
+			by := p.Attr(syntax.AttrBy)
+			if (by != "name" && hasList) || (by != "position" && hasMap) {
+				acceptList, acceptMap, hasBound[i] = acceptList || by != "name", acceptMap || by != "position", true
+			} else if !p.One(syntax.PartDefault).Valid() {
+				return nil, false
+			} else {
+				plan[i], hasBound[i] = paramSlot{kind: slotDefault}, true
+			}
+		}
+	}
+	for ai, g := range given {
+		if !used[ai] && !(g.spread && ((g.keyed && acceptMap) || (!g.keyed && acceptList))) {
+			return nil, false
+		}
+	}
+	return plan, true
+}
+
+// passSelf binds the current object and returns the receiver and other parameters.
+func (c call) passSelf(fn *closure) (syntax.Node, []syntax.Node) {
 	receiver, parameters := c.methodParameters(c.rules, fn.node, fn.self != nil)
 	if receiver.Valid() {
 		c.bind(receiver, fn.self)
 	}
-	return parameters
+	return receiver, parameters
 }
 
 func (l *Lowerer) methodParameters(rules *language.Rules, fn syntax.Node, bound bool) (syntax.Node, []syntax.Node) {

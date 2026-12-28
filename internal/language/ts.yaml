@@ -7,7 +7,7 @@ rules:
   scope.assignment: assigns
   scope.closure: shares
   scope.nested: shares
-  scope.hoists: {module: [functions, types, bindings, imports], class: [functions, bindings, constants], function: [bindings], block: [functions, types], later: [types, bindings, constants], owns: [types, bindings, constants]}
+  scope.hoists: {module: [functions, types, bindings, imports], class: [functions, bindings, constants], function: [functions, bindings], block: [functions, types], later: [types, bindings, constants], owns: [types, bindings, constants]}
   scope.files: file
   scope.spaces: [type]
   scope.table: {}

@@ -59,13 +59,17 @@ func (f found) none() bool {
 }
 
 func newPaths(files []string, support map[string][]byte, packages bool) *paths {
-	ps := &paths{files: map[string]bool{}, folders: map[string]bool{}, byBase: map[string][]string{}, crates: map[string][]string{}, libraries: map[string]string{}, packaging: map[string]bool{}, packages: map[string][]string{}, configs: map[string]config{}, mains: map[string]string{}}
+	ps := &paths{files: map[string]bool{}, folders: map[string]bool{}, crates: map[string][]string{}, libraries: map[string]string{}, packaging: map[string]bool{}, packages: map[string][]string{}, configs: map[string]config{}, mains: map[string]string{}}
 	if packages {
+		ps.byBase = map[string][]string{}
 		ps.byFolder = map[string][]string{}
 	}
 	for _, f := range files {
 		ps.files[f] = true
-		ps.byBase[path.Base(f)] = append(ps.byBase[path.Base(f)], f)
+		if packages {
+			base := path.Base(f)
+			ps.byBase[base] = append(ps.byBase[base], f)
+		}
 		for dir := path.Dir(f); !ps.folders[dir]; dir = path.Dir(dir) {
 			ps.folders[dir] = true
 			if packages {

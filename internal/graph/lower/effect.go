@@ -92,11 +92,17 @@ func (w *mutation) loseMembers(object, by *graph.Value) {
 	}
 	w.renew(object, by, nothing)
 	w.loseInside(w.someOf[object], by)
-	// An opaque call on a saved selection can configure or restore it.
+	// An opaque call on a saved selection can configure, restore, or clear it.
 	for _, d := range w.standing.selected[object] {
 		w.cost.Work++
 		if !d.absent(w.now) {
 			stage{w.state}.doubted(d, by)
+			if w.test != nil {
+				if w.standing.cleared == nil {
+					w.standing.cleared = make(map[*graph.Value]boundary)
+				}
+				w.standing.cleared[d.value] = boundary{w.test, len(w.test.Operations)}
+			}
 		}
 		w.loseMembers(d.value, by)
 	}

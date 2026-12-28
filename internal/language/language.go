@@ -173,14 +173,15 @@ type ValueRules struct {
 
 // RunRules say what runs and how it ends.
 type RunRules struct {
-	CallAsync         Choice          `doc:"call.async,required" oneof:"eager deferred none"`
-	LoopSingle        Choice          `doc:"loop.single,required" oneof:"item key"`
-	BindingSuccess    []string        `doc:"binding.success,required" oneof:"index conversion receive"`
-	ReturnLast        Choice          `doc:"return.last,required" oneof:"none body"`
-	FailureTypes      FailureTypes    `doc:"failure.types,required"`
-	FailureOperations []string        `doc:"failure.operations,required" oneof:"null_member member index key divide convert present overflow iterate unpack unbound match membership type_test operand_type not_callable"`
-	FailureEffect     Choice          `doc:"failure.effect,required" oneof:"throw abort"`
-	BuildNames        map[string]bool `doc:"build.names,required"`
+	CallAsync           Choice          `doc:"call.async,required" oneof:"eager deferred none"`
+	CallStrictArguments bool            `doc:"call.strict_arguments"`
+	LoopSingle          Choice          `doc:"loop.single,required" oneof:"item key"`
+	BindingSuccess      []string        `doc:"binding.success,required" oneof:"index conversion receive"`
+	ReturnLast          Choice          `doc:"return.last,required" oneof:"none body"`
+	FailureTypes        FailureTypes    `doc:"failure.types,required"`
+	FailureOperations   []string        `doc:"failure.operations,required" oneof:"null_member member index key divide convert present overflow iterate unpack unbound match membership type_test operand_type not_callable"`
+	FailureEffect       Choice          `doc:"failure.effect,required" oneof:"throw abort"`
+	BuildNames          map[string]bool `doc:"build.names,required"`
 }
 
 // ImportPath says how an import path names a file.

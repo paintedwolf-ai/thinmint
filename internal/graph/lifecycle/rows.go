@@ -127,7 +127,7 @@ func product(sources [][]Row) ([]Row, bool) {
 		var next []Row
 		for _, a := range out {
 			for _, b := range rows {
-				next = append(next, Row{At: b.At, Cells: slices.Concat(a.Cells, b.Cells)})
+				next = append(next, Row{At: b.At, Cells: slices.Concat(a.Cells, b.Cells), MaySkip: a.MaySkip || b.MaySkip})
 			}
 		}
 		out = next
@@ -354,14 +354,23 @@ func (e *reader) eachRow(items []syntax.Node, r role, params []syntax.Node) ([]R
 	}
 	var out []Row
 	for _, item := range items {
-		values, ok := e.unpack(item, targets, reach, whole)
-		if !ok {
-			return nil, false
+		var values []syntax.Node
+		var state packing
+		if reach != "arrays" {
+			values, state = e.packed(item, "position")
+		}
+		if state != packedValues {
+			var ok bool
+			values, ok = e.unpack(item, targets, reach, whole)
+			if !ok {
+				return nil, false
+			}
 		}
 		row, ok := cells(item, values, targets, reach == "names")
 		if !ok {
 			return nil, false
 		}
+		row.MaySkip = state == unreadPack
 		out = append(out, row)
 	}
 	return out, true

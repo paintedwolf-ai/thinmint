@@ -307,16 +307,24 @@ func TestLimitsHaveNames(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
+		seen := make(map[string]bool, len(c.wantLimits))
 		for _, x := range r.all() {
 			want, ok := c.wantLimits[x.Name]
 			if !ok {
+				t.Errorf("%s: unexpected discovered test %q", name, x.Name)
 				continue
 			}
+			seen[x.Name] = true
 			if got := strings.Join(x.Cost.Limits, ", "); got != want {
 				t.Errorf("%s/%s: reached %q, want %q", name, x.Name, got, want)
 			}
 			if x.Incomplete() != (want != "") {
 				t.Errorf("%s/%s: incomplete %v, want %v", name, x.Name, x.Incomplete(), want != "")
+			}
+		}
+		for wantName := range c.wantLimits {
+			if !seen[wantName] {
+				t.Errorf("%s: expected test %q was not discovered", name, wantName)
 			}
 		}
 	}

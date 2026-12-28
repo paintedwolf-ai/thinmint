@@ -23,14 +23,31 @@ func TestEveryOperandIsFoundOrMissed(t *testing.T) {
 		"{argument: 5}": true, "{argument: late}": true, "{argument: 5, member: m}": true, "{rest: 5}": true, "labeled": true, "{link: late}": true,
 		"block": false, "stream": false, "assigned": false, "replaced": false, "{type_argument: 0}": false,
 	}
+	expectValid := func(role, place string) bool {
+		if role == "member" {
+			return place == "labeled"
+		}
+		if place == "replaced" {
+			return role == "call"
+		}
+		return true
+	}
 	for _, role := range frameworks.Role("").Values() {
-		read := 0
+		validCount := 0
 		for place, plain := range places {
-			set := oneRow(t, role, place)
-			if set == nil {
+			set, err := oneRow(t, role, place)
+			wantValid := expectValid(role, place)
+			if !wantValid {
+				if err == nil {
+					t.Errorf("%s at %s: expected invalid operand placement to fail frameworks.Load", role, place)
+				}
 				continue
 			}
-			read++
+			if err != nil {
+				t.Errorf("%s at %s: unexpected frameworks.Load error: %v", role, place, err)
+				continue
+			}
+			validCount++
 			for call, source := range map[string]draft{
 				"nothing there":     on("call.w", st.Name("x")),
 				"a spread there":    on("call.w", st.Name("x"), st.N(syntax.Argument, st.A(syntax.AttrSpread, "list"), st.P(syntax.PartValue, st.Name("xs")))),
@@ -47,14 +64,14 @@ func TestEveryOperandIsFoundOrMissed(t *testing.T) {
 				}
 			}
 		}
-		if read < 5 && role != "member" { // only a label names a member
-			t.Errorf("the tables take a %s at only %d places", role, read)
+		if validCount == 0 {
+			t.Errorf("the tables accepted no places for role %s", role)
 		}
 	}
 }
 
-// oneRow gives the row w with one operand, or nil if a table cannot say it.
-func oneRow(t *testing.T, role, place string) *frameworks.Set {
+// oneRow builds and loads the row w with one operand.
+func oneRow(t *testing.T, role, place string) (*frameworks.Set, error) {
 	t.Helper()
 	states, first := "effect: check, kind: equal, subject: {argument: 0}", ""
 	switch role {
@@ -79,10 +96,5 @@ func oneRow(t *testing.T, role, place string) *frameworks.Set {
 	if err := os.WriteFile(filepath.Join(dir, "checks", "word.yaml"), []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	set, err := frameworks.Load(dir)
-	if err != nil {
-		t.Logf("%s at %s: %v", role, place, err)
-		return nil
-	}
-	return set
+	return frameworks.Load(dir)
 }

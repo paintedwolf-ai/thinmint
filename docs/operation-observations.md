@@ -26,6 +26,8 @@ T703 needs evidence that the modeled checks and other uses admit different value
 
 A single replacement appears in an `observation_trace`. For an `observation_pair`, the JSON field `validated_value` encodes two entries with `type` and `value`. Both pass, so the recommendation leaves the choice of which to reject to the reviewer. If the element kind is unknown, the pair can show different lengths without claiming specific contents. Sequence examples use scalar kinds from the returned values. A declared sequence needs an explicitly variable-length result type. Named or unresolved types can conceal a fixed size.
 
+A size check can admit the wrong elements even if another test calls the same function with identical arguments and checks the contents. The recommendation uses the expectations on this result alone. Checks on a result shared by a parent test and its subtests still constrain replay.
+
 Checks can rule out candidates in different ways. For example, in Python a Boolean satisfies an `isinstance` check for `int`, but an integer fails one for `float`. An operation outside a check that receives the result, or may receive it, can also reject a value. An index is one example. The finding is then withheld, and the run warns with the rule and the line of that operation, as in `T703 withheld:`.
 
 With `--changed REV`, [T654](../rules/lost.yaml) queries `change.losses`. Each loss connects a prior equality to the list of revised observations. For example, replacing equality to `"ab"` with a requirement of two characters admits `"xb"`. thinmint verifies the original and a distinct candidate against **every** revised check. The old equality must reject the candidate. The JSON witness carries the candidate.
