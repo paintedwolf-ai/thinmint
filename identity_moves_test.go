@@ -1,6 +1,9 @@
 package main
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -478,13 +481,54 @@ func TestPositionalRowOrder(t *testing.T) {
 		})
 	}
 	t.Run("opposite row retained", func(t *testing.T) {
+		origIDs := findingIDs(newIdentityRepo(t, map[string]string{js: base}).scan(engine.Options{}), "GCONST")
+		revIDs := findingIDs(newIdentityRepo(t, map[string]string{js: table("[2,1]", "a,b", "a,b")}).scan(engine.Options{}), "GCONST")
+		if len(origIDs) != 1 || len(revIDs) != 1 || origIDs[0] == revIDs[0] {
+			t.Fatalf("expected distinct single-row IDs, orig=%v rev=%v", origIDs, revIDs)
+		}
+		origID, revID := origIDs[0], revIDs[0]
+
 		repo := newIdentityRepo(t, map[string]string{js: base})
 		repo.replace(map[string]string{js: table("[1,2],[2,1]", "a,b", "a,b")})
 		for _, direct := range []bool{false, true} {
 			r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
-			if len(r.Groups) != 2 || !slices.Equal(gatedRules(r), []string{"GCONST"}) {
-				t.Fatalf("direct=%t groups=%v gates=%v", direct, r.Groups, gatedRules(r))
+			if len(r.Groups) != 2 {
+				t.Fatalf("direct=%t groups=%+v, want 2 groups", direct, r.Groups)
 			}
+			var seenOrig, seenRev bool
+			for _, g := range r.Groups {
+				if len(g.Findings) != 1 || g.AmbiguousBase {
+					t.Errorf("direct=%t unexpected group %+v", direct, g)
+					continue
+				}
+				switch g.Findings[0].ID {
+				case origID:
+					seenOrig = true
+					if g.Change != "modified" {
+						t.Errorf("direct=%t retained original row change = %q, want modified", direct, g.Change)
+					}
+				case revID:
+					seenRev = true
+					if g.Change != "added" {
+						t.Errorf("direct=%t new reversed row change = %q, want added", direct, g.Change)
+					}
+				default:
+					t.Errorf("direct=%t unexpected finding ID %q", direct, g.Findings[0].ID)
+				}
+			}
+			if !seenOrig || !seenRev {
+				t.Fatalf("direct=%t missing row attribution: orig=%t rev=%t", direct, seenOrig, seenRev)
+			}
+			if gated := r.GateFindings(true); len(gated) != 1 || gated[0].Rule.ID != "GCONST" || gated[0].ID != revID {
+				t.Fatalf("direct=%t gated=%+v, want only new reversed row %q", direct, gated, revID)
+			}
+		}
+		acked := repo.scan(engine.Options{Base: "HEAD", Acknowledgements: acknowledge([]string{origID})})
+		if len(acked.Acknowledged) != 1 || acked.Acknowledged[0].ID != origID {
+			t.Fatalf("carrying original ack: acknowledged=%+v, want [%s]", acked.Acknowledged, origID)
+		}
+		if gated := acked.GateFindings(true); len(gated) != 1 || gated[0].ID != revID {
+			t.Fatalf("carrying original ack hid new reversed row: gated=%+v, want [%s]", gated, revID)
 		}
 	})
 }
@@ -539,15 +583,182 @@ rules:
 			"for _," + first + ":=range []bool{true,false}{for _," + second + ":=range []bool{true,false}{" +
 			"t.Run(\"rate\",func(t *testing.T){_=" + unused + ";assert.Equal(t," + checked + "," + checked + ")})}}}"}
 	}
+	symIDs := findingIDs(identityRepoWithPolicy(t, map[string]string{"shop_test.go": "package shop\nimport (\"testing\"; \"github.com/stretchr/testify/assert\")\nfunc TestShop(t *testing.T){" +
+		"for _,strict:=range []bool{true}{for _,cached:=range []bool{true}{" +
+		"t.Run(\"rate\",func(t *testing.T){_=cached;assert.Equal(t,strict,strict)})}}}"}, policy).scan(engine.Options{}), "GTRUE")
+	if len(symIDs) != 1 {
+		t.Fatalf("expected 1 symmetric single-row ID, got %v", symIDs)
+	}
+	symID := symIDs[0]
+
 	base := loops("strict", "cached", "strict", "cached")
 	repo := identityRepoWithPolicy(t, base, policy)
 	repo.replace(loops("cached", "strict", "strict", "cached"))
 	r := repo.scan(engine.Options{Base: "HEAD"})
-	if len(r.Groups) != 2 || len(gatedRules(r))+len(r.Resolved) != 0 || r.Groups[0].AmbiguousBase == r.Groups[1].AmbiguousBase {
-		t.Fatalf("exchanged loops: groups=%v gates=%v resolved=%v", r.Groups, gatedRules(r), r.Resolved)
+	if len(r.Groups) != 2 || len(r.GateFindings(true))+len(r.Resolved) != 0 {
+		t.Fatalf("exchanged loops: groups=%+v gates=%+v resolved=%v", r.Groups, r.GateFindings(true), r.Resolved)
+	}
+	var seenSym, seenComp bool
+	for _, g := range r.Groups {
+		if len(g.Findings) != 1 {
+			t.Fatalf("exchanged loops unexpected findings in group %+v", g)
+		}
+		if g.Findings[0].ID == symID {
+			seenSym = true
+			if g.AmbiguousBase || g.Findings[0].BaseUnknown {
+				t.Errorf("symmetric (true,true) row should stay non-ambiguous, got %+v", g)
+			}
+		} else {
+			seenComp = true
+			if !g.AmbiguousBase || g.Change != "ambiguous" || !g.Findings[0].BaseUnknown {
+				t.Errorf("competing asymmetric row should be ambiguous BaseUnknown, got %+v", g)
+			}
+		}
+	}
+	if !seenSym || !seenComp {
+		t.Fatalf("exchanged loops missing symmetric=%t or competing=%t row", seenSym, seenComp)
 	}
 	repo.replace(loops("strict", "cached", "cached", "strict"))
-	if changed := repo.scan(engine.Options{Base: "HEAD"}); len(gatedRules(changed)) == 0 {
-		t.Fatal("a different checked expression should reach the gate")
+	wantChanged := findingIDs(repo.scan(engine.Options{}), "GTRUE")
+	changed := repo.scan(engine.Options{Base: "HEAD"})
+	var gatedIDs []string
+	for _, f := range changed.GateFindings(true) {
+		if f.Rule.ID != "GTRUE" || f.ID == symID {
+			t.Errorf("different checked expression unexpected gate %+v (prior symID=%q)", f, symID)
+		}
+		gatedIDs = append(gatedIDs, f.ID)
 	}
+	if len(wantChanged) != 2 || !slices.Equal(gatedIDs, wantChanged) {
+		t.Fatalf("different checked expression: gated=%v, want exact 2 new GTRUE findings %v", gatedIDs, wantChanged)
+	}
+}
+
+func TestChangeScopeExamplesMatchScanPositionalRowOrder(t *testing.T) {
+	const beforeSrc = "import {test,expect} from 'vitest';\ntest.each([[1,2],[2,1]])('rate', (a,b) => { expect(a).toBe(1); expect(b).toBe(2); });\n"
+	const afterSwappedRemoved = "import {test,expect} from 'vitest';\ntest.each([[1,2],[2,1]])('rate', (b,a) => { expect(a).toBe(1); });\n"
+	const afterSameOrderRemoved = "import {test,expect} from 'vitest';\ntest.each([[1,2],[2,1]])('rate', (a,b) => { expect(a).toBe(1); });\n"
+	const afterSameOrderNoChange = "import {test,expect} from 'vitest';\ntest.each([[1,2],[2,1]])('rate', (a,b) => { expect(a).toBe(1); expect(b).toBe(2); });\n"
+
+	makePolicy := func(beforeBody, afterBody, expect string) string {
+		indent := func(s string) string {
+			var lines []string
+			for _, l := range strings.Split(strings.TrimRight(s, "\n"), "\n") {
+				lines = append(lines, "          "+l)
+			}
+			return strings.Join(lines, "\n")
+		}
+		return fmt.Sprintf(`schema: thinmint.rules/v1
+rules:
+- id: GDROP
+  title: Removed check
+  scope: change
+  severity: high
+  claim: cannot_fail
+  gate: true
+  select:
+    from: change.removed
+    as: prior
+    where: {fact: [same, prior, prior]}
+  witness: source_span
+  risk: r
+  advice: a
+  examples:
+    - name: positional_order
+      surface: js
+      expect: %s
+      before:
+        shop.test.js: |
+%s
+      files:
+        shop.test.js: |
+%s
+`, expect, indent(beforeBody), indent(afterBody))
+	}
+
+	runExample := func(t *testing.T, pol string) *engine.ExampleTestReport {
+		t.Helper()
+		polPath := filepath.Join(t.TempDir(), "policy.yaml")
+		if err := os.WriteFile(polPath, []byte(pol), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		plan, err := compile(polPath, false)
+		if err != nil {
+			t.Fatalf("compile policy: %v", err)
+		}
+		rep, err := engine.TestRuleExamples(plan, engine.Options{})
+		if err != nil {
+			t.Fatalf("TestRuleExamples: %v", err)
+		}
+		return rep
+	}
+
+	t.Run("ambiguous swapped callback cannot certify match", func(t *testing.T) {
+		pol := makePolicy(beforeSrc, afterSwappedRemoved, "match")
+		exRep := runExample(t, pol)
+		if exRep.Passed != 0 || len(exRep.Failures) != 1 || exRep.Failures[0].Got != "unpaired_before" {
+			t.Fatalf("ambiguous swapped example should fail unpaired_before, got passed=%d failures=%+v", exRep.Passed, exRep.Failures)
+		}
+		repo := identityRepoWithPolicy(t, map[string]string{"shop.test.js": beforeSrc}, pol)
+		repo.replace(map[string]string{"shop.test.js": afterSwappedRemoved})
+		scanRep := repo.scan(engine.Options{Base: "HEAD"})
+		if len(scanRep.Groups) != 0 || len(scanRep.GateFindings(true)) != 0 || !warned(scanRep, "shop.test.js") {
+			t.Fatalf("scan should withhold ambiguous swapped rows with warning, got groups=%+v gated=%+v warnings=%v", scanRep.Groups, scanRep.GateFindings(true), scanRep.Run.Warnings)
+		}
+	})
+
+	t.Run("same order removed check matches in both example and scan", func(t *testing.T) {
+		pol := makePolicy(beforeSrc, afterSameOrderRemoved, "match")
+		exRep := runExample(t, pol)
+		if exRep.Total != 1 || exRep.Passed != 1 || len(exRep.Failures) != 0 {
+			t.Fatalf("same-order match example failed: passed=%d/%d failures=%+v", exRep.Passed, exRep.Total, exRep.Failures)
+		}
+		repo := identityRepoWithPolicy(t, map[string]string{"shop.test.js": beforeSrc}, pol)
+		repo.replace(map[string]string{"shop.test.js": afterSameOrderRemoved})
+		scanRep := repo.scan(engine.Options{Base: "HEAD"})
+		if len(scanRep.Groups) != 2 || len(scanRep.GateFindings(true)) != 2 || len(scanRep.Run.Warnings) != 0 {
+			t.Fatalf("same-order scan expected 2 gated groups without warnings, got groups=%+v gated=%+v warnings=%v", scanRep.Groups, scanRep.GateFindings(true), scanRep.Run.Warnings)
+		}
+	})
+
+	t.Run("same order unchanged check stays clear in both example and scan", func(t *testing.T) {
+		pol := makePolicy(beforeSrc, afterSameOrderNoChange, "clear")
+		exRep := runExample(t, pol)
+		if exRep.Total != 1 || exRep.Passed != 1 || len(exRep.Failures) != 0 {
+			t.Fatalf("same-order clear example failed: passed=%d/%d failures=%+v", exRep.Passed, exRep.Total, exRep.Failures)
+		}
+		repo := identityRepoWithPolicy(t, map[string]string{"shop.test.js": beforeSrc}, pol)
+		repo.replace(map[string]string{"shop.test.js": afterSameOrderNoChange})
+		scanRep := repo.scan(engine.Options{Base: "HEAD"})
+		if len(scanRep.Groups) != 0 || len(scanRep.GateFindings(true)) != 0 {
+			t.Fatalf("unchanged scan expected 0 groups/gates, got groups=%+v gated=%+v", scanRep.Groups, scanRep.GateFindings(true))
+		}
+	})
+
+	t.Run("no predecessor with similar test elsewhere cannot certify match", func(t *testing.T) {
+		pol := strings.Replace(makePolicy(beforeSrc, afterSameOrderRemoved, "match"), "      before:\n        shop.test.js:", "      before:\n        other.test.js:", 1)
+		exRep := runExample(t, pol)
+		if exRep.Passed != 0 || len(exRep.Failures) != 1 || exRep.Failures[0].Got != "unpaired_before" {
+			t.Fatalf("unrelated-file example should fail unpaired_before, got passed=%d failures=%+v", exRep.Passed, exRep.Failures)
+		}
+		repo := identityRepoWithPolicy(t, map[string]string{"other.test.js": beforeSrc}, pol)
+		repo.replace(map[string]string{"shop.test.js": afterSameOrderRemoved})
+		scanRep := repo.scan(engine.Options{Base: "HEAD"})
+		if len(scanRep.Groups) != 0 || len(scanRep.GateFindings(true)) != 0 {
+			t.Fatalf("unrelated-file scan expected 0 GDROP findings, got groups=%+v gated=%+v", scanRep.Groups, scanRep.GateFindings(true))
+		}
+	})
+
+	t.Run("unique byte-identical file move pairs in both example and scan", func(t *testing.T) {
+		pol := strings.Replace(makePolicy(beforeSrc, afterSameOrderNoChange, "clear"), "      before:\n        shop.test.js:", "      before:\n        old.test.js:", 1)
+		exRep := runExample(t, pol)
+		if exRep.Total != 1 || exRep.Passed != 1 || len(exRep.Failures) != 0 {
+			t.Fatalf("unique move example failed: passed=%d/%d failures=%+v", exRep.Passed, exRep.Total, exRep.Failures)
+		}
+		repo := identityRepoWithPolicy(t, map[string]string{"old.test.js": beforeSrc}, pol)
+		repo.replace(map[string]string{"shop.test.js": afterSameOrderNoChange})
+		scanRep := repo.scan(engine.Options{Base: "HEAD"})
+		if len(scanRep.Groups) != 0 || len(scanRep.GateFindings(true)) != 0 {
+			t.Fatalf("unique move scan expected 0 groups/gates, got groups=%+v gated=%+v", scanRep.Groups, scanRep.GateFindings(true))
+		}
+	})
 }

@@ -658,6 +658,7 @@ kinds:
   index_expression: {is: index, parts: {object: {field: operand}, keys: {field: index}}}
   slice_expression:
     is: index
+    set: {view: range}
     parts:
       object: {field: operand}
       keys: {all: [{is: range, parts: {from: {field: start}, to: {field: end}}}, {field: capacity}]}

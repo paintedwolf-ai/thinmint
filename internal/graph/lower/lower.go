@@ -364,6 +364,7 @@ func unread(t *lifecycle.Test, row *lifecycle.Row, index int) *graph.Test {
 // the tests that it started, by registration.
 func (l *fileWalk) runs(t *lifecycle.Test) (own []*graph.Test, ran map[*lifecycle.Test][]*graph.Test, err error) {
 	ran = map[*lifecycle.Test][]*graph.Test{}
+	effects := siblingRegistrationEffects(t)
 	spent := 0
 	for index := range max(1, len(t.Rows)) {
 		var row *lifecycle.Row
@@ -382,7 +383,7 @@ func (l *fileWalk) runs(t *lifecycle.Test) (own []*graph.Test, ran map[*lifecycl
 		if err := l.effort.require(limit); err != nil {
 			return nil, nil, err
 		}
-		w := l.walk(t, row, index, limit)
+		w := walkRow(l, t, row, index, limit, effects)
 		if err := l.effort.require(0); err != nil {
 			return nil, nil, err
 		}

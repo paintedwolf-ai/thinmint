@@ -252,7 +252,7 @@ func (c call) enter(fn *closure) *graph.Value {
 							if a.spread || of.inside {
 								spread{&c.state}.mutation().loseInside(a.value, by)
 							} else {
-								spread{&c.state}.given(a.value, by)
+								spread{&c.state}.mutation().given(a.value, by)
 							}
 						}
 					}

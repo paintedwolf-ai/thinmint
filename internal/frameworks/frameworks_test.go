@@ -34,7 +34,8 @@ func TestLoad(t *testing.T) {
 		{"range without its ends", head + "  in: {effect: check, kind: within, operands: [{bound: 1}, {bound: 2}]}", "", "take two bounds"},
 		{"tolerance", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0}, {tolerance: [2, {argument: delta}], unit: places, default: 7}]}", "", ""},
 		{"unit of something else", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0, unit: ulps}]}", "", "unit to a tolerance"},
-		{"syntax of an equality", head + "  eq: {effect: check, kind: equal, syntax: regex}", "", "belong to kind: pattern"},
+		{"syntax of a pattern", head + "  eq: {effect: check, kind: pattern, syntax: regex}", "", ""},
+		{"syntax of an equality", head + "  eq: {effect: check, kind: equal, syntax: regex}", "", "checks/a.yaml:5:7: syntax"},
 		{"alternatives without a choice", head + "  eq: [{effect: check, kind: equal}, {effect: check, kind: equal}]", "", "an alternative needs takes"},
 		{"option without an argument", head + "  eq: {effect: check, kind: equal, options: [{at: {argument: x}, type: none, then: {kind: truthy}}]}", "", "an option asks for"},
 		{"operand without an argument", head + "  eq: {effect: check, kind: equal, operands: [{expected: 1, type: none}]}", "", "only an alternative"},
@@ -73,7 +74,6 @@ func TestLoad(t *testing.T) {
 		{"size method", head + "  count: {effect: size, subject: {argument: 0}, dispatches: true}", "", ""},
 		{"output method", head + "  write: {effect: output, dispatches: true}", "", "dispatches belongs"},
 		{"runtime throw", head + "  boom: {effect: failure, failure: throw, runtime_failure: true}", "", ""},
-		{"recorded runtime throw", head + "  boom: {effect: failure, failure: throw, runtime_failure: true, recorded: true}", "", "runtime_failure requires"},
 		{"runtime check", head + "  eq: {effect: check, kind: equal, failure: throw, runtime_failure: true}", "", "runtime_failure requires"},
 		{"runtime return", head + "  boom: {effect: failure, failure: end_test, runtime_failure: true}", "", "runtime_failure requires"},
 		{"thrown without a throw", head + "  eq: {effect: check, kind: equal, failure: record, throws: m.E}", "", "throws belongs to failure: throw"},
@@ -214,8 +214,6 @@ func TestLoad(t *testing.T) {
 		{"operand by the name of a constant", head + "  eq: {effect: check, kind: equal, operands: [{expected: {value: {name: a.B.C}}}]}", "", "only an option"},
 		{"elements by the equality of their type", head + "  eq: {effect: check, kind: equal, compares: [ignores_order, elements, method]}", "", ""},
 		{"elements and what is inside them", head + "  eq: {effect: check, kind: equal, compares: [deep, elements]}", "", "deep and elements exclude"},
-		{"text by the culture", head + "  eq: {effect: check, kind: prefix, compares: [culture, ignores_case]}", "", ""},
-		{"culture of a truth", head + "  eq: {effect: check, kind: truthy, compares: [culture]}", "", "compares belongs to"},
 		{"view of the checks after a step", head + "  eq: {effect: step, view: size, each: true}", "", ""},
 		{"view of a double", head + "  eq: {effect: double, view: size}", "", "has a view"},
 		{"argument with open completion", head + "  eq: {effect: check, use: holds_checks, open_completion: true, subject: {argument: 0}, operands: [{limit: 1}]}", "", ""},
@@ -232,9 +230,6 @@ func TestLoad(t *testing.T) {
 		{"failure that is its own base", strings.Replace(head, "[go]", "[py]\nderives: {\"m.A\": \"m.B\", \"m.B\": \"m.A\"}", 1) + "  eq: {effect: check, kind: equal}", "", "m.A does not lead to"},
 		{"one base from nowhere", strings.Replace(head, "[go]", "[py]\nderives: {\"m.A\": [\"builtins.Exception\", \"m.B\"]}", 1) + "  eq: {effect: check, kind: equal}", "", "m.A does not lead to"},
 		{"applied member", head + "  eq: {effect: check, use: must_fail, subject: {argument: 0, member: a, applied: true}}", "", "a member is not applied"},
-		{"recorded before a throw", head + "  eq: {effect: check, kind: equal, failure: throw, recorded: true}", "", ""},
-		{"recorded without a throw", head + "  eq: {effect: check, kind: equal, failure: end_test, recorded: true}", "", "recorded belongs to"},
-		{"recorded in a header without failure", strings.Replace(head, "names:", "recorded: true\nnames:", 1) + "  eq: {effect: check, kind: equal}", "", "stands beside failure"},
 		{"skip that returns", head + "  skip: {effect: skip, failure: end_function}", "", ""},
 		{"skip that throws", head + "  skip: {effect: skip, failure: throw, throws: a.Skipped}", "", ""},
 		{"skip that does not say how it leaves", strings.Replace(head, "names:", "failure: throw\nnames:", 1) + "  skip: {effect: skip}", "", "a skip says by its failure"},
@@ -322,7 +317,6 @@ func TestHeaderSpeaksForTheRows(t *testing.T) {
 	s, err := load(tables(map[string]string{
 		"checks/a.yaml": "framework: a\nsurfaces: [go]\nbind: [{import: a}]\nfailure: throw\nthrows: a.Failed\nnames:\n  eq: {effect: check, kind: equal}\n  own: {effect: check, kind: equal, failure: record}\n  size: {effect: size}\n  same: eq\n",
 		"checks/b.yaml": "framework: b\nsurfaces: [go]\nbind: [{import: b}]\nlike: a\nthrows: b.Failed\n",
-		"checks/d.yaml": "framework: d\nsurfaces: [go]\nbind: [{import: d}]\nlike: a\nfailure: throw\nrecorded: true\n",
 		"checks/c.yaml": "framework: c\nsurfaces: [go]\nbind: [{import: c}]\nlike: a\nfailure: end_test\n",
 	}), ".")
 	if err != nil {
@@ -343,14 +337,6 @@ func TestHeaderSpeaksForTheRows(t *testing.T) {
 		if r := s.Tables()[c.table].Checks[c.name][0]; r.Failure != c.failure || r.Throws != c.throws {
 			t.Errorf("%+v: got %q and %q", c, r.Failure, r.Throws)
 		}
-	}
-	for i, name := range map[int]string{2: "eq", 3: "own"} {
-		if s.Tables()[i].Checks[name][0].Recorded {
-			t.Errorf("%s of table %d is recorded", name, i)
-		}
-	}
-	if !s.Tables()[3].Checks["eq"][0].Recorded {
-		t.Error("the header does not say that a failure is recorded")
 	}
 }
 

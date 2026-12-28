@@ -11,6 +11,55 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
+// regEffect is one distinct non-pure registration cell expression shared across
+// rows of a declaration, anchored at its enclosing top-level statement.
+type regEffect struct {
+	site syntax.Node
+	stmt syntax.Node
+}
+
+// siblingRegistrationEffects precomputes distinct non-pure registration cell
+// sites once per declaration so all-literal and cartesian tables avoid per-row
+// sibling traversal.
+func siblingRegistrationEffects(t *lifecycle.Test) []regEffect {
+	if len(t.Rows) < 2 {
+		return nil
+	}
+	root := t.Declaration.Tree().Root()
+	rules := &t.Declaration.Tree().Surface().Rules
+	seen := map[syntax.Node]bool{}
+	var out []regEffect
+	for i := range t.Rows {
+		for _, c := range t.Rows[i].Cells {
+			n := c.Value
+			if !n.Valid() || n.Kind() == syntax.Literal || seen[n] {
+				continue
+			}
+			seen[n] = true
+			if isPureRegistrationValue(rules, n) {
+				continue
+			}
+			var stmt syntax.Node
+			if n.Tree() == root.Tree() {
+				stmt = n
+				for stmt.Parent().Valid() && stmt.Parent() != root {
+					stmt = stmt.Parent()
+				}
+			}
+			out = append(out, regEffect{site: n, stmt: stmt})
+		}
+	}
+	return out
+}
+
+func recordSiblingEffect(t *trial, site syntax.Node) {
+	t.unreadRegistration(unknown{
+		at:     site,
+		extent: graph.VariableExtent,
+		reason: "the value computed while registering a sibling row is not known",
+	})
+}
+
 // A table takes its inputs at the statement that supplies them. A later
 // statement may itself run before setup, for example a conditional skip.
 func (t *trial) registrationInputs(root syntax.Node) map[syntax.Node][]int {
@@ -67,13 +116,17 @@ func (t *trial) unreadRegistration(u unknown) *graph.Value {
 
 // A call that supplied the table is not a call made by the test.
 func (t *trial) registrationValue(n syntax.Node) bool {
+	return isPureRegistrationValue(t.rules, n)
+}
+
+func isPureRegistrationValue(rules *language.Rules, n syntax.Node) bool {
 	switch n.Kind() {
 	case syntax.Literal, syntax.Name:
 		return true
 	case syntax.Lambda:
-		if t.rules.ScopeDefaults == language.Around {
+		if rules.ScopeDefaults == language.Around {
 			for _, p := range n.All(syntax.PartParameters) {
-				if d := p.One(syntax.PartDefault); d.Valid() && !t.registrationValue(d) {
+				if d := p.One(syntax.PartDefault); d.Valid() && !isPureRegistrationValue(rules, d) {
 					return false
 				}
 			}
@@ -84,10 +137,10 @@ func (t *trial) registrationValue(n syntax.Node) bool {
 			return false
 		}
 		v := n.One(syntax.PartValue)
-		return v.Valid() && t.registrationValue(v)
+		return v.Valid() && isPureRegistrationValue(rules, v)
 	case syntax.Collection, syntax.Entry, syntax.Member, syntax.OperatorNode:
 		for _, child := range n.Children() {
-			if !t.registrationValue(child) {
+			if !isPureRegistrationValue(rules, child) {
 				return false
 			}
 		}
