@@ -111,6 +111,10 @@ func (w *state) address(n, operand syntax.Node, v, indexed *graph.Value) *graph.
 	if indexed != nil {
 		// The pointee slot must inherit the backing loss on creation.
 		w.linkView(indexed, out)
+		if operand.Kind() == syntax.Member {
+			// The address selects a field inside an element, not its slot.
+			w.someOf[out] = indexed
+		}
 	}
 	to := w.memberSlot(out, "*")
 	b := resolve.Binding{}

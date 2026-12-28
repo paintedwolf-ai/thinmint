@@ -394,3 +394,22 @@ func TestAddressAcrossStoredPointer(t *testing.T) {
 		}
 	}
 }
+
+func TestAddressThroughViewSelection(t *testing.T) {
+	const rest = "type Item struct{ Flag bool }\nfunc fill(*bool)"
+	const setup = "item:=&Item{Flag:false}; other:=&Item{Flag:false}; items:=[]*Item{item}; tail:=items[:]; _=other; "
+	for _, c := range []struct{ action, read, want string }{
+		{"p:=&tail[0].Flag; *p=true", "item.Flag", maybe},
+		{"fill(&tail[0].Flag)", "item.Flag", maybe},
+		{"p:=&tail[0].Flag; items=[]*Item{other}; *p=true", "item.Flag", maybe},
+		{"p:=&tail[0].Flag; items=[]*Item{other}; *p=true", "other.Flag", always},
+		{"p:=&tail[0].Flag; _=p", "item.Flag", always},
+		{"p:=&tail[0]; *p=other", "item.Flag", always},
+		{"tail=[]*Item{other}; p:=&tail[0].Flag; *p=true", "item.Flag", always},
+	} {
+		body := setup + c.action + "; if !" + c.read + " {return}"
+		if got := returned(testOf(t, "go", body, rest)); got != c.want {
+			t.Errorf("%s: %s, want %s", body, got, c.want)
+		}
+	}
+}
