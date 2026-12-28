@@ -75,19 +75,29 @@ func (s *Set) taken() error {
 	return errors.Join(errs...)
 }
 
-// reached lists every way to a row of the table, as text.
+// reached lists every way to a row of the table, as normalized text matching reaches.
 func (t *Table) reached() []string {
 	var out []string
 	for _, surface := range t.Surfaces {
+		sep := separator(surface)
 		for _, b := range t.Bind {
-			way := "ambient"
+			way, at := "ambient", ""
 			for _, w := range [][2]string{{"import", b.Import}, {"base", b.Base}, {"provided", b.Provided}, {"chain", b.Chain}, {"matcher", b.Matcher}} {
 				if w[1] != "" {
-					way = w[0] + " " + w[1]
+					way, at = w[0], w[1]
 				}
 			}
 			for _, name := range append(sortedNames(t.Checks), sortedNames(t.Lifecycle)...) {
-				out = append(out, strings.Join([]string{t.kind, surface, way, name}, " "))
+				target := name
+				if at != "" {
+					switch way {
+					case "import", "base", "provided":
+						target = at + sep + strings.ReplaceAll(name, ".", sep)
+					default:
+						target = at + " " + name
+					}
+				}
+				out = append(out, strings.Join([]string{t.kind, surface, way, target}, " "))
 			}
 		}
 	}

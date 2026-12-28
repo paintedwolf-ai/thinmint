@@ -19,37 +19,40 @@ func TestWebRows(t *testing.T) {
 		body     = `, () => {})`
 	)
 	for source, want := range map[string]string{
-		extended + `test("a"` + body:                                                "a runs",
-		extended + `test.skip("a"` + body:                                           "a never",
-		extended + `test.describe("s", () => { test("a"` + body + ` })`:             "s/a runs",
-		extended + `test.describe.skip("s", () => { test("a"` + body + ` })`:        "s/a never",
-		extended + `test.describe.serial.only("s", () => { test("a"` + body + ` })`: "s/a runs",
-		extended + `test("a", () => { test.skip(x, "why") })`:                       "a runs",
-		`pw.test.describe.only("s", () => { pw.test("a", {tag: "x"}` + body + ` })`: "s/a runs",
-		`const test = v.test.extend({}).extend({}); test("a"` + body:                "a runs",
-		`v.test("a", async () => {})`:                                               "a runs", // the body starts with the call
-		`v.test("a")`:                                                               "a never",
-		`v.test("a", {skip: true}` + body:                                           "a never",
-		`v.test("a", {skip: "why"}` + body:                                          "a never",
-		`v.test("a", {skip: false}` + body:                                          "a runs",
-		`v.test("a", {skip: x}` + body:                                              "a unknown",
-		`v.test("a", {skip: null}` + body:                                           "a runs",
-		`v.test("a", {skip: 0}` + body:                                              "a runs",
-		`n.test("a", {skip: false}` + body:                                          "a runs",
-		`n.test("a", {skip: 0}` + body:                                              "a never",
-		`v.test("a", {timeout: 5}` + body:                                           "a runs",
-		`v.test.skipIf(x)("a"` + body:                                               "a when",
-		`v.test.each([[1, 2], [3, 4]])("a", (x, y) => {})`:                          "a runs",
-		`v.it.todo("a")`:                                                            "a never",
-		`v.describe("s", () => { v.beforeEach(() => {}); v.it("a"` + body + ` })`:   "s/a runs",
-		`const test = b.test.extend({}); test.if(x)("a"` + body:                     "a when",
-		`test.each([1])("a", (x) => {})`:                                            "a runs",
-		`describe("s", () => { it("a"` + body + `; it.only("b"` + body + ` })`:      "s/a never, s/b runs",
-		`xit("a"` + body:                                                            "a never",
-		`n.test("a", {skip: "why"}` + body:                                          "a never",
-		`n.describe("s", () => { n.it("a"` + body + ` })`:                           "s/a runs",
-		`tape.test("a", (t) => { t.end() })`:                                        "a runs",
-		`tape.skip("a", (t) => { t.end() })`:                                        "a never",
+		extended + `test("a"` + body:                                                                "a runs",
+		extended + `test.skip("a"` + body:                                                           "a never",
+		extended + `test.describe("s", () => { test("a"` + body + ` })`:                             "s/a runs",
+		extended + `test.describe.skip("s", () => { test("a"` + body + ` })`:                        "s/a never",
+		extended + `test.describe.serial.only("s", () => { test("a"` + body + ` })`:                 "s/a runs",
+		extended + `test("a", () => { test.skip(x, "why") })`:                                       "a runs",
+		`pw.test.describe.only("s", () => { pw.test("a", {tag: "x"}` + body + ` })`:                 "s/a runs",
+		`const test = v.test.extend({}).extend({}); test("a"` + body:                                "a runs",
+		`v.test("a", async () => {})`:                                                               "a runs", // the body starts with the call
+		`v.test("a")`:                                                                               "a never",
+		`v.test("a", {skip: true}` + body:                                                           "a never",
+		`v.test("a", {skip: "why"}` + body:                                                          "a never",
+		`v.test("a", {skip: false}` + body:                                                          "a runs",
+		`v.test("a", {skip: x}` + body:                                                              "a unknown",
+		`v.test("a", {skip: null}` + body:                                                           "a runs",
+		`v.test("a", {skip: 0}` + body:                                                              "a runs",
+		`n.test("a", {skip: false}` + body:                                                          "a runs",
+		`n.test("a", {skip: 0}` + body:                                                              "a never",
+		`v.test("a", {timeout: 5}` + body:                                                           "a runs",
+		`v.test.skipIf(x)("a"` + body:                                                               "a when",
+		`v.test.each([[1, 2], [3, 4]])("a", (x, y) => {})`:                                          "a runs",
+		`v.it.todo("a")`:                                                                            "a never",
+		`v.describe("s", () => { v.beforeEach(() => {}); v.it("a"` + body + ` })`:                   "s/a runs",
+		`const test = b.test.extend({}); test.if(x)("a"` + body:                                     "a when",
+		`test.each([1])("a", (x) => {})`:                                                            "a runs",
+		`describe("s", () => { it("a"` + body + `; it.only("b"` + body + ` })`:                      "s/a never, s/b runs",
+		`describe("s", () => { it("a"` + body + `; fit("b"` + body + ` })`:                          "s/a never, s/b runs",
+		`describe("a", () => { it("x"` + body + ` }); fdescribe("b", () => { it("y"` + body + ` })`: "a/x never, b/y runs",
+		`describe("a", () => { it("x"` + body + ` }); xdescribe("b", () => { it("y"` + body + ` })`: "a/x runs, b/y never",
+		`xit("a"` + body:                                  "a never",
+		`n.test("a", {skip: "why"}` + body:                "a never",
+		`n.describe("s", () => { n.it("a"` + body + ` })`: "s/a runs",
+		`tape.test("a", (t) => { t.end() })`:              "a runs",
+		`tape.skip("a", (t) => { t.end() })`:              "a never",
 	} {
 		tree, err := syntax.Parse("a.test.ts", st.Surface(t, "ts"), []byte(source))
 		if err != nil {
@@ -57,7 +60,7 @@ func TestWebRows(t *testing.T) {
 		}
 		d := &double{
 			imports: map[string]string{"pw": "@playwright/test", "v": "vitest", "b": "bun:test", "n": "node:test", "tape": "tape"},
-			ambient: []string{"test", "it", "describe", "xit"},
+			ambient: []string{"test", "it", "describe", "xit", "fit", "fdescribe", "xdescribe"},
 			trees:   map[string]*syntax.Tree{"a.test.ts": tree},
 		}
 		tests, _ := discover(d, frameworks.Builtin(), nil, tree)
@@ -191,7 +194,7 @@ func checkConsumers(t *testing.T, ext, method, table, use string, rows int) {
 func TestTableArguments(t *testing.T) {
 	t.Parallel()
 	const columns = "import pytest\nnames=['x']\nrows=[(1,),(2,)]\n"
-	const scalar = "import pytest\nnames='x'\nrows=[1,2]\n"
+	const scalar = "import pytest, pytest_asyncio\nnames='x'\nrows=[1,2]\n"
 	const test = "@pytest.mark.parametrize(names, rows, ids=['a','b'])\ndef test_first(x): pass\n"
 	for next, tc := range map[string]struct {
 		data  string
@@ -203,6 +206,7 @@ func TestTableArguments(t *testing.T) {
 		"@pytest.mark.parametrize('y',rows,ids=rows)\ndef test_other(y): pass":         {scalar, 2},
 		"@pytest.mark.parametrize('x',rows,indirect=names)\ndef test_other(x): pass":   {columns, 0},
 		"@pytest.fixture(params=rows,ids=rows)\ndef resource(request): pass":           {scalar, 2},
+		"@pytest_asyncio.fixture(params=rows,ids=rows)\ndef resource(request): pass":   {scalar, 2},
 		"@pytest.mark.parametrize('x',rows,False,rows)\ndef test_other(x): pass":       {scalar, 2},
 		"@pytest.mark.parametrize('x',rows,detail=rows)\ndef test_other(x): pass":      {columns, 0},
 		"@pytest.fixture(rows,params=rows)\ndef resource(request): pass":               {columns, 0},
