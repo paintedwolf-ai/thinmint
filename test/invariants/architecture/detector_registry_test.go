@@ -1,7 +1,6 @@
 package architecture_test
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/snib/snibtest"
@@ -41,9 +40,7 @@ func TestNoDetectorIDsInGo(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		if !strings.Contains(res.Violations[0].Message, "T900") {
-			t.Fatalf("expected T900 concat violation, got %q", res.Violations[0])
-		}
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/concat.go", 3, 45, invariants.ID{Call: "detector_ids", Finding: "rule_id_concat", Key: "internal/engine/concat.go:special:T900"})
 	})
 
 	t.Run("rule ID prefix dispatch fails while benign filter passes", func(t *testing.T) {
@@ -56,9 +53,7 @@ func TestNoDetectorIDsInGo(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		if !strings.Contains(res.Violations[0].Message, `"T90"`) {
-			t.Fatalf("expected T90 prefix violation, got %q", res.Violations[0])
-		}
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/prefix.go", 5, 39, invariants.ID{Call: "detector_ids", Finding: "rule_id_prefix", Key: "internal/engine/prefix.go:special:T90"})
 	})
 
 	t.Run("named constant concat and prefix fail while dynamic filter passes", func(t *testing.T) {
