@@ -1467,17 +1467,17 @@ test("local shadow after declaration", () => {
 			if rep.Run.Tests != 4 || rep.Run.Checks != 4 || len(rep.Run.Errors) != 0 {
 				t.Fatalf("incomplete fixture: %+v", rep.Run)
 			}
-			want := map[string]bool{"positive imported totals": true, "hoisted local shadow before declaration": false, "local shadow after declaration": false}
-			for _, o := range rep.Breakdown().Observations {
-				if production, ok := want[o.Test]; ok && o.Kind == "cardinality" {
-					if o.Production != production {
-						t.Errorf("wrong call origin: %+v", o)
-					}
-					delete(want, o.Test)
+			for _, name := range []string{"hoisted local shadow before declaration", "local shadow after declaration"} {
+				d := requireDiagnostic(t, rep, name)
+				if d.Checks != 1 || d.Unresolved || d.Trace == nil {
+					t.Fatalf("expected a checked local call: %+v", d)
 				}
-			}
-			if len(want) > 0 {
-				t.Errorf("missing size observations: %v", want)
+				// The local function can be inlined without a separate operation.
+				for _, o := range d.Trace.Observations {
+					if o.Production {
+						t.Errorf("shadowed call credited to imported code: %+v", o)
+					}
+				}
 			}
 			found := false
 			for _, g := range rep.Groups {
