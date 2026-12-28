@@ -151,15 +151,19 @@ func rowTargets(rows []Row) []syntax.Node {
 // Only a complete typed sequence proves zero trips. Runner-supplied tables
 // have their own empty-input semantics.
 type iteration struct {
-	at, table syntax.Node
-	items     []syntax.Node
-	assumed   []resolve.Assumption
-	read      bool
+	at syntax.Node
+	*iterationInputs
+}
+
+type iterationInputs struct {
+	table   syntax.Node
+	items   []syntax.Node
+	assumed []resolve.Assumption
 }
 
 func (i *iteration) empty(e *reader) bool {
-	if !i.read {
-		i.read = true
+	if i.iterationInputs == nil {
+		i.iterationInputs = &iterationInputs{}
 		if over := i.at.One(syntax.PartOver); over.Valid() {
 			i.assumed = e.gather(func() {
 				items, table, ok := e.elements(over)
