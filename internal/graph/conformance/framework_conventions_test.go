@@ -204,33 +204,110 @@ test('throws overloads', (t) => {
 			cRegex.Gaps)
 	}
 
-	// Side-effect preservation and uncertainty: the unclaimed ignored 3rd argument
-	// produces an unknown without being treated as AsArguments, while its JS call
-	// evaluation still records the operation in the lowered test graph.
-	t.Run("ignored_third_arg_side_effect_and_uncertainty", func(t *testing.T) {
-		t.Parallel()
-		tests := lowerSingleFile(t, "throws_side_effect.test.js", `import test from 'tape'
-import { bump } from './prod'
-test('side effect in ignored arg', (t) => {
-  t.throws(() => { throw new Error('e') }, 'msg', bump(), { realExtra: 1 })
+	// Source-order evaluation, single-evaluation, actual gap anchor, and abrupt
+	// argument completion for both t.throws and t.doesNotThrow.
+	for _, tc := range []struct {
+		name   string
+		method string
+		cbBody string
+	}{
+		{"throws", "throws", "cbOp(); throw new Error('e')"},
+		{"doesNotThrow", "doesNotThrow", "cbOp()"},
+	} {
+		t.Run(tc.name+"_source_order_and_gap_anchor", func(t *testing.T) {
+			t.Parallel()
+			src := `import test from 'tape'
+import { ignoredOp, extraOp, cbOp } from './prod'
+test('source order', (t) => {
+  t.` + tc.method + `(
+    () => { ` + tc.cbBody + ` },
+    'msg',
+    ignoredOp(),
+    extraOp(),
+  )
 })
-`)
-		if len(tests) != 1 || len(tests[0].Checks) == 0 {
-			t.Fatalf("expected lowered tape check, got tests=%d", len(tests))
-		}
-		if len(tests[0].Unknowns) == 0 {
-			t.Errorf("expected uncertainty for unclaimed ignored 3rd argument, got 0 unknowns")
-		}
-		sawBump := false
-		for _, op := range tests[0].Operations {
-			if op.Name == "bump" {
-				sawBump = true
+`
+			tests := lowerSingleFile(t, "throws_order_"+tc.name+".test.js", src)
+			if len(tests) != 1 || len(tests[0].Checks) == 0 {
+				t.Fatalf("expected lowered tape check, got tests=%d", len(tests))
 			}
-		}
-		if !sawBump {
-			t.Errorf("expected ignored 3rd argument call bump() to be evaluated as an operation, got %d operations", len(tests[0].Operations))
-		}
-	})
+			wantOps := []string{"ignoredOp", "extraOp", "cbOp"}
+			var testOps []string
+			for _, op := range tests[0].Operations {
+				switch op.Name {
+				case "ignoredOp", "extraOp", "cbOp":
+					testOps = append(testOps, op.Name)
+				}
+			}
+			if !slices.Equal(testOps, wantOps) {
+				t.Errorf("%s test-wide operation order = %v, want %v", tc.method, testOps, wantOps)
+			}
+			if len(tests[0].Paths) == 0 {
+				t.Fatalf("%s expected at least one lowered path", tc.method)
+			}
+			for pi, p := range tests[0].Paths {
+				var pathOps []string
+				for _, op := range p.Operations {
+					switch op.Name {
+					case "ignoredOp", "extraOp", "cbOp":
+						pathOps = append(pathOps, op.Name)
+					}
+				}
+				if !slices.Equal(pathOps, wantOps) {
+					t.Errorf("%s path[%d] operation order = %v, want %v", tc.method, pi, pathOps, wantOps)
+				}
+			}
+			// Verify the actual lowered gap consequence (distinct from external-call
+			// unknowns for ignoredOp/extraOp/cbOp):
+			// - throws: fits() returns perhaps on len(s.Gaps) > 0, emitting a call-site
+			//   uncertainty at line 4 with Call == nil.
+			// - doesNotThrow: extent sets the check's Kind to "condition".
+			if tc.method == "throws" {
+				sawGapUnknown := false
+				for _, u := range tests[0].Unknowns {
+					if u.Site.Line == 4 && u.Call == nil {
+						sawGapUnknown = true
+					}
+				}
+				if !sawGapUnknown {
+					t.Errorf("throws with unclaimed ignored arg: expected call-site gap unknown at line 4 (Call==nil), got %+v", tests[0].Unknowns)
+				}
+			}
+			if tc.method == "doesNotThrow" && tests[0].Checks[0].Kind != "condition" {
+				t.Errorf("doesNotThrow with unclaimed ignored arg: Kind=%q, want \"condition\"", tests[0].Checks[0].Kind)
+			}
+		})
+
+		t.Run(tc.name+"_abrupt_ignored_arg_prevents_extra_and_callback", func(t *testing.T) {
+			t.Parallel()
+			src := `import test from 'tape'
+import { extraOp, cbOp } from './prod'
+function abortArg() { throw new Error('arg2') }
+test('abrupt arg', (t) => {
+  t.` + tc.method + `(
+    () => { ` + tc.cbBody + ` },
+    'msg',
+    abortArg(),
+    extraOp(),
+  )
+})
+`
+			tests := lowerSingleFile(t, "throws_abrupt_"+tc.name+".test.js", src)
+			if len(tests) != 1 {
+				t.Fatalf("expected 1 test, got %d", len(tests))
+			}
+			for _, p := range tests[0].Paths {
+				for _, op := range p.Operations {
+					if op.Name == "extraOp" || op.Name == "cbOp" {
+						t.Errorf("%s abrupt arg 2 must prevent %s from running on path", tc.method, op.Name)
+					}
+				}
+				if len(p.Checks) != 0 {
+					t.Errorf("%s abrupt arg 2 must not emit on-path check, got %d", tc.method, len(p.Checks))
+				}
+			}
+		})
+	}
 }
 
 func TestChaiOrderedDeepAndIncludeSemantics(t *testing.T) {

@@ -44,15 +44,18 @@ func (r *reading) prepareCallback(s checks.Step) {
 
 // extent runs the subject of a check, and judges how it ends.
 func (r *reading) extent(s checks.Step, exposesResult bool, run func()) *graph.Value {
-	if s.Row.OpenCompletion {
-		r.prepareCallback(s)
-		if !r.now.live() {
-			return nil
-		}
-		return r.openCallback(s, r.operands(s.At, &s), run)
+	r.prepareCallback(s)
+	if !r.now.live() {
+		return nil
 	}
 	operands := r.operands(s.At, &s)
+	if s.Row.OpenCompletion {
+		return r.openCallback(s, operands, run)
+	}
 	r.evalGaps(s)
+	if !r.now.live() {
+		return nil
+	}
 	base := r.fork()
 	if s.Row.Effect == "protects" {
 		r.record(spanOf(s.At))
