@@ -33,9 +33,9 @@ type snapshot struct {
 	oids      map[string]string // readable working files, for base reuse and HEAD comparison
 	selected  map[string]bool
 	bad       map[string]bool
-	unread    map[string]string // the warning for each file that was not read
-	indexOIDs map[string]string // indexed blob OIDs for unread working-tree files
-	unparsed  map[string]string // selected test files whose tests could not be read
+	unread    map[string]string        // the warning for each file that was not read
+	indexOIDs map[string]string        // indexed blob OIDs for unread working-tree files
+	parsing   map[string]parseCoverage // needed only if the selected revision contains syntax loss
 	tracked   map[string]bool
 	digest    string
 	warnings  []string
@@ -464,7 +464,7 @@ func baseTreeOIDs(base string, set *frameworks.Set) (oids map[string]string, bad
 // discover resolves the files and finds which of them hold tests. That can depend
 // on every file, so it waits until all are read. A comparison needs both
 // complete inventories even when only a copy is selected.
-func (s *snapshot) discover(open *index.Revision, limit uint64, compare bool) []string {
+func (s *snapshot) discover(open *index.Revision, limit uint64, compare bool) {
 	s.lower = func(path string) ([]*graph.Test, error) { return open.Tests(path, limit) }
 	s.failed = open.Failed
 	for _, path := range open.UnreadSettings() {
@@ -499,38 +499,21 @@ func (s *snapshot) discover(open *index.Revision, limit uint64, compare bool) []
 			c.Why = warning
 		}
 		s.code[path] = c
-		if n := s.index.Losses(path); n > 0 && (c.Tests || !c.Known) {
+		n := s.index.Losses(path)
+		if s.named != nil {
+			if !c.Tests {
+				s.support++
+			}
+			s.named.read(path, c, s.unread[path] == "")
+			if n > 0 && s.parsing == nil {
+				s.parsing = make(map[string]parseCoverage)
+			}
+		}
+		if n > 0 && (c.Tests || !c.Known) {
 			s.warnings = append(s.warnings, fmt.Sprintf("%s: %d places could not be parsed", display.Path(path), n))
 		}
 	}
 	slices.Sort(s.warnings)
-	return paths
-}
-
-// Only the requested revision needs coverage. Read base graphs lazily when
-// comparing declarations, even if discovery found syntax errors in other files.
-func (s *snapshot) finish(open *index.Revision, limit uint64, compare bool) error {
-	paths := s.discover(open, limit, compare)
-	s.unparsed = map[string]string{}
-	for _, path := range paths {
-		c := s.code[path]
-		if !c.Tests {
-			s.support++
-		}
-		s.named.read(path, c, s.unread[path] == "")
-		if !s.selected[path] || !c.Tests || s.unread[path] != "" || s.index.Losses(path) == 0 {
-			continue
-		}
-		tests, err := s.lower(path)
-		if err != nil {
-			return err
-		}
-		if !slices.ContainsFunc(tests, func(t *graph.Test) bool { return !t.Unread() }) {
-			s.unparsed[path] = "syntax errors reach every test"
-		}
-	}
-	parsed := func(file string) bool { return s.unparsed[file] == "" }
-	return s.named.settle(s.root, parsed)
 }
 
 func (s *snapshot) sameFile(old *snapshot, from, path string) bool {
