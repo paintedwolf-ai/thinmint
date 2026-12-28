@@ -182,7 +182,7 @@ def test_runs():
 
 func TestPythonFieldMarkRoleEffects(t *testing.T) {
 	t.Parallel()
-	discover := func(t *testing.T, src string) ([]*lifecycle.Test, []lifecycle.Gap) {
+	discover := func(t *testing.T, src string) []*lifecycle.Test {
 		t.Helper()
 		surf, _ := language.ForPath("test_roles.py")
 		tree, err := syntax.Parse("test_roles.py", surf, []byte(src))
@@ -191,11 +191,11 @@ func TestPythonFieldMarkRoleEffects(t *testing.T) {
 		}
 		fw := frameworks.Builtin()
 		prog := resolve.New([]*syntax.Tree{tree}, nil, fw, nil)
-		tests, gaps, err := lifecycle.New(prog, fw, nil).Discover(tree)
+		tests, _, err := lifecycle.New(prog, fw, nil).Discover(tree)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return tests, gaps
+		return tests
 	}
 
 	const fixtures = `import os
@@ -216,7 +216,7 @@ def direct():
 
 	t.Run("unconditional replacement drops prior usefixtures", func(t *testing.T) {
 		t.Parallel()
-		tests, _ := discover(t, fixtures+`
+		tests := discover(t, fixtures+`
 pytestmark = [pytest.mark.usefixtures("db")]
 pytestmark = []
 
@@ -231,7 +231,7 @@ def test_a():
 
 	t.Run("conditional replacement avoids stale unconditional usefixtures and marks uncertain", func(t *testing.T) {
 		t.Parallel()
-		tests, gaps := discover(t, fixtures+`
+		tests := discover(t, fixtures+`
 pytestmark = [pytest.mark.usefixtures("db")]
 if os.environ.get("CLEAR"):
     pytestmark = []
@@ -245,14 +245,14 @@ def test_a():
 		if len(tests[0].Before) != 0 {
 			t.Errorf("stale unconditional fixture leaked after conditional replacement: before=%d", len(tests[0].Before))
 		}
-		if tests[0].Runs.Runs || tests[0].Runs.Never || len(gaps) == 0 {
-			t.Errorf("expected uncertain verdict and gap, got runs=%+v gaps=%d", tests[0].Runs, len(gaps))
+		if tests[0].Runs.Runs || tests[0].Runs.Never || len(tests[0].Gaps) == 0 {
+			t.Errorf("expected uncertain verdict and gap, got runs=%+v gaps=%d", tests[0].Runs, len(tests[0].Gaps))
 		}
 	})
 
 	t.Run("conditional append retains prior fixture and marks uncertain instead of dropping appended role", func(t *testing.T) {
 		t.Parallel()
-		tests, gaps := discover(t, fixtures+`
+		tests := discover(t, fixtures+`
 pytestmark = [pytest.mark.usefixtures("db")]
 if os.environ.get("EXTRA"):
     pytestmark += [pytest.mark.usefixtures("extra")]
@@ -266,14 +266,14 @@ def test_a():
 		if len(tests[0].Before) != 1 {
 			t.Errorf("expected prior unconditional db fixture retained, got before=%d", len(tests[0].Before))
 		}
-		if tests[0].Runs.Runs || tests[0].Runs.Never || len(gaps) == 0 {
-			t.Errorf("expected uncertain verdict and gap for conditional append role, got runs=%+v gaps=%d", tests[0].Runs, len(gaps))
+		if tests[0].Runs.Runs || tests[0].Runs.Never || len(tests[0].Gaps) == 0 {
+			t.Errorf("expected uncertain verdict and gap for conditional append role, got runs=%+v gaps=%d", tests[0].Runs, len(tests[0].Gaps))
 		}
 	})
 
 	t.Run("unrelated decorator usefixtures preserved alongside field mark replacement", func(t *testing.T) {
 		t.Parallel()
-		tests, _ := discover(t, fixtures+`
+		tests := discover(t, fixtures+`
 pytestmark = [pytest.mark.usefixtures("db")]
 pytestmark = []
 
