@@ -26,7 +26,7 @@ type receipt struct {
 // false if something else may change a part of it.
 // A surrounding argument or call counts only if it can have run before.
 func (q evaluation) receives(at syntax.Node, b Binding, d *decl, c Constant) (Constant, bool) {
-	got := remember(q.asker, &q.uses, heldIn{b, d.node}, func() receipt {
+	got := remember(q.asker, &q.uses, heldIn{b, d.node()}, func() receipt {
 		return q.held(b, d, c)
 	})
 	if !got.ok {
@@ -50,7 +50,7 @@ func (q evaluation) held(b Binding, d *decl, c Constant) receipt {
 	h := holding{q.query, map[syntax.Node][]syntax.Node{}, map[Binding]map[syntax.Node]bool{}}
 	held := []Constant{c}
 	// An assignment can be a value itself, as in a = b = [] and f(b := []).
-	ok := h.name(b, d.node, held) && (d.from.Kind() != syntax.Binding || h.use(d.from, held))
+	ok := h.name(b, d.node(), held) && (d.from.Kind() != syntax.Binding || h.use(d.from, held))
 	return receipt{h.calls, ok}
 }
 
@@ -61,7 +61,7 @@ func (p *Program) HoldsCall(b Binding, value syntax.Node) (bool, []Assumption) {
 	type callee heldIn
 	ok := remember(q.asker, &q.uses, callee{b, value}, func() bool {
 		ds := q.declarations(b)
-		if len(ds) != 1 || ds[0].value != value || !ds[0].fixed(q.fileOf(ds[0].node)) || q.addressed(ds[0]) {
+		if len(ds) != 1 || ds[0].value() != value || !ds[0].fixed(q.fileOf(ds[0].node())) || q.addressed(ds[0]) {
 			return false
 		}
 		got := q.held(b, ds[0], Constant{At: value, opaque: true})
@@ -80,20 +80,20 @@ func (p *Program) Kept(field syntax.Node) (calls []syntax.Node, kept bool, assum
 	f, value := q.fileOf(field), field.One(syntax.PartValue)
 	if f != nil && field.Kind() == syntax.Name {
 		d := f.said[field]
-		if d == nil || d.kind != constant || d.home != f.root || !d.value.Valid() {
+		if d == nil || d.kind != constant || d.home != f.root || !d.value().Valid() {
 			return nil, false, nil
 		}
 		b := d.binding(f.rules)
 		// A shown value need not be a constant. Keep the two proofs separate.
 		type shownAt syntax.Node
 		got := remember(q.asker, &q.uses, shownAt(field), func() receipt {
-			c, ok := q.shown(d.value)
+			c, ok := q.shown(d.value())
 			if !ok {
 				return receipt{}
 			}
 			return q.keptCalls(b, d, c)
 		})
-		return got.calls[d.value], got.ok, q.relied.Items()
+		return got.calls[d.value()], got.ok, q.relied.Items()
 	}
 	if f == nil || !value.Valid() {
 		return nil, false, nil
@@ -380,7 +380,7 @@ func (h holding) given(t syntax.Node, held []Constant) bool {
 	switch t.Kind() {
 	case syntax.Name:
 		if d := h.fileOf(t).said[t]; d != nil {
-			return h.name(d.binding(h.fileOf(t).rules), d.node, held)
+			return h.name(d.binding(h.fileOf(t).rules), d.node(), held)
 		}
 		id := h.identity(t)
 		return id.Binding.Scope.Valid() && h.name(id.Binding, id.Decl, held)

@@ -64,3 +64,60 @@ func TestParameterShadowsOuterName(t *testing.T) {
 		})
 	}
 }
+
+func TestVariableDeclarationsStayInOrder(t *testing.T) {
+	const code = `def left(): pass
+def right(): pass
+
+def run(flag):
+    action = left
+    action()  # before
+    if flag:
+        action = right
+    action()  # either
+    action = right
+    action()  # after
+`
+	p := project(t, nil, map[string]string{"a.py": code})
+	wantIDs := []want{
+		{"# after", "action", "a.py:2 function"},
+		{"# either", "action", "unknown"},
+		{"# before", "action", "a.py:1 function"},
+	}
+	expect(t, p, "a.py", wantIDs)
+	first := p.Identity(at(t, p, "a.py", "# before", "action"))
+	last := p.Identity(at(t, p, "a.py", "# after", "action"))
+	if first.Binding == (Binding{}) || last.Binding != first.Binding {
+		t.Fatalf("a new value changed the variable: %v, %v", first.Binding, last.Binding)
+	}
+}
+
+func TestVariableSelectionLeavesScopeIntact(t *testing.T) {
+	for _, kinds := range [][]declKind{{parameter, variable, variable}, {variable, function, variable}, {class, variable, function, constant}} {
+		var s scope
+		var values []*decl
+		for _, kind := range kinds {
+			d := &decl{name: "x", kind: kind}
+			s.insert(d)
+			if d.holdsValue() {
+				values = append(values, d)
+			}
+		}
+		f := file{scopes: map[syntax.Node]*scope{{}: &s}}
+		original := slices.Clone(s.named("x"))
+		for _, firstOnly := range []bool{true, false, true} {
+			got := f.sameVariable(values[0], firstOnly)
+			want := values
+			if firstOnly {
+				want = values[:1]
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("declarations %v, first only %t: got %v, want %v", kinds, firstOnly, got, want)
+			}
+			extended := append(got, &decl{})
+			if len(extended) != len(want)+1 || !slices.Equal(s.named("x"), original) {
+				t.Fatal("a filtered result or a later append changed its source scope")
+			}
+		}
+	}
+}

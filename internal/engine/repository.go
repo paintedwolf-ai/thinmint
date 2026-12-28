@@ -533,26 +533,30 @@ func (s *snapshot) finish(open *index.Revision, limit uint64, compare bool) erro
 	return s.named.settle(s.root, parsed)
 }
 
-// unchanged reports whether a file is the same in an older revision. Without one
-// every file counts as changed.
-func (s *snapshot) unchanged(old *snapshot, path string) bool {
-	if old == nil {
-		return false
-	}
-	return s.files[path] != "" && old.files[path] == s.files[path] && old.bad[path] == s.bad[path]
+func (s *snapshot) sameFile(old *snapshot, from, path string) bool {
+	return old != nil && s.files[path] != "" && old.files[from] == s.files[path] && old.bad[from] == s.bad[path]
+}
+
+// Previously excluded source can enter runner selection without a byte edit.
+func (s *snapshot) sameCoverage(old *snapshot, from, path string) bool {
+	return s.sameFile(old, from, path) && (!old.code[from].Excluded || s.code[path].Excluded)
 }
 
 // mayHoldTests lists remaining selected files whose test status or
 // completeness is uncertain. With an older revision it lists those
-// whose bytes changed or whose discovery lost resolved tests or gained
+// whose bytes changed or whose discovery lost its classification or gained
 // unsettled declarations.
-func (s *snapshot) mayHoldTests(old *snapshot, seen map[string]bool) ([]Unanalyzed, error) {
+func (s *snapshot) mayHoldTests(old *snapshot, seen map[string]bool, moves fileMoves) ([]Unanalyzed, error) {
 	var out []Unanalyzed
+	routes := openRoutes{registrationFile: registrationFile{source: s, other: old, moves: moves}}
 	for _, path := range slices.Sorted(maps.Keys(s.code)) {
 		c := s.code[path]
 		// A named gap may already have required parsing its indexed source.
 		if !c.Known && s.selected[path] && !seen[path] {
+			from := moves.at(path).from
 			if s.unread[path] != "" {
+				// A matching digest alone cannot establish registration at a new path.
+				from = path
 				possible, err := s.named.mayHoldTestsInBlob(s.root, path, s.indexOIDs[path])
 				if err != nil {
 					return nil, err
@@ -562,11 +566,15 @@ func (s *snapshot) mayHoldTests(old *snapshot, seen map[string]bool) ([]Unanalyz
 				}
 			}
 			why := ""
-			if !s.unchanged(old, path) {
+			if !s.sameCoverage(old, from, path) {
 				why = c.Why
-			} else if old != nil {
-				if newWhy, changed := old.code[path].DiscoveryChangeReason(c); changed {
-					why = newWhy
+			} else if !s.sameInputs(old) {
+				before := old.code[from]
+				why = routes.newRoute(before, c)
+				// An old unresolved site neither explains nor hides loss of
+				// the file's classification. A runner exclusion can explain it.
+				if why == "" && before.Tests && !c.Tests && !before.LostFileMatch(c) && s.index.Losses(path) > 0 {
+					why = "it contained tests in the base and is now unclassified with incomplete syntax"
 				}
 			}
 			if why != "" {

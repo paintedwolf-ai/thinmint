@@ -399,7 +399,7 @@ func TestContentIsDroppedForAReason(t *testing.T) {
 					}
 					return
 				}
-				ignored := m.ignoredBy(r)
+				ignored := r.plan.ignored
 				for k, field := range a.children(kind) {
 					e := m.kinds[k]
 					if !ignored["any"] && !ignored[k] && !ignored[field] && !a.looked[kind][k] && !a.looked[kind][field] && (e == nil || e.Transparent != "none") && kind != "heredoc_body" { // the codec of its start reads it

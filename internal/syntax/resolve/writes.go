@@ -14,7 +14,7 @@ func (q *naming) outsideWrites(home syntax.Node, name string) []*decl {
 		return nil // only what the file exports is replaced
 	}
 	return slices.DeleteFunc(slices.Clone(q.members[name]), func(w *decl) bool {
-		id := q.identity(w.said.One(syntax.PartObject))
+		id := q.identity(w.said().One(syntax.PartObject))
 		if id.Outcome != Definite || !id.names() {
 			return true
 		}
@@ -37,7 +37,7 @@ func (p *Program) Rewritten(b Binding) bool {
 		return true
 	}
 	return slices.ContainsFunc(q.members[b.Name], func(w *decl) bool {
-		on := w.said.One(syntax.PartObject)
+		on := w.said().One(syntax.PartObject)
 		if !w.elsewhere() || !on.Valid() || b.Scope.Valid() && b.Scope.Kind() != syntax.Module {
 			return false
 		}
@@ -56,8 +56,8 @@ func (p *Program) Rewritten(b Binding) bool {
 func (q *naming) rewrites(n syntax.Node, of Identity, name string) []syntax.Node {
 	var out []syntax.Node
 	for _, w := range q.members[name] {
-		on := w.said.One(syntax.PartObject)
-		if w.said == n || !on.Valid() || of.Outcome == Definite && of.Decl.Kind() == syntax.Module && q.fileOf(of.Decl).gives(w) {
+		on := w.said().One(syntax.PartObject)
+		if w.said() == n || !on.Valid() || of.Outcome == Definite && of.Decl.Kind() == syntax.Module && q.fileOf(of.Decl).gives(w) {
 			continue
 		}
 		id, hit := q.identity(on), false
@@ -85,7 +85,7 @@ func (q *naming) rewrites(n syntax.Node, of Identity, name string) []syntax.Node
 			hit = id.Decl == of.Decl
 		}
 		if hit {
-			out = append(out, w.said)
+			out = append(out, w.said())
 		}
 	}
 	return out
@@ -133,10 +133,10 @@ func (q *naming) source(n syntax.Node) Binding {
 		}
 		out = id.Binding
 		ds := q.declarations(out)
-		if len(ds) != 1 || !ds[0].value.Valid() || ds[0].value.Kind() != syntax.Name && ds[0].value.Kind() != syntax.Member {
+		if len(ds) != 1 || !ds[0].value().Valid() || ds[0].value().Kind() != syntax.Name && ds[0].value().Kind() != syntax.Member {
 			break
 		}
-		n = ds[0].value
+		n = ds[0].value()
 	}
 	return out
 }
@@ -158,7 +158,7 @@ func (q *naming) gave(at syntax.Node, id Identity) bool {
 	if id.Outcome == Definite && q.fileOf(id.Decl).homeOf(id.Decl) == id.Binding.Scope {
 		return false
 	}
-	return id.Binding.Name != "" && id.Binding.Scope.Valid() && id.Binding.Scope.Kind() == syntax.Class && len(q.members[id.Binding.Name]) == 1 && q.members[id.Binding.Name][0].said == at
+	return id.Binding.Name != "" && id.Binding.Scope.Valid() && id.Binding.Scope.Kind() == syntax.Class && len(q.members[id.Binding.Name]) == 1 && q.members[id.Binding.Name][0].said() == at
 }
 
 // replaced lists the assignments to a name that every file sees, through the
@@ -170,8 +170,8 @@ func (q *naming) replaced(f *file, id Identity) []syntax.Node {
 	}
 	var out []syntax.Node
 	for _, w := range q.members[id.Members[0]] {
-		if on := w.said.One(syntax.PartObject); on.Valid() && on.Kind() == syntax.Name && on.Name() == modules[0] && !q.identity(on).Decl.Valid() {
-			out = append(out, w.said)
+		if on := w.said().One(syntax.PartObject); on.Valid() && on.Kind() == syntax.Name && on.Name() == modules[0] && !q.identity(on).Decl.Valid() {
+			out = append(out, w.said())
 		}
 	}
 	return out
@@ -189,7 +189,7 @@ func (id Identity) rewritten(at []syntax.Node) Identity {
 func saidBy(ds []*decl) []syntax.Node {
 	var out []syntax.Node
 	for _, d := range ds {
-		out = append(out, d.said)
+		out = append(out, d.said())
 	}
 	return out
 }
@@ -203,7 +203,7 @@ func (q *naming) addressed(d *decl) bool {
 		if member := n.Parent(); member.Kind() == syntax.Member && member.One(syntax.PartName) == n {
 			return d.home.Kind() == syntax.Module || d.home.Kind() == syntax.Class
 		}
-		f, own := q.fileOf(n), q.fileOf(d.node)
+		f, own := q.fileOf(n), q.fileOf(d.node())
 		return (f == own || d.home.Kind() == syntax.Module && f.sees(own)) && finds(f, n, d)
 	})
 }
@@ -231,8 +231,8 @@ func (p *Program) BoundReceiver(b Binding) (syntax.Node, []Assumption) {
 		}
 		return ds[0]
 	}
-	if d := stable(b); d != nil && d.value.Valid() && d.value.Kind() == syntax.Member {
-		n := d.value.One(syntax.PartObject)
+	if d := stable(b); d != nil && d.value().Valid() && d.value().Kind() == syntax.Member {
+		n := d.value().One(syntax.PartObject)
 		if n.Valid() && n.Kind() == syntax.Name {
 			id := q.identity(n)
 			if id.Outcome == Definite && (id.Decl.Kind() == syntax.Class || stable(id.Binding) != nil) {

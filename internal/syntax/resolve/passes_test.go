@@ -498,3 +498,52 @@ func TestEntriesAndConstantsShareOnlyStorage(t *testing.T) {
 		}
 	}
 }
+
+// A shared spelling can retain transfers for other modules but must not
+// accumulate an entry for every shadowing local. Those transfers still
+// matter to a closure changing its own captured table.
+func TestPassGroupOwnership(t *testing.T) {
+	for _, count := range []int{1, 64} {
+		source := map[string]string{
+			"a.py": "table = [1]\nfirst = table\ndef change(): table[0] = 2\n",
+			"b.py": "table = [1]\nsecond = table\ndef change(): table[0] = 2\n",
+		}
+		for i := range count {
+			source[fmt.Sprintf("local%d.py", i)] = `def make():
+    table = [1]
+    held = table
+    def edit():
+        table[0] = 2  # edit
+    return edit
+`
+		}
+		p := project(t, nil, source)
+		edit := at(t, p, "local0.py", "# edit", "table")
+		for edit.Valid() && edit.Kind() != syntax.Function {
+			edit = edit.Parent()
+		}
+		check := func(n syntax.Node, alias string) {
+			t.Helper()
+			got := p.Touches(n)
+			var names []string
+			for _, b := range got.Writes {
+				names = append(names, b.Name)
+			}
+			slices.Sort(names)
+			if !got.Complete || !slices.Equal(names, []string{alias, "table"}) {
+				t.Fatalf("%d shadows: writes %v, complete %v, want %s and table", count, names, got.Complete, alias)
+			}
+		}
+		check(fnNamed(t, p, "a.py", "change"), "first")
+		check(edit, "held")
+		check(fnNamed(t, p, "b.py", "change"), "second")
+		value, ok := p.uses.Load(spelled("table"))
+		if !ok {
+			t.Fatal("missing shared table transfers")
+		}
+		groups := value.(remembered[map[Binding]remembered[[]passed]]).value
+		if len(groups) != 2 {
+			t.Errorf("%d shadows: retained %d groups for two module variables", count, len(groups))
+		}
+	}
+}

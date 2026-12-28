@@ -249,7 +249,7 @@ func (q evaluation) constantName(n syntax.Node, busy map[syntax.Node]bool, entri
 		}
 	}
 	ds := q.declarations(b)
-	if len(ds) != 1 || !ds[0].fixed(q.fileOf(ds[0].node)) {
+	if len(ds) != 1 || !ds[0].fixed(q.fileOf(ds[0].node())) {
 		return Constant{}, false
 	}
 	assumed, ok := q.asWritten(b, ds[0])
@@ -257,12 +257,12 @@ func (q evaluation) constantName(n syntax.Node, busy map[syntax.Node]bool, entri
 		return Constant{}, false
 	}
 	q.relied.Add(assumed...)
-	value := ds[0].value
+	value := ds[0].value()
 	c, ok := q.read(value, busy, entries && ds[0].kind == constant && value.Valid() && value.Kind() == syntax.Collection)
 	if !ok || ds[0].kind != constant && q.addressed(ds[0]) {
 		return Constant{}, false
 	}
-	c.typed = c.typed || ds[0].typ.Valid()
+	c.typed = c.typed || ds[0].typ().Valid()
 	c.sized = c.sized || c.typed && ds[0].kind != constant
 	if !ds[0].keeps() {
 		if others, known := q.replacements(n, b); len(others) > 0 || !known {
@@ -283,7 +283,7 @@ func (q evaluation) constantName(n syntax.Node, busy map[syntax.Node]bool, entri
 // keeps reports whether the language stops every later assignment, and no
 // object has a value of its own.
 func (d *decl) keeps() bool {
-	return d.kind == constant || d.node.Has(syntax.IsConst) && d.node.Has(syntax.IsStatic)
+	return d.kind == constant || d.node().Has(syntax.IsConst) && d.node().Has(syntax.IsStatic)
 }
 
 // fixed reports whether one declaration is all that ever gives a name its value.
@@ -294,7 +294,7 @@ func (d *decl) fixed(f *file) bool {
 	case variable:
 		return (d.via == nil || len(d.via.keys) == 0) && !d.from.Has(syntax.IsSharedVar)
 	case field:
-		return d.node.Has(syntax.IsConst) || f.rules.ScopeAssignment == language.Declares
+		return d.node().Has(syntax.IsConst) || f.rules.ScopeAssignment == language.Declares
 	}
 	return false
 }
