@@ -72,12 +72,28 @@ func TestExtendedRejects(t *testing.T) {
 		"both kinds in one file":        {map[string]string{"soup.yaml": soupChecks + "  It: {registers: test, by: call}\n"}, `missing "effect"`},
 		"framework of a built-in table": {map[string]string{"soup.yaml": strings.Replace(soupChecks, "framework: soup", "framework: testify", 1)}, `"testify" is a framework that comes with thinmint`},
 		"row of a built-in table":       {map[string]string{"soup.yaml": strings.NewReplacer("example.com/soup", "github.com/stretchr/testify/assert", "Eq", "Equal").Replace(soupChecks)}, "the built-in table testify has this row already: checks go import github.com/stretchr/testify/assert.Equal"},
-		"split-module row of built-in":  {map[string]string{"soup_py.yaml": "framework: soup\nsurfaces: [py]\nbind: [{import: pytest.mark}]\nnames:\n  skip: {registers: test, by: annotation}\n"}, "the built-in table pytest has this row already: lifecycle py import pytest.mark.skip"},
 		"no table":                      {map[string]string{"soup.txt": soupChecks}, "bundle needs"},
 	} {
 		if _, err := Extended(directory(t, c.files)); err == nil || !strings.Contains(err.Error(), c.err) {
 			t.Errorf("%s: got %v, want %q", name, err, c.err)
 		}
+	}
+}
+
+func TestExtendedRejectsSplitModuleBuiltinCollision(t *testing.T) {
+	t.Parallel()
+	colliding := directory(t, map[string]string{
+		"soup_py.yaml": "framework: soup\nsurfaces: [py]\nbind: [{import: pytest.mark}]\nnames:\n  skip: {registers: test, by: annotation}\n",
+	})
+	if _, err := Extended(colliding); err == nil {
+		t.Fatal("Extended accepted split-module table colliding with built-in pytest.mark.skip")
+	}
+
+	nonColliding := directory(t, map[string]string{
+		"soup_py.yaml": "framework: soup\nsurfaces: [py]\nbind: [{import: pytest.mark}]\nnames:\n  custom_marker: {registers: test, by: annotation}\n",
+	})
+	if _, err := Extended(nonColliding); err != nil {
+		t.Fatalf("Extended rejected non-colliding pytest.mark entry: %v", err)
 	}
 }
 
