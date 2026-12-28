@@ -958,24 +958,33 @@ func TestChangedGateTracksOpenRegistrations(t *testing.T) {
 	}
 	const call, skip = "rates(t)", "plain(t)"
 	one := steps(call, skip)
+	shifted := "// rates helper\n" + rates
+	edited := strings.Replace(rates, `"rate"`, `"cost"`, 1)
+	resolved := strings.Replace(rates, "s:=map[int]*testing.T{1:t}[1]; s.Run", "t.Run", 1)
 	for _, tc := range []struct {
-		name, before, after string
-		gap                 bool
+		name, before, after, helper string
+		gap                         bool
 	}{
-		{"first owner", steps(skip, skip), one, true},
-		{"second owner", one, steps(call, call), true},
-		{"different owner", one, steps(skip, call), true},
-		{"second call from one owner", one, steps(call+"; "+call, skip), true},
-		{"layout", one, "// local helpers\n" + one, false},
-		{"unrelated edit", one, steps(call, ""), false},
-		{"removed route", steps(call, call), one, false},
-		{"helper move", one, one, false},
+		{"first owner", steps(skip, skip), one, rates, true},
+		{"second owner", one, steps(call, call), rates, true},
+		{"different owner", one, steps(skip, call), rates, true},
+		{"second call from one owner", one, steps(call+"; "+call, skip), rates, true},
+		{"intermediate layout", one, "// local helpers\n" + one, rates, false},
+		{"site layout", one, one, shifted, false},
+		{"site layout and different owner", one, steps(skip, call), shifted, true},
+		{"site changed in place", one, one, edited, true},
+		{"resolved receiver", one, steps(call, call), resolved, false},
+		{"unrelated edit", one, steps(call, ""), rates, false},
+		{"removed route", steps(call, call), one, rates, false},
+		{"helper move", one, one, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo, rules := gateRepository(t, map[string]string{"go.mod": "module example.org/shop\n", "shop_test.go": shop, "rates_test.go": rates, "steps_test.go": tc.before})
 			writeGateFiles(t, repo, map[string]string{"steps_test.go": tc.after})
-			if tc.before == tc.after {
+			if tc.helper == "" {
 				runGit(t, repo, "mv", "rates_test.go", "tariffs_test.go")
+			} else {
+				writeGateFiles(t, repo, map[string]string{"rates_test.go": tc.helper})
 			}
 			for _, direct := range []bool{false, true} {
 				args := []string{"scan", "--gate", "--rules-file", rules, "--changed", "HEAD", "--format", "json"}
