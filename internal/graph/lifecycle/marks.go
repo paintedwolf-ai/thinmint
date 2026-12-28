@@ -246,16 +246,19 @@ func (p *project) selectedIn(name string, sections []string, option string) mark
 	}
 	var out markReads
 	for key, v := range set.values {
-		if !keyInSections(key, sections) {
+		if !set.keyInSections(key, sections) {
 			if !set.toml {
 				out.add(selected(v.text, option))
 			}
 			continue
 		}
+		if set.toml && !strings.HasSuffix(key, "\x00addopts") && !strings.HasSuffix(key, "\x00opts") {
+			continue
+		}
 		if set.toml && !v.fixed && strings.HasPrefix(strings.TrimSpace(v.text), "[") {
 			if args, known := set.arguments(v); known {
 				out.add(selectedArgs(args, option))
-			} else if strings.Contains(v.text, option) || strings.HasSuffix(key, ".addopts") {
+			} else if strings.Contains(v.text, option) || strings.HasSuffix(key, "\x00addopts") {
 				out.any = true
 			}
 			continue
