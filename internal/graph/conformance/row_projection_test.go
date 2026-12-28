@@ -157,14 +157,43 @@ func TestArrayTableDeclarationGapExtentAtLowering(t *testing.T) {
 				if g.Failed() {
 					t.Fatalf("unexpected lowering failure")
 				}
+				if len(g.Checks) != 1 {
+					t.Fatalf("expected 1 retained body check, got %d", len(g.Checks))
+				}
 				hasDeclGap := slices.ContainsFunc(g.Unknowns, func(u *graph.Unknown) bool {
-					return u.Extent == graph.DeclarationExtent
+					return u.Extent == graph.DeclarationExtent && !u.MayExit && !u.Jumps
 				})
 				if !hasDeclGap {
-					t.Errorf("expected DeclarationExtent unknown at lowering boundary, got unknowns=%+v", g.Unknowns)
+					t.Errorf("expected non-exiting DeclarationExtent unknown at lowering boundary, got unknowns=%+v", g.Unknowns)
+				}
+				on, known := g.OnModeledPath(g.Checks[0])
+				if !on || !known {
+					t.Errorf("row-only declaration uncertainty must preserve OnModeledPath for retained check: on=%v known=%v unknowns=%+v", on, known, g.Unknowns)
 				}
 			})
 		}
+
+		// Control: an actual non-row declaration gap (external beforeEach hook)
+		// marks DeclarationExtent with MayExit=true and disables OnModeledPath.
+		t.Run(ext+"/body-control-loss-control", func(t *testing.T) {
+			t.Parallel()
+			g := lowered(t, map[string]string{
+				"loss.test." + ext: "import {test, expect, beforeEach} from 'vitest'\nimport {make} from 'settings'\nbeforeEach(make)\ntest('loss', () => {\n  expect(1).toBe(1)\n})\n",
+			})
+			if len(g.Checks) != 1 {
+				t.Fatalf("expected 1 retained check alongside external hook gap, got %d (unknowns=%+v)", len(g.Checks), g.Unknowns)
+			}
+			hasControlLoss := slices.ContainsFunc(g.Unknowns, func(u *graph.Unknown) bool {
+				return u.Extent == graph.DeclarationExtent && (u.MayExit || u.Jumps)
+			})
+			if !hasControlLoss {
+				t.Errorf("expected exiting/jumping DeclarationExtent unknown for external hook gap, got unknowns=%+v", g.Unknowns)
+			}
+			on, known := g.OnModeledPath(g.Checks[0])
+			if on || known {
+				t.Errorf("non-row declaration control loss must disable OnModeledPath: on=%v known=%v unknowns=%+v", on, known, g.Unknowns)
+			}
+		})
 	}
 }
 
