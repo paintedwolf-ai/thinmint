@@ -95,15 +95,22 @@ func continuations(value string, lines []string, toml bool) (int, bool) {
 		}
 		return len(lines), true
 	}
+	if strings.HasPrefix(value, "{") {
+		q, depth, ok := scanTOMLLine(value, tomlQuoteNone, tomlDepth{})
+		if !ok || q != tomlQuoteNone || depth.bracket != 0 || depth.brace != 0 {
+			return 0, false
+		}
+		return 0, true
+	}
 	if !strings.HasPrefix(value, "[") && !strings.HasPrefix(value, `"`) && !strings.HasPrefix(value, `'`) {
 		return 0, true
 	}
-	q, depth, ok := scanTOMLLine(value, tomlQuoteNone, 0)
+	q, depth, ok := scanTOMLLine(value, tomlQuoteNone, tomlDepth{})
 	if !ok {
 		return 0, false
 	}
 	n := 0
-	for q != tomlQuoteNone || depth > 0 {
+	for q != tomlQuoteNone || depth.bracket > 0 || depth.brace > 0 {
 		if n >= len(lines) {
 			return 0, false
 		}
@@ -310,7 +317,12 @@ const (
 	tomlQuoteMultiLiteral
 )
 
-func scanTOMLLine(s string, q tomlQuote, depth int) (tomlQuote, int, bool) {
+type tomlDepth struct {
+	bracket int
+	brace   int
+}
+
+func scanTOMLLine(s string, q tomlQuote, depth tomlDepth) (tomlQuote, tomlDepth, bool) {
 	for j := 0; j < len(s); {
 		switch q {
 		case tomlQuoteNone:
@@ -330,12 +342,21 @@ func scanTOMLLine(s string, q tomlQuote, depth int) (tomlQuote, int, bool) {
 				q = tomlQuoteLiteral
 				j++
 			case s[j] == '[':
-				depth++
+				depth.bracket++
 				j++
 			case s[j] == ']':
-				depth--
+				depth.bracket--
 				j++
-				if depth < 0 {
+				if depth.bracket < 0 {
+					return q, depth, false
+				}
+			case s[j] == '{':
+				depth.brace++
+				j++
+			case s[j] == '}':
+				depth.brace--
+				j++
+				if depth.brace < 0 {
 					return q, depth, false
 				}
 			default:

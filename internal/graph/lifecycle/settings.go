@@ -14,9 +14,10 @@ import (
 // options is what a configuration file says, by section and name with a dot
 // between them.
 type options struct {
-	toml     bool
-	values   map[string]option
-	sections []string
+	toml       bool
+	values     map[string]option
+	sections   []string
+	arrayPaths map[string]bool
 }
 
 type option struct {
@@ -29,15 +30,33 @@ var (
 	remark   = regexp.MustCompile(`(?:^|\s)[#;].*$`)
 )
 
+func writeTOMLSegment(b *strings.Builder, s string) {
+	b.WriteString(strconv.Itoa(len(s)))
+	b.WriteByte(':')
+	b.WriteString(s)
+	b.WriteByte(';')
+}
+
 func tomlPathKey(segs []string) string {
 	var b strings.Builder
 	for _, s := range segs {
-		b.WriteString(strconv.Itoa(len(s)))
-		b.WriteByte(':')
-		b.WriteString(s)
-		b.WriteByte(';')
+		writeTOMLSegment(&b, s)
 	}
 	return b.String()
+}
+
+func (o options) hasArrayPrefix(segs []string) bool {
+	if len(o.arrayPaths) == 0 {
+		return false
+	}
+	var b strings.Builder
+	for _, s := range segs {
+		writeTOMLSegment(&b, s)
+		if o.arrayPaths[b.String()] {
+			return true
+		}
+	}
+	return false
 }
 
 func (o options) sectionKey(section string) string {
@@ -74,15 +93,32 @@ func readOptions(name string, data []byte) (options, bool) {
 	out := options{values: map[string]option{}, toml: path.Ext(name) == ".toml"}
 	section := ""
 	var sectionPath []string
+	inArray := false
 	ok := syntax.ReadSettings(data, out.toml, func(s syntax.Setting) {
 		if s.Heading != "" {
 			if out.toml {
 				sectionPath = slices.Clone(s.Path)
+				if strings.HasPrefix(s.Heading, "[[") {
+					inArray = true
+					if out.arrayPaths == nil {
+						out.arrayPaths = map[string]bool{}
+					}
+					out.arrayPaths[tomlPathKey(sectionPath)] = true
+					return
+				}
+				inArray = out.hasArrayPrefix(sectionPath)
+				if inArray {
+					return
+				}
 				out.sections = append(out.sections, tomlPathKey(sectionPath))
 				return
 			}
+			inArray = false
 			section = strings.Trim(s.Heading, "[]")
 			out.sections = append(out.sections, section)
+			return
+		}
+		if inArray {
 			return
 		}
 		key, value := s.Key, s.Value
@@ -176,6 +212,12 @@ func (p *project) givenIn(dir string, files []frameworks.SettingsFile, by *frame
 	return settled(found && v.text == by.Value), true
 }
 
+func (o options) hasArray(sections []string) bool {
+	return o.toml && len(o.arrayPaths) > 0 && slices.ContainsFunc(sections, func(section string) bool {
+		return o.hasArrayPrefix(strings.Split(section, "."))
+	})
+}
+
 // settingsIn reads the first file of a directory that counts, with the sections
 // that hold the options. A file that cannot be read has no values.
 func (p *project) settingsIn(dir string, files []frameworks.SettingsFile) (set options, sections []string, counts bool) {
@@ -185,7 +227,7 @@ func (p *project) settingsIn(dir string, files []frameworks.SettingsFile) (set o
 		if !ok {
 			continue
 		}
-		if set.values == nil {
+		if set.values == nil || set.hasArray(f.Sections) {
 			return options{}, nil, true
 		}
 		if !f.Needed || slices.ContainsFunc(f.Sections, set.has) {
