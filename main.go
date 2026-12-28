@@ -41,6 +41,17 @@ func (e gateError) Error() string {
 	return fmt.Sprintf("gate failed: %d unacknowledged cannot_fail finding(s)", e.count)
 }
 
+func exitCode(err error) int {
+	if err == nil {
+		return 0
+	}
+	var ge gateError
+	if errors.As(err, &ge) {
+		return 1
+	}
+	return 2
+}
+
 func main() {
 	err := run(os.Args[1:])
 	if err != nil {
@@ -49,11 +60,7 @@ func main() {
 		} else {
 			fmt.Fprintln(os.Stderr, "thinmint:", terminal(err.Error()))
 		}
-		var ge gateError
-		if errors.As(err, &ge) {
-			os.Exit(1)
-		}
-		os.Exit(2)
+		os.Exit(exitCode(err))
 	}
 }
 
@@ -82,6 +89,10 @@ func parseFlags(fs *flag.FlagSet, args []string) error {
 }
 
 func run(args []string) error {
+	return runTo(args, os.Stdout)
+}
+
+func runTo(args []string, stdout io.Writer) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "help" || args[0] == "-h" {
 		fmt.Println(usage)
 		return nil
@@ -183,20 +194,14 @@ func run(args []string) error {
 			if len(rest) != 2 {
 				return errors.New("facts --diff requires two PATH::TEST arguments")
 			}
-			left, err := engine.InspectFacts(o, targets[0], *entityFilter, *factFilter)
+			diff, err := engine.InspectFactsDiff(o, targets[0], targets[1], *entityFilter, *factFilter)
 			if err != nil {
 				return err
 			}
-			right, err := engine.InspectFacts(o, targets[1], *entityFilter, *factFilter)
-			if err != nil {
-				return err
-			}
-			diff := engine.DiffFacts(left, right)
 			if *format == "json" {
-				return json.NewEncoder(os.Stdout).Encode(diff)
+				return json.NewEncoder(stdout).Encode(diff)
 			}
-			writeFactDiff(os.Stdout, diff)
-			return nil
+			return writeFactDiff(stdout, diff)
 		}
 		if len(rest) != 1 {
 			return errors.New("facts requires one PATH::TEST argument")
@@ -206,10 +211,9 @@ func run(args []string) error {
 			return err
 		}
 		if *format == "json" {
-			return json.NewEncoder(os.Stdout).Encode(rep)
+			return json.NewEncoder(stdout).Encode(rep)
 		}
-		writeFactReport(os.Stdout, rep)
-		return nil
+		return writeFactReport(stdout, rep)
 	}
 	if cmd == "languages" {
 		if len(rest) > 0 {
@@ -280,9 +284,13 @@ func run(args []string) error {
 			return err
 		}
 		if *format == "json" {
-			_ = json.NewEncoder(os.Stdout).Encode(rep)
+			if err := json.NewEncoder(os.Stdout).Encode(rep); err != nil {
+				return err
+			}
 		} else {
-			fmt.Printf("%d/%d rule examples passed\n", rep.Passed, rep.Total)
+			if _, err := fmt.Printf("%d/%d rule examples passed\n", rep.Passed, rep.Total); err != nil {
+				return err
+			}
 			for _, f := range rep.Failures {
 				fmt.Fprintf(os.Stderr, "FAIL %s/%s (%s): expect %s, got %s %s\n", f.RuleID, f.Example, f.Surface, f.Expect, f.Got, f.Detail)
 			}
@@ -337,10 +345,9 @@ func run(args []string) error {
 				return err
 			}
 			if *format == "json" {
-				return json.NewEncoder(os.Stdout).Encode(rep)
+				return json.NewEncoder(stdout).Encode(rep)
 			}
-			writeWhyNot(os.Stdout, rep)
-			return nil
+			return writeWhyNot(stdout, rep)
 		}
 		o.Explain = rest[0]
 		rest = rest[1:]
@@ -420,18 +427,18 @@ func run(args []string) error {
 	if n := len(r.Run.PossibleTests); n > 0 && *format != "markdown" {
 		fmt.Fprintf(os.Stderr, "thinmint: incomplete: %d files may hold tests that were not recognized\n", n)
 	}
-	enc := json.NewEncoder(os.Stdout)
+	enc := json.NewEncoder(stdout)
 	switch *format {
 	case "json":
 		b := r.Breakdown()
 		r.DiagnosticsSummary = &b
 		err = enc.Encode(r)
 	case "sarif":
-		err = writeSARIF(os.Stdout, r, gated, *gate)
+		err = writeSARIF(stdout, r, gated, *gate)
 	case "markdown":
-		err = writeMarkdown(os.Stdout, r, gated, gatedList, *gate)
+		err = writeMarkdown(stdout, r, gated, gatedList, *gate)
 	default:
-		writeText(os.Stdout, r, o.Explain != "", gated)
+		err = writeText(stdout, r, o.Explain != "", gated)
 	}
 	if err != nil {
 		return err
@@ -512,7 +519,9 @@ func findingTag(explain, gated bool, claim string) string {
 	return ""
 }
 
-func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]bool) {
+func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]bool) error {
+	ew := &errWriter{w: w}
+	w = ew
 	ordered := slices.Clone(r.Groups)
 	slices.SortStableFunc(ordered, func(a, b *engine.Group) int {
 		return engine.GroupClaimRank(a) - engine.GroupClaimRank(b)
@@ -627,6 +636,7 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 	if r.Run.Base == "" && r.Run.UncommittedTestChanges {
 		fmt.Fprintln(w, "Tip: uncommitted test changes detected; run with --changed HEAD to scope the scan.")
 	}
+	return ew.err
 }
 
 func topUnknownCauses(causes map[string]int, limit int) string {
@@ -691,7 +701,9 @@ func callOf(u engine.UnknownEntry) string {
 	return " " + terminal(u.Call)
 }
 
-func writeFactReport(w io.Writer, rep *engine.FactReport) {
+func writeFactReport(w io.Writer, rep *engine.FactReport) error {
+	ew := &errWriter{w: w}
+	w = ew
 	fmt.Fprintf(w, "%s::%s (%s, %s:%d)\n", display.Path(rep.Path), terminal(rep.Test), rep.Language, display.Path(rep.Span.Path), rep.Span.Line)
 	for _, e := range rep.Entities {
 		fmt.Fprintf(w, "\n%s#%d %s (%s:%d)\n", e.Kind, e.Index, terminal(e.Label), display.Path(e.Span.Path), e.Span.Line)
@@ -721,9 +733,12 @@ func writeFactReport(w io.Writer, rep *engine.FactReport) {
 			fmt.Fprintf(w, "  %s:%d [%s]%s %s\n", display.Path(u.Span.Path), u.Span.Line, u.Extent, callOf(u), terminal(u.Reason))
 		}
 	}
+	return ew.err
 }
 
-func writeFactDiff(w io.Writer, d *engine.FactDiff) {
+func writeFactDiff(w io.Writer, d *engine.FactDiff) error {
+	ew := &errWriter{w: w}
+	w = ew
 	fmt.Fprintf(w, "diff %s vs %s\n", terminal(d.Left), terminal(d.Right))
 	for _, warn := range d.Warnings {
 		fmt.Fprintf(w, "  warning: %s\n", terminal(warn))
@@ -742,9 +757,12 @@ func writeFactDiff(w io.Writer, d *engine.FactDiff) {
 		}
 		fmt.Fprintf(w, "  %s %s: %s -> %s\n", ref, name, row.Left, row.Right)
 	}
+	return ew.err
 }
 
-func writeWhyNot(w io.Writer, rep *engine.WhyNotReport) {
+func writeWhyNot(w io.Writer, rep *engine.WhyNotReport) error {
+	ew := &errWriter{w: w}
+	w = ew
 	fmt.Fprintf(w, "%s on %s::%s", rep.RuleID, display.Path(rep.Path), terminal(rep.Test))
 	if rep.Skipped {
 		fmt.Fprint(w, " (skipped test)")
@@ -805,4 +823,5 @@ func writeWhyNot(w io.Writer, rep *engine.WhyNotReport) {
 			fmt.Fprintf(w, "    %s:%d [%s]%s %s\n", display.Path(u.Span.Path), u.Span.Line, u.Extent, callOf(u), terminal(u.Reason))
 		}
 	}
+	return ew.err
 }

@@ -166,6 +166,12 @@ func (c *climb) inClass(s syntax.Node, part syntax.Part) (Identity, bool) {
 // partOf is the part of a node that holds a child, where it decides which names
 // the child sees.
 func partOf(n, child syntax.Node) syntax.Part {
+	// Pattern keys and nested defaults also run outside the body.
+	if child.Kind() == syntax.Parameter && (n.Kind() == syntax.Function || n.Kind() == syntax.Lambda) {
+		if slices.Contains(n.All(syntax.PartParameters), child) {
+			return syntax.PartParameters
+		}
+	}
 	var parts []syntax.Part
 	switch n.Kind() {
 	case syntax.Class:
@@ -195,10 +201,10 @@ func (c *climb) visible(s syntax.Node, part syntax.Part) sight {
 		}
 	}
 	var seen, later []*decl
-	early, inDefault := false, c.inDefault(s)
+	early, inParameter := false, part == syntax.PartParameters
 	group := own.named(c.name)
 	for i, d := range group {
-		if d.from == c.at || !c.file.holds(d, c.role) || c.covered(s, d) || part == syntax.PartOver && d.from == s || inDefault && !d.header {
+		if d.from == c.at || !c.file.holds(d, c.role) || c.covered(s, d) || part == syntax.PartOver && d.from == s || inParameter && !d.header {
 			continue
 		}
 		if s.Kind() == syntax.Class && part != "" && !d.header {
@@ -211,9 +217,9 @@ func (c *climb) visible(s syntax.Node, part syntax.Part) sight {
 		if _, constant := c.compared(c.file, d); constant {
 			continue
 		}
-		if inDefault && d.kind == parameter && d.from.Span().End > c.at.Span().Start {
+		if inParameter && d.kind == parameter && !d.parameterBound(c.at) {
 			early = early || len(c.file.rules.ScopeHoists.Owns) > 0
-			continue // a parameter that comes later
+			continue
 		}
 		// A name that is hoisted without its value belongs to the scope and has none yet.
 		owned := !c.ran && c.role != typeSpace && slices.Contains(c.file.rules.ScopeHoists.Owns, hoisted[d.kind])
@@ -239,14 +245,6 @@ func (c *climb) visible(s syntax.Node, part syntax.Part) sight {
 		return sight{ds: later}
 	}
 	return sight{ds: seen}
-}
-
-// inDefault reports whether the place is in the default of a parameter of a
-// function, which sees no name of the body.
-func (c *climb) inDefault(s syntax.Node) bool {
-	return (s.Kind() == syntax.Function || s.Kind() == syntax.Lambda) && slices.ContainsFunc(s.All(syntax.PartParameters), func(p syntax.Node) bool {
-		return within(c.at, p.One(syntax.PartDefault))
-	})
 }
 
 // compared is the constant that a bare name in a pattern stands for. The name
