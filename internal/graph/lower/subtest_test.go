@@ -356,9 +356,9 @@ func TestJoinLossWork(t *testing.T) {
 		w, _ := newWalk()
 		w.reached = map[string]bool{}
 		w.damaged = map[*graph.Value]syntax.Node{damaged: at}
-		w.budget = w.cost.Work + len(join.Deps)
+		w.maker.budget = w.cost.Work + len(join.Deps)
 		if !fits {
-			w.budget--
+			w.maker.budget--
 		}
 		consumeDamage(w, join)
 		if fits {
