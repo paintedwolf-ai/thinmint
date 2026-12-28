@@ -227,7 +227,7 @@ func TestNestedLibraryImport(t *testing.T) {
 		{"extern prelude", "edition='2021'", "", "", true},
 		{"modern local", "edition='2021'", local, "", true},
 		{"modern wildcard", "edition='2024'", "use proptest::prelude::*;", "", true},
-		{"inherited wildcard", "edition.workspace=true", "use proptest::prelude::*;", "", false},
+		{"inherited wildcard", "edition.workspace=true", "use proptest::prelude::*;", "", true},
 	} {
 		for _, separate := range []bool{false, true} {
 			files := []rustFile{
@@ -243,6 +243,12 @@ func TestNestedLibraryImport(t *testing.T) {
 				t.Fatalf("%s in %s: expected one call, got %v", c.name, files[0].path, g.Operations)
 			}
 			op := g.Operations[0]
+			assumed := slices.ContainsFunc(g.Assumed, func(a graph.Assumption) bool {
+				return a.Name == "shop" && a.Reason == string(resolve.ImportLacks)
+			})
+			if assumed != (c.name == "inherited wildcard") {
+				t.Errorf("%s in %s: unexpected import assumptions: %v", c.name, files[0].path, g.Assumed)
+			}
 			if c.known {
 				if !op.Production || op.Summary == nil || op.Summary.Path != "src/lib.rs" {
 					t.Errorf("%s in %s: missing library call: %+v", c.name, files[0].path, op)

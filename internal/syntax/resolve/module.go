@@ -342,18 +342,45 @@ func (q *importing) checkRoot(f *file, name string, at syntax.Node, id Identity)
 			continue
 		}
 		caller := q.fileOf(root)
-		if !caller.tree.HasLoss() && (at.Kind() == syntax.Name || q.paths.modernImports(caller.path)) {
+		if caller.tree.ModuleLoss().Valid() {
+			return unknown(unsure)
+		}
+		own := caller.scopeOf(root)
+		ds := own.named(name)
+		if at.Kind() == syntax.Name || q.paths.modernImports(caller.path) {
 			// Ordinary expressions and modern imports see only names of
 			// external crates from the root, not its glob imports or modules.
-			ds := caller.scopeOf(root).named(name)
 			if !slices.ContainsFunc(ds, func(d *decl) bool { return d.kind == imported && d.from.Has(syntax.IsExternal) }) {
 				continue
 			}
 		}
-		other := q.inModule(root, name, typeSpace, at)
-		if other.Reason != absent && !other.same(id) {
+		var other Identity
+		if len(ds) != 0 {
+			other = q.inModule(root, name, typeSpace, at)
+			if other.Reason == absent {
+				continue
+			}
+		} else {
+			// Only an outside glob can be set aside by assumption. An
+			// unread or competing binding in this tree remains disputed.
+			got := q.supplied(caller, own.wilds, name, typeSpace, syntax.Node{})
+			if !got.ok {
+				var lacks Assumptions
+				for _, one := range got.open {
+					if one.id.Outcome != External {
+						return unknown(unsure)
+					}
+					lacks.Add(one.assumption(name))
+				}
+				id = id.assuming(lacks.Items())
+				continue
+			}
+			other = got.id
+		}
+		if !other.same(id) {
 			return unknown("the crate root may supply a different binding")
 		}
+		id = id.assuming(other.Assumed)
 	}
 	return id
 }
@@ -363,10 +390,11 @@ func (q *importing) crate(f *file, parts []string, at syntax.Node) Identity {
 	dirs := q.paths.crates[parts[0]]
 	switch {
 	case len(dirs) == 0:
-		if id := q.checkRoot(f, parts[0], at, f.outside(parts[:1])); id.Outcome == Unknown {
+		id := q.checkRoot(f, parts[0], at, f.outside(parts[:1]))
+		if id.Outcome == Unknown {
 			return id
 		}
-		return f.outside(parts)
+		return f.outside(parts).assuming(id.Assumed)
 	case len(dirs) > 1:
 		return unknown("several packages in the tree have this name")
 	}
@@ -380,7 +408,7 @@ func (q *importing) crate(f *file, parts []string, at syntax.Node) Identity {
 		return id
 	}
 	if !inside(f.path, dirs[0]) {
-		id.Assumed = []Assumption{{Reason: LibraryNamed, Name: parts[0], At: at}}
+		id = id.assuming([]Assumption{{Reason: LibraryNamed, Name: parts[0], At: at}})
 	}
 	for _, name := range parts[1:] {
 		id = q.memberOf(id, name, anySpace, at)
