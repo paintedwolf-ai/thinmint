@@ -120,3 +120,132 @@ func TestStatedTypesAreKnown(t *testing.T) {
 		}
 	}
 }
+
+func pythonSurface(t *testing.T) *language.Surface {
+	t.Helper()
+	s, ok := language.ForPath("sample.py")
+	if !ok {
+		t.Fatal("missing python surface")
+	}
+	return s
+}
+
+func collectLiterals(t *testing.T, src string) []Node {
+	t.Helper()
+	tree, err := Parse("sample.py", pythonSurface(t), []byte(src))
+	if err != nil {
+		t.Fatalf("Parse(%q): %v", src, err)
+	}
+	var out []Node
+	var walk func(Node)
+	walk = func(n Node) {
+		if n.Kind() == Literal {
+			out = append(out, n)
+		}
+		for _, ch := range n.Children() {
+			walk(ch)
+		}
+	}
+	walk(tree.Root())
+	return out
+}
+
+func TestPythonStringPhysicalNewlines(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		src  string
+		want string
+		form string
+	}{
+		{"plain_lf", "x = \"\"\"a\nb\"\"\"\n", "a\nb", "text"},
+		{"plain_crlf", "x = \"\"\"a\r\nb\"\"\"\r\n", "a\nb", "text"},
+		{"plain_cr", "x = \"\"\"a\rb\"\"\"\r", "a\nb", "text"},
+		{"single_triple_crlf", "x = '''a\r\nb'''\r\n", "a\nb", "text"},
+		{"raw_lf", "x = r\"\"\"a\nb\"\"\"\n", "a\nb", "text"},
+		{"raw_crlf", "x = r\"\"\"a\r\nb\"\"\"\r\n", "a\nb", "text"},
+		{"raw_cr", "x = r\"\"\"a\rb\"\"\"\r", "a\nb", "text"},
+		{"raw_literal_escapes", "x = r\"\"\"a\\r\\nb\"\"\"\n", `a\r\nb`, "text"},
+		{"bytes_lf", "x = b\"\"\"a\nb\"\"\"\n", "a\nb", "bytes"},
+		{"bytes_crlf", "x = b\"\"\"a\r\nb\"\"\"\r\n", "a\nb", "bytes"},
+		{"bytes_cr", "x = b\"\"\"a\rb\"\"\"\r", "a\nb", "bytes"},
+		{"raw_bytes_crlf", "x = rb\"\"\"a\r\nb\"\"\"\r\n", "a\nb", "bytes"},
+		{"escaped_crlf", "x = \"\"\"a\\r\\nb\"\"\"\n", "a\r\nb", "text"},
+		{"bytes_escaped_crlf", "x = b\"\"\"a\\r\\nb\"\"\"\n", "a\r\nb", "bytes"},
+		{"escaped_cr_before_physical_crlf", "x = \"\"\"a\\r\r\nb\"\"\"\r\n", "a\r\nb", "text"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			lits := collectLiterals(t, tc.src)
+			if len(lits) != 1 {
+				t.Fatalf("got %d literals, want 1", len(lits))
+			}
+			n := lits[0]
+			lv := n.Literal()
+			if !lv.Complete || lv.Value != tc.want || lv.Form != tc.form {
+				t.Fatalf("got value=%q complete=%v form=%q, want value=%q complete=true form=%q",
+					lv.Value, lv.Complete, lv.Form, tc.want, tc.form)
+			}
+			// Source byte span must preserve the exact physical bytes in tc.src.
+			sp := n.Span()
+			wantStart := strings.Index(tc.src, "= ") + 2
+			wantEnd := len(tc.src) - len(tc.src[strings.LastIndexAny(tc.src, "\"'")+1:])
+			if sp.Start != wantStart || sp.End != wantEnd {
+				t.Fatalf("span %d..%d (%q), want %d..%d (%q)",
+					sp.Start, sp.End, tc.src[sp.Start:sp.End], wantStart, wantEnd, tc.src[wantStart:wantEnd])
+			}
+		})
+	}
+}
+
+func TestPythonFStringPhysicalNewlinesAndOffsets(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		src   string
+		parts []string
+	}{
+		{"fstring_lf", "x = f\"\"\"a\n{y}\nb\"\"\"\n", []string{"a\n", "\nb"}},
+		{"fstring_crlf", "x = f\"\"\"a\r\n{y}\r\nb\"\"\"\r\n", []string{"a\n", "\nb"}},
+		{"fstring_cr", "x = f\"\"\"a\r{y}\rb\"\"\"\r", []string{"a\n", "\nb"}},
+		{"rfstring_crlf", "x = rf\"\"\"a\r\n{y}\r\nb\"\"\"\r\n", []string{"a\n", "\nb"}},
+		{"fstring_escaped_crlf", "x = f\"\"\"a\\r\\n{y}\\r\\nb\"\"\"\n", []string{"a\r\n", "\r\nb"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tree, err := Parse("sample.py", pythonSurface(t), []byte(tc.src))
+			if err != nil {
+				t.Fatalf("Parse(%q): %v", tc.src, err)
+			}
+			var gotParts []string
+			var holeSpan Span
+			var walk func(Node)
+			walk = func(n Node) {
+				switch n.Kind() {
+				case Literal:
+					lv := n.Literal()
+					if !lv.Complete {
+						t.Fatalf("fragment %q incomplete", lv.Value)
+					}
+					gotParts = append(gotParts, lv.Value)
+				case Name:
+					if n.Name() == "y" {
+						holeSpan = n.Span()
+					}
+				}
+				for _, ch := range n.Children() {
+					walk(ch)
+				}
+			}
+			walk(tree.Root())
+			if len(gotParts) != len(tc.parts) || gotParts[0] != tc.parts[0] || gotParts[1] != tc.parts[1] {
+				t.Fatalf("fragments = %q, want %q", gotParts, tc.parts)
+			}
+			wantHole := strings.Index(tc.src, "{y}") + 1
+			if holeSpan.Start != wantHole || holeSpan.End != wantHole+1 || tc.src[holeSpan.Start:holeSpan.End] != "y" {
+				t.Fatalf("hole span %d..%d, want %d..%d (\"y\")",
+					holeSpan.Start, holeSpan.End, wantHole, wantHole+1)
+			}
+		})
+	}
+}

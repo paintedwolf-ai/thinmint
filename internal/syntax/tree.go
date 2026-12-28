@@ -29,10 +29,12 @@ type Tree struct {
 
 type width interface{ uint16 | uint32 }
 
-// Exactly one pair is populated, with the width chosen before allocation.
+// Only the selected width is populated. Names and text IDs share an index.
 type arrays[T width] struct {
 	nodes []record[T]
-	attrs []attr[T]
+	names []uint8
+	ids   []T
+	ends  []T // cumulative byte ends of distinct nonempty values in Tree.text
 }
 
 func (t *Tree) count() int { return len(t.small.nodes) + len(t.large.nodes) }
@@ -45,11 +47,6 @@ type record[T width] struct {
 	line, column, start, end T
 	after                    T // first record beyond this subtree
 	attr                     T // first attribute of this node
-}
-
-type attr[T width] struct {
-	name       uint8
-	start, end T
 }
 
 // Node is a tree and an index. It is comparable and can be a map key.
@@ -227,6 +224,27 @@ func (n Node) One(p Part) Node {
 	return Node{}
 }
 
+// IterationTargets applies the binding convention for keyed collections.
+// It does not establish that the source is one (e.g. a Go channel).
+func (n Node) IterationTargets() (key, item Node) {
+	target := n.One(PartTarget)
+	if !target.Valid() {
+		return
+	}
+	entry := target
+	if entry.Kind() == Binding {
+		entry = entry.One(PartTargets)
+	}
+	if entry.Valid() && entry.Kind() == Entry && entry.One(PartKey).Valid() {
+		return entry.One(PartKey), entry.One(PartValue)
+	}
+	by := n.Attr(AttrBinds)
+	if by == string(language.Key) || by == "" && n.Tree().Surface().Rules.LoopSingle == language.Key {
+		return target, Node{}
+	}
+	return Node{}, target
+}
+
 // ElementType selects a collection's value type. Arrays list the element
 // before their length, maps list the key before their value.
 func (n Node) ElementType() Node {
@@ -270,12 +288,19 @@ func (n Node) attributes(yield func(string, string) bool) {
 }
 
 func (a *arrays[T]) attributes(n Node, yield func(string, string) bool) {
-	end := len(a.attrs)
+	end := len(a.names)
 	if next := int(n.at) + 1; next < len(a.nodes) {
 		end = int(a.nodes[next].attr)
 	}
-	for _, item := range a.attrs[a.nodes[n.at].attr:end] {
-		if !yield(attrNames[item.name], n.tree.text[item.start:item.end]) {
+	for i := int(a.nodes[n.at].attr); i < end; i++ {
+		var start, stop T
+		if id := a.ids[i]; id != 0 {
+			if id > 1 {
+				start = a.ends[id-2]
+			}
+			stop = a.ends[id-1]
+		}
+		if !yield(attrNames[a.names[i]], n.tree.text[start:stop]) {
 			return
 		}
 	}

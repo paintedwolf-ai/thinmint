@@ -8,14 +8,20 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
+// A resolved item can point outside its original entry. Keep the source
+// to check ownership before taking a key from the surrounding syntax.
+type entrySource struct {
+	sequence, other syntax.Node
+}
+
 // elements lists the items of a list that is written out, through a variable
 // that nothing else changes, or a call whose row says that it makes one.
-// For a dense typed sequence it also returns the literal owning the slots.
-func (e *reader) elements(n syntax.Node) (items []syntax.Node, table syntax.Node, ok bool) {
+// A framework can require a particular collection form at the source.
+func (e *reader) elements(n syntax.Node, accept func(syntax.Node) bool) (items []syntax.Node, table entrySource, ok bool) {
 	switch n.Kind() {
 	case syntax.Collection:
 		entries := n.All(syntax.PartEntries)
-		if len(entries) > maxRows {
+		if len(entries) > maxRows || accept != nil && !accept(n) {
 			return nil, table, false
 		}
 		entries, sequence, complete := resolve.IterationEntries(n, entries, e.entryIdentity, e.Constant)
@@ -30,7 +36,9 @@ func (e *reader) elements(n syntax.Node) (items []syntax.Node, table syntax.Node
 			items[i] = x.One(syntax.PartValue)
 		}
 		if sequence {
-			table = n
+			table.sequence = n
+		} else {
+			table.other = n
 		}
 		return items, table, true
 	case syntax.Call:
@@ -38,14 +46,11 @@ func (e *reader) elements(n syntax.Node) (items []syntax.Node, table syntax.Node
 		return items, table, ok
 	}
 	c, ok := e.program.Entries(n)
-	if !ok {
+	if !ok || accept != nil && !accept(c.At) {
 		return nil, table, false
 	}
 	e.relied = append(e.relied, c.Assumed...)
-	switch {
-	case c.Literal.Form != "":
-		return []syntax.Node{n}, table, true // one value where a list may stand
-	case c.Items == nil || len(c.Items) > maxRows || e.mayChange(c):
+	if c.Items == nil || len(c.Items) > maxRows || e.mayChange(c) {
 		return nil, table, false
 	}
 	sequence, complete := c.Iteration(e.entryIdentity, e.Constant)
@@ -53,7 +58,9 @@ func (e *reader) elements(n syntax.Node) (items []syntax.Node, table syntax.Node
 		return nil, table, false
 	}
 	if sequence {
-		table = c.At
+		table.sequence = c.At
+	} else {
+		table.other = c.At
 	}
 	for _, item := range c.Items {
 		items = append(items, item.At)
@@ -114,6 +121,10 @@ func (e *reader) mayWrite(use syntax.Node, c resolve.Constant) bool {
 	return true
 }
 
+func rowList(n syntax.Node) bool {
+	return n.Valid() && n.Kind() == syntax.Collection && n.Attr(syntax.AttrForm) == "list"
+}
+
 func rowSequence(n syntax.Node) bool {
 	if !n.Valid() || n.Kind() != syntax.Collection {
 		return false
@@ -122,16 +133,63 @@ func rowSequence(n syntax.Node) bool {
 	return form == "list" || form == "tuple"
 }
 
-// unpack lists the values of one row. A record is one value, unless a key could
-// name one of the parameters.
-func (e *reader) unpack(n syntax.Node, targets []syntax.Node, named bool) ([]syntax.Node, bool) {
-	if named && !rowSequence(n) {
+// An item can come from a written sequence or a typed collection whose
+// element type identifies its values. A record's fields are not loop items.
+func (e *reader) loopSource(n syntax.Node) bool {
+	if rowSequence(n) {
+		return true
+	}
+	if !n.Valid() || n.Kind() != syntax.Collection {
+		return false
+	}
+	typ, _ := resolve.CollectionShape(n, e.entryIdentity)
+	return typ.ElementType().Valid()
+}
+
+// wholeRows decides once for the table. A single non-array proves that
+// even array rows pass whole. Otherwise every row must be a known array.
+func wholeRows(items []syntax.Node) (whole, known bool) {
+	all := true
+	for _, item := range items {
+		switch item.Kind() {
+		case syntax.Literal:
+			// An array hole can read as undefined but be skipped by iteration.
+			if v := item.Literal(); v.Form == "null" && v.Value == "undefined" {
+				return false, false
+			}
+			whole = true
+		case syntax.Collection:
+			switch item.Attr(syntax.AttrForm) {
+			case "list":
+			case "map", "record":
+				whole = true
+			default:
+				all = false
+			}
+		default:
+			all = false
+		}
+	}
+	return whole, whole || all
+}
+
+// unpack lists the arguments for one row under the table's binding convention.
+func (e *reader) unpack(n syntax.Node, targets []syntax.Node, reach string, whole bool) ([]syntax.Node, bool) {
+	if reach != "arrays" {
+		if values, ok := e.packed(n, "position"); ok {
+			return values, true
+		}
+	}
+	if whole {
+		return []syntax.Node{n}, true
+	}
+	if reach == "names" && !rowSequence(n) {
 		return nil, false
 	}
 	switch n.Kind() {
 	case syntax.Collection:
 		if form := n.Attr(syntax.AttrForm); form != "map" && form != "record" {
-			items, _, ok := e.elements(n)
+			items, _, ok := e.elements(n, nil)
 			return items, ok && len(items) != 0
 		}
 		return []syntax.Node{n}, !slices.ContainsFunc(n.All(syntax.PartEntries), func(entry syntax.Node) bool {

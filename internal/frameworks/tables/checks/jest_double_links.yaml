@@ -18,5 +18,5 @@ names:
   mockName: {effect: step, operands: [{arguments: 0}]}
   mockClear: {effect: step, clears: true}
   mockReset: {effect: step, clears: true, sets: implementation}
-  mockRestore: {effect: double, ends: this, clears: true, returns: nothing}
+  mockRestore: {effect: double, ends: this, clears: true, sets: implementation, returns: nothing}
   mock: {effect: step, returns: record}
