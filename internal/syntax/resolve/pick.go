@@ -122,34 +122,6 @@ func definition(decl syntax.Node) syntax.Node {
 	return decl.One(syntax.PartUnderlying)
 }
 
-// A namespace of type declarations alone need not have a runtime value.
-func runtimeClass(n syntax.Node) bool {
-	switch n.Attr(syntax.AttrSpace) {
-	case "value":
-		return !n.Has(syntax.IsConst)
-	case "members":
-	default:
-		return false
-	}
-	for _, m := range n.All(syntax.PartMembers) {
-		switch m.Kind() {
-		case syntax.Function:
-			if m.One(syntax.PartBody).Valid() {
-				return true
-			}
-		case syntax.Binding:
-			if value := m.One(syntax.PartValues); m.Has(syntax.IsDeclares) && value.Valid() && value.Kind() != syntax.Opaque {
-				return true
-			}
-		case syntax.Class:
-			if runtimeClass(m) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // declared is the identity that one declaration gives its name.
 func (q *naming) declared(f *file, d *decl) Identity {
 	own := Identity{Outcome: Definite, Decl: d.node(), Binding: d.binding(f.rules)}
@@ -172,7 +144,7 @@ func (q *naming) declared(f *file, d *decl) Identity {
 		}
 		return q.marked(f, d, own)
 	case class:
-		if d.node().Attr(syntax.AttrSpace) != "" && !runtimeClass(d.node()) {
+		if space := d.node().Attr(syntax.AttrSpace); space == "type" || space == "open" {
 			own.flags |= flagTypeOnly
 		}
 		if d.node().Attr(syntax.AttrForm) == "namespace" && f.rules.ImportPath.By == language.Module {

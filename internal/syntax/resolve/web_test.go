@@ -59,11 +59,11 @@ func TestNamespaceValueSpace(t *testing.T) {
 	t.Parallel()
 	for _, file := range []string{"names.ts", "names.tsx"} {
 		for source, wantID := range map[string]string{
-			"namespace Array { export type Item = number }":                        "unknown",
-			"namespace Array { export namespace Child { export interface T {} } }": "unknown",
+			"namespace Array { export type Item = number }":                        "external globalThis.Array",
+			"namespace Array { export namespace Child { export interface T {} } }": "external globalThis.Array",
 			"namespace Array { export namespace Child { export const x = 1 } }":    file + ":1 class",
 			"namespace Array { export class Item {} }":                             file + ":1 class",
-			"class Array {}\nnamespace Array { export type Item = number }":        "unknown",
+			"class Array {}\nnamespace Array { export type Item = number }":        file + ":1 class",
 			"namespace Array { export type Item = number }\nclass Array {}":        file + ":2 class",
 			"class Array {}\nnamespace Array { export function add() {} }":         file + ":2 class",
 		} {
@@ -72,6 +72,27 @@ func TestNamespaceValueSpace(t *testing.T) {
 				t.Errorf("%s: %s gives %s, want %s", file, source, got, wantID)
 			}
 		}
+	}
+}
+
+func TestTypeOnlyCompanion(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{"names.ts", "names.tsx"} {
+		const companion = "namespace test { export interface Fixtures {} }"
+		for _, def := range []string{"function test() {}", "const test = () => 1"} {
+			for _, pair := range [][2]string{{def, companion}, {companion, def}} {
+				p := project(t, nil, map[string]string{file: pair[0] + "\n" + pair[1] + "\ntest() //1\nuse(test) //2\n"})
+				for _, site := range []string{"//1", "//2"} {
+					id := p.Identity(at(t, p, file, site, "test"))
+					if id.Outcome != Definite || id.Decl.Kind() == syntax.Class {
+						t.Errorf("%s: %s gives %s (%s)", file, pair, said(id), id.Reason)
+					}
+				}
+			}
+		}
+		const uncertain = "namespace Array { export namespace Child { export const enum Code { Ready } } }"
+		p := project(t, nil, map[string]string{file: uncertain + "\nuse(Array) //1\n"})
+		expect(t, p, file, []want{{"//1", "Array", "unknown"}})
 	}
 }
 
