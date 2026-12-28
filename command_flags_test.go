@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -16,6 +18,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/cliinterface"
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 func TestCommandOptions(t *testing.T) {
@@ -267,6 +270,7 @@ func TestRunReportWriteErrorsMapToNonGateExit(t *testing.T) {
 		"test_sample.py": "def test_one():\n    assert True\n\ndef test_two():\n    assert 1 == 2\n",
 	})
 	t.Chdir(dir)
+	testgit.IsolateProcess(t)
 	sentinel := errors.New("controlled stdout failure")
 
 	cases := []struct {
@@ -297,6 +301,64 @@ func TestRunReportWriteErrorsMapToNonGateExit(t *testing.T) {
 				t.Fatalf("exitCode(%v) = %d, want 2 (non-gate error)", err, got)
 			}
 		})
+	}
+
+	// Gated text scan with display filter hiding the blocker: primary report
+	// succeeds first, then writeHidden writes hidden blockers to stdout.
+	rulesPath := filepath.Join(t.TempDir(), "gated_hidden.yaml")
+	rulesYAML := `schema: thinmint.rules/v1
+rules:
+  - id: G_MED
+    title: Medium gated constant assertion
+    severity: medium
+    claim: cannot_fail
+    gate: true
+    scope: test
+    select:
+      from: test.checks
+      as: item
+      where:
+        call: [check.positive_constant, item]
+    witness: source_span
+    risk: Constant assertion never fails.
+    advice: Replace constant assertion with a behavioral check.
+  - id: G_HIGH
+    title: High visible constant assertion
+    severity: high
+    claim: cannot_fail
+    gate: false
+    scope: test
+    select:
+      from: test.checks
+      as: item
+      where:
+        call: [check.positive_constant, item]
+    witness: source_span
+    risk: Constant assertion never fails.
+    advice: Replace constant assertion with a behavioral check.
+`
+	if err := os.WriteFile(rulesPath, []byte(rulesYAML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	visibleArgs := []string{"scan", "--rules-file", rulesPath, "--severity", "high", "--format", "text", "test_sample.py"}
+	gatedArgs := []string{"scan", "--rules-file", rulesPath, "--gate", "--severity", "high", "--format", "text", "test_sample.py"}
+
+	var primaryBuf, fullGatedBuf bytes.Buffer
+	if err := runTo(visibleArgs, &primaryBuf); err != nil {
+		t.Fatalf("visible non-gated scan failed: %v", err)
+	}
+	if err := runTo(gatedArgs, &fullGatedBuf); exitCode(err) != 1 {
+		t.Fatalf("healthy gated scan err = %v (exit %d), want gateError (exit 1)", err, exitCode(err))
+	}
+	if fullGatedBuf.Len() <= primaryBuf.Len() {
+		t.Fatalf("expected hidden blockers to extend gated text output: primary=%d gated=%d", primaryBuf.Len(), fullGatedBuf.Len())
+	}
+	if err := runTo(gatedArgs, &failingWriter{limit: 0, err: sentinel}); !errors.Is(err, sentinel) || exitCode(err) != 2 {
+		t.Fatalf("gated primary write failure = %v (exit %d), want sentinel (exit 2)", err, exitCode(err))
+	}
+	afterPrimary := &failingWriter{limit: primaryBuf.Len() + 4, err: sentinel}
+	if err := runTo(gatedArgs, afterPrimary); !errors.Is(err, sentinel) || exitCode(err) != 2 {
+		t.Fatalf("gated hidden-blockers write failure = %v (exit %d), want sentinel (exit 2)", err, exitCode(err))
 	}
 	if got := exitCode(gateError{count: 1}); got != 1 {
 		t.Fatalf("exitCode(gateError) = %d, want 1", got)
