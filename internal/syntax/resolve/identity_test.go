@@ -240,8 +240,8 @@ func TestRustInherentModuleAccess(t *testing.T) {
 			files := map[string]string{
 				"Cargo.toml":  "[package]\nname='shop'\nversion='0.1.0'\nedition='2021'\n",
 				root:          "pub mod data;\n",
-				"src/data.rs": "pub struct A;\nimpl A { " + c.visibility + " fn verify(&self) {} }\n",
-				c.caller:      "use " + c.importPath + " as Item;\ntrait Check { fn verify(&self); }\nimpl<T> Check for T { fn verify(&self) {} }\nfn run(a: Item) { a.verify(); } //use\n",
+				"src/data.rs": "pub struct A {}\nimpl A { " + c.visibility + " fn verify(&self) {} }\n",
+				c.caller:      "use " + c.importPath + " as Item;\ntrait Check { fn verify(&self); }\nimpl<T> Check for T { fn verify(&self) {} }\nfn run() { let a = Item {}; a.verify(); } //use\n",
 			}
 			switch c.caller {
 			case "src/data/child.rs":

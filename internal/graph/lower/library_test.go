@@ -292,7 +292,7 @@ use outer::data::A;
 					t.Fatalf("expected the inherent check, got %v, gaps %v", g.Checks, g.Unknowns)
 				}
 			} else if len(g.Checks) != 0 || !slices.ContainsFunc(g.Unknowns, func(u *graph.Unknown) bool {
-				return u.Site.Line == 11 && u.MayCheck
+				return u.Site.Line == 12 && u.MayCheck
 			}) {
 				t.Fatalf("expected open dispatch at the call, got %v, gaps %v", g.Checks, g.Unknowns)
 			}
