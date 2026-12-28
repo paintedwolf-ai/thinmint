@@ -81,12 +81,23 @@ func TestWhatFindingATestLeftOpen(t *testing.T) {
 					t.Errorf("%s, %s, %s: %s has no facts", name, surface, way, open)
 				}
 			}
-			see("inside", with(written{tree.Root()}).walk(outer, nil, 0, started, maxWork), "outer/one")
+			familyWalk := fileWalk{Lowerer: with(written{tree.Root()}), started: started}
+			see("inside", familyWalk.walk(outer, nil, 0, maxWork), "outer/one")
 			alone := *one
 			alone.Parent = nil
-			see("alone", with(written{tree.Root()}).walk(&alone, nil, 0, nil, maxWork), "one")
+			isolated := fileWalk{Lowerer: with(written{tree.Root()})}
+			see("alone", isolated.walk(&alone, nil, 0, maxWork), "one")
 		}
 	}
+}
+
+type unresolvedRegistration struct{ written }
+
+func (w unresolvedRegistration) Identity(n syntax.Node) resolve.Identity {
+	if n.Kind() == syntax.Name && n.Name() == "begin" {
+		return resolve.Identity{Binding: resolve.Binding{Module: "?", Name: n.Name()}}
+	}
+	return w.written.Identity(n)
 }
 
 // Multiple indistinguishable registrations leave the parent open.
@@ -99,15 +110,20 @@ func TestSubtestRegistrationAmbiguity(t *testing.T) {
 	started := registrations{}
 	first := &lifecycle.Test{Name: "first", Declaration: at, Body: body, Parent: outer, Runs: lifecycle.Verdict{Runs: true}}
 	started.add(first)
-	l := with(written{tree.Root()})
-	w := l.walk(outer, nil, 0, started, maxWork)
+	l := fileWalk{Lowerer: with(written{tree.Root()}), started: started}
+	w := l.walk(outer, nil, 0, maxWork)
 	if len(w.ran[first]) != 1 || len(w.ran[first][0].Checks) != 1 {
 		t.Fatal("a unique registration lost its check")
+	}
+	unresolved := fileWalk{Lowerer: with(unresolvedRegistration{written{tree.Root()}}), started: started}
+	open := unresolved.walk(outer, nil, 0, maxWork)
+	if len(open.ran) != 0 || !open.test.Incomplete() {
+		t.Fatal("an unresolved call selected the registration")
 	}
 	second := *first
 	second.Name = "second"
 	started.add(&second)
-	w = l.walk(outer, nil, 0, started, maxWork)
+	w = l.walk(outer, nil, 0, maxWork)
 	if len(w.ran) != 0 || !w.test.Incomplete() {
 		t.Fatal("ambiguous owner selected or test marked complete")
 	}
@@ -218,12 +234,13 @@ func TestDeclarationBlocks(t *testing.T) {
 			found := []*lifecycle.Test{parent, one, two, next}
 			l := with(broken{written{tree.Root()}})
 			var blocks [][]int
-			err := l.blocks(found, tree.Path(), graph.FileLimit, func(block []declarationRows) {
+			_, err := l.blocks(found, tree.Path(), graph.FileLimit, func(block []DeclarationRows, _ *Retention) error {
 				var slots []int
 				for _, rows := range block {
-					slots = append(slots, rows.index)
+					slots = append(slots, rows.Index)
 				}
 				blocks = append(blocks, slots)
+				return nil
 			})
 			failed := name == "bad"
 			want := [][]int{{0, 1, 2}, {3}}
@@ -235,7 +252,7 @@ func TestDeclarationBlocks(t *testing.T) {
 			if (err != nil) != failed || !slices.EqualFunc(blocks, want, slices.Equal[[]int]) {
 				t.Fatalf("blocks %v want %v, error %v", blocks, want, err)
 			}
-			tests, err := l.tests(found, tree.Path(), graph.FileLimit)
+			tests, err := l.blocks(found, tree.Path(), graph.FileLimit, nil)
 			if (err != nil) != failed || len(tests) != len(names) {
 				t.Fatalf("%d tests and %v", len(tests), err)
 			}

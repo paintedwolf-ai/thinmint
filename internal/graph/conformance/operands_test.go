@@ -281,7 +281,18 @@ func TestResultThatIsAnArgument(t *testing.T) {
 			}
 			continue
 		} else {
-			o := call.Outputs[0]
+			if len(call.Results) != 1 {
+				t.Fatalf("%s: expected 1 call result, got %d", name, len(call.Results))
+			}
+			wantResult := call.Results[0]
+			if len(x.Checks) != 1 || len(x.Checks[0].Operands) < 1 || x.Checks[0].Operands[0] != wantResult {
+				t.Fatalf("%s: check operand %v does not match call result %v", name, x.Checks, wantResult)
+			}
+			outIdx := slices.IndexFunc(call.Outputs, func(o *graph.Output) bool { return o.Result == wantResult })
+			if outIdx < 0 {
+				t.Fatalf("%s: no output pinned to call result %v (outputs=%+v)", name, wantResult, call.Outputs)
+			}
+			o := call.Outputs[outIdx]
 			if o.Complete != c.complete {
 				t.Errorf("%s: complete %v, want %v", name, o.Complete, c.complete)
 			}
