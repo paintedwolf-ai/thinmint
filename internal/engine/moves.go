@@ -321,7 +321,7 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 	// A nil entry denotes a prior key. Otherwise remember the first current
 	// occurrence so a duplicate can withhold both candidates.
 	seen := make(map[candidateKey]*graph.Test)
-	permutations := make(map[string]siteKey)
+	permutations := make(map[registration]siteKey)
 	// The same registration under a different helper path may be
 	// an extraction or a copy. Only a file transfer proves the pairing.
 	declared := origins[string]{}
@@ -340,21 +340,29 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 		}
 		family := scopedKey(t, caseName(t))
 		at := registration{k.siteKey, family}
+		entry := settled[at]
+		retained := k.fixed && entry.enrolled
+		// A fixed call can draw both callback and table from elsewhere.
+		// Its unused rows compete only at that site.
+		if !used[t] && !k.open && !t.Unread() && (!retained || !entry.sameOrder) {
+			if key := unorderedInputs(t, family); key != "" {
+				scope := registration{family: key}
+				if retained {
+					scope.siteKey = k.siteKey
+				}
+				site := k.siteKey
+				if prior, ok := permutations[scope]; ok && prior != site {
+					site = siteKey{}
+				}
+				permutations[scope] = site
+			}
+		}
 		// A helper can keep its definition after the owner stops calling it.
-		if k.fixed && settled[at].enrolled {
+		if retained {
 			if k.open || t.Unread() {
 				settled[at] = enrollment{reason: "ambiguous", enrolled: true}
 			}
 			continue
-		}
-		if !used[t] && !k.open && !t.Unread() {
-			if key := unorderedInputs(t, family); key != "" {
-				site := k.siteKey
-				if prior, ok := permutations[key]; ok && prior != site {
-					site = siteKey{}
-				}
-				permutations[key] = site
-			}
 		}
 		prev, known := residual[family]
 		if k.open || t.Unread() || known && (prev == nil || prev.DeclarationHash != t.DeclarationHash || !sameBindings(prev, t)) {
@@ -391,9 +399,11 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 		// even when an enclosing suite supplies the rows and the child is unchanged.
 		prev, known := residual[family]
 		open := known && (prev == nil || changedBindings(prev, t, entry.sameFormals))
-		if !open && known && len(permutations) != 0 {
-			site, found := permutations[unorderedInputs(t, family)]
-			open = found && (!entry.sameOrder || site != k.siteKey)
+		if !open && len(permutations) != 0 {
+			key := unorderedInputs(t, family)
+			site, found := permutations[registration{family: key}]
+			_, local := permutations[registration{k.siteKey, key}]
+			open = local || found && (!entry.sameOrder || site != k.siteKey)
 		}
 		_, possible := seen[p.sites.after.candidate(t, true)]
 		if k.open || possible || declared.other(k.name, k.path) || k.fixed && p.unmatched[t] == "" || open || sources.families.other(familyOrigin{domain, family}, from) {

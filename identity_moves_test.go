@@ -450,3 +450,34 @@ func TestPositionalRowOrder(t *testing.T) {
 		}
 	})
 }
+
+func TestFixedRowRegistration(t *testing.T) {
+	files := func(names, values string) map[string]string {
+		return map[string]string{
+			"shop.test.ts": "import {test,expect} from 'vitest'; import {cases} from './table'; " +
+				"function check(" + names + "){expect(true).toStrictEqual(true)} test.each(cases)('rate',check);",
+			"table.ts": "export const cases=[" + values + "];",
+		}
+	}
+	for _, tc := range []struct{ name, names, values, change string }{
+		{"columns", "b,a", "[2,1]", "ambiguous"},
+		{"values", "a,b", "[2,1]", "dependency"},
+		{"retained", "b,a", "[1,2],[2,1]", "dependency"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newIdentityRepo(t, files("a,b", "[1,2]"))
+			repo.replace(files(tc.names, tc.values))
+			r := repo.scan(engine.Options{Base: "HEAD"})
+			var want []string
+			if tc.change == "dependency" {
+				want = []string{"GCONST"}
+			}
+			if len(r.Groups) != 1 || r.Groups[0].Change != tc.change || !slices.Equal(gatedRules(r), want) {
+				t.Fatalf("groups=%v gates=%v", r.Groups, gatedRules(r))
+			}
+			if direct := repo.scan(engine.Options{Base: "HEAD", Direct: true}); len(direct.Groups) != 0 {
+				t.Errorf("unexpected direct selection: %v", direct.Groups)
+			}
+		})
+	}
+}
