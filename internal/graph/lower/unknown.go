@@ -8,6 +8,59 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
+// Reading a module needs its declarations, not every function body.
+// Check the selected binding separately, after resolving the receiver.
+func recordBindingLoss(w *state, v *graph.Value, id resolve.Identity) {
+	if id.Outcome == resolve.Definite {
+		recordDeclarationLoss(w, v, id.Decl)
+	}
+}
+
+func recordDeclarationLoss(w *state, v *graph.Value, root syntax.Node) {
+	if !root.Valid() || !root.Tree().HasLoss() {
+		return
+	}
+	if p := root.Parent(); p.Valid() && p.Kind() == syntax.Binding {
+		root = p
+	}
+	var loss syntax.Node
+	if root.Kind() == syntax.Module {
+		loss = root.Tree().ModuleLoss()
+	} else {
+		loss = firstLoss(root)
+	}
+	if loss.Valid() {
+		v.Unknown = true
+		recordLoss(w, loss)
+	}
+}
+
+// A dynamic key or an opaque consumer may select any of the module's exports.
+func wholeModuleLoss(w *state, object *graph.Value) {
+	owner := w.about[object].namespace()
+	if owner != nil && owner.Outcome == resolve.Definite && owner.Decl.Kind() == syntax.Module &&
+		owner.Decl.Tree().HasLoss() && !w.test.ParseLoss() {
+		recordLoss(w, firstLoss(owner.Decl))
+	}
+}
+
+func recordLoss(w *state, at syntax.Node) {
+	w.test.Lose()
+	w.unknown(unknown{reason: "source that could not be read", at: at, extent: graph.DeclarationExtent})
+}
+
+func firstLoss(n syntax.Node) syntax.Node {
+	if n.Kind() == syntax.Loss {
+		return n
+	}
+	for _, child := range n.Children() {
+		if loss := firstLoss(child); loss.Valid() {
+			return loss
+		}
+	}
+	return syntax.Node{}
+}
+
 // opaque reads source that has no model, by the names and calls inside it.
 func (w *walker) opaque(n syntax.Node) *graph.Value {
 	if n.Kind() == syntax.Loss {
@@ -18,9 +71,22 @@ func (w *walker) opaque(n syntax.Node) *graph.Value {
 }
 
 func (w *walker) unread(n syntax.Node, reason string) *graph.Value {
-	touch := w.Touches(n)
 	u := contents(n)
 	u.reason, u.at, u.extent = reason, n, graph.VariableExtent
+	switch {
+	case u.jumps:
+		u.extent = graph.ConstructExtent
+	case u.mayCheck:
+		u.extent = graph.CallExtent
+	}
+	return u.value(w)
+}
+
+// value preserves the reads and writes of an unmodeled expression. Its
+// caller decides whether checks and exits belong to the test.
+func (u unknown) value(w *walker) *graph.Value {
+	n := u.at
+	touch := w.Touches(n)
 	for _, b := range slices.Concat(touch.Reads, touch.Captures) {
 		if s := w.liveSlotOf(b); s != nil {
 			u.reach = append(u.reach, w.now.env.get(s))
@@ -30,12 +96,6 @@ func (w *walker) unread(n syntax.Node, reason string) *graph.Value {
 		for _, s := range w.variables() {
 			u.reach = append(u.reach, w.now.env.get(s))
 		}
-	}
-	switch {
-	case u.jumps:
-		u.extent = graph.ConstructExtent
-	case u.mayCheck:
-		u.extent = graph.CallExtent
 	}
 	v := w.derived(n, "opaque", slices.Clone(u.reach)...)
 	v.Unknown = true
@@ -154,6 +214,7 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 		}
 		lost[x] = true
 		if slices.Contains(arguments, x) {
+			wholeModuleLoss(&c.state, x)
 			w.given(x, by)
 		} else {
 			w.mutation().loseMembers(x, by)

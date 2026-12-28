@@ -89,6 +89,7 @@ rules:
 `
 
 func TestRevisionAcknowledgement(t *testing.T) {
+	t.Parallel()
 	const header = "from lib import tag, grade\n\ndef test_record():\n"
 	const keep = "    assert tag(2) == 4\n"
 	const a = "    assert tag(3) == 5\n"
@@ -234,6 +235,7 @@ func checkProjection(t *testing.T, goCheck, pyCheck string, index bool) {
 }
 
 func TestRevisionBypassIdentity(t *testing.T) {
+	t.Parallel()
 	files := func(flag string) map[string]string {
 		g, p := "", ""
 		if flag != "" {
@@ -314,6 +316,7 @@ func TestRevisionCompleteLoss(t *testing.T) {
 }
 
 func TestRemovalAfterProviderHandoff(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	for _, tc := range []struct {
 		name, handoff string

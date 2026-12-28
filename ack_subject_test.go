@@ -30,12 +30,14 @@ rules:
 `
 
 func TestAcknowledgedOperationInputs(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	for _, lang := range []struct{ file, lib, body, header, stmt, end string }{
 		{"test_setup.py", "lib.py", "def bump(n): return n+1\n", "from lib import bump\n\ndef test_setup():\n", "    %[1]c = bump(%[2]c)\n    %[1]c = 2\n    assert %[1]c == 2\n", ""},
 		{"setup_test.go", "lib.go", "package p\nfunc bump(n int) int {return n+1}\n", "package p\nimport \"testing\"\nfunc TestSetup(t *testing.T) {\n", "    %[1]c := bump(%[2]c)\n    %[1]c = 2\n    if %[1]c != 2 {t.Fatal()}\n", "}\n"},
 	} {
 		t.Run(lang.file, func(t *testing.T) {
+			t.Parallel()
 			render := func(blocks ...string) string { return lang.header + strings.Join(blocks, "") + lang.end }
 			first := fmt.Sprintf(lang.stmt, 'x', '1')
 			second := fmt.Sprintf(lang.stmt, 'y', '9')
@@ -140,6 +142,7 @@ func TestAcknowledgedOperationInputs(t *testing.T) {
 }
 
 func TestAcknowledgedLoopInputs(t *testing.T) {
+	t.Parallel()
 	const lib = `import sys
 def fetch(): return sys.argv[1:]
 def search(): return sys.argv[2:]
@@ -192,12 +195,14 @@ def pick(k): return COLORS[k]
 }
 
 func TestAcknowledgedMultiplicity(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	for _, lang := range []struct{ path, header, stmt, edit, end string }{
 		{"test_dup.py", "def test_dup():\n", "    assert True\n", "    n = 1\n", ""},
 		{"dup_test.go", "package p\nimport \"testing\"\nfunc TestDup(t *testing.T){\n", "    if !true { t.Fatal() }\n", "    _ = 1\n", "}\n"},
 	} {
 		t.Run(lang.path, func(t *testing.T) {
+			t.Parallel()
 			repo, rules := gateRepository(t, map[string]string{lang.path: lang.header + strings.Repeat(lang.stmt, 2) + lang.end})
 			for _, tc := range []struct{ count, exit, resolved int }{{2, 0, 0}, {3, 1, 0}, {1, 0, 1}} {
 				writeGateFiles(t, repo, map[string]string{lang.path: lang.header + lang.edit + strings.Repeat(lang.stmt, tc.count) + lang.end})
@@ -212,12 +217,14 @@ func TestAcknowledgedMultiplicity(t *testing.T) {
 }
 
 func TestAcknowledgedCallbackInput(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	for _, lang := range []struct{ file, lib, body, header, stmt, end, formatted string }{
 		{"test_cb.py", "lib.py", "def keep(cb): return 1\n", "from lib import keep\n\ndef test_callback():\n", "    %[1]s = keep(lambda r: (%[2]s))\n    %[1]s = 2\n    assert %[1]s == 2\n", "", "\n        r # unchanged\n    "},
 		{"cb_test.go", "lib.go", "package p\nfunc keep(cb func(int)int) int {return 1}\n", "package p\nimport \"testing\"\nfunc TestCallback(t *testing.T) {\n", "    %[1]s := keep(func(r int)int{return %[2]s})\n    %[1]s = 2\n    if %[1]s != 2 {t.Fatal()}\n", "}\n", "  r /* unchanged */ "},
 	} {
 		t.Run(lang.file, func(t *testing.T) {
+			t.Parallel()
 			first := fmt.Sprintf(lang.stmt, "x", "r")
 			added := fmt.Sprintf(lang.stmt, "y", "r + 1")
 			src := func(calls string) string { return lang.header + calls + lang.end }
@@ -250,6 +257,7 @@ func TestAcknowledgedCallbackInput(t *testing.T) {
 }
 
 func TestAcknowledgedKeywordArguments(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	files := func(args string) map[string]string {
 		return map[string]string{
@@ -267,6 +275,7 @@ func TestAcknowledgedKeywordArguments(t *testing.T) {
 		{"*opts", "*opts ", "**opts"},
 	} {
 		t.Run(tc.edit, func(t *testing.T) {
+			t.Parallel()
 			dir := initGitFixture(t, files(tc.base))
 			code, out, stderr := runBinary(t, bin, dir, "scan", "--rules-file", "policy.yaml", "--format", "json")
 			r := decodeGateReport(t, out)

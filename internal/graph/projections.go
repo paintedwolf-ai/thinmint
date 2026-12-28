@@ -17,10 +17,10 @@ func (v *Value) DecodedText() (string, bool) {
 	return v.Raw[1 : len(v.Raw)-1], true
 }
 
-// ProjectionBase follows only the selected receiver. The index expression
-// may depend on a different operation and is not itself projected.
+// ProjectionBase identifies the receiver even when the read is uncertain.
+// An index may depend on a different operation and is not itself projected.
 func ProjectionBase(v *Value) *Value {
-	if v == nil || v.Unknown || v.Killed || v.Mutated {
+	if v == nil || v.Killed || v.Mutated {
 		return nil
 	}
 	if v.Kind == "member" && (len(v.Args) == 1 || v.IndexAccess && len(v.Args) == 2) || v.Kind == "expression" && v.IndexAccess && v.Name == "index" && len(v.Args) == 2 {

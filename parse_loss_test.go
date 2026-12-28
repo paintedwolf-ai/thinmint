@@ -359,6 +359,7 @@ def test_uses_fixture(shared):
 // Repairing syntax can expose a whole declaration or just a nested test.
 // Only an unpaired finding from the damaged file lacks a reliable baseline.
 func TestUnpairedWithBaseSyntaxLoss(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	const start = "package shop\nimport \"testing\"\nimport \"github.com/stretchr/testify/assert\"\n"
 	const check = "assert.True(t, true)"
@@ -541,6 +542,7 @@ func TestUnavailableSourceNeedsPositiveEquality(t *testing.T) {
 }
 
 func TestCoverageViaSharedSource(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	const header = "package p\nimport \"testing\"\n"
 	const reader = header + "func TestReads(t *testing.T){_ = limit; if false {t.Fatal()}}\n"
@@ -612,5 +614,91 @@ func TestCoverageWithoutDiscoveredTests(t *testing.T) {
 			changed.Paths = []string{tc.path}
 			requireUnreadSource(t, repo.scan(changed), tc.path)
 		})
+	}
+}
+
+func TestModuleMemberLoss(t *testing.T) {
+	for _, surface := range []string{"py", "js", "ts", "tsx", "rs"} {
+		t.Run(surface, func(t *testing.T) {
+			files := map[string]string{}
+			var library string
+			line := 2
+			switch surface {
+			case "py":
+				library = "shop.py"
+				line = 3
+				files[library] = "def price(x): return x+1\ndef other(x):\n    v = run(x +)\n    return v\n"
+				files["test_price.py"] = `import shop
+from shop import price as first, other as second
+def test_keep(): assert shop.price(2) == 3
+def test_keep_alias(): assert first(2) == 3
+def test_lost(): assert shop.other(2) == 3
+def test_lost_alias(): assert second(2) == 3
+`
+			case "rs":
+				library = "src/lib.rs"
+				files["Cargo.toml"] = "[package]\nname='shop'\nversion='0.1.0'\nedition='2015'\n[lib]\n"
+				files[library] = `pub fn price(x:i32)->i32{x+1}
+pub fn other(x:i32)->Result<i32,()>{let y = try!(Ok::<i32,()>(x)); Ok(y+1)}`
+				files["tests/price.rs"] = `extern crate shop;
+use shop::price as first;
+use shop::other as second;
+#[test] fn test_keep(){ assert_eq!(shop::price(2),3); }
+#[test] fn test_keep_alias(){ assert_eq!(first(2),3); }
+#[test] fn test_lost(){ assert_eq!(shop::other(2),Ok(3)); }
+#[test] fn test_lost_alias(){ assert_eq!(second(2),Ok(3)); }`
+			default:
+				library = "shop." + surface
+				files[library] = "export function price(x){return x+1}\nexport function other(x){return x+;}"
+				files["price.test."+surface] = `import * as shop from './shop';
+import {price as first, other as second} from './shop';
+import {test,expect,vi} from 'vitest';
+test('test_keep',()=>{expect(shop.price(2)).toBe(3)})
+test('test_keep_alias',()=>{expect(first(2)).toBe(3)})
+test('test_lost',()=>{expect(shop.other(2)).toBe(3)})
+test('test_lost_alias',()=>{expect(second(2)).toBe(3)})
+test('test_keep_key',()=>{expect(shop['price'](2)).toBe(3)})
+test('test_lost_key',()=>{expect(shop['other'](2)).toBe(3)})
+test('test_keep_pattern',()=>{const {price: f}=shop; expect(f(2)).toBe(3)})
+test('test_lost_pattern',()=>{const {other: f}=shop; expect(f(2)).toBe(3)})
+test('test_lost_all',()=>{expect(opaque(shop)).toBe(3)})
+test('test_keep_spy',()=>{vi.spyOn(shop,'price'); expect(shop.price(2)).toBe(3)})
+test('test_keep_replaced',()=>{vi.spyOn(shop,'other').mockReturnValue(3); expect(shop.other(2)).toBe(3)})
+test('test_keep_unused',()=>{vi.spyOn(shop,'other'); expect(shop.price(2)).toBe(3)})
+test('test_lost_spy',()=>{vi.spyOn(shop,'other'); expect(shop.other(2)).toBe(3)})
+test('test_lost_restore',()=>{vi.spyOn(shop,'other').mockRestore(); expect(shop.other(2)).toBe(3)})`
+			}
+			keep := []string{"test_keep", "test_keep_alias"}
+			lost := []string{"test_lost", "test_lost_alias"}
+			if surface != "rs" && surface != "py" {
+				keep = append(keep, "test_keep_key", "test_keep_pattern", "test_keep_spy", "test_keep_replaced", "test_keep_unused")
+				lost = append(lost, "test_lost_key", "test_lost_pattern", "test_lost_all", "test_lost_spy", "test_lost_restore")
+			}
+			got := diagnosticsByTest(lossScan(t, nil, files))
+			for _, name := range keep {
+				d, ok := got[name]
+				if !ok || d.Stage == "parse_loss" || d.Checks != 1 {
+					t.Errorf("lost independent check %s: %+v", name, d)
+				}
+			}
+			for _, name := range lost {
+				d := got[name]
+				c, ok := lossCause(d)
+				if !ok || d.Stage != "parse_loss" || c.Site.Path != library || c.Site.Line != line {
+					t.Errorf("missing selected loss %s: %+v", name, d)
+				}
+			}
+		})
+	}
+}
+
+func TestMissingModuleDeclaration(t *testing.T) {
+	const use = "import shop\ndef test_read(): assert shop.price(2) == 3\n"
+	for i, other := range []string{"def other(x): return x +\n", "def other(x): return x + 1\n"} {
+		r := lossScan(t, nil, map[string]string{"shop.py": "def price(x): return x+1\n" + other, "test_price.py": use})
+		d := diagnosticsByTest(r)["test_read"]
+		if d.Checks != 1 || (d.Stage == "parse_loss") != (i == 0) {
+			t.Errorf("whole declaration loss: %+v", d)
+		}
 	}
 }
