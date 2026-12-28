@@ -345,6 +345,7 @@ type Check struct {
 	Caught     *Value
 	Span
 	Kind, Expr, Variant string
+	ExpressionHash      [32]byte // parsed subject, independent of displayed text
 	ExpectedFailures    []string
 	Operands, Controls  []*Value
 	Message             *Value

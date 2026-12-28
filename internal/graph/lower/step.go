@@ -212,7 +212,7 @@ func (r *reading) step(s checks.Step) *graph.Value {
 			r.expects(s, subject, operands)
 			return subject
 		}
-		return r.check(s, subject, operands)
+		return r.check(s, subject, operands, stated(s.At))
 	case "verify":
 		return r.verifies(s, subject)
 	case "step":

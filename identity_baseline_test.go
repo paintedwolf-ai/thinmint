@@ -410,3 +410,41 @@ func TestRetainedAfterRemoval(t *testing.T) {
 		})
 	}
 }
+
+// The split terms must each retain their own identity, including when
+// the condition was assembled before the assertion that checks it.
+func TestParsedCheckIdentity(t *testing.T) {
+	for _, assignment := range []bool{false, true} {
+		t.Run(fmt.Sprintf("alias=%t", assignment), func(t *testing.T) {
+			files := func(expr string) map[string]string {
+				check := "assert " + expr
+				if assignment {
+					check = "ok = " + expr + "\n    assert ok"
+				}
+				return map[string]string{"test_prices.py": "def test_prices():\n    " + check + "\n"}
+			}
+			r := newIdentityRepo(t, files("1==1 and 'a b'=='a b'"))
+			before := findingIDs(r.scan(engine.Options{}), "GCONST")
+			if len(before) != 2 || before[0] == before[1] {
+				t.Fatalf("expected two distinct constant checks, got %v", before)
+			}
+			for _, tc := range []struct {
+				expr  string
+				added int
+			}{
+				{"1 == 1 and 'a b' == 'a b'", 0},
+				{"1 == 1 and 'a  b' == 'a  b'", 1},
+			} {
+				r.replace(files(tc.expr))
+				change := r.scan(engine.Options{Base: "HEAD"})
+				if got := len(change.GateFindings(true)); got != tc.added || len(change.Resolved) != tc.added {
+					t.Fatalf("%s: %d blockers, %d resolved", tc.expr, got, len(change.Resolved))
+				}
+				acked := r.scan(engine.Options{Acknowledgements: acknowledge(before)})
+				if len(acked.Acknowledged) != 2-tc.added || len(acked.GateFindings(false)) != tc.added {
+					t.Fatalf("%s: %d acknowledged, %d blockers", tc.expr, len(acked.Acknowledged), len(acked.GateFindings(false)))
+				}
+			}
+		})
+	}
+}

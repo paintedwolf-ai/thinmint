@@ -11,7 +11,7 @@ import (
 )
 
 // check records a check, and the way the code goes on when it fails.
-func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.Value) *graph.Value {
+func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.Value, source syntax.Node) *graph.Value {
 	if fn := r.frame.function; fn.Valid() && s.Row.Failure == "throw" {
 		switch r.runtimeAssertion(fn) {
 		case perhaps:
@@ -28,7 +28,7 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 	if parts := r.partsOf(s, subject); len(parts) > 1 {
 		return r.each(s, parts)
 	}
-	c := r.newCheck(s.At, string(s.Kind))
+	c := r.statedCheck(s.At, source, string(s.Kind))
 	subject = readTypeTag(c, &s, subject, operands)
 	c.Fatal = failing(s.Row)
 	c.Message = r.message(s)
@@ -173,7 +173,7 @@ func (r *reading) each(s checks.Step, parts []conjunct) *graph.Value {
 			break
 		}
 		from := len(r.test.Checks)
-		r.check(s, p.holds, nil)
+		r.check(s, p.holds, nil, p.source)
 		p.places(r.test.Checks[from], s.At, r.state)
 		r.parts[s.At] = append(r.parts[s.At], verdictCheck{check: r.test.Checks[from], condition: p.holds, failed: r.lastCheck.failed})
 		if !failing(s.Row) && i+1 < len(parts) && r.now.live() {
@@ -198,7 +198,7 @@ func (r *reading) every(s checks.Step, subject *graph.Value, operands []*graph.V
 	base := r.fork()
 	l := &looping{r.walker, s.At, &graph.Loop{Span: spanOf(s.At)}, &target{node: s.At, frame: r.frame}}
 	r.test.Loops = append(r.test.Loops, l.facts)
-	ended := l.repeat(subject, func() { r.check(s, l.facts.Element, operands) })
+	ended := l.repeat(subject, func() { r.check(s, l.facts.Element, operands, stated(s.At)) })
 	r.now = r.join(base, ended, l.now)
 	return nil
 }
@@ -387,7 +387,7 @@ func (w *state) assertion(arm syntax.Node, guard *graph.Value, from int, recorde
 	var made []*graph.Check
 	parts := w.conjuncts(arm, guard, false)
 	for _, p := range parts {
-		c := w.newCheck(arm, string(frameworks.Falsy), guard)
+		c := w.statedCheck(arm, p.source, string(frameworks.Falsy), guard)
 		c.Controls = slices.DeleteFunc(c.Controls, func(v *graph.Value) bool { return v == guard })
 		c.Fatal = fatal
 		if of, held := w.verdict(p.holds); of != nil && len(of.checks) == 0 {

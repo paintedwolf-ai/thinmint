@@ -28,9 +28,13 @@ func (w operators) operator(n syntax.Node, target *writeLocation) *graph.Value {
 	switch ops[0] {
 	case syntax.OpAnd, syntax.OpOr, syntax.OpCoalesce:
 		for i, right := range operands[1:] {
+			previous := left
 			left = w.shortCircuit(ops[min(i, len(ops)-1)], n, left, func() *graph.Value { return w.value(right) })
 			if left == nil {
 				return nil
+			}
+			if left != previous && composed(left) {
+				w.recordSides(left, operands[:i+2])
 			}
 		}
 		return left
@@ -51,11 +55,15 @@ func (w operators) writtenPair(n syntax.Node, op syntax.Operator, sides []syntax
 	}
 	v := w.binary(n, op, left, right)
 	if v != nil {
-		known := w.about[v]
-		known.sides = sides
-		w.about[v] = known
+		w.recordSides(v, sides)
 	}
 	return v
+}
+
+func (w operators) recordSides(v *graph.Value, sides []syntax.Node) {
+	known := w.about[v]
+	known.sides = sides
+	w.about[v] = known
 }
 
 // chain is a comparison such as a < b < c. Each operand is evaluated at most
