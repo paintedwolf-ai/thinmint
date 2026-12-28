@@ -416,8 +416,8 @@ func (d *decl) at(home syntax.Node) *decl {
 
 // own lists what a class itself declares for a name and a file can see: in its
 // body, in another declaration that adds to it, or by an assignment to its object.
-func (q *kinship) own(parts []part, name string, r role, at syntax.Node) []*decl {
-	var out []*decl
+// open reports that an unseen default might compete with a known method.
+func (q *kinship) own(parts []part, name string, r role, at syntax.Node) (out []*decl, open bool) {
 	for _, p := range parts {
 		for _, d := range p.file.named(p.node, name, r) {
 			if d.kind != typeParameter {
@@ -437,6 +437,8 @@ func (q *kinship) own(parts []part, name string, r role, at syntax.Node) []*decl
 				if len(ds) == 0 {
 					if id := q.identity(base); id.Outcome == Definite && id.Decl.Valid() && id.Decl.Kind() == syntax.Class {
 						ds = q.fileOf(id.Decl).named(id.Decl, name, r)
+					} else {
+						open = true
 					}
 				}
 				supplied = append(supplied, ds...)
@@ -447,16 +449,20 @@ func (q *kinship) own(parts []part, name string, r role, at syntax.Node) []*decl
 			out = append(out, a.decl.at(parts[0].node))
 		}
 	}
-	if len(supplied) != 0 && !directWins(parts, out, supplied, at) {
-		out = append(out, supplied...)
+	if len(supplied) != 0 || open {
+		if directWins(parts, out, supplied, at, open) {
+			open = false
+		} else {
+			out = append(out, supplied...)
+		}
 	}
 	to := q.fileOf(at)
-	return slices.DeleteFunc(out, func(d *decl) bool { return !q.fileOf(d.node).shows(d, to) })
+	return slices.DeleteFunc(out, func(d *decl) bool { return !q.fileOf(d.node).shows(d, to) }), open
 }
 
 // A direct method wins at the same receiver step. Different borrows,
 // generic targets and visibility outside the declaring scope remain open.
-func directWins(parts []part, direct, supplied []*decl, at syntax.Node) bool {
+func directWins(parts []part, direct, supplied []*decl, at syntax.Node, open bool) bool {
 	if len(direct) != 1 {
 		return false
 	}
@@ -481,7 +487,7 @@ func directWins(parts []part, direct, supplied []*decl, at syntax.Node) bool {
 		return receiver.Attr(syntax.AttrBy)
 	}
 	by := step(d.node)
-	return by != "" && all(supplied, func(other *decl) bool { return step(other.node) == by })
+	return !open && by != "" && all(supplied, func(other *decl) bool { return step(other.node) == by })
 }
 
 // added lists declarations elsewhere that extend a class. A named lookup

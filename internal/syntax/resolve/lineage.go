@@ -239,7 +239,7 @@ func (q *kinship) search(steps []step, name string, r role, at syntax.Node) (ds 
 			open = append(open, Base{At: s.at, Identity: s.base})
 			continue
 		}
-		own := q.own(s.parts, name, r, at)
+		own, missing := q.own(s.parts, name, r, at)
 		if q.fileOf(s.at).rules.MemberStatic == language.Apart {
 			own = slices.DeleteFunc(own, func(d *decl) bool {
 				space := d.home.Valid() && d.home.Attr(syntax.AttrForm) == "namespace" // no object is made of it
@@ -247,6 +247,9 @@ func (q *kinship) search(steps []step, name string, r role, at syntax.Node) (ds 
 			})
 		}
 		if len(own) > 0 {
+			if missing {
+				open = append(open, Base{At: s.at, Identity: unknown("a base may supply a default method")})
+			}
 			ds = append(ds, own...)
 			if !embedded {
 				break
@@ -273,7 +276,8 @@ func (q *kinship) ownFields(steps []step, name string, r role, at syntax.Node) [
 		if len(s.parts) == 0 {
 			return nil // it can have a field too, and is asked in its turn
 		}
-		own := slices.DeleteFunc(q.own(s.parts, name, r, at), func(d *decl) bool {
+		own, _ := q.own(s.parts, name, r, at)
+		own = slices.DeleteFunc(own, func(d *decl) bool {
 			return d.kind != field || d.from.Kind() != syntax.Field || q.fileOf(d.node).static(d)
 		})
 		if len(own) > 0 && i > 0 {
