@@ -69,20 +69,52 @@ func TestExternalRuleIdentityAndReview(t *testing.T) {
 		}
 	}
 	code := examplesByName["py_match"]
+	unrelatedLoop := `import sys
+def test_items():
+    rows = sys.argv[1:]
+    other = 1
+    if len(rows) == 0:
+        return
+    for item in rows:
+        assert other == 1
+`
 	files := map[string]string{
-		"test_a.py":    code,
-		"test_b.py":    code,
-		"test_ctrl.py": examplesByName["py_control"],
-		"test_unk.py":  examplesByName["py_unknown"],
+		"test_a.py":              code,
+		"test_b.py":              code,
+		"test_ctrl.py":           examplesByName["py_control"],
+		"test_unk.py":            examplesByName["py_unknown"],
+		"test_unrelated_loop.py": unrelatedLoop,
 	}
 	scanRevisions(t, files, files)
 	opts := engine.Options{Severity: "low", Workers: 1}
 	shown, err := engine.Scan(p, opts)
-	if err != nil || len(shown.Groups) != 2 || shown.Groups[0].Findings[0].Rule.Claim != "admits" {
-		t.Fatalf("claim policy: %v %+v", err, shown)
+	if err != nil {
+		t.Fatalf("claim policy scan error: %v", err)
+	}
+	if len(shown.Groups) != 2 || len(shown.Groups[0].Findings) == 0 || shown.Groups[0].Findings[0].Rule.Claim != "admits" {
+		t.Fatalf("claim policy: %+v", shown)
 	}
 	if shown.Groups[0].Findings[0].Span.Line != 4 {
 		t.Fatalf("expected finding at line 4, got %+v", shown.Groups[0].Findings[0].Span)
+	}
+	unrelatedOrigExplain, err := engine.ExplainRule(p, opts, "Study01", "test_unrelated_loop.py::test_items")
+	if err != nil {
+		t.Fatalf("ExplainRule(Study01, test_unrelated_loop.py::test_items): %v", err)
+	}
+	if len(unrelatedOrigExplain.Bindings) == 0 {
+		t.Fatal("expected modeled path bindings on unrelated-loop control")
+	}
+	sawFeasibleNegative := false
+	for _, b := range unrelatedOrigExplain.Bindings {
+		if b.Truth == query.True || b.Truth == query.Unknown {
+			t.Fatalf("unrelated-loop control must clear with False (not True/Unknown) under original helper: %+v", b)
+		}
+		if b.Truth == query.False {
+			sawFeasibleNegative = true
+		}
+	}
+	if !sawFeasibleNegative {
+		t.Fatalf("unrelated-loop control did not produce a feasible False binding: %+v", unrelatedOrigExplain.Bindings)
 	}
 	ctrlExplain, err := engine.ExplainRule(p, opts, "Study01", "test_ctrl.py::test_items")
 	if err != nil {
@@ -134,14 +166,30 @@ func TestExternalRuleIdentityAndReview(t *testing.T) {
 	}
 	opts.Limit = 1
 	limited, err := engine.Scan(p, opts)
-	if err != nil || !reflect.DeepEqual(limited.Groups, a.Groups[:1]) || limited.Run.Tests != 4 {
-		t.Fatalf("partial group or incorrect declaration count: %v %+v", err, limited)
+	if err != nil {
+		t.Fatalf("limited scan error: %v", err)
+	}
+	if !reflect.DeepEqual(limited.Groups, a.Groups[:1]) || limited.Run.Tests != 5 {
+		t.Fatalf("partial group or incorrect declaration count: %+v", limited)
+	}
+	opts.Limit = 1
+	opts.Explain = a.Groups[1].Findings[0].ID
+	explainedLimited, err := engine.Scan(p, opts)
+	if err != nil {
+		t.Fatalf("limited explain scan error: %v", err)
+	}
+	if len(explainedLimited.Groups) != 1 || explainedLimited.Groups[0].ID != a.Groups[1].ID ||
+		len(explainedLimited.Groups[0].Findings) != 1 || explainedLimited.Groups[0].Findings[0].ID != a.Groups[1].Findings[0].ID {
+		t.Fatalf("explain must filter before limit=1: got=%+v wantGroup=%s wantFinding=%s",
+			explainedLimited, a.Groups[1].ID, a.Groups[1].Findings[0].ID)
 	}
 	opts.Limit = 0
-	opts.Explain = a.Groups[1].Findings[0].ID
 	explained, err := engine.Scan(p, opts)
-	if err != nil || len(explained.Groups) != 1 || explained.Groups[0].ID != a.Groups[1].ID {
-		t.Fatalf("explanation: %v %+v", err, explained)
+	if err != nil {
+		t.Fatalf("explanation scan error: %v", err)
+	}
+	if len(explained.Groups) != 1 || explained.Groups[0].ID != a.Groups[1].ID {
+		t.Fatalf("explanation: %+v", explained)
 	}
 	// Change the predicate while keeping the same selected path and rule ID.
 	dst := t.TempDir()
@@ -176,33 +224,63 @@ func TestExternalRuleIdentityAndReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	refactoredExplained, err := engine.Scan(other, opts)
-	if err != nil || len(refactoredExplained.Groups) != 1 ||
+	if err != nil {
+		t.Fatalf("refactored explained scan error: %v", err)
+	}
+	if len(refactoredExplained.Groups) != 1 ||
 		refactoredExplained.Groups[0].ID != a.Groups[1].ID ||
 		len(refactoredExplained.Groups[0].Findings) != 1 ||
 		refactoredExplained.Groups[0].Findings[0].ID != a.Groups[1].Findings[0].ID {
-		t.Fatalf("stable finding ID should survive predicate refactor for same rule and binding: err=%v got=%+v wantGroup=%s wantFinding=%s",
-			err, refactoredExplained, a.Groups[1].ID, a.Groups[1].Findings[0].ID)
+		t.Fatalf("stable finding ID should survive predicate refactor for same rule and binding: got=%+v wantGroup=%s wantFinding=%s",
+			refactoredExplained, a.Groups[1].ID, a.Groups[1].Findings[0].ID)
 	}
 	opts.Explain = ""
 	changed, err := engine.Scan(other, opts)
-	if err != nil || len(changed.Groups) != len(a.Groups) {
-		t.Fatalf("changed helper selected %d groups, want %d: err=%v groups=%+v", len(changed.Groups), len(a.Groups), err, changed)
+	if err != nil {
+		t.Fatalf("changed helper scan error: %v", err)
 	}
-	for i := range a.Groups {
-		if changed.Groups[i].ID != a.Groups[i].ID ||
-			changed.Groups[i].Declaration.Path != a.Groups[i].Declaration.Path ||
-			len(changed.Groups[i].Findings) != len(a.Groups[i].Findings) ||
-			changed.Groups[i].Findings[0].ID != a.Groups[i].Findings[0].ID {
-			t.Fatalf("changed helper group[%d] mismatch: got=(id=%s path=%s finding=%s) want=(id=%s path=%s finding=%s)",
-				i,
-				changed.Groups[i].ID, changed.Groups[i].Declaration.Path, changed.Groups[i].Findings[0].ID,
-				a.Groups[i].ID, a.Groups[i].Declaration.Path, a.Groups[i].Findings[0].ID)
+	if len(changed.Groups) != len(a.Groups)+1 {
+		t.Fatalf("changed helper selected %d groups, want %d (including unrelated-loop case): groups=%+v", len(changed.Groups), len(a.Groups)+1, changed)
+	}
+	changedByPath := map[string]*engine.Group{}
+	for _, g := range changed.Groups {
+		changedByPath[g.Declaration.Path] = g
+	}
+	for i, wantGroup := range a.Groups {
+		gotGroup, ok := changedByPath[wantGroup.Declaration.Path]
+		if !ok {
+			t.Fatalf("changed helper missing original group[%d] path %s", i, wantGroup.Declaration.Path)
 		}
+		if len(gotGroup.Findings) != len(wantGroup.Findings) || len(gotGroup.Findings) == 0 ||
+			gotGroup.ID != wantGroup.ID || gotGroup.Findings[0].ID != wantGroup.Findings[0].ID {
+			t.Fatalf("changed helper group[%d] mismatch: got=(id=%s path=%s findings=%d) want=(id=%s path=%s findings=%d)",
+				i, gotGroup.ID, gotGroup.Declaration.Path, len(gotGroup.Findings),
+				wantGroup.ID, wantGroup.Declaration.Path, len(wantGroup.Findings))
+		}
+	}
+	if _, ok := changedByPath["test_unrelated_loop.py"]; !ok {
+		t.Fatalf("replacement helper must match test_unrelated_loop.py (differing from original helper), got %+v", changed.Groups)
+	}
+	unrelatedChangedExplain, err := engine.ExplainRule(other, opts, "Study01", "test_unrelated_loop.py::test_items")
+	if err != nil {
+		t.Fatalf("ExplainRule(other, Study01, test_unrelated_loop.py::test_items): %v", err)
+	}
+	sawTrue := false
+	for _, b := range unrelatedChangedExplain.Bindings {
+		if b.Truth == query.True {
+			sawTrue = true
+		}
+	}
+	if !sawTrue {
+		t.Fatalf("replacement helper should produce True binding for test_unrelated_loop.py, got %+v", unrelatedChangedExplain.Bindings)
 	}
 	opts.Limit = 1
 	changedLimited, err := engine.Scan(other, opts)
-	if err != nil || !reflect.DeepEqual(changedLimited.Groups, changed.Groups[:1]) || changedLimited.Run.Tests != 4 {
-		t.Fatalf("changed helper display limit mismatch: err=%v got=%+v", err, changedLimited)
+	if err != nil {
+		t.Fatalf("changed helper limited scan error: %v", err)
+	}
+	if !reflect.DeepEqual(changedLimited.Groups, changed.Groups[:1]) || changedLimited.Run.Tests != 5 {
+		t.Fatalf("changed helper display limit mismatch: got=%+v", changedLimited)
 	}
 }
 
