@@ -166,6 +166,7 @@ func ComputeChangeSet(root, base, headRef string, inspect []string) (*ChangeSet,
 		"-c", "diff.noprefix=false",
 		"-c", "diff.mnemonicPrefix=false",
 		"-c", "diff.relative=false",
+		"-c", "diff.interHunkContext=0",
 		"diff",
 		"--no-renames",
 		"--no-ext-diff",
@@ -173,6 +174,7 @@ func ComputeChangeSet(root, base, headRef string, inspect []string) (*ChangeSet,
 		"--src-prefix=a/",
 		"--dst-prefix=b/",
 		"--unified=0",
+		"--inter-hunk-context=0",
 		"--no-color",
 		resolvedBase,
 	}
@@ -234,14 +236,22 @@ func cleanInspect(inspect []string) []string {
 // parseUnifiedDiffLines extracts new-side changed line numbers from git diff -U0 output.
 func parseUnifiedDiffLines(diff []byte, out map[string][]int) {
 	var currentFile string
-	oldRem, newRem := 0, 0
+	oldRem, newRem, curNewLine := 0, 0, 0
 	for _, rawLine := range strings.Split(string(diff), "\n") {
 		if oldRem > 0 || newRem > 0 {
 			switch {
+			case strings.HasPrefix(rawLine, " ") && oldRem > 0 && newRem > 0:
+				oldRem--
+				newRem--
+				curNewLine++
 			case strings.HasPrefix(rawLine, "-") && oldRem > 0:
 				oldRem--
 			case strings.HasPrefix(rawLine, "+") && newRem > 0:
+				if currentFile != "" {
+					out[currentFile] = append(out[currentFile], curNewLine)
+				}
 				newRem--
+				curNewLine++
 			case strings.HasPrefix(rawLine, `\ `):
 				// "\ No newline at end of file" does not consume hunk lines.
 			}
@@ -270,80 +280,36 @@ func parseUnifiedDiffLines(diff []byte, out map[string][]int) {
 		}
 		oldRem = oldCount
 		newRem = newCount
+		curNewLine = newStart
 		if newCount == 0 {
 			// Pure deletion hunk: mark the adjacent line so enclosing struct/method
 			// declarations are still recognized as touched.
 			if newStart > 0 {
 				out[currentFile] = append(out[currentFile], newStart)
 			}
-			continue
-		}
-		for line := newStart; line < newStart+newCount; line++ {
-			out[currentFile] = append(out[currentFile], line)
 		}
 	}
 }
 
 func parseDiffDestPath(raw string) (string, bool) {
+	// Git appends a trailing tab separator to unquoted diff path headers
+	// containing spaces; strip it before decoding or stripping the dst prefix.
+	raw = strings.TrimSuffix(raw, "\t")
 	if raw == "/dev/null" {
 		return "", false
 	}
 	if len(raw) >= 2 && raw[0] == '"' && raw[len(raw)-1] == '"' {
-		unquoted, ok := unquoteGitPath(raw[1 : len(raw)-1])
-		if !ok {
+		unquoted, err := strconv.Unquote(raw)
+		if err != nil {
 			return "", false
 		}
 		raw = unquoted
 	}
-	if !strings.HasPrefix(raw, "b/") {
+	dest, ok := strings.CutPrefix(raw, "b/")
+	if !ok {
 		return "", false
 	}
-	return strings.TrimPrefix(raw, "b/"), true
-}
-
-// unquoteGitPath decodes Git's C-style quoted path escapes (including 3-digit
-// octal byte sequences) into raw path bytes.
-func unquoteGitPath(s string) (string, bool) {
-	var buf []byte
-	for i := 0; i < len(s); i++ {
-		if s[i] != '\\' {
-			buf = append(buf, s[i])
-			continue
-		}
-		i++
-		if i >= len(s) {
-			return "", false
-		}
-		switch s[i] {
-		case '\\', '"':
-			buf = append(buf, s[i])
-		case 'a':
-			buf = append(buf, '\a')
-		case 'b':
-			buf = append(buf, '\b')
-		case 'f':
-			buf = append(buf, '\f')
-		case 'n':
-			buf = append(buf, '\n')
-		case 'r':
-			buf = append(buf, '\r')
-		case 't':
-			buf = append(buf, '\t')
-		case 'v':
-			buf = append(buf, '\v')
-		default:
-			if i+2 >= len(s) || s[i] < '0' || s[i] > '7' || s[i+1] < '0' || s[i+1] > '7' || s[i+2] < '0' || s[i+2] > '7' {
-				return "", false
-			}
-			v, err := strconv.ParseUint(s[i:i+3], 8, 8)
-			if err != nil {
-				return "", false
-			}
-			buf = append(buf, byte(v))
-			i += 2
-		}
-	}
-	return string(buf), true
+	return dest, true
 }
 
 func parseHunkHeader(rawLine string) (oldCount, newStart, newCount int, ok bool) {
