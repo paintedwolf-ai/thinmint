@@ -97,9 +97,9 @@ var Commands = []CommandSpec{
 	},
 }
 
-// Lookup returns the CommandSpec for name, if registered.
-func Lookup(name string) (CommandSpec, bool) {
-	for _, c := range Commands {
+// Lookup returns the first command in cmds whose name matches.
+func Lookup(cmds []CommandSpec, name string) (CommandSpec, bool) {
+	for _, c := range cmds {
 		if c.Name == name {
 			return c, true
 		}
