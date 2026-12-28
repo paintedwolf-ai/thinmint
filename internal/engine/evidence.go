@@ -429,21 +429,31 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 		subjectKey = bindingKey(data, f, g.Declaration.Path)
 		inputs = subjectInputs(data)
 	}
-	f.ID = digest(m.Rule.ID, g.ID, subjectKey)
-	f.key = f.ID
-	// An unknown base candidate can lack the resolved inputs. Use
-	// them to distinguish findings only after saving the coarse key.
+	key := findingKey{subject: subjectKey}
 	if len(inputs) > 0 {
-		if key, _ := operandKey(inputs, nil); key != "" {
-			f.ID = digest(f.ID, key)
-		} else {
-			f.unkeyed = true
-		}
+		key.inputs, _ = operandKey(inputs, nil)
+		f.unkeyed = key.inputs == ""
 	}
-
 	f.Assumed = a.assumed(data, m.Proof)
+	if g.pending != nil {
+		g.pending.keys = append(g.pending.keys, key)
+	} else {
+		key.apply(g.ID, &f)
+	}
 	g.Findings = append(g.Findings, f)
 	return ""
+}
+
+// Keep the coarse identity even when resolved inputs distinguish findings.
+// An uncertain base candidate can lack those inputs.
+type findingKey struct{ subject, inputs string }
+
+func (k findingKey) apply(owner string, f *Finding) {
+	f.key = digest(f.Rule.ID, owner, k.subject)
+	f.ID = f.key
+	if k.inputs != "" {
+		f.ID = digest(f.key, k.inputs)
+	}
 }
 
 func canonicalBinding(s string) string {
