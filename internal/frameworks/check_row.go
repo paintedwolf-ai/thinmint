@@ -20,8 +20,7 @@ type CheckRow struct {
 	Operands       []Operand `doc:"operands"`
 
 	Failure   string `doc:"failure" oneof:"throw record end_function end_test end_process unknown"`
-	Throws    string `doc:"throws"`   // the full name of the type that is thrown
-	Recorded  bool   `doc:"recorded"` // the test has failed before the throw, so catching it does not help
+	Throws    string `doc:"throws"` // the full name of the type that is thrown
 	Evaluated string `doc:"evaluated" oneof:"run compile end verified"`
 
 	Chaining
@@ -57,7 +56,6 @@ type Meaning struct {
 	Kind         Kind         `doc:"kind"`
 	Compares     []Comparison `doc:"compares"`
 	Proper       bool         `doc:"proper"`
-	Whole        bool         `doc:"whole"`                                        // for pattern: it matches all of the text
 	Syntax       string       `doc:"syntax" oneof:"regex wildcard"`                // for pattern
 	TypeMatch    string       `doc:"accepts_type" oneof:"exact subtype supertype"` // for type
 	Zero         bool         `doc:"zero"`                                         // for empty: null, false, zero and a text that is false are empty too
@@ -171,7 +169,7 @@ func (r *CheckRow) kindFaults() []fault {
 		{r.Zero && r.Kind != Empty && r.Kind != Nonempty, "zero belongs to kind: empty or nonempty"},
 		{r.Proper && r.Kind != Subset && r.Kind != Superset, "proper belongs to kind: subset or superset"},
 		{r.Nulls != nil && r.Kind != Absent && r.Kind != Present, "nulls belongs to kind: absent or present"},
-		{r.Kind != Pattern && (r.Whole || r.Syntax != ""), "whole and syntax belong to kind: pattern"},
+		{r.Kind != Pattern && r.Syntax != "", "syntax belongs to kind: pattern"},
 		{r.Kind != Type && r.Use != "must_fail" && r.TypeMatch != "", "accepts_type belongs to kind: type or use: must_fail"},
 		{r.TypeMatch == "supertype" && r.Use == "must_fail", "a failure is of the class itself or of a subtype"},
 		{r.Kind != Contains && r.Negated == "each", "negated: each belongs to kind: contains"},
@@ -247,8 +245,7 @@ func (r *CheckRow) effectFaults() []fault {
 		{r.MessageOnFailure && (r.Effect != "check" || r.Failure != "throw" || !r.has(AsMessage) || r.Each || r.Kind == Interaction || r.Use != "" && r.Use != "value" || r.Evaluated != "" && r.Evaluated != "run"), "message_on_failure needs an immediate throwing check of a value with a message"},
 		{r.Failure != "" && r.isNot("check", "failure", "skip", "verify"), "only a check, a failure or a verify fails, and a skip leaves in the same ways"},
 		{r.Effect == "skip" && (r.Failure == "" || r.Failure == "record"), "a skip says by its failure how it leaves"},
-		{r.RuntimeFailure && (r.Effect != "failure" || r.Failure != "throw" || r.Recorded), "runtime_failure requires a throw without a recorded test failure"},
-		{r.Recorded && (r.Failure != "throw" || r.Effect == "skip"), "recorded belongs to what fails by a throw"},
+		{r.RuntimeFailure && (r.Effect != "failure" || r.Failure != "throw"), "runtime_failure requires an effect of failure that throws"},
 		{r.Throws != "" && r.Failure != "throw", "throws belongs to failure: throw"},
 		{r.Constrains != "" && r.isNot("check"), "only a check constrains"},
 		{r.Iterates != "" && r.isNot("pure"), "iterates belongs to effect: pure"},
