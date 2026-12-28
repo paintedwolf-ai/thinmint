@@ -61,7 +61,7 @@ func (r *reading) describes(at syntax.Node, o checks.Operand) *graph.Value {
 	}
 	var parts []*graph.Value
 	for _, s := range o.Matcher.Steps {
-		parts = append(parts, r.operands(at, s)...)
+		parts = append(parts, r.operands(at, &s)...)
 	}
 	v := r.derived(at, "matcher", parts...)
 	v.Wildcard = len(o.Matcher.Gaps) == 0 && len(o.Matcher.Steps) == 1 && o.Matcher.Steps[0].Row.Effect == "wildcard"

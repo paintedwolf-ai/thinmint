@@ -203,3 +203,85 @@ func assertionMessagePaths(t *testing.T) {
 		}
 	}
 }
+
+// A message can supersede the assertion failure. In particular, the
+// handler must see the message's writes without changing the normal path.
+func TestMessageTransfer(t *testing.T) {
+	const helper = "def boom():\n    raise ValueError()"
+	for _, tc := range []struct {
+		message, exception string
+		fromCheck          bool
+	}{
+		{"(state := 1)", "AssertionError", true},
+		{"boom()", "ValueError", false},
+	} {
+		expected := "0"
+		if tc.fromCheck {
+			expected = "1"
+		}
+		g := testOf(t, "py", "flag = input()\nstate = 0\ntry:\n    assert flag, "+tc.message+"\nexcept "+tc.exception+":\n    assert state == "+expected+"\n    return\nassert state == 0", helper)
+		var passed, caught bool
+		for _, p := range g.Paths {
+			if !p.IsSuccessful() || len(p.Checks) != 2 {
+				t.Fatalf("%s: checks %v exits %v", tc.message, p.Checks, p.Exits)
+			}
+			if len(p.Exits) == 0 {
+				passed = true
+				if len(p.Operations) != 1 || p.Operations[0].Name != "input" {
+					t.Errorf("effects on success: %v", p.Operations)
+				}
+				continue
+			}
+			e := p.Exits[0]
+			if e.Kind != byThrow || !e.Caught || e.Handler == nil || (e.Check != nil) != tc.fromCheck || e.Check != nil && e.Check != p.Checks[0] {
+				t.Fatalf("%s: unexpected exit %+v", tc.message, e)
+			}
+			caught = true
+		}
+		if !passed || !caught {
+			t.Errorf("%s: normal=%t caught=%t", tc.message, passed, caught)
+		}
+	}
+}
+
+func TestMessageEvaluationOrder(t *testing.T) {
+	const root = `fn note()->i32{1}
+fn second()->i32{2}
+fn stop()->i32{panic!()}
+#[test] fn test_value(){`
+	for _, tc := range []struct {
+		call   string
+		ops    []string
+		origin bool
+	}{
+		{`assert_eq!(1, 1, "{x}", x=note())`, nil, false},
+		{`assert_eq!(1, 2, "{} {x}", note(), x=second())`, []string{"note", "second"}, true},
+		{`assert_eq!(1, 2, "{} {x}", stop(), x=second())`, []string{"stop"}, false},
+	} {
+		g := rustLibraryTest(t, root+tc.call+";}", "", "")
+		if len(g.Paths) != 1 || len(g.Paths[0].Checks) != 1 {
+			t.Fatalf("%s: paths %v", tc.call, g.Paths)
+		}
+		p := g.Paths[0]
+		c := p.Checks[0]
+		var names []string
+		for _, o := range p.Operations {
+			names = append(names, o.Name)
+		}
+		if c.Kind != "equal" || len(c.Operands) != 2 || c.Message == nil || !slices.Equal(names, tc.ops) {
+			t.Fatalf("%s: %v %v", tc.call, c, names)
+		}
+		if len(tc.ops) == 0 {
+			if !p.IsSuccessful() {
+				t.Fatal("unused format argument interrupted success")
+			}
+		} else if len(p.Exits) != 1 || (p.Exits[0].Check == c) != tc.origin {
+			t.Errorf("%s: wrong exit %v", tc.call, p.Exits)
+		}
+	}
+	const defs = "def skipped(): return True\ndef note(): return 'why'"
+	g := testOf(t, "py", "assert False and skipped(), note()", defs)
+	if len(g.Paths) != 1 || len(g.Paths[0].Operations) != 1 || g.Paths[0].Operations[0].Name != "note" || len(g.Paths[0].Exits) != 1 || g.Paths[0].Exits[0].Check == nil {
+		t.Errorf("short circuit: %v", g.Paths)
+	}
+}
