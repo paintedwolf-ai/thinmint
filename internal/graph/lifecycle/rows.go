@@ -166,7 +166,7 @@ func (i *iteration) empty(e *reader) bool {
 		i.iterationInputs = &iterationInputs{}
 		if over := i.at.One(syntax.PartOver); over.Valid() {
 			i.assumed = e.gather(func() {
-				items, table, ok := e.elements(over)
+				items, table, ok := e.elements(over, false)
 				if ok {
 					i.items, i.table = items, table
 				}
@@ -226,7 +226,7 @@ func literalCell(n syntax.Node) bool {
 // sourceRows reads the rows that one annotation or link supplies.
 func (e *reader) sourceRows(r role, params []syntax.Node) ([]Row, bool) {
 	from := r.row.Rows
-	if from == nil || r.unknownField("rows") {
+	if from == nil || r.unknownField("rows") || from.Reach != "names" && slices.ContainsFunc(params, variadic) {
 		return nil, false
 	}
 	if from.Source == "values" || from.Source == "product" {
@@ -234,7 +234,7 @@ func (e *reader) sourceRows(r role, params []syntax.Node) ([]Row, bool) {
 			return e.restRows(r, params)
 		}
 		if at, _ := e.first(r.at, r.row.Takes, from.At); at.Valid() {
-			if items, _, ok := e.elements(at); ok {
+			if items, _, ok := e.elements(at, from.Reach == "arrays"); ok {
 				return e.eachRow(items, r, params)
 			}
 		}
@@ -242,6 +242,9 @@ func (e *reader) sourceRows(r role, params []syntax.Node) ([]Row, bool) {
 	}
 	return nil, false
 }
+
+// Cells bind a single value. A rest parameter would collect a sequence.
+func variadic(p syntax.Node) bool { return p.Attr(syntax.AttrVariadic) != "" }
 
 // generatedRows lists the parameters that the framework fills with values it makes.
 // Unmodeled binding shapes (such as right-aligned positional strategies, mixed
@@ -256,20 +259,20 @@ func generatedRows(e *reader, r sourced) ([]syntax.Node, bool) {
 	if !ok || len(values) == 0 || slices.ContainsFunc(r.params, func(p syntax.Node) bool { return p.One(syntax.PartDefault).Valid() }) {
 		return nil, false
 	}
-	varies := func(p syntax.Node) bool { return p.Attr(syntax.AttrVariadic) != "" }
+
 	switch r.row.Rows.Reach {
 	case "position":
 		labeled := func(v syntax.Node) bool { return v.Parent().Kind() == syntax.Argument && v.Parent().Label() != "" }
 		restricted := func(p syntax.Node) bool {
 			by := p.Attr(syntax.AttrBy)
-			return varies(p) || by == "name" || by == "position"
+			return variadic(p) || by == "name" || by == "position"
 		}
 		return r.params, len(values) == len(r.params) && !slices.ContainsFunc(r.params, restricted) && !slices.ContainsFunc(values, labeled)
 	case "names":
 		var out []syntax.Node
 		for _, v := range values {
 			p := parameterNamed(r.params, v.Parent().Label())
-			if !p.Valid() || varies(p) || p.Attr(syntax.AttrBy) == "position" || slices.Contains(out, p) {
+			if !p.Valid() || variadic(p) || p.Attr(syntax.AttrBy) == "position" || slices.Contains(out, p) {
 				return nil, false
 			}
 			out = append(out, p)
@@ -371,7 +374,7 @@ func (e *reader) targets(r role, params []syntax.Node) ([]syntax.Node, bool) {
 	for _, name := range names {
 		p := available[name]
 		delete(available, name)
-		if !p.Valid() {
+		if !p.Valid() || variadic(p) {
 			return nil, false
 		}
 		out = append(out, p)

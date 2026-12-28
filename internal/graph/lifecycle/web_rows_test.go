@@ -326,6 +326,17 @@ func TestArrayTableArguments(t *testing.T) {
 			check(runner, "test.each([[2],make()])('hidden', x=>{})")
 			check(runner, "test.each([[2],make(),1])('whole', x=>{})", "[2]", "make()", "1")
 			check(runner, "test.each([[2], ...more])('spread', x=>{})")
+			check(runner, "test.each([{x:1}])('record', x=>{})", "{x:1}")
+			check(runner, "test.each({a:[1]})('record', x=>{})")
+			check(runner, "const rows={a:[1]};test.each(rows)('record', x=>{})")
+			check(runner, "test.each('xyz')('text', x=>{})")
+			check(runner, "test.each([1])('rest', (...x)=>{})")
+			check(runner, "test.each([[1,2]])('rest', (a,...x)=>{})")
+			check(runner, "test.each([[1]])('rest', (a,...x)=>{})")
+			if ext != "js" {
+				check(runner, "test.each([1])('rest', (...x:number[])=>{})")
+				check(runner, "test.each([1])('regular', (x:number)=>{})", "1")
+			}
 			check(runner, "test.each([[2],,3])('sparse', x=>{})")
 		}
 		check("bun:test", "test.each([1,[2]])('single', x=>{})", "1", "2")
