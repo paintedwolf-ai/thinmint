@@ -478,13 +478,54 @@ func TestPositionalRowOrder(t *testing.T) {
 		})
 	}
 	t.Run("opposite row retained", func(t *testing.T) {
+		origIDs := findingIDs(newIdentityRepo(t, map[string]string{js: base}).scan(engine.Options{}), "GCONST")
+		revIDs := findingIDs(newIdentityRepo(t, map[string]string{js: table("[2,1]", "a,b", "a,b")}).scan(engine.Options{}), "GCONST")
+		if len(origIDs) != 1 || len(revIDs) != 1 || origIDs[0] == revIDs[0] {
+			t.Fatalf("expected distinct single-row IDs, orig=%v rev=%v", origIDs, revIDs)
+		}
+		origID, revID := origIDs[0], revIDs[0]
+
 		repo := newIdentityRepo(t, map[string]string{js: base})
 		repo.replace(map[string]string{js: table("[1,2],[2,1]", "a,b", "a,b")})
 		for _, direct := range []bool{false, true} {
 			r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
-			if len(r.Groups) != 2 || !slices.Equal(gatedRules(r), []string{"GCONST"}) {
-				t.Fatalf("direct=%t groups=%v gates=%v", direct, r.Groups, gatedRules(r))
+			if len(r.Groups) != 2 {
+				t.Fatalf("direct=%t groups=%+v, want 2 groups", direct, r.Groups)
 			}
+			var seenOrig, seenRev bool
+			for _, g := range r.Groups {
+				if len(g.Findings) != 1 || g.AmbiguousBase {
+					t.Errorf("direct=%t unexpected group %+v", direct, g)
+					continue
+				}
+				switch g.Findings[0].ID {
+				case origID:
+					seenOrig = true
+					if g.Change != "modified" {
+						t.Errorf("direct=%t retained original row change = %q, want modified", direct, g.Change)
+					}
+				case revID:
+					seenRev = true
+					if g.Change != "added" {
+						t.Errorf("direct=%t new reversed row change = %q, want added", direct, g.Change)
+					}
+				default:
+					t.Errorf("direct=%t unexpected finding ID %q", direct, g.Findings[0].ID)
+				}
+			}
+			if !seenOrig || !seenRev {
+				t.Fatalf("direct=%t missing row attribution: orig=%t rev=%t", direct, seenOrig, seenRev)
+			}
+			if gated := r.GateFindings(true); len(gated) != 1 || gated[0].Rule.ID != "GCONST" || gated[0].ID != revID {
+				t.Fatalf("direct=%t gated=%+v, want only new reversed row %q", direct, gated, revID)
+			}
+		}
+		acked := repo.scan(engine.Options{Base: "HEAD", Acknowledgements: acknowledge([]string{origID})})
+		if len(acked.Acknowledged) != 1 || acked.Acknowledged[0].ID != origID {
+			t.Fatalf("carrying original ack: acknowledged=%+v, want [%s]", acked.Acknowledged, origID)
+		}
+		if gated := acked.GateFindings(true); len(gated) != 1 || gated[0].ID != revID {
+			t.Fatalf("carrying original ack hid new reversed row: gated=%+v, want [%s]", gated, revID)
 		}
 	})
 }
@@ -539,15 +580,52 @@ rules:
 			"for _," + first + ":=range []bool{true,false}{for _," + second + ":=range []bool{true,false}{" +
 			"t.Run(\"rate\",func(t *testing.T){_=" + unused + ";assert.Equal(t," + checked + "," + checked + ")})}}}"}
 	}
+	symIDs := findingIDs(identityRepoWithPolicy(t, map[string]string{"shop_test.go": "package shop\nimport (\"testing\"; \"github.com/stretchr/testify/assert\")\nfunc TestShop(t *testing.T){" +
+		"for _,strict:=range []bool{true}{for _,cached:=range []bool{true}{" +
+		"t.Run(\"rate\",func(t *testing.T){_=cached;assert.Equal(t,strict,strict)})}}}"}, policy).scan(engine.Options{}), "GTRUE")
+	if len(symIDs) != 1 {
+		t.Fatalf("expected 1 symmetric single-row ID, got %v", symIDs)
+	}
+	symID := symIDs[0]
+
 	base := loops("strict", "cached", "strict", "cached")
 	repo := identityRepoWithPolicy(t, base, policy)
 	repo.replace(loops("cached", "strict", "strict", "cached"))
 	r := repo.scan(engine.Options{Base: "HEAD"})
-	if len(r.Groups) != 2 || len(gatedRules(r))+len(r.Resolved) != 0 || r.Groups[0].AmbiguousBase == r.Groups[1].AmbiguousBase {
-		t.Fatalf("exchanged loops: groups=%v gates=%v resolved=%v", r.Groups, gatedRules(r), r.Resolved)
+	if len(r.Groups) != 2 || len(r.GateFindings(true))+len(r.Resolved) != 0 {
+		t.Fatalf("exchanged loops: groups=%+v gates=%+v resolved=%v", r.Groups, r.GateFindings(true), r.Resolved)
+	}
+	var seenSym, seenComp bool
+	for _, g := range r.Groups {
+		if len(g.Findings) != 1 {
+			t.Fatalf("exchanged loops unexpected findings in group %+v", g)
+		}
+		if g.Findings[0].ID == symID {
+			seenSym = true
+			if g.AmbiguousBase || g.Findings[0].BaseUnknown {
+				t.Errorf("symmetric (true,true) row should stay non-ambiguous, got %+v", g)
+			}
+		} else {
+			seenComp = true
+			if !g.AmbiguousBase || g.Change != "ambiguous" || !g.Findings[0].BaseUnknown {
+				t.Errorf("competing asymmetric row should be ambiguous BaseUnknown, got %+v", g)
+			}
+		}
+	}
+	if !seenSym || !seenComp {
+		t.Fatalf("exchanged loops missing symmetric=%t or competing=%t row", seenSym, seenComp)
 	}
 	repo.replace(loops("strict", "cached", "cached", "strict"))
-	if changed := repo.scan(engine.Options{Base: "HEAD"}); len(gatedRules(changed)) == 0 {
-		t.Fatal("a different checked expression should reach the gate")
+	wantChanged := findingIDs(repo.scan(engine.Options{}), "GTRUE")
+	changed := repo.scan(engine.Options{Base: "HEAD"})
+	var gatedIDs []string
+	for _, f := range changed.GateFindings(true) {
+		if f.Rule.ID != "GTRUE" || f.ID == symID {
+			t.Errorf("different checked expression unexpected gate %+v (prior symID=%q)", f, symID)
+		}
+		gatedIDs = append(gatedIDs, f.ID)
+	}
+	if len(wantChanged) != 2 || !slices.Equal(gatedIDs, wantChanged) {
+		t.Fatalf("different checked expression: gated=%v, want exact 2 new GTRUE findings %v", gatedIDs, wantChanged)
 	}
 }
