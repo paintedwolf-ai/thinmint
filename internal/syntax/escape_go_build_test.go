@@ -196,4 +196,29 @@ func TestGoBuildSuffixOracle(t *testing.T) {
 	} {
 		check(tc.path, tc.decided, tc.ctxs)
 	}
+
+	// Independent build.Default host target domain + body retention under arm.
+	hostPath := "a_" + build.Default.GOOS + "_" + build.Default.GOARCH + ".go"
+	hostCond, decided := condition(t, hostPath, src)
+	if !decided {
+		t.Fatalf("%s: expected decided build suffix for build.Default target", hostPath)
+	}
+	if !built(t, hostCond, []string{build.Default.GOOS, build.Default.GOARCH}) {
+		t.Fatalf("%s: expected build.Default %s/%s to satisfy condition", hostPath, build.Default.GOOS, build.Default.GOARCH)
+	}
+	tree := Parse(t, hostPath, src)
+	hasFunc := false
+	var findFunc func(syntax.Node)
+	findFunc = func(n syntax.Node) {
+		if n.Kind() == syntax.Function && n.Name() == "F" {
+			hasFunc = true
+		}
+		for _, ch := range n.Children() {
+			findFunc(ch)
+		}
+	}
+	findFunc(tree.Root())
+	if !hasFunc {
+		t.Fatalf("%s: body declaration F was not retained under build-guarded arm", hostPath)
+	}
 }
