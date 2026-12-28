@@ -46,7 +46,7 @@ names:
     modifies: [rows]
     rows: {source: product, at: [{argument: 1}, {argument: argvalues}], reach: names, names: [{argument: 0}, {argument: argnames}], labels: [{argument: 3}, {argument: ids}]}
     options:
-    - {at: [{argument: 2}, {argument: indirect}], is: [true], then: {rows: {source: generated}}}
+    - {at: [{argument: 2}, {argument: indirect}], not: [false], then: {rows: {source: generated}}}
   mark.skip: {by: annotation, modifies: [skip]}
   mark.skipif: {by: annotation, modifies: [skip], skip_when: "true", condition: [{argument: 0}, {argument: condition}]}
   mark.xfail:
