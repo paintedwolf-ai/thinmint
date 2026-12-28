@@ -52,12 +52,17 @@ func (t *trial) captureCell(i int) {
 		if !n.Valid() {
 			n = t.row.At
 		}
-		v = unknown{at: n, extent: graph.VariableExtent, reason: "the value computed while registering a row is not known"}.value(t.walker)
-		call{walker: t.walker, at: n}.reachable(v, v.Deps)
+		v = t.unreadRegistration(unknown{at: n, extent: graph.VariableExtent, reason: "the value computed while registering a row is not known"})
 	}
 	s := &slot{at: t.nextSlot()}
 	t.set(s, v)
 	t.held[i] = s
+}
+
+func (t *trial) unreadRegistration(u unknown) *graph.Value {
+	v := u.value(t.walker)
+	call{walker: t.walker, at: u.at}.reachable(v, v.Deps)
+	return v
 }
 
 // A call that supplied the table is not a call made by the test.
@@ -98,10 +103,11 @@ func (w *walker) bindRow(row *lifecycle.Row, held []*slot) {
 	params := make([]graph.Parameter, len(row.Cells))
 	for i, c := range row.Cells {
 		var v *graph.Value
-		if held != nil && held[i] != nil {
-			v = w.now.env.get(held[i])
-		} else {
+		switch {
+		case held == nil || c.Value.Valid() && c.Value.Kind() == syntax.Literal:
 			v = w.eval(c.Value)
+		case held[i] != nil:
+			v = w.now.env.get(held[i])
 		}
 		if v == nil {
 			v = w.made(row.At, "id")

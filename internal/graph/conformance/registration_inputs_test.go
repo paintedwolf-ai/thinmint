@@ -111,3 +111,46 @@ func TestRegistrationArgumentExposure(t *testing.T) {
 		})
 	}
 }
+
+func TestRegistrationInsideFileSetup(t *testing.T) {
+	const start = "import pytest, rates\ndef enabled(): return True\nif not enabled():\n    pytest.skip('off', allow_module_level=True)\nelse:\n    rate=3\n"
+	const branch = "if not enabled():\n    pytest.skip('off', allow_module_level=True)\nelse:\n"
+	const write = "    rate=5\n"
+	for _, expr := range []string{"rate", "rates.read()", "7"} {
+		for _, after := range []bool{false, true} {
+			reg := "    @pytest.mark.parametrize('saved',[" + expr + "])\n    def test_rate(saved):\n        assert saved > 0\n"
+			block := write + reg
+			if after {
+				block = reg + write
+			}
+			g := lowered(t, map[string]string{"rates.py": "def read(): return 3\n", "test_rates.py": start + branch + block})
+			if g.Failed() || len(g.Parameters) != 1 || len(g.Checks) != 1 || len(g.Checks[0].Operands) != 2 {
+				t.Fatalf("%s, write after %t: missing row or check", expr, after)
+			}
+			input := g.Parameters[0].Value
+			if expr == "7" {
+				if input.Unknown || input.Raw != "7" {
+					t.Errorf("literal lost: %+v", input)
+				}
+				continue
+			}
+			for _, op := range g.Operations {
+				if op.Name == "rates.read" {
+					t.Error("registration invoked the input as a test operation")
+				}
+			}
+			if !input.Unknown || g.Checks[0].Operands[0] != input {
+				t.Errorf("%s, write after %t: used an unproved input: %+v", expr, after, input)
+			}
+			uncertain := false
+			for _, u := range g.Unknowns {
+				if u.Site.Line == 7 && u.Jumps && u.MayExit {
+					uncertain = true
+				}
+			}
+			if !uncertain {
+				t.Errorf("%s: omitted possible module skip", expr)
+			}
+		}
+	}
+}
