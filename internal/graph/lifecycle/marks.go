@@ -176,7 +176,7 @@ func (p *project) markReads(t *syntax.Tree, framework string) markReads {
 	for _, option := range by.Configured {
 		for dir := key.dir; ; dir = path.Dir(dir) {
 			for _, f := range p.Settings(framework) {
-				out.add(p.selectedIn(path.Join(dir, f.File), option))
+				out.add(p.selectedIn(path.Join(dir, f.File), f.Sections, option))
 			}
 			if dir == "." || dir == "/" {
 				break
@@ -227,14 +227,16 @@ func argumentValue(n syntax.Node) syntax.Node {
 }
 
 var (
-	markName   = regexp.MustCompile(`\w+`)
-	unreadable = regexp.MustCompile(`[^\w\s().,=:-]`)
+	markName     = regexp.MustCompile(`\w+`)
+	unreadable   = regexp.MustCompile(`[^\w\s().,=:-]`)
+	pythonModule = regexp.MustCompile(`(?m)\bpython[\d.]*[ \t]+-m[ \t]+\S+`)
 )
 
 // selectedIn reads mark selection options from a parsed settings file when
-// available, preserving non-settings command sections (e.g. tox.ini [testenv])
-// and treating unparseable settings conservatively as any.
-func (p *project) selectedIn(name, option string) markReads {
+// available, scoping TOML files to the runner's configured sections while
+// preserving non-section INI commands (e.g. tox.ini [testenv]) and treating
+// unparseable settings conservatively as any.
+func (p *project) selectedIn(name string, sections []string, option string) markReads {
 	set, ok := p.scan.settings[name]
 	if !ok {
 		return selected(string(p.scan.support[name]), option)
@@ -244,6 +246,12 @@ func (p *project) selectedIn(name, option string) markReads {
 	}
 	var out markReads
 	for key, v := range set.values {
+		if !keyInSections(key, sections) {
+			if !set.toml {
+				out.add(selected(v.text, option))
+			}
+			continue
+		}
 		if set.toml && !v.fixed && strings.HasPrefix(strings.TrimSpace(v.text), "[") {
 			if args, known := set.arguments(v); known {
 				out.add(selectedArgs(args, option))
@@ -259,6 +267,15 @@ func (p *project) selectedIn(name, option string) markReads {
 		}
 	}
 	return out
+}
+
+func keyInSections(key string, sections []string) bool {
+	for _, s := range sections {
+		if strings.HasPrefix(key, s+".") {
+			return true
+		}
+	}
+	return false
 }
 
 func selectedArgs(args []string, option string) markReads {
@@ -279,8 +296,6 @@ func selectedArgs(args []string, option string) markReads {
 			text = args[i]
 		case strings.HasPrefix(arg, option+"="):
 			text = arg[len(option)+1:]
-		case len(option) == 2 && strings.HasPrefix(arg, option):
-			text = arg[len(option):]
 		default:
 			continue
 		}
@@ -293,6 +308,9 @@ func selectedArgs(args []string, option string) markReads {
 // selected finds the marks in the expressions that a configuration gives an
 // option, as in -m "not slow" or ["-m", "not slow"].
 func selected(config, option string) markReads {
+	if option == "-m" {
+		config = pythonModule.ReplaceAllString(config, "")
+	}
 	at := `(?m)(?:^|[\s"'=\[,])` + regexp.QuoteMeta(option)
 	form := regexp.MustCompile(at + `(?:"[ \t]*,[ \t]*"([^"\n]*)|'[ \t]*,[ \t]*'([^'\n]*)|[ \t=]*\\?"([^"\\\n]*)|[ \t=]*'([^'\n]*)|[ \t=]+([^\s"']*)|$)`)
 	var out markReads
