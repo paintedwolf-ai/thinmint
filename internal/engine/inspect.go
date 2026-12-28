@@ -77,6 +77,31 @@ type inspectItem struct {
 	owner *graph.Operation
 }
 
+var inspectableKinds = map[string]bool{
+	"Test": true, "Check": true, "Operation": true, "Value": true, "Path": true, "Loop": true, "Unknown": true, "Effect": true, "ConstraintObservation": true,
+}
+
+func validateInspectFilters(entityFilter, factFilter string) error {
+	kinds := slices.Sorted(maps.Keys(inspectableKinds))
+	if entityFilter != "" && !slices.ContainsFunc(kinds, func(k string) bool { return strings.EqualFold(k, entityFilter) }) {
+		return fmt.Errorf("unknown entity %q (choose %s)", entityFilter, strings.Join(kinds, ", "))
+	}
+	if factFilter != "" {
+		reg := Registry()
+		sig := reg.Facts[factFilter]
+		if len(sig) == 0 {
+			return fmt.Errorf("unknown fact %q", factFilter)
+		}
+		if !inspectableKinds[sig[0]] {
+			return fmt.Errorf("fact %q cannot be inspected on a declaration", factFilter)
+		}
+		if entityFilter != "" && !strings.EqualFold(sig[0], entityFilter) {
+			return fmt.Errorf("fact %q requires --entity %s", factFilter, sig[0])
+		}
+	}
+	return nil
+}
+
 // InspectFacts evaluates registered facts on one declaration identified as PATH::TEST
 // using the production evaluator and full repository snapshot (including support files).
 func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactReport, error) {
@@ -86,27 +111,14 @@ func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactRepo
 	}
 	filePath = filepath.ToSlash(filepath.Clean(filePath))
 
+	if err := validateInspectFilters(entityFilter, factFilter); err != nil {
+		return nil, err
+	}
 	// Empty collections are valid filters even if this test has no such item.
 	byKind := map[string][]inspectItem{
 		"Test": nil, "Check": nil, "Operation": nil, "Value": nil, "Path": nil, "Loop": nil, "Unknown": nil, "Effect": nil, "ConstraintObservation": nil,
 	}
-	kinds := slices.Sorted(maps.Keys(byKind))
-	if entityFilter != "" && !slices.ContainsFunc(kinds, func(k string) bool { return strings.EqualFold(k, entityFilter) }) {
-		return nil, fmt.Errorf("unknown entity %q (choose %s)", entityFilter, strings.Join(kinds, ", "))
-	}
 	reg := Registry()
-	if factFilter != "" {
-		sig := reg.Facts[factFilter]
-		if len(sig) == 0 {
-			return nil, fmt.Errorf("unknown fact %q", factFilter)
-		}
-		if _, ok := byKind[sig[0]]; !ok {
-			return nil, fmt.Errorf("fact %q cannot be inspected on a declaration", factFilter)
-		}
-		if entityFilter != "" && !strings.EqualFold(sig[0], entityFilter) {
-			return nil, fmt.Errorf("fact %q requires --entity %s", factFilter, sig[0])
-		}
-	}
 
 	match, _, err := inspectedTest(o, filePath, testName)
 	if err != nil {

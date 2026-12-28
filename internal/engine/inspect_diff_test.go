@@ -1,10 +1,15 @@
 package engine
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 func TestDiffFactsUnmatchedIdentitiesDoNotCollide(t *testing.T) {
@@ -156,6 +161,128 @@ func TestDiffFactsUnknownEntities(t *testing.T) {
 		}
 		if len(diff.Warnings) == 0 {
 			t.Fatalf("expected alignment warning for unmatched Unknown, got none")
+		}
+	})
+}
+
+func TestInspectFactsDiffFilteredCheckAlignment(t *testing.T) {
+	testgit.IsolateProcess(t)
+	dir := t.TempDir()
+	testgit.Run(t, dir, "init")
+	files := map[string]string{
+		"prod.py": `def compute(x):
+    return x + 1
+
+def setup_a():
+    return 10
+
+def setup_b():
+    return 20
+
+def extra_left(x):
+    return x + 2
+
+def extra_right(x):
+    return x + 3
+`,
+		"test_filtered.py": `from prod import compute, setup_a, setup_b, extra_left, extra_right
+
+def test_shifted_aligned():
+    x = compute(1)
+    assert x == 2
+
+def test_shifted_aligned_with_setup():
+    _ = setup_a()
+    x = compute(1)
+    assert x == 2
+
+def test_same_index_unmatched_left():
+    x = extra_left(1)
+    assert x == 3
+
+def test_same_index_unmatched_right():
+    x = extra_right(1)
+    assert x == 3
+
+def test_choice_left():
+    x = compute(1)
+    assert len([x]) == 1
+
+def test_choice_right():
+    x = compute(1)
+    assert x == 2
+`,
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	testgit.Run(t, dir, "add", ".")
+	t.Chdir(dir)
+	opts := Options{Frameworks: frameworks.Builtin(), Workers: 1}
+
+	t.Run("entity Check preserves shifted Operation alignment and omits unrelated kinds", func(t *testing.T) {
+		diff, err := InspectFactsDiff(opts, "test_filtered.py::test_shifted_aligned", "test_filtered.py::test_shifted_aligned_with_setup", "Check", "")
+		if err != nil {
+			t.Fatalf("InspectFactsDiff: %v", err)
+		}
+		if len(diff.Alignments) != 1 || diff.Alignments[0].Kind != "Check" {
+			t.Fatalf("expected only Check alignment, got %+v", diff.Alignments)
+		}
+		if len(diff.Unmatched) != 0 {
+			t.Errorf("expected unrelated unmatched Operation/Value omitted from Check diff, got %+v", diff.Unmatched)
+		}
+		for _, row := range diff.Diffs {
+			if row.EntityKind != "Check" {
+				t.Errorf("unrelated non-Check diff leaked: %+v", row)
+			}
+			if row.Fact == "independently_constrains" && row.Arg == "Operation#0" {
+				t.Errorf("aligned shifted Operation#0->1 produced spurious diff: %+v", row)
+			}
+		}
+		wantUnmatchedSetup := FactDiffRow{EntityKind: "Check", EntityIndex: 0, Fact: "independently_constrains", Arg: "right:Operation#0", Left: TruthAbsent, Right: query.False}
+		if !slices.Contains(diff.Diffs, wantUnmatchedSetup) {
+			t.Errorf("expected side-qualified unmatched setup ref %+v, got %+v", wantUnmatchedSetup, diff.Diffs)
+		}
+		for _, w := range diff.Warnings {
+			if strings.Contains(w, "Operation") || strings.Contains(w, "Value") {
+				t.Errorf("unrelated warning leaked into Check diff: %q", w)
+			}
+		}
+	})
+
+	t.Run("entity Check with and without fact distinguishes same-index unmatched Operations", func(t *testing.T) {
+		for _, factFilter := range []string{"", "independently_constrains"} {
+			diff, err := InspectFactsDiff(opts, "test_filtered.py::test_same_index_unmatched_left", "test_filtered.py::test_same_index_unmatched_right", "Check", factFilter)
+			if err != nil {
+				t.Fatalf("InspectFactsDiff(fact=%q): %v", factFilter, err)
+			}
+			wantL := FactDiffRow{EntityKind: "Check", EntityIndex: 0, Fact: "independently_constrains", Arg: "left:Operation#0", Left: query.True, Right: TruthAbsent}
+			wantR := FactDiffRow{EntityKind: "Check", EntityIndex: 0, Fact: "independently_constrains", Arg: "right:Operation#0", Left: TruthAbsent, Right: query.True}
+			if !slices.Contains(diff.Diffs, wantL) || !slices.Contains(diff.Diffs, wantR) {
+				t.Errorf("fact=%q: expected side-qualified unmatched Operation#0 diffs, got %+v", factFilter, diff.Diffs)
+			}
+			for _, row := range diff.Diffs {
+				if row.EntityKind != "Check" {
+					t.Errorf("fact=%q: leaked non-Check diff %+v", factFilter, row)
+				}
+				if factFilter != "" && row.Fact != factFilter {
+					t.Errorf("fact=%q: leaked non-matching fact diff %+v", factFilter, row)
+				}
+			}
+		}
+	})
+
+	t.Run("entity Check does not rewrite literal choice args", func(t *testing.T) {
+		diff, err := InspectFactsDiff(opts, "test_filtered.py::test_choice_left", "test_filtered.py::test_choice_right", "Check", "check_kind")
+		if err != nil {
+			t.Fatalf("InspectFactsDiff: %v", err)
+		}
+		for _, row := range diff.Diffs {
+			if strings.HasPrefix(row.Arg, "left:") || strings.HasPrefix(row.Arg, "right:") {
+				t.Errorf("literal choice arg must not be side-qualified: %+v", row)
+			}
 		}
 	})
 }
