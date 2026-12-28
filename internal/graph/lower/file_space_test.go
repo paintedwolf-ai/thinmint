@@ -159,3 +159,18 @@ func TestCardinalityStorage(t *testing.T) {
 		}
 	}
 }
+
+func TestBorrowKeepsHelperValues(t *testing.T) {
+	shared := &graph.Value{}
+	parent := &graph.Test{Values: []*graph.Value{shared}}
+	own := &graph.Value{Deps: []*graph.Value{shared}}
+	helper := &graph.Region{Kind: "helper", ValuesTo: 1}
+	child := &graph.Test{Values: []*graph.Value{own}, Regions: []*graph.Region{helper}}
+	left := fileSpace(graph.FileLimit)
+	if !share([]*graph.Test{parent, child}, nil, &left) || len(child.Values) != 2 || child.Values[0] != shared {
+		t.Fatal("child did not borrow the parent input")
+	}
+	if got := child.Values[helper.ValuesFrom:helper.ValuesTo]; len(got) != 1 || got[0] != own {
+		t.Fatal("helper must own its result alone")
+	}
+}

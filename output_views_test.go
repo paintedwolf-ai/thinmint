@@ -343,3 +343,76 @@ func TestFindingPathsRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestChangedGateQualifiesUnresolvedPass(t *testing.T) {
+	t.Parallel()
+	bin := buildThinmintBinary(t)
+	for _, tc := range []struct {
+		before, extra string
+		open, total   int
+	}{
+		{"", "", 0, 1},
+		{"", "helper()", 1, 1},
+		{"", "helper()", 1, 2},
+		{"", "helper()", 2, 2},
+		{"helper()", "other()", 1, 1},
+	} {
+		body := func(extra string) string {
+			if extra == "" {
+				return strongTest
+			}
+			return strings.Replace(strongTest, "    assert", "    "+extra+"\n    assert", 1)
+		}
+		files := map[string]string{"calc.py": "def add(a, b):\n    return a+b\n"}
+		if tc.before != "" {
+			files["test_new.py"] = body(tc.before)
+		}
+		repo, rules := gateRepository(t, files)
+		source := body(tc.extra)
+		if tc.total == 2 {
+			source += "\ndef test_more():\n"
+			if tc.open == 2 {
+				source += "    other()\n"
+			}
+			source += "    assert add(2, 3) == 5\n"
+		}
+		writeGateFiles(t, repo, map[string]string{"test_new.py": source})
+		runGit(t, repo, "add", "test_new.py")
+		scan := func(format string) string {
+			t.Helper()
+			code, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--direct", "--gate", "--rules-file", rules, "--format", format, ".")
+			if code != 0 || stderr != "" {
+				t.Fatalf("%s exit %d: %s\n%s", format, code, stderr, out)
+			}
+			return out
+		}
+		r := decodeGateReport(t, scan("json"))
+		if r.Run.Tests != tc.total || r.Run.Unresolved != tc.open || len(r.NewlyUnresolved) != 0 || len(r.Groups) != 0 || r.Run.Incomplete(true) {
+			t.Fatalf("before=%q extra=%q: %+v, transitions %v", tc.before, tc.extra, r.Run, r.NewlyUnresolved)
+		}
+		_, inv := readGateSARIF(t, scan("sarif"))
+		if !*inv.ExecutionSuccessful || (len(inv.ToolExecutionNotifications) > 0) != (tc.open > 0) {
+			t.Fatalf("SARIF: %+v", inv)
+		}
+		for _, format := range []string{"text", "markdown"} {
+			out := scan(format)
+			want := 0
+			if tc.open > 0 {
+				want = 1
+			}
+			if strings.Count(out, fmt.Sprintf("%d of %d", tc.open, tc.total)) != want {
+				t.Fatalf("%s unresolved=%d: %s", format, tc.open, out)
+			}
+		}
+	}
+}
+
+func TestIncompleteAdviceScope(t *testing.T) {
+	f := engine.Finding{Recommendation: "Check the selected value."}
+	_, _, advice := mdFinding(f, false)
+	_, _, held := mdFinding(f, true)
+	_, _, empty := mdFinding(engine.Finding{}, true)
+	if advice != f.Recommendation || held == advice || held == empty || empty != "" {
+		t.Fatalf("advice %q, withheld %q, absent %q", advice, held, empty)
+	}
+}

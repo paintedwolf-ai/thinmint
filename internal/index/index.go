@@ -387,7 +387,7 @@ func (r *Revision) Tests(path string, limit uint64) ([]*graph.Test, error) {
 }
 
 // Read visits the tests of path in blocks. A nil consumer requests the whole file.
-func (r *Revision) Read(path string, limit uint64, consume func([]lower.DeclarationRows)) ([]*graph.Test, error) {
+func (r *Revision) Read(path string, limit uint64, consume lower.Consumer) ([]*graph.Test, error) {
 	t, ok := r.program.Tree(path)
 	if !ok {
 		return nil, nil

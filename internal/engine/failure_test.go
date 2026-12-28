@@ -237,7 +237,7 @@ func TestUnpairedAfterBaseFailure(t *testing.T) {
 			}
 			tests := revision(2, "")[:1]
 			current := &snapshot{selected: map[string]bool{path: true}, files: map[string]string{path: "new"}}
-			current.read = func(_ string, _ func([]graphlower.DeclarationRows)) ([]*graph.Test, error) { return tests, nil }
+			current.read = func(_ string, _ graphlower.Consumer) ([]*graph.Test, error) { return tests, nil }
 			old := &snapshot{files: map[string]string{origin: "old"}, tracked: map[string]bool{origin: true}}
 			failed := tc.phase == "discovery"
 			old.failed = func() map[string]error {
@@ -256,7 +256,7 @@ func TestUnpairedAfterBaseFailure(t *testing.T) {
 				before[0].Operations = nil
 				before[1].Fail()
 			}
-			old.read = func(file string, _ func([]graphlower.DeclarationRows)) ([]*graph.Test, error) {
+			old.read = func(file string, _ graphlower.Consumer) ([]*graph.Test, error) {
 				if file != origin {
 					return nil, nil
 				}
@@ -380,15 +380,22 @@ func TestFileDefectPreservesIndependentFindings(t *testing.T) {
 	}
 	const broken = "test_broken.py"
 	current := &snapshot{selected: map[string]bool{broken: true, "test_x.py": true}}
-	current.read = func(path string, consume func([]graphlower.DeclarationRows)) ([]*graph.Test, error) {
+	current.read = func(path string, consume graphlower.Consumer) ([]*graph.Test, error) {
+		live := &graphlower.Retention{Path: path, Limit: graph.FileLimit}
 		tests := revision(1, "")
 		if path == broken {
 			tests[0].Path, tests[0].Operations[0].Path = path, path
-			consume([]graphlower.DeclarationRows{{Tests: tests[:1]}})
-			consume([]graphlower.DeclarationRows{{Index: 1, Tests: []*graph.Test{nil}}})
+			if err := consume([]graphlower.DeclarationRows{{Tests: tests[:1]}}, live); err != nil {
+				return nil, err
+			}
+			if err := consume([]graphlower.DeclarationRows{{Index: 1, Tests: []*graph.Test{nil}}}, live); err != nil {
+				return nil, err
+			}
 			return nil, nil
 		}
-		consume([]graphlower.DeclarationRows{{Tests: tests}})
+		if err := consume([]graphlower.DeclarationRows{{Tests: tests}}, live); err != nil {
+			return nil, err
+		}
 		return nil, nil
 	}
 	r := newReport(plan.Digest)
@@ -421,10 +428,15 @@ func TestFullScanLateDeclarations(t *testing.T) {
 		}
 		current := &snapshot{}
 		opts := Options{Diagnostics: true}
-		current.read = func(file string, consume func([]graphlower.DeclarationRows)) ([]*graph.Test, error) {
+		current.read = func(file string, consume graphlower.Consumer) ([]*graph.Test, error) {
+			live := &graphlower.Retention{Path: file, Limit: graph.FileLimit}
 			// The still-pending child is delivered on the second pass.
-			consume([]graphlower.DeclarationRows{{Index: 0, Tests: tests[:1]}, {Index: 2, Tests: tests[2:]}})
-			consume([]graphlower.DeclarationRows{{Index: 1, Tests: tests[1:2]}})
+			if err := consume([]graphlower.DeclarationRows{{Index: 0, Tests: tests[:1]}, {Index: 2, Tests: tests[2:]}}, live); err != nil {
+				return nil, err
+			}
+			if err := consume([]graphlower.DeclarationRows{{Index: 1, Tests: tests[1:2]}}, live); err != nil {
+				return nil, err
+			}
 			return nil, nil
 		}
 		got, lost, err := current.fullFile(path, plan, opts)
