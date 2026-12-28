@@ -10,7 +10,7 @@ import (
 )
 
 type argument struct {
-	label      string
+	at         syntax.Node
 	spread     bool
 	keyed      bool
 	keys       []string
@@ -21,9 +21,16 @@ type argument struct {
 	value      *graph.Value
 }
 
+func (a argument) label() string {
+	if !a.at.Valid() { // implicit argument
+		return ""
+	}
+	return a.at.Label()
+}
+
 func supplied(n syntax.Node, value *graph.Value) argument {
 	kind := n.Attr(syntax.AttrSpread)
-	a := argument{label: n.Label(), spread: kind != "", keyed: kind == "map", value: value}
+	a := argument{at: n, spread: kind != "", keyed: kind == "map", value: value}
 	if a.keyed {
 		a.keys, a.knownKeys, a.invalidKey = mapSpreadKeys(n.One(syntax.PartValue))
 	} else if a.spread {
@@ -132,7 +139,7 @@ func listSpreadLen(v syntax.Node) (minLen int, exact bool) {
 func passedArgs(arguments []argument) []passed {
 	given := make([]passed, len(arguments))
 	for i, a := range arguments {
-		given[i] = passed{label: a.label, spread: a.spread, keyed: a.keyed, keys: a.keys, knownKeys: a.knownKeys, invalidKey: a.invalidKey, minLen: a.minLen, knownLen: a.knownLen}
+		given[i] = passed{label: a.label(), spread: a.spread, keyed: a.keyed, keys: a.keys, knownKeys: a.knownKeys, invalidKey: a.invalidKey, minLen: a.minLen, knownLen: a.knownLen}
 	}
 	return given
 }
@@ -157,7 +164,7 @@ func (c *call) takeReceiver(fn syntax.Node) *graph.Value {
 		return nil
 	}
 	first := c.arguments[0]
-	if first.label == "" {
+	if first.label() == "" {
 		c.arguments = c.arguments[1:]
 		return first.value
 	}
@@ -167,7 +174,7 @@ func (c *call) takeReceiver(fn syntax.Node) *graph.Value {
 	}
 	name := parameterName(parameters[0])
 	left := passing{slices.Clone(c.arguments)}
-	receiver, ok := left.take(func(a argument) bool { return a.label == name && !a.spread })
+	receiver, ok := left.take(func(a argument) bool { return a.label() == name && !a.spread })
 	if !ok {
 		return nil
 	}
@@ -682,8 +689,8 @@ func (m *maker) collected(p syntax.Node, args []argument, indices []int) *graph.
 		if a.spread {
 			v = m.derived(p, spreadKind, v)
 		} else if keyed {
-			key := m.literal(p, syntax.LiteralValue{Form: "text", Value: a.label, Complete: true})
-			v = m.pair(p, key, v)
+			key := m.literal(a.at, syntax.LiteralValue{Form: "text", Value: a.label(), Complete: true})
+			v = m.pair(a.at, key, v)
 		}
 		parts = append(parts, v)
 	}
