@@ -1155,7 +1155,9 @@ func TestGateAcksBinaryAndDirectReaderGitIsolation(t *testing.T) {
 		if len(idIdxRep.Groups) != 1 || idIdxRep.Groups[0].Declaration.Path != "test_target.py" || idIdxRep.Groups[0].Test != "test_const" || len(idIdxRep.Groups[0].Findings) != 1 || idIdxRep.Groups[0].Findings[0].Rule.ID != "GCONST" || idIdxRep.Groups[0].Findings[0].ID == "" {
 			t.Fatalf("newIdentityRepo under index-only override got groups=%+v, want test_target.py::test_const GCONST finding", idIdxRep.Groups)
 		}
-		testgit.AssertRepoUnchanged(t, decoy, decoyBefore)
+		if decoyAfter := testgit.SnapshotRepo(t, decoy); !reflect.DeepEqual(decoyBefore, decoyAfter) {
+			t.Fatalf("decoy scratch repo mutated during index-only subtest:\nbefore: %+v\nafter:  %+v", decoyBefore, decoyAfter)
+		}
 	})
 
 	// Full decoy repository overrides plus malformed global config.
