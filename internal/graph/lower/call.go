@@ -162,7 +162,7 @@ func (c call) perform() *graph.Value {
 	}
 	known := c.about[c.callee]
 	callee := c.at.One(syntax.PartCallee)
-	if known.runs == nil && !known.class.Valid() && callee.Valid() {
+	if known.runs == nil && !known.class().Valid() && callee.Valid() {
 		if fns, complete, _ := c.Functions(callee); complete && len(fns) == 1 && !c.replacedByAnnotation(fns[0]) {
 			known.runs = &closure{node: fns[0], up: c.frameAround(fns[0]), self: c.receiver}
 		}
@@ -179,8 +179,8 @@ func (c call) perform() *graph.Value {
 		v := c.apply(fn)
 		c.mayBeReplaced(c.test.Operations[from:])
 		return v
-	case known.class.Valid():
-		return c.construct(known.class)
+	case known.class().Valid():
+		return c.construct(known.class())
 	}
 	if id := c.Identity(c.at.One(syntax.PartCallee)); c.isFailureType(id) {
 		v, made := c.operation(), c.makes(id, c.at.All(syntax.PartArguments))
