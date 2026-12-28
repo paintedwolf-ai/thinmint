@@ -745,220 +745,87 @@ rules:
 	}
 }
 
-func TestEndToEndRM03SiblingGroundingAndUnrelatedControl(t *testing.T) {
-	bundledPlan := bundledPlanForTests(t)
-
-	// Positive: sibling case calls exact same production target with identical
-	// arguments and asserts equality against ["a", "b"], proving membership rejects ["", ""].
-	posRepo := t.TempDir()
-	prodPy := "def totals(c):\n    return ['a', 'b']\n\ndef other_totals(c):\n    return ['a', 'b']\n"
-	if err := os.WriteFile(filepath.Join(posRepo, "cart.py"), []byte(prodPy), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	posPy := `from cart import totals
-
+func TestEndToEndRM03LocalAdvice(t *testing.T) {
+	plan := bundledPlanForTests(t)
+	const prod = "def totals(c):\n    return ['a', 'b']\n\ndef other_totals(c):\n    return ['a', 'b']\n"
+	const size = `
 def test_totals_size():
     items = totals("cart")
     assert len(items) == 2
-
+`
+	const contents = `
 def test_totals_contents():
     items = totals("cart")
     assert items == ["a", "b"]
 `
-	if err := os.WriteFile(filepath.Join(posRepo, "test_sibling.py"), []byte(posPy), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	runGit(t, posRepo, "init", "-q")
-	runGit(t, posRepo, "add", "cart.py", "test_sibling.py")
-	runGit(t, posRepo, "commit", "-q", "-m", "init")
-
-	orig, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chdir(posRepo); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chdir(orig) })
-
-	repPos, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	matchedPos := 0
-	for _, g := range repPos.Groups {
-		if g.Test != "test_totals_size" {
-			continue
-		}
-		for _, f := range g.Findings {
-			if f.Rule.Claim == "admits" && f.Witness != nil && f.Witness.ValidatedValue != "" {
-				matchedPos++
-				if f.RecommendedCheck != "membership" {
-					t.Fatalf("sibling-grounded size check expected RecommendedCheck=membership, got %q (witness=%+v)", f.RecommendedCheck, f.Witness)
-				}
-				if !strings.HasPrefix(f.Witness.GroundSite, "test_sibling.py:") {
-					t.Fatalf("expected sibling expectation location in Witness.GroundSite, got %q", f.Witness.GroundSite)
-				}
-			}
-		}
-	}
-	if matchedPos == 0 {
-		t.Fatalf("expected admits finding with validated witness on test_totals_size, got groups=%+v", repPos.Groups)
-	}
-
-	// Controls: separate each unrelated/shadowed sibling case into its own repo
-	// so each independently proves abstention while retaining the underlying finding.
-	controlCases := []struct {
-		name string
-		src  string
-	}{
-		{
-			name: "different_target",
-			src: `from cart import totals, other_totals
-
-def test_totals_size():
+	const conflict = `
+def test_other_contents():
     items = totals("cart")
-    assert len(items) == 2
-
-def test_other_call():
-    items = other_totals("cart")
-    assert items == ["a", "b"]
-`,
-		},
-		{
-			name: "different_argument",
-			src: `from cart import totals
-
-def test_totals_size():
-    items = totals("cart")
-    assert len(items) == 2
-
-def test_other_arg():
-    items = totals("other_cart")
-    assert items == ["a", "b"]
-`,
-		},
-		{
-			name: "nested_def_shadow",
-			src: `from cart import totals
-
-def test_totals_size():
-    items = totals("cart")
-    assert len(items) == 2
-
+    assert items == ["c", "d"]
+`
+	for _, tc := range []struct{ name, body string }{
+		{"alone", size},
+		{"before", contents + size},
+		{"after", size + contents},
+		{"conflict_after", size + contents + conflict},
+		{"conflict_before", conflict + contents + size},
+		{"different_target", size + strings.Replace(contents, "items = totals", "items = other_totals", 1)},
+		{"different_argument", size + strings.Replace(contents, "cart", "other_cart", 1)},
+		{"nested_def_shadow", size + `
 def test_shadowed_same_spelling():
     def totals(c):
         return ["a", "b"]
     items = totals("cart")
     assert items == ["a", "b"]
-`,
-		},
-	}
-	for _, tc := range controlCases {
+`},
+		{"idle", size + `
+def test_idle():
+    return
+    assert totals("cart") == ["a", "b"]
+`},
+		{"expected_failure", size + `
+def test_expected_failure():
+    import pytest
+    with pytest.raises(ValueError):
+        assert totals("cart") == ["a", "b"]
+`},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctrlRepo := t.TempDir()
-			if err := os.WriteFile(filepath.Join(ctrlRepo, "cart.py"), []byte(prodPy), 0o600); err != nil {
+			repo := t.TempDir()
+			t.Chdir(repo)
+			src := "from cart import totals, other_totals\n" + tc.body
+			if err := os.WriteFile("cart.py", []byte(prod), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(ctrlRepo, "test_sibling.py"), []byte(tc.src), 0o600); err != nil {
+			if err := os.WriteFile("test_sibling.py", []byte(src), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			runGit(t, ctrlRepo, "init", "-q")
-			runGit(t, ctrlRepo, "add", "cart.py", "test_sibling.py")
-			runGit(t, ctrlRepo, "commit", "-q", "-m", "init")
-			if err := os.Chdir(ctrlRepo); err != nil {
-				t.Fatal(err)
-			}
-			repCtrl, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
+			runGit(t, repo, "init", "-q")
+			runGit(t, repo, "add", "cart.py", "test_sibling.py")
+			runGit(t, repo, "commit", "-q", "-m", "init")
+			rep, err := engine.Scan(plan, engine.Options{Severity: "low"})
 			if err != nil {
 				t.Fatal(err)
 			}
-			matchedCtrl := 0
-			for _, g := range repCtrl.Groups {
+			if len(rep.Run.Errors) != 0 || rep.Run.Tests != strings.Count(tc.body, "def test_") {
+				t.Fatalf("incomplete fixture: %+v", rep.Run)
+			}
+			for _, g := range rep.Groups {
 				if g.Test != "test_totals_size" {
 					continue
 				}
 				for _, f := range g.Findings {
-					if f.Rule.Claim == "admits" && f.Witness != nil && f.Witness.ValidatedValue != "" {
-						matchedCtrl++
-						if f.RecommendedCheck != "" || f.Witness.GroundSite != "" {
-							t.Fatalf("%s must abstain, got check=%q ground=%q", tc.name, f.RecommendedCheck, f.Witness.GroundSite)
-						}
+					if f.Rule.ID != "T703" {
+						continue
 					}
+					if f.Witness == nil || !f.Witness.Validated || f.Witness.ValidatedValue == "" || f.Witness.RejectingKind != "" || f.RecommendedCheck != "" || f.Recommendation == "" {
+						t.Fatalf("expected a validated size alternative with local advice: %+v", f)
+					}
+					return
 				}
 			}
-			if matchedCtrl == 0 {
-				t.Fatalf("%s: expected admits finding with validated witness on test_totals_size, got groups=%+v", tc.name, repCtrl.Groups)
-			}
+			t.Fatal("missing size finding")
 		})
-	}
-
-	// Control 2: conflicting sibling expectations in BOTH declaration orders -> MUST abstain in both orders.
-	conflictOrders := []string{
-		`from cart import totals
-
-def test_totals_size():
-    items = totals("cart")
-    assert len(items) == 2
-
-def test_sibling_a():
-    items = totals("cart")
-    assert items == ["a", "b"]
-
-def test_sibling_b():
-    items = totals("cart")
-    assert items == ["c", "d"]
-`,
-		`from cart import totals
-
-def test_sibling_b():
-    items = totals("cart")
-    assert items == ["c", "d"]
-
-def test_sibling_a():
-    items = totals("cart")
-    assert items == ["a", "b"]
-
-def test_totals_size():
-    items = totals("cart")
-    assert len(items) == 2
-`,
-	}
-	for idx, src := range conflictOrders {
-		confRepo := t.TempDir()
-		if err := os.WriteFile(filepath.Join(confRepo, "cart.py"), []byte(prodPy), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(confRepo, "test_conflict.py"), []byte(src), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		runGit(t, confRepo, "init", "-q")
-		runGit(t, confRepo, "add", "cart.py", "test_conflict.py")
-		runGit(t, confRepo, "commit", "-q", "-m", "init")
-		if err := os.Chdir(confRepo); err != nil {
-			t.Fatal(err)
-		}
-		repConf, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		matchedConf := 0
-		for _, g := range repConf.Groups {
-			if g.Test != "test_totals_size" {
-				continue
-			}
-			for _, f := range g.Findings {
-				if f.Rule.Claim == "admits" && f.Witness != nil && f.Witness.ValidatedValue != "" {
-					matchedConf++
-					if f.RecommendedCheck != "" {
-						t.Fatalf("order %d: conflicting sibling expectations must abstain, got %q", idx, f.RecommendedCheck)
-					}
-				}
-			}
-		}
-		if matchedConf == 0 {
-			t.Fatalf("order %d: expected admits finding with validated witness on test_totals_size", idx)
-		}
 	}
 }
 
@@ -1068,7 +935,7 @@ def test_impure_contents():
 	for _, g := range repImpure.Groups {
 		if g.Test == "test_impure_size" {
 			for _, f := range g.Findings {
-				if f.RecommendedCheck != "" || (f.Witness != nil && f.Witness.GroundSite != "") {
+				if f.RecommendedCheck != "" {
 					t.Fatalf("incomplete callee must not ground sibling advice, got check=%q witness=%+v", f.RecommendedCheck, f.Witness)
 				}
 			}
@@ -1534,7 +1401,7 @@ def test_impure_collection_size_only():
 	// 4. Control: impure_collection ([1, external_effect(n)]) MUST NOT grant a pure summary
 	// or sibling-grounded recommended_check.
 	for _, f := range byTest["test_impure_collection_size_only"] {
-		if f.RecommendedCheck != "" || (f.Witness != nil && f.Witness.GroundSite != "") {
+		if f.RecommendedCheck != "" {
 			t.Fatalf("impure collection element must NOT grant a pure summary or sibling grounding, got %+v", f)
 		}
 		if f.Rule.ID == "T703" {
@@ -1587,12 +1454,9 @@ test("local shadow after declaration", () => {
 	}
 	runGit(t, repo, "init", "-q")
 	t.Chdir(repo)
-	for _, tc := range []struct{ matcher, check, site string }{
-		{"toEqual", "", ""},
-		{"toStrictEqual", "membership", "cart.test.js:5"},
-	} {
-		t.Run(tc.matcher, func(t *testing.T) {
-			src := strings.Replace(testJS, "toEqual", tc.matcher, 1)
+	for _, matcher := range []string{"toEqual", "toStrictEqual"} {
+		t.Run(matcher, func(t *testing.T) {
+			src := strings.Replace(testJS, "toEqual", matcher, 1)
 			if err := os.WriteFile("cart.test.js", []byte(src), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -1613,11 +1477,11 @@ test("local shadow after declaration", () => {
 							continue
 						}
 						found = true
-						if f.Witness == nil || !f.Witness.Validated || f.RecommendedCheck != tc.check || f.Witness.GroundSite != tc.site {
+						if f.Witness == nil || !f.Witness.Validated || f.RecommendedCheck != "" || f.Witness.RejectingKind != "" {
 							t.Errorf("imported totals: check %q, witness %+v", f.RecommendedCheck, f.Witness)
 						}
 					case "hoisted local shadow before declaration", "local shadow after declaration":
-						if f.RecommendedCheck != "" || (f.Witness != nil && f.Witness.GroundSite != "") {
+						if f.RecommendedCheck != "" {
 							t.Errorf("imported sibling used for %s: %+v", g.Test, f)
 						}
 					}

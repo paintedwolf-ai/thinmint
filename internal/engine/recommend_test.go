@@ -6,7 +6,6 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/docload"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -492,77 +491,23 @@ func TestReplayAlternativeSoundness(t *testing.T) {
 	}
 }
 
-func TestIdleSiblingEqualityNeverGroundsAdvice(t *testing.T) {
-	lowerFile := func(src string) []*graph.Test {
-		t.Helper()
-		idx := index.New(nil, nil)
-		if err := idx.Add("prod.py", []byte("def calc(x):\n    return x\n")); err != nil {
-			t.Fatal(err)
+func TestRejectingKindUsesOnlyWholeResultExpectation(t *testing.T) {
+	expected := &graph.Value{Kind: "collection", Args: []*graph.Value{{Kind: "number", Raw: "1"}}}
+	alt := answer{"collection", "[2]"}
+	v := &constraintObservation{kind: "equality", expected: expected}
+	if got := rejectingKindForConstraintObservation(v, alt); got != "membership" {
+		t.Fatalf("missing element should reject alternative, got %q", got)
+	}
+	for _, other := range []*constraintObservation{
+		nil,
+		{kind: "equality"},
+		{kind: "equality", expected: &graph.Value{Unknown: true}},
+		{kind: "equality", expected: expected, uncertain: true},
+		{kind: "equality", expected: expected, part: part{v: expected}},
+		{kind: "cardinality", expected: expected},
+	} {
+		if got := rejectingKindForConstraintObservation(other, alt); got != "" {
+			t.Errorf("insufficient whole-result evidence %+v suggested %q", other, got)
 		}
-		if err := idx.Add("test_ground.py", []byte(src)); err != nil {
-			t.Fatal(err)
-		}
-		lowered, readErr := idx.Open().Tests("test_ground.py", graph.FileLimit)
-		if readErr != nil {
-			t.Fatal(readErr)
-		}
-		return lowered
-	}
-	findTest := func(tests []*graph.Test, name string) *graph.Test {
-		for _, gt := range tests {
-			if gt.Name == name {
-				return gt
-			}
-		}
-		t.Fatalf("missing test %q", name)
-		return nil
-	}
-
-	// Idle sibling equality after unconditional return must NOT ground advice.
-	idleTests := lowerFile(`from prod import calc
-def test_weak():
-    assert calc("ok") is not None
-def test_sibling_idle():
-    return
-    assert calc("ok") == "ok"
-`)
-	weakIdle := findTest(idleTests, "test_weak")
-	if len(weakIdle.Operations) != 1 {
-		t.Fatalf("expected 1 op in test_weak, got %d", len(weakIdle.Operations))
-	}
-	if ans, _, ok := groundedExpectedForOperation(idleTests, weakIdle, weakIdle.Operations[0]); ok {
-		t.Fatalf("idle sibling equality must not ground advice, got %+v", ans)
-	}
-
-	// Expected-failure sibling equality (e.g. pytest.raises) must NOT ground advice.
-	efTests := lowerFile(`import pytest
-from prod import calc
-def test_weak():
-    assert calc("ok") is not None
-def test_sibling_raises():
-    with pytest.raises(ValueError):
-        assert calc("ok") == "wrong"
-`)
-	weakEF := findTest(efTests, "test_weak")
-	if len(weakEF.Operations) != 1 {
-		t.Fatalf("expected 1 op in test_weak, got %d", len(weakEF.Operations))
-	}
-	if ans, _, ok := groundedExpectedForOperation(efTests, weakEF, weakEF.Operations[0]); ok {
-		t.Fatalf("expected_failure sibling equality must not ground advice, got %+v", ans)
-	}
-
-	// Paired reachable sibling equality DOES ground advice.
-	liveTests := lowerFile(`from prod import calc
-def test_weak():
-    assert calc("ok") is not None
-def test_sibling_live():
-    assert calc("ok") == "ok"
-`)
-	weakLive := findTest(liveTests, "test_weak")
-	if len(weakLive.Operations) != 1 {
-		t.Fatalf("expected 1 op in test_weak, got %d", len(weakLive.Operations))
-	}
-	if ans, _, ok := groundedExpectedForOperation(liveTests, weakLive, weakLive.Operations[0]); !ok || ans.Raw != "ok" {
-		t.Fatalf("reachable sibling equality expected grounded \"ok\", got %+v (ok=%v)", ans, ok)
 	}
 }
