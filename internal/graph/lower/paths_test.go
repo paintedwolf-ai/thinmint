@@ -194,3 +194,28 @@ func TestSharedChoices(t *testing.T) {
 		t.Fatalf("lost a repeated choice or changed its position: %+v", got)
 	}
 }
+
+func TestSettlingPreservesJoinedValues(t *testing.T) {
+	w := &merging{ways: &ways{maker: &maker{}, memory: newMemory()}}
+	guard, value := &graph.Value{}, &graph.Value{}
+	joined, unset := &graph.Value{Kind: graph.JoinKind}, &graph.Value{Kind: graph.JoinKind}
+	branch := func(truth bool, v *graph.Value) path {
+		c := w.more(nil, guard, nil, truth)
+		c = w.more(c, joined, v, false)
+		return path{known: w.more(c, unset, nil, false)}
+	}
+	keeps := func(p path, v *graph.Value) bool {
+		a, b := p.choiceOf(joined), p.choiceOf(unset)
+		return a != nil && a.is == v && b != nil && b.is == nil
+	}
+	for _, other := range []*graph.Value{nil, {}} {
+		got := w.settle([]path{branch(true, value), branch(false, other)})
+		if len(got) != 2 || !keeps(got[0], value) || !keeps(got[1], other) {
+			t.Errorf("distinct choices merged or reordered for %p", other)
+		}
+	}
+	got := w.settle([]path{branch(true, value), branch(false, value)})
+	if len(got) != 1 || got[0].choiceOf(guard) != nil || !keeps(got[0], value) {
+		t.Error("opposite guards with equal choices should lose only the guard")
+	}
+}
