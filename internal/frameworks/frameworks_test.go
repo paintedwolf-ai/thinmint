@@ -34,7 +34,7 @@ func TestLoad(t *testing.T) {
 		{"range without its ends", head + "  in: {effect: check, kind: within, operands: [{bound: 1}, {bound: 2}]}", "", "take two bounds"},
 		{"tolerance", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0}, {tolerance: [2, {argument: delta}], unit: places, default: 7}]}", "", ""},
 		{"unit of something else", head + "  eq: {effect: check, kind: equal, operands: [{expected: 0, unit: ulps}]}", "", "unit to a tolerance"},
-		{"syntax of an equality", head + "  eq: {effect: check, kind: equal, syntax: regex}", "", "belong to kind: pattern"},
+		{"syntax of an equality", head + "  eq: {effect: check, kind: equal, syntax: regex}", "", "syntax belongs to kind: pattern"},
 		{"alternatives without a choice", head + "  eq: [{effect: check, kind: equal}, {effect: check, kind: equal}]", "", "an alternative needs takes"},
 		{"option without an argument", head + "  eq: {effect: check, kind: equal, options: [{at: {argument: x}, type: none, then: {kind: truthy}}]}", "", "an option asks for"},
 		{"operand without an argument", head + "  eq: {effect: check, kind: equal, operands: [{expected: 1, type: none}]}", "", "only an alternative"},
