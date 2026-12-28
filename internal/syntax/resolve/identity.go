@@ -64,11 +64,16 @@ const (
 	flagAmbientNull                           // an alias keeps the value of the ambient binding
 	flagReceiver                              // a type names members without naming their storage
 	flagFieldKey                              // a bare key names a field or could do so
+	flagConstructed                           // member selected through an inferred exact instance
 )
 
 // An external member reached through a receiver can have the same qualified
 // name as one on the module without sharing its storage.
 func (id Identity) onReceiver() bool { return id.flags&flagReceiver != 0 }
+
+// OnConstructedReceiver reports that the member relies on the class
+// produced by the written construction, not an independent static type.
+func (id Identity) OnConstructedReceiver() bool { return id.flags&flagConstructed != 0 }
 
 // Provided names a value supplied to a test by its framework.
 func Provided(name string) *Identity {

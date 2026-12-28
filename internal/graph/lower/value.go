@@ -782,9 +782,12 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	// share the value discovered by the first read.
 	if keyed {
 		id := w.Identity(n.One(syntax.PartValue))
-		if id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Function && (selected.Outcome != resolve.Definite || selected.Decl != id.Decl) {
+		if id.Outcome == resolve.Definite && (id.Decl.Kind() == syntax.Function || id.Decl.Kind() == syntax.Class) && (selected.Outcome != resolve.Definite || selected.Decl != id.Decl) {
 			v.Unknown = true
 			return v
+		}
+		if selected.Outcome == resolve.Definite && selected.Decl.Kind() == syntax.Class {
+			w.declared(v, selected, nil)
 		}
 		if s.object == nil {
 			return v

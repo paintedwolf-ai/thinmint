@@ -127,7 +127,7 @@ func (w *state) memberIdentity(n syntax.Node, object, given *graph.Value) (resol
 	id := w.Identity(n)
 	// The declared method can depend on the written constructor. A
 	// different or unresolved producer does not establish that class.
-	if given != nil && id.Outcome == resolve.Definite && (id.Decl.Kind() == syntax.Function || id.Decl.Kind() == syntax.Class) {
+	if given != nil && id.OnConstructedReceiver() {
 		if op := given.Origin; given.Unknown || op != nil && (op.Unknown || op.ConfiguredReturn) {
 			return resolve.Identity{}, false
 		}
