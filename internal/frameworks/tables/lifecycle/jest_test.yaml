@@ -10,5 +10,5 @@ names:
   todo: {modifies: [skip]}
   failing: {modifies: [must_fail]}
   concurrent: {modifies: [tag]}
-  each: {registers: rows, by: call, rows: {source: values, at: {argument: 0}, reach: position}}
+  each: {registers: rows, by: call, rows: {source: values, at: {argument: 0}, reach: arrays}}
   (): {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, through: parameter, matched: position, provides: DoneCallback}
