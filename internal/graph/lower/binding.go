@@ -256,7 +256,7 @@ func (b binder) bindThrough(t syntax.Node, p, v *graph.Value) {
 	if s := b.about[p].address; s != nil {
 		if b.views[p] != nil {
 			b.markWrite(p)
-			spread{&b.state}.mutation().loseViews(p, cmp.Or(v, p), t)
+			spread{&b.state}.mutation().loseProjections(p, cmp.Or(v, p), t)
 		}
 		b.set(s, v)
 		return
@@ -445,8 +445,7 @@ func (b binder) write(target syntax.Node, object *graph.Value, name string, v *g
 	}
 	by := cmp.Or(v, object)
 	m := spread{&b.state}.mutation()
-	m.loseHeld(b.someOf[object], by, false)
-	m.loseViews(object, by, target)
+	m.loseProjections(object, by, target)
 	if b.sharedByValue(object) {
 		old := b.now.env.get(b.memberSlot(object, name))
 		if old == nil {

@@ -140,6 +140,14 @@ func (w *ways) shareView(n syntax.Node, object, v *graph.Value) {
 		if !w.indexedStorage(object) {
 			return
 		}
+	case "":
+		// An ordinary range of a list copies the slots, not their contents.
+		if w.about[object].storage == sequenceStorage {
+			a := w.about[v]
+			a.storage = sequenceStorage
+			w.about[v] = a
+		}
+		return
 	default:
 		return
 	}
@@ -216,41 +224,60 @@ func (w *mutation) nestedWrite(object, by *graph.Value, target syntax.Node) {
 // A write to an element can reach the backing storage through any live
 // element slot, even when the element was read earlier. Follow only the
 // evaluated receiver chain. Literal parents are handled by stale.
-func (w *mutation) loseViews(object, by *graph.Value, target syntax.Node) bool {
-	if len(w.views) == 0 {
+func (w *mutation) loseProjections(object, by *graph.Value, target syntax.Node) bool {
+	if len(w.views) == 0 && len(w.someOf) == 0 {
 		return false
 	}
 	if w.about[object].address != nil && w.someOf[object] != nil {
 		w.nestedWrite(object, by, target)
 	}
 	for v := object; v != nil; {
-		w.cost.Work += 1 + len(w.holders[v])
+		source := w.someOf[v]
+		w.cost.Work++
+		if len(w.views) != 0 {
+			w.cost.Work += len(w.holders[v])
+		}
+		if source != nil {
+			w.cost.Work += len(source.Args) + len(source.Deps) + len(w.byObject[source]) + len(w.storedBy[source])
+		}
 		if w.overBudget() {
 			return false
 		}
-		for _, h := range w.holders[v] {
-			parent := h.slot.object
-			if w.views[parent] == nil || !h.live(w.now.env) {
-				continue
-			}
-			if v.Kind == "member" {
-				w.nestedWrite(parent, by, target)
-			}
-			if w.loseGroup(parent, by) && target.Valid() && h.root == v {
-				// This is still the very element being written.
-				w.set(h.slot, v)
-			}
+		// Replacing a slot of a shallow copy cannot change the old
+		// element. Mutating through that slot or escaping it can.
+		replaced := v == object && target.Valid() && w.about[v].storage == sequenceStorage
+		if source != nil && !replaced && w.about[v].address == nil && (v == object || w.views[v] == nil && w.views[source] == nil) {
+			w.loseHeld(source, by, false)
+		}
+		if len(w.views) != 0 {
+			w.loseHolders(v, by, target)
 		}
 		if v.Kind != "member" || len(v.Args) == 0 {
 			break
 		}
-		if selected := w.someOf[v]; selected != nil && w.views[v] == nil {
-			w.nestedWrite(selected, by, target)
-			w.loseGroup(selected, by)
+		if source != nil && w.views[v] == nil {
+			w.nestedWrite(source, by, target)
+			w.loseGroup(source, by)
 		}
 		v = v.Args[0]
 	}
 	return w.loseGroup(object, by)
+}
+
+func (w *mutation) loseHolders(v, by *graph.Value, target syntax.Node) {
+	for _, h := range w.holders[v] {
+		parent := h.slot.object
+		if w.views[parent] == nil || !h.live(w.now.env) {
+			continue
+		}
+		if v.Kind == "member" {
+			w.nestedWrite(parent, by, target)
+		}
+		if w.loseGroup(parent, by) && target.Valid() && h.root == v {
+			// This is still the very element being written.
+			w.set(h.slot, v)
+		}
+	}
 }
 
 // A view can change any slot of the base, including unread literals.
