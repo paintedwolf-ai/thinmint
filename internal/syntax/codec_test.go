@@ -22,6 +22,8 @@ func TestCodecs(t *testing.T) {
 		{"js_name", "a", "a", true},
 		{"jsx_text", "\n  a &amp; b\n  c\n", "a & b c", true},
 		{"jsx_string", `"a &lt; b"`, "a < b", true},
+		{"jsx_character", `&amp;`, "&", true},
+		{"jsx_character", `&#65;`, "A", true},
 		{"go_raw", "`\\n`", `\n`, true},
 	} {
 		pieces, ok := codecs[c.codec].read(literal{text: c.source})
@@ -118,5 +120,64 @@ func TestStatedTypesAreKnown(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// Node-backed parses decode JSX character/string/text and Python string/bytes
+// literals with exact completeness and form, keeping unsupported escapes incomplete.
+func TestParsedLiteralCodecs(t *testing.T) {
+	t.Parallel()
+	type wantLit struct {
+		value    string
+		complete bool
+		form     string
+	}
+	for _, tc := range []struct {
+		name string
+		path string
+		src  string
+		want []wantLit
+	}{
+		{"tsx_char_ref", "a.tsx", `const x = <p>&amp;</p>;`, []wantLit{{"&", true, "text"}}},
+		{"jsx_char_ref", "a.jsx", `const x = <p>&lt;</p>;`, []wantLit{{"<", true, "text"}}},
+		{"tsx_attr_string", "a.tsx", `const x = <div title="a &lt; b" />;`, []wantLit{{"a < b", true, "text"}}},
+		{"tsx_attr_expr", "a.tsx", `const x = <div title={"a&amp;b"} />;`, []wantLit{{"a&amp;b", true, "text"}}},
+		{"tsx_text_trim", "a.tsx", "const x = <p>\n  a &amp; b\n  c\n</p>;", []wantLit{{"a ", true, "text"}, {"&", true, "text"}, {" b c", true, "text"}}},
+		{"py_escapes", "a.py", "x = \"a\\nb\\x41\"\n", []wantLit{{"a\nbA", true, "text"}}},
+		{"py_raw", "a.py", "x = r\"a\\nb\"\n", []wantLit{{`a\nb`, true, "text"}}},
+		{"py_bytes", "a.py", "x = b\"a\\x41\"\n", []wantLit{{"aA", true, "bytes"}}},
+		{"py_named_unicode_incomplete", "a.py", "x = \"\\N{LATIN SMALL LETTER A}\"\n", []wantLit{{"\\N{LATIN SMALL LETTER A}", false, "text"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			surface, ok := language.ForPath(tc.path)
+			if !ok {
+				t.Fatalf("no surface for %s", tc.path)
+			}
+			tree, err := Parse(tc.path, surface, []byte(tc.src))
+			if err != nil {
+				t.Fatalf("Parse(%s): %v", tc.path, err)
+			}
+			var got []wantLit
+			var walk func(Node)
+			walk = func(n Node) {
+				if n.Kind() == Literal {
+					lv := n.Literal()
+					got = append(got, wantLit{value: lv.Value, complete: lv.Complete, form: lv.Form})
+				}
+				for _, ch := range n.Children() {
+					walk(ch)
+				}
+			}
+			walk(tree.Root())
+			if len(got) != len(tc.want) {
+				t.Fatalf("got %+v, want %+v", got, tc.want)
+			}
+			for i := range tc.want {
+				if got[i] != tc.want[i] {
+					t.Errorf("literal[%d] = %+v, want %+v", i, got[i], tc.want[i])
+				}
+			}
+		})
 	}
 }
