@@ -65,10 +65,26 @@ def test_case():
 			t.Errorf("line %d has definite reachability", c.Line)
 		}
 	}
+	tryCheck, exceptCheck := x.Checks[1], x.Checks[2]
+	var tryOnly, exceptOnly bool
 	for _, p := range x.Paths {
+		hasTry := slices.Contains(p.Checks, tryCheck)
+		hasExcept := slices.Contains(p.Checks, exceptCheck)
+		if hasTry && hasExcept {
+			t.Errorf("single path conflated try continuation (line %d) and except continuation (line %d)", tryCheck.Line, exceptCheck.Line)
+		}
+		if hasTry && !hasExcept {
+			tryOnly = true
+		}
+		if hasExcept && !hasTry {
+			exceptOnly = true
+		}
 		if p.IsSuccessful() {
 			t.Error("an open answer gave a successful witness")
 		}
+	}
+	if !tryOnly || !exceptOnly {
+		t.Errorf("expected separate continuation paths: tryOnly=%t exceptOnly=%t", tryOnly, exceptOnly)
 	}
 	got, detail, _ := answer(*pairPlan(t), pair{Surface: "py", Rule: "T405"}, &pairCase{Expect: "match", files: files})
 	if got != "match" {

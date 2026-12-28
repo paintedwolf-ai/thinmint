@@ -159,3 +159,41 @@ def test_size(size):
 		}
 	}
 }
+
+func TestProviderActivationBindsDistinctRowValues(t *testing.T) {
+	t.Parallel()
+	r, err := readCore(python(`import pytest
+
+@pytest.fixture
+def db():
+    handle = connect()
+    assert handle.connected
+    return handle
+
+@pytest.mark.parametrize("n", [1, 2])
+def test_query(n, db):
+    assert db.ready
+    assert n > 0
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := r.all()
+	if len(all) != 2 {
+		t.Fatalf("got %d rows, want 2", len(all))
+	}
+	seen := map[string]bool{}
+	for _, x := range all {
+		if len(x.Checks) != 3 {
+			t.Fatalf("%s: got %d checks, want 3", x.Name, len(x.Checks))
+		}
+		paramVal := x.Checks[2].Operands[0]
+		if paramVal == nil || paramVal.Unknown || paramVal.Raw == "" {
+			t.Fatalf("%s: missing bound row parameter value: %+v", x.Name, paramVal)
+		}
+		seen[paramVal.Raw] = true
+	}
+	if !seen["1"] || !seen["2"] || len(seen) != 2 {
+		t.Fatalf("bound row values = %v, want {1, 2}", seen)
+	}
+}
