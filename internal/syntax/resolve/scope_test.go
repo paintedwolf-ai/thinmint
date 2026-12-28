@@ -121,3 +121,50 @@ func TestVariableSelectionLeavesScopeIntact(t *testing.T) {
 		}
 	}
 }
+
+func TestFunctionBodyHoistsItsDeclarations(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, header := range []string{"function read(", "const read = ("} {
+			t.Run(ext+"/"+header, func(t *testing.T) {
+				close := ") {"
+				if header == "const read = (" {
+					close = ") => {"
+				}
+				signature := ""
+				if ext != "js" {
+					signature = "function price(n: number): number;\n"
+				}
+				path, lib := "shop."+ext, "catalog."+ext
+				src := `import {price} from "./catalog"
+price(1) //outer
+` + header + `
+  fallback = price(1) //default
+` + close + `
+  const a = price(1) //early
+  ` + signature + `function price(n) { return n + 1 }
+  return price(a) //late
+}
+price(2) //outside
+`
+				p := project(t, nil, map[string]string{path: src, lib: "export function price(n) {return n}"})
+				var local syntax.Node
+				for _, site := range []string{"//early", "//late", "//outer", "//default", "//outside"} {
+					got := p.Identity(at(t, p, path, site, "price"))
+					want := lib
+					if site == "//early" || site == "//late" {
+						want = path
+					}
+					if got.Outcome != Definite || got.Decl.Kind() != syntax.Function || got.Decl.Tree().Path() != want || !got.Decl.One(syntax.PartBody).Valid() {
+						t.Errorf("%s resolved to %s, want implementation in %s", site, said(got), want)
+					}
+					if site == "//early" {
+						local = got.Decl
+					}
+					if site == "//late" && local != got.Decl {
+						t.Error("body calls selected different declarations")
+					}
+				}
+			})
+		}
+	}
+}
