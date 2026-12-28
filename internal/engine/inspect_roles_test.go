@@ -45,19 +45,23 @@ func TestPair(t *testing.T) {
 	if err != nil {
 		t.Fatalf("InspectFacts: %v", err)
 	}
-	roles := map[string]string{}
+	type labelRole struct{ label, role string }
+	counts := map[labelRole]int{}
 	for _, e := range rep.Entities {
 		if e.Kind == "Value" {
-			roles[e.Label] = e.Role
+			counts[labelRole{e.Label, e.Role}]++
 		}
 	}
-	if roles["2"] != "parameter" {
-		t.Errorf("key value role = %q, want %q (all=%v)", roles["2"], "parameter", roles)
+	if counts[labelRole{"2", "parameter"}] != 1 {
+		t.Errorf("key parameter \"2\" count = %d, want 1 (all=%v)", counts[labelRole{"2", "parameter"}], counts)
 	}
-	if roles["10"] != "parameter" {
-		t.Errorf("item value role = %q, want %q (all=%v)", roles["10"], "parameter", roles)
+	if counts[labelRole{"10", "parameter"}] != 1 {
+		t.Errorf("item parameter \"10\" count = %d, want 1 (all=%v)", counts[labelRole{"10", "parameter"}], counts)
 	}
-	if roles["1"] == "parameter" {
-		t.Errorf("non-parameter expected literal got role %q (all=%v)", roles["1"], roles)
+	if counts[labelRole{"1", "parameter"}] != 0 {
+		t.Errorf("non-parameter expected literal \"1\" classified as parameter %d times (all=%v)", counts[labelRole{"1", "parameter"}], counts)
+	}
+	if counts[labelRole{"1", "expected"}] != 2 {
+		t.Errorf("expected literal \"1\" count = %d, want 2 (all=%v)", counts[labelRole{"1", "expected"}], counts)
 	}
 }

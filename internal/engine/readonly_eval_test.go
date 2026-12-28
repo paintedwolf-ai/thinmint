@@ -257,6 +257,35 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 		t.Fatal("expected at least one bundled rule example to be checked")
 	}
 
+	// Direct positive evaluation controls: verify Report.analyze actually runs
+	// rule evaluation and base-paired change evaluation (emitting real findings),
+	// not merely producing empty reports and diagnostics.
+	posSnap, posFiles := buildSnapshot("positive test rule", map[string]string{
+		"test_pos.py": "def test_pos():\n    assert True\n",
+	})
+	posRep := newReport(plan.Digest)
+	posRep.analyze(plan, Options{Rules: []string{"T405"}, Diagnostics: true}, posSnap, nil, "test_pos.py", posFiles["test_pos.py"], priorEvidence{})
+	if len(posRep.Run.Errors) != 0 || len(posRep.Diagnostics) != 1 || len(posRep.Groups) != 1 || len(posRep.Groups[0].Findings) == 0 {
+		t.Fatalf("positive test-scope control did not emit T405 finding: errs=%v diags=%d groups=%+v", posRep.Run.Errors, len(posRep.Diagnostics), posRep.Groups)
+	}
+
+	baseSnap, baseFiles := buildSnapshot("positive change base", map[string]string{
+		"prod.py":     "def score(n):\n    return n + 1\n",
+		"test_chg.py": "from prod import score\ndef test_chg():\n    assert score(1) == 2\n",
+	})
+	curSnap, curFiles := buildSnapshot("positive change current", map[string]string{
+		"prod.py":     "def score(n):\n    return n + 1\n",
+		"test_chg.py": "from prod import score\ndef test_chg():\n    assert score(1) > 0\n",
+	})
+	chgRep := newReport(plan.Digest)
+	chgRep.analyze(plan, Options{Rules: []string{"T501"}, Diagnostics: true}, curSnap, baseSnap, "test_chg.py", curFiles["test_chg.py"], priorEvidence{
+		tests:  baseFiles["test_chg.py"],
+		paired: map[*graph.Test]*graph.Test{curFiles["test_chg.py"][0]: baseFiles["test_chg.py"][0]},
+	})
+	if len(chgRep.Run.Errors) != 0 || len(chgRep.Diagnostics) != 1 || len(chgRep.Groups) != 1 || len(chgRep.Groups[0].Findings) == 0 {
+		t.Fatalf("positive change-scope control did not emit T501 finding: errs=%v diags=%d groups=%+v", chgRep.Run.Errors, len(chgRep.Diagnostics), chgRep.Groups)
+	}
+
 	// Stability control: repeated comparison on an unchanged multi-file graph
 	// with a shared pointer across files must agree every time.
 	multiSnap, multiFiles := buildSnapshot("stability", map[string]string{

@@ -565,43 +565,69 @@ def test_sibling_idle():
 		})
 	}
 
-	// Mixed live sibling + disqualified nested finally inside pytest.raises must
-	// still ground from the live sibling rather than falsely abstaining.
-	mixedTests := lowerFile(`import pytest
+	// Mixed live + disqualified nested finally inside the SAME sibling test:
+	// verify the protected check is retained (non-idle) and excluded while the
+	// live check in the same sibling grounds the exact value and source line.
+	sameSiblingTests := lowerFile(`import pytest
 from prod import calc
 def test_weak():
     assert calc("ok") is not None
-def test_sibling_live():
-    assert calc("ok") == "ok"
-def test_sibling_raises_finally():
+def test_sibling_same():
     with pytest.raises(AssertionError):
         try:
             pass
         finally:
             assert calc("ok") == "wrong"
+    assert calc("ok") == "ok"
 `)
-	weakMixed := findTest(mixedTests, "test_weak")
-	if ans, _, ok := groundedExpectedForOperation(mixedTests, weakMixed, weakMixed.Operations[0]); !ok || ans.Raw != "ok" {
-		t.Fatalf("mixed live + disqualified nested finally expected grounded \"ok\", got %+v (ok=%v)", ans, ok)
+	weakSame := findTest(sameSiblingTests, "test_weak")
+	sibSame := findTest(sameSiblingTests, "test_sibling_same")
+	if len(sibSame.Checks) != 2 {
+		t.Fatalf("expected 2 checks in test_sibling_same, got %d", len(sibSame.Checks))
+	}
+	protectedRetained := false
+	for _, ck := range sibSame.Checks {
+		if ck.Span.Line == 10 {
+			protectedRetained = !sibSame.IsIdle(ck) && inExpectedFailureScope(sibSame, ck)
+		}
+	}
+	if !protectedRetained {
+		t.Fatalf("expected non-idle protected check at line 10 in test_sibling_same: %+v", sibSame.Checks)
+	}
+	if ans, span, ok := groundedExpectedForOperation(sameSiblingTests, weakSame, weakSame.Operations[0]); !ok || ans.Raw != "ok" || span.Line != 11 {
+		t.Fatalf("same-sibling live+protected expected grounded (\"ok\", line 11), got (%+v, line %d, ok=%v)", ans, span.Line, ok)
 	}
 
-	// Ordinary synchronous cleanup (try/finally) outside pytest.raises DOES ground advice.
-	cleanupTests := lowerFile(`from prod import calc
-def test_weak():
-    assert calc("ok") is not None
-def test_sibling_cleanup():
-    try:
-        pass
-    finally:
-        assert calc("ok") == "ok"
-`)
-	weakCleanup := findTest(cleanupTests, "test_weak")
-	if ans, _, ok := groundedExpectedForOperation(cleanupTests, weakCleanup, weakCleanup.Operations[0]); !ok || ans.Raw != "ok" {
-		t.Fatalf("ordinary cleanup outside raises expected grounded \"ok\", got %+v (ok=%v)", ans, ok)
+	// Ordinary synchronous cleanup (try/finally) and ordinary handler (except)
+	// outside pytest.raises DO ground advice.
+	for _, tc := range []struct {
+		name     string
+		body     string
+		wantLine int
+	}{
+		{
+			name:     "ordinary_finally",
+			body:     "    try:\n        pass\n    finally:\n        assert calc(\"ok\") == \"ok\"\n",
+			wantLine: 9,
+		},
+		{
+			name:     "ordinary_except",
+			body:     "    try:\n        raise ValueError(\"x\")\n    except ValueError:\n        assert calc(\"ok\") == \"ok\"\n",
+			wantLine: 9,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tests := lowerFile("from prod import calc\ndef test_weak():\n    assert calc(\"ok\") is not None\ndef test_sibling():\n" + tc.body)
+			weak := findTest(tests, "test_weak")
+			if ans, span, ok := groundedExpectedForOperation(tests, weak, weak.Operations[0]); !ok || ans.Raw != "ok" || span.Line != tc.wantLine {
+				t.Fatalf("%s outside raises expected grounded (\"ok\", line %d), got (%+v, line %d, ok=%v)", tc.name, tc.wantLine, ans, span.Line, ok)
+			}
+		})
 	}
 
-	// Deferred cleanup body (t.Cleanup) is parented under body, not expected_failure,
-	// and remains distinct from synchronous enclosing expected-failure protection.
+	// Deferred cleanup body (t.Cleanup) registered inside assert.Panics runs at
+	// test teardown (parented under body, not expected_failure), distinct from
+	// synchronous equality inside the assert.Panics callback.
 	idxGo := index.New(map[string]bool{"g_test.go": true}, nil)
 	if err := idxGo.Add("g_test.go", []byte(`package p
 import ("testing"; "github.com/stretchr/testify/assert")
@@ -610,8 +636,12 @@ func TestWeak(t *testing.T) {
 	assert.NotEmpty(t, calc("ok"))
 }
 func TestSiblingDeferred(t *testing.T) {
-	t.Cleanup(func() {
-		assert.Equal(t, "ok", calc("ok"))
+	assert.Panics(t, func() {
+		t.Cleanup(func() {
+			assert.Equal(t, "ok", calc("ok"))
+		})
+		assert.Equal(t, "wrong", calc("ok"))
+		panic("boom")
 	})
 }
 `)); err != nil {
@@ -622,11 +652,23 @@ func TestSiblingDeferred(t *testing.T) {
 		t.Fatal(err)
 	}
 	sibDeferred := findTest(goTests, "TestSiblingDeferred")
-	if len(sibDeferred.Checks) != 1 {
-		t.Fatalf("expected 1 check in TestSiblingDeferred, got %d", len(sibDeferred.Checks))
+	var sawDeferredCheck, sawSyncProtectedCheck bool
+	for _, ck := range sibDeferred.Checks {
+		switch ck.Span.Line {
+		case 10:
+			sawDeferredCheck = true
+			if inExpectedFailureScope(sibDeferred, ck) {
+				t.Fatal("deferred t.Cleanup check (line 10) must not be treated as inside expected_failure")
+			}
+		case 12:
+			sawSyncProtectedCheck = true
+			if !inExpectedFailureScope(sibDeferred, ck) {
+				t.Fatal("synchronous check inside assert.Panics (line 12) must be inside expected_failure")
+			}
+		}
 	}
-	if inExpectedFailureScope(sibDeferred, sibDeferred.Checks[0]) {
-		t.Fatal("deferred t.Cleanup check must not be treated as inside expected_failure")
+	if !sawDeferredCheck || !sawSyncProtectedCheck {
+		t.Fatalf("expected both deferred (line 10) and synchronous protected (line 12) checks, got %+v", sibDeferred.Checks)
 	}
 
 	// Paired reachable sibling equality DOES ground advice.

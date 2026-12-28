@@ -770,14 +770,24 @@ func TestRows(t *testing.T) {
 					if gotAck != wantSurvive {
 						t.Errorf("%s row %d (%s): singleton ack=%v, want %v (acked=%v)", values, rowIdx, prior[rowIdx], gotAck, wantSurvive, single.Acknowledged)
 					}
+					if !wantSurvive && len(single.Acknowledged) != 0 {
+						t.Errorf("%s row %d: non-surviving singleton mask must produce zero acknowledgements, got %v", values, rowIdx, single.Acknowledged)
+					}
 				}
 			}
 		})
 	}
 
-	t.Run("reassigned item drops original literal authorization", func(t *testing.T) {
-		render := func(reassign string) map[string]string {
-			return map[string]string{"cases_test.go": fmt.Sprintf(`package p
+	for _, reassign := range []struct {
+		name string
+		stmt string
+	}{
+		{"reassigned item drops original literal authorization", "v = 99"},
+		{"reassigned key drops original literal authorization", "k = 99"},
+	} {
+		t.Run(reassign.name, func(t *testing.T) {
+			render := func(stmt string) map[string]string {
+				return map[string]string{"cases_test.go": fmt.Sprintf(`package p
 import ("testing"; "github.com/stretchr/testify/assert")
 func TestRows(t *testing.T) {
  for k, v := range []int{10, 20} {
@@ -785,28 +795,34 @@ func TestRows(t *testing.T) {
   t.Run("case", func(t *testing.T) { _, _ = k, v; assert.True(t, true) })
  }
 }
-`, reassign)}
-		}
-		repo := newIdentityRepo(t, render(""))
-		prior := findingIDs(repo.scan(engine.Options{}), "GCONST")
-		if len(prior) != 2 || prior[0] == prior[1] {
-			t.Fatalf("initial rows %v", prior)
-		}
-		repo.replace(render("v = 99"))
-		r := repo.scan(engine.Options{Acknowledgements: acknowledge(prior)})
-		if len(r.Acknowledged) != 0 {
-			t.Fatalf("reassigned item retained prior literal acknowledgement: %v", r.Acknowledged)
-		}
-		if after := findingIDs(r, "GCONST"); len(after) == 0 {
-			t.Fatal("expected visible findings after item reassignment")
-		} else {
+`, stmt)}
+			}
+			repo := newIdentityRepo(t, render(""))
+			prior := findingIDs(repo.scan(engine.Options{}), "GCONST")
+			if len(prior) != 2 || prior[0] == prior[1] {
+				t.Fatalf("initial rows %v", prior)
+			}
+			repo.replace(render(reassign.stmt))
+			r := repo.scan(engine.Options{Acknowledgements: acknowledge(prior)})
+			if len(r.Acknowledged) != 0 {
+				t.Fatalf("reassigned row retained prior literal acknowledgement: %v", r.Acknowledged)
+			}
+			after := findingIDs(r, "GCONST")
+			if len(after) != 2 {
+				t.Fatalf("expected 2 visible findings after reassignment, got %v", after)
+			}
 			for _, id := range after {
 				if slices.Contains(prior, id) {
-					t.Errorf("reassigned item reused prior literal finding ID %s", id)
+					t.Errorf("reassigned row reused prior literal finding ID %s", id)
 				}
 			}
-		}
-	})
+			// Open/unidentified rows cannot be suppressed even when re-acknowledging their displayed IDs.
+			reacked := repo.scan(engine.Options{Acknowledgements: acknowledge(after)})
+			if len(reacked.Acknowledged) != 0 {
+				t.Fatalf("open reassigned rows must refuse acknowledgement of displayed IDs, got %v", reacked.Acknowledged)
+			}
+		})
+	}
 }
 
 func TestRowBindingTransitions(t *testing.T) {

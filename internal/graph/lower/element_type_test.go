@@ -443,4 +443,57 @@ func TestReassignedLoopItem(t *testing.T) {
 			}
 		})
 	}
+
+	// Two sibling subtest registrations over a 1-element loop slot with a parent
+	// check in between: untouched child restores loop item for parent/sibling,
+	// whereas an actual child write stays visible to parent and second sibling.
+	for _, tc := range []struct {
+		name           string
+		firstChildBody string
+		wantParentVal  string
+		wantSecondKind graph.RowKind
+		wantSecondVal  string
+	}{
+		{
+			name:           "untouched child restores loop item for parent and second sibling",
+			firstChildBody: `assert.Equal(t, 1, v)`,
+			wantParentVal:  "10",
+			wantSecondKind: graph.IndexedRow,
+			wantSecondVal:  "10",
+		},
+		{
+			name:           "child write remains visible to parent and second sibling",
+			firstChildBody: `v = 99; assert.Equal(t, 1, v)`,
+			wantParentVal:  "99",
+			wantSecondKind: graph.UnidentifiedRows,
+			wantSecondVal:  "99",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := `package p
+import ("testing"; "github.com/stretchr/testify/assert")
+func TestSiblings(t *testing.T) {
+	for _, v := range []int{10} {
+		t.Run("first", func(t *testing.T) { ` + tc.firstChildBody + ` })
+		assert.Equal(t, 1, v)
+		t.Run("second", func(t *testing.T) { assert.Equal(t, 1, v) })
+	}
+}
+`
+			tests := lowerSource(t, map[string]string{"siblings_test.go": src})
+			if len(tests) != 3 {
+				t.Fatalf("got %d tests, want 3 (parent + 2 children)", len(tests))
+			}
+			parent, second := tests[0], tests[2]
+			if len(parent.Checks) != 1 || parent.Checks[0].Operands[0].Raw != tc.wantParentVal {
+				t.Errorf("parent check between siblings = %+v, want %q", parent.Checks, tc.wantParentVal)
+			}
+			if second.RowKind != tc.wantSecondKind {
+				t.Errorf("second child RowKind = %v, want %v", second.RowKind, tc.wantSecondKind)
+			}
+			if len(second.Checks) != 1 || second.Checks[0].Operands[0].Raw != tc.wantSecondVal {
+				t.Errorf("second child check = %+v, want %q", second.Checks, tc.wantSecondVal)
+			}
+		})
+	}
 }
