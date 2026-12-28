@@ -198,11 +198,17 @@ func (t *trial) fileCode() {
 	root := t.Declaration.Tree().Root()
 	inputs := t.registrationInputs(root)
 	for _, n := range root.All(syntax.PartItems) {
-		for _, i := range inputs[n] {
-			t.captureCell(i)
-		}
-		if t.skipsAt(n) {
+		switch {
+		case !t.skipsAt(n):
+			for _, i := range inputs[n] {
+				t.captureCell(i)
+			}
+		case len(inputs[n]) == 0:
 			t.walker.run(n)
+		default:
+			// A single statement both supplies inputs and can skip the file.
+			// Neither its entry nor its exit proves the values at registration.
+			t.unreadRegistration(unknown{at: n, reason: "the order of registration and file setup is not known", extent: graph.DeclarationExtent, mayExit: true, jumps: true})
 		}
 	}
 }
