@@ -155,7 +155,7 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 		if slices.Contains(arguments, x) {
 			w.given(x, by)
 		} else {
-			w.loseMembers(x, by, map[*graph.Value]bool{})
+			w.mutation().loseMembers(x, by)
 		}
 	}
 	if len(c.standing.begun) == 0 {

@@ -331,7 +331,7 @@ func (w *knowledge) items(v *graph.Value) []*graph.Value {
 
 // renew gives every place that holds a literal collection another value. It
 // returns that value, or the same one if there is nothing to replace.
-func (w spread) renew(v, by *graph.Value, kept keptBy) *graph.Value {
+func (w *mutation) renew(v, by *graph.Value, kept keptBy) *graph.Value {
 	if goesOnce(v) {
 		return w.stale(v, by, nothing, nil, nil)
 	}
@@ -356,23 +356,23 @@ func goesOnce(v *graph.Value) bool {
 // wentThrough notes that code goes through a value. How much of it is left after
 // that is not known. It returns what is left.
 func (w spread) wentThrough(v *graph.Value) *graph.Value {
-	return w.wentThroughSeen(v, map[*graph.Value]bool{})
+	return w.mutation().wentThroughSeen(v)
 }
 
-func (w spread) wentThroughSeen(v *graph.Value, seen map[*graph.Value]bool) *graph.Value {
-	if v == nil || !goesOnce(v) || seen[v] {
+func (w *mutation) wentThroughSeen(v *graph.Value) *graph.Value {
+	if v == nil || !goesOnce(v) || w.seen[v] {
 		return v
 	}
-	seen[v] = true
+	w.seen[v] = true
 	for _, of := range v.IterSources {
-		w.wentThroughSeen(of, seen)
+		w.wentThroughSeen(of)
 	}
 	return w.stale(v, v, nothing, nil, nil)
 }
 
 // usedUp notes that nothing is left of a value that can be gone through once.
 func (w spread) usedUp(left *graph.Value) {
-	if now := w.stale(left, left, nothing, nil, nil); now != left {
+	if now := w.mutation().stale(left, left, nothing, nil, nil); now != left {
 		known := w.about[now]
 		known.sized = &extents{}
 		w.about[now] = known
@@ -413,18 +413,45 @@ func (w spread) placed(v, by *graph.Value) (out []*slot) {
 	return out
 }
 
-// isHeld says that something here leads to a literal.
-func (w *ways) isHeld(v *graph.Value, seen map[*graph.Value]bool) bool {
-	if seen[v] {
-		return false
+// reachableHolder follows immutable containment edges from each input to the
+// newer literals built from it. A previous route still proves reachability
+// while its slot holds the same root. Discovery can give a slot its first
+// value without writing a cell. Reading a pending loss can write a cell
+// without advancing time. Either change invalidates misses.
+func (w *mutation) reachableHolder(v *graph.Value) holder {
+	e := w.now.env
+	if h := w.reached[v]; h.live(e) {
+		return h
 	}
-	seen[v] = true
-	return w.held(w.now.env, v) || slices.ContainsFunc(w.containers[v], func(c *graph.Value) bool { return w.isHeld(c, seen) })
+	if w.root != e.root || w.when != w.ticks {
+		w.root, w.when = e.root, w.ticks
+		w.absent = nil
+	}
+	if w.absent[v] {
+		return holder{}
+	}
+	if h := w.directHolder(e, v); h.slot != nil {
+		return h
+	}
+	for _, outer := range w.containers[v] {
+		if h := w.reachableHolder(outer); h.slot != nil {
+			if w.reached == nil {
+				w.reached = make(map[*graph.Value]holder)
+			}
+			w.reached[v] = h
+			return h
+		}
+	}
+	if w.absent == nil {
+		w.absent = make(map[*graph.Value]bool)
+	}
+	w.absent[v] = true
+	return holder{}
 }
 
 // stale does the work of renew. An element that was inside became another.
-func (w spread) stale(v, by *graph.Value, kept keptBy, inside, became *graph.Value) *graph.Value {
-	if !w.isHeld(v, map[*graph.Value]bool{}) {
+func (w *mutation) stale(v, by *graph.Value, kept keptBy, inside, became *graph.Value) *graph.Value {
+	if w.reachableHolder(v).slot == nil {
 		return v
 	}
 	places, known := w.placed(v, by), w.about[v]
