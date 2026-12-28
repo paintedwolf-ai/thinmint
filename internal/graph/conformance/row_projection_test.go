@@ -121,14 +121,20 @@ func TestArrayTableDeclarationGapExtentAtLowering(t *testing.T) {
 		t.Run(ext+"/body-control-loss-control", func(t *testing.T) {
 			t.Parallel()
 			g := lowered(t, map[string]string{
-				"loss.test." + ext: "import {test, expect} from 'vitest'\ntest('loss', () => {\n  const x = (\n  expect(1).toBe(1)\n})\n",
+				"loss.test." + ext: "import {test, expect} from 'vitest'\ntest('loss', () => {\n  const x = ;\n  expect(1).toBe(1)\n})\n",
 			})
-			if len(g.Checks) == 0 {
-				return
+			if len(g.Checks) != 1 {
+				t.Fatalf("expected 1 retained check alongside body parse loss, got %d (unknowns=%+v)", len(g.Checks), g.Unknowns)
 			}
-			on, known := g.OnModeledPath(g.Checks[len(g.Checks)-1])
-			if on && known {
-				t.Errorf("body parse loss must not report check as definitely on modeled path: unknowns=%+v", g.Unknowns)
+			hasControlLoss := slices.ContainsFunc(g.Unknowns, func(u *graph.Unknown) bool {
+				return u.Extent == graph.DeclarationExtent && (u.MayExit || u.Jumps)
+			})
+			if !hasControlLoss {
+				t.Errorf("expected exiting/jumping DeclarationExtent unknown for body parse loss, got unknowns=%+v", g.Unknowns)
+			}
+			on, known := g.OnModeledPath(g.Checks[0])
+			if on || known {
+				t.Errorf("body parse loss must disable OnModeledPath: on=%v known=%v unknowns=%+v", on, known, g.Unknowns)
 			}
 		})
 	}
